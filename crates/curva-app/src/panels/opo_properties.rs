@@ -107,6 +107,9 @@ impl Curva {
         if opo.opo_type == WALL_TYPE || opo.opo_type == SLAB_TYPE {
             self.wall_level(ui, id, opo);
         }
+        if opo.opo_type == WALL_TYPE {
+            self.wall_quantities(ui, opo);
+        }
         let mut group = String::new();
         for parameter in by_group(parameters(&opo.opo_type)) {
             if set_by_level(&self.doc.state().levels, opo, &parameter.name) {
@@ -175,6 +178,50 @@ impl Curva {
                         }
                     });
                 }
+            });
+        }
+    }
+
+    /// A wall's quantities, read only: its length along the path, and its surface area and volume as
+    /// built, in the model's unit. Nothing here is a setting.
+    fn wall_quantities(&mut self, ui: &mut egui::Ui, opo: &OpoObject) {
+        // Paths and built solids are in millimetres; the model's unit is `millimetres()` of them.
+        let mm = self.doc.state().unit.millimetres();
+        let length = opo
+            .inputs
+            .get(curva_document::opo::PATH)
+            .map_or(0.0, |path| {
+                path.windows(2)
+                    .map(|p| (p[1][0] - p[0][0]).hypot(p[1][1] - p[0][1]))
+                    .sum::<f64>()
+            });
+        let built = opo
+            .instance()
+            .map(|instance| self.doc.instance_shapes(&instance));
+        let bodies = built.iter().flatten().filter_map(|(shape, _)| shape.body());
+        let volume: f64 = bodies.clone().filter_map(|b| b.volume().ok()).sum();
+        let area: f64 = bodies.filter_map(|b| b.area().ok()).sum();
+        let unit = self.doc.state().unit;
+        let say = |key: &'static str| self.text.render(&Message::new(key));
+        ui_kit::section(ui, say("ui.quantities.title"));
+        let rows = [
+            (
+                say("ui.quantities.length"),
+                self.doc.length_text(length / mm),
+            ),
+            (
+                say("ui.quantities.area"),
+                curva_document::units::format_area(area / (mm * mm), unit),
+            ),
+            (
+                say("ui.quantities.volume"),
+                curva_document::units::format_volume(volume / (mm * mm * mm), unit),
+            ),
+        ];
+        for (name, value) in rows {
+            ui.horizontal(|ui| {
+                ui.label(name);
+                ui.label(value);
             });
         }
     }
