@@ -5,11 +5,12 @@
 //! leave one hanging past the new end is refused with nothing changed.
 
 use crate::Message;
+use crate::commands::curve_at;
 use crate::recipe::{Context, Made, ON_CURVE, Recipe, StepDef, Value};
 use curva_architecture::walls::WALL_TYPE;
 use curva_document::Shape;
 use curva_document::opo::{OpoObject, PATH};
-use curva_kernel::Point;
+use curva_kernel::{Curve, Point};
 
 /// How the end of a wall is chosen once the lines meet.
 #[derive(Clone, Copy, PartialEq)]
@@ -210,17 +211,57 @@ fn corner_of(cx: &Context<'_>, first: &Hit, second: &Hit) -> Result<Made, Messag
     })
 }
 
-/// The part of a wall picked at `a` cut off at the wall picked at `b`.
+/// A line a wall is trimmed or extended to: a wall's path, or a straight line.
+enum Cutter {
+    Wall(Hit),
+    Line(Point, [f64; 2]),
+}
+
+/// The straight line picked at `at`, as a point on it and its unit direction.
+fn line_at(cx: &Context<'_>, at: Point) -> Option<(Point, [f64; 2])> {
+    let Ok(Some((_, curve))) = curve_at(cx.doc, at, ON_CURVE) else {
+        return None;
+    };
+    let Curve::Line { start, end } = curve else {
+        return None;
+    };
+    let (dx, dy) = (end[0] - start[0], end[1] - start[1]);
+    let length = dx.hypot(dy);
+    (length > f64::EPSILON).then(|| (start, [dx / length, dy / length]))
+}
+
+/// The wall or straight line picked at `at`.
+fn cutter_at(cx: &Context<'_>, at: Point) -> Option<Cutter> {
+    wall_at(cx, at)
+        .map(Cutter::Wall)
+        .or_else(|| line_at(cx, at).map(|(start, dir)| Cutter::Line(start, dir)))
+}
+
+/// Where a wall's line meets the cutter's, refused when the cutter is the wall itself or when
+/// the two are parallel.
+fn cut_point(part: &Hit, cutter: &Cutter) -> Result<[f64; 2], Message> {
+    let (p, d) = straight(&part.path).ok_or_else(|| Message::new("error.wallcorner.straight"))?;
+    let (q, e) = match cutter {
+        Cutter::Wall(hit) if hit.id == part.id => {
+            return Err(Message::new("error.wallcorner.same"));
+        }
+        Cutter::Wall(hit) => {
+            straight(&hit.path).ok_or_else(|| Message::new("error.wallcorner.straight"))?
+        }
+        Cutter::Line(start, dir) => (*start, *dir),
+    };
+    meet(p, d, q, e).ok_or_else(|| Message::new("error.wallcorner.parallel"))
+}
+
+/// The part of a wall picked at `a` cut off at the wall or line picked at `b`.
 fn trim(cx: &Context<'_>, a: Point, b: Point) -> Option<Result<Made, Message>> {
-    let (part, cutter) = two_walls(cx, a, b)?;
+    let part = wall_at(cx, a)?;
+    let cutter = cutter_at(cx, b)?;
     Some(trim_of(cx, &part, &cutter))
 }
 
-fn trim_of(cx: &Context<'_>, part: &Hit, cutter: &Hit) -> Result<Made, Message> {
-    if part.id == cutter.id {
-        return Err(Message::new("error.wallcorner.same"));
-    }
-    let point = meeting(part, cutter)?;
+fn trim_of(cx: &Context<'_>, part: &Hit, cutter: &Cutter) -> Result<Made, Message> {
+    let point = cut_point(part, cutter)?;
     let start = moved_start(part, point, Rule::Trim)?;
     Ok(Made {
         replace: move_end(cx, part, start, point, false)?,
@@ -228,17 +269,15 @@ fn trim_of(cx: &Context<'_>, part: &Hit, cutter: &Hit) -> Result<Made, Message> 
     })
 }
 
-/// The wall picked at `a` reaching the wall picked at `b`, from the end nearer `a`.
+/// The wall picked at `a` reaching the wall or line picked at `b`, from the end nearer `a`.
 fn extend(cx: &Context<'_>, a: Point, b: Point) -> Option<Result<Made, Message>> {
-    let (wall, target) = two_walls(cx, a, b)?;
-    Some(extend_of(cx, &wall, &target))
+    let wall = wall_at(cx, a)?;
+    let cutter = cutter_at(cx, b)?;
+    Some(extend_of(cx, &wall, &cutter))
 }
 
-fn extend_of(cx: &Context<'_>, wall: &Hit, target: &Hit) -> Result<Made, Message> {
-    if wall.id == target.id {
-        return Err(Message::new("error.wallcorner.same"));
-    }
-    let point = meeting(wall, target)?;
+fn extend_of(cx: &Context<'_>, wall: &Hit, cutter: &Cutter) -> Result<Made, Message> {
+    let point = cut_point(wall, cutter)?;
     let start = moved_start(wall, point, Rule::Extend)?;
     Ok(Made {
         replace: move_end(cx, wall, start, point, true)?,
@@ -369,7 +408,7 @@ mod tests {
         run(&mut doc, &["wall", "1000,-1000", "1000,1000", ""]);
         let ids: Vec<u64> = doc.state().objects.iter().map(|o| o.id).collect();
         let (wall, cutter) = (ids[0], ids[1]);
-        run(&mut doc, &["door", "2000,0", ""]);
+        run(&mut doc, &["door", "2000,0"]);
         let door = doc.hosted_by(wall)[0];
         let before = doc
             .opo_object(door)
@@ -393,7 +432,7 @@ mod tests {
         run(&mut doc, &["wall", "0,0", "4000,0", ""]);
         run(&mut doc, &["wall", "1000,-1000", "1000,1000", ""]);
         let ids: Vec<u64> = doc.state().objects.iter().map(|o| o.id).collect();
-        run(&mut doc, &["door", "500,0", ""]);
+        run(&mut doc, &["door", "500,0"]);
         let door = doc.hosted_by(ids[0])[0];
         let distance = |doc: &Document| {
             doc.opo_object(door)
@@ -415,5 +454,27 @@ mod tests {
         let path = path_of(&doc, ids[0]);
         assert!(near(path[1], 6000.0, 0.0), "{path:?}");
         assert!(near(path[0], 0.0, 0.0));
+    }
+
+    #[test]
+    fn a_wall_trimmed_to_a_straight_line_keeps_the_part_picked() {
+        let mut doc = Document::default();
+        run(&mut doc, &["wall", "0,0", "4000,0", ""]);
+        let wall = doc.state().objects[0].id;
+        doc.add(curva_kernel::Curve::line([1000.0, -1000.0, 0.0], [1000.0, 1000.0, 0.0]).unwrap());
+        run(&mut doc, &["walltrim", "500,0", "1000,500"]);
+        let path = path_of(&doc, wall);
+        assert!(near(path[0], 1000.0, 0.0), "{path:?}");
+    }
+
+    #[test]
+    fn a_wall_extended_to_a_straight_line_reaches_it() {
+        let mut doc = Document::default();
+        run(&mut doc, &["wall", "0,0", "4000,0", ""]);
+        let wall = doc.state().objects[0].id;
+        doc.add(curva_kernel::Curve::line([6000.0, -1000.0, 0.0], [6000.0, 1000.0, 0.0]).unwrap());
+        run(&mut doc, &["wallextendto", "3500,0", "6000,500"]);
+        let path = path_of(&doc, wall);
+        assert!(near(path[1], 6000.0, 0.0), "{path:?}");
     }
 }
