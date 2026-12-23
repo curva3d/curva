@@ -161,6 +161,12 @@ pub(super) fn views_2(pen: &Pen<'_>, key: &str) -> bool {
             pen.line_in((11.0, 4.0), (11.0, 18.0), thin(1.0));
             pen.arrow((11.0, 1.0), (11.0, 8.0));
         }
+        // SectionLine: a line with its arrowhead, as the section line is drawn.
+        "sectionline" => {
+            pen.line((2.0, 12.0), (20.0, 12.0));
+            pen.line((15.0, 8.0), (20.0, 12.0));
+            pen.line((15.0, 16.0), (20.0, 12.0));
+        }
         _ => return false,
     }
     true
