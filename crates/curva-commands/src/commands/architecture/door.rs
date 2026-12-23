@@ -17,12 +17,15 @@ use curva_architecture::kinds;
 use curva_architecture::library_inputs;
 use curva_architecture::library_versions;
 use curva_document::Shape;
+use curva_document::named_sizes::SizeKind;
 use curva_document::opo::{Host, OpoObject, PATH};
 use curva_kernel::Point;
 
 /// The kind of door: the library's own object for it (single, double, sliding and so on).
 const KIND: &str = "Kind";
 
+const SIZE: &str = "Size";
+const OTHER: &str = "Other";
 const WIDTH: &str = "Width";
 const HEIGHT: &str = "Height";
 const HINGE: &str = "Hinge";
@@ -48,6 +51,7 @@ impl Recipe for Door {
     const NAME: &'static str = "door";
     const OPTIONS: &'static [OptionDef] = &[
         OptionDef::name(KIND, "Single"),
+        OptionDef::name(SIZE, OTHER),
         OptionDef::distance(WIDTH, TYPE_SIZE[0], false),
         OptionDef::distance(HEIGHT, TYPE_SIZE[1], false),
         OptionDef::name(HINGE, "Left"),
@@ -57,7 +61,7 @@ impl Recipe for Door {
         OptionDef::name(GLAZING, "None"),
     ];
 
-    fn choices(&self, _cx: &Context<'_>, option: &str) -> Option<Vec<String>> {
+    fn choices(&self, cx: &Context<'_>, option: &str) -> Option<Vec<String>> {
         match option {
             HINGE => Some(vec!["Left".into(), "Right".into()]),
             OPENS => Some(vec!["In".into(), "Out".into()]),
@@ -65,12 +69,13 @@ impl Recipe for Door {
             FRAME => library_inputs::choice_labels("frame_type"),
             GLAZING => library_inputs::choice_labels("leaf_glazing"),
             KIND => Some(kinds::offered_labels(kinds::door_kinds())),
+            SIZE => Some(size_labels(cx)),
             _ => None,
         }
     }
 
     fn steps(&self, _cx: &Context<'_>) -> Vec<StepDef> {
-        let offered = &[KIND, WIDTH, HEIGHT, HINGE, OPENS, TOP, FRAME, GLAZING];
+        let offered = &[KIND, SIZE, WIDTH, HEIGHT, HINGE, OPENS, TOP, FRAME, GLAZING];
         vec![StepDef::point_or_number("prompt.door.place").offering(offered)]
     }
 
@@ -121,17 +126,43 @@ fn kind_type(cx: &Context<'_>) -> &'static str {
     kinds::type_of_label(kinds::door_kinds(), &cx.name(KIND)).unwrap_or(DOOR_TYPE)
 }
 
-/// The size the options ask for, in millimetres: only what differs from the type's.
+/// The named sizes of doors, for the Size option's list, with Other last.
+fn size_labels(cx: &Context<'_>) -> Vec<String> {
+    let mut labels: Vec<String> = cx
+        .doc
+        .named_sizes(SizeKind::Door)
+        .iter()
+        .map(|size| size.name.clone())
+        .collect();
+    labels.push(OTHER.into());
+    labels
+}
+
+/// The width and height, in millimetres, of the named size the Size option picks; `None` for Other
+/// or a name that is no longer in the list.
+fn named_size(cx: &Context<'_>) -> Option<(f64, f64)> {
+    let name = cx.name(SIZE);
+    if name == OTHER {
+        return None;
+    }
+    cx.doc
+        .named_sizes(SizeKind::Door)
+        .into_iter()
+        .find(|size| size.name == name)
+        .map(|size| (size.width * 1000.0, size.height * 1000.0))
+}
+
+/// The size the options ask for, in millimetres: a named size when the Size option picks one,
+/// else the Width and Height typed; only what differs from the type's.
 fn size(cx: &Context<'_>) -> DoorSize {
     let unit = cx.doc.state().unit.millimetres();
-    let own = |option: &str, of_type: f64| {
-        let mm = cx.number(option) * unit;
-        ((mm - of_type).abs() > 1e-6).then_some(mm)
-    };
+    let (width_mm, height_mm) =
+        named_size(cx).unwrap_or((cx.number(WIDTH) * unit, cx.number(HEIGHT) * unit));
+    let own = |mm: f64, of_type: f64| ((mm - of_type).abs() > 1e-6).then_some(mm);
     let opo_type = kind_type(cx);
     DoorSize {
-        width: own(WIDTH, TYPE_SIZE[0]),
-        height: own(HEIGHT, TYPE_SIZE[1]),
+        width: own(width_mm, TYPE_SIZE[0]),
+        height: own(height_mm, TYPE_SIZE[1]),
         // A new door is the newest version, with the choices the options make.
         choices: library_inputs::picked_values(opo_type, &picks(cx)),
         version: Some(library_versions::CURRENT.to_owned()),

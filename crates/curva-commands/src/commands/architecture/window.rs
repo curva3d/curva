@@ -15,12 +15,15 @@ use curva_architecture::library_inputs;
 use curva_architecture::library_versions;
 use curva_architecture::windows::{Kind, Opens, WINDOW_TYPE, Window as Shaped};
 use curva_document::Shape;
+use curva_document::named_sizes::SizeKind;
 use curva_document::opo::{Host, OpoObject, PATH};
 use curva_kernel::Point;
 
 /// The kind of window: the library's own object for it (casement, fixed, sliding and so on).
 const KIND: &str = "Kind";
 
+const SIZE: &str = "Size";
+const OTHER: &str = "Other";
 const WIDTH: &str = "Width";
 const HEIGHT: &str = "Height";
 const SILL: &str = "Sill";
@@ -46,6 +49,7 @@ impl Recipe for Window {
     const NAME: &'static str = "window";
     const OPTIONS: &'static [OptionDef] = &[
         OptionDef::name(KIND, "Casement"),
+        OptionDef::name(SIZE, OTHER),
         OptionDef::distance(WIDTH, TYPE_SIZE[0], false),
         OptionDef::distance(HEIGHT, TYPE_SIZE[1], false),
         OptionDef::distance(SILL, TYPE_SIZE[2], true),
@@ -56,19 +60,22 @@ impl Recipe for Window {
         OptionDef::name(SHAPE, "Rectangle"),
     ];
 
-    fn choices(&self, _cx: &Context<'_>, option: &str) -> Option<Vec<String>> {
+    fn choices(&self, cx: &Context<'_>, option: &str) -> Option<Vec<String>> {
         let names: &[&str] = match option {
             OPENS => &["Fixed", "Side", "TiltTurn"],
             HINGE => &["Left", "Right"],
             SHAPE => return library_inputs::choice_labels("outline_mode"),
             KIND => return Some(kinds::offered_labels(kinds::window_kinds())),
+            SIZE => return Some(size_labels(cx)),
             _ => return None,
         };
         Some(names.iter().map(|&name| name.to_owned()).collect())
     }
 
     fn steps(&self, _cx: &Context<'_>) -> Vec<StepDef> {
-        let offered = &[KIND, WIDTH, HEIGHT, SILL, PANELS, OPENS, HINGE, FLIP, SHAPE];
+        let offered = &[
+            KIND, SIZE, WIDTH, HEIGHT, SILL, PANELS, OPENS, HINGE, FLIP, SHAPE,
+        ];
         vec![StepDef::point_or_number("prompt.window.place").offering(offered)]
     }
 
@@ -102,12 +109,37 @@ impl Recipe for Window {
 
 /// The size and make the options ask for, in millimetres: what differs from the type's, and always
 /// how it opens, as the type's two panels differ from each other.
+/// The named sizes of windows, for the Size option's list, with Other last.
+fn size_labels(cx: &Context<'_>) -> Vec<String> {
+    let mut labels: Vec<String> = cx
+        .doc
+        .named_sizes(SizeKind::Window)
+        .iter()
+        .map(|size| size.name.clone())
+        .collect();
+    labels.push(OTHER.into());
+    labels
+}
+
+/// The width and height, in millimetres, of the named size the Size option picks; `None` for Other
+/// or a name that is no longer in the list.
+fn named_size(cx: &Context<'_>) -> Option<(f64, f64)> {
+    let name = cx.name(SIZE);
+    if name == OTHER {
+        return None;
+    }
+    cx.doc
+        .named_sizes(SizeKind::Window)
+        .into_iter()
+        .find(|size| size.name == name)
+        .map(|size| (size.width * 1000.0, size.height * 1000.0))
+}
+
 fn size(cx: &Context<'_>) -> DoorSize {
     let unit = cx.doc.state().unit.millimetres();
-    let own = |option: &str, of_type: f64| {
-        let mm = cx.number(option) * unit;
-        ((mm - of_type).abs() > 1e-6).then_some(mm)
-    };
+    let (width_mm, height_mm) =
+        named_size(cx).unwrap_or((cx.number(WIDTH) * unit, cx.number(HEIGHT) * unit));
+    let own = |mm: f64, of_type: f64| ((mm - of_type).abs() > 1e-6).then_some(mm);
     let panels = cx.number(PANELS).round() as u32;
     let opens = match cx.name(OPENS).to_ascii_lowercase().as_str() {
         "fixed" => Opens::Fixed,
@@ -118,8 +150,8 @@ fn size(cx: &Context<'_>) -> DoorSize {
         kinds::type_of_label(kinds::window_kinds(), &cx.name(KIND)).unwrap_or(WINDOW_TYPE);
     DoorSize {
         opo_type: Some(opo_type.to_owned()),
-        width: own(WIDTH, TYPE_SIZE[0]),
-        height: own(HEIGHT, TYPE_SIZE[1]),
+        width: own(width_mm, TYPE_SIZE[0]),
+        height: own(height_mm, TYPE_SIZE[1]),
         kind: Kind::Window(Shaped {
             sill: own(SILL, TYPE_SIZE[2]),
             panels: (panels != TYPE_PANELS)
