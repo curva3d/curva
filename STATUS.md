@@ -96,7 +96,16 @@ tools for scheduled sessions; #1312 spec; the CLA workflow setting (#1083/#905).
 `C:` had fallen to 26 GB free and was cleared to 161 GB. #1371 and #1372 labelled; #1347 closed
 as superseded.
 
-**Where things stand (orchestrator, 6 December 2026):** every open issue has a stream label and a
+**Where things stand (orchestrator, 24 December 2026):** **0.2.0** was published on 21 December
+2026. On 23 December 64 pull requests merged (the owner's interactive session took the merge
+queue through the new interface's first steps, Live plans behind a setting, wall types, columns
+and beams, STEP import, IFC faces and much more); since then the queue is empty and 28 green pull
+requests wait for an interactive session to queue them. Two specs wait on the owner's answers
+(walls, layers and corners #1380; roofs #1415) and the testing stream's updated self-checks
+(#1570) wait on his yes, all put to him in `docs/choices/` (#1564). `status/orchestrator.md` has
+the full list, the directions in force (43 and 44 new) and each stream's next issues.
+
+**Where things stood (orchestrator, 6 December 2026):** every open issue has a stream label and a
 milestone. **0.1.5** (the owner's first-impression items, 26 open) comes first. **M4** (2) is
 the architecture stream's. **Backlog** (38) is work with no release chosen yet. Each stream's next
 issues, and any direction in force, are at the top of
