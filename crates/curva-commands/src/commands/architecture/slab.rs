@@ -110,6 +110,9 @@ impl Recipe for Slab {
         if floors.is_empty() {
             return Ok(Made::default());
         }
+        if floors.iter().any(|floor| self_crosses(&floor.outline)) {
+            return Err(Message::new("error.slab.self_crossing"));
+        }
         // Slabs are drawn on the current level, at its height.
         let level = cx.doc.state().levels.current();
         let mut floors = floors;
@@ -247,9 +250,30 @@ pub(crate) fn contains(ring: &[Point], p: Point) -> bool {
     inside
 }
 
+/// Whether an outline crosses itself: two sides that are not next to each other cross inside.
+fn self_crosses(outline: &[Point]) -> bool {
+    let n = outline.len();
+    if n < 4 {
+        return false;
+    }
+    let side = |i: usize| (outline[i], outline[(i + 1) % n]);
+    (0..n).any(|i| {
+        ((i + 2)..n)
+            .filter(|&j| !(i == 0 && j == n - 1))
+            .any(|j| proper_cross(side(i), side(j)))
+    })
+}
+
+fn proper_cross((a, b): (Point, Point), (c, d): (Point, Point)) -> bool {
+    let turn = |p: Point, q: Point, r: Point| {
+        (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0])
+    };
+    turn(c, d, a) * turn(c, d, b) < 0.0 && turn(a, b, c) * turn(a, b, d) < 0.0
+}
+
 #[cfg(test)]
 mod tests {
-    use super::style_names;
+    use super::{self_crosses, style_names};
     use crate::commands::run;
     use curva_document::opo::OpoObject;
     use curva_document::{Document, ObjectLayer, ObjectStyle};
@@ -324,6 +348,30 @@ mod tests {
         assert_eq!(slabs.len(), 1, "one slab with a hole");
         assert_eq!(slabs[0].inputs["hole 0"].len(), 4);
         assert!(slabs[0].built.is_some());
+    }
+
+    #[test]
+    fn a_bowtie_outline_is_refused_and_a_square_is_not() {
+        let square = [
+            [0.0, 0.0, 0.0],
+            [6.0, 0.0, 0.0],
+            [6.0, 4.0, 0.0],
+            [0.0, 4.0, 0.0],
+        ];
+        let bowtie = [
+            [0.0, 0.0, 0.0],
+            [6.0, 4.0, 0.0],
+            [6.0, 0.0, 0.0],
+            [0.0, 4.0, 0.0],
+        ];
+        assert!(!self_crosses(&square));
+        assert!(self_crosses(&bowtie));
+        let mut doc = Document::default();
+        run(
+            &mut doc,
+            &["slab", "0,0", "6000,4000", "6000,0", "0,4000", ""],
+        );
+        assert!(slabs(&doc).is_empty(), "a crossing outline makes no slab");
     }
 
     #[test]

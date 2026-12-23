@@ -141,6 +141,7 @@ error.wallsetpath.short = The line is too short to be a wall's path.
 done.wallsetpath.removed = {0} door(s) did not fit the new path and were removed.
 error.door.no_wall = Pick a wall: there is none near that point.
 error.slab.closed = Pick closed flat polylines: a slab's outline and holes are straight-sided.
+error.slab.self_crossing = This outline crosses itself, so it can't be a slab. Move one corner.
 error.file = The file could not be used: {0}
 error.table.export_not_a_table = Pick a placed table to export: this object is not one.
 error.save_disk_full = The disk is full, so the file was not saved. Your model is still open. Free some space and save again.
