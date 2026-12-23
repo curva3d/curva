@@ -128,12 +128,14 @@ fn unit_choice(ui: &mut egui::Ui, unit: &mut curva_document::Unit, say: &Say<'_>
 }
 
 /// The project's name and number, which the title blocks read as the document text `Project`
-/// and `ProjectNumber`. What is typed is kept until the field is left; then one undo step is recorded.
+/// and `ProjectNumber`; the author and subject, which the PDF's properties read as `Author` and `Subject`. What is typed is kept until the field is left; then one undo step is recorded.
 fn project_rows(ui: &mut egui::Ui, doc: &mut curva_document::Document, say: &Say<'_>) {
     ui_kit::section(ui, say("ui.settings.project"));
     for (key, label) in [
         ("Project", "ui.settings.project_name"),
         ("ProjectNumber", "ui.settings.project_number"),
+        ("Author", "ui.settings.author"),
+        ("Subject", "ui.settings.subject"),
     ] {
         let held = doc
             .state()
