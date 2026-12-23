@@ -49,6 +49,19 @@ pub(crate) mod paper_weights {
         }
     }
 
+    /// The weight of a cut outline by its part's category: a wall or column (and a region with no
+    /// category, as before) at `CUT_OUTLINE_MM`; a leaf, frame, sash or mullion at `FRAME_MM`; glass
+    /// and furniture at `SWING_MM`; any other part at `LAYER_MM`.
+    #[must_use]
+    pub fn cut_weight(category: &str) -> f64 {
+        match category {
+            "" | "wall" | "column" => CUT_OUTLINE_MM,
+            "leaf" | "sash" | "frame" | "mullion" | "door" | "window" => FRAME_MM,
+            "glass" | "furniture" => SWING_MM,
+            _ => LAYER_MM,
+        }
+    }
+
     #[cfg(test)]
     mod tests {
         use super::*;

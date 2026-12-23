@@ -173,6 +173,7 @@ fn sample_plan() -> PlanData {
         .into_iter()
         .zip(SAMPLE_TEXTURE)
         .map(|((material, spec), (x0, x1))| PlanHatch {
+            category: String::new(),
             loops: vec![square(x0, x1)],
             layer: 0,
             level: Level::Medium,

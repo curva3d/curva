@@ -552,17 +552,11 @@ fn plan_marks_of(
         width: super::paper_weights::LAYER_MM,
         dashes: style.dashes.clone(),
     };
-    let cut_look = match look.cut_style {
-        Some(cut) => Style {
-            colour: cut.colour,
-            width: cut.width,
-            dashes: style.dashes.clone(),
-        },
-        None => Style {
-            colour: style.colour,
-            width: super::paper_weights::CUT_OUTLINE_MM,
-            dashes: style.dashes.clone(),
-        },
+    // A view's cut style sets the cut walls' width and colour; the other cut parts keep their weight
+    // relative to a cut wall.
+    let (cut_colour, cut_width) = match look.cut_style {
+        Some(cut) => (cut.colour, Some(cut.width)),
+        None => (style.colour, None),
     };
     // Each line at the weight its role and category give it; the parts below the cut at the layer weight.
     for line in &plan.lines {
@@ -582,8 +576,18 @@ fn plan_marks_of(
     for curve in &plan.below {
         plan_curve_marks(look, curve, object.id, &layer_look, marks);
     }
-    for curve in &plan.cut_outlines {
-        plan_curve_marks(look, curve, object.id, &cut_look, marks);
+    for line in &plan.cut_outlines {
+        let by_category = super::paper_weights::cut_weight(&line.category);
+        let width = match cut_width {
+            Some(width) => width * by_category / super::paper_weights::CUT_OUTLINE_MM,
+            None => by_category,
+        };
+        let cut = Style {
+            colour: cut_colour,
+            width,
+            dashes: style.dashes.clone(),
+        };
+        plan_curve_marks(look, &line.curve, object.id, &cut, marks);
     }
     // The object's text, at the height it has on paper whatever the plan's scale.
     for text in &plan.texts {

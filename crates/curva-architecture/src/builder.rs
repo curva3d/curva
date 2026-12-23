@@ -322,6 +322,7 @@ fn door_copy(
     let mut hatches = Vec::new();
     for loops in &copy_plan.areas {
         hatches.push(PlanHatch {
+            category: "leaf".to_owned(),
             loops: mapped(loops, m)?,
             layer: 0,
             level: Level::Medium,
@@ -438,6 +439,7 @@ fn wall_hatches(
         .filter(|h| range.contains(&h.wall))
         .map(|hatch| {
             Ok(PlanHatch {
+                category: "wall".to_owned(),
                 loops: mapped(&hatch.loops, to_model)?,
                 layer: u32::try_from(hatch.layer).unwrap_or(u32::MAX),
                 level: Level::Medium,

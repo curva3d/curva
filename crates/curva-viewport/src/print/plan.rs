@@ -65,7 +65,7 @@ pub struct Placed {
     /// The outlines of its regions, each once, with the parts that lie inside another region of their
     /// material left out (so joined regions read as one area, with no line through their joint).
     /// Drawn as cut outlines, heavier than `lines`.
-    pub cut_outlines: Vec<Curve>,
+    pub cut_outlines: Vec<PlanLine>,
     /// Its hatched regions, with their outlines placed.
     pub regions: Vec<PlanHatch>,
     /// Its text, placed; each one's height is its height on paper, in millimetres.

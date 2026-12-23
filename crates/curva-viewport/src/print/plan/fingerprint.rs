@@ -212,12 +212,14 @@ fn hash_region(hash: &mut PlanHash, region: &PlanHatch) {
         layer,
         level,
         hatch,
+        category,
     } = region;
     hash.count(loops.len());
     for outline in loops {
         hash_curve(hash, outline);
     }
     hash.word(u64::from(*layer));
+    hash.text(category);
     hash.word(match level {
         Level::Low => 0,
         Level::Medium => 1,

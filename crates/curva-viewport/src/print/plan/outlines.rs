@@ -44,8 +44,12 @@ pub(super) fn sheet_index(parts: &[Option<Parts>], compared: &[bool]) -> (Vec<us
 
 /// The outlines of one object's regions with the joints with the sheet's other regions left out:
 /// each region's loop, or the runs of it that lie outside the others of its material.
-pub(super) fn cut_outlines_of(part: &Parts, offset: usize, sheet_edges: &EdgeIndex) -> Vec<Curve> {
-    let mut cut_outlines: Vec<Curve> = Vec::new();
+pub(super) fn cut_outlines_of(
+    part: &Parts,
+    offset: usize,
+    sheet_edges: &EdgeIndex,
+) -> Vec<PlanLine> {
+    let mut cut_outlines: Vec<PlanLine> = Vec::new();
     for (index, (region, samples)) in part.regions.iter().zip(&part.samples).enumerate() {
         for (outline, points) in region.loops.iter().zip(samples) {
             let searching = std::time::Instant::now();
@@ -57,11 +61,11 @@ pub(super) fn cut_outlines_of(part: &Parts, offset: usize, sheet_edges: &EdgeInd
                 searching.elapsed().as_secs_f64() * 1000.0,
             );
             match runs {
-                None => push_line(&mut cut_outlines, outline.clone()),
+                None => push_cut(&mut cut_outlines, outline.clone(), &region.category),
                 Some(runs) => {
                     for run in runs {
                         if let Ok(curve) = Curve::polyline(run, false) {
-                            push_line(&mut cut_outlines, curve);
+                            push_cut(&mut cut_outlines, curve, &region.category);
                         }
                     }
                 }
@@ -364,4 +368,15 @@ pub(super) fn open_runs(
         }
     }
     any_inside.then_some(runs)
+}
+
+/// Adds a cut outline of a region of `category` to `lines` unless its curve is there already.
+fn push_cut(lines: &mut Vec<PlanLine>, curve: Curve, category: &str) {
+    if !lines.iter().any(|line| line.curve == curve) {
+        lines.push(PlanLine {
+            curve,
+            role: PlanRole::Cut,
+            category: category.to_owned(),
+        });
+    }
 }

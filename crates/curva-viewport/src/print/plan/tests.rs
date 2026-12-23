@@ -384,6 +384,7 @@ fn placed_swing(_: &Document, objects: &[u64]) -> Vec<Rebuilt> {
 /// A door whose open leaf is a region in a solid material, with no shapes of its own.
 fn solid_leaf(_: &Document, objects: &[u64]) -> Vec<Rebuilt> {
     let region = PlanHatch {
+        category: String::new(),
         loops: vec![square(1000.0)],
         layer: 0,
         level: Level::Medium,
@@ -404,6 +405,7 @@ fn solid_leaf(_: &Document, objects: &[u64]) -> Vec<Rebuilt> {
 /// The same open leaf, placed 1 m along X.
 fn placed_leaf(_: &Document, objects: &[u64]) -> Vec<Rebuilt> {
     let region = PlanHatch {
+        category: String::new(),
         loops: vec![square(1000.0)],
         layer: 0,
         level: Level::Medium,
@@ -425,6 +427,7 @@ fn placed_leaf(_: &Document, objects: &[u64]) -> Vec<Rebuilt> {
 /// the first wall's top plaster and the second wall's left plaster. Each wall is built alone.
 fn joined_walls(_: &Document, objects: &[u64]) -> Vec<Rebuilt> {
     let plaster = |points: Vec<[f64; 3]>| PlanHatch {
+        category: String::new(),
         loops: vec![Curve::polyline(points, true).unwrap()],
         layer: 0,
         level: Level::Medium,
@@ -499,6 +502,7 @@ fn chained_walls(doc: &Document, objects: &[u64]) -> Vec<Rebuilt> {
             let tint = found.inputs["tint"][0][0];
             let colour = if tint > 0.5 { "#ff0000" } else { "#ffffff" };
             let plaster = PlanHatch {
+                category: String::new(),
                 loops: vec![
                     Curve::polyline(
                         vec![
@@ -543,6 +547,7 @@ fn rect_walls(_: &Document, objects: &[u64]) -> Vec<Rebuilt> {
         .map(|(i, &object)| {
             let [x0, y0, x1, y1] = rects[i];
             let plaster = PlanHatch {
+                category: String::new(),
                 loops: vec![
                     Curve::polyline(
                         vec![[x0, y0, 0.0], [x1, y0, 0.0], [x1, y1, 0.0], [x0, y1, 0.0]],
@@ -691,6 +696,7 @@ fn counted_rects(doc: &Document, objects: &[u64]) -> Vec<Rebuilt> {
             } else {
                 Some(PlanData {
                     hatches: vec![PlanHatch {
+                        category: String::new(),
                         loops: vec![
                             Curve::polyline(
                                 vec![[x0, y0, 0.0], [x1, y0, 0.0], [x1, y1, 0.0], [x0, y1, 0.0]],
@@ -840,7 +846,7 @@ fn two_walls_that_meet_share_no_outline_at_their_joint() {
         let outlines = &entry.as_ref().expect("each wall has a plan").cut_outlines;
         report.push(format!("wall {index}: {} outlines", outlines.len()));
         for outline in outlines {
-            let points = outline.sample().expect("a sampled outline");
+            let points = outline.curve.sample().expect("a sampled outline");
             if points
                 .windows(2)
                 .any(|w| on_joint(&w[0]) && on_joint(&w[1]))
@@ -864,6 +870,7 @@ fn hatched_leaf(_: &Document, objects: &[u64]) -> Vec<Rebuilt> {
         dashes: Vec::new(),
     };
     let region = PlanHatch {
+        category: String::new(),
         loops: vec![square(1000.0)],
         layer: 0,
         level: Level::Medium,
@@ -935,6 +942,7 @@ fn wall_layers(_: &Document, objects: &[u64]) -> Vec<Rebuilt> {
         .unwrap()
     };
     let region = |loops: Curve, material: &str, colour: &str| PlanHatch {
+        category: String::new(),
         loops: vec![loops],
         layer: 0,
         level: Level::Medium,
@@ -1151,6 +1159,7 @@ fn regions_without_hatches(materials: &[&str]) -> PlanData {
     let hatches = materials
         .iter()
         .map(|material| PlanHatch {
+            category: String::new(),
             loops: vec![square(1000.0)],
             layer: 0,
             level: Level::Medium,
@@ -1398,6 +1407,7 @@ fn parts_with_every_field() -> Parts {
     };
     Parts {
         regions: vec![PlanHatch {
+            category: String::new(),
             loops: vec![line(1.0)],
             layer: 0,
             level: Level::Medium,
@@ -1702,4 +1712,87 @@ fn a_door_at_1_50_prints_its_leaf_at_frame_weight_and_its_swing_and_glass_at_the
         "the swing and glass at 0.13 mm: {widths:?}"
     );
     assert_eq!(widths.len(), 2, "two weights, no other: {widths:?}");
+}
+
+/// A wall at 1:50: a region of its own, the category of a wall, with no shapes of its own.
+fn wall_region(_: &Document, objects: &[u64]) -> Vec<Rebuilt> {
+    rebuilt(objects, Vec::new(), region_plan("wall"))
+}
+
+/// A window at 1:50: a region of a window's frame category.
+fn window_region(_: &Document, objects: &[u64]) -> Vec<Rebuilt> {
+    rebuilt(objects, Vec::new(), region_plan("window"))
+}
+
+/// A plan whose one region is a square of `category`.
+fn region_plan(category: &str) -> PlanData {
+    PlanData {
+        hatches: vec![PlanHatch {
+            loops: vec![square(1000.0)],
+            layer: 0,
+            level: Level::Medium,
+            hatch: HatchDef {
+                material: "plaster".to_owned(),
+                spec: Some(HatchSpec::Solid {
+                    colour: "#ffffff".to_owned(),
+                }),
+            },
+            category: category.to_owned(),
+        }],
+        ..PlanData::default()
+    }
+}
+
+/// The distinct widths, in millimetres on paper, of the lines `object` prints on the sheet at 1:50.
+fn widths_at_1_50(doc: &mut Document, object: u64) -> Vec<f64> {
+    let (sheet, frame) = sheet_at_scale(doc, 0.02);
+    level_plane(doc, frame, 500.0);
+    let page = layout_page(doc, sheet, &FieldContext::default(), PrintColour::Display).unwrap();
+    let mut widths: Vec<f64> = page
+        .marks
+        .iter()
+        .filter_map(|mark| match mark {
+            Mark::Line {
+                source: Some(source),
+                width,
+                ..
+            } if *source == object => Some(*width),
+            _ => None,
+        })
+        .collect();
+    widths.sort_by(f64::total_cmp);
+    widths.dedup_by(|a, b| (*a - *b).abs() < 1e-9);
+    widths
+}
+
+#[test]
+fn a_wall_at_1_50_prints_its_cut_outline_at_the_heavy_weight() {
+    let mut doc = Document::default();
+    doc.set_opo_builder(Some(wall_region));
+    let wall = doc.add_opo(OpoObject::new("wall"));
+    doc.refresh_history();
+    let widths = widths_at_1_50(&mut doc, wall);
+    assert!(!widths.is_empty(), "the wall prints its outline");
+    assert!(
+        widths
+            .iter()
+            .all(|w| (w - crate::print::paper_weights::CUT_OUTLINE_MM).abs() < 1e-9),
+        "a wall's outline at 0.50 mm: {widths:?}"
+    );
+}
+
+#[test]
+fn a_window_frame_at_1_50_prints_its_outline_at_the_frame_weight() {
+    let mut doc = Document::default();
+    doc.set_opo_builder(Some(window_region));
+    let window = doc.add_opo(OpoObject::new("window"));
+    doc.refresh_history();
+    let widths = widths_at_1_50(&mut doc, window);
+    assert!(!widths.is_empty(), "the window prints its outline");
+    assert!(
+        widths
+            .iter()
+            .all(|w| (w - crate::print::paper_weights::FRAME_MM).abs() < 1e-9),
+        "a window's outline at 0.25 mm: {widths:?}"
+    );
 }

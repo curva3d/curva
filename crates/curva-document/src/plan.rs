@@ -83,6 +83,10 @@ pub struct PlanHatch {
     pub level: Level,
     /// Its material and what it draws.
     pub hatch: HatchDef,
+    /// The category of the part the region belongs to (`leaf`, `frame`, `glass`, or empty for a wall or
+    /// a column), which gives its outline its weight. Empty in a plan saved before it was kept.
+    #[serde(default)]
+    pub category: String,
 }
 
 /// What a plan line is.
@@ -315,6 +319,7 @@ mod tests {
         PlanData {
             from_above: Default::default(),
             hatches: vec![PlanHatch {
+                category: String::new(),
                 loops: Vec::new(),
                 layer: 2,
                 level: Level::Medium,
@@ -391,6 +396,7 @@ mod level_and_file_tests {
 
     fn hatch(level: Level) -> PlanHatch {
         PlanHatch {
+            category: String::new(),
             loops: Vec::new(),
             layer: 1,
             level,
