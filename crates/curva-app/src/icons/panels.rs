@@ -209,6 +209,13 @@ pub(crate) fn layouts(ink: &Ink<'_>) {
     ink.block((13.5, 11.0), (15.5, 13.0));
 }
 
+/// Saved views: a camera with a frame beside it.
+pub(crate) fn saved_views(ink: &Ink<'_>) {
+    ink.frame((2.0, 6.0), (11.0, 15.0));
+    ink.line((11.0, 10.5), (18.0, 6.0));
+    ink.line((11.0, 10.5), (18.0, 15.0));
+}
+
 /// A dimension: a line between two ticks, with a solid A above.
 pub(crate) fn annotation_styles(ink: &Ink<'_>) {
     ink.fill(&[(10.0, 1.5), (14.5, 11.0), (5.5, 11.0)]);
