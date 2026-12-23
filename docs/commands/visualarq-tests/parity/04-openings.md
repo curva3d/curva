@@ -82,7 +82,7 @@ Tests: `PanelTests.EveryOpeningSettingCanBeChanged`, `PanelTests.AnOpeningHasNoS
 - Volume and area, shown — **missing**. Not in description
 - Profile: sizes of the style, or "Other" — **missing**. Ours has width and height
 - Cut depth — **done** (`OpeningTests.ACutDepthLeavesTheRestOfTheWall`)
-- Position: a button to pick another point — **missing**
+- Position: a button to pick another point — **done** (the button in `panels/opo_properties.rs` `opening_position` starts `OpeningMove`, as the object menu's Position does)
 - Alignment, alignment offset, horizontal and vertical alignment — **done**
 - Elevation after placing: the world height — **differs**: ours stays the height above the base of the wall
 - Opening side — **missing** on purpose: nothing shows it, also in VisualARQ. The owner has not seen this reason yet
@@ -106,7 +106,7 @@ Nothing here exists. Description 02 names only a frame that comes later, so the 
 
 ## Control points and arrows
 
-- Left, center and right of the base — **differs**: ours has the middles of all four sides, which change the size (`OpeningTests.EachSideCanBeDragged`), and no points of the base. The help says that VisualARQ's points move it. Needs the mouse
+- Left, center and right of the base — **not on this branch**: the three grips on `check/shared-grips` (`opening_slide.rs`) move the opening, as VisualARQ's points do. The middles of the four sides also change the size (`OpeningTests.EachSideCanBeDragged`, Curva Lite's test), which VisualARQ's points do not. Needs the mouse to check the feel
 - Opening side: does nothing in VisualARQ — left out
 - Drag the opening along its wall or to another — **done** (`OpeningTests.TheHoleMovesWithTheOpening`)
 

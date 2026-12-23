@@ -100,7 +100,7 @@ Tests: `PanelTests.EveryDoorSettingCanBeChanged`.
 
 ### Location
 
-- Position: a button to pick another point — **missing**
+- Position: a button to pick another point — **done** (the button in `panels/opo_properties.rs` `opening_position` starts `OpeningMove`, as the object menu's Position does)
 - Alignment: interior, center, exterior — **done**
 - Alignment offset — **done**
 - Horizontal alignment: left, center, right — **done**
@@ -182,7 +182,7 @@ There is no window for door styles at all. Description 01 puts them off; no desc
 ## Control points and arrows
 
 - Opening side: drag it across the wall — **done** (`ChangingTests.DraggingTheOpeningSideAcrossTheWallTurnsTheDoorRound`, `DoorSideTests.DraggingTheOpeningSideMovesTheLeafAcross`)
-- Left, center and right of the base — **done** (`DoorSideTests.ADoorIsDraggedByEachPointOfItsBase`)
+- Left, center and right of the base — **not on this branch**. Three grips on the base in `opening_slide.rs` (left end, middle, right end) are on `check/shared-grips`, which moves the opening along its wall. Once that lands, this is **done**. The cited test is Curva Lite's
 - Drag the door itself along its wall or to another — **done** (`ChangingTests.DraggingADoorSlidesItOrPutsItInAnotherWall`)
 
 ## Edits and other commands

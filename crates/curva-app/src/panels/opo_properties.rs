@@ -160,6 +160,16 @@ impl Curva {
             let say = self.text.render(&Message::new(of));
             ui_kit::section(ui, say);
             self.door_sides(ui, id, opo);
+            self.opening_position(ui);
+        }
+    }
+
+    /// The Position button of a door or window: it starts `OpeningMove` on the selected opening, as
+    /// the object menu's Position entry does, so the next click on a wall moves it there.
+    fn opening_position(&mut self, ui: &mut egui::Ui) {
+        let label = self.text.render(&Message::new("ui.object_menu.position"));
+        if ui.button(label).clicked() {
+            self.processor.submit(&mut self.doc, "OpeningMove");
         }
     }
 

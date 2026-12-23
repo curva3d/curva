@@ -95,7 +95,7 @@ Tests: `WindowTests.ThePanelChangesWindows`.
 
 ### Location
 
-- Position: a button to pick another point — **missing**
+- Position: a button to pick another point — **done** (the button in `panels/opo_properties.rs` `opening_position` starts `OpeningMove`, as the object menu's Position does)
 - Alignment: interior, center, exterior — **done** (`windows.rs the_frame_goes_where_the_alignment_says`)
 - Alignment offset — **done**
 - Horizontal alignment — **done**
@@ -186,7 +186,7 @@ Window `WindowStyles`. Tests: `WindowStyleTests`.
 ## Control points and arrows
 
 - Opening side — **done** (`WindowTests.ItHasTheControlPointsOfItsBaseAndItsOpeningSide`)
-- Left, center and right of the base — **done** (same)
+- Left, center and right of the base — **not on this branch**. The same three grips as for doors (`opening_slide.rs`) are on `check/shared-grips`. Once that lands, this is **done**. The cited test is Curva Lite's
 - Drag the window itself along its wall or to another — **done** (`WindowTests.EverythingInTheTableOfDoorsIsTrueForWindows`)
 
 ## Edits and other commands
