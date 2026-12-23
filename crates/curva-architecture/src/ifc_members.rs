@@ -1,20 +1,22 @@
 //! Columns and beams for the IFC export: each one's section, ends, type, material, load-bearing
 //! flag and quantities, read the way the members are built.
 
-use crate::members::{BEAM_TYPE, COLUMN_TYPE};
+use crate::members::{BEAM_TYPE, COLUMN_TYPE, Kind};
 use curva_document::opo::{OpoObject, PATH};
-use curva_document::quantities::{member_volume_m3, path_length_units, profile_area_m2};
+use curva_document::quantities::path_length_units;
 use curva_document::spaces::metres;
 use curva_ifc::{Member, MemberKind, Quantities, Section};
+use curva_kernel::{Body, Point};
 use serde_json::{Map, Value};
 
 /// The column or beam `o`, which is object `id`, as an IFC member; or why it cannot be written.
-/// `unit_mm` is the model's unit, in millimetres.
+/// `unit_mm` is the model's unit, in millimetres. A section with no IFC shape of its own is cut
+/// from the member's solid across its axis, so its outline is its real one.
 pub(crate) fn member_of(o: &OpoObject, id: u64, unit_mm: f64) -> Result<Member, String> {
-    let kind = if o.opo_type == COLUMN_TYPE {
-        MemberKind::Column
+    let (kind, solid_kind) = if o.opo_type == COLUMN_TYPE {
+        (MemberKind::Column, Kind::Column)
     } else if o.opo_type == BEAM_TYPE {
-        MemberKind::Beam
+        (MemberKind::Beam, Kind::Beam)
     } else {
         return Err("it is not a column or a beam".into());
     };
@@ -23,12 +25,22 @@ pub(crate) fn member_of(o: &OpoObject, id: u64, unit_mm: f64) -> Result<Member, 
         .get(PATH)
         .filter(|p| p.len() >= 2)
         .ok_or_else(|| "it has no path".to_owned())?;
-    let section = section_of(&o.values)?;
+    let (first, last) = (path[0], path[path.len() - 1]);
+    let section = match section_of(&o.values)? {
+        Some(section) => section,
+        None => {
+            let bodies = crate::members::solids(solid_kind, [first, last], &o.values, unit_mm)
+                .map_err(|e| format!("its solid could not be built: {e}"))?;
+            crate::ifc_members::outline_from_bodies(&bodies, first, last, unit_mm)
+                .ok_or_else(|| "its outline could not be cut across its axis".to_owned())?
+        }
+    };
+    let length_m = metres(path_length_units(path), unit_mm);
+    let area_m2 = outline_area_m2(&section).ok_or_else(|| "it has no outline".to_owned())?;
     let quantities = Quantities {
-        length_m: metres(path_length_units(path), unit_mm),
-        area_m2: profile_area_m2(&o.values).ok_or_else(|| "it has no size".to_owned())?,
-        volume_m3: member_volume_m3(&o.values, path, unit_mm)
-            .ok_or_else(|| "it has no size".to_owned())?,
+        length_m,
+        area_m2,
+        volume_m3: area_m2 * length_m,
     };
     let (name, default_type) = match kind {
         MemberKind::Column => (format!("Column {id}"), "Column"),
@@ -38,8 +50,8 @@ pub(crate) fn member_of(o: &OpoObject, id: u64, unit_mm: f64) -> Result<Member, 
         kind,
         name,
         type_name: text(&o.values, "style").unwrap_or_else(|| default_type.into()),
-        start: path[0].map(|c| c * unit_mm),
-        end: path[path.len() - 1].map(|c| c * unit_mm),
+        start: first.map(|c| c * unit_mm),
+        end: last.map(|c| c * unit_mm),
         section,
         material: text(&o.values, "material"),
         load_bearing: o.values.get("load_bearing").and_then(Value::as_bool),
@@ -47,9 +59,9 @@ pub(crate) fn member_of(o: &OpoObject, id: u64, unit_mm: f64) -> Result<Member, 
     })
 }
 
-/// The section of a member from its values. Sizes and thicknesses are kept in metres, and the IFC
-/// section is in millimetres.
-fn section_of(values: &Map<String, Value>) -> Result<Section, String> {
+/// The section of a member from its values when it has an IFC shape of its own; `None` for any
+/// other profile. Sizes and thicknesses are kept in metres, and the IFC section is in millimetres.
+fn section_of(values: &Map<String, Value>) -> Result<Option<Section>, String> {
     let need = |key: &str| {
         values
             .get(key)
@@ -58,44 +70,32 @@ fn section_of(values: &Map<String, Value>) -> Result<Section, String> {
             .ok_or_else(|| format!("its {key} is not set"))
     };
     let profile = text(values, "profile_kind").unwrap_or_else(|| "rectangle".into());
-    match profile.as_str() {
-        "rectangle" => Ok(Section::Rectangle {
+    let section = match profile.as_str() {
+        "rectangle" => Section::Rectangle {
             width: need("width")?,
             depth: need("depth")?,
-        }),
-        "rect_hollow" => Ok(Section::RectangleHollow {
+        },
+        "rect_hollow" => Section::RectangleHollow {
             width: need("width")?,
             depth: need("depth")?,
             wall: need("wall_thickness")?,
-        }),
-        "circle" => Ok(Section::Circle {
+        },
+        "circle" => Section::Circle {
             diameter: need("width")?,
-        }),
-        "circ_hollow" => Ok(Section::CircleHollow {
+        },
+        "circ_hollow" => Section::CircleHollow {
             diameter: need("width")?,
             wall: need("wall_thickness")?,
-        }),
-        "i_section" => Ok(Section::IShape {
+        },
+        "i_section" => Section::IShape {
             width: need("width")?,
             depth: need("depth")?,
             web: need("web_thickness")?,
             flange: need("flange_thickness")?,
-        }),
-        // A profile with no IFC shape of its own: its width and depth as an outline, since the
-        // object does not keep its own outline.
-        _ => {
-            let (w, d) = (need("width")?, need("depth")?);
-            Ok(Section::Outline {
-                outer: vec![
-                    [-w / 2.0, -d / 2.0],
-                    [w / 2.0, -d / 2.0],
-                    [w / 2.0, d / 2.0],
-                    [-w / 2.0, d / 2.0],
-                ],
-                holes: Vec::new(),
-            })
-        }
-    }
+        },
+        _ => return Ok(None),
+    };
+    Ok(Some(section))
 }
 
 /// A non-empty text value.
@@ -238,5 +238,150 @@ mod tests {
             text.contains("=IFCRELCONTAINEDINSPATIALSTRUCTURE("),
             "{text}"
         );
+    }
+}
+
+/// The outline of a member from its own solids, cut across its axis at the middle: the outer loop
+/// and the holes, in millimetres, in the member's frame (across its reference direction, and
+/// its depth). `None` when the cut gives no loop.
+pub(crate) fn outline_from_bodies(
+    bodies: &[Body],
+    start: Point,
+    end: Point,
+    unit_mm: f64,
+) -> Option<Section> {
+    let axis = normalise(sub(end, start))?;
+    let mid = std::array::from_fn(|i| (start[i] + end[i]) / 2.0);
+    let loops: Vec<Vec<Point>> = bodies
+        .iter()
+        .flat_map(|b| b.section(mid, axis).unwrap_or_default())
+        .filter_map(|c| c.sample().ok())
+        .collect();
+    loops_outline(&loops, start, axis, unit_mm)
+}
+
+/// The loops in the member's frame: x along its reference direction, y its depth. The largest
+/// loop is the outer one; the others are holes.
+fn loops_outline(
+    loops: &[Vec<Point>],
+    origin: Point,
+    axis: Point,
+    unit_mm: f64,
+) -> Option<Section> {
+    let x = reference(axis);
+    let y = cross(axis, x);
+    let mut flat: Vec<Vec<[f64; 2]>> = loops
+        .iter()
+        .filter(|l| l.len() >= 3)
+        .map(|l| {
+            let mut ring: Vec<[f64; 2]> = l
+                .iter()
+                .map(|p| {
+                    let d = sub(*p, origin);
+                    [dot(d, x) * unit_mm, dot(d, y) * unit_mm]
+                })
+                .collect();
+            if ring.len() > 3 && ring.first() == ring.last() {
+                ring.pop();
+            }
+            ring
+        })
+        .collect();
+    flat.sort_by(|a, b| shoelace(b).abs().total_cmp(&shoelace(a).abs()));
+    if flat.is_empty() {
+        return None;
+    }
+    let outer = flat.remove(0);
+    Some(Section::Outline { outer, holes: flat })
+}
+
+/// The signed area of a closed ring of points, in the ring's units squared.
+fn shoelace(ring: &[[f64; 2]]) -> f64 {
+    let n = ring.len();
+    (0..n)
+        .map(|i| {
+            let (a, b) = (ring[i], ring[(i + 1) % n]);
+            a[0] * b[1] - b[0] * a[1]
+        })
+        .sum::<f64>()
+        / 2.0
+}
+
+/// The area of a section's outline in square metres: its outer loop less its holes.
+pub(crate) fn outline_area_m2(section: &Section) -> Option<f64> {
+    let Section::Outline { outer, holes } = section else {
+        return None;
+    };
+    let mm2 = shoelace(outer).abs() - holes.iter().map(|h| shoelace(h).abs()).sum::<f64>();
+    Some(mm2 / 1.0e6)
+}
+
+fn sub(a: Point, b: Point) -> Point {
+    [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
+}
+
+fn dot(a: Point, b: Point) -> f64 {
+    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+}
+
+fn cross(a: Point, b: Point) -> Point {
+    [
+        a[1] * b[2] - a[2] * b[1],
+        a[2] * b[0] - a[0] * b[2],
+        a[0] * b[1] - a[1] * b[0],
+    ]
+}
+
+fn normalise(v: Point) -> Option<Point> {
+    let len = dot(v, v).sqrt();
+    (len > 0.0).then(|| v.map(|c| c / len))
+}
+
+/// A horizontal direction perpendicular to `axis`, as the IFC placement takes it: x for a vertical
+/// member, and across the horizontal otherwise.
+fn reference(axis: Point) -> Point {
+    if axis[2].abs() > 0.999 {
+        return [1.0, 0.0, 0.0];
+    }
+    let len = (axis[0] * axis[0] + axis[1] * axis[1]).sqrt();
+    [axis[1] / len, -axis[0] / len, 0.0]
+}
+
+#[cfg(test)]
+mod outline_tests {
+    use super::*;
+    use curva_kernel::Curve;
+
+    /// An L of 200 by 200 mm with a 150 by 150 mm notch out of one corner, as millimetres: its
+    /// area is 17 500 mm2.
+    fn l_points() -> Vec<Point> {
+        vec![
+            [0.0, 0.0, 0.0],
+            [200.0, 0.0, 0.0],
+            [200.0, 50.0, 0.0],
+            [50.0, 50.0, 0.0],
+            [50.0, 200.0, 0.0],
+            [0.0, 200.0, 0.0],
+        ]
+    }
+
+    #[test]
+    fn an_l_profile_cut_across_its_axis_has_its_known_area() {
+        let curve = Curve::polyline(l_points(), true).unwrap();
+        let body = Body::extruded(&[curve], [0.0, 0.0, 1.0], 3000.0, true).unwrap();
+        let section =
+            outline_from_bodies(&[body], [0.0; 3], [0.0, 0.0, 3000.0], 1.0).expect("an outline");
+        let area = outline_area_m2(&section).expect("an area");
+        assert!((area - 0.0175).abs() < 1e-9, "got {area}");
+        let Section::Outline { outer, holes } = section else {
+            panic!("an outline");
+        };
+        assert_eq!(outer.len(), 6, "the L has six corners");
+        assert!(holes.is_empty());
+    }
+
+    #[test]
+    fn a_section_with_no_loop_gives_no_outline() {
+        assert!(outline_from_bodies(&[], [0.0; 3], [0.0, 0.0, 3000.0], 1.0).is_none());
     }
 }
