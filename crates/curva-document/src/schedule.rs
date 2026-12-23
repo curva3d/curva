@@ -6,7 +6,7 @@
 
 use crate::annotation::{Annotation, Column, TextAlign};
 use crate::opo::{BOUNDARY, OpoObject, PATH};
-use crate::quantities::{sloped_area_m2, wall_figures};
+use crate::quantities::{member_volume_m3, sloped_area_m2, wall_figures};
 use crate::spaces::{
     HEIGHT_KEY, LEVEL_KEY, NAME_KEY, OUTLINE_KEY, area, m2_text, metres, square_metres,
 };
@@ -512,6 +512,18 @@ fn member_cell(doc: &Document, opo: &OpoObject, per_unit: f64, key: &str) -> Str
             format!("{:.0} x {:.0}", w * 1000.0, d * 1000.0)
         }),
         "length" => path_length_m(opo, per_unit).map_or_else(String::new, |m| format!("{m:.3}")),
+        "volume" => match (width, depth, opo.inputs.get(PATH)) {
+            (Some(w), Some(d), Some(path)) => {
+                let profile = opo
+                    .values
+                    .get("profile_kind")
+                    .and_then(Value::as_str)
+                    .unwrap_or_default();
+                member_volume_m3(profile, w, d, path, per_unit)
+                    .map_or_else(String::new, |v| format!("{v:.2}"))
+            }
+            _ => String::new(),
+        },
         "level" => opo
             .level
             .as_ref()

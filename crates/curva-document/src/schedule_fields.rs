@@ -144,7 +144,7 @@ pub const WALL_DEFAULT: &str = "style,length,height,gross,net,count";
 
 /// The columns a column or beam schedule can show, in their usual order. Sizes are the section's
 /// width and depth in millimetres, lengths are in metres.
-pub const MEMBER_FIELDS: [Field; 5] = [
+pub const MEMBER_FIELDS: [Field; 6] = [
     Field {
         key: "style",
         title: "Style",
@@ -164,6 +164,11 @@ pub const MEMBER_FIELDS: [Field; 5] = [
         key: "level",
         title: "Level",
         align: TextAlign::Left,
+    },
+    Field {
+        key: "volume",
+        title: "Volume (m3)",
+        align: TextAlign::Right,
     },
     Field {
         key: "count",

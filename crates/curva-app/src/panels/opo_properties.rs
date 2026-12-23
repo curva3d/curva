@@ -4,7 +4,7 @@
 
 use crate::*;
 use curva_architecture::doors::{DoorSize, is_opening};
-use curva_architecture::members::COLUMN_TYPE;
+use curva_architecture::members::{BEAM_TYPE, COLUMN_TYPE};
 use curva_architecture::settings::{Parameter, parameters};
 use curva_architecture::slabs::{SLAB_TYPE, read_style};
 use curva_architecture::walls::WALL_TYPE;
@@ -270,9 +270,48 @@ impl Curva {
         }
     }
 
+    /// A column's or beam's length and volume, read-only, under its settings. The volume is only
+    /// shown for a rectangular profile, for now.
+    fn member_quantities(&self, ui: &mut egui::Ui, opo: &OpoObject) {
+        let Some(path) = opo.inputs.get(PATH) else {
+            return;
+        };
+        let millimetres = self.doc.state().unit.millimetres();
+        let width = opo
+            .values
+            .get("width")
+            .and_then(Value::as_f64)
+            .unwrap_or(0.0);
+        let depth = opo
+            .values
+            .get("depth")
+            .and_then(Value::as_f64)
+            .unwrap_or(0.0);
+        let profile = opo
+            .values
+            .get("profile_kind")
+            .and_then(Value::as_str)
+            .unwrap_or_default();
+        let units = curva_document::quantities::path_length_units(path);
+        ui_kit::section(ui, "Quantities".to_owned());
+        ui.label(format!(
+            "Length {}",
+            m_text(curva_document::spaces::metres(units, millimetres))
+        ));
+        if let Some(volume) =
+            curva_document::quantities::member_volume_m3(profile, width, depth, path, millimetres)
+        {
+            ui.label(format!("Volume {volume:.2} m3"));
+        }
+    }
+
     /// The quantities of an object as read-only rows at the end of its settings: a wall's length and
     /// area. The values are its own, in the document's unit, and nothing is written.
     fn quantities_rows(&self, ui: &mut egui::Ui, id: u64, opo: &OpoObject) {
+        if opo.opo_type == COLUMN_TYPE || opo.opo_type == BEAM_TYPE {
+            self.member_quantities(ui, opo);
+            return;
+        }
         if opo.opo_type != WALL_TYPE {
             return;
         }
