@@ -13,11 +13,17 @@ const MIN_VOLUME_MM3: f64 = 1000.0;
 /// One solid taking part: its id, its body, its box, its volume, whether it is a wall, and the wall
 /// a door sits in, if it is one.
 pub(crate) struct Solid<'a> {
+    /// The object's id.
     pub id: u64,
+    /// Its solid.
     pub body: &'a Body,
+    /// Its lowest and highest corners.
     pub bounds: (Point, Point),
+    /// Its volume.
     pub volume: f64,
+    /// Whether it is a wall.
     pub wall: bool,
+    /// The id of the wall a door sits in, if it is one.
     pub host: Option<u64>,
 }
 
