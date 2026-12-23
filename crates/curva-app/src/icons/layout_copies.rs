@@ -15,6 +15,12 @@ pub(super) fn layout_copies(pen: &Pen<'_>, key: &str) -> bool {
             pen.rect(3.0, 3.0, 14.0, 14.0);
             pen.rect(6.0, 9.0, 3.0, 3.0);
         }
+        // A sheet with a plus sign.
+        "newlayoutfromtemplate" => {
+            pen.rect(3.0, 3.0, 11.0, 14.0);
+            pen.rect(8.0, 8.0, 8.0, 2.0);
+            pen.rect(11.0, 5.0, 2.0, 8.0);
+        }
         _ => return false,
     }
     true

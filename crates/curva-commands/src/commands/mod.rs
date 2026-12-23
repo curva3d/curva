@@ -481,6 +481,7 @@ mod tests {
         "SetDocumentUserText",
         "SetLayoutUserText",
         "UseAsTemplate",
+        "NewLayoutFromTemplate",
         "Revision",
         "Notes",
         "Purge",

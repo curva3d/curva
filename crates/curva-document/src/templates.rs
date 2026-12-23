@@ -103,28 +103,42 @@ impl Document {
             .any(|l| l.number() == Some(number))
     }
 
-    /// A new sheet made from template `template`: a duplicate with no details, named after it, with the next free number
-    /// of its series, and not itself a template. None when `template` is not a template. The new sheet is not numbered
-    /// when the template's number ends in no digits.
-    pub fn new_from_template(&mut self, template: u64) -> Option<u64> {
+    /// A new sheet made from template `template`: a duplicate with no details, named after it, not itself a template, in
+    /// `folder` (None: unfiled) and numbered by that folder's series. None when `template` is not a template.
+    pub fn new_from_template(&mut self, template: u64, folder: Option<&str>) -> Option<u64> {
         let source = self.layout(template)?;
         if !source.is_template() {
             return None;
         }
-        let base = source.name.clone();
-        let number = source.number().and_then(|n| self.next_number(n));
-        let mut name = format!("{base} 2");
-        let mut n = 2;
-        while self.layouts().iter().any(|l| l.name == name) {
-            n += 1;
-            name = format!("{base} {n}");
-        }
+        let name = self.unused_layout_name(&source.name);
         let copy = self.duplicate_layout(template, name)?;
         self.set_template(copy, false);
-        if let Some(number) = number {
-            self.set_layout_text(copy, NUMBER, &number);
-        }
+        self.place_new_sheet(copy, folder);
         Some(copy)
+    }
+
+    /// Puts the new sheet `id` in `folder` (None: unfiled) and gives it the next number of that folder's series. A folder
+    /// with no series leaves it unnumbered.
+    pub fn place_new_sheet(&mut self, id: u64, folder: Option<&str>) {
+        self.set_layout_text(id, crate::layout_folders::FOLDER, folder.unwrap_or(""));
+        let number = self.next_number_in_folder(folder);
+        self.set_layout_text(id, NUMBER, number.as_deref().unwrap_or(""));
+    }
+
+    /// `base` when no sheet has that name yet, else `base` with the next free number after it, such as `A3 2`.
+    #[must_use]
+    pub fn unused_layout_name(&self, base: &str) -> String {
+        if !self.layouts().iter().any(|l| l.name == base) {
+            return base.to_owned();
+        }
+        let mut n = 2;
+        loop {
+            let name = format!("{base} {n}");
+            if !self.layouts().iter().any(|l| l.name == name) {
+                return name;
+            }
+            n += 1;
+        }
     }
 }
 
@@ -157,7 +171,7 @@ mod tests {
     fn a_template_makes_a_numbered_sheet_with_no_mark() {
         let mut doc = Document::default();
         let template = sheet(&mut doc, "A-100", true);
-        let copy = doc.new_from_template(template).unwrap();
+        let copy = doc.new_from_template(template, None).unwrap();
         let made = doc.layout(copy).unwrap();
         assert_eq!(made.number(), Some("A-101"));
         assert!(!made.is_template());
@@ -201,10 +215,24 @@ mod tests {
     }
 
     #[test]
+    fn a_sheet_from_a_template_joins_the_folder_and_continues_its_series() {
+        let mut doc = Document::default();
+        let template = sheet(&mut doc, "A-100", true);
+        let existing = sheet(&mut doc, "A-201", false);
+        doc.set_layout_text(existing, crate::layout_folders::FOLDER, "Construction");
+        let copy = doc
+            .new_from_template(template, Some("Construction"))
+            .unwrap();
+        let made = doc.layout(copy).unwrap();
+        assert_eq!(made.folder(), Some("Construction"));
+        assert_eq!(made.number(), Some("A-202"));
+    }
+
+    #[test]
     fn a_sheet_that_is_not_a_template_is_refused() {
         let mut doc = Document::default();
         let plain = sheet(&mut doc, "A-100", false);
-        assert!(doc.new_from_template(plain).is_none());
+        assert!(doc.new_from_template(plain, None).is_none());
         assert_eq!(doc.layouts().len(), 1);
     }
 }

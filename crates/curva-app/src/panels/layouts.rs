@@ -46,6 +46,7 @@ enum Asked {
     Copy(u64),
     Duplicate(u64),
     UseAsTemplate(u64),
+    NewSheet(String),
     Delete(Row),
     /// The row's layouts, ticked in the Print panel.
     Print(Row),
@@ -83,8 +84,31 @@ impl Curva {
         let say = |key: &'static str| self.text.render(&Message::new(key));
         let picked = self.frames.layouts_ui.picked.clone();
         let (mut asked, mut new_layout) = (None, false);
+        let templates: Vec<String> = self
+            .doc
+            .templates()
+            .iter()
+            .map(|l| l.name.clone())
+            .collect();
         ui.horizontal(|ui| {
             ui_kit::with_gap(ui, ui_kit::TIGHT_GAP, |ui| {
+                ui.menu_button(say("ui.layouts.from_template"), |ui| {
+                    for name in &templates {
+                        if ui_kit::menu_item(ui, true, name.clone(), None).clicked() {
+                            asked = Some(Asked::NewSheet(name.clone()));
+                            ui.close();
+                        }
+                    }
+                    if !templates.is_empty() {
+                        ui.separator();
+                    }
+                    for paper in ["A4", "A3", "A2", "A1", "A0"] {
+                        if ui_kit::menu_item(ui, true, paper.to_owned(), None).clicked() {
+                            asked = Some(Asked::NewSheet(paper.to_owned()));
+                            ui.close();
+                        }
+                    }
+                });
                 let mut tool = |icon: &str, hint: String| {
                     ui_kit::icon_button(ui, icon, ui_kit::TOOL_BUTTON, &hint).clicked()
                 };
@@ -298,13 +322,13 @@ impl Curva {
         let id = layout.id;
         let mut asked = None;
         response.context_menu(|ui| {
-            let template = if layout.is_template() {
-                "ui.layouts.template_on"
-            } else {
-                "ui.layouts.template_off"
-            };
+            if ui_kit::menu_choice(ui, layout.is_template(), &say("ui.layouts.use_as_template"))
+                .clicked()
+            {
+                asked = Some(Asked::UseAsTemplate(layout.id));
+                ui.close();
+            }
             let plain = [
-                (template, Asked::UseAsTemplate(layout.id)),
                 ("ui.layouts.open", Asked::Open(Some(id))),
                 ("ui.layouts.rename", Asked::Rename(Row::Layout(id))),
                 ("ui.layouts.copy", Asked::Copy(id)),
@@ -361,6 +385,12 @@ impl Curva {
                 self.stop_command();
                 self.go_to_space(Some(id));
                 self.processor.submit(&mut self.doc, "CopyLayout");
+            }
+            Asked::NewSheet(name) => {
+                self.stop_command();
+                self.processor
+                    .submit(&mut self.doc, "NewLayoutFromTemplate");
+                self.processor.submit(&mut self.doc, &name);
             }
             Asked::UseAsTemplate(id) => {
                 self.stop_command();

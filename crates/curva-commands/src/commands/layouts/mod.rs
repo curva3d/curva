@@ -7,6 +7,7 @@ pub(crate) mod duplicate_layout;
 pub(crate) mod layout;
 pub(crate) mod layouts_panel;
 pub(crate) mod make2d;
+pub(crate) mod new_sheet;
 pub(crate) mod print;
 pub(crate) mod revision;
 pub(crate) mod scale_bar;
@@ -33,6 +34,13 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
         false,
         true,
         use_as_template::UseAsTemplate
+    ),
+    listed!(
+        "NewLayoutFromTemplate",
+        [],
+        false,
+        true,
+        new_sheet::NewLayoutFromTemplate
     ),
     listed!("Layouts", [], false, false, layouts_panel::Layouts),
     listed!("Detail", [], false, true, detail::Detail),
