@@ -376,6 +376,37 @@ mod tests {
     }
 
     #[test]
+    fn a_copied_detail_frame_copies_its_view_and_undo_removes_it() {
+        let mut doc = model_and_sheet();
+        run(&mut doc, &["Detail", "20,20", "220,170"]);
+        let frame = doc.state().objects.last().unwrap().id;
+        doc.select(&[frame]);
+        run(&mut doc, &["Detail", "Scale", "", "1:50"]);
+        doc.select(&[frame]);
+        run(&mut doc, &["Detail", "Lock", ""]);
+        let sheet = doc.space().expect("a sheet is open");
+        doc.select(&[frame]);
+        run(&mut doc, &["copy", "0,0", "50,0", ""]);
+        let copy = doc.state().objects.last().unwrap().id;
+        assert_ne!(copy, frame);
+        let details = doc.details_on(sheet);
+        assert_eq!(details.len(), 2);
+        let (made, _) = details
+            .iter()
+            .find(|(d, _)| d.frame == copy)
+            .expect("the copy has a detail");
+        assert_eq!(made.scale, Some(0.02));
+        assert!(made.locked);
+        let (original, _) = details
+            .iter()
+            .find(|(d, _)| d.frame == frame)
+            .expect("the original keeps its detail");
+        assert_eq!(original.scale, Some(0.02));
+        assert!(doc.undo());
+        assert_eq!(doc.details_on(sheet).len(), 1);
+    }
+
+    #[test]
     fn a_detail_needs_a_layout_open() {
         let mut doc = Document::default();
         run(&mut doc, &["Detail", "0,0", "10,10"]);
