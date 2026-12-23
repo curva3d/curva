@@ -270,28 +270,13 @@ impl Curva {
         }
     }
 
-    /// A column's or beam's length and volume, read-only, under its settings. The volume is only
-    /// shown for a rectangular profile, for now.
+    /// A column's or beam's length and volume, read-only, under its settings. The volume is uncut
+    /// for now: cuts by slabs or other members are not taken off.
     fn member_quantities(&self, ui: &mut egui::Ui, opo: &OpoObject) {
         let Some(path) = opo.inputs.get(PATH) else {
             return;
         };
         let millimetres = self.doc.state().unit.millimetres();
-        let width = opo
-            .values
-            .get("width")
-            .and_then(Value::as_f64)
-            .unwrap_or(0.0);
-        let depth = opo
-            .values
-            .get("depth")
-            .and_then(Value::as_f64)
-            .unwrap_or(0.0);
-        let profile = opo
-            .values
-            .get("profile_kind")
-            .and_then(Value::as_str)
-            .unwrap_or_default();
         let units = curva_document::quantities::path_length_units(path);
         ui_kit::section(ui, "Quantities".to_owned());
         ui.label(format!(
@@ -299,9 +284,11 @@ impl Curva {
             m_text(curva_document::spaces::metres(units, millimetres))
         ));
         if let Some(volume) =
-            curva_document::quantities::member_volume_m3(profile, width, depth, path, millimetres)
+            curva_document::quantities::member_volume_m3(&opo.values, path, millimetres)
         {
-            ui.label(format!("Volume {volume:.2} m3"));
+            ui.label(format!(
+                "Volume {volume:.2} m3, uncut: cuts by slabs or other members are not taken off yet"
+            ));
         }
     }
 
