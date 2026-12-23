@@ -13,7 +13,8 @@ pub(super) fn architecture(pen: &Pen<'_>, key: &str) -> bool {
         | "roofchangeslopeangle"
         | "roofexplode"
         | "roofsubtract"
-        | "roofadd" => roof(pen),
+        | "roofadd"
+        | "roofedge" => roof(pen),
         "window" => window(pen),
         "wallrectangle" => wall_rectangle(pen),
         "wallfromcurves" => wall_from_curves(pen),
