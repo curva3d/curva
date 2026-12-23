@@ -49,6 +49,7 @@ pub mod log_file;
 pub mod meshing;
 pub mod opo;
 mod organise;
+pub mod outline_join;
 pub mod plan;
 mod purge;
 pub use purge::{PurgeWhat, Purged};
