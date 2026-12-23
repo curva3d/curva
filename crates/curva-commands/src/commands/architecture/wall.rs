@@ -242,6 +242,9 @@ fn with_style(shape: Shape, style: &Option<StyleRef>) -> Shape {
     match shape {
         Shape::Opo(mut wall) => {
             wall.style.clone_from(style);
+            if style.is_some() {
+                wall.own_values = Some(Vec::new());
+            }
             Shape::Opo(wall)
         }
         other => other,
@@ -766,5 +769,22 @@ mod tests {
         cavity_style(&mut doc);
         run(&mut doc, &["wall", "0,0", "5000,0", ""]);
         assert!(wall_object(&doc).style.is_none());
+    }
+
+    #[test]
+    fn a_style_change_reaches_a_wall_the_command_made_with_it() {
+        let mut doc = Document::default();
+        cavity_style(&mut doc);
+        run(&mut doc, &["wall", "style", "Cavity", "0,0", "5000,0", ""]);
+        assert!(curva_architecture::style::change_style(
+            &mut doc,
+            "wall",
+            "Cavity",
+            |s| s.layers[0].thickness = 0.3,
+        ));
+        assert_eq!(
+            wall_object(&doc).values["layers"][0]["thickness"].as_f64(),
+            Some(0.3)
+        );
     }
 }
