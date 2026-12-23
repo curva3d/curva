@@ -208,8 +208,10 @@ fn made_by_way(cx: &Context<'_>, way: &str) -> Result<Made, Message> {
     }
     let body = Body::cuboid_on(corner, a, b, size)
         .map_err(|e| Message::with("error.geometry", vec![e.to_string()]))?;
+    let frame = curva_document::BoxFrame::new(corner, a, b, size);
     Ok(Made {
         add: vec![Shape::Body(body)],
+        add_history: Some(curva_document::Recipe::primitive_box(&frame)),
         message: Some(Message::new("done.box")),
         ..Made::default()
     })
@@ -409,6 +411,15 @@ mod record_tests {
             (low[0] - 3000.0).abs() < 1e-6,
             "moved to x 3000, was {low:?}"
         );
+    }
+
+    #[test]
+    fn a_box_made_by_its_diagonal_remembers_its_frame() {
+        let mut doc = Document::default();
+        doc.set_recording_history(true);
+        run(&mut doc, &["Box", "Diagonal", "0,0,0", "1000,500,2000"]);
+        let id = last_box(&doc);
+        assert_eq!(size_of(&doc, id), [1000.0, 500.0, 2000.0]);
     }
 
     #[test]

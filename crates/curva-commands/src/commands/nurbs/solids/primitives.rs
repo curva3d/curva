@@ -391,7 +391,10 @@ impl Recipe for Sphere {
         }
         // The engine's own sphere: one exact spherical face, as drawings need it (a half circle
         // spun round made a general spline face).
-        made(Body::sphere(centre, r), "done.sphere")
+        let mut result = made(Body::sphere(centre, r), "done.sphere")?;
+        let frame = curva_document::SphereFrame { centre, radius: r };
+        result.add_history = Some(curva_document::Recipe::primitive_sphere(&frame));
+        Ok(result)
     }
 }
 
@@ -454,10 +457,15 @@ impl Recipe for Cylinder {
             ));
         }
         let circle = Curve::circle_on(start, base.r, base.x, base.y).map_err(|e| failed(&e))?;
-        made(
-            Body::extruded(&[circle], axis, length, cx.toggle(SOLID)),
+        let solid = cx.toggle(SOLID);
+        let mut result = made(
+            Body::extruded(&[circle], axis, length, solid),
             "done.cylinder",
-        )
+        )?;
+        let frame =
+            curva_document::CylinderFrame::new(start, base.x, base.y, axis, base.r, length, solid);
+        result.add_history = Some(curva_document::Recipe::primitive_cylinder(&frame));
+        Ok(result)
     }
 }
 
@@ -508,6 +516,10 @@ impl Recipe for Cone {
             return Ok(sketched(base.centre, frame, &[&profile[1..]]));
         }
         let solid = cx.toggle(SOLID);
+        let apex = plus(base.centre, axis, high);
+        let frame =
+            curva_document::ConeFrame::new(base.centre, base.x, base.y, base.r, apex, solid);
+        let history = curva_document::Recipe::primitive_cone(&frame);
         // Straight up from the base circle, the cone turns about its own axis and is exact;
         // an oblique one goes from the base circle to the apex picked in space.
         if dot(axis, base.up()) > 1.0 - 1e-9 {
@@ -516,12 +528,15 @@ impl Recipe for Cone {
             } else {
                 side(base.centre, base.x, axis, &profile[1..])
             };
-            return made(body, "done.cone");
+            let mut result = made(body, "done.cone")?;
+            result.add_history = Some(history);
+            return Ok(result);
         }
         let circle =
             Curve::circle_on(base.centre, base.r, base.x, base.y).map_err(|e| failed(&e))?;
-        let apex = plus(base.centre, axis, high);
-        made(Body::extruded_to_point(&circle, apex, solid), "done.cone")
+        let mut result = made(Body::extruded_to_point(&circle, apex, solid), "done.cone")?;
+        result.add_history = Some(history);
+        Ok(result)
     }
 }
 
@@ -608,10 +623,13 @@ impl Recipe for Torus {
             return Ok(shown);
         }
         let ring = Curve::circle_on(ring_at, tube, base.x, up).map_err(|e| failed(&e))?;
-        made(
+        let mut result = made(
             Body::revolved(&[ring], base.centre, up, TAU, true),
             "done.torus",
-        )
+        )?;
+        let frame = curva_document::TorusFrame::new(base.centre, base.x, up, base.r, tube);
+        result.add_history = Some(curva_document::Recipe::primitive_torus(&frame));
+        Ok(result)
     }
 }
 
@@ -759,7 +777,10 @@ impl Recipe for Tube {
             Curve::circle_on(start, outer, x, y).map_err(|e| failed(&e))?,
             Curve::circle_on(start, inner, x, y).map_err(|e| failed(&e))?,
         ];
-        made(Body::extruded(&rings, up, length, true), "done.tube")
+        let mut result = made(Body::extruded(&rings, up, length, true), "done.tube")?;
+        let frame = curva_document::TubeFrame::new(start, x, y, up, outer, inner, length);
+        result.add_history = Some(curva_document::Recipe::primitive_tube(&frame));
+        Ok(result)
     }
 }
 
@@ -1154,5 +1175,80 @@ mod tests {
             .volume()
             .unwrap();
         assert!((volume - 4.0 / 3.0 * PI * 27.0).abs() < 1e-2, "{volume}");
+    }
+}
+
+#[cfg(test)]
+mod record_tests {
+    use crate::commands::run;
+    use curva_document::{Document, Unit};
+
+    fn last_id(doc: &Document) -> u64 {
+        doc.state().objects.last().expect("a primitive").id
+    }
+
+    fn size_of(doc: &Document, id: u64) -> [f64; 3] {
+        let recipe = doc.recipe_of(id).expect("the primitive has its record");
+        let shape = recipe.remade_shape().expect("a record makes its primitive");
+        let (low, high) = shape.bounds().expect("bounds");
+        std::array::from_fn(|k| ((high[k] - low[k]) * 1e6).round() / 1e6)
+    }
+
+    #[test]
+    fn a_sphere_remembers_its_radius_and_a_move_keeps_it() {
+        let mut doc = Document::default();
+        doc.set_recording_history(true);
+        run(&mut doc, &["Sphere", "0,0", "500"]);
+        let id = last_id(&doc);
+        assert_eq!(size_of(&doc, id), [1000.0, 1000.0, 1000.0]);
+        doc.select(&[id]);
+        run(&mut doc, &["Move", "0,0", "2000,0"]);
+        let id = last_id(&doc);
+        assert_eq!(size_of(&doc, id), [1000.0, 1000.0, 1000.0]);
+    }
+
+    #[test]
+    fn a_cylinder_remembers_its_base_radius_and_height() {
+        let mut doc = Document::default();
+        doc.set_recording_history(true);
+        run(&mut doc, &["Cylinder", "0,0", "500", "2000"]);
+        let id = last_id(&doc);
+        assert_eq!(size_of(&doc, id), [1000.0, 1000.0, 2000.0]);
+    }
+
+    #[test]
+    fn a_cone_remembers_its_base_and_apex() {
+        let mut doc = Document::default();
+        doc.set_recording_history(true);
+        run(&mut doc, &["Cone", "0,0", "500", "0,0,2000"]);
+        // The kernel's bounds of a cone are a little under the apex (1999.8 mm), so allow half a mm.
+        let size = size_of(&doc, last_id(&doc));
+        assert!((size[2] - 2000.0).abs() < 0.5, "height {size:?}");
+        assert!((size[0] - 1000.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn a_torus_remembers_its_ring_and_tube() {
+        let mut doc = Document::default();
+        doc.set_recording_history(true);
+        run(&mut doc, &["Torus", "0,0", "500", "100"]);
+        assert_eq!(size_of(&doc, last_id(&doc)), [1200.0, 1200.0, 200.0]);
+    }
+
+    #[test]
+    fn a_tube_remembers_its_radii_and_height() {
+        let mut doc = Document::default();
+        doc.set_recording_history(true);
+        run(&mut doc, &["Tube", "0,0", "500", "400", "2000"]);
+        assert_eq!(size_of(&doc, last_id(&doc)), [1000.0, 1000.0, 2000.0]);
+    }
+
+    #[test]
+    fn a_metre_model_remembers_a_sphere_in_metres() {
+        let mut doc = Document::default();
+        doc.set_unit(Unit::Metres, false);
+        doc.set_recording_history(true);
+        run(&mut doc, &["Sphere", "0,0", "0.5"]);
+        assert_eq!(size_of(&doc, last_id(&doc)), [1.0, 1.0, 1.0]);
     }
 }

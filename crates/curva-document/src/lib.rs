@@ -27,7 +27,9 @@ mod identity;
 mod network;
 mod patch_record;
 mod primitive_record;
-pub use primitive_record::BoxFrame;
+pub use primitive_record::{
+    BoxFrame, ConeFrame, CylinderFrame, SphereFrame, TorusFrame, TubeFrame,
+};
 mod record_surfaces;
 mod undo_budget;
 pub use grips::Grip;

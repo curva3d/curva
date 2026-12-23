@@ -521,23 +521,14 @@ impl<R: Recipe> RecipeCommand<R> {
             .collect();
         let looks = piece_looks(doc, &made);
         let changed: Vec<u64> = made.replace.iter().map(|(id, _)| *id).collect();
-        for id in &made.remove {
-            doc.remove(&[*id]);
-        }
-        for (id, shape) in made.replace {
-            doc.replace_shape(id, shape);
-        }
-        for (id, recipe) in made.kept_history {
-            doc.record_recipe(id, recipe);
-        }
-        let add_history = made.add_history;
-        for shape in made.add {
-            let id = doc.add_shape(shape);
-            if let Some(recipe) = &add_history {
-                doc.record_recipe(id, recipe.clone());
-            }
-            added.push(id);
-        }
+        remove_and_replace(doc, &made.remove, made.replace);
+        add_and_keep(
+            doc,
+            &mut added,
+            made.add,
+            made.add_history,
+            made.kept_history,
+        );
         added.extend(add_derived(doc, made.derived, layers, looks));
         if let (Some((how, first, second)), [result]) = (made.live, added.as_slice()) {
             doc.make_live(*result, how, first, second);
@@ -768,5 +759,36 @@ fn group_runs(doc: &mut Document, added: &[u64], counts: &[usize]) {
             doc.group(group);
         }
         rest = after;
+    }
+}
+
+/// Takes the removed objects away and changes the replaced ones in place.
+fn remove_and_replace(doc: &mut Document, remove: &[u64], replace: Vec<(u64, Shape)>) {
+    for id in remove {
+        doc.remove(&[*id]);
+    }
+    for (id, shape) in replace {
+        doc.replace_shape(id, shape);
+    }
+}
+
+/// Puts the new shapes in, each with the record it came with, and the records that objects
+/// changed in place kept (they follow their change), and returns the new ids into `added`.
+fn add_and_keep(
+    doc: &mut Document,
+    added: &mut Vec<u64>,
+    shapes: Vec<Shape>,
+    history: Option<curva_document::Recipe>,
+    kept: Vec<(u64, curva_document::Recipe)>,
+) {
+    for (id, recipe) in kept {
+        doc.record_recipe(id, recipe);
+    }
+    for shape in shapes {
+        let id = doc.add_shape(shape);
+        if let Some(recipe) = &history {
+            doc.record_recipe(id, recipe.clone());
+        }
+        added.push(id);
     }
 }
