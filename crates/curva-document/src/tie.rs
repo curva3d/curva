@@ -257,6 +257,43 @@ impl Document {
         }
     }
 
+    /// The tie as it is now. When a tied solid's edge at the tie's index no longer holds the point,
+    /// the tie is found again on the edge nearest the old point with the same place, so a reshaped
+    /// solid keeps the same edge even when its edges are renumbered. Within one metre only; further,
+    /// the tie is kept as it was.
+    fn refound(&self, tie: Tie) -> Tie {
+        let (Some(part), Some(object)) = (tie.part, self.state.object(tie.object)) else {
+            return tie;
+        };
+        let Shape::Body(body) = &object.shape else {
+            return tie;
+        };
+        let per_metre = 1000.0 / self.state.unit.millimetres();
+        if place_of(&object.shape, Some(part), tie.place, per_metre)
+            .is_some_and(|p| same(p, tie.at))
+        {
+            return tie;
+        }
+        let Ok(edges) = body.edge_curves() else {
+            return tie;
+        };
+        let nearest = edges
+            .iter()
+            .enumerate()
+            .filter_map(|(j, curve)| {
+                let p = place_on(curve, tie.place)?;
+                Some((j, curva_kernel::gap(p, tie.at)))
+            })
+            .min_by(|a, b| a.1.total_cmp(&b.1));
+        match nearest {
+            Some((j, gap)) if gap <= per_metre => Tie {
+                part: Some(j),
+                ..tie
+            },
+            _ => tie,
+        }
+    }
+
     /// The left or right edge of an opening, on its wall's centre line: its host's distance along
     /// the wall, less or plus half its nominal width (both in model units). None when it has no
     /// host, or the host is not a wall with a path.
@@ -335,6 +372,7 @@ impl Document {
             let mut moved = points.clone();
             for (slot, tie) in ties.iter_mut().enumerate() {
                 if let Some(held) = *tie {
+                    let held = self.refound(held);
                     (*tie, moved[slot]) = follow(held, points[slot], self.tie_point(&held));
                 }
             }
@@ -873,5 +911,35 @@ mod tests {
         doc.refresh_history();
         assert!(doc.ties_of(dimension).iter().all(Option::is_some));
         assert_eq!(dimension_of(&doc, dimension).line[1], 1200.0);
+    }
+
+    #[test]
+    fn a_tie_to_a_solid_edge_is_found_again_on_the_edge_with_its_place_when_the_index_moves() {
+        let mut doc = Document::default();
+        let solid = doc.add_body(curva_kernel::Body::cuboid([0.0; 3], [4.0, 3.0, 2.0]).unwrap());
+        let shape = doc.state().objects[0].shape.clone();
+        let Shape::Body(body) = &shape else {
+            panic!("a solid");
+        };
+        let edges = body.edge_curves().unwrap();
+        // The start of a later edge, whose start differs from edge 0's: the tie names edge 0 by
+        // mistake and must be found on the edge that holds this point.
+        let k = (1..edges.len())
+            .find(|k| place_on(&edges[*k], Place::Start) != place_on(&edges[0], Place::Start))
+            .expect("a later edge");
+        let at = place_on(&edges[k], Place::Start).unwrap();
+        let stale = Tie {
+            object: solid,
+            part: Some(0),
+            place: Place::Start,
+            at,
+        };
+        assert_eq!(doc.refound(stale).part, Some(k));
+        // A point a metre or more from every edge's start is not found again.
+        let far = Tie {
+            at: [1.0e6, 1.0e6, 1.0e6],
+            ..stale
+        };
+        assert_eq!(doc.refound(far).part, Some(0));
     }
 }
