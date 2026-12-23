@@ -7,7 +7,7 @@
 //! drawing's units. Colours are OPO's `#rrggbb` strings.
 
 use crate::annotation::Text;
-use curva_kernel::Curve;
+use curva_kernel::{Curve, Point};
 use serde::{Deserialize, Serialize};
 
 /// The level of detail an item belongs to, as OPO's `low`, `medium` and `high` representations.
@@ -529,5 +529,77 @@ mod shown_on_plan_tests {
             higher.curves.is_empty(),
             "a stair two floors up is not drawn"
         );
+    }
+}
+/// The ceiling plan's lines: each floor line mirrored across the plane `x = axis`, as the plan
+/// reads when it is seen from below. Each keeps its role, category, level and hatch. Lines that are
+/// not straight or polylines cannot be mirrored here, so they are left out and counted in the
+/// second value, rather than drawn wrong.
+#[must_use]
+pub fn ceiling_lines(floor: &[PlanCurve], axis: f64) -> (Vec<PlanCurve>, usize) {
+    let mirror = |p: Point| [2.0 * axis - p[0], p[1], p[2]];
+    let mut lines = Vec::new();
+    let mut skipped = 0;
+    for line in floor {
+        let curve = match &line.curve {
+            Curve::Line { start, end } => Curve::line(mirror(*start), mirror(*end)).ok(),
+            Curve::Polyline { points, closed } => {
+                Curve::polyline(points.iter().map(|p| mirror(*p)).collect(), *closed).ok()
+            }
+            _ => None,
+        };
+        match curve {
+            Some(curve) => lines.push(PlanCurve {
+                curve,
+                ..line.clone()
+            }),
+            None => skipped += 1,
+        }
+    }
+    (lines, skipped)
+}
+
+#[cfg(test)]
+mod ceiling_tests {
+    use super::*;
+
+    fn line_at(start: Point, end: Point, role: PlanRole) -> PlanCurve {
+        PlanCurve {
+            curve: Curve::line(start, end).expect("a line"),
+            role,
+            category: "wall".to_owned(),
+            level: Level::Medium,
+            hatch: None,
+        }
+    }
+
+    #[test]
+    fn a_wall_line_mirrors_across_the_axis_and_keeps_its_role() {
+        let floor = [line_at(
+            [1000.0, 0.0, 0.0],
+            [1000.0, 4000.0, 0.0],
+            PlanRole::Cut,
+        )];
+        let (ceiling, skipped) = ceiling_lines(&floor, 0.0);
+        assert_eq!(skipped, 0);
+        assert_eq!(ceiling.len(), 1);
+        assert_eq!(ceiling[0].role, PlanRole::Cut);
+        let Curve::Line { start, end } = ceiling[0].curve else {
+            panic!("still a line");
+        };
+        assert_eq!(start, [-1000.0, 0.0, 0.0]);
+        assert_eq!(end, [-1000.0, 4000.0, 0.0]);
+    }
+
+    #[test]
+    fn mirroring_twice_gives_the_floor_back_and_a_line_on_the_axis_stays() {
+        let floor = [line_at(
+            [0.0, 0.0, 0.0],
+            [0.0, 3000.0, 0.0],
+            PlanRole::Projected,
+        )];
+        let (once, _) = ceiling_lines(&floor, 0.0);
+        let (twice, _) = ceiling_lines(&once, 0.0);
+        assert_eq!(twice[0].curve, floor[0].curve);
     }
 }
