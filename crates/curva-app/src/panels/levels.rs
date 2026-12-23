@@ -264,51 +264,60 @@ impl Curva {
                 Change::DuplicateLevel(id) => {
                     doc.duplicate_level(id);
                 }
-                Change::ShowBuilding(id) => {
-                    let shown: Vec<u64> = doc
-                        .state()
-                        .levels
-                        .list
-                        .iter()
-                        .filter(|l| l.building == Some(id))
-                        .map(|l| l.id)
-                        .collect();
-                    for level in shown {
-                        doc.set_level_hidden(level, false);
-                    }
-                }
-                Change::AddLevelIn(id, name) => {
-                    let levels = &doc.state().levels;
-                    let elevation = levels.offered_elevation_in(Some(id), doc.state().unit);
-                    if let Some(level) = doc.add_level(&name, elevation) {
-                        doc.put_level_in_building(level, Some(id));
-                    }
-                }
-                Change::DuplicateBuilding(id) => {
-                    doc.duplicate_building(id);
-                }
-                Change::Boundary(id, curve) => {
-                    doc.set_building_boundary(id, curve);
-                }
-                Change::AddBuilding(name) => {
-                    doc.add_building(&name, 0.0);
-                }
-                Change::AddSub(id, name) => {
-                    doc.add_sub_level(id, &name, step);
-                }
-                Change::SaveState(name) => {
-                    doc.save_level_state(&name);
-                }
-                Change::RestoreState(name) => {
-                    doc.restore_level_state(&name);
-                }
-                Change::DeleteState(name) => {
-                    doc.delete_level_state(&name);
-                }
+                other => apply_building(doc, other),
             }
             // Walls move and stretch with their levels.
             doc.refresh_history();
         });
+    }
+
+    /// Applies the building, sub-level and saved-state changes, inside the undo step `apply_change` opens.
+    fn apply_building(doc: &mut curva_document::Document, change: Change) {
+        match change {
+            Change::ShowBuilding(id) => {
+                let shown: Vec<u64> = doc
+                    .state()
+                    .levels
+                    .list
+                    .iter()
+                    .filter(|l| l.building == Some(id))
+                    .map(|l| l.id)
+                    .collect();
+                for level in shown {
+                    doc.set_level_hidden(level, false);
+                }
+            }
+            Change::AddLevelIn(id, name) => {
+                let levels = &doc.state().levels;
+                let elevation = levels.offered_elevation_in(Some(id), doc.state().unit);
+                if let Some(level) = doc.add_level(&name, elevation) {
+                    doc.put_level_in_building(level, Some(id));
+                }
+            }
+            Change::DuplicateBuilding(id) => {
+                doc.duplicate_building(id);
+            }
+            Change::Boundary(id, curve) => {
+                doc.set_building_boundary(id, curve);
+            }
+            Change::AddBuilding(name) => {
+                doc.add_building(&name, 0.0);
+            }
+            Change::AddSub(id, name) => {
+                let step = 1500.0 / doc.state().unit.millimetres();
+                doc.add_sub_level(id, &name, step);
+            }
+            Change::SaveState(name) => {
+                doc.save_level_state(&name);
+            }
+            Change::RestoreState(name) => {
+                doc.restore_level_state(&name);
+            }
+            Change::DeleteState(name) => {
+                doc.delete_level_state(&name);
+            }
+            _ => {}
+        }
     }
 
     /// One level's row: its indent, radio, eye, lock, isolate, building, sub-level button, name,
