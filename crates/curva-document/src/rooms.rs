@@ -290,54 +290,89 @@ pub fn all_rooms(walls: &[WallLine]) -> Vec<(Point, Vec<Point>)> {
 }
 
 /// The area a Built room takes beyond its usable outline, in the model's units squared: the layer
-/// of each wall on its side. A wall with the room on one side gives half its thickness when another
-/// closed room lies on its far side (the middle of the wall), and its whole thickness when no
-/// closed room does (the outer face of an outside wall, as the finder cannot tell better yet). A
-/// wall with the room on both sides or neither gives nothing. Each wall counts its whole length, so
-/// a wall that meets the room only at a corner counts as if it ran along all of the room.
+/// of each wall along the stretch that borders the room. Where another closed room lies across the
+/// wall, the room takes half the thickness (the middle of the wall); where none does, it takes the
+/// whole thickness (the outer face of an outside wall, as the finder cannot tell better yet). A
+/// stretch with the room on both faces or neither gives nothing.
 #[must_use]
 pub fn built_extra(walls: &[WallLine], rooms: &[(Point, Vec<Point>)], outline: &[Point]) -> f64 {
+    let mine = ring_2d(outline);
+    let others: Vec<Vec<[f64; 2]>> = rooms
+        .iter()
+        .map(|(_, room)| ring_2d(room))
+        .filter(|ring| *ring != mine)
+        .collect();
     walls
         .iter()
-        .map(|wall| {
-            let (dx, dy) = (wall.end[0] - wall.start[0], wall.end[1] - wall.start[1]);
-            let length = dx.hypot(dy);
-            let thickness = wall.left + wall.right;
-            if length <= 0.0 || thickness <= 0.0 {
+        .map(|wall| wall_share(wall, &mine, &others))
+        .sum()
+}
+
+/// The area one wall gives a room whose ring is `mine`, with `others` the other closed rooms.
+fn wall_share(wall: &WallLine, mine: &[[f64; 2]], others: &[Vec<[f64; 2]>]) -> f64 {
+    let start = [wall.start[0], wall.start[1]];
+    let d = [wall.end[0] - start[0], wall.end[1] - start[1]];
+    let length = d[0].hypot(d[1]);
+    let thickness = wall.left + wall.right;
+    if length <= 0.0 || thickness <= 0.0 {
+        return 0.0;
+    }
+    let n = [-d[1] / length, d[0] / length];
+    let nudge = thickness * 1e-3;
+    let (near_left, near_right) = (wall.left + nudge, -(wall.right + nudge));
+    let mut cuts = vec![0.0, 1.0];
+    let rings = std::iter::once(mine).chain(others.iter().map(Vec::as_slice));
+    for ring in rings {
+        for (a, b) in ring.iter().zip(ring.iter().cycle().skip(1)) {
+            for off in [near_left, near_right] {
+                cuts.extend(probe_cut(start, d, n, off, *a, *b));
+            }
+        }
+    }
+    cuts.sort_by(f64::total_cmp);
+    cuts.windows(2)
+        .filter(|pair| pair[1] - pair[0] > 1e-12)
+        .map(|pair| {
+            let t = (pair[0] + pair[1]) / 2.0;
+            let p = [start[0] + t * d[0], start[1] + t * d[1]];
+            let left = [p[0] + n[0] * near_left, p[1] + n[1] * near_left];
+            let right = [p[0] + n[0] * near_right, p[1] + n[1] * near_right];
+            let (on_left, on_right) = (inside_ring(left, mine), inside_ring(right, mine));
+            if on_left == on_right {
                 return 0.0;
             }
-            let (nx, ny) = (-dy / length, dx / length);
-            let mid = [
-                (wall.start[0] + wall.end[0]) / 2.0,
-                (wall.start[1] + wall.end[1]) / 2.0,
-            ];
-            let nudge = thickness * 1e-3;
-            let left = [
-                mid[0] + nx * (wall.left + nudge),
-                mid[1] + ny * (wall.left + nudge),
-            ];
-            let right = [
-                mid[0] - nx * (wall.right + nudge),
-                mid[1] - ny * (wall.right + nudge),
-            ];
-            let room_on_left = in_room(left, outline);
-            if room_on_left == in_room(right, outline) {
-                return 0.0;
-            }
-            let far = if room_on_left { right } else { left };
-            let shared = rooms
-                .iter()
-                .any(|(_, other)| other.as_slice() != outline && in_room(far, other));
+            let far = if on_left { right } else { left };
+            let shared = others.iter().any(|ring| inside_ring(far, ring));
             let share = if shared { 0.5 } else { 1.0 };
-            length * thickness * share
+            (pair[1] - pair[0]) * length * thickness * share
         })
         .sum()
 }
 
-/// Whether a plan point lies inside a closed room's outline.
-fn in_room(p: [f64; 2], room: &[Point]) -> bool {
-    let ring: Vec<[f64; 2]> = room.iter().map(|q| [q[0], q[1]]).collect();
-    inside_ring(p, &ring)
+/// Where the wall's face line (the wall's path moved by `off` along `n`, as a fraction `t` of its
+/// length) crosses one edge `a`-`b` of a room, if it does.
+fn probe_cut(
+    start: [f64; 2],
+    d: [f64; 2],
+    n: [f64; 2],
+    off: f64,
+    a: [f64; 2],
+    b: [f64; 2],
+) -> Option<f64> {
+    let e = [b[0] - a[0], b[1] - a[1]];
+    let r = [a[0] - start[0] - off * n[0], a[1] - start[1] - off * n[1]];
+    let det = e[0] * d[1] - d[0] * e[1];
+    if det.abs() < 1e-12 {
+        return None;
+    }
+    let t = (e[0] * r[1] - r[0] * e[1]) / det;
+    let u = (d[0] * r[1] - r[0] * d[1]) / det;
+    ((0.0..=1.0).contains(&t) && (0.0..=1.0).contains(&u)).then_some(t)
+}
+
+/// A room's outline as plan points.
+fn ring_2d(room: &[Point]) -> Vec<[f64; 2]> {
+    room.iter().map(|q| [q[0], q[1]]).collect()
 }
 
 #[cfg(test)]
@@ -346,6 +381,26 @@ mod tests {
 
     fn rect(x0: f64, y0: f64, x1: f64, y1: f64) -> Vec<Point> {
         vec![[x0, y0, 0.0], [x1, y0, 0.0], [x1, y1, 0.0], [x0, y1, 0.0]]
+    }
+
+    #[test]
+    fn a_built_room_takes_only_the_stretch_of_a_long_wall_that_borders_it() {
+        // One long wall, 6000 long and 200 thick, with two rooms on its same side: each borders
+        // half of it, so each takes half of the wall's area, not all of it.
+        let wall = WallLine {
+            start: [0.0, 0.0, 0.0],
+            end: [6000.0, 0.0, 0.0],
+            left: 100.0,
+            right: 100.0,
+        };
+        let left = rect(0.0, 100.0, 3000.0, 3000.0);
+        let right = rect(3000.0, 100.0, 6000.0, 3000.0);
+        let rooms = vec![(left[0], left.clone()), (right[0], right.clone())];
+        let each = 3000.0 * 200.0;
+        let a = built_extra(&[wall], &rooms, &left);
+        let b = built_extra(&[wall], &rooms, &right);
+        assert!((a - each).abs() < 1.0, "{a}");
+        assert!((b - each).abs() < 1.0, "{b}");
     }
 
     #[test]
