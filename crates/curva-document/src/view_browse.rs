@@ -11,7 +11,7 @@ use super::{Document, SavedView};
 pub fn default_folder(kind: &str) -> Option<&'static str> {
     match kind {
         "Top" => Some("Plans"),
-        "Front" | "Back" | "Left" | "Right" => Some("Elevations"),
+        "Front" | "Back" | "Left" | "Right" | "Elevation" => Some("Elevations"),
         "Perspective" => Some("3D"),
         _ if kind.contains("Section") => Some("Sections"),
         _ => None,

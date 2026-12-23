@@ -167,7 +167,7 @@ impl Curva {
         }
         let new_elevation = self.text.render(&Message::new("ui.views.new_elevation"));
         if ui.button(new_elevation).clicked() {
-            self.start_section_line();
+            self.new_elevation();
         }
         let new_folder = self.text.render(&Message::new("ui.views.new_folder"));
         if ui.button(new_folder).clicked() {
@@ -690,5 +690,15 @@ impl Curva {
             String::new()
         };
         (scale, lock)
+    }
+}
+
+impl Curva {
+    /// New elevation: a section line outside the model and its elevation view, as one undo step.
+    fn new_elevation(&mut self) {
+        let before = self.doc.state().clone();
+        if self.doc.add_elevation().is_some() {
+            self.doc.record_change(before);
+        }
     }
 }
