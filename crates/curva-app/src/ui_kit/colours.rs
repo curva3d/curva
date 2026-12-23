@@ -14,11 +14,6 @@ pub(crate) fn quiet() -> Color32 {
     theme::current().quiet
 }
 
-/// The accent: chosen things, focus, what a command adds.
-pub(crate) fn accent() -> Color32 {
-    theme::ACCENT
-}
-
 /// A solid panel.
 pub(crate) fn panel() -> Color32 {
     theme::current().panel
@@ -44,59 +39,49 @@ pub(crate) fn hover() -> Color32 {
     theme::current().hover
 }
 
-/// The wash behind a chosen item in a list, pill or table.
+/// The wash behind a chosen tab, row or menu item: neutral, as the accent is kept for the model.
 pub(crate) fn chosen_fill() -> Color32 {
-    theme::ACCENT.gamma_multiply(0.22)
+    theme::current().chosen
 }
 
-/// The thin edge round a chosen thing.
-pub(crate) fn chosen_edge() -> egui::Stroke {
-    accent_line(super::LINE)
+/// Something switched on.
+pub(crate) fn on() -> Color32 {
+    theme::current().on
 }
 
-/// The softer wash behind a control that opens something, such as the view picker.
-pub(crate) fn opener_fill() -> Color32 {
-    theme::ACCENT.gamma_multiply(0.16)
+/// The words on something switched on.
+pub(crate) fn on_text() -> Color32 {
+    theme::current().on_text
 }
 
-/// The outline of a control that opens something.
-pub(crate) fn opener_edge() -> Color32 {
-    theme::ACCENT.gamma_multiply(0.55)
-}
-
-/// The outline of where a dragged panel would dock.
-pub(crate) fn dock_edge() -> Color32 {
-    theme::ACCENT.gamma_multiply(0.6)
+/// A line that must be seen: where something would land, a box being typed in.
+pub(crate) fn strong_line(width: f32) -> egui::Stroke {
+    egui::Stroke::new(width, theme::current().line_strong)
 }
 
 /// The fill of where a dragged panel would dock.
 pub(crate) fn dock_fill() -> Color32 {
-    Color32::from_rgba_premultiplied(56, 30, 12, 56)
+    chosen_fill()
 }
 
-/// A panel's shadow.
+/// A panel's shadow: softer in the light theme, where white panels lie on a white view.
 pub(crate) fn shadow() -> Color32 {
-    Color32::from_black_alpha(90)
+    Color32::from_black_alpha(if theme::current().dark { 90 } else { 40 })
 }
 
-/// The accent at `strength`, from nothing at 0 to full at 1, for glows that fade.
-pub(crate) fn accent_at(strength: f32) -> Color32 {
-    theme::ACCENT.gamma_multiply(strength)
+/// The text colour at `strength`, from nothing at 0 to full at 1, for glows that fade.
+pub(crate) fn glow_at(strength: f32) -> Color32 {
+    text().gamma_multiply(strength)
 }
 
-/// A line of `width` in the accent.
-pub(crate) fn accent_line(width: f32) -> egui::Stroke {
-    egui::Stroke::new(width, theme::ACCENT)
-}
-
-/// A line of `width` in the quiet colour, or the accent when `lit`.
+/// A line of `width` in the quiet colour, or the text's when `lit`.
 pub(crate) fn mark(width: f32, lit: bool) -> egui::Stroke {
-    egui::Stroke::new(width, if lit { accent() } else { quiet() })
+    egui::Stroke::new(width, if lit { text() } else { quiet() })
 }
 
 /// Something live and working, such as a connected agent.
 pub(crate) fn live() -> Color32 {
-    theme::LIVE
+    theme::current().live
 }
 
 /// `from` moved towards `to` by `amount` (0 to 1).
@@ -111,9 +96,9 @@ pub(crate) fn mix(from: Color32, to: Color32, amount: f32) -> Color32 {
 }
 
 /// The soft wash behind something related to what is chosen, such as the layer a selected object
-/// is on: the accent, fainter than [`chosen_fill`].
+/// is on: fainter than [`chosen_fill`].
 pub(crate) fn related_fill() -> Color32 {
-    theme::ACCENT.gamma_multiply(0.10)
+    theme::current().control
 }
 
 /// A control being pressed: a step stronger than [`hover`], so a click is always answered.
@@ -128,11 +113,7 @@ pub(crate) fn press() -> Color32 {
 /// Errors and destructive actions: red, never the accent, so orange keeps one meaning
 /// (Apple's guidelines; owner, 23 November 2026).
 pub(crate) fn danger() -> Color32 {
-    if theme::current().dark {
-        Color32::from_rgb(0xef, 0x6f, 0x61)
-    } else {
-        Color32::from_rgb(0xc0, 0x39, 0x2b)
-    }
+    theme::current().danger
 }
 
 /// The dim over the window behind a dialog.
