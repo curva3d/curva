@@ -6,12 +6,14 @@ use crate::*;
 use curva_architecture::doors::is_opening;
 use curva_architecture::library_inputs::{self, Group, Input};
 use curva_architecture::library_versions::{self, VERSION_KEY};
+use curva_architecture::members::{BEAM_TYPE, COLUMN_TYPE};
 use curva_architecture::settings::{Parameter, current_parameters, parameters};
 use curva_architecture::slabs::SLAB_TYPE;
 use curva_architecture::walls::WALL_TYPE;
 use curva_architecture::windows::WINDOW_TYPE;
 use curva_document::levels::Levels;
-use curva_document::opo::OpoObject;
+use curva_document::opo::{OpoObject, PATH};
+use curva_document::quantities;
 use serde_json::Value;
 use std::ops::RangeInclusive;
 
@@ -160,6 +162,27 @@ impl Curva {
             let say = self.text.render(&Message::new(of));
             ui_kit::section(ui, say);
             self.door_sides(ui, id, opo);
+        }
+        if opo.opo_type == COLUMN_TYPE || opo.opo_type == BEAM_TYPE {
+            self.member_quantities(ui, opo);
+        }
+    }
+
+    /// A column's or beam's length and volume, read-only, under its settings. The volume is uncut
+    /// for now: cuts by slabs or other members are not taken off.
+    fn member_quantities(&self, ui: &mut egui::Ui, opo: &OpoObject) {
+        let Some(path) = opo.inputs.get(PATH) else {
+            return;
+        };
+        let millimetres = self.doc.state().unit.millimetres();
+        let units = quantities::members::path_length_units(path);
+        ui_kit::section(ui, "Quantities".to_owned());
+        ui.label(format!("Length {:.2} m", units * (millimetres / 1000.0)));
+        if let Some(volume) = quantities::members::member_volume_m3(&opo.values, path, millimetres)
+        {
+            ui.label(format!(
+                "Volume {volume:.2} m3, uncut: cuts by slabs or other members are not taken off yet"
+            ));
         }
     }
 

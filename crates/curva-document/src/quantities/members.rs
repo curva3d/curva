@@ -4,7 +4,7 @@
 use curva_kernel::Point;
 
 /// The length of a path in the document's units: the sum of its segments.
-fn path_length_units(path: &[Point]) -> f64 {
+pub fn path_length_units(path: &[Point]) -> f64 {
     path.windows(2)
         .map(|pair| (pair[1][0] - pair[0][0]).hypot(pair[1][1] - pair[0][1]))
         .sum()
