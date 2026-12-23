@@ -194,6 +194,16 @@ impl<T> SceneChunks<T> {
     }
 }
 
+/// Objects per chunk of a window scene's lines (step 2a). Objects are grouped by number, so an
+/// edit redraws only the chunk that holds its object.
+pub(crate) const CHUNK_OBJECTS: u32 = 256;
+
+/// The chunk holding object number `number`.
+#[must_use]
+pub(crate) fn chunk_of(number: u32) -> u32 {
+    number / CHUNK_OBJECTS
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -288,14 +298,4 @@ mod tests {
         assert_eq!(numbers.number_of(9), Some(1));
         assert_eq!(numbers.number_of(8), Some(2));
     }
-}
-
-/// Objects per chunk of a window scene's lines (step 2a). Objects are grouped by number, so an
-/// edit redraws only the chunk that holds its object.
-pub(crate) const CHUNK_OBJECTS: u32 = 256;
-
-/// The chunk holding object number `number`.
-#[must_use]
-pub(crate) fn chunk_of(number: u32) -> u32 {
-    number / CHUNK_OBJECTS
 }
