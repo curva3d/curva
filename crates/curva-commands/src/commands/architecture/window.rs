@@ -14,6 +14,7 @@ use curva_architecture::doors::DoorSize;
 use curva_architecture::kinds;
 use curva_architecture::library_inputs;
 use curva_architecture::library_versions;
+use curva_architecture::walls::WallSettings;
 use curva_architecture::windows::{Kind, Opens, WINDOW_TYPE, Window as Shaped};
 use curva_document::Shape;
 use curva_document::named_sizes::SizeKind;
@@ -32,6 +33,8 @@ const PANELS: &str = "Panels";
 const OPENS: &str = "Opens";
 /// Where the point sits across the window: its left edge, its centre or its right edge.
 const HORIZONTAL: &str = "Horizontal";
+/// Where the window sits up the wall: its bottom at the sill, its middle or its head at the top.
+const VERTICAL: &str = "Vertical";
 const HINGE: &str = "Hinge";
 const FLIP: &str = "Flip";
 /// The shape of the opening (the library's `outline_mode`).
@@ -60,6 +63,7 @@ impl Recipe for Window {
         OptionDef::distance(WIDTH, START_SIZE[0], false),
         OptionDef::distance(HEIGHT, START_SIZE[1], false),
         OptionDef::distance(SILL, START_SIZE[2], true),
+        OptionDef::name(VERTICAL, "Bottom"),
         OptionDef::whole(PANELS, START_PANELS, 1, 3),
         OptionDef::name(OPENS, "Side"),
         OptionDef::name(HORIZONTAL, "Centre"),
@@ -73,6 +77,7 @@ impl Recipe for Window {
             OPENS => &["Fixed", "Side", "TiltTurn"],
             HINGE => &["Left", "Right"],
             HORIZONTAL => &["Left", "Centre", "Right"],
+            VERTICAL => &["Bottom", "Centre", "Top"],
             SHAPE => return library_inputs::choice_labels("outline_mode"),
             KIND => return Some(kinds::offered_labels(kinds::window_kinds())),
             SIZE => return Some(size_labels(cx)),
@@ -83,13 +88,14 @@ impl Recipe for Window {
 
     fn steps(&self, _cx: &Context<'_>) -> Vec<StepDef> {
         let offered = &[
-            KIND, SIZE, WIDTH, HEIGHT, SILL, PANELS, OPENS, HINGE, HORIZONTAL, FLIP, SHAPE,
+            KIND, SIZE, WIDTH, HEIGHT, SILL, VERTICAL, PANELS, OPENS, HINGE, HORIZONTAL, FLIP,
+            SHAPE,
         ];
         vec![StepDef::point_or_number("prompt.window.place").offering(offered)]
     }
 
     fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
-        let size = size(cx);
+        let mut size = size(cx);
         let Some(host) = host(cx, &size) else {
             return if cx.previewing || cx.values.is_empty() {
                 Ok(Made::default())
@@ -97,6 +103,13 @@ impl Recipe for Window {
                 Err(Message::new("error.door.no_wall"))
             };
         };
+        if let Err(message) = aligned_sill(cx, host.wall, &mut size) {
+            return if cx.previewing {
+                Ok(Made::default())
+            } else {
+                Err(message)
+            };
+        }
         if cx.previewing {
             let add = door_preview(cx.doc, host.wall, host, size)
                 .map_err(|e| Message::with("error.geometry", vec![e.to_string()]))?;
@@ -144,6 +157,33 @@ fn named_size(cx: &Context<'_>) -> Option<(f64, f64)> {
         .map(|size| (size.width * 1000.0, size.height * 1000.0))
 }
 
+/// Places the sill by the window's vertical alignment, in millimetres above the wall's base: its
+/// bottom at the typed sill (Bottom), its middle at the middle of the wall (Centre) or its head at
+/// the wall's top (Top). A sill below the base, or a head above the top of the wall, is refused.
+fn aligned_sill(cx: &Context<'_>, wall: u64, size: &mut DoorSize) -> Result<(), Message> {
+    let unit = cx.doc.state().unit.millimetres();
+    let Some(object) = cx.doc.opo_object(wall) else {
+        return Ok(());
+    };
+    let wall_mm = WallSettings::from_values(&object.values).height;
+    let height = size.height.unwrap_or(TYPE_SIZE[1]);
+    let sill = match cx.name(VERTICAL).as_str() {
+        "Top" => wall_mm - height,
+        "Centre" => (wall_mm - height) / 2.0,
+        _ => cx.number(SILL) * unit,
+    };
+    if sill < 0.0 {
+        return Err(Message::new("error.opening.sill_below_base"));
+    }
+    if sill + height > wall_mm + 1e-6 {
+        return Err(Message::new("error.window.head_above_wall"));
+    }
+    if let Kind::Window(shaped) = &mut size.kind {
+        shaped.sill = ((sill - TYPE_SIZE[2]).abs() > 1e-6).then_some(sill);
+    }
+    Ok(())
+}
+
 fn size(cx: &Context<'_>) -> DoorSize {
     let unit = cx.doc.state().unit.millimetres();
     let (width_mm, height_mm) =
@@ -162,7 +202,7 @@ fn size(cx: &Context<'_>) -> DoorSize {
         width: own(width_mm, TYPE_SIZE[0]),
         height: own(height_mm, TYPE_SIZE[1]),
         kind: Kind::Window(Shaped {
-            sill: own(SILL, TYPE_SIZE[2]),
+            sill: own(cx.number(SILL) * unit, TYPE_SIZE[2]),
             panels: (panels != TYPE_PANELS)
                 .then(|| u8::try_from(panels).ok())
                 .flatten(),
@@ -283,6 +323,33 @@ mod tests {
         let mut doc = with_wall();
         run(&mut doc, &["window", "horizontal", "right", "2000,300"]);
         assert_eq!(host(&doc).distance, 1550.0);
+    }
+
+    #[test]
+    fn a_window_centred_or_at_the_top_sits_by_its_height_in_the_wall() {
+        let mut doc = with_wall();
+        run(
+            &mut doc,
+            &["window", "height", "1500", "vertical", "centre", "2000,300"],
+        );
+        assert_eq!(last(&doc).values["sill_height"], 0.75);
+        let mut doc = with_wall();
+        run(
+            &mut doc,
+            &["window", "height", "1500", "vertical", "top", "2000,300"],
+        );
+        assert_eq!(last(&doc).values["sill_height"], 1.5);
+    }
+
+    #[test]
+    fn a_window_whose_head_would_be_over_the_wall_is_refused() {
+        let mut doc = with_wall();
+        let before = doc.state().objects.len();
+        run(
+            &mut doc,
+            &["window", "height", "1000", "sill", "2500", "2000,300"],
+        );
+        assert_eq!(doc.state().objects.len(), before);
     }
 
     #[test]
