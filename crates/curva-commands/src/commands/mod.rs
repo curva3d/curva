@@ -39,6 +39,8 @@ mod edit;
 mod files;
 mod layouts;
 pub mod mesh;
+#[cfg(test)]
+mod mesh_subd_harness;
 mod nurbs;
 mod order;
 mod organise;

@@ -90,6 +90,11 @@ pub(crate) fn hover_wash(painter: &egui::Painter, rect: egui::Rect) {
     painter.rect_filled(rect, CONTROL_RADIUS, colours::hover());
 }
 
+/// [`hover_wash`] over something round at its ends.
+pub(crate) fn hover_wash_round(painter: &egui::Painter, rect: egui::Rect) {
+    painter.rect_filled(rect, super::CHIP_RADIUS, colours::hover());
+}
+
 /// A glow round `rect` at `strength` (0 to 1), as after copying the file's path.
 pub(crate) fn glow_outline(painter: &egui::Painter, rect: egui::Rect, strength: f32) {
     painter.rect_filled(rect, CONTROL_RADIUS, colours::glow_at(0.22 * strength));
