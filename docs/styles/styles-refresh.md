@@ -8,7 +8,7 @@ A style is a named set of attributes that objects take. For a wall, slab or roof
 
 ## The end state on this branch
 
-The branch adds to today's main, and removes nothing. Against `origin/main` it is 11 files and 1,454 added lines:
+The branch adds to today's main, and removes nothing. Against `origin/main` it is 11 code files and this page, all additions (about 1,590 added lines of code):
 
 - `curva-document`: the object style store (`object_styles.rs`) and its document methods (`document_styles.rs`), the style reference on an object (`opo.rs`), and the style list in the saved state (`state.rs`). Their declarations are in `lib.rs`, beside main's.
 - `curva-architecture`: the style module (`style.rs`, `style/records.rs`, `style/values_tests.rs`), and the wall-layer types it uses (`wall_types.rs`).
