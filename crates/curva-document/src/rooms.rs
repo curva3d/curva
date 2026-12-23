@@ -6,8 +6,8 @@ use crate::Document;
 use crate::Shape;
 use crate::opo::{OpoObject, PATH};
 use crate::outline_join::{RegionError, face_picks, inside_ring, regions};
+use crate::wall_faces::{front_offset, total_thickness_mm};
 use curva_kernel::{Curve, Point};
-use serde_json::Value;
 use std::hash::{Hash, Hasher};
 
 const X: Point = [1.0, 0.0, 0.0];
@@ -70,28 +70,14 @@ fn wall_lines(object: &OpoObject, per_unit: f64) -> Vec<WallLine> {
     let Some(path) = object.inputs.get(PATH) else {
         return Vec::new();
     };
-    let layers = object.values.get("layers").and_then(Value::as_array);
-    let metres: f64 = layers
-        .into_iter()
-        .flatten()
-        .filter_map(|layer| layer["thickness"].as_f64())
-        .sum();
-    let millimetres = if metres > 0.0 {
-        metres * 1000.0
-    } else {
-        DEFAULT_THICKNESS_MM
-    };
-    let thickness = millimetres / per_unit;
-    let line = object
-        .values
-        .get("location_line")
-        .and_then(Value::as_str)
-        .unwrap_or("");
-    let (left, right) = match line {
-        "finish_left" | "core_left" => (0.0, thickness),
-        "finish_right" | "core_right" => (thickness, 0.0),
-        _ => (thickness / 2.0, thickness / 2.0),
-    };
+    // The faces are the ones the IFC export gives the same wall (`wall_faces`). The path is OPO's
+    // path as built, so a flipped wall's is already reversed. A line with no place for its face
+    // is taken as the wall's centre.
+    let total = total_thickness_mm(&object.values)
+        .filter(|t| *t > 0.0)
+        .unwrap_or(DEFAULT_THICKNESS_MM);
+    let front = front_offset(&object.values, total).unwrap_or(total / 2.0);
+    let (left, right) = (front / per_unit, (total - front) / per_unit);
     path.windows(2)
         .map(|pair| WallLine {
             start: pair[0],
@@ -271,7 +257,8 @@ pub fn room_at(walls: &[WallLine], columns: &[Curve], point: Point) -> Option<Ro
 }
 
 /// Every closed room the walls make, each with a point inside it, and its outline. A room is
-/// found once, however many of its faces the picks reach.
+/// found once, however many of its faces the picks reach. Columns are not taken here yet, as
+/// [`room_at`] takes them: their footprints are not built in this crate (see the pull request).
 #[must_use]
 pub fn all_rooms(walls: &[WallLine]) -> Vec<(Point, Vec<Point>)> {
     let footprints: Vec<Curve> = walls.iter().filter_map(footprint).collect();
@@ -470,5 +457,80 @@ mod tests {
     fn an_open_room_is_not_among_the_closed_rooms() {
         let walls = walls_of_box(4000.0, 3000.0, 200.0, Some(0));
         assert!(all_rooms(&walls).is_empty());
+    }
+
+    /// A wall object along `path` with 250 mm of layers, a 20 mm finish, a 200 mm core and a 30 mm
+    /// finish, aligned as `line` says.
+    fn opo_wall(path: [[f64; 2]; 2], line: &str) -> crate::opo::OpoObject {
+        let points = path.iter().map(|p| [p[0], p[1], 0.0]).collect();
+        let mut object = crate::opo::OpoObject::new("IfcWall").with_input(crate::opo::PATH, points);
+        object
+            .values
+            .insert("location_line".into(), serde_json::json!(line));
+        object.values.insert(
+            "layers".into(),
+            serde_json::json!([
+                {"thickness": 0.02},
+                {"thickness": 0.2, "core": true},
+                {"thickness": 0.03}
+            ]),
+        );
+        object
+    }
+
+    /// The footprints of a box of four walls, each path as the box goes round, with `line` as the
+    /// alignment of every wall.
+    fn opo_box(corners: [[f64; 2]; 4], line: &str) -> Vec<WallLine> {
+        (0..4)
+            .flat_map(|i| {
+                let path = [corners[i], corners[(i + 1) % 4]];
+                super::wall_lines(&opo_wall(path, line), 1.0)
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_flipped_wall_gives_the_room_of_its_mirror_drawn_the_other_way() {
+        // Counter-clockwise with the finish on the right, and clockwise with it on the left, put
+        // the same faces on the same side of the room.
+        let ccw = [[0.0, 0.0], [6000.0, 0.0], [6000.0, 4000.0], [0.0, 4000.0]];
+        let cw = [[0.0, 0.0], [0.0, 4000.0], [6000.0, 4000.0], [6000.0, 0.0]];
+        let (a, _) = closed(room_at(
+            &opo_box(ccw, "finish_right"),
+            &[],
+            [3000.0, 2000.0, 0.0],
+        ));
+        let (b, _) = closed(room_at(
+            &opo_box(cw, "finish_left"),
+            &[],
+            [3000.0, 2000.0, 0.0],
+        ));
+        let (lo_a, hi_a) = bbox(&a);
+        let (lo_b, hi_b) = bbox(&b);
+        assert!(
+            close(lo_a, [250.0, 250.0], 1.0) && close(hi_a, [5750.0, 3750.0], 1.0),
+            "{lo_a:?}"
+        );
+        assert!(
+            close(lo_a, lo_b, 1.0) && close(hi_a, hi_b, 1.0),
+            "{lo_b:?} {hi_b:?}"
+        );
+    }
+
+    #[test]
+    fn a_core_aligned_wall_leaves_the_room_at_the_face_the_build_puts_it() {
+        // The core's left face is 20 mm from the front, so the room starts 20 mm in from each wall's
+        // path on its inside.
+        let ccw = [[0.0, 0.0], [6000.0, 0.0], [6000.0, 4000.0], [0.0, 4000.0]];
+        let (room, _) = closed(room_at(
+            &opo_box(ccw, "core_left"),
+            &[],
+            [3000.0, 2000.0, 0.0],
+        ));
+        let (lo, hi) = bbox(&room);
+        assert!(
+            close(lo, [20.0, 20.0], 1.0) && close(hi, [5980.0, 3980.0], 1.0),
+            "{lo:?} {hi:?}"
+        );
     }
 }

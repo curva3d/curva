@@ -83,6 +83,7 @@ mod outline_join;
 pub mod room_spaces;
 pub mod rooms;
 mod state;
+pub mod wall_faces;
 pub use groups::numbered_group_name;
 pub use layers::*;
 pub use linetype::*;

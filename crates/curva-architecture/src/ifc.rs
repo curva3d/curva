@@ -83,7 +83,7 @@ pub fn building(
             footprint: Some(footprint),
             layers: wall_layers(values),
             load_bearing: values.get("load_bearing").and_then(Value::as_bool),
-            layer_offset: layer_offset(values, thickness),
+            layer_offset: curva_document::wall_faces::front_offset(values, thickness),
         });
     }
     Ok(Building {
@@ -377,34 +377,6 @@ fn wall_layers(values: &Map<String, Value>) -> Vec<Layer> {
         })
         .collect::<Option<Vec<_>>>()
         .unwrap_or_default()
-}
-
-/// The distance in millimetres from the wall's path to its front face (the left face as drawn),
-/// positive to the left, for the wall's location line. The layers run from the front face toward
-/// the right. A core line needs the type's core layer (the first with `core`) to place it; without
-/// one, or for a line that is not known, there is no offset (`None`): the wall then gets no layer
-/// set usage rather than a guessed one.
-fn layer_offset(values: &Map<String, Value>, thickness: f64) -> Option<f64> {
-    let core = || -> Option<(f64, f64)> {
-        let mut before = 0.0;
-        for layer in values.get("layers")?.as_array()? {
-            let t = layer.get("thickness")?.as_f64()? * MM;
-            if layer.get("core").and_then(Value::as_bool) == Some(true) {
-                return Some((before, t));
-            }
-            before += t;
-        }
-        None
-    };
-    match values.get("location_line")?.as_str()? {
-        "wall_centre" => Some(thickness / 2.0),
-        "finish_left" => Some(0.0),
-        "finish_right" => Some(thickness),
-        "core_centre" => core().map(|(before, t)| before + t / 2.0),
-        "core_left" => core().map(|(before, _)| before),
-        "core_right" => core().map(|(before, t)| before + t),
-        _ => None,
-    }
 }
 
 /// The IFC wall type's name for a wall with these values: the library type whose layers the wall

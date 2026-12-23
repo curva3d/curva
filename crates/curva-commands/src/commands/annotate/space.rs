@@ -116,6 +116,8 @@ impl Recipe for Space {
                 let Some(at) = point(cx, 1) else {
                     return Ok(Made::default());
                 };
+                // Columns are not holes yet: their footprints are not built here (see the pull
+                // request text). When they are, they go in place of the empty list.
                 match room_at(&level_walls(cx.doc, look.level), &[], at) {
                     Some(Room::Closed { outline, .. }) => vec![Found::Room { outline, at }],
                     _ => return Err(Message::new("error.space.room")),
