@@ -129,7 +129,6 @@ fn body_with(
                 .push("a kind of solid this build does not know is not built".to_owned());
             Ok(None)
         }
-        OpoBody::Revolution { .. } => Ok(None),
     }
 }
 
