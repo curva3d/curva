@@ -41,7 +41,7 @@ pub(super) fn copy_internal(
     let shapes: Vec<_> = c
         .selected_shapes()
         .into_iter()
-        .map(|(id, shape)| (shape, c.doc.layer_of(id)))
+        .map(|(id, shape)| (shape, c.doc.layer_of(id), c.doc.copy_memory_of(id)))
         .collect();
     let copied = shapes.len();
     c.clipboard = shapes;
