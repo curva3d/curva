@@ -139,3 +139,7 @@ fn decimals(step: f32) -> usize {
         _ => 2,
     }
 }
+/// A field of one line to type in, its words in the middle of its height.
+pub(crate) fn field(text: &mut dyn egui::TextBuffer) -> egui::TextEdit<'_> {
+    egui::TextEdit::singleline(text).align(egui::Align2::LEFT_CENTER)
+}
