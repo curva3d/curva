@@ -45,6 +45,7 @@ pub(super) fn add_derived(
     let each = derived.into_iter().zip(layers).zip(looks);
     each.map(|((derived, layer), look)| {
         let id = doc.add_shape_on(derived.shape, layer);
+        doc.carry_detail(derived.from, id);
         if let Some(look) = look {
             doc.rename(&[id], &look.name);
             doc.set_colour(&[id], look.colour);

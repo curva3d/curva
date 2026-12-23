@@ -471,6 +471,55 @@ impl Document {
         }
     }
 
+    /// Sets the size of the detail framed by `frame` on the sheet to `width` by `height`, keeping its low corner. Its
+    /// scale stays, so the model it shows grows or shrinks with the frame. False when `frame` frames no detail, or the
+    /// size is not positive.
+    pub fn resize_detail(&mut self, frame: u64, width: f64, height: f64) -> bool {
+        if !(width > 0.0 && height > 0.0) {
+            return false;
+        }
+        let Some((layout, _)) = self.detail_of(frame) else {
+            return false;
+        };
+        let Some((_, [low, _])) = self
+            .details_on(layout)
+            .into_iter()
+            .find(|(detail, _)| detail.frame == frame)
+        else {
+            return false;
+        };
+        let high = [low[0] + width, low[1] + height];
+        let corners = vec![
+            [low[0], low[1], 0.0],
+            [high[0], low[1], 0.0],
+            [high[0], high[1], 0.0],
+            [low[0], high[1], 0.0],
+        ];
+        let Ok(rectangle) = curva_kernel::Curve::polyline(corners, true) else {
+            return false;
+        };
+        self.replace(frame, rectangle);
+        true
+    }
+
+    /// Gives the copy `to` of the detail frame `from` a detail of its own, on the sheet that `to` is on: the same view,
+    /// scale, lock and hidden layers. False when `from` frames no detail or is gone, or `to` is not on a sheet.
+    pub fn carry_detail(&mut self, from: u64, to: u64) -> bool {
+        if self.state.object(from).is_none() {
+            return false;
+        }
+        let Some((_, detail)) = self.detail_of(from) else {
+            return false;
+        };
+        let mut copy = detail.clone();
+        let Some(sheet) = self.state.object(to).and_then(|o| o.space) else {
+            return false;
+        };
+        copy.frame = to;
+        self.add_detail(sheet, copy);
+        true
+    }
+
     /// Where new objects go and what can be picked: `None` for the model, or a layout's id.
     #[must_use]
     pub fn space(&self) -> Option<u64> {
@@ -504,6 +553,59 @@ mod tests {
         assert_eq!(scale_text(0.02), "1:50");
         assert_eq!(scale_text(2.0), "2:1");
         assert_eq!(scale_text(1.0 / 240.0), "1:240");
+    }
+
+    #[test]
+    fn a_copied_frame_gets_its_detail_view_on_its_sheet() {
+        let mut doc = Document::default();
+        let sheet = doc.add_layout("Sheet".to_owned(), paper_size("A3").unwrap(), true);
+        doc.set_space(Some(sheet));
+        let rectangle = |x: f64| {
+            Curve::polyline(
+                vec![
+                    [x, 10.0, 0.0],
+                    [x + 90.0, 10.0, 0.0],
+                    [x + 90.0, 80.0, 0.0],
+                    [x, 80.0, 0.0],
+                ],
+                true,
+            )
+            .unwrap()
+        };
+        let frame = doc.add(rectangle(10.0));
+        doc.add_detail(
+            sheet,
+            Detail {
+                frame,
+                projection: "Front".to_owned(),
+                target: [1.0, 2.0, 3.0],
+                distance: 40.0,
+                scale: Some(0.02),
+                display: "Shaded".to_owned(),
+                locked: true,
+                hidden_layers: vec![7],
+                look: None,
+            },
+        );
+        let copy = doc.add(rectangle(200.0));
+        assert!(doc.carry_detail(frame, copy));
+        let (made, _) = doc
+            .details_on(sheet)
+            .into_iter()
+            .find(|(d, _)| d.frame == copy)
+            .expect("the copy has a detail");
+        assert_eq!(made.projection, "Front");
+        assert_eq!(made.display, "Shaded");
+        assert_eq!(made.scale, Some(0.02));
+        assert!(made.locked);
+        assert_eq!(made.hidden_layers, vec![7]);
+        // The original keeps its own record.
+        assert_eq!(doc.detail_of(frame).map(|(_, d)| d.frame), Some(frame));
+        // A copy on the model, or from a frame that is gone, carries nothing.
+        doc.set_space(None);
+        let loose = doc.add(rectangle(400.0));
+        assert!(!doc.carry_detail(frame, loose));
+        assert!(!doc.carry_detail(u64::MAX, copy));
     }
 
     #[test]
