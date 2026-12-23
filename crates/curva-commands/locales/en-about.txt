@@ -368,6 +368,7 @@ about.SheetIndex = A table of every sheet that keeps itself current
 about.Revision = Add a row to the sheet's revision table
 about.Text = Write text in the model or on a sheet
 about.Dim = A dimension across or up
+about.Guide = A labelled line to line things up with
 about.DimAligned = A dimension along two points, at any angle
 about.DimRotated = A dimension measured at an angle you set
 about.DimRadius = The radius of a circle or an arc
