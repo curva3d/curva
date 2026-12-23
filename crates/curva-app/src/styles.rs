@@ -6,7 +6,7 @@ use crate::theme;
 use crate::viewports::Pane;
 use curva_commands::DisplayMode;
 use curva_document::style::{Fill, StyleError, ViewStyle};
-use curva_viewport::Style;
+use curva_viewport::{StandardView, Style};
 use eframe::egui;
 use std::borrow::Cow;
 use std::sync::LazyLock;
@@ -103,6 +103,13 @@ fn mode_named(name: &str) -> Option<DisplayMode> {
 }
 
 impl Pane {
+    /// Shows the pane as a drawing: looking straight down at the top, in Technical, the drawing display a
+    /// plan is drawn in. A floor plan button calls it, so it only has to call this.
+    pub(crate) fn show_as_drawing(&mut self) {
+        *self = Pane::new(StandardView::Top);
+        self.set_drawn((DisplayMode::Technical, None));
+    }
+
     /// Draws with display mode `mode`'s built-in style, forgetting a style chosen by name.
     pub(crate) fn set_display(&mut self, mode: DisplayMode) {
         self.display = mode;
@@ -200,6 +207,16 @@ impl Curva {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_pane_shown_as_a_drawing_looks_down_in_technical() {
+        let mut pane = Pane::new(StandardView::Front);
+        pane.set_style("Shaded");
+        pane.show_as_drawing();
+        assert_eq!(pane.view, StandardView::Top);
+        assert_eq!(pane.display, DisplayMode::Technical);
+        assert_eq!(pane.style, None);
+    }
 
     #[test]
     fn a_detail_draws_with_the_style_of_the_mode_it_is_named_after() {
