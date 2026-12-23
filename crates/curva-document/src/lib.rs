@@ -3,8 +3,15 @@
 use curva_kernel::{Body, Curve, Point, Similarity};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
-use std::fmt;
 use std::path::{Path, PathBuf};
+
+/// The ids given, as a set, so that a long list is matched in one lookup per object (#913).
+fn id_set(ids: &[u64]) -> BTreeSet<u64> {
+    ids.iter().copied().collect()
+}
+
+#[cfg(test)]
+mod bulk_tests;
 
 mod edges;
 pub use edges::{EdgePick, FacePick};
@@ -15,7 +22,10 @@ mod part_moves;
 pub use part_moves::CornerPick;
 mod grips;
 mod history;
+mod undo_budget;
 pub use grips::Grip;
+pub use undo_budget::UndoLimits;
+use undo_budget::weigh;
 pub mod blocks;
 pub use blocks::{BlockDefinition, BlockEdit, Instance, PLACED_AS_IS, Placement};
 mod layers;
@@ -49,11 +59,13 @@ pub mod style;
 pub mod tie;
 pub mod units;
 pub use shape::Shape;
+mod file_error;
+mod save_problem;
 mod unsaved;
 mod views;
 pub use views::{SavedCPlane, SavedView, views_for_viewports};
 
-pub use history::Recipe;
+pub use history::{LoftInput, MeshOptions, MirrorOptions, OffsetOptions, Recipe};
 
 mod groups;
 mod linetype;
@@ -85,36 +97,11 @@ struct FileContents {
     styles: Vec<style::ViewStyle>,
 }
 
-/// Why a file could not be saved or opened.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct FileError(pub String);
-
-impl fmt::Display for FileError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(&self.0)
-    }
-}
-
-impl std::error::Error for FileError {}
-
-/// How much undo keeps, as Rhino's two Undo options: at least `min_steps`, and older steps are
-/// dropped once the steps hold more than `max_bytes`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct UndoLimits {
-    /// Steps kept whatever they hold.
-    pub min_steps: usize,
-    /// About how many bytes the steps may hold together beyond that.
-    pub max_bytes: usize,
-}
-
-impl Default for UndoLimits {
-    fn default() -> Self {
-        Self {
-            min_steps: 10,
-            max_bytes: 256 * 1024 * 1024,
-        }
-    }
-}
+pub use file_error::FileError;
+use save_problem::save_failure;
+pub use save_problem::{
+    SAVE_DISK_FULL, SAVE_IN_USE, SAVE_NETWORK_LOST, SAVE_READ_ONLY, save_problem_key,
+};
 
 /// One undo or redo step: the state to go back to, the selection with it, and about how many
 /// bytes it holds that the state next to it does not share.
@@ -123,55 +110,6 @@ struct Step {
     state: State,
     selection: BTreeSet<u64>,
     bytes: usize,
-}
-
-/// About how many bytes a mesh holds: its points and its faces' corners.
-fn mesh_bytes(mesh: &curva_mesh::Mesh) -> usize {
-    std::mem::size_of_val(mesh.vertices()) + mesh.faces().map(|f| f.len() * 4 + 16).sum::<usize>()
-}
-
-/// About how many bytes `state` holds that `beside` does not share with it: the objects it
-/// does not have in common (solids counted only if their faces are not shared too), and the
-/// list of objects itself.
-fn weigh(state: &State, beside: &State) -> usize {
-    let objects: std::collections::HashSet<*const Object> =
-        beside.objects.iter().map(std::sync::Arc::as_ptr).collect();
-    let faces: std::collections::HashSet<usize> = beside
-        .objects
-        .iter()
-        .filter_map(|o| o.shape.body().map(Body::faces_key))
-        .collect();
-    let object_bytes = |o: &Object| {
-        std::mem::size_of::<Object>()
-            + o.name.len()
-            + o.user_text
-                .iter()
-                .map(|(k, v)| k.len() + v.len())
-                .sum::<usize>()
-            + match &o.shape {
-                Shape::Curve(curve) => curve.heap_bytes(),
-                Shape::Body(body) if !faces.contains(&body.faces_key()) => body.held_bytes(),
-                Shape::Mesh(mesh) => mesh_bytes(mesh),
-                Shape::SubD(subd) => mesh_bytes(subd.cage()),
-                Shape::Opo(opo) => (opo.inputs.values())
-                    .map(|points| std::mem::size_of_val(points.as_slice()))
-                    .sum(),
-                Shape::Body(_) | Shape::Instance(_) | Shape::Annotation(_) => 0,
-            }
-    };
-    let own: usize = state
-        .objects
-        .iter()
-        .filter(|o| !objects.contains(&std::sync::Arc::as_ptr(o)))
-        .map(|o| object_bytes(o))
-        .sum();
-    let blocks: usize = state
-        .blocks
-        .iter()
-        .flat_map(|b| &b.objects)
-        .map(object_bytes)
-        .sum();
-    own + blocks + state.objects.len() * std::mem::size_of::<std::sync::Arc<Object>>()
 }
 
 /// An open model.
@@ -199,10 +137,9 @@ pub struct Document {
     drawing_in: Option<clipping::ClipView>,
     /// Whether new results remember how they were made. Not saved, and not part of undo.
     recording_history: bool,
-    /// For each object made with History: the source and the object as the last refresh left
-    /// them, so a refresh remakes only what changed since (#912). Not saved, and not part of undo.
-    history_made:
-        std::collections::BTreeMap<u64, (std::sync::Weak<Object>, std::sync::Weak<Object>)>,
+    /// For each object made with History: its inputs as they were and the object it made, so a
+    /// refresh remakes only what changed since (#912). Not saved, and not part of undo.
+    history_made: std::collections::BTreeMap<u64, history::Made>,
     /// Values commands keep between runs, such as the last offset distance. Not saved.
     remembered: std::collections::BTreeMap<String, f64>,
     /// Names commands keep for their next runs, like `remembered`.
@@ -377,7 +314,7 @@ impl Document {
 
     /// Replaces an object's curve, keeping its id and layer.
     pub fn replace(&mut self, id: u64, curve: Curve) {
-        if let Some(object) = self.state.objects.iter_mut().find(|o| o.id == id) {
+        if let Some(object) = self.state.object_mut(id) {
             let object = std::sync::Arc::make_mut(object);
             object.shape = Shape::Curve(curve);
             object.recipe = None;
@@ -539,6 +476,7 @@ impl Document {
 
     /// Removes objects by id.
     pub fn remove(&mut self, ids: &[u64]) {
+        let ids = id_set(ids);
         self.state
             .objects
             .retain(|object| !ids.contains(&object.id));
@@ -547,6 +485,7 @@ impl Document {
 
     /// Moves objects by a vector.
     pub fn translate(&mut self, ids: &[u64], by: Point) {
+        let ids = id_set(ids);
         for object in &mut self.state.objects {
             if ids.contains(&object.id) {
                 let object = std::sync::Arc::make_mut(object);
@@ -558,6 +497,7 @@ impl Document {
 
     /// Turns, mirrors or resizes objects.
     pub fn transform(&mut self, ids: &[u64], change: &Similarity) {
+        let ids = id_set(ids);
         for object in &mut self.state.objects {
             if ids.contains(&object.id) {
                 let object = std::sync::Arc::make_mut(object);
@@ -569,32 +509,32 @@ impl Document {
 
     /// Adds turned, mirrored or resized copies of objects and returns the new ids.
     pub fn copy_transformed(&mut self, ids: &[u64], change: &Similarity) -> Vec<u64> {
-        let copies: Vec<(Shape, u64)> = self
-            .state
-            .objects
-            .iter()
-            .filter(|object| ids.contains(&object.id))
-            .map(|object| (object.shape.mapped(change), object.layer))
-            .collect();
-        copies
-            .into_iter()
-            .map(|(shape, layer)| self.add_shape_on(shape, Some(layer)))
-            .collect()
+        self.copy_with(ids, |shape| shape.mapped(change))
     }
 
     /// Adds moved copies of objects and returns the new ids.
     pub fn copy(&mut self, ids: &[u64], by: Point) -> Vec<u64> {
-        let copies: Vec<(Shape, u64)> = self
+        self.copy_with(ids, |shape| shape.translated(by))
+    }
+
+    /// Adds copies of objects, changed by `change`, and gives loft copies their memory (#loft
+    /// memory). Returns the new ids.
+    fn copy_with(&mut self, ids: &[u64], change: impl Fn(&Shape) -> Shape) -> Vec<u64> {
+        let ids = id_set(ids);
+        let copies: Vec<(u64, Shape, u64)> = self
             .state
             .objects
             .iter()
             .filter(|object| ids.contains(&object.id))
-            .map(|object| (object.shape.translated(by), object.layer))
+            .map(|object| (object.id, change(&object.shape), object.layer))
             .collect();
-        copies
+        let originals: Vec<u64> = copies.iter().map(|(id, ..)| *id).collect();
+        let new: Vec<u64> = copies
             .into_iter()
-            .map(|(shape, layer)| self.add_shape_on(shape, Some(layer)))
-            .collect()
+            .map(|(_, shape, layer)| self.add_shape_on(shape, Some(layer)))
+            .collect();
+        self.copy_memory(&originals, &new, &change);
+        new
     }
 
     /// The selected ids, in order.
@@ -606,10 +546,11 @@ impl Document {
     /// Replaces the selection, ignoring ids that do not exist.
     pub fn select(&mut self, ids: &[u64]) {
         let old = std::mem::take(&mut self.selection);
+        let existing: BTreeSet<u64> = self.state.objects.iter().map(|object| object.id).collect();
         self.selection = ids
             .iter()
             .copied()
-            .filter(|id| self.state.objects.iter().any(|object| object.id == *id))
+            .filter(|id| existing.contains(id))
             .collect();
         if !old.is_empty() && old != self.selection {
             self.previous_selection = old.into_iter().collect();
@@ -734,7 +675,17 @@ impl Document {
         // Any failure leaves the user's file as it was and removes the half-written copy, so a
         // full disk or a read-only folder never leaves junk beside the model.
         let result = package::write(&partial, &json)
-            .and_then(|()| std::fs::rename(&partial, path).map_err(|e| failed(&e)));
+            .map_err(|e| save_failure(&e))
+            .and_then(|()| {
+                std::fs::rename(&partial, path).map_err(|e| {
+                    // Windows refuses to replace a file another program has open.
+                    if e.kind() == std::io::ErrorKind::PermissionDenied && path.exists() {
+                        FileError(SAVE_IN_USE.to_owned())
+                    } else {
+                        save_failure(&e)
+                    }
+                })
+            });
         if result.is_err() {
             let _ = std::fs::remove_file(&partial);
         }
