@@ -288,7 +288,7 @@ impl Curva {
         let mut typed = held.clone().unwrap_or_else(|| "<>".to_owned());
         ui.horizontal(|ui| {
             ui.label(say("ui.dimension.text"));
-            ui.add(egui::TextEdit::singleline(&mut typed).desired_width(140.0));
+            ui.add(egui::TextEdit::singleline(&mut typed).desired_width(ui_kit::LONG_BOX));
         });
         let text = (typed.trim() != "<>" && !typed.trim().is_empty()).then_some(typed);
         if text != held {
@@ -490,8 +490,7 @@ impl Curva {
                 ui.spinner();
                 ui.weak(self.text.render(&Message::new("ui.properties.measuring")));
             });
-            ui.ctx()
-                .request_repaint_after(std::time::Duration::from_millis(100));
+            ui.ctx().request_repaint_after(ui_kit::PROGRESS_EVERY);
             return;
         };
         ui.label(self.text.render(&Message::new(kind)));
