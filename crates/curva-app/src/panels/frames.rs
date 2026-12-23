@@ -69,9 +69,6 @@ pub(crate) struct PanelDrag {
     pub(crate) size: egui::Vec2,
 }
 
-/// The size of the tab at the top centre that turns focus mode on and off.
-const FOCUS_TAB: egui::Vec2 = egui::vec2(44.0, 14.0);
-
 /// A hidden panel's `tab` moved aside if it would lie under the focus tab at the top centre of
 /// `window`, as a wide top panel's does in focus mode (#473), so both can be seen and clicked.
 fn clear_of_focus_tab(tab: egui::Rect, window: egui::Rect) -> egui::Rect {
@@ -120,25 +117,15 @@ fn dock_preview(
     }
 }
 
-/// Whether a panel made of `pieces` closes at once, without asking: Settings, and the panels a
-/// command opens (Print, Layouts, Blocks, annotation styles, notes), come back by running it
-/// again, so there is nothing to warn about (#483). The others ask, saying where to bring them back.
+/// Whether a panel made of `pieces` closes at once, without asking: those a command opens come
+/// back by running it again, so there is nothing to warn about (#483). The others ask, saying
+/// where to bring them back.
 fn closes_without_asking(pieces: &[layout::Piece]) -> bool {
-    use layout::Piece;
+    use super::list::Start;
     !pieces.is_empty()
-        && pieces.iter().all(|piece| {
-            matches!(
-                piece,
-                Piece::Settings
-                    | Piece::Print
-                    | Piece::Layouts
-                    | Piece::Blocks
-                    | Piece::AnnotationStyles
-                    | Piece::Notes
-                    | Piece::Styles
-                    | Piece::Levels
-            )
-        })
+        && pieces
+            .iter()
+            .all(|piece| matches!(piece.entry().start, Start::Called(_)))
 }
 
 impl Curva {
@@ -150,7 +137,7 @@ impl Curva {
             return;
         }
         // The command bar is not fitted: its height is the user's, and the history fills it.
-        let fit = self.bar.tabs_fit;
+        let fit = self.command_bar.fit;
         if fit <= 0.0 {
             return;
         }
@@ -514,7 +501,7 @@ impl Curva {
                         if !place.is_command_tabs_alone() && !place.is_command_alone() {
                             ui.add_space(TITLE_ROW);
                         }
-                        self.piece_contents(ui, place.showing());
+                        place.showing().entry().show(self, ui);
                     })
                     .response
                     .rect
@@ -536,37 +523,16 @@ impl Curva {
         event
     }
 
-    /// What a piece shows inside its panel. Each is inside a scroll area, so nothing a piece
-    /// holds grows the panel past its place.
-    fn piece_contents(&mut self, ui: &mut egui::Ui, piece: layout::Piece) {
-        use layout::Piece;
-        use ui_kit::Scroll;
-        match piece {
-            Piece::CommandTabs => ui_kit::scroll(ui, Scroll::Down, |ui| self.command_tabs(ui)),
-            Piece::Layers => ui_kit::scroll(ui, Scroll::Both, |ui| self.layers_panel(ui)),
-            Piece::Properties => ui_kit::scroll(ui, Scroll::Both, |ui| self.properties_panel(ui)),
-            Piece::Command => {
-                let bar = ui.max_rect();
-                self.frames.command_room = ui.available_height();
-                ui_kit::scroll(ui, Scroll::DownFromBottom, |ui| self.command_line(ui));
-                // Long jobs over the bar: a progress line and a chip that can stop them (#480).
-                if self.command_jobs(ui, bar) {
-                    self.processor.stop_background(&mut self.doc);
-                }
-            }
-            Piece::Agent => ui_kit::scroll(ui, Scroll::Down, |ui| self.assistant_panel(ui)),
-            Piece::Display => self.display_piece(ui),
-            Piece::Settings => self.settings_piece(ui),
-            Piece::Blocks => ui_kit::scroll(ui, Scroll::Both, |ui| self.blocks_panel(ui)),
-            Piece::Layouts => ui_kit::scroll(ui, Scroll::Both, |ui| self.layouts_panel(ui)),
-            Piece::AnnotationStyles => {
-                ui_kit::scroll(ui, Scroll::Down, |ui| self.annotation_styles_panel(ui));
-            }
-            Piece::Notes => ui_kit::scroll(ui, Scroll::Down, |ui| self.notes_panel(ui)),
-            Piece::Styles => self.style_panel(ui),
-            Piece::Levels => ui_kit::scroll(ui, Scroll::Down, |ui| self.levels_panel(ui)),
-            Piece::Status => self.status_piece(ui),
-            Piece::Print => ui_kit::scroll(ui, Scroll::Down, |ui| self.print_panel(ui)),
+    /// The command bar: its lines, kept at the newest, and any long job over them.
+    pub(crate) fn command_piece(&mut self, ui: &mut egui::Ui) {
+        let bar = ui.max_rect();
+        self.frames.command_room = ui.available_height();
+        ui_kit::scroll(ui, ui_kit::Scroll::DownFromBottom, |ui| {
+            self.command_line(ui)
+        });
+        // Long jobs over the bar: a progress line and a chip that can stop them (#480).
+        if self.command_jobs(ui, bar) {
+            self.processor.stop_background(&mut self.doc);
         }
     }
 

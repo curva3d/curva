@@ -123,7 +123,13 @@ impl Mesh {
 
     /// [`Mesh::quad_remeshed`] on a mesh whose points are already joined.
     fn quad_remeshed_joined(&self, options: &QuadRemeshOptions) -> Result<Self, QuadRemeshError> {
-        let triangles = self.triangles().triangles;
+        // Triangles with no area (three corners on one line) only confuse the remesh: quadrs
+        // runs for minutes or out of memory on them. They cover nothing, so they are left out.
+        let mut triangles = self.triangles().triangles;
+        let scale = self
+            .bounds()
+            .map_or(1.0, |(lo, hi)| distance(lo, hi).max(1e-12));
+        triangles.retain(|t| triangle_area(self.vertices(), t) > 1e-12 * scale * scale);
         if triangles.is_empty() {
             return Err(QuadRemeshError("there are no faces to remesh".to_owned()));
         }
@@ -186,6 +192,22 @@ impl Mesh {
 
 fn sub(a: Point, b: Point) -> Point {
     std::array::from_fn(|i| a[i] - b[i])
+}
+
+/// The area of a triangle of mesh vertices.
+fn triangle_area(vertices: &[Point], t: &[u32; 3]) -> f64 {
+    let (a, b, c) = (
+        vertices[t[0] as usize],
+        vertices[t[1] as usize],
+        vertices[t[2] as usize],
+    );
+    let (u, v) = (sub(b, a), sub(c, a));
+    let cross = [
+        u[1] * v[2] - u[2] * v[1],
+        u[2] * v[0] - u[0] * v[2],
+        u[0] * v[1] - u[1] * v[0],
+    ];
+    0.5 * dot(cross, cross).sqrt()
 }
 
 fn dot(a: Point, b: Point) -> f64 {
@@ -613,6 +635,45 @@ mod tests {
         // Rhino 8 put 22 points on a 31° fold and none on a 30° one.
         assert!(on_fold(45.0) >= 8, "{} points on a 45° fold", on_fold(45.0));
         assert_eq!(on_fold(20.0), 0, "a 20° fold is smoothed over");
+    }
+
+    #[test]
+    fn zero_area_triangles_do_not_stall_the_remesh() {
+        // A 10 cube with two slivers whose corners lie on one line: quadrs used to run
+        // for minutes or out of memory on them. The cube must still remesh, quickly.
+        let v = vec![
+            [0.0, 0.0, 0.0],
+            [10.0, 0.0, 0.0],
+            [10.0, 10.0, 0.0],
+            [0.0, 10.0, 0.0],
+            [0.0, 0.0, 10.0],
+            [10.0, 0.0, 10.0],
+            [10.0, 10.0, 10.0],
+            [0.0, 10.0, 10.0],
+            [20.0, 0.0, 0.0],
+            [30.0, 0.0, 0.0],
+        ];
+        let mut faces: Vec<Vec<u32>> = vec![
+            vec![0, 3, 2, 1],
+            vec![4, 5, 6, 7],
+            vec![0, 1, 5, 4],
+            vec![2, 3, 7, 6],
+            vec![0, 4, 7, 3],
+            vec![1, 2, 6, 5],
+        ];
+        faces.push(vec![0, 1, 8]);
+        faces.push(vec![0, 8, 9]);
+        let mesh = Mesh::new(v, &faces).unwrap();
+        let started = std::time::Instant::now();
+        let quads = mesh
+            .quad_remeshed(&QuadRemeshOptions::count(50))
+            .expect("the cube remeshes");
+        assert!(
+            started.elapsed().as_secs() < 20,
+            "took {:?}",
+            started.elapsed()
+        );
+        assert!(quads.face_count() > 0);
     }
 
     #[test]
