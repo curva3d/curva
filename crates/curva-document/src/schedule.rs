@@ -5,7 +5,10 @@
 //! the table, as a summary keeps its kinds, so a refresh needs nothing from the commands.
 
 use crate::annotation::{Annotation, Column, TextAlign};
-use crate::spaces::{HEIGHT_KEY, LEVEL_KEY, NAME_KEY, OUTLINE_KEY, area, m2_text, square_metres};
+use crate::opo::{OpoObject, PATH};
+use crate::spaces::{
+    HEIGHT_KEY, LEVEL_KEY, NAME_KEY, OUTLINE_KEY, area, m2_text, metres, square_metres,
+};
 use crate::{Document, Shape};
 use curva_kernel::{Point, font_bytes};
 use serde_json::{Map, Value};
@@ -102,12 +105,61 @@ pub const OPENING_DEFAULT: &str = "tag,width,height,count";
 /// The columns a new space schedule shows, until the user changes them.
 pub const SPACE_DEFAULT: &str = "name,level,area,count";
 
+/// The columns a wall schedule can show, in their usual order. Lengths are in metres, sizes in
+/// millimetres, areas in square metres and volumes in cubic metres; the units are in the headings.
+pub const WALL_FIELDS: [Field; 8] = [
+    Field {
+        key: "style",
+        title: "Style",
+        align: TextAlign::Left,
+    },
+    Field {
+        key: "length",
+        title: "Length (m)",
+        align: TextAlign::Right,
+    },
+    Field {
+        key: "height",
+        title: "Height (mm)",
+        align: TextAlign::Right,
+    },
+    Field {
+        key: "thickness",
+        title: "Thickness (mm)",
+        align: TextAlign::Right,
+    },
+    Field {
+        key: "gross",
+        title: "Gross area (m2)",
+        align: TextAlign::Right,
+    },
+    Field {
+        key: "net",
+        title: "Net area (m2)",
+        align: TextAlign::Right,
+    },
+    Field {
+        key: "volume",
+        title: "Volume (m3)",
+        align: TextAlign::Right,
+    },
+    Field {
+        key: "count",
+        title: "Count",
+        align: TextAlign::Right,
+    },
+];
+
+/// The columns a new wall schedule shows, until the user changes them.
+pub const WALL_DEFAULT: &str = "style,length,height,gross,net,count";
+
 /// The columns a schedule of this name can show; none for a name that is not a schedule.
 #[must_use]
 pub fn fields_of(schedule: &str) -> &'static [Field] {
     match schedule {
         "doors" | "windows" => &OPENING_FIELDS,
         "spaces" => &SPACE_FIELDS,
+        "walls" => &WALL_FIELDS,
         _ => &[],
     }
 }
@@ -117,6 +169,7 @@ pub fn fields_of(schedule: &str) -> &'static [Field] {
 pub fn default_fields(schedule: &str) -> &'static str {
     match schedule {
         "spaces" => SPACE_DEFAULT,
+        "walls" => WALL_DEFAULT,
         _ => OPENING_DEFAULT,
     }
 }
@@ -336,10 +389,11 @@ pub fn words(doc: &Document, kinds: &str, schedule: &str, list: &str, heading: b
                 .join("\t"),
         );
     }
-    let rows = if schedule == "spaces" {
-        space_rows(doc, &fields)
-    } else {
-        opening_rows(doc, &types_of(kinds), &fields)
+    let types = types_of(kinds);
+    let rows = match schedule {
+        "spaces" => space_rows(doc, &fields),
+        "walls" => wall_rows(doc, &types, &fields),
+        _ => opening_rows(doc, &types, &fields),
     };
     lines.extend(rows.iter().map(|cells| cells.join("\t")));
     lines.join("\n")
@@ -391,4 +445,93 @@ mod tests {
     fn the_types_of_a_kind_are_read_from_its_pairs() {
         assert_eq!(types_of("Doors=door-single-swing"), ["door-single-swing"]);
     }
+}
+
+/// The length of a wall's path in metres: the sum of its segments.
+fn wall_length_m(opo: &OpoObject, per_unit: f64) -> Option<f64> {
+    let path = opo.inputs.get(PATH)?;
+    let units: f64 = path
+        .windows(2)
+        .map(|pair| (pair[1][0] - pair[0][0]).hypot(pair[1][1] - pair[0][1]))
+        .sum();
+    Some(metres(units, per_unit))
+}
+
+/// The thickness of a wall in metres: the sum of its layers' thicknesses.
+fn wall_thickness_m(values: &Map<String, Value>) -> Option<f64> {
+    let layers = values.get("layers")?.as_array()?;
+    Some(
+        layers
+            .iter()
+            .filter_map(|layer| layer.get("thickness").and_then(Value::as_f64))
+            .sum(),
+    )
+}
+
+/// The area in square metres of the openings a wall hosts that have both sizes given.
+fn openings_m2(doc: &Document, wall: u64) -> f64 {
+    doc.hosted_by(wall)
+        .into_iter()
+        .filter_map(|id| doc.opo_object(id))
+        .filter_map(|opening| {
+            let width = first_number(&opening.values, &["nominal_width", "width"])?;
+            let height = first_number(&opening.values, &["nominal_height", "height"])?;
+            Some(width * height)
+        })
+        .sum()
+}
+
+/// The first of a value's names that holds a number.
+fn first_number(values: &Map<String, Value>, names: &[&str]) -> Option<f64> {
+    names
+        .iter()
+        .find_map(|name| values.get(*name).and_then(Value::as_f64))
+}
+
+/// One cell of a wall's row: its value for a column.
+fn wall_cell(doc: &Document, wall: u64, opo: &OpoObject, per_unit: f64, key: &str) -> String {
+    let length = wall_length_m(opo, per_unit);
+    let height = first_number(&opo.values, &["unconnected_height"]);
+    let thickness = wall_thickness_m(&opo.values);
+    let gross = length.zip(height).map(|(length, height)| length * height);
+    let net = gross.map(|gross| (gross - openings_m2(doc, wall)).max(0.0));
+    match key {
+        "style" => opo
+            .values
+            .get("style")
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_owned(),
+        "length" => length.map_or_else(String::new, |m| format!("{m:.3}")),
+        "height" => height.map_or_else(String::new, |m| format!("{:.0}", m * 1000.0)),
+        "thickness" => thickness.map_or_else(String::new, |m| format!("{:.0}", m * 1000.0)),
+        "gross" => gross.map_or_else(String::new, |m2| format!("{m2:.2}")),
+        "net" => net.map_or_else(String::new, |m2| format!("{m2:.2}")),
+        "volume" => net
+            .zip(thickness)
+            .map_or_else(String::new, |(m2, m)| format!("{:.2}", m2 * m)),
+        _ => String::new(),
+    }
+}
+
+/// The rows of a wall schedule: one entry per wall of its types.
+#[must_use]
+pub fn wall_rows(doc: &Document, types: &[String], fields: &[&Field]) -> Vec<Vec<String>> {
+    let per_unit = doc.state().unit.millimetres();
+    let entries = doc
+        .state()
+        .objects
+        .iter()
+        .filter_map(|object| match &object.shape {
+            Shape::Opo(opo) if types.iter().any(|kind| *kind == opo.opo_type) => {
+                let cells = fields
+                    .iter()
+                    .map(|field| wall_cell(doc, object.id, opo, per_unit, field.key))
+                    .collect();
+                Some((String::new(), cells))
+            }
+            _ => None,
+        })
+        .collect();
+    joined(fields, entries)
 }

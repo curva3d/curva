@@ -29,6 +29,8 @@ const DOORS: &str = "Doors";
 const WINDOWS: &str = "Windows";
 /// The way of making that lists the spaces, one row each.
 const SPACES: &str = "Spaces";
+/// The way of making that lists the walls, one row each.
+const WALLS: &str = "Walls";
 
 /// The openings and walls a summary counts, each as its label and its OPO type.
 const COUNTED: [(&str, &str); 3] = [
@@ -50,13 +52,14 @@ impl Recipe for Table {
         OptionDef::mode(DOORS),
         OptionDef::mode(WINDOWS),
         OptionDef::mode(SPACES),
+        OptionDef::mode(WALLS),
     ];
 
     fn steps(&self, _cx: &Context<'_>) -> Vec<StepDef> {
         vec![
             StepDef::objects("prompt.table.columns").optional(),
             StepDef::point("prompt.table.place")
-                .offering(&[TOTALS, HEADING, SUMMARY, DOORS, WINDOWS, SPACES]),
+                .offering(&[TOTALS, HEADING, SUMMARY, DOORS, WINDOWS, SPACES, WALLS]),
         ]
     }
 
@@ -72,6 +75,7 @@ impl Recipe for Table {
         let laid = match cx.mode {
             Some(DOORS) => scheduled(cx, "doors", Some(("Doors", doors::DOOR_TYPE)), height),
             Some(SPACES) => scheduled(cx, "spaces", None, height),
+            Some(WALLS) => scheduled(cx, "walls", Some(("Walls", walls::WALL_TYPE)), height),
             Some(WINDOWS) => scheduled(
                 cx,
                 "windows",
@@ -394,5 +398,46 @@ mod space_schedule_tests {
         let lines = table_lines(&doc);
         assert_eq!(lines.len(), 2, "{lines:?}");
         assert!(lines[1].ends_with("\t2"), "{lines:?}");
+    }
+}
+
+#[cfg(test)]
+mod wall_schedule_tests {
+    use crate::commands::run;
+    use curva_document::annotation::Annotation;
+    use curva_document::spaces::TABLE_KEY;
+    use curva_document::{Document, Shape};
+
+    fn table_lines(doc: &Document) -> Vec<String> {
+        doc.state()
+            .objects
+            .iter()
+            .find_map(|o| match &o.shape {
+                Shape::Annotation(Annotation::Text(text))
+                    if o.user_text.contains_key(TABLE_KEY) =>
+                {
+                    Some(text.content.lines().map(str::to_owned).collect())
+                }
+                _ => None,
+            })
+            .expect("a table")
+    }
+
+    #[test]
+    fn a_wall_schedule_gives_length_height_thickness_and_areas_in_their_units() {
+        let mut doc = Document::default();
+        run(&mut doc, &["wall", "height", "3000", "0,0", "4000,0", ""]);
+        run(&mut doc, &["Table", "Walls", "20000,0"]);
+        let lines = table_lines(&doc);
+        assert_eq!(lines.len(), 2, "a heading and one wall: {lines:?}");
+        assert_eq!(
+            lines[0],
+            "Style\tLength (m)\tHeight (mm)\tGross area (m2)\tNet area (m2)\tCount"
+        );
+        let cells: Vec<&str> = lines[1].split('\t').collect();
+        assert_eq!(cells[1], "4.000", "{lines:?}");
+        assert_eq!(cells[2], "3000", "{lines:?}");
+        assert_eq!(cells[3], "12.00", "{lines:?}");
+        assert_eq!(cells[5], "1", "{lines:?}");
     }
 }
