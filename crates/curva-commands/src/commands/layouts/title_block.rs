@@ -33,6 +33,26 @@ pub struct TitleBlock {
     ansi: Option<bool>,
 }
 
+/// The project number and the sheet number, in the cells beside the project and the file.
+fn number_cells(project_number: String, sheet_number: String) -> [Cell; 2] {
+    [
+        Cell {
+            low: [145.0, 27.0],
+            high: [WIDE, TALL],
+            label: "titleblock.project_number",
+            value: project_number,
+            height: 3.0,
+        },
+        Cell {
+            low: [80.0, 0.0],
+            high: [110.0, 9.0],
+            label: "titleblock.sheet_number",
+            value: sheet_number,
+            height: 2.5,
+        },
+    ]
+}
+
 /// A cell of the block: its corners in block units, its label's key, its value (text with
 /// fields) and the value's height in block units.
 struct Cell {
@@ -109,7 +129,17 @@ impl TitleBlock {
         };
         let words = Translations::english();
         let say = |key: &'static str| words.render(&Message::new(key));
-        let texts = cell_texts(&cells(scale, date), &text, &say);
+        // Plain text taken now, so a number that is not set leaves its cell blank.
+        let project_number = doc
+            .state()
+            .document_text
+            .get("ProjectNumber")
+            .cloned()
+            .unwrap_or_default();
+        let sheet_number = layout.number().unwrap_or("").to_owned();
+        let mut all: Vec<Cell> = cells(scale, date).into_iter().collect();
+        all.extend(number_cells(project_number, sheet_number));
+        let texts = cell_texts(&all, &text, &say);
         let table = Table {
             at: text(String::new(), 0.0, TALL, 2.5),
             kind: TableKind::Revisions(layout.id),
@@ -241,7 +271,7 @@ fn cells(scale: String, date: &str) -> [Cell; 9] {
     [
         Cell {
             low: [0.0, 27.0],
-            high: [WIDE, TALL],
+            high: [145.0, TALL],
             label: "titleblock.project",
             value: "%<DocumentText(\"Project\")>%".to_owned(),
             height: 3.0,
@@ -283,7 +313,7 @@ fn cells(scale: String, date: &str) -> [Cell; 9] {
         },
         Cell {
             low: [0.0, 0.0],
-            high: [110.0, 9.0],
+            high: [80.0, 9.0],
             label: "titleblock.file",
             value: "%<FileName()>%".to_owned(),
             height: 2.5,
@@ -446,6 +476,37 @@ mod tests {
             .map(|(low, _)| low[0])
             .fold(f64::MAX, f64::min);
         assert!((lowest - 0.5).abs() < 1e-9, "{lowest}");
+    }
+
+    #[test]
+    fn the_project_and_sheet_numbers_fill_their_cells() {
+        let mut doc = Document::default();
+        run(&mut doc, &["Layout", "", "0"]);
+        let first = doc.layouts()[0].id;
+        doc.set_space(Some(first));
+        run(
+            &mut doc,
+            &["SetDocumentUserText", "ProjectNumber", "24-017"],
+        );
+        assert!(doc.set_layout_text(first, curva_document::layout_folders::NUMBER, "A-101"));
+        run(&mut doc, &["TitleBlock", "20,20"]);
+        let shown = texts(&doc);
+        assert!(shown.iter().any(|s| s == "24-017"), "{shown:?}");
+        assert!(shown.iter().any(|s| s == "A-101"), "{shown:?}");
+    }
+
+    #[test]
+    fn an_unset_number_leaves_its_cell_blank() {
+        let mut doc = Document::default();
+        run(&mut doc, &["Layout", "", "0"]);
+        let first = doc.layouts()[0].id;
+        doc.set_space(Some(first));
+        run(&mut doc, &["TitleBlock", "20,20"]);
+        let shown = texts(&doc);
+        assert!(
+            !shown.iter().any(|s| s.contains("%<") || s.contains("####")),
+            "{shown:?}"
+        );
     }
 
     #[test]
