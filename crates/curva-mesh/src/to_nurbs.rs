@@ -42,6 +42,23 @@ impl SubD {
     /// # Errors
     /// When the smooth surface cannot be worked out or the kernel cannot sew the patches.
     pub fn to_nurbs(&self, levels: u8, pack: bool) -> Result<(Body, f64), ToNurbsError> {
+        self.to_nurbs_checked(levels, pack, &mut |_, _| true)
+            .map(|done| done.expect("a conversion that is never stopped gives a result"))
+    }
+
+    /// As [`SubD::to_nurbs`], calling `check(done, total)` before each patch is made from its
+    /// bicubic surface and once more at the end. When `check` returns false the conversion stops
+    /// at once and gives `Ok(None)`, with nothing made. The smooth surface is worked out before the
+    /// first check, so that step is not interrupted.
+    ///
+    /// # Errors
+    /// When the smooth surface cannot be worked out or the kernel cannot sew the patches.
+    pub fn to_nurbs_checked(
+        &self,
+        levels: u8,
+        pack: bool,
+        check: &mut dyn FnMut(usize, usize) -> bool,
+    ) -> Result<Option<(Body, f64)>, ToNurbsError> {
         let (patches, quads, from_quads) = self
             .patches_and_quads(levels)
             .map_err(ToNurbsError::Smooth)?;
@@ -58,14 +75,19 @@ impl SubD {
                 .collect()
         };
         let off = surfaces.iter().fold(0.0_f64, |m, s| m.max(s.off));
-        let bodies = surfaces
-            .iter()
-            .map(|s| {
-                let [u, v] = s.spans.map(crate::pack::Packed::knots);
-                NurbsSurface::new([3, 3], u, v, &s.net, None)?.to_body()
-            })
-            .collect::<Result<Vec<Body>, KernelError>>()?;
-        Ok((Body::assembled(&bodies)?, off))
+        let total = surfaces.len();
+        let mut bodies = Vec::with_capacity(total);
+        for (done, s) in surfaces.iter().enumerate() {
+            if !check(done, total) {
+                return Ok(None);
+            }
+            let [u, v] = s.spans.map(crate::pack::Packed::knots);
+            bodies.push(NurbsSurface::new([3, 3], u, v, &s.net, None)?.to_body()?);
+        }
+        if !check(total, total) {
+            return Ok(None);
+        }
+        Ok(Some((Body::assembled(&bodies)?, off)))
     }
 }
 
@@ -76,6 +98,35 @@ mod tests {
 
     fn torus_cage() -> SubD {
         SubD::subd_torus(&Frame::world(), 3.0, 1.0, (6, 10)).unwrap()
+    }
+
+    #[test]
+    fn a_checked_conversion_gives_the_same_solid_and_a_stopped_one_nothing() {
+        // The checked conversion reports each patch, and gives the same volume as the plain one.
+        let cube = SubD::subd_box(&Frame::world(), [2.0; 3], [2, 2, 2]);
+        let (plain, _) = cube.to_nurbs(1, true).unwrap();
+        let mut calls = Vec::new();
+        let (checked, _) = cube
+            .to_nurbs_checked(1, true, &mut |done, total| {
+                calls.push((done, total));
+                true
+            })
+            .unwrap()
+            .expect("not stopped");
+        assert_eq!(calls.first(), Some(&(0, calls[0].1)));
+        assert_eq!(calls.last(), Some(&(calls[0].1, calls[0].1)));
+        assert!((checked.volume().unwrap() - plain.volume().unwrap()).abs() < 1e-9);
+
+        // Stopped at the third check: nothing is returned, and the work stops there.
+        let mut count = 0;
+        let stopped = cube
+            .to_nurbs_checked(1, true, &mut |_, _| {
+                count += 1;
+                count < 3
+            })
+            .unwrap();
+        assert!(stopped.is_none());
+        assert_eq!(count, 3);
     }
 
     #[test]

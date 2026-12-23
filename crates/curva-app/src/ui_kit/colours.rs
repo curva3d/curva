@@ -124,3 +124,13 @@ pub(crate) fn backdrop() -> Color32 {
         Color32::from_black_alpha(46)
     }
 }
+
+/// The tool in use, on the command bar: the accent, which nothing else in the interface takes.
+pub(crate) fn tool() -> Color32 {
+    theme::TOOL
+}
+
+/// The icon and words on [`tool`].
+pub(crate) fn tool_text() -> Color32 {
+    theme::TOOL_TEXT
+}
