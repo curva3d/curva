@@ -166,6 +166,40 @@ mod tests {
     }
 
     #[test]
+    fn an_older_file_with_two_details_gets_a_view_for_each() {
+        // The older form: a sheet with two details, and none of the views or detail links that
+        // files from after them keep. The current save is read, and those keys left out.
+        let folder = std::env::temp_dir().join(format!("curva-old-form-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let path = folder.join("older.curva");
+        let mut doc = Document::default();
+        let sheet = doc.add_layout("Sheet".to_owned(), paper_size("A3").unwrap(), true);
+        doc.add_detail(sheet, detail(40));
+        doc.add_detail(sheet, detail(41));
+        doc.write_copy(&path).unwrap();
+        let json = {
+            let mut package =
+                zip::ZipArchive::new(std::io::Cursor::new(std::fs::read(&path).unwrap())).unwrap();
+            let mut entry = package.by_name(crate::MODEL_ENTRY).unwrap();
+            let mut json = Vec::new();
+            std::io::Read::read_to_end(&mut entry, &mut json).unwrap();
+            json
+        };
+        let mut file: serde_json::Value = serde_json::from_slice(&json).unwrap();
+        file["views"] = serde_json::json!([]);
+        if let Some(state) = file["state"].as_object_mut() {
+            state.remove("detail_views");
+        }
+        std::fs::write(&path, serde_json::to_vec(&file).unwrap()).unwrap();
+        let opened = Document::open(&path).unwrap();
+        assert_eq!(opened.views().len(), 2);
+        assert_eq!(opened.detail_view(40).unwrap().name, "Sheet detail 40");
+        assert_eq!(opened.detail_view(41).unwrap().name, "Sheet detail 41");
+        assert!(!opened.unsaved_changes());
+        std::fs::remove_dir_all(&folder).ok();
+    }
+
+    #[test]
     fn opening_an_older_file_adds_its_views_and_marks_nothing_changed() {
         let folder = std::env::temp_dir().join(format!("curva-old-files-{}", std::process::id()));
         std::fs::create_dir_all(&folder).unwrap();
