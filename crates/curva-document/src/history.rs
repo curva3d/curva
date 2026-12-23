@@ -22,6 +22,8 @@ pub const REVOLVE: &str = "revolve";
 pub const SWEEP1: &str = "sweep1";
 /// The maker of a surface or solid pulled from curves in a straight line (`ExtrudeOptions`).
 pub const EXTRUDE: &str = "extrude";
+/// The maker of a surface patched through a closed boundary (`PatchOptions`).
+pub const PATCH: &str = "patch";
 /// A whole turn, in degrees: a revolve turned through less than this is capped at its ends if
 /// its curve is closed.
 const FULL_TURN_DEGREES: f64 = 360.0;
@@ -184,7 +186,7 @@ impl Recipe {
         Self::new(LOFT, &serde_json::Value::Null, inputs)
     }
 
-    fn new<T: Serialize>(maker: &str, options: &T, inputs: Vec<LoftInput>) -> Self {
+    pub(crate) fn new<T: Serialize>(maker: &str, options: &T, inputs: Vec<LoftInput>) -> Self {
         Self {
             maker: maker.to_string(),
             version: VERSION,
@@ -223,11 +225,11 @@ impl Recipe {
     pub fn is_known(&self) -> bool {
         matches!(
             self.maker.as_str(),
-            MIRROR | OFFSET | MESH_OF | LOFT | REVOLVE | SWEEP1 | EXTRUDE
+            MIRROR | OFFSET | MESH_OF | LOFT | REVOLVE | SWEEP1 | EXTRUDE | PATCH
         ) && self.version <= VERSION
     }
 
-    fn options_as<T: serde::de::DeserializeOwned>(&self) -> Option<T> {
+    pub(crate) fn options_as<T: serde::de::DeserializeOwned>(&self) -> Option<T> {
         serde_json::from_value(self.options.clone()).ok()
     }
 
@@ -254,7 +256,7 @@ impl Recipe {
             REVOLVE => source
                 .curve()
                 .is_some_and(|c| !matches!(c, Curve::Point { .. })),
-            LOFT | SWEEP1 | EXTRUDE => source
+            LOFT | SWEEP1 | EXTRUDE | PATCH => source
                 .curve()
                 .is_some_and(|c| !matches!(c, Curve::Point { .. })),
             _ => source.body().is_some(),
@@ -268,6 +270,9 @@ impl Recipe {
         }
         if matches!(self.maker.as_str(), LOFT | SWEEP1 | EXTRUDE | REVOLVE) {
             return self.make_from_curves(inputs);
+        }
+        if self.maker == PATCH {
+            return self.make_patch_from(inputs);
         }
         let source = inputs.first()?;
         match self.maker.as_str() {

@@ -23,6 +23,7 @@ pub use part_moves::CornerPick;
 mod extrude;
 mod grips;
 mod history;
+mod patch_record;
 mod undo_budget;
 pub use grips::Grip;
 pub use undo_budget::UndoLimits;
@@ -70,6 +71,7 @@ pub use history::{
     ExtrudeOptions, LoftInput, MeshOptions, MirrorOptions, OffsetOptions, Recipe, RevolveOptions,
     SweepOptions,
 };
+pub use patch_record::{PatchMethod, PatchOptions, make_patch, patch_body};
 
 mod groups;
 mod linetype;
