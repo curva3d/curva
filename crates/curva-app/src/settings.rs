@@ -143,7 +143,7 @@ fn project_rows(ui: &mut egui::Ui, doc: &mut curva_document::Document, say: &Say
             .get(key)
             .cloned()
             .unwrap_or_default();
-        let id = egui::Id::new(("project text", key));
+        let id = ui.scope_id().with(("project text", key));
         let mut typed: String = ui.data(|d| d.get_temp(id)).unwrap_or_else(|| held.clone());
         let (mut focused, mut committed) = (false, false);
         ui.horizontal(|ui| {
