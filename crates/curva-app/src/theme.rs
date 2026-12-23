@@ -28,6 +28,54 @@ pub const PAPER: Color32 = Color32::WHITE;
 /// Rhino's Shaded viewport grey, behind the look pictures for comparing with it.
 pub const RHINO_GREY: Color32 = Color32::from_rgb(158, 163, 171);
 
+// Drawn over the 3D view, in both themes.
+
+/// A control point that is not picked.
+pub const GRIP_COLOUR: Color32 = Color32::from_rgb(235, 235, 245);
+
+/// A picked control point, in the accent like selected objects.
+pub const GRIP_PICKED: Color32 = ACCENT;
+
+/// The thin edge round a control point, so that it shows on anything.
+pub const GRIP_EDGE: Color32 = Color32::BLACK;
+
+/// The lines between a smooth curve's control points.
+pub const CONTROL_POLYGON: Color32 = Color32::from_rgb(150, 150, 165);
+
+/// Laid over the picked faces and edges of a body.
+pub const PART_TINT: Color32 = Color32::from_rgba_unmultiplied_const(255, 220, 60, 90);
+
+/// The gumball's x, y and z axes.
+pub const GUMBALL_AXES: [Color32; 3] = [
+    Color32::from_rgb(230, 80, 80),
+    Color32::from_rgb(90, 200, 100),
+    Color32::from_rgb(90, 130, 240),
+];
+
+/// The Massing display mode's background (#551): light blue at the top shading to a light,
+/// slightly warm grey at the bottom, behind the model as every display mode's background is.
+pub const MASSING_SKY: (Color32, Color32) = (
+    Color32::from_rgb(170, 204, 232),
+    Color32::from_rgb(184, 184, 179),
+);
+
+/// A layout's sheet.
+pub const SHEET: Color32 = Color32::from_rgb(250, 250, 247);
+
+/// The lines drawn on a sheet, from 0 to 1.
+pub const PAPER_INK: [f32; 3] = [0.12, 0.12, 0.14];
+
+// In the icons, in both themes.
+
+/// What a command takes away: Serpentine3D's red.
+pub const ICON_TAKEN_AWAY: Color32 = Color32::from_rgb(0xc9, 0x5f, 0x5f);
+
+/// The x axis of a construction plane.
+pub const ICON_X_AXIS: Color32 = Color32::from_rgb(220, 90, 80);
+
+/// The z axis of a construction plane.
+pub const ICON_Z_AXIS: Color32 = Color32::from_rgb(90, 130, 230);
+
 /// One theme's colours.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Theme {

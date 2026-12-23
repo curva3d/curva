@@ -16,6 +16,16 @@ by completing one open `tidy-up` issue in code it owns, before its next feature;
 goes straight to features. The open issues are listed in `docs/reviews/code-health-2026-11-19.md`.
 *(Added to every status page at the owner's request.)*
 
+## Interface — 22 December 2026 (the new look, `docs/specs/ui-frame.md`)
+
+The owner approved building it in chat ("approved, lets go with your recomendations"), starting with step 0, which changes nothing on screen, then the colours, with pictures of each step.
+
+**Step 0, one place for each thing:** sizes in `ui_kit/sizes.rs`, times in `ui_kit/motion.rs`, every colour in `theme.rs`, the panels in `panels/list.rs`, the command bar in `command_bar.rs`. Tests fail when a size, a time or a colour is written anywhere else.
+
+**Learned:** `curva --ui-pictures <folder>` runs without a screen on Linux with `xvfb-run` and Mesa's software Vulkan (`mesa-vulkan-drivers`, `libxkbcommon-x11-0`), about six minutes for the 19 pictures, and gives the same pixels each time, so a tidy-up can be checked by comparing them.
+
+**Next:** step 1, the colours. Then a try of the window without a title bar on Windows, and a measure of smoothness with a large model.
+
 ## Features stream — 15 December 2026 (new setup: the 14 December list, then #514 and #1178)
 
 **Merged:** #1234, #1241, #1242, #1243, #1246, #1250, #1253, #1255, #1257, #1259, #1261, #1263, #1264, #1266, #1268, #1270, #1283, #1286, #1288, #1289 (the 14 December list in order, then command options from #514).
