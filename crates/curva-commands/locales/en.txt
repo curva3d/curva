@@ -683,6 +683,7 @@ ui.settings.project_number = Project number
 ui.settings.drawn_by = Drawn by
 ui.settings.author = Author
 ui.settings.subject = Subject
+ui.settings.north = North angle (degrees, clockwise from +Y; blank is 0)
 ui.settings.mm = Millimetres
 ui.settings.m = Metres
 ui.settings.ft = Feet

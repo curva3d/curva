@@ -137,6 +137,7 @@ fn project_rows(ui: &mut egui::Ui, doc: &mut curva_document::Document, say: &Say
         ("DrawnBy", "ui.settings.drawn_by"),
         ("Author", "ui.settings.author"),
         ("Subject", "ui.settings.subject"),
+        ("North", "ui.settings.north"),
     ] {
         let held = doc
             .state()
