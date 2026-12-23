@@ -229,6 +229,26 @@ impl State {
         self.layer_chain(id).iter().all(|l| l.visible)
     }
 
+    /// Whether an object sits on a hidden level. Such an object counts as hidden, as one on a
+    /// hidden layer does: it is not drawn, picked, snapped to, selected or printed.
+    #[must_use]
+    pub fn on_hidden_level(&self, object: &Object) -> bool {
+        match &object.shape {
+            Shape::Opo(opo) => opo
+                .level
+                .is_some_and(|level| self.levels.is_hidden(level.id)),
+            _ => false,
+        }
+    }
+
+    /// The one answer to "is this object shown": not hidden itself, not on a hidden or off layer,
+    /// and not on a hidden level. Drawing, shaded solids, snapping, picking and printing all ask
+    /// this, so a new rule is added here and nowhere else.
+    #[must_use]
+    pub fn is_shown(&self, object: &Object) -> bool {
+        !object.hidden && self.layer_shown(object.layer) && !self.on_hidden_level(object)
+    }
+
     /// Whether a layer's objects are locked: it or one of its parents is locked.
     #[must_use]
     pub fn layer_locked(&self, id: u64) -> bool {

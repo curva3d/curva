@@ -346,12 +346,14 @@ impl Document {
     #[must_use]
     pub fn selectable(&self) -> Vec<u64> {
         // Through the layer's parents (spec `sublayers.md` §1).
-        let open = |layer: u64| self.state.layer_shown(layer) && !self.state.layer_locked(layer);
         self.state
             .objects
             .iter()
             .filter(|object| {
-                !object.hidden && !object.locked && object.space == self.space && open(object.layer)
+                self.state.is_shown(object)
+                    && !object.locked
+                    && object.space == self.space
+                    && !self.state.layer_locked(object.layer)
             })
             .map(|object| object.id)
             .collect()
@@ -368,7 +370,8 @@ impl Document {
     }
 
     /// Whether `object` is hidden and can be shown, as Rhino's ShowSelected offers: in this
-    /// space, not on a layer that is off or locked, and not kept hidden by a live boolean.
+    /// space, not on a layer that is off or locked, not on a hidden level, and not kept hidden by
+    /// a live boolean.
     #[must_use]
     pub fn can_show(&self, object: &Object) -> bool {
         object.hidden
@@ -376,6 +379,7 @@ impl Document {
             && object.space == self.space
             && self.state.layer_shown(object.layer)
             && !self.state.layer_locked(object.layer)
+            && !self.state.on_hidden_level(object)
     }
 
     /// Shows those of these objects that [`Self::can_show`], leaving them unselected, and returns
