@@ -74,7 +74,10 @@ impl Recipe for Table {
                 (TABLE_KEY.to_owned(), "1".to_owned()),
                 (KINDS_KEY.to_owned(), kinds),
                 (COLUMNS_KEY.to_owned(), picked),
-                (TOTALS_KEY.to_owned(), if totals { "1" } else { "0" }.to_owned()),
+                (
+                    TOTALS_KEY.to_owned(),
+                    if totals { "1" } else { "0" }.to_owned(),
+                ),
             ],
         )]));
         Ok(made)
