@@ -50,6 +50,7 @@ pub mod log_file;
 pub mod meshing;
 pub mod opo;
 mod organise;
+pub mod own_fields;
 pub mod plan;
 mod purge;
 pub mod quantities;
