@@ -129,7 +129,7 @@ pub const WALL_FIELDS: [Field; 8] = [
     },
     Field {
         key: "volume",
-        title: "Volume (m3)",
+        title: "Volume (m3, uncut)",
         align: TextAlign::Right,
     },
     Field {
@@ -167,7 +167,7 @@ pub const MEMBER_FIELDS: [Field; 6] = [
     },
     Field {
         key: "volume",
-        title: "Volume (m3)",
+        title: "Volume (m3, uncut)",
         align: TextAlign::Right,
     },
     Field {
@@ -200,7 +200,7 @@ pub const SLAB_FIELDS: [Field; 5] = [
     },
     Field {
         key: "volume",
-        title: "Volume (m3)",
+        title: "Volume (m3, uncut)",
         align: TextAlign::Right,
     },
     Field {
@@ -235,7 +235,7 @@ pub const ROOF_FIELDS: [Field; 6] = [
     },
     Field {
         key: "volume",
-        title: "Volume (m3)",
+        title: "Volume (m3, uncut)",
         align: TextAlign::Right,
     },
     Field {

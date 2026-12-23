@@ -49,22 +49,44 @@ pub fn sloped_area_m2(plan_m2: f64, slope_degrees: f64) -> Option<f64> {
         .then(|| plan_m2 / slope_degrees.to_radians().cos())
 }
 
-/// A straight member's volume in cubic metres: its profile's area times its length, for a
-/// rectangular profile of `width_m` by `depth_m` metres. `None` for any other profile, which has
-/// its area worked out another way and is not counted here yet.
+/// A straight member's volume in cubic metres: its profile's area times its length. The profile
+/// and its sizes are read from the member's own values, in metres. Returns `None` when the member
+/// has no width or depth.
 #[must_use]
 pub fn member_volume_m3(
-    profile: &str,
-    width_m: f64,
-    depth_m: f64,
+    values: &serde_json::Map<String, serde_json::Value>,
     path: &[Point],
     millimetres: f64,
 ) -> Option<f64> {
-    if profile != "rectangle" {
-        return None;
-    }
     let length_m = crate::spaces::metres(path_length_units(path), millimetres);
-    Some(width_m * depth_m * length_m)
+    Some(profile_area_m2(values)? * length_m)
+}
+
+/// The area of a member's profile in square metres, from its values: a rectangle, a circle, an
+/// I section, a rectangular or a circular hollow. Circles are exact; the others are the areas
+/// their outlines enclose. `None` when the width or depth is missing.
+#[must_use]
+pub fn profile_area_m2(values: &serde_json::Map<String, serde_json::Value>) -> Option<f64> {
+    let number = |key: &str| values.get(key).and_then(serde_json::Value::as_f64);
+    let (w, d) = (number("width")?, number("depth")?);
+    let profile = values
+        .get("profile_kind")
+        .and_then(serde_json::Value::as_str)
+        .unwrap_or("rectangle");
+    let web = number("web_thickness").unwrap_or(0.0);
+    let flange = number("flange_thickness").unwrap_or(0.0);
+    let wall = number("wall_thickness").unwrap_or(0.0);
+    let area = match profile {
+        "circle" => std::f64::consts::PI * (w / 2.0) * (w / 2.0),
+        "circ_hollow" => {
+            let inner = (w - 2.0 * wall).max(0.0) / 2.0;
+            std::f64::consts::PI * ((w / 2.0).powi(2) - inner * inner)
+        }
+        "rect_hollow" => w * d - (w - 2.0 * wall).max(0.0) * (d - 2.0 * wall).max(0.0),
+        "i_section" => 2.0 * w * flange + (d - 2.0 * flange).max(0.0) * web,
+        _ => w * d,
+    };
+    Some(area)
 }
 
 #[cfg(test)]
@@ -94,27 +116,63 @@ mod tests {
 
 #[cfg(test)]
 mod member_tests {
-    use super::member_volume_m3;
+    use super::{member_volume_m3, profile_area_m2};
+    use serde_json::{Map, Value, json};
+
+    fn member(profile: &str, width: f64, depth: f64) -> Map<String, Value> {
+        let mut values = Map::new();
+        values.insert("profile_kind".into(), json!(profile));
+        values.insert("width".into(), json!(width));
+        values.insert("depth".into(), json!(depth));
+        values
+    }
 
     #[test]
     fn a_rectangular_member_is_its_profile_times_its_length() {
         // 0.3 m by 0.2 m, three metres long: 0.18 m3.
         let path = [[0.0, 0.0, 0.0], [3000.0, 0.0, 0.0]];
-        let volume = member_volume_m3("rectangle", 0.3, 0.2, &path, 1.0).expect("a volume");
+        let values = member("rectangle", 0.3, 0.2);
+        let volume = member_volume_m3(&values, &path, 1.0).expect("a volume");
         assert!((volume - 0.18).abs() < 1e-9, "got {volume}");
     }
 
     #[test]
     fn a_metre_model_reads_its_lengths_in_metres() {
-        // The same member in a metre model: 3 units is 3 m.
         let path = [[0.0, 0.0, 0.0], [3.0, 0.0, 0.0]];
-        let volume = member_volume_m3("rectangle", 0.3, 0.2, &path, 1000.0).expect("a volume");
+        let values = member("rectangle", 0.3, 0.2);
+        let volume = member_volume_m3(&values, &path, 1000.0).expect("a volume");
         assert!((volume - 0.18).abs() < 1e-9, "got {volume}");
     }
 
     #[test]
-    fn a_circular_member_gives_no_volume_yet() {
+    fn a_circle_is_exact() {
+        // 0.2 m across: pi times 0.1 squared.
+        let area = profile_area_m2(&member("circle", 0.2, 0.2)).expect("an area");
+        assert!((area - std::f64::consts::PI * 0.01).abs() < 1e-12);
+    }
+
+    #[test]
+    fn an_i_section_is_its_two_flanges_and_its_web() {
+        // 200 by 300 mm, flanges 20 mm, web 10 mm: 2*0.2*0.02 + 0.26*0.01 = 0.0066 m2.
+        let mut values = member("i_section", 0.2, 0.3);
+        values.insert("flange_thickness".into(), json!(0.02));
+        values.insert("web_thickness".into(), json!(0.01));
+        let area = profile_area_m2(&values).expect("an area");
+        assert!((area - 0.0066).abs() < 1e-12, "got {area}");
+    }
+
+    #[test]
+    fn a_hollow_rectangle_is_its_outside_less_its_inside() {
+        // 100 by 60 mm with 5 mm walls: 0.006 - 0.09*0.05 = 0.0015 m2.
+        let mut values = member("rect_hollow", 0.1, 0.06);
+        values.insert("wall_thickness".into(), json!(0.005));
+        let area = profile_area_m2(&values).expect("an area");
+        assert!((area - 0.0015).abs() < 1e-12, "got {area}");
+    }
+
+    #[test]
+    fn a_member_with_no_size_has_no_volume() {
         let path = [[0.0, 0.0, 0.0], [3000.0, 0.0, 0.0]];
-        assert_eq!(member_volume_m3("circle", 0.3, 0.3, &path, 1.0), None);
+        assert_eq!(member_volume_m3(&Map::new(), &path, 1.0), None);
     }
 }
