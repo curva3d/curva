@@ -5,6 +5,7 @@
 //! Spec: `docs/specs/opo-walls-and-doors.md`.
 
 pub mod builder;
+mod circles;
 pub mod convert;
 mod corner_geometry;
 mod corner_heights;

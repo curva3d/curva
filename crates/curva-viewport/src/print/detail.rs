@@ -799,3 +799,25 @@ mod tests {
         }
     }
 }
+
+/// An object's texts on the plan, at the height they have on paper whatever the plan's scale.
+fn plan_texts(
+    texts: &[plan::PlanText],
+    denominator: f64,
+    state: &State,
+    placing: &Placing<'_>,
+    object: u64,
+    style: &Style,
+    marks: &mut Vec<Mark>,
+) {
+    for text in texts {
+        let model = plan::text_at_scale(text, denominator, state.unit.millimetres());
+        let drawing =
+            curva_document::shape::annotation_drawing(&Annotation::Text(model), state, None);
+        for glyph in &drawing.lines {
+            if let Ok(points) = glyph.sample() {
+                push_lines(placing.line(&points), object, style, marks);
+            }
+        }
+    }
+}
