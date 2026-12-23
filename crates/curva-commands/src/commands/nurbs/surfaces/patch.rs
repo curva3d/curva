@@ -3,9 +3,9 @@
 use crate::Message;
 use crate::commands::arguments::*;
 use crate::commands::curves_of;
-use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef};
+use crate::recipe::{Context, Derived, Made, OptionDef, Recipe, StepDef};
 use curva_document::Shape;
-use curva_kernel::{Body, Curve};
+use curva_kernel::Curve;
 
 const SPANS: &str = "UVSpans";
 const STIFFNESS: &str = "Stiffness";
@@ -32,35 +32,26 @@ impl Recipe for Patch {
     }
 
     fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
-        let mut curves: Vec<Curve> = curves_of(cx.doc, objects(cx, 0))
-            .into_iter()
-            .map(|(_, c)| c)
-            .collect();
-        if curves.is_empty() {
+        let members = curves_of(cx.doc, objects(cx, 0));
+        if members.is_empty() {
             return Ok(Made::default());
         }
-        let boundary = curves.clone();
-        // One closed curve is filled through its pieces.
-        if curves.len() == 1
-            && let Some(pieces) = curves[0].exploded()
-        {
-            curves = pieces;
-        }
-        // Three or four sides make one surface through them; any other boundary one fitted
-        // surface trimmed to it, as Rhino's Patch makes it (#684). The pieces are the fallback.
+        let ids: Vec<u64> = members.iter().map(|(id, _)| *id).collect();
+        let boundary: Vec<Curve> = members.into_iter().map(|(_, c)| c).collect();
+        // Spans are a whole number of at least one.
         #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
         let spans = cx.number(SPANS).round().max(1.0) as usize;
-        let one = (3..=4)
-            .contains(&curves.len())
-            .then(|| Body::from_edges(&curves).ok())
-            .flatten()
-            .or_else(|| Body::fitted_patch(&boundary, spans, cx.number(STIFFNESS)).ok());
-        let (body, off) = match one {
-            Some(body) => (body, 0.0),
-            None => Body::patched(&curves).map_err(|e| failed(&e))?,
-        };
+        // The record names the way the surface was made, so a remake takes the same way.
+        let (body, off, options) =
+            curva_document::make_patch(&boundary, spans, cx.number(STIFFNESS))
+                .map_err(|e| failed(&e))?;
         Ok(Made {
-            add: vec![Shape::Body(body)],
+            derived: vec![Derived {
+                shape: Shape::Body(body),
+                from: ids[0],
+                history: Some(curva_document::Recipe::patch(&ids, &options)),
+            }],
+            output_layer: Some(cx.doc.current_layer()),
             message: Some(Message::with("done.patch", vec![format!("{off:.4}")])),
             ..Made::default()
         })
