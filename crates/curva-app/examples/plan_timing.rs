@@ -56,23 +56,6 @@ fn time_plans(
     full.iter().filter(|plan| plan.is_some()).count()
 }
 
-/// A building of about 5,000 walls, with doors, windows and slabs over five levels, as 1,250 separate rooms of four walls, timed for
-/// the kept plan. Prints the full plan and the kept plan at each step: fresh, read again with
-/// nothing changed, after one wall moves, and after one door moves. Each step is checked
-/// against the full plan; there are no time limits. Estimates the store's memory at the end.
-/// Run: `cargo test --release -p curva-app kept_plan_timing -- --ignored --nocapture`.
-#[test]
-#[ignore = "a timing run: release build, --ignored --nocapture"]
-fn kept_plan_timing_on_a_building_of_five_thousand_walls() {
-    time_building(5, 25, 10);
-}
-
-#[test]
-#[ignore = "a timing run: release build, --ignored --nocapture"]
-fn kept_plan_timing_on_a_building_of_100_rooms() {
-    time_building(1, 10, 10);
-}
-
 /// The timing building: `levels_count` levels, each with `rows` by `columns` separate rooms.
 fn time_building(levels_count: usize, columns: usize, rows: usize) {
     use curva_architecture::doors::DOOR_TYPE;
