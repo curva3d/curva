@@ -2,7 +2,8 @@
 //! compared first, then the solids themselves, so that objects which only touch are not clashes.
 //! A door in its own wall, and two walls joined at an end, are not clashes either.
 
-use crate::{Answer, Command, Message, Step};
+use crate::Message;
+use crate::recipe::{Context, Edit, Made, Recipe, StepDef};
 use curva_architecture::walls::WALL_TYPE;
 use curva_document::{Document, Shape};
 use curva_kernel::{Body, Combine, Point};
@@ -211,39 +212,52 @@ fn solids<'a>(doc: &'a Document, ids: &[u64], unit_mm: f64) -> Vec<Solid<'a>> {
         .collect()
 }
 
-impl Command for Clash {
-    fn step(&mut self, doc: &mut Document, _answer: Option<Answer>) -> Step {
-        let selected = doc.selection();
+impl Recipe for Clash {
+    const NAME: &'static str = "Clash";
+
+    /// Clash asks nothing: it checks the selection, or everything when nothing is selected.
+    fn steps(&self, _cx: &Context<'_>) -> Vec<StepDef> {
+        Vec::new()
+    }
+
+    fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
+        if cx.previewing {
+            return Ok(Made::default());
+        }
+        let selected = cx.doc.selection();
         let ids = if selected.is_empty() {
-            doc.selectable()
+            cx.doc.selectable()
         } else {
             selected
         };
-        let unit_mm = doc.state().unit.millimetres();
-        let (both, message) = {
-            let all = solids(doc, &ids, unit_mm);
-            let found = clashes(&all, unit_mm);
-            if found.is_empty() {
-                return Step::Done(Some(Message::new("done.clash_none")));
-            }
-            let (biggest, a, b) = found[0];
-            let volume = |id: u64| {
-                all.iter()
-                    .find(|s| s.id == id)
-                    .map_or(f64::NAN, |s| s.volume)
-            };
-            let smaller = volume(a).min(volume(b));
-            let mut both: Vec<u64> = found.iter().flat_map(|&(_, a, b)| [a, b]).collect();
-            both.sort_unstable();
-            both.dedup();
-            let list = found
-                .iter()
-                .map(|(_, a, b)| format!("{a}-{b}"))
-                .collect::<Vec<_>>()
-                .join(", ");
-            let mm3 = biggest * unit_mm.powi(3);
-            let share = 100.0 * biggest / smaller;
-            let message = Message::with(
+        let unit_mm = cx.doc.state().unit.millimetres();
+        let all = solids(cx.doc, &ids, unit_mm);
+        let found = clashes(&all, unit_mm);
+        if found.is_empty() {
+            return Ok(Made {
+                message: Some(Message::new("done.clash_none")),
+                ..Made::default()
+            });
+        }
+        let (biggest, a, b) = found[0];
+        let volume = |id: u64| {
+            all.iter()
+                .find(|s| s.id == id)
+                .map_or(f64::NAN, |s| s.volume)
+        };
+        let smaller = volume(a).min(volume(b));
+        let mut both: Vec<u64> = found.iter().flat_map(|&(_, a, b)| [a, b]).collect();
+        both.sort_unstable();
+        both.dedup();
+        let list = found
+            .iter()
+            .map(|(_, a, b)| format!("{a}-{b}"))
+            .collect::<Vec<_>>()
+            .join(", ");
+        let mm3 = biggest * unit_mm.powi(3);
+        let share = 100.0 * biggest / smaller;
+        Ok(Made {
+            message: Some(Message::with(
                 "done.clash",
                 vec![
                     found.len().to_string(),
@@ -251,11 +265,10 @@ impl Command for Clash {
                     format!("{mm3:.0}"),
                     format!("{share:.0}"),
                 ],
-            );
-            (both, message)
-        };
-        doc.select(&both);
-        Step::Done(Some(message))
+            )),
+            edits: vec![Edit::Select(both)],
+            ..Made::default()
+        })
     }
 }
 
@@ -334,7 +347,8 @@ mod tests {
         let found = clashes(&[solid(1, &a), solid(2, &small), solid(3, &big)], 1000.0);
         assert_eq!(found.len(), 3);
         assert!(found[0].0 >= found[1].0 && found[1].0 >= found[2].0);
-        assert_eq!((found[0].1, found[0].2), (1, 3));
+        // The two small squares overlap most: 0.6 of a unit against 0.5 and 0.1.
+        assert_eq!((found[0].1, found[0].2), (2, 3));
     }
 
     #[test]
