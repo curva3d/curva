@@ -134,6 +134,7 @@ fn project_rows(ui: &mut egui::Ui, doc: &mut curva_document::Document, say: &Say
     for (key, label) in [
         ("Project", "ui.settings.project_name"),
         ("ProjectNumber", "ui.settings.project_number"),
+        ("DrawnBy", "ui.settings.drawn_by"),
         ("Author", "ui.settings.author"),
         ("Subject", "ui.settings.subject"),
     ] {
