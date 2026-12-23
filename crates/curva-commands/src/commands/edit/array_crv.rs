@@ -145,6 +145,71 @@ impl ArrayCrv {
     }
 }
 
+impl ArrayCrv {
+    /// An option chosen by name: a toggle flips, and `Basepoint` asks for its point next.
+    fn choose(&mut self, name: &str) -> Step {
+        match name {
+            BASEPOINT => {
+                self.picking_base = true;
+                return Step::Ask(Request::new("prompt.arraycrv.basepoint", Kind::Point));
+            }
+            NO_ROTATION => {
+                self.orientation = if self.orientation == Orientation::Still {
+                    Orientation::Freeform
+                } else {
+                    Orientation::Still
+                };
+            }
+            ROADLIKE => {
+                self.orientation = if self.orientation == Orientation::Roadlike {
+                    Orientation::Freeform
+                } else {
+                    Orientation::Roadlike
+                };
+            }
+            DISTANCE => self.distance = !self.distance,
+            _ => {}
+        }
+        self.ask_items()
+    }
+
+    /// Makes the copies along the path, then moves the originals if a base point was picked.
+    fn make(&self, doc: &mut Document, ids: &[u64], path: &Curve, spacing: Spacing) -> Step {
+        match moves(path, spacing, self.orientation, self.base) {
+            Ok(list) => {
+                let mut made = 0;
+                // With a base point, the first entry moves the originals onto the first place.
+                // That is done last, so the copies are made from the originals as they were.
+                let mut list = list.into_iter();
+                let first = if self.base.is_some() {
+                    list.next()
+                } else {
+                    None
+                };
+                for (by, turn) in list {
+                    let copies = match turn {
+                        Some(turn) => {
+                            let turned = doc.copy_transformed(ids, &turn);
+                            doc.translate(&turned, by);
+                            turned
+                        }
+                        None => doc.copy(ids, by),
+                    };
+                    made += copies.len();
+                }
+                if let Some((by, turn)) = first {
+                    if let Some(turn) = &turn {
+                        doc.transform(ids, turn);
+                    }
+                    doc.translate(ids, by);
+                }
+                Step::Done(Some(Message::with("done.array", vec![made.to_string()])))
+            }
+            Err(error) => geometry_failed(&error),
+        }
+    }
+}
+
 impl Command for ArrayCrv {
     fn step(&mut self, doc: &mut Document, answer: Option<Answer>) -> Step {
         let Some(ids) = self.ids.clone() else {
@@ -168,31 +233,7 @@ impl Command for ArrayCrv {
                 self.base = Some(at);
                 self.ask_items()
             }
-            (Some(_), Some(Answer::Option(name))) => {
-                match name {
-                    BASEPOINT => {
-                        self.picking_base = true;
-                        return Step::Ask(Request::new("prompt.arraycrv.basepoint", Kind::Point));
-                    }
-                    NO_ROTATION => {
-                        self.orientation = if self.orientation == Orientation::Still {
-                            Orientation::Freeform
-                        } else {
-                            Orientation::Still
-                        };
-                    }
-                    ROADLIKE => {
-                        self.orientation = if self.orientation == Orientation::Roadlike {
-                            Orientation::Freeform
-                        } else {
-                            Orientation::Roadlike
-                        };
-                    }
-                    DISTANCE => self.distance = !self.distance,
-                    _ => {}
-                }
-                self.ask_items()
-            }
+            (Some(_), Some(Answer::Option(name))) => self.choose(name),
             (Some(path), Some(Answer::Number(typed))) => {
                 let Some(spacing) = self.spacing(typed) else {
                     let key = if self.distance {
@@ -202,39 +243,7 @@ impl Command for ArrayCrv {
                     };
                     return Step::Failed(Message::new(key));
                 };
-                match moves(path, spacing, self.orientation, self.base) {
-                    Ok(list) => {
-                        let mut made = 0;
-                        // With a base point, the first entry moves the originals onto the first
-                        // place. That is done last, so the copies are made from the originals as
-                        // they were.
-                        let mut list = list.into_iter();
-                        let first = if self.base.is_some() {
-                            list.next()
-                        } else {
-                            None
-                        };
-                        for (by, turn) in list {
-                            let copies = match turn {
-                                Some(turn) => {
-                                    let turned = doc.copy_transformed(&ids, &turn);
-                                    doc.translate(&turned, by);
-                                    turned
-                                }
-                                None => doc.copy(&ids, by),
-                            };
-                            made += copies.len();
-                        }
-                        if let Some((by, turn)) = first {
-                            if let Some(turn) = &turn {
-                                doc.transform(&ids, turn);
-                            }
-                            doc.translate(&ids, by);
-                        }
-                        Step::Done(Some(Message::with("done.array", vec![made.to_string()])))
-                    }
-                    Err(error) => geometry_failed(&error),
-                }
+                self.make(doc, &ids, path, spacing)
             }
             _ => unexpected(),
         }
