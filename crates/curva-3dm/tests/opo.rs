@@ -271,3 +271,61 @@ fn a_door_written_without_its_wall_comes_back_in_no_wall() {
     assert!(back.opo_type(WALL).is_none());
     assert!(back.opo_type(DOOR).is_some());
 }
+
+/// A wall of `length` with one door at `distance` along it, hinged on the other jamb and opening
+/// to the other side, in a model of `unit`. The door's size is kept in its values (metres).
+fn door_in_model(unit: Unit, length: f64, distance: f64) -> Document {
+    let mut doc = Document::default();
+    doc.set_unit(unit, false);
+    doc.set_opo_builder(Some(build));
+    for (key, bytes) in [(WALL, &b"wall type"[..]), (DOOR, &b"door type"[..])] {
+        doc.add_opo_type(OpoType {
+            key: key.to_owned(),
+            bytes: Arc::from(bytes),
+        });
+    }
+    let wall =
+        doc.add_opo(OpoObject::new(WALL).with_input(PATH, vec![[0.0; 3], [length, 0.0, 0.0]]));
+    let mut door = OpoObject::new(DOOR).hosted(Host {
+        hinge_flipped: true,
+        swing_flipped: true,
+        ..Host::new(wall, distance)
+    });
+    door.values.insert("width".into(), serde_json::json!(0.9));
+    door.values.insert("height".into(), serde_json::json!(2.0));
+    doc.add_opo(door);
+    doc.refresh_history();
+    doc
+}
+
+#[test]
+fn a_doors_size_and_swing_come_back_in_a_metre_and_a_millimetre_model() {
+    for (unit, length, distance) in [
+        (Unit::Metres, 5.0, 2.0),
+        (Unit::Millimetres, 5000.0, 2000.0),
+    ] {
+        let doc = door_in_model(unit, length, distance);
+        let back = through_a_file(&doc, None, |_| {});
+        let (_, doors) = walls_and_doors(&back);
+        let (_, door) = &doors[0];
+        let host = door.host.expect("hosted");
+        assert!(
+            host.hinge_flipped && host.swing_flipped,
+            "{unit:?}: the hinge and swing side"
+        );
+        assert_eq!(
+            host.distance, distance,
+            "{unit:?}: its place along the wall"
+        );
+        assert_eq!(
+            door.values["width"],
+            serde_json::json!(0.9),
+            "{unit:?}: its width"
+        );
+        assert_eq!(
+            door.values["height"],
+            serde_json::json!(2.0),
+            "{unit:?}: its height"
+        );
+    }
+}
