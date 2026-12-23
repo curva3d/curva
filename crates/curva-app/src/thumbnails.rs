@@ -144,7 +144,7 @@ impl Thumbnails {
         self.images.retain(|key, _| keys.contains(key));
         self.drawn.retain(|key, _| keys.contains(key));
         let mut stale = Vec::new();
-        for key in keys.iter().filter(|key| shown.contains(key)) {
+        for key in keys.iter().filter(|key| shown.contains(*key)) {
             let mark = (self.generation, content(doc, *key));
             if self.drawn.get(key) != Some(&mark) {
                 self.drawn.insert(*key, mark);
