@@ -19,6 +19,7 @@ pub mod kinds;
 pub mod levels;
 pub mod library_inputs;
 pub mod library_versions;
+pub mod member_cuts;
 pub mod members;
 pub mod settings;
 pub mod slabs;
