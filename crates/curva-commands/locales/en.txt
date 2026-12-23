@@ -2022,3 +2022,6 @@ ui.object_menu.split = Split
 ui.object_menu.flip_side = Flip side
 ui.object_menu.flip_swing = Flip swing
 ui.object_menu.select_kind = Select all of this kind
+ui.object_menu.isolate = Isolate
+ui.object_menu.delete = Delete
+ui.object_menu.duplicate = Duplicate

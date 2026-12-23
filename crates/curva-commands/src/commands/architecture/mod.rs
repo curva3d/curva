@@ -3,6 +3,7 @@
 
 pub(crate) mod door;
 pub(crate) mod door_flip;
+pub(crate) mod duplicate;
 pub(crate) mod levels;
 pub(crate) mod slab;
 pub(crate) mod wall;
@@ -32,6 +33,7 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     listed!("DoorFlipHinge", [], false, false, door_flip::DoorFlipHinge),
     listed!("DoorFlipSwing", [], false, false, door_flip::DoorFlipSwing),
     listed!("WindowFlip", [], false, false, door_flip::WindowFlip),
+    listed!("Duplicate", [], false, false, duplicate::Duplicate),
 ];
 
 #[cfg(test)]

@@ -68,16 +68,24 @@ const COMMON: &[Item] = &[
         run: Run::Panel,
     },
     Item {
-        key: "ui.object_menu.select_kind",
-        run: Run::Command("SelKind"),
-    },
-    Item {
         key: "ui.object_menu.hide",
         run: Run::Command("Hide"),
     },
     Item {
         key: "ui.object_menu.lock",
         run: Run::Command("Lock"),
+    },
+    Item {
+        key: "ui.object_menu.isolate",
+        run: Run::Command("Isolate"),
+    },
+    Item {
+        key: "ui.object_menu.delete",
+        run: Run::Command("Delete"),
+    },
+    Item {
+        key: "ui.object_menu.duplicate",
+        run: Run::Command("Duplicate"),
     },
 ];
 
