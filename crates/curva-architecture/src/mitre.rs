@@ -167,36 +167,7 @@ pub fn mitred_prism(from: &OpoBody, minus: &[OpoBody]) -> Option<Body> {
     let pts = polygon_of(outer)?;
     let d = *direction;
     let planes: Vec<CutPlane> = minus.iter().map(cut_plane).collect::<Option<_>>()?;
-    // Along the prism t runs from 0 at its foot to 1 at its head. A plane keeps the part where
-    // g(t) = side * (point + t d - origin) . normal is at most zero, so the part is bounded by the t
-    // where g is zero: from below when the rate is negative, from above when it is positive.
-    let mut bounds: Vec<Vec<f64>> = Vec::with_capacity(planes.len());
-    let mut low: Option<usize> = None;
-    let mut high: Option<usize> = None;
-    for (k, plane) in planes.iter().enumerate() {
-        let rate = plane.side * dot(d, plane.normal);
-        if rate.abs() <= 1e-12 {
-            return None;
-        }
-        let mut at_each = Vec::with_capacity(pts.len());
-        for p in &pts {
-            let at = plane.side * dot(sub(*p, plane.point), plane.normal);
-            let t = -at / rate;
-            if !(t > 0.0 && t < 1.0) {
-                return None;
-            }
-            let cut: [f64; 3] = std::array::from_fn(|k| p[k] + t * d[k]);
-            if !inside(plane, cut) {
-                return None;
-            }
-            at_each.push(t);
-        }
-        bounds.push(at_each);
-        let slot = if rate < 0.0 { &mut low } else { &mut high };
-        if slot.replace(k).is_some() {
-            return None;
-        }
-    }
+    let (bounds, low, high) = plane_bounds(&pts, d, &planes)?;
     if planes.len() == 2 && (low.is_none() || high.is_none()) {
         return None;
     }
@@ -233,12 +204,66 @@ pub fn mitred_prism(from: &OpoBody, minus: &[OpoBody]) -> Option<Body> {
         starts.push(std::array::from_fn(|k| p[k] + lo * d[k]));
         ends.push(std::array::from_fn(|k| p[k] + hi * d[k]));
     }
+    build_faces(&pts, d, &starts, &ends, outward_low, outward_high)
+}
+
+/// Where each cutter bounds the prism along it: for each cutter, the `t` of each outline point
+/// (0 at the foot, 1 at the head), and the cutters that bound it from below and from above.
+#[allow(clippy::type_complexity)]
+fn plane_bounds(
+    pts: &[[f64; 3]],
+    d: [f64; 3],
+    planes: &[CutPlane],
+) -> Option<(Vec<Vec<f64>>, Option<usize>, Option<usize>)> {
+    // Along the prism t runs from 0 at its foot to 1 at its head. A plane keeps the part where
+    // g(t) = side * (point + t d - origin) . normal is at most zero, so the part is bounded by the t
+    // where g is zero: from below when the rate is negative, from above when it is positive.
+    let mut bounds: Vec<Vec<f64>> = Vec::with_capacity(planes.len());
+    let mut low: Option<usize> = None;
+    let mut high: Option<usize> = None;
+    for (k, plane) in planes.iter().enumerate() {
+        let rate = plane.side * dot(d, plane.normal);
+        if rate.abs() <= 1e-12 {
+            return None;
+        }
+        let mut at_each = Vec::with_capacity(pts.len());
+        for p in pts {
+            let at = plane.side * dot(sub(*p, plane.point), plane.normal);
+            let t = -at / rate;
+            if !(t > 0.0 && t < 1.0) {
+                return None;
+            }
+            let cut: [f64; 3] = std::array::from_fn(|k| p[k] + t * d[k]);
+            if !inside(plane, cut) {
+                return None;
+            }
+            at_each.push(t);
+        }
+        bounds.push(at_each);
+        let slot = if rate < 0.0 { &mut low } else { &mut high };
+        if slot.replace(k).is_some() {
+            return None;
+        }
+    }
+    Some((bounds, low, high))
+}
+
+/// The faces of the cut prism: its two ends, then each side turned to point away from the
+/// outline's middle.
+fn build_faces(
+    pts: &[[f64; 3]],
+    d: [f64; 3],
+    starts: &[[f64; 3]],
+    ends: &[[f64; 3]],
+    outward_low: [f64; 3],
+    outward_high: [f64; 3],
+) -> Option<Body> {
     // Each face is turned to point outward: the ends along the kept side's outward normal, each side
     // away from the outline's middle.
-    let centre = mean(&pts);
+    let centre = mean(pts);
     let mut faces = Vec::with_capacity(pts.len() + 2);
-    faces.push(oriented_face(&starts, outward_low)?);
-    faces.push(oriented_face(&ends, outward_high)?);
+    faces.push(oriented_face(starts, outward_low)?);
+    faces.push(oriented_face(ends, outward_high)?);
     let n = pts.len();
     for i in 0..n {
         let j = (i + 1) % n;
