@@ -253,7 +253,7 @@ impl Document {
     #[must_use]
     pub fn sheets_using_view(&self, id: u64) -> Vec<u64> {
         // A detail whose frame was deleted is gone from the sheet, though its record is kept.
-        let framed = |frame: u64| self.state.objects.iter().any(|o| o.id == frame);
+        let framed = |frame: u64| self.state.object(frame).is_some();
         self.state
             .layouts
             .iter()

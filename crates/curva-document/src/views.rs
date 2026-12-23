@@ -88,6 +88,15 @@ impl Document {
 
     /// The saved view with this id.
     #[must_use]
+    /// A document with this state and these views: what a thumbnail is drawn from, so that a view
+    /// can be placed on its sheet.
+    #[must_use]
+    pub fn from_state_and_views(state: crate::State, views: crate::ViewsSnapshot) -> Self {
+        let mut doc = Self::from_state(state);
+        doc.put_views(views);
+        doc
+    }
+
     pub fn view_by_id(&self, id: u64) -> Option<&SavedView> {
         self.views.iter().find(|v| v.id == id)
     }
@@ -468,6 +477,30 @@ mod tests {
         assert!(
             doc.state.view_viewpoints.contains_key(&plan_id),
             "the camera move is kept"
+        );
+    }
+
+    #[test]
+    fn a_document_from_a_state_and_its_views_can_place_a_view_and_one_from_state_alone_cannot() {
+        let mut doc = Document::default();
+        let mut plan = view("Plan", 10.0);
+        plan.kind = "Top".to_owned();
+        doc.save_view(plan);
+        let id = doc.saved_view("Plan").unwrap().id;
+        let size = [64.0, 48.0];
+        let unit = crate::layouts::PaperUnit::Millimetres;
+        let mut bare = Document::from_state(doc.state().clone());
+        let sheet = bare.add_layout_sized("Thumbnail".to_owned(), size, unit);
+        assert!(
+            bare.place_view_in_free_space(id, sheet, None, None)
+                .is_err()
+        );
+        let mut whole = Document::from_state_and_views(doc.state().clone(), doc.views_snapshot());
+        let sheet = whole.add_layout_sized("Thumbnail".to_owned(), size, unit);
+        assert!(
+            whole
+                .place_view_in_free_space(id, sheet, None, None)
+                .is_ok()
         );
     }
 
