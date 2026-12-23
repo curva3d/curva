@@ -2088,3 +2088,4 @@ prompt.beam.grid = Pick the guides to lay the beams along, or select them first
 done.column.grid = Made {0} columns on the grid; {1} crossings already had a column.
 done.beam.grid = Made {0} beams along the grid; {1} curves left out.
 error.grid.none = The guides cross nowhere inside their lengths, so there is no grid.
+error.grid.pick = Pick at least one guide: a line or a polyline, or select them first.

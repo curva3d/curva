@@ -6,14 +6,14 @@
 //! skipped, and the number skipped is reported. One run is one undo step.
 
 use super::beam_curves::beam_segments;
-use super::member::{beam_shapes, column_object, column_path, ELEVATION};
+use super::member::{ELEVATION, beam_shapes, column_object, column_path, section};
 use crate::Message;
 use crate::commands::arguments::objects;
 use crate::recipe::{Context, Made};
 use curva_architecture::members::COLUMN_TYPE;
 use curva_document::opo::{OpoObject, PATH};
 use curva_document::{Document, Shape};
-use curva_kernel::Point;
+use curva_kernel::{Curve, Point};
 
 /// Two plan points closer than this, in millimetres, are one point.
 const SAME_MM: f64 = 1.0;
@@ -136,19 +136,33 @@ fn crossings(pieces: &[Piece], tol: f64) -> Vec<Point> {
     distinct(found, tol)
 }
 
+/// The outline in plan of a column at a crossing, for the preview: its section's rectangle.
+fn column_outline(cx: &Context<'_>, at: Point) -> Option<Shape> {
+    let unit = cx.doc.state().unit.millimetres();
+    let sec = section(cx, unit, "Centre");
+    let (w, d) = (sec.width / unit / 2.0, sec.depth / unit / 2.0);
+    let z = column_path(cx, at)[0][2];
+    let corners = vec![
+        [at[0] - w, at[1] - d, z],
+        [at[0] + w, at[1] - d, z],
+        [at[0] + w, at[1] + d, z],
+        [at[0] - w, at[1] + d, z],
+    ];
+    Curve::polyline(corners, true).ok().map(Shape::Curve)
+}
+
 /// `Grid` for `Column`: a column at each crossing of the picked guides that has none yet.
 pub(super) fn grid_columns(cx: &Context<'_>) -> Result<Made, Message> {
     if objects(cx, 0).is_empty() {
-        return Ok(Made::default());
+        if cx.previewing {
+            return Ok(Made::default());
+        }
+        return Err(Message::new("error.grid.pick"));
     }
     let (pieces, _) = pieces(cx);
     let tol = tolerance(cx);
     let found = crossings(&pieces, tol);
-    if cx.previewing {
-        // The grid is shown once it is made; the preview would need every column at once.
-        return Ok(Made::default());
-    }
-    if found.is_empty() {
+    if found.is_empty() && !cx.previewing {
         return Err(Message::new("error.grid.none"));
     }
     let level = cx.doc.state().levels.current().map(|l| l.id);
@@ -157,9 +171,17 @@ pub(super) fn grid_columns(cx: &Context<'_>) -> Result<Made, Message> {
     for at in found {
         if column_at(cx.doc, at, level, tol).is_some() {
             skipped += 1;
-            continue;
+        } else if cx.previewing {
+            add.extend(column_outline(cx, at));
+        } else {
+            add.push(Shape::Opo(column_object(cx, column_path(cx, at))));
         }
-        add.push(Shape::Opo(column_object(cx, column_path(cx, at))));
+    }
+    if cx.previewing {
+        return Ok(Made {
+            add,
+            ..Made::default()
+        });
     }
     let made = add.len();
     Ok(Made {
@@ -175,18 +197,17 @@ pub(super) fn grid_columns(cx: &Context<'_>) -> Result<Made, Message> {
 /// `Grid` for `Beam`: a beam along each guide between each pair of neighbouring crossings.
 pub(super) fn grid_beams(cx: &Context<'_>) -> Result<Made, Message> {
     if objects(cx, 0).is_empty() {
-        return Ok(Made::default());
+        if cx.previewing {
+            return Ok(Made::default());
+        }
+        return Err(Message::new("error.grid.pick"));
     }
     let (pieces, left_out) = pieces(cx);
     let tol = tolerance(cx);
-    if cx.previewing {
-        return Ok(Made::default());
-    }
     let level_id = cx.doc.state().levels.current().map(|l| l.id);
     let elevation = cx.doc.state().levels.current().map_or(0.0, |l| l.elevation)
         + cx.number(ELEVATION);
-    let mut add = Vec::new();
-    let mut beams = 0;
+    let mut paths: Vec<[Point; 2]> = Vec::new();
     for (i, &piece) in pieces.iter().enumerate() {
         // The crossings on this guide, by their place along it.
         let mut marks: Vec<(f64, Point)> = Vec::new();
@@ -200,22 +221,35 @@ pub(super) fn grid_beams(cx: &Context<'_>) -> Result<Made, Message> {
         marks.sort_by(|a, b| a.0.total_cmp(&b.0));
         let ordered = distinct(marks.into_iter().map(|(_, p)| p), tol);
         for pair in ordered.windows(2) {
-            let path = [
+            paths.push([
                 top_at(cx, pair[0], level_id, tol, elevation),
                 top_at(cx, pair[1], level_id, tol, elevation),
-            ];
-            add.extend(beam_shapes(cx, path)?);
-            beams += 1;
+            ]);
         }
     }
-    if beams == 0 {
+    if cx.previewing {
+        // The preview shows each beam as its line, which is quick for a whole grid.
+        let add = paths
+            .iter()
+            .filter_map(|p| Curve::line(p[0], p[1]).ok().map(Shape::Curve))
+            .collect();
+        return Ok(Made {
+            add,
+            ..Made::default()
+        });
+    }
+    if paths.is_empty() {
         return Err(Message::new("error.grid.none"));
+    }
+    let mut add = Vec::new();
+    for path in &paths {
+        add.extend(beam_shapes(cx, *path)?);
     }
     Ok(Made {
         add,
         message: Some(Message::with(
             "done.beam.grid",
-            vec![beams.to_string(), left_out.to_string()],
+            vec![paths.len().to_string(), left_out.to_string()],
         )),
         ..Made::default()
     })

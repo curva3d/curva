@@ -109,7 +109,7 @@ const BEAM_GRID_OPTIONS: &[OptionDef] = &[
 ];
 
 /// The section the options ask for, in OPO's terms. A name not in the lists keeps `default`'s.
-fn section(cx: &Context<'_>, unit: f64, default: &str) -> Section {
+pub(super) fn section(cx: &Context<'_>, unit: f64, default: &str) -> Section {
     let typed_profile = cx.name(PROFILE);
     let profile = PROFILES
         .iter()
