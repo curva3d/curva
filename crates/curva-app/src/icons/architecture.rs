@@ -15,7 +15,7 @@ pub(super) fn architecture(pen: &Pen<'_>, key: &str) -> bool {
         "levels" => levels(pen),
         "roof" => roof(pen),
         "roofopening" => roof(pen),
-        "unextend" => column(pen),
+        "unextend" => unextend(pen),
         "roofchangeslopeangle" => roof(pen),
         "roofexplode" => roof(pen),
         "roofsubtract" => roof(pen),
@@ -161,4 +161,15 @@ fn tag(pen: &Pen<'_>) {
         true,
     );
     pen.path(&[(5.0, 10.0), (7.0, 10.0), (7.0, 14.0), (5.0, 14.0)], true);
+}
+
+/// A column with an arrow down onto it: the extension comes back down to the section.
+fn unextend(pen: &Pen<'_>) {
+    pen.line((11.0, 1.0), (11.0, 8.0));
+    pen.line((7.0, 4.0), (11.0, 8.0));
+    pen.line((15.0, 4.0), (11.0, 8.0));
+    pen.path(
+        &[(8.0, 10.0), (14.0, 10.0), (14.0, 20.0), (8.0, 20.0)],
+        true,
+    );
 }

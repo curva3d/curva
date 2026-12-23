@@ -1,7 +1,5 @@
-//! `Unextend` (spec `docs/specs/columns`): the picked columns lose the extension their cover grows
-//! past the section into its slab, so each is cut at its section again. `All` takes every
-//! extension of the picked objects, as the walls' Unextend does on its branch; a column has one
-//! extension, so both do the same here. One undo step.
+//! `Unextend`: the picked columns lose the extension their cover grows
+//! past the section into its slab, so each is cut at its section again. One undo step.
 
 use crate::Message;
 use crate::commands::arguments::objects;
@@ -10,15 +8,13 @@ use curva_architecture::members::COLUMN_TYPE;
 use curva_document::Shape;
 use curva_document::opo::Cover;
 
-const ALL: &str = "All";
-
 /// `Unextend`: the picked columns' covers lose their extension.
 #[derive(Default)]
 pub struct Unextend;
 
 impl Recipe for Unextend {
     const NAME: &'static str = "unextend";
-    const OPTIONS: &'static [OptionDef] = &[OptionDef::toggle(ALL, true)];
+    const OPTIONS: &'static [OptionDef] = &[];
 
     fn steps(&self, _cx: &Context<'_>) -> Vec<StepDef> {
         vec![StepDef::objects("prompt.unextend.columns")]
