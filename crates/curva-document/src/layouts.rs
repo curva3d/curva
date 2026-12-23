@@ -79,6 +79,10 @@ pub struct Detail {
     pub display: String,
     /// Whether it cannot be panned or zoomed.
     pub locked: bool,
+    /// Whether the lines above the cut show, dashed: an overhead beam, roof or upper flight. Off by
+    /// default, as the reference's plans draw them; saved with the view, and undoable as it is.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub overhead: bool,
     /// Layers hidden in this detail only.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub hidden_layers: Vec<u64>,
@@ -513,6 +517,7 @@ mod tests {
                 scale: Some(0.02),
                 display: "Wireframe".to_owned(),
                 locked: false,
+                overhead: false,
                 hidden_layers: Vec::new(),
                 look: None,
             },
@@ -598,6 +603,7 @@ mod flat_view_tests {
             scale,
             display: "Shaded".to_owned(),
             locked: false,
+            overhead: false,
             hidden_layers: Vec::new(),
             look,
         };

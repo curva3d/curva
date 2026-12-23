@@ -55,6 +55,7 @@ fn synthetic_drawing(denominator: f64) -> Result<(LayoutDrawing, u64), String> {
             scale: Some(1.0 / denominator),
             display: "Wireframe".to_owned(),
             locked: false,
+            overhead: false,
             hidden_layers: Vec::new(),
             look: None,
         },

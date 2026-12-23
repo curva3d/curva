@@ -83,6 +83,9 @@ impl Curva {
             ui.label(say("ui.detail.locked"));
             ui_kit::tick(ui, &mut changed.locked);
             ui.end_row();
+            ui.label(say("ui.detail.overhead"));
+            ui_kit::tick(ui, &mut changed.overhead);
+            ui.end_row();
         });
         if changed != detail {
             self.undoable(|doc| doc.change_detail(frame, |d| *d = changed));
