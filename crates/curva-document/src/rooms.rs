@@ -289,9 +289,82 @@ pub fn all_rooms(walls: &[WallLine]) -> Vec<(Point, Vec<Point>)> {
     rooms
 }
 
+/// The area a Built room takes beyond its usable outline, in the model's units squared: the layer
+/// of each wall on its side. A wall with the room on one side gives half its thickness when another
+/// closed room lies on its far side (the middle of the wall), and its whole thickness when no
+/// closed room does (the outer face of an outside wall, as the finder cannot tell better yet). A
+/// wall with the room on both sides or neither gives nothing. Each wall counts its whole length, so
+/// a wall that meets the room only at a corner counts as if it ran along all of the room.
+#[must_use]
+pub fn built_extra(walls: &[WallLine], rooms: &[(Point, Vec<Point>)], outline: &[Point]) -> f64 {
+    walls
+        .iter()
+        .map(|wall| {
+            let (dx, dy) = (wall.end[0] - wall.start[0], wall.end[1] - wall.start[1]);
+            let length = dx.hypot(dy);
+            let thickness = wall.left + wall.right;
+            if length <= 0.0 || thickness <= 0.0 {
+                return 0.0;
+            }
+            let (nx, ny) = (-dy / length, dx / length);
+            let mid = [
+                (wall.start[0] + wall.end[0]) / 2.0,
+                (wall.start[1] + wall.end[1]) / 2.0,
+            ];
+            let nudge = thickness * 1e-3;
+            let left = [
+                mid[0] + nx * (wall.left + nudge),
+                mid[1] + ny * (wall.left + nudge),
+            ];
+            let right = [
+                mid[0] - nx * (wall.right + nudge),
+                mid[1] - ny * (wall.right + nudge),
+            ];
+            let room_on_left = in_room(left, outline);
+            if room_on_left == in_room(right, outline) {
+                return 0.0;
+            }
+            let far = if room_on_left { right } else { left };
+            let shared = rooms
+                .iter()
+                .any(|(_, other)| other.as_slice() != outline && in_room(far, other));
+            let share = if shared { 0.5 } else { 1.0 };
+            length * thickness * share
+        })
+        .sum()
+}
+
+/// Whether a plan point lies inside a closed room's outline.
+fn in_room(p: [f64; 2], room: &[Point]) -> bool {
+    let ring: Vec<[f64; 2]> = room.iter().map(|q| [q[0], q[1]]).collect();
+    inside_ring(p, &ring)
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{Room, WallLine, all_rooms, room_at};
+    use super::{Room, WallLine, all_rooms, built_extra, room_at};
+
+    fn rect(x0: f64, y0: f64, x1: f64, y1: f64) -> Vec<Point> {
+        vec![[x0, y0, 0.0], [x1, y0, 0.0], [x1, y1, 0.0], [x0, y1, 0.0]]
+    }
+
+    #[test]
+    fn a_built_room_takes_the_outside_wall_whole_and_a_shared_wall_half() {
+        // One 200 mm wall along x, 6000 long; the room lies above it, on its left.
+        let wall = WallLine {
+            start: [0.0, 0.0, 0.0],
+            end: [6000.0, 0.0, 0.0],
+            left: 100.0,
+            right: 100.0,
+        };
+        let room = rect(0.0, 100.0, 6000.0, 3000.0);
+        let outside = built_extra(&[wall], &[(room[0], room.clone())], &room);
+        assert!((outside - 6000.0 * 200.0).abs() < 1.0, "{outside}");
+        let below = rect(0.0, -3000.0, 6000.0, -100.0);
+        let rooms = vec![(room[0], room.clone()), (below[0], below)];
+        let shared = built_extra(&[wall], &rooms, &room);
+        assert!((shared - 6000.0 * 200.0 / 2.0).abs() < 1.0, "{shared}");
+    }
     use curva_kernel::{Curve, Point};
 
     /// A wall centred on its line, `thickness` thick.

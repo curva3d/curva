@@ -3,7 +3,7 @@
 //! text, and is refreshed from it in `refresh_history`, so the words and place follow the outline.
 
 use crate::annotation::{Annotation, Column, TextAlign};
-use crate::room_spaces::{point_of, point_text};
+use crate::room_spaces::{ROOM_LEVEL_KEY, point_of, point_text};
 use crate::schedule::{self, FIELDS_KEY, SCHEDULE_KEY, SORT_KEY};
 use crate::{Document, Shape};
 use curva_kernel::Point;
@@ -29,6 +29,13 @@ pub const TOTALS_KEY: &str = ".curva.va.table.totals";
 pub const HEADING_KEY: &str = ".curva.va.table.heading";
 /// The user text key a table keeps the ids of the columns picked for it under, `,` apart.
 pub const COLUMNS_KEY: &str = ".curva.va.table.columns";
+
+/// The area type a space keeps under, if it is Built: its usable area with the walls' share added.
+/// A space without the key has a Usable area, measured to the wall faces.
+pub const AREA_KEY: &str = ".curva.va.space.area";
+
+/// The value of [`AREA_KEY`] for a Built area.
+pub const AREA_BUILT: &str = "Built";
 
 /// The offset of a space's label from the centre of its outline, as `x y z`. A label moved by
 /// hand keeps this offset when the outline changes.
@@ -103,9 +110,16 @@ pub fn m_text(metres: f64) -> String {
 /// The words of a space's label: its name, its area in square metres and its perimeter in metres.
 #[must_use]
 pub fn words(name: &str, outline: &[Point], millimetres_per_unit: f64) -> String {
+    words_with(name, outline, 0.0, millimetres_per_unit)
+}
+
+/// The words of a label as [`words`], with `extra` more area (in the outline's units squared) than
+/// the outline holds: a Built area's share of the walls around it.
+#[must_use]
+pub fn words_with(name: &str, outline: &[Point], extra: f64, millimetres_per_unit: f64) -> String {
     format!(
         "{name}\n{}\n{}",
-        m2_text(square_metres(area(outline), millimetres_per_unit)),
+        m2_text(square_metres(area(outline) + extra, millimetres_per_unit)),
         m_text(metres(perimeter(outline), millimetres_per_unit)),
     )
 }
@@ -125,6 +139,60 @@ pub fn centre(points: &[Point]) -> Point {
 }
 
 impl Document {
+    /// Makes a space's area Built, or Usable again, as one undo step. Its label's words follow.
+    /// False when the object is not a space's label.
+    pub fn set_area_type(&mut self, label: u64, built: bool) -> bool {
+        let Some(index) = self
+            .state
+            .objects
+            .iter()
+            .position(|o| o.id == label && o.user_text.contains_key(OUTLINE_KEY))
+        else {
+            return false;
+        };
+        let before = self.state.clone();
+        let object = Arc::make_mut(&mut self.state.objects[index]);
+        if built {
+            object
+                .user_text
+                .insert(AREA_KEY.to_owned(), AREA_BUILT.to_owned());
+        } else {
+            object.user_text.remove(AREA_KEY);
+        }
+        self.refresh_history();
+        self.record_change(before);
+        true
+    }
+
+    /// Whether a space's label has a Built area.
+    #[must_use]
+    pub fn area_is_built(&self, label: u64) -> bool {
+        self.state.objects.iter().any(|o| {
+            o.id == label && o.user_text.get(AREA_KEY).map(String::as_str) == Some(AREA_BUILT)
+        })
+    }
+
+    /// The area a space's label adds to its outline when it is Built: the walls' share, for a room
+    /// space on a level. Zero for a Usable area, and for a drawn outline, which has no walls.
+    fn built_extra_of(&self, index: usize, points: &[Point]) -> f64 {
+        let user_text = &self.state.objects[index].user_text;
+        if user_text.get(AREA_KEY).map(String::as_str) != Some(AREA_BUILT) {
+            return 0.0;
+        }
+        let Some(level_text) = user_text.get(ROOM_LEVEL_KEY) else {
+            return 0.0;
+        };
+        let level = match level_text.as_str() {
+            "" => None,
+            text => match text.parse::<u64>() {
+                Ok(id) => Some(id),
+                Err(_) => return 0.0,
+            },
+        };
+        let walls = crate::rooms::level_walls(self, level);
+        crate::rooms::built_extra(&walls, &crate::rooms::all_rooms(&walls), points)
+    }
+
     /// Brings each space label's words and place up to date with its outline, and writes only
     /// the labels that changed. A label whose outline is gone keeps its words and place.
     pub(crate) fn refresh_spaces(&mut self) {
@@ -156,7 +224,8 @@ impl Document {
                 .get(NAME_KEY)
                 .cloned()
                 .unwrap_or_default();
-            let content = words(&name, &points, per_unit);
+            let extra = self.built_extra_of(index, &points);
+            let content = words_with(&name, &points, extra, per_unit);
             let base = centre(&points);
             let offset = label_offset(&self.state.objects[index].user_text, text.origin, base);
             let origin = [
