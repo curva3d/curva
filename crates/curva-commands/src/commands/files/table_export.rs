@@ -1,14 +1,37 @@
 //! `TableExport`: a placed table written to a CSV file (spec `visualarq-documentation.md` §2,
 //! `TableExport`). The table's own lines are written, so the values are the ones the table shows.
-//! It takes the same save pattern as `Export`; a cancelled or failed export changes nothing.
+//! After the table, three choices are asked (Separator, Decimal, Units), each remembered for the
+//! session as the Version option of `Export` is; then the save dialog. A cancelled or failed
+//! export changes nothing in the model and says why.
 
-use crate::commands::ask_objects;
-use crate::{Answer, Command, Message, Request, Step};
+use crate::commands::{ask_objects, unexpected};
+use crate::{Answer, Command, Kind, Message, Request, Step};
 use curva_document::Document;
 use curva_document::Shape;
 use curva_document::annotation::Annotation;
 use curva_document::spaces::{CsvStyle, TABLE_KEY, table_csv};
 use std::path::{Path, PathBuf};
+
+/// The separators offered, in the order the remembered index counts them.
+const SEPARATORS: [&str; 3] = ["Comma", "Semicolon", "Tab"];
+/// The decimal marks offered.
+const DECIMALS: [&str; 2] = ["Point", "Comma"];
+/// Whether the unit stays on area values.
+const UNITS: [&str; 2] = ["WithUnits", "NumbersOnly"];
+
+const SEPARATOR_KEY: &str = "table.csv.separator";
+const DECIMAL_KEY: &str = "table.csv.decimal";
+const UNITS_KEY: &str = "table.csv.units";
+
+/// The choice being asked, if any.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum Asking {
+    #[default]
+    Nothing,
+    Separator,
+    Decimal,
+    Units,
+}
 
 /// The table's text, or `None` when the object is not a placed table.
 fn table_text(doc: &Document, id: u64) -> Option<String> {
@@ -22,6 +45,26 @@ fn table_text(doc: &Document, id: u64) -> Option<String> {
         })
 }
 
+/// The index remembered for a choice, Enter keeping it; the first word when none is remembered.
+fn remembered(doc: &Document, key: &str, words: &[&str]) -> usize {
+    doc.remembered(key)
+        .map_or(0, |v| v as usize)
+        .min(words.len() - 1)
+}
+
+/// The CSV style the remembered choices give.
+fn style(doc: &Document) -> CsvStyle {
+    CsvStyle {
+        separator: match remembered(doc, SEPARATOR_KEY, &SEPARATORS) {
+            1 => ';',
+            2 => '\t',
+            _ => ',',
+        },
+        decimal_comma: remembered(doc, DECIMAL_KEY, &DECIMALS) == 1,
+        with_units: remembered(doc, UNITS_KEY, &UNITS) == 0,
+    }
+}
+
 /// A path as typed, with the quotes a pasted one may have, and `.csv` when none is given.
 fn typed(text: &str) -> PathBuf {
     let mut path = PathBuf::from(text.trim().trim_matches('"'));
@@ -31,17 +74,57 @@ fn typed(text: &str) -> PathBuf {
     path
 }
 
-/// `TableExport`: a table picked, then a file to write its CSV to.
+/// A choice question: its words, and Enter keeps the remembered one.
+fn choice(prompt: &'static str, words: &[&'static str]) -> Step {
+    let mut ask = Request::new(prompt, Kind::Choice);
+    ask.allow_empty = true;
+    ask.options = words.to_vec();
+    Step::Ask(ask)
+}
+
+/// `TableExport`: a table picked, its three choices, then a file to write its CSV to.
 #[derive(Default)]
 pub struct TableExport {
     table: Option<u64>,
+    asking: Asking,
+}
+
+impl TableExport {
+    /// The next question after a choice, or the save dialog after the last one.
+    fn after(&mut self, doc: &mut Document, answered: Asking, index: Option<usize>) -> Step {
+        match (answered, index) {
+            (Asking::Separator, Some(i)) => doc.remember(SEPARATOR_KEY, i as f64),
+            (Asking::Decimal, Some(i)) => doc.remember(DECIMAL_KEY, i as f64),
+            (Asking::Units, Some(i)) => doc.remember(UNITS_KEY, i as f64),
+            (_, None) => {}
+            (Asking::Nothing, _) => return unexpected(),
+        }
+        match answered {
+            Asking::Separator => {
+                self.asking = Asking::Decimal;
+                choice("prompt.table.export.decimal", &DECIMALS)
+            }
+            Asking::Decimal => {
+                self.asking = Asking::Units;
+                choice("prompt.table.export.units", &UNITS)
+            }
+            Asking::Units | Asking::Nothing => {
+                self.asking = Asking::Nothing;
+                Step::Ask(Request::file_to_save(
+                    "prompt.table.export.path",
+                    doc.formats().exporting(),
+                    Some("table".to_owned()),
+                ))
+            }
+        }
+    }
 }
 
 impl Command for TableExport {
     fn step(&mut self, doc: &mut Document, answer: Option<Answer>) -> Step {
-        match answer {
-            None => ask_objects("prompt.table.export.table"),
-            Some(Answer::Objects(list)) if self.table.is_none() => {
+        match (self.asking, answer) {
+            (_, None) => ask_objects("prompt.table.export.table"),
+            (Asking::Nothing, Some(Answer::Objects(list))) if self.table.is_none() => {
                 let Some(&id) = list.first() else {
                     return ask_objects("prompt.table.export.table");
                 };
@@ -49,26 +132,42 @@ impl Command for TableExport {
                     return Step::Failed(Message::new("error.table.export_not_a_table"));
                 }
                 self.table = Some(id);
-                Step::Ask(Request::file_to_save(
-                    "prompt.table.export.path",
-                    doc.formats().exporting(),
-                    Some("table".to_owned()),
-                ))
+                self.asking = Asking::Separator;
+                choice("prompt.table.export.separator", &SEPARATORS)
             }
-            Some(Answer::Path(text)) => match self.table.and_then(|id| table_text(doc, id)) {
-                Some(content) => write(&content, &typed(&text)),
-                None => Step::Failed(Message::new("error.table.export_not_a_table")),
-            },
+            (asking @ (Asking::Separator | Asking::Decimal | Asking::Units), Some(answer)) => {
+                let words: &[&'static str] = match asking {
+                    Asking::Separator => &SEPARATORS,
+                    Asking::Decimal => &DECIMALS,
+                    _ => &UNITS,
+                };
+                match answer {
+                    Answer::Option(word) => match words.iter().position(|w| *w == word) {
+                        Some(i) => self.after(doc, asking, Some(i)),
+                        None => unexpected(),
+                    },
+                    Answer::Empty => self.after(doc, asking, None),
+                    _ => unexpected(),
+                }
+            }
+            (Asking::Nothing, Some(Answer::Path(text))) => {
+                match self.table.and_then(|id| table_text(doc, id)) {
+                    Some(content) => write(&content, &typed(&text), style(doc)),
+                    None => Step::Failed(Message::new("error.table.export_not_a_table")),
+                }
+            }
             // The save dialog was cancelled: nothing is written and the model is unchanged.
-            Some(Answer::Empty) => Step::Done(Some(Message::new("done.table.export_cancelled"))),
-            Some(_) => Step::Failed(Message::new("error.table.export_not_a_table")),
+            (Asking::Nothing, Some(Answer::Empty)) => {
+                Step::Done(Some(Message::new("done.table.export_cancelled")))
+            }
+            (Asking::Nothing, Some(_)) => unexpected(),
         }
     }
 }
 
 /// Writes the CSV of `content` to `path`. A failure says why; nothing in the model changes.
-fn write(content: &str, path: &Path) -> Step {
-    let (csv, notice) = table_csv(content, CsvStyle::default());
+fn write(content: &str, path: &Path, style: CsvStyle) -> Step {
+    let (csv, notice) = table_csv(content, style);
     match std::fs::write(path, csv) {
         Ok(()) => Step::Done(Some(match notice {
             Some(_) => Message::with(
