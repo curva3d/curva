@@ -44,6 +44,8 @@ pub struct Processor {
     /// Whether a click just used what was being typed, so the interface clears it.
     typed_used: bool,
     log: Vec<String>,
+    /// The denominator of the plan page the hovered pane shows, if one does; see `Live`.
+    page_denominator: Option<f64>,
     /// Which lines of the log are errors, by index, so the interface can show them as errors.
     error_lines: Vec<usize>,
     text: Translations,
@@ -75,6 +77,7 @@ impl Default for Processor {
             view_requests: std::collections::VecDeque::new(),
             dialogs: false,
             working: None,
+            page_denominator: None,
             repairing: Vec::new(),
         }
     }
@@ -221,6 +224,11 @@ impl Processor {
         &self.log
     }
 
+    /// Sets the denominator of the plan page the next preview is drawn on, `None` for model units.
+    pub fn set_page_denominator(&mut self, denominator: Option<f64>) {
+        self.page_denominator = denominator;
+    }
+
     /// The curves the running command would make or move, for the viewport to draw.
     #[must_use]
     pub fn preview(&self, doc: &Document, cursor: Option<Point>, typed: &str) -> Vec<Curve> {
@@ -263,6 +271,7 @@ impl Processor {
         // A size measured along a direction follows the pointer until a number is typed.
         let along = cursor.and_then(|at| self.request()?.along_value(at));
         Live {
+            denominator: self.page_denominator,
             cursor,
             number: typed_number.or(along),
         }

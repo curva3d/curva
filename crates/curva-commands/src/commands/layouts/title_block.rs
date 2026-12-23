@@ -498,6 +498,7 @@ mod tests {
         let mut command = super::TitleBlock::default();
         command.step(&mut doc, None);
         let live = Live {
+            denominator: None,
             cursor: None,
             number: None,
         };

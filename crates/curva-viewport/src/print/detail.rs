@@ -632,6 +632,18 @@ pub fn plan_page(
     let mut marks = Vec::new();
     for ((object, layer), plan) in shown.into_iter().zip(placed) {
         let Some(plan) = plan else {
+            // A model annotation has no plan of its own: it prints where it stands, at the page's scale.
+            if matches!(object.shape, Shape::Annotation(_)) {
+                marks_of(
+                    state,
+                    object,
+                    layer,
+                    &placing,
+                    &FieldContext::default(),
+                    colour_mode,
+                    &mut marks,
+                );
+            }
             continue;
         };
         let style = style_of(state, object, layer, colour_mode);

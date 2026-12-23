@@ -478,6 +478,14 @@ impl Curva {
         let aimed = self.aim_pointer(ui, hovered);
         let cursor = aimed.map(|(at, _)| at);
         self.paint_pointer_tags(ui, hovered, cursor);
+        // A preview over a plan page is drawn at the page's paper sizes, as the page draws its marks.
+        let on_page = self
+            .mouse
+            .over
+            .is_some_and(|pane| self.pane_shows_plan_page(pane));
+        self.processor.set_page_denominator(
+            on_page.then_some(curva_viewport::page_hatch::MODEL_VIEW_DENOMINATOR),
+        );
         let mut previewed = self.processor.preview(&self.doc, cursor, &self.typed);
         previewed.extend(self.gumball_preview());
         // A wall corner being dragged shows the walls as they would be (spec §4, live preview).

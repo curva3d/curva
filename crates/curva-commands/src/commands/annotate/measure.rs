@@ -308,6 +308,7 @@ mod tests {
                 .unwrap(),
             );
             let live = Live {
+                denominator: None,
                 cursor: Some([10.0, 5.0, 0.0]),
                 ..Live::default()
             };

@@ -54,11 +54,13 @@ fn a_typed_amount_goes_on_the_side_the_pointer_is_on() {
     command.step(&mut doc, None);
     // The preview follows the pointer while the number is typed.
     let left = Live {
+        denominator: None,
         cursor: Some([-3.0, 1.0, 0.0]),
         number: Some(2.0),
     };
     assert!((previewed(&command, &doc, &left) + 2.0).abs() < 1e-9);
     let right = Live {
+        denominator: None,
         cursor: Some([3.0, 1.0, 0.0]),
         number: Some(2.0),
     };

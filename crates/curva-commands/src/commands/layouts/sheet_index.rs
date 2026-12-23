@@ -85,6 +85,7 @@ mod tests {
         let mut command = super::SheetIndex;
         command.step(&mut doc, None);
         let live = Live {
+            denominator: None,
             cursor: Some([20.0, 280.0, 0.0]),
             number: None,
         };

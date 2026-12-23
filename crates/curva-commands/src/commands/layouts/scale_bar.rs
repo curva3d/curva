@@ -232,6 +232,7 @@ mod tests {
         command.step(&mut doc, None);
         command.step(&mut doc, Some(crate::Answer::Objects(vec![second])));
         let live = Live {
+            denominator: None,
             cursor: Some([240.0, 200.0, 0.0]),
             number: None,
         };

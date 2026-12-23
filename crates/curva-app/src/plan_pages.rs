@@ -297,6 +297,14 @@ fn spawn(
 type PageDrawing = (Arc<Vec<Vertex>>, Arc<Vec<MeshVertex>>);
 
 impl Curva {
+    /// Whether viewport `pane` draws its plan from a page: the setting is on, the pane is a top view,
+    /// and it shows no sheet. The page is drawn at the model view's denominator.
+    pub(crate) fn pane_shows_plan_page(&self, pane: usize) -> bool {
+        self.settings.plan_pages
+            && !self.shows_sheet(pane)
+            && self.panes[pane].view == StandardView::Top
+    }
+
     /// The lines and faces viewport `pane` draws from its plan's page, or `None` when the setting is
     /// off, the pane is not a top view, or it shows a sheet.
     pub(crate) fn plan_page_drawing(&self, pane: usize) -> Option<PageDrawing> {

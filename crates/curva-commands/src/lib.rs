@@ -537,6 +537,9 @@ pub struct Live {
     pub cursor: Option<Point>,
     /// The number typed so far on the command line, if it is one.
     pub number: Option<f64>,
+    /// The denominator of the page a plan is drawn on, when a page shows it (the page's model is
+    /// drawn at 1 to this); `None` where the model is drawn in model units.
+    pub denominator: Option<f64>,
 }
 
 /// A running command.

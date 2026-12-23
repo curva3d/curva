@@ -140,12 +140,22 @@ impl Command for LinearDimension {
         let Some(dimension) = live.cursor.and_then(|at| self.dimension(doc, at)) else {
             return Vec::new();
         };
-        curva_document::shape::annotation_drawing(
-            &Annotation::Dimension(dimension),
-            doc.state(),
-            doc.space(),
-        )
-        .lines
+        let annotation = Annotation::Dimension(dimension);
+        // On a plan page the dimension keeps the page's paper sizes, as the page draws it.
+        match live.denominator {
+            Some(denominator) => {
+                curva_document::shape::annotation_drawing_on_page(
+                    &annotation,
+                    doc.state(),
+                    denominator,
+                )
+                .lines
+            }
+            None => {
+                curva_document::shape::annotation_drawing(&annotation, doc.state(), doc.space())
+                    .lines
+            }
+        }
     }
 }
 

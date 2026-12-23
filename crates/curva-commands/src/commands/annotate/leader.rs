@@ -158,6 +158,7 @@ mod tests {
         command.step(&mut doc, None);
         command.step(&mut doc, Some(crate::Answer::Point([0.0; 3])));
         let live = Live {
+            denominator: None,
             cursor: Some([10.0, 5.0, 0.0]),
             ..Live::default()
         };
