@@ -89,6 +89,27 @@ fn refresh_of(
     object: &curva_document::opo::OpoObject,
 ) -> Refresh {
     let mut refresh = Refresh::default();
+    if kind == "roof" {
+        // A roof has no size: it takes its style's layers, and a change of them rebuilds it.
+        let layers = Value::Array(
+            record
+                .layers
+                .iter()
+                .map(|layer| {
+                    json!({
+                        "material": layer.material.clone().unwrap_or_else(|| crate::slabs::NEUTRAL_MATERIAL.to_owned()),
+                        "thickness": layer.thickness,
+                        "function": layer.function,
+                        "core": layer.core,
+                    })
+                })
+                .collect(),
+        );
+        if object.values.get("layers") != Some(&layers) {
+            refresh.values.push(("layers".to_owned(), layers));
+        }
+        return refresh;
+    }
     if kind == "column" || kind == "beam" {
         let Some(member) = object.style.as_ref() else {
             return refresh;

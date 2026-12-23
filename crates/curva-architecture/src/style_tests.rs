@@ -588,3 +588,71 @@ fn a_style_rename_to_a_taken_name_is_refused() {
         "Concrete"
     );
 }
+
+fn layered_record(kind: &str, name: &str, thickness: f64) -> curva_document::ObjectStyle {
+    curva_document::ObjectStyle {
+        kind: kind.into(),
+        name: name.into(),
+        sizes: vec![],
+        layers: vec![curva_document::ObjectLayer {
+            id: 1,
+            thickness,
+            function: "structure".into(),
+            core: true,
+            material: Some("concrete".into()),
+        }],
+        next_layer_id: 2,
+        extra: Default::default(),
+        values: Default::default(),
+    }
+}
+
+fn roof_on(doc: &mut curva_document::Document, style: &str) -> u64 {
+    let mut object = curva_document::opo::OpoObject::new(crate::roofs::ROOF_TYPE);
+    object.style = Some(curva_document::opo::StyleRef {
+        name: style.into(),
+        size: None,
+    });
+    doc.add_opo(object)
+}
+
+#[test]
+fn renaming_a_roof_style_renames_the_roofs_that_use_it() {
+    let mut doc = curva_document::Document::default();
+    assert!(doc.add_object_style(layered_record("roof", "Slate", 0.2)));
+    let roof = roof_on(&mut doc, "Slate");
+    assert_eq!(
+        rename_style(&mut doc, "roof", "Slate", "Slate tile"),
+        Some(1)
+    );
+    assert_eq!(
+        doc.opo_object(roof)
+            .expect("there")
+            .style
+            .as_ref()
+            .expect("linked")
+            .name,
+        "Slate tile"
+    );
+}
+#[test]
+fn a_roof_without_a_size_takes_its_style_layers_and_a_change_rebuilds_it() {
+    let mut doc = curva_document::Document::default();
+    assert!(doc.add_object_style(layered_record("roof", "Slate", 0.2)));
+    let roof = roof_on(&mut doc, "Slate");
+    doc.edit_object_style("roof", "Slate", |s| s.layers[0].thickness = 0.3);
+    assert_eq!(
+        refresh_members(&mut doc, "Slate"),
+        1,
+        "a roof has no size, and is still refreshed from its layers"
+    );
+    assert_eq!(
+        doc.opo_object(roof).expect("there").values["layers"][0]["thickness"].as_f64(),
+        Some(0.3)
+    );
+    assert_eq!(
+        refresh_members(&mut doc, "Slate"),
+        0,
+        "unchanged layers rebuild nothing"
+    );
+}
