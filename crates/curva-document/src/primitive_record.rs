@@ -431,6 +431,12 @@ impl Recipe {
         matches!(maker, BOX | SPHERE | CYLINDER | CONE | TORUS | TUBE)
     }
 
+    /// Whether this record is one of the primitives, whose frame it keeps.
+    #[must_use]
+    pub fn is_primitive_record(&self) -> bool {
+        Self::is_primitive(self.maker())
+    }
+
     /// The record of a box made from `frame`.
     #[must_use]
     pub fn primitive_box(frame: &crate::BoxFrame) -> Self {
@@ -567,6 +573,43 @@ impl Recipe {
             _ => return None,
         };
         Some(changed)
+    }
+}
+
+impl crate::Document {
+    /// Gives a primitive a new record and makes its shape again from it, as a change of its sizes
+    /// in Properties does. Only an object that already remembers a primitive changes; the caller
+    /// records the change as one undo step. Returns whether it changed.
+    pub fn set_primitive_record(&mut self, id: u64, recipe: Recipe) -> bool {
+        let remembers = self.state.object(id).is_some_and(|o| o.recipe.is_some());
+        if !remembers || !recipe.is_primitive_record() {
+            return false;
+        }
+        let Some(shape) = recipe.remade_shape() else {
+            return false;
+        };
+        self.replace_shape(id, shape);
+        self.record_recipe(id, recipe);
+        true
+    }
+
+    /// Gives each copy of a primitive the record its original has, changed the way the copy is.
+    pub(crate) fn copy_primitive_records(
+        &mut self,
+        originals: &[u64],
+        copies: &[u64],
+        record: &impl Fn(&Recipe) -> Option<Recipe>,
+    ) {
+        for (&original, &copy) in originals.iter().zip(copies) {
+            let kept = self
+                .state
+                .object(original)
+                .and_then(|o| o.recipe.as_ref())
+                .and_then(record);
+            if let Some(kept) = kept {
+                self.record_recipe(copy, kept);
+            }
+        }
     }
 }
 

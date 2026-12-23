@@ -423,6 +423,56 @@ mod record_tests {
     }
 
     #[test]
+    fn a_copy_changes_its_size_alone_and_both_remember_through_a_save() {
+        let mut doc = Document::default();
+        doc.set_recording_history(true);
+        run(&mut doc, &["Box", "0,0", "1000,500", "2000"]);
+        let original = last_box(&doc);
+        doc.select(&[original]);
+        run(&mut doc, &["Copy", "0,0", "3000,0"]);
+        let copy = last_box(&doc);
+        assert_ne!(copy, original);
+        // Properties: the copy's sizes become 2000 x 500 x 2000, as its record is changed.
+        let before = doc.state().clone();
+        let frame = curva_document::BoxFrame::new(
+            [3000.0, 0.0, 0.0],
+            [1.0, 0.0, 0.0],
+            [0.0, 1.0, 0.0],
+            [2000.0, 500.0, 2000.0],
+        );
+        assert!(doc.set_primitive_record(copy, curva_document::Recipe::primitive_box(&frame)));
+        doc.record_change(before);
+        assert_eq!(size_of(&doc, copy), [2000.0, 500.0, 2000.0]);
+        assert_eq!(size_of(&doc, original), [1000.0, 500.0, 2000.0]);
+        let path =
+            std::env::temp_dir().join(format!("curva-box-memory-{}.curva", std::process::id()));
+        doc.save(&path).expect("save");
+        let mut reopened = Document::open(&path).expect("open");
+        let _ = std::fs::remove_file(&path);
+        assert_eq!(size_of(&reopened, copy), [2000.0, 500.0, 2000.0]);
+        assert_eq!(size_of(&reopened, original), [1000.0, 500.0, 2000.0]);
+        // A reopened document starts with no undo history, so nothing comes back from before the save.
+        assert!(!reopened.undo());
+        assert_eq!(size_of(&reopened, copy), [2000.0, 500.0, 2000.0]);
+    }
+
+    #[test]
+    fn a_boolean_gives_a_new_object_without_the_boxes_memory() {
+        let mut doc = Document::default();
+        doc.set_recording_history(true);
+        run(&mut doc, &["Box", "0,0", "1000,500", "2000"]);
+        let first = last_box(&doc);
+        run(&mut doc, &["Box", "500,0", "1500,500", "2000"]);
+        let second = last_box(&doc);
+        doc.select(&[first, second]);
+        run(&mut doc, &["BooleanUnion"]);
+        let result = doc.state().objects.last().expect("the union");
+        assert!(result.recipe.is_none(), "a union is not a box any more");
+        assert_ne!(result.id, first);
+        assert_ne!(result.id, second);
+    }
+
+    #[test]
     fn a_metre_model_remembers_its_box_in_metres() {
         let mut doc = Document::default();
         doc.set_unit(Unit::Metres, false);

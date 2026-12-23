@@ -1425,10 +1425,13 @@ fn changed_one_by_one(
         }
         let shape = change.shape(&object.shape);
         if copy {
+            // A primitive's copy keeps its record, changed the way the copy is.
+            let history = history(object.id, change)
+                .or_else(|| object.recipe.as_ref().and_then(|r| change.recipe(r)));
             made.derived.push(crate::recipe::Derived {
                 shape,
                 from: object.id,
-                history: history(object.id, change),
+                history,
             });
         } else {
             if let Some(kept) = object.recipe.as_ref().and_then(|r| change.recipe(r)) {

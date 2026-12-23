@@ -532,17 +532,22 @@ impl Document {
 
     /// Adds turned, mirrored or resized copies of objects and returns the new ids.
     pub fn copy_transformed(&mut self, ids: &[u64], change: &Similarity) -> Vec<u64> {
-        self.copy_with(ids, |shape| shape.mapped(change))
+        self.copy_with(ids, |shape| shape.mapped(change), |r| r.mapped(change))
     }
 
     /// Adds moved copies of objects and returns the new ids.
     pub fn copy(&mut self, ids: &[u64], by: Point) -> Vec<u64> {
-        self.copy_with(ids, |shape| shape.translated(by))
+        self.copy_with(ids, |shape| shape.translated(by), |r| r.translated(by))
     }
 
     /// Adds copies of objects, changed by `change`, and gives loft copies their memory (#loft
     /// memory). Returns the new ids.
-    fn copy_with(&mut self, ids: &[u64], change: impl Fn(&Shape) -> Shape) -> Vec<u64> {
+    fn copy_with(
+        &mut self,
+        ids: &[u64],
+        change: impl Fn(&Shape) -> Shape,
+        record: impl Fn(&Recipe) -> Option<Recipe>,
+    ) -> Vec<u64> {
         let ids = id_set(ids);
         let copies: Vec<(u64, Shape, u64)> = self
             .state
@@ -557,6 +562,7 @@ impl Document {
             .map(|(_, shape, layer)| self.add_shape_on(shape, Some(layer)))
             .collect();
         self.copy_memory(&originals, &new, &change);
+        self.copy_primitive_records(&originals, &new, &record);
         self.copy_details(&originals, &new);
         new
     }
