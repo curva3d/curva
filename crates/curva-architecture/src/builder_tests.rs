@@ -141,14 +141,8 @@ fn an_old_door_keeps_its_shape_when_switched_to_the_newest_version() {
     // match to 1e-6 of the whole door.
     let (sink_before, depth_before) = below_floor(leaf_of(&before));
     let (sink_after, depth_after) = below_floor(leaf_of(&after));
-    assert!(
-        depth_before >= -1.01,
-        "the sink is at most 1 mm: {depth_before}"
-    );
-    assert!(
-        depth_after >= -0.01,
-        "the new leaf does not sink: {depth_after}"
-    );
+    assert!(depth_before >= -1.01, "the sink is at most 1 mm: {depth_before}");
+    assert!(depth_after >= -0.01, "the new leaf does not sink: {depth_after}");
     assert!(sink_after.abs() < 1e-6 * volume_before, "{sink_after}");
     let volume_after = volume(&after);
     assert!(
@@ -210,8 +204,7 @@ fn an_old_door_opens_unchanged_and_stays_the_old_object_when_its_width_changes()
     );
     // Its width changes: it stays the old object, so no version is written, and it grows.
     doc.edit_opo(door, |o| {
-        o.values
-            .insert("nominal_width".into(), serde_json::json!(1200.0));
+        o.values.insert("nominal_width".into(), serde_json::json!(1200.0));
     });
     assert!(
         doc.opo_object(door)
