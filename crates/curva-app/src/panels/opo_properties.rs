@@ -136,6 +136,7 @@ impl Curva {
         }
         if is_opening(&opo.opo_type) {
             self.kind_row(ui, id, opo);
+            self.opening_size_row(ui, id, opo);
         }
         let declared = declared(opo);
         let drawn = self.library_rows(ui, id, opo, &declared);
