@@ -499,8 +499,8 @@ mod csv_tests {
 
     #[test]
     fn a_metre_model_writes_its_areas_in_metres() {
-        let mut doc = curva_document::Document::default();
-        doc.set_unit(curva_document::Unit::Metres, false);
+        let mut doc = crate::Document::default();
+        doc.set_unit(crate::Unit::Metres, false);
         let outline = doc.add(
             curva_kernel::Curve::polyline(
                 vec![
