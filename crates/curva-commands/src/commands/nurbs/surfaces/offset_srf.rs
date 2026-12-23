@@ -1,7 +1,9 @@
 //! `OffsetSrf`, as in Rhino: a copy of surfaces or solids at a distance; Enter uses the last one.
 //! `Solid` thickens an open surface into a solid between where it was and the copy;
-//! `DeleteInput` takes the originals away. Rhino's `Corner`, `ThroughPoint`, `FlipAll`, `Loose`,
-//! `Tolerance` and `BothSides` are still to come (`docs/commands/rhino-reference.md`).
+//! `DeleteInput` takes the originals away; `FlipAll` offsets to the other side; `BothSides`
+//! makes a copy on each side. Rhino's `Corner`, `ThroughPoint`, `Loose` and `Tolerance` are still
+//! to come (`docs/commands/rhino-reference.md`). `BothSides` and `FlipAll` are built from the
+//! option names, unconfirmed against Rhino's results.
 
 use crate::Message;
 use crate::commands::bodies_of;
@@ -12,6 +14,8 @@ use curva_document::Shape;
 const SHORTEST: f64 = 1e-9;
 const SOLID: &str = "Solid";
 const DELETE_INPUT: &str = "DeleteInput";
+const FLIP_ALL: &str = "FlipAll";
+const BOTH_SIDES: &str = "BothSides";
 
 /// The recipe.
 #[derive(Default)]
@@ -22,6 +26,8 @@ impl Recipe for OffsetSrf {
     const OPTIONS: &'static [OptionDef] = &[
         OptionDef::toggle(SOLID, false),
         OptionDef::toggle(DELETE_INPUT, false),
+        OptionDef::toggle(FLIP_ALL, false),
+        OptionDef::toggle(BOTH_SIDES, false),
     ];
 
     fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
@@ -42,6 +48,15 @@ impl Recipe for OffsetSrf {
         {
             return Err(Message::new("error.bad_distance"));
         }
+        // A closed solid has no open surface to thicken: refuse before the engine is called.
+        if cx.toggle(SOLID)
+            && let Some(Value::Objects(ids)) = cx.values.first()
+            && bodies_of(cx.doc, ids)
+                .iter()
+                .any(|(_, body)| body.is_solid())
+        {
+            return Err(Message::new("error.offset_closed_solid"));
+        }
         Ok(())
     }
 
@@ -54,16 +69,29 @@ impl Recipe for OffsetSrf {
         if distance.abs() <= SHORTEST {
             return Ok(Made::default());
         }
+        // FlipAll offsets to the other side; BothSides makes a copy on each side.
+        let toward = if cx.toggle(FLIP_ALL) {
+            -distance
+        } else {
+            distance
+        };
+        let sides: &[f64] = if cx.toggle(BOTH_SIDES) {
+            &[toward, -toward]
+        } else {
+            &[toward]
+        };
         let mut made = Made::default();
         for (id, body) in bodies_of(cx.doc, ids) {
-            let copy = body
-                .offset(distance, cx.toggle(SOLID))
-                .map_err(|e| Message::with("error.geometry", vec![e.to_string()]))?;
-            made.derived.push(Derived {
-                shape: Shape::Body(copy),
-                from: id,
-                history: None,
-            });
+            for &side in sides {
+                let copy = body
+                    .offset(side, cx.toggle(SOLID))
+                    .map_err(|e| Message::with("error.geometry", vec![e.to_string()]))?;
+                made.derived.push(Derived {
+                    shape: Shape::Body(copy),
+                    from: id,
+                    history: None,
+                });
+            }
             if cx.toggle(DELETE_INPUT) {
                 made.remove.push(id);
             }
@@ -131,10 +159,57 @@ mod tests {
     }
 
     #[test]
+    fn solid_on_a_closed_solid_is_refused_and_nothing_is_added() {
+        let mut doc = Document::default();
+        let cube = doc.add_body(Body::cuboid([0.0; 3], [10.0, 10.0, 10.0]).unwrap());
+        doc.select(&[cube]);
+        run(&mut doc, &["offsetsrf", "Solid", "2"]);
+        assert_eq!(doc.state().objects.len(), 1, "the box was changed");
+        let volume = doc.state().objects[0]
+            .shape
+            .body()
+            .unwrap()
+            .volume()
+            .unwrap();
+        assert!((volume - 1000.0).abs() < 1e-6);
+    }
+
+    #[test]
     fn delete_input_takes_the_original_away() {
         let mut doc = Document::default();
         selected_sheet(&mut doc);
         run(&mut doc, &["offsetsrf", "deleteinput", "2"]);
         assert_eq!(doc.state().objects.len(), 1);
+    }
+
+    #[test]
+    fn flip_all_offsets_to_the_other_side() {
+        let mut doc = Document::default();
+        selected_sheet(&mut doc);
+        run(&mut doc, &["offsetsrf", "FlipAll", "1"]);
+        let copy = doc.state().objects.last().unwrap().shape.body().unwrap();
+        let (lo, _) = copy.bounds().unwrap();
+        assert!((lo[2] + 1.0).abs() < 1e-6, "{lo:?}");
+    }
+
+    #[test]
+    fn both_sides_makes_a_copy_on_each_side() {
+        let mut doc = Document::default();
+        selected_sheet(&mut doc);
+        run(&mut doc, &["offsetsrf", "BothSides", "1"]);
+        // The sheet, then one copy on each side.
+        assert_eq!(doc.state().objects.len(), 3);
+        let heights: Vec<f64> = doc.state().objects[1..]
+            .iter()
+            .map(|o| o.shape.body().unwrap().bounds().unwrap().0[2])
+            .collect();
+        assert!(
+            heights.iter().any(|z| (z - 1.0).abs() < 1e-6),
+            "{heights:?}"
+        );
+        assert!(
+            heights.iter().any(|z| (z + 1.0).abs() < 1e-6),
+            "{heights:?}"
+        );
     }
 }
