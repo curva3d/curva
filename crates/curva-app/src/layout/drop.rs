@@ -96,11 +96,6 @@ fn keep_inside(rect: Rect, inner: Rect) -> Rect {
     Rect::from_min_size(corner, rect.size())
 }
 
-/// How near a window edge a dragged panel's pointer must be to dock there.
-pub const DOCK_REACH: f32 = 56.0;
-/// The smallest a panel can be made.
-pub const MIN_PANEL: Vec2 = vec2(160.0, 60.0);
-
 /// The edge a panel dragged to `pointer` would dock to, if the pointer is near enough to one.
 #[must_use]
 pub fn drop_edge(pointer: Pos2, window: Rect) -> Option<Edge> {
@@ -144,13 +139,6 @@ pub fn nearest_edge(point: Pos2, window: Rect) -> Edge {
         .min_by(|a, b| a.0.total_cmp(&b.0))
         .map_or(Edge::Right, |(_, edge)| edge)
 }
-
-/// How much of a hidden panel stays in view, so it can be found again: its edge tab.
-pub const STRIP: f32 = 22.0;
-/// How much of a hidden panel shows while the pointer is over its tab.
-pub const PEEK: f32 = 48.0;
-/// The length of a hidden panel's edge tab along its edge, at most.
-pub const TAB_LENGTH: f32 = 140.0;
 
 /// Where a panel is when slid towards `edge` until only `visible` points of it remain inside
 /// the window. A panel already further out than that stays where it is.

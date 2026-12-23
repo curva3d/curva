@@ -2,6 +2,14 @@
 
 use crate::*;
 
+/// Whether a command-line argument is a file that Curva opens on its own (its format has an
+/// opener), so that a double-click on it starts Curva with the model.
+pub(crate) fn opens_at_start(argument: &str) -> bool {
+    curva_formats::all()
+        .of(std::path::Path::new(argument))
+        .is_some_and(|format| format.open.is_some())
+}
+
 /// The word after `flag` on the command line, if both are there.
 pub(crate) fn flag_value<'a>(arguments: &'a [String], flag: &str) -> Option<&'a String> {
     arguments
@@ -63,12 +71,4 @@ pub(crate) fn benchmark_from_arguments(arguments: &[String]) -> Option<Benchmark
                 ..scene
             }
         })
-}
-
-/// Whether a command-line argument is a file that Curva opens on its own (its format has an
-/// opener), so that a double-click on it starts Curva with the model.
-pub(crate) fn opens_at_start(argument: &str) -> bool {
-    curva_formats::all()
-        .of(std::path::Path::new(argument))
-        .is_some_and(|format| format.open.is_some())
 }

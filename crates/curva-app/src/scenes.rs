@@ -56,21 +56,7 @@ impl Curva {
         // `display-pipeline.md` step 4).
         if !model_same {
             self.redraw_outlines(hidden_only);
-        }
-        if !model_same {
-            let parts = curva_viewport::SceneParts::shared(&self.outlines);
-            self.scene = Arc::new(parts.lines);
-            self.drawing.shaded_scene = Arc::new(parts.shaded_lines);
-            self.drawing.faces = Arc::new(parts.faces);
-            self.drawing.shapes = Arc::new(parts.shapes);
-            self.drawing.circles = Arc::new(parts.circles);
-            self.drawing.turns = Arc::new(parts.turns);
-            self.drawing.big_turns = Arc::new(parts.big_turns);
-            self.drawing.mesh_wires = Arc::new(parts.mesh_wires);
-            forget_ghosts_on_move(&mut self.ghosted, self.drawing.origin, parts.origin);
-            self.drawing.origin = parts.origin;
-            self.drawing.objects = Arc::new(parts.objects);
-            self.drawing.faces_without.0.clear();
+            self.take_parts();
         }
         if !model_same || !selection_same {
             self.drawing.selection = Arc::new(selection.clone());
@@ -125,6 +111,23 @@ impl Curva {
         // The trees snapping searches, made away from the frame (#130).
         self.outlines.prepare_snapping();
         curva_document::OPENING_SHOWN.store(true, std::sync::atomic::Ordering::SeqCst);
+    }
+
+    /// Hands what the outlines draw as to the viewports.
+    fn take_parts(&mut self) {
+        let parts = curva_viewport::SceneParts::shared(&self.outlines);
+        self.scene = Arc::new(parts.lines);
+        self.drawing.shaded_scene = Arc::new(parts.shaded_lines);
+        self.drawing.faces = Arc::new(parts.faces);
+        self.drawing.shapes = Arc::new(parts.shapes);
+        self.drawing.circles = Arc::new(parts.circles);
+        self.drawing.turns = Arc::new(parts.turns);
+        self.drawing.big_turns = Arc::new(parts.big_turns);
+        self.drawing.mesh_wires = Arc::new(parts.mesh_wires);
+        forget_ghosts_on_move(&mut self.ghosted, self.drawing.origin, parts.origin);
+        self.drawing.origin = parts.origin;
+        self.drawing.objects = Arc::new(parts.objects);
+        self.drawing.faces_without.0.clear();
     }
 
     /// The scene a pane draws: the view it shows with that view's hidden layers, and whether the
