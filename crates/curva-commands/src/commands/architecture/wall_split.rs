@@ -58,30 +58,7 @@ impl Recipe for WallSplit {
         if distance.along <= SAME || distance.along >= length - SAME {
             return Err(Message::new("error.wallsplit.end"));
         }
-        // Each opening's half-width, as the fit check measures it: its nominal width over two.
-        let mut moved = Vec::new();
-        for opening in cx.doc.hosted_by(wall) {
-            let Some(item) = cx.doc.opo_object(opening) else {
-                continue;
-            };
-            let Some(host) = item.host else {
-                continue;
-            };
-            let size = DoorSize::of(&item.opo_type, &item.values);
-            let half = size.width.unwrap_or(FIT_WIDTH_MM) / unit / 2.0;
-            if host.distance - half < distance.along && distance.along < host.distance + half {
-                return Err(Message::new("error.wallsplit.opening"));
-            }
-            if host.distance > distance.along {
-                let mut shifted = item.clone();
-                shifted.host = Some(curva_document::opo::Host {
-                    wall: 0,
-                    distance: host.distance - distance.along,
-                    ..host
-                });
-                moved.push((opening, shifted));
-            }
-        }
+        let moved = move_openings(cx, wall, distance.along, unit)?;
         let (first, second) = split_path(&path, distance.along, on_path);
         // The far half is a new wall on the same layer as the first, with the same settings.
         let mut far: OpoObject = object.clone();
@@ -167,6 +144,41 @@ fn split_path(path: &[Point], along: f64, on: Point) -> (Vec<Point>, Vec<Point>)
     first.push(on);
     second.insert(0, on);
     (first, second)
+}
+
+/// The openings the split at `along` leaves: each one past the cut moves onto the far wall, at its
+/// distance from the cut. One the cut runs through is refused, since it cannot be on either half.
+fn move_openings(
+    cx: &Context<'_>,
+    wall: u64,
+    along: f64,
+    unit: f64,
+) -> Result<Vec<(u64, OpoObject)>, Message> {
+    // Each opening's half-width, as the fit check measures it: its nominal width over two.
+    let mut moved = Vec::new();
+    for opening in cx.doc.hosted_by(wall) {
+        let Some(item) = cx.doc.opo_object(opening) else {
+            continue;
+        };
+        let Some(host) = item.host else {
+            continue;
+        };
+        let size = DoorSize::of(&item.opo_type, &item.values);
+        let half = size.width.unwrap_or(FIT_WIDTH_MM) / unit / 2.0;
+        if host.distance - half < along && along < host.distance + half {
+            return Err(Message::new("error.wallsplit.opening"));
+        }
+        if host.distance > along {
+            let mut shifted = item.clone();
+            shifted.host = Some(curva_document::opo::Host {
+                wall: 0,
+                distance: host.distance - along,
+                ..host
+            });
+            moved.push((opening, shifted));
+        }
+    }
+    Ok(moved)
 }
 
 #[cfg(test)]

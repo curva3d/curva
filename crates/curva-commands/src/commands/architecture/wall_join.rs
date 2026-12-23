@@ -8,7 +8,7 @@ use crate::commands::arguments::objects;
 use crate::recipe::{Context, Edit, Made, OptionDef, Recipe, StepDef};
 use curva_architecture::walls::WALL_TYPE;
 use curva_document::Shape;
-use curva_document::opo::PATH;
+use curva_document::opo::{OpoObject, PATH};
 use curva_kernel::Point;
 
 /// The recipe.
@@ -38,22 +38,7 @@ impl Recipe for WallJoin {
         if ox.opo_type != WALL_TYPE || oy.opo_type != WALL_TYPE {
             return Err(Message::new("error.walljoin.not_wall"));
         }
-        // The same level and the same settings: a difference is named, never picked over.
-        if ox.level != oy.level {
-            return Err(Message::with(
-                "error.walljoin.setting",
-                vec!["level".to_owned()],
-            ));
-        }
-        let mut keys: Vec<&String> = ox.values.keys().chain(oy.values.keys()).collect();
-        keys.sort();
-        keys.dedup();
-        if let Some(key) = keys
-            .into_iter()
-            .find(|k| ox.values.get(*k) != oy.values.get(*k))
-        {
-            return Err(Message::with("error.walljoin.setting", vec![key.clone()]));
-        }
+        same_settings(ox, oy)?;
         let (Some(px), Some(py)) = (ox.inputs.get(PATH), oy.inputs.get(PATH)) else {
             return Err(Message::new("error.walljoin.not_wall"));
         };
@@ -107,6 +92,26 @@ impl Recipe for WallJoin {
             ..Made::default()
         })
     }
+}
+
+/// The same level and the same settings: a difference is named, never picked over.
+fn same_settings(ox: &OpoObject, oy: &OpoObject) -> Result<(), Message> {
+    if ox.level != oy.level {
+        return Err(Message::with(
+            "error.walljoin.setting",
+            vec!["level".to_owned()],
+        ));
+    }
+    let mut keys: Vec<&String> = ox.values.keys().chain(oy.values.keys()).collect();
+    keys.sort();
+    keys.dedup();
+    if let Some(key) = keys
+        .into_iter()
+        .find(|k| ox.values.get(*k) != oy.values.get(*k))
+    {
+        return Err(Message::with("error.walljoin.setting", vec![key.clone()]));
+    }
+    Ok(())
 }
 
 /// Whether two points are the same, in plan and height, within `tolerance`.
