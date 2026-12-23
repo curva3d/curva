@@ -43,6 +43,23 @@ pub const ALIGNMENT: &str = "alignment";
 /// surface's `lean` input, so it is not a value OPO reads.
 pub const LEAN: &str = "lean";
 
+/// Turns a curtain wall's settings round, for a flipped path: the alignment mirrors (`Left` and
+/// `Right` swap, `Centre` stays) and the lean changes sign, so it still leans the same way in the
+/// building.
+pub fn flip_settings(values: &mut Map<String, Value>) {
+    let mirror = match values.get(ALIGNMENT).and_then(Value::as_str) {
+        Some("Left") => Some("Right"),
+        Some("Right") => Some("Left"),
+        _ => None,
+    };
+    if let Some(mirror) = mirror {
+        values.insert(ALIGNMENT.to_owned(), json!(mirror));
+    }
+    if let Some(lean) = values.get(LEAN).and_then(Value::as_f64) {
+        values.insert(LEAN.to_owned(), json!(-lean));
+    }
+}
+
 /// The height a new curtain wall gets, in millimetres: the library's storey default of 2700.
 pub const DEFAULT_HEIGHT: f64 = 2700.0;
 

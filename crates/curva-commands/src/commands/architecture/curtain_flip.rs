@@ -3,7 +3,7 @@
 //! and faces the other way. One undo step takes them all back.
 
 use crate::{Answer, Command, Message, Step};
-use curva_architecture::curtain_walls::{ALIGNMENT, CURTAIN_TYPE};
+use curva_architecture::curtain_walls::{CURTAIN_TYPE, flip_settings};
 use curva_document::Document;
 use curva_document::opo::{OpoObject, PATH};
 
@@ -11,21 +11,12 @@ use curva_document::opo::{OpoObject, PATH};
 #[derive(Default)]
 pub struct FlipCurtainWall;
 
-/// Reverses a curtain wall's path and mirrors its alignment.
+/// Reverses a curtain wall's path and turns its settings round.
 fn flipped(object: &mut OpoObject) {
     if let Some(path) = object.inputs.get_mut(PATH) {
         path.reverse();
     }
-    let mirror = match object.values.get(ALIGNMENT).and_then(|v| v.as_str()) {
-        Some("Left") => Some("Right"),
-        Some("Right") => Some("Left"),
-        _ => None,
-    };
-    if let Some(mirror) = mirror {
-        object
-            .values
-            .insert(ALIGNMENT.to_owned(), serde_json::json!(mirror));
-    }
+    flip_settings(&mut object.values);
 }
 
 impl Command for FlipCurtainWall {
@@ -64,6 +55,16 @@ mod tests {
     fn flip_curtain_wall_reverses_the_path_and_takes_one_undo_step() {
         let mut doc = Document::default();
         run(&mut doc, &["curtainwall", "0,3000", "6000,3000", ""]);
+        doc.edit_opo(
+            doc.state()
+                .objects
+                .last()
+                .map(|o| o.id)
+                .expect("one object"),
+            |o| {
+                o.values.insert("lean".to_owned(), 200.0.into());
+            },
+        );
         let curtain = doc
             .state()
             .objects
@@ -79,6 +80,11 @@ mod tests {
         run(&mut doc, &["FlipCurtainWall"]);
         let after = doc.opo_object(curtain).expect("opo").inputs[PATH].clone();
         assert_eq!(after.last().copied(), Some(first), "the path is reversed");
+        assert_eq!(
+            doc.opo_object(curtain).expect("opo").values["lean"],
+            (-200.0).into(),
+            "the lean changes sign"
+        );
         assert!(doc.undo(), "one undo step");
         assert_eq!(doc.opo_object(curtain).expect("opo").inputs[PATH][0], first);
     }
