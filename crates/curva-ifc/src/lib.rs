@@ -10,8 +10,10 @@
 
 mod contexts;
 mod guid;
+mod ids;
 mod layers;
 mod member;
+mod openings;
 mod profile;
 mod psets;
 mod slab;
@@ -20,7 +22,9 @@ mod step;
 mod storeys;
 mod window;
 
+use ids::Ids;
 pub use member::{Member, MemberKind, Quantities, Section};
+use openings::write_opening;
 pub use slab::Slab;
 pub use space::Space;
 pub use storeys::Storey;
@@ -381,60 +385,6 @@ fn relate_contained(w: &mut Writer, ids: &mut Ids, storey: u32, elements: &[u32]
     );
 }
 
-/// Numbers for the 22-character GlobalIds, one per rooted entity.
-#[derive(Default)]
-struct Ids {
-    next: u64,
-    /// The document the objects are in: its id, which every object id is made with.
-    document: String,
-}
-
-impl Ids {
-    /// The ids of the objects of one document: the document id is part of each object's id.
-    pub(crate) fn for_document(document: &str) -> Self {
-        Self {
-            next: 0,
-            document: document.to_owned(),
-        }
-    }
-}
-
-/// The GlobalId of object `id` in the document `document`. Hashed with FNV-1a, which gives the same
-/// bytes on every toolchain, so an object keeps its id across builds: 128 bits, from both halves.
-fn object_guid(document: &str, id: u64) -> String {
-    fn fnv(bytes: impl Iterator<Item = u8>, seed: u64) -> u64 {
-        bytes.fold(0xcbf2_9ce4_8422_2325 ^ seed, |h, b| {
-            (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3)
-        })
-    }
-    let bytes = |part: u8| {
-        document
-            .bytes()
-            .chain(id.to_le_bytes())
-            .chain(std::iter::once(part))
-    };
-    let high = fnv(bytes(0), 0);
-    let low = fnv(bytes(1), 0x9E37_79B9_7F4A_7C15);
-    guid::encode((u128::from(high) << 64) | u128::from(low))
-}
-
-impl Ids {
-    /// The GlobalId of the product made from document object `object`. The same object gives the
-    /// same id in every export; a copy is another object, so it gets another. Without an object, the
-    /// counter gives the id. Object ids have bit 63 set, so they never meet a counter id.
-    fn of_object(&mut self, object: Option<u64>) -> String {
-        match object {
-            Some(id) => object_guid(&self.document, id),
-            None => self.next(),
-        }
-    }
-
-    fn next(&mut self) -> String {
-        self.next += 1;
-        guid(self.next)
-    }
-}
-
 /// An IFC GlobalId from a number: the 22-character form of a 128-bit value (see `guid.rs`). The
 /// value is spread from `n` so that neighbouring numbers give unlike ids; the same `n` always
 /// gives the same id, so a file written twice is the same file.
@@ -642,105 +592,6 @@ fn relate_by_type(w: &mut Writer, ids: &mut Ids, objects: &[u32], typ: u32) {
             Arg::Ref(typ),
         ],
     );
-}
-
-/// An opening's void and, when a door or window fills it, that. Returns the void, and the filling
-/// with the name of its common property set.
-fn write_opening(
-    w: &mut Writer,
-    ids: &mut Ids,
-    wall: &Wall,
-    opening: &Opening,
-    context: u32,
-    wall_placement: u32,
-) -> (u32, Option<(u32, &'static str)>) {
-    let frame = axis3(w, [opening.along, 0.0, opening.sill], [1.0, 0.0, 0.0]);
-    let placement = local_placement(w, Some(wall_placement), frame);
-    let thickness = wall.thickness + 2.0 * VOID_OVERHANG;
-    let body = extruded_box(
-        w,
-        [opening.width / 2.0, 0.0],
-        [opening.width, thickness],
-        opening.height,
-    );
-    let shape = product_shape(w, context, body);
-    let g = ids.next();
-    let void = w.add(
-        "IFCOPENINGELEMENT",
-        &[
-            Arg::Text(g),
-            Arg::Nil,
-            Arg::Text("Opening".into()),
-            Arg::Nil,
-            Arg::Nil,
-            Arg::Ref(placement),
-            Arg::Ref(shape),
-            Arg::Nil,
-            Arg::Enum("OPENING"),
-        ],
-    );
-    let filling = if let Some(window) = &opening.window {
-        let written = write_window(w, ids, window, opening, context, placement);
-        Some((written, "Pset_WindowCommon"))
-    } else {
-        opening.door.as_ref().map(|name| {
-            let written = write_door(w, ids, name, opening, context, placement);
-            (written, "Pset_DoorCommon")
-        })
-    };
-    (void, filling)
-}
-
-/// A door filling an opening: a leaf as wide and high as the opening, centred on the wall's line.
-fn write_door(
-    w: &mut Writer,
-    ids: &mut Ids,
-    name: &str,
-    opening: &Opening,
-    context: u32,
-    placement: u32,
-) -> u32 {
-    let body = extruded_box(
-        w,
-        [opening.width / 2.0, 0.0],
-        [opening.width, DOOR_LEAF],
-        opening.height,
-    );
-    let shape = product_shape(w, context, body);
-    let g = ids.of_object(opening.object);
-    let operation = if opening.hinge_left {
-        "SINGLE_SWING_LEFT"
-    } else {
-        "SINGLE_SWING_RIGHT"
-    };
-    let door = w.add(
-        "IFCDOOR",
-        &[
-            Arg::Text(g),
-            Arg::Nil,
-            Arg::Text(name.to_owned()),
-            Arg::Nil,
-            Arg::Nil,
-            Arg::Ref(placement),
-            Arg::Ref(shape),
-            Arg::Nil,
-            Arg::Real(opening.height),
-            Arg::Real(opening.width),
-            Arg::Enum("DOOR"),
-            Arg::Enum(operation),
-            Arg::Nil,
-        ],
-    );
-    // One door type per door, named after it: the same operation and no shared type yet.
-    let door_type = type_object(
-        w,
-        ids,
-        "IFCDOORTYPE",
-        name,
-        &[Arg::Enum("DOOR"), Arg::Enum(operation), Arg::Nil, Arg::Nil],
-    );
-    relate_by_type(w, ids, &[door], door_type);
-    door
 }
 
 /// A box in the local frame: a rectangle centred at `centre` in plan, extruded `height` up.
