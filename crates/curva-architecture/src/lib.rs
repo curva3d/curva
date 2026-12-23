@@ -18,6 +18,7 @@ mod joins;
 pub mod levels;
 pub mod members;
 pub mod settings;
+pub mod slab_layers;
 pub mod slabs;
 pub mod style;
 pub mod wall_types;
