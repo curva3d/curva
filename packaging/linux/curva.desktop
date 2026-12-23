@@ -6,4 +6,5 @@ Exec=curva %F
 Icon=curva
 StartupWMClass=curva
 Terminal=false
+MimeType=application/x-curva;
 Categories=Graphics;3DGraphics;Engineering;

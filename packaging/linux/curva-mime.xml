@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- The Curva model file, so that file managers know which files Curva opens. Installed under
+     usr/share/mime/packages in the AppImage; desktops read it with update-mime-database. -->
+<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+  <mime-type type="application/x-curva">
+    <comment>Curva model</comment>
+    <sub-class-of type="application/octet-stream"/>
+    <glob pattern="*.curva"/>
+    <icon name="application-x-curva"/>
+  </mime-type>
+</mime-info>

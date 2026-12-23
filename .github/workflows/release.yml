@@ -91,6 +91,14 @@ jobs:
           mv "$STAGE/curva" "$appdir/usr/bin/curva"
           cp -r "$STAGE/." "$appdir/usr/share/doc/curva/"
           cp packaging/linux/curva.desktop packaging/icons/curva.svg "$appdir/"
+          # The file type of .curva models, so file managers open them with Curva.
+          mkdir -p "$appdir/usr/share/mime/packages"
+          cp packaging/linux/curva-mime.xml "$appdir/usr/share/mime/packages/curva.xml"
+          # The icon of .curva files, in the sizes desktops ask for.
+          for s in 16 32 48 64 128 256 512; do
+            mkdir -p "$appdir/usr/share/icons/hicolor/${s}x${s}/mimetypes"
+            cp "packaging/icons/hicolor/${s}x${s}/apps/curva.png" "$appdir/usr/share/icons/hicolor/${s}x${s}/mimetypes/application-x-curva.png"
+          done
           # Icons in every size docks ask for, as PNG (some don't read SVG) and SVG, and the
           # picture file managers show for the AppImage (spec `feedback-0.4.2.md` §2).
           mkdir -p "$appdir/usr/share/icons"
@@ -118,7 +126,10 @@ jobs:
           done
           test -f squashfs-root/usr/share/icons/hicolor/scalable/apps/curva.svg
           test -f squashfs-root/.DirIcon
+          test -f squashfs-root/usr/share/mime/packages/curva.xml
+          test -f squashfs-root/usr/share/icons/hicolor/256x256/mimetypes/application-x-curva.png
           grep -qx 'StartupWMClass=curva' squashfs-root/curva.desktop
+          grep -qx 'MimeType=application/x-curva;' squashfs-root/curva.desktop
 
       - name: macOS disk image
         if: runner.os == 'macOS'

@@ -22,6 +22,7 @@ pub(crate) fn desktop_entry(appimage: &Path) -> String {
          Icon={APP_ID}\n\
          StartupWMClass={APP_ID}\n\
          Terminal=false\n\
+         MimeType=application/x-curva;\n\
          Categories=Graphics;3DGraphics;Engineering;\n"
     )
 }
