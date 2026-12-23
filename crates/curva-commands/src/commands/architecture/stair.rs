@@ -25,6 +25,8 @@ const STYLE: &str = "Style";
 const STEPS: &str = "Steps";
 const NUMBERS: &str = "Numbers";
 const FIRST_NUMBER: &str = "FirstNumber";
+/// Whether the stair is linked to the current level: an unlinked stair has no level, and its `Elevation` is above the floor.
+const LINK: &str = "Link";
 /// The number of steps a stair starts with, whatever its height, as tried in VisualARQ 3.2: only
 /// the riser changes.
 const STEP_COUNT: u32 = 15;
@@ -38,6 +40,11 @@ const STAIR_WIDTH: f64 = 1000.0;
 pub const STEP_RULE: (f64, f64) = (540.0, 700.0);
 /// How far a turn may be from a right angle, in degrees, to be made as OPO's L-shaped stair.
 const RIGHT_ANGLE: f64 = 1.0;
+
+/// The level a stair is on: the current one when it is linked, none when it is not.
+fn linked<T>(level: Option<T>, link: bool) -> Option<T> {
+    if link { level } else { None }
+}
 
 /// The names the `Alignment` option offers.
 const ALIGNMENTS: [&str; 3] = ["Center", "Right", "Left"];
@@ -60,6 +67,7 @@ impl Recipe for Stair {
         OptionDef::name(STYLE, "Default"),
         OptionDef::toggle(NUMBERS, false),
         OptionDef::whole(FIRST_NUMBER, 1, 0, 999),
+        OptionDef::toggle(LINK, true),
         OptionDef::undo(),
     ];
 
@@ -81,6 +89,7 @@ impl Recipe for Stair {
                 TREAD,
                 WIDTH,
                 ELEVATION,
+                LINK,
                 ALIGNMENT,
                 STYLE,
                 NUMBERS,
@@ -93,6 +102,7 @@ impl Recipe for Stair {
                 TREAD,
                 WIDTH,
                 ELEVATION,
+                LINK,
                 ALIGNMENT,
                 STYLE,
                 NUMBERS,
@@ -121,7 +131,7 @@ impl Recipe for Stair {
             });
         }
         let unit = cx.doc.state().unit.millimetres();
-        let level = cx.doc.state().levels.current();
+        let level = linked(cx.doc.state().levels.current(), cx.toggle(LINK));
         let set = settings(cx, unit);
         let stair = shaped(&points, &set, level.map_or(0.0, |l| l.elevation), unit)
             .ok_or_else(|| Message::new("error.stair.points"))?;
