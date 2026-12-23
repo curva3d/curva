@@ -107,7 +107,8 @@ impl Curva {
 
     /// One view: a handle to drag it, its name (changed when the field loses focus), and its buttons.
     fn view_row(&mut self, ui: &mut egui::Ui, id: u64, name: String, sheet: Option<u64>) {
-        ui.horizontal(|ui| {
+        let picked = self.selected_view(ui) == Some(id);
+        let row = ui.horizontal(|ui| {
             let grip = ui.scope_id().with(("view grip", id));
             ui.dnd_drag_source(grip, DraggedView(id), |ui| {
                 ui_kit::drag_grip(ui, ui_kit::SHEET_GRIP, ui_kit::ROW)
@@ -120,6 +121,13 @@ impl Curva {
                 .data(|data| data.get_temp(key))
                 .unwrap_or_else(|| name.clone());
             let field = ui.add(egui::TextEdit::singleline(&mut text).desired_width(180.0));
+            // A click on the name selects the view; a double-click opens it in the active pane.
+            if field.clicked() || field.gained_focus() {
+                self.select_view(ui, Some(id));
+            }
+            if field.double_clicked() {
+                self.restore_view(&name);
+            }
             if field.lost_focus() && text.trim() != name {
                 let new = text.trim().to_owned();
                 text = if self.rename_view_to(&name, &new) {
@@ -160,6 +168,19 @@ impl Curva {
                 self.delete_view_named(&current);
             }
         });
+        if picked {
+            ui_kit::chosen_wash(ui.painter(), row.response.rect);
+        }
+    }
+
+    /// The view the person last clicked in the panel, kept for the frame by the panel's id.
+    fn selected_view(&self, ui: &egui::Ui) -> Option<u64> {
+        ui.data(|data| data.get_temp(ui.id().with("views selected")))
+            .flatten()
+    }
+
+    fn select_view(&self, ui: &egui::Ui, view: Option<u64>) {
+        ui.data_mut(|data| data.insert_temp(ui.id().with("views selected"), view));
     }
 
     /// Renames a view as one undo step. An empty name, or one another view has, is refused with a
