@@ -38,7 +38,9 @@ use std::fmt;
 
 #[cfg(test)]
 mod fit_tests;
+mod propagate;
 mod records;
+pub use propagate::{change_style, refresh_members};
 #[cfg(test)]
 mod values_tests;
 
