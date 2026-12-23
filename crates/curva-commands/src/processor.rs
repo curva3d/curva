@@ -207,6 +207,14 @@ impl Processor {
         self.active.is_some()
     }
 
+    /// Whether the running command is asking whether to overwrite a file another window or program
+    /// changed. A script or agent cannot answer that, so it is refused rather than asked.
+    #[must_use]
+    pub fn waiting_on_overwrite_question(&self) -> bool {
+        self.request()
+            .is_some_and(|request| request.prompt.key == "prompt.save.changed")
+    }
+
     /// Messages so far, oldest first.
     #[must_use]
     pub fn log(&self) -> &[String] {
@@ -667,6 +675,18 @@ impl Processor {
         }
     }
 
+    /// Ends the command with its note and nothing put in: the model stays as it is, with no undo
+    /// step, as the work may have been out of date.
+    fn drop_command(&mut self, doc: &mut Document, message: &Message) {
+        if let Some(active) = self.active.take() {
+            if let Some(selection) = active.command.selection_on_cancel() {
+                doc.select(&selection);
+            }
+            let_go_of_picks(doc, &active);
+        }
+        self.say(message);
+    }
+
     /// What the command does with its next `step`.
     fn take_step(&mut self, doc: &mut Document, step: Step) {
         let Some(active) = self.active.as_mut() else {
@@ -731,6 +751,7 @@ impl Processor {
                 self.active = None;
                 self.view_requests.push_back(request);
             }
+            Step::Dropped(message) => self.drop_command(doc, &message),
             Step::Failed(message) => {
                 if let Some(active) = self.active.take() {
                     if active.def.records_undo {
@@ -792,6 +813,25 @@ mod tests {
         assert_eq!(panel(true, "Mesh"), Some(Some(crate::Panel::MeshSettings)));
         assert_eq!(panel(false, "Mesh"), Some(None));
         assert_eq!(panel(true, "-Mesh"), Some(None));
+    }
+
+    #[test]
+    fn export_to_a_dwg_asks_its_version_and_remembers_the_answer() {
+        let folder = std::env::temp_dir().join(format!("curva-dwgversion-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let file = folder.join("drawing.dwg");
+        let mut doc = curva_formats::new_document();
+        doc.add_body(curva_kernel::Body::cuboid([0.0; 3], [10.0; 3]).unwrap());
+        let mut processor = Processor::default();
+        processor.submit(&mut doc, "Export");
+        processor.submit(&mut doc, &file.display().to_string());
+        let asked = processor.current_request().map(|r| r.options.clone());
+        assert_eq!(asked.map(|o| o.contains(&"2013")), Some(true));
+        processor.submit(&mut doc, "2013");
+        assert!(processor.current_request().is_none());
+        assert!(file.exists());
+        assert_eq!(doc.remembered("dwg.version"), Some(4.0));
+        std::fs::remove_dir_all(&folder).unwrap();
     }
 
     #[test]

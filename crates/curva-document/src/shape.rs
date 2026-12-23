@@ -136,7 +136,14 @@ impl Shape {
             Self::Annotation(annotation) => Self::Annotation(annotation.mapped(change)),
             Self::Mesh(mesh) => Self::Mesh(mesh.mapped(change)),
             Self::SubD(subd) => Self::SubD(subd.mapped(change)),
-            Self::Opo(opo) => Self::Opo(opo.placed(&crate::blocks::of_similarity(change))),
+            Self::Opo(opo) => {
+                let mut moved = opo.placed(&crate::blocks::of_similarity(change));
+                // A door or window keeps its distance along its wall, which grows with the wall.
+                if let Some(host) = moved.host.as_mut() {
+                    host.distance *= change.factor();
+                }
+                Self::Opo(moved)
+            }
         }
     }
 

@@ -332,3 +332,23 @@ pub(super) fn snapped_to_x(
         format!("centre {before:?} -> {now:?}; the snapped end is at x 5000"),
     )
 }
+
+/// A 5 m box added to the model and left as the start view shows it, not framed: the picture
+/// shows whether a model of that size sits inside the view Curva opens with.
+pub(super) fn start_box() -> Vec<Step> {
+    vec![
+        Step::Start,
+        Step::Settle,
+        Step::Do("add a 5000 mm box", add_start_box),
+        Step::Wait(SETTLE),
+        Step::Picture("start-box-5m.png"),
+    ]
+}
+
+fn add_start_box(c: &mut Curva, _ui: &egui::Ui, run: &mut UiChecks) -> Result<String, String> {
+    let cube = Body::cuboid([-2500.0; 3], [5000.0; 3]).map_err(debug_text)?;
+    let id = c.doc.add_body(cube);
+    run.ids = vec![id];
+    run.count = c.doc.state().objects.len();
+    Ok(format!("box {id} of 5000 mm added, not framed"))
+}
