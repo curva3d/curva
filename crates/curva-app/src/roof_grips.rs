@@ -15,6 +15,9 @@ use curva_document::opo::BOUNDARY;
 use curva_kernel::Point;
 use serde_json::{Value, json};
 
+/// The ridge height a roof shows when none is stored: the roof library's own default, 1.732 m.
+const RIDGE_DEFAULT_MM: f64 = 1732.0;
+
 /// Which control of a roof: its slope, or its ridge height.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum RoofGrip {
@@ -113,7 +116,7 @@ impl Curva {
             .values
             .get("ridge_height")
             .and_then(Value::as_f64)
-            .map_or(0.0, |metres| metres * 1000.0);
+            .map_or(RIDGE_DEFAULT_MM, |metres| metres * 1000.0);
         if ui.input(|i| i.key_pressed(egui::Key::Escape))
             && self
                 .frames
