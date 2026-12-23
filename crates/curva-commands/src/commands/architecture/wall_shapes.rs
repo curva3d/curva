@@ -56,10 +56,18 @@ impl Recipe for WallRectangle {
             cx.values.first().and_then(Value::point),
             cx.values.get(1).and_then(Value::point),
         ) else {
-            return Ok(Made::default());
+            return if cx.previewing {
+                Ok(Made::default())
+            } else {
+                Err(Message::new("error.rectangle.corners"))
+            };
         };
         let Some(run) = rectangle(a, b) else {
-            return Ok(Made::default());
+            return if cx.previewing {
+                Ok(Made::default())
+            } else {
+                Err(Message::new("error.rectangle.flat"))
+            };
         };
         walls_made(cx, vec![run])
     }
@@ -144,7 +152,11 @@ impl Recipe for WallFromCurves {
         }
         if runs.is_empty() {
             return if objects(cx, 0).is_empty() {
-                Ok(Made::default())
+                if cx.previewing {
+                    Ok(Made::default())
+                } else {
+                    Err(Message::new("error.wallfromcurves.pick"))
+                }
             } else {
                 Err(Message::new("error.wallfromcurves.straight"))
             };
@@ -247,5 +259,40 @@ mod tests {
         doc.select(&[arc]);
         run(&mut doc, &["wallfromcurves", ""]);
         assert_eq!(walls(&doc), 0);
+    }
+}
+
+#[cfg(test)]
+mod honesty_tests {
+    use crate::commands::run;
+    use curva_document::Document;
+
+    #[test]
+    fn corners_on_one_line_make_no_rectangle_and_say_so() {
+        let mut doc = Document::default();
+        let processor = run(&mut doc, &["wallrectangle", "0,0", "4000,0", ""]);
+        assert!(
+            processor
+                .log()
+                .iter()
+                .any(|l| l.contains("lie on one line")),
+            "{:?}",
+            processor.log()
+        );
+        assert!(doc.state().objects.is_empty(), "the model stays as it was");
+    }
+
+    #[test]
+    fn wall_from_curves_with_nothing_picked_says_what_to_pick() {
+        let mut doc = Document::default();
+        let processor = run(&mut doc, &["wallfromcurves", ""]);
+        assert!(
+            processor
+                .log()
+                .iter()
+                .any(|l| l.contains("Pick the lines or polylines")),
+            "{:?}",
+            processor.log()
+        );
     }
 }

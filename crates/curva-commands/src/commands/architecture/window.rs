@@ -77,6 +77,7 @@ impl Recipe for Window {
                 ..Made::default()
             });
         }
+        super::door::check_opening(cx, &host, WINDOW_TYPE, &size)?;
         let mut window = OpoObject::new(WINDOW_TYPE).hosted(host);
         window.values = size.values();
         Ok(Made {
@@ -238,5 +239,42 @@ mod tests {
             1,
             "the preview changed the model"
         );
+    }
+}
+
+#[cfg(test)]
+mod opening_tests {
+    use crate::commands::run;
+    use curva_document::Document;
+
+    /// A wall 5000 long, along x, and a door in it at 2000.
+    fn wall_with_door() -> Document {
+        let mut doc = Document::default();
+        run(&mut doc, &["wall", "0,0", "5000,0", ""]);
+        run(&mut doc, &["door", "2000,300"]);
+        doc
+    }
+
+    #[test]
+    fn a_window_over_a_door_is_allowed() {
+        let mut doc = wall_with_door();
+        // The door's head is at 2100; a window whose sill is 2100 only touches it.
+        run(&mut doc, &["window", "sill", "2100", "2000,300"]);
+        assert_eq!(doc.state().objects.len(), 3, "wall, door and window");
+    }
+
+    #[test]
+    fn a_window_overlapping_a_door_is_refused() {
+        let mut doc = wall_with_door();
+        let processor = run(&mut doc, &["window", "2000,300"]);
+        assert!(
+            processor
+                .log()
+                .iter()
+                .any(|l| l.contains("already in that place")),
+            "{:?}",
+            processor.log()
+        );
+        assert_eq!(doc.state().objects.len(), 2, "the model stays as it was");
     }
 }

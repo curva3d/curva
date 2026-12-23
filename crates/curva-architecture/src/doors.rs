@@ -608,3 +608,77 @@ pub fn doors_not_fitting(
         })
         .collect()
 }
+
+/// The nominal width, height and sill of a door or window in millimetres, as the command makes
+/// them when no option changes them (a door's sill is the floor; a window's is 900).
+const DOOR_NOMINAL_MM: [f64; 3] = [900.0, 2100.0, 0.0];
+const WINDOW_NOMINAL_MM: [f64; 3] = [1200.0, 1350.0, 900.0];
+
+/// Why an opening cannot go where it is asked for on its wall.
+#[derive(Debug, PartialEq, Eq)]
+pub enum OpeningFault {
+    /// Wider than the wall's path, so it would stand out past its ends.
+    TooWide,
+    /// Overlapping a door or window that is already in the wall, along the wall and in height.
+    /// Touching edges do not overlap: a window may sit over a door, and two may sit side by side.
+    Clash,
+}
+
+/// The width, sill and head (sill plus height) of an opening of `opo_type` and `size`, in
+/// millimetres, with the type's nominal values where `size` gives none.
+fn span_mm(opo_type: &str, size: &DoorSize) -> (f64, f64, f64) {
+    let nominal = if opo_type == WINDOW_TYPE {
+        WINDOW_NOMINAL_MM
+    } else {
+        DOOR_NOMINAL_MM
+    };
+    let sill = match size.kind {
+        Kind::Window(window) => window.sill.unwrap_or(nominal[2]),
+        Kind::Door => nominal[2],
+    };
+    let width = size.width.unwrap_or(nominal[0]);
+    let height = size.height.unwrap_or(nominal[1]);
+    (width, sill, sill + height)
+}
+
+/// The fault, if any, of an opening of `opo_type` and `size` at `distance` along `wall`. The
+/// distance and the plan are in the model's unit, and `unit` is the model's millimetres. An
+/// opening that fits along its wall and overlaps no door or window in both plan and height has
+/// no fault.
+#[must_use]
+pub fn opening_fault(
+    doc: &curva_document::Document,
+    wall: u64,
+    distance: f64,
+    opo_type: &str,
+    size: &DoorSize,
+    unit: f64,
+) -> Option<OpeningFault> {
+    let (width, sill, head) = span_mm(opo_type, size);
+    let length: f64 = doc
+        .opo_object(wall)
+        .and_then(|w| w.inputs.get(curva_document::opo::PATH))
+        .map_or(0.0, |path| {
+            path.windows(2)
+                .map(|w| (w[1][0] - w[0][0]).hypot(w[1][1] - w[0][1]))
+                .sum()
+        });
+    if width / unit > length + FIT_TOLERANCE {
+        return Some(OpeningFault::TooWide);
+    }
+    let clash = doc.hosted_by(wall).into_iter().any(|id| {
+        let Some(object) = doc.opo_object(id) else {
+            return false;
+        };
+        let Some(host) = object.host else {
+            return false;
+        };
+        let other = DoorSize::of(&object.opo_type, &object.values);
+        let (other_width, other_sill, other_head) = span_mm(&object.opo_type, &other);
+        let along =
+            (distance - host.distance).abs() < (width + other_width) / 2.0 / unit - FIT_TOLERANCE;
+        let up = sill < other_head - FIT_TOLERANCE && other_sill < head - FIT_TOLERANCE;
+        along && up
+    });
+    clash.then_some(OpeningFault::Clash)
+}

@@ -10,7 +10,7 @@
 use crate::Message;
 use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef, Value};
 use curva_architecture::builder::{WallPick, door_preview, wall_near};
-use curva_architecture::doors::{DOOR_TYPE, DoorSize};
+use curva_architecture::doors::{DOOR_TYPE, DoorSize, OpeningFault, opening_fault};
 use curva_document::Shape;
 use curva_document::opo::{Host, OpoObject, PATH};
 use curva_kernel::Point;
@@ -68,6 +68,7 @@ impl Recipe for Door {
                 ..Made::default()
             });
         }
+        check_opening(cx, &host, DOOR_TYPE, &size)?;
         let mut door = OpoObject::new(DOOR_TYPE).hosted(host);
         door.values = size.values();
         Ok(Made {
@@ -136,6 +137,22 @@ fn wall_length(cx: &Context<'_>, wall: u64) -> Option<f64> {
     )
 }
 
+/// Refuses an opening the wall cannot take: wider than the wall, or overlapping a door or window
+/// already there along the wall and in height.
+pub(super) fn check_opening(
+    cx: &Context<'_>,
+    host: &Host,
+    opo_type: &str,
+    size: &DoorSize,
+) -> Result<(), Message> {
+    let unit = cx.doc.state().unit.millimetres();
+    match opening_fault(cx.doc, host.wall, host.distance, opo_type, size, unit) {
+        None => Ok(()),
+        Some(OpeningFault::TooWide) => Err(Message::new("error.opening.too_wide")),
+        Some(OpeningFault::Clash) => Err(Message::new("error.opening.clash")),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use crate::commands::run;
@@ -155,6 +172,39 @@ mod tests {
             .iter()
             .find_map(|o| doc.opo_object(o.id).and_then(|x| x.host))
             .expect("a door in a wall")
+    }
+
+    #[test]
+    fn a_door_on_top_of_another_is_refused_and_the_model_stays() {
+        let mut doc = with_wall();
+        run(&mut doc, &["door", "2000,300"]);
+        let before = doc.state().objects.len();
+        let processor = run(&mut doc, &["door", "2100,300"]);
+        assert!(
+            processor
+                .log()
+                .iter()
+                .any(|l| l.contains("already in that place")),
+            "{:?}",
+            processor.log()
+        );
+        assert_eq!(doc.state().objects.len(), before, "no second door");
+    }
+
+    #[test]
+    fn a_door_wider_than_its_wall_is_refused() {
+        let mut doc = Document::default();
+        run(&mut doc, &["wall", "0,0", "800,0", ""]);
+        let processor = run(&mut doc, &["door", "400,300"]);
+        assert!(
+            processor
+                .log()
+                .iter()
+                .any(|l| l.contains("wider than its wall")),
+            "{:?}",
+            processor.log()
+        );
+        assert_eq!(doc.state().objects.len(), 1, "only the wall");
     }
 
     #[test]
@@ -234,5 +284,21 @@ mod tests {
         run(&mut doc, &["door", "2000,300"]);
         let door = doc.state().objects.last().unwrap().id;
         assert!(doc.opo_object(door).unwrap().values.is_empty());
+    }
+}
+
+#[cfg(test)]
+mod opening_tests {
+    use crate::commands::run;
+    use curva_document::Document;
+
+    #[test]
+    fn doors_side_by_side_that_only_touch_are_allowed() {
+        let mut doc = Document::default();
+        run(&mut doc, &["wall", "0,0", "5000,0", ""]);
+        run(&mut doc, &["door", "2000,300"]);
+        // Both are 900 wide: the second starts where the first ends.
+        run(&mut doc, &["door", "2900,300"]);
+        assert_eq!(doc.state().objects.len(), 3, "wall and both doors");
     }
 }
