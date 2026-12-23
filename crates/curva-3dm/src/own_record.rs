@@ -24,6 +24,10 @@ const OVERHEAD: usize = 4 + 4 + 8 + 4 + 4;
 const PIECE: usize = 120;
 /// The name every piece's key starts with.
 const KEY: &str = "curva.record.";
+/// The name every piece of a record on the document starts with.
+pub const PIECE_KEY: &str = KEY;
+/// The tag that starts a levels record's body.
+const LEVELS_TAG: &[u8] = b"levels:";
 
 /// What a record holds, once read.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -282,24 +286,6 @@ mod tests {
             None
         );
     }
-
-    #[test]
-    fn fields_keep_their_order_and_the_tags_an_older_build_does_not_know() {
-        let fields = vec![
-            (1u8, b"level".to_vec()),
-            (200u8, vec![7, 8, 9]),
-            (2u8, Vec::new()),
-        ];
-        let body = fields_encode(&fields);
-        assert_eq!(fields_decode(&body), Some(fields));
-    }
-
-    #[test]
-    fn a_cut_short_field_is_refused_not_read() {
-        let body = fields_encode(&[(1u8, b"level".to_vec())]);
-        assert_eq!(fields_decode(&body[..body.len() - 1]), None);
-        assert_eq!(fields_decode(&body[..3]), None);
-    }
 }
 
 /// A record's body for an object: the points the object had when it was saved (what the matching
@@ -357,5 +343,43 @@ mod shape_tests {
         let body = shape_body(&[[1.0, 2.0, 3.0]], b"");
         assert_eq!(read_shape_body(&body[..10]), None);
         assert_eq!(read_shape_body(&[]), None);
+    }
+}
+
+/// The body of a levels record: the levels as JSON, after a tag that says what they are.
+#[must_use]
+pub fn levels_body(levels: &curva_document::levels::Levels) -> Vec<u8> {
+    let mut out = LEVELS_TAG.to_vec();
+    out.extend(serde_json::to_vec(levels).unwrap_or_default());
+    out
+}
+
+/// The levels a body made by `levels_body` holds, or `None` for another body or damaged JSON.
+#[must_use]
+pub fn levels_from_body(body: &[u8]) -> Option<curva_document::levels::Levels> {
+    let json = body.strip_prefix(LEVELS_TAG)?;
+    serde_json::from_slice(json).ok()
+}
+
+#[cfg(test)]
+mod fields_tests {
+    use super::*;
+
+    #[test]
+    fn fields_keep_their_order_and_the_tags_an_older_build_does_not_know() {
+        let fields = vec![
+            (1u8, b"level".to_vec()),
+            (200u8, vec![7, 8, 9]),
+            (2u8, Vec::new()),
+        ];
+        let body = fields_encode(&fields);
+        assert_eq!(fields_decode(&body), Some(fields));
+    }
+
+    #[test]
+    fn a_cut_short_field_is_refused_not_read() {
+        let body = fields_encode(&[(1u8, b"level".to_vec())]);
+        assert_eq!(fields_decode(&body[..body.len() - 1]), None);
+        assert_eq!(fields_decode(&body[..3]), None);
     }
 }
