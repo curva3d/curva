@@ -10,6 +10,7 @@ use eframe::egui::{self, Color32, Pos2, Stroke, epaint};
 
 mod architecture;
 mod curves;
+mod documentation;
 mod editing;
 mod files;
 pub(crate) mod houses;
@@ -27,8 +28,6 @@ mod views;
 
 /// The box every icon is drawn in, in Serpentine3D's units.
 const BOX: f32 = 22.0;
-/// Serpentine3D's red, for what a command takes away.
-const RED: Color32 = Color32::from_rgb(0xc9, 0x5f, 0x5f);
 
 type P = (f32, f32);
 
@@ -62,10 +61,6 @@ impl Pen<'_> {
 
     fn stroke(&self) -> Stroke {
         self.width(1.7)
-    }
-
-    fn accent(&self) -> Stroke {
-        Stroke::new(1.7 * self.scale(), theme::ACCENT)
     }
 
     fn add(&self, shape: egui::Shape) {
@@ -168,7 +163,10 @@ impl Pen<'_> {
     }
 
     fn ellipse(&self, frame: (f32, f32, f32, f32)) {
-        self.path(&self.arc_points(frame, 0.0, 360.0), true);
+        // Without the last point, which is the first again: two in one place draw a stray spike.
+        let mut around = self.arc_points(frame, 0.0, 360.0);
+        around.pop();
+        self.path(&around, true);
     }
 
     fn arc(&self, frame: (f32, f32, f32, f32), start: f32, span: f32) {
@@ -183,7 +181,7 @@ impl Pen<'_> {
         self.add(egui::Shape::circle_filled(
             self.at((x, y)),
             1.6 * self.scale(),
-            theme::ACCENT,
+            self.ink,
         ));
     }
 
@@ -215,7 +213,7 @@ impl Pen<'_> {
 
     /// The accent X that Join and Explode share.
     fn gold_x(&self, arm: f32, width: f32) {
-        let stroke = Stroke::new(width * self.scale(), theme::ACCENT);
+        let stroke = Stroke::new(width * self.scale(), self.ink);
         self.line_in((11.0 - arm, 11.0 - arm), (11.0 + arm, 11.0 + arm), stroke);
         self.line_in((11.0 + arm, 11.0 - arm), (11.0 - arm, 11.0 + arm), stroke);
     }
@@ -254,7 +252,7 @@ impl Pen<'_> {
             self.add(egui::Shape::circle_filled(
                 self.at((11.0, 11.0)),
                 2.6 * self.scale(),
-                theme::ACCENT,
+                self.ink,
             ));
         } else {
             for (a, b) in [
@@ -321,12 +319,17 @@ pub fn has(name: &str) -> bool {
 /// The drawing is measured first and moved so its ink is centred in `rect`, whatever part of the
 /// box the icon was drawn in.
 pub fn paint(painter: &egui::Painter, rect: egui::Rect, name: &str) -> bool {
+    paint_in(painter, rect, name, theme::current().text)
+}
+
+/// [`paint`] in `ink`, as on the filled button of the tool in use.
+pub fn paint_in(painter: &egui::Painter, rect: egui::Rect, name: &str, ink: Color32) -> bool {
     let shift = ink_shift(rect, name);
     draw(
         &Pen {
             painter: Some(painter),
             rect,
-            ink: theme::current().text,
+            ink,
             seen: None,
             shift,
         },
@@ -397,6 +400,7 @@ fn draw(pen: &Pen<'_>, name: &str) -> bool {
         measuring::measuring_2,
         files::files,
         architecture::architecture,
+        documentation::documentation,
         views::views_1,
         views::views_2,
     ];
@@ -423,9 +427,13 @@ mod tests {
 
     #[test]
     fn every_command_has_an_icon() {
-        for def in &curva_commands::commands::COMMANDS {
-            assert!(super::has(def.name), "{} has no icon", def.name);
-        }
+        // Every command without an icon, in one failure, so the list is complete.
+        let missing: Vec<&str> = curva_commands::commands::COMMANDS
+            .iter()
+            .map(|def| def.name)
+            .filter(|name| !super::has(name))
+            .collect();
+        assert!(missing.is_empty(), "commands with no icon: {missing:?}");
     }
 
     /// The owner's rule: every icon's ink sits in the middle of its button, across and down

@@ -147,6 +147,10 @@ pub enum Edit {
     CopyOutOfGroups(Vec<u64>),
     /// Selects these objects, and only these.
     Select(Vec<u64>),
+    /// Selects the pieces an object was split into, and only those: the objects the command adds
+    /// and those it changes in place. Rhino 8 leaves the pieces of SplitDisjointMesh and Explode
+    /// selected (curva3d/curva#869).
+    SelectPieces,
     /// Shows these hidden objects (ShowSelected); others are left as they are.
     Show(Vec<u64>),
     /// Sets these objects' own section style, or clears it so they take their layer's; for a
@@ -158,6 +162,11 @@ pub enum Edit {
     Purge(curva_document::PurgeWhat),
     /// Sets a wall's path, as WallSetPath does; the wall rebuilds from it.
     WallPath(u64, Vec<curva_kernel::Point>),
+    /// Puts the objects just made on the layer at this path, made if there is none (for
+    /// VisualARQ's Sections layer).
+    LayerNew(String),
+    /// Sets this user text on the objects just made.
+    UserTextNew(String, String),
 }
 
 /// A new object made from an existing one, such as an offset.
@@ -445,4 +454,19 @@ pub trait Recipe: Default + 'static {
     /// # Errors
     /// A message saying why nothing can be made from these answers.
     fn make(&self, cx: &Context<'_>) -> Result<Made, Message>;
+
+    /// The same work as [`Recipe::make`], for a slow recipe to run on its own thread against a
+    /// copy of the model (see [`Background`]). The copy is checked against the model when the
+    /// result comes back: a result is only put in if the model has not changed since. `None`, the
+    /// default, keeps the work on the main thread.
+    fn background(&self, _cx: &Context<'_>) -> Option<Background> {
+        None
+    }
 }
+
+/// Work a recipe's `make` for a copy of the model, on its own thread. It gets the context built
+/// from the copy, with the answers, and must not depend on anything else. It gets a check for
+/// whether the work was stopped (Escape), to end early between its steps; a stopped result is
+/// dropped anyway, so it may simply finish.
+pub type Background =
+    Box<dyn FnOnce(&Context<'_>, &dyn Fn() -> bool) -> Result<Made, Message> + Send>;

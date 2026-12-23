@@ -4,13 +4,14 @@
 use super::*;
 
 /// The built-in styles' names, in the order they are listed.
-pub const BUILT_IN: [&str; 6] = [
+pub const BUILT_IN: [&str; 7] = [
     "Wireframe",
     "Shaded",
     "Ghosted",
     "Hidden",
     "Technical",
     "Massing",
+    "Paper",
 ];
 
 /// The sky of the Massing style (#551): light blue at the top to grey at the bottom.
@@ -235,6 +236,7 @@ impl ViewStyle {
             "Hidden" => Self::hidden(),
             "Technical" => Self::technical(),
             "Massing" => Self::massing(),
+            "Paper" => Self::paper(),
             _ => return None,
         })
     }
@@ -342,6 +344,20 @@ impl ViewStyle {
         style.nurbs.faces.colour = ColourFrom::One(Colour::WHITE);
         ink(&mut style);
         style.outlines.width = 0.75;
+        style
+    }
+
+    /// A model or drawing as printed on paper or PDF: a white background, white faces lit as
+    /// Massing's are but with no shadows, black ink for every line and outline, and no grid.
+    #[must_use]
+    pub fn paper() -> Self {
+        let mut style = Self::massing();
+        style.name = "Paper".into();
+        style.shadows.shown = false;
+        style.background.fill = Fill::OneColour;
+        style.background.top = Colour::WHITE;
+        style.background.bottom = Colour::WHITE;
+        style.grid.shown = false;
         style
     }
 }

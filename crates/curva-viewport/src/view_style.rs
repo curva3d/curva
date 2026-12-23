@@ -4,7 +4,7 @@
 
 use crate::{EDGE_ON_FACES_COLOUR, FaceKind, LineTable};
 use curva_document::style::{
-    ColourFrom, Engine, FacedKind, OcclusionLight, OutlineChoice, ShadowEdge, VectorFaces,
+    ColourFrom, Engine, FacedKind, Fill, OcclusionLight, OutlineChoice, ShadowEdge, VectorFaces,
     ViewStyle,
 };
 
@@ -25,6 +25,11 @@ pub struct Style {
     pub outlines: OutlineLook,
     /// Whether the lines surfaces hide are drawn too, dotted, as Rhino 8's Technical mode does.
     pub hidden_lines: bool,
+    /// The one colour the background fills with, when the style has one (Paper's white), so a
+    /// picture draws on it; `None` keeps the picture's own background.
+    pub backdrop: Option<[u8; 3]>,
+    /// Whether the grid is drawn, as the style's grid switch says (Paper's is off).
+    pub grid: bool,
     /// Whether the view's sun casts shadows, whatever the faces are lit by (the Shadows layer,
     /// spec `views-and-styles.md` §2.1). Unlike Rhino 8's Shaded mode, whose default light from
     /// the viewer casts them, by the spec.
@@ -242,6 +247,11 @@ impl Style {
                 }),
             },
             hidden_lines: view.hidden_lines.shown,
+            backdrop: match view.background.fill {
+                Fill::OneColour | Fill::Paper => Some(view.background.top.0),
+                Fill::Theme | Fill::Gradient => None,
+            },
+            grid: view.grid.shown,
             shadows: view.shadows.shown,
             shadow_tone: ShadowTone {
                 strength: view.shadows.strength.clamp(0.0, 1.0),

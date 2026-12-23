@@ -12,7 +12,7 @@ tilted 35°).
   #E0603F, and the colour also runs along the loop. A fine film grain (3.5%) gives it a matte,
   soft-touch surface. There is a **black** version for light backgrounds and a **white** one for dark
   backgrounds, both lit by the light alone.
-- **App icon:** the mark alone, with no tile behind it, floating on a soft shadow. The 16 to 48 px
+- **App icon:** the mark alone, with no tile or background behind it (confirmed 21 December 2026: no tile or background anywhere), floating on a soft shadow. The 16 to 48 px
   sizes are drawn without grain so they stay crisp.
 - **Orange is now in the logo**, "for now" in the owner's words. It is still the interface accent;
   the rules for orange in brand material (underlines, highlights, short rules) are unchanged.

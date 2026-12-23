@@ -8,7 +8,7 @@
 //!
 //! The checks are lists of [`Step`]s in `checks.rs`, one per name: `layouts` (the floating Layouts
 //! panel's close cross and hide V, each in two timings), `typing`, `options`, `escape`, `previews`,
-//! `snapping`, `clipboard`, `print` and `plan-print`.
+//! `snapping`, `clipboard`, `print`, `plan-hatch` and `plan-print`.
 //!
 //! Not covered here: input Curva takes from the operating system rather than from egui (the window's
 //! own frame and buttons, shortcuts the system handles first). Nothing writes the Windows clipboard:
@@ -36,6 +36,17 @@ pub(crate) fn file_in_folder(name: &str) -> Option<std::path::PathBuf> {
 /// Whether a check is running (see [`RECORDING`]).
 pub(crate) fn recording() -> bool {
     RECORDING.load(Ordering::Relaxed)
+}
+
+/// Keeps where `what`, a kind of thing and its name, was drawn, for a running check to click it.
+pub(crate) fn note_spot(ctx: &egui::Context, what: (&'static str, &'static str), rect: egui::Rect) {
+    if recording() {
+        ctx.data_mut(|data| data.insert_temp(spot_id(what), rect));
+    }
+}
+
+fn spot_id(what: (&'static str, &'static str)) -> egui::Id {
+    egui::Id::unique(("ui-checks-spot", what))
 }
 
 /// Frames a state settles for (panels slide in, the scene draws) before a check looks at it.
@@ -81,6 +92,10 @@ pub(crate) enum Spot {
     Model(usize, [f64; 3]),
     /// An option chip in the command line, by the answer it gives.
     Option(&'static str),
+    /// So far, in points right and down, from the middle of something noted with [`note_spot`]:
+    /// a part of the row along the top ("top"), a command on the bar ("bar") or in its sheet
+    /// ("sheet"), or a group's dots ("dots").
+    Noted(&'static str, &'static str, f32, f32),
     /// A button of the floating Layouts panel's title row.
     Layouts(Target),
     /// The title row of a panel, on its left, where a drag moves the panel.
@@ -125,6 +140,8 @@ pub(crate) enum Step {
     Escape,
     /// Clicks a spot with the primary button. `true` releases in the frame the press is in.
     Click(Spot, bool),
+    /// Clicks a spot with the secondary button.
+    RightClick(Spot),
     /// Drags from one spot to another with a button held.
     Drag(Spot, Spot, egui::PointerButton),
     /// Moves the pointer onto a spot and rests it there, so it is aimed and drawn.
@@ -409,6 +426,9 @@ impl Curva {
                     data.get_temp::<egui::Rect>(egui::Id::unique(("ui-checks-option", name)))
                 })
                 .map(|rect| rect.center()),
+            Spot::Noted(kind, name, right, down) => ctx
+                .data(|data| data.get_temp::<egui::Rect>(spot_id((kind, name))))
+                .map(|rect| rect.center() + egui::vec2(right, down)),
             Spot::Layouts(target) => {
                 let (hide, close) =
                     panels::title_row::title_button_centres(self.layouts_title_row()?);
@@ -500,6 +520,7 @@ impl Curva {
                 run.wait = 3;
                 false
             }
+            Step::RightClick(spot) => self.right_click_step(&ctx, run, spot),
             Step::Click(spot, same_frame) => self.click_step(&ctx, run, spot, same_frame),
             Step::Drag(from, to, button) => self.drag_step(&ctx, run, from, to, button),
             Step::Hover(spot) => self.hover_step(&ctx, run, spot),
@@ -575,6 +596,25 @@ impl Curva {
                 true
             }
         }
+    }
+
+    fn right_click_step(&mut self, ctx: &egui::Context, run: &mut UiChecks, spot: Spot) -> bool {
+        let Some(at) = self.resolve(ctx, spot) else {
+            run.report(
+                true,
+                "right-click",
+                Err(format!("{spot:?} is not on screen")),
+            );
+            return true;
+        };
+        let button = egui::PointerButton::Secondary;
+        run.timed.extend([
+            (0, egui::Event::PointerMoved(at)),
+            (HOVER, pointer_button(at, button, true)),
+            (HOVER + 1, pointer_button(at, button, false)),
+        ]);
+        run.wait = HOVER + 1 + AFTER;
+        false
     }
 
     /// A drag from one spot to another, with the button held.

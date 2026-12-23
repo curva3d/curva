@@ -70,6 +70,7 @@ switch to it, delete Curva's code and the row, and say so in the release notes. 
 | mesh-self-intersect | `curva-mesh/src/mesh_self_intersect.rs` (`Mesh::self_intersections`) | MeshSelfIntersect | manifold-rust says whether a mesh self-intersects (`has_self_intersections`) and tests one triangle pair (`robust::tri_tri::tri_tri_intersect`); it gives no list of cuts, so the pairing, the shared-edge rule and the chaining are Curva's | manifold-rust 0.19.2 |
 | match-mesh-edges | `curva-mesh/src/mesh_match_edges.rs` (`Mesh::with_edges_matched_across`) | MatchMeshEdge | none found in the libraries Curva uses; rachet is not done (see the module notes) | none |
 | split-mesh-with-curve | `curva-mesh/src/mesh_split_curve.rs` (`Mesh::split_with_polyline`) | SplitMeshWithCurve | the split of each quad along its shorter diagonal (the first to third corner when equal) before the cut is as Rhino measured on 13 December 2026; the crossings, the cut of each face, the triangles (ear clipping) and the grouping into pieces are Curva's; Rhino moves a cut's ends that lie outside the mesh to the nearest boundary point, which Curva does too (cases B, D and E, 13 December 2026) | none (no library) |
+| extrude-mesh-faces | `curva-mesh/src/mesh_extrude.rs` (`Mesh::extruded_faces`) | ExtrudeMesh (translation only) | none: manifold-rust's `extrude` makes solids from 2-D cross-sections, not from a mesh's faces; the walls (one quad per boundary edge of the selection) are Curva's | manifold-rust 0.19.2 |
 
 ## Patched copies of libraries
 

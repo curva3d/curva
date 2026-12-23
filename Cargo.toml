@@ -4,7 +4,7 @@ exclude = ["crates/curva-mesh/vendor"] # patched copies of libraries, linted by 
 resolver = "3"
 
 [workspace.package]
-version = "0.1.9"
+version = "0.2.0"
 edition = "2024"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/curva3d/curva"
@@ -16,3 +16,15 @@ missing_docs = "deny"
 
 [workspace.lints.clippy]
 all = { level = "deny", priority = -1 }
+
+# The `ci` profile runs the tests in GitHub's checks (.github/workflows/checks.yml). It is a dev
+# build like the default one, so every assertion and overflow check stays on, but the other
+# crates it depends on (solidcore, manifold, Bevy) are optimised. A solid or mesh operation in a
+# test then takes a fraction of the time, which made the macOS tests take 10 minutes. Curva's own
+# crates stay unoptimised, as in the default build, so a test that reads Curva's code runs as it
+# did. Local builds use the default profile and are unchanged.
+[profile.ci]
+inherits = "dev"
+
+[profile.ci.package."*"]
+opt-level = 2

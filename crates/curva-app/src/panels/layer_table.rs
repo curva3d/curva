@@ -1,7 +1,7 @@
 //! The Layers panel's table: a header row whose dividers size each column, then a row for
 //! each layer (spec `feedback-0.4.2.md` §6).
 
-use super::layers::{ARROW, DETAIL_COLUMN, GRIP, INDENT, tree_rows};
+use super::layers::tree_rows;
 use crate::*;
 
 /// The words of the header, one for each column.
@@ -47,7 +47,7 @@ impl Table {
     /// The detail column's cell in the row at `rect`. It comes first, so it shows however
     /// narrow the panel is.
     fn detail_cell(&self, rect: egui::Rect) -> egui::Rect {
-        egui::Rect::from_min_size(rect.min, egui::vec2(DETAIL_COLUMN, self.row))
+        egui::Rect::from_min_size(rect.min, egui::vec2(ui_kit::LAYER_DETAIL_COLUMN, self.row))
     }
 
     /// Lays out `add` in column `index` of the row at `rect`, clipped to its cell, and notes how
@@ -80,7 +80,7 @@ struct Listed<'a> {
 
 impl Listed<'_> {
     fn indent(&self) -> f32 {
-        INDENT * self.depth as f32
+        ui_kit::LAYER_INDENT * self.depth as f32
     }
 }
 
@@ -211,7 +211,7 @@ impl Curva {
                 .map(|(_, d)| (frame, d.hidden_layers.clone()))
         });
         let extra = if in_detail.is_some() {
-            DETAIL_COLUMN + gap
+            ui_kit::LAYER_DETAIL_COLUMN + gap
         } else {
             0.0
         };
@@ -257,7 +257,11 @@ impl Curva {
         for (index, key) in HEADINGS.iter().enumerate() {
             let rect = table.cell(header, index);
             // "Name" starts where the rows' grips do, past the room kept for the triangle.
-            let inset = if index == 0 { ARROW + 2.0 } else { 0.0 };
+            let inset = if index == 0 {
+                ui_kit::LAYER_ARROW + 2.0
+            } else {
+                0.0
+            };
             let at = rect.left_center() + egui::vec2(inset, 0.0);
             ui_kit::header_text(ui, at, self.text.render(&Message::new(key)));
             let (r, f) = column_divider(ui, table, rect, index, last_widest);
@@ -286,7 +290,7 @@ impl Curva {
         // The Name column fits the longest name, not the room its field was given.
         let body = egui::TextStyle::Body.resolve(ui.style());
         let name_width = ui_kit::text_width(ui, &layer.name, &body);
-        let fit = name_width + 56.0 + listed.indent() + ARROW + GRIP;
+        let fit = name_width + 56.0 + listed.indent() + ui_kit::LAYER_ARROW + ui_kit::LAYER_GRIP;
         let (rect, row_response) =
             ui.allocate_exact_size(egui::vec2(table.total, table.row), egui::Sense::hover());
         if let Some(dragged) = row_response.dnd_release_payload::<u64>() {
@@ -352,7 +356,13 @@ impl Curva {
     /// room for it is kept on layers without sublayers too.
     fn sublayer_arrow(&mut self, ui: &mut egui::Ui, listed: &Listed<'_>, height: f32) {
         let layer = listed.layer;
-        let clicked = ui_kit::tree_arrow(ui, ARROW, height, layer.collapsed, listed.has_sublayers);
+        let clicked = ui_kit::tree_arrow(
+            ui,
+            ui_kit::LAYER_ARROW,
+            height,
+            layer.collapsed,
+            listed.has_sublayers,
+        );
         if clicked.clicked() && listed.has_sublayers {
             let (id, folded) = (layer.id, !layer.collapsed);
             self.doc.set_layer_collapsed(id, folded);
@@ -364,8 +374,8 @@ impl Curva {
         let handle_id = ui.scope_id().with(("layer drag", id));
         let drag_hint = self.text.render(&Message::new("ui.layer.drag"));
         ui.dnd_drag_source(handle_id, id, |ui| {
-            let hover = ui_kit::drag_grip(ui, GRIP, height);
-            hover.on_hover_text(drag_hint);
+            let hover = ui_kit::drag_grip(ui, ui_kit::LAYER_GRIP, height);
+            ui_kit::described(hover, || drag_hint.into());
         });
     }
 
