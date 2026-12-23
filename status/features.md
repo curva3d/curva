@@ -22,9 +22,15 @@ The owner approved building it in chat ("approved, lets go with your recomendati
 
 **Step 0, one place for each thing:** sizes in `ui_kit/sizes.rs`, times in `ui_kit/motion.rs`, every colour in `theme.rs`, the panels in `panels/list.rs`, the command bar in `command_bar.rs`. Tests fail when a size, a time or a colour is written anywhere else.
 
+**Step 1, the new colours:** lighter greys in the dark theme, whiter panels in the light one, and the 3D view runs to the window's edges behind the panels. Orange is only for the model and the tool in use: a chosen tab is a neutral wash, a switch that is on is filled, icons are one colour. A test checks that words reach a contrast of 4.5 on everything they are written on, in all four themes.
+
+**Step 2, floating panels:** 14 points between panels and round the window, controls 26 tall, and one rule for corners (`ui_kit::inside`: an inner radius is the outer one less the gap). Panels glide to their place and size (`ui_kit::glide`) and follow the pointer at once; the shadow deepens while one is dragged. A layout 0.2.0 saved as standard opens with the new sizes. A floating panel hides to the edge its own side is nearest to. Not yet: menus growing out of their button (they only fade), folders unrolling, and panels making room for a dragged one.
+
+**Step 3, the top row:** one row with the bare mark, the menus, the specialization's tabs (NURBS, Polygon, Modify and Publisher moved up from the command bar, which keeps their sub-tabs and buttons), the file's name over its folder with a dot for unsaved changes (a click offers Copy path and Open folder), Search, the assistant's icon, a menu of all five specializations with Urban, and Workspaces with Reset layout. What gives way in a narrow window is one function, `top_bar/places.rs`. Search uses the command line's matching and shows a command's keys. Checked by clicking through it: `--ui-checks <folder> --check top-row`. Not yet: the system's title bar stays until the test window has been tried on Windows; Mac menus (step 3b).
+
 **Learned:** `curva --ui-pictures <folder>` runs without a screen on Linux with `xvfb-run` and Mesa's software Vulkan (`mesa-vulkan-drivers`, `libxkbcommon-x11-0`), about six minutes for the 19 pictures, and gives the same pixels each time, so a tidy-up can be checked by comparing them.
 
-**Next:** step 1, the colours. Then a try of the window without a title bar on Windows, and a measure of smoothness with a large model.
+**Next:** step 3, the top row. Before it, a try of the window without a title bar on Windows (branch `check/window-without-title-bar`), and a measure of smoothness with a large model.
 
 ## Features stream — 15 December 2026 (new setup: the 14 December list, then #514 and #1178)
 
@@ -918,3 +924,5 @@ required check, and pull requests that touch no website files merge without it.
 - Still open: #1190 (4 to 7 second stalls on a large model), and panics in the DXF, STEP, IFC and 3dm readers.
 
 **Object memory on main's #912 design (check/object-loft-on-main):** a recipe is one record (maker, version, options as data, inputs in order); mirror, offset, mesh and loft are its makers, and a record of an unknown maker or a later version is kept as read and never made. A loft remembers its curves: a deleted curve becomes the loft's own copy; copying a loft with its curves links the copies, copying or pasting it alone gives it its own curves. Opening a file remakes nothing. Properties shows "Made from". Not done: the remaker hook for Revolve, Sweep and Extrude, and Mirror, Offset and Mesh moved onto it.
+
+**Background recipe runner (PR #1537, check/doc-snapshot):** a recipe can give its work as `Recipe::background`; it runs on its own thread against a snapshot of the model and its result is put in only if the model is unchanged, otherwise the command ends with `Step::Dropped` and says so. Escape leaves the model unchanged; the command bar shows a job after 0.5 s. OffsetSrf is the first user; the other slow recipes (MeshToNURB, SubD conversions) are next. Timing on 5,000 objects: 96 µs to take the copy, 160 µs to check it.

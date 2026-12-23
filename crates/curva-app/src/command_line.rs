@@ -35,6 +35,16 @@ fn another_text_box_has_keys(ctx: &egui::Context, command_line: egui::Id) -> boo
             .is_some_and(|f| f != command_line)
 }
 
+/// Whether a dialog is asking something: the keys are its own then, so the command line gives them
+/// up, and Return answers the dialog without also running a command.
+pub(crate) fn dialog_has_keys(ctx: &egui::Context, command_line: Option<egui::Id>) -> bool {
+    let asked = ctx.memory(|memory| memory.top_modal_layer().is_some());
+    if let Some(field) = command_line.filter(|_| asked) {
+        ctx.memory_mut(|memory| memory.surrender_focus(field));
+    }
+    asked
+}
+
 /// Whether Tab runs SubDDisplayToggle, as in Rhino 8: only with nothing typed and no command
 /// running, as Tab completes a command name being typed and has its own meaning inside a command.
 fn tab_toggles_subds(typed: &str, running: bool) -> bool {
@@ -83,7 +93,7 @@ impl Curva {
         if self.processor.is_running() {
             Vec::new()
         } else {
-            self.processor.completions(&self.typed)
+            top_bar::search::matches(&self.typed)
         }
     }
 
@@ -306,7 +316,7 @@ impl Curva {
             // A fixed id: the option chips above the prompt come and go, and an id made from the
             // widgets before the box would change with them, losing the focus and the keys typed
             // straight after Enter (#810).
-            let output = egui::TextEdit::singleline(&mut self.typed)
+            let output = ui_kit::field(&mut self.typed)
                 .id_salt("command line field")
                 .event_filter(COMMAND_KEYS)
                 .desired_width(f32::INFINITY)
@@ -373,6 +383,7 @@ impl Curva {
         }
         let keys = &self.settings.keys;
         let delete = !self.naming_layer
+            && !self.bar.search.open
             && ui.input(|input| {
                 keymap::pressed(input, &keymap::shortcuts_for(keys, Action::Delete))
             });
@@ -445,7 +456,7 @@ mod tests {
         let mut boxed = None;
         for _ in 0..2 {
             let output = ctx.run_ui(egui::RawInput::default(), |ui| {
-                let field = ui.add(egui::TextEdit::singleline(&mut angle));
+                let field = ui.add(ui_kit::field(&mut angle));
                 field.request_focus();
                 boxed = Some(field.id);
             });
@@ -457,6 +468,45 @@ mod tests {
             !another_text_box_has_keys(&ctx, boxed.unwrap()),
             "not when it is the command line"
         );
+    }
+
+    #[test]
+    fn return_answers_a_dialog_and_not_the_command_line_behind_it() {
+        let ctx = egui::Context::default();
+        let mut typed = String::new();
+        let mut frame = |asks: bool, keys: Vec<egui::Event>| {
+            let input = egui::RawInput {
+                events: keys,
+                ..Default::default()
+            };
+            let (mut has_keys, mut answer) = (false, None);
+            let output = ctx.run_ui(input, |ui| {
+                let command_line = egui::Id::NULL.with("command line");
+                has_keys = dialog_has_keys(ui.ctx(), Some(command_line));
+                let field = ui.add(egui::TextEdit::singleline(&mut typed).id(command_line));
+                if !has_keys {
+                    field.request_focus();
+                }
+                if asks {
+                    let choices = [ui_kit::main_choice("Save".to_owned())];
+                    answer = ui_kit::dialog(ui.ctx(), "asks", "Save?", &choices, |_| {});
+                }
+            });
+            output.drop_without_applying_deltas();
+            (has_keys, answer)
+        };
+        assert_eq!(frame(false, Vec::new()), (false, None));
+        frame(true, Vec::new());
+        let enter = egui::Event::Key {
+            key: egui::Key::Enter,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: egui::Modifiers::NONE,
+        };
+        assert_eq!(frame(true, vec![enter]), (true, Some(0)));
+        frame(false, Vec::new());
+        assert_eq!(frame(false, Vec::new()), (false, None), "it has them back");
     }
 
     #[test]
