@@ -253,3 +253,56 @@ mod folder_tests {
         assert!(opened.saved_view("Plan").unwrap().hidden_layers.is_some());
     }
 }
+
+#[cfg(test)]
+mod cut_tests {
+    use super::*;
+    use crate::export::export_document;
+    use crate::import::open;
+    use curva_document::clipping::{ClipView, ClippingPlane, SectionFill};
+    use curva_kernel::Curve;
+
+    #[test]
+    fn a_cut_survives_a_three_dm_round_trip() {
+        let mut doc = Document::default();
+        let frame = doc.add(
+            Curve::polyline(
+                vec![
+                    [0.0, 0.0, 0.0],
+                    [100.0, 0.0, 0.0],
+                    [100.0, 100.0, 0.0],
+                    [0.0, 100.0, 0.0],
+                ],
+                true,
+            )
+            .unwrap(),
+        );
+        doc.add_clipping_plane(ClippingPlane {
+            frame,
+            flipped: true,
+            views: vec![ClipView::Viewport(0)],
+            section: SectionFill::Solid([0.1, 0.2, 0.3]),
+            hatch: None,
+        });
+        let (model, _) = export_document(&doc, None);
+        let read_back = crate::read::read(&crate::write::write(&model)).unwrap();
+        let (opened, _) = open(&read_back);
+        let plane = opened
+            .state()
+            .clipping_planes
+            .first()
+            .expect("the cut comes back");
+        assert!(plane.flipped, "it keeps the other side");
+        assert_eq!(plane.views.len(), 1, "it still cuts one view");
+        assert!(
+            matches!(plane.section, SectionFill::Solid(c)
+                if c.iter().zip([0.1_f32, 0.2, 0.3]).all(|(a, b)| (a - b).abs() < 1e-6)),
+            "its fill: {:?}",
+            plane.section
+        );
+        assert!(
+            opened.state().object(plane.frame).is_some(),
+            "its frame is there"
+        );
+    }
+}

@@ -454,6 +454,7 @@ mod tests {
         assert!(doc.saved_view("Ground").is_none());
         assert!(doc.undo());
 
+        let level = doc.add_level("Level 1", 0.0).unwrap();
         // A camera move between view changes is kept: the rename goes back, the move stays.
         let (state, views) = (doc.state().clone(), doc.views_snapshot());
         assert!(doc.rename_view("Plan", "Plan two"));
@@ -461,7 +462,7 @@ mod tests {
         let plan_id = doc.saved_view("Plan two").unwrap().id;
         doc.state
             .view_viewpoints
-            .insert(plan_id, crate::viewpoints::Viewpoint::Level(0));
+            .insert(plan_id, crate::viewpoints::Viewpoint::Level(level));
         assert!(doc.undo());
         assert!(doc.saved_view("Plan").is_some(), "the rename is undone");
         assert!(
