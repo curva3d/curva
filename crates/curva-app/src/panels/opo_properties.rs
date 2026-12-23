@@ -155,7 +155,10 @@ impl Curva {
         self.roof_edge_row(ui, id, opo);
         self.roof_type_row(ui, id, opo);
         self.roof_overhang_row(ui, id, opo);
-        if opo.opo_type == WALL_TYPE || opo.opo_type == SLAB_TYPE {
+        if opo.opo_type == WALL_TYPE
+            || opo.opo_type == SLAB_TYPE
+            || opo.opo_type == curva_architecture::roofs::ROOF_TYPE
+        {
             self.wall_level(ui, id, opo);
         }
         self.member_insertion_row(ui, id, opo);

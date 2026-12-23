@@ -329,6 +329,26 @@ mod tests {
         assert!(roofs(&doc).is_empty());
     }
 
+    #[test]
+    fn a_roof_is_drawn_on_the_current_level_and_moves_with_it() {
+        let mut doc = Document::default();
+        let ground = doc.add_level("Ground floor", 0.0).expect("a level");
+        let first = doc.add_level("First floor", 3000.0).expect("a level");
+        doc.set_current_level(first);
+        run(
+            &mut doc,
+            &["roof", "0,0", "6000,0", "6000,4000", "0,4000", ""],
+        );
+        let roof = roofs(&doc).remove(0);
+        assert_eq!(roof.level.map(|l| l.id), Some(first));
+        assert_eq!(roof.inputs["boundary"][0][2], 3000.0);
+        doc.set_level_elevation(first, 3500.0);
+        assert_eq!(roofs(&doc)[0].inputs["boundary"][0][2], 3500.0);
+        let id = doc.state().objects.last().expect("the roof").id;
+        assert!(doc.put_on_level(id, Some(ground)));
+        assert_eq!(roofs(&doc)[0].inputs["boundary"][0][2], 0.0);
+    }
+
     fn roofs(doc: &Document) -> Vec<OpoObject> {
         doc.state()
             .objects
