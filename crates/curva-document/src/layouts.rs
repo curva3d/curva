@@ -465,6 +465,125 @@ impl Document {
             self.select(&[]);
         }
     }
+
+    /// Puts each detail's frame on the sheet the detail is on, for files that kept frames as
+    /// model objects. A frame already on a sheet is left as it is; a detail whose frame is missing
+    /// is skipped; a rectangle no detail points at, such as one left by a deleted detail, is left
+    /// alone, since it is drawn geometry the user made. Returns how many frames were moved.
+    pub fn put_frames_on_their_sheets(&mut self) -> usize {
+        let pairs: Vec<(u64, u64)> = self
+            .state
+            .layouts
+            .iter()
+            .flat_map(|layout| layout.details.iter().map(move |d| (layout.id, d.frame)))
+            .collect();
+        let mut moved = 0;
+        for (sheet, frame) in pairs {
+            if let Some(object) = self
+                .state
+                .objects
+                .iter_mut()
+                .find(|o| o.id == frame && o.space.is_none())
+            {
+                std::sync::Arc::make_mut(object).space = Some(sheet);
+                moved += 1;
+            }
+        }
+        moved
+    }
+}
+
+#[cfg(test)]
+mod frame_repair_tests {
+    use super::*;
+    use curva_kernel::Curve;
+
+    fn rectangle() -> Curve {
+        Curve::polyline(
+            vec![
+                [10.0, 10.0, 0.0],
+                [100.0, 10.0, 0.0],
+                [100.0, 80.0, 0.0],
+                [10.0, 80.0, 0.0],
+            ],
+            true,
+        )
+        .unwrap()
+    }
+
+    fn detail(frame: u64) -> Detail {
+        Detail {
+            frame,
+            projection: "Top".to_owned(),
+            target: [0.0; 3],
+            distance: 100.0,
+            scale: Some(0.02),
+            display: "Wireframe".to_owned(),
+            locked: false,
+            hidden_layers: Vec::new(),
+            look: None,
+        }
+    }
+
+    #[test]
+    fn an_old_frame_on_the_model_moves_to_its_sheet_and_a_second_run_changes_nothing() {
+        let mut doc = Document::default();
+        let sheet = doc.add_layout("Sheet".to_owned(), paper_size("A3").unwrap(), true);
+        let frame = doc.add(rectangle());
+        doc.add_detail(sheet, detail(frame));
+        assert_eq!(
+            doc.state()
+                .objects
+                .iter()
+                .find(|o| o.id == frame)
+                .unwrap()
+                .space,
+            None
+        );
+        assert_eq!(doc.put_frames_on_their_sheets(), 1);
+        assert_eq!(
+            doc.state()
+                .objects
+                .iter()
+                .find(|o| o.id == frame)
+                .unwrap()
+                .space,
+            Some(sheet)
+        );
+        assert_eq!(doc.put_frames_on_their_sheets(), 0);
+    }
+
+    #[test]
+    fn a_detail_with_no_frame_and_a_rectangle_no_detail_uses_are_left_alone() {
+        let mut doc = Document::default();
+        let sheet = doc.add_layout("Sheet".to_owned(), paper_size("A3").unwrap(), true);
+        let orphan = doc.add(rectangle());
+        doc.add_detail(sheet, detail(9_999));
+        assert_eq!(doc.put_frames_on_their_sheets(), 0);
+        assert_eq!(
+            doc.state()
+                .objects
+                .iter()
+                .find(|o| o.id == orphan)
+                .unwrap()
+                .space,
+            None
+        );
+    }
+
+    #[test]
+    fn a_repaired_frame_is_not_selected_by_select_all_in_the_model() {
+        // Select all takes what `selectable` gives: what is on the open space.
+        let mut doc = Document::default();
+        let sheet = doc.add_layout("Sheet".to_owned(), paper_size("A3").unwrap(), true);
+        let frame = doc.add(rectangle());
+        doc.add_detail(sheet, detail(frame));
+        assert!(doc.selectable().contains(&frame));
+        doc.put_frames_on_their_sheets();
+        assert!(!doc.selectable().contains(&frame));
+        doc.set_space(Some(sheet));
+        assert!(doc.selectable().contains(&frame));
+    }
 }
 
 #[cfg(test)]

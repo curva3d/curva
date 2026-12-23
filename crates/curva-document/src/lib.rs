@@ -772,6 +772,9 @@ impl Document {
             disk: disk::Stamp::of_file(path),
             ..Self::default()
         };
+        // Frames a file from before sheets kept their space are put on their sheets (as an edit
+        // would have them), so exports and the model's commands do not see them.
+        doc.put_frames_on_their_sheets();
         // Built copies a file from before them lack (plan data, #987) are brought up to date now,
         // as an edit would bring them: no undo step is recorded and the file is not marked changed.
         doc.refresh_opo();
