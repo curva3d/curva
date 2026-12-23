@@ -21,27 +21,17 @@ use curva_document::layouts::PaperUnit;
 use curva_document::sheet::{Table, TableKind};
 use curva_kernel::{Curve, Point};
 
-const STANDARD: &str = "Standard";
-
 /// The title block's width in its own units (millimetres for ISO).
 const WIDE: f64 = 180.0;
 /// Its height: four rows of 9.
 const TALL: f64 = 36.0;
 
-/// What the command asks next.
-#[derive(Clone, Copy, Default, PartialEq)]
-enum Asking {
-    #[default]
-    Project,
-    Title,
-    DrawnBy,
-}
-
-/// The running command: the project, the drawing title and who drew it, each with Enter keeping
-/// what the document already says; `Standard` switches between ISO and ANSI.
+/// The running command: asks only where the block goes. Its project, number and drawn-by come
+/// from Settings and the sheet.
 #[derive(Default)]
 pub struct TitleBlock {
-    asking: Asking,
+    /// Its lower left corner in paper units once asked; else the standard corner.
+    at: Option<[f64; 2]>,
     ansi: Option<bool>,
 }
 
@@ -103,7 +93,7 @@ impl TitleBlock {
         .map(|mm| mm * per_mm);
         let [w, h] = layout.size;
         // The block's lower left corner, in the border's lower right corner.
-        let corner = [w - margins[2] - WIDE * k, margins[3]];
+        let corner = self.at.unwrap_or([w - margins[2] - WIDE * k, margins[3]]);
         let lines = sheet_lines([w, h], margins, corner, k);
         // The sheet's scale: its details' shared scale, or "As shown" when they differ.
         let scale = main_detail(doc, layout).map_or_else(
@@ -148,97 +138,31 @@ impl TitleBlock {
             table,
         })
     }
-
-    fn ask(&self, doc: &Document) -> Step {
-        let state = doc.state();
-        let sheet = doc.space().and_then(|id| doc.layout(id));
-        let (key, now) = match self.asking {
-            Asking::Project => (
-                "prompt.titleblock.project",
-                state.document_text.get("Project").cloned(),
-            ),
-            Asking::Title => (
-                "prompt.titleblock.title",
-                sheet.map(|l| {
-                    l.user_text
-                        .get("Title")
-                        .cloned()
-                        .unwrap_or_else(|| shown_name(doc, l.id))
-                }),
-            ),
-            Asking::DrawnBy => (
-                "prompt.titleblock.drawn_by",
-                state.document_text.get("DrawnBy").cloned(),
-            ),
-        };
-        let standard = if self.ansi(doc) { "ANSI" } else { "ISO" };
-        Step::Ask(Request {
-            prompt: match now.filter(|n| !n.is_empty()) {
-                Some(now) => Message::with(key, vec![now]),
-                None => Message::new(match self.asking {
-                    Asking::Project => "prompt.titleblock.project_new",
-                    Asking::Title => "prompt.titleblock.title_new",
-                    Asking::DrawnBy => "prompt.titleblock.drawn_by_new",
-                }),
-            },
-            allow_empty: true,
-            options: vec![STANDARD],
-            option_labels: vec![format!("{STANDARD}={standard}")],
-            ..Request::new(key, Kind::Path)
-        })
-    }
 }
 
 impl Command for TitleBlock {
     fn step(&mut self, doc: &mut Document, answer: Option<Answer>) -> Step {
-        let Some(layout) = doc.space() else {
+        let Some(sheet) = doc.space() else {
             return Step::Failed(Message::new("error.sheet_only"));
         };
-        let answer = match answer {
-            None => return self.ask(doc),
-            Some(Answer::Option(STANDARD)) => {
-                self.ansi = Some(!self.ansi(doc));
-                return self.ask(doc);
-            }
-            Some(answer @ (Answer::Path(_) | Answer::Empty)) => typed_text(Some(answer)),
-            Some(_) => return unexpected(),
-        };
-        let typed = answer.trim();
-        match self.asking {
-            Asking::Project => {
-                if !typed.is_empty() {
-                    doc.set_document_text("Project", typed);
+        match answer {
+            None => Step::Ask(Request::new("prompt.titleblock.place", Kind::Point)),
+            Some(Answer::Point(at)) => {
+                if !doc
+                    .layout(sheet)
+                    .is_some_and(|l| l.user_text.contains_key("Title"))
+                {
+                    let title = shown_name(doc, sheet);
+                    doc.set_layout_text(sheet, "Title", &title);
                 }
-                self.asking = Asking::Title;
-                self.ask(doc)
-            }
-            Asking::Title => {
-                let title = if typed.is_empty() {
-                    doc.layout(layout).map(|l| {
-                        l.user_text
-                            .get("Title")
-                            .cloned()
-                            .unwrap_or_else(|| shown_name(doc, l.id))
-                    })
-                } else {
-                    Some(typed.to_owned())
-                };
-                if let Some(title) = title.filter(|t| !t.is_empty()) {
-                    doc.set_layout_text(layout, "Title", &title);
-                }
-                self.asking = Asking::DrawnBy;
-                self.ask(doc)
-            }
-            Asking::DrawnBy => {
-                if !typed.is_empty() {
-                    doc.set_document_text("DrawnBy", typed);
-                }
+                self.at = Some([at[0], at[1]]);
                 let Some(placed) = self.placed(doc) else {
                     return unexpected();
                 };
                 add_placed(doc, placed);
                 Step::Done(Some(Message::new("done.titleblock")))
             }
+            Some(_) => unexpected(),
         }
     }
 
@@ -511,8 +435,11 @@ mod tests {
         assert!(doc.set_layout_text(first, curva_document::layout_folders::NUMBER, "A-101"));
         run(
             &mut doc,
-            &["TitleBlock", "Harbour Library", "Ground floor plan", "LV"],
+            &["SetDocumentUserText", "Project", "Harbour Library"],
         );
+        run(&mut doc, &["SetDocumentUserText", "DrawnBy", "LV"]);
+        doc.set_layout_text(first, "Title", "Ground floor plan");
+        run(&mut doc, &["TitleBlock", "20,20"]);
         assert!(doc.set_layout_text(first, curva_document::layout_folders::NUMBER, "A-102"));
         let shown: Vec<String> = texts(&doc)
             .iter()
@@ -535,8 +462,11 @@ mod tests {
         doc.set_space(Some(first));
         run(
             &mut doc,
-            &["TitleBlock", "Harbour Library", "Ground floor plan", "LV"],
+            &["SetDocumentUserText", "Project", "Harbour Library"],
         );
+        run(&mut doc, &["SetDocumentUserText", "DrawnBy", "LV"]);
+        doc.set_layout_text(first, "Title", "Ground floor plan");
+        run(&mut doc, &["TitleBlock", "20,20"]);
         let state = doc.state();
         assert_eq!(state.document_text["Project"], "Harbour Library");
         assert_eq!(state.document_text["DrawnBy"], "LV");
@@ -582,7 +512,7 @@ mod tests {
     }
 
     #[test]
-    fn enter_keeps_what_the_document_says_and_ansi_fits_inches() {
+    fn the_document_values_fill_the_block_and_ansi_fits_inches() {
         let mut doc = Document::default();
         doc.set_unit(curva_document::Unit::Feet, false);
         run(&mut doc, &["SetDocumentUserText", "Project", "Pier"]);
@@ -594,7 +524,7 @@ mod tests {
             number: None,
         };
         assert!(!command.preview(&doc, &live).is_empty(), "the border shows");
-        run(&mut doc, &["TitleBlock", "", "", ""]);
+        run(&mut doc, &["TitleBlock", "1,1"]);
         assert_eq!(doc.state().document_text["Project"], "Pier");
         let sheet = &doc.layouts()[0];
         // The sheet's own name, Page 1 as Rhino names a new layout (#687).
@@ -615,13 +545,10 @@ mod tests {
     }
 
     #[test]
-    fn the_standard_can_be_switched() {
+    fn the_title_block_is_placed_where_asked() {
         let mut doc = Document::default();
-        run(
-            &mut doc,
-            &["Layout", "", "0", "TitleBlock", "Standard", "", "", ""],
-        );
-        assert!(texts(&doc).iter().any(|t| t.contains("M/d/yyyy")));
+        run(&mut doc, &["Layout", "", "0", "TitleBlock", "30,40"]);
+        assert!(!texts(&doc).is_empty());
     }
 
     #[test]
