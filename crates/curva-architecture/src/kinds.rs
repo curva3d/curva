@@ -326,3 +326,34 @@ mod tests {
         assert_eq!(window.values.get("sill"), Some(&json!(900.0)));
     }
 }
+
+/// The values of an opening niche of these sizes, in millimetres, as the library's object takes
+/// them: its width, height and sill height in metres.
+#[must_use]
+pub fn niche_values(
+    width_mm: f64,
+    height_mm: f64,
+    sill_mm: f64,
+) -> serde_json::Map<String, serde_json::Value> {
+    let mut values = serde_json::Map::new();
+    values.insert("width".to_owned(), serde_json::json!(width_mm / 1000.0));
+    values.insert("height".to_owned(), serde_json::json!(height_mm / 1000.0));
+    values.insert(
+        "sill_height".to_owned(),
+        serde_json::json!(sill_mm / 1000.0),
+    );
+    values
+}
+
+#[cfg(test)]
+mod niche_tests {
+    use super::niche_values;
+
+    #[test]
+    fn the_niche_takes_its_sill_in_metres() {
+        let values = niche_values(900.0, 2100.0, 1000.0);
+        assert_eq!(values["sill_height"], 1.0);
+        assert_eq!(values["width"], 0.9);
+        assert_eq!(values["height"], 2.1);
+    }
+}

@@ -315,7 +315,9 @@ pub fn shown(opo_type: &str, declared: &[&str]) -> Vec<Input> {
 /// The inputs offered as choices for an object of this type; none for a type not listed.
 #[must_use]
 pub fn of(opo_type: &str) -> &'static [Input] {
-    if crate::kinds::is_door_type(opo_type) {
+    if opo_type == crate::kinds::OPENING_NICHE {
+        NICHE
+    } else if crate::kinds::is_door_type(opo_type) {
         DOOR
     } else if crate::kinds::is_window_type(opo_type) {
         WINDOW
@@ -459,3 +461,34 @@ mod tests {
         assert_eq!(before, names.len());
     }
 }
+
+/// The opening niche's inputs: a plain hole in a wall, sized by its width, height and sill.
+pub const NICHE: &[Input] = &[
+    Input {
+        name: "width",
+        group: Group::Shape,
+        label: "Width",
+        kind: Kind::Length {
+            min: 0.1,
+            max: 10.0,
+        },
+    },
+    Input {
+        name: "height",
+        group: Group::Shape,
+        label: "Height",
+        kind: Kind::Length {
+            min: 0.1,
+            max: 10.0,
+        },
+    },
+    Input {
+        name: "sill_height",
+        group: Group::Shape,
+        label: "Sill",
+        kind: Kind::Length {
+            min: 0.0,
+            max: 10.0,
+        },
+    },
+];
