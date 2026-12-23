@@ -328,6 +328,19 @@ pub fn scale_bar_parts(bar: &ScaleBar, state: &State, space: Option<u64>) -> She
     drawing
 }
 
+/// The scale a sheet's details share, written `1:100` (a detail's scale is paper per model, so the
+/// denominator is its reciprocal). Empty when none has one, or when they differ.
+fn sheet_scale(layout: &crate::layouts::Layout) -> String {
+    let mut scales = layout.details.iter().filter_map(|detail| detail.scale);
+    let Some(first) = scales.next() else {
+        return String::new();
+    };
+    if first <= 0.0 || scales.any(|scale| (scale - first).abs() > 1e-12) {
+        return String::new();
+    }
+    format!("1:{}", (1.0 / first).round())
+}
+
 /// The rows a table lists now, without its headings.
 #[must_use]
 pub fn table_rows(table: &Table, state: &State) -> Vec<Vec<String>> {
@@ -350,6 +363,12 @@ pub fn table_rows(table: &Table, state: &State) -> Vec<Vec<String>> {
                         layout.name.clone()
                     },
                     layout.user_text.get("Title").cloned().unwrap_or_default(),
+                    sheet_scale(layout),
+                    layout
+                        .revisions
+                        .last()
+                        .map(|r| r.date.clone())
+                        .unwrap_or_default(),
                 ]
             })
             .collect(),
@@ -617,6 +636,71 @@ mod tests {
         );
     }
 
+    /// A detail of `scale` on `sheet`, framed from `low` along the sheet.
+    fn detail_at(doc: &mut Document, sheet: u64, low: f64, scale: f64) {
+        let space = doc.space();
+        doc.set_space(Some(sheet));
+        let outline = Curve::polyline(
+            vec![
+                [low, 20.0, 0.0],
+                [low + 50.0, 20.0, 0.0],
+                [low + 50.0, 60.0, 0.0],
+                [low, 60.0, 0.0],
+            ],
+            true,
+        )
+        .unwrap();
+        let frame = doc.add(outline);
+        doc.set_space(space);
+        doc.add_detail(
+            sheet,
+            crate::layouts::Detail {
+                frame,
+                projection: "Top".to_owned(),
+                target: [0.0; 3],
+                distance: 4000.0,
+                scale: Some(scale),
+                display: "Wireframe".to_owned(),
+                locked: false,
+                hidden_layers: Vec::new(),
+                look: None,
+            },
+        );
+    }
+
+    #[test]
+    fn the_sheet_index_gives_a_sheets_scale_and_its_latest_date() {
+        let mut doc = Document::default();
+        let paper = paper_size("A3").unwrap();
+        let plans = doc.add_layout("Plans".to_owned(), paper, true);
+        detail_at(&mut doc, plans, 20.0, 0.01);
+        detail_at(&mut doc, plans, 90.0, 0.01);
+        let sections = doc.add_layout("Sections".to_owned(), paper, true);
+        detail_at(&mut doc, sections, 20.0, 0.01);
+        detail_at(&mut doc, sections, 90.0, 0.02);
+        let revision = |date: &str| crate::sheet::Revision {
+            mark: "A".to_owned(),
+            date: date.to_owned(),
+            description: "Issued".to_owned(),
+            by: String::new(),
+        };
+        doc.add_revision(plans, revision("01.12.2026"));
+        doc.add_revision(plans, revision("14.12.2026"));
+        let table = Table {
+            at: place(2.5),
+            kind: TableKind::SheetIndex,
+            headings: Vec::new(),
+            title: None,
+            width: None,
+            unnamed: None,
+        };
+        let rows = table_rows(&table, doc.state());
+        assert_eq!(rows[0][3], "1:100", "the details share a scale");
+        assert_eq!(rows[0][4], "14.12.2026", "the latest revision's date");
+        assert_eq!(rows[1][3], "", "two scales on one sheet give none");
+        assert_eq!(rows[1][4], "", "no revision, no date");
+    }
+
     #[test]
     fn the_sheet_index_follows_the_layouts() {
         let mut doc = Document::default();
@@ -627,7 +711,13 @@ mod tests {
         let table = Table {
             at: place(2.5),
             kind: TableKind::SheetIndex,
-            headings: vec!["No.".into(), "Sheet".into(), "Title".into()],
+            headings: vec![
+                "No.".into(),
+                "Sheet".into(),
+                "Title".into(),
+                "Scale".into(),
+                "Date".into(),
+            ],
             title: Some("Sheet index".into()),
             width: None,
             unnamed: None,
@@ -635,8 +725,20 @@ mod tests {
         assert_eq!(
             table_rows(&table, doc.state()),
             vec![
-                vec!["1".to_owned(), "Plans".into(), "Ground floor".into()],
-                vec!["2".to_owned(), "Sections".into(), String::new()],
+                vec![
+                    "1".to_owned(),
+                    "Plans".into(),
+                    "Ground floor".into(),
+                    String::new(),
+                    String::new()
+                ],
+                vec![
+                    "2".to_owned(),
+                    "Sections".into(),
+                    String::new(),
+                    String::new(),
+                    String::new()
+                ],
             ]
         );
         let before = table_drawing(&table, doc.state());

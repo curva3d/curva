@@ -36,6 +36,8 @@ fn index_at(doc: &Document, at: Point) -> Table {
             say("sheet.heading.number"),
             say("sheet.heading.sheet"),
             say("sheet.heading.title"),
+            say("sheet.heading.scale"),
+            say("sheet.heading.date"),
         ],
         title: Some(say("sheet.index_title")),
         unnamed: Some(say("ui.layout.unnamed")),
@@ -100,7 +102,7 @@ mod tests {
             })
             .expect("a table");
         assert_eq!(table.kind, TableKind::SheetIndex);
-        assert_eq!(table.headings.len(), 3);
+        assert_eq!(table.headings.len(), 5);
         assert_eq!(table_rows(&table, doc.state()).len(), 2);
         run(&mut doc, &["Layout", "", "0"]);
         assert_eq!(

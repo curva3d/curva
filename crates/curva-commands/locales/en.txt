@@ -1521,6 +1521,7 @@ sheet.heading.sheet = Sheet
 sheet.heading.title = Title
 sheet.heading.mark = Rev
 sheet.heading.date = Date
+sheet.heading.scale = Scale
 sheet.heading.description = Description
 sheet.heading.by = By
 prompt.revision.mark = Revision mark (Enter for {0})
