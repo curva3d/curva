@@ -265,19 +265,6 @@ pub fn niche_values(
     values
 }
 
-#[cfg(test)]
-mod niche_tests {
-    use super::niche_values;
-
-    #[test]
-    fn the_niche_takes_its_sill_in_metres() {
-        let values = niche_values(900.0, 2100.0, 1000.0);
-        assert_eq!(values["sill_height"], 1.0);
-        assert_eq!(values["width"], 0.9);
-        assert_eq!(values["height"], 2.1);
-    }
-}
-
 /// The sill an object stores for a typed sill above its level's floor, when its wall starts
 /// `base_offset_mm` above that floor: the typed sill less the offset. A sill below the wall's base
 /// is refused.
@@ -398,5 +385,18 @@ mod tests {
         let window = switched(&door, WINDOW_TYPE);
         assert!(!window.values.contains_key(door_only));
         assert_eq!(window.values.get("sill"), Some(&json!(900.0)));
+    }
+}
+
+#[cfg(test)]
+mod niche_tests {
+    use super::niche_values;
+
+    #[test]
+    fn the_niche_takes_its_sill_in_metres() {
+        let values = niche_values(900.0, 2100.0, 1000.0);
+        assert_eq!(values["sill_height"], 1.0);
+        assert_eq!(values["width"], 0.9);
+        assert_eq!(values["height"], 2.1);
     }
 }
