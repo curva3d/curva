@@ -33,6 +33,37 @@ pub fn building(
     doors: &[DoorPlacement],
     detail: Detail,
 ) -> Result<Building, WallError> {
+    building_of(
+        name,
+        storey,
+        time_stamp,
+        runs,
+        doors,
+        detail,
+        ProductIds::default(),
+    )
+}
+
+/// The document ids of the walls (one per run) and of the doors (one per door), so each product is
+/// given its object's identity and its own fields.
+#[derive(Default, Clone, Copy)]
+pub(crate) struct ProductIds<'a> {
+    /// The id of each wall, by its run.
+    pub walls: &'a [u64],
+    /// The id of each door or window, by its place in the doors.
+    pub doors: &'a [u64],
+}
+
+/// As [`building`], with the document ids of the walls and doors.
+pub(crate) fn building_of(
+    name: &str,
+    storey: &str,
+    time_stamp: &str,
+    runs: &[Run],
+    doors: &[DoorPlacement],
+    detail: Detail,
+    ids: ProductIds<'_>,
+) -> Result<Building, WallError> {
     let (paths, bases, counted, lifts) = walls::pieces(runs);
     let (library, wall) = walls::wall_type()?;
     let evaluated = paths
@@ -49,6 +80,12 @@ pub fn building(
     let no_doors: Vec<Placement<'_, '_>> = Vec::new();
     let scene = build_scene(&refs, &no_doors, detail.lod()).map_err(failed)?;
     let (door_objects, _placed) = doors::evaluate(doors, &counted, &evaluated)?;
+    // Each run is one wall of the document; its pieces are its segments, counted in order.
+    let run_of_piece: Vec<usize> = runs
+        .iter()
+        .enumerate()
+        .flat_map(|(r, run)| std::iter::repeat_n(r, run.0.len().saturating_sub(1)))
+        .collect();
     let mut built = Vec::new();
     // The layer sets of walls that have a type of their own, in the order they first appear.
     let mut own_types: Vec<Value> = Vec::new();
@@ -69,7 +106,7 @@ pub fn building(
             .as_f64()
             .ok_or_else(|| WallError("the wall type has no total thickness".into()))?
             * MM;
-        let openings = openings_of(k, doors, &door_objects)?;
+        let openings = openings_of(k, doors, &door_objects, ids.doors)?;
         let values = &paths[i].1;
         built.push(Wall {
             name: format!("Wall {}", built.len() + 1),
@@ -85,6 +122,7 @@ pub fn building(
             layers: wall_layers(values),
             load_bearing: values.get("load_bearing").and_then(Value::as_bool),
             layer_offset: layer_offset(values, thickness),
+            object: run_of_piece.get(k).and_then(|r| ids.walls.get(*r)).copied(),
         });
     }
     Ok(Building {
@@ -147,6 +185,8 @@ pub struct Export {
 struct Exported {
     runs: Vec<Run>,
     doors: Vec<DoorPlacement>,
+    wall_ids: Vec<u64>,
+    door_ids: Vec<u64>,
     /// The level each run stands on.
     on: Vec<Option<u64>>,
     /// The slabs, each with the level it is on.
@@ -195,7 +235,10 @@ fn exported(doc: &Document) -> Exported {
             },
             Shape::Opo(o) if o.opo_type == SLAB_TYPE => {
                 match crate::ifc_slabs::slab(o, unit, slabs.len() + 1, &mut slab_layers) {
-                    Ok(slab) => slabs.push((o.level.map(|l| l.id), slab)),
+                    Ok(mut slab) => {
+                        slab.object = Some(id);
+                        slabs.push((o.level.map(|l| l.id), slab));
+                    }
                     Err(e) => left_out.push(format!("slab {id}: {e}, so it is left out")),
                 }
             }
@@ -220,10 +263,12 @@ fn exported(doc: &Document) -> Exported {
             )),
         }
     }
-    let doors = doors_of(doc, &runs, &wall_ids, &mut left_out);
+    let (doors, door_ids) = doors_of(doc, &runs, &wall_ids, &mut left_out);
     Exported {
         runs,
         doors,
+        wall_ids,
+        door_ids,
         on,
         slabs,
         members,
@@ -239,9 +284,10 @@ fn doors_of(
     runs: &[Run],
     wall_ids: &[u64],
     left_out: &mut Vec<String>,
-) -> Vec<DoorPlacement> {
+) -> (Vec<DoorPlacement>, Vec<u64>) {
     let unit = doc.state().unit.millimetres();
     let mut doors = Vec::new();
+    let mut door_ids = Vec::new();
     // The piece numbers count as the walls' pieces do: each wall's segments in order, after the
     // walls before it.
     let mut first_piece = 0;
@@ -282,6 +328,7 @@ fn doors_of(
             ));
             continue;
         };
+        door_ids.push(id);
         doors.push(DoorPlacement {
             wall: base + piece,
             at,
@@ -290,7 +337,7 @@ fn doors_of(
             size: DoorSize::of(&o.opo_type, &o.values),
         });
     }
-    doors
+    (doors, door_ids)
 }
 
 /// The IFC file of the document, as the export writes it.
@@ -301,19 +348,25 @@ pub fn export(doc: &Document, time_stamp: &str) -> Result<Export, WallError> {
     let Exported {
         runs,
         doors,
+        wall_ids,
+        door_ids,
         on,
         slabs,
         members,
         spaces,
         left_out,
     } = exported(doc);
-    let built = building(
+    let built = building_of(
         "Curva model",
         "Ground floor",
         time_stamp,
         &runs,
         &doors,
         Detail::default(),
+        ProductIds {
+            walls: &wall_ids,
+            doors: &door_ids,
+        },
     )?;
     let state = doc.state();
     let unit = state.unit.millimetres();
@@ -321,6 +374,7 @@ pub fn export(doc: &Document, time_stamp: &str) -> Result<Export, WallError> {
         slabs,
         members,
         spaces,
+        fields: crate::ifc_fields::fields_of(doc),
     };
     let file = crate::ifc_storeys::file(&state.levels, unit, built, &runs, &on, others);
     Ok(Export {
@@ -343,6 +397,7 @@ fn openings_of(
     k: usize,
     doors: &[DoorPlacement],
     door_objects: &[Evaluated<'static>],
+    door_ids: &[u64],
 ) -> Result<Vec<Opening>, WallError> {
     let mut openings = Vec::new();
     for (j, door) in doors.iter().enumerate() {
@@ -377,6 +432,7 @@ fn openings_of(
             door: window.is_none().then(|| format!("Door {number}")),
             hinge_left: hinge_left(door.hinge_flipped),
             window,
+            object: door_ids.get(j).copied(),
         });
     }
     Ok(openings)

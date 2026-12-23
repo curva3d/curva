@@ -11,6 +11,9 @@ mod corner_heights;
 pub mod doors;
 mod hatch_defs;
 pub mod ifc;
+mod ifc_fields;
+#[cfg(test)]
+mod ifc_fields_tests;
 pub mod ifc_format;
 mod ifc_members;
 mod ifc_slabs;

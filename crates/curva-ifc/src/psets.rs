@@ -2,6 +2,7 @@
 
 use crate::Ids;
 use crate::step::{Arg, Writer};
+use std::collections::HashMap;
 
 /// A property set of Boolean flags (IsExternal, LoadBearing), given to the objects
 /// (`Pset_WallCommon` for a wall, `Pset_DoorCommon` for a door).
@@ -92,7 +93,6 @@ pub(crate) const OWN_FIELDS_SET: &str = "Curva_Fields";
 
 /// The own fields of one object, as the property set `Curva_Fields` given to that object. An
 /// object with no values gets no set.
-#[allow(dead_code)] // called by the product writers once they take each object's values
 pub(crate) fn own_fields_set(
     w: &mut Writer,
     ids: &mut Ids,
@@ -173,5 +173,21 @@ mod own_set_tests {
     fn an_object_with_no_values_gets_no_set() {
         let text = written(&[]);
         assert!(!text.contains("IFCPROPERTYSET"), "{text}");
+    }
+}
+
+/// The own fields of the document's objects, by object id: the values each object is given.
+pub type ObjectFields = HashMap<u64, Vec<(String, FieldValue)>>;
+
+/// Gives the own fields of `object` (its document id, when it has one) to the IFC product `product`.
+pub(crate) fn own_fields_of(
+    w: &mut Writer,
+    ids: &mut Ids,
+    fields: &ObjectFields,
+    object: Option<u64>,
+    product: u32,
+) {
+    if let Some(values) = object.and_then(|id| fields.get(&id)) {
+        own_fields_set(w, ids, values, product);
     }
 }

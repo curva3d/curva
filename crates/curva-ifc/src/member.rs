@@ -2,7 +2,7 @@
 //! with its type, its material, its quantities and its LoadBearing flag.
 
 use crate::contexts::Contexts;
-use crate::psets::property_set;
+use crate::psets::{ObjectFields, own_fields_of, property_set};
 use crate::step::{Arg, Writer};
 use crate::{
     Ids, axis2, axis3, direction, local_placement, point, product_shape, relate_by_type,
@@ -104,6 +104,8 @@ pub struct Member {
     pub load_bearing: Option<bool>,
     /// Its quantities.
     pub quantities: Quantities,
+    /// The document object this member came from, for its IFC id and its own fields.
+    pub object: Option<u64>,
 }
 
 /// The member types written so far, shared by every storey.
@@ -119,10 +121,15 @@ pub(crate) fn write_members(
     members: &[Member],
     contexts: Contexts,
     storey_placement: u32,
+    fields: &ObjectFields,
 ) -> Vec<u32> {
     members
         .iter()
-        .filter_map(|m| write_member(w, ids, types, m, contexts, storey_placement))
+        .filter_map(|m| {
+            let id = write_member(w, ids, types, m, contexts, storey_placement)?;
+            own_fields_of(w, ids, fields, m.object, id);
+            Some(id)
+        })
         .collect()
 }
 
@@ -174,7 +181,7 @@ fn write_member(
     let body = extrude(w, profile, length);
     let shape = product_shape(w, contexts.body, body);
     let n = names(member.kind);
-    let guid = ids.next();
+    let guid = ids.of_object(member.object);
     let id = w.add(
         n.entity,
         &[
@@ -398,6 +405,7 @@ mod tests {
 
     fn column(section: Section) -> Member {
         Member {
+            object: None,
             kind: MemberKind::Column,
             name: "Column 1".into(),
             type_name: "Column".into(),
@@ -416,6 +424,7 @@ mod tests {
 
     fn beam(section: Section) -> Member {
         Member {
+            object: None,
             kind: MemberKind::Beam,
             name: "Beam 1".into(),
             type_name: "Beam".into(),

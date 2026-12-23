@@ -3,6 +3,7 @@
 
 use crate::contexts::Contexts;
 use crate::member::{extrude, outline_profile};
+use crate::psets::{ObjectFields, own_fields_of};
 use crate::step::{Arg, Writer};
 use crate::{Ids, axis3, local_placement, product_shape, relate};
 
@@ -19,6 +20,8 @@ pub struct Space {
     pub height: f64,
     /// Its net floor area, in square metres.
     pub net_floor_area_m2: f64,
+    /// The document object this space came from, for its IFC id and its own fields.
+    pub object: Option<u64>,
 }
 
 /// Writes each space on a storey, and aggregates those written under the storey `storey`.
@@ -29,11 +32,16 @@ pub(crate) fn write_spaces(
     contexts: Contexts,
     storey_placement: u32,
     storey: u32,
+    fields: &ObjectFields,
 ) {
     let written: Vec<u32> = spaces
         .iter()
         .filter(|s| s.outline.len() >= 3 && s.height > 0.0)
-        .map(|s| write_space(w, ids, s, contexts, storey_placement))
+        .map(|s| {
+            let id = write_space(w, ids, s, contexts, storey_placement);
+            own_fields_of(w, ids, fields, s.object, id);
+            id
+        })
         .collect();
     if !written.is_empty() {
         relate(w, ids, "IFCRELAGGREGATES", storey, &written);
@@ -52,7 +60,7 @@ fn write_space(
     let profile = outline_profile(w, &space.outline, &[]);
     let body = extrude(w, profile, space.height);
     let shape = product_shape(w, contexts.body, body);
-    let guid = ids.next();
+    let guid = ids.of_object(space.object);
     let id = w.add(
         "IFCSPACE",
         &[
@@ -129,6 +137,7 @@ mod tests {
 
     fn room() -> Space {
         Space {
+            object: None,
             number: "3".into(),
             name: "Kitchen".into(),
             outline: vec![[0.0, 0.0], [4000.0, 0.0], [4000.0, 3000.0], [0.0, 3000.0]],

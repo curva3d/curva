@@ -61,6 +61,7 @@ pub(crate) fn space_of(
     Ok((
         level,
         Space {
+            object: Some(label.id),
             number,
             name,
             outline,

@@ -43,6 +43,7 @@ fn wall_with(layers: Vec<Layer>, offset: Option<f64>, load_bearing: Option<bool>
         storey: "Ground floor".into(),
         time_stamp: "2026-12-14T00:00:00".into(),
         walls: vec![Wall {
+            object: None,
             name: "Wall 1".into(),
             type_name: "Layered".into(),
             start: [0.0, 0.0],

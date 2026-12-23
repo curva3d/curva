@@ -49,6 +49,7 @@ pub(crate) fn slab(
     };
     let flag = |name: &str| object.values.get(name).and_then(Value::as_bool);
     Ok(Slab {
+        object: None,
         name: format!("Slab {number}"),
         type_name: type_name(&object.values, own),
         outline: plan(outline),

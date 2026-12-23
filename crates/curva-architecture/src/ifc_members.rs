@@ -47,6 +47,7 @@ pub(crate) fn member_of(o: &OpoObject, id: u64, unit_mm: f64) -> Result<Member, 
         MemberKind::Beam => (format!("Beam {id}"), "Beam"),
     };
     Ok(Member {
+        object: Some(id),
         kind,
         name,
         type_name: text(&o.values, "style").unwrap_or_else(|| default_type.into()),

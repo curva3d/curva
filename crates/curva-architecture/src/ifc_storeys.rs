@@ -57,6 +57,8 @@ pub(crate) struct Others {
     pub members: Vec<(Option<u64>, Member)>,
     /// The spaces.
     pub spaces: Vec<(Option<u64>, Space)>,
+    /// The own fields of the objects, by object id, given to their products.
+    pub fields: curva_ifc::ObjectFields,
 }
 
 pub(crate) fn file(
@@ -71,6 +73,7 @@ pub(crate) fn file(
         slabs,
         members,
         spaces,
+        fields,
     } = others;
     if levels.is_empty() {
         let storey = Storey {
@@ -81,13 +84,14 @@ pub(crate) fn file(
         let slabs: Vec<Slab> = slabs.into_iter().map(|(_, slab)| slab).collect();
         let members: Vec<Member> = members.into_iter().map(|(_, m)| m).collect();
         let spaces: Vec<Space> = spaces.into_iter().map(|(_, s)| s).collect();
-        return curva_ifc::storeys_view_with_members(
+        return curva_ifc::storeys_view_with_fields(
             &built.name,
             &built.time_stamp,
             &[storey],
             &[slabs],
             &[members],
             &[spaces],
+            &fields,
         );
     }
     // Each built wall's level: a run makes one wall for each of its straight pieces, in order.
@@ -140,13 +144,14 @@ pub(crate) fn file(
             walls: &s.walls,
         })
         .collect();
-    curva_ifc::storeys_view_with_members(
+    curva_ifc::storeys_view_with_fields(
         &built.name,
         &built.time_stamp,
         &storeys,
         &slabs,
         &members_per,
         &spaces_per,
+        &fields,
     )
 }
 

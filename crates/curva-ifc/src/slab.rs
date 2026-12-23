@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 
 use crate::contexts::{Contexts, representation};
 use crate::layers::{associate_material, layer_set};
-use crate::psets::property_set;
+use crate::psets::{ObjectFields, own_fields_of, property_set};
 use crate::step::{Arg, Writer};
 use crate::{
     Ids, Layer, axis3, direction, local_placement, point, product_definition, relate_by_type,
@@ -33,6 +33,8 @@ pub struct Slab {
     pub is_external: Option<bool>,
     /// Whether it bears load; `None` writes nothing.
     pub load_bearing: Option<bool>,
+    /// The document object this slab came from, for its IFC id and its own fields.
+    pub object: Option<u64>,
 }
 
 /// Each slab type written so far: its IFCSLABTYPE and, when it has layers, their set.
@@ -46,6 +48,7 @@ pub(crate) fn write_slabs<'a>(
     slabs: &'a [Slab],
     contexts: Contexts,
     storey_placement: u32,
+    fields: &ObjectFields,
 ) -> Vec<u32> {
     let mut written = Vec::new();
     for slab in slabs {
@@ -71,6 +74,7 @@ pub(crate) fn write_slabs<'a>(
         if !flags.is_empty() {
             property_set(w, ids, "Pset_SlabCommon", &flags, &[id]);
         }
+        own_fields_of(w, ids, fields, slab.object, id);
         written.push(id);
     }
     written
@@ -125,7 +129,7 @@ fn write_slab(
     );
     let body = representation(w, contexts.body, "Body", "SweptSolid", solid);
     let shape = product_definition(w, &[body]);
-    let g = ids.next();
+    let g = ids.of_object(slab.object);
     w.add(
         "IFCSLAB",
         &[
@@ -184,6 +188,7 @@ mod tests {
     fn a_slab_is_written_with_its_hole_layers_and_properties() {
         let square = |a: f64, b: f64| vec![[a, a], [b, a], [b, b], [a, b]];
         let slab = Slab {
+            object: None,
             name: "Slab 1".into(),
             type_name: "Slab".into(),
             outline: square(0.0, 4000.0),

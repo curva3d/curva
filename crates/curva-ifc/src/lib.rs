@@ -29,7 +29,8 @@ pub use window::Window;
 
 use contexts::{Contexts, representation, sub_contexts, wall_shape};
 use layers::{layer_set, layer_set_usage};
-use psets::property_set;
+pub use psets::{FieldValue, ObjectFields};
+use psets::{own_fields_of, property_set};
 use step::{Arg, Writer};
 use window::write_window;
 
@@ -83,6 +84,9 @@ pub struct Wall {
     /// the path among the layers is not known; the wall then has no layer set usage (its type's
     /// layer set is still written).
     pub layer_offset: Option<f64>,
+    /// The document object this wall came from: its IFC id is made from it, and its own fields
+    /// are given to it. None for a wall built by hand.
+    pub object: Option<u64>,
 }
 
 /// One layer of a wall type: its material's name and its thickness in millimetres.
@@ -133,6 +137,8 @@ pub struct Opening {
     pub hinge_left: bool,
     /// The window in it, when a window fills the opening rather than a door.
     pub window: Option<Window>,
+    /// The document object this door or window came from, for its IFC id and its own fields.
+    pub object: Option<u64>,
 }
 
 /// How far an opening's void reaches beyond each face of the wall, in millimetres, so the cut is
@@ -194,6 +200,30 @@ pub fn storeys_view_with_members(
     members: &[Vec<Member>],
     spaces: &[Vec<Space>],
 ) -> String {
+    storeys_view_with_fields(
+        name,
+        time_stamp,
+        storeys,
+        slabs,
+        members,
+        spaces,
+        &ObjectFields::new(),
+    )
+}
+
+/// As [`storeys_view_with_members`], with each object's own fields given to its IFC product.
+#[must_use]
+pub fn storeys_view_with_fields(
+    name: &str,
+    time_stamp: &str,
+    storeys: &[Storey<'_>],
+    slabs: &[Vec<Slab>],
+    members: &[Vec<Member>],
+    spaces: &[Vec<Space>],
+    fields: &ObjectFields,
+) -> String {
+    let mut w = Writer::default();
+    let mut ids = Ids::default();
     let world = axis3(&mut w, [0.0; 3], [1.0, 0.0, 0.0]);
     let context = w.add(
         "IFCGEOMETRICREPRESENTATIONCONTEXT",
@@ -214,7 +244,9 @@ pub fn storeys_view_with_members(
     let mut member_types = member::MemberTypes::default();
     for (n, (storey, (placement, id))) in storeys.iter().zip(written).enumerate() {
         let walls = storey.walls;
-        let mut contained = write_walls(&mut w, &mut ids, &mut types, walls, contexts, placement);
+        let mut contained = write_walls(
+            &mut w, &mut ids, &mut types, walls, contexts, placement, fields,
+        );
         let on_it = slabs.get(n).map_or(&[][..], Vec::as_slice);
         contained.extend(slab::write_slabs(
             &mut w,
@@ -223,6 +255,7 @@ pub fn storeys_view_with_members(
             on_it,
             contexts,
             placement,
+            fields,
         ));
         let on_it_members = members.get(n).map_or(&[][..], Vec::as_slice);
         contained.extend(member::write_members(
@@ -232,9 +265,18 @@ pub fn storeys_view_with_members(
             on_it_members,
             contexts,
             placement,
+            fields,
         ));
         let on_it_spaces = spaces.get(n).map_or(&[][..], Vec::as_slice);
-        space::write_spaces(&mut w, &mut ids, on_it_spaces, contexts, placement, id);
+        space::write_spaces(
+            &mut w,
+            &mut ids,
+            on_it_spaces,
+            contexts,
+            placement,
+            id,
+            fields,
+        );
         relate_contained(&mut w, &mut ids, id, &contained);
     }
     w.file(&header(time_stamp))
@@ -258,6 +300,7 @@ fn write_walls<'a>(
     walls: &'a [Wall],
     contexts: Contexts,
     storey_placement: u32,
+    fields: &ObjectFields,
 ) -> Vec<u32> {
     let mut contained = Vec::new();
     for wall in walls {
@@ -282,6 +325,7 @@ fn write_walls<'a>(
         let (wall_id, wall_placement) =
             write_wall(w, ids, wall, wall_type, contexts, storey_placement);
         contained.push(wall_id);
+        own_fields_of(w, ids, fields, wall.object, wall_id);
         let flags: Vec<(&str, bool)> = [
             ("IsExternal", wall.is_external),
             ("LoadBearing", wall.load_bearing),
@@ -305,6 +349,7 @@ fn write_walls<'a>(
             if let Some((filling, common)) = filling {
                 relate_fill(w, ids, void, filling);
                 contained.push(filling);
+                own_fields_of(w, ids, fields, opening.object, filling);
                 if let Some(external) = wall.is_external {
                     property_set(w, ids, common, &[("IsExternal", external)], &[filling]);
                 }
@@ -344,7 +389,6 @@ impl Ids {
     /// The GlobalId of the product made from document object `object`. The same object gives the
     /// same id in every export; a copy is another object, so it gets another. Without an object, the
     /// counter gives the id. Object ids have bit 63 set, so they never meet a counter id.
-    #[allow(dead_code)] // the product writers take their object ids in the next change
     fn of_object(&mut self, object: Option<u64>) -> String {
         match object {
             Some(id) => guid((1 << 63) | id),
@@ -514,7 +558,7 @@ fn write_wall(
         ),
     };
     let shape = wall_shape(w, contexts, body, length);
-    let g = ids.next();
+    let g = ids.of_object(wall.object);
     let id = w.add(
         "IFCWALL",
         &[
@@ -630,7 +674,7 @@ fn write_door(
         opening.height,
     );
     let shape = product_shape(w, context, body);
-    let g = ids.next();
+    let g = ids.of_object(opening.object);
     let operation = if opening.hinge_left {
         "SINGLE_SWING_LEFT"
     } else {
@@ -820,6 +864,7 @@ mod tests {
             storey: "Ground floor".into(),
             time_stamp: "2026-12-13T00:00:00".into(),
             walls: vec![Wall {
+                object: None,
                 name: "Wall".into(),
                 type_name: "Wall".into(),
                 start: [0.0, 0.0],
@@ -833,6 +878,7 @@ mod tests {
                 load_bearing: None,
                 layer_offset: None,
                 openings: vec![Opening {
+                    object: None,
                     along: 2050.0,
                     width: 900.0,
                     sill: 0.0,
