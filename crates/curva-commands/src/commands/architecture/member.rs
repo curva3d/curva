@@ -72,7 +72,8 @@ const COLUMN_OPTIONS: &[OptionDef] = &[
     OptionDef::distance(WIDTH, COLUMN_SIZE, false),
     OptionDef::distance(DEPTH, COLUMN_SIZE, false),
     OptionDef::distance(HEIGHT, COLUMN_HEIGHT, false),
-    OptionDef::toggle(TO_LEVEL_ABOVE, false),
+    OptionDef::distance(ELEVATION, 0.0, true),
+    OptionDef::toggle(TO_LEVEL_ABOVE, true),
     OptionDef::name(JUSTIFICATION, "Centre"),
     OptionDef::number(ROLL, 0.0),
     OptionDef::toggle(MIRROR, false),
@@ -310,15 +311,15 @@ impl Recipe for Column {
         let unit = cx.doc.state().unit.millimetres();
         let level = cx.doc.state().levels.current();
         let mut base = click;
-        if let Some(level) = level {
-            base[2] = level.elevation;
-        }
+        // The base is at the level plus the elevation, as a beam's path is; a column with no level
+        // stands at the point's height plus it.
+        base[2] = level.map_or(click[2], |l| l.elevation) + cx.number(ELEVATION);
         // `ToLevelAbove` with a level above reaches it; otherwise the column is `Height` tall.
         // Points are in the model's unit, as the rest of the document's.
         let above = level.and_then(|l| cx.doc.state().levels.above(l.id));
         let to_level_above = cx.toggle(TO_LEVEL_ABOVE);
         let height = match (to_level_above, above, level) {
-            (true, Some(above), Some(level)) => above.elevation - level.elevation,
+            (true, Some(above), Some(_)) => above.elevation - base[2],
             _ => cx.number(HEIGHT),
         };
         let top = [base[0], base[1], base[2] + height];
