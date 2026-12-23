@@ -84,6 +84,20 @@ pub(crate) fn set_stair_rise(doc: &mut Document, id: u64, mm: f64) -> bool {
     true
 }
 
+/// The comfort rule's limits, in millimetres: two risers and one tread together.
+pub(crate) const COMFORT_LOW_MM: f64 = 540.0;
+/// The upper limit of the comfort rule, in millimetres.
+pub(crate) const COMFORT_HIGH_MM: f64 = 700.0;
+
+/// The note a stair shows when its risers and going break the comfort rule: `None` when they keep it,
+/// or when either is not known yet.
+pub(crate) fn comfort_note(riser_mm: Option<f64>, going_mm: Option<f64>) -> Option<String> {
+    let sum = 2.0 * riser_mm? + going_mm?;
+    (!(COMFORT_LOW_MM..=COMFORT_HIGH_MM).contains(&sum)).then(|| {
+        format!("Breaks the comfort rule: two risers and a tread make {sum:.0} mm, not {COMFORT_LOW_MM:.0} to {COMFORT_HIGH_MM:.0} mm.")
+    })
+}
+
 impl crate::Curva {
     /// A stair's width and rise, which it is edited by, and its risers, riser and going, which it
     /// derives. Each change is one undo step.
@@ -127,6 +141,9 @@ impl crate::Curva {
             ] {
                 ui.label(label);
                 ui.label(text);
+                if let Some(note) = comfort_note(size.riser_mm, size.going_mm) {
+                    ui.weak(note);
+                }
                 ui.end_row();
             }
         });
@@ -376,5 +393,38 @@ mod spiral_tests {
             doc.opo_object(id).expect("a spiral").values["direction"].as_str(),
             Some("ccw")
         );
+    }
+}
+
+#[cfg(test)]
+mod comfort_tests {
+    use super::{COMFORT_HIGH_MM, COMFORT_LOW_MM, comfort_note};
+
+    #[test]
+    fn a_stair_inside_the_rule_has_no_note() {
+        assert!(comfort_note(Some(175.0), Some(280.0)).is_none(), "630 mm");
+        assert!(
+            comfort_note(Some(250.0), Some(200.0)).is_none(),
+            "the top limit counts as inside"
+        );
+    }
+
+    #[test]
+    fn a_stair_outside_the_rule_says_its_sum_and_the_limits() {
+        let note = comfort_note(Some(260.0), Some(200.0)).expect("720 mm breaks the rule");
+        assert!(note.contains("720 mm"), "{note}");
+        assert!(note.contains("540 to 700"), "{note}");
+        assert!(
+            comfort_note(Some(100.0), Some(200.0)).is_some(),
+            "below the lower limit"
+        );
+        assert_eq!(COMFORT_LOW_MM, 540.0);
+        assert_eq!(COMFORT_HIGH_MM, 700.0);
+    }
+
+    #[test]
+    fn a_stair_with_no_riser_or_going_yet_has_no_note() {
+        assert!(comfort_note(None, Some(280.0)).is_none());
+        assert!(comfort_note(Some(175.0), None).is_none());
     }
 }
