@@ -1,0 +1,235 @@
+//! `OpeningFromCurves`: makes holes in slabs from the closed curves picked in them, as VisualARQ's
+//! opening from curves does. The curves stay in the model. A curve that is open, that crosses a
+//! slab's edge or another hole, or that lies in no slab is skipped, and the count with the reasons
+//! is reported. Every change of one run is one undo step: the changed slabs are replaced together.
+//! Only slabs host openings for now; `host_of` finds the slab a curve lies in, so walls and roofs
+//! can be added beside it later.
+
+use crate::Message;
+use crate::commands::arguments::objects;
+use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef};
+use curva_architecture::slabs::{self, SLAB_TYPE};
+use curva_document::Shape;
+use curva_document::opo::{BOUNDARY, OpoObject};
+use curva_kernel::Point;
+use std::collections::BTreeMap;
+
+/// The recipe.
+#[derive(Default)]
+pub struct OpeningFromCurves;
+
+impl Recipe for OpeningFromCurves {
+    const NAME: &'static str = "openingfromcurves";
+    const OPTIONS: &'static [OptionDef] = &[];
+
+    fn steps(&self, _cx: &Context<'_>) -> Vec<StepDef> {
+        vec![StepDef::objects("prompt.openingfromcurves.curves").curves()]
+    }
+
+    fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
+        // The slabs changed so far in this run, each with the holes it now has.
+        let mut changed: BTreeMap<u64, OpoObject> = BTreeMap::new();
+        let mut made = 0usize;
+        let mut skipped: Vec<String> = Vec::new();
+        for &id in objects(cx, 0) {
+            let Some(curve) = cx
+                .doc
+                .state()
+                .objects
+                .iter()
+                .find(|o| o.id == id)
+                .and_then(|o| o.shape.curve())
+            else {
+                skipped.push(format!("{id}: not a curve"));
+                continue;
+            };
+            let ring = match (curve.control_points(), curve.is_closed()) {
+                (Ok(points), Ok(true)) => without_repeat(points),
+                _ => {
+                    skipped.push(format!("{id}: open or not a polyline"));
+                    continue;
+                }
+            };
+            if ring.len() < 3 {
+                skipped.push(format!("{id}: fewer than three points"));
+                continue;
+            }
+            let Some(slab) = host_of(cx, &ring, &changed) else {
+                skipped.push(format!("{id}: lies in no slab"));
+                continue;
+            };
+            let mut next = changed
+                .get(&slab)
+                .cloned()
+                .or_else(|| cx.doc.opo_object(slab).cloned())
+                .unwrap_or_else(|| OpoObject::new(SLAB_TYPE));
+            let outline = next.inputs.get(BOUNDARY).cloned().unwrap_or_default();
+            if let Err(reason) = fits(&outline, &ring) {
+                skipped.push(format!("{id}: {reason}"));
+                continue;
+            }
+            let holes = existing_holes(&next);
+            if holes.iter().any(|hole| overlaps(hole, &ring)) {
+                skipped.push(format!("{id}: overlaps another hole"));
+                continue;
+            }
+            next.inputs.insert(slabs::hole(holes.len()), ring);
+            changed.insert(slab, next);
+            made += 1;
+        }
+        if made == 0 && skipped.is_empty() {
+            return Ok(Made::default());
+        }
+        let replace = changed
+            .into_iter()
+            .map(|(slab, opo)| (slab, Shape::Opo(opo)))
+            .collect();
+        Ok(Made {
+            replace,
+            message: Some(Message::with(
+                "done.openingfromcurves",
+                vec![made.to_string(), skipped.len().to_string(), skipped.join("; ")],
+            )),
+            ..Made::default()
+        })
+    }
+}
+
+/// The points of a closed polyline without its repeated last point.
+fn without_repeat(mut points: Vec<Point>) -> Vec<Point> {
+    if points.len() > 1 && points.first() == points.last() {
+        points.pop();
+    }
+    points
+}
+
+/// The slab a closed ring lies in, counting the holes made earlier in this run: the first slab whose
+/// outline holds the ring's first point.
+fn host_of(cx: &Context<'_>, ring: &[Point], changed: &BTreeMap<u64, OpoObject>) -> Option<u64> {
+    let first = xy(ring[0]);
+    cx.doc
+        .state()
+        .objects
+        .iter()
+        .map(|o| o.id)
+        .find(|&id| {
+            let object = changed.get(&id).or_else(|| cx.doc.opo_object(id));
+            object.is_some_and(|object| {
+                object.opo_type == SLAB_TYPE
+                    && object
+                        .inputs
+                        .get(BOUNDARY)
+                        .is_some_and(|outline| inside(outline, first))
+            })
+        })
+}
+
+/// The holes a slab has, in order.
+fn existing_holes(object: &OpoObject) -> Vec<Vec<Point>> {
+    (0..)
+        .map_while(|n| object.inputs.get(&slabs::hole(n)).cloned())
+        .collect()
+}
+
+/// Whether a ring can be a hole in this outline: all its points inside, and no edge crossing it.
+fn fits(outline: &[Point], ring: &[Point]) -> Result<(), &'static str> {
+    if outline.len() < 3 {
+        return Err("the slab has no outline");
+    }
+    if ring.iter().any(|&p| !inside(outline, xy(p))) || crosses(outline, ring) {
+        return Err("crosses the slab edge");
+    }
+    Ok(())
+}
+
+/// Whether two rings overlap: an edge crosses, or one lies inside the other.
+fn overlaps(a: &[Point], b: &[Point]) -> bool {
+    crosses(a, b) || inside(a, xy(b[0])) || inside(b, xy(a[0]))
+}
+
+fn xy(p: Point) -> [f64; 2] {
+    [p[0], p[1]]
+}
+
+/// Whether a point lies inside a closed ring in plan (even–odd rule).
+fn inside(ring: &[Point], p: [f64; 2]) -> bool {
+    let mut inside = false;
+    let mut j = ring.len() - 1;
+    for i in 0..ring.len() {
+        let (a, b) = (xy(ring[i]), xy(ring[j]));
+        if (a[1] > p[1]) != (b[1] > p[1]) && p[0] < (b[0] - a[0]) * (p[1] - a[1]) / (b[1] - a[1]) + a[0]
+        {
+            inside = !inside;
+        }
+        j = i;
+    }
+    inside
+}
+
+/// Whether any edge of ring `a` properly crosses any edge of ring `b`, in plan.
+fn crosses(a: &[Point], b: &[Point]) -> bool {
+    let edges = |ring: &[Point]| -> Vec<([f64; 2], [f64; 2])> {
+        (0..ring.len())
+            .map(|i| (xy(ring[i]), xy(ring[(i + 1) % ring.len()])))
+            .collect()
+    };
+    let (ea, eb) = (edges(a), edges(b));
+    ea.iter().any(|&(p1, p2)| {
+        eb.iter()
+            .any(|&(q1, q2)| segments_cross(p1, p2, q1, q2))
+    })
+}
+
+fn segments_cross(p1: [f64; 2], p2: [f64; 2], q1: [f64; 2], q2: [f64; 2]) -> bool {
+    let side = |o: [f64; 2], a: [f64; 2], b: [f64; 2]| {
+        (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])
+    };
+    let d1 = side(q1, q2, p1);
+    let d2 = side(q1, q2, p2);
+    let d3 = side(p1, p2, q1);
+    let d4 = side(p1, p2, q2);
+    d1 * d2 < 0.0 && d3 * d4 < 0.0
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn square(lo: f64, hi: f64) -> Vec<Point> {
+        vec![
+            [lo, lo, 0.0],
+            [hi, lo, 0.0],
+            [hi, hi, 0.0],
+            [lo, hi, 0.0],
+        ]
+    }
+
+    #[test]
+    fn a_ring_inside_the_outline_fits_and_one_across_the_edge_does_not() {
+        let outline = square(0.0, 10.0);
+        assert!(fits(&outline, &square(2.0, 4.0)).is_ok());
+        assert_eq!(
+            fits(&outline, &square(8.0, 12.0)),
+            Err("crosses the slab edge")
+        );
+        assert_eq!(
+            fits(&outline, &square(20.0, 30.0)),
+            Err("crosses the slab edge")
+        );
+    }
+
+    #[test]
+    fn a_hole_inside_another_or_crossing_it_overlaps() {
+        let a = square(0.0, 4.0);
+        assert!(overlaps(&a, &square(1.0, 2.0)));
+        assert!(overlaps(&a, &square(3.0, 6.0)));
+        assert!(!overlaps(&a, &square(5.0, 7.0)));
+    }
+
+    #[test]
+    fn a_repeated_last_point_is_dropped() {
+        let mut closed = square(0.0, 1.0);
+        closed.push(closed[0]);
+        assert_eq!(without_repeat(closed), square(0.0, 1.0));
+    }
+}
