@@ -123,12 +123,12 @@ fn allowed(a: &Solid<'_>, b: &Solid<'_>, tolerance: f64) -> bool {
     }
 }
 
-/// The pairs of ids that clash, in the order the solids are given. `unit_mm` is how many
-/// millimetres one model unit is.
-pub(crate) fn clashing_pairs(solids: &[Solid<'_>], unit_mm: f64) -> Vec<(u64, u64)> {
+/// The clashing pairs with the volume they share, in model units, biggest first. `unit_mm` is how
+/// many millimetres one model unit is.
+pub(crate) fn clashes(solids: &[Solid<'_>], unit_mm: f64) -> Vec<(f64, u64, u64)> {
     let tolerance = 1.0 / unit_mm;
     let min_volume = MIN_VOLUME_MM3 / unit_mm.powi(3);
-    let mut pairs = Vec::new();
+    let mut found = Vec::new();
     for (i, a) in solids.iter().enumerate() {
         for b in &solids[i + 1..] {
             if !boxes_overlap(a.bounds, b.bounds, tolerance) {
@@ -138,11 +138,12 @@ pub(crate) fn clashing_pairs(solids: &[Solid<'_>], unit_mm: f64) -> Vec<(u64, u6
                 continue;
             };
             if shared > min_volume && !allowed(a, b, tolerance) {
-                pairs.push((a.id, b.id));
+                found.push((shared, a.id, b.id));
             }
         }
     }
-    pairs
+    found.sort_by(|x, y| y.0.total_cmp(&x.0));
+    found
 }
 
 /// `Clash`: the selection's objects, or all of them when nothing is selected, checked in pairs.
@@ -219,29 +220,56 @@ impl Command for Clash {
             selected
         };
         let unit_mm = doc.state().unit.millimetres();
-        let pairs = clashing_pairs(&solids(doc, &ids, unit_mm), unit_mm);
-        if pairs.is_empty() {
-            return Step::Done(Some(Message::new("done.clash_none")));
-        }
-        let mut both: Vec<u64> = pairs.iter().flat_map(|&(a, b)| [a, b]).collect();
-        both.sort_unstable();
-        both.dedup();
-        let list = pairs
-            .iter()
-            .map(|(a, b)| format!("{a}-{b}"))
-            .collect::<Vec<_>>()
-            .join(", ");
+        let (both, message) = {
+            let all = solids(doc, &ids, unit_mm);
+            let found = clashes(&all, unit_mm);
+            if found.is_empty() {
+                return Step::Done(Some(Message::new("done.clash_none")));
+            }
+            let (biggest, a, b) = found[0];
+            let volume = |id: u64| {
+                all.iter()
+                    .find(|s| s.id == id)
+                    .map_or(f64::NAN, |s| s.volume)
+            };
+            let smaller = volume(a).min(volume(b));
+            let mut both: Vec<u64> = found.iter().flat_map(|&(_, a, b)| [a, b]).collect();
+            both.sort_unstable();
+            both.dedup();
+            let list = found
+                .iter()
+                .map(|(_, a, b)| format!("{a}-{b}"))
+                .collect::<Vec<_>>()
+                .join(", ");
+            let mm3 = biggest * unit_mm.powi(3);
+            let share = 100.0 * biggest / smaller;
+            let message = Message::with(
+                "done.clash",
+                vec![
+                    found.len().to_string(),
+                    list,
+                    format!("{mm3:.0}"),
+                    format!("{share:.0}"),
+                ],
+            );
+            (both, message)
+        };
         doc.select(&both);
-        Step::Done(Some(Message::with(
-            "done.clash",
-            vec![pairs.len().to_string(), list],
-        )))
+        Step::Done(Some(message))
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The clashing pairs, in the order `clashes` finds them.
+    fn pairs(solids: &[Solid<'_>], unit_mm: f64) -> Vec<(u64, u64)> {
+        clashes(solids, unit_mm)
+            .into_iter()
+            .map(|(_, a, b)| (a, b))
+            .collect()
+    }
 
     fn cube(at: [f64; 3], size: f64) -> Body {
         Body::cuboid(at, [size, size, size]).expect("a cube")
@@ -295,7 +323,18 @@ mod tests {
         let overlapping = cube([500.0, 0.0, 0.0], 1000.0);
         let touching = cube([1000.0, 0.0, 0.0], 1000.0);
         let solids = [solid(1, &a), solid(2, &overlapping), solid(3, &touching)];
-        assert_eq!(clashing_pairs(&solids, 1.0), vec![(1, 2), (2, 3)]);
+        assert_eq!(pairs(&solids, 1.0), vec![(1, 2), (2, 3)]);
+    }
+
+    #[test]
+    fn clashes_come_biggest_overlap_first() {
+        let a = cube([0.0; 3], 1.0);
+        let small = cube([0.9, 0.0, 0.0], 1.0);
+        let big = cube([0.5, 0.0, 0.0], 1.0);
+        let found = clashes(&[solid(1, &a), solid(2, &small), solid(3, &big)], 1000.0);
+        assert_eq!(found.len(), 3);
+        assert!(found[0].0 >= found[1].0 && found[1].0 >= found[2].0);
+        assert_eq!((found[0].1, found[0].2), (1, 3));
     }
 
     #[test]
@@ -303,13 +342,13 @@ mod tests {
         let a = cube([0.0; 3], 1.0);
         let half_in = cube([0.5, 0.0, 0.0], 1.0);
         assert_eq!(
-            clashing_pairs(&[solid(1, &a), solid(2, &half_in)], 1000.0),
+            pairs(&[solid(1, &a), solid(2, &half_in)], 1000.0),
             vec![(1, 2)]
         );
         // A 2 mm overlap in each direction shares 8 mm³, under the 1000 mm³ that counts.
         let small = cube([0.0; 3], 0.01);
         let sliver = cube([0.008, 0.008, 0.008], 0.01);
-        assert!(clashing_pairs(&[solid(1, &small), solid(2, &sliver)], 1000.0).is_empty());
+        assert!(pairs(&[solid(1, &small), solid(2, &sliver)], 1000.0).is_empty());
     }
 
     #[test]
@@ -319,7 +358,7 @@ mod tests {
         let mut door_solid = solid(2, &door);
         door_solid.host = Some(1);
         let path = [p(0.0, 100.0), p(5000.0, 100.0)];
-        assert!(clashing_pairs(&[wall(1, &wall_body, &path, 200.0), door_solid], 1.0).is_empty());
+        assert!(pairs(&[wall(1, &wall_body, &path, 200.0), door_solid], 1.0).is_empty());
     }
 
     #[test]
@@ -360,13 +399,13 @@ mod tests {
             wall(1, &along_body, &along, 200.0),
             wall(2, &corner_body, &corner, 200.0),
         ];
-        assert!(clashing_pairs(&joined, 1.0).is_empty());
+        assert!(pairs(&joined, 1.0).is_empty());
         let crossing_body = block([2400.0, -1000.0, 0.0], [200.0, 2200.0, 2700.0]);
         let crossing = [p(2500.0, -1000.0), p(2500.0, 1200.0)];
         let crossed = [
             wall(1, &along_body, &along, 200.0),
             wall(2, &crossing_body, &crossing, 200.0),
         ];
-        assert_eq!(clashing_pairs(&crossed, 1.0), vec![(1, 2)]);
+        assert_eq!(pairs(&crossed, 1.0), vec![(1, 2)]);
     }
 }
