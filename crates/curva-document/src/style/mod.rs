@@ -339,7 +339,8 @@ pub struct Beyond {
     pub colour: Colour,
     /// Whether lines lighten with depth.
     pub fade: bool,
-    /// How far past the cut it shows, in metres.
+    /// How far past the cut it shows, in metres. The built-in shows the whole model: its depth is the
+    /// largest the style file takes, so it is no limit in practice.
     pub depth: f32,
     /// Whether surfaces beyond are filled.
     pub faces: bool,

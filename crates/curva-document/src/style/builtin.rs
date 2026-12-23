@@ -208,7 +208,7 @@ const DRAWINGS: Drawings = Drawings {
         width: 0.18,
         colour: Colour::BLACK,
         fade: true,
-        depth: 10.0,
+        depth: 100_000.0,
         faces: false,
     },
     above: Above::Dashed,
