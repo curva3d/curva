@@ -9,12 +9,12 @@ checked** (not looked at yet, so no claim either way).
 |---|---|---|
 | Command `Roof` | have | `commands/architecture/roof.rs` |
 | Type shed, gable, hip | have | `FORMS` in `roof.rs` |
-| Two opposite corners; shed low side first | not checked | needs a run in the app |
+| Two opposite corners; shed low side first | not built | `Roof` takes corners of a rectangle at any angle, or an L, or `3Point`; there is no two-corner mode (`roof.rs` header) |
 | `3Point` | have | `THREE_POINT` option |
 | `FromCurves`, one roof per closed curve | have (`Curves` mode) | `CURVES`; per-curve result not checked |
 | Shed one slope, gable two, hip one per side | have | `roofs.rs` solids |
 | Name, description, tag, style | have | shared with walls and slabs |
-| Type can be changed later | not checked | Properties panel for roofs |
+| Type can be changed later | not confirmed | Properties has edge and overhang rows for roofs (`opo_properties.rs`); no type row found there |
 | Type starts as hip | **built** | was gable; `TYPE` default in `roof.rs` |
 | Slopes: one value or one per slope; starts at 32.66 | have | `DEFAULT_SLOPE`, `set_edge_slope`, `RoofChangeSlopeAngle` |
 | Height: changing it changes the slopes | have (option) | `HEIGHT`; the behaviour is not checked |
@@ -26,13 +26,13 @@ checked** (not looked at yet, so no claim either way).
 | Link to level | have | `put_on_level`, the function walls and slabs use. Roofs, columns and beams are drawn on the current level and move with it: a test each (`a_roof_is_drawn_on_the_current_level…`, `a_column_…`, `a_beam_…`) |
 | Thickness, area, slope areas, volume shown | partly | thickness and volume in schedules; per-slope area needs the engine |
 | `RoofStyles` window | waiting | goes in the shared Styles panel, which the interface thread builds on `check/styles-main-2` |
-| Control point at each corner | not checked | grips in the roof editing code |
-| Ridge control points and direction (shed, gable) | not checked | grips |
-| Arrow changes the height | not checked | grips |
+| Control point at each corner | not built | no roof grips in `grips.rs` |
+| Ridge control points and direction (shed, gable) | not built | no roof grips in `grips.rs` |
+| Arrow changes the height | not built | no roof grips in `grips.rs` |
 | `RoofAdd`, `RoofSubtract` | have | `roof_boolean.rs` |
 | `RoofChangeSlopeAngle` | have | `roof_slope.rs` |
 | `RoofExplode`, original stays | have | `roof_explode.rs` |
-| Move, rotate, copy, undo, save, units; layer Roofs | not checked | shared with walls; layer name not checked |
+| Move, rotate, copy, undo, save, units; layer Roofs | partly | the layer comes from the style's layers; no fixed "Roofs" layer name in `roof.rs`; moving and copying are shared with walls, not run |
 | Roofs cut where they meet | waiting | engine boolean between solids |
 | Roofs and walls leave each other whole | waiting | depends on the engine boolean |
 | Normal layer of a roof cuts a slab's | waiting | same |
@@ -45,3 +45,5 @@ checked** (not looked at yet, so no claim either way).
 - **Starting type: hip.** The notes say VisualARQ starts a roof as a hip, tried in 3.2. Curva started it as a
   gable. The default is changed on `check/roofs`. About 38 places in the tests make a roof without naming its
   type, so the cloud lane will show any expectation that assumed a gable.
+
+Read on 23 Dec 2026, from the code (not run): `RoofAdd` and `RoofSubtract` already exist in `roof_boolean.rs`. The `outline_join` module on `check/slab-notes` works on flat closed curves, so it unblocks no row here yet; the waiting rows are about solids (roofs cut where they meet, normal layer cuts a slab).
