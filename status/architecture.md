@@ -8,6 +8,29 @@ work session. Newest first.*
 by completing one open `tidy-up` issue in code it owns, before its next feature; with none open, it
 goes straight to features. *(Added to every status page at the owner's request.)*
 
+## 24 December 2026: revolution solids built; #1495 superseded
+
+**Done — PR #1567, checks running:** `main` is on opo-rs `40709fd` (#1548, which already carries
+the port to `b3210f0` that #1495 did for #1371), so **#1495 was closed as superseded**. One gap
+was still open on `main`: `convert.rs` returned "nothing" for an OPO `Revolution` solid (turned
+profile), so such an object would silently get no solid. #1567 restores the revolution support
+from #1495 on top of `main` — `convert.rs` builds it through `Body::revolved` (a screw motion is
+refused with a plain message), `doors.rs` maps its points, uncut outline and frame — with two
+tests (a full turn's volume; the refused rise).
+
+**Verified locally:** `cargo test -p curva-architecture --locked` (147 unit + 13 integration,
+the two new tests also run alone with `--exact`), `cargo test -p curva-size-check --locked`,
+`cargo clippy -p curva-architecture --all-targets -- -D warnings`, `cargo fmt -p
+curva-architecture -- --check`. Built with `CARGO_PROFILE_DEV_DEBUG=0`; `C:\curva-target\architecture`
+cleaned afterwards (C: 116 GB free).
+
+**No queued architecture issue to claim:** every open architecture-labelled issue is in Backlog
+or M4 and not `agent-ready` (#1441 slab layers, #1405 curtain-wall tracking, #1388 VisualARQ
+tracking, #989 kernel speed, #987 plans for display, #916 history model). The columns-and-beams
+and styles work is in the interactive project threads (`C:\curva` was checked out on
+`columns-and-beams-joins-styles` with uncommitted work in `curva-architecture`, left alone).
+Cron cannot add #1567 to the merge queue; it waits green for the interactive orchestrator session.
+
 ## 23 December 2026: ported to OPO b3210f0 (#1371)
 
 **Done — PR #1495, ready and checks running:** `curva-architecture` moved from opo-rs `3687c7c` to
