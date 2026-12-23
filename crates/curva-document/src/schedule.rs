@@ -156,7 +156,7 @@ fn joined(fields: &[&Field], entries: Vec<Entry>, view: &View<'_>) -> Vec<Row> {
             let cells = fields
                 .iter()
                 .zip(group.cells)
-                .map(|(field, cell)| match field.key {
+                .map(|(field, cell)| match field.key.as_ref() {
                     "tag" => group
                         .tags
                         .iter()
@@ -196,7 +196,9 @@ pub fn opening_rows(
                 let level = opo.level.as_ref().map(|on| on.id);
                 let cells = fields
                     .iter()
-                    .map(|field| opening_cell(doc, &object.name, &opo.values, level, field.key))
+                    .map(|field| {
+                        opening_cell(doc, &object.name, &opo.values, level, field.key.as_ref())
+                    })
                     .collect();
                 Some(Entry {
                     name: object.name.clone(),
@@ -268,7 +270,7 @@ pub fn space_rows(doc: &Document, fields: &[&Field], view: &View<'_>) -> Vec<Row
             };
             let cells = fields
                 .iter()
-                .map(|field| space_cell(&space, per_unit, field.key))
+                .map(|field| space_cell(&space, per_unit, field.key.as_ref()))
                 .collect();
             Some(Entry {
                 name: String::new(),
@@ -318,7 +320,7 @@ pub fn words(
         lines.push(
             fields
                 .iter()
-                .map(|field| field.title)
+                .map(|field| field.title.as_ref())
                 .collect::<Vec<_>>()
                 .join("\t"),
         );
@@ -387,14 +389,14 @@ mod tests {
     #[test]
     fn the_default_openings_columns_are_in_the_list_and_keep_their_order() {
         let fields = chosen("doors", OPENING_DEFAULT);
-        let keys: Vec<&str> = fields.iter().map(|field| field.key).collect();
+        let keys: Vec<&str> = fields.iter().map(|field| field.key.as_ref()).collect();
         assert_eq!(keys, ["tag", "width", "height", "count"]);
     }
 
     #[test]
     fn a_column_the_schedule_does_not_offer_is_left_out() {
         let fields = chosen("doors", "tag,volume,count");
-        let keys: Vec<&str> = fields.iter().map(|field| field.key).collect();
+        let keys: Vec<&str> = fields.iter().map(|field| field.key.as_ref()).collect();
         assert_eq!(keys, ["tag", "count"]);
     }
 
@@ -485,7 +487,7 @@ pub fn wall_rows(doc: &Document, types: &[String], fields: &[&Field], view: &Vie
             Shape::Opo(opo) if types.iter().any(|kind| *kind == opo.opo_type) => {
                 let cells = fields
                     .iter()
-                    .map(|field| wall_cell(doc, object.id, opo, per_unit, field.key))
+                    .map(|field| wall_cell(doc, object.id, opo, per_unit, field.key.as_ref()))
                     .collect();
                 Some(Entry {
                     name: String::new(),
@@ -545,7 +547,7 @@ pub fn member_rows(
             Shape::Opo(opo) if types.iter().any(|kind| *kind == opo.opo_type) => {
                 let cells = fields
                     .iter()
-                    .map(|field| member_cell(doc, opo, per_unit, field.key))
+                    .map(|field| member_cell(doc, opo, per_unit, field.key.as_ref()))
                     .collect();
                 Some(Entry {
                     name: String::new(),
@@ -609,7 +611,7 @@ pub fn slab_rows(doc: &Document, types: &[String], fields: &[&Field], view: &Vie
             Shape::Opo(opo) if types.iter().any(|kind| *kind == opo.opo_type) => {
                 let cells = fields
                     .iter()
-                    .map(|field| slab_cell(opo, per_unit, field.key))
+                    .map(|field| slab_cell(opo, per_unit, field.key.as_ref()))
                     .collect();
                 Some(Entry {
                     name: String::new(),
@@ -628,10 +630,11 @@ pub fn slab_rows(doc: &Document, types: &[String], fields: &[&Field], view: &Vie
 mod sort_tests {
     use super::{Field, compare_cells, sort_rows};
     use crate::annotation::TextAlign;
+    use std::borrow::Cow;
 
-    const AREA: Field = Field {
-        key: "area",
-        title: "Area (m2)",
+    static AREA: Field = Field {
+        key: Cow::Borrowed("area"),
+        title: Cow::Borrowed("Area (m2)"),
         align: TextAlign::Right,
     };
 
@@ -653,8 +656,8 @@ mod sort_tests {
             &[
                 &AREA,
                 &Field {
-                    key: "name",
-                    title: "Name",
+                    key: Cow::Borrowed("name"),
+                    title: Cow::Borrowed("Name"),
                     align: TextAlign::Left,
                 },
             ],

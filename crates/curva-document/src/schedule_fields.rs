@@ -2,6 +2,7 @@
 //! default columns of each, and how a table keeps its kind and columns.
 
 use crate::annotation::TextAlign;
+use std::borrow::Cow;
 
 /// The user text key a schedule keeps its name under: `doors`, `windows` or `spaces`. A table
 /// without it is a summary.
@@ -10,86 +11,86 @@ pub const SCHEDULE_KEY: &str = ".curva.va.table.schedule";
 pub const FIELDS_KEY: &str = ".curva.va.table.fields";
 
 /// A column a schedule can show.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Field {
     /// The key the column is kept under.
-    pub key: &'static str,
+    pub key: Cow<'static, str>,
     /// The column's heading, with its unit in brackets when it has one.
-    pub title: &'static str,
+    pub title: Cow<'static, str>,
     /// How its cells line up: words left, numbers right.
     pub align: TextAlign,
 }
 
 /// The columns a door or window schedule can show, in their usual order.
-pub const OPENING_FIELDS: [Field; 7] = [
+pub static OPENING_FIELDS: [Field; 7] = [
     Field {
-        key: "tag",
-        title: "Tag",
+        key: Cow::Borrowed("tag"),
+        title: Cow::Borrowed("Tag"),
         align: TextAlign::Left,
     },
     Field {
-        key: "style",
-        title: "Style",
+        key: Cow::Borrowed("style"),
+        title: Cow::Borrowed("Style"),
         align: TextAlign::Left,
     },
     Field {
-        key: "width",
-        title: "Width (mm)",
+        key: Cow::Borrowed("width"),
+        title: Cow::Borrowed("Width (mm)"),
         align: TextAlign::Right,
     },
     Field {
-        key: "height",
-        title: "Height (mm)",
+        key: Cow::Borrowed("height"),
+        title: Cow::Borrowed("Height (mm)"),
         align: TextAlign::Right,
     },
     Field {
-        key: "sill",
-        title: "Sill (mm)",
+        key: Cow::Borrowed("sill"),
+        title: Cow::Borrowed("Sill (mm)"),
         align: TextAlign::Right,
     },
     Field {
-        key: "level",
-        title: "Level",
+        key: Cow::Borrowed("level"),
+        title: Cow::Borrowed("Level"),
         align: TextAlign::Left,
     },
     Field {
-        key: "count",
-        title: "Count",
+        key: Cow::Borrowed("count"),
+        title: Cow::Borrowed("Count"),
         align: TextAlign::Right,
     },
 ];
 
 /// The columns a space schedule can show, in their usual order. The number is the space's, unique
 /// on its level.
-pub const SPACE_FIELDS: [Field; 6] = [
+pub static SPACE_FIELDS: [Field; 6] = [
     Field {
-        key: "number",
-        title: "Number",
+        key: Cow::Borrowed("number"),
+        title: Cow::Borrowed("Number"),
         align: TextAlign::Left,
     },
     Field {
-        key: "name",
-        title: "Name",
+        key: Cow::Borrowed("name"),
+        title: Cow::Borrowed("Name"),
         align: TextAlign::Left,
     },
     Field {
-        key: "level",
-        title: "Level",
+        key: Cow::Borrowed("level"),
+        title: Cow::Borrowed("Level"),
         align: TextAlign::Left,
     },
     Field {
-        key: "area",
-        title: "Area (m2)",
+        key: Cow::Borrowed("area"),
+        title: Cow::Borrowed("Area (m2)"),
         align: TextAlign::Right,
     },
     Field {
-        key: "height",
-        title: "Height (mm)",
+        key: Cow::Borrowed("height"),
+        title: Cow::Borrowed("Height (mm)"),
         align: TextAlign::Right,
     },
     Field {
-        key: "count",
-        title: "Count",
+        key: Cow::Borrowed("count"),
+        title: Cow::Borrowed("Count"),
         align: TextAlign::Right,
     },
 ];
@@ -101,45 +102,45 @@ pub const SPACE_DEFAULT: &str = "name,level,area,count";
 
 /// The columns a wall schedule can show, in their usual order. Lengths are in metres, sizes in
 /// millimetres, areas in square metres and volumes in cubic metres; the units are in the headings.
-pub const WALL_FIELDS: [Field; 8] = [
+pub static WALL_FIELDS: [Field; 8] = [
     Field {
-        key: "style",
-        title: "Style",
+        key: Cow::Borrowed("style"),
+        title: Cow::Borrowed("Style"),
         align: TextAlign::Left,
     },
     Field {
-        key: "length",
-        title: "Length (m)",
+        key: Cow::Borrowed("length"),
+        title: Cow::Borrowed("Length (m)"),
         align: TextAlign::Right,
     },
     Field {
-        key: "height",
-        title: "Height (mm)",
+        key: Cow::Borrowed("height"),
+        title: Cow::Borrowed("Height (mm)"),
         align: TextAlign::Right,
     },
     Field {
-        key: "thickness",
-        title: "Thickness (mm)",
+        key: Cow::Borrowed("thickness"),
+        title: Cow::Borrowed("Thickness (mm)"),
         align: TextAlign::Right,
     },
     Field {
-        key: "gross",
-        title: "Gross area (m2)",
+        key: Cow::Borrowed("gross"),
+        title: Cow::Borrowed("Gross area (m2)"),
         align: TextAlign::Right,
     },
     Field {
-        key: "net",
-        title: "Net area (m2)",
+        key: Cow::Borrowed("net"),
+        title: Cow::Borrowed("Net area (m2)"),
         align: TextAlign::Right,
     },
     Field {
-        key: "volume",
-        title: "Volume (m3, uncut)",
+        key: Cow::Borrowed("volume"),
+        title: Cow::Borrowed("Volume (m3, uncut)"),
         align: TextAlign::Right,
     },
     Field {
-        key: "count",
-        title: "Count",
+        key: Cow::Borrowed("count"),
+        title: Cow::Borrowed("Count"),
         align: TextAlign::Right,
     },
 ];
@@ -149,35 +150,35 @@ pub const WALL_DEFAULT: &str = "style,length,height,gross,net,count";
 
 /// The columns a column or beam schedule can show, in their usual order. Sizes are the section's
 /// width and depth in millimetres, lengths are in metres.
-pub const MEMBER_FIELDS: [Field; 6] = [
+pub static MEMBER_FIELDS: [Field; 6] = [
     Field {
-        key: "style",
-        title: "Style",
+        key: Cow::Borrowed("style"),
+        title: Cow::Borrowed("Style"),
         align: TextAlign::Left,
     },
     Field {
-        key: "size",
-        title: "Size (mm)",
+        key: Cow::Borrowed("size"),
+        title: Cow::Borrowed("Size (mm)"),
         align: TextAlign::Left,
     },
     Field {
-        key: "length",
-        title: "Length (m)",
+        key: Cow::Borrowed("length"),
+        title: Cow::Borrowed("Length (m)"),
         align: TextAlign::Right,
     },
     Field {
-        key: "level",
-        title: "Level",
+        key: Cow::Borrowed("level"),
+        title: Cow::Borrowed("Level"),
         align: TextAlign::Left,
     },
     Field {
-        key: "volume",
-        title: "Volume (m3, uncut)",
+        key: Cow::Borrowed("volume"),
+        title: Cow::Borrowed("Volume (m3, uncut)"),
         align: TextAlign::Right,
     },
     Field {
-        key: "count",
-        title: "Count",
+        key: Cow::Borrowed("count"),
+        title: Cow::Borrowed("Count"),
         align: TextAlign::Right,
     },
 ];
@@ -187,65 +188,65 @@ pub const MEMBER_DEFAULT: &str = "style,size,length,count";
 
 /// The columns a slab or roof schedule can show, in their usual order. Thickness is in millimetres,
 /// areas in square metres and volumes in cubic metres. A roof's area is its plan footprint.
-pub const SLAB_FIELDS: [Field; 5] = [
+pub static SLAB_FIELDS: [Field; 5] = [
     Field {
-        key: "style",
-        title: "Style",
+        key: Cow::Borrowed("style"),
+        title: Cow::Borrowed("Style"),
         align: TextAlign::Left,
     },
     Field {
-        key: "thickness",
-        title: "Thickness (mm)",
+        key: Cow::Borrowed("thickness"),
+        title: Cow::Borrowed("Thickness (mm)"),
         align: TextAlign::Right,
     },
     Field {
-        key: "area",
-        title: "Area (m2)",
+        key: Cow::Borrowed("area"),
+        title: Cow::Borrowed("Area (m2)"),
         align: TextAlign::Right,
     },
     Field {
-        key: "volume",
-        title: "Volume (m3, uncut)",
+        key: Cow::Borrowed("volume"),
+        title: Cow::Borrowed("Volume (m3, uncut)"),
         align: TextAlign::Right,
     },
     Field {
-        key: "count",
-        title: "Count",
+        key: Cow::Borrowed("count"),
+        title: Cow::Borrowed("Count"),
         align: TextAlign::Right,
     },
 ];
 
 /// The columns a roof schedule can show, in their usual order. The roof area is the sloped surface;
 /// the plan area is the footprint it stands on.
-pub const ROOF_FIELDS: [Field; 6] = [
+pub static ROOF_FIELDS: [Field; 6] = [
     Field {
-        key: "style",
-        title: "Style",
+        key: Cow::Borrowed("style"),
+        title: Cow::Borrowed("Style"),
         align: TextAlign::Left,
     },
     Field {
-        key: "thickness",
-        title: "Thickness (mm)",
+        key: Cow::Borrowed("thickness"),
+        title: Cow::Borrowed("Thickness (mm)"),
         align: TextAlign::Right,
     },
     Field {
-        key: "roof_area",
-        title: "Roof area (m2)",
+        key: Cow::Borrowed("roof_area"),
+        title: Cow::Borrowed("Roof area (m2)"),
         align: TextAlign::Right,
     },
     Field {
-        key: "plan_area",
-        title: "Plan area (m2)",
+        key: Cow::Borrowed("plan_area"),
+        title: Cow::Borrowed("Plan area (m2)"),
         align: TextAlign::Right,
     },
     Field {
-        key: "volume",
-        title: "Volume (m3, uncut)",
+        key: Cow::Borrowed("volume"),
+        title: Cow::Borrowed("Volume (m3, uncut)"),
         align: TextAlign::Right,
     },
     Field {
-        key: "count",
-        title: "Count",
+        key: Cow::Borrowed("count"),
+        title: Cow::Borrowed("Count"),
         align: TextAlign::Right,
     },
 ];

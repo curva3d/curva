@@ -287,7 +287,7 @@ fn column_title(words: &Words, offered: &[Field], key: &str) -> String {
     offered
         .iter()
         .find(|field| field.key == key)
-        .map_or_else(String::new, |field| field.title.to_owned())
+        .map_or_else(String::new, |field| field.title.to_string())
 }
 
 /// The Sort by row: none, or one of the columns shown.
@@ -331,12 +331,12 @@ fn sort_row(
 fn columns_rows(ui: &mut egui::Ui, words: &Words, offered: &[Field], shown: &mut Vec<String>) {
     ui_kit::section(ui, word(words, "ui.schedule.columns"));
     for field in offered {
-        let mut on = shown.iter().any(|key| key == field.key);
-        if ui.checkbox(&mut on, field.title).changed() {
+        let mut on = shown.iter().any(|key| field.key == key.as_str());
+        if ui.checkbox(&mut on, field.title.to_string()).changed() {
             if on {
-                shown.push(field.key.to_owned());
+                shown.push(field.key.to_string());
             } else {
-                shown.retain(|key| key != field.key);
+                shown.retain(|key| field.key != key.as_str());
             }
         }
     }
