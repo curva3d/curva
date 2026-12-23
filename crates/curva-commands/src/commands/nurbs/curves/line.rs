@@ -3,13 +3,15 @@
 //! `Angled` (the base line's direction turned by a typed angle), `Bisector` (along the bisector of
 //! an angle) and `FourPoint` (on a base line, both ends dropped onto it) follow Rhino 8's measured
 //! geometry (#514). `Normal`, `Perpendicular` and `Tangent` take a curve, then a start dropped onto
-//! it, then the end. Rhino's `Extension` is still to come.
+//! it, then the end. `Extension` takes a curve picked near one of its ends, then the end point or
+//! a typed length: the line runs on from that end along the curve's direction there.
 
 use super::support::leaving;
 use crate::Message;
-use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef, Value};
+use crate::commands::curve_at;
+use crate::recipe::{Context, Made, ON_CURVE, OptionDef, Recipe, StepDef, Value};
 use curva_document::Shape;
-use curva_kernel::{Curve, Point, Spline, cross, dot, sub, unit};
+use curva_kernel::{Curve, Point, Spline, cross, dot, gap, sub, unit};
 
 const BOTH_SIDES: &str = "BothSides";
 const VERTICAL: &str = "Vertical";
@@ -19,6 +21,7 @@ const FOUR_POINT: &str = "FourPoint";
 const NORMAL: &str = "Normal";
 const PERPENDICULAR: &str = "Perpendicular";
 const TANGENT: &str = "Tangent";
+const EXTENSION: &str = "Extension";
 
 /// One question the line asks: its prompt, whether it takes a typed number or a curve picked, and
 /// the answer it is measured from, for the pointer's rubber band.
@@ -182,10 +185,38 @@ fn normal_plane(origin: Point, tangent: Point, p: Point) -> Point {
     std::array::from_fn(|i| p[i] - along * tangent[i])
 }
 
+/// `Extension`'s steps: the pick on the curve near the end, then the end point or a typed length.
+fn extension_steps(cx: &Context<'_>) -> Vec<StepDef> {
+    let mut steps = vec![StepDef::pick("prompt.line.extension_curve").offering(&[])];
+    if cx.values.len() >= 1 {
+        steps.push(StepDef::point_or_number("prompt.line.extension_end").offering(&[]));
+    }
+    steps
+}
+
+/// The end of the curve nearest the pick, the point there and the way out of the curve past it,
+/// and the line's end: the foot of the end point on that way out, or a typed length along it.
+fn extension(cx: &Context<'_>) -> Option<(Point, Point)> {
+    let pick = point(cx, 0)?;
+    let (_, curve) = curve_at(cx.doc, pick, ON_CURVE).ok()??;
+    let spline = Spline::of(&curve).ok()?;
+    let (first, last) = spline.domain();
+    let at_last = gap(pick, spline.point(last)) <= gap(pick, spline.point(first));
+    let (from, slope, _) = leaving(&spline, at_last);
+    let direction = unit(slope)?;
+    let end = match cx.values.get(1)? {
+        Value::Point(p) => foot(from, direction, *p),
+        Value::Number(n) => std::array::from_fn(|i| from[i] + direction[i] * n),
+        _ => return None,
+    };
+    Some((from, end))
+}
+
 /// The line's middle (or start) and its end in the way chosen, from the answers so far; `None`
 /// until they make one.
 fn ends(cx: &Context<'_>) -> Option<(Point, Point)> {
     match cx.mode {
+        Some(EXTENSION) => extension(cx),
         Some(VERTICAL) => {
             let start = point(cx, 0)?;
             Some((start, foot(start, normal(cx)?, point(cx, 1)?)))
@@ -242,9 +273,13 @@ impl Recipe for Line {
         OptionDef::mode(NORMAL),
         OptionDef::mode(PERPENDICULAR),
         OptionDef::mode(TANGENT),
+        OptionDef::mode(EXTENSION),
     ];
 
     fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
+        if cx.mode == Some(EXTENSION) {
+            return extension_steps(cx);
+        }
         let list = asks(cx.mode);
         let asked = cx.values.len().min(list.len() - 1);
         list[..=asked]
@@ -339,6 +374,45 @@ mod tests {
         assert_eq!(points[0], [-3.0, -4.0, 0.0]);
         let length = doc.state().objects[0].curve().unwrap().length().unwrap();
         assert!((length - 10.0).abs() < 1e-9);
+    }
+
+    /// A line from 0 to 10 on the x axis, then Extension: the curve picked at `pick`, then the
+    /// answer typed. The pick is a click, as the interface makes it.
+    fn extended(pick: [f64; 3], answer: &str) -> Document {
+        let mut doc = Document::default();
+        doc.add(curva_kernel::Curve::line([0.0; 3], [10.0, 0.0, 0.0]).unwrap());
+        let mut processor = crate::Processor::default();
+        processor.submit(&mut doc, "line");
+        processor.submit(&mut doc, "extension");
+        processor.click(&mut doc, pick);
+        processor.submit(&mut doc, answer);
+        doc
+    }
+
+    #[test]
+    fn extension_runs_on_from_the_end_nearest_the_pick_by_a_typed_length() {
+        // Picked near 10: the extension runs on from 10 by 5.
+        let doc = extended([9.0, 0.0, 0.0], "5");
+        let (first, last) = ends_of(&doc, 1);
+        assert!(curva_kernel::gap(first, [10.0, 0.0, 0.0]) < 1e-9);
+        assert!(curva_kernel::gap(last, [15.0, 0.0, 0.0]) < 1e-9);
+    }
+
+    #[test]
+    fn extension_at_the_start_runs_the_other_way_to_a_point() {
+        // Picked near 0, the start: the end point 3,4 drops onto the way out, to -3.
+        let doc = extended([1.0, 0.0, 0.0], "-3,4,0");
+        let (first, last) = ends_of(&doc, 1);
+        assert!(curva_kernel::gap(first, [0.0; 3]) < 1e-9);
+        assert!(curva_kernel::gap(last, [-3.0, 0.0, 0.0]) < 1e-9);
+    }
+
+    #[test]
+    fn extension_with_a_point_is_the_foot_of_it_on_the_way_out() {
+        // Picked near 10; the end point 12,4 lies beside the way out, so it drops to 12.
+        let doc = extended([9.0, 0.0, 0.0], "12,4,0");
+        let (_, last) = ends_of(&doc, 1);
+        assert!(curva_kernel::gap(last, [12.0, 0.0, 0.0]) < 1e-9);
     }
 
     /// The first and last points of the line made by the last answer.
