@@ -41,6 +41,7 @@ const RAIL_LIFT: &str = "RailLift";
 const RAIL_STOP_START: &str = "RailStopStart";
 const RAIL_STOP_END: &str = "RailStopEnd";
 const DELETE_INPUT: &str = "DeleteInput";
+const LOAD_BEARING: &str = "LoadBearing";
 
 /// The alignments VisualARQ offers for a railing on its path.
 const ALIGNMENTS: [&str; 3] = ["Centre", "Right", "Left"];
@@ -84,6 +85,7 @@ impl Recipe for Railing {
         OptionDef::distance(RAIL_STOP_START, 0.0, true),
         OptionDef::distance(RAIL_STOP_END, 0.0, true),
         OptionDef::toggle(DELETE_INPUT, false),
+        OptionDef::toggle(LOAD_BEARING, false),
         OptionDef::mode(FROM_CURVES),
         OptionDef::undo(),
     ];
@@ -110,6 +112,7 @@ impl Recipe for Railing {
     fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
         let mut settings = SETTINGS.to_vec();
         settings.push(BALUSTER_SPACING);
+        settings.push(LOAD_BEARING);
         if cx.mode == Some(FROM_CURVES) {
             settings.push(DELETE_INPUT);
             return vec![
@@ -167,6 +170,8 @@ impl Recipe for Railing {
         // `settings.values`, so a default never replaces what the style says.
         let mut values = style_values(cx.doc, &cx.name(STYLE));
         values.extend(settings.values(unit));
+        // Load-bearing is kept as the wall keeps it: the value is on the railing, on or off.
+        values.insert("load_bearing".into(), cx.toggle(LOAD_BEARING).into());
         // The railing lies on the path by half its post, to the side the alignment says, and
         // `Offset` moves it further.
         let side = match cx.name(ALIGNMENT).to_ascii_lowercase().as_str() {
@@ -269,6 +274,16 @@ mod tests {
         assert_eq!(made[0].inputs["path"].len(), 3);
         assert!(made[0].values.is_empty(), "{:?}", made[0].values);
         assert!(made[0].built.is_some());
+    }
+
+    #[test]
+    fn load_bearing_is_an_option_kept_with_the_railing() {
+        let mut doc = Document::default();
+        run(
+            &mut doc,
+            &["railing", "LoadBearing", "yes", "0,0", "3000,0", ""],
+        );
+        assert_eq!(railings(&doc)[0].values["load_bearing"], true);
     }
 
     #[test]

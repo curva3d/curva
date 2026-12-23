@@ -63,6 +63,17 @@ fn is_a_railing(doc: &Document, id: u64) -> bool {
         .is_some_and(|r| r.opo_type == RAILING_TYPE)
 }
 
+/// Sets a railing's yes or no setting, such as load-bearing. False when it is not a railing.
+pub(crate) fn set_railing_flag(doc: &mut Document, id: u64, key: &str, on: bool) -> bool {
+    if !is_a_railing(doc, id) {
+        return false;
+    }
+    doc.edit_opo(id, |railing| {
+        railing.values.insert(key.to_owned(), json!(on));
+    });
+    true
+}
+
 /// Sets a railing's height or post width (the value key), in millimetres. False when it is not a
 /// railing or the size is not positive.
 pub(crate) fn set_railing_size(doc: &mut Document, id: u64, key: &str, mm: f64) -> bool {
@@ -88,6 +99,12 @@ impl crate::Curva {
             return;
         };
         let (mut height, mut post) = (size.height_mm, size.post_mm);
+        let mut load_bearing = railing
+            .values
+            .get("load_bearing")
+            .and_then(Value::as_bool)
+            .unwrap_or(false);
+        let mut load_changed = false;
         let (mut height_changed, mut post_changed) = (false, false);
         let salt = ui.make_persistent_id(("railing size rows", id));
         egui::Grid::new(salt).show(ui, |ui| {
@@ -105,6 +122,9 @@ impl crate::Curva {
                 .suffix(" mm");
             post_changed = ui.add(drag).changed();
             ui.end_row();
+            ui.label("Load bearing");
+            load_changed = ui.checkbox(&mut load_bearing, "").changed();
+            ui.end_row();
             ui.label("Length");
             ui.label(format!("{:.0} mm", size.length_mm));
             ui.end_row();
@@ -114,6 +134,9 @@ impl crate::Curva {
         }
         if post_changed {
             set_railing_size(&mut self.doc, id, "post_size", post);
+        }
+        if load_changed {
+            set_railing_flag(&mut self.doc, id, "load_bearing", load_bearing);
         }
         self.infill_rows(ui, id, railing);
     }
@@ -305,5 +328,25 @@ mod length_tests {
     fn a_railing_with_no_path_has_no_length() {
         let railing = OpoObject::new(RAILING_TYPE);
         assert_eq!(path_length_mm(&railing), 0.0);
+    }
+}
+
+#[cfg(test)]
+mod load_bearing_tests {
+    use super::*;
+
+    #[test]
+    fn load_bearing_is_stored_as_a_yes_or_no_on_the_railing() {
+        let mut doc = Document::default();
+        let id = doc.add_opo(OpoObject::new(RAILING_TYPE).with_input(
+            curva_document::opo::PATH,
+            vec![[0.0, 0.0, 1.0], [3.0, 0.0, 1.0]],
+        ));
+        assert!(set_railing_flag(&mut doc, id, "load_bearing", true));
+        assert_eq!(
+            doc.opo_object(id).expect("a railing").values["load_bearing"],
+            true
+        );
+        assert!(!set_railing_flag(&mut doc, id + 99, "load_bearing", true));
     }
 }
