@@ -210,14 +210,15 @@ impl Curva {
             ui.label(say("ui.sectionline.reference"));
             ui.add(egui::TextEdit::singleline(&mut reference).desired_width(f32::INFINITY));
         });
-        let mut depth_mm = line.depth * 1000.0;
+        let per = self.doc.state().unit.millimetres();
+        let mut depth_mm = line.depth * per;
         ui.horizontal(|ui| {
             ui.label(say("ui.sectionline.depth"));
             ui.add(egui::DragValue::new(&mut depth_mm).range(1.0..=100_000.0));
         });
         let mut flip = line.flip;
         ui_kit::toggle(ui, &mut flip, say("ui.sectionline.flip"));
-        let depth = depth_mm / 1000.0;
+        let depth = depth_mm / per;
         if flip != line.flip {
             self.undoable(|doc| {
                 doc.flip_section_line(id);

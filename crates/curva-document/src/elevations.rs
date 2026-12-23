@@ -7,21 +7,22 @@ use crate::Document;
 use crate::viewpoints::Viewpoint;
 use curva_kernel::Point;
 
-/// The gap, in model units, between the model and an elevation's section line, and the line's
-/// reach past the model's ends.
-const GAP: f64 = 2000.0;
+/// The gap between the model and an elevation's section line, and the line's reach past the
+/// model's ends: two metres, in millimetres (converted to the model's unit).
+const GAP_MM: f64 = 2000.0;
 
 impl Document {
-    /// Makes an elevation of the whole visible model: a section line `GAP` south of it, and its
+    /// Makes an elevation of the whole visible model: a section line two metres south of it, and its
     /// elevation view. Returns the view's id, or None when there is nothing visible to show or no
     /// letter is free. One call is one step of the model's history only when the caller records it.
     pub fn add_elevation(&mut self) -> Option<u64> {
         let (low, high) = self.visible_extent()?;
+        let gap = GAP_MM / self.state().unit.millimetres();
         let letter = self.free_elevation_letter()?;
-        let y = low[1] - GAP;
+        let y = low[1] - gap;
         let z = (low[2] + high[2]) / 2.0;
-        let points: Vec<Point> = vec![[low[0] - GAP, y, z], [high[0] + GAP, y, z]];
-        let depth = high[1] - low[1] + 2.0 * GAP;
+        let points: Vec<Point> = vec![[low[0] - gap, y, z], [high[0] + gap, y, z]];
+        let depth = high[1] - low[1] + 2.0 * gap;
         let object = self.add_section_line(points, depth, &letter)?;
         let view = self.section_line(object)?.view?;
         let mut elevation = self.view_by_id(view)?.clone();
@@ -82,7 +83,7 @@ mod tests {
         let saved = doc.view_by_id(view).unwrap();
         assert_eq!(saved.name, "Elevation A");
         assert_eq!(saved.kind, "Elevation");
-        assert_eq!(saved.target[1], -GAP, "the line is south of the model");
+        assert_eq!(saved.target[1], -GAP_MM, "the line is south of the model");
     }
 
     #[test]
@@ -98,5 +99,14 @@ mod tests {
         let mut doc = Document::default();
         assert!(doc.add_elevation().is_none());
         assert!(doc.saved_view("Elevation A").is_none());
+    }
+
+    #[test]
+    fn the_gap_is_two_metres_in_a_metre_model() {
+        let mut doc = model();
+        doc.state.unit = crate::Unit::Metres;
+        let view = doc.add_elevation().unwrap();
+        let saved = doc.view_by_id(view).unwrap();
+        assert!((saved.target[1] + 2.0).abs() < 1e-9, "{}", saved.target[1]);
     }
 }

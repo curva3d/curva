@@ -21,7 +21,11 @@ const DEFAULT_DEPTH_MM: f64 = 3000.0;
 const DEPTH_KEY: &str = "sectionline.depth_mm";
 
 /// Millimetres in one model unit (the model is in metres).
-const MM_PER_UNIT: f64 = 1000.0;
+/// Millimetres in one of the model's units. A depth is remembered in millimetres, so it is
+/// converted by the model's own unit, not by a metre model's 1000.
+fn mm_per_unit(doc: &Document) -> f64 {
+    doc.state().unit.millimetres()
+}
 
 /// Which typed value the command is waiting for.
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
@@ -117,7 +121,7 @@ impl SectionLine {
     }
 
     fn ask(&self, doc: &Document) -> Step {
-        let depth = doc.remembered(DEPTH_KEY).unwrap_or(DEFAULT_DEPTH_MM);
+        let depth = doc.remembered(DEPTH_KEY).unwrap_or(DEFAULT_DEPTH_MM) / mm_per_unit(doc);
         let reference = self
             .reference
             .clone()
@@ -167,7 +171,7 @@ impl SectionLine {
             return Step::Failed(Message::new("error.sectionline.runs_back"));
         }
         let depth_mm = doc.remembered(DEPTH_KEY).unwrap_or(DEFAULT_DEPTH_MM);
-        let depth = depth_mm / MM_PER_UNIT;
+        let depth = depth_mm / mm_per_unit(doc);
         match doc.add_section_line(self.points.clone(), depth, &reference) {
             Some(object) => {
                 if self.flip {
@@ -222,7 +226,7 @@ impl Command for SectionLine {
                 if let Some((distance, left)) = nearest_piece(&self.points, at) {
                     self.flip = !left;
                     if distance > 0.0 {
-                        doc.remember(DEPTH_KEY, distance * MM_PER_UNIT);
+                        doc.remember(DEPTH_KEY, distance * mm_per_unit(doc));
                     }
                 }
                 self.finish(doc)
@@ -255,7 +259,7 @@ impl Command for SectionLine {
         let (depth, flip) = match live.cursor.and_then(|at| nearest_piece(&self.points, at)) {
             Some((distance, left)) => (distance, !left),
             None => (
-                doc.remembered(DEPTH_KEY).unwrap_or(DEFAULT_DEPTH_MM) / MM_PER_UNIT,
+                doc.remembered(DEPTH_KEY).unwrap_or(DEFAULT_DEPTH_MM) / mm_per_unit(doc),
                 self.flip,
             ),
         };
