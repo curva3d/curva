@@ -10,18 +10,18 @@ Statuses: **done** (with command and test), **differs** (how), **missing**, **wa
 
 ## Commands and buttons
 
-| VisualARQ | Curva Lite | Status |
-|---|---|---|
-| Wall | `Wall`, `DrawingTests.ARunOfWallsIsJoinedAndOneUndoTakesAllBack` | **done** |
-| Wall styles | `WallStyles`, `StyleTests.TheCommandOpensItsWindowAndOkOrCancelDecides` | **done** |
-| From curves, as a button | its own button, `ToolbarTests.AButtonMakesItsObjectFromWhatIsPicked` | **done** |
-| Set path | `WallSetPath`, `EditToolTests.AWallTakesThePathOfACurve` (straight curves only) | **differs** |
-| Turn around | `FlipDirection`, `EditToolTests.FlippingAWallSwapsItsEndsInOneStep` | **done** |
-| Extend | `WallExtend`, to Curva Lite slabs only, core tests `extend.rs` | **differs** |
-| Unextend | `WallUnextend` and the arrow at the top; core tests `extend.rs` | **differs** |
-| From solid | `WallFromSolid` | **done** |
-| Set custom solid | `WallSetCustomSolid` | **done** |
-| All toolbar and menu entries | those of the commands that exist, see `00-toolbar-and-menu.md` | **differs** |
+| VisualARQ | Curva Lite | Status | Curva |
+|---|---|---|---|
+| Wall | `Wall`, `DrawingTests.ARunOfWallsIsJoinedAndOneUndoTakesAllBack` | **done** | main |
+| Wall styles | `WallStyles`, `StyleTests.TheCommandOpensItsWindowAndOkOrCancelDecides` | **done** | styles |
+| From curves, as a button | its own button, `ToolbarTests.AButtonMakesItsObjectFromWhatIsPicked` | **done** | main |
+| Set path | `WallSetPath`, `EditToolTests.AWallTakesThePathOfACurve` (straight curves only) | **differs** | main |
+| Turn around | `FlipDirection`, `EditToolTests.FlippingAWallSwapsItsEndsInOneStep` | **done** | not checked |
+| Extend | `WallExtend`, to Curva Lite slabs only, core tests `extend.rs` | **differs** | missing (waits on #1480) |
+| Unextend | `WallUnextend` and the arrow at the top; core tests `extend.rs` | **differs** | missing (waits on #1480) |
+| From solid | `WallFromSolid` | **done** | missing |
+| Set custom solid | `WallSetCustomSolid` | **done** | missing |
+| All toolbar and menu entries | those of the commands that exist, see `00-toolbar-and-menu.md` | **differs** | not checked |
 
 ## Ways of making it
 
@@ -35,8 +35,8 @@ Statuses: **done** (with command and test), **differs** (how), **missing**, **wa
 6. Enter again ends the command.
 
 - A run of walls, each its own object, and a new start after Enter — **done** (`Wall`; `DrawingTests.ARunOfWallsIsJoinedAndOneUndoTakesAllBack`)
-- `Undo` takes back the last wall, or the start when there is no wall yet, and the command goes on — **done** (`GoingOnTests.UndoTakesTheLastWallBackWhileDrawing`)
-- `Close`, from the third point on, draws the last wall to the start — **done** (`GoingOnTests.CloseDrawsTheLastWallBackToTheStart`)
+- `Undo` takes back the last wall, or the start when there is no wall yet, and the command goes on — **done** (`GoingOnTests.UndoTakesTheLastWallBackWhileDrawing`) — Curva: main
+- `Close`, from the third point on, draws the last wall to the start — **done** (`GoingOnTests.CloseDrawsTheLastWallBackToTheStart`) — Curva: main
 - Esc keeps what was drawn — **done** (`DrawingTests.EscKeepsTheWalls`)
 - Typed coordinates, lengths and angles — **done** (`DrawingTests.TypedPointsWorkAsInRhinosOwnLine`)
 - Live preview of the whole wall with the length beside it — **done** (`PreviewConduit.Measure`). No test looks at the dimension
@@ -66,8 +66,8 @@ Statuses: **done** (with command and test), **differs** (how), **missing**, **wa
 4. Select the base curve. Doors and windows will sit along it.
 5. The solid is now a wall.
 
-- All of it — **done** for a straight base curve (`SolidsTests.ASolidBecomesAWallThatADoorCuts`). A curve that is not straight is refused: walls here are straight
-- The wall keeps its shape and is stretched by its arrows and by the points of the base curve, but thickness and the like do not change it — **done** in the core (`solids.rs a_wall_with_its_own_solid_is_stretched_with_its_line_and_has_no_layer_lines`); not tried in Rhino with the mouse
+- All of it — **done** for a straight base curve (`SolidsTests.ASolidBecomesAWallThatADoorCuts`). A curve that is not straight is refused: walls here are straight — Curva: missing
+- The wall keeps its shape and is stretched by its arrows and by the points of the base curve, but thickness and the like do not change it — **done** in the core (`solids.rs a_wall_with_its_own_solid_is_stretched_with_its_line_and_has_no_layer_lines`); not tried in Rhino with the mouse — Curva: missing
 
 ### 4. A custom solid for a wall that is there
 
@@ -76,25 +76,25 @@ Statuses: **done** (with command and test), **differs** (how), **missing**, **wa
 3. Select the solid that gives its new shape.
 4. The wall takes that shape. It keeps its own base curve, and with it the place of its doors.
 
-- All of it — **done** (`SolidsTests.AWallTakesTheShapeOfASolidAndKeepsItsLineForItsDoors`)
+- All of it — **done** (`SolidsTests.AWallTakesTheShapeOfASolidAndKeepsItsLineForItsDoors`) — Curva: missing
 
 ## Command-line options and starting values
 
 Tried: the command line has `FromCurves` at the start point, and `Undo` and, from the third point on, `Close` at the next ones. The settings below stand only in the window. Ours can all be typed (`TypedOptionTests`).
 
-| Setting | Starting value in VisualARQ | Curva Lite | Status |
-|---|---|---|---|
-| Style | Its template decides | "Generic 300 mm", our own | **differs**: own styles, which the plan wants |
-| Load bearing | Yes, as measured in description 01 | Yes | **done** (`TypedOptionTests.AWallReadsYesAndNo`) |
-| Height | By style, 2.7 m, as measured | 2.7 m | **done** (`DrawingTests.AWallHasItsStartingSize`) |
-| Elevation | 0 | 0 above the construction plane | **done** (same) |
-| Alignment | Center | Centre | **done** (same) |
-| Alignment offset | 0 | 0 | **done** |
-| Cleanup radius | Automatic, half the thickness | same | **done** |
-| Maximum extension | 1 m | 1 m | **done** |
-| `Undo` and `Close` while drawing | off | `Undo` from the first point, `Close` from the third | **done** (`GoingOnTests.UndoTakesTheLastWallBackWhileDrawing`, `CloseDrawsTheLastWallBackToTheStart`) |
-| Isocurves, plan visibility | not in the insert panel (tried) | none | isocurves **done** as an attribute of the style (`AttributeTests.IsocurvesAreOffAsTheyStartAndAStyleCanTurnThemOnWithADensity`); plan visibility: see its own lines |
-| Last used values come back for the next wall | Yes (tried). After a restart of Rhino its own starting values are back (tried twice) | Yes, until the file closes | **done** (`InsertWindowTests.TheValuesStayForTheNextObjectOfThatKind`) |
+| Setting | Starting value in VisualARQ | Curva Lite | Status | Curva |
+|---|---|---|---|---|
+| Style | Its template decides | "Generic 300 mm", our own | **differs**: own styles, which the plan wants | styles |
+| Load bearing | Yes, as measured in description 01 | Yes | **done** (`TypedOptionTests.AWallReadsYesAndNo`) | not checked |
+| Height | By style, 2.7 m, as measured | 2.7 m | **done** (`DrawingTests.AWallHasItsStartingSize`) | not checked |
+| Elevation | 0 | 0 above the construction plane | **done** (same) | not checked |
+| Alignment | Center | Centre | **done** (same) | not checked |
+| Alignment offset | 0 | 0 | **done** | not checked |
+| Cleanup radius | Automatic, half the thickness | same | **done** | not checked |
+| Maximum extension | 1 m | 1 m | **done** | not checked |
+| `Undo` and `Close` while drawing | off | `Undo` from the first point, `Close` from the third | **done** (`GoingOnTests.UndoTakesTheLastWallBackWhileDrawing`, `CloseDrawsTheLastWallBackToTheStart`) | main |
+| Isocurves, plan visibility | not in the insert panel (tried) | none | isocurves **done** as an attribute of the style (`AttributeTests.IsocurvesAreOffAsTheyStartAndAStyleCanTurnThemOnWithADensity`); plan visibility: see its own lines | not checked |
+| Last used values come back for the next wall | Yes (tried). After a restart of Rhino its own starting values are back (tried twice) | Yes, until the file closes | **done** (`InsertWindowTests.TheValuesStayForTheNextObjectOfThatKind`) | not checked |
 
 ## The insert dialog
 
@@ -125,10 +125,10 @@ Tests for what is there: `PanelTests.EveryWallSettingCanBeChanged`, `PanelTests.
 
 ### Geometry
 
-- Volume, shown — **done** as the net area times the layers' thickness, in the panel. The solid's own volume waits for check/solid-volume, not yet on main
-- Area, shown: upright, along the middle of the wall — **done**, gross and net of the openings (`quantities/walls.rs`, Properties). Tried: length times height without the holes; with several walls the sum, and so for length and volume. Description 03
-- Length, shown — **done** (`quantities/walls.rs`, Properties). Not in description
-- Thickness, shown — **done**: the sum of the wall's own layers; a dash for a wall with none
+- Volume, shown — **done** as the net area times the layers' thickness, in the panel. The solid's own volume waits for check/solid-volume, not yet on main — Curva: branch check/walls-options-main
+- Area, shown: upright, along the middle of the wall — **done**, gross and net of the openings (`quantities/walls.rs`, Properties). Tried: length times height without the holes; with several walls the sum, and so for length and volume. Description 03 — Curva: branch check/walls-options-main
+- Length, shown — **done** (`quantities/walls.rs`, Properties). Not in description — Curva: branch check/walls-options-main
+- Thickness, shown — **done**: the sum of the wall's own layers; a dash for a wall with none — Curva: branch check/walls-options-main
 - Height of this wall — **done**
 - Thickness of each layer of this one wall — **done** (`ReachTests.TheThicknessOfOneLayerOfOneWallCanBeTyped`, core `wall_layers.rs`)
 - Top and bottom offset of each layer of this one wall — **waits on OPO** (library 154). Tried: a positive number goes up and a negative one down, at the top and at the bottom. Not in description
@@ -137,7 +137,7 @@ Tests for what is there: `PanelTests.EveryWallSettingCanBeChanged`, `PanelTests.
 ### Location
 
 - Elevation — **done**
-- Path curve: a button to pick another curve — **left out** for now: no panel button starts a command yet. `WallSetPath` does the job
+- Path curve: a button to pick another curve — **left out** for now: no panel button starts a command yet. `WallSetPath` does the job — Curva: missing
 - Start and end point, picked or typed — **unsure**: the help names them for railings, and for walls only the curve. Ours can be dragged, not typed. Needs the mouse
 - Alignment: left, center, right — **done**
 - Alignment offset — **done**
@@ -167,8 +167,8 @@ Window `WallStyles`. Tests: `StyleTests.TheWindowMakesRenamesChangesAndDeletesSt
 
 ### The window
 
-- Duplicate, rename — **done**
-- Delete, only when no wall uses it — **done** (`TheWindowRefusesWhatCannotBe`)
+- Duplicate, rename — **done** — Curva: missing (no style window; styles #1529)
+- Delete, only when no wall uses it — **done** (`TheWindowRefusesWhatCannotBe`) — Curva: missing (no style window; styles #1529)
 - New — **differs**: a copy of the first style. VisualARQ asks in steps for the name, number of layers, the layers and the height. Not in description
 - New from a Grasshopper definition — **missing**. Not in description
 - Open it from a wall — **differs**: the command and a double click with Alt, Shift or Ctrl do it (`PropertiesTests.Styled`). The right-click menu does not
@@ -246,11 +246,11 @@ Window `WallStyles`. Tests: `StyleTests.TheWindowMakesRenamesChangesAndDeletesSt
 - Explode — **done** (`ChangingTests.ExplodingMakesOrdinarySolids`)
 - Flip — **done** (`EditToolTests.FlippingAWallSwapsItsEndsInOneStep`, core `edit_tools.rs`). Tried: the wall stays in place, its layers change sides, alignment left becomes right, and doors do not change
 - Split, with points or curves — **done** for points (`EditToolTests.SplittingAtAPointMakesTwoWalls`), curves by the crossing in the view **unsure**: no Rhino test.  Tried with curves: both parts keep name, tag, style and height, and a door goes with the part that has its middle. With points it failed in VisualARQ, in four tries
-- Fillet with radius 0 to join two walls at a corner — **done** (`EditToolTests.TwoWallsMeetInACornerWithAFilletOfNoRadius`); with a radius **waits on OPO**
+- Fillet with radius 0 to join two walls at a corner — **missing** (no wall fillet on main) (`EditToolTests.TwoWallsMeetInACornerWithAFilletOfNoRadius`); with a radius **waits on OPO** — Curva: missing
 - Add, subtract and extract solids — **done** (`SolidsTests`)
 - Interferences — **done** (`SolidsTests`)
-- Fillet, also with radius 0 to join two walls at a corner — **done** (see above)
-- Select all walls, same style — **differs**: `SelectSameWalls` matches by layers (material, thickness, order) until styles (#1529) exist
+- Fillet, also with radius 0 to join two walls at a corner — **missing** — Curva: missing
+- Select all walls, same style — **differs**: `SelectSameWalls` matches by layers (material, thickness, order) until styles (#1529) exist — Curva: branch check/walls-options-main
 
 ## With other objects
 
@@ -299,9 +299,9 @@ In VisualARQ a style that changes between core and normal does not redo all cuts
 3. Wall joint: none, miter or butt, and butt by itself between different styles. Then the sort order (opo 69).
 4. A hatch, material and line for each layer, and no line where hatches are the same.
 5. Extend to a slab or to a level plain surface or solid, and unextend. A sloping face, a stair, a roof and another wall wait on OPO.
-6. The height in the wall style, which waits on styles (#1529). Length, area, volume and thickness are in the panel now.
+6. The height in the wall style, which waits on styles (#1529). Length, area, volume and thickness are on the branch check/walls-options-main.
 7. Set path is built for straight curves; its path button is left out for now.
 8. Wrapping at ends and openings is built, per layer; core to core at a T is done.
 9. Thickness of each layer of one wall, and its top and bottom offset (library 154).
-10. Walls from solids: done for straight base curves.
+10. Walls from solids: missing in our code, though the Curva Lite tests name it.
 11. `Undo` and `Close` while drawing: done, see the drawing rows above.
