@@ -112,8 +112,10 @@ impl Repairing {
     }
 
     /// Takes in the solids healed since the last call, and puts them in their places when their
-    /// group is due or none is still awaited; returns whether repairs are still going.
-    pub(crate) fn collect(&mut self, doc: &mut Document) -> bool {
+    /// group is due or none is still awaited; `hold` keeps them waiting while a command is under
+    /// way, since each placement draws the whole model again (#1350). Returns whether healing is
+    /// still going or a group still waits to be placed.
+    pub(crate) fn collect(&mut self, doc: &mut Document, hold: bool) -> bool {
         self.top_up();
         let going = loop {
             match self.healed.try_recv() {
@@ -125,18 +127,24 @@ impl Repairing {
                 Err(TryRecvError::Disconnected) => break false,
             }
         };
-        if !going || self.awaited == 0 || self.placed.elapsed() >= self.every {
+        if !hold && (!going || self.awaited == 0 || self.placed.elapsed() >= self.every) {
             self.placed = Instant::now();
             for (faces, body) in self.ready.drain(..) {
                 doc.apply_repair(faces, &body);
             }
         }
-        going
+        going || !self.ready.is_empty()
     }
 
     /// Stops the repairs still waiting; the solids keep their quick readings.
     pub(crate) fn stop(&self) {
         self.job.stop();
+    }
+
+    /// Whether a healed group waits to be placed, none still being healed.
+    #[cfg(test)]
+    pub(crate) fn holding(&self) -> bool {
+        self.awaited == 0 && !self.ready.is_empty()
     }
 }
 
@@ -154,7 +162,7 @@ mod tests {
         doc.queue_repair(&quick, Box::new(move || Some(healed)));
         let mut repairing = Repairing::start(doc.take_repairs());
         for _ in 0..2000 {
-            if !repairing.collect(&mut doc) {
+            if !repairing.collect(&mut doc, false) {
                 break;
             }
             std::thread::sleep(std::time::Duration::from_millis(5));
@@ -186,7 +194,7 @@ mod tests {
         repairing.every = Duration::from_secs(3600);
         let placed = |doc: &Document| doc.state().objects[0].shape.body().unwrap().faces_key();
         for _ in 0..2000 {
-            assert!(repairing.collect(&mut doc));
+            assert!(repairing.collect(&mut doc, false));
             if !repairing.ready.is_empty() {
                 break;
             }
@@ -194,7 +202,10 @@ mod tests {
         }
         assert_eq!(placed(&doc), fast.faces_key(), "held for its group");
         repairing.every = Duration::ZERO;
-        assert!(repairing.collect(&mut doc), "one is still being healed");
+        assert!(
+            repairing.collect(&mut doc, false),
+            "one is still being healed"
+        );
         assert_eq!(placed(&doc), healed_key, "placed when the group is due");
         drop(release);
     }
@@ -217,12 +228,12 @@ mod tests {
         );
         let mut repairing = Repairing::start(doc.take_repairs());
         for _ in 0..2000 {
-            if !repairing.collect(&mut doc) {
+            if !repairing.collect(&mut doc, false) {
                 break;
             }
             std::thread::sleep(std::time::Duration::from_millis(5));
         }
-        repairing.collect(&mut doc);
+        repairing.collect(&mut doc, false);
         assert_eq!(runs.load(std::sync::atomic::Ordering::SeqCst), 1);
         assert!(!doc.has_repairs());
         let body = doc.state().objects[0].shape.body().unwrap();
@@ -239,7 +250,7 @@ mod tests {
         doc.queue_repair(&quick, Box::new(move || Some(healed)));
         let mut repairing = Repairing::start(doc.take_repairs());
         for _ in 0..2000 {
-            if !repairing.collect(&mut doc) {
+            if !repairing.collect(&mut doc, false) {
                 break;
             }
             std::thread::sleep(std::time::Duration::from_millis(5));
@@ -261,7 +272,7 @@ mod tests {
         doc.queue_repair(&quick, Box::new(move || Some(healed)));
         let mut repairing = Repairing::start(doc.take_repairs());
         for _ in 0..2000 {
-            if !repairing.collect(&mut doc) {
+            if !repairing.collect(&mut doc, false) {
                 break;
             }
             std::thread::sleep(std::time::Duration::from_millis(5));
@@ -282,5 +293,37 @@ mod tests {
         assert_eq!(repairing.started, (cores / 2).max(1));
         repairing.top_up();
         assert_eq!(repairing.started, (cores / 2).max(1));
+    }
+
+    #[test]
+    fn healed_solids_wait_while_a_command_is_under_way() {
+        let mut doc = Document::default();
+        let quick = Body::cuboid([0.0; 3], [2.0, 1.0, 1.0]).unwrap();
+        doc.add_body(quick.clone());
+        let healed = Body::cuboid([0.0; 3], [1.0, 1.0, 1.0]).unwrap();
+        let healed_key = healed.faces_key();
+        doc.queue_repair(&quick, Box::new(move || Some(healed)));
+        let mut repairing = Repairing::start(doc.take_repairs());
+        // Every worker is done once its repair is sent; the model is not "shown" in a test, so
+        // close the channel the way the interface does.
+        repairing.send = None;
+        let placed = |doc: &Document| doc.state().objects[0].shape.body().unwrap().faces_key();
+        for _ in 0..2000 {
+            assert!(repairing.collect(&mut doc, true), "waits to be placed");
+            if repairing.awaited == 0 && !repairing.ready.is_empty() {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert_eq!(
+            placed(&doc),
+            quick.faces_key(),
+            "held back while the command runs"
+        );
+        assert!(
+            !repairing.collect(&mut doc, false),
+            "placed, and nothing left, once the command is over"
+        );
+        assert_eq!(placed(&doc), healed_key, "in its place");
     }
 }
