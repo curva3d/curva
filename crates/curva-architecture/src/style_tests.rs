@@ -703,3 +703,37 @@ fn changing_a_missing_style_changes_nothing() {
     ));
     assert_eq!(doc.state(), &before);
 }
+
+#[test]
+fn renaming_a_style_renames_its_members_of_that_kind_in_one_undo_step() {
+    let mut doc = curva_document::Document::default();
+    assert!(doc.add_object_style(column_record("Concrete", "Small", 300.0)));
+    assert!(doc.add_object_style(layered_record("wall", "Concrete", 0.2)));
+    let column = column_on(&mut doc, "Concrete", Some("Small"));
+    let wall = layered_on(&mut doc, crate::walls::WALL_TYPE, "Concrete");
+
+    let before = doc.state().clone();
+    assert_eq!(
+        rename_style(&mut doc, "column", "Concrete", "Column C30"),
+        Some(1)
+    );
+    doc.record_change(before);
+
+    let name_of = |doc: &curva_document::Document, id: u64| {
+        doc.opo_object(id)
+            .expect("there")
+            .style
+            .as_ref()
+            .expect("linked")
+            .name
+            .clone()
+    };
+    assert_eq!(name_of(&doc, column), "Column C30");
+    assert_eq!(
+        name_of(&doc, wall),
+        "Concrete",
+        "a wall of the same name keeps its style"
+    );
+    assert!(doc.undo());
+    assert_eq!(name_of(&doc, column), "Concrete", "one undo takes it back");
+}
