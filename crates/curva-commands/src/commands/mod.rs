@@ -606,6 +606,7 @@ mod tests {
         "DimArcLength",
         "TitleBlock",
         "ScaleBar",
+        "NorthArrow",
         "SheetIndex",
         "DimRadius",
         "DimDiameter",

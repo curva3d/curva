@@ -30,6 +30,17 @@ pub struct ScaleBar {
     pub divisions: u32,
 }
 
+/// A north arrow on a sheet: an arrow to the project's north, turned by the detail beside it, with an N beyond its tip.
+/// Its direction is worked out each time it is drawn, so it follows the `North` text and the detail's turn.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct NorthArrow {
+    /// Where its base is, the way it reads, and its text height, which sets its size on paper. Its words are not used.
+    pub at: Text,
+    /// The detail it sits on or beside, by its frame's id; `None` when there is none, and the arrow points with the sheet.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub detail: Option<u64>,
+}
+
 /// A table on a sheet.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Table {
@@ -96,6 +107,14 @@ pub fn outline(place: &Text, wide: f64, tall: f64) -> Vec<Curve> {
 impl ScaleBar {
     /// The bar placed at `at`. Its typed length is a model length, so it stays; `_stretch`
     /// is how much the placement grew, which its text height already carries.
+    #[must_use]
+    pub fn with_at(&self, at: Text, _stretch: f64) -> Self {
+        Self { at, ..self.clone() }
+    }
+}
+
+impl NorthArrow {
+    /// The arrow placed at `at`; its size is its text height, so `_stretch` is not needed.
     #[must_use]
     pub fn with_at(&self, at: Text, _stretch: f64) -> Self {
         Self { at, ..self.clone() }
@@ -215,6 +234,101 @@ fn round_length(wanted: f64) -> (f64, u32) {
     } else {
         (power, 5)
     }
+}
+
+/// The project's north in degrees, clockwise from the model's +Y, from the document's `North` text; `0` when none is set.
+#[must_use]
+pub fn north_angle(state: &State) -> f64 {
+    state
+        .document_text
+        .get("North")
+        .and_then(|text| text.trim().parse::<f64>().ok())
+        .filter(|degrees| degrees.is_finite())
+        .unwrap_or(0.0)
+}
+
+fn dot3(a: Point, b: Point) -> f64 {
+    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+}
+
+/// The arrow's direction on the sheet, a unit `[x, y]`: model north seen through the detail it sits beside, or the
+/// sheet's own axes when there is none.
+fn north_on_sheet(state: &State, detail: Option<u64>) -> [f64; 2] {
+    let radians = north_angle(state).to_radians();
+    let north: Point = [radians.sin(), radians.cos(), 0.0];
+    let look = detail
+        .and_then(|frame| {
+            state
+                .layouts
+                .iter()
+                .flat_map(|l| &l.details)
+                .find(|d| d.frame == frame)
+        })
+        .map(|d| d.line_of_sight());
+    let (x, y) = match look {
+        Some((direction, up)) => {
+            let back = direction.map(|c| -c);
+            // Across the sheet: the look's up turned to the right of the view.
+            let right: Point = [
+                up[1] * back[2] - up[2] * back[1],
+                up[2] * back[0] - up[0] * back[2],
+                up[0] * back[1] - up[1] * back[0],
+            ];
+            (dot3(north, right), dot3(north, up))
+        }
+        None => (north[0], north[1]),
+    };
+    let length = x.hypot(y);
+    if length > 1e-12 {
+        [x / length, y / length]
+    } else {
+        [0.0, 1.0]
+    }
+}
+
+/// A north arrow as plain parts: its shaft and head in the placement's own directions, and an N beyond its tip. Its
+/// length is four text heights, so it is the same size on paper at any scale.
+#[must_use]
+pub fn north_arrow_parts(arrow: &NorthArrow, state: &State) -> SheetParts {
+    let mut drawing = SheetParts::default();
+    let place = &arrow.at;
+    let h = place.height;
+    let length = 4.0 * h;
+    let [dx, dy] = north_on_sheet(state, arrow.detail);
+    let tip = [dx * length, dy * length];
+    let head = length / 3.0;
+    let back = [tip[0] - dx * head, tip[1] - dy * head];
+    let half = head * 0.5;
+    let side = [-dy * half, dx * half];
+    add_line(&mut drawing, place, [0.0, 0.0], tip);
+    add_line(
+        &mut drawing,
+        place,
+        [back[0] + side[0], back[1] + side[1]],
+        tip,
+    );
+    add_line(
+        &mut drawing,
+        place,
+        [back[0] - side[0], back[1] - side[1]],
+        tip,
+    );
+    let letter = words(
+        place,
+        "N",
+        tip[0] + dx * h,
+        tip[1] + dy * h,
+        h,
+        TextAlign::Centre,
+    );
+    add_text(&mut drawing, &letter);
+    drawing
+}
+
+/// What a north arrow draws.
+#[must_use]
+pub fn north_arrow_drawing(arrow: &NorthArrow, state: &State) -> AnnotationDrawing {
+    north_arrow_parts(arrow, state).drawing()
 }
 
 /// What a scale bar draws.
@@ -693,5 +807,33 @@ mod tests {
         let one = table_drawing(&table, doc.state());
         assert!((top(&one) - (20.0 + 10.0)).abs() < 1e-6, "two rows of 5 mm");
         assert!(top(&empty) < top(&one));
+    }
+}
+
+#[cfg(test)]
+mod north_tests {
+    use super::*;
+    use crate::Document;
+
+    /// With no North angle, north is up the sheet; a quarter turn clockwise points it right.
+    #[test]
+    fn north_is_up_then_turns_clockwise_with_the_angle() {
+        let mut doc = Document::default();
+        let up = north_on_sheet(doc.state(), None);
+        assert!(up[0].abs() < 1e-9 && (up[1] - 1.0).abs() < 1e-9, "{up:?}");
+        doc.set_document_text("North", "90");
+        let right = north_on_sheet(doc.state(), None);
+        assert!(
+            (right[0] - 1.0).abs() < 1e-9 && right[1].abs() < 1e-9,
+            "{right:?}"
+        );
+    }
+
+    /// A North that is not a number counts as none, so the angle is 0.
+    #[test]
+    fn a_north_that_is_not_a_number_is_none() {
+        let mut doc = Document::default();
+        doc.set_document_text("North", "north-ish");
+        assert!(north_angle(doc.state()).abs() < 1e-12);
     }
 }

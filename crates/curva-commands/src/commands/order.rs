@@ -368,6 +368,7 @@ pub(super) const ORDER: &[&str] = &[
     "Make2D",
     "TitleBlock",
     "ScaleBar",
+    "NorthArrow",
     "SheetIndex",
     "Revision",
     "Text",
