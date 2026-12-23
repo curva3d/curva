@@ -34,6 +34,7 @@ impl Curva {
         let label = say("ui.opening.size").to_string();
         let other = say("ui.opening.size.other").to_string();
         let save = say("ui.opening.size.save").to_string();
+        let position = say("ui.opening.position").to_string();
         let shown = matched.map_or_else(|| other.clone(), |i| list[i].name.clone());
         let mut chosen = matched;
         ui.horizontal(|ui| {
@@ -54,6 +55,10 @@ impl Curva {
             self.undoable(|doc| {
                 doc.add_named_size(named);
             });
+        }
+        // Position is Move with this opening picked: a point on its wall or another one puts it there.
+        if ui.button(position).clicked() {
+            self.run_from_button("Move");
         }
     }
 
