@@ -664,10 +664,13 @@ impl Processor {
         }
     }
 
-    /// Puts the solids healed so far in their places, dropping repairs that are done.
+    /// Puts the solids healed so far in their places, dropping repairs that are done. While a
+    /// command is running they wait: placing a group draws the whole model again, which would
+    /// stall the command's preview and clicks (#1350).
     fn collect_repairs(&mut self, doc: &mut Document) {
+        let hold = self.active.is_some();
         self.repairing
-            .retain_mut(|repairing| repairing.collect(doc));
+            .retain_mut(|repairing| repairing.collect(doc, hold));
     }
 
     /// Stops all background work: the running command's, and healing solids, which keep the
@@ -1309,5 +1312,53 @@ mod tests {
         assert_eq!(doc.state().objects.len(), 3);
         processor.submit(&mut doc, "undo");
         assert_eq!(doc.state(), &before);
+    }
+
+    /// #1350: placing healed solids draws the whole model again, so they wait while a command
+    /// is running, and take their places once it is over.
+    #[test]
+    fn healed_solids_wait_while_a_command_is_running() {
+        let mut doc = Document::default();
+        let quick = curva_kernel::Body::cuboid([0.0; 3], [2.0, 1.0, 1.0]).unwrap();
+        doc.add_body(quick.clone());
+        let healed = curva_kernel::Body::cuboid([0.0; 3], [1.0, 1.0, 1.0]).unwrap();
+        let healed_key = healed.faces_key();
+        doc.queue_repair(&quick, Box::new(move || Some(healed)));
+        let mut app = Processor::default();
+        app.use_file_dialogs(true);
+        for typed in ["line", "50,0", "60,0"] {
+            app.submit(&mut doc, typed);
+        }
+        assert!(
+            !app.repairing.is_empty(),
+            "healing starts in the background when the command ends"
+        );
+        // A command under way holds the healed solid back.
+        app.submit(&mut doc, "line");
+        app.submit(&mut doc, "0,0");
+        let placed = |doc: &Document| doc.state().objects[0].shape.body().unwrap().faces_key();
+        for _ in 0..2000 {
+            app.poll(&mut doc);
+            if app
+                .repairing
+                .first()
+                .is_some_and(crate::repairing::Repairing::holding)
+            {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        assert_eq!(
+            placed(&doc),
+            quick.faces_key(),
+            "held back while the line is being drawn"
+        );
+        assert!(
+            app.poll(&mut doc),
+            "the held solid keeps the processor checking"
+        );
+        app.cancel(&mut doc);
+        app.poll(&mut doc);
+        assert_eq!(placed(&doc), healed_key, "placed once the command is over");
     }
 }
