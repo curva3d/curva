@@ -56,3 +56,39 @@ pub(crate) fn roof_of(o: &OpoObject, id: u64, unit_mm: f64) -> Result<Roof, Stri
         elevation_mm: 0.0,
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::ifc::export;
+    use crate::roofs::ROOF_TYPE;
+    use curva_document::Document;
+    use serde_json::json;
+
+    #[test]
+    fn a_gable_roof_is_an_ifcroof_with_its_slope_overhang_and_quantities() {
+        let mut doc = Document::default();
+        let outline = vec![
+            [0.0, 0.0, 3000.0],
+            [6000.0, 0.0, 3000.0],
+            [6000.0, 4000.0, 3000.0],
+            [0.0, 4000.0, 3000.0],
+        ];
+        let mut roof = OpoObject::new(ROOF_TYPE).with_input(BOUNDARY, outline);
+        roof.values.insert("form".to_owned(), json!("gable"));
+        roof.values.insert("slope".to_owned(), json!(30.0));
+        roof.values.insert("overhang".to_owned(), json!(0.3));
+        doc.add_opo(roof);
+        let bytes = export(&doc, "2026-12-23T00:00:00").expect("exports").bytes;
+        let text = String::from_utf8(bytes).expect("text");
+        assert_eq!(text.matches("IFCROOF(").count(), 1, "one roof");
+        assert!(text.contains("GABLE_ROOF"));
+        assert!(text.contains("IFCPLANEANGLEMEASURE(30."), "the slope");
+        assert!(
+            text.contains("IFCLENGTHMEASURE(300"),
+            "the overhang in millimetres"
+        );
+        assert!(text.contains("Qto_RoofBaseQuantities"));
+        assert!(text.contains("Pset_RoofCommon"));
+    }
+}
