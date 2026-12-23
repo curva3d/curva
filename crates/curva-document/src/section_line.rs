@@ -1553,3 +1553,32 @@ mod jog_point_tests {
         assert_eq!(unjog_points(&LINE, 1).expect("the corner").len(), 2);
     }
 }
+
+#[cfg(test)]
+mod jog_undo_tests {
+    use crate::Document;
+
+    #[test]
+    fn a_jog_is_one_undo_step_and_the_view_keeps_its_line() {
+        let mut doc = Document::default();
+        let id = doc
+            .add_section_line(vec![[0.0, 0.0, 0.0], [4000.0, 0.0, 0.0]], 3000.0, "A")
+            .expect("a section line");
+        let view = doc.section_line(id).expect("the line").view;
+        assert!(view.is_some(), "the line makes its view");
+        let before = doc.state().clone();
+        assert!(doc.add_section_jog(id, 0, 0.5, 1000.0));
+        doc.record_change(before);
+        assert_eq!(doc.section_line(id).expect("the line").view, view);
+        assert!(doc.undo(), "the jog is one step");
+        let points = doc
+            .state()
+            .objects
+            .iter()
+            .find(|o| o.id == id)
+            .and_then(|o| o.shape.curve())
+            .and_then(|c| c.control_points().ok())
+            .expect("the line's points");
+        assert_eq!(points.len(), 2, "undo takes the jog back");
+    }
+}

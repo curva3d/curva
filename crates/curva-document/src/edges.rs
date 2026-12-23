@@ -57,6 +57,15 @@ impl Document {
             object.shape = shape;
             object.recipe = None;
         }
+        // A section line that changed is drawn again, so its marks follow its ends and first piece.
+        if self
+            .state
+            .section_lines
+            .iter()
+            .any(|line| line.object == id)
+        {
+            self.redraw_section_marks();
+        }
     }
 }
 
