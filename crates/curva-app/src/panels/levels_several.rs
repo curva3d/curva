@@ -46,6 +46,7 @@ impl Default for SeveralForm {
     }
 }
 
+#[allow(deprecated)]
 fn form_id() -> egui::Id {
     egui::Id::new("several levels form")
 }
@@ -132,7 +133,7 @@ impl Curva {
         symbol: &str,
         preview: &[(String, f64)],
     ) {
-        let text = |key: &str| self.text.render(&Message::new(key));
+        let text = |key: &'static str| self.text.render(&Message::new(key));
         ui_kit::form_row(ui, text("ui.levels.several.number"), |ui| {
             ui.add(egui::DragValue::new(&mut form.count).range(1..=50));
         });
@@ -151,8 +152,11 @@ impl Curva {
             ui.add(start.suffix(format!(" {symbol}")));
         });
         ui_kit::form_row(ui, text("ui.levels.several.direction"), |ui| {
-            ui.radio_value(&mut form.up, true, text("ui.levels.several.up"));
-            ui.radio_value(&mut form.up, false, text("ui.levels.several.down"));
+            ui_kit::either(
+                ui,
+                &mut form.up,
+                [text("ui.levels.several.down"), text("ui.levels.several.up")],
+            );
         });
         ui.separator();
         for (name, height) in preview {

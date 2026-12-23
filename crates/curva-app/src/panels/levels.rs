@@ -97,7 +97,6 @@ impl Curva {
         let unit = state.unit;
         let symbol = unit.symbol().to_owned();
         let speed = unit.tolerance() * 100.0;
-        let step = 1500.0 / unit.millimetres();
         let current = state.levels.current().map(|l| l.id);
         let buildings: Vec<(u64, String)> = state
             .levels
@@ -142,7 +141,7 @@ impl Curva {
                 }
             }
             if rows.iter().any(|r| r.building.is_none()) {
-                ui.label(egui::RichText::new(&model).strong());
+                ui.label(ui_kit::strong(&model));
                 for row in rows.iter().filter(|r| r.building.is_none()) {
                     self.level_row(ui, row, &symbol, speed, &buildings, &model, &mut change);
                 }
@@ -165,7 +164,7 @@ impl Curva {
         change: &mut Option<Change>,
     ) {
         ui.horizontal(|ui| {
-            ui.label(egui::RichText::new(building_name).strong());
+            ui.label(ui_kit::strong(building_name));
             if ui
                 .small_button(self.text.render(&Message::new("ui.levels.set_boundary")))
                 .clicked()
@@ -387,14 +386,12 @@ impl Curva {
                 .and_then(|b| buildings.iter().find(|(bid, _)| *bid == b))
                 .map_or_else(|| model.to_owned(), |(_, n)| n.clone());
             let mut choice = row.building;
-            egui::ComboBox::from_id_salt(("level-building", id))
-                .selected_text(selected)
-                .show_ui(ui, |ui| {
-                    ui.selectable_value(&mut choice, None, model);
-                    for (bid, name) in buildings {
-                        ui.selectable_value(&mut choice, Some(*bid), name.as_str());
-                    }
-                });
+            ui_kit::dropdown(ui, ("level-building", id), selected, |ui| {
+                ui_kit::pick(ui, &mut choice, None, model);
+                for (bid, name) in buildings {
+                    ui_kit::pick(ui, &mut choice, Some(*bid), name.as_str());
+                }
+            });
             if choice != row.building {
                 *change = Some(Change::Building(id, choice));
             }
@@ -412,7 +409,7 @@ impl Curva {
     ) {
         let id = row.id;
         if row.depth > 0 {
-            ui.add_space(24.0);
+            ui.add_space(ui_kit::SECTION_GAP);
         }
         if ui.radio(row.is_current, "").clicked() {
             *change = Some(Change::Current(id));
@@ -451,12 +448,12 @@ impl Curva {
             *change = Some(Change::Locked(id, !row.locked));
         }
         let mut linked = row.linked;
-        if ui
-            .checkbox(
-                &mut linked,
-                self.text.render(&Message::new("ui.levels.linked")),
-            )
-            .changed()
+        if ui_kit::toggle(
+            ui,
+            &mut linked,
+            self.text.render(&Message::new("ui.levels.linked")),
+        )
+        .changed()
         {
             *change = Some(Change::Linked(id, linked));
         }
@@ -496,7 +493,8 @@ impl Curva {
         let mut text = ui
             .data(|d| d.get_temp::<String>(key))
             .unwrap_or_else(|| row.name.clone());
-        let response = ui.add(egui::TextEdit::singleline(&mut text).desired_width(120.0));
+        let response =
+            ui.add(egui::TextEdit::singleline(&mut text).desired_width(ui_kit::FIELD_WIDTH));
         if response.changed() {
             ui.data_mut(|d| d.insert_temp(key, text.clone()));
         }
@@ -552,11 +550,14 @@ impl Curva {
     fn states_section(&self, ui: &mut egui::Ui, change: &mut Option<Change>) {
         let names = self.doc.level_state_names();
         ui.separator();
-        ui.label(egui::RichText::new(self.text.render(&Message::new("ui.levels.states"))).strong());
+        ui.label(ui_kit::strong(
+            self.text.render(&Message::new("ui.levels.states")),
+        ));
         let key = ui.make_persistent_id("level-state-name");
         ui.horizontal(|ui| {
             let mut text = ui.data(|d| d.get_temp::<String>(key)).unwrap_or_default();
-            let response = ui.add(egui::TextEdit::singleline(&mut text).desired_width(120.0));
+            let response =
+                ui.add(egui::TextEdit::singleline(&mut text).desired_width(ui_kit::FIELD_WIDTH));
             if response.changed() {
                 ui.data_mut(|d| d.insert_temp(key, text.clone()));
             }

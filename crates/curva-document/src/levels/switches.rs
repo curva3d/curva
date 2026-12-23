@@ -55,7 +55,11 @@ impl Document {
         if self.state.levels.get(id).is_none() {
             return false;
         }
+        let before = self.state.clone();
         self.state.levels.set_linked(id, linked);
+        if self.state != before {
+            self.record_change(before);
+        }
         true
     }
 
@@ -67,8 +71,12 @@ impl Document {
             .copied()
             .filter(|&id| self.is_on_a_level(id))
             .collect();
+        let before = self.state.clone();
         for &id in &placed {
             self.state.levels.set_moves_with_level(id, moves);
+        }
+        if self.state != before {
+            self.record_change(before);
         }
         placed.len()
     }

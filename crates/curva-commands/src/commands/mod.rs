@@ -410,6 +410,7 @@ mod tests {
         "Bridge",
         "Stitch",
         "UnweldEdge",
+        "SetDefaultLayer",
         "WeldEdge",
         "WeldVertices",
         "Fill",

@@ -96,6 +96,13 @@ pub(crate) const MONO_FONT: f32 = 13.0;
 
 /// Space between a panel and the window's edge, and between panels: the grid's step.
 pub(crate) const GAP: f32 = 14.0;
+
+/// The space between two sections of a panel.
+pub(crate) const SECTION_GAP: f32 = 24.0;
+
+/// The width of a text field in a panel, for a name or a number.
+pub(crate) const FIELD_WIDTH: f32 = 120.0;
+
 /// Between a floating panel and another that opens beside it, so as not to cover it.
 pub(crate) const FLOATING_GAP: f32 = 12.0;
 /// How near a floating panel's edge must be to another edge to line up with it.
