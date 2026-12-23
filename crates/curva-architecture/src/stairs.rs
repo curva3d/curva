@@ -658,3 +658,78 @@ mod spiral_diameter_tests {
         );
     }
 }
+
+/// A piece of a walkline: its start, a point on it and its end. Three points make a true arc
+/// through them, or a straight line when they lie in line.
+pub type Piece = [Point; 3];
+
+/// The points a walkline is stored as, for pieces that follow one another: the first start, then
+/// each piece's middle and end. `None` when there is no piece.
+#[must_use]
+pub fn pieces_to_points(pieces: &[Piece]) -> Option<Vec<Point>> {
+    let first = pieces.first()?;
+    let mut points = vec![first[0]];
+    for [_, middle, end] in pieces {
+        points.push(*middle);
+        points.push(*end);
+    }
+    Some(points)
+}
+
+/// The pieces of a walkline stored as points, as [`pieces_to_points`] writes them. The points are
+/// an odd number, at least three; anything else is `None`.
+#[must_use]
+pub fn points_to_pieces(points: &[Point]) -> Option<Vec<Piece>> {
+    if points.len() < 3 || points.len() % 2 == 0 {
+        return None;
+    }
+    Some(
+        points
+            .windows(3)
+            .step_by(2)
+            .map(|w| [w[0], w[1], w[2]])
+            .collect(),
+    )
+}
+
+#[cfg(test)]
+mod walkline_tests {
+    use super::{Piece, pieces_to_points, points_to_pieces};
+
+    /// The centre and radius of the circle through three points in plan.
+    fn circle_of(a: [f64; 3], b: [f64; 3], c: [f64; 3]) -> ([f64; 2], f64) {
+        let d = 2.0 * (a[0] * (b[1] - c[1]) + b[0] * (c[1] - a[1]) + c[0] * (a[1] - b[1]));
+        let sq = |p: [f64; 3]| p[0] * p[0] + p[1] * p[1];
+        let ux = (sq(a) * (b[1] - c[1]) + sq(b) * (c[1] - a[1]) + sq(c) * (a[1] - b[1])) / d;
+        let uy = (sq(a) * (c[0] - b[0]) + sq(b) * (a[0] - c[0]) + sq(c) * (b[0] - a[0])) / d;
+        ([ux, uy], (a[0] - ux).hypot(a[1] - uy))
+    }
+
+    #[test]
+    fn an_arc_stored_as_points_comes_back_with_its_centre_and_radius() {
+        let arc: Piece = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [-1.0, 0.0, 0.0]];
+        let points = pieces_to_points(&[arc]).expect("one piece");
+        assert_eq!(points.len(), 3);
+        let back = points_to_pieces(&points).expect("an odd number of points");
+        let ([cx, cy], r) = circle_of(back[0][0], back[0][1], back[0][2]);
+        assert!(cx.abs() < 1e-9 && cy.abs() < 1e-9, "centre at the origin");
+        assert!((r - 1.0).abs() < 1e-9, "radius 1");
+    }
+
+    #[test]
+    fn two_pieces_share_their_join_point() {
+        let a: Piece = [[0.0, 0.0, 0.0], [1.0, 1.0, 0.0], [2.0, 0.0, 0.0]];
+        let b: Piece = [[2.0, 0.0, 0.0], [3.0, -1.0, 0.0], [4.0, 0.0, 0.0]];
+        let points = pieces_to_points(&[a, b]).expect("two pieces");
+        assert_eq!(points.len(), 5);
+        let back = points_to_pieces(&points).expect("five points");
+        assert_eq!(back[1][0], back[0][2]);
+    }
+
+    #[test]
+    fn an_even_number_of_points_or_fewer_than_three_is_refused() {
+        assert!(points_to_pieces(&[[0.0; 3], [1.0; 3]]).is_none());
+        assert!(points_to_pieces(&[[0.0; 3], [1.0; 3], [2.0; 3], [3.0; 3]]).is_none());
+        assert!(pieces_to_points(&[]).is_none());
+    }
+}
