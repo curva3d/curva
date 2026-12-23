@@ -9,12 +9,12 @@ in a new file with its first styles. "Needs the mouse" means it could not be tri
 
 ## Commands and buttons
 
-| VisualARQ | Curva Lite | Status |
-|---|---|---|
-| Door | `Door`, `DrawingTests.ADoorNearAWallGoesIntoItAndCutsIt` | **done** |
-| Door styles | `DoorStyles`, `HoleStyleTests.AFileStartsWithOneDoorStyleAndOneOpeningStyle`; core: `hole_styles.rs` | **done** for sizes, frame, stop, leaf, handle. The dialog was not tried by hand |
-| Opening array, for doors too | `OpeningArray`, `HoleStyleTests.OpeningArrayCopiesAlongTheWallInOneUndoStep`; core: `hole_styles.rs a_window_array_makes_copies` | **done** |
-| Toolbar button and menu entries | those for `Door`, `ToolbarTests.AButtonMakesItsObjectFromPoints` | **differs**: none for styles |
+| VisualARQ | Curva Lite | Curva | Status |
+|---|---|---|---|
+| Door | `Door`, `DrawingTests.ADoorNearAWallGoesIntoItAndCutsIt` | **main**: Door command | **done** |
+| Door styles | `DoorStyles`, `HoleStyleTests.AFileStartsWithOneDoorStyleAndOneOpeningStyle`; core: `hole_styles.rs` | **waiting for styles**: no door style objects on main | **done** for sizes, frame, stop, leaf, handle. The dialog was not tried by hand |
+| Opening array, for doors too | `OpeningArray`, `HoleStyleTests.OpeningArrayCopiesAlongTheWallInOneUndoStep`; core: `hole_styles.rs a_window_array_makes_copies` | **untested branch**: openings-options-main OpeningArray along the wall | **done** |
+| Toolbar button and menu entries | those for `Door`, `ToolbarTests.AButtonMakesItsObjectFromPoints` | **main**: Door button and menu; no style entries | **differs**: none for styles |
 
 ## Ways of making it
 
@@ -52,22 +52,22 @@ Tried: an upright rectangle in a wall gives a door in that wall, when it is at m
 
 Tried: the command line has only `FromCurves`. The help also speaks of inserting "with offset" for windows and openings; no such option was seen.
 
-| Setting | Starting value in VisualARQ | Curva Lite | Status |
-|---|---|---|---|
-| `FromCurves` | off | `Door _FromCurves`: rectangles only; core `hole_styles.rs`; other shapes wait on OPO (library 151) | **differs** |
-| Style | its template decides | "Hinged" | **done** (`HoleStyleTests`, `hole_styles.rs`): many styles |
-| Profile or size | "Default", the name of the only size of the first style: 900 x 2000 mm (tried) | 900 x 2000 mm | **done** (`GoingOnTests.NewObjectsStartWithTheseSizes`, `model.rs starting_values_match_the_description`). The list of sizes is missing, see "The insert dialog" |
-| Cut depth | Auto; also None or a depth (tried) | Automatic | **differs**: the same start, but the setting does nothing, see "Geometry" |
-| Alignment | Center (measured) | Centre | **done** |
-| Alignment offset | 0 (measured) | 0 | **done** |
-| Horizontal alignment | Center (measured) | Centre | **done** |
-| Vertical alignment | Bottom (measured) | Bottom | **done** |
-| Elevation | 0, from the base of the wall | same | **done** (`DrawingTests.ADoorInAWallIsMeasuredFromTheWall`) |
-| Maximum aperture | 50% (tried) | 50% | **done** |
-| Aperture | 0% (tried) | 0% | **done** (`model.rs starting_values_match_the_description`) |
-| Plan cut elevation | By level; also at the middle (tried) | none | **done** (`plan_cuts.rs`) |
-| Isocurves, plan visibility | not in the insert panel (tried) | none | isocurves **done** as an attribute of the style (`AttributeTests.IsocurvesAreOffAsTheyStartAndAStyleCanTurnThemOnWithADensity`); plan visibility: see its own lines |
-| Last used values come back | yes | yes, until the file closes | **done** (`InsertWindowTests.TheValuesStayForTheNextObjectOfThatKind`) |
+| Setting | Starting value in VisualARQ | Curva Lite | Curva | Status |
+|---|---|---|---|---|
+| `FromCurves` | off | `Door _FromCurves`: rectangles only; core `hole_styles.rs`; other shapes wait on OPO (library 151) | **missing**: Door has no FromCurves option | **differs** |
+| Style | its template decides | "Hinged" | **waiting for styles**: no door style objects on main | **done** (`HoleStyleTests`, `hole_styles.rs`): many styles |
+| Profile or size | "Default", the name of the only size of the first style: 900 x 2000 mm (tried) | 900 x 2000 mm | **main**: Width and Height options; default 900 x 2100 kept | **done** (`GoingOnTests.NewObjectsStartWithTheseSizes`, `model.rs starting_values_match_the_description`). The list of sizes is missing, see "The insert dialog" |
+| Cut depth | Auto; also None or a depth (tried) | Automatic | **waiting for OPO**: door depth comes from the OPO object, no option | **differs**: the same start, but the setting does nothing, see "Geometry" |
+| Alignment | Center (measured) | Centre | **waiting for OPO**: placement across the wall is OPO's | **done** |
+| Alignment offset | 0 (measured) | 0 | **waiting for OPO**: offset is an OPO parameter, not used | **done** |
+| Horizontal alignment | Center (measured) | Centre | **to check**: horizontal alignment not confirmed in code | **done** |
+| Vertical alignment | Bottom (measured) | Bottom | **waiting for OPO**: vertical alignment is OPO's, no option | **done** |
+| Elevation | 0, from the base of the wall | same | **waiting for OPO**: elevation is an OPO parameter, not used | **done** (`DrawingTests.ADoorInAWallIsMeasuredFromTheWall`) |
+| Maximum aperture | 50% (tried) | 50% | **waiting for OPO**: aperture is an OPO door parameter | **done** |
+| Aperture | 0% (tried) | 0% | **waiting for OPO**: aperture is an OPO door parameter | **done** (`model.rs starting_values_match_the_description`) |
+| Plan cut elevation | By level; also at the middle (tried) | none | **to check**: plan cut for doors not confirmed in code | **done** (`plan_cuts.rs`) |
+| Isocurves, plan visibility | not in the insert panel (tried) | none | **waiting for styles**: isocurves are a style attribute | isocurves **done** as an attribute of the style (`AttributeTests.IsocurvesAreOffAsTheyStartAndAStyleCanTurnThemOnWithADensity`); plan visibility: see its own lines |
+| Last used values come back | yes | yes, until the file closes | **to check**: remembered values not confirmed in code | **done** (`InsertWindowTests.TheValuesStayForTheNextObjectOfThatKind`) |
 
 ## The insert dialog
 

@@ -9,12 +9,12 @@ in a new file with its first styles. "Needs the mouse" means it could not be tri
 
 ## Commands and buttons
 
-| VisualARQ | Curva Lite | Status |
-|---|---|---|
-| Opening | `Opening`, `OpeningTests.AnOpeningCutsItsWallAndShowsItsOutlineOnBothFaces` | **done** |
-| Opening styles | `OpeningStyles`, `OpeningStyleFromCurve`; `HoleStyleTests.AFileStartsWithOneDoorStyleAndOneOpeningStyle`; core `hole_styles.rs` | **done**: sizes, shape of straight sides, goes into. The dialog was not tried by hand. Circles and arcs wait on OPO (library 153) |
-| Opening array | `OpeningArray`, `HoleStyleTests.OpeningArrayCopiesAlongTheWallInOneUndoStep` | **done** |
-| Toolbar button and menu entries | those for `Opening`, `ToolbarTests.AButtonMakesItsObjectFromPoints` | **differs**: none for styles and array |
+| VisualARQ | Curva Lite | Curva | Status |
+|---|---|---|---|
+| Opening | `Opening`, `OpeningTests.AnOpeningCutsItsWallAndShowsItsOutlineOnBothFaces` | **untested branch**: openings-main opening.rs, Opening command | **done** |
+| Opening styles | `OpeningStyles`, `OpeningStyleFromCurve`; `HoleStyleTests.AFileStartsWithOneDoorStyleAndOneOpeningStyle`; core `hole_styles.rs` | **waiting for styles**: no opening style objects on the branch | **done**: sizes, shape of straight sides, goes into. The dialog was not tried by hand. Circles and arcs wait on OPO (library 153) |
+| Opening array | `OpeningArray`, `HoleStyleTests.OpeningArrayCopiesAlongTheWallInOneUndoStep` | **untested branch**: openings-options-main OpeningArray command | **done** |
+| Toolbar button and menu entries | those for `Opening`, `ToolbarTests.AButtonMakesItsObjectFromPoints` | **untested branch**: Opening button and menu on openings branches; not read | **differs**: none for styles and array |
 
 ## Ways of making it
 
@@ -46,21 +46,21 @@ in a new file with its first styles. "Needs the mouse" means it could not be tri
 
 ## Command-line options and starting values
 
-| Setting | Starting value in VisualARQ | Curva Lite | Status |
-|---|---|---|---|
-| `FromCurves` | off | none | **missing** |
-| Offset | no such option (tried) | none | **done**: nothing to make |
-| Style | its template decides | no setting | **missing** |
-| Size | first size of the style, 900 x 1000 mm (tried) | 900 x 1000 mm | **done** (`GoingOnTests.NewObjectsStartWithTheseSizes`, `model.rs starting_values_match_the_description`) |
-| Cut depth | Auto; also None, which makes no hole (tried with a door) | Automatic | **differs**: no choice None |
-| Alignment | Center (seen, description 02) | Centre | **done** |
-| Alignment offset | 0 | 0 | **done** |
-| Horizontal alignment | Center | Centre | **done** |
-| Vertical alignment | Bottom | Bottom | **done** |
-| Elevation | 0, from the base of the wall | same | **done** |
-| Plan cut elevation | By level; also at the middle (tried) | none | **done** (`plan_cuts.rs`) |
-| Isocurves, plan visibility | not in the insert panel (tried) | none | isocurves **done** as an attribute of the style (`AttributeTests.IsocurvesAreOffAsTheyStartAndAStyleCanTurnThemOnWithADensity`); plan visibility: see its own lines |
-| Last used values come back | yes | yes, until the file closes | **done** (`InsertWindowTests.TheValuesStayForTheNextObjectOfThatKind`) |
+| Setting | Starting value in VisualARQ | Curva Lite | Curva | Status |
+|---|---|---|---|---|
+| `FromCurves` | off | none | **untested branch**: openings-options-main FromCurves, rectangles only | **missing** |
+| Offset | no such option (tried) | none | **missing**: no Offset option; VisualARQ has none either | **done**: nothing to make |
+| Style | its template decides | no setting | **waiting for styles**: no opening style objects on the branch | **missing** |
+| Size | first size of the style, 900 x 1000 mm (tried) | 900 x 1000 mm | **untested branch**: openings-main Width 900 and Height 1000 | **done** (`GoingOnTests.NewObjectsStartWithTheseSizes`, `model.rs starting_values_match_the_description`) |
+| Cut depth | Auto; also None, which makes no hole (tried with a door) | Automatic | **missing**: no None choice for cut depth | **differs**: no choice None |
+| Alignment | Center (seen, description 02) | Centre | **untested branch**: openings-options-main Horizontal option, Centre default | **done** |
+| Alignment offset | 0 | 0 | **missing**: no alignment offset option on the branch | **done** |
+| Horizontal alignment | Center | Centre | **untested branch**: openings-options-main Horizontal: Left, Centre, Right | **done** |
+| Vertical alignment | Bottom | Bottom | **untested branch**: Sill option, default 0 means bottom | **done** |
+| Elevation | 0, from the base of the wall | same | **untested branch**: Sill option, default 0 | **done** |
+| Plan cut elevation | By level; also at the middle (tried) | none | **to check**: plan cut for openings not confirmed in code | **done** (`plan_cuts.rs`) |
+| Isocurves, plan visibility | not in the insert panel (tried) | none | **waiting for styles**: isocurves are a style attribute | isocurves **done** as an attribute of the style (`AttributeTests.IsocurvesAreOffAsTheyStartAndAStyleCanTurnThemOnWithADensity`); plan visibility: see its own lines |
+| Last used values come back | yes | yes, until the file closes | **to check**: remembered values not confirmed in code | **done** (`InsertWindowTests.TheValuesStayForTheNextObjectOfThatKind`) |
 
 ## The insert dialog
 

@@ -9,12 +9,12 @@ in a new file with its first styles. "Needs the mouse" means it could not be tri
 
 ## Commands and buttons
 
-| VisualARQ | Curva Lite | Status |
-|---|---|---|
-| Window | `Window`, `WindowTests.AWindowSnapsIntoAWallAndCutsItsHole` | **done** |
-| Window styles | `WindowStyles`, `WindowStyleTests.EveryValueOfAStyleCanBeChangedInItsWindow` | **done** |
-| Opening array, for windows too | `OpeningArray`, see `04-openings.md` | **done** |
-| Toolbar button and menu entries | those for both commands, `ToolbarTests.AButtonMakesItsObjectFromPoints` | **done** |
+| VisualARQ | Curva Lite | Curva | Status |
+|---|---|---|---|
+| Window | `Window`, `WindowTests.AWindowSnapsIntoAWallAndCutsItsHole` | **main**: Window command | **done** |
+| Window styles | `WindowStyles`, `WindowStyleTests.EveryValueOfAStyleCanBeChangedInItsWindow` | **waiting for styles**: no window style objects on main | **done** |
+| Opening array, for windows too | `OpeningArray`, see `04-openings.md` | **untested branch**: openings-options-main OpeningArray along the wall | **done** |
+| Toolbar button and menu entries | those for both commands, `ToolbarTests.AButtonMakesItsObjectFromPoints` | **main**: Window and Door buttons and menu entries | **done** |
 
 ## Ways of making it
 
@@ -46,23 +46,23 @@ in a new file with its first styles. "Needs the mouse" means it could not be tri
 
 ## Command-line options and starting values
 
-| Setting | Starting value in VisualARQ | Curva Lite | Status |
-|---|---|---|---|
-| `FromCurves` | off | none | **missing** |
-| Offset | no such option (tried) | none | **done**: nothing to make |
-| Style | its template decides | one leaf with hinges at the side | **differs**: own styles, which the plan wants |
-| Size | the first size of the style, 900 x 1000 mm (tried) | 900 x 1000 mm. An emptied box gives the size of the style, 1200 x 1350 mm from OPO | **done** (`GoingOnTests.NewObjectsStartWithTheseSizes`, `model.rs starting_values_match_the_description`) |
-| Cut depth | Auto; also None or a depth (tried) | auto, None or a depth | **done** |
-| Alignment | Center (tried) | Centre | **done** |
-| Alignment offset | 0 (tried) | 0 | **done** |
-| Horizontal alignment | Center (tried) | Centre | **done** |
-| Vertical alignment | Bottom (tried) | Bottom | **done** |
-| Elevation | 1000 mm, from the base of the wall (tried) | 1000 mm | **done** (`WindowTests.TheFirstOneStartsAtOneMetreAndTheNextKeepsTheTypedElevation`, `GoingOnTests.NewObjectsStartWithTheseSizes`) |
-| Maximum aperture | 50% (tried) | no setting | **missing** |
-| Aperture | 0% (tried) | no setting | **missing** |
-| Plan cut elevation | By level; also at the middle (tried) | none | **done** (`plan_cuts.rs`) |
-| Isocurves, plan visibility | not in the insert panel (tried) | none | isocurves **done** as an attribute of the style (`AttributeTests.IsocurvesAreOffAsTheyStartAndAStyleCanTurnThemOnWithADensity`); plan visibility: see its own lines |
-| Last used values come back for the next command | yes | yes, until the file closes | **done** (`InsertWindowTests.TheValuesStayForTheNextObjectOfThatKind`) |
+| Setting | Starting value in VisualARQ | Curva Lite | Curva | Status |
+|---|---|---|---|---|
+| `FromCurves` | off | none | **missing**: Window has no FromCurves option | **missing** |
+| Offset | no such option (tried) | none | **missing**: no Offset option; VisualARQ has none either | **done**: nothing to make |
+| Style | its template decides | one leaf with hinges at the side | **waiting for styles**: Panels, Opens, Hinge options exist; no style objects | **differs**: own styles, which the plan wants |
+| Size | the first size of the style, 900 x 1000 mm (tried) | 900 x 1000 mm. An emptied box gives the size of the style, 1200 x 1350 mm from OPO | **main**: Width and Height; default 1200 x 1350 kept | **done** (`GoingOnTests.NewObjectsStartWithTheseSizes`, `model.rs starting_values_match_the_description`) |
+| Cut depth | Auto; also None or a depth (tried) | auto, None or a depth | **waiting for OPO**: depth comes from the OPO window object, no option | **done** |
+| Alignment | Center (tried) | Centre | **to check**: alignment not confirmed in code | **done** |
+| Alignment offset | 0 (tried) | 0 | **to check**: alignment offset not confirmed in code | **done** |
+| Horizontal alignment | Center (tried) | Centre | **to check**: horizontal alignment not confirmed in code | **done** |
+| Vertical alignment | Bottom (tried) | Bottom | **to check**: vertical alignment not confirmed in code | **done** |
+| Elevation | 1000 mm, from the base of the wall (tried) | 1000 mm | **main**: Sill option is the height; default 900 kept | **done** (`WindowTests.TheFirstOneStartsAtOneMetreAndTheNextKeepsTheTypedElevation`, `GoingOnTests.NewObjectsStartWithTheseSizes`) |
+| Maximum aperture | 50% (tried) | no setting | **waiting for OPO**: opening limit needs OPO window rule sets | **missing** |
+| Aperture | 0% (tried) | no setting | **waiting for OPO**: opening needs OPO window rule sets | **missing** |
+| Plan cut elevation | By level; also at the middle (tried) | none | **to check**: plan cut for windows not confirmed in code | **done** (`plan_cuts.rs`) |
+| Isocurves, plan visibility | not in the insert panel (tried) | none | **waiting for styles**: isocurves are a style attribute | isocurves **done** as an attribute of the style (`AttributeTests.IsocurvesAreOffAsTheyStartAndAStyleCanTurnThemOnWithADensity`); plan visibility: see its own lines |
+| Last used values come back for the next command | yes | yes, until the file closes | **to check**: remembered values not confirmed in code | **done** (`InsertWindowTests.TheValuesStayForTheNextObjectOfThatKind`) |
 
 ## The insert dialog
 
