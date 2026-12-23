@@ -101,6 +101,12 @@ impl Recipe for Space {
     ];
 
     fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
+        // Curves picked before the command are taken as the outline, as Rhino's preselection
+        // is, so the way is not asked for then. A choice made before the picking step would
+        // clear that selection.
+        if cx.name(WAY_OPTION) == OUTLINE && !cx.doc.selection().is_empty() {
+            return vec![StepDef::objects("prompt.space.curves").curves().one()];
+        }
         let way = StepDef::choice("prompt.space.way", WAY_OPTION, &WAY_WORDS);
         match cx.name(WAY_OPTION).as_str() {
             POINT => {
