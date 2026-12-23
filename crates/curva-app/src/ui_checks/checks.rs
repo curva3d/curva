@@ -17,6 +17,7 @@ mod architecture;
 mod clipboard;
 mod closing;
 mod dimensions;
+mod layout_names;
 mod layouts;
 mod levels;
 mod panels;
@@ -56,6 +57,7 @@ const VIEW: usize = crate::PERSPECTIVE;
 pub(crate) fn steps(options: &Options) -> Result<Vec<Step>, String> {
     Ok(match options.check.as_str() {
         "" | "layouts" => layouts(options),
+        "layout-names" => layout_names::layout_names(),
         "typing" => typing(),
         "top-row" => top_row(),
         "command-bar" => command_bar_check(),

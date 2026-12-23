@@ -32,6 +32,8 @@ The owner approved building it in chat ("approved, lets go with your recomendati
 
 **Step 4b, descriptions under the pointer:** half a second's rest on a command, a tab, a snap, a drawing aid or an icon shows its name, its keys and one short line; it goes on a press, a key, a scroll or when the pointer leaves. Every command has its line in `crates/curva-commands/locales/en-about.txt`, which the bar, the sheet, Search and the command line's suggestions all read; a test fails when a command has none or it is over 60 characters. Settings, General, Descriptions on hover turns them off. Checked with `--ui-checks <folder> --check descriptions`. Not yet: buttons that are words inside panels and dialogs, which come with the panels (step 7).
 
+**Layouts and project details:** a layout is renamed from its menu, with F2 while the pointer is over the panel, or by a slow second click; an empty or used name is refused in the command line and stays to be changed. Move up and Move down in the menu change the order, which the file keeps and Print follows. Settings, General, Project holds the name, number, author and subject as document texts. Checked with `--ui-checks <folder> --check layout-names`.
+
 **Learned:** `curva --ui-pictures <folder>` runs without a screen on Linux with `xvfb-run` and Mesa's software Vulkan (`mesa-vulkan-drivers`, `libxkbcommon-x11-0`), about six minutes for the 19 pictures, and gives the same pixels each time, so a tidy-up can be checked by comparing them.
 
 **Next:** step 3, the top row. Before it, a try of the window without a title bar on Windows (branch `check/window-without-title-bar`), and a measure of smoothness with a large model.
