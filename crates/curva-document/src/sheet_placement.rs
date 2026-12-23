@@ -58,7 +58,7 @@ impl Document {
                 scale: saved.scale,
                 display: saved.display.clone().unwrap_or_else(|| "Shaded".to_owned()),
                 locked: saved.locked,
-                hidden_layers: saved.hidden_layers.clone().unwrap_or_default(),
+                hidden_layers: Vec::new(),
                 look: saved.look,
             },
         );

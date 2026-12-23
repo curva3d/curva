@@ -343,7 +343,8 @@ impl Curva {
     ) -> curva_viewport::Drawing {
         let camera = curva_viewport::Camera::of_detail(detail, model_height);
         let style = crate::styles::named_style(&detail.display);
-        let model = self.model_scene(&detail.hidden_layers);
+        let hidden = self.doc.detail_with_view_layers(detail).hidden_layers;
+        let model = self.model_scene(&hidden);
         let scene = model.lines(style.solid());
         let turns = Arc::clone(&model.turns);
         let big_turns = Arc::clone(&model.big_turns);
