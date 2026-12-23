@@ -347,7 +347,7 @@ const FLAT: f64 = 1e-6;
 
 /// The section line of a vertical cut: a point on it, far off at one end, and its unit direction. `None` for
 /// a cut that is not one vertical plane.
-fn section_frame(cut: &PlaneCut) -> Option<([f64; 2], [f64; 2])> {
+pub(super) fn section_frame(cut: &PlaneCut) -> Option<([f64; 2], [f64; 2])> {
     let len = (cut.keep[0].powi(2) + cut.keep[1].powi(2)).sqrt();
     if cut.keep[2].abs() > 1e-9 || len < 1e-9 {
         return None;
@@ -383,6 +383,29 @@ fn from_section(polys: Vec<Vec<[f64; 2]>>, a: [f64; 2], dir: [f64; 2]) -> Vec<Ve
                 .collect()
         })
         .collect()
+}
+
+/// The extent of section faces along the section line and in height, as `(s_low, s_high)` and `(z_low, z_high)`.
+/// `None` when there are no points.
+pub(super) fn face_extent(
+    faces: &[Vec<Point>],
+    a: [f64; 2],
+    dir: [f64; 2],
+) -> Option<((f64, f64), (f64, f64))> {
+    let pts: Vec<[f64; 2]> = to_section(faces, a, dir).into_iter().flatten().collect();
+    if pts.is_empty() {
+        return None;
+    }
+    let (s_lo, s_hi, z_lo, z_hi) = pts.iter().fold(
+        (
+            f64::INFINITY,
+            f64::NEG_INFINITY,
+            f64::INFINITY,
+            f64::NEG_INFINITY,
+        ),
+        |(s0, s1, z0, z1), p| (s0.min(p[0]), s1.max(p[0]), z0.min(p[1]), z1.max(p[1])),
+    );
+    Some(((s_lo, s_hi), (z_lo, z_hi)))
 }
 
 /// The section face of a flat slab split by its layers, in model points: each layer's material with its band of

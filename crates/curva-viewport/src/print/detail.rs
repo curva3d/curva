@@ -6,7 +6,7 @@
 use super::{Placing, PrintColour, Style, marks_of, plan, prints, shape_lines, style_of};
 use crate::Camera;
 use crate::page_hatch::{MODEL_VIEW_DENOMINATOR, OpoHatch, colour_of, pattern_of, sheet_scale};
-use curva_document::annotation::Annotation;
+use curva_document::annotation::{Annotation, Text, TextAlign};
 use curva_document::clipping::{ClipView, PlaneCut};
 use curva_document::cutting::{clipped_body, clipped_curve, sections};
 use curva_document::drawing::{Mark, PageArc};
@@ -15,6 +15,7 @@ use curva_document::hatch::pattern_pieces;
 use curva_document::layouts::Detail;
 use curva_document::plan::HatchSpec;
 use curva_document::shape_store::{ShapeKeeper, Viewpoint};
+use curva_document::units::{LengthDisplay, format_length};
 use curva_document::{Document, Layer, Object, Shape, State};
 use curva_kernel::hidden::{DrawnLine, Options, View, hidden_lines};
 use curva_kernel::{Body, Curve, Point};
@@ -26,12 +27,14 @@ mod cut_edges;
 mod layer_faces;
 mod overhead;
 mod plans;
+mod section_levels;
 use cut_edges::{Pending, SectionLook, cut_look, farthest_shown};
 pub use overhead::plan_overhead;
 use plans::plan_marks;
 pub use plans::{
     CutStyle, PlanKeeper, ShadowKeeper, ShadowLook, plan_keeper, plan_page, plan_shadows,
 };
+use section_levels::{LABEL_MM, level_marks};
 
 /// An object and its layer, which the lines it prints come from.
 type Source<'a> = (&'a Object, Option<&'a Layer>);
@@ -243,6 +246,7 @@ fn region_marks(
         cut_style,
         marks,
     );
+    level_marks_of(state, scope, cuts, placing, colour_mode, marks);
     let drawn = (scope.display != "Wireframe")
         .then(|| hidden(pass.camera, &cut))
         .flatten()
@@ -553,6 +557,102 @@ fn in_front(points: &[Point], closed: bool, camera: &Camera) -> Vec<Point> {
         }
     }
     out
+}
+
+/// The level marks of a section: a line across it at each level its height passes, with the level's name and
+/// height at the right end, and the current level's line heavier. Only a cut that leaves section faces has them,
+/// so plans and elevations get none. The labels are as tall as their paper size at the drawing's scale.
+fn level_marks_of(
+    state: &State,
+    scope: &Scope<'_>,
+    cuts: &[PlaneCut],
+    placing: &Placing<'_>,
+    colour_mode: PrintColour,
+    marks: &mut Vec<Mark>,
+) {
+    let mut faces: Vec<Vec<Point>> = Vec::new();
+    for section in sections(state, cuts, |object| {
+        prints(state, object, scope.hidden_layers).is_some()
+    }) {
+        faces.extend(
+            section
+                .loops
+                .iter()
+                .filter_map(|outline| outline.sample().ok()),
+        );
+    }
+    let [cut] = cuts else {
+        return;
+    };
+    if faces.is_empty() {
+        return;
+    }
+    let Some((origin, dir)) = layer_faces::section_frame(cut) else {
+        return;
+    };
+    let Some((s, z)) = layer_faces::face_extent(&faces, origin, dir) else {
+        return;
+    };
+    let denominator = scope
+        .scale
+        .map_or(MODEL_VIEW_DENOMINATOR, |scale| 1.0 / scale);
+    let height = plan::text_model_height(LABEL_MM, denominator, state.unit.millimetres());
+    let current = state.levels.current().map(|level| level.id);
+    let levels: Vec<(String, f64, bool)> = state
+        .levels
+        .highest_first()
+        .into_iter()
+        .map(|level| {
+            (
+                level.name.clone(),
+                level.elevation,
+                Some(level.id) == current,
+            )
+        })
+        .collect();
+    let at = |[u, v]: [f64; 2]| [origin[0] + dir[0] * u, origin[1] + dir[1] * u, v];
+    let colour = colour_mode.ink([0.0; 3]);
+    for mark in level_marks(&levels, s, z, height) {
+        let width = if mark.current {
+            super::paper_weights::CUT_OUTLINE_MM
+        } else {
+            super::paper_weights::LAYER_MM
+        };
+        let label = Text {
+            content: format!(
+                "{}  {}",
+                mark.name,
+                format_length(mark.z, state.unit, LengthDisplay::default())
+            ),
+            origin: at(mark.label_at),
+            x: [dir[0], dir[1], 0.0],
+            y: [0.0, 0.0, 1.0],
+            height,
+            font: None,
+            align: TextAlign::Left,
+            style: 0,
+        };
+        let glyphs = curva_document::shape::text_glyphs(&label);
+        let line = [at(mark.line[0]), at(mark.line[1])];
+        let runs = placing.line(&line).into_iter().chain(
+            glyphs
+                .iter()
+                .flatten()
+                .filter_map(|glyph| glyph.sample().ok())
+                .flat_map(|points| placing.line(&points)),
+        );
+        for points in runs {
+            marks.push(Mark::Line {
+                points,
+                closed: false,
+                colour,
+                width,
+                dashes: Vec::new(),
+                source: None,
+                arc: None,
+            });
+        }
+    }
 }
 
 /// The section fills and hatch lines of the planes that cut the detail, for the objects it shows,
