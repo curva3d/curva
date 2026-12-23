@@ -571,6 +571,22 @@ mod tests {
     }
 
     #[test]
+    fn a_rename_and_a_move_are_undone() {
+        let (mut doc, plan, section, elevation) = three_sheets();
+        let before = doc.state().clone();
+        doc.rename_layout(plan, "Ground plan".to_owned());
+        doc.record_change(before);
+        assert!(doc.undo());
+        assert_eq!(doc.layout(plan).map(|l| l.name.as_str()), Some("Plan"));
+        let before = doc.state().clone();
+        assert!(doc.step_layout(section, false));
+        doc.record_change(before);
+        assert_eq!(order(&doc), vec![section, plan, elevation]);
+        assert!(doc.undo());
+        assert_eq!(order(&doc), vec![plan, section, elevation]);
+    }
+
+    #[test]
     fn a_sheet_moves_up_and_down_past_its_neighbour() {
         let (mut doc, plan, section, elevation) = three_sheets();
         assert!(

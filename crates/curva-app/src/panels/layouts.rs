@@ -260,8 +260,13 @@ impl Curva {
         if response.clicked() {
             self.frames.layouts_ui.picked = Some(row);
         }
-        if response.double_clicked() {
+        // A second click on the selected row, not part of a double-click, renames it.
+        if response.clicked() && picked && self.frames.layouts_ui.renaming.is_none() {
             asked = Some(Asked::Rename(Row::Layout(layout.id)));
+        }
+        if response.double_clicked() {
+            self.frames.layouts_ui.renaming = None;
+            asked = Some(Asked::Open(Some(layout.id)));
         }
         self.layout_menu(&response, layout).or(asked)
     }
