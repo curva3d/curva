@@ -40,6 +40,7 @@ mod command_jobs;
 mod command_line;
 mod cplane_history;
 mod desktop;
+mod detail_grips;
 mod dimension_edit;
 mod dimension_layout;
 mod dots;

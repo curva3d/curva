@@ -363,6 +363,20 @@ impl Curva {
         let Some(gumball) = self.gumball() else {
             return false;
         };
+        // A press on a detail frame's grip is the grip's: the frame does not move with it.
+        for event in events {
+            if let egui::Event::PointerButton {
+                pos,
+                button: egui::PointerButton::Primary,
+                pressed: true,
+                ..
+            } = event
+                && response.rect.contains(*pos)
+                && self.detail_grip_at(pane, response.rect, size, *pos)
+            {
+                return true;
+            }
+        }
         for event in events {
             if let egui::Event::PointerButton {
                 pos,

@@ -38,6 +38,58 @@ impl Document {
         }
     }
 
+    /// Moves a detail's frame to the rectangle from `low` to `high` on the sheet, in millimetres.
+    /// The drawing keeps its scale and its place on the paper: its target moves with the frame's
+    /// middle, so the frame shows more or less of the model, never a stretched view. A perspective
+    /// detail's target stays. `false`, with nothing changed, when `frame` is not a detail's frame
+    /// with four corners or the rectangle is smaller than 5 mm either way.
+    pub fn set_detail_frame(&mut self, frame: u64, low: [f64; 2], high: [f64; 2]) -> bool {
+        const SMALLEST: f64 = 5.0;
+        let Some((_, detail)) = self.detail_of(frame) else {
+            return false;
+        };
+        let (projection, scale, target) = (detail.projection.clone(), detail.scale, detail.target);
+        let Some(points) = self.frame_corners(frame) else {
+            return false;
+        };
+        if !(high[0] - low[0] >= SMALLEST && high[1] - low[1] >= SMALLEST) {
+            return false;
+        }
+        let (old_low, old_high) = bounds(&points);
+        let z = points[0][2];
+        let corners = vec![
+            [low[0], low[1], z],
+            [high[0], low[1], z],
+            [high[0], high[1], z],
+            [low[0], high[1], z],
+        ];
+        let Ok(curve) = Curve::polyline(corners, true) else {
+            return false;
+        };
+        self.replace(frame, curve);
+        // The model point at the frame's middle moves by the paper shift of that middle, divided by
+        // the scale; the axes are those the standard view looks along.
+        let axes = match projection.as_str() {
+            "Top" => Some((0, 1)),
+            "Front" => Some((0, 2)),
+            "Right" => Some((1, 2)),
+            _ => None,
+        };
+        if let (Some((a, b)), Some(scale)) = (axes, scale)
+            && scale > 0.0
+        {
+            let shift = [
+                ((low[0] + high[0]) - (old_low[0] + old_high[0])) / 2.0,
+                ((low[1] + high[1]) - (old_low[1] + old_high[1])) / 2.0,
+            ];
+            let mut moved = target;
+            moved[a] += shift[0] / scale;
+            moved[b] += shift[1] / scale;
+            self.change_detail(frame, |d| d.target = moved);
+        }
+        true
+    }
+
     /// The four corners of a frame, in order, when it has exactly four.
     fn frame_corners(&self, frame: u64) -> Option<Vec<Point>> {
         let object = self.state.objects.iter().find(|o| o.id == frame)?;

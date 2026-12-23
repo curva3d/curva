@@ -185,15 +185,14 @@ impl Curva {
             return false;
         }
         let (now, delay, reach) = {
-            let options = response.ctx.options(|options| options.input_options.clone());
+            let options = response.ctx.options(|options| options.input_options);
             let now = response.ctx.input(|input| input.time);
             (now, options.max_double_click_delay, options.max_click_dist)
         };
         let last = self.sheet_last_click.take();
         self.sheet_last_click = Some((now, at));
-        let double = last.is_some_and(|(then, from)| {
-            now - then <= delay && from.distance(at) <= reach
-        });
+        let double =
+            last.is_some_and(|(then, from)| now - then <= delay && from.distance(at) <= reach);
         if !double {
             return false;
         }

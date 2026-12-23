@@ -17,12 +17,13 @@ mod architecture;
 mod clipboard;
 mod closing;
 mod detail_double;
+mod detail_grips;
 mod detail_lock;
 mod dimensions;
 mod layouts;
 mod levels;
-mod object_grips;
 mod move_line;
+mod object_grips;
 mod panels;
 mod plan_hatch;
 mod previews;
@@ -32,8 +33,8 @@ mod slabs;
 mod snapping;
 mod solids;
 mod typing;
-mod wall_insert;
 mod views;
+mod wall_insert;
 mod walls;
 mod windows;
 
@@ -41,12 +42,13 @@ use architecture::*;
 use clipboard::*;
 use closing::*;
 use detail_double::*;
+use detail_grips::*;
 use detail_lock::*;
 use dimensions::*;
 use layouts::*;
 use levels::*;
-use object_grips::*;
 use move_line::*;
+use object_grips::*;
 use panels::*;
 use plan_hatch::*;
 use previews::*;
@@ -56,8 +58,8 @@ use slabs::*;
 use snapping::*;
 use solids::*;
 use typing::*;
-use wall_insert::*;
 use views::*;
+use wall_insert::*;
 use walls::*;
 use windows::*;
 
@@ -74,6 +76,7 @@ pub(crate) fn steps(options: &Options) -> Result<Vec<Step>, String> {
         "move-line" => move_line(),
         "sheet-move" => sheet_move(),
         "detail-double" => detail_double(),
+        "detail-grips" => detail_grips(),
         "detail-lock" => detail_lock(),
         "options" => options_check(),
         "escape" => escape(),

@@ -32,9 +32,16 @@ pub(super) fn detail_lock() -> Vec<Step> {
         Step::Wait(SETTLE * 2),
         Step::Check("P1 the detail is entered", inside),
         Step::Do("record the view", record_view),
-        Step::Drag(Spot::Model(VIEW, [0.0, 0.0, 0.0]), Spot::Model(VIEW, [300.0, 0.0, 0.0]), egui::PointerButton::Middle),
+        Step::Drag(
+            Spot::Model(VIEW, [0.0, 0.0, 0.0]),
+            Spot::Model(VIEW, [300.0, 0.0, 0.0]),
+            egui::PointerButton::Middle,
+        ),
         Step::Wait(SETTLE * 2),
-        Step::Check("P2 a pan inside a locked detail leaves its view as it was", view_same),
+        Step::Check(
+            "P2 a pan inside a locked detail leaves its view as it was",
+            view_same,
+        ),
         Step::Picture("lock-pan.png"),
     ]
 }
@@ -46,7 +53,11 @@ fn add_and_save(c: &mut Curva, _ui: &egui::Ui, _run: &mut UiChecks) -> Result<St
 }
 
 fn make_sheet(c: &mut Curva, _ui: &egui::Ui, run: &mut UiChecks) -> Result<String, String> {
-    let sheet = c.doc.add_layout_sized("D-101".to_owned(), [297.0, 210.0], curva_document::layouts::PaperUnit::Millimetres);
+    let sheet = c.doc.add_layout_sized(
+        "D-101".to_owned(),
+        [297.0, 210.0],
+        curva_document::layouts::PaperUnit::Millimetres,
+    );
     c.place_view_on_row(sheet, "Plan A");
     run.ids = vec![sheet];
     Ok(format!("sheet {sheet}"))
@@ -60,7 +71,11 @@ fn open_sheet(c: &mut Curva, _ui: &egui::Ui, run: &mut UiChecks) -> Result<Strin
 
 fn record(c: &mut Curva, _ui: &egui::Ui, run: &mut UiChecks) -> Result<String, String> {
     let sheet = run.ids.first().copied().unwrap_or(0);
-    let d = c.doc.details_on(sheet).first().map(|(d, _)| (d.frame, d.locked, d.scale));
+    let d = c
+        .doc
+        .details_on(sheet)
+        .first()
+        .map(|(d, _)| (d.frame, d.locked, d.scale));
     run.ids.push(d.map_or(0, |d| d.0));
     Ok(format!("{d:?}"))
 }
@@ -84,7 +99,10 @@ fn inside(c: &mut Curva, _ui: &egui::Ui, _run: &mut UiChecks) -> Result<String, 
 
 fn view_same(c: &mut Curva, _ui: &egui::Ui, run: &mut UiChecks) -> Result<String, String> {
     let n = run.ids.len();
-    let before: Vec<f64> = run.ids[n - 3..].iter().map(|b| f64::from_bits(*b)).collect();
+    let before: Vec<f64> = run.ids[n - 3..]
+        .iter()
+        .map(|b| f64::from_bits(*b))
+        .collect();
     let now = c.panes[crate::inside_detail::DETAIL_PANE].camera.target;
     let same = (0..3).all(|k| (before[k] - now[k]).abs() < 1e-6);
     verdict(same, format!("target before {before:?} now {now:?}"))
