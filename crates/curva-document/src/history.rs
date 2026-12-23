@@ -239,7 +239,7 @@ impl Recipe {
     }
 
     /// The same recipe with other inputs, for a loft; other recipes are unchanged.
-    fn with_inputs(&self, inputs: Vec<LoftInput>) -> Self {
+    pub(crate) fn with_inputs(&self, inputs: Vec<LoftInput>) -> Self {
         if self.is_loft() {
             Self {
                 inputs,
@@ -269,7 +269,7 @@ impl Recipe {
     }
 
     /// The object made from its sources, in order, if it can be made.
-    fn make(&self, inputs: &[&Shape]) -> Option<Shape> {
+    pub(crate) fn make(&self, inputs: &[&Shape]) -> Option<Shape> {
         if !self.is_known() {
             return None;
         }
@@ -713,7 +713,7 @@ type Resolved = (
 /// The inputs of a recipe as they are now: the linked objects still in the model (`held`), and
 /// for a deleted loft curve, the copy kept from the last shape it was made from (`converted`).
 /// `None` when a linked input is gone and cannot be kept.
-fn resolve_inputs(
+pub(crate) fn resolve_inputs(
     state: &crate::State,
     recipe: &Recipe,
     kept: &[Option<std::sync::Arc<crate::Object>>],
@@ -768,7 +768,7 @@ fn same_inputs(
 }
 
 /// The shapes a recipe is made from: the held objects' shapes, and the copies of deleted curves.
-fn input_shapes(
+pub(crate) fn input_shapes(
     recipe: &Recipe,
     held: &[Option<std::sync::Arc<crate::Object>>],
 ) -> Option<Vec<Shape>> {
@@ -1292,6 +1292,24 @@ mod extrude_tests {
             distance,
             direction: [0.0, 0.0, 1.0],
         }
+    }
+
+    #[test]
+    fn a_typed_extrusion_height_remakes_it_from_its_record() {
+        let mut doc = Document::default();
+        doc.set_recording_history(true);
+        let curve = doc.add(square());
+        let recipe = Recipe::extrude(&[curve], &options(5.0));
+        let shape = recipe.make(&[&Shape::Curve(square())]).unwrap();
+        let solid = doc.add_shape(shape);
+        doc.record_recipe(solid, recipe);
+        let (start, end, mm) = doc.extrusion_height_line(solid).unwrap();
+        assert!((end[2] - start[2] - 5.0).abs() < 1e-6 && (mm - 5.0).abs() < 1e-6);
+        assert!(doc.set_extrude_distance(solid, 9.0));
+        let body = doc.state().objects.iter().find(|o| o.id == solid).unwrap();
+        let (low, high) = body.shape.body().unwrap().bounds().unwrap();
+        assert!((low[2] - 0.0).abs() < 1e-6 && (high[2] - 9.0).abs() < 1e-6);
+        assert_eq!(doc.recipe_of(solid).unwrap().extrude_distance(), Some(9.0));
     }
 
     #[test]
