@@ -1,18 +1,20 @@
 //! Crisp shadows for a plan (spec `live-plans.md` §11). A solid's shadow on a floor is the union of the
-//! shadows of its lit faces: the faces whose outward side the sun reaches. Each triangle of a face is
-//! projected along the sun onto the floor, and the shadow is the set of all those projections. This
-//! module is the geometry only: it gives the rings of the lit triangles, and the outline of their
-//! union. It draws and keeps nothing. The rings go into one path under the non-zero rule, so overlaps
-//! fill once; the outline is for a clean edge, and needs no join.
+//! projections of its triangles along the sun, for the part of the solid between the floor and the cut.
+//! `solid_shadow_rings` gives those rings, counter-clockwise, for one non-zero path; overlaps fill once.
+//! This module is the geometry only: it draws and keeps nothing. The lit-triangle rings and the outline
+//! of their union are tested helpers, kept for a clean DXF edge later.
 
+#[cfg(test)]
 use std::collections::HashMap;
 
 use curva_kernel::Point;
 
 /// A point's exact key, for matching the corners of triangles that share a mesh vertex. `+ 0.0`
 /// turns a negative zero into a positive one, so the two match.
+#[cfg(test)]
 type Key = [u64; 2];
 
+#[cfg(test)]
 fn key(p: [f64; 2]) -> Key {
     [(p[0] + 0.0).to_bits(), (p[1] + 0.0).to_bits()]
 }
@@ -29,6 +31,7 @@ pub fn sun_travel(compass: f64, height: f64) -> Point {
 /// cancels, since the shared edge of two lit triangles lies inside the shadow. What is left is the
 /// boundary, as closed loops. Each ring must be counter-clockwise, as `shadow_rings` makes them.
 #[must_use]
+#[cfg(test)]
 pub fn shadow_outline(rings: &[Vec<[f64; 2]>]) -> Vec<Vec<[f64; 2]>> {
     let mut open: HashMap<(Key, Key), ([f64; 2], [f64; 2])> = HashMap::new();
     for ring in rings {
@@ -92,6 +95,7 @@ pub fn shadow_point(point: Point, sun: Point, floor: f64) -> Option<[f64; 2]> {
 /// faces away from the sun (its normal does not point against the light), or a corner casts none.
 /// The triangle's corners must be wound so that the normal points out of the solid.
 #[must_use]
+#[cfg(test)]
 pub fn triangle_shadow(tri: [Point; 3], sun: Point, floor: f64) -> Option<[[f64; 2]; 3]> {
     if dot(normal(tri), sun) >= 0.0 {
         return None;
@@ -107,6 +111,7 @@ pub fn triangle_shadow(tri: [Point; 3], sun: Point, floor: f64) -> Option<[[f64;
 /// counter-clockwise, so that overlapping rings add up under the non-zero fill rule and are not
 /// cancelled. Degenerate triangles (no area) are left out.
 #[must_use]
+#[cfg(test)]
 pub fn shadow_rings(tris: &[[Point; 3]], sun: Point, floor: f64) -> Vec<Vec<[f64; 2]>> {
     shadow_triangles(tris, sun, floor)
         .into_iter()
@@ -202,20 +207,24 @@ fn signed_twice_area(ring: &[[f64; 2]]) -> f64 {
 /// The shadows of a solid's triangles on the floor. Their union is the solid's shadow; the triangles
 /// are returned as they are, and they may overlap.
 #[must_use]
+#[cfg(test)]
 pub fn shadow_triangles(tris: &[[Point; 3]], sun: Point, floor: f64) -> Vec<[[f64; 2]; 3]> {
     tris.iter()
         .filter_map(|tri| triangle_shadow(*tri, sun, floor))
         .collect()
 }
 
+#[cfg(test)]
 fn sub(a: Point, b: Point) -> Point {
     [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
 }
 
+#[cfg(test)]
 fn dot(a: Point, b: Point) -> f64 {
     a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 }
 
+#[cfg(test)]
 fn cross(a: Point, b: Point) -> Point {
     [
         a[1] * b[2] - a[2] * b[1],
@@ -224,6 +233,7 @@ fn cross(a: Point, b: Point) -> Point {
     ]
 }
 
+#[cfg(test)]
 fn normal(tri: [Point; 3]) -> Point {
     cross(sub(tri[1], tri[0]), sub(tri[2], tri[0]))
 }
