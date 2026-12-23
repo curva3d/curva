@@ -1,5 +1,6 @@
-//! `DoorFlipHinge` and `DoorFlipSwing`: toggle the hinge side or the swing side of the selected
-//! doors, each as one undo step per door. A selection with no doors changes nothing.
+//! `DoorFlipHinge`, `DoorFlipSwing` and `WindowFlip`: toggle the hinge side or the swing side of
+//! the selected doors, or turn the selected windows' swing. Each command is one undo step for all
+//! the objects it changes. A selection with none of them changes nothing.
 
 use crate::{Answer, Command, Message, Step};
 use curva_architecture::doors::DOOR_TYPE;
@@ -7,14 +8,26 @@ use curva_architecture::windows::WINDOW_TYPE;
 use curva_document::Document;
 use curva_document::opo::DoorFlip;
 
-/// Toggles one flip on every selected door.
-fn flip_selected(doc: &mut Document, flip: DoorFlip) -> Step {
-    let doors: Vec<u64> = doc
+/// Flips every selected object of `kind`, as one undo step for all of them.
+fn flip_selected(doc: &mut Document, kind: &str, flip: DoorFlip) -> Step {
+    let ids: Vec<u64> = doc
         .selection()
         .into_iter()
-        .filter(|&id| doc.opo_object(id).is_some_and(|o| o.opo_type == DOOR_TYPE))
+        .filter(|&id| doc.opo_object(id).is_some_and(|o| o.opo_type == kind))
         .collect();
-    let count = doors.iter().filter(|&&id| doc.flip_door(id, flip)).count();
+    done(flip_all(doc, &ids, flip))
+}
+
+/// Flips each object once, as one undo step for the whole group. Returns how many flipped.
+fn flip_all(doc: &mut Document, ids: &[u64], flip: DoorFlip) -> usize {
+    let mark = doc.undo_mark();
+    let before = doc.state().clone();
+    let count = ids.iter().filter(|&&id| doc.flip_door(id, flip)).count();
+    doc.squash_undo(mark, before);
+    count
+}
+
+fn done(count: usize) -> Step {
     Step::Done(Some(Message::with(
         "done.flip_door",
         vec![count.to_string()],
@@ -27,7 +40,7 @@ pub struct DoorFlipHinge;
 
 impl Command for DoorFlipHinge {
     fn step(&mut self, doc: &mut Document, _answer: Option<Answer>) -> Step {
-        flip_selected(doc, DoorFlip::Hinge)
+        flip_selected(doc, DOOR_TYPE, DoorFlip::Hinge)
     }
 }
 
@@ -37,33 +50,18 @@ pub struct DoorFlipSwing;
 
 impl Command for DoorFlipSwing {
     fn step(&mut self, doc: &mut Document, _answer: Option<Answer>) -> Step {
-        flip_selected(doc, DoorFlip::Swing)
+        flip_selected(doc, DOOR_TYPE, DoorFlip::Swing)
     }
 }
 
 /// `WindowFlip`: turns the selected windows to face the other side of their wall, as one undo step
-/// per window. It changes only the windows' own swing, never a curve.
+/// for all of them. It changes only the windows' own swing, never a curve.
 #[derive(Default)]
 pub struct WindowFlip;
 
 impl Command for WindowFlip {
     fn step(&mut self, doc: &mut Document, _answer: Option<Answer>) -> Step {
-        let windows: Vec<u64> = doc
-            .selection()
-            .into_iter()
-            .filter(|&id| {
-                doc.opo_object(id)
-                    .is_some_and(|o| o.opo_type == WINDOW_TYPE)
-            })
-            .collect();
-        let count = windows
-            .iter()
-            .filter(|&&id| doc.flip_door(id, DoorFlip::Swing))
-            .count();
-        Step::Done(Some(Message::with(
-            "done.flip_door",
-            vec![count.to_string()],
-        )))
+        flip_selected(doc, WINDOW_TYPE, DoorFlip::Swing)
     }
 }
 
@@ -85,6 +83,12 @@ mod tests {
             .unwrap_or_default()
     }
 
+    fn swing(doc: &Document, id: u64) -> Option<bool> {
+        doc.opo_object(id)
+            .and_then(|o| o.host)
+            .map(|h| h.swing_flipped)
+    }
+
     #[test]
     fn window_flip_turns_the_window_and_touches_no_curve() {
         let mut doc = Document::default();
@@ -96,11 +100,29 @@ mod tests {
         let before = shape_text(&doc, curve);
         let mut cmd = WindowFlip;
         cmd.step(&mut doc, None);
-        let flipped = doc
-            .opo_object(window)
-            .and_then(|o| o.host)
-            .map(|h| h.swing_flipped);
-        assert_eq!(flipped, Some(true));
+        assert_eq!(swing(&doc, window), Some(true));
         assert_eq!(shape_text(&doc, curve), before);
+    }
+
+    #[test]
+    fn flipping_several_windows_is_one_undo_step() {
+        let mut doc = Document::default();
+        let wall = doc.add_shape(Shape::Curve(Curve::Point {
+            at: [0.0, 0.0, 0.0],
+        }));
+        let first = doc.add_opo(OpoObject::new(WINDOW_TYPE).hosted(Host::new(wall, 1000.0)));
+        let second = doc.add_opo(OpoObject::new(WINDOW_TYPE).hosted(Host::new(wall, 2000.0)));
+        doc.select(&[first, second]);
+        let mut cmd = WindowFlip;
+        cmd.step(&mut doc, None);
+        assert_eq!(
+            (swing(&doc, first), swing(&doc, second)),
+            (Some(true), Some(true))
+        );
+        assert!(doc.undo());
+        assert_eq!(
+            (swing(&doc, first), swing(&doc, second)),
+            (Some(false), Some(false))
+        );
     }
 }
