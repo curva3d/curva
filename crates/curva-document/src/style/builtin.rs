@@ -47,7 +47,7 @@ const LIGHTING: Lighting = Lighting {
     ambient: Colour([25, 25, 25]),
 };
 const SUN: Sun = Sun {
-    compass: 150.0,
+    compass: 225.0,
     height: 40.0,
 };
 const SHADOWS: Shadows = Shadows {

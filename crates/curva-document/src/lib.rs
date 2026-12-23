@@ -424,17 +424,6 @@ impl Document {
         self.trim_undo();
     }
 
-    /// The model's north, in degrees clockwise from +Y (0 by default).
-    #[must_use]
-    pub fn north_angle(&self) -> f64 {
-        self.state.north_angle
-    }
-
-    /// Turns the model's north. Not an undo step yet.
-    pub fn set_north_angle(&mut self, degrees: f64) {
-        self.state.north_angle = degrees;
-    }
-
     /// Sets how feet and inches are shown.
     pub fn set_length_display(&mut self, display: units::LengthDisplay) {
         self.state.length_display = display;

@@ -50,6 +50,10 @@ pub struct Style {
     /// How many of the model's units make a metre, for `distance`: 1000 for a model in
     /// millimetres, as new models are ([`Style::in_units`]).
     pub units_per_metre: f32,
+    /// The style's sun: its compass (clockwise from the model's north) and height, in degrees.
+    pub sun: [f64; 2],
+    /// The document's north angle, in degrees clockwise from +Y.
+    pub north: f64,
 }
 
 /// How a style's shadows look (the Shadows layer's strength and colour, spec
@@ -274,7 +278,24 @@ impl Style {
                 .map(|kind| KindFaces::of(view, kind)),
             distance: DistanceFade::of(view),
             units_per_metre: 1000.0,
+            sun: [f64::from(view.sun.compass), f64::from(view.sun.height)],
+            north: 0.0,
         }
+    }
+
+    /// This style with the document's north angle, in degrees clockwise from +Y.
+    #[must_use]
+    pub fn with_north(self, degrees: f64) -> Self {
+        Self {
+            north: degrees,
+            ..self
+        }
+    }
+
+    /// The direction the sun's light comes from, from the style's compass and height and the north angle.
+    #[must_use]
+    pub fn sun_from(&self) -> [f64; 3] {
+        crate::sun::sun_from(self.sun[0], self.sun[1], self.north)
     }
 
     /// This style for a model whose unit is `millimetres` long, so distances in metres are

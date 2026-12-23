@@ -247,6 +247,17 @@ const UNITS: [(&[&str], f64); 6] = [
 ];
 
 impl crate::Document {
+    /// The model's north, in degrees clockwise from +Y (0 by default); the sun and the north arrows turn with it.
+    #[must_use]
+    pub fn north_angle(&self) -> f64 {
+        self.state.north_angle
+    }
+
+    /// Turns the model's north. Not an undo step yet.
+    pub fn set_north_angle(&mut self, degrees: f64) {
+        self.state.north_angle = degrees;
+    }
+
     /// Changes the model's unit. With `scale`, everything is resized about the origin to keep
     /// its real size, as Rhino offers; otherwise the numbers stay as they are.
     pub fn set_unit(&mut self, unit: Unit, scale: bool) {

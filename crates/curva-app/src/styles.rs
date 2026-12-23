@@ -153,7 +153,9 @@ fn drawn_style(doc: &curva_document::Document, pane: &Pane) -> Style {
         return mode_style(pane.display);
     }
     // Distances in the style are in metres; the model may be in another unit.
-    Style::of(&style_of(doc, pane)).in_units(doc.state().unit.millimetres())
+    Style::of(&style_of(doc, pane))
+        .in_units(doc.state().unit.millimetres())
+        .with_north(doc.north_angle())
 }
 
 impl Curva {

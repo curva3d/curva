@@ -35,6 +35,7 @@ mod styles;
 mod subd_live;
 mod subd_parts;
 mod subds;
+pub mod sun;
 mod timer;
 mod turns;
 mod view_style;

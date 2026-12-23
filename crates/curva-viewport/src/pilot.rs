@@ -211,6 +211,7 @@ impl Pilot {
         if drawing.style.light() == Some(crate::Light::Sun) {
             lit.lighting = Lighting::Sunlit;
         }
+        lit.sun_from = drawing.style.sun_from().map(|c| c as f32);
         lit.shadows |= drawing.style.shadows;
         if drawing.style.shadows {
             lit.shadow_tone = drawing.style.shadow_tone;

@@ -86,4 +86,19 @@ mod tests {
             .expect("a north arrow");
         assert_eq!(arrow.detail, frame);
     }
+
+    #[test]
+    fn a_north_arrow_is_refused_on_a_section() {
+        let mut doc = Document::default();
+        run(&mut doc, &["Layout", "", "0", "Detail", "20,20", "220,160"]);
+        let frame = doc.state().layouts[0].details[0].frame;
+        doc.change_detail(frame, |d| d.projection = "Front".to_owned());
+        run(&mut doc, &["NorthArrow", "50,50", "200,30"]);
+        let placed = doc
+            .state()
+            .objects
+            .iter()
+            .any(|o| matches!(&o.shape, Shape::Annotation(Annotation::NorthArrow(_))));
+        assert!(!placed, "a section takes no north arrow");
+    }
 }

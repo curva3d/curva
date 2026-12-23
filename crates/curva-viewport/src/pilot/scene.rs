@@ -42,6 +42,8 @@ pub struct Look {
     pub shadows: bool,
     /// How dark the shadows are, and their colour.
     pub shadow_tone: crate::ShadowTone,
+    /// Where the sun's light comes from, as a unit direction in the model's axes.
+    pub sun_from: [f32; 3],
     /// How far the darkening where surfaces meet reaches, in the model's units; `None` for none
     /// ([`crate::Style::occlusion`]). Set only where the card can draw it.
     pub occlusion: Option<f32>,
@@ -54,6 +56,7 @@ impl Default for Look {
             shine: 0.6,
             shadows: false,
             shadow_tone: crate::ShadowTone::default(),
+            sun_from: SUN_FROM,
             occlusion: None,
         }
     }
@@ -312,6 +315,29 @@ impl ViewScene {
     }
 
     /// Brings this view's scene up to `drawing`: only what changed since the last frame.
+    /// Aims the sun and its shadow light along the look, and sets the shadows' reach.
+    fn aim_sun(&self, world: &mut World, look: Look, distance: f32) {
+        let from = Vec3::from_array(look.sun_from);
+        for sun in [self.sun, self.sun_kept] {
+            world
+                .entity_mut(sun)
+                .insert(Transform::IDENTITY.looking_to(-from, Vec3::Z));
+        }
+        if look.shadows {
+            // Shadows reach from just in front of the viewer to well past what it looks at, in
+            // millimetres (Bevy's defaults are for metres), on the sun, which casts them.
+            world.entity_mut(self.sun).insert(
+                bevy::light::CascadeShadowConfigBuilder {
+                    minimum_distance: distance * 0.01,
+                    first_cascade_far_bound: distance * 0.6,
+                    maximum_distance: distance * 4.0,
+                    ..default()
+                }
+                .build(),
+            );
+        }
+    }
+
     pub(super) fn update(
         &mut self,
         world: &mut World,
@@ -363,20 +389,8 @@ impl ViewScene {
                 }
             }
         }
-        if look.shadows && (new_view || new_look) {
-            // Shadows reach from just in front of the viewer to well past what it looks at, in
-            // millimetres (Bevy's defaults are for metres), set again whenever the camera moves
-            // or the look changes, on the sun, which casts them (`light`).
-            let distance = drawing.camera.distance as f32;
-            world.entity_mut(self.sun).insert(
-                bevy::light::CascadeShadowConfigBuilder {
-                    minimum_distance: distance * 0.01,
-                    first_cascade_far_bound: distance * 0.6,
-                    maximum_distance: distance * 4.0,
-                    ..default()
-                }
-                .build(),
-            );
+        if new_view || new_look {
+            self.aim_sun(world, look, drawing.camera.distance as f32);
         }
         self.place_preview(world, &drawing.preview_faces);
         let new_faces = !self
