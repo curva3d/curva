@@ -51,6 +51,49 @@ pub(crate) fn letter_label(index: usize) -> String {
     String::from_utf8(out).unwrap_or_default()
 }
 
+/// The label `k` steps on from `start` in a grid's set. Numbers count on; a letter counts on
+/// through the alphabet, skipping I and O when `skip_io`. `None` for any other label, which the
+/// caller counts on in its own way.
+pub(crate) fn label_after(start: &str, k: usize, skip_io: bool) -> Option<String> {
+    if let Ok(n) = start.parse::<u64>() {
+        return Some((n + k as u64).to_string());
+    }
+    let mut chars = start.chars();
+    let (Some(c), None) = (chars.next(), chars.next()) else {
+        return None;
+    };
+    let upper = c.to_ascii_uppercase();
+    if !upper.is_ascii_uppercase() || (skip_io && (upper == 'I' || upper == 'O')) {
+        return None;
+    }
+    let index = if skip_io {
+        LETTERS.iter().position(|&l| char::from(l) == upper)?
+    } else {
+        usize::from(upper as u8 - b'A')
+    };
+    let label = if skip_io {
+        letter_label(index + k)
+    } else {
+        let next = index + k;
+        if next >= 26 {
+            return None;
+        }
+        char::from(b'A' + next as u8).to_string()
+    };
+    Some(if c.is_ascii_lowercase() {
+        label.to_ascii_lowercase()
+    } else {
+        label
+    })
+}
+
+/// The point `u` along a grid's first direction and `v` along its second, from `base`, the first
+/// direction turned `angle` radians about the vertical from the x axis.
+pub(crate) fn at(base: [f64; 3], angle: f64, u: f64, v: f64) -> [f64; 3] {
+    let (s, c) = angle.sin_cos();
+    [base[0] + u * c - v * s, base[1] + u * s + v * c, base[2]]
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -86,5 +129,25 @@ mod tests {
         assert_eq!(letter_label(13), "P");
         assert_eq!(letter_label(23), "Z");
         assert_eq!(letter_label(24), "AA");
+    }
+
+    #[test]
+    fn labels_count_on_and_skip_i_and_o_when_asked() {
+        assert_eq!(label_after("1", 2, true).as_deref(), Some("3"));
+        assert_eq!(label_after("A", 7, true).as_deref(), Some("H"));
+        assert_eq!(label_after("H", 1, true).as_deref(), Some("J"));
+        assert_eq!(label_after("H", 1, false).as_deref(), Some("I"));
+        assert_eq!(label_after("g", 1, true).as_deref(), Some("h"));
+        assert_eq!(label_after("I", 1, true), None);
+        assert_eq!(label_after("G3", 1, true), None);
+    }
+
+    #[test]
+    fn a_grid_turned_by_an_angle_keeps_its_spacing() {
+        let base = [1000.0, 2000.0, 0.0];
+        let p = at(base, 0.0, 6000.0, 0.0);
+        assert!((p[0] - 7000.0).abs() < 1e-9 && (p[1] - 2000.0).abs() < 1e-9);
+        let q = at(base, std::f64::consts::FRAC_PI_2, 6000.0, 0.0);
+        assert!((q[0] - 1000.0).abs() < 1e-9 && (q[1] - 8000.0).abs() < 1e-9);
     }
 }
