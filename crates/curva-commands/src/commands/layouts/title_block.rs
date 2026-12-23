@@ -34,20 +34,20 @@ pub struct TitleBlock {
 }
 
 /// The project number and the sheet number, in the cells beside the project and the file.
-fn number_cells(project_number: String, sheet_number: String) -> [Cell; 2] {
+fn number_cells() -> [Cell; 2] {
     [
         Cell {
             low: [145.0, 27.0],
             high: [WIDE, TALL],
             label: "titleblock.project_number",
-            value: project_number,
+            value: "%<DocumentText(\"ProjectNumber\")>%".to_owned(),
             height: 3.0,
         },
         Cell {
             low: [80.0, 0.0],
             high: [110.0, 9.0],
             label: "titleblock.sheet_number",
-            value: sheet_number,
+            value: "%<LayoutUserText(\"Number\")>%".to_owned(),
             height: 2.5,
         },
     ]
@@ -129,16 +129,8 @@ impl TitleBlock {
         };
         let words = Translations::english();
         let say = |key: &'static str| words.render(&Message::new(key));
-        // Plain text taken now, so a number that is not set leaves its cell blank.
-        let project_number = doc
-            .state()
-            .document_text
-            .get("ProjectNumber")
-            .cloned()
-            .unwrap_or_default();
-        let sheet_number = layout.number().unwrap_or("").to_owned();
         let mut all: Vec<Cell> = cells(scale, date).into_iter().collect();
-        all.extend(number_cells(project_number, sheet_number));
+        all.extend(number_cells());
         let texts = cell_texts(&all, &text, &say);
         let table = Table {
             at: text(String::new(), 0.0, TALL, 2.5),
@@ -478,35 +470,88 @@ mod tests {
         assert!((lowest - 0.5).abs() < 1e-9, "{lowest}");
     }
 
+    /// The text of every cell on the open sheet, with its fields worked out.
+    fn shown(doc: &Document, sheet: u64) -> Vec<String> {
+        texts(doc)
+            .iter()
+            .map(|t| resolve(t, doc.state(), Some(sheet), &FieldContext::default()))
+            .collect()
+    }
+
     #[test]
-    fn the_project_and_sheet_numbers_fill_their_cells() {
+    fn the_names_and_numbers_are_read_when_drawn_and_undo_goes_back() {
         let mut doc = Document::default();
         run(&mut doc, &["Layout", "", "0"]);
         let first = doc.layouts()[0].id;
         doc.set_space(Some(first));
         run(
             &mut doc,
+            &["SetDocumentUserText", "Project", "Harbour Library"],
+        );
+        run(
+            &mut doc,
             &["SetDocumentUserText", "ProjectNumber", "24-017"],
         );
         assert!(doc.set_layout_text(first, curva_document::layout_folders::NUMBER, "A-101"));
         run(&mut doc, &["TitleBlock", "20,20"]);
-        let shown = texts(&doc);
-        assert!(shown.iter().any(|s| s == "24-017"), "{shown:?}");
-        assert!(shown.iter().any(|s| s == "A-101"), "{shown:?}");
+        let before = shown(&doc, first);
+        assert!(before.iter().any(|s| s == "24-017"), "{before:?}");
+        assert!(before.iter().any(|s| s == "A-101"), "{before:?}");
+        // Renumbering the sheet and renaming the project show on the block as it is drawn.
+        assert!(doc.set_layout_text(first, curva_document::layout_folders::NUMBER, "A-102"));
+        run(&mut doc, &["SetDocumentUserText", "Project", "Pier"]);
+        let after = shown(&doc, first);
+        assert!(after.iter().any(|s| s == "A-102"), "{after:?}");
+        assert!(!after.iter().any(|s| s == "A-101"), "{after:?}");
+        assert!(after.iter().any(|s| s == "Pier"), "{after:?}");
+        // Undo takes back the last change: the name comes back, and the number stays renumbered.
+        assert!(doc.undo());
+        let undone = shown(&doc, first);
+        assert!(undone.iter().any(|s| s == "Harbour Library"), "{undone:?}");
+        assert!(undone.iter().any(|s| s == "A-102"), "{undone:?}");
     }
 
     #[test]
-    fn an_unset_number_leaves_its_cell_blank() {
+    fn a_cell_typed_by_hand_stays_as_typed() {
+        let mut doc = Document::default();
+        run(&mut doc, &["Layout", "", "0"]);
+        let first = doc.layouts()[0].id;
+        doc.set_space(Some(first));
+        assert!(doc.set_layout_text(first, curva_document::layout_folders::NUMBER, "A-101"));
+        run(&mut doc, &["TitleBlock", "20,20"]);
+        let (id, typed) = doc
+            .state()
+            .objects
+            .iter()
+            .find_map(|o| match &o.shape {
+                Shape::Annotation(Annotation::Text(t))
+                    if t.content.contains("LayoutUserText(\"Number\")") =>
+                {
+                    let text = curva_document::annotation::Text {
+                        content: "B-7".to_owned(),
+                        ..t.clone()
+                    };
+                    Some((o.id, Shape::Annotation(Annotation::Text(text))))
+                }
+                _ => None,
+            })
+            .expect("the sheet number cell");
+        doc.replace_shape(id, typed);
+        assert!(doc.set_layout_text(first, curva_document::layout_folders::NUMBER, "A-103"));
+        let shown = shown(&doc, first);
+        assert!(shown.iter().any(|s| s == "B-7"), "{shown:?}");
+        assert!(!shown.iter().any(|s| s == "A-103"), "{shown:?}");
+    }
+
+    #[test]
+    fn an_unset_number_shows_the_placeholder_as_the_project_does() {
         let mut doc = Document::default();
         run(&mut doc, &["Layout", "", "0"]);
         let first = doc.layouts()[0].id;
         doc.set_space(Some(first));
         run(&mut doc, &["TitleBlock", "20,20"]);
-        let shown = texts(&doc);
-        assert!(
-            !shown.iter().any(|s| s.contains("%<") || s.contains("####")),
-            "{shown:?}"
-        );
+        let shown = shown(&doc, first);
+        assert!(shown.iter().any(|s| s == "####"), "{shown:?}");
     }
 
     #[test]
