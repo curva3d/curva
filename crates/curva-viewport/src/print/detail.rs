@@ -21,6 +21,8 @@ use curva_kernel::{Body, Curve, Point};
 const BELOW_WIDTH: f64 = 0.5;
 
 mod cut_edges;
+#[allow(dead_code)] // Wired into the section fills in the next commit.
+mod layer_faces;
 mod overhead;
 mod plans;
 use cut_edges::{Pending, SectionLook, cut_look, farthest_shown};
