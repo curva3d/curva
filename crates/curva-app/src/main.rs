@@ -41,6 +41,7 @@ mod command_bar;
 mod command_jobs;
 mod command_line;
 mod cplane_history;
+mod descriptions;
 mod desktop;
 mod dots;
 mod file_dialogs;
@@ -97,9 +98,9 @@ mod wall_edit;
 
 #[allow(clippy::wildcard_imports)]
 use {
-    agent::*, assistant_panel::*, benchmark::*, clipping::*, command_line::*, file_dialogs::*,
-    grid::*, gumball::*, mouse::*, notices::*, pane_drawing::*, panels::frames::*, settings::*,
-    sheets::*, sketchup_import::*, text_edit::*, top_bar::*, viewports::*,
+    agent::*, assistant_panel::*, benchmark::*, clipping::*, file_dialogs::*, grid::*, gumball::*,
+    mouse::*, notices::*, pane_drawing::*, panels::frames::*, settings::*, sheets::*,
+    sketchup_import::*, text_edit::*, top_bar::*, viewports::*,
 };
 
 use curva_commands::{DisplayMode, Kind, Message, Processor, Translations, ViewName, ViewRequest};
