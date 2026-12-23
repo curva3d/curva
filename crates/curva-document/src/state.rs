@@ -79,6 +79,9 @@ pub struct State {
     /// The levels (spec `levels.md`); files leave this out until there is one.
     #[serde(default, skip_serializing_if = "levels::Levels::is_unused")]
     pub levels: levels::Levels,
+    /// The named sizes of doors and windows, which people can add to; the common sizes at first.
+    #[serde(default = "crate::named_sizes::default_named_sizes")]
+    pub named_sizes: Vec<crate::named_sizes::NamedSize>,
 }
 
 impl State {
@@ -428,6 +431,7 @@ impl Default for State {
         Self {
             objects: Vec::new(),
             next_id: 0,
+            named_sizes: crate::named_sizes::default_named_sizes(),
             layers: standard_layers(),
             current_layer: 0,
             next_layer: first_new_layer(),
