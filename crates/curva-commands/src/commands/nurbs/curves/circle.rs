@@ -4,12 +4,14 @@
 //! (`docs/commands/rhino-reference.md`).
 
 use crate::Message;
-use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef, Value};
+use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef, Value, point_run, run_points};
 use curva_document::Shape;
 use curva_kernel::{Curve, Point, gap};
 
 const TWO_POINT: &str = "2Point";
 const THREE_POINT: &str = "3Point";
+const AROUND_CURVE: &str = "AroundCurve";
+const FIT_POINTS: &str = "FitPoints";
 const DIAMETER: &str = "Diameter";
 
 /// The recipe.
@@ -20,17 +22,55 @@ fn point(cx: &Context<'_>, index: usize) -> Option<Point> {
     cx.values.get(index).and_then(Value::point)
 }
 
+/// The curve picked for `AroundCurve`, if the first answer is one.
+fn picked_curve(cx: &Context<'_>) -> Option<Curve> {
+    let Some(Value::Objects(ids)) = cx.values.first() else {
+        return None;
+    };
+    crate::commands::support::curves_of(cx.doc, ids)
+        .into_iter()
+        .next()
+        .map(|(_, curve)| curve)
+}
+
+/// AroundCurve: the curve, a point on it (the centre), then the radius, the circle standing
+/// perpendicular to the curve there.
+fn around_steps(cx: &Context<'_>) -> Vec<StepDef> {
+    let mut steps = vec![StepDef::objects("prompt.circle.around").curves().one()];
+    let Some(curve) = picked_curve(cx) else {
+        return steps;
+    };
+    steps.push(StepDef::point("prompt.circle.around_point"));
+    if let Some(at) = point(cx, 1) {
+        let centre = crate::commands::support::perpendicular_frame(&curve, at)
+            .map_or(at, |(centre, _)| centre);
+        let prompt = if cx.toggle(DIAMETER) {
+            "prompt.circle.diameter"
+        } else {
+            "prompt.circle.radius"
+        };
+        steps.push(StepDef::number(prompt).from(centre).offering(&[DIAMETER]));
+    }
+    steps
+}
+
 impl Recipe for Circle {
     const NAME: &'static str = "circle";
     const OPTIONS: &'static [OptionDef] = &[
         OptionDef::mode(TWO_POINT),
         OptionDef::mode(THREE_POINT),
+        OptionDef::mode(AROUND_CURVE),
+        OptionDef::mode(FIT_POINTS),
         OptionDef::toggle(DIAMETER, false),
     ];
 
     fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
         let first = point(cx, 0);
         match cx.mode {
+            Some(AROUND_CURVE) => around_steps(cx),
+            Some(FIT_POINTS) => {
+                point_run(cx, "prompt.circle.fit_first", "prompt.circle.fit_next", 3)
+            }
             Some(TWO_POINT) => {
                 let mut steps = vec![StepDef::point("prompt.circle.diameter_start").offering(&[])];
                 steps.extend(first.map(|a| {
@@ -51,9 +91,12 @@ impl Recipe for Circle {
                 steps
             }
             _ => {
-                let mut steps = vec![
-                    StepDef::point("prompt.circle.centre").offering(&[TWO_POINT, THREE_POINT]),
-                ];
+                let mut steps = vec![StepDef::point("prompt.circle.centre").offering(&[
+                    TWO_POINT,
+                    THREE_POINT,
+                    AROUND_CURVE,
+                    FIT_POINTS,
+                ])];
                 if let Some(centre) = first {
                     let prompt = if cx.toggle(DIAMETER) {
                         "prompt.circle.diameter"
@@ -96,6 +139,36 @@ impl Recipe for Circle {
                 }
                 _ => return Ok(Made::default()),
             },
+            Some(AROUND_CURVE) => {
+                let (Some(curve), Some(at), Some(size)) = (
+                    picked_curve(cx),
+                    point(cx, 1),
+                    cx.values.get(2).and_then(Value::number),
+                ) else {
+                    return Ok(Made::default());
+                };
+                let Some((centre, [ax, ay])) =
+                    crate::commands::support::perpendicular_frame(&curve, at)
+                else {
+                    return Err(Message::new("error.around_curve"));
+                };
+                [x, y] = [ax, ay];
+                let radius = if cx.toggle(DIAMETER) {
+                    size / 2.0
+                } else {
+                    size
+                };
+                (centre, radius, Vec::new())
+            }
+            Some(FIT_POINTS) => {
+                let points = run_points(cx);
+                if points.len() < 3 {
+                    return Ok(Made::default());
+                }
+                let (centre, radius) = crate::commands::support::fit_points(&points, [x, y])
+                    .ok_or_else(|| Message::new("error.fit_points"))?;
+                (centre, radius, Vec::new())
+            }
             _ => match (point(cx, 0), cx.values.get(1).and_then(Value::number)) {
                 (Some(centre), Some(size)) => {
                     let radius = if cx.toggle(DIAMETER) {
@@ -187,5 +260,47 @@ mod tests {
         assert!((length(&doc) - TAU * 4.0).abs() < 1e-9);
         let points = doc.state().objects[0].curve().unwrap().sample().unwrap();
         assert!(points.iter().all(|p| (p[0].hypot(p[1]) - 4.0).abs() < 1e-6));
+    }
+
+    #[test]
+    fn around_a_curve_stands_perpendicular_with_its_centre_on_the_curve() {
+        let mut doc = Document::default();
+        // a square of side 4; its bottom side runs along X, so the circle at (2,0,0) stands in
+        // the YZ plane, perpendicular to X, with radius 1
+        let ring = doc.add(
+            curva_kernel::Curve::polyline(
+                vec![
+                    [0.0, 0.0, 0.0],
+                    [4.0, 0.0, 0.0],
+                    [4.0, 4.0, 0.0],
+                    [0.0, 4.0, 0.0],
+                ],
+                true,
+            )
+            .unwrap(),
+        );
+        doc.select(&[ring]);
+        run(&mut doc, &["circle", "AroundCurve", "", "2,0,0", "1"]);
+        let circle = doc.state().objects.last().unwrap().curve().unwrap();
+        assert!((circle.length().unwrap() - TAU).abs() < 1e-6);
+        let points = circle.sample().unwrap();
+        assert!(points.iter().all(|p| (p[0] - 2.0).abs() < 1e-6));
+        let centre = points.iter().fold([0.0; 3], |c, p| {
+            std::array::from_fn(|i| c[i] + p[i] / points.len() as f64)
+        });
+        assert!(centre[1].abs() < 1e-2 && centre[2].abs() < 1e-2);
+    }
+
+    #[test]
+    fn fit_points_is_a_circle_through_points_on_one() {
+        let mut doc = Document::default();
+        // points on a circle of radius 5 about 1,2: the fit gives it back
+        // Enter ends the points
+        run(
+            &mut doc,
+            &["circle", "fitpoints", "6,2", "1,7", "-4,2", "1,-3", ""],
+        );
+        let circle = doc.state().objects.last().unwrap().curve().unwrap();
+        assert!((circle.length().unwrap() - TAU * 5.0).abs() < 1e-6);
     }
 }

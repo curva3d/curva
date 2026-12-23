@@ -461,7 +461,7 @@ impl Curva {
             painter.rect_stroke(
                 rect,
                 0.0,
-                egui::Stroke::new(1.0, theme::ACCENT),
+                egui::Stroke::new(1.0, theme::current().line_strong),
                 egui::StrokeKind::Inside,
             );
         }
@@ -488,10 +488,36 @@ impl Curva {
         let edges = self.drawing.mesh_preview.edges(origin);
         let overlay = mesh_preview::with_edges(ghost_lines(&previewed, origin), edges);
         let preview_faces = self.ghosted_preview(cursor, drag_bodies);
+        // An edit's preview stays over the plans until a page that contains the edit is shown
+        // (live-plans spec §3, decision B). Only the object list is compared, and only when it changed.
+        let drawn = {
+            let edits = if held_preview::same_objects(&self.prev_objects, &self.doc.state().objects)
+            {
+                Vec::new()
+            } else {
+                let edits =
+                    held_preview::edits_since(&self.prev_objects, &self.doc.state().objects);
+                self.prev_objects = self.doc.state().objects.clone();
+                edits
+            };
+            let pages = self.plan_pages.borrow();
+            let shown = pages.shown_objects();
+            held_preview::frame_preview(
+                &mut self.held_previews,
+                &mut self.last_preview,
+                edits,
+                held_preview::Preview {
+                    overlay,
+                    preview_faces,
+                },
+                &shown,
+                std::time::Instant::now(),
+            )
+        };
         let (faces, shapes) = self.faces_shown(cursor);
         let frame = PaneFrame {
-            overlay,
-            preview_faces,
+            overlay: drawn.overlay,
+            preview_faces: drawn.preview_faces,
             previewed,
             faces,
             shapes,
@@ -504,7 +530,9 @@ impl Curva {
                 continue;
             }
             let drawing = self.pane_drawing(ui, *pane, *rect, &frame);
-            let painter = ui.painter().with_clip_rect(rect.intersect(area));
+            // Out to the window's edges, so the panels float over the view (owner, 22 December
+            // 2026); what a view frames stays in the part they leave free.
+            let painter = ui.painter().with_clip_rect(*rect);
             painter.add(egui_wgpu_callback(*rect, drawing));
             self.paint_pane_marks(ui, *pane, *rect, &frame);
             if self.inside_detail().is_some() {
