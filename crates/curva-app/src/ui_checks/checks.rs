@@ -22,6 +22,7 @@ mod dimensions;
 mod layers;
 mod layouts;
 mod levels;
+mod memory;
 mod open_views;
 mod panels;
 mod plan_hatch;
@@ -67,6 +68,7 @@ pub(crate) fn steps(options: &Options) -> Result<Vec<Step>, String> {
         "open-views" => open_views::open_views(),
         "layers" => layers::layers(),
         "properties" => properties::properties(),
+        "memory" => memory::memory(),
         "side-by-side" => side_by_side::side_by_side(),
         "command-line" => command_line::command_line(),
         "top-row" => top_row(),
