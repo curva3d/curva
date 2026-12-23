@@ -229,6 +229,7 @@ impl Recipe for Column {
             ROLL,
             STYLE,
             SIZE,
+            MIRROR,
         ];
         vec![StepDef::point("prompt.column.start").offering(&offered)]
     }
