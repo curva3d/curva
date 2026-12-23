@@ -517,7 +517,7 @@ pub fn layout_drawing_styled(
                 .map(|[x, y]| [corner[0] + x, corner[1] - y])
         };
         let placing = Placing {
-            denominator: None,
+            denominator: detail.scale.map(|scale| 1.0 / scale),
             project: &project,
             frame: Some([
                 [low[0] * to_mm, low[1] * to_mm],
@@ -668,6 +668,85 @@ mod tests {
         assert!(
             (xs[0] - 50.0).abs() < 1e-6 && (xs[1] - 150.0).abs() < 1e-6,
             "{xs:?}"
+        );
+    }
+
+    /// A dimension in the model, on a detail at 1:50 and at 1:200: its arrowheads have the same size on
+    /// paper at both, as the style gives them in paper millimetres.
+    #[test]
+    fn a_dimension_on_a_detail_keeps_its_paper_size_at_1_50_and_1_200() {
+        use curva_document::annotation::{Annotation, Dimension, DimensionKind};
+        let arrow_on_paper = |scale: f64| -> f64 {
+            let mut doc = Document::default();
+            doc.add(Curve::line([-5000.0, 0.0, 0.0], [5000.0, 0.0, 0.0]).unwrap());
+            doc.add_annotation(Annotation::Dimension(Dimension {
+                kind: DimensionKind::Aligned,
+                first: [-5000.0, 0.0, 0.0],
+                second: [5000.0, 0.0, 0.0],
+                line: [0.0, 1000.0, 0.0],
+                x: [1.0, 0.0, 0.0],
+                y: [0.0, 1.0, 0.0],
+                style: doc.current_annotation_style(),
+                text: None,
+            }));
+            let paper = curva_document::layouts::paper_size("A4").unwrap();
+            let sheet = doc.add_layout("Plan".to_owned(), paper, true);
+            doc.set_space(Some(sheet));
+            let frame = doc.add(
+                Curve::polyline(
+                    vec![
+                        [50.0, 50.0, 0.0],
+                        [150.0, 50.0, 0.0],
+                        [150.0, 150.0, 0.0],
+                        [50.0, 150.0, 0.0],
+                    ],
+                    true,
+                )
+                .unwrap(),
+            );
+            doc.add_detail(
+                sheet,
+                curva_document::layouts::Detail {
+                    frame,
+                    projection: "Top".to_owned(),
+                    target: [0.0; 3],
+                    distance: 1.0,
+                    scale: Some(scale),
+                    display: "Wireframe".to_owned(),
+                    locked: false,
+                    hidden_layers: Vec::new(),
+                    look: None,
+                },
+            );
+            let page =
+                layout_page(&doc, sheet, &FieldContext::default(), PrintColour::Display).unwrap();
+            // The longest span of any arrowhead on the paper, in millimetres.
+            page.marks
+                .iter()
+                .filter_map(|mark| match mark {
+                    Mark::Fill { contours, .. } => Some(contours),
+                    Mark::Line { .. } => None,
+                })
+                .flatten()
+                .map(|contour| {
+                    let mut longest = 0.0_f64;
+                    for (i, a) in contour.iter().enumerate() {
+                        for b in &contour[i + 1..] {
+                            longest = longest.max((a[0] - b[0]).hypot(a[1] - b[1]));
+                        }
+                    }
+                    longest
+                })
+                .fold(0.0, f64::max)
+        };
+        let (fifty, two_hundred) = (arrow_on_paper(0.02), arrow_on_paper(0.005));
+        assert!(
+            fifty > 0.0,
+            "the dimension draws an arrowhead on the detail"
+        );
+        assert!(
+            (fifty - two_hundred).abs() < 1e-6,
+            "{fifty} mm at 1:50, {two_hundred} mm at 1:200"
         );
     }
 
