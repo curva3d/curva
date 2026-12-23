@@ -468,3 +468,6 @@ about.ui.piece.print = Put sheets on paper or in a PDF
 about.ui.piece.notes = Notes kept with the file
 about.ui.piece.styles = Change how a view style looks
 about.ui.piece.levels = The floors of the building and their heights
+about.SelCurtainWalls = Select every curtain wall in the model
+about.FlipCurtainWall = Turn the selected curtain walls round
+about.CurtainSplit = Split a curtain wall in two at a point
