@@ -201,3 +201,11 @@ fn the_preview_shows_the_stair_before_it_is_made() {
         "the preview changed the model"
     );
 }
+
+#[test]
+fn a_stair_is_on_the_current_level_only_when_linked() {
+    use super::linked;
+    assert_eq!(linked(Some(7), true), Some(7));
+    assert_eq!(linked(Some(7), false), None);
+    assert_eq!(linked::<u32>(None, true), None);
+}
