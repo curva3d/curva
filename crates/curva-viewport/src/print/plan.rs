@@ -61,7 +61,7 @@ pub struct Placed {
     /// The plan's own lines, each once, with the role and category that give each its weight.
     pub lines: Vec<PlanLine>,
     /// The parts wholly below the cut, each once: drawn in full at the layer weight.
-    pub below: Vec<Curve>,
+    pub below: Vec<PlanLine>,
     /// The outlines of its regions, each once, with the parts that lie inside another region of their
     /// material left out (so joined regions read as one area, with no line through their joint).
     /// Drawn as cut outlines, heavier than `lines`.

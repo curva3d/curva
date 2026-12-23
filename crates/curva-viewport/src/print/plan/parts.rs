@@ -21,7 +21,7 @@ pub(super) struct Parts {
     pub(super) samples: Vec<Vec<Option<Vec<Point>>>>,
     pub(super) lines: Vec<PlanLine>,
     /// The parts wholly below the cut, drawn in full at the layer weight.
-    pub(super) below: Vec<Curve>,
+    pub(super) below: Vec<PlanLine>,
     pub(super) texts: Vec<Text>,
 }
 
@@ -100,13 +100,13 @@ pub(super) fn parts_of(
     );
     let samples = sampled_loops(object.id, &regions, cached);
     let mut lines: Vec<PlanLine> = Vec::new();
-    let mut below: Vec<Curve> = Vec::new();
+    let mut below: Vec<PlanLine> = Vec::new();
     for line in set.curves.iter().filter(|line| line.level == Level::Medium) {
         let Some(curve) = place(&line.curve) else {
             continue;
         };
         if line.role == PlanRole::Below {
-            push_line(&mut below, curve);
+            push_below(&mut below, curve, &line.category);
         } else {
             let line = PlanLine {
                 curve,
@@ -303,5 +303,16 @@ mod tests {
             overhead_role(&line(PlanRole::Below, "roof")),
             PlanRole::Below
         );
+    }
+}
+
+/// Adds a part wholly below the cut, of `category`, unless its curve is there already.
+fn push_below(below: &mut Vec<PlanLine>, curve: Curve, category: &str) {
+    if !below.iter().any(|line| line.curve == curve) {
+        below.push(PlanLine {
+            curve,
+            role: PlanRole::Below,
+            category: category.to_owned(),
+        });
     }
 }

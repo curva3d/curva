@@ -195,8 +195,9 @@ pub(super) fn fingerprint(part: &Option<Parts>) -> u128 {
         hash.text(&format!("{:?}/{}", line.role, line.category));
     }
     hash.count(below.len());
-    for curve in below {
-        hash_curve(&mut hash, curve);
+    for line in below {
+        hash_curve(&mut hash, &line.curve);
+        hash.text(&format!("{:?}/{}", line.role, line.category));
     }
     hash.count(texts.len());
     for text in texts {

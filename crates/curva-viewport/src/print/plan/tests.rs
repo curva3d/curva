@@ -1827,3 +1827,35 @@ fn an_overhead_beam_prints_only_when_its_detail_shows_overhead() {
     let shown = printed(&doc, sheet);
     assert!(lines_from(&shown, beam) > 0, "on: {shown:?}");
 }
+
+/// Furniture below the cut: a part wholly below the plane, of the furniture category.
+fn furniture_below_the_cut(_: &Document, objects: &[u64]) -> Vec<Rebuilt> {
+    let table = Curve::line([0.0, 0.0, 0.0], [0.0, 400.0, 0.0]).unwrap();
+    let plan = PlanData {
+        curves: vec![PlanCurve {
+            curve: table,
+            role: PlanRole::Below,
+            category: "furniture".to_owned(),
+            level: Level::Medium,
+            hatch: None,
+        }],
+        ..PlanData::default()
+    };
+    rebuilt(objects, Vec::new(), plan)
+}
+
+#[test]
+fn furniture_below_the_cut_prints_at_its_own_thin_weight_at_1_50() {
+    let mut doc = Document::default();
+    doc.set_opo_builder(Some(furniture_below_the_cut));
+    let table = doc.add_opo(OpoObject::new("table"));
+    doc.refresh_history();
+    let widths = widths_at_1_50(&mut doc, table);
+    assert!(!widths.is_empty(), "the table prints");
+    assert!(
+        widths
+            .iter()
+            .all(|w| (w - crate::print::paper_weights::SWING_MM).abs() < 1e-9),
+        "furniture below the cut at 0.13 mm: {widths:?}"
+    );
+}

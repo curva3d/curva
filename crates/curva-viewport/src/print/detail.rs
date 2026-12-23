@@ -135,7 +135,7 @@ fn cut_model<'a>(
                     plan.lines
                         .into_iter()
                         .map(|line| line.curve)
-                        .chain(plan.below)
+                        .chain(plan.below.into_iter().map(|line| line.curve))
                         .collect()
                 })
                 .unwrap_or_default();
@@ -548,12 +548,6 @@ fn plan_marks_of(
         object.id,
         marks,
     );
-    // Layer lines and cut outlines, each in its Paper weight.
-    let layer_look = Style {
-        colour: style.colour,
-        width: super::paper_weights::LAYER_MM,
-        dashes: style.dashes.clone(),
-    };
     // A view's cut style sets the cut walls' width and colour; the other cut parts keep their weight
     // relative to a cut wall.
     let (cut_colour, cut_width) = match look.cut_style {
@@ -579,8 +573,13 @@ fn plan_marks_of(
         };
         plan_curve_marks(look, &line.curve, object.id, &line_look, marks);
     }
-    for curve in &plan.below {
-        plan_curve_marks(look, curve, object.id, &layer_look, marks);
+    for line in &plan.below {
+        let below = Style {
+            colour: style.colour,
+            width: super::paper_weights::line_weight(line.role, &line.category),
+            dashes: style.dashes.clone(),
+        };
+        plan_curve_marks(look, &line.curve, object.id, &below, marks);
     }
     for line in &plan.cut_outlines {
         let by_category = super::paper_weights::cut_weight(&line.category);
