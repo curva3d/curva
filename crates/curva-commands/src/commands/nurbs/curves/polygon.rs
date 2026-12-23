@@ -84,6 +84,27 @@ fn reach_and_angle(cx: &Context<'_>, c: Point, corner: Point) -> (f64, f64) {
     (u.hypot(v), v.atan2(u))
 }
 
+/// AroundCurve's steps: the curve, a point on it as the centre, then the radius.
+fn around_steps(cx: &Context<'_>) -> Vec<StepDef> {
+    let mut steps = vec![StepDef::objects("prompt.polygon.around").curves().one()];
+    let Some(Value::Objects(ids)) = cx.values.first() else {
+        return steps;
+    };
+    let Some((_, curve)) = crate::commands::support::curves_of(cx.doc, ids)
+        .into_iter()
+        .next()
+    else {
+        return steps;
+    };
+    steps.push(StepDef::point("prompt.polygon.around_point"));
+    if let Some(at) = point(cx, 1) {
+        let centre = crate::commands::support::perpendicular_frame(&curve, at)
+            .map_or(at, |(centre, _)| centre);
+        steps.push(StepDef::number("prompt.polygon.radius").from(centre));
+    }
+    steps
+}
+
 /// `Vertical`: the plane standing up through the centre and the corner's horizontal direction,
 /// as axes `[across, up]`, with the corner's horizontal distance from the centre. `None` if the
 /// corner is straight above the centre.
@@ -181,25 +202,7 @@ impl Recipe for Polygon {
     fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
         let at = point(cx, 0);
         match cx.mode {
-            Some(AROUND_CURVE) => {
-                let mut steps = vec![StepDef::objects("prompt.polygon.around").curves().one()];
-                let Some(Value::Objects(ids)) = cx.values.first() else {
-                    return steps;
-                };
-                let Some((_, curve)) = crate::commands::support::curves_of(cx.doc, ids)
-                    .into_iter()
-                    .next()
-                else {
-                    return steps;
-                };
-                steps.push(StepDef::point("prompt.polygon.around_point"));
-                if let Some(at) = point(cx, 1) {
-                    let centre = crate::commands::support::perpendicular_frame(&curve, at)
-                        .map_or(at, |(centre, _)| centre);
-                    steps.push(StepDef::number("prompt.polygon.radius").from(centre));
-                }
-                steps
-            }
+            Some(AROUND_CURVE) => around_steps(cx),
             Some(EDGE) => {
                 let mut steps =
                     vec![StepDef::point("prompt.polygon.edge_start").offering(&[SIDES])];
