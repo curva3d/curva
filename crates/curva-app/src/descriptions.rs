@@ -75,6 +75,7 @@ mod tests {
         keys.extend(
             crate::command_bar::TAB_GROUPS
                 .iter()
+                .chain(crate::command_bar::ARCHITECTURE_GROUPS)
                 .map(|group| group.name),
         );
         keys.extend(["ui.unit", "ui.display_style"]);

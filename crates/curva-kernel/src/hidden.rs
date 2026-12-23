@@ -210,10 +210,40 @@ pub fn hidden_lines(
     view: &View,
     options: Options,
 ) -> Result<Vec<DrawnLine>, KernelError> {
-    let Some(scale) = scene_scale(bodies, curves, view)? else {
+    let Some(scene) = scene_box(bodies, curves)? else {
         return Ok(Vec::new());
     };
+    let (size, centre) = box_size_and_centre(scene);
+    hidden_lines_at(bodies, curves, view, options, &scale_of(size, centre, view))
+}
 
+/// As [`hidden_lines`], for the part of a model given in `bodies` and `curves`, with the tolerances
+/// of `scene`: the box of the whole model, from [`scene_box`]. Its size rounds up to a power of two,
+/// so the tolerances change rarely. The lines of an object and the objects that can hide it are the
+/// lines the whole model gives for it (#1453 step 4).
+///
+/// # Errors
+///
+/// When a body cannot be read or a curve sampled.
+pub fn hidden_lines_in_scene(
+    bodies: &[Body],
+    curves: &[Curve],
+    view: &View,
+    options: Options,
+    scene: [Point; 2],
+) -> Result<Vec<DrawnLine>, KernelError> {
+    let (size, centre) = box_size_and_centre(scene);
+    let scale = scale_of(next_power_of_two(size), centre, view);
+    hidden_lines_at(bodies, curves, view, options, &scale)
+}
+
+fn hidden_lines_at(
+    bodies: &[Body],
+    curves: &[Curve],
+    view: &View,
+    options: Options,
+    scale: &Scale,
+) -> Result<Vec<DrawnLine>, KernelError> {
     // 1. The lines to draw, exact in the model.
     // Each body's on every core (#317).
     let per_body = crate::parallel::each_in_parallel(bodies.len(), |index| {
@@ -221,7 +251,7 @@ pub fn hidden_lines(
         let mut lines = Vec::new();
         let edges = body.exact_edges()?;
         edge_lines(body, index, &edges, options, &mut lines);
-        silhouette_lines(body, index, &edges, view, &scale, &mut lines)?;
+        silhouette_lines(body, index, &edges, view, scale, &mut lines)?;
         Ok(lines)
     })?;
     let mut models: Vec<ModelLine> = per_body.into_iter().flatten().collect();
@@ -232,13 +262,13 @@ pub fn hidden_lines(
     }
 
     // 2. Projected; lines seen end-on are dropped.
-    let sources = projected(models, view, &scale);
+    let sources = projected(models, view, scale);
 
     // 3. Where they cross.
     let cuts = crossing_points(&sources, scale.flat)?;
 
     // 4. Each piece's visibility; 5. runs of the same visibility joined.
-    let drawn = visible_lines(&sources, &cuts, bodies, view, &scale)?;
+    let drawn = visible_lines(&sources, &cuts, bodies, view, scale)?;
     let drawn = without_overlaps(drawn, options, scale.flat);
     Ok(joined_again(drawn, curves, bodies.len(), scale.flat))
 }
@@ -288,13 +318,13 @@ fn visible_lines(
     Ok(by_line.into_iter().flatten().collect())
 }
 
-/// The scene's size and middle, for tolerances and a perspective view's scale; `None` when it
-/// is empty.
-fn scene_scale(
-    bodies: &[Body],
-    curves: &[Curve],
-    view: &View,
-) -> Result<Option<Scale>, KernelError> {
+/// The box that holds all of `bodies` and `curves`, as its low and high corners; `None` when there
+/// is nothing in it.
+///
+/// # Errors
+///
+/// When a body's bounds or a curve cannot be read.
+pub fn scene_box(bodies: &[Body], curves: &[Curve]) -> Result<Option<[Point; 2]>, KernelError> {
     let mut low = [f64::INFINITY; 3];
     let mut high = [f64::NEG_INFINITY; 3];
     let mut grow = |p: Point| {
@@ -316,16 +346,32 @@ fn scene_scale(
     if !low[0].is_finite() {
         return Ok(None);
     }
-    let size = length(sub(high, low)).max(1e-9);
+    Ok(Some([low, high]))
+}
+
+/// The scale of a scene of `size` centred on `centre`, seen from `view`.
+fn scale_of(size: f64, centre: Point, view: &View) -> Scale {
     let tolerance = (size * 1e-7).max(1e-9);
-    let centre = plus(low, sub(high, low), 0.5);
     let focus = dot(sub(centre, view.eye), view.forward).max(1e-9);
-    Ok(Some(Scale {
+    Scale {
         size,
         tolerance,
         flat: tolerance * 10.0,
         focus,
-    }))
+    }
+}
+
+/// The size and middle of a scene box.
+fn box_size_and_centre(scene: [Point; 2]) -> (f64, Point) {
+    let [low, high] = scene;
+    let size = length(sub(high, low)).max(1e-9);
+    (size, plus(low, sub(high, low), 0.5))
+}
+
+/// Sizes round up to a power of two, so that they change rarely: a model that grows a little keeps
+/// the same tolerances (#1453 step 4).
+fn next_power_of_two(size: f64) -> f64 {
+    2f64.powi(size.log2().ceil() as i32)
 }
 
 /// The edges of body `index` as lines to draw: seams (the same face on both sides) left out,
@@ -680,6 +726,85 @@ mod tests {
         }
     }
 
+    /// The lines of `source` as (count, visible length, hidden length).
+    fn totals_of(lines: &[DrawnLine], source: usize) -> (usize, f64, f64) {
+        let (mut count, mut shown, mut hidden) = (0, 0.0, 0.0);
+        for line in lines.iter().filter(|l| l.source == source) {
+            count += 1;
+            let length = line.curve.length().unwrap();
+            if line.visible {
+                shown += length;
+            } else {
+                hidden += length;
+            }
+        }
+        (count, shown, hidden)
+    }
+
+    /// #1453 step 4: an object's lines, given with the objects that can hide it and the whole
+    /// model's box, are the lines the whole model gives for it.
+    #[test]
+    fn a_part_with_the_whole_models_box_gives_the_same_lines_for_an_object() {
+        let side = View {
+            eye: [0.0, -1000.0, 0.0],
+            forward: [0.0, 1.0, 0.0],
+            right: [1.0, 0.0, 0.0],
+            up: [0.0, 0.0, 1.0],
+            parallel: true,
+        };
+        let cylinder = Body::extruded(
+            &[Curve::circle([0.0; 3], 5.0).unwrap()],
+            [0.0, 0.0, 1.0],
+            20.0,
+            true,
+        )
+        .unwrap();
+        // A solid wall in front of the cylinder, from the eye at -y: it covers the cylinder's left
+        // half and its lower part (z up to 12), so part of each silhouette is hidden and part shown.
+        let wall = Body::cuboid([-20.0, -20.0, -5.0], [20.0, 2.0, 17.0]).unwrap();
+        // Far away: it changes the model's box, not what hides the cylinder.
+        let far = Body::extruded(
+            &[Curve::circle([500.0, 0.0, 0.0], 5.0).unwrap()],
+            [0.0, 0.0, 1.0],
+            20.0,
+            true,
+        )
+        .unwrap();
+        let whole = [cylinder.clone(), wall.clone(), far];
+        let scene = scene_box(&whole, &[]).unwrap().unwrap();
+        let all = hidden_lines_in_scene(&whole, &[], &side, Options::default(), scene).unwrap();
+        let part = hidden_lines_in_scene(
+            &[cylinder.clone(), wall.clone()],
+            &[],
+            &side,
+            Options::default(),
+            scene,
+        )
+        .unwrap();
+        // Plain hidden lines on the same bodies, with the scale of their own box.
+        let plain = hidden_lines(&whole, &[], &side, Options::default()).unwrap();
+        let (n_all, shown_all, hidden_all) = totals_of(&all, 0);
+        let (n_part, shown_part, hidden_part) = totals_of(&part, 0);
+        let (_, shown_plain, hidden_plain) = totals_of(&plain, 0);
+        assert!(
+            shown_all > 0.0 && hidden_all > 0.0,
+            "the wall should hide part of the cylinder and leave part shown: {all:?}"
+        );
+        assert!(
+            hidden_plain > 0.0,
+            "plain hidden_lines does not hide it either: {plain:?}"
+        );
+        assert_eq!(n_all, n_part);
+        assert!(
+            (shown_all - shown_part).abs() < 1e-6 && (hidden_all - hidden_part).abs() < 1e-6,
+            "{all:?} vs {part:?}"
+        );
+        assert!(
+            (shown_all - shown_plain).abs() < 1e-3 && (hidden_all - hidden_plain).abs() < 1e-3,
+            "the scale changed the lines: {all:?} vs {plain:?}"
+        );
+    }
+
     fn total(lines: &[DrawnLine], visible: bool) -> f64 {
         lines
             .iter()
@@ -740,7 +865,9 @@ mod tests {
         // A cylinder's top and bottom circles seen from above (#317); a third crosses both.
         let circle = |x: f64, z: f64| Curve::circle([x, 0.0, z], 5.0).unwrap();
         let curves = [circle(0.0, 0.0), circle(0.0, 12.0), circle(6.0, 0.0)];
-        let scale = scene_scale(&[], &curves, &top()).unwrap().unwrap();
+        let scene = scene_box(&[], &curves).unwrap().unwrap();
+        let (size, centre) = box_size_and_centre(scene);
+        let scale = scale_of(size, centre, &top());
         let models = curves
             .iter()
             .map(|c| (c.clone(), LineKind::Curve, 0, Vec::new()))

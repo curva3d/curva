@@ -106,7 +106,8 @@ impl Curva {
             self.save_layout();
         }
         self.command_keys(ui);
-        if ui.input(|input| input.key_pressed(egui::Key::F2)) {
+        let renames = self.frames.layouts_ui.takes_f2(ui.ctx());
+        if !renames && ui.input(|input| input.key_pressed(egui::Key::F2)) {
             if self.is_focused() {
                 self.focus_history(None);
             } else {
@@ -312,11 +313,15 @@ impl Curva {
         filled: bool,
         done: &mut Done,
     ) {
-        // What to do is said only while nothing is asked. A new session says hello first.
+        // What to do is said only while nothing is asked. A new session says hello first, and a
+        // plan that is still updating after an edit says so.
         let hint = if self.processor.is_running() {
             done.asks.take().unwrap_or_default()
         } else {
-            let key = if self.processor.history().is_empty() {
+            let now = std::time::Instant::now();
+            let key = if crate::held_preview::updating(&self.held_previews, now) {
+                "ui.plan.updating"
+            } else if self.processor.history().is_empty() {
                 "ui.welcome"
             } else {
                 "ui.command"

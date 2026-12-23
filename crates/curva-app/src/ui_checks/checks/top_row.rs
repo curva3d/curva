@@ -79,6 +79,52 @@ pub(super) fn top_row() -> Vec<Step> {
     ]
 }
 
+/// Architecture, chosen at the top right, brings its own tabs and opens with Wall, Door, Window and
+/// Slab on the bar; what it shares with Freeform stays the same.
+pub(super) fn specialization() -> Vec<Step> {
+    vec![
+        Step::Start,
+        Step::Settle,
+        Step::Click(Spot::Noted("top", "specialization", 0.0, 0.0), false),
+        Step::Wait(SETTLE),
+        Step::Click(
+            Spot::Noted("top", "specialization", 0.0, FIRST + NEXT),
+            false,
+        ),
+        Step::Wait(SETTLE),
+        Step::Check("A1 Architecture opens with its own tab", architecture_tab),
+        Step::Picture("architecture.png"),
+        Step::Click(Spot::Noted("bar", "Wall", 0.0, 0.0), false),
+        Step::Check("A2 the Wall button runs Wall", wall_running),
+        Step::Escape,
+        Step::Wait(4),
+        Step::Click(Spot::Noted("dots", "ui.tab.walls", 0.0, 0.0), false),
+        Step::Wait(SETTLE),
+        Step::Picture("architecture-all.png"),
+        Step::Escape,
+        Step::Wait(SETTLE),
+        Step::Do("go to the Views tab", |c, ui, _| {
+            c.command_bar.choose_group(4, ui.input(|input| input.time));
+            Ok("Views".to_owned())
+        }),
+        Step::Wait(SETTLE),
+        Step::Picture("architecture-views.png"),
+    ]
+}
+
+fn architecture_tab(c: &mut Curva, _ui: &egui::Ui, _run: &mut UiChecks) -> Result<String, String> {
+    let name = c.tab_group().map(|group| group.name);
+    verdict(
+        name == Some("ui.tab_group.architecture"),
+        format!("{name:?}"),
+    )
+}
+
+fn wall_running(c: &mut Curva, _ui: &egui::Ui, _run: &mut UiChecks) -> Result<String, String> {
+    let running = c.processor.running();
+    verdict(running == Some("Wall"), format!("{running:?}"))
+}
+
 /// All the tabs fit at this width, and Search is an icon that opens its box.
 fn narrow(_c: &mut Curva, ui: &egui::Ui, _run: &mut UiChecks) -> Result<String, String> {
     let size = egui::vec2(1000.0, 800.0);
@@ -365,7 +411,7 @@ fn assistant_open(c: &mut Curva, _ui: &egui::Ui, _run: &mut UiChecks) -> Result<
 }
 
 fn urban(c: &mut Curva, _ui: &egui::Ui, _run: &mut UiChecks) -> Result<String, String> {
-    let chosen = top_bar::SPECIALIZATIONS[c.bar.specialization];
+    let chosen = top_bar::SPECIALIZATIONS[c.settings.specialization];
     verdict(chosen == "ui.specialization.urban", chosen.to_owned())
 }
 
