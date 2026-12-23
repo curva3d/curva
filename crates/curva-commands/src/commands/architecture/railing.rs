@@ -67,6 +67,29 @@ const SETTINGS: [&str; 13] = [
 #[derive(Default)]
 pub struct Railing;
 
+/// The straight runs of the curves picked for a railing, and the ids of those used. An error when
+/// curves are picked but none is a straight run.
+fn curve_paths(cx: &Context<'_>, used: &mut Vec<u64>) -> Result<Vec<Vec<Point>>, Message> {
+    let mut paths = Vec::new();
+    for &id in objects(cx, 0) {
+        let curve = cx
+            .doc
+            .state()
+            .objects
+            .iter()
+            .find(|o| o.id == id)
+            .and_then(|o| o.shape.curve());
+        if let Some(run) = curve.and_then(straight_run) {
+            paths.push(run);
+            used.push(id);
+        }
+    }
+    if paths.is_empty() && !objects(cx, 0).is_empty() {
+        return Err(Message::new("error.railing.straight"));
+    }
+    Ok(paths)
+}
+
 impl Recipe for Railing {
     const NAME: &'static str = "railing";
     const OPTIONS: &'static [OptionDef] = &[
@@ -136,24 +159,7 @@ impl Recipe for Railing {
     fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
         let mut used = Vec::new();
         let paths = if cx.mode == Some(FROM_CURVES) {
-            let mut paths = Vec::new();
-            for &id in objects(cx, 0) {
-                let curve = cx
-                    .doc
-                    .state()
-                    .objects
-                    .iter()
-                    .find(|o| o.id == id)
-                    .and_then(|o| o.shape.curve());
-                if let Some(run) = curve.and_then(straight_run) {
-                    paths.push(run);
-                    used.push(id);
-                }
-            }
-            if paths.is_empty() && !objects(cx, 0).is_empty() {
-                return Err(Message::new("error.railing.straight"));
-            }
-            paths
+            curve_paths(cx, &mut used)?
         } else {
             let points = run_points(cx);
             if points.len() < 2 {
