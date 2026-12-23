@@ -61,6 +61,8 @@ pub struct Section {
     pub justification_v: &'static str,
     /// Rotation about the member's axis, in degrees.
     pub roll: f64,
+    /// Whether the profile is turned over about its own centre line (OPO's `mirror`, columns only).
+    pub mirror: bool,
     /// Whether the member is load bearing. OPO's default is yes.
     pub load_bearing: bool,
     /// The values taken from its style and named size; see [`taken_from_style`].
@@ -77,6 +79,9 @@ impl Section {
         values.insert("depth".into(), json!(self.depth / MM));
         values.insert("justification_h".into(), json!(self.justification_h));
         values.insert("justification_v".into(), json!(self.justification_v));
+        if self.mirror {
+            values.insert("mirror".into(), json!(true));
+        }
         values.insert("roll".into(), json!(self.roll));
         if !self.load_bearing {
             values.insert("load_bearing".into(), json!(false));
@@ -339,5 +344,22 @@ mod tests {
     fn a_path_of_one_point_is_refused() {
         let values = Map::new();
         assert!(solids(Kind::Beam, [[0.0, 0.0, 0.0], [0.0, 0.0, 0.0]], &values, 1.0).is_err());
+    }
+
+    #[test]
+    fn a_mirrored_section_says_so_to_opo_and_an_unmirrored_one_leaves_it_out() {
+        let section = |mirror| Section {
+            profile: "rectangle",
+            width: 300.0,
+            depth: 300.0,
+            justification_h: "centre",
+            justification_v: "centre",
+            roll: 0.0,
+            load_bearing: true,
+            mirror,
+            taken: Map::new(),
+        };
+        assert_eq!(section(true).values().get("mirror"), Some(&json!(true)));
+        assert!(!section(false).values().contains_key("mirror"));
     }
 }

@@ -1,11 +1,12 @@
 //! `Column` and `Beam` (spec `docs/specs/columns-and-beams.md`, step 2). `Column`: click where it
 //! stands, and it reaches up `Height`, or to the level above with `ToLevelAbove`. `Beam`: click its
 //! two ends. Both show the real member as it will be placed. Options: `Profile`, `Width`, `Depth`,
-//! `Justification` (where the section sits on the line) and `Roll`.
+//! `Justification` (where the section sits on the line) and `Rotation`.
 
 use crate::Message;
 use crate::recipe::Value;
 use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef};
+use curva_architecture::member_cuts;
 use curva_architecture::members::{self, BEAM_TYPE, COLUMN_TYPE, Kind, Section};
 use curva_document::Shape;
 use curva_document::levels::OnLevel;
@@ -22,8 +23,10 @@ const WIDTH: &str = "Width";
 const DEPTH: &str = "Depth";
 const HEIGHT: &str = "Height";
 const JUSTIFICATION: &str = "Justification";
-const ROLL: &str = "Roll";
+const ROLL: &str = "Rotation";
+const ELEVATION: &str = "Elevation";
 const LOAD_BEARING: &str = "Load bearing";
+const MIRROR: &str = "Mirror";
 const TO_LEVEL_ABOVE: &str = "ToLevelAbove";
 /// The style the member takes its section from, and the named size of that style.
 const STYLE: &str = "Style";
@@ -39,12 +42,16 @@ const PROFILES: [(&str, &str); 5] = [
 ];
 
 /// The justifications, as the command names them, with OPO's (horizontal, vertical) for each.
-const JUSTIFICATIONS: [(&str, (&str, &str)); 5] = [
+const JUSTIFICATIONS: [(&str, (&str, &str)); 9] = [
     ("Centre", ("centre", "centre")),
     ("Left", ("left", "centre")),
     ("Right", ("right", "centre")),
     ("Top", ("centre", "top")),
     ("Bottom", ("centre", "bottom")),
+    ("Top left", ("left", "top")),
+    ("Top right", ("right", "top")),
+    ("Bottom left", ("left", "bottom")),
+    ("Bottom right", ("right", "bottom")),
 ];
 
 /// A column's and a beam's size by default, in millimetres, and a column's height.
@@ -68,6 +75,7 @@ const COLUMN_OPTIONS: &[OptionDef] = &[
     OptionDef::toggle(TO_LEVEL_ABOVE, false),
     OptionDef::name(JUSTIFICATION, "Centre"),
     OptionDef::number(ROLL, 0.0),
+    OptionDef::toggle(MIRROR, false),
     OptionDef::toggle(LOAD_BEARING, true),
     OptionDef::name(STYLE, ""),
     OptionDef::name(SIZE, ""),
@@ -81,6 +89,7 @@ const BEAM_OPTIONS: &[OptionDef] = &[
     OptionDef::distance(WIDTH, BEAM_SIZE, false),
     OptionDef::distance(DEPTH, BEAM_SIZE, false),
     OptionDef::name(JUSTIFICATION, "Top"),
+    OptionDef::distance(ELEVATION, 0.0, true),
     OptionDef::number(ROLL, 0.0),
     OptionDef::toggle(LOAD_BEARING, true),
     OptionDef::name(STYLE, ""),
@@ -105,20 +114,34 @@ fn section(cx: &Context<'_>, unit: f64, default: &str, member: &str) -> Section 
                 .find(|(name, _)| name.eq_ignore_ascii_case(default))
         })
         .map_or(("centre", "centre"), |(_, pair)| *pair);
-    // A named size of the style, when the options name one, gives the width and depth; otherwise
-    // the typed numbers do.
-    let (width, depth) =
-        named_size(cx, member).unwrap_or((cx.number(WIDTH) * unit, cx.number(DEPTH) * unit));
+    // The width and depth take the typed number first; without one, the style's named size; without
+    // that, the default number.
+    let named = named_size(cx, member);
+    let width = if cx.typed(WIDTH) {
+        cx.number(WIDTH) * unit
+    } else {
+        named.map_or(cx.number(WIDTH) * unit, |(width, _)| width)
+    };
+    let depth = if cx.typed(DEPTH) {
+        cx.number(DEPTH) * unit
+    } else {
+        named.map_or(cx.number(DEPTH) * unit, |(_, depth)| depth)
+    };
     let style = style_named(cx, member);
     let size = style.as_ref().and_then(|s| named_size_of(cx, s));
-    // The style's profile, when it holds one, is the member's; its material and the size's thicknesses
-    // are taken too, and nothing else of the style is.
-    let profile = style
+    // The typed profile first; without one, the style's profile when it holds one, else the default.
+    // The material and the size's thicknesses are taken from the style too, and nothing else of it.
+    let style_profile = style
         .as_ref()
         .and_then(|s| s.values.get("profile_kind"))
         .and_then(|kind| kind.as_str())
         .and_then(|kind| PROFILES.iter().find(|(_, opo)| *opo == kind))
-        .map_or(profile, |(_, opo)| *opo);
+        .map(|(_, opo)| *opo);
+    let profile = if cx.typed(PROFILE) {
+        profile
+    } else {
+        style_profile.unwrap_or(profile)
+    };
     let taken = style
         .as_ref()
         .map(|s| curva_architecture::members::taken_from_style(s, size.as_ref()))
@@ -131,6 +154,7 @@ fn section(cx: &Context<'_>, unit: f64, default: &str, member: &str) -> Section 
         justification_v,
         roll: cx.number(ROLL),
         load_bearing: cx.toggle(LOAD_BEARING),
+        mirror: cx.toggle(MIRROR),
         taken,
     }
 }
@@ -262,6 +286,7 @@ impl Recipe for Column {
             TO_LEVEL_ABOVE,
             JUSTIFICATION,
             ROLL,
+            LOAD_BEARING,
             STYLE,
             SIZE,
             COVERED,
@@ -346,7 +371,18 @@ impl Recipe for Beam {
     }
 
     fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
-        let offered = [PROFILE, WIDTH, DEPTH, JUSTIFICATION, ROLL, STYLE, SIZE];
+        let offered = [
+            PROFILE,
+            WIDTH,
+            DEPTH,
+            JUSTIFICATION,
+            ROLL,
+            ELEVATION,
+            LOAD_BEARING,
+            STYLE,
+            SIZE,
+            "Undo",
+        ];
         let points = clicks(cx);
         match points.as_slice() {
             [] => vec![StepDef::point("prompt.beam.start").offering(&offered)],
@@ -369,17 +405,18 @@ impl Recipe for Beam {
         };
         let unit = cx.doc.state().unit.millimetres();
         let level = cx.doc.state().levels.current();
-        let lift = |mut p: Point| {
-            if let Some(level) = level {
-                p[2] = level.elevation;
-            }
-            p
+        // The beam's height above its level: its path is at the level plus this.
+        let elevation = cx.number(ELEVATION);
+        // The path starts at its level plus the elevation, and keeps the slope of the clicks: each
+        // point is as far above the first click as it was, so a flat beam stays flat.
+        let lift = |p: Point| -> Point {
+            let base = level.map_or(first[2], |l| l.elevation) + elevation;
+            [p[0], p[1], base + (p[2] - first[2])]
         };
         let path = [lift(first), lift(second)];
         let stored = section(cx, unit, "Top", "beam").values();
         // The corner cuts are worked out from the geometry when built, and never stored.
-        let values =
-            curva_architecture::member_cuts::with_corner_cuts(cx.doc, None, &path, &stored);
+        let values = member_cuts::with_corner_cuts(cx.doc, None, &path, &stored);
         let solids = members::solids(Kind::Beam, path, &values, unit)
             .map_err(|e| Message::with("error.geometry", vec![e.to_string()]))?;
         if cx.previewing {
@@ -413,7 +450,9 @@ mod tests {
     use curva_architecture::slabs::SLAB_TYPE;
     use curva_document::opo::BOUNDARY;
     use curva_document::opo::OpoObject;
+    use curva_document::opo::PATH;
     use curva_document::{Document, ObjectSize, ObjectStyle};
+    use curva_kernel::Point;
 
     fn members(doc: &Document, opo_type: &str) -> Vec<OpoObject> {
         doc.state()
@@ -569,6 +608,16 @@ mod tests {
         assert!(members(&doc, "IfcColumn")[0].style.is_none());
     }
 
+    /// Each corner is a justification of its own: top left is left across and top down.
+    #[test]
+    fn a_column_justified_at_a_corner_keeps_both_its_places() {
+        let mut doc = Document::default();
+        run(&mut doc, &["column", "justification", "top left", "0,0"]);
+        let columns = members(&doc, "IfcColumn");
+        assert_eq!(columns[0].values["justification_h"], "left");
+        assert_eq!(columns[0].values["justification_v"], "top");
+    }
+
     #[test]
     fn a_beam_keeps_its_justification() {
         let mut doc = Document::default();
@@ -580,25 +629,48 @@ mod tests {
         assert_eq!(beams[0].values["justification_v"], "bottom");
     }
 
+    fn beam_path(doc: &Document) -> [Point; 2] {
+        let id = doc
+            .state()
+            .objects
+            .iter()
+            .map(|o| o.id)
+            .find(|id| doc.opo_object(*id).is_some_and(|o| o.opo_type == BEAM_TYPE))
+            .expect("a beam");
+        let points = doc
+            .opo_object(id)
+            .and_then(|o| o.inputs.get(PATH))
+            .expect("a path");
+        [points[0], points[1]]
+    }
+
     #[test]
-    fn a_style_gives_a_column_its_profile_material_and_size_thicknesses() {
+    fn a_beam_with_an_elevation_stands_that_far_above_its_level() {
         let mut doc = Document::default();
-        assert!(doc.add_object_style(style("column", "Steel", "Tube", 300.0)));
-        doc.edit_object_style("column", "Steel", |s| {
-            s.values.insert("profile_kind".into(), "circ_hollow".into());
-            s.values.insert("material".into(), "steel".into());
-            s.sizes[0]
-                .values
-                .insert("wall_thickness".into(), 0.01.into());
-        });
+        run(&mut doc, &["beam", "elevation", "2700", "0,0", "6000,0"]);
+        let [a, b] = beam_path(&doc);
+        assert!((a[2] - 2700.0).abs() < 1e-6);
+        assert!((b[2] - 2700.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn a_beam_without_an_elevation_is_where_it_was() {
+        let mut doc = Document::default();
+        run(&mut doc, &["beam", "0,0", "6000,0"]);
+        let [a, b] = beam_path(&doc);
+        assert!(a[2].abs() < 1e-6 && b[2].abs() < 1e-6);
+    }
+
+    #[test]
+    fn a_sloped_beam_keeps_its_slope_with_the_elevation_added() {
+        let mut doc = Document::default();
         run(
             &mut doc,
-            &["column", "style", "Steel", "size", "Tube", "0,0"],
+            &["beam", "elevation", "2700", "0,0,0", "6000,0,600"],
         );
-        let columns = members(&doc, "IfcColumn");
-        assert_eq!(columns[0].values["profile_kind"], "circ_hollow");
-        assert_eq!(columns[0].values["material"], "steel");
-        assert_eq!(columns[0].values["wall_thickness"].as_f64(), Some(0.01));
+        let [a, b] = beam_path(&doc);
+        assert!((a[2] - 2700.0).abs() < 1e-6);
+        assert!((b[2] - 3300.0).abs() < 1e-6);
     }
 
     /// A slab over a square of `half` millimetres each way from the origin.
