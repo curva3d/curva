@@ -1,12 +1,13 @@
 //! `Slab` (spec `docs/specs/slabs.md`): click the corners of the outline and press Enter, or choose
-//! `Curves` and pick closed polylines, where one inside another is a hole. The preview is the real
+//! `Curves` and pick closed polylines, where one inside another is a hole. After each outline's
+//! Enter the command asks for the next one, until an Enter with no corners ends it. The preview is the real
 //! slab. Options: `Offset`, up or down from the height drawn on, and `Reference`, the face that
 //! sits there.
 
 use super::wall::OFFSET;
 use crate::Message;
 use crate::commands::arguments::objects;
-use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef, point_run, run_points};
+use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef, Value};
 use curva_architecture::slabs::{self, BOUNDARY, SLAB_TYPE};
 use curva_document::Shape;
 use curva_document::levels::OnLevel;
@@ -15,6 +16,8 @@ use curva_kernel::{Curve, Point};
 
 const REFERENCE: &str = "Reference";
 const CURVES: &str = "Curves";
+const START: &str = "prompt.slab.start";
+const NEXT: &str = "prompt.slab.next";
 
 /// The `Reference` option's names, with OPO's own for each.
 const FACES: [(&str, &str); 3] = [
@@ -54,40 +57,73 @@ impl Recipe for Slab {
                     .offering(&[OFFSET, REFERENCE]),
             ];
         }
-        let mut steps = point_run(cx, "prompt.slab.start", "prompt.slab.next", 3);
-        let offered: &[&'static str] = if run_points(cx).is_empty() {
+        let values = cx.values;
+        // One step for each answer so far: a corner, or the Enter that closed an outline.
+        let mut steps: Vec<StepDef> = (0..values.len())
+            .map(|i| {
+                let starts = i == 0 || values[i - 1] == Value::Empty;
+                StepDef::point(if starts { START } else { NEXT })
+            })
+            .collect();
+        // An Enter with nothing drawn since the last outline's Enter ends the command.
+        let ended = matches!(values.last(), Some(Value::Empty))
+            && (values.len() == 1 || values[values.len() - 2] == Value::Empty);
+        if ended {
+            return steps;
+        }
+        let run = corners_since_enter(values);
+        let pending = match values.last() {
+            None => StepDef::point(START),
+            // After an outline's Enter, a corner starts the next one, and an Enter ends the command.
+            Some(Value::Empty) => StepDef::point(START).optional(),
+            Some(_) => {
+                let mut step = StepDef::point(NEXT);
+                if let Some(last) = run.last() {
+                    step = step.from(*last);
+                }
+                if run.len() >= 3 {
+                    step = step.optional();
+                }
+                step
+            }
+        };
+        let offered: &[&'static str] = if values.is_empty() {
             &[OFFSET, REFERENCE, CURVES]
         } else {
             &[OFFSET, REFERENCE, "Undo"]
         };
-        if let Some(last) = steps.last_mut() {
-            *last = last.clone().offering(offered);
-        }
+        steps.push(pending.offering(offered));
         steps
     }
 
     fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
+        let mut side: Option<Curve> = None;
         let floors = if cx.mode == Some(CURVES) {
             picked(cx, "error.slab.closed")?
         } else {
-            let points = run_points(cx);
-            if points.len() < 3 {
-                // Too few corners for a slab: the preview shows the side drawn so far.
-                let side = Curve::polyline(points, false)
-                    .ok()
-                    .filter(|_| cx.previewing);
-                return Ok(Made {
-                    add: side.map(Shape::Curve).into_iter().collect(),
-                    ..Made::default()
-                });
+            let open = matches!(cx.values.last(), Some(value) if *value != Value::Empty);
+            let outlines = outlines(cx.values);
+            let count = outlines.len();
+            let mut floors = Vec::new();
+            for (i, outline) in outlines.into_iter().enumerate() {
+                if outline.len() >= 3 {
+                    floors.push(Floor {
+                        outline,
+                        holes: Vec::new(),
+                    });
+                } else if cx.previewing && open && i + 1 == count {
+                    // Too few corners for a slab: the preview shows the side drawn so far.
+                    side = Curve::polyline(outline, false).ok();
+                }
             }
-            vec![Floor {
-                outline: points,
-                holes: Vec::new(),
-            }]
+            floors
         };
+        let mut add: Vec<Shape> = side.map(Shape::Curve).into_iter().collect();
         if floors.is_empty() {
-            return Ok(Made::default());
+            return Ok(Made {
+                add,
+                ..Made::default()
+            });
         }
         // Slabs are drawn on the current level, at its height.
         let level = cx.doc.state().levels.current();
@@ -103,7 +139,6 @@ impl Recipe for Slab {
         }
         let unit = cx.doc.state().unit.millimetres();
         let values = settings(cx, unit);
-        let mut add = Vec::new();
         for floor in &floors {
             let solids = slabs::solids(&floor.outline, &floor.holes, &values, unit)
                 .map_err(|e| Message::with("error.geometry", vec![e.to_string()]))?;
@@ -179,6 +214,35 @@ pub(crate) fn picked(cx: &Context<'_>, closed: &'static str) -> Result<Vec<Floor
     Ok(floors)
 }
 
+/// The outlines drawn so far: the corners between one Enter and the next, the open one last. An
+/// Enter with no corners closes nothing.
+fn outlines(values: &[Value]) -> Vec<Vec<Point>> {
+    let mut outlines = Vec::new();
+    let mut run = Vec::new();
+    for value in values {
+        if *value == Value::Empty {
+            if !run.is_empty() {
+                outlines.push(std::mem::take(&mut run));
+            }
+        } else if let Some(p) = value.point() {
+            run.push(p);
+        }
+    }
+    if !run.is_empty() {
+        outlines.push(run);
+    }
+    outlines
+}
+
+/// The corners since the last Enter, which closed the outline before them.
+fn corners_since_enter(values: &[Value]) -> Vec<Point> {
+    let start = values
+        .iter()
+        .rposition(|v| *v == Value::Empty)
+        .map_or(0, |i| i + 1);
+    values[start..].iter().filter_map(Value::point).collect()
+}
+
 /// The corners of a closed flat polyline, the last not repeating the first.
 pub(crate) fn ring(curve: &Curve) -> Option<Vec<Point>> {
     let Curve::Polyline { points, closed } = curve else {
@@ -227,9 +291,15 @@ mod tests {
     #[test]
     fn corners_and_enter_make_a_slab() {
         let mut doc = Document::default();
+        // The first Enter closes the outline; the command then waits for the next, until Enter.
         let processor = run(
             &mut doc,
             &["slab", "0,0", "6000,0", "6000,4000", "0,4000", ""],
+        );
+        assert!(processor.is_running());
+        let processor = run(
+            &mut doc,
+            &["slab", "0,0", "6000,0", "6000,4000", "0,4000", "", ""],
         );
         assert!(!processor.is_running());
         let slabs = slabs(&doc);
@@ -255,11 +325,36 @@ mod tests {
                 "6000,0",
                 "6000,4000",
                 "",
+                "",
             ],
         );
         let slabs = slabs(&doc);
         assert_eq!(slabs[0].values["reference"], "bottom");
         assert_eq!(slabs[0].values["elevation_offset"], -0.2);
+    }
+
+    #[test]
+    fn each_enter_asks_for_the_next_slab_until_an_enter_with_no_corners_ends_it() {
+        let mut doc = Document::default();
+        let processor = run(
+            &mut doc,
+            &[
+                "slab",
+                "0,0",
+                "6000,0",
+                "6000,4000",
+                "0,4000",
+                "",
+                "10000,0",
+                "12000,0",
+                "12000,2000",
+                "10000,2000",
+                "",
+                "",
+            ],
+        );
+        assert!(!processor.is_running());
+        assert_eq!(slabs(&doc).len(), 2, "one slab for each outline");
     }
 
     #[test]
@@ -285,7 +380,7 @@ mod tests {
         let ground = doc.add_level("Ground floor", 0.0).expect("a level");
         let first = doc.add_level("First floor", 3000.0).expect("a level");
         doc.set_current_level(first);
-        run(&mut doc, &["slab", "0,0", "6000,0", "6000,4000", ""]);
+        run(&mut doc, &["slab", "0,0", "6000,0", "6000,4000", "", ""]);
         let slab = slabs(&doc).remove(0);
         assert_eq!(slab.level.map(|l| l.id), Some(first));
         assert_eq!(slab.inputs["boundary"][0][2], 3000.0);
