@@ -20,6 +20,7 @@ pub use mesh_picks::{MeshPart, MeshPick};
 mod borrowed;
 mod part_moves;
 pub use part_moves::CornerPick;
+mod extrude;
 mod grips;
 mod history;
 mod undo_budget;
@@ -66,7 +67,8 @@ mod views;
 pub use views::{SavedCPlane, SavedView, views_for_viewports};
 
 pub use history::{
-    LoftInput, MeshOptions, MirrorOptions, OffsetOptions, Recipe, RevolveOptions, SweepOptions,
+    ExtrudeOptions, LoftInput, MeshOptions, MirrorOptions, OffsetOptions, Recipe, RevolveOptions,
+    SweepOptions,
 };
 
 mod groups;
