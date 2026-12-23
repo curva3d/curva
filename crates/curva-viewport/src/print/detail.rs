@@ -93,6 +93,7 @@ pub(super) fn detail_marks(
         None => edge_marks(state, &cut, placing, colour_mode, marks),
     }
     let placing = Placing {
+        denominator: None,
         project: placing.project,
         frame: placing.frame,
         cuts: &cuts,
@@ -610,6 +611,7 @@ pub fn plan_page(
     let objects: Vec<&Object> = shown.iter().map(|(object, _)| *object).collect();
     let cuts: &[PlaneCut] = &[];
     let placing = Placing {
+        denominator: Some(denominator),
         project,
         frame,
         cuts,

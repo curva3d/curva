@@ -55,6 +55,9 @@ impl PrintColour {
 struct Placing<'a> {
     project: &'a dyn Fn(Point) -> Option<[f64; 2]>,
     frame: Option<[[f64; 2]; 2]>,
+    /// The denominator of the page the marks are drawn at (1 to this), when it is drawn at a scale.
+    /// A model annotation on such a page takes its paper sizes at this scale.
+    denominator: Option<f64>,
     /// The planes that cut the lines of the objects [`marks_of`] draws: a detail's, for those
     /// that are not solids or curves (a mesh, a SubD).
     cuts: &'a [PlaneCut],
@@ -176,8 +179,15 @@ fn marks_of(
             Shape::Annotation(curva_document::annotation::Annotation::Dot(_)) => {}
             Shape::Annotation(annotation) => {
                 let shown = crate::shown_annotation(annotation, state, object.space, fields);
-                let drawing =
-                    curva_document::shape::annotation_drawing(&shown, state, object.space);
+                // A model annotation on a page at a scale keeps its paper sizes at that scale; a sheet's takes its own.
+                let drawing = match (placing.denominator, object.space) {
+                    (Some(denominator), None) => curva_document::shape::annotation_drawing_on_page(
+                        &shown,
+                        state,
+                        denominator,
+                    ),
+                    _ => curva_document::shape::annotation_drawing(&shown, state, object.space),
+                };
                 let drawing = crate::page_hatch::with_dots(&shown, state, object.space, drawing);
                 // Letters and arrowheads print filled; their outlines are not drawn again.
                 let filled: Vec<&Curve> = drawing.fills.iter().flatten().collect();
@@ -325,6 +335,7 @@ pub fn layout_drawing_styled(
                 .map(|[x, y]| [corner[0] + x, corner[1] - y])
         };
         let placing = Placing {
+            denominator: detail.scale.map(|scale| 1.0 / scale),
             project: &project,
             frame: Some([
                 [low[0] * to_mm, low[1] * to_mm],
@@ -345,6 +356,7 @@ pub fn layout_drawing_styled(
     }
     let flat = move |p: Point| Some([p[0] * to_mm, p[1] * to_mm]);
     let placing = Placing {
+        denominator: None,
         project: &flat,
         frame: None,
         cuts: &[],
@@ -499,5 +511,155 @@ mod tests {
             layout_page(&doc, sheet, &FieldContext::default(), PrintColour::Display).unwrap();
         assert!(page.marks.iter().all(|m| matches!(m, Mark::Fill { .. })));
         assert_eq!(page.marks.len(), 2);
+    }
+
+    /// A dimension in the model, on a detail at 1:50 and at 1:200: its arrowheads have the same size on
+    /// paper at both, as the style gives them in paper millimetres.
+    #[test]
+    fn a_dimension_on_a_detail_keeps_its_paper_size_at_1_50_and_1_200() {
+        use curva_document::annotation::{Annotation, Dimension, DimensionKind};
+        let arrow_on_paper = |scale: f64| -> f64 {
+            let mut doc = Document::default();
+            doc.add(Curve::line([-5000.0, 0.0, 0.0], [5000.0, 0.0, 0.0]).unwrap());
+            doc.add_annotation(Annotation::Dimension(Dimension {
+                kind: DimensionKind::Aligned,
+                first: [-5000.0, 0.0, 0.0],
+                second: [5000.0, 0.0, 0.0],
+                line: [0.0, 1000.0, 0.0],
+                x: [1.0, 0.0, 0.0],
+                y: [0.0, 1.0, 0.0],
+                style: doc.current_annotation_style(),
+                text: None,
+            }));
+            let paper = curva_document::layouts::paper_size("A4").unwrap();
+            let sheet = doc.add_layout("Plan".to_owned(), paper, true);
+            doc.set_space(Some(sheet));
+            let frame = doc.add(
+                Curve::polyline(
+                    vec![
+                        [50.0, 50.0, 0.0],
+                        [150.0, 50.0, 0.0],
+                        [150.0, 150.0, 0.0],
+                        [50.0, 150.0, 0.0],
+                    ],
+                    true,
+                )
+                .unwrap(),
+            );
+            doc.add_detail(
+                sheet,
+                curva_document::layouts::Detail {
+                    frame,
+                    projection: "Top".to_owned(),
+                    target: [0.0; 3],
+                    distance: 1.0,
+                    scale: Some(scale),
+                    display: "Wireframe".to_owned(),
+                    locked: false,
+                    hidden_layers: Vec::new(),
+                    look: None,
+                },
+            );
+            let page =
+                layout_page(&doc, sheet, &FieldContext::default(), PrintColour::Display).unwrap();
+            // The longest span of any arrowhead on the paper, in millimetres.
+            page.marks
+                .iter()
+                .filter_map(|mark| match mark {
+                    Mark::Fill { contours, .. } => Some(contours),
+                    Mark::Line { .. } => None,
+                })
+                .flatten()
+                .map(|contour| {
+                    let mut longest = 0.0_f64;
+                    for (i, a) in contour.iter().enumerate() {
+                        for b in &contour[i + 1..] {
+                            longest = longest.max((a[0] - b[0]).hypot(a[1] - b[1]));
+                        }
+                    }
+                    longest
+                })
+                .fold(0.0, f64::max)
+        };
+        let (fifty, two_hundred) = (arrow_on_paper(0.02), arrow_on_paper(0.005));
+        assert!(
+            fifty > 0.0,
+            "the dimension draws an arrowhead on the detail"
+        );
+        assert!(
+            (fifty - two_hundred).abs() < 1e-6,
+            "{fifty} mm at 1:50, {two_hundred} mm at 1:200"
+        );
+    }
+
+    /// A sheet's own text is the same on paper whatever scale a detail on the sheet is drawn at: its size
+    /// is its own, not the detail's.
+    #[test]
+    fn a_sheet_text_keeps_its_size_whatever_scale_a_detail_on_the_sheet_is_drawn_at() {
+        use curva_document::annotation::{Annotation, Text, TextAlign};
+        let text_at = |scale: f64| -> Vec<Vec<[f64; 2]>> {
+            let mut doc = Document::default();
+            doc.add(Curve::line([-5000.0, 0.0, 0.0], [5000.0, 0.0, 0.0]).unwrap());
+            let paper = curva_document::layouts::paper_size("A4").unwrap();
+            let sheet = doc.add_layout("Plan".to_owned(), paper, true);
+            doc.set_space(Some(sheet));
+            let text = doc.add_annotation(Annotation::Text(Text {
+                content: "Sheet".to_owned(),
+                origin: [20.0, 20.0, 0.0],
+                x: [1.0, 0.0, 0.0],
+                y: [0.0, 1.0, 0.0],
+                height: 5.0,
+                font: None,
+                align: TextAlign::Left,
+                style: 0,
+            }));
+            let frame = doc.add(
+                Curve::polyline(
+                    vec![
+                        [50.0, 50.0, 0.0],
+                        [150.0, 50.0, 0.0],
+                        [150.0, 150.0, 0.0],
+                        [50.0, 150.0, 0.0],
+                    ],
+                    true,
+                )
+                .unwrap(),
+            );
+            doc.add_detail(
+                sheet,
+                curva_document::layouts::Detail {
+                    frame,
+                    projection: "Top".to_owned(),
+                    target: [0.0; 3],
+                    distance: 1.0,
+                    scale: Some(scale),
+                    display: "Wireframe".to_owned(),
+                    locked: false,
+                    hidden_layers: Vec::new(),
+                    look: None,
+                },
+            );
+            let page =
+                layout_page(&doc, sheet, &FieldContext::default(), PrintColour::Display).unwrap();
+            // The fills the sheet's text prints: those sourced from the text's own object.
+            page.marks
+                .iter()
+                .filter_map(|mark| match mark {
+                    Mark::Fill {
+                        source: Some(source),
+                        contours,
+                        ..
+                    } if *source == text => Some(contours.clone()),
+                    _ => None,
+                })
+                .flatten()
+                .collect()
+        };
+        let (fifty, two_hundred) = (text_at(0.02), text_at(0.005));
+        assert!(!fifty.is_empty(), "the sheet's text draws its fills");
+        assert_eq!(
+            fifty, two_hundred,
+            "the sheet's text must not follow the detail's scale"
+        );
     }
 }
