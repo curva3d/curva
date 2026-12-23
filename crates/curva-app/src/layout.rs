@@ -304,8 +304,10 @@ impl Default for Layout {
 /// its size, as the list of panels says: a tall column beside the Layers panel, or in the middle.
 fn opening_place(piece: Piece, window: Rect) -> (Pos2, Vec2) {
     if let Start::Called(Opening::Column(width)) = piece.entry().start {
-        // Between the command tabs and the bottom panels, a gap from each, below the top bar.
-        let taken = TOP_BAR_HEIGHT + COMMAND_TABS_HEIGHT + COMMAND_HEIGHT;
+        // Between the command tabs and the views' tabs, which stand on the command line, a gap
+        // from each, below the top bar.
+        let tabs = VIEW_TABS_GAP + VIEW_TABS_HEIGHT;
+        let taken = TOP_BAR_HEIGHT + COMMAND_TABS_HEIGHT + COMMAND_HEIGHT + tabs;
         let free = window.height() - taken - 5.0 * GAP;
         let size = vec2(width, free.max(COLUMN_LEAST));
         let x = window.width() - SIDE_WIDTH - 2.0 * GAP - width;
