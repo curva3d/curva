@@ -19,6 +19,19 @@ pin Rhino-measured results. Newest first.*
 - **Same\*** means Curva's result equals the exact geometric answer for that case (which Rhino gives
   too), but the case has not been run in Rhino itself yet.
 
+## Testing stream — 24 December 2026
+
+**Self-checks on main `2de01bc6` (24 December, release build).** Main moved 71 commits since 23 December's check (`344d08ff`). The checks grew from 18 to **35** (new: `layout-names`, `typeahead`, `typeahead-paused`, `top-row`, `specialization`, `command-bar`, `descriptions`, `start-box`, `closing-changed`, `plan-view`, `paper-plan-print`, `joint-l`, `joint-t`, `joint-butt`), and `plan-hatch` is now 8 checks. On first run 33 passed and 3 were stale after changes on 23 December: `slabs` (Slab now asks for each next outline and ends on a second Enter, #1482), `levels` (the new look moved the panel's rows and Add level button, #1459/#1531) and `windows` (new windows use library 0.11.1, #1551). Fixed in **PR #1570** and rerun alone: slabs 2/2, levels 4/4, windows 2/2. **All 35 checks pass: 115 passed, 0 failed** (`dimensions` with `details.3dm`: 3 passed, 0 failed; fresh start 3 passed, 1 failed — no sheet, as before). `start-box` is a picture only. Reports: `C:\curva-scratch\testing\checks-2de01bc6\` and `checks-2de01bc6-fixed\`; summary in `summary.txt` there.
+
+- **Window opening changed with library 0.11.1 (#1551):** a new casement window cuts 377,295,000 mm³ from a 230 mm wall against the bundled older window's 372,600,000 (1200 × 1350 × 230); the extra 4,695,000 mm³ is its sill projections and lintel (the 0.11.1 void). The `windows` check now expects the new cut; architecture may want to confirm that is intended.
+- **Build:** release build of `curva-app` from `origin/main` in worktree `C:\curva-wt\testing-main-24dec`, 17 min 16 s (target folder copied from the 23 December build and reused in `C:\curva-target\testing`, 5.3 GB; `C:` had 114 GB free). No other stream was building.
+- **#1297 and #733 are both closed (22 December):** nothing left to re-measure for them.
+- **Waiting on Rhino 8 (no Rhino tools in this cron profile):** nothing queued for Rhino right now; re-check when a session has Rhino.
+
+**For the orchestrator:** PR #1570 changes three checks that are already on main (no assertion loosened; reason: the checks predate #1482, #1459/#1531 and #1551). It needs the owner's yes through the orchestrator before the queue per direction 29, and this cron session cannot add pull requests to the merge queue.
+
+**Next here, in order:** self-checks on each new main → mesh volume of the 1.25e-3 body (needs the 356 MB large copy and a probe; not started) → plan-hatch items 4 and 6 once display draws plans on screen.
+
 ## Testing stream — 23 December 2026
 
 **Self-checks on main `344d08ff` (23 December, release build).** Main moved 15 commits since the 0.2.0 check (`2d4eb4b8`): #810, #1486, #1465, #1466, #1470, #1403, #1397, #1393, #1363, #1092, #1326, #1352, #1381, #1373, #1379. All 18 `--ui-checks` checks pass: **60 passed, 0 failed** (dimensions run against `details.3dm`). Reports: `C:\curva-scratch\testing\checks-344d08ff\<check>\report.txt`; summary in `summary.txt` there.
