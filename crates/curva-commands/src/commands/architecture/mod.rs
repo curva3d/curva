@@ -6,7 +6,8 @@ pub(crate) mod levels;
 pub(crate) mod member;
 pub(crate) mod roof;
 pub(crate) mod roof_boolean;
-pub(crate) mod roof_edge;
+#[cfg(test)]
+pub(crate) mod roof_edge; // RoofEdge is not registered: it waits for the engine (roof_planes)
 pub(crate) mod roof_explode;
 pub(crate) mod roof_opening;
 pub(crate) mod roof_slope;
@@ -21,6 +22,7 @@ pub(crate) use levels::Levels;
 pub(crate) use member::{Beam, Column};
 pub(crate) use roof::Roof;
 pub(crate) use roof_boolean::{RoofAdd, RoofSubtract};
+#[cfg(test)]
 pub(crate) use roof_edge::RoofEdge;
 pub(crate) use roof_explode::RoofExplode;
 pub(crate) use roof_opening::RoofOpening;
@@ -43,7 +45,6 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     recipe!("Roof", [], true, Roof),
     recipe!("RoofOpening", [], true, RoofOpening),
     recipe!("RoofChangeSlopeAngle", [], true, RoofChangeSlopeAngle),
-    recipe!("RoofEdge", [], true, RoofEdge),
     recipe!("RoofExplode", [], true, RoofExplode),
     recipe!("RoofSubtract", [], true, RoofSubtract),
     recipe!("RoofAdd", [], true, RoofAdd),

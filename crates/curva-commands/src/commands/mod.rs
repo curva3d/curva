@@ -585,8 +585,6 @@ mod tests {
         // Needs a roof to pick, tested in its own file.
         "RoofChangeSlopeAngle",
         // Needs a roof to pick, tested in its own file.
-        "RoofEdge",
-        // Needs a roof to pick, tested in its own file.
         "RoofExplode",
         // Needs a roof and solids to pick, tested in its own file.
         "RoofSubtract",
@@ -940,7 +938,6 @@ mod tests {
             "Roof",
             "RoofOpening",
             "RoofChangeSlopeAngle",
-            "RoofEdge",
             "RoofExplode",
             "RoofSubtract",
             "RoofAdd",
