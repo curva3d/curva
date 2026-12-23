@@ -45,6 +45,24 @@ fn index_at(doc: &Document, at: Point) -> Table {
     }
 }
 
+/// Places the sheet index on the open sheet at its top left inside the margins, without asking
+/// for a point. False when no sheet is open.
+pub fn place_sheet_index(doc: &mut Document) -> bool {
+    let Some(sheet) = doc.space() else {
+        return false;
+    };
+    let Some(layout) = doc.layout(sheet) else {
+        return false;
+    };
+    let per_mm = 1.0 / layout.unit.millimetres();
+    let margins = super::title_block::margins_of(layout).unwrap_or([20.0, 10.0, 10.0, 10.0]);
+    let height = layout.size[1];
+    let at: Point = [margins[0] * per_mm, height - margins[1] * per_mm, 0.0];
+    let table = index_at(doc, at);
+    doc.add_annotation(Annotation::Table(table));
+    true
+}
+
 impl Command for SheetIndex {
     fn step(&mut self, doc: &mut Document, answer: Option<Answer>) -> Step {
         if doc.space().is_none() {

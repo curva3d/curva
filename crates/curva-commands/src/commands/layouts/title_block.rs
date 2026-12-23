@@ -362,7 +362,7 @@ fn main_detail(doc: &Document, layout: &curva_document::layouts::Layout) -> Opti
 /// The margins, in millimetres, a sheet's template gave it: its `Margins` user text, left, top,
 /// right and bottom, as the standard templates write it. `None` when there is none, or it does
 /// not read, so the ISO 5457 margins are used.
-fn margins_of(layout: &curva_document::layouts::Layout) -> Option<[f64; 4]> {
+pub(crate) fn margins_of(layout: &curva_document::layouts::Layout) -> Option<[f64; 4]> {
     let values: Vec<f64> = layout
         .user_text
         .get("Margins")?

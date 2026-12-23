@@ -98,6 +98,7 @@ impl Curva {
         let (mut asked, mut new_layout) = (None, false);
         let mut from_template: Option<u64> = None;
         let mut from_standard: Option<curva_document::templates::StandardTemplate> = None;
+        let mut place_index = false;
         let mut with_block = !self.frames.layouts_ui.no_title_block;
         ui.horizontal(|ui| {
             ui_kit::with_gap(ui, ui_kit::TIGHT_GAP, |ui| {
@@ -128,6 +129,11 @@ impl Curva {
                 if clip_held && ui.button(say("ui.layouts.paste")).clicked() {
                     asked = Some(Asked::Paste);
                 }
+                let on_sheet = self.open_layout().is_some();
+                let index = egui::Button::new(say("ui.layouts.sheet_index"));
+                if ui.add_enabled(on_sheet, index).clicked() {
+                    place_index = true;
+                }
             });
         });
         let hint = say("ui.layer.search");
@@ -145,6 +151,11 @@ impl Curva {
         self.frames.layouts_ui.no_title_block = !with_block;
         if let Some(template) = from_standard {
             self.new_sheet_from_standard(template, with_block);
+        }
+        if place_index {
+            self.undoable(|doc| {
+                curva_commands::commands::place_sheet_index(doc);
+            });
         }
         asked
     }

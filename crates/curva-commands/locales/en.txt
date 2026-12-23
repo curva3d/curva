@@ -1369,6 +1369,7 @@ ui.layout.standard_portrait = {0} portrait
 ui.layout.standard_landscape = {0} landscape
 ui.layout.from_template = From template
 ui.layouts.copy_to_clip = Copy to clipboard
+ui.layouts.sheet_index = Sheet index
 ui.layouts.paste = Paste
 ui.views.new_view = New view
 ui.views.new_plan = New plan
