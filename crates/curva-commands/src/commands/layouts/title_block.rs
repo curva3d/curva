@@ -287,6 +287,14 @@ pub fn new_standard_sheet(
     with_block: bool,
 ) -> Option<u64> {
     let sheet = doc.new_layout_from_standard(template, name)?;
+    // In the folder of the open sheet, if it has one: it takes that folder's next number.
+    let folder = doc
+        .space()
+        .and_then(|open| doc.layout(open))
+        .and_then(|open| open.folder().map(str::to_owned));
+    if let Some(folder) = folder {
+        doc.place_layout(sheet, Some(&folder), None);
+    }
     if with_block {
         let open = doc.space();
         doc.set_space(Some(sheet));
@@ -608,6 +616,28 @@ mod tests {
             &["Layout", "", "0", "TitleBlock", "Standard", "", "", ""],
         );
         assert!(texts(&doc).iter().any(|t| t.contains("M/d/yyyy")));
+    }
+
+    #[test]
+    fn a_new_standard_sheet_takes_the_next_number_of_the_open_sheets_folder() {
+        let mut doc = Document::default();
+        let first = doc.add_layout(
+            "One".to_owned(),
+            curva_document::layouts::paper_size("A3").unwrap(),
+            true,
+        );
+        doc.place_layout(first, Some("Licensing"), None);
+        doc.set_folder_start("Licensing", Some("A-101"));
+        assert!(doc.set_layout_text(first, curva_document::layout_folders::NUMBER, "A-101"));
+        doc.set_space(Some(first));
+        let template = curva_document::templates::StandardTemplate {
+            paper: "A1",
+            landscape: true,
+            margins_mm: curva_document::templates::ISO_MARGINS_MM,
+        };
+        let sheet = new_standard_sheet(&mut doc, template, "A1".to_owned(), false).unwrap();
+        assert_eq!(doc.layout(sheet).unwrap().number(), Some("A-102"));
+        assert_eq!(doc.layout(sheet).unwrap().folder(), Some("Licensing"));
     }
 
     #[test]
