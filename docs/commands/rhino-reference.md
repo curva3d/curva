@@ -290,6 +290,8 @@ Rhino's steps in order, Rhino's options, which of them Curva has, and its status
 | ExtendSrf | Edge; distance | `Line` `Smooth` | `Smooth` `Line` | done |
 | Untrim | Trim edge | `KeepTrimObjects` `All` | none | partly |
 | Section | Objects; section line | none | none | done |
+| SectionLine | Two points for the line; Enter; then the side to look towards, the depth and the reference | none | `Undo`; Two points, Enter, the viewing side by a click, depth (10 m at first, remembered), reference (the next free S number, or typed); a line on the Sections layer with two arrows; the cut drawings come with the plan and section views | partly |
+| SectionDraw | Select a section line | none | `Undo`; Cut outlines of the solids the line cuts, between its two ends, and the visible edges beyond the cut up to the depth, on Sections::Drawing (one undo step; each drawn line remembers its section line); not yet: materials per layer, the redraw when the model changes | partly |
 | Contour | Objects; base point; direction; distance | `GroupObjectsByContourPlane` | `GroupObjectsByContourPlane` | done |
 | Intersect | Objects | none | none | done |
 | IntersectTwoSets | Select objects for the first set, then the second; intersections among each set's own objects are left out (#846). Measured in Rhino 8 for curves (13 December 2026): a crossing between the sets gives one point, on the Default layer, and sets that do not touch give nothing. Solids and surfaces were not measured. Prompt wording to confirm on screen | `OutputLayer` (Current, FirstSet, SecondSet) `IP` `SubCrv` | none | partly |
@@ -360,6 +362,7 @@ its options here.
 |---|---|---|---|---|
 | Layout | The New Layout dialog: name, initial detail count (1 to 4; a 4-view layout in first or third angle projection), printer, size, orientation, width and height, units (inches, millimetres, centimetres) | `Name` `InitialDetailCount` `Printer` `Size` `Portrait` `Landscape` `Width` `Height` `Units` | `Size` `Portrait` `Landscape` (asked at the prompt; renamed in the Layouts panel), and Curva's own `TitleBlock` (a border and title block on the new sheet) | partly |
 | CopyLayout | Copies the current layout to a new one (no prompts on the page) | none | none (not on the command framework yet) | partly |
+| DuplicateLayout | Not in Rhino. Curva's: a copy of the layout with its title block and annotation, and none of its details | none | none; the copy's name takes the next number, as CopyLayout's does | added; not yet run in the app |
 | Layouts | Opens the Layouts panel: New Layout, Duplicate Layout, Delete, Move Up, Move Down (or drag), Properties, Print, Import, Search; right-click Set Current, Rename, New Detail | none | none (the panel has New, Open, Copy, Delete, Move Up/Down, drag, rename, size and orientation; Print, Import, Search and New Detail come later) | partly |
 | Detail | Manages details on a layout; the prompt order is not on the page. Add draws the rectangle; Scale asks the length on the layout, then in the model | `Add` `Center` `Projection` `Enable` `FromDetail` `FirstAngle` `ThirdAngle` `Scale` `Lock` `Unlock` `EnablePage` | `Add` (two corners) `Projection` (Top, Front, Right, Perspective) `Scale` `Lock` `Unlock`; `Enable` by double-clicking | partly |
 

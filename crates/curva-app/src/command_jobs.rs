@@ -31,7 +31,7 @@ impl Curva {
     /// The running jobs' progress line along the top of `bar` and the chip at its right end;
     /// returns whether the chip asked to stop them.
     pub(crate) fn command_jobs(&mut self, ui: &egui::Ui, bar: egui::Rect) -> bool {
-        let jobs = curva_document::progress::running();
+        let jobs = curva_document::progress::shown();
         let Some(job) = jobs.first() else {
             return false;
         };

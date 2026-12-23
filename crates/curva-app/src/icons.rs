@@ -10,10 +10,12 @@ use eframe::egui::{self, Color32, Pos2, Stroke, epaint};
 
 mod architecture;
 mod curves;
+mod documentation;
 mod editing;
 mod files;
 pub(crate) mod houses;
 mod layer_tools;
+mod layout_copies;
 mod measuring;
 mod mesh;
 mod organising;
@@ -355,6 +357,7 @@ fn draw(pen: &Pen<'_>, name: &str) -> bool {
     let key = name.to_lowercase();
     let groups: &[fn(&Pen<'_>, &str) -> bool] = &[
         layer_tools::layer_tools,
+        layout_copies::layout_copies,
         curves::curves_1,
         curves::curves_2,
         curves::curves_3,
@@ -394,6 +397,7 @@ fn draw(pen: &Pen<'_>, name: &str) -> bool {
         measuring::measuring_2,
         files::files,
         architecture::architecture,
+        documentation::documentation,
         views::views_1,
         views::views_2,
     ];
@@ -420,9 +424,13 @@ mod tests {
 
     #[test]
     fn every_command_has_an_icon() {
-        for def in &curva_commands::commands::COMMANDS {
-            assert!(super::has(def.name), "{} has no icon", def.name);
-        }
+        // Every command without an icon, in one failure, so the list is complete.
+        let missing: Vec<&str> = curva_commands::commands::COMMANDS
+            .iter()
+            .map(|def| def.name)
+            .filter(|name| !super::has(name))
+            .collect();
+        assert!(missing.is_empty(), "commands with no icon: {missing:?}");
     }
 
     /// The owner's rule: every icon's ink sits in the middle of its button, across and down

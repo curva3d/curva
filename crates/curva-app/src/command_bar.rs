@@ -6,7 +6,7 @@
 use crate::*;
 use curva_commands::commands::tabs;
 
-/// A group of tabs, chosen in the row of groups.
+/// A group of tabs, chosen by its tab in the top row.
 pub(crate) struct TabGroup {
     /// Its name's key in the translation file.
     pub(crate) name: &'static str,
@@ -114,11 +114,26 @@ pub(crate) struct CommandBar {
     tab_of: [usize; TAB_GROUPS.len()],
     /// When the group last changed, for the tabs' fade.
     group_changed_at: f64,
-    /// How wide the groups' row is, so the title row's grip starts after it.
-    pub(crate) groups_width: f32,
+    /// How wide the tabs' row is, so the title row's grip starts after it.
+    pub(crate) tabs_width: f32,
     /// How tall its contents are with the panel's margins: the panel is made this tall when it
     /// holds them alone, so no room is wasted below the buttons.
     pub(crate) fit: f32,
+}
+
+impl CommandBar {
+    /// The group chosen, as an index into [`TAB_GROUPS`].
+    pub(crate) fn group(&self) -> usize {
+        self.group
+    }
+
+    /// Chooses a group at `now`, opening the tab last used in it.
+    pub(crate) fn choose_group(&mut self, group: usize, now: f64) {
+        if group != self.group {
+            self.group = group;
+            self.group_changed_at = now;
+        }
+    }
 }
 
 /// How many of `names` fit in `room` as buttons with their group lines, leaving `reserve` for
@@ -181,10 +196,9 @@ fn command_buttons_row(ui: &mut egui::Ui, tab: &CommandTab, more: &str) -> Optio
 }
 
 impl Curva {
-    /// The command tabs, as the owner chose (option E, 22 November 2026): the groups (NURBS,
-    /// Polygon, Modify, Publisher) in a row across the top, in the title row's place, with an
-    /// mark that slides to the one chosen; its tabs below, fading in when the group changes;
-    /// then the chosen tab's buttons. Each group keeps the tab last used in it.
+    /// The tabs of the group chosen in the top row, in the title row's place, then the chosen
+    /// tab's buttons; both fade in when the group changes. Each group keeps the tab last used
+    /// in it (owner, option E, 22 November 2026; the groups moved to the top row on 22 December).
     pub(crate) fn command_tabs(&mut self, ui: &mut egui::Ui) {
         // Only Freeform has commands yet; the other specializations say when they come.
         if self.bar.specialization != 0 {
@@ -193,27 +207,21 @@ impl Curva {
         }
         let group = self.command_bar.group;
         let tab = self.command_bar.tab_of[group];
-        // The tabs and buttons fade in when the group changes, while the groups stay put.
         let now = ui.input(|input| input.time);
-        let shown = ((now - self.command_bar.group_changed_at) / GROUP_FADE).clamp(0.0, 1.0) as f32;
+        let shown = top_bar::faded_in(now - self.command_bar.group_changed_at);
         if shown < 1.0 {
             ui.ctx().request_repaint();
         }
-        // The groups and the chosen group's tabs share one row (owner, 23 November 2026).
         let row = ui.horizontal(|ui| {
-            self.tab_groups_row(ui, group);
-            ui_kit::divider(ui);
-            ui.scope(|ui| {
-                ui.multiply_opacity(shown);
-                for (index, shown) in TAB_GROUPS[group].tabs.iter().enumerate() {
-                    let label = self.text.render(&Message::new(shown.name));
-                    if ui_kit::tab(ui, tab == index, label).clicked() {
-                        self.command_bar.tab_of[group] = index;
-                    }
+            ui.multiply_opacity(shown);
+            for (index, shown) in TAB_GROUPS[group].tabs.iter().enumerate() {
+                let label = self.text.render(&Message::new(shown.name));
+                if ui_kit::tab(ui, tab == index, label).clicked() {
+                    self.command_bar.tab_of[group] = index;
                 }
-            });
+            }
         });
-        self.command_bar.groups_width = row.response.rect.width();
+        self.command_bar.tabs_width = row.response.rect.width();
         ui.scope(|ui| {
             ui.multiply_opacity(shown);
             let more = self.text.render(&Message::new("ui.more"));
@@ -224,20 +232,6 @@ impl Curva {
         });
         // The panel is made exactly this tall, so nothing is left empty below the buttons.
         self.command_bar.fit = ui.min_rect().height() + 2.0 * PANEL_MARGIN;
-    }
-
-    /// The groups as a segmented control, the chosen one marked; a click on another opens the tab
-    /// last used in it.
-    fn tab_groups_row(&mut self, ui: &mut egui::Ui, group: usize) {
-        let names: Vec<String> = TAB_GROUPS
-            .iter()
-            .map(|group| self.text.render(&Message::new(group.name)))
-            .collect();
-        let clicked = ui_kit::segmented(ui, &names, group);
-        if let Some(index) = clicked {
-            self.command_bar.group = index;
-            self.command_bar.group_changed_at = ui.input(|input| input.time);
-        }
     }
 }
 
