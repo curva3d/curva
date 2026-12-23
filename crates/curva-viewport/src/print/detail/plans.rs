@@ -3,6 +3,7 @@
 //! the behaviour is unchanged.
 
 use super::*;
+use curva_document::style::CutFill;
 
 /// Whether a plan's sheet is placed through the shape store (`plan::placed_sheet_kept`) rather than
 /// the full run (`plan::placed_sheet`). Off until the store has been in use for a while; a code
@@ -38,8 +39,43 @@ pub struct CutStyle {
     pub colour: [f32; 3],
     /// The view's beyond settings, which the lines below the cut follow; `None` on a sheet with no view.
     pub beyond: Option<curva_document::style::Beyond>,
-    /// How the view fills cut solids. `Empty` leaves a region with its outline only, whatever its material.
-    pub fill: curva_document::style::CutFill,
+    /// How the view fills cut solids (`Hatch` keeps each material's hatch, `Empty` only the outline).
+    pub fill: CutFill,
+    /// The colour a solid fill takes where the material gives none, as the screen draws it.
+    pub fill_colour: [f32; 3],
+}
+
+/// How a view fills the regions of a cut: its own fill, and the object's colour for `ObjectColour`.
+/// `Empty` drops every region's hatch, so only the outline is drawn, whatever the material says. A
+/// solid or object-colour fill covers the regions whose material gives no hatch. A material's hatch is
+/// kept otherwise.
+fn styled_regions(
+    regions: &[curva_document::plan::PlanHatch],
+    cut: CutStyle,
+    object_colour: [f32; 3],
+) -> Vec<curva_document::plan::PlanHatch> {
+    regions
+        .iter()
+        .cloned()
+        .map(|mut region| {
+            region.hatch.spec = match (cut.fill, region.hatch.spec.take()) {
+                (CutFill::Empty, _) => None,
+                (_, Some(spec)) => Some(spec),
+                (CutFill::Solid, None) => Some(solid_spec(cut.fill_colour)),
+                (CutFill::ObjectColour, None) => Some(solid_spec(object_colour)),
+                (_, None) => None,
+            };
+            region
+        })
+        .collect()
+}
+
+/// A solid fill of `colour`, written as OPO's `#rrggbb` string that the hatch reads.
+fn solid_spec(colour: [f32; 3]) -> curva_document::plan::HatchSpec {
+    let [red, green, blue] = colour.map(|part| (part.clamp(0.0, 1.0) * 255.0).round() as u8);
+    curva_document::plan::HatchSpec::Solid {
+        colour: format!("#{red:02x}{green:02x}{blue:02x}"),
+    }
 }
 
 impl CutStyle {
@@ -53,6 +89,7 @@ impl CutStyle {
             colour: [f32::from(red), f32::from(green), f32::from(blue)].map(|part| part / 255.0),
             beyond: Some(style.drawings.beyond),
             fill: style.drawings.cut.fill,
+            fill_colour: style.drawings.cut.fill_colour.to_f32(),
         }
     }
 
@@ -173,27 +210,13 @@ fn plan_marks_of(
     plan: &plan::Placed,
     marks: &mut Vec<Mark>,
 ) {
-    // The view's Empty fill wins over a material's hatch, as someone chose it: the regions keep their
-    // outlines only. Other fills take the material's hatch, as before.
-    let outline_only = look
-        .cut_style
-        .is_some_and(|cut| cut.fill == curva_document::style::CutFill::Empty);
-    let outlines: Vec<_> = if outline_only {
-        plan.regions
-            .iter()
-            .cloned()
-            .map(|mut region| {
-                region.hatch.spec = None;
-                region
-            })
-            .collect()
-    } else {
-        Vec::new()
-    };
-    let regions = if outline_only {
-        &outlines
-    } else {
-        &plan.regions
+    let owned;
+    let regions = match look.cut_style {
+        Some(cut) if cut.fill != CutFill::Hatch => {
+            owned = styled_regions(&plan.regions, cut, style.colour);
+            &owned
+        }
+        _ => &plan.regions,
     };
     plan::region_marks(
         regions,
