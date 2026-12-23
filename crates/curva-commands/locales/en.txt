@@ -27,6 +27,7 @@ prompt.wall.next = Next corner of wall
 prompt.wallrectangle.first = First corner of the walls
 prompt.wallrectangle.opposite = Opposite corner
 prompt.wallfromcurves.curves = Select lines and polylines for walls
+prompt.wallfromcurves.options = Change option or press Enter to accept
 prompt.wallsetpath.wall = Select the wall to set the path of
 prompt.wallsetpath.curve = Select the line or polyline the wall follows
 prompt.door.place = Point by a wall, or a distance from its nearer end
