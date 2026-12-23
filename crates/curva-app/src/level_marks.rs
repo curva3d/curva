@@ -352,6 +352,41 @@ impl Curva {
         false
     }
 
+    /// The grip of a level's mark, where the pointer meets it: its screen square, the screen point of
+    /// the ground and the screen point of 1000 mm up, which the snap reads the pointer's height from.
+    fn level_grip(
+        &self,
+        pane: usize,
+        viewport: egui::Rect,
+        size: [f64; 2],
+        mark: &Mark,
+        pointer: egui::Pos2,
+        unit: f64,
+    ) -> Option<(GripSpot<()>, egui::Pos2, egui::Pos2)> {
+        let camera = &self.panes[pane].camera;
+        let (Some(a), Some(b), Some(origin), Some(up)) = (
+            screen_point(camera, viewport, mark.from, size),
+            screen_point(camera, viewport, mark.to, size),
+            screen_point(camera, viewport, [0.0; 3], size),
+            screen_point(camera, viewport, [0.0, 0.0, 1000.0 / unit], size),
+        ) else {
+            return None;
+        };
+        let spot = GripSpot {
+            name: "level-mark",
+            pane,
+            object: mark.id,
+            key: (),
+            drawn: closest_point(a, b, pointer),
+            per_metre: up - origin,
+            colour: theme::ACCENT,
+            signed: true,
+            handle: false,
+            label: true,
+        };
+        Some((spot, origin, up))
+    }
+
     /// Follows a drag of a level mark through the shared grip runner: the height is the pointer's,
     /// in millimetres, snapped to 100 mm unless Alt is held. Digits typed while it is held set the
     /// height, Enter commits and Escape puts it back. The elevation is set once, when the drag ends,
@@ -390,27 +425,9 @@ impl Curva {
         else {
             return true;
         };
-        let camera = &self.panes[pane].camera;
-        let (Some(a), Some(b), Some(origin), Some(up)) = (
-            screen_point(camera, viewport, mark.from, size),
-            screen_point(camera, viewport, mark.to, size),
-            screen_point(camera, viewport, [0.0; 3], size),
-            screen_point(camera, viewport, [0.0, 0.0, 1000.0 / unit], size),
-        ) else {
+        let Some((spot, origin, up)) = self.level_grip(pane, viewport, size, &mark, pointer, unit)
+        else {
             return true;
-        };
-        // The grip sits where the pointer meets the mark, and 1000 mm is the screen distance `up`.
-        let spot = GripSpot {
-            name: "level-mark",
-            pane,
-            object: id,
-            key: (),
-            drawn: closest_point(a, b, pointer),
-            per_metre: up - origin,
-            colour: theme::ACCENT,
-            signed: true,
-            handle: false,
-            label: true,
         };
         let value = self
             .doc
