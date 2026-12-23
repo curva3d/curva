@@ -663,8 +663,19 @@ mod tests {
             &keep,
         );
         let (wall_low, wall_high) = (low[0].as_ref().unwrap(), high[0].as_ref().unwrap());
-        assert_eq!(wall_low.regions.len(), wall_high.regions.len());
-        assert_eq!(wall_low.cut_outlines.len(), wall_high.cut_outlines.len());
+        // At 1200 the wall's fill is one piece; at 2300 the cut goes through the window, so the fill
+        // breaks in two there, which is more loops.
+        let loops = |placed: &curva_viewport::print::plan::Placed| {
+            placed
+                .regions
+                .iter()
+                .map(|region| region.loops.len())
+                .sum::<usize>()
+        };
+        assert!(
+            loops(wall_high) > loops(wall_low),
+            "the cut through the window breaks the fill"
+        );
         let drawn = |placed: &curva_viewport::print::plan::Placed| {
             placed.lines.len() + placed.cut_outlines.len()
         };
