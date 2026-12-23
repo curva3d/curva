@@ -59,12 +59,12 @@ pub(super) fn views_1(pen: &Pen<'_>, key: &str) -> bool {
             pen.line_in(
                 (11.0, 12.0),
                 (17.0, 12.0),
-                Stroke::new(1.5 * pen.scale(), Color32::from_rgb(220, 90, 80)),
+                Stroke::new(1.5 * pen.scale(), theme::ICON_X_AXIS),
             );
             pen.line_in(
                 (11.0, 12.0),
                 (11.0, 3.0),
-                Stroke::new(1.5 * pen.scale(), Color32::from_rgb(90, 130, 230)),
+                Stroke::new(1.5 * pen.scale(), theme::ICON_Z_AXIS),
             );
         }
         _ => return false,
@@ -82,12 +82,12 @@ pub(super) fn views_2(pen: &Pen<'_>, key: &str) -> bool {
             pen.line_in(
                 (11.0, 12.0),
                 (17.0, 12.0),
-                Stroke::new(1.5 * pen.scale(), Color32::from_rgb(220, 90, 80)),
+                Stroke::new(1.5 * pen.scale(), theme::ICON_X_AXIS),
             );
             pen.line_in(
                 (11.0, 12.0),
                 (11.0, 3.0),
-                Stroke::new(1.5 * pen.scale(), Color32::from_rgb(90, 130, 230)),
+                Stroke::new(1.5 * pen.scale(), theme::ICON_Z_AXIS),
             );
             pen.dot(17.0, 4.0);
         }
