@@ -17,8 +17,8 @@ enum Change {
     Isolate(u64),
     ShowAll,
     Building(u64, Option<u64>),
-    AddBuilding,
-    AddSub(u64),
+    AddBuilding(String),
+    AddSub(u64, String),
     SaveState(String),
     RestoreState(String),
     DeleteState(String),
@@ -156,7 +156,7 @@ impl Curva {
                 .button(self.text.render(&Message::new("ui.levels.add_building")))
                 .clicked()
             {
-                change = Some(Change::AddBuilding);
+                change = Some(Change::AddBuilding(self.next_building_name()));
             }
         });
         self.states_section(ui, &mut change);
@@ -190,13 +190,10 @@ impl Curva {
                     Change::Building(id, building) => {
                         doc.put_level_in_building(id, building);
                     }
-                    Change::AddBuilding => {
-                        let name =
-                            free_building_name(&doc.state().levels, |n| format!("Building {n}"));
+                    Change::AddBuilding(name) => {
                         doc.add_building(&name, 0.0);
                     }
-                    Change::AddSub(id) => {
-                        let name = free_name(&doc.state().levels, |n| format!("Sub-level {n}"));
+                    Change::AddSub(id, name) => {
                         doc.add_sub_level(id, &name, step);
                     }
                     Change::SaveState(name) => {
@@ -299,7 +296,7 @@ impl Curva {
                     .small_button(self.text.render(&Message::new("ui.levels.add_sub")))
                     .clicked()
             {
-                *change = Some(Change::AddSub(id));
+                *change = Some(Change::AddSub(id, self.next_sub_name()));
             }
             let key = ui.make_persistent_id(("level-name", id));
             let mut text = ui
@@ -366,6 +363,26 @@ impl Curva {
                 }
             });
         }
+    }
+
+    /// The name the next sub-level gets: `Sub-level 2`, `Sub-level 3`… that no level has.
+    fn next_sub_name(&self) -> String {
+        free_name(&self.doc.state().levels, |n| {
+            self.text.render(&Message::with(
+                "ui.levels.sub_numbered",
+                vec![n.to_string()],
+            ))
+        })
+    }
+
+    /// The name the next building gets: `Building 1`, `Building 2`… that no building has.
+    fn next_building_name(&self) -> String {
+        free_building_name(&self.doc.state().levels, |n| {
+            self.text.render(&Message::with(
+                "ui.levels.building_numbered",
+                vec![n.to_string()],
+            ))
+        })
     }
 
     /// Adds the ground floor, or a level a storey above the highest.
