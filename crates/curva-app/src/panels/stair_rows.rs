@@ -196,3 +196,154 @@ mod tests {
         assert!(!set_stair_rise(&mut doc, 999_999, 3000.0));
     }
 }
+
+/// The lengths a spiral stair shows in its own rows, in OPO's names. Each is set in millimetres
+/// and kept in metres.
+pub(crate) const SPIRAL_LENGTHS: [&str; 4] = [
+    "outer_diameter",
+    "column_diameter",
+    "tread_thickness",
+    "riser_thickness",
+];
+
+/// Whether `id` is a spiral stair.
+fn is_spiral(doc: &Document, id: u64) -> bool {
+    doc.opo_object(id)
+        .is_some_and(|s| s.opo_type == stairs::SPIRAL)
+}
+
+/// Sets one of a spiral stair's lengths, in millimetres. False when it is not a spiral, the key is
+/// not one of its lengths, or the length is not positive.
+pub(crate) fn set_spiral_length(doc: &mut Document, id: u64, key: &str, mm: f64) -> bool {
+    if !SPIRAL_LENGTHS.contains(&key) || !mm.is_finite() || mm <= 0.0 || !is_spiral(doc, id) {
+        return false;
+    }
+    doc.edit_opo(id, |stair| {
+        stair.values.insert(key.to_owned(), json!(mm / 1000.0));
+    });
+    true
+}
+
+/// Sets a spiral stair's turn: counter-clockwise (Left) or clockwise (Right), as OPO's `ccw` or
+/// `cw`. False when it is not a spiral.
+pub(crate) fn set_spiral_turn(doc: &mut Document, id: u64, counter_clockwise: bool) -> bool {
+    if !is_spiral(doc, id) {
+        return false;
+    }
+    doc.edit_opo(id, |stair| {
+        stair.values.insert(
+            "direction".to_owned(),
+            json!(if counter_clockwise { "ccw" } else { "cw" }),
+        );
+    });
+    true
+}
+
+impl crate::Curva {
+    /// A spiral stair's own rows: its outer and column diameters, its turn and its tread and riser
+    /// thicknesses. The column is left to the object's default until it is set. Each change is one
+    /// undo step.
+    pub(crate) fn spiral_rows(&mut self, ui: &mut eframe::egui::Ui, id: u64, stair: &OpoObject) {
+        use eframe::egui;
+        if stair.opo_type != stairs::SPIRAL {
+            return;
+        }
+        let mm = |key: &str| {
+            stair
+                .values
+                .get(key)
+                .and_then(Value::as_f64)
+                .map(|m| m * 1000.0)
+        };
+        let salt = ui.make_persistent_id(("spiral rows", id));
+        let mut edits: Vec<(&str, f64)> = Vec::new();
+        let mut turn: Option<bool> = None;
+        egui::Grid::new(salt).show(ui, |ui| {
+            for (key, label) in [
+                ("outer_diameter", "Outer diameter"),
+                ("column_diameter", "Column diameter"),
+                ("tread_thickness", "Tread thickness"),
+                ("riser_thickness", "Riser thickness"),
+            ] {
+                ui.label(label);
+                let mut value = mm(key).unwrap_or(0.0);
+                let drag = egui::DragValue::new(&mut value)
+                    .speed(5.0)
+                    .range(0.0..=f64::MAX)
+                    .suffix(" mm");
+                if ui.add(drag).changed() && value > 0.0 {
+                    edits.push((key, value));
+                }
+                ui.end_row();
+            }
+            ui.label("Turn");
+            let counter_clockwise = stair
+                .values
+                .get("direction")
+                .and_then(Value::as_str)
+                .is_none_or(|d| d == "ccw");
+            ui.horizontal(|ui| {
+                if ui.selectable_label(counter_clockwise, "Left").clicked() && !counter_clockwise {
+                    turn = Some(true);
+                }
+                if ui.selectable_label(!counter_clockwise, "Right").clicked() && counter_clockwise {
+                    turn = Some(false);
+                }
+            });
+            ui.end_row();
+        });
+        for (key, mm) in edits {
+            set_spiral_length(&mut self.doc, id, key, mm);
+        }
+        if let Some(left) = turn {
+            set_spiral_turn(&mut self.doc, id, left);
+        }
+    }
+}
+
+#[cfg(test)]
+mod spiral_tests {
+    use super::*;
+    use curva_document::opo::PATH;
+
+    fn spiral(doc: &mut Document) -> u64 {
+        let stair =
+            OpoObject::new(stairs::SPIRAL).with_input(PATH, vec![[0.0, 0.0, 0.0], [0.9, 0.0, 0.0]]);
+        doc.add_opo(stair)
+    }
+
+    #[test]
+    fn a_spiral_length_is_kept_in_metres_and_only_a_spiral_takes_it() {
+        let mut doc = Document::default();
+        let id = spiral(&mut doc);
+        assert!(set_spiral_length(&mut doc, id, "outer_diameter", 1800.0));
+        assert_eq!(
+            doc.opo_object(id).expect("a spiral").values["outer_diameter"].as_f64(),
+            Some(1.8)
+        );
+        assert!(!set_spiral_length(&mut doc, id, "outer_diameter", 0.0));
+        assert!(!set_spiral_length(&mut doc, id, "landing_angle", 100.0));
+        assert!(!set_spiral_length(
+            &mut doc,
+            999_999,
+            "outer_diameter",
+            1800.0
+        ));
+    }
+
+    #[test]
+    fn a_turn_is_ccw_for_left_and_cw_for_right() {
+        let mut doc = Document::default();
+        let id = spiral(&mut doc);
+        assert!(set_spiral_turn(&mut doc, id, false));
+        assert_eq!(
+            doc.opo_object(id).expect("a spiral").values["direction"].as_str(),
+            Some("cw")
+        );
+        assert!(set_spiral_turn(&mut doc, id, true));
+        assert_eq!(
+            doc.opo_object(id).expect("a spiral").values["direction"].as_str(),
+            Some("ccw")
+        );
+    }
+}

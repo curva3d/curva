@@ -111,6 +111,7 @@ impl Curva {
         }
         if is_stair(&opo.opo_type) {
             self.stair_size_rows(ui, id, opo);
+            self.spiral_rows(ui, id, opo);
         }
         let mut group = String::new();
         for parameter in by_group(parameters(&opo.opo_type)) {
