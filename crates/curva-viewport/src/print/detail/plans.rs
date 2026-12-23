@@ -3,7 +3,7 @@
 //! the behaviour is unchanged.
 
 use super::*;
-use crate::shadow::{shadow_rings, sun_travel};
+use crate::shadow::{solid_shadow_rings, sun_travel};
 
 /// The crisp shadows of a plan's solids (spec `live-plans.md` §11): each solid's triangles are cast
 /// along the sun onto the floor at `floor`, as one non-zero fill per solid, so overlaps fill once. The
@@ -14,7 +14,7 @@ pub fn plan_shadows(
     hidden_layers: &[u64],
     shadows: &curva_document::style::Shadows,
     sun: &curva_document::style::Sun,
-    floor: f64,
+    [floor, cut]: [f64; 2],
     project: &dyn Fn(Point) -> Option<[f64; 2]>,
     colour_mode: PrintColour,
 ) -> Vec<Mark> {
@@ -38,7 +38,7 @@ pub fn plan_shadows(
             .iter()
             .map(|t| t.map(|i| mesh.positions[i as usize]))
             .collect();
-        let contours: Vec<Vec<[f64; 2]>> = shadow_rings(&tris, travel, floor)
+        let contours: Vec<Vec<[f64; 2]>> = solid_shadow_rings(&tris, travel, floor, cut)
             .into_iter()
             .filter_map(|ring| {
                 ring.iter()
@@ -382,7 +382,7 @@ mod shadow_tests {
             &[],
             &shadows(true),
             &sun,
-            0.0,
+            [0.0, 2000.0],
             &project,
             PrintColour::Display,
         );
@@ -401,7 +401,7 @@ mod shadow_tests {
                 &[],
                 &shadows(false),
                 &sun,
-                0.0,
+                [0.0, 2000.0],
                 &project,
                 PrintColour::Display,
             )

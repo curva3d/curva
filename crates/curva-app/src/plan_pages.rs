@@ -138,7 +138,7 @@ impl Built {
             &hidden,
             &style.shadows,
             &style.sun,
-            0.0,
+            [0.0, cut],
             &project,
             PrintColour::Display,
         );

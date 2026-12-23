@@ -124,6 +124,70 @@ pub fn shadow_rings(tris: &[[Point; 3]], sun: Point, floor: f64) -> Vec<Vec<[f64
         .collect()
 }
 
+/// Keeps the part of a polygon where `side` is zero or more: Sutherland-Hodgman against one plane.
+fn clip_half(poly: &[Point], side: impl Fn(Point) -> f64) -> Vec<Point> {
+    let mut out = Vec::new();
+    let n = poly.len();
+    for i in 0..n {
+        let (a, b) = (poly[i], poly[(i + 1) % n]);
+        let (da, db) = (side(a), side(b));
+        if da >= 0.0 {
+            out.push(a);
+        }
+        if (da >= 0.0) != (db >= 0.0) {
+            let t = da / (da - db);
+            out.push([
+                a[0] + (b[0] - a[0]) * t,
+                a[1] + (b[1] - a[1]) * t,
+                a[2] + (b[2] - a[2]) * t,
+            ]);
+        }
+    }
+    out
+}
+
+/// The part of a triangle between the heights `low` and `high`, as triangles (none, one or two).
+#[must_use]
+pub fn clip_to_slab(tri: [Point; 3], low: f64, high: f64) -> Vec<[Point; 3]> {
+    let upper = clip_half(&tri, |p| high - p[2]);
+    let poly = clip_half(&upper, |p| p[2] - low);
+    (1..poly.len().saturating_sub(1))
+        .map(|i| [poly[0], poly[i], poly[i + 1]])
+        .collect()
+}
+
+/// The shadow of a solid cut at height `cut`, on the floor at `floor`, as closed rings for one path.
+/// Only the part of the solid between the floor and the cut casts (a roof above the cut does not). Every
+/// clipped triangle is used, lit or not: the faces the sun does not reach are needed to fill the
+/// shadow, and each ring is turned counter-clockwise so that they add under the non-zero rule.
+#[must_use]
+pub fn solid_shadow_rings(
+    tris: &[[Point; 3]],
+    sun: Point,
+    floor: f64,
+    cut: f64,
+) -> Vec<Vec<[f64; 2]>> {
+    tris.iter()
+        .flat_map(|tri| clip_to_slab(*tri, floor, cut))
+        .filter_map(|piece| {
+            let corners = [
+                shadow_point(piece[0], sun, floor)?,
+                shadow_point(piece[1], sun, floor)?,
+                shadow_point(piece[2], sun, floor)?,
+            ];
+            let mut ring = corners.to_vec();
+            let twice = signed_twice_area(&ring);
+            if twice == 0.0 {
+                return None;
+            }
+            if twice < 0.0 {
+                ring.reverse();
+            }
+            Some(ring)
+        })
+        .collect()
+}
+
 /// Twice the signed area of a closed ring: positive when counter-clockwise.
 fn signed_twice_area(ring: &[[f64; 2]]) -> f64 {
     let n = ring.len();
@@ -342,5 +406,31 @@ mod tests {
             let length = (travel[0].powi(2) + travel[1].powi(2) + travel[2].powi(2)).sqrt();
             assert!((length - 1.0).abs() < 1e-9);
         }
+    }
+
+    /// A 4 m wall, 0.2 thick and 3 high, cut at 1.2: its shadow is that of a 1.2 m wall. With the sun
+    /// leaning 0.2 along y per unit of height, the shadow reaches 0.2 x 1.2 = 0.24 past the wall (y 0.44),
+    /// not the 0.6 of the full 3 m wall (y 0.8).
+    #[test]
+    fn a_wall_cut_at_one_point_two_casts_the_shadow_of_a_one_point_two_wall() {
+        let wall = boxed([0.0, 0.0, 0.0], [4.0, 0.2, 3.0]);
+        let rings = solid_shadow_rings(&wall, [0.0, 0.2, -1.0], 0.0, 1.2);
+        let tris: Vec<[[f64; 2]; 3]> = rings.iter().map(|r| [r[0], r[1], r[2]]).collect();
+        assert!(shaded([2.0, 0.43], &tris), "inside the 1.2 m shadow");
+        assert!(
+            !shaded([2.0, 0.46], &tris),
+            "past it: the wall above the cut casts nothing"
+        );
+        assert!(
+            !shaded([2.0, 0.7], &tris),
+            "the full 3 m wall would reach here"
+        );
+    }
+
+    /// A slab above the cut casts no shadow at all: only what lies between the floor and the cut does.
+    #[test]
+    fn a_slab_above_the_cut_casts_no_shadow() {
+        let slab = boxed([0.0, 0.0, 2.0], [4.0, 4.0, 2.2]);
+        assert!(solid_shadow_rings(&slab, [0.0, 0.2, -1.0], 0.0, 1.2).is_empty());
     }
 }
