@@ -127,6 +127,9 @@ pub struct Opening {
     pub door: Option<String>,
     /// Whether the door's hinge is on the left (`SINGLE_SWING_LEFT`), else on the right.
     pub hinge_left: bool,
+    /// The IFC operation of the door, when its kind has one (a double, sliding or folding door); `None`
+    /// keeps the single swing the hinge side gives.
+    pub operation: Option<&'static str>,
     /// The window in it, when a window fills the opening rather than a door.
     pub window: Option<Window>,
 }
@@ -592,11 +595,11 @@ fn write_door(
     );
     let shape = product_shape(w, context, body);
     let g = ids.next();
-    let operation = if opening.hinge_left {
+    let operation = opening.operation.unwrap_or(if opening.hinge_left {
         "SINGLE_SWING_LEFT"
     } else {
         "SINGLE_SWING_RIGHT"
-    };
+    });
     let door = w.add(
         "IFCDOOR",
         &[
@@ -801,6 +804,7 @@ mod tests {
                     door: Some("Door".into()),
                     hinge_left: true,
                     window: None,
+                    operation: None,
                 }],
             }],
         }
@@ -899,6 +903,21 @@ mod tests {
             .find(|l| l.contains("=IFCDOOR("))
             .unwrap_or_default();
         assert!(door.contains(",2100.,900.,.DOOR.,"), "{door}");
+    }
+
+    #[test]
+    fn a_double_sliding_or_folding_door_writes_its_own_operation() {
+        for (op, expected) in [
+            ("DOUBLE_DOOR_DOUBLE_SWING", ".DOUBLE_DOOR_DOUBLE_SWING."),
+            ("SLIDING_TO_LEFT", ".SLIDING_TO_LEFT."),
+            ("FOLDING_TO_RIGHT", ".FOLDING_TO_RIGHT."),
+        ] {
+            let mut building = sample();
+            building.walls[0].openings[0].operation = Some(op);
+            let text = reference_view(&building);
+            assert!(text.contains(expected), "{op}");
+            assert!(!text.contains("SINGLE_SWING"), "{op}");
+        }
     }
 
     #[test]
