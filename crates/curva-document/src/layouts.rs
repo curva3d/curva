@@ -609,6 +609,56 @@ mod tests {
     }
 
     #[test]
+    fn a_layout_cannot_be_renamed_to_nothing() {
+        let mut doc = Document::default();
+        let sheet = doc.add_layout("Sheet".to_owned(), paper_size("A3").unwrap(), true);
+        assert!(!doc.rename_layout(sheet, "   ".to_owned()));
+        assert_eq!(doc.layout(sheet).unwrap().name, "Sheet");
+        assert!(doc.rename_layout(sheet, "  Plan  ".to_owned()));
+        assert_eq!(doc.layout(sheet).unwrap().name, "Plan");
+    }
+
+    #[test]
+    fn a_number_another_sheet_has_is_taken() {
+        let mut doc = Document::default();
+        let a = doc.add_layout("A".to_owned(), paper_size("A3").unwrap(), true);
+        let b = doc.add_layout("B".to_owned(), paper_size("A3").unwrap(), true);
+        doc.set_layout_text(a, "Number", "A-01");
+        doc.set_layout_text(b, "Number", "A-01");
+        assert!(doc.number_taken(a));
+        assert!(doc.number_taken(b));
+        doc.set_layout_text(b, "Number", "A-02");
+        assert!(!doc.number_taken(a));
+        assert!(!doc.number_taken(b));
+    }
+
+    #[test]
+    fn deleting_a_sheet_takes_the_objects_on_it_and_no_others() {
+        let mut doc = Document::default();
+        let sheet = doc.add_layout("Sheet".to_owned(), paper_size("A3").unwrap(), true);
+        let square = || {
+            Curve::polyline(
+                vec![
+                    [0.0, 0.0, 0.0],
+                    [10.0, 0.0, 0.0],
+                    [10.0, 10.0, 0.0],
+                    [0.0, 10.0, 0.0],
+                ],
+                true,
+            )
+            .unwrap()
+        };
+        doc.set_space(Some(sheet));
+        let on_sheet = doc.add(square());
+        doc.set_space(None);
+        let in_model = doc.add(square());
+        doc.delete_layout(sheet);
+        assert!(doc.layout(sheet).is_none());
+        assert!(doc.state().object(on_sheet).is_none());
+        assert!(doc.state().object(in_model).is_some());
+    }
+
+    #[test]
     fn a_copied_layout_keeps_its_details_on_the_copied_frames() {
         let mut doc = Document::default();
         let sheet = doc.add_layout("Sheet".to_owned(), paper_size("A3").unwrap(), true);
