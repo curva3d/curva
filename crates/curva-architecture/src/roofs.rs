@@ -793,16 +793,19 @@ mod edge_rule_tests {
         assert!(edge_slope(&mut v, &RECT, 1, 30.0).is_err());
         assert!(v.get("edge_slopes").is_none(), "nothing written");
     }
-}
-
-#[cfg(test)]
-#[path = "roofs_volume_tests.rs"]
 
     #[test]
     fn an_l_shaped_roof_is_drawn_with_its_inner_corner_in_plan() {
         // An L of 4 m by 4 m with a 2 m notch: six sides, perimeter 16 m. A convex hull of its
         // corners would be four sides, so six lines show the inner corner at (2, 2).
-        let l = plan(&[[0.0, 0.0], [4.0, 0.0], [4.0, 2.0], [2.0, 2.0], [2.0, 4.0], [0.0, 4.0]]);
+        let l = plan(&[
+            [0.0, 0.0],
+            [4.0, 0.0],
+            [4.0, 2.0],
+            [2.0, 2.0],
+            [2.0, 4.0],
+            [0.0, 4.0],
+        ]);
         let data = plan_lines(&l, &[]);
         assert_eq!(data.curves.len(), 6, "six sides");
         let perimeter: f64 = data
@@ -814,3 +817,7 @@ mod edge_rule_tests {
         assert!(data.curves.iter().all(|line| line.category == "roof"));
     }
 }
+
+#[cfg(test)]
+#[path = "roofs_volume_tests.rs"]
+mod roofs_volume_tests;
