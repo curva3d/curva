@@ -9,7 +9,7 @@ use crate::Message;
 use crate::commands::annotate::text::usual_height;
 use crate::commands::arguments::{objects, point};
 use crate::recipe::{Context, Edit, Made, OptionDef, Recipe, StepDef};
-use curva_architecture::{doors, walls, windows};
+use curva_architecture::{doors, members, walls, windows};
 use curva_document::Shape;
 use curva_document::annotation::{Annotation, Column, Text, TextAlign};
 use curva_document::schedule::{self, FIELDS_KEY, SCHEDULE_KEY};
@@ -31,6 +31,9 @@ const WINDOWS: &str = "Windows";
 const SPACES: &str = "Spaces";
 /// The way of making that lists the walls, one row each.
 const WALLS: &str = "Walls";
+/// The ways of making that list the columns and the beams, one row each.
+const COLUMNS: &str = "Columns";
+const BEAMS: &str = "Beams";
 
 /// The openings and walls a summary counts, each as its label and its OPO type.
 const COUNTED: [(&str, &str); 3] = [
@@ -53,13 +56,16 @@ impl Recipe for Table {
         OptionDef::mode(WINDOWS),
         OptionDef::mode(SPACES),
         OptionDef::mode(WALLS),
+        OptionDef::mode(COLUMNS),
+        OptionDef::mode(BEAMS),
     ];
 
     fn steps(&self, _cx: &Context<'_>) -> Vec<StepDef> {
         vec![
             StepDef::objects("prompt.table.columns").optional(),
-            StepDef::point("prompt.table.place")
-                .offering(&[TOTALS, HEADING, SUMMARY, DOORS, WINDOWS, SPACES, WALLS]),
+            StepDef::point("prompt.table.place").offering(&[
+                TOTALS, HEADING, SUMMARY, DOORS, WINDOWS, SPACES, WALLS, COLUMNS, BEAMS,
+            ]),
         ]
     }
 
@@ -76,6 +82,13 @@ impl Recipe for Table {
             Some(DOORS) => scheduled(cx, "doors", Some(("Doors", doors::DOOR_TYPE)), height),
             Some(SPACES) => scheduled(cx, "spaces", None, height),
             Some(WALLS) => scheduled(cx, "walls", Some(("Walls", walls::WALL_TYPE)), height),
+            Some(COLUMNS) => scheduled(
+                cx,
+                "columns",
+                Some(("Columns", members::COLUMN_TYPE)),
+                height,
+            ),
+            Some(BEAMS) => scheduled(cx, "beams", Some(("Beams", members::BEAM_TYPE)), height),
             Some(WINDOWS) => scheduled(
                 cx,
                 "windows",
@@ -439,5 +452,46 @@ mod wall_schedule_tests {
         assert_eq!(cells[2], "3000", "{lines:?}");
         assert_eq!(cells[3], "12.00", "{lines:?}");
         assert_eq!(cells[5], "1", "{lines:?}");
+    }
+}
+
+#[cfg(test)]
+mod member_schedule_tests {
+    use crate::commands::run;
+    use curva_document::annotation::Annotation;
+    use curva_document::spaces::TABLE_KEY;
+    use curva_document::{Document, Shape};
+
+    fn table_lines(doc: &Document) -> Vec<String> {
+        doc.state()
+            .objects
+            .iter()
+            .find_map(|o| match &o.shape {
+                Shape::Annotation(Annotation::Text(text))
+                    if o.user_text.contains_key(TABLE_KEY) =>
+                {
+                    Some(text.content.lines().map(str::to_owned).collect())
+                }
+                _ => None,
+            })
+            .expect("a table")
+    }
+
+    #[test]
+    fn a_beam_schedule_gives_size_and_length_and_joins_beams_of_one_size() {
+        let mut doc = Document::default();
+        run(&mut doc, &["beam", "0,0", "6000,0"]);
+        run(&mut doc, &["beam", "0,2000", "6000,2000"]);
+        run(&mut doc, &["Table", "Beams", "20000,0"]);
+        let lines = table_lines(&doc);
+        assert_eq!(
+            lines.len(),
+            2,
+            "a heading and one row for both beams: {lines:?}"
+        );
+        assert_eq!(lines[0], "Style\tSize (mm)\tLength (m)\tCount");
+        let cells: Vec<&str> = lines[1].split('\t').collect();
+        assert_eq!(cells[2], "6.000", "{lines:?}");
+        assert_eq!(cells[3], "2", "{lines:?}");
     }
 }

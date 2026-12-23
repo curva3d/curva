@@ -153,6 +153,39 @@ pub const WALL_FIELDS: [Field; 8] = [
 /// The columns a new wall schedule shows, until the user changes them.
 pub const WALL_DEFAULT: &str = "style,length,height,gross,net,count";
 
+/// The columns a column or beam schedule can show, in their usual order. Sizes are the section's
+/// width and depth in millimetres, lengths are in metres.
+pub const MEMBER_FIELDS: [Field; 5] = [
+    Field {
+        key: "style",
+        title: "Style",
+        align: TextAlign::Left,
+    },
+    Field {
+        key: "size",
+        title: "Size (mm)",
+        align: TextAlign::Left,
+    },
+    Field {
+        key: "length",
+        title: "Length (m)",
+        align: TextAlign::Right,
+    },
+    Field {
+        key: "level",
+        title: "Level",
+        align: TextAlign::Left,
+    },
+    Field {
+        key: "count",
+        title: "Count",
+        align: TextAlign::Right,
+    },
+];
+
+/// The columns a new column or beam schedule shows, until the user changes them.
+pub const MEMBER_DEFAULT: &str = "style,size,length,count";
+
 /// The columns a schedule of this name can show; none for a name that is not a schedule.
 #[must_use]
 pub fn fields_of(schedule: &str) -> &'static [Field] {
@@ -160,6 +193,7 @@ pub fn fields_of(schedule: &str) -> &'static [Field] {
         "doors" | "windows" => &OPENING_FIELDS,
         "spaces" => &SPACE_FIELDS,
         "walls" => &WALL_FIELDS,
+        "columns" | "beams" => &MEMBER_FIELDS,
         _ => &[],
     }
 }
@@ -170,6 +204,7 @@ pub fn default_fields(schedule: &str) -> &'static str {
     match schedule {
         "spaces" => SPACE_DEFAULT,
         "walls" => WALL_DEFAULT,
+        "columns" | "beams" => MEMBER_DEFAULT,
         _ => OPENING_DEFAULT,
     }
 }
@@ -393,6 +428,7 @@ pub fn words(doc: &Document, kinds: &str, schedule: &str, list: &str, heading: b
     let rows = match schedule {
         "spaces" => space_rows(doc, &fields),
         "walls" => wall_rows(doc, &types, &fields),
+        "columns" | "beams" => member_rows(doc, &types, &fields),
         _ => opening_rows(doc, &types, &fields),
     };
     lines.extend(rows.iter().map(|cells| cells.join("\t")));
@@ -447,8 +483,8 @@ mod tests {
     }
 }
 
-/// The length of a wall's path in metres: the sum of its segments.
-fn wall_length_m(opo: &OpoObject, per_unit: f64) -> Option<f64> {
+/// The length of a member's or wall's path in metres: the sum of its segments.
+fn path_length_m(opo: &OpoObject, per_unit: f64) -> Option<f64> {
     let path = opo.inputs.get(PATH)?;
     let units: f64 = path
         .windows(2)
@@ -490,7 +526,7 @@ fn first_number(values: &Map<String, Value>, names: &[&str]) -> Option<f64> {
 
 /// One cell of a wall's row: its value for a column.
 fn wall_cell(doc: &Document, wall: u64, opo: &OpoObject, per_unit: f64, key: &str) -> String {
-    let length = wall_length_m(opo, per_unit);
+    let length = path_length_m(opo, per_unit);
     let height = first_number(&opo.values, &["unconnected_height"]);
     let thickness = wall_thickness_m(&opo.values);
     let gross = length.zip(height).map(|(length, height)| length * height);
@@ -527,6 +563,52 @@ pub fn wall_rows(doc: &Document, types: &[String], fields: &[&Field]) -> Vec<Vec
                 let cells = fields
                     .iter()
                     .map(|field| wall_cell(doc, object.id, opo, per_unit, field.key))
+                    .collect();
+                Some((String::new(), cells))
+            }
+            _ => None,
+        })
+        .collect();
+    joined(fields, entries)
+}
+
+/// One cell of a column's or beam's row: its value for a column.
+fn member_cell(doc: &Document, opo: &OpoObject, per_unit: f64, key: &str) -> String {
+    let width = first_number(&opo.values, &["width"]);
+    let depth = first_number(&opo.values, &["depth"]);
+    match key {
+        "style" => opo
+            .values
+            .get("style")
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_owned(),
+        "size" => width.zip(depth).map_or_else(String::new, |(w, d)| {
+            format!("{:.0} x {:.0}", w * 1000.0, d * 1000.0)
+        }),
+        "length" => path_length_m(opo, per_unit).map_or_else(String::new, |m| format!("{m:.3}")),
+        "level" => opo
+            .level
+            .as_ref()
+            .and_then(|on| doc.state().levels.get(on.id))
+            .map_or_else(String::new, |found| found.name.clone()),
+        _ => String::new(),
+    }
+}
+
+/// The rows of a column or beam schedule: one entry per member of its types.
+#[must_use]
+pub fn member_rows(doc: &Document, types: &[String], fields: &[&Field]) -> Vec<Vec<String>> {
+    let per_unit = doc.state().unit.millimetres();
+    let entries = doc
+        .state()
+        .objects
+        .iter()
+        .filter_map(|object| match &object.shape {
+            Shape::Opo(opo) if types.iter().any(|kind| *kind == opo.opo_type) => {
+                let cells = fields
+                    .iter()
+                    .map(|field| member_cell(doc, opo, per_unit, field.key))
                     .collect();
                 Some((String::new(), cells))
             }
