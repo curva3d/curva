@@ -85,6 +85,7 @@ pub(crate) fn steps(options: &Options) -> Result<Vec<Step>, String> {
         "previews" => previews(),
         "snapping" => snapping(),
         "fillet-edge" => fillet_edge(),
+        "start-box" => start_box(),
         "clipboard" => clipboard(),
         "closing" => closing(),
         "architecture" => architecture(),
