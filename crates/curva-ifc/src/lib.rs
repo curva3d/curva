@@ -8,6 +8,7 @@
 //! Not yet written: property sets (`Pset_WallCommon`, `Pset_DoorCommon`), exact curved geometry,
 //! and wall types. Those are the later steps of #1064.
 
+mod brep;
 mod contexts;
 mod guid;
 mod layers;
@@ -19,6 +20,7 @@ mod step;
 mod storeys;
 mod window;
 
+pub use brep::{Face, faces_of_mesh, faceted_brep};
 pub use slab::Slab;
 pub use solid::solids_view;
 pub use storeys::Storey;
