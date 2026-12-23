@@ -582,6 +582,7 @@ mod tests {
         "Roof",
         // Needs a roof to pick, tested in its own file.
         "RoofOpening",
+        "Unextend",
         // Needs a roof to pick, tested in its own file.
         "RoofChangeSlopeAngle",
         // Needs a roof to pick, tested in its own file.
@@ -937,6 +938,7 @@ mod tests {
             "Slab",
             "Roof",
             "RoofOpening",
+            "Unextend",
             "RoofChangeSlopeAngle",
             "RoofExplode",
             "RoofSubtract",

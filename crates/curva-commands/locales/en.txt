@@ -2083,3 +2083,6 @@ ui.roof.gable = Gable
 ui.roof.overhang = Overhang
 error.roofoverhang.slopes = Two sides of this roof have different slopes, so one overhang cannot keep both.
 error.roofoverhang.shape = This roof cannot take an overhang: a shed, a roof set by its ridge height, or an outline it cannot move out.
+prompt.unextend.columns = Pick the columns to unextend: each is cut at its section again
+done.unextend = Unextended the columns.
+error.unextend.nocover = None of the picked columns is extended.

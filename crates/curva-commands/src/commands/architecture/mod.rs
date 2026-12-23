@@ -12,6 +12,7 @@ pub(crate) mod roof_explode;
 pub(crate) mod roof_opening;
 pub(crate) mod roof_slope;
 pub(crate) mod slab;
+pub(crate) mod unextend;
 pub(crate) mod wall;
 pub(crate) mod wall_path;
 pub(crate) mod wall_shapes;
@@ -28,6 +29,7 @@ pub(crate) use roof_explode::RoofExplode;
 pub(crate) use roof_opening::RoofOpening;
 pub(crate) use roof_slope::RoofChangeSlopeAngle;
 pub(crate) use slab::Slab;
+pub(crate) use unextend::Unextend;
 pub(crate) use wall::Wall;
 pub(crate) use wall_path::WallSetPath;
 pub(crate) use wall_shapes::{WallFromCurves, WallRectangle};
@@ -44,6 +46,7 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     recipe!("Slab", [], true, Slab),
     recipe!("Roof", [], true, Roof),
     recipe!("RoofOpening", [], true, RoofOpening),
+    recipe!("Unextend", [], true, Unextend),
     recipe!("RoofChangeSlopeAngle", [], true, RoofChangeSlopeAngle),
     recipe!("RoofExplode", [], true, RoofExplode),
     recipe!("RoofSubtract", [], true, RoofSubtract),
