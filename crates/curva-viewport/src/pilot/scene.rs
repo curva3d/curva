@@ -8,11 +8,12 @@ use std::sync::Arc;
 use bevy::{
     asset::RenderAssetUsages,
     camera::visibility::{NoFrustumCulling, RenderLayers},
-    light::{NotShadowCaster, NotShadowReceiver},
+    light::NotShadowCaster,
     mesh::PrimitiveTopology,
     prelude::*,
 };
 
+mod backdrop;
 mod backs;
 mod looks;
 mod shapes;
@@ -196,14 +197,13 @@ pub(super) struct ViewScene {
     sun: Entity,
     /// The sun's light that shadows leave, from the same direction, never casting any.
     sun_kept: Entity,
-    /// Curva's background behind the scene, and the two colours it was made with.
-    backdrop: Entity,
+    /// Curva's background behind the scene, with its paper grain (#226; `backdrop.rs`).
+    backdrop: backdrop::Backdrop,
     /// A command's live preview of the surfaces it makes, see-through, and the faces it shows.
     preview: Entity,
     preview_faces: Option<Arc<Vec<MeshVertex>>>,
     /// The preview's triangle with no area, held while there is no preview (#699).
     standby_mesh: Handle<Mesh>,
-    backdrop_colours: Option<(epaint::Color32, epaint::Color32)>,
     /// What was last handed to Bevy: whether faces show, and the view (its lens and shape).
     shaded: Option<bool>,
     view: Option<(crate::camera::Lens, u32)>,
@@ -255,24 +255,9 @@ impl ViewScene {
         let from_above = light(Transform::IDENTITY.looking_to(Vec3::NEG_Z, Vec3::Y));
         let sun = light(Transform::IDENTITY.looking_to(-Vec3::from_array(SUN_FROM), Vec3::Z));
         let sun_kept = light(Transform::IDENTITY.looking_to(-Vec3::from_array(SUN_FROM), Vec3::Z));
-        let flat = world
-            .resource_mut::<Assets<StandardMaterial>>()
-            .add(StandardMaterial {
-                base_color: Color::WHITE,
-                unlit: true,
-                ..default()
-            });
+        let backdrop = backdrop::Backdrop::new(world, layer.clone());
         let (preview, standby_mesh) = spawn_preview(world, &layer);
         backs::spawn_standby_surfaces(world, &layer);
-        let backdrop = world
-            .spawn((
-                MeshMaterial3d(flat),
-                Transform::IDENTITY,
-                layer.clone(),
-                NotShadowCaster,
-                NotShadowReceiver,
-            ))
-            .id();
         Self {
             layer,
             root,
@@ -285,7 +270,6 @@ impl ViewScene {
             preview,
             preview_faces: None,
             standby_mesh,
-            backdrop_colours: None,
             shaded: None,
             view: None,
             look: None,
@@ -336,9 +320,7 @@ impl ViewScene {
         let lens = drawing.camera.lens();
         let aspect = drawing.area.width() / drawing.area.height().max(1.0);
         let new_view = self.view != Some((lens, aspect.to_bits()));
-        if new_view || self.backdrop_colours != Some((drawing.background, drawing.background_low)) {
-            self.place_backdrop(world, drawing);
-        }
+        self.backdrop.show(world, drawing);
         if new_view {
             self.view = Some((lens, aspect.to_bits()));
             // The light from the viewer comes from a little above and to the left, as in
@@ -458,34 +440,6 @@ impl ViewScene {
             bevy_mesh(positions, normals).with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, colours);
         let mesh = world.resource_mut::<Assets<Mesh>>().add(mesh);
         world.entity_mut(self.preview).insert(Mesh3d(mesh));
-    }
-
-    fn place_backdrop(&mut self, world: &mut World, drawing: &Drawing) {
-        let colours = (drawing.background, drawing.background_low);
-        if self.backdrop_colours != Some(colours) {
-            self.backdrop_colours = Some(colours);
-            let mesh = world
-                .resource_mut::<Assets<Mesh>>()
-                .add(backdrop_mesh(colours.0, colours.1));
-            world.entity_mut(self.backdrop).insert(Mesh3d(mesh));
-        }
-        let lens = drawing.camera.lens();
-        let v = |p: [f64; 3]| Vec3::new(p[0] as f32, p[1] as f32, p[2] as f32);
-        let (eye, forward, up) = (v(lens.eye), v(lens.forward), v(lens.up));
-        let distance = (lens.near + crate::camera::BACKDROP_DEPTH * (lens.far - lens.near)) as f32;
-        let height = if lens.parallel {
-            2.0 * lens.half_height as f32
-        } else {
-            2.0 * distance * (lens.fov as f32 / 2.0).tan()
-        };
-        let aspect = drawing.area.width() / drawing.area.height().max(1.0);
-        // A little larger than the view, so its edges never show.
-        let scale = Vec3::new(height * aspect * 1.05, height * 1.05, 1.0);
-        world.entity_mut(self.backdrop).insert(
-            Transform::from_translation(eye + forward * distance)
-                .looking_to(forward, up)
-                .with_scale(scale),
-        );
     }
 
     /// Switches this view's lights for `look`.
@@ -741,47 +695,6 @@ pub(super) fn skies(images: &mut Assets<Image>) -> [EnvironmentMapLight; 2] {
         sky(STUDIO_SKY, STUDIO_SKY_BRIGHTNESS),
         sky(OPEN_SKY, OPEN_SKY_BRIGHTNESS),
     ]
-}
-
-/// Bands the backdrop's gradient is made of; Curva's background blends the colours as stored,
-/// so each band's colour is worked out that way, and Bevy only blends within a thin band.
-const BACKDROP_BANDS: usize = 32;
-
-/// A square of side 1 facing +Z, shading from `top` to `bottom` in horizontal bands.
-fn backdrop_mesh(top: epaint::Color32, bottom: epaint::Color32) -> Mesh {
-    let mut positions = Vec::new();
-    let mut colours = Vec::new();
-    for row in 0..=BACKDROP_BANDS {
-        let t = row as f32 / BACKDROP_BANDS as f32;
-        let stored = |a: u8, b: u8| (f32::from(a) + (f32::from(b) - f32::from(a)) * t) / 255.0;
-        let colour = Color::srgb(
-            stored(top.r(), bottom.r()),
-            stored(top.g(), bottom.g()),
-            stored(top.b(), bottom.b()),
-        )
-        .to_linear()
-        .to_f32_array();
-        for x in [-0.5, 0.5] {
-            positions.push([x, 0.5 - t, 0.0]);
-            colours.push(colour);
-        }
-    }
-    let mut indices = Vec::new();
-    for row in 0..BACKDROP_BANDS as u32 {
-        let (a, b, c, d) = (2 * row, 2 * row + 1, 2 * row + 2, 2 * row + 3);
-        indices.extend([a, c, b, b, c, d]);
-    }
-    Mesh::new(
-        PrimitiveTopology::TriangleList,
-        RenderAssetUsages::RENDER_WORLD,
-    )
-    .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, positions)
-    .with_inserted_attribute(
-        Mesh::ATTRIBUTE_NORMAL,
-        vec![[0.0, 0.0, 1.0]; 2 * (BACKDROP_BANDS + 1)],
-    )
-    .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, colours)
-    .with_inserted_indices(bevy::mesh::Indices::U32(indices))
 }
 
 #[cfg(test)]

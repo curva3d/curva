@@ -119,6 +119,7 @@ impl ViewScene {
                         extension: Clipping {
                             clips,
                             kind: Vec4::splat(crate::outline::kind_mark(kind)),
+                            ..Clipping::default()
                         },
                     })
             })

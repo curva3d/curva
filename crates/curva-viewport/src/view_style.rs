@@ -28,6 +28,10 @@ pub struct Style {
     /// The one colour the background fills with, when the style has one (Paper's white), so a
     /// picture draws on it; `None` keeps the picture's own background.
     pub backdrop: Option<[u8; 3]>,
+    /// The paper background's grain, 0 to 1 (spec `views-and-styles.md` §2.1, Background: paper):
+    /// lighter and darker specks behind the model, fixed to the view's pixels. Nought unless the
+    /// style fills its background with paper.
+    pub paper_grain: f32,
     /// Whether the grid is drawn, as the style's grid switch says (Paper's is off).
     pub grid: bool,
     /// Whether the view's sun casts shadows, whatever the faces are lit by (the Shadows layer,
@@ -250,6 +254,11 @@ impl Style {
             backdrop: match view.background.fill {
                 Fill::OneColour | Fill::Paper => Some(view.background.top.0),
                 Fill::Theme | Fill::Gradient => None,
+            },
+            paper_grain: if view.background.fill == Fill::Paper {
+                view.background.grain.clamp(0.0, 1.0)
+            } else {
+                0.0
             },
             grid: view.grid.shown,
             shadows: view.shadows.shown,
@@ -661,6 +670,21 @@ mod tests {
         assert_eq!(wide(1.5).pixels(PER_MM), 6);
         assert_eq!(wide(1.5).pixels(2.0 * PER_MM), MOST_OUTLINE_PIXELS);
         assert_eq!(wide(f32::NAN).pixels(PER_MM), 2);
+    }
+
+    /// A style fills its background with paper, or with one flat colour, or the theme's: the
+    /// paper background's grain reaches the drawing only when the background is paper (#226).
+    #[test]
+    fn the_paper_background_s_grain_reaches_the_drawing() {
+        let mut view = ViewStyle::shaded();
+        assert_eq!(Style::of(&view).paper_grain, 0.0, "the theme's background");
+        view.background.fill = style::Fill::OneColour;
+        view.background.grain = 0.4;
+        assert_eq!(Style::of(&view).paper_grain, 0.0, "one flat colour");
+        view.background.fill = style::Fill::Paper;
+        assert!((Style::of(&view).paper_grain - 0.4).abs() < 1e-6);
+        view.background.grain = 2.0;
+        assert_eq!(Style::of(&view).paper_grain, 1.0, "kept between 0 and 1");
     }
 
     #[test]
