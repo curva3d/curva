@@ -403,7 +403,28 @@ impl Document {
         self.remove(&drawing.curves);
         self.remove(&drawing.annotations);
         self.draw_into(&mut drawing, sill);
+        self.relink_members(&drawing);
         self.state.opening_drawings[i] = drawing;
+    }
+
+    /// Points each member opening's tag and plan record at the drawing's tag label after a redraw
+    /// has replaced the labels. Only a redrawn drawing reaches here, so a label someone typed over
+    /// keeps its record.
+    fn relink_members(&mut self, drawing: &OpeningDrawing) {
+        let Some(&label) = drawing.annotations.first() else {
+            return;
+        };
+        let tag = drawing.tag(self.state.unit.millimetres());
+        for member in &drawing.members {
+            let Some(kind) = self
+                .opo_object(member.opening)
+                .map(|o| kind_of_type(&o.opo_type))
+            else {
+                continue;
+            };
+            self.set_user_text(&[member.opening], TAG_KEY, &tag);
+            self.set_user_text(&[member.opening], PLAN_KEY, &format!("{label}\t{kind}"));
+        }
     }
 
     /// Where a drawing standing at `origin` along `along` may start, to be the last on its row.
