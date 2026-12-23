@@ -1,0 +1,749 @@
+{
+  "header": {
+    "id": "opo-format.org/library/objects/opening-niche/object.ifcx",
+    "ifcxVersion": "ifcx_alpha",
+    "dataVersion": "0.1.0",
+    "author": "opo-format.org",
+    "timestamp": "2026-12-22"
+  },
+  "imports": [
+    {
+      "uri": "https://ifcx.dev/@standards.buildingsmart.org/ifc/core/ifc@v5a.ifcx"
+    },
+    {
+      "uri": "https://ifcx.dev/@standards.buildingsmart.org/ifc/core/prop@v5a.ifcx"
+    },
+    {
+      "uri": "https://ifcx.dev/@openusd.org/usd@v1.ifcx"
+    },
+    {
+      "uri": "https://opo-format.org/schema/0.1/opo@v0.1.ifcx"
+    }
+  ],
+  "schemas": {},
+  "data": [
+    {
+      "path": "78b241e8-914e-5156-bfff-44257dd2f863",
+      "children": {
+        "Model_void_1": "a436ab18-ca27-52ed-8e27-9bd034ee1390"
+      },
+      "attributes": {
+        "bsi::ifc::class": {
+          "code": "IfcOpeningElement",
+          "uri": "https://identifier.buildingsmart.org/uri/buildingsmart/ifc/4.3/class/IfcOpeningElement"
+        },
+        "bsi::ifc::prop::Name": "Opening / niche",
+        "bsi::ifc::prop::TypeName": "Opening / niche",
+        "opo::object": {
+          "id": "opo-format.org/library/objects/opening-niche",
+          "name": "Opening / niche",
+          "version": "0.1.0",
+          "opo": "0.1",
+          "license": "CC0-1.0",
+          "author": "OPO format contributors",
+          "description": "Rectangular void in a wall or slab with no sash or glass, and an optional plain frame (off by default): a through opening, or a recess (niche) cut from one face to a set depth. Width, height and sill_height place it; type says through or recess, depth is the depth of a recess and recess_side the face it is cut from. Defaults are illustrative design values.",
+          "tags": [
+            "opening",
+            "niche",
+            "recess",
+            "void"
+          ],
+          "references": [
+            {
+              "role": "IFC parameters",
+              "name": "IFC 4.3 ADD2 IfcOpeningElement, IfcOpeningElementTypeEnum and its property and quantity set templates",
+              "used": "Class and the OPENING and RECESS predefined types.",
+              "license": "buildingSMART",
+              "uri": "https://identifier.buildingsmart.org/uri/buildingsmart/ifc/4.3/class/IfcOpeningElement"
+            }
+          ]
+        },
+        "opo::parameters": [
+          {
+            "name": "type",
+            "type": "choice",
+            "default": "through",
+            "label": "Type",
+            "group": "Size",
+            "options": [
+              "through",
+              "recess"
+            ],
+            "option_labels": {
+              "through": "Through opening (IFC OPENING)",
+              "recess": "Recess / niche (IFC RECESS)"
+            }
+          },
+          {
+            "name": "width",
+            "type": "length",
+            "default": 0.6,
+            "label": "Width",
+            "group": "Size",
+            "limits": {
+              "min": 0.01,
+              "max": 50
+            }
+          },
+          {
+            "name": "height",
+            "type": "length",
+            "default": 1.2,
+            "label": "Height",
+            "group": "Size",
+            "limits": {
+              "min": 0.01,
+              "max": 50
+            }
+          },
+          {
+            "name": "sill_height",
+            "type": "length",
+            "default": 0.9,
+            "label": "Bottom above host base",
+            "group": "Placement",
+            "limits": {
+              "min": -5,
+              "max": 50
+            }
+          },
+          {
+            "name": "depth",
+            "type": "length",
+            "default": 0.1,
+            "label": "Recess depth",
+            "group": "Size",
+            "visible": "type = \"recess\"",
+            "limits": {
+              "min": 0.001,
+              "max": 5
+            },
+            "description": "How deep a recess is cut into the host. Not used by a through opening."
+          },
+          {
+            "name": "recess_side",
+            "type": "choice",
+            "default": "front",
+            "label": "Recess from",
+            "group": "Size",
+            "visible": "type = \"recess\"",
+            "options": [
+              "front",
+              "back"
+            ]
+          },
+          {
+            "name": "has_frame",
+            "type": "boolean",
+            "default": false,
+            "label": "Frame",
+            "group": "Frame",
+            "description": "Add a frame lining the opening on the face it is cut from. Off by default: the object is then a plain void."
+          },
+          {
+            "name": "frame_width",
+            "type": "length",
+            "default": 0.05,
+            "label": "Frame width",
+            "group": "Frame",
+            "visible": "has_frame",
+            "limits": {
+              "min": 0.005,
+              "max": 0.5
+            },
+            "description": "How far the frame reaches into the opening from its edge, seen from the front."
+          },
+          {
+            "name": "frame_depth",
+            "type": "length",
+            "default": 0.08,
+            "label": "Frame depth",
+            "group": "Frame",
+            "visible": "has_frame",
+            "limits": {
+              "min": 0.005,
+              "max": 1
+            },
+            "description": "How deep the frame is, measured from the face the opening is cut from."
+          },
+          {
+            "name": "frame_material",
+            "type": "material",
+            "default": "painted_timber",
+            "label": "Frame",
+            "group": "Materials",
+            "visible": "has_frame",
+            "options": "materials"
+          },
+          {
+            "name": "host_kind",
+            "type": "choice",
+            "default": "wall",
+            "label": "Host",
+            "group": "Placement",
+            "options": [
+              "wall",
+              "slab"
+            ],
+            "description": "Set by the application from the host; slab openings use the plan plane."
+          }
+        ],
+        "opo::rules": {
+          "derived": [
+            {
+              "name": "profile_points",
+              "expr": "[[-width / 2, sill_height], [width / 2, sill_height], [width / 2, sill_height + height], [-width / 2, sill_height + height]]"
+            },
+            {
+              "name": "is_recess",
+              "expr": "type = \"recess\""
+            },
+            {
+              "name": "y_from",
+              "expr": "if is_recess and recess_side = \"front\" then host.y_max - depth else host.y_min - 0.01"
+            },
+            {
+              "name": "y_to",
+              "expr": "if is_recess and recess_side = \"back\" then host.y_min + depth else host.y_max + 0.01"
+            },
+            {
+              "name": "z_from",
+              "expr": "if is_recess and recess_side = \"front\" then host.top - depth else host.bottom - 0.01"
+            },
+            {
+              "name": "z_to",
+              "expr": "if is_recess and recess_side = \"back\" then host.bottom + depth else host.top + 0.01"
+            },
+            {
+              "name": "from_front",
+              "expr": "not(is_recess and recess_side = \"back\")"
+            },
+            {
+              "name": "fd",
+              "expr": "min(frame_depth, if is_recess then depth else host.thickness)"
+            },
+            {
+              "name": "frame_inner_points",
+              "expr": "[[-width / 2 + frame_width, sill_height + frame_width], [width / 2 - frame_width, sill_height + frame_width], [width / 2 - frame_width, sill_height + height - frame_width], [-width / 2 + frame_width, sill_height + height - frame_width]]"
+            },
+            {
+              "name": "frame_y_from",
+              "expr": "if from_front then host.y_max - fd else host.y_min"
+            },
+            {
+              "name": "frame_y_to",
+              "expr": "if from_front then host.y_max else host.y_min + fd"
+            },
+            {
+              "name": "frame_z_from",
+              "expr": "if from_front then host.top - fd else host.bottom"
+            },
+            {
+              "name": "frame_z_to",
+              "expr": "if from_front then host.top else host.bottom + fd"
+            },
+            {
+              "name": "open_width",
+              "expr": "max(for p in profile_points return p[1]) - min(for p in profile_points return p[1])"
+            },
+            {
+              "name": "open_height",
+              "expr": "max(for p in profile_points return p[2]) - min(for p in profile_points return p[2])"
+            },
+            {
+              "name": "void_depth",
+              "expr": "if is_recess then depth else host.thickness"
+            },
+            {
+              "name": "area",
+              "expr": "abs(sum(for i in 1..count(profile_points) return profile_points[i][1] * profile_points[modulo(i, count(profile_points)) + 1][2] - profile_points[modulo(i, count(profile_points)) + 1][1] * profile_points[i][2])) / 2"
+            },
+            {
+              "name": "above_cut",
+              "expr": "min(for p in profile_points return p[2]) > view.cut_height",
+              "note": "Opening starts above the plan cut: drawn dashed."
+            }
+          ],
+          "checks": [
+            {
+              "id": "recess_fits",
+              "expr": "not(is_recess) or depth < host.thickness",
+              "severity": "error",
+              "message": "A recess must be shallower than its host."
+            },
+            {
+              "id": "frame_fits",
+              "expr": "not(has_frame) or (2 * frame_width < min(width, height) and frame_depth <= void_depth)",
+              "severity": "error",
+              "message": "The frame must leave a clear opening and be no deeper than the void."
+            }
+          ],
+          "rulesets": []
+        },
+        "opo::recipe": [
+          {
+            "id": "profile",
+            "op": "polygon",
+            "plane": "xz",
+            "args": {
+              "points": "profile_points"
+            }
+          },
+          {
+            "id": "void_wall",
+            "op": "extrude",
+            "plane": "xz",
+            "when": "host_kind = \"wall\"",
+            "args": {
+              "profile": "profile",
+              "from": "y_from",
+              "to": "y_to"
+            }
+          },
+          {
+            "id": "profile_plan",
+            "op": "polygon",
+            "plane": "xy",
+            "args": {
+              "points": "profile_points"
+            }
+          },
+          {
+            "id": "void_slab",
+            "op": "extrude",
+            "plane": "xy",
+            "when": "host_kind = \"slab\"",
+            "args": {
+              "profile": "profile_plan",
+              "from": "z_from",
+              "to": "z_to"
+            }
+          },
+          {
+            "id": "void",
+            "op": "union",
+            "args": {
+              "items": "[void_wall, void_slab]"
+            }
+          },
+          {
+            "id": "frame_inner",
+            "op": "polygon",
+            "plane": "xz",
+            "when": "has_frame",
+            "args": {
+              "points": "frame_inner_points"
+            }
+          },
+          {
+            "id": "frame_ring",
+            "op": "difference",
+            "plane": "xz",
+            "when": "has_frame",
+            "args": {
+              "a": "[profile]",
+              "b": "[frame_inner]"
+            }
+          },
+          {
+            "id": "frame_wall",
+            "op": "extrude",
+            "plane": "xz",
+            "when": "has_frame and host_kind = \"wall\"",
+            "args": {
+              "profile": "frame_ring",
+              "from": "frame_y_from",
+              "to": "frame_y_to"
+            }
+          },
+          {
+            "id": "frame_inner_plan",
+            "op": "polygon",
+            "plane": "xy",
+            "when": "has_frame",
+            "args": {
+              "points": "frame_inner_points"
+            }
+          },
+          {
+            "id": "frame_ring_plan",
+            "op": "difference",
+            "plane": "xy",
+            "when": "has_frame",
+            "args": {
+              "a": "[profile_plan]",
+              "b": "[frame_inner_plan]"
+            }
+          },
+          {
+            "id": "frame_slab",
+            "op": "extrude",
+            "plane": "xy",
+            "when": "has_frame and host_kind = \"slab\"",
+            "args": {
+              "profile": "frame_ring_plan",
+              "from": "frame_z_from",
+              "to": "frame_z_to"
+            }
+          },
+          {
+            "id": "frame",
+            "op": "union",
+            "when": "has_frame",
+            "args": {
+              "items": "[frame_wall, frame_slab]"
+            }
+          },
+          {
+            "id": "plan_wall",
+            "op": "rectangle",
+            "plane": "xy",
+            "when": "host_kind = \"wall\" and above_cut",
+            "args": {
+              "min": "[min(for p in profile_points return p[1]), host.y_min]",
+              "max": "[max(for p in profile_points return p[1]), host.y_max]"
+            }
+          },
+          {
+            "id": "plan_wall_cross",
+            "op": "union",
+            "plane": "xy",
+            "when": "host_kind = \"wall\" and above_cut",
+            "args": {
+              "items": "[line([min(for p in profile_points return p[1]), host.y_min], [max(for p in profile_points return p[1]), host.y_max]), line([min(for p in profile_points return p[1]), host.y_max], [max(for p in profile_points return p[1]), host.y_min])]"
+            }
+          },
+          {
+            "id": "plan_slab_cross",
+            "op": "union",
+            "plane": "xy",
+            "when": "host_kind = \"slab\"",
+            "args": {
+              "items": "[boundary_curves(profile_plan), line(profile_points[1], profile_points[3]), line(profile_points[2], profile_points[4])]"
+            }
+          },
+          {
+            "id": "elev_outline",
+            "op": "boundary_curves",
+            "plane": "xz",
+            "args": {
+              "region": "profile"
+            }
+          },
+          {
+            "id": "elev_cross",
+            "op": "union",
+            "plane": "xz",
+            "args": {
+              "items": "[line(profile_points[1], profile_points[3]), line(profile_points[2], profile_points[4])]"
+            }
+          }
+        ],
+        "opo::representations": [
+          {
+            "id": "model.low",
+            "context": "model",
+            "lod": "low",
+            "scale": {
+              "min_scale": 200
+            },
+            "source": "authored",
+            "ifc": {
+              "context": "Body",
+              "targetView": "MODEL_VIEW"
+            },
+            "items": [
+              {
+                "geometry": "void",
+                "role": "void"
+              },
+              {
+                "geometry": "frame",
+                "material": "frame_material",
+                "part": "Frame"
+              }
+            ],
+            "note": "The void is not drawn; it cuts the host."
+          },
+          {
+            "id": "model.medium",
+            "context": "model",
+            "lod": "medium",
+            "scale": {
+              "min_scale": 50,
+              "max_scale": 200
+            },
+            "source": "authored",
+            "ifc": {
+              "context": "Body",
+              "targetView": "MODEL_VIEW"
+            },
+            "items": [
+              {
+                "geometry": "void",
+                "role": "void"
+              },
+              {
+                "geometry": "frame",
+                "material": "frame_material",
+                "part": "Frame"
+              }
+            ]
+          },
+          {
+            "id": "model.high",
+            "context": "model",
+            "lod": "high",
+            "scale": {
+              "max_scale": 50
+            },
+            "source": "authored",
+            "ifc": {
+              "context": "Body",
+              "targetView": "MODEL_VIEW"
+            },
+            "items": [
+              {
+                "geometry": "void",
+                "role": "void"
+              },
+              {
+                "geometry": "frame",
+                "material": "frame_material",
+                "part": "Frame"
+              }
+            ]
+          },
+          {
+            "id": "plan.low",
+            "context": "plan",
+            "lod": "low",
+            "scale": {
+              "min_scale": 200
+            },
+            "source": "authored",
+            "ifc": {
+              "context": "Plan",
+              "targetView": "PLAN_VIEW"
+            },
+            "items": [
+              {
+                "geometry": "plan_wall",
+                "class": "overhead"
+              },
+              {
+                "geometry": "plan_slab_cross",
+                "class": "projected"
+              }
+            ]
+          },
+          {
+            "id": "plan.medium",
+            "context": "plan",
+            "lod": "medium",
+            "scale": {
+              "min_scale": 50,
+              "max_scale": 200
+            },
+            "source": "authored",
+            "ifc": {
+              "context": "Plan",
+              "targetView": "PLAN_VIEW"
+            },
+            "items": [
+              {
+                "geometry": "plan_wall",
+                "class": "overhead"
+              },
+              {
+                "geometry": "plan_wall_cross",
+                "class": "overhead"
+              },
+              {
+                "geometry": "plan_slab_cross",
+                "class": "projected"
+              }
+            ],
+            "note": "Wall openings below the cut show as a gap in the host's cut; openings above the cut are drawn dashed with a cross. Slab openings: outline with a cross."
+          },
+          {
+            "id": "plan.high",
+            "context": "plan",
+            "lod": "high",
+            "scale": {
+              "max_scale": 50
+            },
+            "source": "authored",
+            "ifc": {
+              "context": "Plan",
+              "targetView": "PLAN_VIEW"
+            },
+            "items": [
+              {
+                "geometry": "plan_wall",
+                "class": "overhead"
+              },
+              {
+                "geometry": "plan_wall_cross",
+                "class": "overhead"
+              },
+              {
+                "geometry": "plan_slab_cross",
+                "class": "projected"
+              }
+            ]
+          },
+          {
+            "id": "elevation",
+            "context": "elevation",
+            "lod": "all",
+            "source": "authored",
+            "ifc": {
+              "context": "Profile",
+              "targetView": "ELEVATION_VIEW"
+            },
+            "items": [
+              {
+                "geometry": "elev_outline",
+                "class": "projected"
+              },
+              {
+                "geometry": "elev_cross",
+                "class": "annotation"
+              }
+            ]
+          }
+        ],
+        "opo::host": {
+          "hosts": [
+            "IfcWall",
+            "IfcSlab",
+            "IfcRoof",
+            "IfcCovering",
+            "IfcPlate",
+            "IfcCurtainWall",
+            "IfcBeam",
+            "IfcColumn",
+            "IfcMember"
+          ],
+          "inputs": {
+            "thickness": {
+              "type": "length",
+              "default": 0.2
+            },
+            "y_min": {
+              "type": "length",
+              "default": -0.1
+            },
+            "y_max": {
+              "type": "length",
+              "default": 0.1
+            },
+            "bottom": {
+              "type": "length",
+              "default": 0.0
+            },
+            "top": {
+              "type": "length",
+              "default": 3.0
+            }
+          },
+          "void": {
+            "geometry": "void",
+            "ifc": "this element (IfcRelVoidsElement to the host)"
+          },
+          "insertion": {
+            "point": "[0, 0, 0]",
+            "description": "Wall: centre of the width on the host axis at the host base. Slab: the outline's own coordinates on the slab."
+          }
+        },
+        "opo::handles": [
+          {
+            "parameter": "width",
+            "view": [
+              "elevation",
+              "model"
+            ],
+            "at": "[width / 2, 0, sill_height + height / 2]",
+            "axis": "x",
+            "symmetric": true
+          },
+          {
+            "parameter": "height",
+            "view": [
+              "elevation",
+              "model"
+            ],
+            "at": "[0, 0, sill_height + height]",
+            "axis": "z"
+          }
+        ],
+        "opo::materials": {
+          "painted_timber": {
+            "label": "Timber, painted",
+            "category": "timber",
+            "colour": "#f1efe9",
+            "cut": {
+              "hatch": "timber"
+            },
+            "ifc_name": "Timber, painted"
+          }
+        },
+        "opo::hatches": {
+          "timber": {
+            "label": "Timber (sawn, in section)",
+            "kind": "lines",
+            "scale_mode": "paper",
+            "lines": [
+              {
+                "angle": 135,
+                "origin": [0.0, 0.0],
+                "offset": [0, 0.0022],
+                "dashes": [0.006, -0.0012]
+              }
+            ]
+          }
+        },
+        "opo::ifc": {
+          "class": "IfcOpeningElement",
+          "predefinedType": "if is_recess then \"RECESS\" else \"OPENING\"",
+          "property_sets": "all parameters of type property_set, with the values set by `value` formulas",
+          "properties": {},
+          "quantities": {
+            "Qto_OpeningElementBaseQuantities": {
+              "values": {
+                "Width": "open_width",
+                "Height": "open_height",
+                "Depth": "void_depth",
+                "Area": "area",
+                "Volume": "area * void_depth"
+              },
+              "from_geometry": []
+            }
+          },
+          "parameter_pset": "OPO_Parameters"
+        },
+        "opo::provenance": {
+          "parameters.frame_width.default": {
+            "note": "Design choice for a stand-in frame; no norm gives it.",
+            "status": "illustrative"
+          },
+          "parameters.frame_depth.default": {
+            "note": "Design choice for a stand-in frame; no norm gives it.",
+            "status": "illustrative"
+          }
+        }
+      }
+    },
+    {
+      "path": "a436ab18-ca27-52ed-8e27-9bd034ee1390",
+      "attributes": {
+        "opo::representation": "model.medium",
+        "usd::usdgeom::mesh": {
+          "points": [[-0.3, -0.11, 0.9], [0.3, -0.11, 0.9], [0.3, -0.11, 2.1], [-0.3, -0.11, 2.1], [-0.3, 0.11, 0.9], [0.3, 0.11, 0.9], [0.3, 0.11, 2.1], [-0.3, 0.11, 2.1]],
+          "faceVertexIndices": [2, 3, 0, 0, 1, 2, 6, 4, 7, 4, 6, 5, 0, 5, 1, 0, 4, 5, 1, 6, 2, 1, 5, 6, 2, 7, 3, 2, 6, 7, 3, 4, 0, 3, 7, 4]
+        }
+      }
+    }
+  ]
+}
