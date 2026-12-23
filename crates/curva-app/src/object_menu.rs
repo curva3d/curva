@@ -108,7 +108,7 @@ const DOOR: &[Item] = &[
 /// The items a window has, after the common ones.
 const WINDOW: &[Item] = &[Item {
     key: "ui.object_menu.flip_side",
-    run: Run::Command("Flip"),
+    run: Run::Command("WindowFlip"),
 }];
 
 /// The items of an object of `kind`: the common ones, then its own.

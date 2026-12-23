@@ -31,6 +31,7 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     listed!("Levels", [], false, false, Levels),
     listed!("DoorFlipHinge", [], false, false, door_flip::DoorFlipHinge),
     listed!("DoorFlipSwing", [], false, false, door_flip::DoorFlipSwing),
+    listed!("WindowFlip", [], false, false, door_flip::WindowFlip),
 ];
 
 #[cfg(test)]
