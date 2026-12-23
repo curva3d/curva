@@ -209,6 +209,7 @@ pub fn annotation_curves(annotation: &crate::annotation::Annotation) -> Vec<Curv
         crate::annotation::Annotation::Dot(d) => vec![Curve::Point { at: d.at }],
         crate::annotation::Annotation::Hatch(h) => h.loops.clone(),
         crate::annotation::Annotation::ScaleBar(b) => crate::sheet::outline(&b.at, 25.0, 2.0),
+        crate::annotation::Annotation::NorthArrow(a) => crate::sheet::outline(&a.at, 4.0, 4.0),
         crate::annotation::Annotation::Table(t) => {
             let wide = t.width.map_or(30.0, |w| w / t.at.height.max(1e-12));
             crate::sheet::outline(
@@ -260,6 +261,7 @@ pub fn annotation_drawing(
         }
         Annotation::Hatch(h) => return hatch_drawing(h, state, space),
         Annotation::ScaleBar(b) => return crate::sheet::scale_bar_drawing(b, state, space),
+        Annotation::NorthArrow(a) => return crate::sheet::north_arrow_drawing(a, state),
         Annotation::Table(t) => return crate::sheet::table_drawing(t, state),
         _ => {}
     }
@@ -323,6 +325,7 @@ pub fn annotation_parts(
         | Annotation::Dot(_)
         | Annotation::Hatch(_)
         | Annotation::ScaleBar(_)
+        | Annotation::NorthArrow(_)
         | Annotation::Table(_) => {
             return None;
         }

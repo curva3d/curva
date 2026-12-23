@@ -302,7 +302,7 @@ impl Curva {
             Annotation::Dot(dot) => return self.dot_properties(ui, id, dot),
             Annotation::Hatch(hatch) => return self.hatch_properties(ui, id, hatch),
             // Worked out from the document; nothing of their own to edit here yet.
-            Annotation::ScaleBar(_) | Annotation::Table(_) => return,
+            Annotation::ScaleBar(_) | Annotation::NorthArrow(_) | Annotation::Table(_) => return,
             _ => {}
         }
         let say = |key: &'static str| self.text.render(&Message::new(key));
@@ -313,6 +313,7 @@ impl Curva {
             | Annotation::Dot(_)
             | Annotation::Hatch(_)
             | Annotation::ScaleBar(_)
+            | Annotation::NorthArrow(_)
             | Annotation::Table(_) => {
                 return;
             }

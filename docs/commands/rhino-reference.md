@@ -491,6 +491,7 @@ Rhino users build title blocks from curves and text with fields, which is what T
 | SheetIndex | Not in Rhino. Serpentine: where the index goes | none | a table of every sheet's number, name and `Title` layout user text, which follows the layouts | partly |
 | Revision | Not in Rhino. Serpentine: the revision mark, then the description; dated today | none | the mark (Enter takes the next: B after A, P02 after P01), what changed, who (Enter takes the `DrawnBy` document text); the row shows in the sheet's revision table and the mark in its title block | partly |
 | LineUpDetails | Not in Rhino. Lines a detail up with another on its sheet: a point in each, Horizontal or Vertical (as architects do a plan above a section) | none | pick a point in one detail, then the matching point in the other; the second detail's frame moves so the points meet, one undo step; refused on different scales or sheets | built, not yet run |
+| NorthArrow | Not in Rhino. A north arrow for a detail, turned the way the detail looks, with an N at its head | none | pick a point in the detail it points for, then where its base goes; it follows the detail's look and is a sheet symbol like the scale bar | built, not yet run |
 
 ## Mesh and SubD (mesh stream)
 

@@ -23,7 +23,7 @@ pub struct LineUpDetails;
 
 /// The detail whose frame holds `point` on its sheet: the sheet's id, the frame's id and the
 /// detail's scale (None for a perspective detail).
-fn detail_at(doc: &Document, point: Point) -> Option<(u64, u64, Option<f64>)> {
+pub(crate) fn detail_at(doc: &Document, point: Point) -> Option<(u64, u64, Option<f64>)> {
     doc.state().layouts.iter().find_map(|sheet| {
         sheet.details.iter().find_map(|detail| {
             let frame = doc.state().object(detail.frame)?;
