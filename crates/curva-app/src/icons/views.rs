@@ -9,9 +9,9 @@ pub(super) fn views_1(pen: &Pen<'_>, key: &str) -> bool {
         // A view with what it shows sliding both ways.
         "pan" => {
             pen.rect(2.5, 4.5, 17.0, 13.0);
-            pen.line_in((6.0, 11.0), (16.0, 11.0), pen.accent());
-            pen.arrow_head((6.0, 11.0), (16.0, 11.0), pen.accent());
-            pen.arrow_head((16.0, 11.0), (6.0, 11.0), pen.accent());
+            pen.line_in((6.0, 11.0), (16.0, 11.0), pen.stroke());
+            pen.arrow_head((6.0, 11.0), (16.0, 11.0), pen.stroke());
+            pen.arrow_head((16.0, 11.0), (6.0, 11.0), pen.stroke());
         }
         "zoomextents" => {
             pen.magnifier();
@@ -19,13 +19,13 @@ pub(super) fn views_1(pen: &Pen<'_>, key: &str) -> bool {
                 ((5.0, 7.0), (5.0, 5.0), (7.0, 5.0)),
                 ((12.0, 5.0), (12.0, 5.0), (12.0, 7.0)),
             ] {
-                pen.path_in(&[a, b, c], false, pen.accent());
+                pen.path_in(&[a, b, c], false, pen.stroke());
             }
         }
         "zoomselected" => {
             pen.magnifier();
             if let Some(painter) = pen.painter {
-                painter.circle_filled(pen.at((8.5, 8.5)), 2.4 * pen.scale(), theme::ACCENT);
+                painter.circle_filled(pen.at((8.5, 8.5)), 2.4 * pen.scale(), pen.ink);
             }
         }
         "4view" => {
@@ -37,8 +37,8 @@ pub(super) fn views_1(pen: &Pen<'_>, key: &str) -> bool {
             pen.rect(3.0, 3.0, 16.0, 16.0);
             match key {
                 "top" => pen.dot(11.0, 11.0),
-                "front" => pen.line_in((3.0, 14.0), (19.0, 14.0), pen.accent()),
-                _ => pen.line_in((14.0, 3.0), (14.0, 19.0), pen.accent()),
+                "front" => pen.line_in((3.0, 14.0), (19.0, 14.0), pen.stroke()),
+                _ => pen.line_in((14.0, 3.0), (14.0, 19.0), pen.stroke()),
             }
         }
         "perspective" => {
@@ -46,12 +46,12 @@ pub(super) fn views_1(pen: &Pen<'_>, key: &str) -> bool {
             pen.line_in(
                 (11.0, 6.0),
                 (11.0, 18.0),
-                Stroke::new(1.0 * pen.scale(), theme::ACCENT),
+                Stroke::new(1.0 * pen.scale(), pen.ink),
             );
             pen.line_in(
                 (4.5, 12.0),
                 (17.5, 12.0),
-                Stroke::new(1.0 * pen.scale(), theme::ACCENT),
+                Stroke::new(1.0 * pen.scale(), pen.ink),
             );
         }
         "cplane" => {
@@ -105,11 +105,11 @@ pub(super) fn views_2(pen: &Pen<'_>, key: &str) -> bool {
                 true,
             );
             if key == "import" {
-                pen.line_in((14.0, 2.0), (14.0, 13.0), pen.accent());
-                pen.arrow_head((14.0, 14.0), (14.0, 9.0), pen.accent());
+                pen.line_in((14.0, 2.0), (14.0, 13.0), pen.stroke());
+                pen.arrow_head((14.0, 14.0), (14.0, 9.0), pen.stroke());
             } else {
-                pen.line_in((14.0, 14.0), (14.0, 3.0), pen.accent());
-                pen.arrow_head((14.0, 2.0), (14.0, 7.0), pen.accent());
+                pen.line_in((14.0, 14.0), (14.0, 3.0), pen.stroke());
+                pen.arrow_head((14.0, 2.0), (14.0, 7.0), pen.stroke());
             }
             if key == "exportselected" {
                 pen.dot(6.0, 15.0);
@@ -118,8 +118,8 @@ pub(super) fn views_2(pen: &Pen<'_>, key: &str) -> bool {
         "namedview" | "undoview" | "redoview" => {
             pen.camera();
             match key {
-                "undoview" => pen.arrow_head((3.0, 4.0), (8.0, 4.0), pen.accent()),
-                "redoview" => pen.arrow_head((19.0, 4.0), (14.0, 4.0), pen.accent()),
+                "undoview" => pen.arrow_head((3.0, 4.0), (8.0, 4.0), pen.stroke()),
+                "redoview" => pen.arrow_head((19.0, 4.0), (14.0, 4.0), pen.stroke()),
                 _ => pen.dot(9.0, 12.5),
             }
         }
@@ -127,7 +127,7 @@ pub(super) fn views_2(pen: &Pen<'_>, key: &str) -> bool {
             pen.rect(3.0, 3.0, 16.0, 16.0);
             pen.filled(
                 &[(3.0, 3.0), (19.0, 3.0), (3.0, 19.0)],
-                theme::ACCENT.gamma_multiply(0.6),
+                pen.ink.gamma_multiply(0.6),
             );
         }
         // Two styles, one over the other, the front one half lit: the Style panel.
@@ -136,7 +136,7 @@ pub(super) fn views_2(pen: &Pen<'_>, key: &str) -> bool {
             pen.rect(7.0, 3.0, 12.0, 12.0);
             pen.filled(
                 &[(7.0, 3.0), (19.0, 3.0), (7.0, 15.0)],
-                theme::ACCENT.gamma_multiply(0.6),
+                pen.ink.gamma_multiply(0.6),
             );
         }
         "plan" => {

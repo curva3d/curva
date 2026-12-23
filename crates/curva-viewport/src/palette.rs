@@ -40,23 +40,24 @@ pub(crate) const fn hex(rgb: u32) -> [f32; 3] {
 }
 
 impl Palette {
-    /// The dark theme: faint light lines over `#262624`, as Serpentine3D draws its grid.
+    /// The dark theme: faint light lines over `#525459`, the middle of the grey the view
+    /// shades through (spec `ui-frame.md` §3).
     pub const DARK: Self = Self {
-        background: hex(0x26_2624),
-        minor: over(hex(0x26_2624), [1.0; 3], 0.05),
-        major: over(hex(0x26_2624), [1.0; 3], 0.11),
-        x_axis: over(hex(0x26_2624), [0.86, 0.33, 0.30], 0.6),
-        y_axis: over(hex(0x26_2624), [0.38, 0.78, 0.42], 0.6),
+        background: hex(0x52_5459),
+        minor: over(hex(0x52_5459), [1.0; 3], 0.09),
+        major: over(hex(0x52_5459), [1.0; 3], 0.16),
+        x_axis: over(hex(0x52_5459), [0.86, 0.33, 0.30], 0.6),
+        y_axis: over(hex(0x52_5459), [0.38, 0.78, 0.42], 0.6),
         ink: crate::STANDARD_INK,
     };
 
-    /// The light theme: faint dark lines over `#f5f4ef`, and dark curves.
+    /// The light theme: faint dark lines over `#f1f3f5`, and dark curves.
     pub const LIGHT: Self = Self {
-        background: hex(0xf5_f4ef),
-        minor: over(hex(0xf5_f4ef), [0.0; 3], 0.07),
-        major: over(hex(0xf5_f4ef), [0.0; 3], 0.15),
-        x_axis: over(hex(0xf5_f4ef), [0.80, 0.25, 0.22], 0.6),
-        y_axis: over(hex(0xf5_f4ef), [0.25, 0.62, 0.30], 0.6),
+        background: hex(0xf1_f3f5),
+        minor: over(hex(0xf1_f3f5), [0.0; 3], 0.07),
+        major: over(hex(0xf1_f3f5), [0.0; 3], 0.15),
+        x_axis: over(hex(0xf1_f3f5), [0.80, 0.25, 0.22], 0.6),
+        y_axis: over(hex(0xf1_f3f5), [0.25, 0.62, 0.30], 0.6),
         ink: hex(0x1f_1e1d),
     };
 }

@@ -1,6 +1,6 @@
 //! The glow that marks the panel a dragged panel would merge into (owner, 18 November 2026), and,
 //! pulsing, the edge the pointer is about to resize (owner, 22 November 2026): in
-//! the accent, along the inside of the panel's rounded edge, so it follows its corners and never
+//! the text colour, along the inside of the panel's rounded edge, so it follows its corners and never
 //! spills past them, strongest at the part of the edge nearest the mouse and fading with
 //! distance from it.
 
@@ -114,12 +114,12 @@ pub(crate) fn resize_glow(
 fn glow_at(rect: egui::Rect, radius: f32, pointer: egui::Pos2, power: f32) -> egui::Shape {
     let points = outline(rect, radius);
     let mut mesh = egui::Mesh::default();
-    let accent = theme::ACCENT;
+    let light = super::colours::text();
     // Three rings of points: the edge, just inside the line, and where the glow has faded.
     for &(at, out) in &points {
         let s = strength(at, pointer) * power;
-        mesh.colored_vertex(at, accent.gamma_multiply(s));
-        mesh.colored_vertex(at - out * LINE, accent.gamma_multiply(0.6 * s));
+        mesh.colored_vertex(at, light.gamma_multiply(s));
+        mesh.colored_vertex(at - out * LINE, light.gamma_multiply(0.6 * s));
         mesh.colored_vertex(at - out * DEPTH, egui::Color32::TRANSPARENT);
     }
     let count = points.len() as u32;
