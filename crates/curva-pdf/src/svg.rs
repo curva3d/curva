@@ -108,6 +108,7 @@ pub fn write_svg(page: &Page) -> String {
             Mark::Fill {
                 contours,
                 colour: c,
+                rule,
                 ..
             } => {
                 let outlines: Vec<(&[[f64; 2]], bool)> =
@@ -116,9 +117,13 @@ pub fn write_svg(page: &Page) -> String {
                 if data.is_empty() {
                     continue;
                 }
+                let fill_rule = match rule {
+                    curva_document::drawing::FillRule::EvenOdd => "evenodd",
+                    curva_document::drawing::FillRule::NonZero => "nonzero",
+                };
                 let _ = writeln!(
                     svg,
-                    r#"<path d="{data}" fill="{}" fill-rule="evenodd" stroke="none"/>"#,
+                    r#"<path d="{data}" fill="{}" fill-rule="{fill_rule}" stroke="none"/>"#,
                     colour(*c)
                 );
             }
@@ -161,6 +166,7 @@ mod tests {
                     ],
                     colour: [0.0, 0.5, 1.0],
                     source: None,
+                    rule: curva_document::drawing::FillRule::EvenOdd,
                 },
             ],
         }

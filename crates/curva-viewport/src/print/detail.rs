@@ -498,6 +498,7 @@ fn fill_marks(
                     contours: contours.clone(),
                     colour: colour_mode.ink(*colour),
                     source: Some(section.object),
+                    rule: curva_document::drawing::FillRule::EvenOdd,
                 });
             }
         }

@@ -24,7 +24,7 @@ pub enum Mark {
         /// drawn from no object. Writers ignore it (spec `live-plans.md` §5).
         source: Option<u64>,
     },
-    /// A filled shape: closed outlines, inside even–odd so inner outlines are holes.
+    /// A filled shape: closed outlines, filled by its `rule`.
     Fill {
         /// The outlines, in millimetres.
         contours: Vec<Vec<[f64; 2]>>,
@@ -32,7 +32,20 @@ pub enum Mark {
         colour: Colour,
         /// The object it was drawn from, as for a line.
         source: Option<u64>,
+        /// How the outlines fill: even–odd, so inner outlines are holes, unless it says otherwise.
+        rule: FillRule,
     },
+}
+
+/// How a filled shape's outlines decide what is inside. Even–odd (the default) makes overlaps holes;
+/// non-zero fills an overlap once, so pieces that overlap, such as shadows, do not darken.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum FillRule {
+    /// A point is inside when a line from it crosses an odd number of outlines.
+    #[default]
+    EvenOdd,
+    /// A point is inside when its outlines wind round it a non-zero number of times.
+    NonZero,
 }
 
 /// PDF points in a millimetre (1/72 inch over 25.4 mm).

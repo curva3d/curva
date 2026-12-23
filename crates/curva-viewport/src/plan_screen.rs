@@ -147,10 +147,15 @@ pub fn page_faces(marks: &[Mark], to_screen: &dyn Fn([f64; 2]) -> [f32; 3]) -> V
             contours,
             colour,
             source,
+            rule,
             ..
         } = mark
         else {
             continue;
+        };
+        let options = match rule {
+            curva_document::drawing::FillRule::EvenOdd => FillOptions::even_odd(),
+            curva_document::drawing::FillRule::NonZero => FillOptions::non_zero(),
         };
         let mut path = Path::builder();
         let mut any = false;
@@ -170,7 +175,7 @@ pub fn page_faces(marks: &[Mark], to_screen: &dyn Fn([f64; 2]) -> [f32; 3]) -> V
         let mut buffers: VertexBuffers<[f32; 2], u32> = VertexBuffers::new();
         let filled = FillTessellator::new().tessellate_path(
             &path,
-            &FillOptions::even_odd(),
+            &options,
             &mut BuffersBuilder::new(&mut buffers, |vertex: FillVertex| {
                 vertex.position().to_array()
             }),
@@ -311,6 +316,7 @@ mod tests {
             contours: vec![vec![[0.0, 0.0], [1.0, 0.0], [1.0, 1.0]]],
             colour: [0.5; 3],
             source: None,
+            rule: curva_document::drawing::FillRule::EvenOdd,
         }];
         assert!(page_vertices(&marks, &flat).is_empty());
     }
@@ -328,6 +334,7 @@ mod face_tests {
             contours: vec![outer, hole],
             colour: [0.5; 3],
             source: None,
+            rule: curva_document::drawing::FillRule::EvenOdd,
         }];
         let faces = page_faces(&marks, &|p| [p[0] as f32, p[1] as f32, 0.0]);
         let area: f64 = faces
