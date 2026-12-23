@@ -8,7 +8,7 @@ use crate::annotation::{Annotation, Column, TextAlign};
 use crate::opo::{BOUNDARY, OpoObject, PATH};
 use crate::quantities::{member_volume_m3, sloped_area_m2, wall_figures};
 use crate::spaces::{
-    HEIGHT_KEY, LEVEL_KEY, NAME_KEY, OUTLINE_KEY, area, m2_text, metres, square_metres,
+    HEIGHT_KEY, LEVEL_KEY, NAME_KEY, NUMBER_KEY, OUTLINE_KEY, area, m2_text, metres, square_metres,
 };
 use crate::{Document, Shape};
 use curva_kernel::{Point, font_bytes};
@@ -213,6 +213,7 @@ pub fn opening_rows(
 
 /// What a space's label keeps, as the cells of its row need it.
 struct Space<'a> {
+    number: &'a str,
     name: &'a str,
     level: &'a str,
     height: &'a str,
@@ -222,6 +223,7 @@ struct Space<'a> {
 /// One cell of a space's row: its value for a column.
 fn space_cell(space: &Space<'_>, per_unit: f64, key: &str) -> String {
     match key {
+        "number" => space.number.to_owned(),
         "name" => space.name.to_owned(),
         "level" => space.level.to_owned(),
         "area" => m2_text(square_metres(area(&space.outline), per_unit))
@@ -258,6 +260,7 @@ pub fn space_rows(doc: &Document, fields: &[&Field], view: &View<'_>) -> Vec<Row
                 .and_then(|curve| curve.sample().ok())?;
             let text = |key: &str| object.user_text.get(key).map_or("", String::as_str);
             let space = Space {
+                number: text(NUMBER_KEY),
                 name: text(NAME_KEY),
                 level: text(LEVEL_KEY),
                 height: text(HEIGHT_KEY),

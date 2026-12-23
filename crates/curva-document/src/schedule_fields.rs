@@ -59,9 +59,14 @@ pub const OPENING_FIELDS: [Field; 7] = [
     },
 ];
 
-/// The columns a space schedule can show, in their usual order. A space has no number yet, so none
-/// is offered.
-pub const SPACE_FIELDS: [Field; 5] = [
+/// The columns a space schedule can show, in their usual order. The number is the space's, unique
+/// on its level.
+pub const SPACE_FIELDS: [Field; 6] = [
+    Field {
+        key: "number",
+        title: "Number",
+        align: TextAlign::Left,
+    },
     Field {
         key: "name",
         title: "Name",

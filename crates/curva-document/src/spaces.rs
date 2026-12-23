@@ -16,6 +16,8 @@ pub const NAME_KEY: &str = ".curva.va.space.name";
 pub const HEIGHT_KEY: &str = ".curva.va.space.height";
 /// The user text key a space's label keeps the name of the level it was made on under.
 pub const LEVEL_KEY: &str = ".curva.va.space.level";
+/// The user text key a space's label keeps its number under: the number is unique on its level.
+pub const NUMBER_KEY: &str = ".curva.va.space.number";
 /// The user text key that marks a table of spaces, whose lines follow the spaces.
 pub const TABLE_KEY: &str = ".curva.va.table";
 /// The user text key a table keeps the kinds of opening or member it counts under: `Label=type`
@@ -130,7 +132,12 @@ impl Document {
                 .get(NAME_KEY)
                 .cloned()
                 .unwrap_or_default();
-            let content = words(&name, &points, per_unit);
+            let number = self.state.objects[index]
+                .user_text
+                .get(NUMBER_KEY)
+                .cloned()
+                .unwrap_or_default();
+            let content = words(&label_name(&number, &name), &points, per_unit);
             let origin = centre(&points);
             if content == text.content && origin == text.origin {
                 continue;
@@ -713,5 +720,32 @@ mod table_column_tests {
         let columns = table_columns(ROWS, None, 2.0);
         assert_eq!(columns[0].align, TextAlign::Left);
         assert_eq!(columns[1].align, TextAlign::Right);
+    }
+}
+
+/// The smallest number from 1 that no space on `level` has, nor any in `also` (the numbers given
+/// earlier in the same command).
+#[must_use]
+pub fn next_free_number(doc: &Document, level: &str, also: &[u32]) -> u32 {
+    let taken: Vec<u32> = doc
+        .state()
+        .objects
+        .iter()
+        .filter(|o| o.user_text.get(LEVEL_KEY).map(String::as_str) == Some(level))
+        .filter_map(|o| o.user_text.get(NUMBER_KEY)?.parse().ok())
+        .collect();
+    (1..)
+        .find(|n| !taken.contains(n) && !also.contains(n))
+        .unwrap_or(1)
+}
+
+/// A space's name as its label shows it: its number, then its name, or the name alone when it has
+/// no number.
+#[must_use]
+pub fn label_name(number: &str, name: &str) -> String {
+    if number.is_empty() {
+        name.to_owned()
+    } else {
+        format!("{number} {name}")
     }
 }

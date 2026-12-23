@@ -1,7 +1,9 @@
 //! Spaces for the IFC export: each space's floor outline, height, name and net floor area, and the
 //! level it is on. A space is a label with the id of its outline and its words as user text.
 
-use curva_document::spaces::{HEIGHT_KEY, LEVEL_KEY, NAME_KEY, OUTLINE_KEY, area, square_metres};
+use curva_document::spaces::{
+    HEIGHT_KEY, LEVEL_KEY, NAME_KEY, NUMBER_KEY, OUTLINE_KEY, area, square_metres,
+};
 use curva_document::{Document, Object, Shape};
 use curva_ifc::Space;
 
@@ -37,6 +39,12 @@ pub(crate) fn space_of(
         .filter(|n| !n.is_empty())
         .cloned()
         .unwrap_or_else(|| "Space".into());
+    let number = label
+        .user_text
+        .get(NUMBER_KEY)
+        .filter(|n| !n.is_empty())
+        .cloned()
+        .unwrap_or_else(|| name.clone());
     let level_name = label.user_text.get(LEVEL_KEY).cloned().unwrap_or_default();
     let level = doc
         .state()
@@ -53,6 +61,7 @@ pub(crate) fn space_of(
     Ok((
         level,
         Space {
+            number,
             name,
             outline,
             height: height_units * unit_mm,

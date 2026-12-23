@@ -11,7 +11,10 @@ use crate::commands::arguments::objects;
 use crate::recipe::{Context, Edit, Made, OptionDef, Recipe, StepDef};
 use curva_document::Shape;
 use curva_document::annotation::{Annotation, Hatch as Fill, Text, TextAlign};
-use curva_document::spaces::{HEIGHT_KEY, LEVEL_KEY, NAME_KEY, OUTLINE_KEY, centre, words};
+use curva_document::spaces::{
+    HEIGHT_KEY, LEVEL_KEY, NAME_KEY, NUMBER_KEY, OUTLINE_KEY, centre, label_name, next_free_number,
+    words,
+};
 use curva_kernel::Curve;
 
 const NAME_OPTION: &str = "Name";
@@ -60,6 +63,7 @@ impl Recipe for Space {
         let per_unit = cx.doc.state().unit.millimetres();
         let mut made = Made::default();
         let mut links = Vec::new();
+        let mut numbers: Vec<u32> = Vec::new();
         for &id in objects(cx, 0) {
             let outline = cx
                 .doc
@@ -72,11 +76,13 @@ impl Recipe for Space {
             let Some(outline) = outline else {
                 return Err(Message::new("error.space.closed"));
             };
+            let number = next_free_number(cx.doc, &level, &numbers);
+            numbers.push(number);
             let text = Text {
                 columns: Vec::new(),
                 heading_rows: 0,
                 total_rows: 0,
-                content: words(&name, &outline, per_unit),
+                content: words(&label_name(&number.to_string(), &name), &outline, per_unit),
                 origin: centre(&outline),
                 x,
                 y,
@@ -90,6 +96,7 @@ impl Recipe for Space {
                 vec![
                     (OUTLINE_KEY.to_owned(), id.to_string()),
                     (NAME_KEY.to_owned(), name.clone()),
+                    (NUMBER_KEY.to_owned(), number.to_string()),
                     (HEIGHT_KEY.to_owned(), height.to_string()),
                     (LEVEL_KEY.to_owned(), level.clone()),
                 ],

@@ -9,7 +9,9 @@ use crate::{Ids, axis3, local_placement, product_shape, relate};
 /// A space to write.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Space {
-    /// Its name.
+    /// Its number on its level, written as its IFC name; its name when it has none.
+    pub number: String,
+    /// Its name, written as its IFC long name.
     pub name: String,
     /// Its floor outline in plan, in millimetres, measured from its storey, in order.
     pub outline: Vec<[f64; 2]>,
@@ -56,7 +58,7 @@ fn write_space(
         &[
             Arg::Text(guid),
             Arg::Nil,
-            Arg::Text(space.name.clone()),
+            Arg::Text(space.number.clone()),
             Arg::Nil,
             Arg::Nil,
             Arg::Ref(placement),
@@ -127,6 +129,7 @@ mod tests {
 
     fn room() -> Space {
         Space {
+            number: "3".into(),
             name: "Kitchen".into(),
             outline: vec![[0.0, 0.0], [4000.0, 0.0], [4000.0, 3000.0], [0.0, 3000.0]],
             height: 2700.0,
@@ -160,6 +163,7 @@ mod tests {
         let text = written(vec![room()]);
         let spaces = lines_of(&text, "IFCSPACE");
         assert_eq!(spaces.len(), 1, "{text}");
+        assert!(spaces[0].contains("'3'"), "{text}");
         assert!(spaces[0].contains("'Kitchen'"), "{text}");
         assert!(spaces[0].contains(",.ELEMENT.);"), "{text}");
         assert_eq!(lines_of(&text, "IFCARBITRARYCLOSEDPROFILEDEF").len(), 1);
