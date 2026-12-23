@@ -98,6 +98,18 @@ pub(crate) fn open_link(url: &str) {
     let _ = result;
 }
 
+/// Opens a folder in the system's file manager.
+pub(crate) fn open_folder(folder: &std::path::Path) {
+    let program = if cfg!(target_os = "windows") {
+        "explorer"
+    } else if cfg!(target_os = "macos") {
+        "open"
+    } else {
+        "xdg-open"
+    };
+    let _ = std::process::Command::new(program).arg(folder).spawn();
+}
+
 impl Curva {
     /// What happens once Curva has opened: the model given on the command line opens, the check
     /// for updates starts in the background, and the command bar says what an update brought and
@@ -388,11 +400,11 @@ mod tests {
 
     #[test]
     fn only_files_a_format_opens_start_the_program_with_the_model() {
-        assert!(crate::opens_at_start("model.curva"));
-        assert!(crate::opens_at_start("model.3DM"));
-        assert!(crate::opens_at_start("plan.dwg"));
-        assert!(!crate::opens_at_start("picture.png"));
-        assert!(!crate::opens_at_start("--open"));
+        assert!(crate::arguments::opens_at_start("model.curva"));
+        assert!(crate::arguments::opens_at_start("model.3DM"));
+        assert!(crate::arguments::opens_at_start("plan.dwg"));
+        assert!(!crate::arguments::opens_at_start("picture.png"));
+        assert!(!crate::arguments::opens_at_start("--open"));
     }
 
     use super::*;

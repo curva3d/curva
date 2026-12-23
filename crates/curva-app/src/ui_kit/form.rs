@@ -2,11 +2,8 @@
 //! with a More switch for their less used settings, sliders, colour wells and list rows with a
 //! small swatch, as the Style panel uses them.
 
-use super::{CONTROL_RADIUS, ITEM_GAP, ROW, colours};
+use super::{CONTROL_RADIUS, ITEM_GAP, LABEL_WIDTH, ROW, colours};
 use eframe::egui;
-
-/// How wide a form's labels are, so the controls line up.
-pub(crate) const LABEL_WIDTH: f32 = 120.0;
 
 /// One row of a form: `label` in the label column, then what `add` puts beside it.
 pub(crate) fn form_row<R>(
@@ -141,4 +138,8 @@ fn decimals(step: f32) -> usize {
         s if s >= 0.1 => 1,
         _ => 2,
     }
+}
+/// A field of one line to type in, its words in the middle of its height.
+pub(crate) fn field(text: &mut dyn egui::TextBuffer) -> egui::TextEdit<'_> {
+    egui::TextEdit::singleline(text).align(egui::Align2::LEFT_CENTER)
 }

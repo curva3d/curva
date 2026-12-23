@@ -80,6 +80,7 @@ impl Recipe for BoxSolid {
         OptionDef::mode(box_ways::CUBE),
         OptionDef::mode(box_ways::THREE_POINT),
         OptionDef::mode(box_ways::VERTICAL),
+        OptionDef::mode(box_ways::EDGE_MIDPOINT),
         OptionDef::toggle(BOTH_SIDES, false),
     ];
 
@@ -92,6 +93,7 @@ impl Recipe for BoxSolid {
             box_ways::DIAGONAL,
             box_ways::THREE_POINT,
             box_ways::VERTICAL,
+            box_ways::EDGE_MIDPOINT,
         ])];
         if let Some(first) = cx.values.first().and_then(Value::point) {
             // The other corner, or a typed length, as in Rhino ("Other corner of base or length").
@@ -349,5 +351,26 @@ mod tests {
                 "{typed:?}: {found:?}"
             );
         }
+    }
+
+    #[test]
+    fn edge_midpoint_centres_the_first_edge_on_its_midpoint() {
+        let mut doc = Document::default();
+        // the midpoint of the first edge, an end of it, and a point on the opposite side: the
+        // edge runs from 0 to 10 along X, its depth is 4, and the height 3
+        run(
+            &mut doc,
+            &["box", "edgemidpoint", "5,0,0", "10,0,0", "5,4,0", "3"],
+        );
+        let (low, high) = bounds(&doc);
+        assert!(
+            close(low[0], 0.0) && close(high[0], 10.0),
+            "{low:?} {high:?}"
+        );
+        assert!(
+            close(low[1], 0.0) && close(high[1], 4.0),
+            "{low:?} {high:?}"
+        );
+        assert!(close(high[2] - low[2], 3.0));
     }
 }

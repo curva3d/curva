@@ -611,7 +611,98 @@ pub fn export(
     only: Option<&[u64]>,
     format: Format,
 ) -> Result<(Vec<u8>, Report), String> {
-    let mut cad = CadDocument::with_version(DxfVersion::AC1015);
+    export_as(doc, only, format, DwgVersion::default())
+}
+
+/// The version a `.dwg` is written as, the versions Rhino 8 writes (AutoCAD's names in brackets).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum DwgVersion {
+    /// AutoCAD 2000 (AC1015). Curva's default.
+    #[default]
+    Acad2000,
+    /// AutoCAD 2004 (AC1018).
+    Acad2004,
+    /// AutoCAD 2007 (AC1021).
+    Acad2007,
+    /// AutoCAD 2010 (AC1024).
+    Acad2010,
+    /// AutoCAD 2013 (AC1027).
+    Acad2013,
+    /// AutoCAD 2018 (AC1032).
+    Acad2018,
+}
+
+impl DwgVersion {
+    /// Every version, oldest first, in the order a dialog lists them.
+    pub const ALL: [Self; 6] = [
+        Self::Acad2000,
+        Self::Acad2004,
+        Self::Acad2007,
+        Self::Acad2010,
+        Self::Acad2013,
+        Self::Acad2018,
+    ];
+
+    /// The year a version is named by in a dialog, such as `2000`.
+    #[must_use]
+    pub fn year(self) -> &'static str {
+        match self {
+            Self::Acad2000 => "2000",
+            Self::Acad2004 => "2004",
+            Self::Acad2007 => "2007",
+            Self::Acad2010 => "2010",
+            Self::Acad2013 => "2013",
+            Self::Acad2018 => "2018",
+        }
+    }
+
+    /// The version a year names, as [`Self::year`] gives it.
+    #[must_use]
+    pub fn from_year(year: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|v| v.year() == year)
+    }
+
+    /// The version at a position in [`Self::ALL`], as a remembered number keeps it.
+    #[must_use]
+    pub fn from_index(index: f64) -> Option<Self> {
+        let index = index as usize;
+        Self::ALL.get(index).copied()
+    }
+
+    /// The version's position in [`Self::ALL`], as the remembered number keeps it.
+    #[must_use]
+    pub fn index(self) -> f64 {
+        Self::ALL.iter().position(|v| *v == self).unwrap_or(0) as f64
+    }
+
+    fn drawing_version(self) -> DxfVersion {
+        match self {
+            Self::Acad2000 => DxfVersion::AC1015,
+            Self::Acad2004 => DxfVersion::AC1018,
+            Self::Acad2007 => DxfVersion::AC1021,
+            Self::Acad2010 => DxfVersion::AC1024,
+            Self::Acad2013 => DxfVersion::AC1027,
+            Self::Acad2018 => DxfVersion::AC1032,
+        }
+    }
+}
+
+/// The same as `export`, with a `.dwg` written as `version`. DXF text is always AutoCAD 2000.
+///
+/// # Errors
+///
+/// When the file cannot be written.
+pub fn export_as(
+    doc: &Document,
+    only: Option<&[u64]>,
+    format: Format,
+    version: DwgVersion,
+) -> Result<(Vec<u8>, Report), String> {
+    let drawing = match format {
+        Format::Dxf => DxfVersion::AC1015,
+        Format::Dwg => version.drawing_version(),
+    };
+    let mut cad = CadDocument::with_version(drawing);
     cad.header.insertion_units = unit_code(doc.state().unit);
     let mut writer = Writer {
         cad,
@@ -670,4 +761,33 @@ pub fn export(
     }
     .map_err(|e| e.to_string())?;
     Ok((bytes, writer.report))
+}
+
+#[cfg(test)]
+mod version_tests {
+    use super::*;
+    use crate::read;
+    use curva_document::Document;
+    use curva_kernel::Curve;
+
+    /// Every version Curva offers writes a drawing Curva reads back with the same curves.
+    #[test]
+    fn every_offered_dwg_version_reads_back_the_same_curves() {
+        let mut doc = Document::default();
+        doc.add(Curve::line([0.0; 3], [10.0, 0.0, 0.0]).unwrap());
+        doc.add(Curve::circle([5.0, 5.0, 0.0], 2.0).unwrap());
+        for version in DwgVersion::ALL {
+            let (bytes, _) = export_as(&doc, None, Format::Dwg, version).unwrap();
+            let cad = read(&bytes, Format::Dwg).unwrap();
+            let lines = cad
+                .entities()
+                .filter(|e| matches!(e, EntityType::Line(_)))
+                .count();
+            let circles = cad
+                .entities()
+                .filter(|e| matches!(e, EntityType::Circle(_)))
+                .count();
+            assert_eq!((lines, circles), (1, 1), "{version:?}");
+        }
+    }
 }
