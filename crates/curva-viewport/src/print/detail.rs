@@ -20,8 +20,10 @@ use curva_kernel::{Body, Curve, Point};
 /// The share of a cut's width a line below the cut height prints at.
 const BELOW_WIDTH: f64 = 0.5;
 
+mod cut_edges;
 mod overhead;
 mod plans;
+use cut_edges::{SectionLook, cut_look};
 pub use overhead::plan_overhead;
 use plans::plan_marks;
 pub use plans::{
@@ -245,17 +247,15 @@ fn region_marks(
             Some(joint) => joint(lines),
             None => lines,
         });
+    let look = SectionLook {
+        cuts: pass.cuts,
+        tolerance: state.unit.tolerance(),
+        cut_style,
+        colour_mode,
+    };
     match drawn {
-        Some(lines) => hidden_marks(
-            state,
-            pass.camera,
-            &cut,
-            &lines,
-            placing,
-            colour_mode,
-            marks,
-        ),
-        None => edge_marks(state, &cut, placing, colour_mode, marks),
+        Some(lines) => hidden_marks(state, pass.camera, &cut, &lines, placing, &look, marks),
+        None => edge_marks(state, &cut, placing, &look, marks),
     }
     let placing = Placing {
         project: placing.project,
@@ -407,7 +407,7 @@ fn hidden_marks(
     cut: &Cut,
     drawn: &[DrawnLine],
     placing: &Placing<'_>,
-    colour_mode: PrintColour,
+    look: &SectionLook<'_>,
     marks: &mut Vec<Mark>,
 ) {
     let (forward, right, up) = camera.axes();
@@ -419,6 +419,7 @@ fn hidden_marks(
         up,
         focus: scene_focus(&cut.bodies, &cut.curves, eye, forward),
     };
+    let (mut beyond_marks, mut cut_marks) = (Vec::new(), Vec::new());
     for line in drawn
         .iter()
         .filter(|line| line.visible && cut.draws(line.source))
@@ -429,9 +430,19 @@ fn hidden_marks(
             continue;
         };
         let model: Vec<Point> = samples.into_iter().map(|p| plane.model(p)).collect();
-        let style = style_of(state, object, layer, colour_mode);
-        push_lines(placing.line(&model), object.id, &style, marks);
+        let object_style = style_of(state, object, layer, look.colour_mode);
+        let Some((style, on_cut)) = cut_look(&model, &object_style, look) else {
+            continue;
+        };
+        let out = if on_cut {
+            &mut cut_marks
+        } else {
+            &mut beyond_marks
+        };
+        push_lines(placing.line(&model), object.id, &style, out);
     }
+    marks.extend(beyond_marks);
+    marks.extend(cut_marks);
 }
 
 /// The distance along `forward` to the middle of the scene: the scale `hidden_lines` keeps for a
@@ -466,7 +477,7 @@ fn edge_marks(
     state: &State,
     cut: &Cut,
     placing: &Placing<'_>,
-    colour_mode: PrintColour,
+    look: &SectionLook<'_>,
     marks: &mut Vec<Mark>,
 ) {
     let shapes = cut
@@ -474,15 +485,26 @@ fn edge_marks(
         .iter()
         .map(|body| Shape::Body(body.clone()))
         .chain(cut.curves.iter().map(|curve| Shape::Curve(curve.clone())));
+    let (mut beyond_marks, mut cut_marks) = (Vec::new(), Vec::new());
     for ((shape, &(object, layer)), &drawn) in shapes.zip(&cut.from).zip(&cut.drawn) {
         if !drawn {
             continue;
         }
-        let style = style_of(state, object, layer, colour_mode);
+        let object_style = style_of(state, object, layer, look.colour_mode);
         for points in shape_lines(&shape) {
-            push_lines(placing.line(&points), object.id, &style, marks);
+            let Some((style, on_cut)) = cut_look(&points, &object_style, look) else {
+                continue;
+            };
+            let out = if on_cut {
+                &mut cut_marks
+            } else {
+                &mut beyond_marks
+            };
+            push_lines(placing.line(&points), object.id, &style, out);
         }
     }
+    marks.extend(beyond_marks);
+    marks.extend(cut_marks);
 }
 
 /// The points of a closed outline (`closed`) or of a line, cut at the near plane of a perspective
