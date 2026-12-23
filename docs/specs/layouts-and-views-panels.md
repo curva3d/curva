@@ -68,7 +68,7 @@ Buttons and right-click menu:
 | Rename, Delete | Delete asks only when the view is placed on a layout, and says which |
 | Lock | A locked view cannot be orbited, panned or zoomed by accident |
 | Place on layout | Puts it on the open layout at its scale; or drag the row onto a layout |
-| Update | For a plan or section waiting for an update (`live-plans.md` §3) |
+| Update | Left out for now. A drawing that waits for the model updates by itself (`live-plans.md` §3; check/live-plans-main shows an "updating" line after 300 ms). Add a control only once live plans are in main |
 | Folder | New folder, move to folder, drag between folders |
 
 ### 2.2a Annotation in a view (decided 22 Dec 2026)
@@ -158,7 +158,7 @@ layouts. It gains:
    delivered ("Planning set 1:100", "Working 1:50"), not by storey. It replaces the separate
    Viewpoints tab:
    - **Clone folders:** one set-up view (layers, scale, style) and a choice of levels; the folder
-     makes one view per level and adds or removes them as levels change. A 60-storey building
+     makes one view per level and adds them as levels change. A copy of a removed level waits: the folder's control says how many there are, by name, and removes them when asked (copies a sheet shows stay unless ticked). Removing is one undo step. A 60-storey building
      then needs one set-up view per set, not 60.
    - **Group by:** folders (the default), level, or kind, switching how the same views are shown.
    - **Search** at the top, narrowing to matching views and opening their folders.

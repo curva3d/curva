@@ -168,6 +168,63 @@ impl Document {
         self.delete_view_folder(&clones.folder);
     }
 
+    /// The copies in the folder `name` whose level is gone: each view, its name (which carries its
+    /// level's name), and whether a sheet shows it. A copy is stale when its level no longer exists.
+    #[must_use]
+    pub fn stale_clone_views(&self, name: &str) -> Vec<(u64, String, bool)> {
+        let Some(clones) = self.clone_folder(name) else {
+            return Vec::new();
+        };
+        clones
+            .views
+            .iter()
+            .filter(|(level, _)| !self.level_exists(**level))
+            .filter_map(|(_, view)| {
+                let saved = self.view_by_id(*view)?;
+                let placed = !self.sheets_using_view(*view).is_empty();
+                Some((*view, saved.name.clone(), placed))
+            })
+            .collect()
+    }
+
+    /// Takes out the stale copies of the folder `name`. A copy a sheet shows stays unless
+    /// `on_sheets` is set. Returns how many went.
+    pub fn remove_stale_clone_views(&mut self, name: &str, on_sheets: bool) -> usize {
+        let Some(place) = self
+            .view_extras
+            .clone_folders
+            .iter()
+            .position(|clones| clones.folder.eq_ignore_ascii_case(name))
+        else {
+            return 0;
+        };
+        let stale: Vec<(u64, u64)> = self.view_extras.clone_folders[place]
+            .views
+            .iter()
+            .filter(|(level, _)| !self.level_exists(**level))
+            .map(|(level, view)| (*level, *view))
+            .collect();
+        let mut removed = 0;
+        for (level, view) in stale {
+            if !on_sheets && !self.sheets_using_view(view).is_empty() {
+                continue;
+            }
+            self.delete_view_by_id(view);
+            self.view_extras.clone_folders[place].views.remove(&level);
+            removed += 1;
+        }
+        removed
+    }
+
+    /// Whether a level with this id is in the model.
+    fn level_exists(&self, id: u64) -> bool {
+        self.state
+            .levels
+            .highest_first()
+            .iter()
+            .any(|level| level.id == id)
+    }
+
     /// The names of the views a change of `levels` would take out of the folder `name` that sit on
     /// sheets. The change asks before it removes them.
     #[must_use]
@@ -308,27 +365,25 @@ impl Document {
                 changed |= self.follow_sheet(setup, &clones.folder, *level, id, was.as_deref());
             }
         }
-        changed |= self.put_away_gone(&clones, levels, &mut views, &mut put_away);
+        changed |= self.put_away_gone(&clones, &mut views, &mut put_away);
         let kept = &mut self.view_extras.clone_folders[place];
         (kept.views, kept.put_away) = (views, put_away);
         kept.sheets = level_sheets;
         changed
     }
 
-    /// Takes away the views of levels that are gone or left out, unless a sheet shows them, and
-    /// keeps each one for an undo. Returns whether any was taken away.
+    /// Takes away the views of levels left out, unless a sheet shows them, and keeps each one for
+    /// an undo. A copy of a deleted level stays until it is removed (`remove_stale_clone_views`).
+    /// Returns whether any was taken away.
     fn put_away_gone(
         &mut self,
         clones: &CloneFolder,
-        levels: &[(u64, String, f64)],
         views: &mut BTreeMap<u64, u64>,
         put_away: &mut BTreeMap<u64, SavedView>,
     ) -> bool {
         let gone: Vec<(u64, u64)> = views
             .iter()
-            .filter(|(level, _)| {
-                clones.left_out.contains(level) || !levels.iter().any(|(id, ..)| id == *level)
-            })
+            .filter(|(level, _)| clones.left_out.contains(level))
             .map(|(level, view)| (*level, *view))
             .collect();
         let mut changed = false;
@@ -404,6 +459,42 @@ mod tests {
     }
 
     #[test]
+    fn a_stale_copy_lists_by_its_name_and_is_removed_only_when_asked() {
+        let (mut doc, from, [ground, first]) = two_levels();
+        doc.add_clone_folder("Area plans", from, &[ground, first])
+            .unwrap();
+        doc.remove_level(ground);
+        let stale = doc.stale_clone_views("Area plans");
+        assert_eq!(stale.len(), 1);
+        assert_eq!(stale[0].1, "Area plans, Ground floor");
+        assert!(!stale[0].2, "no sheet shows it");
+        assert_eq!(doc.remove_stale_clone_views("Area plans", false), 1);
+        assert!(doc.stale_clone_views("Area plans").is_empty());
+        assert!(
+            doc.saved_view("Area plans, Level 1").is_some(),
+            "a live copy stays"
+        );
+    }
+
+    #[test]
+    fn a_stale_copy_on_a_sheet_stays_unless_asked_to_go() {
+        let (mut doc, from, [ground, first]) = two_levels();
+        doc.add_clone_folder("Area plans", from, &[ground, first])
+            .unwrap();
+        let view = doc.saved_view("Area plans, Level 1").unwrap().id;
+        let paper = crate::layouts::PaperUnit::Millimetres;
+        let sheet = doc.add_layout_sized("A-101".to_owned(), [297.0, 210.0], paper);
+        doc.place_view_in_free_space(view, sheet, None, None)
+            .unwrap();
+        doc.remove_level(first);
+        assert!(doc.stale_clone_views("Area plans")[0].2, "a sheet shows it");
+        assert_eq!(doc.remove_stale_clone_views("Area plans", false), 0);
+        assert!(doc.view_by_id(view).is_some());
+        assert_eq!(doc.remove_stale_clone_views("Area plans", true), 1);
+        assert!(doc.view_by_id(view).is_none());
+    }
+
+    #[test]
     fn a_clone_folder_makes_one_view_for_each_level_and_follows_them() {
         let (mut doc, from, [ground, first]) = two_levels();
         doc.add_clone_folder("Area plans", from, &[ground, first])
@@ -421,9 +512,13 @@ mod tests {
         doc.rename_level(first, "First floor");
         doc.remove_level(ground);
         assert!(!doc.follow_levels(), "each change was followed at once");
+        let now = names(&doc, "Area plans");
+        assert!(now.contains(&"Area plans, First floor".to_owned()));
+        assert!(now.contains(&"Area plans, Roof".to_owned()));
         assert_eq!(
-            names(&doc, "Area plans"),
-            ["Area plans, First floor", "Area plans, Roof"]
+            doc.stale_clone_views("Area plans").len(),
+            1,
+            "the deleted level's copy waits"
         );
     }
 
@@ -459,6 +554,11 @@ mod tests {
         assert_eq!(doc.details_on(sheet).len(), 1);
         doc.delete_layout(sheet);
         doc.follow_levels();
+        assert!(
+            doc.view_by_id(view).is_some(),
+            "a stale copy waits until it is removed"
+        );
+        assert_eq!(doc.remove_stale_clone_views("Area plans", false), 1);
         assert!(doc.view_by_id(view).is_none());
     }
 
@@ -479,20 +579,21 @@ mod tests {
     }
 
     #[test]
-    fn undoing_a_deleted_level_brings_back_the_same_view_where_it_was() {
+    fn a_deleted_levels_copy_waits_until_it_is_removed() {
         let (mut doc, from, [ground, first]) = two_levels();
         doc.add_clone_folder("Plans", from, &[ground, first])
             .unwrap();
         let mut panned = doc.saved_view("Plans, Level 1").unwrap().clone();
         panned.target = [70.0, 80.0, 3000.0];
         doc.save_view(panned.clone());
-        let before = doc.state().clone();
         assert!(doc.remove_level(first));
-        doc.record_change(before);
+        assert_eq!(
+            doc.saved_view("Plans, Level 1"),
+            Some(&panned),
+            "kept until asked"
+        );
+        assert_eq!(doc.remove_stale_clone_views("Plans", false), 1);
         assert!(doc.saved_view("Plans, Level 1").is_none());
-        assert!(doc.undo());
-        assert_eq!(doc.saved_view("Plans, Level 1"), Some(&panned));
-        assert_eq!(doc.viewpoint_of(panned.id), Some(&Viewpoint::Level(first)));
     }
 
     #[test]

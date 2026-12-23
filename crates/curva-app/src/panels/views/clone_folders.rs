@@ -48,6 +48,49 @@ impl Curva {
             }
         }
         self.each_on_sheet_controls(ui, &folder);
+        self.stale_clone_controls(ui);
+    }
+
+    /// The copies of removed levels, in each clone folder that has any: how many, their names, and
+    /// a control to remove them. Nothing goes until it is asked; a copy on a sheet stays unless its
+    /// tick is set. Removing is one undo step.
+    fn stale_clone_controls(&mut self, ui: &mut egui::Ui) {
+        let folders: Vec<String> = self
+            .doc
+            .clone_folders()
+            .iter()
+            .map(|clones| clones.folder.clone())
+            .collect();
+        for folder in folders {
+            let stale = self.doc.stale_clone_views(&folder);
+            if stale.is_empty() {
+                continue;
+            }
+            let names = stale
+                .iter()
+                .map(|(_, name, _)| name.clone())
+                .collect::<Vec<_>>()
+                .join(", ");
+            let count = stale.len().to_string();
+            ui.label(self.text.render(&Message::with(
+                "ui.views.stale_count",
+                vec![count, folder.clone(), names],
+            )));
+            let id = ui
+                .scope_id()
+                .with(("stale copies on sheets", folder.clone()));
+            let mut on_sheets: bool = ui.data(|d| d.get_temp(id)).unwrap_or(false);
+            let tick = self.text.render(&Message::new("ui.views.stale_on_sheets"));
+            ui.checkbox(&mut on_sheets, tick);
+            ui.data_mut(|d| d.insert_temp(id, on_sheets));
+            let remove = self.text.render(&Message::new("ui.views.remove_stale"));
+            let hint = self.text.render(&Message::new("ui.views.stale_hint"));
+            if ui.button(remove).on_hover_text(hint).clicked() {
+                self.views_undoable(|app| {
+                    app.doc.remove_stale_clone_views(&folder, on_sheets);
+                });
+            }
+        }
     }
 
     /// Places each level of a clone folder on a sheet of its own. The
