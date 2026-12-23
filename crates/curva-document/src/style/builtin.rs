@@ -213,6 +213,7 @@ const DRAWINGS: Drawings = Drawings {
     },
     above: Above::Dashed,
     above_colour: Colour::BLACK,
+    above_width: 0.0,
     below: false,
 };
 const BEHAVIOUR: Behaviour = Behaviour {

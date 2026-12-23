@@ -29,6 +29,12 @@ pub fn plan_overhead(
         _ => Vec::new(),
     };
     let colour = colour_mode.ink(drawings.above_colour.to_f32());
+    // The style's own overhead width, or the outline width while that is left at zero.
+    let width = if drawings.above_width > 0.0 {
+        f64::from(drawings.above_width)
+    } else {
+        outline_width
+    };
     let mut marks = Vec::new();
     for object in state.objects.iter().filter(|o| o.space.is_none()) {
         if prints(state, object, hidden_layers).is_none() {
@@ -52,7 +58,7 @@ pub fn plan_overhead(
                 points,
                 closed: false,
                 colour,
-                width: outline_width,
+                width,
                 dashes: dashes.clone(),
                 source: Some(object.id),
             });

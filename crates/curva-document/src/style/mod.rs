@@ -367,6 +367,8 @@ pub struct Drawings {
     pub above: Above,
     /// Its colour.
     pub above_colour: Colour,
+    /// Its width in millimetres; zero draws overhead lines at the outline width, as older styles did.
+    pub above_width: f32,
     /// Floors below, faint.
     pub below: bool,
 }
