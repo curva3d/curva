@@ -1,5 +1,6 @@
 //! A roof (IfcRoof): its solids as its shape, placed in its storey, with its form in IFC's list,
-//! its slope and overhang in `Pset_RoofCommon` and its area and volume in `Qto_RoofBaseQuantities`.
+//! its gross area in `Qto_RoofBaseQuantities`, and its slope, overhang and volume in `Curva_RoofCommon`,
+//! since the IFC sets name none of them.
 //! Lengths are in millimetres and quantities in square and cubic metres.
 
 use curva_kernel::Body;
@@ -75,27 +76,30 @@ fn write_roof(
             Arg::Enum(roof.predefined),
         ],
     );
-    property_set(
-        w,
-        ids,
-        "Pset_RoofCommon",
-        &[
-            ("Slope", "IFCPLANEANGLEMEASURE", roof.slope_deg),
-            ("Overhang", "IFCLENGTHMEASURE", roof.overhang_m * 1000.0),
-        ],
-        id,
-    );
+    // Only what the IFC4 sets name is standard: slope in degrees, overhang and volume are Curva's.
     let to_m = roof.to_mm / 1000.0;
     let area: f64 = roof.bodies.iter().filter_map(|b| b.area().ok()).sum();
     let volume: f64 = roof.bodies.iter().filter_map(|b| b.volume().ok()).sum();
+    property_set(
+        w,
+        ids,
+        "Curva_RoofCommon",
+        &[
+            ("SlopeDegrees", "IFCREAL", roof.slope_deg),
+            ("Overhang", "IFCLENGTHMEASURE", roof.overhang_m * 1000.0),
+            (
+                "GrossVolume",
+                "IFCVOLUMEMEASURE",
+                volume * to_m * to_m * to_m,
+            ),
+        ],
+        id,
+    );
     quantity_set(
         w,
         ids,
         "Qto_RoofBaseQuantities",
-        &[
-            ("GrossArea", area * to_m * to_m),
-            ("GrossVolume", volume * to_m * to_m * to_m),
-        ],
+        &[("GrossArea", area * to_m * to_m)],
         id,
     );
     Some(id)

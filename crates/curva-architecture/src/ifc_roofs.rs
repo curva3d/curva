@@ -83,12 +83,17 @@ mod tests {
         let text = String::from_utf8(bytes).expect("text");
         assert_eq!(text.matches("IFCROOF(").count(), 1, "one roof");
         assert!(text.contains("GABLE_ROOF"));
-        assert!(text.contains("IFCPLANEANGLEMEASURE(30."), "the slope");
+        assert!(text.contains("SlopeDegrees"), "the slope, in degrees");
+        assert!(text.contains("IFCREAL(30."), "the slope value");
+        assert!(
+            !text.contains("Pset_RoofCommon"),
+            "no slope in a standard set"
+        );
         assert!(
             text.contains("IFCLENGTHMEASURE(300"),
             "the overhang in millimetres"
         );
         assert!(text.contains("Qto_RoofBaseQuantities"));
-        assert!(text.contains("Pset_RoofCommon"));
+        assert!(text.contains("Curva_RoofCommon"));
     }
 }
