@@ -192,3 +192,24 @@ Answers: `08-common.md` lines 145 and 146 (what is above the cut; a layer for ea
 - No setting for a welcome window: Curva Lite has no such window.
 - The page with the default layer for each kind is built, as VisualARQ has it. It starts with the layers that Curva Lite uses today, so nothing
   changes for who leaves it alone. It is saved with the file and holds for new objects only.
+
+## Curva status (23 December 2026)
+
+Compared with `check/slab-notes` (3e2bfa3), the base of this branch. Each row is one of: **already there**, **missing**
+(not built, with the reason), or **decision** (a choice for the owner before it is built).
+
+| Row | Status | Where, or why |
+|---|---|---|
+| Slab lines answered in 22 to 42 | Already there | Listed above; SlabAdd and SlabSubtract are on this branch |
+| Properties: the values of each kind, one object | Already there | `curva-app/src/panels/opo_properties.rs` |
+| Properties: a level row for several objects | Already there on `check/small-tools` | Not on this branch yet: merge that branch to get it |
+| Object Properties dialog (list, preview, tabs) | Missing | Second window; the panel's values are the parts it would reuse. Large |
+| Rhino Options, VisualARQ page: language | Missing | Curva is English only; a list needs the locale files to choose from |
+| Rhino Options: level marks in elevation views | Missing | Note 41, section 3 |
+| Rhino Options: messages in another colour | Not possible | Rhino gives plug-ins no colour for messages (the note says so) |
+| Rhino Options: welcome window | Decision | The note recommends not to build it until there is a window to show |
+| Rhino Options: scale icon | Missing | Note 41, section 4 |
+| Rhino Options: check for newer version | Not built | Rhino's Package Manager does it; no Curva setting |
+| Document Properties: overhead display attributes | Missing | Needs a file setting and the drawing of objects above the cut |
+| Document Properties: default layer for each kind | Missing | New objects use fixed layers today; the test `EveryWallOfARunIsOnTheLayerWhateverIsCurrent` holds that. The note says the page is settled, so it can be built once the creation path is read |
+| Several objects: layer row (existing) | Already there | `layer_property` in `properties.rs` |

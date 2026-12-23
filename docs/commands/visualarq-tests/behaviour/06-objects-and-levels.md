@@ -50,3 +50,23 @@ on 15 December, by moving a level. Hiding was not tried yet. Points marked **(to
 
 Hiding by building boundary, saved level states, sub-levels. Top and bottom offsets are in
 [36-more-on-levels.md](36-more-on-levels.md).
+
+## Curva status (23 December 2026)
+
+Compared with `check/slab-notes`, the base of this branch. The level rows are on `check/levels-notes` (03253c1), not on this
+branch, so each one below says where it is.
+
+| Row | Status | Where, or why |
+|---|---|---|
+| Level switch **Visible** (hiding) | Already there on `check/levels-notes` | `Level.hidden` |
+| Isolate and show all | Already there on `check/levels-notes` | Right-click menu of a level |
+| Double-click makes a level visible, with those above it | To check | Not read yet |
+| Level switch **Linked** (objects follow the level) | Decision | Curva has no such switch. Its rule for a level is `reaches_above` on the object. The note says the switch starts off, which would stop walls and slabs following a level's elevation by default. Today they do; the owner should decide before this is built |
+| Object switch **Link to level** | Missing | Properties sets an object's level, but there is no switch to stop it following |
+| An object follows only when both switches are on | Missing | Waits for the two switches above |
+| Objects in a level by base height, not by offset | Partly there | `put_on_level` puts an object on a level; the band of heights is not checked |
+| Doors and openings move with their wall, never twice | Already there | A door is hosted in its wall (`Host`) |
+| The level change and everything that moved are one undo step | Already there | `SetLevel` and `put_many_on_level` make one step |
+| Deleting a level moves nothing | To check | Not read yet |
+| Plain Rhino objects follow a level | Missing | Not built |
+| Hiding hides plain Rhino objects between two levels | Missing | Hiding works on the levels' objects only |
