@@ -447,4 +447,16 @@ pub trait Recipe: Default + 'static {
     /// # Errors
     /// A message saying why nothing can be made from these answers.
     fn make(&self, cx: &Context<'_>) -> Result<Made, Message>;
+
+    /// The same work as [`Recipe::make`], for a slow recipe to run on its own thread against a
+    /// copy of the model (see [`Background`]). The copy is checked against the model when the
+    /// result comes back: a result is only put in if the model has not changed since. `None`, the
+    /// default, keeps the work on the main thread.
+    fn background(&self, _cx: &Context<'_>) -> Option<Background> {
+        None
+    }
 }
+
+/// Work a recipe's `make` for a copy of the model, on its own thread. It gets the context built
+/// from the copy, with the answers, and must not depend on anything else.
+pub type Background = Box<dyn FnOnce(&Context<'_>) -> Result<Made, Message> + Send>;

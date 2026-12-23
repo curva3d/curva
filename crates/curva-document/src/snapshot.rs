@@ -12,6 +12,8 @@ use crate::{Document, state::State};
 #[derive(Clone)]
 pub struct Snapshot {
     state: State,
+    /// The values kept for later runs of commands, which a result may depend on.
+    remembered: std::collections::BTreeMap<String, f64>,
 }
 
 impl Document {
@@ -20,6 +22,7 @@ impl Document {
     pub fn snapshot(&self) -> Snapshot {
         Snapshot {
             state: self.state.clone(),
+            remembered: self.remembered.clone(),
         }
     }
 
@@ -34,6 +37,7 @@ impl Document {
                 .iter()
                 .zip(&then.objects)
                 .all(|(a, b)| std::sync::Arc::ptr_eq(a, b))
+            && self.remembered == snapshot.remembered
             && {
                 // Everything else in the state, with the objects taken out of both copies.
                 let mut now = now.clone();
@@ -52,6 +56,7 @@ impl Snapshot {
     pub fn document(&self) -> Document {
         Document {
             state: self.state.clone(),
+            remembered: self.remembered.clone(),
             ..Document::default()
         }
     }
