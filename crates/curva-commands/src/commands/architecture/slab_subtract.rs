@@ -52,8 +52,11 @@ impl Recipe for SlabSubtract {
             let Some(outline) = object.inputs.get(BOUNDARY) else {
                 continue;
             };
+            // A hole lies in the slab's plane, at the height of its outline.
+            let height = outline.first().map_or(0.0, |p| p[2]);
             for ring in rings.iter().filter(|ring| ring_inside(ring, outline)) {
-                edits.push(Edit::SlabHole(slab, ring.clone()));
+                let flat = ring.iter().map(|p| [p[0], p[1], height]).collect();
+                edits.push(Edit::SlabHole(slab, flat));
             }
         }
         if edits.is_empty() {

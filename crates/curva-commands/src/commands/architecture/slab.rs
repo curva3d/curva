@@ -277,6 +277,7 @@ mod tests {
     use crate::commands::run;
     use curva_document::opo::OpoObject;
     use curva_document::{Document, ObjectLayer, ObjectStyle};
+    use curva_kernel::Curve;
 
     fn slabs(doc: &Document) -> Vec<OpoObject> {
         doc.state()
@@ -372,6 +373,29 @@ mod tests {
             &["slab", "0,0", "6000,4000", "6000,0", "0,4000", ""],
         );
         assert!(slabs(&doc).is_empty(), "a crossing outline makes no slab");
+    }
+
+    #[test]
+    fn slab_subtract_cuts_a_hole_for_a_circle_inside_and_says_so() {
+        let mut doc = Document::default();
+        crate::commands::run(
+            &mut doc,
+            &["slab", "0,0", "6000,0", "6000,4000", "0,4000", ""],
+        );
+        let slab = doc.state().objects.last().expect("the slab").id;
+        let inside = doc.add(Curve::circle([3000.0, 2000.0, 0.0], 500.0).unwrap());
+        let mut processor = crate::Processor::default();
+        processor.submit(&mut doc, "slabsubtract");
+        doc.select(&[slab]);
+        processor.submit(&mut doc, "");
+        doc.select(&[inside]);
+        processor.submit(&mut doc, "");
+        let holes = slabs(&doc)[0]
+            .inputs
+            .keys()
+            .filter(|k| k.starts_with("hole"))
+            .count();
+        assert_eq!(holes, 1);
     }
 
     #[test]

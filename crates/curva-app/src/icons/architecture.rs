@@ -12,6 +12,7 @@ pub(super) fn architecture(pen: &Pen<'_>, key: &str) -> bool {
         "wallrectangle" => wall_rectangle(pen),
         "wallfromcurves" => wall_from_curves(pen),
         "wallsetpath" => wall_set_path(pen),
+        "slabsubtract" => slab_subtract(pen),
         "levels" => levels(pen),
         "column" => column(pen),
         "beam" => beam(pen),
@@ -130,5 +131,15 @@ fn beam(pen: &Pen<'_>) {
     pen.path(
         &[(4.0, 16.0), (18.0, 16.0), (18.0, 18.0), (4.0, 18.0)],
         true,
+    );
+}
+
+/// A slab in plan with a hole cut in it, centred on (11, 11).
+fn slab_subtract(pen: &Pen<'_>) {
+    pen.path(&[(2.0, 4.0), (20.0, 4.0), (20.0, 18.0), (2.0, 18.0)], true);
+    pen.path_in(
+        &[(8.0, 8.0), (14.0, 8.0), (14.0, 14.0), (8.0, 14.0)],
+        true,
+        pen.stroke(),
     );
 }
