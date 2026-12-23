@@ -47,9 +47,13 @@ struct Span {
     a: Point,
     b: Point,
     u: [f64; 2],
+    /// The plan length, in the model's own units.
     length: f64,
+    /// The base and the height, in millimetres.
     base: f64,
     height: f64,
+    /// The model's unit in millimetres: a millimetre length is this many model units times one.
+    unit_mm: f64,
 }
 
 /// Where an arrow is drawn: moved to the right in steps until it is clear of the shown points of its
@@ -106,6 +110,7 @@ fn span_of(doc: &Document, id: u64) -> Option<Span> {
         length,
         base,
         height,
+        unit_mm: doc.state().unit.millimetres(),
     })
 }
 
@@ -119,11 +124,13 @@ fn arrow_places(arrow: Arrow, span: Span) -> (Point, Point) {
             } else {
                 (span.b, [span.u[0], span.u[1], 0.0])
             };
-            let z = span.base + span.height / 2.0;
-            let at = |d: f64| -> Point {
+            // The offsets are millimetres; the points are in the model's own units.
+            let per_mm = 1.0 / span.unit_mm;
+            let z = (span.base + span.height / 2.0) * per_mm;
+            let at = |mm: f64| -> Point {
                 [
-                    anchor[0] + dir[0] * d,
-                    anchor[1] + dir[1] * d,
+                    anchor[0] + dir[0] * mm * per_mm,
+                    anchor[1] + dir[1] * mm * per_mm,
                     anchor[2] + z,
                 ]
             };
@@ -133,9 +140,9 @@ fn arrow_places(arrow: Arrow, span: Span) -> (Point, Point) {
             let mid = [
                 span.a[0] + span.u[0] * span.length / 2.0,
                 span.a[1] + span.u[1] * span.length / 2.0,
-                span.a[2] + span.base,
+                span.a[2] + span.base / span.unit_mm,
             ];
-            (mid, [mid[0], mid[1], mid[2] - 1000.0])
+            (mid, [mid[0], mid[1], mid[2] - 1000.0 / span.unit_mm])
         }
     }
 }
@@ -242,7 +249,8 @@ fn arrow_clamp(arrow: Arrow) -> impl Fn(f64) -> f64 {
 /// down arrow.
 fn start_value(arrow: Arrow, span: Span) -> f64 {
     match arrow {
-        Arrow::Side(_) => span.length,
+        // A side arrow drags a length in millimetres, as its setter takes it.
+        Arrow::Side(_) => span.length * span.unit_mm,
         Arrow::Down => span.base,
     }
 }
