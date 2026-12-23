@@ -216,6 +216,11 @@ impl Levels {
         }
     }
 
+    /// Drops the switch of a deleted object, so that nothing is left behind for it.
+    pub fn forget_object(&mut self, object: u64) {
+        self.fixed_objects.remove(&object);
+    }
+
     /// Sets whether an object moves with its level.
     pub fn set_moves_with_level(&mut self, object: u64, moves: bool) {
         if moves {
@@ -1589,6 +1594,7 @@ mod switch_tests {
         assert!((height_of(&doc, fixed) - start).abs() < 1e-6);
         // The level's switch off: nothing moves when it changes.
         assert!(doc.set_level_linked(level, false));
+        doc.refresh_history();
         let held = height_of(&doc, wall);
         assert!(doc.set_level_elevation(level, 5000.0));
         assert!((height_of(&doc, wall) - held).abs() < 1e-6);
@@ -1596,7 +1602,43 @@ mod switch_tests {
         assert!(doc.set_level_linked(level, true));
         assert!((height_of(&doc, wall) - held).abs() < 1e-6);
         // Undo takes the switch back.
+        doc.refresh_history();
         assert!(doc.undo());
         assert!(!doc.state().levels.linked(level));
+    }
+}
+
+#[cfg(test)]
+mod switch_copy_tests {
+    use crate::Document;
+    use crate::opo::{OpoObject, PATH};
+
+    #[test]
+    fn a_copy_keeps_the_switch_a_deleted_object_leaves_none_and_undo_brings_it_back() {
+        let mut doc = Document::default();
+        let level = doc.add_level("First", 3000.0).expect("level");
+        let wall = doc.add_opo(
+            OpoObject::new("IfcWall").with_input(PATH, vec![[0.0, 0.0, 0.0], [5000.0, 0.0, 0.0]]),
+        );
+        doc.put_on_level(wall, Some(level));
+        doc.set_moves_with_level(&[wall], false);
+        let copy = doc.copy(&[wall], [0.0, 1000.0, 0.0])[0];
+        assert!(!doc.state().levels.moves_with_level(copy));
+        doc.refresh_history();
+        doc.remove(&[copy]);
+        // Nothing is left behind for the deleted copy.
+        assert!(doc.state().levels.moves_with_level(copy));
+        doc.refresh_history();
+        assert!(doc.undo());
+        assert!(!doc.state().levels.moves_with_level(copy));
+    }
+
+    #[test]
+    fn a_duplicated_level_that_is_off_is_off_too() {
+        let mut doc = Document::default();
+        let level = doc.add_level("First", 3000.0).expect("level");
+        assert!(doc.set_level_linked(level, false));
+        let copy = doc.duplicate_level(level).expect("copy");
+        assert!(!doc.state().levels.linked(copy));
     }
 }

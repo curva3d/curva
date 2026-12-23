@@ -30,6 +30,7 @@ pub mod blocks;
 pub mod object_styles;
 pub use blocks::{BlockDefinition, BlockEdit, Instance, PLACED_AS_IS, Placement};
 pub use object_styles::{ObjectLayer, ObjectSize, ObjectStyle};
+mod default_layers;
 mod layers;
 mod live;
 mod migrate;
@@ -492,6 +493,9 @@ impl Document {
         self.state
             .objects
             .retain(|object| !ids.contains(&object.id));
+        for &id in &ids {
+            self.state.levels.forget_object(id);
+        }
         self.selection.retain(|id| !ids.contains(id));
     }
 
@@ -522,33 +526,43 @@ impl Document {
     /// Adds turned, mirrored or resized copies of objects and returns the new ids.
     pub fn copy_transformed(&mut self, ids: &[u64], change: &Similarity) -> Vec<u64> {
         let ids = id_set(ids);
-        let copies: Vec<(Shape, u64)> = self
+        let copies: Vec<(u64, Shape, u64)> = self
             .state
             .objects
             .iter()
             .filter(|object| ids.contains(&object.id))
-            .map(|object| (object.shape.mapped(change), object.layer))
+            .map(|object| (object.id, object.shape.mapped(change), object.layer))
             .collect();
         copies
             .into_iter()
-            .map(|(shape, layer)| self.add_shape_on(shape, Some(layer)))
+            .map(|(from, shape, layer)| self.copy_of(from, shape, layer))
             .collect()
     }
 
     /// Adds moved copies of objects and returns the new ids.
     pub fn copy(&mut self, ids: &[u64], by: Point) -> Vec<u64> {
         let ids = id_set(ids);
-        let copies: Vec<(Shape, u64)> = self
+        let copies: Vec<(u64, Shape, u64)> = self
             .state
             .objects
             .iter()
             .filter(|object| ids.contains(&object.id))
-            .map(|object| (object.shape.translated(by), object.layer))
+            .map(|object| (object.id, object.shape.translated(by), object.layer))
             .collect();
         copies
             .into_iter()
-            .map(|(shape, layer)| self.add_shape_on(shape, Some(layer)))
+            .map(|(from, shape, layer)| self.copy_of(from, shape, layer))
             .collect()
+    }
+
+    /// Adds the copy of object `from` as `shape` on `layer`. A copy of an object that does not move with
+    /// its level is one that does not either: the switch is carried over.
+    fn copy_of(&mut self, from: u64, shape: Shape, layer: u64) -> u64 {
+        let to = self.add_shape_on(shape, Some(layer));
+        if !self.state.levels.moves_with_level(from) {
+            self.state.levels.set_moves_with_level(to, false);
+        }
+        to
     }
 
     /// The selected ids, in order.

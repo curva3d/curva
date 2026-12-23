@@ -18,6 +18,9 @@ impl Document {
             name,
             ..source
         });
+        if !levels.linked(id) {
+            levels.set_linked(new_id, false);
+        }
         Some(new_id)
     }
 

@@ -65,6 +65,10 @@ pub struct State {
     /// The model's notes (Rhino's `Notes`), read by the `Notes` field.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub notes: String,
+    /// The default layer of each kind of OPO object, by its type: a new one of the kind goes on it
+    /// unless a layer is typed for it. A kind with no entry goes on the current layer.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub default_layers: std::collections::BTreeMap<String, u64>,
     /// Linetypes the document holds beside Curva's own, which [`Linetype::Custom`] names by
     /// place; files leave out an empty list.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -355,6 +359,7 @@ impl State {
             hatch_patterns,
             document_text,
             notes,
+            default_layers,
             linetypes,
             opo_types,
             levels,
@@ -385,6 +390,7 @@ impl State {
             && *hatch_patterns == other.hatch_patterns
             && *document_text == other.document_text
             && *notes == other.notes
+            && *default_layers == other.default_layers
             && *linetypes == other.linetypes
             && *opo_types == other.opo_types
             && *levels == other.levels
@@ -468,6 +474,7 @@ impl Default for State {
             hatch_patterns: Vec::new(),
             document_text: std::collections::BTreeMap::new(),
             notes: String::new(),
+            default_layers: std::collections::BTreeMap::new(),
             linetypes: Vec::new(),
             opo_types: Vec::new(),
             levels: levels::Levels::default(),

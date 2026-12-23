@@ -610,7 +610,9 @@ impl Curva {
         ui.horizontal(|ui| {
             ui.label(say);
             if ui_kit::toggle(ui, &mut moves, "").changed() {
-                self.doc.set_moves_with_level(&placed, moves);
+                self.undoable(|doc| {
+                    doc.set_moves_with_level(&placed, moves);
+                });
             }
         });
     }

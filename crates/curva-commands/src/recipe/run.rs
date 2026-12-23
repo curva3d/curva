@@ -486,6 +486,9 @@ impl<R: Recipe> RecipeCommand<R> {
                 Edit::NameGroups(ids, name) => {
                     doc.name_groups(&ids, &name);
                 }
+                Edit::DefaultLayer(opo_type, layer) => {
+                    doc.set_default_layer(&opo_type, layer);
+                }
                 Edit::AddToGroup(ids, name) => {
                     doc.add_to_group(&ids, &name);
                 }

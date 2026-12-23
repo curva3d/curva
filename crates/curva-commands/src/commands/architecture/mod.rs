@@ -1,6 +1,7 @@
 //! Architecture commands: walls, doors and other OPO objects (the architecture stream's folder,
 //! `AGENTS.md`; spec `docs/specs/opo-walls-and-doors.md`).
 
+pub(crate) mod default_layer;
 pub(crate) mod door;
 pub(crate) mod levels;
 pub(crate) mod member;
@@ -12,6 +13,7 @@ pub(crate) mod wall_path;
 pub(crate) mod wall_shapes;
 pub(crate) mod window;
 
+pub(crate) use default_layer::SetDefaultLayer;
 pub(crate) use door::Door;
 pub(crate) use levels::Levels;
 pub(crate) use member::{Beam, Column};
@@ -26,6 +28,7 @@ pub(crate) use window::Window;
 /// place in it.
 pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     recipe!("Wall", [], true, Wall),
+    recipe!("SetDefaultLayer", [], false, SetDefaultLayer),
     recipe!("WallRectangle", [], true, WallRectangle),
     recipe!("WallSetPath", [], true, WallSetPath),
     recipe!("WallFromCurves", [], true, WallFromCurves),
