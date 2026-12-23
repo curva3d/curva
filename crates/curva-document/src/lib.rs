@@ -16,6 +16,8 @@ pub use part_moves::CornerPick;
 mod extrude;
 mod grips;
 mod history;
+mod network;
+mod record_surfaces;
 pub use grips::Grip;
 pub mod blocks;
 pub use blocks::{BlockDefinition, BlockEdit, Instance, PLACED_AS_IS, Placement};
@@ -58,6 +60,7 @@ pub use history::{
     ExtrudeOptions, LoftInput, MeshOptions, MirrorOptions, OffsetOptions, Recipe, RevolveOptions,
     SweepOptions,
 };
+pub use network::network_families;
 
 mod groups;
 mod linetype;
