@@ -15,6 +15,7 @@ mod editing;
 mod files;
 pub(crate) mod houses;
 mod layer_tools;
+mod layout_copies;
 mod measuring;
 mod mesh;
 mod organising;
@@ -356,6 +357,7 @@ fn draw(pen: &Pen<'_>, name: &str) -> bool {
     let key = name.to_lowercase();
     let groups: &[fn(&Pen<'_>, &str) -> bool] = &[
         layer_tools::layer_tools,
+        layout_copies::layout_copies,
         curves::curves_1,
         curves::curves_2,
         curves::curves_3,

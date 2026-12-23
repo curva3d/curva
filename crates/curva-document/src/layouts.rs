@@ -388,6 +388,26 @@ impl Document {
     }
 
     /// Deletes a layout and everything on it. If it was being worked on, the model is again.
+    /// A copy of layout `id` as `copy_layout` makes it, with its title block and annotation, but none of its details:
+    /// the copy's frames are removed, so its details are placed anew.
+    pub fn duplicate_layout(&mut self, id: u64, name: String) -> Option<u64> {
+        let copy = self.copy_layout(id, name)?;
+        let frames: Vec<u64> = self
+            .state
+            .layouts
+            .iter()
+            .find(|l| l.id == copy)?
+            .details
+            .iter()
+            .map(|d| d.frame)
+            .collect();
+        if let Some(layout) = self.state.layouts.iter_mut().find(|l| l.id == copy) {
+            layout.details.clear();
+        }
+        self.remove(&frames);
+        Some(copy)
+    }
+
     pub fn delete_layout(&mut self, id: u64) {
         self.state.layouts.retain(|l| l.id != id);
         self.state.objects.retain(|o| o.space != Some(id));

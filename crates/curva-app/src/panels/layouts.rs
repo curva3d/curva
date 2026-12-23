@@ -44,6 +44,7 @@ struct Dragged(u64);
 enum Asked {
     Open(Option<u64>),
     Copy(u64),
+    Duplicate(u64),
     Delete(Row),
     /// The row's layouts, ticked in the Print panel.
     Print(Row),
@@ -292,6 +293,7 @@ impl Curva {
                 ("ui.layouts.open", Asked::Open(Some(id))),
                 ("ui.layouts.rename", Asked::Rename(Row::Layout(id))),
                 ("ui.layouts.copy", Asked::Copy(id)),
+                ("ui.layouts.duplicate", Asked::Duplicate(id)),
                 ("ui.layouts.print", Asked::Print(Row::Layout(id))),
             ];
             for (key, does) in plain {
@@ -344,6 +346,11 @@ impl Curva {
                 self.stop_command();
                 self.go_to_space(Some(id));
                 self.processor.submit(&mut self.doc, "CopyLayout");
+            }
+            Asked::Duplicate(id) => {
+                self.stop_command();
+                self.go_to_space(Some(id));
+                self.processor.submit(&mut self.doc, "DuplicateLayout");
             }
             Asked::Delete(Row::Layout(id)) => {
                 if self.open_layout() == Some(id) {
