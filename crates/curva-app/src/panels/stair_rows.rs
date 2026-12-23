@@ -212,10 +212,20 @@ fn is_spiral(doc: &Document, id: u64) -> bool {
         .is_some_and(|s| s.opo_type == stairs::SPIRAL)
 }
 
+/// Whether `id` is a spiral or a curved stair, the two that show lengths in their own rows.
+fn is_spiral_or_curved(doc: &Document, id: u64) -> bool {
+    doc.opo_object(id)
+        .is_some_and(|s| s.opo_type == stairs::SPIRAL || s.opo_type == stairs::CURVED)
+}
+
 /// Sets one of a spiral stair's lengths, in millimetres. False when it is not a spiral, the key is
 /// not one of its lengths, or the length is not positive.
 pub(crate) fn set_spiral_length(doc: &mut Document, id: u64, key: &str, mm: f64) -> bool {
-    if !SPIRAL_LENGTHS.contains(&key) || !mm.is_finite() || mm <= 0.0 || !is_spiral(doc, id) {
+    if !SPIRAL_LENGTHS.contains(&key)
+        || !mm.is_finite()
+        || mm <= 0.0
+        || !is_spiral_or_curved(doc, id)
+    {
         return false;
     }
     doc.edit_opo(id, |stair| {
