@@ -1,21 +1,169 @@
 //! `Polyline`, as in Rhino: straight segments through points, ended by Enter, or by `Close` once
 //! there are three points. `Undo` takes back the last point. Each point takes typed distances and
-//! angles from the one before. `Length` gives the next segment a typed length, in the direction of
-//! the point picked after it; it is off again after that segment. Rhino's arc segments (`Mode`),
-//! `Direction` (a tangent to the arc's first end, so it belongs with arcs), `Helpers` and
-//! `PersistentClose` are still to come (`docs/commands/rhino-reference.md`).
+//! angles from the one before. `Length` gives the next line segment a typed length, in the
+//! direction of the point picked after it; it is off again after that segment. `Mode` (`Line` or
+//! `Arc`) is how the next point is reached: an arc starts tangent to the segment before it, or to
+//! the direction `Direction` gives (asked for when nothing is before it), and ends on the point.
+//! `Direction` is off again after the arc it is for. `Helpers` and `PersistentClose` are still to
+//! come (`docs/commands/rhino-reference.md`).
 
 use crate::Message;
 use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef, Value};
 use curva_document::Shape;
-use curva_kernel::{Curve, Point, sub, unit};
+use curva_kernel::{Curve, KernelError, Point, cross, dot, sub, unit};
 
 const CLOSE: &str = "Close";
 const LENGTH: &str = "Length";
+const LINE: &str = "Line";
+const ARC: &str = "Arc";
+const DIRECTION: &str = "Direction";
+const START: &str = "prompt.polyline.start";
+const NEXT: &str = "prompt.polyline.next";
+const LENGTH_PROMPT: &str = "prompt.polyline.length";
+const LENGTH_DIRECTION: &str = "prompt.polyline.direction";
+const TANGENT: &str = "prompt.polyline.tangent";
 
 /// The recipe.
 #[derive(Default)]
 pub struct Polyline;
+
+/// What the answers given so far ask for next, within a segment.
+#[derive(Clone, Copy, Default, PartialEq)]
+enum Pending {
+    #[default]
+    Nothing,
+    /// `Length` was given: its number is awaited.
+    Length,
+    /// The length is given: the point after it sets the direction.
+    LengthSet(f64),
+    /// `Direction` was given: its point is awaited.
+    Direction,
+}
+
+/// One piece of the path: a straight line, or an arc from `start` to `end` about `centre`, going
+/// anticlockwise from `start` on the plane of `x` and `y`.
+#[derive(Clone, Copy)]
+enum Seg {
+    Line(Point, Point),
+    Arc {
+        centre: Point,
+        start: Point,
+        end: Point,
+        x: Point,
+        y: Point,
+    },
+}
+
+/// The path the answers so far make.
+#[derive(Default)]
+struct Walk {
+    vertices: Vec<Point>,
+    segs: Vec<Seg>,
+    /// The direction the path leaves its last vertex in, when a segment leaves it.
+    tangent: Option<Point>,
+    /// The direction the next arc leaves in: given by `Direction`, or by the first point of an arc
+    /// that has no segment before it.
+    turn: Option<Point>,
+    pending: Pending,
+}
+
+impl Walk {
+    /// Takes the next point: the end of an arc, or the next vertex of a line. While a direction is
+    /// awaited, or an arc has nothing to be tangent to, the point sets the direction instead.
+    fn add(&mut self, p: Point, arc: bool, normal: Point) {
+        let Some(&last) = self.vertices.last() else {
+            self.vertices.push(p);
+            return;
+        };
+        match std::mem::take(&mut self.pending) {
+            Pending::LengthSet(n) => {
+                let end = unit(sub(p, last))
+                    .map_or(p, |dir| std::array::from_fn(|i| last[i] + dir[i] * n));
+                self.line_to(end, last);
+                return;
+            }
+            Pending::Direction if arc => {
+                self.turn = unit(sub(p, last));
+                return;
+            }
+            _ => {}
+        }
+        if arc && self.tangent.is_none() && self.turn.is_none() {
+            self.turn = unit(sub(p, last));
+            return;
+        }
+        match self.turn.take().or(self.tangent) {
+            Some(tangent) if arc => self.arc_to(p, last, tangent, normal),
+            _ => self.line_to(p, last),
+        }
+    }
+
+    fn line_to(&mut self, p: Point, last: Point) {
+        self.segs.push(Seg::Line(last, p));
+        self.vertices.push(p);
+        self.tangent = unit(sub(p, last));
+    }
+
+    /// The arc from `last`, leaving it along `tangent`, to `p`; a straight line when `p` lies on
+    /// that tangent.
+    fn arc_to(&mut self, p: Point, last: Point, tangent: Point, normal: Point) {
+        let d = sub(p, last);
+        let across = cross(normal, tangent);
+        let along = dot(d, across);
+        if along.abs() <= 1e-9 * dot(d, d).sqrt() {
+            self.line_to(p, last);
+            return;
+        }
+        let r = dot(d, d) / (2.0 * along);
+        let centre: Point = std::array::from_fn(|i| last[i] + across[i] * r);
+        let turning = if r > 0.0 { normal } else { normal.map(|c| -c) };
+        let (Some(x), Some(end_tangent)) = (
+            unit(sub(last, centre)),
+            unit(cross(turning, sub(p, centre))),
+        ) else {
+            self.line_to(p, last);
+            return;
+        };
+        let y = cross(turning, x);
+        self.segs.push(Seg::Arc {
+            centre,
+            start: last,
+            end: p,
+            x,
+            y,
+        });
+        self.vertices.push(p);
+        self.tangent = Some(end_tangent);
+    }
+
+    /// Whether the next point is the direction of an arc rather than a vertex.
+    fn wants_direction(&self, arc: bool) -> bool {
+        arc && !self.vertices.is_empty()
+            && (self.pending == Pending::Direction
+                || (self.tangent.is_none() && self.turn.is_none()))
+    }
+}
+
+/// The path the answers make, read in order: each point is an arc when its mode is `Arc`.
+fn walk(cx: &Context<'_>) -> Walk {
+    let plane = cx.plane();
+    let normal = unit(cross(plane[0], plane[1])).unwrap_or([0.0, 0.0, 1.0]);
+    let mut walk = Walk::default();
+    for (i, value) in cx.values.iter().enumerate() {
+        match value {
+            Value::Word(LENGTH) if !walk.vertices.is_empty() => walk.pending = Pending::Length,
+            Value::Word(DIRECTION) if !walk.vertices.is_empty() => {
+                walk.pending = Pending::Direction;
+            }
+            Value::Number(n) if walk.pending == Pending::Length => {
+                walk.pending = Pending::LengthSet(*n);
+            }
+            Value::Point(p) => walk.add(*p, cx.mode_at(i) == Some(ARC), normal),
+            _ => {}
+        }
+    }
+    walk
+}
 
 /// Whether the last point given is back on the first, after at least two others: then the
 /// polyline closes and the command ends, as in Rhino.
@@ -23,48 +171,37 @@ fn closes_on_start(points: &[curva_kernel::Point]) -> bool {
     points.len() >= 4 && curva_kernel::gap(points[0], points[points.len() - 1]) < 1e-9
 }
 
-/// The vertices the answers make, and whether a `Length` segment is part way: its length is
-/// awaited (`length` `None`) or given, with its direction point still to come.
-struct Answers {
-    vertices: Vec<Point>,
-    awaiting: bool,
-    length: Option<f64>,
+/// The curve of one segment.
+fn part_of(seg: &Seg) -> Result<Curve, KernelError> {
+    match *seg {
+        Seg::Line(a, b) => Curve::line(a, b),
+        Seg::Arc {
+            centre,
+            start,
+            end,
+            x,
+            y,
+        } => Curve::arc(centre, start, end, x, y),
+    }
 }
 
-/// The vertices the answers make. `Length` is answered with a length and then a point, which
-/// sets the next vertex the length along the direction to that point; it needs a vertex before it.
-fn answers(values: &[Value]) -> Answers {
-    let mut made = Answers {
-        vertices: Vec::new(),
-        awaiting: false,
-        length: None,
-    };
-    for value in values {
-        match value {
-            Value::Word(LENGTH) if !made.vertices.is_empty() => {
-                made.awaiting = true;
-                made.length = None;
-            }
-            Value::Number(n) if made.awaiting => made.length = Some(*n),
-            Value::Point(p) => {
-                let segment = match (made.awaiting, made.length, made.vertices.last()) {
-                    (true, Some(n), Some(last)) => unit(sub(*p, *last))
-                        .map(|dir| std::array::from_fn(|i| last[i] + dir[i] * n)),
-                    _ => None,
-                };
-                let was_awaiting = made.awaiting;
-                made.awaiting = false;
-                made.length = None;
-                match segment {
-                    Some(vertex) => made.vertices.push(vertex),
-                    None if !was_awaiting => made.vertices.push(*p),
-                    None => {}
-                }
-            }
-            _ => {}
+/// The curve of a path with arcs in it: its segments joined end to end, with the closing line
+/// when it is closed and not already back on its start.
+fn path_of(walk: &Walk, closed: bool) -> Result<Curve, KernelError> {
+    let mut parts = walk
+        .segs
+        .iter()
+        .map(part_of)
+        .collect::<Result<Vec<_>, _>>()?;
+    if closed && !closes_on_start(&walk.vertices) {
+        if let (Some(&first), Some(&last)) = (walk.vertices.first(), walk.vertices.last()) {
+            parts.push(Curve::line(last, first)?);
         }
     }
-    made
+    match parts.len() {
+        1 => Ok(parts.remove(0)),
+        _ => Curve::compound(parts),
+    }
 }
 
 impl Recipe for Polyline {
@@ -73,77 +210,100 @@ impl Recipe for Polyline {
         OptionDef::finish(CLOSE),
         OptionDef::undo(),
         OptionDef::act(LENGTH),
+        OptionDef::mode(LINE),
+        OptionDef::mode(ARC),
+        OptionDef::act(DIRECTION),
     ];
 
     fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
-        let made = answers(cx.values);
         // One step for each answer given, as asked: a number for a length, else a point.
         let mut steps: Vec<StepDef> = cx
             .values
             .iter()
             .enumerate()
             .map(|(i, value)| match value {
-                Value::Number(_) => StepDef::number("prompt.polyline.length"),
-                _ => StepDef::point(if i == 0 {
-                    "prompt.polyline.start"
-                } else {
-                    "prompt.polyline.next"
-                }),
+                Value::Number(_) => StepDef::number(LENGTH_PROMPT),
+                _ => StepDef::point(if i == 0 { START } else { NEXT }),
             })
             .collect();
-        // Enter has finished the command: nothing more is asked.
-        if cx.values.last() == Some(&Value::Empty) {
+        // Enter has ended the run, or the last point closed it: nothing more is asked.
+        let walk = walk(cx);
+        if cx.values.last() == Some(&Value::Empty) || closes_on_start(&walk.vertices) {
             return steps;
         }
-        if made.awaiting && made.length.is_none() {
-            steps.push(StepDef::number("prompt.polyline.length"));
-            return steps;
-        }
-        if made.awaiting {
-            let last = made.vertices.last().copied().unwrap_or_default();
-            steps.push(StepDef::point("prompt.polyline.direction").from(last));
-            return steps;
-        }
-        // A point back on the start closes it: nothing more is asked.
-        if closes_on_start(&made.vertices) {
-            return steps;
-        }
-        let count = made.vertices.len();
-        let offered: &[&'static str] = match count {
-            0 => &[],
-            1 | 2 => &[LENGTH, "Undo"],
-            _ => &[LENGTH, CLOSE, "Undo"],
+        let last = walk.vertices.last().copied();
+        let arc = cx.mode == Some(ARC);
+        let count = walk.vertices.len();
+        let step = match walk.pending {
+            Pending::Length => StepDef::number(LENGTH_PROMPT),
+            Pending::LengthSet(_) => {
+                let mut step = StepDef::point(LENGTH_DIRECTION);
+                if let Some(last) = last {
+                    step = step.from(last);
+                }
+                step
+            }
+            Pending::Nothing | Pending::Direction => {
+                let mut offered = Vec::new();
+                if count > 0 {
+                    offered.extend([LINE, ARC, "Undo"]);
+                    if count >= 3 {
+                        offered.push(CLOSE);
+                    }
+                    if arc {
+                        if walk.pending != Pending::Direction {
+                            offered.push(DIRECTION);
+                        }
+                    } else {
+                        offered.push(LENGTH);
+                    }
+                }
+                let prompt = if walk.wants_direction(arc) {
+                    TANGENT
+                } else if count == 0 {
+                    START
+                } else {
+                    NEXT
+                };
+                let mut step = StepDef::point(prompt).offering(&offered);
+                if let Some(last) = last {
+                    step = step.from(last);
+                }
+                if count >= 2 {
+                    step = step.optional();
+                }
+                step
+            }
         };
-        let mut next = StepDef::point(if count == 0 {
-            "prompt.polyline.start"
-        } else {
-            "prompt.polyline.next"
-        })
-        .offering(offered);
-        if let Some(last) = made.vertices.last() {
-            next = next.from(*last);
-        }
-        if count >= 2 {
-            next = next.optional();
-        }
-        steps.push(next);
+        steps.push(step);
         steps
     }
 
     fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
-        let mut points = answers(cx.values).vertices;
-        let closed = cx.mode == Some(CLOSE) || closes_on_start(&points);
-        if closes_on_start(&points) {
+        let walk = walk(cx);
+        let arcs = walk.segs.iter().any(|seg| matches!(seg, Seg::Arc { .. }));
+        let closes = closes_on_start(&walk.vertices);
+        let closed = cx.mode == Some(CLOSE) || closes;
+        let mut points = walk.vertices.clone();
+        if closes && !arcs {
             points.pop();
         }
         if points.len() < 2 {
             return Ok(Made::default());
         }
-        let count = points.len();
-        let polyline = Curve::polyline(points, closed)
-            .map_err(|e| Message::with("error.geometry", vec![e.to_string()]))?;
+        let count = if closes && arcs {
+            points.len() - 1
+        } else {
+            points.len()
+        };
+        let curve = if arcs {
+            path_of(&walk, closed)
+        } else {
+            Curve::polyline(points, closed)
+        }
+        .map_err(|e| Message::with("error.geometry", vec![e.to_string()]))?;
         Ok(Made {
-            add: vec![Shape::Curve(polyline)],
+            add: vec![Shape::Curve(curve)],
             message: Some(Message::with("done.polyline", vec![count.to_string()])),
             ..Made::default()
         })
@@ -231,5 +391,72 @@ mod tests {
         );
         let length = doc.state().objects[0].curve().unwrap().length().unwrap();
         assert!((length - 20.0).abs() < 1e-9, "{length}");
+    }
+
+    #[test]
+    fn an_arc_starts_tangent_to_the_line_before_it() {
+        // From 10,0 heading along +x, a half circle of radius 5 round 10,5 ends at 10,10.
+        let mut doc = Document::default();
+        run(&mut doc, &["polyline", "0,0", "10,0", "arc", "10,10", ""]);
+        let length = doc.state().objects[0].curve().unwrap().length().unwrap();
+        assert!(
+            (length - (10.0 + 5.0 * std::f64::consts::PI)).abs() < 1e-6,
+            "{length}"
+        );
+    }
+
+    #[test]
+    fn direction_gives_the_tangent_of_the_first_arc() {
+        // From 0,0 heading along +x to 10,10: a quarter circle of radius 10 about 0,10.
+        let mut doc = Document::default();
+        run(
+            &mut doc,
+            &["polyline", "0,0", "arc", "direction", "10,0", "10,10", ""],
+        );
+        let length = doc.state().objects[0].curve().unwrap().length().unwrap();
+        assert!(
+            (length - 5.0 * std::f64::consts::PI).abs() < 1e-6,
+            "{length}"
+        );
+    }
+
+    #[test]
+    fn a_first_arc_without_a_direction_asks_for_one() {
+        let mut doc = Document::default();
+        let processor = run(&mut doc, &["polyline", "0,0", "arc", "10,10"]);
+        assert!(processor.is_running());
+        assert!(doc.state().objects.is_empty());
+    }
+
+    #[test]
+    fn line_after_an_arc_goes_straight_on_from_its_end() {
+        let mut doc = Document::default();
+        run(
+            &mut doc,
+            &[
+                "polyline", "0,0", "10,0", "arc", "10,10", "line", "10,20", "",
+            ],
+        );
+        let length = doc.state().objects[0].curve().unwrap().length().unwrap();
+        assert!(
+            (length - (20.0 + 5.0 * std::f64::consts::PI)).abs() < 1e-6,
+            "{length}"
+        );
+    }
+
+    #[test]
+    fn an_arc_after_an_arc_leaves_along_the_tangent_the_first_one_ends_with() {
+        // The first arc ends at 10,10 heading along -x; the second, from there, is a quarter
+        // circle of radius 10 about 10,20 to 0,20.
+        let mut doc = Document::default();
+        run(
+            &mut doc,
+            &["polyline", "0,0", "10,0", "arc", "10,10", "0,20", ""],
+        );
+        let length = doc.state().objects[0].curve().unwrap().length().unwrap();
+        assert!(
+            (length - (10.0 + 10.0 * std::f64::consts::PI)).abs() < 1e-6,
+            "{length}"
+        );
     }
 }

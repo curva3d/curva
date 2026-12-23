@@ -17,6 +17,7 @@ prompt.polyline.start = Start of polyline
 prompt.polyline.next = Next point
 prompt.polyline.length = Length of the next segment
 prompt.polyline.direction = Point giving the direction of the next segment
+prompt.polyline.tangent = Point giving the tangent direction of the next arc
 prompt.sectionline.start = Start of section line
 prompt.sectionline.next = Next point of the section line
 prompt.sectionline.side = Click the side to look towards
