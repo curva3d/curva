@@ -175,6 +175,8 @@ pub enum Edit {
     RenameParameter(String, String, String),
     /// Deletes a custom parameter of a class (class, name), and the values of it.
     DeleteParameter(String, String),
+    /// Writes user text onto objects just made, by their place in `add`: a tag's link to its object.
+    UserText(Vec<(usize, Vec<(String, String)>)>),
 }
 
 /// A new object made from an existing one, such as an offset.
