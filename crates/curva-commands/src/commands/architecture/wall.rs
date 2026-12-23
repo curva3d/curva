@@ -725,3 +725,23 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod escape_tests {
+    use crate::Processor;
+    use curva_document::Document;
+
+    #[test]
+    fn escape_after_two_points_leaves_no_wall_and_the_model_as_it_was() {
+        let mut doc = Document::default();
+        let mut processor = Processor::default();
+        processor.submit(&mut doc, "wall");
+        processor.submit(&mut doc, "0,0");
+        processor.submit(&mut doc, "4000,0");
+        assert!(processor.is_running(), "still waiting for the next point");
+        processor.cancel(&mut doc);
+        assert!(!processor.is_running());
+        assert!(doc.state().objects.is_empty(), "nothing is left behind");
+        assert!(!doc.undo(), "Escape is not an undo step of its own");
+    }
+}
