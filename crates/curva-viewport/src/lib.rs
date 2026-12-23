@@ -19,6 +19,7 @@ mod mesh_wires;
 mod meshes;
 mod outline;
 mod outlines;
+pub mod page_axes;
 pub mod page_hatch;
 mod palette;
 mod patterns;
