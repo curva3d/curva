@@ -780,3 +780,90 @@ fn a_wall_and_a_slab_take_their_style_layers_and_an_unsized_member_is_not_skippe
         "a member already holding the style's layers is not changed"
     );
 }
+
+/// A beam style with two named sizes, one of each width.
+fn two_size_beam_record(name: &str) -> curva_document::ObjectStyle {
+    let size = |size_name: &str, width: f64| curva_document::ObjectSize {
+        name: size_name.into(),
+        width,
+        height: width,
+        values: Default::default(),
+    };
+    curva_document::ObjectStyle {
+        kind: "beam".into(),
+        name: name.into(),
+        sizes: vec![size("Small", 300.0), size("Large", 600.0)],
+        layers: vec![],
+        next_layer_id: 0,
+        extra: Default::default(),
+        values: Default::default(),
+    }
+}
+
+fn beam_on(doc: &mut curva_document::Document, style: &str, size: &str) -> u64 {
+    let mut object = curva_document::opo::OpoObject::new(crate::members::BEAM_TYPE);
+    object.values.insert("width".into(), serde_json::json!(0.3));
+    object.values.insert("depth".into(), serde_json::json!(0.3));
+    object.style = Some(curva_document::opo::StyleRef {
+        name: style.into(),
+        size: Some(size.into()),
+    });
+    doc.add_opo(object)
+}
+
+#[test]
+fn editing_one_size_of_a_beam_style_changes_only_the_beams_on_it_in_one_undo_step() {
+    let mut doc = curva_document::Document::default();
+    assert!(doc.add_object_style(two_size_beam_record("Steel")));
+    let small = beam_on(&mut doc, "Steel", "Small");
+    let large = beam_on(&mut doc, "Steel", "Large");
+
+    let before = doc.state().clone();
+    doc.edit_object_style("beam", "Steel", |s| {
+        s.sizes[1].width = 700.0;
+        s.sizes[1].height = 700.0;
+    });
+    assert_eq!(
+        refresh_members(&mut doc, "Steel"),
+        1,
+        "only the Large beam changes"
+    );
+    doc.record_change(before);
+
+    let number = |doc: &curva_document::Document, id: u64, key: &str| {
+        doc.opo_object(id).expect("there").values[key].as_f64()
+    };
+    assert_eq!(number(&doc, large, "width"), Some(0.7));
+    assert_eq!(number(&doc, large, "depth"), Some(0.7));
+    assert_eq!(
+        number(&doc, small, "width"),
+        Some(0.3),
+        "the Small beam keeps its size"
+    );
+
+    assert!(doc.undo());
+    assert_eq!(
+        number(&doc, large, "width"),
+        Some(0.3),
+        "one undo takes the change back"
+    );
+}
+
+#[test]
+fn a_beam_style_with_one_size_still_follows_its_size() {
+    let mut doc = curva_document::Document::default();
+    let mut record = two_size_beam_record("Plain");
+    record.sizes.truncate(1);
+    assert!(doc.add_object_style(record));
+    let beam = beam_on(&mut doc, "Plain", "Small");
+
+    doc.edit_object_style("beam", "Plain", |s| {
+        s.sizes[0].width = 450.0;
+        s.sizes[0].height = 450.0;
+    });
+    assert_eq!(refresh_members(&mut doc, "Plain"), 1);
+    assert_eq!(
+        doc.opo_object(beam).expect("there").values["width"].as_f64(),
+        Some(0.45)
+    );
+}
