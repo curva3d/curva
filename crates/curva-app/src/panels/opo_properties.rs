@@ -8,8 +8,10 @@ use curva_architecture::settings::{Parameter, parameters};
 use curva_architecture::slabs::SLAB_TYPE;
 use curva_architecture::walls::WALL_TYPE;
 use curva_architecture::windows::WINDOW_TYPE;
+use curva_document::Document;
 use curva_document::levels::Levels;
-use curva_document::opo::OpoObject;
+use curva_document::opo::{OpoObject, PATH};
+use curva_document::quantities::walls::wall_figures;
 use serde_json::Value;
 use std::ops::RangeInclusive;
 
@@ -92,6 +94,45 @@ fn beyond_the_panels(opo: &OpoObject, parameter: &Parameter) -> bool {
     panel > panels.unwrap_or(TYPE_PANELS)
 }
 
+/// The first of an object's numbers that is set, under any of `names`.
+fn number_of(opo: &OpoObject, names: &[&str]) -> Option<f64> {
+    names
+        .iter()
+        .find_map(|name| opo.values.get(*name)?.as_f64())
+}
+
+/// The metres a wall's own layers add up to, when it has layers of its own.
+fn layers_thickness_m(opo: &OpoObject) -> Option<f64> {
+    let layers = opo.values.get("layers")?.as_array()?;
+    Some(
+        layers
+            .iter()
+            .filter_map(|layer| layer.get("thickness").and_then(Value::as_f64))
+            .sum(),
+    )
+}
+
+/// The area in square metres of the openings a wall hosts that have both sizes given.
+fn openings_m2(doc: &Document, wall: u64) -> f64 {
+    doc.hosted_by(wall)
+        .into_iter()
+        .filter_map(|id| doc.opo_object(id))
+        .filter_map(|opening| {
+            let width = number_of(opening, &["nominal_width", "width"])?;
+            let height = number_of(opening, &["nominal_height", "height"])?;
+            Some(width * height)
+        })
+        .sum()
+}
+
+/// One figure's row: its label, then its value.
+fn figure_row(ui: &mut egui::Ui, label: String, value: String) {
+    ui.horizontal(|ui| {
+        ui.label(label);
+        ui.label(value);
+    });
+}
+
 /// What a whole-number setting may be: a window has one to three panels.
 fn whole_range(name: &str) -> RangeInclusive<f64> {
     if name == "panels" {
@@ -106,6 +147,9 @@ impl Curva {
     pub(crate) fn opo_properties(&mut self, ui: &mut egui::Ui, id: u64, opo: &OpoObject) {
         if opo.opo_type == WALL_TYPE || opo.opo_type == SLAB_TYPE {
             self.wall_level(ui, id, opo);
+        }
+        if opo.opo_type == WALL_TYPE {
+            self.wall_figures_rows(ui, id, opo);
         }
         let mut group = String::new();
         for parameter in by_group(parameters(&opo.opo_type)) {
@@ -176,6 +220,53 @@ impl Curva {
                     });
                 }
             });
+        }
+    }
+
+    /// The figures of a wall, read-only: its length, gross and net areas, thickness and volume.
+    /// They come from the quantities module, the same one the schedules use, so the two agree.
+    /// The volume is the net area times the thickness of the layers, and is left out when the
+    /// wall has no layers of its own.
+    fn wall_figures_rows(&self, ui: &mut egui::Ui, wall: u64, opo: &OpoObject) {
+        let Some(path) = opo.inputs.get(PATH) else {
+            return;
+        };
+        let Some(height) = number_of(opo, &["unconnected_height"]) else {
+            return;
+        };
+        let millimetres = self.doc.state().unit.millimetres();
+        let figures = wall_figures(path, height, millimetres, openings_m2(&self.doc, wall));
+        let say = |key: &str| self.text.render(&Message::new(key));
+        ui_kit::section(ui, say("ui.opo.wall_figures"));
+        figure_row(
+            ui,
+            say("ui.opo.wall_length"),
+            format!("{:.3} m", figures.length_m),
+        );
+        figure_row(
+            ui,
+            say("ui.opo.wall_gross_area"),
+            format!("{:.2} m²", figures.gross_m2),
+        );
+        figure_row(
+            ui,
+            say("ui.opo.wall_net_area"),
+            format!("{:.2} m²", figures.net_m2),
+        );
+        match layers_thickness_m(opo) {
+            Some(thickness) => {
+                figure_row(
+                    ui,
+                    say("ui.opo.wall_thickness"),
+                    format!("{:.0} mm", thickness * 1000.0),
+                );
+                figure_row(
+                    ui,
+                    say("ui.opo.wall_volume"),
+                    format!("{:.3} m³", figures.net_m2 * thickness),
+                );
+            }
+            None => figure_row(ui, say("ui.opo.wall_thickness"), "—".to_owned()),
         }
     }
 
