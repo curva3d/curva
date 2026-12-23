@@ -739,3 +739,59 @@ mod walkline_tests {
         assert!(pieces_to_points(&[]).is_none());
     }
 }
+
+/// The pieces of a picked curve for a curved stair's walkline: each line or arc of it, as its start,
+/// its middle and its end, in order. A curve of anything but lines and arcs is refused in plain
+/// words, and so is one whose pieces do not join.
+///
+/// # Errors
+///
+/// When the curve is not made of lines and arcs, or its pieces do not join.
+pub fn curve_pieces(curve: &Curve) -> Result<Vec<Piece>, &'static str> {
+    let parts = curve.exploded().unwrap_or_else(|| vec![curve.clone()]);
+    let mut pieces: Vec<Piece> = Vec::new();
+    for part in &parts {
+        if !matches!(part, Curve::Line { .. } | Curve::Arc { .. }) {
+            return Err(
+                "a curved stair follows lines and arcs only, and this curve has another kind",
+            );
+        }
+        let three = part
+            .divided(2)
+            .map_err(|_| "this curve could not be read as lines and arcs")?;
+        let [start, middle, end] = three[..] else {
+            return Err("this curve could not be read as lines and arcs");
+        };
+        if let Some(previous) = pieces.last() {
+            let gap = (previous[2][0] - start[0]).hypot(previous[2][1] - start[1]);
+            if gap > 1e-6 {
+                return Err("the pieces of this curve do not join");
+            }
+        }
+        pieces.push([start, middle, end]);
+    }
+    if pieces.is_empty() {
+        return Err("this curve has no lines or arcs");
+    }
+    Ok(pieces)
+}
+
+#[cfg(test)]
+mod curve_piece_tests {
+    use super::curve_pieces;
+    use curva_kernel::Curve;
+
+    #[test]
+    fn a_line_is_one_piece_with_its_middle() {
+        let line = Curve::line([0.0, 0.0, 0.0], [2.0, 0.0, 0.0]).expect("a line");
+        let pieces = curve_pieces(&line).expect("a line is allowed");
+        assert_eq!(pieces.len(), 1);
+        assert!((pieces[0][1][0] - 1.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn a_circle_is_refused_in_plain_words() {
+        let circle = Curve::circle([0.0, 0.0, 0.0], 1.0).expect("a circle");
+        assert!(curve_pieces(&circle).is_err());
+    }
+}
