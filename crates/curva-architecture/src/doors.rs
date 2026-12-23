@@ -430,13 +430,9 @@ fn plan_inputs(object: &opo_engine::SceneObject) -> (Vec<PartMeta>, Vec<SymbolRo
         .symbols
         .iter()
         .flat_map(|s| {
-            s.curves.iter().map(move |_| {
-                (
-                    s.class.clone(),
-                    s.role.clone(),
-                    part_name(s.category.clone()),
-                )
-            })
+            s.curves
+                .iter()
+                .map(move |_| (s.class.clone(), s.role.clone(), part_name(s.category)))
         })
         .collect();
     (part_meta, symbol_roles)
@@ -450,7 +446,15 @@ type SymbolRole = (Option<String>, Option<String>, Option<String>);
 
 /// A part category as the plan names it: `leaf`, `frame`, `glass` and so on.
 fn part_name(category: Option<opo_model::PartCategory>) -> Option<String> {
-    category.map(|c| format!("{c:?}").to_lowercase())
+    let name = match category? {
+        opo_model::PartCategory::Leaf => "leaf",
+        opo_model::PartCategory::Frame => "frame",
+        opo_model::PartCategory::Sash => "sash",
+        opo_model::PartCategory::Glass => "glass",
+        opo_model::PartCategory::Panel => "panel",
+        _ => return None,
+    };
+    Some(name.to_owned())
 }
 
 /// What a door copy is built of, in its frame.
