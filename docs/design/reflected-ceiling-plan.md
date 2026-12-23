@@ -8,10 +8,13 @@ A reflected ceiling plan is the level seen from below: the ceilings, beams and s
 
 ## How it follows from our view cut
 
-Our floor plan is a cut at the level's cut height, looking down. The reflected ceiling plan is the same cut looking up, from a height above the storey's ceiling. Looking up mirrors the plan: a point at `(x, y)` on the floor is drawn at `(x, y)` on the ceiling plan, but seen from below, so the view must mirror one axis to keep it aligned with the floor plan. The rule is:
+A reflected ceiling plan is the ceiling as seen in a mirror lying on the floor. It reads the same way round as the floor plan: x and y are unchanged, nothing is mirrored in the geometry or in the camera. What differs is what is drawn:
 
-- the cut height is the ceiling height of the storey (the top of the slab above it, or a value the user sets), not the level's cut height;
-- the view direction is up, and the plan is mirrored across the axis the view runs along, so that a wall at the left of the floor plan is at the left of the ceiling plan.
+- the same cut as the floor plan, at the same height, keeping the walls cut at that height as they are in the plan;
+- then what lies above the cut instead of below it: slab undersides, beams, roof undersides, and openings in the slab;
+- nearer things hide the farther ones, as seen from below, so a beam under a slab hides what is above it behind it.
+
+The selection is: same cut, keep what is above, order from below, up to the next slab.
 
 ## What is drawn
 
