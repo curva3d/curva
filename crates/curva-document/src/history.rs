@@ -22,6 +22,11 @@ pub const REVOLVE: &str = "revolve";
 pub const SWEEP1: &str = "sweep1";
 /// The maker of a surface or solid pulled from curves in a straight line (`ExtrudeOptions`).
 pub const EXTRUDE: &str = "extrude";
+/// The maker of a surface swept along two rails through cross sections; it takes no options.
+pub const SWEEP2: &str = "sweep2";
+/// The maker of a planar surface or solid from closed curves, with the curves inside them as
+/// holes; it takes no options.
+pub const PLANAR: &str = "planar";
 /// A whole turn, in degrees: a revolve turned through less than this is capped at its ends if
 /// its curve is closed.
 const FULL_TURN_DEGREES: f64 = 360.0;
@@ -122,6 +127,16 @@ pub enum LoftInput {
     Copied(Curve),
 }
 
+/// The linked inputs for the ids, in order.
+fn linked(inputs: &[u64]) -> Vec<LoftInput> {
+    inputs.iter().map(|id| LoftInput::Linked(*id)).collect()
+}
+
+/// The curves of the shapes, if they are all curves.
+fn curves_in(inputs: &[&Shape]) -> Option<Vec<Curve>> {
+    inputs.iter().map(|shape| shape.curve().cloned()).collect()
+}
+
 impl Recipe {
     /// A mirror image of the curve `source`.
     #[must_use]
@@ -158,21 +173,25 @@ impl Recipe {
     /// A surface or solid pulled from the curves `inputs`, in a straight line.
     #[must_use]
     pub fn extrude(inputs: &[u64], options: &ExtrudeOptions) -> Self {
-        Self::new(
-            EXTRUDE,
-            options,
-            inputs.iter().map(|id| LoftInput::Linked(*id)).collect(),
-        )
+        Self::new(EXTRUDE, options, linked(inputs))
+    }
+
+    /// A planar surface through the closed curves `inputs`, with the curves inside as holes.
+    #[must_use]
+    pub fn planar(inputs: &[u64]) -> Self {
+        Self::new(PLANAR, &serde_json::Value::Null, linked(inputs))
+    }
+
+    /// A surface swept along the rails `inputs[..2]` through the cross sections `inputs[2..]`.
+    #[must_use]
+    pub fn sweep2(inputs: &[u64]) -> Self {
+        Self::new(SWEEP2, &serde_json::Value::Null, linked(inputs))
     }
 
     /// A surface swept along the rail `inputs[0]` through the cross sections `inputs[1..]`.
     #[must_use]
     pub fn sweep1(inputs: &[u64], options: &SweepOptions) -> Self {
-        Self::new(
-            SWEEP1,
-            options,
-            inputs.iter().map(|id| LoftInput::Linked(*id)).collect(),
-        )
+        Self::new(SWEEP1, options, linked(inputs))
     }
 
     /// A loft through `inputs`, in order.
@@ -220,7 +239,7 @@ impl Recipe {
     pub fn is_known(&self) -> bool {
         matches!(
             self.maker.as_str(),
-            MIRROR | OFFSET | MESH_OF | LOFT | REVOLVE | SWEEP1 | EXTRUDE
+            MIRROR | OFFSET | MESH_OF | LOFT | REVOLVE | SWEEP1 | EXTRUDE | SWEEP2 | PLANAR
         ) && self.version <= VERSION
     }
 
@@ -251,7 +270,7 @@ impl Recipe {
             REVOLVE => source
                 .curve()
                 .is_some_and(|c| !matches!(c, Curve::Point { .. })),
-            LOFT | SWEEP1 | EXTRUDE => source
+            LOFT | SWEEP1 | EXTRUDE | SWEEP2 | PLANAR => source
                 .curve()
                 .is_some_and(|c| !matches!(c, Curve::Point { .. })),
             _ => source.body().is_some(),
@@ -263,7 +282,10 @@ impl Recipe {
         if !self.is_known() {
             return None;
         }
-        if matches!(self.maker.as_str(), LOFT | SWEEP1 | EXTRUDE | REVOLVE) {
+        if matches!(
+            self.maker.as_str(),
+            LOFT | SWEEP1 | EXTRUDE | REVOLVE | SWEEP2 | PLANAR
+        ) {
             return self.make_from_curves(inputs);
         }
         let source = inputs.first()?;
@@ -313,27 +335,30 @@ impl Recipe {
         let source = inputs.first()?;
         match self.maker.as_str() {
             LOFT => {
-                let curves = inputs
-                    .iter()
-                    .map(|shape| shape.curve().cloned())
-                    .collect::<Option<Vec<_>>>()?;
+                let curves = curves_in(inputs)?;
                 let body = curva_kernel::Body::lofted(&curves, false).ok()?;
                 Some(Shape::Body(body))
             }
             EXTRUDE => {
                 let o: ExtrudeOptions = self.options_as()?;
-                let curves = inputs
-                    .iter()
-                    .map(|shape| shape.curve().cloned())
-                    .collect::<Option<Vec<_>>>()?;
+                let curves = curves_in(inputs)?;
                 Some(Shape::Body(o.body(&curves).ok()?))
+            }
+            PLANAR => {
+                let curves = curves_in(inputs)?;
+                Some(Shape::Body(Body::planar(&curves).ok()?))
+            }
+            SWEEP2 => {
+                let curves = curves_in(inputs)?;
+                let (rail_a, rest) = curves.split_first()?;
+                let (rail_b, sections) = rest.split_first()?;
+                Some(Shape::Body(
+                    Body::swept_along_rails(rail_a, rail_b, sections).ok()?,
+                ))
             }
             SWEEP1 => {
                 let o: SweepOptions = self.options_as()?;
-                let curves = inputs
-                    .iter()
-                    .map(|shape| shape.curve().cloned())
-                    .collect::<Option<Vec<_>>>()?;
+                let curves = curves_in(inputs)?;
                 let (rail, sections) = curves.split_first()?;
                 let body = if o.global_shape_blending {
                     Body::swept_along_globally(sections, rail)
@@ -1306,5 +1331,75 @@ mod extrude_tests {
         recipe.version = VERSION + 1;
         assert!(!recipe.is_known());
         assert!(recipe.make(&[&Shape::Curve(square())]).is_none());
+    }
+}
+
+#[cfg(test)]
+mod sweep2_tests {
+    use super::*;
+    use crate::Document;
+
+    #[test]
+    fn a_two_rail_sweep_follows_a_moved_section() {
+        let mut doc = Document::default();
+        doc.set_recording_history(true);
+        let rail_a = doc.add(Curve::line([0.0; 3], [0.0, 0.0, 10.0]).unwrap());
+        let rail_b = doc.add(Curve::line([4.0, 0.0, 0.0], [4.0, 0.0, 10.0]).unwrap());
+        let section = doc.add(Curve::line([0.0; 3], [4.0, 0.0, 0.0]).unwrap());
+        let recipe = Recipe::sweep2(&[rail_a, rail_b, section]);
+        let shapes: Vec<Shape> = doc
+            .state()
+            .objects
+            .iter()
+            .map(|o| o.shape.clone())
+            .collect();
+        let refs: Vec<&Shape> = shapes.iter().collect();
+        let solid = doc.add_shape(recipe.make(&refs).unwrap());
+        doc.record_recipe(solid, recipe);
+        doc.translate(&[section], [0.0, 0.0, 2.0]);
+        doc.refresh_history();
+        let shape = doc.state().objects.iter().find(|o| o.id == solid).unwrap();
+        let (low, _) = shape.shape.body().unwrap().bounds().unwrap();
+        assert!(low[2] > -1e-6 && low[2] < 2.0 + 1e-6, "remade: {low:?}");
+    }
+
+    #[test]
+    fn a_two_rail_sweep_needs_two_rails_and_a_section() {
+        let recipe = Recipe::sweep2(&[1, 2]);
+        let line = Shape::Curve(Curve::line([0.0; 3], [1.0, 0.0, 0.0]).unwrap());
+        assert!(recipe.make(&[&line, &line]).is_none());
+    }
+}
+
+#[cfg(test)]
+mod planar_tests {
+    use super::*;
+    use crate::Document;
+
+    #[test]
+    fn a_planar_surface_follows_its_outline_when_it_moves() {
+        let mut doc = Document::default();
+        doc.set_recording_history(true);
+        let outline = doc.add(Curve::circle([0.0; 3], 2.0).unwrap());
+        let recipe = Recipe::planar(&[outline]);
+        let shapes: Vec<Shape> = doc
+            .state()
+            .objects
+            .iter()
+            .map(|o| o.shape.clone())
+            .collect();
+        let refs: Vec<&Shape> = shapes.iter().collect();
+        let surface = doc.add_shape(recipe.make(&refs).unwrap());
+        doc.record_recipe(surface, recipe);
+        doc.translate(&[outline], [10.0, 0.0, 0.0]);
+        doc.refresh_history();
+        let shape = doc
+            .state()
+            .objects
+            .iter()
+            .find(|o| o.id == surface)
+            .unwrap();
+        let (low, high) = shape.shape.body().unwrap().bounds().unwrap();
+        assert!(low[0] > 7.9 && high[0] > 11.9, "remade: {low:?} {high:?}");
     }
 }
