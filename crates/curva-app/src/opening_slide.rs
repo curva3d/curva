@@ -282,9 +282,14 @@ mod tests {
     use curva_document::opo::{Host, OpoObject};
 
     fn window_in_wall(doc: &mut Document, distance: f64) -> u64 {
+        // A real wall stands for the host: a window whose wall has no path is let go by the document.
+        let wall = doc.add_opo(curva_document::opo::OpoObject::new("wall").with_input(
+            curva_document::opo::PATH,
+            vec![[0.0; 3], [5000.0, 0.0, 0.0]],
+        ));
         let mut window = OpoObject::new(WINDOW_TYPE);
         window.host = Some(Host {
-            wall: 1,
+            wall,
             distance,
             hinge_flipped: false,
             swing_flipped: false,
@@ -324,7 +329,7 @@ mod tests {
         );
         assert_eq!(
             moved,
-            Some(3000.0),
+            Some(2500.0),
             "50 px of 100 px per metre is half a metre"
         );
         assert_eq!(
