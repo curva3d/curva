@@ -2,6 +2,7 @@
 //! number, its height above the model's zero, in the model's unit. They are part of the model:
 //! saved with it, and undone with it. A model starts with none.
 
+use crate::object::ObjectLevel;
 use crate::opo::{BOUNDARY, OpoObject, PATH};
 use crate::{Document, Shape, Unit};
 use serde::{Deserialize, Serialize};
@@ -18,6 +19,40 @@ pub struct Level {
     pub name: String,
     /// Its height above the model's zero, in the model's unit.
     pub elevation: f64,
+    /// The level this one is a sub-level of, by id; `None` for a level of the model. A sub-level
+    /// moves with its parent, one step deep only (spec `level-model.md`, part 2). A file from before
+    /// sub-levels has none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub parent: Option<u64>,
+    /// For a sub-level, its height above its parent's elevation, in the model's unit. It stays the
+    /// same when the parent moves, so the sub-level's elevation follows it.
+    #[serde(default)]
+    pub offset: f64,
+    /// The building the level belongs to, by id; `None` for a level of the model, as before.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub building: Option<u64>,
+    /// Whether it is hidden: its walls, slabs and other objects on it are not drawn. A level
+    /// that is shown (the default) draws as before.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub hidden: bool,
+    /// Whether it is locked: its objects are not picked or edited. Absent means unlocked.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub locked: bool,
+}
+
+/// A saved level state: which levels are hidden and locked, by id, as they stood when it was saved.
+/// Restoring it touches only those levels, so a level added since keeps its own state.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct LevelState {
+    /// The state's name; no two states share one.
+    pub name: String,
+    /// Each level the state covers: its id, whether it was hidden, and whether it was locked.
+    pub levels: Vec<(u64, bool, bool)>,
+}
+
+/// Whether a flag is off, for `skip_serializing_if`: a default flag is left out of the file.
+fn is_false(flag: &bool) -> bool {
+    !*flag
 }
 
 /// A wall's or slab's place on a level: its path or outline is at the level's height.
@@ -41,13 +76,45 @@ pub struct Levels {
     /// The level new walls are drawn on.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     current: Option<u64>,
+    /// The buildings the levels may belong to (spec `level-model.md`, part 4). A file from before
+    /// buildings has none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    buildings: Vec<Building>,
+    /// The id the next building receives.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    next_building: u64,
+    /// The saved level states, oldest first.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    states: Vec<LevelState>,
+}
+
+fn is_zero(n: &u64) -> bool {
+    *n == 0
+}
+
+/// A building: a name, a base height, and its own levels. Its boundary is an optional closed
+/// curve, by object id, used for drawing and for picking the building a new object goes to.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Building {
+    /// Identifies it for as long as the document lasts.
+    pub id: u64,
+    /// Its name. No two buildings share one.
+    pub name: String,
+    /// Its base height above the model's zero, in the model's unit. Its levels stand above it.
+    pub base: f64,
+    /// The closed curve that bounds it, if one is drawn.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub boundary: Option<u64>,
 }
 
 impl Levels {
     /// Whether the model has never had a level, so that files can leave all this out.
     #[must_use]
     pub fn is_unused(&self) -> bool {
-        self.list.is_empty() && self.next == 0
+        self.list.is_empty()
+            && self.next == 0
+            && self.buildings.is_empty()
+            && self.states.is_empty()
     }
 
     /// Whether there is no level.
@@ -69,6 +136,53 @@ impl Levels {
         self.list.iter().find(|l| l.name.to_lowercase() == name)
     }
 
+    /// Whether the level is hidden, or, for a sub-level, its parent is. False for an unknown id.
+    #[must_use]
+    pub fn is_hidden(&self, id: u64) -> bool {
+        self.get(id).is_some_and(|level| {
+            level.hidden
+                || level
+                    .parent
+                    .and_then(|parent| self.get(parent))
+                    .is_some_and(|parent| parent.hidden)
+        })
+    }
+
+    /// Hides or shows a level. False when there is no such level, or when it is the current one
+    /// and would be hidden: new walls go on the current level, so it stays shown.
+    pub fn set_hidden(&mut self, id: u64, hidden: bool) -> bool {
+        if hidden && self.current == Some(id) {
+            return false;
+        }
+        match self.list.iter_mut().find(|level| level.id == id) {
+            Some(level) => {
+                level.hidden = hidden;
+                true
+            }
+            None => false,
+        }
+    }
+
+    /// Shows only this level, and makes it the current one, so new walls are seen. Every other
+    /// level is hidden. False when there is no such level.
+    pub fn isolate(&mut self, id: u64) -> bool {
+        if self.get(id).is_none() {
+            return false;
+        }
+        for level in &mut self.list {
+            level.hidden = level.id != id;
+        }
+        self.current = Some(id);
+        true
+    }
+
+    /// Shows every level again.
+    pub fn show_all(&mut self) {
+        for level in &mut self.list {
+            level.hidden = false;
+        }
+    }
+
     /// Every level, highest first, as the panel lists them.
     #[must_use]
     pub fn highest_first(&self) -> Vec<&Level> {
@@ -85,6 +199,12 @@ impl Levels {
             .iter()
             .filter(|level| level.elevation > from)
             .min_by(|a, b| a.elevation.total_cmp(&b.elevation))
+    }
+
+    /// The buildings, in the order they were added.
+    #[must_use]
+    pub fn buildings(&self) -> &[Building] {
+        &self.buildings
     }
 
     /// The level new walls are drawn on.
@@ -117,9 +237,179 @@ impl Document {
             id,
             name: name.to_owned(),
             elevation,
+            parent: None,
+            offset: 0.0,
+            building: None,
+            locked: false,
+            hidden: false,
+            locked: false,
         });
         levels.current.get_or_insert(id);
         Some(id)
+    }
+
+    /// Adds a sub-level of `parent`, `offset` above the parent's elevation, and returns its id. None
+    /// when the parent is missing or is itself a sub-level (one step deep only), the name is empty or
+    /// taken, or the offset is not a number.
+    pub fn add_sub_level(&mut self, parent: u64, name: &str, offset: f64) -> Option<u64> {
+        if !offset.is_finite() {
+            return None;
+        }
+        let base = self.state.levels.get(parent)?;
+        if base.parent.is_some() {
+            return None;
+        }
+        let elevation = base.elevation + offset;
+        let id = self.add_level(name, elevation)?;
+        if let Some(level) = self.state.levels.list.iter_mut().find(|l| l.id == id) {
+            level.parent = Some(parent);
+            level.offset = offset;
+        }
+        Some(id)
+    }
+
+    /// Adds a building with a name and a base height, and returns its id. None when the name is empty
+    /// or taken, or the base is not a number.
+    pub fn add_building(&mut self, name: &str, base: f64) -> Option<u64> {
+        let name = name.trim();
+        let levels = &mut self.state.levels;
+        if name.is_empty() || !base.is_finite() || levels.buildings.iter().any(|b| b.name == name) {
+            return None;
+        }
+        let id = levels.next_building;
+        levels.next_building += 1;
+        levels.buildings.push(Building {
+            id,
+            name: name.to_owned(),
+            base,
+            boundary: None,
+        });
+        Some(id)
+    }
+
+    /// Puts a level into a building, or out of any building (`None`). False when either is missing.
+    pub fn put_level_in_building(&mut self, level: u64, building: Option<u64>) -> bool {
+        let levels = &mut self.state.levels;
+        if building.is_some_and(|b| !levels.buildings.iter().any(|x| x.id == b)) {
+            return false;
+        }
+        match levels.list.iter_mut().find(|l| l.id == level) {
+            Some(l) => {
+                l.building = building;
+                true
+            }
+            None => false,
+        }
+    }
+
+    /// Changes a building's base height and moves its levels, and the objects on them, by the same
+    /// amount. Sub-levels move with their parents. The caller records the change once, so one undo
+    /// takes them back. False when there is no such building or the base is not a number.
+    pub fn set_building_base(&mut self, id: u64, base: f64) -> bool {
+        if !base.is_finite() {
+            return false;
+        }
+        let Some(building) = self.state.levels.buildings.iter_mut().find(|b| b.id == id) else {
+            return false;
+        };
+        let rise = base - building.base;
+        building.base = base;
+        // Only the levels that are not sub-levels: a sub-level moves with its parent.
+        let roots: Vec<(u64, f64)> = self
+            .state
+            .levels
+            .list
+            .iter()
+            .filter(|l| l.building == Some(id) && l.parent.is_none())
+            .map(|l| (l.id, l.elevation))
+            .collect();
+        for (level, elevation) in roots {
+            self.set_level_elevation(level, elevation + rise);
+        }
+        true
+    }
+
+    /// Sets or clears a building's boundary curve, by object id. False when there is no such
+    /// building, or the curve is not an object of the model.
+    pub fn set_building_boundary(&mut self, id: u64, curve: Option<u64>) -> bool {
+        if curve.is_some_and(|c| !self.state.objects.iter().any(|o| o.id == c)) {
+            return false;
+        }
+        match self.state.levels.buildings.iter_mut().find(|b| b.id == id) {
+            Some(b) => {
+                b.boundary = curve;
+                true
+            }
+            None => false,
+        }
+    }
+
+    /// Locks or unlocks a level. False when there is no such level.
+    pub fn set_level_locked(&mut self, id: u64, locked: bool) -> bool {
+        match self.state.levels.list.iter_mut().find(|l| l.id == id) {
+            Some(level) => {
+                level.locked = locked;
+                true
+            }
+            None => false,
+        }
+    }
+
+    /// Saves the hidden and locked flags of every level as a named state. False when the name is
+    /// empty or already taken.
+    pub fn save_level_state(&mut self, name: &str) -> bool {
+        let name = name.trim();
+        let levels = &mut self.state.levels;
+        if name.is_empty() || levels.states.iter().any(|s| s.name == name) {
+            return false;
+        }
+        let covered = levels
+            .list
+            .iter()
+            .map(|l| (l.id, l.hidden, l.locked))
+            .collect();
+        levels.states.push(LevelState {
+            name: name.to_owned(),
+            levels: covered,
+        });
+        true
+    }
+
+    /// Restores a saved state: the flags of the levels it covers. The current level stays shown, as
+    /// it cannot be hidden; levels it does not cover keep their flags. The caller records the change
+    /// once, so one undo takes it back. False when there is no such state.
+    pub fn restore_level_state(&mut self, name: &str) -> bool {
+        let levels = &mut self.state.levels;
+        let Some(state) = levels.states.iter().find(|s| s.name == name).cloned() else {
+            return false;
+        };
+        for (id, hidden, locked) in state.levels {
+            let current = levels.current == Some(id);
+            if let Some(level) = levels.list.iter_mut().find(|l| l.id == id) {
+                level.hidden = hidden && !current;
+                level.locked = locked;
+            }
+        }
+        true
+    }
+
+    /// Deletes a saved state. False when there is none by that name.
+    pub fn delete_level_state(&mut self, name: &str) -> bool {
+        let states = &mut self.state.levels.states;
+        let before = states.len();
+        states.retain(|s| s.name != name);
+        states.len() != before
+    }
+
+    /// The saved states' names, oldest first.
+    #[must_use]
+    pub fn level_state_names(&self) -> Vec<String> {
+        self.state
+            .levels
+            .states
+            .iter()
+            .map(|s| s.name.clone())
+            .collect()
     }
 
     /// Renames a level. False when there is no such level, or the name is empty or another's.
@@ -148,8 +438,19 @@ impl Document {
             .collect()
     }
 
-    /// Changes a level's height and moves the walls and slabs on it; doors follow at the next
-    /// refresh. False when there is no such level or the height is not a number.
+    /// The plain objects (not walls, slabs or other OPO objects) on a level.
+    #[must_use]
+    pub fn plain_on_level(&self, id: u64) -> Vec<u64> {
+        self.state
+            .objects
+            .iter()
+            .filter(|o| !matches!(o.shape, Shape::Opo(_)) && o.level.is_some_and(|l| l.id == id))
+            .map(|o| o.id)
+            .collect()
+    }
+
+    /// Changes a level's height and moves the walls, slabs and plain objects on it; doors follow at
+    /// the next refresh. False when there is no such level or the height is not a number.
     pub fn set_level_elevation(&mut self, id: u64, elevation: f64) -> bool {
         if !elevation.is_finite() {
             return false;
@@ -159,15 +460,52 @@ impl Document {
         };
         let rise = elevation - level.elevation;
         level.elevation = elevation;
-        let walls = self.walls_on_level(id);
-        self.translate(&walls, [0.0, 0.0, rise]);
+        let parent = level.parent;
+        if let Some(parent) = parent
+            .and_then(|p| self.state.levels.get(p))
+            .map(|p| p.elevation)
+        {
+            if let Some(level) = self.state.levels.list.iter_mut().find(|l| l.id == id) {
+                level.offset = elevation - parent;
+            }
+        }
+        self.move_level_objects(id, rise);
+        // A level's sub-levels move with it, each keeping its offset (one step deep only).
+        let children: Vec<(u64, f64)> = self
+            .state
+            .levels
+            .list
+            .iter()
+            .filter(|l| l.parent == Some(id))
+            .map(|l| (l.id, l.offset))
+            .collect();
+        for (child, offset) in children {
+            let Some(child_level) = self.state.levels.list.iter_mut().find(|l| l.id == child)
+            else {
+                continue;
+            };
+            let child_rise = elevation + offset - child_level.elevation;
+            child_level.elevation = elevation + offset;
+            self.move_level_objects(child, child_rise);
+        }
         true
     }
 
-    /// Deletes a level with no walls or slabs on it. When it was the current one, the next lower level takes
-    /// its place, or else the lowest left.
+    /// Moves the walls, slabs and plain objects on a level up by `rise`.
+    fn move_level_objects(&mut self, id: u64, rise: f64) {
+        let mut moved = self.walls_on_level(id);
+        moved.extend(self.plain_on_level(id));
+        self.translate(&moved, [0.0, 0.0, rise]);
+    }
+
+    /// Deletes a level with no walls, slabs or plain objects on it. When it was the current one, the
+    /// next lower level takes its place, or else the lowest left.
     pub fn remove_level(&mut self, id: u64) -> bool {
-        if !self.walls_on_level(id).is_empty() {
+        if !self.walls_on_level(id).is_empty() || !self.plain_on_level(id).is_empty() {
+            return false;
+        }
+        // A level with sub-levels is not deleted while they stand on it.
+        if self.state.levels.list.iter().any(|l| l.parent == Some(id)) {
             return false;
         }
         let levels = &mut self.state.levels;
@@ -190,6 +528,21 @@ impl Document {
             self.state.levels.current = Some(id);
         }
         found
+    }
+
+    /// Hides or shows a level, as one undo step. False when there is no such level.
+    pub fn set_level_hidden(&mut self, id: u64, hidden: bool) -> bool {
+        self.state.levels.set_hidden(id, hidden)
+    }
+
+    /// Shows only this level, as one undo step. False when there is no such level.
+    pub fn isolate_level(&mut self, id: u64) -> bool {
+        self.state.levels.isolate(id)
+    }
+
+    /// Shows every level, as one undo step.
+    pub fn show_all_levels(&mut self) {
+        self.state.levels.show_all();
     }
 
     /// Puts a wall or slab on a level, or takes it off with `None`, as one undo step. One already on
@@ -239,6 +592,39 @@ impl Document {
                 reaches_above: was.is_some_and(|l| l.reaches_above),
             });
         });
+        true
+    }
+
+    /// Puts a plain object on a level, keeping its height: its offset is its lowest point above the
+    /// level's elevation, and its geometry does not move. `None` takes it off its level. The caller
+    /// records the change as one undo step. False when `id` is no plain object, or there is no such
+    /// level.
+    pub fn put_object_on_level(&mut self, id: u64, level: Option<u64>) -> bool {
+        let Some(object) = self.state.objects.iter().find(|o| o.id == id) else {
+            return false;
+        };
+        if matches!(object.shape, Shape::Opo(_)) {
+            return false;
+        }
+        let stood = match level {
+            None => None,
+            Some(level) => {
+                let Some(elevation) = self.state.levels.get(level).map(|l| l.elevation) else {
+                    return false;
+                };
+                let Some((low, _)) = object.shape.bounds() else {
+                    return false;
+                };
+                Some(ObjectLevel {
+                    id: level,
+                    offset: low[2] - elevation,
+                })
+            }
+        };
+        let Some(object) = self.state.objects.iter_mut().find(|o| o.id == id) else {
+            return false;
+        };
+        std::sync::Arc::make_mut(object).level = stood;
         true
     }
 
@@ -356,11 +742,336 @@ mod tests {
         assert!(!plain.contains("\"levels\""));
     }
 
+    fn plain_box(doc: &mut Document, z: f64) -> u64 {
+        let body = curva_kernel::Body::cuboid([0.0, 0.0, z], [1000.0, 1000.0, 500.0]).unwrap();
+        doc.add_body(body)
+    }
+
+    fn object_level(doc: &Document, id: u64) -> Option<ObjectLevel> {
+        doc.state()
+            .objects
+            .iter()
+            .find(|o| o.id == id)
+            .and_then(|o| o.level)
+    }
+
+    fn lowest(doc: &Document, id: u64) -> f64 {
+        let object = doc.state().objects.iter().find(|o| o.id == id).unwrap();
+        object.shape.bounds().unwrap().0[2]
+    }
+
+    #[test]
+    fn a_plain_object_on_a_level_keeps_its_height_above_it() {
+        let (mut doc, _, first, _) = house();
+        let id = plain_box(&mut doc, 3500.0);
+        assert!(doc.put_object_on_level(id, Some(first)));
+        assert_eq!(
+            object_level(&doc, id),
+            Some(ObjectLevel {
+                id: first,
+                offset: 500.0
+            })
+        );
+        assert!(
+            (lowest(&doc, id) - 3500.0).abs() < 1e-9,
+            "the object does not move"
+        );
+        assert!(doc.put_object_on_level(id, None));
+        assert_eq!(object_level(&doc, id), None);
+        assert!(
+            !doc.put_object_on_level(99_999, Some(first)),
+            "no such object"
+        );
+    }
+
+    #[test]
+    fn raising_a_level_moves_its_plain_objects_and_undo_brings_them_back() {
+        let (mut doc, _, first, _) = house();
+        let id = plain_box(&mut doc, 3500.0);
+        assert!(doc.put_object_on_level(id, Some(first)));
+        let before = doc.state().clone();
+        assert!(doc.set_level_elevation(first, 3800.0));
+        doc.record_change(before);
+        assert!(
+            (lowest(&doc, id) - 4300.0).abs() < 1e-9,
+            "the object rises with its level"
+        );
+        assert_eq!(object_level(&doc, id).map(|l| l.offset), Some(500.0));
+        assert!(doc.undo());
+        assert!(
+            (lowest(&doc, id) - 3500.0).abs() < 1e-9,
+            "undo puts it back"
+        );
+        assert_eq!(object_level(&doc, id).map(|l| l.offset), Some(500.0));
+    }
+
+    #[test]
+    fn a_level_with_a_plain_object_on_it_is_not_deleted() {
+        let (mut doc, _, first, _) = house();
+        let id = plain_box(&mut doc, 3500.0);
+        assert!(doc.put_object_on_level(id, Some(first)));
+        assert!(
+            !doc.remove_level(first),
+            "refused while the object is on it"
+        );
+        assert!(doc.put_object_on_level(id, None));
+        assert!(doc.remove_level(first));
+    }
+
     #[test]
     fn changing_the_unit_with_scaling_keeps_each_level_at_its_real_height() {
         let (mut doc, _, first, _) = house();
         doc.set_unit(Unit::Metres, true);
         let height = doc.state().levels.get(first).map(|l| l.elevation);
         assert_eq!(height, Some(3.0));
+    }
+
+    #[test]
+    fn a_sub_level_moves_with_its_parent_and_keeps_its_offset() {
+        let (mut doc, _, first, _) = house();
+        let elevation = doc.state().levels.get(first).unwrap().elevation;
+        let sub = doc
+            .add_sub_level(first, "Mezzanine", 1000.0)
+            .expect("a sub-level");
+        assert_eq!(doc.state().levels.get(sub).unwrap().parent, Some(first));
+        assert!(doc.set_level_elevation(first, elevation + 500.0));
+        let moved = doc.state().levels.get(sub).unwrap();
+        assert!(
+            (moved.elevation - (elevation + 1500.0)).abs() < 1e-9,
+            "it moves with its parent"
+        );
+        assert!((moved.offset - 1000.0).abs() < 1e-9, "its offset stays");
+    }
+
+    #[test]
+    fn a_sub_level_of_a_sub_level_is_refused_and_a_parent_with_one_is_not_deleted() {
+        let (mut doc, _, first, _) = house();
+        let sub = doc
+            .add_sub_level(first, "Mezzanine", 1000.0)
+            .expect("a sub-level");
+        assert!(
+            doc.add_sub_level(sub, "Deeper", 500.0).is_none(),
+            "one step deep only"
+        );
+        assert!(
+            !doc.remove_level(first),
+            "a level with a sub-level is not deleted"
+        );
+    }
+
+    #[test]
+    fn a_level_saved_before_sub_levels_opens_with_no_parent() {
+        let old: crate::levels::Level =
+            serde_json::from_str(r#"{"id":1,"name":"Ground","elevation":0.0}"#).unwrap();
+        assert_eq!(old.parent, None);
+        assert_eq!(old.offset, 0.0);
+        let text = serde_json::to_string(&old).unwrap();
+        assert!(
+            !text.contains("parent"),
+            "a level with no parent writes no parent key"
+        );
+    }
+
+    #[test]
+    fn changing_a_buildings_base_moves_its_levels_and_objects_in_one_undo_step() {
+        let mut doc = Document::default();
+        let ground = doc.add_level("Ground", 0.0).unwrap();
+        let first = doc.add_level("First", 3000.0).unwrap();
+        let block = doc.add_building("Block A", 0.0).expect("a building");
+        assert!(doc.put_level_in_building(ground, Some(block)));
+        assert!(doc.put_level_in_building(first, Some(block)));
+        let obj = plain_box(&mut doc, 3500.0);
+        assert!(doc.put_object_on_level(obj, Some(first)));
+        let before = doc.state().clone();
+        assert!(doc.set_building_base(block, 500.0));
+        doc.record_change(before);
+        assert_eq!(doc.state().levels.get(ground).unwrap().elevation, 500.0);
+        assert_eq!(doc.state().levels.get(first).unwrap().elevation, 3500.0);
+        assert!(
+            (lowest(&doc, obj) - 4000.0).abs() < 1e-9,
+            "the object rises with its level"
+        );
+        assert!(doc.undo());
+        assert_eq!(doc.state().levels.get(ground).unwrap().elevation, 0.0);
+        assert!(
+            (lowest(&doc, obj) - 3500.0).abs() < 1e-9,
+            "undo puts it back"
+        );
+    }
+
+    #[test]
+    fn isolate_shows_one_level_and_hides_the_others_then_show_all_clears_them() {
+        // Untested in the cloud until the run: written without a build on this PC.
+        let mut doc = Document::default();
+        let ground = doc.add_level("Ground", 0.0).expect("a level");
+        let first = doc.add_level("First", 3.0).expect("a level");
+        let roof = doc.add_level("Roof", 6.0).expect("a level");
+        assert!(doc.isolate_level(first));
+        assert!(doc.state().levels.is_hidden(ground));
+        assert!(!doc.state().levels.is_hidden(first));
+        assert!(doc.state().levels.is_hidden(roof));
+        doc.show_all_levels();
+        assert!(!doc.state().levels.is_hidden(ground));
+        assert!(!doc.state().levels.is_hidden(roof));
+    }
+
+    #[test]
+    fn the_current_level_cannot_be_hidden_and_isolate_makes_its_level_current() {
+        // Untested in the cloud until the run: written without a build on this PC.
+        let mut doc = Document::default();
+        let ground = doc.add_level("Ground", 0.0).expect("a level");
+        let first = doc.add_level("First", 3.0).expect("a level");
+        // The first level added is current.
+        assert!(!doc.set_level_hidden(ground, true));
+        assert!(!doc.state().levels.is_hidden(ground));
+        assert!(doc.set_current_level(first));
+        assert!(doc.set_level_hidden(ground, true));
+        assert!(doc.isolate_level(ground));
+        assert_eq!(doc.state().levels.current().map(|l| l.id), Some(ground));
+        assert!(!doc.state().levels.is_hidden(ground));
+    }
+
+    #[test]
+    fn hiding_an_unknown_level_changes_nothing() {
+        let mut doc = Document::default();
+        let ground = doc.add_level("Ground", 0.0).expect("a level");
+        assert!(!doc.set_level_hidden(ground + 99, true));
+        assert!(!doc.isolate_level(ground + 99));
+        assert!(!doc.state().levels.is_hidden(ground));
+    }
+
+    /// A wall on the first level, and the document with the first level hidden.
+    fn wall_on_hidden_level() -> (Document, u64, u64) {
+        let mut doc = Document::default();
+        let _ground = doc.add_level("Ground", 0.0).expect("a level");
+        let first = doc.add_level("First", 3.0).expect("a level");
+        let mut wall = crate::opo::OpoObject::new("IfcWall")
+            .with_input(crate::opo::PATH, vec![[0.0, 0.0, 0.0], [3000.0, 0.0, 0.0]]);
+        wall.level = Some(crate::levels::OnLevel {
+            id: first,
+            reaches_above: false,
+        });
+        let id = doc.add_opo(wall);
+        assert!(doc.set_level_hidden(first, true));
+        (doc, first, id)
+    }
+
+    #[test]
+    fn an_object_on_a_hidden_level_cannot_be_picked_or_shown() {
+        // Untested in the cloud until the run: written without a build on this PC.
+        // Picking uses `selectable`, and snapping and drawing use `is_shown`. `select` by id
+        // does not filter, so it is not claimed here.
+        let (doc, _first, id) = wall_on_hidden_level();
+        assert!(!doc.selectable().contains(&id), "not pickable");
+        let object = doc
+            .state()
+            .objects
+            .iter()
+            .find(|o| o.id == id)
+            .expect("the wall");
+        assert!(
+            !doc.state().is_shown(object),
+            "not drawn, and not snapped to"
+        );
+    }
+
+    #[test]
+    fn a_level_saved_before_buildings_opens_with_none() {
+        let old: crate::levels::Level =
+            serde_json::from_str(r#"{"id":1,"name":"Ground","elevation":0.0}"#).unwrap();
+        assert_eq!(old.building, None);
+        let text = serde_json::to_string(&old).unwrap();
+        assert!(
+            !text.contains("building"),
+            "a level with no building writes no building key"
+        );
+    }
+
+    #[test]
+    fn undo_brings_a_hidden_level_back() {
+        // Untested in the cloud until the run: written without a build on this PC.
+        let mut doc = Document::default();
+        let _ground = doc.add_level("Ground", 0.0).expect("a level");
+        let first = doc.add_level("First", 3.0).expect("a level");
+        let before = doc.state().clone();
+        assert!(doc.set_level_hidden(first, true));
+        doc.record_change(before);
+        assert!(doc.state().levels.is_hidden(first));
+        assert!(doc.undo());
+        assert!(!doc.state().levels.is_hidden(first), "the level is back");
+    }
+
+    #[test]
+    fn a_sub_level_follows_its_hidden_parent_and_a_plain_object_on_it_is_not_shown() {
+        let (mut doc, _, first, _) = house();
+        let sub = doc
+            .add_sub_level(first, "Mezzanine", 1000.0)
+            .expect("a sub-level");
+        let id = plain_box(&mut doc, 3500.0);
+        assert!(doc.put_object_on_level(id, Some(sub)));
+        // The current level is the one with the walls; hide the parent, which is not current.
+        let ground = doc.state().levels.current.expect("a current level");
+        assert_ne!(ground, first, "the parent is not the current level");
+        assert!(doc.set_level_hidden(first, true));
+        assert!(
+            doc.state().levels.is_hidden(sub),
+            "the sub-level follows its parent"
+        );
+        let object = doc
+            .state()
+            .objects
+            .iter()
+            .find(|o| o.id == id)
+            .expect("the box");
+        assert!(
+            !doc.state().is_shown(object),
+            "a plain object on a hidden level is not shown"
+        );
+    }
+
+    #[test]
+    fn a_saved_level_state_restores_its_flags_in_one_undo_step() {
+        let (mut doc, ground, first, roof) = house();
+        assert!(doc.save_level_state("Plan view"));
+        assert!(doc.isolate_level(roof));
+        assert!(doc.state().levels.is_hidden(first));
+        let before = doc.state().clone();
+        assert!(doc.restore_level_state("Plan view"));
+        doc.record_change(before);
+        assert!(
+            !doc.state().levels.is_hidden(first),
+            "the state shows it again"
+        );
+        assert!(!doc.state().levels.is_hidden(ground));
+        assert!(doc.undo());
+        assert!(
+            doc.state().levels.is_hidden(first),
+            "undo takes the restore back"
+        );
+    }
+
+    #[test]
+    fn a_level_added_after_a_state_keeps_its_own_flags_when_it_is_restored() {
+        let (mut doc, ground, _, _) = house();
+        assert!(doc.save_level_state("Plan view"));
+        let later = doc.add_level("Later", 9000.0).expect("a level");
+        assert!(doc.set_level_hidden(later, true));
+        assert!(doc.restore_level_state("Plan view"));
+        assert!(
+            doc.state().levels.is_hidden(later),
+            "not in the state, so it keeps its flag"
+        );
+        assert!(!doc.state().levels.is_hidden(ground));
+    }
+
+    #[test]
+    fn a_state_name_is_unique_and_a_missing_one_changes_nothing() {
+        let (mut doc, _, _, _) = house();
+        assert!(doc.save_level_state("Plan view"));
+        assert!(!doc.save_level_state("Plan view"), "the name is taken");
+        assert!(!doc.restore_level_state("Nope"));
+        assert_eq!(doc.level_state_names(), vec!["Plan view".to_owned()]);
+        assert!(doc.delete_level_state("Plan view"));
+        assert!(doc.level_state_names().is_empty());
     }
 }

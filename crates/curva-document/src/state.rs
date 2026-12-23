@@ -78,6 +78,27 @@ pub struct State {
 }
 
 impl State {
+    /// The object with this id, found by binary search while the list is in id order (it is, unless
+    /// reordered), else by a scan, so a missing id is still found correctly (#913).
+    #[must_use]
+    pub fn object(&self, id: u64) -> Option<&std::sync::Arc<Object>> {
+        self.objects.get(self.index_of(id)?)
+    }
+
+    /// The object with this id, for changing it (#913).
+    pub fn object_mut(&mut self, id: u64) -> Option<&mut std::sync::Arc<Object>> {
+        let index = self.index_of(id)?;
+        self.objects.get_mut(index)
+    }
+
+    /// Where the object with this id is in the list (#913).
+    fn index_of(&self, id: u64) -> Option<usize> {
+        match self.objects.binary_search_by_key(&id, |o| o.id) {
+            Ok(index) if self.objects[index].id == id => return Some(index),
+            _ => {}
+        }
+        self.objects.iter().position(|o| o.id == id)
+    }
     /// A linetype's name: Curva's own, or the document's.
     #[must_use]
     pub fn linetype_name(&self, linetype: Linetype) -> String {
@@ -206,6 +227,27 @@ impl State {
     #[must_use]
     pub fn layer_shown(&self, id: u64) -> bool {
         self.layer_chain(id).iter().all(|l| l.visible)
+    }
+
+    /// Whether an object sits on a hidden level. Such an object counts as hidden, as one on a
+    /// hidden layer does: it is not drawn, picked, snapped to, selected or printed.
+    #[must_use]
+    pub fn on_hidden_level(&self, object: &Object) -> bool {
+        // A wall or slab keeps its level in its OPO object, a plain object on the object itself.
+        let level = match &object.shape {
+            Shape::Opo(opo) => opo.level.map(|level| level.id),
+            _ => None,
+        }
+        .or(object.level.map(|level| level.id));
+        level.is_some_and(|id| self.levels.is_hidden(id))
+    }
+
+    /// The one answer to "is this object shown": not hidden itself, not on a hidden or off layer,
+    /// and not on a hidden level. Drawing, shaded solids, snapping, picking and printing all ask
+    /// this, so a new rule is added here and nowhere else.
+    #[must_use]
+    pub fn is_shown(&self, object: &Object) -> bool {
+        !object.hidden && self.layer_shown(object.layer) && !self.on_hidden_level(object)
     }
 
     /// Whether a layer's objects are locked: it or one of its parents is locked.
@@ -424,5 +466,29 @@ impl Default for State {
             opo_types: Vec::new(),
             levels: levels::Levels::default(),
         }
+    }
+}
+
+#[cfg(test)]
+mod index_tests {
+    use crate::Document;
+    use curva_kernel::Curve;
+
+    fn line(x: f64) -> Curve {
+        Curve::line([x, 0.0, 0.0], [x + 1.0, 0.0, 0.0]).unwrap()
+    }
+
+    #[test]
+    fn finds_objects_in_id_order_reversed_and_missing() {
+        let mut doc = Document::default();
+        let ids: Vec<u64> = (0..5).map(|i| doc.add(line(i as f64))).collect();
+        for &id in &ids {
+            assert_eq!(doc.state().object(id).map(|o| o.id), Some(id));
+        }
+        doc.state.objects.reverse();
+        for &id in &ids {
+            assert_eq!(doc.state().object(id).map(|o| o.id), Some(id));
+        }
+        assert!(doc.state().object(9999).is_none());
     }
 }
