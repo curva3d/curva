@@ -172,8 +172,9 @@ impl Built {
 }
 
 /// Whether the document parts that set how objects draw are unchanged: the layers, linetypes, hatch
-/// patterns, clipping planes, levels, blocks and unit, by value. Object colours and patterns come from
-/// these, so they are covered too.
+/// patterns, clipping planes, levels, blocks, unit, annotation styles and the length display, by value.
+/// Object colours and patterns come from these, so they are covered too; so are the dimension and
+/// text styles an annotation draws with, and the document text its fields read.
 fn same_setting(built: &State, now: &State) -> bool {
     built.unit == now.unit
         && built.layers == now.layers
@@ -182,6 +183,10 @@ fn same_setting(built: &State, now: &State) -> bool {
         && built.clipping_planes == now.clipping_planes
         && built.levels == now.levels
         && built.blocks == now.blocks
+        && built.annotation_styles == now.annotation_styles
+        && built.current_annotation_style == now.current_annotation_style
+        && built.length_display == now.length_display
+        && built.document_text == now.document_text
 }
 
 /// Whether the objects are the same ones, each the same `Arc`.
@@ -624,6 +629,87 @@ mod tests {
         let cut = CutStyle::of_view(&style);
         assert_eq!(cut.colour, [1.0, 0.0, 0.0]);
         assert!((cut.width - 0.7).abs() < 1e-6);
+    }
+
+    fn a_dimension(end: f64) -> Shape {
+        Shape::Annotation(curva_document::annotation::Annotation::Dimension(
+            curva_document::annotation::Dimension {
+                kind: curva_document::annotation::DimensionKind::Horizontal,
+                first: [0.0; 3],
+                second: [end, 0.0, 0.0],
+                line: [0.0, 300.0, 0.0],
+                x: [1.0, 0.0, 0.0],
+                y: [0.0, 1.0, 0.0],
+                style: 0,
+                text: None,
+            },
+        ))
+    }
+
+    /// A page built for `doc` as it is, then `change` made to the document, and whether the page is
+    /// still current.
+    fn page_after(change: impl FnOnce(&mut Document)) -> bool {
+        let mut doc = sample();
+        doc.add_shape(a_dimension(1000.0));
+        let style = ViewStyle::default();
+        let page = built(&doc, &style);
+        change(&mut doc);
+        page.matches(doc.state(), doc.identity(), &[], 1200.0, &style)
+    }
+
+    #[test]
+    fn nothing_changed_keeps_a_page_with_a_dimension() {
+        assert!(page_after(|_| {}));
+    }
+
+    #[test]
+    fn an_added_dimension_changes_the_page() {
+        assert!(!page_after(|doc| {
+            doc.add_shape(a_dimension(500.0));
+        }));
+    }
+
+    #[test]
+    fn a_deleted_dimension_changes_the_page() {
+        assert!(!page_after(|doc| {
+            let id = doc.state().objects[0].id;
+            doc.remove(&[id]);
+        }));
+    }
+
+    #[test]
+    fn a_moved_dimension_changes_the_page() {
+        assert!(!page_after(|doc| {
+            let id = doc.state().objects[0].id;
+            doc.replace_shape(id, a_dimension(1500.0));
+        }));
+    }
+
+    #[test]
+    fn a_dimension_with_another_style_changes_the_page() {
+        assert!(!page_after(|doc| {
+            let id = doc.state().objects[0].id;
+            let style = doc.add_annotation_style(
+                curva_document::annotation::standard_styles(false)[0].clone(),
+            );
+            doc.set_annotation_style_of(&[id], style);
+        }));
+    }
+
+    #[test]
+    fn a_changed_annotation_style_table_changes_the_page() {
+        assert!(!page_after(|doc| {
+            let style = curva_document::annotation::standard_styles(false)[0].clone();
+            doc.add_annotation_style(style);
+        }));
+    }
+
+    #[test]
+    fn a_hidden_layer_changes_the_page() {
+        assert!(!page_after(|doc| {
+            let layer = doc.state().current_layer;
+            doc.set_layer_visible(layer, false);
+        }));
     }
 
     #[test]
