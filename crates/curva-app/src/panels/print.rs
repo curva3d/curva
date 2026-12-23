@@ -19,6 +19,9 @@ pub(crate) struct PrintPanel {
     page: usize,
     /// The save dialog open for the PDF, and the job waiting for its answer.
     saving: Option<(Receiver<Option<PathBuf>>, PrintJob)>,
+    /// The PDF last saved from each open model, by the model's path: the next save starts in its
+    /// folder with its name, so printing again asks only the dialog's overwrite question.
+    last_pdf: std::collections::HashMap<String, PathBuf>,
     /// The page preview, built once on another thread and kept while nothing changes.
     preview: super::print_preview::Preview,
 }
@@ -29,6 +32,13 @@ impl PrintPanel {
         self.chosen = Some(layouts);
         self.page = 0;
     }
+}
+
+/// The key a model's last PDF is kept under: its file's path, or nothing for an unsaved model.
+fn model_key(doc: &curva_document::Document) -> String {
+    doc.path()
+        .map(|p| p.display().to_string())
+        .unwrap_or_default()
 }
 
 /// A box to tick for each layout; the ticked ones keep the Layouts panel's order.
@@ -209,9 +219,18 @@ impl Curva {
             })
             .unwrap_or_else(|| self.text.render(&Message::new("ui.untitled")));
         let filter = self.text.render(&Message::new("files.pdf"));
-        let dialog = rfd::AsyncFileDialog::new()
-            .add_filter(filter, &["pdf"])
-            .set_file_name(format!("{name}.pdf"));
+        let mut dialog = rfd::AsyncFileDialog::new().add_filter(filter, &["pdf"]);
+        match self.print_panel.last_pdf.get(&model_key(&self.doc)) {
+            Some(last) => {
+                if let Some(folder) = last.parent() {
+                    dialog = dialog.set_directory(folder);
+                }
+                if let Some(file) = last.file_name() {
+                    dialog = dialog.set_file_name(file.to_string_lossy().into_owned());
+                }
+            }
+            None => dialog = dialog.set_file_name(format!("{name}.pdf")),
+        }
         let (send, picked) = std::sync::mpsc::channel();
         std::thread::spawn(move || {
             let chosen = pollster::block_on(dialog.save_file());
@@ -238,6 +257,8 @@ impl Curva {
             if !path.to_ascii_lowercase().ends_with(".pdf") {
                 path.push_str(".pdf");
             }
+            let key = model_key(&self.doc);
+            self.print_panel.last_pdf.insert(key, PathBuf::from(&path));
             job.to = PrintTo::Pdf(path);
             self.print(&job);
         }
