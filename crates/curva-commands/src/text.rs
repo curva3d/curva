@@ -13,7 +13,10 @@ impl Translations {
     /// The English wording.
     #[must_use]
     pub fn english() -> Self {
-        Self::parse(include_str!("../locales/en.txt"))
+        let mut words = Self::parse(include_str!("../locales/en.txt"));
+        let about = Self::parse(include_str!("../locales/en-about.txt"));
+        words.entries.extend(about.entries);
+        words
     }
 
     fn parse(text: &str) -> Self {
@@ -30,6 +33,13 @@ impl Translations {
     #[must_use]
     pub fn has(&self, key: &str) -> bool {
         self.entries.contains_key(key)
+    }
+
+    /// The one short line on what a command does, or a control of the interface by its name's
+    /// key: `locales/en-about.txt`.
+    #[must_use]
+    pub fn about(&self, of: &str) -> Option<&str> {
+        self.entries.get(&format!("about.{of}")).map(String::as_str)
     }
 
     /// The finished text of a message. A missing key shows as itself, so it is visible but safe.
@@ -69,6 +79,33 @@ mod tests {
                     (is_key && plain && !part.ends_with('.')).then(|| part.to_owned())
                 }));
             }
+        }
+    }
+
+    #[test]
+    fn every_command_has_one_short_line_on_what_it_does() {
+        let words = Translations::english();
+        for def in &crate::commands::COMMANDS {
+            let about = words.about(def.name).unwrap_or_default();
+            assert!(
+                !about.is_empty(),
+                "{} has no line: add `about.{} = …` to locales/en-about.txt",
+                def.name,
+                def.name
+            );
+        }
+        let of_commands = |of: &str| !of.starts_with("ui.");
+        for (key, line) in &words.entries {
+            let Some(of) = key.strip_prefix("about.") else {
+                continue;
+            };
+            let long = line.chars().count();
+            assert!(long <= 60, "{key} is {long} characters long, over 60");
+            assert!(!line.ends_with('.'), "{key} ends with a full stop");
+            assert!(
+                !of_commands(of) || crate::commands::resolve(of).is_some_and(|def| def.name == of),
+                "{of} is not a command"
+            );
         }
     }
 

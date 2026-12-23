@@ -23,7 +23,9 @@ pub use part_moves::CornerPick;
 mod extrude;
 mod grips;
 mod history;
+mod identity;
 mod network;
+mod patch_record;
 mod record_surfaces;
 mod undo_budget;
 pub use grips::Grip;
@@ -31,6 +33,8 @@ pub use undo_budget::UndoLimits;
 use undo_budget::weigh;
 pub mod blocks;
 pub use blocks::{BlockDefinition, BlockEdit, Instance, PLACED_AS_IS, Placement};
+mod disk;
+pub use disk::DiskState;
 mod layers;
 mod live;
 mod migrate;
@@ -57,6 +61,7 @@ pub mod progress;
 mod repairs;
 pub mod section;
 pub mod shape;
+pub mod shape_store;
 pub mod sheet;
 pub mod style;
 pub mod tie;
@@ -73,6 +78,7 @@ pub use history::{
     SweepOptions,
 };
 pub use network::network_families;
+pub use patch_record::{PatchMethod, PatchOptions, make_patch, patch_body};
 
 mod groups;
 mod linetype;
@@ -80,12 +86,14 @@ mod object;
 pub mod quantities;
 pub mod schedule;
 pub mod schedule_fields;
+mod snapshot;
 mod state;
 pub use groups::numbered_group_name;
 pub use layers::*;
 pub use linetype::*;
 pub use object::*;
 pub use repairs::Repair;
+pub use snapshot::Snapshot;
 pub use state::*;
 
 /// Marks files of this early format, so a later Curva can recognise and convert them.
@@ -139,6 +147,10 @@ pub struct Document {
     /// How much undo may keep. Not saved: the app sets it from the user's settings.
     undo_limits: UndoLimits,
     path: Option<PathBuf>,
+    /// Tells this model from every other made in the run: a new or opened file gets a new one. Not saved.
+    identity: identity::Identity,
+    /// The file as Curva last read or wrote it, to notice a change made elsewhere. Not saved.
+    disk: Option<disk::Stamp>,
     /// The X and Y directions of the plane being drawn on. Not saved, and not part of undo.
     work_plane: Option<[Point; 2]>,
     /// The origin of that plane. Not saved, and not part of undo.
@@ -692,6 +704,7 @@ impl Document {
     pub fn save(&mut self, path: &Path) -> Result<(), FileError> {
         self.write_copy(path)?;
         self.path = Some(path.to_owned());
+        self.disk = disk::Stamp::of_file(path);
         self.mark_saved();
         Ok(())
     }
@@ -765,6 +778,7 @@ impl Document {
             cplanes: contents.cplanes,
             styles: contents.styles,
             path: Some(path.to_owned()),
+            disk: disk::Stamp::of_file(path),
             ..Self::default()
         };
         // Built copies a file from before them lack (plan data, #987) are brought up to date now,
