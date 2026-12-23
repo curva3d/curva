@@ -6,6 +6,7 @@
 //! Units: every length here is in metres, as OPO's files give them; a reader converts to the
 //! drawing's units. Colours are OPO's `#rrggbb` strings.
 
+pub mod ceiling;
 use crate::annotation::Text;
 use curva_kernel::Curve;
 use serde::{Deserialize, Serialize};
