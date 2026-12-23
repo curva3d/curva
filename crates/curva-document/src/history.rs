@@ -5,6 +5,8 @@ use crate::{Document, Shape};
 use curva_kernel::{Body, Curve, Point, Similarity, sub, unit};
 use serde::{Deserialize, Serialize};
 
+pub use crate::extrude::ExtrudeOptions;
+
 /// How an object was made from another.
 /// The maker of a mirror image of a curve, and the options it takes (`MirrorOptions`).
 pub const MIRROR: &str = "mirror";
@@ -18,6 +20,8 @@ pub const LOFT: &str = "loft";
 pub const REVOLVE: &str = "revolve";
 /// The maker of a surface or solid swept along one rail through cross sections (`SweepOptions`).
 pub const SWEEP1: &str = "sweep1";
+/// The maker of a surface or solid pulled from curves in a straight line (`ExtrudeOptions`).
+pub const EXTRUDE: &str = "extrude";
 /// A whole turn, in degrees: a revolve turned through less than this is capped at its ends if
 /// its curve is closed.
 const FULL_TURN_DEGREES: f64 = 360.0;
@@ -154,6 +158,16 @@ impl Recipe {
         Self::new(REVOLVE, options, vec![LoftInput::Linked(source)])
     }
 
+    /// A surface or solid pulled from the curves `inputs`, in a straight line.
+    #[must_use]
+    pub fn extrude(inputs: &[u64], options: &ExtrudeOptions) -> Self {
+        Self::new(
+            EXTRUDE,
+            options,
+            inputs.iter().map(|id| LoftInput::Linked(*id)).collect(),
+        )
+    }
+
     /// A surface swept along the rail `inputs[0]` through the cross sections `inputs[1..]`.
     #[must_use]
     pub fn sweep1(inputs: &[u64], options: &SweepOptions) -> Self {
@@ -209,7 +223,7 @@ impl Recipe {
     pub fn is_known(&self) -> bool {
         matches!(
             self.maker.as_str(),
-            MIRROR | OFFSET | MESH_OF | LOFT | REVOLVE | SWEEP1
+            MIRROR | OFFSET | MESH_OF | LOFT | REVOLVE | SWEEP1 | EXTRUDE
         ) && self.version <= VERSION
     }
 
@@ -240,7 +254,7 @@ impl Recipe {
             REVOLVE => source
                 .curve()
                 .is_some_and(|c| !matches!(c, Curve::Point { .. })),
-            LOFT | SWEEP1 => source
+            LOFT | SWEEP1 | EXTRUDE => source
                 .curve()
                 .is_some_and(|c| !matches!(c, Curve::Point { .. })),
             _ => source.body().is_some(),
@@ -252,7 +266,7 @@ impl Recipe {
         if !self.is_known() {
             return None;
         }
-        if matches!(self.maker.as_str(), LOFT | SWEEP1 | REVOLVE) {
+        if matches!(self.maker.as_str(), LOFT | SWEEP1 | EXTRUDE | REVOLVE) {
             return self.make_from_curves(inputs);
         }
         let source = inputs.first()?;
@@ -297,7 +311,7 @@ impl Recipe {
             _ => None,
         }
     }
-    /// The surface or solid made from curves: a loft, a sweep or a revolve.
+    /// The surface or solid made from curves: a loft, a sweep, an extrusion or a revolve.
     fn make_from_curves(&self, inputs: &[&Shape]) -> Option<Shape> {
         let source = inputs.first()?;
         match self.maker.as_str() {
@@ -308,6 +322,14 @@ impl Recipe {
                     .collect::<Option<Vec<_>>>()?;
                 let body = curva_kernel::Body::lofted(&curves, false).ok()?;
                 Some(Shape::Body(body))
+            }
+            EXTRUDE => {
+                let o: ExtrudeOptions = self.options_as()?;
+                let curves = inputs
+                    .iter()
+                    .map(|shape| shape.curve().cloned())
+                    .collect::<Option<Vec<_>>>()?;
+                Some(Shape::Body(o.body(&curves).ok()?))
             }
             SWEEP1 => {
                 let o: SweepOptions = self.options_as()?;
@@ -1220,5 +1242,70 @@ mod sweep_tests {
         let recipe = Recipe::sweep1(&[1], &SweepOptions::default());
         let curve = Shape::Curve(Curve::line([0.0; 3], [1.0, 0.0, 0.0]).unwrap());
         assert!(recipe.make(&[&curve]).is_none());
+    }
+}
+
+#[cfg(test)]
+mod extrude_tests {
+    use super::*;
+    use crate::Document;
+
+    fn square() -> Curve {
+        Curve::polyline(
+            vec![
+                [0.0; 3],
+                [10.0, 0.0, 0.0],
+                [10.0, 10.0, 0.0],
+                [0.0, 10.0, 0.0],
+            ],
+            true,
+        )
+        .unwrap()
+    }
+
+    fn options(distance: f64) -> ExtrudeOptions {
+        ExtrudeOptions {
+            solid: true,
+            both_sides: false,
+            delete_input: false,
+            distance,
+            direction: [0.0, 0.0, 1.0],
+        }
+    }
+
+    #[test]
+    fn an_extrusion_follows_its_curve_when_it_moves() {
+        let mut doc = Document::default();
+        doc.set_recording_history(true);
+        let curve = doc.add(square());
+        let recipe = Recipe::extrude(&[curve], &options(5.0));
+        let shape = recipe.make(&[&Shape::Curve(square())]).unwrap();
+        let solid = doc.add_shape(shape);
+        doc.record_recipe(solid, recipe);
+        doc.translate(&[curve], [0.0, 0.0, 3.0]);
+        doc.refresh_history();
+        let body = doc.state().objects.iter().find(|o| o.id == solid).unwrap();
+        let (low, high) = body.shape.body().unwrap().bounds().unwrap();
+        assert!((low[2] - 3.0).abs() < 1e-6 && (high[2] - 8.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn both_sides_and_solid_are_read_from_the_record() {
+        let mut both = options(2.0);
+        both.both_sides = true;
+        let recipe = Recipe::extrude(&[1], &both);
+        let made = recipe.make(&[&Shape::Curve(square())]).unwrap();
+        let body = made.body().unwrap();
+        let (low, high) = body.bounds().unwrap();
+        assert!((low[2] + 2.0).abs() < 1e-6 && (high[2] - 2.0).abs() < 1e-6);
+        assert!(body.is_solid());
+    }
+
+    #[test]
+    fn an_extrusion_record_with_a_future_version_is_kept_as_it_is() {
+        let mut recipe = Recipe::extrude(&[1], &options(2.0));
+        recipe.version = VERSION + 1;
+        assert!(!recipe.is_known());
+        assert!(recipe.make(&[&Shape::Curve(square())]).is_none());
     }
 }
