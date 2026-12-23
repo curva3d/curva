@@ -92,6 +92,7 @@ pub(super) fn pane_section_marks(
 ) -> Vec<Mark> {
     let project = |p: Point| camera.project(p, size).map(|[x, y]| [x, size[1] - y]);
     let placing = Placing {
+        denominator: scale.map(|scale| 1.0 / scale),
         project: &project,
         frame: Some([[0.0, 0.0], size]),
         cuts: &[],
@@ -265,6 +266,7 @@ fn region_marks(
         None => edge_marks(state, &cut, placing, &look, marks),
     }
     let placing = Placing {
+        denominator: placing.denominator,
         project: placing.project,
         frame: placing.frame,
         cuts,
@@ -825,6 +827,7 @@ mod tests {
         };
         let project = |p: Point| Some([p[0], p[1]]);
         let placing = Placing {
+            denominator: None,
             project: &project,
             frame: None,
             cuts: &[],
@@ -1122,6 +1125,7 @@ mod tests {
         let size = crate::page_view::paper_size(&camera, [100.0, 100.0], 1.0, denominator);
         let project = |p: Point| camera.project(p, size).map(|[x, y]| [x, size[1] - y]);
         let placing = Placing {
+            denominator: None,
             project: &project,
             frame: Some([[0.0, 0.0], size]),
             cuts: &[],

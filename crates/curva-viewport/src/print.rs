@@ -129,6 +129,9 @@ impl PrintColour {
 struct Placing<'a> {
     project: &'a dyn Fn(Point) -> Option<[f64; 2]>,
     frame: Option<[[f64; 2]; 2]>,
+    /// The denominator of the page the marks are drawn at (1 to this), when it is drawn at a scale.
+    /// A model annotation on such a page takes its paper sizes at this scale.
+    denominator: Option<f64>,
     /// The planes that cut the lines of the objects [`marks_of`] draws: a detail's, for those
     /// that are not solids or curves (a mesh, a SubD).
     cuts: &'a [PlaneCut],
@@ -347,8 +350,16 @@ fn marks_of(
             Shape::Annotation(curva_document::annotation::Annotation::Dot(_)) => {}
             Shape::Annotation(annotation) => {
                 let shown = crate::shown_annotation(annotation, state, object.space, fields);
-                let drawing =
-                    curva_document::shape::annotation_drawing(&shown, state, object.space);
+                // A model annotation on a page at a scale keeps its paper sizes at that scale; a sheet's
+                // annotation takes its own.
+                let drawing = match (placing.denominator, object.space) {
+                    (Some(denominator), None) => curva_document::shape::annotation_drawing_on_page(
+                        &shown,
+                        state,
+                        denominator,
+                    ),
+                    _ => curva_document::shape::annotation_drawing(&shown, state, object.space),
+                };
                 let drawing = crate::page_hatch::with_dots(&shown, state, object.space, drawing);
                 // Letters and arrowheads print filled; their outlines are not drawn again.
                 let filled: Vec<&Curve> = drawing.fills.iter().flatten().collect();
@@ -506,6 +517,7 @@ pub fn layout_drawing_styled(
                 .map(|[x, y]| [corner[0] + x, corner[1] - y])
         };
         let placing = Placing {
+            denominator: None,
             project: &project,
             frame: Some([
                 [low[0] * to_mm, low[1] * to_mm],
@@ -526,6 +538,7 @@ pub fn layout_drawing_styled(
     }
     let flat = move |p: Point| Some([p[0] * to_mm, p[1] * to_mm]);
     let placing = Placing {
+        denominator: None,
         project: &flat,
         frame: None,
         cuts: &[],
@@ -726,6 +739,7 @@ mod tests {
             sweep: std::f64::consts::FRAC_PI_2,
         };
         let placing = Placing {
+            denominator: None,
             project: &scaled,
             frame: None,
             cuts: &[],
@@ -759,6 +773,7 @@ mod tests {
             sweep: std::f64::consts::FRAC_PI_2,
         };
         let placing = Placing {
+            denominator: None,
             project: &mirrored,
             frame: None,
             cuts: &[],
@@ -788,6 +803,7 @@ mod tests {
             y: [0.0, 1.0, 0.0],
         };
         let placing = Placing {
+            denominator: None,
             project: &scaled,
             frame: None,
             cuts: &[],
@@ -801,6 +817,7 @@ mod tests {
         assert!((radius - 6.0).abs() < 1e-9);
         let skewed = |p: Point| Some([2.0 * p[0] + p[1], 2.0 * p[1]]);
         let skew = Placing {
+            denominator: None,
             project: &skewed,
             frame: None,
             cuts: &[],
@@ -818,12 +835,14 @@ mod tests {
         };
         let points = arc.sample().unwrap();
         let outside = Placing {
+            denominator: None,
             project: &scaled,
             frame: Some([[0.0, 0.0], [100.0, 100.0]]),
             cuts: &[],
         };
         assert!(outside.arc_of(Some(&arc), &points).is_none());
         let inside = Placing {
+            denominator: None,
             project: &scaled,
             frame: Some([[-10.0, -10.0], [100.0, 100.0]]),
             cuts: &[],
