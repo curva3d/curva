@@ -160,6 +160,33 @@ fn project_rows(ui: &mut egui::Ui, doc: &mut curva_document::Document, say: &Say
     }
 }
 
+/// The model's north angle, in degrees clockwise from +Y, which the sun and the north arrows turn
+/// with. What is typed is kept while the field is in use; then one undo step is recorded.
+fn north_row(ui: &mut egui::Ui, doc: &mut curva_document::Document, say: &Say<'_>) {
+    let held = doc.north_angle();
+    let id = egui::Id::new("north angle text");
+    let mut typed: f64 = ui.data(|d| d.get_temp(id)).unwrap_or(held);
+    let (mut active, mut committed) = (false, false);
+    ui.horizontal(|ui| {
+        ui.label(say("ui.settings.north"));
+        let response = ui.add(
+            egui::DragValue::new(&mut typed)
+                .speed(0.5)
+                .suffix(" °")
+                .range(-360.0..=360.0),
+        );
+        active = response.dragged() || response.has_focus();
+        if (response.drag_stopped() || response.lost_focus()) && (typed - held).abs() > 1e-9 {
+            let before = doc.state().clone();
+            doc.set_north_angle(typed);
+            doc.record_change(before);
+            committed = true;
+        }
+    });
+    let kept = if active || committed { typed } else { held };
+    ui.data_mut(|d| d.insert_temp(id, kept));
+}
+
 /// Feet and inches as fractions to a chosen precision, or as decimals.
 fn length_display_choice(
     ui: &mut egui::Ui,
@@ -302,6 +329,7 @@ impl Curva {
         look_settings(ui, settings, &say);
         unit_choice(ui, &mut unit, &say);
         project_rows(ui, &mut self.doc, &say);
+        north_row(ui, &mut self.doc, &say);
         // Feet and inches show as fractions to a chosen precision, or as decimals.
         let mut display = self.doc.state().length_display;
         if matches!(
