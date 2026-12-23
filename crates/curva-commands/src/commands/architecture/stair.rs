@@ -27,8 +27,6 @@ const FIRST_NUMBER: &str = "FirstNumber";
 const SPIRAL_MODE: &str = "Spiral";
 const OUTER: &str = "Diameter";
 const TURN: &str = "Turn";
-/// The column a spiral stair starts with, in millimetres.
-const COLUMN_MM: f64 = 200.0;
 /// The number of steps a stair starts with, whatever its height, as tried in VisualARQ 3.2: only
 /// the riser changes.
 const STEP_COUNT: u32 = 15;
@@ -337,7 +335,7 @@ fn spiral(cx: &Context<'_>) -> Result<Made, Message> {
         return Ok(Made::default());
     }
     let mut stair = OpoObject::new(SPIRAL).with_input(PATH, path);
-    stair.values = stairs::spiral_values(set.rise, outer, COLUMN_MM, counter_clockwise);
+    stair.values = stairs::spiral_values(set.rise, outer, None, counter_clockwise);
     if set.elevation.abs() > 1e-9 {
         stair.values.insert(
             "base_offset".to_owned(),

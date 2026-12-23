@@ -603,7 +603,9 @@ pub fn spiral_values(
     values.insert("rise_mode".to_owned(), json!("value"));
     values.insert("rise_value".to_owned(), json!(rise_mm / MM));
     values.insert("outer_diameter".to_owned(), json!(outer_mm / MM));
-    values.insert("column_diameter".to_owned(), json!(column_mm / MM));
+    if let Some(column) = column_mm {
+        values.insert("column_diameter".to_owned(), json!(column / MM));
+    }
     values.insert(
         "direction".to_owned(),
         json!(if counter_clockwise { "ccw" } else { "cw" }),
@@ -617,7 +619,7 @@ mod spiral_tests {
 
     #[test]
     fn a_spiral_takes_its_diameters_in_metres_and_its_turn() {
-        let values = spiral_values(3000.0, 1800.0, 200.0, false);
+        let values = spiral_values(3000.0, 1800.0, Some(200.0), false);
         assert_eq!(values["rise_value"], 3.0);
         assert_eq!(values["outer_diameter"], 1.8);
         assert_eq!(values["column_diameter"], 0.2);
