@@ -65,14 +65,27 @@ fn beyond_look(points: &[Point], object: &Style, look: &SectionLook<'_>) -> Opti
         });
     };
     let depth = f64::from(beyond.depth) * look.metre;
-    if !beyond.shown || beyond_distance(points, look.cuts) > depth {
+    let distance = beyond_distance(points, look.cuts);
+    if !beyond.shown || distance > depth {
         return None;
     }
+    let mut colour = look.colour_mode.ink(beyond.colour.to_f32());
+    if beyond.fade && depth > 0.0 {
+        colour = faded(colour, distance / depth);
+    }
     Some(Style {
-        colour: look.colour_mode.ink(beyond.colour.to_f32()),
+        colour,
         width: f64::from(beyond.width),
         dashes: object.dashes.clone(),
     })
+}
+
+/// A beyond colour lightened toward white in three steps, by how far its line lies: `share` is the
+/// distance over the depth, from 0 at the cut to 1 at the depth. The first third is the colour itself.
+pub(super) fn faded(colour: [f32; 3], share: f64) -> [f32; 3] {
+    let step = ((share.clamp(0.0, 1.0) * 3.0).floor() as u32).min(2);
+    let amount = step as f32 * 0.25;
+    colour.map(|channel| channel + (1.0 - channel) * amount)
 }
 
 /// The style of one section line and whether it is part of the cut. A line on the cut takes the view's cut
@@ -210,5 +223,29 @@ mod tests {
         let (style, on_cut) = cut_look(&edge, &object_style(), &deep).expect("within the depth");
         assert!(!on_cut);
         assert!((style.width - f64::from(beyond_settings(true, 0.5).width)).abs() < 1e-9);
+    }
+
+    /// The fade keeps the colour near the cut and lightens it in steps with distance.
+    #[test]
+    fn a_faded_beyond_lightens_in_steps_with_distance() {
+        assert_eq!(faded([0.0; 3], 0.0), [0.0; 3]);
+        assert_eq!(faded([0.0; 3], 0.3), [0.0; 3]);
+        assert_eq!(faded([0.0; 3], 0.4), [0.25; 3]);
+        assert_eq!(faded([0.0; 3], 1.0), [0.5; 3]);
+    }
+
+    /// A beyond line near the cut keeps its colour; one near the depth is lighter, when the beyond fades.
+    #[test]
+    fn a_beyond_line_fades_with_its_distance_when_the_style_asks() {
+        let cuts = [plane_at_x(500.0)];
+        let mut beyond = beyond_settings(true, 0.5);
+        beyond.fade = true;
+        let look = look_with(&cuts, beyond);
+        let near = [[520.0, 0.0, 0.0], [520.0, 10.0, 0.0]];
+        let far = [[900.0, 0.0, 0.0], [900.0, 10.0, 0.0]];
+        let (near_style, _) = cut_look(&near, &object_style(), &look).expect("near");
+        let (far_style, _) = cut_look(&far, &object_style(), &look).expect("far");
+        assert_eq!(near_style.colour, [0.0; 3]);
+        assert_eq!(far_style.colour, [0.5; 3]);
     }
 }
