@@ -91,6 +91,7 @@ pub use surface::NurbsSurface;
 mod text;
 pub use text::{font_bytes, text_outlines};
 pub mod step;
+pub mod step_import;
 mod warm_up;
 pub use warm_up::warm_up;
 mod tween;
