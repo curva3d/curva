@@ -30,6 +30,49 @@ pub const HEADING_KEY: &str = ".curva.va.table.heading";
 /// The user text key a table keeps the ids of the columns picked for it under, `,` apart.
 pub const COLUMNS_KEY: &str = ".curva.va.table.columns";
 
+/// The user text key a space's label keeps its template under, when it is not the default.
+pub const TEMPLATE_KEY: &str = ".curva.va.space.template";
+
+/// The template a label has when none is kept: its name, area and perimeter, one to a line.
+pub const DEFAULT_TEMPLATE: &str = "%<name>%\n%<area>%\n%<perimeter>%";
+
+/// What a space's label template can show: the name, the area (with the walls' share, if Built),
+/// the perimeter, the height and the level of the space.
+pub struct LabelFacts<'a> {
+    /// The space's name.
+    pub name: &'a str,
+    /// The space's outline.
+    pub outline: &'a [Point],
+    /// Area beyond the outline, from the walls, in the outline's units squared.
+    pub extra: f64,
+    /// The space's height in the model's units, if it has one.
+    pub height: Option<f64>,
+    /// The name of its level; empty for none.
+    pub level: &'a str,
+    /// Millimetres per model unit.
+    pub per_unit: f64,
+}
+
+/// The words of a label: its template, with each field replaced. Fields are `name`, `area`,
+/// `perimeter`, `height`, `level` and `volume`; any other name prints as it stands.
+#[must_use]
+pub fn label_words(template: &str, facts: &LabelFacts) -> String {
+    crate::template::fill(template, |field| {
+        let square = square_metres(area(facts.outline) + facts.extra, facts.per_unit);
+        match field {
+            "name" => Some(facts.name.to_owned()),
+            "area" => Some(m2_text(square)),
+            "perimeter" => Some(m_text(metres(perimeter(facts.outline), facts.per_unit))),
+            "height" => facts.height.map(|h| m_text(metres(h, facts.per_unit))),
+            "level" => Some(facts.level.to_owned()),
+            "volume" => facts
+                .height
+                .map(|h| format!("{:.2} m3", square * metres(h, facts.per_unit))),
+            _ => None,
+        }
+    })
+}
+
 /// The area type a space keeps under, if it is Built: its usable area with the walls' share added.
 /// A space without the key has a Usable area, measured to the wall faces.
 pub const AREA_KEY: &str = ".curva.va.space.area";
@@ -225,7 +268,26 @@ impl Document {
                 .cloned()
                 .unwrap_or_default();
             let extra = self.built_extra_of(index, &points);
-            let content = words_with(&name, &points, extra, per_unit);
+            let user_text = &self.state.objects[index].user_text;
+            let template = user_text
+                .get(TEMPLATE_KEY)
+                .map_or(DEFAULT_TEMPLATE, String::as_str)
+                .to_owned();
+            let height = user_text
+                .get(HEIGHT_KEY)
+                .and_then(|text| text.parse::<f64>().ok());
+            let level = user_text.get(LEVEL_KEY).cloned().unwrap_or_default();
+            let content = label_words(
+                &template,
+                &LabelFacts {
+                    name: &name,
+                    outline: &points,
+                    extra,
+                    height,
+                    level: &level,
+                    per_unit,
+                },
+            );
             let base = centre(&points);
             let offset = label_offset(&self.state.objects[index].user_text, text.origin, base);
             let origin = [

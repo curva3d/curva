@@ -16,7 +16,8 @@ use curva_document::annotation::{Annotation, Hatch as Fill, Text, TextAlign};
 use curva_document::room_spaces::{ROOM_KEY, ROOM_LEVEL_KEY, level_text, point_text};
 use curva_document::rooms::{Room, all_rooms, level_walls, room_at};
 use curva_document::spaces::{
-    AREA_BUILT, AREA_KEY, HEIGHT_KEY, LEVEL_KEY, NAME_KEY, OUTLINE_KEY, centre, words,
+    AREA_BUILT, AREA_KEY, DEFAULT_TEMPLATE, HEIGHT_KEY, LEVEL_KEY, LabelFacts, NAME_KEY,
+    OUTLINE_KEY, TEMPLATE_KEY, centre, label_words,
 };
 use curva_kernel::{Curve, Point};
 
@@ -30,6 +31,7 @@ const DEFAULT_PATTERN: &str = "Hatch1";
 const NO_PATTERN: &str = "None";
 /// The option that says whether the area is Usable (to the wall faces, the default) or Built.
 const AREA_OPTION: &str = "Area";
+const TEMPLATE_OPTION: &str = "Template";
 const USABLE: &str = "Usable";
 /// The height a space starts at without a level above its own: 3 m, in millimetres.
 const DEFAULT_HEIGHT: f64 = 3000.0;
@@ -67,6 +69,8 @@ struct Look {
     height: f64,
     /// Whether the area is Built: the walls' share added to the usable one.
     built: bool,
+    /// The label's template, with `%<name>%` fields.
+    template: String,
     /// The name of the level it is made on.
     level_name: String,
     /// The id of that level, or none when there is none.
@@ -91,6 +95,7 @@ impl Recipe for Space {
         OptionDef::name(NAME_OPTION, DEFAULT_NAME),
         OptionDef::name(PATTERN_OPTION, DEFAULT_PATTERN),
         OptionDef::name(AREA_OPTION, USABLE),
+        OptionDef::name(TEMPLATE_OPTION, DEFAULT_TEMPLATE),
         OptionDef::distance(HEIGHT_OPTION, DEFAULT_HEIGHT, false),
         OptionDef::name(WAY_OPTION, OUTLINE),
     ];
@@ -123,6 +128,7 @@ impl Recipe for Space {
             name: cx.name(NAME_OPTION),
             pattern: cx.name(PATTERN_OPTION),
             built: cx.name(AREA_OPTION).eq_ignore_ascii_case(AREA_BUILT),
+            template: cx.name(TEMPLATE_OPTION).replace("\\n", "\n"),
             height: space_height(cx),
             level_name: level.map(|l| l.name.clone()).unwrap_or_default(),
             level: level.map(|l| l.id),
@@ -225,7 +231,17 @@ fn spaces(cx: &Context<'_>, look: &Look, found: &[Found]) -> Made {
             columns: Vec::new(),
             heading_rows: 0,
             total_rows: 0,
-            content: words(&look.name, outline, look.per_unit),
+            content: label_words(
+                &look.template,
+                &LabelFacts {
+                    name: &look.name,
+                    outline,
+                    extra: 0.0,
+                    height: Some(look.height),
+                    level: &look.level_name,
+                    per_unit: look.per_unit,
+                },
+            ),
             origin: centre(outline),
             x,
             y,
@@ -242,6 +258,9 @@ fn spaces(cx: &Context<'_>, look: &Look, found: &[Found]) -> Made {
         ];
         if look.built {
             pairs.push((AREA_KEY.to_owned(), AREA_BUILT.to_owned()));
+        }
+        if look.template != DEFAULT_TEMPLATE {
+            pairs.push((TEMPLATE_KEY.to_owned(), look.template.clone()));
         }
         match (item, outline_at) {
             (Found::Drawn { id, .. }, _) => pairs.push((OUTLINE_KEY.to_owned(), id.to_string())),
@@ -281,7 +300,7 @@ mod tests {
     use crate::commands::run;
     use curva_document::annotation::Annotation;
     use curva_document::room_spaces::{ROOM_KEY, ROOM_OPEN_KEY};
-    use curva_document::spaces::{HEIGHT_KEY, OUTLINE_KEY};
+    use curva_document::spaces::{HEIGHT_KEY, OUTLINE_KEY, TEMPLATE_KEY};
     use curva_document::{Document, Shape};
     use curva_kernel::Curve;
 
@@ -544,6 +563,21 @@ mod tests {
             }
             _ => panic!("not a label"),
         }
+    }
+
+    #[test]
+    fn a_template_fills_the_label_and_an_unknown_field_prints_as_it_stands() {
+        let mut doc = Document::default();
+        box_of_walls(&mut doc);
+        run(&mut doc, &["Space", "Point", "3000,2000"]);
+        let label = room_labels(&doc)[0];
+        doc.add_user_text(
+            label,
+            &[(TEMPLATE_KEY.to_owned(), "%<area>% / %<number>%".to_owned())],
+        );
+        doc.refresh_history();
+        let content = content_of(&doc, label);
+        assert!(content.ends_with("m2 / %<number>%"), "{content}");
     }
 
     #[test]
