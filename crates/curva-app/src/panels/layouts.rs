@@ -95,6 +95,7 @@ impl Curva {
         let picked = self.frames.layouts_ui.picked.clone();
         let (mut asked, mut new_layout) = (None, false);
         let mut from_template: Option<u64> = None;
+        let mut from_standard: Option<curva_document::templates::StandardTemplate> = None;
         ui.horizontal(|ui| {
             ui_kit::with_gap(ui, ui_kit::TIGHT_GAP, |ui| {
                 let mut tool = |icon: &str, hint: String| {
@@ -119,16 +120,31 @@ impl Curva {
                     .iter()
                     .map(|template| (template.id, template.name.clone()))
                     .collect();
-                if !templates.is_empty() {
-                    ui.menu_button(say("ui.layout.from_template"), |ui| {
-                        for (id, name) in &templates {
-                            if ui.button(name.as_str()).clicked() {
-                                from_template = Some(*id);
-                                ui.close();
-                            }
+                ui.menu_button(say("ui.layout.from_template"), |ui| {
+                    for (id, name) in &templates {
+                        if ui.button(name.as_str()).clicked() {
+                            from_template = Some(*id);
+                            ui.close();
                         }
-                    });
-                }
+                    }
+                    if !templates.is_empty() {
+                        ui.separator();
+                    }
+                    for template in curva_document::templates::standard_templates() {
+                        let key = if template.landscape {
+                            "ui.layout.standard_landscape"
+                        } else {
+                            "ui.layout.standard_portrait"
+                        };
+                        let label = self
+                            .text
+                            .render(&Message::with(key, vec![template.paper.to_owned()]));
+                        if ui.button(label).clicked() {
+                            from_standard = Some(template);
+                            ui.close();
+                        }
+                    }
+                });
                 let clip_held = self.frames.layouts_ui.clip.is_some();
                 if clip_held && ui.button(say("ui.layouts.paste")).clicked() {
                     asked = Some(Asked::Paste);
@@ -146,6 +162,9 @@ impl Curva {
         }
         if let Some(template) = from_template {
             self.new_sheet_from_template(template);
+        }
+        if let Some(template) = from_standard {
+            self.new_sheet_from_standard(template);
         }
         asked
     }
@@ -168,6 +187,25 @@ impl Curva {
             .unwrap_or(base);
         self.undoable(|doc| {
             doc.new_layout_from_template(template, name);
+        });
+    }
+
+    /// A new sheet of one of Curva's standard sizes, named after its paper ("A1", then "A1 2" and so
+    /// on while taken), as one undo step.
+    fn new_sheet_from_standard(&mut self, template: curva_document::templates::StandardTemplate) {
+        let paper = template.paper;
+        let name = (1..=1000)
+            .map(|number| {
+                if number == 1 {
+                    paper.to_owned()
+                } else {
+                    format!("{paper} {number}")
+                }
+            })
+            .find(|name| !self.doc.layouts().iter().any(|l| &l.name == name))
+            .unwrap_or_else(|| paper.to_owned());
+        self.undoable(|doc| {
+            doc.new_layout_from_standard(template, name);
         });
     }
 
