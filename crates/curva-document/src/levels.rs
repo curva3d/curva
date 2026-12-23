@@ -10,6 +10,30 @@ use serde::{Deserialize, Serialize};
 /// How far above the highest level a new one is offered, in millimetres.
 const STOREY_MM: f64 = 3000.0;
 
+/// How many pieces a building boundary is sampled in, for the test of a point inside it.
+const BOUNDARY_SEGMENTS: usize = 64;
+
+/// Whether a point lies inside a closed ring in plan (even–odd rule). A ring of under three points
+/// encloses nothing.
+#[must_use]
+pub fn point_in_ring(ring: &[[f64; 2]], p: [f64; 2]) -> bool {
+    if ring.len() < 3 {
+        return false;
+    }
+    let mut inside = false;
+    let mut j = ring.len() - 1;
+    for i in 0..ring.len() {
+        let (a, b) = (ring[i], ring[j]);
+        if (a[1] > p[1]) != (b[1] > p[1])
+            && p[0] < (b[0] - a[0]) * (p[1] - a[1]) / (b[1] - a[1]) + a[0]
+        {
+            inside = !inside;
+        }
+        j = i;
+    }
+    inside
+}
+
 /// A named floor.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Level {
@@ -410,6 +434,45 @@ impl Document {
             .iter()
             .map(|s| s.name.clone())
             .collect()
+    }
+
+    /// The plan ring of a building's boundary, sampled along its curve, or `None` when the building
+    /// has no boundary or the curve is gone.
+    #[must_use]
+    pub fn building_ring(&self, building: &Building) -> Option<Vec<[f64; 2]>> {
+        let curve_id = building.boundary?;
+        let object = self.state.objects.iter().find(|o| o.id == curve_id)?;
+        let Shape::Curve(curve) = &object.shape else {
+            return None;
+        };
+        let points = curve.divided(BOUNDARY_SEGMENTS).ok()?;
+        Some(points.iter().map(|p| [p[0], p[1]]).collect())
+    }
+
+    /// The level a new object at this plan point goes on. Outside every building boundary it is the
+    /// current level, as before. Inside a building's boundary it is the current level when that is in
+    /// the building, else the building's lowest level, else the current level again. None only when
+    /// the model has no levels.
+    #[must_use]
+    pub fn level_for_plan_point(&self, plan: [f64; 2]) -> Option<&Level> {
+        let levels = &self.state.levels;
+        let current = levels.current();
+        let inside = levels.buildings().iter().find(|b| {
+            self.building_ring(b)
+                .is_some_and(|ring| point_in_ring(&ring, plan))
+        });
+        let Some(building) = inside else {
+            return current;
+        };
+        match current {
+            Some(c) if c.building == Some(building.id) => Some(c),
+            _ => levels
+                .list
+                .iter()
+                .filter(|l| l.building == Some(building.id))
+                .min_by(|a, b| a.elevation.total_cmp(&b.elevation))
+                .or(current),
+        }
     }
 
     /// Renames a level. False when there is no such level, or the name is empty or another's.
@@ -1073,5 +1136,41 @@ mod tests {
         assert_eq!(doc.level_state_names(), vec!["Plan view".to_owned()]);
         assert!(doc.delete_level_state("Plan view"));
         assert!(doc.level_state_names().is_empty());
+    }
+
+    #[test]
+    fn a_point_in_a_building_boundary_takes_its_level_and_one_outside_takes_the_current() {
+        let mut doc = Document::default();
+        let ground = doc.add_level("Ground", 0.0).unwrap();
+        let first = doc.add_level("First", 3000.0).unwrap();
+        let block = doc.add_building("Block A", 0.0).unwrap();
+        assert!(doc.put_level_in_building(first, Some(block)));
+        let square = vec![
+            [0.0, 0.0, 0.0],
+            [10000.0, 0.0, 0.0],
+            [10000.0, 10000.0, 0.0],
+            [0.0, 10000.0, 0.0],
+        ];
+        let curve = curva_kernel::Curve::polyline(square, true).expect("a closed curve");
+        let outline = doc.add_on(curve, None);
+        assert!(doc.set_building_boundary(block, Some(outline)));
+        assert_eq!(
+            doc.level_for_plan_point([5000.0, 5000.0]).map(|l| l.id),
+            Some(first),
+            "inside the boundary: the building's level, as the current one is not in it"
+        );
+        assert_eq!(
+            doc.level_for_plan_point([20000.0, 0.0]).map(|l| l.id),
+            Some(ground),
+            "outside every boundary: the current level, as before"
+        );
+    }
+
+    #[test]
+    fn point_in_ring_follows_the_even_odd_rule_and_a_short_ring_holds_nothing() {
+        let square = [[0.0, 0.0], [4.0, 0.0], [4.0, 4.0], [0.0, 4.0]];
+        assert!(point_in_ring(&square, [2.0, 2.0]));
+        assert!(!point_in_ring(&square, [5.0, 2.0]));
+        assert!(!point_in_ring(&[[0.0, 0.0], [1.0, 1.0]], [0.5, 0.5]));
     }
 }
