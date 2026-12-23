@@ -4,7 +4,7 @@ This takes a finished model to a PDF of its sheets. Each detail prints at its ow
 
 ## 1. Name the project
 
-Open **Settings**, then **General**. Under **Project**, type the **Project name**, **Project number**, **Author** and **Subject**. They are kept in the model's file. Title blocks show the project name and number.
+Open **Settings**, then **General**. Under **Project**, type the **Project name**, **Project number**, **Author** and **Subject**. They are kept in the model's file. The standard title block shows the project name.
 
 ## 2. Make the sheets
 
