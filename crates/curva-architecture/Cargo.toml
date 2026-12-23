@@ -19,8 +19,8 @@ curva-document = { path = "../curva-document" }
 curva-ifc = { path = "../curva-ifc" }
 # The OPO engine (decision 0043, spec docs/specs/opo-walls-and-doors.md). MIT or Apache-2.0. Only
 # on GitHub so far, so pinned to a commit; move to a crates.io version once OPO publishes one.
-opo-engine = { git = "https://github.com/opo-format/opo-rs", rev = "88e0885" }
-opo-model = { git = "https://github.com/opo-format/opo-rs", rev = "88e0885" }
+opo-engine = { git = "https://github.com/opo-format/opo-rs", rev = "40709fd" }
+opo-model = { git = "https://github.com/opo-format/opo-rs", rev = "40709fd" }
 # 2D booleans for wall layer areas. MIT or Apache-2.0; already brought in by opo-engine.
 geo = "0.33"
 # The values OPO objects are evaluated with. MIT or Apache-2.0; already in the workspace.
