@@ -596,7 +596,7 @@ mod tests;
 pub fn spiral_values(
     rise_mm: f64,
     outer_mm: f64,
-    column_mm: f64,
+    column_mm: Option<f64>,
     counter_clockwise: bool,
 ) -> Values {
     let mut values = Map::new();
