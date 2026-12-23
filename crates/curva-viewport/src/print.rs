@@ -452,6 +452,61 @@ mod tests {
         );
     }
 
+    #[test]
+    fn a_detail_prints_at_its_scale_in_a_metre_and_an_inch_model() {
+        for (unit, half) in [
+            (curva_document::Unit::Metres, 5.0),
+            (curva_document::Unit::Inches, 5000.0 / 25.4),
+        ] {
+            let mut doc = Document::default();
+            doc.set_unit(unit, false);
+            // A model line 10 m long, in the model's own unit.
+            doc.add(Curve::line([-half, 0.0, 0.0], [half, 0.0, 0.0]).unwrap());
+            let paper = curva_document::layouts::paper_size("A4").unwrap();
+            let sheet = doc.add_layout("Plan".to_owned(), paper, true);
+            doc.set_space(Some(sheet));
+            let frame = doc.add(
+                Curve::polyline(
+                    vec![
+                        [50.0, 50.0, 0.0],
+                        [150.0, 50.0, 0.0],
+                        [150.0, 150.0, 0.0],
+                        [50.0, 150.0, 0.0],
+                    ],
+                    true,
+                )
+                .unwrap(),
+            );
+            doc.add_detail(
+                sheet,
+                curva_document::layouts::Detail {
+                    frame,
+                    projection: "Top".to_owned(),
+                    target: [0.0; 3],
+                    distance: 1.0,
+                    scale: Some(0.01),
+                    display: "Wireframe".to_owned(),
+                    locked: false,
+                    hidden_layers: Vec::new(),
+                    look: None,
+                },
+            );
+            let page =
+                layout_page(&doc, sheet, &FieldContext::default(), PrintColour::Display).unwrap();
+            // At 1:100 the 10 m line is 100 mm on paper in any model unit: the frame's width.
+            let found = lines(&page);
+            let across = found
+                .iter()
+                .find(|run| run.len() == 2 && (run[0][1] - 100.0).abs() < 1e-6)
+                .unwrap_or_else(|| panic!("the model line across the detail in {unit:?}"));
+            let xs = [across[0][0], across[1][0]];
+            assert!(
+                (xs[0].min(xs[1]) - 50.0).abs() < 1e-6 && (xs[0].max(xs[1]) - 150.0).abs() < 1e-6,
+                "{unit:?}: {xs:?}"
+            );
+        }
+    }
+
     /// A sheet with two model lines, one on each of two layers, and a detail placed from a view
     /// on it. The view hides the second layer when `view_hides`; the detail hides it itself when
     /// `detail_hides`, as a detail from before views kept layers did.

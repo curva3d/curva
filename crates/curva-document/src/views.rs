@@ -375,6 +375,42 @@ mod tests {
         assert!(doc.saved_view("Ground").is_some());
     }
 
+    #[test]
+    fn a_file_keeps_the_views_their_folders_clone_folders_layers_and_sheets() {
+        let path =
+            std::env::temp_dir().join(format!("curva-save-audit-{}.curva", std::process::id()));
+        let mut doc = Document::default();
+        let hidden = doc.add_layer("Hidden".to_owned());
+        let mut plan = view("Plan", 10.0);
+        plan.kind = "Top".to_owned();
+        plan.hidden_layers = Some(vec![hidden]);
+        plan.locked = true;
+        doc.save_view(plan);
+        let id = doc.saved_view("Plan").unwrap().id;
+        assert!(doc.create_view_folder("Plans"));
+        assert!(doc.move_view("Plan", Some("Plans")));
+        doc.add_clone_folder("Floors", id, &[]).unwrap();
+        let paper = crate::layouts::paper_size("A4").unwrap();
+        let sheet = doc.add_layout("Sheet".to_owned(), paper, true);
+        doc.place_view_in_free_space(id, sheet, None, None).unwrap();
+        doc.save(&path).unwrap();
+        let opened = Document::open(&path).unwrap();
+        std::fs::remove_file(&path).ok();
+        assert_eq!(opened.views(), doc.views());
+        assert_eq!(opened.views_snapshot(), doc.views_snapshot());
+        assert_eq!(opened.state(), doc.state());
+        assert_eq!(
+            opened.saved_view("Plan").unwrap().folder.as_deref(),
+            Some("Plans")
+        );
+        assert!(opened.clone_folder("Floors").is_some());
+        let (detail, _) = opened.details_on(sheet).remove(0);
+        assert_eq!(
+            opened.detail_with_view_layers(&detail).hidden_layers,
+            vec![hidden]
+        );
+    }
+
     fn view(name: &str, distance: f64) -> SavedView {
         SavedView {
             id: 0,
