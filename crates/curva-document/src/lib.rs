@@ -3,7 +3,6 @@
 use curva_kernel::{Body, Curve, Point, Similarity};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
-use std::fmt;
 use std::path::{Path, PathBuf};
 
 mod ids;
@@ -77,6 +76,8 @@ mod sheet_placement;
 pub use sheet_placement::{PlaceError, Placed};
 mod view_browse;
 pub use view_browse::{Grouping, default_folder};
+mod file_error;
+mod save_problem;
 mod unsaved;
 mod view_folders;
 mod views;
@@ -124,17 +125,11 @@ struct FileContents {
     styles: Vec<style::ViewStyle>,
 }
 
-/// Why a file could not be saved or opened.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct FileError(pub String);
-
-impl fmt::Display for FileError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(&self.0)
-    }
-}
-
-impl std::error::Error for FileError {}
+pub use file_error::FileError;
+use save_problem::save_failure;
+pub use save_problem::{
+    SAVE_DISK_FULL, SAVE_IN_USE, SAVE_NETWORK_LOST, SAVE_READ_ONLY, save_problem_key,
+};
 
 /// One undo or redo step: the state to go back to, the selection with it, and about how many
 /// bytes it holds that the state next to it does not share.
@@ -658,7 +653,17 @@ impl Document {
         // Any failure leaves the user's file as it was and removes the half-written copy, so a
         // full disk or a read-only folder never leaves junk beside the model.
         let result = package::write(&partial, &json)
-            .and_then(|()| std::fs::rename(&partial, path).map_err(|e| failed(&e)));
+            .map_err(|e| save_failure(&e))
+            .and_then(|()| {
+                std::fs::rename(&partial, path).map_err(|e| {
+                    // Windows refuses to replace a file another program has open.
+                    if e.kind() == std::io::ErrorKind::PermissionDenied && path.exists() {
+                        FileError(SAVE_IN_USE.to_owned())
+                    } else {
+                        save_failure(&e)
+                    }
+                })
+            });
         if result.is_err() {
             let _ = std::fs::remove_file(&partial);
         }
