@@ -45,6 +45,7 @@ enum Asked {
     Open(Option<u64>),
     Copy(u64),
     Duplicate(u64),
+    UseAsTemplate(u64),
     Delete(Row),
     /// The row's layouts, ticked in the Print panel.
     Print(Row),
@@ -217,6 +218,14 @@ impl Curva {
     fn layout_row(&mut self, ui: &mut egui::Ui, layout: &Layout, index: usize) -> Option<Asked> {
         let row = Row::Layout(layout.id);
         let title = sheets::layout_title(&self.text, layout, index);
+        let title = if layout.is_template() {
+            format!(
+                "{title} · {}",
+                self.text.render(&Message::new("ui.layouts.template_mark"))
+            )
+        } else {
+            title
+        };
         let number = layout
             .number()
             .map_or_else(|| (index + 1).to_string(), str::to_owned);
@@ -289,7 +298,13 @@ impl Curva {
         let id = layout.id;
         let mut asked = None;
         response.context_menu(|ui| {
+            let template = if layout.is_template() {
+                "ui.layouts.template_on"
+            } else {
+                "ui.layouts.template_off"
+            };
             let plain = [
+                (template, Asked::UseAsTemplate(layout.id)),
                 ("ui.layouts.open", Asked::Open(Some(id))),
                 ("ui.layouts.rename", Asked::Rename(Row::Layout(id))),
                 ("ui.layouts.copy", Asked::Copy(id)),
@@ -346,6 +361,11 @@ impl Curva {
                 self.stop_command();
                 self.go_to_space(Some(id));
                 self.processor.submit(&mut self.doc, "CopyLayout");
+            }
+            Asked::UseAsTemplate(id) => {
+                self.stop_command();
+                self.go_to_space(Some(id));
+                self.processor.submit(&mut self.doc, "UseAsTemplate");
             }
             Asked::Duplicate(id) => {
                 self.stop_command();

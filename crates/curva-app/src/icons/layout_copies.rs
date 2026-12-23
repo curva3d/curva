@@ -10,6 +10,11 @@ pub(super) fn layout_copies(pen: &Pen<'_>, key: &str) -> bool {
             pen.rect(3.0, 3.0, 11.0, 14.0);
             pen.rect(7.0, 6.0, 11.0, 14.0);
         }
+        // A sheet with a tick mark beside it.
+        "useastemplate" => {
+            pen.rect(3.0, 3.0, 14.0, 14.0);
+            pen.rect(6.0, 9.0, 3.0, 3.0);
+        }
         _ => return false,
     }
     true

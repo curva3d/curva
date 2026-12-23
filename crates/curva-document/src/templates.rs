@@ -67,6 +67,42 @@ impl Document {
         }
     }
 
+    /// The next sheet number for a sheet put in `folder` (None: no folder). The series comes from the highest number the
+    /// folder's sheets have, continued as `next_number` does: `A-101` gives `A-102`, and `A-09` gives `A-10`. An empty
+    /// folder whose name is itself a number, such as `A-200`, starts that series at its name. None otherwise, so the
+    /// sheet is left unnumbered. Existing sheets are never renumbered.
+    #[must_use]
+    pub fn next_number_in_folder(&self, folder: Option<&str>) -> Option<String> {
+        let mut highest: Option<(u64, &str)> = None;
+        for layout in self.state.layouts.iter().filter(|l| l.folder() == folder) {
+            let Some(number) = layout.number() else {
+                continue;
+            };
+            let digits = &number[number.trim_end_matches(|c: char| c.is_ascii_digit()).len()..];
+            let Ok(value) = digits.parse::<u64>() else {
+                continue;
+            };
+            if highest.is_none_or(|(best, _)| value > best) {
+                highest = Some((value, number));
+            }
+        }
+        if let Some((_, number)) = highest {
+            return self.next_number(number);
+        }
+        let name = folder?;
+        let start = name.trim_end_matches(|c: char| c.is_ascii_digit()).len();
+        (start < name.len() && self.next_number(name).is_some() && !self.is_taken(name))
+            .then(|| name.to_owned())
+    }
+
+    /// Whether a sheet already has `number`.
+    fn is_taken(&self, number: &str) -> bool {
+        self.state
+            .layouts
+            .iter()
+            .any(|l| l.number() == Some(number))
+    }
+
     /// A new sheet made from template `template`: a duplicate with no details, named after it, with the next free number
     /// of its series, and not itself a template. None when `template` is not a template. The new sheet is not numbered
     /// when the template's number ends in no digits.
@@ -127,6 +163,41 @@ mod tests {
         assert!(!made.is_template());
         assert!(doc.layout(template).unwrap().is_template());
         assert_eq!(doc.templates().len(), 1);
+    }
+
+    #[test]
+    fn a_folder_continues_from_its_highest_number() {
+        let mut doc = Document::default();
+        let first = sheet(&mut doc, "A-101", false);
+        doc.set_layout_text(first, crate::layout_folders::FOLDER, "Construction");
+        let second = sheet(&mut doc, "A-102", false);
+        doc.set_layout_text(second, crate::layout_folders::FOLDER, "Construction");
+        assert_eq!(
+            doc.next_number_in_folder(Some("Construction")).as_deref(),
+            Some("A-103")
+        );
+        assert_eq!(doc.next_number_in_folder(None), None);
+    }
+
+    #[test]
+    fn a_two_digit_series_keeps_its_width_until_it_grows() {
+        let mut doc = Document::default();
+        let id = sheet(&mut doc, "A-09", false);
+        doc.set_layout_text(id, crate::layout_folders::FOLDER, "Plans");
+        assert_eq!(
+            doc.next_number_in_folder(Some("Plans")).as_deref(),
+            Some("A-10")
+        );
+    }
+
+    #[test]
+    fn an_empty_folder_starts_from_a_number_its_name_gives() {
+        let doc = Document::default();
+        assert_eq!(
+            doc.next_number_in_folder(Some("A-200")).as_deref(),
+            Some("A-200")
+        );
+        assert_eq!(doc.next_number_in_folder(Some("Client")), None);
     }
 
     #[test]

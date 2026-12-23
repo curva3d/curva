@@ -13,6 +13,7 @@ pub(crate) mod scale_bar;
 pub(crate) mod section_style;
 pub(crate) mod sheet_index;
 pub(crate) mod title_block;
+pub(crate) mod use_as_template;
 
 /// This folder's commands, as the command list holds them; `commands/order.rs` keeps their
 /// place in it.
@@ -25,6 +26,13 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
         false,
         true,
         duplicate_layout::DuplicateLayout
+    ),
+    listed!(
+        "UseAsTemplate",
+        [],
+        false,
+        true,
+        use_as_template::UseAsTemplate
     ),
     listed!("Layouts", [], false, false, layouts_panel::Layouts),
     listed!("Detail", [], false, true, detail::Detail),
