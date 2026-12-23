@@ -55,6 +55,12 @@ impl Pen<'_> {
         corner + egui::vec2(p.0 * scale, p.1 * scale) + self.shift
     }
 
+    /// The stroke for the parts an icon marks out. The one accent is for the model and the tool in use, not for
+    /// icons, so these take the ink like the rest of the icon.
+    fn accent(&self) -> Stroke {
+        self.stroke()
+    }
+
     fn width(&self, w: f32) -> Stroke {
         Stroke::new(w * self.scale(), self.ink)
     }
