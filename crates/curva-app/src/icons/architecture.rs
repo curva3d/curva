@@ -25,7 +25,23 @@ pub(super) fn architecture(pen: &Pen<'_>, key: &str) -> bool {
                 ],
                 true,
             );
-            pen.line_in((4.0, 13.0), (17.0, 5.0), pen.accent());
+            pen.line_in((4.0, 13.0), (17.0, 5.0), pen.stroke());
+        }
+        "stairclearancecontour" => {
+            // The head room over a stair: the stair's line of steps with a dashed ceiling above it, in a box centred on (11, 11).
+            pen.path(
+                &[
+                    (2.0, 19.0),
+                    (2.0, 11.0),
+                    (7.0, 11.0),
+                    (7.0, 7.0),
+                    (12.0, 7.0),
+                    (12.0, 3.0),
+                    (20.0, 3.0),
+                ],
+                false,
+            );
+            pen.dashed(&[(2.0, 3.0), (20.0, 3.0)], 1.0);
         }
         "window" => window(pen),
         "wallrectangle" => wall_rectangle(pen),
