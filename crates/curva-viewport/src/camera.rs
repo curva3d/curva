@@ -197,7 +197,7 @@ impl Camera {
     }
 
     /// How far out the view is against half its height seen there.
-    fn focal(&self) -> f64 {
+    pub(crate) fn focal(&self) -> f64 {
         if self.parallel {
             1.0 / (FLAT_FIELD / 2.0).tan()
         } else {

@@ -814,7 +814,9 @@ mod tests {
         let (sheet, _) = sheet_with_detail(&mut doc, "Top", Some(0.01), "Wireframe");
         let (detail, _) = doc.details_on(sheet).remove(0);
         let camera = Camera::of_detail(&detail, detail.distance);
-        let size = [100.0, 100.0];
+        // The page as paper: a 100-pixel pane at the detail's own scale, in millimetres.
+        let denominator = 1.0 / detail.scale.unwrap_or(0.02);
+        let size = crate::page_view::paper_size(&camera, [100.0, 100.0], 1.0, denominator);
         let project = |p: Point| camera.project(p, size).map(|[x, y]| [x, size[1] - y]);
         let placing = Placing {
             project: &project,

@@ -34,6 +34,15 @@ pub fn view_of_page(page: [f64; 2], camera: &Camera, denominator: f64, unit: f64
 /// 1:50, the scale live plans use (`page_hatch::MODEL_VIEW_DENOMINATOR`, on check/live-plans-main).
 pub const DEFAULT_DENOMINATOR: f64 = 50.0;
 
+/// The size of a parallel view's page on paper, in millimetres, for a pane of `size` pixels. The view's
+/// height is `2 × distance / focal` model units over `size[1]` pixels; each model unit is
+/// `unit` millimetres and paper takes `denominator` of its model millimetres per paper millimetre.
+#[must_use]
+pub fn paper_size(camera: &Camera, size: [f64; 2], unit: f64, denominator: f64) -> [f64; 2] {
+    let per_pixel = 2.0 * camera.distance / (camera.focal() * size[1]) * unit / denominator;
+    [size[0] * per_pixel, size[1] * per_pixel]
+}
+
 /// The paper scale's denominator for a section: the saved view's scale when it has one, else the
 /// pane's style scale, else [`DEFAULT_DENOMINATOR`]. A scale is paper per model length, so the
 /// denominator is its reciprocal.
@@ -57,6 +66,21 @@ mod tests {
         assert_eq!(section_denominator(None, Some(0.01)), 100.0);
         assert_eq!(section_denominator(None, None), DEFAULT_DENOMINATOR);
         assert_eq!(section_denominator(Some(0.0), None), DEFAULT_DENOMINATOR);
+    }
+
+    /// A 10 m view is 200 mm of paper at 1:50, in a millimetre model (10 000 units) and in a metre
+    /// model (10 units). The view's height is `2 × distance / focal` model units.
+    #[test]
+    fn a_ten_metre_view_is_two_hundred_millimetres_of_paper_at_one_to_fifty() {
+        let mut camera = StandardView::Front.camera();
+        camera.parallel = true;
+        let focal = camera.focal();
+        for (unit, height_units) in [(1.0, 10_000.0), (1000.0, 10.0)] {
+            camera.distance = height_units / 2.0 * focal;
+            let [w, h] = paper_size(&camera, [800.0, 400.0], unit, 50.0);
+            assert!((h - 200.0).abs() < 1e-6, "unit {unit}: height {h}");
+            assert!((w - 400.0).abs() < 1e-6, "unit {unit}: width {w}");
+        }
     }
 
     /// A parallel section at `view`, centred on a point off the origin.
