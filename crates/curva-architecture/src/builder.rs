@@ -12,6 +12,7 @@
 use crate::doors::{DoorPlacement, DoorSize, PlacedDoor, is_opening};
 use crate::hatch_defs;
 use crate::joins::{self, Bounds};
+use crate::member_cuts;
 use crate::members;
 use crate::roofs::{self, ROOF_TYPE};
 use crate::slabs::{self, SLAB_TYPE};
@@ -108,7 +109,10 @@ fn stale_kinds(
 #[must_use]
 pub fn rebuild(doc: &Document, stale: &[u64]) -> Vec<Rebuilt> {
     // Nothing stale: no wall is failing any more, since a failing wall stays stale until it builds.
-    if stale.is_empty() {
+    // The beams whose corner cuts changed since they were built: a neighbour moved, was deleted or
+    // came back. Their cuts are derived from the geometry, so they are built again here.
+    let corner_beams = member_cuts::corner_changes(doc);
+    if stale.is_empty() && corner_beams.is_empty() {
         FAILING.with(|failing| failing.borrow_mut().clear());
         return Vec::new();
     }
@@ -124,6 +128,11 @@ pub fn rebuild(doc: &Document, stale: &[u64]) -> Vec<Rebuilt> {
         &mut column_beams,
         &mut roofs,
     );
+    for id in corner_beams {
+        if !column_beams.contains(&id) {
+            column_beams.push(id);
+        }
+    }
     // Where the walls stood before, so the walls they met there let go of their corners: their
     // built copies as built, where they stood (a moved wall's placement has moved already).
     let was: Vec<Bounds> = walls

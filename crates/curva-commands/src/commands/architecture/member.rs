@@ -332,7 +332,10 @@ impl Recipe for Beam {
             p
         };
         let path = [lift(first), lift(second)];
-        let values = section(cx, unit, "Top", "beam").values();
+        let stored = section(cx, unit, "Top", "beam").values();
+        // The corner cuts are worked out from the geometry when built, and never stored.
+        let values =
+            curva_architecture::member_cuts::with_corner_cuts(cx.doc, None, &path, &stored);
         let solids = members::solids(Kind::Beam, path, &values, unit)
             .map_err(|e| Message::with("error.geometry", vec![e.to_string()]))?;
         if cx.previewing {
@@ -345,7 +348,7 @@ impl Recipe for Beam {
             });
         }
         let mut beam = OpoObject::new(BEAM_TYPE).with_input(PATH, path.to_vec());
-        beam.values = values;
+        beam.values = stored;
         beam.style = style_ref(cx, "beam");
         beam.level = level.map(|l| OnLevel {
             id: l.id,
