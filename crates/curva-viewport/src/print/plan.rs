@@ -91,7 +91,7 @@ use parts::*;
 use phases::*;
 
 pub use keep::placed_sheet_kept;
-pub use parts::{placed, placed_sheet, shown_level};
+pub use parts::{placed, placed_sheet, placed_sheet_cut, shown_level};
 pub use phases::{record_phases, take_phases};
 
 /// The plan data of an object's built copy, if it has any.
