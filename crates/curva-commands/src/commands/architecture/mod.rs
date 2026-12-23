@@ -2,6 +2,7 @@
 //! `AGENTS.md`; spec `docs/specs/opo-walls-and-doors.md`).
 
 pub(crate) mod door;
+pub(crate) mod kind_styles;
 pub(crate) mod levels;
 pub(crate) mod member;
 pub(crate) mod slab;
@@ -32,6 +33,12 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     recipe!("Column", [], true, Column),
     recipe!("Beam", [], true, Beam),
     listed!("Levels", [], false, false, Levels),
+    listed!("WallStyles", [], false, false, kind_styles::WallStyles),
+    listed!("SlabStyles", [], false, false, kind_styles::SlabStyles),
+    listed!("ColumnStyles", [], false, false, kind_styles::ColumnStyles),
+    listed!("BeamStyles", [], false, false, kind_styles::BeamStyles),
+    listed!("DoorStyles", [], false, false, kind_styles::DoorStyles),
+    listed!("WindowStyles", [], false, false, kind_styles::WindowStyles),
 ];
 
 #[cfg(test)]

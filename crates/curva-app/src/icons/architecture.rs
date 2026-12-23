@@ -15,6 +15,12 @@ pub(super) fn architecture(pen: &Pen<'_>, key: &str) -> bool {
         "levels" => levels(pen),
         "column" => column(pen),
         "beam" => beam(pen),
+        "wallstyles" => styles_of(pen, wall),
+        "slabstyles" => styles_of(pen, slab),
+        "columnstyles" => styles_of(pen, column),
+        "beamstyles" => styles_of(pen, beam),
+        "doorstyles" => styles_of(pen, door),
+        "windowstyles" => styles_of(pen, window),
         _ => return false,
     }
     true
@@ -132,4 +138,21 @@ fn beam(pen: &Pen<'_>) {
         &[(4.0, 16.0), (18.0, 16.0), (18.0, 18.0), (4.0, 18.0)],
         true,
     );
+}
+
+/// The styles of a kind: the kind's own icon, smaller, over the lines of a list.
+fn styles_of(pen: &Pen<'_>, kind: fn(&Pen<'_>)) {
+    let side = pen.rect.width().min(pen.rect.height());
+    let corner = pen.rect.center() - egui::Vec2::splat(side / 2.0);
+    let small = Pen {
+        rect: egui::Rect::from_min_size(
+            corner + egui::vec2(3.0, 0.0) * pen.scale(),
+            egui::Vec2::splat(16.0 * pen.scale()),
+        ),
+        ..*pen
+    };
+    kind(&small);
+    for y in [17.5, 20.5] {
+        pen.line((3.0, y), (19.0, y));
+    }
 }

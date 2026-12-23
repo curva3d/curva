@@ -10,7 +10,28 @@ const PANEL: layout::Piece = layout::Piece::ObjectStyles;
 pub(super) fn object_styles() -> Vec<Step> {
     let mut steps = build_ups();
     steps.extend(sizes());
+    steps.extend(by_command());
     steps
+}
+
+/// The command of one kind opens the panel on it.
+fn by_command() -> Vec<Step> {
+    vec![
+        Step::Command("DoorStyles"),
+        Step::Wait(SETTLE),
+        Step::Check("S9 DoorStyles opens the panel on doors", |c, _, _| {
+            let kind = c.frames.styles_ui.kind();
+            let drawn = c.layout.panel_of(PANEL).is_some();
+            verdict(drawn && kind == Kind::Door, format!("{kind:?}"))
+        }),
+        Step::Click(Spot::Noted("top", "search", 0.0, 0.0), false),
+        Step::Wait(SETTLE),
+        Step::Type("Styles"),
+        Step::Wait(SETTLE),
+        Step::Picture("styles-commands.png"),
+        Step::Escape,
+        Step::Wait(SETTLE),
+    ]
 }
 
 /// A wall's layers, and styles copied and deleted.
@@ -117,21 +138,24 @@ fn width_of(c: &Curva, id: u64) -> Option<f64> {
     c.doc.opo_object(id)?.values.get("width")?.as_f64()
 }
 
+/// Two columns drawn with the command and given the style, so that their bodies are really rebuilt.
 fn two_columns(c: &mut Curva, _: &egui::Ui, run: &mut UiChecks) -> Result<String, String> {
-    use curva_document::opo::{OpoObject, StyleRef};
-    run.ids = [0.3, 0.25]
-        .map(|width| {
-            let mut column = OpoObject::new(curva_architecture::members::COLUMN_TYPE);
-            column.values.insert("width".into(), width.into());
-            column.values.insert("depth".into(), 0.3.into());
-            column.style = Some(StyleRef {
-                name: "Default".into(),
-                size: Some("300 x 300".into()),
-            });
-            c.doc.add_opo(column)
-        })
-        .to_vec();
-    Ok(format!("{:?}", run.ids))
+    for line in ["Column", "Style", "Default", "Size", "300 x 300", "0,0"] {
+        c.processor.submit(&mut c.doc, line);
+    }
+    for line in ["Column", "Style", "Default", "Size", "300 x 300", "2000,0"] {
+        c.processor.submit(&mut c.doc, line);
+    }
+    let objects = c.doc.state().objects.iter();
+    let columns = objects.filter(|object| matches!(object.shape, Shape::Opo(_)));
+    run.ids = columns.map(|object| object.id).collect();
+    if let Some(last) = run.ids.last() {
+        c.doc.edit_opo(*last, |column| {
+            column.values.insert("width".into(), 0.25.into());
+        });
+    }
+    let widths: Vec<Option<f64>> = run.ids.iter().map(|id| width_of(c, *id)).collect();
+    verdict(widths == [Some(0.3), Some(0.25)], format!("{widths:?}"))
 }
 
 fn button(name: &'static str) -> Spot {

@@ -422,4 +422,10 @@ pub(super) const ORDER: &[&str] = &[
     "Column",
     "Beam",
     "Levels",
+    "WallStyles",
+    "SlabStyles",
+    "ColumnStyles",
+    "BeamStyles",
+    "DoorStyles",
+    "WindowStyles",
 ];

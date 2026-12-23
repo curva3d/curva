@@ -303,6 +303,7 @@ impl Curva {
             ViewRequest::ShowPrint => self.open_piece(layout::Piece::Print),
             ViewRequest::ShowNotes => self.open_piece(layout::Piece::Notes),
             ViewRequest::ShowLevels => self.open_piece(layout::Piece::Levels),
+            ViewRequest::ShowObjectStyles(kind) => self.edit_style(kind, ""),
             // Zebra and Draft angle are set aside while the display moves to Bevy (the owner's
             // decision B, `docs/specs/display-on-bevy.md` §5); they come back as their own work.
             ViewRequest::DraftAnalysis | ViewRequest::Zebra => self

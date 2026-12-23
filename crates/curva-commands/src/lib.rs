@@ -494,6 +494,8 @@ pub enum ViewRequest {
     ShowNotes,
     /// Opens the Levels panel.
     ShowLevels,
+    /// Opens the Styles panel on the styles of this kind of object.
+    ShowObjectStyles(curva_architecture::style::Kind),
     /// Print or export layouts; the interface makes the pages.
     Print(PrintJob),
     /// Clipping planes, by their rectangles, cut (`true`) or stop cutting the active viewport,

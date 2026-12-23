@@ -418,6 +418,12 @@ about.Column = A column at a point
 about.Slab = A floor from its outline
 about.Window = A window in a wall, placed where you click
 about.Levels = Open the Levels panel
+about.WallStyles = Open the styles of walls
+about.SlabStyles = Open the styles of slabs
+about.ColumnStyles = Open the styles of columns
+about.BeamStyles = Open the styles of beams
+about.DoorStyles = Open the styles of doors
+about.WindowStyles = Open the styles of windows
 
 # The controls, by their name's key.
 about.ui.search = Find a command by any part of its name

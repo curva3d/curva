@@ -42,6 +42,11 @@ impl Default for StylesUi {
 }
 
 impl StylesUi {
+    /// The kind shown, for the window checks.
+    pub(crate) fn kind(&self) -> Kind {
+        self.kind
+    }
+
     /// The layer picked, for the window checks.
     pub(crate) fn picked_layer(&self) -> Option<u32> {
         self.layer
