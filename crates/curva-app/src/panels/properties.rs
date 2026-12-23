@@ -22,6 +22,10 @@ impl Curva {
         let say = |key: &'static str| self.text.render(&Message::new(key));
         ui_kit::section(ui, say("ui.detail"));
         let mut changed = detail.clone();
+        // The title and its number, edited below the grid.
+        let title = self.doc.detail_title_of(frame);
+        let (mut shown, mut number) = (title.shown, title.number.clone().unwrap_or_default());
+        let (mut title_changed, mut number_entered) = (false, false);
         egui::Grid::new("detail properties").show(ui, |ui| {
             ui.label(say("ui.detail.projection"));
             ui_kit::dropdown(ui, "detail projection", changed.projection.clone(), |ui| {
@@ -69,23 +73,22 @@ impl Curva {
             ui_kit::tick(ui, &mut changed.locked);
             ui.end_row();
             ui.label(say("ui.detail.title"));
-            let mut shown = self.doc.detail_title_of(frame).shown;
-            if ui_kit::tick(ui, &mut shown).changed() {
-                self.undoable(|doc| doc.set_detail_title_shown(frame, shown));
-            }
+            title_changed = ui_kit::tick(ui, &mut shown).changed();
             ui.end_row();
             ui.label(say("ui.detail.number"));
-            let mut number = self.doc.detail_title_of(frame).number.unwrap_or_default();
             let typed = ui.add(egui::TextEdit::singleline(&mut number).desired_width(80.0));
-            if typed.lost_focus()
-                && number != self.doc.detail_title_of(frame).number.unwrap_or_default()
-            {
-                self.undoable(|doc| {
-                    doc.set_detail_number(frame, &number);
-                });
-            }
+            number_entered = typed.lost_focus() && title.number.as_deref() != Some(number.as_str());
             ui.end_row();
         });
+        // The title edits are made once the grid's labels are done with the panel.
+        if title_changed {
+            self.undoable(|doc| doc.set_detail_title_shown(frame, shown));
+        }
+        if number_entered {
+            self.undoable(|doc| {
+                doc.set_detail_number(frame, &number);
+            });
+        }
         if changed != detail {
             self.undoable(|doc| doc.change_detail(frame, |d| *d = changed));
         }
