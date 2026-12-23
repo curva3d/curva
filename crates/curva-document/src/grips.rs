@@ -127,7 +127,7 @@ impl Document {
             .map(|(id, curve)| (id, crate::Shape::Curve(curve)))
             .collect();
         for (id, indices) in Self::by_owner(grips) {
-            let Some(object) = self.state.objects.iter().find(|o| o.id == id) else {
+            let Some(object) = self.state.object(id) else {
                 continue;
             };
             let moved = |points: &[Point]| -> Vec<(u32, Point)> {
