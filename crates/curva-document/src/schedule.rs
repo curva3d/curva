@@ -1,18 +1,18 @@
 //! Schedules: a table that lists one kind of object, one row each, with the columns chosen for it.
-//! A schedule's text is laid out like a summary's, one line a row and tabs between the cells, so
-//! the screen, sheet, print and file export draw it the same way. The kind's object types are
-//! kept with the table, as a summary keeps its kinds, so a refresh needs nothing from the commands.
+//! Rows that are the same in every shown column except Tag and Count become one row, with a count.
+//! A schedule's text is laid out like a summary's, one line a row and tabs between the cells, so the
+//! screen, sheet, print and file export draw it the same way. The kind's object types are kept with
+//! the table, as a summary keeps its kinds, so a refresh needs nothing from the commands.
 
-use crate::Document;
-use crate::Shape;
-use crate::annotation::{Column, TextAlign};
-
-use curva_kernel::font_bytes;
+use crate::annotation::{Annotation, Column, TextAlign};
+use crate::spaces::{HEIGHT_KEY, LEVEL_KEY, NAME_KEY, OUTLINE_KEY, area, m2_text, square_metres};
+use crate::{Document, Shape};
+use curva_kernel::{Point, font_bytes};
 use serde_json::{Map, Value};
 use std::collections::HashMap;
 
-/// The user text key a schedule keeps its name under: `doors` or `windows`. A table without it is
-/// a summary.
+/// The user text key a schedule keeps its name under: `doors`, `windows` or `spaces`. A table
+/// without it is a summary.
 pub const SCHEDULE_KEY: &str = ".curva.va.table.schedule";
 /// The user text key a schedule keeps its chosen columns under, in order, `,` apart.
 pub const FIELDS_KEY: &str = ".curva.va.table.fields";
@@ -22,7 +22,7 @@ pub const FIELDS_KEY: &str = ".curva.va.table.fields";
 pub struct Field {
     /// The key the column is kept under.
     pub key: &'static str,
-    /// The column's heading.
+    /// The column's heading, with its unit in brackets when it has one.
     pub title: &'static str,
     /// How its cells line up: words left, numbers right.
     pub align: TextAlign,
@@ -67,15 +67,57 @@ pub const OPENING_FIELDS: [Field; 7] = [
     },
 ];
 
+/// The columns a space schedule can show, in their usual order. A space has no number yet, so none
+/// is offered.
+pub const SPACE_FIELDS: [Field; 5] = [
+    Field {
+        key: "name",
+        title: "Name",
+        align: TextAlign::Left,
+    },
+    Field {
+        key: "level",
+        title: "Level",
+        align: TextAlign::Left,
+    },
+    Field {
+        key: "area",
+        title: "Area (m2)",
+        align: TextAlign::Right,
+    },
+    Field {
+        key: "height",
+        title: "Height (mm)",
+        align: TextAlign::Right,
+    },
+    Field {
+        key: "count",
+        title: "Count",
+        align: TextAlign::Right,
+    },
+];
+
 /// The columns a new door or window schedule shows, until the user changes them.
 pub const OPENING_DEFAULT: &str = "tag,width,height,count";
+/// The columns a new space schedule shows, until the user changes them.
+pub const SPACE_DEFAULT: &str = "name,level,area,count";
 
 /// The columns a schedule of this name can show; none for a name that is not a schedule.
 #[must_use]
 pub fn fields_of(schedule: &str) -> &'static [Field] {
     match schedule {
         "doors" | "windows" => &OPENING_FIELDS,
+        "spaces" => &SPACE_FIELDS,
         _ => &[],
+    }
+}
+
+/// The columns a schedule of this name shows when it is made.
+#[must_use]
+pub fn default_fields(schedule: &str) -> &'static str {
+    match schedule {
+        "spaces" => SPACE_DEFAULT,
+        _ => OPENING_DEFAULT,
     }
 }
 
@@ -108,8 +150,8 @@ fn millimetres_of(values: &Map<String, Value>, names: &[&str]) -> String {
         .map_or_else(String::new, |metres| format!("{:.0}", metres * 1000.0))
 }
 
-/// One cell of a schedule's row: an object's value for a column.
-fn cell(
+/// One cell of an opening's row: an object's value for a column.
+fn opening_cell(
     doc: &Document,
     name: &str,
     values: &Map<String, Value>,
@@ -141,25 +183,14 @@ struct Group {
     count: usize,
 }
 
-/// The rows of a schedule. Objects that are the same in every shown column except Tag and Count
-/// become one row: its tags listed `D1, D2`, its count how many there are. Rows are ordered by
-/// level when a Level column is shown, and otherwise as the model holds them.
-#[must_use]
-pub fn rows(doc: &Document, types: &[String], fields: &[&Field]) -> Vec<Vec<String>> {
+/// The rows of a schedule from its entries: each an object's name and its cell for every column in
+/// `fields`. Entries that are the same in every column except Tag and Count become one row, its tags
+/// listed `D1, D2` and its count how many there are. Rows are ordered by level when a Level column
+/// is shown, and otherwise as the model holds them.
+fn joined(fields: &[&Field], entries: Vec<(String, Vec<String>)>) -> Vec<Vec<String>> {
     let mut groups: Vec<Group> = Vec::new();
     let mut index: HashMap<Vec<String>, usize> = HashMap::new();
-    for object in &doc.state().objects {
-        let Shape::Opo(opo) = &object.shape else {
-            continue;
-        };
-        if !types.iter().any(|kind| *kind == opo.opo_type) {
-            continue;
-        }
-        let level = opo.level.as_ref().map(|on| on.id);
-        let cells: Vec<String> = fields
-            .iter()
-            .map(|field| cell(doc, &object.name, &opo.values, level, field.key))
-            .collect();
+    for (name, cells) in entries {
         let key: Vec<String> = fields
             .iter()
             .zip(&cells)
@@ -168,14 +199,14 @@ pub fn rows(doc: &Document, types: &[String], fields: &[&Field]) -> Vec<Vec<Stri
             .collect();
         match index.get(&key) {
             Some(&at) => {
-                groups[at].tags.push(object.name.clone());
+                groups[at].tags.push(name);
                 groups[at].count += 1;
             }
             None => {
                 index.insert(key, groups.len());
                 groups.push(Group {
                     cells,
-                    tags: vec![object.name.clone()],
+                    tags: vec![name],
                     count: 1,
                 });
             }
@@ -207,6 +238,90 @@ pub fn rows(doc: &Document, types: &[String], fields: &[&Field]) -> Vec<Vec<Stri
     rows
 }
 
+/// The rows of a door or window schedule: one entry per object of its types.
+#[must_use]
+pub fn opening_rows(doc: &Document, types: &[String], fields: &[&Field]) -> Vec<Vec<String>> {
+    let entries = doc
+        .state()
+        .objects
+        .iter()
+        .filter_map(|object| match &object.shape {
+            Shape::Opo(opo) if types.iter().any(|kind| *kind == opo.opo_type) => {
+                let level = opo.level.as_ref().map(|on| on.id);
+                let cells = fields
+                    .iter()
+                    .map(|field| opening_cell(doc, &object.name, &opo.values, level, field.key))
+                    .collect();
+                Some((object.name.clone(), cells))
+            }
+            _ => None,
+        })
+        .collect();
+    joined(fields, entries)
+}
+
+/// What a space's label keeps, as the cells of its row need it.
+struct Space<'a> {
+    name: &'a str,
+    level: &'a str,
+    height: &'a str,
+    outline: Vec<Point>,
+}
+
+/// One cell of a space's row: its value for a column.
+fn space_cell(space: &Space<'_>, per_unit: f64, key: &str) -> String {
+    match key {
+        "name" => space.name.to_owned(),
+        "level" => space.level.to_owned(),
+        "area" => m2_text(square_metres(area(&space.outline), per_unit))
+            .trim_end_matches(" m2")
+            .to_owned(),
+        "height" => space
+            .height
+            .parse::<f64>()
+            .ok()
+            .map_or_else(String::new, |units| format!("{:.0}", units * per_unit)),
+        _ => String::new(),
+    }
+}
+
+/// The rows of a space schedule: one entry per space, with its name, level, area and height.
+#[must_use]
+pub fn space_rows(doc: &Document, fields: &[&Field]) -> Vec<Vec<String>> {
+    let per_unit = doc.state().unit.millimetres();
+    let entries = doc
+        .state()
+        .objects
+        .iter()
+        .filter_map(|object| {
+            let Shape::Annotation(Annotation::Text(_)) = &object.shape else {
+                return None;
+            };
+            let outline_id: u64 = object.user_text.get(OUTLINE_KEY)?.parse().ok()?;
+            let outline: Vec<Point> = doc
+                .state()
+                .objects
+                .iter()
+                .find(|s| s.id == outline_id)
+                .and_then(|s| s.shape.curve())
+                .and_then(|curve| curve.sample().ok())?;
+            let text = |key: &str| object.user_text.get(key).map_or("", String::as_str);
+            let space = Space {
+                name: text(NAME_KEY),
+                level: text(LEVEL_KEY),
+                height: text(HEIGHT_KEY),
+                outline,
+            };
+            let cells = fields
+                .iter()
+                .map(|field| space_cell(&space, per_unit, field.key))
+                .collect();
+            Some((String::new(), cells))
+        })
+        .collect();
+    joined(fields, entries)
+}
+
 /// The text of a schedule: its heading when `heading` is set, then one line for each row.
 #[must_use]
 pub fn words(doc: &Document, kinds: &str, schedule: &str, list: &str, heading: bool) -> String {
@@ -221,12 +336,12 @@ pub fn words(doc: &Document, kinds: &str, schedule: &str, list: &str, heading: b
                 .join("\t"),
         );
     }
-    let types = types_of(kinds);
-    lines.extend(
-        rows(doc, &types, &fields)
-            .iter()
-            .map(|cells| cells.join("\t")),
-    );
+    let rows = if schedule == "spaces" {
+        space_rows(doc, &fields)
+    } else {
+        opening_rows(doc, &types_of(kinds), &fields)
+    };
+    lines.extend(rows.iter().map(|cells| cells.join("\t")));
     lines.join("\n")
 }
 

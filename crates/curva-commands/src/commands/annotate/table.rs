@@ -12,7 +12,7 @@ use crate::recipe::{Context, Edit, Made, OptionDef, Recipe, StepDef};
 use curva_architecture::{doors, walls, windows};
 use curva_document::Shape;
 use curva_document::annotation::{Annotation, Column, Text, TextAlign};
-use curva_document::schedule::{self, FIELDS_KEY, OPENING_DEFAULT, SCHEDULE_KEY};
+use curva_document::schedule::{self, FIELDS_KEY, SCHEDULE_KEY};
 use curva_document::spaces::{
     COLUMNS_KEY, HEADING_KEY, KINDS_KEY, TABLE_KEY, TOTALS_KEY, table_columns, table_layout,
 };
@@ -27,6 +27,8 @@ const SUMMARY: &str = "Summary";
 const DOORS: &str = "Doors";
 /// The way of making that lists the windows, one row each.
 const WINDOWS: &str = "Windows";
+/// The way of making that lists the spaces, one row each.
+const SPACES: &str = "Spaces";
 
 /// The openings and walls a summary counts, each as its label and its OPO type.
 const COUNTED: [(&str, &str); 3] = [
@@ -47,13 +49,14 @@ impl Recipe for Table {
         OptionDef::mode(SUMMARY),
         OptionDef::mode(DOORS),
         OptionDef::mode(WINDOWS),
+        OptionDef::mode(SPACES),
     ];
 
     fn steps(&self, _cx: &Context<'_>) -> Vec<StepDef> {
         vec![
             StepDef::objects("prompt.table.columns").optional(),
             StepDef::point("prompt.table.place")
-                .offering(&[TOTALS, HEADING, SUMMARY, DOORS, WINDOWS]),
+                .offering(&[TOTALS, HEADING, SUMMARY, DOORS, WINDOWS, SPACES]),
         ]
     }
 
@@ -67,8 +70,14 @@ impl Recipe for Table {
         let [x, y] = cx.plane();
         let height = usual_height(cx.doc);
         let laid = match cx.mode {
-            Some(DOORS) => scheduled(cx, "doors", ("Doors", doors::DOOR_TYPE), height),
-            Some(WINDOWS) => scheduled(cx, "windows", ("Windows", windows::WINDOW_TYPE), height),
+            Some(DOORS) => scheduled(cx, "doors", Some(("Doors", doors::DOOR_TYPE)), height),
+            Some(SPACES) => scheduled(cx, "spaces", None, height),
+            Some(WINDOWS) => scheduled(
+                cx,
+                "windows",
+                Some(("Windows", windows::WINDOW_TYPE)),
+                height,
+            ),
             _ => summary(cx, height),
         };
         let mut made = Made::default();
@@ -133,11 +142,12 @@ fn summary(cx: &Context<'_>, height: f64) -> Laid {
 }
 
 /// A schedule of one kind of object, with the default columns for it.
-fn scheduled(cx: &Context<'_>, name: &str, kind: (&str, &str), height: f64) -> Laid {
+fn scheduled(cx: &Context<'_>, name: &str, kind: Option<(&str, &str)>, height: f64) -> Laid {
     let heading = cx.toggle(HEADING);
-    let kinds = format!("{}={}", kind.0, kind.1);
-    let content = schedule::words(cx.doc, &kinds, name, OPENING_DEFAULT, heading);
-    let aligns: Vec<TextAlign> = schedule::chosen(name, OPENING_DEFAULT)
+    let kinds = kind.map_or_else(String::new, |(label, kind)| format!("{label}={kind}"));
+    let list = schedule::default_fields(name);
+    let content = schedule::words(cx.doc, &kinds, name, list, heading);
+    let aligns: Vec<TextAlign> = schedule::chosen(name, list)
         .iter()
         .map(|field| field.align)
         .collect();
@@ -150,7 +160,7 @@ fn scheduled(cx: &Context<'_>, name: &str, kind: (&str, &str), height: f64) -> L
             (TABLE_KEY.to_owned(), "1".to_owned()),
             (KINDS_KEY.to_owned(), kinds),
             (SCHEDULE_KEY.to_owned(), name.to_owned()),
-            (FIELDS_KEY.to_owned(), OPENING_DEFAULT.to_owned()),
+            (FIELDS_KEY.to_owned(), list.to_owned()),
             (HEADING_KEY.to_owned(), flag(heading)),
         ],
     }
@@ -288,12 +298,19 @@ mod schedule_tests {
         run(&mut doc, &["door", "6000,2000"]);
         run(&mut doc, &["Table", "Doors", "20000,0"]);
         let lines = table_lines(&doc);
-        assert_eq!(lines.len(), 2, "a heading and one row for both doors: {lines:?}");
+        assert_eq!(
+            lines.len(),
+            2,
+            "a heading and one row for both doors: {lines:?}"
+        );
         assert_eq!(lines[0], "Tag\tWidth (mm)\tHeight (mm)\tCount");
         let cells: Vec<&str> = lines[1].split('\t').collect();
         assert_eq!(cells.len(), 4, "{lines:?}");
         assert_eq!(cells[3], "2", "both doors counted: {lines:?}");
-        assert!(cells[1].chars().all(|c| c.is_ascii_digit()), "a width in millimetres: {lines:?}");
+        assert!(
+            cells[1].chars().all(|c| c.is_ascii_digit()),
+            "a width in millimetres: {lines:?}"
+        );
     }
 
     #[test]
@@ -305,5 +322,77 @@ mod schedule_tests {
         let lines = table_lines(&doc);
         assert_eq!(lines.len(), 2, "a heading and one window: {lines:?}");
         assert!(lines[1].ends_with("\t1"), "{lines:?}");
+    }
+}
+
+#[cfg(test)]
+mod space_schedule_tests {
+    use crate::commands::run;
+    use curva_document::annotation::Annotation;
+    use curva_document::spaces::TABLE_KEY;
+    use curva_document::{Document, Shape};
+    use curva_kernel::Curve;
+
+    fn rectangle(doc: &mut Document, width: f64, height: f64) -> u64 {
+        let corners = vec![
+            [0.0, 0.0, 0.0],
+            [width, 0.0, 0.0],
+            [width, height, 0.0],
+            [0.0, height, 0.0],
+        ];
+        doc.add(Curve::polyline(corners, true).unwrap())
+    }
+
+    fn table_lines(doc: &Document) -> Vec<String> {
+        doc.state()
+            .objects
+            .iter()
+            .find_map(|o| match &o.shape {
+                Shape::Annotation(Annotation::Text(text))
+                    if o.user_text.contains_key(TABLE_KEY) =>
+                {
+                    Some(text.content.lines().map(str::to_owned).collect())
+                }
+                _ => None,
+            })
+            .expect("a table")
+    }
+
+    #[test]
+    fn a_space_schedule_lists_each_space_with_its_area_in_square_metres() {
+        let mut doc = Document::default();
+        let kitchen = rectangle(&mut doc, 6000.0, 4000.0);
+        let hall = rectangle(&mut doc, 3000.0, 4000.0);
+        doc.select(&[kitchen]);
+        run(&mut doc, &["Space"]);
+        doc.select(&[hall]);
+        run(&mut doc, &["Space"]);
+        run(&mut doc, &["Table", "Spaces", "20000,0"]);
+        let lines = table_lines(&doc);
+        assert_eq!(lines.len(), 3, "a heading and two spaces: {lines:?}");
+        assert_eq!(lines[0], "Name\tLevel\tArea (m2)\tCount");
+        let areas: Vec<&str> = lines[1..]
+            .iter()
+            .map(|line| line.split('\t').nth(2).unwrap_or(""))
+            .collect();
+        assert!(
+            areas.contains(&"24.00") && areas.contains(&"12.00"),
+            "{lines:?}"
+        );
+    }
+
+    #[test]
+    fn two_spaces_of_one_size_join_into_one_row_with_a_count() {
+        let mut doc = Document::default();
+        let first = rectangle(&mut doc, 3000.0, 3000.0);
+        let second = rectangle(&mut doc, 3000.0, 3000.0);
+        doc.select(&[first]);
+        run(&mut doc, &["Space"]);
+        doc.select(&[second]);
+        run(&mut doc, &["Space"]);
+        run(&mut doc, &["Table", "Spaces", "20000,0"]);
+        let lines = table_lines(&doc);
+        assert_eq!(lines.len(), 2, "{lines:?}");
+        assert!(lines[1].ends_with("\t2"), "{lines:?}");
     }
 }
