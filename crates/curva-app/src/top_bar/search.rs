@@ -65,6 +65,12 @@ fn field_id() -> egui::Id {
 }
 
 impl Curva {
+    /// Whether a search for a command has the keyboard, the top row's or the sheet's, so that
+    /// its keys are not taken as shortcuts.
+    pub(crate) fn searching(&self, ctx: &egui::Context) -> bool {
+        self.bar.search.open || self.command_bar.sheet.has_keys(ctx)
+    }
+
     /// Search in `rect`, a field or an icon. Returns the command to run.
     pub(super) fn search(
         &mut self,
@@ -72,7 +78,7 @@ impl Curva {
         rect: egui::Rect,
         as_field: bool,
     ) -> Option<&'static str> {
-        let hint = self.text.render(&Message::new("ui.search"));
+        let about = self.about("ui.search");
         // Taken before the box and the command line would act on them.
         let keys = self.search_keys(ui.ctx());
         if keys.escape {
@@ -83,7 +89,7 @@ impl Curva {
         let mut in_row = None;
         if as_field {
             let typed = &mut self.bar.search.typed;
-            let field = ui_kit::search_field(ui, rect, field_id(), typed, &hint);
+            let field = ui_kit::search_field(ui, rect, field_id(), typed, &about.name);
             self.bar.search.open |= field.gained_focus() || field.changed();
             in_row = Some(field);
         } else {
@@ -91,7 +97,7 @@ impl Curva {
                 icon: Some(icons::panels::search),
                 ..Default::default()
             };
-            if ui_kit::bar_button(ui, rect, "search", face, &hint).clicked() {
+            if ui_kit::bar_button(ui, rect, "search", face, about).clicked() {
                 opened = !self.bar.search.open;
                 self.end_search(ui.ctx());
                 self.bar.search.open = opened;
@@ -135,7 +141,7 @@ impl Curva {
         let say = |key: &'static str| self.text.render(&Message::new(key));
         let (hint, none) = (say("ui.search"), say("ui.search.none"));
         let search = &mut self.bar.search;
-        let rules = &self.settings.keys;
+        let (text, rules) = (&self.text, &self.settings.keys);
         let shown = ui_kit::search_popup(ctx, under, |ui| {
             if !as_field {
                 let field = ui.add(
@@ -161,11 +167,12 @@ impl Curva {
                 }
                 return None;
             }
-            let rows: Vec<(&'static str, String)> = found
-                .into_iter()
-                .map(|name| (name, keymap::keys_of(ui.ctx(), rules, name)))
+            let rows: Vec<ui_kit::Description> = found
+                .iter()
+                .map(|name| descriptions::of_command(ui.ctx(), text, rules, name))
                 .collect();
-            ui_kit::found_list(ui, &rows, search.highlight, keys.down || keys.up)
+            let follow = keys.down || keys.up;
+            ui_kit::found_list(ui, &rows, search.highlight, follow).map(|row| found[row])
         });
         let entered = keys.enter.then(|| search.answer()).flatten();
         let elsewhere = shown.response.clicked_elsewhere()
