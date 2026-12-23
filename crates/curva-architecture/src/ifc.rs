@@ -9,12 +9,13 @@ use crate::convert::MM;
 use crate::doors::{self, DoorSize, is_opening};
 use crate::levels::values_on_level;
 use crate::members::{BEAM_TYPE, COLUMN_TYPE};
+use crate::roofs::ROOF_TYPE;
 use crate::slabs::SLAB_TYPE;
 use crate::walls::{self, Detail, DoorPlacement, Run, WALL_TYPE, WallError, failed};
 use crate::windows::{Kind, WINDOW_TYPE};
 use curva_document::opo::PATH;
 use curva_document::{Document, Shape};
-use curva_ifc::{Building, Footprint, Layer, Member, Nurbs, Opening, Slab, Wall, Window};
+use curva_ifc::{Building, Footprint, Layer, Member, Nurbs, Opening, Roof, Slab, Wall, Window};
 use opo_engine::{Body as OpoBody, Evaluated, NurbsCurve, Placement, build_scene};
 use serde_json::{Map, Value};
 
@@ -153,6 +154,8 @@ struct Exported {
     slabs: Vec<(Option<u64>, Slab)>,
     /// The columns and beams, each with the level it is on.
     members: Vec<(Option<u64>, Member)>,
+    /// The roofs, each with the level it is on.
+    roofs: Vec<(Option<u64>, Roof)>,
     left_out: Vec<String>,
 }
 
@@ -174,6 +177,7 @@ fn exported(doc: &Document) -> Exported {
     let mut on = Vec::new();
     let mut slabs = Vec::new();
     let mut members = Vec::new();
+    let mut roofs = Vec::new();
     // The layer sets of slabs that have their own.
     let mut slab_layers = Vec::new();
     for object in &doc.state().objects {
@@ -202,6 +206,12 @@ fn exported(doc: &Document) -> Exported {
                     Err(e) => left_out.push(format!("member {id}: {e}, so it is left out")),
                 }
             }
+            Shape::Opo(o) if o.opo_type == ROOF_TYPE => {
+                match crate::ifc_roofs::roof_of(o, id, unit) {
+                    Ok(roof) => roofs.push((o.level.map(|l| l.id), roof)),
+                    Err(e) => left_out.push(format!("roof {id}: {e}, so it is left out")),
+                }
+            }
             // Doors and windows are written inside their walls below.
             Shape::Opo(o) if is_opening(&o.opo_type) => {}
             Shape::Opo(o) => left_out.push(format!(
@@ -220,6 +230,7 @@ fn exported(doc: &Document) -> Exported {
         on,
         slabs,
         members,
+        roofs,
         left_out,
     }
 }
@@ -296,6 +307,7 @@ pub fn export(doc: &Document, time_stamp: &str) -> Result<Export, WallError> {
         on,
         slabs,
         members,
+        roofs,
         left_out,
     } = exported(doc);
     let built = building(
@@ -308,7 +320,16 @@ pub fn export(doc: &Document, time_stamp: &str) -> Result<Export, WallError> {
     )?;
     let state = doc.state();
     let unit = state.unit.millimetres();
-    let file = crate::ifc_storeys::file(&state.levels, unit, built, &runs, &on, slabs, members);
+    let file = crate::ifc_storeys::file(
+        &state.levels,
+        unit,
+        built,
+        &runs,
+        &on,
+        slabs,
+        members,
+        roofs,
+    );
     Ok(Export {
         bytes: file.into_bytes(),
         left_out,

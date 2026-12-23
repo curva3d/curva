@@ -13,6 +13,7 @@ mod hatch_defs;
 pub mod ifc;
 pub mod ifc_format;
 mod ifc_members;
+mod ifc_roofs;
 mod ifc_slabs;
 mod ifc_storeys;
 mod joins;

@@ -3,7 +3,7 @@
 
 use crate::walls::{self, Run};
 use curva_document::levels::Levels;
-use curva_ifc::{Building, Member, Slab, Storey, Wall};
+use curva_ifc::{Building, Member, Roof, Slab, Storey, Wall};
 
 /// The storey of the walls that stand on no level.
 const NO_LEVEL: &str = "Ground floor";
@@ -16,6 +16,7 @@ struct Level<'a> {
     walls: Vec<Wall>,
     slabs: Vec<Slab>,
     members: Vec<Member>,
+    roofs: Vec<Roof>,
 }
 
 impl<'a> Level<'a> {
@@ -27,6 +28,7 @@ impl<'a> Level<'a> {
             walls: Vec::new(),
             slabs: Vec::new(),
             members: Vec::new(),
+            roofs: Vec::new(),
         }
     }
 }
@@ -55,6 +57,7 @@ pub(crate) fn file(
     on: &[Option<u64>],
     slabs: Vec<(Option<u64>, Slab)>,
     members: Vec<(Option<u64>, Member)>,
+    roofs: Vec<(Option<u64>, Roof)>,
 ) -> String {
     if levels.is_empty() {
         let storey = Storey {
@@ -64,12 +67,14 @@ pub(crate) fn file(
         };
         let slabs: Vec<Slab> = slabs.into_iter().map(|(_, slab)| slab).collect();
         let members: Vec<Member> = members.into_iter().map(|(_, m)| m).collect();
-        return curva_ifc::storeys_view_with_members(
+        let roofs: Vec<Roof> = roofs.into_iter().map(|(_, r)| r).collect();
+        return curva_ifc::storeys_view_with_roofs(
             &built.name,
             &built.time_stamp,
             &[storey],
             &[slabs],
             &[members],
+            &[roofs],
         );
     }
     // Each built wall's level: a run makes one wall for each of its straight pieces, in order.
@@ -97,6 +102,15 @@ pub(crate) fn file(
         member.end[2] -= storeys[at].elevation;
         storeys[at].members.push(member);
     }
+    for (level, mut roof) in roofs {
+        let at = storey_of(&mut storeys, level);
+        roof.elevation_mm = storeys[at].elevation;
+        storeys[at].roofs.push(roof);
+    }
+    let roofs: Vec<Vec<Roof>> = storeys
+        .iter_mut()
+        .map(|s| std::mem::take(&mut s.roofs))
+        .collect();
     let members: Vec<Vec<Member>> = storeys
         .iter_mut()
         .map(|s| std::mem::take(&mut s.members))
@@ -113,7 +127,14 @@ pub(crate) fn file(
             walls: &s.walls,
         })
         .collect();
-    curva_ifc::storeys_view_with_members(&built.name, &built.time_stamp, &storeys, &slabs, &members)
+    curva_ifc::storeys_view_with_roofs(
+        &built.name,
+        &built.time_stamp,
+        &storeys,
+        &slabs,
+        &members,
+        &roofs,
+    )
 }
 
 #[cfg(test)]
