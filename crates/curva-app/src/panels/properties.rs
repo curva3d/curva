@@ -288,7 +288,7 @@ impl Curva {
         let mut typed = held.clone().unwrap_or_else(|| "<>".to_owned());
         ui.horizontal(|ui| {
             ui.label(say("ui.dimension.text"));
-            ui.add(egui::TextEdit::singleline(&mut typed).desired_width(140.0));
+            ui.add(egui::TextEdit::singleline(&mut typed).desired_width(ui_kit::LONG_BOX));
         });
         let text = (typed.trim() != "<>" && !typed.trim().is_empty()).then_some(typed);
         if text != held {
@@ -368,6 +368,7 @@ impl Curva {
         let Some(object) = self.doc.state().objects.iter().find(|o| o.id == only) else {
             return;
         };
+        let id = object.id;
         match &object.shape {
             Shape::Annotation(curva_document::annotation::Annotation::Text(text)) => {
                 let (id, text) = (object.id, text.clone());
@@ -436,9 +437,36 @@ impl Curva {
                 }
             }
             Shape::Body(_) => {
-                let id = object.id;
                 self.body_properties(ui, id);
             }
+        }
+        self.made_from_property(ui, id);
+    }
+
+    /// The row "Made from" for an object that remembers how it was made: a button for each curve
+    /// still in the model, which selects it so that it can be edited, and how many curves the
+    /// record keeps as copies (#loft memory).
+    fn made_from_property(&mut self, ui: &mut egui::Ui, id: u64) {
+        let Some((linked, copies)) = self.doc.made_from_of(id) else {
+            return;
+        };
+        ui.label(self.text.render(&Message::new("ui.properties.made_from")));
+        ui.horizontal_wrapped(|ui| {
+            for input in linked {
+                let label = self.text.render(&Message::with(
+                    "ui.properties.made_from_input",
+                    vec![input.to_string()],
+                ));
+                if ui.button(label).clicked() {
+                    self.doc.select(&[input]);
+                }
+            }
+        });
+        if copies > 0 {
+            ui.weak(self.text.render(&Message::with(
+                "ui.properties.made_from_copies",
+                vec![copies.to_string()],
+            )));
         }
     }
 
@@ -462,8 +490,7 @@ impl Curva {
                 ui.spinner();
                 ui.weak(self.text.render(&Message::new("ui.properties.measuring")));
             });
-            ui.ctx()
-                .request_repaint_after(std::time::Duration::from_millis(100));
+            ui.ctx().request_repaint_after(ui_kit::PROGRESS_EVERY);
             return;
         };
         ui.label(self.text.render(&Message::new(kind)));
