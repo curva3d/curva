@@ -130,7 +130,7 @@ impl Document {
         owners.dedup();
         let mut moving = Vec::new();
         for id in owners {
-            let Some(object) = self.state.objects.iter().find(|o| o.id == id) else {
+            let Some(object) = self.state.object(id) else {
                 continue;
             };
             let of = |list: Vec<(u64, usize)>| -> Vec<usize> {
@@ -183,7 +183,7 @@ impl Document {
             .map(|(_, at)| at)
             .collect();
         for (id, moving) in self.moving_points()? {
-            let Some(object) = self.state.objects.iter().find(|o| o.id == id) else {
+            let Some(object) = self.state.object(id) else {
                 continue;
             };
             let all: Vec<Point> = match &object.shape {
@@ -210,7 +210,7 @@ impl Document {
             made.push((id, shape));
         }
         for (id, moving) in self.moving_points()? {
-            let Some(object) = self.state.objects.iter().find(|o| o.id == id) else {
+            let Some(object) = self.state.object(id) else {
                 continue;
             };
             let moved = |all: &[Point]| -> Vec<(u32, Point)> {
