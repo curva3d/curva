@@ -1409,6 +1409,7 @@ ui.detail.locked_moved = This detail is locked, so its view stays put. Untick Lo
 ui.view.locked_moved = This view is locked, so it stays put. Click Unlock in the Views panel to move it.
 ui.layer.in_detail = Detail
 ui.neighbours.past_end = The opening cannot move any further along the wall.
+ui.layer.hidden_by_view = Hidden by the view
 prompt.clippingplane.corner = First corner of the clipping plane
 prompt.sectionstyle.objects = Select solids or clipping planes to set the section style of, then press Enter
 prompt.sectionstyle.apply = Press Enter to set the section style
