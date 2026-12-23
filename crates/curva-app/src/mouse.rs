@@ -482,7 +482,7 @@ impl Curva {
             self.enter_requested = true;
         }
         self.navigate(ui, pane, response, size);
-        let in_title = |position: egui::Pos2| position.y < response.rect.top() + TITLE_HEIGHT;
+        let in_title = |position: egui::Pos2| position.y < response.rect.top() + VIEW_TITLE_HEIGHT;
         if response.double_clicked()
             && self.sheets.open.is_none()
             && response.interact_pointer_pos().is_some_and(in_title)

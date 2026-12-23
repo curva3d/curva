@@ -368,7 +368,7 @@ pub(super) fn curves_5(pen: &Pen<'_>, key: &str) -> bool {
 
 /// Draws the icon `key` (a command name in lower case) if it is one of these; returns whether it was.
 pub(super) fn curves_6(pen: &Pen<'_>, key: &str) -> bool {
-    let red = Stroke::new(1.7 * pen.scale(), RED);
+    let red = Stroke::new(1.7 * pen.scale(), theme::ICON_TAKEN_AWAY);
     match key {
         "divide" => {
             pen.line((3.0, 15.0), (19.0, 7.0));
@@ -518,7 +518,7 @@ pub(super) fn curves_7(pen: &Pen<'_>, key: &str) -> bool {
 
 /// Draws the icon `key` (a command name in lower case) if it is one of these; returns whether it was.
 pub(super) fn curves_8(pen: &Pen<'_>, key: &str) -> bool {
-    let red = Stroke::new(1.7 * pen.scale(), RED);
+    let red = Stroke::new(1.7 * pen.scale(), theme::ICON_TAKEN_AWAY);
     match key {
         "explode" => {
             for (dx, dy) in SPOKES {

@@ -75,12 +75,12 @@ pub(super) fn detail_marks(
     let state = doc.state();
     let cuts = doc.planes_cutting(ClipView::Detail(detail.frame));
     let (cut, others) = cut_model(state, detail, &cuts);
+    let picture = Picture { camera, placing };
     let unhatched = fill_marks(
         state,
         detail,
         &cuts,
-        camera,
-        placing,
+        &picture,
         colour_mode,
         cut_style,
         marks,
@@ -308,18 +308,25 @@ fn edge_marks(
     }
 }
 
+/// What a detail's marks are drawn through: the camera that sees the model, and the placing that puts
+/// its points on paper.
+struct Picture<'a, 'b> {
+    camera: &'a Camera,
+    placing: &'a Placing<'b>,
+}
+
 /// The section fills and hatch lines of the planes that cut the detail, for the objects it shows,
 /// and on a plan the plan's own marks.
 fn fill_marks(
     state: &State,
     detail: &Detail,
     cuts: &[PlaneCut],
-    camera: &Camera,
-    placing: &Placing<'_>,
+    picture: &Picture<'_, '_>,
     colour_mode: PrintColour,
     cut_style: Option<CutStyle>,
     marks: &mut Vec<Mark>,
 ) -> Vec<String> {
+    let (camera, placing) = (picture.camera, picture.placing);
     for section in sections(state, cuts, |object| {
         prints(state, object, &detail.hidden_layers).is_some()
     }) {

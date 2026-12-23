@@ -28,8 +28,6 @@ mod views;
 
 /// The box every icon is drawn in, in Serpentine3D's units.
 const BOX: f32 = 22.0;
-/// Serpentine3D's red, for what a command takes away.
-const RED: Color32 = Color32::from_rgb(0xc9, 0x5f, 0x5f);
 
 type P = (f32, f32);
 

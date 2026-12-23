@@ -43,9 +43,9 @@ pub(crate) fn page_on_desk(
 }
 
 /// The way down, for a chevron that opens a list.
-pub(crate) const DOWN: egui::Vec2 = egui::vec2(0.0, 1.0);
+pub(crate) const DOWN: egui::Vec2 = egui::Vec2::DOWN;
 /// The way up.
-pub(crate) const UP: egui::Vec2 = egui::vec2(0.0, -1.0);
+pub(crate) const UP: egui::Vec2 = egui::Vec2::UP;
 
 /// An X centred on `centre`, as the close control draws it.
 pub(crate) fn cross(painter: &egui::Painter, centre: egui::Pos2, stroke: egui::Stroke) {
