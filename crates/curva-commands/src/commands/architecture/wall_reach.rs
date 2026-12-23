@@ -76,6 +76,24 @@ fn follow_edits(
         .collect())
 }
 
+/// The one-line note when the height a wall reaches varies along it: it is taken flat, at one of them.
+fn flat_note(cx: &Context<'_>, walls: &[u64], targets: &[u64], up: bool) -> Option<Message> {
+    let unit = cx.doc.state().unit.millimetres();
+    let uneven = walls.iter().any(|&wall| {
+        wall_path(cx.doc, wall).ok().is_some_and(|path| {
+            path.first()
+                .is_some_and(|first| follow::is_uneven(cx.doc, targets, &path, first[2], up, unit))
+        })
+    });
+    uneven.then(|| {
+        Message::new(if up {
+            "done.wallreach.flat_top"
+        } else {
+            "done.wallreach.flat_bottom"
+        })
+    })
+}
+
 /// Makes a wall's top follow the level above, or the objects picked.
 #[derive(Default)]
 pub struct ExtendUp;
@@ -106,6 +124,7 @@ impl Recipe for ExtendUp {
         let walls = walls_in(cx)?;
         Ok(Made {
             edits: follow_edits(cx, &walls, targets, true)?,
+            message: flat_note(cx, &walls, targets, true),
             ..Made::default()
         })
     }
@@ -141,6 +160,7 @@ impl Recipe for ExtendDown {
         let walls = walls_in(cx)?;
         Ok(Made {
             edits: follow_edits(cx, &walls, targets, false)?,
+            message: flat_note(cx, &walls, targets, false),
             ..Made::default()
         })
     }

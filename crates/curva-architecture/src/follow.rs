@@ -108,17 +108,23 @@ fn samples(path: &[Point], z: f64) -> Vec<Point> {
     points
 }
 
-/// The height, in millimetres, a wall's top (`up`) or bottom reaches under or over `bodies`, from its
-/// path at `z` (model units): the lowest point reached for a top, the highest for a bottom. None when
-/// the bodies lie nowhere on its way. Each sample is found by halving the distance the bodies block.
+/// The lowest and the highest heights, in millimetres, that a wall's top (`up`) or bottom reaches under
+/// or over `bodies`, from its path at `z` (model units). None when the bodies lie nowhere on its way.
+/// Each sample is found by halving the distance the bodies block.
 #[must_use]
-pub fn reach(bodies: &[Body], path: &[Point], z: f64, up: bool, unit_mm: f64) -> Option<f64> {
+pub fn reach_span(
+    bodies: &[Body],
+    path: &[Point],
+    z: f64,
+    up: bool,
+    unit_mm: f64,
+) -> Option<(f64, f64)> {
     if bodies.is_empty() {
         return None;
     }
     let mut scene = RayScene::new(bodies).ok()?;
     let way = [0.0, 0.0, if up { 1.0 } else { -1.0 }];
-    let mut best: Option<f64> = None;
+    let mut span: Option<(f64, f64)> = None;
     for point in samples(path, z) {
         if !scene.blocked(point, way, FAR) {
             continue;
@@ -133,13 +139,40 @@ pub fn reach(bodies: &[Body], path: &[Point], z: f64, up: bool, unit_mm: f64) ->
             }
         }
         let height = (z + way[2] * hi) * unit_mm;
-        best = Some(match best {
-            None => height,
-            Some(so_far) if up => so_far.min(height),
-            Some(so_far) => so_far.max(height),
+        span = Some(match span {
+            None => (height, height),
+            Some((low, high)) => (low.min(height), high.max(height)),
         });
     }
-    best
+    span
+}
+
+/// The height, in millimetres, a wall's top (`up`) or bottom reaches: the lowest for a top, the highest
+/// for a bottom, so that the wall never goes through what it reaches. None when it reaches nothing.
+#[must_use]
+pub fn reach(bodies: &[Body], path: &[Point], z: f64, up: bool, unit_mm: f64) -> Option<f64> {
+    reach_span(bodies, path, z, up, unit_mm).map(|(low, high)| if up { low } else { high })
+}
+
+/// Whether the height a wall reaches varies along its path, so that it is taken flat at one of them: the
+/// lowest for a top, the highest for a bottom. Heights within a millimetre are the same.
+#[must_use]
+pub fn is_uneven(
+    doc: &Document,
+    ids: &[u64],
+    path: &[Point],
+    base: f64,
+    up: bool,
+    unit_mm: f64,
+) -> bool {
+    reach_span(
+        &bodies_for(doc, &HashMap::new(), ids),
+        path,
+        base,
+        up,
+        unit_mm,
+    )
+    .is_some_and(|(low, high)| high - low > 1.0)
 }
 
 /// Where a wall's top (`up`) or bottom would be now, from the objects picked to follow, in
