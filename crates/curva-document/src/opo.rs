@@ -408,15 +408,20 @@ impl Document {
                 Some(serde_json::json!([
                     door,
                     o.opo_type,
-                    o.values,
+                    crate::own_fields::without_fields(&o.values),
                     h.distance,
                     h.hinge_flipped,
                     h.swing_flipped
                 ]))
             })
             .collect();
-        let mut text =
-            serde_json::json!([object.opo_type, object.values, object.inputs, hosted]).to_string();
+        let mut text = serde_json::json!([
+            object.opo_type,
+            crate::own_fields::without_fields(&object.values),
+            object.inputs,
+            hosted
+        ])
+        .to_string();
         // A wall reaching the level above is rebuilt when that level moves.
         if let Some(level) = object.level {
             let above = self.state.levels.above(level.id).map(|l| l.elevation);

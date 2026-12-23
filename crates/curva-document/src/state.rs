@@ -30,9 +30,6 @@ pub struct State {
     pub blocks: Vec<crate::blocks::BlockDefinition>,
     /// The id the next block definition receives.
     pub next_block: u64,
-    /// The own field definitions (note 32); files leave out an empty list.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub own_fields: Vec<crate::own_fields::FieldDef>,
     /// A block definition being edited in place.
     pub block_edit: Option<crate::blocks::BlockEdit>,
     /// How feet and inches are shown; files leave out the usual display.
@@ -439,7 +436,6 @@ impl Default for State {
             group_names: std::collections::BTreeMap::new(),
             blocks: Vec::new(),
             next_block: 0,
-            own_fields: Vec::new(),
             block_edit: None,
             length_display: units::LengthDisplay::default(),
             layouts: Vec::new(),

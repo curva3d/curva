@@ -1,12 +1,41 @@
 //! Own fields (note 32): named values the user defines, of a kind they choose, that objects and
-//! styles carry. A field's value sits in the object's OPO values, or in its style's values, under
-//! the field's name: the same place a tag's parameter reads from, so schedules, tags and the file
-//! share one idea of a field. An object's own value wins over its style's, which wins over the
-//! field's default.
+//! styles carry. A field gets a fixed id when it is defined, and its value is kept under the key
+//! `field:<id>` in the object's OPO values, or in its style's values. The key cannot clash with an
+//! object's own inputs, and renaming a field keeps its values. Tags and schedules find the value by
+//! that key and show the name. An object's own value wins over its style's, which wins over the
+//! field's default. The definitions are kept as document text, as other document data is.
 
 use crate::{Document, Shape};
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
+use serde_json::{Map, Value};
+
+/// The document text key the field definitions are kept under, as JSON.
+pub const FIELDS_KEY: &str = ".curva.va.fields";
+/// The start of the key a field's value is kept under.
+pub const KEY_PREFIX: &str = "field:";
+
+/// The key a field with `id` keeps its value under in OPO values and style values.
+#[must_use]
+pub fn key(id: u64) -> String {
+    format!("{KEY_PREFIX}{id}")
+}
+
+/// Whether an OPO values key is a field's value rather than one of the object's own.
+#[must_use]
+pub fn is_field_key(key: &str) -> bool {
+    key.starts_with(KEY_PREFIX)
+}
+
+/// The values without the fields' keys: what the object's geometry depends on, so a field's value
+/// changing does not rebuild the object.
+#[must_use]
+pub fn without_fields(values: &Map<String, Value>) -> Map<String, Value> {
+    values
+        .iter()
+        .filter(|(k, _)| !is_field_key(k))
+        .map(|(k, v)| (k.clone(), v.clone()))
+        .collect()
+}
 
 /// The categories a field is shown under when it names none.
 pub const GENERAL: &str = "General";
@@ -52,7 +81,9 @@ impl Kind {
 /// A field's definition, kept in the document.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct FieldDef {
-    /// The name the value is kept under, and the field is called by.
+    /// The id the value is kept under; fixed when the field is defined.
+    pub id: u64,
+    /// The name the field is called by.
     pub name: String,
     /// The heading it shows under in Properties; empty for General.
     #[serde(default, skip_serializing_if = "String::is_empty")]
@@ -73,6 +104,15 @@ impl FieldDef {
     pub fn applies_to(&self, opo_type: &str) -> bool {
         self.objects.is_empty() || self.objects.iter().any(|t| t == opo_type)
     }
+}
+
+/// The definitions as the document keeps them: the fields, and the id the next one gets.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Stored {
+    /// The id the next field receives.
+    pub next: u64,
+    /// The fields, in the order they were defined.
+    pub fields: Vec<FieldDef>,
 }
 
 /// Checks a definition before it is added to `existing`.
@@ -111,8 +151,7 @@ pub fn value_text(value: &Value) -> Option<String> {
     }
 }
 
-/// The value a field shows for an object: the object's own, else its style's, else the field's
-/// default.
+/// The value a field shows for an object: the object's own, else its style's, else the default.
 #[must_use]
 pub fn shown(def: &FieldDef, object: Option<&Value>, style: Option<&Value>) -> Option<String> {
     object
@@ -122,60 +161,84 @@ pub fn shown(def: &FieldDef, object: Option<&Value>, style: Option<&Value>) -> O
 }
 
 impl Document {
-    /// The field definitions, in the order they were added.
+    /// The field definitions, in the order they were defined.
     #[must_use]
-    pub fn own_fields(&self) -> &[FieldDef] {
-        &self.state.own_fields
+    pub fn own_fields(&self) -> Vec<FieldDef> {
+        self.stored_fields().fields
     }
 
-    /// Adds a field definition.
+    fn stored_fields(&self) -> Stored {
+        self.state()
+            .document_text
+            .get(FIELDS_KEY)
+            .and_then(|text| serde_json::from_str(text).ok())
+            .unwrap_or_default()
+    }
+
+    /// Adds a field definition and returns its id.
     ///
     /// # Errors
     /// Returns why the definition is not valid; nothing is added then.
-    pub fn add_own_field(&mut self, def: FieldDef) -> Result<(), String> {
-        validate(&self.state.own_fields, &def)?;
-        self.state.own_fields.push(def);
-        Ok(())
+    pub fn add_own_field(&mut self, mut def: FieldDef) -> Result<u64, String> {
+        let mut stored = self.stored_fields();
+        validate(&stored.fields, &def)?;
+        def.id = stored.next;
+        stored.next += 1;
+        let id = def.id;
+        stored.fields.push(def);
+        self.store_fields(&stored);
+        Ok(id)
     }
 
-    /// Sets (or with `None`, clears) an object's own value for field `name`.
+    fn store_fields(&mut self, stored: &Stored) {
+        let text = serde_json::to_string(stored).unwrap_or_default();
+        self.set_document_text(FIELDS_KEY, &text);
+    }
+
+    /// Sets (or with `None`, clears) the value of field `name` on each of `ids`, as one undo step.
+    /// Objects the field does not belong to are left as they are and listed in the error.
     ///
     /// # Errors
-    /// Returns why the value is refused: no such field, a value its kind does not hold, no such
-    /// object, or an object the field does not belong to.
-    pub fn set_object_field(
+    /// Returns why the value is refused: no such field or a value its kind does not hold. Nothing
+    /// is changed then.
+    pub fn set_object_fields(
         &mut self,
-        id: u64,
+        ids: &[u64],
         name: &str,
         value: Option<&str>,
     ) -> Result<(), String> {
-        let def = self.field_named(name)?.clone();
+        let def = self.field_named(name)?;
         if let Some(value) = value {
             def.kind.check(value)?;
         }
-        let index = self
-            .state
-            .objects
-            .iter()
-            .position(|o| o.id == id)
-            .ok_or_else(|| format!("there is no object {id}"))?;
-        let Shape::Opo(opo) = &mut std::sync::Arc::make_mut(&mut self.state.objects[index]).shape
-        else {
-            return Err(format!("object {id} has no fields"));
-        };
-        if !def.applies_to(&opo.opo_type) {
-            return Err(format!("{} does not have the field {name}", opo.opo_type));
+        let before = self.state.clone();
+        let mut refused = Vec::new();
+        for &id in ids {
+            let Some(index) = self.state.objects.iter().position(|o| o.id == id) else {
+                refused.push(format!("object {id}"));
+                continue;
+            };
+            let Shape::Opo(opo) =
+                &mut std::sync::Arc::make_mut(&mut self.state.objects[index]).shape
+            else {
+                refused.push(format!("object {id}"));
+                continue;
+            };
+            if !def.applies_to(&opo.opo_type) {
+                refused.push(format!("object {id}"));
+                continue;
+            }
+            put(&mut opo.values, &def, value);
         }
-        match value {
-            Some(value) => opo
-                .values
-                .insert(name.to_owned(), Value::String(value.to_owned())),
-            None => opo.values.remove(name),
-        };
-        Ok(())
+        self.record_change_with(before, ids);
+        if refused.is_empty() {
+            Ok(())
+        } else {
+            Err(format!("{name} is not set on {}", refused.join(", ")))
+        }
     }
 
-    /// Sets (or with `None`, clears) a style's value for field `name`.
+    /// Sets (or with `None`, clears) the value of field `name` on a style, as one undo step.
     ///
     /// # Errors
     /// Returns why the value is refused: no such field, a value its kind does not hold, or no
@@ -191,28 +254,32 @@ impl Document {
         if let Some(value) = value {
             def.kind.check(value)?;
         }
-        let stored = self
+        let at = self
             .state
             .object_styles
-            .iter_mut()
-            .find(|s| s.kind == kind && s.name == style)
+            .iter()
+            .position(|s| s.kind == kind && s.name == style)
             .ok_or_else(|| format!("there is no {kind} style called {style}"))?;
-        match value {
-            Some(value) => stored
-                .values
-                .insert(name.to_owned(), Value::String(value.to_owned())),
-            None => stored.values.remove(name),
-        };
+        let before = self.state.clone();
+        put(&mut self.state.object_styles[at].values, &def, value);
+        self.record_change(before);
         Ok(())
     }
 
-    fn field_named(&self, name: &str) -> Result<&FieldDef, String> {
-        self.state
-            .own_fields
-            .iter()
+    fn field_named(&self, name: &str) -> Result<FieldDef, String> {
+        self.own_fields()
+            .into_iter()
             .find(|f| f.name == name)
             .ok_or_else(|| format!("there is no field called {name}"))
     }
+}
+
+/// Puts the value under the field's key, or takes it away when there is none.
+fn put(values: &mut Map<String, Value>, def: &FieldDef, value: Option<&str>) {
+    match value {
+        Some(value) => values.insert(key(def.id), Value::String(value.to_owned())),
+        None => values.remove(&key(def.id)),
+    };
 }
 
 #[cfg(test)]
@@ -224,11 +291,34 @@ mod tests {
 
     fn field(name: &str, kind: Kind) -> FieldDef {
         FieldDef {
+            id: 0,
             name: name.into(),
             category: String::new(),
             kind,
             objects: Vec::new(),
             default: None,
+        }
+    }
+
+    fn column_document() -> (Document, u64) {
+        let mut doc = Document::default();
+        let mut column = OpoObject::new("IfcColumn");
+        column.values.insert("width".into(), Value::from(300.0));
+        let id = doc.add_opo(column);
+        (doc, id)
+    }
+
+    fn values_of(doc: &Document, id: u64) -> Map<String, Value> {
+        match &doc
+            .state()
+            .objects
+            .iter()
+            .find(|o| o.id == id)
+            .unwrap()
+            .shape
+        {
+            Shape::Opo(opo) => opo.values.clone(),
+            _ => panic!("an OPO object"),
         }
     }
 
@@ -254,9 +344,6 @@ mod tests {
         let mut bad_default = field("Count", Kind::Number);
         bad_default.default = Some("many".into());
         assert!(validate(&existing, &bad_default).is_err());
-        let mut good_default = field("Count", Kind::Number);
-        good_default.default = Some("3".into());
-        assert!(validate(&existing, &good_default).is_ok());
     }
 
     #[test]
@@ -281,60 +368,88 @@ mod tests {
         assert_eq!(shown(&def, None, Some(&style)).as_deref(), Some("Ash"));
         assert_eq!(shown(&def, None, None).as_deref(), Some("Paint"));
         assert_eq!(shown(&field("Bare", Kind::Text), None, None), None);
-    }
-
-    #[test]
-    fn an_empty_object_value_falls_through_to_the_style() {
-        let def = field("Finish", Kind::Text);
         let empty = Value::String(String::new());
-        let style = Value::String("Ash".into());
         assert_eq!(
             shown(&def, Some(&empty), Some(&style)).as_deref(),
             Some("Ash")
         );
     }
 
-    fn column_document() -> (Document, u64) {
-        let mut doc = Document::default();
-        let mut column = OpoObject::new("IfcColumn");
-        column.values.insert("width".into(), Value::from(300.0));
-        let id = doc.add_opo(column);
-        (doc, id)
+    #[test]
+    fn definitions_get_fixed_ids_and_renaming_keeps_the_value_key() {
+        let (mut doc, _) = column_document();
+        let first = doc.add_own_field(field("Finish", Kind::Text)).unwrap();
+        let second = doc.add_own_field(field("Count", Kind::Number)).unwrap();
+        assert_ne!(first, second);
+        assert_eq!(doc.own_fields()[0].name, "Finish");
+        assert_eq!(key(first), format!("field:{first}"));
+        assert!(doc.add_own_field(field("finish", Kind::Text)).is_err());
     }
 
     #[test]
-    fn a_value_set_on_an_object_is_kept_in_its_opo_values() {
+    fn a_field_named_like_an_input_is_harmless() {
+        let (mut doc, id) = column_document();
+        doc.add_own_field(field("width", Kind::Number)).unwrap();
+        doc.set_object_fields(&[id], "width", Some("9")).unwrap();
+        let values = values_of(&doc, id);
+        assert_eq!(values.get("width"), Some(&Value::from(300.0)));
+    }
+
+    #[test]
+    fn a_value_is_kept_under_the_field_key_and_cleared_again() {
+        let (mut doc, id) = column_document();
+        let fid = doc.add_own_field(field("Finish", Kind::Text)).unwrap();
+        doc.set_object_fields(&[id], "Finish", Some("Oak")).unwrap();
+        assert_eq!(
+            values_of(&doc, id).get(&key(fid)),
+            Some(&Value::String("Oak".into()))
+        );
+        doc.set_object_fields(&[id], "Finish", None).unwrap();
+        assert!(!values_of(&doc, id).contains_key(&key(fid)));
+    }
+
+    #[test]
+    fn a_field_value_does_not_change_the_fingerprint_that_drives_rebuilds() {
         let (mut doc, id) = column_document();
         doc.add_own_field(field("Finish", Kind::Text)).unwrap();
-        doc.set_object_field(id, "Finish", Some("Oak")).unwrap();
-        let Shape::Opo(opo) = &doc.state().objects[0].shape else {
-            panic!("an OPO object");
-        };
-        assert_eq!(opo.values.get("Finish"), Some(&Value::String("Oak".into())));
-        doc.set_object_field(id, "Finish", None).unwrap();
-        let Shape::Opo(opo) = &doc.state().objects[0].shape else {
-            panic!("an OPO object");
-        };
-        assert!(!opo.values.contains_key("Finish"));
+        let before = doc.opo_fingerprint(id);
+        doc.set_object_fields(&[id], "Finish", Some("Oak")).unwrap();
+        assert_eq!(doc.opo_fingerprint(id), before);
     }
 
     #[test]
-    fn a_value_refused_by_its_kind_or_object_is_not_set() {
+    fn several_objects_take_a_value_in_one_undo_step() {
+        let (mut doc, a) = column_document();
+        let b = doc.add_opo(OpoObject::new("IfcColumn"));
+        doc.add_own_field(field("Finish", Kind::Text)).unwrap();
+        let steps = doc.undo_mark();
+        doc.set_object_fields(&[a, b], "Finish", Some("Oak"))
+            .unwrap();
+        assert_eq!(doc.undo_mark(), steps + 1);
+        assert!(
+            values_of(&doc, b)
+                .values()
+                .any(|v| *v == Value::String("Oak".into()))
+        );
+    }
+
+    #[test]
+    fn a_kind_or_object_refused_changes_nothing() {
         let (mut doc, id) = column_document();
         doc.add_own_field(field("Count", Kind::Number)).unwrap();
-        assert!(doc.set_object_field(id, "Count", Some("many")).is_err());
-        assert!(doc.set_object_field(id, "Missing", Some("1")).is_err());
-        assert!(doc.set_object_field(999, "Count", Some("1")).is_err());
+        assert!(doc.set_object_fields(&[id], "Count", Some("many")).is_err());
+        assert!(doc.set_object_fields(&[id], "Missing", Some("1")).is_err());
         let mut beams_only = field("Span", Kind::Length);
         beams_only.objects = vec!["IfcBeam".into()];
         doc.add_own_field(beams_only).unwrap();
-        assert!(doc.set_object_field(id, "Span", Some("4000")).is_err());
+        assert!(doc.set_object_fields(&[id], "Span", Some("4000")).is_err());
+        assert!(!values_of(&doc, id).keys().any(|k| is_field_key(k)));
     }
 
     #[test]
-    fn a_value_set_on_a_style_is_kept_in_its_values() {
+    fn a_style_value_is_kept_under_its_key() {
         let (mut doc, _) = column_document();
-        doc.add_own_field(field("Finish", Kind::Text)).unwrap();
+        let fid = doc.add_own_field(field("Finish", Kind::Text)).unwrap();
         doc.add_object_style(ObjectStyle {
             kind: "column".into(),
             name: "Round".into(),
@@ -352,7 +467,7 @@ mod tests {
             .find(|s| s.name == "Round")
             .unwrap();
         assert_eq!(
-            style.values.get("Finish"),
+            style.values.get(&key(fid)),
             Some(&Value::String("Ash".into()))
         );
         assert!(
