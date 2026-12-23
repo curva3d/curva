@@ -498,6 +498,7 @@ impl Document {
                 object.recipe = None;
             }
         }
+        self.follow_section_views();
     }
 
     /// Turns, mirrors or resizes objects.
@@ -510,6 +511,7 @@ impl Document {
                 object.recipe = None;
             }
         }
+        self.follow_section_views();
     }
 
     /// Adds turned, mirrored or resized copies of objects and returns the new ids.
