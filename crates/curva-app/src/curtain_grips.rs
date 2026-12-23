@@ -3,7 +3,7 @@
 //! quarter up; dragged up it sets the height of a row. Both write what the Properties rows write:
 //! the mullion module as `columns_mode` "module" with `module` in metres, the row size as
 //! `rows_mode` "size" with `row_size` in metres. A value is shown in millimetres and takes a typed
-//! number. A wall with corners has no grips yet, and says so on the plan.
+//! number. A wall with corners takes its grips on its longest segment; the lean is not there yet, and a note says so.
 
 use crate::grip_drag::{self, Drag, GripSpot};
 use crate::*;
@@ -42,11 +42,17 @@ pub(crate) fn to_metres(mm: f64) -> f64 {
 fn wall_frame(doc: &Document, id: u64) -> Option<(Point, Point, f64)> {
     let object = doc.opo_object(id).filter(|o| o.opo_type == CURTAIN_TYPE)?;
     let path = object.inputs.get(PATH)?;
-    if path.len() != 2 {
-        return None;
-    }
     let height = object.values.get(HEIGHT).and_then(Value::as_f64)?;
-    Some((path[0], path[1], height))
+    // The longest straight segment stands for the whole wall: the values are the wall's own, so
+    // every segment follows them through the object.
+    path.windows(2)
+        .map(|s| (s[0], s[1]))
+        .max_by(|x, y| segment_length(*x).total_cmp(&segment_length(*y)))
+        .map(|(a, b)| (a, b, height))
+}
+
+fn segment_length((a, b): (Point, Point)) -> f64 {
+    (b[0] - a[0]).hypot(b[1] - a[1])
 }
 
 /// The mullion spacing of a curtain wall in millimetres, when it is set by module; the row size
@@ -120,7 +126,6 @@ impl Curva {
             return;
         };
         let Some((a, b, height)) = wall_frame(&self.doc, id) else {
-            self.paint_corner_note(ui, pane, rect, size, id);
             return;
         };
         if ui.input(|i| i.key_pressed(egui::Key::Escape))
@@ -156,6 +161,7 @@ impl Curva {
             CurtainGrip::Row,
             (at(0.25), up, row_mm),
         );
+        self.paint_corner_note(ui, pane, rect, size, id);
     }
 
     /// One curtain grip: its square at `at`, moved by `along` for 1000 mm, with its value shown and
@@ -255,7 +261,7 @@ impl Curva {
             &painter,
             ui,
             at + egui::vec2(10.0, -10.0),
-            "The lean, mullion and row grips are not on a wall with corners yet",
+            "The lean is not on a wall with corners yet",
         );
     }
 }
@@ -263,6 +269,7 @@ impl Curva {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use curva_document::opo::OpoObject;
 
     #[test]
     fn a_spacing_or_a_row_is_kept_between_300_mm_and_6000_mm() {
@@ -274,5 +281,20 @@ mod tests {
     #[test]
     fn a_length_is_written_in_metres_as_the_rows_write_it() {
         assert!((to_metres(1500.0) - 1.5).abs() < 1e-9);
+    }
+
+    #[test]
+    fn a_wall_with_corners_takes_its_grips_on_its_longest_segment() {
+        let mut doc = Document::default();
+        let mut wall = OpoObject::new(CURTAIN_TYPE);
+        wall.inputs.insert(
+            PATH.to_owned(),
+            vec![[0.0, 0.0, 0.0], [2000.0, 0.0, 0.0], [2000.0, 6000.0, 0.0]],
+        );
+        wall.values.insert(HEIGHT.to_owned(), json!(3000.0));
+        let id = doc.add_opo(wall);
+        let (a, b, height) = wall_frame(&doc, id).expect("a curtain wall with a height");
+        assert_eq!((a, b), ([2000.0, 0.0, 0.0], [2000.0, 6000.0, 0.0]));
+        assert_eq!(height, 3000.0);
     }
 }
