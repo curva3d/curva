@@ -6,6 +6,7 @@
 
 use crate::annotation::{Annotation, Column, TextAlign};
 use crate::opo::{BOUNDARY, OpoObject, PATH};
+use crate::quantities::{sloped_area_m2, wall_figures};
 use crate::spaces::{
     HEIGHT_KEY, LEVEL_KEY, NAME_KEY, OUTLINE_KEY, area, m2_text, metres, square_metres,
 };
@@ -217,6 +218,44 @@ pub const SLAB_FIELDS: [Field; 5] = [
     },
 ];
 
+/// The columns a roof schedule can show, in their usual order. The roof area is the sloped surface;
+/// the plan area is the footprint it stands on.
+pub const ROOF_FIELDS: [Field; 6] = [
+    Field {
+        key: "style",
+        title: "Style",
+        align: TextAlign::Left,
+    },
+    Field {
+        key: "thickness",
+        title: "Thickness (mm)",
+        align: TextAlign::Right,
+    },
+    Field {
+        key: "roof_area",
+        title: "Roof area (m2)",
+        align: TextAlign::Right,
+    },
+    Field {
+        key: "plan_area",
+        title: "Plan area (m2)",
+        align: TextAlign::Right,
+    },
+    Field {
+        key: "volume",
+        title: "Volume (m3)",
+        align: TextAlign::Right,
+    },
+    Field {
+        key: "count",
+        title: "Count",
+        align: TextAlign::Right,
+    },
+];
+
+/// The columns a new roof schedule shows, until the user changes them.
+pub const ROOF_DEFAULT: &str = "style,thickness,roof_area,volume,count";
+
 /// The columns a new slab or roof schedule shows, until the user changes them.
 pub const SLAB_DEFAULT: &str = "style,thickness,area,count";
 
@@ -228,7 +267,8 @@ pub fn fields_of(schedule: &str) -> &'static [Field] {
         "spaces" => &SPACE_FIELDS,
         "walls" => &WALL_FIELDS,
         "columns" | "beams" => &MEMBER_FIELDS,
-        "slabs" | "roofs" => &SLAB_FIELDS,
+        "slabs" => &SLAB_FIELDS,
+        "roofs" => &ROOF_FIELDS,
         _ => &[],
     }
 }
@@ -240,7 +280,8 @@ pub fn default_fields(schedule: &str) -> &'static str {
         "spaces" => SPACE_DEFAULT,
         "walls" => WALL_DEFAULT,
         "columns" | "beams" => MEMBER_DEFAULT,
-        "slabs" | "roofs" => SLAB_DEFAULT,
+        "slabs" => SLAB_DEFAULT,
+        "roofs" => ROOF_DEFAULT,
         _ => OPENING_DEFAULT,
     }
 }
@@ -591,11 +632,13 @@ fn first_number(values: &Map<String, Value>, names: &[&str]) -> Option<f64> {
 
 /// One cell of a wall's row: its value for a column.
 fn wall_cell(doc: &Document, wall: u64, opo: &OpoObject, per_unit: f64, key: &str) -> String {
-    let length = path_length_m(opo, per_unit);
     let height = first_number(&opo.values, &["unconnected_height"]);
     let thickness = layers_thickness_m(&opo.values);
-    let gross = length.zip(height).map(|(length, height)| length * height);
-    let net = gross.map(|gross| (gross - openings_m2(doc, wall)).max(0.0));
+    let figures = opo
+        .inputs
+        .get(PATH)
+        .zip(height)
+        .map(|(path, height)| wall_figures(path, height, per_unit, openings_m2(doc, wall)));
     match key {
         "style" => opo
             .values
@@ -603,14 +646,14 @@ fn wall_cell(doc: &Document, wall: u64, opo: &OpoObject, per_unit: f64, key: &st
             .and_then(Value::as_str)
             .unwrap_or_default()
             .to_owned(),
-        "length" => length.map_or_else(String::new, |m| format!("{m:.3}")),
+        "length" => figures.map_or_else(String::new, |f| format!("{:.3}", f.length_m)),
         "height" => height.map_or_else(String::new, |m| format!("{:.0}", m * 1000.0)),
         "thickness" => thickness.map_or_else(String::new, |m| format!("{:.0}", m * 1000.0)),
-        "gross" => gross.map_or_else(String::new, |m2| format!("{m2:.2}")),
-        "net" => net.map_or_else(String::new, |m2| format!("{m2:.2}")),
-        "volume" => net
+        "gross" => figures.map_or_else(String::new, |f| format!("{:.2}", f.gross_m2)),
+        "net" => figures.map_or_else(String::new, |f| format!("{:.2}", f.net_m2)),
+        "volume" => figures
             .zip(thickness)
-            .map_or_else(String::new, |(m2, m)| format!("{:.2}", m2 * m)),
+            .map_or_else(String::new, |(f, m)| format!("{:.2}", f.net_m2 * m)),
         _ => String::new(),
     }
 }
@@ -689,10 +732,20 @@ fn footprint_m2(opo: &OpoObject, per_unit: f64) -> Option<f64> {
     Some(square_metres(area(outline), per_unit))
 }
 
-/// One cell of a slab's or roof's row: its value for a column.
+/// One cell of a slab's or roof's row: its value for a column. A roof has a slope; its sloped area
+/// and its volume come from that, and a slab's from its footprint.
 fn slab_cell(opo: &OpoObject, per_unit: f64, key: &str) -> String {
     let footprint = footprint_m2(opo, per_unit);
     let thickness = layers_thickness_m(&opo.values);
+    let slope = first_number(&opo.values, &["slope"]);
+    let roof_area = footprint
+        .zip(slope)
+        .and_then(|(plan, slope)| sloped_area_m2(plan, slope));
+    let volume_area = if slope.is_some() {
+        roof_area
+    } else {
+        footprint
+    };
     match key {
         "style" => opo
             .values
@@ -701,8 +754,9 @@ fn slab_cell(opo: &OpoObject, per_unit: f64, key: &str) -> String {
             .unwrap_or_default()
             .to_owned(),
         "thickness" => thickness.map_or_else(String::new, |m| format!("{:.0}", m * 1000.0)),
-        "area" => footprint.map_or_else(String::new, |m2| format!("{m2:.2}")),
-        "volume" => footprint
+        "area" | "plan_area" => footprint.map_or_else(String::new, |m2| format!("{m2:.2}")),
+        "roof_area" => roof_area.map_or_else(String::new, |m2| format!("{m2:.2}")),
+        "volume" => volume_area
             .zip(thickness)
             .map_or_else(String::new, |(m2, m)| format!("{:.2}", m2 * m)),
         _ => String::new(),

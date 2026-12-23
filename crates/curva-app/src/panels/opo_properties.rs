@@ -11,7 +11,7 @@ use curva_architecture::walls::WALL_TYPE;
 use curva_architecture::windows::WINDOW_TYPE;
 use curva_document::levels::Levels;
 use curva_document::opo::{BOUNDARY, OpoObject, PATH};
-use curva_document::spaces::{m_text, m2_text, metres};
+use curva_document::spaces::{m_text, m2_text};
 use serde_json::Value;
 use std::ops::RangeInclusive;
 
@@ -24,16 +24,12 @@ fn wall_quantities(
     millimetres: f64,
     openings_m2: f64,
 ) -> Vec<String> {
-    let length: f64 = path
-        .windows(2)
-        .map(|pair| (pair[1][0] - pair[0][0]).hypot(pair[1][1] - pair[0][1]))
-        .sum();
-    let length_m = metres(length, millimetres);
-    let gross = length_m * height_m;
+    let figures =
+        curva_document::quantities::wall_figures(path, height_m, millimetres, openings_m2);
     vec![
-        format!("Length {}", m_text(length_m)),
-        format!("Gross area {}", m2_text(gross)),
-        format!("Net area {}", m2_text((gross - openings_m2).max(0.0))),
+        format!("Length {}", m_text(figures.length_m)),
+        format!("Gross area {}", m2_text(figures.gross_m2)),
+        format!("Net area {}", m2_text(figures.net_m2)),
     ]
 }
 
