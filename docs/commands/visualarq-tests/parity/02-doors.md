@@ -169,7 +169,7 @@ There is no window for door styles at all. Description 01 puts them off; no desc
 
 - One on each side of a leaf, or on one side; lever, knob or embedded — **done** (`starting_styles.rs a_door_starts_with_one_lever_and_a_plate_on_the_interior_side`). The interior side is the one the closed leaf is on
 - Plate behind it: rectangle or square, upright or level — **done** (same test). Circle — **missing**: it needs curves
-- Height: from the floor — **done**. From the top, middle or bottom, with an offset — **missing**
+- Height: from the floor — **done**. From the top, middle or bottom, with an offset — **waits on OPO**: the newest door (0.11.1) has `handle_height` only, with no reference to top, middle or bottom; handles do show in the door solids
 - Across: from the frame edge — **done** (`starting_styles.rs the_edge_offset_moves_the_handle_and_one_that_opo_cannot_make_is_still_kept`); OPO takes 40 mm at least, so a smaller distance moves the handle by hand. From the middle — **missing**
 - Stop depth, from 10 to 60 mm — **done** (`starting_styles.rs a_stop_depth_is_kept_in_the_style_and_one_that_is_too_deep_is_refused`)
 
