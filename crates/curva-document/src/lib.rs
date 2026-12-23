@@ -69,12 +69,14 @@ pub use history::Recipe;
 mod groups;
 mod linetype;
 mod object;
+mod snapshot;
 mod state;
 pub use groups::numbered_group_name;
 pub use layers::*;
 pub use linetype::*;
 pub use object::*;
 pub use repairs::Repair;
+pub use snapshot::Snapshot;
 pub use state::*;
 
 /// Marks files of this early format, so a later Curva can recognise and convert them.
