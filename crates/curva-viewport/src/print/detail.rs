@@ -494,6 +494,7 @@ mod tests {
             .filter_map(|mark| match mark {
                 Mark::Line { source, .. } => *source,
                 Mark::Fill { .. } => None,
+                Mark::Text { .. } => None,
             })
             .collect()
     }

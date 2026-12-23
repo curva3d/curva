@@ -16,6 +16,7 @@ pub fn page_png(page: &Page, dpi: f64) -> Result<Vec<u8>, String> {
     let to_px = |p: [f64; 2]| [p[0] * scale, height as f64 - p[1] * scale];
     for mark in &page.marks {
         match mark {
+            Mark::Text { .. } => {}
             Mark::Fill {
                 contours, colour, ..
             } => {
