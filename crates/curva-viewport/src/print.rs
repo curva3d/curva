@@ -532,7 +532,22 @@ mod tests {
         ));
         let page =
             layout_page(&doc, sheet, &FieldContext::default(), PrintColour::Display).unwrap();
-        assert!(page.marks.iter().all(|m| matches!(m, Mark::Fill { .. })));
-        assert_eq!(page.marks.len(), 2);
+        // The letters print as filled outlines, and the words also go down once as searchable text
+        // over them (the text layer), so a reader can find "AB".
+        let fills = page
+            .marks
+            .iter()
+            .filter(|m| matches!(m, Mark::Fill { .. }))
+            .count();
+        let words: Vec<&str> = page
+            .marks
+            .iter()
+            .filter_map(|m| match m {
+                Mark::Text { content, .. } => Some(content.as_str()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(fills, 2, "the letters print as filled outlines");
+        assert_eq!(words, ["AB"], "and the words are searchable text");
     }
 }

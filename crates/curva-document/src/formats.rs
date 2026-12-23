@@ -32,8 +32,11 @@ pub type PageWriter = fn(&[crate::drawing::Page], &Path, &str, &PageInfo) -> Res
 /// What a printed file says about itself: its title, author and subject. Empty by default.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct PageInfo {
+    /// The document's title.
     pub title: String,
+    /// Who made it.
     pub author: String,
+    /// What it is about.
     pub subject: String,
 }
 
