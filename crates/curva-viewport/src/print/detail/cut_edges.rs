@@ -18,6 +18,8 @@ pub(super) struct SectionLook<'a> {
     pub(super) cut_style: Option<CutStyle>,
     /// The colour mode the lines are drawn in.
     pub(super) colour_mode: PrintColour,
+    /// Model units per metre, which the beyond depth is counted in.
+    pub(super) metre: f64,
 }
 
 /// Whether a line lies on one of the cut planes: its start, middle and end are all within `tolerance` of
@@ -52,6 +54,27 @@ fn signed_distance(point: Point, cut: &PlaneCut) -> f64 {
         .sum()
 }
 
+/// The style of a line beyond the cut. With a view's beyond, it takes that width and colour, and is left out
+/// when the beyond does not show or the line lies past its depth. With no view, it keeps its object's style.
+fn beyond_look(points: &[Point], object: &Style, look: &SectionLook<'_>) -> Option<Style> {
+    let Some(beyond) = look.cut_style.and_then(|cut| cut.beyond) else {
+        return Some(Style {
+            colour: object.colour,
+            width: object.width,
+            dashes: object.dashes.clone(),
+        });
+    };
+    let depth = f64::from(beyond.depth) * look.metre;
+    if !beyond.shown || beyond_distance(points, look.cuts) > depth {
+        return None;
+    }
+    Some(Style {
+        colour: look.colour_mode.ink(beyond.colour.to_f32()),
+        width: f64::from(beyond.width),
+        dashes: object.dashes.clone(),
+    })
+}
+
 /// The style of one section line and whether it is part of the cut. A line on the cut takes the view's cut
 /// width and colour, or the paper's cut weight where there is no view.
 pub(super) fn cut_look(
@@ -60,12 +83,7 @@ pub(super) fn cut_look(
     look: &SectionLook<'_>,
 ) -> Option<(Style, bool)> {
     if !on_a_cut(points, look.cuts, look.tolerance) {
-        let beyond = Style {
-            colour: object.colour,
-            width: object.width,
-            dashes: object.dashes.clone(),
-        };
-        return Some((beyond, false));
+        return beyond_look(points, object, look).map(|style| (style, false));
     }
     let style = match look.cut_style {
         Some(cut) => Style {
@@ -135,5 +153,62 @@ mod tests {
         let far = [[500.5, 0.0, 0.0], [500.5, 10.0, 0.0]];
         assert!(on_a_cut(&near, &[plane_at_x(500.0)], TOLERANCE));
         assert!(!on_a_cut(&far, &[plane_at_x(500.0)], TOLERANCE));
+    }
+
+    /// A section look with the built-in Wireframe view's cut style, with `beyond` set as given.
+    fn look_with<'a>(
+        cuts: &'a [PlaneCut],
+        beyond: curva_document::style::Beyond,
+    ) -> SectionLook<'a> {
+        let mut cut =
+            CutStyle::of_view(&curva_document::style::ViewStyle::built_in("Wireframe").unwrap());
+        cut.beyond = Some(beyond);
+        SectionLook {
+            cuts,
+            tolerance: TOLERANCE,
+            metre: 1000.0,
+            cut_style: Some(cut),
+            colour_mode: PrintColour::Display,
+        }
+    }
+
+    fn beyond_settings(shown: bool, depth: f32) -> curva_document::style::Beyond {
+        let mut beyond = curva_document::style::ViewStyle::built_in("Wireframe")
+            .unwrap()
+            .drawings
+            .beyond;
+        beyond.shown = shown;
+        beyond.depth = depth;
+        beyond
+    }
+
+    fn object_style() -> Style {
+        Style {
+            colour: [0.0; 3],
+            width: 0.5,
+            dashes: Vec::new(),
+        }
+    }
+
+    /// With the view's beyond off, a line beyond the cut is left out.
+    #[test]
+    fn a_beyond_that_is_off_leaves_its_lines_out() {
+        let cuts = [plane_at_x(500.0)];
+        let edge = [[700.0, 0.0, 0.0], [700.0, 1000.0, 0.0]];
+        let look = look_with(&cuts, beyond_settings(false, 10.0));
+        assert!(cut_look(&edge, &object_style(), &look).is_none());
+    }
+
+    /// A beyond line past the depth is left out; one within it is drawn with the beyond width.
+    #[test]
+    fn a_beyond_line_past_its_depth_is_left_out() {
+        let cuts = [plane_at_x(500.0)];
+        let edge = [[700.0, 0.0, 0.0], [700.0, 1000.0, 0.0]];
+        let shallow = look_with(&cuts, beyond_settings(true, 0.1));
+        assert!(cut_look(&edge, &object_style(), &shallow).is_none());
+        let deep = look_with(&cuts, beyond_settings(true, 0.5));
+        let (style, on_cut) = cut_look(&edge, &object_style(), &deep).expect("within the depth");
+        assert!(!on_cut);
+        assert!((style.width - f64::from(beyond_settings(true, 0.5).width)).abs() < 1e-9);
     }
 }

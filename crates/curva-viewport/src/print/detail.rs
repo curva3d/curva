@@ -250,6 +250,7 @@ fn region_marks(
     let look = SectionLook {
         cuts: pass.cuts,
         tolerance: state.unit.tolerance(),
+        metre: 1000.0 / state.unit.millimetres(),
         cut_style,
         colour_mode,
     };
