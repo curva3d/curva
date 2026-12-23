@@ -605,6 +605,7 @@ mod tests {
         "TitleBlock",
         "ScaleBar",
         "SheetIndex",
+        "NumberSheets",
         "DimRadius",
         "DimDiameter",
         "DimOrdinate",

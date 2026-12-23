@@ -6,6 +6,7 @@ pub(crate) mod detail;
 pub(crate) mod layout;
 pub(crate) mod layouts_panel;
 pub(crate) mod make2d;
+pub(crate) mod number_sheets;
 pub(crate) mod print;
 pub(crate) mod revision;
 pub(crate) mod scale_bar;
@@ -26,6 +27,7 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     listed!("TitleBlock", [], false, true, title_block::TitleBlock),
     listed!("ScaleBar", [], true, true, scale_bar::ScaleBar),
     listed!("SheetIndex", [], false, true, sheet_index::SheetIndex),
+    listed!("NumberSheets", [], false, true, number_sheets::NumberSheets),
     listed!("Revision", [], false, true, revision::Revision),
     listed!(
         "ClippingPlane",
@@ -65,6 +67,7 @@ pub(crate) const TAB: &[&str] = &[
     "SheetIndex",
     "Revision",
     "CopyLayout",
+    "NumberSheets",
     "Make2D",
     "Print",
     "ExportPDF",
