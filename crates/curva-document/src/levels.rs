@@ -13,6 +13,14 @@ const STOREY_MM: f64 = 3000.0;
 /// How many pieces a building boundary is sampled in, for the test of a point inside it.
 const BOUNDARY_SEGMENTS: usize = 64;
 
+/// `base - Copy 01`, or `02`, `03`… the first that `taken` does not refuse.
+fn copy_name(taken: impl Fn(&str) -> bool, base: &str) -> String {
+    (1..)
+        .map(|n| format!("{base} - Copy {n:02}"))
+        .find(|name| !taken(name))
+        .unwrap_or_default()
+}
+
 /// The area a closed ring encloses in plan, unsigned (shoelace formula).
 #[must_use]
 pub fn ring_area(ring: &[[f64; 2]]) -> f64 {
@@ -499,6 +507,75 @@ impl Document {
                     .or(current)
             }
         }
+    }
+
+    /// Copies a level: the same height, building, parent, offset and flags, named `<name> - Copy 01`
+    /// (then 02…, the first free). Its objects are not copied. Returns the copy's id, or `None` when
+    /// there is no such level.
+    pub fn duplicate_level(&mut self, id: u64) -> Option<u64> {
+        let levels = &mut self.state.levels;
+        let source = levels.list.iter().find(|l| l.id == id)?.clone();
+        let name = copy_name(|n| levels.named(n).is_some(), &source.name);
+        let new_id = levels.next;
+        levels.next += 1;
+        levels.list.push(Level {
+            id: new_id,
+            name,
+            ..source
+        });
+        Some(new_id)
+    }
+
+    /// Copies a building with its levels and sub-levels, in the same heights and settings. The copy
+    /// is named `<name> - Copy 01` (then 02…), and shares the boundary curve. Returns the copy's id,
+    /// or `None` when there is no such building.
+    pub fn duplicate_building(&mut self, id: u64) -> Option<u64> {
+        let levels = &mut self.state.levels;
+        let source = levels.buildings.iter().find(|b| b.id == id)?.clone();
+        let name = copy_name(
+            |n| levels.buildings.iter().any(|b| b.name == n),
+            &source.name,
+        );
+        let new_building = levels.next_building;
+        levels.next_building += 1;
+        levels.buildings.push(Building {
+            id: new_building,
+            name,
+            ..source
+        });
+        // The levels of the building that are not sub-levels first, so a copied sub-level can name
+        // its copied parent.
+        let members: Vec<Level> = levels
+            .list
+            .iter()
+            .filter(|l| l.building == Some(id))
+            .cloned()
+            .collect();
+        let mut copies: Vec<(u64, u64)> = Vec::new();
+        for level in members.iter().filter(|l| l.parent.is_none()) {
+            let new_id = levels.next;
+            levels.next += 1;
+            copies.push((level.id, new_id));
+            levels.list.push(Level {
+                id: new_id,
+                building: Some(new_building),
+                ..level.clone()
+            });
+        }
+        for level in members.iter().filter(|l| l.parent.is_some()) {
+            let parent = level
+                .parent
+                .and_then(|p| copies.iter().find(|(old, _)| *old == p));
+            let new_id = levels.next;
+            levels.next += 1;
+            levels.list.push(Level {
+                id: new_id,
+                building: Some(new_building),
+                parent: parent.map(|(_, new)| *new),
+                ..level.clone()
+            });
+        }
+        Some(new_building)
     }
 
     /// Renames a level. False when there is no such level, or the name is empty or another's.
@@ -1237,6 +1314,52 @@ mod tests {
             Some(tower),
             "where boundaries overlap, the smaller one holds the point"
         );
+    }
+
+    #[test]
+    fn a_level_and_a_building_duplicate_with_their_heights_and_settings() {
+        let mut doc = Document::default();
+        let ground = doc.add_level("Ground", 0.0).unwrap();
+        let first = doc.add_level("First", 3000.0).unwrap();
+        let block = doc.add_building("Block", 0.0).unwrap();
+        assert!(doc.put_level_in_building(ground, Some(block)));
+        assert!(doc.put_level_in_building(first, Some(block)));
+        let sub = doc.add_sub_level(first, "Mezzanine", 1200.0).unwrap();
+        let copy = doc.duplicate_level(first).expect("a copy");
+        let level = doc.state().levels.get(copy).unwrap();
+        assert_eq!(level.name, "First - Copy 01");
+        assert_eq!(level.elevation, 3000.0, "it keeps its height");
+        assert_eq!(level.building, Some(block));
+        let second = doc.duplicate_level(first).expect("a second copy");
+        assert_eq!(
+            doc.state().levels.get(second).unwrap().name,
+            "First - Copy 02"
+        );
+
+        let building_copy = doc.duplicate_building(block).expect("a building copy");
+        let copied = &doc.state().levels;
+        assert_eq!(copied.buildings().len(), 2);
+        assert_eq!(copied.buildings()[1].name, "Block - Copy 01");
+        let in_copy: Vec<&Level> = copied
+            .list
+            .iter()
+            .filter(|l| l.building == Some(building_copy))
+            .collect();
+        assert_eq!(in_copy.len(), 3, "ground, first and its sub-level");
+        let sub_copy = in_copy
+            .iter()
+            .find(|l| l.name == "Mezzanine")
+            .expect("the copied sub-level");
+        let parent_copy = in_copy
+            .iter()
+            .find(|l| l.name == "First")
+            .expect("the copied parent");
+        assert_eq!(
+            sub_copy.parent,
+            Some(parent_copy.id),
+            "it names its copied parent"
+        );
+        assert_ne!(sub, sub_copy.id, "a copy, not the same level");
     }
 
     #[test]

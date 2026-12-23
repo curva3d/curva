@@ -18,6 +18,8 @@ enum Change {
     ShowAll,
     Building(u64, Option<u64>),
     Boundary(u64, Option<u64>),
+    DuplicateLevel(u64),
+    DuplicateBuilding(u64),
     AddBuilding(String),
     AddSub(u64, String),
     SaveState(String),
@@ -147,6 +149,12 @@ impl Curva {
                     {
                         change = Some(Change::Boundary(*building_id, None));
                     }
+                    if ui
+                        .small_button(self.text.render(&Message::new("ui.levels.duplicate")))
+                        .clicked()
+                    {
+                        change = Some(Change::DuplicateBuilding(*building_id));
+                    }
                     let miss = ui.make_persistent_id(("boundary-miss", *building_id));
                     if ui.data(|d| d.get_temp::<bool>(miss)).unwrap_or(false) {
                         ui.label(self.text.render(&Message::new("ui.levels.select_closed")));
@@ -215,6 +223,12 @@ impl Curva {
                     }
                     Change::Building(id, building) => {
                         doc.put_level_in_building(id, building);
+                    }
+                    Change::DuplicateLevel(id) => {
+                        doc.duplicate_level(id);
+                    }
+                    Change::DuplicateBuilding(id) => {
+                        doc.duplicate_building(id);
                     }
                     Change::Boundary(id, curve) => {
                         doc.set_building_boundary(id, curve);
@@ -301,6 +315,12 @@ impl Curva {
                 .clicked()
             {
                 *change = Some(Change::Isolate(id));
+            }
+            if ui
+                .small_button(self.text.render(&Message::new("ui.levels.duplicate")))
+                .clicked()
+            {
+                *change = Some(Change::DuplicateLevel(id));
             }
             if !buildings.is_empty() {
                 let selected = row

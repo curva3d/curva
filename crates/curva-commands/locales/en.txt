@@ -1321,6 +1321,7 @@ ui.levels.lock = Lock
 ui.levels.unlock = Unlock
 ui.levels.add_building = Add building
 ui.levels.model = Model
+ui.levels.duplicate = Duplicate
 ui.levels.set_boundary = Set boundary
 ui.levels.clear_boundary = Clear boundary
 ui.levels.select_closed = Select a closed curve first
