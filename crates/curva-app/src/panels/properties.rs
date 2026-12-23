@@ -301,6 +301,57 @@ impl Curva {
 
     /// A selected text's words, height and alignment, changed in place (spec `annotation.md`
     /// §2); each change is one undo step.
+    /// A text's Properties: a space's area and room notes, then its text.
+    fn text_object_properties(
+        &mut self,
+        ui: &mut egui::Ui,
+        id: u64,
+        text: &curva_document::annotation::Text,
+    ) {
+        let open = self.doc.state().objects.iter().any(|o| {
+            o.id == id
+                && o.user_text
+                    .contains_key(curva_document::room_spaces::ROOM_OPEN_KEY)
+        });
+        if open {
+            let note = self.text.render(&Message::new("ui.space.open"));
+            ui.weak(note);
+        }
+        let is_space = self.doc.state().objects.iter().any(|o| {
+            o.id == id
+                && o.user_text
+                    .contains_key(curva_document::spaces::OUTLINE_KEY)
+        });
+        if is_space {
+            let built = self.doc.area_is_built(id);
+            let key = if built {
+                "ui.space.area.built"
+            } else {
+                "ui.space.area.usable"
+            };
+            let note = self.text.render(&Message::new(key));
+            ui.weak(note);
+            let toggle = if built {
+                "ui.space.area.to_usable"
+            } else {
+                "ui.space.area.to_built"
+            };
+            let button = self.text.render(&Message::new(toggle));
+            if ui.button(button).clicked() {
+                self.doc.set_area_type(id, !built);
+            }
+        }
+        if self.doc.room_is_manual(id) {
+            let note = self.text.render(&Message::new("ui.space.manual"));
+            ui.weak(note);
+            let follow = self.text.render(&Message::new("ui.space.follow"));
+            if ui.button(follow).clicked() {
+                self.doc.follow_room_walls(id);
+            }
+        }
+        self.text_properties(ui, id, text);
+    }
+
     fn text_properties(
         &mut self,
         ui: &mut egui::Ui,
@@ -372,7 +423,7 @@ impl Curva {
         match &object.shape {
             Shape::Annotation(curva_document::annotation::Annotation::Text(text)) => {
                 let (id, text) = (object.id, text.clone());
-                self.text_properties(ui, id, &text);
+                self.text_object_properties(ui, id, &text);
             }
             Shape::Annotation(dimension) => {
                 let (id, dimension) = (object.id, dimension.clone());
