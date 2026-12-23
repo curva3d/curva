@@ -122,7 +122,7 @@ fn door_operation(opo_type: Option<&str>, hinge_flipped: bool) -> Option<&'stati
     Some(match opo_type? {
         "door-single-swing" if left => "SINGLE_SWING_LEFT",
         "door-single-swing" => "SINGLE_SWING_RIGHT",
-        "door-double-swing" => "DOUBLE_DOOR_DOUBLE_SWING",
+        "door-double-swing" => "DOUBLE_DOOR_SINGLE_SWING",
         "door-sliding" if left => "SLIDING_TO_LEFT",
         "door-sliding" => "SLIDING_TO_RIGHT",
         "door-folding" if left => "FOLDING_TO_LEFT",
@@ -984,7 +984,7 @@ mod door_operation_tests {
         );
         assert_eq!(
             door_operation(Some("door-double-swing"), false),
-            Some("DOUBLE_DOOR_DOUBLE_SWING")
+            Some("DOUBLE_DOOR_SINGLE_SWING")
         );
         assert_eq!(
             door_operation(Some("door-sliding"), false),
