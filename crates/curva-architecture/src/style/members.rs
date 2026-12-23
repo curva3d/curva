@@ -85,6 +85,31 @@ impl Refresh {
 }
 
 /// What the member `object` must change to follow `record`, its style, for `kind`.
+/// The layers a roof, wall or slab takes from its style: it has no size, and a change of them
+/// rebuilds it.
+fn layer_refresh(record: &ObjectStyle, object: &curva_document::opo::OpoObject) -> Refresh {
+    let mut refresh = Refresh::default();
+    // A roof, wall or slab has no size: it takes its style's layers, and a change rebuilds it.
+    let layers = Value::Array(
+        record
+            .layers
+            .iter()
+            .map(|layer| {
+                json!({
+                    "material": layer.material.clone().unwrap_or_else(|| crate::slabs::NEUTRAL_MATERIAL.to_owned()),
+                    "thickness": layer.thickness,
+                    "function": layer.function,
+                    "core": layer.core,
+                })
+            })
+            .collect(),
+    );
+    if object.values.get("layers") != Some(&layers) {
+        refresh.values.push(("layers".to_owned(), layers));
+    }
+    refresh
+}
+
 fn refresh_of(
     kind: &str,
     record: &ObjectStyle,
@@ -93,25 +118,7 @@ fn refresh_of(
 ) -> Refresh {
     let mut refresh = Refresh::default();
     if kind == "roof" || kind == "wall" || kind == "slab" {
-        // A roof, wall or slab has no size: it takes its style's layers, and a change rebuilds it.
-        let layers = Value::Array(
-            record
-                .layers
-                .iter()
-                .map(|layer| {
-                    json!({
-                        "material": layer.material.clone().unwrap_or_else(|| crate::slabs::NEUTRAL_MATERIAL.to_owned()),
-                        "thickness": layer.thickness,
-                        "function": layer.function,
-                        "core": layer.core,
-                    })
-                })
-                .collect(),
-        );
-        if object.values.get("layers") != Some(&layers) {
-            refresh.values.push(("layers".to_owned(), layers));
-        }
-        return refresh;
+        return layer_refresh(record, object);
     }
     if kind == "column" || kind == "beam" {
         let Some(member) = object.style.as_ref() else {
