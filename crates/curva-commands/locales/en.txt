@@ -50,6 +50,7 @@ prompt.import.path = File to import (.3dm or .curva)
 prompt.export.path = Rhino file to write (.3dm)
 prompt.open.options = Options for reading the file (Enter keeps the last ones)
 prompt.export.mesh = Mesh settings for the file (Enter keeps the last ones)
+prompt.export.dwg_version = AutoCAD version of the drawing: 2000, 2004, 2007, 2010, 2013 or 2018 (Enter keeps the last one; 2000 at first)
 prompt.export.objects = Select objects to export
 done.line = Created a line.
 done.polyline = Created a polyline with {0} points.
