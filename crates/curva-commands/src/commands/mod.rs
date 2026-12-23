@@ -35,9 +35,11 @@ mod analyze;
 mod annotate;
 mod architecture;
 mod arguments;
+mod documentation;
 mod edit;
 mod files;
 mod layouts;
+pub use layouts::layout::{new_sheet, usual_paper};
 pub mod mesh;
 #[cfg(test)]
 mod mesh_subd_harness;
@@ -102,6 +104,16 @@ pub mod tabs {
     pub const ANALYZE: &[&str] = super::analyze::TAB;
     /// The Select tab.
     pub const SELECT: &[&str] = super::select::TAB;
+    /// The Walls and openings group of the Architecture tab.
+    pub const WALLS: &[&str] = super::architecture::WALLS;
+    /// Its Floors and roofs group.
+    pub const FLOORS: &[&str] = super::architecture::FLOORS;
+    /// Its Levels and stairs group.
+    pub const LEVELS: &[&str] = super::architecture::LEVELS;
+    /// The Sections group.
+    pub const SECTIONS: &[&str] = super::documentation::TAB;
+    /// The Views group.
+    pub const VIEWS: &[&str] = super::view::TAB;
 }
 
 /// The command list: every command Curva has, in the order of `order.rs`.
@@ -138,6 +150,7 @@ const FOLDERS: &[&[CommandDef]] = &[
     analyze::COMMANDS,
     select::COMMANDS,
     architecture::COMMANDS,
+    documentation::COMMANDS,
     view::COMMANDS,
     files::COMMANDS,
 ];
@@ -228,6 +241,11 @@ mod tests {
             tabs::LAYOUTS,
             tabs::ANALYZE,
             tabs::SELECT,
+            tabs::WALLS,
+            tabs::FLOORS,
+            tabs::LEVELS,
+            tabs::SECTIONS,
+            tabs::VIEWS,
         ];
         let mut seen = std::collections::BTreeSet::new();
         for name in all.iter().flat_map(|tab| tab.iter()) {
@@ -240,6 +258,10 @@ mod tests {
                 "{} has no Mesh button",
                 def.name
             );
+        }
+        // A new architecture command needs its line in one of the folder's lists.
+        for def in architecture::COMMANDS.iter().chain(documentation::COMMANDS) {
+            assert!(seen.contains(def.name), "{} has no button", def.name);
         }
         for def in subd::COMMANDS {
             assert!(
@@ -351,6 +373,7 @@ mod tests {
         ("Line", &["0,0"]),
         ("Polyline", &["0,0", "9,0"]),
         ("Wall", &["0,0", "3000,0"]),
+        ("SectionLine", &["0,0", "10,0"]),
         ("WallRectangle", &["0,0"]),
         ("InterpCrv", &["0,0", "9,0"]),
         ("Curve", &["0,0", "9,0"]),
@@ -391,6 +414,7 @@ mod tests {
     /// These finish at once when objects are selected, so there is no moment to show a preview.
     const NOTHING_TO_PREVIEW: &[&str] = &[
         "WallFromCurves",
+        "SectionDraw",
         "WallSetPath",
         "ApplyMesh",
         "DupMeshEdge",

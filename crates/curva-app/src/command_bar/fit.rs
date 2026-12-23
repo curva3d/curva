@@ -66,6 +66,19 @@ pub(super) fn fitting(room: f32, groups: &[Vec<f32>]) -> Fit {
     fit
 }
 
+/// How much further than its buttons a group's name, `name` wide, reaches with `count` of them.
+pub(super) fn past_buttons(name: f32, widths: &[f32], count: usize, names: bool) -> f32 {
+    (name - group_width(widths, count, names)).max(0.0)
+}
+
+/// The most the groups' names can reach past their buttons, by the names' widths: room to keep.
+pub(super) fn room_for_names(titles: &[f32], groups: &[Vec<f32>]) -> f32 {
+    let past = |(title, widths): (&f32, &Vec<f32>)| {
+        past_buttons(*title, widths, widths.len().min(LEAST_NAMED), true)
+    };
+    titles.iter().zip(groups).map(past).sum()
+}
+
 /// Where a group's buttons, dots and name go.
 #[derive(Clone, Debug)]
 pub(super) struct GroupPlace {
@@ -141,6 +154,16 @@ mod tests {
             let fit = fitting(room as f32, &groups());
             assert!(total(&groups(), &fit) <= room as f32, "at {room}: {fit:?}");
         }
+    }
+
+    /// "Floors and roofs" is wider than Slab and the dots: the next group keeps clear of it.
+    #[test]
+    fn a_name_wider_than_its_buttons_keeps_its_room() {
+        let one = vec![vec![40.0], vec![50.0; 6]];
+        let buttons = 40.0 + TIGHT_GAP + ROW;
+        assert_eq!(past_buttons(100.0, &one[0], 1, true), 100.0 - buttons);
+        assert_eq!(past_buttons(20.0, &one[0], 1, true), 0.0);
+        assert_eq!(room_for_names(&[100.0, 60.0], &one), 100.0 - buttons);
     }
 
     #[test]
