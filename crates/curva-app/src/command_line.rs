@@ -316,7 +316,7 @@ impl Curva {
             // A fixed id: the option chips above the prompt come and go, and an id made from the
             // widgets before the box would change with them, losing the focus and the keys typed
             // straight after Enter (#810).
-            let output = egui::TextEdit::singleline(&mut self.typed)
+            let output = ui_kit::field(&mut self.typed)
                 .id_salt("command line field")
                 .event_filter(COMMAND_KEYS)
                 .desired_width(f32::INFINITY)
@@ -455,7 +455,7 @@ mod tests {
         let mut boxed = None;
         for _ in 0..2 {
             let output = ctx.run_ui(egui::RawInput::default(), |ui| {
-                let field = ui.add(egui::TextEdit::singleline(&mut angle));
+                let field = ui.add(ui_kit::field(&mut angle));
                 field.request_focus();
                 boxed = Some(field.id);
             });

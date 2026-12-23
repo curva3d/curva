@@ -40,7 +40,7 @@ pub(crate) fn dialog(
     // Modal: the window dims behind it and takes no clicks until it is answered (Apple's
     // guidelines; owner, 23 November 2026). Always solid, so the question reads clearly.
     let shown = egui::Modal::new(egui::Id::NULL.with(("dialog", id)))
-        .frame(super::panel_frame_for(false))
+        .frame(super::panel_frame_for(false, 0.0))
         .backdrop_color(colours::backdrop())
         .show(ctx, |ui| {
             ui.set_min_width(DIALOG_NARROWEST);
