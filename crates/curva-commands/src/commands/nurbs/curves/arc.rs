@@ -1,14 +1,45 @@
 //! `Arc`, as in Rhino. By default from its centre: centre, start, then the end point, or a typed
 //! angle in degrees. Option `StartPoint`: start, end, then a point the arc passes through.
-//! Rhino's `Tangent`, `ExtendByArc` and `ExtendByLine` ways are still to come
+//! Option `Midpoint`: a point on the arc, then its start and end. Option `Length`: the centre and
+//! start, then the length of the arc along itself (negative turns clockwise). Rhino's `Tangent`,
+//! `Direction`, `Extension` and `Deformable` ways, and `Tilted`, are still to come
 //! (`docs/commands/rhino-reference.md`).
 
 use crate::Message;
 use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef, Value};
 use curva_document::Shape;
-use curva_kernel::{Curve, Point, cross, dot, sub};
+use curva_kernel::{Curve, Point, cross, dot, gap, sub, unit};
 
 const START_POINT: &str = "StartPoint";
+const MIDPOINT: &str = "Midpoint";
+const LENGTH: &str = "Length";
+const TILTED: &str = "Tilted";
+
+/// The arc's plane: the construction plane, or with `Tilted` the plane through its three points.
+fn tilted_or(
+    cx: &Context<'_>,
+    plane: [Point; 2],
+    centre: Point,
+    start: Point,
+    end: &Value,
+) -> Result<[Point; 2], Message> {
+    if cx.mode != Some(TILTED) {
+        return Ok(plane);
+    }
+    let Value::Point(p) = end else {
+        return Err(Message::new("error.unexpected"));
+    };
+    tilted_plane(centre, start, *p).ok_or_else(|| Message::new("error.arc_points_in_line"))
+}
+
+/// The plane of an arc about `centre` from `start` to `end` when it is tilted: through all three,
+/// with `start` along its first axis. `None` when they lie in a line.
+fn tilted_plane(centre: Point, start: Point, end: Point) -> Option<[Point; 2]> {
+    let across = sub(start, centre);
+    let x = unit(across)?;
+    let normal = unit(cross(across, sub(end, centre)))?;
+    Some([x, cross(normal, x)])
+}
 
 /// The recipe.
 #[derive(Default)]
@@ -56,10 +87,33 @@ fn three_point(
 
 impl Recipe for Arc {
     const NAME: &'static str = "arc";
-    const OPTIONS: &'static [OptionDef] = &[OptionDef::mode(START_POINT)];
+    const OPTIONS: &'static [OptionDef] = &[
+        OptionDef::mode(START_POINT),
+        OptionDef::mode(MIDPOINT),
+        OptionDef::mode(LENGTH),
+        OptionDef::mode(TILTED),
+    ];
 
     fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
         let first = cx.values.first().and_then(Value::point);
+        if cx.mode == Some(MIDPOINT) {
+            let mut steps = vec![StepDef::point("prompt.arc.midpoint").offering(&[])];
+            if let Some(mid) = first {
+                steps.push(
+                    StepDef::point("prompt.arc.mid_start")
+                        .from(mid)
+                        .offering(&[]),
+                );
+                if let Some(start) = cx.values.get(1).and_then(Value::point) {
+                    steps.push(
+                        StepDef::point("prompt.arc.mid_end")
+                            .from(start)
+                            .offering(&[]),
+                    );
+                }
+            }
+            return steps;
+        }
         if cx.mode == Some(START_POINT) {
             let mut steps = vec![StepDef::point("prompt.arc.start_first").offering(&[])];
             if let Some(start) = first {
@@ -78,11 +132,12 @@ impl Recipe for Arc {
                     .offering(&[]),
             );
             if cx.values.len() >= 2 {
-                steps.push(
-                    StepDef::point_or_number("prompt.arc.end")
-                        .from(centre)
-                        .offering(&[]),
-                );
+                let end = if cx.mode == Some(LENGTH) {
+                    StepDef::number("prompt.arc.length")
+                } else {
+                    StepDef::point_or_number("prompt.arc.end").from(centre)
+                };
+                steps.push(end.offering(&[]));
             }
         }
         steps
@@ -93,11 +148,17 @@ impl Recipe for Arc {
         let points: Vec<Option<Point>> = cx.values.iter().map(Value::point).collect();
         let mut made = Made::default();
         let guide = |a: Point, b: Point| Curve::line(a, b).ok();
-        let arc = if cx.mode == Some(START_POINT) {
+        // Midpoint asks the point on the arc first, then its start and end.
+        let (start_at, end_at, through_at) = if cx.mode == Some(MIDPOINT) {
+            (1, 2, 0)
+        } else {
+            (0, 1, 2)
+        };
+        let arc = if matches!(cx.mode, Some(START_POINT | MIDPOINT)) {
             match (
-                points.first().copied().flatten(),
-                points.get(1).copied().flatten(),
-                points.get(2).copied().flatten(),
+                points.get(start_at).copied().flatten(),
+                points.get(end_at).copied().flatten(),
+                points.get(through_at).copied().flatten(),
             ) {
                 (Some(start), Some(end), Some(through)) => {
                     // In the plane of the three points, as in Rhino (#695).
@@ -118,14 +179,21 @@ impl Recipe for Arc {
             let start = points.get(1).copied().flatten();
             match (centre, start, cx.values.get(2)) {
                 (Some(centre), Some(start), Some(end)) => {
+                    let plane = tilted_or(cx, plane, centre, start, end)?;
                     let end = match end {
                         Value::Point(p) => *p,
                         // A typed angle: the end turned that far from the start, anticlockwise.
-                        Value::Number(degrees) => {
+                        Value::Number(amount) => {
                             let normal = cross(plane[0], plane[1]);
                             let r = sub(start, centre);
                             let side = cross(normal, r);
-                            let (sin, cos) = degrees.to_radians().sin_cos();
+                            // A typed length turns the end by that length over the radius.
+                            let radians = if cx.mode == Some(LENGTH) {
+                                *amount / gap(start, centre)
+                            } else {
+                                amount.to_radians()
+                            };
+                            let (sin, cos) = radians.sin_cos();
                             std::array::from_fn(|i| centre[i] + cos * r[i] + sin * side[i])
                         }
                         _ => return Err(Message::new("error.unexpected")),
@@ -203,6 +271,49 @@ mod tests {
             end.iter().all(|p| p[1] <= 1e-9),
             "turned clockwise, below the start"
         );
+    }
+
+    #[test]
+    fn tilted_arc_lies_in_the_plane_of_its_three_points() {
+        // Centre at the origin, from (5,0,0) to (0,0,5): a quarter turn in the XZ plane, which the
+        // construction plane (XY) does not contain.
+        let mut doc = Document::default();
+        run(&mut doc, &["arc", "tilted", "0,0,0", "5,0,0", "0,0,5"]);
+        assert!((length(&doc) - 5.0 * FRAC_PI_2).abs() < 1e-9);
+        let points = doc.state().objects[0].curve().unwrap().sample().unwrap();
+        assert!(points.iter().all(|p| p[1].abs() < 1e-9));
+    }
+
+    #[test]
+    fn midpoint_takes_the_point_on_the_arc_first() {
+        // Through (0,5), from (-5,0) to (5,0): the upper half of a circle of radius 5.
+        let mut doc = Document::default();
+        run(&mut doc, &["arc", "midpoint", "0,5", "-5,0", "5,0"]);
+        assert!((length(&doc) - 5.0 * PI).abs() < 1e-9);
+    }
+
+    #[test]
+    fn length_turns_the_end_by_that_length_along_the_arc() {
+        // Radius 5 and a length of 5 pi / 2: a quarter turn anticlockwise, ending at (0,5).
+        let mut doc = Document::default();
+        run(
+            &mut doc,
+            &["arc", "length", "0,0", "5,0", "7.853981633974483"],
+        );
+        assert!((length(&doc) - 5.0 * FRAC_PI_2).abs() < 1e-9);
+        let end = doc.state().objects[0].curve().unwrap().sample().unwrap();
+        assert!(
+            end.last()
+                .is_some_and(|p| p[0].abs() < 1e-6 && (p[1] - 5.0).abs() < 1e-6)
+        );
+        // Negative turns clockwise, below the start.
+        let mut doc = Document::default();
+        run(
+            &mut doc,
+            &["arc", "length", "0,0", "5,0", "-7.853981633974483"],
+        );
+        let points = doc.state().objects[0].curve().unwrap().sample().unwrap();
+        assert!(points.iter().all(|p| p[1] <= 1e-9));
     }
 
     #[test]
