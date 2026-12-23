@@ -46,11 +46,24 @@ fn index_at(doc: &Document, at: Point) -> Table {
 }
 
 /// Places the sheet index on the open sheet at its top left inside the margins, without asking
-/// for a point. False when no sheet is open.
+/// for a point. An index already on the sheet is selected instead: it follows the sheet, so
+/// there is never a second one. False when no sheet is open.
 pub fn place_sheet_index(doc: &mut Document) -> bool {
     let Some(sheet) = doc.space() else {
         return false;
     };
+    let held = doc.state().objects.iter().find(|object| {
+        object.space == Some(sheet)
+            && matches!(
+                &object.shape,
+                curva_document::Shape::Annotation(Annotation::Table(table))
+                    if table.kind == TableKind::SheetIndex
+            )
+    });
+    if let Some(id) = held.map(|object| object.id) {
+        doc.select(&[id]);
+        return true;
+    }
     let Some(layout) = doc.layout(sheet) else {
         return false;
     };
