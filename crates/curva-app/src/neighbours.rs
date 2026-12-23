@@ -4,9 +4,6 @@
 //! selected wall that looks at the neighbour to the neighbour's face that looks back. Nothing here
 //! paints or edits; the search looks only at walls whose boxes lie near the selected one.
 
-// Until the painter uses them, the functions below are only called from tests.
-#![allow(dead_code)]
-
 /// Below this, two directions count as parallel, or a length as none.
 const EPSILON: f64 = 1e-9;
 
@@ -29,14 +26,12 @@ pub(crate) enum Side {
 /// The distance from the selected wall to a neighbour on one side, face to face.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Gap {
-    pub(crate) neighbour: u64,
     pub(crate) distance: f64,
 }
 
 /// The distance from one end of the selected wall to the nearest crossing wall, face to face.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct EndGap {
-    pub(crate) neighbour: u64,
     pub(crate) distance: f64,
 }
 
@@ -49,10 +44,9 @@ pub(crate) struct Span {
 }
 
 /// The distance from an opening's edge to the next opening, or to the wall's end, on one side.
-/// `neighbour` is None when the distance is to the wall's end.
+/// Its distance is to the next opening, or to the wall's end when there is none.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct OpeningGap {
-    pub(crate) neighbour: Option<u64>,
     pub(crate) distance: f64,
 }
 
@@ -142,13 +136,7 @@ pub(crate) fn parallel_gaps(selected: &Plan, walls: &[Plan]) -> [Option<(Side, G
             None => true,
         };
         if nearer {
-            best[slot] = Some((
-                side,
-                Gap {
-                    neighbour: wall.id,
-                    distance,
-                },
-            ));
+            best[slot] = Some((side, Gap { distance }));
         }
     }
     best
@@ -192,10 +180,7 @@ pub(crate) fn end_gaps(selected: &Plan, walls: &[Plan]) -> [Option<EndGap>; 2] {
                 None => true,
             };
             if nearer {
-                best[slot] = Some(EndGap {
-                    neighbour: wall.id,
-                    distance,
-                });
+                best[slot] = Some(EndGap { distance });
             }
         }
     }
@@ -220,21 +205,15 @@ pub(crate) fn opening_gaps(
         .min_by(|x, y| x.start.total_cmp(&y.start));
     let left = match before {
         Some(span) => OpeningGap {
-            neighbour: Some(span.id),
             distance: me.start - span.end,
         },
-        None => OpeningGap {
-            neighbour: None,
-            distance: me.start,
-        },
+        None => OpeningGap { distance: me.start },
     };
     let right = match after {
         Some(span) => OpeningGap {
-            neighbour: Some(span.id),
             distance: span.start - me.end,
         },
         None => OpeningGap {
-            neighbour: None,
             distance: wall_length - me.end,
         },
     };
@@ -261,27 +240,9 @@ mod tests {
         let right = wall(3, [0.0, -500.0], [4000.0, -500.0], 100.0);
         let gaps = parallel_gaps(&selected, &[left, right]);
         // 1000 between the centres, less half of each thickness: 1000 - 100 - 100 = 800.
-        assert_eq!(
-            gaps[0],
-            Some((
-                Side::Left,
-                Gap {
-                    neighbour: 2,
-                    distance: 800.0
-                }
-            ))
-        );
+        assert_eq!(gaps[0], Some((Side::Left, Gap { distance: 800.0 })));
         // 500 between the centres, less 100 and 50: 350.
-        assert_eq!(
-            gaps[1],
-            Some((
-                Side::Right,
-                Gap {
-                    neighbour: 3,
-                    distance: 350.0
-                }
-            ))
-        );
+        assert_eq!(gaps[1], Some((Side::Right, Gap { distance: 350.0 })));
     }
 
     #[test]
@@ -290,7 +251,7 @@ mod tests {
         let far = wall(2, [0.0, 3000.0], [4000.0, 3000.0], 200.0);
         let near_wall = wall(3, [0.0, 1000.0], [4000.0, 1000.0], 200.0);
         let gaps = parallel_gaps(&selected, &[far, near_wall]);
-        assert_eq!(gaps[0].map(|(_, gap)| gap.neighbour), Some(3));
+        assert_eq!(gaps[0].map(|(_, gap)| gap.distance), Some(800.0));
     }
 
     #[test]
@@ -314,21 +275,9 @@ mod tests {
         let at_end = wall(3, [3500.0, -1000.0], [3500.0, 1000.0], 100.0);
         let gaps = end_gaps(&selected, &[at_start, at_end]);
         // 300 from the start, less half the crossing wall's thickness: 200.
-        assert_eq!(
-            gaps[0],
-            Some(EndGap {
-                neighbour: 2,
-                distance: 200.0
-            })
-        );
+        assert_eq!(gaps[0], Some(EndGap { distance: 200.0 }));
         // 500 from the end, less 50: 450.
-        assert_eq!(
-            gaps[1],
-            Some(EndGap {
-                neighbour: 3,
-                distance: 450.0
-            })
-        );
+        assert_eq!(gaps[1], Some(EndGap { distance: 450.0 }));
     }
 
     #[test]
@@ -368,28 +317,10 @@ mod tests {
             },
         ];
         let [left, right] = opening_gaps(5000.0, &spans, 2).expect("opening 2 is here");
-        assert_eq!(
-            left,
-            OpeningGap {
-                neighbour: Some(1),
-                distance: 600.0
-            }
-        );
-        assert_eq!(
-            right,
-            OpeningGap {
-                neighbour: None,
-                distance: 2100.0
-            }
-        );
+        assert_eq!(left, OpeningGap { distance: 600.0 });
+        assert_eq!(right, OpeningGap { distance: 2100.0 });
         let [first_left, _] = opening_gaps(5000.0, &spans, 1).expect("opening 1 is here");
-        assert_eq!(
-            first_left,
-            OpeningGap {
-                neighbour: None,
-                distance: 500.0
-            }
-        );
+        assert_eq!(first_left, OpeningGap { distance: 500.0 });
         assert_eq!(opening_gaps(5000.0, &spans, 9), None);
     }
 }

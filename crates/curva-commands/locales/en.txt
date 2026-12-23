@@ -1323,6 +1323,7 @@ ui.levels.level = Level
 ui.levels.none = None
 ui.levels.reaches_above = Reaches the level above
 ui.levels.has_walls = {0} wall(s), slab(s) or object(s) are on this level. Select them and choose another level for them in Properties, then delete this one.
+ui.neighbours.past_end = An opening cannot run past the wall's end or into the next opening.
 ui.levels.several = Several levels
 ui.levels.lock = Lock
 ui.levels.unlock = Unlock

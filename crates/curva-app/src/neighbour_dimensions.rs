@@ -15,12 +15,43 @@ use crate::*;
 use curva_architecture::doors::DoorSize;
 use curva_architecture::walls::WALL_TYPE;
 use curva_document::Document;
+use curva_document::annotation::{Annotation, Dimension, DimensionKind};
 use curva_kernel::Point;
 
 /// How far, in millimetres, a neighbour may be before it is not looked at.
 const REACH_MM: f64 = 5000.0;
 /// The shortest distance, in model units, that still moves something.
 const EPSILON: f64 = 1e-9;
+
+/// How far a dimension made from a shown distance sits off the measured line, in millimetres.
+const DIMENSION_OFFSET_MM: f64 = 500.0;
+
+/// A real dimension over a shown distance: aligned to its two points, with its line set off the
+/// measured line to the left. It keeps no link to the objects it measures, so it does not follow
+/// them when they move. None for a zero-length line.
+fn dimension_of(doc: &Document, line: Line, z: f64) -> Option<Dimension> {
+    let d = [line.end[0] - line.start[0], line.end[1] - line.start[1]];
+    let length = d[0].hypot(d[1]);
+    if length <= EPSILON {
+        return None;
+    }
+    let off = DIMENSION_OFFSET_MM / unit_mm(doc);
+    let mid = [
+        (line.start[0] + line.end[0]) / 2.0 - d[1] / length * off,
+        (line.start[1] + line.end[1]) / 2.0 + d[0] / length * off,
+        z,
+    ];
+    Some(Dimension {
+        kind: DimensionKind::Aligned,
+        first: [line.start[0], line.start[1], z],
+        second: [line.end[0], line.end[1], z],
+        line: mid,
+        x: [1.0, 0.0, 0.0],
+        y: [0.0, 1.0, 0.0],
+        style: doc.current_annotation_style(),
+        text: None,
+    })
+}
 
 /// Which dimension is being typed in: a wall's side or end, or an opening's side.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -79,14 +110,39 @@ pub(crate) fn plan_of(doc: &Document, id: u64) -> Option<Plan> {
     let [a, b] = ends.as_slice() else {
         return None;
     };
-    let layers = wall.values.get("layers")?.as_array()?;
-    let thickness = crate::wall_dimensions::thickness_mm(layers) / unit_mm(doc);
+    let thickness = wall_thickness_mm(wall) / unit_mm(doc);
     Some(Plan {
         id,
         a: [a[0], a[1]],
         b: [b[0], b[1]],
         thickness,
     })
+}
+
+/// A wall's thickness in millimetres: its layers' total, else its own stored thickness, else its
+/// type's default. Zero when none of them is there.
+fn wall_thickness_mm(wall: &OpoObject) -> f64 {
+    if let Some(layers) = wall
+        .values
+        .get("layers")
+        .and_then(serde_json::Value::as_array)
+        .filter(|layers| !layers.is_empty())
+    {
+        return crate::wall_dimensions::thickness_mm(layers);
+    }
+    let stored = wall
+        .values
+        .get("thickness")
+        .and_then(serde_json::Value::as_f64);
+    let default = || {
+        curva_architecture::settings::parameters(WALL_TYPE)
+            .iter()
+            .find(|p| p.name.contains("thickness"))
+            .and_then(|p| p.default.as_f64())
+    };
+    stored
+        .or_else(default)
+        .map_or(0.0, |metres| metres * 1000.0)
 }
 
 /// Every wall of the document as a plan.
@@ -414,6 +470,33 @@ impl Curva {
                 colour,
                 panel,
             );
+            // A small button beside the number turns the distance into a real dimension.
+            let button = egui::Rect::from_center_size(
+                label.right_center() + egui::vec2(12.0, 0.0),
+                egui::vec2(14.0, 14.0),
+            );
+            let stroke = egui::Stroke::new(1.0, colour);
+            painter.circle_stroke(button.center(), 6.0, stroke);
+            painter.line_segment(
+                [
+                    button.center() - egui::vec2(3.0, 0.0),
+                    button.center() + egui::vec2(3.0, 0.0),
+                ],
+                stroke,
+            );
+            painter.line_segment(
+                [
+                    button.center() - egui::vec2(0.0, 3.0),
+                    button.center() + egui::vec2(0.0, 3.0),
+                ],
+                stroke,
+            );
+            if ui
+                .interact(button, key.with("dimension"), egui::Sense::click())
+                .clicked()
+            {
+                self.add_dimension(line, z);
+            }
             let response = ui.interact(label, key, egui::Sense::click());
             if response.clicked() {
                 set_typed(
@@ -427,6 +510,17 @@ impl Curva {
                 );
             }
         }
+    }
+
+    /// Turns a shown distance into a real dimension in the drawing, as one undo step.
+    fn add_dimension(&mut self, line: Line, z: f64) {
+        let Some(dimension) = dimension_of(&self.doc, line, z) else {
+            return;
+        };
+        let before = self.doc.state().clone();
+        self.doc.add_annotation(Annotation::Dimension(dimension));
+        self.doc.refresh_history();
+        self.doc.record_change(before);
     }
 
     /// The neighbour dimensions of an object, in model units, for a wall or an opening.
@@ -469,10 +563,8 @@ impl Curva {
             Slot::Opening(side) => {
                 let moved = move_opening(&mut self.doc, id, side, model);
                 if !moved {
-                    self.processor.note(
-                        "An opening cannot run past the wall's end or into the next opening."
-                            .to_owned(),
-                    );
+                    let line = self.text.render(&Message::new("ui.neighbours.past_end"));
+                    self.processor.note(line);
                 }
                 moved
             }
@@ -531,6 +623,26 @@ mod tests {
         let plan = plan_of(doc, host)?;
         let gaps = neighbours::opening_gaps(direction_length(&plan), &spans_of(doc, host), id)?;
         Some(gaps[0].distance)
+    }
+
+    #[test]
+    fn a_shown_distance_becomes_an_aligned_dimension_set_off_its_line() {
+        let doc = Document::default();
+        let line = Line {
+            slot: Slot::Side(Side::Left),
+            mm: 800.0,
+            start: [0.0, 0.0],
+            end: [3000.0, 0.0],
+        };
+        let dimension = dimension_of(&doc, line, 0.0).expect("a measured line");
+        assert_eq!(dimension.kind, DimensionKind::Aligned);
+        assert_eq!(dimension.first, [0.0, 0.0, 0.0]);
+        assert_eq!(dimension.second, [3000.0, 0.0, 0.0]);
+        assert_eq!(
+            dimension.line,
+            [1500.0, 500.0, 0.0],
+            "set off to the left by 500 mm"
+        );
     }
 
     #[test]
