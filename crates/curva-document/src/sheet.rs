@@ -328,17 +328,25 @@ pub fn scale_bar_parts(bar: &ScaleBar, state: &State, space: Option<u64>) -> She
     drawing
 }
 
-/// The scale a sheet's details share, written `1:100` (a detail's scale is paper per model, so the
-/// denominator is its reciprocal). Empty when none has one, or when they differ.
+/// The scales a sheet's details show, written `1:100`, or `1:50, 1:100` for up to three different
+/// ones, and `As shown` for more. A detail's scale is paper per model, so the denominator is its
+/// reciprocal. Empty when no detail has a scale.
 fn sheet_scale(layout: &crate::layouts::Layout) -> String {
-    let mut scales = layout.details.iter().filter_map(|detail| detail.scale);
-    let Some(first) = scales.next() else {
-        return String::new();
-    };
-    if first <= 0.0 || scales.any(|scale| (scale - first).abs() > 1e-12) {
-        return String::new();
+    let mut found: Vec<String> = Vec::new();
+    for scale in layout.details.iter().filter_map(|detail| detail.scale) {
+        if scale <= 0.0 {
+            continue;
+        }
+        let text = format!("1:{}", (1.0 / scale).round());
+        if !found.contains(&text) {
+            found.push(text);
+        }
     }
-    format!("1:{}", (1.0 / first).round())
+    match found.len() {
+        0 => String::new(),
+        1..=3 => found.join(", "),
+        _ => "As shown".to_owned(),
+    }
 }
 
 /// The rows a table lists now, without its headings.
@@ -678,6 +686,10 @@ mod tests {
         let sections = doc.add_layout("Sections".to_owned(), paper, true);
         detail_at(&mut doc, sections, 20.0, 0.01);
         detail_at(&mut doc, sections, 90.0, 0.02);
+        let details = doc.add_layout("Details".to_owned(), paper, true);
+        for (low, scale) in [(20.0, 0.01), (90.0, 0.02), (160.0, 0.05), (230.0, 0.1)] {
+            detail_at(&mut doc, details, low, scale);
+        }
         let revision = |date: &str| crate::sheet::Revision {
             mark: "A".to_owned(),
             date: date.to_owned(),
@@ -697,8 +709,9 @@ mod tests {
         let rows = table_rows(&table, doc.state());
         assert_eq!(rows[0][3], "1:100", "the details share a scale");
         assert_eq!(rows[0][4], "14.12.2026", "the latest revision's date");
-        assert_eq!(rows[1][3], "", "two scales on one sheet give none");
+        assert_eq!(rows[1][3], "1:100, 1:50", "two scales are both written");
         assert_eq!(rows[1][4], "", "no revision, no date");
+        assert_eq!(rows[2][3], "As shown", "more than three scales");
     }
 
     #[test]
