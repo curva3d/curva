@@ -157,6 +157,7 @@ impl Out {
                 .iter()
                 .map(|(k, v)| (k.clone(), v.clone()))
                 .chain(opo_text(t, o))
+                .chain(tie_text(t, o))
                 .collect(),
             linetype,
             linetype_source,
@@ -217,6 +218,16 @@ fn opo_text(t: &Tables<'_>, o: &Object) -> Option<(String, String)> {
         curva_document::opo::FILE_KEY.to_owned(),
         curva_document::opo::Kept::of(opo, key, wall).to_text(),
     ))
+}
+
+/// The ties of an object, each tied object named by its uuid in the file.
+fn tie_text(t: &Tables<'_>, o: &Object) -> Option<(String, String)> {
+    if o.ties.iter().all(Option::is_none) {
+        return None;
+    }
+    let text =
+        curva_document::tie::ties_text(&o.ties, &|id| t.object_uuids.get(&id).map(Uuid::text))?;
+    Some((curva_document::tie::FILE_KEY.to_owned(), text))
 }
 
 /// An object's section style as Rhino writes it: a clipping plane's style is its object's own,

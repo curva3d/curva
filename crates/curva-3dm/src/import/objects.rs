@@ -708,6 +708,7 @@ fn opo_in(
         }
         Report::count(&mut report.brought, "walls, doors and other OPO objects");
     }
+    ties_in(model, state, numbers);
     report.brought.retain(|(_, n)| *n > 0);
 }
 
@@ -745,5 +746,28 @@ fn blocks_in(
             opo: None,
             plan: None,
         });
+    }
+}
+
+/// Each object's ties, read back from its user text: each tied object is found again by its uuid,
+/// and a tie to an object the file does not have is dropped.
+fn ties_in(model: &Model, state: &mut State, numbers: &BTreeMap<Uuid, u64>) {
+    for object in &model.objects {
+        let Some((_, text)) = (object.attributes.user_text.iter())
+            .find(|(key, _)| key == curva_document::tie::FILE_KEY)
+        else {
+            continue;
+        };
+        let ties = curva_document::tie::ties_from_text(text, &|name| {
+            numbers.get(&Uuid::parse(name)).copied()
+        });
+        let Some(slot) = (numbers.get(&object.attributes.id))
+            .and_then(|id| state.objects.iter_mut().find(|o| o.id == *id))
+        else {
+            continue;
+        };
+        let made = std::sync::Arc::make_mut(slot);
+        made.ties = ties;
+        made.user_text.remove(curva_document::tie::FILE_KEY);
     }
 }

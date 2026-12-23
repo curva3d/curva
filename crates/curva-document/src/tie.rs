@@ -181,6 +181,56 @@ fn wall_point(geometry: &WallGeometry, face: Face, along: Along) -> Point {
     ]
 }
 
+/// The user-text key under which a 3DM file keeps an object's ties.
+pub const FILE_KEY: &str = "curva.ties";
+
+/// A tie as a file keeps it: its object by a name the file knows (a uuid), the rest as it is.
+#[derive(Serialize, Deserialize)]
+struct TieText {
+    object: String,
+    part: Option<usize>,
+    place: Place,
+    at: Point,
+}
+
+/// The ties as the text a file keeps. Each tied object is named by `name_of`; a tie to an object
+/// without a name is dropped.
+#[must_use]
+pub fn ties_text(ties: &[Option<Tie>], name_of: &dyn Fn(u64) -> Option<String>) -> Option<String> {
+    let entries: Vec<Option<TieText>> = ties
+        .iter()
+        .map(|tie| {
+            let tie = (*tie)?;
+            Some(TieText {
+                object: name_of(tie.object)?,
+                part: tie.part,
+                place: tie.place,
+                at: tie.at,
+            })
+        })
+        .collect();
+    serde_json::to_string(&entries).ok()
+}
+
+/// The ties a file's text holds, each object found again by `id_of`. A tie to an object that is
+/// not there is dropped; text that does not read gives no ties.
+#[must_use]
+pub fn ties_from_text(text: &str, id_of: &dyn Fn(&str) -> Option<u64>) -> Vec<Option<Tie>> {
+    let entries: Vec<Option<TieText>> = serde_json::from_str(text).unwrap_or_default();
+    entries
+        .into_iter()
+        .map(|entry| {
+            let entry = entry?;
+            Some(Tie {
+                object: id_of(&entry.object)?,
+                part: entry.part,
+                place: entry.place,
+                at: entry.at,
+            })
+        })
+        .collect()
+}
+
 /// Where a tie's place is on a shape now, if the shape still has that part and place. `per_metre`
 /// is the model's units per metre.
 #[must_use]
