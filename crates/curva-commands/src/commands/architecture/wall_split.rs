@@ -231,9 +231,7 @@ mod tests {
     }
 
     fn host_of(doc: &Document, id: u64) -> Host {
-        doc.opo_object(id)
-            .and_then(|o| o.host)
-            .expect("a host")
+        doc.opo_object(id).and_then(|o| o.host).expect("a host")
     }
 
     #[test]
