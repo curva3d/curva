@@ -129,14 +129,13 @@ fn curtain_panel(pen: &Pen<'_>) {
     pen.line_in((5.0, 11.0), (17.0, 11.0), pen.stroke());
 }
 
-/// A curtain wall drawn from a curve: its frame and mullions in plan, a line across it, and the
-/// open curve it was made from, drawn heavier.
+/// A curtain wall in plan, with the curve it follows drawn under it.
 fn curtain_wall_from_curves(pen: &Pen<'_>) {
     pen.path(&[(2.0, 4.0), (20.0, 4.0), (20.0, 10.0), (2.0, 10.0)], true);
     pen.line((8.0, 4.0), (8.0, 10.0));
     pen.line((14.0, 4.0), (14.0, 10.0));
-    pen.line((2.0, 7.0), (20.0, 7.0));
-    pen.path_in(
+    pen.line_in((8.0, 7.0), (14.0, 7.0), pen.stroke());
+    pen.path(
         &[
             (2.0, 18.0),
             (6.0, 15.0),
@@ -145,6 +144,5 @@ fn curtain_wall_from_curves(pen: &Pen<'_>) {
             (20.0, 18.0),
         ],
         false,
-        pen.stroke(),
     );
 }
