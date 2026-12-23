@@ -1,5 +1,13 @@
 # Curtain walls: everything VisualARQ does
 
+## Notes from the curtain tools branch (23 December 2026)
+
+- Split at a point is done on `check/curtain-tools` (`CurtainSplit`). It shares a bay count by each part's length and keeps a bay size. Its bay choices (`CurtainPanel`, #1530) are not carried over: when #1530 is in, its choices have to be carried over to both halves.
+- Flip is done (`FlipCurtainWall`): the path reverses, the alignment mirrors, and a leaning wall's lean changes sign. Bays set by count or size start at the path's start, so after a flip the first bay is the last one before it.
+- When #1485 is in, the wall flip and the curtain flip should be one command with two cases.
+- SelCurtainWalls is done; figures (length, area, panels) are on `check/walls-options-main` in `quantities/curtain_walls.rs`, with panels from the bay count across and the row count down.
+- Nothing here is compiled or run.
+
 ## Curva status (checked 23 December 2026, by reading the code on main 024253d4)
 
 The "Curva Lite" column below names Curva Lite's tests, so it says nothing about Curva. This section is Curva's own status. Nothing here has been run.
