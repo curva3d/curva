@@ -5,7 +5,7 @@
 use crate::*;
 use curva_architecture::doors::is_opening;
 use curva_architecture::settings::{Parameter, parameters};
-use curva_architecture::slabs::SLAB_TYPE;
+use curva_architecture::slabs::{SLAB_TYPE, read_style};
 use curva_architecture::walls::WALL_TYPE;
 use curva_architecture::windows::WINDOW_TYPE;
 use curva_document::levels::Levels;
@@ -106,6 +106,11 @@ impl Curva {
     pub(crate) fn opo_properties(&mut self, ui: &mut egui::Ui, id: u64, opo: &OpoObject) {
         if opo.opo_type == WALL_TYPE || opo.opo_type == SLAB_TYPE {
             self.wall_level(ui, id, opo);
+        }
+        // A slab with its own layer thicknesses says what a change of style does to them.
+        if opo.opo_type == SLAB_TYPE && !read_style(&opo.values).own.is_empty() {
+            let say = self.text.render(&Message::new("ui.slab.own_dropped"));
+            ui.label(say);
         }
         let mut group = String::new();
         for parameter in by_group(parameters(&opo.opo_type)) {

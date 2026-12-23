@@ -323,6 +323,7 @@ ui.properties.layer = Layer
 ui.properties.instance = Block instance of {0}
 ui.properties.opo = OPO object of type {0}
 ui.opo.door_sides = Door
+ui.slab.own_dropped = A change of style drops this slab's own layer thicknesses.
 ui.opo.window_sides = Window
 ui.opo.hinge_right = Hinge on the right
 ui.opo.swing_flipped = Swing to the other side
