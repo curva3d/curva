@@ -161,6 +161,7 @@ pub(super) const ORDER: &[&str] = &[
     "SelDoors",
     "SelWindows",
     "SelOpenings",
+    "SelSameKind",
     "SelLinetype",
     "SelObjectsWithHistory",
     "SelMesh",

@@ -8,12 +8,13 @@
 
 use super::support::{adding, selectable_where};
 use crate::Message;
+use crate::commands::arguments::objects;
 use crate::recipe::{Context, Made, Recipe, StepDef};
 use curva_architecture::doors::DOOR_TYPE;
 use curva_architecture::slabs::SLAB_TYPE;
 use curva_architecture::walls::WALL_TYPE;
 use curva_architecture::windows::WINDOW_TYPE;
-use curva_document::Document;
+use curva_document::{Document, Object, Shape};
 
 /// Whether the object `id` is an OPO object of one of `types`.
 fn of_type(doc: &Document, id: u64, types: &[&str]) -> bool {
@@ -80,6 +81,45 @@ select_kind!(
     OPENINGS
 );
 
+/// The kind of an object for `SelSameKind`: its OPO type when it is an architectural object, or else
+/// the kind of its shape (a curve, a solid, a block copy or an annotation).
+#[derive(PartialEq)]
+enum Kind {
+    Opo(String),
+    Plain(std::mem::Discriminant<Shape>),
+}
+
+fn kind_of(doc: &Document, object: &Object) -> Kind {
+    match doc.opo_object(object.id) {
+        Some(opo) => Kind::Opo(opo.opo_type.clone()),
+        None => Kind::Plain(std::mem::discriminant(&object.shape)),
+    }
+}
+
+/// `SelSameKind`: asks for one object, and selects every other object of its kind.
+#[derive(Default)]
+pub struct SelSameKind;
+
+impl Recipe for SelSameKind {
+    const NAME: &'static str = "SelSameKind";
+
+    fn steps(&self, _cx: &Context<'_>) -> Vec<StepDef> {
+        vec![StepDef::objects("prompt.selsamekind.object").one()]
+    }
+
+    fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
+        let picked = objects(cx, 0).first().copied();
+        let kind = picked
+            .and_then(|id| cx.doc.state().objects.iter().find(|o| o.id == id))
+            .map(|object| kind_of(cx.doc, object));
+        let Some(kind) = kind else {
+            return Ok(Made::default());
+        };
+        let found = selectable_where(cx.doc, |o| kind_of(cx.doc, o) == kind);
+        Ok(adding(cx.doc, found))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use crate::commands::run;
@@ -112,5 +152,19 @@ mod tests {
             assert_eq!(doc.selection(), expected, "{command}");
         }
         assert!(!doc.selection().contains(&line));
+    }
+
+    #[test]
+    fn same_kind_selects_the_others_of_the_picked_kind() {
+        let mut doc = Document::default();
+        let first = doc.add_opo(OpoObject::new(WALL_TYPE));
+        let second = doc.add_opo(OpoObject::new(WALL_TYPE));
+        let _door = doc.add_opo(OpoObject::new(DOOR_TYPE));
+        doc.select(&[first]);
+        let mut processor = crate::Processor::default();
+        processor.submit(&mut doc, "selsamekind");
+        doc.select(&[first]);
+        processor.submit(&mut doc, "");
+        assert_eq!(doc.selection(), vec![first, second]);
     }
 }
