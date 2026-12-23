@@ -10,9 +10,7 @@ pub(crate) mod search;
 /// What the top bar shows.
 #[derive(Default)]
 pub(crate) struct TopBar {
-    /// The specialization chosen, as an index into [`SPECIALIZATIONS`].
-    pub(crate) specialization: usize,
-    /// When it was last changed, for the tabs' fade.
+    /// When the specialization was last changed, for the tabs' fade.
     specialization_changed_at: f64,
     /// Curva's mark, and whether it is the one for dark mode; made the first time it is drawn.
     mark: Option<(bool, egui::TextureHandle)>,
@@ -49,7 +47,7 @@ pub(crate) fn shortened_path(path: &str, fits: impl Fn(&str) -> bool) -> String 
     if fits(&short) { short } else { name.to_owned() }
 }
 
-/// The specializations, in their menu's order (decision 0041); only Freeform has commands yet.
+/// The specializations, in their menu's order (decision 0041); Freeform and Architecture have commands.
 pub(crate) const SPECIALIZATIONS: [&str; 5] = [
     "ui.specialization.freeform",
     "ui.specialization.architecture",
@@ -149,16 +147,11 @@ impl Curva {
                 ui_kit::text_width(ui, text, &font) <= ui_kit::FOLDER_WIDEST
             })
         });
-        // Only Freeform has commands yet, so only it has tabs.
-        let count = if self.bar.specialization == 0 {
-            command_bar::TAB_GROUPS.len()
-        } else {
-            0
-        };
-        let groups = command_bar::tab_groups(self.command_bar.on_sheet()).take(count);
+        let on_sheet = self.command_bar.on_sheet();
+        let groups = command_bar::tab_groups(self.settings.specialization, on_sheet);
         Words {
             tabs: groups.map(|group| say(group.name)).collect(),
-            specialization: say(SPECIALIZATIONS[self.bar.specialization]),
+            specialization: say(SPECIALIZATIONS[self.settings.specialization]),
             workspaces: say("ui.workspaces"),
             name,
             folder: folder.filter(|folder| !folder.is_empty()),
@@ -189,7 +182,8 @@ impl Curva {
         }
         let group = self.command_bar.group();
         let on_sheet = self.command_bar.on_sheet();
-        let tabs: Vec<ui_kit::Description> = command_bar::tab_groups(on_sheet)
+        let specialization = self.settings.specialization;
+        let tabs: Vec<ui_kit::Description> = command_bar::tab_groups(specialization, on_sheet)
             .map(|group| self.about(group.name))
             .collect();
         let mut clicked = ui
@@ -301,11 +295,14 @@ impl Curva {
         ui_kit::bar_menu(&button, |ui| {
             for (index, key) in SPECIALIZATIONS.iter().enumerate() {
                 let name = self.text.render(&Message::new(key));
-                if ui_kit::menu_choice(ui, index == self.bar.specialization, &name).clicked() {
-                    if index != self.bar.specialization {
-                        self.bar.specialization_changed_at = ui.input(|input| input.time);
+                if ui_kit::menu_choice(ui, index == self.settings.specialization, &name).clicked() {
+                    if index != self.settings.specialization {
+                        let now = ui.input(|input| input.time);
+                        self.bar.specialization_changed_at = now;
+                        self.command_bar.enter(index, now);
+                        self.settings.specialization = index;
+                        self.save_settings();
                     }
-                    self.bar.specialization = index;
                     ui.close();
                 }
             }

@@ -7,11 +7,13 @@
 use crate::*;
 use curva_commands::commands::tabs;
 
+mod architecture;
 mod carry;
 mod choices;
 mod fit;
 mod sheet;
 
+pub(crate) use architecture::{ARCHITECTURE_GROUPS, ARCHITECTURE_TAB};
 pub use choices::BarChoices;
 pub(crate) use choices::BarGroup;
 pub(crate) use sheet::Sheet;
@@ -25,6 +27,7 @@ pub(crate) struct TabGroup {
 }
 
 /// A group of commands on the bar.
+#[derive(Clone, Copy)]
 pub(crate) struct CommandTab {
     /// Its name's key in the translation file.
     pub(crate) name: &'static str,
@@ -38,7 +41,24 @@ pub(crate) struct CommandTab {
     pub(crate) lines_before: &'static [&'static str],
 }
 
-/// The command bar (owner, 22 November 2026): NURBS, Polygon, then the tabs every kind of
+/// The tabs of the specialization at `index` of [`top_bar::SPECIALIZATIONS`]; none for those
+/// that have no commands yet.
+const fn own_groups(index: usize) -> &'static [TabGroup] {
+    match index {
+        0 => TAB_GROUPS,
+        1 => ARCHITECTURE_GROUPS,
+        _ => &[],
+    }
+}
+
+/// Every group of commands there is, once: Freeform's, then the ones only Architecture has.
+pub(crate) fn every_tab() -> impl Iterator<Item = &'static CommandTab> {
+    let freeform = || TAB_GROUPS.iter().flat_map(|group| group.tabs);
+    let others = ARCHITECTURE_GROUPS.iter().flat_map(|group| group.tabs);
+    freeform().chain(others.filter(move |tab| freeform().all(|known| known.name != tab.name)))
+}
+
+/// Freeform's tabs (owner, 22 November 2026): NURBS, Polygon, then the tabs every kind of
 /// geometry shares, in Modify and Publisher.
 pub(crate) const TAB_GROUPS: &[TabGroup] = &[
     TabGroup {
@@ -190,12 +210,12 @@ pub(crate) static SHEET_GROUP: TabGroup = TabGroup {
     ],
 };
 
-/// The tab that gives way to Sheet: Polygon, as nothing on paper is a mesh.
+/// The tab that gives way to Sheet: Polygon, or Architecture, as neither is drawn on paper.
 const GIVES_WAY: usize = 1;
 
-/// The tabs of the top row, in order, with a sheet open or not.
-pub(crate) fn tab_groups(on_sheet: bool) -> impl Iterator<Item = &'static TabGroup> {
-    TAB_GROUPS
+/// The tabs of the top row for the specialization at `index`, in order, with a sheet open or not.
+pub(crate) fn tab_groups(index: usize, on_sheet: bool) -> impl Iterator<Item = &'static TabGroup> {
+    own_groups(index)
         .iter()
         .enumerate()
         .map(move |(index, group)| match index {
@@ -210,7 +230,7 @@ pub(crate) const TRANSFORM: &[&str] = &["Move", "Copy", "Rotate", "Scale", "Trim
 /// What the command bar shows.
 #[derive(Default)]
 pub(crate) struct CommandBar {
-    /// The group chosen, as an index into [`TAB_GROUPS`].
+    /// The group chosen, as an index into the specialization's tabs.
     group: usize,
     /// With a sheet open, the group that was chosen before, which comes back when it is left.
     before_sheet: Option<usize>,
@@ -238,7 +258,7 @@ struct Pressed {
 }
 
 impl CommandBar {
-    /// The group chosen, as an index into [`TAB_GROUPS`].
+    /// The group chosen, as an index into the specialization's tabs.
     pub(crate) fn group(&self) -> usize {
         self.group
     }
@@ -246,13 +266,6 @@ impl CommandBar {
     /// Whether the Sheet tab stands in the row.
     pub(crate) fn on_sheet(&self) -> bool {
         self.before_sheet.is_some()
-    }
-
-    /// The group chosen.
-    fn showing(&self) -> &'static TabGroup {
-        tab_groups(self.on_sheet())
-            .nth(self.group)
-            .unwrap_or(&TAB_GROUPS[0])
     }
 
     /// Brings the Sheet tab, chosen, when a sheet is opened, and the tab that was chosen before
@@ -280,14 +293,29 @@ impl CommandBar {
             self.group_changed_at = now;
         }
     }
+
+    /// Goes to the tab the specialization at `index` opens with.
+    pub(crate) fn enter(&mut self, index: usize, now: f64) {
+        let opens = if index == 1 { ARCHITECTURE_TAB } else { 0 };
+        // On a sheet its own tab stays; the specialization's comes when the sheet is left.
+        self.group = match &mut self.before_sheet {
+            Some(before) => {
+                *before = opens;
+                GIVES_WAY
+            }
+            None => opens,
+        };
+        self.group_changed_at = now;
+        self.sheet = Sheet::default();
+    }
 }
 
 impl Curva {
     /// The bar: the groups of the tab chosen in the top row, as many of their commands as fit,
     /// then Transform at the right. The groups fade in when the tab changes.
     pub(crate) fn command_tabs(&mut self, ui: &mut egui::Ui) {
-        // Only Freeform has commands yet; the other specializations say when they come.
-        if self.bar.specialization != 0 {
+        // The specializations without commands yet say when they come.
+        if self.tab_group().is_none() {
             ui.label(self.text.render(&Message::new("ui.specialization.later")));
             self.command_bar.grip = Some(ui.max_rect().x_range());
             return;
@@ -326,6 +354,12 @@ impl Curva {
         self.command_sheet(ui.ctx(), bar);
     }
 
+    /// The tab chosen in the top row; none while the specialization has no commands yet.
+    pub(crate) fn tab_group(&self) -> Option<&'static TabGroup> {
+        let bar = &self.command_bar;
+        tab_groups(self.settings.specialization, bar.on_sheet()).nth(bar.group)
+    }
+
     /// Transform, against the right end of `row`. Returns where it starts.
     fn transform_group(&self, ui: &egui::Ui, row: egui::Rect, pressed: &mut Pressed) -> f32 {
         let names = self.settings.bar.shown(BarGroup::Transform);
@@ -355,7 +389,7 @@ impl Curva {
 
     /// The groups of the tab, from the left of `row`. Returns where they end.
     fn tab_groups(&self, ui: &egui::Ui, row: egui::Rect, pressed: &mut Pressed) -> f32 {
-        let tabs = self.command_bar.showing().tabs;
+        let tabs = self.tab_group().map_or(&[][..], |group| group.tabs);
         let shown: Vec<Vec<&'static str>> = tabs
             .iter()
             .map(|tab| self.settings.bar.shown(BarGroup::Tab(tab)))
@@ -369,11 +403,19 @@ impl Curva {
                     .collect()
             })
             .collect();
-        let fit = fit::fitting(row.width(), &widths, !self.settings.bar.no_names);
+        let titles: Vec<f32> = tabs
+            .iter()
+            .map(|tab| self.text.render(&Message::new(tab.name)))
+            .map(|name| ui_kit::text_width(ui, &name, &ui_kit::caption_font()))
+            .collect();
+        let room = row.width() - fit::room_for_names(&titles, &widths);
+        let fit = fit::fitting(room, &widths, !self.settings.bar.no_names);
         let mut left = row.min.x;
         for (index, tab) in tabs.iter().enumerate() {
             let count = fit.counts[index];
-            let at = (left, row.min.y, ui_kit::BAR_BUTTON_HEIGHT);
+            // A name wider than its buttons has them over its middle.
+            let past = fit::past_buttons(titles[index], &widths[index], count, fit.names) / 2.0;
+            let at = (left + past, row.min.y, ui_kit::BAR_BUTTON_HEIGHT);
             let place = fit::place(at, &widths[index][..count], fit.names, true);
             let names = &shown[index][..count];
             self.bar_group(ui, (BarGroup::Tab(tab), names, fit.names), &place, pressed);
@@ -386,7 +428,7 @@ impl Curva {
                     pressed.dots = Some(index);
                 }
             }
-            left = place.span.max + ui_kit::DIVIDER_ROOM;
+            left = place.span.max + past + ui_kit::DIVIDER_ROOM;
             pressed.standing.push(carry::Standing {
                 group: BarGroup::Tab(tab),
                 place,
@@ -439,11 +481,6 @@ impl Curva {
 mod tests {
     use super::*;
 
-    fn every_tab() -> impl Iterator<Item = &'static CommandTab> {
-        let groups = TAB_GROUPS.iter().chain([&SHEET_GROUP]);
-        groups.flat_map(|group| group.tabs)
-    }
-
     #[test]
     fn a_sheet_brings_its_tab_and_leaving_it_the_one_before() {
         let mut bar = CommandBar::default();
@@ -451,14 +488,18 @@ mod tests {
         bar.follow_sheet(false, 1.0);
         assert_eq!((bar.group(), bar.on_sheet()), (2, false));
         bar.follow_sheet(true, 1.0);
-        assert_eq!(bar.showing().tabs[0].name, "ui.tab.sheet");
+        for index in [0, 1] {
+            let shown = tab_groups(index, bar.on_sheet()).nth(bar.group()).unwrap();
+            assert_eq!(shown.tabs[0].name, "ui.tab.sheet");
+        }
+        assert_eq!(tab_groups(2, true).count(), 0, "Urban has none yet");
         // Another tab chosen on the sheet stays while it is open.
         bar.choose_group(3, 2.0);
         bar.follow_sheet(true, 2.0);
         assert_eq!(bar.group(), 3);
         bar.follow_sheet(false, 3.0);
         assert_eq!((bar.group(), bar.on_sheet()), (2, false));
-        let names: Vec<&str> = tab_groups(true).map(|group| group.name).collect();
+        let names: Vec<&str> = tab_groups(0, true).map(|group| group.name).collect();
         assert_eq!(names.len(), TAB_GROUPS.len(), "the row keeps its places");
     }
 
@@ -493,6 +534,19 @@ mod tests {
                 assert_eq!(found, Some(*name), "{name} in {tab}");
             }
         }
+    }
+
+    #[test]
+    fn architecture_opens_with_its_own_tab_and_shares_the_others() {
+        let own = &ARCHITECTURE_GROUPS[ARCHITECTURE_TAB];
+        assert_eq!(own.name, "ui.tab_group.architecture");
+        assert!(own.tabs[0].first.contains(&"Wall"));
+        let mut names: Vec<&str> = every_tab().map(|tab| tab.name).collect();
+        let count = names.len();
+        names.sort_unstable();
+        names.dedup();
+        assert_eq!(names.len(), count, "each group once");
+        assert!(names.contains(&"ui.tab.walls") && names.contains(&"ui.tab.mesh"));
     }
 
     /// Every group starts at a button its tab has, and not at the first, so no line is lost to a

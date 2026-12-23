@@ -7,16 +7,13 @@ pub mod format;
 mod svg;
 pub use svg::write_svg;
 
-use curva_document::drawing::{Colour, Mark, Page};
+use curva_document::drawing::{Colour, Mark, POINTS_PER_MM, Page, pdf_point};
 use krilla::Document;
 use krilla::color::rgb;
 use krilla::geom::{Path, PathBuilder};
 use krilla::num::NormalizedF32;
 use krilla::page::PageSettings;
 use krilla::paint::{Fill, FillRule, LineCap, LineJoin, Stroke, StrokeDash};
-
-/// PDF points in a millimetre.
-const POINTS_PER_MM: f64 = 72.0 / 25.4;
 
 /// The width a hairline prints at, in points: the thinnest line printers draw reliably.
 const HAIRLINE: f32 = 0.25;
@@ -29,10 +26,8 @@ fn paint(colour: Colour) -> krilla::paint::Paint {
 /// A path through points in millimetres on a page `height` millimetres tall.
 fn path(contours: &[(&[[f64; 2]], bool)], height: f64) -> Option<Path> {
     let at = |p: [f64; 2]| {
-        (
-            (p[0] * POINTS_PER_MM) as f32,
-            ((height - p[1]) * POINTS_PER_MM) as f32,
-        )
+        let [x, y] = pdf_point(p, height);
+        (x, y)
     };
     let mut builder = PathBuilder::new();
     for (points, closed) in contours {

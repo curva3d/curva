@@ -86,6 +86,7 @@ impl Curva {
             history::SWEEP2 => "ui.maker.sweep2",
             history::PLANAR => "ui.maker.planar",
             history::NETWORK => "ui.maker.network",
+            history::PATCH => "ui.maker.patch",
             other => return other.to_owned(),
         };
         self.text.render(&Message::new(key))

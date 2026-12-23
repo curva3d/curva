@@ -1,7 +1,7 @@
 //! Which commands stand on the bar: the ones Curva starts with, or those the user has chosen for a
 //! group. The choices are kept with the settings, a list for each group that was changed.
 
-use super::{CommandTab, SHEET_GROUP, TAB_GROUPS, TRANSFORM};
+use super::{CommandTab, SHEET_GROUP, TRANSFORM, every_tab};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -63,11 +63,9 @@ impl BarChoices {
 
     /// The group `command`, one of `tab`'s, stands in: its own tab's, Transform or another tab's.
     pub(crate) fn group_of(&self, tab: &'static CommandTab, command: &str) -> Option<BarGroup> {
-        let groups = TAB_GROUPS.iter().chain([&SHEET_GROUP]);
-        let others = groups.flat_map(|group| group.tabs);
         [BarGroup::Tab(tab), BarGroup::Transform]
             .into_iter()
-            .chain(others.map(BarGroup::Tab))
+            .chain(every_tab().chain(SHEET_GROUP.tabs).map(BarGroup::Tab))
             .find(|group| self.has(*group, command))
     }
 
@@ -125,6 +123,7 @@ impl BarChoices {
 
 #[cfg(test)]
 mod tests {
+    use super::super::TAB_GROUPS;
     use super::*;
 
     #[test]

@@ -61,6 +61,8 @@ pub(crate) const UNDERLINE: f32 = 2.0;
 /// The least height of a row in a group of settings, and room at both its ends.
 pub(crate) const SETTING_ROW: f32 = 32.0;
 pub(crate) const SETTING_PAD: f32 = 12.0;
+/// The field of a project's detail, such as its name.
+pub(crate) const PROJECT_FIELD: f32 = 240.0;
 /// How wide the names of the pages are down the left of Settings, and the narrowest panel that has
 /// them there rather than above.
 pub(crate) const SIDE_NAMES: f32 = 150.0;

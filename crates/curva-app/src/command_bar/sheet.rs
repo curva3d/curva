@@ -3,7 +3,7 @@
 //! when a command starts; the pin keeps it open (`docs/specs/ui-frame.md`, step 4).
 
 use super::carry::Carried;
-use super::{BarGroup, CommandTab, TAB_GROUPS};
+use super::{BarGroup, CommandTab, every_tab};
 use crate::*;
 
 /// Whether the sheet is open, and what is typed in it.
@@ -151,7 +151,9 @@ impl Curva {
     /// The search, the tab's name with how many commands it has, the pin and the cross.
     fn sheet_head(&self, ui: &mut egui::Ui, sheet: &mut Sheet, answer: &mut Answer) {
         let say = |key: &'static str| self.text.render(&Message::new(key));
-        let group = self.command_bar.showing();
+        let Some(group) = self.tab_group() else {
+            return;
+        };
         let count: usize = group.tabs.iter().map(|tab| tab.commands.len()).sum();
         ui.horizontal(|ui| {
             ui.add(
@@ -181,10 +183,9 @@ impl Curva {
         let typed = sheet.typed.trim().to_owned();
         let room = ui.available_height() - ui_kit::ROW - 2.0 * ui_kit::ROW_GAP;
         ui_kit::scroll_list(ui, room, |ui| {
-            let tabs: Vec<&'static CommandTab> = if typed.is_empty() {
-                self.command_bar.showing().tabs.iter().collect()
-            } else {
-                TAB_GROUPS.iter().flat_map(|group| group.tabs).collect()
+            let tabs: Vec<&'static CommandTab> = match self.tab_group() {
+                Some(group) if typed.is_empty() => group.tabs.iter().collect(),
+                _ => every_tab().collect(),
             };
             let mut any = false;
             for (index, tab) in tabs.into_iter().enumerate() {
@@ -276,11 +277,12 @@ impl Curva {
 
 #[cfg(test)]
 mod tests {
+    use super::super::TAB_GROUPS;
     use super::*;
 
     #[test]
     fn the_sheet_holds_every_command_of_its_tabs_once() {
-        for tab in TAB_GROUPS.iter().flat_map(|group| group.tabs) {
+        for tab in every_tab() {
             for columns in 1..=4 {
                 let rows = rows(tab, columns);
                 assert!(
