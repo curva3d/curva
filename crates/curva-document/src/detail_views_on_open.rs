@@ -11,6 +11,7 @@ const FOLDER: &str = "Details";
 /// The view a detail's own camera makes: the same camera, scale, display, hidden layers and lock.
 fn view_of(name: &str, folder: &str, detail: &Detail) -> SavedView {
     SavedView {
+        shadows: None,
         id: 0,
         name: name.to_owned(),
         kind: detail.projection.clone(),

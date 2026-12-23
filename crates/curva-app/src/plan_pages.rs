@@ -13,7 +13,7 @@ use curva_document::style::ViewStyle;
 use curva_viewport::page_hatch::MODEL_VIEW_DENOMINATOR;
 use curva_viewport::plan_pick::PlanIndex;
 use curva_viewport::print::{
-    CutStyle, PlanKeeper, PrintColour, plan_keeper, plan_overhead, plan_page,
+    CutStyle, PlanKeeper, PrintColour, ShadowKeeper, ShadowLook, plan_keeper, plan_overhead, plan_page, plan_shadows,
 };
 use curva_viewport::{MeshVertex, StandardView, Vertex, plan_screen};
 use std::sync::mpsc::{self, Receiver, TryRecvError};
@@ -92,13 +92,28 @@ impl PlanPages {
     }
 }
 
+/// The keepers a page carries from build to build: the placed plans, and the shadows, one per object.
+pub(crate) struct Keepers {
+    plans: PlanKeeper,
+    shadows: ShadowKeeper,
+}
+
+impl Keepers {
+    fn new(state: &State) -> Self {
+        Self {
+            plans: plan_keeper(state),
+            shadows: ShadowKeeper::default(),
+        }
+    }
+}
+
 /// One viewport's page: the page it has, a rebuild in progress, and the keeper between builds. While
 /// a build runs, its keeper is with that build, and comes back to the slot when the build is used.
 #[derive(Default)]
 pub(crate) struct PageCache {
     built: Option<Built>,
     pending: Option<Receiver<Built>>,
-    keeper: Option<PlanKeeper>,
+    keeper: Option<Keepers>,
 }
 
 /// A page with the inputs it was built from. Objects are kept as the same `Arc`s, so an object that
@@ -114,7 +129,7 @@ struct Built {
     /// What picking reads on the page: its marks, in millimetres, by the object each came from.
     index: Arc<PlanIndex>,
     /// The keeper the page was built with, until it is taken back into its slot.
-    keeper: Option<PlanKeeper>,
+    keeper: Option<Keepers>,
 }
 
 impl Built {
@@ -127,13 +142,24 @@ impl Built {
         hidden: Vec<u64>,
         cut: f64,
         style: ViewStyle,
-        keeper: Option<PlanKeeper>,
+        keeper: Option<Keepers>,
     ) -> Self {
-        let mut keeper = keeper.unwrap_or_else(|| plan_keeper(&state));
+        let mut kept = keeper.unwrap_or_else(|| Keepers::new(&state));
         let unit_mm = state.unit.millimetres();
         let project = |point: Point| Some([point[0] * unit_mm, point[1] * unit_mm]);
-        let mut marks = plan_page(
-            &mut keeper,
+        // The shadows go first, so the lines lie over them (spec §11). Off unless the style shows them.
+        // They fall on the current level's floor, and only what lies below the cut casts (§11).
+        let look = ShadowLook {
+            shadows: &style.shadows,
+            sun: &style.sun,
+            floor: state.levels.current().map_or(0.0, |level| level.elevation),
+            cut,
+            colour_mode: PrintColour::Display,
+            scale: unit_mm,
+        };
+        let mut marks = plan_shadows(&mut kept.shadows, &state, &hidden, &look, &project);
+        marks.extend(plan_page(
+            &mut kept.plans,
             &state,
             cut,
             &hidden,
@@ -142,7 +168,7 @@ impl Built {
             MODEL_VIEW_DENOMINATOR,
             PrintColour::Display,
             Some(CutStyle::of_view(&style)),
-        );
+        ));
         // What lies above the cut, within the level (overhead lines, spec §3 and VisualARQ's
         // "projection with overhead"): up to the level above, or without limit on the top level.
         let top = state
@@ -173,7 +199,7 @@ impl Built {
             lines: Arc::new(lines),
             faces: Arc::new(faces),
             index: Arc::new(index),
-            keeper: Some(keeper),
+            keeper: Some(kept),
         }
     }
 
@@ -324,7 +350,7 @@ fn spawn(
     hidden: Vec<u64>,
     cut: f64,
     style: ViewStyle,
-    keeper: Option<PlanKeeper>,
+    keeper: Option<Keepers>,
 ) -> Receiver<Built> {
     let (sender, receiver) = mpsc::channel();
     std::thread::spawn(move || {
@@ -352,7 +378,22 @@ impl Curva {
         let state = self.doc.state();
         // The cut is the level's elevation plus the plan height of the pane's style, or of the
         // standard style when the pane has none; a model without a level cuts from height zero.
-        let style = crate::styles::style_of(&self.doc, &self.panes[pane]).into_owned();
+        let mut style = crate::styles::style_of(&self.doc, &self.panes[pane]).into_owned();
+        // The view's own sun wins over the style's (spec views-and-styles §1.5).
+        let view = self.panes[pane]
+            .named
+            .as_deref()
+            .and_then(|name| self.doc.saved_view(name));
+        // The view's own switch for shadows wins too: on, off, or as the style says (spec §11).
+        if let Some(shown) = view.and_then(|view| view.shadows) {
+            style.shadows.shown = shown;
+        }
+        if let Some([compass, height]) = view.and_then(|view| view.sun) {
+            style.sun = curva_document::style::Sun {
+                compass: compass as f32,
+                height: height as f32,
+            };
+        }
         let unit_mm = state.unit.millimetres();
         let cut = plan_screen::pane_plan_cut(
             state.levels.current(),
@@ -598,7 +639,7 @@ mod tests {
 
     /// The page the keeper gives is the page a build from scratch gives, line for line and face for
     /// face, so a move, a delete and an undo leave no stale piece behind (live-plans spec §5).
-    fn same_as_from_scratch(state: &State, identity: u64, keeper: &mut Option<PlanKeeper>) {
+    fn same_as_from_scratch(state: &State, identity: u64, keeper: &mut Option<Keepers>) {
         let style = ViewStyle::default();
         let built = Built::build(
             state.clone(),

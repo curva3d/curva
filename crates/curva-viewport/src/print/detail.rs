@@ -24,7 +24,9 @@ mod overhead;
 mod plans;
 pub use overhead::plan_overhead;
 use plans::plan_marks;
-pub use plans::{CutStyle, PlanKeeper, plan_keeper, plan_page};
+pub use plans::{
+    CutStyle, PlanKeeper, ShadowKeeper, ShadowLook, plan_keeper, plan_page, plan_shadows,
+};
 
 /// An object and its layer, which the lines it prints come from.
 type Source<'a> = (&'a Object, Option<&'a Layer>);
@@ -500,6 +502,7 @@ fn fill_marks(
                     contours: contours.clone(),
                     colour: colour_mode.ink(*colour),
                     source: Some(section.object),
+                    rule: curva_document::drawing::FillRule::EvenOdd,
                 });
             }
         }

@@ -5,6 +5,138 @@
 use super::*;
 use curva_document::style::CutFill;
 
+use crate::shadow::{solid_shadow_rings, sun_travel};
+
+/// The crisp shadows a plan keeps from one build to the next, one per object (spec §11). An object's
+/// shadow is made again only when its mesh, the floor, the cut, the sun, the colour or the scale
+/// changes. Kept apart from the placed plans, so those keep their own type.
+#[derive(Default)]
+pub struct ShadowKeeper {
+    kept: std::collections::HashMap<u64, (u64, Mark)>,
+}
+
+/// What the shadows are cast with: the style's shadows and sun, the floor and cut heights, the colour
+/// mode, and paper per model unit (`scale`, which the projection uses).
+pub struct ShadowLook<'a> {
+    pub shadows: &'a curva_document::style::Shadows,
+    pub sun: &'a curva_document::style::Sun,
+    pub floor: f64,
+    pub cut: f64,
+    pub colour_mode: PrintColour,
+    pub scale: f64,
+}
+
+/// The crisp shadows of a plan's solids (spec §11): each solid's triangles below the cut are cast along
+/// the sun onto the floor, as one non-zero fill per solid. The marks come first, so the lines lie over
+/// them. Empty, and the keeper untouched, when the look does not show shadows.
+#[must_use]
+pub fn plan_shadows(
+    keeper: &mut ShadowKeeper,
+    state: &State,
+    hidden_layers: &[u64],
+    look: &ShadowLook<'_>,
+    project: &dyn Fn(Point) -> Option<[f64; 2]>,
+) -> Vec<Mark> {
+    if !look.shadows.shown {
+        return Vec::new();
+    }
+    let mut marks = Vec::new();
+    let mut live = std::collections::HashSet::new();
+    for object in state.objects.iter().filter(|o| o.space.is_none()) {
+        if prints(state, object, hidden_layers).is_none() {
+            continue;
+        }
+        live.insert(object.id);
+        marks.extend(object_shadow(keeper, object, look, project));
+    }
+    keeper.kept.retain(|id, _| live.contains(id));
+    marks
+}
+
+/// One object's shadow: the kept one when its signature still matches, otherwise made afresh and kept.
+fn object_shadow(
+    keeper: &mut ShadowKeeper,
+    object: &Object,
+    look: &ShadowLook<'_>,
+    project: &dyn Fn(Point) -> Option<[f64; 2]>,
+) -> Option<Mark> {
+    let Shape::Body(body) = &object.shape else {
+        return None;
+    };
+    let mesh = body.mesh().ok()?;
+    let tris: Vec<[Point; 3]> = mesh
+        .triangles
+        .iter()
+        .map(|t| t.map(|i| mesh.positions[i as usize]))
+        .collect();
+    let signature = look_signature(&tris, look);
+    if let Some((_, mark)) = keeper
+        .kept
+        .get(&object.id)
+        .filter(|(kept, _)| *kept == signature)
+    {
+        return Some(mark.clone());
+    }
+    let mark = make_shadow(object, &tris, look, project);
+    match &mark {
+        Some(made) => {
+            keeper.kept.insert(object.id, (signature, made.clone()));
+        }
+        None => {
+            keeper.kept.remove(&object.id);
+        }
+    }
+    mark
+}
+
+/// The shadow fill of one solid, from its triangles, or `None` when nothing is cast.
+fn make_shadow(
+    object: &Object,
+    tris: &[[Point; 3]],
+    look: &ShadowLook<'_>,
+    project: &dyn Fn(Point) -> Option<[f64; 2]>,
+) -> Option<Mark> {
+    let travel = sun_travel(f64::from(look.sun.compass), f64::from(look.sun.height));
+    let contours: Vec<Vec<[f64; 2]>> = solid_shadow_rings(tris, travel, look.floor, look.cut)
+        .into_iter()
+        .filter_map(|ring| {
+            ring.iter()
+                .map(|p| project([p[0], p[1], look.floor]))
+                .collect::<Option<Vec<[f64; 2]>>>()
+        })
+        .collect();
+    if contours.is_empty() {
+        return None;
+    }
+    Some(Mark::Fill {
+        contours,
+        colour: look.colour_mode.ink(look.shadows.colour.to_f32()),
+        source: Some(object.id),
+        rule: curva_document::drawing::FillRule::NonZero,
+    })
+}
+
+/// A hash of everything a shadow depends on: the solid's corners, the floor, the cut, the sun, the
+/// colour and the scale. Equal signatures give the same shadow.
+fn look_signature(tris: &[[Point; 3]], look: &ShadowLook<'_>) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    for corner in tris.iter().flatten() {
+        for value in corner {
+            value.to_bits().hash(&mut hasher);
+        }
+    }
+    for value in [look.floor, look.cut, look.scale] {
+        value.to_bits().hash(&mut hasher);
+    }
+    for value in [look.sun.compass, look.sun.height] {
+        value.to_bits().hash(&mut hasher);
+    }
+    look.shadows.colour.0.hash(&mut hasher);
+    std::mem::discriminant(&look.colour_mode).hash(&mut hasher);
+    hasher.finish()
+}
+
 /// Whether a plan's sheet is placed through the shape store (`plan::placed_sheet_kept`) rather than
 /// the full run (`plan::placed_sheet`). Off until the store has been in use for a while; a code
 /// switch, not a setting.
@@ -458,5 +590,99 @@ mod beyond_tests {
     #[test]
     fn beyond_depth_leaves_out_parts_lower_than_it() {
         assert!(marks_with(beyond(true, 0.01)) < marks_with(beyond(true, 1.0)));
+    }
+}
+
+#[cfg(test)]
+mod shadow_tests {
+    use super::*;
+    use curva_document::Document;
+    use curva_document::style::{ShadowEdge, Shadows, Sun};
+    use curva_kernel::Body;
+
+    fn shadows(shown: bool) -> Shadows {
+        Shadows {
+            shown,
+            edge: ShadowEdge::Crisp,
+            colour: curva_document::style::Colour([128, 128, 128]),
+            strength: 0.5,
+            softness: 0.0,
+            ground_only: false,
+        }
+    }
+
+    fn look<'a>(shadows: &'a Shadows, sun: &'a Sun) -> ShadowLook<'a> {
+        ShadowLook {
+            shadows,
+            sun,
+            floor: 0.0,
+            cut: 2000.0,
+            colour_mode: PrintColour::Display,
+            scale: 1.0,
+        }
+    }
+
+    /// A box under an overhead sun casts one shadow, a non-zero fill of its footprint, when the style
+    /// shows shadows; with them off it casts none.
+    #[test]
+    fn a_box_casts_one_non_zero_shadow_when_shadows_show() {
+        let mut doc = Document::default();
+        let block = doc.add_body(Body::cuboid([0.0; 3], [1000.0; 3]).unwrap());
+        let sun = Sun {
+            compass: 0.0,
+            height: 90.0,
+        };
+        let project = |p: Point| Some([p[0], p[1]]);
+        let (on, off) = (shadows(true), shadows(false));
+        let mut keeper = ShadowKeeper::default();
+        let shown = plan_shadows(&mut keeper, doc.state(), &[], &look(&on, &sun), &project);
+        assert_eq!(shown.len(), 1, "{shown:?}");
+        assert!(matches!(
+            shown[0],
+            Mark::Fill {
+                source: Some(s),
+                rule: curva_document::drawing::FillRule::NonZero,
+                ..
+            } if s == block
+        ));
+        assert!(
+            plan_shadows(&mut keeper, doc.state(), &[], &look(&off, &sun), &project).is_empty()
+        );
+    }
+
+    /// The keeper gives an object's shadow again while its signature holds, and makes a new one when the
+    /// sun moves.
+    #[test]
+    fn a_kept_shadow_is_given_again_until_the_sun_moves() {
+        let mut doc = Document::default();
+        doc.add_body(Body::cuboid([0.0; 3], [1000.0; 3]).unwrap());
+        let on = shadows(true);
+        let overhead = Sun {
+            compass: 0.0,
+            height: 90.0,
+        };
+        let project = |p: Point| Some([p[0], p[1]]);
+        let mut keeper = ShadowKeeper::default();
+        let first = plan_shadows(
+            &mut keeper,
+            doc.state(),
+            &[],
+            &look(&on, &overhead),
+            &project,
+        );
+        let again = plan_shadows(
+            &mut keeper,
+            doc.state(),
+            &[],
+            &look(&on, &overhead),
+            &project,
+        );
+        assert_eq!(first, again);
+        let low = Sun {
+            compass: 0.0,
+            height: 45.0,
+        };
+        let moved = plan_shadows(&mut keeper, doc.state(), &[], &look(&on, &low), &project);
+        assert_ne!(first, moved, "a moved sun makes a new shadow");
     }
 }

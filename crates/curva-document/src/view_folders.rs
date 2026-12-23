@@ -274,6 +274,7 @@ mod tests {
 
     fn view(name: &str, folder: Option<&str>) -> SavedView {
         SavedView {
+            shadows: None,
             id: 0,
             look: None,
             display: None,

@@ -46,6 +46,10 @@ pub struct SavedView {
     /// §1.5); `None` takes the sun of its style.
     #[serde(default)]
     pub sun: Option<[f64; 2]>,
+    /// Whether the view's shadows show: `Some(true)` on, `Some(false)` off, `None` as its style says
+    /// (spec `live-plans.md` §11). Left out of a file when `None`, so older files read as before.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shadows: Option<bool>,
     /// Whether the view is locked: orbiting, panning and zooming leave it as it is (spec §1.1).
     #[serde(default)]
     pub locked: bool,
@@ -280,6 +284,7 @@ mod tests {
 
     fn view(name: &str, distance: f64) -> SavedView {
         SavedView {
+            shadows: None,
             id: 0,
             look: None,
             display: None,
@@ -392,6 +397,7 @@ mod opened_tests {
 
     fn view(name: &str, kind: &str) -> SavedView {
         SavedView {
+            shadows: None,
             id: 0,
             look: None,
             display: None,

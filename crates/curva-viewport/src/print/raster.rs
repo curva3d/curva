@@ -1,5 +1,5 @@
 //! A page as a PNG picture, drawn without a window, so a printed sheet can be checked by eye from
-//! the command line and in the UI checks. Fills are even-odd, as the page says; lines keep their
+//! the command line and in the UI checks. Fills follow their rule, as the page says; lines keep their
 //! widths; dashes are drawn solid.
 
 use curva_document::drawing::{Mark, Page};
@@ -22,7 +22,10 @@ pub fn page_png(page: &Page, dpi: f64) -> Result<Vec<u8>, String> {
     for mark in &page.marks {
         match mark {
             Mark::Fill {
-                contours, colour, ..
+                contours,
+                colour,
+                rule,
+                ..
             } => {
                 let mut edges = Vec::new();
                 for contour in contours.iter().filter(|c| c.len() > 2) {
@@ -31,7 +34,7 @@ pub fn page_png(page: &Page, dpi: f64) -> Result<Vec<u8>, String> {
                         edges.push((points[i], points[(i + 1) % points.len()]));
                     }
                 }
-                fill(&mut pixels, wide, tall, &edges, *colour);
+                fill(&mut pixels, wide, tall, &edges, *colour, *rule);
             }
             Mark::Line {
                 points,
@@ -103,13 +106,15 @@ fn set(pixels: &mut [u8], width: usize, height: usize, x: i64, y: i64, colour: [
     }
 }
 
-/// Fills the even-odd area of `edges`, scanline by scanline through each row's middle.
+/// Fills the area of `edges` by `rule`, scanline by scanline through each row's middle: even-odd
+/// pairs the crossings, non-zero counts each crossing's direction and fills while the count is not zero.
 fn fill(
     pixels: &mut [u8],
     width: usize,
     height: usize,
     edges: &[([f64; 2], [f64; 2])],
     colour: [f32; 3],
+    rule: curva_document::drawing::FillRule,
 ) {
     let colour = rgb(colour);
     let low = edges
@@ -127,15 +132,39 @@ fn fill(
     let last = (high.ceil().max(0.0) as usize).min(height);
     for row in first..last {
         let y = row as f64 + 0.5;
-        let mut crossings: Vec<f64> = edges
+        let mut crossings: Vec<(f64, i32)> = edges
             .iter()
             .filter(|(a, b)| (a[1] <= y) != (b[1] <= y))
-            .map(|(a, b)| a[0] + (y - a[1]) / (b[1] - a[1]) * (b[0] - a[0]))
+            .map(|(a, b)| {
+                let x = a[0] + (y - a[1]) / (b[1] - a[1]) * (b[0] - a[0]);
+                (x, if b[1] > a[1] { 1 } else { -1 })
+            })
             .collect();
-        crossings.sort_by(f64::total_cmp);
-        for span in crossings.windows(2).step_by(2) {
-            let from = span[0].round().max(0.0) as i64;
-            let to = span[1].round().min(width as f64) as i64;
+        crossings.sort_by(|p, q| p.0.total_cmp(&q.0));
+        let mut spans: Vec<(f64, f64)> = Vec::new();
+        match rule {
+            curva_document::drawing::FillRule::EvenOdd => {
+                for pair in crossings.chunks_exact(2) {
+                    spans.push((pair[0].0, pair[1].0));
+                }
+            }
+            curva_document::drawing::FillRule::NonZero => {
+                let mut winding = 0;
+                let mut start = 0.0;
+                for &(x, direction) in &crossings {
+                    let was_inside = winding != 0;
+                    winding += direction;
+                    if !was_inside && winding != 0 {
+                        start = x;
+                    } else if was_inside && winding == 0 {
+                        spans.push((start, x));
+                    }
+                }
+            }
+        }
+        for (left, right) in spans {
+            let from = left.round().max(0.0) as i64;
+            let to = right.round().min(width as f64) as i64;
             for x in from..to {
                 set(pixels, width, height, x, row as i64, colour);
             }
@@ -226,6 +255,7 @@ mod tests {
                     contours: vec![vec![[10.0, 10.0], [30.0, 10.0], [30.0, 30.0], [10.0, 30.0]]],
                     colour: [0.0, 0.0, 1.0],
                     source: None,
+                    rule: curva_document::drawing::FillRule::EvenOdd,
                 },
                 Mark::Line {
                     points: vec![[0.0, 0.0], [50.0, 40.0]],

@@ -107,7 +107,10 @@ pub fn write_pdf(pages: &[Page]) -> Result<Vec<u8>, String> {
                     surface.draw_path(&line);
                 }
                 Mark::Fill {
-                    contours, colour, ..
+                    contours,
+                    colour,
+                    rule,
+                    ..
                 } => {
                     let outlines: Vec<(&[[f64; 2]], bool)> =
                         contours.iter().map(|c| (c.as_slice(), true)).collect();
@@ -118,7 +121,10 @@ pub fn write_pdf(pages: &[Page]) -> Result<Vec<u8>, String> {
                     surface.set_fill(Some(Fill {
                         paint: paint(*colour),
                         opacity: NormalizedF32::ONE,
-                        rule: FillRule::EvenOdd,
+                        rule: match rule {
+                            curva_document::drawing::FillRule::EvenOdd => FillRule::EvenOdd,
+                            curva_document::drawing::FillRule::NonZero => FillRule::NonZero,
+                        },
                     }));
                     surface.draw_path(&shape);
                 }
@@ -154,6 +160,7 @@ mod tests {
                     ],
                     colour: [1.0, 0.0, 0.0],
                     source: None,
+                    rule: curva_document::drawing::FillRule::EvenOdd,
                 },
             ],
         }

@@ -396,6 +396,7 @@ mod tests {
             contours,
             colour: [0.0; 3],
             source: Some(source),
+            rule: curva_document::drawing::FillRule::EvenOdd,
         }
     }
 

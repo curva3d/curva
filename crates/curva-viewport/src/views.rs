@@ -227,6 +227,7 @@ mod tests {
         let saved = camera.saved("Long".into(), StandardView::Perspective);
         assert_eq!(Camera::from_saved(&saved).lens_length(), 100.0);
         let older = curva_document::SavedView {
+            shadows: None,
             id: 0,
             look: None,
             display: None,

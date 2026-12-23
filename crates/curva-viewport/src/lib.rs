@@ -30,6 +30,7 @@ pub mod plan_pick;
 pub mod plan_screen;
 pub mod print;
 pub mod scene_numbers;
+mod shadow;
 #[cfg(test)]
 mod shared_device;
 mod simplify;
