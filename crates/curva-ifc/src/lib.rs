@@ -14,6 +14,7 @@ mod layers;
 mod member;
 mod profile;
 mod psets;
+mod roof;
 mod slab;
 mod solid;
 mod step;
@@ -21,6 +22,7 @@ mod storeys;
 mod window;
 
 pub use member::{Member, MemberKind, Quantities, Section};
+pub use roof::Roof;
 pub use slab::Slab;
 pub use solid::solids_view;
 pub use storeys::Storey;
@@ -186,12 +188,13 @@ pub fn storeys_view_with_slabs(
 /// As [`storeys_view_with_slabs`], with the columns and beams on each storey: `members[n]` are those
 /// of `storeys[n]`, placed in its frame.
 #[must_use]
-pub fn storeys_view_with_members(
+pub fn storeys_view_with_roofs(
     name: &str,
     time_stamp: &str,
     storeys: &[Storey<'_>],
     slabs: &[Vec<Slab>],
     members: &[Vec<Member>],
+    roofs: &[Vec<Roof>],
 ) -> String {
     let mut w = Writer::default();
     let mut ids = Ids::default();
@@ -234,9 +237,25 @@ pub fn storeys_view_with_members(
             contexts,
             placement,
         ));
+        let on_roofs = roofs.get(n).map_or(&[][..], Vec::as_slice);
+        contained.extend(roof::write_roofs(
+            &mut w, &mut ids, on_roofs, contexts, placement,
+        ));
         relate_contained(&mut w, &mut ids, id, &contained);
     }
     w.file(&header(time_stamp))
+}
+
+/// The storeys' walls, slabs and members as an IFC file, without roofs.
+pub fn storeys_view_with_members(
+    name: &str,
+    time_stamp: &str,
+    storeys: &[Storey<'_>],
+    slabs: &[Vec<Slab>],
+    members: &[Vec<Member>],
+) -> String {
+    let roofs = vec![Vec::new(); storeys.len()];
+    storeys_view_with_roofs(name, time_stamp, storeys, slabs, members, &roofs)
 }
 
 /// The types written so far, shared by every storey.
