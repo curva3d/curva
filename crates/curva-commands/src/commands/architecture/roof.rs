@@ -21,6 +21,7 @@ const SLOPE: &str = "Slope";
 const STYLE: &str = "Style";
 const CURVES: &str = "Curves";
 const THREE_POINT: &str = "3Point";
+const TWO_CORNERS: &str = "Corners";
 const HEIGHT: &str = "Height";
 const OVERHANG: &str = "Overhang";
 const ALIGNMENT: &str = "Alignment";
@@ -55,6 +56,18 @@ fn style_names(doc: &Document) -> Vec<String> {
         names.insert(0, roofs::DEFAULT_STYLE.to_owned());
     }
     names
+}
+
+/// The four corners of a rectangle on the plan, from two opposite corners, in order around it.
+/// Empty while there are fewer than two, or when the two are in line.
+fn two_corners(points: &[Point]) -> Vec<Point> {
+    let [a, b, ..] = points else {
+        return Vec::new();
+    };
+    if a[0] == b[0] || a[1] == b[1] {
+        return Vec::new();
+    }
+    vec![*a, [b[0], a[1], a[2]], *b, [a[0], b[1], a[2]]]
 }
 
 /// The four corners of a roof drawn by three points: the start and end of one edge, then the third
@@ -98,6 +111,7 @@ impl Recipe for Roof {
         OptionDef::name(RIDGE, "Auto"),
         OptionDef::mode(CURVES),
         OptionDef::mode(THREE_POINT),
+        OptionDef::mode(TWO_CORNERS),
         OptionDef::undo(),
     ];
 
@@ -141,6 +155,13 @@ impl Recipe for Roof {
             }
             return steps;
         }
+        if cx.mode == Some(TWO_CORNERS) {
+            // Two opposite corners of the rectangle, on the plan.
+            return vec![
+                StepDef::point("prompt.roof.corner.first"),
+                StepDef::point("prompt.roof.corner.other"),
+            ];
+        }
         if cx.mode == Some(THREE_POINT) {
             // The start and end of one edge, then how far the roof reaches from it.
             return vec![
@@ -162,6 +183,7 @@ impl Recipe for Roof {
                 LOAD_BEARING,
                 RIDGE,
                 THREE_POINT,
+                TWO_CORNERS,
                 CURVES,
             ]
         } else {
@@ -188,7 +210,9 @@ impl Recipe for Roof {
         let floors = if cx.mode == Some(CURVES) {
             picked(cx, "error.roof.closed")?
         } else {
-            let points = if cx.mode == Some(THREE_POINT) {
+            let points = if cx.mode == Some(TWO_CORNERS) {
+                two_corners(&run_points(cx))
+            } else if cx.mode == Some(THREE_POINT) {
                 three_point_corners(&run_points(cx))
             } else {
                 run_points(cx)
@@ -694,5 +718,30 @@ mod tests {
         assert_eq!(made.len(), 2);
         assert_eq!(made[0].values["slope"].as_f64(), Some(20.0));
         assert_eq!(made[1].values["slope"].as_f64(), Some(20.0), "remembered");
+    }
+}
+
+#[cfg(test)]
+mod two_corner_tests {
+    use super::two_corners;
+
+    #[test]
+    fn two_opposite_corners_make_the_four_corners_of_their_rectangle() {
+        let corners = two_corners(&[[0.0, 0.0, 0.0], [6000.0, 4000.0, 0.0]]);
+        assert_eq!(
+            corners,
+            vec![
+                [0.0, 0.0, 0.0],
+                [6000.0, 0.0, 0.0],
+                [6000.0, 4000.0, 0.0],
+                [0.0, 4000.0, 0.0],
+            ]
+        );
+    }
+
+    #[test]
+    fn corners_in_line_or_one_corner_make_no_roof() {
+        assert!(two_corners(&[[0.0, 0.0, 0.0], [6000.0, 0.0, 0.0]]).is_empty());
+        assert!(two_corners(&[[0.0, 0.0, 0.0]]).is_empty());
     }
 }
