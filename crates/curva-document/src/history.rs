@@ -256,14 +256,6 @@ impl Recipe {
         }
     }
 
-    /// The same record with its options replaced by `options` (as data), for the same maker.
-    pub(crate) fn with_options(&self, options: serde_json::Value) -> Self {
-        Self {
-            options,
-            ..self.clone()
-        }
-    }
-
     /// Whether it can be made from `source`'s kind of shape: a curve for a mirror, offset or
     /// loft, a surface or solid for a mesh.
     fn takes(&self, source: &Shape) -> bool {

@@ -27,7 +27,15 @@ impl Recipe {
         }
         let mut options: ExtrudeOptions = self.options_as()?;
         options.distance = distance;
-        Some(self.with_options(serde_json::to_value(options).ok()?))
+        self.with_options(serde_json::to_value(options).ok()?)
+    }
+
+    /// The same record with its options replaced by `options` (as data), for the same maker.
+    /// Goes through the record's own serialised form, so this file needs no access to its fields.
+    fn with_options(&self, options: serde_json::Value) -> Option<Self> {
+        let mut value = serde_json::to_value(self).ok()?;
+        value["options"] = options;
+        serde_json::from_value(value).ok()
     }
 }
 
