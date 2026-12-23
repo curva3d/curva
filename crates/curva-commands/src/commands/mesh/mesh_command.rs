@@ -76,10 +76,8 @@ impl Recipe for MeshCommand {
             made.derived.push(Derived {
                 shape: Shape::Mesh(mesh),
                 from,
-                history: (follows && is_body).then_some(curva_document::Recipe::MeshOf {
-                    source: from,
-                    density: settings.density,
-                }),
+                history: (follows && is_body)
+                    .then_some(curva_document::Recipe::mesh_of(from, settings.density)),
             });
         }
         made.message = Some(Message::with(

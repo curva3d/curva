@@ -52,28 +52,34 @@ impl Recipe for Sweep1 {
         let Some((rail_id, rail)) = curves_of(cx.doc, rail).into_iter().next() else {
             return Ok(Made::default());
         };
-        let sections: Vec<Curve> = curves_of(cx.doc, chosen)
-            .into_iter()
-            .map(|(_, curve)| curve)
-            .collect();
+        let sections: Vec<(u64, Curve)> = curves_of(cx.doc, chosen);
+        let section_curves: Vec<Curve> = sections.iter().map(|(_, curve)| curve.clone()).collect();
         // As in Rhino 8: Closed is only available after two cross-section curves.
-        if cx.toggle(CLOSED) && sections.len() < 2 {
+        if cx.toggle(CLOSED) && section_curves.len() < 2 {
             return Err(Message::new("error.sweep1.closed_two"));
         }
+        let options = curva_document::SweepOptions {
+            closed: cx.toggle(CLOSED),
+            global_shape_blending: cx.toggle(GLOBAL_SHAPE_BLENDING),
+        };
         // One surface along the whole rail through every section, as Rhino's Sweep1 (#665,
         // #666); Closed and GlobalShapeBlending change how it is built, and may be combined.
         let body = Body::swept_along_options(
-            &sections,
+            &section_curves,
             &rail,
-            cx.toggle(CLOSED),
-            cx.toggle(GLOBAL_SHAPE_BLENDING),
+            options.closed,
+            options.global_shape_blending,
         )
         .map_err(|e| Message::with("error.geometry", vec![e.to_string()]))?;
+        // The record names the rail first, then the sections, as the curves were used.
+        let inputs: Vec<u64> = std::iter::once(rail_id)
+            .chain(sections.iter().map(|(id, _)| *id))
+            .collect();
         Ok(Made {
             derived: vec![Derived {
                 shape: Shape::Body(body),
                 from: rail_id,
-                history: None,
+                history: Some(curva_document::Recipe::sweep1(&inputs, &options)),
             }],
             message: Some(Message::new("done.sweep1")),
             ..Made::default()

@@ -1,0 +1,243 @@
+//! Every size of the interface, each written once and here only: gaps, heights, widths, corners,
+//! text and how near the pointer must be. All are in points, at 100% interface size. To change how
+//! big something is, change it here; a test (`sizes_and_times_are_written_once`) fails the build
+//! if a size is written anywhere else. How long things take is in `motion.rs`, colours are in
+//! `theme.rs`.
+
+use eframe::egui;
+
+// Controls and rows.
+
+/// Room inside every panel, on all four sides.
+pub(crate) const PAD: f32 = 8.0;
+/// The height of a row: buttons, fields and chips.
+pub(crate) const ROW: f32 = 26.0;
+/// Between one row and the next.
+pub(crate) const ROW_GAP: f32 = 4.0;
+/// Between things side by side in a row.
+pub(crate) const ITEM_GAP: f32 = 8.0;
+/// Between chips side by side, closer than other things so a set of them reads as one.
+pub(crate) const CHIP_GAP: f32 = 4.0;
+/// Between tight things in a row: toolbar buttons, a tree's arrow and its name.
+pub(crate) const TIGHT_GAP: f32 = 2.0;
+/// Room either side of a chip's or button's name.
+pub(crate) const CONTROL_PAD: f32 = 8.0;
+/// The height of a panel's title row.
+pub(crate) const TITLE_ROW: f32 = ROW;
+/// The size of a small square icon button, as in a panel's toolbar.
+pub(crate) const TOOL_BUTTON: f32 = 22.0;
+/// The size of a command button with an icon.
+pub(crate) const COMMAND_BUTTON: f32 = 30.0;
+/// The room a thin line between buttons takes, with the gaps either side.
+pub(crate) const DIVIDER_ROOM: f32 = 13.0;
+/// The room kept for the More menu when a row's buttons do not all fit.
+pub(crate) const MORE_ROOM: f32 = 80.0;
+/// The width of a line: edges, outlines.
+pub(crate) const LINE: f32 = 1.0;
+/// The width of drawn marks: chevrons, crosses, glows.
+pub(crate) const MARK: f32 = 1.5;
+/// The width of the underline under the chosen tab.
+pub(crate) const UNDERLINE: f32 = 2.0;
+/// How wide a form's labels are, so the controls line up.
+pub(crate) const LABEL_WIDTH: f32 = 120.0;
+/// Room either side of a name inside its part of a pill, and above and below it.
+pub(crate) const PILL_PAD: egui::Vec2 = egui::vec2(12.0, 4.0);
+/// The narrowest a dialog is.
+pub(crate) const DIALOG_NARROWEST: f32 = 320.0;
+/// The widest a dialog is.
+pub(crate) const DIALOG_WIDEST: f32 = 440.0;
+/// Rows the list of names shows before it scrolls.
+pub(crate) const MOST_SUGGESTIONS: f32 = 10.0;
+
+// Corners. One rule (owner, 22 December 2026: "lets make sure our rounded corners are neat"): an
+// inner corner's radius is the outer one's less the gap between them, so the two run side by side.
+
+/// The radius of a corner `gap` inside one of `outer`.
+pub(crate) const fn inside(outer: u8, gap: f32) -> u8 {
+    outer.saturating_sub(gap as u8)
+}
+
+/// The radius that makes something `height` tall round at its ends, as chips and pills are.
+pub(crate) const fn round_ends(height: f32) -> u8 {
+    (height / 2.0) as u8
+}
+
+/// The corners of panels.
+pub(crate) const PANEL_RADIUS: u8 = 18;
+/// The corners of buttons, fields and rows, [`PAD`] inside a panel.
+pub(crate) const CONTROL_RADIUS: u8 = inside(PANEL_RADIUS, PAD);
+/// The corners of chips, round at their ends.
+pub(crate) const CHIP_RADIUS: u8 = round_ends(ROW);
+/// Between a segmented control's edge and its parts.
+pub(crate) const SEGMENT_INSET: f32 = 2.0;
+/// The corners of a segmented control's parts.
+pub(crate) const SEGMENT_RADIUS: u8 = inside(CONTROL_RADIUS, SEGMENT_INSET);
+/// The corners of menus and lists that open.
+pub(crate) const MENU_RADIUS: u8 = 16;
+/// Room inside a menu, on all four sides, so that its rows' corners run beside its own.
+pub(crate) const MENU_PAD: i8 = 6;
+
+// Text.
+
+/// Panel titles, the same on every panel.
+pub(crate) const TITLE_FONT: f32 = 13.0;
+/// Body text, buttons and fields: 13, as macOS uses (Apple's guidelines; owner, 23 November 2026).
+pub(crate) const BODY_FONT: f32 = 13.0;
+/// Smaller text: group names, file names.
+pub(crate) const SMALL_FONT: f32 = 12.0;
+/// The smallest text: captions, table headers, the version.
+pub(crate) const CAPTION_FONT: f32 = 11.0;
+/// Headings, on the About page only.
+pub(crate) const HEADING_FONT: f32 = 18.0;
+/// The command history, so typed values line up.
+pub(crate) const MONO_FONT: f32 = 13.0;
+
+// Where panels go, and how big they start.
+
+/// Space between a panel and the window's edge, and between panels: the grid's step.
+pub(crate) const GAP: f32 = 14.0;
+/// Between a floating panel and another that opens beside it, so as not to cover it.
+pub(crate) const FLOATING_GAP: f32 = 12.0;
+/// How near a floating panel's edge must be to another edge to line up with it.
+pub(crate) const ALIGN_REACH: f32 = 12.0;
+/// The command tabs' height at first: the groups, their tabs and one row of buttons (owner,
+/// 22 November 2026: the bar had a title row and room to spare).
+pub(crate) const COMMAND_TABS_HEIGHT: f32 = 82.0;
+/// The command bar's and the assistant panel's height at first: the same, so the two sit level
+/// along the bottom (owner, 22 November 2026).
+pub(crate) const BOTTOM_HEIGHT: f32 = 156.0;
+/// The widest the command bar is in the standard arrangement.
+pub(crate) const COMMAND_WIDTH: f32 = 720.0;
+/// The status panel's width in the standard arrangement: room for the pointer's place and the
+/// layer on one row and the modelling aids on the next.
+pub(crate) const STATUS_WIDTH: f32 = 385.0;
+/// The status panel's height in the standard arrangement: its title, a row and the aids on two.
+pub(crate) const STATUS_HEIGHT: f32 = 4.0 * ROW + 3.0 * ROW_GAP + 2.0 * PAD;
+/// The narrowest the Display panel opens at: its two halves, the display mode and the view,
+/// each wide enough for the longest name, "View: Perspective" and its arrow (#470, #471).
+pub(crate) const DISPLAY_WIDTH: f32 = 290.0;
+/// The width of the Layers and Properties column in the standard layout, which the agent panel
+/// below it shares so their edges line up (spec `feedback-0.4.2.md` §5). Wider than the 325 it
+/// was, which left long layer names hard to read (#488).
+pub(crate) const SIDE_WIDTH: f32 = 400.0;
+/// How wide the Style panel opens.
+pub(crate) const STYLES_WIDTH: f32 = 440.0;
+/// The side column's width in layouts saved before #488, which is taken as never resized.
+pub(crate) const OLD_SIDE_WIDTH: f32 = 325.0;
+/// The bottom panels' height in layouts saved up to 0.2.0, also taken as never resized.
+pub(crate) const OLD_BOTTOM_HEIGHT: f32 = 128.0;
+/// The status panel's height in layouts saved up to 0.2.0, also taken as never resized.
+pub(crate) const OLD_STATUS_HEIGHT: f32 = 100.0;
+/// Where the Display panel stood in layouts saved up to 0.2.0, taken as never moved.
+pub(crate) const OLD_DISPLAY_CORNER: egui::Vec2 = egui::vec2(24.0, 140.0);
+/// The size a panel brought back without a standard place opens at, as Settings does.
+pub(crate) const FLOATING_STANDARD: egui::Vec2 = egui::vec2(560.0, 460.0);
+/// The smallest a panel can be made.
+pub(crate) const MIN_PANEL: egui::Vec2 = egui::vec2(160.0, 60.0);
+/// How near a window edge a dragged panel's pointer must be to dock there.
+pub(crate) const DOCK_REACH: f32 = 56.0;
+/// How much of a hidden panel stays in view, so it can be found again: its edge tab.
+pub(crate) const STRIP: f32 = 22.0;
+/// How much of a hidden panel shows while the pointer is over its tab.
+pub(crate) const PEEK: f32 = 48.0;
+/// The length of a hidden panel's edge tab along its edge, at most.
+pub(crate) const TAB_LENGTH: f32 = 140.0;
+/// The size of the tab at the top centre that turns focus mode on and off.
+pub(crate) const FOCUS_TAB: egui::Vec2 = egui::vec2(44.0, 14.0);
+/// Room kept at each end of a title row for the hide and close buttons, so the tabs stay centred
+/// and never run under them.
+pub(crate) const TITLE_BUTTONS_ROOM: f32 = 48.0;
+/// How wide the hide and close buttons of a title row are.
+pub(crate) const TITLE_BUTTON: f32 = 16.0;
+/// How near a panel's edge the pointer turns into a resize arrow.
+pub(crate) const RESIZE_REACH: f32 = 6.0;
+/// Room left around a panel for its shadow, beyond which nothing it holds is drawn.
+pub(crate) const SHADOW_ROOM: f32 = 20.0;
+/// The height of the top bar.
+pub(crate) const TOP_BAR_HEIGHT: f32 = ROW + 2.0 * PAD;
+/// The top bar's corners, round at its ends; what is [`PAD`] inside it is round too.
+pub(crate) const BAR_RADIUS: u8 = round_ends(TOP_BAR_HEIGHT);
+/// The size of Curva's mark in the top bar.
+pub(crate) const BRAND_MARK: f32 = 25.0;
+/// The size of an icon in the top bar's buttons.
+pub(crate) const BAR_ICON: f32 = 15.0;
+/// Between a button's icon and its words.
+pub(crate) const BAR_ICON_GAP: f32 = 6.0;
+/// The room the arrow takes in a button that opens a menu.
+pub(crate) const OPENS_ROOM: f32 = 16.0;
+/// Between the menus and the tabs.
+pub(crate) const BAR_PART_GAP: f32 = 18.0;
+/// Between the file's name and what is either side of it, at least.
+pub(crate) const FILE_GAP: f32 = 12.0;
+/// How far the file's two lines reach above and below the row's buttons.
+pub(crate) const BAR_GAP: f32 = 4.0;
+/// The widest the folder under the file's name is before it is shortened.
+pub(crate) const FOLDER_WIDEST: f32 = 200.0;
+/// The size (radius) of the dot before the name of a file with changes not saved, and of the
+/// dot on the assistant's icon.
+pub(crate) const UNSAVED_DOT: f32 = 2.5;
+/// The room for that dot, kept on both sides so that the name stays centred.
+pub(crate) const UNSAVED_ROOM: f32 = 12.0;
+/// Between the bottom of a button in the top bar and what it opens: clear of the bar.
+pub(crate) const MENU_GAP: f32 = PAD + 6.0;
+/// How wide a menu's rows are, at least.
+pub(crate) const MENU_WIDTH: f32 = 220.0;
+/// How wide Search is as a field.
+pub(crate) const SEARCH_FIELD: f32 = 200.0;
+/// How wide the list under Search is.
+pub(crate) const SEARCH_WIDTH: f32 = 280.0;
+/// How far from the pointer a menu or a box opens, so that it is not under it.
+pub(crate) const BESIDE_POINTER: egui::Vec2 = egui::vec2(12.0, 12.0);
+
+// How wide the boxes that are typed in are.
+
+/// A value beside the pointer, as the gumball's.
+pub(crate) const VALUE_BOX: f32 = 90.0;
+/// A font's name.
+pub(crate) const FONT_BOX: f32 = 110.0;
+/// A name in a list, as a block's or a level's.
+pub(crate) const NAME_BOX: f32 = 120.0;
+/// A longer name or a value in Properties.
+pub(crate) const LONG_BOX: f32 = 140.0;
+/// Text edited in place in the model.
+pub(crate) const TEXT_BOX: f32 = 260.0;
+
+// Inside single panels.
+
+/// The Layers panel's columns as they start, and after Reset layout.
+pub(crate) const STANDARD_LAYER_COLUMNS: [f32; 6] = [120.0, 22.0, 26.0, 32.0, 72.0, 64.0];
+/// The narrowest each of the Layers panel's columns can be made.
+pub(crate) const LEAST_LAYER_COLUMNS: [f32; 6] = [60.0, 20.0, 24.0, 28.0, 56.0, 52.0];
+/// The width of the Layers panel's column for the entered detail.
+pub(crate) const LAYER_DETAIL_COLUMN: f32 = 48.0;
+/// How far each level of sublayers is indented in the Layers panel.
+pub(crate) const LAYER_INDENT: f32 = 10.0;
+/// The width of a layer's expand triangle.
+pub(crate) const LAYER_ARROW: f32 = 12.0;
+/// The width of a layer's drag grip.
+pub(crate) const LAYER_GRIP: f32 = 7.0;
+/// The width of a folder's triangle in the Layouts panel.
+pub(crate) const SHEET_ARROW: f32 = 14.0;
+/// The width of a layout's drag grip.
+pub(crate) const SHEET_GRIP: f32 = 12.0;
+/// The width of the box a layout's number is typed in.
+pub(crate) const SHEET_NUMBER_WIDTH: f32 = 52.0;
+/// The size of a view in the unfolded box.
+pub(crate) const VIEW_PICKER_CELL: egui::Vec2 = egui::vec2(58.0, 46.0);
+/// The tallest the page preview is drawn.
+pub(crate) const MOST_PREVIEW_HEIGHT: f32 = 260.0;
+/// The tallest the list of styles grows before it scrolls, so the editing page shows below it.
+pub(crate) const STYLE_LIST_HEIGHT: f32 = 170.0;
+
+// In the viewports.
+
+/// The band at the top of a viewport that holds its title.
+pub(crate) const VIEW_TITLE_HEIGHT: f32 = 22.0;
+/// Between one viewport and the next.
+pub(crate) const PANE_GAP: f32 = 2.0;
+/// How far a left press must travel to draw a selection box and not be a click.
+pub(crate) const BOX_MIN_DRAG: f32 = 6.0;
+/// The size of the mark on a snap point.
+pub(crate) const SNAP_MARKER_SIZE: f32 = 10.0;
+/// How far the pointer moves between the points Sketch takes while drawing.
+pub(crate) const SKETCH_STEP: f32 = 4.0;
