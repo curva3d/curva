@@ -17,6 +17,7 @@ enum Change {
     Isolate(u64),
     ShowAll,
     Building(u64, Option<u64>),
+    Boundary(u64, Option<u64>),
     AddBuilding(String),
     AddSub(u64, String),
     SaveState(String),
@@ -125,7 +126,32 @@ impl Curva {
             }
         } else {
             for (building_id, building_name) in &buildings {
-                ui.label(egui::RichText::new(building_name).strong());
+                ui.horizontal(|ui| {
+                    ui.label(egui::RichText::new(building_name).strong());
+                    if ui
+                        .small_button(self.text.render(&Message::new("ui.levels.set_boundary")))
+                        .clicked()
+                    {
+                        let miss = ui.make_persistent_id(("boundary-miss", *building_id));
+                        match self.selected_closed_curve() {
+                            Some(curve) => {
+                                ui.data_mut(|d| d.remove::<bool>(miss));
+                                change = Some(Change::Boundary(*building_id, Some(curve)));
+                            }
+                            None => ui.data_mut(|d| d.insert_temp(miss, true)),
+                        }
+                    }
+                    if ui
+                        .small_button(self.text.render(&Message::new("ui.levels.clear_boundary")))
+                        .clicked()
+                    {
+                        change = Some(Change::Boundary(*building_id, None));
+                    }
+                    let miss = ui.make_persistent_id(("boundary-miss", *building_id));
+                    if ui.data(|d| d.get_temp::<bool>(miss)).unwrap_or(false) {
+                        ui.label(self.text.render(&Message::new("ui.levels.select_closed")));
+                    }
+                });
                 for row in rows.iter().filter(|r| r.building == Some(*building_id)) {
                     self.level_row(ui, row, &symbol, speed, &buildings, &model, &mut change);
                 }
@@ -189,6 +215,9 @@ impl Curva {
                     }
                     Change::Building(id, building) => {
                         doc.put_level_in_building(id, building);
+                    }
+                    Change::Boundary(id, curve) => {
+                        doc.set_building_boundary(id, curve);
                     }
                     Change::AddBuilding(name) => {
                         doc.add_building(&name, 0.0);
@@ -363,6 +392,16 @@ impl Curva {
                 }
             });
         }
+    }
+
+    /// The first selected object that is a closed curve, for a building's boundary.
+    fn selected_closed_curve(&self) -> Option<u64> {
+        self.selected_shapes()
+            .into_iter()
+            .find_map(|(id, shape)| match shape {
+                Shape::Curve(curve) if curve.is_closed().unwrap_or(false) => Some(id),
+                _ => None,
+            })
     }
 
     /// The name the next sub-level gets: `Sub-level 2`, `Sub-level 3`… that no level has.
