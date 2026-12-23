@@ -82,15 +82,15 @@ pub struct Level {
     /// Whether it is locked: its objects are not picked or edited. Absent means unlocked.
     #[serde(default, skip_serializing_if = "is_false")]
     pub locked: bool,
-    /// The cut plane height of the level, in millimetres above its elevation. A file from before it
-    /// has the default.
+    /// The cut plane height of the level, in the model's unit above its elevation. A file from before it
+    /// has zero, and a new level starts at 1400 mm.
     #[serde(default = "default_cut_height")]
     pub cut_height: f64,
-    /// The top offset, in millimetres: moves the upper limit of the level, so that a slab or wall
+    /// The top offset, in the model's unit: moves the upper limit of the level, so that a slab or wall
     /// reaching into the level above is cut where this says. A negative number moves it down.
     #[serde(default = "default_top_offset")]
     pub top_offset: f64,
-    /// The bottom offset, in millimetres: moves the lower limit the same way.
+    /// The bottom offset, in the model's unit: moves the lower limit the same way.
     #[serde(default = "default_bottom_offset")]
     pub bottom_offset: f64,
 }
@@ -102,16 +102,17 @@ pub const TOP_OFFSET_MM: f64 = -350.0;
 /// The bottom offset a level starts with, in millimetres.
 pub const BOTTOM_OFFSET_MM: f64 = -50.0;
 
+/// A level from before these fields has none: zero, which is not used until a level is given one.
 fn default_cut_height() -> f64 {
-    CUT_HEIGHT_MM
+    0.0
 }
 
 fn default_top_offset() -> f64 {
-    TOP_OFFSET_MM
+    0.0
 }
 
 fn default_bottom_offset() -> f64 {
-    BOTTOM_OFFSET_MM
+    0.0
 }
 
 /// A saved level state: which levels are hidden and locked, by id, as they stood when it was saved.
@@ -314,6 +315,7 @@ impl Document {
     /// is not a number. The first level becomes the current one.
     pub fn add_level(&mut self, name: &str, elevation: f64) -> Option<u64> {
         let name = name.trim();
+        let per_mm = self.state.unit.millimetres();
         let levels = &mut self.state.levels;
         if name.is_empty() || !elevation.is_finite() || levels.named(name).is_some() {
             return None;
@@ -321,9 +323,9 @@ impl Document {
         let id = levels.next;
         levels.next += 1;
         levels.list.push(Level {
-            cut_height: CUT_HEIGHT_MM,
-            top_offset: TOP_OFFSET_MM,
-            bottom_offset: BOTTOM_OFFSET_MM,
+            cut_height: CUT_HEIGHT_MM / per_mm,
+            top_offset: TOP_OFFSET_MM / per_mm,
+            bottom_offset: BOTTOM_OFFSET_MM / per_mm,
             id,
             name: name.to_owned(),
             elevation,
@@ -353,17 +355,25 @@ impl Document {
         start: f64,
         building: Option<u64>,
     ) -> Vec<u64> {
-        let (cut, top, bottom) = self
-            .state
-            .levels
-            .current()
-            .map_or((CUT_HEIGHT_MM, TOP_OFFSET_MM, BOTTOM_OFFSET_MM), |l| {
-                (l.cut_height, l.top_offset, l.bottom_offset)
-            });
+        let per_mm = self.state.unit.millimetres();
+        let (cut, top, bottom) = self.state.levels.current().map_or(
+            (
+                CUT_HEIGHT_MM / per_mm,
+                TOP_OFFSET_MM / per_mm,
+                BOTTOM_OFFSET_MM / per_mm,
+            ),
+            |l| (l.cut_height, l.top_offset, l.bottom_offset),
+        );
         let mut made = Vec::new();
+        // A name already taken takes the next free number, so asking for five always makes five.
+        let mut number = first;
         for i in 0..count {
-            let number = first + i as u32;
-            let name = pattern.replace("%<startNumber>%", &number.to_string());
+            let mut name = pattern.replace("%<startNumber>%", &number.to_string());
+            while self.state.levels.named(name.trim()).is_some() {
+                number += 1;
+                name = pattern.replace("%<startNumber>%", &number.to_string());
+            }
+            number += 1;
             let step = if up { i } else { count - 1 - i };
             let elevation = start + step as f64 * storey;
             let Some(id) = self.add_level(&name, elevation) else {
@@ -380,7 +390,7 @@ impl Document {
         made
     }
 
-    /// Sets a level's top and bottom offsets, in millimetres. False when there is no such level or
+    /// Sets a level's top and bottom offsets, in the model's unit. False when there is no such level or
     /// a number is not finite.
     pub fn set_level_offsets(&mut self, id: u64, top: f64, bottom: f64) -> bool {
         if !top.is_finite() || !bottom.is_finite() {
@@ -920,6 +930,35 @@ mod tests {
         let roof = doc.add_level("Roof", 6000.0).unwrap();
         let first = doc.add_level("First floor", 3000.0).unwrap();
         (doc, ground, first, roof)
+    }
+
+    #[test]
+    fn a_metre_model_stores_the_starting_offsets_in_metres() {
+        let mut doc = Document::default();
+        doc.set_unit(Unit::Metres, false);
+        let id = doc.add_level("Ground floor", 0.0).unwrap();
+        let level = doc.state().levels.get(id).unwrap();
+        assert!((level.cut_height - 1.4).abs() < 1e-9);
+        assert!((level.top_offset + 0.35).abs() < 1e-9);
+        assert!((level.bottom_offset + 0.05).abs() < 1e-9);
+        let ids = doc.add_levels(2, "Floor %<startNumber>%", 1, 3.0, true, 3.0, None);
+        assert_eq!(doc.state().levels.get(ids[1]).unwrap().elevation, 6.0);
+    }
+
+    #[test]
+    fn asking_for_five_makes_five_when_a_name_is_taken() {
+        let mut doc = Document::default();
+        doc.add_level("Level 2", 0.0).unwrap();
+        let ids = doc.add_levels(5, "Level %<startNumber>%", 1, 3000.0, true, 0.0, None);
+        assert_eq!(ids.len(), 5);
+        let names: Vec<String> = ids
+            .iter()
+            .map(|id| doc.state().levels.get(*id).unwrap().name.clone())
+            .collect();
+        assert_eq!(
+            names,
+            ["Level 1", "Level 3", "Level 4", "Level 5", "Level 6"]
+        );
     }
 
     #[test]
