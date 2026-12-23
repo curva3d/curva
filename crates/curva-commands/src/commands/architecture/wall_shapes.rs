@@ -129,6 +129,9 @@ impl Recipe for WallFromCurves {
     fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
         let mut runs = Vec::new();
         let mut used = Vec::new();
+        // Curves that cannot be walls are left out; the ones that are not level are counted apart.
+        let mut left_out = 0;
+        let mut tilted = 0;
         for &id in objects(cx, 0) {
             let curve = cx
                 .doc
@@ -137,24 +140,48 @@ impl Recipe for WallFromCurves {
                 .iter()
                 .find(|o| o.id == id)
                 .and_then(|o| o.shape.curve());
-            if let Some(run) = curve.and_then(straight_run) {
-                runs.push(run);
-                used.push(id);
+            match curve.and_then(straight_run) {
+                Some(run) if is_level(&run) => {
+                    runs.push(run);
+                    used.push(id);
+                }
+                Some(_) => {
+                    tilted += 1;
+                    left_out += 1;
+                }
+                None => left_out += 1,
             }
         }
         if runs.is_empty() {
             return if objects(cx, 0).is_empty() {
                 Ok(Made::default())
+            } else if tilted > 0 && tilted == left_out {
+                Err(Message::new("error.wallfromcurves.not_level"))
             } else {
                 Err(Message::new("error.wallfromcurves.straight"))
             };
         }
         let mut made = walls_made(cx, runs)?;
+        if left_out > 0 {
+            made.message = Some(Message::with(
+                "done.wallfromcurves.left_out",
+                vec![left_out.to_string()],
+            ));
+        }
         if cx.toggle(DELETE_INPUT) && !cx.previewing {
             made.remove = used;
         }
         Ok(made)
     }
+}
+
+/// Whether every corner of a run lies at the same height: a wall stands on a level curve only.
+#[must_use]
+pub(super) fn is_level(run: &[Point]) -> bool {
+    let Some(first) = run.first() else {
+        return true;
+    };
+    run.iter().all(|p| (p[2] - first[2]).abs() <= 1e-6)
 }
 
 /// A line's or polyline's corners as a run, a closed one ending back at its start. Curved walls
@@ -238,6 +265,25 @@ mod tests {
         assert_eq!(solids(&doc), 4);
         let left: Vec<u64> = doc.state().objects.iter().map(|o| o.id).collect();
         assert!(left.contains(&arc) && !left.contains(&line) && !left.contains(&room));
+    }
+
+    #[test]
+    fn a_tilted_line_makes_no_wall_but_a_level_one_at_another_height_does() {
+        let mut doc = Document::default();
+        let tilted = doc.add(Curve::line([0.0, 0.0, 0.0], [4000.0, 0.0, 500.0]).unwrap());
+        doc.select(&[tilted]);
+        run(&mut doc, &["wallfromcurves", ""]);
+        assert_eq!(walls(&doc), 0, "a curve that is not level is no wall");
+        let mut doc = Document::default();
+        let tilted = doc.add(Curve::line([0.0, 0.0, 0.0], [4000.0, 0.0, 500.0]).unwrap());
+        let level = doc.add(Curve::line([0.0, 6000.0, 3000.0], [4000.0, 6000.0, 3000.0]).unwrap());
+        doc.select(&[tilted, level]);
+        run(&mut doc, &["wallfromcurves", ""]);
+        assert_eq!(
+            walls(&doc),
+            1,
+            "the level one is a wall, and the tilted one is left out"
+        );
     }
 
     #[test]
