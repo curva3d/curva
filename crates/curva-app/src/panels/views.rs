@@ -63,6 +63,29 @@ impl Curva {
                     self.place_view(id, &name, sheet);
                 }
             }
+            // The row's actions take the view's current name, which a rename this frame may have changed.
+            let current = self
+                .doc
+                .view_by_id(id)
+                .map_or_else(|| name.clone(), |view| view.name.clone());
+            if ui
+                .button(self.text.render(&Message::new("ui.views.update")))
+                .clicked()
+            {
+                self.update_view(&current);
+            }
+            if ui
+                .button(self.text.render(&Message::new("ui.views.duplicate")))
+                .clicked()
+            {
+                self.duplicate_view_named(&current);
+            }
+            if ui
+                .button(self.text.render(&Message::new("ui.views.delete")))
+                .clicked()
+            {
+                self.delete_view_named(&current);
+            }
         });
     }
 
@@ -99,6 +122,38 @@ impl Curva {
             self.view_note("done.view_placed", vec![name.to_owned()]);
         } else {
             self.view_note("error.view_place", vec![name.to_owned()]);
+        }
+    }
+
+    /// Copies a view under a new name, as one undo step, and says the copy's name.
+    fn duplicate_view_named(&mut self, name: &str) {
+        let mut copy = None;
+        self.undoable(|doc| copy = doc.duplicate_view(name));
+        match copy {
+            Some(copy) => self.view_note("done.view_copied", vec![copy]),
+            None => self.view_note("error.view_copy", vec![name.to_owned()]),
+        }
+    }
+
+    /// Deletes a view, as one undo step. The line on the command line names the sheets it was on: their
+    /// details keep their picture but show no view.
+    fn delete_view_named(&mut self, name: &str) {
+        let sheets = self
+            .doc
+            .saved_view(name)
+            .map(|view| self.doc.sheets_showing_view(view.id))
+            .unwrap_or_default();
+        let mut deleted = false;
+        self.undoable(|doc| deleted = doc.delete_view(name));
+        if !deleted {
+            self.view_note("error.view_delete", vec![name.to_owned()]);
+        } else if sheets.is_empty() {
+            self.view_note("done.view_deleted", vec![name.to_owned()]);
+        } else {
+            self.view_note(
+                "done.view_deleted_on",
+                vec![name.to_owned(), sheets.join(", ")],
+            );
         }
     }
 

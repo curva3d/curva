@@ -80,6 +80,7 @@ mod file_error;
 mod save_problem;
 mod unsaved;
 mod view_folders;
+mod view_sheets;
 mod views;
 pub use views::{SavedCPlane, SavedView, views_for_viewports};
 
