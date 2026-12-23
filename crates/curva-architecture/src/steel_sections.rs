@@ -1,0 +1,72 @@
+//! Standard steel I sections by name. Dimensions and published areas are from Eurocode Applied's
+//! IPE design-properties page (`cdn.eurocodeapplied.com/design/en1993/ipe-hea-heb-hem-design-properties`),
+//! which states them in millimetres and mm² for S235 with the root radius included. The root radius
+//! is kept here; the drawn body does not use it yet.
+
+/// One standard section, in millimetres (`area` in mm²).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Section {
+    pub name: &'static str,
+    pub depth: f64,
+    pub width: f64,
+    pub web: f64,
+    pub flange: f64,
+    pub root: f64,
+    pub area: f64,
+}
+
+/// The IPE sections, IPE 80 to IPE 600, as the source page gives them.
+pub const IPE: [Section; 18] = [
+    Section { name: "IPE 80", depth: 80.0, width: 46.0, web: 3.8, flange: 5.2, root: 5.0, area: 764.0 },
+    Section { name: "IPE 100", depth: 100.0, width: 55.0, web: 4.1, flange: 5.7, root: 7.0, area: 1032.0 },
+    Section { name: "IPE 120", depth: 120.0, width: 64.0, web: 4.4, flange: 6.3, root: 7.0, area: 1321.0 },
+    Section { name: "IPE 140", depth: 140.0, width: 73.0, web: 4.7, flange: 6.9, root: 7.0, area: 1643.0 },
+    Section { name: "IPE 160", depth: 160.0, width: 82.0, web: 5.0, flange: 7.4, root: 9.0, area: 2009.0 },
+    Section { name: "IPE 180", depth: 180.0, width: 91.0, web: 5.3, flange: 8.0, root: 9.0, area: 2395.0 },
+    Section { name: "IPE 200", depth: 200.0, width: 100.0, web: 5.6, flange: 8.5, root: 12.0, area: 2848.0 },
+    Section { name: "IPE 220", depth: 220.0, width: 110.0, web: 5.9, flange: 9.2, root: 12.0, area: 3337.0 },
+    Section { name: "IPE 240", depth: 240.0, width: 120.0, web: 6.2, flange: 9.8, root: 15.0, area: 3912.0 },
+    Section { name: "IPE 270", depth: 270.0, width: 135.0, web: 6.6, flange: 10.2, root: 15.0, area: 4595.0 },
+    Section { name: "IPE 300", depth: 300.0, width: 150.0, web: 7.1, flange: 10.7, root: 15.0, area: 5381.0 },
+    Section { name: "IPE 330", depth: 330.0, width: 160.0, web: 7.5, flange: 11.5, root: 18.0, area: 6261.0 },
+    Section { name: "IPE 360", depth: 360.0, width: 170.0, web: 8.0, flange: 12.7, root: 18.0, area: 7273.0 },
+    Section { name: "IPE 400", depth: 400.0, width: 180.0, web: 8.6, flange: 13.5, root: 21.0, area: 8446.0 },
+    Section { name: "IPE 450", depth: 450.0, width: 190.0, web: 9.4, flange: 14.6, root: 21.0, area: 9882.0 },
+    Section { name: "IPE 500", depth: 500.0, width: 200.0, web: 10.2, flange: 16.0, root: 21.0, area: 11552.0 },
+    Section { name: "IPE 550", depth: 550.0, width: 210.0, web: 11.1, flange: 17.2, root: 24.0, area: 13442.0 },
+    Section { name: "IPE 600", depth: 600.0, width: 220.0, web: 12.0, flange: 19.0, root: 24.0, area: 15598.0 },
+];
+
+/// The section a name gives (`IPE 300`, in any case), if the table has it.
+#[must_use]
+pub fn by_name(name: &str) -> Option<&'static Section> {
+    IPE.iter().find(|s| s.name.eq_ignore_ascii_case(name.trim()))
+}
+
+/// The area the dimensions give, in mm²: two flanges, the web between them, and the four root
+/// fillets (`4 - pi` times the radius squared, less the corner each one leaves).
+#[must_use]
+pub fn area_of(s: &Section) -> f64 {
+    2.0 * s.width * s.flange
+        + (s.depth - 2.0 * s.flange) * s.web
+        + (4.0 - std::f64::consts::PI) * s.root * s.root
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_ipe_area_is_within_one_percent_of_its_published_area() {
+        for s in &IPE {
+            let a = area_of(s);
+            assert!((a - s.area).abs() <= 0.01 * s.area, "{}: {a} against {}", s.name, s.area);
+        }
+    }
+
+    #[test]
+    fn a_name_finds_its_section_in_any_case() {
+        assert_eq!(by_name("ipe 300").map(|s| s.depth), Some(300.0));
+        assert!(by_name("IPE 90").is_none());
+    }
+}
