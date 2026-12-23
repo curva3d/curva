@@ -1,0 +1,2190 @@
+{
+  "header": {
+    "id": "opo-format.org/library/objects/window-fixed/object.ifcx",
+    "ifcxVersion": "ifcx_alpha",
+    "dataVersion": "0.3.1",
+    "author": "opo-format.org",
+    "timestamp": "2026-12-22"
+  },
+  "imports": [
+    {
+      "uri": "https://ifcx.dev/@standards.buildingsmart.org/ifc/core/ifc@v5a.ifcx"
+    },
+    {
+      "uri": "https://ifcx.dev/@standards.buildingsmart.org/ifc/core/prop@v5a.ifcx"
+    },
+    {
+      "uri": "https://ifcx.dev/@openusd.org/usd@v1.ifcx"
+    },
+    {
+      "uri": "https://opo-format.org/schema/0.1/opo@v0.1.ifcx"
+    }
+  ],
+  "schemas": {},
+  "data": [
+    {
+      "path": "0a91743f-50eb-5fb2-9882-b57bdcb1f1a5",
+      "children": {
+        "Model_void_1": "75bd7bac-1edf-57aa-ad65-19bbcdadf074",
+        "Model_void_2": "2f5a409f-e339-5a85-99de-10458f953711",
+        "Model_void_3": "24eb7f5d-dc3e-5867-a91f-a6e32abd40c8",
+        "Model_frame_1": "da396afb-7118-5fdb-a8e5-e29cdc3a0673",
+        "Model_frame_2": "71fde33e-a391-5b6a-b220-5e30e6bb658f",
+        "Model_frame_3": "f6752e63-9293-50b4-9efc-15ac96b05c56",
+        "Model_frame_4": "9ae0cda7-c175-5e29-908c-b5744ed42203",
+        "Model_sash_1": "828d7503-aa56-5271-82ab-fcf2534ef4d5",
+        "Model_sash_2": "4326f303-d575-50ae-9a0f-9f757f3fd258",
+        "Model_sash_3": "b2829f41-fa34-5c49-a594-0df3ac1d3944",
+        "Model_sash_4": "3a8f2c01-168f-53ea-bbcc-5c87e03fb9ed",
+        "Model_pane_1": "1661fa92-2921-51d1-abcc-82f29456412f",
+        "Model_sill_inside_1": "66be5078-3f79-5438-b225-c8d0451fe9aa",
+        "Model_sill_outside_1": "c2b7d977-a82f-5cbf-bdc3-82ed5927f00a",
+        "Plan_plan_glass_1": "632a2591-521a-549f-b434-aad5a81d0509",
+        "Plan_cut_1": "8539901a-7473-5526-8a46-109bc94a8699",
+        "Plan_cut_2": "504db66b-fd94-5f9d-8e2a-3c635936cb1e",
+        "Plan_cut_5": "bd52068c-cec7-504b-a7fe-6bf3a79528cd",
+        "Plan_cut_6": "d1b930a3-21e3-5330-ad62-37e87f2d501b",
+        "Plan_projected": "05bb6450-c41b-536c-8074-ebc5f1f792d3"
+      },
+      "attributes": {
+        "bsi::ifc::class": {
+          "code": "IfcWindow",
+          "uri": "https://identifier.buildingsmart.org/uri/buildingsmart/ifc/4.3/class/IfcWindow"
+        },
+        "bsi::ifc::prop::Name": "Fixed window",
+        "bsi::ifc::prop::TypeName": "Fixed window",
+        "opo::object": {
+          "id": "opo-format.org/library/objects/window-fixed",
+          "name": "Fixed window",
+          "version": "0.3.1",
+          "opo": "0.1",
+          "license": "CC0-1.0",
+          "author": "OPO format contributors",
+          "description": "Fixed window in a wall opening: a frame with one pane that does not open, glazed directly into the frame or held in a fixed sash, with an optional grid of glazing bars, interior and exterior sills, lintel and surround as in window-casement. Also usable as the glazed panel inside a larger window. The status of each default (illustrative or to verify) is in its status field; none is a maker or norm value.",
+          "tags": [
+            "window",
+            "fixed",
+            "picture-window",
+            "glazing",
+            "openings"
+          ],
+          "references": [
+            {
+              "role": "IFC parameters",
+              "name": "IFC 4.3 ADD2 IfcWindow, IfcWindowTypeEnum and its property and quantity set templates",
+              "used": "Class, PartitioningType SINGLE_PANEL, panel OperationType FIXEDCASEMENT, Pset_WindowLiningProperties and Pset_WindowPanelProperties names.",
+              "license": "buildingSMART",
+              "uri": "https://identifier.buildingsmart.org/uri/buildingsmart/ifc/4.3/class/IfcWindow"
+            },
+            {
+              "role": "rules",
+              "name": "International Residential Code (IRC)",
+              "used": "Guard height check through the shared rule set."
+            }
+          ]
+        },
+        "opo::parameters": [
+          {
+            "name": "width",
+            "type": "length",
+            "default": 1.2,
+            "label": "Width",
+            "group": "Size",
+            "limits": {
+              "min": 0.3,
+              "max": 50
+            }
+          },
+          {
+            "name": "height",
+            "type": "length",
+            "default": 1.2,
+            "label": "Height",
+            "group": "Size",
+            "limits": {
+              "min": 0.5,
+              "max": 50
+            }
+          },
+          {
+            "name": "sill_height",
+            "type": "length",
+            "default": 0.9,
+            "label": "Bottom above host base",
+            "group": "Placement",
+            "limits": {
+              "min": -5,
+              "max": 50
+            }
+          },
+          {
+            "name": "nominal_reference",
+            "type": "choice",
+            "default": "opening",
+            "label": "Width and height refer to",
+            "group": "Size",
+            "options": [
+              "opening",
+              "frame_outside",
+              "rough_opening"
+            ],
+            "option_labels": {
+              "opening": "Wall opening",
+              "frame_outside": "Frame outside",
+              "rough_opening": "Rough opening (US framing; the same as the wall opening here)"
+            }
+          },
+          {
+            "name": "fitting_gap",
+            "type": "length",
+            "default": 0.0,
+            "label": "Fitting gap round the frame",
+            "group": "Frame",
+            "limits": {
+              "min": 0.0,
+              "max": 0.05
+            }
+          },
+          {
+            "name": "direct_glazed",
+            "type": "boolean",
+            "default": false,
+            "label": "Glazed directly into the frame",
+            "group": "Glazing",
+            "description": "On: the glass sits in the frame with no sash. Off: the glass is held in a fixed sash inside the frame."
+          },
+          {
+            "name": "frame_profile_kind",
+            "type": "choice",
+            "default": "box",
+            "label": "Profile of the frame",
+            "group": "Frame",
+            "options": [
+              "box",
+              "drawn"
+            ],
+            "option_labels": {
+              "box": "Box (frame width and depth)",
+              "drawn": "Drawn outline"
+            },
+            "description": "The four members of the outer frame take a drawn section (lines and arcs, with holes), swept round the frame with mitred corners. The frame width and depth are then the size of the box around the outline and the frame width and depth values are not used. Mullions, sashes and stops keep their boxes."
+          },
+          {
+            "name": "frame_width",
+            "type": "length",
+            "default": 0.07,
+            "label": "Frame width (lining thickness)",
+            "group": "Frame",
+            "limits": {
+              "min": 0.02,
+              "max": 0.3
+            }
+          },
+          {
+            "name": "frame_depth",
+            "type": "length",
+            "default": 0.08,
+            "label": "Frame depth",
+            "group": "Frame",
+            "limits": {
+              "min": 0.05,
+              "max": 0.4
+            }
+          },
+          {
+            "name": "sash_profile_kind",
+            "type": "choice",
+            "default": "box",
+            "label": "Profile of the sash",
+            "group": "Sash",
+            "visible": "not(direct_glazed)",
+            "options": [
+              "box",
+              "drawn"
+            ],
+            "option_labels": {
+              "box": "Box (sash width and depth)",
+              "drawn": "Drawn outline"
+            },
+            "description": "The four members of the fixed sash take a drawn section (lines and arcs, with holes), swept round the sash with mitred corners. The sash width and depth are then the size of the box around the outline and the sash width and depth values are not used."
+          },
+          {
+            "name": "sash_width",
+            "type": "length",
+            "default": 0.05,
+            "label": "Sash width",
+            "group": "Fixed sash",
+            "limits": {
+              "min": 0.03,
+              "max": 0.15
+            },
+            "visible": "direct_glazed = false"
+          },
+          {
+            "name": "sash_depth",
+            "type": "length",
+            "default": 0.04,
+            "label": "Sash depth",
+            "group": "Fixed sash",
+            "limits": {
+              "min": 0.02,
+              "max": 0.15
+            },
+            "visible": "direct_glazed = false"
+          },
+          {
+            "name": "glass_thickness",
+            "type": "length",
+            "default": 0.024,
+            "label": "Glazing unit thickness",
+            "group": "Glazing",
+            "limits": {
+              "min": 0.004,
+              "max": 0.08
+            }
+          },
+          {
+            "name": "bar_rows",
+            "type": "integer",
+            "default": 0,
+            "label": "Glazing bar rows",
+            "group": "Glazing bars",
+            "limits": {
+              "min": 0,
+              "max": 8
+            },
+            "description": "Rows and columns of bars divide the pane into a grid of fixed panes (0 = one undivided pane)."
+          },
+          {
+            "name": "bar_columns",
+            "type": "integer",
+            "default": 0,
+            "label": "Glazing bar columns",
+            "group": "Glazing bars",
+            "limits": {
+              "min": 0,
+              "max": 8
+            }
+          },
+          {
+            "name": "bar_width",
+            "type": "length",
+            "default": 0.025,
+            "label": "Glazing bar width",
+            "group": "Glazing bars",
+            "visible": "bar_rows > 0 or bar_columns > 0",
+            "limits": {
+              "min": 0.01,
+              "max": 0.06
+            }
+          },
+          {
+            "name": "reveal_offset",
+            "type": "length",
+            "default": 0.0,
+            "label": "Frame offset from the wall centre",
+            "group": "Placement",
+            "limits": {
+              "min": -0.3,
+              "max": 0.3
+            },
+            "description": "Positive towards the outside (+y)."
+          },
+          {
+            "name": "interior_sill",
+            "type": "boolean",
+            "default": true,
+            "label": "Interior sill board",
+            "group": "Sills"
+          },
+          {
+            "name": "exterior_sill",
+            "type": "boolean",
+            "default": true,
+            "label": "Exterior sill",
+            "group": "Sills"
+          },
+          {
+            "name": "sill_projection",
+            "type": "length",
+            "default": 0.04,
+            "label": "Sill projection beyond the wall face",
+            "group": "Sills",
+            "limits": {
+              "min": 0.0,
+              "max": 0.15
+            }
+          },
+          {
+            "name": "frame_material",
+            "type": "material",
+            "default": "painted_timber",
+            "label": "Frame",
+            "group": "Materials",
+            "options": "materials"
+          },
+          {
+            "name": "lintel",
+            "type": "boolean",
+            "default": false,
+            "label": "Lintel over the opening",
+            "group": "Lintel",
+            "description": "A nested IfcBeam (LINTEL) the width of the wall, bearing on each side of the opening."
+          },
+          {
+            "name": "lintel_height",
+            "type": "length",
+            "default": 0.2,
+            "label": "Lintel height",
+            "group": "Lintel",
+            "visible": "lintel",
+            "limits": {
+              "min": 0.05,
+              "max": 1.0
+            }
+          },
+          {
+            "name": "lintel_bearing",
+            "type": "length",
+            "default": 0.15,
+            "label": "Bearing on each side",
+            "group": "Lintel",
+            "visible": "lintel",
+            "limits": {
+              "min": 0.05,
+              "max": 0.5
+            }
+          },
+          {
+            "name": "lintel_profile",
+            "type": "choice",
+            "default": "rectangle",
+            "label": "Lintel profile",
+            "group": "Lintel",
+            "options": [
+              "rectangle",
+              "angle",
+              "channel",
+              "i_section"
+            ],
+            "visible": "lintel",
+            "option_labels": {
+              "rectangle": "Solid rectangle (concrete, timber, stone)",
+              "angle": "Steel angle",
+              "channel": "Steel channel",
+              "i_section": "Steel I-section"
+            }
+          },
+          {
+            "name": "lintel_width",
+            "type": "length",
+            "default": 0.1,
+            "label": "Lintel width (steel profiles)",
+            "group": "Lintel",
+            "visible": "lintel and lintel_profile != \"rectangle\"",
+            "limits": {
+              "min": 0.03,
+              "max": 0.6
+            },
+            "description": "A solid lintel takes the full wall thickness."
+          },
+          {
+            "name": "surround",
+            "type": "boolean",
+            "default": false,
+            "label": "Surround on the outside face",
+            "group": "Surround",
+            "description": "A frame round the opening on the outside of the wall (stone, render band, precast): its profile swept along the outline of the opening, so it follows arched and other outlines too."
+          },
+          {
+            "name": "surround_profile",
+            "type": "choice",
+            "default": "flat",
+            "label": "Surround profile",
+            "group": "Surround",
+            "options": [
+              "flat",
+              "stepped"
+            ],
+            "visible": "surround",
+            "option_labels": {
+              "flat": "Flat band",
+              "stepped": "Stepped (two bands)"
+            }
+          },
+          {
+            "name": "surround_width",
+            "type": "length",
+            "default": 0.15,
+            "label": "Surround width",
+            "group": "Surround",
+            "visible": "surround",
+            "limits": {
+              "min": 0.02,
+              "max": 0.6
+            }
+          },
+          {
+            "name": "surround_depth",
+            "type": "length",
+            "default": 0.04,
+            "label": "Surround projection from the wall",
+            "group": "Surround",
+            "visible": "surround",
+            "limits": {
+              "min": 0.005,
+              "max": 0.3
+            }
+          },
+          {
+            "name": "surround_material",
+            "type": "material",
+            "default": "render",
+            "label": "Surround material",
+            "group": "Surround",
+            "options": "materials",
+            "visible": "surround"
+          },
+          {
+            "name": "lintel_material",
+            "type": "material",
+            "default": "reinforced_concrete",
+            "label": "Lintel material",
+            "group": "Lintel",
+            "options": "materials",
+            "visible": "lintel"
+          },
+          {
+            "name": "Pset_DoorWindowGlazingType",
+            "type": "property_set",
+            "default": {},
+            "label": "Pset_DoorWindowGlazingType",
+            "group": "IFC data",
+            "properties": [
+              {
+                "name": "GlassLayers",
+                "measure": "IfcCountMeasure"
+              },
+              {
+                "name": "GlassThickness1",
+                "measure": "IfcPositiveLengthMeasure"
+              },
+              {
+                "name": "GlassThickness2",
+                "measure": "IfcPositiveLengthMeasure"
+              },
+              {
+                "name": "GlassThickness3",
+                "measure": "IfcPositiveLengthMeasure"
+              },
+              {
+                "name": "FillGas",
+                "measure": "IfcLabel"
+              },
+              {
+                "name": "GlassColour",
+                "measure": "IfcLabel"
+              },
+              {
+                "name": "IsTempered",
+                "measure": "IfcBoolean"
+              },
+              {
+                "name": "IsLaminated",
+                "measure": "IfcBoolean"
+              },
+              {
+                "name": "IsCoated",
+                "measure": "IfcBoolean"
+              },
+              {
+                "name": "IsWired",
+                "measure": "IfcBoolean"
+              },
+              {
+                "name": "VisibleLightReflectance",
+                "measure": "IfcNormalisedRatioMeasure"
+              },
+              {
+                "name": "VisibleLightTransmittance",
+                "measure": "IfcNormalisedRatioMeasure"
+              },
+              {
+                "name": "SolarAbsorption",
+                "measure": "IfcNormalisedRatioMeasure"
+              },
+              {
+                "name": "SolarReflectance",
+                "measure": "IfcNormalisedRatioMeasure"
+              },
+              {
+                "name": "SolarTransmittance",
+                "measure": "IfcNormalisedRatioMeasure"
+              },
+              {
+                "name": "SolarHeatGainTransmittance",
+                "measure": "IfcNormalisedRatioMeasure"
+              },
+              {
+                "name": "ShadingCoefficient",
+                "measure": "IfcNormalisedRatioMeasure"
+              },
+              {
+                "name": "ThermalTransmittanceSummer",
+                "measure": "IfcThermalTransmittanceMeasure"
+              },
+              {
+                "name": "ThermalTransmittanceWinter",
+                "measure": "IfcThermalTransmittanceMeasure"
+              }
+            ],
+            "optional": false
+          },
+          {
+            "name": "Pset_WindowCommon",
+            "type": "property_set",
+            "default": {},
+            "label": "Pset_WindowCommon",
+            "group": "IFC data",
+            "properties": [
+              {
+                "name": "Reference",
+                "measure": "IfcIdentifier"
+              },
+              {
+                "name": "Status",
+                "measure": "IfcLabel",
+                "enum": [
+                  "DEMOLISH",
+                  "EXISTING",
+                  "NEW",
+                  "TEMPORARY",
+                  "OTHER",
+                  "NOTKNOWN",
+                  "UNSET"
+                ]
+              },
+              {
+                "name": "AcousticRating",
+                "measure": "IfcLabel"
+              },
+              {
+                "name": "FireRating",
+                "measure": "IfcLabel"
+              },
+              {
+                "name": "SecurityRating",
+                "measure": "IfcLabel"
+              },
+              {
+                "name": "IsExternal",
+                "measure": "IfcBoolean"
+              },
+              {
+                "name": "Infiltration",
+                "measure": "IfcVolumetricFlowRateMeasure"
+              },
+              {
+                "name": "ThermalTransmittance",
+                "measure": "IfcThermalTransmittanceMeasure"
+              },
+              {
+                "name": "GlazingAreaFraction",
+                "measure": "IfcPositiveRatioMeasure"
+              },
+              {
+                "name": "HasSillExternal",
+                "measure": "IfcBoolean"
+              },
+              {
+                "name": "HasSillInternal",
+                "measure": "IfcBoolean"
+              },
+              {
+                "name": "HasDrive",
+                "measure": "IfcBoolean"
+              },
+              {
+                "name": "SmokeStop",
+                "measure": "IfcBoolean"
+              },
+              {
+                "name": "FireExit",
+                "measure": "IfcBoolean"
+              },
+              {
+                "name": "WaterTightnessRating",
+                "measure": "IfcLabel"
+              },
+              {
+                "name": "MechanicalLoadRating",
+                "measure": "IfcLabel"
+              },
+              {
+                "name": "WindLoadRating",
+                "measure": "IfcLabel"
+              }
+            ],
+            "optional": false
+          },
+          {
+            "name": "Pset_WindowLiningProperties",
+            "type": "property_set",
+            "default": {},
+            "label": "Pset_WindowLiningProperties",
+            "group": "IFC data",
+            "properties": [
+              {
+                "name": "LiningDepth",
+                "measure": "IfcPositiveLengthMeasure"
+              },
+              {
+                "name": "LiningThickness",
+                "measure": "IfcNonNegativeLengthMeasure"
+              },
+              {
+                "name": "TransomThickness",
+                "measure": "IfcNonNegativeLengthMeasure"
+              },
+              {
+                "name": "MullionThickness",
+                "measure": "IfcNonNegativeLengthMeasure"
+              },
+              {
+                "name": "FirstTransomOffset",
+                "measure": "IfcNormalisedRatioMeasure"
+              },
+              {
+                "name": "SecondTransomOffset",
+                "measure": "IfcNormalisedRatioMeasure"
+              },
+              {
+                "name": "FirstMullionOffset",
+                "measure": "IfcNormalisedRatioMeasure"
+              },
+              {
+                "name": "SecondMullionOffset",
+                "measure": "IfcNormalisedRatioMeasure"
+              },
+              {
+                "name": "LiningOffset",
+                "measure": "IfcLengthMeasure"
+              },
+              {
+                "name": "LiningToPanelOffsetX",
+                "measure": "IfcLengthMeasure"
+              },
+              {
+                "name": "LiningToPanelOffsetY",
+                "measure": "IfcLengthMeasure"
+              }
+            ],
+            "optional": false
+          },
+          {
+            "name": "Pset_WindowPanelProperties",
+            "type": "property_set",
+            "default": {},
+            "label": "Pset_WindowPanelProperties",
+            "group": "IFC data",
+            "properties": [
+              {
+                "name": "OperationType",
+                "measure": "IfcLabel",
+                "enum": [
+                  "BOTTOMHUNG",
+                  "FIXEDCASEMENT",
+                  "OTHEROPERATION",
+                  "PIVOTHORIZONTAL",
+                  "PIVOTVERTICAL",
+                  "REMOVABLECASEMENT",
+                  "SIDEHUNGLEFTHAND",
+                  "SIDEHUNGRIGHTHAND",
+                  "SLIDINGHORIZONTAL",
+                  "SLIDINGVERTICAL",
+                  "TILTANDTURNLEFTHAND",
+                  "TILTANDTURNRIGHTHAND",
+                  "TOPHUNG",
+                  "OTHER",
+                  "NOTKNOWN",
+                  "UNSET"
+                ]
+              },
+              {
+                "name": "PanelPosition",
+                "measure": "IfcLabel",
+                "enum": [
+                  "BOTTOM",
+                  "LEFT",
+                  "MIDDLE",
+                  "RIGHT",
+                  "TOP",
+                  "OTHER",
+                  "NOTKNOWN",
+                  "UNSET"
+                ]
+              },
+              {
+                "name": "FrameDepth",
+                "measure": "IfcPositiveLengthMeasure"
+              },
+              {
+                "name": "FrameThickness",
+                "measure": "IfcPositiveLengthMeasure"
+              }
+            ],
+            "optional": false
+          }
+        ],
+        "opo::slots": [
+          {
+            "name": "frame_outline",
+            "type": "curve_loop",
+            "plane": "profile",
+            "default": [[-0.04, -0.035], [0.04, -0.035], [0.04, 0.035], [-0.04, 0.035]],
+            "rules": {
+              "closed": true,
+              "non_self_intersecting": true
+            },
+            "description": "Section of the frame members (frame profile drawn), in metres: lines and arcs, or a circle. u is the depth of the frame (towards the front of the wall) and v its width across the member, towards the opening; the size is the box around the true outline, centred on the frame axis."
+          },
+          {
+            "name": "sash_outline",
+            "type": "curve_loop",
+            "plane": "profile",
+            "default": [[-0.02, -0.03], [0.02, -0.03], [0.02, 0.03], [-0.02, 0.03]],
+            "rules": {
+              "closed": true,
+              "non_self_intersecting": true
+            },
+            "description": "Section of the sash members (sash profile drawn), in metres: lines and arcs, or a circle. u is the depth of the sash and v its width across the member, towards the opening; the size is the box around the true outline, centred on the axis of the member."
+          },
+          {
+            "name": "sash_holes",
+            "type": "curve_loop_list",
+            "plane": "profile",
+            "default": [],
+            "rules": {
+              "inside": "sash_outline"
+            },
+            "description": "Holes of the drawn sash section: closed outlines inside it, lines and arcs."
+          },
+          {
+            "name": "frame_holes",
+            "type": "curve_loop_list",
+            "plane": "profile",
+            "default": [],
+            "rules": {
+              "inside": "frame_outline"
+            },
+            "description": "Holes of the drawn frame section: closed outlines inside it, lines and arcs."
+          }
+        ],
+        "opo::rules": {
+          "derived": [
+            {
+              "name": "frame_drawn",
+              "expr": "frame_profile_kind = \"drawn\""
+            },
+            {
+              "name": "frame_box",
+              "expr": "bounds(frame_outline)",
+              "note": "The box around the true section (proposal 0016): arcs count by their curve."
+            },
+            {
+              "name": "fw",
+              "expr": "if frame_drawn then frame_box.size[2] else frame_width",
+              "note": "Width of the frame members across: the drawn section's v extent, or the frame width."
+            },
+            {
+              "name": "fdp",
+              "expr": "if frame_drawn then frame_box.size[1] else frame_depth",
+              "note": "Depth of the frame: the drawn section's u extent, or the frame depth."
+            },
+            {
+              "name": "frame_shift",
+              "expr": "[-frame_box.centre[1], -frame_box.centre[2]]",
+              "note": "Moves the drawn section so that the centre of its box is on the axis of the member."
+            },
+            {
+              "name": "sash_drawn",
+              "expr": "sash_profile_kind = \"drawn\" and not(direct_glazed)"
+            },
+            {
+              "name": "sash_box",
+              "expr": "bounds(sash_outline)",
+              "note": "The box around the true section (proposal 0016): arcs count by their curve."
+            },
+            {
+              "name": "sww",
+              "expr": "if sash_drawn then sash_box.size[2] else sash_width",
+              "note": "Width of the sash members across: the drawn section's v extent, or the sash width."
+            },
+            {
+              "name": "sdd",
+              "expr": "if sash_drawn then sash_box.size[1] else sash_depth",
+              "note": "Depth of the sash: the drawn section's u extent, or the sash depth."
+            },
+            {
+              "name": "sash_shift",
+              "expr": "[-sash_box.centre[1], -sash_box.centre[2]]",
+              "note": "Moves the drawn section so that the centre of its box is on the axis of the member."
+            },
+            {
+              "name": "ow",
+              "expr": "if nominal_reference = \"frame_outside\" then width + 2 * fitting_gap else width",
+              "note": "Width of the wall opening."
+            },
+            {
+              "name": "oh",
+              "expr": "if nominal_reference = \"frame_outside\" then height + 2 * fitting_gap else height",
+              "note": "Height of the wall opening."
+            },
+            {
+              "name": "is_recess",
+              "expr": "false"
+            },
+            {
+              "name": "y_from",
+              "expr": "host.y_min - void_margin"
+            },
+            {
+              "name": "y_to",
+              "expr": "host.y_max + void_margin"
+            },
+            {
+              "name": "z_from",
+              "expr": "host.bottom - void_margin"
+            },
+            {
+              "name": "z_to",
+              "expr": "host.top + void_margin"
+            },
+            {
+              "name": "depth",
+              "expr": "host.thickness"
+            },
+            {
+              "name": "profile_points",
+              "expr": "[[-ow / 2, sill_height], [ow / 2, sill_height], [ow / 2, sill_height + oh], [-ow / 2, sill_height + oh]]"
+            },
+            {
+              "name": "open_width",
+              "expr": "ow"
+            },
+            {
+              "name": "open_height",
+              "expr": "oh"
+            },
+            {
+              "name": "area",
+              "expr": "ow * oh"
+            },
+            {
+              "name": "above_cut",
+              "expr": "sill_height > view.cut_height",
+              "note": "Opening starts above the plan cut: drawn dashed."
+            },
+            {
+              "name": "top",
+              "expr": "sill_height + oh"
+            },
+            {
+              "name": "fy",
+              "expr": "reveal_offset"
+            },
+            {
+              "name": "fd2",
+              "expr": "fdp / 2"
+            },
+            {
+              "name": "x0",
+              "expr": "-ow / 2 + fitting_gap"
+            },
+            {
+              "name": "x1",
+              "expr": "ow / 2 - fitting_gap"
+            },
+            {
+              "name": "z0",
+              "expr": "sill_height + fitting_gap"
+            },
+            {
+              "name": "z1",
+              "expr": "sill_height + oh - fitting_gap"
+            },
+            {
+              "name": "xs0",
+              "expr": "x0 + fw",
+              "note": "Inner left edge of the frame: the glazing zone runs between xs0 and xs1."
+            },
+            {
+              "name": "xs1",
+              "expr": "x1 - fw"
+            },
+            {
+              "name": "zb",
+              "expr": "z0 + fw",
+              "note": "Bottom of the glazing zone."
+            },
+            {
+              "name": "zt",
+              "expr": "z1 - fw",
+              "note": "Top of the glazing zone."
+            },
+            {
+              "name": "outline_closed",
+              "expr": "append(profile_points, profile_points[1])"
+            },
+            {
+              "name": "band_path",
+              "expr": "concatenate([[(profile_points[1][1] + profile_points[2][1]) / 2, (profile_points[1][2] + profile_points[2][2]) / 2]], sublist(outline_closed, 2, count(outline_closed) - 1), [[(profile_points[1][1] + profile_points[2][1]) / 2, (profile_points[1][2] + profile_points[2][2]) / 2]])",
+              "note": "The outline as a path starting mid-edge, so the band closes without a corner at its ends."
+            },
+            {
+              "name": "outline_ccw",
+              "expr": "sum(for i in 1..count(profile_points) return profile_points[i][1] * profile_points[modulo(i, count(profile_points)) + 1][2] - profile_points[modulo(i, count(profile_points)) + 1][1] * profile_points[i][2]) > 0",
+              "note": "Counter-clockwise outlines have their inside on the left."
+            },
+            {
+              "name": "sw",
+              "expr": "if direct_glazed then 0 else sww",
+              "note": "Sash stile and rail width; zero when glazed directly."
+            },
+            {
+              "name": "gx0",
+              "expr": "xs0 + sw"
+            },
+            {
+              "name": "gx1",
+              "expr": "xs1 - sw"
+            },
+            {
+              "name": "gz0",
+              "expr": "zb + sw"
+            },
+            {
+              "name": "gz1",
+              "expr": "zt - sw"
+            },
+            {
+              "name": "clear_width",
+              "expr": "gx1 - gx0"
+            },
+            {
+              "name": "clear_height",
+              "expr": "gz1 - gz0"
+            },
+            {
+              "name": "glass_area",
+              "expr": "clear_width * clear_height",
+              "note": "Glazed area of the pane."
+            },
+            {
+              "name": "glazing_fraction",
+              "expr": "glass_area / area",
+              "note": "Glazed area over opening area (Pset_WindowCommon GlazingAreaFraction)."
+            },
+            {
+              "name": "arrow_x",
+              "expr": "(xs0 + xs1) / 2"
+            }
+          ],
+          "checks": [
+            {
+              "id": "frame_in_wall",
+              "expr": "is_recess or abs(fy) + fd2 <= host.thickness / 2 + 0.001",
+              "severity": "warning",
+              "message": "The frame is deeper than the wall (with its offset): it sticks out of the wall on one or both sides."
+            },
+            {
+              "id": "sash_outline_area",
+              "expr": "not(sash_drawn) or (area(sash_outline) != null and area(sash_outline) - sum(concatenate([0], for h in sash_holes return area(h))) > 0)",
+              "severity": "error",
+              "message": "A drawn sash section must enclose an area, and its holes must leave some."
+            },
+            {
+              "id": "frame_outline_area",
+              "expr": "not(frame_drawn) or (area(frame_outline) != null and area(frame_outline) - sum(concatenate([0], for h in frame_holes return area(h))) > 0)",
+              "severity": "error",
+              "message": "A drawn frame section must enclose an area, and its holes must leave some."
+            },
+            {
+              "id": "glass_positive",
+              "expr": "ow > 2 * fw and oh > 2 * fw",
+              "severity": "error",
+              "message": "The frame is wider than the opening."
+            },
+            {
+              "id": "glazing_fits",
+              "expr": "clear_width > min_clear_glass and clear_height > min_clear_glass",
+              "severity": "error",
+              "message": "The frame and sash leave no room for the glass."
+            },
+            {
+              "id": "sash_fits",
+              "expr": "direct_glazed or sdd <= fdp",
+              "severity": "error",
+              "message": "The fixed sash is deeper than the frame."
+            },
+            {
+              "id": "glass_fits_depth",
+              "expr": "glass_thickness <= (if direct_glazed then fdp else sdd)",
+              "severity": "error",
+              "message": "The glazing unit is thicker than the frame or sash it sits in."
+            },
+            {
+              "id": "guard_needed",
+              "expr": "rules.guards = null or rules.guards.height_min = null or sill_height >= rules.guards.height_min",
+              "severity": "warning",
+              "message": "The sill is below the guard height: a guard or safety glazing is needed."
+            }
+          ],
+          "rulesets": [
+            {
+              "id": "guards",
+              "default": null,
+              "note": "Off by default. Shared variants (library rulesets/guards).",
+              "fields": {
+                "height_min": "length"
+              }
+            }
+          ]
+        },
+        "opo::recipe": [
+          {
+            "id": "profile",
+            "op": "polygon",
+            "plane": "xz",
+            "args": {
+              "points": "profile_points"
+            }
+          },
+          {
+            "id": "void_wall",
+            "op": "extrude",
+            "plane": "xz",
+            "args": {
+              "profile": "profile",
+              "from": "y_from",
+              "to": "y_to"
+            }
+          },
+          {
+            "id": "void_sill_inside",
+            "op": "box",
+            "when": "interior_sill",
+            "args": {
+              "min": "[x0 - sill_inside_overhang, y_from, sill_height - sill_inside_thickness]",
+              "max": "[x1 + sill_inside_overhang, fy - fd2, sill_height]"
+            }
+          },
+          {
+            "id": "void_sill_outside",
+            "op": "box",
+            "when": "exterior_sill",
+            "args": {
+              "min": "[x0 - sill_outside_overhang, fy + fd2, sill_height - sill_outside_thickness]",
+              "max": "[x1 + sill_outside_overhang, y_to, sill_height]"
+            }
+          },
+          {
+            "id": "void_lintel",
+            "op": "box",
+            "when": "lintel and lintel_profile = \"rectangle\"",
+            "args": {
+              "min": "[x0 - fitting_gap - lintel_bearing, y_from, z1 + fitting_gap]",
+              "max": "[x1 + fitting_gap + lintel_bearing, y_to, z1 + fitting_gap + lintel_height]"
+            },
+            "note": "The notch a solid lintel sits in; the lintel takes the full wall thickness."
+          },
+          {
+            "id": "void",
+            "op": "union",
+            "args": {
+              "items": "[void_wall, if interior_sill then void_sill_inside else null, if exterior_sill then void_sill_outside else null, if lintel and lintel_profile = \"rectangle\" then void_lintel else null]"
+            },
+            "note": "The opening, plus the notches the sill boards and a solid lintel sit in, so they and the wall never share space."
+          },
+          {
+            "id": "elev_outline",
+            "op": "boundary_curves",
+            "plane": "xz",
+            "args": {
+              "region": "profile"
+            }
+          },
+          {
+            "id": "sill_inside",
+            "op": "box",
+            "when": "interior_sill",
+            "args": {
+              "min": "[x0 - sill_inside_overhang, host.y_min - sill_projection, sill_height - sill_inside_thickness]",
+              "max": "[x1 + sill_inside_overhang, fy - fd2, sill_height]"
+            }
+          },
+          {
+            "id": "sill_outside",
+            "op": "box",
+            "when": "exterior_sill",
+            "args": {
+              "min": "[x0 - sill_outside_overhang, fy + fd2, sill_height - sill_outside_thickness]",
+              "max": "[x1 + sill_outside_overhang, host.y_max + sill_projection, sill_height]"
+            }
+          },
+          {
+            "id": "plan_sills",
+            "op": "union",
+            "plane": "xy",
+            "args": {
+              "items": "[if interior_sill then rectangle([x0 - sill_inside_overhang, host.y_min - sill_projection], [x1 + sill_inside_overhang, fy - fd2]) else null, if exterior_sill then rectangle([x0 - sill_outside_overhang, fy + fd2], [x1 + sill_outside_overhang, host.y_max + sill_projection]) else null]"
+            }
+          },
+          {
+            "id": "surround_2d",
+            "op": "band",
+            "plane": "xz",
+            "when": "surround",
+            "args": {
+              "path": "band_path",
+              "left": "if outline_ccw then 0 else surround_width",
+              "right": "if outline_ccw then -surround_width else 0"
+            }
+          },
+          {
+            "id": "surround_outer_2d",
+            "op": "band",
+            "plane": "xz",
+            "when": "surround and surround_profile = \"stepped\"",
+            "args": {
+              "path": "band_path",
+              "left": "if outline_ccw then -surround_width / 2 else surround_width",
+              "right": "if outline_ccw then -surround_width else surround_width / 2"
+            }
+          },
+          {
+            "id": "surround_cut_2d",
+            "op": "difference",
+            "plane": "xz",
+            "when": "surround and exterior_sill",
+            "args": {
+              "a": "surround_2d",
+              "b": "rectangle([x0 - sill_outside_overhang, sill_height - sill_outside_thickness], [x1 + sill_outside_overhang, sill_height])"
+            },
+            "note": "The exterior sill board takes its place in the surround band, so the two never share space."
+          },
+          {
+            "id": "surround_outer_cut_2d",
+            "op": "difference",
+            "plane": "xz",
+            "when": "surround and exterior_sill and surround_profile = \"stepped\"",
+            "args": {
+              "a": "surround_outer_2d",
+              "b": "rectangle([x0 - sill_outside_overhang, sill_height - sill_outside_thickness], [x1 + sill_outside_overhang, sill_height])"
+            }
+          },
+          {
+            "id": "surround_body",
+            "op": "extrude",
+            "plane": "xz",
+            "when": "surround",
+            "args": {
+              "profile": "if exterior_sill then surround_cut_2d else surround_2d",
+              "from": "host.y_max",
+              "to": "host.y_max + (if surround_profile = \"stepped\" then surround_depth / 2 else surround_depth)"
+            }
+          },
+          {
+            "id": "surround_step",
+            "op": "extrude",
+            "plane": "xz",
+            "when": "surround and surround_profile = \"stepped\"",
+            "args": {
+              "profile": "if exterior_sill then surround_outer_cut_2d else surround_outer_2d",
+              "from": "host.y_max",
+              "to": "host.y_max + surround_depth"
+            }
+          },
+          {
+            "id": "lintel_obj",
+            "op": "instance",
+            "when": "lintel",
+            "args": {
+              "object": "\"opo-format.org/library/templates/IfcBeam\"",
+              "values": "{predefined_type: \"LINTEL\", profile_kind: lintel_profile, width: if lintel_profile = \"rectangle\" then host.thickness else lintel_width, depth: lintel_height, justification_v: \"bottom\", material: lintel_material}",
+              "inputs": "{path: [[x0 - fitting_gap - lintel_bearing, (host.y_min + host.y_max) / 2, z1 + fitting_gap], [x1 + fitting_gap + lintel_bearing, (host.y_min + host.y_max) / 2, z1 + fitting_gap]]}"
+            },
+            "note": "Optional: the lintel belongs to the wall, but placing it with the window keeps it sized to the opening."
+          },
+          {
+            "id": "frame_section",
+            "op": "union",
+            "plane": "profile",
+            "when": "frame_drawn",
+            "args": {
+              "items": "[move(difference(region(frame_outline), for h in frame_holes return region(h)), frame_shift)]"
+            },
+            "note": "The section of the frame members in its own plane: u the depth, v the width across, centred on the axis."
+          },
+          {
+            "id": "frame_swept",
+            "op": "sweep",
+            "when": "frame_drawn",
+            "args": {
+              "profile": "frame_section",
+              "path": "[[x0 + fw / 2, fy, (z0 + z1) / 2], [x0 + fw / 2, fy, z1 - fw / 2], [x1 - fw / 2, fy, z1 - fw / 2], [x1 - fw / 2, fy, z0 + fw / 2], [x0 + fw / 2, fy, z0 + fw / 2], [x0 + fw / 2, fy, (z0 + z1) / 2]]",
+              "roll": "0"
+            },
+            "note": "The four frame members as one sweep round the centre line of the frame; the corners are mitred."
+          },
+          {
+            "id": "frame",
+            "op": "union",
+            "when": "not(frame_drawn)",
+            "args": {
+              "items": "[box([x0, fy - fd2, z0], [xs0, fy + fd2, z1]), box([xs1, fy - fd2, z0], [x1, fy + fd2, z1]), box([xs0, fy - fd2, zt], [xs1, fy + fd2, z1]), box([xs0, fy - fd2, z0], [xs1, fy + fd2, zb])]"
+            },
+            "note": "Jambs, head and sill rail."
+          },
+          {
+            "id": "sash_section",
+            "op": "union",
+            "plane": "profile",
+            "when": "sash_drawn",
+            "args": {
+              "items": "[move(difference(region(sash_outline), for h in sash_holes return region(h)), sash_shift)]"
+            },
+            "note": "The section of the sash members in its own plane: u the depth, v the width across, centred on the axis."
+          },
+          {
+            "id": "sash_swept",
+            "op": "sweep",
+            "when": "sash_drawn",
+            "args": {
+              "profile": "sash_section",
+              "path": "[[xs0 + sww / 2, fy, (zb + zt) / 2], [xs0 + sww / 2, fy, zt - sww / 2], [xs1 - sww / 2, fy, zt - sww / 2], [xs1 - sww / 2, fy, zb + sww / 2], [xs0 + sww / 2, fy, zb + sww / 2], [xs0 + sww / 2, fy, (zb + zt) / 2]]",
+              "roll": "0"
+            },
+            "note": "The four sash members as one sweep round the centre line of the sash; the corners are mitred."
+          },
+          {
+            "id": "sash",
+            "op": "union",
+            "when": "direct_glazed = false and not(sash_drawn)",
+            "args": {
+              "items": "[box([xs0, fy - sdd / 2, zb], [gx0, fy + sdd / 2, zt]), box([gx1, fy - sdd / 2, zb], [xs1, fy + sdd / 2, zt]), box([gx0, fy - sdd / 2, gz1], [gx1, fy + sdd / 2, zt]), box([gx0, fy - sdd / 2, zb], [gx1, fy + sdd / 2, gz0])]"
+            },
+            "note": "Fixed sash: stiles and rails round the glass. It does not move."
+          },
+          {
+            "id": "pane",
+            "op": "box",
+            "args": {
+              "min": "[gx0, fy - glass_thickness / 2, gz0]",
+              "max": "[gx1, fy + glass_thickness / 2, gz1]"
+            }
+          },
+          {
+            "id": "pane_low",
+            "op": "box",
+            "args": {
+              "min": "[xs0, fy - glass_thickness / 2, zb]",
+              "max": "[xs1, fy + glass_thickness / 2, zt]"
+            }
+          },
+          {
+            "id": "bars",
+            "op": "union",
+            "when": "bar_rows > 0 or bar_columns > 0",
+            "args": {
+              "items": "concatenate(for r in 1..max(bar_rows, 1) return if bar_rows > 0 then box([gx0, fy - glass_thickness, gz0 + r * (gz1 - gz0) / (bar_rows + 1) - bar_width / 2], [gx1, fy + glass_thickness, gz0 + r * (gz1 - gz0) / (bar_rows + 1) + bar_width / 2]) else null, for c in 1..max(bar_columns, 1) return if bar_columns > 0 then box([gx0 + c * (gx1 - gx0) / (bar_columns + 1) - bar_width / 2, fy - glass_thickness, gz0], [gx0 + c * (gx1 - gx0) / (bar_columns + 1) + bar_width / 2, fy + glass_thickness, gz1]) else null)"
+            },
+            "note": "Glazing bars across the glass on both faces; they stop at the glass edge and divide it into a grid of fixed panes."
+          },
+          {
+            "id": "beads",
+            "op": "union",
+            "args": {
+              "items": "[box([gx0, fy - glass_thickness / 2 - bead_depth, gz0], [gx0 + bead_width, fy - glass_thickness / 2, gz1]), box([gx1 - bead_width, fy - glass_thickness / 2 - bead_depth, gz0], [gx1, fy - glass_thickness / 2, gz1]), box([gx0 + bead_width, fy - glass_thickness / 2 - bead_depth, gz1 - bead_width], [gx1 - bead_width, fy - glass_thickness / 2, gz1]), box([gx0 + bead_width, fy - glass_thickness / 2 - bead_depth, gz0], [gx1 - bead_width, fy - glass_thickness / 2, gz0 + bead_width])]"
+            },
+            "note": "Glazing beads on the room side holding the glass (high LOD)."
+          },
+          {
+            "id": "plan_glass",
+            "op": "union",
+            "plane": "xy",
+            "args": {
+              "items": "[line([gx0, fy], [gx1, fy])]"
+            },
+            "note": "The glass line in the plan."
+          },
+          {
+            "id": "elev_glass",
+            "op": "union",
+            "plane": "xz",
+            "args": {
+              "items": "[polyline([[gx0, gz0], [gx1, gz0], [gx1, gz1], [gx0, gz1], [gx0, gz0]])]"
+            },
+            "note": "Outline of the fixed pane. No opening symbol: nothing opens."
+          }
+        ],
+        "opo::representations": [
+          {
+            "id": "model.low",
+            "context": "model",
+            "lod": "low",
+            "scale": {
+              "min_scale": 200
+            },
+            "source": "authored",
+            "ifc": {
+              "context": "Body",
+              "targetView": "MODEL_VIEW"
+            },
+            "items": [
+              {
+                "geometry": "void",
+                "role": "void"
+              },
+              {
+                "geometry": "frame",
+                "material": "frame_material",
+                "part": "Frame"
+              },
+              {
+                "geometry": "frame_swept",
+                "material": "frame_material",
+                "part": "Frame"
+              },
+              {
+                "geometry": "pane_low",
+                "material": "\"glass\""
+              }
+            ],
+            "note": "The void is not drawn; it cuts the host."
+          },
+          {
+            "id": "model.medium",
+            "context": "model",
+            "lod": "medium",
+            "scale": {
+              "min_scale": 50,
+              "max_scale": 200
+            },
+            "source": "authored",
+            "ifc": {
+              "context": "Body",
+              "targetView": "MODEL_VIEW"
+            },
+            "items": [
+              {
+                "geometry": "void",
+                "role": "void"
+              },
+              {
+                "geometry": "frame",
+                "material": "frame_material",
+                "part": "Frame"
+              },
+              {
+                "geometry": "frame_swept",
+                "material": "frame_material",
+                "part": "Frame"
+              },
+              {
+                "geometry": "sash",
+                "material": "frame_material",
+                "part": "Sash"
+              },
+              {
+                "geometry": "sash_swept",
+                "material": "frame_material",
+                "part": "Sash"
+              },
+              {
+                "geometry": "pane",
+                "material": "\"glass\"",
+                "part": "Glazing"
+              },
+              {
+                "geometry": "bars",
+                "material": "frame_material",
+                "part": "Glazing bars"
+              },
+              {
+                "geometry": "sill_inside",
+                "material": "frame_material",
+                "part": "Sill"
+              },
+              {
+                "geometry": "sill_outside",
+                "material": "\"aluminium\"",
+                "part": "Sill"
+              },
+              {
+                "geometry": "lintel_obj",
+                "part": "Lintel"
+              },
+              {
+                "geometry": "surround_body",
+                "material": "surround_material",
+                "part": "Surround"
+              },
+              {
+                "geometry": "surround_step",
+                "material": "surround_material",
+                "part": "Surround"
+              }
+            ]
+          },
+          {
+            "id": "model.high",
+            "context": "model",
+            "lod": "high",
+            "scale": {
+              "max_scale": 50
+            },
+            "source": "authored",
+            "ifc": {
+              "context": "Body",
+              "targetView": "MODEL_VIEW"
+            },
+            "items": [
+              {
+                "geometry": "void",
+                "role": "void"
+              },
+              {
+                "geometry": "frame",
+                "material": "frame_material",
+                "part": "Frame"
+              },
+              {
+                "geometry": "frame_swept",
+                "material": "frame_material",
+                "part": "Frame"
+              },
+              {
+                "geometry": "sash",
+                "material": "frame_material",
+                "part": "Sash"
+              },
+              {
+                "geometry": "sash_swept",
+                "material": "frame_material",
+                "part": "Sash"
+              },
+              {
+                "geometry": "pane",
+                "material": "\"glass\"",
+                "part": "Glazing"
+              },
+              {
+                "geometry": "bars",
+                "material": "frame_material",
+                "part": "Glazing bars"
+              },
+              {
+                "geometry": "sill_inside",
+                "material": "frame_material",
+                "part": "Sill"
+              },
+              {
+                "geometry": "sill_outside",
+                "material": "\"aluminium\"",
+                "part": "Sill"
+              },
+              {
+                "geometry": "lintel_obj",
+                "part": "Lintel"
+              },
+              {
+                "geometry": "surround_body",
+                "material": "surround_material",
+                "part": "Surround"
+              },
+              {
+                "geometry": "surround_step",
+                "material": "surround_material",
+                "part": "Surround"
+              },
+              {
+                "geometry": "beads",
+                "material": "frame_material",
+                "part": "Hardware"
+              }
+            ]
+          },
+          {
+            "id": "plan.low",
+            "context": "plan",
+            "lod": "low",
+            "scale": {
+              "min_scale": 200
+            },
+            "ifc": {
+              "context": "Plan",
+              "targetView": "PLAN_VIEW"
+            },
+            "source": "derived",
+            "derive": {
+              "from": "model.low",
+              "method": "cut"
+            },
+            "overlay": [
+              {
+                "geometry": "plan_glass",
+                "class": "projected",
+                "role": "glass_line"
+              }
+            ]
+          },
+          {
+            "id": "plan.medium",
+            "context": "plan",
+            "lod": "medium",
+            "scale": {
+              "min_scale": 50,
+              "max_scale": 200
+            },
+            "ifc": {
+              "context": "Plan",
+              "targetView": "PLAN_VIEW"
+            },
+            "source": "derived",
+            "derive": {
+              "from": "model.medium",
+              "method": "cut_or_project",
+              "exclude_parts": [
+                "Glazing",
+                "Glazing bars",
+                "Hardware"
+              ]
+            },
+            "overlay": [
+              {
+                "geometry": "plan_glass",
+                "class": "projected",
+                "role": "glass_line"
+              }
+            ],
+            "note": "Cut from the 3D model at the plan height; the glass is drawn as a line."
+          },
+          {
+            "id": "plan.high",
+            "context": "plan",
+            "lod": "high",
+            "scale": {
+              "max_scale": 50
+            },
+            "ifc": {
+              "context": "Plan",
+              "targetView": "PLAN_VIEW"
+            },
+            "source": "derived",
+            "derive": {
+              "from": "model.high",
+              "method": "cut_or_project"
+            }
+          },
+          {
+            "id": "elevation",
+            "context": "elevation",
+            "lod": "all",
+            "source": "authored",
+            "ifc": {
+              "context": "Profile",
+              "targetView": "ELEVATION_VIEW"
+            },
+            "items": [
+              {
+                "geometry": "elev_glass",
+                "class": "annotation",
+                "role": "opening"
+              }
+            ]
+          }
+        ],
+        "opo::host": {
+          "hosts": [
+            "IfcWall",
+            "IfcSlab",
+            "IfcRoof",
+            "IfcCovering",
+            "IfcPlate",
+            "IfcCurtainWall",
+            "IfcBeam",
+            "IfcColumn",
+            "IfcMember"
+          ],
+          "inputs": {
+            "thickness": {
+              "type": "length",
+              "default": 0.2
+            },
+            "y_min": {
+              "type": "length",
+              "default": -0.1
+            },
+            "y_max": {
+              "type": "length",
+              "default": 0.1
+            },
+            "bottom": {
+              "type": "length",
+              "default": 0.0
+            },
+            "top": {
+              "type": "length",
+              "default": 3.0
+            }
+          },
+          "void": {
+            "geometry": "void",
+            "ifc": "this element (IfcRelVoidsElement to the host)"
+          },
+          "insertion": {
+            "point": "[0, 0, 0]",
+            "description": "Wall: centre of the width on the host axis at the host base. Slab: the outline's own coordinates on the slab."
+          }
+        },
+        "opo::handles": [
+          {
+            "parameter": "width",
+            "view": [
+              "elevation",
+              "model"
+            ],
+            "at": "[ow / 2, 0, sill_height + oh / 2]",
+            "axis": "x",
+            "symmetric": true
+          },
+          {
+            "parameter": "height",
+            "view": [
+              "elevation",
+              "model"
+            ],
+            "at": "[0, 0, sill_height + oh]",
+            "axis": "z"
+          }
+        ],
+        "opo::materials": {
+          "painted_timber": {
+            "label": "Timber, painted",
+            "category": "timber",
+            "colour": "#f1efe9",
+            "cut": {
+              "hatch": "timber"
+            },
+            "ifc_name": "Timber, painted"
+          },
+          "glass": {
+            "label": "Glass",
+            "category": "glass",
+            "colour": "#cfe3ea",
+            "cut": {
+              "hatch": "solid_light"
+            },
+            "density": 2500,
+            "ifc_name": "Glass"
+          },
+          "aluminium": {
+            "label": "Aluminium",
+            "category": "metal",
+            "colour": "#c9ccd0",
+            "cut": {
+              "hatch": "solid_dark"
+            },
+            "density": 2700,
+            "ifc_name": "Aluminium"
+          },
+          "reinforced_concrete": {
+            "label": "Reinforced concrete",
+            "category": "concrete",
+            "colour": "#a9a69c",
+            "cut": {
+              "hatch": "reinforced_concrete"
+            },
+            "density": 2500,
+            "ifc_name": "Reinforced concrete"
+          },
+          "steel": {
+            "label": "Steel",
+            "category": "steel",
+            "colour": "#7a8088",
+            "cut": {
+              "hatch": "solid_dark"
+            },
+            "density": 7850,
+            "ifc_name": "Steel"
+          },
+          "render": {
+            "label": "External render",
+            "category": "finish",
+            "colour": "#e6e0d2",
+            "cut": {
+              "hatch": "plaster"
+            },
+            "ifc_name": "External render"
+          }
+        },
+        "opo::hatches": {
+          "timber": {
+            "label": "Timber (sawn, in section)",
+            "kind": "lines",
+            "scale_mode": "paper",
+            "lines": [
+              {
+                "angle": 135,
+                "origin": [0.0, 0.0],
+                "offset": [0, 0.0022],
+                "dashes": [0.006, -0.0012]
+              }
+            ]
+          },
+          "solid_light": {
+            "label": "Solid, light grey",
+            "kind": "solid",
+            "colour": "#d4d4d4"
+          },
+          "solid_dark": {
+            "label": "Solid, dark",
+            "kind": "solid",
+            "colour": "#3a3a3a"
+          },
+          "reinforced_concrete": {
+            "label": "Reinforced concrete",
+            "kind": "lines",
+            "scale_mode": "paper",
+            "lines": [
+              {
+                "angle": 45,
+                "origin": [0.0, 0.0],
+                "offset": [0, 0.0024]
+              },
+              {
+                "angle": 0,
+                "origin": [0.0, 0.0],
+                "offset": [0.0011, 0.0019],
+                "dashes": [0, -0.0027]
+              }
+            ]
+          },
+          "plaster": {
+            "label": "Plaster / render",
+            "kind": "lines",
+            "scale_mode": "paper",
+            "lines": [
+              {
+                "angle": 0,
+                "origin": [0.0, 0.0],
+                "offset": [0.0006, 0.0009],
+                "dashes": [0, -0.0013]
+              }
+            ]
+          }
+        },
+        "opo::ifc": {
+          "class": "IfcWindow",
+          "predefinedType": "\"WINDOW\"",
+          "property_sets": "all parameters of type property_set, with the values set by `value` formulas",
+          "properties": {
+            "bsi::ifc::prop::OverallWidth": "open_width",
+            "bsi::ifc::prop::OverallHeight": "open_height",
+            "bsi::ifc::prop::PartitioningType": "\"SINGLE_PANEL\"",
+            "Pset_WindowLiningProperties.LiningDepth": "fdp",
+            "Pset_WindowLiningProperties.LiningThickness": "fw"
+          },
+          "quantities": {
+            "Qto_WindowBaseQuantities": {
+              "values": {
+                "Width": "open_width",
+                "Height": "open_height",
+                "Area": "area"
+              },
+              "from_geometry": [
+                "Perimeter"
+              ]
+            }
+          },
+          "parameter_pset": "OPO_Parameters",
+          "decomposition": "IfcWindow with one Pset_WindowPanelProperties: OperationType FIXEDCASEMENT, PanelPosition NOTKNOWN (a single fixed panel)."
+        },
+        "opo::values": {
+          "void_margin": 0.01,
+          "min_clear_glass": 0.05,
+          "sill_inside_overhang": 0.02,
+          "sill_inside_thickness": 0.02,
+          "sill_outside_overhang": 0.03,
+          "sill_outside_thickness": 0.03,
+          "bead_depth": 0.012,
+          "bead_width": 0.02
+        },
+        "bsi::ifc::prop::OverallWidth": 1.2,
+        "bsi::ifc::prop::OverallHeight": 1.2,
+        "bsi::ifc::prop::PartitioningType": "SINGLE_PANEL",
+        "opo::provenance": {
+          "parameters.width.default": {
+            "note": "Illustrative design value, not a maker or norm value.",
+            "status": "illustrative"
+          },
+          "parameters.height.default": {
+            "note": "Illustrative design value, not a maker or norm value.",
+            "status": "illustrative"
+          },
+          "parameters.sill_height.default": {
+            "note": "Illustrative design value, not a maker or norm value.",
+            "status": "illustrative"
+          },
+          "parameters.frame_width.default": {
+            "note": "Illustrative section or thickness, not a maker or norm value; to verify against maker data for the chosen product.",
+            "status": "to_verify"
+          },
+          "parameters.frame_depth.default": {
+            "note": "Illustrative section or thickness, not a maker or norm value; to verify against maker data for the chosen product.",
+            "status": "to_verify"
+          },
+          "parameters.sash_width.default": {
+            "note": "Illustrative section or thickness, not a maker or norm value; to verify against maker data for the chosen product.",
+            "status": "to_verify"
+          },
+          "parameters.sash_depth.default": {
+            "note": "Illustrative section or thickness, not a maker or norm value; to verify against maker data for the chosen product.",
+            "status": "to_verify"
+          },
+          "parameters.glass_thickness.default": {
+            "note": "Illustrative section or thickness, not a maker or norm value; to verify against maker data for the chosen product.",
+            "status": "to_verify"
+          },
+          "parameters.bar_width.default": {
+            "note": "Illustrative design value, not a maker or norm value.",
+            "status": "illustrative"
+          },
+          "parameters.sill_projection.default": {
+            "note": "Illustrative design value, not a maker or norm value.",
+            "status": "illustrative"
+          },
+          "parameters.lintel_height.default": {
+            "note": "Illustrative design value, not a maker or norm value.",
+            "status": "illustrative"
+          },
+          "parameters.lintel_bearing.default": {
+            "note": "Illustrative design value, not a maker or norm value.",
+            "status": "illustrative"
+          },
+          "parameters.lintel_width.default": {
+            "note": "Illustrative design value, not a maker or norm value.",
+            "status": "illustrative"
+          },
+          "parameters.surround_width.default": {
+            "note": "Illustrative design value, not a maker or norm value.",
+            "status": "illustrative"
+          },
+          "parameters.surround_depth.default": {
+            "note": "Illustrative design value, not a maker or norm value.",
+            "status": "illustrative"
+          },
+          "values.void_margin": {
+            "note": "How far the cut in the host reaches past its faces and the opening, so the cut is clean; a design choice, not a norm value.",
+            "status": "illustrative"
+          },
+          "values.min_clear_glass": {
+            "note": "Least clear glass width and height the frame and sash may leave (check limit); illustrative, not from a norm.",
+            "status": "illustrative"
+          },
+          "values.sill_inside_overhang": {
+            "note": "How far the interior sill board reaches past the opening on each side; illustrative section, check against maker data.",
+            "status": "to_verify"
+          },
+          "values.sill_inside_thickness": {
+            "note": "Thickness of the interior sill board; illustrative section, check against maker data.",
+            "status": "to_verify"
+          },
+          "values.sill_outside_overhang": {
+            "note": "How far the exterior sill board reaches past the opening on each side; illustrative section, check against maker data.",
+            "status": "to_verify"
+          },
+          "values.sill_outside_thickness": {
+            "note": "Thickness of the exterior sill board; illustrative section, check against maker data.",
+            "status": "to_verify"
+          },
+          "values.bead_depth": {
+            "note": "Depth of a glazing bead (thickness measured across the glass); illustrative section, check against maker data.",
+            "status": "to_verify"
+          },
+          "values.bead_width": {
+            "note": "Visible width of a glazing bead along the glass edge; illustrative section, check against maker data.",
+            "status": "to_verify"
+          }
+        }
+      }
+    },
+    {
+      "path": "75bd7bac-1edf-57aa-ad65-19bbcdadf074",
+      "attributes": {
+        "opo::representation": "model.medium",
+        "usd::usdgeom::mesh": {
+          "points": [[-0.6, -0.11, 0.9], [0.6, -0.11, 0.9], [0.6, -0.11, 2.1], [-0.6, -0.11, 2.1], [-0.6, 0.11, 0.9], [0.6, 0.11, 0.9], [0.6, 0.11, 2.1], [-0.6, 0.11, 2.1]],
+          "faceVertexIndices": [2, 3, 0, 0, 1, 2, 6, 4, 7, 4, 6, 5, 0, 5, 1, 0, 4, 5, 1, 6, 2, 1, 5, 6, 2, 7, 3, 2, 6, 7, 3, 4, 0, 3, 7, 4]
+        }
+      }
+    },
+    {
+      "path": "2f5a409f-e339-5a85-99de-10458f953711",
+      "attributes": {
+        "opo::representation": "model.medium",
+        "usd::usdgeom::mesh": {
+          "points": [[-0.62, -0.11, 0.88], [0.62, -0.11, 0.88], [0.62, -0.04, 0.88], [-0.62, -0.04, 0.88], [-0.62, -0.11, 0.9], [0.62, -0.11, 0.9], [0.62, -0.04, 0.9], [-0.62, -0.04, 0.9]],
+          "faceVertexIndices": [2, 0, 3, 0, 2, 1, 6, 7, 4, 4, 5, 6, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7]
+        }
+      }
+    },
+    {
+      "path": "24eb7f5d-dc3e-5867-a91f-a6e32abd40c8",
+      "attributes": {
+        "opo::representation": "model.medium",
+        "usd::usdgeom::mesh": {
+          "points": [[-0.63, 0.04, 0.87], [0.63, 0.04, 0.87], [0.63, 0.11, 0.87], [-0.63, 0.11, 0.87], [-0.63, 0.04, 0.9], [0.63, 0.04, 0.9], [0.63, 0.11, 0.9], [-0.63, 0.11, 0.9]],
+          "faceVertexIndices": [2, 0, 3, 0, 2, 1, 6, 7, 4, 4, 5, 6, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7]
+        }
+      }
+    },
+    {
+      "path": "da396afb-7118-5fdb-a8e5-e29cdc3a0673",
+      "attributes": {
+        "opo::representation": "model.medium",
+        "usd::usdgeom::mesh": {
+          "points": [[-0.6, -0.04, 0.9], [-0.53, -0.04, 0.9], [-0.53, 0.04, 0.9], [-0.6, 0.04, 0.9], [-0.6, -0.04, 2.1], [-0.53, -0.04, 2.1], [-0.53, 0.04, 2.1], [-0.6, 0.04, 2.1]],
+          "faceVertexIndices": [2, 0, 3, 0, 2, 1, 6, 7, 4, 4, 5, 6, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7]
+        },
+        "bsi::ifc::material": {
+          "code": "painted_timber",
+          "uri": ""
+        }
+      }
+    },
+    {
+      "path": "71fde33e-a391-5b6a-b220-5e30e6bb658f",
+      "attributes": {
+        "opo::representation": "model.medium",
+        "usd::usdgeom::mesh": {
+          "points": [[0.53, -0.04, 0.9], [0.6, -0.04, 0.9], [0.6, 0.04, 0.9], [0.53, 0.04, 0.9], [0.53, -0.04, 2.1], [0.6, -0.04, 2.1], [0.6, 0.04, 2.1], [0.53, 0.04, 2.1]],
+          "faceVertexIndices": [2, 0, 3, 0, 2, 1, 6, 7, 4, 4, 5, 6, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7]
+        },
+        "bsi::ifc::material": {
+          "code": "painted_timber",
+          "uri": ""
+        }
+      }
+    },
+    {
+      "path": "f6752e63-9293-50b4-9efc-15ac96b05c56",
+      "attributes": {
+        "opo::representation": "model.medium",
+        "usd::usdgeom::mesh": {
+          "points": [[-0.53, -0.04, 2.03], [0.53, -0.04, 2.03], [0.53, 0.04, 2.03], [-0.53, 0.04, 2.03], [-0.53, -0.04, 2.1], [0.53, -0.04, 2.1], [0.53, 0.04, 2.1], [-0.53, 0.04, 2.1]],
+          "faceVertexIndices": [2, 0, 3, 0, 2, 1, 6, 7, 4, 4, 5, 6, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7]
+        },
+        "bsi::ifc::material": {
+          "code": "painted_timber",
+          "uri": ""
+        }
+      }
+    },
+    {
+      "path": "9ae0cda7-c175-5e29-908c-b5744ed42203",
+      "attributes": {
+        "opo::representation": "model.medium",
+        "usd::usdgeom::mesh": {
+          "points": [[-0.53, -0.04, 0.9], [0.53, -0.04, 0.9], [0.53, 0.04, 0.9], [-0.53, 0.04, 0.9], [-0.53, -0.04, 0.97], [0.53, -0.04, 0.97], [0.53, 0.04, 0.97], [-0.53, 0.04, 0.97]],
+          "faceVertexIndices": [2, 0, 3, 0, 2, 1, 6, 7, 4, 4, 5, 6, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7]
+        },
+        "bsi::ifc::material": {
+          "code": "painted_timber",
+          "uri": ""
+        }
+      }
+    },
+    {
+      "path": "828d7503-aa56-5271-82ab-fcf2534ef4d5",
+      "attributes": {
+        "opo::representation": "model.medium",
+        "usd::usdgeom::mesh": {
+          "points": [[-0.53, -0.02, 0.97], [-0.48, -0.02, 0.97], [-0.48, 0.02, 0.97], [-0.53, 0.02, 0.97], [-0.53, -0.02, 2.03], [-0.48, -0.02, 2.03], [-0.48, 0.02, 2.03], [-0.53, 0.02, 2.03]],
+          "faceVertexIndices": [2, 0, 3, 0, 2, 1, 6, 7, 4, 4, 5, 6, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7]
+        },
+        "bsi::ifc::material": {
+          "code": "painted_timber",
+          "uri": ""
+        }
+      }
+    },
+    {
+      "path": "4326f303-d575-50ae-9a0f-9f757f3fd258",
+      "attributes": {
+        "opo::representation": "model.medium",
+        "usd::usdgeom::mesh": {
+          "points": [[0.48, -0.02, 0.97], [0.53, -0.02, 0.97], [0.53, 0.02, 0.97], [0.48, 0.02, 0.97], [0.48, -0.02, 2.03], [0.53, -0.02, 2.03], [0.53, 0.02, 2.03], [0.48, 0.02, 2.03]],
+          "faceVertexIndices": [2, 0, 3, 0, 2, 1, 6, 7, 4, 4, 5, 6, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7]
+        },
+        "bsi::ifc::material": {
+          "code": "painted_timber",
+          "uri": ""
+        }
+      }
+    },
+    {
+      "path": "b2829f41-fa34-5c49-a594-0df3ac1d3944",
+      "attributes": {
+        "opo::representation": "model.medium",
+        "usd::usdgeom::mesh": {
+          "points": [[-0.48, -0.02, 1.98], [0.48, -0.02, 1.98], [0.48, 0.02, 1.98], [-0.48, 0.02, 1.98], [-0.48, -0.02, 2.03], [0.48, -0.02, 2.03], [0.48, 0.02, 2.03], [-0.48, 0.02, 2.03]],
+          "faceVertexIndices": [2, 0, 3, 0, 2, 1, 6, 7, 4, 4, 5, 6, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7]
+        },
+        "bsi::ifc::material": {
+          "code": "painted_timber",
+          "uri": ""
+        }
+      }
+    },
+    {
+      "path": "3a8f2c01-168f-53ea-bbcc-5c87e03fb9ed",
+      "attributes": {
+        "opo::representation": "model.medium",
+        "usd::usdgeom::mesh": {
+          "points": [[-0.48, -0.02, 0.97], [0.48, -0.02, 0.97], [0.48, 0.02, 0.97], [-0.48, 0.02, 0.97], [-0.48, -0.02, 1.02], [0.48, -0.02, 1.02], [0.48, 0.02, 1.02], [-0.48, 0.02, 1.02]],
+          "faceVertexIndices": [2, 0, 3, 0, 2, 1, 6, 7, 4, 4, 5, 6, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7]
+        },
+        "bsi::ifc::material": {
+          "code": "painted_timber",
+          "uri": ""
+        }
+      }
+    },
+    {
+      "path": "1661fa92-2921-51d1-abcc-82f29456412f",
+      "attributes": {
+        "opo::representation": "model.medium",
+        "usd::usdgeom::mesh": {
+          "points": [[-0.48, -0.012, 1.02], [0.48, -0.012, 1.02], [0.48, 0.012, 1.02], [-0.48, 0.012, 1.02], [-0.48, -0.012, 1.98], [0.48, -0.012, 1.98], [0.48, 0.012, 1.98], [-0.48, 0.012, 1.98]],
+          "faceVertexIndices": [2, 0, 3, 0, 2, 1, 6, 7, 4, 4, 5, 6, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7]
+        },
+        "bsi::ifc::material": {
+          "code": "glass",
+          "uri": ""
+        }
+      }
+    },
+    {
+      "path": "66be5078-3f79-5438-b225-c8d0451fe9aa",
+      "attributes": {
+        "opo::representation": "model.medium",
+        "usd::usdgeom::mesh": {
+          "points": [[-0.62, -0.14, 0.88], [0.62, -0.14, 0.88], [0.62, -0.04, 0.88], [-0.62, -0.04, 0.88], [-0.62, -0.14, 0.9], [0.62, -0.14, 0.9], [0.62, -0.04, 0.9], [-0.62, -0.04, 0.9]],
+          "faceVertexIndices": [2, 0, 3, 0, 2, 1, 6, 7, 4, 4, 5, 6, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7]
+        },
+        "bsi::ifc::material": {
+          "code": "painted_timber",
+          "uri": ""
+        }
+      }
+    },
+    {
+      "path": "c2b7d977-a82f-5cbf-bdc3-82ed5927f00a",
+      "attributes": {
+        "opo::representation": "model.medium",
+        "usd::usdgeom::mesh": {
+          "points": [[-0.63, 0.04, 0.87], [0.63, 0.04, 0.87], [0.63, 0.14, 0.87], [-0.63, 0.14, 0.87], [-0.63, 0.04, 0.9], [0.63, 0.04, 0.9], [0.63, 0.14, 0.9], [-0.63, 0.14, 0.9]],
+          "faceVertexIndices": [2, 0, 3, 0, 2, 1, 6, 7, 4, 4, 5, 6, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7]
+        },
+        "bsi::ifc::material": {
+          "code": "aluminium",
+          "uri": ""
+        }
+      }
+    },
+    {
+      "path": "632a2591-521a-549f-b434-aad5a81d0509",
+      "attributes": {
+        "opo::representation": "plan.medium",
+        "usd::usdgeom::basiscurves": {
+          "points": [[-0.48, 0.0, 0.0], [0.48, 0.0, 0.0]],
+          "curveVertexCounts": [2]
+        },
+        "opo::line_class": "projected"
+      }
+    },
+    {
+      "path": "8539901a-7473-5526-8a46-109bc94a8699",
+      "attributes": {
+        "opo::representation": "plan.medium",
+        "usd::usdgeom::basiscurves": {
+          "points": [[-0.6, 0.04, 0.0], [-0.6, -0.04, 0.0], [-0.53, -0.04, 0.0], [-0.53, 0.04, 0.0], [-0.6, 0.04, 0.0]],
+          "curveVertexCounts": [5]
+        },
+        "opo::line_class": "cut",
+        "bsi::ifc::material": {
+          "code": "painted_timber",
+          "uri": ""
+        }
+      }
+    },
+    {
+      "path": "504db66b-fd94-5f9d-8e2a-3c635936cb1e",
+      "attributes": {
+        "opo::representation": "plan.medium",
+        "usd::usdgeom::basiscurves": {
+          "points": [[0.53, 0.04, 0.0], [0.53, -0.04, 0.0], [0.6, -0.04, 0.0], [0.6, 0.04, 0.0], [0.53, 0.04, 0.0]],
+          "curveVertexCounts": [5]
+        },
+        "opo::line_class": "cut",
+        "bsi::ifc::material": {
+          "code": "painted_timber",
+          "uri": ""
+        }
+      }
+    },
+    {
+      "path": "bd52068c-cec7-504b-a7fe-6bf3a79528cd",
+      "attributes": {
+        "opo::representation": "plan.medium",
+        "usd::usdgeom::basiscurves": {
+          "points": [[-0.53, 0.02, 0.0], [-0.53, -0.02, 0.0], [-0.48, -0.02, 0.0], [-0.48, 0.02, 0.0], [-0.53, 0.02, 0.0]],
+          "curveVertexCounts": [5]
+        },
+        "opo::line_class": "cut",
+        "bsi::ifc::material": {
+          "code": "painted_timber",
+          "uri": ""
+        }
+      }
+    },
+    {
+      "path": "d1b930a3-21e3-5330-ad62-37e87f2d501b",
+      "attributes": {
+        "opo::representation": "plan.medium",
+        "usd::usdgeom::basiscurves": {
+          "points": [[0.48, 0.02, 0.0], [0.48, -0.02, 0.0], [0.53, -0.02, 0.0], [0.53, 0.02, 0.0], [0.48, 0.02, 0.0]],
+          "curveVertexCounts": [5]
+        },
+        "opo::line_class": "cut",
+        "bsi::ifc::material": {
+          "code": "painted_timber",
+          "uri": ""
+        }
+      }
+    },
+    {
+      "path": "05bb6450-c41b-536c-8074-ebc5f1f792d3",
+      "attributes": {
+        "opo::representation": "plan.medium",
+        "usd::usdgeom::basiscurves": {
+          "points": [[-0.6, -0.04, 0.0], [-0.6, 0.04, 0.0], [-0.6, 0.04, 0.0], [-0.53, 0.04, 0.0], [-0.53, -0.04, 0.0], [-0.6, -0.04, 0.0], [-0.53, 0.04, 0.0], [-0.53, -0.04, 0.0], [0.53, -0.04, 0.0], [0.53, 0.04, 0.0], [0.53, 0.04, 0.0], [0.6, 0.04, 0.0], [0.6, -0.04, 0.0], [0.53, -0.04, 0.0], [0.6, 0.04, 0.0], [0.6, -0.04, 0.0], [-0.53, -0.04, 0.0], [-0.53, 0.04, 0.0], [-0.53, -0.04, 0.0], [0.53, -0.04, 0.0], [-0.53, 0.04, 0.0], [0.53, 0.04, 0.0], [-0.53, 0.04, 0.0], [-0.53, -0.04, 0.0], [0.53, -0.04, 0.0], [-0.53, -0.04, 0.0], [0.53, -0.04, 0.0], [0.53, 0.04, 0.0], [0.53, 0.04, 0.0], [0.53, -0.04, 0.0], [0.53, 0.04, 0.0], [-0.53, 0.04, 0.0], [-0.53, -0.02, 0.0], [-0.53, 0.02, 0.0], [-0.53, 0.02, 0.0], [-0.48, 0.02, 0.0], [-0.48, -0.02, 0.0], [-0.53, -0.02, 0.0], [-0.48, 0.02, 0.0], [-0.48, -0.02, 0.0], [0.48, -0.02, 0.0], [0.48, 0.02, 0.0], [0.48, 0.02, 0.0], [0.53, 0.02, 0.0], [0.53, -0.02, 0.0], [0.48, -0.02, 0.0], [0.53, 0.02, 0.0], [0.53, -0.02, 0.0], [-0.48, -0.02, 0.0], [-0.48, 0.02, 0.0], [-0.48, -0.02, 0.0], [0.48, -0.02, 0.0], [-0.48, 0.02, 0.0], [0.48, 0.02, 0.0], [-0.48, 0.02, 0.0], [-0.48, -0.02, 0.0], [0.48, -0.02, 0.0], [-0.48, -0.02, 0.0], [0.48, -0.02, 0.0], [0.48, 0.02, 0.0], [0.48, 0.02, 0.0], [0.48, -0.02, 0.0], [0.48, 0.02, 0.0], [-0.48, 0.02, 0.0], [-0.62, -0.14, 0.0], [-0.62, -0.04, 0.0], [-0.62, -0.14, 0.0], [0.62, -0.14, 0.0], [-0.62, -0.04, 0.0], [-0.599004402, -0.04, 0.0], [0.599004402, -0.04, 0.0], [0.62, -0.04, 0.0], [-0.62, -0.04, 0.0], [-0.62, -0.14, 0.0], [0.62, -0.14, 0.0], [-0.62, -0.14, 0.0], [0.62, -0.14, 0.0], [0.62, -0.04, 0.0], [0.62, -0.04, 0.0], [0.62, -0.14, 0.0], [0.62, -0.04, 0.0], [-0.62, -0.04, 0.0], [-0.63, 0.04, 0.0], [-0.63, 0.14, 0.0], [-0.63, 0.04, 0.0], [0.63, 0.04, 0.0], [-0.63, 0.14, 0.0], [0.63, 0.14, 0.0], [-0.63, 0.14, 0.0], [-0.63, 0.04, 0.0], [0.63, 0.04, 0.0], [0.59892, 0.04, 0.0], [-0.59892, 0.04, 0.0], [-0.63, 0.04, 0.0], [0.63, 0.04, 0.0], [0.63, 0.14, 0.0], [0.63, 0.14, 0.0], [0.63, 0.04, 0.0], [0.63, 0.14, 0.0], [-0.63, 0.14, 0.0]],
+          "curveVertexCounts": [2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2]
+        },
+        "opo::line_class": "projected"
+      }
+    }
+  ]
+}

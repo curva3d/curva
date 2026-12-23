@@ -1,7 +1,7 @@
 //! Working on bodies already made: pipes along curves and offset faces.
 
 use crate::extrude::sweep_pieces;
-use crate::{Body, Curve, KernelError, Point, cross, sub, unit};
+use crate::{Body, Curve, KernelError, Point, cross, dot, sub, unit};
 use solidcore_ops::sweep::{SweepFrame, sweep_placed};
 use solidcore_ops::{offset_sheet, thicken};
 
@@ -10,6 +10,23 @@ fn failed(what: &str, error: impl std::fmt::Debug) -> KernelError {
 }
 
 /// Two directions at right angles to `along` and to each other, both of length 1.
+/// The smallest radius of a bend along a sampled path: the radius of the circle through each three
+/// points in a row that are not in a line. `None` when the path has no bend at all.
+fn tightest_bend(path: &[Point]) -> Option<f64> {
+    path.windows(3)
+        .filter_map(|w| {
+            let (a, b, c) = (w[0], w[1], w[2]);
+            let (ab, bc, ca) = (sub(b, a), sub(c, b), sub(a, c));
+            let (lab, lbc, lca) = (dot(ab, ab).sqrt(), dot(bc, bc).sqrt(), dot(ca, ca).sqrt());
+            let twice_area = cross(ab, sub(c, a));
+            let twice_area = dot(twice_area, twice_area).sqrt();
+            // Points in a line, or repeated, bend not at all.
+            (twice_area > 1e-12 * lab * lca && lbc > 0.0)
+                .then(|| lab * lbc * lca / (2.0 * twice_area))
+        })
+        .reduce(f64::min)
+}
+
 fn across(along: Point) -> Option<(Point, Point)> {
     let along = unit(along)?;
     let x = unit(cross(along, [0.0, 0.0, 1.0])).or_else(|| unit(cross(along, [1.0, 0.0, 0.0])))?;
@@ -26,6 +43,14 @@ impl Body {
         cap: bool,
     ) -> Result<Self, KernelError> {
         let path = rail.sample()?;
+        // A bend tighter than the pipe's radius folds the pipe onto itself: refused, not made.
+        if let Some(bend) = tightest_bend(&path)
+            && bend < radius
+        {
+            return Err(KernelError(format!(
+                "the rail bends tighter than the pipe's radius ({bend:.3} < {radius})"
+            )));
+        }
         let (Some(start), Some(next)) = (path.first(), path.get(1)) else {
             return Err(KernelError("the rail is too short".to_owned()));
         };
@@ -114,5 +139,83 @@ mod tests {
         assert!(close(low[2].abs(), 2.0, 1e-6) && close(high[2].abs(), 2.0, 1e-6));
         let slab = sheet.offset(2.0, true).unwrap();
         assert!(close(slab.volume().unwrap(), 200.0, 1e-6));
+    }
+}
+
+#[cfg(test)]
+mod pipe_rail_tests {
+    use crate::{Body, Curve};
+    use std::f64::consts::TAU;
+
+    const RADIUS: f64 = 2.0;
+
+    /// A pipe along a rail is a tube: its volume is the circle's area times the rail's length.
+    fn assert_tube(rail: &Curve) {
+        let body = Body::pipe(rail, RADIUS, None, true).expect("the pipe is made");
+        let expected = std::f64::consts::PI * RADIUS * RADIUS * rail.length().unwrap();
+        let volume = body.volume().unwrap();
+        assert!(
+            (volume - expected).abs() < 0.01 * expected,
+            "volume {volume} for a tube of {expected}"
+        );
+    }
+
+    #[test]
+    fn a_pipe_along_a_gentle_arc_is_a_tube() {
+        let points: Vec<[f64; 3]> = (0..10)
+            .map(|i| {
+                let a = i as f64 * 0.1;
+                [20.0 * a.cos(), 20.0 * a.sin(), 0.0]
+            })
+            .collect();
+        assert_tube(&Curve::interpolated(points, false).unwrap());
+    }
+
+    #[test]
+    fn a_pipe_along_an_s_curve_is_a_tube() {
+        let points: Vec<[f64; 3]> = (0..20)
+            .map(|i| {
+                let x = i as f64 * 2.0;
+                [x, 3.0 * (x / 5.0).sin(), 0.0]
+            })
+            .collect();
+        assert_tube(&Curve::interpolated(points, false).unwrap());
+    }
+
+    #[test]
+    fn a_pipe_along_a_3d_curve_is_a_tube() {
+        let points: Vec<[f64; 3]> = (0..30)
+            .map(|i| {
+                let t = i as f64 * 0.3;
+                [5.0 * t.cos(), 5.0 * t.sin(), t * 0.5]
+            })
+            .collect();
+        assert_tube(&Curve::interpolated(points, false).unwrap());
+    }
+
+    #[test]
+    fn a_pipe_along_a_closed_curve_is_a_tube() {
+        let points: Vec<[f64; 3]> = (0..12)
+            .map(|i| {
+                let a = i as f64 * TAU / 12.0;
+                [20.0 * a.cos(), 20.0 * a.sin(), 0.0]
+            })
+            .collect();
+        assert_tube(&Curve::interpolated(points, true).unwrap());
+    }
+
+    #[test]
+    fn a_bend_tighter_than_the_pipe_is_refused_with_its_radius() {
+        let points: Vec<[f64; 3]> = (0..12)
+            .map(|i| {
+                let a = i as f64 * TAU / 12.0;
+                [1.5 * a.cos(), 1.5 * a.sin(), 0.0]
+            })
+            .collect();
+        let rail = Curve::interpolated(points, false).unwrap();
+        let error = Body::pipe(&rail, RADIUS, None, true)
+            .unwrap_err()
+            .to_string();
+        assert!(error.contains("tighter"), "{error}");
     }
 }

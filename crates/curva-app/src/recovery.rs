@@ -77,6 +77,18 @@ impl Autosave {
         if doc.state() == &self.written {
             return false;
         }
+        self.write(doc)
+    }
+
+    /// Writes the recovery file now, whatever the interval, if the model differs from the last
+    /// copy. Used when a recovered model replaces the one on screen, so it is safe before the old
+    /// recovery file is deleted.
+    pub fn write_now(&mut self, doc: &Document) -> bool {
+        self.last = Instant::now();
+        self.write(doc)
+    }
+
+    fn write(&mut self, doc: &Document) -> bool {
         if let Some(folder) = self.file.parent() {
             // A folder that cannot be made leaves the write below to fail, which is reported
             // as not written; autosave never stops the user working.
@@ -114,14 +126,14 @@ pub fn left_behind(folder: &Path) -> Option<PathBuf> {
         .map(|(_, path)| path)
 }
 
-/// Opens a recovery file as the model it was made from, saving back to that model's own file,
-/// then deletes it; the running Curva autosaves the model afresh under its own name.
+/// Opens a recovery file as the model it was made from, saving back to that model's own file.
+/// The file is kept: the caller deletes it with [`discard`] only once the running Curva has
+/// written the restored model to its own recovery file, so a crash in between loses nothing.
 pub fn restore(file: &Path) -> Result<Document, String> {
     let mut doc = Document::open(file).map_err(|error| error.0)?;
     let source = file.with_extension(SOURCE_EXTENSION);
     let original = std::fs::read_to_string(&source).ok().map(PathBuf::from);
     doc.set_path(original);
-    discard(file);
     Ok(doc)
 }
 
@@ -179,7 +191,127 @@ mod tests {
         let restored = restore(&found).unwrap();
         assert_eq!(restored.state().objects, doc.state().objects);
         assert_eq!(restored.path(), Some(original.as_path()));
+        // Restoring keeps the recovery file until the caller has saved the model afresh.
+        assert!(found.exists());
+        discard(&found);
         assert!(left_behind(&folder.join("recovery")).is_none());
         let _ = std::fs::remove_dir_all(&folder);
+    }
+
+    const CHILD_STEPS: usize = 150;
+
+    /// One deterministic edit per step: a line, a circle, or the removal of an earlier object.
+    fn step(doc: &mut Document, k: usize, added: &mut Vec<u64>) {
+        let x = k as f64;
+        match k % 3 {
+            0 => added.push(doc.add(Curve::line([x, 0.0, 0.0], [x, 1.0 + x % 7.0, 0.0]).unwrap())),
+            1 => added.push(doc.add(Curve::circle([x, 0.0, 0.0], 1.0 + x % 5.0).unwrap())),
+            _ => {
+                if added.len() >= 2 {
+                    let id = added.remove(added.len() - 2);
+                    doc.remove(&[id]);
+                }
+            }
+        }
+    }
+
+    /// The model after `steps` edits, starting from one line.
+    fn model_after(steps: usize) -> Document {
+        let mut doc = Document::default();
+        doc.add(Curve::line([0.0; 3], [1.0, 0.0, 0.0]).unwrap());
+        let mut added = Vec::new();
+        for k in 0..steps {
+            step(&mut doc, k, &mut added);
+        }
+        doc
+    }
+
+    /// The session the killed child runs: it saves the original, then autosaves after each edit
+    /// and reports each completed autosave on its output, until it is killed.
+    fn child_session(folder: &Path) {
+        let mut doc = model_after(0);
+        doc.save(&folder.join("model.curva")).unwrap();
+        let mut autosave = Autosave::new(&folder.join("recovery"), &doc, Instant::now());
+        let mut added = Vec::new();
+        for k in 0..CHILD_STEPS {
+            step(&mut doc, k, &mut added);
+            autosave.write_now(&doc);
+            println!("saved {}", k + 1);
+            std::thread::sleep(Duration::from_millis(2));
+        }
+    }
+
+    /// A killed session comes back as exactly one of its complete autosaves, never a mix, and
+    /// the original file is untouched. The parent starts this test again as the child (through
+    /// the environment variable) and kills it at a seeded moment, 12 times.
+    #[test]
+    fn a_killed_session_recovers_to_a_complete_autosave() {
+        if let Some(folder) = std::env::var_os("CURVA_RECOVERY_CHILD") {
+            child_session(Path::new(&folder));
+            return;
+        }
+        use std::io::{BufRead, BufReader};
+        use std::process::{Command, Stdio};
+        let exe = std::env::current_exe().unwrap();
+        for trial in 0..12u64 {
+            let folder = scratch(&format!("kill-{trial}"));
+            std::fs::create_dir_all(&folder).unwrap();
+            let mut rng = trial.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1;
+            let mut next = |n: u64| {
+                rng ^= rng << 13;
+                rng ^= rng >> 7;
+                rng ^= rng << 17;
+                rng % n
+            };
+            let kill_after = 1 + next(CHILD_STEPS as u64 - 1) as usize;
+            let delay = next(15);
+            let mut child = Command::new(&exe)
+                .args([
+                    "--exact",
+                    "recovery::tests::a_killed_session_recovers_to_a_complete_autosave",
+                    "--nocapture",
+                ])
+                .env("CURVA_RECOVERY_CHILD", &folder)
+                .stdout(Stdio::piped())
+                .spawn()
+                .unwrap();
+            let mut lines = BufReader::new(child.stdout.take().unwrap()).lines();
+            let original = folder.join("model.curva");
+            let mut last = 0;
+            let mut before = None;
+            for line in lines.by_ref() {
+                let line = line.unwrap();
+                let Some(n) = line.strip_prefix("saved ") else {
+                    continue;
+                };
+                last = n.parse::<usize>().unwrap();
+                if before.is_none() {
+                    before = Some(std::fs::read(&original).unwrap());
+                }
+                if last >= kill_after {
+                    break;
+                }
+            }
+            std::thread::sleep(Duration::from_millis(delay));
+            child.kill().unwrap();
+            let _ = child.wait();
+            drop(lines);
+
+            let found = left_behind(&folder.join("recovery"))
+                .unwrap_or_else(|| panic!("trial {trial}: no recovery file after the kill"));
+            let restored = restore(&found).unwrap();
+            let matched = (last..=CHILD_STEPS)
+                .find(|&n| model_after(n).state().objects == restored.state().objects);
+            assert!(
+                matched.is_some(),
+                "trial {trial}: recovered model matches no autosave from step {last} on"
+            );
+            assert_eq!(
+                std::fs::read(&original).unwrap(),
+                before.unwrap(),
+                "trial {trial}: the original file changed"
+            );
+            let _ = std::fs::remove_dir_all(&folder);
+        }
     }
 }
