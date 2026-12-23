@@ -375,6 +375,7 @@ pub fn export(doc: &Document, time_stamp: &str) -> Result<Export, WallError> {
         members,
         spaces,
         fields: crate::ifc_fields::fields_of(doc),
+        document: doc.document_id().to_owned(),
     };
     let file = crate::ifc_storeys::file(&state.levels, unit, built, &runs, &on, others);
     Ok(Export {

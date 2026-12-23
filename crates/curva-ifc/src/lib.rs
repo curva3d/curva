@@ -208,6 +208,7 @@ pub fn storeys_view_with_members(
         members,
         spaces,
         &ObjectFields::new(),
+        "",
     )
 }
 
@@ -221,9 +222,10 @@ pub fn storeys_view_with_fields(
     members: &[Vec<Member>],
     spaces: &[Vec<Space>],
     fields: &ObjectFields,
+    document: &str,
 ) -> String {
     let mut w = Writer::default();
-    let mut ids = Ids::default();
+    let mut ids = Ids::for_document(document);
     let world = axis3(&mut w, [0.0; 3], [1.0, 0.0, 0.0]);
     let context = w.add(
         "IFCGEOMETRICREPRESENTATIONCONTEXT",
@@ -383,6 +385,37 @@ fn relate_contained(w: &mut Writer, ids: &mut Ids, storey: u32, elements: &[u32]
 #[derive(Default)]
 struct Ids {
     next: u64,
+    /// The document the objects are in: its id, which every object id is made with.
+    document: String,
+}
+
+impl Ids {
+    /// The ids of the objects of one document: the document id is part of each object's id.
+    pub(crate) fn for_document(document: &str) -> Self {
+        Self {
+            next: 0,
+            document: document.to_owned(),
+        }
+    }
+}
+
+/// The GlobalId of object `id` in the document `document`. Hashed with FNV-1a, which gives the same
+/// bytes on every toolchain, so an object keeps its id across builds: 128 bits, from both halves.
+fn object_guid(document: &str, id: u64) -> String {
+    fn fnv(bytes: impl Iterator<Item = u8>, seed: u64) -> u64 {
+        bytes.fold(0xcbf2_9ce4_8422_2325 ^ seed, |h, b| {
+            (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3)
+        })
+    }
+    let bytes = |part: u8| {
+        document
+            .bytes()
+            .chain(id.to_le_bytes())
+            .chain(std::iter::once(part))
+    };
+    let high = fnv(bytes(0), 0);
+    let low = fnv(bytes(1), 0x9E37_79B9_7F4A_7C15);
+    guid::encode((u128::from(high) << 64) | u128::from(low))
 }
 
 impl Ids {
@@ -391,7 +424,7 @@ impl Ids {
     /// counter gives the id. Object ids have bit 63 set, so they never meet a counter id.
     fn of_object(&mut self, object: Option<u64>) -> String {
         match object {
-            Some(id) => guid((1 << 63) | id),
+            Some(id) => object_guid(&self.document, id),
             None => self.next(),
         }
     }
@@ -1177,5 +1210,26 @@ mod object_id_tests {
         let mut counter = Ids::default();
         let mut other = Ids::default();
         assert_eq!(counter.of_object(None), other.next());
+    }
+}
+
+#[cfg(test)]
+mod document_salt_tests {
+    use super::*;
+
+    #[test]
+    fn one_object_in_two_documents_gets_two_ids() {
+        assert_ne!(
+            Ids::for_document("a").of_object(Some(12)),
+            Ids::for_document("b").of_object(Some(12))
+        );
+    }
+
+    #[test]
+    fn one_object_in_one_document_gets_one_id_every_time() {
+        assert_eq!(
+            Ids::for_document("a").of_object(Some(12)),
+            Ids::for_document("a").of_object(Some(12))
+        );
     }
 }

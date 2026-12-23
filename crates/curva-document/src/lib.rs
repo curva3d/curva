@@ -12,6 +12,7 @@ fn id_set(ids: &[u64]) -> BTreeSet<u64> {
 
 #[cfg(test)]
 mod bulk_tests;
+mod document_id;
 
 mod covers;
 mod edges;
@@ -124,7 +125,7 @@ struct Step {
 }
 
 /// An open model.
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub struct Document {
     state: State,
     selection: BTreeSet<u64>,
@@ -753,6 +754,7 @@ impl Document {
         // Built copies a file from before them lack (plan data, #987) are brought up to date now,
         // as an edit would bring them: no undo step is recorded and the file is not marked changed.
         doc.refresh_opo();
+        doc.ensure_document_id();
         Ok(doc)
     }
 }

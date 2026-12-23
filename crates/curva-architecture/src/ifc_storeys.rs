@@ -59,6 +59,8 @@ pub(crate) struct Others {
     pub spaces: Vec<(Option<u64>, Space)>,
     /// The own fields of the objects, by object id, given to their products.
     pub fields: curva_ifc::ObjectFields,
+    /// The document's id, which its objects' IFC ids are made with.
+    pub document: String,
 }
 
 pub(crate) fn file(
@@ -74,6 +76,7 @@ pub(crate) fn file(
         members,
         spaces,
         fields,
+        document,
     } = others;
     if levels.is_empty() {
         let storey = Storey {
@@ -92,6 +95,7 @@ pub(crate) fn file(
             &[members],
             &[spaces],
             &fields,
+            &document,
         );
     }
     // Each built wall's level: a run makes one wall for each of its straight pieces, in order.
@@ -152,6 +156,7 @@ pub(crate) fn file(
         &members_per,
         &spaces_per,
         &fields,
+        &document,
     )
 }
 

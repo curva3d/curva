@@ -126,3 +126,24 @@ fn a_copied_wall_gets_its_own_id_and_the_first_keeps_its_own() {
     assert_eq!(after[0], before[0]);
     assert_ne!(after[1], after[0]);
 }
+
+#[test]
+fn two_new_models_with_the_same_walls_get_different_ids() {
+    let first = guids_of(&text_of(&walls(1)), "IFCWALL");
+    let second = guids_of(&text_of(&walls(1)), "IFCWALL");
+    assert_eq!(first.len(), 1, "{first:?}");
+    assert_ne!(first, second);
+}
+
+#[test]
+fn the_file_declares_millimetres_for_lengths_and_square_metres_for_areas() {
+    let text = text_of(&walls(1)).replace(' ', "");
+    assert!(
+        text.contains("IFCSIUNIT(*,.LENGTHUNIT.,.MILLI.,.METRE.)"),
+        "{text}"
+    );
+    assert!(
+        text.contains("IFCSIUNIT(*,.AREAUNIT.,$,.SQUARE_METRE.)"),
+        "{text}"
+    );
+}
