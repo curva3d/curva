@@ -81,6 +81,7 @@ done.import_dwg_lost_item_one = Imported {0}: {1}. 1 item in this drawing could 
 done.import_dwg_lost_item_many = Imported {0}: {1}. {2} items in this drawing could not be read and were left out.
 done.export = Wrote {0} objects to {1}{2}.
 done.export_cad = Wrote {0}: {1}.
+done.import_cad = Read {0}: {1}.
 done.export_ifc = Wrote {0}: {1}.
 done.save_3dm = Wrote {0} as a Rhino file{1}; the model still saves as Curva.
 done.new = Started a new model.
