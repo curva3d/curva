@@ -3,7 +3,6 @@
 use curva_kernel::{Body, Curve, Point, Similarity};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
-use std::fmt;
 use std::path::{Path, PathBuf};
 
 /// The ids given, as a set, so that a long list is matched in one lookup per object (#913).
@@ -62,11 +61,15 @@ pub mod style;
 pub mod tie;
 pub mod units;
 pub use shape::Shape;
+mod file_error;
+mod save_problem;
 mod unsaved;
 mod views;
 pub use views::{SavedCPlane, SavedView, views_for_viewports};
 
-pub use history::Recipe;
+pub use history::{
+    LoftInput, MeshOptions, MirrorOptions, OffsetOptions, Recipe, RevolveOptions, SweepOptions,
+};
 
 mod groups;
 mod linetype;
@@ -98,17 +101,11 @@ struct FileContents {
     styles: Vec<style::ViewStyle>,
 }
 
-/// Why a file could not be saved or opened.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct FileError(pub String);
-
-impl fmt::Display for FileError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(&self.0)
-    }
-}
-
-impl std::error::Error for FileError {}
+pub use file_error::FileError;
+use save_problem::save_failure;
+pub use save_problem::{
+    SAVE_DISK_FULL, SAVE_IN_USE, SAVE_NETWORK_LOST, SAVE_READ_ONLY, save_problem_key,
+};
 
 /// One undo or redo step: the state to go back to, the selection with it, and about how many
 /// bytes it holds that the state next to it does not share.
@@ -144,10 +141,9 @@ pub struct Document {
     drawing_in: Option<clipping::ClipView>,
     /// Whether new results remember how they were made. Not saved, and not part of undo.
     recording_history: bool,
-    /// For each object made with History: the source and the object as the last refresh left
-    /// them, so a refresh remakes only what changed since (#912). Not saved, and not part of undo.
-    history_made:
-        std::collections::BTreeMap<u64, (std::sync::Weak<Object>, std::sync::Weak<Object>)>,
+    /// For each object made with History: its inputs as they were and the object it made, so a
+    /// refresh remakes only what changed since (#912). Not saved, and not part of undo.
+    history_made: std::collections::BTreeMap<u64, history::Made>,
     /// Values commands keep between runs, such as the last offset distance. Not saved.
     remembered: std::collections::BTreeMap<String, f64>,
     /// Names commands keep for their next runs, like `remembered`.
@@ -519,34 +515,32 @@ impl Document {
 
     /// Adds turned, mirrored or resized copies of objects and returns the new ids.
     pub fn copy_transformed(&mut self, ids: &[u64], change: &Similarity) -> Vec<u64> {
-        let ids = id_set(ids);
-        let copies: Vec<(Shape, u64)> = self
-            .state
-            .objects
-            .iter()
-            .filter(|object| ids.contains(&object.id))
-            .map(|object| (object.shape.mapped(change), object.layer))
-            .collect();
-        copies
-            .into_iter()
-            .map(|(shape, layer)| self.add_shape_on(shape, Some(layer)))
-            .collect()
+        self.copy_with(ids, |shape| shape.mapped(change))
     }
 
     /// Adds moved copies of objects and returns the new ids.
     pub fn copy(&mut self, ids: &[u64], by: Point) -> Vec<u64> {
+        self.copy_with(ids, |shape| shape.translated(by))
+    }
+
+    /// Adds copies of objects, changed by `change`, and gives loft copies their memory (#loft
+    /// memory). Returns the new ids.
+    fn copy_with(&mut self, ids: &[u64], change: impl Fn(&Shape) -> Shape) -> Vec<u64> {
         let ids = id_set(ids);
-        let copies: Vec<(Shape, u64)> = self
+        let copies: Vec<(u64, Shape, u64)> = self
             .state
             .objects
             .iter()
             .filter(|object| ids.contains(&object.id))
-            .map(|object| (object.shape.translated(by), object.layer))
+            .map(|object| (object.id, change(&object.shape), object.layer))
             .collect();
-        copies
+        let originals: Vec<u64> = copies.iter().map(|(id, ..)| *id).collect();
+        let new: Vec<u64> = copies
             .into_iter()
-            .map(|(shape, layer)| self.add_shape_on(shape, Some(layer)))
-            .collect()
+            .map(|(_, shape, layer)| self.add_shape_on(shape, Some(layer)))
+            .collect();
+        self.copy_memory(&originals, &new, &change);
+        new
     }
 
     /// The selected ids, in order.
@@ -687,7 +681,17 @@ impl Document {
         // Any failure leaves the user's file as it was and removes the half-written copy, so a
         // full disk or a read-only folder never leaves junk beside the model.
         let result = package::write(&partial, &json)
-            .and_then(|()| std::fs::rename(&partial, path).map_err(|e| failed(&e)));
+            .map_err(|e| save_failure(&e))
+            .and_then(|()| {
+                std::fs::rename(&partial, path).map_err(|e| {
+                    // Windows refuses to replace a file another program has open.
+                    if e.kind() == std::io::ErrorKind::PermissionDenied && path.exists() {
+                        FileError(SAVE_IN_USE.to_owned())
+                    } else {
+                        save_failure(&e)
+                    }
+                })
+            });
         if result.is_err() {
             let _ = std::fs::remove_file(&partial);
         }
