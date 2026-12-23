@@ -492,7 +492,7 @@ pub fn plan_numbers(
         };
         // OPO's expressions are in metres and its plan in millimetres: the tread's middle, on its
         // centre line, in the model's units.
-        let middle = apply_map(to_model, [(start + going / 2.0) * 1000.0, 0.0, 0.0]);
+        let middle = apply_map(to_model, [(start + going / 2.0) * MM, 0.0, 0.0]);
         texts.push(PlanText {
             text: Text {
                 content: format!("{:.0}", first + index as f64),

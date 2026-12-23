@@ -2,6 +2,7 @@
 //! riser and going, which OPO derives from them. Width and rise are edited; the derived rows show
 //! what the stair comes to. Each change is one undo step.
 
+use curva_architecture::convert::MM;
 use curva_architecture::stairs::{self, is_stair};
 use curva_document::Document;
 use curva_document::opo::OpoObject;
@@ -36,14 +37,14 @@ pub(crate) fn stair_size(doc: &Document, stair: &OpoObject) -> Option<StairSize>
         return None;
     }
     let metres = |key: &str| stair.values.get(key).and_then(Value::as_f64);
-    let mm = |metres: Option<f64>| metres.map(|m| m * 1000.0);
+    let mm = |metres: Option<f64>| metres.map(|m| m * MM);
     Some(StairSize {
         width_mm: mm(metres("width")).unwrap_or(0.0),
         rise_mm: mm(metres("rise_value")).unwrap_or(0.0),
         // OPO works in metres for these, as it does for the settings above.
         risers: derived(doc, stair, "risers"),
-        riser_mm: derived(doc, stair, "riser").map(|m| m * 1000.0),
-        going_mm: derived(doc, stair, "tread_going").map(|m| m * 1000.0),
+        riser_mm: derived(doc, stair, "riser").map(|m| m * MM),
+        going_mm: derived(doc, stair, "tread_going").map(|m| m * MM),
     })
 }
 
@@ -58,7 +59,7 @@ pub(crate) fn set_stair_width(doc: &mut Document, id: u64, mm: f64) -> bool {
         return false;
     }
     doc.edit_opo(id, |stair| {
-        stair.values.insert("width".to_owned(), json!(mm / 1000.0));
+        stair.values.insert("width".to_owned(), json!(mm / MM));
         stair
             .values
             .insert("left_width".to_owned(), json!(mm / 2000.0));
@@ -77,9 +78,7 @@ pub(crate) fn set_stair_rise(doc: &mut Document, id: u64, mm: f64) -> bool {
     }
     doc.edit_opo(id, |stair| {
         stair.values.insert("rise_mode".to_owned(), json!("value"));
-        stair
-            .values
-            .insert("rise_value".to_owned(), json!(mm / 1000.0));
+        stair.values.insert("rise_value".to_owned(), json!(mm / MM));
     });
     true
 }

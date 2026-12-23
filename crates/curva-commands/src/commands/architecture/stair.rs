@@ -9,6 +9,7 @@
 use super::wall::offset_run;
 use crate::Message;
 use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef, point_run, run_points};
+use curva_architecture::convert::MM;
 use curva_architecture::stairs::{self, L_SHAPED, PATH, STRAIGHT, Size, Style, WALKLINE};
 use curva_document::Shape;
 use curva_document::levels::OnLevel;
@@ -239,13 +240,12 @@ fn shaped(points: &[Point], set: &Settings, floor: f64, unit: f64) -> Option<Opo
     // OPO's own rounding gives that number and not one more.
     object.values.insert(
         "max_riser".to_owned(),
-        (set.rise / set.steps / 1000.0 * (1.0 + 1e-9)).into(),
+        (set.rise / set.steps / MM * (1.0 + 1e-9)).into(),
     );
     if set.elevation.abs() > 1e-9 {
-        object.values.insert(
-            "base_offset".to_owned(),
-            (set.elevation * unit / 1000.0).into(),
-        );
+        object
+            .values
+            .insert("base_offset".to_owned(), (set.elevation * unit / MM).into());
     }
     Some(object)
 }
@@ -283,7 +283,7 @@ fn turn(path: &[Point]) -> Option<(f64, bool)> {
 pub fn step_rule(stair: &OpoObject, unit: f64) -> Option<(f64, bool)> {
     let path = stair.inputs.get(PATH)?;
     let metres = stairs::value(&stair.opo_type, path, &stair.values, unit, "step_rule").ok()?;
-    let mm = metres.as_f64()? * 1000.0;
+    let mm = metres.as_f64()? * MM;
     Some((mm, mm < STEP_RULE.0 - 0.5 || mm > STEP_RULE.1 + 0.5))
 }
 
