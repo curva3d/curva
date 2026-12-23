@@ -71,6 +71,9 @@ impl Leader {
         let gap = style.text_gap() * scale;
         let height = style.text_height * scale;
         let text = Text {
+            columns: Vec::new(),
+            heading_rows: 0,
+            total_rows: 0,
             content: shown,
             origin: plus(plus(end, self.x, side * gap), self.y, -height / 2.0),
             x: self.x,

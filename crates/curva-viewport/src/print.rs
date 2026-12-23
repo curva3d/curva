@@ -458,6 +458,9 @@ mod tests {
         doc.set_space(Some(sheet));
         doc.add_annotation(curva_document::annotation::Annotation::Text(
             curva_document::annotation::Text {
+                columns: Vec::new(),
+                heading_rows: 0,
+                total_rows: 0,
                 content: "AB".to_owned(),
                 origin: [20.0, 20.0, 0.0],
                 x: [1.0, 0.0, 0.0],

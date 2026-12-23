@@ -522,6 +522,9 @@ mod tests {
         use curva_document::annotation::{Annotation, Text, TextAlign};
         let mut doc = Document::default();
         let id = doc.add_annotation(Annotation::Text(Text {
+            columns: Vec::new(),
+            heading_rows: 0,
+            total_rows: 0,
             content: "I".to_owned(),
             origin: [0.0; 3],
             x: [1.0, 0.0, 0.0],
@@ -546,6 +549,9 @@ mod tests {
         use curva_document::annotation::{Annotation, Text, TextAlign};
         let mut doc = Document::default();
         doc.add_annotation(Annotation::Text(Text {
+            columns: Vec::new(),
+            heading_rows: 0,
+            total_rows: 0,
             content: "I".to_owned(),
             origin: [0.0; 3],
             x: [1.0, 0.0, 0.0],

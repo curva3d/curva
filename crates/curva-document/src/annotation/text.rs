@@ -15,6 +15,19 @@ pub enum TextAlign {
     Right,
 }
 
+fn is_zero_rows(rows: &usize) -> bool {
+    *rows == 0
+}
+
+/// A column of a table text: its width in model units, and how its cells line up in it.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Column {
+    /// The width, from the column's start to the next column's.
+    pub width: f64,
+    /// How the cells line up: a number at the right edge, a word at the left.
+    pub align: TextAlign,
+}
+
 /// A note: lines of text on a plane (spec `annotation.md` §2).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Text {
@@ -34,6 +47,16 @@ pub struct Text {
     /// How the lines line up.
     #[serde(default)]
     pub align: TextAlign,
+    /// The columns of a table text, in model units, each with how its cells line up; none for an
+    /// ordinary note, which lays its lines out as it always has.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub columns: Vec<Column>,
+    /// How many lines at the top are the heading row (0 or 1), which a stronger rule sits under.
+    #[serde(default, skip_serializing_if = "is_zero_rows")]
+    pub heading_rows: usize,
+    /// How many lines at the bottom are totals, which a stronger rule sits above.
+    #[serde(default, skip_serializing_if = "is_zero_rows")]
+    pub total_rows: usize,
     /// The annotation style it takes its looks from, by id.
     #[serde(default)]
     pub style: u64,

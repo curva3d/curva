@@ -52,6 +52,9 @@ impl ScaleBar {
         let [x, y] = doc.work_plane();
         Bar {
             at: Text {
+                columns: Vec::new(),
+                heading_rows: 0,
+                total_rows: 0,
                 content: String::new(),
                 origin: at,
                 x,
