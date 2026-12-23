@@ -406,6 +406,7 @@ ui.maker.sweep1 = Sweep, one rail
 ui.maker.sweep2 = Sweep, two rails
 ui.maker.planar = Planar surface
 ui.maker.network = Network surface
+ui.maker.patch = Patch
 ui.properties.appearance = Appearance
 ui.properties.colour = Colour
 ui.properties.own_colour = Its own
