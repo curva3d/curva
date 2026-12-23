@@ -288,8 +288,36 @@ impl Levels {
         self.current.and_then(|id| self.get(id))
     }
 
-    /// The height a new level is offered: a storey above the highest, or zero for the first.
+    /// The names and elevations that `Document::add_levels` would make, without making them: the
+    /// Levels panel shows them before Create. A name already taken takes the next free number, so
+    /// `count` names are always made. A pattern without `%<startNumber>%` gets the number after it.
     #[must_use]
+    pub fn plan_several(
+        &self,
+        count: usize,
+        pattern: &str,
+        first: u32,
+        storey: f64,
+        up: bool,
+        start: f64,
+    ) -> Vec<(String, f64)> {
+        let mut taken: Vec<String> = self.list.iter().map(|l| l.name.clone()).collect();
+        let mut out = Vec::with_capacity(count);
+        let mut number = first;
+        for i in 0..count {
+            let mut name = name_for(pattern, number);
+            while taken.iter().any(|t| t == name.trim()) {
+                number += 1;
+                name = name_for(pattern, number);
+            }
+            taken.push(name.trim().to_owned());
+            number += 1;
+            let step = if up { i } else { count - 1 - i };
+            out.push((name, start + step as f64 * storey));
+        }
+        out
+    }
+
     /// The height a new level in `building` is offered: a storey above the highest level of that
     /// building, or the ground when it has none. `None` is the levels outside any building.
     #[must_use]
@@ -303,6 +331,8 @@ impl Levels {
             })
             .map_or(0.0, |top| top + STOREY_MM / unit.millimetres())
     }
+    #[must_use]
+    /// The height a new level is offered: a storey above the highest, or zero for the first.
     pub fn offered_elevation(&self, unit: Unit) -> f64 {
         self.highest_first()
             .first()
@@ -340,11 +370,10 @@ impl Document {
         Some(id)
     }
 
-    /// Adds `count` levels at once, named from `pattern` with `%<startNumber>%` replaced by the
-    /// number, counting from `first`. Each is `storey` above the one before, in the model's unit:
-    /// going up, the first is the lowest, from `start`; going down, the first is the highest. The
-    /// cut plane height and offsets are the current level's, or the starting ones. Each joins
-    /// `building`. A name already taken makes no level. Returns the ids made, one undo step's worth.
+    /// Adds `count` levels at once: each is `storey` above the one before, in the model's unit,
+    /// going up from `start` (the first is the lowest) or down from it (the first is the highest),
+    /// as `Levels::plan_several` names them. The cut plane height and offsets are the current
+    /// level's, or the starting ones. Each joins `building`. One undo step's worth. Returns the ids.
     pub fn add_levels(
         &mut self,
         count: usize,
@@ -364,18 +393,12 @@ impl Document {
             ),
             |l| (l.cut_height, l.top_offset, l.bottom_offset),
         );
+        let plan = self
+            .state
+            .levels
+            .plan_several(count, pattern, first, storey, up, start);
         let mut made = Vec::new();
-        // A name already taken takes the next free number, so asking for five always makes five.
-        let mut number = first;
-        for i in 0..count {
-            let mut name = pattern.replace("%<startNumber>%", &number.to_string());
-            while self.state.levels.named(name.trim()).is_some() {
-                number += 1;
-                name = pattern.replace("%<startNumber>%", &number.to_string());
-            }
-            number += 1;
-            let step = if up { i } else { count - 1 - i };
-            let elevation = start + step as f64 * storey;
+        for (name, elevation) in plan {
             let Some(id) = self.add_level(&name, elevation) else {
                 continue;
             };
@@ -1571,5 +1594,14 @@ mod tests {
         assert!(point_in_ring(&square, [2.0, 2.0]));
         assert!(!point_in_ring(&square, [5.0, 2.0]));
         assert!(!point_in_ring(&[[0.0, 0.0], [1.0, 1.0]], [0.5, 0.5]));
+    }
+}
+
+/// A level's name from a pattern: `%<startNumber>%` is the number, or the number follows the pattern.
+fn name_for(pattern: &str, number: u32) -> String {
+    if pattern.contains("%<startNumber>%") {
+        pattern.replace("%<startNumber>%", &number.to_string())
+    } else {
+        format!("{pattern} {number}")
     }
 }

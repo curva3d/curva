@@ -86,6 +86,7 @@ fn display_order(levels: &curva_document::levels::Levels) -> Vec<(u64, usize)> {
 
 impl Curva {
     pub(crate) fn levels_panel(&mut self, ui: &mut egui::Ui) {
+        self.several_levels_dialog(ui.ctx());
         let state = self.doc.state();
         let unit = state.unit;
         let symbol = unit.symbol().to_owned();
@@ -180,6 +181,7 @@ impl Curva {
             if ui.button(self.text.render(&Message::new(add))).clicked() {
                 self.add_level();
             }
+            self.several_levels_button(ui);
             if ui
                 .button(self.text.render(&Message::new("ui.levels.show_all")))
                 .clicked()
