@@ -299,3 +299,40 @@ fn a_type_the_builder_brings_fills_in_one_the_document_lacks_and_leaves_its_own(
     assert_eq!(&*doc.opo_type(DOOR).unwrap().bytes, b"door type");
     assert_eq!(doc.opo_types().len(), 2);
 }
+
+#[test]
+fn a_copied_wall_and_its_door_copy_together_with_the_door_in_the_copied_wall() {
+    let (mut doc, wall, door) = wall_with_door();
+    let copies = doc.copy(&[wall, door], [0.0, 10_000.0, 0.0]);
+    assert_eq!(copies.len(), 2);
+    let (new_wall, new_door) = (copies[0], copies[1]);
+    let host = doc.opo_object(new_door).unwrap().host;
+    assert_eq!(
+        host.map(|h| h.wall),
+        Some(new_wall),
+        "the copied door sits in the copied wall, not the original"
+    );
+    assert_eq!(
+        doc.opo_object(door).unwrap().host.map(|h| h.wall),
+        Some(wall),
+        "the original door stays in the original wall"
+    );
+}
+
+#[test]
+fn a_copy_keeps_the_name_of_its_original() {
+    let (mut doc, wall, _door) = wall_with_door();
+    doc.rename(&[wall], "Party wall");
+    let copies = doc.copy(&[wall], [0.0, 10_000.0, 0.0]);
+    assert_eq!(doc.state().object(copies[0]).unwrap().name, "Party wall");
+}
+
+#[test]
+fn a_door_copied_alone_stays_in_the_same_wall() {
+    let (mut doc, wall, door) = wall_with_door();
+    let copies = doc.copy(&[door], [1_000.0, 0.0, 0.0]);
+    assert_eq!(
+        doc.opo_object(copies[0]).unwrap().host.map(|h| h.wall),
+        Some(wall)
+    );
+}

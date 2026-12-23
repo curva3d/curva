@@ -493,34 +493,58 @@ impl Document {
 
     /// Adds turned, mirrored or resized copies of objects and returns the new ids.
     pub fn copy_transformed(&mut self, ids: &[u64], change: &Similarity) -> Vec<u64> {
+        self.copy_with(ids, |shape| shape.mapped(change))
+    }
+
+    /// Adds the copies of `ids` made by `change`, each with its layer, name, colour, line type,
+    /// print width and user text. A door or window copied with its wall is hosted by the copy of
+    /// that wall; one copied alone stays in the wall it was in. Returns the new ids in order.
+    fn copy_with(&mut self, ids: &[u64], change: impl Fn(&Shape) -> Shape) -> Vec<u64> {
         let ids = id_set(ids);
-        let copies: Vec<(Shape, u64)> = self
+        let originals: Vec<Object> = self
             .state
             .objects
             .iter()
             .filter(|object| ids.contains(&object.id))
-            .map(|object| (object.shape.mapped(change), object.layer))
+            .map(|object| (**object).clone())
             .collect();
-        copies
-            .into_iter()
-            .map(|(shape, layer)| self.add_shape_on(shape, Some(layer)))
-            .collect()
+        let made: Vec<(u64, u64)> = originals
+            .iter()
+            .map(|original| {
+                (
+                    original.id,
+                    self.add_shape_on(change(&original.shape), Some(original.layer)),
+                )
+            })
+            .collect();
+        let copied_wall = |wall: u64| {
+            made.iter()
+                .find(|(old, _)| *old == wall)
+                .map(|(_, new)| *new)
+        };
+        for (original, (_, new)) in originals.iter().zip(&made) {
+            let Some(object) = self.state.object_mut(*new) else {
+                continue;
+            };
+            let object = std::sync::Arc::make_mut(object);
+            object.name.clone_from(&original.name);
+            object.colour = original.colour;
+            object.linetype = original.linetype.clone();
+            object.print_width = original.print_width;
+            object.user_text.clone_from(&original.user_text);
+            if let Shape::Opo(opo) = &mut object.shape
+                && let Some(host) = opo.host.as_mut()
+                && let Some(wall) = copied_wall(host.wall)
+            {
+                host.wall = wall;
+            }
+        }
+        made.into_iter().map(|(_, new)| new).collect()
     }
 
     /// Adds moved copies of objects and returns the new ids.
     pub fn copy(&mut self, ids: &[u64], by: Point) -> Vec<u64> {
-        let ids = id_set(ids);
-        let copies: Vec<(Shape, u64)> = self
-            .state
-            .objects
-            .iter()
-            .filter(|object| ids.contains(&object.id))
-            .map(|object| (object.shape.translated(by), object.layer))
-            .collect();
-        copies
-            .into_iter()
-            .map(|(shape, layer)| self.add_shape_on(shape, Some(layer)))
-            .collect()
+        self.copy_with(ids, |shape| shape.translated(by))
     }
 
     /// The selected ids, in order.
