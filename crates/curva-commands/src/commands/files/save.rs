@@ -30,7 +30,23 @@ fn write(doc: &mut Document, path: &Path, note: &'static str) -> Step {
             vec![path.display().to_string()],
         ))),
         Ok(()) => Step::Done(Some(Message::with(note, vec![path.display().to_string()]))),
-        Err(error) => Step::Failed(Message::with("error.file", vec![error.to_string()])),
+        Err(error) => Step::Failed(save_failed(&error)),
+    }
+}
+
+/// The message for a save that failed: the reason in plain words when it is one the user can act
+/// on (a full disk, a read-only folder, a file in use, a lost network folder), and otherwise the
+/// error's own words.
+pub(crate) fn save_failed(error: &curva_document::FileError) -> Message {
+    const REASONS: [&str; 4] = [
+        curva_document::SAVE_DISK_FULL,
+        curva_document::SAVE_READ_ONLY,
+        curva_document::SAVE_IN_USE,
+        curva_document::SAVE_NETWORK_LOST,
+    ];
+    match REASONS.iter().find(|reason| **reason == error.0) {
+        Some(reason) => Message::new(reason),
+        None => Message::with("error.file", vec![error.to_string()]),
     }
 }
 
@@ -89,6 +105,21 @@ impl Command for Save {
 mod tests {
     use crate::commands::run;
     use curva_document::Document;
+
+    #[test]
+    fn a_save_that_failed_for_a_reason_the_user_can_act_on_says_so_in_plain_words() {
+        use crate::Message;
+        let disk = curva_document::FileError(curva_document::SAVE_DISK_FULL.to_owned());
+        assert_eq!(
+            super::save_failed(&disk),
+            Message::new(curva_document::SAVE_DISK_FULL)
+        );
+        let other = curva_document::FileError("Permission to rename denied by a rule".to_owned());
+        assert_eq!(
+            super::save_failed(&other),
+            Message::with("error.file", vec![other.0.clone()])
+        );
+    }
 
     #[test]
     fn a_name_without_an_extension_is_saved_as_a_curva_file() {

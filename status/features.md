@@ -16,6 +16,20 @@ by completing one open `tidy-up` issue in code it owns, before its next feature;
 goes straight to features. The open issues are listed in `docs/reviews/code-health-2026-11-19.md`.
 *(Added to every status page at the owner's request.)*
 
+## Interface — 22 December 2026 (the new look, `docs/specs/ui-frame.md`)
+
+The owner approved building it in chat ("approved, lets go with your recomendations"), starting with step 0, which changes nothing on screen, then the colours, with pictures of each step.
+
+**Step 0, one place for each thing:** sizes in `ui_kit/sizes.rs`, times in `ui_kit/motion.rs`, every colour in `theme.rs`, the panels in `panels/list.rs`, the command bar in `command_bar.rs`. Tests fail when a size, a time or a colour is written anywhere else.
+
+**Step 1, the new colours:** lighter greys in the dark theme, whiter panels in the light one, and the 3D view runs to the window's edges behind the panels. Orange is only for the model and the tool in use: a chosen tab is a neutral wash, a switch that is on is filled, icons are one colour. A test checks that words reach a contrast of 4.5 on everything they are written on, in all four themes.
+
+**Step 2, floating panels:** 14 points between panels and round the window, controls 26 tall, and one rule for corners (`ui_kit::inside`: an inner radius is the outer one less the gap). Panels glide to their place and size (`ui_kit::glide`) and follow the pointer at once; the shadow deepens while one is dragged. A layout 0.2.0 saved as standard opens with the new sizes. A floating panel hides to the edge its own side is nearest to. Not yet: menus growing out of their button (they only fade), folders unrolling, and panels making room for a dragged one.
+
+**Learned:** `curva --ui-pictures <folder>` runs without a screen on Linux with `xvfb-run` and Mesa's software Vulkan (`mesa-vulkan-drivers`, `libxkbcommon-x11-0`), about six minutes for the 19 pictures, and gives the same pixels each time, so a tidy-up can be checked by comparing them.
+
+**Next:** step 3, the top row. Before it, a try of the window without a title bar on Windows (branch `check/window-without-title-bar`), and a measure of smoothness with a large model.
+
 ## Features stream — 15 December 2026 (new setup: the 14 December list, then #514 and #1178)
 
 **Merged:** #1234, #1241, #1242, #1243, #1246, #1250, #1253, #1255, #1257, #1259, #1261, #1263, #1264, #1266, #1268, #1270, #1283, #1286, #1288, #1289 (the 14 December list in order, then command options from #514).
@@ -906,3 +920,5 @@ required check, and pull requests that touch no website files merge without it.
 - Restoring a recovery file saves the restored model to a new recovery file before the old one is deleted.
 - A curve read from a `.curva` file gets the same checks as a new one (audit F-04, #914); a damaged file is refused with a message.
 - Still open: #1190 (4 to 7 second stalls on a large model), and panics in the DXF, STEP, IFC and 3dm readers.
+
+**Object memory on main's #912 design (check/object-loft-on-main):** a recipe is one record (maker, version, options as data, inputs in order); mirror, offset, mesh and loft are its makers, and a record of an unknown maker or a later version is kept as read and never made. A loft remembers its curves: a deleted curve becomes the loft's own copy; copying a loft with its curves links the copies, copying or pasting it alone gives it its own curves. Opening a file remakes nothing. Properties shows "Made from". Not done: the remaker hook for Revolve, Sweep and Extrude, and Mirror, Offset and Mesh moved onto it.
