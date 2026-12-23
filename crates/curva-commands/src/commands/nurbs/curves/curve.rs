@@ -1,6 +1,7 @@
 //! `Curve`: a control-point curve, as in Rhino. Click points, Enter to finish, or `Close` once
-//! there are three. `Degree` is remembered; `Undo` takes back the last point. Rhino's `AutoClose`,
-//! `PersistentClose` and `Sharp` are still to come (`docs/commands/rhino-reference.md`).
+//! there are three. `Degree` is remembered; `Undo` takes back the last point. `AutoClose` closes the
+//! curve when the last point is picked back on the first. Rhino's `PersistentClose` and `Sharp`
+//! are still to come (`docs/commands/rhino-reference.md`).
 
 use crate::Message;
 use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef, point_run, run_points};
@@ -9,6 +10,7 @@ use curva_kernel::Curve;
 
 const DEGREE: &str = "Degree";
 const CLOSE: &str = "Close";
+const AUTO_CLOSE: &str = "AutoClose";
 
 /// The recipe.
 #[derive(Default)]
@@ -20,14 +22,15 @@ impl Recipe for CurveCommand {
         OptionDef::whole(DEGREE, 3, 1, 11),
         OptionDef::finish(CLOSE),
         OptionDef::undo(),
+        OptionDef::toggle(AUTO_CLOSE, false),
     ];
 
     fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
         let mut steps = point_run(cx, "prompt.curve.start", "prompt.curve.next", 2);
         let offered: &[&'static str] = match run_points(cx).len() {
-            0 => &[DEGREE],
-            1 | 2 => &[DEGREE, "Undo"],
-            _ => &[DEGREE, CLOSE, "Undo"],
+            0 => &[DEGREE, AUTO_CLOSE],
+            1 | 2 => &[DEGREE, AUTO_CLOSE, "Undo"],
+            _ => &[DEGREE, AUTO_CLOSE, CLOSE, "Undo"],
         };
         if let Some(last) = steps.last_mut() {
             *last = last.clone().offering(offered);
@@ -40,11 +43,19 @@ impl Recipe for CurveCommand {
         if points.len() < 2 {
             return Ok(Made::default());
         }
+        // AutoClose: a last point picked back on the first closes the curve, and that point is
+        // not kept twice.
+        let auto = cx.toggle(AUTO_CLOSE)
+            && points.len() >= 3
+            && curva_kernel::gap(points[0], points[points.len() - 1]) < 1e-9;
+        if auto {
+            points.pop();
+        }
         let count = points.len();
         // The degree is whole and from 1 to 11, so this cast is exact.
         #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
         let degree = cx.number(DEGREE) as usize;
-        let closed = cx.mode == Some(CLOSE);
+        let closed = cx.mode == Some(CLOSE) || auto;
         if closed {
             // Rhino's closed curve starts by the first point picked, so its control points begin
             // so many before it (#893, measured at degrees 1 to 6).
@@ -68,6 +79,24 @@ mod tests {
 
     fn only_curve(doc: &Document) -> Curve {
         doc.state().objects[0].curve().unwrap().clone()
+    }
+
+    #[test]
+    fn autoclose_closes_when_the_last_point_is_back_on_the_first() {
+        // The same curve as Close, reached by picking the first point again with AutoClose on.
+        let mut closed_by_option = Document::default();
+        run(
+            &mut closed_by_option,
+            &["curve", "0,0", "5,8", "10,-3", "close"],
+        );
+        let mut auto = Document::default();
+        run(
+            &mut auto,
+            &["curve", "autoclose", "0,0", "5,8", "10,-3", "0,0", ""],
+        );
+        let want = only_curve(&closed_by_option).length().unwrap();
+        let got = only_curve(&auto).length().unwrap();
+        assert!((got - want).abs() < 1e-9, "{got} vs {want}");
     }
 
     #[test]
