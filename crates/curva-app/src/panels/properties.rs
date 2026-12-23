@@ -43,11 +43,7 @@ impl Curva {
                     "detail scale",
                     curva_document::layouts::scale_text(scale),
                     |ui| {
-                        for n in [
-                            1.0, 2.0, 5.0, 10.0, 20.0, 25.0, 50.0, 100.0, 200.0, 250.0, 500.0,
-                            1000.0,
-                        ] {
-                            let value = 1.0 / n;
+                        for value in curva_document::scale_choices::choices(Some(scale)) {
                             if ui_kit::choice(
                                 ui,
                                 (scale - value).abs() < 1e-12,
@@ -56,17 +52,6 @@ impl Curva {
                             .clicked()
                             {
                                 changed.scale = Some(value);
-                            }
-                        }
-                        for n in [2.0, 5.0, 10.0] {
-                            if ui_kit::choice(
-                                ui,
-                                (scale - n).abs() < 1e-12,
-                                curva_document::layouts::scale_text(n),
-                            )
-                            .clicked()
-                            {
-                                changed.scale = Some(n);
                             }
                         }
                     },

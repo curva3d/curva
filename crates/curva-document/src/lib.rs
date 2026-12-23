@@ -69,6 +69,7 @@ mod detail_titles;
 mod detail_views_on_open;
 mod folder_numbers;
 mod layout_clipboard;
+pub mod scale_choices;
 pub use layout_clipboard::LayoutClip;
 mod layout_views;
 pub mod marker_sheet;
