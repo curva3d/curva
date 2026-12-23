@@ -527,6 +527,22 @@ mod tests {
     }
 
     #[test]
+    #[test]
+    fn bays_across_match_the_glass_the_plan_draws() {
+        for (module, expect) in [(1.5, 4.0), (1.4, 4.0), (1.19, 5.0)] {
+            let mut values = settings("Centre", 0.0, 2700.0, 1500.0, 1200.0);
+            values.insert("module".to_owned(), module.into());
+            let plan = plan_lines([0.0, 0.0, 0.0], [6000.0, 0.0, 0.0], &values, 1.0)
+                .expect("the plan lines");
+            let glass = plan.iter().filter(|c| c.category == "glass").count() as f64;
+            assert_eq!(bays_across(6.0, &values), expect, "module {module}");
+            assert_eq!(
+                glass, expect,
+                "the plan draws {expect} bays at module {module}"
+            );
+        }
+    }
+
     fn a_6_m_line_at_1500_across_is_four_bays_of_frame_and_glass() {
         let values = settings("Centre", 0.0, 2700.0, 1500.0, 1200.0);
         let plan =
