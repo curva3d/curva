@@ -26,6 +26,7 @@ pub(crate) mod sel_linetype;
 pub(crate) mod sel_name;
 pub(crate) mod sel_none;
 pub(crate) mod sel_open_crv;
+pub(crate) mod sel_objects;
 pub(crate) mod sel_polyline;
 pub(crate) mod sel_prev;
 pub(crate) mod sel_pt;
@@ -43,6 +44,11 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     recipe!("ShowSelected", [], false, show_selected::ShowSelected),
     listed!("SelAll", ["sa"], false, false, sel_all::SelAll),
     listed!("SelNone", ["sn"], false, false, sel_none::SelNone),
+    recipe!("SelWalls", [], false, sel_objects::SelWalls),
+    recipe!("SelSlabs", [], false, sel_objects::SelSlabs),
+    recipe!("SelDoors", [], false, sel_objects::SelDoors),
+    recipe!("SelWindows", [], false, sel_objects::SelWindows),
+    recipe!("SelOpenings", [], false, sel_objects::SelOpenings),
     listed!("SelCrv", [], false, false, sel_crv::SelCrv),
     listed!("SelSrf", [], false, false, sel_body::SelSrf),
     // Rhino 8 runs SelPolysrf when SelSolid is typed (#851).
