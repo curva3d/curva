@@ -13,6 +13,7 @@ pub(super) fn architecture(pen: &Pen<'_>, key: &str) -> bool {
         "wallfromcurves" => wall_from_curves(pen),
         "wallsetpath" => wall_set_path(pen),
         "slabsubtract" => slab_subtract(pen),
+        "slabadd" => slab_add(pen),
         "levels" => levels(pen),
         "column" => column(pen),
         "beam" => beam(pen),
@@ -140,6 +141,16 @@ fn slab_subtract(pen: &Pen<'_>) {
     pen.path_in(
         &[(8.0, 8.0), (14.0, 8.0), (14.0, 14.0), (8.0, 14.0)],
         true,
+        pen.stroke(),
+    );
+}
+
+/// A slab in plan with a piece added to one side, centred on (11, 11).
+fn slab_add(pen: &Pen<'_>) {
+    pen.path(&[(2.0, 4.0), (14.0, 4.0), (14.0, 18.0), (2.0, 18.0)], true);
+    pen.path_in(
+        &[(14.0, 8.0), (20.0, 8.0), (20.0, 14.0), (14.0, 14.0)],
+        false,
         pen.stroke(),
     );
 }

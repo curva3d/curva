@@ -275,8 +275,9 @@ fn proper_cross((a, b): (Point, Point), (c, d): (Point, Point)) -> bool {
 mod tests {
     use super::{self_crosses, style_names};
     use crate::commands::run;
+    use curva_architecture::slabs::SLAB_TYPE;
     use curva_document::opo::OpoObject;
-    use curva_document::{Document, ObjectLayer, ObjectStyle};
+    use curva_document::{Document, ObjectLayer, ObjectStyle, Shape, Unit};
     use curva_kernel::Curve;
 
     fn slabs(doc: &Document) -> Vec<OpoObject> {
@@ -421,6 +422,123 @@ mod tests {
         let circle = Curve::circle([3000.0, 2000.0, 0.0], 20000.0).unwrap();
         let doc = subtract_with(circle);
         assert!(slabs(&doc).is_empty(), "a slab wholly used up is removed");
+    }
+
+    fn slab_ids(doc: &Document) -> Vec<u64> {
+        doc.state()
+            .objects
+            .iter()
+            .filter(|o| matches!(&o.shape, Shape::Opo(x) if x.opo_type == SLAB_TYPE))
+            .map(|o| o.id)
+            .collect()
+    }
+
+    fn cut_once(doc: &mut Document, command: &str, slab: u64, curve: u64) {
+        let mut processor = crate::Processor::default();
+        processor.submit(doc, command);
+        doc.select(&[slab]);
+        processor.submit(doc, "");
+        doc.select(&[curve]);
+        processor.submit(doc, "");
+    }
+
+    fn holes_of(object: &OpoObject) -> usize {
+        object
+            .inputs
+            .keys()
+            .filter(|k| k.starts_with("hole"))
+            .count()
+    }
+
+    #[test]
+    fn slab_add_joins_an_overlapping_curve_and_refuses_one_apart() {
+        let mut doc = Document::default();
+        crate::commands::run(
+            &mut doc,
+            &["slab", "0,0", "6000,0", "6000,4000", "0,4000", ""],
+        );
+        let slab = slab_ids(&doc)[0];
+        let over = doc.add(Curve::circle([6000.0, 2000.0, 0.0], 1000.0).unwrap());
+        cut_once(&mut doc, "slabadd", slab, over);
+        let grown = slabs(&doc);
+        assert_eq!(grown.len(), 1);
+        let widest = grown[0].inputs["boundary"]
+            .iter()
+            .fold(0.0_f64, |m, p| m.max(p[0]));
+        assert!(widest > 6000.5, "the slab grew past its edge");
+        let apart = doc.add(Curve::circle([20000.0, 2000.0, 0.0], 1000.0).unwrap());
+        let id = slab_ids(&doc)[0];
+        cut_once(&mut doc, "slabadd", id, apart);
+        assert_eq!(
+            slabs(&doc).len(),
+            1,
+            "a curve apart from the slab changes nothing"
+        );
+    }
+
+    #[test]
+    fn a_hole_stays_in_the_half_it_lies_in_and_a_cut_through_it_opens_it() {
+        let mut doc = Document::default();
+        crate::commands::run(
+            &mut doc,
+            &["slab", "0,0", "6000,0", "6000,4000", "0,4000", ""],
+        );
+        let slab = slab_ids(&doc)[0];
+        let hole = doc.add(Curve::circle([1500.0, 2000.0, 0.0], 500.0).unwrap());
+        cut_once(&mut doc, "slabsubtract", slab, hole);
+        let slab = slab_ids(&doc)[0];
+        let strip = doc.add(
+            Curve::polyline(
+                vec![
+                    [4000.0, -1000.0, 0.0],
+                    [5000.0, -1000.0, 0.0],
+                    [5000.0, 5000.0, 0.0],
+                    [4000.0, 5000.0, 0.0],
+                ],
+                true,
+            )
+            .unwrap(),
+        );
+        cut_once(&mut doc, "slabsubtract", slab, strip);
+        let halves = slabs(&doc);
+        assert_eq!(halves.len(), 2);
+        assert_eq!(
+            halves.iter().map(holes_of).sum::<usize>(),
+            1,
+            "the hole stays"
+        );
+        let across = doc.add(
+            Curve::polyline(
+                vec![
+                    [1000.0, -1000.0, 0.0],
+                    [2000.0, -1000.0, 0.0],
+                    [2000.0, 5000.0, 0.0],
+                    [1000.0, 5000.0, 0.0],
+                ],
+                true,
+            )
+            .unwrap(),
+        );
+        let left = slab_ids(&doc)
+            .into_iter()
+            .find(|&id| doc.opo_object(id).is_some_and(|o| holes_of(o) == 1))
+            .expect("the half with the hole");
+        cut_once(&mut doc, "slabsubtract", left, across);
+        assert!(
+            slabs(&doc).iter().all(|o| holes_of(o) == 0),
+            "a cut through the hole opens it"
+        );
+    }
+
+    #[test]
+    fn a_metre_model_cuts_a_hole_at_metre_sizes() {
+        let mut doc = Document::default();
+        doc.set_unit(Unit::Metres, false);
+        crate::commands::run(&mut doc, &["slab", "0,0", "6,0", "6,4", "0,4", ""]);
+        let slab = slab_ids(&doc)[0];
+        let hole = doc.add(Curve::circle([3000.0, 2000.0, 0.0], 500.0).unwrap());
+        cut_once(&mut doc, "slabsubtract", slab, hole);
+        assert_eq!(slabs(&doc).iter().map(holes_of).sum::<usize>(), 1);
     }
 
     #[test]
