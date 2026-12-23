@@ -25,7 +25,7 @@ impl Curva {
             );
             self.clipped_view(view, &frame.faces, origin)
         };
-        let look = self.grid_look(pane);
+        let look = self.grid_look(pane, self.panes[pane].camera.distance);
         self.panes[pane].restyle_grid(look);
         if self.panes[pane].grid_origin != origin {
             let pane = &mut self.panes[pane];
@@ -35,6 +35,11 @@ impl Curva {
         // The camera as the scene is measured, from its origin (#225).
         let camera = self.panes[pane].camera.measured_from(origin);
         let style = self.pane_style(pane);
+        // A plan drawn from its page, when the setting is on (live-plans spec §2); the model otherwise.
+        let (scene, faces) = match self.plan_page_drawing(pane) {
+            Some(page) => page,
+            None => (self.scene_for(&style), pane_faces),
+        };
         Drawing {
             clips,
             slot: pane,
@@ -46,8 +51,8 @@ impl Curva {
             } else {
                 Arc::default()
             },
-            scene: self.scene_for(&style),
-            faces: pane_faces,
+            scene,
+            faces,
             section_lines,
             shapes: Arc::clone(&frame.shapes),
             circles: Arc::clone(&self.drawing.circles),

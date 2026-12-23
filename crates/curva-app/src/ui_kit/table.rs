@@ -2,7 +2,7 @@
 //! where a dragged row would land, column dividers, a tree's arrows and drag grips, and plain
 //! fields and ticks for cells.
 
-use super::{ITEM_GAP, LINE, ROW, TIGHT_GAP, colours};
+use super::{ITEM_GAP, ROW, TIGHT_GAP, colours};
 use eframe::egui;
 
 /// A header's words, small and quiet, starting at `at` (the middle of their left end).
@@ -12,11 +12,11 @@ pub(crate) fn header_text(ui: &egui::Ui, at: egui::Pos2, text: String) {
         .text(at, egui::Align2::LEFT_CENTER, text, font, colours::quiet());
 }
 
-/// A note in a header, small and in the accent, as "In detail" over the detail's column.
+/// A note in a header, small and in the text colour, as "In detail" over the detail's column.
 pub(crate) fn header_note(ui: &egui::Ui, at: egui::Pos2, text: String) {
     let font = super::caption_font();
     ui.painter()
-        .text(at, egui::Align2::LEFT_CENTER, text, font, colours::accent());
+        .text(at, egui::Align2::LEFT_CENTER, text, font, colours::text());
 }
 
 /// The wash behind the chosen row at `rect`.
@@ -24,7 +24,7 @@ pub(crate) fn chosen_row(ui: &egui::Ui, rect: egui::Rect) {
     super::chosen_wash(ui.painter(), rect);
 }
 
-/// Outlines `rect` in the accent while something is dragged over `response`.
+/// Outlines `rect` while something is dragged over `response`.
 pub(crate) fn drop_outline<T: std::any::Any + Send + Sync>(
     ui: &egui::Ui,
     response: &egui::Response,
@@ -34,19 +34,19 @@ pub(crate) fn drop_outline<T: std::any::Any + Send + Sync>(
         ui.painter().rect_stroke(
             rect,
             2.0,
-            colours::accent_line(LINE),
+            colours::strong_line(super::MARK),
             egui::StrokeKind::Inside,
         );
     }
 }
 
-/// The accent line of a column divider being dragged or pointed at.
+/// The line of a column divider being dragged or pointed at.
 pub(crate) fn divider_lit(ui: &egui::Ui, x: f32, y: egui::Rangef) {
-    ui.painter().vline(x, y, colours::accent_line(LINE));
+    ui.painter().vline(x, y, colours::strong_line(super::MARK));
 }
 
 /// A tree's open or shut arrow, `width` wide and `height` tall, pointing right when shut and
-/// down when open, quiet or in the accent under the pointer; with nothing under it, only its
+/// down when open, quiet, firmer under the pointer; with nothing under it, only its
 /// room is kept. Returns the click.
 pub(crate) fn tree_arrow(
     ui: &mut egui::Ui,
@@ -63,7 +63,7 @@ pub(crate) fn tree_arrow(
             egui::vec2(0.0, 1.0)
         };
         let colour = if response.hovered() {
-            colours::accent()
+            colours::text()
         } else {
             colours::quiet()
         };
@@ -82,7 +82,7 @@ pub(crate) fn drag_grip(ui: &mut egui::Ui, width: f32, height: f32) -> egui::Res
 /// A field with no frame, `width` wide, for words in a cell that keep all their room.
 pub(crate) fn plain_field(ui: &mut egui::Ui, text: &mut String, width: f32) -> egui::Response {
     ui.add(
-        egui::TextEdit::singleline(text)
+        super::field(text)
             .frame(egui::Frame::NONE)
             .margin(egui::Margin::symmetric(2, 0))
             .desired_width(width),
@@ -149,5 +149,5 @@ pub(crate) fn tick_when(ui: &mut egui::Ui, enabled: bool, on: &mut bool) -> egui
 /// on (owner, 23 November 2026): fainter than [`chosen_row`], with no edge.
 pub(crate) fn related_row(ui: &egui::Ui, rect: egui::Rect) {
     ui.painter()
-        .rect_filled(rect, super::CONTROL_RADIUS / 2, colours::related_fill());
+        .rect_filled(rect, super::CONTROL_RADIUS, colours::related_fill());
 }
