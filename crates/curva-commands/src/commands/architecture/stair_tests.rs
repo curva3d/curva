@@ -310,3 +310,11 @@ fn a_stair_without_slab_depths_keeps_the_waist() {
     assert!(!stair.values.contains_key("top_thickness"));
     assert!(!stair.values.contains_key("bottom_thickness"));
 }
+
+#[test]
+fn a_stair_is_on_the_current_level_only_when_linked() {
+    use super::linked;
+    assert_eq!(linked(Some(7), true), Some(7));
+    assert_eq!(linked(Some(7), false), None);
+    assert_eq!(linked::<u32>(None, true), None);
+}
