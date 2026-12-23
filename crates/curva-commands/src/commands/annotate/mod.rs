@@ -12,6 +12,8 @@ pub(crate) mod leader;
 pub(crate) mod measure;
 pub(crate) mod ordinate;
 pub(crate) mod radial;
+pub(crate) mod section_jog;
+pub(crate) mod section_line;
 pub(crate) mod styles;
 pub(crate) mod text;
 
@@ -30,6 +32,17 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     listed!("DimArea", [], true, true, measure::DimArea),
     listed!("DimVolume", [], true, true, measure::DimVolume),
     recipe!("DimArcLength", [], true, arc_length::DimArcLength),
+    recipe!("SectionAddJog", [], true, section_jog::SectionAddJog),
+    recipe!("SectionRemoveJog", [], true, section_jog::SectionRemoveJog),
+    crate::commands::CommandDef {
+        name: "SectionLine",
+        aliases: &[],
+        repeatable: true,
+        records_undo: true,
+        make: || Box::<section_line::SectionLine>::default(),
+        options: &[],
+        recipe: false,
+    },
     listed!("Leader", [], true, true, leader::Leader),
     listed!("Dot", [], true, true, dot::Dot),
     crate::commands::CommandDef {
