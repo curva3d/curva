@@ -63,9 +63,28 @@ pub(crate) mod paper_weights {
         }
     }
 
+    /// The weight of a cut outline by its category: a leaf, frame, trim, hardware or glass at
+    /// `FRAME_MM`; walls, columns and anything without a category at `CUT_OUTLINE_MM`.
+    #[must_use]
+    pub fn cut_weight(category: &str) -> f64 {
+        match category {
+            "leaf" | "frame" | "trim" | "hardware" | "glass" => FRAME_MM,
+            _ => CUT_OUTLINE_MM,
+        }
+    }
+
     #[cfg(test)]
     mod tests {
         use super::*;
+
+        #[test]
+        fn a_cut_leaf_frame_trim_hardware_or_glass_outline_is_frame_weight() {
+            for category in ["leaf", "frame", "trim", "hardware", "glass"] {
+                assert_eq!(cut_weight(category), FRAME_MM, "{category}");
+            }
+            assert_eq!(cut_weight("structure"), CUT_OUTLINE_MM);
+            assert_eq!(cut_weight(""), CUT_OUTLINE_MM);
+        }
 
         #[test]
         fn a_cut_leaf_or_frame_is_heavier_than_a_swing_and_a_layer_line_between() {

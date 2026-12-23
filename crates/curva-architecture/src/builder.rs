@@ -325,7 +325,8 @@ fn door_copy(
     let mut hatches = Vec::new();
     for loops in &copy_plan.areas {
         hatches.push(PlanHatch {
-            category: String::new(),
+            // A door's open leaf is a leaf, so its cut outline is the frame weight.
+            category: "leaf".to_owned(),
             loops: mapped(loops, m)?,
             layer: 0,
             level: Level::Medium,

@@ -437,18 +437,23 @@ fn plan_marks_of(
     };
     // Each layer line in the weight its role and category give it, and cut outlines in the cut weight.
     let layer_looks = layer_styles(&plan.lines, style, &dashes);
-    let cut_look = match look.cut_style {
-        Some(cut) => Style {
-            colour: cut.colour,
-            width: cut.width,
-            dashes: dashes.clone(),
-        },
-        None => Style {
-            colour: style.colour,
-            width: super::paper_weights::CUT_OUTLINE_MM,
-            dashes: dashes.clone(),
-        },
-    };
+    // A cut outline keeps the width the print settings give it; otherwise its category gives it.
+    let cut_looks: Vec<Style> = plan
+        .cut_outlines
+        .iter()
+        .map(|line| match look.cut_style {
+            Some(cut) => Style {
+                colour: cut.colour,
+                width: cut.width,
+                dashes: dashes.clone(),
+            },
+            None => Style {
+                colour: style.colour,
+                width: super::paper_weights::cut_weight(&line.category),
+                dashes: dashes.clone(),
+            },
+        })
+        .collect();
     let curves = plan
         .lines
         .iter()
@@ -457,7 +462,8 @@ fn plan_marks_of(
         .chain(
             plan.cut_outlines
                 .iter()
-                .map(|line| (&line.curve, &cut_look)),
+                .map(|line| &line.curve)
+                .zip(&cut_looks),
         );
     for (line, line_look) in curves {
         for piece in clipped_curve(line, &cuts, None) {
