@@ -468,6 +468,13 @@ impl<R: Recipe> RecipeCommand<R> {
                         o.inputs.insert(curva_document::opo::PATH.to_owned(), path);
                     });
                 }
+                Edit::UserText(tags) => {
+                    for (index, pairs) in tags {
+                        if let Some(&id) = added.get(index) {
+                            doc.add_user_text(id, &pairs);
+                        }
+                    }
+                }
                 Edit::GroupNew(counts) => group_runs(doc, &added, &counts),
                 Edit::Group(ids) => {
                     doc.group(&ids);
