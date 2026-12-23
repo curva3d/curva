@@ -201,6 +201,12 @@ impl Levels {
             .min_by(|a, b| a.elevation.total_cmp(&b.elevation))
     }
 
+    /// The buildings, in the order they were added.
+    #[must_use]
+    pub fn buildings(&self) -> &[Building] {
+        &self.buildings
+    }
+
     /// The level new walls are drawn on.
     #[must_use]
     pub fn current(&self) -> Option<&Level> {
