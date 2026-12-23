@@ -1,36 +1,35 @@
-//! A section's level marks: a thin line across the section at each level it passes, with the level's name and
-//! height at its right end. The current level's line is heavier. A label is as tall as its paper size at the
-//! drawing's scale, and a label close above a lower one is raised, so two levels close together do not write over
-//! each other; the line stays at its level. Marks are not objects, so they have no source.
+//! A section's or elevation's level marks: a thin line across the model at each level it passes, with the level's
+//! name and height at its right end. Every line has the same weight, so a print does not change with the current
+//! level. A label is as tall as its paper size at the drawing's scale, and a label close above a lower one is
+//! raised, so two levels close together do not write over each other; the line stays at its level. Marks are not
+//! objects, so they have no source.
 
 use curva_document::annotation::LINE_SPACING;
 
 /// A label's capitals on paper, in millimetres.
 pub(super) const LABEL_MM: f64 = 2.5;
 
-/// The line runs this far past the section's width at each end, as a share of that width.
+/// The line runs this far past the model's width at each end, as a share of that width.
 const MARGIN: f64 = 0.05;
 
-/// One level in a section, in the section plane: its line along `s`, and where its label starts.
+/// One level in a view, in the view's plane: its line along `s`, and where its label starts.
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct LevelMark {
     /// The level's name.
     pub(super) name: String,
     /// The level's height, which its line is drawn at.
     pub(super) z: f64,
-    /// Whether it is the model's current level.
-    pub(super) current: bool,
     /// The line's two ends, as `[s, z]`.
     pub(super) line: [[f64; 2]; 2],
     /// Where the label starts, as `[s, z]`: beyond the line's right end, raised clear of the label below.
     pub(super) label_at: [f64; 2],
 }
 
-/// The levels a section passes, lowest first. `levels` are `(name, height, is_current)` in model units, in any
-/// order; a level is marked when its height lies within `z`. `s` is the section's extent along its line, and
-/// `height` is the label's text height in model units.
+/// The levels a view passes, lowest first. `levels` are `(name, height)` in model units, in any order; a level is
+/// marked when its height lies within `z`. `s` is the model's extent along the view's line, and `height` is the
+/// label's text height in model units.
 pub(super) fn level_marks(
-    levels: &[(String, f64, bool)],
+    levels: &[(String, f64)],
     s: (f64, f64),
     z: (f64, f64),
     height: f64,
@@ -39,13 +38,13 @@ pub(super) fn level_marks(
     let (line_start, line_end) = (s.0 - margin, s.1 + margin);
     let label_s = s.1 + margin + height * 0.5;
     let gap = height * LINE_SPACING;
-    let mut inside: Vec<&(String, f64, bool)> = levels
+    let mut inside: Vec<&(String, f64)> = levels
         .iter()
-        .filter(|(_, h, _)| *h >= z.0 && *h <= z.1)
+        .filter(|(_, h)| *h >= z.0 && *h <= z.1)
         .collect();
     inside.sort_by(|a, b| a.1.total_cmp(&b.1));
     let mut marks: Vec<LevelMark> = Vec::new();
-    for (name, h, current) in inside {
+    for (name, h) in inside {
         let label_z = match marks.last() {
             Some(lower) if h - lower.label_at[1] < gap => lower.label_at[1] + gap,
             _ => *h,
@@ -53,7 +52,6 @@ pub(super) fn level_marks(
         marks.push(LevelMark {
             name: name.clone(),
             z: *h,
-            current: *current,
             line: [[line_start, *h], [line_end, *h]],
             label_at: [label_s, label_z],
         });
@@ -79,10 +77,7 @@ mod tests {
     /// line still at 100 mm. At 1:100 the labels are twice as tall, so the upper one is raised further.
     #[test]
     fn two_close_levels_keep_their_lines_and_raise_their_labels() {
-        let levels = [
-            ("Level 2".to_string(), 100.0, true),
-            ("Level 1".to_string(), 0.0, false),
-        ];
+        let levels = [("Level 2".to_string(), 100.0), ("Level 1".to_string(), 0.0)];
         let at_50 = level_marks(
             &levels,
             (0.0, 1000.0),
@@ -91,7 +86,6 @@ mod tests {
         );
         assert_eq!(at_50[0].name, "Level 1");
         assert_eq!(at_50[1].z, 100.0);
-        assert!(at_50[1].current);
         assert_eq!(at_50[1].line[0][1], 100.0);
         assert!((at_50[1].label_at[1] - 200.0).abs() < 1e-9);
         let at_100 = level_marks(
@@ -106,10 +100,7 @@ mod tests {
     /// In a metre model, levels 3 m apart keep their labels at their lines at 1:50.
     #[test]
     fn distant_levels_in_a_metre_model_keep_their_labels_at_their_lines() {
-        let levels = [
-            ("Ground".to_string(), 0.0, false),
-            ("First".to_string(), 3.0, true),
-        ];
+        let levels = [("Ground".to_string(), 0.0), ("First".to_string(), 3.0)];
         let marks = level_marks(
             &levels,
             (0.0, 10.0),
@@ -120,23 +111,20 @@ mod tests {
         assert!((marks[1].label_at[1] - 3.0).abs() < 1e-12);
     }
 
-    /// The line runs 5% of the section's width past each end, and the label starts past the right end.
+    /// The line runs 5% of the model's width past each end, and the label starts past the right end.
     #[test]
     fn the_line_runs_past_both_ends_and_the_label_starts_after_the_right_end() {
-        let levels = [("Roof".to_string(), 6.0, false)];
+        let levels = [("Roof".to_string(), 6.0)];
         let marks = level_marks(&levels, (0.0, 10.0), (0.0, 9.0), 0.5);
         assert!((marks[0].line[0][0] + 0.5).abs() < 1e-12);
         assert!((marks[0].line[1][0] - 10.5).abs() < 1e-12);
         assert!((marks[0].label_at[0] - 10.75).abs() < 1e-12);
     }
 
-    /// Only the levels within the section's height are marked.
+    /// Only the levels within the model's height are marked.
     #[test]
-    fn levels_outside_the_section_are_not_marked() {
-        let levels = [
-            ("Cellar".to_string(), -3.0, false),
-            ("Roof".to_string(), 12.0, false),
-        ];
+    fn levels_outside_the_model_are_not_marked() {
+        let levels = [("Cellar".to_string(), -3.0), ("Roof".to_string(), 12.0)];
         assert!(level_marks(&levels, (0.0, 10.0), (0.0, 9.0), 0.1).is_empty());
     }
 }

@@ -385,29 +385,6 @@ fn from_section(polys: Vec<Vec<[f64; 2]>>, a: [f64; 2], dir: [f64; 2]) -> Vec<Ve
         .collect()
 }
 
-/// The extent of section faces along the section line and in height, as `(s_low, s_high)` and `(z_low, z_high)`.
-/// `None` when there are no points.
-pub(super) fn face_extent(
-    faces: &[Vec<Point>],
-    a: [f64; 2],
-    dir: [f64; 2],
-) -> Option<((f64, f64), (f64, f64))> {
-    let pts: Vec<[f64; 2]> = to_section(faces, a, dir).into_iter().flatten().collect();
-    if pts.is_empty() {
-        return None;
-    }
-    let (s_lo, s_hi, z_lo, z_hi) = pts.iter().fold(
-        (
-            f64::INFINITY,
-            f64::NEG_INFINITY,
-            f64::INFINITY,
-            f64::NEG_INFINITY,
-        ),
-        |(s0, s1, z0, z1), p| (s0.min(p[0]), s1.max(p[0]), z0.min(p[1]), z1.max(p[1])),
-    );
-    Some(((s_lo, s_hi), (z_lo, z_hi)))
-}
-
 /// The section face of a flat slab split by its layers, in model points: each layer's material with its band of
 /// the face, counted down from the face's highest point. Empty for a sloped slab (a face point lies between its
 /// top and bottom), for an object that is not a slab with layers, and for a cut that is not one vertical plane.

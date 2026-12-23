@@ -559,9 +559,46 @@ fn in_front(points: &[Point], closed: bool, camera: &Camera) -> Vec<Point> {
     out
 }
 
-/// The level marks of a section: a line across it at each level its height passes, with the level's name and
-/// height at the right end, and the current level's line heavier. Only a cut that leaves section faces has them,
-/// so plans and elevations get none. The labels are as tall as their paper size at the drawing's scale.
+/// The extent of the printed model along a vertical cut's line and in height, `(s, z)` ranges, from the bounds of
+/// each printed object's solids (so an OPO wall counts). `None` when no printed solid has bounds.
+fn model_extent(
+    state: &State,
+    scope: &Scope<'_>,
+    origin: [f64; 2],
+    dir: [f64; 2],
+) -> Option<((f64, f64), (f64, f64))> {
+    let mut lo = [f64::INFINITY; 2];
+    let mut hi = [f64::NEG_INFINITY; 2];
+    for object in &state.objects {
+        if prints(state, object, scope.hidden_layers).is_none() {
+            continue;
+        }
+        for shape in solid_shapes(state, object).unwrap_or_default() {
+            let Some((low, high)) = shape.bounds() else {
+                continue;
+            };
+            for corner in 0..8_u8 {
+                let pick = |axis: usize| {
+                    if corner & (1 << axis) == 0 {
+                        low[axis]
+                    } else {
+                        high[axis]
+                    }
+                };
+                let u = (pick(0) - origin[0]) * dir[0] + (pick(1) - origin[1]) * dir[1];
+                let v = pick(2);
+                lo = [lo[0].min(u), lo[1].min(v)];
+                hi = [hi[0].max(u), hi[1].max(v)];
+            }
+        }
+    }
+    lo[0].is_finite().then(|| ((lo[0], hi[0]), (lo[1], hi[1])))
+}
+
+/// The level marks of a section or an elevation: a line across the model at each level its height passes, with the
+/// level's name and height at the right end. Every level line has the same weight, so a print does not change with
+/// the current level. Plans get none, since their cut is horizontal. The labels are as tall as their paper size at
+/// the drawing's scale.
 fn level_marks_of(
     state: &State,
     scope: &Scope<'_>,
@@ -570,54 +607,29 @@ fn level_marks_of(
     colour_mode: PrintColour,
     marks: &mut Vec<Mark>,
 ) {
-    let mut faces: Vec<Vec<Point>> = Vec::new();
-    for section in sections(state, cuts, |object| {
-        prints(state, object, scope.hidden_layers).is_some()
-    }) {
-        faces.extend(
-            section
-                .loops
-                .iter()
-                .filter_map(|outline| outline.sample().ok()),
-        );
-    }
     let [cut] = cuts else {
         return;
     };
-    if faces.is_empty() {
-        return;
-    }
     let Some((origin, dir)) = layer_faces::section_frame(cut) else {
         return;
     };
-    let Some((s, z)) = layer_faces::face_extent(&faces, origin, dir) else {
+    let Some((s, z)) = model_extent(state, scope, origin, dir) else {
         return;
     };
     let denominator = scope
         .scale
         .map_or(MODEL_VIEW_DENOMINATOR, |scale| 1.0 / scale);
     let height = plan::text_model_height(LABEL_MM, denominator, state.unit.millimetres());
-    let current = state.levels.current().map(|level| level.id);
-    let levels: Vec<(String, f64, bool)> = state
+    let levels: Vec<(String, f64)> = state
         .levels
         .highest_first()
         .into_iter()
-        .map(|level| {
-            (
-                level.name.clone(),
-                level.elevation,
-                Some(level.id) == current,
-            )
-        })
+        .map(|level| (level.name.clone(), level.elevation))
         .collect();
     let at = |[u, v]: [f64; 2]| [origin[0] + dir[0] * u, origin[1] + dir[1] * u, v];
     let colour = colour_mode.ink([0.0; 3]);
     for mark in level_marks(&levels, s, z, height) {
-        let width = if mark.current {
-            super::paper_weights::CUT_OUTLINE_MM
-        } else {
-            super::paper_weights::LAYER_MM
-        };
+        let width = super::paper_weights::LAYER_MM;
         let label = Text {
             content: format!(
                 "{}  {}",
@@ -880,6 +892,65 @@ mod tests {
     use super::super::{PrintColour, layout_page};
     use super::*;
     use curva_document::clipping::{ClippingPlane, SectionFill};
+
+    /// A box 3 m tall with a level at its foot and one at its top, cut by a vertical plane: each level gets a
+    /// line across the model, 5% of its width past each end, and every line and label is the same weight.
+    #[test]
+    fn a_section_marks_each_level_with_a_line_of_one_weight() {
+        let mut doc = Document::default();
+        doc.add_body(Body::cuboid([0.0; 3], [1000.0, 1000.0, 3000.0]).expect("box"));
+        doc.add_level("Ground", 0.0).expect("ground");
+        doc.add_level("First", 3000.0).expect("first");
+        let scope = Scope {
+            owner: ClipView::Viewport(0),
+            view: None,
+            display: "Shaded",
+            hidden_layers: &[],
+            scale: Some(1.0 / 50.0),
+        };
+        let cut = PlaneCut {
+            frame: 0,
+            origin: [500.0, 0.0, 0.0],
+            keep: [1.0, 0.0, 0.0],
+            section: SectionFill::None,
+        };
+        let project = |p: Point| Some([p[0], p[1]]);
+        let placing = Placing {
+            project: &project,
+            frame: None,
+            cuts: &[],
+        };
+        let mut marks = Vec::new();
+        level_marks_of(
+            doc.state(),
+            &scope,
+            &[cut],
+            &placing,
+            PrintColour::Display,
+            &mut marks,
+        );
+        let lines: Vec<&Vec<[f64; 2]>> = marks
+            .iter()
+            .filter_map(|mark| match mark {
+                Mark::Line { points, .. } if points.len() == 2 => Some(points),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(lines.len(), 2, "one line across the model at each level");
+        for line in &lines {
+            assert!((line[0][0] - line[1][0]).abs() < 1e-9, "across the section");
+            assert!(
+                ((line[1][1] - line[0][1]) - 1100.0).abs() < 1e-6,
+                "model width plus 5% each end"
+            );
+        }
+        let weight = crate::print::paper_weights::LAYER_MM;
+        assert!(marks.iter().all(|mark| match mark {
+            Mark::Line { width, .. } => (*width - weight).abs() < 1e-12,
+            _ => true,
+        }));
+        assert!(marks.len() > lines.len(), "the labels are drawn too");
+    }
 
     /// A sheet with one detail framed at 50–150 mm, showing `projection` of the model drawn as
     /// `display`; returns the sheet and the detail's frame.
