@@ -5,7 +5,7 @@
 
 use crate::{P, p3, unit, v3};
 use acadrust::CadDocument;
-use acadrust::entities::{EntityType, Viewport};
+use acadrust::entities::{EntityType, Viewport, ViewportRenderMode};
 use acadrust::objects::ObjectType;
 use acadrust::types::Vector3;
 use curva_document::layouts::Detail;
@@ -110,17 +110,81 @@ pub(crate) fn viewport_out(detail: &Detail, low: P, high: P, model_mm: f64, id: 
     v.id = id;
     v.view_target = v3(detail.target);
     // From the target towards the eye, against the way it looks.
-    v.view_direction = v3(detail.line_of_sight().0.map(|c| -c));
+    let (look, up) = detail.line_of_sight();
+    let toward_eye = look.map(|c| -c);
+    v.view_direction = v3(toward_eye);
+    v.twist_angle = twist_of(toward_eye, up);
     v.view_center = Vector3::new(0.0, 0.0, 0.0);
     match detail.scale {
         Some(scale) => v.view_height = height / scale / model_mm,
         None => {
             v.status.perspective = true;
             v.view_height = detail.distance;
+            v.lens_length = detail.look.as_ref().and_then(|l| l.lens).unwrap_or(50.0);
         }
     }
+    v.render_mode = render_mode(&detail.display, detail.scale.is_some());
     v.status.locked = detail.locked;
     v
+}
+
+/// The default up of a view whose eye is along `toward_eye`: Z seen across the view, or Y where
+/// the view looks straight down or up.
+fn default_up(toward_eye: P) -> P {
+    let along = toward_eye[2];
+    let up = [
+        -along * toward_eye[0],
+        -along * toward_eye[1],
+        1.0 - along * toward_eye[2],
+    ];
+    let length = up.iter().map(|c| c * c).sum::<f64>().sqrt();
+    if length < 1e-9 {
+        [0.0, 1.0, 0.0]
+    } else {
+        up.map(|c| c / length)
+    }
+}
+
+/// The view twist that turns a view's default up into `up`: radians, counter-clockwise seen from
+/// the eye (the sign and unit as DXF's VIEWTWIST gives them; checked in AutoCAD, not yet).
+fn twist_of(toward_eye: P, up: P) -> f64 {
+    let base = default_up(toward_eye);
+    let across = cross(toward_eye, base);
+    dot(across, up).atan2(dot(base, up))
+}
+
+/// The up a view gets from its twist: its default up turned by `twist` about the eye's direction.
+fn up_of(toward_eye: P, twist: f64) -> P {
+    let base = default_up(toward_eye);
+    let across = cross(toward_eye, base);
+    let (sin, cos) = twist.sin_cos();
+    [0, 1, 2].map(|i| base[i] * cos + across[i] * sin)
+}
+
+fn cross(a: P, b: P) -> P {
+    [
+        a[1] * b[2] - a[2] * b[1],
+        a[2] * b[0] - a[0] * b[2],
+        a[0] * b[1] - a[1] * b[0],
+    ]
+}
+
+fn dot(a: P, b: P) -> f64 {
+    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+}
+
+/// The DXF render mode closest to a Curva display mode. A flat view of a wireframe is 2D; a mode
+/// with no DXF match draws as 2D wireframe.
+fn render_mode(display: &str, flat: bool) -> ViewportRenderMode {
+    match display {
+        "Wireframe" if flat => ViewportRenderMode::Wireframe2D,
+        "Wireframe" => ViewportRenderMode::Wireframe3D,
+        "Hidden" | "Technical" => ViewportRenderMode::HiddenLine,
+        "Shaded" | "Monochrome" => ViewportRenderMode::FlatShaded,
+        "Rendered" | "Rendered with shadows" | "Artistic" => ViewportRenderMode::GouraudShaded,
+        "Ghosted" => ViewportRenderMode::FlatShadedWithEdges,
+        _ => ViewportRenderMode::Wireframe2D,
+    }
 }
 
 /// A viewport as a detail and its frame on the sheet: its standard view by its direction (else
@@ -150,16 +214,12 @@ pub(crate) fn viewport_in(v: &Viewport, model_mm: f64) -> Option<(Curve, Detail)
         curva_document::layouts::flat_view_looking(dir.map(|c| -c)).unwrap_or("Perspective")
     };
     let parallel = !v.status.perspective;
-    // Any other way, as an isometric, is kept as it is, with Z up (#873).
+    // A perspective keeps its lens and its up, which the twist turns from the default one.
     let look = (projection == "Perspective")
         .then(|| {
             let looking = dir.map(|c| -c);
-            let up = if looking[2].abs() > 1.0 - 1e-9 {
-                [0.0, 1.0, 0.0]
-            } else {
-                [0.0, 0.0, 1.0]
-            };
-            curva_document::layouts::DetailLook::new(looking, up, None)
+            let up = up_of(dir, v.twist_angle);
+            curva_document::layouts::DetailLook::new(looking, up, Some(v.lens_length))
         })
         .flatten();
     Some((
@@ -257,8 +317,36 @@ pub(crate) fn is_viewport(entity: &EntityType) -> Option<&Viewport> {
 mod tests {
     use crate::{Format, export, import, read};
     use curva_document::Document;
-    use curva_document::layouts::{Detail, PaperUnit};
+    use curva_document::layouts::{Detail, DetailLook, PaperUnit};
     use curva_kernel::Curve;
+
+    /// A perspective's lens and its up come back as they went out, through the viewport's lens
+    /// length and its twist.
+    #[test]
+    fn a_perspective_detail_keeps_its_lens_and_its_up_through_a_viewport() {
+        let looking = super::unit([0.3, -1.0, -0.4]).expect("a direction");
+        let up = super::up_of(looking.map(|c| -c), 30f64.to_radians());
+        let look = DetailLook::new(looking, up, Some(35.0)).expect("a look");
+        let detail = Detail {
+            frame: 0,
+            projection: "Perspective".to_owned(),
+            target: [0.0; 3],
+            distance: 1000.0,
+            scale: None,
+            display: "Rendered".to_owned(),
+            locked: false,
+            hidden_layers: Vec::new(),
+            look: Some(look),
+        };
+        let viewport = super::viewport_out(&detail, [0.0; 3], [100.0, 80.0, 0.0], 1.0, 2);
+        assert_eq!(viewport.lens_length, 35.0);
+        let (_, back) = super::viewport_in(&viewport, 1.0).expect("a detail");
+        let back = back.look.expect("a look");
+        assert!((back.lens.expect("a lens") - 35.0).abs() < 1e-9);
+        for (axis, &want) in up.iter().enumerate() {
+            assert!((back.up[axis] - want).abs() < 1e-9, "axis {axis}");
+        }
+    }
 
     #[test]
     fn an_isometric_viewport_stays_flat_and_looks_the_same_way() {
