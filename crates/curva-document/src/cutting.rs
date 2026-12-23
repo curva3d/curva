@@ -4,6 +4,7 @@
 
 use crate::annotation::Hatch;
 use crate::clipping::{PlaneCut, SectionFill};
+use crate::outline_join::union_outline;
 use crate::section::{SectionHatch, SectionStyle};
 use crate::{Object, State};
 use curva_kernel::{Body, Curve, KernelError, Point};
@@ -165,6 +166,7 @@ pub fn sections(
 ) -> Vec<Section> {
     let mut sections = Vec::new();
     for cut in cuts {
+        let mut mine = Vec::new();
         for object in state
             .objects
             .iter()
@@ -200,17 +202,138 @@ pub fn sections(
                     None => fills.push(colour),
                 }
             }
-            sections.push(Section {
-                object: object.id,
-                loops,
-                keep: cut.keep,
-                fills,
-                hatch,
-                colour,
-            });
+            mine.push((
+                Section {
+                    object: object.id,
+                    loops,
+                    keep: cut.keep,
+                    fills,
+                    hatch,
+                    colour,
+                },
+                style,
+            ));
         }
+        sections.extend(join_touching(state, cut, mine));
     }
     sections
+}
+
+/// Joins the cut faces of one plane that have the same section style and touch or overlap, into
+/// one outline each, so the line between them is left out. A group whose outlines cannot be
+/// joined, or whose hatch cannot be laid over the joined outline, is kept as it is.
+fn join_touching(
+    state: &State,
+    cut: &PlaneCut,
+    mine: Vec<(Section, SectionStyle)>,
+) -> Vec<Section> {
+    let (faces, styles): (Vec<Section>, Vec<SectionStyle>) = mine.into_iter().unzip();
+    let boxes: Vec<Option<[[f64; 3]; 2]>> = faces.iter().map(|s| bounds_of(&s.loops)).collect();
+    let scale = boxes
+        .iter()
+        .flatten()
+        .flatten()
+        .flatten()
+        .fold(1.0_f64, |m, v| m.max(v.abs()));
+    let tol = 1e-6 * scale;
+    // Each face in the component of the first face it touches, found by union of the boxes.
+    let mut parent: Vec<usize> = (0..faces.len()).collect();
+    for i in 0..faces.len() {
+        for j in i + 1..faces.len() {
+            let (Some(a), Some(b)) = (boxes[i], boxes[j]) else {
+                continue;
+            };
+            if styles[i] == styles[j] && boxes_touch(a, b, tol) {
+                let (ri, rj) = (root(&parent, i), root(&parent, j));
+                parent[rj] = ri;
+            }
+        }
+    }
+    let mut kept: Vec<Option<Section>> = faces.into_iter().map(Some).collect();
+    // Only a root has members: the faces that share its root, the root among them.
+    for index in 0..kept.len() {
+        let members: Vec<usize> = (0..kept.len())
+            .filter(|&j| root(&parent, j) == index)
+            .collect();
+        if members.len() < 2 {
+            continue;
+        }
+        let groups: Vec<Vec<Curve>> = members
+            .iter()
+            .filter_map(|&m| kept[m].as_ref().map(|s| s.loops.clone()))
+            .collect();
+        let [x, y] = plane_axes(cut.keep);
+        let Ok(joined) = union_outline(&groups, cut.origin, [x, y]) else {
+            continue;
+        };
+        if joined.is_empty() {
+            continue;
+        }
+        let hatch = match &styles[index].hatch {
+            Some(pattern) => match hatch_lines(state, pattern, &joined, cut) {
+                Some(pieces) => pieces,
+                None => continue,
+            },
+            None => Vec::new(),
+        };
+        if let Some(first) = kept[index].as_mut() {
+            first.loops = joined;
+            first.hatch = hatch;
+        }
+        for &m in &members {
+            if m != index {
+                kept[m] = None;
+            }
+        }
+    }
+    kept.into_iter().flatten().collect()
+}
+
+/// The union-find root of `i`.
+fn root(parent: &[usize], mut i: usize) -> usize {
+    while parent[i] != i {
+        i = parent[i];
+    }
+    i
+}
+
+/// The corners of the box round a face's outline, `[min, max]`, or none when it has no points.
+fn bounds_of(loops: &[Curve]) -> Option<[[f64; 3]; 2]> {
+    let mut lo = [f64::MAX; 3];
+    let mut hi = [f64::MIN; 3];
+    let mut any = false;
+    for curve in loops {
+        for p in curve.sample().ok()?.iter() {
+            any = true;
+            for k in 0..3 {
+                lo[k] = lo[k].min(p[k]);
+                hi[k] = hi[k].max(p[k]);
+            }
+        }
+    }
+    any.then_some([lo, hi])
+}
+
+/// Whether two boxes touch or overlap, within `tol`.
+fn boxes_touch(a: [[f64; 3]; 2], b: [[f64; 3]; 2], tol: f64) -> bool {
+    (0..3).all(|k| a[0][k] <= b[1][k] + tol && b[0][k] <= a[1][k] + tol)
+}
+
+/// Two axes across the plane whose normal is `keep`, so the outlines can be joined in it.
+fn plane_axes(keep: Point) -> [Point; 2] {
+    let len = (keep[0] * keep[0] + keep[1] * keep[1] + keep[2] * keep[2])
+        .sqrt()
+        .max(1e-12);
+    let n = keep.map(|v| v / len);
+    let up: Point = if n[2].abs() > 0.9 {
+        [1.0, 0.0, 0.0]
+    } else {
+        [0.0, 0.0, 1.0]
+    };
+    let x = cross(up, n);
+    let x_len = (x[0] * x[0] + x[1] * x[1] + x[2] * x[2]).sqrt().max(1e-12);
+    let x = x.map(|v| v / x_len);
+    [x, cross(n, x)]
 }
 
 /// Where a hatch pattern starts on a cut, and its X and Y, as measured in Rhino 8: X level and to
