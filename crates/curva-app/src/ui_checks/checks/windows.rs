@@ -3,8 +3,11 @@
 use super::architecture::{WALL_VOLUME, built_volumes, frame_wall};
 use super::*;
 
-/// The opening the type's own window cuts from a 230 mm wall.
-const OPENING: f64 = 1200.0 * 1350.0 * 230.0;
+/// The opening the type's own window cuts from a 230 mm wall. New windows use the library's
+/// 0.11.1 casement window (#1551), whose void also takes the sill projections and lintel:
+/// 1200 × 1350 × 230 plus 4,695,000 mm³, measured at 377,295,000 (the bundled older window was
+/// 372,600,000).
+const OPENING: f64 = 377_295_000.0;
 
 pub(super) fn windows() -> Vec<Step> {
     vec![

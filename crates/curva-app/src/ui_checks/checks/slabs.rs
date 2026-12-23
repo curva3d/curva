@@ -15,7 +15,10 @@ pub(super) fn slabs() -> Vec<Step> {
         Step::Command("6000,0"),
         Step::Command("6000,4000"),
         Step::Command("0,4000"),
+        // The first Enter closes the outline; Slab then asks for the next one, and a second Enter ends it (#1482).
         Step::Command(""),
+        Step::Command(""),
+        Step::Wait(SETTLE),
         Step::Do("frame the slab", frame_slab),
         Step::Wait(SETTLE),
         Step::Check("S1 the corners make a slab of three layers", |c, _, _| {

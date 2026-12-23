@@ -66,14 +66,15 @@ pub(super) fn levels() -> Vec<Step> {
     ]
 }
 
-/// Where the panel's controls are, as fractions of the panel.
+/// Where the panel's controls are, as fractions of the panel (measured on the new look's layout,
+/// main 2de01bc6: rows about 30 pt apart, the Add level button just below them).
 const ADD_X: f32 = 0.08;
 const ADD_EMPTY: f32 = 0.085;
-const ADD_AFTER_ONE: f32 = 0.137;
-const ROW_ONE: f32 = 0.085;
-const ROW_TWO: f32 = 0.137;
-const RADIO: f32 = 0.029;
-const HEIGHT_BOX: f32 = 0.33;
+const ADD_AFTER_ONE: f32 = 0.165;
+const ROW_ONE: f32 = 0.093;
+const ROW_TWO: f32 = 0.160;
+const RADIO: f32 = 0.030;
+const HEIGHT_BOX: f32 = 0.353;
 
 fn two_levels(c: &mut Curva, _ui: &egui::Ui, _run: &mut UiChecks) -> Result<String, String> {
     let levels: Vec<(String, f64)> = c
