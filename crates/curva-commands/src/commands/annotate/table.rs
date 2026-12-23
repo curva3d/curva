@@ -116,7 +116,9 @@ mod tests {
         let mut doc = Document::default();
         let kitchen = rectangle(&mut doc, 6000.0, 4000.0);
         let hall = rectangle(&mut doc, 3000.0, 4000.0);
-        doc.select(&[kitchen, hall]);
+        doc.select(&[kitchen]);
+        run(&mut doc, &["Space"]);
+        doc.select(&[hall]);
         run(&mut doc, &["Space"]);
         run(&mut doc, &["Table", "20000,0"]);
         let table = table_text(&doc);
