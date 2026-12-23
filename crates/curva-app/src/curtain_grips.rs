@@ -7,7 +7,7 @@
 
 use crate::grip_drag::{self, Drag, GripSpot};
 use crate::*;
-use curva_architecture::curtain_walls::{CURTAIN_TYPE, HEIGHT};
+use curva_architecture::curtain_walls::{CURTAIN_TYPE, DEFAULT_ACROSS, DEFAULT_UP, HEIGHT};
 use curva_document::Document;
 use curva_document::opo::PATH;
 use curva_kernel::Point;
