@@ -160,6 +160,8 @@ pub enum Edit {
     Purge(curva_document::PurgeWhat),
     /// Sets a wall's path, as WallSetPath does; the wall rebuilds from it.
     WallPath(u64, Vec<curva_kernel::Point>),
+    /// Adds a hole to a slab, as SlabSubtract does: the closed ring, drawn inside its outline.
+    SlabHole(u64, Vec<curva_kernel::Point>),
 }
 
 /// A new object made from an existing one, such as an offset.
