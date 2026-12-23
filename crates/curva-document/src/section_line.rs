@@ -552,6 +552,23 @@ impl Document {
         true
     }
 
+    /// Sets how far a section line sees, in the model's unit. The caller records the undo step.
+    /// False when `object` is no section line.
+    pub fn set_section_depth(&mut self, object: u64, depth: f64) -> bool {
+        match self
+            .state
+            .section_lines
+            .iter_mut()
+            .find(|line| line.object == object)
+        {
+            Some(line) => {
+                line.depth = depth;
+                true
+            }
+            None => false,
+        }
+    }
+
     /// Gives each copy of a section line its own record, with the same side, depth and reference
     /// but no view and no placement, so the copy makes its own view. `pairs` are (from, to).
     pub(crate) fn copy_section_lines(&mut self, pairs: &[(u64, u64)]) {
