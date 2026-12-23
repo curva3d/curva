@@ -208,7 +208,7 @@ impl Curva {
         let in_detail = self.sheets.entered.and_then(|frame| {
             self.doc
                 .detail_of(frame)
-                .map(|(_, d)| (frame, d.hidden_layers.clone()))
+                .map(|(_, d)| (frame, self.doc.detail_with_view_layers(d).hidden_layers))
         });
         let extra = if in_detail.is_some() {
             DETAIL_COLUMN + gap

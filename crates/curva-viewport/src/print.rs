@@ -283,6 +283,8 @@ pub fn layout_drawing(
     let mut marks = Vec::new();
     let mut unhatched = Vec::new();
     for (detail, [low, high]) in doc.details_on(layout) {
+        // The layers the detail's view hides are hidden here too.
+        let detail = doc.detail_with_view_layers(&detail);
         let model_height = detail.scale.map_or(detail.distance, |scale| {
             (high[1] - low[1]) * to_mm / scale / model_mm
         });

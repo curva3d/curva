@@ -92,6 +92,31 @@ impl Document {
         self.views.iter().find(|v| v.id == id)
     }
 
+    /// The detail with the layers its view hides added to its own, so the drawing hides what either
+    /// hides (spec `layouts-and-views-panels.md` §2.1). A detail without a view keeps its own.
+    #[must_use]
+    pub fn detail_with_view_layers(
+        &self,
+        detail: &crate::layouts::Detail,
+    ) -> crate::layouts::Detail {
+        let mut shown = detail.clone();
+        let view = self
+            .state
+            .detail_views
+            .get(&detail.frame)
+            .and_then(|id| self.view_by_id(*id));
+        for layer in view
+            .and_then(|v| v.hidden_layers.as_ref())
+            .into_iter()
+            .flatten()
+        {
+            if !shown.hidden_layers.contains(layer) {
+                shown.hidden_layers.push(*layer);
+            }
+        }
+        shown
+    }
+
     /// The saved views, oldest first.
     #[must_use]
     pub fn views(&self) -> &[SavedView] {
@@ -276,6 +301,38 @@ mod tests {
         with.lens = Some(28.0);
         let back: SavedView = serde_json::from_str(&serde_json::to_string(&with).unwrap()).unwrap();
         assert_eq!(back.lens, Some(28.0));
+    }
+
+    #[test]
+    fn a_detail_hides_its_views_layers_and_its_own_once_each() {
+        use crate::layouts::Detail;
+        let mut doc = Document::default();
+        let mut saved = view("Plan", 10.0);
+        saved.hidden_layers = Some(vec![7, 9]);
+        doc.save_view(saved);
+        let id = doc.saved_view("Plan").unwrap().id;
+        let detail = Detail {
+            frame: 42,
+            projection: "Top".to_owned(),
+            target: [0.0; 3],
+            distance: 10.0,
+            scale: None,
+            display: "Shaded".to_owned(),
+            locked: false,
+            hidden_layers: vec![9, 11],
+            look: None,
+        };
+        assert_eq!(
+            doc.detail_with_view_layers(&detail).hidden_layers,
+            vec![9, 11],
+            "no view"
+        );
+        doc.state.detail_views.insert(42, id);
+        assert_eq!(
+            doc.detail_with_view_layers(&detail).hidden_layers,
+            vec![9, 11, 7],
+            "with its view"
+        );
     }
 
     fn view(name: &str, distance: f64) -> SavedView {
