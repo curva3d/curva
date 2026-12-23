@@ -9,6 +9,7 @@ use curva_document::Document;
 const LAYOUTS: &str = "Layouts";
 const COLOUR: &str = "Colour";
 const OUTPUT: &str = "Output";
+const FILES: &str = "Files";
 
 /// The running `ExportPDF`.
 #[derive(Default)]
@@ -16,6 +17,7 @@ pub struct ExportPdf {
     all: bool,
     black: bool,
     printer: bool,
+    each_sheet: bool,
     asking_file: bool,
 }
 
@@ -30,13 +32,23 @@ impl ExportPdf {
     }
 
     fn ask(&self, doc: &Document) -> Step {
-        let options = vec![LAYOUTS, COLOUR, OUTPUT];
+        let options = vec![LAYOUTS, COLOUR, OUTPUT, FILES];
         let labels = vec![
             format!("{LAYOUTS}={}", if self.all { "All" } else { "Current" }),
             format!("{COLOUR}={}", if self.black { "Black" } else { "Display" }),
             format!("{OUTPUT}={}", if self.printer { "Printer" } else { "PDF" }),
+            format!(
+                "{FILES}={}",
+                if self.each_sheet {
+                    "PerSheet"
+                } else {
+                    "OnePdf"
+                }
+            ),
         ];
-        let request = if self.asking_file {
+        let request = if self.asking_file && self.each_sheet {
+            Request::new("prompt.print.folder", Kind::Path)
+        } else if self.asking_file {
             let name = self
                 .layouts(doc)
                 .first()
@@ -89,6 +101,10 @@ impl Command for ExportPdf {
                 self.asking_file = false;
                 self.ask(doc)
             }
+            Some(Answer::Option(FILES)) => {
+                self.each_sheet = !self.each_sheet;
+                self.ask(doc)
+            }
             Some(Answer::Empty) if !self.asking_file => {
                 if self.printer {
                     self.job(doc, PrintTo::Printer)
@@ -101,6 +117,9 @@ impl Command for ExportPdf {
                 let path = path.trim();
                 if path.is_empty() {
                     return self.ask(doc);
+                }
+                if self.each_sheet {
+                    return self.job(doc, PrintTo::PdfEachSheet(path.to_owned()));
                 }
                 let path = if std::path::Path::new(path)
                     .extension()
@@ -145,6 +164,22 @@ mod tests {
         let mut doc = Document::default();
         let mut processor = run(&mut doc, &["Print"]);
         assert_eq!(processor.take_view_request(), Some(ViewRequest::ShowPrint));
+    }
+
+    #[test]
+    fn export_pdf_can_write_one_file_per_sheet_into_a_folder() {
+        let mut doc = Document::default();
+        let (a, b) = sheets(&mut doc);
+        doc.set_space(None);
+        let mut processor = run(&mut doc, &["ExportPDF", "Files", "", "drawings/set"]);
+        assert_eq!(
+            processor.take_view_request(),
+            Some(ViewRequest::Print(PrintJob {
+                layouts: vec![a, b],
+                black: false,
+                to: PrintTo::PdfEachSheet("drawings/set".to_owned()),
+            }))
+        );
     }
 
     #[test]
