@@ -400,6 +400,7 @@ impl Curva {
             "ui.properties.count",
             vec![selection.len().to_string()],
         )));
+        self.moves_with_level_row(ui, &selection);
         if let [only] = selection.as_slice() {
             self.detail_properties(ui, *only);
             self.clipping_properties(ui, *only);
@@ -591,6 +592,29 @@ impl Curva {
     }
 
     /// The selected objects' layer, or "mixed", to move them to another.
+    /// The switch "Moves with its level" for the selected objects that stand on a level: one switch for
+    /// several, on when all of them move. Turning it moves nothing; it decides what the next change does.
+    fn moves_with_level_row(&mut self, ui: &mut egui::Ui, selection: &[u64]) {
+        let placed: Vec<u64> = selection
+            .iter()
+            .copied()
+            .filter(|&id| self.doc.is_on_a_level(id))
+            .collect();
+        if placed.is_empty() {
+            return;
+        }
+        let mut moves = placed.iter().all(|&id| self.doc.moves_with_level(id));
+        let say = self
+            .text
+            .render(&Message::new("ui.levels.moves_with_level"));
+        ui.horizontal(|ui| {
+            ui.label(say);
+            if ui_kit::toggle(ui, &mut moves, "").changed() {
+                self.doc.set_moves_with_level(&placed, moves);
+            }
+        });
+    }
+
     fn layer_property(&mut self, ui: &mut egui::Ui, selection: &[u64]) {
         let layers = self.doc.layers().to_vec();
         let shared = self.doc.layer_of(selection[0]).filter(|first| {

@@ -14,6 +14,7 @@ enum Change {
     Delete(u64),
     Shown(u64, bool),
     Locked(u64, bool),
+    Linked(u64, bool),
     Isolate(u64),
     ShowAll,
     Building(u64, Option<u64>),
@@ -39,6 +40,7 @@ struct Row {
     walls: usize,
     shown: bool,
     locked: bool,
+    linked: bool,
     depth: usize,
     building: Option<u64>,
     is_current: bool,
@@ -120,6 +122,7 @@ impl Curva {
                 walls: self.doc.walls_on_level(id).len() + self.doc.plain_on_level(id).len(),
                 shown: !level.hidden,
                 locked: level.locked,
+                linked: self.doc.state().levels.linked(level.id),
                 depth,
                 building,
                 is_current: current == Some(id),
@@ -233,6 +236,9 @@ impl Curva {
                 }
                 Change::Shown(id, shown) => {
                     doc.set_level_hidden(id, !shown);
+                }
+                Change::Linked(id, linked) => {
+                    doc.set_level_linked(id, linked);
                 }
                 Change::Locked(id, locked) => {
                     doc.set_level_locked(id, locked);
@@ -432,6 +438,16 @@ impl Curva {
             .clicked()
         {
             *change = Some(Change::Locked(id, !row.locked));
+        }
+        let mut linked = row.linked;
+        if ui
+            .checkbox(
+                &mut linked,
+                self.text.render(&Message::new("ui.levels.linked")),
+            )
+            .changed()
+        {
+            *change = Some(Change::Linked(id, linked));
         }
         if ui
             .small_button(self.text.render(&Message::new("ui.levels.isolate")))

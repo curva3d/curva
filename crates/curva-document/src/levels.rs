@@ -635,6 +635,12 @@ impl Document {
             .collect()
     }
 
+    /// Whether an object moves with its level: its own switch and its level's are both on.
+    #[must_use]
+    pub fn moves_with_level(&self, id: u64) -> bool {
+        self.state.levels.moves_with_level(id)
+    }
+
     /// Turns a level's switch, which decides whether its objects move with its elevation, as one undo
     /// step. False when there is no such level.
     pub fn set_level_linked(&mut self, id: u64, linked: bool) -> bool {
@@ -660,7 +666,8 @@ impl Document {
     }
 
     /// Whether `id` is a wall, slab or plain object placed on a level.
-    fn is_on_a_level(&self, id: u64) -> bool {
+    #[must_use]
+    pub fn is_on_a_level(&self, id: u64) -> bool {
         match self.opo_object(id) {
             Some(opo) => opo.level.is_some(),
             None => self
