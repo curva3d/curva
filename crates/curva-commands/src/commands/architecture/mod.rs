@@ -3,6 +3,7 @@
 
 pub(crate) mod door;
 pub(crate) mod levels;
+pub(crate) mod railing;
 pub(crate) mod slab;
 pub(crate) mod wall;
 pub(crate) mod wall_path;
@@ -11,6 +12,7 @@ pub(crate) mod window;
 
 pub(crate) use door::Door;
 pub(crate) use levels::Levels;
+pub(crate) use railing::Railing;
 pub(crate) use slab::Slab;
 pub(crate) use wall::Wall;
 pub(crate) use wall_path::WallSetPath;
