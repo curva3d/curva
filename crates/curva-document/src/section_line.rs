@@ -367,6 +367,62 @@ impl Document {
         }
     }
 
+    /// Gives each copy of a section line its own record, with the same side, depth and arrow,
+    /// the next free reference and no view: the copy makes its own view and its own mark.
+    /// `originals` and `copies` pair up in order.
+    pub(crate) fn copy_section_lines(&mut self, originals: &[u64], copies: &[u64]) {
+        for (&from, &to) in originals.iter().zip(copies) {
+            let Some(line) = self.section_line(from).cloned() else {
+                continue;
+            };
+            let reference = self.next_section_reference();
+            self.state.section_lines.push(SectionLine {
+                object: to,
+                reference,
+                view: None,
+                marks: Vec::new(),
+                ..line
+            });
+            self.make_section_view(to);
+            self.draw_section_mark(to);
+        }
+    }
+
+    /// The ids to remove along with `ids`: each section line's marks too. The records of the
+    /// lines go with them. Undo brings them back with the state.
+    pub(crate) fn with_section_marks(&mut self, ids: &[u64]) -> Vec<u64> {
+        let marks: Vec<u64> = self
+            .state
+            .section_lines
+            .iter()
+            .filter(|line| ids.contains(&line.object))
+            .flat_map(|line| line.marks.iter().copied())
+            .collect();
+        self.state
+            .section_lines
+            .retain(|line| !ids.contains(&line.object));
+        ids.iter().copied().chain(marks).collect()
+    }
+
+    /// Puts a line's marks in the line's group, so that a click on a mark picks the line. A line
+    /// with no group gets a new one, with its marks.
+    fn join_section_group(&mut self, object: u64, marks: &[u64]) {
+        match self.state.object(object).and_then(|o| o.group) {
+            Some(group) => {
+                for o in &mut self.state.objects {
+                    if marks.contains(&o.id) {
+                        std::sync::Arc::make_mut(o).group = Some(group);
+                    }
+                }
+            }
+            None => {
+                let mut members = vec![object];
+                members.extend_from_slice(marks);
+                self.group(&members);
+            }
+        }
+    }
+
     /// The text height of the labels in the current style, in the model's unit. The mark lives in
     /// the model, so this is always the model's rule, whichever space is open.
     fn mark_text_height(&self) -> f64 {
@@ -416,6 +472,7 @@ impl Document {
             ids.extend(self.end_mark(centre, [d, forward], (r, h), style, &line.reference, arrow));
         }
         self.space = space;
+        self.join_section_group(object, &ids);
         self.state.section_lines[index].marks = ids;
     }
 
