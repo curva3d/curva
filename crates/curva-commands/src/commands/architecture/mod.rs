@@ -2,6 +2,8 @@
 //! `AGENTS.md`; spec `docs/specs/opo-walls-and-doors.md`).
 
 pub(crate) mod beam_curves;
+#[cfg(test)]
+mod column_levels_tests;
 pub(crate) mod door;
 pub(crate) mod levels;
 pub(crate) mod member;
