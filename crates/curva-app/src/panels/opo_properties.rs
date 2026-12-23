@@ -10,9 +10,25 @@ use curva_architecture::slabs::{SLAB_TYPE, read_style};
 use curva_architecture::walls::WALL_TYPE;
 use curva_architecture::windows::WINDOW_TYPE;
 use curva_document::levels::Levels;
-use curva_document::opo::{BOUNDARY, OpoObject};
+use curva_document::opo::{BOUNDARY, OpoObject, PATH};
+use curva_document::spaces::{m_text, m2_text, metres};
 use serde_json::Value;
 use std::ops::RangeInclusive;
+
+/// The read-only quantities of a wall from its own path and height: its length and its gross area
+/// in square metres. Net of openings is not done yet. `millimetres` is the document's unit in
+/// millimetres. Empty for anything else.
+fn wall_quantities(path: &[[f64; 3]], height_m: f64, millimetres: f64) -> Vec<String> {
+    let length: f64 = path
+        .windows(2)
+        .map(|pair| (pair[1][0] - pair[0][0]).hypot(pair[1][1] - pair[0][1]))
+        .sum();
+    let length_m = metres(length, millimetres);
+    vec![
+        format!("Length {}", m_text(length_m)),
+        format!("Area {}", m2_text(length_m * height_m)),
+    ]
+}
 
 /// The thickness limits OPO's wall type gives a layer, in metres.
 const LAYER_THICKNESS: RangeInclusive<f64> = 0.001..=2.0;
@@ -129,6 +145,7 @@ impl Curva {
             }
             self.opo_setting(ui, id, opo, &parameter);
         }
+        self.quantities_rows(ui, opo);
         if opo.opo_type == COLUMN_TYPE {
             self.column_cover(ui, id, opo);
         }
@@ -252,6 +269,25 @@ impl Curva {
 
     /// The level a wall or slab is on, and whether a wall reaches the one above; nothing in a model
     /// with no levels.
+    /// The quantities of an object as read-only rows at the end of its settings: a wall's length and
+    /// area. The values are its own, in the document's unit, and nothing is written.
+    fn quantities_rows(&self, ui: &mut egui::Ui, opo: &OpoObject) {
+        if opo.opo_type != WALL_TYPE {
+            return;
+        }
+        let (Some(path), Some(height)) = (
+            opo.inputs.get(PATH),
+            opo.values.get("unconnected_height").and_then(Value::as_f64),
+        ) else {
+            return;
+        };
+        let millimetres = self.doc.state().unit.millimetres();
+        ui_kit::section(ui, "Quantities".to_owned());
+        for line in wall_quantities(path, height, millimetres) {
+            ui.label(line);
+        }
+    }
+
     fn wall_level(&mut self, ui: &mut egui::Ui, id: u64, opo: &OpoObject) {
         let levels = &self.doc.state().levels;
         if levels.is_empty() {
@@ -535,5 +571,19 @@ mod tests {
             reaches_above: false,
         });
         assert!(!set_by_level(levels, &wall, "unconnected_height"));
+    }
+}
+
+#[cfg(test)]
+mod quantity_tests {
+    use super::*;
+
+    #[test]
+    fn a_wall_reads_the_same_length_and_area_in_a_metre_and_a_millimetre_model() {
+        // A 3 m wall, 3 m high: 9 m2 of gross area whether the model is in metres or millimetres.
+        let metre = wall_quantities(&[[0.0, 0.0, 0.0], [3.0, 0.0, 0.0]], 3.0, 1000.0);
+        let millimetre = wall_quantities(&[[0.0, 0.0, 0.0], [3000.0, 0.0, 0.0]], 3.0, 1.0);
+        assert_eq!(metre, ["Length 3.00 m", "Area 9.00 m2"]);
+        assert_eq!(millimetre, metre);
     }
 }
