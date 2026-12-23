@@ -112,6 +112,7 @@ Rhino's steps in order, Rhino's options, which of them Curva has, and its status
 | Command | Rhino's steps | Rhino's options | In Curva | Status |
 |---|---|---|---|---|
 | SelAll | none | none | none | partly |
+| SelRailings | none (Curva) | none | none | done |
 | SelNone | none | none | none | partly |
 | SelCrv | none | none | none | partly |
 | SelPt | none | none | none | partly |

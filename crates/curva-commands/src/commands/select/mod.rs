@@ -30,6 +30,7 @@ pub(crate) mod sel_openings;
 pub(crate) mod sel_polyline;
 pub(crate) mod sel_prev;
 pub(crate) mod sel_pt;
+pub(crate) mod sel_railings;
 pub(crate) mod sel_sizes;
 pub(crate) mod sel_window;
 pub(crate) mod show;
@@ -134,6 +135,7 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
         sel_block_instance_named::SelBlockInstanceNamed
     ),
     listed!("SelOpenings", [], false, false, sel_openings::SelOpenings),
+    listed!("SelRailings", [], false, false, sel_railings::SelRailings),
 ];
 
 /// The buttons of the Select tab, in order (spec `docs/specs/command-groups.md` §2).
