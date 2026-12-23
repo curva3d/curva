@@ -11,6 +11,7 @@
 mod contexts;
 mod guid;
 mod layers;
+mod member;
 mod profile;
 mod psets;
 mod slab;
@@ -19,6 +20,7 @@ mod step;
 mod storeys;
 mod window;
 
+pub use member::{Member, MemberKind, Quantities, Section};
 pub use slab::Slab;
 pub use solid::solids_view;
 pub use storeys::Storey;
@@ -178,6 +180,19 @@ pub fn storeys_view_with_slabs(
     storeys: &[Storey<'_>],
     slabs: &[Vec<Slab>],
 ) -> String {
+    storeys_view_with_members(name, time_stamp, storeys, slabs, &[])
+}
+
+/// As [`storeys_view_with_slabs`], with the columns and beams on each storey: `members[n]` are those
+/// of `storeys[n]`, placed in its frame.
+#[must_use]
+pub fn storeys_view_with_members(
+    name: &str,
+    time_stamp: &str,
+    storeys: &[Storey<'_>],
+    slabs: &[Vec<Slab>],
+    members: &[Vec<Member>],
+) -> String {
     let mut w = Writer::default();
     let mut ids = Ids::default();
     let world = axis3(&mut w, [0.0; 3], [1.0, 0.0, 0.0]);
@@ -197,6 +212,7 @@ pub fn storeys_view_with_slabs(
     let contexts = sub_contexts(&mut w, context);
     let mut types = Types::default();
     let mut slab_types = slab::SlabTypes::new();
+    let mut member_types = member::MemberTypes::default();
     for (n, (storey, (placement, id))) in storeys.iter().zip(written).enumerate() {
         let walls = storey.walls;
         let mut contained = write_walls(&mut w, &mut ids, &mut types, walls, contexts, placement);
@@ -206,6 +222,15 @@ pub fn storeys_view_with_slabs(
             &mut ids,
             &mut slab_types,
             on_it,
+            contexts,
+            placement,
+        ));
+        let on_members = members.get(n).map_or(&[][..], Vec::as_slice);
+        contained.extend(member::write_members(
+            &mut w,
+            &mut ids,
+            &mut member_types,
+            on_members,
             contexts,
             placement,
         ));
