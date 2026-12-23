@@ -36,6 +36,8 @@ use crate::wall_types::{WallLayer, total_thickness};
 use std::collections::BTreeMap;
 use std::fmt;
 
+#[cfg(test)]
+mod fit_tests;
 mod records;
 #[cfg(test)]
 mod values_tests;
@@ -707,4 +709,3 @@ fn check_content(kind: Kind, name: &str, content: &Content) -> Result<(), Error>
         (false, Content::Layers(_)) => Err(Error::HoldsSizes(name.to_owned())),
     }
 }
-
