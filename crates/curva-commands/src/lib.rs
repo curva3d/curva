@@ -586,3 +586,6 @@ pub trait Command {
     /// [`Self::step`] with that answer.
     fn note_cursor(&mut self, _cursor: Option<Point>) {}
 }
+
+#[cfg(test)]
+mod perf_sweep;
