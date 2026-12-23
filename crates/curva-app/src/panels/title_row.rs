@@ -166,8 +166,8 @@ impl Curva {
         } else {
             title_row_in(rect)
         };
-        // The command tabs alone show their groups here instead of a title (option E), so the
-        // grip that moves the panel starts after the groups, leaving them their clicks.
+        // The command tabs alone show here instead of a title (option E), so the
+        // grip that moves the panel starts after them, leaving them their clicks.
         let tabs_alone = place.is_command_tabs_alone();
         let galleys: Vec<_> = place
             .pieces
@@ -184,7 +184,7 @@ impl Curva {
         let grip = if tabs_alone {
             egui::Rect::from_min_max(
                 egui::pos2(
-                    (row.min.x + self.command_bar.groups_width + 12.0).min(row.max.x),
+                    (row.min.x + self.command_bar.tabs_width + 12.0).min(row.max.x),
                     row.min.y,
                 ),
                 row.max,

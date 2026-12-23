@@ -11,7 +11,9 @@
 //! The rules:
 //! - Inside every panel, [`PAD`] on all four sides.
 //! - [`ROW_GAP`] between rows, [`ITEM_GAP`] between things in a row, [`CHIP_GAP`] between chips.
-//! - Buttons, fields and chips are [`ROW`] tall, with [`CONTROL_RADIUS`] corners.
+//! - Buttons, fields and chips are [`ROW`] tall, with [`CONTROL_RADIUS`] corners; chips are round
+//!   at their ends.
+//! - An inner corner's radius is the outer one's less the gap between them ([`inside`]).
 //! - A panel's title is centred and quiet; all other text starts on the panel's left edge.
 //! - Text comes in four sizes only: [`TITLE_FONT`], [`BODY_FONT`], [`SMALL_FONT`] and
 //!   [`CAPTION_FONT`].
@@ -26,6 +28,7 @@
 
 use eframe::egui;
 
+mod bar;
 pub(crate) mod colours;
 mod containers;
 mod controls;
@@ -40,6 +43,7 @@ mod suggestions;
 mod table;
 mod text;
 
+pub(crate) use bar::*;
 pub(crate) use containers::*;
 pub(crate) use controls::*;
 pub(crate) use dialog::*;
@@ -86,6 +90,9 @@ pub(crate) fn apply(style: &mut egui::Style) {
     ] {
         widget.corner_radius = CONTROL_RADIUS.into();
     }
+    // Menus and lists that open: their rows' corners run beside their own.
+    style.visuals.menu_corner_radius = MENU_RADIUS.into();
+    style.spacing.menu_margin = egui::Margin::same(MENU_PAD);
 }
 
 /// Puts the theme in use on every part of the interface: its colours, then the kit's sizes.
@@ -118,6 +125,40 @@ mod tests {
             CONTROL_RADIUS.into()
         );
         assert_eq!(style.text_styles[&egui::TextStyle::Body].size, BODY_FONT);
+    }
+
+    /// The owner's rule (22 December 2026: "neat" corners): an inner corner runs beside the outer
+    /// one, so its radius is the outer one's less the gap.
+    #[test]
+    fn inner_corners_run_beside_the_outer_ones() {
+        let beside = [
+            ("controls in a panel", CONTROL_RADIUS, PANEL_RADIUS, PAD),
+            (
+                "parts of a segmented control",
+                SEGMENT_RADIUS,
+                CONTROL_RADIUS,
+                SEGMENT_INSET,
+            ),
+            ("buttons in the top bar", CHIP_RADIUS, BAR_RADIUS, PAD),
+            (
+                "rows in a menu",
+                CONTROL_RADIUS,
+                MENU_RADIUS,
+                f32::from(MENU_PAD),
+            ),
+        ];
+        for (what, inner, outer, gap) in beside {
+            assert_eq!(f32::from(inner), f32::from(outer) - gap, "{what}");
+        }
+        assert_eq!(
+            f32::from(CHIP_RADIUS),
+            ROW / 2.0,
+            "chips are round at their ends"
+        );
+        let mut style = egui::Style::default();
+        apply(&mut style);
+        assert_eq!(style.visuals.menu_corner_radius, MENU_RADIUS.into());
+        assert_eq!(style.spacing.menu_margin, egui::Margin::same(MENU_PAD));
     }
 
     /// What only the kit may do: paint, pick fonts, colours, corners and frames, set spacing,
