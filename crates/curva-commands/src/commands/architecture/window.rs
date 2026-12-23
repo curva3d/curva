@@ -6,6 +6,7 @@
 //!
 //! The window belongs to its wall, as a door does.
 
+use super::opening::aligned_distance;
 use crate::Message;
 use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef, Value};
 use curva_architecture::builder::{door_preview, wall_near};
@@ -29,6 +30,8 @@ const HEIGHT: &str = "Height";
 const SILL: &str = "Sill";
 const PANELS: &str = "Panels";
 const OPENS: &str = "Opens";
+/// Where the point sits across the window: its left edge, its centre or its right edge.
+const HORIZONTAL: &str = "Horizontal";
 const HINGE: &str = "Hinge";
 const FLIP: &str = "Flip";
 /// The shape of the opening (the library's `outline_mode`).
@@ -59,6 +62,7 @@ impl Recipe for Window {
         OptionDef::distance(SILL, START_SIZE[2], true),
         OptionDef::whole(PANELS, START_PANELS, 1, 3),
         OptionDef::name(OPENS, "Side"),
+        OptionDef::name(HORIZONTAL, "Centre"),
         OptionDef::name(HINGE, "Left"),
         OptionDef::toggle(FLIP, false),
         OptionDef::name(SHAPE, "Rectangle"),
@@ -68,6 +72,7 @@ impl Recipe for Window {
         let names: &[&str] = match option {
             OPENS => &["Fixed", "Side", "TiltTurn"],
             HINGE => &["Left", "Right"],
+            HORIZONTAL => &["Left", "Centre", "Right"],
             SHAPE => return library_inputs::choice_labels("outline_mode"),
             KIND => return Some(kinds::offered_labels(kinds::window_kinds())),
             SIZE => return Some(size_labels(cx)),
@@ -78,7 +83,7 @@ impl Recipe for Window {
 
     fn steps(&self, _cx: &Context<'_>) -> Vec<StepDef> {
         let offered = &[
-            KIND, SIZE, WIDTH, HEIGHT, SILL, PANELS, OPENS, HINGE, FLIP, SHAPE,
+            KIND, SIZE, WIDTH, HEIGHT, SILL, PANELS, OPENS, HINGE, HORIZONTAL, FLIP, SHAPE,
         ];
         vec![StepDef::point_or_number("prompt.window.place").offering(offered)]
     }
@@ -196,6 +201,9 @@ pub(crate) fn host(cx: &Context<'_>, size: &DoorSize) -> Option<Host> {
         Some(n) => length - n,
         None => pick.distance,
     };
+    // Aligned first, so that the clamp below still keeps it whole in the wall.
+    let width = size.width.unwrap_or(TYPE_SIZE[0]) / unit;
+    let distance = aligned_distance(distance, &cx.name(HORIZONTAL), width);
     // Half its width from either end, so it stays whole in the wall.
     let half = size.width.unwrap_or(TYPE_SIZE[0]) / 2.0 + 50.0;
     let margin = (half / unit).min(length / 2.0);
@@ -265,6 +273,16 @@ mod tests {
         // Half its width and a little from the end.
         assert_eq!(host.distance, 4050.0);
         assert!(host.swing_flipped);
+    }
+
+    #[test]
+    fn a_window_aligned_left_or_right_starts_or_ends_at_its_point() {
+        let mut doc = with_wall();
+        run(&mut doc, &["window", "horizontal", "left", "2000,300"]);
+        assert_eq!(host(&doc).distance, 2450.0);
+        let mut doc = with_wall();
+        run(&mut doc, &["window", "horizontal", "right", "2000,300"]);
+        assert_eq!(host(&doc).distance, 1550.0);
     }
 
     #[test]

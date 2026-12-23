@@ -55,7 +55,7 @@ in a new file with its first styles. "Needs the mouse" means it could not be tri
 | Cut depth | Auto; also None or a depth (tried) | auto, None or a depth | **waiting for OPO**: depth comes from the OPO window object, no option | **done** |
 | Alignment | Center (tried) | Centre | **to check**: alignment not confirmed in code | **done** |
 | Alignment offset | 0 (tried) | 0 | **to check**: alignment offset not confirmed in code | **done** |
-| Horizontal alignment | Center (tried) | Centre | **to check**: horizontal alignment not confirmed in code | **done** |
+| Horizontal alignment | Center (tried) | Centre | Left, Centre and Right, the point at the left edge, centre or right edge; the command option `Horizontal`, tested | **done** |
 | Vertical alignment | Bottom (tried) | Bottom | **to check**: vertical alignment not confirmed in code | **done** |
 | Elevation | 1000 mm, from the base of the wall (tried) | 1000 mm | **main**: Sill option is the height; default 900 kept | **done** (`WindowTests.TheFirstOneStartsAtOneMetreAndTheNextKeepsTheTypedElevation`, `GoingOnTests.NewObjectsStartWithTheseSizes`) |
 | Maximum aperture | 50% (tried) | no setting | **waiting for OPO**: opening limit needs OPO window rule sets | **missing** |
