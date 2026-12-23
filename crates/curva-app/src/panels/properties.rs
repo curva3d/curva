@@ -435,6 +435,9 @@ impl Curva {
                         vec![format!("{length:.3}")],
                     )));
                 }
+                if let Some(line) = self.doc.section_line(id).cloned() {
+                    self.section_line_properties(ui, id, &line);
+                }
             }
             Shape::Body(_) => {
                 self.body_properties(ui, id);
@@ -443,6 +446,112 @@ impl Curva {
         self.made_from_property(ui, id);
     }
 
+    /// A selected section line's reference, depth and side; each change is one undo step.
+    fn section_line_properties(
+        &mut self,
+        ui: &mut egui::Ui,
+        id: u64,
+        line: &curva_document::section_line::SectionLine,
+    ) {
+        let say = |key: &'static str| self.text.render(&Message::new(key));
+        ui_kit::section(ui, say("ui.sectionline"));
+        let mut reference = line.reference.clone();
+        ui.horizontal(|ui| {
+            ui.label(say("ui.sectionline.reference"));
+            ui.add(egui::TextEdit::singleline(&mut reference).desired_width(f32::INFINITY));
+        });
+        let per = self.doc.state().unit.millimetres();
+        let mut depth_mm = line.depth * per;
+        ui.horizontal(|ui| {
+            ui.label(say("ui.sectionline.depth"));
+            ui.add(egui::DragValue::new(&mut depth_mm).range(1.0..=100_000.0));
+        });
+        let mut flip = line.flip;
+        ui_kit::toggle(ui, &mut flip, say("ui.sectionline.flip"));
+        let depth = depth_mm / per;
+        if flip != line.flip {
+            self.undoable(|doc| {
+                doc.flip_section_line(id);
+            });
+        }
+        self.section_arrow_rows(ui, id, line);
+        if (depth - line.depth).abs() > 1e-12 {
+            self.undoable(|doc| {
+                doc.set_section_line_depth(id, depth);
+            });
+        }
+        if reference != line.reference && !reference.trim().is_empty() {
+            self.undoable(|doc| {
+                doc.set_section_line_reference(id, &reference);
+            });
+        }
+    }
+
+    /// A selected section line's arrow at each end of its mark: shape, size and offset; each
+    /// change is one undo step.
+    fn section_arrow_rows(
+        &mut self,
+        ui: &mut egui::Ui,
+        id: u64,
+        line: &curva_document::section_line::SectionLine,
+    ) {
+        use curva_document::section_line::ArrowShape;
+        let say = |key: &'static str| self.text.render(&Message::new(key));
+        let current = line
+            .arrow
+            .or(self.doc.state().section_line_arrow)
+            .unwrap_or_default();
+        let shapes = [
+            (ArrowShape::Triangle, say("ui.arrow.triangle").to_string()),
+            (ArrowShape::Arrow, say("ui.arrow.arrow").to_string()),
+            (ArrowShape::Ribbon, say("ui.arrow.ribbon").to_string()),
+            (ArrowShape::Line, say("ui.arrow.line").to_string()),
+            (ArrowShape::Circle, say("ui.arrow.circle").to_string()),
+        ];
+        let (shape_label, size_label, offset_label) = (
+            say("ui.sectionline.arrow").to_string(),
+            say("ui.sectionline.arrow.size").to_string(),
+            say("ui.sectionline.arrow.offset").to_string(),
+        );
+        let shown = shapes
+            .iter()
+            .find(|(shape, _)| *shape == current.shape)
+            .map(|(_, text)| text.clone())
+            .unwrap_or_default();
+        let mut arrow = current;
+        let (mut size, mut offset) = (current.size, current.offset);
+        ui.horizontal(|ui| {
+            ui.label(shape_label);
+            ui_kit::dropdown(ui, ("section arrow shape", id), shown, |ui| {
+                for (shape, text) in &shapes {
+                    ui_kit::pick(ui, &mut arrow.shape, *shape, text.as_str());
+                }
+            });
+        });
+        ui.horizontal(|ui| {
+            ui.label(size_label);
+            ui.add(
+                egui::DragValue::new(&mut size)
+                    .range(0.1..=10.0)
+                    .speed(0.05),
+            );
+        });
+        ui.horizontal(|ui| {
+            ui.label(offset_label);
+            ui.add(
+                egui::DragValue::new(&mut offset)
+                    .range(-10.0..=10.0)
+                    .speed(0.05),
+            );
+        });
+        arrow.size = size;
+        arrow.offset = offset;
+        if arrow != current {
+            self.undoable(|doc| {
+                doc.set_section_arrow(id, arrow);
+            });
+        }
+    }
     /// The row "Made from" for an object that remembers how it was made: a button for each curve
     /// still in the model, which selects it so that it can be edited, and how many curves the
     /// record keeps as copies (#loft memory).
