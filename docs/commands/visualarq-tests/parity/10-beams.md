@@ -189,7 +189,7 @@ draw the beam as in way 1 or 2. The profile keeps the size it was drawn at.
 | Split at points, or with curves that cross it | **done** | — | `SplitObjects` at a point. `EditToolKindsTests.ABeamIsSplitAtAPointAndTwoBeamsMeetInAFillet`; a curve that crosses it is not tested for beams |
 | Fillet two beams; with radius, join, trim | **differs** | unsure | `FilletObjects` with radius 0 is tested: the ends meet. Other radii are not tested for beams. `EditToolKindsTests.ABeamIsSplitAtAPointAndTwoBeamsMeetInAFillet` |
 | Flip the direction | **done** | — | `FlipDirection`. `EditToolKindsTests` |
-| Add, subtract and extract solids | **missing** | missing | `docs/behaviour/22` |
+| Add, subtract and extract solids | **missing** | partly: generic solid booleans; interferences missing | `docs/behaviour/22` |
 | Add and remove interferences | **missing** | missing | `docs/behaviour/22` |
 | Move, rotate, copy, mirror, undo as any Rhino object | **done** | — | `MovingColumnsAndBeams`, `RotatingColumnsAndBeams`, `MirroringColumnsAndBeams`, `moving_turning_and_mirroring_keep_the_shape` |
 

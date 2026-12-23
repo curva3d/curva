@@ -45,7 +45,7 @@ Steps in VisualARQ:
 | Hip over a rectangle | **waits on OPO** | main |  |
 | The first corner of a shed roof is on the low side | **waits on OPO** | unsure |  |
 | Several roofs in one command | **missing** | missing |  |
-| Live preview while drawing | **missing** | missing | The help does not name it, but our other objects have it |
+| Live preview while drawing | **missing** | main | The help does not name it, but our other objects have it |
 
 ### 2. From three points, for a turned rectangle
 
@@ -249,7 +249,7 @@ The original stays in the same place.
 | VisualARQ | Status | Curva | Curva Lite |
 |---|---| --- |---|
 | Move, rotate, copy, mirror, undo, as any Rhino object | **missing** | main |  |
-| Add, subtract and extract solids; interferences | **missing** | missing | `docs/behaviour/22` describes them |
+| Add, subtract and extract solids; interferences | **missing** | partly: generic solid booleans; interferences missing | `docs/behaviour/22` describes them |
 
 ## With other objects
 
