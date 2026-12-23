@@ -16,7 +16,7 @@ mod detail;
 mod plan;
 mod raster;
 
-pub use raster::page_png;
+pub use raster::{page_pixels, page_png};
 
 /// How colours print (spec `drawing-output.md` §1).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -81,6 +81,10 @@ impl Placing<'_> {
 }
 
 /// The shapes an object prints as: an instance's own shapes, or the object's shape itself.
+/// A detail's title: its letters' height, and the gap between the frame and the title, in millimetres.
+const CAPTION_HEIGHT_MM: f64 = 3.5;
+const CAPTION_GAP_MM: f64 = 2.0;
+
 fn printed_shapes(state: &State, object: &Object) -> Vec<Shape> {
     match object.shape.as_instance() {
         Some(instance) => state
@@ -162,33 +166,67 @@ fn marks_of(
             }
             // Dots are drawn on the screen and do not print yet.
             Shape::Annotation(curva_document::annotation::Annotation::Dot(_)) => {}
-            Shape::Annotation(annotation) => {
-                let shown = crate::shown_annotation(annotation, state, object.space, fields);
-                let drawing =
-                    curva_document::shape::annotation_drawing(&shown, state, object.space);
-                let drawing = crate::page_hatch::with_dots(&shown, state, object.space, drawing);
-                // Letters and arrowheads print filled; their outlines are not drawn again.
-                let filled: Vec<&Curve> = drawing.fills.iter().flatten().collect();
-                for curve in drawing.lines.iter().filter(|c| !filled.contains(c)) {
-                    if let Ok(points) = curve.sample() {
-                        line(&points, marks);
-                    }
-                }
-                for group in &drawing.fills {
-                    let contours: Vec<Vec<[f64; 2]>> = group
-                        .iter()
-                        .filter_map(|c| c.sample().ok())
-                        .filter_map(|points| placing.outline(&points))
-                        .collect();
-                    if !contours.is_empty() {
-                        marks.push(Mark::Fill {
-                            contours,
-                            colour,
-                            source: Some(object.id),
-                        });
-                    }
-                }
+            Shape::Annotation(annotation) => annotation_marks(
+                state,
+                object.space,
+                annotation,
+                placing,
+                fields,
+                Style {
+                    colour,
+                    width,
+                    dashes: dashes.clone(),
+                },
+                Some(object.id),
+                marks,
+            ),
+        }
+    }
+}
+
+/// The marks an annotation prints as through `placing`: its lines in the style's colour, width and
+/// dashes, and its letters and arrowheads filled. `source` is the object it came from, if any.
+fn annotation_marks(
+    state: &State,
+    space: Option<u64>,
+    annotation: &curva_document::annotation::Annotation,
+    placing: &Placing<'_>,
+    fields: &FieldContext,
+    style: Style,
+    source: Option<u64>,
+    marks: &mut Vec<Mark>,
+) {
+    let shown = crate::shown_annotation(annotation, state, space, fields);
+    let drawing = curva_document::shape::annotation_drawing(&shown, state, space);
+    let drawing = crate::page_hatch::with_dots(&shown, state, space, drawing);
+    // Letters and arrowheads print filled; their outlines are not drawn again.
+    let filled: Vec<&Curve> = drawing.fills.iter().flatten().collect();
+    for curve in drawing.lines.iter().filter(|c| !filled.contains(c)) {
+        if let Ok(points) = curve.sample() {
+            for run in placing.line(&points) {
+                marks.push(Mark::Line {
+                    points: run,
+                    closed: false,
+                    colour: style.colour,
+                    width: style.width,
+                    dashes: style.dashes.clone(),
+                    source,
+                });
             }
+        }
+    }
+    for group in &drawing.fills {
+        let contours: Vec<Vec<[f64; 2]>> = group
+            .iter()
+            .filter_map(|c| c.sample().ok())
+            .filter_map(|points| placing.outline(&points))
+            .collect();
+        if !contours.is_empty() {
+            marks.push(Mark::Fill {
+                contours,
+                colour: style.colour,
+                source,
+            });
         }
     }
 }
@@ -268,6 +306,53 @@ pub struct LayoutDrawing {
 }
 
 /// The page a layout prints as, with the materials its plans name that have no hatch: its details'
+/// The title under each detail of `layout`, in the gap below its frame, read from its view and its
+/// sheet as they are now, so it follows them.
+fn captions_of_details(
+    doc: &Document,
+    layout: u64,
+    placing: &Placing<'_>,
+    fields: &FieldContext,
+    marks: &mut Vec<Mark>,
+) {
+    let Some(sheet) = doc.layout(layout) else {
+        return;
+    };
+    let to_mm = sheet.unit.millimetres();
+    for (detail, [low, _high]) in doc.details_on(layout) {
+        let title = doc.detail_title(&detail);
+        if title.is_empty() {
+            continue;
+        }
+        let caption =
+            curva_document::annotation::Annotation::Text(curva_document::annotation::Text {
+                content: title,
+                origin: [low[0], low[1] - CAPTION_GAP_MM / to_mm, 0.0],
+                x: [1.0, 0.0, 0.0],
+                y: [0.0, 1.0, 0.0],
+                height: CAPTION_HEIGHT_MM / to_mm,
+                font: None,
+                align: curva_document::annotation::TextAlign::Left,
+                style: 0,
+            });
+        let style = Style {
+            colour: [0.0; 3],
+            width: 0.0,
+            dashes: Vec::new(),
+        };
+        annotation_marks(
+            doc.state(),
+            Some(layout),
+            &caption,
+            placing,
+            fields,
+            style,
+            None,
+            marks,
+        );
+    }
+}
+
 /// views of the model, then its own objects over them; `None` when there is no such layout.
 #[must_use]
 pub fn layout_drawing(
@@ -283,6 +368,8 @@ pub fn layout_drawing(
     let mut marks = Vec::new();
     let mut unhatched = Vec::new();
     for (detail, [low, high]) in doc.details_on(layout) {
+        // The layers the detail's view hides are hidden here too.
+        let detail = doc.detail_with_view_layers(&detail);
         let model_height = detail.scale.map_or(detail.distance, |scale| {
             (high[1] - low[1]) * to_mm / scale / model_mm
         });
@@ -335,6 +422,7 @@ pub fn layout_drawing(
             );
         }
     }
+    captions_of_details(doc, layout, &placing, fields, &mut marks);
     unhatched.sort();
     unhatched.dedup();
     Some(LayoutDrawing {
@@ -398,6 +486,55 @@ mod tests {
     }
 
     #[test]
+    fn a_detail_prints_its_title_under_its_frame() {
+        let mut doc = Document::default();
+        let paper = curva_document::layouts::paper_size("A4").unwrap();
+        let sheet = doc.add_layout("Plan".to_owned(), paper, true);
+        doc.set_space(Some(sheet));
+        let frame = doc.add(
+            Curve::polyline(
+                vec![
+                    [50.0, 50.0, 0.0],
+                    [150.0, 50.0, 0.0],
+                    [150.0, 150.0, 0.0],
+                    [50.0, 150.0, 0.0],
+                ],
+                true,
+            )
+            .unwrap(),
+        );
+        doc.add_detail(
+            sheet,
+            curva_document::layouts::Detail {
+                frame,
+                projection: "Top".to_owned(),
+                target: [0.0; 3],
+                distance: 1.0,
+                scale: Some(0.01),
+                display: "Wireframe".to_owned(),
+                locked: false,
+                hidden_layers: Vec::new(),
+                look: None,
+            },
+        );
+        let page =
+            layout_page(&doc, sheet, &FieldContext::default(), PrintColour::Display).unwrap();
+        // The title (1:100) is printed in the gap under the frame's bottom edge at 50 mm, and
+        // nothing else is printed below it.
+        let below = |points: &[[f64; 2]]| !points.is_empty() && points.iter().all(|p| p[1] < 50.0);
+        let under = page
+            .marks
+            .iter()
+            .filter(|mark| match mark {
+                Mark::Fill { contours, .. } => contours.iter().all(|c| below(c)),
+                Mark::Line { points, .. } => below(points),
+                _ => false,
+            })
+            .count();
+        assert!(under > 0, "the title is printed under the frame");
+    }
+
+    #[test]
     fn a_detail_prints_the_model_at_its_scale_clipped_to_its_frame() {
         let mut doc = Document::default();
         // A model line 10 m long, in millimetres, through the origin.
@@ -447,6 +584,120 @@ mod tests {
         assert!(
             (xs[0] - 50.0).abs() < 1e-6 && (xs[1] - 150.0).abs() < 1e-6,
             "{xs:?}"
+        );
+    }
+
+    #[test]
+    fn a_detail_prints_at_its_scale_in_a_metre_and_an_inch_model() {
+        for (unit, half) in [
+            (curva_document::Unit::Metres, 5.0),
+            (curva_document::Unit::Inches, 5000.0 / 25.4),
+        ] {
+            let mut doc = Document::default();
+            doc.set_unit(unit, false);
+            // A model line 10 m long, in the model's own unit.
+            doc.add(Curve::line([-half, 0.0, 0.0], [half, 0.0, 0.0]).unwrap());
+            let paper = curva_document::layouts::paper_size("A4").unwrap();
+            let sheet = doc.add_layout("Plan".to_owned(), paper, true);
+            doc.set_space(Some(sheet));
+            let frame = doc.add(
+                Curve::polyline(
+                    vec![
+                        [50.0, 50.0, 0.0],
+                        [150.0, 50.0, 0.0],
+                        [150.0, 150.0, 0.0],
+                        [50.0, 150.0, 0.0],
+                    ],
+                    true,
+                )
+                .unwrap(),
+            );
+            doc.add_detail(
+                sheet,
+                curva_document::layouts::Detail {
+                    frame,
+                    projection: "Top".to_owned(),
+                    target: [0.0; 3],
+                    distance: 1.0,
+                    scale: Some(0.01),
+                    display: "Wireframe".to_owned(),
+                    locked: false,
+                    hidden_layers: Vec::new(),
+                    look: None,
+                },
+            );
+            let page =
+                layout_page(&doc, sheet, &FieldContext::default(), PrintColour::Display).unwrap();
+            // At 1:100 the 10 m line is 100 mm on paper in any model unit: the frame's width.
+            let found = lines(&page);
+            let across = found
+                .iter()
+                .find(|run| run.len() == 2 && (run[0][1] - 100.0).abs() < 1e-6)
+                .unwrap_or_else(|| panic!("the model line across the detail in {unit:?}"));
+            let xs = [across[0][0], across[1][0]];
+            assert!(
+                (xs[0].min(xs[1]) - 50.0).abs() < 1e-6 && (xs[0].max(xs[1]) - 150.0).abs() < 1e-6,
+                "{unit:?}: {xs:?}"
+            );
+        }
+    }
+
+    /// A sheet with two model lines, one on each of two layers, and a detail placed from a view
+    /// on it. The view hides the second layer when `view_hides`; the detail hides it itself when
+    /// `detail_hides`, as a detail from before views kept layers did.
+    fn page_with_a_hidden_layer(view_hides: bool, detail_hides: bool) -> Page {
+        let mut doc = Document::default();
+        let shown = doc.add_layer("Shown".to_owned());
+        let hidden = doc.add_layer("Hidden".to_owned());
+        let on_shown = doc.add(Curve::line([-5000.0, 0.0, 0.0], [5000.0, 0.0, 0.0]).unwrap());
+        let on_hidden = doc.add(Curve::line([0.0, -5000.0, 0.0], [0.0, 5000.0, 0.0]).unwrap());
+        doc.move_to_layer(&[on_shown], shown);
+        doc.move_to_layer(&[on_hidden], hidden);
+        let paper = curva_document::layouts::paper_size("A4").unwrap();
+        let sheet = doc.add_layout("Plan".to_owned(), paper, true);
+        doc.set_space(Some(sheet));
+        doc.save_view(curva_document::SavedView {
+            id: 0,
+            look: None,
+            display: None,
+            name: "Plan view".to_owned(),
+            kind: "Top".to_owned(),
+            target: [0.0; 3],
+            yaw: 0.0,
+            pitch: 0.0,
+            distance: 10000.0,
+            axes: None,
+            parallel: true,
+            lens: None,
+            style: None,
+            hidden_layers: view_hides.then(|| vec![hidden]),
+            sun: None,
+            locked: false,
+            folder: None,
+            scale: Some(0.01),
+        });
+        let view = doc.saved_view("Plan view").unwrap().id;
+        doc.place_view_in_free_space(view, sheet, None, None)
+            .unwrap();
+        let frame = doc.details_on(sheet)[0].0.frame;
+        doc.change_detail(frame, |d| {
+            if detail_hides {
+                d.hidden_layers = vec![hidden];
+            }
+        });
+        layout_page(&doc, sheet, &FieldContext::default(), PrintColour::Display).unwrap()
+    }
+
+    #[test]
+    fn a_view_hiding_a_layer_prints_the_same_lines_as_a_detail_hiding_it() {
+        let by_view = page_with_a_hidden_layer(true, false);
+        let by_detail = page_with_a_hidden_layer(false, true);
+        let everything = page_with_a_hidden_layer(false, false);
+        assert_eq!(lines(&by_view), lines(&by_detail));
+        assert_ne!(
+            lines(&by_view),
+            lines(&everything),
+            "the hidden layer draws when nothing hides it"
         );
     }
 

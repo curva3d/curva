@@ -9,6 +9,7 @@ impl Curva {
         let pane = &self.panes[self.active];
         let mut view = pane.camera.saved(name.clone(), pane.view);
         view.style = Some(pane.style_name());
+        view.hidden_layers = (!pane.layers_off.is_empty()).then(|| pane.layers_off.clone());
         self.doc.save_view(view);
         // The view carries the cut the pane has now (spec §4, the view's own cut).
         if let Some(id) = self.doc.saved_view(&name).map(|saved| saved.id) {
@@ -31,6 +32,43 @@ impl Curva {
                 pane.camera = Camera::from_saved(saved);
             }
         }
+    }
+
+    /// Saves the layers the active pane hides into the view it shows, or into a new view. The
+    /// view changes only here: the pane\'s own toggles stay in the pane until then.
+    pub(crate) fn save_pane_layers(&mut self, as_new: bool) {
+        if as_new {
+            if let Some(name) = self.unused_view_name() {
+                self.save_view_as(name);
+            }
+            return;
+        }
+        let pane = &self.panes[self.active];
+        let (Some(name), layers) = (pane.named.clone(), pane.layers_off.clone()) else {
+            return;
+        };
+        self.views_undoable(|app| {
+            if let Some(id) = app.doc.saved_view(&name).map(|saved| saved.id) {
+                app.doc
+                    .set_view_layers(id, (!layers.is_empty()).then_some(layers));
+            }
+        });
+        self.doc.mark_unsaved();
+        self.drawn = None;
+    }
+
+    /// A name no saved view has yet: the views panel\'s "New view", then "New view 2" and so on.
+    pub(crate) fn unused_view_name(&self) -> Option<String> {
+        let base = self.text.render(&Message::new("ui.views.new_view_name"));
+        (1..=1000)
+            .map(|n| {
+                if n == 1 {
+                    base.clone()
+                } else {
+                    format!("{base} {n}")
+                }
+            })
+            .find(|name| self.doc.saved_view(name).is_none())
     }
 
     /// Saves the active viewport's plane under `name`.
@@ -59,6 +97,7 @@ impl Curva {
                 *pane = Pane::new(kind);
             }
             pane.camera = Camera::from_saved(&saved);
+            pane.layers_off = saved.hidden_layers.clone().unwrap_or_default();
             pane.named = Some(saved.name);
             saved.style.inspect(|style| pane.set_style(style));
             // The pane cuts what the view cuts; its own later edits stay with the pane.

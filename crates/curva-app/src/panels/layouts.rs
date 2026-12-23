@@ -70,6 +70,7 @@ enum Asked {
 impl Curva {
     /// The Layouts panel's contents.
     pub(crate) fn layouts_panel(&mut self, ui: &mut egui::Ui) {
+        self.update_thumbnails(ui);
         let mut asked = self.layouts_toolbar(ui);
         ui_kit::with_gap(ui, 0.0, |ui| {
             if let Some(a) = self.model_row(ui) {
@@ -256,6 +257,34 @@ impl Curva {
                 ui.close();
             }
             ui.separator();
+            // The folder's start number, for new layouts in it, and Renumber folder (spec §3).
+            let draft_id = ui.scope_id().with(("folder start", name));
+            let mut draft = ui
+                .data(|d| d.get_temp::<String>(draft_id))
+                .unwrap_or_else(|| {
+                    self.doc
+                        .folder_start(name)
+                        .map_or_else(|| self.doc.suggested_folder_start(), str::to_owned)
+                });
+            ui.horizontal(|ui| {
+                ui.label(say("ui.layouts.folder_start"));
+                ui.add(egui::TextEdit::singleline(&mut draft).desired_width(80.0));
+            });
+            if ui.button(say("ui.layouts.set_start")).clicked() {
+                let before = self.doc.state().clone();
+                self.doc.set_folder_start(name, Some(&draft));
+                self.doc.record_change(before);
+                ui.close();
+            }
+            if ui.button(say("ui.layouts.renumber_folder")).clicked() {
+                let before = self.doc.state().clone();
+                if self.doc.renumber_folder(name) {
+                    self.doc.record_change(before);
+                }
+                ui.close();
+            }
+            ui.data_mut(|d| d.insert_temp(draft_id, draft));
+            ui.separator();
             let delete = ui_kit::danger_button(ui, say("ui.layouts.delete_folder"));
             if delete
                 .on_hover_text(say("ui.layouts.folder_keeps"))
@@ -297,6 +326,9 @@ impl Curva {
                 asked = done.then_some(Asked::Renamed);
                 return;
             }
+            self.frames
+                .thumbnails
+                .show(ui, crate::thumbnails::Thumb::Sheet(layout.id));
             ui_kit::row_words(ui, ui_kit::quiet(number));
             ui.add_space(ui_kit::TIGHT_GAP);
             ui_kit::row_words(ui, title);
@@ -542,10 +574,28 @@ impl Curva {
             return;
         };
         match done.row {
-            Row::Layout(id) => self.undoable(|doc| {
-                doc.rename_layout(id, done.name);
-                doc.set_layout_text(id, NUMBER, done.number.trim());
-            }),
+            Row::Layout(id) => {
+                let number = done.number.trim().to_owned();
+                if let Some(other) = self
+                    .doc
+                    .layout_with_number(&number, id)
+                    .map(|l| l.name.clone())
+                {
+                    let said = self.text.render(&Message::with(
+                        "error.layout.number_taken",
+                        vec![number, other],
+                    ));
+                    self.processor.note(said);
+                    return;
+                }
+                self.undoable(|doc| {
+                    // A sheet needs a name: a blank one keeps the old name.
+                    if !done.name.trim().is_empty() {
+                        doc.rename_layout(id, done.name.trim().to_owned());
+                    }
+                    doc.set_layout_text(id, NUMBER, &number);
+                });
+            }
             Row::Folder(old) => {
                 let mut renamed = false;
                 self.undoable(|doc| renamed = doc.rename_layout_folder(&old, &done.name));

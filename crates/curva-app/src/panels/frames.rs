@@ -18,6 +18,8 @@ pub(crate) struct Frames {
     pub(crate) layouts_ui: super::layouts::LayoutsUi,
     /// The Views panel's own state: the clone folder controls.
     pub(crate) views_ui: super::views::ViewsUi,
+    /// The thumbnails of views and sheets, drawn in the background (spec §2.2, §3).
+    pub(crate) thumbnails: crate::thumbnails::Thumbnails,
     /// In focus mode, the one panel brought back out by clicking its strip.
     pub(crate) revealed: Option<layout::PanelId>,
     /// Where each panel was last drawn, for hovering over a hidden one.

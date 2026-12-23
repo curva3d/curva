@@ -54,6 +54,20 @@ impl Document {
     }
 
     /// Renames a folder of layouts. Returns whether it could: not to nothing, nor to the name of
+    /// The other sheet that already has this number, if any: sheets are found by their numbers,
+    /// so a number is given to one sheet only. A blank number is no number.
+    #[must_use]
+    pub fn layout_with_number(&self, number: &str, except: u64) -> Option<&crate::layouts::Layout> {
+        let number = number.trim();
+        if number.is_empty() {
+            return None;
+        }
+        self.state
+            .layouts
+            .iter()
+            .find(|l| l.id != except && l.user_text.get(NUMBER).is_some_and(|n| n.trim() == number))
+    }
+
     /// another.
     pub fn rename_layout_folder(&mut self, folder: &str, name: &str) -> bool {
         let name = name.trim();
@@ -91,6 +105,9 @@ impl Document {
             return;
         }
         self.set_layout_text(id, FOLDER, folder.unwrap_or_default());
+        if folder.is_some() {
+            self.number_in_folder(id);
+        }
         let layout = self.state.layouts.remove(from);
         let to = before
             .and_then(|b| self.layouts().iter().position(|l| l.id == b))
@@ -179,5 +196,27 @@ mod tests {
         let copy = doc.copy_layout(ids[0], "d".to_owned()).unwrap();
         let copy = doc.layout(copy).unwrap();
         assert_eq!((copy.number(), copy.folder()), (None, Some("Client")));
+    }
+}
+
+#[cfg(test)]
+mod number_tests {
+    use crate::Document;
+    use crate::layout_folders::NUMBER;
+
+    #[test]
+    fn a_sheet_number_is_found_on_one_sheet_only() {
+        let mut doc = Document::default();
+        let paper = crate::layouts::paper_size("A4").unwrap();
+        let first = doc.add_layout("First".to_owned(), paper, true);
+        let second = doc.add_layout("Second".to_owned(), paper, true);
+        doc.set_layout_text(first, NUMBER, "A-101");
+        assert_eq!(
+            doc.layout_with_number("A-101", second)
+                .map(|l| l.name.as_str()),
+            Some("First")
+        );
+        assert!(doc.layout_with_number("A-101", first).is_none());
+        assert!(doc.layout_with_number("  ", second).is_none());
     }
 }

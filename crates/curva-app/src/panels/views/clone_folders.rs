@@ -44,10 +44,7 @@ impl Curva {
         if ui.add_enabled(ready, egui::Button::new(make)).clicked() {
             // The set-up view is named in the template field; the folder is made from it.
             if let Some(from) = self.doc.saved_view(&template).map(|saved| saved.id) {
-                let before = self.doc.state().clone();
-                if self.doc.add_clone_folder(&folder, from, &chosen).is_ok() {
-                    self.doc.record_change(before);
-                }
+                self.views_undoable(|app| app.doc.add_clone_folder(&folder, from, &chosen));
             }
         }
         self.each_on_sheet_controls(ui, &folder);
@@ -281,15 +278,11 @@ impl Curva {
         let Some(from) = self.doc.saved_view(&change.template).map(|view| view.id) else {
             return Some("ui.views.change_clone_no_view");
         };
-        let before = self.doc.state().clone();
-        match self
-            .doc
-            .change_clone_folder(&change.folder, from, chosen, remove_on_sheets)
-        {
-            Ok(()) => {
-                self.doc.record_change(before);
-                None
-            }
+        match self.views_undoable(|app| {
+            app.doc
+                .change_clone_folder(&change.folder, from, chosen, remove_on_sheets)
+        }) {
+            Ok(()) => None,
             Err(_) if self.doc.clone_folder(&change.folder).is_none() => {
                 Some("error.clone_no_folder")
             }

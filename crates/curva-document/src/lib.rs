@@ -3,7 +3,6 @@
 use curva_kernel::{Body, Curve, Point, Similarity};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
-use std::fmt;
 use std::path::{Path, PathBuf};
 
 mod ids;
@@ -66,8 +65,11 @@ pub mod style;
 pub mod tie;
 pub mod units;
 pub use shape::Shape;
+mod detail_titles;
 mod detail_views_on_open;
+mod folder_numbers;
 mod layout_clipboard;
+pub mod scale_choices;
 pub use layout_clipboard::LayoutClip;
 mod layout_views;
 pub mod marker_sheet;
@@ -75,8 +77,11 @@ pub mod section_line;
 mod sheet_numbers;
 mod sheet_placement;
 pub use sheet_placement::{PlaceError, Placed};
+mod elevations;
 mod view_browse;
 pub use view_browse::{Grouping, default_folder};
+mod file_error;
+mod save_problem;
 mod unsaved;
 mod view_folders;
 mod views;
@@ -121,17 +126,11 @@ struct FileContents {
     styles: Vec<style::ViewStyle>,
 }
 
-/// Why a file could not be saved or opened.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct FileError(pub String);
-
-impl fmt::Display for FileError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(&self.0)
-    }
-}
-
-impl std::error::Error for FileError {}
+pub use file_error::FileError;
+use save_problem::save_failure;
+pub use save_problem::{
+    SAVE_DISK_FULL, SAVE_IN_USE, SAVE_NETWORK_LOST, SAVE_READ_ONLY, save_problem_key,
+};
 
 /// One undo or redo step: the state to go back to, the selection with it, and about how many
 /// bytes it holds that the state next to it does not share.
@@ -140,6 +139,15 @@ struct Step {
     state: State,
     selection: BTreeSet<u64>,
     bytes: usize,
+    /// The views before the change, when the change was to the views (a view step).
+    views: Option<ViewsSnapshot>,
+}
+
+/// The views and what the Views panel keeps beside them, as a change to them is undone.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ViewsSnapshot {
+    views: Vec<SavedView>,
+    extras: clone_folders::ViewExtras,
 }
 
 /// An open model.
@@ -394,6 +402,7 @@ impl Document {
             bytes: weigh(&before, &self.state),
             state: before,
             selection,
+            views: None,
         }
     }
 
@@ -575,6 +584,34 @@ impl Document {
         self.trim_undo();
     }
 
+    /// The views as they are now, to undo a change to them with [`Self::record_views_change`].
+    #[must_use]
+    pub fn views_snapshot(&self) -> ViewsSnapshot {
+        ViewsSnapshot {
+            views: self.views.clone(),
+            extras: self.view_extras.clone(),
+        }
+    }
+
+    /// Puts the views back to `snapshot`, returning the ones they were.
+    fn put_views(&mut self, snapshot: ViewsSnapshot) -> ViewsSnapshot {
+        let now = self.views_snapshot();
+        self.views = snapshot.views;
+        self.view_extras = snapshot.extras;
+        now
+    }
+
+    /// Records a change to the views, with the model if it changed too, as one undo step back to
+    /// `before` and `before_views`.
+    pub fn record_views_change(&mut self, before: State, before_views: ViewsSnapshot) {
+        self.keep_last_change(&before);
+        let mut step = self.step(before, self.selection.clone());
+        step.views = Some(before_views);
+        self.undo.push(step);
+        self.redo.clear();
+        self.trim_undo();
+    }
+
     /// Puts the state back to `state` without touching undo, as when a command is cancelled.
     pub fn restore(&mut self, state: State) {
         self.state = state;
@@ -586,21 +623,27 @@ impl Document {
         self.selection.retain(|id| existing.contains(id));
     }
 
-    /// Steps back one change. Returns false when there is nothing to undo.
+    /// Steps back one change. Returns false when there is nothing to undo. A change to the views
+    /// brings the views back with the model, as the step recorded them.
     pub fn undo(&mut self) -> bool {
         let Some(Step {
-            state, selection, ..
+            state,
+            selection,
+            views,
+            ..
         }) = self.undo.pop()
         else {
             return false;
         };
         let kept = self.state.view_viewpoints.clone();
         let now = std::mem::replace(&mut self.state, state);
-        // Views are not undone, so their viewpoints stay as they are now; those of a clone
+        // Camera moves are not undone, so their viewpoints stay as they are now; those of a clone
         // folder follow the levels that came back.
         self.state.view_viewpoints = kept;
+        let now_views = views.map(|before| self.put_views(before));
         let selection = std::mem::replace(&mut self.selection, selection);
-        let step = self.step(now, selection);
+        let mut step = self.step(now, selection);
+        step.views = now_views;
         self.redo.push(step);
         self.follow_section_views();
         self.drop_missing_selection();
@@ -611,18 +654,23 @@ impl Document {
     /// Repeats one undone change. Returns false when there is nothing to redo.
     pub fn redo(&mut self) -> bool {
         let Some(Step {
-            state, selection, ..
+            state,
+            selection,
+            views,
+            ..
         }) = self.redo.pop()
         else {
             return false;
         };
         let kept = self.state.view_viewpoints.clone();
         let now = std::mem::replace(&mut self.state, state);
-        // Views are not undone, so their viewpoints stay as they are now; those of a clone
+        // Camera moves are not undone, so their viewpoints stay as they are now; those of a clone
         // folder follow the levels that came back.
         self.state.view_viewpoints = kept;
+        let now_views = views.map(|after| self.put_views(after));
         let selection = std::mem::replace(&mut self.selection, selection);
-        let step = self.step(now, selection);
+        let mut step = self.step(now, selection);
+        step.views = now_views;
         self.undo.push(step);
         self.trim_undo();
         self.follow_section_views();
@@ -661,7 +709,17 @@ impl Document {
         // Any failure leaves the user's file as it was and removes the half-written copy, so a
         // full disk or a read-only folder never leaves junk beside the model.
         let result = package::write(&partial, &json)
-            .and_then(|()| std::fs::rename(&partial, path).map_err(|e| failed(&e)));
+            .map_err(|e| save_failure(&e))
+            .and_then(|()| {
+                std::fs::rename(&partial, path).map_err(|e| {
+                    // Windows refuses to replace a file another program has open.
+                    if e.kind() == std::io::ErrorKind::PermissionDenied && path.exists() {
+                        FileError(SAVE_IN_USE.to_owned())
+                    } else {
+                        save_failure(&e)
+                    }
+                })
+            });
         if result.is_err() {
             let _ = std::fs::remove_file(&partial);
         }
@@ -714,6 +772,18 @@ impl Document {
 /// Set once the model has been drawn for the first time (#1190): background repairs then use the
 /// cores the opening does not need.
 pub static OPENING_SHOWN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+impl Document {
+    /// A model made from a copy of `state` alone, for drawing on another thread: the copy can change
+    /// without touching this model.
+    #[must_use]
+    pub fn from_state(state: State) -> Self {
+        Self {
+            state,
+            ..Self::default()
+        }
+    }
+}
 
 #[cfg(test)]
 mod tests {

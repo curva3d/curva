@@ -11,6 +11,7 @@ const PROJECTION: &str = "Projection";
 const SCALE: &str = "Scale";
 const LOCK: &str = "Lock";
 const UNLOCK: &str = "Unlock";
+const VIEW: &str = "View";
 
 /// The views a detail can look from, in the order `Projection` steps through them.
 const PROJECTIONS: [&str; 4] = ["Top", "Front", "Right", "Perspective"];
@@ -35,6 +36,10 @@ enum Stage {
     #[default]
     Corner,
     OtherCorner(Point),
+    /// View: the view to show, then the two corners of the detail.
+    ViewName,
+    ViewCorner(u64),
+    ViewOtherCorner(u64, Point),
     /// Lock, Unlock or Scale: which details.
     Details(&'static str),
     /// Scale: the scale for these details.
@@ -51,12 +56,13 @@ pub struct Detail {
 impl Detail {
     fn ask_corner(&self) -> Step {
         Step::Ask(Request {
-            options: vec![PROJECTION, SCALE, LOCK, UNLOCK],
+            options: vec![PROJECTION, SCALE, LOCK, UNLOCK, VIEW],
             option_labels: vec![
                 format!("{PROJECTION}={}", PROJECTIONS[self.projection]),
                 SCALE.to_owned(),
                 LOCK.to_owned(),
                 UNLOCK.to_owned(),
+                VIEW.to_owned(),
             ],
             ..Request::new("prompt.detail.corner", Kind::Point)
         })
@@ -72,6 +78,72 @@ impl Detail {
                 vec![curva_document::layouts::scale_text(scale)],
             ))),
             Some(None) => Step::Done(Some(Message::new("done.detail_perspective"))),
+        }
+    }
+
+    /// The objects picked for a scale, lock or unlock: each one that is a detail is changed.
+    fn picked_details(&mut self, doc: &mut Document, word: &'static str, ids: &[u64]) -> Step {
+        let frames = details_among(doc, ids);
+        if frames.is_empty() {
+            return Step::Failed(Message::new("error.detail_none_picked"));
+        }
+        if word == SCALE {
+            self.stage = Stage::ScaleOf(frames);
+            return Step::Ask(Request::new("prompt.detail.scale", Kind::Path));
+        }
+        let locked = word == LOCK;
+        for frame in &frames {
+            doc.change_detail(*frame, |d| d.locked = locked);
+        }
+        Step::Done(Some(Message::with(
+            if locked {
+                "done.detail_locked"
+            } else {
+                "done.detail_unlocked"
+            },
+            vec![frames.len().to_string()],
+        )))
+    }
+
+    /// The scale typed for the picked details; a flat detail takes it, others keep theirs.
+    fn scale_of(&mut self, doc: &mut Document, frames: Vec<u64>, text: String) -> Step {
+        let Some(scale) = parse_scale(&text) else {
+            self.stage = Stage::ScaleOf(frames);
+            return Step::Failed(Message::with("error.detail_scale", vec![text]));
+        };
+        for frame in &frames {
+            doc.change_detail(*frame, |d| {
+                if d.is_flat() {
+                    d.scale = Some(scale);
+                }
+            });
+        }
+        Step::Done(Some(Message::with(
+            "done.detail_scaled",
+            vec![curva_document::layouts::scale_text(scale)],
+        )))
+    }
+}
+
+/// A detail on `layout` between sheet corners `a` and `b` that shows the existing `view`: its frame
+/// holds the view, which keeps its own camera and scale. The frame goes when the view cannot be placed.
+fn detail_showing_view(
+    doc: &mut Document,
+    layout: u64,
+    a: Point,
+    b: Point,
+    view: u64,
+) -> Option<()> {
+    let low = [a[0].min(b[0]), a[1].min(b[1]), 0.0];
+    let high = [a[0].max(b[0]), a[1].max(b[1]), 0.0];
+    let corners = vec![low, [high[0], low[1], 0.0], high, [low[0], high[1], 0.0]];
+    let rectangle = Curve::polyline(corners, true).ok()?;
+    let frame = doc.add(rectangle);
+    match doc.place_view_on_layout(view, layout, frame) {
+        Ok(()) => Some(()),
+        Err(_) => {
+            doc.remove(&[frame]);
+            None
         }
     }
 }
@@ -190,6 +262,37 @@ impl Command for Detail {
                 self.stage = Stage::Details(word);
                 Step::Ask(Request::new("prompt.detail.which", Kind::Objects))
             }
+            (Stage::Corner, Some(Answer::Option(VIEW))) => {
+                self.stage = Stage::ViewName;
+                Step::Ask(Request::new("prompt.detail.view", Kind::Path))
+            }
+            (Stage::ViewName, Some(Answer::Path(name))) => {
+                match doc.saved_view(&name).map(|view| view.id) {
+                    Some(view) => {
+                        self.stage = Stage::ViewCorner(view);
+                        Step::Ask(Request::new("prompt.detail.corner", Kind::Point))
+                    }
+                    None => Step::Failed(Message::new("error.detail_no_view")),
+                }
+            }
+            (Stage::ViewCorner(view), Some(Answer::Point(a))) => {
+                self.stage = Stage::ViewOtherCorner(view, a);
+                Step::Ask(Request {
+                    from: Some(a),
+                    corner: true,
+                    preview: vec![a],
+                    ..Request::new("prompt.detail.other_corner", Kind::Point)
+                })
+            }
+            (Stage::ViewOtherCorner(view, a), Some(Answer::Point(b))) => {
+                if (a[0] - b[0]).abs() < 1e-9 || (a[1] - b[1]).abs() < 1e-9 {
+                    return Step::Failed(Message::new("error.detail_corners"));
+                }
+                match detail_showing_view(doc, layout, a, b, view) {
+                    Some(()) => Step::Done(Some(Message::new("done.detail_view"))),
+                    None => Step::Failed(Message::new("error.detail_corners")),
+                }
+            }
             (Stage::Corner, Some(Answer::Point(a))) => {
                 self.stage = Stage::OtherCorner(a);
                 Step::Ask(Request {
@@ -206,48 +309,9 @@ impl Command for Detail {
                 self.make(doc, layout, a, b)
             }
             (Stage::Details(word), Some(Answer::Objects(ids))) => {
-                let frames = details_among(doc, &ids);
-                if frames.is_empty() {
-                    return Step::Failed(Message::new("error.detail_none_picked"));
-                }
-                match word {
-                    SCALE => {
-                        self.stage = Stage::ScaleOf(frames);
-                        Step::Ask(Request::new("prompt.detail.scale", Kind::Path))
-                    }
-                    _ => {
-                        let locked = word == LOCK;
-                        for frame in &frames {
-                            doc.change_detail(*frame, |d| d.locked = locked);
-                        }
-                        Step::Done(Some(Message::with(
-                            if locked {
-                                "done.detail_locked"
-                            } else {
-                                "done.detail_unlocked"
-                            },
-                            vec![frames.len().to_string()],
-                        )))
-                    }
-                }
+                self.picked_details(doc, word, &ids)
             }
-            (Stage::ScaleOf(frames), Some(Answer::Path(text))) => {
-                let Some(scale) = parse_scale(&text) else {
-                    self.stage = Stage::ScaleOf(frames);
-                    return Step::Failed(Message::with("error.detail_scale", vec![text]));
-                };
-                for frame in &frames {
-                    doc.change_detail(*frame, |d| {
-                        if d.is_flat() {
-                            d.scale = Some(scale);
-                        }
-                    });
-                }
-                Step::Done(Some(Message::with(
-                    "done.detail_scaled",
-                    vec![curva_document::layouts::scale_text(scale)],
-                )))
-            }
+            (Stage::ScaleOf(frames), Some(Answer::Path(text))) => self.scale_of(doc, frames, text),
             _ => unexpected(),
         }
     }

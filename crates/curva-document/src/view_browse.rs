@@ -11,7 +11,7 @@ use super::{Document, SavedView};
 pub fn default_folder(kind: &str) -> Option<&'static str> {
     match kind {
         "Top" => Some("Plans"),
-        "Front" | "Back" | "Left" | "Right" => Some("Elevations"),
+        "Front" | "Back" | "Left" | "Right" | "Elevation" => Some("Elevations"),
         "Perspective" => Some("3D"),
         _ if kind.contains("Section") => Some("Sections"),
         _ => None,
@@ -38,6 +38,14 @@ impl Document {
         view.folder
             .clone()
             .filter(|f| !f.trim().is_empty())
+            .or_else(|| {
+                // A detail's view is in Details, whatever its kind (spec §4).
+                self.state
+                    .detail_views
+                    .values()
+                    .any(|id| *id == view.id)
+                    .then(|| "Details".to_owned())
+            })
             .or_else(|| default_folder(&view.kind).map(str::to_owned))
     }
 
@@ -208,5 +216,27 @@ mod tests {
         assert_eq!(doc.search_layouts("a-10"), vec![sheet]);
         assert_eq!(doc.search_layouts("ground"), vec![sheet]);
         assert!(doc.search_layouts("roof").is_empty());
+    }
+
+    #[test]
+    fn a_detail_view_is_in_details_whatever_its_kind() {
+        let mut doc = Document::default();
+        let view: SavedView = serde_json::from_value(serde_json::json!({
+            "name": "Ground detail",
+            "kind": "Top",
+            "target": [0.0, 0.0, 0.0],
+            "yaw": 0.0,
+            "pitch": 0.0,
+            "distance": 1.0,
+            "axes": null,
+            "parallel": true,
+            "locked": false,
+        }))
+        .unwrap();
+        doc.save_view(view);
+        let saved = doc.saved_view("Ground detail").unwrap().clone();
+        assert_eq!(doc.shown_folder(&saved).as_deref(), Some("Plans"));
+        doc.state.detail_views.insert(9, saved.id);
+        assert_eq!(doc.shown_folder(&saved).as_deref(), Some("Details"));
     }
 }

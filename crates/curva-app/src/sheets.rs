@@ -321,7 +321,8 @@ impl Curva {
         let style = crate::styles::named_style(&detail.display);
         // The detail shows its view: annotation drawn in other views stays out of it.
         let view = self.doc.state().detail_views.get(&detail.frame).copied();
-        let model = self.model_scene(&detail.hidden_layers, view);
+        let hidden = self.doc.detail_with_view_layers(detail).hidden_layers;
+        let model = self.model_scene(&hidden, view);
         let scene = model.lines(style.solid());
         let turns = Arc::clone(&model.turns);
         let big_turns = Arc::clone(&model.big_turns);

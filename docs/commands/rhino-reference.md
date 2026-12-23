@@ -197,7 +197,7 @@ Rhino's steps in order, Rhino's options, which of them Curva has, and its status
 | Save | File name | `Version` `SaveSmall` `GeometryOnly` `SaveTextures` `SavePlugInData` `Browse` | none | partly |
 | SaveAs | Asks for a file name; saves there and keeps saving there | none | none | partly |
 | Import | Choose a file (.3dm, .curva, .dxf or .dwg); its contents join the model, layers merged by name | none | none | partly |
-| Export | Choose a file and its type; the model is written in that format | none | none; `.3dm`, `.dxf` and `.dwg` (curves, points, text, hatches, blocks, dimensions, leaders, layers and layouts with their details as viewports), and `.svg` for drawings: the open layout as it prints, or every layout (one file each, named after them) from the model; `.ifc` (IFC 4.3) for the whole model's walls, doors and windows, with what is left out listed | partly |
+| Export | Choose a file and its type; the model is written in that format | none | Version (`.dwg` only): AutoCAD 2000, 2004, 2007, 2010, 2013 or 2018, remembered for the session; Enter keeps it, and 2000 at first | none; `.3dm`, `.dxf` and `.dwg` (curves, points, text, hatches, blocks, dimensions, leaders, layers and layouts with their details as viewports), and `.svg` for drawings: the open layout as it prints, or every layout (one file each, named after them) from the model; `.ifc` (IFC 4.3) for the whole model's walls, doors and windows, with what is left out listed | partly |
 | ExportSelected | Select objects; choose a file; they are written as .3dm, .dxf or .dwg | none | none | partly |
 
 ## Added for Rhino parity (after 0.3.0)
@@ -490,6 +490,7 @@ Rhino users build title blocks from curves and text with fields, which is what T
 | ScaleBar | Not in Rhino. Serpentine: the bar's place, for the detail there or the first one | none | `Length` `Divisions`; the detail is asked only when the sheet has more than one scaled detail; the bar follows the detail's scale, a round length when not typed, in metres for millimetre models | partly |
 | SheetIndex | Not in Rhino. Serpentine: where the index goes | none | a table of every sheet's number, name and `Title` layout user text, which follows the layouts | partly |
 | Revision | Not in Rhino. Serpentine: the revision mark, then the description; dated today | none | the mark (Enter takes the next: B after A, P02 after P01), what changed, who (Enter takes the `DrawnBy` document text); the row shows in the sheet's revision table and the mark in its title block | partly |
+| LineUpDetails | Not in Rhino. Lines a detail up with another on its sheet: a point in each, Horizontal or Vertical (as architects do a plan above a section) | none | pick a point in one detail, then the matching point in the other; the second detail's frame moves so the points meet, one undo step; refused on different scales or sheets | built, not yet run |
 
 ## Mesh and SubD (mesh stream)
 

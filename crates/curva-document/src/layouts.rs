@@ -447,9 +447,21 @@ impl Document {
 
     /// Adds a detail on `layout`, framed by the rectangle `frame` already on its sheet.
     pub fn add_detail(&mut self, layout: u64, detail: Detail) {
-        if let Some(layout) = self.state.layouts.iter_mut().find(|l| l.id == layout) {
-            layout.details.push(detail);
+        let frame = detail.frame;
+        if let Some(sheet) = self.state.layouts.iter_mut().find(|l| l.id == layout) {
+            sheet.details.push(detail);
+        } else {
+            return;
         }
+        // A detail placed now is given the next number on its sheet, and its title shows.
+        let number = self.next_detail_number(layout);
+        self.state.detail_titles.insert(
+            frame,
+            crate::detail_titles::DetailTitle {
+                number: Some(number),
+                shown: true,
+            },
+        );
     }
 
     /// Changes the detail framed by `frame`.

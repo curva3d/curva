@@ -61,6 +61,18 @@ impl Curva {
         }
     }
 
+    /// Runs an edit of the views (or of the model) from a panel as one undo step, if it changed
+    /// either. Views are kept beside the model, so their change is recorded with them.
+    pub(crate) fn views_undoable<T>(&mut self, edit: impl FnOnce(&mut Curva) -> T) -> T {
+        let before = self.doc.state().clone();
+        let before_views = self.doc.views_snapshot();
+        let result = edit(self);
+        if self.doc.state() != &before || self.doc.views_snapshot() != before_views {
+            self.doc.record_views_change(before, before_views);
+        }
+        result
+    }
+
     /// A drop-down of linetypes, with `ByLayer` when `by_layer`; returns the one chosen.
     pub(crate) fn linetype_choice(
         &self,

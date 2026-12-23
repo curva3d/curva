@@ -85,13 +85,21 @@ impl Document {
     /// the copy. A plain duplicate leaves the annotation out. Returns the copy's name.
     pub fn duplicate_view_with_annotation(&mut self, name: &str) -> Option<String> {
         let original = self.saved_view(name)?.id;
+        // The annotation is gathered first, so a view is made only when all of it can be copied.
+        let parts: Vec<(Shape, u64)> = self
+            .annotations_of_view(original)
+            .into_iter()
+            .map(|object| {
+                self.state
+                    .objects
+                    .iter()
+                    .find(|o| o.id == object)
+                    .map(|found| (found.shape.clone(), found.layer))
+            })
+            .collect::<Option<Vec<_>>>()?;
         let copy_name = self.duplicate_view(name)?;
         let copy = self.saved_view(&copy_name)?.id;
-        for object in self.annotations_of_view(original) {
-            let (shape, layer) = {
-                let found = self.state.objects.iter().find(|o| o.id == object)?;
-                (found.shape.clone(), found.layer)
-            };
+        for (shape, layer) in parts {
             let id = self.add_shape_on(shape, Some(layer));
             self.state.annotation_views.insert(id, copy);
         }

@@ -88,8 +88,53 @@ impl Document {
 
     /// The saved view with this id.
     #[must_use]
+    /// A document with this state and these views: what a thumbnail is drawn from, so that a view
+    /// can be placed on its sheet.
+    #[must_use]
+    pub fn from_state_and_views(state: crate::State, views: crate::ViewsSnapshot) -> Self {
+        let mut doc = Self::from_state(state);
+        doc.put_views(views);
+        doc
+    }
+
     pub fn view_by_id(&self, id: u64) -> Option<&SavedView> {
         self.views.iter().find(|v| v.id == id)
+    }
+
+    /// The detail with the layers its view hides added to its own, so the drawing hides what either
+    /// hides (spec `layouts-and-views-panels.md` §2.1). A detail without a view keeps its own.
+    #[must_use]
+    pub fn detail_with_view_layers(
+        &self,
+        detail: &crate::layouts::Detail,
+    ) -> crate::layouts::Detail {
+        let mut shown = detail.clone();
+        let view = self
+            .state
+            .detail_views
+            .get(&detail.frame)
+            .and_then(|id| self.view_by_id(*id));
+        for layer in view
+            .and_then(|v| v.hidden_layers.as_ref())
+            .into_iter()
+            .flatten()
+        {
+            if !shown.hidden_layers.contains(layer) {
+                shown.hidden_layers.push(*layer);
+            }
+        }
+        shown
+    }
+
+    /// Sets the layers a saved view hides, when it is saved from a pane. Not part of undo, as saving is not.
+    pub fn set_view_layers(&mut self, id: u64, layers: Option<Vec<u64>>) -> bool {
+        match self.views.iter_mut().find(|v| v.id == id) {
+            Some(view) => {
+                view.hidden_layers = layers;
+                true
+            }
+            None => false,
+        }
     }
 
     /// The saved views, oldest first.
@@ -276,6 +321,187 @@ mod tests {
         with.lens = Some(28.0);
         let back: SavedView = serde_json::from_str(&serde_json::to_string(&with).unwrap()).unwrap();
         assert_eq!(back.lens, Some(28.0));
+    }
+
+    #[test]
+    fn a_detail_hides_its_views_layers_and_its_own_once_each() {
+        use crate::layouts::Detail;
+        let mut doc = Document::default();
+        let mut saved = view("Plan", 10.0);
+        saved.hidden_layers = Some(vec![7, 9]);
+        doc.save_view(saved);
+        let id = doc.saved_view("Plan").unwrap().id;
+        let detail = Detail {
+            frame: 42,
+            projection: "Top".to_owned(),
+            target: [0.0; 3],
+            distance: 10.0,
+            scale: None,
+            display: "Shaded".to_owned(),
+            locked: false,
+            hidden_layers: vec![9, 11],
+            look: None,
+        };
+        assert_eq!(
+            doc.detail_with_view_layers(&detail).hidden_layers,
+            vec![9, 11],
+            "no view"
+        );
+        doc.state.detail_views.insert(42, id);
+        assert_eq!(
+            doc.detail_with_view_layers(&detail).hidden_layers,
+            vec![9, 11, 7],
+            "with its view"
+        );
+    }
+
+    #[test]
+    fn a_view_keeps_its_layers_until_a_pane_saves_them_to_it() {
+        let mut doc = Document::default();
+        let mut saved = view("Plan", 10.0);
+        saved.hidden_layers = Some(vec![7]);
+        doc.save_view(saved);
+        let id = doc.saved_view("Plan").unwrap().id;
+        // The pane's own toggles are its own until they are saved to the view.
+        assert_eq!(doc.view_by_id(id).unwrap().hidden_layers, Some(vec![7]));
+        assert!(doc.set_view_layers(id, Some(vec![7, 9])));
+        assert_eq!(doc.view_by_id(id).unwrap().hidden_layers, Some(vec![7, 9]));
+        assert_eq!(doc.view_by_id(id).unwrap().name, "Plan");
+        assert!(!doc.set_view_layers(999, None));
+    }
+
+    #[test]
+    fn undoing_a_view_change_brings_the_view_back() {
+        let mut doc = Document::default();
+        doc.save_view(view("Plan", 10.0));
+        let (before, before_views) = (doc.state().clone(), doc.views_snapshot());
+        assert!(doc.rename_view("Plan", "Ground"));
+        doc.record_views_change(before, before_views);
+        assert!(doc.saved_view("Ground").is_some());
+        assert!(doc.undo());
+        assert!(doc.saved_view("Plan").is_some() && doc.saved_view("Ground").is_none());
+        assert!(doc.redo());
+        assert!(doc.saved_view("Ground").is_some());
+    }
+
+    #[test]
+    fn a_file_keeps_the_views_their_folders_clone_folders_layers_and_sheets() {
+        let path =
+            std::env::temp_dir().join(format!("curva-save-audit-{}.curva", std::process::id()));
+        let mut doc = Document::default();
+        let hidden = doc.add_layer("Hidden".to_owned());
+        let mut plan = view("Plan", 10.0);
+        plan.kind = "Top".to_owned();
+        plan.hidden_layers = Some(vec![hidden]);
+        plan.locked = true;
+        doc.save_view(plan);
+        let id = doc.saved_view("Plan").unwrap().id;
+        assert!(doc.create_view_folder("Plans"));
+        assert!(doc.move_view("Plan", Some("Plans")));
+        doc.add_clone_folder("Floors", id, &[]).unwrap();
+        let paper = crate::layouts::paper_size("A4").unwrap();
+        let sheet = doc.add_layout("Sheet".to_owned(), paper, true);
+        doc.place_view_in_free_space(id, sheet, None, None).unwrap();
+        doc.save(&path).unwrap();
+        let opened = Document::open(&path).unwrap();
+        std::fs::remove_file(&path).ok();
+        assert_eq!(opened.views(), doc.views());
+        assert_eq!(opened.views_snapshot(), doc.views_snapshot());
+        assert_eq!(opened.state(), doc.state());
+        assert_eq!(
+            opened.saved_view("Plan").unwrap().folder.as_deref(),
+            Some("Plans")
+        );
+        assert!(opened.clone_folder("Floors").is_some());
+        let (detail, _) = opened.details_on(sheet).remove(0);
+        assert_eq!(
+            opened.detail_with_view_layers(&detail).hidden_layers,
+            vec![hidden]
+        );
+    }
+
+    #[test]
+    fn undo_brings_back_a_new_view_and_a_deleted_placed_view_with_its_link_and_keeps_the_camera() {
+        let mut doc = Document::default();
+        let (state, views) = (doc.state().clone(), doc.views_snapshot());
+        let mut plan = view("Plan", 10.0);
+        plan.kind = "Top".to_owned();
+        doc.save_view(plan);
+        doc.record_views_change(state, views);
+        assert!(doc.undo());
+        assert!(
+            doc.saved_view("Plan").is_none(),
+            "a new view undone is gone"
+        );
+        assert!(doc.redo());
+        assert!(doc.saved_view("Plan").is_some());
+
+        let mut ground = view("Ground", 10.0);
+        ground.kind = "Top".to_owned();
+        doc.save_view(ground);
+        let ground_id = doc.saved_view("Ground").unwrap().id;
+        let paper = crate::layouts::paper_size("A4").unwrap();
+        let sheet = doc.add_layout("Sheet".to_owned(), paper, true);
+        doc.place_view_in_free_space(ground_id, sheet, None, None)
+            .unwrap();
+        let frame = doc.details_on(sheet)[0].0.frame;
+        let (state, views) = (doc.state().clone(), doc.views_snapshot());
+        assert!(doc.delete_view("Ground"));
+        doc.record_views_change(state, views);
+        assert!(doc.saved_view("Ground").is_none());
+        assert!(doc.undo());
+        assert!(
+            doc.saved_view("Ground").is_some(),
+            "the deleted view is back"
+        );
+        assert_eq!(
+            doc.state().detail_views.get(&frame),
+            Some(&ground_id),
+            "and its link"
+        );
+        assert!(doc.redo());
+        assert!(doc.saved_view("Ground").is_none());
+        assert!(doc.undo());
+
+        let level = doc.add_level("Level 1", 0.0).unwrap();
+        // A camera move between view changes is kept: the rename goes back, the move stays.
+        let (state, views) = (doc.state().clone(), doc.views_snapshot());
+        assert!(doc.rename_view("Plan", "Plan two"));
+        doc.record_views_change(state, views);
+        let plan_id = doc.saved_view("Plan two").unwrap().id;
+        doc.state
+            .view_viewpoints
+            .insert(plan_id, crate::viewpoints::Viewpoint::Level(level));
+        assert!(doc.undo());
+        assert!(doc.saved_view("Plan").is_some(), "the rename is undone");
+        assert!(
+            doc.state.view_viewpoints.contains_key(&plan_id),
+            "the camera move is kept"
+        );
+    }
+
+    #[test]
+    fn a_document_from_a_state_and_its_views_can_place_a_view_and_one_from_state_alone_cannot() {
+        let mut doc = Document::default();
+        let mut plan = view("Plan", 10.0);
+        plan.kind = "Top".to_owned();
+        doc.save_view(plan);
+        let id = doc.saved_view("Plan").unwrap().id;
+        let size = [64.0, 48.0];
+        let unit = crate::layouts::PaperUnit::Millimetres;
+        let mut bare = Document::from_state(doc.state().clone());
+        let sheet = bare.add_layout_sized("Thumbnail".to_owned(), size, unit);
+        assert!(
+            bare.place_view_in_free_space(id, sheet, None, None)
+                .is_err()
+        );
+        let mut whole = Document::from_state_and_views(doc.state().clone(), doc.views_snapshot());
+        let sheet = whole.add_layout_sized("Thumbnail".to_owned(), size, unit);
+        assert!(
+            whole
+                .place_view_in_free_space(id, sheet, None, None)
+                .is_ok()
+        );
     }
 
     fn view(name: &str, distance: f64) -> SavedView {

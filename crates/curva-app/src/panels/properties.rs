@@ -22,6 +22,10 @@ impl Curva {
         let say = |key: &'static str| self.text.render(&Message::new(key));
         ui_kit::section(ui, say("ui.detail"));
         let mut changed = detail.clone();
+        // The title and its number, edited below the grid.
+        let title = self.doc.detail_title_of(frame);
+        let (mut shown, mut number) = (title.shown, title.number.clone().unwrap_or_default());
+        let (mut title_changed, mut number_entered) = (false, false);
         egui::Grid::new("detail properties").show(ui, |ui| {
             ui.label(say("ui.detail.projection"));
             ui_kit::dropdown(ui, "detail projection", changed.projection.clone(), |ui| {
@@ -43,11 +47,7 @@ impl Curva {
                     "detail scale",
                     curva_document::layouts::scale_text(scale),
                     |ui| {
-                        for n in [
-                            1.0, 2.0, 5.0, 10.0, 20.0, 25.0, 50.0, 100.0, 200.0, 250.0, 500.0,
-                            1000.0,
-                        ] {
-                            let value = 1.0 / n;
+                        for value in curva_document::scale_choices::choices(Some(scale)) {
                             if ui_kit::choice(
                                 ui,
                                 (scale - value).abs() < 1e-12,
@@ -56,17 +56,6 @@ impl Curva {
                             .clicked()
                             {
                                 changed.scale = Some(value);
-                            }
-                        }
-                        for n in [2.0, 5.0, 10.0] {
-                            if ui_kit::choice(
-                                ui,
-                                (scale - n).abs() < 1e-12,
-                                curva_document::layouts::scale_text(n),
-                            )
-                            .clicked()
-                            {
-                                changed.scale = Some(n);
                             }
                         }
                     },
@@ -83,7 +72,23 @@ impl Curva {
             ui.label(say("ui.detail.locked"));
             ui_kit::tick(ui, &mut changed.locked);
             ui.end_row();
+            ui.label(say("ui.detail.title"));
+            title_changed = ui_kit::tick(ui, &mut shown).changed();
+            ui.end_row();
+            ui.label(say("ui.detail.number"));
+            let typed = ui.add(egui::TextEdit::singleline(&mut number).desired_width(80.0));
+            number_entered = typed.lost_focus() && title.number.as_deref() != Some(number.as_str());
+            ui.end_row();
         });
+        // The title edits are made once the grid's labels are done with the panel.
+        if title_changed {
+            self.undoable(|doc| doc.set_detail_title_shown(frame, shown));
+        }
+        if number_entered {
+            self.undoable(|doc| {
+                doc.set_detail_number(frame, &number);
+            });
+        }
         if changed != detail {
             self.undoable(|doc| doc.change_detail(frame, |d| *d = changed));
         }
@@ -210,14 +215,15 @@ impl Curva {
             ui.label(say("ui.sectionline.reference"));
             ui.add(egui::TextEdit::singleline(&mut reference).desired_width(f32::INFINITY));
         });
-        let mut depth_mm = line.depth * 1000.0;
+        let per = self.doc.state().unit.millimetres();
+        let mut depth_mm = line.depth * per;
         ui.horizontal(|ui| {
             ui.label(say("ui.sectionline.depth"));
             ui.add(egui::DragValue::new(&mut depth_mm).range(1.0..=100_000.0));
         });
         let mut flip = line.flip;
         ui_kit::toggle(ui, &mut flip, say("ui.sectionline.flip"));
-        let depth = depth_mm / 1000.0;
+        let depth = depth_mm / per;
         if flip != line.flip {
             self.undoable(|doc| {
                 doc.flip_section_line(id);

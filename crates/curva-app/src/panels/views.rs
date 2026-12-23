@@ -16,6 +16,7 @@ pub(crate) use placing::ViewDrag;
 impl Curva {
     /// The Views panel's contents: each folder's heading, then its views.
     pub(crate) fn views_panel(&mut self, ui: &mut egui::Ui) {
+        self.update_thumbnails(ui);
         if self.doc.view_rows().is_empty() {
             ui.label(self.text.render(&Message::new("ui.views.none")));
             self.clone_controls(ui);
@@ -114,19 +115,15 @@ impl Curva {
             ui.horizontal(|ui| {
                 ui.label(label);
                 if ui.button(make.as_str()).clicked() {
-                    let before = self.doc.state().clone();
-                    let made = match viewpoint {
+                    self.views_undoable(|app| match viewpoint {
                         curva_document::viewpoints::Viewpoint::Level(level) => {
-                            self.doc.make_view_from_level(level)
+                            app.doc.make_view_from_level(level)
                         }
                         curva_document::viewpoints::Viewpoint::Section(object) => {
-                            self.doc.make_view_from_section(object)
+                            app.doc.make_view_from_section(object)
                         }
                         curva_document::viewpoints::Viewpoint::Elevation(_) => None,
-                    };
-                    if made.is_some() {
-                        self.doc.record_change(before);
-                    }
+                    });
                 }
             });
         }
@@ -159,6 +156,15 @@ impl Curva {
         if ui.button(new_view).clicked() {
             self.new_view();
         }
+        self.new_plan_controls(ui);
+        let new_section = self.text.render(&Message::new("ui.views.new_section"));
+        if ui.button(new_section).clicked() {
+            self.start_section_line();
+        }
+        let new_elevation = self.text.render(&Message::new("ui.views.new_elevation"));
+        if ui.button(new_elevation).clicked() {
+            self.new_elevation();
+        }
         let new_folder = self.text.render(&Message::new("ui.views.new_folder"));
         if ui.button(new_folder).clicked() {
             self.new_folder();
@@ -185,11 +191,28 @@ impl Curva {
         } else {
             // A row is dragged onto a sheet, and a click shows its view.
             let line = self.view_line(row);
+            let (scale, lock) = self.view_columns(row);
             let id = ui.scope_id().with(("view row", row.name.clone()));
             let placed = !row.placed_on.is_empty();
+            let thumb = self
+                .doc
+                .saved_view(&row.name)
+                .map(|view| crate::thumbnails::Thumb::View(view.id));
             ui.dnd_drag_source(id, ViewDrag::new(&row.name), |ui| {
                 ui_kit::list_row(ui, false, false, |ui| {
                     ui_kit::placed_mark(ui, placed);
+                    if let Some(key) = thumb {
+                        self.frames.thumbnails.show(ui, key);
+                    }
+                    let height = ui.spacing().interact_size.y;
+                    ui.add_sized(
+                        [SCALE_COLUMN, height],
+                        egui::Label::new(scale).selectable(false),
+                    );
+                    ui.add_sized(
+                        [LOCK_COLUMN, height],
+                        egui::Label::new(lock).selectable(false),
+                    );
                     ui_kit::row_words(ui, line)
                 })
             })
@@ -202,6 +225,19 @@ impl Curva {
             // A double-click shows the view and fills the viewport with it (spec §2.2).
             Some((row.name.clone(), true))
         } else if response.clicked() {
+            // A second click on the same row half a second to two seconds after the first renames it
+            // in place, as files do. The view is shown either way.
+            let now = ui.input(|input| input.time);
+            let slow = self
+                .frames
+                .views_ui
+                .last_click
+                .as_ref()
+                .is_some_and(|(name, at)| *name == row.name && (0.5..2.0).contains(&(now - at)));
+            self.frames.views_ui.last_click = Some((row.name.clone(), now));
+            if slow {
+                self.frames.views_ui.renaming = Some((row.name.clone(), row.name.clone()));
+            }
             Some((row.name.clone(), false))
         } else {
             None
@@ -227,15 +263,9 @@ impl Curva {
         }
     }
 
-    /// A row's text: its name, its scale, whether it is locked, and where it is placed.
+    /// A row's text: its name and where it is placed. Scale and lock have their own columns.
     fn view_line(&self, row: &ViewRow) -> String {
         let mut parts = vec![row.name.clone()];
-        if let Some(scale) = row.scale {
-            parts.push(curva_document::layouts::scale_text(scale));
-        }
-        if row.locked {
-            parts.push(self.text.render(&Message::new("ui.views.locked")));
-        }
         // The number of each sheet the view is on (spec §2.2), or its name when it has none.
         let sheets: Vec<&str> = row
             .placed_on
@@ -426,23 +456,18 @@ impl Curva {
 
     /// Renames a view, as one undo step when it is renamed.
     fn rename_undoable(&mut self, old: &str, new: &str) {
-        let before = self.doc.state().clone();
-        if self.doc.rename_view(old, new) {
-            self.doc.record_change(before);
-        }
+        self.views_undoable(|app| app.doc.rename_view(old, new));
     }
 
     /// A copy of a view, with its annotation too when asked, as one undo step.
     fn duplicate_undoable(&mut self, name: &str, annotation: bool) {
-        let before = self.doc.state().clone();
-        let copy = if annotation {
-            self.doc.duplicate_view_with_annotation(name)
-        } else {
-            self.doc.duplicate_view(name)
-        };
-        if copy.is_some() {
-            self.doc.record_change(before);
-        }
+        self.views_undoable(|app| {
+            if annotation {
+                app.doc.duplicate_view_with_annotation(name)
+            } else {
+                app.doc.duplicate_view(name)
+            }
+        });
     }
 
     /// Saves the active viewport's view under a new name, "View", "View 2" and so on, as one undo
@@ -461,17 +486,12 @@ impl Curva {
         let Some(name) = name else {
             return;
         };
-        let before = self.doc.state().clone();
-        self.save_view_as(name);
-        self.doc.record_change(before);
+        self.views_undoable(|app| app.save_view_as(name));
     }
 
     /// Moves a view into a folder (or out of any), as one undo step when it moves.
     fn move_undoable(&mut self, name: &str, folder: Option<&str>) {
-        let before = self.doc.state().clone();
-        if self.doc.move_view(name, folder) {
-            self.doc.record_change(before);
-        }
+        self.views_undoable(|app| app.doc.move_view(name, folder));
     }
 
     /// A new folder, named "New folder" or, when that is taken, "New folder 2" and so on.
@@ -493,13 +513,12 @@ impl Curva {
 
     /// Turns a view's lock on or off, as one undo step.
     fn toggle_lock(&mut self, name: &str) {
-        let Some(mut view) = self.doc.saved_view(name).cloned() else {
-            return;
-        };
-        let before = self.doc.state().clone();
-        view.locked = !view.locked;
-        self.doc.save_view(view);
-        self.doc.record_change(before);
+        self.views_undoable(|app| {
+            if let Some(mut view) = app.doc.saved_view(name).cloned() {
+                view.locked = !view.locked;
+                app.doc.save_view(view);
+            }
+        });
     }
 
     /// Deletes a view at once when no sheet shows it; otherwise asks first, naming the sheets.
@@ -518,10 +537,7 @@ impl Curva {
 
     /// Deletes a view, as one undo step when it is deleted.
     fn delete_undoable(&mut self, name: &str) {
-        let before = self.doc.state().clone();
-        if self.doc.delete_view(name) {
-            self.doc.record_change(before);
-        }
+        self.views_undoable(|app| app.doc.delete_view(name));
     }
 
     /// The question a delete of a placed view asks, naming the sheets it is on. Delete is the
@@ -581,4 +597,84 @@ pub(crate) struct ViewsUi {
     renaming: Option<(String, String)>,
     /// The placed view whose delete is waiting for an answer.
     asked_delete: Option<String>,
+    /// The level a new plan is made for, when one is picked; the first level otherwise.
+    plan_level: Option<u64>,
+    /// The row last clicked, and when, to tell a slow second click (which renames) from a double-click.
+    last_click: Option<(String, f64)>,
+}
+
+impl Curva {
+    /// The level picker and New plan: a plan of the picked level (the first one, by default), at
+    /// the level's height, linked to its cut, as the Viewpoints rows make them (spec §2.2).
+    fn new_plan_controls(&mut self, ui: &mut egui::Ui) {
+        let levels: Vec<(u64, String)> = self
+            .doc
+            .state()
+            .levels
+            .highest_first()
+            .iter()
+            .map(|level| (level.id, level.name.clone()))
+            .collect();
+        let Some(first) = levels.first().map(|(id, _)| *id) else {
+            return;
+        };
+        let chosen = self
+            .frames
+            .views_ui
+            .plan_level
+            .filter(|id| levels.iter().any(|(level, _)| level == id))
+            .unwrap_or(first);
+        let shown = levels
+            .iter()
+            .find(|(id, _)| *id == chosen)
+            .map(|(_, name)| name.clone())
+            .unwrap_or_default();
+        egui::ComboBox::from_id_salt("new plan level")
+            .selected_text(shown)
+            .show_ui(ui, |ui| {
+                for (id, name) in &levels {
+                    if ui.selectable_label(*id == chosen, name).clicked() {
+                        self.frames.views_ui.plan_level = Some(*id);
+                    }
+                }
+            });
+        let label = self.text.render(&Message::new("ui.views.new_plan"));
+        if ui.button(label).clicked() {
+            self.views_undoable(|app| app.doc.make_view_from_level(chosen));
+        }
+    }
+
+    /// Starts the SectionLine command in the pane the pointer is on: drawing the line makes its
+    /// view and links it, as Viewpoints do for an existing line.
+    fn start_section_line(&mut self) {
+        self.processor
+            .submit_at(&mut self.doc, "SectionLine", self.last_aim);
+    }
+}
+
+/// The width of a row's scale column, and of its lock column, in points.
+const SCALE_COLUMN: f32 = 84.0;
+const LOCK_COLUMN: f32 = 56.0;
+
+impl Curva {
+    /// A row's scale and lock, each for its own column; empty where there is none.
+    fn view_columns(&self, row: &ViewRow) -> (String, String) {
+        let scale = row
+            .scale
+            .map(curva_document::layouts::scale_text)
+            .unwrap_or_default();
+        let lock = if row.locked {
+            self.text.render(&Message::new("ui.views.locked"))
+        } else {
+            String::new()
+        };
+        (scale, lock)
+    }
+}
+
+impl Curva {
+    /// New elevation: a section line outside the model and its elevation view, as one undo step.
+    fn new_elevation(&mut self) {
+        self.views_undoable(|app| app.doc.add_elevation());
+    }
 }

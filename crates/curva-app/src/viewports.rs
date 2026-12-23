@@ -69,6 +69,9 @@ pub(crate) struct Pane {
     pub(crate) gestures: LeftGestures,
     /// The saved view it shows, whose name becomes its title.
     pub(crate) named: Option<String>,
+    /// The layers this pane hides. A pane showing a saved view starts with the view's; its own changes
+    /// stay here until the view is saved.
+    pub(crate) layers_off: Vec<u64>,
     /// How it draws surfaces and solids: by their edges, filled in and lit, or see-through.
     pub(crate) display: DisplayMode,
     /// The style it draws with, by name ([`Pane::set_style`]); `None` draws `display`'s.
@@ -142,6 +145,7 @@ impl Pane {
             grid_look: look,
             gestures: LeftGestures::default(),
             named: None,
+            layers_off: Vec::new(),
             style: None,
             // As in Rhino, the perspective view starts shaded and the flat views in wireframe.
             display: if view == StandardView::Perspective {

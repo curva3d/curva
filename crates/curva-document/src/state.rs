@@ -45,6 +45,10 @@ pub struct State {
     /// out an empty list.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub layout_folders: Vec<String>,
+    /// The start number of a layout folder, by its name (set in the folder's menu); files leave out an
+    /// empty map.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub folder_start_numbers: std::collections::BTreeMap<String, String>,
     /// The folders saved views are listed in, kept while empty (the Views panel). Files leave out
     /// an empty list.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -53,6 +57,10 @@ pub struct State {
     /// entry shows its own camera. Undone with the layouts. Files leave out an empty map.
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub detail_views: std::collections::BTreeMap<u64, u64>,
+    /// The number and the title switch of each detail, by its frame. A detail with no entry has no
+    /// number and no title, as files from before they were kept. Undone with the layouts.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub detail_titles: std::collections::BTreeMap<u64, crate::detail_titles::DetailTitle>,
     /// The viewpoint each saved view looks from, by the view's id (spec `layouts-and-views-panels.md`
     /// §2.2); a view with no entry is a free camera. Files leave out an empty map.
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
@@ -344,6 +352,7 @@ impl State {
             layouts,
             next_layout,
             layout_folders,
+            folder_start_numbers,
             view_folders,
             detail_views,
             view_viewpoints,
@@ -382,6 +391,7 @@ impl State {
             && *annotation_views == other.annotation_views
             && *next_layout == other.next_layout
             && *layout_folders == other.layout_folders
+            && *folder_start_numbers == other.folder_start_numbers
             && *clipping_planes == other.clipping_planes
             && *section_lines == other.section_lines
             && *annotation_styles == other.annotation_styles
@@ -465,8 +475,10 @@ impl Default for State {
             layouts: Vec::new(),
             next_layout: 0,
             layout_folders: Vec::new(),
+            folder_start_numbers: std::collections::BTreeMap::new(),
             view_folders: Vec::new(),
             detail_views: std::collections::BTreeMap::new(),
+            detail_titles: std::collections::BTreeMap::new(),
             view_viewpoints: std::collections::BTreeMap::new(),
             annotation_views: std::collections::BTreeMap::new(),
             clipping_planes: Vec::new(),
