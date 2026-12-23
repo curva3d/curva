@@ -125,6 +125,31 @@ impl Detail {
     }
 }
 
+/// The view a typed name picks: the one with that name, ignoring case, or the only one whose name
+/// starts with the typed text. Otherwise the names the text could mean, as an error: those that
+/// start with it, or every view's when none does.
+fn view_named<'a>(doc: &'a Document, typed: &str) -> Result<&'a curva_document::SavedView, String> {
+    let typed = typed.trim();
+    if let Some(view) = doc.saved_view(typed) {
+        return Ok(view);
+    }
+    let lower = typed.to_lowercase();
+    let starting: Vec<&curva_document::SavedView> = doc
+        .views()
+        .iter()
+        .filter(|view| view.name.to_lowercase().starts_with(&lower))
+        .collect();
+    if let [only] = starting.as_slice() {
+        return Ok(only);
+    }
+    let names: Vec<&str> = if starting.is_empty() {
+        doc.views().iter().map(|view| view.name.as_str()).collect()
+    } else {
+        starting.iter().map(|view| view.name.as_str()).collect()
+    };
+    Err(names.join(", "))
+}
+
 /// A detail on `layout` between sheet corners `a` and `b` that shows the existing `view`: its frame
 /// holds the view, which keeps its own camera and scale. The frame goes when the view cannot be placed.
 fn detail_showing_view(
@@ -266,15 +291,16 @@ impl Command for Detail {
                 self.stage = Stage::ViewName;
                 Step::Ask(Request::new("prompt.detail.view", Kind::Path))
             }
-            (Stage::ViewName, Some(Answer::Path(name))) => {
-                match doc.saved_view(&name).map(|view| view.id) {
-                    Some(view) => {
-                        self.stage = Stage::ViewCorner(view);
-                        Step::Ask(Request::new("prompt.detail.corner", Kind::Point))
-                    }
-                    None => Step::Failed(Message::new("error.detail_no_view")),
+            (Stage::ViewName, Some(Answer::Path(name))) => match view_named(doc, &name) {
+                Ok(view) => {
+                    self.stage = Stage::ViewCorner(view.id);
+                    Step::Ask(Request::new("prompt.detail.corner", Kind::Point))
                 }
-            }
+                Err(names) => Step::Failed(Message::with(
+                    "error.detail_no_view",
+                    vec![name, names.join(", ")],
+                )),
+            },
             (Stage::ViewCorner(view), Some(Answer::Point(a))) => {
                 self.stage = Stage::ViewOtherCorner(view, a);
                 Step::Ask(Request {
@@ -326,6 +352,47 @@ mod tests {
     use curva_kernel::{Body, Curve};
 
     /// A model with a 10 m wide box of lines, and an A3 layout open.
+    fn named_view(doc: &mut Document, name: &str) {
+        doc.save_view(curva_document::SavedView {
+            id: 0,
+            look: None,
+            display: None,
+            name: name.to_owned(),
+            kind: "Plan".to_owned(),
+            target: [0.0; 3],
+            yaw: 0.0,
+            pitch: 0.0,
+            distance: 5.0,
+            axes: None,
+            parallel: true,
+            lens: None,
+            style: None,
+            hidden_layers: None,
+            sun: None,
+            locked: false,
+            folder: None,
+            scale: None,
+        });
+    }
+
+    #[test]
+    fn a_typed_view_name_picks_by_case_and_by_its_start_and_lists_the_rest() {
+        let mut doc = Document::default();
+        for name in ["Plan A", "Plan B", "Section"] {
+            named_view(&mut doc, name);
+        }
+        assert_eq!(super::view_named(&doc, "plan a").unwrap().name, "Plan A");
+        assert_eq!(super::view_named(&doc, "sec").unwrap().name, "Section");
+        assert_eq!(
+            super::view_named(&doc, "plan").unwrap_err(),
+            "Plan A, Plan B"
+        );
+        assert_eq!(
+            super::view_named(&doc, "zz").unwrap_err(),
+            "Plan A, Plan B, Section"
+        );
+    }
+
     fn model_and_sheet() -> Document {
         let mut doc = Document::default();
         doc.add(Curve::line([0.0; 3], [10_000.0, 0.0, 0.0]).unwrap());
