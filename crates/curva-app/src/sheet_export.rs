@@ -10,7 +10,7 @@ use curva_document::drawing::{Colour, Mark, Page, PageArc};
 use curva_document::fields::FieldContext;
 use curva_document::shape::annotation_parts;
 use curva_document::{Document, Shape, State};
-use curva_dxf::sheet::{
+use curva_formats::sheet::{
     FillPattern, Sheet, SheetArc, SheetCircle, SheetFill, SheetLine, SheetMark, SheetText,
     TextAlign as SheetAlign,
 };
@@ -52,15 +52,7 @@ pub(crate) fn sheet_of_layout(
 /// Writes the sheets to `path`, as DWG when the extension says so and as DXF otherwise, in the
 /// writer's default DWG version.
 pub(crate) fn write_sheets(sheets: &[Sheet], path: &Path) -> Result<(), String> {
-    let dwg = path
-        .extension()
-        .is_some_and(|extension| extension.eq_ignore_ascii_case("dwg"));
-    let bytes = if dwg {
-        curva_dxf::sheet::write_dwg(sheets, curva_dxf::DwgVersion::default())?
-    } else {
-        curva_dxf::sheet::write_dxf(sheets)?
-    };
-    std::fs::write(path, bytes).map_err(|error| error.to_string())
+    curva_formats::write_sheets(sheets, path)
 }
 
 /// The object a mark was drawn from, if any.
