@@ -22,6 +22,7 @@ mod part_moves;
 pub use part_moves::CornerPick;
 mod extrude;
 mod grips;
+mod extrude_height;
 mod history;
 mod undo_budget;
 pub use grips::Grip;
