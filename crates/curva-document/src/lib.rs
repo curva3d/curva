@@ -131,6 +131,8 @@ pub struct Document {
     /// How much undo may keep. Not saved: the app sets it from the user's settings.
     undo_limits: UndoLimits,
     path: Option<PathBuf>,
+    /// Tells this document apart from others for paste, assigned the first time it is asked (not saved).
+    identity: std::sync::OnceLock<u64>,
     /// The X and Y directions of the plane being drawn on. Not saved, and not part of undo.
     work_plane: Option<[Point; 2]>,
     /// The origin of that plane. Not saved, and not part of undo.
@@ -540,6 +542,16 @@ impl Document {
         new
     }
 
+    /// Which document this is, for paste: the same number for as long as the document lives in
+    /// memory (not saved).
+    #[must_use]
+    pub fn identity(&self) -> u64 {
+        static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+        *self
+            .identity
+            .get_or_init(|| NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed))
+    }
+
     /// Gives each copy what its original has that the copy does not get from its shape: name,
     /// colour, line type, print width and user text. A door or window copied with its wall is
     /// hosted by the copy of that wall; one copied alone stays in the wall it was in.
@@ -553,21 +565,98 @@ impl Document {
             let Some(source) = self.state.object(original).cloned() else {
                 continue;
             };
-            let Some(object) = self.state.object_mut(copy) else {
+            self.apply_details(copy, &source);
+            self.rehost(copy, |wall| {
+                pairs
+                    .iter()
+                    .find(|(old, _)| *old == wall)
+                    .map(|(_, new)| *new)
+            });
+        }
+    }
+
+    /// Gives object `copy` the name, colour, line type, print width and user text of `source`.
+    fn apply_details(&mut self, copy: u64, source: &Object) {
+        let Some(object) = self.state.object_mut(copy) else {
+            return;
+        };
+        let object = std::sync::Arc::make_mut(object);
+        object.name.clone_from(&source.name);
+        object.colour = source.colour;
+        object.linetype = source.linetype;
+        object.print_width = source.print_width;
+        object.user_text.clone_from(&source.user_text);
+    }
+
+    /// Moves a door or window's host to the wall `map` gives for its current wall, when `map` gives
+    /// one; otherwise the host is kept.
+    fn rehost(&mut self, object_id: u64, map: impl Fn(u64) -> Option<u64>) {
+        let Some(object) = self.state.object_mut(object_id) else {
+            return;
+        };
+        let object = std::sync::Arc::make_mut(object);
+        if let Shape::Opo(opo) = &mut object.shape
+            && let Some(host) = opo.host.as_mut()
+            && let Some(wall) = map(host.wall)
+        {
+            host.wall = wall;
+        }
+    }
+
+    /// Pastes copied objects, each with the object it was copied from and its memory. From
+    /// the same document, a door or window keeps its wall if that wall is still there, and one
+    /// pasted with its wall is hosted by the pasted wall. From another document, one not pasted
+    /// with its wall stands free. Returns the new ids in order.
+    pub fn paste(&mut self, source: u64, copied: &[(Object, Option<Recipe>)]) -> Vec<u64> {
+        let same_document = source == self.identity();
+        let made: Vec<(u64, u64)> = copied
+            .iter()
+            .map(|(object, memory)| {
+                let new = self.add_shape_with_memory(
+                    object.shape.clone(),
+                    Some(object.layer),
+                    memory.clone(),
+                );
+                (object.id, new)
+            })
+            .collect();
+        for ((object, _), (_, new)) in copied.iter().zip(&made) {
+            self.apply_details(*new, object);
+        }
+        for (_, new) in &made {
+            let copied_wall = |wall: u64| {
+                made.iter()
+                    .find(|(old, _)| *old == wall)
+                    .map(|(_, new)| *new)
+            };
+            let kept =
+                |wall: u64| (same_document && self.state.object(wall).is_some()).then_some(wall);
+            let Some(object) = self.state.object(*new) else {
                 continue;
             };
-            let object = std::sync::Arc::make_mut(object);
-            object.name.clone_from(&source.name);
-            object.colour = source.colour;
-            object.linetype = source.linetype;
-            object.print_width = source.print_width;
-            object.user_text.clone_from(&source.user_text);
-            if let Shape::Opo(opo) = &mut object.shape
-                && let Some(host) = opo.host.as_mut()
-                && let Some((_, wall)) = pairs.iter().find(|(old, _)| *old == host.wall)
-            {
-                host.wall = *wall;
+            let host = match &object.shape {
+                Shape::Opo(opo) => opo.host,
+                _ => None,
+            };
+            let Some(host) = host else {
+                continue;
+            };
+            match copied_wall(host.wall).or_else(|| kept(host.wall)) {
+                Some(wall) => self.rehost(*new, |_| Some(wall)),
+                None => self.set_free(*new),
             }
+        }
+        made.into_iter().map(|(_, new)| new).collect()
+    }
+
+    /// Takes an opening off its wall, so that it stands free.
+    fn set_free(&mut self, id: u64) {
+        let Some(object) = self.state.object_mut(id) else {
+            return;
+        };
+        let object = std::sync::Arc::make_mut(object);
+        if let Shape::Opo(opo) = &mut object.shape {
+            opo.host = None;
         }
     }
 
