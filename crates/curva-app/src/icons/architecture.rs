@@ -73,11 +73,7 @@ fn wall_rectangle(pen: &Pen<'_>) {
 fn wall_from_curves(pen: &Pen<'_>) {
     pen.dashed(&[(2.0, 6.0), (11.0, 6.0), (11.0, 16.0), (20.0, 16.0)], 1.0);
     pen.path_in(
-<<<<<<< HEAD
-        &[(2.0, 4.0), (13.0, 4.0), (13.0, 16.0), (20.0, 16.0)],
-=======
         &[(2.0, 4.0), (13.0, 4.0), (13.0, 14.0), (20.0, 14.0)],
->>>>>>> origin/main
         false,
         pen.accent(),
     );
@@ -94,7 +90,6 @@ fn wall_set_path(pen: &Pen<'_>) {
     pen.path_in(&[(2.0, 20.0), (2.0, 2.0), (20.0, 2.0)], false, pen.accent());
 }
 
-<<<<<<< HEAD
 /// A thick wall with its accent face on one side, and an arrow turning it over.
 fn wall_flip(pen: &Pen<'_>) {
     pen.path(&[(2.0, 8.0), (20.0, 8.0)], false);
@@ -104,8 +99,6 @@ fn wall_flip(pen: &Pen<'_>) {
     pen.line((18.0, 18.0), (15.0, 21.0));
 }
 
-=======
->>>>>>> origin/main
 /// Three floors seen from the side, the current one marked.
 fn levels(pen: &Pen<'_>) {
     pen.line((2.0, 5.0), (20.0, 5.0));
