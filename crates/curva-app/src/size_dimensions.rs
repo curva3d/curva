@@ -34,16 +34,34 @@ pub(crate) struct SizeEdit {
 /// the module's notes). Returns false when the value is not taken.
 pub(crate) type SizeSetter = fn(&mut Document, u64, f64, usize) -> bool;
 
+/// How a typed value sets a size: by a function of the object, or by one segment of a polyline
+/// (its index, which a function pointer cannot carry, so segments have their own variant).
+#[derive(Clone, Copy)]
+pub(crate) enum Setter {
+    Fixed(SizeSetter),
+    Segment(usize),
+}
+
+impl Setter {
+    /// Sets the size to `mm`, moving the end nearer the click (`near`). False when not taken.
+    pub(crate) fn apply(self, doc: &mut Document, id: u64, mm: f64, near: usize) -> bool {
+        match self {
+            Setter::Fixed(set) => set(doc, id, mm, near),
+            Setter::Segment(index) => set_segment(doc, id, index, mm, near),
+        }
+    }
+}
+
 /// One size of an object: the line it is drawn along, the side of the screen its number goes on,
 /// its value in millimetres, and the setter that a typed value calls.
 pub(crate) struct SizeLine {
-    pub(crate) name: &'static str,
+    pub(crate) name: String,
     pub(crate) from: Point,
     pub(crate) to: Point,
     /// Which side of the line its number goes on, on screen.
     pub(crate) prefer: egui::Vec2,
     pub(crate) mm: f64,
-    pub(crate) set: SizeSetter,
+    pub(crate) set: Setter,
 }
 
 /// The sizes an object has, in the order they are numbered. Empty for an object with none.
@@ -105,12 +123,12 @@ fn circle_diameter(doc: &Document, circle: Circle) -> SizeLine {
     let (centre, radius, x, _) = circle;
     let across = |sign: f64| -> Point { std::array::from_fn(|k| centre[k] + sign * radius * x[k]) };
     SizeLine {
-        name: "Diameter",
+        name: "Diameter".into(),
         from: across(-1.0),
         to: across(1.0),
         prefer: egui::vec2(0.0, 1.0),
         mm: mm_of(doc, 2.0 * radius),
-        set: set_circle_diameter,
+        set: Setter::Fixed(set_circle_diameter),
     }
 }
 
@@ -169,20 +187,20 @@ fn rectangle_sides(doc: &Document, corners: &[Point]) -> Vec<SizeLine> {
     let length = |p: Point, q: Point| (0..3).map(|k| (q[k] - p[k]).powi(2)).sum::<f64>().sqrt();
     vec![
         SizeLine {
-            name: "Side 1",
+            name: "Side 1".into(),
             from: a0,
             to: a1,
             prefer: egui::vec2(0.0, 1.0),
             mm: mm_of(doc, length(a0, a1)),
-            set: set_rectangle_side_1,
+            set: Setter::Fixed(set_rectangle_side_1),
         },
         SizeLine {
-            name: "Side 2",
+            name: "Side 2".into(),
             from: b0,
             to: b1,
             prefer: egui::vec2(1.0, 0.0),
             mm: mm_of(doc, length(b0, b1)),
-            set: set_rectangle_side_2,
+            set: Setter::Fixed(set_rectangle_side_2),
         },
     ]
 }
@@ -261,12 +279,12 @@ fn plain_arc(doc: &Document, id: u64) -> Option<PlainArc> {
 fn arc_radius(doc: &Document, arc: PlainArc) -> SizeLine {
     let (centre, radius, x, _, _) = arc;
     SizeLine {
-        name: "Radius",
+        name: "Radius".into(),
         from: centre,
         to: std::array::from_fn(|k| centre[k] + radius * x[k]),
         prefer: egui::vec2(0.0, 1.0),
         mm: mm_of(doc, radius),
-        set: set_arc_radius,
+        set: Setter::Fixed(set_arc_radius),
     }
 }
 
@@ -303,35 +321,11 @@ fn plain_polyline(doc: &Document, id: u64) -> Option<(Vec<Point>, bool)> {
     }
 }
 
-/// How many segments of a polyline get a size row: the first eight.
-const MAX_SEGMENTS: usize = 8;
-const SEGMENT_NAMES: [&str; MAX_SEGMENTS] = [
-    "Segment 1",
-    "Segment 2",
-    "Segment 3",
-    "Segment 4",
-    "Segment 5",
-    "Segment 6",
-    "Segment 7",
-    "Segment 8",
-];
-/// The setter of each segment row, by its index in the polyline.
-const SEGMENT_SETTERS: [SizeSetter; MAX_SEGMENTS] = [
-    set_segment::<0>,
-    set_segment::<1>,
-    set_segment::<2>,
-    set_segment::<3>,
-    set_segment::<4>,
-    set_segment::<5>,
-    set_segment::<6>,
-    set_segment::<7>,
-];
-
-/// A polyline's segments, each a size row, the first [`MAX_SEGMENTS`] of them.
+/// A polyline's segments, each a size row, in order. Every segment has one, however many there are.
 fn polyline_segments(doc: &Document, points: &[Point], closed: bool) -> Vec<SizeLine> {
     let n = points.len();
     let count = if closed { n } else { n - 1 };
-    (0..count.min(MAX_SEGMENTS))
+    (0..count)
         .map(|i| {
             let (from, to) = (points[i], points[(i + 1) % n]);
             let length = (0..3)
@@ -339,21 +333,43 @@ fn polyline_segments(doc: &Document, points: &[Point], closed: bool) -> Vec<Size
                 .sum::<f64>()
                 .sqrt();
             SizeLine {
-                name: SEGMENT_NAMES[i],
+                name: format!("Segment {}", i + 1),
                 from,
                 to,
                 prefer: egui::vec2(0.0, 1.0),
                 mm: mm_of(doc, length),
-                set: SEGMENT_SETTERS[i],
+                set: Setter::Segment(i),
             }
         })
         .collect()
 }
 
-/// Sets segment `I` of a polyline to a typed length. The point nearer the click moves along the
-/// segment; the other point and the rest of the polyline stay. False when there is no such
+/// A polyline with more segments than this shows only the one nearest the pointer.
+const CROWDED_SEGMENTS: usize = 24;
+
+/// The segment whose middle is nearest the pointer, among the segments on screen. None without a
+/// pointer, so no segment shows then.
+fn nearest_segment(
+    segments: &[usize],
+    ends: &[Option<(egui::Pos2, egui::Pos2)>],
+    pointer: Option<egui::Pos2>,
+) -> Option<usize> {
+    let pointer = pointer?;
+    segments
+        .iter()
+        .filter_map(|&i| {
+            let (a, b) = ends[i]?;
+            let middle = egui::pos2((a.x + b.x) / 2.0, (a.y + b.y) / 2.0);
+            Some((i, pointer.distance(middle)))
+        })
+        .min_by(|x, y| x.1.total_cmp(&y.1))
+        .map(|(i, _)| i)
+}
+
+/// Sets segment `index` of a polyline to a typed length. The point nearer the click moves along
+/// the segment; the other point and the rest of the polyline stay. False when there is no such
 /// segment, or a length that is not positive.
-fn set_segment<const I: usize>(doc: &mut Document, id: u64, mm: f64, near: usize) -> bool {
+fn set_segment(doc: &mut Document, id: u64, index: usize, mm: f64, near: usize) -> bool {
     if !mm.is_finite() || mm <= 0.0 {
         return false;
     }
@@ -361,11 +377,15 @@ fn set_segment<const I: usize>(doc: &mut Document, id: u64, mm: f64, near: usize
         return false;
     };
     let n = points.len();
-    if I >= n || (!closed && I + 1 >= n) {
+    if index >= n || (!closed && index + 1 >= n) {
         return false;
     }
-    let next = (I + 1) % n;
-    let (moving, fixed) = if near == 0 { (I, next) } else { (next, I) };
+    let next = (index + 1) % n;
+    let (moving, fixed) = if near == 0 {
+        (index, next)
+    } else {
+        (next, index)
+    };
     let delta: [f64; 3] = std::array::from_fn(|k| points[moving][k] - points[fixed][k]);
     let len = delta.iter().map(|d| d * d).sum::<f64>().sqrt();
     if len <= f64::EPSILON {
@@ -389,12 +409,12 @@ fn line_length(doc: &Document, start: Point, end: Point) -> SizeLine {
         .sum::<f64>()
         .sqrt();
     SizeLine {
-        name: "Length",
+        name: "Length".into(),
         from: start,
         to: end,
         prefer: egui::vec2(0.0, 1.0),
         mm: mm_of(doc, length),
-        set: set_line_length,
+        set: Setter::Fixed(set_line_length),
     }
 }
 
@@ -438,12 +458,12 @@ fn wall_lines(doc: &Document, id: u64, wall: &OpoObject) -> Vec<SizeLine> {
     let (a, b) = (*a, *b);
     let length = crate::wall_dimensions::plan_length(a, b);
     let mut lines = vec![SizeLine {
-        name: "Length",
+        name: "Length".into(),
         from: a,
         to: b,
         prefer: egui::vec2(0.0, 1.0),
         mm: mm_of(doc, length),
-        set: set_wall_length,
+        set: Setter::Fixed(set_wall_length),
     }];
     if let Some(height) = wall
         .values
@@ -453,12 +473,12 @@ fn wall_lines(doc: &Document, id: u64, wall: &OpoObject) -> Vec<SizeLine> {
         // The height is kept in metres; the top of the line is that many model units up.
         let mm = height * 1000.0;
         lines.push(SizeLine {
-            name: "Height",
+            name: "Height".into(),
             from: a,
             to: [a[0], a[1], a[2] + mm * model_per_mm(doc)],
             prefer: egui::vec2(-1.0, 0.0),
             mm,
-            set: set_wall_height,
+            set: Setter::Fixed(set_wall_height),
         });
     }
     lines
@@ -534,28 +554,34 @@ fn column_lines(doc: &Document, column: &OpoObject) -> Vec<SizeLine> {
     let half = |mm: f64| mm * per_mm / 2.0;
     vec![
         SizeLine {
-            name: "Width",
+            name: "Width".into(),
             from: [foot[0] - half(size.width_mm), foot[1], foot[2]],
             to: [foot[0] + half(size.width_mm), foot[1], foot[2]],
             prefer: egui::vec2(0.0, 1.0),
             mm: size.width_mm,
-            set: |doc, id, mm, _| crate::panels::column_rows::set_column_width(doc, id, mm),
+            set: Setter::Fixed(|doc, id, mm, _| {
+                crate::panels::column_rows::set_column_width(doc, id, mm)
+            }),
         },
         SizeLine {
-            name: "Depth",
+            name: "Depth".into(),
             from: [foot[0], foot[1] - half(size.depth_mm), foot[2]],
             to: [foot[0], foot[1] + half(size.depth_mm), foot[2]],
             prefer: egui::vec2(0.0, 1.0),
             mm: size.depth_mm,
-            set: |doc, id, mm, _| crate::panels::column_rows::set_column_depth(doc, id, mm),
+            set: Setter::Fixed(|doc, id, mm, _| {
+                crate::panels::column_rows::set_column_depth(doc, id, mm)
+            }),
         },
         SizeLine {
-            name: "Height",
+            name: "Height".into(),
             from: foot,
             to: top,
             prefer: egui::vec2(0.0, 1.0),
             mm: size.height_mm,
-            set: |doc, id, mm, _| crate::panels::column_rows::set_column_height(doc, id, mm),
+            set: Setter::Fixed(|doc, id, mm, _| {
+                crate::panels::column_rows::set_column_height(doc, id, mm)
+            }),
         },
     ]
 }
@@ -572,12 +598,12 @@ fn beam_lines(doc: &Document, beam: &OpoObject) -> Vec<SizeLine> {
         return Vec::new();
     };
     vec![SizeLine {
-        name: "Length",
+        name: "Length".into(),
         from: first,
         to: last,
         prefer: egui::vec2(0.0, 1.0),
         mm: size.length_mm,
-        set: |doc, id, mm, _| crate::panels::beam_rows::set_beam_length(doc, id, mm),
+        set: Setter::Fixed(|doc, id, mm, _| crate::panels::beam_rows::set_beam_length(doc, id, mm)),
     }]
 }
 
@@ -612,6 +638,12 @@ impl crate::Curva {
             .iter()
             .map(|line| Some((screen(line.from)?, screen(line.to)?)))
             .collect();
+        // A polyline with many segments shows only the one nearest the pointer, to keep the view calm.
+        let segments: Vec<usize> = (0..lines.len())
+            .filter(|&i| matches!(lines[i].set, Setter::Segment(_)))
+            .collect();
+        let focus = (segments.len() > CROWDED_SEGMENTS)
+            .then(|| nearest_segment(&segments, &ends, ui.input(|i| i.pointer.hover_pos())));
         let painter = grips::handle_painter(ui, rect);
         let colour = grips::dimension_colour(ui);
         let font = grips::dimension_font();
@@ -620,6 +652,11 @@ impl crate::Curva {
             let Some((start, end)) = ends else {
                 continue;
             };
+            if focus.is_some_and(|nearest| {
+                matches!(line.set, Setter::Segment(_)) && nearest != Some(index)
+            }) {
+                continue;
+            }
             if !dimension_layout::shows_handles(dimension_layout::screen_extent(&[start, end])) {
                 continue;
             }
@@ -690,7 +727,7 @@ impl crate::Curva {
     fn apply_size(&mut self, id: u64, index: usize, near: usize, mm: f64) {
         let lines = size_lines(&self.doc, id);
         if let Some(line) = lines.get(index) {
-            (line.set)(&mut self.doc, id, mm, near);
+            line.set.apply(&mut self.doc, id, mm, near);
         }
     }
 }
@@ -713,7 +750,7 @@ mod tests {
         let lines = size_lines(&doc, id);
         assert_eq!(lines.len(), 1);
         assert!((lines[0].mm - 3000.0).abs() < 1e-6, "{}", lines[0].mm);
-        assert!((lines[0].set)(&mut doc, id, 5000.0, 1));
+        assert!(lines[0].set.apply(&mut doc, id, 5000.0, 1));
         let after = size_lines(&doc, id);
         assert!((after[0].mm - 5000.0).abs() < 1e-6, "{}", after[0].mm);
         assert_eq!(after[0].from, [0.0; 3]);
@@ -727,7 +764,7 @@ mod tests {
         assert_eq!(lines.len(), 1);
         assert_eq!(lines[0].name, "Diameter");
         assert!((lines[0].mm - 3000.0).abs() < 1e-6, "{}", lines[0].mm);
-        assert!((lines[0].set)(&mut doc, id, 4000.0, 0));
+        assert!(lines[0].set.apply(&mut doc, id, 4000.0, 0));
         let after = size_lines(&doc, id);
         assert!((after[0].mm - 4000.0).abs() < 1e-6, "{}", after[0].mm);
         assert_eq!(after[0].from, [-1000.0, 0.0, 0.0]);
@@ -747,7 +784,7 @@ mod tests {
         assert_eq!(lines.len(), 2);
         assert!((lines[0].mm - 3000.0).abs() < 1e-6 && (lines[1].mm - 2000.0).abs() < 1e-6);
         // The end of side 1 nearer the click moves: the corner at (3000, 0).
-        assert!((lines[0].set)(&mut doc, id, 4000.0, 1));
+        assert!(lines[0].set.apply(&mut doc, id, 4000.0, 1));
         let after = size_lines(&doc, id);
         assert!((after[0].mm - 4000.0).abs() < 1e-6, "{}", after[0].mm);
         assert!((after[1].mm - 2000.0).abs() < 1e-6, "{}", after[1].mm);
@@ -770,7 +807,7 @@ mod tests {
         let lines = size_lines(&doc, id);
         assert_eq!(lines[0].name, "Radius");
         assert!((lines[0].mm - 1500.0).abs() < 1e-6, "{}", lines[0].mm);
-        assert!((lines[0].set)(&mut doc, id, 2000.0, 1));
+        assert!(lines[0].set.apply(&mut doc, id, 2000.0, 1));
         let after = size_lines(&doc, id);
         assert!((after[0].mm - 2000.0).abs() < 1e-6, "{}", after[0].mm);
     }
@@ -789,7 +826,7 @@ mod tests {
         assert_eq!(lines.len(), 2);
         assert!((lines[0].mm - 1000.0).abs() < 1e-6);
         // The point nearer the click on segment 1 is its end, at (1000, 0).
-        assert!((lines[0].set)(&mut doc, id, 2000.0, 1));
+        assert!(lines[0].set.apply(&mut doc, id, 2000.0, 1));
         let after = size_lines(&doc, id);
         assert!((after[0].mm - 2000.0).abs() < 1e-6, "{}", after[0].mm);
         assert_eq!(after[0].from, [0.0; 3]);
@@ -797,11 +834,36 @@ mod tests {
     }
 
     #[test]
+    fn a_polyline_of_many_segments_has_a_row_for_each_and_the_pointer_picks_one() {
+        let mut doc = Document::default();
+        let points: Vec<Point> = (0..31).map(|i| [i as f64 * 1000.0, 0.0, 0.0]).collect();
+        let id = doc.add(curva_kernel::Curve::polyline(points, false).unwrap());
+        let lines = size_lines(&doc, id);
+        assert_eq!(lines.len(), 30);
+        assert_eq!(lines[29].name, "Segment 30");
+        assert!(lines[29].set.apply(&mut doc, id, 2000.0, 1));
+        let after = size_lines(&doc, id);
+        assert!((after[29].mm - 2000.0).abs() < 1e-6, "{}", after[29].mm);
+        let ends: Vec<Option<(egui::Pos2, egui::Pos2)>> = (0..30)
+            .map(|i| {
+                let x = i as f32 * 10.0;
+                Some((egui::pos2(x, 0.0), egui::pos2(x + 10.0, 0.0)))
+            })
+            .collect();
+        let segments: Vec<usize> = (0..30).collect();
+        assert_eq!(
+            nearest_segment(&segments, &ends, Some(egui::pos2(124.0, 5.0))),
+            Some(12)
+        );
+        assert_eq!(nearest_segment(&segments, &ends, None), None);
+    }
+
+    #[test]
     fn a_column_has_width_depth_and_height_and_a_typed_height_sets_it() {
         let mut doc = Document::default();
         let id = column(&mut doc);
         let lines = size_lines(&doc, id);
-        let names: Vec<&str> = lines.iter().map(|l| l.name).collect();
+        let names: Vec<&str> = lines.iter().map(|l| l.name.as_str()).collect();
         assert_eq!(names, ["Width", "Depth", "Height"]);
         let set = lines[2].set;
         assert!(set(&mut doc, id, 2500.0, 1));
