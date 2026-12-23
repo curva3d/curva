@@ -431,6 +431,69 @@ impl Recipe {
         matches!(maker, BOX | SPHERE | CYLINDER | CONE | TORUS | TUBE)
     }
 
+    /// The sizes this record keeps, one per row in Properties, as (label key, value). Values are in
+    /// the document's unit. Empty for records that are not primitives with sizes.
+    #[must_use]
+    pub fn sizes(&self) -> Vec<(&'static str, f64)> {
+        match self.maker() {
+            BOX => self
+                .options_as::<BoxFrame>()
+                .map(|f| {
+                    vec![
+                        ("ui.properties.size.width", f.size[0]),
+                        ("ui.properties.size.depth", f.size[1]),
+                        ("ui.properties.size.height", f.size[2]),
+                    ]
+                })
+                .unwrap_or_default(),
+            SPHERE => self
+                .options_as::<SphereFrame>()
+                .map(|f| vec![("ui.properties.size.radius", f.radius)])
+                .unwrap_or_default(),
+            CYLINDER => self
+                .options_as::<CylinderFrame>()
+                .map(|f| {
+                    vec![
+                        ("ui.properties.size.radius", f.radius),
+                        ("ui.properties.size.height", f.length),
+                    ]
+                })
+                .unwrap_or_default(),
+            _ => Vec::new(),
+        }
+    }
+
+    /// The record with its size at `row` set to `value`, or `None` when the value is refused:
+    /// zero or less, or no such size.
+    #[must_use]
+    pub fn with_size(&self, row: usize, value: f64) -> Option<Self> {
+        if !value.is_finite() || value <= 1e-9 {
+            return None;
+        }
+        match self.maker() {
+            BOX => {
+                let mut frame: BoxFrame = self.options_as()?;
+                *frame.size.get_mut(row)? = value;
+                Some(Self::primitive_box(&frame))
+            }
+            SPHERE if row == 0 => {
+                let mut frame: SphereFrame = self.options_as()?;
+                frame.radius = value;
+                Some(Self::primitive_sphere(&frame))
+            }
+            CYLINDER => {
+                let mut frame: CylinderFrame = self.options_as()?;
+                match row {
+                    0 => frame.radius = value,
+                    1 => frame.length = value,
+                    _ => return None,
+                }
+                Some(Self::primitive_cylinder(&frame))
+            }
+            _ => None,
+        }
+    }
+
     /// Whether this record is one of the primitives, whose frame it keeps.
     #[must_use]
     pub fn is_primitive_record(&self) -> bool {
@@ -593,6 +656,42 @@ impl crate::Document {
         true
     }
 
+    /// The sizes the primitive `id` remembers, as Properties shows them (`None` without a record).
+    #[must_use]
+    pub fn primitive_sizes(&self, id: u64) -> Option<Vec<(&'static str, f64)>> {
+        self.recipe_of(id)
+            .filter(Recipe::is_primitive_record)
+            .map(|r| r.sizes())
+    }
+
+    /// Sets size `row` of each primitive in `ids` to `value`, as one undo step. Nothing changes
+    /// when the value is refused (zero, or no such size for one of them): the returned key says
+    /// why, for the message to show.
+    pub fn set_primitive_size(
+        &mut self,
+        ids: &[u64],
+        row: usize,
+        value: f64,
+    ) -> Result<(), &'static str> {
+        let mut changes = Vec::new();
+        for &id in ids {
+            let Some(recipe) = self.recipe_of(id).filter(Recipe::is_primitive_record) else {
+                continue;
+            };
+            let changed = recipe.with_size(row, value).ok_or("error.size_refused")?;
+            changes.push((id, changed));
+        }
+        if changes.is_empty() {
+            return Ok(());
+        }
+        let before = self.state().clone();
+        for (id, recipe) in changes {
+            self.set_primitive_record(id, recipe);
+        }
+        self.record_change(before);
+        Ok(())
+    }
+
     /// Gives each copy of a primitive the record its original has, changed the way the copy is.
     pub(crate) fn copy_primitive_records(
         &mut self,
@@ -724,5 +823,137 @@ mod tests {
             .expect("uniform");
         assert_eq!((scaled.radius, scaled.length), (3.0, 15.0));
         assert!(cylinder.body().is_some());
+    }
+}
+
+#[cfg(test)]
+mod document_tests {
+    use super::*;
+    use crate::{Document, Recipe, Shape};
+
+    fn boxed(doc: &mut Document, frame: &BoxFrame) -> u64 {
+        doc.set_recording_history(true);
+        let body = frame.body().expect("a real box");
+        let id = doc.add_shape(Shape::Body(body));
+        doc.record_recipe(id, Recipe::primitive_box(frame));
+        id
+    }
+
+    fn bounds_of(shape: &Shape) -> (Point, Point) {
+        shape.bounds().expect("bounds")
+    }
+
+    fn frame(x: f64) -> BoxFrame {
+        BoxFrame::new(
+            [x, 0.0, 0.0],
+            [1.0, 0.0, 0.0],
+            [0.0, 1.0, 0.0],
+            [2.0, 3.0, 4.0],
+        )
+    }
+
+    #[test]
+    fn a_move_keeps_the_record_and_it_remakes_the_moved_box() {
+        let mut doc = Document::default();
+        let id = boxed(&mut doc, &frame(0.0));
+        doc.translate(&[id], [1000.0, 0.0, 0.0]);
+        let recipe = doc
+            .recipe_of(id)
+            .expect("the box keeps its record after a move");
+        let remade = recipe.remade_shape().expect("a box record makes its box");
+        assert_eq!(bounds_of(&remade), bounds_of(&doc.state().objects[0].shape));
+        assert_eq!(bounds_of(&remade).0[0], 1000.0);
+    }
+
+    #[test]
+    fn a_turn_and_a_uniform_scale_keep_the_record() {
+        let mut doc = Document::default();
+        let id = boxed(&mut doc, &frame(0.0));
+        doc.transform(&[id], &Similarity::rotation([0.0; 3], [0.0, 0.0, 1.0], 0.5));
+        doc.transform(&[id], &Similarity::scaling([0.0; 3], 2.0));
+        let recipe = doc
+            .recipe_of(id)
+            .expect("a turn and a uniform scale keep the record");
+        let remade = recipe.remade_shape().expect("remade");
+        assert_eq!(bounds_of(&remade), bounds_of(&doc.state().objects[0].shape));
+    }
+
+    #[test]
+    fn a_fillet_or_other_replacement_ends_the_record() {
+        let mut doc = Document::default();
+        let id = boxed(&mut doc, &frame(0.0));
+        doc.replace(
+            id,
+            curva_kernel::Curve::line([0.0; 3], [1.0, 0.0, 0.0]).unwrap(),
+        );
+        assert!(doc.recipe_of(id).is_none());
+    }
+
+    #[test]
+    fn a_size_row_changes_every_selected_box_as_one_undo_step() {
+        let mut doc = Document::default();
+        let a = boxed(&mut doc, &frame(0.0));
+        let b = boxed(&mut doc, &frame(9.0));
+        assert_eq!(
+            doc.primitive_sizes(a).expect("rows")[2],
+            ("ui.properties.size.height", 4.0)
+        );
+        doc.set_primitive_size(&[a, b], 2, 10.0).expect("a height");
+        assert_eq!(doc.primitive_sizes(b).expect("rows")[2].1, 10.0);
+        assert!(doc.undo(), "the change is one undo step");
+        assert_eq!(doc.primitive_sizes(a).expect("rows")[2].1, 4.0);
+        assert_eq!(doc.primitive_sizes(b).expect("rows")[2].1, 4.0);
+    }
+
+    #[test]
+    fn a_refused_size_changes_nothing() {
+        let mut doc = Document::default();
+        let a = boxed(&mut doc, &frame(0.0));
+        assert_eq!(
+            doc.set_primitive_size(&[a], 0, 0.0),
+            Err("error.size_refused")
+        );
+        assert_eq!(
+            doc.set_primitive_size(&[a], 0, f64::NAN),
+            Err("error.size_refused")
+        );
+        assert_eq!(doc.primitive_sizes(a).expect("rows")[0].1, 2.0);
+    }
+
+    #[test]
+    fn a_sphere_and_a_cylinder_have_their_own_rows() {
+        let mut doc = Document::default();
+        doc.set_recording_history(true);
+        let sphere = SphereFrame {
+            centre: [0.0; 3],
+            radius: 2.0,
+        };
+        let id = doc.add_shape(Shape::Body(sphere.body().unwrap()));
+        doc.record_recipe(id, Recipe::primitive_sphere(&sphere));
+        assert_eq!(
+            doc.primitive_sizes(id).expect("rows"),
+            vec![("ui.properties.size.radius", 2.0)]
+        );
+        doc.set_primitive_size(&[id], 0, 5.0).expect("radius");
+        assert_eq!(doc.primitive_sizes(id).expect("rows")[0].1, 5.0);
+        let cylinder = CylinderFrame::new(
+            [0.0; 3],
+            [1.0, 0.0, 0.0],
+            [0.0, 1.0, 0.0],
+            [0.0, 0.0, 1.0],
+            1.0,
+            5.0,
+            true,
+        );
+        let id = doc.add_shape(Shape::Body(cylinder.body().unwrap()));
+        doc.record_recipe(id, Recipe::primitive_cylinder(&cylinder));
+        doc.set_primitive_size(&[id], 1, 8.0).expect("height");
+        let (low, high) = doc.state().object(id).unwrap().shape.bounds().unwrap();
+        assert!((high[2] - low[2] - 8.0).abs() < 1e-6);
+        assert_eq!(
+            doc.set_primitive_size(&[id], 2, 1.0),
+            Err("error.size_refused"),
+            "a cylinder has two sizes"
+        );
     }
 }

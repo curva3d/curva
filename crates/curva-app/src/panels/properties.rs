@@ -440,7 +440,35 @@ impl Curva {
                 self.body_properties(ui, id);
             }
         }
+        self.primitive_size_rows(ui, id);
         self.made_from_property(ui, id);
+    }
+
+    /// One row per size of a primitive that remembers its frame (box, sphere, cylinder), in the
+    /// document's unit. A change goes to every selected primitive as one undo step; a refused value
+    /// (zero, or none) changes nothing, and the command line says why.
+    fn primitive_size_rows(&mut self, ui: &mut egui::Ui, id: u64) {
+        let Some(sizes) = self.doc.primitive_sizes(id) else {
+            return;
+        };
+        let selection = self.doc.selection();
+        for (row, (key, value)) in sizes.into_iter().enumerate() {
+            let mut shown = value;
+            let changed = ui
+                .horizontal(|ui| {
+                    ui.label(self.text.render(&Message::new(key)));
+                    ui.add(egui::DragValue::new(&mut shown).speed(0.5))
+                        .changed()
+                })
+                .inner;
+            if let Some(refused) = (changed && shown != value)
+                .then(|| self.doc.set_primitive_size(&selection, row, shown).err())
+                .flatten()
+            {
+                let line = self.text.render(&Message::new(refused));
+                self.processor.note(line);
+            }
+        }
     }
 
     /// The row "Made from" for an object that remembers how it was made: a button for each curve
