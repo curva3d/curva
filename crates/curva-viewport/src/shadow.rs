@@ -17,6 +17,14 @@ fn key(p: [f64; 2]) -> Key {
     [(p[0] + 0.0).to_bits(), (p[1] + 0.0).to_bits()]
 }
 
+/// The direction the light travels for a sun at `compass` degrees clockwise from north (north is +y,
+/// east +x) and `height` degrees above the horizon. Its z is negative for any sun above the horizon.
+#[must_use]
+pub fn sun_travel(compass: f64, height: f64) -> Point {
+    let (c, h) = (compass.to_radians(), height.to_radians());
+    [-h.cos() * c.sin(), -h.cos() * c.cos(), -h.sin()]
+}
+
 /// The outline of the union of rings: every edge that two rings traverse in opposite directions
 /// cancels, since the shared edge of two lit triangles lies inside the shadow. What is left is the
 /// boundary, as closed loops. Each ring must be counter-clockwise, as `shadow_rings` makes them.
@@ -317,5 +325,22 @@ mod tests {
         assert_eq!(loops.len(), 1, "{loops:?}");
         let area: f64 = loops.iter().map(|l| signed_twice_area(l) / 2.0).sum();
         assert!((area - 1.2).abs() < 1e-9, "{area}");
+    }
+
+    /// A sun overhead travels straight down; a sun in the east (compass 90) travels west, and one in the
+    /// north (compass 0) travels south. Each is unit length.
+    #[test]
+    fn the_sun_travels_away_from_where_it_is() {
+        let overhead = sun_travel(0.0, 90.0);
+        assert!(overhead[0].abs() < 1e-9 && overhead[1].abs() < 1e-9);
+        assert!((overhead[2] + 1.0).abs() < 1e-9);
+        let east = sun_travel(90.0, 45.0);
+        assert!(east[0] < 0.0 && east[2] < 0.0, "{east:?}");
+        let north = sun_travel(0.0, 45.0);
+        assert!(north[1] < 0.0 && north[2] < 0.0, "{north:?}");
+        for travel in [overhead, east, north] {
+            let length = (travel[0].powi(2) + travel[1].powi(2) + travel[2].powi(2)).sqrt();
+            assert!((length - 1.0).abs() < 1e-9);
+        }
     }
 }
