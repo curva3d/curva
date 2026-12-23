@@ -14,6 +14,8 @@ pub(crate) const RAILING_ROW_PARAMETERS: [&str; 2] = ["height", "post_size"];
 const DEFAULT_HEIGHT_MM: f64 = 1000.0;
 /// The post width a railing has when it keeps none of its own, in millimetres.
 const DEFAULT_POST_MM: f64 = 50.0;
+/// The baluster distance shown when a railing keeps none of its own, in millimetres.
+const DEFAULT_BALUSTER_MM: f64 = 120.0;
 
 /// A railing's sizes as its rows show them, in millimetres.
 pub(crate) struct RailingSize {
@@ -61,6 +63,30 @@ pub(crate) fn railing_size(railing: &OpoObject) -> Option<RailingSize> {
 fn is_a_railing(doc: &Document, id: u64) -> bool {
     doc.opo_object(id)
         .is_some_and(|r| r.opo_type == RAILING_TYPE)
+}
+
+/// The key a balusters' distance is kept under: their centre-to-centre spacing, or their clear gap.
+pub(crate) fn baluster_key(spacing: bool) -> &'static str {
+    if spacing {
+        "baluster_spacing"
+    } else {
+        "clear_gap"
+    }
+}
+
+/// Sets how a railing's balusters are spaced: centre to centre (`spacing`) or from the clear gap.
+/// False when it is not a railing.
+pub(crate) fn set_baluster_mode(doc: &mut Document, id: u64, spacing: bool) -> bool {
+    if !is_a_railing(doc, id) {
+        return false;
+    }
+    doc.edit_opo(id, |railing| {
+        let mode = if spacing { "spacing" } else { "from_gap" };
+        railing
+            .values
+            .insert("baluster_mode".to_owned(), json!(mode));
+    });
+    true
 }
 
 /// Sets a railing's yes or no setting, such as load-bearing. False when it is not a railing.
@@ -218,6 +244,43 @@ fn is_railing(doc: &Document, id: u64) -> bool {
 impl crate::Curva {
     /// A railing's infill rows: the glass fixing for a glass infill, and the wire distance for a
     /// mesh. The wires themselves are worked out by the object, so they have no row.
+    /// The balusters' spacing choice and its distance. A railing that keeps none shows 120 mm.
+    fn baluster_rows(&mut self, ui: &mut eframe::egui::Ui, id: u64, railing: &OpoObject) {
+        use eframe::egui;
+        let spacing =
+            railing.values.get("baluster_mode").and_then(Value::as_str) == Some("spacing");
+        let key = baluster_key(spacing);
+        let mut distance = railing
+            .values
+            .get(key)
+            .and_then(Value::as_f64)
+            .map_or(DEFAULT_BALUSTER_MM, |m| m * 1000.0);
+        let mut chosen = spacing;
+        ui.horizontal(|ui| {
+            ui.label("Balusters");
+            if ui.selectable_label(!chosen, "From the clear gap").clicked() {
+                chosen = false;
+            }
+            if ui.selectable_label(chosen, "Centre to centre").clicked() {
+                chosen = true;
+            }
+        });
+        let changed = ui
+            .add(
+                egui::DragValue::new(&mut distance)
+                    .speed(1.0)
+                    .range(1.0..=f64::MAX)
+                    .suffix(" mm"),
+            )
+            .changed();
+        if chosen != spacing {
+            set_baluster_mode(&mut self.doc, id, chosen);
+        }
+        if changed {
+            set_railing_size(&mut self.doc, id, baluster_key(chosen), distance);
+        }
+    }
+
     pub(crate) fn infill_rows(&mut self, ui: &mut eframe::egui::Ui, id: u64, railing: &OpoObject) {
         use eframe::egui;
         let infill = railing
@@ -225,6 +288,9 @@ impl crate::Curva {
             .get("infill")
             .and_then(Value::as_str)
             .unwrap_or("");
+        if infill == "balusters" {
+            self.baluster_rows(ui, id, railing);
+        }
         if infill == "glass" {
             let base_channel = railing
                 .values
@@ -348,5 +414,38 @@ mod load_bearing_tests {
             true
         );
         assert!(!set_railing_flag(&mut doc, id + 99, "load_bearing", true));
+    }
+}
+
+#[cfg(test)]
+mod baluster_tests {
+    use super::*;
+
+    #[test]
+    fn balusters_are_spaced_centre_to_centre_or_from_the_clear_gap_and_each_keeps_its_own_distance()
+    {
+        assert_eq!(baluster_key(true), "baluster_spacing");
+        assert_eq!(baluster_key(false), "clear_gap");
+        let mut doc = Document::default();
+        let id = doc.add_opo(OpoObject::new(RAILING_TYPE).with_input(
+            curva_document::opo::PATH,
+            vec![[0.0, 0.0, 1.0], [3.0, 0.0, 1.0]],
+        ));
+        assert!(set_baluster_mode(&mut doc, id, true));
+        assert_eq!(
+            doc.opo_object(id).expect("a railing").values["baluster_mode"],
+            "spacing"
+        );
+        assert!(set_railing_size(&mut doc, id, baluster_key(true), 150.0));
+        assert!(set_railing_size(&mut doc, id, baluster_key(false), 40.0));
+        let values = &doc.opo_object(id).expect("a railing").values;
+        assert_eq!(values["baluster_spacing"].as_f64(), Some(0.15));
+        assert_eq!(values["clear_gap"].as_f64(), Some(0.04));
+        assert!(set_baluster_mode(&mut doc, id, false));
+        assert_eq!(
+            doc.opo_object(id).expect("a railing").values["baluster_mode"],
+            "from_gap"
+        );
+        assert!(!set_baluster_mode(&mut doc, id + 9, true));
     }
 }
