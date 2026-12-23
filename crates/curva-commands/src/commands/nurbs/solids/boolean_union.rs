@@ -4,7 +4,7 @@
 
 use crate::Message;
 use crate::commands::bodies_of;
-use crate::recipe::{Context, Derived, Made, OptionDef, Recipe, StepDef, Value};
+use crate::recipe::{Background, Context, Derived, Made, OptionDef, Recipe, StepDef, Value};
 use curva_document::Shape;
 use curva_kernel::{Body, Combine, KernelError};
 
@@ -71,6 +71,13 @@ impl Recipe for BooleanUnion {
                 .bodies()
                 .at_least(2),
         ]
+    }
+
+    /// The boolean runs on its own thread against a copy of the model (see [`Background`]).
+    fn background(&self, _cx: &Context<'_>) -> Option<Background> {
+        Some(Box::new(
+            |cx: &Context<'_>, _stopping: &dyn Fn() -> bool| BooleanUnion.make(cx),
+        ))
     }
 
     fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
@@ -199,5 +206,42 @@ mod live_tests {
         run(&mut doc, &["breakboolean"]);
         assert_eq!(doc.state().objects.len(), 1);
         assert!(doc.state().objects[0].live.is_none());
+    }
+}
+
+#[cfg(test)]
+mod background_tests {
+    use crate::Processor;
+    use curva_document::Document;
+    use curva_kernel::Body;
+
+    #[test]
+    fn a_background_union_is_one_undo_step_and_escape_leaves_the_model() {
+        let mut doc = Document::default();
+        doc.set_formats(curva_formats::all());
+        let a = doc.add_body(Body::cuboid([0.0; 3], [2.0, 2.0, 2.0]).unwrap());
+        let b = doc.add_body(Body::cuboid([1.0, 0.0, 0.0], [2.0, 2.0, 2.0]).unwrap());
+        doc.select(&[a, b]);
+        let before = doc.state().clone();
+        let mut processor = Processor::default();
+        processor.use_file_dialogs(true);
+        processor.submit(&mut doc, "booleanunion");
+        assert!(processor.working().is_some(), "the union is running");
+        assert_eq!(doc.state(), &before, "nothing is put in while it runs");
+        processor.cancel(&mut doc);
+        assert_eq!(doc.state(), &before, "Escape leaves the model as it was");
+
+        let mut doc = Document::default();
+        doc.set_formats(curva_formats::all());
+        let a = doc.add_body(Body::cuboid([0.0; 3], [2.0, 2.0, 2.0]).unwrap());
+        let b = doc.add_body(Body::cuboid([1.0, 0.0, 0.0], [2.0, 2.0, 2.0]).unwrap());
+        doc.select(&[a, b]);
+        let mut processor = Processor::default();
+        processor.use_file_dialogs(true);
+        processor.submit(&mut doc, "booleanunion");
+        while processor.poll(&mut doc) {}
+        assert_eq!(doc.state().objects.iter().filter(|o| !o.hidden).count(), 1);
+        processor.submit(&mut doc, "undo");
+        assert_eq!(doc.state().objects.iter().filter(|o| !o.hidden).count(), 2);
     }
 }

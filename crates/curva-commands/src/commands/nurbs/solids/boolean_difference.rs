@@ -5,7 +5,7 @@
 use crate::Message;
 use crate::commands::bodies_of;
 use crate::commands::nurbs::solids::boolean_union::{DELETE_INPUT, failed};
-use crate::recipe::{Context, Derived, Made, OptionDef, Recipe, StepDef, Value};
+use crate::recipe::{Background, Context, Derived, Made, OptionDef, Recipe, StepDef, Value};
 use curva_document::Shape;
 use curva_kernel::Combine;
 
@@ -32,6 +32,13 @@ impl Recipe for BooleanDifference {
             );
         }
         steps
+    }
+
+    /// The boolean runs on its own thread against a copy of the model (see [`Background`]).
+    fn background(&self, _cx: &Context<'_>) -> Option<Background> {
+        Some(Box::new(
+            |cx: &Context<'_>, _stopping: &dyn Fn() -> bool| BooleanDifference.make(cx),
+        ))
     }
 
     fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
