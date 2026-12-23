@@ -2012,3 +2012,5 @@ ui.style.above_below = Above and below
 ui.style.above = Above the cut
 ui.style.above_colour = Above colour
 ui.style.below = Below the cut
+prompt.openingfromcurves.curves = Pick closed curves in a slab to make its openings.
+done.openingfromcurves = {0} opening(s) made; {1} curve(s) skipped: {2}
