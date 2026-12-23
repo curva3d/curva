@@ -6,9 +6,10 @@
 use crate::Document;
 use crate::Shape;
 use crate::annotation::{Column, TextAlign};
-use crate::spaces::m_text;
+
 use curva_kernel::font_bytes;
 use serde_json::{Map, Value};
+use std::collections::HashMap;
 
 /// The user text key a schedule keeps its name under: `doors` or `windows`. A table without it is
 /// a summary.
@@ -41,17 +42,17 @@ pub const OPENING_FIELDS: [Field; 7] = [
     },
     Field {
         key: "width",
-        title: "Width",
+        title: "Width (mm)",
         align: TextAlign::Right,
     },
     Field {
         key: "height",
-        title: "Height",
+        title: "Height (mm)",
         align: TextAlign::Right,
     },
     Field {
         key: "sill",
-        title: "Sill",
+        title: "Sill (mm)",
         align: TextAlign::Right,
     },
     Field {
@@ -98,12 +99,13 @@ pub fn types_of(kinds: &str) -> Vec<String> {
         .collect()
 }
 
-/// The first of a value's names that holds a number, in metres, as its text: `0.90 m`.
-fn metres_of(values: &Map<String, Value>, names: &[&str]) -> String {
+/// The first of a value's names that holds a number, in millimetres, as its text with no
+/// decimals: a value kept in metres reads `900`.
+fn millimetres_of(values: &Map<String, Value>, names: &[&str]) -> String {
     names
         .iter()
         .find_map(|name| values.get(*name).and_then(Value::as_f64))
-        .map_or_else(String::new, m_text)
+        .map_or_else(String::new, |metres| format!("{:.0}", metres * 1000.0))
 }
 
 /// One cell of a schedule's row: an object's value for a column.
@@ -121,36 +123,88 @@ fn cell(
             .and_then(Value::as_str)
             .unwrap_or_default()
             .to_owned(),
-        "width" => metres_of(values, &["nominal_width", "width"]),
-        "height" => metres_of(values, &["nominal_height", "height"]),
-        "sill" => metres_of(values, &["sill_height"]),
+        "width" => millimetres_of(values, &["nominal_width", "width"]),
+        "height" => millimetres_of(values, &["nominal_height", "height"]),
+        "sill" => millimetres_of(values, &["sill_height"]),
         "level" => level
             .and_then(|id| doc.state().levels.get(id))
             .map_or_else(String::new, |found| found.name.clone()),
-        "count" => "1".to_owned(),
         _ => String::new(),
     }
 }
 
-/// The rows of a schedule: one per object of its types, with the cells of its chosen columns.
+/// The objects that one schedule row stands for: the first object's cells, every object's tag,
+/// and how many objects it is.
+struct Group {
+    cells: Vec<String>,
+    tags: Vec<String>,
+    count: usize,
+}
+
+/// The rows of a schedule. Objects that are the same in every shown column except Tag and Count
+/// become one row: its tags listed `D1, D2`, its count how many there are. Rows are ordered by
+/// level when a Level column is shown, and otherwise as the model holds them.
 #[must_use]
 pub fn rows(doc: &Document, types: &[String], fields: &[&Field]) -> Vec<Vec<String>> {
-    doc.state()
-        .objects
-        .iter()
-        .filter_map(|object| match &object.shape {
-            Shape::Opo(opo) if types.iter().any(|kind| *kind == opo.opo_type) => {
-                let level = opo.level.as_ref().map(|on| on.id);
-                Some(
-                    fields
-                        .iter()
-                        .map(|field| cell(doc, &object.name, &opo.values, level, field.key))
-                        .collect(),
-                )
+    let mut groups: Vec<Group> = Vec::new();
+    let mut index: HashMap<Vec<String>, usize> = HashMap::new();
+    for object in &doc.state().objects {
+        let Shape::Opo(opo) = &object.shape else {
+            continue;
+        };
+        if !types.iter().any(|kind| *kind == opo.opo_type) {
+            continue;
+        }
+        let level = opo.level.as_ref().map(|on| on.id);
+        let cells: Vec<String> = fields
+            .iter()
+            .map(|field| cell(doc, &object.name, &opo.values, level, field.key))
+            .collect();
+        let key: Vec<String> = fields
+            .iter()
+            .zip(&cells)
+            .filter(|(field, _)| field.key != "tag" && field.key != "count")
+            .map(|(_, cell)| cell.clone())
+            .collect();
+        match index.get(&key) {
+            Some(&at) => {
+                groups[at].tags.push(object.name.clone());
+                groups[at].count += 1;
             }
-            _ => None,
+            None => {
+                index.insert(key, groups.len());
+                groups.push(Group {
+                    cells,
+                    tags: vec![object.name.clone()],
+                    count: 1,
+                });
+            }
+        }
+    }
+    let mut rows: Vec<Vec<String>> = groups
+        .into_iter()
+        .map(|group| {
+            fields
+                .iter()
+                .zip(group.cells)
+                .map(|(field, cell)| match field.key {
+                    "tag" => group
+                        .tags
+                        .iter()
+                        .filter(|tag| !tag.is_empty())
+                        .cloned()
+                        .collect::<Vec<_>>()
+                        .join(", "),
+                    "count" => group.count.to_string(),
+                    _ => cell,
+                })
+                .collect()
         })
-        .collect()
+        .collect();
+    if let Some(at) = fields.iter().position(|field| field.key == "level") {
+        rows.sort_by(|a, b| a[at].cmp(&b[at]));
+    }
+    rows
 }
 
 /// The text of a schedule: its heading when `heading` is set, then one line for each row.

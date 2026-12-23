@@ -282,21 +282,18 @@ mod schedule_tests {
     }
 
     #[test]
-    fn a_door_schedule_lists_each_door_on_its_own_row_with_its_columns() {
+    fn a_door_schedule_joins_doors_of_one_size_into_one_row_with_a_count() {
         let mut doc = Document::default();
         run(&mut doc, &["door", "1500,0"]);
         run(&mut doc, &["door", "6000,2000"]);
         run(&mut doc, &["Table", "Doors", "20000,0"]);
         let lines = table_lines(&doc);
-        assert_eq!(lines.len(), 3, "a heading and two doors: {lines:?}");
-        assert_eq!(lines[0], "Tag\tWidth\tHeight\tCount");
-        for row in &lines[1..] {
-            assert!(
-                row.contains(" m\t"),
-                "a width and a height in metres: {row}"
-            );
-            assert!(row.ends_with("\t1"), "each door counts once: {row}");
-        }
+        assert_eq!(lines.len(), 2, "a heading and one row for both doors: {lines:?}");
+        assert_eq!(lines[0], "Tag\tWidth (mm)\tHeight (mm)\tCount");
+        let cells: Vec<&str> = lines[1].split('\t').collect();
+        assert_eq!(cells.len(), 4, "{lines:?}");
+        assert_eq!(cells[3], "2", "both doors counted: {lines:?}");
+        assert!(cells[1].chars().all(|c| c.is_ascii_digit()), "a width in millimetres: {lines:?}");
     }
 
     #[test]
