@@ -39,6 +39,12 @@ pub(super) fn architecture(pen: &Pen<'_>, key: &str) -> bool {
             pen.line((14.0, 8.0), (14.0, 14.0));
             pen.line_in((8.0, 11.0), (14.0, 11.0), pen.accent());
         }
+        "curtainpanel" => {
+            // One glazed panel of a curtain wall in plan: its frame, and the glass between the two
+            // mullions accented.
+            pen.path(&[(2.0, 8.0), (20.0, 8.0), (20.0, 14.0), (2.0, 14.0)], true);
+            pen.line_in((5.0, 11.0), (17.0, 11.0), pen.accent());
+        }
         "window" => {
             // A window in plan: the wall on each side, the frame across and the glass line.
             pen.path(&[(2.0, 8.0), (5.0, 8.0), (5.0, 14.0), (2.0, 14.0)], true);
