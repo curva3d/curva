@@ -6,9 +6,9 @@ use crate::convert::MM;
 use curva_document::levels::{Levels, OnLevel};
 use serde_json::{Map, Value};
 
-/// The values a wall is built from: its own, with its height replaced when it reaches the level
-/// above and there is one. `base` is its path's height in millimetres, `unit_mm` the model's
-/// unit. A wall whose base is at or above that level keeps its own height.
+/// The values a wall is built from. Its top follows the level above when it reaches it, and its
+/// bottom the level below when it reaches that; otherwise each keeps its own. `base` is its path's
+/// height in millimetres, `unit_mm` the model's unit. The offsets and heights are stored in metres.
 #[must_use]
 pub fn values_on_level(
     levels: &Levels,
@@ -18,17 +18,34 @@ pub fn values_on_level(
     base: f64,
 ) -> Map<String, Value> {
     let mut built = values.clone();
-    let Some(above) = level
-        .filter(|level| level.reaches_above)
-        .and_then(|level| levels.above(level.id))
-    else {
+    let Some(level) = level else {
         return built;
     };
+    let above = level
+        .reaches_above
+        .then(|| levels.above(level.id))
+        .flatten();
+    let below = level
+        .reaches_below
+        .then(|| levels.below(level.id))
+        .flatten();
+    if above.is_none() && below.is_none() {
+        return built;
+    }
     // The offsets are stored in metres.
     let offset = |name: &str| values.get(name).and_then(Value::as_f64).unwrap_or(0.0) * MM;
-    let height = above.elevation * unit_mm + offset("top_offset") - base - offset("base_offset");
+    let own_base = base + offset("base_offset");
+    let bottom = below.map_or(own_base, |below| {
+        below.elevation * unit_mm + offset("bottom_offset")
+    });
+    let top = match above {
+        Some(above) => above.elevation * unit_mm + offset("top_offset"),
+        None => own_base + offset("unconnected_height"),
+    };
+    let height = top - bottom;
     if height >= 1.0 {
         built.insert("top_mode".into(), "unconnected".into());
+        built.insert("base_offset".into(), ((bottom - base) / MM).into());
         built.insert("unconnected_height".into(), (height / MM).into());
     }
     built

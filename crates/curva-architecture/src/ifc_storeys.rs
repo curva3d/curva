@@ -115,6 +115,7 @@ mod tests {
         wall.level = level.map(|id| OnLevel {
             id,
             reaches_above: true,
+            reaches_below: false,
         });
         wall
     }

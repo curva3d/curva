@@ -467,6 +467,13 @@ impl<R: Recipe> RecipeCommand<R> {
                         o.inputs.insert(curva_document::opo::PATH.to_owned(), path);
                     });
                 }
+                Edit::WallReachDown(wall, reaches) => {
+                    doc.edit_opo(wall, |o| {
+                        if let Some(level) = o.level.as_mut() {
+                            level.reaches_below = reaches;
+                        }
+                    });
+                }
                 Edit::WallReach(wall, reaches) => {
                     doc.edit_opo(wall, |o| {
                         if let Some(level) = o.level.as_mut() {

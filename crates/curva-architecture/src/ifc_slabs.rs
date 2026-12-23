@@ -125,6 +125,7 @@ mod tests {
         slab.level = Some(OnLevel {
             id: first,
             reaches_above: false,
+            reaches_below: false,
         });
         doc.add_opo(slab);
         let export = export(&doc, "2026-12-15T00:00:00").expect("exports");

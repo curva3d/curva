@@ -158,6 +158,8 @@ pub enum Edit {
     WallPath(u64, Vec<curva_kernel::Point>),
     /// Sets whether a wall's top follows the level above (ExtendUp and Unextend); the wall rebuilds.
     WallReach(u64, bool),
+    /// Sets whether a wall's bottom follows the level below (ExtendDown and Unextend); the wall rebuilds.
+    WallReachDown(u64, bool),
 }
 
 /// A new object made from an existing one, such as an offset.

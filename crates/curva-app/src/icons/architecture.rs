@@ -76,6 +76,13 @@ pub(super) fn architecture(pen: &Pen<'_>, key: &str) -> bool {
             pen.line_in((6.0, 4.0), (14.0, 4.0), pen.accent());
             pen.line_in((10.0, 2.0), (10.0, 6.0), pen.accent());
         }
+        "extenddown" => {
+            // A wall reaching down from its top to the level below, the new bottom marked with an arrow.
+            pen.path(&[(6.0, 4.0), (6.0, 16.0)], false);
+            pen.path(&[(14.0, 4.0), (14.0, 16.0)], false);
+            pen.line_in((6.0, 20.0), (14.0, 20.0), pen.stroke());
+            pen.line_in((10.0, 18.0), (10.0, 22.0), pen.stroke());
+        }
         "unextend" => {
             // A wall cut back: its top lowered, the cut marked.
             pen.path(&[(6.0, 20.0), (6.0, 6.0)], false);

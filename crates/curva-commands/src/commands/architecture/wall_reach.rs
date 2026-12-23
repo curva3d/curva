@@ -51,6 +51,30 @@ impl Recipe for ExtendUp {
     }
 }
 
+/// Makes a wall's bottom follow the level below, as ExtendUp makes its top follow the level above.
+#[derive(Default)]
+pub struct ExtendDown;
+
+impl Recipe for ExtendDown {
+    const NAME: &'static str = "extenddown";
+    const OPTIONS: &'static [crate::recipe::OptionDef] = &[];
+
+    fn steps(&self, _cx: &Context<'_>) -> Vec<StepDef> {
+        vec![StepDef::objects("prompt.wallreach.walls").at_least(1)]
+    }
+
+    fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
+        let walls = walls_on_a_level(cx)?;
+        Ok(Made {
+            edits: walls
+                .into_iter()
+                .map(|wall| Edit::WallReachDown(wall, true))
+                .collect(),
+            ..Made::default()
+        })
+    }
+}
+
 /// Gives a wall its own height again, when its top followed the level above.
 #[derive(Default)]
 pub struct Unextend;
@@ -68,7 +92,12 @@ impl Recipe for Unextend {
         Ok(Made {
             edits: walls
                 .into_iter()
-                .map(|wall| Edit::WallReach(wall, false))
+                .flat_map(|wall| {
+                    [
+                        Edit::WallReach(wall, false),
+                        Edit::WallReachDown(wall, false),
+                    ]
+                })
                 .collect(),
             ..Made::default()
         })
@@ -129,6 +158,41 @@ mod tests {
         processor.submit(&mut doc, "");
         assert!(
             (volume(&doc) - wall_of(2600.0)).abs() < 5e5,
+            "{}",
+            volume(&doc)
+        );
+    }
+
+    #[test]
+    fn extend_down_reaches_the_level_below_and_unextend_gives_the_own_height_back() {
+        let mut doc = Document::default();
+        doc.add_level("Ground floor", 0.0).unwrap();
+        let first = doc.add_level("First floor", 2600.0).unwrap();
+        doc.set_current_level(first);
+        crate::commands::run(&mut doc, &["wall", "0,0", "5000,0", ""]);
+        let wall = doc
+            .state()
+            .objects
+            .iter()
+            .map(|o| o.id)
+            .find(|&id| doc.opo_object(id).is_some_and(|o| o.opo_type == WALL_TYPE))
+            .expect("the wall");
+        // Its own height is 3000 mm from 2600: the top is at 5600, and its bottom is the level below.
+        let mut processor = crate::Processor::default();
+        processor.submit(&mut doc, "extenddown");
+        doc.select(&[wall]);
+        processor.submit(&mut doc, "");
+        assert!(
+            (volume(&doc) - wall_of(5600.0)).abs() < 5e5,
+            "{}",
+            volume(&doc)
+        );
+        let mut processor = crate::Processor::default();
+        processor.submit(&mut doc, "unextend");
+        doc.select(&[wall]);
+        processor.submit(&mut doc, "");
+        assert!(
+            (volume(&doc) - wall_of(3000.0)).abs() < 5e5,
             "{}",
             volume(&doc)
         );

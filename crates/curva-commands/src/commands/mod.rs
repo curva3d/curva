@@ -390,6 +390,7 @@ mod tests {
         "WallFromCurves",
         "WallSetPath",
         "ExtendUp",
+        "ExtendDown",
         "Unextend",
         "ApplyMesh",
         "DupMeshEdge",

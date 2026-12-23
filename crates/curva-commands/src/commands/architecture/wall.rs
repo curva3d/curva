@@ -288,6 +288,7 @@ pub(super) fn walls_made(cx: &Context<'_>, runs: Vec<Vec<Point>>) -> Result<Made
     let on_level = level.map(|level| OnLevel {
         id: level.id,
         reaches_above: cx.toggle(TO_ABOVE),
+        reaches_below: false,
     });
     let message = Some(Message::with(key, vec![pieces.to_string()]));
     let failed = |e: &dyn std::fmt::Display| Message::with("error.geometry", vec![e.to_string()]);

@@ -119,6 +119,7 @@ impl Recipe for Slab {
             slab.level = level.map(|level| OnLevel {
                 id: level.id,
                 reaches_above: false,
+                reaches_below: false,
             });
             add.push(Shape::Opo(slab));
         }

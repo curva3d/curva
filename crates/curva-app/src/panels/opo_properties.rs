@@ -330,6 +330,7 @@ mod tests {
         wall.level = Some(OnLevel {
             id: ground,
             reaches_above: true,
+            reaches_below: false,
         });
         // With no level above, the wall's own height counts.
         assert!(!set_by_level(
@@ -345,6 +346,7 @@ mod tests {
         wall.level = Some(OnLevel {
             id: ground,
             reaches_above: false,
+            reaches_below: false,
         });
         assert!(!set_by_level(levels, &wall, "unconnected_height"));
     }

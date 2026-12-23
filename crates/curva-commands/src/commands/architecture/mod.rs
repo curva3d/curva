@@ -15,7 +15,7 @@ pub(crate) use levels::Levels;
 pub(crate) use slab::Slab;
 pub(crate) use wall::Wall;
 pub(crate) use wall_path::WallSetPath;
-pub(crate) use wall_reach::{ExtendUp, Unextend};
+pub(crate) use wall_reach::{ExtendDown, ExtendUp, Unextend};
 pub(crate) use wall_shapes::{WallFromCurves, WallRectangle};
 pub(crate) use window::Window;
 
@@ -27,6 +27,7 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     recipe!("WallSetPath", [], true, WallSetPath),
     recipe!("WallFromCurves", [], true, WallFromCurves),
     recipe!("ExtendUp", [], true, ExtendUp),
+    recipe!("ExtendDown", [], true, ExtendDown),
     recipe!("Unextend", [], true, Unextend),
     recipe!("Door", [], true, Door),
     recipe!("Slab", [], true, Slab),

@@ -27,6 +27,9 @@ pub struct OnLevel {
     pub id: u64,
     /// Whether its top follows the next level up, rather than the wall's own height.
     pub reaches_above: bool,
+    /// Whether its bottom follows the next level down, rather than its own.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub reaches_below: bool,
 }
 
 /// The model's levels and the one new walls are drawn on.
@@ -85,6 +88,16 @@ impl Levels {
             .iter()
             .filter(|level| level.elevation > from)
             .min_by(|a, b| a.elevation.total_cmp(&b.elevation))
+    }
+
+    /// The next level lower than this one: where a wall on it reaches down to.
+    #[must_use]
+    pub fn below(&self, id: u64) -> Option<&Level> {
+        let from = self.get(id)?.elevation;
+        self.list
+            .iter()
+            .filter(|level| level.elevation < from)
+            .max_by(|a, b| a.elevation.total_cmp(&b.elevation))
     }
 
     /// The level new walls are drawn on.
@@ -237,6 +250,7 @@ impl Document {
             wall.level = Some(OnLevel {
                 id: level,
                 reaches_above: was.is_some_and(|l| l.reaches_above),
+                reaches_below: was.is_some_and(|l| l.reaches_below),
             });
         });
         true
