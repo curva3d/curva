@@ -62,6 +62,8 @@ pub mod units;
 pub use shape::Shape;
 mod file_error;
 mod save_problem;
+pub mod spaces;
+pub mod template;
 mod unsaved;
 mod views;
 pub use views::{SavedCPlane, SavedView, views_for_viewports};
@@ -74,7 +76,11 @@ pub use history::{
 mod groups;
 mod linetype;
 mod object;
+mod outline_join;
+pub mod room_spaces;
+pub mod rooms;
 mod state;
+pub mod wall_faces;
 pub use groups::numbered_group_name;
 pub use layers::*;
 pub use linetype::*;
@@ -150,6 +156,10 @@ pub struct Document {
     remembered_text: std::collections::BTreeMap<String, String>,
     /// The objects the last recorded change made or altered, for `SelLast`. Not saved.
     last_changed: Vec<u64>,
+    /// For each room space: the walls on its level as they were when its outline was last found,
+    /// so that the outline is found again only when they change. Not saved, so the first refresh
+    /// after opening finds every room again.
+    room_signatures: std::collections::BTreeMap<u64, u64>,
     /// The selection before it was last replaced, for `SelPrev`. Not saved.
     previous_selection: Vec<u64>,
     /// Views saved under a name. Saved in the file, but not part of undo.
@@ -513,17 +523,27 @@ impl Document {
 
     /// Adds turned, mirrored or resized copies of objects and returns the new ids.
     pub fn copy_transformed(&mut self, ids: &[u64], change: &Similarity) -> Vec<u64> {
-        self.copy_with(ids, |shape| shape.mapped(change))
+        self.copy_with(ids, |shape| shape.mapped(change), |p| change.point(p))
     }
 
     /// Adds moved copies of objects and returns the new ids.
     pub fn copy(&mut self, ids: &[u64], by: Point) -> Vec<u64> {
-        self.copy_with(ids, |shape| shape.translated(by))
+        self.copy_with(
+            ids,
+            |shape| shape.translated(by),
+            |p| [p[0] + by[0], p[1] + by[1], p[2] + by[2]],
+        )
     }
 
-    /// Adds copies of objects, changed by `change`, and gives loft copies their memory (#loft
-    /// memory). Returns the new ids.
-    fn copy_with(&mut self, ids: &[u64], change: impl Fn(&Shape) -> Shape) -> Vec<u64> {
+    /// Adds copies of objects, changed by `change` (and their points by `move_point`), and gives
+    /// loft copies their memory (#loft memory) and a copied room space its own outline (#spaces).
+    /// Returns the new ids.
+    fn copy_with(
+        &mut self,
+        ids: &[u64],
+        change: impl Fn(&Shape) -> Shape,
+        move_point: impl Fn(Point) -> Point,
+    ) -> Vec<u64> {
         let ids = id_set(ids);
         let copies: Vec<(u64, Shape, u64)> = self
             .state
@@ -539,6 +559,7 @@ impl Document {
             .collect();
         self.copy_memory(&originals, &new, &change);
         self.copy_details(&originals, &new);
+        self.remap_spaces(&originals, &new, &change, &move_point);
         new
     }
 
