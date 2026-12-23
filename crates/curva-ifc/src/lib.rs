@@ -1099,7 +1099,7 @@ mod window_panel_tests {
         opening.window = Some(Window {
             name: "Window 1".into(),
             panels: 2,
-            operation: Some("SLIDINGHORIZONTAL"),
+            operations: vec![Some("SLIDINGHORIZONTAL"); 2],
         });
         let text = reference_view(&building);
         assert_eq!(

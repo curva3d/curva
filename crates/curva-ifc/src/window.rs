@@ -14,9 +14,9 @@ pub struct Window {
     pub name: String,
     /// How many panels it has side by side.
     pub panels: u8,
-    /// How each panel opens (`IfcWindowPanelOperationEnum`), when its kind says; `None` writes
-    /// `NOTDEFINED`.
-    pub operation: Option<&'static str>,
+    /// How each panel opens (`IfcWindowPanelOperationEnum`), panel by panel from the left; a panel
+    /// with none writes `NOTDEFINED`.
+    pub operations: Vec<Option<&'static str>>,
 }
 
 impl Window {
@@ -116,7 +116,14 @@ fn panel_properties(w: &mut Writer, ids: &mut Ids, window: &Window, index: u8) -
             Arg::Nil,
             Arg::Text(format!("Panel {}", index + 1)),
             Arg::Nil,
-            Arg::Enum(window.operation.unwrap_or("NOTDEFINED")),
+            Arg::Enum(
+                window
+                    .operations
+                    .get(index as usize)
+                    .copied()
+                    .flatten()
+                    .unwrap_or("NOTDEFINED"),
+            ),
             Arg::Enum(window.position(index)),
             Arg::Nil,
             Arg::Nil,
