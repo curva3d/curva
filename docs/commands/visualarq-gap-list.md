@@ -35,6 +35,9 @@ Items 10 to 14 belong to other threads (openings, editing, columns and beams, ra
    inside and outside). Missing: corners by style (mitre or butt, with a sort order), per-layer wrapping at ends
    and openings, `WallExtend` (waits for #1480), `WallFromSolid`, `WallSetCustomSolid`, name, description, tag
    and load-bearing settings. Default height to confirm against the test notes.
+   **Waiting for OPO:** corners by style and per-layer wrapping (opo-format/library#275, open); `WallFromSolid` and
+   `WallSetCustomSolid` (a body input on IfcWall; the request is drafted at `docs/opo-requests/wall-from-solid.md` on
+   `check/wall-from-solid`, not filed, waiting for the owner). **Waiting for a PR:** `WallExtend` (#1480).
 
 6. **Door (main).** Open. One type only. Matching a door's size to another door is on `check/match-architecture`,
    refused where it would not fit its wall. Missing: swing and sliding styles, frame, stop, leaves, handles, glass
@@ -49,6 +52,8 @@ Items 10 to 14 belong to other threads (openings, editing, columns and beams, ra
    unstable). True curved edges are not started. `check/slab-curved-boundary` (96-side sampling) will not go in.
    Missing: a rectangle, three points, a curve outline, a flat surface, a slab style, layers, and flat, plumb or square
    edges. Add and subtract are in PR #1370 (open, draft); thickness and alignment in PR #1348 (open).
+   **Waiting for OPO:** flat, plumb or square edges (opo-format/library#599, open; #145 closed for sloped slabs).
+   Curved edges: no OPO issue found yet for a curved slab boundary, so this needs a check before any work.
 
 9. **Stairs.** Not on main. PR #1354 (straight, L-shaped and walkline stairs) was closed without merging on
    22 December 2026. Open PRs: #1443 (a number of steps, 15 at first) and #1489 (a stair's plan from above).
