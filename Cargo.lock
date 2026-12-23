@@ -2014,6 +2014,7 @@ dependencies = [
  "solidcore-convert",
  "solidcore-ops",
  "solidcore-record",
+ "solidcore-step",
  "solidcore-step-export",
  "solidcore-tess",
 ]
@@ -5465,6 +5466,17 @@ dependencies = [
  "serde",
  "serde_json",
  "thiserror 2.0.21",
+]
+
+[[package]]
+name = "solidcore-step"
+version = "0.1.0"
+source = "git+https://github.com/tangency-labs/solidcore?rev=57878b9ec56520992ed18f8b11cb78b419226acc#57878b9ec56520992ed18f8b11cb78b419226acc"
+dependencies = [
+ "solidcore",
+ "solidcore-convert",
+ "solidcore-ops",
+ "solidcore-record",
 ]
 
 [[package]]
