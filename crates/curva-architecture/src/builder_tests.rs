@@ -1196,3 +1196,41 @@ fn a_cut_shows_each_opening_as_it_is_cut_or_missed() {
         "the door's holes are gone"
     );
 }
+
+#[test]
+fn a_cut_through_a_high_window_gaps_every_layer_the_window_is_missed_by_the_stored_cut() {
+    // A window with its sill at 2000 is missed by the stored cut (1200), so the stored fill is
+    // whole; the cut at 2300 goes through it, so each layer must show its gap.
+    let mut doc = Document::default();
+    doc.set_unit(Unit::Millimetres, false);
+    doc.set_opo_builder(Some(rebuild));
+    let mut wall = OpoObject::new(WALL_TYPE).with_input(PATH, ALONG_X.to_vec());
+    wall.values = WallSettings::default().values();
+    let wall = doc.add_opo(wall);
+    let mut window = OpoObject::new(crate::windows::WINDOW_TYPE).hosted(Host::new(0, 2500.0));
+    window
+        .values
+        .insert("sill_height".into(), serde_json::json!(2.0));
+    window
+        .values
+        .insert("height".into(), serde_json::json!(0.6));
+    window.values.insert("width".into(), serde_json::json!(1.2));
+    doc.add_opo(window);
+    doc.refresh_history();
+    let stored = plan_of(&doc, wall).hatches;
+    let made = super::hatches_for_cut(&doc, 2300.0).unwrap();
+    assert_eq!(made.len(), 1, "the window's wall");
+    let (id, hatches) = &made[0];
+    assert_eq!(*id, wall);
+    assert_eq!(hatches.len(), stored.len(), "each layer is kept");
+    for (cut, stored_layer) in hatches.iter().zip(&stored) {
+        assert_eq!(cut.layer, stored_layer.layer);
+        assert!(
+            cut.loops.len() > stored_layer.loops.len(),
+            "layer {} gaps where the window is: {} loops against {}",
+            cut.layer,
+            cut.loops.len(),
+            stored_layer.loops.len()
+        );
+    }
+}

@@ -119,7 +119,7 @@ pub fn rebuild(doc: &Document, stale: &[u64]) -> Vec<Rebuilt> {
         .into_iter()
         // A group that cannot be built keeps its old copies; the user is told, once.
         .filter_map(
-            |group| match rebuild_group(doc, &group, unit, None, &[], &[]) {
+            |group| match rebuild_group(doc, &group, unit, None, &[], &[], &[]) {
                 Ok(made) => Some(made),
                 Err(error) => {
                     failed.push((group, error.to_string()));
@@ -218,7 +218,7 @@ pub fn door_preview(
     .next()
     .unwrap_or_else(|| vec![wall]);
     let mut shapes = Vec::new();
-    for made in rebuild_group(doc, &group, unit, Some((door, size)), &[], &[])? {
+    for made in rebuild_group(doc, &group, unit, Some((door, size)), &[], &[], &[])? {
         let placed = made.object == NEW_DOOR;
         let a_wall = made.placement.is_some();
         for shape in made.shapes.into_iter().flatten() {
@@ -255,8 +255,10 @@ fn rebuild_group(
     new_door: Option<(Host, DoorSize)>,
     moved: &[(u64, Vec<Point>)],
     skip: &[u64],
+    lowered: &[u64],
 ) -> Result<Vec<Rebuilt>, WallError> {
-    let (runs, doors, hosted, starts) = group_inputs(doc, walls, unit, new_door, moved, skip)?;
+    let (runs, doors, hosted, starts) =
+        group_inputs(doc, walls, unit, new_door, moved, skip, lowered)?;
     let built = build_runs(&runs, &doors, Detail::Medium)?;
     let to_model = scaled(1.0 / unit, 0.0);
     let mut out = Vec::new();
@@ -466,6 +468,7 @@ fn group_inputs(
     new_door: Option<(Host, DoorSize)>,
     moved: &[(u64, Vec<Point>)],
     skip: &[u64],
+    lowered: &[u64],
 ) -> Result<GroupInputs, WallError> {
     let mut runs = Vec::new();
     let mut doors = Vec::new();
@@ -486,7 +489,16 @@ fn group_inputs(
                 return None;
             }
             let object = doc.opo_object(door).filter(|o| is_opening(&o.opo_type))?;
-            let size = DoorSize::of(&object.opo_type, &object.values);
+            // An opening the copy lowers takes a sill that puts the cut through it: the gap in the
+            // plan depends only on its place and width, so the fill comes out as the cut shows it.
+            let mut values = object.values.clone();
+            if lowered.contains(&door) {
+                values.insert(
+                    "sill_height".to_owned(),
+                    serde_json::json!(LOWERED_SILL_METRES),
+                );
+            }
+            let size = DoorSize::of(&object.opo_type, &values);
             Some((door, object.host?, size))
         });
         let new = new_door
@@ -536,6 +548,10 @@ fn moved_or_stored(
 /// The cut height the walls' stored plan is built at. An opening is in the stored fill when the
 /// cut passes through it (the stored fill has its gap) and out of it when the cut misses it.
 const STORED_CUT_MM: f64 = 1200.0;
+
+/// The sill, in metres, a lowered opening takes in the copy: low enough that the stored cut passes
+/// through it, and a window of any usual height stays in reach of it.
+const LOWERED_SILL_METRES: f64 = STORED_CUT_MM / 1000.0 - 0.3;
 
 /// The openings of the document that a cut misses, as (wall, opening): a door or window is missed
 /// when the cut is below its sill or above its head.
@@ -606,10 +622,17 @@ pub fn hatches_for_cut(doc: &Document, cut: f64) -> Result<Vec<(u64, Vec<PlanHat
         return Ok(Vec::new());
     }
     let skip: Vec<u64> = at_cut.iter().map(|(_, door)| *door).collect();
+    // Openings the view cuts and the stored fill misses: lowered in the copy, so the cut goes
+    // through them.
+    let lowered: Vec<u64> = stored
+        .iter()
+        .map(|(_, door)| *door)
+        .filter(|door| !is_missed_at_cut(*door))
+        .collect();
     let all = joins::walls(doc);
     let mut out = Vec::new();
     for group in joins::groups(&all, &changed, &[], TOUCHING / unit) {
-        for made in rebuild_group(doc, &group, unit, None, &[], &skip)? {
+        for made in rebuild_group(doc, &group, unit, None, &[], &skip, &lowered)? {
             if changed.contains(&made.object) {
                 let hatches = made.plan.map(|plan| plan.hatches).unwrap_or_default();
                 out.push((made.object, hatches));
@@ -629,7 +652,7 @@ pub fn preview_moved(
     moved: &[(u64, Vec<Point>)],
 ) -> Vec<curva_kernel::Body> {
     let unit = doc.state().unit.millimetres();
-    rebuild_group(doc, walls, unit, None, moved, &[])
+    rebuild_group(doc, walls, unit, None, moved, &[], &[])
         .map(|rebuilt| {
             rebuilt
                 .into_iter()
