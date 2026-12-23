@@ -36,9 +36,7 @@ use crate::wall_types::{WallLayer, total_thickness};
 use std::collections::BTreeMap;
 use std::fmt;
 
-mod members;
 mod records;
-pub use members::{change_style, copied_styles, paste_style, refresh_members, rename_style};
 #[cfg(test)]
 mod values_tests;
 
@@ -49,14 +47,6 @@ pub enum Kind {
     Wall,
     /// A slab. Holds layers.
     Slab,
-    /// A roof. Holds layers.
-    Roof,
-    /// A column. Holds sizes.
-    Column,
-    /// A beam. Holds sizes.
-    Beam,
-    /// An opening (a hole with an optional frame). Holds sizes.
-    Opening,
     /// A door. Holds sizes.
     Door,
     /// A window. Holds sizes.
@@ -67,7 +57,7 @@ impl Kind {
     /// True when a style of this kind holds layers, and false when it holds named sizes.
     #[must_use]
     pub fn holds_layers(self) -> bool {
-        matches!(self, Kind::Wall | Kind::Slab | Kind::Roof)
+        matches!(self, Kind::Wall | Kind::Slab)
     }
 }
 
@@ -718,6 +708,3 @@ fn check_content(kind: Kind, name: &str, content: &Content) -> Result<(), Error>
     }
 }
 
-#[cfg(test)]
-#[path = "style_tests.rs"]
-mod tests;

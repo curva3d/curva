@@ -10,10 +10,6 @@ impl Kind {
         match self {
             Kind::Wall => "wall",
             Kind::Slab => "slab",
-            Kind::Roof => "roof",
-            Kind::Column => "column",
-            Kind::Beam => "beam",
-            Kind::Opening => "opening",
             Kind::Door => "door",
             Kind::Window => "window",
         }
@@ -25,10 +21,6 @@ impl Kind {
         Some(match name {
             "wall" => Kind::Wall,
             "slab" => Kind::Slab,
-            "roof" => Kind::Roof,
-            "column" => Kind::Column,
-            "beam" => Kind::Beam,
-            "opening" => Kind::Opening,
             "door" => Kind::Door,
             "window" => Kind::Window,
             _ => return None,

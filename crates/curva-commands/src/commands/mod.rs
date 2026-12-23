@@ -1272,8 +1272,7 @@ mod tests {
                 "CopyLayout",
                 "ClippingPlane",
                 "CPlane",
-                "Curve",
-                "Column"
+                "Curve"
             ]
         );
         assert_eq!(
@@ -1290,8 +1289,7 @@ mod tests {
                 "CollapseMeshFacesByArea",
                 "CollapseMeshFacesByAspectRatio",
                 "CollapseMeshFacesByEdgeLength",
-                "CopyLayout",
-                "Column"
+                "CopyLayout"
             ]
         );
     }

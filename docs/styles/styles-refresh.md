@@ -1,53 +1,37 @@
-# Styles: where pull request #1529 stands on today's main
+# Styles: what fits on today's main
 
-For Lourenço. Written on `check/styles-refresh`, which is not the pull request. Nothing here is compiled or run.
+For Lourenço. On `check/styles-refresh`, which is not the pull request. Nothing here is compiled or run.
 
 ## What styles do for a person
 
-A style is a named set of attributes that objects take: layer, visibility, material, colour, line type and its scale, print colour and print width, section style (fill and hatch behind a cut), and for spaces a hatch, and for text an annotation style, font and height. A part of a building has its own style too (a wall's layer, a door's frame, a railing's rail). Changing a style changes every object that takes it, and a typed width or depth stays as typed when the style changes. The attributes follow VisualARQ's public help, as `docs/commands/visualarq-tests/behaviour/31-style-attributes.md` records.
+A style is a named set of attributes that objects take. For a wall, slab or roof it is the build-up of layers. For a door or window it is a list of named sizes. A part of a building can have a style too. Changing a style changes every object that uses it, and a typed width or depth stays as typed when the style changes. The attributes follow VisualARQ's public help, as `docs/commands/visualarq-tests/behaviour/31-style-attributes.md` records.
 
-## What the pull request carries
+## The end state on this branch
 
-Against main, #1529 (`check/styles-main-2`) has 8 commits of its own and 23 files changed. Two things are in it that are not on main yet:
+The branch adds to today's main, and removes nothing. Against `origin/main` it is 11 files and 1,454 added lines:
 
-- The style module itself: `curva-document/src/object_styles.rs` and `document_styles.rs`, and the style code in `curva-architecture/src/style*`.
-- The members code: `curva-architecture/src/members.rs`, and the Column and Beam commands. Main has no members module. Members are on other branches (the `pr-columns-beams` chain) that have not landed.
+- `curva-document`: the object style store (`object_styles.rs`) and its document methods (`document_styles.rs`), the style reference on an object (`opo.rs`), and the style list in the saved state (`state.rs`). Their declarations are in `lib.rs`, beside main's.
+- `curva-architecture`: the style module (`style.rs`, `style/records.rs`, `style/values_tests.rs`), and the wall-layer types it uses (`wall_types.rs`).
 
-So the pull request is not styles alone. It depends on members, or members must land with it.
+It covers the kinds main has: walls and slabs (layers), doors and windows (sizes).
 
-## What the refresh did
+## What is left out of pull request #1529
 
-`origin/main` was merged into the pull request's head with conflicts resolved toward main (`git merge -X theirs`). Main has moved 30 commits since the shared base `9b585b45`, and 171 files differ in the merge.
+- **Members:** `members.rs`, `style/members.rs`, and the Column and Beam commands (`commands/architecture/member.rs`, and its registrations in `commands/mod.rs`, `architecture/mod.rs` and `order.rs`). Those go in with `check/pr-columns-beams`.
+- **Column and Beam icons** (`curva-app/src/icons/architecture.rs`) and their IFC assets, and their locale keys.
+- **The builder's member changes** (`curva-architecture/src/builder.rs`). They rebuild members, so they come with members.
+- **The style tests** (`style_tests.rs`, about 640 lines). Most of them use the column and beam kinds. They need rewriting for doors and walls before they can come back. Until then the style module has only the value tests and the records round trip, and nothing tests the style commands end to end.
+- **Roof and opening kinds.** Main has no roofs and no openings, so those kinds are dropped from the style module.
+- **Style commands.** #1529 adds no command of its own that is not about members, so there is none here.
 
-Two files conflict and were resolved toward main:
+## What is still not checked
 
-- `crates/curva-document/src/lib.rs`
-- `crates/curva-commands/src/commands/mod.rs`
+- Nothing has been compiled. The lane must build the branch and run the tests.
+- `object_styles.rs` has its own tests, which still use the names "column" and "beam" as plain data. They compile, but they are not about kinds main has. They can be renamed when the tests come back.
 
-## What no longer fits (not compiled)
+## Order
 
-- `curva-document/src/lib.rs`: the lines that declare `object_styles` and `document_styles`, and export `ObjectStyle`, `ObjectSize` and `ObjectLayer`, were dropped. Their files are still there but no longer compile into the crate.
-- `curva-commands/src/commands/mod.rs`: the Column and Beam registrations were dropped.
-- Files that use the dropped names (8): `curva-architecture/src/members.rs`, `style/members.rs`, `style/records.rs`, `style/values_tests.rs`, `style_tests.rs`, `curva-commands/src/commands/architecture/member.rs`, `curva-document/src/object_styles.rs`, and `curva-document/src/state.rs`.
-
-The fix for both conflicted files is a union, not main's side alone: keep main's declarations and add the style ones back. That is the next step, and it needs the lane to compile.
-
-## Order to land
-
-1. Decide whether members land first, or with #1529. #1529 needs them to compile.
-2. #1529 on its own, after the two files are merged by hand, compiled and tested.
-3. The chain `check/own-fields` then `check/style-fields`. style-fields is built on own-fields. Each has about 230 commits that main does not have, and about 41 files that main has also changed since the shared base.
-4. The chain `check/slab-notes` then `check/shared-settings`. shared-settings is built on slab-notes. They have 37 and 70 commits not on main, and 23 and 29 files that main has also changed.
-
-Chains 3 and 4 do not contain #1529's later commits. They start from `9b585b45`, the early styles commit, and do not include the 7 commits after it. So they cannot be merged on top of #1529 as they stand. They need rebasing onto the landed styles.
-
-## Out of date
-
-- All four follow-on branches start from a base 30 commits behind main, and carry members code that main does not have yet. Any part of them that touches members or roofs has to be rebased after those land, since members and roofs have been rebuilt on the members branches.
-- Nothing in the four follow-on branches is in #1529. Only its early commit `9b585b45` is.
-
-## What is left
-
-- Merge the union by hand in `curva-document/src/lib.rs` and `curva-commands/src/commands/mod.rs`, then compile and run the tests in the lane.
-- Decide whether members travel with #1529 or land first.
-- Rebase the own-fields, style-fields, slab-notes and shared-settings chains after #1529 lands, in the order above.
+1. Land this branch after the lane passes. It stands alone against main.
+2. Members on `check/pr-columns-beams`, after their own review.
+3. The style tests rewritten for doors and walls, on top of this.
+4. The follow-on chains (`own-fields` then `style-fields`, and `slab-notes` then `shared-settings`), rebased by hand after the above. Their state is in the earlier summary, and they are not touched by this branch.

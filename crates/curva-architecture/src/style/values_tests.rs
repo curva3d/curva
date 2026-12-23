@@ -9,7 +9,7 @@ fn railing_style() -> Styles {
     let mut styles = Styles::new();
     styles
         .create(
-            Kind::Beam,
+            Kind::Door,
             "Glass guard",
             Content::Sizes(vec![Size {
                 name: "Post".into(),
@@ -32,7 +32,7 @@ fn values_round_trip_through_the_records() {
     .into_iter()
     .collect();
     styles
-        .set_values(Kind::Beam, "Glass guard", values.clone())
+        .set_values(Kind::Door, "Glass guard", values.clone())
         .expect("set");
 
     let records = styles.to_records();
@@ -40,14 +40,14 @@ fn values_round_trip_through_the_records() {
     assert_eq!(stored["values"]["baluster_spacing"], json!(0.12));
 
     let back = Styles::from_records(&records).expect("read");
-    let style = back.get(Kind::Beam, "Glass guard").expect("the style");
+    let style = back.get(Kind::Door, "Glass guard").expect("the style");
     assert_eq!(style.values, values);
 }
 
 #[test]
 fn a_file_without_the_field_reads_with_none_and_writes_without_it() {
     let old = json!({
-        "kind": "beam",
+        "kind": "door",
         "name": "Glass guard",
         "sizes": [{"name": "Post", "width": 50.0, "height": 50.0}],
         "next_layer_id": 0
@@ -56,7 +56,7 @@ fn a_file_without_the_field_reads_with_none_and_writes_without_it() {
     assert!(record.values.is_empty());
 
     let styles = Styles::from_records(&[record]).expect("read");
-    let style = styles.get(Kind::Beam, "Glass guard").expect("the style");
+    let style = styles.get(Kind::Door, "Glass guard").expect("the style");
     assert!(style.values.is_empty());
 
     let written = serde_json::to_value(&styles.to_records()[0]).expect("json");

@@ -12,7 +12,6 @@
 use crate::doors::{DoorPlacement, DoorSize, PlacedDoor, is_opening};
 use crate::hatch_defs;
 use crate::joins::{self, Bounds};
-use crate::members;
 use crate::slabs::{self, SLAB_TYPE};
 use crate::walls::{Built, Detail, Run, WALL_TYPE, WallError, build_runs};
 use curva_document::blocks::PLACED_AS_IS;
@@ -68,15 +67,17 @@ fn new_failures_log(before: &[u64], failed: &[(Vec<u64>, String)]) -> Option<Str
     })
 }
 
-/// Sorts the objects out of date: the walls to join (a stale door puts its wall here), the
-/// slabs and the column and beam members to rebuild on their own.
-fn stale_kinds(
-    doc: &Document,
-    stale: &[u64],
-    walls: &mut BTreeSet<u64>,
-    floors: &mut Vec<u64>,
-    column_beams: &mut Vec<u64>,
-) {
+/// What the objects out of date, and the walls and doors they change, now look like. A wall that
+/// cannot be built, or one of a type the builder does not know, keeps its copy.
+#[must_use]
+pub fn rebuild(doc: &Document, stale: &[u64]) -> Vec<Rebuilt> {
+    // Nothing stale: no wall is failing any more, since a failing wall stays stale until it builds.
+    if stale.is_empty() {
+        FAILING.with(|failing| failing.borrow_mut().clear());
+        return Vec::new();
+    }
+    let mut walls = BTreeSet::new();
+    let mut floors = Vec::new();
     for &id in stale {
         let Some(object) = doc.opo_object(id) else {
             continue;
@@ -90,29 +91,9 @@ fn stale_kinds(
                 walls.insert(id);
             }
             None if object.opo_type == SLAB_TYPE => floors.push(id),
-            None if object.opo_type == members::COLUMN_TYPE
-                || object.opo_type == members::BEAM_TYPE =>
-            {
-                column_beams.push(id);
-            }
             None => {}
         }
     }
-}
-
-/// What the objects out of date, and the walls and doors they change, now look like. A wall that
-/// cannot be built, or one of a type the builder does not know, keeps its copy.
-#[must_use]
-pub fn rebuild(doc: &Document, stale: &[u64]) -> Vec<Rebuilt> {
-    // Nothing stale: no wall is failing any more, since a failing wall stays stale until it builds.
-    if stale.is_empty() {
-        FAILING.with(|failing| failing.borrow_mut().clear());
-        return Vec::new();
-    }
-    let mut walls = BTreeSet::new();
-    let mut floors = Vec::new();
-    let mut column_beams = Vec::new();
-    stale_kinds(doc, stale, &mut walls, &mut floors, &mut column_beams);
     // Where the walls stood before, so the walls they met there let go of their corners: their
     // built copies as built, where they stood (a moved wall's placement has moved already).
     let was: Vec<Bounds> = walls
@@ -147,7 +128,6 @@ pub fn rebuild(doc: &Document, stale: &[u64]) -> Vec<Rebuilt> {
         .flatten()
         .collect();
     slabs::rebuild_each(doc, &floors, unit, &mut out, &mut failed);
-    members::rebuild_each(doc, &column_beams, unit, &mut out, &mut failed);
     report(&failed);
     // A door's copy is made once: later doors of the same key, and doors whose copy the
     // document already keeps, take that one.

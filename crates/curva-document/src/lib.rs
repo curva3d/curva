@@ -36,6 +36,7 @@ pub mod object_styles;
 pub use blocks::{BlockDefinition, BlockEdit, Instance, PLACED_AS_IS, Placement};
 mod disk;
 pub use disk::DiskState;
+pub use object_styles::{ObjectLayer, ObjectSize, ObjectStyle};
 mod layers;
 mod live;
 mod migrate;
