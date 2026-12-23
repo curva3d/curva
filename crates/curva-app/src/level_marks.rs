@@ -7,6 +7,7 @@
 //! puts it back. Every change goes through `set_level_elevation`, as the panel's field does.
 
 use crate::dimension_edit::{Typing, typing_field};
+use crate::grip_drag::{self, Drag, GripSpot};
 use crate::*;
 
 /// The gap, in model units, between the marks' ends and the model: a twentieth of its width.
@@ -35,14 +36,30 @@ pub(crate) struct Mark {
     pub(crate) text: String,
 }
 
-/// A level being dragged or typed in, kept between frames in the egui context.
+/// A level being typed in, kept between frames in the egui context.
 #[derive(Clone, Debug, PartialEq)]
 struct LevelEdit {
     pane: usize,
     id: u64,
     height: f64,
-    dragging: bool,
     typing: Option<String>,
+}
+
+/// The drag of a level mark in progress, as the shared grip runner keeps it: the level's id is the
+/// drag's object, and its value is in millimetres.
+type LevelDrag = Option<Drag<()>>;
+
+fn slot_key() -> egui::Id {
+    egui::Id::new("curva-level-mark-drag")
+}
+
+fn slot_of(ctx: &egui::Context) -> LevelDrag {
+    ctx.data(|data| data.get_temp::<LevelDrag>(slot_key()))
+        .flatten()
+}
+
+fn set_slot(ctx: &egui::Context, slot: LevelDrag) {
+    ctx.data_mut(|data| data.insert_temp(slot_key(), slot));
 }
 
 fn edit_key() -> egui::Id {
@@ -109,6 +126,18 @@ fn distance_to(point: egui::Pos2, a: egui::Pos2, b: egui::Pos2) -> f32 {
         0.0
     };
     (a + ab * t - point).length()
+}
+
+/// The point of the segment `a` to `b` nearest `point`.
+fn closest_point(a: egui::Pos2, b: egui::Pos2, point: egui::Pos2) -> egui::Pos2 {
+    let ab = b - a;
+    let length_sq = ab.length_sq();
+    let t = if length_sq > 0.0 {
+        ((point - a).dot(ab) / length_sq).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    a + ab * t
 }
 
 /// The level whose mark is nearest the pointer, if it is within the tolerance.
@@ -212,10 +241,10 @@ impl Curva {
     ) {
         let ctx = ui.ctx().clone();
         let edit = edit_of(&ctx).filter(|edit| edit.pane == pane);
-        let preview = edit
-            .as_ref()
-            .filter(|edit| edit.dragging)
-            .map(|edit| (edit.id, edit.height));
+        let unit = self.doc.state().unit.millimetres();
+        let preview = slot_of(&ctx)
+            .filter(|drag| drag.pane == pane)
+            .map(|drag| (drag.object, drag.now / unit));
         let marks = self.level_marks_of(pane, preview);
         if marks.is_empty() {
             return;
@@ -285,13 +314,11 @@ impl Curva {
         if self.processor.is_running() {
             return false;
         }
-        if let Some(edit) = edit_of(&ctx) {
-            if edit.typing.is_some() {
-                return true;
-            }
-            if edit.dragging && edit.pane == pane {
-                return self.drag_level(&ctx, pane, response, size);
-            }
+        if edit_of(&ctx).is_some_and(|edit| edit.typing.is_some()) {
+            return true;
+        }
+        if slot_of(&ctx).is_some_and(|drag| drag.pane == pane) || response.drag_started() {
+            return self.drag_level(ui, pane, response, size);
         }
         let Some(at) = response.interact_pointer_pos() else {
             return false;
@@ -308,23 +335,11 @@ impl Curva {
             .levels
             .get(id)
             .map_or(0.0, |level| level.elevation);
-        if response.drag_started() {
-            let edit = LevelEdit {
-                pane,
-                id,
-                height,
-                dragging: true,
-                typing: None,
-            };
-            set_edit(&ctx, Some(edit));
-            return true;
-        }
         if response.double_clicked() {
             let edit = LevelEdit {
                 pane,
                 id,
                 height,
-                dragging: false,
                 typing: Some(format!("{height}")),
             };
             set_edit(&ctx, Some(edit));
@@ -337,55 +352,96 @@ impl Curva {
         false
     }
 
-    /// Follows a drag of a level mark: its height is the pointer's, snapped unless Alt is held. The
-    /// elevation is set once, when the drag ends, so the drag is one undo step; Escape drops it.
+    /// Follows a drag of a level mark through the shared grip runner: the height is the pointer's,
+    /// in millimetres, snapped to 100 mm unless Alt is held. Digits typed while it is held set the
+    /// height, Enter commits and Escape puts it back. The elevation is set once, when the drag ends,
+    /// so the drag is one undo step.
     fn drag_level(
         &mut self,
-        ctx: &egui::Context,
+        ui: &egui::Ui,
         pane: usize,
         response: &egui::Response,
         size: [f64; 2],
     ) -> bool {
-        let Some(mut edit) = edit_of(ctx) else {
-            return false;
+        let ctx = ui.ctx().clone();
+        let viewport = response.rect;
+        let Some(pointer) = response.interact_pointer_pos() else {
+            return true;
         };
-        let (escape, alt) =
-            ctx.input(|input| (input.key_pressed(egui::Key::Escape), input.modifiers.alt));
-        if escape {
-            set_edit(ctx, None);
-            return true;
-        }
-        if response.dragged() {
-            if let Some(height) = self.height_under(pane, response, size) {
-                let unit_mm = self.doc.state().unit.millimetres();
-                edit.height = snapped(height, STEP_MM / unit_mm, !alt);
-                set_edit(ctx, Some(edit));
+        let mut slot = slot_of(&ctx);
+        let id = match slot.as_ref() {
+            Some(drag) => drag.object,
+            None => {
+                let marks = self.level_marks_of(pane, None);
+                let camera = &self.panes[pane].camera;
+                let Some(id) =
+                    nearest(&marks, |p| screen_point(camera, viewport, p, size), pointer)
+                else {
+                    return false;
+                };
+                id
             }
+        };
+        let unit = self.doc.state().unit.millimetres();
+        let Some(mark) = self
+            .level_marks_of(pane, None)
+            .into_iter()
+            .find(|mark| mark.id == id)
+        else {
             return true;
-        }
-        if response.drag_stopped() {
-            set_edit(ctx, None);
+        };
+        let camera = &self.panes[pane].camera;
+        let (Some(a), Some(b), Some(origin), Some(up)) = (
+            screen_point(camera, viewport, mark.from, size),
+            screen_point(camera, viewport, mark.to, size),
+            screen_point(camera, viewport, [0.0; 3], size),
+            screen_point(camera, viewport, [0.0, 0.0, 1000.0 / unit], size),
+        ) else {
+            return true;
+        };
+        // The grip sits where the pointer meets the mark, and 1000 mm is the screen distance `up`.
+        let spot = GripSpot {
+            name: "level-mark",
+            pane,
+            object: id,
+            key: (),
+            drawn: closest_point(a, b, pointer),
+            per_metre: up - origin,
+            colour: theme::ACCENT,
+            signed: true,
+            handle: false,
+            label: true,
+        };
+        let value = self
+            .doc
+            .state()
+            .levels
+            .get(id)
+            .map_or(0.0, |level| level.elevation * unit);
+        let clamp = |mm: f64| mm;
+        let snap = |cursor: egui::Pos2| {
+            let fraction = height_at(cursor.y, origin.y, up.y).unwrap_or(0.0);
+            Some(snapped(fraction * 1000.0, STEP_MM, true))
+        };
+        let clamp: &dyn Fn(f64) -> f64 = &clamp;
+        let snap: &dyn Fn(egui::Pos2) -> Option<f64> = &snap;
+        let painter = ui.painter_at(viewport);
+        let committed =
+            grip_drag::run_grip(ui, &painter, &mut slot, &spot, value, clamp, Some(snap));
+        set_slot(&ctx, slot);
+        if let Some(mm) = committed {
+            let height = mm / unit;
             let changed = self
                 .doc
                 .state()
                 .levels
-                .get(edit.id)
-                .is_some_and(|level| level.elevation != edit.height);
+                .get(id)
+                .is_some_and(|level| level.elevation != height);
             if changed {
-                self.doc.set_level_elevation(edit.id, edit.height);
+                self.doc.set_level_elevation(id, height);
             }
         }
         true
-    }
-
-    /// The model height under the pointer in pane `pane`.
-    fn height_under(&self, pane: usize, response: &egui::Response, size: [f64; 2]) -> Option<f64> {
-        let pointer = response.interact_pointer_pos()?;
-        let camera = &self.panes[pane].camera;
-        let viewport = response.rect;
-        let y0 = screen_point(camera, viewport, [0.0; 3], size)?.y;
-        let y1 = screen_point(camera, viewport, [0.0, 0.0, 1.0], size)?.y;
-        height_at(pointer.y, y0, y1)
     }
 }
 
