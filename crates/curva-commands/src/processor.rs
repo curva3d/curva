@@ -616,7 +616,11 @@ impl Processor {
             active.selection_at_pick = doc.selection();
         }
         let step = active.command.step(doc, answer);
+        let refused = active.command.took_refusal();
         self.take_step(doc, step);
+        if refused {
+            self.say(&Message::new("error.pick_refused"));
+        }
     }
 
     /// The running command's long work, if it has some going on its own thread (#480).

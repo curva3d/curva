@@ -48,6 +48,7 @@ impl<R: Recipe> Command for RecipeCommand<R> {
         self.values.push(value);
         if !self.recipe.accepts(&self.context(doc, &self.values)) {
             self.values.pop();
+            self.refused = true;
             return self.ask(doc);
         }
         if let Err(message) = self.recipe.check(&self.context(doc, &self.values)) {
@@ -85,6 +86,10 @@ impl<R: Recipe> Command for RecipeCommand<R> {
 
     fn selection_on_cancel(&self) -> Option<Vec<u64>> {
         self.set_aside.clone()
+    }
+
+    fn took_refusal(&mut self) -> bool {
+        std::mem::take(&mut self.refused)
     }
 
     fn preview_replaces(&self, doc: &Document, live: &Live) -> Vec<u64> {

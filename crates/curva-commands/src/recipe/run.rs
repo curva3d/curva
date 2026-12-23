@@ -86,6 +86,8 @@ pub struct RecipeCommand<R: Recipe> {
     chose: Arc<AtomicBool>,
     /// The options for this run only flipped so far ([`OptionKind::ThisRun`]).
     flipped: Vec<&'static str>,
+    /// Whether the last answer was refused because the point cannot be used (see `took_refusal`).
+    refused: bool,
 }
 
 impl<R: Recipe> RecipeCommand<R> {
