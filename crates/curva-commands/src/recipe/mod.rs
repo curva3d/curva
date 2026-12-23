@@ -160,6 +160,8 @@ pub enum Edit {
     Purge(curva_document::PurgeWhat),
     /// Sets a wall's path, as WallSetPath does; the wall rebuilds from it.
     WallPath(u64, Vec<curva_kernel::Point>),
+    /// Writes user text onto objects just made, by their place in `add`: a tag's link to its object.
+    UserText(Vec<(usize, Vec<(String, String)>)>),
 }
 
 /// A new object made from an existing one, such as an offset.
