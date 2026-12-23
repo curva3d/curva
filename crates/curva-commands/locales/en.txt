@@ -2134,3 +2134,5 @@ prompt.roofedge.next = Pick the next point on the edge, or press Enter to finish
 error.roofedge.noroof = Pick at least one roof.
 error.roofedge.nopoint = Pick a point on the roof's edge.
 done.roofedge = Changed the roof's edge slope.
+prompt.column.cover = Pick the slab or roof that covers the column's top
+error.column.notslab = Pick a slab or a roof to cover the column's top.

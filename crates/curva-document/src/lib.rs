@@ -499,6 +499,7 @@ impl Document {
             .objects
             .retain(|object| !ids.contains(&object.id));
         self.selection.retain(|id| !ids.contains(id));
+        self.follow_covers();
     }
 
     /// Moves objects by a vector.
@@ -553,6 +554,7 @@ impl Document {
             .collect();
         self.copy_memory(&originals, &new, &change);
         self.copy_details(&originals, &new);
+        self.keep_covers(&originals, &new);
         new
     }
 
