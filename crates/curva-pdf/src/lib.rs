@@ -146,11 +146,9 @@ fn write_marks(surface: &mut Surface<'_>, marks: &[Mark], font: &Font, height: f
                 content,
                 origin,
                 direction,
-                letters,
+                size,
                 ..
-            } => write_text(
-                surface, font, content, *origin, *direction, *letters, height,
-            ),
+            } => write_text(surface, font, content, *origin, *direction, *size, height),
             Mark::Fill {
                 contours, colour, ..
             } => {
@@ -173,14 +171,14 @@ fn write_marks(surface: &mut Surface<'_>, marks: &[Mark], font: &Font, height: f
 
 /// Text in transparent letters over the outlines it has, so a reader can search and copy it and
 /// the drawing looks as before. The letters sit where the outlines do: `direction` is their
-/// along (page millimetres, y up) and `letters` the height of their capitals.
+/// along (page millimetres, y up) and `size` the font size.
 fn write_text(
     surface: &mut Surface<'_>,
     font: &Font,
     content: &str,
     origin: [f64; 2],
     direction: [f64; 2],
-    letters: f64,
+    size: f64,
     page_height: f64,
 ) {
     let [cx, cy] = [direction[0] as f32, direction[1] as f32];
@@ -194,8 +192,7 @@ fn write_text(
         opacity: NormalizedF32::ZERO,
         rule: FillRule::EvenOdd,
     }));
-    // In Inter the capitals are about 0.73 of the font size.
-    let size = (letters * POINTS_PER_MM / 0.73) as f32;
+    let size = (size * POINTS_PER_MM) as f32;
     surface.draw_text(
         Point::from_xy(0.0, 0.0),
         font.clone(),
@@ -304,7 +301,7 @@ mod tests {
             content: "AB".to_owned(),
             origin: [20.0, 20.0],
             direction: [1.0, 0.0],
-            letters: 5.0,
+            size: 7.0,
             source: None,
         });
         let with = write_pdf(&[page]).unwrap();

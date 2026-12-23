@@ -140,6 +140,21 @@ impl Tracer {
     }
 }
 
+/// How many millimetres of font size make one millimetre of capital height in the font `name`
+/// names (or Inter). Text set at this size has the capitals `text_outlines` draws.
+pub fn em_per_capital(name: Option<&str>) -> f64 {
+    use skrifa::instance::{LocationRef, Size};
+    use skrifa::{FontRef, MetadataProvider};
+    let font = font_bytes(name);
+    let Ok(face) = FontRef::new(&font) else {
+        return 1.0 / 0.7;
+    };
+    let metrics = face.metrics(Size::unscaled(), LocationRef::default());
+    let per_em = f64::from(metrics.units_per_em);
+    let capital = metrics.cap_height.map_or(per_em * 0.7, f64::from);
+    per_em / capital.max(1.0)
+}
+
 /// The outlines of `text` set in `font` with capital height about `height`, starting at `origin`
 /// along `x`, with `y` up the letters. Each glyph gives its closed contours; the outer ones and
 /// their holes come together, in order.

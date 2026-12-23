@@ -209,7 +209,7 @@ fn text_marks(
             content: content.to_owned(),
             origin: at,
             direction: [dx / length, dy / length],
-            letters: text.height * length,
+            size: text.height * length * curva_kernel::em_per_capital(text.font.as_deref()),
             source,
         });
     }

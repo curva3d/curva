@@ -41,8 +41,8 @@ pub enum Mark {
         origin: [f64; 2],
         /// The direction its letters run, a unit vector in page millimetres.
         direction: [f64; 2],
-        /// The height of its capitals, in page millimetres.
-        letters: f64,
+        /// The font size, in page millimetres from one em of the font.
+        size: f64,
         /// The object it came from, if any.
         source: Option<u64>,
     },
