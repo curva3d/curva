@@ -1,6 +1,6 @@
-//! The project's details in Settings, General: its name and number, which the title blocks read,
-//! and its author and subject, kept for the properties of an exported PDF. They are the document
-//! texts `Project`, `ProjectNumber`, `Author` and `Subject`, kept in the model's file.
+//! The project's details in Settings, General: its name, which the standard title block shows, its
+//! number, and its author and subject. They are the document texts `Project`, `ProjectNumber`,
+//! `Author` and `Subject`, kept in the model's file.
 
 use super::Say;
 use crate::*;
