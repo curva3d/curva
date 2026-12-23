@@ -49,7 +49,7 @@ impl Curva {
         });
         ui.horizontal(|ui| {
             ui.label(area_label);
-            ui.label(format!("{:.2} m²", width * height));
+            ui.label(format!("{:.2} m\u{b2}", width * height));
         });
         if let Some(i) = chosen.filter(|i| Some(*i) != matched) {
             let picked = list[i].clone();
