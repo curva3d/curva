@@ -675,6 +675,18 @@ impl Processor {
         }
     }
 
+    /// Ends the command with its note and nothing put in: the model stays as it is, with no undo
+    /// step, as the work may have been out of date.
+    fn drop_command(&mut self, doc: &mut Document, message: &Message) {
+        if let Some(active) = self.active.take() {
+            if let Some(selection) = active.command.selection_on_cancel() {
+                doc.select(&selection);
+            }
+            let_go_of_picks(doc, &active);
+        }
+        self.say(message);
+    }
+
     /// What the command does with its next `step`.
     fn take_step(&mut self, doc: &mut Document, step: Step) {
         let Some(active) = self.active.as_mut() else {
@@ -739,6 +751,7 @@ impl Processor {
                 self.active = None;
                 self.view_requests.push_back(request);
             }
+            Step::Dropped(message) => self.drop_command(doc, &message),
             Step::Failed(message) => {
                 if let Some(active) = self.active.take() {
                     if active.def.records_undo {
