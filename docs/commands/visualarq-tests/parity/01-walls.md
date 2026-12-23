@@ -207,6 +207,8 @@ Window `WallStyles`. Tests: `StyleTests.TheWindowMakesRenamesChangesAndDeletesSt
 - Points of a curved path — **waits on OPO** (opo 70), as there are no curved walls
 - Arrow to unextend, at the middle of the top of an extended wall — **missing in the app** (checked: no code for unextend in `crates/curva-app/src`). Curva Lite test:  (`ReachTests.TheArrowOfAnExtendedWallLetsGoOfIt`)
 - They come on when one wall is selected — **done** (`ChangingTests.SelectingAWallOrDoorShowsItsControlPoints`)
+- Distances to neighbours: the nearest parallel wall on each side, the nearest crossing wall at each end; click one and type a new distance, and the selected wall moves (a parallel wall sideways, a crossing wall's end along its line) — **done**, Curva's own, not a VisualARQ item (`neighbour_dimensions.rs`, `neighbours.rs`); unit tests only, not yet tried in the running app
+- Button beside a distance: makes a real dimension in the drawing, set off the measured line, one undo step — **done**, Curva's own (`neighbour_dimensions.rs`, `add_dimension`); the dimension does not follow the objects it measures yet
 - Rhino's own commands and keys for control points, for one or several walls — **done** for `PointsOn`, F10 and `PointsOff` (`ReachTests.TheControlPointsOfSeveralObjectsShowWithPointsOnAndMoveTogether`); points picked with Shift move together, arrows one at a time. Rhino's grips on a block do not exist, so only ours show
 
 ## Edits and other commands

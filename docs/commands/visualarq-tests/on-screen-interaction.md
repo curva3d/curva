@@ -20,15 +20,15 @@ Index of every section in `parity/` about how objects are handled on screen: ins
 - ## Commands and buttons (`01-walls.md`): done 6, differs 4, missing 0, waits on OPO 0, not built 0
 - ## The insert dialog (`01-walls.md`): done 6, differs 0, missing 0, waits on OPO 0, not built 0
 - ### Wall joint button (`01-walls.md`): done 0, differs 2, missing 0, waits on OPO 0, not built 0
-- ## Control points and arrows (`01-walls.md`): done 7, differs 0, missing 0, waits on OPO 1, not built 0
+- ## Control points and arrows (`01-walls.md`): done 9, differs 0, missing 0, waits on OPO 1, not built 0
 - ## Commands and buttons (`02-doors.md`): done 3, differs 1, missing 0, waits on OPO 0, not built 0
 - ## The insert dialog (`02-doors.md`): done 3, differs 0, missing 1, waits on OPO 0, not built 0
 - ### Handle (`02-doors.md`): done 5, differs 0, missing 3, waits on OPO 0, not built 0
-- ## Control points and arrows (`02-doors.md`): done 3, differs 0, missing 0, waits on OPO 0, not built 0
+- ## Control points and arrows (`02-doors.md`): done 4, differs 0, missing 0, waits on OPO 0, not built 0
 - ## Commands and buttons (`03-windows.md`): done 4, differs 0, missing 0, waits on OPO 0, not built 0
 - ## The insert dialog (`03-windows.md`): done 3, differs 0, missing 1, waits on OPO 0, not built 0
 - ### Handle (`03-windows.md`): done 2, differs 0, missing 1, waits on OPO 0, not built 0
-- ## Control points and arrows (`03-windows.md`): done 3, differs 0, missing 0, waits on OPO 0, not built 0
+- ## Control points and arrows (`03-windows.md`): done 4, differs 0, missing 0, waits on OPO 0, not built 0
 - ## Commands and buttons (`04-openings.md`): done 3, differs 1, missing 0, waits on OPO 0, not built 0
 - ## The insert dialog (`04-openings.md`): done 3, differs 0, missing 1, waits on OPO 0, not built 0
 - ## Settings in the properties panel (`04-openings.md`): done 7, differs 3, missing 5, waits on OPO 0, not built 0

@@ -185,6 +185,7 @@ Window `WindowStyles`. Tests: `WindowStyleTests`.
 
 ## Control points and arrows
 
+- Distances to the wall's ends and the next opening, each clicked and typed to move the window (refused when it would pass the wall's end or the next opening) — **done**, Curva's own, not a VisualARQ item (`neighbour_dimensions.rs`, `move_opening`); unit tests only
 - Opening side — **done** (`WindowTests.ItHasTheControlPointsOfItsBaseAndItsOpeningSide`)
 - Left, center and right of the base — **missing in the app** (checked as for doors: no base points in `wall_edit.rs`). The note above is Curva Lite's
 - Drag the window itself along its wall or to another — **done** (`WindowTests.EverythingInTheTableOfDoorsIsTrueForWindows`)

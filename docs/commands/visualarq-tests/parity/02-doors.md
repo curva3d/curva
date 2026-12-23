@@ -181,6 +181,7 @@ There is no window for door styles at all. Description 01 puts them off; no desc
 
 ## Control points and arrows
 
+- Distances to the wall's ends and the next opening, each clicked and typed to move the opening (refused when it would pass the wall's end or the next opening) — **done**, Curva's own, not a VisualARQ item (`neighbour_dimensions.rs`, `move_opening`); unit tests only
 - Opening side: drag it across the wall — **done** (`ChangingTests.DraggingTheOpeningSideAcrossTheWallTurnsTheDoorRound`, `DoorSideTests.DraggingTheOpeningSideMovesTheLeafAcross`)
 - Left, center and right of the base — **missing in the app** (checked: `wall_edit.rs` `door_arrows` has only the hinge and swing arrows, and `opening_slide.rs` the centre slide grip). The cited test is Curva Lite's
 - Drag the door itself along its wall or to another — **done** (`ChangingTests.DraggingADoorSlidesItOrPutsItInAnotherWall`)
