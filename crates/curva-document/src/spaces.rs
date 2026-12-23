@@ -111,6 +111,7 @@ impl Document {
             Arc::make_mut(&mut self.state.objects[index]).shape =
                 Shape::Annotation(Annotation::Text(moved));
         }
+        self.refresh_tables();
     }
 
     /// Brings each table's lines up to date with the spaces and openings, and writes only a table
@@ -270,5 +271,42 @@ mod tests {
                 _ => None,
             })
             .unwrap_or_default()
+    }
+
+    #[test]
+    fn a_table_follows_a_space_when_the_space_changes() {
+        let mut doc = Document::default();
+        let outline = doc.add(Curve::polyline(square(6000.0, 4000.0), true).unwrap());
+        let text = || {
+            Annotation::Text(Text {
+                content: String::new(),
+                origin: [0.0; 3],
+                x: [1.0, 0.0, 0.0],
+                y: [0.0, 1.0, 0.0],
+                height: 100.0,
+                font: None,
+                align: crate::annotation::TextAlign::Centre,
+                style: 0,
+            })
+        };
+        let label = doc.add_annotation(text());
+        doc.add_user_text(
+            label,
+            &[
+                (OUTLINE_KEY.to_owned(), outline.to_string()),
+                (NAME_KEY.to_owned(), "Kitchen".to_owned()),
+            ],
+        );
+        let table = doc.add_annotation(text());
+        doc.add_user_text(table, &[(TABLE_KEY.to_owned(), "1".to_owned())]);
+        doc.refresh_history();
+        assert!(words_of(&doc, table).contains("24.00 m2"));
+        doc.replace_shape(
+            outline,
+            Shape::Curve(Curve::polyline(square(3000.0, 4000.0), true).unwrap()),
+        );
+        doc.refresh_history();
+        let content = words_of(&doc, table);
+        assert!(content.contains("12.00 m2"), "{content}");
     }
 }
