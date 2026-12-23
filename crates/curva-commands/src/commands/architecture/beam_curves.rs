@@ -85,3 +85,59 @@ fn beam_segments(curve: &Curve) -> Option<Vec<(Point, Point)>> {
     };
     Some(pieces.into_iter().filter(|(a, b)| a != b).collect())
 }
+
+#[cfg(test)]
+mod tests {
+    use crate::commands::run;
+    use curva_architecture::members::BEAM_TYPE;
+    use curva_document::{Document, Shape};
+
+    fn beams(doc: &Document) -> usize {
+        doc.state()
+            .objects
+            .iter()
+            .filter_map(|o| doc.opo_object(o.id))
+            .filter(|o| o.opo_type == BEAM_TYPE)
+            .count()
+    }
+
+    #[test]
+    fn each_line_and_polyline_piece_makes_a_beam_and_the_rest_are_left_out() {
+        let mut doc = Document::default();
+        run(&mut doc, &["rectangle", "0,0", "6000,4000"]);
+        run(&mut doc, &["line", "0,0", "6000,0"]);
+        run(&mut doc, &["circle", "3000,2000", "500"]);
+        let ids: Vec<u64> = doc.state().objects.iter().map(|o| o.id).collect();
+        let before = ids.len();
+        doc.select(&ids);
+        run(&mut doc, &["beamfromcurves"]);
+        // The rectangle's four sides and the line are five beams; the circle is left out.
+        assert_eq!(beams(&doc), 5);
+        assert_eq!(doc.state().objects.len(), before + 5, "the curves stay");
+        assert!(
+            doc.state()
+                .objects
+                .iter()
+                .any(|o| matches!(o.shape, Shape::Curve(_))),
+            "the curves are still there"
+        );
+    }
+
+    #[test]
+    fn a_mirrored_beam_says_so_and_a_plain_one_does_not() {
+        let mut doc = Document::default();
+        run(&mut doc, &["beam", "mirror", "0,0", "6000,0"]);
+        run(&mut doc, &["beam", "0,2000", "6000,2000"]);
+        let values: Vec<_> = doc
+            .state()
+            .objects
+            .iter()
+            .filter_map(|o| doc.opo_object(o.id))
+            .filter(|o| o.opo_type == BEAM_TYPE)
+            .map(|o| o.values.get("mirror").and_then(|v| v.as_bool()))
+            .collect();
+        assert_eq!(values.len(), 2);
+        assert_eq!(values[0], Some(true));
+        assert_eq!(values[1], None);
+    }
+}

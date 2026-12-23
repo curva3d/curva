@@ -94,6 +94,7 @@ pub(super) const BEAM_OPTIONS: &[OptionDef] = &[
     OptionDef::toggle(LOAD_BEARING, true),
     OptionDef::name(STYLE, ""),
     OptionDef::name(SIZE, ""),
+    OptionDef::toggle(MIRROR, false),
     OptionDef::undo(),
 ];
 
