@@ -30,7 +30,7 @@ infill, or a handrail alone on wall brackets (`mount: wall`, which is the librar
 |---|---|---|
 | Path points, `FromCurves` | `Railing`, `FromCurves` | done |
 | Height, Elevation, Alignment C/R/L + offset | options of the same names | done |
-| Load bearing | Properties, a flag | not done: OPO's railing has no such value |
+| Load bearing | Properties, a flag | done as Curva's own value (`load_bearing`, off by default), kept with the railing; not yet written to IFC (waits for the solid writer) |
 | Rail, Post, Baluster style components | `Style` and the size options | partly: styles are the library's four infills |
 | Rail joints, ends style and margin, rotation, profile | not in OPO's railing | blocked: opo-format/library#157, #156 |
 | Post none, baluster justify and margins | not in OPO's railing | blocked: opo-format/library#156, #139 |
