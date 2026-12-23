@@ -83,6 +83,16 @@ pub fn values(form: &str, slope: f64) -> Values {
     values
 }
 
+/// Sets a roof's form to `form`: `shed`, `gable` or `hip`. Gable is the default, so it is left out
+/// of the values. The slopes and the other settings stay as they are.
+pub fn set_form(values: &mut Values, form: &str) {
+    if form == "gable" {
+        values.remove("form");
+    } else {
+        values.insert("form".to_owned(), json!(form));
+    }
+}
+
 /// Sets a roof's slope to `slope` degrees and puts it back in angle mode: the ridge height that a
 /// height-mode roof was given is dropped, so the slope is what decides the roof. Other settings
 /// (form, reference, offsets, layers) stay as they are.

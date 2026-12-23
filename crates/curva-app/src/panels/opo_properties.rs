@@ -133,6 +133,7 @@ impl Curva {
             ui.label(say);
         }
         self.roof_edge_row(ui, id, opo);
+        self.roof_type_row(ui, id, opo);
         self.roof_overhang_row(ui, id, opo);
         let mut group = String::new();
         for parameter in by_group(parameters(&opo.opo_type)) {
@@ -161,6 +162,34 @@ impl Curva {
             let say = self.text.render(&Message::new(of));
             ui_kit::section(ui, say);
             self.door_sides(ui, id, opo);
+        }
+    }
+
+    /// A roof's form: shed, gable or hip. Its slopes and settings stay as they are; an overhang the
+    /// new form refuses is shown under the overhang row.
+    fn roof_type_row(&mut self, ui: &mut egui::Ui, id: u64, opo: &OpoObject) {
+        if opo.opo_type != curva_architecture::roofs::ROOF_TYPE {
+            return;
+        }
+        let current = opo
+            .values
+            .get("form")
+            .and_then(Value::as_str)
+            .unwrap_or("gable")
+            .to_owned();
+        let mut chosen = current.clone();
+        let label = self.text.render(&Message::new("ui.roof.type"));
+        let selected = self.text.render(&Message::new(form_key(&current)));
+        ui_kit::labelled_dropdown(ui, label, selected, |ui| {
+            for form in ["shed", "gable", "hip"] {
+                let name = self.text.render(&Message::new(form_key(form)));
+                ui_kit::pick(ui, &mut chosen, form.to_owned(), name);
+            }
+        });
+        if chosen != current {
+            self.doc.edit_opo(id, |o| {
+                curva_architecture::roofs::set_form(&mut o.values, &chosen);
+            });
         }
     }
 
@@ -641,5 +670,14 @@ mod quantity_tests {
         let with_door = wall_quantities(&[[0.0, 0.0, 0.0], [3.0, 0.0, 0.0]], 3.0, 1000.0, 1.89);
         assert_eq!(with_door[1], "Gross area 9.00 m2");
         assert_eq!(with_door[2], "Net area 7.11 m2");
+    }
+}
+
+/// The locale key of a roof form's name.
+fn form_key(form: &str) -> &'static str {
+    match form {
+        "shed" => "ui.roof.type.shed",
+        "hip" => "ui.roof.type.hip",
+        _ => "ui.roof.type.gable",
     }
 }
