@@ -13,24 +13,24 @@ use std::f64::consts::TAU;
 
 const DIAMETER: &str = "Diameter";
 const WALL_THICKNESS: &str = "WallThickness";
-const SOLID: &str = "Solid";
+pub(super) const SOLID: &str = "Solid";
 const BOTH_SIDES: &str = "BothSides";
-const DIRECTION_CONSTRAINT: &str = "DirectionConstraint";
+pub(super) const DIRECTION_CONSTRAINT: &str = "DirectionConstraint";
 /// The ways a cylinder's or cone's height direction is set, as Rhino 8 lists them.
-const DIRECTIONS: [&str; 3] = ["None", "Vertical", "AroundCurve"];
+pub(super) const DIRECTIONS: [&str; 3] = ["None", "Vertical", "AroundCurve"];
 /// Torus's `AroundCurve`: the ring goes round a picked curve, as the smallest circle round it.
 const AROUND_CURVE: &str = "AroundCurve";
 const FIT_POINTS: &str = "FitPoints";
 
-fn point(cx: &Context<'_>, index: usize) -> Option<Point> {
+pub(super) fn point(cx: &Context<'_>, index: usize) -> Option<Point> {
     cx.values.get(index).and_then(Value::point)
 }
 
-fn number(cx: &Context<'_>, index: usize) -> Option<f64> {
+pub(super) fn number(cx: &Context<'_>, index: usize) -> Option<f64> {
     cx.values.get(index).and_then(Value::number)
 }
 
-fn plus(p: Point, d: Point, by: f64) -> Point {
+pub(super) fn plus(p: Point, d: Point, by: f64) -> Point {
     std::array::from_fn(|i| p[i] + d[i] * by)
 }
 
@@ -55,7 +55,12 @@ fn radius(cx: &Context<'_>, size: f64) -> f64 {
 
 /// A solid of revolution about the line through `centre` along `up`, from a closed profile
 /// drawn in the plane of `x` and `up` as (distance out, height) pairs.
-fn spun(centre: Point, x: Point, up: Point, profile: &[(f64, f64)]) -> Result<Body, KernelError> {
+pub(super) fn spun(
+    centre: Point,
+    x: Point,
+    up: Point,
+    profile: &[(f64, f64)],
+) -> Result<Body, KernelError> {
     let points: Vec<Point> = profile
         .iter()
         .map(|(out, high)| plus(plus(centre, x, *out), up, *high))
@@ -66,13 +71,18 @@ fn spun(centre: Point, x: Point, up: Point, profile: &[(f64, f64)]) -> Result<Bo
 
 /// The sides alone of a cylinder-like solid: the straight `(out, high)` line spun about `up`,
 /// as Rhino's `Solid=No`.
-fn side(centre: Point, x: Point, up: Point, line: &[(f64, f64)]) -> Result<Body, KernelError> {
+pub(super) fn side(
+    centre: Point,
+    x: Point,
+    up: Point,
+    line: &[(f64, f64)],
+) -> Result<Body, KernelError> {
     let at = |(out, high): &(f64, f64)| plus(plus(centre, x, *out), up, *high);
     let line = Curve::polyline(line.iter().map(at).collect(), false)?;
     Body::revolved(&[line], centre, up, TAU, false)
 }
 
-fn made(body: Result<Body, KernelError>, done: &'static str) -> Result<Made, Message> {
+pub(super) fn made(body: Result<Body, KernelError>, done: &'static str) -> Result<Made, Message> {
     let body = body.map_err(|e| failed(&e))?;
     Ok(Made {
         add: vec![Shape::Body(body)],
@@ -86,7 +96,11 @@ fn made(body: Result<Body, KernelError>, done: &'static str) -> Result<Made, Mes
 /// than being built at every move of the pointer, as Rhino previews it (#671: a cylinder took
 /// 60 ms and a torus 320 ms a move). Each profile is `(out, high)` points spun about `up` through
 /// `centre`: a circle at every point off the axis, and the profile at four quarters round.
-fn sketched(centre: Point, (x, y, up): (Point, Point, Point), profiles: &[&[(f64, f64)]]) -> Made {
+pub(super) fn sketched(
+    centre: Point,
+    (x, y, up): (Point, Point, Point),
+    profiles: &[&[(f64, f64)]],
+) -> Made {
     let mut curves = Vec::new();
     for profile in profiles {
         for (out, high) in profile.iter().filter(|(out, _)| *out > 1e-12) {
@@ -108,7 +122,7 @@ fn sketched(centre: Point, (x, y, up): (Point, Point, Point), profiles: &[&[(f64
     }
 }
 
-fn circle_guide(centre: Point, r: f64, x: Point, y: Point) -> Made {
+pub(super) fn circle_guide(centre: Point, r: f64, x: Point, y: Point) -> Made {
     Made {
         guides: Curve::circle_on(centre, r, x, y).ok().into_iter().collect(),
         ..Made::default()
@@ -116,7 +130,7 @@ fn circle_guide(centre: Point, r: f64, x: Point, y: Point) -> Made {
 }
 
 /// The base circle of a cylinder or cone, the way picked, and the index of the next answer.
-fn round_base(cx: &Context<'_>) -> Option<(Base, usize)> {
+pub(super) fn round_base(cx: &Context<'_>) -> Option<(Base, usize)> {
     if let Some(n) = points_taken(cx.mode) {
         return round_ways::base(cx, cx.mode?).map(|base| (base, n));
     }
@@ -158,7 +172,7 @@ fn curve_tangent(doc: &curva_document::Document, at: Point) -> Option<Point> {
 
 /// The base around a point on a curve with `DirectionConstraint=AroundCurve`: its circle lies
 /// perpendicular to the curve there, its centre on the curve, and its axis runs along the curve.
-fn around_base(cx: &Context<'_>) -> Option<(Base, usize)> {
+pub(super) fn around_base(cx: &Context<'_>) -> Option<(Base, usize)> {
     let at = point(cx, 0)?;
     let tangent = curve_tangent(cx.doc, at)?;
     let (_, curve) = crate::commands::curve_at(cx.doc, at, crate::recipe::ON_CURVE).ok()??;
@@ -197,7 +211,7 @@ fn around_curve_steps(
 /// direction `DirectionConstraint` sets: `Vertical` along the construction plane's +Z following
 /// the mouse, `AroundCurve` along the tangent at a picked curve point, and otherwise `None`,
 /// which takes a height point in space or a typed number in the pointer's direction.
-fn round_steps(
+pub(super) fn round_steps(
     cx: &Context<'_>,
     prompts @ [centre, size, height]: [&'static str; 3],
     ending: &[&'static str],
@@ -209,7 +223,7 @@ fn round_steps(
         cx,
         centre,
         size,
-        &[TWO_POINT, THREE_POINT, DIRECTION_CONSTRAINT],
+        &[TWO_POINT, THREE_POINT, DIRECTION_CONSTRAINT, SOLID],
     );
     if let Some((base, _)) = whole_base(cx) {
         let step = if cx.name(DIRECTION_CONSTRAINT) == "Vertical" {
@@ -225,7 +239,7 @@ fn round_steps(
 
 /// How a cylinder or cone grows from its base: the direction (of length 1) and the height along
 /// it. `None` when the height is not known yet.
-fn growth(cx: &Context<'_>, base: &Base, next: usize) -> Option<(Point, f64)> {
+pub(super) fn growth(cx: &Context<'_>, base: &Base, next: usize) -> Option<(Point, f64)> {
     match cx.name(DIRECTION_CONSTRAINT).as_str() {
         "Vertical" => {
             let [x, y] = cx.plane();
@@ -511,53 +525,6 @@ impl Recipe for Cone {
     }
 }
 
-/// `TruncatedCone`: the centre of its base, its radius, its height, then the radius at the top.
-#[derive(Default)]
-pub struct TruncatedCone;
-
-impl Recipe for TruncatedCone {
-    const NAME: &'static str = "truncatedcone";
-    const OPTIONS: &'static [OptionDef] = &[OptionDef::toggle(SOLID, true)];
-
-    fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
-        let mut steps = vec![StepDef::point("prompt.cone.centre")];
-        if let Some(c) = point(cx, 0) {
-            let (_, _, up) = frame(cx);
-            steps.push(StepDef::number("prompt.cone.radius").from(c));
-            if cx.values.len() >= 2 {
-                steps.push(StepDef::along("prompt.truncatedcone.height", c, up));
-            }
-            if let Some(high) = number(cx, 2) {
-                steps.push(StepDef::number("prompt.truncatedcone.top").from(plus(c, up, high)));
-            }
-        }
-        steps
-    }
-
-    fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
-        let (x, y, up) = frame(cx);
-        let (Some(c), Some(r)) = (point(cx, 0), number(cx, 1)) else {
-            return Ok(Made::default());
-        };
-        let (Some(high), Some(top)) = (number(cx, 2), number(cx, 3)) else {
-            return Ok(circle_guide(c, r, x, y));
-        };
-        if high.abs() <= 1e-9 {
-            return Err(Message::new("error.bad_distance"));
-        }
-        if cx.previewing {
-            return Ok(sketched(c, (x, y, up), &[&[(r, 0.0), (top, high)]]));
-        }
-        let body = if cx.toggle(SOLID) {
-            let profile = [(0.0, 0.0), (r, 0.0), (top, high), (0.0, high)];
-            spun(c, x, up, &profile)
-        } else {
-            side(c, x, up, &[(r, 0.0), (top, high)])
-        };
-        made(body, "done.cone")
-    }
-}
-
 /// `Torus`: the circle through the middle of its tube (centre and radius, `2Point` or
 /// `3Point`), then the tube's radius.
 #[derive(Default)]
@@ -803,6 +770,23 @@ mod tests {
     use curva_document::Document;
     use curva_kernel::Curve;
     use std::f64::consts::PI;
+
+    #[test]
+    fn a_truncated_cone_on_two_points_tapers_to_its_top_radius() {
+        // Base radius 3 from two points, height 5, top radius 2: volume pi h (R² + Rr + r²) / 3.
+        let mut doc = Document::default();
+        run(
+            &mut doc,
+            &["truncatedcone", "2point", "-3,0,0", "3,0,0", "5", "2"],
+        );
+        let volume = doc.state().objects[0]
+            .shape
+            .body()
+            .unwrap()
+            .volume()
+            .unwrap();
+        assert!((volume - PI * 95.0 / 3.0).abs() < 1e-3, "{volume}");
+    }
 
     #[test]
     fn a_tube_around_a_curve_stands_perpendicular_to_it() {
