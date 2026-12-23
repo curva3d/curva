@@ -1,22 +1,27 @@
 //! `Column` and `Beam` (spec `docs/specs/columns-and-beams.md`, step 2). `Column`: click where it
 //! stands, and it reaches up `Height`, or to the level above with `ToLevelAbove`. `Beam`: click its
 //! two ends. Both show the real member as it will be placed. Options: `Profile`, `Width`, `Depth`,
-//! `Justification` (where the section sits on the line) and `Roll`.
+//! `Justification` (where the section sits on the line), `Rotation`, `Elevation`, `Load bearing`
+//! and `Mirror`. The section is typed or the default; no style supplies it.
 
 use crate::Message;
 use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef};
+use curva_architecture::member_cuts;
 use curva_architecture::members::{self, BEAM_TYPE, COLUMN_TYPE, Kind, Section};
 use curva_document::Shape;
 use curva_document::levels::OnLevel;
 use curva_document::opo::{OpoObject, PATH};
-use curva_kernel::Point;
+use curva_kernel::{Curve, Point};
 
 const PROFILE: &str = "Profile";
 const WIDTH: &str = "Width";
 const DEPTH: &str = "Depth";
 const HEIGHT: &str = "Height";
 const JUSTIFICATION: &str = "Justification";
-const ROLL: &str = "Roll";
+const ROLL: &str = "Rotation";
+const ELEVATION: &str = "Elevation";
+const LOAD_BEARING: &str = "Load bearing";
+const MIRROR: &str = "Mirror";
 const TO_LEVEL_ABOVE: &str = "ToLevelAbove";
 
 /// The profiles, as the command names them, with OPO's own name for each.
@@ -29,18 +34,22 @@ const PROFILES: [(&str, &str); 5] = [
 ];
 
 /// The justifications, as the command names them, with OPO's (horizontal, vertical) for each.
-const JUSTIFICATIONS: [(&str, (&str, &str)); 5] = [
+const JUSTIFICATIONS: [(&str, (&str, &str)); 9] = [
     ("Centre", ("centre", "centre")),
     ("Left", ("left", "centre")),
     ("Right", ("right", "centre")),
     ("Top", ("centre", "top")),
     ("Bottom", ("centre", "bottom")),
+    ("Top left", ("left", "top")),
+    ("Top right", ("right", "top")),
+    ("Bottom left", ("left", "bottom")),
+    ("Bottom right", ("right", "bottom")),
 ];
 
 /// A column's and a beam's size by default, in millimetres, and a column's height.
 const COLUMN_SIZE: f64 = 300.0;
 const BEAM_SIZE: f64 = 300.0;
-const COLUMN_HEIGHT: f64 = 3000.0;
+const COLUMN_HEIGHT: f64 = 2700.0;
 
 /// The recipe for `Column`.
 #[derive(Default)]
@@ -55,18 +64,25 @@ const COLUMN_OPTIONS: &[OptionDef] = &[
     OptionDef::distance(WIDTH, COLUMN_SIZE, false),
     OptionDef::distance(DEPTH, COLUMN_SIZE, false),
     OptionDef::distance(HEIGHT, COLUMN_HEIGHT, false),
-    OptionDef::toggle(TO_LEVEL_ABOVE, false),
+    OptionDef::distance(ELEVATION, 0.0, true),
+    OptionDef::toggle(TO_LEVEL_ABOVE, true),
     OptionDef::name(JUSTIFICATION, "Centre"),
     OptionDef::number(ROLL, 0.0),
+    OptionDef::toggle(MIRROR, false),
+    OptionDef::toggle(LOAD_BEARING, true),
     OptionDef::undo(),
 ];
 
-const BEAM_OPTIONS: &[OptionDef] = &[
+/// The options of a beam, shared by `Beam` and `BeamFromCurves`.
+pub(super) const BEAM_OPTIONS: &[OptionDef] = &[
     OptionDef::name(PROFILE, "Rectangle"),
     OptionDef::distance(WIDTH, BEAM_SIZE, false),
     OptionDef::distance(DEPTH, BEAM_SIZE, false),
-    OptionDef::name(JUSTIFICATION, "Top"),
+    OptionDef::name(JUSTIFICATION, "Centre"),
+    OptionDef::distance(ELEVATION, 0.0, true),
     OptionDef::number(ROLL, 0.0),
+    OptionDef::toggle(LOAD_BEARING, true),
+    OptionDef::toggle(MIRROR, false),
     OptionDef::undo(),
 ];
 
@@ -94,14 +110,21 @@ fn section(cx: &Context<'_>, unit: f64, default: &str) -> Section {
         justification_h,
         justification_v,
         roll: cx.number(ROLL),
+        load_bearing: cx.toggle(LOAD_BEARING),
+        mirror: cx.toggle(MIRROR),
     }
 }
 
 /// The profile and justification choices, for the options that have a list.
-fn choices(option: &str) -> Option<Vec<String>> {
+pub(super) fn choices(option: &str) -> Option<Vec<String>> {
     match option {
         PROFILE => Some(PROFILES.iter().map(|(n, _)| (*n).to_owned()).collect()),
-        JUSTIFICATION => Some(JUSTIFICATIONS.iter().map(|(n, _)| (*n).to_owned()).collect()),
+        JUSTIFICATION => Some(
+            JUSTIFICATIONS
+                .iter()
+                .map(|(n, _)| (*n).to_owned())
+                .collect(),
+        ),
         _ => None,
     }
 }
@@ -119,7 +142,7 @@ impl Recipe for Column {
         choices(option)
     }
 
-    fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
+    fn steps(&self, _cx: &Context<'_>) -> Vec<StepDef> {
         // One click places it, as a door or a window is placed.
         let offered = [
             PROFILE,
@@ -129,6 +152,9 @@ impl Recipe for Column {
             TO_LEVEL_ABOVE,
             JUSTIFICATION,
             ROLL,
+            LOAD_BEARING,
+            "Undo",
+            MIRROR,
         ];
         vec![StepDef::point("prompt.column.start").offering(&offered)]
     }
@@ -140,24 +166,41 @@ impl Recipe for Column {
         let unit = cx.doc.state().unit.millimetres();
         let level = cx.doc.state().levels.current();
         let mut base = click;
-        if let Some(level) = level {
-            base[2] = level.elevation;
-        }
+        // The base is at the level plus the elevation, as a beam's path is; a column with no level
+        // stands at the point's height plus it.
+        base[2] = level.map_or(click[2], |l| l.elevation) + cx.number(ELEVATION);
         // `ToLevelAbove` with a level above reaches it; otherwise the column is `Height` tall.
         // Points are in the model's unit, as the rest of the document's.
         let above = level.and_then(|l| cx.doc.state().levels.above(l.id));
         let to_level_above = cx.toggle(TO_LEVEL_ABOVE);
         let height = match (to_level_above, above, level) {
-            (true, Some(above), Some(level)) => above.elevation - level.elevation,
+            (true, Some(above), Some(_)) => above.elevation - base[2],
             _ => cx.number(HEIGHT),
         };
         let top = [base[0], base[1], base[2] + height];
-        let values = section(cx, unit, "Centre").values();
+        let sec = section(cx, unit, "Centre");
+        let values = sec.values();
         let solids = members::solids(Kind::Column, [base, top], &values, unit)
             .map_err(|e| Message::with("error.geometry", vec![e.to_string()]))?;
         if cx.previewing {
+            // The plan outline of the column, as a curve, so the preview shows in plan too. The
+            // section's width and depth are in millimetres; the outline is in the model's unit.
+            let (w, d) = (sec.width / unit / 2.0, sec.depth / unit / 2.0);
+            let (x, y) = (base[0], base[1]);
+            let outline = Curve::polyline(
+                vec![
+                    [x - w, y - d, base[2]],
+                    [x + w, y - d, base[2]],
+                    [x + w, y + d, base[2]],
+                    [x - w, y + d, base[2]],
+                ],
+                true,
+            )
+            .ok();
+            let mut add: Vec<Shape> = solids.into_iter().map(Shape::Body).collect();
+            add.extend(outline.map(Shape::Curve));
             return Ok(Made {
-                add: solids.into_iter().map(Shape::Body).collect(),
+                add,
                 ..Made::default()
             });
         }
@@ -184,7 +227,16 @@ impl Recipe for Beam {
     }
 
     fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
-        let offered = [PROFILE, WIDTH, DEPTH, JUSTIFICATION, ROLL];
+        let offered = [
+            PROFILE,
+            WIDTH,
+            DEPTH,
+            JUSTIFICATION,
+            ROLL,
+            ELEVATION,
+            LOAD_BEARING,
+            "Undo",
+        ];
         let points = clicks(cx);
         match points.as_slice() {
             [] => vec![StepDef::point("prompt.beam.start").offering(&offered)],
@@ -205,43 +257,67 @@ impl Recipe for Beam {
         let [first, second] = clicks(cx)[..] else {
             return Ok(Made::default());
         };
-        let unit = cx.doc.state().unit.millimetres();
-        let level = cx.doc.state().levels.current();
-        let lift = |mut p: Point| {
-            if let Some(level) = level {
-                p[2] = level.elevation;
-            }
-            p
-        };
-        let path = [lift(first), lift(second)];
-        let values = section(cx, unit, "Top").values();
-        let solids = members::solids(Kind::Beam, path, &values, unit)
-            .map_err(|e| Message::with("error.geometry", vec![e.to_string()]))?;
+        let path = beam_path(cx, first, second);
+        let add = beam_shapes(cx, path)?;
         if cx.previewing {
             return Ok(Made {
-                add: solids.into_iter().map(Shape::Body).collect(),
+                add,
                 ..Made::default()
             });
         }
-        let mut beam = OpoObject::new(BEAM_TYPE).with_input(PATH, path.to_vec());
-        beam.values = values;
-        beam.level = level.map(|l| OnLevel {
-            id: l.id,
-            reaches_above: false,
-        });
         Ok(Made {
-            add: vec![Shape::Opo(beam)],
+            add,
             message: Some(Message::new("done.beam")),
             ..Made::default()
         })
     }
 }
 
+/// A beam's path from two points: at its level plus the elevation, keeping the slope of the points.
+/// Each point is as far above the first as it was, so a flat beam stays flat.
+pub(super) fn beam_path(cx: &Context<'_>, first: Point, second: Point) -> [Point; 2] {
+    let level = cx.doc.state().levels.current();
+    // The beam's height above its level: its path is at the level plus this.
+    let elevation = cx.number(ELEVATION);
+    let lift = |p: Point| -> Point {
+        let base = level.map_or(first[2], |l| l.elevation) + elevation;
+        [p[0], p[1], base + (p[2] - first[2])]
+    };
+    [lift(first), lift(second)]
+}
+
+/// The shapes of one beam on a path: the object, or while previewing its solids and its line.
+pub(super) fn beam_shapes(cx: &Context<'_>, path: [Point; 2]) -> Result<Vec<Shape>, Message> {
+    let unit = cx.doc.state().unit.millimetres();
+    let level = cx.doc.state().levels.current();
+    let stored = section(cx, unit, "Centre").values();
+    // The corner cuts are worked out from the geometry when built, and never stored.
+    let values = member_cuts::with_corner_cuts(cx.doc, None, &path, &stored);
+    let solids = members::solids(Kind::Beam, path, &values, unit)
+        .map_err(|e| Message::with("error.geometry", vec![e.to_string()]))?;
+    if cx.previewing {
+        // The beam's line, as a curve, so the preview shows in plan too.
+        let mut add: Vec<Shape> = solids.into_iter().map(Shape::Body).collect();
+        add.extend(Curve::line(path[0], path[1]).ok().map(Shape::Curve));
+        return Ok(add);
+    }
+    let mut beam = OpoObject::new(BEAM_TYPE).with_input(PATH, path.to_vec());
+    beam.values = stored;
+    beam.level = level.map(|l| OnLevel {
+        id: l.id,
+        reaches_above: false,
+    });
+    Ok(vec![Shape::Opo(beam)])
+}
+
 #[cfg(test)]
 mod tests {
     use crate::commands::run;
+    use curva_architecture::members::{BEAM_TYPE, COLUMN_TYPE};
     use curva_document::Document;
     use curva_document::opo::OpoObject;
+    use curva_document::opo::PATH;
+    use curva_kernel::Point;
 
     fn members(doc: &Document, opo_type: &str) -> Vec<OpoObject> {
         doc.state()
@@ -254,6 +330,40 @@ mod tests {
     }
 
     #[test]
+    fn a_column_is_drawn_on_the_current_level_and_moves_with_it() {
+        let mut doc = Document::default();
+        let ground = doc.add_level("Ground floor", 0.0).expect("a level");
+        let first = doc.add_level("First floor", 3000.0).expect("a level");
+        doc.set_current_level(first);
+        run(&mut doc, &["column", "2000,1000"]);
+        let id = doc.state().objects.last().expect("the column").id;
+        let column = members(&doc, "IfcColumn").remove(0);
+        assert_eq!(column.level.map(|l| l.id), Some(first));
+        assert_eq!(column.inputs["path"][0][2], 3000.0);
+        doc.set_level_elevation(first, 3500.0);
+        assert_eq!(members(&doc, "IfcColumn")[0].inputs["path"][0][2], 3500.0);
+        assert!(doc.put_on_level(id, Some(ground)));
+        assert_eq!(members(&doc, "IfcColumn")[0].inputs["path"][0][2], 0.0);
+    }
+
+    #[test]
+    fn a_beam_is_drawn_on_the_current_level_and_moves_with_it() {
+        let mut doc = Document::default();
+        let ground = doc.add_level("Ground floor", 0.0).expect("a level");
+        let first = doc.add_level("First floor", 3000.0).expect("a level");
+        doc.set_current_level(first);
+        run(&mut doc, &["beam", "0,0", "6000,0"]);
+        let id = doc.state().objects.last().expect("the beam").id;
+        let beam = members(&doc, "IfcBeam").remove(0);
+        assert_eq!(beam.level.map(|l| l.id), Some(first));
+        assert_eq!(beam.inputs["path"][0][2], 3000.0);
+        doc.set_level_elevation(first, 3500.0);
+        assert_eq!(members(&doc, "IfcBeam")[0].inputs["path"][0][2], 3500.0);
+        assert!(doc.put_on_level(id, Some(ground)));
+        assert_eq!(members(&doc, "IfcBeam")[0].inputs["path"][0][2], 0.0);
+    }
+
+    #[test]
     fn a_click_makes_a_column_that_stands_on_its_point() {
         let mut doc = Document::default();
         let processor = run(&mut doc, &["column", "2000,1000"]);
@@ -261,7 +371,7 @@ mod tests {
         let columns = members(&doc, "IfcColumn");
         assert_eq!(columns.len(), 1);
         assert_eq!(columns[0].inputs["path"][0], [2000.0, 1000.0, 0.0]);
-        assert_eq!(columns[0].inputs["path"][1], [2000.0, 1000.0, 3000.0]);
+        assert_eq!(columns[0].inputs["path"][1], [2000.0, 1000.0, 2700.0]);
         assert!(columns[0].built.is_some());
     }
 
@@ -290,12 +400,68 @@ mod tests {
         assert_eq!(columns[0].inputs["path"][1], [0.0, 0.0, 4000.0]);
     }
 
+    /// Each corner is a justification of its own: top left is left across and top down.
+    #[test]
+    fn a_column_justified_at_a_corner_keeps_both_its_places() {
+        let mut doc = Document::default();
+        run(&mut doc, &["column", "justification", "top left", "0,0"]);
+        let columns = members(&doc, "IfcColumn");
+        assert_eq!(columns[0].values["justification_h"], "left");
+        assert_eq!(columns[0].values["justification_v"], "top");
+    }
+
     #[test]
     fn a_beam_keeps_its_justification() {
         let mut doc = Document::default();
-        run(&mut doc, &["beam", "justification", "bottom", "0,0", "6000,0"]);
+        run(
+            &mut doc,
+            &["beam", "justification", "bottom", "0,0", "6000,0"],
+        );
         let beams = members(&doc, "IfcBeam");
         assert_eq!(beams[0].values["justification_v"], "bottom");
     }
-}
 
+    fn beam_path(doc: &Document) -> [Point; 2] {
+        let id = doc
+            .state()
+            .objects
+            .iter()
+            .map(|o| o.id)
+            .find(|id| doc.opo_object(*id).is_some_and(|o| o.opo_type == BEAM_TYPE))
+            .expect("a beam");
+        let points = doc
+            .opo_object(id)
+            .and_then(|o| o.inputs.get(PATH))
+            .expect("a path");
+        [points[0], points[1]]
+    }
+
+    #[test]
+    fn a_beam_with_an_elevation_stands_that_far_above_its_level() {
+        let mut doc = Document::default();
+        run(&mut doc, &["beam", "elevation", "2700", "0,0", "6000,0"]);
+        let [a, b] = beam_path(&doc);
+        assert!((a[2] - 2700.0).abs() < 1e-6);
+        assert!((b[2] - 2700.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn a_beam_without_an_elevation_is_where_it_was() {
+        let mut doc = Document::default();
+        run(&mut doc, &["beam", "0,0", "6000,0"]);
+        let [a, b] = beam_path(&doc);
+        assert!(a[2].abs() < 1e-6 && b[2].abs() < 1e-6);
+    }
+
+    #[test]
+    fn a_sloped_beam_keeps_its_slope_with_the_elevation_added() {
+        let mut doc = Document::default();
+        run(
+            &mut doc,
+            &["beam", "elevation", "2700", "0,0,0", "6000,0,600"],
+        );
+        let [a, b] = beam_path(&doc);
+        assert!((a[2] - 2700.0).abs() < 1e-6);
+        assert!((b[2] - 3300.0).abs() < 1e-6);
+    }
+}

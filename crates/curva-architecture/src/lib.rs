@@ -16,6 +16,7 @@ mod ifc_slabs;
 mod ifc_storeys;
 mod joins;
 pub mod levels;
+pub mod member_cuts;
 pub mod members;
 pub mod settings;
 pub mod slabs;
