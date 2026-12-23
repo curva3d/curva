@@ -68,7 +68,7 @@ impl Recipe for Door {
                 ..Made::default()
             });
         }
-        check_opening(cx, &host, &size, TYPE_SIZE[0])?;
+        check_opening(cx, &host, DOOR_TYPE, &size)?;
         let mut door = OpoObject::new(DOOR_TYPE).hosted(host);
         door.values = size.values();
         Ok(Made {
@@ -137,17 +137,16 @@ fn wall_length(cx: &Context<'_>, wall: u64) -> Option<f64> {
     )
 }
 
-/// Refuses an opening the wall cannot take: wider than the wall, or on top of one already there.
-/// `default_width` is the type's nominal width in millimetres, for an opening that keeps it.
+/// Refuses an opening the wall cannot take: wider than the wall, or overlapping a door or window
+/// already there along the wall and in height.
 pub(super) fn check_opening(
     cx: &Context<'_>,
     host: &Host,
+    opo_type: &str,
     size: &DoorSize,
-    default_width: f64,
 ) -> Result<(), Message> {
     let unit = cx.doc.state().unit.millimetres();
-    let width = size.width.unwrap_or(default_width) / unit;
-    match opening_fault(cx.doc, host.wall, host.distance, width, unit) {
+    match opening_fault(cx.doc, host.wall, host.distance, opo_type, size, unit) {
         None => Ok(()),
         Some(OpeningFault::TooWide) => Err(Message::new("error.opening.too_wide")),
         Some(OpeningFault::Clash) => Err(Message::new("error.opening.clash")),
@@ -285,5 +284,21 @@ mod tests {
         run(&mut doc, &["door", "2000,300"]);
         let door = doc.state().objects.last().unwrap().id;
         assert!(doc.opo_object(door).unwrap().values.is_empty());
+    }
+}
+
+#[cfg(test)]
+mod opening_tests {
+    use crate::commands::run;
+    use curva_document::Document;
+
+    #[test]
+    fn doors_side_by_side_that_only_touch_are_allowed() {
+        let mut doc = Document::default();
+        run(&mut doc, &["wall", "0,0", "5000,0", ""]);
+        run(&mut doc, &["door", "2000,300"]);
+        // Both are 900 wide: the second starts where the first ends.
+        run(&mut doc, &["door", "2900,300"]);
+        assert_eq!(doc.state().objects.len(), 3, "wall and both doors");
     }
 }
