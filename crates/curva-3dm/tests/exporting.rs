@@ -2144,3 +2144,41 @@ fn a_sphere_comes_back_with_its_whole_bounding_box() {
         assert!((hi[k] - want[1]).abs() < 1e-6, "max {k}: {}", hi[k]);
     }
 }
+
+#[test]
+fn a_text_object_keeps_its_user_text_through_a_3dm_file() {
+    use curva_document::annotation::{Annotation, Text, TextAlign};
+    let mut state = State::default();
+    let label = Text {
+        columns: Vec::new(),
+        heading_rows: 0,
+        total_rows: 0,
+        content: "Kitchen".into(),
+        origin: [1.0, 2.0, 0.0],
+        x: 1.0,
+        y: 2.0,
+        height: 3.5,
+        font: None,
+        align: TextAlign::Left,
+        style: 0,
+    };
+    let mut object_text = object(0, Shape::Annotation(Annotation::Text(label)), 0);
+    object_text
+        .user_text
+        .insert(".curva.va.space.outline".into(), "5".into());
+    object_text
+        .user_text
+        .insert(".curva.va.space.name".into(), "Kitchen".into());
+    state.objects.push(object_text.into());
+    state.next_id = 1;
+    let back = round_trip(&state);
+    let kept = &back.objects[0].user_text;
+    assert_eq!(
+        kept.get(".curva.va.space.outline").map(String::as_str),
+        Some("5")
+    );
+    assert_eq!(
+        kept.get(".curva.va.space.name").map(String::as_str),
+        Some("Kitchen")
+    );
+}
