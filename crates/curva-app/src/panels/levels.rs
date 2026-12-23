@@ -117,16 +117,18 @@ impl Curva {
             }
         }
         if let Some(folder) = place_each {
+            let with_block = !self.frames.layouts_ui.no_title_block;
             self.undoable(|doc| {
                 let before: Vec<u64> = doc.layouts().iter().map(|l| l.id).collect();
                 doc.place_each_on_sheet(&folder, None);
-                Self::block_new_plain_sheets(doc, &before);
+                Self::block_new_plain_sheets(doc, &before, with_block);
             });
         }
     }
 
     /// Applies one change to a level, as one undo step.
     fn apply_level_change(&mut self, change: Change) {
+        let with_block = !self.frames.layouts_ui.no_title_block;
         self.undoable(|doc| {
             let before: Vec<u64> = doc.layouts().iter().map(|l| l.id).collect();
             match change {
@@ -143,7 +145,7 @@ impl Curva {
                     doc.remove_level(id);
                 }
             }
-            Self::block_new_plain_sheets(doc, &before);
+            Self::block_new_plain_sheets(doc, &before, with_block);
             // Walls move and stretch with their levels.
             doc.refresh_history();
         });
@@ -151,7 +153,14 @@ impl Curva {
 
     /// Gives each sheet made since `before` the default title block, when its clone folder places
     /// its levels plainly: the same as Place each on its own layout gives.
-    fn block_new_plain_sheets(doc: &mut curva_document::Document, before: &[u64]) {
+    fn block_new_plain_sheets(
+        doc: &mut curva_document::Document,
+        before: &[u64],
+        with_block: bool,
+    ) {
+        if !with_block {
+            return;
+        }
         let made: Vec<(u64, Option<String>)> = doc
             .layouts()
             .iter()
@@ -177,10 +186,11 @@ impl Curva {
             })
         };
         let elevation = levels.offered_elevation(self.doc.state().unit);
+        let with_block = !self.frames.layouts_ui.no_title_block;
         self.undoable(|doc| {
             let before: Vec<u64> = doc.layouts().iter().map(|l| l.id).collect();
             doc.add_level(&name, elevation);
-            Self::block_new_plain_sheets(doc, &before);
+            Self::block_new_plain_sheets(doc, &before, with_block);
             doc.refresh_history();
         });
     }
@@ -190,6 +200,42 @@ impl Curva {
 mod tests {
     use super::free_name;
     use curva_document::Document;
+
+    fn shapes_on(doc: &Document, sheet: u64) -> usize {
+        doc.state()
+            .objects
+            .iter()
+            .filter(|o| o.space == Some(sheet))
+            .count()
+    }
+
+    /// A sheet already in the folder, then one made after it, the folder being plain.
+    fn plain_folder_with_old_and_new_sheet() -> (Document, u64, u64, Vec<u64>) {
+        let mut doc = Document::default();
+        let paper = || curva_document::layouts::paper_size("A3").unwrap();
+        let old = doc.add_layout("Old".to_owned(), paper(), true);
+        doc.add_layout_folder("Plans");
+        doc.place_layout(old, Some("Plans"), None);
+        let before: Vec<u64> = doc.layouts().iter().map(|l| l.id).collect();
+        let made = doc.add_layout("New".to_owned(), paper(), true);
+        doc.place_layout(made, Some("Plans"), None);
+        (doc, old, made, before)
+    }
+
+    #[test]
+    fn a_sheet_made_now_gets_the_block_and_an_older_one_is_left_alone() {
+        let (mut doc, old, made, before) = plain_folder_with_old_and_new_sheet();
+        crate::Curva::block_new_plain_sheets(&mut doc, &before, true);
+        assert_eq!(shapes_on(&doc, old), 0);
+        assert!(shapes_on(&doc, made) > 0);
+    }
+
+    #[test]
+    fn the_no_title_block_choice_leaves_a_new_sheet_bare() {
+        let (mut doc, _, made, before) = plain_folder_with_old_and_new_sheet();
+        crate::Curva::block_new_plain_sheets(&mut doc, &before, false);
+        assert_eq!(shapes_on(&doc, made), 0);
+    }
 
     #[test]
     fn a_new_level_takes_a_number_no_level_has() {

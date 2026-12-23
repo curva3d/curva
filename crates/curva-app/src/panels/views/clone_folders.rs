@@ -129,7 +129,7 @@ impl Curva {
             let sheets_before: Vec<u64> = self.doc.layouts().iter().map(|l| l.id).collect();
             if self.doc.place_each_on_sheet(folder, choice) {
                 // Plain sheets get the default title block; sheets from a template have their own.
-                if choice.is_none() {
+                if choice.is_none() && !self.frames.layouts_ui.no_title_block {
                     let made: Vec<u64> = self
                         .doc
                         .layouts()

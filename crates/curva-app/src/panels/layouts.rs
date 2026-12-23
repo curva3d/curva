@@ -31,7 +31,7 @@ pub(crate) struct LayoutsUi {
     /// The layout whose delete is waiting for an answer (spec §3: Delete asks once).
     asked_delete: Option<u64>,
     /// Whether a new sheet from a standard size leaves its title block out: the last choice made.
-    no_title_block: bool,
+    pub(crate) no_title_block: bool,
     /// The New layout window: open, and its last choices, the paper (an index into the papers)
     /// and whether landscape.
     new_sheet_open: bool,
