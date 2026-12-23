@@ -185,10 +185,8 @@ impl Document {
     /// Sets the arrow style of section lines that have no arrow of their own, and draws every mark
     /// again. Refused when the size is not above zero or the offset is not a number.
     pub fn set_section_line_arrow_style(&mut self, arrow: Option<ArrowMark>) -> bool {
-        if let Some(a) = arrow {
-            if !(a.size > 0.0 && a.size.is_finite() && a.offset.is_finite()) {
-                return false;
-            }
+        if arrow.is_some_and(|a| !(a.size > 0.0 && a.size.is_finite() && a.offset.is_finite())) {
+            return false;
         }
         self.state.section_line_arrow = arrow;
         self.redraw_section_marks();
