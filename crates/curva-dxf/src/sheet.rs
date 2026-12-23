@@ -401,4 +401,60 @@ mod tests {
             assert_eq!(hatches, 1, "{format:?}: the hatch");
         }
     }
+
+    #[test]
+    fn a_sheet_keeps_its_paper_size_line_points_and_text_height_in_dxf_and_dwg() {
+        let files = [
+            (write_dxf(&[sheet()]).unwrap(), Format::Dxf),
+            (
+                write_dwg(&[sheet()], DwgVersion::Acad2013).unwrap(),
+                Format::Dwg,
+            ),
+        ];
+        for (bytes, format) in files {
+            let cad = read(&bytes, format).unwrap();
+            let layout = cad
+                .objects
+                .values()
+                .find_map(|o| match o {
+                    acadrust::objects::ObjectType::Layout(l) if l.name == "Plan" => Some(l),
+                    _ => None,
+                })
+                .expect("the layout is there");
+            assert_eq!(
+                (layout.paper_width, layout.paper_height),
+                (297.0, 210.0),
+                "{format:?}: the page's size in millimetres"
+            );
+            let entities = paper(&bytes, format, "Plan");
+            let line = entities
+                .iter()
+                .find_map(|e| match e {
+                    EntityType::LwPolyline(p) => Some(p),
+                    _ => None,
+                })
+                .expect("the line");
+            let points: Vec<[f64; 2]> = line
+                .vertices
+                .iter()
+                .map(|v| [v.location.x, v.location.y])
+                .collect();
+            assert_eq!(
+                points,
+                [[10.0, 10.0], [200.0, 10.0], [200.0, 150.0]],
+                "{format:?}: the line's points in paper millimetres"
+            );
+            let height = entities
+                .iter()
+                .find_map(|e| match e {
+                    EntityType::Text(t) => Some(t.height),
+                    _ => None,
+                })
+                .expect("the text");
+            assert!(
+                (height - 3.5).abs() < 1e-9,
+                "{format:?}: the text is 3.5 mm high, got {height}"
+            );
+        }
+    }
 }
