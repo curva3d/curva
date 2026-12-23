@@ -88,7 +88,7 @@ const BEAM_OPTIONS: &[OptionDef] = &[
     OptionDef::name(PROFILE, "Rectangle"),
     OptionDef::distance(WIDTH, BEAM_SIZE, false),
     OptionDef::distance(DEPTH, BEAM_SIZE, false),
-    OptionDef::name(JUSTIFICATION, "Top"),
+    OptionDef::name(JUSTIFICATION, "Centre"),
     OptionDef::distance(ELEVATION, 0.0, true),
     OptionDef::number(ROLL, 0.0),
     OptionDef::toggle(LOAD_BEARING, true),
@@ -415,7 +415,7 @@ impl Recipe for Beam {
             [p[0], p[1], base + (p[2] - first[2])]
         };
         let path = [lift(first), lift(second)];
-        let stored = section(cx, unit, "Top", "beam").values();
+        let stored = section(cx, unit, "Centre", "beam").values();
         // The corner cuts are worked out from the geometry when built, and never stored.
         let values = member_cuts::with_corner_cuts(cx.doc, None, &path, &stored);
         let solids = members::solids(Kind::Beam, path, &values, unit)
