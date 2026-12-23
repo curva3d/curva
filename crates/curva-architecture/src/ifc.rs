@@ -325,16 +325,36 @@ fn is_window(door: &DoorPlacement) -> bool {
     matches!(door.size.kind, Kind::Window(_))
 }
 
-/// How a window's panels open, from its object type: fixed, casement, sliding or hung. `None` for a
-/// kind with no panel operation written yet.
-fn window_operation(opo_type: Option<&str>) -> Option<&'static str> {
-    match opo_type? {
-        "window-fixed" => Some("FIXEDCASEMENT"),
-        "window-casement" => Some("SIDEHUNGLEFTHAND"),
-        "window-sliding" => Some("SLIDINGHORIZONTAL"),
-        "window-hung" => Some("TOPHUNG"),
-        _ => None,
-    }
+/// How each panel of a window opens, from the left. A sliding window slides across and a hung one
+/// slides up and down, so every panel takes its kind's operation. A casement or fixed window keeps each
+/// panel's own operation from its object (`panel_N_operation`, which says the side its hinge is on).
+fn panel_operations(
+    opo_type: Option<&str>,
+    choices: &Map<String, Value>,
+    panels: u8,
+) -> Vec<Option<&'static str>> {
+    (0..panels)
+        .map(|index| match opo_type {
+            Some("window-sliding") => Some("SLIDINGHORIZONTAL"),
+            Some("window-hung") => Some("SLIDINGVERTICAL"),
+            _ => choices
+                .get(&format!("panel_{}_operation", index + 1))
+                .and_then(Value::as_str)
+                .and_then(ifc_panel_operation),
+        })
+        .collect()
+}
+
+/// The IFC panel operation of one of Curva's panel operations.
+fn ifc_panel_operation(operation: &str) -> Option<&'static str> {
+    Some(match operation {
+        "fixed" => "FIXEDCASEMENT",
+        "side_left" => "SIDEHUNGLEFTHAND",
+        "side_right" => "SIDEHUNGRIGHTHAND",
+        "tilt_turn_left" => "TILTANDTURNLEFTHAND",
+        "tilt_turn_right" => "TILTANDTURNRIGHTHAND",
+        _ => return None,
+    })
 }
 
 /// The number of panels of the window type, when a window keeps none of its own.
@@ -369,7 +389,11 @@ fn openings_of(
             Kind::Window(window) => Some(Window {
                 name: format!("Window {number}"),
                 panels: window.panels.unwrap_or(TYPE_PANELS),
-                operation: window_operation(door.size.opo_type.as_deref()),
+                operations: panel_operations(
+                    door.size.opo_type.as_deref(),
+                    &door.size.choices,
+                    window.panels.unwrap_or(TYPE_PANELS),
+                ),
             }),
         };
         openings.push(Opening {
@@ -1013,5 +1037,31 @@ mod door_operation_tests {
     fn a_kind_with_no_operation_yet_or_no_type_keeps_the_single_swing() {
         assert_eq!(door_operation(Some("door-garage"), false), None);
         assert_eq!(door_operation(None, false), None);
+    }
+}
+
+#[cfg(test)]
+mod panel_operation_tests {
+    use super::panel_operations;
+    use serde_json::{Map, Value, json};
+
+    #[test]
+    fn a_casement_panel_keeps_its_own_hinge_side_and_a_hung_one_slides_up_and_down() {
+        let mut choices = Map::new();
+        choices.insert("panel_1_operation".into(), json!("side_left"));
+        choices.insert("panel_2_operation".into(), json!("side_right"));
+        assert_eq!(
+            panel_operations(Some("window-casement"), &choices, 2),
+            vec![Some("SIDEHUNGLEFTHAND"), Some("SIDEHUNGRIGHTHAND")]
+        );
+        assert_eq!(
+            panel_operations(Some("window-hung"), &Map::<String, Value>::new(), 1),
+            vec![Some("SLIDINGVERTICAL")]
+        );
+        assert_eq!(
+            panel_operations(Some("window-fixed"), &Map::<String, Value>::new(), 1),
+            vec![None],
+            "a fixed panel with no operation written"
+        );
     }
 }
