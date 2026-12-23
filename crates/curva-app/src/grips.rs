@@ -464,3 +464,25 @@ mod tests {
         assert_eq!(part_corners(&square, MeshPart::Face(1)), None);
     }
 }
+
+/// A square handle, `side` across, centred at `centre`.
+pub(crate) fn handle_square(painter: &egui::Painter, centre: egui::Pos2, side: f32) {
+    handle_square_in(painter, centre, side, GRIP_COLOUR);
+}
+
+/// A square handle filled in `colour`, with the black outline every handle square has.
+pub(crate) fn handle_square_in(
+    painter: &egui::Painter,
+    centre: egui::Pos2,
+    side: f32,
+    colour: egui::Color32,
+) {
+    let square = egui::Rect::from_center_size(centre, egui::Vec2::splat(side));
+    painter.rect_filled(square, 0.0, colour);
+    painter.rect_stroke(
+        square,
+        0.0,
+        egui::Stroke::new(1.0, egui::Color32::BLACK),
+        egui::StrokeKind::Inside,
+    );
+}

@@ -27,6 +27,7 @@ pub(crate) struct Frames {
     pub(crate) resize_from: Option<layout::Layout>,
     /// A curtain wall whose top is being leaned by its grip.
     pub(crate) lean_drag: Option<crate::curtain_lean::LeanDrag>,
+    pub(crate) curtain_drag: Option<crate::curtain_grips::CurtainDrag>,
 }
 
 /// What happened to a panel this frame.

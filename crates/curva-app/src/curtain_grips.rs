@@ -1,0 +1,278 @@
+//! The grips of a curtain wall's mullions and rows. The mullion grip sits on the wall's middle, three
+//! quarters up; dragged along the wall it sets the spacing of the mullions. The row grip sits a
+//! quarter up; dragged up it sets the height of a row. Both write what the Properties rows write:
+//! the mullion module as `columns_mode` "module" with `module` in metres, the row size as
+//! `rows_mode` "size" with `row_size` in metres. A value is shown in millimetres and takes a typed
+//! number. A wall with corners has no grips yet, and says so on the plan.
+
+use crate::grip_drag::{self, Drag, GripSpot};
+use crate::*;
+use curva_architecture::curtain_walls::{CURTAIN_TYPE, HEIGHT};
+use curva_document::Document;
+use curva_document::opo::PATH;
+use curva_kernel::Point;
+use serde_json::{Value, json};
+
+/// Which grip of a curtain wall: its mullions' spacing, or its rows' height.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub(crate) enum CurtainGrip {
+    Mullion,
+    Row,
+}
+
+/// A curtain grip being dragged.
+pub(crate) type CurtainDrag = Drag<CurtainGrip>;
+
+/// The least and the most a mullion spacing or a row may be, in millimetres.
+const MIN_MM: f64 = 300.0;
+const MAX_MM: f64 = 6000.0;
+
+/// The value a grip is kept between, in millimetres.
+pub(crate) fn clamp_mm(mm: f64) -> f64 {
+    mm.clamp(MIN_MM, MAX_MM)
+}
+
+/// Millimetres as the object stores a length: metres.
+pub(crate) fn to_metres(mm: f64) -> f64 {
+    mm / 1000.0
+}
+
+/// The two ends of a curtain wall's base line, and its height in millimetres. None for anything
+/// else, and for a wall with corners, which has no grips yet.
+fn wall_frame(doc: &Document, id: u64) -> Option<(Point, Point, f64)> {
+    let object = doc.opo_object(id).filter(|o| o.opo_type == CURTAIN_TYPE)?;
+    let path = object.inputs.get(PATH)?;
+    if path.len() != 2 {
+        return None;
+    }
+    let height = object.values.get(HEIGHT).and_then(Value::as_f64)?;
+    Some((path[0], path[1], height))
+}
+
+/// The mullion spacing of a curtain wall in millimetres, when it is set by module; the row size
+/// in millimetres, when rows are set by size. A default is shown until they are set.
+fn shown_values(doc: &Document, id: u64) -> (f64, f64) {
+    let Some(object) = doc.opo_object(id) else {
+        return (1000.0, 1000.0);
+    };
+    let read = |key: &str| {
+        object
+            .values
+            .get(key)
+            .and_then(Value::as_f64)
+            .map_or(1000.0, |m| m * 1000.0)
+    };
+    (read("module"), read("row_size"))
+}
+
+/// Sets the mullion spacing of a curtain wall, as one undo step: the spacing is by module.
+pub(crate) fn commit_spacing(doc: &mut Document, id: u64, mm: f64) -> bool {
+    if !is_curtain(doc, id) {
+        return false;
+    }
+    doc.edit_opo(id, |o| {
+        o.values.insert("columns_mode".to_owned(), json!("module"));
+        o.values.insert("module".to_owned(), json!(to_metres(mm)));
+    });
+    true
+}
+
+/// Sets the row size of a curtain wall, as one undo step: the rows are set by size.
+pub(crate) fn commit_row(doc: &mut Document, id: u64, mm: f64) -> bool {
+    if !is_curtain(doc, id) {
+        return false;
+    }
+    doc.edit_opo(id, |o| {
+        o.values.insert("rows_mode".to_owned(), json!("size"));
+        o.values.insert("row_size".to_owned(), json!(to_metres(mm)));
+    });
+    true
+}
+
+fn is_curtain(doc: &Document, id: u64) -> bool {
+    doc.opo_object(id)
+        .is_some_and(|o| o.opo_type == CURTAIN_TYPE)
+}
+
+/// A label at a point, drawn above and to the right of it in the panel's text colour.
+fn label(painter: &egui::Painter, ui: &egui::Ui, at: egui::Pos2, text: &str) {
+    painter.text(
+        at,
+        egui::Align2::LEFT_BOTTOM,
+        text,
+        egui::FontId::proportional(13.0),
+        ui.visuals().text_color(),
+    );
+}
+
+impl Curva {
+    /// Draws the mullion and row grips of the one selected curtain wall, and runs their drags. A
+    /// wall with corners gets a note instead.
+    pub(crate) fn paint_curtain_grips(
+        &mut self,
+        ui: &egui::Ui,
+        pane: usize,
+        rect: egui::Rect,
+        size: [f64; 2],
+    ) {
+        let selected = self.doc.selection();
+        let Some(id) = selected.into_iter().find(|&id| is_curtain(&self.doc, id)) else {
+            return;
+        };
+        let Some((a, b, height)) = wall_frame(&self.doc, id) else {
+            self.paint_corner_note(ui, pane, rect, size, id);
+            return;
+        };
+        if ui.input(|i| i.key_pressed(egui::Key::Escape))
+            && self
+                .frames
+                .curtain_drag
+                .as_ref()
+                .is_some_and(|d| d.pane == pane && d.object == id)
+        {
+            self.frames.curtain_drag = None;
+        }
+        let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
+        let length = dx.hypot(dy);
+        if length <= f64::EPSILON {
+            return;
+        }
+        let along = [dx / length, dy / length, 0.0];
+        let mid = [(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0, a[2]];
+        let up = [0.0, 0.0, 1.0];
+        let at = |z: f64| [mid[0], mid[1], mid[2] + z * height];
+        let (mullion_mm, row_mm) = shown_values(&self.doc, id);
+        self.curtain_grip(
+            ui,
+            pane,
+            (id, rect, size),
+            CurtainGrip::Mullion,
+            (at(0.75), along, mullion_mm),
+        );
+        self.curtain_grip(
+            ui,
+            pane,
+            (id, rect, size),
+            CurtainGrip::Row,
+            (at(0.25), up, row_mm),
+        );
+    }
+
+    /// One curtain grip: its square at `at`, moved by `along` for 1000 mm, with its value shown and
+    /// written on release.
+    fn curtain_grip(
+        &mut self,
+        ui: &egui::Ui,
+        pane: usize,
+        (id, rect, size): (u64, egui::Rect, [f64; 2]),
+        grip: CurtainGrip,
+        (at, along, value): (Point, Point, f64),
+    ) {
+        let camera = &self.panes[pane].camera;
+        let screen = |p: Point| {
+            camera
+                .project(p, size)
+                .map(|q| rect.min + egui::vec2(q[0] as f32, q[1] as f32))
+        };
+        let (Some(centre), Some(far)) = (
+            screen(at),
+            screen([
+                at[0] + along[0] * 1000.0,
+                at[1] + along[1] * 1000.0,
+                at[2] + along[2] * 1000.0,
+            ]),
+        ) else {
+            return;
+        };
+        let painter = ui.painter_at(rect);
+        let shown = self
+            .frames
+            .curtain_drag
+            .as_ref()
+            .filter(|d| d.is(pane, id, grip))
+            .map_or(value, |d| d.now);
+        let (text, words) = match grip {
+            CurtainGrip::Mullion => ("spacing", "mm"),
+            CurtainGrip::Row => ("row", "mm"),
+        };
+        label(
+            &painter,
+            ui,
+            centre + egui::vec2(10.0, -10.0),
+            &format!("{text} {shown:.0} {words}"),
+        );
+        let spot = GripSpot {
+            name: "curtain grip",
+            pane,
+            object: id,
+            key: grip,
+            drawn: centre,
+            per_metre: far - centre,
+            colour: theme::ACCENT,
+            signed: false,
+            handle: true,
+            label: false,
+        };
+        if let Some(now) = grip_drag::run_grip(
+            ui,
+            &painter,
+            &mut self.frames.curtain_drag,
+            &spot,
+            value,
+            &clamp_mm,
+            None,
+        ) {
+            match grip {
+                CurtainGrip::Mullion => commit_spacing(&mut self.doc, id, now),
+                CurtainGrip::Row => commit_row(&mut self.doc, id, now),
+            };
+        }
+    }
+
+    /// The note for a selected curtain wall with corners, which has no mullion or row grips yet.
+    fn paint_corner_note(
+        &self,
+        ui: &egui::Ui,
+        pane: usize,
+        rect: egui::Rect,
+        size: [f64; 2],
+        id: u64,
+    ) {
+        let Some(object) = self.doc.opo_object(id) else {
+            return;
+        };
+        let Some(path) = object.inputs.get(PATH).filter(|p| p.len() > 2) else {
+            return;
+        };
+        let first = path[0];
+        let camera = &self.panes[pane].camera;
+        let Some(q) = camera.project(first, size) else {
+            return;
+        };
+        let at = rect.min + egui::vec2(q[0] as f32, q[1] as f32);
+        let painter = ui.painter_at(rect);
+        label(
+            &painter,
+            ui,
+            at + egui::vec2(10.0, -10.0),
+            "The lean, mullion and row grips are not on a wall with corners yet",
+        );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_spacing_or_a_row_is_kept_between_300_mm_and_6000_mm() {
+        assert_eq!(clamp_mm(10.0), MIN_MM);
+        assert_eq!(clamp_mm(1500.0), 1500.0);
+        assert_eq!(clamp_mm(99_000.0), MAX_MM);
+    }
+
+    #[test]
+    fn a_length_is_written_in_metres_as_the_rows_write_it() {
+        assert!((to_metres(1500.0) - 1.5).abs() < 1e-9);
+    }
+}
