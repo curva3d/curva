@@ -19,7 +19,7 @@ pub struct ExtrudeOptions {
     /// The curves were taken away when it was made.
     #[serde(default)]
     pub delete_input: bool,
-    /// How far, in millimetres.
+    /// How far, in the model's units (the document's unit, which may be metres or millimetres).
     pub distance: f64,
     /// The direction it goes in.
     pub direction: Point,
