@@ -256,6 +256,9 @@ impl Curva {
         let mut doc = curva_formats::new_document();
         let (left_behind, autosave) = autosaving(&doc, benchmark);
         let panes = starting_panes(&mut doc, benchmark);
+        let settings = kept(theme::file(), benchmark, theme::Settings::load);
+        let mut command_bar = command_bar::CommandBar::default();
+        command_bar.enter(settings.specialization, 0.0);
         Self {
             doc,
             processor: command_processor(benchmark.is_none()),
@@ -299,7 +302,7 @@ impl Curva {
             // Made after `starting_panes` has made the model.
             benchmark: benchmark.map(Benchmark::of),
             autosave,
-            settings: kept(theme::file(), benchmark, theme::Settings::load),
+            settings,
             closing: None,
             window_rect: egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1280.0, 800.0)),
             layout: kept(layout::file(), benchmark, layout::Layout::load),
@@ -320,7 +323,7 @@ impl Curva {
             frames: Frames::default(),
             settings_ui: SettingsUi::default(),
             bar: TopBar::default(),
-            command_bar: command_bar::CommandBar::default(),
+            command_bar,
             drawing: ViewportCache::default(),
         }
     }
