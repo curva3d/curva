@@ -438,7 +438,7 @@ mod tests {
             .find(|l| l.contains(&format!("('{label}'")))
             .unwrap_or_else(|| panic!("no {entity} {label} in:\n{text}"));
         let after = line.split(&format!("('{label}',")).nth(1).unwrap();
-        let value = after.split(',').nth(3).unwrap();
+        let value = after.split(',').nth(2).unwrap();
         value
             .parse()
             .unwrap_or_else(|_| panic!("not a number: {value}"))
