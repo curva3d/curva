@@ -147,15 +147,21 @@ pub(super) fn cut_outlines_of(
     cut_outlines
 }
 
-/// Adds `curve` as a cut outline of a part of `category`, unless the same curve is there already, in
-/// which case the first part's category stays.
+/// Adds `curve` as a cut outline of a part of `category`. Where the same curve is there already, the
+/// heavier of the two categories keeps it, so a wall's edge stays heavy beside a frame, whatever the order.
 fn push_outline(outlines: &mut Vec<PlanLine>, curve: Curve, category: &str) {
-    if !outlines.iter().any(|line| line.curve == curve) {
-        outlines.push(PlanLine {
+    let weight = crate::print::paper_weights::cut_weight(category);
+    match outlines.iter_mut().find(|line| line.curve == curve) {
+        Some(kept) => {
+            if weight > crate::print::paper_weights::cut_weight(&kept.category) {
+                kept.category = category.to_owned();
+            }
+        }
+        None => outlines.push(PlanLine {
             curve,
             role: PlanRole::Cut,
             category: category.to_owned(),
-        });
+        }),
     }
 }
 

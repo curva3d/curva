@@ -41,12 +41,22 @@ pub(super) fn split_below<'a>(
         };
         if line.role == PlanRole::Below {
             push_line(&mut below, curve);
-        } else if !lines.iter().any(|kept| kept.curve == curve) {
-            lines.push(PlanLine {
+            continue;
+        }
+        // Where the same curve comes twice, the heavier of the two lines keeps it.
+        let weight = crate::print::paper_weights::line_weight(line.role, &line.category);
+        match lines.iter_mut().find(|kept| kept.curve == curve) {
+            Some(kept) => {
+                if weight > crate::print::paper_weights::line_weight(kept.role, &kept.category) {
+                    kept.role = line.role;
+                    kept.category.clone_from(&line.category);
+                }
+            }
+            None => lines.push(PlanLine {
                 curve,
                 role: line.role,
                 category: line.category.clone(),
-            });
+            }),
         }
     }
     (lines, below)
