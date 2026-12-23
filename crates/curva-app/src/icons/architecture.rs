@@ -36,7 +36,8 @@ fn wall(pen: &Pen<'_>) {
     pen.line_in((2.0, 2.0), (7.0, 7.0), pen.accent());
 }
 
-/// A door in plan: the wall on each side of the opening, the leaf open square to it and its swing.
+/// A door in plan: the wall on each side of the opening, the leaf open square to it
+/// and its swing.
 fn door(pen: &Pen<'_>) {
     pen.path(&[(2.0, 15.0), (5.0, 15.0), (5.0, 19.0), (2.0, 19.0)], true);
     pen.path(
@@ -71,7 +72,7 @@ fn wall_rectangle(pen: &Pen<'_>) {
 fn wall_from_curves(pen: &Pen<'_>) {
     pen.dashed(&[(2.0, 6.0), (11.0, 6.0), (11.0, 16.0), (20.0, 16.0)], 1.0);
     pen.path_in(
-        &[(2.0, 4.0), (13.0, 4.0), (13.0, 16.0), (20.0, 16.0)],
+        &[(2.0, 4.0), (13.0, 4.0), (13.0, 14.0), (20.0, 14.0)],
         false,
         pen.accent(),
     );

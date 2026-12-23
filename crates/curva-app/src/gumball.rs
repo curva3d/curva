@@ -17,9 +17,6 @@ pub(crate) struct GumballState {
     pub(crate) last_click: Option<(Handle, std::time::Instant)>,
 }
 
-/// How soon a second click on the same handle must come to make a double-click.
-const DOUBLE_CLICK: std::time::Duration = std::time::Duration::from_millis(400);
-
 /// Whether a click on `handle` at `now` is the second of a double-click after `last`.
 fn is_double(
     last: Option<(Handle, std::time::Instant)>,
@@ -35,12 +32,6 @@ pub(crate) const MOST_GUMBALL_PREVIEW: usize = 2000;
 pub(crate) const GUMBALL_TIP: f32 = 5.0;
 /// The dash and gap of the dotted line out to each scale square, in points.
 const GUMBALL_DASH: f32 = 3.0;
-
-pub(crate) const GUMBALL_AXES: [egui::Color32; 3] = [
-    egui::Color32::from_rgb(230, 80, 80),
-    egui::Color32::from_rgb(90, 200, 100),
-    egui::Color32::from_rgb(90, 130, 240),
-];
 
 /// A drag on the gumball under way, in the pixels of its viewport.
 #[derive(Clone, Copy)]
@@ -522,7 +513,9 @@ impl Curva {
             .show(ctx, |ui| {
                 egui::Frame::popup(ui.style()).show(ui, |ui| {
                     ui.label(self.text.render(&Message::new(key)));
-                    let field = ui.add(egui::TextEdit::singleline(&mut typed).desired_width(90.0));
+                    let field = ui.add(
+                        egui::TextEdit::singleline(&mut typed).desired_width(ui_kit::VALUE_BOX),
+                    );
                     field.request_focus();
                     if ui.input_mut(|input| {
                         input.consume_key(egui::Modifiers::NONE, egui::Key::Enter)
@@ -613,7 +606,7 @@ impl Curva {
         let origin = [f64::from(rect.min.x), f64::from(rect.min.y)];
         let at = |p: [f64; 2]| [origin[0] + p[0], origin[1] + p[1]];
         for (axis, [from, to]) in gumball.square_lines(camera, size) {
-            let stroke = egui::Stroke::new(1.0, GUMBALL_AXES[axis]);
+            let stroke = egui::Stroke::new(1.0, theme::GUMBALL_AXES[axis]);
             if let Some(line) = screen_lines::in_view(rect, [at(from), at(to)]) {
                 painter.extend(egui::Shape::dashed_line(
                     &line,
@@ -630,7 +623,7 @@ impl Curva {
             } else {
                 handle
                     .axis()
-                    .map_or(theme::current().text, |axis| GUMBALL_AXES[axis])
+                    .map_or(theme::current().text, |axis| theme::GUMBALL_AXES[axis])
             };
             let points: Vec<egui::Pos2> = run
                 .iter()
