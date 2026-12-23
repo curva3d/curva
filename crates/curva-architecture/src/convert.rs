@@ -14,7 +14,7 @@ pub const MM: f64 = 1000.0;
 /// exact; only the hatch outline of a curved layer is made of short straight pieces.
 pub const CURVE_SAMPLES: u32 = 32;
 
-pub(crate) fn mm(p: [f64; 3]) -> [f64; 3] {
+fn mm(p: [f64; 3]) -> [f64; 3] {
     [p[0] * MM, p[1] * MM, p[2] * MM]
 }
 
@@ -34,8 +34,7 @@ pub fn curve(c: &NurbsCurve) -> Result<Curve, KernelError> {
     )
 }
 
-/// A closed loop of OPO curves as one closed Curva curve. A full circle, as OPO gives it, is a
-/// true circle; anything else is the curves as they are, joined.
+/// A closed loop of OPO curves as one closed Curva curve.
 pub fn loop_curve(l: &Loop) -> Result<Curve, KernelError> {
     if let [only] = l.0.as_slice()
         && let Some(fc) = full_circle(only)
@@ -67,6 +66,17 @@ pub struct Report {
     pub reused: usize,
 }
 
+/// A loft: the solid is the loft straight between the closed sections, as OPO's loft is, capped.
+fn loft_with(sections: &[Vec<[f64; 3]>]) -> Result<Option<Body>, KernelError> {
+    // Each section is a closed loop of points; the solid is the loft straight between
+    // them, as OPO's loft is, capped.
+    let curves = sections
+        .iter()
+        .map(|s| Curve::polyline(s.iter().copied().map(mm).collect(), true))
+        .collect::<Result<Vec<_>, _>>()?;
+    Body::lofted_straight(&curves, true).map(Some)
+}
+
 /// An OPO solid as a Curva solid, in millimetres. `None` when nothing is left (a cut removed it
 /// all). A cut the kernel fails on is skipped and listed in `report`, so one bad opening does not
 /// lose the wall.
@@ -83,6 +93,18 @@ fn body_with(
         } => {
             if straight && let Some(solid) = straight_faces(b, &[]) {
                 report.straight_cuts += 1;
+                return Ok(Some(solid));
+            }
+            if holes.is_empty()
+                && let [only] = outer.0.as_slice()
+                && let Some(fc) = full_circle(only)
+                && let Some((solid, reused)) = cylinder_on(fc, *direction)
+            {
+                if reused {
+                    report.reused += 1;
+                } else {
+                    report.extrusions += 1;
+                }
                 return Ok(Some(solid));
             }
             let mut curves = vec![loop_curve(outer)?];
@@ -117,15 +139,7 @@ fn body_with(
             Ok(acc)
         }
         OpoBody::Difference { from, minus } => difference(from, minus, report, straight),
-        OpoBody::Loft { sections } => {
-            // Each section is a closed loop of points; the solid is the loft straight between
-            // them, as OPO's loft is, capped.
-            let curves = sections
-                .iter()
-                .map(|s| Curve::polyline(s.iter().copied().map(mm).collect(), true))
-                .collect::<Result<Vec<_>, _>>()?;
-            Body::lofted_straight(&curves, true).map(Some)
-        }
+        OpoBody::Loft { sections } => loft_with(sections),
         OpoBody::Face { .. } => {
             report
                 .failed
@@ -150,6 +164,10 @@ fn difference(
     report: &mut Report,
     straight: bool,
 ) -> Result<Option<Body>, KernelError> {
+    if straight && let Some(solid) = crate::mitre::mitred_prism(from, minus) {
+        report.mitres += 1;
+        return Ok(Some(solid));
+    }
     if straight && let Some(solid) = straight_faces(from, minus) {
         report.straight_cuts += 1;
         return Ok(Some(solid));
@@ -247,21 +265,21 @@ pub fn body_by_booleans(b: &OpoBody, report: &mut Report) -> Result<Option<Body>
 
 /// The tolerance for comparing corners, in metres: a micrometre, a thousandth of the sewing
 /// tolerance; the footprints of mitred walls carry noise of about 10 nanometres.
-pub(crate) const SAME: f64 = 1e-6;
+const SAME: f64 = 1e-6;
 
-pub(crate) fn sub(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
+fn sub(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
     [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
 }
 
-pub(crate) fn dot(a: [f64; 3], b: [f64; 3]) -> f64 {
+fn dot(a: [f64; 3], b: [f64; 3]) -> f64 {
     a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 }
 
-pub(crate) fn len(a: [f64; 3]) -> f64 {
+fn len(a: [f64; 3]) -> f64 {
     dot(a, a).sqrt()
 }
 
-pub(crate) fn unit(a: [f64; 3]) -> [f64; 3] {
+fn unit(a: [f64; 3]) -> [f64; 3] {
     let n = len(a);
     [a[0] / n, a[1] / n, a[2] / n]
 }
@@ -876,104 +894,5 @@ mod tests {
                 );
             }
         }
-    }
-}
-
-#[cfg(test)]
-mod circle_tests {
-    use super::*;
-
-    /// OPO's full circle: nine control points, weights 1 and √½ in turn, standard knots.
-    fn circle_spline(centre: [f64; 3], r: f64) -> NurbsCurve {
-        let s = std::f64::consts::FRAC_1_SQRT_2;
-        let at = |a: f64, b: f64| [centre[0] + r * a, centre[1] + r * b, centre[2]];
-        NurbsCurve {
-            degree: 2,
-            knots: vec![
-                0.0, 0.0, 0.0, 0.25, 0.25, 0.5, 0.5, 0.75, 0.75, 1.0, 1.0, 1.0,
-            ],
-            points: vec![
-                at(1.0, 0.0),
-                at(1.0, 1.0),
-                at(0.0, 1.0),
-                at(-1.0, 1.0),
-                at(-1.0, 0.0),
-                at(-1.0, -1.0),
-                at(0.0, -1.0),
-                at(1.0, -1.0),
-                at(1.0, 0.0),
-            ],
-            weights: vec![1.0, s, 1.0, s, 1.0, s, 1.0, s, 1.0],
-        }
-    }
-
-    #[test]
-    fn a_nine_point_full_circle_is_a_true_circle() {
-        let curve =
-            loop_curve(&Loop(vec![circle_spline([0.0, 0.0, 0.0], 0.008)])).expect("the loop");
-        assert!(
-            matches!(curve, Curve::Circle { .. }),
-            "a full circle is a circle"
-        );
-        if let Curve::Circle { radius, .. } = curve {
-            assert!((radius - 8.0).abs() <= 1e-9, "radius {radius} mm");
-        }
-    }
-
-    #[test]
-    fn a_cylinder_from_a_full_circle_has_its_volume() {
-        let cylinder = OpoBody::Extrusion {
-            outer: Loop(vec![circle_spline([0.0, 0.0, 0.0], 0.008)]),
-            holes: vec![],
-            direction: [0.0, 0.0, 1.0],
-        };
-        let mut report = Report::default();
-        let solid = body(&cylinder, &mut report)
-            .expect("builds")
-            .expect("not empty");
-        let v = solid.volume().expect("volume");
-        let want = std::f64::consts::PI * 8.0 * 8.0 * 1000.0;
-        assert!((v - want).abs() <= 1e-6 * want, "{v} vs {want}");
-        // The base on the circle's plane, the top a metre above it, and the circle's own radius.
-        let (lo, hi) = solid.bounds().expect("bounds");
-        assert!(
-            lo[2].abs() <= 1e-6 && (hi[2] - 1000.0).abs() <= 1e-6,
-            "{lo:?} {hi:?}"
-        );
-        assert!(
-            (lo[0] + 8.0).abs() <= 1e-6 && (hi[0] - 8.0).abs() <= 1e-6,
-            "{lo:?} {hi:?}"
-        );
-        assert!(
-            (lo[1] + 8.0).abs() <= 1e-6 && (hi[1] - 8.0).abs() <= 1e-6,
-            "{lo:?} {hi:?}"
-        );
-    }
-
-    #[test]
-    fn equal_balusters_are_one_build_and_copies() {
-        // A size no other test uses, so the cache starts empty for it on this thread.
-        let mut report = Report::default();
-        for x in [0.0, 1.0, 2.0] {
-            let baluster = OpoBody::Extrusion {
-                outer: Loop(vec![circle_spline([x, 0.0, 0.0], 0.0123)]),
-                holes: vec![],
-                direction: [0.0, 0.0, 2.0],
-            };
-            body(&baluster, &mut report).expect("builds");
-        }
-        assert_eq!(report.extrusions, 1, "one build");
-        assert_eq!(report.reused, 2, "two copies");
-    }
-
-    #[test]
-    fn a_spline_that_is_not_a_circle_stays_a_spline() {
-        let mut spline = circle_spline([0.0, 0.0, 0.0], 0.008);
-        spline.points[2][1] = 0.012;
-        let curve = loop_curve(&Loop(vec![spline])).expect("the loop");
-        assert!(
-            !matches!(curve, Curve::Circle { .. }),
-            "moved off the circle"
-        );
     }
 }

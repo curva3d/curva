@@ -1,7 +1,14 @@
 //! Full circles and their cylinders, as OPO gives them (see `convert`): a circle OPO writes as one
 //! closed rational curve is built as a true circle, and an extrusion of one is a true cylinder.
 
-use crate::convert::{MM, SAME, dot, len, mm, sub, unit};
+use crate::convert::MM;
+use crate::mitre::{SAME, dot, len, mm, sub};
+
+/// A vector of unit length in the same direction.
+fn unit(a: [f64; 3]) -> [f64; 3] {
+    let n = len(a);
+    [a[0] / n, a[1] / n, a[2] / n]
+}
 use curva_kernel::Body;
 use opo_engine::NurbsCurve;
 
