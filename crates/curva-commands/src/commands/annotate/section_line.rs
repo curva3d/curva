@@ -340,6 +340,21 @@ mod tests {
         );
         run(&mut doc, &["SectionLine", "0,1000", "5000,1000", "", ""]);
         let lines = &doc.state().section_lines;
+        // The document is in millimetres, so a typed 4500 is 4500 model units.
+        assert!((lines[0].depth - 4500.0).abs() < 1e-9);
+        assert!((lines[1].depth - 4500.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn a_typed_depth_in_a_metre_model_is_in_metres() {
+        let mut doc = Document::default();
+        doc.set_unit(curva_document::Unit::Metres, false);
+        run(
+            &mut doc,
+            &["SectionLine", "Depth", "4500", "0,0", "5000,0", "", ""],
+        );
+        run(&mut doc, &["SectionLine", "0,1000", "5000,1000", "", ""]);
+        let lines = &doc.state().section_lines;
         assert!((lines[0].depth - 4.5).abs() < 1e-9);
         assert!((lines[1].depth - 4.5).abs() < 1e-9);
     }
