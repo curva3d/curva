@@ -2,6 +2,7 @@
 //! `AGENTS.md`; spec `docs/specs/opo-walls-and-doors.md`).
 
 pub(crate) mod door;
+pub(crate) mod door_flip;
 pub(crate) mod levels;
 pub(crate) mod slab;
 pub(crate) mod wall;
@@ -28,6 +29,8 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     recipe!("Slab", [], true, Slab),
     recipe!("Window", [], true, Window),
     listed!("Levels", [], false, false, Levels),
+    listed!("DoorFlipHinge", [], false, false, door_flip::DoorFlipHinge),
+    listed!("DoorFlipSwing", [], false, false, door_flip::DoorFlipSwing),
 ];
 
 #[cfg(test)]

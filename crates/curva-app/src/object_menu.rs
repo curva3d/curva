@@ -93,8 +93,19 @@ const WALL: &[Item] = &[
     },
 ];
 
-/// The items a window has, after the common ones. A door has no items of its own yet: its Flip side
-/// and Flip swing wait for check/library-inputs-ui to reach main.
+/// The items a door has, after the common ones: its hinge side and its swing, each a door flip.
+const DOOR: &[Item] = &[
+    Item {
+        key: "ui.object_menu.flip_side",
+        run: Run::Command("DoorFlipHinge"),
+    },
+    Item {
+        key: "ui.object_menu.flip_swing",
+        run: Run::Command("DoorFlipSwing"),
+    },
+];
+
+/// The items a window has, after the common ones.
 const WINDOW: &[Item] = &[Item {
     key: "ui.object_menu.flip_side",
     run: Run::Command("Flip"),
@@ -104,6 +115,7 @@ const WINDOW: &[Item] = &[Item {
 pub(crate) fn items(kind: Kind) -> Vec<Item> {
     let own: &[Item] = match kind {
         Kind::Wall => WALL,
+        Kind::Door => DOOR,
         Kind::Window => WINDOW,
         Kind::Door | Kind::Other => &[],
     };
@@ -325,13 +337,13 @@ mod tests {
     }
 
     #[test]
-    fn a_window_has_flip_side_and_a_door_has_only_the_common_items() {
+    fn a_window_has_flip_side_and_a_door_has_its_two_flips() {
         assert!(
             items(Kind::Window)
                 .iter()
                 .any(|i| i.key == "ui.object_menu.flip_side")
         );
-        assert_eq!(items(Kind::Door).len(), COMMON.len());
+        assert_eq!(items(Kind::Door).len(), COMMON.len() + 2);
     }
 
     #[test]
