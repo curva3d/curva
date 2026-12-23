@@ -308,30 +308,38 @@ fn rebuild(id: u64, object: &OpoObject, unit: f64) -> Result<Rebuilt, WallError>
         .collect();
     let built = object.values.clone();
     let (eaves, _) = roof_overhang::overhung(corners, &object.values, unit)?;
-    let shapes = solids(corners, &holes, &built, unit)?
-        .into_iter()
-        .map(Shape::Body)
-        .collect();
+    let bodies = solids(corners, &holes, &built, unit)?;
+    let ridges = ridge_edges(&bodies);
+    let shapes = bodies.into_iter().map(Shape::Body).collect();
     Ok(Rebuilt {
         object: id,
         key: format!("roof {id}"),
         shapes: Some(shapes),
         placement: Some(PLACED_AS_IS),
         opo_type: None,
-        plan: Some(plan_lines(&eaves, &holes)),
+        plan: Some(plan_lines(&eaves, &holes, &ridges)),
     })
 }
 
-/// A roof's plan lines: its eaves (its outline, with any overhang) and its holes, each side a line
-/// between two corners, category `roof`. An L-shaped roof keeps its inner corner, which a convex
-/// hull would lose. Its ridges, hips and valleys are not drawn yet.
-fn plan_lines(eaves: &[Point], holes: &[Vec<Point>]) -> curva_document::plan::PlanData {
-    let curves = std::iter::once(eaves)
+/// A roof's plan lines: its eaves (its outline, with any overhang), its holes and its ridges,
+/// hips and valleys, each side a line between two corners, category `roof`. An L-shaped roof
+/// keeps its inner corner, which a convex hull would lose.
+fn plan_lines(
+    eaves: &[Point],
+    holes: &[Vec<Point>],
+    ridges: &[(Point, Point)],
+) -> curva_document::plan::PlanData {
+    let rings = std::iter::once(eaves)
         .chain(holes.iter().map(Vec::as_slice))
         .flat_map(|ring| {
             let n = ring.len();
             (0..n).filter_map(move |i| curva_kernel::Curve::line(ring[i], ring[(i + 1) % n]).ok())
-        })
+        });
+    let ridge_lines = ridges
+        .iter()
+        .filter_map(|&(a, b)| curva_kernel::Curve::line(a, b).ok());
+    let curves = rings
+        .chain(ridge_lines)
         .map(|curve| curva_document::plan::PlanCurve {
             curve,
             role: curva_document::plan::PlanRole::Projected,
@@ -344,6 +352,76 @@ fn plan_lines(eaves: &[Point], holes: &[Vec<Point>]) -> curva_document::plan::Pl
         curves,
         ..curva_document::plan::PlanData::default()
     }
+}
+
+/// The roof's ridges, hips and valleys: the edges two sloping faces of the built roof share, where
+/// their normals differ, seen from above. Faces that do not slope up (walls, the eaves' edges) are
+/// left out, so an edge with only one sloping face beside it is not a ridge.
+fn ridge_edges(bodies: &[Body]) -> Vec<(Point, Point)> {
+    let mut edges: std::collections::BTreeMap<[i64; 6], Vec<(Point, Point, Point)>> =
+        std::collections::BTreeMap::new();
+    for body in bodies {
+        let Ok(mesh) = body.mesh() else { continue };
+        for tri in &mesh.triangles {
+            let p = tri.map(|i| mesh.positions[i as usize]);
+            let mut n = cross(sub(p[1], p[0]), sub(p[2], p[0]));
+            let len = dot(n, n).sqrt();
+            if len < 1e-12 {
+                continue;
+            }
+            let mut out = [0.0; 3];
+            for &i in tri {
+                let normal = mesh.normals[i as usize];
+                out = [out[0] + normal[0], out[1] + normal[1], out[2] + normal[2]];
+            }
+            if dot(n, out) < 0.0 {
+                n = [-n[0], -n[1], -n[2]];
+            }
+            let unit = [n[0] / len, n[1] / len, n[2] / len];
+            if unit[2] <= 1e-9 {
+                continue;
+            }
+            for (a, b) in [(p[0], p[1]), (p[1], p[2]), (p[2], p[0])] {
+                edges.entry(edge_key(a, b)).or_default().push((unit, a, b));
+            }
+        }
+    }
+    edges
+        .values()
+        .filter_map(|faces| match faces.as_slice() {
+            [(n1, a, b), (n2, _, _)] if dot(*n1, *n2) < 1.0 - 1e-6 => {
+                Some(([a[0], a[1], 0.0], [b[0], b[1], 0.0]))
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+/// An edge's key: its two ends rounded to a micrometre, in either order.
+fn edge_key(a: Point, b: Point) -> [i64; 6] {
+    let round = |p: Point| p.map(|c| (c * 1e6).round() as i64);
+    let (x, y) = (round(a), round(b));
+    if x <= y {
+        [x[0], x[1], x[2], y[0], y[1], y[2]]
+    } else {
+        [y[0], y[1], y[2], x[0], x[1], x[2]]
+    }
+}
+
+fn sub(a: Point, b: Point) -> Point {
+    [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
+}
+
+fn cross(a: Point, b: Point) -> Point {
+    [
+        a[1] * b[2] - a[2] * b[1],
+        a[2] * b[0] - a[0] * b[2],
+        a[0] * b[1] - a[1] * b[0],
+    ]
+}
+
+fn dot(a: Point, b: Point) -> f64 {
+    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 }
 
 #[cfg(test)]
@@ -806,7 +884,7 @@ mod edge_rule_tests {
             [2.0, 4.0],
             [0.0, 4.0],
         ]);
-        let data = plan_lines(&l, &[]);
+        let data = plan_lines(&l, &[], &[]);
         assert_eq!(data.curves.len(), 6, "six sides");
         let perimeter: f64 = data
             .curves
@@ -816,8 +894,66 @@ mod edge_rule_tests {
         assert!((perimeter - 16.0).abs() < 1e-6, "{perimeter}");
         assert!(data.curves.iter().all(|line| line.category == "roof"));
     }
-}
 
+    fn ridges_of(outline: &[Point], type_name: &str) -> Vec<(Point, Point)> {
+        let bodies = solids(outline, &[], &values(type_name, 30.0), 1000.0).expect("builds");
+        ridge_edges(&bodies)
+    }
+
+    fn plan_length(line: &(Point, Point)) -> f64 {
+        let d = sub(line.1, line.0);
+        dot(d, d).sqrt()
+    }
+
+    /// The longest and the shortest side of the rectangle `RECT`, in model units.
+    fn rect_sides() -> (f64, f64) {
+        let sides: Vec<f64> = (0..4)
+            .map(|i| plan_length(&(RECT[i], RECT[(i + 1) % 4])))
+            .collect();
+        let longest = sides.iter().copied().fold(0.0, f64::max);
+        let shortest = sides.iter().copied().fold(f64::MAX, f64::min);
+        (longest, shortest)
+    }
+
+    #[test]
+    fn a_gable_roof_has_one_ridge_the_length_of_its_longer_side() {
+        let ridges = ridges_of(&RECT.to_vec(), "gable");
+        assert_eq!(ridges.len(), 1, "{ridges:?}");
+        let (longest, _) = rect_sides();
+        assert!((plan_length(&ridges[0]) - longest).abs() < 1e-3 * longest);
+    }
+
+    #[test]
+    fn a_hip_roof_on_a_rectangle_has_one_ridge_and_four_hips() {
+        let ridges = ridges_of(&RECT.to_vec(), "hip");
+        assert_eq!(ridges.len(), 5, "{ridges:?}");
+        let (longest, shortest) = rect_sides();
+        let ridge = ridges.iter().map(plan_length).fold(0.0, f64::max);
+        assert!(
+            (ridge - (longest - shortest)).abs() < 1e-3 * longest,
+            "{ridge}"
+        );
+    }
+
+    #[test]
+    fn an_l_shaped_hip_roof_has_a_valley_at_its_inner_corner() {
+        // The inner corner of an L of 4 m by 4 m with a 2 m notch is (2, 2), in model units.
+        let l = plan(&[
+            [0.0, 0.0],
+            [4.0, 0.0],
+            [4.0, 2.0],
+            [2.0, 2.0],
+            [2.0, 4.0],
+            [0.0, 4.0],
+        ]);
+        let ridges = ridges_of(&l, "hip");
+        let at_corner = |p: Point| (p[0] - 2.0).abs() < 1e-3 && (p[1] - 2.0).abs() < 1e-3;
+        assert!(
+            ridges.iter().any(|(a, b)| at_corner(*a) || at_corner(*b)),
+            "{ridges:?}"
+        );
+    }
+}
 #[cfg(test)]
 #[path = "roofs_volume_tests.rs"]
 mod roofs_volume_tests;
