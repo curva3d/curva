@@ -11,6 +11,7 @@ const PROJECTION: &str = "Projection";
 const SCALE: &str = "Scale";
 const LOCK: &str = "Lock";
 const UNLOCK: &str = "Unlock";
+const SIZE: &str = "Size";
 
 /// The views a detail can look from, in the order `Projection` steps through them.
 const PROJECTIONS: [&str; 4] = ["Top", "Front", "Right", "Perspective"];
@@ -39,6 +40,10 @@ enum Stage {
     Details(&'static str),
     /// Scale: the scale for these details.
     ScaleOf(Vec<u64>),
+    /// Size: the width for these details.
+    SizeOf(Vec<u64>),
+    /// Size: the height, for these details at this width.
+    HeightOf(Vec<u64>, f64),
 }
 
 /// The running command.
@@ -51,15 +56,60 @@ pub struct Detail {
 impl Detail {
     fn ask_corner(&self) -> Step {
         Step::Ask(Request {
-            options: vec![PROJECTION, SCALE, LOCK, UNLOCK],
+            options: vec![PROJECTION, SCALE, SIZE, LOCK, UNLOCK],
             option_labels: vec![
                 format!("{PROJECTION}={}", PROJECTIONS[self.projection]),
                 SCALE.to_owned(),
+                SIZE.to_owned(),
                 LOCK.to_owned(),
                 UNLOCK.to_owned(),
             ],
             ..Request::new("prompt.detail.corner", Kind::Point)
         })
+    }
+
+    /// Scale: sets the scale of these details, when the typed text is one.
+    fn scale_of(&mut self, doc: &mut Document, frames: Vec<u64>, text: String) -> Step {
+        let Some(scale) = parse_scale(&text) else {
+            self.stage = Stage::ScaleOf(frames);
+            return Step::Failed(Message::with("error.detail_scale", vec![text]));
+        };
+        for frame in &frames {
+            doc.change_detail(*frame, |d| {
+                if d.is_flat() {
+                    d.scale = Some(scale);
+                }
+            });
+        }
+        Step::Done(Some(Message::with(
+            "done.detail_scaled",
+            vec![curva_document::layouts::scale_text(scale)],
+        )))
+    }
+
+    /// Size: the typed width; the height is asked next.
+    fn width_of(&mut self, frames: Vec<u64>, width: f64) -> Step {
+        if width.is_nan() || width <= 0.0 {
+            return Step::Failed(Message::new("error.detail_size"));
+        }
+        self.stage = Stage::HeightOf(frames, width);
+        Step::Ask(Request::new("prompt.detail.height", Kind::Number))
+    }
+
+    /// Size: sets each detail's frame to the typed width and height, keeping its scale.
+    fn height_of(&mut self, doc: &mut Document, frames: Vec<u64>, width: f64, height: f64) -> Step {
+        if height.is_nan() || height <= 0.0 {
+            self.stage = Stage::HeightOf(frames, width);
+            return Step::Failed(Message::new("error.detail_size"));
+        }
+        let sized = frames
+            .iter()
+            .filter(|frame| doc.resize_detail(**frame, width, height))
+            .count();
+        Step::Done(Some(Message::with(
+            "done.detail_sized",
+            vec![sized.to_string()],
+        )))
     }
 
     /// The new detail: its frame on the sheet, and a view of the model's extents at a standard
@@ -183,7 +233,7 @@ impl Command for Detail {
                 self.projection = (self.projection + 1) % PROJECTIONS.len();
                 self.ask_corner()
             }
-            (Stage::Corner, Some(Answer::Option(word @ (SCALE | LOCK | UNLOCK)))) => {
+            (Stage::Corner, Some(Answer::Option(word @ (SCALE | SIZE | LOCK | UNLOCK)))) => {
                 self.stage = Stage::Details(word);
                 Step::Ask(Request::new("prompt.detail.which", Kind::Objects))
             }
@@ -212,6 +262,10 @@ impl Command for Detail {
                         self.stage = Stage::ScaleOf(frames);
                         Step::Ask(Request::new("prompt.detail.scale", Kind::Path))
                     }
+                    SIZE => {
+                        self.stage = Stage::SizeOf(frames);
+                        Step::Ask(Request::new("prompt.detail.width", Kind::Number))
+                    }
                     _ => {
                         let locked = word == LOCK;
                         for frame in &frames {
@@ -228,22 +282,10 @@ impl Command for Detail {
                     }
                 }
             }
-            (Stage::ScaleOf(frames), Some(Answer::Path(text))) => {
-                let Some(scale) = parse_scale(&text) else {
-                    self.stage = Stage::ScaleOf(frames);
-                    return Step::Failed(Message::with("error.detail_scale", vec![text]));
-                };
-                for frame in &frames {
-                    doc.change_detail(*frame, |d| {
-                        if d.is_flat() {
-                            d.scale = Some(scale);
-                        }
-                    });
-                }
-                Step::Done(Some(Message::with(
-                    "done.detail_scaled",
-                    vec![curva_document::layouts::scale_text(scale)],
-                )))
+            (Stage::ScaleOf(frames), Some(Answer::Path(text))) => self.scale_of(doc, frames, text),
+            (Stage::SizeOf(frames), Some(Answer::Number(width))) => self.width_of(frames, width),
+            (Stage::HeightOf(frames, width), Some(Answer::Number(height))) => {
+                self.height_of(doc, frames, width, height)
             }
             _ => unexpected(),
         }
@@ -304,6 +346,33 @@ mod tests {
         doc.select(&[frame]);
         run(&mut doc, &["Detail", "Unlock", ""]);
         assert!(!doc.detail_of(frame).unwrap().1.locked);
+    }
+
+    #[test]
+    fn a_detail_is_sized_and_keeps_its_scale() {
+        let mut doc = model_and_sheet();
+        run(&mut doc, &["Detail", "20,20", "220,170"]);
+        let frame = doc.state().objects.last().unwrap().id;
+        doc.select(&[frame]);
+        run(&mut doc, &["Detail", "Scale", "", "1:50"]);
+        doc.select(&[frame]);
+        run(&mut doc, &["Detail", "Size", "", "150", "90"]);
+        let sheet = doc.space().expect("a sheet is open");
+        let (detail, [low, high]) = doc.details_on(sheet).remove(0);
+        assert_eq!(low, [20.0, 20.0]);
+        assert_eq!(high, [170.0, 110.0]);
+        assert_eq!(detail.scale, Some(0.02));
+    }
+
+    #[test]
+    fn a_size_must_be_positive_and_frame_a_detail() {
+        let mut doc = model_and_sheet();
+        run(&mut doc, &["Detail", "20,20", "220,170"]);
+        let frame = doc.state().objects.last().unwrap().id;
+        assert!(!doc.resize_detail(frame, 0.0, 50.0));
+        assert!(!doc.resize_detail(frame, 50.0, -1.0));
+        assert!(!doc.resize_detail(u64::MAX, 50.0, 50.0));
+        assert!(doc.resize_detail(frame, 50.0, 50.0));
     }
 
     #[test]
