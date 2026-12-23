@@ -38,7 +38,7 @@ impl Recipe for Space {
     ];
 
     fn steps(&self, _cx: &Context<'_>) -> Vec<StepDef> {
-        vec![StepDef::objects("prompt.space.curves").curves()]
+        vec![StepDef::objects("prompt.space.curves").curves().one()]
     }
 
     fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
@@ -186,5 +186,41 @@ mod tests {
         assert_eq!(hatches(&doc), 1);
         doc.undo();
         assert!(doc.state() == &before, "one undo should restore the model");
+    }
+
+    #[test]
+    fn each_space_takes_its_own_name_one_curve_at_a_time() {
+        let mut doc = Document::default();
+        let kitchen = room(&mut doc);
+        let bath = doc.add(
+            Curve::polyline(
+                vec![
+                    [8000.0, 0.0, 0.0],
+                    [10000.0, 0.0, 0.0],
+                    [10000.0, 2000.0, 0.0],
+                    [8000.0, 2000.0, 0.0],
+                ],
+                true,
+            )
+            .unwrap(),
+        );
+        doc.select(&[kitchen]);
+        run(&mut doc, &["Space", "Name", "Kitchen"]);
+        doc.select(&[bath]);
+        run(&mut doc, &["Space", "Name", "Bath"]);
+        let labels: Vec<String> = doc
+            .state()
+            .objects
+            .iter()
+            .filter_map(|o| match &o.shape {
+                Shape::Annotation(Annotation::Text(text)) => Some(text.content.clone()),
+                _ => None,
+            })
+            .collect();
+        assert!(
+            labels.iter().any(|c| c.starts_with("Kitchen")),
+            "{labels:?}"
+        );
+        assert!(labels.iter().any(|c| c.starts_with("Bath")), "{labels:?}");
     }
 }
