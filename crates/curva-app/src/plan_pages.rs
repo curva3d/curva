@@ -13,7 +13,8 @@ use curva_document::style::ViewStyle;
 use curva_viewport::page_hatch::MODEL_VIEW_DENOMINATOR;
 use curva_viewport::plan_pick::PlanIndex;
 use curva_viewport::print::{
-    CutStyle, PlanKeeper, PrintColour, ShadowKeeper, ShadowLook, plan_keeper, plan_overhead, plan_page, plan_shadows,
+    CutStyle, PlanKeeper, PrintColour, ShadowKeeper, ShadowLook, plan_keeper, plan_overhead,
+    plan_page, plan_shadows,
 };
 use curva_viewport::{MeshVertex, StandardView, Vertex, plan_screen};
 use std::sync::mpsc::{self, Receiver, TryRecvError};
