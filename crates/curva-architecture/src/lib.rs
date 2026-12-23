@@ -14,6 +14,7 @@ pub mod ifc;
 pub mod ifc_format;
 mod ifc_members;
 mod ifc_slabs;
+mod ifc_spaces;
 mod ifc_storeys;
 mod joins;
 pub mod levels;

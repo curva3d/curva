@@ -120,3 +120,73 @@ fn space_quantities(w: &mut Writer, ids: &mut Ids, space: &Space, object: u32) {
         ],
     );
 }
+
+#[cfg(test)]
+mod tests {
+    use crate::{Space, Storey, storeys_view_with_members};
+
+    fn room() -> Space {
+        Space {
+            name: "Kitchen".into(),
+            outline: vec![[0.0, 0.0], [4000.0, 0.0], [4000.0, 3000.0], [0.0, 3000.0]],
+            height: 2700.0,
+            net_floor_area_m2: 12.0,
+        }
+    }
+
+    fn written(spaces: Vec<Space>) -> String {
+        let storey = Storey {
+            name: "Ground floor",
+            elevation: 0.0,
+            walls: &[],
+        };
+        storeys_view_with_members(
+            "Test",
+            "2026-12-23T00:00:00",
+            &[storey],
+            &[],
+            &[],
+            &[spaces],
+        )
+    }
+
+    fn lines_of<'a>(text: &'a str, entity: &str) -> Vec<&'a str> {
+        let marker = format!("={entity}(");
+        text.lines().filter(|l| l.contains(&marker)).collect()
+    }
+
+    #[test]
+    fn a_space_is_an_ifc_space_extruded_to_its_height_and_aggregated_under_its_storey() {
+        let text = written(vec![room()]);
+        let spaces = lines_of(&text, "IFCSPACE");
+        assert_eq!(spaces.len(), 1, "{text}");
+        assert!(spaces[0].contains("'Kitchen'"), "{text}");
+        assert!(spaces[0].contains(",.ELEMENT.);"), "{text}");
+        assert_eq!(lines_of(&text, "IFCARBITRARYCLOSEDPROFILEDEF").len(), 1);
+        assert_eq!(lines_of(&text, "IFCEXTRUDEDAREASOLID").len(), 1);
+        assert_eq!(lines_of(&text, "IFCRELAGGREGATES").len(), 1, "{text}");
+    }
+
+    #[test]
+    fn a_space_writes_its_net_floor_area_in_square_metres_and_its_height_in_millimetres() {
+        let text = written(vec![room()]);
+        // The file declares lengths in millimetres; the height is already in them.
+        assert!(
+            text.contains("IFCQUANTITYAREA('NetFloorArea',$,$,12.,$)"),
+            "{text}"
+        );
+        assert!(
+            text.contains("IFCQUANTITYLENGTH('Height',$,$,2700.,$)"),
+            "{text}"
+        );
+        assert!(text.contains(".MILLI.,.METRE."), "{text}");
+    }
+
+    #[test]
+    fn a_space_with_no_outline_is_not_written() {
+        let mut flat = room();
+        flat.outline.truncate(2);
+        let text = written(vec![flat]);
+        assert!(lines_of(&text, "IFCSPACE").is_empty());
+    }
+}

@@ -153,6 +153,8 @@ struct Exported {
     slabs: Vec<(Option<u64>, Slab)>,
     /// The columns and beams, each with the level it is on.
     members: Vec<(Option<u64>, curva_ifc::Member)>,
+    /// The spaces, each with the level it is on.
+    spaces: Vec<(Option<u64>, curva_ifc::Space)>,
     left_out: Vec<String>,
 }
 
@@ -174,6 +176,7 @@ fn exported(doc: &Document) -> Exported {
     let mut on = Vec::new();
     let mut slabs = Vec::new();
     let mut members = Vec::new();
+    let mut spaces = Vec::new();
     // The layer sets of slabs that have their own.
     let mut slab_layers = Vec::new();
     for object in &doc.state().objects {
@@ -196,6 +199,10 @@ fn exported(doc: &Document) -> Exported {
                     Err(e) => left_out.push(format!("slab {id}: {e}, so it is left out")),
                 }
             }
+            _ if crate::ifc_spaces::is_label(object) => match crate::ifc_spaces::space_of(doc, object, unit) {
+                Ok(space) => spaces.push(space),
+                Err(why) => left_out.push(format!("space {id}: {why}, so it is left out")),
+            },
             Shape::Opo(o) if o.opo_type == COLUMN_TYPE || o.opo_type == BEAM_TYPE => {
                 match crate::ifc_members::member_of(o, id, unit) {
                     Ok(member) => members.push((o.level.map(|l| l.id), member)),
@@ -220,6 +227,7 @@ fn exported(doc: &Document) -> Exported {
         on,
         slabs,
         members,
+        spaces,
         left_out,
     }
 }
@@ -296,6 +304,7 @@ pub fn export(doc: &Document, time_stamp: &str) -> Result<Export, WallError> {
         on,
         slabs,
         members,
+        spaces,
         left_out,
     } = exported(doc);
     let built = building(
@@ -308,7 +317,12 @@ pub fn export(doc: &Document, time_stamp: &str) -> Result<Export, WallError> {
     )?;
     let state = doc.state();
     let unit = state.unit.millimetres();
-    let file = crate::ifc_storeys::file(&state.levels, unit, built, &runs, &on, slabs, members);
+    let others = crate::ifc_storeys::Others {
+        slabs,
+        members,
+        spaces,
+    };
+    let file = crate::ifc_storeys::file(&state.levels, unit, built, &runs, &on, others);
     Ok(Export {
         bytes: file.into_bytes(),
         left_out,

@@ -3,7 +3,7 @@
 
 use crate::walls::{self, Run};
 use curva_document::levels::Levels;
-use curva_ifc::{Building, Member, Slab, Storey, Wall};
+use curva_ifc::{Building, Member, Slab, Space, Storey, Wall};
 
 /// The storey of the walls that stand on no level.
 const NO_LEVEL: &str = "Ground floor";
@@ -16,6 +16,7 @@ struct Level<'a> {
     walls: Vec<Wall>,
     slabs: Vec<Slab>,
     members: Vec<Member>,
+    spaces: Vec<Space>,
 }
 
 impl<'a> Level<'a> {
@@ -27,6 +28,7 @@ impl<'a> Level<'a> {
             walls: Vec::new(),
             slabs: Vec::new(),
             members: Vec::new(),
+            spaces: Vec::new(),
         }
     }
 }
@@ -47,15 +49,29 @@ fn storey_of(storeys: &mut Vec<Level<'_>>, level: Option<u64>) -> usize {
 /// The file of `built`, whose walls came from `runs`, each standing on the level `on` names.
 /// `unit_mm` is the model's unit, in which the levels' heights are given. A model with no levels
 /// is one storey, as `built` has it.
+/// What stands on the storeys besides walls, each with the level it is on.
+pub(crate) struct Others {
+    /// The slabs.
+    pub slabs: Vec<(Option<u64>, Slab)>,
+    /// The columns and beams.
+    pub members: Vec<(Option<u64>, Member)>,
+    /// The spaces.
+    pub spaces: Vec<(Option<u64>, Space)>,
+}
+
 pub(crate) fn file(
     levels: &Levels,
     unit_mm: f64,
     built: Building,
     runs: &[Run],
     on: &[Option<u64>],
-    slabs: Vec<(Option<u64>, Slab)>,
-    members: Vec<(Option<u64>, Member)>,
+    others: Others,
 ) -> String {
+    let Others {
+        slabs,
+        members,
+        spaces,
+    } = others;
     if levels.is_empty() {
         let storey = Storey {
             name: &built.storey,
@@ -64,12 +80,14 @@ pub(crate) fn file(
         };
         let slabs: Vec<Slab> = slabs.into_iter().map(|(_, slab)| slab).collect();
         let members: Vec<Member> = members.into_iter().map(|(_, m)| m).collect();
+        let spaces: Vec<Space> = spaces.into_iter().map(|(_, s)| s).collect();
         return curva_ifc::storeys_view_with_members(
             &built.name,
             &built.time_stamp,
             &[storey],
             &[slabs],
             &[members],
+            &[spaces],
         );
     }
     // Each built wall's level: a run makes one wall for each of its straight pieces, in order.
@@ -94,6 +112,14 @@ pub(crate) fn file(
     let slabs: Vec<Vec<Slab>> = storeys
         .iter_mut()
         .map(|s| std::mem::take(&mut s.slabs))
+        .collect();
+    for (level, space) in spaces {
+        let at = storey_of(&mut storeys, level);
+        storeys[at].spaces.push(space);
+    }
+    let spaces_per: Vec<Vec<Space>> = storeys
+        .iter_mut()
+        .map(|s| std::mem::take(&mut s.spaces))
         .collect();
     for (level, mut member) in members {
         let at = storey_of(&mut storeys, level);
@@ -120,6 +146,7 @@ pub(crate) fn file(
         &storeys,
         &slabs,
         &members_per,
+        &spaces_per,
     )
 }
 
