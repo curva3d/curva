@@ -4,6 +4,53 @@
 use crate::*;
 
 impl Curva {
+    /// The pane's section lines with its section page added: the cut model on the paper of the
+    /// pane's pixel size, placed in the model on the camera's plane through its target. Only a model
+    /// pane with a section view and a parallel camera has a page; anything else keeps its lines.
+    fn with_section_page(
+        &self,
+        pane: usize,
+        rect: egui::Rect,
+        lines: Arc<Vec<curva_viewport::Vertex>>,
+    ) -> Arc<Vec<curva_viewport::Vertex>> {
+        let Some(view) = self.doc.pane_section_view(pane) else {
+            return lines;
+        };
+        if self.shows_sheet(pane) {
+            return lines;
+        }
+        let camera = self.panes[pane].camera.measured_from(self.drawing.origin);
+        if !camera.is_parallel() {
+            return lines;
+        }
+        let unit = self.doc.state().unit.millimetres();
+        let saved_scale = self.doc.view_by_id(view).and_then(|saved| saved.scale);
+        let denominator = curva_viewport::page_view::section_denominator(saved_scale, None);
+        let paper =
+            curva_viewport::page_view::paper_size(&camera, pane_size(rect), unit, denominator);
+        let display = self.panes[pane].style_name();
+        let marks = curva_viewport::print::pane_section(
+            &self.doc,
+            pane,
+            &camera,
+            &display,
+            paper,
+            Some(1.0 / denominator),
+        );
+        if marks.is_empty() {
+            return lines;
+        }
+        let mut all = (*lines).clone();
+        all.extend(curva_viewport::plan_screen::section_vertices(
+            &marks,
+            &camera,
+            paper,
+            denominator,
+            unit,
+        ));
+        Arc::new(all)
+    }
+
     /// What viewport `pane` hands the graphics card this frame: its grid, the scene clipped for
     /// it, its camera and its display mode.
     pub(crate) fn pane_drawing(
@@ -34,6 +81,7 @@ impl Curva {
         }
         // The camera as the scene is measured, from its origin (#225).
         let camera = self.panes[pane].camera.measured_from(origin);
+        let section_lines = self.with_section_page(pane, rect, section_lines);
         let style = self.pane_style(pane);
         // A plan drawn from its page, when the setting is on (live-plans spec §2); the model otherwise.
         let (scene, faces) = match self.plan_page_drawing(pane) {

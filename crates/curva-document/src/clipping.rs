@@ -439,4 +439,25 @@ mod tests {
         assert!(doc.undo());
         assert_eq!(doc.undo_held().0, steps);
     }
+
+    /// A pane whose saved section view takes its plane's cut: the pane records its section view, and the
+    /// view keeps the cut the pane made. This is what a pane's section page is drawn from.
+    #[test]
+    fn a_pane_section_view_keeps_the_cut_of_its_plane() {
+        let mut doc = Document::default();
+        let frame = doc.add(square(5.0));
+        doc.add_clipping_plane(ClippingPlane {
+            frame,
+            flipped: false,
+            views: vec![ClipView::Viewport(0)],
+            section: SectionFill::None,
+            hatch: None,
+        });
+        doc.save_view(view("Plan"));
+        let id = doc.saved_view("Plan").unwrap().id;
+        doc.save_pane_cut_to_view(id, 0);
+        doc.pane_takes_view_cut(id, 0);
+        assert_eq!(doc.pane_section_view(0), Some(id));
+        assert_eq!(doc.planes_cutting(ClipView::View(id)).len(), 1);
+    }
 }
