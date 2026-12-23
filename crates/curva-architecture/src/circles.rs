@@ -2,9 +2,8 @@
 //! closed rational curve is built as a true circle, and an extrusion of one is a true cylinder.
 
 use crate::convert::{MM, SAME, dot, len, mm, sub, unit};
-use curva_kernel::{Body, Curve};
+use curva_kernel::Body;
 use opo_engine::NurbsCurve;
-use std::cell::RefCell;
 
 /// A full circle that OPO gives as one closed degree-2 rational curve of nine control points: the
 /// first, third and so on on the circle, the others on its square, with weights 1 and √½ in turn,

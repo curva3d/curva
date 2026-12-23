@@ -2,7 +2,7 @@
 //! extrusions through Curva's kernel, unions and differences as kernel booleans, and plan areas as
 //! closed loops for hatching. OPO works in metres, Curva in millimetres.
 
-use crate::circles::{FullCircle, cylinder_on, full_circle, rounded_metres};
+use crate::circles::{cylinder_on, full_circle};
 use curva_kernel::{Body, Combine, Curve, KernelError};
 use geo::{BooleanOps, Coord, LineString, MultiPolygon, Polygon};
 use opo_engine::{Body as OpoBody, Loop, NurbsCurve, Profile};

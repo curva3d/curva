@@ -800,7 +800,7 @@ mod tests {
 
 /// An object's texts on the plan, at the height they have on paper whatever the plan's scale.
 fn plan_texts(
-    texts: &[plan::PlanText],
+    texts: &[curva_document::plan::PlanText],
     denominator: f64,
     state: &State,
     placing: &Placing<'_>,
