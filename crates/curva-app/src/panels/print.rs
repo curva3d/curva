@@ -6,9 +6,6 @@ use curva_commands::{PrintJob, PrintTo};
 use std::path::PathBuf;
 use std::sync::mpsc::{Receiver, TryRecvError};
 
-/// The tallest the page preview is drawn, in points.
-const MOST_PREVIEW_HEIGHT: f32 = 260.0;
-
 /// What the Print panel holds between frames.
 #[derive(Default)]
 pub(crate) struct PrintPanel {
@@ -98,13 +95,12 @@ fn page_preview(
             ui.spinner();
             ui.weak(say("ui.print.preparing"));
         });
-        ui.ctx()
-            .request_repaint_after(std::time::Duration::from_millis(100));
+        ui.ctx().request_repaint_after(ui_kit::PROGRESS_EVERY);
     }
     if let Some(page) = page {
         let width = ui.available_width().max(120.0);
         let aspect = (page.size[1] / page.size[0].max(1e-9)) as f32;
-        let height = (width * aspect).min(MOST_PREVIEW_HEIGHT);
+        let height = (width * aspect).min(ui_kit::MOST_PREVIEW_HEIGHT);
         let (rect, _) = ui.allocate_exact_size(egui::vec2(width, height), egui::Sense::hover());
         super::print_preview::paint_page(ui, page, rect);
     }
@@ -124,6 +120,12 @@ fn any_detail_prints_differently(doc: &Document, layouts: &[u64]) -> bool {
         .filter_map(|id| doc.layout(*id))
         .flat_map(|layout| layout.details.iter())
         .any(|detail| prints_differently_from_screen(&detail.display))
+}
+
+/// The Print panel's notice for a chosen set of layouts: the wording's key when any chosen
+/// detail prints differently from the screen, `None` when each prints as it shows.
+pub(crate) fn print_notice(doc: &Document, layouts: &[u64]) -> Option<&'static str> {
+    any_detail_prints_differently(doc, layouts).then_some("ui.print.differs")
 }
 
 impl Curva {
@@ -171,8 +173,8 @@ impl Curva {
                 egui::Button::new(say("ui.print.go")),
             )
             .clicked();
-        if any_detail_prints_differently(&self.doc, &chosen) {
-            ui.label(say("ui.print.differs"));
+        if let Some(key) = print_notice(&self.doc, &chosen) {
+            ui.label(say(key));
         }
         if !chosen.is_empty() {
             page_preview(ui, &self.doc, panel, &chosen, &say);
