@@ -207,8 +207,10 @@ struct Curva {
     last_aim: Option<Point>,
     /// The last aim, with its snap, held while the view is turned or slid.
     held_aim: Option<(Point, Option<SnapHit>)>,
-    /// Objects copied with Ctrl+C or Ctrl+X, with their layers, for Ctrl+V.
-    clipboard: Vec<(Shape, Option<u64>, Option<curva_document::Recipe>)>,
+    /// Objects copied with Ctrl+C or Ctrl+X, each with its memory, for Ctrl+V; and the document
+    /// they came from, so a paste knows whether their walls are there.
+    clipboard: Vec<(curva_document::Object, Option<curva_document::Recipe>)>,
+    clipboard_source: u64,
     /// The command bar's own lines: an update on offer, the welcome.
     notices: Vec<Notice>,
     /// A newer release on offer.
@@ -289,6 +291,7 @@ impl Curva {
             last_aim: None,
             held_aim: None,
             clipboard: Vec::new(),
+            clipboard_source: 0,
             notices: Vec::new(),
             update: None,
             ghosted: (Vec::new(), Arc::new(Vec::new())),

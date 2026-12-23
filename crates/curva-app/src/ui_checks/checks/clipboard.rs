@@ -38,13 +38,8 @@ pub(super) fn copy_internal(
     _run: &mut UiChecks,
 ) -> Result<String, String> {
     // The same step the Copy shortcut takes before it writes the mark to the system clipboard.
-    let shapes: Vec<_> = c
-        .selected_shapes()
-        .into_iter()
-        .map(|(id, shape)| (shape, c.doc.layer_of(id), c.doc.copy_memory_of(id)))
-        .collect();
-    let copied = shapes.len();
-    c.clipboard = shapes;
+    c.copy_to_clipboard();
+    let copied = c.clipboard.len();
     Ok(format!("{copied} object copied into Curva's clipboard"))
 }
 
@@ -63,11 +58,12 @@ pub(super) fn pasted_copy(
     _ui: &egui::Ui,
     run: &mut UiChecks,
 ) -> Result<String, String> {
-    let Some((kind, bounds)) = c
-        .clipboard
-        .first()
-        .map(|entry| (std::mem::discriminant(&entry.0), entry.0.bounds()))
-    else {
+    let Some((kind, bounds)) = c.clipboard.first().map(|entry| {
+        (
+            std::mem::discriminant(&entry.0.shape),
+            entry.0.shape.bounds(),
+        )
+    }) else {
         return Err("Curva's clipboard is empty".to_owned());
     };
     let objects = c.doc.state().objects.len();
