@@ -417,17 +417,15 @@ fn plan_marks(
                 }
             }
         }
-        // The object's text, at the height it has on paper whatever the plan's scale.
-        for text in &plan.texts {
-            let model = plan::text_at_scale(text, denominator, state.unit.millimetres());
-            let drawing =
-                curva_document::shape::annotation_drawing(&Annotation::Text(model), state, None);
-            for glyph in &drawing.lines {
-                if let Ok(points) = glyph.sample() {
-                    push_lines(placing.line(&points), object.id, &style, marks);
-                }
-            }
-        }
+        plan_texts(
+            &plan.texts,
+            denominator,
+            state,
+            placing,
+            object.id,
+            &style,
+            marks,
+        );
     }
     unhatched
 }
