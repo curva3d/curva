@@ -13,6 +13,18 @@ const STOREY_MM: f64 = 3000.0;
 /// How many pieces a building boundary is sampled in, for the test of a point inside it.
 const BOUNDARY_SEGMENTS: usize = 64;
 
+/// The area a closed ring encloses in plan, unsigned (shoelace formula).
+#[must_use]
+pub fn ring_area(ring: &[[f64; 2]]) -> f64 {
+    let twice: f64 = (0..ring.len())
+        .map(|i| {
+            let (a, b) = (ring[i], ring[(i + 1) % ring.len()]);
+            a[0] * b[1] - b[0] * a[1]
+        })
+        .sum();
+    twice.abs() / 2.0
+}
+
 /// Whether a point lies inside a closed ring in plan (even–odd rule). A ring of under three points
 /// encloses nothing.
 #[must_use]
@@ -457,21 +469,35 @@ impl Document {
     pub fn level_for_plan_point(&self, plan: [f64; 2]) -> Option<&Level> {
         let levels = &self.state.levels;
         let current = levels.current();
-        let inside = levels.buildings().iter().find(|b| {
-            self.building_ring(b)
-                .is_some_and(|ring| point_in_ring(&ring, plan))
-        });
-        let Some(building) = inside else {
+        // Where boundaries overlap, the smallest one holds the point.
+        let inside = levels
+            .buildings()
+            .iter()
+            .filter_map(|b| {
+                let ring = self.building_ring(b)?;
+                point_in_ring(&ring, plan).then(|| (ring_area(&ring), b.id))
+            })
+            .min_by(|a, b| a.0.total_cmp(&b.0));
+        let Some((_, building)) = inside else {
             return current;
         };
         match current {
-            Some(c) if c.building == Some(building.id) => Some(c),
-            _ => levels
-                .list
-                .iter()
-                .filter(|l| l.building == Some(building.id))
-                .min_by(|a, b| a.elevation.total_cmp(&b.elevation))
-                .or(current),
+            Some(c) if c.building == Some(building) => Some(c),
+            // The building's level nearest in height to the current one: drawing on the third floor
+            // of a block stays on a third floor.
+            _ => {
+                let height = current.map_or(0.0, |c| c.elevation);
+                levels
+                    .list
+                    .iter()
+                    .filter(|l| l.building == Some(building))
+                    .min_by(|a, b| {
+                        (a.elevation - height)
+                            .abs()
+                            .total_cmp(&(b.elevation - height).abs())
+                    })
+                    .or(current)
+            }
         }
     }
 
@@ -1163,6 +1189,53 @@ mod tests {
             doc.level_for_plan_point([20000.0, 0.0]).map(|l| l.id),
             Some(ground),
             "outside every boundary: the current level, as before"
+        );
+    }
+
+    #[test]
+    fn the_nearest_level_in_a_building_is_taken_and_the_smaller_boundary_wins() {
+        let mut doc = Document::default();
+        let outside = doc.add_level("Outside", 4000.0).unwrap();
+        let low = doc.add_level("Low", 0.0).unwrap();
+        let high = doc.add_level("High", 9000.0).unwrap();
+        let block = doc.add_building("Block", 0.0).unwrap();
+        assert!(doc.put_level_in_building(low, Some(block)));
+        assert!(doc.put_level_in_building(high, Some(block)));
+        let big = [
+            [0.0, 0.0, 0.0],
+            [10000.0, 0.0, 0.0],
+            [10000.0, 10000.0, 0.0],
+            [0.0, 10000.0, 0.0],
+        ];
+        let big_curve = doc.add_on(
+            curva_kernel::Curve::polyline(big.to_vec(), true).unwrap(),
+            None,
+        );
+        assert!(doc.set_building_boundary(block, Some(big_curve)));
+        assert!(doc.set_current_level(outside));
+        assert_eq!(
+            doc.level_for_plan_point([5000.0, 5000.0]).map(|l| l.id),
+            Some(low),
+            "the building's level nearest in height to the current one"
+        );
+        let small_block = doc.add_building("Tower", 0.0).unwrap();
+        let tower = doc.add_level("Tower top", 12000.0).unwrap();
+        assert!(doc.put_level_in_building(tower, Some(small_block)));
+        let small = [
+            [0.0, 0.0, 0.0],
+            [2000.0, 0.0, 0.0],
+            [2000.0, 2000.0, 0.0],
+            [0.0, 2000.0, 0.0],
+        ];
+        let small_curve = doc.add_on(
+            curva_kernel::Curve::polyline(small.to_vec(), true).unwrap(),
+            None,
+        );
+        assert!(doc.set_building_boundary(small_block, Some(small_curve)));
+        assert_eq!(
+            doc.level_for_plan_point([1000.0, 1000.0]).map(|l| l.id),
+            Some(tower),
+            "where boundaries overlap, the smaller one holds the point"
         );
     }
 
