@@ -86,6 +86,7 @@ pub(crate) fn steps(options: &Options) -> Result<Vec<Step>, String> {
         "start-box" => start_box(),
         "clipboard" => clipboard(),
         "closing" => closing(),
+        "closing-changed" => closing_changed(),
         "architecture" => architecture(),
         "slabs" => slabs(),
         "levels" => levels(),
