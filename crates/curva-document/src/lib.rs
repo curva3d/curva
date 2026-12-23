@@ -156,6 +156,13 @@ pub struct Document {
     /// How much undo may keep. Not saved: the app sets it from the user's settings.
     undo_limits: UndoLimits,
     path: Option<PathBuf>,
+    /// The saved view the active viewport shows, if it shows one: annotation added while it is set
+    /// belongs to that view, and the model shows that view's own annotation (spec
+    /// `layouts-and-views-panels.md` §2.2a). Not saved.
+    pub(crate) active_view: Option<u64>,
+    /// The view of the detail being worked in on a sheet, if any; it wins over `active_view`
+    /// for new annotation. Not saved.
+    pub(crate) entered_view: Option<u64>,
     /// Tells this model from every other made in the run: a new or opened file gets a new one. Not saved.
     identity: identity::Identity,
     /// The file as Curva last read or wrote it, to notice a change made elsewhere. Not saved.
