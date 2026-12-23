@@ -30,7 +30,7 @@ in a new file with its first styles. "Needs the mouse" means it could not be tri
 - Standing free — **done** (`WindowTests.AwayFromWallsItStandsFreeAndCutsNothing`)
 - Preview with the hole — **done** (`WindowTests.ThePreviewShowsTheWindowAndItsHole`)
 - The second point for a window in a wall — **differs**: ours does not ask for it
-- In a curtain wall — **missing**. Listed under "Later"
+- In a curtain wall — **missing**. Curtain walls exist now (#1530), so this is later work, not impossible
 - In a slab — **missing**. Works from a level curve once the style goes into slabs, which is off at first (tried). Description 29
 - In a roof, as a roof window — **missing**, there are no roofs. Listed under "Later"
 
@@ -69,7 +69,7 @@ in a new file with its first styles. "Needs the mouse" means it could not be tri
 - Opens with the command and closes with it — **done** (`WindowTests.ItWorksWithThePanelOpen`)
 - Dockable, with groups that fold — **done** (`InsertWindowTests.ThePanelTakesTheSettingsWhenItIsOpen`, `TheSettingsAreInFourGroupsInTheSameOrder`)
 - Preview of the style in plan and 3D — **done** (`InsertWindowTests.EveryKindHasAPictureThatLeavesTheModelAlone`)
-- Profile: a list of the sizes of the style, with "Other" to type a size — **missing**: ours has width and height, empty for those of the style. Not in description
+- Profile: a list of the sizes of the style, with "Other" to type a size — **done** as a document list (`abb107d0`, `d34e00f1`)
 
 ## Settings in the properties panel
 
@@ -89,13 +89,13 @@ Tests: `WindowTests.ThePanelChangesWindows`.
 
 ### Geometry
 
-- Volume and area, shown — **missing**. Not in description
-- Profile: sizes of the style, or "Other" — **missing** as a list. A size for one window works (`windows.rs a_window_takes_the_size_of_its_style_until_it_has_its_own`)
+- Volume and area, shown — **done**: area always, volume when the wall has a stored total thickness; none for a free-standing opening (`9eb8c0a1`, `62571edf`). Not in description
+- Profile: sizes of the style, or "Other" — **done** in the Size option and the panel: a named size list in the document, with Other for typed sizes; the list is shared, not per style (`abb107d0`, `d34e00f1`)
 - Cut depth: a depth and "None" — **done**: `a_window_can_be_cut_only_part_of_the_way_into_its_wall`, `a_cut_depth_of_none_leaves_the_wall_whole_behind_the_window`, `ACutDepthOfNoneLeavesTheWallWholeBehindTheWindow`
 
 ### Location
 
-- Position: a button to pick another point — **missing**
+- Position: a button to pick another point — **done**: it runs Move with the opening picked, so a point on its wall or another wall puts it there (`38cd14f2`)
 - Alignment: interior, center, exterior — **done** (`windows.rs the_frame_goes_where_the_alignment_says`)
 - Alignment offset — **done**
 - Horizontal alignment — **done**
@@ -133,8 +133,8 @@ Window `WindowStyles`. Tests: `WindowStyleTests`.
 
 - Opens at the side — **done**: each leaf, with its hinges at the start or end (`WindowViewTests.EachWayOfOpeningShowsInAPlanDrawing`)
 - Sliding sideways — **done**: `leaves_can_slide_or_hang_at_the_top_or_the_bottom`, `WindowKindTests`
-- Sliding leaves in one line — **waits on OPO**. Library issue 158
-- Hung: sliding up and down — **waits on OPO** (library 148)
+- Sliding leaves in one line — **waits on Curva wiring** (window-sliding-0.2.1 is bundled; library issue 158)
+- Hung: sliding up and down — **waits on Curva wiring** (library 148: window-hung-0.2.1 is bundled)
 - Awning: hinges level, opening from the bottom up — **done**: `an_awning_and_a_hopper_are_hinged_at_opposite_edges`
 - Hopper: hinges level, opening from the top down — **done**: the leaf "Hopper" (the old "Tilts"), same test
 - Shape: any outline with straight sides — **done**: `a_style_with_a_shape_gives_every_window_of_it_that_shape_at_its_own_size`. Circle, arcs and arches — **waits on OPO** (library 153)

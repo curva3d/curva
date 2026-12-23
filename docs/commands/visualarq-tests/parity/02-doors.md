@@ -31,7 +31,7 @@ in a new file with its first styles. "Needs the mouse" means it could not be tri
 - The second point for a door in a wall — **differs**: ours does not ask for it
 - The click on the side also chooses the end with the hinges — **unsure**: ours does (`DoorSideTests.PlacingADoorReachesEveryWay`), the help says only the side. Needs the mouse
 - The door follows the cursor and shows its hole — **done** (the preview of `PlaceInWallCommand`; tested for openings in `OpeningTests.ThePreviewShowsTheOpeningAndTheHole`)
-- In a curtain wall — **missing**. Listed under "Later" in description 15
+- In a curtain wall — **missing**. Curtain walls exist now (#1530), so this is later work, not impossible in description 15
 - In a slab — **missing**. From a level curve it works once the style goes into slabs, which is off at first (tried). By clicking: needs the mouse. Description 29
 - In a roof — **missing**, there are no roofs. Tried with a window and an opening, from a curve in the slope. Description 29
 - Which of two walls near the cursor is taken — **unsure**. Needs the mouse
@@ -94,13 +94,13 @@ Tests: `PanelTests.EveryDoorSettingCanBeChanged`.
 
 ### Geometry
 
-- Volume and area, shown — **missing**. Not in description
-- Profile: sizes of the style, or "Other" — **missing**. Ours has width and height for each door, which is done (`PanelTests.ADoorsSizeIsTheSizeOfItsOpening`)
+- Volume and area, shown — **done**: area always, volume when the wall has a stored total thickness; none for a free-standing opening (`9eb8c0a1`, `62571edf`). Not in description
+- Profile: sizes of the style, or "Other" — **done** in the Size option and the panel: a named size list in the document, with Other for typed sizes; the list is shared, not per style (`abb107d0`, `d34e00f1`)
 - Cut depth: automatic, none or a depth — **missing**: ours is saved and does nothing (`docs/architecture.md`, "A door has no cut depth"). OPO can do it. Tried: none makes no hole; 100 cuts 100 mm deep, in the middle of the door; automatic cuts all
 
 ### Location
 
-- Position: a button to pick another point — **missing**
+- Position: a button to pick another point — **done**: it runs Move with the opening picked, so a point on its wall or another wall puts it there (`38cd14f2`)
 - Alignment: interior, center, exterior — **done**
 - Alignment offset — **done**
 - Horizontal alignment: left, center, right — **done**
@@ -138,8 +138,8 @@ There is no window for door styles at all. Description 01 puts them off; no desc
 
 ### The style
 
-- Kind of opening: swing or sliding — **waits on OPO** (library 147)
-- Sliding leaves in one line — **waits on OPO** (library 147)
+- Kind of opening: swing or sliding — **waits on Curva wiring** (library 147 is bundled: door-double-swing-0.5.1, door-sliding-0.3.0, glass and muntins in door-single-swing-0.11.1)
+- Sliding leaves in one line — **waits on Curva wiring** (library 147 is bundled: door-double-swing-0.5.1, door-sliding-0.3.0, glass and muntins in door-single-swing-0.11.1)
 - Shape of the hole: rectangle, circle, quarter arc, pointed arch, round arch (the five that were seen) — **waits on OPO** (library 151)
 - Shape from a curve of one's own — **waits on OPO** (library 151) for doors; openings: see `04-openings.md`
 - Place of the leaves in the frame: interior, center, exterior — **missing**. Tried: starts at interior
@@ -159,7 +159,7 @@ There is no window for door styles at all. Description 01 puts them off; no desc
 
 ### Leaves
 
-- One or more leaves — **waits on OPO** (library 147): always one
+- One or more leaves — **waits on Curva wiring** (library 147 is bundled: door-double-swing-0.5.1, door-sliding-0.3.0, glass and muntins in door-single-swing-0.11.1): always one
 - Turn the opening side of one leaf around — **missing**
 - Fixed leaf, which does not open — **waits on OPO** (library 151)
 - Width: automatic, a percentage, or a fixed width — **missing**
@@ -175,9 +175,9 @@ There is no window for door styles at all. Description 01 puts them off; no desc
 
 ### Glass
 
-- A glass in a leaf (a new leaf has none) — **waits on OPO** (library 147)
-- Frame around the glass, with a width; can be left out — **waits on OPO** (library 147)
-- Muntins: how many, and their width — **waits on OPO** (library 147)
+- A glass in a leaf (a new leaf has none) — **waits on Curva wiring** (library 147 is bundled: door-double-swing-0.5.1, door-sliding-0.3.0, glass and muntins in door-single-swing-0.11.1)
+- Frame around the glass, with a width; can be left out — **waits on Curva wiring** (library 147 is bundled: door-double-swing-0.5.1, door-sliding-0.3.0, glass and muntins in door-single-swing-0.11.1)
+- Muntins: how many, and their width — **waits on Curva wiring** (library 147 is bundled: door-double-swing-0.5.1, door-sliding-0.3.0, glass and muntins in door-single-swing-0.11.1)
 
 ## Control points and arrows
 
