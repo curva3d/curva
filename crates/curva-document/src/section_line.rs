@@ -238,7 +238,7 @@ impl Document {
     /// Moves every section line's view to where its line is now and to its side, so the view
     /// follows the line as it is moved, turned or flipped.
     pub(crate) fn follow_section_views(&mut self) {
-        let linked: Vec<(u64, bool, u64)> = self
+        let linked: Vec<(u64, bool, String)> = self
             .state
             .section_lines
             .iter()

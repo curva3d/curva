@@ -456,6 +456,12 @@ pub(crate) fn number_label(
     boxed
 }
 
+/// A grip's square at its centre, filled in the grip colour.
+pub(crate) fn handle_square(painter: &egui::Painter, centre: egui::Pos2, side: f32) {
+    let square = egui::Rect::from_center_size(centre, egui::Vec2::splat(side));
+    painter.rect_filled(square, 0.0, GRIP_COLOUR);
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -508,10 +514,4 @@ mod tests {
         assert_eq!(part_corners(&square, MeshPart::Point(9)), None);
         assert_eq!(part_corners(&square, MeshPart::Face(1)), None);
     }
-}
-
-/// A grip's square at its centre, filled in the grip colour.
-pub(crate) fn handle_square(painter: &egui::Painter, centre: egui::Pos2, side: f32) {
-    let square = egui::Rect::from_center_size(centre, egui::Vec2::splat(side));
-    painter.rect_filled(square, 0.0, GRIP_COLOUR);
 }
