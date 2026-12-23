@@ -657,11 +657,13 @@ fn plan_marks(
         .scale
         .map_or(MODEL_VIEW_DENOMINATOR, |scale| 1.0 / scale);
     // The objects this detail draws: a joint is left out only between objects it shows, so a hidden
-    // or off-layer neighbour cannot remove a line.
+    // or off-layer neighbour cannot remove a line. Annotation that belongs to another view is left out
+    // too (§2.2a), as on the other path.
+    let view = state.detail_views.get(&detail.frame).copied();
     let shown: Vec<_> = state
         .objects
         .iter()
-        .filter(|o| o.space.is_none())
+        .filter(|o| o.space.is_none() && state.annotation_shows(o.id, view))
         .filter_map(|entry| {
             let object: &Object = entry;
             prints(state, object, &detail.hidden_layers).map(|layer| (object, layer))
@@ -957,6 +959,90 @@ mod tests {
         for sheet in [sheet, other] {
             let shown = line_sources(&printed(&doc, sheet));
             assert!(!shown.contains(&plane), "{shown:?}");
+        }
+    }
+
+    /// A saved top view, by name; returns its id.
+    fn save_top_view(doc: &mut Document, name: &str) -> u64 {
+        doc.save_view(curva_document::SavedView {
+            id: 0,
+            look: None,
+            display: Some("Wireframe".to_owned()),
+            name: name.to_owned(),
+            kind: "Top".to_owned(),
+            target: [0.0; 3],
+            yaw: 0.0,
+            pitch: 0.0,
+            distance: 4000.0,
+            axes: None,
+            parallel: true,
+            lens: None,
+            style: None,
+            hidden_layers: None,
+            sun: None,
+            locked: false,
+            folder: None,
+            scale: Some(0.01),
+        });
+        doc.saved_view(name).unwrap().id
+    }
+
+    /// A sheet with one detail placed from the saved view `view`; returns the sheet.
+    fn sheet_showing(doc: &mut Document, view: u64) -> u64 {
+        let paper = curva_document::layouts::paper_size("A4").unwrap();
+        let sheet = doc.add_layout("Plan".to_owned(), paper, true);
+        doc.set_space(Some(sheet));
+        let frame = doc.add(
+            Curve::polyline(
+                vec![
+                    [50.0, 50.0, 0.0],
+                    [150.0, 50.0, 0.0],
+                    [150.0, 150.0, 0.0],
+                    [50.0, 150.0, 0.0],
+                ],
+                true,
+            )
+            .unwrap(),
+        );
+        doc.set_space(None);
+        doc.place_view_on_layout(view, sheet, frame).unwrap();
+        sheet
+    }
+
+    /// A text annotation at the model's origin, which is the middle of every detail's frame.
+    fn annotation_text(doc: &mut Document) -> u64 {
+        let text = curva_document::annotation::Text {
+            content: "Kitchen".to_owned(),
+            origin: [0.0; 3],
+            x: [1.0, 0.0, 0.0],
+            y: [0.0, 1.0, 0.0],
+            height: 2.5,
+            font: None,
+            align: curva_document::annotation::TextAlign::Left,
+            style: doc.current_annotation_style(),
+        };
+        doc.add_shape(curva_document::shape::Shape::Annotation(
+            curva_document::annotation::Annotation::Text(text),
+        ))
+    }
+
+    #[test]
+    fn a_view_annotation_prints_only_in_a_detail_of_its_view() {
+        let mut doc = Document::default();
+        let plan = save_top_view(&mut doc, "Plan");
+        let section = save_top_view(&mut doc, "Section");
+        let sheet_plan = sheet_showing(&mut doc, plan);
+        let sheet_section = sheet_showing(&mut doc, section);
+        let dimension = annotation_text(&mut doc);
+        assert!(doc.set_annotation_view(dimension, Some(plan)));
+        let note = annotation_text(&mut doc);
+        for (sheet, in_its_view) in [(sheet_plan, true), (sheet_section, false)] {
+            let shown = line_sources(&printed(&doc, sheet));
+            assert_eq!(shown.contains(&dimension), in_its_view, "{shown:?}");
+            assert!(
+                shown.contains(&note),
+                "a model annotation shows in both: {shown:?}"
+            );
         }
     }
 
