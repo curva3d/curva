@@ -9,7 +9,7 @@ use crate::page_hatch::MODEL_VIEW_DENOMINATOR;
 use curva_document::annotation::Annotation;
 use curva_document::clipping::{ClipView, PlaneCut};
 use curva_document::cutting::{clipped_body, clipped_curve, sections};
-use curva_document::drawing::Mark;
+use curva_document::drawing::{Mark, PageArc};
 use curva_document::fields::FieldContext;
 use curva_document::layouts::Detail;
 use curva_document::shape_store::{ShapeKeeper, Viewpoint};
@@ -545,6 +545,17 @@ fn inside_frame(points: &[Point], placing: &Placing<'_>) -> bool {
 
 /// Adds each run of points as a line in the style of its object.
 fn push_lines(runs: Vec<Vec<[f64; 2]>>, source: u64, style: &Style, marks: &mut Vec<Mark>) {
+    push_lines_arc(runs, source, style, None, marks);
+}
+
+/// Adds each run of points as a line in the style of its object, carrying `arc` on each.
+fn push_lines_arc(
+    runs: Vec<Vec<[f64; 2]>>,
+    source: u64,
+    style: &Style,
+    arc: Option<PageArc>,
+    marks: &mut Vec<Mark>,
+) {
     for points in runs {
         marks.push(Mark::Line {
             points,
@@ -553,6 +564,7 @@ fn push_lines(runs: Vec<Vec<[f64; 2]>>, source: u64, style: &Style, marks: &mut 
             width: style.width,
             dashes: style.dashes.clone(),
             source: Some(source),
+            arc: arc.clone(),
         });
     }
 }

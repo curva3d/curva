@@ -218,6 +218,7 @@ pub(super) fn region_marks(
                         width: super::paper_weights::HATCH_MM,
                         dashes: Vec::new(),
                         source: Some(source),
+                        arc: None,
                     });
                 }
             }

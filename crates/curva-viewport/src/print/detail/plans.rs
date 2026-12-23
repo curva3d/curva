@@ -395,8 +395,14 @@ fn plan_marks_of(
     for (curves, line_look) in [(&plan.lines, &layer_look), (&plan.cut_outlines, &cut_look)] {
         for line in curves {
             for piece in clipped_curve(line, look.cuts, None) {
-                for points in shape_lines(&Shape::Curve(piece)) {
-                    push_lines(look.placing.line(&points), object.id, line_look, marks);
+                // A curve a cut has trimmed is sampled, as it was before; only a whole one keeps its arc.
+                let whole = piece == *line;
+                for points in shape_lines(&Shape::Curve(piece.clone())) {
+                    let arc = whole
+                        .then(|| look.placing.arc_of(Some(&piece), &points))
+                        .flatten();
+                    let runs = look.placing.line(&points);
+                    push_lines_arc(runs, object.id, line_look, arc, marks);
                 }
             }
         }

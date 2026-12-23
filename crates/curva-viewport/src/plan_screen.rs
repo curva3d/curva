@@ -245,6 +245,7 @@ mod tests {
             width: 0.25,
             dashes,
             source: Some(7),
+            arc: None,
         }
     }
 

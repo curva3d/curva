@@ -171,6 +171,13 @@ impl Curva {
                 egui::Button::new(say("ui.print.go")),
             )
             .clicked();
+        let export = ui
+            .add_enabled(
+                !chosen.is_empty() && !busy,
+                egui::Button::new(say("ui.print.export_drawing")),
+            )
+            .clicked();
+        let export_black = panel.black;
         if any_detail_prints_differently(&self.doc, &chosen) {
             ui.label(say("ui.print.differs"));
         }
@@ -185,6 +192,15 @@ impl Curva {
             } else {
                 self.ask_where_to_save(job, &chosen);
             }
+        }
+        // The ticked layouts go to one DXF or DWG file, one sheet each, as drawn on their sheets.
+        if export {
+            let drawing = PrintJob {
+                layouts: chosen.clone(),
+                black: export_black,
+                to: PrintTo::Sheets(String::new()),
+            };
+            self.ask_where_to_save(drawing, &chosen);
         }
     }
 
@@ -201,10 +217,21 @@ impl Curva {
                 ))
             })
             .unwrap_or_else(|| self.text.render(&Message::new("ui.untitled")));
-        let filter = self.text.render(&Message::new("files.pdf"));
+        let (filter, extensions, extension) = match job.to {
+            PrintTo::Sheets(_) => (
+                self.text.render(&Message::new("files.dxf")),
+                &["dxf", "dwg"][..],
+                "dxf",
+            ),
+            _ => (
+                self.text.render(&Message::new("files.pdf")),
+                &["pdf"][..],
+                "pdf",
+            ),
+        };
         let dialog = rfd::AsyncFileDialog::new()
-            .add_filter(filter, &["pdf"])
-            .set_file_name(format!("{name}.pdf"));
+            .add_filter(filter, extensions)
+            .set_file_name(format!("{name}.{extension}"));
         let (send, picked) = std::sync::mpsc::channel();
         std::thread::spawn(move || {
             let chosen = pollster::block_on(dialog.save_file());
@@ -228,10 +255,21 @@ impl Curva {
         };
         if let Some(path) = answer {
             let mut path = path.display().to_string();
-            if !path.to_ascii_lowercase().ends_with(".pdf") {
-                path.push_str(".pdf");
-            }
-            job.to = PrintTo::Pdf(path);
+            job.to = match job.to {
+                PrintTo::Sheets(_) => {
+                    let lower = path.to_ascii_lowercase();
+                    if !lower.ends_with(".dxf") && !lower.ends_with(".dwg") {
+                        path.push_str(".dxf");
+                    }
+                    PrintTo::Sheets(path)
+                }
+                _ => {
+                    if !path.to_ascii_lowercase().ends_with(".pdf") {
+                        path.push_str(".pdf");
+                    }
+                    PrintTo::Pdf(path)
+                }
+            };
             self.print(&job);
         }
     }

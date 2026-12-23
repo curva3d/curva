@@ -5,7 +5,7 @@
 
 use crate::commands::{ask_objects, unexpected};
 use crate::{
-    Answer, Command, Finish, Message, PrintJob, PrintTo, Request, Step, ViewRequest, Working,
+    Answer, Command, Finish, Kind, Message, PrintJob, PrintTo, Request, Step, ViewRequest, Working,
 };
 use curva_document::Document;
 use curva_document::progress::Job;
@@ -121,7 +121,13 @@ pub struct Export {
     chosen: Option<Vec<u64>>,
     /// A file to write once the mesh settings are given, for a format that meshes (#387).
     meshing: Option<PathBuf>,
+    /// A DXF or DWG file of an open layout, waiting for how the layout is drawn.
+    drawn: Option<PathBuf>,
 }
+
+/// How a DXF or DWG file of an open layout draws it: as drawn on its sheet (the default, Enter), or
+/// live from the model in viewports, as the export has always written it.
+const DRAWN_MODES: [&str; 2] = ["As drawn", "Live model views"];
 
 /// `ExportSelected`.
 #[derive(Default)]
@@ -151,6 +157,15 @@ impl Export {
                 "prompt.export.mesh",
                 crate::Panel::MeshSettings,
             ));
+        }
+        // A DXF or DWG of an open layout asks how the layout is drawn. A model with no layout open,
+        // and a selection, export as they always have.
+        if !self.selected && doc.space().is_some() && is_sheet_file(&path) {
+            self.drawn = Some(path);
+            let mut ask = Request::new("prompt.export.drawn", Kind::Choice);
+            ask.allow_empty = true;
+            ask.options = DRAWN_MODES.to_vec();
+            return Step::Ask(ask);
         }
         self.written(doc, &path)
     }
@@ -189,6 +204,27 @@ impl Export {
 
 impl Command for Export {
     fn step(&mut self, doc: &mut Document, answer: Option<Answer>) -> Step {
+        if let Some(path) = self.drawn.take() {
+            let as_drawn = match answer {
+                Some(Answer::Option(mode)) => match DRAWN_MODES.iter().position(|m| *m == mode) {
+                    Some(index) => index == 0,
+                    None => return unexpected(),
+                },
+                Some(Answer::Empty) | None => true,
+                Some(_) => return unexpected(),
+            };
+            if !as_drawn {
+                return self.written(doc, &path);
+            }
+            let Some(sheet) = doc.space() else {
+                return Step::Failed(Message::new("error.export_svg_no_layouts"));
+            };
+            return Step::View(ViewRequest::Print(PrintJob {
+                layouts: vec![sheet],
+                black: false,
+                to: PrintTo::Sheets(path.display().to_string()),
+            }));
+        }
         match answer {
             Some(Answer::Objects(list)) if self.selected && self.chosen.is_none() => {
                 if list.is_empty() {
@@ -226,6 +262,12 @@ impl Command for Export {
             Some(_) => unexpected(),
         }
     }
+}
+
+/// Whether `path` is a DXF or DWG file, the drawing formats that can draw an open layout as a sheet.
+fn is_sheet_file(path: &Path) -> bool {
+    path.extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case("dxf") || e.eq_ignore_ascii_case("dwg"))
 }
 
 #[cfg(test)]
