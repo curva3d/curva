@@ -618,3 +618,21 @@ mod roof_volume_tests {
         );
     }
 }
+
+#[cfg(test)]
+mod member_volume_tests {
+    use crate::commands::run;
+    use curva_architecture::members::BEAM_TYPE;
+    use curva_document::Document;
+    use curva_document::schedule::{self, View};
+
+    #[test]
+    fn a_beam_schedule_offers_its_volume_in_cubic_metres() {
+        // A 300 by 300 mm beam, 6 m long: 0.54 m3.
+        let mut doc = Document::default();
+        run(&mut doc, &["beam", "0,0", "6000,0"]);
+        let kinds = format!("Beams={BEAM_TYPE}");
+        let words = schedule::words(&doc, &kinds, "beams", "volume", false, &View::default());
+        assert_eq!(words, "0.54");
+    }
+}
