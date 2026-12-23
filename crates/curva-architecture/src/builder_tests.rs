@@ -1143,3 +1143,46 @@ fn a_raised_wall_keeps_its_doors_plan_symbol_where_the_opening_is() {
         "{before:?} vs {after:?}"
     );
 }
+
+/// A slab over the wall at `z` millimetres, from x -1000 to 6000, built; its id.
+fn slab_at(doc: &mut Document, z: f64) -> u64 {
+    let outline = vec![
+        [-1000.0, -1000.0, z],
+        [6000.0, -1000.0, z],
+        [6000.0, 1000.0, z],
+        [-1000.0, 1000.0, z],
+    ];
+    let slab = doc.add_opo(
+        OpoObject::new(crate::slabs::SLAB_TYPE).with_input(crate::slabs::BOUNDARY, outline),
+    );
+    doc.refresh_history();
+    slab
+}
+
+/// Note 27, "Wall | Slab", same layers (no cores here): a wall and a slab that share space both stay
+/// whole. Neither is cut, and deleting the slab leaves the wall as it was.
+#[test]
+fn a_wall_and_a_slab_sharing_space_both_stay_whole() {
+    let path = vec![[0.0; 3], [5000.0, 0.0, 0.0]];
+    let (mut doc, wall, _) = house(Unit::Millimetres, WallSettings::default(), path, &[]);
+    let before = volume(&solids(&doc, wall));
+    let slab = slab_at(&mut doc, 2500.0);
+    assert!(volume(&solids(&doc, slab)) > 0.0);
+    assert!((before - volume(&solids(&doc, wall))).abs() < 1.0);
+    doc.remove(&[slab]);
+    doc.refresh_history();
+    assert!((before - volume(&solids(&doc, wall))).abs() < 1.0);
+}
+
+/// Note 27, "Behaviour": a slab that is only above the wall does not touch it, so the wall keeps its
+/// full height and volume.
+#[test]
+fn a_slab_above_the_wall_leaves_it_whole() {
+    let path = vec![[0.0; 3], [5000.0, 0.0, 0.0]];
+    let (mut doc, wall, _) = house(Unit::Millimetres, WallSettings::default(), path, &[]);
+    let before = volume(&solids(&doc, wall));
+    let _slab = slab_at(&mut doc, 6000.0);
+    let (_, top) = bounds(&shapes(&doc, wall));
+    assert!((top[2] - 3000.0).abs() < 1.0, "{top:?}");
+    assert!((before - volume(&solids(&doc, wall))).abs() < 1.0);
+}

@@ -113,3 +113,42 @@ Columns and beams with core and normal parts.
 - `10-beams.md`: "With other objects" (the line where a beam touches).
 - `11-stairs.md`: "With other objects" (a stair leaves the others whole).
 - `14-roofs.md`: "With other objects" (roofs that meet; roofs and slabs).
+
+## Curva today
+
+Status on 23 December 2026. Each row is one of: **same as Curva today** (Curva already does this, and the test named
+holds it), **can be built now**, or **waits for the object library** (needs objects or layers Curva does not make yet).
+Curva's walls have a reference line at their core, not core and normal layers, so every rule that depends on layers is
+in the last group. Tests for the first group are written and not run.
+
+### Same as Curva today
+
+| Row | Curva today | Test |
+|---|---|---|
+| Wall and slab that share space, both normal | Neither is cut: both stay whole | `a_wall_and_a_slab_sharing_space_both_stay_whole` (builder_tests) |
+| Slab only above the wall | Does not touch it: the wall keeps its height and volume | `a_slab_above_the_wall_leaves_it_whole` (builder_tests) |
+| Door or window cuts its wall | The wall has its opening: volume less the door's | `a_wall_with_a_door_has_its_hand_computed_volume_at_5_m_and_50_m` (existing) |
+| Wall and wall | Their joints decide (notes 01, 03, 26) | `walls_drawn_apart_join_at_their_corner_and_let_go_when_moved_away` (existing) |
+| Deleting the slab brings nothing back to the wall | Nothing was cut, so nothing returns | covered by the first test above |
+
+### Can be built now
+
+| Row | Why it can be built now |
+|---|---|
+| Lines that disappear in plan and section, with the material counted as the look | Section styles do not exist, so the note's own rule (the same material is the same look) is the one to build |
+| Changing one object in a 100-wall, 10-slab model under 0.05 s | A measurement, not a cut: run once the cut rules exist |
+
+### Waits for the object library
+
+| Row | Waits for |
+|---|---|
+| Core goes before normal, with core and normal layers for walls, slabs and roofs | Layers in walls and slabs; OPO decision 0028 and issue 68 for one wall solid with steps where its layers end |
+| Slab against slab, and the core of a slab against the normal layers of a wall | Layers in slabs and walls |
+| Roof rows (wall with roof, slab with roof, roof with roof) | Roof objects |
+| Stair rows, and `SlabSubtractStair` | Stair objects |
+| Column rows (with a wall, slab, beam, stair, curtain wall, roof) | Column objects |
+| Beam rows, including "Load bearing" | Beam objects |
+| Curtain wall rows | Curtain wall objects |
+| Lines: a slab layer and a stair slab, a wall layer and a stair slab, a beam touching a wall, slab or roof, a column and a wall | The objects above, and section styles for the hatch |
+| `AddInterferences` lets one object cut another | The cut itself, which waits for the layers |
+| `Explode` gives the cut shapes; an object that would lose everything stays as an outline; made-first order after saving | The cut itself |
