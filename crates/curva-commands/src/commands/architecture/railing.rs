@@ -379,4 +379,28 @@ mod tests {
         assert!(!shown.is_empty());
         assert!(doc.state().objects.is_empty());
     }
+
+    #[test]
+    fn a_click_back_on_the_first_point_is_refused_and_the_path_stays_open() {
+        let mut doc = Document::default();
+        let processor = run(
+            &mut doc,
+            &["railing", "0,0", "3000,0", "3000,2000", "0,0", ""],
+        );
+        let made = railings(&doc);
+        assert_eq!(made.len(), 1);
+        assert_eq!(
+            made[0].inputs["path"].len(),
+            3,
+            "the closing click is not added"
+        );
+        assert!(
+            processor
+                .log()
+                .iter()
+                .any(|line| line.contains("can't be used here")),
+            "the history says why: {:?}",
+            processor.log()
+        );
+    }
 }
