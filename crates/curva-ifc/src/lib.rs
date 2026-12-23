@@ -1083,3 +1083,35 @@ mod tests {
 
 #[cfg(test)]
 mod layer_readback;
+
+#[cfg(test)]
+mod window_panel_tests {
+    use super::*;
+    use crate::window::Window;
+
+    #[test]
+    fn a_window_type_lists_one_panel_property_set_per_panel() {
+        let mut building = sample();
+        let opening = &mut building.walls[0].openings[0];
+        opening.door = None;
+        opening.window = Some(Window {
+            name: "Window 1".into(),
+            panels: 2,
+            operation: Some("SLIDINGHORIZONTAL"),
+        });
+        let text = reference_view(&building);
+        assert_eq!(
+            text.matches("=IFCWINDOWPANELPROPERTIES(").count(),
+            2,
+            "{text}"
+        );
+        assert!(text.contains(".SLIDINGHORIZONTAL.,.LEFT."), "{text}");
+        assert!(text.contains(".SLIDINGHORIZONTAL.,.RIGHT."), "{text}");
+        let window_type = text
+            .lines()
+            .find(|l| l.contains("=IFCWINDOWTYPE("))
+            .unwrap_or_default();
+        // The sixth argument is HasPropertySets: a list of the two panels, not $.
+        assert!(window_type.contains(",(#"), "{window_type}");
+    }
+}

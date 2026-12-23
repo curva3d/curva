@@ -325,6 +325,18 @@ fn is_window(door: &DoorPlacement) -> bool {
     matches!(door.size.kind, Kind::Window(_))
 }
 
+/// How a window's panels open, from its object type: fixed, casement, sliding or hung. `None` for a
+/// kind with no panel operation written yet.
+fn window_operation(opo_type: Option<&str>) -> Option<&'static str> {
+    match opo_type? {
+        "window-fixed" => Some("FIXEDCASEMENT"),
+        "window-casement" => Some("SIDEHUNGLEFTHAND"),
+        "window-sliding" => Some("SLIDINGHORIZONTAL"),
+        "window-hung" => Some("TOPHUNG"),
+        _ => None,
+    }
+}
+
 /// The number of panels of the window type, when a window keeps none of its own.
 const TYPE_PANELS: u8 = 2;
 
@@ -357,6 +369,7 @@ fn openings_of(
             Kind::Window(window) => Some(Window {
                 name: format!("Window {number}"),
                 panels: window.panels.unwrap_or(TYPE_PANELS),
+                operation: window_operation(door.size.opo_type.as_deref()),
             }),
         };
         openings.push(Opening {
