@@ -198,7 +198,7 @@ To undo it: run it again, choose Unextend, select the columns, then select the o
 |---|---| --- |---|
 | Extend up to what is above, and take its shape | **missing** | missing | In the description under Later. A sloped end needs cut ends in OPO: OPO issue 55 |
 | Extend down to what is below | **missing** | missing | Not in description |
-| Only the covered part of a column extends, the rest keeps its height (tried) | **missing** | branch check/covered-on-roofs (columns only) | Needs a step in OPO |
+| Only the covered part of a column extends, the rest keeps its height (tried) | **missing** | covered tops, in a later pull request | Needs a step in OPO |
 | The end follows by itself when the other object changes, at once (tried) | **missing** | — | `docs/behaviour/23` |
 | The link ends when the other object is deleted | **missing** | — | `docs/behaviour/23` |
 | Unextend, with chosen objects or All (tried) | **missing** | missing | `docs/behaviour/23` |
