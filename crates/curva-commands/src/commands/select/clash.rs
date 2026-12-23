@@ -7,9 +7,6 @@ use curva_architecture::walls::WALL_TYPE;
 use curva_document::{Document, Shape};
 use curva_kernel::{Body, Combine, Point};
 
-/// Two walls share this much of their smaller volume, at most, when they are only joined.
-const JOINT_SHARE: f64 = 0.02;
-
 /// The smallest shared volume that counts, in cubic millimetres.
 const MIN_VOLUME_MM3: f64 = 1000.0;
 
@@ -39,12 +36,32 @@ pub(crate) fn shared_volume(a: &Body, b: &Body) -> Option<f64> {
 }
 
 /// Whether two solids are no clash whatever they share: one is a door in the other wall, or both
-/// are walls joined at a corner, sharing only a small part of the smaller one.
-fn allowed(a: &Solid<'_>, b: &Solid<'_>, shared: f64) -> bool {
+/// are walls that meet at a joint.
+fn allowed(a: &Solid<'_>, b: &Solid<'_>, tolerance: f64) -> bool {
     if a.host == Some(b.id) || b.host == Some(a.id) {
         return true;
     }
-    a.wall && b.wall && shared <= JOINT_SHARE * a.volume.min(b.volume)
+    a.wall && b.wall && wall_joint(a.bounds, b.bounds, tolerance)
+}
+
+/// Whether two walls meet at a joint: their overlap reaches one wall's end, within that wall's
+/// thickness. Two walls that cross in the middle, with neither ending there, do not.
+pub(crate) fn wall_joint(a: (Point, Point), b: (Point, Point), tolerance: f64) -> bool {
+    let overlap: (Point, Point) = (
+        std::array::from_fn(|k| a.0[k].max(b.0[k])),
+        std::array::from_fn(|k| a.1[k].min(b.1[k])),
+    );
+    at_end(a, overlap, tolerance) || at_end(b, overlap, tolerance)
+}
+
+/// Whether `overlap` lies at one end of `wall`, along its long way and within its thickness.
+fn at_end(wall: (Point, Point), overlap: (Point, Point), tolerance: f64) -> bool {
+    let extent = |k: usize| wall.1[k] - wall.0[k];
+    let long = if extent(0) >= extent(1) { 0 } else { 1 };
+    let thick = extent(1 - long);
+    let from_low = overlap.0[long] - wall.0[long];
+    let from_high = wall.1[long] - overlap.1[long];
+    from_low <= thick + tolerance || from_high <= thick + tolerance
 }
 
 /// The pairs of ids that clash, in the order the solids are given. `unit_mm` is how many
@@ -61,7 +78,7 @@ pub(crate) fn clashing_pairs(solids: &[Solid<'_>], unit_mm: f64) -> Vec<(u64, u6
             let Some(shared) = shared_volume(a.body, b.body) else {
                 continue;
             };
-            if shared > min_volume && !allowed(a, b, shared) {
+            if shared > min_volume && !allowed(a, b, tolerance) {
                 pairs.push((a.id, b.id));
             }
         }
@@ -149,6 +166,11 @@ mod tests {
         Body::cuboid(at, [size, size, size]).expect("a cube")
     }
 
+    /// A box `size` long, `wide` across, and `tall`, from `at`.
+    fn block(at: [f64; 3], size: [f64; 3]) -> Body {
+        Body::cuboid(at, size).expect("a box")
+    }
+
     fn solid(id: u64, body: &Body) -> Solid<'_> {
         Solid {
             id,
@@ -157,6 +179,13 @@ mod tests {
             volume: body.volume().expect("volume"),
             wall: false,
             host: None,
+        }
+    }
+
+    fn wall(id: u64, body: &Body) -> Solid<'_> {
+        Solid {
+            wall: true,
+            ..solid(id, body)
         }
     }
 
@@ -181,27 +210,37 @@ mod tests {
     }
 
     #[test]
+    fn a_metre_model_counts_clashes_in_its_own_unit() {
+        let a = cube([0.0; 3], 1.0);
+        let half_in = cube([0.5, 0.0, 0.0], 1.0);
+        assert_eq!(
+            clashing_pairs(&[solid(1, &a), solid(2, &half_in)], 1000.0),
+            vec![(1, 2)]
+        );
+        // A 2 mm overlap in each direction shares 8 mm³, under the 1000 mm³ that counts.
+        let small = cube([0.0; 3], 0.01);
+        let sliver = cube([0.008, 0.008, 0.008], 0.01);
+        assert!(clashing_pairs(&[solid(1, &small), solid(2, &sliver)], 1000.0).is_empty());
+    }
+
+    #[test]
     fn a_door_in_its_own_wall_is_not_a_clash() {
-        let wall = cube([0.0; 3], 1000.0);
-        let door = cube([500.0, 0.0, 0.0], 500.0);
+        let wall_body = block([0.0; 3], [5000.0, 200.0, 2700.0]);
+        let door = block([1000.0, 0.0, 0.0], [900.0, 200.0, 2100.0]);
         let mut door_solid = solid(2, &door);
         door_solid.host = Some(1);
-        let wall_solid = solid(1, &wall);
-        assert!(clashing_pairs(&[wall_solid, door_solid], 1.0).is_empty());
+        assert!(clashing_pairs(&[wall(1, &wall_body), door_solid], 1.0).is_empty());
     }
 
     #[test]
     fn walls_joined_at_a_corner_are_not_clashes_but_crossing_walls_are() {
-        let a = cube([0.0; 3], 1000.0);
-        let corner = cube([900.0, 900.0, 0.0], 1000.0);
-        let mut joined = [solid(1, &a), solid(2, &corner)];
-        joined[0].wall = true;
-        joined[1].wall = true;
-        assert!(clashing_pairs(&joined, 1.0).is_empty());
-        let across = cube([0.0, 400.0, 0.0], 1000.0);
-        let mut crossing = [solid(1, &a), solid(2, &across)];
-        crossing[0].wall = true;
-        crossing[1].wall = true;
-        assert_eq!(clashing_pairs(&crossing, 1.0), vec![(1, 2)]);
+        let along = block([0.0; 3], [5000.0, 200.0, 2700.0]);
+        let corner = block([4800.0, 0.0, 0.0], [200.0, 3000.0, 2700.0]);
+        assert!(clashing_pairs(&[wall(1, &along), wall(2, &corner)], 1.0).is_empty());
+        let crossing = block([2400.0, -1000.0, 0.0], [200.0, 2200.0, 2700.0]);
+        assert_eq!(
+            clashing_pairs(&[wall(1, &along), wall(2, &crossing)], 1.0),
+            vec![(1, 2)]
+        );
     }
 }

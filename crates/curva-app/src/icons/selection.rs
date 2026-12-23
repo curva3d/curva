@@ -522,3 +522,10 @@ pub(super) fn selection_8(pen: &Pen<'_>, key: &str) -> bool {
     }
     true
 }
+
+/// Two overlapping squares with their shared part filled: a clash, centred on (11, 11).
+fn clash(pen: &Pen<'_>) {
+    pen.outline(&[(4.0, 4.0), (14.0, 4.0), (14.0, 14.0), (4.0, 14.0)]);
+    pen.outline(&[(8.0, 8.0), (18.0, 8.0), (18.0, 18.0), (8.0, 18.0)]);
+    pen.fill(&[(8.0, 8.0), (14.0, 8.0), (14.0, 14.0), (8.0, 14.0)]);
+}
