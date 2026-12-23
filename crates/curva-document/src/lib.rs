@@ -56,6 +56,7 @@ pub mod plan;
 mod purge;
 pub use purge::{PurgeWhat, Purged};
 pub mod progress;
+pub mod quantities;
 mod repairs;
 pub mod section;
 pub mod shape;
