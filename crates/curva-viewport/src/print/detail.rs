@@ -21,7 +21,6 @@ use curva_kernel::{Body, Curve, Point};
 const BELOW_WIDTH: f64 = 0.5;
 
 mod cut_edges;
-#[allow(dead_code)] // Wired into the section fills in the next commit.
 mod layer_faces;
 mod overhead;
 mod plans;
@@ -570,21 +569,32 @@ fn fill_marks(
     for section in sections(state, cuts, |object| {
         prints(state, object, scope.hidden_layers).is_some()
     }) {
-        let contours: Vec<Vec<[f64; 2]>> = section
+        let face: Vec<Vec<Point>> = section
             .loops
             .iter()
             .filter_map(|outline| outline.sample().ok())
-            .map(|points| in_front(&points, true, camera))
-            .filter_map(|points| placing.outline(&points))
             .collect();
-        if !contours.is_empty() {
-            for colour in &section.fills {
-                marks.push(Mark::Fill {
-                    contours: contours.clone(),
-                    colour: colour_mode.ink(*colour),
-                    source: Some(section.object),
-                    rule: curva_document::drawing::FillRule::EvenOdd,
-                });
+        // A wall's cut face is split by its layers. The pieces partition the face, so drawing each one
+        // keeps the look of the whole face; with no layers found the whole face is drawn.
+        let pieces = match layer_faces::wall_section_layers(state, section.object, cuts, &face) {
+            layers if layers.is_empty() => vec![face],
+            layers => layers.into_iter().map(|(_, loops)| loops).collect(),
+        };
+        for piece in pieces {
+            let contours: Vec<Vec<[f64; 2]>> = piece
+                .iter()
+                .map(|points| in_front(points, true, camera))
+                .filter_map(|points| placing.outline(&points))
+                .collect();
+            if !contours.is_empty() {
+                for colour in &section.fills {
+                    marks.push(Mark::Fill {
+                        contours: contours.clone(),
+                        colour: colour_mode.ink(*colour),
+                        source: Some(section.object),
+                        rule: curva_document::drawing::FillRule::EvenOdd,
+                    });
+                }
             }
         }
         let hatch = Style {

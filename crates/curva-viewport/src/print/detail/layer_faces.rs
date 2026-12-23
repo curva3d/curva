@@ -3,6 +3,10 @@
 //! upright strips, one or more stretches of the section line each; a slab's layers are level bands counted
 //! down from its top. A face with no layers found gives nothing, and the caller keeps the plain cut fill.
 
+use curva_document::clipping::PlaneCut;
+use curva_document::{Shape, State};
+use curva_kernel::Point;
+
 /// A rectangle of the section plane, with the material of the layer it belongs to.
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct Band {
@@ -125,6 +129,7 @@ pub(super) fn wall_bands(
 
 /// A slab's bands: its layers, top down, as thicknesses. Each layer is a level band from the top face down,
 /// across the whole `s` range `s_low` to `s_high`.
+#[cfg_attr(not(test), allow(dead_code))] // Slabs are wired in a later commit.
 pub(super) fn slab_bands(top: f64, s_low: f64, s_high: f64, layers: &[(f64, String)]) -> Vec<Band> {
     let mut bottom = top;
     layers
@@ -158,6 +163,184 @@ pub(super) fn faces_by_material(
             (!loops.is_empty()).then(|| (band.material.clone(), loops))
         })
         .collect()
+}
+
+/// How far along a vertical section's line a wall's strips are looked for, in model units: past any building.
+const REACH: f64 = 1e9;
+
+/// The distance, in millimetres, from a wall's path to its front face (the left face as drawn, positive to
+/// the left) for its location line. Layers run from the front face toward the right. A core line needs the
+/// first core layer; without one there is no offset, and the wall gets no layer split.
+pub(super) fn front_offset_mm(location: &str, layers: &[(f64, bool)]) -> Option<f64> {
+    let total: f64 = layers.iter().map(|(mm, _)| mm).sum();
+    let core = || {
+        let mut before = 0.0;
+        for (mm, is_core) in layers {
+            if *is_core {
+                return Some((before, *mm));
+            }
+            before += mm;
+        }
+        None
+    };
+    match location {
+        "wall_centre" => Some(total / 2.0),
+        "finish_left" => Some(0.0),
+        "finish_right" => Some(total),
+        "core_centre" => core().map(|(before, mm)| before + mm / 2.0),
+        "core_left" => core().map(|(before, _)| before),
+        "core_right" => core().map(|(before, mm)| before + mm),
+        _ => None,
+    }
+}
+
+/// The plan area of each layer of a straight wall, in model units: the strip between the layer's two faces
+/// along the path from `p0` to `p1`. `front_mm` is the front face's offset to the left of the path, and each
+/// layer is `(thickness in millimetres, material)`, from the front face.
+pub(super) fn wall_layer_loops(
+    path: [[f64; 2]; 2],
+    front_mm: f64,
+    layers: &[(f64, String)],
+    unit_mm: f64,
+) -> Vec<(Vec<Vec<[f64; 2]>>, String)> {
+    let [p0, p1] = path;
+    let d = [p1[0] - p0[0], p1[1] - p0[1]];
+    let len = (d[0] * d[0] + d[1] * d[1]).sqrt();
+    if len < 1e-12 {
+        return Vec::new();
+    }
+    let left = [-d[1] / len, d[0] / len];
+    let mut before = 0.0;
+    layers
+        .iter()
+        .map(|(mm, material)| {
+            let near = (front_mm - before) / unit_mm;
+            let far = (front_mm - before - mm) / unit_mm;
+            before += mm;
+            let at = |p: [f64; 2], k: f64| [p[0] + left[0] * k, p[1] + left[1] * k];
+            let strip = vec![vec![at(p0, near), at(p1, near), at(p1, far), at(p0, far)]];
+            (strip, material.clone())
+        })
+        .collect()
+}
+
+/// The section face split by the wall layers it passes, in model points: each layer's material with its piece
+/// of the face. Empty unless the object is a wall with layers, the cut is one vertical plane and the layers
+/// are found along it; the caller then keeps the plain cut fill.
+pub(super) fn wall_section_layers(
+    state: &State,
+    object: u64,
+    cuts: &[PlaneCut],
+    face: &[Vec<Point>],
+) -> Vec<(String, Vec<Vec<Point>>)> {
+    let ([cut], Some(found)) = (cuts, state.objects.iter().find(|o| o.id == object)) else {
+        return Vec::new();
+    };
+    let Shape::Opo(opo) = &found.shape else {
+        return Vec::new();
+    };
+    if opo.opo_type != "Wall" || cut.keep[2].abs() > 1e-9 {
+        return Vec::new();
+    }
+    let unit_mm = state.unit.millimetres();
+    let Some(layers) = wall_layer_values(opo) else {
+        return Vec::new();
+    };
+    let Some(front) = opo
+        .values
+        .get("location_line")
+        .and_then(|v| v.as_str())
+        .and_then(|line| front_offset_mm(line, &layers_flags(&layers)))
+    else {
+        return Vec::new();
+    };
+    let Some(path) = wall_path(opo, unit_mm) else {
+        return Vec::new();
+    };
+    let normal_len = (cut.keep[0].powi(2) + cut.keep[1].powi(2)).sqrt();
+    if normal_len < 1e-9 {
+        return Vec::new();
+    }
+    // The section line runs along the plane's horizontal direction, through its origin.
+    let dir = [-cut.keep[1] / normal_len, cut.keep[0] / normal_len];
+    let a = [
+        cut.origin[0] - dir[0] * REACH,
+        cut.origin[1] - dir[1] * REACH,
+    ];
+    let b = [
+        cut.origin[0] + dir[0] * REACH,
+        cut.origin[1] + dir[1] * REACH,
+    ];
+    let face2d: Vec<Vec<[f64; 2]>> = face
+        .iter()
+        .map(|poly| {
+            poly.iter()
+                .map(|p| [(p[0] - a[0]) * dir[0] + (p[1] - a[1]) * dir[1], p[2]])
+                .collect()
+        })
+        .collect();
+    let (z_low, z_high) = face
+        .iter()
+        .flatten()
+        .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), p| {
+            (lo.min(p[2]), hi.max(p[2]))
+        });
+    let strips: Vec<(f64, String)> = layers
+        .iter()
+        .map(|(mm, material, _)| (*mm, material.clone()))
+        .collect();
+    let loops = wall_layer_loops(path, front, &strips, unit_mm);
+    let bands = wall_bands(a, b, z_low - 1.0, z_high + 1.0, &loops);
+    faces_by_material(&face2d, &bands)
+        .into_iter()
+        .map(|(material, polys)| {
+            let back: Vec<Vec<Point>> = polys
+                .into_iter()
+                .map(|poly| {
+                    poly.into_iter()
+                        .map(|[s, z]| [a[0] + dir[0] * s, a[1] + dir[1] * s, z])
+                        .collect()
+                })
+                .collect();
+            (material, back)
+        })
+        .collect()
+}
+
+/// A wall's layers from its values, in order from the front face: each `(thickness in millimetres, material,
+/// is core)`. `None` when a layer lacks its material or thickness.
+fn wall_layer_values(opo: &curva_document::opo::OpoObject) -> Option<Vec<(f64, String, bool)>> {
+    opo.values
+        .get("layers")?
+        .as_array()?
+        .iter()
+        .map(|layer| {
+            let material = layer.get("material")?.as_str()?.to_owned();
+            let mm = layer.get("thickness")?.as_f64()?;
+            let core = layer.get("core").and_then(|v| v.as_bool()) == Some(true);
+            Some((mm, material, core))
+        })
+        .collect()
+}
+
+/// The thickness and core flag of each layer, for the front face's offset.
+fn layers_flags(layers: &[(f64, String, bool)]) -> Vec<(f64, bool)> {
+    layers.iter().map(|(mm, _, core)| (*mm, *core)).collect()
+}
+
+/// A wall's path in model units, from its first and last points in millimetres. `None` for a path with fewer
+/// than two points.
+fn wall_path(opo: &curva_document::opo::OpoObject, unit_mm: f64) -> Option<[[f64; 2]; 2]> {
+    let points = opo.inputs.get("path")?.as_array()?;
+    let at = |i: usize| {
+        let xy = points.get(i)?.as_array()?;
+        Some([
+            xy.first()?.as_f64()? / unit_mm,
+            xy.get(1)?.as_f64()? / unit_mm,
+        ])
+    };
+    let last = points.len().checked_sub(1)?;
+    Some([at(0)?, at(last)?])
 }
 
 #[cfg(test)]
@@ -257,6 +440,34 @@ mod tests {
             &[(Vec::new(), "x".into())],
         );
         assert!(faces_by_material(&square_face(), &no_area).is_empty());
+    }
+
+    /// The front face of a wall sits where its location line puts it: the finish on the path, its far side, or
+    /// the middle; a core line needs its core layer.
+    #[test]
+    fn the_front_face_follows_the_location_line() {
+        let layers = [(100.0, false), (200.0, true), (50.0, false)];
+        assert_eq!(front_offset_mm("finish_left", &layers), Some(0.0));
+        assert_eq!(front_offset_mm("finish_right", &layers), Some(350.0));
+        assert_eq!(front_offset_mm("wall_centre", &layers), Some(175.0));
+        assert_eq!(front_offset_mm("core_centre", &layers), Some(200.0));
+        assert_eq!(front_offset_mm("core_left", &[(100.0, false)]), None);
+        assert_eq!(front_offset_mm("nowhere", &layers), None);
+    }
+
+    /// A straight wall's layers are strips of its path: a 4 m wall with two 100 mm layers from its finished
+    /// left face has two strips of 0.1 m to its right, each 4 m long.
+    #[test]
+    fn a_straight_wall_gives_a_strip_per_layer_on_its_right() {
+        let layers = [(100.0, "brick".to_string()), (100.0, "air".to_string())];
+        let loops = wall_layer_loops([[0.0, 0.0], [4.0, 0.0]], 0.0, &layers, 1000.0);
+        assert_eq!(loops.len(), 2);
+        assert_eq!(loops[0].1, "brick");
+        assert_eq!(loops[1].1, "air");
+        let first: f64 = loops[0].0.iter().map(|p| area(p)).sum();
+        // Left is +y for a path along +x, so the layers run to -y, from y = 0.
+        assert!((first - 0.4).abs() < 1e-9);
+        assert!(loops[0].0[0].iter().all(|p| p[1] <= 0.0 + 1e-12));
     }
 
     /// A metre model: a 0.2 m wall of two 0.1 m layers, cut square, gives two 0.1 m strips of the face's height.
