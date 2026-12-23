@@ -54,6 +54,18 @@ pub fn wall_type_values(name: &str) -> Option<Map<String, Value>> {
         .map(|t| t.values)
 }
 
+/// The build-up a wall has when it keeps none of its own: 15 mm plaster, 200 mm concrete block (core),
+/// 15 mm plaster, 230 mm in all. This is the library default before #239. Curva keeps it, so that a
+/// building does not change when Curva is updated.
+#[must_use]
+pub fn default_build_up() -> Value {
+    json!([
+        {"material": "plaster", "thickness": 0.015, "function": "finish"},
+        {"material": "concrete_block", "thickness": 0.2, "function": "structure", "core": true},
+        {"material": "plaster", "thickness": 0.015, "function": "finish"}
+    ])
+}
+
 /// One layer of a wall's build-up, as OPO keeps it, from the inside of the list outwards.
 #[derive(Clone, Debug, PartialEq)]
 pub struct WallLayer {

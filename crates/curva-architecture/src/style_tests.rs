@@ -655,6 +655,8 @@ fn a_roof_without_a_size_takes_its_style_layers_and_a_change_rebuilds_it() {
         0,
         "unchanged layers rebuild nothing"
     );
+}
+
 fn width_of(doc: &curva_document::Document, id: u64) -> f64 {
     doc.opo_object(id)
         .and_then(|o| o.values.get("width"))

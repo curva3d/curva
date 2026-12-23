@@ -131,7 +131,6 @@ pub(crate) fn body_points(b: &OpoBody, out: &mut Vec<[f64; 3]>) {
             body_points(from, out);
             minus.iter().for_each(|p| body_points(p, out));
         }
-        _ => {}
     }
 }
 
