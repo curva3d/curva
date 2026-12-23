@@ -212,6 +212,13 @@ pub(super) fn curves_3(pen: &Pen<'_>, key: &str) -> bool {
             pen.line((14.0, 6.0), (21.0, 6.0));
             pen.line((14.0, 10.0), (19.0, 10.0));
         }
+        // A reference line across, with a tick at each end and its label above.
+        "guide" => {
+            pen.line((2.0, 14.0), (20.0, 14.0));
+            pen.line((2.0, 10.0), (2.0, 18.0));
+            pen.line((20.0, 10.0), (20.0, 18.0));
+            pen.line((9.0, 5.0), (13.0, 5.0));
+        }
         _ => return false,
     }
     true
