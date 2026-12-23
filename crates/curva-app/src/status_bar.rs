@@ -48,6 +48,11 @@ impl Curva {
                 }
             }
             ui.label(ui_kit::quiet(self.doc.state().unit.symbol()));
+            // A held edit's plan is still updating: the marker shows after 0.3 s, not at once.
+            if crate::held_preview::updating(&self.held_previews, std::time::Instant::now()) {
+                let word = self.text.render(&Message::new("ui.plan.updating"));
+                ui.label(ui_kit::quiet(word));
+            }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 self.current_layer_choice(ui);
                 // The word "Layer" only where long coordinates leave room for it, so they never run
