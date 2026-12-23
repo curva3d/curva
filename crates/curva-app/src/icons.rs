@@ -28,8 +28,6 @@ mod views;
 
 /// The box every icon is drawn in, in Serpentine3D's units.
 const BOX: f32 = 22.0;
-/// Serpentine3D's red, for what a command takes away.
-const RED: Color32 = Color32::from_rgb(0xc9, 0x5f, 0x5f);
 
 type P = (f32, f32);
 
@@ -63,10 +61,6 @@ impl Pen<'_> {
 
     fn stroke(&self) -> Stroke {
         self.width(1.7)
-    }
-
-    fn accent(&self) -> Stroke {
-        Stroke::new(1.7 * self.scale(), theme::ACCENT)
     }
 
     fn add(&self, shape: egui::Shape) {
@@ -169,7 +163,10 @@ impl Pen<'_> {
     }
 
     fn ellipse(&self, frame: (f32, f32, f32, f32)) {
-        self.path(&self.arc_points(frame, 0.0, 360.0), true);
+        // Without the last point, which is the first again: two in one place draw a stray spike.
+        let mut around = self.arc_points(frame, 0.0, 360.0);
+        around.pop();
+        self.path(&around, true);
     }
 
     fn arc(&self, frame: (f32, f32, f32, f32), start: f32, span: f32) {
@@ -184,7 +181,7 @@ impl Pen<'_> {
         self.add(egui::Shape::circle_filled(
             self.at((x, y)),
             1.6 * self.scale(),
-            theme::ACCENT,
+            self.ink,
         ));
     }
 
@@ -216,7 +213,7 @@ impl Pen<'_> {
 
     /// The accent X that Join and Explode share.
     fn gold_x(&self, arm: f32, width: f32) {
-        let stroke = Stroke::new(width * self.scale(), theme::ACCENT);
+        let stroke = Stroke::new(width * self.scale(), self.ink);
         self.line_in((11.0 - arm, 11.0 - arm), (11.0 + arm, 11.0 + arm), stroke);
         self.line_in((11.0 + arm, 11.0 - arm), (11.0 - arm, 11.0 + arm), stroke);
     }
@@ -255,7 +252,7 @@ impl Pen<'_> {
             self.add(egui::Shape::circle_filled(
                 self.at((11.0, 11.0)),
                 2.6 * self.scale(),
-                theme::ACCENT,
+                self.ink,
             ));
         } else {
             for (a, b) in [
