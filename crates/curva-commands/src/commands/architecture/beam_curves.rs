@@ -71,7 +71,7 @@ impl Recipe for BeamFromCurves {
 /// The pieces a beam runs along: a line is one piece, and each piece of a polyline is one, closing
 /// back at its start when it is closed. Pieces of no length give none. None for a curve that is
 /// neither a line nor a polyline.
-fn beam_segments(curve: &Curve) -> Option<Vec<(Point, Point)>> {
+pub(super) fn beam_segments(curve: &Curve) -> Option<Vec<(Point, Point)>> {
     let pieces: Vec<(Point, Point)> = match curve {
         Curve::Line { start, end } => vec![(*start, *end)],
         Curve::Polyline { points, closed } if points.len() >= 2 => {

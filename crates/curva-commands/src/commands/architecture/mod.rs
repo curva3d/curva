@@ -5,6 +5,7 @@ pub(crate) mod beam_curves;
 pub(crate) mod door;
 pub(crate) mod levels;
 pub(crate) mod member;
+mod member_grid;
 pub(crate) mod slab;
 pub(crate) mod wall;
 pub(crate) mod wall_path;

@@ -20,11 +20,13 @@ const DEPTH: &str = "Depth";
 const HEIGHT: &str = "Height";
 const JUSTIFICATION: &str = "Justification";
 const ROLL: &str = "Rotation";
-const ELEVATION: &str = "Elevation";
+pub(super) const ELEVATION: &str = "Elevation";
 const LOAD_BEARING: &str = "Load bearing";
 const MIRROR: &str = "Mirror";
 const SECTION: &str = "Section";
 const TO_LEVEL_ABOVE: &str = "ToLevelAbove";
+/// The mode that puts members on a grid of guides, at their crossings.
+pub(super) const GRID: &str = "Grid";
 
 /// The profiles, as the command names them, with OPO's own name for each.
 const PROFILES: [(&str, &str); 5] = [
@@ -73,10 +75,11 @@ const COLUMN_OPTIONS: &[OptionDef] = &[
     OptionDef::number(ROLL, 0.0),
     OptionDef::toggle(MIRROR, false),
     OptionDef::toggle(LOAD_BEARING, true),
+    OptionDef::mode(GRID),
     OptionDef::undo(),
 ];
 
-/// The options of a beam, shared by `Beam` and `BeamFromCurves`.
+/// The options of a beam, shared by `BeamFromCurves`.
 pub(super) const BEAM_OPTIONS: &[OptionDef] = &[
     OptionDef::name(PROFILE, "Rectangle"),
     OptionDef::name(SECTION, ""),
@@ -87,6 +90,21 @@ pub(super) const BEAM_OPTIONS: &[OptionDef] = &[
     OptionDef::number(ROLL, 0.0),
     OptionDef::toggle(LOAD_BEARING, true),
     OptionDef::toggle(MIRROR, false),
+    OptionDef::undo(),
+];
+
+/// The options of `Beam`: the shared beam options, with `Grid`.
+const BEAM_GRID_OPTIONS: &[OptionDef] = &[
+    OptionDef::name(PROFILE, "Rectangle"),
+    OptionDef::name(SECTION, ""),
+    OptionDef::distance(WIDTH, BEAM_SIZE, false),
+    OptionDef::distance(DEPTH, BEAM_SIZE, false),
+    OptionDef::name(JUSTIFICATION, "Centre"),
+    OptionDef::distance(ELEVATION, 0.0, true),
+    OptionDef::number(ROLL, 0.0),
+    OptionDef::toggle(LOAD_BEARING, true),
+    OptionDef::toggle(MIRROR, false),
+    OptionDef::mode(GRID),
     OptionDef::undo(),
 ];
 
@@ -156,7 +174,10 @@ impl Recipe for Column {
         choices(option)
     }
 
-    fn steps(&self, _cx: &Context<'_>) -> Vec<StepDef> {
+    fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
+        if cx.mode == Some(GRID) {
+            return vec![StepDef::objects("prompt.column.grid").curves()];
+        }
         // One click places it, as a door or a window is placed.
         let offered = [
             PROFILE,
@@ -175,24 +196,16 @@ impl Recipe for Column {
     }
 
     fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
+        if cx.mode == Some(GRID) {
+            return super::member_grid::grid_columns(cx);
+        }
         let Some(&click) = clicks(cx).first() else {
             return Ok(Made::default());
         };
         let unit = cx.doc.state().unit.millimetres();
         let level = cx.doc.state().levels.current();
-        let mut base = click;
-        // The base is at the level plus the elevation, as a beam's path is; a column with no level
-        // stands at the point's height plus it.
-        base[2] = level.map_or(click[2], |l| l.elevation) + cx.number(ELEVATION);
-        // `ToLevelAbove` with a level above reaches it; otherwise the column is `Height` tall.
-        // Points are in the model's unit, as the rest of the document's.
-        let above = level.and_then(|l| cx.doc.state().levels.above(l.id));
+        let [base, top] = column_path(cx, click);
         let to_level_above = cx.toggle(TO_LEVEL_ABOVE);
-        let height = match (to_level_above, above, level) {
-            (true, Some(above), Some(_)) => above.elevation - base[2],
-            _ => cx.number(HEIGHT),
-        };
-        let top = [base[0], base[1], base[2] + height];
         let sec = section(cx, unit, "Centre");
         let values = stored_values(cx, &sec);
         let solids = members::solids(Kind::Column, [base, top], &values, unit)
@@ -233,15 +246,47 @@ impl Recipe for Column {
     }
 }
 
+/// A column's path standing at a plan point: from its level plus the elevation, up its height. With
+/// `ToLevelAbove` and a level above, it reaches that level; otherwise it is `Height` tall. Points
+/// are in the model's unit, as the rest of the document's.
+pub(super) fn column_path(cx: &Context<'_>, at: Point) -> [Point; 2] {
+    let level = cx.doc.state().levels.current();
+    // A column with no level stands at the point's height plus the elevation.
+    let mut base = at;
+    base[2] = level.map_or(at[2], |l| l.elevation) + cx.number(ELEVATION);
+    let above = level.and_then(|l| cx.doc.state().levels.above(l.id));
+    let height = match (cx.toggle(TO_LEVEL_ABOVE), above, level) {
+        (true, Some(above), Some(_)) => above.elevation - base[2],
+        _ => cx.number(HEIGHT),
+    };
+    [base, [base[0], base[1], base[2] + height]]
+}
+
+/// A column object on a path, with the section the options give and its level.
+pub(super) fn column_object(cx: &Context<'_>, path: [Point; 2]) -> OpoObject {
+    let unit = cx.doc.state().unit.millimetres();
+    let level = cx.doc.state().levels.current();
+    let mut column = OpoObject::new(COLUMN_TYPE).with_input(PATH, path.to_vec());
+    column.values = stored_values(cx, &section(cx, unit, "Centre"));
+    column.level = level.map(|l| OnLevel {
+        id: l.id,
+        reaches_above: cx.toggle(TO_LEVEL_ABOVE),
+    });
+    column
+}
+
 impl Recipe for Beam {
     const NAME: &'static str = "beam";
-    const OPTIONS: &'static [OptionDef] = BEAM_OPTIONS;
+    const OPTIONS: &'static [OptionDef] = BEAM_GRID_OPTIONS;
 
     fn choices(&self, _cx: &Context<'_>, option: &str) -> Option<Vec<String>> {
         choices(option)
     }
 
     fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
+        if cx.mode == Some(GRID) {
+            return vec![StepDef::objects("prompt.beam.grid").curves()];
+        }
         let offered = [
             PROFILE,
             SECTION,
@@ -270,6 +315,9 @@ impl Recipe for Beam {
     }
 
     fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
+        if cx.mode == Some(GRID) {
+            return super::member_grid::grid_beams(cx);
+        }
         let [first, second] = clicks(cx)[..] else {
             return Ok(Made::default());
         };
