@@ -392,11 +392,12 @@ fn cells(scale: String, date: &str, number: Option<&str>) -> [Cell; 9] {
             low: [110.0, 0.0],
             high: [145.0, 9.0],
             label: "titleblock.sheet",
-            // The sheet's own number when it has one, else its place in the set.
-            value: number.map_or_else(
-                || "%<PageNumber()>% / %<NumPages()>%".to_owned(),
-                str::to_owned,
-            ),
+            // The sheet's own number, read live so that a renumbered sheet is right, else its place in the set.
+            value: if number.is_some() {
+                "%<LayoutUserText(\"Number\")>%".to_owned()
+            } else {
+                "%<PageNumber()>% / %<NumPages()>%".to_owned()
+            },
             height: 2.5,
         },
         Cell {
@@ -456,6 +457,31 @@ mod tests {
     use curva_document::annotation::Annotation;
     use curva_document::fields::{FieldContext, resolve};
     use curva_document::{Document, Shape};
+
+    #[test]
+    fn a_title_blocks_sheet_number_follows_a_renumbered_sheet() {
+        let mut doc = Document::default();
+        run(
+            &mut doc,
+            &[
+                "Layout", "", "0", "Detail", "40,60", "300,250", "Layout", "", "0",
+            ],
+        );
+        let first = doc.layouts()[0].id;
+        doc.set_space(Some(first));
+        assert!(doc.set_layout_text(first, curva_document::layout_folders::NUMBER, "A-101"));
+        run(
+            &mut doc,
+            &["TitleBlock", "Harbour Library", "Ground floor plan", "LV"],
+        );
+        assert!(doc.set_layout_text(first, curva_document::layout_folders::NUMBER, "A-102"));
+        let shown: Vec<String> = texts(&doc)
+            .iter()
+            .map(|t| resolve(t, doc.state(), Some(first), &FieldContext::default()))
+            .collect();
+        assert!(shown.iter().any(|s| s == "A-102"), "{shown:?}");
+        assert!(!shown.iter().any(|s| s == "A-101"), "{shown:?}");
+    }
 
     #[test]
     fn a_title_block_fills_itself_from_the_document_and_the_sheet() {
