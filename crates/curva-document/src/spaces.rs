@@ -2,7 +2,7 @@
 //! perimeter (spec `visualarq-documentation.md` §2). The label keeps a link to its outline as user
 //! text, and is refreshed from it in `refresh_history`, so the words and place follow the outline.
 
-use crate::annotation::Annotation;
+use crate::annotation::{Annotation, Column, TextAlign};
 use crate::{Document, Shape};
 use curva_kernel::Point;
 use std::sync::Arc;
@@ -131,15 +131,42 @@ impl Document {
             let columns = ids(object.user_text.get(COLUMNS_KEY).map_or("", String::as_str));
             let totals = object.user_text.get(TOTALS_KEY).is_none_or(|v| v != "0");
             let words = table_words_with(self, &kinds, &columns, totals);
-            if text.content == words {
+            // A table keeps its widths until its lines change, or it has none yet (an old table).
+            if text.content == words && !text.columns.is_empty() {
                 continue;
             }
             let mut moved = text.clone();
+            moved.columns = table_columns(&words, text.font.as_deref(), text.height);
             moved.content = words;
             Arc::make_mut(&mut self.state.objects[index]).shape =
                 Shape::Annotation(Annotation::Text(moved));
         }
     }
+}
+
+/// The columns of a table's lines, `label<TAB>value`: each as wide as its widest cell in the font
+/// at the height, with a gap of one capital height after it. The label column lines up on the
+/// left, the value column on the right. The font is read once for the whole table.
+#[must_use]
+pub fn table_columns(words: &str, font: Option<&str>, height: f64) -> Vec<Column> {
+    let bytes = curva_kernel::font_bytes(font);
+    let mut widest = [0.0_f64; 2];
+    for line in words.lines() {
+        for (col, cell) in line.split('\t').take(2).enumerate() {
+            let width = curva_kernel::text_width(cell, &bytes, height).unwrap_or(0.0);
+            widest[col] = widest[col].max(width);
+        }
+    }
+    vec![
+        Column {
+            width: widest[0] + height,
+            align: TextAlign::Left,
+        },
+        Column {
+            width: widest[1] + height,
+            align: TextAlign::Right,
+        },
+    ]
 }
 
 /// The lines of a table: each space's name and area, in the order their labels were made, and
@@ -535,5 +562,38 @@ mod csv_tests {
         assert!(lines.contains("Kitchen\t24.00 m2"), "{lines}");
         let (csv, _) = table_csv(&lines, CsvStyle::default());
         assert!(csv.contains("Kitchen,24.00 m2"), "{csv}");
+    }
+}
+
+#[cfg(test)]
+mod table_column_tests {
+    use super::{TextAlign, table_columns};
+
+    const ROWS: &str = "Kitchen\t12.00 m2\nBathroom\t4.00 m2\n";
+
+    #[test]
+    fn a_longer_name_widens_the_label_column_and_not_the_value_column() {
+        let short = table_columns("Hall\t1.00 m2\n", None, 2.0);
+        let long = table_columns("A much longer room name here\t1.00 m2\n", None, 2.0);
+        assert!(long[0].width > short[0].width, "label column widens");
+        assert_eq!(
+            long[1].width, short[1].width,
+            "value column keeps its width"
+        );
+    }
+
+    #[test]
+    fn a_larger_text_height_widens_every_column() {
+        let small = table_columns(ROWS, None, 2.0);
+        let large = table_columns(ROWS, None, 4.0);
+        assert!(large[0].width > small[0].width);
+        assert!(large[1].width > small[1].width);
+    }
+
+    #[test]
+    fn the_label_is_left_and_the_value_right_aligned() {
+        let columns = table_columns(ROWS, None, 2.0);
+        assert_eq!(columns[0].align, TextAlign::Left);
+        assert_eq!(columns[1].align, TextAlign::Right);
     }
 }
