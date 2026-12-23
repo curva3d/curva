@@ -2073,3 +2073,4 @@ error.roofedge.nopoint = Pick a point on the roof's edge.
 done.roofedge = Changed the roof's edge slope.
 prompt.column.cover = Pick the slab or roof that covers the column's top
 error.column.notslab = Pick a slab or a roof to cover the column's top.
+done.column.missed = The column's axis misses its cover, so it keeps its height.

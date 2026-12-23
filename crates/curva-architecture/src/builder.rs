@@ -147,8 +147,8 @@ pub fn rebuild(doc: &Document, stale: &[u64]) -> Vec<Rebuilt> {
         .flatten()
         .collect();
     slabs::rebuild_each(doc, &floors, unit, &mut out, &mut failed);
-    members::rebuild_each(doc, &column_beams, unit, &mut out, &mut failed);
     roofs::rebuild_each(doc, &roofs, unit, &mut out, &mut failed);
+    members::rebuild_each(doc, &column_beams, unit, &mut out, &mut failed);
     report(&failed);
     // A door's copy is made once: later doors of the same key, and doors whose copy the
     // document already keeps, take that one.

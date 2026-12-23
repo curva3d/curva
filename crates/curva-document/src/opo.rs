@@ -416,8 +416,12 @@ impl Document {
     /// when moved on their own, and built copies out of date are rebuilt with the builder.
     pub(crate) fn refresh_opo(&mut self) {
         self.follow_hosts();
-        self.follow_covers();
         self.rebuild_opo();
+        // A cover's built copy only exists after the rebuild, so the columns under it follow
+        // here, and the rebuild runs again only when one of them moved.
+        if self.follow_covers() {
+            self.rebuild_opo();
+        }
         self.drop_unused_built_copies();
     }
 
@@ -458,17 +462,35 @@ impl Document {
         }
     }
 
-    /// The lowest height of a cover: its placement's height plus its boundary's first point's.
+    /// The underside of a cover on the vertical axis through `(x, y)`: the lowest height where
+    /// that line meets its built copy. `None` when the line misses the cover (outside it, or in
+    /// an opening), or when the cover has no built copy yet.
     #[must_use]
-    pub fn cover_low(&self, id: u64) -> Option<f64> {
-        let object = self.opo_object(id)?;
-        let first = object.inputs.get(BOUNDARY)?.first()?;
-        Some(object.placement[3][2] + first[2])
+    pub fn cover_underside(&self, id: u64, x: f64, y: f64) -> Option<f64> {
+        let instance = self.opo_object(id)?.instance()?;
+        let mut low: Option<f64> = None;
+        for (shape, _) in self.instance_shapes(&instance) {
+            let Shape::Body(body) = shape else {
+                continue;
+            };
+            let Ok(mesh) = body.mesh() else {
+                continue;
+            };
+            for triangle in &mesh.triangles {
+                let [a, b, c] = triangle.map(|i| mesh.positions[i as usize]);
+                if let Some(z) = height_under(a, b, c, x, y) {
+                    low = Some(low.map_or(z, |l| l.min(z)));
+                }
+            }
+        }
+        low
     }
 
-    /// Stands each covered column under its cover. A cover that is gone unlinks its column, which
-    /// keeps the top it had.
-    pub(crate) fn follow_covers(&mut self) {
+    /// Stands each covered column under its cover's underside on the column's axis. A cover that
+    /// is gone unlinks its column, which keeps its top. A column whose axis misses its cover, or
+    /// whose cover is not built yet, keeps its height. Returns whether any column changed.
+    pub(crate) fn follow_covers(&mut self) -> bool {
+        let mut changed = false;
         for index in 0..self.state.objects.len() {
             let Shape::Opo(object) = &self.state.objects[index].shape else {
                 continue;
@@ -477,14 +499,19 @@ impl Document {
                 continue;
             };
             let mut updated = object.clone();
-            match self.cover_low(cover.object) {
-                None => updated.cover = None,
-                Some(low) => set_top(&mut updated, low + cover.extension),
+            if self.opo_object(cover.object).is_none() {
+                updated.cover = None;
+            } else if let Some(axis) = object.inputs.get(PATH).and_then(|path| path.first()) {
+                if let Some(low) = self.cover_underside(cover.object, axis[0], axis[1]) {
+                    set_top(&mut updated, low + cover.extension);
+                }
             }
             if updated != *object {
+                changed = true;
                 Arc::make_mut(&mut self.state.objects[index]).shape = Shape::Opo(updated);
             }
         }
+        changed
     }
 
     /// After a copy: each copied column keeps its cover when the cover was copied along with it,
@@ -764,6 +791,23 @@ impl Kept {
         object.host = host.zip(wall).map(|(host, wall)| Host { wall, ..host });
         object
     }
+}
+
+/// The height where the vertical line through `(x, y)` meets triangle `a b c`, when it meets it
+/// inside the triangle. A vertical or degenerate triangle is a miss.
+fn height_under(a: Point, b: Point, c: Point, x: f64, y: f64) -> Option<f64> {
+    let det = (b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1]);
+    if det.abs() < 1e-12 {
+        return None;
+    }
+    let u = ((x - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (y - a[1])) / det;
+    let v = ((b[0] - a[0]) * (y - a[1]) - (x - a[0]) * (b[1] - a[1])) / det;
+    let w = 1.0 - u - v;
+    const EDGE: f64 = 1e-9;
+    if u < -EDGE || v < -EDGE || w < -EDGE {
+        return None;
+    }
+    Some(a[2] * w + b[2] * u + c[2] * v)
 }
 
 /// Puts a column's top at `top`, in the model's unit: its last point, when that is above its first.
