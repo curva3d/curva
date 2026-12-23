@@ -17,7 +17,8 @@ impl Curva {
             ui.group(|ui| {
                 ui.horizontal(|ui| {
                     let mut name = definition.name.clone();
-                    let edit = ui.add(egui::TextEdit::singleline(&mut name).desired_width(120.0));
+                    let edit = ui
+                        .add(egui::TextEdit::singleline(&mut name).desired_width(ui_kit::NAME_BOX));
                     if edit.lost_focus()
                         && name.trim() != definition.name
                         && !name.trim().is_empty()
