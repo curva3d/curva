@@ -58,17 +58,16 @@ pub(crate) fn cross(painter: &egui::Painter, centre: egui::Pos2, stroke: egui::S
     }
 }
 
-/// How a chosen or switched-on thing is marked everywhere, as the chosen specialization in the
-/// top bar (owner, 23 November 2026): a soft wash of the accent with a thin accent edge, its words
-/// in the ordinary text colour; never a solid fill or an underline.
+/// How a chosen thing is marked everywhere: a neutral wash behind words in the text colour, with no
+/// edge (owner, 22 December 2026: orange is for the model's selection and the tool in use only).
 pub(crate) fn chosen_shape(rect: egui::Rect) -> egui::Shape {
-    egui::Shape::Rect(egui::epaint::RectShape::new(
-        rect,
-        CONTROL_RADIUS,
-        colours::chosen_fill(),
-        colours::chosen_edge(),
-        egui::StrokeKind::Inside,
-    ))
+    egui::Shape::rect_filled(rect, CONTROL_RADIUS, colours::chosen_fill())
+}
+
+/// How something switched on is marked everywhere, as Ortho: filled in the text colour, its words
+/// in [`colours::on_text`], so on and off never rest on colour alone.
+pub(crate) fn on_shape(rect: egui::Rect) -> egui::Shape {
+    egui::Shape::rect_filled(rect, CONTROL_RADIUS, colours::on())
 }
 
 /// Marks `rect` as chosen; see [`chosen_shape`].
@@ -86,13 +85,13 @@ pub(crate) fn hover_wash(painter: &egui::Painter, rect: egui::Rect) {
     painter.rect_filled(rect, CONTROL_RADIUS, colours::hover());
 }
 
-/// A glow round `rect`, in the accent at `strength` (0 to 1), as after copying the file's path.
+/// A glow round `rect` at `strength` (0 to 1), as after copying the file's path.
 pub(crate) fn glow_outline(painter: &egui::Painter, rect: egui::Rect, strength: f32) {
-    painter.rect_filled(rect, CONTROL_RADIUS, colours::accent_at(0.22 * strength));
+    painter.rect_filled(rect, CONTROL_RADIUS, colours::glow_at(0.22 * strength));
     painter.rect_stroke(
         rect,
         CONTROL_RADIUS,
-        egui::Stroke::new(MARK, colours::accent_at(strength)),
+        egui::Stroke::new(MARK, colours::glow_at(strength)),
         egui::StrokeKind::Outside,
     );
 }
