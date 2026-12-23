@@ -12,9 +12,9 @@ pub(super) fn architecture(pen: &Pen<'_>, key: &str) -> bool {
         "wallrectangle" => wall_rectangle(pen),
         "wallfromcurves" => wall_from_curves(pen),
         "wallsetpath" => wall_set_path(pen),
-        "levels" => levels(pen),
         "furniture" => furniture(pen),
         "element" => element(pen),
+        "levels" => levels(pen),
         _ => return false,
     }
     true
@@ -33,7 +33,7 @@ fn wall(pen: &Pen<'_>) {
         ],
         true,
     );
-    pen.line_in((2.0, 2.0), (7.0, 7.0), pen.accent());
+    pen.line_in((2.0, 2.0), (7.0, 7.0), pen.stroke());
 }
 
 /// A door in plan: the wall on each side of the opening, the leaf open square to it
@@ -45,7 +45,7 @@ fn door(pen: &Pen<'_>) {
         true,
     );
     pen.line((5.0, 15.0), (5.0, 3.0));
-    pen.arc_in((-7.0, 3.0, 24.0, 24.0), 0.0, 90.0, pen.accent());
+    pen.arc_in((-7.0, 3.0, 24.0, 24.0), 0.0, 90.0, pen.stroke());
 }
 
 /// A window in plan: the wall on each side, the frame across and the glass line.
@@ -57,7 +57,7 @@ fn window(pen: &Pen<'_>) {
     );
     pen.line((5.0, 9.0), (17.0, 9.0));
     pen.line((5.0, 13.0), (17.0, 13.0));
-    pen.line_in((5.0, 11.0), (17.0, 11.0), pen.accent());
+    pen.line_in((5.0, 11.0), (17.0, 11.0), pen.stroke());
 }
 
 /// A room from above: thick walls all round, its two corners marked.
@@ -74,38 +74,38 @@ fn wall_from_curves(pen: &Pen<'_>) {
     pen.path_in(
         &[(2.0, 4.0), (13.0, 4.0), (13.0, 14.0), (20.0, 14.0)],
         false,
-        pen.accent(),
+        pen.stroke(),
     );
     pen.path_in(
         &[(2.0, 8.0), (9.0, 8.0), (9.0, 18.0), (20.0, 18.0)],
         false,
-        pen.accent(),
+        pen.stroke(),
     );
 }
 
 /// A wall laid along a bent path: the dashed path it takes, its own thick wall on it.
 fn wall_set_path(pen: &Pen<'_>) {
     pen.dashed(&[(6.0, 20.0), (6.0, 6.0), (20.0, 6.0)], 1.0);
-    pen.path_in(&[(2.0, 20.0), (2.0, 2.0), (20.0, 2.0)], false, pen.accent());
+    pen.path_in(&[(2.0, 20.0), (2.0, 2.0), (20.0, 2.0)], false, pen.stroke());
 }
 
 /// Three floors seen from the side, the current one marked.
 fn furniture(pen: &Pen<'_>) {
     pen.path(&[(5.0, 8.0), (17.0, 8.0), (17.0, 18.0), (5.0, 18.0)], true);
     pen.line((5.0, 6.0), (17.0, 6.0));
-    pen.line_in((5.0, 18.0), (17.0, 18.0), pen.accent());
+    pen.line_in((5.0, 18.0), (17.0, 18.0), pen.stroke());
 }
 
 /// An element in plan: a tree's crown as a circle, with a short trunk and the turn tick.
 fn element(pen: &Pen<'_>) {
     pen.ellipse((5.0, 3.0, 12.0, 12.0));
     pen.line((11.0, 15.0), (11.0, 21.0));
-    pen.line_in((11.0, 9.0), (17.0, 9.0), pen.accent());
+    pen.line_in((11.0, 9.0), (17.0, 9.0), pen.stroke());
 }
 
 fn levels(pen: &Pen<'_>) {
     pen.line((2.0, 5.0), (20.0, 5.0));
-    pen.line_in((2.0, 11.0), (20.0, 11.0), pen.accent());
+    pen.line_in((2.0, 11.0), (20.0, 11.0), pen.stroke());
     pen.line((2.0, 17.0), (20.0, 17.0));
     pen.dot(2.0, 11.0);
 }
@@ -123,5 +123,5 @@ fn slab(pen: &Pen<'_>) {
         ],
         false,
     );
-    pen.line_in((12.0, 15.0), (12.0, 18.0), pen.accent());
+    pen.line_in((12.0, 15.0), (12.0, 18.0), pen.stroke());
 }

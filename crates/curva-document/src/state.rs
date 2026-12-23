@@ -341,6 +341,7 @@ impl State {
             linetypes,
             opo_types,
             levels,
+            named_sizes,
         } = self;
         objects.len() == other.objects.len()
             && objects
@@ -370,6 +371,7 @@ impl State {
             && *notes == other.notes
             && *linetypes == other.linetypes
             && *opo_types == other.opo_types
+            && *named_sizes == other.named_sizes
             && *levels == other.levels
     }
 }

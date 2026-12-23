@@ -132,7 +132,7 @@ impl Recipe for Mirror {
                 .objects
                 .iter()
                 .any(|o| o.id == source && o.curve().is_some());
-            is_curve.then_some(curva_document::Recipe::Mirror { source, change })
+            is_curve.then_some(curva_document::Recipe::mirror(source, change))
         });
         made.guides.extend(guides);
         let count = if copy { made.derived.len() } else { ids.len() };
