@@ -25,6 +25,7 @@ mod layouts;
 mod levels;
 mod open_views;
 mod panels;
+mod plan_hatch;
 mod previews;
 mod printing;
 mod properties;
@@ -44,6 +45,7 @@ use dimensions::*;
 use layouts::*;
 use levels::*;
 use panels::*;
+use plan_hatch::*;
 use previews::*;
 use printing::*;
 use slabs::*;
@@ -88,6 +90,7 @@ pub(crate) fn steps(options: &Options) -> Result<Vec<Step>, String> {
         "dimensions" => dimensions(),
         "panels" => panels(),
         "print" => print_check(),
+        "plan-hatch" => plan_hatch_check(),
         "plan-print" => plan_print_check(),
         "paper-plan-print" => paper_plan_print_check(),
         "gumball" => gumball_check(),
@@ -99,7 +102,7 @@ pub(crate) fn steps(options: &Options) -> Result<Vec<Step>, String> {
         "box-keyboard" => box_keyboard(),
         other => {
             return Err(format!(
-                "no check called {other:?}; the checks are layouts, typing, command-line, corner, open-views, side-by-side, properties, layers, folding, options, escape, previews, snapping, clipboard, architecture, dimensions, panels, top-row, command-bar, descriptions, print, plan-print and gumball"
+                "no check called {other:?}; the checks are layouts, typing, command-line, corner, open-views, side-by-side, properties, layers, folding, options, escape, previews, snapping, clipboard, architecture, dimensions, panels, top-row, command-bar, descriptions, print, plan-hatch, plan-print and gumball"
             ));
         }
     })
