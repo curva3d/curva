@@ -430,5 +430,6 @@ pub(super) const ORDER: &[&str] = &[
     "Window",
     "Column",
     "Beam",
+    "BeamFromCurves",
     "Levels",
 ];

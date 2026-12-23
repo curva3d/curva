@@ -84,7 +84,7 @@ const COLUMN_OPTIONS: &[OptionDef] = &[
     OptionDef::undo(),
 ];
 
-const BEAM_OPTIONS: &[OptionDef] = &[
+pub(super) const BEAM_OPTIONS: &[OptionDef] = &[
     OptionDef::name(PROFILE, "Rectangle"),
     OptionDef::distance(WIDTH, BEAM_SIZE, false),
     OptionDef::distance(DEPTH, BEAM_SIZE, false),
@@ -209,7 +209,7 @@ fn style_ref(cx: &Context<'_>, member: &str) -> Option<StyleRef> {
 
 /// The profile and justification choices, for the options that have a list; the styles of this
 /// member's kind for `Style`; and the named sizes of the style named by `Style` for `Size`.
-fn choices(cx: &Context<'_>, member: &str, option: &str) -> Option<Vec<String>> {
+pub(super) fn choices(cx: &Context<'_>, member: &str, option: &str) -> Option<Vec<String>> {
     match option {
         STYLE => Some(
             cx.doc
@@ -404,44 +404,58 @@ impl Recipe for Beam {
         let [first, second] = clicks(cx)[..] else {
             return Ok(Made::default());
         };
-        let unit = cx.doc.state().unit.millimetres();
-        let level = cx.doc.state().levels.current();
-        // The beam's height above its level: its path is at the level plus this.
-        let elevation = cx.number(ELEVATION);
-        // The path starts at its level plus the elevation, and keeps the slope of the clicks: each
-        // point is as far above the first click as it was, so a flat beam stays flat.
-        let lift = |p: Point| -> Point {
-            let base = level.map_or(first[2], |l| l.elevation) + elevation;
-            [p[0], p[1], base + (p[2] - first[2])]
-        };
-        let path = [lift(first), lift(second)];
-        let stored = section(cx, unit, "Centre", "beam").values();
-        // The corner cuts are worked out from the geometry when built, and never stored.
-        let values = member_cuts::with_corner_cuts(cx.doc, None, &path, &stored);
-        let solids = members::solids(Kind::Beam, path, &values, unit)
-            .map_err(|e| Message::with("error.geometry", vec![e.to_string()]))?;
+        let path = beam_path(cx, first, second);
+        let add = beam_shapes(cx, path)?;
         if cx.previewing {
-            // The beam's line, as a curve, so the preview shows in plan too.
-            let mut add: Vec<Shape> = solids.into_iter().map(Shape::Body).collect();
-            add.extend(Curve::line(path[0], path[1]).ok().map(Shape::Curve));
             return Ok(Made {
                 add,
                 ..Made::default()
             });
         }
-        let mut beam = OpoObject::new(BEAM_TYPE).with_input(PATH, path.to_vec());
-        beam.values = stored;
-        beam.style = style_ref(cx, "beam");
-        beam.level = level.map(|l| OnLevel {
-            id: l.id,
-            reaches_above: false,
-        });
         Ok(Made {
-            add: vec![Shape::Opo(beam)],
+            add,
             message: Some(Message::new("done.beam")),
             ..Made::default()
         })
     }
+}
+
+/// A beam's path from two points: at its level plus the elevation, keeping the slope of the points.
+/// Each point is as far above the first as it was, so a flat beam stays flat.
+pub(super) fn beam_path(cx: &Context<'_>, first: Point, second: Point) -> [Point; 2] {
+    let level = cx.doc.state().levels.current();
+    // The beam's height above its level: its path is at the level plus this.
+    let elevation = cx.number(ELEVATION);
+    let lift = |p: Point| -> Point {
+        let base = level.map_or(first[2], |l| l.elevation) + elevation;
+        [p[0], p[1], base + (p[2] - first[2])]
+    };
+    [lift(first), lift(second)]
+}
+
+/// The shapes of one beam on a path: the object, or while previewing its solids and its line.
+pub(super) fn beam_shapes(cx: &Context<'_>, path: [Point; 2]) -> Result<Vec<Shape>, Message> {
+    let unit = cx.doc.state().unit.millimetres();
+    let level = cx.doc.state().levels.current();
+    let stored = section(cx, unit, "Centre", "beam").values();
+    // The corner cuts are worked out from the geometry when built, and never stored.
+    let values = member_cuts::with_corner_cuts(cx.doc, None, &path, &stored);
+    let solids = members::solids(Kind::Beam, path, &values, unit)
+        .map_err(|e| Message::with("error.geometry", vec![e.to_string()]))?;
+    if cx.previewing {
+        // The beam's line, as a curve, so the preview shows in plan too.
+        let mut add: Vec<Shape> = solids.into_iter().map(Shape::Body).collect();
+        add.extend(Curve::line(path[0], path[1]).ok().map(Shape::Curve));
+        return Ok(add);
+    }
+    let mut beam = OpoObject::new(BEAM_TYPE).with_input(PATH, path.to_vec());
+    beam.values = stored;
+    beam.style = style_ref(cx, "beam");
+    beam.level = level.map(|l| OnLevel {
+        id: l.id,
+        reaches_above: false,
+    });
+    Ok(vec![Shape::Opo(beam)])
 }
 
 #[cfg(test)]
