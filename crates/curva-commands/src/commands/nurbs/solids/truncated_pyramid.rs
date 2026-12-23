@@ -76,12 +76,11 @@ fn around_steps(cx: &Context<'_>) -> Vec<StepDef> {
         return steps;
     };
     steps.push(StepDef::point("prompt.pyramid.corner").from(at));
-    if point(cx, 1).is_some() {
-        if let Some((centre, tangent)) = picked_frame(cx, at) {
-            steps.push(StepDef::along("prompt.pyramid.height", centre, tangent));
-            if cx.values.len() >= 3 {
-                steps.push(StepDef::number("prompt.truncatedpyramid.top"));
-            }
+    let frame = point(cx, 1).and_then(|_| picked_frame(cx, at));
+    if let Some((centre, tangent)) = frame {
+        steps.push(StepDef::along("prompt.pyramid.height", centre, tangent));
+        if cx.values.len() >= 3 {
+            steps.push(StepDef::number("prompt.truncatedpyramid.top"));
         }
     }
     steps
