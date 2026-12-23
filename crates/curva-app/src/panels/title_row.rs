@@ -87,10 +87,6 @@ fn title_tab(
     event
 }
 
-/// Room kept at each end of a title row for the hide and close buttons, so the tabs stay centred
-/// and never run under them.
-const BUTTONS_ROOM: f32 = 48.0;
-
 /// The row a panel of `rect` has for its title: its name or tabs, and its buttons.
 pub(crate) fn title_row_in(rect: egui::Rect) -> egui::Rect {
     egui::Rect::from_min_size(
@@ -188,7 +184,7 @@ impl Curva {
         let grip = if tabs_alone {
             egui::Rect::from_min_max(
                 egui::pos2(
-                    (row.min.x + self.bar.groups_width + 12.0).min(row.max.x),
+                    (row.min.x + self.command_bar.groups_width + 12.0).min(row.max.x),
                     row.min.y,
                 ),
                 row.max,
@@ -202,7 +198,7 @@ impl Curva {
         let spacing = 18.0;
         let names: Vec<f32> = galleys.iter().map(|g| g.size().x).collect();
         let showing = place.active.min(place.pieces.len().saturating_sub(1));
-        let room = row.width() - 2.0 * BUTTONS_ROOM;
+        let room = row.width() - 2.0 * ui_kit::TITLE_BUTTONS_ROOM;
         let iconic = iconic_tabs(&names, showing, TITLE_ROW, spacing, room);
         let widths: Vec<f32> = names
             .iter()
@@ -261,8 +257,10 @@ impl Curva {
         let mut event = None;
         let edge = self.layout.edge_of(place.id(), rect, self.window_rect);
         let (hide_at, close_at) = title_button_centres(row);
-        let close = egui::Rect::from_center_size(close_at, egui::vec2(16.0, TITLE_ROW));
-        let hide = egui::Rect::from_center_size(hide_at, egui::vec2(16.0, TITLE_ROW));
+        let close =
+            egui::Rect::from_center_size(close_at, egui::vec2(ui_kit::TITLE_BUTTON, TITLE_ROW));
+        let hide =
+            egui::Rect::from_center_size(hide_at, egui::vec2(ui_kit::TITLE_BUTTON, TITLE_ROW));
         let towards = match edge {
             layout::Edge::Top => egui::vec2(0.0, -1.0),
             layout::Edge::Bottom => egui::vec2(0.0, 1.0),
