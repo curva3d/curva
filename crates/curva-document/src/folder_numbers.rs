@@ -50,29 +50,20 @@ impl Document {
             .map(String::as_str)
     }
 
-    /// The start a new folder suggests: the next free hundred after the highest number in use (sheets
-    /// and folder starts), with that number's prefix; "A-101" when nothing is numbered yet.
+    /// The start a new folder gets: 01, with the prefix of the highest number in use ("A-01" once
+    /// "A-101" is taken). "01" when nothing is numbered yet.
     #[must_use]
     pub fn suggested_folder_start(&self) -> String {
-        let highest = self
+        let prefix = self
             .layouts()
             .iter()
             .filter_map(|l| l.number().map(str::to_owned))
             .chain(self.state.folder_start_numbers.values().cloned())
-            .filter_map(|n| {
-                split_number(&n).map(|(prefix, value, width)| (value, prefix.to_owned(), width))
-            })
-            .max_by_key(|(value, _, _)| *value);
-        match highest {
-            Some((value, prefix, width)) => {
-                let next = (value / 100 + 1) * 100 + 1;
-                format!(
-                    "{prefix}{next:0width$}",
-                    width = width.max(next.to_string().len())
-                )
-            }
-            None => "A-101".to_owned(),
-        }
+            .filter_map(|n| split_number(&n).map(|(prefix, value, _)| (value, prefix.to_owned())))
+            .max_by_key(|(value, _)| *value)
+            .map(|(_, prefix)| prefix)
+            .unwrap_or_default();
+        format!("{prefix}01")
     }
 
     /// Sets the start number of a folder, or clears it when `start` is None or blank.
@@ -178,18 +169,20 @@ mod tests {
     }
 
     #[test]
-    fn a_new_folder_suggests_the_next_free_hundred() {
+    fn a_new_folder_starts_at_01_with_the_prefix_in_use() {
         let mut doc = Document::default();
-        assert_eq!(doc.suggested_folder_start(), "A-101");
+        assert_eq!(doc.suggested_folder_start(), "01");
         let folder = doc.add_layout_folder("Licensing");
+        assert_eq!(doc.folder_start(&folder), Some("01"));
         doc.set_folder_start(&folder, Some("A-101"));
-        assert_eq!(doc.suggested_folder_start(), "A-201");
+        assert_eq!(doc.suggested_folder_start(), "A-01");
     }
 
     #[test]
     fn a_folder_without_a_start_numbers_nothing_and_renumbers_nothing() {
         let mut doc = Document::default();
         let folder = doc.add_layout_folder("Plain");
+        doc.set_folder_start(&folder, None);
         let layout = sheet(&mut doc, "Plan");
         doc.place_layout(layout, Some(&folder), None);
         assert_eq!(doc.sheet_number(layout), None);

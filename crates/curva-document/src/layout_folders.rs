@@ -50,6 +50,9 @@ impl Document {
             .unwrap_or_default();
         self.state.layout_folders = folders;
         self.state.layout_folders.push(name.clone());
+        // A new folder numbers its sheets from the start, as the Layouts panel suggests.
+        let start = self.suggested_folder_start();
+        self.set_folder_start(&name, Some(&start));
         name
     }
 
