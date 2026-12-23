@@ -98,6 +98,18 @@ pub(crate) fn open_link(url: &str) {
     let _ = result;
 }
 
+/// Opens a folder in the system's file manager.
+pub(crate) fn open_folder(folder: &std::path::Path) {
+    let program = if cfg!(target_os = "windows") {
+        "explorer"
+    } else if cfg!(target_os = "macos") {
+        "open"
+    } else {
+        "xdg-open"
+    };
+    let _ = std::process::Command::new(program).arg(folder).spawn();
+}
+
 impl Curva {
     /// What happens once Curva has opened: the model given on the command line opens, the check
     /// for updates starts in the background, and the command bar says what an update brought and
