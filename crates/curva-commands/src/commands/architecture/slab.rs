@@ -6,7 +6,7 @@
 use super::wall::OFFSET;
 use crate::Message;
 use crate::commands::arguments::objects;
-use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef, point_run, run_points};
+use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef, Value, point_run, run_points};
 use curva_architecture::slabs::{self, BOUNDARY, SLAB_TYPE};
 use curva_document::Shape;
 use curva_document::levels::OnLevel;
@@ -53,11 +53,7 @@ impl Recipe for Slab {
 
     fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
         if cx.mode == Some(SURFACE) {
-            return vec![
-                StepDef::objects("prompt.slab.surface")
-                    .bodies()
-                    .offering(&[OFFSET, REFERENCE]),
-            ];
+            return vec![StepDef::faces("prompt.slab.surface").offering(&[OFFSET, REFERENCE])];
         }
         if cx.mode == Some(THREE) {
             return vec![
@@ -186,23 +182,26 @@ fn settings(cx: &Context<'_>, unit: f64) -> slabs::Values {
     )
 }
 
-/// The slabs of the picked flat and level surfaces: each one's outline and holes, found from its
-/// straight edges. Fails when a picked object is not such a surface.
+/// The slabs of the picked faces: a flat and level face of a solid or a surface gives its outline
+/// and holes, found from its straight edges. Fails when a picked face is not such a face.
 fn surfaces(cx: &Context<'_>) -> Result<Vec<Floor>, Message> {
+    let Some(Value::Faces(picked)) = cx.values.first() else {
+        return Ok(Vec::new());
+    };
     let mut rings = Vec::new();
-    for &id in objects(cx, 0) {
+    for &(id, face) in picked {
         let body = cx
             .doc
             .state()
             .objects
             .iter()
             .find(|o| o.id == id)
-            .and_then(|o| match &o.shape {
-                Shape::Body(body) => Some(body),
-                _ => None,
-            })
+            .and_then(|o| o.shape.body())
             .ok_or_else(|| Message::new("error.slab.surface"))?;
-        let curves = body
+        let lone = body
+            .faces_only(&[face])
+            .map_err(|e| Message::with("error.geometry", vec![e.to_string()]))?;
+        let curves = lone
             .edge_curves()
             .map_err(|e| Message::with("error.geometry", vec![e.to_string()]))?;
         rings.extend(surface_rings(&curves)?);
@@ -368,7 +367,7 @@ mod tests {
         let mut processor = crate::Processor::default();
         processor.submit(&mut doc, "slab");
         processor.submit(&mut doc, "fromsurface");
-        doc.select(&[surface]);
+        doc.select_faces(&[(surface, 0)]);
         processor.submit(&mut doc, "");
         let slabs = slabs(&doc);
         assert_eq!(slabs.len(), 1, "one slab from the surface");
@@ -399,7 +398,7 @@ mod tests {
         let mut processor = crate::Processor::default();
         processor.submit(&mut doc, "slab");
         processor.submit(&mut doc, "fromsurface");
-        doc.select(&[surface]);
+        doc.select_faces(&[(surface, 0)]);
         processor.submit(&mut doc, "");
         assert!(slabs(&doc).is_empty(), "a sloped surface is refused");
     }
@@ -489,6 +488,116 @@ mod tests {
         assert!(
             doc.state().objects.is_empty(),
             "the preview changed the model"
+        );
+    }
+
+    /// The face of a box whose normal points along `z`, its sign given by `up`.
+    fn box_face(body: &curva_kernel::Body, up: bool) -> usize {
+        let count = body.face_count().expect("faces");
+        (0..count)
+            .find(|&face| {
+                let normal = body
+                    .face_normal_near(face, [3000.0, 2000.0, 0.0])
+                    .unwrap_or([0.0, 0.0, 0.0]);
+                if up {
+                    normal[2] > 0.9
+                } else {
+                    normal[2].abs() < 0.1
+                }
+            })
+            .expect("the box has such a face")
+    }
+
+    fn a_box(doc: &mut Document) -> (u64, curva_kernel::Body) {
+        let body =
+            curva_kernel::Body::cuboid([0.0, 0.0, 0.0], [6000.0, 4000.0, 3000.0]).expect("a box");
+        let id = doc.add_shape(Shape::Body(body.clone()));
+        (id, body)
+    }
+
+    #[test]
+    fn the_top_face_of_a_box_makes_a_slab_and_the_box_stays() {
+        let mut doc = Document::default();
+        let (solid, body) = a_box(&mut doc);
+        let top = box_face(&body, true);
+        let mut processor = crate::Processor::default();
+        processor.submit(&mut doc, "slab");
+        processor.submit(&mut doc, "fromsurface");
+        doc.select_faces(&[(solid, top)]);
+        processor.submit(&mut doc, "");
+        let slabs = slabs(&doc);
+        assert_eq!(slabs.len(), 1, "one slab from the top face");
+        assert_eq!(slabs[0].inputs["boundary"].len(), 4);
+        assert!(
+            doc.state().objects.iter().any(|o| o.id == solid),
+            "the box is kept"
+        );
+    }
+
+    #[test]
+    fn a_face_with_a_hole_keeps_the_hole() {
+        let mut doc = Document::default();
+        let outer = curva_kernel::Curve::polyline(
+            vec![
+                [0.0, 0.0, 0.0],
+                [6000.0, 0.0, 0.0],
+                [6000.0, 4000.0, 0.0],
+                [0.0, 4000.0, 0.0],
+            ],
+            true,
+        )
+        .expect("a rectangle");
+        let inner = curva_kernel::Curve::polyline(
+            vec![
+                [1000.0, 1000.0, 0.0],
+                [2000.0, 1000.0, 0.0],
+                [2000.0, 2000.0, 0.0],
+                [1000.0, 2000.0, 0.0],
+            ],
+            true,
+        )
+        .expect("a hole");
+        let body = curva_kernel::Body::planar(&[outer, inner]).expect("a surface with a hole");
+        let surface = doc.add_shape(Shape::Body(body));
+        let mut processor = crate::Processor::default();
+        processor.submit(&mut doc, "slab");
+        processor.submit(&mut doc, "fromsurface");
+        doc.select_faces(&[(surface, 0)]);
+        processor.submit(&mut doc, "");
+        let slabs = slabs(&doc);
+        assert_eq!(slabs.len(), 1, "one slab with a hole");
+        assert_eq!(slabs[0].inputs["hole 0"].len(), 4);
+    }
+
+    #[test]
+    fn a_side_face_of_a_box_is_refused() {
+        let mut doc = Document::default();
+        let (solid, body) = a_box(&mut doc);
+        let side = box_face(&body, false);
+        let mut processor = crate::Processor::default();
+        processor.submit(&mut doc, "slab");
+        processor.submit(&mut doc, "fromsurface");
+        doc.select_faces(&[(solid, side)]);
+        processor.submit(&mut doc, "");
+        assert!(slabs(&doc).is_empty(), "a side face is not flat and level");
+    }
+
+    #[test]
+    fn a_slab_from_a_face_is_one_undo_step() {
+        let mut doc = Document::default();
+        let (solid, body) = a_box(&mut doc);
+        let top = box_face(&body, true);
+        let mut processor = crate::Processor::default();
+        processor.submit(&mut doc, "slab");
+        processor.submit(&mut doc, "fromsurface");
+        doc.select_faces(&[(solid, top)]);
+        processor.submit(&mut doc, "");
+        assert_eq!(slabs(&doc).len(), 1);
+        assert!(doc.undo(), "one undo step");
+        assert!(slabs(&doc).is_empty(), "the undo removes the slab");
+        assert!(
+            doc.state().objects.iter().any(|o| o.id == solid),
+            "the box stays"
         );
     }
 }

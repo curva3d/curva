@@ -19,7 +19,7 @@ and `slabs.rs ...`) are not in our code, so those "done" marks name Curva Lite's
 |---|---|---|
 | Slab, corners and Enter | done (`slab.rs corners_and_enter_make_a_slab`) | same |
 | Slab from curves, with holes | done (`slab.rs a_curve_inside_another_is_its_hole`) | same |
-| Slab from surface | missing | done for whole flat, level surfaces with straight edges (`slab.rs a_flat_level_surface_makes_a_slab_and_stays`), written, not run; faces of solids and curved edges still missing |
+| Slab from surface | missing | done for flat, level faces of solids and surfaces with straight edges (`slab.rs a_flat_level_surface_makes_a_slab_and_stays`, `the_top_face_of_a_box_makes_a_slab_and_the_box_stays`, `a_slab_from_a_face_is_one_undo_step`), written, not run; curved edges still missing |
 | Add and subtract boundary, subtract stair | missing | done on check/slab-subtract-main (dd075a96), merged into this branch; subtract stair missing |
 | Slab styles | missing: one set of layers from OPO's type | same |
 | 3Point | missing | done (`slab.rs three_points_make_a_rectangle_across_the_first_edge`), written, not run |
@@ -30,7 +30,7 @@ and `slabs.rs ...`) are not in our code, so those "done" marks name Curva Lite's
 | Slab on the current level, moves with it | done (`slab.rs a_slab_is_drawn_on_the_current_level_and_moves_with_it`) | same |
 | Insert dialog, plan visibility, edge cut, section style, layer thickness per slab, slab style window | missing | missing |
 
-Missing on the walls and slabs list, not started: faces of solids as surfaces; Slab styles and their window;
+Missing on the walls and slabs list, not started: Slab styles and their window;
 the insert dialog; plan visibility of a slab; per-slab layer thickness; Centre alignment (waits on OPO's library); edge cut (waits on
 OPO's library).
 
