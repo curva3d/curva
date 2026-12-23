@@ -29,6 +29,8 @@ type Preview = (
 pub struct RecipeCommand<R: Recipe> {
     recipe: R,
     values: Vec<Value>,
+    /// The settings each of `values` was given with, kept in step with it.
+    settings: Vec<Settings>,
     mode: Option<&'static str>,
     /// Waiting for a number option's new value.
     typing_option: Option<&'static str>,
@@ -56,10 +58,33 @@ pub struct RecipeCommand<R: Recipe> {
 }
 
 impl<R: Recipe> RecipeCommand<R> {
+    /// The settings as they stand now: the mode, and each option's value (toggles and numbers).
+    fn snapshot(&self, doc: &Document) -> Settings {
+        let cx = self.context(doc, &self.values);
+        let options = R::OPTIONS
+            .iter()
+            .filter_map(|def| match def.kind {
+                OptionKind::Toggle(_) | OptionKind::ThisRun(_) => {
+                    let yes = cx.toggle(def.name);
+                    Some((def.name, if yes { "Yes" } else { "No" }.to_owned()))
+                }
+                OptionKind::Number(_) | OptionKind::Whole { .. } => {
+                    Some((def.name, cx.number(def.name).to_string()))
+                }
+                _ => None,
+            })
+            .collect();
+        Settings {
+            mode: self.mode,
+            options,
+        }
+    }
+
     fn context<'a>(&'a self, doc: &'a Document, values: &'a [Value]) -> Context<'a> {
         Context {
             doc,
             values,
+            settings: &self.settings,
             mode: self.mode,
             command: R::NAME,
             options: R::OPTIONS,
@@ -645,10 +670,13 @@ impl<R: Recipe> RecipeCommand<R> {
             }
             Some(OptionKind::Undo) => {
                 self.values.pop();
+                self.settings.pop();
                 self.ask(doc)
             }
             Some(OptionKind::Act) => {
+                let settings = self.snapshot(doc);
                 self.values.push(Value::Word(name));
+                self.settings.push(settings);
                 self.ask(doc)
             }
             Some(OptionKind::Last) => match remembered_point(doc, &key(R::NAME, name)) {
@@ -657,7 +685,11 @@ impl<R: Recipe> RecipeCommand<R> {
             },
             Some(OptionKind::LastLine) => {
                 if let Some(line) = remembered_line(doc, &key(R::NAME, name)) {
-                    self.values.extend(line.map(Value::Point));
+                    let settings = self.snapshot(doc);
+                    for point in line {
+                        self.values.push(Value::Point(point));
+                        self.settings.push(settings.clone());
+                    }
                 }
                 self.ask(doc)
             }

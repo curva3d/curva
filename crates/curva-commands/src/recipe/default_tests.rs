@@ -31,6 +31,7 @@ fn context<'a>(doc: &'a Document, values: &'a [Value]) -> Context<'a> {
         mode: None,
         command: Starts::NAME,
         options: Starts::OPTIONS,
+        settings: &[],
         plane: None,
         held: None,
         previewing: false,
