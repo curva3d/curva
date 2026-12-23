@@ -906,3 +906,5 @@ required check, and pull requests that touch no website files merge without it.
 - Restoring a recovery file saves the restored model to a new recovery file before the old one is deleted.
 - A curve read from a `.curva` file gets the same checks as a new one (audit F-04, #914); a damaged file is refused with a message.
 - Still open: #1190 (4 to 7 second stalls on a large model), and panics in the DXF, STEP, IFC and 3dm readers.
+
+**Object memory on main's #912 design (check/object-loft-on-main):** a recipe is one record (maker, version, options as data, inputs in order); mirror, offset, mesh and loft are its makers, and a record of an unknown maker or a later version is kept as read and never made. A loft remembers its curves: a deleted curve becomes the loft's own copy; copying a loft with its curves links the copies, copying or pasting it alone gives it its own curves. Opening a file remakes nothing. Properties shows "Made from". Not done: the remaker hook for Revolve, Sweep and Extrude, and Mirror, Offset and Mesh moved onto it.
