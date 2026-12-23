@@ -415,6 +415,7 @@ about.WallFromCurves = A wall along each line you pick
 about.WallSetPath = Make a wall follow another line
 about.Door = A door in a wall, placed where you click
 about.Slab = A floor from its outline
+about.Stair = A flight of steps: straight, turning or along a walkline
 about.Window = A window in a wall, placed where you click
 about.Levels = Open the Levels panel
 
