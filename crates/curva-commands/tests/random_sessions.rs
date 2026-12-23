@@ -130,6 +130,8 @@ fn replay(actions: &[Action], scratch: &Path) -> Result<(), Failure> {
         let started = Instant::now();
         let outcome = catch_unwind(AssertUnwindSafe(|| {
             apply(&mut doc, &mut processor, action);
+            // The app brings derived data (copies, hosts, ties) up to date after each step.
+            doc.refresh_history();
             check_round_trip(&doc, scratch)?;
             match action {
                 Action::Export3dm => check_3dm(&doc, &scratch.with_extension("3dm")),
@@ -293,7 +295,11 @@ fn shortest(actions: Vec<Action>, scratch: &Path) -> (Vec<Action>, Failure) {
 }
 
 fn run_seeds(seeds: std::ops::Range<u64>, steps: usize) {
-    let dir = std::env::temp_dir().join(format!("curva-sessions-{}", std::process::id()));
+    // Each run has its own folder: the tests run in parallel in one process.
+    let nonce = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_nanos());
+    let dir = std::env::temp_dir().join(format!("curva-sessions-{}-{nonce}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let scratch = dir.join("session.curva");
     let mut failures = Vec::new();
