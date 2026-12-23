@@ -72,6 +72,51 @@ pub fn share_columns(values: &mut Map<String, Value>, share: f64) {
     }
 }
 
+/// How many bays a curtain wall has across, as its drawing divides it: the fixed count when one is
+/// set, else its length over the module, rounded, and at least one. `length_m` is the path's
+/// length in metres.
+#[must_use]
+pub fn bays_across(length_m: f64, values: &Map<String, Value>) -> f64 {
+    let counted = values.get("columns_mode").and_then(Value::as_str) == Some("count");
+    if counted {
+        values
+            .get("columns_count")
+            .and_then(Value::as_f64)
+            .unwrap_or(1.0)
+            .max(1.0)
+    } else {
+        let module = values
+            .get("module")
+            .and_then(Value::as_f64)
+            .unwrap_or(MODULE)
+            .max(f64::EPSILON);
+        (length_m / module).round().max(1.0)
+    }
+}
+
+/// How many rows a curtain wall has down, as its settings say: the fixed count when one is set,
+/// else its height over the row size, rounded, and at least one. `height_m` is the height in metres.
+/// The drawing is made by OPO's engine, so this is the count the settings give, not one read back
+/// from it.
+#[must_use]
+pub fn rows_down(height_m: f64, values: &Map<String, Value>) -> f64 {
+    let counted = values.get("rows_mode").and_then(Value::as_str) == Some("count");
+    if counted {
+        values
+            .get("rows_count")
+            .and_then(Value::as_f64)
+            .unwrap_or(1.0)
+            .max(1.0)
+    } else {
+        let size = values
+            .get("row_size")
+            .and_then(Value::as_f64)
+            .unwrap_or(UP / MM)
+            .max(f64::EPSILON);
+        (height_m / size).round().max(1.0)
+    }
+}
+
 /// The height a new curtain wall gets, in millimetres: the library's storey default of 2700.
 pub const DEFAULT_HEIGHT: f64 = 2700.0;
 
@@ -575,5 +620,39 @@ mod tests {
         assert_eq!(values.get("rows_anchor"), Some(&json!("center")));
         let parts = solids([0.0, 0.0, 0.0], [6000.0, 0.0, 0.0], &values, 1.0).expect("the solids");
         assert!(!parts.is_empty(), "a leaning wall gives geometry");
+    }
+}
+
+#[cfg(test)]
+mod count_tests {
+    use super::{bays_across, rows_down};
+    use serde_json::{Map, Value, json};
+
+    #[test]
+    fn a_counted_wall_has_its_count_and_a_sized_one_its_length_over_the_module() {
+        let mut values = Map::new();
+        values.insert("columns_mode".to_owned(), json!("count"));
+        values.insert("columns_count".to_owned(), json!(4.0));
+        assert_eq!(bays_across(6.0, &values), 4.0);
+        values.insert("columns_mode".to_owned(), json!("module"));
+        values.insert("module".to_owned(), json!(1.5));
+        assert_eq!(
+            bays_across(6.0, &values),
+            4.0,
+            "6 m over 1.5 m is four bays"
+        );
+    }
+
+    #[test]
+    fn a_sized_row_gives_its_height_over_the_row_size() {
+        let mut values = Map::new();
+        values.insert("rows_mode".to_owned(), json!("size"));
+        values.insert("row_size".to_owned(), json!(1.2));
+        assert_eq!(
+            rows_down(3.0, &values),
+            3.0,
+            "3 m over 1.2 m rounds to 3 rows"
+        );
+        assert_eq!(rows_down(0.1, &values), 1.0, "never fewer than one");
     }
 }
