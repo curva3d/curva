@@ -21,6 +21,9 @@ impl Command for PrintWidthCommand {
                 } else if text.eq_ignore_ascii_case("default") {
                     PrintWidth::Default
                 } else if let Ok(mm) = text.parse::<f64>() {
+                    if !PrintWidth::is_settable(mm) {
+                        return Step::Failed(Message::with("error.print_width_mm", vec![text]));
+                    }
                     PrintWidth::Millimetres(mm)
                 } else {
                     return Step::Failed(Message::with("error.print_width", vec![text]));

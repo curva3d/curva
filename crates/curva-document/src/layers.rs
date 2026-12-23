@@ -192,15 +192,20 @@ impl Document {
     }
 
     /// Sets how thick a layer's objects are drawn, in millimetres, or `None` for the default line.
+    /// A width that cannot be set (not a finite number, or negative) leaves the layer as it was.
     pub fn set_layer_print_width(&mut self, id: u64, width: Option<f64>) {
+        if width.is_some_and(|mm| !crate::PrintWidth::is_settable(mm)) {
+            return;
+        }
         if let Some(layer) = self.layer_mut(id) {
             layer.print_width = width.map(crate::PrintWidth::clamped);
         }
     }
 
-    /// Sets how thick some objects are drawn.
+    /// Sets how thick some objects are drawn. A width that cannot be set leaves them as they were.
     pub fn set_print_width(&mut self, ids: &[u64], width: crate::PrintWidth) {
         let width = match width {
+            crate::PrintWidth::Millimetres(mm) if !crate::PrintWidth::is_settable(mm) => return,
             crate::PrintWidth::Millimetres(mm) => {
                 crate::PrintWidth::Millimetres(crate::PrintWidth::clamped(mm))
             }
@@ -430,6 +435,45 @@ mod tests {
         assert_eq!(doc.layers().len(), 1);
         let id = doc.add(line());
         assert_eq!(doc.layer_of(id), Some(doc.current_layer()));
+    }
+
+    #[test]
+    fn an_objects_width_follows_its_own_setting_or_its_layer_within_the_range() {
+        let mut doc = Document::default();
+        let layer = doc.current_layer();
+        let object = doc.add(line());
+        doc.set_layer_print_width(layer, Some(9.0));
+        assert_eq!(doc.layers()[0].print_width, Some(5.0));
+        assert_eq!(doc.print_width_of(object), Some(5.0));
+        doc.set_print_width(&[object], crate::PrintWidth::Millimetres(0.7));
+        assert_eq!(doc.print_width_of(object), Some(0.7));
+        doc.set_print_width(&[object], crate::PrintWidth::Millimetres(12.0));
+        assert_eq!(doc.print_width_of(object), Some(5.0));
+        doc.set_print_width(&[object], crate::PrintWidth::ByLayer);
+        assert_eq!(doc.print_width_of(object), Some(5.0));
+        doc.set_print_width(&[object], crate::PrintWidth::Default);
+        assert_eq!(doc.print_width_of(object), None);
+        doc.set_layer_print_width(layer, None);
+        doc.set_print_width(&[object], crate::PrintWidth::ByLayer);
+        assert_eq!(doc.print_width_of(object), None);
+        // A layer that is not there changes nothing.
+        doc.set_layer_print_width(999, Some(1.0));
+        assert_eq!(doc.layers()[0].print_width, None);
+    }
+
+    #[test]
+    fn a_width_that_cannot_be_set_leaves_the_one_there_was() {
+        let mut doc = Document::default();
+        let layer = doc.current_layer();
+        let object = doc.add(line());
+        doc.set_layer_print_width(layer, Some(0.35));
+        doc.set_print_width(&[object], crate::PrintWidth::Millimetres(0.7));
+        for bad in [f64::NAN, f64::INFINITY, -1.0] {
+            doc.set_layer_print_width(layer, Some(bad));
+            doc.set_print_width(&[object], crate::PrintWidth::Millimetres(bad));
+        }
+        assert_eq!(doc.layers()[0].print_width, Some(0.35));
+        assert_eq!(doc.print_width_of(object), Some(0.7));
     }
 
     #[test]
