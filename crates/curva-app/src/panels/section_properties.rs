@@ -63,40 +63,69 @@ impl Curva {
                 SectionFill::None
             };
 
-            let mut hatched = style.hatch.is_some();
-            let mut pattern = style
-                .hatch
-                .as_ref()
-                .map_or_else(|| patterns.first().cloned().unwrap_or_default(), |h| h.pattern.clone());
-            let mut scale = style.hatch.as_ref().map_or(1.0, |h| h.scale);
-            let mut angle = style.hatch.as_ref().map_or(0.0, |h| h.rotation.to_degrees());
-            ui.horizontal(|ui| {
-                ui_kit::toggle(ui, &mut hatched, hatch_word);
-                if hatched {
-                    ui_kit::labelled_dropdown(ui, pattern_word, pattern.clone(), |ui| {
-                        for name in &patterns {
-                            ui_kit::pick(ui, &mut pattern, name.clone(), name.clone());
-                        }
-                    });
-                    ui.label(scale_word);
-                    ui.add(egui::DragValue::new(&mut scale).range(0.01..=1000.0).speed(0.01));
-                    ui.label(angle_word);
-                    ui.add(
-                        egui::DragValue::new(&mut angle)
-                            .range(-360.0..=360.0)
-                            .suffix("°"),
-                    );
-                }
-            });
-            style.hatch = hatched.then(|| SectionHatch {
-                pattern,
-                scale,
-                rotation: angle.to_radians(),
-            });
+            let words = HatchWords {
+                hatch: hatch_word,
+                pattern: pattern_word,
+                scale: scale_word,
+                angle: angle_word,
+            };
+            style.hatch = hatch_row(ui, style.hatch.take(), &patterns, words);
             next = Some(style);
         }
         if next != current {
             self.undoable(|doc| doc.set_section_style(&solids, next));
         }
     }
+}
+
+/// The labels of the hatch row.
+struct HatchWords {
+    hatch: String,
+    pattern: String,
+    scale: String,
+    angle: String,
+}
+
+/// The hatch row: a toggle, then the pattern, scale and angle while it is on. Returns the hatch
+/// it leaves, `None` when it is off.
+fn hatch_row(
+    ui: &mut egui::Ui,
+    hatch: Option<SectionHatch>,
+    patterns: &[String],
+    words: HatchWords,
+) -> Option<SectionHatch> {
+    let mut hatched = hatch.is_some();
+    let mut pattern = hatch.as_ref().map_or_else(
+        || patterns.first().cloned().unwrap_or_default(),
+        |h| h.pattern.clone(),
+    );
+    let mut scale = hatch.as_ref().map_or(1.0, |h| h.scale);
+    let mut angle = hatch.as_ref().map_or(0.0, |h| h.rotation.to_degrees());
+    ui.horizontal(|ui| {
+        ui_kit::toggle(ui, &mut hatched, words.hatch);
+        if hatched {
+            ui_kit::labelled_dropdown(ui, words.pattern, pattern.clone(), |ui| {
+                for name in patterns {
+                    ui_kit::pick(ui, &mut pattern, name.clone(), name.clone());
+                }
+            });
+            ui.label(words.scale);
+            ui.add(
+                egui::DragValue::new(&mut scale)
+                    .range(0.01..=1000.0)
+                    .speed(0.01),
+            );
+            ui.label(words.angle);
+            ui.add(
+                egui::DragValue::new(&mut angle)
+                    .range(-360.0..=360.0)
+                    .suffix("°"),
+            );
+        }
+    });
+    hatched.then(|| SectionHatch {
+        pattern,
+        scale,
+        rotation: angle.to_radians(),
+    })
 }
