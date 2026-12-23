@@ -16,6 +16,10 @@ use curva_architecture::doors::DoorSize;
 use curva_architecture::walls::WALL_TYPE;
 use curva_document::Document;
 use curva_document::annotation::{Annotation, Dimension, DimensionKind};
+use curva_document::tie::{Along, Face, Place, Tie};
+
+/// How close, in model units, a point must be to a face or to a tie's place to be the same place.
+const MATCH: f64 = 1e-6;
 use curva_kernel::Point;
 
 /// How far, in millimetres, a neighbour may be before it is not looked at.
@@ -143,6 +147,87 @@ fn wall_thickness_mm(wall: &OpoObject) -> f64 {
     stored
         .or_else(default)
         .map_or(0.0, |metres| metres * 1000.0)
+}
+
+/// Where a point lies on a wall, as a tie place: the face or centre line it is on, and where along
+/// the wall it sits. None when it is off those lines or beyond the wall's ends.
+fn face_place(plan: &Plan, p: [f64; 2]) -> Option<(Face, Along)> {
+    let u = direction(plan.a, plan.b)?;
+    let length = direction_length(plan);
+    let rel = [p[0] - plan.a[0], p[1] - plan.a[1]];
+    let along = rel[0] * u[0] + rel[1] * u[1];
+    // Across the wall: positive to the left of its direction.
+    let across = -rel[0] * u[1] + rel[1] * u[0];
+    if along < -MATCH || along > length + MATCH {
+        return None;
+    }
+    let half = plan.thickness / 2.0;
+    let face = if (across - half).abs() < MATCH {
+        Face::Left
+    } else if (across + half).abs() < MATCH {
+        Face::Right
+    } else if across.abs() < MATCH {
+        Face::Centre
+    } else {
+        return None;
+    };
+    let along = if along.abs() < MATCH {
+        Along::Start
+    } else if (along - length).abs() < MATCH {
+        Along::End
+    } else {
+        Along::Distance(along)
+    };
+    Some((face, along))
+}
+
+/// The tie to `place` on `object`, if that place is at `point` now; None otherwise.
+fn checked_tie(doc: &Document, object: u64, place: Place, point: [f64; 3]) -> Option<Tie> {
+    let at = doc.tie_point(&Tie {
+        object,
+        part: None,
+        place,
+        at: point,
+    })?;
+    let same = (0..3).all(|i| (at[i] - point[i]).abs() < MATCH);
+    same.then_some(Tie {
+        object,
+        part: None,
+        place,
+        at,
+    })
+}
+
+/// The tie for a measured end at `p` on a level of `z`: the selected wall's faces first, then any
+/// other wall's, then any opening's edges. None when the end is on none of them, and so stays a
+/// plain point.
+fn tie_for(doc: &Document, p: [f64; 2], z: f64, selected: u64) -> Option<Tie> {
+    let point = [p[0], p[1], z];
+    let mut walls = walls_plan(doc);
+    walls.sort_by_key(|wall| wall.id != selected);
+    for wall in &walls {
+        if let Some((face, along)) = face_place(wall, p) {
+            let place = Place::WallFace { face, along };
+            if let Some(tie) = checked_tie(doc, wall.id, place, point) {
+                return Some(tie);
+            }
+        }
+    }
+    let openings: Vec<u64> = doc
+        .state()
+        .objects
+        .iter()
+        .map(|o| o.id)
+        .filter(|id| doc.opo_object(*id).is_some_and(|o| o.host.is_some()))
+        .collect();
+    for id in openings {
+        for right in [false, true] {
+            if let Some(tie) = checked_tie(doc, id, Place::OpeningEdge { right }, point) {
+                return Some(tie);
+            }
+        }
+    }
+    None
 }
 
 /// Every wall of the document as a plan.
@@ -495,7 +580,7 @@ impl Curva {
                 .interact(button, key.with("dimension"), egui::Sense::click())
                 .clicked()
             {
-                self.add_dimension(line, z);
+                self.add_dimension(id, line, z);
             }
             let response = ui.interact(label, key, egui::Sense::click());
             if response.clicked() {
@@ -512,13 +597,26 @@ impl Curva {
         }
     }
 
-    /// Turns a shown distance into a real dimension in the drawing, as one undo step.
-    fn add_dimension(&mut self, line: Line, z: f64) {
-        let Some(dimension) = dimension_of(&self.doc, line, z) else {
+    /// Turns a shown distance into a real dimension in the drawing, as one undo step. Each end that
+    /// sits on a wall face or an opening's edge is tied to it, so the dimension follows it; an end
+    /// that sits on none stays a plain point.
+    fn add_dimension(&mut self, id: u64, line: Line, z: f64) {
+        let Some(mut dimension) = dimension_of(&self.doc, line, z) else {
             return;
         };
+        let ties = [
+            tie_for(&self.doc, line.start, z, id),
+            tie_for(&self.doc, line.end, z, id),
+        ];
+        if let Some(tie) = ties[0] {
+            dimension.first = tie.at;
+        }
+        if let Some(tie) = ties[1] {
+            dimension.second = tie.at;
+        }
         let before = self.doc.state().clone();
-        self.doc.add_annotation(Annotation::Dimension(dimension));
+        let dimension_id = self.doc.add_annotation(Annotation::Dimension(dimension));
+        self.doc.set_ties(dimension_id, ties.to_vec());
         self.doc.refresh_history();
         self.doc.record_change(before);
     }
@@ -702,5 +800,35 @@ mod tests {
         assert!(move_opening(&mut doc, opening, Side::Left, 1000.0));
         let gap = opening_left_gap(&doc, opening).expect("a gap to the wall's start");
         assert!((gap - 1000.0).abs() < 1e-6, "the gap is {gap}, not 1000");
+    }
+
+    #[test]
+    fn a_neighbour_distance_end_on_a_wall_face_is_tied_to_that_wall_and_any_other_end_is_plain() {
+        let mut doc = Document::default();
+        let selected = wall(&mut doc, [0.0, 0.0], [3000.0, 0.0]);
+        let neighbour = wall(&mut doc, [0.0, 500.0], [3000.0, 500.0]);
+        // The selected wall's left face at its start, and the neighbour's right face, which looks back.
+        let on_selected = tie_for(&doc, [0.0, 100.0], 0.0, selected).expect("a face is tied");
+        assert_eq!(on_selected.object, selected);
+        assert_eq!(
+            on_selected.place,
+            Place::WallFace {
+                face: Face::Left,
+                along: Along::Start
+            }
+        );
+        let on_neighbour = tie_for(&doc, [0.0, 400.0], 0.0, selected).expect("a face is tied");
+        assert_eq!(on_neighbour.object, neighbour);
+        assert_eq!(
+            on_neighbour.place,
+            Place::WallFace {
+                face: Face::Right,
+                along: Along::Start
+            }
+        );
+        assert!(
+            tie_for(&doc, [1500.0, 50.0], 0.0, selected).is_none(),
+            "off every face: a plain point"
+        );
     }
 }
