@@ -750,6 +750,77 @@ mod tests {
         );
     }
 
+    /// A sheet's own text is the same on paper whatever scale a detail on the sheet is drawn at: its size
+    /// is its own, not the detail's.
+    #[test]
+    fn a_sheet_text_keeps_its_size_whatever_scale_a_detail_on_the_sheet_is_drawn_at() {
+        use curva_document::annotation::{Annotation, Text, TextAlign};
+        let text_at = |scale: f64| -> Vec<Vec<[f64; 2]>> {
+            let mut doc = Document::default();
+            doc.add(Curve::line([-5000.0, 0.0, 0.0], [5000.0, 0.0, 0.0]).unwrap());
+            let paper = curva_document::layouts::paper_size("A4").unwrap();
+            let sheet = doc.add_layout("Plan".to_owned(), paper, true);
+            doc.set_space(Some(sheet));
+            let text = doc.add_annotation(Annotation::Text(Text {
+                content: "Sheet".to_owned(),
+                origin: [20.0, 20.0, 0.0],
+                x: [1.0, 0.0, 0.0],
+                y: [0.0, 1.0, 0.0],
+                height: 5.0,
+                font: None,
+                align: TextAlign::Left,
+                style: 0,
+            }));
+            let frame = doc.add(
+                Curve::polyline(
+                    vec![
+                        [50.0, 50.0, 0.0],
+                        [150.0, 50.0, 0.0],
+                        [150.0, 150.0, 0.0],
+                        [50.0, 150.0, 0.0],
+                    ],
+                    true,
+                )
+                .unwrap(),
+            );
+            doc.add_detail(
+                sheet,
+                curva_document::layouts::Detail {
+                    frame,
+                    projection: "Top".to_owned(),
+                    target: [0.0; 3],
+                    distance: 1.0,
+                    scale: Some(scale),
+                    display: "Wireframe".to_owned(),
+                    locked: false,
+                    hidden_layers: Vec::new(),
+                    look: None,
+                },
+            );
+            let page =
+                layout_page(&doc, sheet, &FieldContext::default(), PrintColour::Display).unwrap();
+            // The fills the sheet's text prints: those sourced from the text's own object.
+            page.marks
+                .iter()
+                .filter_map(|mark| match mark {
+                    Mark::Fill {
+                        source: Some(source),
+                        contours,
+                        ..
+                    } if *source == text => Some(contours.clone()),
+                    _ => None,
+                })
+                .flatten()
+                .collect()
+        };
+        let (fifty, two_hundred) = (text_at(0.02), text_at(0.005));
+        assert!(!fifty.is_empty(), "the sheet's text draws its fills");
+        assert_eq!(
+            fifty, two_hundred,
+            "the sheet's text must not follow the detail's scale"
+        );
+    }
+
     #[test]
     fn text_prints_filled() {
         let mut doc = Document::default();
