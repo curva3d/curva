@@ -573,6 +573,8 @@ mod tests {
         "Door",
         // Needs a door or window picked first; tested in its own file.
         "OpeningElevation",
+        // Needs an opening picked first; its placement is tested in its own file.
+        "OpeningArray",
         // Needs three corners before there is a slab, tested in its own file.
         "Slab",
         // Needs a wall to place the window in.

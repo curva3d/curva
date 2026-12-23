@@ -12,6 +12,7 @@ pub(crate) mod window;
 pub(crate) use door::Door;
 pub(crate) use levels::Levels;
 pub(crate) use opening::Opening;
+pub(crate) use opening_array::OpeningArray;
 pub(crate) use slab::Slab;
 pub(crate) use wall::Wall;
 pub(crate) use wall_path::WallSetPath;
@@ -29,6 +30,7 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     recipe!("Slab", [], true, Slab),
     recipe!("Window", [], true, Window),
     recipe!("Opening", [], true, Opening),
+    recipe!("OpeningArray", [], true, OpeningArray),
     listed!("Levels", [], false, false, Levels),
 ];
 
@@ -39,3 +41,4 @@ mod levels_tests;
 #[cfg(test)]
 #[path = "acceptance_tests.rs"]
 mod opening;
+mod opening_array;
