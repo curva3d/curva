@@ -55,6 +55,7 @@ impl Snapshot {
     #[must_use]
     pub fn document(&self) -> Document {
         Document {
+            schedules_held: false,
             state: self.state.clone(),
             remembered: self.remembered.clone(),
             ..Document::default()

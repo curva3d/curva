@@ -99,7 +99,7 @@ fn layers_thickness_m(values: &Map<String, Value>) -> Option<f64> {
 }
 
 /// The area in square metres of the openings a wall hosts that have both sizes given.
-fn openings_m2(doc: &Document, wall: u64) -> f64 {
+pub fn openings_m2(doc: &Document, wall: u64) -> f64 {
     doc.hosted_by(wall)
         .into_iter()
         .filter_map(|id| doc.opo_object(id))
@@ -151,7 +151,7 @@ fn wall_cell(doc: &Document, wall: u64, opo: &OpoObject, per_unit: f64, key: &st
         .zip(height)
         .map(|(path, height)| wall_figures(path, height, per_unit, openings_m2(doc, wall)));
     match key {
-        "length" => figures.map_or_else(String::new, |f| format!("{:.0}", f.length_m * 1000.0)),
+        "length" => figures.map_or_else(String::new, |f| format!("{:.3}", f.length_m)),
         "height" => height.map_or_else(String::new, |m| format!("{:.0}", m * 1000.0)),
         "thickness" => thickness.map_or_else(String::new, |m| format!("{:.0}", m * 1000.0)),
         "gross" => figures.map_or_else(String::new, |f| format!("{:.2}", f.gross_m2)),
@@ -460,6 +460,19 @@ pub fn prefix_of(schedule: &str) -> &'static str {
 /// document's order. A number that is there is never changed.
 #[must_use]
 pub fn numbering(doc: &Document, prefix: &str, types: &[&str]) -> Vec<(u64, String)> {
+    numbers(doc, prefix, types, true)
+}
+
+/// Numbers every object of `types` afresh from 1: in level order (lowest first), then left to right
+/// and top to bottom in plan, so that the numbers read as the plan does.
+#[must_use]
+pub fn renumbering(doc: &Document, prefix: &str, types: &[&str]) -> Vec<(u64, String)> {
+    numbers(doc, prefix, types, false)
+}
+
+/// The numbers for the objects of `types`: those with none only when `blank`, after the highest
+/// given; otherwise all of them, from 1, in plan order.
+fn numbers(doc: &Document, prefix: &str, types: &[&str], blank: bool) -> Vec<(u64, String)> {
     let number_of = |object: &std::sync::Arc<crate::Object>| {
         object
             .user_text
@@ -479,7 +492,7 @@ pub fn numbering(doc: &Document, prefix: &str, types: &[&str]) -> Vec<(u64, Stri
         })
         .max()
         .unwrap_or(0);
-    let mut blank: Vec<(f64, usize, u64)> = doc
+    let mut listed: Vec<(f64, [f64; 2], usize, u64)> = doc
         .state()
         .objects
         .iter()
@@ -488,7 +501,7 @@ pub fn numbering(doc: &Document, prefix: &str, types: &[&str]) -> Vec<(u64, Stri
             let Shape::Opo(opo) = &object.shape else {
                 return None;
             };
-            if !types.contains(&opo.opo_type.as_str()) || !number_of(object).is_empty() {
+            if !types.contains(&opo.opo_type.as_str()) || (blank && !number_of(object).is_empty()) {
                 return None;
             }
             let elevation = opo
@@ -496,14 +509,62 @@ pub fn numbering(doc: &Document, prefix: &str, types: &[&str]) -> Vec<(u64, Stri
                 .as_ref()
                 .and_then(|on| doc.state().levels.get(on.id))
                 .map_or(f64::MAX, |level| level.elevation);
-            Some((elevation, order, object.id))
+            let plan = if blank {
+                [0.0, 0.0]
+            } else {
+                plan_point(doc, opo)
+            };
+            Some((elevation, plan, order, object.id))
         })
         .collect();
-    blank.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
-    (highest + 1..)
-        .zip(blank)
-        .map(|(next, (_, _, id))| (id, format!("{prefix}{next:02}")))
+    listed.sort_by(|a, b| {
+        a.0.total_cmp(&b.0)
+            .then(a.1[0].total_cmp(&b.1[0]))
+            .then(b.1[1].total_cmp(&a.1[1]))
+            .then(a.2.cmp(&b.2))
+    });
+    let first = if blank { highest + 1 } else { 1 };
+    (first..)
+        .zip(listed)
+        .map(|(next, (_, _, _, id))| (id, format!("{prefix}{next:02}")))
         .collect()
+}
+
+/// Where an object is in plan, in x and y: an opening's place along its wall, or else the middle of
+/// its path or boundary.
+fn plan_point(doc: &Document, opo: &OpoObject) -> [f64; 2] {
+    let along = opo.host.as_ref().and_then(|host| {
+        let path = doc.opo_object(host.wall)?.inputs.get(PATH)?;
+        point_along(path, host.distance)
+    });
+    along.unwrap_or_else(|| middle(opo.inputs.get(PATH).or_else(|| opo.inputs.get(BOUNDARY))))
+}
+
+/// The point `distance` along a path from its first point, in x and y.
+fn point_along(path: &[Point], distance: f64) -> Option<[f64; 2]> {
+    let mut walked = 0.0;
+    for pair in path.windows(2) {
+        let (a, b) = (pair[0], pair[1]);
+        let length = ((b[0] - a[0]).powi(2) + (b[1] - a[1]).powi(2)).sqrt();
+        if length > 0.0 && walked + length >= distance {
+            let t = (distance - walked) / length;
+            return Some([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]);
+        }
+        walked += length;
+    }
+    path.last().map(|p| [p[0], p[1]])
+}
+
+/// The middle of some points, in x and y: their mean, or the origin when there are none.
+fn middle(points: Option<&Vec<Point>>) -> [f64; 2] {
+    let Some(points) = points.filter(|points| !points.is_empty()) else {
+        return [0.0, 0.0];
+    };
+    let count = points.len() as f64;
+    let (x, y) = points
+        .iter()
+        .fold((0.0, 0.0), |(x, y), p| (x + p[0], y + p[1]));
+    [x / count, y / count]
 }
 
 /// The width of each column of a schedule's text: as wide as its widest cell in the font at the
@@ -528,6 +589,17 @@ pub fn columns(words: &str, aligns: &[TextAlign], font: Option<&str>, height: f6
             align: *align,
         })
         .collect()
+}
+
+thread_local! {
+    /// How many times the tables were brought up to date on this thread, for the tests to count.
+    static BUILDS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// How many times the tables were brought up to date on this thread.
+#[must_use]
+pub fn builds_on_this_thread() -> usize {
+    BUILDS.with(std::cell::Cell::get)
 }
 
 /// The user text key a table is marked with: a text that keeps a schedule's view of the model.
@@ -555,6 +627,7 @@ impl Document {
     /// Brings each table's lines up to date with the objects of its kind, and writes only a table
     /// whose lines, heading or totals changed. A text with no table mark is left alone.
     pub(crate) fn refresh_schedules(&mut self) {
+        BUILDS.with(|builds| builds.set(builds.get() + 1));
         let updates: Vec<TableUpdate> = self
             .state
             .objects
@@ -571,6 +644,67 @@ impl Document {
                 text.total_rows = update.total_rows;
             }
         }
+    }
+
+    /// Runs several edits as one: the tables are brought up to date once, when the last of them is
+    /// made, and only if one of them touched a table.
+    pub fn batch_edits<R>(&mut self, edits: impl FnOnce(&mut Document) -> R) -> R {
+        let outer = std::mem::replace(&mut self.schedules_held, true);
+        let before = self.state.clone();
+        let result = edits(self);
+        self.schedules_held = outer;
+        if !outer && self.tables_changed(&before) {
+            self.refresh_schedules();
+        }
+        result
+    }
+
+    /// Brings the tables up to date after a change from `before`, unless a batch is holding them.
+    pub(crate) fn refresh_tables_for(&mut self, before: &crate::State) {
+        if !self.schedules_held && self.tables_changed(before) {
+            self.refresh_schedules();
+        }
+    }
+
+    /// Whether a change from `before` touches a table: a table's own text, an object of a kind a
+    /// table lists, or a level. Only then are the tables brought up to date.
+    #[must_use]
+    pub(crate) fn tables_changed(&self, before: &crate::State) -> bool {
+        let is_table =
+            |object: &std::sync::Arc<crate::Object>| object.user_text.contains_key(TABLE_KEY);
+        let kinds: std::collections::BTreeSet<String> = self
+            .state
+            .objects
+            .iter()
+            .filter(|object| is_table(*object))
+            .flat_map(|object| types_of(object.user_text.get(KINDS_KEY).map_or("", String::as_str)))
+            .collect();
+        if kinds.is_empty() && !before.objects.iter().any(is_table) {
+            return false;
+        }
+        if self.state.levels != before.levels {
+            return true;
+        }
+        let relevant = |object: &std::sync::Arc<crate::Object>| {
+            is_table(object)
+                || matches!(&object.shape, Shape::Opo(opo) if kinds.contains(&opo.opo_type))
+        };
+        let earlier: std::collections::HashMap<u64, &std::sync::Arc<crate::Object>> = before
+            .objects
+            .iter()
+            .map(|object| (object.id, object))
+            .collect();
+        let now: std::collections::HashSet<u64> =
+            self.state.objects.iter().map(|object| object.id).collect();
+        self.state.objects.iter().any(|object| {
+            relevant(object)
+                && earlier
+                    .get(&object.id)
+                    .is_none_or(|old| !Arc::ptr_eq(old, object))
+        }) || before
+            .objects
+            .iter()
+            .any(|object| relevant(object) && !now.contains(&object.id))
     }
 
     /// The update for the table at `index`, when its lines changed; None when it is up to date or

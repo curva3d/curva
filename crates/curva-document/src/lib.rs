@@ -133,6 +133,8 @@ struct Step {
 /// An open model.
 #[derive(Debug, Default)]
 pub struct Document {
+    /// Holds the tables from being brought up to date until a batch of edits ends (`batch_edits`).
+    pub(crate) schedules_held: bool,
     state: State,
     selection: BTreeSet<u64>,
     /// Earlier states, each with the selection that came with it, newest last.
@@ -641,7 +643,7 @@ impl Document {
 
     /// Records `before` as one undo step, and clears anything that could be redone.
     pub fn record_change(&mut self, before: State) {
-        self.refresh_schedules();
+        self.refresh_tables_for(&before);
         let earlier: std::collections::BTreeMap<u64, &Shape> =
             before.objects.iter().map(|o| (o.id, &o.shape)).collect();
         self.last_changed = self

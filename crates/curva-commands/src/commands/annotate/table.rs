@@ -30,6 +30,8 @@ const DOORS: &str = "Doors";
 const WINDOWS: &str = "Windows";
 const WALLS: &str = "Walls";
 const SLABS: &str = "Slabs";
+/// What the Number option gives: nothing, the blank numbers only, or every number afresh.
+const NUMBER_WORDS: [&str; 3] = ["Off", "Blank", "All"];
 
 /// A kind of table: its schedule's name, its label, and the OPO type of its objects.
 struct Kind {
@@ -89,9 +91,13 @@ impl Recipe for Table {
         OptionDef::toggle(TOTALS, true),
         OptionDef::toggle(HEADING, true),
         OptionDef::toggle(GROUP, false),
-        OptionDef::toggle(NUMBER, false),
+        OptionDef::name(NUMBER, "Off"),
         OptionDef::name(KIND, DOORS),
     ];
+
+    fn choices(&self, _cx: &Context<'_>, option: &str) -> Option<Vec<String>> {
+        (option == NUMBER).then(|| NUMBER_WORDS.map(str::to_owned).to_vec())
+    }
 
     fn steps(&self, _cx: &Context<'_>) -> Vec<StepDef> {
         vec![
@@ -142,9 +148,15 @@ impl Recipe for Table {
             0,
             marks(&kind, list, [heading, totals, group]),
         )]));
-        if cx.toggle(NUMBER) {
+        let mode = cx.name(NUMBER);
+        if mode != "Off" {
             let types = [kind.type_key];
-            let numbers = schedule::numbering(cx.doc, schedule::prefix_of(kind.schedule), &types);
+            let prefix = schedule::prefix_of(kind.schedule);
+            let numbers = if mode == "All" {
+                schedule::renumbering(cx.doc, prefix, &types)
+            } else {
+                schedule::numbering(cx.doc, prefix, &types)
+            };
             if !numbers.is_empty() {
                 made.edits.push(Edit::SetNumbers(numbers));
             }

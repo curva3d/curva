@@ -1873,6 +1873,7 @@ ui.table.level = Level
 ui.table.level_all = All levels
 ui.table.columns = Columns
 ui.table.number = Number the unnumbered
+ui.table.renumber = Renumber all
 ui.number = Number
 ui.piece.styles = Styles
 ui.style.built_in = Built-in styles

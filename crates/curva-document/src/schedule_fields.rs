@@ -80,7 +80,7 @@ pub const WALL_FIELDS: [Field; 9] = [
     },
     Field {
         key: "length",
-        title: "Length (mm)",
+        title: "Length (m)",
         align: TextAlign::Right,
     },
     Field {

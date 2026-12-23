@@ -126,21 +126,35 @@ impl Curva {
         self.table_numbers(ui, settings);
     }
 
-    /// Numbers the objects of the table's kinds that have none, in level order, as one undo step.
+    /// Numbers the objects of the table's kinds: those with no number, or all of them afresh in plan
+    /// order. Each click is one undo step.
     fn table_numbers(&mut self, ui: &mut egui::Ui, settings: &table::Settings<'_>) {
         let types = table::types_of(settings.kinds);
         let kinds: Vec<&str> = types.iter().map(String::as_str).collect();
-        let text = self.text.render(&Message::new("ui.table.number"));
-        if ui.button(text).clicked() {
-            let prefix = table::prefix_of(settings.schedule);
-            let numbers = table::numbering(&self.doc, prefix, &kinds);
-            if !numbers.is_empty() {
-                self.undoable(|doc| {
-                    for (object, number) in &numbers {
-                        doc.set_user_text(&[*object], table::NUMBER_KEY, number);
-                    }
-                });
-            }
+        let prefix = table::prefix_of(settings.schedule);
+        let blank_text = self.text.render(&Message::new("ui.table.number"));
+        let all_text = self.text.render(&Message::new("ui.table.renumber"));
+        let (blank, all) = ui
+            .horizontal(|ui| {
+                (
+                    ui.button(blank_text).clicked(),
+                    ui.button(all_text).clicked(),
+                )
+            })
+            .inner;
+        let numbers = if all {
+            table::renumbering(&self.doc, prefix, &kinds)
+        } else if blank {
+            table::numbering(&self.doc, prefix, &kinds)
+        } else {
+            return;
+        };
+        if !numbers.is_empty() {
+            self.undoable(|doc| {
+                for (object, number) in &numbers {
+                    doc.set_user_text(&[*object], table::NUMBER_KEY, number);
+                }
+            });
         }
     }
 

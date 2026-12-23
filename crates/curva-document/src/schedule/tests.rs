@@ -1,10 +1,12 @@
 use super::{
     FIELDS_KEY, HEADING_KEY, KINDS_KEY, NUMBER_KEY, SCHEDULE_KEY, Settings, TABLE_KEY, View,
-    chosen, compare_cells, lines, numbering, table_csv, types_of, words,
+    builds_on_this_thread, chosen, compare_cells, lines, numbering, renumbering, table_csv,
+    types_of, words,
 };
 use crate::annotation::{Annotation, Text, TextAlign};
 use crate::opo::{OpoObject, PATH};
 use crate::{Document, Shape};
+use curva_kernel::Curve;
 
 /// Places a table of `schedule` for `kinds` with `list` as its columns, marked as a table.
 fn place_table(doc: &mut Document, kinds: &str, schedule: &str, list: &str) -> u64 {
@@ -74,12 +76,12 @@ fn a_changed_wall_changes_its_row_of_the_table() {
             .nth(1)
             .and_then(|row| row.split('\t').nth(1).map(str::to_owned))
     };
-    assert_eq!(length_of(&doc).as_deref(), Some("3000"));
+    assert_eq!(length_of(&doc).as_deref(), Some("3.000"));
     doc.edit_opo(wall, |opo| {
         opo.inputs
             .insert(PATH.to_owned(), vec![[0.0, 0.0, 0.0], [4000.0, 0.0, 0.0]]);
     });
-    assert_eq!(length_of(&doc).as_deref(), Some("4000"));
+    assert_eq!(length_of(&doc).as_deref(), Some("4.000"));
 }
 
 #[test]
@@ -102,7 +104,7 @@ fn the_csv_has_the_drawn_cells_and_leaves_the_totals_line_out() {
     let kept = &drawn_lines[..drawn_lines.len() - 1];
     let expected: Vec<String> = kept.iter().map(|line| line.replace('\t', ",")).collect();
     assert_eq!(csv, expected.join("\r\n"));
-    assert!(csv.starts_with("Name,Length (mm),Count\r\n"));
+    assert!(csv.starts_with("Name,Length (m),Count\r\n"));
 }
 
 #[test]
@@ -192,4 +194,55 @@ fn an_empty_model_has_only_its_heading_and_no_totals() {
     );
     assert_eq!(text, "Name\tNumber\tWidth (mm)\tHeight (mm)\tCount");
     assert_eq!((heading, totals), (1, 0));
+}
+
+/// Adds a 3 m high wall from `from` to `to` in plan, and returns its id.
+fn add_wall_from(doc: &mut Document, from: [f64; 2], to: [f64; 2]) -> u64 {
+    let mut wall = OpoObject::new("IfcWall");
+    wall.values
+        .insert("unconnected_height".to_owned(), serde_json::json!(3.0));
+    wall.inputs.insert(
+        PATH.to_owned(),
+        vec![[from[0], from[1], 0.0], [to[0], to[1], 0.0]],
+    );
+    doc.add_opo(wall)
+}
+
+#[test]
+fn a_batch_of_wall_edits_refreshes_the_tables_once_and_a_curve_not_at_all() {
+    let mut doc = Document::default();
+    let first = add_wall(&mut doc, 3000.0);
+    let second = add_wall(&mut doc, 4000.0);
+    place_table(&mut doc, "Walls=IfcWall", "walls", "name,length,count");
+    doc.refresh_schedules();
+    let start = builds_on_this_thread();
+    doc.batch_edits(|doc| {
+        for id in [first, second] {
+            doc.edit_opo(id, |opo| {
+                opo.inputs
+                    .insert(PATH.to_owned(), vec![[0.0, 0.0, 0.0], [5000.0, 0.0, 0.0]]);
+            });
+        }
+    });
+    assert_eq!(builds_on_this_thread(), start + 1);
+    let before = doc.state().clone();
+    doc.add(Curve::line([0.0, 0.0, 0.0], [1.0, 0.0, 0.0]).expect("a line"));
+    doc.record_change(before);
+    assert_eq!(builds_on_this_thread(), start + 1);
+}
+
+#[test]
+fn renumbering_all_reads_the_plan_left_to_right_and_top_to_bottom() {
+    let mut doc = Document::default();
+    let low_left = add_wall_from(&mut doc, [0.0, 0.0], [1000.0, 0.0]);
+    let high_left = add_wall_from(&mut doc, [0.0, 5000.0], [1000.0, 5000.0]);
+    let right = add_wall_from(&mut doc, [2000.0, 0.0], [3000.0, 0.0]);
+    assert_eq!(
+        renumbering(&doc, "WL", &["IfcWall"]),
+        vec![
+            (high_left, "WL01".to_owned()),
+            (low_left, "WL02".to_owned()),
+            (right, "WL03".to_owned()),
+        ]
+    );
 }
