@@ -12,6 +12,38 @@ struct Linked {
     role: String,
 }
 
+/// What an input is to the object, as the curves are often all called the same.
+#[derive(Debug, PartialEq)]
+enum Role {
+    /// Nothing to tell apart.
+    None,
+    /// A word from the catalogue: a loft's ends, a sweep's rails.
+    Word(&'static str),
+    /// Its place in a loft, counted from one.
+    Place(usize),
+}
+
+/// The role of input `at` of `recipe`.
+fn role_of(recipe: &Recipe, at: usize) -> Role {
+    let rails = match recipe.maker() {
+        history::LOFT => {
+            return match at {
+                0 => Role::Word("ui.properties.input_start"),
+                at if at + 1 == recipe.inputs().len() => Role::Word("ui.properties.input_end"),
+                at => Role::Place(at + 1),
+            };
+        }
+        history::SWEEP1 => 1,
+        history::SWEEP2 => 2,
+        _ => 0,
+    };
+    if at < rails {
+        Role::Word("ui.properties.input_rail")
+    } else {
+        Role::None
+    }
+}
+
 impl Curva {
     /// "Made by", "Made from" and "Used by", each only when there is something to say.
     pub(super) fn memory_properties(&mut self, ui: &mut egui::Ui, id: u64) {
@@ -48,6 +80,12 @@ impl Curva {
             history::MIRROR => "ui.maker.mirror",
             history::OFFSET => "ui.maker.offset",
             history::MESH_OF => "ui.maker.mesh",
+            history::REVOLVE => "ui.maker.revolve",
+            history::EXTRUDE => "ui.maker.extrude",
+            history::SWEEP1 => "ui.maker.sweep1",
+            history::SWEEP2 => "ui.maker.sweep2",
+            history::PLANAR => "ui.maker.planar",
+            history::NETWORK => "ui.maker.network",
             other => return other.to_owned(),
         };
         self.text.render(&Message::new(key))
@@ -56,14 +94,11 @@ impl Curva {
     fn inputs_listed(&self, recipe: &Recipe) -> Vec<Linked> {
         let say = |key: &'static str| self.text.render(&Message::new(key));
         let inputs = recipe.inputs();
-        let last = inputs.len().saturating_sub(1);
         let row = |(at, input): (usize, &LoftInput)| {
-            // Which end of the loft a curve is at, as they are often all called the same.
-            let role = match at {
-                _ if !recipe.is_loft() => String::new(),
-                0 => say("ui.properties.input_start"),
-                at if at == last => say("ui.properties.input_end"),
-                at => (at + 1).to_string(),
+            let role = match role_of(recipe, at) {
+                Role::None => String::new(),
+                Role::Word(key) => say(key),
+                Role::Place(place) => place.to_string(),
             };
             match input {
                 LoftInput::Linked(object) => Linked {
@@ -116,5 +151,26 @@ impl Curva {
             }
         }
         chosen
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_loft_names_its_ends_and_a_sweep_its_rails() {
+        let start = Role::Word("ui.properties.input_start");
+        let end = Role::Word("ui.properties.input_end");
+        let rail = || Role::Word("ui.properties.input_rail");
+        let roles = |recipe: Recipe| -> Vec<Role> {
+            let count = recipe.inputs().len();
+            (0..count).map(|at| role_of(&recipe, at)).collect()
+        };
+        let curves = [1, 2, 3].map(LoftInput::Linked).to_vec();
+        assert_eq!(roles(Recipe::loft(curves)), [start, Role::Place(2), end]);
+        let sweep = Recipe::sweep2(&[1, 2, 3]);
+        assert_eq!(roles(sweep), [rail(), rail(), Role::None]);
+        assert_eq!(roles(Recipe::planar(&[1])), [Role::None]);
     }
 }
