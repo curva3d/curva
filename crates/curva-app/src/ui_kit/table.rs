@@ -101,6 +101,8 @@ pub(crate) fn list_row(
         .layout(egui::Layout::left_to_right(egui::Align::Center));
     ui.scope_builder(inside, |ui| {
         ui.set_clip_rect(rect.intersect(ui.clip_rect()));
+        // As high as the row, however low its words are, so the next one starts below it.
+        ui.set_min_height(rect.height());
         add(ui);
     });
     response
