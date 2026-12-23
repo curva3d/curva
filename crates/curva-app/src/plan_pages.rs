@@ -133,12 +133,14 @@ impl Built {
         let unit_mm = state.unit.millimetres();
         let project = |point: Point| Some([point[0] * unit_mm, point[1] * unit_mm]);
         // The shadows go first, so the lines lie over them (spec §11). Off unless the style shows them.
+        // They fall on the current level's floor, and only what lies below the cut casts (§11).
+        let floor = state.levels.current().map_or(0.0, |level| level.elevation);
         let mut marks = plan_shadows(
             &state,
             &hidden,
             &style.shadows,
             &style.sun,
-            [0.0, cut],
+            [floor, cut],
             &project,
             PrintColour::Display,
         );
@@ -346,7 +348,18 @@ impl Curva {
         let state = self.doc.state();
         // The cut is the level's elevation plus the plan height of the pane's style, or of the
         // standard style when the pane has none; a model without a level cuts from height zero.
-        let style = crate::styles::style_of(&self.doc, &self.panes[pane]).into_owned();
+        let mut style = crate::styles::style_of(&self.doc, &self.panes[pane]).into_owned();
+        // The view's own sun wins over the style's (spec views-and-styles §1.5).
+        let view = self.panes[pane]
+            .named
+            .as_deref()
+            .and_then(|name| self.doc.saved_view(name));
+        if let Some([compass, height]) = view.and_then(|view| view.sun) {
+            style.sun = curva_document::style::Sun {
+                compass: compass as f32,
+                height: height as f32,
+            };
+        }
         let unit_mm = state.unit.millimetres();
         let cut = plan_screen::pane_plan_cut(
             state.levels.current(),
