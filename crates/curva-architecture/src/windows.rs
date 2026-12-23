@@ -13,6 +13,9 @@ pub const WINDOW_TYPE: &str = "window-casement";
 /// The built-in casement window (see `assets/README.md`).
 const WINDOW_OBJECT: &[u8] = include_bytes!("../assets/window-casement/object.ifcx");
 
+/// The window object of the newest library version, built beside the bundled one.
+const WINDOW_OBJECT_CURRENT: &[u8] = include_bytes!("../assets/window-casement-0.11.1/object.ifcx");
+
 /// What an opening in a wall is for.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub enum Kind {
@@ -107,6 +110,8 @@ pub(crate) fn size_from_values(values: &Map<String, Value>) -> DoorSize {
             panels: panels.and_then(|p| u8::try_from(p).ok()),
             opens,
         }),
+        choices: crate::doors::kept(values),
+        version: crate::doors::version_of(values),
     }
 }
 
@@ -120,6 +125,14 @@ pub fn window_type_file() -> &'static [u8] {
 pub(crate) fn window_type() -> Result<&'static (Library, Object), WallError> {
     static WINDOW: OnceLock<(Library, Object)> = OnceLock::new();
     cached(&WINDOW, || built_in(WINDOW_TYPE, WINDOW_OBJECT))
+}
+
+/// The newest window type, loaded once. Objects built with the newest version use it.
+pub(crate) fn window_type_current() -> Result<&'static (Library, Object), WallError> {
+    static WINDOW_CURRENT: OnceLock<(Library, Object)> = OnceLock::new();
+    cached(&WINDOW_CURRENT, || {
+        built_in("window-casement-0.11.1", WINDOW_OBJECT_CURRENT)
+    })
 }
 
 #[cfg(test)]
