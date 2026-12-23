@@ -139,6 +139,7 @@ Rhino's steps in order, Rhino's options, which of them Curva has, and its status
 | SelLayer | Not read: Rhino's page redirected; complete from Rhino. Adds to the selection, as Rhino 8's `-SelLayer` did (#851) | to confirm | none | partly |
 | SelDup | none: adds the copies in the model, not on layouts, leaving the first of each set; layers, colours and names do not matter; a curve reversed, or the same line as a polyline, is a copy, a closed curve starting at another point is not (#851) | none | none | done |
 | SelDupAll | none: adds every copy in the model, the first of each set too (#851) | none | none | done |
+| Clash | none | (VisualARQ) clash check, not a command in Rhino | none: lists the pairs of objects that share solid volume in the selection, or all objects, and selects them. Walls that only touch, and a door in its own wall, are not clashes | done |
 | SelLinetype | Select objects with target linetype (a selection made beforehand answers it); `Linetype` asks "Linetype name" instead, whatever its case, without wildcards. Adds the curves, surfaces, polysurfaces, dimensions and leaders drawn with the same linetype, their layer's for those following it (#851) | `Linetype` | `Linetype` | done |
 | SelObjectsWithHistory | none: adds the objects made with history, and live booleans' results; not the objects they follow (#851) | none | none | done |
 | SelMesh | none: adds every mesh, closed or open, and not SubDs (#851) | none | none | partial |
