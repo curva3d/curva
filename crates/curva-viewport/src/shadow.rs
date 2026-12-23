@@ -1,7 +1,8 @@
-//! Crisp shadows for a plan (spec `live-plans.md` §11): each object's shadow is the shape its points
-//! cast along the view's sun onto a floor. This module is the geometry only: a point's shadow on a
-//! floor, and an object's shadow as the convex hull of those points. It draws nothing and keeps nothing.
-//! Objects that are not convex still need their shadows joined, which is the next step.
+//! Crisp shadows for a plan (spec `live-plans.md` §11). A solid's shadow on a floor is the union of the
+//! shadows of its lit faces: the faces whose outward side the sun reaches. Each triangle of a face is
+//! projected along the sun onto the floor, and the shadow is the set of all those projections. This
+//! module is the geometry only. It does not join the triangles into one shape (that comes next, so
+//! overlaps do not darken), and it draws and keeps nothing.
 
 use curva_kernel::Point;
 
@@ -19,88 +20,135 @@ pub fn shadow_point(point: Point, sun: Point, floor: f64) -> Option<[f64; 2]> {
     Some([point[0] + sun[0] * along, point[1] + sun[1] * along])
 }
 
-/// The shadow of an object's points on the floor at `floor`: the convex hull of each point's shadow,
-/// counter-clockwise, with no point repeated. Empty when no point casts one.
+/// The shadow of one triangle on the floor: its three corners projected. `None` when the triangle
+/// faces away from the sun (its normal does not point against the light), or a corner casts none.
+/// The triangle's corners must be wound so that the normal points out of the solid.
 #[must_use]
-pub fn object_shadow(points: &[Point], sun: Point, floor: f64) -> Vec<[f64; 2]> {
-    let mut cast: Vec<[f64; 2]> = points
-        .iter()
-        .filter_map(|p| shadow_point(*p, sun, floor))
-        .collect();
-    convex_hull(&mut cast)
+pub fn triangle_shadow(tri: [Point; 3], sun: Point, floor: f64) -> Option<[[f64; 2]; 3]> {
+    if dot(normal(tri), sun) >= 0.0 {
+        return None;
+    }
+    Some([
+        shadow_point(tri[0], sun, floor)?,
+        shadow_point(tri[1], sun, floor)?,
+        shadow_point(tri[2], sun, floor)?,
+    ])
 }
 
-/// The convex hull of 2D points, counter-clockwise (monotone chain). Fewer than three distinct
-/// points give those points back, sorted.
-fn convex_hull(points: &mut Vec<[f64; 2]>) -> Vec<[f64; 2]> {
-    points.sort_by(|a, b| a[0].total_cmp(&b[0]).then(a[1].total_cmp(&b[1])));
-    points.dedup();
-    if points.len() < 3 {
-        return points.clone();
-    }
-    let cross = |o: [f64; 2], a: [f64; 2], b: [f64; 2]| {
-        (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])
-    };
-    let mut lower: Vec<[f64; 2]> = Vec::new();
-    for &p in points.iter() {
-        while lower.len() >= 2 && cross(lower[lower.len() - 2], lower[lower.len() - 1], p) <= 0.0 {
-            lower.pop();
-        }
-        lower.push(p);
-    }
-    let mut upper: Vec<[f64; 2]> = Vec::new();
-    for &p in points.iter().rev() {
-        while upper.len() >= 2 && cross(upper[upper.len() - 2], upper[upper.len() - 1], p) <= 0.0 {
-            upper.pop();
-        }
-        upper.push(p);
-    }
-    lower.pop();
-    upper.pop();
-    lower.extend(upper);
-    lower
+/// The shadows of a solid's triangles on the floor. Their union is the solid's shadow; the triangles
+/// are returned as they are, and they may overlap.
+#[must_use]
+pub fn shadow_triangles(tris: &[[Point; 3]], sun: Point, floor: f64) -> Vec<[[f64; 2]; 3]> {
+    tris.iter()
+        .filter_map(|tri| triangle_shadow(*tri, sun, floor))
+        .collect()
+}
+
+fn sub(a: Point, b: Point) -> Point {
+    [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
+}
+
+fn dot(a: Point, b: Point) -> f64 {
+    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+}
+
+fn cross(a: Point, b: Point) -> Point {
+    [
+        a[1] * b[2] - a[2] * b[1],
+        a[2] * b[0] - a[0] * b[2],
+        a[0] * b[1] - a[1] * b[0],
+    ]
+}
+
+fn normal(tri: [Point; 3]) -> Point {
+    cross(sub(tri[1], tri[0]), sub(tri[2], tri[0]))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    /// The area of a closed polygon, by the shoelace formula.
-    fn area(shape: &[[f64; 2]]) -> f64 {
-        let n = shape.len();
-        (0..n)
-            .map(|i| {
-                let (a, b) = (shape[i], shape[(i + 1) % n]);
-                a[0] * b[1] - b[0] * a[1]
-            })
-            .sum::<f64>()
-            .abs()
-            / 2.0
+    /// The area of a triangle on the floor.
+    fn area(t: [[f64; 2]; 3]) -> f64 {
+        let (a, b, c) = (t[0], t[1], t[2]);
+        ((b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1])).abs() / 2.0
     }
 
-    /// A box 2 wide, 3 deep, from 5 to 7 high: with the sun straight down, its shadow on the floor at
-    /// zero is its footprint, 6 square units.
+    /// Whether a floor point lies inside (or on) a triangle, by the sign of its three edge tests.
+    fn inside(p: [f64; 2], t: [[f64; 2]; 3]) -> bool {
+        let side = |a: [f64; 2], b: [f64; 2]| {
+            (p[0] - b[0]) * (a[1] - b[1]) - (a[0] - b[0]) * (p[1] - b[1])
+        };
+        let (d1, d2, d3) = (side(t[0], t[1]), side(t[1], t[2]), side(t[2], t[0]));
+        let negative = d1 < 0.0 || d2 < 0.0 || d3 < 0.0;
+        let positive = d1 > 0.0 || d2 > 0.0 || d3 > 0.0;
+        !(negative && positive)
+    }
+
+    fn shaded(p: [f64; 2], shadows: &[[[f64; 2]; 3]]) -> bool {
+        shadows.iter().any(|t| inside(p, *t))
+    }
+
+    /// The twelve triangles of a box, each wound so its normal points out of the box.
+    fn boxed(lo: Point, hi: Point) -> Vec<[Point; 3]> {
+        let corner = |bits: u8| {
+            [
+                if bits & 1 == 0 { lo[0] } else { hi[0] },
+                if bits & 2 == 0 { lo[1] } else { hi[1] },
+                if bits & 4 == 0 { lo[2] } else { hi[2] },
+            ]
+        };
+        let middle = [
+            (lo[0] + hi[0]) / 2.0,
+            (lo[1] + hi[1]) / 2.0,
+            (lo[2] + hi[2]) / 2.0,
+        ];
+        let faces: [[u8; 4]; 6] = [
+            [0, 1, 3, 2],
+            [4, 5, 7, 6],
+            [0, 1, 5, 4],
+            [2, 3, 7, 6],
+            [0, 2, 6, 4],
+            [1, 3, 7, 5],
+        ];
+        let mut tris = Vec::new();
+        for [a, b, c, d] in faces {
+            for mut tri in [
+                [corner(a), corner(b), corner(c)],
+                [corner(a), corner(c), corner(d)],
+            ] {
+                let centre =
+                    [0, 1, 2].map(|i| (tri[0][i] + tri[1][i] + tri[2][i]) / 3.0 - middle[i]);
+                if dot(normal(tri), centre) < 0.0 {
+                    tri.swap(1, 2);
+                }
+                tris.push(tri);
+            }
+        }
+        tris
+    }
+
+    /// A box 2 wide, 3 deep, from 5 to 7 high: with the sun straight down, only its top face is lit, and
+    /// its shadow is that top, 6 square units.
     #[test]
-    fn a_box_under_a_vertical_sun_casts_its_footprint() {
-        let corners: Vec<Point> = (0..8)
-            .map(|bits: u8| {
-                [
-                    if bits & 1 == 0 { 0.0 } else { 2.0 },
-                    if bits & 2 == 0 { 0.0 } else { 3.0 },
-                    if bits & 4 == 0 { 5.0 } else { 7.0 },
-                ]
-            })
-            .collect();
-        let shadow = object_shadow(&corners, [0.0, 0.0, -1.0], 0.0);
-        assert_eq!(shadow.len(), 4, "{shadow:?}");
-        assert!((area(&shadow) - 6.0).abs() < 1e-9);
+    fn a_box_under_a_vertical_sun_casts_its_top_face() {
+        let shadows = shadow_triangles(
+            &boxed([0.0, 0.0, 5.0], [2.0, 3.0, 7.0]),
+            [0.0, 0.0, -1.0],
+            0.0,
+        );
+        assert_eq!(shadows.len(), 2, "{shadows:?}");
+        let total: f64 = shadows.iter().map(|t| area(*t)).sum();
+        assert!((total - 6.0).abs() < 1e-9, "{total}");
     }
 
     /// A point 2 high, with the sun going one across for each one down, casts its shadow 2 across.
     #[test]
     fn a_slanted_sun_moves_the_shadow_along_it() {
-        let shadow = shadow_point([1.0, 0.0, 2.0], [1.0, 0.0, -1.0], 0.0);
-        assert_eq!(shadow, Some([3.0, 0.0]));
+        assert_eq!(
+            shadow_point([1.0, 0.0, 2.0], [1.0, 0.0, -1.0], 0.0),
+            Some([3.0, 0.0])
+        );
     }
 
     /// A sun that does not travel down casts nothing, and so does a point under the floor.
@@ -108,5 +156,44 @@ mod tests {
     fn no_downward_sun_or_point_under_the_floor_casts_a_shadow() {
         assert_eq!(shadow_point([0.0, 0.0, 2.0], [1.0, 0.0, 0.0], 0.0), None);
         assert_eq!(shadow_point([0.0, 0.0, -2.0], [0.0, 0.0, -1.0], 0.0), None);
+    }
+
+    /// An L-shaped wall, two boxes, under a slanted sun: the notch of the L is not in its shadow. A
+    /// convex hull of the whole wall would cover the notch, so this checks the faces are used instead.
+    #[test]
+    fn an_l_shaped_wall_leaves_its_notch_in_the_light() {
+        let mut wall = boxed([0.0, 0.0, 0.0], [4.0, 1.0, 3.0]);
+        wall.extend(boxed([0.0, 1.0, 0.0], [1.0, 4.0, 3.0]));
+        let shadows = shadow_triangles(&wall, [0.2, 0.0, -1.0], 0.0);
+        assert!(
+            shaded([2.0, 0.5], &shadows),
+            "the long arm casts its shadow"
+        );
+        assert!(
+            shaded([0.5, 3.0], &shadows),
+            "the short arm casts its shadow"
+        );
+        assert!(!shaded([2.5, 3.0], &shadows), "the notch is in the light");
+    }
+
+    /// A wall of two piers with a gap between them, under a slanted sun: light falls through the gap to
+    /// the floor, so the gap's floor is not in shadow, while the floor behind each pier is.
+    #[test]
+    fn light_falls_through_the_opening_of_a_wall() {
+        let mut wall = boxed([0.0, 0.0, 0.0], [1.0, 1.0, 3.0]);
+        wall.extend(boxed([3.0, 0.0, 0.0], [4.0, 1.0, 3.0]));
+        let shadows = shadow_triangles(&wall, [0.2, 0.0, -1.0], 0.0);
+        assert!(
+            shaded([0.5, 0.5], &shadows),
+            "behind the left pier is shadowed"
+        );
+        assert!(
+            shaded([3.8, 0.5], &shadows),
+            "behind the right pier is shadowed"
+        );
+        assert!(
+            !shaded([2.3, 0.5], &shadows),
+            "the light goes through the gap"
+        );
     }
 }
