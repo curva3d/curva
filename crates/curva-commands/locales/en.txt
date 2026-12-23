@@ -2023,3 +2023,4 @@ error.opening.sill_below_base = The sill is below the wall's base, so the openin
 ui.opening.size = Size
 ui.opening.size.other = Other
 ui.opening.size.save = Keep this size as a named size
+ui.opening.position = Position
