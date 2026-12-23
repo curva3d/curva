@@ -454,6 +454,22 @@ mod tests {
         );
     }
 
+    #[test]
+    fn a_label_has_a_grip_that_moves_it_and_the_move_is_kept() {
+        let mut doc = Document::default();
+        box_of_walls(&mut doc);
+        run(&mut doc, &["Space", "Point", "3000,2000"]);
+        let label = room_labels(&doc)[0];
+        let at = label_origin(&doc, label);
+        doc.points_on(&[label]);
+        let moved = doc
+            .grips_reshaped(&[(label, 0)], |p| [p[0] + 300.0, p[1], p[2]])
+            .unwrap();
+        let (id, shape) = moved.into_iter().next().unwrap();
+        doc.replace_shape(id, shape);
+        assert!((label_origin(&doc, label)[0] - (at[0] + 300.0)).abs() < 1e-6);
+    }
+
     /// The origin of a space's label, as text.
     fn label_origin(doc: &Document, id: u64) -> [f64; 3] {
         match &doc
