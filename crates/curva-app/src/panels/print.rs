@@ -24,13 +24,23 @@ pub(crate) struct PrintPanel {
     last_pdf: std::collections::HashMap<String, PathBuf>,
     /// Whether a PDF is one file per sheet, rather than one file of every sheet.
     each_sheet: bool,
-    /// The question whether to replace files already in the folder, and the job waiting for it.
-    confirming: Option<(Receiver<bool>, PrintJob)>,
+    /// How many files the job waiting for an answer would replace in its folder, and the job.
+    confirming: Option<(usize, PrintJob)>,
     /// The page preview, built once on another thread and kept while nothing changes.
     preview: super::print_preview::Preview,
 }
 
 impl PrintPanel {
+    /// How many layouts are ticked, for the window checks.
+    pub(crate) fn ticked(&self) -> usize {
+        self.chosen.as_ref().map_or(0, Vec::len)
+    }
+
+    /// Whether it is asking to replace files, for the window checks.
+    pub(crate) fn asks_to_replace(&self) -> bool {
+        self.confirming.is_some()
+    }
+
     /// Ticks these layouts and no others, and previews the first: the Layouts panel's Print.
     pub(crate) fn choose(&mut self, layouts: Vec<u64>) {
         self.chosen = Some(layouts);
@@ -70,22 +80,22 @@ fn print_choices(ui: &mut egui::Ui, panel: &mut PrintPanel, say: &dyn Fn(&'stati
             [say("ui.print.display"), say("ui.print.black")],
         );
     });
+    // One control of three, so that nothing under it moves when it is pressed.
     ui.horizontal(|ui| {
-        ui_kit::either(
-            ui,
-            &mut panel.printer,
-            [say("ui.print.pdf"), say("ui.print.printer")],
-        );
+        let words = [
+            say("ui.print.one_pdf"),
+            say("ui.print.each_sheet"),
+            say("ui.print.printer"),
+        ];
+        let chosen = match (panel.printer, panel.each_sheet) {
+            (true, _) => 2,
+            (false, each) => usize::from(each),
+        };
+        if let Some(index) = ui_kit::segmented(ui, &words, chosen) {
+            panel.printer = index == 2;
+            panel.each_sheet = index == 1;
+        }
     });
-    if !panel.printer {
-        ui.horizontal(|ui| {
-            ui_kit::either(
-                ui,
-                &mut panel.each_sheet,
-                [say("ui.print.one_pdf"), say("ui.print.each_sheet")],
-            );
-        });
-    }
 }
 
 /// The preview, one ticked layout at a time, with buttons to step through them; drawn in the
@@ -154,7 +164,7 @@ impl Curva {
     /// The Print panel's contents.
     pub(crate) fn print_panel(&mut self, ui: &mut egui::Ui) {
         self.serve_print_dialog();
-        self.serve_overwrite_question();
+        self.overwrite_question(ui.ctx());
         // Named as their tabs name them.
         let layouts: Vec<(u64, String)> = self
             .doc
@@ -175,10 +185,14 @@ impl Curva {
         chosen.retain(|id| layouts.iter().any(|(l, _)| l == id));
         ui_kit::section(ui, say("ui.print.layouts"));
         ui.horizontal(|ui| {
-            if ui.button(say("ui.print.all")).clicked() {
+            let all = ui.button(say("ui.print.all"));
+            ui_checks::note_spot(ui.ctx(), ("print", "all"), all.rect);
+            if all.clicked() {
                 *chosen = layouts.iter().map(|(id, _)| *id).collect();
             }
-            if ui.button(say("ui.print.none")).clicked() {
+            let none = ui.button(say("ui.print.none"));
+            ui_checks::note_spot(ui.ctx(), ("print", "none"), none.rect);
+            if none.clicked() {
                 chosen.clear();
             }
         });
@@ -268,7 +282,7 @@ impl Curva {
 
     /// Prints each sheet as its own file in the folder, after one question if any file would be
     /// replaced.
-    fn each_sheet_folder(&mut self, mut job: PrintJob, folder: PathBuf) {
+    pub(crate) fn each_sheet_folder(&mut self, mut job: PrintJob, folder: PathBuf) {
         let names = self.sheet_pdf_names(&job.layouts);
         let clashes = names
             .iter()
@@ -279,37 +293,30 @@ impl Curva {
             self.print(&job);
             return;
         }
-        let title = self.text.render(&Message::new("ui.print.overwrite_title"));
-        let text = self.text.render(&Message::with(
-            "ui.print.overwrite",
-            vec![clashes.to_string()],
-        ));
-        let (send, answer) = std::sync::mpsc::channel();
-        std::thread::spawn(move || {
-            let dialog = rfd::AsyncMessageDialog::new()
-                .set_title(title)
-                .set_description(text)
-                .set_buttons(rfd::MessageButtons::YesNo);
-            let result = pollster::block_on(dialog.show());
-            let _ = send.send(matches!(result, rfd::MessageDialogResult::Yes));
-        });
-        self.print_panel.confirming = Some((answer, job));
+        self.print_panel.confirming = Some((clashes, job));
     }
 
-    /// Prints the waiting sheets once the question about replacing files is answered; No drops them.
-    fn serve_overwrite_question(&mut self) {
-        let Some((answer, _)) = &self.print_panel.confirming else {
+    /// Asks whether to replace the files the waiting job would write over. Replace prints it;
+    /// Cancel, which Return and Escape answer too, prints nothing.
+    fn overwrite_question(&mut self, ctx: &egui::Context) {
+        let Some((clashes, _)) = &self.print_panel.confirming else {
             return;
         };
-        let yes = match answer.try_recv() {
-            Ok(yes) => yes,
-            Err(TryRecvError::Empty) => return,
-            Err(TryRecvError::Disconnected) => false,
-        };
-        let Some((_, job)) = self.print_panel.confirming.take() else {
-            return;
-        };
-        if yes {
+        let say = |key: &'static str| self.text.render(&Message::new(key));
+        let question = Message::with("ui.print.overwrite", vec![clashes.to_string()]);
+        let question = self.text.render(&question);
+        let buttons = [
+            ui_kit::other_choice(say("ui.print.replace")),
+            ui_kit::main_choice(say("ui.print.cancel")),
+        ];
+        let title = say("ui.print.overwrite_title");
+        let answer = ui_kit::dialog(ctx, "replace files", &title, &buttons, |ui| {
+            ui.label(question);
+        });
+        let Some(answer) = answer else { return };
+        if let Some((_, job)) = self.print_panel.confirming.take()
+            && answer == 0
+        {
             self.print(&job);
         }
     }

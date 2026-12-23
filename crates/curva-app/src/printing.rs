@@ -130,26 +130,16 @@ fn write_each_sheet(
 }
 
 /// `name`, or `name 2`, `name 3` and so on when it is taken already.
+/// Capitals make no difference, as in a Windows folder.
 fn unused_name(name: &str, used: &[String]) -> String {
-    if !used.iter().any(|u| u == name) {
+    let taken = |name: &str| used.iter().any(|u| u.to_lowercase() == name.to_lowercase());
+    if !taken(name) {
         return name.to_owned();
     }
     (2..)
         .map(|n| format!("{name} {n}"))
-        .find(|candidate| !used.iter().any(|u| u == candidate))
+        .find(|candidate| !taken(candidate))
         .unwrap_or_default()
-}
-
-#[cfg(test)]
-mod name_tests {
-    use super::unused_name;
-
-    #[test]
-    fn a_repeated_sheet_name_gets_a_number_after_it() {
-        assert_eq!(unused_name("A-101 Plan", &[]), "A-101 Plan");
-        let used = vec!["A-101 Plan".to_owned()];
-        assert_eq!(unused_name("A-101 Plan", &used), "A-101 Plan 2");
-    }
 }
 
 /// What a format reports, for the command line.
@@ -191,4 +181,17 @@ fn send_to_printer(shown: &str) -> Result<(), String> {
         command
     };
     command.spawn().map(|_| ()).map_err(|e| e.to_string())
+}
+
+#[cfg(test)]
+mod name_tests {
+    use super::unused_name;
+
+    #[test]
+    fn a_repeated_sheet_name_gets_a_number_after_it() {
+        assert_eq!(unused_name("A-101 Plan", &[]), "A-101 Plan");
+        let used = vec!["A-101 Plan".to_owned()];
+        assert_eq!(unused_name("A-101 Plan", &used), "A-101 Plan 2");
+        assert_eq!(unused_name("a-101 plan", &used), "a-101 plan 2");
+    }
 }

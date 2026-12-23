@@ -1,61 +1,53 @@
 # Print a drawing at scale
 
-This takes a finished model to a PDF of its sheets. Each detail prints at the scale it was made with, and each sheet prints at its paper size. The words in quotes are the ones on the screen.
+This takes a finished model to a PDF of its sheets. Each detail prints at its own scale, and each sheet at its paper size. The words in bold are the ones on the screen.
 
-## 1. Check the scale of each detail
+## 1. Name the project
 
-Click a detail on its sheet. In **Properties**, the **Scale** list shows its scale, such as 1:50 or 1:100. Change it there.
+Open **Settings**, then **General**. Under **Project**, type the **Project name**, **Project number**, **Author** and **Subject**. They are kept in the model's file. Title blocks show the project name and number.
 
-When you make a detail with the **Detail** command, the prompt asks for its scale: "Scale (1:50, 2:1, 1/4" = 1'-0" or 1" = 20')". Type it there, or change it later in **Properties**.
+## 2. Make the sheets
 
-To check a scale on the sheet, place a scale bar on it. The scale bar follows the detail's scale.
+In the **Layouts** panel, press **New layout**, the first button. A small window asks for:
 
-## 2. Name the project
+- **Paper**: the sheet's size, such as A3 or ANSI B.
+- **Orientation**: **Portrait** or **Landscape**.
+- **Details**: how many views of the model the sheet starts with, from 0 to 4.
+- **Title block**: **None**, or the **Standard** border and title block.
 
-Open **Settings**. Under the project part, type **Project name**, **Project number**, **Author** and **Subject**. The PDF takes the project name as its title, or the file's name when there is no project name. The author and the subject go into the PDF's properties when they are typed.
+Press **Create**, or Return. The sheet opens, and the window keeps your choices for the next one. The **Layout** command asks the same at the command line.
 
-## 3. Make the sheets
+To rename a sheet, click its name twice slowly, or press F2 with the pointer over the panel. **Move up** and **Move down** in its menu change the order the sheets print in.
 
-Press **New layout** in the **Layouts** panel. A small window opens with:
+## 3. Set the scale of each detail
 
-- **Paper**: the paper size, such as A3 or ANSI B.
-- **Portrait** or **Landscape**.
-- **Details**: how many details to place on the sheet, from 0 to 4.
+A new detail takes the largest standard scale at which the whole model fits. To change it, click the detail's frame on the sheet, then pick a **Scale** in **Properties**, such as 1:50 or 1:100. A perspective has no scale.
 
-Press **Create**, or press Enter. The window keeps your last choices for the next sheet. The typed **Layout** command still works as before.
+To add a detail, type **Detail** and draw its frame. The command asks for its scale.
 
-Check that every sheet you want printed has its paper size and its details, before you print.
+To show the scale on the sheet, type **ScaleBar**. The bar follows the detail's scale when it changes.
 
 ## 4. Choose the sheets to print
 
 Either:
 
-- On a sheet's row in the **Layouts** panel, open its menu and press **Print…**. The **Print** panel opens with that sheet ticked.
-- Or open the **Print** panel and tick the sheets yourself.
+- Open a sheet's menu in the **Layouts** panel and press **Print…**. The **Print** panel opens with that sheet ticked.
+- Or type **Print**. The first time the panel opens, every sheet is ticked.
 
-In the **Print** panel, under **Layouts to print**, every sheet is ticked when no sheet is open. Press **All** to tick every sheet, or **None** to clear them, then tick the ones you want. The sheets print in the order they appear in the **Layouts** panel.
+Under **Layouts to print**, **All** ticks every sheet and **None** clears them. Then tick the ones you want. A sheet made after the panel first opened starts unticked.
 
 ## 5. Choose the colours and the destination
 
 - **Display colours** keeps the colours of the screen. **Black** prints everything in black.
-- **PDF file** writes a PDF. **Printer** sends the sheets to a printer.
-- When the destination is **PDF file**, choose **One PDF** for one file of every sheet, or **One file per sheet** for one file for each sheet.
+- **One PDF** writes one file with a page for each sheet. **One per sheet** writes a file for each. **Printer** sends the sheets to a printer.
 
-If some details print differently from the screen, the **Print** panel says so: the print draws their visible edges, without the screen's shading.
+The preview under the choices shows each page. If some details print differently from the screen, the panel says so: the print draws their visible edges, without the screen's shading.
 
 ## 6. Print
 
 Press **Print…**.
 
-- **One PDF**: the save window opens with the name of the first ticked sheet, followed by **.pdf**. The next time you print the same model to a PDF, the window opens in the same folder with the same name, so you only answer the usual overwrite question. Press Save.
-- **One file per sheet**: the window asks for a folder. Each sheet becomes its own PDF in that folder, named by its number and its name. A name that is already used in the folder gets a number after it. If any file would be replaced, you are asked once, with **Yes** or **No**. No prints nothing.
+- **One PDF**: the save window opens with the name of the first ticked sheet. The next time you print the same model, it opens in the same folder with the same name, for as long as Curva runs.
+- **One per sheet**: a window asks for a folder. Each sheet becomes a PDF named by its number and name. If two sheets have the same name, the second gets a number after it. If files in the folder have the same names, Curva asks once: **Replace** writes over them, **Cancel** prints nothing.
 
-The PDF has one page for each ticked sheet, in the order of the **Layouts** panel. Text annotations can be searched and copied in the PDF.
-
-## Not yet checked in the app
-
-- Whether a detail's scale in **Properties** changes every sheet that shows it, or only the one open.
-- Whether the scale bar's label matches the printed scale on a sheet with two details at different scales.
-- Whether the PDF's properties show the author and subject in another reader.
-- Whether a PDF opened in another reader shows the sheets at their paper size.
-- The save window's folder memory is kept for the open model only, for as long as the program runs.
+Lines and fills in the PDF are drawn as shapes, so they stay sharp at any size. Text is drawn as shapes too, so a PDF reader cannot search it yet.

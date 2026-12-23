@@ -157,7 +157,7 @@ mod tests {
             if preview.is_current(wanted) {
                 return;
             }
-            std::thread::sleep(ui_kit::POLL_SLOW);
+            std::thread::sleep(std::time::Duration::from_millis(10));
         }
         panic!("the mesh never came");
     }
