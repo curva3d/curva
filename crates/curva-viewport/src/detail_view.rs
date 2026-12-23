@@ -87,6 +87,7 @@ mod tests {
             scale,
             display: "Shaded".to_owned(),
             locked: false,
+            overhead: false,
             hidden_layers: Vec::new(),
             look: None,
         }
