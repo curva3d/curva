@@ -157,7 +157,7 @@ fn size(cx: &Context<'_>) -> DoorSize {
         width: own(width_mm, TYPE_SIZE[0]),
         height: own(height_mm, TYPE_SIZE[1]),
         kind: Kind::Window(Shaped {
-            sill: own(SILL, TYPE_SIZE[2]),
+            sill: own(cx.number(SILL) * unit, TYPE_SIZE[2]),
             panels: (panels != TYPE_PANELS)
                 .then(|| u8::try_from(panels).ok())
                 .flatten(),
