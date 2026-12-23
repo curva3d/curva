@@ -20,6 +20,8 @@ fn metre_in_model_units(state: &State) -> f64 {
 struct PlanLook<'a> {
     state: &'a State,
     cuts: &'a [PlaneCut],
+    /// The height the plan is cut at, in model units.
+    cut: f64,
     placing: &'a Placing<'a>,
     denominator: f64,
     colour_mode: PrintColour,
@@ -34,6 +36,8 @@ pub struct CutStyle {
     pub width: f64,
     /// The cut lines' colour, as the screen draws it.
     pub colour: [f32; 3],
+    /// The view's beyond settings, which the lines below the cut follow; `None` on a sheet with no view.
+    pub beyond: Option<curva_document::style::Beyond>,
 }
 
 impl CutStyle {
@@ -45,6 +49,7 @@ impl CutStyle {
         Self {
             width: f64::from(style.drawings.cut.width),
             colour: [f32::from(red), f32::from(green), f32::from(blue)].map(|part| part / 255.0),
+            beyond: Some(style.drawings.beyond),
         }
     }
 
@@ -111,6 +116,52 @@ fn placed_plans_kept(
     )
 }
 
+/// The lines of the parts wholly below the cut: the beyond lines (VisualARQ's Beyond). In a view they
+/// follow the style's `Beyond`: hidden when it is off, else its width, colour, and depth counted down
+/// from the cut (a part lower than that is left out). On a sheet with no view they keep the old thinner
+/// weight.
+fn below_marks(
+    look: &PlanLook<'_>,
+    object: &Object,
+    plan: &plan::Placed,
+    style: &Style,
+    marks: &mut Vec<Mark>,
+) {
+    let (thin, depth) = match look.cut_style.and_then(|cut| cut.beyond) {
+        None => (
+            Style {
+                colour: style.colour,
+                width: style.width * BELOW_WIDTH,
+                dashes: style.dashes.clone(),
+            },
+            f64::INFINITY,
+        ),
+        Some(beyond) if !beyond.shown => return,
+        Some(beyond) => (
+            Style {
+                colour: beyond.colour.to_f32(),
+                width: f64::from(beyond.width),
+                dashes: style.dashes.clone(),
+            },
+            f64::from(beyond.depth) * metre_in_model_units(look.state),
+        ),
+    };
+    let lowest = look.cut - depth;
+    for line in &plan.below {
+        for piece in clipped_curve(line, look.cuts, None) {
+            if !piece
+                .sample()
+                .is_ok_and(|points| points.iter().all(|p| p[2] >= lowest))
+            {
+                continue;
+            }
+            for points in shape_lines(&Shape::Curve(piece)) {
+                push_lines(look.placing.line(&points), object.id, &thin, marks);
+            }
+        }
+    }
+}
+
 /// The marks of one object's placed plan, each with the object as its source.
 fn plan_marks_of(
     look: &PlanLook<'_>,
@@ -155,19 +206,7 @@ fn plan_marks_of(
             }
         }
     }
-    // Parts wholly below the cut height print thinner than the cut (#987 plan, Below).
-    let thin = Style {
-        colour: style.colour,
-        width: style.width * BELOW_WIDTH,
-        dashes: style.dashes.clone(),
-    };
-    for line in &plan.below {
-        for piece in clipped_curve(line, look.cuts, None) {
-            for points in shape_lines(&Shape::Curve(piece)) {
-                push_lines(look.placing.line(&points), object.id, &thin, marks);
-            }
-        }
-    }
+    below_marks(look, object, plan, style, marks);
     // The object's text, at the height it has on paper whatever the plan's scale.
     for text in &plan.texts {
         let model = plan::text_at_scale(text, look.denominator, look.state.unit.millimetres());
@@ -223,6 +262,7 @@ pub fn plan_page(
     let look = PlanLook {
         state,
         cuts,
+        cut,
         placing: &placing,
         denominator,
         colour_mode,
@@ -276,6 +316,7 @@ pub(super) fn plan_marks(
     let look = PlanLook {
         state,
         cuts,
+        cut: plan_cut(cuts),
         placing,
         denominator,
         colour_mode,
