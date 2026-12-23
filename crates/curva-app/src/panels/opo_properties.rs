@@ -107,6 +107,10 @@ impl Curva {
         if opo.opo_type == WALL_TYPE || opo.opo_type == SLAB_TYPE {
             self.wall_level(ui, id, opo);
         }
+        if let Some(text) = self.object_volume_text(id) {
+            let row = Message::with("ui.properties.volume", vec![text]);
+            ui.label(self.text.render(&row));
+        }
         let mut group = String::new();
         for parameter in by_group(parameters(&opo.opo_type)) {
             if set_by_level(&self.doc.state().levels, opo, &parameter.name) {
