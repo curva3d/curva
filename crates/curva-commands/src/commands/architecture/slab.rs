@@ -8,13 +8,29 @@ use crate::Message;
 use crate::commands::arguments::objects;
 use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef, point_run, run_points};
 use curva_architecture::slabs::{self, BOUNDARY, SLAB_TYPE};
-use curva_document::Shape;
 use curva_document::levels::OnLevel;
 use curva_document::opo::OpoObject;
+use curva_document::{Document, Shape};
 use curva_kernel::{Curve, Point};
 
 const REFERENCE: &str = "Reference";
+const STYLE: &str = "Style";
 const CURVES: &str = "Curves";
+
+/// The slab styles the document holds, by name, with `Default` first when the document has no
+/// style of that name: its layers are the template's.
+fn style_names(doc: &Document) -> Vec<String> {
+    let mut names: Vec<String> = doc
+        .object_styles()
+        .iter()
+        .filter(|s| s.kind == "slab")
+        .map(|s| s.name.clone())
+        .collect();
+    if !names.iter().any(|n| n == slabs::DEFAULT_STYLE) {
+        names.insert(0, slabs::DEFAULT_STYLE.to_owned());
+    }
+    names
+}
 
 /// The `Reference` option's names, with OPO's own for each.
 const FACES: [(&str, &str); 3] = [
@@ -27,10 +43,10 @@ const FACES: [(&str, &str); 3] = [
 #[derive(Default)]
 pub struct Slab;
 
-/// A slab's outline and the holes in it.
-struct Floor {
-    outline: Vec<Point>,
-    holes: Vec<Vec<Point>>,
+/// A slab's outline and the holes in it (also a roof's: see `roof.rs`).
+pub(crate) struct Floor {
+    pub(crate) outline: Vec<Point>,
+    pub(crate) holes: Vec<Vec<Point>>,
 }
 
 impl Recipe for Slab {
@@ -38,12 +54,17 @@ impl Recipe for Slab {
     const OPTIONS: &'static [OptionDef] = &[
         OptionDef::signed_distance(OFFSET, 0.0),
         OptionDef::name(REFERENCE, "Top"),
+        OptionDef::name(STYLE, slabs::DEFAULT_STYLE),
         OptionDef::mode(CURVES),
         OptionDef::undo(),
     ];
 
-    fn choices(&self, _cx: &Context<'_>, option: &str) -> Option<Vec<String>> {
-        (option == REFERENCE).then(|| FACES.iter().map(|(name, _)| (*name).to_owned()).collect())
+    fn choices(&self, cx: &Context<'_>, option: &str) -> Option<Vec<String>> {
+        match option {
+            REFERENCE => Some(FACES.iter().map(|(name, _)| (*name).to_owned()).collect()),
+            STYLE => Some(style_names(cx.doc)),
+            _ => None,
+        }
     }
 
     fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
@@ -51,14 +72,14 @@ impl Recipe for Slab {
             return vec![
                 StepDef::objects("prompt.slab.curves")
                     .curves()
-                    .offering(&[OFFSET, REFERENCE]),
+                    .offering(&[OFFSET, REFERENCE, STYLE]),
             ];
         }
         let mut steps = point_run(cx, "prompt.slab.start", "prompt.slab.next", 3);
         let offered: &[&'static str] = if run_points(cx).is_empty() {
-            &[OFFSET, REFERENCE, CURVES]
+            &[OFFSET, REFERENCE, STYLE, CURVES]
         } else {
-            &[OFFSET, REFERENCE, "Undo"]
+            &[OFFSET, REFERENCE, STYLE, "Undo"]
         };
         if let Some(last) = steps.last_mut() {
             *last = last.clone().offering(offered);
@@ -68,7 +89,7 @@ impl Recipe for Slab {
 
     fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
         let floors = if cx.mode == Some(CURVES) {
-            picked(cx)?
+            picked(cx, "error.slab.closed")?
         } else {
             let points = run_points(cx);
             if points.len() < 3 {
@@ -103,9 +124,19 @@ impl Recipe for Slab {
         }
         let unit = cx.doc.state().unit.millimetres();
         let values = settings(cx, unit);
+        // What the solids are built from: the style's layers, when the document holds the style.
+        let built = {
+            let layers = slabs::style_layers(cx.doc.object_styles(), &slabs::read_style(&values))
+                .map_err(|e| Message::with("error.geometry", vec![e.to_string()]))?;
+            let mut built = values.clone();
+            if let Some(layers) = layers {
+                built.insert("layers".to_owned(), layers);
+            }
+            built
+        };
         let mut add = Vec::new();
         for floor in &floors {
-            let solids = slabs::solids(&floor.outline, &floor.holes, &values, unit)
+            let solids = slabs::solids(&floor.outline, &floor.holes, &built, unit)
                 .map_err(|e| Message::with("error.geometry", vec![e.to_string()]))?;
             if cx.previewing {
                 add.extend(solids.into_iter().map(Shape::Body));
@@ -136,15 +167,22 @@ fn settings(cx: &Context<'_>, unit: f64) -> slabs::Values {
     let face = FACES
         .iter()
         .find(|(name, _)| name.eq_ignore_ascii_case(&typed));
-    slabs::values(
+    let mut values = slabs::values(
         face.map_or("top", |(_, face)| face),
         cx.number(OFFSET) * unit,
-    )
+    );
+    // A new slab is load bearing, as the spec says; it keeps its style by name.
+    values.extend(slabs::style_values(&slabs::StyleSettings {
+        style: Some(cx.name(STYLE)),
+        own: slabs::Overrides::new(),
+        load_bearing: Some(true),
+    }));
+    values
 }
 
 /// The slabs of the picked curves: each outline that lies in no other, with those inside it as its
 /// holes. Fails when a picked curve is not a closed flat polyline.
-fn picked(cx: &Context<'_>) -> Result<Vec<Floor>, Message> {
+pub(crate) fn picked(cx: &Context<'_>, closed: &'static str) -> Result<Vec<Floor>, Message> {
     let mut rings = Vec::new();
     for &id in objects(cx, 0) {
         let curve = cx
@@ -155,7 +193,7 @@ fn picked(cx: &Context<'_>) -> Result<Vec<Floor>, Message> {
             .find(|o| o.id == id)
             .and_then(|o| o.shape.curve());
         let ring = curve.and_then(ring);
-        rings.push(ring.ok_or_else(|| Message::new("error.slab.closed"))?);
+        rings.push(ring.ok_or_else(|| Message::new(closed))?);
     }
     // A ring lies in another when its first corner does; picked outlines do not cross.
     let inside: Vec<Vec<usize>> = (0..rings.len())
@@ -180,7 +218,7 @@ fn picked(cx: &Context<'_>) -> Result<Vec<Floor>, Message> {
 }
 
 /// The corners of a closed flat polyline, the last not repeating the first.
-fn ring(curve: &Curve) -> Option<Vec<Point>> {
+pub(crate) fn ring(curve: &Curve) -> Option<Vec<Point>> {
     let Curve::Polyline { points, closed } = curve else {
         return None;
     };
@@ -196,7 +234,7 @@ fn ring(curve: &Curve) -> Option<Vec<Point>> {
 }
 
 /// Whether `p` is inside the outline `ring`, in plan.
-fn contains(ring: &[Point], p: Point) -> bool {
+pub(crate) fn contains(ring: &[Point], p: Point) -> bool {
     let mut inside = false;
     for i in 0..ring.len() {
         let (a, b) = (ring[i], ring[(i + 1) % ring.len()]);
@@ -211,9 +249,10 @@ fn contains(ring: &[Point], p: Point) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use super::style_names;
     use crate::commands::run;
-    use curva_document::Document;
     use curva_document::opo::OpoObject;
+    use curva_document::{Document, ObjectLayer, ObjectStyle};
 
     fn slabs(doc: &Document) -> Vec<OpoObject> {
         doc.state()
@@ -236,7 +275,15 @@ mod tests {
         assert_eq!(slabs.len(), 1);
         assert_eq!(slabs[0].opo_type, "IfcSlab");
         assert_eq!(slabs[0].inputs["boundary"].len(), 4);
-        assert!(slabs[0].values.is_empty(), "the type's own");
+        // A new slab keeps only its style and load-bearing flag; every other setting is the type's own.
+        assert!(
+            slabs[0]
+                .values
+                .keys()
+                .all(|key| key == "style" || key == "load_bearing"),
+            "the type's own: {:?}",
+            slabs[0].values.keys().collect::<Vec<_>>()
+        );
         assert!(slabs[0].built.is_some());
     }
 
@@ -309,6 +356,36 @@ mod tests {
         assert!(
             doc.state().objects.is_empty(),
             "the preview changed the model"
+        );
+    }
+
+    fn style(kind: &str, name: &str) -> ObjectStyle {
+        ObjectStyle {
+            kind: kind.into(),
+            name: name.into(),
+            sizes: Vec::new(),
+            values: Default::default(),
+            layers: vec![ObjectLayer {
+                id: 1,
+                thickness: 0.2,
+                function: "structure".into(),
+                core: true,
+                material: None,
+            }],
+            next_layer_id: 2,
+            extra: Default::default(),
+        }
+    }
+
+    #[test]
+    fn the_slab_style_choices_are_the_document_s_slab_styles_with_default_first() {
+        let mut doc = Document::default();
+        assert_eq!(style_names(&doc), vec!["Default".to_owned()]);
+        assert!(doc.add_object_style(style("wall", "Brick")));
+        assert!(doc.add_object_style(style("slab", "Oak")));
+        assert_eq!(
+            style_names(&doc),
+            vec!["Default".to_owned(), "Oak".to_owned()]
         );
     }
 }
