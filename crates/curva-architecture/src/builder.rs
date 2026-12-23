@@ -362,6 +362,7 @@ fn door_copy(
             hatches,
             curves,
             parts,
+            ..PlanData::default()
         }),
     })
 }
