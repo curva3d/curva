@@ -1,10 +1,70 @@
 //! Crisp shadows for a plan (spec `live-plans.md` §11). A solid's shadow on a floor is the union of the
 //! shadows of its lit faces: the faces whose outward side the sun reaches. Each triangle of a face is
 //! projected along the sun onto the floor, and the shadow is the set of all those projections. This
-//! module is the geometry only. It does not join the triangles into one shape (that comes next, so
-//! overlaps do not darken), and it draws and keeps nothing.
+//! module is the geometry only: it gives the rings of the lit triangles, and the outline of their
+//! union. It draws and keeps nothing. The rings go into one path under the non-zero rule, so overlaps
+//! fill once; the outline is for a clean edge, and needs no join.
+
+use std::collections::HashMap;
 
 use curva_kernel::Point;
+
+/// A point's exact key, for matching the corners of triangles that share a mesh vertex. `+ 0.0`
+/// turns a negative zero into a positive one, so the two match.
+type Key = [u64; 2];
+
+fn key(p: [f64; 2]) -> Key {
+    [(p[0] + 0.0).to_bits(), (p[1] + 0.0).to_bits()]
+}
+
+/// The outline of the union of rings: every edge that two rings traverse in opposite directions
+/// cancels, since the shared edge of two lit triangles lies inside the shadow. What is left is the
+/// boundary, as closed loops. Each ring must be counter-clockwise, as `shadow_rings` makes them.
+#[must_use]
+pub fn shadow_outline(rings: &[Vec<[f64; 2]>]) -> Vec<Vec<[f64; 2]>> {
+    let mut open: HashMap<(Key, Key), ([f64; 2], [f64; 2])> = HashMap::new();
+    for ring in rings {
+        let n = ring.len();
+        for i in 0..n {
+            let (a, b) = (ring[i], ring[(i + 1) % n]);
+            if open.remove(&(key(b), key(a))).is_none() {
+                open.insert((key(a), key(b)), (a, b));
+            }
+        }
+    }
+    let edges: Vec<([f64; 2], [f64; 2])> = open.into_values().collect();
+    let mut by_start: HashMap<Key, Vec<usize>> = HashMap::new();
+    for (i, (a, _)) in edges.iter().enumerate() {
+        by_start.entry(key(*a)).or_default().push(i);
+    }
+    let mut used = vec![false; edges.len()];
+    let mut loops = Vec::new();
+    for start in 0..edges.len() {
+        if used[start] {
+            continue;
+        }
+        let first = key(edges[start].0);
+        let mut current = start;
+        let mut outline = Vec::new();
+        loop {
+            used[current] = true;
+            outline.push(edges[current].0);
+            let end = key(edges[current].1);
+            if end == first {
+                break;
+            }
+            let next = by_start
+                .get(&end)
+                .and_then(|options| options.iter().copied().find(|&j| !used[j]));
+            match next {
+                Some(j) => current = j,
+                None => break,
+            }
+        }
+        loops.push(outline);
+    }
+    loops
+}
 
 /// Where a point casts its shadow on the floor at height `floor`, along `sun`: the direction the light
 /// travels. `None` when the point lies below the floor, or the sun does not travel down to it.
@@ -242,5 +302,20 @@ mod tests {
         for ring in &rings {
             assert!(signed_twice_area(ring) > 0.0, "{ring:?}");
         }
+    }
+
+    /// The top and the sun-facing side of a unit box meet along one edge, which cancels: their outline is
+    /// one loop around the union, of area 1 (the top) plus 0.2 (the side), which is 1.2.
+    #[test]
+    fn the_outline_of_a_box_is_one_loop_around_its_lit_union() {
+        let rings = shadow_rings(
+            &boxed([0.0, 0.0, 0.0], [1.0, 1.0, 1.0]),
+            [0.2, 0.0, -1.0],
+            0.0,
+        );
+        let loops = shadow_outline(&rings);
+        assert_eq!(loops.len(), 1, "{loops:?}");
+        let area: f64 = loops.iter().map(|l| signed_twice_area(l) / 2.0).sum();
+        assert!((area - 1.2).abs() < 1e-9, "{area}");
     }
 }
