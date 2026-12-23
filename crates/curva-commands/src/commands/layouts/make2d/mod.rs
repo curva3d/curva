@@ -1052,6 +1052,61 @@ mod tests {
     }
 
     #[test]
+    fn a_curtain_wall_cut_by_a_plane_shows_its_section_lines() {
+        use curva_document::clipping::{ClipView, ClippingPlane, SectionFill};
+        let mut doc = Document::default();
+        run(
+            &mut doc,
+            &[
+                "curtainwall",
+                "0,0",
+                "6000,0",
+                "ColumnsBy=Count",
+                "ColumnCount=4",
+                "",
+            ],
+        );
+        let wall = doc
+            .state()
+            .objects
+            .iter()
+            .map(|o| o.id)
+            .max()
+            .expect("the curtain wall");
+        // An upright plane at x = 3000, keeping the side towards +X.
+        let frame = doc.add(
+            curva_kernel::Curve::polyline(
+                vec![
+                    [3000.0, -2000.0, -500.0],
+                    [3000.0, 3000.0, -500.0],
+                    [3000.0, 3000.0, 3500.0],
+                    [3000.0, -2000.0, 3500.0],
+                ],
+                true,
+            )
+            .unwrap(),
+        );
+        doc.add_clipping_plane(ClippingPlane {
+            frame,
+            flipped: false,
+            views: vec![ClipView::Viewport(0)],
+            section: SectionFill::default(),
+            hatch: None,
+        });
+        let keep = doc.plane_cut_of(frame).unwrap().keep;
+        if keep[0] < 0.0 {
+            doc.change_clipping_plane(frame, |c| c.flipped = true);
+        }
+        doc.select(&[wall, frame]);
+        let _ = run(&mut doc, &["Make2D", "Projection", ""]);
+        // The wall is cut at x = 3000: its section lines are on the cut layer.
+        assert!(
+            layer_lines(&doc, "Make2D::Visible::Clipping plane intersections") > 0,
+            "a curtain wall cut by a plane must draw its section"
+        );
+    }
+
+    #[test]
     fn a_clipping_plane_chosen_with_the_objects_cuts_the_drawing() {
         use curva_document::clipping::{ClipView, ClippingPlane, SectionFill};
         let mut doc = Document::default();
