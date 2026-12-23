@@ -246,6 +246,7 @@ impl crate::Curva {
         }
     }
 
+    /// A railing's rows for its infill: glass fixing, mesh pitch, and the balusters' spacing.
     pub(crate) fn infill_rows(&mut self, ui: &mut eframe::egui::Ui, id: u64, railing: &OpoObject) {
         use eframe::egui;
         let infill = railing
