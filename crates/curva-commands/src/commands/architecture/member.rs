@@ -697,4 +697,36 @@ mod tests {
         assert!(doc.undo());
         assert!((column_top(&doc) - before_top).abs() < 1e-6);
     }
+
+    #[test]
+    fn a_200_mm_slab_with_its_top_at_3000_stops_the_column_at_2800() {
+        let mut doc = Document::default();
+        let plate = cover(&mut doc, SLAB_TYPE, 1000.0, 3000.0);
+        doc.edit_opo(plate, |o| o.values = slabs::bare_concrete("top", 0.0, 0.2));
+        doc.refresh_history();
+        doc.select(&[plate]);
+        run(&mut doc, &["column", "covered", "0,0"]);
+        assert!(
+            (column_top(&doc) - 2800.0).abs() < 1e-6,
+            "top {}",
+            column_top(&doc)
+        );
+    }
+
+    #[test]
+    fn a_slab_aligned_by_its_bottom_at_3000_stops_the_column_at_3000() {
+        let mut doc = Document::default();
+        let plate = cover(&mut doc, SLAB_TYPE, 1000.0, 3000.0);
+        doc.edit_opo(plate, |o| {
+            o.values = slabs::bare_concrete("bottom", 0.0, 0.2)
+        });
+        doc.refresh_history();
+        doc.select(&[plate]);
+        run(&mut doc, &["column", "covered", "0,0"]);
+        assert!(
+            (column_top(&doc) - 3000.0).abs() < 1e-6,
+            "top {}",
+            column_top(&doc)
+        );
+    }
 }
