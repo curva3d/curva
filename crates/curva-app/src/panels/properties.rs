@@ -318,6 +318,14 @@ impl Curva {
             let note = self.text.render(&Message::new("ui.space.open"));
             ui.weak(note);
         }
+        if self.doc.room_is_manual(id) {
+            let note = self.text.render(&Message::new("ui.space.manual"));
+            ui.weak(note);
+            let follow = self.text.render(&Message::new("ui.space.follow"));
+            if ui.button(follow).clicked() {
+                self.doc.follow_room_walls(id);
+            }
+        }
         self.text_properties(ui, id, text);
     }
 

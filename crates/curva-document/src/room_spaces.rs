@@ -7,6 +7,7 @@ use crate::Shape;
 use crate::rooms::{Room, level_signature, level_walls, room_at};
 use crate::spaces::OUTLINE_KEY;
 use curva_kernel::{Curve, Point};
+use std::hash::{Hash, Hasher};
 use std::sync::Arc;
 
 /// The point a room space was made at, as `x y z` in the model's units.
@@ -17,6 +18,26 @@ pub const ROOM_LEVEL_KEY: &str = ".curva.va.space.room.level";
 
 /// Present while the walls do not close the room.
 pub const ROOM_OPEN_KEY: &str = ".curva.va.space.room.open";
+
+/// Present once its outline was edited by hand: it then stops following the walls until it is
+/// told to follow them again.
+pub const ROOM_MANUAL_KEY: &str = ".curva.va.space.room.manual";
+
+/// The stamp of the outline as the room last wrote it. An outline whose stamp is not this was
+/// edited by hand.
+pub const ROOM_STAMP_KEY: &str = ".curva.va.space.room.stamp";
+
+/// A stamp of an outline's points, which changes when any point does.
+#[must_use]
+pub fn outline_stamp(points: &[Point]) -> u64 {
+    let mut hash = std::collections::hash_map::DefaultHasher::new();
+    for p in points {
+        for c in p {
+            c.to_bits().hash(&mut hash);
+        }
+    }
+    hash.finish()
+}
 
 /// A room space, as the document keeps it.
 struct RoomSpace {
@@ -85,6 +106,13 @@ impl Document {
     /// marked open. The labels follow in the refresh of spaces.
     pub(crate) fn refresh_rooms(&mut self) {
         for space in self.room_spaces() {
+            if self.room_is_manual(space.label) {
+                continue;
+            }
+            if self.outline_was_edited(&space) {
+                self.set_flag(space.label, ROOM_MANUAL_KEY, true);
+                continue;
+            }
             let walls = level_walls(self, space.level);
             let signature = level_signature(&walls);
             if self.room_signatures.get(&space.label) == Some(&signature) {
@@ -96,11 +124,67 @@ impl Document {
                     if let Ok(curve) = Curve::polyline(outline, true) {
                         self.set_shape_of(space.outline, Shape::Curve(curve));
                     }
-                    self.mark_open(space.label, false);
+                    if let Some(stamp) = self.curve_stamp(space.outline) {
+                        self.set_text(space.label, ROOM_STAMP_KEY, stamp.to_string());
+                    }
+                    self.set_flag(space.label, ROOM_OPEN_KEY, false);
                 }
-                Some(Room::Open { .. }) | None => self.mark_open(space.label, true),
+                Some(Room::Open { .. }) | None => self.set_flag(space.label, ROOM_OPEN_KEY, true),
             }
         }
+    }
+
+    /// Whether a room space's outline is no longer the one the room wrote.
+    fn outline_was_edited(&self, space: &RoomSpace) -> bool {
+        let stamp = self
+            .state
+            .objects
+            .iter()
+            .find(|o| o.id == space.label)
+            .and_then(|o| o.user_text.get(ROOM_STAMP_KEY))
+            .and_then(|text| text.parse::<u64>().ok());
+        match (stamp, self.curve_stamp(space.outline)) {
+            (Some(written), Some(now)) => written != now,
+            _ => false,
+        }
+    }
+
+    /// The stamp of an outline curve's points, if it is a curve.
+    fn curve_stamp(&self, id: u64) -> Option<u64> {
+        let points = self
+            .state
+            .objects
+            .iter()
+            .find(|o| o.id == id)?
+            .shape
+            .curve()?
+            .sample()
+            .ok()?;
+        Some(outline_stamp(&points))
+    }
+
+    /// Whether a room space was edited by hand, so that it does not follow its walls.
+    #[must_use]
+    pub fn room_is_manual(&self, label: u64) -> bool {
+        self.state
+            .objects
+            .iter()
+            .any(|o| o.id == label && o.user_text.contains_key(ROOM_MANUAL_KEY))
+    }
+
+    /// Makes a room space that was edited by hand follow its walls again, as one undo step. False
+    /// when it was not edited by hand.
+    pub fn follow_room_walls(&mut self, label: u64) -> bool {
+        if !self.room_is_manual(label) {
+            return false;
+        }
+        let before = self.state.clone();
+        self.set_flag(label, ROOM_MANUAL_KEY, false);
+        self.set_text(label, ROOM_STAMP_KEY, String::new());
+        self.room_signatures.remove(&label);
+        self.refresh_history();
+        self.record_change(before);
+        true
     }
 
     /// Scales the points of the room spaces with the model, when its unit changes with scaling.
@@ -127,25 +211,32 @@ impl Document {
         }
     }
 
-    /// Marks a room space open, or closed again, writing only a change.
-    fn mark_open(&mut self, label: u64, open: bool) {
+    /// Sets or clears a flag of a room space's label, writing only a change.
+    fn set_flag(&mut self, label: u64, key: &str, on: bool) {
         let Some(index) = self.state.objects.iter().position(|o| o.id == label) else {
             return;
         };
-        if self.state.objects[index]
-            .user_text
-            .contains_key(ROOM_OPEN_KEY)
-            == open
-        {
+        if self.state.objects[index].user_text.contains_key(key) == on {
             return;
         }
         let object = Arc::make_mut(&mut self.state.objects[index]);
-        if open {
-            object
-                .user_text
-                .insert(ROOM_OPEN_KEY.to_owned(), "1".to_owned());
+        if on {
+            object.user_text.insert(key.to_owned(), "1".to_owned());
         } else {
-            object.user_text.remove(ROOM_OPEN_KEY);
+            object.user_text.remove(key);
+        }
+    }
+
+    /// Sets a text of a room space's label, or clears it when the text is empty.
+    fn set_text(&mut self, label: u64, key: &str, text: String) {
+        let Some(index) = self.state.objects.iter().position(|o| o.id == label) else {
+            return;
+        };
+        let object = Arc::make_mut(&mut self.state.objects[index]);
+        if text.is_empty() {
+            object.user_text.remove(key);
+        } else {
+            object.user_text.insert(key.to_owned(), text);
         }
     }
 }

@@ -420,6 +420,45 @@ mod tests {
     }
 
     #[test]
+    fn a_room_edited_by_hand_stops_following_its_walls_until_it_is_told_to() {
+        let mut doc = Document::default();
+        let walls = box_of_walls(&mut doc);
+        run(&mut doc, &["Space", "Point", "3000,2000"]);
+        let label = room_labels(&doc)[0];
+        let max_x = |doc: &Document| {
+            outline_of(doc, label)
+                .iter()
+                .fold(f64::MIN, |m, p| m.max(p[0]))
+        };
+        let original = max_x(&doc);
+        let outline: u64 = doc
+            .state()
+            .objects
+            .iter()
+            .find(|o| o.id == label)
+            .unwrap()
+            .user_text[OUTLINE_KEY]
+            .parse()
+            .unwrap();
+        let square = vec![
+            [0.0, 0.0, 0.0],
+            [1000.0, 0.0, 0.0],
+            [1000.0, 1000.0, 0.0],
+            [0.0, 1000.0, 0.0],
+        ];
+        doc.replace_shape(
+            outline,
+            Shape::Curve(Curve::polyline(square, true).unwrap()),
+        );
+        doc.translate(&[walls[1]], [1000.0, 0.0, 0.0]);
+        assert!(doc.room_is_manual(label));
+        assert!(max_x(&doc) < 2000.0, "{}", max_x(&doc));
+        assert!(doc.follow_room_walls(label));
+        assert!(!doc.room_is_manual(label));
+        assert!(max_x(&doc) > original + 500.0, "{original} {}", max_x(&doc));
+    }
+
+    #[test]
     fn a_room_the_walls_no_longer_close_keeps_its_outline_and_is_marked_open() {
         let mut doc = Document::default();
         let walls = box_of_walls(&mut doc);
