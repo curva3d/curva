@@ -82,6 +82,36 @@ pub struct Level {
     /// Whether it is locked: its objects are not picked or edited. Absent means unlocked.
     #[serde(default, skip_serializing_if = "is_false")]
     pub locked: bool,
+    /// The cut plane height of the level, in millimetres above its elevation. A file from before it
+    /// has the default.
+    #[serde(default = "default_cut_height")]
+    pub cut_height: f64,
+    /// The top offset, in millimetres: moves the upper limit of the level, so that a slab or wall
+    /// reaching into the level above is cut where this says. A negative number moves it down.
+    #[serde(default = "default_top_offset")]
+    pub top_offset: f64,
+    /// The bottom offset, in millimetres: moves the lower limit the same way.
+    #[serde(default = "default_bottom_offset")]
+    pub bottom_offset: f64,
+}
+
+/// The cut plane height a level starts with, in millimetres.
+pub const CUT_HEIGHT_MM: f64 = 1400.0;
+/// The top offset a level starts with, in millimetres.
+pub const TOP_OFFSET_MM: f64 = -350.0;
+/// The bottom offset a level starts with, in millimetres.
+pub const BOTTOM_OFFSET_MM: f64 = -50.0;
+
+fn default_cut_height() -> f64 {
+    CUT_HEIGHT_MM
+}
+
+fn default_top_offset() -> f64 {
+    TOP_OFFSET_MM
+}
+
+fn default_bottom_offset() -> f64 {
+    BOTTOM_OFFSET_MM
 }
 
 /// A saved level state: which levels are hidden and locked, by id, as they stood when it was saved.
@@ -291,6 +321,9 @@ impl Document {
         let id = levels.next;
         levels.next += 1;
         levels.list.push(Level {
+            cut_height: CUT_HEIGHT_MM,
+            top_offset: TOP_OFFSET_MM,
+            bottom_offset: BOTTOM_OFFSET_MM,
             id,
             name: name.to_owned(),
             elevation,
@@ -303,6 +336,62 @@ impl Document {
         });
         levels.current.get_or_insert(id);
         Some(id)
+    }
+
+    /// Adds `count` levels at once, named from `pattern` with `%<startNumber>%` replaced by the
+    /// number, counting from `first`. Each is `storey` above the one before, in the model's unit:
+    /// going up, the first is the lowest, from `start`; going down, the first is the highest. The
+    /// cut plane height and offsets are the current level's, or the starting ones. Each joins
+    /// `building`. A name already taken makes no level. Returns the ids made, one undo step's worth.
+    pub fn add_levels(
+        &mut self,
+        count: usize,
+        pattern: &str,
+        first: u32,
+        storey: f64,
+        up: bool,
+        start: f64,
+        building: Option<u64>,
+    ) -> Vec<u64> {
+        let (cut, top, bottom) = self
+            .state
+            .levels
+            .current()
+            .map_or((CUT_HEIGHT_MM, TOP_OFFSET_MM, BOTTOM_OFFSET_MM), |l| {
+                (l.cut_height, l.top_offset, l.bottom_offset)
+            });
+        let mut made = Vec::new();
+        for i in 0..count {
+            let number = first + i as u32;
+            let name = pattern.replace("%<startNumber>%", &number.to_string());
+            let step = if up { i } else { count - 1 - i };
+            let elevation = start + step as f64 * storey;
+            let Some(id) = self.add_level(&name, elevation) else {
+                continue;
+            };
+            if let Some(level) = self.state.levels.list.iter_mut().find(|l| l.id == id) {
+                level.cut_height = cut;
+                level.top_offset = top;
+                level.bottom_offset = bottom;
+            }
+            self.put_level_in_building(id, building);
+            made.push(id);
+        }
+        made
+    }
+
+    /// Sets a level's top and bottom offsets, in millimetres. False when there is no such level or
+    /// a number is not finite.
+    pub fn set_level_offsets(&mut self, id: u64, top: f64, bottom: f64) -> bool {
+        if !top.is_finite() || !bottom.is_finite() {
+            return false;
+        }
+        let Some(level) = self.state.levels.list.iter_mut().find(|l| l.id == id) else {
+            return false;
+        };
+        level.top_offset = top;
+        level.bottom_offset = bottom;
+        true
     }
 
     /// Adds a sub-level of `parent`, `offset` above the parent's elevation, and returns its id. None
@@ -570,6 +659,9 @@ impl Document {
             levels.next += 1;
             copies.push((level.id, new_id));
             levels.list.push(Level {
+                cut_height: level.cut_height,
+                top_offset: level.top_offset,
+                bottom_offset: level.bottom_offset,
                 id: new_id,
                 building: Some(new_building),
                 ..level.clone()
@@ -582,6 +674,9 @@ impl Document {
             let new_id = levels.next;
             levels.next += 1;
             levels.list.push(Level {
+                cut_height: level.cut_height,
+                top_offset: level.top_offset,
+                bottom_offset: level.bottom_offset,
                 id: new_id,
                 building: Some(new_building),
                 parent: parent.map(|(_, new)| *new),
@@ -825,6 +920,39 @@ mod tests {
         let roof = doc.add_level("Roof", 6000.0).unwrap();
         let first = doc.add_level("First floor", 3000.0).unwrap();
         (doc, ground, first, roof)
+    }
+
+    #[test]
+    fn several_levels_are_numbered_stacked_and_start_with_the_current_offsets() {
+        let mut doc = Document::default();
+        let ids = doc.add_levels(3, "Level %<startNumber>%", 1, 3000.0, true, 0.0, None);
+        assert_eq!(ids.len(), 3);
+        let levels = &doc.state().levels;
+        assert_eq!(levels.get(ids[0]).unwrap().name, "Level 1");
+        assert_eq!(levels.get(ids[2]).unwrap().elevation, 6000.0);
+        assert_eq!(levels.get(ids[1]).unwrap().top_offset, TOP_OFFSET_MM);
+        let down = doc.add_levels(
+            2,
+            "Basement %<startNumber>%",
+            1,
+            3000.0,
+            false,
+            -3000.0,
+            None,
+        );
+        let levels = &doc.state().levels;
+        assert_eq!(levels.get(down[0]).unwrap().elevation, -3000.0);
+        assert_eq!(levels.get(down[1]).unwrap().name, "Basement 2");
+    }
+
+    #[test]
+    fn offsets_are_stored_and_a_level_from_before_them_has_the_starting_ones() {
+        let mut doc = Document::default();
+        let id = doc.add_level("Ground floor", 0.0).unwrap();
+        assert!(doc.set_level_offsets(id, -300.0, -25.0));
+        let level = doc.state().levels.get(id).unwrap();
+        assert_eq!((level.top_offset, level.bottom_offset), (-300.0, -25.0));
+        assert!(!doc.set_level_offsets(999, 0.0, 0.0));
     }
 
     #[test]
