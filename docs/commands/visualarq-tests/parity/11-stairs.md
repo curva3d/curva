@@ -229,11 +229,11 @@ curve appears at the top of the stair, to cut a slab with by hand.
 |---|---|---|---|
 | Open the properties: button or menu, then pick the object | **done** | `ObjectProperties` opens Rhino's Properties panel. `PropertiesTests.WithoutASelectionTheCommandsAskForAnObject` | **to check**: properties panel opening not confirmed |
 | Open the properties: double-click the object | **done** | Opens Rhino's Properties panel. `PropertiesTests.ADoubleClickShowsTheProperties` | **to check**: double-click not confirmed |
-| Open the properties: long right-click, Stair > Properties | **missing** | Our code adds nothing to the right-click menu. Description 25 has it | **missing**: no right-click menu entries for stairs |
+| Open the properties: long right-click, Stair > Properties | **missing** | Our code adds nothing to the right-click menu. Description 25 has it | **interface**: object menu, a design choice for the interface thread; no right-click menu entries for stairs |
 | Open its style: button or menu, then pick the object | **done** | `StyleProperties`. `PropertiesTests.AScriptHearsWhatIsSelectedAndItsStyle` | **waiting for styles**: style properties need style objects |
 | Open its style: Alt, Shift or Ctrl with a double-click | **done** | `PropertiesTests.Styled` | **waiting for styles**: style properties need style objects |
 | Open its style: long right-click, Stair > Style Properties | **missing** | Not in description | **waiting for styles**: style properties need style objects |
-| Short cuts in the right-click menu and the `More...` button: delete, duplicate, isolate, hide, lock, control points on, flip, select, update, style, properties | **missing** | Not in description | **missing**: no right-click shortcuts for stairs |
+| Short cuts in the right-click menu and the `More...` button: delete, duplicate, isolate, hide, lock, control points on, flip, select, update, style, properties | **missing** | Not in description | **interface**: object menu, a design choice for the interface thread; no right-click shortcuts for stairs |
 | Select all of this kind, button and menu. Skips hidden and locked ones and those in blocks | **done** | `SelStairs`. `SelectionTests.SelStairsSelectsOnlyStairs`; skipping hidden and locked ones is not tested | **missing**: no SelStairs command on stairs-main |
 | Add, subtract and extract solids | **done** | `SolidKindsTests.AStairTakesAndGivesBackSolids` | **to check**: solid operations for stairs not confirmed |
 | Add and remove interferences | **done** | same code as walls: `SolidsTests`; not tried on this kind in Rhino | **to check**: interferences for stairs not confirmed |
