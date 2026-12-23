@@ -10,6 +10,7 @@ pub(super) fn selection_1(pen: &Pen<'_>, key: &str) -> bool {
             pen.pointer();
             selection_1_mark(pen, key);
         }
+        "clash" => clash(pen),
         _ => return false,
     }
     true
