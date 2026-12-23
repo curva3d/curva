@@ -37,6 +37,12 @@ pub(crate) fn to_metres(mm: f64) -> f64 {
     mm / 1000.0
 }
 
+/// Millimetres as model units. `unit` is how many millimetres one model unit is, as the document's
+/// unit gives it: 1 in a millimetre model, 1000 in a metre model.
+pub(crate) fn model_mm(mm: f64, unit: f64) -> f64 {
+    mm / unit
+}
+
 /// The two ends of a curtain wall's base line, and its height in millimetres. None for anything
 /// else, and for a wall with corners, which has no grips yet.
 fn wall_frame(doc: &Document, id: u64) -> Option<(Point, Point, f64)> {
@@ -145,7 +151,8 @@ impl Curva {
         let along = [dx / length, dy / length, 0.0];
         let mid = [(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0, a[2]];
         let up = [0.0, 0.0, 1.0];
-        let at = |z: f64| [mid[0], mid[1], mid[2] + z * height];
+        let unit = self.doc.state().unit.millimetres();
+        let at = |z: f64| [mid[0], mid[1], mid[2] + model_mm(z * height, unit)];
         let (mullion_mm, row_mm) = shown_values(&self.doc, id);
         self.curtain_grip(
             ui,
@@ -176,6 +183,8 @@ impl Curva {
         grip: CurtainGrip,
         (at, along, value): (Point, Point, f64),
     ) {
+        let unit = self.doc.state().unit.millimetres();
+        let step = model_mm(1000.0, unit);
         let camera = &self.panes[pane].camera;
         let screen = |p: Point| {
             camera
@@ -185,9 +194,9 @@ impl Curva {
         let (Some(centre), Some(far)) = (
             screen(at),
             screen([
-                at[0] + along[0] * 1000.0,
-                at[1] + along[1] * 1000.0,
-                at[2] + along[2] * 1000.0,
+                at[0] + along[0] * step,
+                at[1] + along[1] * step,
+                at[2] + along[2] * step,
             ]),
         ) else {
             return;
@@ -278,6 +287,31 @@ mod tests {
         assert_eq!(clamp_mm(10.0), MIN_MM);
         assert_eq!(clamp_mm(1500.0), 1500.0);
         assert_eq!(clamp_mm(99_000.0), MAX_MM);
+    }
+
+    #[test]
+    fn a_metre_model_puts_the_grip_on_the_wall_at_its_height() {
+        // A 3000 mm wall in a metre model: its top is at 3 model units, not 3000.
+        assert!((model_mm(3000.0, 1000.0) - 3.0).abs() < 1e-9);
+        // A millimetre model keeps the millimetre values.
+        assert!((model_mm(3000.0, 1.0) - 3000.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn a_half_metre_drag_stores_half_a_metre_in_a_metre_model() {
+        let mut doc = Document::default();
+        doc.set_unit(curva_document::Unit::Metres, false);
+        let mut wall = OpoObject::new(CURTAIN_TYPE);
+        wall.inputs
+            .insert(PATH.to_owned(), vec![[0.0, 0.0, 0.0], [6.0, 0.0, 0.0]]);
+        wall.values.insert(HEIGHT.to_owned(), json!(3000.0));
+        let id = doc.add_opo(wall);
+        assert!(commit_row(&mut doc, id, 500.0));
+        let stored = doc
+            .opo_object(id)
+            .and_then(|o| o.values.get("row_size"))
+            .and_then(Value::as_f64);
+        assert_eq!(stored, Some(0.5));
     }
 
     #[test]

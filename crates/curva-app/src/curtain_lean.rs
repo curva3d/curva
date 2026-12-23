@@ -189,13 +189,15 @@ impl Curva {
             .filter(|d| d.pane == pane && d.object == id);
         let shown = drag.as_ref().map_or(frame.lean, |d| d.now);
 
-        // The top of the middle, leaned by `lean` degrees towards the front.
+        // The top of the middle, leaned by `lean` degrees towards the front. The frame's heights are
+        // millimetres; the model is in the document's unit, so they are converted here.
+        let unit = self.doc.state().unit.millimetres();
         let top_at = |lean: f64| -> Point {
-            let off = offset_of_lean(lean, frame.height);
+            let off = crate::curtain_grips::model_mm(offset_of_lean(lean, frame.height), unit);
             [
                 frame.mid[0] + frame.normal[0] * off,
                 frame.mid[1] + frame.normal[1] * off,
-                frame.mid[2] + frame.height,
+                frame.mid[2] + crate::curtain_grips::model_mm(frame.height, unit),
             ]
         };
         let camera = &self.panes[pane].camera;
@@ -205,9 +207,10 @@ impl Curva {
                 .map(|p| rect.min + egui::vec2(p[0] as f32, p[1] as f32))
         };
         let beyond = top_at(shown);
+        let step = crate::curtain_grips::model_mm(1000.0, unit);
         let beyond = [
-            beyond[0] + frame.normal[0] * 1000.0,
-            beyond[1] + frame.normal[1] * 1000.0,
+            beyond[0] + frame.normal[0] * step,
+            beyond[1] + frame.normal[1] * step,
             beyond[2],
         ];
         let (Some(at), Some(thousand)) = (screen(top_at(shown)), screen(beyond)) else {
@@ -328,6 +331,15 @@ mod tests {
         let degrees = lean_degrees(3000.0, 3000.0).expect("a height");
         assert!((degrees - 45.0).abs() < 1e-9);
         assert_eq!(lean_degrees(1.0, 0.0), None, "no height, no lean");
+    }
+
+    #[test]
+    fn a_45_degree_lean_of_a_3000_mm_wall_is_3_units_in_a_metre_model() {
+        // The top moves 3000 mm sideways at 45 degrees over 3000 mm; in a metre model that is 3 units.
+        let off = offset_of_lean(45.0, 3000.0);
+        assert!((off - 3000.0).abs() < 1e-6);
+        let model = crate::curtain_grips::model_mm(off, 1000.0);
+        assert!((model - 3.0).abs() < 1e-9);
     }
 
     #[test]
