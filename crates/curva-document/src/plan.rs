@@ -104,6 +104,9 @@ pub enum PlanRole {
     /// A part wholly below the plan's cut height, drawn in full as its outline seen from above, thinner
     /// than a cut (the layer weight).
     Below,
+    /// A line over the plan's cut, such as a beam, a roof's outline or a stair's upper flight: drawn
+    /// dashed, at the layer weight.
+    Above,
 }
 
 /// One line of a plan.

@@ -566,10 +566,16 @@ fn plan_marks_of(
     };
     // Each line at the weight its role and category give it; the parts below the cut at the layer weight.
     for line in &plan.lines {
+        // A line over the cut is dashed, whatever the plan's own dashes are.
+        let dashes = if line.role == curva_document::plan::PlanRole::Above {
+            curva_document::Linetype::Hidden.pattern().to_vec()
+        } else {
+            style.dashes.clone()
+        };
         let line_look = Style {
             colour: style.colour,
             width: super::paper_weights::line_weight(line.role, &line.category),
-            dashes: style.dashes.clone(),
+            dashes,
         };
         plan_curve_marks(look, &line.curve, object.id, &line_look, marks);
     }

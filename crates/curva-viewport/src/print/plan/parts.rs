@@ -25,6 +25,15 @@ pub(super) struct Parts {
     pub(super) texts: Vec<Text>,
 }
 
+/// The role a plan line draws with: a beam, a roof or an upper flight lies over the cut, so its lines
+/// are `Above` (dashed), unless they are below the cut. Any other line keeps its own role.
+fn overhead_role(line: &PlanCurve) -> PlanRole {
+    match line.category.as_str() {
+        "beam" | "roof" | "upper" if line.role != PlanRole::Below => PlanRole::Above,
+        _ => line.role,
+    }
+}
+
 /// Adds a plan line, unless its curve is there already; where it is, the heavier of the two keeps it.
 fn push_plan_line(lines: &mut Vec<PlanLine>, line: PlanLine) {
     // Where the same curve comes twice, the heavier of the two lines keeps it.
@@ -101,7 +110,7 @@ pub(super) fn parts_of(
         } else {
             let line = PlanLine {
                 curve,
-                role: line.role,
+                role: overhead_role(line),
                 category: line.category.clone(),
             };
             push_plan_line(&mut lines, line);
@@ -258,5 +267,41 @@ pub(super) fn placed_of(part: &Parts, offset: usize, sheet_edges: &EdgeIndex) ->
         cut_outlines: cut_outlines_of(part, offset, sheet_edges),
         regions: part.regions.clone(),
         texts: part.texts.clone(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_beam_roof_or_upper_line_over_the_cut_is_above_and_a_wall_line_is_not() {
+        let line = |role: PlanRole, category: &str| PlanCurve {
+            curve: Curve::line([0.0; 3], [1.0, 0.0, 0.0]).unwrap(),
+            role,
+            category: category.to_owned(),
+            level: Level::Medium,
+            hatch: None,
+        };
+        assert_eq!(
+            overhead_role(&line(PlanRole::Projected, "beam")),
+            PlanRole::Above
+        );
+        assert_eq!(
+            overhead_role(&line(PlanRole::Projected, "roof")),
+            PlanRole::Above
+        );
+        assert_eq!(
+            overhead_role(&line(PlanRole::Cut, "upper")),
+            PlanRole::Above
+        );
+        assert_eq!(
+            overhead_role(&line(PlanRole::Cut, "structure")),
+            PlanRole::Cut
+        );
+        assert_eq!(
+            overhead_role(&line(PlanRole::Below, "roof")),
+            PlanRole::Below
+        );
     }
 }

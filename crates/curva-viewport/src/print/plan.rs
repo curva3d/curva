@@ -12,7 +12,8 @@ use curva_document::clipping::PlaneCut;
 use curva_document::drawing::Mark;
 use curva_document::hatch::pattern_pieces;
 use curva_document::plan::{
-    HatchDef, HatchSpec, Level, LineFamily, PlanData, PlanHatch, PlanRole, ScaleMode, shown_on_plan,
+    HatchDef, HatchSpec, Level, LineFamily, PlanCurve, PlanData, PlanHatch, PlanRole, ScaleMode,
+    shown_on_plan,
 };
 use curva_document::shape_store::{Box2, Footprint, ShapeKeeper, Viewpoint};
 use curva_document::{Object, Shape, State};
