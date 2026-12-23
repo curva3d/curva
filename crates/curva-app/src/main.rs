@@ -175,6 +175,8 @@ struct Curva {
     /// A right-click without a drag in a viewport, which the command line takes as Enter this
     /// frame, as in Rhino (#697).
     enter_requested: bool,
+    /// The last click on a sheet, by time and place: its double-click is told from these.
+    sheet_last_click: Option<(f64, egui::Pos2)>,
     /// The command line's text field, to tell it from other fields.
     command_field: Option<egui::Id>,
     agent_on: bool,
@@ -283,6 +285,7 @@ impl Curva {
             gumball_on: true,
             naming_layer: false,
             enter_requested: false,
+            sheet_last_click: None,
             command_field: None,
             // A benchmark must not take over the connection of a window that is in use.
             agent_on: benchmark.is_none(),

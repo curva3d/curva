@@ -172,12 +172,31 @@ impl Curva {
         response: &egui::Response,
         size: [f64; 2],
     ) -> bool {
-        if !self.shows_sheet(pane) || !response.double_clicked() || self.processor.is_running() {
+        if !self.shows_sheet(pane) || self.processor.is_running() {
             return false;
         }
+        // Each detail's grips are a widget of their own, so a click that makes them appear would
+        // restart egui's count. Tell a double-click here from the last click on the sheet instead:
+        // within the time and distance egui uses.
         let Some(at) = response.interact_pointer_pos() else {
             return false;
         };
+        if !response.clicked() {
+            return false;
+        }
+        let (now, delay, reach) = {
+            let options = response.ctx.options(|options| options.input_options.clone());
+            let now = response.ctx.input(|input| input.time);
+            (now, options.max_double_click_delay, options.max_click_dist)
+        };
+        let last = self.sheet_last_click.take();
+        self.sheet_last_click = Some((now, at));
+        let double = last.is_some_and(|(then, from)| {
+            now - then <= delay && from.distance(at) <= reach
+        });
+        if !double {
+            return false;
+        }
         match self.detail_at(pane, response.rect, size, at) {
             Some((frame, _)) => self.enter_detail(frame),
             None => self.leave_detail(),
