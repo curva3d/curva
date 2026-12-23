@@ -37,7 +37,8 @@ pub(super) fn architecture(pen: &Pen<'_>, key: &str) -> bool {
         | "roofchangeslopeangle"
         | "roofexplode"
         | "roofsubtract"
-        | "roofadd" => roof(pen),
+        | "roofadd"
+        | "roofedge" => roof(pen),
         "window" => {
             // A window in plan: the wall on each side, the frame across and the glass line.
             pen.path(&[(2.0, 8.0), (5.0, 8.0), (5.0, 14.0), (2.0, 14.0)], true);
