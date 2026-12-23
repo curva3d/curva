@@ -10,6 +10,7 @@ use eframe::egui::{self, Color32, Pos2, Stroke, epaint};
 
 mod architecture;
 mod curves;
+mod documentation;
 mod editing;
 mod files;
 pub(crate) mod houses;
@@ -318,12 +319,17 @@ pub fn has(name: &str) -> bool {
 /// The drawing is measured first and moved so its ink is centred in `rect`, whatever part of the
 /// box the icon was drawn in.
 pub fn paint(painter: &egui::Painter, rect: egui::Rect, name: &str) -> bool {
+    paint_in(painter, rect, name, theme::current().text)
+}
+
+/// [`paint`] in `ink`, as on the filled button of the tool in use.
+pub fn paint_in(painter: &egui::Painter, rect: egui::Rect, name: &str, ink: Color32) -> bool {
     let shift = ink_shift(rect, name);
     draw(
         &Pen {
             painter: Some(painter),
             rect,
-            ink: theme::current().text,
+            ink,
             seen: None,
             shift,
         },
@@ -395,6 +401,7 @@ fn draw(pen: &Pen<'_>, name: &str) -> bool {
         measuring::measuring_2,
         files::files,
         architecture::architecture,
+        documentation::documentation,
         views::views_1,
         views::views_2,
     ];
@@ -421,9 +428,13 @@ mod tests {
 
     #[test]
     fn every_command_has_an_icon() {
-        for def in &curva_commands::commands::COMMANDS {
-            assert!(super::has(def.name), "{} has no icon", def.name);
-        }
+        // Every command without an icon, in one failure, so the list is complete.
+        let missing: Vec<&str> = curva_commands::commands::COMMANDS
+            .iter()
+            .map(|def| def.name)
+            .filter(|name| !super::has(name))
+            .collect();
+        assert!(missing.is_empty(), "commands with no icon: {missing:?}");
     }
 
     /// The owner's rule: every icon's ink sits in the middle of its button, across and down

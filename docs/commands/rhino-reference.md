@@ -291,6 +291,8 @@ Rhino's steps in order, Rhino's options, which of them Curva has, and its status
 | ExtendSrf | Edge; distance | `Line` `Smooth` | `Smooth` `Line` | done |
 | Untrim | Trim edge | `KeepTrimObjects` `All` | none | partly |
 | Section | Objects; section line | none | none | done |
+| SectionLine | Two points for the line; Enter; then the side to look towards, the depth and the reference | none | `Undo`; Two points, Enter, the viewing side by a click, depth (10 m at first, remembered), reference (the next free S number, or typed); a line on the Sections layer with two arrows; the cut drawings come with the plan and section views | partly |
+| SectionDraw | Select a section line | none | `Undo`; Cut outlines of the solids the line cuts, between its two ends, and the visible edges beyond the cut up to the depth, on Sections::Drawing (one undo step; each drawn line remembers its section line); not yet: materials per layer, the redraw when the model changes | partly |
 | Contour | Objects; base point; direction; distance | `GroupObjectsByContourPlane` | `GroupObjectsByContourPlane` | done |
 | Intersect | Objects | none | none | done |
 | IntersectTwoSets | Select objects for the first set, then the second; intersections among each set's own objects are left out (#846). Measured in Rhino 8 for curves (13 December 2026): a crossing between the sets gives one point, on the Default layer, and sets that do not touch give nothing. Solids and surfaces were not measured. Prompt wording to confirm on screen | `OutputLayer` (Current, FirstSet, SecondSet) `IP` `SubCrv` | none | partly |

@@ -15,6 +15,7 @@ crc32fast = "1.5"
 # Compressed buffers in .3dm files are zlib streams; zlib-rs is pure Rust.
 flate2 = { version = "1.1", default-features = false, features = ["zlib-rs"] }
 curva-document = { path = "../curva-document" }
+serde_json = { version = "1", features = ["float_roundtrip"] }
 curva-kernel = { path = "../curva-kernel" }
 curva-mesh = { path = "../curva-mesh" }
 
