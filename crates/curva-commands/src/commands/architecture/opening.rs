@@ -27,7 +27,8 @@ const SILL: &str = "Sill";
 const FROM_CURVES: &str = "FromCurves";
 
 /// The default opening size, in millimetres.
-const TYPE_SIZE: [f64; 3] = [900.0, 2100.0, 0.0];
+/// The size an opening starts with, in millimetres (width, height, sill), as tried in VisualARQ 3.2.
+const TYPE_SIZE: [f64; 3] = [900.0, 1000.0, 0.0];
 
 /// The recipe.
 #[derive(Default)]
