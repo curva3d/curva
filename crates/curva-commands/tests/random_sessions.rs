@@ -4,7 +4,7 @@
 //! A failing session is shortened to the fewest steps that still fail, and reported.
 
 use curva_commands::Processor;
-use curva_document::Document;
+use curva_document::{Document, Shape};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::Path;
 use std::time::{Duration, Instant};
@@ -29,6 +29,22 @@ const COMMANDS: &[&str] = &[
     "Show",
     "Orient",
     "Text",
+    "Wall",
+    "WallRectangle",
+    "WallFromCurves",
+    "WallSetPath",
+    "Door",
+    "Window",
+    "Slab",
+    "Levels",
+    "Layout",
+    "CopyLayout",
+    "Detail",
+    "Block",
+    "Insert",
+    "Flip",
+    "Hatch",
+    "Dim",
     "Undo",
     "Redo",
 ];
@@ -47,6 +63,8 @@ enum Action {
     /// Undoes or redoes one step, as Ctrl+Z or Ctrl+Y.
     Undo,
     Redo,
+    /// Saves the model as a `.3dm` file and opens that file again.
+    Export3dm,
 }
 
 /// A small generator with a fixed seed.
@@ -87,6 +105,7 @@ fn random_session(rng: &mut Rng, steps: usize) -> Vec<Action> {
             14 => Action::Cancel,
             15 => Action::Undo,
             16 => Action::Redo,
+            17 => Action::Export3dm,
             _ => Action::Input(format!("{},{}", rng.coordinate(), rng.coordinate())),
         };
         actions.push(action);
@@ -111,7 +130,11 @@ fn replay(actions: &[Action], scratch: &Path) -> Result<(), Failure> {
         let started = Instant::now();
         let outcome = catch_unwind(AssertUnwindSafe(|| {
             apply(&mut doc, &mut processor, action);
-            check_round_trip(&doc, scratch)
+            check_round_trip(&doc, scratch)?;
+            match action {
+                Action::Export3dm => check_3dm(&doc, &scratch.with_extension("3dm")),
+                _ => Ok(()),
+            }
         }));
         let reason = match outcome {
             Err(panic) => format!("panic: {}", panic_text(&panic)),
@@ -141,7 +164,17 @@ fn apply(doc: &mut Document, processor: &mut Processor, action: &Action) {
         Action::Redo => {
             doc.redo();
         }
+        // Checked in `replay`, after the step.
+        Action::Export3dm => {}
     }
+}
+
+/// The model must save as `.3dm` and open again. Not equal: `.3dm` keeps geometry, not Curva's
+/// own data, so only the file's writing and reading are checked.
+fn check_3dm(doc: &Document, path: &Path) -> Result<(), String> {
+    curva_3dm::format::write_file(doc, None, path).map_err(|e| format!(".3dm save failed: {e}"))?;
+    curva_3dm::format::open_file(path).map_err(|e| format!(".3dm reopen failed: {e}"))?;
+    Ok(())
 }
 
 /// The model must save, read back, and read back equal to what it was.
@@ -149,10 +182,80 @@ fn check_round_trip(doc: &Document, scratch: &Path) -> Result<(), String> {
     doc.write_copy(scratch)
         .map_err(|e| format!("save failed: {e}"))?;
     let opened = Document::open(scratch).map_err(|e| format!("reopen failed: {e}"))?;
-    if opened.state().objects != doc.state().objects {
-        return Err("reopened model differs from the model".to_owned());
+    // The whole state: objects, layers, blocks, layouts and units. Named field by field, so a
+    // difference says where it is.
+    let (a, b) = (opened.state(), doc.state());
+    // An OPO object's `built` is the id of its built copy, which is made again on open with a new
+    // id. The copy itself is compared through the object's values and inputs, not by its id.
+    let (x, y) = (without_built(&a.objects), without_built(&b.objects));
+    let differs = [
+        ("objects", x != y),
+        ("next_id", a.next_id != b.next_id),
+        ("layers", a.layers != b.layers),
+        ("current_layer", a.current_layer != b.current_layer),
+        ("next_layer", a.next_layer != b.next_layer),
+        ("unit", a.unit != b.unit),
+        ("group_names", a.group_names != b.group_names),
+        ("blocks", a.blocks != b.blocks),
+        ("next_block", a.next_block != b.next_block),
+        ("block_edit", a.block_edit != b.block_edit),
+        ("length_display", a.length_display != b.length_display),
+        ("layouts", a.layouts != b.layouts),
+        ("next_layout", a.next_layout != b.next_layout),
+        ("layout_folders", a.layout_folders != b.layout_folders),
+        ("clipping_planes", a.clipping_planes != b.clipping_planes),
+        (
+            "annotation_styles",
+            a.annotation_styles != b.annotation_styles,
+        ),
+        (
+            "current_annotation_style",
+            a.current_annotation_style != b.current_annotation_style,
+        ),
+        ("hatch_patterns", a.hatch_patterns != b.hatch_patterns),
+        ("document_text", a.document_text != b.document_text),
+        ("notes", a.notes != b.notes),
+    ];
+    if let Some((field, _)) = differs.iter().find(|(_, d)| *d) {
+        let detail = x
+            .iter()
+            .zip(&y)
+            .find(|(p, q)| p != q)
+            .map(|(x, y)| {
+                let (a, b) = (format!("{x:?}"), format!("{y:?}"));
+                let at = a
+                    .bytes()
+                    .zip(b.bytes())
+                    .position(|(p, q)| p != q)
+                    .unwrap_or(0);
+                let from = at.saturating_sub(60);
+                format!(
+                    "\n  first difference at byte {at}:\n  reopened: ...{}\n  model:    ...{}",
+                    &a[from..(at + 60).min(a.len())],
+                    &b[from..(at + 60).min(b.len())]
+                )
+            })
+            .unwrap_or_default();
+        return Err(format!("reopened model differs in {field}{detail}"));
     }
     Ok(())
+}
+
+/// The objects with each OPO object's built-copy id cleared, for comparing a model with a copy
+/// of itself read back from a file.
+fn without_built(
+    objects: &[std::sync::Arc<curva_document::Object>],
+) -> Vec<curva_document::Object> {
+    objects
+        .iter()
+        .map(|object| {
+            let mut object = (**object).clone();
+            if let Shape::Opo(opo) = &mut object.shape {
+                opo.built = None;
+            }
+            object
+        })
+        .collect()
 }
 
 fn panic_text(panic: &Box<dyn std::any::Any + Send>) -> String {
@@ -177,12 +280,13 @@ fn shortest(actions: Vec<Action>, scratch: &Path) -> (Vec<Action>, Failure) {
         i -= 1;
         let mut trial = actions.clone();
         trial.remove(i);
-        if let Err(next) = replay(&trial, scratch) {
-            if next.reason.split(':').next() == failure.reason.split(':').next() {
-                actions = trial;
-                failure = next;
-                i = i.min(actions.len());
-            }
+        if let Some(next) = replay(&trial, scratch)
+            .err()
+            .filter(|next| next.reason.split(':').next() == failure.reason.split(':').next())
+        {
+            actions = trial;
+            failure = next;
+            i = i.min(actions.len());
         }
     }
     (actions, failure)
@@ -196,7 +300,6 @@ fn run_seeds(seeds: std::ops::Range<u64>, steps: usize) {
     for seed in seeds {
         let mut rng = Rng(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1);
         let actions = random_session(&mut rng, steps);
-        eprintln!("seed {seed}: {steps} steps");
         if replay(&actions, &scratch).is_err() {
             let (short, failure) = shortest(actions, &scratch);
             failures.push(format!(
@@ -220,9 +323,14 @@ fn random_sessions_keep_the_model_intact() {
     run_seeds(1..6, 120);
 }
 
-/// The long run to repeat before a release: `cargo test -- --ignored`.
+/// The long run to repeat before a release: `CURVA_RANDOM_LONG=1 cargo test --release -p
+/// curva-commands --test random_sessions -- --nocapture` (about 8 minutes). Without the variable
+/// it only says that it was skipped, so the normal suite stays quick.
 #[test]
-#[ignore]
 fn random_sessions_long_run() {
+    if std::env::var_os("CURVA_RANDOM_LONG").is_none() {
+        eprintln!("skipped: set CURVA_RANDOM_LONG=1 for 200 seeds x 1,500 steps");
+        return;
+    }
     run_seeds(1..201, 1_500);
 }
