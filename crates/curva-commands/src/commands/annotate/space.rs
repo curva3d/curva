@@ -581,6 +581,31 @@ mod tests {
     }
 
     #[test]
+    fn a_room_point_dragged_into_another_room_moves_the_space_and_outside_it_is_refused() {
+        let mut doc = Document::default();
+        box_of_walls(&mut doc);
+        run(&mut doc, &["wall", "3000,0", "3000,4000", ""]);
+        run(&mut doc, &["Space", "Point", "1500,2000", ""]);
+        let label = room_labels(&doc)[0];
+        let min_x = |doc: &Document| {
+            outline_of(doc, label)
+                .iter()
+                .fold(f64::MAX, |m, p| m.min(p[0]))
+        };
+        assert!(min_x(&doc) < 3000.0);
+        doc.points_on(&[label]);
+        assert_eq!(
+            doc.move_room_points(&[(label, 1)], |_| [4500.0, 2000.0, 0.0]),
+            1
+        );
+        assert!(min_x(&doc) > 3000.0, "{}", min_x(&doc));
+        assert_eq!(
+            doc.move_room_points(&[(label, 1)], |_| [9000.0, 2000.0, 0.0]),
+            0
+        );
+    }
+
+    #[test]
     fn a_plain_text_moves_by_its_grip_as_one_undo_step() {
         use curva_document::annotation::{Annotation, Text, TextAlign};
         let mut doc = Document::default();

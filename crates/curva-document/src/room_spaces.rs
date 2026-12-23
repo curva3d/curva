@@ -47,6 +47,12 @@ struct RoomSpace {
     level: Option<u64>,
 }
 
+/// The room point a room label keeps, as grip 1 of the label; none for other objects.
+#[must_use]
+pub fn room_point_of(object: &crate::Object) -> Option<Point> {
+    object.user_text.get(ROOM_KEY).and_then(|t| point_of(t))
+}
+
 /// The stored text of a point.
 #[must_use]
 pub fn point_text(p: Point) -> String {
@@ -185,6 +191,55 @@ impl Document {
         self.refresh_history();
         self.record_change(before);
         true
+    }
+
+    /// Moves the room points picked on room labels (grip 1 of a label) through `change`. A room
+    /// point moved into a closed room on its level moves the space there: its outline follows the
+    /// room, and it stops being hand-made. A point in no closed room is refused quietly, and the
+    /// space stays where it was. Returns how many room points moved.
+    pub fn move_room_points(
+        &mut self,
+        grips: &[(u64, usize)],
+        change: impl Fn(Point) -> Point,
+    ) -> usize {
+        let mut moved = 0;
+        for &(label, index) in grips {
+            if index != 1 {
+                continue;
+            }
+            let Some(object) = self.state.objects.iter().find(|o| o.id == label) else {
+                continue;
+            };
+            let Some(from) = room_point_of(object) else {
+                continue;
+            };
+            let level = object
+                .user_text
+                .get(ROOM_LEVEL_KEY)
+                .and_then(|t| level_of(t))
+                .flatten();
+            let to = change(from);
+            let walls = level_walls(self, level);
+            if !matches!(room_at(&walls, &[], to), Some(Room::Closed { .. })) {
+                continue;
+            }
+            let index = self
+                .state
+                .objects
+                .iter()
+                .position(|o| o.id == label)
+                .unwrap_or(0);
+            let object = Arc::make_mut(&mut self.state.objects[index]);
+            object.user_text.insert(ROOM_KEY.to_owned(), point_text(to));
+            object.user_text.remove(ROOM_MANUAL_KEY);
+            object.user_text.remove(ROOM_STAMP_KEY);
+            self.room_signatures.remove(&label);
+            moved += 1;
+        }
+        if moved > 0 {
+            self.refresh_history();
+        }
+        moved
     }
 
     /// Scales the points of the room spaces with the model, when its unit changes with scaling.

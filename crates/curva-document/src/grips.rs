@@ -64,6 +64,7 @@ impl Document {
             .flat_map(|o| {
                 points_of(&o.shape)
                     .into_iter()
+                    .chain(crate::room_spaces::room_point_of(o))
                     .enumerate()
                     .map(move |(index, at)| ((o.id, index), at))
             })
@@ -154,7 +155,9 @@ impl Document {
                     id,
                     crate::Shape::SubD(subd.with_cage_points_moved(&moved(subd.cage().vertices()))),
                 )),
-                crate::Shape::Annotation(crate::annotation::Annotation::Text(text)) => {
+                crate::Shape::Annotation(crate::annotation::Annotation::Text(text))
+                    if indices.contains(&0) =>
+                {
                     let mut label = text.clone();
                     label.origin = change(text.origin);
                     made.push((

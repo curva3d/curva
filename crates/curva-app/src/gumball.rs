@@ -412,6 +412,8 @@ impl Curva {
                     for (id, shape) in made {
                         self.doc.replace_shape(id, shape);
                     }
+                    let grips = self.doc.grip_selection();
+                    self.doc.move_room_points(&grips, |p| change.moved_point(p));
                     self.doc.refresh_history();
                     self.doc.record_change(before);
                 }
