@@ -1,4 +1,4 @@
-# Rhino reference for Curva's commands
+﻿# Rhino reference for Curva's commands
 
 The reference every command is checked against (spec `docs/specs/command-framework.md` §5): for each command,
 Rhino's steps in order, Rhino's options, which of them Curva has, and its status.
@@ -59,7 +59,7 @@ Rhino's steps in order, Rhino's options, which of them Curva has, and its status
 | Mirror | Select objects; start of mirror plane; end of mirror plane (`3Point`: three points of the plane) | `3Point` `Copy` `XAxis` `YAxis` `ZAxis` `Object` | `3Point` `Copy` `XAxis` `YAxis` `ZAxis` | partly |
 | Array | Select objects; numbers in X, Y, Z; unit cell corners; height or Enter for the width | `Mode` `Number` `XNumber` `YNumber` `ZNumber` `Preview` `Spacing` `XSpacing` `YSpacing` `ZSpacing` | `Mode` | partly |
 | ArrayPolar | Select objects; centre; number of items; angle to fill (on Rhino's Array page) | `Axis` `UseLastAxis` `Preview` `StepAngle` `Rotate` `ZOffset` | `StepAngle` `Rotate` `ZOffset` | partly |
-| ArrayCrv | Select objects; path curve; number of items or spacing | `Basepoint` `Items` `Distance` `Orientation` | none | partly |
+| ArrayCrv | Select objects; path curve; number of items or spacing | `Basepoint` `Distance` `Roadlike` `NoRotation` (Orientation: Freeform, Roadlike, No rotation) | none | partly (not confirmed in Rhino: Basepoint, spacing and Roadlike rules follow the plain meaning; without a Basepoint the copies start from the path's start, not the bounding box centre) |
 | Orient | Select objects; two reference points; two target points | `Copy` `Scale` | `Copy` `Scale` (No, 1D or 3D; Copy repeats until Enter) | partly |
 | Orient3Pt | Select objects; three reference points; three target points | `Copy` `Scale` | `Copy` `Scale` (on or off; Copy repeats until Enter) | partly |
 | SetPt | Select objects; X, Y, Z to set (a dialog in Rhino); pick a location | `Copy` (dialog: Set X, Set Y, Set Z, World or CPlane) | `SetX` `SetY` `SetZ` `Copy` (Copy repeats until Enter) | partly |
@@ -72,7 +72,7 @@ Rhino's steps in order, Rhino's options, which of them Curva has, and its status
 | Join | Select objects one by one; Enter | `Undo` | none | partly |
 | Explode | Select objects | none | none | done |
 | Split | Objects to split; cutting objects; Enter | `Point` `Isocurve` `Shrink` | none | partly |
-| Trim | Cutting objects; parts to trim away (Shift extends) | `ExtendCuttingLines` `ApparentIntersections` `Line` | none | partly |
+| Trim | Cutting objects; parts to trim away (Shift extends) | `ExtendCuttingLines` `ApparentIntersections` `Line` | `ExtendCuttingLines` | partly (`ExtendCuttingLines` follows the plain meaning, not yet confirmed in Rhino; `ApparentIntersections` and `Line` not built) |
 | Delete | Select objects | none | none | partly |
 | InsertKnot | Select a curve or surface; pick knot locations (on Rhino's InsertControlPoint page) | `Automatic` `Midpoints` `Symmetrical` `Undo` `Direction` `Toggle` | none | partly |
 | RemoveKnot | Select a curve or surface; click knots; Enter (on Rhino's InsertControlPoint page) | `Direction` `Toggle` `Undo` | none | partly |
@@ -95,16 +95,16 @@ Rhino's steps in order, Rhino's options, which of them Curva has, and its status
 | ExtrudeCrv | Select curves; distance, typed or by two points | `Direction` `BothSides` `Solid` `DeleteInput` `ToBoundary` `SplitAtTangents` `SetBasePoint` | `Solid` `BothSides` `DeleteInput` | partly |
 | PlanarSrf | Select planar curves in one plane | none | none | done |
 | Revolve | Select curves; axis start; axis end (Enter: construction plane Z); angles | `DeleteInput` `FullCircle` `AskForStartAngle` `Deformable` `PointCount` `SplitAtTangents` | `DeleteInput` `FullCircle` `AskForStartAngle` | partly |
-| Loft | Select curves in order; adjust seams; Enter; loft options | `Point` `Style` `Closed` `MatchStartTangent` `MatchEndTangent` `SplitAtTangents` `AlignCurves` `Rebuild` `Refit` | none | partly |
-| Sweep1 | Rail; cross sections in order; sweep options | `ChainEdges` `Point` `FrameStyle` `Closed` `GlobalShapeBlending` `UntrimmedMiters` `RefitRail` `AlignCrossSections` | `GlobalShapeBlending` | partly |
-| Pipe | Select a curve; start radius; end radius; more radii; Enter | `ChainEdges` `Multiple` `Diameter` `Thick` `Cap` `FitRail` `ShapeBlending` `WallThickness` | `Cap` `Thick` `Diameter` | partly |
-| OffsetSrf | Select a surface or solid; distance | `Distance` `Corner` `ThroughPoint` `FlipAll` `Solid` `Loose` `Tolerance` `BothSides` `DeleteInput` | `Solid` `DeleteInput` | partly |
+| Loft | Select curves in order; adjust seams; Enter; loft options | `Point` `Style` `Closed` `MatchStartTangent` `MatchEndTangent` `SplitAtTangents` `AlignCurves` `Rebuild` `Refit` | `Closed` | partly |
+| Sweep1 | Rail; cross sections in order; sweep options | `ChainEdges` `Point` `FrameStyle` `Closed` `GlobalShapeBlending` `UntrimmedMiters` `RefitRail` `AlignCrossSections` | `Closed` `GlobalShapeBlending` | partly |
+| Pipe | Select a curve; start radius; end radius; more radii; Enter | `ChainEdges` `Multiple` `Diameter` `Thick` `Cap` `FitRail` `ShapeBlending` `WallThickness` | `Cap` `Thick` `Diameter` `ChainEdges` | partly (`ChainEdges` follows the smooth chain of each picked curve among the document's curves, as the plain meaning; not confirmed in Rhino) |
+| OffsetSrf | Select a surface or solid; distance | `Distance` `Corner` `ThroughPoint` `FlipAll` `Solid` `Loose` `Tolerance` `BothSides` `DeleteInput` | `Solid` `DeleteInput` `FlipAll` `BothSides` (unconfirmed against Rhino) | partly (`Corner` not built: solidcore's sheet offset has no corner choice) |
 | Box | First corner of base; other corner or length; height, Enter uses the width | `Diagonal` `Cube` `3Point` `EdgeMidpoint` `Vertical` `Center` `BothSides` | `Center` `Diagonal` `Cube` `3Point` `Vertical` `BothSides` | partly |
 | BooleanUnion | Select objects; Enter | `DeleteInput` `MergeCoplanarFaces` | `DeleteInput` | partly |
 | BooleanDifference | Objects to subtract from; Enter; objects to subtract with; Enter | `DeleteInput` `DeleteCutters` | `DeleteInput` `DeleteCutters` | done |
 | BooleanIntersection | First set; Enter; second set; Enter | `DeleteInput` | `DeleteInput` | done |
-| FilletEdge | Select edges; edit radius handles; Enter | `ShowRadius` `NextRadius` `ChainEdges` `FaceEdges` `PreviousEdgeSelection` `TrimAndJoin` `RailType` `AddHandle` `RemoveHandle` `SetAll` `LinkHandles` | none | partly |
-| ChamferEdge | Select edges; edit distance handles; Enter | `ShowChamferDistance` `NextChamferDistance` `ChainEdges` `FaceEdges` `PreviousEdgeSelection` `TrimAndJoin` `RailType` `AddHandle` `RemoveHandle` `SetAll` `LinkHandles` | none | partly |
+| FilletEdge | Select edges; edit radius handles; Enter | `ShowRadius` `NextRadius` `ChainEdges` `FaceEdges` `PreviousEdgeSelection` `TrimAndJoin` `RailType` `AddHandle` `RemoveHandle` `SetAll` `LinkHandles` | `ChainEdges` | partly (`ChainEdges` follows the plain meaning, not yet confirmed in Rhino: edges whose tangents carry on at a joint are chained when made, not as they are clicked) |
+| ChamferEdge | Select edges; edit distance handles; Enter | `ShowChamferDistance` `NextChamferDistance` `ChainEdges` `FaceEdges` `PreviousEdgeSelection` `TrimAndJoin` `RailType` `AddHandle` `RemoveHandle` `SetAll` `LinkHandles` | `ChainEdges` | partly (`ChainEdges` follows the plain meaning, not yet confirmed in Rhino: edges whose tangents carry on at a joint are chained when made, not as they are clicked) |
 | Shell | Select faces to remove; Enter (on Rhino's OffsetSrf page) | `Thickness` `DeleteInput` `EditThickness` | `DeleteInput` | partly |
 
 ## Selecting
@@ -196,7 +196,7 @@ Rhino's steps in order, Rhino's options, which of them Curva has, and its status
 | Save | File name | `Version` `SaveSmall` `GeometryOnly` `SaveTextures` `SavePlugInData` `Browse` | none | partly |
 | SaveAs | Asks for a file name; saves there and keeps saving there | none | none | partly |
 | Import | Choose a file (.3dm, .curva, .dxf or .dwg); its contents join the model, layers merged by name | none | none | partly |
-| Export | Choose a file and its type; the model is written in that format | none | none; `.3dm`, `.dxf` and `.dwg` (curves, points, text, hatches, blocks, dimensions, leaders, layers and layouts with their details as viewports), and `.svg` for drawings: the open layout as it prints, or every layout (one file each, named after them) from the model; `.ifc` (IFC 4.3) for the whole model's walls, doors and windows, with what is left out listed | partly |
+| Export | Choose a file and its type; the model is written in that format | none | Version (`.dwg` only): AutoCAD 2000, 2004, 2007, 2010, 2013 or 2018, remembered for the session; Enter keeps it, and 2000 at first | none; `.3dm`, `.dxf` and `.dwg` (curves, points, text, hatches, blocks, dimensions, leaders, layers and layouts with their details as viewports), and `.svg` for drawings: the open layout as it prints, or every layout (one file each, named after them) from the model; `.ifc` (IFC 4.3) for the whole model's walls, doors and windows, with what is left out listed | partly |
 | ExportSelected | Select objects; choose a file; they are written as .3dm, .dxf or .dwg | none | none | partly |
 
 ## Added for Rhino parity (after 0.3.0)
@@ -428,6 +428,7 @@ options; its settings are in the Properties panel, listed here as its options.
 |---|---|---|---|---|
 | Leader | The arrow's point; the next points; Enter ends; the text in a dialog | `Style` `Height` `Mask` `Frame` `Font` `TextAlignment` (Left, Center, Right, Auto) `VerticalAlignment` `Bold` `Italic` `Underline` `TextField` `Arrowhead` `ArrowSize` `CurveType` (None, Polyline, Spline) `TextOrientation` (Horizontal, Aligned) `Landing` | `Landing` as a command option and in Properties; the text typed at the command line (`\n` for a new line), with fields; the current annotation style; Auto alignment; polyline only | partly |
 | Dot | The text; the location. Always in front, the same size on screen, its colour from the layer or object; double-click to edit | `Font` `Height` `DisplayText` `SecondaryText` | `Height` (points on screen); text typed at the command line (`\n` for a new line); text, secondary text and height in Properties. Not yet: fonts, double-click to edit, showing in detail views | partly |
+| Guide | Two points for one guide, several in a run until Enter; or `Grid` (two corners, then rows and columns); or `FromCurves` (pick curves, Enter ends) | Not a Rhino 8 command: Rhino has no labelled reference line | `Label` (the next guide's label, counted on from the last guide in the model; numbers and letters); `Grid` (rows and columns, with `LabelU` for the columns' first label and `LabelV` for the rows'); `FromCurves` (each flat picked curve becomes a guide keeping its shape; the others are left out and counted); links to objects wait for the object memory spec | partly |
 | ConvertDots | Dots to convert | `DeleteInput` `Output` (Point, Text) `TextHeight` `HorizontalAlign` `VerticalAlign` | none | missing |
 
 ### Hatches

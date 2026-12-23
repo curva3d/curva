@@ -1987,6 +1987,7 @@ dependencies = [
  "curva-architecture",
  "curva-document",
  "curva-dxf",
+ "curva-kernel",
  "curva-meshfiles",
  "curva-pdf",
  "curva-skp",
@@ -4383,8 +4384,8 @@ source = "git+https://github.com/iamahsanmehmood/openskp?rev=cfb472e2636a0ff9183
 
 [[package]]
 name = "opo-engine"
-version = "0.1.0"
-source = "git+https://github.com/opo-format/opo-rs?rev=3687c7c#3687c7c0fe73d35b1b07cf406e815aebbb9094c9"
+version = "0.2.0"
+source = "git+https://github.com/opo-format/opo-rs?rev=8ce8f24#8ce8f245ccbd98a837c04644df033799ddf37f6c"
 dependencies = [
  "opo-feel",
  "opo-model",
@@ -4396,16 +4397,16 @@ dependencies = [
 
 [[package]]
 name = "opo-feel"
-version = "0.1.0"
-source = "git+https://github.com/opo-format/opo-rs?rev=3687c7c#3687c7c0fe73d35b1b07cf406e815aebbb9094c9"
+version = "0.2.0"
+source = "git+https://github.com/opo-format/opo-rs?rev=8ce8f24#8ce8f245ccbd98a837c04644df033799ddf37f6c"
 dependencies = [
  "serde_json",
 ]
 
 [[package]]
 name = "opo-ifcx"
-version = "0.1.0"
-source = "git+https://github.com/opo-format/opo-rs?rev=3687c7c#3687c7c0fe73d35b1b07cf406e815aebbb9094c9"
+version = "0.2.0"
+source = "git+https://github.com/opo-format/opo-rs?rev=8ce8f24#8ce8f245ccbd98a837c04644df033799ddf37f6c"
 dependencies = [
  "serde",
  "serde_json",
@@ -4413,8 +4414,8 @@ dependencies = [
 
 [[package]]
 name = "opo-model"
-version = "0.1.0"
-source = "git+https://github.com/opo-format/opo-rs?rev=3687c7c#3687c7c0fe73d35b1b07cf406e815aebbb9094c9"
+version = "0.2.0"
+source = "git+https://github.com/opo-format/opo-rs?rev=8ce8f24#8ce8f245ccbd98a837c04644df033799ddf37f6c"
 dependencies = [
  "serde",
  "serde_json",
@@ -4422,8 +4423,8 @@ dependencies = [
 
 [[package]]
 name = "opo-recipe"
-version = "0.1.0"
-source = "git+https://github.com/opo-format/opo-rs?rev=3687c7c#3687c7c0fe73d35b1b07cf406e815aebbb9094c9"
+version = "0.2.0"
+source = "git+https://github.com/opo-format/opo-rs?rev=8ce8f24#8ce8f245ccbd98a837c04644df033799ddf37f6c"
 dependencies = [
  "earcutr",
  "geo",

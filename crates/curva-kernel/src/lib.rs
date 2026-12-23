@@ -33,6 +33,8 @@ mod measure;
 pub use assemble::SEW_TOLERANCE;
 mod body;
 mod body_edges;
+mod chain;
+pub use chain::chain_of;
 mod boolean;
 pub use boolean::Combine;
 mod arc_reach;
