@@ -177,6 +177,12 @@ pub fn value_text(value: &Value) -> Option<String> {
     }
 }
 
+/// The id an own field's key stands for, if `key` is one (`field:<id>`).
+#[must_use]
+pub fn own_id(key: &str) -> Option<u64> {
+    key.strip_prefix(KEY_PREFIX)?.parse().ok()
+}
+
 /// The value a field shows for an object: the object's own, else its style's, else the default.
 #[must_use]
 pub fn shown(def: &FieldDef, object: Option<&Value>, style: Option<&Value>) -> Option<String> {
@@ -355,7 +361,17 @@ impl Document {
     #[must_use]
     pub fn own_field_text(&self, object: u64, name: &str) -> Option<String> {
         let def = self.own_fields().into_iter().find(|f| f.name == name)?;
-        let k = key(def.id);
+        self.own_key_text(object, &key(def.id))
+    }
+
+    /// The text of the own field whose key is `key` (`field:<id>`) for an object, as a column of a
+    /// schedule shows it: blank when the object does not have the field. `None` when `key` is not
+    /// an own field key.
+    #[must_use]
+    pub fn own_key_text(&self, object: u64, key_text: &str) -> Option<String> {
+        let id = own_id(key_text)?;
+        let def = self.own_fields().into_iter().find(|f| f.id == id)?;
+        let k = key(id);
         let opo = self
             .state()
             .objects
@@ -365,6 +381,9 @@ impl Document {
                 Shape::Opo(x) => Some(x),
                 _ => None,
             })?;
+        if !def.applies_to(&opo.opo_type) {
+            return Some(String::new());
+        }
         let style = style_of(&self.state().object_styles, opo);
         shown(
             &def,

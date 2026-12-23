@@ -187,7 +187,7 @@ impl Document {
                         sort,
                     };
                     let words = schedule::words(self, &kinds, name, list, heading, &view);
-                    let aligns: Vec<TextAlign> = schedule::chosen(name, list)
+                    let aligns: Vec<TextAlign> = schedule::columns_for(self, name, list)
                         .iter()
                         .map(|field| field.align)
                         .collect();

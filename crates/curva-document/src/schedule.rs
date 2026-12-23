@@ -6,6 +6,7 @@
 
 use crate::annotation::{Annotation, Column, TextAlign};
 use crate::opo::{BOUNDARY, OpoObject, PATH};
+use crate::own_fields::{Kind, own_id};
 use crate::quantities::{member_volume_m3, sloped_area_m2, wall_figures};
 use crate::spaces::{
     HEIGHT_KEY, LEVEL_KEY, NAME_KEY, NUMBER_KEY, OUTLINE_KEY, area, m2_text, metres, square_metres,
@@ -13,6 +14,7 @@ use crate::spaces::{
 use crate::{Document, Shape};
 use curva_kernel::{Point, font_bytes};
 use serde_json::{Map, Value};
+use std::borrow::Cow;
 use std::cmp::Ordering;
 use std::collections::HashMap;
 
@@ -197,7 +199,9 @@ pub fn opening_rows(
                 let cells = fields
                     .iter()
                     .map(|field| {
-                        opening_cell(doc, &object.name, &opo.values, level, field.key.as_ref())
+                        cell_of(doc, object.id, field, || {
+                            opening_cell(doc, &object.name, &opo.values, level, field.key.as_ref())
+                        })
                     })
                     .collect();
                 Some(Entry {
@@ -270,7 +274,11 @@ pub fn space_rows(doc: &Document, fields: &[&Field], view: &View<'_>) -> Vec<Row
             };
             let cells = fields
                 .iter()
-                .map(|field| space_cell(&space, per_unit, field.key.as_ref()))
+                .map(|field| {
+                    cell_of(doc, object.id, field, || {
+                        space_cell(&space, per_unit, field.key.as_ref())
+                    })
+                })
                 .collect();
             Some(Entry {
                 name: String::new(),
@@ -303,6 +311,35 @@ pub fn sort_rows(rows: &mut [Vec<String>], fields: &[&Field], sort: &str) {
     }
 }
 
+/// The columns a schedule shows for its list: the built-in ones it names, and the own fields it
+/// names (`field:<id>`), under their names. A key that names nothing is left out, so a column whose
+/// field was deleted disappears, and comes back on undo.
+#[must_use]
+pub fn columns_for(doc: &Document, schedule: &str, list: &str) -> Vec<Field> {
+    let defs = doc.own_fields();
+    let built = fields_of(schedule);
+    list.split(',')
+        .filter_map(|key| match own_id(key) {
+            Some(id) => defs.iter().find(|def| def.id == id).map(|def| Field {
+                key: Cow::Owned(key.to_owned()),
+                title: Cow::Owned(def.name.clone()),
+                align: match def.kind {
+                    Kind::Number | Kind::Length | Kind::Area => TextAlign::Right,
+                    _ => TextAlign::Left,
+                },
+            }),
+            None => built.iter().find(|field| field.key == key).cloned(),
+        })
+        .collect()
+}
+
+/// The cell of one column for an object: its own field's value when the column is an own field,
+/// else what the built-in column shows.
+fn cell_of(doc: &Document, object: u64, field: &Field, built: impl FnOnce() -> String) -> String {
+    doc.own_key_text(object, field.key.as_ref())
+        .unwrap_or_else(built)
+}
+
 /// The text of a schedule: its heading when `heading` is set, then its rows, with a line above each
 /// group's rows when the view groups them.
 #[must_use]
@@ -314,7 +351,8 @@ pub fn words(
     heading: bool,
     view: &View<'_>,
 ) -> String {
-    let fields = chosen(schedule, list);
+    let fields = columns_for(doc, schedule, list);
+    let refs: Vec<&Field> = fields.iter().collect();
     let mut lines = Vec::new();
     if heading {
         lines.push(
@@ -327,11 +365,11 @@ pub fn words(
     }
     let types = types_of(kinds);
     let mut rows = match schedule {
-        "spaces" => space_rows(doc, &fields, view),
-        "walls" => wall_rows(doc, &types, &fields, view),
-        "columns" | "beams" => member_rows(doc, &types, &fields, view),
-        "slabs" | "roofs" => slab_rows(doc, &types, &fields, view),
-        _ => opening_rows(doc, &types, &fields, view),
+        "spaces" => space_rows(doc, &refs, view),
+        "walls" => wall_rows(doc, &types, &refs, view),
+        "columns" | "beams" => member_rows(doc, &types, &refs, view),
+        "slabs" | "roofs" => slab_rows(doc, &types, &refs, view),
+        _ => opening_rows(doc, &types, &refs, view),
     };
     if let Some(at) = fields.iter().position(|field| field.key == view.sort) {
         rows.sort_by(|a, b| {
@@ -487,7 +525,11 @@ pub fn wall_rows(doc: &Document, types: &[String], fields: &[&Field], view: &Vie
             Shape::Opo(opo) if types.iter().any(|kind| *kind == opo.opo_type) => {
                 let cells = fields
                     .iter()
-                    .map(|field| wall_cell(doc, object.id, opo, per_unit, field.key.as_ref()))
+                    .map(|field| {
+                        cell_of(doc, object.id, field, || {
+                            wall_cell(doc, object.id, opo, per_unit, field.key.as_ref())
+                        })
+                    })
                     .collect();
                 Some(Entry {
                     name: String::new(),
@@ -547,7 +589,11 @@ pub fn member_rows(
             Shape::Opo(opo) if types.iter().any(|kind| *kind == opo.opo_type) => {
                 let cells = fields
                     .iter()
-                    .map(|field| member_cell(doc, opo, per_unit, field.key.as_ref()))
+                    .map(|field| {
+                        cell_of(doc, object.id, field, || {
+                            member_cell(doc, opo, per_unit, field.key.as_ref())
+                        })
+                    })
                     .collect();
                 Some(Entry {
                     name: String::new(),
@@ -611,7 +657,11 @@ pub fn slab_rows(doc: &Document, types: &[String], fields: &[&Field], view: &Vie
             Shape::Opo(opo) if types.iter().any(|kind| *kind == opo.opo_type) => {
                 let cells = fields
                     .iter()
-                    .map(|field| slab_cell(opo, per_unit, field.key.as_ref()))
+                    .map(|field| {
+                        cell_of(doc, object.id, field, || {
+                            slab_cell(opo, per_unit, field.key.as_ref())
+                        })
+                    })
                     .collect();
                 Some(Entry {
                     name: String::new(),
@@ -733,5 +783,84 @@ mod view_tests {
                 ("S2".to_owned(), "1".to_owned())
             ]
         );
+    }
+}
+
+#[cfg(test)]
+mod own_column_tests {
+    use super::*;
+    use crate::opo::OpoObject;
+    use crate::own_fields::{FieldDef, Kind, key};
+
+    fn field(name: &str, kind: Kind) -> FieldDef {
+        FieldDef {
+            id: 0,
+            name: name.into(),
+            category: String::new(),
+            kind,
+            objects: Vec::new(),
+            default: None,
+        }
+    }
+
+    fn table(doc: &Document, list: &str) -> String {
+        words(
+            doc,
+            "Doors=door-single-swing",
+            "doors",
+            list,
+            true,
+            &View::default(),
+        )
+    }
+
+    /// A door with a fire rating and a cost, and the two own fields as columns of its schedule.
+    fn door_with_fields() -> (Document, u64, String) {
+        let mut doc = Document::default();
+        let door = doc.add_opo(OpoObject::new("door-single-swing"));
+        let fire = doc
+            .add_own_field(field(
+                "Fire rating",
+                Kind::Choice(vec!["FD30".into(), "FD60".into()]),
+            ))
+            .unwrap();
+        let cost = doc.add_own_field(field("Cost", Kind::Number)).unwrap();
+        doc.set_object_fields(&[door], "Fire rating", Some("FD30"))
+            .unwrap();
+        doc.set_object_fields(&[door], "Cost", Some("450")).unwrap();
+        let list = format!("tag,count,{},{}", key(fire), key(cost));
+        (doc, door, list)
+    }
+
+    #[test]
+    fn a_door_schedule_shows_its_fire_rating_and_cost_under_their_names() {
+        let (doc, _, list) = door_with_fields();
+        let text = table(&doc, &list);
+        let heading = text.lines().next().unwrap_or_default();
+        assert!(
+            heading.contains("Fire rating") && heading.contains("Cost"),
+            "{text}"
+        );
+        assert!(text.contains("FD30"), "{text}");
+        assert!(text.contains("450"), "{text}");
+    }
+
+    #[test]
+    fn a_column_of_a_deleted_field_leaves_the_table_and_comes_back_on_undo() {
+        let (mut doc, _, list) = door_with_fields();
+        doc.remove_own_field("Cost").unwrap();
+        let text = table(&doc, &list);
+        assert!(!text.contains("Cost"), "{text}");
+        assert!(text.contains("Fire rating"), "{text}");
+        assert!(doc.undo());
+        assert!(table(&doc, &list).contains("Cost"));
+    }
+
+    #[test]
+    fn a_list_with_no_own_keys_reads_as_before() {
+        let (doc, _, _) = door_with_fields();
+        let columns = columns_for(&doc, "doors", "tag,count");
+        let keys: Vec<&str> = columns.iter().map(|f| f.key.as_ref()).collect();
+        assert_eq!(keys, ["tag", "count"]);
     }
 }

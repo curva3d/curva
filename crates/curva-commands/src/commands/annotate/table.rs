@@ -181,7 +181,7 @@ fn scheduled(cx: &Context<'_>, name: &str, kind: Option<(&str, &str)>, height: f
         heading,
         &schedule::View::default(),
     );
-    let aligns: Vec<TextAlign> = schedule::chosen(name, list)
+    let aligns: Vec<TextAlign> = schedule::columns_for(cx.doc, name, list)
         .iter()
         .map(|field| field.align)
         .collect();
