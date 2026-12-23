@@ -527,8 +527,16 @@ impl<R: Recipe> RecipeCommand<R> {
         for (id, shape) in made.replace {
             doc.replace_shape(id, shape);
         }
+        for (id, recipe) in made.kept_history {
+            doc.record_recipe(id, recipe);
+        }
+        let add_history = made.add_history;
         for shape in made.add {
-            added.push(doc.add_shape(shape));
+            let id = doc.add_shape(shape);
+            if let Some(recipe) = &add_history {
+                doc.record_recipe(id, recipe.clone());
+            }
+            added.push(id);
         }
         added.extend(add_derived(doc, made.derived, layers, looks));
         if let (Some((how, first, second)), [result]) = (made.live, added.as_slice()) {

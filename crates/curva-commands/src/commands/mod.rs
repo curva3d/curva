@@ -1337,6 +1337,14 @@ impl Change {
         }
     }
 
+    /// The object's record after this change, if it keeps one (a primitive does; others end).
+    fn recipe(&self, recipe: &curva_document::Recipe) -> Option<curva_document::Recipe> {
+        match self {
+            Self::Move(by) => recipe.translated(*by),
+            Self::Map(change) => recipe.mapped(change),
+        }
+    }
+
     fn curve(&self, curve: &curva_kernel::Curve) -> curva_kernel::Curve {
         match self {
             Self::Move(by) => curve.translated(*by),
@@ -1423,6 +1431,9 @@ fn changed_one_by_one(
                 history: history(object.id, change),
             });
         } else {
+            if let Some(kept) = object.recipe.as_ref().and_then(|r| change.recipe(r)) {
+                made.kept_history.push((object.id, kept));
+            }
             made.replace.push((object.id, shape));
             // A live boolean's inputs move with it, so it stays live.
             if object.live.is_some() && !cx.previewing {

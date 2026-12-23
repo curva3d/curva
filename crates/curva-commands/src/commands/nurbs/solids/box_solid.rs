@@ -179,8 +179,10 @@ impl Recipe for BoxSolid {
         };
         let body = Body::cuboid_on(start, x, y, size)
             .map_err(|e| Message::with("error.geometry", vec![e.to_string()]))?;
+        let frame = curva_document::BoxFrame::new(start, x, y, size);
         Ok(Made {
             add: vec![Shape::Body(body)],
+            add_history: Some(curva_document::Recipe::primitive_box(&frame)),
             message: Some(Message::new("done.box")),
             ..Made::default()
         })
@@ -372,5 +374,49 @@ mod tests {
             "{low:?} {high:?}"
         );
         assert!(close(high[2] - low[2], 3.0));
+    }
+}
+
+#[cfg(test)]
+mod record_tests {
+    use crate::commands::run;
+    use curva_document::{Document, Unit};
+
+    fn last_box(doc: &Document) -> u64 {
+        doc.state().objects.last().expect("a box").id
+    }
+
+    fn size_of(doc: &Document, id: u64) -> [f64; 3] {
+        let recipe = doc.recipe_of(id).expect("the box has its record");
+        let shape = recipe.remade_shape().expect("a box record makes its box");
+        let (low, high) = shape.bounds().expect("bounds");
+        std::array::from_fn(|k| high[k] - low[k])
+    }
+
+    #[test]
+    fn a_box_remembers_its_frame_and_a_move_keeps_it() {
+        let mut doc = Document::default();
+        doc.set_recording_history(true);
+        run(&mut doc, &["Box", "0,0", "1000,500", "2000"]);
+        let id = last_box(&doc);
+        assert_eq!(size_of(&doc, id), [1000.0, 500.0, 2000.0]);
+        doc.select(&[id]);
+        run(&mut doc, &["Move", "0,0", "3000,0"]);
+        let id = last_box(&doc);
+        assert_eq!(size_of(&doc, id), [1000.0, 500.0, 2000.0]);
+        let (low, _) = doc.state().objects.last().unwrap().shape.bounds().unwrap();
+        assert!(
+            (low[0] - 3000.0).abs() < 1e-6,
+            "moved to x 3000, was {low:?}"
+        );
+    }
+
+    #[test]
+    fn a_metre_model_remembers_its_box_in_metres() {
+        let mut doc = Document::default();
+        doc.set_unit(Unit::Metres, false);
+        doc.set_recording_history(true);
+        run(&mut doc, &["Box", "0,0", "1,0.5", "1"]);
+        assert_eq!(size_of(&doc, last_box(&doc)), [1.0, 0.5, 1.0]);
     }
 }

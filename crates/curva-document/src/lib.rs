@@ -26,6 +26,8 @@ mod history;
 mod identity;
 mod network;
 mod patch_record;
+mod primitive_record;
+pub use primitive_record::BoxFrame;
 mod record_surfaces;
 mod undo_budget;
 pub use grips::Grip;
@@ -509,7 +511,7 @@ impl Document {
             if ids.contains(&object.id) {
                 let object = std::sync::Arc::make_mut(object);
                 object.shape = object.shape.translated(by);
-                object.recipe = None;
+                object.recipe = object.recipe.as_ref().and_then(|r| r.translated(by));
             }
         }
     }
@@ -521,7 +523,7 @@ impl Document {
             if ids.contains(&object.id) {
                 let object = std::sync::Arc::make_mut(object);
                 object.shape = object.shape.mapped(change);
-                object.recipe = None;
+                object.recipe = object.recipe.as_ref().and_then(|r| r.mapped(change));
             }
         }
     }

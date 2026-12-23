@@ -26,6 +26,8 @@ pub const SWEEP1: &str = "sweep1";
 pub const EXTRUDE: &str = "extrude";
 /// The maker of a surface patched through a closed boundary (`PatchOptions`).
 pub const PATCH: &str = "patch";
+/// A box made from a frame and sizes (`primitive_record`); it has no inputs.
+pub const BOX: &str = "box";
 /// The maker of a surface swept along two rails through cross sections; it takes no options.
 pub const SWEEP2: &str = "sweep2";
 /// The maker of a planar surface or solid from closed curves, with the curves inside them as
@@ -231,6 +233,7 @@ impl Recipe {
                 | PLANAR
                 | NETWORK
                 | PATCH
+                | BOX
         ) && self.version <= VERSION
     }
 
@@ -268,6 +271,40 @@ impl Recipe {
         }
     }
 
+    /// The record of a box made from `frame`.
+    #[must_use]
+    pub fn primitive_box(frame: &crate::BoxFrame) -> Self {
+        Self::new(BOX, frame, Vec::new())
+    }
+
+    /// The shape a primitive record makes now (`None` for other records).
+    #[must_use]
+    pub fn remade_shape(&self) -> Option<Shape> {
+        if self.maker == BOX {
+            self.make(&[])
+        } else {
+            None
+        }
+    }
+
+    /// The record after a move: a primitive keeps it; other records end (`None`).
+    pub fn translated(&self, by: Point) -> Option<Self> {
+        if self.maker != BOX {
+            return None;
+        }
+        let frame: crate::BoxFrame = self.options_as()?;
+        Some(Self::new(BOX, &frame.translated(by), Vec::new()))
+    }
+
+    /// The record after a similarity: a primitive keeps it unless the change stretches it.
+    pub fn mapped(&self, change: &curva_kernel::Similarity) -> Option<Self> {
+        if self.maker != BOX {
+            return None;
+        }
+        let frame: crate::BoxFrame = self.options_as()?;
+        Some(Self::new(BOX, &frame.mapped(change)?, Vec::new()))
+    }
+
     /// The object made from its sources, in order, if it can be made.
     fn make(&self, inputs: &[&Shape]) -> Option<Shape> {
         if !self.is_known() {
@@ -281,6 +318,10 @@ impl Recipe {
         }
         if self.maker == PATCH {
             return self.make_patch_from(inputs);
+        }
+        if self.maker == BOX {
+            let frame: crate::BoxFrame = self.options_as()?;
+            return frame.body().map(Shape::Body);
         }
         let source = inputs.first()?;
         match self.maker.as_str() {

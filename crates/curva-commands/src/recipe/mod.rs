@@ -92,6 +92,12 @@ pub struct Made {
     pub replace: Vec<(u64, Shape)>,
     /// Objects taken away.
     pub remove: Vec<u64>,
+    /// The record of the one shape in `add`, for a primitive such as a box, so it can change its
+    /// sizes afterwards. `None` leaves the new object without memory.
+    pub add_history: Option<curva_document::Recipe>,
+    /// The records that objects changed in place keep: a primitive moved, turned or scaled
+    /// uniformly. Set again after the change; an object not listed loses its record, as before.
+    pub kept_history: Vec<(u64, curva_document::Recipe)>,
     /// New objects made from existing ones, which go on their source's layer unless
     /// `output_layer` is set.
     pub derived: Vec<Derived>,
