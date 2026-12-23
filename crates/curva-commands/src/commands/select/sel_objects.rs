@@ -120,6 +120,24 @@ impl Recipe for SelSameKind {
     }
 }
 
+/// `SelCurvaLite`: selects every Curva Lite object in the model, of every kind. Plain geometry is left
+/// out, and so are hidden, locked and block objects.
+#[derive(Default)]
+pub struct SelCurvaLite;
+
+impl Recipe for SelCurvaLite {
+    const NAME: &'static str = "SelCurvaLite";
+
+    fn steps(&self, _cx: &Context<'_>) -> Vec<StepDef> {
+        Vec::new()
+    }
+
+    fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
+        let found = selectable_where(cx.doc, |o| cx.doc.opo_object(o.id).is_some());
+        Ok(adding(cx.doc, found))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use crate::commands::run;
@@ -151,6 +169,18 @@ mod tests {
             run(&mut doc, &[command]);
             assert_eq!(doc.selection(), expected, "{command}");
         }
+        assert!(!doc.selection().contains(&line));
+    }
+
+    #[test]
+    fn select_all_curva_lite_leaves_plain_geometry_out() {
+        let mut doc = Document::default();
+        let wall = doc.add_opo(OpoObject::new(WALL_TYPE));
+        let door = doc.add_opo(OpoObject::new(DOOR_TYPE));
+        let line = doc.add(Curve::line([0.0; 3], [1.0, 0.0, 0.0]).unwrap());
+        doc.select(&[]);
+        run(&mut doc, &["selcurvalite"]);
+        assert_eq!(doc.selection(), vec![wall, door]);
         assert!(!doc.selection().contains(&line));
     }
 

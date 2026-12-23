@@ -362,6 +362,7 @@ error.bad_items = The number of items must be a whole number of at least 2.
 error.bad_spacing = The spacing must be a positive number.
 error.bad_fill = The angle to fill must be between -360 and 360, and not 0.
 done.select = Selected {0} objects.
+done.about = Curva {0}.
 prompt.hide.objects = Select objects to hide, then press Enter
 done.hide = Hid {0} objects.
 done.show = Showed {0} objects.
