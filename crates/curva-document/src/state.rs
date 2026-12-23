@@ -75,6 +75,9 @@ pub struct State {
     /// The levels (spec `levels.md`); files leave this out until there is one.
     #[serde(default, skip_serializing_if = "levels::Levels::is_unused")]
     pub levels: levels::Levels,
+    /// The model's north, in degrees clockwise from +Y, as the sun's compass counts; files leave out 0.
+    #[serde(default, skip_serializing_if = "is_no_turn")]
+    pub north_angle: f64,
 }
 
 impl State {
@@ -333,6 +336,7 @@ impl State {
             linetypes,
             opo_types,
             levels,
+            north_angle,
         } = self;
         objects.len() == other.objects.len()
             && objects
@@ -350,6 +354,7 @@ impl State {
             && *next_block == other.next_block
             && *block_edit == other.block_edit
             && *length_display == other.length_display
+            && *north_angle == other.north_angle
             && *layouts == other.layouts
             && *next_layout == other.next_layout
             && *layout_folders == other.layout_folders
@@ -421,6 +426,7 @@ impl Default for State {
     fn default() -> Self {
         Self {
             objects: Vec::new(),
+            north_angle: 0.0,
             next_id: 0,
             layers: standard_layers(),
             current_layer: 0,
@@ -470,4 +476,9 @@ mod index_tests {
         }
         assert!(doc.state().object(9999).is_none());
     }
+}
+
+/// Whether a north angle is the usual one, so files leave it out.
+fn is_no_turn(angle: &f64) -> bool {
+    *angle == 0.0
 }

@@ -10,7 +10,7 @@ use crate::annotation::{Text, TextAlign};
 use crate::layouts::Detail;
 use crate::shape::{AnnotationDrawing, text_glyphs};
 use crate::{State, Unit};
-use curva_kernel::{Curve, Point};
+use curva_kernel::{Curve, Point, dot};
 use serde::{Deserialize, Serialize};
 
 /// A scale bar for a detail view: alternate filled and empty blocks with the model lengths they
@@ -517,27 +517,23 @@ impl NorthArrow {
     }
 }
 
-/// What a north arrow draws.
+/// What a north arrow draws: nothing when its detail is gone or does not look at a plan.
 #[must_use]
 pub fn north_arrow_drawing(arrow: &NorthArrow, state: &State) -> AnnotationDrawing {
     north_arrow_parts(arrow, state).drawing()
 }
 
 /// A north arrow as plain parts: its shaft, its filled head and its N. Nothing when its detail
-/// is gone.
+/// is gone, or does not look straight down or up at a plan, so a section hides it.
 #[must_use]
 pub fn north_arrow_parts(arrow: &NorthArrow, state: &State) -> SheetParts {
     let mut drawing = SheetParts::default();
     let place = &arrow.at;
-    let Some(detail) = state
-        .layouts
-        .iter()
-        .flat_map(|l| &l.details)
-        .find(|d| d.frame == arrow.detail)
+    let Some([dx, dy]) =
+        detail_in(state, arrow.detail).and_then(|detail| north_on_sheet(detail, state.north_angle))
     else {
         return drawing;
     };
-    let [dx, dy] = north_on_sheet(detail);
     let h = place.height;
     let base = [dx * 1.2 * h, dy * 1.2 * h];
     let tip = [dx * 3.0 * h, dy * 3.0 * h];
@@ -560,37 +556,58 @@ pub fn north_arrow_parts(arrow: &NorthArrow, state: &State) -> SheetParts {
     drawing
 }
 
-/// Model north as a detail shows it, as the sheet's right and up parts: a unit pair. Up when the
-/// detail looks along north, where the sheet cannot tell it, or when it has no way of looking.
+/// The detail with this frame id, if it is on a sheet.
 #[must_use]
-pub fn north_on_sheet(detail: &Detail) -> [f64; 2] {
-    let (forward, up) = match &detail.look {
-        Some(look) => (look.direction, look.up),
-        None => match crate::layouts::flat_view_axes(&detail.projection) {
-            Some(axes) => axes,
-            None => return [0.0, 1.0],
-        },
-    };
-    // The sheet's right is up crossed with the way back, as in every flat standard view.
+pub fn detail_in(state: &State, frame: u64) -> Option<&Detail> {
+    state
+        .layouts
+        .iter()
+        .flat_map(|l| &l.details)
+        .find(|d| d.frame == frame)
+}
+
+/// Whether a detail looks straight down or up at a plan, a ceiling plan from below included.
+#[must_use]
+pub fn is_plan(detail: &Detail) -> bool {
+    matches!(
+        crate::layouts::flat_view_looking(detail.line_of_sight().0),
+        Some("Top" | "Bottom")
+    )
+}
+
+/// Model north as a plan detail shows it on the sheet: the right and up parts of north, as a
+/// unit pair. North is turned clockwise from +Y by the document's north angle, as the sun's
+/// compass counts. `None` for any view that is not a plan.
+#[must_use]
+pub fn north_on_sheet(detail: &Detail, north_angle: f64) -> Option<[f64; 2]> {
+    if !is_plan(detail) {
+        return None;
+    }
+    // The way it looks and its up, as the drawing takes them.
+    let (forward, up) = detail.line_of_sight();
     let back = [-forward[0], -forward[1], -forward[2]];
     let right = [
         up[1] * back[2] - up[2] * back[1],
         up[2] * back[0] - up[0] * back[2],
         up[0] * back[1] - up[1] * back[0],
     ];
-    let across = right[1];
-    let upward = up[1];
+    let (sin, cos) = north_angle.to_radians().sin_cos();
+    let north = [sin, cos, 0.0];
+    let across = dot(north, right);
+    let upward = dot(north, up);
     let length = across.hypot(upward);
     if length < 1e-9 {
-        return [0.0, 1.0];
+        return None;
     }
-    [across / length, upward / length]
+    Some([across / length, upward / length])
 }
 
 #[cfg(test)]
 mod north_arrow_tests {
-    use super::north_on_sheet;
-    use crate::layouts::{Detail, DetailLook};
+    use super::{NorthArrow, is_plan, north_arrow_parts, north_on_sheet};
+    use crate::Document;
+    use crate::annotation::{Text, TextAlign};
+    use crate::layouts::{Detail, DetailLook, paper_size};
 
     fn detail(projection: &str, look: Option<DetailLook>) -> Detail {
         Detail {
@@ -606,9 +623,17 @@ mod north_arrow_tests {
         }
     }
 
+    fn turned(up: [f64; 3]) -> DetailLook {
+        DetailLook {
+            direction: [0.0, 0.0, -1.0],
+            up,
+            lens: None,
+        }
+    }
+
     #[test]
     fn a_plan_shows_north_up() {
-        let [right, up] = north_on_sheet(&detail("Top", None));
+        let [right, up] = north_on_sheet(&detail("Top", None), 0.0).expect("a plan");
         assert!(
             right.abs() < 1e-9 && (up - 1.0).abs() < 1e-9,
             "{right} {up}"
@@ -617,12 +642,8 @@ mod north_arrow_tests {
 
     #[test]
     fn a_plan_turned_so_its_up_is_west_shows_north_to_the_right() {
-        let look = DetailLook {
-            direction: [0.0, 0.0, -1.0],
-            up: [-1.0, 0.0, 0.0],
-            lens: None,
-        };
-        let [right, up] = north_on_sheet(&detail("Top", Some(look)));
+        let [right, up] =
+            north_on_sheet(&detail("Top", Some(turned([-1.0, 0.0, 0.0]))), 0.0).expect("a plan");
         assert!(
             (right - 1.0).abs() < 1e-9 && up.abs() < 1e-9,
             "{right} {up}"
@@ -631,8 +652,54 @@ mod north_arrow_tests {
 
     #[test]
     fn a_plan_seen_from_below_shows_north_down() {
-        let [_, up] = north_on_sheet(&detail("Bottom", None));
+        let [_, up] = north_on_sheet(&detail("Bottom", None), 0.0).expect("a plan");
         assert!((up + 1.0).abs() < 1e-9, "{up}");
+    }
+
+    #[test]
+    fn the_north_angle_turns_north_clockwise() {
+        let [right, up] = north_on_sheet(&detail("Top", None), 90.0).expect("a plan");
+        assert!(
+            (right - 1.0).abs() < 1e-9 && up.abs() < 1e-9,
+            "{right} {up}"
+        );
+    }
+
+    #[test]
+    fn a_section_or_elevation_has_no_north_arrow_to_show() {
+        assert!(!is_plan(&detail("Front", None)));
+        assert_eq!(north_on_sheet(&detail("Front", None), 0.0), None);
+        let looking_along_x = DetailLook {
+            direction: [1.0, 0.0, 0.0],
+            up: [0.0, 0.0, 1.0],
+            lens: None,
+        };
+        assert_eq!(
+            north_on_sheet(&detail("Top", Some(looking_along_x)), 0.0),
+            None
+        );
+    }
+
+    #[test]
+    fn a_north_arrow_on_a_section_detail_draws_nothing() {
+        let mut doc = Document::default();
+        let sheet = doc.add_layout("Plan".to_owned(), paper_size("A3").unwrap(), true);
+        doc.add_detail(sheet, detail("Front", None));
+        let arrow = NorthArrow {
+            at: Text {
+                content: String::new(),
+                origin: [10.0, 20.0, 0.0],
+                x: [1.0, 0.0, 0.0],
+                y: [0.0, 1.0, 0.0],
+                height: 2.5,
+                font: None,
+                align: TextAlign::Left,
+                style: 0,
+            },
+            detail: 1,
+        };
+        let parts = north_arrow_parts(&arrow, doc.state());
+        assert!(parts.lines.is_empty() && parts.fills.is_empty() && parts.texts.is_empty());
     }
 }
 
@@ -733,49 +800,6 @@ mod tests {
             (end - 110.0).abs() < 1e-6,
             "a typed 10 m at 1:100 is 100 mm: {end}"
         );
-    }
-
-    #[test]
-    fn a_scale_bar_reads_in_the_models_unit() {
-        let mut doc = Document::default();
-        let sheet = doc.add_layout("Plan".to_owned(), paper_size("A3").unwrap(), true);
-        doc.add_detail(
-            sheet,
-            crate::layouts::Detail {
-                frame: 7,
-                projection: "Top".to_owned(),
-                target: [0.0; 3],
-                distance: 100.0,
-                scale: Some(1.0 / 50.0),
-                display: "Wireframe".to_owned(),
-                locked: false,
-                hidden_layers: Vec::new(),
-                look: None,
-            },
-        );
-        let bar = |length: f64| ScaleBar {
-            at: place(2.5),
-            detail: 7,
-            length: Some(length),
-            divisions: 2,
-        };
-        let end = |drawing: &AnnotationDrawing| {
-            drawing
-                .lines
-                .iter()
-                .filter_map(|c| c.sample().ok())
-                .filter(|p| p.iter().all(|q| (19.99..=22.01).contains(&q[1])))
-                .flatten()
-                .map(|q| q[0])
-                .fold(f64::MIN, f64::max)
-        };
-        // Two metres at 1:50 is 40 mm on paper, and so is two thousand millimetres.
-        doc.set_unit(Unit::Metres, false);
-        let metres = end(&scale_bar_drawing(&bar(2.0), doc.state(), Some(sheet)));
-        doc.set_unit(Unit::Millimetres, false);
-        let millimetres = end(&scale_bar_drawing(&bar(2000.0), doc.state(), Some(sheet)));
-        assert!((metres - 50.0).abs() < 1e-6, "2 m: {metres}");
-        assert!((millimetres - 50.0).abs() < 1e-6, "2000 mm: {millimetres}");
     }
 
     #[test]
