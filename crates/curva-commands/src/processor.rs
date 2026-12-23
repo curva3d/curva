@@ -706,6 +706,18 @@ impl Processor {
         self.say(message);
     }
 
+    /// A model just opened shows whole in every viewport, rather than wherever the views were
+    /// looking in the model before it; then each viewport the file saved a view for shows that
+    /// view, as Rhino does (#479).
+    fn show_opened(&mut self, doc: &mut Document) {
+        if doc.take_just_opened() {
+            self.view_requests.push_back(ViewRequest::ZoomExtents);
+            if doc.has_opened_views() {
+                self.view_requests.push_back(ViewRequest::OpenedViews);
+            }
+        }
+    }
+
     /// What the command does with its next `step`.
     fn take_step(&mut self, doc: &mut Document, step: Step) {
         let Some(active) = self.active.as_mut() else {
@@ -755,15 +767,7 @@ impl Processor {
                     self.say(&message);
                 }
                 self.history.end();
-                // A model just opened shows whole in every viewport, rather than wherever the
-                // views were looking in the model before it; then each viewport the file saved a
-                // view for shows that view, as Rhino does (#479).
-                if doc.take_just_opened() {
-                    self.view_requests.push_back(ViewRequest::ZoomExtents);
-                    if doc.has_opened_views() {
-                        self.view_requests.push_back(ViewRequest::OpenedViews);
-                    }
-                }
+                self.show_opened(doc);
                 // Solids the file was read with quickly are healed in the background (#476).
                 self.start_repairs(doc);
             }
