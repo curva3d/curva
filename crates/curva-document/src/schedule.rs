@@ -478,28 +478,8 @@ pub fn columns(words: &str, aligns: &[TextAlign], font: Option<&str>, height: f6
 }
 
 #[cfg(test)]
-mod tests {
-    use super::{OPENING_DEFAULT, chosen, types_of};
-
-    #[test]
-    fn the_default_openings_columns_are_in_the_list_and_keep_their_order() {
-        let fields = chosen("doors", OPENING_DEFAULT);
-        let keys: Vec<&str> = fields.iter().map(|field| field.key.as_ref()).collect();
-        assert_eq!(keys, ["tag", "width", "height", "count"]);
-    }
-
-    #[test]
-    fn a_column_the_schedule_does_not_offer_is_left_out() {
-        let fields = chosen("doors", "tag,volume,count");
-        let keys: Vec<&str> = fields.iter().map(|field| field.key.as_ref()).collect();
-        assert_eq!(keys, ["tag", "count"]);
-    }
-
-    #[test]
-    fn the_types_of_a_kind_are_read_from_its_pairs() {
-        assert_eq!(types_of("Doors=door-single-swing"), ["door-single-swing"]);
-    }
-}
+#[path = "schedule_tests/tests.rs"]
+mod tests;
 
 /// The length of a member's or wall's path in metres: the sum of its segments.
 fn path_length_m(opo: &OpoObject, per_unit: f64) -> Option<f64> {
@@ -734,262 +714,20 @@ pub fn slab_rows(doc: &Document, types: &[String], fields: &[&Field], view: &Vie
 }
 
 #[cfg(test)]
-mod sort_tests {
-    use super::{Field, compare_cells, sort_rows};
-    use crate::annotation::TextAlign;
-    use std::borrow::Cow;
-
-    static AREA: Field = Field {
-        key: Cow::Borrowed("area"),
-        title: Cow::Borrowed("Area (m2)"),
-        align: TextAlign::Right,
-    };
-
-    #[test]
-    fn numbers_compare_by_their_value_not_their_text() {
-        assert_eq!(compare_cells("9", "10"), std::cmp::Ordering::Less);
-        assert_eq!(compare_cells("abc", "abd"), std::cmp::Ordering::Less);
-    }
-
-    #[test]
-    fn rows_sort_by_the_chosen_column_and_keep_equal_rows_in_order() {
-        let mut rows = vec![
-            vec!["12.00".to_owned(), "a".to_owned()],
-            vec!["4.00".to_owned(), "b".to_owned()],
-            vec!["12.00".to_owned(), "c".to_owned()],
-        ];
-        sort_rows(
-            &mut rows,
-            &[
-                &AREA,
-                &Field {
-                    key: Cow::Borrowed("name"),
-                    title: Cow::Borrowed("Name"),
-                    align: TextAlign::Left,
-                },
-            ],
-            "area",
-        );
-        let order: Vec<&str> = rows.iter().map(|row| row[1].as_str()).collect();
-        assert_eq!(order, ["b", "a", "c"]);
-    }
-}
+#[path = "schedule_tests/sort_tests.rs"]
+mod sort_tests;
 
 #[cfg(test)]
-mod view_tests {
-    use super::{Entry, View, chosen, joined};
-
-    fn entry(level: &str, style: &str) -> Entry {
-        Entry {
-            name: String::new(),
-            level: level.to_owned(),
-            style: style.to_owned(),
-            cells: vec![style.to_owned(), "1".to_owned()],
-        }
-    }
-
-    #[test]
-    fn a_level_filter_lists_only_that_level_and_joins_rows_of_one_style() {
-        let fields = chosen("doors", "style,count");
-        let entries = vec![
-            entry("L1", "S1"),
-            entry("L1", "S1"),
-            entry("L2", "S1"),
-            entry("L1", "S2"),
-        ];
-        let rows = joined(
-            &fields,
-            entries,
-            &View {
-                level: "L1",
-                group: "",
-                sort: "",
-            },
-        );
-        let cells: Vec<Vec<String>> = rows.into_iter().map(|(_, cells)| cells).collect();
-        assert_eq!(
-            cells,
-            vec![
-                vec!["S1".to_owned(), "2".to_owned()],
-                vec!["S2".to_owned(), "1".to_owned()],
-            ]
-        );
-    }
-
-    #[test]
-    fn grouping_by_style_keeps_two_styles_apart_even_when_the_shown_columns_match() {
-        let fields = chosen("doors", "count");
-        let entries = vec![entry("L1", "S1"), entry("L1", "S2"), entry("L1", "S1")];
-        let rows = joined(
-            &fields,
-            entries,
-            &View {
-                level: "",
-                group: "style",
-                sort: "",
-            },
-        );
-        let groups: Vec<(String, String)> = rows
-            .into_iter()
-            .map(|(group, cells)| (group, cells[0].clone()))
-            .collect();
-        assert_eq!(
-            groups,
-            vec![
-                ("S1".to_owned(), "2".to_owned()),
-                ("S2".to_owned(), "1".to_owned())
-            ]
-        );
-    }
-}
+#[path = "schedule_tests/view_tests.rs"]
+mod view_tests;
 
 #[cfg(test)]
-mod own_column_tests {
-    use super::*;
-    use crate::opo::OpoObject;
-    use crate::own_fields::{FieldDef, Kind, key};
-
-    fn field(name: &str, kind: Kind) -> FieldDef {
-        FieldDef {
-            id: 0,
-            name: name.into(),
-            category: String::new(),
-            kind,
-            objects: Vec::new(),
-            default: None,
-        }
-    }
-
-    fn table(doc: &Document, list: &str) -> String {
-        words(
-            doc,
-            "Doors=door-single-swing",
-            "doors",
-            list,
-            true,
-            &View::default(),
-        )
-    }
-
-    /// A door with a fire rating and a cost, and the two own fields as columns of its schedule.
-    fn door_with_fields() -> (Document, u64, String) {
-        let mut doc = Document::default();
-        let door = doc.add_opo(OpoObject::new("door-single-swing"));
-        let fire = doc
-            .add_own_field(field(
-                "Fire rating",
-                Kind::Choice(vec!["FD30".into(), "FD60".into()]),
-            ))
-            .unwrap();
-        let cost = doc.add_own_field(field("Cost", Kind::Number)).unwrap();
-        doc.set_object_fields(&[door], "Fire rating", Some("FD30"))
-            .unwrap();
-        doc.set_object_fields(&[door], "Cost", Some("450")).unwrap();
-        let list = format!("tag,count,{},{}", key(fire), key(cost));
-        (doc, door, list)
-    }
-
-    #[test]
-    fn a_door_schedule_shows_its_fire_rating_and_cost_under_their_names() {
-        let (doc, _, list) = door_with_fields();
-        let text = table(&doc, &list);
-        let heading = text.lines().next().unwrap_or_default();
-        assert!(
-            heading.contains("Fire rating") && heading.contains("Cost"),
-            "{text}"
-        );
-        assert!(text.contains("FD30"), "{text}");
-        assert!(text.contains("450"), "{text}");
-    }
-
-    #[test]
-    fn a_column_of_a_deleted_field_leaves_the_table_and_comes_back_on_undo() {
-        let (mut doc, _, list) = door_with_fields();
-        doc.remove_own_field("Cost").unwrap();
-        let text = table(&doc, &list);
-        assert!(!text.contains("Cost"), "{text}");
-        assert!(text.contains("Fire rating"), "{text}");
-        assert!(doc.undo());
-        assert!(table(&doc, &list).contains("Cost"));
-    }
-
-    #[test]
-    fn a_list_with_no_own_keys_reads_as_before() {
-        let (doc, _, _) = door_with_fields();
-        let columns = columns_for(&doc, "doors", "tag,count");
-        let keys: Vec<&str> = columns.iter().map(|f| f.key.as_ref()).collect();
-        assert_eq!(keys, ["tag", "count"]);
-    }
-}
+#[path = "schedule_tests/own_column_tests.rs"]
+mod own_column_tests;
 
 #[cfg(test)]
-mod own_totals_tests {
-    use super::*;
-    use crate::opo::OpoObject;
-    use crate::own_fields::{FieldDef, Kind, key};
-
-    fn number(name: &str) -> FieldDef {
-        FieldDef {
-            id: 0,
-            name: name.into(),
-            category: String::new(),
-            kind: Kind::Number,
-            objects: Vec::new(),
-            default: None,
-        }
-    }
-
-    /// Two doors, costing 450 and 300, with their Cost as a column; returns the document and the
-    /// Cost column's key.
-    fn two_doors() -> (Document, String) {
-        let mut doc = Document::default();
-        let a = doc.add_opo(OpoObject::new("door-single-swing"));
-        let b = doc.add_opo(OpoObject::new("door-single-swing"));
-        let cost = doc.add_own_field(number("Cost")).unwrap();
-        doc.set_object_fields(&[a], "Cost", Some("450")).unwrap();
-        doc.set_object_fields(&[b], "Cost", Some("300")).unwrap();
-        (doc, key(cost))
-    }
-
-    fn table(doc: &Document, list: &str, sort: &str) -> String {
-        words(
-            doc,
-            "Doors=door-single-swing",
-            "doors",
-            list,
-            true,
-            &View {
-                level: "",
-                group: "",
-                sort,
-            },
-        )
-    }
-
-    #[test]
-    fn a_number_column_has_a_total_line_under_the_rows() {
-        let (doc, cost) = two_doors();
-        let text = table(&doc, &format!("tag,{cost}"), "");
-        let last = text.lines().last().unwrap_or_default();
-        assert!(last.starts_with("Total"), "{text}");
-        assert!(last.contains("750"), "{text}");
-    }
-
-    #[test]
-    fn rows_sort_by_an_own_number_column() {
-        let (doc, cost) = two_doors();
-        let text = table(&doc, &format!("tag,{cost}"), &cost);
-        let body: Vec<&str> = text.lines().skip(1).collect();
-        assert!(body[0].contains("300") && body[1].contains("450"), "{text}");
-    }
-
-    #[test]
-    fn no_total_line_without_a_summed_column() {
-        let (doc, _) = two_doors();
-        let text = table(&doc, "tag,count", "");
-        assert!(!text.lines().any(|l| l.starts_with("Total")), "{text}");
-    }
-}
+#[path = "schedule_tests/own_totals_tests.rs"]
+mod own_totals_tests;
 
 /// Whether a schedule's text ends with a totals line: it does when a shown column is an own number,
 /// length or area, the columns the totals line sums. The CSV export leaves that last line out.
@@ -1009,30 +747,5 @@ fn summed(defs: &[FieldDef], key: &str) -> bool {
 }
 
 #[cfg(test)]
-mod has_totals_tests {
-    use super::*;
-    use crate::opo::OpoObject;
-    use crate::own_fields::{FieldDef, Kind, key};
-
-    fn field(name: &str, kind: Kind) -> FieldDef {
-        FieldDef {
-            id: 0,
-            name: name.into(),
-            category: String::new(),
-            kind,
-            objects: Vec::new(),
-            default: None,
-        }
-    }
-
-    #[test]
-    fn a_schedule_with_a_number_column_has_a_totals_line_and_one_without_does_not() {
-        let mut doc = Document::default();
-        doc.add_opo(OpoObject::new("door-single-swing"));
-        let cost = doc.add_own_field(field("Cost", Kind::Number)).unwrap();
-        let note = doc.add_own_field(field("Note", Kind::Text)).unwrap();
-        assert!(has_totals(&doc, "doors", &format!("tag,{}", key(cost))));
-        assert!(!has_totals(&doc, "doors", &format!("tag,{}", key(note))));
-        assert!(!has_totals(&doc, "doors", "tag,count"));
-    }
-}
+#[path = "schedule_tests/has_totals_tests.rs"]
+mod has_totals_tests;
