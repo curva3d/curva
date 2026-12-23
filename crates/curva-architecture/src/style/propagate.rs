@@ -23,7 +23,7 @@ pub(super) fn style_kind(opo_type: &str) -> Option<&'static str> {
 
 /// The layers as the wall and slab values hold them: thickness in metres, OPO's function, the core
 /// flag, and the material when there is one.
-fn layers_json(layers: &[ObjectLayer]) -> Value {
+pub(super) fn layers_json(layers: &[ObjectLayer]) -> Value {
     Value::Array(
         layers
             .iter()

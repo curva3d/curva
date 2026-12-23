@@ -41,7 +41,7 @@ mod assign;
 mod fit_tests;
 mod propagate;
 mod records;
-pub use assign::{give_style, new_style_from_object, shared_kind, style_names};
+pub use assign::{give_style, layers_of_style, new_style_from_object, shared_kind, style_names};
 pub use propagate::{change_style, refresh_members};
 #[cfg(test)]
 mod values_tests;

@@ -39,3 +39,11 @@ It covers the kinds main has: walls and slabs (layers), doors and windows (sizes
 ## Known limit: typed values that equal the style's
 
 An object stores its numbers and layers as plain values, with no mark of whether a person typed them or the style gave them. So a change to a style decides whether an object's value "still holds what the style gave" by comparing numbers. A width someone typed that happens to equal the style's old width will follow the style when the style changes, and a person would see that as the style overriding their value. Fixing it needs the object to record which values are typed (a field such as `typed` or a per-value flag). That is not in this branch.
+
+## Order of the three branches
+
+1. `check/styles-refresh`: the style store, the style module, propagation from a style change to its objects.
+2. `check/styles-assign`, on top: giving objects their styles (Properties Style row, the wall command's Style option, and one shared undo step).
+3. `check/styles-own-fields`, on top of the second: a value counts as typed only when someone typed it, so the known limit above goes away.
+
+The wall command's Style option chooses one of the model's wall styles and gives the walls its layers. Slabs, doors and windows take a style only through the Properties row for now.

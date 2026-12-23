@@ -2,7 +2,7 @@
 //! A new style can be made from one object's own numbers (a door or window) or layers (a wall or
 //! slab), and the object takes it.
 
-use super::propagate::{refresh_of, style_kind};
+use super::propagate::{layers_json, refresh_of, style_kind};
 use crate::convert::MM;
 use curva_document::opo::{OpoObject, StyleRef};
 use curva_document::{Document, ObjectLayer, ObjectSize, ObjectStyle};
@@ -133,6 +133,17 @@ fn style_from(kind: &str, name: &str, object: &OpoObject) -> Option<ObjectStyle>
         values: BTreeMap::new(),
     });
     Some(style)
+}
+
+/// The layers value a wall or slab takes from its style `name` of `kind`. `None` when there is no
+/// such style, or it holds no layers.
+#[must_use]
+pub fn layers_of_style(doc: &Document, kind: &str, name: &str) -> Option<serde_json::Value> {
+    let record = doc
+        .object_styles()
+        .iter()
+        .find(|s| s.kind == kind && s.name == name)?;
+    (!record.layers.is_empty()).then(|| layers_json(&record.layers))
 }
 
 #[cfg(test)]

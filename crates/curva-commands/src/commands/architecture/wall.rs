@@ -10,11 +10,12 @@
 use crate::Message;
 use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef, point_run, run_points};
 use curva_architecture::levels::values_on_level;
+use curva_architecture::style::{layers_of_style, style_names};
 use curva_architecture::wall_types::{DEFAULT_NAME, wall_type_values, wall_types};
 use curva_architecture::walls::{Alignment, Detail, Run, WALL_TYPE, WallSettings, build_runs};
 use curva_document::Shape;
 use curva_document::levels::OnLevel;
-use curva_document::opo::{OpoObject, PATH};
+use curva_document::opo::{OpoObject, PATH, StyleRef};
 use curva_kernel::Point;
 
 const CLOSE: &str = "Close";
@@ -25,6 +26,9 @@ pub(super) const FLIP: &str = "Flip";
 pub(super) const OFFSET: &str = "Offset";
 pub(super) const BASE_OFFSET: &str = "BaseOffset";
 pub(super) const TYPE: &str = "Type";
+pub(super) const STYLE: &str = "Style";
+/// The Style choice that gives the walls no style.
+const NO_STYLE: &str = "None";
 pub(super) const TO_ABOVE: &str = "ToLevelAbove";
 
 /// The names of the wall types the Type option offers, the default first.
@@ -128,13 +132,17 @@ impl Recipe for Wall {
         OptionDef::signed_distance(OFFSET, 0.0),
         OptionDef::signed_distance(BASE_OFFSET, 0.0),
         OptionDef::name(TYPE, DEFAULT_NAME),
+        OptionDef::name(STYLE, NO_STYLE),
         OptionDef::toggle(TO_ABOVE, true),
         OptionDef::toggle(CHAIN, true),
         OptionDef::finish(CLOSE),
         OptionDef::undo(),
     ];
 
-    fn choices(&self, _cx: &Context<'_>, option: &str) -> Option<Vec<String>> {
+    fn choices(&self, cx: &Context<'_>, option: &str) -> Option<Vec<String>> {
+        if option == STYLE {
+            return Some(style_choices(cx));
+        }
         if option == TYPE {
             return Some(type_names());
         }
@@ -202,6 +210,9 @@ fn with_type(cx: &Context<'_>, flip: bool, unit: f64, runs: Vec<Vec<Point>>) -> 
         flip,
     };
     values.extend(settings.values());
+    if let Some(layers) = layers_of_style(cx.doc, "wall", &cx.name(STYLE)) {
+        values.insert("layers".into(), layers);
+    }
     values.insert(
         "base_offset".into(),
         (cx.number(BASE_OFFSET) * unit / 1000.0).into(),
@@ -209,6 +220,32 @@ fn with_type(cx: &Context<'_>, flip: bool, unit: f64, runs: Vec<Vec<Point>>) -> 
     runs.into_iter()
         .map(|run| (run, settings, values.clone()))
         .collect()
+}
+
+/// The Style choices: no style, then the model's wall styles.
+fn style_choices(cx: &Context<'_>) -> Vec<String> {
+    std::iter::once(NO_STYLE.to_owned())
+        .chain(style_names(cx.doc, "wall"))
+        .collect()
+}
+
+/// The model's wall style the command's Style option names, if the model has one of that name.
+fn chosen_style(cx: &Context<'_>) -> Option<StyleRef> {
+    let name = cx.name(STYLE);
+    style_names(cx.doc, "wall")
+        .contains(&name)
+        .then_some(StyleRef { name, size: None })
+}
+
+/// Links a wall to the chosen style; other objects pass unchanged.
+fn with_style(shape: Shape, style: &Option<StyleRef>) -> Shape {
+    match shape {
+        Shape::Opo(mut wall) => {
+            wall.style.clone_from(style);
+            Shape::Opo(wall)
+        }
+        other => other,
+    }
 }
 
 /// `offered`, with `ToLevelAbove` too when there is a level above the current one to reach.
@@ -292,8 +329,12 @@ pub(super) fn walls_made(cx: &Context<'_>, runs: Vec<Vec<Point>>) -> Result<Made
     let message = Some(Message::with(key, vec![pieces.to_string()]));
     let failed = |e: &dyn std::fmt::Display| Message::with("error.geometry", vec![e.to_string()]);
     let typed = with_type(cx, flip, unit, runs);
+    let style = chosen_style(cx);
     if !cx.previewing {
-        let add = wall_objects(typed, flip, unit, on_level);
+        let add = wall_objects(typed, flip, unit, on_level)
+            .into_iter()
+            .map(|shape| with_style(shape, &style))
+            .collect();
         return Ok(Made {
             add,
             message,
@@ -686,5 +727,44 @@ mod tests {
             "wall_centre",
             "a typed alignment wins"
         );
+    }
+
+    /// A model with one wall style, `Cavity`, of one 200 mm layer.
+    fn cavity_style(doc: &mut Document) {
+        let layer = curva_document::ObjectLayer {
+            id: 1,
+            thickness: 0.2,
+            function: "structure".into(),
+            core: true,
+            material: None,
+        };
+        let style = curva_document::ObjectStyle {
+            kind: "wall".into(),
+            name: "Cavity".into(),
+            sizes: Vec::new(),
+            layers: vec![layer],
+            next_layer_id: 2,
+            values: std::collections::BTreeMap::new(),
+            extra: std::collections::BTreeMap::new(),
+        };
+        assert!(doc.add_object_style(style));
+    }
+
+    #[test]
+    fn a_chosen_wall_style_gives_the_walls_its_layers_and_links_them() {
+        let mut doc = Document::default();
+        cavity_style(&mut doc);
+        run(&mut doc, &["wall", "style", "Cavity", "0,0", "5000,0", ""]);
+        let wall = wall_object(&doc);
+        assert_eq!(wall.style.as_ref().map(|s| s.name.as_str()), Some("Cavity"));
+        assert_eq!(wall.values["layers"][0]["thickness"].as_f64(), Some(0.2));
+    }
+
+    #[test]
+    fn without_a_chosen_style_the_wall_has_none() {
+        let mut doc = Document::default();
+        cavity_style(&mut doc);
+        run(&mut doc, &["wall", "0,0", "5000,0", ""]);
+        assert!(wall_object(&doc).style.is_none());
     }
 }
