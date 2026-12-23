@@ -22,7 +22,7 @@ mod window;
 
 pub use slab::Slab;
 pub use solid::solids_view;
-pub use stair::Stair;
+pub use stair::{Stair, StairPart};
 pub use storeys::Storey;
 use storeys::spatial_tree;
 pub use window::Window;

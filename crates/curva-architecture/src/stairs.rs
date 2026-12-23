@@ -313,17 +313,38 @@ pub fn solids(
     values: &Values,
     unit: f64,
 ) -> Result<Vec<Body>, WallError> {
+    Ok(parts(opo_type, path, values, unit)?
+        .into_iter()
+        .map(|(_, body)| body)
+        .collect())
+}
+
+/// The solids of a stair with the names OPO gives their parts (`Flights`, `Treads`, `Landing`,
+/// `Railing`…), in the model's frame and unit, as [`solids`].
+///
+/// # Errors
+///
+/// As [`solids`].
+pub fn parts(
+    opo_type: &str,
+    path: &[Point],
+    values: &Values,
+    unit: f64,
+) -> Result<Vec<(Option<String>, Body)>, WallError> {
     let evaluated = evaluate(opo_type, path, values, unit)?;
     let (origin, angle) = frame_of(opo_type, path, values, unit)?;
     let to_model = model_map(origin, angle, unit);
     let mut report = Report::default();
-    let mut solids = Vec::new();
+    let mut parts = Vec::new();
     for part in evaluated.model(Detail::Medium.lod()).map_err(failed)? {
         if let Some(body) = convert::body(&part.body, &mut report).map_err(failed)? {
-            solids.push(body.transformed(to_model).map_err(failed)?);
+            parts.push((
+                part.part.clone(),
+                body.transformed(to_model).map_err(failed)?,
+            ));
         }
     }
-    Ok(solids)
+    Ok(parts)
 }
 
 /// The map from OPO's stair frame, in millimetres, to the model's frame, in its unit. Rows are the
