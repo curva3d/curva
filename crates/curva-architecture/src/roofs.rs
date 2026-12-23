@@ -307,6 +307,7 @@ fn rebuild(id: u64, object: &OpoObject, unit: f64) -> Result<Rebuilt, WallError>
         .map_while(|n| object.inputs.get(&slabs::hole(n)).cloned())
         .collect();
     let built = object.values.clone();
+    let (eaves, _) = roof_overhang::overhung(corners, &object.values, unit)?;
     let shapes = solids(corners, &holes, &built, unit)?
         .into_iter()
         .map(Shape::Body)
@@ -317,8 +318,32 @@ fn rebuild(id: u64, object: &OpoObject, unit: f64) -> Result<Rebuilt, WallError>
         shapes: Some(shapes),
         placement: Some(PLACED_AS_IS),
         opo_type: None,
-        plan: None,
+        plan: Some(plan_lines(&eaves, &holes)),
     })
+}
+
+/// A roof's plan lines: its eaves (its outline, with any overhang) and its holes, each side a line
+/// between two corners, category `roof`. An L-shaped roof keeps its inner corner, which a convex
+/// hull would lose. Its ridges, hips and valleys are not drawn yet.
+fn plan_lines(eaves: &[Point], holes: &[Vec<Point>]) -> curva_document::plan::PlanData {
+    let curves = std::iter::once(eaves)
+        .chain(holes.iter().map(Vec::as_slice))
+        .flat_map(|ring| {
+            let n = ring.len();
+            (0..n).filter_map(move |i| curva_kernel::Curve::line(ring[i], ring[(i + 1) % n]).ok())
+        })
+        .map(|curve| curva_document::plan::PlanCurve {
+            curve,
+            role: curva_document::plan::PlanRole::Projected,
+            category: "roof".to_owned(),
+            level: curva_document::plan::Level::Medium,
+            hatch: None,
+        })
+        .collect();
+    curva_document::plan::PlanData {
+        curves,
+        ..curva_document::plan::PlanData::default()
+    }
 }
 
 #[cfg(test)]
@@ -772,4 +797,20 @@ mod edge_rule_tests {
 
 #[cfg(test)]
 #[path = "roofs_volume_tests.rs"]
-mod roofs_volume_tests;
+
+    #[test]
+    fn an_l_shaped_roof_is_drawn_with_its_inner_corner_in_plan() {
+        // An L of 4 m by 4 m with a 2 m notch: six sides, perimeter 16 m. A convex hull of its
+        // corners would be four sides, so six lines show the inner corner at (2, 2).
+        let l = plan(&[[0.0, 0.0], [4.0, 0.0], [4.0, 2.0], [2.0, 2.0], [2.0, 4.0], [0.0, 4.0]]);
+        let data = plan_lines(&l, &[]);
+        assert_eq!(data.curves.len(), 6, "six sides");
+        let perimeter: f64 = data
+            .curves
+            .iter()
+            .map(|line| line.curve.length().expect("a length"))
+            .sum();
+        assert!((perimeter - 16.0).abs() < 1e-6, "{perimeter}");
+        assert!(data.curves.iter().all(|line| line.category == "roof"));
+    }
+}
