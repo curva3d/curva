@@ -26,7 +26,8 @@ const DEFAULT_NAME: &str = "Space";
 const DEFAULT_PATTERN: &str = "Hatch1";
 /// The `Pattern` answer that fills no hatch. An empty answer keeps the default instead.
 const NO_PATTERN: &str = "None";
-const DEFAULT_HEIGHT: f64 = 2800.0;
+/// The height a space starts at without a level above its own: 3 m, in millimetres.
+const DEFAULT_HEIGHT: f64 = 3000.0;
 /// The `Way` answers: the drawn outline, a point in a room, or every closed room of the level.
 const OUTLINE: &str = "Outline";
 const POINT: &str = "Point";
@@ -104,7 +105,7 @@ impl Recipe for Space {
         let look = Look {
             name: cx.name(NAME_OPTION),
             pattern: cx.name(PATTERN_OPTION),
-            height: cx.number(HEIGHT_OPTION),
+            height: space_height(cx),
             level_name: level.map(|l| l.name.clone()).unwrap_or_default(),
             level: level.map(|l| l.id),
             text_height: usual_height(cx.doc),
@@ -130,6 +131,22 @@ impl Recipe for Space {
             _ => drawn_outlines(cx)?,
         };
         Ok(spaces(cx, &look, &found))
+    }
+}
+
+/// The height of a space: the one typed, else the height of its level, which is the distance up to
+/// the level above, else 3 m. A top level, or no level, has no height of its own, so it is 3 m.
+fn space_height(cx: &Context<'_>) -> f64 {
+    if cx.typed(HEIGHT_OPTION) {
+        return cx.number(HEIGHT_OPTION);
+    }
+    let state = cx.doc.state();
+    let levels = &state.levels;
+    match levels.current() {
+        Some(level) => levels.above(level.id).map_or(DEFAULT_HEIGHT, |above| {
+            (above.elevation - level.elevation) * state.unit.millimetres()
+        }),
+        None => DEFAULT_HEIGHT,
     }
 }
 
@@ -232,7 +249,7 @@ mod tests {
     use crate::commands::run;
     use curva_document::annotation::Annotation;
     use curva_document::room_spaces::{ROOM_KEY, ROOM_OPEN_KEY};
-    use curva_document::spaces::OUTLINE_KEY;
+    use curva_document::spaces::{HEIGHT_KEY, OUTLINE_KEY};
     use curva_document::{Document, Shape};
     use curva_kernel::Curve;
 
@@ -417,6 +434,24 @@ mod tests {
             .iter()
             .fold(f64::MIN, |m, p| m.max(p[0]));
         assert!(after > before + 500.0, "{before} {after}");
+    }
+
+    #[test]
+    fn a_space_starts_at_the_height_of_its_level_and_three_metres_without_a_level_above() {
+        let mut doc = Document::default();
+        let ground = doc.add_level("Ground", 0.0).unwrap();
+        doc.add_level("First", 3500.0);
+        doc.set_current_level(ground);
+        let kitchen = room(&mut doc);
+        doc.select(&[kitchen]);
+        run(&mut doc, &["Space"]);
+        let label = doc
+            .state()
+            .objects
+            .iter()
+            .find(|o| o.user_text.contains_key(OUTLINE_KEY))
+            .unwrap();
+        assert_eq!(label.user_text[HEIGHT_KEY], "3500");
     }
 
     #[test]
