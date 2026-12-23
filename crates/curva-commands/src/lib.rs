@@ -569,6 +569,12 @@ pub trait Command {
         None
     }
 
+    /// Whether the last answer was refused because the point cannot be used there, so the history
+    /// says so. False by default.
+    fn took_refusal(&mut self) -> bool {
+        false
+    }
+
     /// The objects the preview changes in place, which the viewport hides meanwhile. None by
     /// default.
     fn preview_replaces(&self, _doc: &Document, _live: &Live) -> Vec<u64> {

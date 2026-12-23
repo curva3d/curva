@@ -146,6 +146,7 @@ error.dwg_not_dwg = This file isn't a DWG that Curva can read.
 error.dwg_incomplete = This file is empty or incomplete. Try a fresh copy.
 error.dwg_unreadable = This DWG could not be read. Try a fresh copy.
 error.work_failed = The work stopped before it finished.
+error.pick_refused = That point can't be used here.
 error.model_changed = The model changed while this was working, so the result was dropped. Run the command again.
 error.export_kind = Curva exports Rhino .3dm, AutoCAD .dxf and .dwg, STEP .stp, IFC .ifc, STL, OBJ and PLY files, and SVG drawings: {0}
 error.export_svg_selected = SVG export draws whole layouts; use Export.

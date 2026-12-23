@@ -338,4 +338,22 @@ mod tests {
         // Nothing is crossed, so nothing is trimmed: the 10 line and the 4 cutter remain.
         assert!((length_of_all(&doc) - 14.0).abs() < 1e-6);
     }
+
+    #[test]
+    fn a_point_off_the_curves_says_it_cannot_be_used() {
+        let (mut doc, mut processor, _) = start();
+        processor.click(&mut doc, [8.0, 4.0, 0.0]);
+        assert!(
+            (length_of_all(&doc) - 17.0).abs() < 1e-9,
+            "nothing is trimmed"
+        );
+        assert!(
+            processor
+                .log()
+                .iter()
+                .any(|line| line.contains("can't be used here")),
+            "the history says why: {:?}",
+            processor.log()
+        );
+    }
 }
