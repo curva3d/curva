@@ -117,6 +117,17 @@ impl Document {
         shown
     }
 
+    /// Sets the layers a saved view hides, when it is saved from a pane. Not part of undo, as saving is not.
+    pub fn set_view_layers(&mut self, id: u64, layers: Option<Vec<u64>>) -> bool {
+        match self.views.iter_mut().find(|v| v.id == id) {
+            Some(view) => {
+                view.hidden_layers = layers;
+                true
+            }
+            None => false,
+        }
+    }
+
     /// The saved views, oldest first.
     #[must_use]
     pub fn views(&self) -> &[SavedView] {
@@ -333,6 +344,21 @@ mod tests {
             vec![9, 11, 7],
             "with its view"
         );
+    }
+
+    #[test]
+    fn a_view_keeps_its_layers_until_a_pane_saves_them_to_it() {
+        let mut doc = Document::default();
+        let mut saved = view("Plan", 10.0);
+        saved.hidden_layers = Some(vec![7]);
+        doc.save_view(saved);
+        let id = doc.saved_view("Plan").unwrap().id;
+        // The pane's own toggles are its own until they are saved to the view.
+        assert_eq!(doc.view_by_id(id).unwrap().hidden_layers, Some(vec![7]));
+        assert!(doc.set_view_layers(id, Some(vec![7, 9])));
+        assert_eq!(doc.view_by_id(id).unwrap().hidden_layers, Some(vec![7, 9]));
+        assert_eq!(doc.view_by_id(id).unwrap().name, "Plan");
+        assert!(!doc.set_view_layers(999, None));
     }
 
     fn view(name: &str, distance: f64) -> SavedView {

@@ -28,6 +28,9 @@ struct Table {
     /// The detail entered: its frame, the layers hidden in it (its own and its view's), and the
     /// layers its view hides, which the detail cannot show.
     in_detail: Option<(u64, Vec<u64>, Vec<u64>)>,
+    /// The active pane shows a saved view (and no detail is entered): whether it has changed the
+    /// layers it hides since the view was saved.
+    in_view: Option<bool>,
     widest: [f32; 6],
     /// The layers the selected objects are on, softly lit.
     lit: std::collections::BTreeSet<u64>,
@@ -224,7 +227,12 @@ impl Curva {
                 )
             })
         });
-        let extra = if in_detail.is_some() {
+        let in_view = if in_detail.is_none() {
+            self.view_layers_changed()
+        } else {
+            None
+        };
+        let extra = if in_detail.is_some() || in_view.is_some() {
             DETAIL_COLUMN + gap
         } else {
             0.0
@@ -241,6 +249,7 @@ impl Curva {
             total,
             current,
             in_detail,
+            in_view,
             widest: [0.0; 6],
             lit: self.doc.layers_of_selection(),
         }
@@ -265,6 +274,9 @@ impl Curva {
                 at,
                 self.text.render(&Message::new("ui.layer.in_detail")),
             );
+        }
+        if table.in_detail.is_none() {
+            self.view_layers_menu(ui, table, header);
         }
         let mut resized = false;
         let mut finished = false;
@@ -328,6 +340,7 @@ impl Curva {
         });
         self.layer_property_cells(ui, table, rect, layer, state);
         self.layer_detail_box(ui, table, rect, layer.id);
+        self.layer_view_box(ui, table, rect, layer.id);
         fit
     }
 
@@ -496,6 +509,73 @@ impl Curva {
     }
 
     /// While a detail is entered, the box that shows or hides layer `id` in that detail only.
+    /// The saved view the active pane shows: whether the pane has changed the layers it hides
+    /// since the view was saved. `None` when the pane shows no saved view.
+    fn view_layers_changed(&self) -> Option<bool> {
+        let pane = &self.panes[self.active];
+        let saved = self.doc.saved_view(pane.named.as_deref()?)?;
+        let mut here = pane.layers_off.clone();
+        let mut kept = saved.hidden_layers.clone().unwrap_or_default();
+        here.sort_unstable();
+        kept.sort_unstable();
+        Some(here != kept)
+    }
+
+    /// The "In this view" header: a menu that saves the layers the pane hides to its view, or to
+    /// a new view. Shown while the active pane shows a saved view and no detail is entered.
+    fn view_layers_menu(&mut self, ui: &mut egui::Ui, table: &Table, header: egui::Rect) {
+        let Some(changed) = table.in_view else {
+            return;
+        };
+        let label = if changed {
+            self.text.render(&Message::new("ui.layer.in_view_changed"))
+        } else {
+            self.text.render(&Message::new("ui.layer.in_view"))
+        };
+        let save = self.text.render(&Message::new("ui.layer.save_to_view"));
+        let save_new = self.text.render(&Message::new("ui.layer.save_as_new"));
+        let mut choice = None;
+        let mut child = ui.new_child(
+            egui::UiBuilder::new()
+                .max_rect(table.detail_cell(header))
+                .layout(egui::Layout::left_to_right(egui::Align::Center)),
+        );
+        child.menu_button(label, |ui| {
+            if ui.add_enabled(changed, egui::Button::new(save)).clicked() {
+                choice = Some(false);
+                ui.close();
+            }
+            if ui.button(save_new).clicked() {
+                choice = Some(true);
+                ui.close();
+            }
+        });
+        if let Some(as_new) = choice {
+            self.save_pane_layers(as_new);
+        }
+    }
+
+    /// While the active pane shows a saved view, the box that shows or hides layer `id` in that
+    /// pane only: the view itself changes when it is saved.
+    fn layer_view_box(&mut self, ui: &mut egui::Ui, table: &Table, rect: egui::Rect, id: u64) {
+        if table.in_detail.is_some() || table.in_view.is_none() {
+            return;
+        }
+        let mut shown = !self.panes[self.active].layers_off.contains(&id);
+        let mut child = ui.new_child(
+            egui::UiBuilder::new()
+                .max_rect(table.detail_cell(rect))
+                .layout(egui::Layout::left_to_right(egui::Align::Center)),
+        );
+        if ui_kit::tick(&mut child, &mut shown).changed() {
+            let off = &mut self.panes[self.active].layers_off;
+            off.retain(|l| *l != id);
+            if !shown {
+                off.push(id);
+            }
+            self.drawn = None;
+        }
+    }
     fn layer_detail_box(&mut self, ui: &mut egui::Ui, table: &Table, rect: egui::Rect, id: u64) {
         let Some((frame, hidden, by_view)) = &table.in_detail else {
             return;
