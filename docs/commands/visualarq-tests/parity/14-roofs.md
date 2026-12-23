@@ -1,5 +1,7 @@
 # Roofs: everything VisualARQ does
 
+Curva column: main, styles, OPO, missing, partly or unsure is checked against our code. "—" means not checked yet, not that Curva lacks it.
+
 Read from VisualARQ's public help on 15 December 2026 and compared with our code and tests. Only lines that say
 "as tried" were tried by hand, in VisualARQ 3.2. Where the help gives no starting value, the line says "to try in VisualARQ".
 
