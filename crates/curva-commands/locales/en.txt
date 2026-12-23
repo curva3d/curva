@@ -2001,3 +2001,4 @@ ui.style.above_colour = Above colour
 ui.style.below = Below the cut
 prompt.wallreach.follow = Select the slabs, roofs, columns or curtain walls to reach, or press Enter to reach the level
 error.wallreach.no_wall = Pick walls: none of these is a wall.
+error.wallreach.cycle = A wall can't follow itself, or a wall that follows it: pick other objects.

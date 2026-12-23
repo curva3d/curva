@@ -124,19 +124,24 @@ pub fn rebuild(doc: &Document, stale: &[u64]) -> Vec<Rebuilt> {
     let unit = doc.state().unit.millimetres();
     let all = joins::walls(doc);
     let mut failed: Vec<(Vec<u64>, String)> = Vec::new();
-    let mut out: Vec<Rebuilt> = joins::groups(&all, &walls, &was, TOUCHING / unit)
+    let mut out: Vec<Rebuilt> = Vec::new();
+    slabs::rebuild_each(doc, &floors, unit, &mut out, &mut failed);
+    let fresh = crate::follow::fresh_bodies(&out);
+    let walled: Vec<Rebuilt> = joins::groups(&all, &walls, &was, TOUCHING / unit)
         .into_iter()
         // A group that cannot be built keeps its old copies; the user is told, once.
-        .filter_map(|group| match rebuild_group(doc, &group, unit, None, &[]) {
-            Ok(made) => Some(made),
-            Err(error) => {
-                failed.push((group, error.to_string()));
-                None
-            }
-        })
+        .filter_map(
+            |group| match rebuild_group(doc, &group, unit, None, &[], &fresh) {
+                Ok(made) => Some(made),
+                Err(error) => {
+                    failed.push((group, error.to_string()));
+                    None
+                }
+            },
+        )
         .flatten()
         .collect();
-    slabs::rebuild_each(doc, &floors, unit, &mut out, &mut failed);
+    out.extend(walled);
     report(&failed);
     // A door's copy is made once: later doors of the same key, and doors whose copy the
     // document already keeps, take that one.
@@ -225,7 +230,14 @@ pub fn door_preview(
     .next()
     .unwrap_or_else(|| vec![wall]);
     let mut shapes = Vec::new();
-    for made in rebuild_group(doc, &group, unit, Some((door, size)), &[])? {
+    for made in rebuild_group(
+        doc,
+        &group,
+        unit,
+        Some((door, size)),
+        &[],
+        &std::collections::HashMap::new(),
+    )? {
         let placed = made.object == NEW_DOOR;
         let a_wall = made.placement.is_some();
         for shape in made.shapes.into_iter().flatten() {
@@ -261,8 +273,9 @@ fn rebuild_group(
     unit: f64,
     new_door: Option<(Host, DoorSize)>,
     moved: &[(u64, Vec<Point>)],
+    fresh: &std::collections::HashMap<u64, Vec<curva_kernel::Body>>,
 ) -> Result<Vec<Rebuilt>, WallError> {
-    let (runs, doors, hosted, starts) = group_inputs(doc, walls, unit, new_door, moved)?;
+    let (runs, doors, hosted, starts) = group_inputs(doc, walls, unit, new_door, moved, fresh)?;
     let built = build_runs(&runs, &doors, Detail::Medium)?;
     let to_model = scaled(1.0 / unit, 0.0);
     let mut out = Vec::new();
@@ -470,6 +483,7 @@ fn group_inputs(
     unit: f64,
     new_door: Option<(Host, DoorSize)>,
     moved: &[(u64, Vec<Point>)],
+    fresh: &std::collections::HashMap<u64, Vec<curva_kernel::Body>>,
 ) -> Result<GroupInputs, WallError> {
     let mut runs = Vec::new();
     let mut doors = Vec::new();
@@ -516,7 +530,7 @@ fn group_inputs(
         let base = path.first().map_or(0.0, |p| p[2]);
         let levels = &doc.state().levels;
         let values = crate::levels::values_on_level(levels, unit, wall.level, &wall.values, base);
-        let values = crate::follow::values_on_objects(doc, &values, &path, base);
+        let values = crate::follow::values_on_objects(doc, fresh, &values, &path, base, unit);
         runs.push(crate::walls::run_of(path, &values));
     }
     Ok((runs, doors, hosted, starts))
@@ -545,17 +559,24 @@ pub fn preview_moved(
     moved: &[(u64, Vec<Point>)],
 ) -> Vec<curva_kernel::Body> {
     let unit = doc.state().unit.millimetres();
-    rebuild_group(doc, walls, unit, None, moved)
-        .map(|rebuilt| {
-            rebuilt
-                .into_iter()
-                .filter_map(|r| r.shapes)
-                .flatten()
-                .filter_map(|shape| match shape {
-                    Shape::Body(body) => Some(body),
-                    _ => None,
-                })
-                .collect()
-        })
-        .unwrap_or_default()
+    rebuild_group(
+        doc,
+        walls,
+        unit,
+        None,
+        moved,
+        &std::collections::HashMap::new(),
+    )
+    .map(|rebuilt| {
+        rebuilt
+            .into_iter()
+            .filter_map(|r| r.shapes)
+            .flatten()
+            .filter_map(|shape| match shape {
+                Shape::Body(body) => Some(body),
+                _ => None,
+            })
+            .collect()
+    })
+    .unwrap_or_default()
 }
