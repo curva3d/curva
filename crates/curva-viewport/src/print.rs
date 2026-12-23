@@ -452,6 +452,65 @@ mod tests {
         );
     }
 
+    /// A sheet with two model lines, one on each of two layers, and a detail placed from a view
+    /// on it. The view hides the second layer when `view_hides`; the detail hides it itself when
+    /// `detail_hides`, as a detail from before views kept layers did.
+    fn page_with_a_hidden_layer(view_hides: bool, detail_hides: bool) -> Page {
+        let mut doc = Document::default();
+        let shown = doc.add_layer("Shown".to_owned());
+        let hidden = doc.add_layer("Hidden".to_owned());
+        let on_shown = doc.add(Curve::line([-5000.0, 0.0, 0.0], [5000.0, 0.0, 0.0]).unwrap());
+        let on_hidden = doc.add(Curve::line([0.0, -5000.0, 0.0], [0.0, 5000.0, 0.0]).unwrap());
+        doc.move_to_layer(&[on_shown], shown);
+        doc.move_to_layer(&[on_hidden], hidden);
+        let paper = curva_document::layouts::paper_size("A4").unwrap();
+        let sheet = doc.add_layout("Plan".to_owned(), paper, true);
+        doc.set_space(Some(sheet));
+        doc.save_view(curva_document::SavedView {
+            id: 0,
+            look: None,
+            display: None,
+            name: "Plan view".to_owned(),
+            kind: "Top".to_owned(),
+            target: [0.0; 3],
+            yaw: 0.0,
+            pitch: 0.0,
+            distance: 10000.0,
+            axes: None,
+            parallel: true,
+            lens: None,
+            style: None,
+            hidden_layers: view_hides.then(|| vec![hidden]),
+            sun: None,
+            locked: false,
+            folder: None,
+            scale: Some(0.01),
+        });
+        let view = doc.saved_view("Plan view").unwrap().id;
+        doc.place_view_in_free_space(view, sheet, None, None)
+            .unwrap();
+        let frame = doc.details_on(sheet)[0].0.frame;
+        doc.change_detail(frame, |d| {
+            if detail_hides {
+                d.hidden_layers = vec![hidden];
+            }
+        });
+        layout_page(&doc, sheet, &FieldContext::default(), PrintColour::Display).unwrap()
+    }
+
+    #[test]
+    fn a_view_hiding_a_layer_prints_the_same_lines_as_a_detail_hiding_it() {
+        let by_view = page_with_a_hidden_layer(true, false);
+        let by_detail = page_with_a_hidden_layer(false, true);
+        let everything = page_with_a_hidden_layer(false, false);
+        assert_eq!(lines(&by_view), lines(&by_detail));
+        assert_ne!(
+            lines(&by_view),
+            lines(&everything),
+            "the hidden layer draws when nothing hides it"
+        );
+    }
+
     #[test]
     fn text_prints_filled() {
         let mut doc = Document::default();

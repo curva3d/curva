@@ -25,7 +25,9 @@ struct Table {
     row: f32,
     total: f32,
     current: u64,
-    in_detail: Option<(u64, Vec<u64>)>,
+    /// The detail entered: its frame, the layers hidden in it (its own and its view's), and the
+    /// layers its view hides, which the detail cannot show.
+    in_detail: Option<(u64, Vec<u64>, Vec<u64>)>,
     widest: [f32; 6],
     /// The layers the selected objects are on, softly lit.
     lit: std::collections::BTreeSet<u64>,
@@ -206,9 +208,21 @@ impl Curva {
         let row = ui.spacing().interact_size.y;
         let mut columns = self.layout.layer_columns;
         let in_detail = self.sheets.entered.and_then(|frame| {
-            self.doc
-                .detail_of(frame)
-                .map(|(_, d)| (frame, self.doc.detail_with_view_layers(d).hidden_layers))
+            self.doc.detail_of(frame).map(|(_, d)| {
+                let by_view = self
+                    .doc
+                    .state()
+                    .detail_views
+                    .get(&frame)
+                    .and_then(|id| self.doc.view_by_id(*id))
+                    .and_then(|v| v.hidden_layers.clone())
+                    .unwrap_or_default();
+                (
+                    frame,
+                    self.doc.detail_with_view_layers(d).hidden_layers,
+                    by_view,
+                )
+            })
         });
         let extra = if in_detail.is_some() {
             DETAIL_COLUMN + gap
@@ -483,16 +497,27 @@ impl Curva {
 
     /// While a detail is entered, the box that shows or hides layer `id` in that detail only.
     fn layer_detail_box(&mut self, ui: &mut egui::Ui, table: &Table, rect: egui::Rect, id: u64) {
-        let Some((frame, hidden)) = &table.in_detail else {
+        let Some((frame, hidden, by_view)) = &table.in_detail else {
             return;
         };
         let mut shown = !hidden.contains(&id);
+        let by_view_here = by_view.contains(&id);
+        let hint = self.text.render(&Message::new("ui.layer.hidden_by_view"));
         let mut child = ui.new_child(
             egui::UiBuilder::new()
                 .max_rect(table.detail_cell(rect))
                 .layout(egui::Layout::left_to_right(egui::Align::Center)),
         );
-        if ui_kit::tick(&mut child, &mut shown).changed() {
+        // A layer its view hides is shown by the view alone: the switch is off and says why.
+        let tick = child
+            .add_enabled_ui(!by_view_here, |ui| ui_kit::tick(ui, &mut shown))
+            .inner;
+        let tick = if by_view_here {
+            tick.on_disabled_hover_text(hint)
+        } else {
+            tick
+        };
+        if tick.changed() {
             let frame = *frame;
             self.undoable(|doc| {
                 doc.change_detail(frame, |d| {
