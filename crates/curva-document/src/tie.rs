@@ -2,6 +2,7 @@
 //! when it moves or changes (spec `annotation.md` §3, decision 0035).
 
 use crate::annotation::Annotation;
+use crate::object::Object;
 use crate::opo::{OpoObject, PATH};
 use crate::{Document, Shape};
 use curva_kernel::{Curve, Point};
@@ -294,112 +295,6 @@ fn follow(tie: Tie, point: Point, now: Option<Point>) -> (Option<Tie>, Point) {
 }
 
 impl Document {
-    /// Where a tie's place is now, if its object is still there with that part and place.
-    #[must_use]
-    pub fn tie_point(&self, tie: &Tie) -> Option<Point> {
-        let object = self.state.object(tie.object)?;
-        let per_metre = 1000.0 / self.state.unit.millimetres();
-        match (tie.place, &object.shape) {
-            (Place::OpeningEdge { right }, Shape::Opo(opening)) => {
-                self.opening_edge(opening, right, per_metre)
-            }
-            _ => place_of(&object.shape, tie.part, tie.place, per_metre),
-        }
-    }
-
-    /// The left or right edge of an opening, on its wall's centre line: its host's distance along
-    /// the wall, less or plus half its nominal width (both in model units). None when it has no
-    /// host, or the host is not a wall with a path.
-    fn opening_edge(&self, opening: &OpoObject, right: bool, per_metre: f64) -> Option<Point> {
-        let host = opening.host.as_ref()?;
-        let Shape::Opo(wall) = &self.state.object(host.wall)?.shape else {
-            return None;
-        };
-        let geometry = wall_geometry(wall, per_metre)?;
-        let width = opening
-            .values
-            .get("nominal_width")
-            .and_then(serde_json::Value::as_f64)?
-            * per_metre;
-        let half = if right { width / 2.0 } else { -width / 2.0 };
-        Some(wall_point(
-            &geometry,
-            Face::Centre,
-            Along::Distance(host.distance + half),
-        ))
-    }
-
-    /// How many edges each solid that a tie names has now.
-    fn solid_edge_counts(&self) -> std::collections::BTreeMap<u64, usize> {
-        let mut counts = std::collections::BTreeMap::new();
-        for tie in self
-            .state
-            .objects
-            .iter()
-            .flat_map(|o| o.ties.iter().flatten())
-            .filter(|t| t.part.is_some())
-        {
-            if counts.contains_key(&tie.object) {
-                continue;
-            }
-            if let Some(Shape::Body(body)) = self.state.object(tie.object).map(|o| &o.shape) {
-                if let Ok(edges) = body.edge_curves() {
-                    counts.insert(tie.object, edges.len());
-                }
-            }
-        }
-        counts
-    }
-
-    /// The tie as it is now. A solid whose edge count changed may have renumbered its edges, so a
-    /// tie whose edge at its index no longer holds the point is found again: on the edge with the
-    /// same place that passes through the old point within the document's tolerance, and of those,
-    /// the one nearest its old index. A solid with the same count, or none seen before, keeps its
-    /// index, so an edge that is simply dragged takes its dimension along. Otherwise the tie is kept.
-    fn refound(
-        &self,
-        tie: Tie,
-        before: &std::collections::BTreeMap<u64, usize>,
-        now: &std::collections::BTreeMap<u64, usize>,
-    ) -> Tie {
-        let (Some(part), Some(count)) = (tie.part, now.get(&tie.object)) else {
-            return tie;
-        };
-        match before.get(&tie.object) {
-            Some(old) if old != count => {}
-            _ => return tie,
-        }
-        let Some(object) = self.state.object(tie.object) else {
-            return tie;
-        };
-        let Shape::Body(body) = &object.shape else {
-            return tie;
-        };
-        let per_metre = 1000.0 / self.state.unit.millimetres();
-        if place_of(&object.shape, Some(part), tie.place, per_metre)
-            .is_some_and(|p| same(p, tie.at))
-        {
-            return tie;
-        }
-        let Ok(edges) = body.edge_curves() else {
-            return tie;
-        };
-        let tolerance = self.state.unit.tolerance();
-        edges
-            .iter()
-            .enumerate()
-            .filter_map(|(j, curve)| {
-                let p = place_on(curve, tie.place)?;
-                let gap = curva_kernel::gap(p, tie.at);
-                (gap <= tolerance).then_some(j)
-            })
-            .min_by_key(|j| j.abs_diff(part))
-            .map_or(tie, |j| Tie {
-                part: Some(j),
-                ..tie
-            })
-    }
-
     /// Notes the tie that came with the point being clicked, for a command to keep, or clears
     /// it once the click is handled.
     pub fn set_pick_tie(&mut self, tie: Option<Tie>) {
@@ -437,56 +332,252 @@ impl Document {
             .map(|o| o.ties.clone())
             .unwrap_or_default()
     }
+}
 
-    /// Moves every tied dimension whose objects changed. A dimension whose tied points all
-    /// moved the same way moves whole, its line and text with them; otherwise only its points
-    /// move.
+/// Something that holds an object: a document's objects, or a block definition's.
+pub(crate) trait Slot {
+    fn object(&self) -> &Object;
+    fn object_mut(&mut self) -> &mut Object;
+}
+
+impl Slot for Object {
+    fn object(&self) -> &Object {
+        self
+    }
+    fn object_mut(&mut self) -> &mut Object {
+        self
+    }
+}
+
+impl Slot for std::sync::Arc<Object> {
+    fn object(&self) -> &Object {
+        self
+    }
+    fn object_mut(&mut self) -> &mut Object {
+        std::sync::Arc::make_mut(self)
+    }
+}
+
+/// How many edges each solid that a tie names has, by its id.
+type Counts = std::collections::BTreeMap<u64, usize>;
+
+/// The object with `id` in `list`.
+fn find_in<T: Slot>(list: &[T], id: u64) -> Option<&Object> {
+    list.iter().map(|slot| slot.object()).find(|o| o.id == id)
+}
+
+/// Where a tie's place is in `list` now. `per_metre` is the model's units per metre.
+fn point_in<T: Slot>(list: &[T], per_metre: f64, tie: &Tie) -> Option<Point> {
+    let object = find_in(list, tie.object)?;
+    match (tie.place, &object.shape) {
+        (Place::OpeningEdge { right }, Shape::Opo(opening)) => {
+            opening_edge_in(list, opening, right, per_metre)
+        }
+        _ => place_of(&object.shape, tie.part, tie.place, per_metre),
+    }
+}
+
+/// The left or right edge of an opening, on its wall's centre line: its host's distance along the
+/// wall, less or plus half its nominal width. None when it has no host, or the host is not a wall
+/// with a path in `list`.
+fn opening_edge_in<T: Slot>(
+    list: &[T],
+    opening: &OpoObject,
+    right: bool,
+    per_metre: f64,
+) -> Option<Point> {
+    let host = opening.host.as_ref()?;
+    let Shape::Opo(wall) = &find_in(list, host.wall)?.shape else {
+        return None;
+    };
+    let geometry = wall_geometry(wall, per_metre)?;
+    let width = opening
+        .values
+        .get("nominal_width")
+        .and_then(serde_json::Value::as_f64)?
+        * per_metre;
+    let half = if right { width / 2.0 } else { -width / 2.0 };
+    Some(wall_point(
+        &geometry,
+        Face::Centre,
+        Along::Distance(host.distance + half),
+    ))
+}
+
+/// The edge count of each solid in `list` that a tie names.
+fn edge_counts_in<T: Slot>(list: &[T]) -> Counts {
+    let mut counts = Counts::new();
+    for tie in list
+        .iter()
+        .flat_map(|slot| slot.object().ties.iter().flatten())
+        .filter(|t| t.part.is_some())
+    {
+        if counts.contains_key(&tie.object) {
+            continue;
+        }
+        if let Some(Shape::Body(body)) = find_in(list, tie.object).map(|o| &o.shape) {
+            if let Ok(edges) = body.edge_curves() {
+                counts.insert(tie.object, edges.len());
+            }
+        }
+    }
+    counts
+}
+
+/// The tie as `list` has it now. A solid whose edge count changed may have renumbered its edges,
+/// so a tie whose edge at its index no longer holds the point is found again: on the edge with the
+/// same place that passes through the old point within `tolerance`, and of those, the one nearest
+/// its old index. A solid with the same count, or none seen before, keeps its index, so an edge
+/// that is simply dragged takes its dimension along. Otherwise the tie is kept.
+fn refound_in<T: Slot>(
+    list: &[T],
+    tie: Tie,
+    before: &Counts,
+    now: &Counts,
+    per_metre: f64,
+    tolerance: f64,
+) -> Tie {
+    let (Some(part), Some(count)) = (tie.part, now.get(&tie.object)) else {
+        return tie;
+    };
+    match before.get(&tie.object) {
+        Some(old) if old != count => {}
+        _ => return tie,
+    }
+    let Some(object) = find_in(list, tie.object) else {
+        return tie;
+    };
+    let Shape::Body(body) = &object.shape else {
+        return tie;
+    };
+    if place_of(&object.shape, Some(part), tie.place, per_metre).is_some_and(|p| same(p, tie.at)) {
+        return tie;
+    }
+    let Ok(edges) = body.edge_curves() else {
+        return tie;
+    };
+    edges
+        .iter()
+        .enumerate()
+        .filter_map(|(j, curve)| {
+            let p = place_on(curve, tie.place)?;
+            (curva_kernel::gap(p, tie.at) <= tolerance).then_some(j)
+        })
+        .min_by_key(|j| j.abs_diff(part))
+        .map_or(tie, |j| Tie {
+            part: Some(j),
+            ..tie
+        })
+}
+
+/// The dimensions in `list` to change, as their tied objects in `list` are now: each index, its
+/// new shape if it moved, and its ties.
+fn updates_in<T: Slot>(
+    list: &[T],
+    per_metre: f64,
+    tolerance: f64,
+    before: &Counts,
+    now: &Counts,
+) -> Vec<(usize, Option<Annotation>, Vec<Option<Tie>>)> {
+    let mut updates = Vec::new();
+    for (index, slot) in list.iter().enumerate() {
+        let object = slot.object();
+        if object.ties.iter().all(Option::is_none) {
+            continue;
+        }
+        let Shape::Annotation(annotation) = &object.shape else {
+            continue;
+        };
+        let points = tied_points(annotation);
+        let mut ties = object.ties.clone();
+        ties.resize(points.len(), None);
+        let mut moved = points.clone();
+        for (slot_index, tie) in ties.iter_mut().enumerate() {
+            if let Some(held) = *tie {
+                let held = refound_in(list, held, before, now, per_metre, tolerance);
+                (*tie, moved[slot_index]) =
+                    follow(held, points[slot_index], point_in(list, per_metre, &held));
+            }
+        }
+        let shifts: Vec<Point> = points
+            .iter()
+            .zip(&moved)
+            .map(|(p, m)| std::array::from_fn(|i| m[i] - p[i]))
+            .collect();
+        let whole = matches!(annotation, Annotation::Dimension(_))
+            && shifts.iter().all(|s| same(*s, shifts[0]))
+            && !same(shifts[0], [0.0; 3]);
+        let changed = if whole {
+            annotation.translated(shifts[0])
+        } else {
+            with_tied_points(annotation, &moved)
+        };
+        if ties.iter().all(Option::is_none) {
+            ties.clear();
+        }
+        let shape_changed = changed != *annotation;
+        if !shape_changed && ties == object.ties {
+            continue;
+        }
+        updates.push((index, shape_changed.then_some(changed), ties));
+    }
+    updates
+}
+
+/// Moves the dimensions in `list` as their tied objects in `list` now are.
+fn refresh_list<T: Slot>(
+    list: &mut [T],
+    per_metre: f64,
+    tolerance: f64,
+    before: &Counts,
+    now: &Counts,
+) {
+    let updates = updates_in(list, per_metre, tolerance, before, now);
+    for (index, changed, ties) in updates {
+        let object = list[index].object_mut();
+        if let Some(annotation) = changed {
+            object.shape = Shape::Annotation(annotation);
+        }
+        object.ties = ties;
+    }
+}
+
+impl Document {
+    /// Where a tie's place is now, if its object is still there with that part and place.
+    #[must_use]
+    pub fn tie_point(&self, tie: &Tie) -> Option<Point> {
+        point_in(
+            self.state.objects.as_slice(),
+            1000.0 / self.state.unit.millimetres(),
+            tie,
+        )
+    }
+
+    /// Moves every tied dimension whose objects changed, in the document and in each block
+    /// definition. A dimension whose tied points all moved the same way moves whole, its line and
+    /// text with them; otherwise only its points move. Edge counts are followed only for the
+    /// document, so a definition's ties keep their index.
     pub(crate) fn refresh_ties(&mut self) {
-        let now = self.solid_edge_counts();
+        let per_metre = 1000.0 / self.state.unit.millimetres();
+        let tolerance = self.state.unit.tolerance();
+        let now = edge_counts_in(self.state.objects.as_slice());
         let before = std::mem::replace(&mut self.tie_edge_counts, now.clone());
-        for index in 0..self.state.objects.len() {
-            let object = &self.state.objects[index];
-            if object.ties.iter().all(Option::is_none) {
-                continue;
-            }
-            let Shape::Annotation(annotation) = &object.shape else {
-                continue;
-            };
-            let points = tied_points(annotation);
-            let mut ties = object.ties.clone();
-            ties.resize(points.len(), None);
-            let mut moved = points.clone();
-            for (slot, tie) in ties.iter_mut().enumerate() {
-                if let Some(held) = *tie {
-                    let held = self.refound(held, &before, &now);
-                    (*tie, moved[slot]) = follow(held, points[slot], self.tie_point(&held));
-                }
-            }
-            let shifts: Vec<Point> = points
-                .iter()
-                .zip(&moved)
-                .map(|(p, m)| std::array::from_fn(|i| m[i] - p[i]))
-                .collect();
-            let whole = matches!(annotation, Annotation::Dimension(_))
-                && shifts.iter().all(|s| same(*s, shifts[0]))
-                && !same(shifts[0], [0.0; 3]);
-            let changed = if whole {
-                annotation.translated(shifts[0])
-            } else {
-                with_tied_points(annotation, &moved)
-            };
-            if ties.iter().all(Option::is_none) {
-                ties.clear();
-            }
-            let shape_changed = changed != *annotation;
-            if !shape_changed && ties == object.ties {
-                continue;
-            }
-            let object = std::sync::Arc::make_mut(&mut self.state.objects[index]);
-            if shape_changed {
-                object.shape = Shape::Annotation(changed);
-            }
-            object.ties = ties;
+        refresh_list(
+            self.state.objects.as_mut_slice(),
+            per_metre,
+            tolerance,
+            &before,
+            &now,
+        );
+        let none = Counts::new();
+        for definition in &mut self.state.blocks {
+            refresh_list(
+                definition.objects.as_mut_slice(),
+                per_metre,
+                tolerance,
+                &none,
+                &none,
+            );
         }
     }
 }
@@ -1147,5 +1238,119 @@ mod tests {
     #[test]
     fn a_corner_added_before_a_tied_edge_keeps_the_dimension_on_the_same_corners_in_metres() {
         a_corner_added_before_a_tied_edge_keeps_the_dimension_on_its_vertex(0.001);
+    }
+
+    /// Two lines, one inside a block and one outside it, and a dimension inside the block tied to
+    /// both of them. Returns the document and the ids of the inside line, the outside line and the
+    /// dimension.
+    fn block_with_tied_dimension() -> (Document, u64, u64, u64) {
+        let mut doc = Document::default();
+        let inside = doc.add_shape(Shape::Curve(Curve::Polyline {
+            points: vec![[1000.0, 0.0, 0.0], [6000.0, 0.0, 0.0]],
+            closed: false,
+        }));
+        let outside = doc.add_shape(Shape::Curve(Curve::Polyline {
+            points: vec![[0.0, 1000.0, 0.0], [5000.0, 1000.0, 0.0]],
+            closed: false,
+        }));
+        let (p_in, p_out) = ([1000.0, 0.0, 0.0], [0.0, 1000.0, 0.0]);
+        let dimension = doc.add_annotation(Annotation::Dimension(crate::annotation::Dimension {
+            kind: crate::annotation::DimensionKind::Aligned,
+            first: p_in,
+            second: p_out,
+            line: [2500.0, 500.0, 0.0],
+            x: [1.0, 0.0, 0.0],
+            y: [0.0, 1.0, 0.0],
+            style: doc.current_annotation_style(),
+            text: None,
+        }));
+        doc.set_ties(
+            dimension,
+            vec![
+                Some(Tie {
+                    object: inside,
+                    part: None,
+                    place: Place::Start,
+                    at: p_in,
+                }),
+                Some(Tie {
+                    object: outside,
+                    part: None,
+                    place: Place::Start,
+                    at: p_out,
+                }),
+            ],
+        );
+        (doc, inside, outside, dimension)
+    }
+
+    #[test]
+    fn a_block_keeps_the_ties_inside_it_and_drops_the_ties_outside_it() {
+        let (mut doc, inside, _, dimension) = block_with_tied_dimension();
+        let (definition, _) =
+            doc.define_block("Block".to_owned(), [1000.0, 0.0, 0.0], &[inside, dimension]);
+        let definition = doc
+            .definitions()
+            .iter()
+            .find(|d| d.id == definition)
+            .expect("the definition");
+        let kept = definition
+            .objects
+            .iter()
+            .find(|o| o.id == dimension)
+            .expect("the dimension in the block");
+        assert_eq!(kept.ties[0].map(|t| t.object), Some(inside));
+        assert_eq!(kept.ties[1], None, "the tie to the outside line is dropped");
+        // The kept point moved into the block's own coordinates with the rest of the dimension.
+        assert_eq!(kept.ties[0].map(|t| t.at), Some([0.0, 0.0, 0.0]));
+    }
+
+    #[test]
+    fn a_tie_inside_a_block_is_kept_when_the_document_is_refreshed() {
+        let (mut doc, inside, _, dimension) = block_with_tied_dimension();
+        let (definition, _) =
+            doc.define_block("Block".to_owned(), [1000.0, 0.0, 0.0], &[inside, dimension]);
+        doc.refresh_history();
+        let definition = doc
+            .definitions()
+            .iter()
+            .find(|d| d.id == definition)
+            .expect("the definition");
+        let kept = definition
+            .objects
+            .iter()
+            .find(|o| o.id == dimension)
+            .expect("the dimension in the block");
+        assert_eq!(kept.ties[0].map(|t| t.object), Some(inside));
+    }
+
+    #[test]
+    fn exploding_a_block_brings_its_ties_back_on_the_exploded_objects() {
+        let (mut doc, inside, outside, dimension) = block_with_tied_dimension();
+        let (_, instance) =
+            doc.define_block("Block".to_owned(), [1000.0, 0.0, 0.0], &[inside, dimension]);
+        doc.explode_instances(&[instance]);
+        let exploded_line = doc
+            .state()
+            .objects
+            .iter()
+            .find(|o| matches!(o.shape, Shape::Curve(_)) && o.id != outside)
+            .expect("the exploded line")
+            .id;
+        let exploded = doc
+            .state()
+            .objects
+            .iter()
+            .find(|o| matches!(o.shape, Shape::Annotation(_)))
+            .expect("the exploded dimension");
+        assert_eq!(exploded.ties[0].map(|t| t.object), Some(exploded_line));
+        assert_eq!(exploded.ties[1], None);
+        // The tied point is where the dimension's first point is, back in the document.
+        let Shape::Annotation(Annotation::Dimension(d)) = &exploded.shape else {
+            panic!("a dimension");
+        };
+        let tied = exploded.ties[0].expect("a tie");
+        assert_eq!(doc.tie_point(&tied), Some(d.first));
+        assert_eq!(d.first, [1000.0, 0.0, 0.0]);
     }
 }

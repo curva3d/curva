@@ -2,6 +2,7 @@
 //! definition with a placement. A definition is embedded in the model, or linked to another file
 //! that the application reads.
 
+use crate::tie::Tie;
 use crate::{Document, Object, Shape};
 use curva_kernel::{Point, Similarity};
 use serde::{Deserialize, Serialize};
@@ -222,6 +223,7 @@ impl Document {
                 object.shape = shape;
             }
             object.group = None;
+            Self::tie_into_block(object, ids, &to_origin);
         }
         let layer = objects
             .first()
@@ -394,13 +396,61 @@ impl Document {
                 continue;
             };
             self.remove(&[id]);
-            for object in definition.objects {
+            let mut made: Vec<(u64, u64)> = Vec::new();
+            for object in &definition.objects {
                 if let Some(shape) = shape_placed(&object.shape, &instance.placement) {
-                    added.push(self.add_shape_on(shape, Some(object.layer).or(Some(layer))));
+                    let new = self.add_shape_on(shape, Some(object.layer).or(Some(layer)));
+                    made.push((object.id, new));
+                    added.push(new);
                 }
             }
+            self.restore_ties_of_exploded(&definition.objects, &made, &instance.placement);
         }
         added
+    }
+
+    /// Takes an object into a block: its ties to objects outside `ids` are dropped, and the points
+    /// of the ties that stay move with it, by `to_origin`.
+    fn tie_into_block(object: &mut Object, ids: &[u64], to_origin: &Placement) {
+        for tie in &mut object.ties {
+            *tie = (*tie).filter(|t| ids.contains(&t.object)).map(|t| Tie {
+                at: placed(t.at, to_origin),
+                ..t
+            });
+        }
+        if object.ties.iter().all(Option::is_none) {
+            object.ties.clear();
+        }
+    }
+
+    /// Gives the objects an explosion made the ties their definition's objects had, pointing at the
+    /// objects it made, with their points placed. A tie to an object outside the block was dropped
+    /// when the block was made.
+    fn restore_ties_of_exploded(
+        &mut self,
+        objects: &[Object],
+        made: &[(u64, u64)],
+        placement: &Placement,
+    ) {
+        for object in objects {
+            let Some(&(_, new)) = made.iter().find(|(old, _)| *old == object.id) else {
+                continue;
+            };
+            let ties: Vec<Option<Tie>> = object
+                .ties
+                .iter()
+                .map(|tie| {
+                    let tie = (*tie)?;
+                    let &(_, now) = made.iter().find(|(old, _)| *old == tie.object)?;
+                    Some(Tie {
+                        object: now,
+                        at: placed(tie.at, placement),
+                        ..tie
+                    })
+                })
+                .collect();
+            self.set_ties(new, ties);
+        }
     }
 
     /// Points instances at another definition.
