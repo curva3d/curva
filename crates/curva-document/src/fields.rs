@@ -209,7 +209,7 @@ impl Evaluator<'_> {
         let id = args.first()?.number()?;
         #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
         let id = id as u64;
-        self.state.objects.iter().find(|o| o.id == id).map(|o| &**o)
+        self.state.object(id).map(|o| &**o)
     }
 
     /// The layout a page field refers to: the one named by number, or the note's own.
