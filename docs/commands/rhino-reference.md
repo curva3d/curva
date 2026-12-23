@@ -203,7 +203,7 @@ Rhino's steps in order, Rhino's options, which of them Curva has, and its status
 
 | Command | Rhino's steps | Rhino's options | In Curva | Status |
 |---|---|---|---|---|
-| Sphere | Center; radius | `2Point` `3Point` `Tangent` `AroundCurve` `4Point` `FitPoints` `Diameter` | `2Point` `3Point` `4Point` `Diameter` | partly |
+| Sphere | Center; radius | `2Point` `3Point` `Tangent` `AroundCurve` `4Point` `FitPoints` `Diameter` | `2Point` `3Point` `4Point` `Diameter` `AroundCurve` (help: "Creates a sphere from its center point on a curve, and a point on the base circle perpendicular to the curve."; radius from the base point, not confirmed in Rhino) `FitPoints` (help: "Creates a sphere by fitting to selected point objects, curve and surface control points, and mesh vertices."; Curva fits picked points only) | partly |
 | Cylinder | Base center; radius; end of cylinder | `DirectionConstraint` `Solid` `2Point` `3Point` `Tangent` `FitPoints` `Diameter` `BothSides` | `DirectionConstraint` `2Point` `3Point` `Diameter` `Solid` `BothSides` | partly |
 | Cone | Base center; radius; end of cone | `DirectionConstraint` `Solid` `2Point` `3Point` `Tangent` `FitPoints` `Diameter` | `DirectionConstraint` `2Point` `3Point` `Diameter` `Solid` | partly |
 | TruncatedCone | Base center; radius; end; top radius | `DirectionConstraint` `Solid` `2Point` `3Point` `Tangent` `FitPoints` | `Solid` | partly |

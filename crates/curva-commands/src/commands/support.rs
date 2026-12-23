@@ -143,6 +143,55 @@ pub(crate) fn fit_points(points: &[Point], plane: [Point; 2]) -> Option<(Point, 
     Some((centre, radius))
 }
 
+/// The centre and radius of the least-squares sphere through `points` (`FitPoints`). Each point
+/// gives |p|² = 2p·c + d with d = r² − |c|², a linear system solved in the least-squares sense.
+/// Not confirmed in Rhino: the plain meaning of a best fit is used. `None` with fewer than four
+/// points, or when they lie on a circle or in a plane.
+pub(crate) fn fit_sphere(points: &[Point]) -> Option<(Point, f64)> {
+    if points.len() < 4 {
+        return None;
+    }
+    let (mut m, mut v) = ([[0.0f64; 4]; 4], [0.0f64; 4]);
+    for p in points {
+        let row = [2.0 * p[0], 2.0 * p[1], 2.0 * p[2], 1.0];
+        let rhs = dot(*p, *p);
+        for i in 0..4 {
+            for j in 0..4 {
+                m[i][j] += row[i] * row[j];
+            }
+            v[i] += row[i] * rhs;
+        }
+    }
+    let [cx, cy, cz, d] = solve4(m, v)?;
+    let centre = [cx, cy, cz];
+    let r2 = d + dot(centre, centre);
+    (r2 > 0.0).then(|| (centre, r2.sqrt()))
+}
+
+/// Gaussian elimination with partial pivoting for a 4 by 4 system.
+fn solve4(mut m: [[f64; 4]; 4], mut v: [f64; 4]) -> Option<[f64; 4]> {
+    for col in 0..4 {
+        let pivot = (col..4).max_by(|&a, &b| m[a][col].abs().total_cmp(&m[b][col].abs()))?;
+        if m[pivot][col].abs() < 1e-12 {
+            return None;
+        }
+        m.swap(col, pivot);
+        v.swap(col, pivot);
+        let prow = m[col];
+        let vcol = v[col];
+        for row in 0..4 {
+            if row != col {
+                let f = m[row][col] / prow[col];
+                for k in col..4 {
+                    m[row][k] -= f * prow[k];
+                }
+                v[row] -= f * vcol;
+            }
+        }
+    }
+    Some(std::array::from_fn(|i| v[i] / m[i][i]))
+}
+
 /// Whether the on/off option kept under `key` in the document is on. Commands keep their options
 /// there, so they are remembered from one run to the next, as Rhino does.
 pub(crate) fn option_on(doc: &curva_document::Document, key: &str) -> bool {
