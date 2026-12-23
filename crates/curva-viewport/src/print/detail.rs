@@ -5,8 +5,8 @@
 
 use super::{Placing, PrintColour, Style, marks_of, plan, prints, shape_lines, style_of};
 use crate::Camera;
-use crate::page_hatch::{MODEL_VIEW_DENOMINATOR, OpoHatch, colour_of, pattern_of, sheet_scale};
-use curva_document::annotation::{Annotation, Text, TextAlign};
+use crate::page_hatch::{OpoHatch, colour_of, pattern_of, sheet_scale};
+use curva_document::annotation::Annotation;
 use curva_document::clipping::{ClipView, PlaneCut};
 use curva_document::cutting::{clipped_body, clipped_curve, sections};
 use curva_document::drawing::{Mark, PageArc};
@@ -15,7 +15,6 @@ use curva_document::hatch::pattern_pieces;
 use curva_document::layouts::Detail;
 use curva_document::plan::HatchSpec;
 use curva_document::shape_store::{ShapeKeeper, Viewpoint};
-use curva_document::units::{LengthDisplay, format_length};
 use curva_document::{Document, Layer, Object, Shape, State};
 use curva_kernel::hidden::{DrawnLine, Options, View, hidden_lines};
 use curva_kernel::{Body, Curve, Point};
@@ -35,7 +34,6 @@ use plans::plan_marks;
 pub use plans::{
     CutStyle, PlanKeeper, ShadowKeeper, ShadowLook, plan_keeper, plan_page, plan_shadows,
 };
-use section_levels::{LABEL_MM, level_marks};
 
 /// An object and its layer, which the lines it prints come from.
 type Source<'a> = (&'a Object, Option<&'a Layer>);
@@ -247,7 +245,7 @@ fn region_marks(
         cut_style,
         marks,
     );
-    level_marks_of(state, scope, cuts, placing, colour_mode, marks);
+    section_levels::level_marks_of(state, scope, cuts, placing, colour_mode, marks);
     let drawn = (scope.display != "Wireframe")
         .then(|| hidden(pass.camera, &cut))
         .flatten()
@@ -560,112 +558,42 @@ fn in_front(points: &[Point], closed: bool, camera: &Camera) -> Vec<Point> {
     out
 }
 
-/// The extent of the printed model along a vertical cut's line and in height, `(s, z)` ranges, from the bounds of
-/// each printed object's solids (so an OPO wall counts). `None` when no printed solid has bounds.
-fn model_extent(
-    state: &State,
+/// One piece of a section's cut face: its contours in front of the camera, drawn with its material's hatch where
+/// the table gives one, and with the section's plain fill otherwise. `None` when no contour shows.
+#[allow(clippy::too_many_arguments)] // The section's own inputs, as fill_marks has them.
+fn piece_marks(
     scope: &Scope<'_>,
-    origin: [f64; 2],
-    dir: [f64; 2],
-) -> Option<((f64, f64), (f64, f64))> {
-    let mut lo = [f64::INFINITY; 2];
-    let mut hi = [f64::NEG_INFINITY; 2];
-    for object in &state.objects {
-        if prints(state, object, scope.hidden_layers).is_none() {
-            continue;
-        }
-        for shape in solid_shapes(state, object).unwrap_or_default() {
-            let Some((low, high)) = shape.bounds() else {
-                continue;
-            };
-            for corner in 0..8_u8 {
-                let pick = |axis: usize| {
-                    if corner & (1 << axis) == 0 {
-                        low[axis]
-                    } else {
-                        high[axis]
-                    }
-                };
-                let u = (pick(0) - origin[0]) * dir[0] + (pick(1) - origin[1]) * dir[1];
-                let v = pick(2);
-                lo = [lo[0].min(u), lo[1].min(v)];
-                hi = [hi[0].max(u), hi[1].max(v)];
-            }
-        }
-    }
-    lo[0].is_finite().then(|| ((lo[0], hi[0]), (lo[1], hi[1])))
-}
-
-/// The level marks of a section or an elevation: a line across the model at each level its height passes, with the
-/// level's name and height at the right end. Every level line has the same weight, so a print does not change with
-/// the current level. Plans get none, since their cut is horizontal. The labels are as tall as their paper size at
-/// the drawing's scale.
-fn level_marks_of(
-    state: &State,
-    scope: &Scope<'_>,
-    cuts: &[PlaneCut],
+    camera: &Camera,
     placing: &Placing<'_>,
     colour_mode: PrintColour,
+    section: &curva_document::cutting::Section,
+    material: Option<String>,
+    piece: &[Vec<Point>],
     marks: &mut Vec<Mark>,
-) {
-    let [cut] = cuts else {
-        return;
-    };
-    let Some((origin, dir)) = layer_faces::section_frame(cut) else {
-        return;
-    };
-    let Some((s, z)) = model_extent(state, scope, origin, dir) else {
-        return;
-    };
-    let denominator = scope
-        .scale
-        .map_or(MODEL_VIEW_DENOMINATOR, |scale| 1.0 / scale);
-    let height = plan::text_model_height(LABEL_MM, denominator, state.unit.millimetres());
-    let levels: Vec<(String, f64)> = state
-        .levels
-        .highest_first()
-        .into_iter()
-        .map(|level| (level.name.clone(), level.elevation))
+) -> Option<Hatched> {
+    let contours: Vec<Vec<[f64; 2]>> = piece
+        .iter()
+        .map(|points| in_front(points, true, camera))
+        .filter_map(|points| placing.outline(&points))
         .collect();
-    let at = |[u, v]: [f64; 2]| [origin[0] + dir[0] * u, origin[1] + dir[1] * u, v];
-    let colour = colour_mode.ink([0.0; 3]);
-    for mark in level_marks(&levels, s, z, height) {
-        let width = super::paper_weights::LAYER_MM;
-        let label = Text {
-            content: format!(
-                "{}  {}",
-                mark.name,
-                format_length(mark.z, state.unit, LengthDisplay::default())
-            ),
-            origin: at(mark.label_at),
-            x: [dir[0], dir[1], 0.0],
-            y: [0.0, 0.0, 1.0],
-            height,
-            font: None,
-            align: TextAlign::Left,
-            style: 0,
-        };
-        let glyphs = curva_document::shape::text_glyphs(&label);
-        let line = [at(mark.line[0]), at(mark.line[1])];
-        let runs = placing.line(&line).into_iter().chain(
-            glyphs
-                .iter()
-                .flatten()
-                .filter_map(|glyph| glyph.sample().ok())
-                .flat_map(|points| placing.line(&points)),
-        );
-        for points in runs {
-            marks.push(Mark::Line {
-                points,
-                closed: false,
-                colour,
-                width,
-                dashes: Vec::new(),
-                source: None,
-                arc: None,
+    if contours.is_empty() {
+        return None;
+    }
+    let hatched = match material {
+        Some(key) => material_hatch(&key, scope, placing, &contours, colour_mode, section, marks),
+        None => Hatched::Nothing,
+    };
+    if hatched != Hatched::Solid {
+        for colour in &section.fills {
+            marks.push(Mark::Fill {
+                contours: contours.clone(),
+                colour: colour_mode.ink(*colour),
+                source: Some(section.object),
+                rule: curva_document::drawing::FillRule::EvenOdd,
             });
         }
     }
+    Some(hatched)
 }
 
 /// The section fills and hatch lines of the planes that cut the detail, for the objects it shows,
@@ -706,37 +634,17 @@ fn fill_marks(
         // Each piece takes its material's hatch where the table defines one, and the plain fill otherwise.
         let mut covered_by_materials = true;
         for (material, piece) in pieces {
-            let contours: Vec<Vec<[f64; 2]>> = piece
-                .iter()
-                .map(|points| in_front(points, true, camera))
-                .filter_map(|points| placing.outline(&points))
-                .collect();
-            if contours.is_empty() {
-                continue;
-            }
-            let hatched = match material {
-                Some(key) => material_hatch(
-                    &key,
-                    scope,
-                    placing,
-                    &contours,
-                    colour_mode,
-                    &section,
-                    marks,
-                ),
-                None => Hatched::Nothing,
-            };
-            covered_by_materials &= hatched != Hatched::Nothing;
-            if hatched == Hatched::Solid {
-                continue;
-            }
-            for colour in &section.fills {
-                marks.push(Mark::Fill {
-                    contours: contours.clone(),
-                    colour: colour_mode.ink(*colour),
-                    source: Some(section.object),
-                    rule: curva_document::drawing::FillRule::EvenOdd,
-                });
+            if let Some(hatched) = piece_marks(
+                scope,
+                camera,
+                placing,
+                colour_mode,
+                &section,
+                material,
+                &piece,
+                marks,
+            ) {
+                covered_by_materials &= hatched != Hatched::Nothing;
             }
         }
         let hatch = Style {
@@ -922,7 +830,7 @@ mod tests {
             cuts: &[],
         };
         let mut marks = Vec::new();
-        level_marks_of(
+        section_levels::level_marks_of(
             doc.state(),
             &scope,
             &[cut],

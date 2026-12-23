@@ -4,7 +4,17 @@
 //! raised, so two levels close together do not write over each other; the line stays at its level. Marks are not
 //! objects, so they have no source.
 
+use super::{Scope, layer_faces, solid_shapes};
+use crate::page_hatch::MODEL_VIEW_DENOMINATOR;
+use crate::print::{Placing, PrintColour, plan, prints};
+use curva_document::State;
 use curva_document::annotation::LINE_SPACING;
+use curva_document::annotation::{Text, TextAlign};
+use curva_document::clipping::PlaneCut;
+use curva_document::drawing::Mark;
+use curva_document::shape::text_glyphs;
+use curva_document::units::{LengthDisplay, format_length};
+use curva_kernel::Point;
 
 /// A label's capitals on paper, in millimetres.
 pub(super) const LABEL_MM: f64 = 2.5;
@@ -57,6 +67,114 @@ pub(super) fn level_marks(
         });
     }
     marks
+}
+
+/// The extent of the printed model along a vertical cut's line and in height, `(s, z)` ranges, from the bounds of
+/// each printed object's solids (so an OPO wall counts). `None` when no printed solid has bounds.
+fn model_extent(
+    state: &State,
+    scope: &Scope<'_>,
+    origin: [f64; 2],
+    dir: [f64; 2],
+) -> Option<((f64, f64), (f64, f64))> {
+    let mut lo = [f64::INFINITY; 2];
+    let mut hi = [f64::NEG_INFINITY; 2];
+    for object in &state.objects {
+        if prints(state, object, scope.hidden_layers).is_none() {
+            continue;
+        }
+        for shape in solid_shapes(state, object).unwrap_or_default() {
+            let Some((low, high)) = shape.bounds() else {
+                continue;
+            };
+            for corner in 0..8_u8 {
+                let pick = |axis: usize| {
+                    if corner & (1 << axis) == 0 {
+                        low[axis]
+                    } else {
+                        high[axis]
+                    }
+                };
+                let u = (pick(0) - origin[0]) * dir[0] + (pick(1) - origin[1]) * dir[1];
+                let v = pick(2);
+                lo = [lo[0].min(u), lo[1].min(v)];
+                hi = [hi[0].max(u), hi[1].max(v)];
+            }
+        }
+    }
+    lo[0].is_finite().then(|| ((lo[0], hi[0]), (lo[1], hi[1])))
+}
+
+/// The level marks of a section or an elevation: a line across the model at each level its height passes, with the
+/// level's name and height at the right end. Every level line has the same weight, so a print does not change with
+/// the current level. Plans get none, since their cut is horizontal. The labels are as tall as their paper size at
+/// the drawing's scale.
+pub(super) fn level_marks_of(
+    state: &State,
+    scope: &Scope<'_>,
+    cuts: &[PlaneCut],
+    placing: &Placing<'_>,
+    colour_mode: PrintColour,
+    marks: &mut Vec<Mark>,
+) {
+    let [cut] = cuts else {
+        return;
+    };
+    let Some((origin, dir)) = layer_faces::section_frame(cut) else {
+        return;
+    };
+    let Some((s, z)) = model_extent(state, scope, origin, dir) else {
+        return;
+    };
+    let denominator = scope
+        .scale
+        .map_or(MODEL_VIEW_DENOMINATOR, |scale| 1.0 / scale);
+    let height = plan::text_model_height(LABEL_MM, denominator, state.unit.millimetres());
+    let levels: Vec<(String, f64)> = state
+        .levels
+        .highest_first()
+        .into_iter()
+        .map(|level| (level.name.clone(), level.elevation))
+        .collect();
+    let at = |[u, v]: [f64; 2]| [origin[0] + dir[0] * u, origin[1] + dir[1] * u, v];
+    let colour = colour_mode.ink([0.0; 3]);
+    for mark in level_marks(&levels, s, z, height) {
+        let width = super::paper_weights::LAYER_MM;
+        let label = Text {
+            content: format!(
+                "{}  {}",
+                mark.name,
+                format_length(mark.z, state.unit, LengthDisplay::default())
+            ),
+            origin: at(mark.label_at),
+            x: [dir[0], dir[1], 0.0],
+            y: [0.0, 0.0, 1.0],
+            height,
+            font: None,
+            align: TextAlign::Left,
+            style: 0,
+        };
+        let glyphs = curva_document::shape::text_glyphs(&label);
+        let line = [at(mark.line[0]), at(mark.line[1])];
+        let runs = placing.line(&line).into_iter().chain(
+            glyphs
+                .iter()
+                .flatten()
+                .filter_map(|glyph| glyph.sample().ok())
+                .flat_map(|points| placing.line(&points)),
+        );
+        for points in runs {
+            marks.push(Mark::Line {
+                points,
+                closed: false,
+                colour,
+                width,
+                dashes: Vec::new(),
+                source: None,
+                arc: None,
+            });
+        }
+    }
 }
 
 #[cfg(test)]
