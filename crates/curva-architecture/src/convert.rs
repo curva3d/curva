@@ -80,81 +80,107 @@ fn body_with(
             outer,
             holes,
             direction,
-        } => {
-            if straight && let Some(solid) = straight_faces(b, &[]) {
-                report.straight_cuts += 1;
-                return Ok(Some(solid));
-            }
-            if holes.is_empty()
-                && let [only] = outer.0.as_slice()
-                && let Some(fc) = full_circle(only)
-                && let Some((solid, reused)) = cylinder_on(fc, *direction)
-            {
-                if reused {
-                    report.reused += 1;
-                } else {
-                    report.extrusions += 1;
-                }
-                return Ok(Some(solid));
-            }
-            let mut curves = vec![loop_curve(outer)?];
-            for h in holes {
-                curves.push(loop_curve(h)?);
-            }
-            let len = direction.iter().map(|d| d * d).sum::<f64>().sqrt();
-            if len <= 0.0 {
-                return Ok(None);
-            }
-            let dir = direction.map(|d| d / len);
-            report.extrusions += 1;
-            Body::extruded(&curves, dir, len * MM, true).map(Some)
-        }
-        OpoBody::Union { of } => {
-            let mut acc: Option<Body> = None;
-            for part in of {
-                let Some(next) = body_with(part, report, straight)? else {
-                    continue;
-                };
-                acc = Some(match acc {
-                    None => next,
-                    Some(a) => {
-                        report.booleans += 1;
-                        match a.combined(&next, Combine::Union)? {
-                            Some(joined) => joined,
-                            None => next,
-                        }
-                    }
-                });
-            }
-            Ok(acc)
-        }
-        OpoBody::Difference { from, minus } => {
-            if straight && let Some(solid) = crate::mitre::mitred_prism(from, minus) {
-                report.mitres += 1;
-                return Ok(Some(solid));
-            }
-            if straight && let Some(solid) = straight_faces(from, minus) {
-                report.straight_cuts += 1;
-                return Ok(Some(solid));
-            }
-            let Some(mut acc) = body_with(from, report, straight)? else {
-                return Ok(None);
-            };
-            for part in minus {
-                let Some(cut) = body_with(part, report, straight)? else {
-                    continue;
-                };
-                report.booleans += 1;
-                match acc.combined(&cut, Combine::Difference) {
-                    Ok(Some(left)) => acc = left,
-                    Ok(None) => return Ok(None),
-                    Err(e) => report.failed.push(e.to_string()),
-                }
-            }
-            Ok(Some(acc))
-        }
+        } => extrusion_with(b, outer, holes, *direction, report, straight),
+        OpoBody::Union { of } => union_with(of, report, straight),
+        OpoBody::Difference { from, minus } => difference_with(from, minus, report, straight),
         OpoBody::Revolution { .. } => Ok(None),
     }
+}
+
+/// An extrusion of a loop, with its holes, as a solid; a straight or round one is made directly.
+fn extrusion_with(
+    b: &OpoBody,
+    outer: &Loop,
+    holes: &[Loop],
+    direction: [f64; 3],
+    report: &mut Report,
+    straight: bool,
+) -> Result<Option<Body>, KernelError> {
+    if straight && let Some(solid) = straight_faces(b, &[]) {
+        report.straight_cuts += 1;
+        return Ok(Some(solid));
+    }
+    if holes.is_empty()
+        && let [only] = outer.0.as_slice()
+        && let Some(fc) = full_circle(only)
+        && let Some((solid, reused)) = cylinder_on(fc, direction)
+    {
+        if reused {
+            report.reused += 1;
+        } else {
+            report.extrusions += 1;
+        }
+        return Ok(Some(solid));
+    }
+    let mut curves = vec![loop_curve(outer)?];
+    for h in holes {
+        curves.push(loop_curve(h)?);
+    }
+    let len = direction.iter().map(|d| d * d).sum::<f64>().sqrt();
+    if len <= 0.0 {
+        return Ok(None);
+    }
+    let dir = direction.map(|d| d / len);
+    report.extrusions += 1;
+    Body::extruded(&curves, dir, len * MM, true).map(Some)
+}
+
+/// The union of several solids, each one joined to the ones before it.
+fn union_with(
+    of: &[OpoBody],
+    report: &mut Report,
+    straight: bool,
+) -> Result<Option<Body>, KernelError> {
+    let mut acc: Option<Body> = None;
+    for part in of {
+        let Some(next) = body_with(part, report, straight)? else {
+            continue;
+        };
+        acc = Some(match acc {
+            None => next,
+            Some(a) => {
+                report.booleans += 1;
+                match a.combined(&next, Combine::Union)? {
+                    Some(joined) => joined,
+                    None => next,
+                }
+            }
+        });
+    }
+    Ok(acc)
+}
+
+/// A solid with other solids cut out of it, by a mitred prism or straight faces when it can be,
+/// else by booleans.
+fn difference_with(
+    from: &OpoBody,
+    minus: &[OpoBody],
+    report: &mut Report,
+    straight: bool,
+) -> Result<Option<Body>, KernelError> {
+    if straight && let Some(solid) = crate::mitre::mitred_prism(from, minus) {
+        report.mitres += 1;
+        return Ok(Some(solid));
+    }
+    if straight && let Some(solid) = straight_faces(from, minus) {
+        report.straight_cuts += 1;
+        return Ok(Some(solid));
+    }
+    let Some(mut acc) = body_with(from, report, straight)? else {
+        return Ok(None);
+    };
+    for part in minus {
+        let Some(cut) = body_with(part, report, straight)? else {
+            continue;
+        };
+        report.booleans += 1;
+        match acc.combined(&cut, Combine::Difference) {
+            Ok(Some(left)) => acc = left,
+            Ok(None) => return Ok(None),
+            Err(e) => report.failed.push(e.to_string()),
+        }
+    }
+    Ok(Some(acc))
 }
 
 /// The corners of a loop in millimetres: a straight edge's ends, or samples along a curved one.

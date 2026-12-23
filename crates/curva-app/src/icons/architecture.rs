@@ -8,6 +8,10 @@ pub(super) fn architecture(pen: &Pen<'_>, key: &str) -> bool {
         "wall" => wall(pen),
         "door" => door(pen),
         "slab" => slab(pen),
+        "slabsubtractstairclearance" => {
+            pen.rect(3.0, 3.0, 16.0, 16.0);
+            pen.line((3.0, 11.0), (19.0, 11.0));
+        }
         "stair" => {
             // A stair from the side: four steps climbing right, the walking line accented.
             pen.path(
