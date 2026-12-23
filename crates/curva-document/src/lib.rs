@@ -68,6 +68,7 @@ pub mod units;
 pub use shape::Shape;
 mod file_error;
 mod save_problem;
+pub mod schedule_csv;
 pub mod spaces;
 pub mod tags;
 mod unsaved;

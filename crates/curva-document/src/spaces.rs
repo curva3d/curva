@@ -410,7 +410,7 @@ pub fn table_csv(lines: &str, style: CsvStyle) -> (String, Option<&'static str>)
     (rows.join("\n"), notice)
 }
 
-fn csv_cell(text: &str, separator: char) -> String {
+pub(crate) fn csv_cell(text: &str, separator: char) -> String {
     if text.contains(separator) || text.contains('"') || text.contains('\n') || text.contains('\r')
     {
         format!("\"{}\"", text.replace('"', "\"\""))

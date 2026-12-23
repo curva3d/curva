@@ -9,7 +9,9 @@ use crate::{Answer, Command, Kind, Message, Request, Step};
 use curva_document::Document;
 use curva_document::Shape;
 use curva_document::annotation::Annotation;
-use curva_document::spaces::{CsvStyle, TABLE_KEY, table_csv};
+use curva_document::schedule::SCHEDULE_KEY;
+use curva_document::schedule_csv::schedule_csv;
+use curva_document::spaces::{CsvStyle, HEADING_KEY, TABLE_KEY, table_csv};
 use std::path::{Path, PathBuf};
 
 /// The separators offered, in the order the remembered index counts them.
@@ -164,7 +166,9 @@ impl Command for TableExport {
             }
             (Asking::Nothing, Some(Answer::Path(text))) => {
                 match self.table.and_then(|id| table_text(doc, id)) {
-                    Some(content) => write(&content, &typed(&text), style(doc)),
+                    Some(content) => {
+                        write(&content, &typed(&text), style(doc), form(doc, self.table))
+                    }
                     None => Step::Failed(Message::new("error.table.export_not_a_table")),
                 }
             }
@@ -177,9 +181,29 @@ impl Command for TableExport {
     }
 }
 
+/// Whether a table is a schedule, and whether its first line holds the column titles.
+#[derive(Clone, Copy)]
+struct Form {
+    schedule: bool,
+    heading: bool,
+}
+
+fn form(doc: &Document, id: Option<u64>) -> Form {
+    let user_text = id.and_then(|id| doc.state().objects.iter().find(|o| o.id == id));
+    let user_text = user_text.map(|o| &o.user_text);
+    Form {
+        schedule: user_text.is_some_and(|t| t.contains_key(SCHEDULE_KEY)),
+        heading: user_text.is_some_and(|t| t.get(HEADING_KEY).is_some_and(|v| v != "0")),
+    }
+}
+
 /// Writes the CSV of `content` to `path`. A failure says why; nothing in the model changes.
-fn write(content: &str, path: &Path, style: CsvStyle) -> Step {
-    let (csv, notice) = table_csv(content, style);
+fn write(content: &str, path: &Path, style: CsvStyle, form: Form) -> Step {
+    let (csv, notice) = if form.schedule {
+        schedule_csv(content, form.heading, style)
+    } else {
+        table_csv(content, style)
+    };
     match std::fs::write(path, csv) {
         Ok(()) => Step::Done(Some(match notice {
             Some(_) => Message::with(
