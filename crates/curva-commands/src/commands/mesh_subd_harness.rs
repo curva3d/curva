@@ -340,13 +340,13 @@ fn shapes_for(name: &str, shapes: &[(String, Shape)]) -> Vec<(String, Shape)> {
 /// test below, run by hand: `cargo test -- --ignored every_mesh_and_subd`.
 #[test]
 fn every_mesh_and_subd_command_keeps_its_promises_on_quick_meshes() {
-    sweep(Some(&QUICK_FIXTURES));
+    sweep(Some(&QUICK_FIXTURES), true);
 }
 
 #[test]
 #[ignore = "the full sweep takes minutes; run by hand"]
 fn every_mesh_and_subd_command_keeps_its_promises_on_awkward_meshes() {
-    sweep(None);
+    sweep(None, false);
 }
 
 const QUICK_FIXTURES: [&str; 6] = [
@@ -358,7 +358,7 @@ const QUICK_FIXTURES: [&str; 6] = [
     "empty mesh",
 ];
 
-fn sweep(fixtures: Option<&[&str]>) {
+fn sweep(fixtures: Option<&[&str]>, quick: bool) {
     let mut failures = Vec::new();
     let mut runs = 0_usize;
     let only = std::env::var("HARNESS_ONLY").ok();
@@ -374,7 +374,20 @@ fn sweep(fixtures: Option<&[&str]>) {
             if fixtures.is_some_and(|list| !list.contains(&fixture.as_str())) {
                 continue;
             }
+            // QuadRemesh always aims at 2,000 quads, so each run costs seconds in a debug build
+            // whatever the mesh; the quick run gives it and ToNURBS the clean cube only.
+            if quick && matches!(name, "QuadRemesh" | "ToNURBS") && fixture != "clean cube" {
+                continue;
+            }
             for script in scripts(name, shape) {
+                // A quick run tries each option only on the zero-area fixture, the one that
+                // exposed the slow paths; the full sweep tries every option on every fixture.
+                if quick && script.label.contains('=') && *fixture != "zero-area faces" {
+                    continue;
+                }
+                if quick && matches!(name, "QuadRemesh" | "ToNURBS") && script.label != "Enter" {
+                    continue;
+                }
                 runs += 1;
                 if std::env::var_os("HARNESS_TRACE").is_some() {
                     let rss = std::fs::read_to_string("/proc/self/status").unwrap_or_default();
@@ -385,7 +398,15 @@ fn sweep(fixtures: Option<&[&str]>) {
                         .to_owned();
                     eprintln!("RUN {name} | {fixture} | {} | {rss}", script.label);
                 }
+                let started = Instant::now();
                 failures.extend(run_script(name, fixture, shape, &script));
+                if std::env::var_os("HARNESS_TRACE").is_some() {
+                    eprintln!(
+                        "TIME {:.2} s {name} | {fixture} | {}",
+                        started.elapsed().as_secs_f64(),
+                        script.label
+                    );
+                }
             }
         }
     }
