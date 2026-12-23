@@ -128,7 +128,7 @@ pub(crate) fn cut_slab(
 
 /// Each face once: one per region, keyed by its outer outline's box, so faces that touch at a
 /// corner or have equal areas are not mistaken for one another.
-fn distinct(groups: Vec<Vec<Curve>>) -> Vec<Vec<Curve>> {
+pub(super) fn distinct(groups: Vec<Vec<Curve>>) -> Vec<Vec<Curve>> {
     let mut seen: Vec<[i64; 4]> = Vec::new();
     let mut faces = Vec::new();
     for group in groups {

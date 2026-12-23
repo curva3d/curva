@@ -11,11 +11,13 @@ use curva_architecture::slabs::{self, BOUNDARY, SLAB_TYPE};
 use curva_document::Shape;
 use curva_document::levels::OnLevel;
 use curva_document::opo::OpoObject;
+use curva_document::outline_join::{RegionError, face_picks, regions};
 use curva_kernel::{Curve, Point};
 
 const REFERENCE: &str = "Reference";
 const CURVES: &str = "Curves";
 const THREE: &str = "3Point";
+const SURFACE: &str = "FromSurface";
 
 /// The `Reference` option's names, with OPO's own for each.
 const FACES: [(&str, &str); 3] = [
@@ -41,6 +43,7 @@ impl Recipe for Slab {
         OptionDef::name(REFERENCE, "Top"),
         OptionDef::mode(CURVES),
         OptionDef::mode(THREE),
+        OptionDef::mode(SURFACE),
         OptionDef::undo(),
     ];
 
@@ -49,6 +52,13 @@ impl Recipe for Slab {
     }
 
     fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
+        if cx.mode == Some(SURFACE) {
+            return vec![
+                StepDef::objects("prompt.slab.surface")
+                    .bodies()
+                    .offering(&[OFFSET, REFERENCE]),
+            ];
+        }
         if cx.mode == Some(THREE) {
             return vec![
                 StepDef::point("prompt.slab.three.start"),
@@ -78,6 +88,8 @@ impl Recipe for Slab {
     fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
         let floors = if cx.mode == Some(CURVES) {
             picked(cx)?
+        } else if cx.mode == Some(SURFACE) {
+            surfaces(cx)?
         } else {
             let points = corners(cx);
             if points.len() < 3 {
@@ -174,6 +186,70 @@ fn settings(cx: &Context<'_>, unit: f64) -> slabs::Values {
     )
 }
 
+/// The slabs of the picked flat and level surfaces: each one's outline and holes, found from its
+/// straight edges. Fails when a picked object is not such a surface.
+fn surfaces(cx: &Context<'_>) -> Result<Vec<Floor>, Message> {
+    let mut rings = Vec::new();
+    for &id in objects(cx, 0) {
+        let body = cx
+            .doc
+            .state()
+            .objects
+            .iter()
+            .find(|o| o.id == id)
+            .and_then(|o| match &o.shape {
+                Shape::Body(body) => Some(body),
+                _ => None,
+            })
+            .ok_or_else(|| Message::new("error.slab.surface"))?;
+        let curves = body
+            .edge_curves()
+            .map_err(|e| Message::with("error.geometry", vec![e.to_string()]))?;
+        rings.extend(surface_rings(&curves)?);
+    }
+    Ok(floors_of(rings))
+}
+
+/// The closed outlines and holes of one surface, from its edges, when it is flat and level and its
+/// edges are straight. Curved edges wait on OPO's curves.
+fn surface_rings(curves: &[Curve]) -> Result<Vec<Vec<Point>>, Message> {
+    let refused = || Message::new("error.slab.surface");
+    let corners = straight_corners(curves).ok_or_else(refused)?;
+    let z = corners.first().ok_or_else(refused)?[2];
+    if corners.iter().any(|p| (p[2] - z).abs() > 1e-6) {
+        return Err(refused());
+    }
+    let size = corners
+        .iter()
+        .fold(1.0_f64, |m, p| m.max(p[0].abs()).max(p[1].abs()));
+    let picks = face_picks(curves, size * 1e-4);
+    let plane = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0]];
+    let groups = regions(curves, &picks, plane, false).map_err(|e| match e {
+        RegionError::Outside => refused(),
+        RegionError::Join(e) => Message::with("error.geometry", vec![e.to_string()]),
+    })?;
+    let mut rings = Vec::new();
+    for group in super::slab_cut::distinct(groups) {
+        for curve in &group {
+            rings.push(ring(curve).ok_or_else(refused)?);
+        }
+    }
+    Ok(rings)
+}
+
+/// The corners of a surface's straight edges, or `None` when an edge is curved.
+fn straight_corners(curves: &[Curve]) -> Option<Vec<Point>> {
+    let mut corners = Vec::new();
+    for curve in curves {
+        match curve {
+            Curve::Line { start, end } => corners.extend([*start, *end]),
+            Curve::Polyline { points, .. } => corners.extend(points.iter().copied()),
+            _ => return None,
+        }
+    }
+    (!corners.is_empty()).then_some(corners)
+}
+
 /// The slabs of the picked curves: each outline that lies in no other, with those inside it as its
 /// holes. Fails when a picked curve is not a closed flat polyline.
 fn picked(cx: &Context<'_>) -> Result<Vec<Floor>, Message> {
@@ -189,7 +265,12 @@ fn picked(cx: &Context<'_>) -> Result<Vec<Floor>, Message> {
         let ring = curve.and_then(ring);
         rings.push(ring.ok_or_else(|| Message::new("error.slab.closed"))?);
     }
-    // A ring lies in another when its first corner does; picked outlines do not cross.
+    Ok(floors_of(rings))
+}
+
+/// The floors of rings: a ring lies in another when its first corner does, and the rings at an even
+/// depth are outlines with those one deeper as their holes. Picked outlines do not cross.
+fn floors_of(rings: Vec<Vec<Point>>) -> Vec<Floor> {
     let inside: Vec<Vec<usize>> = (0..rings.len())
         .map(|i| {
             (0..rings.len())
@@ -208,7 +289,7 @@ fn picked(cx: &Context<'_>) -> Result<Vec<Floor>, Message> {
                 .collect(),
         })
         .collect();
-    Ok(floors)
+    floors
 }
 
 /// The corners of a closed flat polyline, the last not repeating the first.
@@ -245,6 +326,7 @@ fn contains(ring: &[Point], p: Point) -> bool {
 mod tests {
     use crate::commands::run;
     use curva_document::Document;
+    use curva_document::Shape;
     use curva_document::opo::OpoObject;
 
     fn slabs(doc: &Document) -> Vec<OpoObject> {
@@ -266,6 +348,60 @@ mod tests {
         assert_eq!(outline.len(), 4, "{outline:?}");
         assert!((outline[2][0] - 4000.0).abs() < 1e-6 && (outline[2][1] - 1000.0).abs() < 1e-6);
         assert!(outline[3][0].abs() < 1e-6 && (outline[3][1] - 1000.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn a_flat_level_surface_makes_a_slab_and_stays() {
+        let mut doc = Document::default();
+        let outline = curva_kernel::Curve::polyline(
+            vec![
+                [0.0, 0.0, 0.0],
+                [6000.0, 0.0, 0.0],
+                [6000.0, 4000.0, 0.0],
+                [0.0, 4000.0, 0.0],
+            ],
+            true,
+        )
+        .expect("a rectangle");
+        let body = curva_kernel::Body::planar(&[outline]).expect("a surface");
+        let surface = doc.add_shape(Shape::Body(body));
+        let mut processor = crate::Processor::default();
+        processor.submit(&mut doc, "slab");
+        processor.submit(&mut doc, "fromsurface");
+        doc.select(&[surface]);
+        processor.submit(&mut doc, "");
+        let slabs = slabs(&doc);
+        assert_eq!(slabs.len(), 1, "one slab from the surface");
+        assert_eq!(slabs[0].inputs["boundary"].len(), 4);
+        assert!(
+            doc.state().objects.iter().any(|o| o.id == surface),
+            "the surface is kept"
+        );
+    }
+
+    #[test]
+    fn a_tilted_surface_makes_no_slab() {
+        let mut doc = Document::default();
+        let outline = curva_kernel::Curve::polyline(
+            vec![
+                [0.0, 0.0, 0.0],
+                [6000.0, 0.0, 0.0],
+                [6000.0, 4000.0, 3000.0],
+                [0.0, 4000.0, 3000.0],
+            ],
+            true,
+        )
+        .expect("a rectangle");
+        let Ok(body) = curva_kernel::Body::planar(&[outline]) else {
+            return;
+        };
+        let surface = doc.add_shape(Shape::Body(body));
+        let mut processor = crate::Processor::default();
+        processor.submit(&mut doc, "slab");
+        processor.submit(&mut doc, "fromsurface");
+        doc.select(&[surface]);
+        processor.submit(&mut doc, "");
+        assert!(slabs(&doc).is_empty(), "a sloped surface is refused");
     }
 
     #[test]
