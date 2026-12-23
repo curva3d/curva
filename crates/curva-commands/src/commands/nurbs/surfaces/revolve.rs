@@ -128,16 +128,9 @@ impl Recipe for Revolve {
             guides: axis_line,
             ..Made::default()
         };
-        // The preview also shows the curves turned step by step, to show the way round.
-        if cx.previewing
-            && let Some(axis) = unit(sub(end, start))
-        {
-            for step in 1..=PREVIEW_STEPS {
-                let angle = degrees * f64::from(step) / f64::from(PREVIEW_STEPS);
-                let turn = Similarity::rotation(start, axis, angle.to_radians());
-                made.guides
-                    .extend(turned.iter().map(|(_, curve)| curve.mapped(&turn)));
-            }
+        if cx.previewing {
+            made.guides
+                .extend(preview_steps(&turned, start, end, degrees));
         }
         for (id, curve) in turned {
             if matches!(curve, Curve::Point { .. }) {
@@ -167,6 +160,28 @@ impl Recipe for Revolve {
         ));
         Ok(made)
     }
+}
+
+/// The curves turned step by step round the axis, so the preview shows the way round.
+fn preview_steps(
+    turned: &[(u64, Curve)],
+    start: curva_kernel::Point,
+    end: curva_kernel::Point,
+    degrees: f64,
+) -> Vec<Curve> {
+    let Some(axis) = unit(sub(end, start)) else {
+        return Vec::new();
+    };
+    (1..=PREVIEW_STEPS)
+        .flat_map(|step| {
+            let angle = degrees * f64::from(step) / f64::from(PREVIEW_STEPS);
+            let turn = Similarity::rotation(start, axis, angle.to_radians());
+            turned
+                .iter()
+                .map(|(_, curve)| curve.mapped(&turn))
+                .collect::<Vec<_>>()
+        })
+        .collect()
 }
 
 #[cfg(test)]
