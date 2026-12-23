@@ -84,6 +84,36 @@ impl Benchmark {
 /// What the benchmark orbits instead of a generated scene with `--open <file>`, and framing the
 /// views on what it orbits.
 impl Curva {
+    /// One frame of a running benchmark: turns the view, times a snap and a click, and closes the
+    /// window once it has its frames.
+    pub(crate) fn step_benchmark(&mut self, ui: &egui::Ui, frame: &eframe::Frame) {
+        if let Some(benchmark) = &mut self.benchmark {
+            self.panes[PERSPECTIVE].camera.orbit(BENCHMARK_DRAG, 0.0);
+            // Snapping is measured with every snap on, the slowest case.
+            let every_snap = SnapSet {
+                near: true,
+                ..self.snaps
+            };
+            let started = std::time::Instant::now();
+            benchmark.settle_snapping(&self.outlines);
+            let _ = self.outlines.snap(
+                &self.panes[PERSPECTIVE].camera,
+                [400.0, 300.0],
+                [800.0, 600.0],
+                &every_snap,
+                Some([0.0; 3]),
+            );
+            benchmark.note_snap(started);
+            benchmark.select_step(&mut self.doc);
+            if benchmark.record(ui, frame) {
+                benchmark.report(frame);
+                self.window_closing = close_prompt::Closing::Confirmed;
+                ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
+                self.benchmark = None;
+            }
+        }
+    }
+
     /// Opens `path` as the Open command would (a `.3dm`, `.dwg`, `.dxf` or `.curva` file), and
     /// says how long that took and what came in; the first frame frames the views on it.
     pub(crate) fn open_for_benchmark(&mut self, path: &std::path::Path) {
@@ -837,6 +867,98 @@ mod tests {
         assert!(idle.toggles.is_empty());
     }
 
+    /// A small house of real walls, a window, a door and a slab, through the architecture crate's
+    /// builder. Each wall must have a plan, and the kept plan must match the full plan, fresh and
+    /// after a partition moves. Not a timing run: the 5,000-wall building is for that.
+    #[test]
+    fn a_small_house_keeps_what_a_full_run_gives() {
+        use curva_architecture::doors::DOOR_TYPE;
+        use curva_architecture::slabs::SLAB_TYPE;
+        use curva_architecture::walls::WALL_TYPE;
+        use curva_architecture::windows::WINDOW_TYPE;
+        use curva_document::levels::OnLevel;
+        use curva_document::opo::{BOUNDARY, Host, OpoObject, PATH};
+        use curva_document::shape_store::{ShapeKeeper, Viewpoint};
+        use curva_viewport::print::plan::{Placed, placed_sheet, placed_sheet_kept};
+
+        let mut doc = Document::default();
+        doc.set_opo_builder(Some(curva_architecture::builder::rebuild));
+        let level = doc.add_level("Ground", 0.0).expect("a level");
+        let on_level = || OnLevel {
+            id: level,
+            reaches_above: false,
+        };
+        // Four outer walls round an 8 m by 6 m footprint, and two partitions inside.
+        let corners = [[0.0, 0.0], [8000.0, 0.0], [8000.0, 6000.0], [0.0, 6000.0]];
+        let mut paths = Vec::new();
+        for (a, b) in corners.iter().zip(corners.iter().cycle().skip(1)) {
+            paths.push(vec![[a[0], a[1], 0.0], [b[0], b[1], 0.0]]);
+        }
+        paths.push(vec![[4000.0, 0.0, 0.0], [4000.0, 6000.0, 0.0]]);
+        paths.push(vec![[0.0, 3000.0, 0.0], [8000.0, 3000.0, 0.0]]);
+        let mut walls = Vec::new();
+        for path in paths {
+            let mut wall = OpoObject::new(WALL_TYPE).with_input(PATH, path);
+            wall.level = Some(on_level());
+            walls.push(doc.add_opo(wall));
+        }
+        doc.add_opo(OpoObject::new(WINDOW_TYPE).hosted(Host::new(walls[1], 2000.0)));
+        doc.add_opo(OpoObject::new(DOOR_TYPE).hosted(Host::new(walls[0], 2500.0)));
+        let outline = vec![
+            [0.0, 0.0, 0.0],
+            [8000.0, 0.0, 0.0],
+            [8000.0, 6000.0, 0.0],
+            [0.0, 6000.0, 0.0],
+        ];
+        let mut slab = OpoObject::new(SLAB_TYPE).with_input(BOUNDARY, outline);
+        slab.level = Some(on_level());
+        doc.add_opo(slab);
+        doc.refresh_history();
+
+        let keep = |_: &[[f64; 3]]| true;
+        let view = Viewpoint::plan(0.0);
+        let mut keeper: ShapeKeeper<(u128, Option<Placed>)> = ShapeKeeper::new(1000.0);
+        // Checks the kept plan against the full one, object by object, after the current state.
+        let check =
+            |doc: &Document, keeper: &mut ShapeKeeper<(u128, Option<Placed>)>, label: &str| {
+                let state = doc.state();
+                let objects: Vec<&curva_document::Object> = state
+                    .objects
+                    .iter()
+                    .filter(|o| o.space.is_none())
+                    .map(|o| o.as_ref())
+                    .collect();
+                let full = placed_sheet(state, None, &objects, &keep);
+                for &wall in &walls {
+                    let index = objects
+                        .iter()
+                        .position(|o| o.id == wall)
+                        .expect("a wall is an object");
+                    assert!(full[index].is_some(), "{label}: wall {wall} has no plan");
+                }
+                let kept = placed_sheet_kept(keeper, view, state, &objects, &keep);
+                for (index, (a, b)) in kept.iter().zip(&full).enumerate() {
+                    assert_eq!(
+                        format!("{a:?}"),
+                        format!("{b:?}"),
+                        "{label}: object {index} differs"
+                    );
+                }
+            };
+        check(&doc, &mut keeper, "fresh");
+        check(&doc, &mut keeper, "read again");
+
+        // The second partition moves 500 mm along y.
+        doc.edit_opo(walls[5], |o| {
+            o.inputs.insert(
+                PATH.to_owned(),
+                vec![[0.0, 2500.0, 0.0], [8000.0, 2500.0, 0.0]],
+            );
+        });
+        doc.refresh_history();
+        check(&doc, &mut keeper, "after a partition moves");
+    }
+
     #[test]
     fn every_mark_on_the_house_plan_names_the_object_it_came_from() {
         use curva_document::annotation::{Annotation, Dimension, DimensionKind};
@@ -896,7 +1018,9 @@ mod tests {
             .marks
             .iter()
             .map(|mark| match mark {
-                Mark::Line { source, .. } | Mark::Fill { source, .. } => *source,
+                Mark::Line { source, .. }
+                | Mark::Fill { source, .. }
+                | Mark::Text { source, .. } => *source,
             })
             .collect();
         assert!(

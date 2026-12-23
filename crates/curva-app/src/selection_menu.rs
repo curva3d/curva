@@ -236,7 +236,7 @@ impl Curva {
         let mut chosen: Option<Option<usize>> = None;
         egui::Area::new(egui::Id::NULL.with("selection menu"))
             .order(egui::Order::Foreground)
-            .fixed_pos(choosing.at + egui::vec2(12.0, 12.0))
+            .fixed_pos(choosing.at + ui_kit::BESIDE_POINTER)
             .show(ctx, |ui| {
                 ui_kit::popup_frame(ui).show(ui, |ui| {
                     for (index, name) in names.iter().enumerate() {
