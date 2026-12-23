@@ -222,16 +222,32 @@ fn placed_from_parts(
         "sheet index (ms)",
         indexing.elapsed().as_secs_f64() * 1000.0,
     );
+    // A wall's outline wins over a plan line of another object lying on it (a slab's edge): the
+    // line is left out where the sheet already draws the outline.
+    let cut_lines: Vec<Option<Vec<PlanLine>>> = parts
+        .iter()
+        .zip(&offsets)
+        .map(|(part, &offset)| {
+            part.as_ref()
+                .map(|part| cut_outlines_of(part, offset, &sheet_edges))
+        })
+        .collect();
+    let outlines: Vec<Curve> = cut_lines
+        .iter()
+        .flatten()
+        .flatten()
+        .map(|line| line.curve.clone())
+        .collect();
     parts
         .into_iter()
-        .zip(offsets)
-        .map(|(part, offset)| {
+        .zip(cut_lines)
+        .map(|(part, cut_outlines)| {
             let part = part?;
-            let cut_outlines = cut_outlines_of(&part, offset, &sheet_edges);
+            let lines = drop_outlined(part.lines, &outlines);
             Some(Placed {
-                lines: part.lines,
+                lines,
                 below: part.below,
-                cut_outlines,
+                cut_outlines: cut_outlines?,
                 regions: part.regions,
                 texts: part.texts,
             })
@@ -314,5 +330,42 @@ fn push_below(below: &mut Vec<PlanLine>, curve: Curve, category: &str) {
             role: PlanRole::Below,
             category: category.to_owned(),
         });
+    }
+}
+
+/// The lines of a sheet's objects without the projected lines that lie on a cut outline of the sheet:
+/// a wall's outline wins over a slab's edge on it. Cut lines and other roles stay as they are.
+fn drop_outlined(lines: Vec<PlanLine>, outlines: &[Curve]) -> Vec<PlanLine> {
+    lines
+        .into_iter()
+        .filter(|line| line.role != PlanRole::Projected || !outlines.contains(&line.curve))
+        .collect()
+}
+
+#[cfg(test)]
+mod outline_tests {
+    use super::*;
+
+    #[test]
+    fn a_wall_outline_wins_over_a_slab_edge_lying_on_it() {
+        let outline = Curve::line([0.0; 3], [1000.0, 0.0, 0.0]).unwrap();
+        let other = Curve::line([0.0; 3], [0.0, 1000.0, 0.0]).unwrap();
+        let line = |curve: &Curve, role: PlanRole| PlanLine {
+            curve: curve.clone(),
+            role,
+            category: "slab".to_owned(),
+        };
+        let kept = drop_outlined(
+            vec![
+                line(&outline, PlanRole::Projected),
+                line(&other, PlanRole::Projected),
+                line(&outline, PlanRole::Cut),
+            ],
+            std::slice::from_ref(&outline),
+        );
+        // The slab edge on the outline goes; the edge off it stays, and a cut line stays.
+        assert_eq!(kept.len(), 2, "{kept:?}");
+        assert!(kept.iter().any(|l| l.curve == other));
+        assert!(kept.iter().any(|l| l.role == PlanRole::Cut));
     }
 }
