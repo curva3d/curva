@@ -11,7 +11,7 @@ use crate::Message;
 use crate::commands::arguments::objects;
 use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef};
 use curva_architecture::doors::DoorSize;
-use curva_architecture::kinds::OPENING_NICHE;
+use curva_architecture::kinds::{self, OPENING_NICHE};
 use curva_architecture::library_versions;
 use curva_architecture::slabs::{self, SLAB_TYPE};
 use curva_document::Shape;
@@ -54,7 +54,6 @@ impl Recipe for Opening {
             return curve_holes(cx);
         }
         let unit = cx.doc.state().unit.millimetres();
-        // The sill is not passed on yet: a niche value needs a serde value this crate does not hold.
         let size = DoorSize {
             width: Some(cx.number(WIDTH) * unit),
             height: Some(cx.number(HEIGHT) * unit),
@@ -78,7 +77,7 @@ impl Recipe for Opening {
             });
         }
         let mut opening = OpoObject::new(OPENING_NICHE).hosted(host);
-        opening.values = size.values();
+        opening.values = kinds::niche_values(cx.number(WIDTH) * unit, cx.number(HEIGHT) * unit, cx.number(SILL) * unit);
         Ok(Made {
             add: vec![Shape::Opo(opening)],
             message: Some(Message::new("done.window")),
@@ -297,6 +296,7 @@ mod tests {
 
 #[cfg(test)]
 mod doc_tests {
+    use super::FROM_CURVES;
     use crate::Processor;
     use crate::commands::run;
     use curva_architecture::slabs::hole;
@@ -336,7 +336,7 @@ mod doc_tests {
         let (mut doc, slabs, curves) = two_slabs();
         let mut processor = Processor::default();
         processor.submit(&mut doc, "opening");
-        processor.submit(&mut doc, "FromCurves");
+        processor.submit(&mut doc, FROM_CURVES);
         doc.select(&curves);
         processor.submit(&mut doc, "");
         assert_eq!(holes_of(&doc, slabs[0]), 1, "the first slab has its hole");
@@ -351,7 +351,7 @@ mod doc_tests {
         let (mut doc, slabs, curves) = two_slabs();
         let mut processor = Processor::default();
         processor.submit(&mut doc, "opening");
-        processor.submit(&mut doc, "FromCurves");
+        processor.submit(&mut doc, FROM_CURVES);
         doc.select(&curves);
         processor.submit(&mut doc, "");
         let before = doc.opo_object(slabs[0]).expect("slab").inputs[&hole(0)][0];
