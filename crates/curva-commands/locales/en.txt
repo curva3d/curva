@@ -1526,6 +1526,7 @@ error.hatch_patterns.bad = That is not a hatch pattern file: {0}
 error.hatch_nothing = No closed flat curves to hatch.
 prompt.print.ready = Press Enter to print, or change the options
 prompt.print.file = Where to save the PDF
+prompt.print.folder = Folder for the PDF files, one per sheet
 error.print_no_layouts = There are no layouts to print. Make one with Layout.
 done.print_pdf = {0} page(s) saved to {1}.
 done.export_svg = {0} SVG drawing(s) saved at {1}.
