@@ -1051,6 +1051,7 @@ fn the_screen_and_the_pdf_draw_the_cut_lines_alike() {
         crate::page_hatch::MODEL_VIEW_DENOMINATOR,
         crate::print::PrintColour::Display,
         Some(crate::print::CutStyle::of_view(&view)),
+        &curva_document::fields::FieldContext::default(),
     );
     let on_paper = cut_line_widths(&printed.page.marks, CUT_BLUE);
     let on_screen = cut_line_widths(&shown, CUT_BLUE);

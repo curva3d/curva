@@ -9,6 +9,7 @@
 
 use crate::*;
 use curva_document::State;
+use curva_document::fields::FieldContext;
 use curva_document::style::ViewStyle;
 use curva_viewport::page_hatch::MODEL_VIEW_DENOMINATOR;
 use curva_viewport::print::{CutStyle, PlanKeeper, PrintColour, plan_keeper, plan_page};
@@ -24,6 +25,8 @@ pub(crate) struct PlanPages {
     /// The document the slots were built for.
     identity: Option<u64>,
     slots: [PageCache; VIEW_SLOTS],
+    /// The fields a page's annotations are worked out with: the file's and the time now.
+    fields: FieldContext,
 }
 
 impl PlanPages {
@@ -44,7 +47,12 @@ impl PlanPages {
             };
         }
         // Layer hiding is not drawn from this view yet, so no layer is left out.
-        self.slots[pane].page(state, identity, &[], cut, style)
+        self.slots[pane].page(state, identity, &[], cut, style, &self.fields)
+    }
+
+    /// Sets the fields the pages built from now on are worked out with.
+    pub(crate) fn set_fields(&mut self, fields: FieldContext) {
+        self.fields = fields;
     }
 
     /// Forgets viewport `pane`'s page and its keeper, when it no longer shows a plan.
@@ -105,6 +113,7 @@ impl Built {
         cut: f64,
         style: ViewStyle,
         keeper: Option<PlanKeeper>,
+        fields: FieldContext,
     ) -> Self {
         let mut keeper = keeper.unwrap_or_else(|| plan_keeper(&state));
         let unit_mm = state.unit.millimetres();
@@ -119,6 +128,7 @@ impl Built {
             MODEL_VIEW_DENOMINATOR,
             PrintColour::Display,
             Some(CutStyle::of_view(&style)),
+            &fields,
         );
         // The page is in millimetres on paper; the screen draws model units, so this undoes `project`.
         let to_screen = |page: [f64; 2]| plan_screen::page_to_screen(page, unit_mm);
@@ -207,6 +217,7 @@ impl PageCache {
         hidden: &[u64],
         cut: f64,
         style: &ViewStyle,
+        fields: &FieldContext,
     ) -> (Arc<Vec<Vertex>>, Arc<Vec<MeshVertex>>) {
         self.take_finished(state, identity, hidden, cut, style);
         let same_setup = self
@@ -227,6 +238,7 @@ impl PageCache {
                 cut,
                 style.clone(),
                 self.keeper.take(),
+                fields.clone(),
             );
             self.keeper = built.keeper.take();
             let pages = built.pages();
@@ -246,6 +258,7 @@ impl PageCache {
                 cut,
                 style.clone(),
                 self.keeper.take(),
+                fields.clone(),
             ));
         }
         self.built.as_ref().map(Built::pages).unwrap_or_default()
@@ -289,11 +302,14 @@ fn spawn(
     cut: f64,
     style: ViewStyle,
     keeper: Option<PlanKeeper>,
+    fields: FieldContext,
 ) -> Receiver<Built> {
     let (sender, receiver) = mpsc::channel();
     std::thread::spawn(move || {
         // If the pane has gone, nobody waits for the page, so it is dropped.
-        let _ = sender.send(Built::build(state, identity, hidden, cut, style, keeper));
+        let _ = sender.send(Built::build(
+            state, identity, hidden, cut, style, keeper, fields,
+        ));
     });
     receiver
 }
@@ -331,6 +347,7 @@ impl Curva {
             style.drawings.cut.plan_height,
             unit_mm,
         );
+        pages.set_fields(FieldContext::now(self.doc.path()));
         Some(pages.page(pane, state, self.doc.identity(), cut, &style))
     }
 }
@@ -355,6 +372,7 @@ mod tests {
             1200.0,
             style.clone(),
             None,
+            FieldContext::default(),
         )
     }
 
@@ -485,7 +503,14 @@ mod tests {
         let other = sample();
         let style = ViewStyle::default();
         let mut cache = PageCache::default();
-        let (current, _) = cache.page(doc.state(), doc.identity(), &[], 1200.0, &style);
+        let (current, _) = cache.page(
+            doc.state(),
+            doc.identity(),
+            &[],
+            1200.0,
+            &style,
+            &FieldContext::default(),
+        );
         // A build begun for another cut, and one begun for another document, both finish now.
         let stale = [
             Built::build(
@@ -495,6 +520,7 @@ mod tests {
                 1300.0,
                 style.clone(),
                 None,
+                FieldContext::default(),
             ),
             Built::build(
                 other.state().clone(),
@@ -503,13 +529,21 @@ mod tests {
                 1200.0,
                 style.clone(),
                 None,
+                FieldContext::default(),
             ),
         ];
         for finished in stale {
             let (sender, receiver) = mpsc::channel();
             let _ = sender.send(finished);
             cache.pending = Some(receiver);
-            let (again, _) = cache.page(doc.state(), doc.identity(), &[], 1200.0, &style);
+            let (again, _) = cache.page(
+                doc.state(),
+                doc.identity(),
+                &[],
+                1200.0,
+                &style,
+                &FieldContext::default(),
+            );
             assert!(Arc::ptr_eq(&current, &again), "the stale page is not shown");
             assert!(cache.pending.is_none(), "and is not kept");
         }
@@ -520,7 +554,14 @@ mod tests {
         let mut doc = sample();
         let style = ViewStyle::default();
         let mut cache = PageCache::default();
-        let (first, _) = cache.page(doc.state(), doc.identity(), &[], 1200.0, &style);
+        let (first, _) = cache.page(
+            doc.state(),
+            doc.identity(),
+            &[],
+            1200.0,
+            &style,
+            &FieldContext::default(),
+        );
         // A build for the state after one edit finishes, but a second edit has arrived since it began.
         a_line(&mut doc, 1000.0);
         let finished = Built::build(
@@ -530,13 +571,21 @@ mod tests {
             1200.0,
             style.clone(),
             None,
+            FieldContext::default(),
         );
         let expected = finished.pages().0;
         a_line(&mut doc, 2000.0);
         let (sender, receiver) = mpsc::channel();
         let _ = sender.send(finished);
         cache.pending = Some(receiver);
-        let (shown, _) = cache.page(doc.state(), doc.identity(), &[], 1200.0, &style);
+        let (shown, _) = cache.page(
+            doc.state(),
+            doc.identity(),
+            &[],
+            1200.0,
+            &style,
+            &FieldContext::default(),
+        );
         assert!(
             Arc::ptr_eq(&shown, &expected),
             "the finished page is shown, one edit behind"
@@ -556,12 +605,26 @@ mod tests {
         let doc = sample();
         let style = ViewStyle::default();
         let mut cache = PageCache::default();
-        cache.page(doc.state(), doc.identity(), &[], 1200.0, &style);
+        cache.page(
+            doc.state(),
+            doc.identity(),
+            &[],
+            1200.0,
+            &style,
+            &FieldContext::default(),
+        );
         assert!(
             cache.keeper.is_some(),
             "the first build leaves its keeper behind"
         );
-        cache.page(doc.state(), doc.identity(), &[], 1300.0, &style);
+        cache.page(
+            doc.state(),
+            doc.identity(),
+            &[],
+            1300.0,
+            &style,
+            &FieldContext::default(),
+        );
         assert!(
             cache.keeper.is_none(),
             "a new cut starts from an empty keeper"
@@ -579,8 +642,17 @@ mod tests {
             500.0,
             style.clone(),
             keeper.take(),
+            FieldContext::default(),
         );
-        let scratch = Built::build(state.clone(), identity, Vec::new(), 500.0, style, None);
+        let scratch = Built::build(
+            state.clone(),
+            identity,
+            Vec::new(),
+            500.0,
+            style,
+            None,
+            FieldContext::default(),
+        );
         assert!(
             built.lines == scratch.lines,
             "the lines differ from a page built from scratch"

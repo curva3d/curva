@@ -598,6 +598,7 @@ pub fn plan_page(
     denominator: f64,
     colour_mode: PrintColour,
     cut_style: Option<CutStyle>,
+    fields: &FieldContext,
 ) -> Vec<Mark> {
     let shown: Vec<(&Object, Option<&Layer>)> = state
         .objects
@@ -639,7 +640,7 @@ pub fn plan_page(
                     object,
                     layer,
                     &placing,
-                    &FieldContext::default(),
+                    fields,
                     colour_mode,
                     &mut marks,
                 );
