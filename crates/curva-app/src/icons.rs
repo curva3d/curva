@@ -10,6 +10,7 @@ use eframe::egui::{self, Color32, Pos2, Stroke, epaint};
 
 mod architecture;
 mod curves;
+mod documentation;
 mod editing;
 mod files;
 pub(crate) mod houses;
@@ -394,6 +395,7 @@ fn draw(pen: &Pen<'_>, name: &str) -> bool {
         measuring::measuring_2,
         files::files,
         architecture::architecture,
+        documentation::documentation,
         views::views_1,
         views::views_2,
     ];

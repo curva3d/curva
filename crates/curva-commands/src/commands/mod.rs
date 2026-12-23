@@ -35,6 +35,7 @@ mod analyze;
 mod annotate;
 mod architecture;
 mod arguments;
+mod documentation;
 mod edit;
 mod files;
 mod layouts;
@@ -138,6 +139,7 @@ const FOLDERS: &[&[CommandDef]] = &[
     analyze::COMMANDS,
     select::COMMANDS,
     architecture::COMMANDS,
+    documentation::COMMANDS,
     view::COMMANDS,
     files::COMMANDS,
 ];
@@ -351,6 +353,7 @@ mod tests {
         ("Line", &["0,0"]),
         ("Polyline", &["0,0", "9,0"]),
         ("Wall", &["0,0", "3000,0"]),
+        ("SectionLine", &["0,0", "10,0"]),
         ("WallRectangle", &["0,0"]),
         ("InterpCrv", &["0,0", "9,0"]),
         ("Curve", &["0,0", "9,0"]),
