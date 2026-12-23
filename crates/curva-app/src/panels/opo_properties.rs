@@ -152,6 +152,9 @@ impl Curva {
 
     pub(crate) fn opo_properties(&mut self, ui: &mut egui::Ui, id: u64, opo: &OpoObject) {
         self.member_section_row(ui, opo);
+        self.roof_edge_row(ui, id, opo);
+        self.roof_type_row(ui, id, opo);
+        self.roof_overhang_row(ui, id, opo);
         if opo.opo_type == WALL_TYPE || opo.opo_type == SLAB_TYPE {
             self.wall_level(ui, id, opo);
         }
@@ -187,6 +190,140 @@ impl Curva {
         }
         if opo.opo_type == COLUMN_TYPE || opo.opo_type == BEAM_TYPE {
             self.member_quantities(ui, opo);
+        }
+    }
+
+    /// A roof's form: shed, gable or hip. Its slopes and settings stay as they are; an overhang the
+    /// new form refuses is shown under the overhang row.
+    fn roof_type_row(&mut self, ui: &mut egui::Ui, id: u64, opo: &OpoObject) {
+        if opo.opo_type != curva_architecture::roofs::ROOF_TYPE {
+            return;
+        }
+        let current = opo
+            .values
+            .get("form")
+            .and_then(Value::as_str)
+            .unwrap_or("gable")
+            .to_owned();
+        let mut chosen = current.clone();
+        let label = self.text.render(&Message::new("ui.roof.type"));
+        let selected = self.text.render(&Message::new(form_key(&current)));
+        ui_kit::labelled_dropdown(ui, label, selected, |ui| {
+            for form in ["shed", "gable", "hip"] {
+                let name = self.text.render(&Message::new(form_key(form)));
+                ui_kit::pick(ui, &mut chosen, form.to_owned(), name);
+            }
+        });
+        if chosen != current {
+            self.doc.edit_opo(id, |o| {
+                curva_architecture::roofs::set_form(&mut o.values, &chosen);
+            });
+        }
+    }
+
+    /// A roof's edge: its number along the outline, and a slope for it, or Gable (90°). The rule
+    /// keeps a gable's ends, so only the picked edge changes; a failure is shown under the row.
+    fn roof_edge_row(&mut self, ui: &mut egui::Ui, id: u64, opo: &OpoObject) {
+        if opo.opo_type != curva_architecture::roofs::ROOF_TYPE {
+            return;
+        }
+        let Some(count) = opo
+            .inputs
+            .get(curva_document::opo::BOUNDARY)
+            .map(|b| b.len() as u64)
+        else {
+            return;
+        };
+        let edge_key = egui::Id::unique(("roof-edge", id));
+        let slope_key = egui::Id::unique(("roof-edge-slope", id));
+        let error_key = egui::Id::unique(("roof-edge-error", id));
+        let mut edge = ui
+            .data(|d| d.get_temp::<u64>(edge_key))
+            .unwrap_or(1)
+            .clamp(1, count.max(1));
+        let mut angle = ui
+            .data(|d| d.get_temp::<f64>(slope_key))
+            .unwrap_or(curva_architecture::roofs::DEFAULT_SLOPE);
+        let mut apply = None;
+        let set = self.text.render(&Message::new("ui.roof.set_edge"));
+        let gable = self.text.render(&Message::new("ui.roof.gable"));
+        ui.horizontal(|ui| {
+            ui.label(self.text.render(&Message::new("ui.roof.edge")));
+            ui.add(egui::DragValue::new(&mut edge).range(1..=count.max(1)));
+            ui.add(
+                egui::DragValue::new(&mut angle)
+                    .range(curva_architecture::roofs::MIN_SLOPE..=90.0)
+                    .suffix("°"),
+            );
+            if ui.button(set).clicked() {
+                apply = Some(angle);
+            }
+            if ui.button(gable).clicked() {
+                apply = Some(90.0);
+            }
+        });
+        ui.data_mut(|d| {
+            d.insert_temp(edge_key, edge);
+            d.insert_temp(slope_key, angle);
+        });
+        if let Some(angle) = apply {
+            let error = self.apply_roof_edge(id, edge, angle).unwrap_or_default();
+            ui.data_mut(|d| d.insert_temp(error_key, error));
+        }
+        if let Some(message) = ui
+            .data(|d| d.get_temp::<String>(error_key))
+            .filter(|m| !m.is_empty())
+        {
+            ui.label(message);
+        }
+    }
+
+    /// A roof's overhang in metres, remembered on the roof. Zero leaves the roof as it was. When the
+    /// roof's sides differ in slope, or its shape refuses an overhang, the reason is shown under it.
+    fn roof_overhang_row(&mut self, ui: &mut egui::Ui, id: u64, opo: &OpoObject) {
+        if opo.opo_type != curva_architecture::roofs::ROOF_TYPE {
+            return;
+        }
+        let key = curva_architecture::roof_overhang::OVERHANG_KEY;
+        let before = opo.values.get(key).and_then(Value::as_f64).unwrap_or(0.0);
+        let mut overhang = before;
+        let label = self.text.render(&Message::new("ui.roof.overhang"));
+        ui.horizontal(|ui| {
+            ui.label(label);
+            ui.add(
+                egui::DragValue::new(&mut overhang)
+                    .range(0.0..=100.0)
+                    .speed(0.01)
+                    .suffix(" m"),
+            );
+        });
+        if overhang != before {
+            self.doc.edit_opo(id, |o| {
+                curva_architecture::roof_overhang::set_overhang(&mut o.values, overhang);
+            });
+        }
+        let boundary = opo.inputs.get(curva_document::opo::BOUNDARY);
+        if let (true, Some(boundary)) = (overhang > 0.0, boundary) {
+            let check = curva_architecture::roof_overhang::edge_angles(&opo.values, boundary)
+                .and_then(|angles| curva_architecture::roof_overhang::overhang_drop(&angles, 1.0));
+            if let Err(refusal) = check {
+                ui.label(self.text.render(&Message::new(refusal.key())));
+            }
+        }
+    }
+
+    /// Gives the roof's edge its own slope through the one rule the command also uses. Returns the
+    /// reason when the rule refuses, and nothing changes then.
+    fn apply_roof_edge(&mut self, id: u64, edge: u64, angle: f64) -> Option<String> {
+        let opo = self.doc.opo_object(id)?.clone();
+        let boundary = opo.inputs.get(curva_document::opo::BOUNDARY)?.clone();
+        let mut values = opo.values.clone();
+        match curva_architecture::roofs::edge_slope(&mut values, &boundary, edge, angle) {
+            Ok(()) => {
+                self.doc.edit_opo(id, |o| o.values = values);
+                None
+            }
+            Err(refusal) => Some(self.text.render(&Message::new(refusal.key()))),
         }
     }
 
@@ -528,5 +665,14 @@ mod tests {
             reaches_above: false,
         });
         assert!(!set_by_level(levels, &wall, "unconnected_height"));
+    }
+}
+
+/// The locale key of a roof form's name.
+fn form_key(form: &str) -> &'static str {
+    match form {
+        "shed" => "ui.roof.type.shed",
+        "hip" => "ui.roof.type.hip",
+        _ => "ui.roof.type.gable",
     }
 }
