@@ -421,5 +421,11 @@ pub(super) const ORDER: &[&str] = &[
     "Column",
     "Beam",
     "BeamFromCurves",
+    "Roof",
+    "RoofOpening",
+    "RoofChangeSlopeAngle",
+    "RoofExplode",
+    "RoofSubtract",
+    "RoofAdd",
     "Levels",
 ];
