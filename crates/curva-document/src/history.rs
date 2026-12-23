@@ -2,7 +2,7 @@
 //! curve from a curve (mirror, offset), a mesh from a surface or solid (Rhino's `Mesh`, #335).
 
 use crate::{Document, Shape};
-use curva_kernel::{Curve, Point, Similarity};
+use curva_kernel::{Body, Curve, Point, Similarity, sub, unit};
 use serde::{Deserialize, Serialize};
 
 /// How an object was made from another.
@@ -14,6 +14,13 @@ pub const OFFSET: &str = "offset";
 pub const MESH_OF: &str = "mesh-of";
 /// The maker of a loft through curves; it takes no options.
 pub const LOFT: &str = "loft";
+/// The maker of a surface or solid spun from a curve about an axis (`RevolveOptions`).
+pub const REVOLVE: &str = "revolve";
+/// The maker of a surface or solid swept along one rail through cross sections (`SweepOptions`).
+pub const SWEEP1: &str = "sweep1";
+/// A whole turn, in degrees: a revolve turned through less than this is capped at its ends if
+/// its curve is closed.
+const FULL_TURN_DEGREES: f64 = 360.0;
 
 /// The version of the record each maker writes now. A record of a later version is kept as it
 /// was read, and is never made or followed.
@@ -48,6 +55,33 @@ pub struct OffsetOptions {
     /// away.
     #[serde(default)]
     pub trim: bool,
+}
+
+/// The options of a revolve: the axis it turns about, from `start` to `end`, the angle it starts
+/// at (`start_angle`, 0 when not asked) and the degrees it turns through (`degrees`).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct RevolveOptions {
+    /// The start of the axis.
+    pub start: Point,
+    /// The end of the axis.
+    pub end: Point,
+    /// How far round the axis from the curve the turn starts, in degrees.
+    #[serde(default)]
+    pub start_angle: f64,
+    /// How far it turns, in degrees, up to a whole turn.
+    pub degrees: f64,
+}
+
+/// The options of a sweep: whether the shape blends straight from one cross section to the next
+/// (`GlobalShapeBlending`), instead of along an S.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct SweepOptions {
+    /// The surface closes from the last cross section back to the first (`Closed`).
+    #[serde(default)]
+    pub closed: bool,
+    /// Blend straight from one cross section to the next.
+    #[serde(default)]
+    pub global_shape_blending: bool,
 }
 
 /// The options of a mesh: how fine, from 0 (coarse) to 1 (fine), as Rhino's slider
@@ -114,6 +148,22 @@ impl Recipe {
         )
     }
 
+    /// A surface or solid spun from the curve `source` about an axis.
+    #[must_use]
+    pub fn revolve(source: u64, options: &RevolveOptions) -> Self {
+        Self::new(REVOLVE, options, vec![LoftInput::Linked(source)])
+    }
+
+    /// A surface swept along the rail `inputs[0]` through the cross sections `inputs[1..]`.
+    #[must_use]
+    pub fn sweep1(inputs: &[u64], options: &SweepOptions) -> Self {
+        Self::new(
+            SWEEP1,
+            options,
+            inputs.iter().map(|id| LoftInput::Linked(*id)).collect(),
+        )
+    }
+
     /// A loft through `inputs`, in order.
     #[must_use]
     pub fn loft(inputs: Vec<LoftInput>) -> Self {
@@ -157,7 +207,10 @@ impl Recipe {
     /// followed. Any other record is kept as it is.
     #[must_use]
     pub fn is_known(&self) -> bool {
-        matches!(self.maker.as_str(), MIRROR | OFFSET | MESH_OF | LOFT) && self.version <= VERSION
+        matches!(
+            self.maker.as_str(),
+            MIRROR | OFFSET | MESH_OF | LOFT | REVOLVE | SWEEP1
+        ) && self.version <= VERSION
     }
 
     fn options_as<T: serde::de::DeserializeOwned>(&self) -> Option<T> {
@@ -184,7 +237,10 @@ impl Recipe {
         }
         match self.maker.as_str() {
             MIRROR | OFFSET => source.curve().is_some(),
-            LOFT => source
+            REVOLVE => source
+                .curve()
+                .is_some_and(|c| !matches!(c, Curve::Point { .. })),
+            LOFT | SWEEP1 => source
                 .curve()
                 .is_some_and(|c| !matches!(c, Curve::Point { .. })),
             _ => source.body().is_some(),
@@ -196,16 +252,11 @@ impl Recipe {
         if !self.is_known() {
             return None;
         }
+        if matches!(self.maker.as_str(), LOFT | SWEEP1 | REVOLVE) {
+            return self.make_from_curves(inputs);
+        }
         let source = inputs.first()?;
         match self.maker.as_str() {
-            LOFT => {
-                let curves = inputs
-                    .iter()
-                    .map(|shape| shape.curve().cloned())
-                    .collect::<Option<Vec<_>>>()?;
-                let body = curva_kernel::Body::lofted(&curves, false).ok()?;
-                Some(Shape::Body(body))
-            }
             MIRROR => {
                 let options: MirrorOptions = self.options_as()?;
                 Some(Shape::Curve(source.curve()?.mapped(&options.change)))
@@ -242,6 +293,52 @@ impl Recipe {
                 let (chord, angle) = curva_mesh::density_tolerances(options.density, size);
                 let made = body.mesh_with(chord, Some(angle)).ok()?;
                 Some(Shape::Mesh(curva_mesh::Mesh::from_body_mesh(&made)))
+            }
+            _ => None,
+        }
+    }
+    /// The surface or solid made from curves: a loft, a sweep or a revolve.
+    fn make_from_curves(&self, inputs: &[&Shape]) -> Option<Shape> {
+        let source = inputs.first()?;
+        match self.maker.as_str() {
+            LOFT => {
+                let curves = inputs
+                    .iter()
+                    .map(|shape| shape.curve().cloned())
+                    .collect::<Option<Vec<_>>>()?;
+                let body = curva_kernel::Body::lofted(&curves, false).ok()?;
+                Some(Shape::Body(body))
+            }
+            SWEEP1 => {
+                let o: SweepOptions = self.options_as()?;
+                let curves = inputs
+                    .iter()
+                    .map(|shape| shape.curve().cloned())
+                    .collect::<Option<Vec<_>>>()?;
+                let (rail, sections) = curves.split_first()?;
+                let body =
+                    Body::swept_along_options(sections, rail, o.closed, o.global_shape_blending);
+                Some(Shape::Body(body.ok()?))
+            }
+            REVOLVE => {
+                let o: RevolveOptions = self.options_as()?;
+                let curve = source.curve()?;
+                if matches!(curve, Curve::Point { .. }) {
+                    return None;
+                }
+                let axis = sub(o.end, o.start);
+                let turned = match unit(axis) {
+                    Some(a) if o.start_angle != 0.0 => curve.mapped(&Similarity::rotation(
+                        o.start,
+                        a,
+                        o.start_angle.to_radians(),
+                    )),
+                    _ => curve.clone(),
+                };
+                let cap = o.degrees < FULL_TURN_DEGREES && curve.is_closed().unwrap_or(false);
+                let body =
+                    Body::revolved(&[turned], o.start, axis, o.degrees.to_radians(), cap).ok()?;
+                Some(Shape::Body(body))
             }
             _ => None,
         }
@@ -1015,5 +1112,113 @@ mod tests {
             before,
             "the paste does not follow the original"
         );
+    }
+}
+
+#[cfg(test)]
+mod revolve_tests {
+    use super::*;
+    use crate::Document;
+
+    #[test]
+    fn a_revolve_follows_its_curve_when_the_curve_moves() {
+        let mut doc = Document::default();
+        doc.set_recording_history(true);
+        let source = doc.add(Curve::line([1.0, 0.0, 0.0], [2.0, 0.0, 0.0]).unwrap());
+        let options = RevolveOptions {
+            start: [0.0; 3],
+            end: [0.0, 0.0, 1.0],
+            start_angle: 0.0,
+            degrees: 360.0,
+        };
+        let recipe = Recipe::revolve(source, &options);
+        let shape = doc.state().objects[0].shape.clone();
+        let made = recipe.make(&[&shape]).unwrap();
+        let solid = doc.add_shape(made);
+        doc.record_recipe(solid, recipe);
+        doc.translate(&[source], [0.0, 0.0, 3.0]);
+        doc.refresh_history();
+        let shape = doc
+            .state()
+            .objects
+            .iter()
+            .find(|o| o.id == solid)
+            .unwrap()
+            .shape
+            .clone();
+        let (low, _) = shape.body().unwrap().bounds().unwrap();
+        assert!(
+            (low[2] - 3.0).abs() < 1e-6,
+            "the surface moved with its curve: {low:?}"
+        );
+    }
+
+    #[test]
+    fn a_revolve_of_a_point_curve_is_not_made() {
+        let recipe = Recipe::revolve(
+            1,
+            &RevolveOptions {
+                start: [0.0; 3],
+                end: [0.0, 0.0, 1.0],
+                start_angle: 0.0,
+                degrees: 360.0,
+            },
+        );
+        let point = Shape::Curve(Curve::Point {
+            at: [1.0, 0.0, 0.0],
+        });
+        assert!(!recipe.takes(&point));
+        assert!(recipe.make(&[&point]).is_none());
+    }
+}
+
+#[cfg(test)]
+mod sweep_tests {
+    use super::*;
+    use crate::Document;
+
+    #[test]
+    fn a_sweep_follows_its_rail_and_sections_when_they_move() {
+        let mut doc = Document::default();
+        doc.set_recording_history(true);
+        let rail = doc.add(Curve::line([0.0; 3], [0.0, 0.0, 10.0]).unwrap());
+        let section = doc.add(Curve::line([0.0; 3], [1.0, 0.0, 0.0]).unwrap());
+        let options = SweepOptions {
+            closed: false,
+            global_shape_blending: false,
+        };
+        let recipe = Recipe::sweep1(&[rail, section], &options);
+        let shapes: Vec<Shape> = doc
+            .state()
+            .objects
+            .iter()
+            .map(|o| o.shape.clone())
+            .collect();
+        let refs: Vec<&Shape> = shapes.iter().collect();
+        let made = recipe.make(&refs).unwrap();
+        let solid = doc.add_shape(made);
+        doc.record_recipe(solid, recipe);
+        doc.translate(&[section], [5.0, 0.0, 0.0]);
+        doc.refresh_history();
+        let shape = doc
+            .state()
+            .objects
+            .iter()
+            .find(|o| o.id == solid)
+            .unwrap()
+            .shape
+            .clone();
+        let (low, high) = shape.body().unwrap().bounds().unwrap();
+        assert!(
+            high[0] > 5.5,
+            "the sweep took the moved section: {low:?} {high:?}"
+        );
+    }
+
+    #[test]
+    fn a_sweep_needs_a_rail_and_a_section_to_be_made() {
+        let recipe = Recipe::sweep1(&[1], &SweepOptions::default());
+        let curve = Shape::Curve(Curve::line([0.0; 3], [1.0, 0.0, 0.0]).unwrap());
+        assert!(recipe.make(&[&curve]).is_none());
     }
 }
