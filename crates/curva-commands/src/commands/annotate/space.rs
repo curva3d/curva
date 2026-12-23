@@ -437,6 +437,41 @@ mod tests {
     }
 
     #[test]
+    fn a_label_moved_by_hand_keeps_its_offset_from_the_outline_when_the_outline_moves() {
+        let mut doc = Document::default();
+        let walls = box_of_walls(&mut doc);
+        run(&mut doc, &["Space", "Point", "3000,2000"]);
+        let label = room_labels(&doc)[0];
+        let at = label_origin(&doc, label);
+        doc.translate(&[label], [500.0, 0.0, 0.0]);
+        assert!((label_origin(&doc, label)[0] - (at[0] + 500.0)).abs() < 1e-6);
+        doc.translate(&[walls[1]], [1000.0, 0.0, 0.0]);
+        let offset = label_origin(&doc, label);
+        let centre = curva_document::spaces::centre(&outline_of(&doc, label));
+        assert!(
+            (offset[0] - centre[0] - 500.0).abs() < 1e-6,
+            "{offset:?} {centre:?}"
+        );
+    }
+
+    /// The origin of a space's label, as text.
+    fn label_origin(doc: &Document, id: u64) -> [f64; 3] {
+        match &doc
+            .state()
+            .objects
+            .iter()
+            .find(|o| o.id == id)
+            .unwrap()
+            .shape
+        {
+            curva_document::Shape::Annotation(curva_document::annotation::Annotation::Text(t)) => {
+                t.origin
+            }
+            _ => panic!("not a label"),
+        }
+    }
+
+    #[test]
     fn a_copied_room_space_gets_its_own_outline_moved_with_it_and_is_hand_made_outside_the_walls() {
         let mut doc = Document::default();
         box_of_walls(&mut doc);

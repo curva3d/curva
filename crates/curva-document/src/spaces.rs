@@ -3,9 +3,11 @@
 //! text, and is refreshed from it in `refresh_history`, so the words and place follow the outline.
 
 use crate::annotation::{Annotation, Column, TextAlign};
+use crate::room_spaces::{point_of, point_text};
 use crate::schedule::{self, FIELDS_KEY, SCHEDULE_KEY, SORT_KEY};
 use crate::{Document, Shape};
 use curva_kernel::Point;
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 /// The user text key a space's label keeps the id of its outline under.
@@ -27,6 +29,29 @@ pub const TOTALS_KEY: &str = ".curva.va.table.totals";
 pub const HEADING_KEY: &str = ".curva.va.table.heading";
 /// The user text key a table keeps the ids of the columns picked for it under, `,` apart.
 pub const COLUMNS_KEY: &str = ".curva.va.table.columns";
+
+/// The offset of a space's label from the centre of its outline, as `x y z`. A label moved by
+/// hand keeps this offset when the outline changes.
+pub const LABEL_OFFSET_KEY: &str = ".curva.va.space.label.offset";
+
+/// The origin the label had when the space last wrote it, as `x y z`. A label whose origin is
+/// not this was moved by hand, and its offset is taken from where it now is.
+pub const LABEL_AT_KEY: &str = ".curva.va.space.label.at";
+
+/// The offset a label keeps from the centre of its outline: the one stored, unless the label was
+/// moved by hand since the space last wrote it, in which case its offset is where it now is.
+fn label_offset(user_text: &BTreeMap<String, String>, origin: Point, base: Point) -> Point {
+    let stored = user_text.get(LABEL_OFFSET_KEY).and_then(|t| point_of(t));
+    let written = user_text.get(LABEL_AT_KEY).and_then(|t| point_of(t));
+    match (stored, written) {
+        (Some(offset), Some(at)) if at == origin => offset,
+        _ => [
+            origin[0] - base[0],
+            origin[1] - base[1],
+            origin[2] - base[2],
+        ],
+    }
+}
 
 /// The area inside a closed outline in its plane, in the outline's own units squared.
 #[must_use]
@@ -112,7 +137,8 @@ impl Document {
             else {
                 continue;
             };
-            let Shape::Annotation(Annotation::Text(text)) = &self.state.objects[index].shape else {
+            let Shape::Annotation(Annotation::Text(text)) = self.state.objects[index].shape.clone()
+            else {
                 continue;
             };
             let Some(points) = self
@@ -131,15 +157,37 @@ impl Document {
                 .cloned()
                 .unwrap_or_default();
             let content = words(&name, &points, per_unit);
-            let origin = centre(&points);
-            if content == text.content && origin == text.origin {
+            let base = centre(&points);
+            let offset = label_offset(&self.state.objects[index].user_text, text.origin, base);
+            let origin = [
+                base[0] + offset[0],
+                base[1] + offset[1],
+                base[2] + offset[2],
+            ];
+            let keys_ok = self.state.objects[index]
+                .user_text
+                .get(LABEL_OFFSET_KEY)
+                .map(String::as_str)
+                == Some(point_text(offset).as_str())
+                && self.state.objects[index]
+                    .user_text
+                    .get(LABEL_AT_KEY)
+                    .map(String::as_str)
+                    == Some(point_text(origin).as_str());
+            if content == text.content && origin == text.origin && keys_ok {
                 continue;
             }
-            let mut moved = text.clone();
+            let object = Arc::make_mut(&mut self.state.objects[index]);
+            object
+                .user_text
+                .insert(LABEL_OFFSET_KEY.to_owned(), point_text(offset));
+            object
+                .user_text
+                .insert(LABEL_AT_KEY.to_owned(), point_text(origin));
+            let mut moved = text;
             moved.content = content;
             moved.origin = origin;
-            Arc::make_mut(&mut self.state.objects[index]).shape =
-                Shape::Annotation(Annotation::Text(moved));
+            object.shape = Shape::Annotation(Annotation::Text(moved));
         }
         self.refresh_tables();
     }
