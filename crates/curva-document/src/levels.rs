@@ -259,6 +259,19 @@ impl Levels {
 
     /// The height a new level is offered: a storey above the highest, or zero for the first.
     #[must_use]
+    /// The height a new level in `building` is offered: a storey above the highest level of that
+    /// building, or the ground when it has none. `None` is the levels outside any building.
+    #[must_use]
+    pub fn offered_elevation_in(&self, building: Option<u64>, unit: Unit) -> f64 {
+        self.list
+            .iter()
+            .filter(|l| l.building == building && l.parent.is_none())
+            .map(|l| l.elevation)
+            .fold(None, |top: Option<f64>, e| {
+                Some(top.map_or(e, |t| t.max(e)))
+            })
+            .map_or(0.0, |top| top + STOREY_MM / unit.millimetres())
+    }
     pub fn offered_elevation(&self, unit: Unit) -> f64 {
         self.highest_first()
             .first()
@@ -812,6 +825,24 @@ mod tests {
         let roof = doc.add_level("Roof", 6000.0).unwrap();
         let first = doc.add_level("First floor", 3000.0).unwrap();
         (doc, ground, first, roof)
+    }
+
+    #[test]
+    fn a_new_level_in_a_building_is_a_storey_above_that_buildings_top() {
+        let mut doc = Document::default();
+        let tower = doc.add_building("Tower", 0.0).unwrap();
+        doc.add_level("Ground floor", 0.0).unwrap();
+        doc.add_level("Roof", 9000.0).unwrap();
+        doc.put_level_in_building(doc.state().levels.list[0].id, Some(tower));
+        let levels = &doc.state().levels;
+        assert_eq!(
+            levels.offered_elevation_in(Some(tower), Unit::Millimetres),
+            3000.0
+        );
+        assert_eq!(
+            levels.offered_elevation_in(None, Unit::Millimetres),
+            12000.0
+        );
     }
 
     #[test]

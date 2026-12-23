@@ -455,9 +455,13 @@ impl Curva {
                 self.text.render(&numbered)
             })
         };
-        let elevation = levels.offered_elevation(self.doc.state().unit);
+        // The new level goes in the building of the current level, a storey above its highest.
+        let building = levels.current().and_then(|l| l.building);
+        let elevation = levels.offered_elevation_in(building, self.doc.state().unit);
         self.undoable(|doc| {
-            doc.add_level(&name, elevation);
+            if let Some(id) = doc.add_level(&name, elevation) {
+                doc.put_level_in_building(id, building);
+            }
             doc.refresh_history();
         });
     }
