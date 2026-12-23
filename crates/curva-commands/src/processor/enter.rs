@@ -25,6 +25,27 @@ pub(super) fn let_go_of_picks(doc: &mut Document, active: &Active) {
 
 /// The parts of meshes picked that answer `request`: only the faces for a step that takes
 /// faces (#819), else all of them.
+/// The faces of the selected objects when each is a single-face surface: a surface selected before
+/// the command is its face. `None` when nothing is selected or a selected solid has several faces.
+fn preselected_faces(doc: &Document) -> Option<Vec<curva_document::FacePick>> {
+    let ids = doc.selection();
+    if ids.is_empty() {
+        return None;
+    }
+    ids.iter()
+        .map(|&id| {
+            let body = doc
+                .state()
+                .objects
+                .iter()
+                .find(|o| o.id == id)?
+                .shape
+                .body()?;
+            (body.face_count().ok()? == 1).then_some((id, 0))
+        })
+        .collect()
+}
+
 fn parts_for(doc: &Document, request: &Request) -> Vec<curva_document::MeshPick> {
     let mut parts = doc.mesh_part_selection();
     if request.faces_only {
@@ -51,6 +72,10 @@ impl Processor {
         } else if request.kind == Kind::Faces && !doc.face_selection().is_empty() {
             let faces = doc.face_selection();
             doc.select_faces(&[]);
+            self.advance(doc, Some(Answer::Faces(faces)));
+        } else if request.kind == Kind::Faces
+            && let Some(faces) = preselected_faces(doc)
+        {
             self.advance(doc, Some(Answer::Faces(faces)));
         } else if request.kind == Kind::MeshParts && !parts_for(doc, request).is_empty() {
             // Parts picked before the command, as Rhino's preselection; only faces for a step

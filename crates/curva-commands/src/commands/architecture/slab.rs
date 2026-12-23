@@ -600,4 +600,46 @@ mod tests {
             "the box stays"
         );
     }
+
+    #[test]
+    fn a_selected_surface_is_its_face_when_enter_is_pressed() {
+        let mut doc = Document::default();
+        let outline = curva_kernel::Curve::polyline(
+            vec![
+                [0.0, 0.0, 0.0],
+                [6000.0, 0.0, 0.0],
+                [6000.0, 4000.0, 0.0],
+                [0.0, 4000.0, 0.0],
+            ],
+            true,
+        )
+        .expect("a rectangle");
+        let body = curva_kernel::Body::planar(&[outline]).expect("a surface");
+        let surface = doc.add_shape(Shape::Body(body));
+        doc.select(&[surface]);
+        let mut processor = crate::Processor::default();
+        processor.submit(&mut doc, "slab");
+        processor.submit(&mut doc, "fromsurface");
+        processor.submit(&mut doc, "");
+        assert_eq!(slabs(&doc).len(), 1, "the selected surface gives its slab");
+    }
+
+    #[test]
+    fn a_selected_solid_asks_for_its_face() {
+        let mut doc = Document::default();
+        let (solid, body) = a_box(&mut doc);
+        let top = box_face(&body, true);
+        doc.select(&[solid]);
+        let mut processor = crate::Processor::default();
+        processor.submit(&mut doc, "slab");
+        processor.submit(&mut doc, "fromsurface");
+        processor.submit(&mut doc, "");
+        assert!(
+            slabs(&doc).is_empty(),
+            "a solid with many faces is not taken whole"
+        );
+        doc.select_faces(&[(solid, top)]);
+        processor.submit(&mut doc, "");
+        assert_eq!(slabs(&doc).len(), 1, "the picked face gives the slab");
+    }
 }
