@@ -582,10 +582,11 @@ fn run() -> Result<(), String> {
     // The engine's one-off set-up, done now on a thread of its own rather than during the first
     // command (#835: it froze the first Box preview for seconds on a busy machine).
     drop(curva_kernel::warm_up());
-    // A model given on the command line opens, as after an update.
+    // A model given on the command line opens, as after an update: the first argument that a
+    // format Curva opens reads (`.curva`, Rhino, DWG, DXF, SketchUp, STEP, ...).
     let file = arguments
         .iter()
-        .find(|argument| argument.to_lowercase().ends_with(".curva"))
+        .find(|argument| arguments::opens_at_start(argument))
         .map(std::path::PathBuf::from);
     let benchmark = arguments::benchmark_from_arguments(&arguments);
     // `--open <file>` with `--orbit-benchmark`: orbit a model from a file (`.3dm`, `.dwg`, `.dxf`
