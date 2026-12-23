@@ -20,6 +20,8 @@ pub const TABLE_KEY: &str = ".curva.va.table";
 /// The user text key a table keeps the kinds of opening or member it counts under: `Label=type`
 /// pairs, `;` apart.
 pub const KINDS_KEY: &str = ".curva.va.table.kinds";
+/// Whether a table has its totals lines: `0` for off. A table without the key has them.
+pub const TOTALS_KEY: &str = ".curva.va.table.totals";
 /// The user text key a table keeps the ids of the columns picked for it under, `,` apart.
 pub const COLUMNS_KEY: &str = ".curva.va.table.columns";
 
@@ -127,7 +129,8 @@ impl Document {
             };
             let kinds = object.user_text.get(KINDS_KEY).cloned().unwrap_or_default();
             let columns = ids(object.user_text.get(COLUMNS_KEY).map_or("", String::as_str));
-            let words = table_words(self, &kinds, &columns);
+            let totals = object.user_text.get(TOTALS_KEY).is_none_or(|v| v != "0");
+            let words = table_words_with(self, &kinds, &columns, totals);
             if text.content == words {
                 continue;
             }
@@ -144,6 +147,11 @@ impl Document {
 /// columns in `columns` still in the model; then a total of those counts.
 #[must_use]
 pub fn table_words(doc: &Document, kinds: &str, columns: &[u64]) -> String {
+    table_words_with(doc, kinds, columns, true)
+}
+
+/// The lines of a table, with its totals lines when `totals` is set.
+pub fn table_words_with(doc: &Document, kinds: &str, columns: &[u64], totals: bool) -> String {
     let metres = doc.state().unit.millimetres() / 1000.0;
     let spaces: Vec<(String, f64)> = doc
         .state()
@@ -167,7 +175,7 @@ pub fn table_words(doc: &Document, kinds: &str, columns: &[u64]) -> String {
         .iter()
         .map(|(name, size)| format!("{name}\t{size:.2} m2"))
         .collect();
-    if !spaces.is_empty() {
+    if totals && !spaces.is_empty() {
         let total: f64 = spaces.iter().map(|(_, size)| size).sum();
         lines.push(format!("Total area\t{total:.2} m2"));
     }
@@ -186,7 +194,7 @@ pub fn table_words(doc: &Document, kinds: &str, columns: &[u64]) -> String {
     if !columns.is_empty() {
         lines.push(format!("Columns\t{picked}"));
     }
-    if !counted.is_empty() || !columns.is_empty() {
+    if totals && (!counted.is_empty() || !columns.is_empty()) {
         let total: usize = counted.iter().map(|(_, count)| count).sum::<usize>() + picked;
         lines.push(format!("Total\t{total}"));
     }
@@ -205,6 +213,76 @@ fn count_of(doc: &Document, kind: &str) -> usize {
 /// The ids in a comma-separated list, as a table keeps the columns picked for it.
 fn ids(list: &str) -> Vec<u64> {
     list.split(',').filter_map(|id| id.parse().ok()).collect()
+}
+
+/// How a table's lines are written as CSV: the separator, whether numbers use a decimal comma,
+/// and whether the `m2` unit stays on area values.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CsvStyle {
+    /// The field separator: `,`, `;` or a tab.
+    pub separator: char,
+    /// Decimal comma instead of point.
+    pub decimal_comma: bool,
+    /// Whether the unit stays on area values (`24.00 m2` or `24.00`).
+    pub with_units: bool,
+}
+
+impl Default for CsvStyle {
+    fn default() -> Self {
+        Self {
+            separator: ',',
+            decimal_comma: false,
+            with_units: true,
+        }
+    }
+}
+
+/// The CSV text of a table's lines, each `label<TAB>value`, as the table shows them. A decimal
+/// comma with a comma separator is refused: the separator becomes a semicolon, and the returned
+/// notice says so. A cell holding the separator, a quote or a line break is quoted, with its quotes
+/// doubled. The text is UTF-8.
+#[must_use]
+pub fn table_csv(lines: &str, style: CsvStyle) -> (String, Option<&'static str>) {
+    let mut style = style;
+    let mut notice = None;
+    if style.decimal_comma && style.separator == ',' {
+        style.separator = ';';
+        notice = Some(
+            "The decimal comma and the comma separator would clash, so the separator is a semicolon.",
+        );
+    }
+    let rows: Vec<String> = lines
+        .lines()
+        .map(|line| {
+            let (label, value) = line.split_once('\t').unwrap_or((line, ""));
+            let value = if style.with_units {
+                value.to_owned()
+            } else {
+                value.strip_suffix(" m2").unwrap_or(value).to_owned()
+            };
+            let value = if style.decimal_comma {
+                value.replace('.', ",")
+            } else {
+                value
+            };
+            let mut row = csv_cell(label, style.separator);
+            if !value.is_empty() {
+                row.push(style.separator);
+                row.push_str(&csv_cell(&value, style.separator));
+            }
+            row
+        })
+        .collect();
+    (rows.join("\n"), notice)
+}
+
+fn csv_cell(text: &str, separator: char) -> String {
+    if text.contains(separator) || text.contains('"') || text.contains('\n') || text.contains('\r')
+    {
+        format!("\"{}\"", text.replace('"', "\"\""))
+    } else {
+        text.to_owned()
+    }
 }
 
 #[cfg(test)]
@@ -308,5 +386,64 @@ mod tests {
         doc.refresh_history();
         let content = words_of(&doc, table);
         assert!(content.contains("12.00 m2"), "{content}");
+    }
+
+    #[test]
+    fn a_table_without_totals_has_no_total_lines() {
+        let doc = Document::default();
+        let with = table_words_with(&doc, "Walls=IfcWall", &[], true);
+        let without = table_words_with(&doc, "Walls=IfcWall", &[], false);
+        assert!(with.contains("Total\t0"), "{with}");
+        assert!(!without.contains("Total"), "{without}");
+        assert!(without.contains("Walls\t0"), "{without}");
+    }
+}
+
+#[cfg(test)]
+mod csv_tests {
+    use super::*;
+
+    #[test]
+    fn the_default_is_comma_and_point_with_the_units_kept() {
+        let (csv, notice) = table_csv("Kitchen\t24.00 m2\nWalls\t3", CsvStyle::default());
+        assert_eq!(csv, "Kitchen,24.00 m2\nWalls,3");
+        assert_eq!(notice, None);
+    }
+
+    #[test]
+    fn a_decimal_comma_with_a_comma_separator_becomes_a_semicolon_and_says_so() {
+        let style = CsvStyle {
+            decimal_comma: true,
+            ..CsvStyle::default()
+        };
+        let (csv, notice) = table_csv("Kitchen\t24.00 m2", style);
+        assert_eq!(csv, "Kitchen;24,00 m2");
+        assert!(notice.is_some());
+    }
+
+    #[test]
+    fn numbers_only_drops_the_area_unit() {
+        let style = CsvStyle {
+            with_units: false,
+            ..CsvStyle::default()
+        };
+        let (csv, _) = table_csv("Kitchen\t24.00 m2", style);
+        assert_eq!(csv, "Kitchen,24.00");
+    }
+
+    #[test]
+    fn a_cell_with_the_separator_or_a_quote_is_quoted_and_the_quotes_doubled() {
+        let style = CsvStyle {
+            separator: ';',
+            ..CsvStyle::default()
+        };
+        let (csv, _) = table_csv("Bath; WC\t1.00 m2\nSay \"hi\"\t2", style);
+        assert_eq!(csv, "\"Bath; WC\";1.00 m2\n\"Say \"\"hi\"\"\";2");
+    }
+
+    #[test]
+    fn names_with_accents_survive() {
+        let (csv, _) = table_csv("Cozinha ação\t9.00 m2", CsvStyle::default());
+        assert!(csv.contains("Cozinha ação"), "{csv}");
     }
 }
