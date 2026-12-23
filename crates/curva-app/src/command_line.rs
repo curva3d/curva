@@ -128,13 +128,7 @@ impl Curva {
             .get(..typed)
             .is_some_and(|start| start.eq_ignore_ascii_case(&self.typed));
         if continues {
-            ui.painter().text(
-                output.galley_pos + egui::vec2(output.galley.rect.right(), 0.0),
-                egui::Align2::LEFT_TOP,
-                &name[typed..],
-                egui::TextStyle::Body.resolve(ui.style()),
-                ui.visuals().weak_text_color(),
-            );
+            ui_kit::typed_remainder(ui, output, &name[typed..]);
         }
     }
 
@@ -144,48 +138,17 @@ impl Curva {
         if matches.is_empty() {
             return None;
         }
-        let mut clicked = None;
-        egui::Area::new(ui.scope_id().with("command matches"))
-            .order(egui::Order::Foreground)
-            .fixed_pos(above)
-            .pivot(egui::Align2::LEFT_BOTTOM)
-            .show(ui.ctx(), |ui| {
-                // As wide as the longest name, one per row, never cut; ten rows, then it scrolls.
-                ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
-                egui::Frame::popup(ui.style()).show(ui, |ui| {
-                    let font = egui::TextStyle::Button.resolve(ui.style());
-                    let widest = matches
-                        .iter()
-                        .map(|name| {
-                            ui.painter()
-                                .layout_no_wrap(
-                                    (*name).to_owned(),
-                                    font.clone(),
-                                    egui::Color32::WHITE,
-                                )
-                                .size()
-                                .x
-                        })
-                        .fold(0.0, f32::max);
-                    ui.set_min_width(widest + 2.0 * ui.spacing().button_padding.x);
-                    let row = ui.spacing().interact_size.y + ui.spacing().item_spacing.y;
-                    // It follows the highlight only when the arrows move it, so the wheel can scroll
-                    // the list freely (#517: it jumped back to the highlight every frame).
-                    let follow = highlight_moved(ui, self.highlight);
-                    ui_kit::scroll_list(ui, row * MOST_MATCH_ROWS, |ui| {
-                        for (index, name) in matches.iter().enumerate() {
-                            let shown = ui_kit::list_item(ui, index == self.highlight, *name);
-                            if follow && index == self.highlight {
-                                shown.scroll_to_me(None);
-                            }
-                            if shown.clicked() {
-                                clicked = Some(*name);
-                            }
-                        }
-                    });
-                });
-            });
-        clicked
+        // It follows the highlight only when the arrows move it, so the wheel can scroll the list
+        // freely (#517: it jumped back to the highlight every frame).
+        let follow = highlight_moved(ui, self.highlight);
+        ui_kit::suggestions(
+            ui,
+            "command matches",
+            above,
+            &matches,
+            self.highlight,
+            follow,
+        )
     }
 
     /// The row of object snaps, the Osnap switch first, as Rhino's Osnap bar: with it off the
@@ -232,10 +195,10 @@ impl Curva {
         // Errors in red, so they stand apart from notes (owner, 23 November 2026).
         let first = log.len() - shown.len();
         for (offset, row) in shown.iter().enumerate() {
-            let words = if self.processor.is_error_line(first + offset) {
-                ui_kit::error(row.as_str())
+            let words: egui::WidgetText = if self.processor.is_error_line(first + offset) {
+                ui_kit::error(row.as_str()).into()
             } else {
-                egui::RichText::new(row.as_str())
+                row.as_str().into()
             };
             ui.add(egui::Label::new(words).truncate());
         }
