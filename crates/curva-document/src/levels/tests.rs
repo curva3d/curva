@@ -646,6 +646,13 @@ fn a_level_and_a_building_duplicate_with_their_heights_and_settings() {
         "First - Copy 02"
     );
 
+    let members = doc
+        .state()
+        .levels
+        .list
+        .iter()
+        .filter(|l| l.building == Some(block))
+        .count();
     let building_copy = doc.duplicate_building(block).expect("a building copy");
     let copied = &doc.state().levels;
     assert_eq!(copied.buildings().len(), 2);
@@ -655,7 +662,11 @@ fn a_level_and_a_building_duplicate_with_their_heights_and_settings() {
         .iter()
         .filter(|l| l.building == Some(building_copy))
         .collect();
-    assert_eq!(in_copy.len(), 3, "ground, first and its sub-level");
+    assert_eq!(
+        in_copy.len(),
+        members,
+        "a copy has every level the building has"
+    );
     let sub_copy = in_copy
         .iter()
         .find(|l| l.name == "Mezzanine")

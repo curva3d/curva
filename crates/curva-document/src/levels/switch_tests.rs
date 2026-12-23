@@ -24,19 +24,25 @@ fn an_object_follows_its_level_only_while_both_switches_are_on() {
     let level = doc.add_level("First", 3000.0).expect("level");
     let wall = wall_on(&mut doc, level);
     let fixed = wall_on(&mut doc, level);
+    let before = doc.state().clone();
     assert_eq!(doc.set_moves_with_level(&[fixed], false), 1);
+    doc.record_change(before);
     let start = height_of(&doc, wall);
     assert!(doc.set_level_elevation(level, 4000.0));
     assert!((height_of(&doc, wall) - (start + 1000.0)).abs() < 1e-6);
     assert!((height_of(&doc, fixed) - start).abs() < 1e-6);
     // The level's switch off: nothing moves when it changes.
+    let before = doc.state().clone();
     assert!(doc.set_level_linked(level, false));
+    doc.record_change(before);
     doc.refresh_history();
     let held = height_of(&doc, wall);
     assert!(doc.set_level_elevation(level, 5000.0));
     assert!((height_of(&doc, wall) - held).abs() < 1e-6);
     // On again: nothing jumps at once.
+    let before = doc.state().clone();
     assert!(doc.set_level_linked(level, true));
+    doc.record_change(before);
     assert!((height_of(&doc, wall) - held).abs() < 1e-6);
     // Undo takes the switch back.
     doc.refresh_history();
