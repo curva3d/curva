@@ -71,7 +71,7 @@ fn wall_lines(doc: &Document, id: u64, wall: &OpoObject) -> Vec<SizeLine> {
         from: a,
         to: b,
         prefer: egui::vec2(0.0, 1.0),
-        mm: length,
+        mm: mm_of(doc, length),
         set: set_wall_length,
     }];
     if let Some(height) = wall
@@ -79,16 +79,29 @@ fn wall_lines(doc: &Document, id: u64, wall: &OpoObject) -> Vec<SizeLine> {
         .get("unconnected_height")
         .and_then(serde_json::Value::as_f64)
     {
+        // The height is kept in metres; the top of the line is that many model units up.
+        let mm = height * 1000.0;
         lines.push(SizeLine {
             name: "Height",
             from: a,
-            to: [a[0], a[1], a[2] + height * 1000.0],
+            to: [a[0], a[1], a[2] + mm * model_per_mm(doc)],
             prefer: egui::vec2(-1.0, 0.0),
-            mm: height * 1000.0,
+            mm,
             set: set_wall_height,
         });
     }
     lines
+}
+
+/// Model units per millimetre: a length in millimetres times this is the length in the model's own
+/// units, whatever its unit is (millimetres, metres, feet or inches).
+pub(crate) fn model_per_mm(doc: &Document) -> f64 {
+    1.0 / doc.state().unit.millimetres()
+}
+
+/// A length in the model's own units, as millimetres.
+pub(crate) fn mm_of(doc: &Document, model: f64) -> f64 {
+    model * doc.state().unit.millimetres()
 }
 
 /// Sets a wall's length: the end `near` moves along the wall, the other end stays, and any wall
@@ -108,9 +121,11 @@ pub(crate) fn set_wall_length(doc: &mut Document, id: u64, mm: f64, near: usize)
     if len <= f64::EPSILON {
         return false;
     }
+    // The typed length is in millimetres; the wall's own points are in model units.
+    let model = mm * model_per_mm(doc);
     let to = [
-        fixed[0] + dx / len * mm,
-        fixed[1] + dy / len * mm,
+        fixed[0] + dx / len * model,
+        fixed[1] + dy / len * model,
         moving[2],
     ];
     let mut drag = crate::wall_edit::CornerDrag::start(moving);
@@ -144,7 +159,7 @@ fn column_lines(doc: &Document, column: &OpoObject) -> Vec<SizeLine> {
         return Vec::new();
     };
     // Model units per millimetre, so a line of the size's length in mm starts and ends at its place.
-    let per_mm = 1.0 / doc.state().unit.millimetres();
+    let per_mm = model_per_mm(doc);
     let half = |mm: f64| mm * per_mm / 2.0;
     vec![
         SizeLine {
@@ -331,6 +346,55 @@ mod tests {
         assert!(set(&mut doc, id, 2500.0, 1));
         let height = size_lines(&doc, id)[2].mm;
         assert!((height - 2500.0).abs() < 1e-6);
+    }
+
+    /// A wall 3 m long along x and 3 m high, in a model drawn in metres.
+    fn metre_wall(doc: &mut Document) -> u64 {
+        doc.set_unit(curva_document::Unit::Metres, false);
+        let mut wall = OpoObject::new(WALL_TYPE).with_input(PATH, vec![[0.0; 3], [3.0, 0.0, 0.0]]);
+        wall.values
+            .insert("unconnected_height".to_owned(), json!(3.0));
+        doc.add_opo(wall)
+    }
+
+    #[test]
+    fn a_metre_wall_reads_its_length_and_height_in_millimetres() {
+        let mut doc = Document::default();
+        let id = metre_wall(&mut doc);
+        let lines = size_lines(&doc, id);
+        let length = lines
+            .iter()
+            .find(|l| l.name == "Length")
+            .expect("a length line");
+        assert!(
+            (length.mm - 3000.0).abs() < 1e-6,
+            "3 m reads as {} mm",
+            length.mm
+        );
+        let height = lines
+            .iter()
+            .find(|l| l.name == "Height")
+            .expect("a height line");
+        assert!(
+            (height.mm - 3000.0).abs() < 1e-6,
+            "height reads as {} mm",
+            height.mm
+        );
+        // The top of the height line is 3 model units (metres) above the foot.
+        assert!((height.to[2] - height.from[2] - 3.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn a_typed_4000_mm_makes_a_metre_wall_4_m_long() {
+        let mut doc = Document::default();
+        let id = metre_wall(&mut doc);
+        assert!(set_wall_length(&mut doc, id, 4000.0, 1));
+        let ends = crate::wall_edit::corners(&doc, id);
+        let length = (ends[1][0] - ends[0][0]).hypot(ends[1][1] - ends[0][1]);
+        assert!(
+            (length - 4.0).abs() < 1e-9,
+            "4000 mm made {length} model units, not 4"
+        );
     }
 
     #[test]
