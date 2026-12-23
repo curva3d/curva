@@ -257,43 +257,6 @@ impl Document {
         }
     }
 
-    /// The tie as it is now. When a tied solid's edge at the tie's index no longer holds the point,
-    /// the tie is found again on the edge nearest the old point with the same place, so a reshaped
-    /// solid keeps the same edge even when its edges are renumbered. Within one metre only; further,
-    /// the tie is kept as it was.
-    fn refound(&self, tie: Tie) -> Tie {
-        let (Some(part), Some(object)) = (tie.part, self.state.object(tie.object)) else {
-            return tie;
-        };
-        let Shape::Body(body) = &object.shape else {
-            return tie;
-        };
-        let per_metre = 1000.0 / self.state.unit.millimetres();
-        if place_of(&object.shape, Some(part), tie.place, per_metre)
-            .is_some_and(|p| same(p, tie.at))
-        {
-            return tie;
-        }
-        let Ok(edges) = body.edge_curves() else {
-            return tie;
-        };
-        let nearest = edges
-            .iter()
-            .enumerate()
-            .filter_map(|(j, curve)| {
-                let p = place_on(curve, tie.place)?;
-                Some((j, curva_kernel::gap(p, tie.at)))
-            })
-            .min_by(|a, b| a.1.total_cmp(&b.1));
-        match nearest {
-            Some((j, gap)) if gap <= per_metre => Tie {
-                part: Some(j),
-                ..tie
-            },
-            _ => tie,
-        }
-    }
-
     /// The left or right edge of an opening, on its wall's centre line: its host's distance along
     /// the wall, less or plus half its nominal width (both in model units). None when it has no
     /// host, or the host is not a wall with a path.
@@ -314,6 +277,77 @@ impl Document {
             Face::Centre,
             Along::Distance(host.distance + half),
         ))
+    }
+
+    /// How many edges each solid that a tie names has now.
+    fn solid_edge_counts(&self) -> std::collections::BTreeMap<u64, usize> {
+        let mut counts = std::collections::BTreeMap::new();
+        for tie in self
+            .state
+            .objects
+            .iter()
+            .flat_map(|o| o.ties.iter().flatten())
+            .filter(|t| t.part.is_some())
+        {
+            if counts.contains_key(&tie.object) {
+                continue;
+            }
+            if let Some(Shape::Body(body)) = self.state.object(tie.object).map(|o| &o.shape) {
+                if let Ok(edges) = body.edge_curves() {
+                    counts.insert(tie.object, edges.len());
+                }
+            }
+        }
+        counts
+    }
+
+    /// The tie as it is now. A solid whose edge count changed may have renumbered its edges, so a
+    /// tie whose edge at its index no longer holds the point is found again: on the edge with the
+    /// same place that passes through the old point within the document's tolerance, and of those,
+    /// the one nearest its old index. A solid with the same count, or none seen before, keeps its
+    /// index, so an edge that is simply dragged takes its dimension along. Otherwise the tie is kept.
+    fn refound(
+        &self,
+        tie: Tie,
+        before: &std::collections::BTreeMap<u64, usize>,
+        now: &std::collections::BTreeMap<u64, usize>,
+    ) -> Tie {
+        let (Some(part), Some(count)) = (tie.part, now.get(&tie.object)) else {
+            return tie;
+        };
+        match before.get(&tie.object) {
+            Some(old) if old != count => {}
+            _ => return tie,
+        }
+        let Some(object) = self.state.object(tie.object) else {
+            return tie;
+        };
+        let Shape::Body(body) = &object.shape else {
+            return tie;
+        };
+        let per_metre = 1000.0 / self.state.unit.millimetres();
+        if place_of(&object.shape, Some(part), tie.place, per_metre)
+            .is_some_and(|p| same(p, tie.at))
+        {
+            return tie;
+        }
+        let Ok(edges) = body.edge_curves() else {
+            return tie;
+        };
+        let tolerance = self.state.unit.tolerance();
+        edges
+            .iter()
+            .enumerate()
+            .filter_map(|(j, curve)| {
+                let p = place_on(curve, tie.place)?;
+                let gap = curva_kernel::gap(p, tie.at);
+                (gap <= tolerance).then_some(j)
+            })
+            .min_by_key(|j| j.abs_diff(part))
+            .map_or(tie, |j| Tie {
+                part: Some(j),
+                ..tie
+            })
     }
 
     /// Notes the tie that came with the point being clicked, for a command to keep, or clears
@@ -358,6 +392,8 @@ impl Document {
     /// moved the same way moves whole, its line and text with them; otherwise only its points
     /// move.
     pub(crate) fn refresh_ties(&mut self) {
+        let now = self.solid_edge_counts();
+        let before = std::mem::replace(&mut self.tie_edge_counts, now.clone());
         for index in 0..self.state.objects.len() {
             let object = &self.state.objects[index];
             if object.ties.iter().all(Option::is_none) {
@@ -372,7 +408,7 @@ impl Document {
             let mut moved = points.clone();
             for (slot, tie) in ties.iter_mut().enumerate() {
                 if let Some(held) = *tie {
-                    let held = self.refound(held);
+                    let held = self.refound(held, &before, &now);
                     (*tie, moved[slot]) = follow(held, points[slot], self.tie_point(&held));
                 }
             }
@@ -913,33 +949,153 @@ mod tests {
         assert_eq!(dimension_of(&doc, dimension).line[1], 1200.0);
     }
 
-    #[test]
-    fn a_tie_to_a_solid_edge_is_found_again_on_the_edge_with_its_place_when_the_index_moves() {
+    /// The edges of a solid, in `Body::edge_curves` order.
+    fn edges_of(doc: &Document, solid: u64) -> Vec<Curve> {
+        match &doc.state().object(solid).expect("the solid").shape {
+            Shape::Body(body) => body.edge_curves().expect("edges"),
+            _ => panic!("a solid"),
+        }
+    }
+
+    /// A prism on the polygon `corners` (in millimetres), 2 m high, in a model whose unit is
+    /// `per_mm` of a millimetre's length.
+    fn prism(corners: &[[f64; 2]], per_mm: f64) -> curva_kernel::Body {
+        let points: Vec<Point> = corners
+            .iter()
+            .map(|c| [c[0] * per_mm, c[1] * per_mm, 0.0])
+            .collect();
+        curva_kernel::Body::extruded(
+            &[Curve::Polyline {
+                points,
+                closed: true,
+            }],
+            [0.0, 0.0, 1.0],
+            2000.0 * per_mm,
+            true,
+        )
+        .expect("a prism")
+    }
+
+    /// A model in millimetres, or in metres when `per_mm` is 0.001, set before anything is added.
+    fn model_for(per_mm: f64) -> Document {
         let mut doc = Document::default();
-        let solid = doc.add_body(curva_kernel::Body::cuboid([0.0; 3], [4.0, 3.0, 2.0]).unwrap());
-        let shape = doc.state().objects[0].shape.clone();
-        let Shape::Body(body) = &shape else {
-            panic!("a solid");
-        };
-        let edges = body.edge_curves().unwrap();
-        // The start of a later edge, whose start differs from edge 0's: the tie names edge 0 by
-        // mistake and must be found on the edge that holds this point.
-        let k = (1..edges.len())
-            .find(|k| place_on(&edges[*k], Place::Start) != place_on(&edges[0], Place::Start))
-            .expect("a later edge");
-        let at = place_on(&edges[k], Place::Start).unwrap();
-        let stale = Tie {
-            object: solid,
-            part: Some(0),
-            place: Place::Start,
-            at,
-        };
-        assert_eq!(doc.refound(stale).part, Some(k));
-        // A point a metre or more from every edge's start is not found again.
-        let far = Tie {
-            at: [1.0e6, 1.0e6, 1.0e6],
-            ..stale
-        };
-        assert_eq!(doc.refound(far).part, Some(0));
+        if per_mm != 1.0 {
+            doc.set_unit(crate::state::Unit::Metres, false);
+        }
+        doc
+    }
+
+    fn a_slab_edge_dragged_takes_its_dimension_along(per_mm: f64) {
+        let mut doc = model_for(per_mm);
+        let square = [[0.0, 0.0], [4000.0, 0.0], [4000.0, 3000.0], [0.0, 3000.0]];
+        let solid = doc.add_body(prism(&square, per_mm));
+        let edges = edges_of(&doc, solid);
+        let start = place_on(&edges[0], Place::Start).expect("a start");
+        let end = place_on(&edges[0], Place::End).expect("an end");
+        let dimension = dimension_between(
+            &mut doc,
+            Tie {
+                object: solid,
+                part: Some(0),
+                place: Place::Start,
+                at: start,
+            },
+            Tie {
+                object: solid,
+                part: Some(0),
+                place: Place::End,
+                at: end,
+            },
+        );
+        // Drag the corner that edge 0 starts at 500 mm along x: the count stays the same.
+        let dragged: Vec<[f64; 2]> = square
+            .iter()
+            .map(|c| {
+                if (c[0] * per_mm - start[0]).abs() < 1e-9
+                    && (c[1] * per_mm - start[1]).abs() < 1e-9
+                {
+                    [c[0] + 500.0, c[1]]
+                } else {
+                    *c
+                }
+            })
+            .collect();
+        doc.replace_shape(solid, Shape::Body(prism(&dragged, per_mm)));
+        doc.refresh_history();
+        assert_eq!(edges_of(&doc, solid).len(), edges.len());
+        let moved = dimension_of(&doc, dimension);
+        let shift = 500.0 * per_mm;
+        assert!(
+            close(moved.first, [start[0] + shift, start[1], start[2]]),
+            "the dimension follows its edge's start: {:?}",
+            moved.first
+        );
+    }
+
+    fn a_corner_added_before_a_tied_edge_keeps_the_dimension_on_its_vertex(per_mm: f64) {
+        let mut doc = model_for(per_mm);
+        let square = [[0.0, 0.0], [4000.0, 0.0], [4000.0, 3000.0], [0.0, 3000.0]];
+        let solid = doc.add_body(prism(&square, per_mm));
+        let edges = edges_of(&doc, solid);
+        let start = place_on(&edges[0], Place::Start).expect("a start");
+        let end = place_on(&edges[0], Place::End).expect("an end");
+        let dimension = dimension_between(
+            &mut doc,
+            Tie {
+                object: solid,
+                part: Some(0),
+                place: Place::Start,
+                at: start,
+            },
+            Tie {
+                object: solid,
+                part: Some(0),
+                place: Place::End,
+                at: end,
+            },
+        );
+        // A corner is added after the first corner: 12 edges become 15, and the tied edges move
+        // their index. Both ends stay on their corners.
+        let with_corner = [
+            [0.0, 0.0],
+            [2000.0, -500.0],
+            [4000.0, 0.0],
+            [4000.0, 3000.0],
+            [0.0, 3000.0],
+        ];
+        doc.replace_shape(solid, Shape::Body(prism(&with_corner, per_mm)));
+        doc.refresh_history();
+        assert_eq!(edges_of(&doc, solid).len(), 15);
+        let moved = dimension_of(&doc, dimension);
+        assert!(
+            close(moved.first, start),
+            "the start stays: {:?}",
+            moved.first
+        );
+        assert!(
+            close(moved.second, end),
+            "the end stays: {:?}",
+            moved.second
+        );
+    }
+
+    #[test]
+    fn a_slab_edge_dragged_takes_its_dimension_along_in_millimetres() {
+        a_slab_edge_dragged_takes_its_dimension_along(1.0);
+    }
+
+    #[test]
+    fn a_slab_edge_dragged_takes_its_dimension_along_in_metres() {
+        a_slab_edge_dragged_takes_its_dimension_along(0.001);
+    }
+
+    #[test]
+    fn a_corner_added_before_a_tied_edge_keeps_the_dimension_on_the_same_corners_in_millimetres() {
+        a_corner_added_before_a_tied_edge_keeps_the_dimension_on_its_vertex(1.0);
+    }
+
+    #[test]
+    fn a_corner_added_before_a_tied_edge_keeps_the_dimension_on_the_same_corners_in_metres() {
+        a_corner_added_before_a_tied_edge_keeps_the_dimension_on_its_vertex(0.001);
     }
 }

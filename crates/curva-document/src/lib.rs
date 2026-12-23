@@ -172,6 +172,9 @@ pub struct Document {
     /// The tie that came with the point being clicked, for a command to keep. Not saved, and not
     /// part of undo.
     pick_tie: Option<tie::Tie>,
+    /// How many edges each solid that a tie names had when the ties were last followed. Not saved,
+    /// and not part of undo.
+    tie_edge_counts: std::collections::BTreeMap<u64, usize>,
     /// The layout being worked on, or `None` for the model. Not saved, and not part of undo.
     space: Option<u64>,
     /// Where the last-used viewport looks from, for Make2D. Not saved, and not part of undo.
