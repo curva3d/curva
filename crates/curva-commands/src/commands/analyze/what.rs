@@ -135,6 +135,7 @@ fn annotation_described(a: &Annotation, doc: &curva_document::Document) -> Strin
             format!("hatch of {} at scale {}", h.pattern, h.scale)
         }
         Annotation::ScaleBar(_) => "scale bar".to_owned(),
+        Annotation::NorthArrow(_) => "north arrow".to_owned(),
         Annotation::Table(t) => match t.kind {
             curva_document::sheet::TableKind::SheetIndex => "sheet index".to_owned(),
             curva_document::sheet::TableKind::Revisions(_) => "revision table".to_owned(),
