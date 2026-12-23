@@ -384,6 +384,7 @@ fn placed_swing(_: &Document, objects: &[u64]) -> Vec<Rebuilt> {
 /// A door whose open leaf is a region in a solid material, with no shapes of its own.
 fn solid_leaf(_: &Document, objects: &[u64]) -> Vec<Rebuilt> {
     let region = PlanHatch {
+        category: String::new(),
         loops: vec![square(1000.0)],
         layer: 0,
         level: Level::Medium,
@@ -404,6 +405,7 @@ fn solid_leaf(_: &Document, objects: &[u64]) -> Vec<Rebuilt> {
 /// The same open leaf, placed 1 m along X.
 fn placed_leaf(_: &Document, objects: &[u64]) -> Vec<Rebuilt> {
     let region = PlanHatch {
+        category: String::new(),
         loops: vec![square(1000.0)],
         layer: 0,
         level: Level::Medium,
@@ -425,6 +427,7 @@ fn placed_leaf(_: &Document, objects: &[u64]) -> Vec<Rebuilt> {
 /// the first wall's top plaster and the second wall's left plaster. Each wall is built alone.
 fn joined_walls(_: &Document, objects: &[u64]) -> Vec<Rebuilt> {
     let plaster = |points: Vec<[f64; 3]>| PlanHatch {
+        category: String::new(),
         loops: vec![Curve::polyline(points, true).unwrap()],
         layer: 0,
         level: Level::Medium,
@@ -499,6 +502,7 @@ fn chained_walls(doc: &Document, objects: &[u64]) -> Vec<Rebuilt> {
             let tint = found.inputs["tint"][0][0];
             let colour = if tint > 0.5 { "#ff0000" } else { "#ffffff" };
             let plaster = PlanHatch {
+                category: String::new(),
                 loops: vec![
                     Curve::polyline(
                         vec![
@@ -543,6 +547,7 @@ fn rect_walls(_: &Document, objects: &[u64]) -> Vec<Rebuilt> {
         .map(|(i, &object)| {
             let [x0, y0, x1, y1] = rects[i];
             let plaster = PlanHatch {
+                category: String::new(),
                 loops: vec![
                     Curve::polyline(
                         vec![[x0, y0, 0.0], [x1, y0, 0.0], [x1, y1, 0.0], [x0, y1, 0.0]],
@@ -691,6 +696,7 @@ fn counted_rects(doc: &Document, objects: &[u64]) -> Vec<Rebuilt> {
             } else {
                 Some(PlanData {
                     hatches: vec![PlanHatch {
+                        category: String::new(),
                         loops: vec![
                             Curve::polyline(
                                 vec![[x0, y0, 0.0], [x1, y0, 0.0], [x1, y1, 0.0], [x0, y1, 0.0]],
@@ -864,6 +870,7 @@ fn hatched_leaf(_: &Document, objects: &[u64]) -> Vec<Rebuilt> {
         dashes: Vec::new(),
     };
     let region = PlanHatch {
+        category: String::new(),
         loops: vec![square(1000.0)],
         layer: 0,
         level: Level::Medium,
@@ -935,6 +942,7 @@ fn wall_layers(_: &Document, objects: &[u64]) -> Vec<Rebuilt> {
         .unwrap()
     };
     let region = |loops: Curve, material: &str, colour: &str| PlanHatch {
+        category: String::new(),
         loops: vec![loops],
         layer: 0,
         level: Level::Medium,
@@ -1151,6 +1159,7 @@ fn regions_without_hatches(materials: &[&str]) -> PlanData {
     let hatches = materials
         .iter()
         .map(|material| PlanHatch {
+            category: String::new(),
             loops: vec![square(1000.0)],
             layer: 0,
             level: Level::Medium,
@@ -1398,6 +1407,7 @@ fn parts_with_every_field() -> Parts {
     };
     Parts {
         regions: vec![PlanHatch {
+            category: String::new(),
             loops: vec![line(1.0)],
             layer: 0,
             level: Level::Medium,

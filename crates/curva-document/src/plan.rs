@@ -83,6 +83,10 @@ pub struct PlanHatch {
     pub level: Level,
     /// Its material and what it draws.
     pub hatch: HatchDef,
+    /// The OPO category of the part the region comes from (`leaf`, `frame` ...), or empty when it
+    /// has none. Old files have none, so it defaults to empty.
+    #[serde(default)]
+    pub category: String,
 }
 
 /// What a plan line is.
@@ -311,6 +315,7 @@ mod tests {
         PlanData {
             from_above: Default::default(),
             hatches: vec![PlanHatch {
+                category: String::new(),
                 loops: Vec::new(),
                 layer: 2,
                 level: Level::Medium,
@@ -387,6 +392,7 @@ mod level_and_file_tests {
 
     fn hatch(level: Level) -> PlanHatch {
         PlanHatch {
+            category: String::new(),
             loops: Vec::new(),
             layer: 1,
             level,

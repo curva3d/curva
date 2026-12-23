@@ -93,6 +93,7 @@ pub(super) fn parts_of(
         .map(|region| {
             let loops: Vec<Curve> = region.loops.iter().filter_map(place).collect();
             PlanHatch {
+                category: String::new(),
                 loops,
                 ..PlanHatch::clone(region)
             }

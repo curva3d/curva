@@ -205,14 +205,16 @@ pub(super) fn fingerprint(part: &Option<Parts>) -> u128 {
     hash.finish()
 }
 
-/// One region's loops, level, layer, material and hatch, in that order.
+/// One region's loops, level, layer, material, hatch and category, in that order.
 fn hash_region(hash: &mut PlanHash, region: &PlanHatch) {
     let PlanHatch {
         loops,
         layer,
         level,
         hatch,
+        category,
     } = region;
+    hash.text(category);
     hash.count(loops.len());
     for outline in loops {
         hash_curve(hash, outline);
