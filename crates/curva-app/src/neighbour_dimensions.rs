@@ -1,0 +1,478 @@
+//! The distances from a selected wall or opening to its neighbours, drawn over the view as
+//! dimensions, each clicked to type a new distance. A wall shows its nearest parallel wall on each
+//! side, face to face, and its nearest crossing wall at each end (nothing where an end already
+//! joins one). An opening shows its distance to the next opening, or to the wall's end, on each
+//! side. A typed distance to a parallel wall moves the whole selected wall sideways; one to a
+//! crossing wall moves only that end along its own line; an opening moves along its wall and is
+//! refused when it would run past the wall's end or into the next opening. Walls joined at a moved
+//! corner follow, as they do under a handle. Geometry is in model units; numbers are millimetres.
+
+use crate::dimension_edit::{Typing, typed_value, typing_field};
+use crate::dimension_layout;
+use crate::grips;
+use crate::neighbours::{self, Plan, Side, Span};
+use crate::*;
+use curva_architecture::doors::DoorSize;
+use curva_architecture::walls::WALL_TYPE;
+use curva_document::Document;
+use curva_kernel::Point;
+
+/// How far, in millimetres, a neighbour may be before it is not looked at.
+const REACH_MM: f64 = 5000.0;
+/// The shortest distance, in model units, that still moves something.
+const EPSILON: f64 = 1e-9;
+
+/// Which dimension is being typed in: a wall's side or end, or an opening's side.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Slot {
+    Side(Side),
+    End(usize),
+    Opening(Side),
+}
+
+/// One dimension of the selected object: its slot, its distance in millimetres and its ends in
+/// model units, with the screen side its number prefers.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Line {
+    pub(crate) slot: Slot,
+    pub(crate) mm: f64,
+    pub(crate) start: [f64; 2],
+    pub(crate) end: [f64; 2],
+}
+
+/// A typed distance, kept between frames in the egui context while it is typed.
+#[derive(Clone, Debug, PartialEq)]
+struct Typed {
+    pane: usize,
+    object: u64,
+    slot: Slot,
+    text: String,
+}
+
+fn typed_key() -> egui::Id {
+    egui::Id::new("curva-neighbour-edit")
+}
+
+fn typed_of(ctx: &egui::Context) -> Option<Typed> {
+    ctx.data(|data| data.get_temp::<Typed>(typed_key()))
+}
+
+fn set_typed(ctx: &egui::Context, typed: Option<Typed>) {
+    ctx.data_mut(|data| match typed {
+        Some(typed) => data.insert_temp(typed_key(), typed),
+        None => data.remove::<Typed>(typed_key()),
+    });
+}
+
+fn unit_mm(doc: &Document) -> f64 {
+    doc.state().unit.millimetres()
+}
+
+/// A wall's plan in model units: its ends and its total thickness, or None for an object that is
+/// not a wall with two ends and layers.
+pub(crate) fn plan_of(doc: &Document, id: u64) -> Option<Plan> {
+    let wall = doc.opo_object(id)?;
+    if wall.opo_type != WALL_TYPE {
+        return None;
+    }
+    let ends = crate::wall_edit::corners(doc, id);
+    let [a, b] = ends.as_slice() else {
+        return None;
+    };
+    let layers = wall.values.get("layers")?.as_array()?;
+    let thickness = crate::wall_dimensions::thickness_mm(layers) / unit_mm(doc);
+    Some(Plan {
+        id,
+        a: [a[0], a[1]],
+        b: [b[0], b[1]],
+        thickness,
+    })
+}
+
+/// Every wall of the document as a plan.
+fn walls_plan(doc: &Document) -> Vec<Plan> {
+    doc.state()
+        .objects
+        .iter()
+        .filter_map(|object| plan_of(doc, object.id))
+        .collect()
+}
+
+/// An opening's wall, its distance along the wall from the wall's start, and its half width, in
+/// model units. None for an object that is not a door or window in a wall, or has no width.
+fn opening_of(doc: &Document, id: u64) -> Option<(u64, f64, f64)> {
+    let object = doc.opo_object(id)?;
+    if !curva_architecture::doors::is_opening(&object.opo_type) {
+        return None;
+    }
+    let host = object.host.as_ref()?;
+    let width_mm = DoorSize::of(&object.opo_type, &object.values).width?;
+    Some((host.wall, host.distance, width_mm / unit_mm(doc) / 2.0))
+}
+
+/// The openings in a wall, as spans along it, in model units.
+fn spans_of(doc: &Document, wall: u64) -> Vec<Span> {
+    doc.hosted_by(wall)
+        .into_iter()
+        .filter_map(|id| {
+            let (_, distance, half) = opening_of(doc, id)?;
+            Some(Span {
+                id,
+                start: distance - half,
+                end: distance + half,
+            })
+        })
+        .collect()
+}
+
+/// The unit direction from `a` to `b`, or None when they are one point.
+fn direction(a: [f64; 2], b: [f64; 2]) -> Option<[f64; 2]> {
+    let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
+    let length = dx.hypot(dy);
+    (length > EPSILON).then(|| [dx / length, dy / length])
+}
+
+/// The point `s` model units along a direction from `origin`.
+fn along(origin: [f64; 2], dir: [f64; 2], s: f64) -> [f64; 2] {
+    [origin[0] + dir[0] * s, origin[1] + dir[1] * s]
+}
+
+/// The dimensions of a selected wall: its nearest parallel wall on each side and its nearest
+/// crossing wall at each end. Nothing for a wall with no neighbours, or a wall that is not a wall.
+fn wall_lines(doc: &Document, plan: &Plan) -> Vec<Line> {
+    let Some(u) = direction(plan.a, plan.b) else {
+        return Vec::new();
+    };
+    let n = [-u[1], u[0]];
+    let unit = unit_mm(doc);
+    let walls = walls_plan(doc);
+    let candidates = neighbours::near(&walls, plan, REACH_MM / unit);
+    let mut lines = Vec::new();
+    let middle = along(plan.a, u, direction_length(plan) / 2.0);
+    for (side, gap) in neighbours::parallel_gaps(plan, &candidates)
+        .into_iter()
+        .flatten()
+    {
+        let sign = if side == Side::Left { 1.0 } else { -1.0 };
+        let face = [
+            middle[0] + n[0] * sign * plan.thickness / 2.0,
+            middle[1] + n[1] * sign * plan.thickness / 2.0,
+        ];
+        lines.push(Line {
+            slot: Slot::Side(side),
+            mm: gap.distance * unit,
+            start: face,
+            end: along(face, [n[0] * sign, n[1] * sign], gap.distance),
+        });
+    }
+    for (index, gap) in neighbours::end_gaps(plan, &candidates)
+        .into_iter()
+        .enumerate()
+    {
+        let Some(gap) = gap else {
+            continue;
+        };
+        let (end, toward) = if index == 0 {
+            (plan.a, u)
+        } else {
+            (plan.b, [-u[0], -u[1]])
+        };
+        lines.push(Line {
+            slot: Slot::End(index),
+            mm: gap.distance * unit,
+            start: end,
+            end: along(end, toward, gap.distance),
+        });
+    }
+    lines
+}
+
+/// The length of a plan's centreline, in model units.
+fn direction_length(plan: &Plan) -> f64 {
+    (plan.b[0] - plan.a[0]).hypot(plan.b[1] - plan.a[1])
+}
+
+/// The distances of a selected opening: to the next opening, or the wall's end, on each side.
+fn opening_lines(doc: &Document, id: u64) -> Vec<Line> {
+    let Some((wall, distance, half)) = opening_of(doc, id) else {
+        return Vec::new();
+    };
+    let Some(plan) = plan_of(doc, wall) else {
+        return Vec::new();
+    };
+    let Some(u) = direction(plan.a, plan.b) else {
+        return Vec::new();
+    };
+    let length = direction_length(&plan);
+    let Some(gaps) = neighbours::opening_gaps(length, &spans_of(doc, wall), id) else {
+        return Vec::new();
+    };
+    let unit = unit_mm(doc);
+    let (left, right) = (distance - half, distance + half);
+    let sides = [
+        (Side::Left, gaps[0].distance, left - gaps[0].distance, left),
+        (
+            Side::Right,
+            gaps[1].distance,
+            right,
+            right + gaps[1].distance,
+        ),
+    ];
+    sides
+        .into_iter()
+        .map(|(side, gap, from, to)| Line {
+            slot: Slot::Opening(side),
+            mm: gap * unit,
+            start: along(plan.a, u, from),
+            end: along(plan.a, u, to),
+        })
+        .collect()
+}
+
+/// Moves a wall sideways so that its distance to the parallel wall on `side` becomes `distance`
+/// model units. Both ends move, and walls joined at them follow. False when there is no such wall.
+fn move_side(doc: &mut Document, id: u64, side: Side, distance: f64) -> bool {
+    let Some(plan) = plan_of(doc, id) else {
+        return false;
+    };
+    let Some(u) = direction(plan.a, plan.b) else {
+        return false;
+    };
+    let unit = unit_mm(doc);
+    let walls = walls_plan(doc);
+    let candidates = neighbours::near(&walls, &plan, REACH_MM / unit);
+    let Some((_, gap)) = neighbours::parallel_gaps(&plan, &candidates)
+        .into_iter()
+        .flatten()
+        .find(|(found, _)| *found == side)
+    else {
+        return false;
+    };
+    let n = [-u[1], u[0]];
+    let sign = if side == Side::Left { 1.0 } else { -1.0 };
+    let delta = distance - gap.distance;
+    // Moving away from the neighbour on this side makes the distance grow.
+    let shift = [-n[0] * sign * delta, -n[1] * sign * delta];
+    let z = crate::wall_edit::corners(doc, id)[0][2];
+    move_corner(doc, plan.a, shift, z);
+    move_corner(doc, plan.b, shift, z);
+    true
+}
+
+/// Moves one corner of a wall by `shift`, through the handle's own corner drag, so walls joined
+/// there follow.
+fn move_corner(doc: &mut Document, from: [f64; 2], shift: [f64; 2], z: f64) {
+    let start: Point = [from[0], from[1], z];
+    let to: Point = [from[0] + shift[0], from[1] + shift[1], z];
+    let mut drag = crate::wall_edit::CornerDrag::start(start);
+    drag.drag_to(to);
+    drag.commit(doc);
+}
+
+/// Moves one end of a wall so that its distance to the crossing wall becomes `distance` model
+/// units, along the wall's own line. The other end stays. False when the wall would have no length.
+fn move_end(doc: &mut Document, id: u64, index: usize, distance: f64) -> bool {
+    let Some(plan) = plan_of(doc, id) else {
+        return false;
+    };
+    let Some(u) = direction(plan.a, plan.b) else {
+        return false;
+    };
+    let unit = unit_mm(doc);
+    let walls = walls_plan(doc);
+    let candidates = neighbours::near(&walls, &plan, REACH_MM / unit);
+    let Some(gap) = neighbours::end_gaps(&plan, &candidates)[index] else {
+        return false;
+    };
+    let (end, other, toward) = if index == 0 {
+        (plan.a, plan.b, u)
+    } else {
+        (plan.b, plan.a, [-u[0], -u[1]])
+    };
+    // The end moves away from the crossing wall when the distance grows.
+    let delta = distance - gap.distance;
+    let target = along(end, toward, -delta);
+    if (target[0] - other[0]).hypot(target[1] - other[1]) <= EPSILON {
+        return false;
+    }
+    let z = crate::wall_edit::corners(doc, id)[index][2];
+    move_corner(doc, end, [target[0] - end[0], target[1] - end[1]], z);
+    true
+}
+
+/// Moves a selected opening along its wall so that its distance to the neighbour on `side`
+/// becomes `distance`. False, and nothing moves, when it would run past the wall's end or into
+/// the next opening.
+fn move_opening(doc: &mut Document, id: u64, side: Side, distance: f64) -> bool {
+    let Some((wall, _, _)) = opening_of(doc, id) else {
+        return false;
+    };
+    let Some(plan) = plan_of(doc, wall) else {
+        return false;
+    };
+    let Some(u) = direction(plan.a, plan.b) else {
+        return false;
+    };
+    let length = direction_length(&plan);
+    let Some(gaps) = neighbours::opening_gaps(length, &spans_of(doc, wall), id) else {
+        return false;
+    };
+    let (mine, other) = match side {
+        Side::Left => (gaps[0].distance, gaps[1].distance),
+        Side::Right => (gaps[1].distance, gaps[0].distance),
+    };
+    let step = match side {
+        Side::Left => distance - mine,
+        Side::Right => mine - distance,
+    };
+    let (left, right) = match side {
+        Side::Left => (mine + step, other - step),
+        Side::Right => (other + step, mine - step),
+    };
+    if left < -EPSILON || right < -EPSILON {
+        return false;
+    }
+    doc.translate(&[id], [u[0] * step, u[1] * step, 0.0]);
+    true
+}
+
+impl Curva {
+    /// Draws the neighbour distances of the one selected wall or opening over the view, each a
+    /// clickable number that takes a typed distance. Nothing for no selection, several objects,
+    /// or an object with no neighbours, and a dimension too small on screen is not drawn.
+    pub(crate) fn paint_neighbour_dimensions(
+        &mut self,
+        ui: &egui::Ui,
+        pane: usize,
+        rect: egui::Rect,
+        size: [f64; 2],
+    ) {
+        let selected = self.doc.selection();
+        let [id] = selected.as_slice() else {
+            set_typed(&ui.ctx().clone(), None);
+            return;
+        };
+        let id = *id;
+        let lines = self.neighbour_lines(id);
+        if lines.is_empty() {
+            return;
+        }
+        let z = crate::wall_edit::corners(&self.doc, id)
+            .first()
+            .map_or(0.0, |corner| corner[2]);
+        // Each line's ends on screen, measured before anything is changed.
+        let placed: Vec<(Line, Option<(egui::Pos2, egui::Pos2)>)> = {
+            let camera = &self.panes[pane].camera;
+            let screen = |p: [f64; 2]| {
+                camera
+                    .project([p[0], p[1], z], size)
+                    .map(|at| rect.min + egui::vec2(at[0] as f32, at[1] as f32))
+            };
+            lines
+                .into_iter()
+                .map(|line| (line, screen(line.start).zip(screen(line.end))))
+                .collect()
+        };
+        let painter = grips::handle_painter(ui, rect);
+        let colour = grips::dimension_colour(ui);
+        let font = grips::dimension_font();
+        let panel = crate::ui_kit::colours::panel();
+        let ctx = ui.ctx().clone();
+        for (line, ends) in placed {
+            let Some((start, end)) = ends else {
+                continue;
+            };
+            if !dimension_layout::shows_handles(dimension_layout::screen_extent(&[start, end])) {
+                continue;
+            }
+            let Some(place) = dimension_layout::place_dimension(start, end, egui::vec2(0.0, 1.0))
+            else {
+                continue;
+            };
+            grips::dimension_marks(&painter, &place, colour);
+            let key = ui.make_persistent_id(("neighbour", id, format!("{:?}", line.slot)));
+            let editing = typed_of(&ctx).filter(|typed| {
+                typed.pane == pane && typed.object == id && typed.slot == line.slot
+            });
+            if let Some(typed) = editing {
+                self.edit_neighbour(ui, key, typed, place.label);
+                continue;
+            }
+            let label = grips::number_label(
+                &painter,
+                place.label,
+                egui::Align2::CENTER_CENTER,
+                &format!("{:.0}", line.mm),
+                &font,
+                colour,
+                panel,
+            );
+            let response = ui.interact(label, key, egui::Sense::click());
+            if response.clicked() {
+                set_typed(
+                    &ctx,
+                    Some(Typed {
+                        pane,
+                        object: id,
+                        slot: line.slot,
+                        text: format!("{:.0}", line.mm),
+                    }),
+                );
+            }
+        }
+    }
+
+    /// The neighbour dimensions of an object, in model units, for a wall or an opening.
+    fn neighbour_lines(&self, id: u64) -> Vec<Line> {
+        match plan_of(&self.doc, id) {
+            Some(plan) => wall_lines(&self.doc, &plan),
+            None => opening_lines(&self.doc, id),
+        }
+    }
+
+    /// Takes the typed distance of a neighbour dimension field: Enter applies it, Escape drops it.
+    fn edit_neighbour(&mut self, ui: &egui::Ui, key: egui::Id, typed: Typed, at: egui::Pos2) {
+        let ctx = ui.ctx().clone();
+        let field = egui::Rect::from_center_size(at, egui::vec2(100.0, 18.0));
+        let mut text = typed.text.clone();
+        match typing_field(ui, key, &mut text, field) {
+            Typing::Pending => set_typed(&ctx, Some(Typed { text, ..typed })),
+            Typing::Cancel => set_typed(&ctx, None),
+            Typing::Apply => {
+                set_typed(&ctx, None);
+                if let Some(mm) = typed_value(&text) {
+                    self.apply_neighbour(typed.object, typed.slot, mm);
+                }
+            }
+        }
+    }
+
+    /// Applies a typed distance to a neighbour dimension as one undo step, and says in plain words
+    /// when the change is refused.
+    fn apply_neighbour(&mut self, id: u64, slot: Slot, mm: f64) {
+        let unit = unit_mm(&self.doc);
+        let model = mm / unit;
+        let before = self.doc.state().clone();
+        let done = match slot {
+            Slot::Side(side) => match plan_of(&self.doc, id) {
+                Some(_) => move_side(&mut self.doc, id, side, model),
+                None => false,
+            },
+            Slot::End(index) => move_end(&mut self.doc, id, index, model),
+            Slot::Opening(side) => {
+                let moved = move_opening(&mut self.doc, id, side, model);
+                if !moved {
+                    self.processor.note(
+                        "An opening cannot run past the wall's end or into the next opening."
+                            .to_owned(),
+                    );
+                }
+                moved
+            }
+        };
+        if done {
+            self.doc.refresh_history();
+            self.doc.record_change(before);
+        }
+    }
+}

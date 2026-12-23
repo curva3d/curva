@@ -62,6 +62,7 @@ mod mesh_preview;
 mod mouse;
 mod named_views;
 mod navigation;
+mod neighbour_dimensions;
 mod neighbours;
 mod notices;
 mod opening_dimensions;

@@ -182,7 +182,11 @@ pub(crate) fn end_gaps(selected: &Plan, walls: &[Plan]) -> [Option<EndGap>; 2] {
             continue;
         }
         for (slot, end) in [(0usize, 0.0), (1usize, len)] {
-            let distance = ((along - end).abs() - wall.thickness / 2.0).max(0.0);
+            // A crossing wall that the end already touches or joins gives no gap at all.
+            let distance = (along - end).abs() - wall.thickness / 2.0;
+            if distance <= 0.0 {
+                continue;
+            }
             let nearer = match best[slot] {
                 Some(gap) => distance < gap.distance,
                 None => true,
@@ -332,7 +336,7 @@ mod tests {
         let selected = wall(1, [0.0, 0.0], [4000.0, 0.0], 200.0);
         let joined = wall(2, [4000.0, -2000.0], [4000.0, 0.0], 200.0);
         let gaps = end_gaps(&selected, &[joined]);
-        assert_eq!(gaps[1].map(|gap| gap.distance), Some(0.0));
+        assert_eq!(gaps[1], None, "a joined end shows nothing, not a zero");
     }
 
     #[test]
