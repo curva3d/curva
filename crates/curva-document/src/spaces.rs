@@ -3,6 +3,7 @@
 //! text, and is refreshed from it in `refresh_history`, so the words and place follow the outline.
 
 use crate::annotation::{Annotation, Column, TextAlign};
+use crate::schedule::{self, FIELDS_KEY, OPENING_DEFAULT, SCHEDULE_KEY};
 use crate::{Document, Shape};
 use curva_kernel::Point;
 use std::sync::Arc;
@@ -159,8 +160,29 @@ impl Document {
             let totals = object.user_text.get(TOTALS_KEY).is_none_or(|v| v != "0");
             // An old table has no heading until its user turns it on.
             let heading = object.user_text.get(HEADING_KEY).is_some_and(|v| v != "0");
-            let (words, heading_rows, total_rows) =
-                table_layout(self, &kinds, &columns, totals, heading);
+            let (words, heading_rows, total_rows, widths) = match object.user_text.get(SCHEDULE_KEY)
+            {
+                Some(name) => {
+                    let list = object
+                        .user_text
+                        .get(FIELDS_KEY)
+                        .map_or(OPENING_DEFAULT, String::as_str);
+                    let words = schedule::words(self, &kinds, name, list, heading);
+                    let aligns: Vec<TextAlign> = schedule::chosen(name, list)
+                        .iter()
+                        .map(|field| field.align)
+                        .collect();
+                    let widths =
+                        schedule::columns(&words, &aligns, text.font.as_deref(), text.height);
+                    (words, usize::from(heading), 0, widths)
+                }
+                None => {
+                    let (words, heading_rows, total_rows) =
+                        table_layout(self, &kinds, &columns, totals, heading);
+                    let widths = table_columns(&words, text.font.as_deref(), text.height);
+                    (words, heading_rows, total_rows, widths)
+                }
+            };
             // A table keeps its widths until its lines or rows change, or it has none yet.
             if text.content == words
                 && !text.columns.is_empty()
@@ -170,7 +192,7 @@ impl Document {
                 continue;
             }
             let mut moved = text.clone();
-            moved.columns = table_columns(&words, text.font.as_deref(), text.height);
+            moved.columns = widths;
             moved.heading_rows = heading_rows;
             moved.total_rows = total_rows;
             moved.content = words;

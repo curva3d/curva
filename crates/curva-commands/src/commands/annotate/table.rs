@@ -1,7 +1,9 @@
 //! `Table`: a table of the model's spaces, each line their name and area, with the doors, windows
-//! and walls counted and any columns picked, and a total, placed where picked. The table is a text
-//! marked with `TABLE_KEY`; the document keeps its lines in step with the spaces and the objects
-//! counted, so a change to either changes the table (spec `visualarq-documentation.md` §2: `Table`).
+//! and walls counted and any columns picked, and a total, placed where picked. A schedule instead
+//! lists the doors or the windows, one row each, with the columns chosen for it (`schedule.rs`).
+//! The table is a text marked with `TABLE_KEY`; the document keeps its lines in step with the
+//! spaces and the objects counted, so a change to either changes the table (spec
+//! `visualarq-documentation.md` §2: `Table`).
 
 use crate::Message;
 use crate::commands::annotate::text::usual_height;
@@ -9,7 +11,8 @@ use crate::commands::arguments::{objects, point};
 use crate::recipe::{Context, Edit, Made, OptionDef, Recipe, StepDef};
 use curva_architecture::{doors, walls, windows};
 use curva_document::Shape;
-use curva_document::annotation::{Annotation, Text, TextAlign};
+use curva_document::annotation::{Annotation, Column, Text, TextAlign};
+use curva_document::schedule::{self, FIELDS_KEY, OPENING_DEFAULT, SCHEDULE_KEY};
 use curva_document::spaces::{
     COLUMNS_KEY, HEADING_KEY, KINDS_KEY, TABLE_KEY, TOTALS_KEY, table_columns, table_layout,
 };
@@ -18,8 +21,14 @@ use curva_document::spaces::{
 const TOTALS: &str = "Totals";
 /// The option that puts the heading row, with the names of the columns, at the top of the table, on by default.
 const HEADING: &str = "Heading";
+/// The way of making that lists the spaces, with the openings and walls counted: the default.
+const SUMMARY: &str = "Summary";
+/// The way of making that lists the doors, one row each.
+const DOORS: &str = "Doors";
+/// The way of making that lists the windows, one row each.
+const WINDOWS: &str = "Windows";
 
-/// The openings and walls a table counts, each as its label and its OPO type.
+/// The openings and walls a summary counts, each as its label and its OPO type.
 const COUNTED: [(&str, &str); 3] = [
     ("Doors", doors::DOOR_TYPE),
     ("Windows", windows::WINDOW_TYPE),
@@ -35,12 +44,16 @@ impl Recipe for Table {
     const OPTIONS: &'static [OptionDef] = &[
         OptionDef::toggle(TOTALS, true),
         OptionDef::toggle(HEADING, true),
+        OptionDef::mode(SUMMARY),
+        OptionDef::mode(DOORS),
+        OptionDef::mode(WINDOWS),
     ];
 
     fn steps(&self, _cx: &Context<'_>) -> Vec<StepDef> {
         vec![
             StepDef::objects("prompt.table.columns").optional(),
-            StepDef::point("prompt.table.place").offering(&[TOTALS, HEADING]),
+            StepDef::point("prompt.table.place")
+                .offering(&[TOTALS, HEADING, SUMMARY, DOORS, WINDOWS]),
         ]
     }
 
@@ -51,29 +64,19 @@ impl Recipe for Table {
         let Some(at) = point(cx, 1) else {
             return Ok(Made::default());
         };
-        let kinds = COUNTED
-            .iter()
-            .map(|(label, kind)| format!("{label}={kind}"))
-            .collect::<Vec<_>>()
-            .join(";");
-        let columns = objects(cx, 0).to_vec();
-        let picked = columns
-            .iter()
-            .map(u64::to_string)
-            .collect::<Vec<_>>()
-            .join(",");
-        let totals = cx.toggle(TOTALS);
-        let heading = cx.toggle(HEADING);
         let [x, y] = cx.plane();
         let height = usual_height(cx.doc);
-        let (content, heading_rows, total_rows) =
-            table_layout(cx.doc, &kinds, &columns, totals, heading);
+        let laid = match cx.mode {
+            Some(DOORS) => scheduled(cx, "doors", ("Doors", doors::DOOR_TYPE), height),
+            Some(WINDOWS) => scheduled(cx, "windows", ("Windows", windows::WINDOW_TYPE), height),
+            _ => summary(cx, height),
+        };
         let mut made = Made::default();
         made.add.push(Shape::Annotation(Annotation::Text(Text {
-            columns: table_columns(&content, None, height),
-            heading_rows,
-            total_rows,
-            content,
+            columns: laid.columns,
+            heading_rows: laid.heading_rows,
+            total_rows: laid.total_rows,
+            content: laid.content,
             origin: at,
             x,
             y,
@@ -82,24 +85,80 @@ impl Recipe for Table {
             align: TextAlign::Left,
             style: cx.doc.current_annotation_style(),
         })));
-        made.edits.push(Edit::UserText(vec![(
-            0,
-            vec![
-                (TABLE_KEY.to_owned(), "1".to_owned()),
-                (KINDS_KEY.to_owned(), kinds),
-                (COLUMNS_KEY.to_owned(), picked),
-                (
-                    TOTALS_KEY.to_owned(),
-                    if totals { "1" } else { "0" }.to_owned(),
-                ),
-                (
-                    HEADING_KEY.to_owned(),
-                    if heading { "1" } else { "0" }.to_owned(),
-                ),
-            ],
-        )]));
+        made.edits.push(Edit::UserText(vec![(0, laid.keep)]));
         Ok(made)
     }
+}
+
+/// A table as it is laid out: its text, the rows its rules sit under, its column widths, and the
+/// user text that keeps it.
+struct Laid {
+    content: String,
+    heading_rows: usize,
+    total_rows: usize,
+    columns: Vec<Column>,
+    keep: Vec<(String, String)>,
+}
+
+/// The summary table: the spaces, the counted openings and walls, and the picked columns.
+fn summary(cx: &Context<'_>, height: f64) -> Laid {
+    let totals = cx.toggle(TOTALS);
+    let heading = cx.toggle(HEADING);
+    let kinds = COUNTED
+        .iter()
+        .map(|(label, kind)| format!("{label}={kind}"))
+        .collect::<Vec<_>>()
+        .join(";");
+    let columns = objects(cx, 0).to_vec();
+    let picked = columns
+        .iter()
+        .map(u64::to_string)
+        .collect::<Vec<_>>()
+        .join(",");
+    let (content, heading_rows, total_rows) =
+        table_layout(cx.doc, &kinds, &columns, totals, heading);
+    Laid {
+        columns: table_columns(&content, None, height),
+        content,
+        heading_rows,
+        total_rows,
+        keep: vec![
+            (TABLE_KEY.to_owned(), "1".to_owned()),
+            (KINDS_KEY.to_owned(), kinds),
+            (COLUMNS_KEY.to_owned(), picked),
+            (TOTALS_KEY.to_owned(), flag(totals)),
+            (HEADING_KEY.to_owned(), flag(heading)),
+        ],
+    }
+}
+
+/// A schedule of one kind of object, with the default columns for it.
+fn scheduled(cx: &Context<'_>, name: &str, kind: (&str, &str), height: f64) -> Laid {
+    let heading = cx.toggle(HEADING);
+    let kinds = format!("{}={}", kind.0, kind.1);
+    let content = schedule::words(cx.doc, &kinds, name, OPENING_DEFAULT, heading);
+    let aligns: Vec<TextAlign> = schedule::chosen(name, OPENING_DEFAULT)
+        .iter()
+        .map(|field| field.align)
+        .collect();
+    Laid {
+        columns: schedule::columns(&content, &aligns, None, height),
+        content,
+        heading_rows: usize::from(heading),
+        total_rows: 0,
+        keep: vec![
+            (TABLE_KEY.to_owned(), "1".to_owned()),
+            (KINDS_KEY.to_owned(), kinds),
+            (SCHEDULE_KEY.to_owned(), name.to_owned()),
+            (FIELDS_KEY.to_owned(), OPENING_DEFAULT.to_owned()),
+            (HEADING_KEY.to_owned(), flag(heading)),
+        ],
+    }
+}
+
+/// `1` for on, `0` for off, as the user text keeps an option.
+fn flag(on: bool) -> String {
+    if on { "1" } else { "0" }.to_owned()
 }
 
 #[cfg(test)]
