@@ -114,6 +114,23 @@ fn in_wall(c: &NurbsCurve, a: [f64; 2], u: [f64; 2]) -> Nurbs {
     }
 }
 
+/// The IFC operation of a door, from its object type and its hinge flag: a single swing, a double
+/// swing, a sliding or a folding door, each to the side its hinge or track is on. `None` for a kind
+/// with no operation written yet, which keeps the single swing the hinge gives.
+fn door_operation(opo_type: Option<&str>, hinge_flipped: bool) -> Option<&'static str> {
+    let left = hinge_left(hinge_flipped);
+    Some(match opo_type? {
+        "door-single-swing" if left => "SINGLE_SWING_LEFT",
+        "door-single-swing" => "SINGLE_SWING_RIGHT",
+        "door-double-swing" => "DOUBLE_DOOR_DOUBLE_SWING",
+        "door-sliding" if left => "SLIDING_TO_LEFT",
+        "door-sliding" => "SLIDING_TO_RIGHT",
+        "door-folding" if left => "FOLDING_TO_LEFT",
+        "door-folding" => "FOLDING_TO_RIGHT",
+        _ => return None,
+    })
+}
+
 /// Whether an IFC door's hinge is on the left, from Curva's hinge flag. The door object's own
 /// operation expression reads its default flip (left), because Curva mirrors the door's geometry
 /// itself (doors.rs: `sx`), so the flag is the source. Unflipped, the hinge is at the object's
@@ -350,6 +367,7 @@ fn openings_of(
             height: (z_hi - z_lo) * MM,
             door: window.is_none().then(|| format!("Door {number}")),
             hinge_left: hinge_left(door.hinge_flipped),
+            operation: door_operation(door.size.opo_type.as_deref(), door.hinge_flipped),
             window,
         });
     }
@@ -947,5 +965,40 @@ mod type_layers_tests {
             )
             .is_err()
         );
+    }
+}
+
+#[cfg(test)]
+mod door_operation_tests {
+    use super::door_operation;
+
+    #[test]
+    fn each_door_kind_has_its_ifc_operation_to_the_side_of_its_hinge_or_track() {
+        assert_eq!(
+            door_operation(Some("door-single-swing"), false),
+            Some("SINGLE_SWING_LEFT")
+        );
+        assert_eq!(
+            door_operation(Some("door-single-swing"), true),
+            Some("SINGLE_SWING_RIGHT")
+        );
+        assert_eq!(
+            door_operation(Some("door-double-swing"), false),
+            Some("DOUBLE_DOOR_DOUBLE_SWING")
+        );
+        assert_eq!(
+            door_operation(Some("door-sliding"), false),
+            Some("SLIDING_TO_LEFT")
+        );
+        assert_eq!(
+            door_operation(Some("door-folding"), true),
+            Some("FOLDING_TO_RIGHT")
+        );
+    }
+
+    #[test]
+    fn a_kind_with_no_operation_yet_or_no_type_keeps_the_single_swing() {
+        assert_eq!(door_operation(Some("door-garage"), false), None);
+        assert_eq!(door_operation(None, false), None);
     }
 }
