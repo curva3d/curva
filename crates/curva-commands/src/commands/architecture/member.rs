@@ -292,6 +292,7 @@ impl Recipe for Column {
             COVERED,
             EXTENSION,
             "Undo",
+            MIRROR,
         ];
         let mut steps = vec![StepDef::point("prompt.column.start").offering(&offered)];
         if cx.toggle(COVERED) {
