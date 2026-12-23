@@ -9,7 +9,7 @@ use crate::Message;
 use crate::commands::annotate::text::usual_height;
 use crate::commands::arguments::{objects, point};
 use crate::recipe::{Context, Edit, Made, OptionDef, Recipe, StepDef};
-use curva_architecture::{doors, members, walls, windows};
+use curva_architecture::{doors, members, roofs, slabs, walls, windows};
 use curva_document::Shape;
 use curva_document::annotation::{Annotation, Column, Text, TextAlign};
 use curva_document::schedule::{self, FIELDS_KEY, SCHEDULE_KEY};
@@ -34,6 +34,9 @@ const WALLS: &str = "Walls";
 /// The ways of making that list the columns and the beams, one row each.
 const COLUMNS: &str = "Columns";
 const BEAMS: &str = "Beams";
+/// The ways of making that list the slabs and the roofs, one row each.
+const SLABS: &str = "Slabs";
+const ROOFS: &str = "Roofs";
 
 /// The openings and walls a summary counts, each as its label and its OPO type.
 const COUNTED: [(&str, &str); 3] = [
@@ -58,6 +61,8 @@ impl Recipe for Table {
         OptionDef::mode(WALLS),
         OptionDef::mode(COLUMNS),
         OptionDef::mode(BEAMS),
+        OptionDef::mode(SLABS),
+        OptionDef::mode(ROOFS),
     ];
 
     fn steps(&self, _cx: &Context<'_>) -> Vec<StepDef> {
@@ -89,6 +94,8 @@ impl Recipe for Table {
                 height,
             ),
             Some(BEAMS) => scheduled(cx, "beams", Some(("Beams", members::BEAM_TYPE)), height),
+            Some(SLABS) => scheduled(cx, "slabs", Some(("Slabs", slabs::SLAB_TYPE)), height),
+            Some(ROOFS) => scheduled(cx, "roofs", Some(("Roofs", roofs::ROOF_TYPE)), height),
             Some(WINDOWS) => scheduled(
                 cx,
                 "windows",
@@ -493,5 +500,41 @@ mod member_schedule_tests {
         let cells: Vec<&str> = lines[1].split('\t').collect();
         assert_eq!(cells[2], "6.000", "{lines:?}");
         assert_eq!(cells[3], "2", "{lines:?}");
+    }
+}
+
+#[cfg(test)]
+mod slab_schedule_tests {
+    use crate::commands::run;
+    use curva_document::annotation::Annotation;
+    use curva_document::spaces::TABLE_KEY;
+    use curva_document::{Document, Shape};
+
+    fn table_lines(doc: &Document) -> Vec<String> {
+        doc.state()
+            .objects
+            .iter()
+            .find_map(|o| match &o.shape {
+                Shape::Annotation(Annotation::Text(text))
+                    if o.user_text.contains_key(TABLE_KEY) =>
+                {
+                    Some(text.content.lines().map(str::to_owned).collect())
+                }
+                _ => None,
+            })
+            .expect("a table")
+    }
+
+    #[test]
+    fn a_slab_schedule_gives_its_footprint_in_square_metres() {
+        let mut doc = Document::default();
+        run(&mut doc, &["slab", "0,0", "6000,0", "6000,4000", ""]);
+        run(&mut doc, &["Table", "Slabs", "20000,0"]);
+        let lines = table_lines(&doc);
+        assert_eq!(lines.len(), 2, "a heading and one slab: {lines:?}");
+        assert_eq!(lines[0], "Style\tThickness (mm)\tArea (m2)\tCount");
+        let cells: Vec<&str> = lines[1].split('\t').collect();
+        assert_eq!(cells[2], "24.00", "{lines:?}");
+        assert_eq!(cells[3], "1", "{lines:?}");
     }
 }

@@ -5,7 +5,7 @@
 //! the table, as a summary keeps its kinds, so a refresh needs nothing from the commands.
 
 use crate::annotation::{Annotation, Column, TextAlign};
-use crate::opo::{OpoObject, PATH};
+use crate::opo::{BOUNDARY, OpoObject, PATH};
 use crate::spaces::{
     HEIGHT_KEY, LEVEL_KEY, NAME_KEY, OUTLINE_KEY, area, m2_text, metres, square_metres,
 };
@@ -186,6 +186,39 @@ pub const MEMBER_FIELDS: [Field; 5] = [
 /// The columns a new column or beam schedule shows, until the user changes them.
 pub const MEMBER_DEFAULT: &str = "style,size,length,count";
 
+/// The columns a slab or roof schedule can show, in their usual order. Thickness is in millimetres,
+/// areas in square metres and volumes in cubic metres. A roof's area is its plan footprint.
+pub const SLAB_FIELDS: [Field; 5] = [
+    Field {
+        key: "style",
+        title: "Style",
+        align: TextAlign::Left,
+    },
+    Field {
+        key: "thickness",
+        title: "Thickness (mm)",
+        align: TextAlign::Right,
+    },
+    Field {
+        key: "area",
+        title: "Area (m2)",
+        align: TextAlign::Right,
+    },
+    Field {
+        key: "volume",
+        title: "Volume (m3)",
+        align: TextAlign::Right,
+    },
+    Field {
+        key: "count",
+        title: "Count",
+        align: TextAlign::Right,
+    },
+];
+
+/// The columns a new slab or roof schedule shows, until the user changes them.
+pub const SLAB_DEFAULT: &str = "style,thickness,area,count";
+
 /// The columns a schedule of this name can show; none for a name that is not a schedule.
 #[must_use]
 pub fn fields_of(schedule: &str) -> &'static [Field] {
@@ -194,6 +227,7 @@ pub fn fields_of(schedule: &str) -> &'static [Field] {
         "spaces" => &SPACE_FIELDS,
         "walls" => &WALL_FIELDS,
         "columns" | "beams" => &MEMBER_FIELDS,
+        "slabs" | "roofs" => &SLAB_FIELDS,
         _ => &[],
     }
 }
@@ -205,6 +239,7 @@ pub fn default_fields(schedule: &str) -> &'static str {
         "spaces" => SPACE_DEFAULT,
         "walls" => WALL_DEFAULT,
         "columns" | "beams" => MEMBER_DEFAULT,
+        "slabs" | "roofs" => SLAB_DEFAULT,
         _ => OPENING_DEFAULT,
     }
 }
@@ -429,6 +464,7 @@ pub fn words(doc: &Document, kinds: &str, schedule: &str, list: &str, heading: b
         "spaces" => space_rows(doc, &fields),
         "walls" => wall_rows(doc, &types, &fields),
         "columns" | "beams" => member_rows(doc, &types, &fields),
+        "slabs" | "roofs" => slab_rows(doc, &types, &fields),
         _ => opening_rows(doc, &types, &fields),
     };
     lines.extend(rows.iter().map(|cells| cells.join("\t")));
@@ -493,8 +529,8 @@ fn path_length_m(opo: &OpoObject, per_unit: f64) -> Option<f64> {
     Some(metres(units, per_unit))
 }
 
-/// The thickness of a wall in metres: the sum of its layers' thicknesses.
-fn wall_thickness_m(values: &Map<String, Value>) -> Option<f64> {
+/// The thickness of a wall, slab or roof in metres: the sum of its layers' thicknesses.
+fn layers_thickness_m(values: &Map<String, Value>) -> Option<f64> {
     let layers = values.get("layers")?.as_array()?;
     Some(
         layers
@@ -528,7 +564,7 @@ fn first_number(values: &Map<String, Value>, names: &[&str]) -> Option<f64> {
 fn wall_cell(doc: &Document, wall: u64, opo: &OpoObject, per_unit: f64, key: &str) -> String {
     let length = path_length_m(opo, per_unit);
     let height = first_number(&opo.values, &["unconnected_height"]);
-    let thickness = wall_thickness_m(&opo.values);
+    let thickness = layers_thickness_m(&opo.values);
     let gross = length.zip(height).map(|(length, height)| length * height);
     let net = gross.map(|gross| (gross - openings_m2(doc, wall)).max(0.0));
     match key {
@@ -609,6 +645,54 @@ pub fn member_rows(doc: &Document, types: &[String], fields: &[&Field]) -> Vec<V
                 let cells = fields
                     .iter()
                     .map(|field| member_cell(doc, opo, per_unit, field.key))
+                    .collect();
+                Some((String::new(), cells))
+            }
+            _ => None,
+        })
+        .collect();
+    joined(fields, entries)
+}
+
+/// The area in square metres of a slab's or roof's footprint, from its boundary.
+fn footprint_m2(opo: &OpoObject, per_unit: f64) -> Option<f64> {
+    let outline = opo.inputs.get(BOUNDARY)?;
+    Some(square_metres(area(outline), per_unit))
+}
+
+/// One cell of a slab's or roof's row: its value for a column.
+fn slab_cell(opo: &OpoObject, per_unit: f64, key: &str) -> String {
+    let footprint = footprint_m2(opo, per_unit);
+    let thickness = layers_thickness_m(&opo.values);
+    match key {
+        "style" => opo
+            .values
+            .get("style")
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_owned(),
+        "thickness" => thickness.map_or_else(String::new, |m| format!("{:.0}", m * 1000.0)),
+        "area" => footprint.map_or_else(String::new, |m2| format!("{m2:.2}")),
+        "volume" => footprint
+            .zip(thickness)
+            .map_or_else(String::new, |(m2, m)| format!("{:.2}", m2 * m)),
+        _ => String::new(),
+    }
+}
+
+/// The rows of a slab or roof schedule: one entry per object of its types.
+#[must_use]
+pub fn slab_rows(doc: &Document, types: &[String], fields: &[&Field]) -> Vec<Vec<String>> {
+    let per_unit = doc.state().unit.millimetres();
+    let entries = doc
+        .state()
+        .objects
+        .iter()
+        .filter_map(|object| match &object.shape {
+            Shape::Opo(opo) if types.iter().any(|kind| *kind == opo.opo_type) => {
+                let cells = fields
+                    .iter()
+                    .map(|field| slab_cell(opo, per_unit, field.key))
                     .collect();
                 Some((String::new(), cells))
             }
