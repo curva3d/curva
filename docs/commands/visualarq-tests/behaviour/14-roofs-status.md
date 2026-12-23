@@ -9,12 +9,12 @@ checked** (not looked at yet, so no claim either way).
 |---|---|---|
 | Command `Roof` | have | `commands/architecture/roof.rs` |
 | Type shed, gable, hip | have | `FORMS` in `roof.rs` |
-| Two opposite corners; shed low side first | not built | `Roof` takes corners of a rectangle at any angle, or an L, or `3Point`; there is no two-corner mode (`roof.rs` header) |
+| Two opposite corners; shed low side first | have (Corners mode), shed side not checked | `Corners` in `roof.rs`: two opposite corners on the plan, made into the rectangle; which side is low for a shed is not checked |
 | `3Point` | have | `THREE_POINT` option |
 | `FromCurves`, one roof per closed curve | have (`Curves` mode) | `CURVES`; per-curve result not checked |
 | Shed one slope, gable two, hip one per side | have | `roofs.rs` solids |
 | Name, description, tag, style | have | shared with walls and slabs |
-| Type can be changed later | not confirmed | Properties has edge and overhang rows for roofs (`opo_properties.rs`); no type row found there |
+| Type can be changed later | have | Properties has a Type row (shed, gable, hip) in `opo_properties.rs`; slopes and settings stay, the overhang row reports a form that refuses it |
 | Type starts as hip | **built** | was gable; `TYPE` default in `roof.rs` |
 | Slopes: one value or one per slope; starts at 32.66 | have | `DEFAULT_SLOPE`, `set_edge_slope`, `RoofChangeSlopeAngle` |
 | Height: changing it changes the slopes | have (option) | `HEIGHT`; the behaviour is not checked |
@@ -26,9 +26,9 @@ checked** (not looked at yet, so no claim either way).
 | Link to level | have | `put_on_level`, the function walls and slabs use. Roofs, columns and beams are drawn on the current level and move with it: a test each (`a_roof_is_drawn_on_the_current_level…`, `a_column_…`, `a_beam_…`) |
 | Thickness, area, slope areas, volume shown | partly | thickness and volume in schedules; per-slope area needs the engine |
 | `RoofStyles` window | waiting | goes in the shared Styles panel, which the interface thread builds on `check/styles-main-2` |
-| Control point at each corner | not built | no roof grips in `grips.rs` |
-| Ridge control points and direction (shed, gable) | not built | no roof grips in `grips.rs` |
-| Arrow changes the height | not built | no roof grips in `grips.rs` |
+| Control point at each corner | on another branch | grips exist on `check/roof-grips-main` (2faeab9f), not on this branch |
+| Ridge control points and direction (shed, gable) | on another branch | grips on `check/roof-grips-main` (2faeab9f) |
+| Arrow changes the height | on another branch | grips on `check/roof-grips-main` (2faeab9f) |
 | `RoofAdd`, `RoofSubtract` | have | `roof_boolean.rs` |
 | `RoofChangeSlopeAngle` | have | `roof_slope.rs` |
 | `RoofExplode`, original stays | have | `roof_explode.rs` |
