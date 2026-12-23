@@ -6,6 +6,7 @@ pub(crate) mod detail;
 pub(crate) mod duplicate_layout;
 pub(crate) mod layout;
 pub(crate) mod layouts_panel;
+pub(crate) mod line_up_details;
 pub(crate) mod make2d;
 pub(crate) mod new_sheet;
 pub(crate) mod north_arrow;
@@ -85,6 +86,7 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
         true,
         section_style::SectionStyle
     ),
+    recipe!("LineUpDetails", [], true, line_up_details::LineUpDetails),
 ];
 
 /// The buttons of the Layouts tab, in order (spec `docs/specs/command-groups.md` §2).
