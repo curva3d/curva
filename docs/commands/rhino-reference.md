@@ -1,4 +1,4 @@
-﻿# Rhino reference for Curva's commands
+# Rhino reference for Curva's commands
 
 The reference every command is checked against (spec `docs/specs/command-framework.md` §5): for each command,
 Rhino's steps in order, Rhino's options, which of them Curva has, and its status.
@@ -33,7 +33,7 @@ Rhino's steps in order, Rhino's options, which of them Curva has, and its status
 | Circle | Center; radius, typed or picked | `Deformable` `2Point` `3Point` `Radius` `Diameter` `AroundCurve` `FitPoints` `Tangent` `Vertical` `Orientation` `Circumference` `Area` | `2Point` `3Point` `Diameter` `AroundCurve` ("Draws a circle perpendicular to a curve." Centre picked on the curve) `FitPoints` ("Draws a circle by fitting to selected point objects, curve and surface control points, and mesh vertices." Points picked, Enter ends; Curva fits picked points only, not control points) | partly |
 | Arc | Center; start (radius); end point or angle (`Length`). With `StartPoint`: start, end, point on arc | `Center` `Tilted` `Length` `Midpoint` `Deformable` `StartPoint` `Direction` `ThroughPoint` `Tangent` `Extension` | `StartPoint` | partly |
 | Ellipse | Center; end of first axis; end of second axis | `Deformable` `Vertical` `Corner` `Diameter` `FromFoci` `MarkFoci` `AroundCurve` | `Diameter` `Corner` `FromFoci` `MarkFoci` | partly |
-| Rectangle | Two opposite corners | `3Point` `EdgeMidpoint` `Vertical` `Center` `AroundCurve` `Rounded` | `Center` `3Point` `Rounded` | partly |
+| Rectangle | Two opposite corners | `3Point` `EdgeMidpoint` `Vertical` `Center` `AroundCurve` `Rounded` | `Center` `3Point` `Rounded` `EdgeMidpoint` (help: "Draws the rectangle from the midpoint of the first edge, an end of the edge, and a location on the opposite side.") `Vertical` (help: "Draws the rectangle perpendicular to the construction plane."; height step not confirmed in Rhino) `AroundCurve` (help: "Draws a rectangle perpendicular to a curve."; centre picked on the curve) | partly |
 | Point | Pick a location | none | none | done |
 | Divide | Select curves; number of segments, or `Length` / `EqualChordLength` and a number | `Length` `EqualChordLength` `Split` `DeleteRemainder` `MarkEnds` `GroupOutput` | `Length` `Split` `MarkEnds` `GroupOutput` | partly |
 | CloseCrv | Select open curves; Enter | `CloseWideGapsWithLine` `Tolerance` | none | partly |
