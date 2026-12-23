@@ -3,6 +3,7 @@
 //! slab. Options: `Offset`, up or down from the height drawn on, and `Reference`, the face that
 //! sits there.
 
+use super::style_option::{self, NONE, STYLE};
 use super::wall::OFFSET;
 use crate::Message;
 use crate::commands::arguments::objects;
@@ -38,11 +39,15 @@ impl Recipe for Slab {
     const OPTIONS: &'static [OptionDef] = &[
         OptionDef::signed_distance(OFFSET, 0.0),
         OptionDef::name(REFERENCE, "Top"),
+        OptionDef::name(STYLE, NONE),
         OptionDef::mode(CURVES),
         OptionDef::undo(),
     ];
 
-    fn choices(&self, _cx: &Context<'_>, option: &str) -> Option<Vec<String>> {
+    fn choices(&self, cx: &Context<'_>, option: &str) -> Option<Vec<String>> {
+        if option == STYLE {
+            return Some(style_option::choices(cx, "slab"));
+        }
         (option == REFERENCE).then(|| FACES.iter().map(|(name, _)| (*name).to_owned()).collect())
     }
 
@@ -116,6 +121,7 @@ impl Recipe for Slab {
                 slab = slab.with_input(&slabs::hole(n), hole.clone());
             }
             slab.values.clone_from(&values);
+            style_option::take(cx, "slab", &mut slab);
             slab.level = level.map(|level| OnLevel {
                 id: level.id,
                 reaches_above: false,
@@ -310,5 +316,34 @@ mod tests {
             doc.state().objects.is_empty(),
             "the preview changed the model"
         );
+    }
+
+    #[test]
+    fn a_chosen_slab_style_gives_the_slab_its_layers_and_links_it() {
+        let mut doc = Document::default();
+        let layer = curva_document::ObjectLayer {
+            id: 1,
+            thickness: 0.2,
+            function: "structure".into(),
+            core: true,
+            material: None,
+        };
+        let style = curva_document::ObjectStyle {
+            kind: "slab".into(),
+            name: "Floor".into(),
+            sizes: Vec::new(),
+            layers: vec![layer],
+            next_layer_id: 2,
+            values: std::collections::BTreeMap::new(),
+            extra: std::collections::BTreeMap::new(),
+        };
+        assert!(doc.add_object_style(style));
+        run(
+            &mut doc,
+            &["slab", "style", "Floor", "0,0", "6000,0", "6000,4000", ""],
+        );
+        let slab = slabs(&doc).remove(0);
+        assert_eq!(slab.style.as_ref().map(|s| s.name.as_str()), Some("Floor"));
+        assert_eq!(slab.values["layers"][0]["thickness"].as_f64(), Some(0.2));
     }
 }

@@ -23,10 +23,23 @@ pub(super) fn style_kind(opo_type: &str) -> Option<&'static str> {
 
 /// The values a style of `kind` gives its objects: a wall's or slab's layers, a door's or
 /// window's nominal width and height.
-pub(super) fn governed_keys(kind: &str) -> &'static [&'static str] {
+pub(super) fn governed_keys(kind: &str) -> Vec<&'static str> {
     match kind {
-        "wall" | "slab" => &["layers"],
-        _ => &["nominal_width", "nominal_height"],
+        "wall" | "slab" => vec!["layers"],
+        _ => {
+            let (width, height) = size_keys(kind);
+            vec![width, height]
+        }
+    }
+}
+
+/// The keys a door or window keeps its width and height under: a door's nominal numbers, a
+/// window's own.
+pub(super) fn size_keys(kind: &str) -> (&'static str, &'static str) {
+    if kind == "window" {
+        ("width", "height")
+    } else {
+        ("nominal_width", "nominal_height")
     }
 }
 
@@ -93,18 +106,9 @@ pub(super) fn refresh_of(record: &ObjectStyle, object: &OpoObject) -> Refresh {
         });
         return refresh;
     };
-    push_unless_own(
-        &mut refresh,
-        object,
-        "nominal_width",
-        json!(size.width / MM),
-    );
-    push_unless_own(
-        &mut refresh,
-        object,
-        "nominal_height",
-        json!(size.height / MM),
-    );
+    let (width_key, height_key) = size_keys(&record.kind);
+    push_unless_own(&mut refresh, object, width_key, json!(size.width / MM));
+    push_unless_own(&mut refresh, object, height_key, json!(size.height / MM));
     refresh
 }
 

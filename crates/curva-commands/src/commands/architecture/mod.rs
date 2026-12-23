@@ -4,6 +4,7 @@
 pub(crate) mod door;
 pub(crate) mod levels;
 pub(crate) mod slab;
+pub(crate) mod style_option;
 pub(crate) mod wall;
 pub(crate) mod wall_path;
 pub(crate) mod wall_shapes;

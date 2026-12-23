@@ -43,7 +43,7 @@ mod propagate;
 mod records;
 pub use assign::{
     give_back, give_style, layers_of_style, new_style_from_object, shared_kind, style_names,
-    type_value,
+    taken_from_style, type_value,
 };
 pub use propagate::{change_style, refresh_members};
 #[cfg(test)]

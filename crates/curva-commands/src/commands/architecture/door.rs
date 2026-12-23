@@ -7,6 +7,7 @@
 //! The door belongs to its wall (#988): move the wall and the door goes with it; move the door and
 //! it slides along its wall. Other door types wait for a type library (spec §2).
 
+use super::style_option::{self, NONE, STYLE};
 use crate::Message;
 use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef, Value};
 use curva_architecture::builder::{WallPick, door_preview, wall_near};
@@ -37,12 +38,14 @@ impl Recipe for Door {
         OptionDef::distance(HEIGHT, TYPE_SIZE[1], false),
         OptionDef::name(HINGE, "Left"),
         OptionDef::name(OPENS, "In"),
+        OptionDef::name(STYLE, NONE),
     ];
 
-    fn choices(&self, _cx: &Context<'_>, option: &str) -> Option<Vec<String>> {
+    fn choices(&self, cx: &Context<'_>, option: &str) -> Option<Vec<String>> {
         match option {
             HINGE => Some(vec!["Left".into(), "Right".into()]),
             OPENS => Some(vec!["In".into(), "Out".into()]),
+            STYLE => Some(style_option::choices(cx, "door")),
             _ => None,
         }
     }
@@ -69,7 +72,13 @@ impl Recipe for Door {
             });
         }
         let mut door = OpoObject::new(DOOR_TYPE).hosted(host);
-        door.values = size.values();
+        style_option::take(cx, "door", &mut door);
+        for (key, value) in size.values() {
+            if door.style.is_some() {
+                door.mark_own(&key);
+            }
+            door.values.insert(key, value);
+        }
         Ok(Made {
             add: vec![Shape::Opo(door)],
             message: Some(Message::new("done.door")),
@@ -234,5 +243,49 @@ mod tests {
         run(&mut doc, &["door", "2000,300"]);
         let door = doc.state().objects.last().unwrap().id;
         assert!(doc.opo_object(door).unwrap().values.is_empty());
+    }
+
+    /// A model with a door style, `Entrance`, of one 1000 mm by 2200 mm size.
+    fn entrance(doc: &mut Document) {
+        let size = curva_document::ObjectSize {
+            name: "Single".into(),
+            width: 1000.0,
+            height: 2200.0,
+            values: std::collections::BTreeMap::new(),
+        };
+        let style = curva_document::ObjectStyle {
+            kind: "door".into(),
+            name: "Entrance".into(),
+            sizes: vec![size],
+            layers: Vec::new(),
+            next_layer_id: 0,
+            values: std::collections::BTreeMap::new(),
+            extra: std::collections::BTreeMap::new(),
+        };
+        assert!(doc.add_object_style(style));
+    }
+
+    #[test]
+    fn a_chosen_door_style_gives_the_door_its_size_and_links_it() {
+        let mut doc = with_wall();
+        entrance(&mut doc);
+        run(&mut doc, &["door", "style", "Entrance", "2000,300"]);
+        let door = doc.state().objects.last().unwrap().id;
+        let object = doc.opo_object(door).unwrap();
+        assert_eq!(
+            object.style.as_ref().map(|s| s.name.as_str()),
+            Some("Entrance")
+        );
+        assert_eq!(object.values["nominal_width"].as_f64(), Some(1.0));
+        assert_eq!(object.values["nominal_height"].as_f64(), Some(2.2));
+    }
+
+    #[test]
+    fn without_a_chosen_style_the_door_has_none() {
+        let mut doc = with_wall();
+        entrance(&mut doc);
+        run(&mut doc, &["door", "2000,300"]);
+        let door = doc.state().objects.last().unwrap().id;
+        assert!(doc.opo_object(door).unwrap().style.is_none());
     }
 }

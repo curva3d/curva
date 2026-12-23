@@ -2,11 +2,13 @@
 //! A new style can be made from one object's own numbers (a door or window) or layers (a wall or
 //! slab), and the object takes it.
 
-use super::propagate::{governed_keys, layers_json, refresh_object, refresh_of, style_kind};
+use super::propagate::{
+    governed_keys, layers_json, refresh_object, refresh_of, size_keys, style_kind,
+};
 use crate::convert::MM;
 use curva_document::opo::{OpoObject, StyleRef};
 use curva_document::{Document, ObjectLayer, ObjectSize, ObjectStyle};
-use serde_json::Value;
+use serde_json::{Value, json};
 use std::collections::BTreeMap;
 
 /// The names of the styles of `kind` the document holds, in the order they were made.
@@ -71,7 +73,7 @@ pub fn give_style(doc: &mut Document, ids: &[u64], name: Option<&str>) -> usize 
             for (key, value) in refresh.values {
                 object.values.insert(key, value);
             }
-            for &key in governed_keys(kind) {
+            for key in governed_keys(kind) {
                 object.unmark_own(key);
             }
         });
@@ -128,8 +130,9 @@ fn style_from(kind: &str, name: &str, object: &OpoObject) -> Option<ObjectStyle>
         style.next_layer_id = u32::try_from(layers.len() + 1).ok()?;
         return (!style.layers.is_empty()).then_some(style);
     }
-    let width = (object.values.get("nominal_width")?.as_f64()? * MM).round();
-    let height = (object.values.get("nominal_height")?.as_f64()? * MM).round();
+    let (width_key, height_key) = size_keys(kind);
+    let width = (object.values.get(width_key)?.as_f64()? * MM).round();
+    let height = (object.values.get(height_key)?.as_f64()? * MM).round();
     style.sizes.push(ObjectSize {
         name: format!("{width:.0} x {height:.0}"),
         width,
@@ -164,6 +167,39 @@ pub fn type_value(doc: &mut Document, id: u64, key: &str, value: Value) {
 pub fn give_back(doc: &mut Document, id: u64, key: &str) -> bool {
     doc.edit_opo(id, |object| object.unmark_own(key));
     refresh_object(doc, id)
+}
+
+/// The style reference and the values a new object of `kind` takes from the style `name`: a wall's
+/// or slab's layers, or a door's or window's first named size. `None` when the model has no such
+/// style, or it gives no values.
+#[must_use]
+pub fn taken_from_style(
+    doc: &Document,
+    kind: &str,
+    name: &str,
+) -> Option<(StyleRef, BTreeMap<String, Value>)> {
+    let record = doc
+        .object_styles()
+        .iter()
+        .find(|s| s.kind == kind && s.name == name)?;
+    let mut values = BTreeMap::new();
+    if !record.layers.is_empty() {
+        values.insert("layers".to_owned(), layers_json(&record.layers));
+        let style = StyleRef {
+            name: name.to_owned(),
+            size: None,
+        };
+        return Some((style, values));
+    }
+    let size = record.sizes.first()?;
+    let (width_key, height_key) = size_keys(kind);
+    values.insert(width_key.to_owned(), json!(size.width / MM));
+    values.insert(height_key.to_owned(), json!(size.height / MM));
+    let style = StyleRef {
+        name: name.to_owned(),
+        size: Some(size.name.clone()),
+    };
+    Some((style, values))
 }
 
 #[cfg(test)]

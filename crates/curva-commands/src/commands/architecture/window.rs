@@ -6,6 +6,7 @@
 //!
 //! The window belongs to its wall, as a door does.
 
+use super::style_option::{self, NONE, STYLE};
 use crate::Message;
 use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef, Value};
 use curva_architecture::builder::{door_preview, wall_near};
@@ -44,9 +45,13 @@ impl Recipe for Window {
         OptionDef::name(OPENS, "Side"),
         OptionDef::name(HINGE, "Left"),
         OptionDef::toggle(FLIP, false),
+        OptionDef::name(STYLE, NONE),
     ];
 
-    fn choices(&self, _cx: &Context<'_>, option: &str) -> Option<Vec<String>> {
+    fn choices(&self, cx: &Context<'_>, option: &str) -> Option<Vec<String>> {
+        if option == STYLE {
+            return Some(style_option::choices(cx, "window"));
+        }
         let names: &[&str] = match option {
             OPENS => &["Fixed", "Side", "TiltTurn"],
             HINGE => &["Left", "Right"],
@@ -78,7 +83,13 @@ impl Recipe for Window {
             });
         }
         let mut window = OpoObject::new(WINDOW_TYPE).hosted(host);
-        window.values = size.values();
+        style_option::take(cx, "window", &mut window);
+        for (key, value) in size.values() {
+            if window.style.is_some() {
+                window.mark_own(&key);
+            }
+            window.values.insert(key, value);
+        }
         Ok(Made {
             add: vec![Shape::Opo(window)],
             message: Some(Message::new("done.window")),
