@@ -19,6 +19,15 @@ pub struct Level {
     pub name: String,
     /// Its height above the model's zero, in the model's unit.
     pub elevation: f64,
+    /// The level this one is a sub-level of, by id; `None` for a level of the model. A sub-level
+    /// moves with its parent, one step deep only (spec `level-model.md`, part 2). A file from before
+    /// sub-levels has none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub parent: Option<u64>,
+    /// For a sub-level, its height above its parent's elevation, in the model's unit. It stays the
+    /// same when the parent moves, so the sub-level's elevation follows it.
+    #[serde(default)]
+    pub offset: f64,
 }
 
 /// A wall's or slab's place on a level: its path or outline is at the level's height.
@@ -118,8 +127,30 @@ impl Document {
             id,
             name: name.to_owned(),
             elevation,
+            parent: None,
+            offset: 0.0,
         });
         levels.current.get_or_insert(id);
+        Some(id)
+    }
+
+    /// Adds a sub-level of `parent`, `offset` above the parent's elevation, and returns its id. None
+    /// when the parent is missing or is itself a sub-level (one step deep only), the name is empty or
+    /// taken, or the offset is not a number.
+    pub fn add_sub_level(&mut self, parent: u64, name: &str, offset: f64) -> Option<u64> {
+        if !offset.is_finite() {
+            return None;
+        }
+        let base = self.state.levels.get(parent)?;
+        if base.parent.is_some() {
+            return None;
+        }
+        let elevation = base.elevation + offset;
+        let id = self.add_level(name, elevation)?;
+        if let Some(level) = self.state.levels.list.iter_mut().find(|l| l.id == id) {
+            level.parent = Some(parent);
+            level.offset = offset;
+        }
         Some(id)
     }
 
@@ -171,16 +202,52 @@ impl Document {
         };
         let rise = elevation - level.elevation;
         level.elevation = elevation;
+        let parent = level.parent;
+        if let Some(parent) = parent
+            .and_then(|p| self.state.levels.get(p))
+            .map(|p| p.elevation)
+        {
+            if let Some(level) = self.state.levels.list.iter_mut().find(|l| l.id == id) {
+                level.offset = elevation - parent;
+            }
+        }
+        self.move_level_objects(id, rise);
+        // A level's sub-levels move with it, each keeping its offset (one step deep only).
+        let children: Vec<(u64, f64)> = self
+            .state
+            .levels
+            .list
+            .iter()
+            .filter(|l| l.parent == Some(id))
+            .map(|l| (l.id, l.offset))
+            .collect();
+        for (child, offset) in children {
+            let Some(child_level) = self.state.levels.list.iter_mut().find(|l| l.id == child)
+            else {
+                continue;
+            };
+            let child_rise = elevation + offset - child_level.elevation;
+            child_level.elevation = elevation + offset;
+            self.move_level_objects(child, child_rise);
+        }
+        true
+    }
+
+    /// Moves the walls, slabs and plain objects on a level up by `rise`.
+    fn move_level_objects(&mut self, id: u64, rise: f64) {
         let mut moved = self.walls_on_level(id);
         moved.extend(self.plain_on_level(id));
         self.translate(&moved, [0.0, 0.0, rise]);
-        true
     }
 
     /// Deletes a level with no walls, slabs or plain objects on it. When it was the current one, the
     /// next lower level takes its place, or else the lowest left.
     pub fn remove_level(&mut self, id: u64) -> bool {
         if !self.walls_on_level(id).is_empty() || !self.plain_on_level(id).is_empty() {
+            return false;
+        }
+        // A level with sub-levels is not deleted while they stand on it.
+        if self.state.levels.list.iter().any(|l| l.parent == Some(id)) {
             return false;
         }
         let levels = &mut self.state.levels;
@@ -484,5 +551,51 @@ mod tests {
         doc.set_unit(Unit::Metres, true);
         let height = doc.state().levels.get(first).map(|l| l.elevation);
         assert_eq!(height, Some(3.0));
+    }
+
+    #[test]
+    fn a_sub_level_moves_with_its_parent_and_keeps_its_offset() {
+        let (mut doc, _, first, _) = house();
+        let elevation = doc.state().levels.get(first).unwrap().elevation;
+        let sub = doc
+            .add_sub_level(first, "Mezzanine", 1000.0)
+            .expect("a sub-level");
+        assert_eq!(doc.state().levels.get(sub).unwrap().parent, Some(first));
+        assert!(doc.set_level_elevation(first, elevation + 500.0));
+        let moved = doc.state().levels.get(sub).unwrap();
+        assert!(
+            (moved.elevation - (elevation + 1500.0)).abs() < 1e-9,
+            "it moves with its parent"
+        );
+        assert!((moved.offset - 1000.0).abs() < 1e-9, "its offset stays");
+    }
+
+    #[test]
+    fn a_sub_level_of_a_sub_level_is_refused_and_a_parent_with_one_is_not_deleted() {
+        let (mut doc, _, first, _) = house();
+        let sub = doc
+            .add_sub_level(first, "Mezzanine", 1000.0)
+            .expect("a sub-level");
+        assert!(
+            doc.add_sub_level(sub, "Deeper", 500.0).is_none(),
+            "one step deep only"
+        );
+        assert!(
+            !doc.remove_level(first),
+            "a level with a sub-level is not deleted"
+        );
+    }
+
+    #[test]
+    fn a_level_saved_before_sub_levels_opens_with_no_parent() {
+        let old: crate::levels::Level =
+            serde_json::from_str(r#"{"id":1,"name":"Ground","elevation":0.0}"#).unwrap();
+        assert_eq!(old.parent, None);
+        assert_eq!(old.offset, 0.0);
+        let text = serde_json::to_string(&old).unwrap();
+        assert!(
+            !text.contains("parent"),
+            "a level with no parent writes no parent key"
+        );
     }
 }
