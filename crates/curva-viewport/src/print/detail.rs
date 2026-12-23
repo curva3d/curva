@@ -5,13 +5,15 @@
 
 use super::{Placing, PrintColour, Style, marks_of, plan, prints, shape_lines, style_of};
 use crate::Camera;
-use crate::page_hatch::MODEL_VIEW_DENOMINATOR;
+use crate::page_hatch::{MODEL_VIEW_DENOMINATOR, OpoHatch, colour_of, pattern_of, sheet_scale};
 use curva_document::annotation::Annotation;
 use curva_document::clipping::{ClipView, PlaneCut};
 use curva_document::cutting::{clipped_body, clipped_curve, sections};
 use curva_document::drawing::{Mark, PageArc};
 use curva_document::fields::FieldContext;
+use curva_document::hatch::pattern_pieces;
 use curva_document::layouts::Detail;
+use curva_document::plan::HatchSpec;
 use curva_document::shape_store::{ShapeKeeper, Viewpoint};
 use curva_document::{Document, Layer, Object, Shape, State};
 use curva_kernel::hidden::{DrawnLine, Options, View, hidden_lines};
@@ -576,25 +578,49 @@ fn fill_marks(
             .collect();
         // A wall's cut face is split by its layers. The pieces partition the face, so drawing each one
         // keeps the look of the whole face; with no layers found the whole face is drawn.
-        let pieces = match layer_faces::wall_section_layers(state, section.object, cuts, &face) {
-            layers if layers.is_empty() => vec![face],
-            layers => layers.into_iter().map(|(_, loops)| loops).collect(),
+        let layers = layer_faces::wall_section_layers(state, section.object, cuts, &face);
+        let pieces: Vec<(Option<String>, Vec<Vec<Point>>)> = if layers.is_empty() {
+            vec![(section_material(state, section.object), face)]
+        } else {
+            layers
+                .into_iter()
+                .map(|(material, loops)| (Some(material), loops))
+                .collect()
         };
-        for piece in pieces {
+        // Each piece takes its material's hatch where the table defines one, and the plain fill otherwise.
+        let mut covered_by_materials = true;
+        for (material, piece) in pieces {
             let contours: Vec<Vec<[f64; 2]>> = piece
                 .iter()
                 .map(|points| in_front(points, true, camera))
                 .filter_map(|points| placing.outline(&points))
                 .collect();
-            if !contours.is_empty() {
-                for colour in &section.fills {
-                    marks.push(Mark::Fill {
-                        contours: contours.clone(),
-                        colour: colour_mode.ink(*colour),
-                        source: Some(section.object),
-                        rule: curva_document::drawing::FillRule::EvenOdd,
-                    });
-                }
+            if contours.is_empty() {
+                continue;
+            }
+            let hatched = match material {
+                Some(key) => material_hatch(
+                    &key,
+                    scope,
+                    placing,
+                    &contours,
+                    colour_mode,
+                    &section,
+                    marks,
+                ),
+                None => Hatched::Nothing,
+            };
+            covered_by_materials &= hatched != Hatched::Nothing;
+            if hatched == Hatched::Solid {
+                continue;
+            }
+            for colour in &section.fills {
+                marks.push(Mark::Fill {
+                    contours: contours.clone(),
+                    colour: colour_mode.ink(*colour),
+                    source: Some(section.object),
+                    rule: curva_document::drawing::FillRule::EvenOdd,
+                });
             }
         }
         let hatch = Style {
@@ -602,15 +628,100 @@ fn fill_marks(
             width: super::paper_weights::HATCH_MM,
             dashes: Vec::new(),
         };
-        for &(a, b) in &section.hatch {
-            let line = in_front(&[a, b], false, camera);
-            push_lines(placing.line(&line), section.object, &hatch, marks);
+        // The section's own hatch lines give way where every piece has its material's hatch.
+        if !covered_by_materials {
+            for &(a, b) in &section.hatch {
+                let line = in_front(&[a, b], false, camera);
+                push_lines(placing.line(&line), section.object, &hatch, marks);
+            }
         }
     }
     if plan::is_plan(cuts) {
         plan_marks(state, scope, cuts, placing, colour_mode, cut_style, marks)
     } else {
         Vec::new()
+    }
+}
+
+/// What a material's hatch drew over a piece of the cut face.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Hatched {
+    /// A solid fill, which replaces the piece's plain fill.
+    Solid,
+    /// Line families, drawn over the piece's plain fill.
+    Lines,
+    /// Nothing: the table has no hatch for the material, or it cannot be drawn here.
+    Nothing,
+}
+
+/// The hatch a material gives a piece of a section's cut face, as a plan draws it: a solid fill replaces the
+/// plain fill, and line families are drawn at the sheet's scale. A key the table does not define draws nothing.
+fn material_hatch(
+    key: &str,
+    scope: &Scope<'_>,
+    placing: &Placing<'_>,
+    contours: &[Vec<[f64; 2]>],
+    colour_mode: PrintColour,
+    section: &curva_document::cutting::Section,
+    marks: &mut Vec<Mark>,
+) -> Hatched {
+    let Some(hatch) = curva_architecture::hatch_of(key) else {
+        return Hatched::Nothing;
+    };
+    match hatch.spec {
+        Some(HatchSpec::Solid { colour }) => {
+            let Some(fill) = colour_of(&colour) else {
+                return Hatched::Nothing;
+            };
+            marks.push(Mark::Fill {
+                contours: contours.to_vec(),
+                colour: colour_mode.ink(fill),
+                source: Some(section.object),
+                rule: curva_document::drawing::FillRule::EvenOdd,
+            });
+            Hatched::Solid
+        }
+        Some(HatchSpec::Lines { scale, families }) => {
+            let Some(denominator) = scope.scale.map(|s| 1.0 / s) else {
+                return Hatched::Nothing;
+            };
+            let scale = plan::opo_scale(scale);
+            let (Some(factor), Some(start)) =
+                (sheet_scale(scale, denominator), (placing.project)([0.0; 3]))
+            else {
+                return Hatched::Nothing;
+            };
+            let pattern = pattern_of(
+                &hatch.material,
+                &OpoHatch::Lines {
+                    scale,
+                    lines: families.iter().map(plan::opo_line).collect(),
+                },
+            );
+            let colour = colour_mode.ink(section.colour);
+            for (from, to) in pattern_pieces(&pattern, contours, factor, 0.0, start) {
+                marks.push(Mark::Line {
+                    points: vec![from, to],
+                    closed: false,
+                    colour,
+                    width: super::paper_weights::HATCH_MM,
+                    dashes: Vec::new(),
+                    source: Some(section.object),
+                    arc: None,
+                });
+            }
+            Hatched::Lines
+        }
+        None => Hatched::Nothing,
+    }
+}
+
+/// The material an object's section takes when it has no layers: its own `material` value, from its OPO values.
+fn section_material(state: &State, object: u64) -> Option<String> {
+    let found = state.objects.iter().find(|o| o.id == object)?;
+    match &found.shape {
+        Shape::Opo(opo) => opo.values.get("material")?.as_str().map(str::to_owned),
+        _ => None,
     }
 }
 

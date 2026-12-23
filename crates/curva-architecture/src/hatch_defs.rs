@@ -23,6 +23,13 @@ pub(crate) fn materials() -> &'static HashMap<String, HatchDef> {
     TABLE.get_or_init(|| from_files(FILES))
 }
 
+/// The hatch definition of a material key in the built-in object files, as a plan draws it. `None` for a key
+/// the table does not define, so a caller keeps its plain fill.
+#[must_use]
+pub fn hatch_of(key: &str) -> Option<HatchDef> {
+    materials().get(key).cloned()
+}
+
 /// The material table of the given object files. The first file that defines a key wins.
 pub(crate) fn from_files(files: &[&[u8]]) -> HashMap<String, HatchDef> {
     let mut hatches: HashMap<String, HatchSpec> = HashMap::new();

@@ -2086,6 +2086,7 @@ name = "curva-viewport"
 version = "0.2.0"
 dependencies = [
  "bevy",
+ "curva-architecture",
  "curva-document",
  "curva-kernel",
  "curva-mesh",

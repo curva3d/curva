@@ -228,7 +228,7 @@ pub(super) fn region_marks(
 }
 
 /// How an OPO hatch's sizes are read on a drawing, as the plan gives them.
-fn opo_scale(scale: ScaleMode) -> OpoScale {
+pub(super) fn opo_scale(scale: ScaleMode) -> OpoScale {
     match scale {
         ScaleMode::Paper => OpoScale::Paper,
         ScaleMode::Model => OpoScale::Model,
@@ -236,7 +236,7 @@ fn opo_scale(scale: ScaleMode) -> OpoScale {
 }
 
 /// One family of an OPO hatch: the plan gives its angle in radians, the hatch takes degrees.
-fn opo_line(family: &LineFamily) -> OpoLine {
+pub(super) fn opo_line(family: &LineFamily) -> OpoLine {
     OpoLine {
         angle: family.angle.to_degrees(),
         origin: family.origin,

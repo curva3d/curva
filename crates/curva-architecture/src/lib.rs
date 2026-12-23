@@ -11,6 +11,7 @@ mod corner_heights;
 pub mod doors;
 pub mod furniture;
 mod hatch_defs;
+pub use hatch_defs::hatch_of;
 pub mod ifc;
 pub mod ifc_format;
 mod ifc_slabs;
