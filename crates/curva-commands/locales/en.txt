@@ -2014,3 +2014,4 @@ ui.style.above_colour = Above colour
 ui.style.below = Below the cut
 prompt.openingfromcurves.curves = Pick closed curves in a slab to make its openings.
 done.openingfromcurves = {0} opening(s) made; {1} curve(s) skipped: {2}
+error.opening.sill_below_base = The sill is below the wall's base, so the opening cannot sit in the wall.

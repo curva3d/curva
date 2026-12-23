@@ -76,8 +76,16 @@ impl Recipe for Opening {
                 ..Made::default()
             });
         }
+        let base = cx
+            .doc
+            .opo_object(host.wall)
+            .and_then(|wall| wall.values.get("base_offset"))
+            .and_then(|value| value.as_f64())
+            .map_or(0.0, |metres| metres * 1000.0);
+        let stored = kinds::stored_sill(cx.number(SILL) * unit, base)
+            .map_err(|_| Message::new("error.opening.sill_below_base"))?;
         let mut opening = OpoObject::new(OPENING_NICHE).hosted(host);
-        opening.values = kinds::niche_values(cx.number(WIDTH) * unit, cx.number(HEIGHT) * unit, cx.number(SILL) * unit);
+        opening.values = kinds::niche_values(cx.number(WIDTH) * unit, cx.number(HEIGHT) * unit, stored);
         Ok(Made {
             add: vec![Shape::Opo(opening)],
             message: Some(Message::new("done.window")),
