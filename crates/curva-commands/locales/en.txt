@@ -2018,3 +2018,5 @@ prompt.stair.curved.next = Click a point on the curve, then its end
 prompt.stair.fromcurve.curve = Click the curve the stair follows
 error.stair.not_a_curve = The picked object is not a curve, so the stair cannot follow it.
 error.stair.curve = The stair cannot follow this curve: {0}.
+prompt.stair.ushaped.start = Click the start of the U-shaped stair
+prompt.stair.ushaped.next = Click where the first flight ends

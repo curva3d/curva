@@ -34,15 +34,20 @@ pub const WALKLINE: &str = "stair-walkline";
 pub const SPIRAL: &str = "stair-spiral";
 /// The type key of the curved stair, along a walkline of lines and arcs.
 pub const CURVED: &str = "stair-curved";
+/// The type key of the U-shaped stair: two flights and a landing turned round, along a straight run.
+pub const U_SHAPED: &str = "stair-u-shaped";
 
 /// Whether `opo_type` is one of the stairs.
 #[must_use]
 pub fn is_stair(opo_type: &str) -> bool {
-    matches!(opo_type, STRAIGHT | L_SHAPED | WALKLINE | SPIRAL | CURVED)
+    matches!(
+        opo_type,
+        STRAIGHT | L_SHAPED | WALKLINE | SPIRAL | CURVED | U_SHAPED
+    )
 }
 
 /// The OPO library's stairs and the railing they nest (CC0-1.0; see `assets/README.md`).
-const OBJECTS: [(&str, &[u8]); 6] = [
+const OBJECTS: [(&str, &[u8]); 7] = [
     (
         "railing-guard",
         include_bytes!("../assets/stairs/library/objects/railing-guard/object.ifcx"),
@@ -58,6 +63,10 @@ const OBJECTS: [(&str, &[u8]); 6] = [
     (
         WALKLINE,
         include_bytes!("../assets/stairs/library/objects/stair-walkline/object.ifcx"),
+    ),
+    (
+        U_SHAPED,
+        include_bytes!("../assets/stairs/library/objects/stair-u-shaped/object.ifcx"),
     ),
     (
         CURVED,

@@ -30,6 +30,7 @@ const FIRST_NUMBER: &str = "FirstNumber";
 const SPIRAL_MODE: &str = "Spiral";
 const CURVED_MODE: &str = "Curved";
 const FROM_CURVE_MODE: &str = "FromCurve";
+const U_MODE: &str = "UShaped";
 const OUTER: &str = "Diameter";
 const TURN: &str = "Turn";
 /// The number of steps a stair starts with, whatever its height, as tried in VisualARQ 3.2: only
@@ -72,6 +73,7 @@ impl Recipe for Stair {
         OptionDef::mode(SPIRAL_MODE),
         OptionDef::mode(CURVED_MODE),
         OptionDef::mode(FROM_CURVE_MODE),
+        OptionDef::mode(U_MODE),
         OptionDef::distance(OUTER, 0.0, true),
         OptionDef::name(TURN, "Left"),
         OptionDef::undo(),
@@ -88,6 +90,18 @@ impl Recipe for Stair {
     }
 
     fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
+        if cx.mode == Some(U_MODE) {
+            let mut steps = point_run(
+                cx,
+                "prompt.stair.ushaped.start",
+                "prompt.stair.ushaped.next",
+                2,
+            );
+            if let Some(last) = steps.last_mut() {
+                *last = last.clone().offering(&[HEIGHT, WIDTH, ELEVATION, TURN]);
+            }
+            return steps;
+        }
         if cx.mode == Some(FROM_CURVE_MODE) {
             return vec![StepDef::objects("prompt.stair.fromcurve.curve").curves()];
         }
@@ -151,6 +165,9 @@ impl Recipe for Stair {
     fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
         if cx.mode == Some(SPIRAL_MODE) {
             return spiral(cx);
+        }
+        if cx.mode == Some(U_MODE) {
+            return ushaped(cx);
         }
         if cx.mode == Some(FROM_CURVE_MODE) {
             return from_curve(cx);
@@ -479,6 +496,40 @@ fn from_curve(cx: &Context<'_>) -> Result<Made, Message> {
     };
     let mut stair = OpoObject::new(CURVED).with_input(PATH, path);
     stair.values = stairs::values(size, set.style, None);
+    stair.level = level.map(|level| OnLevel {
+        id: level.id,
+        reaches_above: false,
+    });
+    Ok(Made {
+        add: vec![Shape::Opo(stair)],
+        message: Some(Message::new("done.stair")),
+        ..Made::default()
+    })
+}
+
+/// A U-shaped stair along the two picks: two flights and a landing turned round, to the side the
+/// Turn option names. Not drawn in the preview, since its solids wait for the engine.
+fn ushaped(cx: &Context<'_>) -> Result<Made, Message> {
+    let points = run_points(cx);
+    if points.len() < 2 || (points[0][0] - points[1][0]).hypot(points[0][1] - points[1][1]) < 1e-9 {
+        return Ok(Made::default());
+    }
+    let unit = cx.doc.state().unit.millimetres();
+    let level = cx.doc.state().levels.current();
+    let floor = level.map_or(0.0, |l| l.elevation);
+    let set = settings(cx, unit);
+    if cx.previewing {
+        return Ok(Made::default());
+    }
+    let path: Vec<[f64; 3]> = points.iter().map(|p| [p[0], p[1], floor]).collect();
+    let size = Size {
+        rise: set.rise,
+        width: set.width,
+        going: None,
+    };
+    let left = cx.name(TURN).eq_ignore_ascii_case("left");
+    let mut stair = OpoObject::new(U_SHAPED).with_input(PATH, path);
+    stair.values = stairs::values(size, set.style, Some(left));
     stair.level = level.map(|level| OnLevel {
         id: level.id,
         reaches_above: false,
