@@ -143,6 +143,12 @@ impl crate::Curva {
                 ui.label(text);
                 ui.end_row();
             }
+            ui.label("Volume");
+            let volume = self
+                .object_volume_text(id)
+                .unwrap_or_else(|| "—".to_owned());
+            ui.label(volume);
+            ui.end_row();
         });
         if let Some(note) = comfort_note(size.riser_mm, size.going_mm) {
             ui.weak(note);
