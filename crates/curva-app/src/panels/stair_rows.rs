@@ -266,13 +266,19 @@ impl crate::Curva {
                 ("riser_thickness", "Riser thickness"),
             ] {
                 ui.label(label);
-                let mut value = mm(key).unwrap_or(0.0);
-                let drag = egui::DragValue::new(&mut value)
-                    .speed(5.0)
-                    .range(0.0..=f64::MAX)
-                    .suffix(" mm");
-                if ui.add(drag).changed() && value > 0.0 {
-                    edits.push((key, value));
+                match mm(key) {
+                    Some(mut value) => {
+                        let drag = egui::DragValue::new(&mut value)
+                            .speed(5.0)
+                            .range(0.0..=f64::MAX)
+                            .suffix(" mm");
+                        if ui.add(drag).changed() && value > 0.0 {
+                            edits.push((key, value));
+                        }
+                    }
+                    None => {
+                        ui.weak("Automatic");
+                    }
                 }
                 ui.end_row();
             }
