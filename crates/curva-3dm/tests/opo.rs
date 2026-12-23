@@ -275,88 +275,120 @@ fn a_door_written_without_its_wall_comes_back_in_no_wall() {
 /// A wall of `length` with one door at `distance` along it, hinged on the other jamb and opening
 /// to the other side, in a model of `unit`. The door's size is kept in its values (metres).
 fn door_in_model(unit: Unit, length: f64, distance: f64) -> Document {
-    let mut doc = Document::default();
-    doc.set_unit(unit, false);
-    doc.set_opo_builder(Some(build));
-    for (key, bytes) in [(WALL, &b"wall type"[..]), (DOOR, &b"door type"[..])] {
-        doc.add_opo_type(OpoType {
-            key: key.to_owned(),
-            bytes: Arc::from(bytes),
+    /// A wall on level 2 with its door, in a model in millimetres or in metres.
+    fn wall_on_level_two(unit: Unit) -> (Document, u64, u64, u64) {
+        let scale = if unit == Unit::Metres { 0.001 } else { 1.0 };
+        let mut doc = Document::default();
+        doc.set_unit(unit, false);
+        doc.set_opo_builder(Some(build));
+        for (key, bytes) in [(WALL, &b"wall type"[..]), (DOOR, &b"door type"[..])] {
+            doc.add_opo_type(OpoType {
+                key: key.to_owned(),
+                bytes: Arc::from(bytes),
+            });
+        }
+        let wall =
+            doc.add_opo(OpoObject::new(WALL).with_input(PATH, vec![[0.0; 3], [length, 0.0, 0.0]]));
+        let mut door = OpoObject::new(DOOR).hosted(Host {
+            hinge_flipped: true,
+            swing_flipped: true,
+            ..Host::new(wall, distance)
         });
+        door.values.insert("width".into(), serde_json::json!(0.9));
+        door.values.insert("height".into(), serde_json::json!(2.0));
+        doc.add_opo(door);
+        doc.refresh_history();
+        doc
     }
-    let wall =
-        doc.add_opo(OpoObject::new(WALL).with_input(PATH, vec![[0.0; 3], [length, 0.0, 0.0]]));
-    let mut door = OpoObject::new(DOOR).hosted(Host {
-        hinge_flipped: true,
-        swing_flipped: true,
-        ..Host::new(wall, distance)
-    });
-    door.values.insert("width".into(), serde_json::json!(0.9));
-    door.values.insert("height".into(), serde_json::json!(2.0));
-    doc.add_opo(door);
-    doc.refresh_history();
-    doc
-}
 
-#[test]
-fn a_doors_size_and_swing_come_back_in_a_metre_and_a_millimetre_model() {
-    for (unit, length, distance) in [
-        (Unit::Metres, 5.0, 2.0),
-        (Unit::Millimetres, 5000.0, 2000.0),
-    ] {
-        let doc = door_in_model(unit, length, distance);
+    #[test]
+    fn a_doors_size_and_swing_come_back_in_a_metre_and_a_millimetre_model() {
+        for (unit, length, distance) in [
+            (Unit::Metres, 5.0, 2.0),
+            (Unit::Millimetres, 5000.0, 2000.0),
+        ] {
+            let doc = door_in_model(unit, length, distance);
+            let back = through_a_file(&doc, None, |_| {});
+            let (_, doors) = walls_and_doors(&back);
+            let (_, door) = &doors[0];
+            let host = door.host.expect("hosted");
+            assert!(
+                host.hinge_flipped && host.swing_flipped,
+                "{unit:?}: the hinge and swing side"
+            );
+            assert_eq!(
+                host.distance, distance,
+                "{unit:?}: its place along the wall"
+            );
+            assert_eq!(
+                door.values["width"],
+                serde_json::json!(0.9),
+                "{unit:?}: its width"
+            );
+            assert_eq!(
+                door.values["height"],
+                serde_json::json!(2.0),
+                "{unit:?}: its height"
+            );
+        }
+    }
+
+    #[test]
+    fn a_windows_sill_and_size_come_back_through_a_3dm_file() {
+        let mut doc = Document::default();
+        doc.set_opo_builder(Some(build));
+        doc.add_opo_type(OpoType {
+            key: "window-casement".to_owned(),
+            bytes: Arc::from(&b"window type"[..]),
+        });
+        let wall =
+            doc.add_opo(OpoObject::new(WALL).with_input(PATH, vec![[0.0; 3], [5000.0, 0.0, 0.0]]));
+        let mut window = OpoObject::new("window-casement").hosted(Host::new(wall, 2000.0));
+        window
+            .values
+            .insert("sill_height".into(), serde_json::json!(0.9));
+        window.values.insert("width".into(), serde_json::json!(1.2));
+        window
+            .values
+            .insert("height".into(), serde_json::json!(1.35));
+        doc.add_opo(window);
+        doc.refresh_history();
         let back = through_a_file(&doc, None, |_| {});
-        let (_, doors) = walls_and_doors(&back);
-        let (_, door) = &doors[0];
-        let host = door.host.expect("hosted");
-        assert!(
-            host.hinge_flipped && host.swing_flipped,
-            "{unit:?}: the hinge and swing side"
-        );
-        assert_eq!(
-            host.distance, distance,
-            "{unit:?}: its place along the wall"
-        );
-        assert_eq!(
-            door.values["width"],
-            serde_json::json!(0.9),
-            "{unit:?}: its width"
-        );
-        assert_eq!(
-            door.values["height"],
-            serde_json::json!(2.0),
-            "{unit:?}: its height"
-        );
+        let (_, windows) = walls_and_doors(&back);
+        let (_, window) = windows
+            .iter()
+            .find(|(_, o)| o.opo_type == "window-casement")
+            .expect("the window comes back");
+        assert_eq!(window.values["sill_height"], serde_json::json!(0.9));
+        assert_eq!(window.values["width"], serde_json::json!(1.2));
+        assert_eq!(window.values["height"], serde_json::json!(1.35));
     }
+    doc.add_level("Ground floor", 0.0).unwrap();
+    let level_two = doc.add_level("Level 2", 3000.0 * scale).unwrap();
+    let path = vec![[0.0; 3], [5000.0 * scale, 0.0, 0.0]];
+    let wall = doc.add_opo(OpoObject::new(WALL).with_input(PATH, path));
+    assert!(doc.put_on_level(wall, Some(level_two)));
+    let door = doc.add_opo(OpoObject::new(DOOR).hosted(Host::new(wall, 2000.0 * scale)));
+    doc.refresh_history();
+    (doc, wall, level_two, door)
 }
 
 #[test]
-fn a_windows_sill_and_size_come_back_through_a_3dm_file() {
-    let mut doc = Document::default();
-    doc.set_opo_builder(Some(build));
-    doc.add_opo_type(OpoType {
-        key: "window-casement".to_owned(),
-        bytes: Arc::from(&b"window type"[..]),
-    });
-    let wall =
-        doc.add_opo(OpoObject::new(WALL).with_input(PATH, vec![[0.0; 3], [5000.0, 0.0, 0.0]]));
-    let mut window = OpoObject::new("window-casement").hosted(Host::new(wall, 2000.0));
-    window
-        .values
-        .insert("sill_height".into(), serde_json::json!(0.9));
-    window.values.insert("width".into(), serde_json::json!(1.2));
-    window
-        .values
-        .insert("height".into(), serde_json::json!(1.35));
-    doc.add_opo(window);
-    doc.refresh_history();
-    let back = through_a_file(&doc, None, |_| {});
-    let (_, windows) = walls_and_doors(&back);
-    let (_, window) = windows
-        .iter()
-        .find(|(_, o)| o.opo_type == "window-casement")
-        .expect("the window comes back");
-    assert_eq!(window.values["sill_height"], serde_json::json!(0.9));
-    assert_eq!(window.values["width"], serde_json::json!(1.2));
-    assert_eq!(window.values["height"], serde_json::json!(1.35));
+fn a_wall_and_its_door_on_level_two_come_back_on_it_in_millimetres_and_metres() {
+    for unit in [Unit::Millimetres, Unit::Metres] {
+        let (doc, _wall, level_two, _door) = wall_on_level_two(unit);
+        let back = through_a_file(&doc, None, |_| {});
+        let (walls, doors) = walls_and_doors(&back);
+        assert_eq!((walls.len(), doors.len()), (1, 1), "{unit:?}");
+        let on = walls[0].1.level.expect("the wall keeps its level");
+        assert_eq!(on.id, level_two, "{unit:?}: the same level id");
+        let level = back
+            .state()
+            .levels
+            .get(on.id)
+            .expect("the level comes back");
+        assert_eq!(level.name, "Level 2", "{unit:?}");
+        let host = doors[0].1.host.unwrap();
+        assert_eq!(host.wall, walls[0].0, "{unit:?}: the door is in its wall");
+    }
 }
