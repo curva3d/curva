@@ -18,7 +18,7 @@ Both are back in the branch's last commit.
 
 What no longer fits, and is not yet ported:
 
-- **Detail printing lost its view filter.** About 31 branch lines in `crates/curva-viewport/src/print/detail.rs` filtered annotation by the detail's view (`annotation_shows`), and split the fill and plan marks differently. Main's version of that file is in place now, so a detail printed from this branch shows annotation from every view until the filter is ported onto main's version. This is the one behaviour gap.
+- **Detail printing's view filter is back.** The branch's rule (an annotation of one view prints only in its detail, model annotation in all) is ported onto main's plan path in `print/detail.rs`, with a test (`a_view_annotation_prints_only_in_a_detail_of_its_view`). Not compiled yet.
 - Main's DPI for the sheet PNG (300, not the branch's 150) is kept. That is a main change, not a loss.
 - Two unused locale keys (`ui.more`, `ui.path_copy_hint`) were dropped. Nothing uses them.
 
@@ -26,7 +26,7 @@ The merged tree has not been compiled here. The lane needs to build it before #1
 
 ## Order
 
-1. **Pane scenes (#1533, `check/group-1-scenes-cuts`).** Ready. Goes up when you say yes.
+1. **Pane scenes (#1533, `check/group-1-scenes-cuts`).** Ready on `check/pane-scenes-refresh`. Goes up when you say yes.
 2. **Annotation in a view (`check/annotation-in-views`).** 40 commits ahead of main, but only 11 files also changed on main, so it is the smallest of the view branches. Rebuild it on today's main first: one rule for where annotation shows, and new annotation joins the active view. It also needs the port of detail printing's filter, from item 1's gap.
 3. **Views panel (`check/group-2-views-panel`).** 29 commits ahead and 30 behind, with 28 files that main has also changed. Rebuild it smaller on main: the panel's list, place and rename first, then multi-sheet views. Do not carry the branch over whole.
 4. **Views with work on them (`check/group-4-work-with-views`) and the clone-folder work.** 80 commits ahead, 30 behind. Too large to carry over. Split it after item 3. No branch named "clone folders" exists in the repository; if the clone-folder work is somewhere else, tell me which branch.
@@ -36,5 +36,9 @@ The merged tree has not been compiled here. The lane needs to build it before #1
 ## What is left to do
 
 - Lane: build `check/pane-scenes-refresh` and run the scenes tests.
-- Port the detail-print view filter onto main's `print/detail.rs`.
+- Print a detail's view filter is ported; still to do: the sheet's own page (`plan_page`) takes no view, so a model viewport there shows every annotation.
 - Decide on item 5 and on the clone-folder branch.
+
+## Small Views panel
+
+The list, rename in place and place on the open sheet are on `check/views-panel-small`, on top of this branch. Folders, clone folders and the rest of the views work are not in it; they come by hand from `check/views-tidy` once this is in.
