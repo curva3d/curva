@@ -122,6 +122,12 @@ fn any_detail_prints_differently(doc: &Document, layouts: &[u64]) -> bool {
         .any(|detail| prints_differently_from_screen(&detail.display))
 }
 
+/// The Print panel's notice for a chosen set of layouts: the wording's key when any chosen
+/// detail prints differently from the screen, `None` when each prints as it shows.
+pub(crate) fn print_notice(doc: &Document, layouts: &[u64]) -> Option<&'static str> {
+    any_detail_prints_differently(doc, layouts).then_some("ui.print.differs")
+}
+
 impl Curva {
     /// The Print panel's contents.
     pub(crate) fn print_panel(&mut self, ui: &mut egui::Ui) {
@@ -167,8 +173,8 @@ impl Curva {
                 egui::Button::new(say("ui.print.go")),
             )
             .clicked();
-        if any_detail_prints_differently(&self.doc, &chosen) {
-            ui.label(say("ui.print.differs"));
+        if let Some(key) = print_notice(&self.doc, &chosen) {
+            ui.label(say(key));
         }
         if !chosen.is_empty() {
             page_preview(ui, &self.doc, panel, &chosen, &say);
