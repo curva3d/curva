@@ -50,8 +50,11 @@ impl Curva {
                     .remembered(curva_formats::DWG_VERSION_KEY)
                     .and_then(curva_formats::DwgVersion::from_index)
                     .unwrap_or_default();
-                match crate::sheet_export::write_sheets(&sheets, std::path::Path::new(path), version)
-                {
+                match crate::sheet_export::write_sheets(
+                    &sheets,
+                    std::path::Path::new(path),
+                    version,
+                ) {
                     Ok(()) => Message::with(
                         "done.print_sheets",
                         vec![sheets.len().to_string(), path.clone()],
