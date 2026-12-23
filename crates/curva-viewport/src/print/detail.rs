@@ -442,8 +442,8 @@ struct PlanLook<'a> {
     denominator: f64,
     colour_mode: PrintColour,
     cut_style: Option<CutStyle>,
-    /// Whether lines above the cut show, dashed (the detail's overhead setting).
-    overhead: bool,
+    /// What lies above the cut: hidden, dashed or solid, as the view's style or the detail's setting says.
+    above: curva_document::style::Above,
 }
 
 /// The cut lines' width and colour from a view's style, for a plan on screen (live-plans spec §1), so
@@ -454,6 +454,8 @@ pub struct CutStyle {
     pub width: f64,
     /// The cut lines' colour, as the screen draws it.
     pub colour: [f32; 3],
+    /// What lies above the cut, from the view's style (`Hide` by default).
+    pub above: curva_document::style::Above,
 }
 
 impl CutStyle {
@@ -465,6 +467,7 @@ impl CutStyle {
         Self {
             width: f64::from(style.drawings.cut.width),
             colour: [f32::from(red), f32::from(green), f32::from(blue)].map(|part| part / 255.0),
+            above: style.drawings.above,
         }
     }
 
@@ -556,12 +559,16 @@ fn plan_marks_of(
     };
     // Each line at the weight its role and category give it; the parts below the cut at the layer weight.
     for line in &plan.lines {
-        // An overhead line shows only when the detail says so (off by default).
-        if line.role == curva_document::plan::PlanRole::Above && !look.overhead {
+        // What lies above the cut is hidden, dashed or solid, from the look (see `PlanLook::above`).
+        if line.role == curva_document::plan::PlanRole::Above
+            && look.above == curva_document::style::Above::Hide
+        {
             continue;
         }
         // A line over the cut is dashed, whatever the plan's own dashes are.
-        let dashes = if line.role == curva_document::plan::PlanRole::Above {
+        let dashes = if line.role == curva_document::plan::PlanRole::Above
+            && look.above == curva_document::style::Above::Dashed
+        {
             curva_document::Linetype::Hidden.pattern().to_vec()
         } else {
             style.dashes.clone()
@@ -668,7 +675,7 @@ pub fn plan_page(
         denominator,
         colour_mode,
         cut_style,
-        overhead: false,
+        above: cut_style.map_or(curva_document::style::Above::Hide, |cut| cut.above),
     };
     let mut marks = Vec::new();
     for ((object, layer), plan) in shown.into_iter().zip(placed) {
@@ -720,7 +727,11 @@ fn plan_marks(
         denominator,
         colour_mode,
         cut_style,
-        overhead: detail.overhead,
+        above: if detail.overhead {
+            curva_document::style::Above::Dashed
+        } else {
+            curva_document::style::Above::Hide
+        },
     };
     let mut unhatched = Vec::new();
     for ((object, layer), plan) in shown.into_iter().zip(placed) {
