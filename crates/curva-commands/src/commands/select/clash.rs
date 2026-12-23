@@ -1,6 +1,6 @@
 //! `Clash`: finds the pairs of objects that share solid volume, and selects them. Boxes are
 //! compared first, then the solids themselves, so that objects which only touch are not clashes.
-//! A door in its own wall, and two walls joined at a corner, are not clashes either.
+//! A door in its own wall, and two walls joined at an end, are not clashes either.
 
 use crate::{Answer, Command, Message, Step};
 use curva_architecture::walls::WALL_TYPE;
@@ -10,8 +10,8 @@ use curva_kernel::{Body, Combine, Point};
 /// The smallest shared volume that counts, in cubic millimetres.
 const MIN_VOLUME_MM3: f64 = 1000.0;
 
-/// One solid taking part: its id, its body, its box, its volume, whether it is a wall, and the wall
-/// a door sits in, if it is one.
+/// One solid taking part: its id, its body, its box, its volume, whether it is a wall and, for a
+/// wall, its path and thickness in the model's unit; and the wall a door sits in, if it is one.
 pub(crate) struct Solid<'a> {
     /// The object's id.
     pub id: u64,
@@ -23,6 +23,10 @@ pub(crate) struct Solid<'a> {
     pub volume: f64,
     /// Whether it is a wall.
     pub wall: bool,
+    /// A wall's path, if it is one.
+    pub path: Option<Vec<Point>>,
+    /// A wall's thickness, in the model's unit.
+    pub thickness: f64,
     /// The id of the wall a door sits in, if it is one.
     pub host: Option<u64>,
 }
@@ -41,17 +45,51 @@ pub(crate) fn shared_volume(a: &Body, b: &Body) -> Option<f64> {
     }
 }
 
-/// Whether two solids are no clash whatever they share: one is a door in the other wall, or both
-/// are walls that meet at a joint.
-fn allowed(a: &Solid<'_>, b: &Solid<'_>, tolerance: f64) -> bool {
-    if a.host == Some(b.id) || b.host == Some(a.id) {
-        return true;
-    }
-    a.wall && b.wall && wall_joint(a.bounds, b.bounds, tolerance)
+/// The distance in plan from `p` to the straight piece from `a` to `b`.
+fn distance_to_segment(p: Point, a: Point, b: Point) -> f64 {
+    let (d, w) = ([b[0] - a[0], b[1] - a[1]], [p[0] - a[0], p[1] - a[1]]);
+    let len2 = d[0] * d[0] + d[1] * d[1];
+    let t = if len2 > 0.0 {
+        ((w[0] * d[0] + w[1] * d[1]) / len2).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    let (dx, dy) = (w[0] - t * d[0], w[1] - t * d[1]);
+    dx.hypot(dy)
 }
 
-/// Whether two walls meet at a joint: their overlap reaches one wall's end, within that wall's
-/// thickness. Two walls that cross in the middle, with neither ending there, do not.
+/// The distance in plan from `p` to the nearest point of a path.
+fn distance_to_path(p: Point, path: &[Point]) -> f64 {
+    path.windows(2)
+        .map(|s| distance_to_segment(p, s[0], s[1]))
+        .fold(f64::INFINITY, f64::min)
+}
+
+/// Whether one end of `path` lies within `reach` of `other`.
+fn an_end_on(path: &[Point], other: &[Point], reach: f64) -> bool {
+    match (path.first(), path.last()) {
+        (Some(&start), Some(&end)) => {
+            distance_to_path(start, other) <= reach || distance_to_path(end, other) <= reach
+        }
+        _ => false,
+    }
+}
+
+/// Whether two wall paths are joined: an end of one lies within half the other's thickness, plus
+/// `tolerance`, of the other's path. Walls at any angle join this way; two that cross in the
+/// middle, with no end near the other, do not.
+pub(crate) fn paths_joined(
+    a: &[Point],
+    thick_a: f64,
+    b: &[Point],
+    thick_b: f64,
+    tolerance: f64,
+) -> bool {
+    an_end_on(a, b, thick_b / 2.0 + tolerance) || an_end_on(b, a, thick_a / 2.0 + tolerance)
+}
+
+/// Whether two walls meet at a joint, judged on their boxes when a path is not known: their
+/// overlap reaches one wall's end, within that wall's thickness.
 pub(crate) fn wall_joint(a: (Point, Point), b: (Point, Point), tolerance: f64) -> bool {
     let overlap: (Point, Point) = (
         std::array::from_fn(|k| a.0[k].max(b.0[k])),
@@ -68,6 +106,21 @@ fn at_end(wall: (Point, Point), overlap: (Point, Point), tolerance: f64) -> bool
     let from_low = overlap.0[long] - wall.0[long];
     let from_high = wall.1[long] - overlap.1[long];
     from_low <= thick + tolerance || from_high <= thick + tolerance
+}
+
+/// Whether two solids are no clash whatever they share: one is a door in the other wall, or both
+/// are walls that meet at a joint.
+fn allowed(a: &Solid<'_>, b: &Solid<'_>, tolerance: f64) -> bool {
+    if a.host == Some(b.id) || b.host == Some(a.id) {
+        return true;
+    }
+    if !(a.wall && b.wall) {
+        return false;
+    }
+    match (&a.path, &b.path) {
+        (Some(pa), Some(pb)) => paths_joined(pa, a.thickness, pb, b.thickness, tolerance),
+        _ => wall_joint(a.bounds, b.bounds, tolerance),
+    }
 }
 
 /// The pairs of ids that clash, in the order the solids are given. `unit_mm` is how many
@@ -96,9 +149,23 @@ pub(crate) fn clashing_pairs(solids: &[Solid<'_>], unit_mm: f64) -> Vec<(u64, u6
 #[derive(Default)]
 pub struct Clash;
 
+/// The layer thicknesses of a wall, summed, in metres as the wall's layers keep them.
+fn wall_thickness_m(opo: &curva_document::opo::OpoObject) -> f64 {
+    opo.values
+        .get("layers")
+        .and_then(|v| v.as_array())
+        .map(|layers| {
+            layers
+                .iter()
+                .filter_map(|l| l.get("thickness").and_then(|t| t.as_f64()))
+                .sum()
+        })
+        .unwrap_or(0.0)
+}
+
 /// The solids the objects make: a body, or an OPO object's built copy. Built copies are left out
 /// as objects of their own, so that each solid is counted once.
-fn solids<'a>(doc: &'a Document, ids: &[u64]) -> Vec<Solid<'a>> {
+fn solids<'a>(doc: &'a Document, ids: &[u64], unit_mm: f64) -> Vec<Solid<'a>> {
     let objects = &doc.state().objects;
     let built: Vec<u64> = objects
         .iter()
@@ -111,24 +178,32 @@ fn solids<'a>(doc: &'a Document, ids: &[u64]) -> Vec<Solid<'a>> {
         .filter(|&&id| !built.contains(&id))
         .filter_map(|&id| {
             let object = objects.iter().find(|o| o.id == id && !o.hidden)?;
-            let (body, wall, host) = match &object.shape {
-                Shape::Body(body) => (body, false, None),
+            let (body, wall, path, thickness, host) = match &object.shape {
+                Shape::Body(body) => (body, false, None, 0.0, None),
                 Shape::Opo(opo) => {
                     let copy = objects.iter().find(|o| Some(o.id) == opo.built)?;
                     let body = copy.shape.body()?;
                     let wall = opo.opo_type == WALL_TYPE;
-                    (body, wall, opo.host.as_ref().map(|h| h.wall))
+                    let path = opo.inputs.get("path").cloned();
+                    let thickness = wall_thickness_m(opo) * 1000.0 / unit_mm;
+                    (
+                        body,
+                        wall,
+                        path,
+                        thickness,
+                        opo.host.as_ref().map(|h| h.wall),
+                    )
                 }
                 _ => return None,
             };
-            let bounds = body.bounds().ok()?;
-            let volume = body.volume().ok()?;
             Some(Solid {
                 id,
                 body,
-                bounds,
-                volume,
+                bounds: body.bounds().ok()?,
+                volume: body.volume().ok()?,
                 wall,
+                path,
+                thickness,
                 host,
             })
         })
@@ -144,7 +219,7 @@ impl Command for Clash {
             selected
         };
         let unit_mm = doc.state().unit.millimetres();
-        let pairs = clashing_pairs(&solids(doc, &ids), unit_mm);
+        let pairs = clashing_pairs(&solids(doc, &ids, unit_mm), unit_mm);
         if pairs.is_empty() {
             return Step::Done(Some(Message::new("done.clash_none")));
         }
@@ -184,15 +259,23 @@ mod tests {
             bounds: body.bounds().expect("bounds"),
             volume: body.volume().expect("volume"),
             wall: false,
+            path: None,
+            thickness: 0.0,
             host: None,
         }
     }
 
-    fn wall(id: u64, body: &Body) -> Solid<'_> {
+    fn wall<'a>(id: u64, body: &'a Body, path: &[Point], thickness: f64) -> Solid<'a> {
         Solid {
             wall: true,
+            path: Some(path.to_vec()),
+            thickness,
             ..solid(id, body)
         }
+    }
+
+    fn p(x: f64, y: f64) -> Point {
+        [x, y, 0.0]
     }
 
     #[test]
@@ -235,18 +318,55 @@ mod tests {
         let door = block([1000.0, 0.0, 0.0], [900.0, 200.0, 2100.0]);
         let mut door_solid = solid(2, &door);
         door_solid.host = Some(1);
-        assert!(clashing_pairs(&[wall(1, &wall_body), door_solid], 1.0).is_empty());
+        let path = [p(0.0, 100.0), p(5000.0, 100.0)];
+        assert!(clashing_pairs(&[wall(1, &wall_body, &path, 200.0), door_solid], 1.0).is_empty());
     }
 
     #[test]
-    fn walls_joined_at_a_corner_are_not_clashes_but_crossing_walls_are() {
-        let along = block([0.0; 3], [5000.0, 200.0, 2700.0]);
-        let corner = block([4800.0, 0.0, 0.0], [200.0, 3000.0, 2700.0]);
-        assert!(clashing_pairs(&[wall(1, &along), wall(2, &corner)], 1.0).is_empty());
-        let crossing = block([2400.0, -1000.0, 0.0], [200.0, 2200.0, 2700.0]);
-        assert_eq!(
-            clashing_pairs(&[wall(1, &along), wall(2, &crossing)], 1.0),
-            vec![(1, 2)]
-        );
+    fn walls_at_a_corner_join_at_thirty_and_forty_five_degrees() {
+        let a = [p(0.0, 0.0), p(5000.0, 0.0)];
+        let thirty = [
+            p(5000.0, 0.0),
+            p(5000.0 + 3000.0 * 30f64.to_radians().cos(), 1500.0),
+        ];
+        let forty_five = [p(5000.0, 0.0), p(7121.3, 2121.3)];
+        assert!(paths_joined(&a, 200.0, &thirty, 200.0, 1.0));
+        assert!(paths_joined(&a, 200.0, &forty_five, 200.0, 1.0));
+    }
+
+    #[test]
+    fn a_wall_ending_on_another_makes_a_t_joint() {
+        let a = [p(0.0, 0.0), p(5000.0, 0.0)];
+        let t = [p(2500.0, 0.0), p(2500.0, 3000.0)];
+        assert!(paths_joined(&a, 200.0, &t, 200.0, 1.0));
+        let off = [p(2500.0, 150.0), p(2500.0, 3000.0)];
+        assert!(!paths_joined(&a, 200.0, &off, 200.0, 1.0));
+    }
+
+    #[test]
+    fn two_angled_walls_that_really_cross_are_not_joined() {
+        let a = [p(0.0, 0.0), p(5000.0, 0.0)];
+        let crossing = [p(2000.0, -1500.0), p(3000.0, 1500.0)];
+        assert!(!paths_joined(&a, 200.0, &crossing, 200.0, 1.0));
+    }
+
+    #[test]
+    fn walls_joined_at_their_ends_are_not_clashes_but_crossing_walls_are() {
+        let along_body = block([0.0; 3], [5000.0, 200.0, 2700.0]);
+        let corner_body = block([4800.0, 0.0, 0.0], [200.0, 3000.0, 2700.0]);
+        let along = [p(0.0, 100.0), p(5000.0, 100.0)];
+        let corner = [p(5000.0, 100.0), p(5000.0, 3000.0)];
+        let joined = [
+            wall(1, &along_body, &along, 200.0),
+            wall(2, &corner_body, &corner, 200.0),
+        ];
+        assert!(clashing_pairs(&joined, 1.0).is_empty());
+        let crossing_body = block([2400.0, -1000.0, 0.0], [200.0, 2200.0, 2700.0]);
+        let crossing = [p(2500.0, -1000.0), p(2500.0, 1200.0)];
+        let crossed = [
+            wall(1, &along_body, &along, 200.0),
+            wall(2, &crossing_body, &crossing, 200.0),
+        ];
+        assert_eq!(clashing_pairs(&crossed, 1.0), vec![(1, 2)]);
     }
 }
