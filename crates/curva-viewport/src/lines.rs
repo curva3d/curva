@@ -4,8 +4,8 @@ pub(crate) use crate::patterns::{PATTERN_ROWS, kept_pattern, pattern_number, pat
 use curva_kernel::{Curve, Point};
 
 use crate::{
-    CPlane, CURVE_COLOUR, EDGE_ON_FACES_COLOUR, GRID_COLOUR, GRID_HALF_SIZE, GRID_STEP,
-    LOCKED_COLOUR, Outlines, PREVIEW_COLOUR, SELECTED_COLOUR, X_AXIS_COLOUR, Y_AXIS_COLOUR,
+    CPlane, CURVE_COLOUR, EDGE_ON_FACES_COLOUR, LOCKED_COLOUR, Outlines, PREVIEW_COLOUR,
+    SELECTED_COLOUR,
 };
 
 /// One end of a drawn line segment.
@@ -199,51 +199,8 @@ pub(crate) fn polyline_with(out: &mut Vec<Vertex>, points: &[Point], colour: [f3
     }
 }
 
-/// The grid and axes of a plane as line segments.
-#[must_use]
-pub fn grid_lines(plane: &CPlane) -> Vec<Vertex> {
-    grid_lines_from(plane, [0.0; 3])
-}
-
-/// As [`grid_lines`], measured from `origin` (#225).
-fn grid_lines_from(plane: &CPlane, origin: Point) -> Vec<Vertex> {
-    let on_plane = |u: f64, v: f64| {
-        let along = |axis: usize| plane.origin[axis] + plane.x[axis] * u + plane.y[axis] * v;
-        narrow_from([along(0), along(1), along(2)], origin)
-    };
-    let mut out = Vec::new();
-    let reach = f64::from(GRID_HALF_SIZE);
-    for step in (-GRID_HALF_SIZE..=GRID_HALF_SIZE).step_by(GRID_STEP as usize) {
-        let at = f64::from(step);
-        if step != 0 {
-            grid_segment(
-                &mut out,
-                on_plane(at, -reach),
-                on_plane(at, reach),
-                GRID_COLOUR,
-            );
-            grid_segment(
-                &mut out,
-                on_plane(-reach, at),
-                on_plane(reach, at),
-                GRID_COLOUR,
-            );
-        }
-    }
-    grid_segment(
-        &mut out,
-        on_plane(-reach, 0.0),
-        on_plane(reach, 0.0),
-        X_AXIS_COLOUR,
-    );
-    grid_segment(
-        &mut out,
-        on_plane(0.0, -reach),
-        on_plane(0.0, reach),
-        Y_AXIS_COLOUR,
-    );
-    out
-}
+pub use crate::grid_draw::grid_lines;
+pub(crate) use crate::grid_draw::grid_lines_from;
 
 /// The grid, axes and objects as line segments, for a single view.
 #[must_use]
@@ -549,6 +506,20 @@ pub(crate) fn lines_of(
     numbers: Option<&std::collections::HashMap<u64, u32>>,
     (apart, origin): (bool, Point),
 ) -> Vec<Vertex> {
+    lines_where(outlines, selected, shaded, numbers, (apart, origin), |_| {
+        true
+    })
+}
+
+/// As [`lines_of`], for the objects `keep` accepts only; the others draw nothing.
+fn lines_where(
+    outlines: &Outlines,
+    selected: &[u64],
+    shaded: bool,
+    numbers: Option<&std::collections::HashMap<u64, u32>>,
+    (apart, origin): (bool, Point),
+    keep: impl Fn(u64) -> bool,
+) -> Vec<Vertex> {
     let mut out = Vec::new();
     let wires_apart = if apart {
         crate::mesh_wires::drawn_apart(outlines)
@@ -556,6 +527,9 @@ pub(crate) fn lines_of(
         std::collections::HashSet::new()
     };
     for (index, (id, points)) in outlines.objects.iter().enumerate() {
+        if !keep(*id) {
+            continue;
+        }
         let start = out.len();
         let width = line_width(
             outlines.widths.get(index).copied().flatten(),
