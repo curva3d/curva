@@ -237,37 +237,51 @@ impl PlanIndex {
         kinds: [bool; 3],
         allowed: &dyn Fn(u64) -> bool,
     ) -> Option<(PageSnap, [f64; 2])> {
+        self.snap_source(at, reach, kinds, allowed)
+            .map(|(kind, point, _)| (kind, point))
+    }
+
+    /// As `snap`, and the object of the line the snap is on, for an end or a middle; `None` for a
+    /// crossing, which is between two lines. The caller may take an exact point from that object.
+    #[must_use]
+    pub fn snap_source(
+        &self,
+        at: [f64; 2],
+        reach: f64,
+        kinds: [bool; 3],
+        allowed: &dyn Fn(u64) -> bool,
+    ) -> Option<(PageSnap, [f64; 2], Option<u64>)> {
         let near = self.pieces_near(at, reach, allowed);
-        let mut best: Option<(f64, PageSnap, [f64; 2])> = None;
-        let mut offer = |kind: PageSnap, point: [f64; 2]| {
+        let mut best: Option<(f64, PageSnap, [f64; 2], Option<u64>)> = None;
+        let mut offer = |kind: PageSnap, point: [f64; 2], source: Option<u64>| {
             let distance = (point[0] - at[0]).hypot(point[1] - at[1]);
             if distance <= reach && best.is_none_or(|(held, ..)| distance < held) {
-                best = Some((distance, kind, point));
+                best = Some((distance, kind, point, source));
             }
         };
         for piece in &near {
             if kinds[0] {
-                offer(PageSnap::End, piece.a);
-                offer(PageSnap::End, piece.b);
+                offer(PageSnap::End, piece.a, Some(piece.source));
+                offer(PageSnap::End, piece.b, Some(piece.source));
             }
             if kinds[1] {
                 let middle = [
                     (piece.a[0] + piece.b[0]) / 2.0,
                     (piece.a[1] + piece.b[1]) / 2.0,
                 ];
-                offer(PageSnap::Mid, middle);
+                offer(PageSnap::Mid, middle, Some(piece.source));
             }
         }
         if kinds[2] {
             for (i, first) in near.iter().enumerate() {
                 for second in &near[i + 1..] {
                     if let Some(point) = crossing_point(*first, *second) {
-                        offer(PageSnap::Crossing, point);
+                        offer(PageSnap::Crossing, point, None);
                     }
                 }
             }
         }
-        best.map(|(_, kind, point)| (kind, point))
+        best.map(|(_, kind, point, source)| (kind, point, source))
     }
 }
 

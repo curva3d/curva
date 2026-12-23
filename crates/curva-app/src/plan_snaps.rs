@@ -43,16 +43,27 @@ impl Curva {
             .collect();
         let snappable: HashSet<u64> = self.doc.snappable().into_iter().collect();
         let allowed = |id: u64| snappable.contains(&id) && !held.contains(&id);
-        let (kind, page) = index.snap(at, reach, kinds, &allowed)?;
+        let (kind, page, source) = index.snap_source(at, reach, kinds, &allowed)?;
         let floor = state.levels.current().map_or(0.0, |level| level.elevation);
         let kind = match kind {
             PageSnap::End => SnapKind::End,
             PageSnap::Mid => SnapKind::Mid,
             PageSnap::Crossing => SnapKind::Intersection,
         };
+        // The page rounds its points, so the snap takes the model's own point of its object when one
+        // lies within reach of the page's; a crossing, or an object without one, keeps the page's point.
+        let approx = [page[0] / unit, page[1] / unit];
+        let exact = source
+            .and_then(|id| state.objects.iter().find(|object| object.id == id))
+            .and_then(|object| match &object.shape {
+                curva_document::Shape::Curve(curve) => curve.sample().ok(),
+                _ => None,
+            })
+            .and_then(|points| nearest_model_point(&points, approx, reach / unit));
+        let [x, y] = exact.unwrap_or(approx);
         Some(SnapHit {
             kind,
-            point: [page[0] / unit, page[1] / unit, floor],
+            point: [x, y, floor],
             tie: None,
         })
     }
@@ -83,5 +94,33 @@ impl Curva {
             .map_or(0.0, |level| level.elevation);
         let point = [hit.point[0], hit.point[1], floor];
         Some((point, Some(SnapHit { point, ..hit })))
+    }
+}
+
+/// The point of `points` nearest `at` on the ground plane, if it lies within `reach`: the model's own
+/// point, which a snap on the page takes in place of the page's rounded one.
+fn nearest_model_point(points: &[Point], at: [f64; 2], reach: f64) -> Option<[f64; 2]> {
+    points
+        .iter()
+        .map(|p| ([p[0], p[1]], (p[0] - at[0]).hypot(p[1] - at[1])))
+        .filter(|(_, distance)| *distance <= reach)
+        .min_by(|a, b| a.1.total_cmp(&b.1))
+        .map(|(p, _)| p)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The page is 0.3 mm from a corner it rounded; the snap takes the model's corner, and a reach
+    /// that does not hold the corner takes nothing.
+    #[test]
+    fn a_snap_takes_the_models_own_corner_not_the_pages_rounded_one() {
+        let corners = [[0.0, 0.0, 0.0], [5000.0, 3000.0, 0.0]];
+        assert_eq!(
+            nearest_model_point(&corners, [4999.70, 2999.99], 5.0),
+            Some([5000.0, 3000.0])
+        );
+        assert_eq!(nearest_model_point(&corners, [4999.70, 2999.99], 0.1), None);
     }
 }
