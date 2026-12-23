@@ -774,11 +774,13 @@ fn units(w: &mut Writer) -> u32 {
 }
 
 #[cfg(test)]
+/// Tests of the IFC writer, shared with the tests of the window and door modules.
 pub(crate) mod tests {
     use super::*;
     use crate::tests::sample;
 
     /// A 5 m wall with a 900 by 2100 door in it, as in the head-to-head test (decision 0031).
+    /// A 5 m wall with one door, for the tests of the writer.
     pub(crate) fn sample() -> Building {
         Building {
             name: "Test building".into(),
