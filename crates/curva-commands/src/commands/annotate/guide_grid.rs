@@ -1,5 +1,10 @@
-//! The arithmetic of a guide grid: the spacings of its lines, typed as one equal spacing or as a
-//! list, and the labels of its second set, which skip I and O.
+//! The arithmetic of a guide grid: the spacings of its lines, typed as a count and one equal
+//! spacing or as a list of gaps, the lines of a grid turned from a base point, and the labels of
+//! its second set, which skip I and O.
+
+use curva_document::Unit;
+use curva_document::units::parse_length;
+use curva_kernel::{Curve, Point};
 
 /// The letters a grid labels with, in order: the alphabet without I and O, so that no label is
 /// easily taken for a figure.
@@ -13,14 +18,14 @@ pub(crate) fn equal_offsets(count: usize, spacing: f64) -> Vec<f64> {
     (0..count).map(|k| k as f64 * spacing).collect()
 }
 
-/// The offsets of lines whose gaps are typed as a list, such as `6000, 7200, 6000`: the first line
-/// at 0, each gap added to the last. `None` when a gap is not a positive number, or there are
-/// none, or more than [`MAX_LINES`] lines would result.
-pub(crate) fn listed_offsets(words: &str) -> Option<Vec<f64>> {
+/// The offsets of lines whose gaps are typed as a list, such as `6000, 7200, 6000`, in `unit`: the
+/// first line at 0, each gap added to the last. `None` when a gap is not a positive length, or
+/// there are none, or more than [`MAX_LINES`] lines would result.
+pub(crate) fn listed_offsets(words: &str, unit: Unit) -> Option<Vec<f64>> {
     let gaps = words
         .split(|c: char| c == ',' || c.is_whitespace())
         .filter(|s| !s.is_empty())
-        .map(|s| s.parse::<f64>().ok().filter(|g| g.is_finite() && *g > 0.0))
+        .map(|s| parse_length(s, unit).filter(|g| g.is_finite() && *g > 0.0))
         .collect::<Option<Vec<f64>>>()?;
     if gaps.is_empty() || gaps.len() >= MAX_LINES {
         return None;
@@ -32,6 +37,44 @@ pub(crate) fn listed_offsets(words: &str) -> Option<Vec<f64>> {
         offsets.push(at);
     }
     Some(offsets)
+}
+
+/// The offsets a grid direction is typed as: `count spacing` for equal lines, or `gaps` and a
+/// list of gaps. At least two lines, at most [`MAX_LINES`], each spacing a positive length.
+pub(crate) fn spec_offsets(words: &str, unit: Unit) -> Option<Vec<f64>> {
+    let words = words.trim();
+    if let Some(gaps) = words.strip_prefix("gaps") {
+        let offsets = listed_offsets(gaps, unit)?;
+        return (offsets.len() >= 2).then_some(offsets);
+    }
+    let mut parts = words.split_whitespace();
+    let count: usize = parts.next()?.parse().ok()?;
+    let spacing = parse_length(parts.next()?, unit)?;
+    let fits = (2..MAX_LINES).contains(&count) && spacing.is_finite() && spacing > 0.0;
+    (parts.next().is_none() && fits).then(|| equal_offsets(count, spacing))
+}
+
+/// The lines of a grid turned `angle` radians from `base`: the rows, each along the first
+/// direction at one of the `rows` offsets across the second, and the columns, each along the
+/// second at one of the `columns` offsets. Rows run the width of the grid, from its first column to
+/// its last; columns run from the first row to the last. Lines that would have no length are left out.
+pub(crate) fn grid_curves(
+    base: Point,
+    angle: f64,
+    rows: &[f64],
+    columns: &[f64],
+) -> (Vec<Curve>, Vec<Curve>) {
+    let width = columns.last().copied().unwrap_or(0.0);
+    let height = rows.last().copied().unwrap_or(0.0);
+    let row_lines = rows
+        .iter()
+        .filter_map(|&v| Curve::line(at(base, angle, 0.0, v), at(base, angle, width, v)).ok())
+        .collect();
+    let column_lines = columns
+        .iter()
+        .filter_map(|&u| Curve::line(at(base, angle, u, 0.0), at(base, angle, u, height)).ok())
+        .collect();
+    (row_lines, column_lines)
 }
 
 /// The label of the `index`th line of a set (from 0): A to H, then J, K and on, with no I or O.
@@ -97,6 +140,7 @@ pub(crate) fn at(base: [f64; 3], angle: f64, u: f64, v: f64) -> [f64; 3] {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use curva_document::Unit;
 
     #[test]
     fn equal_spacing_puts_the_lines_one_spacing_apart_from_zero() {
@@ -107,18 +151,77 @@ mod tests {
     #[test]
     fn a_typed_list_of_gaps_makes_one_more_line_than_gaps() {
         assert_eq!(
-            listed_offsets("6000, 7200, 6000"),
+            listed_offsets("6000, 7200, 6000", Unit::Millimetres),
             Some(vec![0.0, 6000.0, 13200.0, 19200.0])
         );
-        assert_eq!(listed_offsets("3000 4500"), Some(vec![0.0, 3000.0, 7500.0]));
+        assert_eq!(
+            listed_offsets("3000 4500", Unit::Millimetres),
+            Some(vec![0.0, 3000.0, 7500.0])
+        );
     }
 
     #[test]
     fn a_list_with_a_bad_or_empty_gap_is_refused() {
-        assert_eq!(listed_offsets(""), None);
-        assert_eq!(listed_offsets("6000, x"), None);
-        assert_eq!(listed_offsets("6000, 0"), None);
-        assert_eq!(listed_offsets("6000, -100"), None);
+        assert_eq!(listed_offsets("", Unit::Millimetres), None);
+        assert_eq!(listed_offsets("6000, x", Unit::Millimetres), None);
+        assert_eq!(listed_offsets("6000, 0", Unit::Millimetres), None);
+        assert_eq!(listed_offsets("6000, -100", Unit::Millimetres), None);
+    }
+
+    #[test]
+    fn gaps_typed_in_metres_are_metres_in_a_metre_model() {
+        assert_eq!(
+            listed_offsets("1m 2m", Unit::Metres),
+            Some(vec![0.0, 1.0, 3.0])
+        );
+        // A bare number is already in the model's unit; 1000mm is one metre.
+        assert_eq!(
+            listed_offsets("1000mm 2000", Unit::Metres),
+            Some(vec![0.0, 1.0, 2001.0])
+        );
+    }
+
+    #[test]
+    fn a_count_and_one_spacing_or_a_gaps_list_is_a_direction() {
+        assert_eq!(
+            spec_offsets("3 6000", Unit::Millimetres),
+            Some(vec![0.0, 6000.0, 12000.0])
+        );
+        assert_eq!(
+            spec_offsets("gaps 6000, 7200", Unit::Millimetres),
+            Some(vec![0.0, 6000.0, 13200.0])
+        );
+        assert_eq!(spec_offsets("1 6000", Unit::Millimetres), None);
+        assert_eq!(spec_offsets("3 0", Unit::Millimetres), None);
+        assert_eq!(spec_offsets("3 6000 7", Unit::Millimetres), None);
+        assert_eq!(
+            spec_offsets("gaps 6000", Unit::Millimetres).map(|v| v.len()),
+            Some(2)
+        );
+    }
+
+    #[test]
+    fn a_grid_with_an_angle_turns_its_rows_and_columns_together() {
+        let (rows, columns) = grid_curves([0.0; 3], 0.0, &[0.0, 5.0], &[0.0, 10.0]);
+        assert_eq!((rows.len(), columns.len()), (2, 2));
+        let (rows, columns) = grid_curves(
+            [0.0; 3],
+            std::f64::consts::FRAC_PI_2,
+            &[0.0, 5.0],
+            &[0.0, 10.0],
+        );
+        assert_eq!((rows.len(), columns.len()), (2, 2));
+        // Turned a quarter: the second column, at 10 along the first direction, runs from (0, 10)
+        // to (-5, 10), where the first row's offset of 5 is across it.
+        let (_, columns) = grid_curves(
+            [0.0; 3],
+            std::f64::consts::FRAC_PI_2,
+            &[0.0, 5.0],
+            &[0.0, 10.0],
+        );
+        let end = columns[1].sample().unwrap();
+        let last = end.last().unwrap();
+        assert!((last[0] + 5.0).abs() < 1e-6 && (last[1] - 10.0).abs() < 1e-6);
     }
 
     #[test]

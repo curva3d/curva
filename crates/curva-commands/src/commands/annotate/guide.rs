@@ -196,6 +196,17 @@ impl Guide {
         }
     }
 
+    /// Puts the lines of a grid made from a base point as guides: the rows, then the columns, each
+    /// numbered from the next label and counting on as a grid does, skipping I and O unless turned off.
+    pub(super) fn place_grid(&mut self, doc: &mut Document, rows: Vec<Curve>, columns: Vec<Curve>) {
+        let base = self.label(doc);
+        let skip = self.skip_io.unwrap_or(true);
+        for (k, line) in rows.into_iter().chain(columns).enumerate() {
+            let label = label_after(&base, k, skip).unwrap_or_else(|| base.clone());
+            self.put_as(doc, line, &label);
+        }
+    }
+
     fn ask(&mut self, doc: &Document) -> Step {
         let label = self.label(doc);
         let request = match self.stage {
