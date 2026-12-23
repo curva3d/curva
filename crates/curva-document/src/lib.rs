@@ -12,7 +12,7 @@ fn id_set(ids: &[u64]) -> BTreeSet<u64> {
 
 #[cfg(test)]
 mod bulk_tests;
-mod document_id;
+pub mod document_id;
 
 mod covers;
 mod edges;
