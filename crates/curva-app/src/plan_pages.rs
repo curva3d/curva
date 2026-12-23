@@ -10,6 +10,7 @@
 use crate::*;
 use curva_commands::DisplayMode;
 use curva_document::State;
+use curva_document::clipping::ClipView;
 use curva_document::drawing::Mark;
 use curva_document::fields::FieldContext;
 use curva_document::style::ViewStyle;
@@ -53,9 +54,9 @@ impl PlanPages {
         self.slots[pane].page(state, identity, &[], cut, style)
     }
 
-    /// Sets the direction viewport `pane`'s page is built for; a change drops its page.
-    pub(crate) fn set_direction(&mut self, pane: usize, direction: PageDirection) {
-        self.slots[pane].set_direction(direction);
+    /// Sets what viewport `pane`'s page is built for; a change of direction drops its page.
+    pub(crate) fn set_view(&mut self, pane: usize, view: PageView) {
+        self.slots[pane].set_view(view);
     }
 
     /// Forgets viewport `pane`'s page and its keeper, when it no longer shows a plan.
@@ -89,8 +90,16 @@ pub(crate) struct PageCache {
     built: Option<Built>,
     pending: Option<Receiver<Built>>,
     keeper: Option<PlanKeeper>,
-    /// The direction the pages are built for; a change drops the page.
-    direction: PageDirection,
+    /// What the pages are built for; a change of direction drops the page.
+    view: PageView,
+}
+
+/// What a page is built for besides the model: its direction, and the cutting planes of its pane, which
+/// cut its elevation as a section's own cut (a pane's planes are its view's cut).
+#[derive(Clone, Default)]
+pub(crate) struct PageView {
+    view: PageView,
+    cuts: Vec<curva_document::clipping::PlaneCut>,
 }
 
 /// A page with the inputs it was built from. Objects are kept as the same `Arc`s, so an object that
@@ -117,13 +126,13 @@ impl Built {
         hidden: Vec<u64>,
         cut: f64,
         style: ViewStyle,
-        direction: PageDirection,
+        view: PageView,
         keeper: Option<PlanKeeper>,
     ) -> Self {
         let mut keeper = keeper.unwrap_or_else(|| plan_keeper(&state));
         let unit_mm = state.unit.millimetres();
         let project = |point: Point| Some([point[0] * unit_mm, point[1] * unit_mm]);
-        let marks = if direction == PageDirection::Top {
+        let marks = if view.direction == PageDirection::Top {
             plan_page(
                 &mut keeper,
                 &state,
@@ -136,7 +145,7 @@ impl Built {
                 Some(CutStyle::of_view(&style)),
             )
         } else {
-            elevation_marks(direction, &state, &hidden, &style)
+            elevation_marks(&view, &state, &hidden, &style)
         };
         // The page is in millimetres on paper; the screen draws model units, so this undoes `project`.
         let to_screen = |page: [f64; 2]| plan_screen::page_to_screen(page, unit_mm);
@@ -213,14 +222,16 @@ fn same_objects(built: &State, now: &State) -> bool {
 }
 
 impl PageCache {
-    /// Sets the direction the pages are built for. A page built for another direction is dropped,
+    /// Sets what the pages are built for. A change of direction drops the page,
     /// with its keeper and any build still running.
-    fn set_direction(&mut self, direction: PageDirection) {
-        if self.direction != direction {
+    fn set_view(&mut self, view: PageView) {
+        if self.view.direction != view.direction {
             *self = Self {
-                direction,
+                view,
                 ..Self::default()
             };
+        } else {
+            self.view.cuts = view.cuts;
         }
     }
 
@@ -250,7 +261,7 @@ impl PageCache {
                 hidden.to_vec(),
                 cut,
                 style.clone(),
-                self.direction,
+                self.view.clone(),
                 self.keeper.take(),
             );
             self.keeper = built.keeper.take();
@@ -270,7 +281,7 @@ impl PageCache {
                 hidden.to_vec(),
                 cut,
                 style.clone(),
-                self.direction,
+                self.view.clone(),
                 self.keeper.take(),
             ));
         }
@@ -310,19 +321,14 @@ impl PageCache {
 /// The marks of a page that looks along `direction` from one of the standard views other than above: the
 /// model on that view's axes, with its hidden lines, and no cutting planes yet (a pane's own planes come
 /// with the pane's drawing). A section has no standard view, so its page is empty for now.
-fn elevation_marks(
-    direction: PageDirection,
-    state: &State,
-    hidden: &[u64],
-    style: &ViewStyle,
-) -> Vec<Mark> {
-    let Some(view) = direction.standard_view() else {
+fn elevation_marks(page: &PageView, state: &State, hidden: &[u64], style: &ViewStyle) -> Vec<Mark> {
+    let Some(standard) = page.direction.standard_view() else {
         return Vec::new();
     };
-    let camera = view.camera();
+    let camera = standard.camera();
     let view = ViewCut {
         camera: &camera,
-        cuts: &[],
+        cuts: &page.cuts,
         hidden_layers: hidden,
         hidden_lines: true,
     };
@@ -342,14 +348,14 @@ fn spawn(
     hidden: Vec<u64>,
     cut: f64,
     style: ViewStyle,
-    direction: PageDirection,
+    view: PageView,
     keeper: Option<PlanKeeper>,
 ) -> Receiver<Built> {
     let (sender, receiver) = mpsc::channel();
     std::thread::spawn(move || {
         // If the pane has gone, nobody waits for the page, so it is dropped.
         let _ = sender.send(Built::build(
-            state, identity, hidden, cut, style, direction, keeper,
+            state, identity, hidden, cut, style, view, keeper,
         ));
     });
     receiver
@@ -381,7 +387,13 @@ impl Curva {
         let mut pages = self.plan_pages.borrow_mut();
         match page_direction(self.panes[pane].view, self.panes[pane].display) {
             Some(direction) if self.settings.plan_pages && !self.shows_sheet(pane) => {
-                pages.set_direction(pane, direction);
+                pages.set_view(
+                    pane,
+                    PageView {
+                        direction,
+                        cuts: self.doc.planes_cutting(ClipView::Viewport(pane)),
+                    },
+                );
             }
             _ => {
                 pages.forget(pane);
@@ -421,7 +433,7 @@ mod tests {
             Vec::new(),
             1200.0,
             style.clone(),
-            PageDirection::Top,
+            PageView::default(),
             None,
         )
     }
@@ -562,7 +574,7 @@ mod tests {
                 Vec::new(),
                 1300.0,
                 style.clone(),
-                PageDirection::Top,
+                PageView::default(),
                 None,
             ),
             Built::build(
@@ -571,7 +583,7 @@ mod tests {
                 Vec::new(),
                 1200.0,
                 style.clone(),
-                PageDirection::Top,
+                PageView::default(),
                 None,
             ),
         ];
@@ -599,7 +611,7 @@ mod tests {
             Vec::new(),
             1200.0,
             style.clone(),
-            PageDirection::Top,
+            PageView::default(),
             None,
         );
         let expected = finished.pages().0;
@@ -649,7 +661,7 @@ mod tests {
             Vec::new(),
             500.0,
             style.clone(),
-            PageDirection::Top,
+            PageView::default(),
             keeper.take(),
         );
         let scratch = Built::build(
@@ -658,7 +670,7 @@ mod tests {
             Vec::new(),
             500.0,
             style,
-            PageDirection::Top,
+            PageView::default(),
             None,
         );
         assert!(
@@ -718,7 +730,10 @@ mod tests {
         let mut cache = PageCache::default();
         cache.page(doc.state(), doc.identity(), &[], 1200.0, &style);
         assert!(cache.built.is_some());
-        cache.set_direction(PageDirection::Front);
+        cache.set_view(PageView {
+            direction: PageDirection::Front,
+            cuts: Vec::new(),
+        });
         assert!(cache.built.is_none());
     }
 
@@ -747,6 +762,56 @@ mod tests {
             page_direction(StandardView::Perspective, DisplayMode::Hidden),
             None
         );
+    }
+
+    /// The number of faces a front elevation page of the block has, cut by `cuts`.
+    fn elevation_faces(doc: &Document, cuts: Vec<curva_document::clipping::PlaneCut>) -> usize {
+        let view = PageView {
+            direction: PageDirection::Front,
+            cuts,
+        };
+        let style = ViewStyle::default();
+        Built::build(
+            doc.state().clone(),
+            doc.identity(),
+            Vec::new(),
+            1200.0,
+            style,
+            view,
+            None,
+        )
+        .pages()
+        .1
+        .len()
+    }
+
+    #[test]
+    fn an_elevation_page_cuts_its_block_by_its_panes_planes() {
+        use curva_document::clipping::{ClipView, ClippingPlane, SectionFill};
+        let mut doc = sample();
+        doc.add_body(curva_kernel::Body::cuboid([0.0; 3], [1000.0, 1000.0, 1000.0]).unwrap());
+        let plain = elevation_faces(&doc, Vec::new());
+        let plane = doc.add(
+            Curve::polyline(
+                vec![
+                    [500.0, -100.0, -100.0],
+                    [500.0, 1100.0, -100.0],
+                    [500.0, 1100.0, 1100.0],
+                    [500.0, -100.0, 1100.0],
+                ],
+                true,
+            )
+            .unwrap(),
+        );
+        doc.add_clipping_plane(ClippingPlane {
+            frame: plane,
+            flipped: false,
+            views: vec![ClipView::Viewport(0)],
+            section: SectionFill::Solid([0.0; 3]),
+            hatch: None,
+        });
+        let cuts = doc.planes_cutting(ClipView::Viewport(0));
+        assert!(elevation_faces(&doc, cuts) > plain);
     }
 
     #[test]
