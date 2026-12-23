@@ -75,8 +75,8 @@ pub use pilot::{
     save_png,
 };
 
-const GRID_HALF_SIZE: i32 = 100;
-const GRID_STEP: i32 = 10;
+const GRID_HALF_SIZE: i32 = 10_000;
+const GRID_STEP: i32 = 1_000;
 /// Steps of the search along a segment for a picked point.
 const PICK_SEARCH_STEPS: usize = 48;
 /// How much of a body's size a point may lie behind its shaded mesh and still count as on it,

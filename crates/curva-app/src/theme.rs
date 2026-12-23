@@ -8,12 +8,10 @@ use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 
-/// The one accent: selected objects, previews, held snaps, the active tab, ticked toggles,
-/// focused fields and highlighted rows.
+/// The one accent, for two things only: what is selected in the model and the tool in use (owner,
+/// 22 December 2026). With them go what the tool shows in the 3D view, as previews and held
+/// snaps. The interface's own chosen things are neutral.
 pub const ACCENT: Color32 = Color32::from_rgb(0xe0, 0x78, 0x2f);
-
-/// Something live and working, such as a connected agent.
-pub const LIVE: Color32 = Color32::from_rgb(110, 200, 120);
 
 /// The selection window's edge and fill, over the viewports.
 pub const SELECTION_BOX_EDGE: Color32 = Color32::from_rgb(230, 230, 235);
@@ -91,6 +89,8 @@ pub struct Theme {
     pub glass: Color32,
     /// A panel's edge.
     pub panel_edge: Color32,
+    /// A line that must be seen: a focused field's edge, where a dragged row would land.
+    pub line_strong: Color32,
     /// Text.
     pub text: Color32,
     /// Quieter text: titles, hints.
@@ -99,66 +99,107 @@ pub struct Theme {
     pub control: Color32,
     /// A button or field under the pointer.
     pub hover: Color32,
+    /// A chosen tab, row or menu item: a wash behind words in the text colour.
+    pub chosen: Color32,
+    /// Something switched on, as Ortho: filled.
+    pub on: Color32,
+    /// The words on something switched on.
+    pub on_text: Color32,
+    /// Something live and working, such as a connected agent.
+    pub live: Color32,
+    /// Errors and what destroys something: red, never the accent.
+    pub danger: Color32,
     /// The viewport's colours.
     pub viewport: curva_viewport::Palette,
 }
 
-/// The dark theme (owner, 23 November 2026, after Apple's frosted glass): deep black frosted
-/// panels, a dark see-through tint over a strong blur with a fine light edge, over a warm grey
-/// background; controls faint washes of white.
+/// The dark theme (owner, 22 December 2026: the panels and the 3D view were too dark; the values
+/// are in `docs/specs/ui-frame.md` §3): middle greys, slightly cool, the panels nearly solid glass
+/// a little darker than the view they float on.
 pub const DARK: Theme = Theme {
     dark: true,
-    window: Color32::from_rgb(0x26, 0x26, 0x24),
-    window_low: Color32::from_rgb(0x1f, 0x1f, 0x1d),
-    panel: Color32::from_rgb(0x0e, 0x0e, 0x0e),
-    glass: Color32::from_rgba_premultiplied(0x04, 0x04, 0x04, 0x80),
-    panel_edge: Color32::from_rgba_premultiplied(0x26, 0x26, 0x26, 0x26),
-    text: Color32::from_rgb(0xf4, 0xf4, 0xf2),
-    quiet: Color32::from_rgb(0x9a, 0x9a, 0x96),
-    control: Color32::from_rgba_premultiplied(0x12, 0x12, 0x12, 0x12),
-    hover: Color32::from_rgba_premultiplied(0x22, 0x22, 0x22, 0x22),
+    window: Color32::from_rgb(0x5f, 0x62, 0x6c),
+    window_low: Color32::from_rgb(0x45, 0x47, 0x50),
+    panel: Color32::from_rgb(0x43, 0x45, 0x4d),
+    glass: Color32::from_rgba_unmultiplied_const(0x3c, 0x3e, 0x46, 240),
+    panel_edge: white_at(20),
+    line_strong: white_at(56),
+    text: Color32::from_rgb(0xf2, 0xf3, 0xf5),
+    quiet: Color32::from_rgb(0xd6, 0xd8, 0xde),
+    control: white_at(20),
+    hover: white_at(31),
+    chosen: white_at(41),
+    on: Color32::from_rgb(0xf2, 0xf3, 0xf5),
+    on_text: Color32::from_rgb(0x2f, 0x31, 0x38),
+    live: Color32::from_rgb(0x7a, 0xd3, 0x89),
+    danger: Color32::from_rgb(0xff, 0xc6, 0xbe),
     viewport: curva_viewport::Palette::DARK,
 };
 
-/// The light theme, after Apple's light frosted glass: white see-through panels over a strong blur
-/// and a clean, slightly cool light grey background (Apple's system greys), a fine dark edge,
-/// controls faint washes of grey.
+/// The light theme (owner, 22 December 2026): white glass over a white view that shades to a pale
+/// cool grey, with fine dark edges.
 pub const LIGHT: Theme = Theme {
     dark: false,
-    window: Color32::from_rgb(0xf5, 0xf5, 0xf7),
-    window_low: Color32::from_rgb(0xe1, 0xe1, 0xe6),
-    panel: Color32::from_rgb(0xfb, 0xfb, 0xfa),
-    glass: Color32::from_rgba_premultiplied(0xd9, 0xd9, 0xd9, 0xd9),
-    panel_edge: Color32::from_rgba_premultiplied(0x00, 0x00, 0x00, 0x1c),
-    text: Color32::from_rgb(0x1d, 0x1d, 0x1f),
-    quiet: Color32::from_rgb(0x6e, 0x6e, 0x73),
-    control: Color32::from_rgba_premultiplied(0x00, 0x00, 0x00, 0x0e),
-    hover: Color32::from_rgba_premultiplied(0x00, 0x00, 0x00, 0x1a),
+    window: Color32::WHITE,
+    window_low: Color32::from_rgb(0xe4, 0xe7, 0xec),
+    panel: Color32::WHITE,
+    glass: Color32::from_rgba_unmultiplied_const(0xff, 0xff, 0xff, 230),
+    panel_edge: black_at(15),
+    line_strong: black_at(36),
+    text: Color32::from_rgb(0x1c, 0x1d, 0x21),
+    quiet: Color32::from_rgb(0x57, 0x5a, 0x64),
+    control: black_at(13),
+    hover: black_at(20),
+    chosen: black_at(26),
+    on: Color32::from_rgb(0x1c, 0x1d, 0x21),
+    on_text: Color32::WHITE,
+    live: Color32::from_rgb(0x15, 0x6b, 0x2b),
+    danger: Color32::from_rgb(0xa6, 0x28, 0x1f),
     viewport: curva_viewport::Palette::LIGHT,
 };
 
-/// The dark theme with Increase contrast on, as Apple's accessibility setting: nearly solid
-/// panels, firmer edges and controls, and quiet text closer to the rest.
+/// The dark theme with Increase contrast on, as Apple's accessibility setting: solid panels,
+/// firmer edges and controls, and quiet text closer to the rest.
 pub const DARK_CONTRAST: Theme = Theme {
-    glass: Color32::from_rgba_premultiplied(0x04, 0x04, 0x04, 0xe0),
-    panel_edge: Color32::from_rgba_premultiplied(0x73, 0x73, 0x73, 0x73),
+    panel: Color32::from_rgb(0x2c, 0x2e, 0x34),
+    glass: Color32::from_rgb(0x2c, 0x2e, 0x34),
+    panel_edge: white_at(115),
+    line_strong: white_at(150),
     text: Color32::WHITE,
-    quiet: Color32::from_rgb(0xc8, 0xc8, 0xc4),
-    control: Color32::from_rgba_premultiplied(0x26, 0x26, 0x26, 0x26),
-    hover: Color32::from_rgba_premultiplied(0x40, 0x40, 0x40, 0x40),
+    quiet: Color32::from_rgb(0xe6, 0xe7, 0xeb),
+    control: white_at(30),
+    hover: white_at(46),
+    chosen: white_at(56),
+    on: Color32::WHITE,
+    on_text: Color32::BLACK,
     ..DARK
 };
 
 /// The light theme with Increase contrast on.
 pub const LIGHT_CONTRAST: Theme = Theme {
-    glass: Color32::from_rgba_premultiplied(0xf6, 0xf6, 0xf6, 0xf6),
-    panel_edge: Color32::from_rgba_premultiplied(0x00, 0x00, 0x00, 0x59),
+    glass: Color32::WHITE,
+    panel_edge: black_at(89),
+    line_strong: black_at(130),
     text: Color32::BLACK,
-    quiet: Color32::from_rgb(0x3c, 0x3c, 0x40),
-    control: Color32::from_rgba_premultiplied(0x00, 0x00, 0x00, 0x1c),
-    hover: Color32::from_rgba_premultiplied(0x00, 0x00, 0x00, 0x30),
+    quiet: Color32::from_rgb(0x3c, 0x3e, 0x46),
+    control: black_at(28),
+    hover: black_at(40),
+    chosen: black_at(48),
+    on: Color32::BLACK,
+    live: Color32::from_rgb(0x12, 0x5c, 0x26),
+    danger: Color32::from_rgb(0x96, 0x1f, 0x17),
     ..LIGHT
 };
+
+/// A wash of white, `alpha` strong out of 255, over whatever is behind.
+const fn white_at(alpha: u8) -> Color32 {
+    Color32::from_rgba_premultiplied(alpha, alpha, alpha, alpha)
+}
+
+/// A wash of black, `alpha` strong out of 255.
+const fn black_at(alpha: u8) -> Color32 {
+    Color32::from_rgba_premultiplied(0, 0, 0, alpha)
+}
 
 static LIGHT_ON: AtomicBool = AtomicBool::new(false);
 static CONTRAST_ON: AtomicBool = AtomicBool::new(false);
@@ -314,7 +355,7 @@ pub fn file() -> Option<PathBuf> {
     Some(crate::recovery::app_folder()?.join("settings.json"))
 }
 
-/// egui's look for a theme: its greys, text, and the accent for selection and focus.
+/// egui's look for a theme: its greys and text, with selection and focus marked in them.
 #[must_use]
 pub fn visuals(theme: &Theme) -> egui::Visuals {
     let mut visuals = if theme.dark {
@@ -325,17 +366,13 @@ pub fn visuals(theme: &Theme) -> egui::Visuals {
     visuals.panel_fill = theme.panel;
     visuals.window_fill = theme.panel;
     visuals.window_stroke = egui::Stroke::new(1.0, theme.panel_edge);
-    visuals.extreme_bg_color = if theme.dark {
-        Color32::from_rgb(0x22, 0x22, 0x20)
-    } else {
-        Color32::from_rgb(0xff, 0xff, 0xff)
-    };
+    visuals.extreme_bg_color = theme.control;
     visuals.faint_bg_color = theme.control;
     visuals.override_text_color = Some(theme.text);
-    visuals.hyperlink_color = ACCENT;
-    visuals.selection.bg_fill = ACCENT.gamma_multiply(if theme.dark { 0.55 } else { 0.35 });
-    visuals.selection.stroke = egui::Stroke::new(1.0, ACCENT);
-    visuals.text_cursor.stroke = egui::Stroke::new(2.0, ACCENT);
+    visuals.hyperlink_color = theme.text;
+    visuals.selection.bg_fill = theme.chosen;
+    visuals.selection.stroke = egui::Stroke::new(1.0, theme.text);
+    visuals.text_cursor.stroke = egui::Stroke::new(2.0, theme.text);
     for (widget, fill) in [
         (&mut visuals.widgets.inactive, theme.control),
         (&mut visuals.widgets.hovered, theme.hover),
@@ -348,8 +385,8 @@ pub fn visuals(theme: &Theme) -> egui::Visuals {
     }
     visuals.widgets.noninteractive.bg_stroke = egui::Stroke::new(1.0, theme.panel_edge);
     visuals.widgets.noninteractive.fg_stroke.color = theme.text;
-    visuals.widgets.hovered.bg_stroke = egui::Stroke::new(1.0, ACCENT.gamma_multiply(0.7));
-    visuals.widgets.active.bg_stroke = egui::Stroke::new(1.0, ACCENT);
+    visuals.widgets.hovered.bg_stroke = egui::Stroke::new(1.0, theme.panel_edge);
+    visuals.widgets.active.bg_stroke = egui::Stroke::new(1.0, theme.line_strong);
     visuals
 }
 
@@ -387,18 +424,96 @@ pub fn fonts() -> egui::FontDefinitions {
 mod tests {
     use super::*;
 
+    /// Every theme there is.
+    const THEMES: &[Theme] = &[DARK, LIGHT, DARK_CONTRAST, LIGHT_CONTRAST];
+
     #[test]
     fn both_themes_give_every_colour_and_share_the_accent() {
-        for theme in [DARK, LIGHT] {
-            let visuals = visuals(&theme);
-            assert_eq!(visuals.selection.stroke.color, ACCENT);
-            assert_eq!(visuals.text_cursor.stroke.color, ACCENT);
+        for theme in THEMES {
+            let visuals = visuals(theme);
+            assert_eq!(visuals.text_cursor.stroke.color, theme.text);
+            assert_eq!(visuals.selection.bg_fill, theme.chosen);
             assert_eq!(visuals.override_text_color, Some(theme.text));
             // Text stands out from the panels in both.
             let lightness = |c: Color32| u32::from(c.r()) + u32::from(c.g()) + u32::from(c.b());
             assert!(lightness(theme.text).abs_diff(lightness(theme.panel)) > 300);
+            // The accent is for the model: nothing chosen or switched on takes it.
+            for role in [theme.chosen, theme.on, theme.hover, theme.line_strong] {
+                assert_ne!(role, ACCENT);
+            }
         }
         assert_ne!(DARK.window, LIGHT.window);
+    }
+
+    /// `top`, see-through or not, laid over `under`, which is not.
+    fn over(under: Color32, top: Color32) -> Color32 {
+        let rest = 1.0 - f32::from(top.a()) / 255.0;
+        let mix = |under: u8, top: u8| (f32::from(under) * rest + f32::from(top)).round() as u8;
+        Color32::from_rgb(
+            mix(under.r(), top.r()),
+            mix(under.g(), top.g()),
+            mix(under.b(), top.b()),
+        )
+    }
+
+    /// The contrast of two colours as WCAG 2.2 measures it, from 1 to 21.
+    fn contrast(a: Color32, b: Color32) -> f32 {
+        let light = |c: Color32| {
+            let part = |v: u8| {
+                let v = f32::from(v) / 255.0;
+                if v <= 0.040_45 {
+                    v / 12.92
+                } else {
+                    ((v + 0.055) / 1.055).powf(2.4)
+                }
+            };
+            0.2126 * part(c.r()) + 0.7152 * part(c.g()) + 0.0722 * part(c.b())
+        };
+        let (a, b) = (light(a), light(b));
+        (a.max(b) + 0.05) / (a.min(b) + 0.05)
+    }
+
+    /// Words can be read wherever a panel floats: at least 4.5 against what is behind them, over
+    /// white paper and over black, in every theme (`docs/specs/ui-frame.md` §3).
+    #[test]
+    fn words_can_be_read_on_everything_they_are_written_on() {
+        for theme in THEMES {
+            let mut poor = Vec::new();
+            let mut check = |what: &str, words: Color32, behind: Color32| {
+                let found = contrast(words, behind);
+                if found < 4.5 {
+                    poor.push(format!("{what}: {found:.2}"));
+                }
+            };
+            for ground in [
+                theme.panel,
+                over(Color32::WHITE, theme.glass),
+                over(Color32::BLACK, theme.glass),
+            ] {
+                let field = over(ground, theme.control);
+                for (name, words) in [
+                    ("text", theme.text),
+                    ("quiet text", theme.quiet),
+                    ("an error", theme.danger),
+                ] {
+                    check(name, words, ground);
+                    check(&format!("{name} on a field"), words, field);
+                }
+                check("live", theme.live, ground);
+                check(
+                    "text under the pointer",
+                    theme.text,
+                    over(ground, theme.hover),
+                );
+                check(
+                    "text on a chosen row",
+                    theme.text,
+                    over(ground, theme.chosen),
+                );
+            }
+            check("words switched on", theme.on_text, theme.on);
+            assert!(poor.is_empty(), "dark: {}: {poor:?}", theme.dark);
+        }
     }
 
     #[test]
