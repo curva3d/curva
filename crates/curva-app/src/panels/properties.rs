@@ -421,6 +421,7 @@ impl Curva {
         match &object.shape {
             Shape::Annotation(curva_document::annotation::Annotation::Text(text)) => {
                 let (id, text) = (object.id, text.clone());
+                self.table_properties(ui, id);
                 self.text_properties(ui, id, &text);
             }
             Shape::Annotation(dimension) => {
