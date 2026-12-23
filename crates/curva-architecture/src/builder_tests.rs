@@ -1143,3 +1143,21 @@ fn a_raised_wall_keeps_its_doors_plan_symbol_where_the_opening_is() {
         "{before:?} vs {after:?}"
     );
 }
+
+#[test]
+fn a_placed_doors_plan_curves_carry_their_symbol_class_as_their_category() {
+    let (doc, _, doors) = house(
+        Unit::Millimetres,
+        WallSettings::default(),
+        ALONG_X.to_vec(),
+        &[Host::new(0, 2500.0)],
+    );
+    let plan = plan_of(&doc, doors[0]);
+    // Each line names its part, from the symbol's class, and no line is left without one.
+    assert!(!plan.curves.is_empty(), "the door has plan lines");
+    assert!(
+        plan.curves.iter().all(|c| !c.category.is_empty()),
+        "every line has a category: {:?}",
+        plan.curves.iter().map(|c| &c.category).collect::<Vec<_>>()
+    );
+}

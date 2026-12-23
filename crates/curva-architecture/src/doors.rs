@@ -321,7 +321,7 @@ pub(crate) struct DoorCopy {
 #[derive(Clone, Debug, Default)]
 pub(crate) struct DoorPlan {
     /// Its plan lines, with their roles: the jambs (cut) and the swing.
-    pub(crate) curves: Vec<(Curve, PlanRole)>,
+    pub(crate) curves: Vec<(Curve, PlanRole, String)>,
     /// Its plan areas, the open leaf, as closed loops.
     pub(crate) areas: Vec<Vec<Curve>>,
     /// The material of the open leaf: the leaf part's material key, if it has one.
@@ -467,7 +467,7 @@ fn build_copy(key: u64, input: Inputs<'_>, report: &mut Report) -> Result<DoorCo
             solids.push(b);
         }
     }
-    let plan_curves: Vec<(Curve, PlanRole)> = input
+    let plan_curves: Vec<(Curve, PlanRole, String)> = input
         .curves
         .iter()
         .map(convert::curve)
@@ -475,16 +475,17 @@ fn build_copy(key: u64, input: Inputs<'_>, report: &mut Report) -> Result<DoorCo
         .map_err(failed)?
         .into_iter()
         .zip(input.symbol_roles)
-        .map(|(c, (_, role))| {
+        .map(|(c, (class, role))| {
             let role = if role.as_deref() == Some("swing") {
                 PlanRole::Swing
             } else {
                 PlanRole::Cut
             };
-            (c, role)
+            // The symbol's class names its part (a frame, a leaf or glass), which sets its weight.
+            (c, role, class.unwrap_or_else(|| "symbol".to_owned()))
         })
         .collect();
-    let mut symbols: Vec<Curve> = plan_curves.iter().map(|(c, _)| c.clone()).collect();
+    let mut symbols: Vec<Curve> = plan_curves.iter().map(|(c, _, _)| c.clone()).collect();
     symbols.extend(input.areas.iter().flat_map(convert::hatch_loops));
     let plan = DoorPlan {
         curves: plan_curves,

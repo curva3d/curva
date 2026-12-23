@@ -330,11 +330,11 @@ fn door_copy(
         });
     }
     let mut curves = Vec::new();
-    for (curve, role) in &copy_plan.curves {
+    for (curve, role, category) in &copy_plan.curves {
         curves.push(PlanCurve {
             curve: curve.mapped_affine(m).map_err(fail)?,
             role: *role,
-            category: "symbol".to_owned(),
+            category: category.clone(),
             level: Level::Medium,
             hatch: None,
         });
