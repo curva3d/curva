@@ -239,4 +239,25 @@ mod tests {
             "the preview changed the model"
         );
     }
+
+    #[test]
+    fn a_placed_window_plan_names_its_frame_and_glass_parts() {
+        let mut doc = with_wall();
+        run(&mut doc, &["window", "2000,300"]);
+        let window = doc.state().objects.last().unwrap().id;
+        let built = doc.opo_object(window).unwrap().built.unwrap();
+        let plan = doc
+            .definitions()
+            .iter()
+            .find(|d| d.id == built)
+            .and_then(|d| d.plan.clone())
+            .expect("a built window has plan data");
+        let categories: Vec<&str> = plan.curves.iter().map(|c| c.category.as_str()).collect();
+        // The window's lines name their parts, not the one default: its frame or its glass.
+        assert!(
+            categories.iter().any(|c| *c == "frame" || *c == "glass"),
+            "{categories:?}"
+        );
+        assert!(!categories.iter().all(|c| *c == "symbol"), "{categories:?}");
+    }
 }

@@ -430,9 +430,13 @@ fn plan_inputs(object: &opo_engine::SceneObject) -> (Vec<PartMeta>, Vec<SymbolRo
         .symbols
         .iter()
         .flat_map(|s| {
-            s.curves
-                .iter()
-                .map(move |_| (s.class.clone(), s.role.clone()))
+            s.curves.iter().map(move |_| {
+                (
+                    s.class.clone(),
+                    s.role.clone(),
+                    part_name(s.category.clone()),
+                )
+            })
         })
         .collect();
     (part_meta, symbol_roles)
@@ -441,8 +445,13 @@ fn plan_inputs(object: &opo_engine::SceneObject) -> (Vec<PartMeta>, Vec<SymbolRo
 /// A part's name, OPO category and material key.
 type PartMeta = (Option<String>, Option<String>, Option<String>);
 
-/// A symbol's line class and role.
-type SymbolRole = (Option<String>, Option<String>);
+/// A symbol's line class, role and part (`leaf`, `frame`, `glass`…), as the category names it.
+type SymbolRole = (Option<String>, Option<String>, Option<String>);
+
+/// A part category as the plan names it: `leaf`, `frame`, `glass` and so on.
+fn part_name(category: Option<opo_model::PartCategory>) -> Option<String> {
+    category.map(|c| format!("{c:?}").to_lowercase())
+}
 
 /// What a door copy is built of, in its frame.
 struct Inputs<'a> {
@@ -475,14 +484,14 @@ fn build_copy(key: u64, input: Inputs<'_>, report: &mut Report) -> Result<DoorCo
         .map_err(failed)?
         .into_iter()
         .zip(input.symbol_roles)
-        .map(|(c, (class, role))| {
+        .map(|(c, (_, role, part))| {
             let role = if role.as_deref() == Some("swing") {
                 PlanRole::Swing
             } else {
                 PlanRole::Cut
             };
             // The symbol's class names its part (a frame, a leaf or glass), which sets its weight.
-            (c, role, class.unwrap_or_else(|| "symbol".to_owned()))
+            (c, role, part.unwrap_or_else(|| "symbol".to_owned()))
         })
         .collect();
     let mut symbols: Vec<Curve> = plan_curves.iter().map(|(c, _, _)| c.clone()).collect();

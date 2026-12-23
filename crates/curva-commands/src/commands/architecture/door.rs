@@ -183,6 +183,24 @@ mod tests {
     }
 
     #[test]
+    fn a_placed_door_plan_names_its_leaf_and_frame_parts() {
+        let mut doc = with_wall();
+        run(&mut doc, &["door", "4900,300"]);
+        let door = doc.state().objects.last().unwrap().id;
+        let built = doc.opo_object(door).unwrap().built.unwrap();
+        let plan = doc
+            .definitions()
+            .iter()
+            .find(|d| d.id == built)
+            .and_then(|d| d.plan.clone())
+            .expect("a built door has plan data");
+        let categories: Vec<&str> = plan.curves.iter().map(|c| c.category.as_str()).collect();
+        // The door's own lines name their parts, not the one default (the swing and frame jambs).
+        assert!(categories.contains(&"leaf"), "{categories:?}");
+        assert!(!categories.iter().all(|c| *c == "symbol"), "{categories:?}");
+    }
+
+    #[test]
     fn a_door_keeps_whole_inside_its_wall() {
         let mut doc = with_wall();
         run(&mut doc, &["door", "4900,-200"]);
