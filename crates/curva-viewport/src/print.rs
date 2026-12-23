@@ -756,7 +756,18 @@ mod tests {
         ));
         let page =
             layout_page(&doc, sheet, &FieldContext::default(), PrintColour::Display).unwrap();
-        assert!(page.marks.iter().all(|m| matches!(m, Mark::Fill { .. })));
-        assert_eq!(page.marks.len(), 2);
+        assert_eq!(
+            page.marks
+                .iter()
+                .filter(|m| matches!(m, Mark::Fill { .. }))
+                .count(),
+            2
+        );
+        assert!(
+            page.marks
+                .iter()
+                .any(|m| matches!(m, Mark::Text { content, .. } if content == "AB")),
+            "the text is searchable"
+        );
     }
 }
