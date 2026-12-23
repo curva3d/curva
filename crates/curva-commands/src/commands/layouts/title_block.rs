@@ -296,12 +296,18 @@ pub fn new_standard_sheet(
         doc.place_layout(sheet, Some(&folder), None);
     }
     if with_block {
-        let open = doc.space();
-        doc.set_space(Some(sheet));
-        add_standard(doc, sheet);
-        doc.set_space(open);
+        add_default_block(doc, sheet);
     }
     Some(sheet)
+}
+
+/// Adds the default title block to `sheet`, filled as a new standard sheet's is, leaving the open
+/// sheet as it is. The caller takes the undo step.
+pub fn add_default_block(doc: &mut Document, sheet: u64) {
+    let open = doc.space();
+    doc.set_space(Some(sheet));
+    add_standard(doc, sheet);
+    doc.set_space(open);
 }
 
 /// The border inside the sheet's margins, and the block's frame and cell lines, its lower left
@@ -638,6 +644,20 @@ mod tests {
         let sheet = new_standard_sheet(&mut doc, template, "A1".to_owned(), false).unwrap();
         assert_eq!(doc.layout(sheet).unwrap().number(), Some("A-102"));
         assert_eq!(doc.layout(sheet).unwrap().folder(), Some("Licensing"));
+    }
+
+    #[test]
+    fn a_default_block_goes_on_a_sheet_without_opening_it() {
+        let mut doc = Document::default();
+        let sheet = doc.add_layout(
+            "Plan".to_owned(),
+            curva_document::layouts::paper_size("A3").unwrap(),
+            true,
+        );
+        add_default_block(&mut doc, sheet);
+        assert_eq!(doc.space(), None);
+        doc.set_space(Some(sheet));
+        assert!(!texts(&doc).is_empty());
     }
 
     #[test]

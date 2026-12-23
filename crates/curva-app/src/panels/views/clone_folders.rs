@@ -126,7 +126,21 @@ impl Curva {
         let ready = self.doc.clone_folder(folder).is_some();
         if ui.add_enabled(ready, egui::Button::new(each)).clicked() {
             let before = self.doc.state().clone();
+            let sheets_before: Vec<u64> = self.doc.layouts().iter().map(|l| l.id).collect();
             if self.doc.place_each_on_sheet(folder, choice) {
+                // Plain sheets get the default title block; sheets from a template have their own.
+                if choice.is_none() {
+                    let made: Vec<u64> = self
+                        .doc
+                        .layouts()
+                        .iter()
+                        .map(|l| l.id)
+                        .filter(|id| !sheets_before.contains(id))
+                        .collect();
+                    for sheet in made {
+                        curva_commands::commands::add_default_block(&mut self.doc, sheet);
+                    }
+                }
                 self.doc.record_change(before);
             }
         }
