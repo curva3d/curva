@@ -356,8 +356,10 @@ impl Curva {
         let cursor = [f64::from(local.x), f64::from(local.y)];
         let (shift, alt, ctrl) =
             ui.input(|i| (i.modifiers.shift, i.modifiers.alt, i.modifiers.ctrl));
-        if ctrl {
-            // Ctrl runs the corner up and down its vertical, as a height does in the drawing commands.
+        let rises = may_rise(&self.doc, drag);
+        if ctrl && rises {
+            // Ctrl runs a railing point up and down its vertical, as a height does in the drawing
+            // commands. A wall's or slab's corner stays level, so there Ctrl does nothing.
             return view
                 .camera
                 .line_point(cursor, size, drag.from, [0.0, 0.0, 1.0]);
@@ -374,7 +376,13 @@ impl Curva {
                 self.grid_snap,
             )
         });
-        landing(hit, plane, &dragged_lines(&self.doc, drag), drag.from)
+        landing(
+            hit,
+            plane,
+            &dragged_lines(&self.doc, drag),
+            drag.from,
+            rises,
+        )
     }
 
     /// The object snap under the cursor in a pane, on the drag's level, as the drawing commands take it.
@@ -716,11 +724,22 @@ fn landing(
     plane: Option<Point>,
     dragged: &[Vec<Point>],
     held: Point,
+    rises: bool,
 ) -> Option<Point> {
-    match hit {
+    // A point of a wall or slab stays at the height of the corner it holds, so a snap at another
+    // height takes only its x and y.
+    let level = |at: Point| if rises { at } else { [at[0], at[1], held[2]] };
+    match hit.map(level) {
         Some(at) if !on_lines(at, dragged) && curva_kernel::gap(at, held) >= ON_LINE => Some(at),
         _ => plane,
     }
+}
+
+/// Whether a corner drag may change its point's height: only a railing's, whose path may rise and
+/// fall. A wall's path and a slab's outline stay level.
+fn may_rise(doc: &Document, drag: &CornerDrag) -> bool {
+    drag.owner
+        .is_some_and(|owner| railing_edit::is_railing(doc.opo_object(owner)))
 }
 
 /// Whether a point lies on one of the lines: on a segment, or at one of the points of a line.
@@ -771,7 +790,7 @@ mod snap_tests {
         let own = vec![vec![[0.0, 0.0, 0.0], [4000.0, 0.0, 0.0]]];
         let end = [5000.0, 3000.0, 0.0];
         assert_eq!(
-            landing(Some(end), Some([4990.0, 2990.0, 0.0]), &own, held),
+            landing(Some(end), Some([4990.0, 2990.0, 0.0]), &own, held, true),
             Some(end)
         );
     }
@@ -782,7 +801,7 @@ mod snap_tests {
         let own = vec![vec![[0.0, 0.0, 0.0], [4000.0, 0.0, 0.0]]];
         let plane = [2000.0, 500.0, 0.0];
         assert_eq!(
-            landing(Some([2000.0, 0.0, 0.0]), Some(plane), &own, held),
+            landing(Some([2000.0, 0.0, 0.0]), Some(plane), &own, held, true),
             Some(plane)
         );
     }
@@ -790,7 +809,7 @@ mod snap_tests {
     #[test]
     fn no_snap_in_reach_gives_the_plane_point() {
         let plane = [100.0, 200.0, 0.0];
-        assert_eq!(landing(None, Some(plane), &[], [0.0; 3]), Some(plane));
+        assert_eq!(landing(None, Some(plane), &[], [0.0; 3], true), Some(plane));
     }
 }
 
