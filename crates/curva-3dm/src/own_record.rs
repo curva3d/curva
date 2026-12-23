@@ -187,6 +187,39 @@ fn unhex(text: &str) -> Option<Vec<u8>> {
         .collect()
 }
 
+/// A record body as tagged fields: one byte of tag, a length, then the bytes. A reader keeps the
+/// tags it does not know, so a later field (such as an object's level) is added as one more tag
+/// and an older build still carries it through a save.
+pub fn fields_encode(fields: &[(u8, Vec<u8>)]) -> Vec<u8> {
+    let mut out = Vec::new();
+    for (tag, bytes) in fields {
+        out.push(*tag);
+        out.extend_from_slice(&(bytes.len() as u32).to_le_bytes());
+        out.extend_from_slice(bytes);
+    }
+    out
+}
+
+/// Reads tagged fields in their order. `None` when the body is cut short or a length runs past its end.
+pub fn fields_decode(body: &[u8]) -> Option<Vec<(u8, Vec<u8>)>> {
+    let mut out = Vec::new();
+    let mut rest = body;
+    while !rest.is_empty() {
+        if rest.len() < 5 {
+            return None;
+        }
+        let tag = rest[0];
+        let len = u32::from_le_bytes([rest[1], rest[2], rest[3], rest[4]]) as usize;
+        let end = 5usize.checked_add(len)?;
+        if rest.len() < end {
+            return None;
+        }
+        out.push((tag, rest[5..end].to_vec()));
+        rest = &rest[end..];
+    }
+    Some(out)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -326,4 +359,27 @@ pub fn levels_body(levels: &curva_document::levels::Levels) -> Vec<u8> {
 pub fn levels_from_body(body: &[u8]) -> Option<curva_document::levels::Levels> {
     let json = body.strip_prefix(LEVELS_TAG)?;
     serde_json::from_slice(json).ok()
+}
+
+#[cfg(test)]
+mod fields_tests {
+    use super::*;
+
+    #[test]
+    fn fields_keep_their_order_and_the_tags_an_older_build_does_not_know() {
+        let fields = vec![
+            (1u8, b"level".to_vec()),
+            (200u8, vec![7, 8, 9]),
+            (2u8, Vec::new()),
+        ];
+        let body = fields_encode(&fields);
+        assert_eq!(fields_decode(&body), Some(fields));
+    }
+
+    #[test]
+    fn a_cut_short_field_is_refused_not_read() {
+        let body = fields_encode(&[(1u8, b"level".to_vec())]);
+        assert_eq!(fields_decode(&body[..body.len() - 1]), None);
+        assert_eq!(fields_decode(&body[..3]), None);
+    }
 }
