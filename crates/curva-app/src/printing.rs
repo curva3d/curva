@@ -54,6 +54,7 @@ impl Curva {
         unhatched.dedup();
         self.notice_unhatched(&unhatched);
         let names: Vec<String> = drawings.iter().map(|(name, _)| name.clone()).collect();
+        let info = self.doc.page_info();
         let pages: Vec<_> = drawings
             .into_iter()
             .map(|(_, drawing)| drawing.page)
@@ -63,15 +64,21 @@ impl Curva {
         let failed = |error: String| Message::with("error.print_failed", vec![error]);
         let report = match &job.to {
             PrintTo::Svg(path) => match formats.all().iter().find_map(|f| f.drawing) {
-                Some(write) => written(write(&pages, std::path::Path::new(path), path), failed),
+                Some(write) => written(
+                    write(&pages, std::path::Path::new(path), path, &info),
+                    failed,
+                ),
                 None => failed("no drawing format".to_owned()),
             },
             PrintTo::Pdf(path) => match printer {
-                Some(write) => written(write(&pages, std::path::Path::new(path), path), failed),
+                Some(write) => written(
+                    write(&pages, std::path::Path::new(path), path, &info),
+                    failed,
+                ),
                 None => failed("no printing format".to_owned()),
             },
             PrintTo::PdfEachSheet(folder) => match printer {
-                Some(write) => match write_each_sheet(write, &names, &pages, folder) {
+                Some(write) => match write_each_sheet(write, &names, &pages, folder, &info) {
                     Ok(count) => {
                         Message::with("done.print_each", vec![count.to_string(), folder.clone()])
                     }
@@ -84,7 +91,8 @@ impl Curva {
                     let file = std::env::temp_dir()
                         .join(format!("curva-print-{}.pdf", std::process::id()));
                     let shown = file.display().to_string();
-                    match write(&pages, &file, &shown).and_then(|_| send_to_printer(&shown)) {
+                    match write(&pages, &file, &shown, &info).and_then(|_| send_to_printer(&shown))
+                    {
                         Ok(()) => {
                             Message::with("done.print_printer", vec![pages.len().to_string()])
                         }
@@ -106,6 +114,7 @@ fn write_each_sheet(
     names: &[String],
     pages: &[curva_document::drawing::Page],
     folder: &str,
+    info: &curva_document::formats::PageInfo,
 ) -> Result<usize, String> {
     let folder = std::path::Path::new(folder);
     let mut used: Vec<String> = Vec::new();
@@ -113,7 +122,7 @@ fn write_each_sheet(
         let name = unused_name(name, &used);
         let file = folder.join(format!("{name}.pdf"));
         let shown = file.display().to_string();
-        write(std::slice::from_ref(page), &file, &shown)?;
+        write(std::slice::from_ref(page), &file, &shown, info)?;
         used.push(name);
     }
     Ok(used.len())

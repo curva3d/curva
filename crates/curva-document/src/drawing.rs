@@ -33,6 +33,19 @@ pub enum Mark {
         /// The object it was drawn from, as for a line.
         source: Option<u64>,
     },
+    /// Text, invisible over the outlines it is drawn with, so that a reader can search and copy it.
+    Text {
+        /// One line of the text.
+        content: String,
+        /// Where the line starts, in page millimetres.
+        origin: [f64; 2],
+        /// The direction its letters run, a unit vector in page millimetres.
+        direction: [f64; 2],
+        /// The height of its capitals, in page millimetres.
+        letters: f64,
+        /// The object it came from, if any.
+        source: Option<u64>,
+    },
 }
 
 /// A sheet of paper and what is on it.

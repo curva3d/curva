@@ -184,6 +184,37 @@ fn marks_of(
     }
 }
 
+/// A text annotation's lines as invisible text where its outlines are, so a reader can search and
+/// copy them. Each line starts a line and a half of letters below the one before.
+fn text_marks(
+    text: &curva_document::annotation::Text,
+    placing: &Placing<'_>,
+    source: Option<u64>,
+    marks: &mut Vec<Mark>,
+) {
+    for (line, content) in text.content.lines().enumerate() {
+        #[allow(clippy::cast_precision_loss)]
+        let down = 1.5 * text.height * line as f64;
+        let origin: Point = std::array::from_fn(|i| text.origin[i] - text.y[i] * down);
+        let ahead: Point = std::array::from_fn(|i| origin[i] + text.x[i]);
+        let (Some(at), Some(on)) = ((placing.project)(origin), (placing.project)(ahead)) else {
+            continue;
+        };
+        let (dx, dy) = (on[0] - at[0], on[1] - at[1]);
+        let length = dx.hypot(dy);
+        if length <= 1e-12 || content.trim().is_empty() {
+            continue;
+        }
+        marks.push(Mark::Text {
+            content: content.to_owned(),
+            origin: at,
+            direction: [dx / length, dy / length],
+            letters: text.height * length,
+            source,
+        });
+    }
+}
+
 /// The marks an annotation prints as through `placing`: its lines in the style's colour, width and
 /// dashes, and its letters and arrowheads filled. `source` is the object it came from, if any.
 fn annotation_marks(
@@ -199,6 +230,9 @@ fn annotation_marks(
     let shown = crate::shown_annotation(annotation, state, space, fields);
     let drawing = curva_document::shape::annotation_drawing(&shown, state, space);
     let drawing = crate::page_hatch::with_dots(&shown, state, space, drawing);
+    if let curva_document::annotation::Annotation::Text(text) = &shown {
+        text_marks(text, placing, source, marks);
+    }
     // Letters and arrowheads print filled; their outlines are not drawn again.
     let filled: Vec<&Curve> = drawing.fills.iter().flatten().collect();
     for curve in drawing.lines.iter().filter(|c| !filled.contains(c)) {
@@ -457,6 +491,7 @@ mod tests {
             .filter_map(|m| match m {
                 Mark::Line { points, .. } => Some(points),
                 Mark::Fill { .. } => None,
+                Mark::Text { .. } => None,
             })
             .collect()
     }

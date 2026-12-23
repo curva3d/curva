@@ -158,6 +158,7 @@ pub(crate) fn paint_page(ui: &egui::Ui, page: &Page, rect: egui::Rect) {
                 }
                 painter.add(egui::Shape::line(shown, stroke));
             }
+            Mark::Text { .. } => {}
             Mark::Fill {
                 contours,
                 colour: c,
