@@ -451,6 +451,37 @@ impl Document {
         }
     }
 
+    /// Sets the size of the detail framed by `frame` on the sheet to `width` by `height`, keeping its low corner. Its
+    /// scale stays, so the model it shows grows or shrinks with the frame. False when `frame` frames no detail, or the
+    /// size is not positive.
+    pub fn resize_detail(&mut self, frame: u64, width: f64, height: f64) -> bool {
+        if !(width > 0.0 && height > 0.0) {
+            return false;
+        }
+        let Some((layout, _)) = self.detail_of(frame) else {
+            return false;
+        };
+        let Some((_, [low, _])) = self
+            .details_on(layout)
+            .into_iter()
+            .find(|(detail, _)| detail.frame == frame)
+        else {
+            return false;
+        };
+        let high = [low[0] + width, low[1] + height];
+        let corners = vec![
+            [low[0], low[1], 0.0],
+            [high[0], low[1], 0.0],
+            [high[0], high[1], 0.0],
+            [low[0], high[1], 0.0],
+        ];
+        let Ok(rectangle) = curva_kernel::Curve::polyline(corners, true) else {
+            return false;
+        };
+        self.replace(frame, rectangle);
+        true
+    }
+
     /// Where new objects go and what can be picked: `None` for the model, or a layout's id.
     #[must_use]
     pub fn space(&self) -> Option<u64> {
