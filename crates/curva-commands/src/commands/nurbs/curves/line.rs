@@ -188,7 +188,7 @@ fn normal_plane(origin: Point, tangent: Point, p: Point) -> Point {
 /// `Extension`'s steps: the pick on the curve near the end, then the end point or a typed length.
 fn extension_steps(cx: &Context<'_>) -> Vec<StepDef> {
     let mut steps = vec![StepDef::pick("prompt.line.extension_curve").offering(&[])];
-    if cx.values.len() >= 1 {
+    if !cx.values.is_empty() {
         steps.push(StepDef::point_or_number("prompt.line.extension_end").offering(&[]));
     }
     steps

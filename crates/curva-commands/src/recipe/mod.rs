@@ -479,4 +479,49 @@ pub trait Recipe: Default + 'static {
     /// # Errors
     /// A message saying why nothing can be made from these answers.
     fn make(&self, cx: &Context<'_>) -> Result<Made, Message>;
+
+    /// The same work as [`Recipe::make`], for a slow recipe to run on its own thread against a
+    /// copy of the model (see [`Background`]). The copy is checked against the model when the
+    /// result comes back: a result is only put in if the model has not changed since. `None`, the
+    /// default, keeps the work on the main thread.
+    fn background(&self, _cx: &Context<'_>) -> Option<Background> {
+        None
+    }
+}
+
+/// Work a recipe's `make` for a copy of the model, on its own thread. It gets the context built
+/// from the copy, with the answers, and must not depend on anything else. It gets a check for
+/// whether the work was stopped (Escape), to end early between its steps; a stopped result is
+/// dropped anyway, so it may simply finish.
+pub type Background =
+    Box<dyn FnOnce(&Context<'_>, &dyn Fn() -> bool) -> Result<Made, Message> + Send>;
+
+/// The context a recipe makes from, for the answers and the run's settings.
+#[allow(clippy::too_many_arguments)]
+fn context_of<'a, R: Recipe>(
+    doc: &'a Document,
+    values: &'a [Value],
+    settings: &'a [Settings],
+    mode: Option<&'static str>,
+    plane: Option<[Point; 2]>,
+    cursor: Option<Point>,
+    set_aside: &'a [u64],
+    flipped: &'a [&'static str],
+) -> Context<'a> {
+    Context {
+        doc,
+        values,
+        settings,
+        mode,
+        command: R::NAME,
+        options: R::OPTIONS,
+        plane,
+        held: None,
+        previewing: false,
+        answered: values.len(),
+        cursor,
+        set_aside,
+        flipped,
+        default_number: R::default_number,
+    }
 }
