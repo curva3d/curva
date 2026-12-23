@@ -8,9 +8,11 @@ mod svg;
 pub use svg::write_svg;
 
 use curva_document::drawing::{Colour, Mark, POINTS_PER_MM, Page, pdf_point};
+use curva_document::formats::PageInfo;
 use krilla::Document;
 use krilla::color::rgb;
 use krilla::geom::{Path, PathBuilder};
+use krilla::interchange::metadata::Metadata;
 use krilla::num::NormalizedF32;
 use krilla::page::PageSettings;
 use krilla::paint::{Fill, FillRule, LineCap, LineJoin, Stroke, StrokeDash};
@@ -51,16 +53,38 @@ fn path(contours: &[(&[[f64; 2]], bool)], height: f64) -> Option<Path> {
     builder.finish()
 }
 
-/// The PDF of the pages, in order.
+/// The PDF's properties: its title, author and subject, as far as they are set.
+fn metadata(info: &PageInfo) -> Metadata {
+    Metadata::new()
+        .title(info.title.clone())
+        .authors(if info.author.is_empty() {
+            Vec::new()
+        } else {
+            vec![info.author.clone()]
+        })
+        .description(info.subject.clone())
+}
+
+/// The PDF of the pages, in order, with no properties set.
 ///
 /// # Errors
 ///
 /// When there are no pages, a page has no size, or the PDF cannot be written.
 pub fn write_pdf(pages: &[Page]) -> Result<Vec<u8>, String> {
+    write_pdf_with(pages, &PageInfo::default())
+}
+
+/// The PDF of the pages, in order, with the title, author and subject of `info`.
+///
+/// # Errors
+///
+/// When there are no pages, a page has no size, or the PDF cannot be written.
+pub fn write_pdf_with(pages: &[Page], info: &PageInfo) -> Result<Vec<u8>, String> {
     if pages.is_empty() {
         return Err("nothing to print".to_owned());
     }
     let mut document = Document::new();
+    document.set_metadata(metadata(info));
     for page in pages {
         let [width, height] = page.size;
         let settings = PageSettings::from_wh(
@@ -188,6 +212,19 @@ mod tests {
             write_pdf(&[with_sources(a4())]).unwrap()
         );
         assert_eq!(svg::write_svg(&a4()), svg::write_svg(&with_sources(a4())));
+    }
+
+    #[test]
+    fn the_title_author_and_subject_are_set_in_the_pdf() {
+        let info = PageInfo {
+            title: "Harbour Plan".to_owned(),
+            author: "Ana".to_owned(),
+            subject: "Set A".to_owned(),
+        };
+        let plain = write_pdf(&[a4()]).unwrap();
+        let titled = write_pdf_with(&[a4()], &info).unwrap();
+        assert_ne!(plain, titled, "the properties were not written");
+        assert!(String::from_utf8_lossy(&titled).contains("/Title"));
     }
 
     #[test]
