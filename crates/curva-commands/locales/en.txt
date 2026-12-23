@@ -2166,3 +2166,5 @@ done.openingfromcurves = {0} opening(s) made; {1} curve(s) skipped: {2}
 ui.opening.size = Size
 ui.opening.size.other = Other
 ui.opening.size.save = Keep this size as a named size
+ui.opening.position = Position
+ui.opening.area = Area

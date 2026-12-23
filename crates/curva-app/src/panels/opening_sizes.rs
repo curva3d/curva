@@ -34,6 +34,8 @@ impl Curva {
         let label = say("ui.opening.size").to_string();
         let other = say("ui.opening.size.other").to_string();
         let save = say("ui.opening.size.save").to_string();
+        let position = say("ui.opening.position").to_string();
+        let area_label = say("ui.opening.area").to_string();
         let shown = matched.map_or_else(|| other.clone(), |i| list[i].name.clone());
         let mut chosen = matched;
         ui.horizontal(|ui| {
@@ -44,6 +46,10 @@ impl Curva {
                 }
                 ui_kit::pick(ui, &mut chosen, None, other.as_str());
             });
+        });
+        ui.horizontal(|ui| {
+            ui.label(area_label);
+            ui.label(format!("{:.2} m²", width * height));
         });
         if let Some(i) = chosen.filter(|i| Some(*i) != matched) {
             let picked = list[i].clone();
