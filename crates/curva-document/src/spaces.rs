@@ -168,7 +168,18 @@ impl Document {
                         .get(FIELDS_KEY)
                         .map_or(schedule::default_fields(name), String::as_str);
                     let sort = object.user_text.get(SORT_KEY).map_or("", String::as_str);
-                    let words = schedule::words(self, &kinds, name, list, heading, sort);
+                    let view = schedule::View {
+                        level: object
+                            .user_text
+                            .get(schedule::LEVEL_FILTER_KEY)
+                            .map_or("", String::as_str),
+                        group: object
+                            .user_text
+                            .get(schedule::GROUP_KEY)
+                            .map_or("", String::as_str),
+                        sort,
+                    };
+                    let words = schedule::words(self, &kinds, name, list, heading, &view);
                     let aligns: Vec<TextAlign> = schedule::chosen(name, list)
                         .iter()
                         .map(|field| field.align)

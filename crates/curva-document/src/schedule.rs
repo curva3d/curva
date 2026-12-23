@@ -340,47 +340,108 @@ fn opening_cell(
     }
 }
 
+/// The user text keys a table keeps its view under: the level it lists, and how it groups its rows.
+pub const LEVEL_FILTER_KEY: &str = ".curva.va.table.level";
+/// See [`LEVEL_FILTER_KEY`].
+pub const GROUP_KEY: &str = ".curva.va.table.group";
+
+/// What a schedule shows of its rows: the level it lists (`""` for the whole model), how its rows
+/// are grouped (`style`, `level`, or `""` for none), and the column they are sorted by (`""`).
+#[derive(Clone, Copy, Debug, Default)]
+pub struct View<'a> {
+    /// The level listed, by name; empty for every level.
+    pub level: &'a str,
+    /// How the rows are grouped: `style`, `level`, or empty for none.
+    pub group: &'a str,
+    /// The column the rows are sorted by, within their groups; empty for none.
+    pub sort: &'a str,
+}
+
+/// One object's row before its cells are joined: its name, its level and style, and its cells.
+struct Entry {
+    name: String,
+    level: String,
+    style: String,
+    cells: Vec<String>,
+}
+
+/// A row once its objects are joined: its group's label, and its cells.
+pub type Row = (String, Vec<String>);
+
 /// The objects that one schedule row stands for: the first object's cells, every object's tag,
-/// and how many objects it is.
+/// its group's label, and how many objects it is.
 struct Group {
+    label: String,
     cells: Vec<String>,
     tags: Vec<String>,
     count: usize,
 }
 
-/// The rows of a schedule from its entries: each an object's name and its cell for every column in
-/// `fields`. Entries that are the same in every column except Tag and Count become one row, its tags
-/// listed `D1, D2` and its count how many there are. Rows are ordered by level when a Level column
-/// is shown, and otherwise as the model holds them.
-fn joined(fields: &[&Field], entries: Vec<(String, Vec<String>)>) -> Vec<Vec<String>> {
+/// The name of a level, or nothing when there is none.
+fn level_name(doc: &Document, level: Option<u64>) -> String {
+    level
+        .and_then(|id| doc.state().levels.get(id))
+        .map_or_else(String::new, |found| found.name.clone())
+}
+
+/// The style an object's values name, or nothing when it has none.
+fn style_of(values: &Map<String, Value>) -> String {
+    values
+        .get("style")
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+        .to_owned()
+}
+
+/// The label of the group an entry falls in, by how the rows are grouped.
+fn group_label(group: &str, entry: &Entry) -> String {
+    match group {
+        "style" => entry.style.clone(),
+        "level" => entry.level.clone(),
+        _ => String::new(),
+    }
+}
+
+/// The rows of a schedule from its entries. Entries on the view's level that are the same in every
+/// shown column except Tag and Count, and in their group, become one row: its tags listed `D1, D2`
+/// and its count how many there are. Rows are in their group's order, then by level when a Level
+/// column is shown.
+fn joined(fields: &[&Field], entries: Vec<Entry>, view: &View<'_>) -> Vec<Row> {
     let mut groups: Vec<Group> = Vec::new();
     let mut index: HashMap<Vec<String>, usize> = HashMap::new();
-    for (name, cells) in entries {
-        let key: Vec<String> = fields
-            .iter()
-            .zip(&cells)
-            .filter(|(field, _)| field.key != "tag" && field.key != "count")
-            .map(|(_, cell)| cell.clone())
-            .collect();
+    for entry in entries {
+        if !view.level.is_empty() && entry.level != view.level {
+            continue;
+        }
+        let label = group_label(view.group, &entry);
+        let mut key = vec![label.clone()];
+        key.extend(
+            fields
+                .iter()
+                .zip(&entry.cells)
+                .filter(|(field, _)| field.key != "tag" && field.key != "count")
+                .map(|(_, cell)| cell.clone()),
+        );
         match index.get(&key) {
             Some(&at) => {
-                groups[at].tags.push(name);
+                groups[at].tags.push(entry.name);
                 groups[at].count += 1;
             }
             None => {
                 index.insert(key, groups.len());
                 groups.push(Group {
-                    cells,
-                    tags: vec![name],
+                    label,
+                    cells: entry.cells,
+                    tags: vec![entry.name],
                     count: 1,
                 });
             }
         }
     }
-    let mut rows: Vec<Vec<String>> = groups
+    let mut rows: Vec<Row> = groups
         .into_iter()
         .map(|group| {
-            fields
+            let cells = fields
                 .iter()
                 .zip(group.cells)
                 .map(|(field, cell)| match field.key {
@@ -394,18 +455,26 @@ fn joined(fields: &[&Field], entries: Vec<(String, Vec<String>)>) -> Vec<Vec<Str
                     "count" => group.count.to_string(),
                     _ => cell,
                 })
-                .collect()
+                .collect();
+            (group.label, cells)
         })
         .collect();
-    if let Some(at) = fields.iter().position(|field| field.key == "level") {
-        rows.sort_by(|a, b| a[at].cmp(&b[at]));
-    }
+    let level_at = fields.iter().position(|field| field.key == "level");
+    rows.sort_by(|a, b| {
+        a.0.cmp(&b.0)
+            .then_with(|| level_at.map_or(Ordering::Equal, |at| a.1[at].cmp(&b.1[at])))
+    });
     rows
 }
 
 /// The rows of a door or window schedule: one entry per object of its types.
 #[must_use]
-pub fn opening_rows(doc: &Document, types: &[String], fields: &[&Field]) -> Vec<Vec<String>> {
+pub fn opening_rows(
+    doc: &Document,
+    types: &[String],
+    fields: &[&Field],
+    view: &View<'_>,
+) -> Vec<Row> {
     let entries = doc
         .state()
         .objects
@@ -417,12 +486,17 @@ pub fn opening_rows(doc: &Document, types: &[String], fields: &[&Field]) -> Vec<
                     .iter()
                     .map(|field| opening_cell(doc, &object.name, &opo.values, level, field.key))
                     .collect();
-                Some((object.name.clone(), cells))
+                Some(Entry {
+                    name: object.name.clone(),
+                    level: level_name(doc, level),
+                    style: style_of(&opo.values),
+                    cells,
+                })
             }
             _ => None,
         })
         .collect();
-    joined(fields, entries)
+    joined(fields, entries, view)
 }
 
 /// What a space's label keeps, as the cells of its row need it.
@@ -452,7 +526,7 @@ fn space_cell(space: &Space<'_>, per_unit: f64, key: &str) -> String {
 
 /// The rows of a space schedule: one entry per space, with its name, level, area and height.
 #[must_use]
-pub fn space_rows(doc: &Document, fields: &[&Field]) -> Vec<Vec<String>> {
+pub fn space_rows(doc: &Document, fields: &[&Field], view: &View<'_>) -> Vec<Row> {
     let per_unit = doc.state().unit.millimetres();
     let entries = doc
         .state()
@@ -481,10 +555,15 @@ pub fn space_rows(doc: &Document, fields: &[&Field]) -> Vec<Vec<String>> {
                 .iter()
                 .map(|field| space_cell(&space, per_unit, field.key))
                 .collect();
-            Some((String::new(), cells))
+            Some(Entry {
+                name: String::new(),
+                level: space.level.to_owned(),
+                style: String::new(),
+                cells,
+            })
         })
         .collect();
-    joined(fields, entries)
+    joined(fields, entries, view)
 }
 
 /// The user text key a schedule keeps the column its rows are sorted by under, `""` for none.
@@ -507,7 +586,8 @@ pub fn sort_rows(rows: &mut [Vec<String>], fields: &[&Field], sort: &str) {
     }
 }
 
-/// The text of a schedule: its heading when `heading` is set, then one line for each row.
+/// The text of a schedule: its heading when `heading` is set, then its rows, with a line above each
+/// group's rows when the view groups them.
 #[must_use]
 pub fn words(
     doc: &Document,
@@ -515,7 +595,7 @@ pub fn words(
     schedule: &str,
     list: &str,
     heading: bool,
-    sort: &str,
+    view: &View<'_>,
 ) -> String {
     let fields = chosen(schedule, list);
     let mut lines = Vec::new();
@@ -530,14 +610,34 @@ pub fn words(
     }
     let types = types_of(kinds);
     let mut rows = match schedule {
-        "spaces" => space_rows(doc, &fields),
-        "walls" => wall_rows(doc, &types, &fields),
-        "columns" | "beams" => member_rows(doc, &types, &fields),
-        "slabs" | "roofs" => slab_rows(doc, &types, &fields),
-        _ => opening_rows(doc, &types, &fields),
+        "spaces" => space_rows(doc, &fields, view),
+        "walls" => wall_rows(doc, &types, &fields, view),
+        "columns" | "beams" => member_rows(doc, &types, &fields, view),
+        "slabs" | "roofs" => slab_rows(doc, &types, &fields, view),
+        _ => opening_rows(doc, &types, &fields, view),
     };
-    sort_rows(&mut rows, &fields, sort);
-    lines.extend(rows.iter().map(|cells| cells.join("\t")));
+    if let Some(at) = fields.iter().position(|field| field.key == view.sort) {
+        rows.sort_by(|a, b| {
+            a.0.cmp(&b.0)
+                .then_with(|| compare_cells(&a.1[at], &b.1[at]))
+        });
+    }
+    let mut last: Option<String> = None;
+    for (label, cells) in &rows {
+        if !view.group.is_empty() && last.as_deref() != Some(label.as_str()) {
+            let shown = if label.is_empty() {
+                "None"
+            } else {
+                label.as_str()
+            };
+            lines.push(format!(
+                "{shown}{}",
+                "\t".repeat(fields.len().saturating_sub(1))
+            ));
+            last = Some(label.clone());
+        }
+        lines.push(cells.join("\t"));
+    }
     lines.join("\n")
 }
 
@@ -660,7 +760,7 @@ fn wall_cell(doc: &Document, wall: u64, opo: &OpoObject, per_unit: f64, key: &st
 
 /// The rows of a wall schedule: one entry per wall of its types.
 #[must_use]
-pub fn wall_rows(doc: &Document, types: &[String], fields: &[&Field]) -> Vec<Vec<String>> {
+pub fn wall_rows(doc: &Document, types: &[String], fields: &[&Field], view: &View<'_>) -> Vec<Row> {
     let per_unit = doc.state().unit.millimetres();
     let entries = doc
         .state()
@@ -672,12 +772,17 @@ pub fn wall_rows(doc: &Document, types: &[String], fields: &[&Field]) -> Vec<Vec
                     .iter()
                     .map(|field| wall_cell(doc, object.id, opo, per_unit, field.key))
                     .collect();
-                Some((String::new(), cells))
+                Some(Entry {
+                    name: String::new(),
+                    level: level_name(doc, opo.level.as_ref().map(|on| on.id)),
+                    style: style_of(&opo.values),
+                    cells,
+                })
             }
             _ => None,
         })
         .collect();
-    joined(fields, entries)
+    joined(fields, entries, view)
 }
 
 /// One cell of a column's or beam's row: its value for a column.
@@ -706,7 +811,12 @@ fn member_cell(doc: &Document, opo: &OpoObject, per_unit: f64, key: &str) -> Str
 
 /// The rows of a column or beam schedule: one entry per member of its types.
 #[must_use]
-pub fn member_rows(doc: &Document, types: &[String], fields: &[&Field]) -> Vec<Vec<String>> {
+pub fn member_rows(
+    doc: &Document,
+    types: &[String],
+    fields: &[&Field],
+    view: &View<'_>,
+) -> Vec<Row> {
     let per_unit = doc.state().unit.millimetres();
     let entries = doc
         .state()
@@ -718,12 +828,17 @@ pub fn member_rows(doc: &Document, types: &[String], fields: &[&Field]) -> Vec<V
                     .iter()
                     .map(|field| member_cell(doc, opo, per_unit, field.key))
                     .collect();
-                Some((String::new(), cells))
+                Some(Entry {
+                    name: String::new(),
+                    level: level_name(doc, opo.level.as_ref().map(|on| on.id)),
+                    style: style_of(&opo.values),
+                    cells,
+                })
             }
             _ => None,
         })
         .collect();
-    joined(fields, entries)
+    joined(fields, entries, view)
 }
 
 /// The area in square metres of a slab's or roof's footprint, from its boundary.
@@ -765,7 +880,7 @@ fn slab_cell(opo: &OpoObject, per_unit: f64, key: &str) -> String {
 
 /// The rows of a slab or roof schedule: one entry per object of its types.
 #[must_use]
-pub fn slab_rows(doc: &Document, types: &[String], fields: &[&Field]) -> Vec<Vec<String>> {
+pub fn slab_rows(doc: &Document, types: &[String], fields: &[&Field], view: &View<'_>) -> Vec<Row> {
     let per_unit = doc.state().unit.millimetres();
     let entries = doc
         .state()
@@ -777,12 +892,17 @@ pub fn slab_rows(doc: &Document, types: &[String], fields: &[&Field]) -> Vec<Vec
                     .iter()
                     .map(|field| slab_cell(opo, per_unit, field.key))
                     .collect();
-                Some((String::new(), cells))
+                Some(Entry {
+                    name: String::new(),
+                    level: level_name(doc, opo.level.as_ref().map(|on| on.id)),
+                    style: style_of(&opo.values),
+                    cells,
+                })
             }
             _ => None,
         })
         .collect();
-    joined(fields, entries)
+    joined(fields, entries, view)
 }
 
 #[cfg(test)]
@@ -823,5 +943,73 @@ mod sort_tests {
         );
         let order: Vec<&str> = rows.iter().map(|row| row[1].as_str()).collect();
         assert_eq!(order, ["b", "a", "c"]);
+    }
+}
+
+#[cfg(test)]
+mod view_tests {
+    use super::{Entry, View, chosen, joined};
+
+    fn entry(level: &str, style: &str) -> Entry {
+        Entry {
+            name: String::new(),
+            level: level.to_owned(),
+            style: style.to_owned(),
+            cells: vec![style.to_owned(), "1".to_owned()],
+        }
+    }
+
+    #[test]
+    fn a_level_filter_lists_only_that_level_and_joins_rows_of_one_style() {
+        let fields = chosen("doors", "style,count");
+        let entries = vec![
+            entry("L1", "S1"),
+            entry("L1", "S1"),
+            entry("L2", "S1"),
+            entry("L1", "S2"),
+        ];
+        let rows = joined(
+            &fields,
+            entries,
+            &View {
+                level: "L1",
+                group: "",
+                sort: "",
+            },
+        );
+        let cells: Vec<Vec<String>> = rows.into_iter().map(|(_, cells)| cells).collect();
+        assert_eq!(
+            cells,
+            vec![
+                vec!["S1".to_owned(), "2".to_owned()],
+                vec!["S2".to_owned(), "1".to_owned()],
+            ]
+        );
+    }
+
+    #[test]
+    fn grouping_by_style_keeps_two_styles_apart_even_when_the_shown_columns_match() {
+        let fields = chosen("doors", "count");
+        let entries = vec![entry("L1", "S1"), entry("L1", "S2"), entry("L1", "S1")];
+        let rows = joined(
+            &fields,
+            entries,
+            &View {
+                level: "",
+                group: "style",
+                sort: "",
+            },
+        );
+        let groups: Vec<(String, String)> = rows
+            .into_iter()
+            .map(|(group, cells)| (group, cells[0].clone()))
+            .collect();
+        assert_eq!(
+            groups,
+            vec![
+                ("S1".to_owned(), "2".to_owned()),
+                ("S2".to_owned(), "1".to_owned())
+            ]
+        );
     }
 }
