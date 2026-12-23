@@ -65,6 +65,7 @@ pub mod style;
 pub mod tie;
 pub mod units;
 pub use shape::Shape;
+mod detail_titles;
 mod detail_views_on_open;
 mod folder_numbers;
 mod layout_clipboard;

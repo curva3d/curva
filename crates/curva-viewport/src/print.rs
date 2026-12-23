@@ -81,6 +81,10 @@ impl Placing<'_> {
 }
 
 /// The shapes an object prints as: an instance's own shapes, or the object's shape itself.
+/// A detail's title: its letters' height, and the gap between the frame and the title, in millimetres.
+const CAPTION_HEIGHT_MM: f64 = 3.5;
+const CAPTION_GAP_MM: f64 = 2.0;
+
 fn printed_shapes(state: &State, object: &Object) -> Vec<Shape> {
     match object.shape.as_instance() {
         Some(instance) => state
@@ -162,33 +166,67 @@ fn marks_of(
             }
             // Dots are drawn on the screen and do not print yet.
             Shape::Annotation(curva_document::annotation::Annotation::Dot(_)) => {}
-            Shape::Annotation(annotation) => {
-                let shown = crate::shown_annotation(annotation, state, object.space, fields);
-                let drawing =
-                    curva_document::shape::annotation_drawing(&shown, state, object.space);
-                let drawing = crate::page_hatch::with_dots(&shown, state, object.space, drawing);
-                // Letters and arrowheads print filled; their outlines are not drawn again.
-                let filled: Vec<&Curve> = drawing.fills.iter().flatten().collect();
-                for curve in drawing.lines.iter().filter(|c| !filled.contains(c)) {
-                    if let Ok(points) = curve.sample() {
-                        line(&points, marks);
-                    }
-                }
-                for group in &drawing.fills {
-                    let contours: Vec<Vec<[f64; 2]>> = group
-                        .iter()
-                        .filter_map(|c| c.sample().ok())
-                        .filter_map(|points| placing.outline(&points))
-                        .collect();
-                    if !contours.is_empty() {
-                        marks.push(Mark::Fill {
-                            contours,
-                            colour,
-                            source: Some(object.id),
-                        });
-                    }
-                }
+            Shape::Annotation(annotation) => annotation_marks(
+                state,
+                object.space,
+                annotation,
+                placing,
+                fields,
+                Style {
+                    colour,
+                    width,
+                    dashes: dashes.clone(),
+                },
+                Some(object.id),
+                marks,
+            ),
+        }
+    }
+}
+
+/// The marks an annotation prints as through `placing`: its lines in the style's colour, width and
+/// dashes, and its letters and arrowheads filled. `source` is the object it came from, if any.
+fn annotation_marks(
+    state: &State,
+    space: Option<u64>,
+    annotation: &curva_document::annotation::Annotation,
+    placing: &Placing<'_>,
+    fields: &FieldContext,
+    style: Style,
+    source: Option<u64>,
+    marks: &mut Vec<Mark>,
+) {
+    let shown = crate::shown_annotation(annotation, state, space, fields);
+    let drawing = curva_document::shape::annotation_drawing(&shown, state, space);
+    let drawing = crate::page_hatch::with_dots(&shown, state, space, drawing);
+    // Letters and arrowheads print filled; their outlines are not drawn again.
+    let filled: Vec<&Curve> = drawing.fills.iter().flatten().collect();
+    for curve in drawing.lines.iter().filter(|c| !filled.contains(c)) {
+        if let Ok(points) = curve.sample() {
+            for run in placing.line(&points) {
+                marks.push(Mark::Line {
+                    points: run,
+                    closed: false,
+                    colour: style.colour,
+                    width: style.width,
+                    dashes: style.dashes.clone(),
+                    source,
+                });
             }
+        }
+    }
+    for group in &drawing.fills {
+        let contours: Vec<Vec<[f64; 2]>> = group
+            .iter()
+            .filter_map(|c| c.sample().ok())
+            .filter_map(|points| placing.outline(&points))
+            .collect();
+        if !contours.is_empty() {
+            marks.push(Mark::Fill {
+                contours,
+                colour: style.colour,
+                source,
+            });
         }
     }
 }
@@ -268,6 +306,53 @@ pub struct LayoutDrawing {
 }
 
 /// The page a layout prints as, with the materials its plans name that have no hatch: its details'
+/// The title under each detail of `layout`, in the gap below its frame, read from its view and its
+/// sheet as they are now, so it follows them.
+fn captions_of_details(
+    doc: &Document,
+    layout: u64,
+    placing: &Placing<'_>,
+    fields: &FieldContext,
+    marks: &mut Vec<Mark>,
+) {
+    let Some(sheet) = doc.layout(layout) else {
+        return;
+    };
+    let to_mm = sheet.unit.millimetres();
+    for (detail, [low, _high]) in doc.details_on(layout) {
+        let title = doc.detail_title(layout, &detail);
+        if title.is_empty() {
+            continue;
+        }
+        let caption =
+            curva_document::annotation::Annotation::Text(curva_document::annotation::Text {
+                content: title,
+                origin: [low[0], low[1] - CAPTION_GAP_MM / to_mm, 0.0],
+                x: [1.0, 0.0, 0.0],
+                y: [0.0, 1.0, 0.0],
+                height: CAPTION_HEIGHT_MM / to_mm,
+                font: None,
+                align: curva_document::annotation::TextAlign::Left,
+                style: 0,
+            });
+        let style = Style {
+            colour: [0.0; 3],
+            width: 0.0,
+            dashes: Vec::new(),
+        };
+        annotation_marks(
+            doc.state(),
+            Some(layout),
+            &caption,
+            placing,
+            fields,
+            style,
+            None,
+            marks,
+        );
+    }
+}
+
 /// views of the model, then its own objects over them; `None` when there is no such layout.
 #[must_use]
 pub fn layout_drawing(
@@ -337,6 +422,7 @@ pub fn layout_drawing(
             );
         }
     }
+    captions_of_details(doc, layout, &placing, fields, &mut marks);
     unhatched.sort();
     unhatched.dedup();
     Some(LayoutDrawing {
@@ -397,6 +483,55 @@ mod tests {
             panic!();
         };
         assert_eq!(*colour, [0.0; 3]);
+    }
+
+    #[test]
+    fn a_detail_prints_its_title_under_its_frame() {
+        let mut doc = Document::default();
+        let paper = curva_document::layouts::paper_size("A4").unwrap();
+        let sheet = doc.add_layout("Plan".to_owned(), paper, true);
+        doc.set_space(Some(sheet));
+        let frame = doc.add(
+            Curve::polyline(
+                vec![
+                    [50.0, 50.0, 0.0],
+                    [150.0, 50.0, 0.0],
+                    [150.0, 150.0, 0.0],
+                    [50.0, 150.0, 0.0],
+                ],
+                true,
+            )
+            .unwrap(),
+        );
+        doc.add_detail(
+            sheet,
+            curva_document::layouts::Detail {
+                frame,
+                projection: "Top".to_owned(),
+                target: [0.0; 3],
+                distance: 1.0,
+                scale: Some(0.01),
+                display: "Wireframe".to_owned(),
+                locked: false,
+                hidden_layers: Vec::new(),
+                look: None,
+            },
+        );
+        let page =
+            layout_page(&doc, sheet, &FieldContext::default(), PrintColour::Display).unwrap();
+        // The title (1:100) is printed in the gap under the frame's bottom edge at 50 mm, and
+        // nothing else is printed below it.
+        let below = |points: &[[f64; 2]]| !points.is_empty() && points.iter().all(|p| p[1] < 50.0);
+        let under = page
+            .marks
+            .iter()
+            .filter(|mark| match mark {
+                Mark::Fill { contours, .. } => contours.iter().all(|c| below(c)),
+                Mark::Line { points, .. } => below(points),
+                _ => false,
+            })
+            .count();
+        assert!(under > 0, "the title is printed under the frame");
     }
 
     #[test]
