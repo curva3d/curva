@@ -344,3 +344,30 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod straight_loft_tests {
+    use super::*;
+    use crate::Point;
+
+    /// A closed square of side `side` (metres) in the plane at height `z`, centred on the axis.
+    fn square(side: f64, z: f64) -> Curve {
+        let h = side / 2.0;
+        let pts: Vec<Point> = vec![[-h, -h, z], [h, -h, z], [h, h, z], [-h, h, z]];
+        Curve::polyline(pts, true).expect("a square")
+    }
+
+    #[test]
+    fn a_straight_loft_of_three_squares_is_two_frustums() {
+        // Frustums from 1 m² to 4 m² and back to 1 m², each 1 m high: (h/3)(A1 + A2 + √(A1·A2)) =
+        // (1/3)(1 + 4 + 2) = 7/3 each, so 14/3 m³ in all. A smooth loft through the same three
+        // sections would give more.
+        let curves = [square(1.0, 0.0), square(2.0, 1.0), square(1.0, 2.0)];
+        let body = Body::lofted_straight(&curves, true).expect("a loft");
+        let volume = body.volume().expect("a volume");
+        assert!(
+            (volume - 14.0 / 3.0).abs() < 1e-4,
+            "the straight loft has {volume} m³, not 14/3"
+        );
+    }
+}

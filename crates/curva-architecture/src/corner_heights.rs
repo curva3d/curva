@@ -218,10 +218,10 @@ impl Build<'_, '_> {
             .iter()
             .filter_map(|d| {
                 let k = beside.iter().position(|&j| j == d.wall)?;
-                Some(Placement {
-                    object: d.object,
-                    wall: k,
-                    at: if k == 0 {
+                Some(Placement::new(
+                    d.object,
+                    k,
+                    if k == 0 {
                         d.at + before_start / mm
                     } else {
                         d.at

@@ -3,6 +3,7 @@
 //! for hinge and swing by Curva until OPO does (spec decision 4, opo-format/opo#48).
 
 use crate::convert::{self, MM, Report};
+use crate::library_versions;
 use crate::walls::{Built, WallError, built_in, failed, fingerprint};
 use crate::windows::{self, Kind, WINDOW_TYPE, window_type};
 use curva_document::plan::PlanRole;
@@ -27,7 +28,7 @@ pub fn door_type_file() -> &'static [u8] {
 /// Whether objects of this type stand in a wall's opening.
 #[must_use]
 pub fn is_opening(opo_type: &str) -> bool {
-    opo_type == DOOR_TYPE || opo_type == WINDOW_TYPE
+    crate::kinds::is_opening_type(opo_type)
 }
 
 /// The built-in door type, loaded once.
@@ -36,8 +37,19 @@ pub(crate) fn door_type() -> Result<&'static (Library, Object), WallError> {
     crate::walls::cached(&DOOR, || built_in(DOOR_TYPE, DOOR_OBJECT))
 }
 
+/// The door object of the newest library version, built beside the bundled one.
+const DOOR_OBJECT_CURRENT: &[u8] = include_bytes!("../assets/door-single-swing-0.11.1/object.ifcx");
+
+/// The newest door type, loaded once. Objects built with the newest version use it.
+pub(crate) fn door_type_current() -> Result<&'static (Library, Object), WallError> {
+    static DOOR_CURRENT: OnceLock<(Library, Object)> = OnceLock::new();
+    crate::walls::cached(&DOOR_CURRENT, || {
+        built_in("door-single-swing-0.11.1", DOOR_OBJECT_CURRENT)
+    })
+}
+
 /// A door in one of the walls.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct DoorPlacement {
     /// Which wall: the straight pieces of all runs counted in order, from 0.
     pub wall: usize,
@@ -52,8 +64,11 @@ pub struct DoorPlacement {
     pub size: DoorSize,
 }
 
-/// A door's or window's nominal size in millimetres, each the type's when `None`.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+/// A door's or window's size in millimetres, each the type's when `None`, and what else its object
+/// keeps: every value besides its size (`choices`, as stored, so any input an object declares goes
+/// through to the engine), and the library version it was built with (`version`, `None` for an
+/// object saved before versions).
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct DoorSize {
     /// Nominal width.
     pub width: Option<f64>,
@@ -61,10 +76,36 @@ pub struct DoorSize {
     pub height: Option<f64>,
     /// A door, or a window and what else is set for it.
     pub kind: Kind,
+    /// The values other than the size and the version, as stored.
+    pub choices: Map<String, serde_json::Value>,
+    /// The library version the object was built with, when it says so.
+    pub version: Option<String>,
+    /// The object type the size is of, when it is known: a door or window kind. `None` for a
+    /// size read from values alone, which is the single swing door or casement window.
+    pub opo_type: Option<String>,
 }
 
 /// The names the door type gives its nominal width and height (metres).
 const NOMINAL: [&str; 2] = ["nominal_width", "nominal_height"];
+
+/// The values an object keeps besides its nominal size and its version.
+pub(crate) fn kept(values: &Map<String, serde_json::Value>) -> Map<String, serde_json::Value> {
+    values
+        .iter()
+        .filter(|(name, _)| {
+            !NOMINAL.contains(&name.as_str()) && name.as_str() != library_versions::VERSION_KEY
+        })
+        .map(|(name, value)| (name.clone(), value.clone()))
+        .collect()
+}
+
+/// The library version an object's values say it was built with.
+pub(crate) fn version_of(values: &Map<String, serde_json::Value>) -> Option<String> {
+    values
+        .get(library_versions::VERSION_KEY)
+        .and_then(serde_json::Value::as_str)
+        .map(str::to_owned)
+}
 
 impl DoorSize {
     /// The size a door object's values give (metres), the type's for any it lacks.
@@ -80,30 +121,45 @@ impl DoorSize {
             width: get(NOMINAL[0]),
             height: get(NOMINAL[1]),
             kind: Kind::Door,
+            choices: kept(values),
+            version: version_of(values),
+            opo_type: None,
         }
     }
 
-    /// The size the values of an object of type `opo_type` give: a door's or a window's.
+    /// The size the values of an object of type `opo_type` give: a door's or a window's, of that
+    /// type.
     #[must_use]
     pub fn of(opo_type: &str, values: &Map<String, serde_json::Value>) -> Self {
-        if opo_type == WINDOW_TYPE {
+        let mut size = if crate::kinds::is_window_type(opo_type) || opo_type == WINDOW_TYPE {
             windows::size_from_values(values)
         } else {
             Self::from_values(values)
-        }
+        };
+        size.opo_type = Some(opo_type.to_owned());
+        size
     }
 
     /// The values a door object keeps for this size (metres): only those given.
     #[must_use]
     pub fn values(&self) -> Map<String, serde_json::Value> {
-        if let Kind::Window(window) = self.kind {
-            return window.values(self.width, self.height);
-        }
-        let mut values = Map::new();
-        for (name, mm) in NOMINAL.iter().zip([self.width, self.height]) {
-            if let Some(mm) = mm {
-                values.insert((*name).to_owned(), serde_json::json!(mm / MM));
+        let mut values = if let Kind::Window(window) = self.kind {
+            window.values(self.width, self.height)
+        } else {
+            let mut values = Map::new();
+            for (name, mm) in NOMINAL.iter().zip([self.width, self.height]) {
+                if let Some(mm) = mm {
+                    values.insert((*name).to_owned(), serde_json::json!(mm / MM));
+                }
             }
+            values
+        };
+        values.extend(self.choices.iter().map(|(n, v)| (n.clone(), v.clone())));
+        if let Some(version) = &self.version {
+            values.insert(
+                library_versions::VERSION_KEY.to_owned(),
+                serde_json::json!(version),
+            );
         }
         values
     }
@@ -131,6 +187,7 @@ pub(crate) fn body_points(b: &OpoBody, out: &mut Vec<[f64; 3]>) {
             body_points(from, out);
             minus.iter().for_each(|p| body_points(p, out));
         }
+        _ => {}
     }
 }
 
@@ -191,13 +248,27 @@ pub(crate) fn evaluate(
         let along = [(b[0] - a[0]) / length, (b[1] - a[1]) / length];
         let at = door.at / MM;
         let centre = [a[0] + along[0] * at, a[1] + along[1] * at];
-        let (library, object) = match door.size.kind {
-            Kind::Door => door_type()?,
-            Kind::Window(_) => window_type()?,
-        };
         let host = walls[wall].provides().map_err(failed)?;
+        let opo_type: &str = match (&door.size.opo_type, door.size.kind) {
+            (Some(known), _) => known,
+            (None, Kind::Door) => DOOR_TYPE,
+            (None, Kind::Window(_)) => WINDOW_TYPE,
+        };
+        let mut values = door.values();
+        library_versions::keep_old_meaning(opo_type, &mut values);
+        // An object built with the newest library version uses that version's object; any other
+        // (saved before versions) keeps the object it was drawn with. A door or window kind has
+        // its own built object, which is always its newest.
+        let current = door.size.version.as_deref() == Some(library_versions::CURRENT);
+        let (library, object) = match (opo_type, current) {
+            (DOOR_TYPE, true) => door_type_current()?,
+            (DOOR_TYPE, false) => door_type()?,
+            (WINDOW_TYPE, true) => windows::window_type_current()?,
+            (WINDOW_TYPE, false) => window_type()?,
+            (kind, _) => crate::kinds::kind_object(kind)?,
+        };
         let d = object
-            .evaluate(library, &door.values(), &Map::new(), Some(&host))
+            .evaluate(library, &values, &Map::new(), Some(&host))
             .map_err(failed)?;
         // The door's own middle across its width, from its opening.
         let mut local = Vec::new();
@@ -526,6 +597,17 @@ fn in_frame(
             from: Box::new(in_frame(from, point, vector)),
             minus: minus.iter().map(|p| in_frame(p, point, vector)).collect(),
         },
+        OpoBody::Loft { sections } => OpoBody::Loft {
+            sections: sections
+                .iter()
+                .map(|s| s.iter().map(|p| point(*p)).collect())
+                .collect(),
+        },
+        OpoBody::Face { outer, holes } => OpoBody::Face {
+            outer: outer.mapped(point),
+            holes: holes.iter().map(|h| h.mapped(point)).collect(),
+        },
+        _ => b.clone(),
     }
 }
 

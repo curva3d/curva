@@ -4399,6 +4399,7 @@ name = "opo-feel"
 version = "0.2.0"
 source = "git+https://github.com/opo-format/opo-rs?rev=8ce8f24#8ce8f245ccbd98a837c04644df033799ddf37f6c"
 dependencies = [
+ "geo",
  "serde_json",
 ]
 
