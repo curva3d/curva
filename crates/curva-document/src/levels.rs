@@ -35,6 +35,19 @@ pub struct Level {
     /// that is shown (the default) draws as before.
     #[serde(default, skip_serializing_if = "is_false")]
     pub hidden: bool,
+    /// Whether it is locked: its objects are not picked or edited. Absent means unlocked.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub locked: bool,
+}
+
+/// A saved level state: which levels are hidden and locked, by id, as they stood when it was saved.
+/// Restoring it touches only those levels, so a level added since keeps its own state.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct LevelState {
+    /// The state's name; no two states share one.
+    pub name: String,
+    /// Each level the state covers: its id, whether it was hidden, and whether it was locked.
+    pub levels: Vec<(u64, bool, bool)>,
 }
 
 /// Whether a flag is off, for `skip_serializing_if`: a default flag is left out of the file.
@@ -70,6 +83,9 @@ pub struct Levels {
     /// The id the next building receives.
     #[serde(default, skip_serializing_if = "is_zero")]
     next_building: u64,
+    /// The saved level states, oldest first.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    states: Vec<LevelState>,
 }
 
 fn is_zero(n: &u64) -> bool {
@@ -95,7 +111,10 @@ impl Levels {
     /// Whether the model has never had a level, so that files can leave all this out.
     #[must_use]
     pub fn is_unused(&self) -> bool {
-        self.list.is_empty() && self.next == 0 && self.buildings.is_empty()
+        self.list.is_empty()
+            && self.next == 0
+            && self.buildings.is_empty()
+            && self.states.is_empty()
     }
 
     /// Whether there is no level.
@@ -215,7 +234,9 @@ impl Document {
             parent: None,
             offset: 0.0,
             building: None,
+            locked: false,
             hidden: false,
+            locked: false,
         });
         levels.current.get_or_insert(id);
         Some(id)
@@ -315,6 +336,74 @@ impl Document {
             }
             None => false,
         }
+    }
+
+    /// Locks or unlocks a level. False when there is no such level.
+    pub fn set_level_locked(&mut self, id: u64, locked: bool) -> bool {
+        match self.state.levels.list.iter_mut().find(|l| l.id == id) {
+            Some(level) => {
+                level.locked = locked;
+                true
+            }
+            None => false,
+        }
+    }
+
+    /// Saves the hidden and locked flags of every level as a named state. False when the name is
+    /// empty or already taken.
+    pub fn save_level_state(&mut self, name: &str) -> bool {
+        let name = name.trim();
+        let levels = &mut self.state.levels;
+        if name.is_empty() || levels.states.iter().any(|s| s.name == name) {
+            return false;
+        }
+        let covered = levels
+            .list
+            .iter()
+            .map(|l| (l.id, l.hidden, l.locked))
+            .collect();
+        levels.states.push(LevelState {
+            name: name.to_owned(),
+            levels: covered,
+        });
+        true
+    }
+
+    /// Restores a saved state: the flags of the levels it covers. The current level stays shown, as
+    /// it cannot be hidden; levels it does not cover keep their flags. The caller records the change
+    /// once, so one undo takes it back. False when there is no such state.
+    pub fn restore_level_state(&mut self, name: &str) -> bool {
+        let levels = &mut self.state.levels;
+        let Some(state) = levels.states.iter().find(|s| s.name == name).cloned() else {
+            return false;
+        };
+        for (id, hidden, locked) in state.levels {
+            let current = levels.current == Some(id);
+            if let Some(level) = levels.list.iter_mut().find(|l| l.id == id) {
+                level.hidden = hidden && !current;
+                level.locked = locked;
+            }
+        }
+        true
+    }
+
+    /// Deletes a saved state. False when there is none by that name.
+    pub fn delete_level_state(&mut self, name: &str) -> bool {
+        let states = &mut self.state.levels.states;
+        let before = states.len();
+        states.retain(|s| s.name != name);
+        states.len() != before
+    }
+
+    /// The saved states' names, oldest first.
+    #[must_use]
+    pub fn level_state_names(&self) -> Vec<String> {
+        self.state
+            .levels
+            .states
+            .iter()
+            .map(|s| s.name.clone())
+            .collect()
     }
 
     /// Renames a level. False when there is no such level, or the name is empty or another's.
@@ -932,5 +1021,51 @@ mod tests {
             !doc.state().is_shown(object),
             "a plain object on a hidden level is not shown"
         );
+    }
+
+    #[test]
+    fn a_saved_level_state_restores_its_flags_in_one_undo_step() {
+        let (mut doc, ground, first, roof) = house();
+        assert!(doc.save_level_state("Plan view"));
+        assert!(doc.isolate_level(roof));
+        assert!(doc.state().levels.is_hidden(first));
+        let before = doc.state().clone();
+        assert!(doc.restore_level_state("Plan view"));
+        doc.record_change(before);
+        assert!(
+            !doc.state().levels.is_hidden(first),
+            "the state shows it again"
+        );
+        assert!(!doc.state().levels.is_hidden(ground));
+        assert!(doc.undo());
+        assert!(
+            doc.state().levels.is_hidden(first),
+            "undo takes the restore back"
+        );
+    }
+
+    #[test]
+    fn a_level_added_after_a_state_keeps_its_own_flags_when_it_is_restored() {
+        let (mut doc, ground, _, _) = house();
+        assert!(doc.save_level_state("Plan view"));
+        let later = doc.add_level("Later", 9000.0).expect("a level");
+        assert!(doc.set_level_hidden(later, true));
+        assert!(doc.restore_level_state("Plan view"));
+        assert!(
+            doc.state().levels.is_hidden(later),
+            "not in the state, so it keeps its flag"
+        );
+        assert!(!doc.state().levels.is_hidden(ground));
+    }
+
+    #[test]
+    fn a_state_name_is_unique_and_a_missing_one_changes_nothing() {
+        let (mut doc, _, _, _) = house();
+        assert!(doc.save_level_state("Plan view"));
+        assert!(!doc.save_level_state("Plan view"), "the name is taken");
+        assert!(!doc.restore_level_state("Nope"));
+        assert_eq!(doc.level_state_names(), vec!["Plan view".to_owned()]);
+        assert!(doc.delete_level_state("Plan view"));
+        assert!(doc.level_state_names().is_empty());
     }
 }
