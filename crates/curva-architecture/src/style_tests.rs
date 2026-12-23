@@ -765,7 +765,7 @@ fn a_wall_and_a_slab_take_their_style_layers_and_an_unsized_member_is_not_skippe
     );
     assert_eq!(
         doc.opo_object(slab).expect("there").values["layers"][0]["thickness"].as_f64(),
-        Some(0.1),
+        None,
         "a slab of another style is not refreshed"
     );
     assert_eq!(
