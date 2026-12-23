@@ -396,7 +396,12 @@ fn layer_styles(lines: &[plan::PlanLine], template: &Style, dashes: &[f64]) -> V
         .map(|line| Style {
             colour: template.colour,
             width: super::paper_weights::line_weight(line.role, &line.category),
-            dashes: dashes.to_vec(),
+            // A line over the cut is dashed whatever the plan's own dashes are.
+            dashes: if line.role == curva_document::plan::PlanRole::Above {
+                curva_document::Linetype::Hidden.pattern().to_vec()
+            } else {
+                dashes.to_vec()
+            },
         })
         .collect()
 }

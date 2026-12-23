@@ -26,6 +26,15 @@ pub(super) struct Parts {
     pub(super) texts: Vec<Text>,
 }
 
+/// The role a plan line takes: a part of a roof, a beam or an upper fitting lies over the cut, so its
+/// lines are `Above` (dashed), unless they are below the cut. Other lines keep their own role.
+fn role_of(line: &PlanCurve) -> PlanRole {
+    match line.category.as_str() {
+        "roof" | "beam" | "upper" if line.role != PlanRole::Below => PlanRole::Above,
+        _ => line.role,
+    }
+}
+
 /// The placed curves split into those at full weight (`lines`, each with its role and category) and
 /// those wholly below the cut height (`below`), each once. `curves` are the medium-level curves of the
 /// plan, in order.
@@ -44,17 +53,18 @@ pub(super) fn split_below<'a>(
             continue;
         }
         // Where the same curve comes twice, the heavier of the two lines keeps it.
-        let weight = crate::print::paper_weights::line_weight(line.role, &line.category);
+        let role = role_of(line);
+        let weight = crate::print::paper_weights::line_weight(role, &line.category);
         match lines.iter_mut().find(|kept| kept.curve == curve) {
             Some(kept) => {
                 if weight > crate::print::paper_weights::line_weight(kept.role, &kept.category) {
-                    kept.role = line.role;
+                    kept.role = role;
                     kept.category.clone_from(&line.category);
                 }
             }
             None => lines.push(PlanLine {
                 curve,
-                role: line.role,
+                role,
                 category: line.category.clone(),
             }),
         }
@@ -287,5 +297,27 @@ pub(super) fn placed_of(
         cut_outlines: cut_outlines_of(part, offset, sheet_edges, rule),
         regions: part.regions.clone(),
         texts: part.texts.clone(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use curva_document::plan::Level;
+
+    #[test]
+    fn a_roof_beam_or_upper_line_over_the_cut_is_above_and_a_wall_line_is_not() {
+        let line = |role: PlanRole, category: &str| PlanCurve {
+            curve: Curve::line([0.0; 3], [1.0, 0.0, 0.0]).unwrap(),
+            role,
+            category: category.to_owned(),
+            level: Level::Medium,
+            hatch: None,
+        };
+        assert_eq!(role_of(&line(PlanRole::Cut, "roof")), PlanRole::Above);
+        assert_eq!(role_of(&line(PlanRole::Projected, "beam")), PlanRole::Above);
+        assert_eq!(role_of(&line(PlanRole::Cut, "upper")), PlanRole::Above);
+        assert_eq!(role_of(&line(PlanRole::Cut, "structure")), PlanRole::Cut);
+        assert_eq!(role_of(&line(PlanRole::Below, "roof")), PlanRole::Below);
     }
 }
