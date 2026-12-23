@@ -409,10 +409,6 @@ fn in_front(points: &[Point], closed: bool, camera: &Camera) -> Vec<Point> {
     out
 }
 
-/// The plan's own marks on a plan detail (#987), for the objects it shows: each region in its
-/// material, then the lines the plan adds (a swing, a jamb, the outline of each region), cut by the
-/// planes. They print as the plan draws them, so no solid hides them. A detail's scale is paper per
-/// model, so the sheet's denominator is its reciprocal.
 /// Whether a plan's sheet is placed through the shape store (`plan::placed_sheet_kept`) rather than
 /// the full run (`plan::placed_sheet`). Off until the store has been in use for a while; a code
 /// switch, not a setting.
@@ -635,6 +631,10 @@ pub fn plan_page(
     marks
 }
 
+/// The plan's own marks on a plan detail (#987), for the objects it shows: each region in its
+/// material, then the lines the plan adds (a swing, a jamb, the outline of each region), cut by the
+/// planes. They print as the plan draws them, so no solid hides them. A detail's scale is paper per
+/// model, so the sheet's denominator is its reciprocal.
 fn plan_marks(
     state: &State,
     detail: &Detail,
