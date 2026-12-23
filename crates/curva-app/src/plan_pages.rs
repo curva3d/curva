@@ -373,8 +373,8 @@ fn page_direction(view: StandardView, display: DisplayMode) -> Option<PageDirect
         StandardView::Right => PageDirection::Right,
         _ => return None,
     };
-    let drawing_display = matches!(display, DisplayMode::Technical);
-    (direction == PageDirection::Top || drawing_display).then_some(direction)
+    // One rule for every drawing pane: a plan or an elevation is a page only in Technical, the drawing display.
+    (display == DisplayMode::Technical).then_some(direction)
 }
 
 /// A viewport's page as drawn: its lines, then its faces.
@@ -382,7 +382,7 @@ type PageDrawing = (Arc<Vec<Vertex>>, Arc<Vec<MeshVertex>>);
 
 impl Curva {
     /// The lines and faces viewport `pane` draws from its page, or `None` when the setting is off, the
-    /// pane is a perspective or bottom view, or it shows a sheet.
+    /// pane is not in Technical (the drawing display), or it shows a sheet.
     pub(crate) fn plan_page_drawing(&self, pane: usize) -> Option<PageDrawing> {
         let mut pages = self.plan_pages.borrow_mut();
         match page_direction(self.panes[pane].view, self.panes[pane].display) {
@@ -420,6 +420,7 @@ mod tests {
     use curva_document::Document;
     use curva_kernel::Curve;
 
+    #[test]
     fn sample() -> Document {
         let mut doc = Document::default();
         doc.add_level("Ground", 0.0);
@@ -738,7 +739,7 @@ mod tests {
     }
 
     #[test]
-    fn an_ordinary_front_pane_stays_3d_and_a_drawing_one_is_a_page() {
+    fn only_a_technical_pane_is_a_page_and_a_front_one_is_too() {
         assert_eq!(
             page_direction(StandardView::Front, DisplayMode::Shaded),
             None
@@ -756,8 +757,15 @@ mod tests {
         );
         assert_eq!(
             page_direction(StandardView::Top, DisplayMode::Shaded),
-            Some(PageDirection::Top)
+            None
         );
+        assert_eq!(
+            page_direction(StandardView::Top, DisplayMode::Wireframe),
+            None
+        );
+        assert_eq!(
+            page_direction(StandardView::Top, DisplayMode::Technical),
+            Some(PageDirection::Top)
         assert_eq!(
             page_direction(StandardView::Perspective, DisplayMode::Hidden),
             None
