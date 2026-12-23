@@ -13,8 +13,6 @@ use crate::Camera;
 use curva_document::fields::FieldContext;
 
 mod detail;
-#[allow(dead_code)] // The page and the sheet use it in the next commits.
-mod joints;
 pub use detail::{CutStyle, PlanKeeper, plan_keeper, plan_overhead, plan_page};
 pub mod plan;
 mod raster;

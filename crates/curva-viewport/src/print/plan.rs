@@ -92,8 +92,9 @@ use outlines::*;
 use parts::*;
 use phases::*;
 
-pub use keep::placed_sheet_kept;
-pub use parts::{placed, placed_sheet, shown_level};
+pub use keep::{placed_sheet_kept, placed_sheet_kept_with};
+pub use outlines::JointRule;
+pub use parts::{placed, placed_sheet, placed_sheet_with, shown_level};
 pub use phases::{record_phases, take_phases};
 
 /// The plan data of an object's built copy, if it has any.

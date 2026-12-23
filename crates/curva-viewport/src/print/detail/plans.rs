@@ -43,6 +43,17 @@ pub struct CutStyle {
     pub fill: CutFill,
     /// The colour a solid fill takes where the material gives none, as the screen draws it.
     pub fill_colour: [f32; 3],
+    /// Whether the view's where-objects-meet switch is on: joints then match by look, not material.
+    pub joints_by_look: bool,
+}
+
+/// The joint rule of a page's cut style. `None` (a sheet with no view) keeps the default, as before.
+fn joint_rule(cut: Option<CutStyle>) -> plan::JointRule {
+    cut.map_or_else(plan::JointRule::default, |cut| plan::JointRule {
+        by_look: cut.joints_by_look,
+        fill: cut.fill,
+        fill_colour: cut.fill_colour,
+    })
 }
 
 /// How a view fills the regions of a cut: its own fill, and the object's colour for `ObjectColour`.
@@ -90,6 +101,7 @@ impl CutStyle {
             beyond: Some(style.drawings.beyond),
             fill: style.drawings.cut.fill,
             fill_colour: style.drawings.cut.fill_colour.to_f32(),
+            joints_by_look: style.outlines.where_objects_meet,
         }
     }
 
@@ -126,14 +138,15 @@ fn placed_plans(
     objects: &[&Object],
     cut: f64,
     in_frame: &dyn Fn(&[Point]) -> bool,
+    rule: plan::JointRule,
 ) -> Vec<Option<plan::Placed>> {
     if KEPT_PLANS {
         // A keeper for this sheet alone: it gives what the full run gives, and is the path a
         // print keeps between sheets once the store has been used for a while.
-        placed_plans_kept(&mut plan_keeper(state), state, objects, cut, in_frame)
+        placed_plans_kept(&mut plan_keeper(state), state, objects, cut, in_frame, rule)
     } else {
         let shown_level = plan::shown_level(&state.levels, cut);
-        plan::placed_sheet(state, shown_level, objects, in_frame)
+        plan::placed_sheet_with(state, shown_level, objects, in_frame, rule)
     }
 }
 
@@ -145,14 +158,16 @@ fn placed_plans_kept(
     objects: &[&Object],
     cut: f64,
     in_frame: &dyn Fn(&[Point]) -> bool,
+    rule: plan::JointRule,
 ) -> Vec<Option<plan::Placed>> {
     let shown_level = plan::shown_level(&state.levels, cut);
-    plan::placed_sheet_kept(
+    plan::placed_sheet_kept_with(
         keeper,
         Viewpoint::plan_on(cut, shown_level),
         state,
         objects,
         in_frame,
+        rule,
     )
 }
 
@@ -303,7 +318,14 @@ pub fn plan_page(
         cuts,
     };
     let in_frame = |points: &[Point]| inside_frame(points, &placing);
-    let placed = placed_plans_kept(keeper, state, &objects, cut, &in_frame);
+    let placed = placed_plans_kept(
+        keeper,
+        state,
+        &objects,
+        cut,
+        &in_frame,
+        joint_rule(cut_style),
+    );
     let live: std::collections::HashSet<u64> =
         state.objects.iter().map(|object| object.id).collect();
     keeper.keep_only(&|id| live.contains(&id));
@@ -360,7 +382,13 @@ pub(super) fn plan_marks(
     // Only what the frame shows counts: an object whose outline lies wholly outside it cannot
     // remove a line from its neighbour.
     let in_frame = |points: &[Point]| inside_frame(points, placing);
-    let placed = placed_plans(state, &objects, plan_cut(cuts), &in_frame);
+    let placed = placed_plans(
+        state,
+        &objects,
+        plan_cut(cuts),
+        &in_frame,
+        joint_rule(cut_style),
+    );
     let look = PlanLook {
         state,
         cuts,

@@ -2,6 +2,7 @@
 //! each object.
 
 use super::*;
+use curva_document::style::CutFill;
 
 // How many edges the point tests looked at, counted by the tests.
 #[cfg(test)]
@@ -9,10 +10,78 @@ thread_local! {
     pub(super) static EDGES_LOOKED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
+/// How a sheet's joints are matched. The default, as before, is by each region's material. With the
+/// style's where-objects-meet switch on (`by_look`), regions are matched by the look they draw with:
+/// their hatch or solid colour after the view's cut fill. So two parts that look alike have no line
+/// between them, whatever their material names. A solid object colour is not known on the sheet, so
+/// those regions match only by material.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct JointRule {
+    /// Whether joints match by look rather than by material.
+    pub by_look: bool,
+    /// The view's cut fill, which decides the look of regions that have no hatch of their own.
+    pub fill: CutFill,
+    /// The colour a solid cut fill takes.
+    pub fill_colour: [f32; 3],
+}
+
+impl Default for JointRule {
+    fn default() -> Self {
+        Self {
+            by_look: false,
+            fill: CutFill::Hatch,
+            fill_colour: [0.0; 3],
+        }
+    }
+}
+
+impl JointRule {
+    /// The key a region's joints are matched by.
+    pub(super) fn key(&self, hatch: &HatchDef) -> String {
+        if !self.by_look {
+            return hatch.material.clone();
+        }
+        match (self.fill, &hatch.spec) {
+            (CutFill::Empty, _) | (CutFill::Hatch, None) => "none".to_owned(),
+            (CutFill::ObjectColour, None) => format!("object:{}", hatch.material),
+            (CutFill::Solid, None) => format!("solid:{:?}", self.fill_colour),
+            (_, Some(HatchSpec::Solid { colour })) => match colour_of(colour) {
+                Some(fill) => format!("solid:{fill:?}"),
+                None => format!("{:?}", hatch.spec),
+            },
+            (_, Some(spec)) => format!("{spec:?}"),
+        }
+    }
+
+    /// What the rule adds to an object's kept result's key: none for the default, so the kept results of
+    /// the default are the same as before. Any other rule gives a different one.
+    pub(super) fn salt(&self) -> u128 {
+        if !self.by_look {
+            return 0;
+        }
+        let [red, green, blue] = self.fill_colour.map(f32::to_bits);
+        let fill = match self.fill {
+            CutFill::Hatch => 0_u128,
+            CutFill::Solid => 1,
+            CutFill::ObjectColour => 2,
+            CutFill::Empty => 3,
+        };
+        (1_u128 << 127)
+            | (fill << 96)
+            | (u128::from(red) << 64)
+            | (u128::from(green) << 32)
+            | u128::from(blue)
+    }
+}
+
 /// Every region of the sheet, numbered across the objects, with the edges of its loops: the index
 /// the joints are looked up in, and the first region number of each object. An object whose
 /// regions are not compared adds none of its edges.
-pub(super) fn sheet_index(parts: &[Option<Parts>], compared: &[bool]) -> (Vec<usize>, EdgeIndex) {
+pub(super) fn sheet_index(
+    parts: &[Option<Parts>],
+    compared: &[bool],
+    rule: JointRule,
+) -> (Vec<usize>, EdgeIndex) {
     let mut edges: Vec<OutlineEdge> = Vec::new();
     let mut offsets: Vec<usize> = Vec::new();
     let mut next = 0;
@@ -30,7 +99,7 @@ pub(super) fn sheet_index(parts: &[Option<Parts>], compared: &[bool]) -> (Vec<us
                 for (a, b) in edges_of(points) {
                     edges.push(OutlineEdge {
                         region: next + index,
-                        material: region.hatch.material.clone(),
+                        material: rule.key(&region.hatch),
                         a,
                         b,
                     });
@@ -44,14 +113,20 @@ pub(super) fn sheet_index(parts: &[Option<Parts>], compared: &[bool]) -> (Vec<us
 
 /// The outlines of one object's regions with the joints with the sheet's other regions left out:
 /// each region's loop, or the runs of it that lie outside the others of its material.
-pub(super) fn cut_outlines_of(part: &Parts, offset: usize, sheet_edges: &EdgeIndex) -> Vec<Curve> {
+pub(super) fn cut_outlines_of(
+    part: &Parts,
+    offset: usize,
+    sheet_edges: &EdgeIndex,
+    rule: JointRule,
+) -> Vec<Curve> {
     let mut cut_outlines: Vec<Curve> = Vec::new();
     for (index, (region, samples)) in part.regions.iter().zip(&part.samples).enumerate() {
+        let key = rule.key(&region.hatch);
         for (outline, points) in region.loops.iter().zip(samples) {
             let searching = std::time::Instant::now();
-            let runs = points.as_ref().and_then(|points| {
-                open_runs(points, offset + index, &region.hatch.material, sheet_edges)
-            });
+            let runs = points
+                .as_ref()
+                .and_then(|points| open_runs(points, offset + index, &key, sheet_edges));
             add(
                 "joint search (ms)",
                 searching.elapsed().as_secs_f64() * 1000.0,
@@ -364,4 +439,69 @@ pub(super) fn open_runs(
         }
     }
     any_inside.then_some(runs)
+}
+
+#[cfg(test)]
+mod rule_tests {
+    use super::*;
+
+    fn hatch(material: &str, spec: Option<HatchSpec>) -> HatchDef {
+        HatchDef {
+            material: material.to_owned(),
+            spec,
+        }
+    }
+
+    fn solid(hex: &str) -> HatchSpec {
+        HatchSpec::Solid {
+            colour: hex.to_owned(),
+        }
+    }
+
+    /// The default rule matches joints by material, as the sheet always has, and its salt adds nothing to
+    /// a kept result's key.
+    #[test]
+    fn by_default_a_joint_matches_the_material_alone() {
+        let rule = JointRule::default();
+        assert_eq!(rule.key(&hatch("brick", None)), "brick");
+        assert_ne!(
+            rule.key(&hatch("brick", None)),
+            rule.key(&hatch("plaster", None))
+        );
+        assert_eq!(rule.salt(), 0);
+    }
+
+    /// With the switch on, regions with one look share a key whatever their material, and regions with
+    /// another look do not.
+    #[test]
+    fn by_look_joins_materials_that_look_alike_and_splits_those_that_do_not() {
+        let rule = JointRule {
+            by_look: true,
+            ..JointRule::default()
+        };
+        let red = hatch("brick", Some(solid("#ff0000")));
+        assert_eq!(
+            rule.key(&red),
+            rule.key(&hatch("plaster", Some(solid("#ff0000"))))
+        );
+        assert_ne!(
+            rule.key(&red),
+            rule.key(&hatch("brick", Some(solid("#00ff00"))))
+        );
+        assert_ne!(rule.salt(), 0);
+    }
+
+    /// An Empty cut fill gives every region the same look, so their joints all go.
+    #[test]
+    fn an_empty_cut_fill_gives_every_region_one_look() {
+        let rule = JointRule {
+            by_look: true,
+            fill: CutFill::Empty,
+            ..JointRule::default()
+        };
+        assert_eq!(
+            rule.key(&hatch("brick", Some(solid("#ff0000")))),
+            rule.key(&hatch("concrete", None))
+        );
+    }
 }

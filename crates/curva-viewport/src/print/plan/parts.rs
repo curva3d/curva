@@ -190,21 +190,34 @@ pub fn placed_sheet(
     objects: &[&Object],
     compare: &dyn Fn(&[Point]) -> bool,
 ) -> Vec<Option<Placed>> {
+    placed_sheet_with(state, shown, objects, compare, JointRule::default())
+}
+
+/// The placed sheet as `placed_sheet`, with its joints matched by `rule` (see [`JointRule`]).
+#[must_use]
+pub fn placed_sheet_with(
+    state: &State,
+    shown: Option<u64>,
+    objects: &[&Object],
+    compare: &dyn Fn(&[Point]) -> bool,
+    rule: JointRule,
+) -> Vec<Option<Placed>> {
     let parts: Vec<Option<Parts>> = objects
         .iter()
         .map(|object| parts_of(state, object, shown, false))
         .collect();
-    placed_from_parts(parts, compare)
+    placed_from_parts(parts, compare, rule)
 }
 
 /// The placed sheet of objects whose parts are already built, in the order given.
 fn placed_from_parts(
     parts: Vec<Option<Parts>>,
     compare: &dyn Fn(&[Point]) -> bool,
+    rule: JointRule,
 ) -> Vec<Option<Placed>> {
     let compared = compared_of(&parts, compare);
     let indexing = std::time::Instant::now();
-    let (offsets, sheet_edges) = sheet_index(&parts, &compared);
+    let (offsets, sheet_edges) = sheet_index(&parts, &compared, rule);
     add(
         "sheet index (ms)",
         indexing.elapsed().as_secs_f64() * 1000.0,
@@ -214,7 +227,7 @@ fn placed_from_parts(
         .zip(offsets)
         .map(|(part, offset)| {
             let part = part?;
-            let cut_outlines = cut_outlines_of(&part, offset, &sheet_edges);
+            let cut_outlines = cut_outlines_of(&part, offset, &sheet_edges, rule);
             Some(Placed {
                 lines: part.lines,
                 below: part.below,
@@ -247,11 +260,16 @@ pub(super) fn compared_of(
 }
 
 /// The placed sheet of one object, its outlines cut by the joints the sheet's edges make.
-pub(super) fn placed_of(part: &Parts, offset: usize, sheet_edges: &EdgeIndex) -> Placed {
+pub(super) fn placed_of(
+    part: &Parts,
+    offset: usize,
+    sheet_edges: &EdgeIndex,
+    rule: JointRule,
+) -> Placed {
     Placed {
         lines: part.lines.clone(),
         below: part.below.clone(),
-        cut_outlines: cut_outlines_of(part, offset, sheet_edges),
+        cut_outlines: cut_outlines_of(part, offset, sheet_edges, rule),
         regions: part.regions.clone(),
         texts: part.texts.clone(),
     }

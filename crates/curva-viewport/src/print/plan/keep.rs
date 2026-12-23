@@ -39,6 +39,20 @@ pub fn placed_sheet_kept(
     objects: &[&Object],
     compare: &dyn Fn(&[Point]) -> bool,
 ) -> Vec<Option<Placed>> {
+    placed_sheet_kept_with(keeper, view, state, objects, compare, JointRule::default())
+}
+
+/// The kept placed sheet as `placed_sheet_kept`, with its joints matched by `rule`. A change of rule
+/// makes every kept result stale, since the rule is part of each object's key.
+#[must_use]
+pub fn placed_sheet_kept_with(
+    keeper: &mut ShapeKeeper<(u128, Option<Placed>)>,
+    view: Viewpoint,
+    state: &State,
+    objects: &[&Object],
+    compare: &dyn Fn(&[Point]) -> bool,
+    rule: JointRule,
+) -> Vec<Option<Placed>> {
     let shown = view.shown_level();
     let mut clock = std::time::Instant::now();
     SAMPLES.with(|known| {
@@ -55,7 +69,10 @@ pub fn placed_sheet_kept(
     let planned: Vec<bool> = parts.iter().map(Option::is_some).collect();
     // What each object's placed plan depends on besides its box: its regions' materials and styles
     // and its lines. A change to any of these makes its result and its neighbours' results stale.
-    let prints: Vec<u128> = parts.iter().map(fingerprint).collect();
+    let prints: Vec<u128> = parts
+        .iter()
+        .map(|part| fingerprint(part) ^ rule.salt())
+        .collect();
     phase("fingerprint (ms)", &mut clock);
     update_footprints(keeper, view, objects, &parts, &planned, &prints);
     let stale: Vec<usize> = (0..objects.len())
@@ -74,7 +91,7 @@ pub fn placed_sheet_kept(
     record("stale objects (count)", stale.len() as f64);
     if !stale.is_empty() {
         make_stale(
-            keeper, view, objects, &parts, compare, &stale, &prints, &mut clock,
+            keeper, view, objects, &parts, compare, &stale, &prints, rule, &mut clock,
         );
     }
     let out = objects
@@ -144,16 +161,17 @@ fn make_stale(
     compare: &dyn Fn(&[Point]) -> bool,
     stale: &[usize],
     prints: &[u128],
+    rule: JointRule,
     clock: &mut std::time::Instant,
 ) {
     let compared = compared_of(parts, compare);
-    let (offsets, sheet_edges) = sheet_index(parts, &compared);
+    let (offsets, sheet_edges) = sheet_index(parts, &compared, rule);
     let made: Vec<Option<Placed>> = stale
         .iter()
         .map(|&i| {
             parts[i]
                 .as_ref()
-                .map(|part| placed_of(part, offsets[i], &sheet_edges))
+                .map(|part| placed_of(part, offsets[i], &sheet_edges, rule))
         })
         .collect();
     let sheet_ms = phase("sheet run (ms)", clock);
