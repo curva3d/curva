@@ -534,6 +534,7 @@ impl Document {
             .map(|(_, shape, layer)| self.add_shape_on(shape, Some(layer)))
             .collect();
         self.copy_memory(&originals, &new, &change);
+        self.copy_ties(&originals, &new);
         new
     }
 

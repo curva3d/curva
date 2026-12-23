@@ -317,6 +317,30 @@ impl Document {
             .unwrap_or_default()
     }
 
+    /// Gives each copy the ties of its original: a tie to an object that was copied too points at
+    /// that object's copy; a tie to an object that was not copied is dropped, and the copy keeps
+    /// its points where they are. `originals` and `copies` are in the same order.
+    pub(crate) fn copy_ties(&mut self, originals: &[u64], copies: &[u64]) {
+        for (&original, &copy) in originals.iter().zip(copies) {
+            let ties = self.ties_of(original);
+            if ties.iter().all(Option::is_none) {
+                continue;
+            }
+            let remapped: Vec<Option<Tie>> = ties
+                .into_iter()
+                .map(|tie| {
+                    let tie = tie?;
+                    let k = originals.iter().position(|o| *o == tie.object)?;
+                    Some(Tie {
+                        object: copies[k],
+                        ..tie
+                    })
+                })
+                .collect();
+            self.set_ties(copy, remapped);
+        }
+    }
+
     /// Moves every tied dimension whose objects changed. A dimension whose tied points all
     /// moved the same way moves whole, its line and text with them; otherwise only its points
     /// move.
@@ -873,5 +897,61 @@ mod tests {
         doc.refresh_history();
         assert!(doc.ties_of(dimension).iter().all(Option::is_some));
         assert_eq!(dimension_of(&doc, dimension).line[1], 1200.0);
+    }
+
+    #[test]
+    fn a_dimension_copied_with_its_wall_ties_to_the_copy_of_the_wall() {
+        use curva_kernel::Similarity;
+        let mut doc = Document::default();
+        let wall = wall_between(&mut doc, [0.0, 0.0, 0.0], [5000.0, 0.0, 0.0]);
+        let first = tied(
+            &doc,
+            wall,
+            Place::WallFace {
+                face: Face::Left,
+                along: Along::Start,
+            },
+        );
+        let second = tied(
+            &doc,
+            wall,
+            Place::WallFace {
+                face: Face::Right,
+                along: Along::End,
+            },
+        );
+        let dimension = dimension_between(&mut doc, first, second);
+        let copies = doc.copy_transformed(&[wall, dimension], &Similarity::scaling([0.0; 3], 1.0));
+        let (new_wall, new_dimension) = (copies[0], copies[1]);
+        let ties = doc.ties_of(new_dimension);
+        assert_eq!(ties.len(), 2);
+        assert!(ties.iter().all(|t| t.is_some_and(|t| t.object == new_wall)));
+    }
+
+    #[test]
+    fn a_dimension_copied_without_its_wall_keeps_its_points_and_drops_the_tie() {
+        use curva_kernel::Similarity;
+        let mut doc = Document::default();
+        let wall = wall_between(&mut doc, [0.0, 0.0, 0.0], [5000.0, 0.0, 0.0]);
+        let first = tied(
+            &doc,
+            wall,
+            Place::WallFace {
+                face: Face::Left,
+                along: Along::Start,
+            },
+        );
+        let second = tied(
+            &doc,
+            wall,
+            Place::WallFace {
+                face: Face::Right,
+                along: Along::End,
+            },
+        );
+        let dimension = dimension_between(&mut doc, first, second);
+        let copy = doc.copy_transformed(&[dimension], &Similarity::scaling([0.0; 3], 1.0))[0];
+        assert!(doc.ties_of(copy).iter().all(Option::is_none));
+        assert_eq!(dimension_of(&doc, copy).first, [0.0, 100.0, 0.0]);
     }
 }
