@@ -110,7 +110,10 @@ fn make_shadow(
     }
     Some(Mark::Fill {
         contours,
-        colour: look.colour_mode.ink(look.shadows.colour.to_f32()),
+        colour: look.colour_mode.ink(shadow_ink(
+            look.shadows.colour.to_f32(),
+            look.shadows.strength,
+        )),
         source: Some(object.id),
         rule: curva_document::drawing::FillRule::NonZero,
     })
@@ -133,8 +136,16 @@ fn look_signature(tris: &[[Point; 3]], look: &ShadowLook<'_>) -> u64 {
         value.to_bits().hash(&mut hasher);
     }
     look.shadows.colour.0.hash(&mut hasher);
+    look.shadows.strength.to_bits().hash(&mut hasher);
     std::mem::discriminant(&look.colour_mode).hash(&mut hasher);
     hasher.finish()
+}
+
+/// The shadow's ink for a strength: the colour at full strength, white at none, lightened between. Paper
+/// fills have no transparency, so strength is shown by lightening the colour toward white.
+fn shadow_ink(colour: [f32; 3], strength: f32) -> [f32; 3] {
+    let strength = strength.clamp(0.0, 1.0);
+    colour.map(|channel| channel * strength + (1.0 - strength))
 }
 
 /// Whether a plan's sheet is placed through the shape store (`plan::placed_sheet_kept`) rather than
@@ -759,5 +770,27 @@ mod opening_tests {
         doc.add_body(Body::cuboid([0.0, 0.0, 600.0], [1000.0; 3]).unwrap());
         let state = doc.state();
         assert!(!above_the_cut(state, &state.objects[0], 500.0));
+    }
+}
+
+#[cfg(test)]
+mod shadow_strength_tests {
+    use super::shadow_ink;
+
+    /// Full strength keeps the shadow's colour; none makes it white; between lightens it evenly.
+    #[test]
+    fn strength_lightens_the_shadow_toward_white() {
+        let ink = [0.2, 0.4, 0.6];
+        assert_eq!(shadow_ink(ink, 1.0), ink);
+        assert_eq!(shadow_ink(ink, 0.0), [1.0; 3]);
+        let half = shadow_ink(ink, 0.5);
+        assert!((half[0] - 0.6).abs() < 1e-6 && (half[2] - 0.8).abs() < 1e-6);
+    }
+
+    /// A strength outside 0 to 1 is held to that range.
+    #[test]
+    fn strength_is_held_to_its_range() {
+        assert_eq!(shadow_ink([0.0; 3], 2.0), [0.0; 3]);
+        assert_eq!(shadow_ink([0.0; 3], -1.0), [1.0; 3]);
     }
 }
