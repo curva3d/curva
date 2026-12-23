@@ -59,9 +59,17 @@ impl Plane {
     }
 }
 
+/// What a view prints of the model: the camera it is seen through, the planes that cut it, the
+/// layers it leaves out, and whether it draws hidden lines (a wireframe does not).
+pub(super) struct ViewCut<'a> {
+    pub(super) camera: &'a Camera,
+    pub(super) cuts: &'a [PlaneCut],
+    pub(super) hidden_layers: &'a [u64],
+    pub(super) hidden_lines: bool,
+}
+
 /// Appends the marks a detail prints: its model seen through `camera` and cut by the planes
 /// that cut the detail, drawn as the screen draws it.
-#[allow(clippy::too_many_arguments)]
 pub(super) fn detail_marks(
     doc: &Document,
     detail: &Detail,
@@ -72,22 +80,48 @@ pub(super) fn detail_marks(
     cut_style: Option<CutStyle>,
     marks: &mut Vec<Mark>,
 ) -> Vec<String> {
-    let state = doc.state();
     let cuts = doc.planes_cutting(ClipView::Detail(detail.frame));
-    let (cut, others) = cut_model(state, detail, &cuts);
+    let view = ViewCut {
+        camera,
+        cuts: &cuts,
+        hidden_layers: &detail.hidden_layers,
+        hidden_lines: detail.display != "Wireframe",
+    };
+    view_marks(
+        doc.state(),
+        &view,
+        placing,
+        fields,
+        colour_mode,
+        cut_style,
+        marks,
+    )
+}
+
+/// Appends the marks of a view of the model, as `view` sees it: its solids cut by its planes, the
+/// fills and hatches of those cuts, its hidden or edge lines, and the objects that print as they are.
+pub(super) fn view_marks(
+    state: &State,
+    view: &ViewCut<'_>,
+    placing: &Placing<'_>,
+    fields: &FieldContext,
+    colour_mode: PrintColour,
+    cut_style: Option<CutStyle>,
+    marks: &mut Vec<Mark>,
+) -> Vec<String> {
+    let camera = view.camera;
+    let (cut, others) = cut_model(state, view.hidden_layers, view.cuts);
     let picture = Picture { camera, placing };
     let unhatched = fill_marks(
         state,
-        detail,
-        &cuts,
+        view.hidden_layers,
+        view.cuts,
         &picture,
         colour_mode,
         cut_style,
         marks,
     );
-    let drawn = (detail.display != "Wireframe")
-        .then(|| hidden(camera, &cut))
-        .flatten();
+    let drawn = view.hidden_lines.then(|| hidden(camera, &cut)).flatten();
     match drawn {
         Some(lines) => hidden_marks(state, camera, &cut, &lines, placing, colour_mode, marks),
         None => edge_marks(state, &cut, placing, colour_mode, marks),
@@ -95,7 +129,7 @@ pub(super) fn detail_marks(
     let placing = Placing {
         project: placing.project,
         frame: placing.frame,
-        cuts: &cuts,
+        cuts: view.cuts,
     };
     for (object, layer) in others {
         marks_of(state, object, layer, &placing, fields, colour_mode, marks);
@@ -108,7 +142,7 @@ pub(super) fn detail_marks(
 /// part the plan leaves out is not kept, and a solid it does not draw still hides what is behind.
 fn cut_model<'a>(
     state: &'a State,
-    detail: &Detail,
+    hidden_layers: &[u64],
     cuts: &[PlaneCut],
 ) -> (Cut<'a>, Vec<Source<'a>>) {
     let on_plan = plan::is_plan(cuts);
@@ -121,7 +155,7 @@ fn cut_model<'a>(
         .filter(|o| o.space.is_none() && !is_plane(o.id))
     {
         let object: &Object = entry;
-        let Some(layer) = prints(state, object, &detail.hidden_layers) else {
+        let Some(layer) = prints(state, object, hidden_layers) else {
             continue;
         };
         let Some(shapes) = solid_shapes(state, object) else {
@@ -319,7 +353,7 @@ struct Picture<'a, 'b> {
 /// and on a plan the plan's own marks.
 fn fill_marks(
     state: &State,
-    detail: &Detail,
+    hidden_layers: &[u64],
     cuts: &[PlaneCut],
     picture: &Picture<'_, '_>,
     colour_mode: PrintColour,
@@ -328,7 +362,7 @@ fn fill_marks(
 ) -> Vec<String> {
     let (camera, placing) = (picture.camera, picture.placing);
     for section in sections(state, cuts, |object| {
-        prints(state, object, &detail.hidden_layers).is_some()
+        prints(state, object, hidden_layers).is_some()
     }) {
         let contours: Vec<Vec<[f64; 2]>> = section
             .loops
