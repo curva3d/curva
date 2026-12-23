@@ -2087,3 +2087,8 @@ ui.opo.wall_net_area = Net area, less the openings
 ui.opo.wall_thickness = Thickness
 ui.opo.wall_volume = Volume, net area times thickness
 prompt.selectsamewalls.wall = Select a wall to find the walls with the same layers
+error.wallcorner.straight = Each wall must be one straight piece to meet another at a corner
+error.wallcorner.same = Pick two different walls
+error.wallcorner.parallel = These walls are parallel, so they have no corner
+error.wallcorner.door = A door or window would hang past the new end of its wall, so the corner is refused
+error.wallcorner.radius = Walls meet at radius 0 only; set Radius=0
