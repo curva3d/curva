@@ -191,3 +191,17 @@ fn saved_views_follow_a_renamed_style() {
         [Some("Study".to_owned()), Some("Ghosted".to_owned()), None]
     );
 }
+
+#[test]
+fn an_old_default_sun_in_a_style_file_reads_as_the_new_default() {
+    let read = ViewStyle::from_text("[sun]\ncompass = 150\nheight = 40\n");
+    assert_eq!(read.style.sun.compass, 225.0);
+    assert_eq!(read.style.sun.height, 40.0);
+}
+
+#[test]
+fn a_typed_sun_in_a_style_file_is_kept() {
+    let read = ViewStyle::from_text("[sun]\ncompass = 120\nheight = 40\n");
+    assert_eq!(read.style.sun.compass, 120.0);
+    assert_eq!(read.style.sun.height, 40.0);
+}

@@ -314,6 +314,12 @@ impl ViewStyle {
                 None => style.unknown.push((key, value.to_owned())),
             }
         }
+        // Every file written before the sun turned with north holds the old default sun, 150
+        // degrees and 40 up. That never shaped a view, so the pair reads as the new default; any
+        // other value was typed, and is kept.
+        if style.sun.compass == 150.0 && style.sun.height == 40.0 {
+            style.sun.compass = 225.0;
+        }
         ReadStyle { style, problems }
     }
 }
