@@ -1,0 +1,139 @@
+//! Sheet templates (spec `layouts-and-views-panels.md` §3 and §5, step 4): a sheet marked as a template is offered by
+//! New from template. The new sheet is a duplicate of it, with no details, and the next free number after the template's.
+
+use crate::Document;
+use crate::layout_folders::NUMBER;
+use crate::layouts::Layout;
+
+/// The layout user text that marks a sheet as a template.
+pub const TEMPLATE: &str = "Template";
+
+impl Layout {
+    /// Whether the sheet is marked as a template.
+    #[must_use]
+    pub fn is_template(&self) -> bool {
+        self.user_text.contains_key(TEMPLATE)
+    }
+}
+
+impl Document {
+    /// Marks layout `id` as a template, or unmarks it. False when there is no such layout.
+    pub fn set_template(&mut self, id: u64, on: bool) -> bool {
+        let Some(layout) = self.state.layouts.iter_mut().find(|l| l.id == id) else {
+            return false;
+        };
+        if on {
+            layout
+                .user_text
+                .insert(TEMPLATE.to_owned(), "yes".to_owned());
+        } else {
+            layout.user_text.remove(TEMPLATE);
+        }
+        true
+    }
+
+    /// The sheets marked as templates, in the model's order.
+    #[must_use]
+    pub fn templates(&self) -> Vec<&Layout> {
+        self.state
+            .layouts
+            .iter()
+            .filter(|l| l.is_template())
+            .collect()
+    }
+
+    /// The next sheet number after `number` in the same series: its last digits plus one, keeping the text before them,
+    /// and skipping any number a sheet already has. `A-101` gives `A-102`. None when `number` ends in no digits.
+    #[must_use]
+    pub fn next_number(&self, number: &str) -> Option<String> {
+        let split = number.trim_end_matches(|c: char| c.is_ascii_digit()).len();
+        let (prefix, digits) = number.split_at(split);
+        if digits.is_empty() {
+            return None;
+        }
+        let width = digits.len();
+        let mut n: u64 = digits.parse().ok()?;
+        loop {
+            n += 1;
+            let candidate = format!("{prefix}{n:0width$}");
+            if !self
+                .state
+                .layouts
+                .iter()
+                .any(|l| l.number() == Some(candidate.as_str()))
+            {
+                return Some(candidate);
+            }
+        }
+    }
+
+    /// A new sheet made from template `template`: a duplicate with no details, named after it, with the next free number
+    /// of its series, and not itself a template. None when `template` is not a template. The new sheet is not numbered
+    /// when the template's number ends in no digits.
+    pub fn new_from_template(&mut self, template: u64) -> Option<u64> {
+        let source = self.layout(template)?;
+        if !source.is_template() {
+            return None;
+        }
+        let base = source.name.clone();
+        let number = source.number().and_then(|n| self.next_number(n));
+        let mut name = format!("{base} 2");
+        let mut n = 2;
+        while self.layouts().iter().any(|l| l.name == name) {
+            n += 1;
+            name = format!("{base} {n}");
+        }
+        let copy = self.duplicate_layout(template, name)?;
+        self.set_template(copy, false);
+        if let Some(number) = number {
+            self.set_layout_text(copy, NUMBER, &number);
+        }
+        Some(copy)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::Document;
+    use crate::layout_folders::NUMBER;
+    use crate::layouts::PAPER_SIZES;
+
+    /// A sheet numbered `number`, as a template or not.
+    fn sheet(doc: &mut Document, number: &str, template: bool) -> u64 {
+        let id = doc.add_layout("Plan".to_owned(), PAPER_SIZES[1], true);
+        assert!(doc.set_layout_text(id, NUMBER, number));
+        doc.set_template(id, template);
+        id
+    }
+
+    #[test]
+    fn the_next_number_follows_the_series_and_skips_taken_ones() {
+        let mut doc = Document::default();
+        sheet(&mut doc, "A-101", false);
+        assert_eq!(doc.next_number("A-101").as_deref(), Some("A-102"));
+        sheet(&mut doc, "A-102", false);
+        sheet(&mut doc, "A-103", false);
+        assert_eq!(doc.next_number("A-101").as_deref(), Some("A-104"));
+        assert_eq!(doc.next_number("Cover"), None);
+    }
+
+    #[test]
+    fn a_template_makes_a_numbered_sheet_with_no_mark() {
+        let mut doc = Document::default();
+        let template = sheet(&mut doc, "A-100", true);
+        let copy = doc.new_from_template(template).unwrap();
+        let made = doc.layout(copy).unwrap();
+        assert_eq!(made.number(), Some("A-101"));
+        assert!(!made.is_template());
+        assert!(doc.layout(template).unwrap().is_template());
+        assert_eq!(doc.templates().len(), 1);
+    }
+
+    #[test]
+    fn a_sheet_that_is_not_a_template_is_refused() {
+        let mut doc = Document::default();
+        let plain = sheet(&mut doc, "A-100", false);
+        assert!(doc.new_from_template(plain).is_none());
+        assert_eq!(doc.layouts().len(), 1);
+    }
+}
