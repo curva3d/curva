@@ -147,6 +147,9 @@ impl crate::Curva {
                 ui.end_row();
             }
         });
+        if let Some(note) = comfort_note(size.riser_mm, size.going_mm) {
+            ui.weak(note);
+        }
         if width_changed {
             set_stair_width(&mut self.doc, id, width);
         }
