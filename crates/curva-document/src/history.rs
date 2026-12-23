@@ -252,16 +252,11 @@ impl Recipe {
         if !self.is_known() {
             return None;
         }
+        if matches!(self.maker.as_str(), LOFT | SWEEP1 | REVOLVE) {
+            return self.make_from_curves(inputs);
+        }
         let source = inputs.first()?;
         match self.maker.as_str() {
-            LOFT => {
-                let curves = inputs
-                    .iter()
-                    .map(|shape| shape.curve().cloned())
-                    .collect::<Option<Vec<_>>>()?;
-                let body = curva_kernel::Body::lofted(&curves, false).ok()?;
-                Some(Shape::Body(body))
-            }
             MIRROR => {
                 let options: MirrorOptions = self.options_as()?;
                 Some(Shape::Curve(source.curve()?.mapped(&options.change)))
@@ -286,6 +281,33 @@ impl Recipe {
                     copy
                 };
                 Some(Shape::Curve(copy))
+            }
+            MESH_OF => {
+                let options: MeshOptions = self.options_as()?;
+                let body = source.body()?;
+                let (low, high) = body.bounds().ok()?;
+                let size = (0..3)
+                    .map(|k| (high[k] - low[k]).powi(2))
+                    .sum::<f64>()
+                    .sqrt();
+                let (chord, angle) = curva_mesh::density_tolerances(options.density, size);
+                let made = body.mesh_with(chord, Some(angle)).ok()?;
+                Some(Shape::Mesh(curva_mesh::Mesh::from_body_mesh(&made)))
+            }
+            _ => None,
+        }
+    }
+    /// The surface or solid made from curves: a loft, a sweep or a revolve.
+    fn make_from_curves(&self, inputs: &[&Shape]) -> Option<Shape> {
+        let source = inputs.first()?;
+        match self.maker.as_str() {
+            LOFT => {
+                let curves = inputs
+                    .iter()
+                    .map(|shape| shape.curve().cloned())
+                    .collect::<Option<Vec<_>>>()?;
+                let body = curva_kernel::Body::lofted(&curves, false).ok()?;
+                Some(Shape::Body(body))
             }
             SWEEP1 => {
                 let o: SweepOptions = self.options_as()?;
@@ -317,18 +339,6 @@ impl Recipe {
                 let body =
                     Body::revolved(&[turned], o.start, axis, o.degrees.to_radians(), cap).ok()?;
                 Some(Shape::Body(body))
-            }
-            MESH_OF => {
-                let options: MeshOptions = self.options_as()?;
-                let body = source.body()?;
-                let (low, high) = body.bounds().ok()?;
-                let size = (0..3)
-                    .map(|k| (high[k] - low[k]).powi(2))
-                    .sum::<f64>()
-                    .sqrt();
-                let (chord, angle) = curva_mesh::density_tolerances(options.density, size);
-                let made = body.mesh_with(chord, Some(angle)).ok()?;
-                Some(Shape::Mesh(curva_mesh::Mesh::from_body_mesh(&made)))
             }
             _ => None,
         }
