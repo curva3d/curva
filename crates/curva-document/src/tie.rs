@@ -2,12 +2,37 @@
 //! when it moves or changes (spec `annotation.md` §3, decision 0035).
 
 use crate::annotation::Annotation;
+use crate::opo::{OpoObject, PATH};
 use crate::{Document, Shape};
 use curva_kernel::{Curve, Point};
 use serde::{Deserialize, Serialize};
 
-/// A place on a single curve that a point can be tied to: the places snapping offers.
+/// Which line across a wall a point sits on: its left face, its centre line or its right face,
+/// seen from the wall's first point towards its last.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Face {
+    /// The face on the left.
+    Left,
+    /// The centre line.
+    Centre,
+    /// The face on the right.
+    Right,
+}
+
+/// Where a point sits along a wall's line: at its first point, at its last, or a distance from
+/// its first point in model units (kept within the wall's length).
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub enum Along {
+    /// At the wall's first point.
+    Start,
+    /// At the wall's last point.
+    End,
+    /// This far from the wall's first point.
+    Distance(f64),
+}
+
+/// A place that a point can be tied to: on a curve, on a wall, or on an opening in a wall.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub enum Place {
     /// Where the curve starts.
     Start,
@@ -23,6 +48,11 @@ pub enum Place {
     /// The middle of a line's or polyline's segment, by number: segment `i` runs from corner `i`
     /// to the next.
     SegmentMid(usize),
+    /// A line across a wall, at a place along it: its end, or a distance along its face.
+    WallFace { face: Face, along: Along },
+    /// The left (`right: false`) or right edge of an opening in its wall, along the wall's centre
+    /// line.
+    OpeningEdge { right: bool },
 }
 
 /// Where a point is tied: an object, the part of it (a joined curve's segment, or an edge of a
@@ -81,16 +111,89 @@ pub fn place_on(curve: &Curve, place: Place) -> Option<Point> {
             };
             (i < segments).then(|| middle(points[i], points[(i + 1) % points.len()]))
         }
+        // Walls and openings are not curves: see `place_of` and `Document::tie_point`.
+        Place::WallFace { .. } | Place::OpeningEdge { .. } => None,
     }
 }
 
-/// Where a tie's place is on a shape now, if the shape still has that part and place.
+/// A wall's line in model units: its first point, its unit direction in plan, its length and its
+/// total thickness.
+struct WallGeometry {
+    a: Point,
+    u: [f64; 2],
+    length: f64,
+    thickness: f64,
+}
+
+/// A wall's geometry from its path and its thickness, in model units. The thickness is the total
+/// of its layers, else its own `thickness`, else none; both are kept in metres.
+fn wall_geometry(wall: &OpoObject, per_metre: f64) -> Option<WallGeometry> {
+    let path = wall.inputs.get(PATH)?;
+    let (a, b) = (path.first()?, path.last()?);
+    let length = (b[0] - a[0]).hypot(b[1] - a[1]);
+    if length <= f64::EPSILON {
+        return None;
+    }
+    let layers = wall
+        .values
+        .get("layers")
+        .and_then(serde_json::Value::as_array)
+        .filter(|layers| !layers.is_empty())
+        .map(|layers| {
+            layers
+                .iter()
+                .filter_map(|layer| layer.get("thickness").and_then(serde_json::Value::as_f64))
+                .sum::<f64>()
+        });
+    let metres = layers
+        .or_else(|| {
+            wall.values
+                .get("thickness")
+                .and_then(serde_json::Value::as_f64)
+        })
+        .unwrap_or(0.0);
+    Some(WallGeometry {
+        a: *a,
+        u: [(b[0] - a[0]) / length, (b[1] - a[1]) / length],
+        length,
+        thickness: metres * per_metre,
+    })
+}
+
+/// The point on a wall's face or centre line at `along`, at the wall's first point's height.
+fn wall_point(geometry: &WallGeometry, face: Face, along: Along) -> Point {
+    let distance = match along {
+        Along::Start => 0.0,
+        Along::End => geometry.length,
+        Along::Distance(d) => d.clamp(0.0, geometry.length),
+    };
+    let offset = match face {
+        Face::Left => geometry.thickness / 2.0,
+        Face::Centre => 0.0,
+        Face::Right => -geometry.thickness / 2.0,
+    };
+    let [ux, uy] = geometry.u;
+    let (nx, ny) = (-uy, ux);
+    [
+        geometry.a[0] + ux * distance + nx * offset,
+        geometry.a[1] + uy * distance + ny * offset,
+        geometry.a[2],
+    ]
+}
+
+/// Where a tie's place is on a shape now, if the shape still has that part and place. `per_metre`
+/// is the model's units per metre.
 #[must_use]
-pub fn place_of(shape: &Shape, part: Option<usize>, place: Place) -> Option<Point> {
-    match (shape, part) {
-        (Shape::Curve(curve), None) => place_on(curve, place),
-        (Shape::Curve(Curve::Compound { segments }), Some(i)) => place_on(segments.get(i)?, place),
-        (Shape::Body(body), Some(i)) => place_on(body.edge_curves().ok()?.get(i)?, place),
+pub fn place_of(shape: &Shape, part: Option<usize>, place: Place, per_metre: f64) -> Option<Point> {
+    match (shape, part, place) {
+        (Shape::Curve(curve), None, _) => place_on(curve, place),
+        (Shape::Curve(Curve::Compound { segments }), Some(i), _) => {
+            place_on(segments.get(i)?, place)
+        }
+        (Shape::Body(body), Some(i), _) => place_on(body.edge_curves().ok()?.get(i)?, place),
+        (Shape::Opo(wall), None, Place::WallFace { face, along }) => {
+            Some(wall_point(&wall_geometry(wall, per_metre)?, face, along))
+        }
         _ => None,
     }
 }
@@ -145,7 +248,35 @@ impl Document {
     #[must_use]
     pub fn tie_point(&self, tie: &Tie) -> Option<Point> {
         let object = self.state.object(tie.object)?;
-        place_of(&object.shape, tie.part, tie.place)
+        let per_metre = 1000.0 / self.state.unit.millimetres();
+        match (tie.place, &object.shape) {
+            (Place::OpeningEdge { right }, Shape::Opo(opening)) => {
+                self.opening_edge(opening, right, per_metre)
+            }
+            _ => place_of(&object.shape, tie.part, tie.place, per_metre),
+        }
+    }
+
+    /// The left or right edge of an opening, on its wall's centre line: its host's distance along
+    /// the wall, less or plus half its nominal width (both in model units). None when it has no
+    /// host, or the host is not a wall with a path.
+    fn opening_edge(&self, opening: &OpoObject, right: bool, per_metre: f64) -> Option<Point> {
+        let host = opening.host.as_ref()?;
+        let Shape::Opo(wall) = &self.state.object(host.wall)?.shape else {
+            return None;
+        };
+        let geometry = wall_geometry(wall, per_metre)?;
+        let width = opening
+            .values
+            .get("nominal_width")
+            .and_then(serde_json::Value::as_f64)?
+            * per_metre;
+        let half = if right { width / 2.0 } else { -width / 2.0 };
+        Some(wall_point(
+            &geometry,
+            Face::Centre,
+            Along::Distance(host.distance + half),
+        ))
     }
 
     /// Notes the tie that came with the point being clicked, for a command to keep, or clears
@@ -466,8 +597,8 @@ mod tests {
         let mut doc = Document::default();
         let solid = doc.add_body(curva_kernel::Body::cuboid([0.0; 3], [4.0, 3.0, 2.0]).unwrap());
         let shape = doc.state().objects[0].shape.clone();
-        let start = place_of(&shape, Some(0), Place::Start).unwrap();
-        let end = place_of(&shape, Some(0), Place::End).unwrap();
+        let start = place_of(&shape, Some(0), Place::Start, 1000.0).unwrap();
+        let end = place_of(&shape, Some(0), Place::End, 1000.0).unwrap();
         let dimension = doc.add_annotation(Annotation::Dimension(crate::annotation::Dimension {
             kind: crate::annotation::DimensionKind::Aligned,
             first: start,
@@ -521,5 +652,226 @@ mod tests {
         assert_eq!(doc.pick_tie_at([1.0, 2.0, 0.0]), Some(tie));
         // A point moved after it snapped, by ortho or a typed distance, is not tied.
         assert_eq!(doc.pick_tie_at([1.0, 3.0, 0.0]), None);
+    }
+
+    /// A wall from `a` to `b` in model units, 200 mm thick.
+    fn wall_between(doc: &mut Document, a: Point, b: Point) -> u64 {
+        let mut wall = OpoObject::new("IfcWall").with_input(PATH, vec![a, b]);
+        wall.values.insert(
+            "layers".to_owned(),
+            serde_json::json!([{ "thickness": 0.2 }]),
+        );
+        doc.add_opo(wall)
+    }
+
+    /// A tie to `place` on `object`, with its point as it is now.
+    fn tied(doc: &Document, object: u64, place: Place) -> Tie {
+        let at = doc
+            .tie_point(&Tie {
+                object,
+                part: None,
+                place,
+                at: [0.0; 3],
+            })
+            .expect("the place is there");
+        Tie {
+            object,
+            part: None,
+            place,
+            at,
+        }
+    }
+
+    /// An aligned dimension between two tied points, with both ties kept.
+    fn dimension_between(doc: &mut Document, first: Tie, second: Tie) -> u64 {
+        use crate::annotation::{Dimension, DimensionKind};
+        let p = doc.tie_point(&first).expect("first point");
+        let q = doc.tie_point(&second).expect("second point");
+        let id = doc.add_annotation(Annotation::Dimension(Dimension {
+            kind: DimensionKind::Aligned,
+            first: p,
+            second: q,
+            line: [(p[0] + q[0]) / 2.0, (p[1] + q[1]) / 2.0 + 500.0, 0.0],
+            x: [1.0, 0.0, 0.0],
+            y: [0.0, 1.0, 0.0],
+            style: doc.current_annotation_style(),
+            text: None,
+        }));
+        doc.set_ties(id, vec![Some(first), Some(second)]);
+        id
+    }
+
+    #[test]
+    fn a_wall_face_is_measured_at_its_ends_and_along_it_in_model_units() {
+        let mut doc = Document::default();
+        let wall = wall_between(&mut doc, [0.0, 0.0, 0.0], [5000.0, 0.0, 0.0]);
+        let at = |face: Face, along: Along| {
+            doc.tie_point(&Tie {
+                object: wall,
+                part: None,
+                place: Place::WallFace { face, along },
+                at: [0.0; 3],
+            })
+        };
+        // A 200 mm wall: its left face is 100 mm to the left of the centre line.
+        assert_eq!(at(Face::Left, Along::Start), Some([0.0, 100.0, 0.0]));
+        assert_eq!(at(Face::Right, Along::End), Some([5000.0, -100.0, 0.0]));
+        assert_eq!(
+            at(Face::Centre, Along::Distance(2000.0)),
+            Some([2000.0, 0.0, 0.0])
+        );
+        assert_eq!(
+            at(Face::Centre, Along::Distance(9000.0)),
+            Some([5000.0, 0.0, 0.0]),
+            "kept within the wall"
+        );
+    }
+
+    #[test]
+    fn a_dimension_on_a_wall_follows_it_when_it_moves_and_when_its_end_moves() {
+        let mut doc = Document::default();
+        let wall = wall_between(&mut doc, [0.0, 0.0, 0.0], [5000.0, 0.0, 0.0]);
+        let first = tied(
+            &doc,
+            wall,
+            Place::WallFace {
+                face: Face::Left,
+                along: Along::Start,
+            },
+        );
+        let second = tied(
+            &doc,
+            wall,
+            Place::WallFace {
+                face: Face::Right,
+                along: Along::End,
+            },
+        );
+        let dimension = dimension_between(&mut doc, first, second);
+        doc.translate(&[wall], [0.0, 300.0, 0.0]);
+        doc.refresh_history();
+        let moved = dimension_of(&doc, dimension);
+        assert_eq!(moved.first, [0.0, 400.0, 0.0]);
+        assert_eq!(moved.second, [5000.0, 200.0, 0.0]);
+        // The wall's last point moves 1000 further: the dimension's end follows it.
+        doc.edit_opo(wall, |o| {
+            o.inputs.insert(
+                PATH.to_owned(),
+                vec![[0.0, 300.0, 0.0], [6000.0, 300.0, 0.0]],
+            );
+        });
+        doc.refresh_history();
+        assert_eq!(dimension_of(&doc, dimension).second, [6000.0, 200.0, 0.0]);
+    }
+
+    #[test]
+    fn a_dimension_on_an_opening_edge_follows_the_opening_when_it_slides() {
+        use crate::opo::Host;
+        let mut doc = Document::default();
+        let wall = wall_between(&mut doc, [0.0, 0.0, 0.0], [5000.0, 0.0, 0.0]);
+        let mut door = OpoObject::new("door-single-swing").hosted(Host::new(wall, 2000.0));
+        door.values
+            .insert("nominal_width".to_owned(), serde_json::json!(1.0));
+        let door = doc.add_opo(door);
+        let left = tied(&doc, door, Place::OpeningEdge { right: false });
+        let right = tied(&doc, door, Place::OpeningEdge { right: true });
+        assert_eq!(left.at, [1500.0, 0.0, 0.0]);
+        let dimension = dimension_between(&mut doc, left, right);
+        // Slide the door 500 mm along the wall.
+        doc.edit_opo(door, |o| {
+            if let Some(host) = o.host.as_mut() {
+                host.distance = 2500.0;
+            }
+        });
+        doc.refresh_history();
+        let moved = dimension_of(&doc, dimension);
+        assert_eq!(moved.first, [2000.0, 0.0, 0.0]);
+        assert_eq!(moved.second, [3000.0, 0.0, 0.0]);
+    }
+
+    #[test]
+    fn a_dimension_stays_where_it_was_when_its_wall_is_deleted() {
+        let mut doc = Document::default();
+        let wall = wall_between(&mut doc, [0.0, 0.0, 0.0], [5000.0, 0.0, 0.0]);
+        let first = tied(
+            &doc,
+            wall,
+            Place::WallFace {
+                face: Face::Left,
+                along: Along::Start,
+            },
+        );
+        let second = tied(
+            &doc,
+            wall,
+            Place::WallFace {
+                face: Face::Right,
+                along: Along::End,
+            },
+        );
+        let dimension = dimension_between(&mut doc, first, second);
+        doc.remove(&[wall]);
+        doc.refresh_history();
+        assert_eq!(dimension_of(&doc, dimension).first, [0.0, 100.0, 0.0]);
+        assert!(doc.ties_of(dimension).iter().all(Option::is_none));
+    }
+
+    #[test]
+    fn a_wall_moved_with_its_dimension_is_one_undo_step() {
+        let mut doc = Document::default();
+        let wall = wall_between(&mut doc, [0.0, 0.0, 0.0], [5000.0, 0.0, 0.0]);
+        let first = tied(
+            &doc,
+            wall,
+            Place::WallFace {
+                face: Face::Left,
+                along: Along::Start,
+            },
+        );
+        let second = tied(
+            &doc,
+            wall,
+            Place::WallFace {
+                face: Face::Right,
+                along: Along::End,
+            },
+        );
+        let dimension = dimension_between(&mut doc, first, second);
+        let before = doc.state().clone();
+        doc.translate(&[wall], [0.0, 300.0, 0.0]);
+        doc.refresh_history();
+        doc.record_change(before);
+        assert_eq!(dimension_of(&doc, dimension).first, [0.0, 400.0, 0.0]);
+        assert!(doc.undo());
+        assert_eq!(dimension_of(&doc, dimension).first, [0.0, 100.0, 0.0]);
+    }
+
+    #[test]
+    fn a_dimension_keeps_its_ties_when_its_line_is_dragged_further_out() {
+        let mut doc = Document::default();
+        let wall = wall_between(&mut doc, [0.0, 0.0, 0.0], [5000.0, 0.0, 0.0]);
+        let first = tied(
+            &doc,
+            wall,
+            Place::WallFace {
+                face: Face::Left,
+                along: Along::Start,
+            },
+        );
+        let second = tied(
+            &doc,
+            wall,
+            Place::WallFace {
+                face: Face::Right,
+                along: Along::End,
+            },
+        );
+        let dimension = dimension_between(&mut doc, first, second);
+        let mut moved = dimension_of(&doc, dimension);
+        moved.line[1] += 700.0;
+        doc.replace_shape(dimension, Shape::Annotation(Annotation::Dimension(moved)));
+        doc.refresh_history();
+        assert!(doc.ties_of(dimension).iter().all(Option::is_some));
+        assert_eq!(dimension_of(&doc, dimension).line[1], 1200.0);
     }
 }
