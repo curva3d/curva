@@ -15,14 +15,14 @@ Curva Lite has toolbars and a menu since commit f07e087. Buttons and entries exi
 
 | VisualARQ | Status | Curva | Curva Lite |
 |---|---| --- |---|
-| Command to place a column | **done** | — | `Column`. `AColumnStandsAtAPointOnItsOwnLayer` |
+| Command to place a column | **done** | main | `Column`. `AColumnStandsAtAPointOnItsOwnLayer` |
 | Button Column on the Objects toolbar, left click | **done** | — | `ToolbarTests.EveryCommandHasAButtonAndAMenuEntryOrAReasonWhyNot` |
 | The same button, right click: Column Styles | **done** | — | `ToolbarTests.TheRightClickIsForStylesAndTheTooltipNamesBothClicks` |
 | Toolbar Columns of its own: Column, Column Styles, Extend, Unextend | **done** | — | `ToolbarTests.EveryCommandHasAButtonAndAMenuEntryOrAReasonWhyNot`; Extend and Unextend share one button, as Wall does |
 | Menu Column: Column, Extend, Unextend, Column Styles | **done** | — | `ToolbarTests.EveryCommandHasAButtonAndAMenuEntryOrAReasonWhyNot` |
-| Command and button Extend | **done** (`ColumnExtend`, `ReachTests.AColumnReachesASlabAndLetsGo`) | — | In the description under Later |
-| Command option and button Unextend | **done** (`ColumnUnextend`, `ReachTests`) | — | Not in description |
-| Command for column styles | **done** | — | `ColumnStyles`. `StylesOfColumnsAreMadeAndChangedInTheirWindow` |
+| Command and button Extend | **done** (`ColumnExtend`, `ReachTests.AColumnReachesASlabAndLetsGo`) | missing | In the description under Later |
+| Command option and button Unextend | **done** (`ColumnUnextend`, `ReachTests`) | missing | Not in description |
+| Command for column styles | **done** | styles | `ColumnStyles`. `StylesOfColumnsAreMadeAndChangedInTheirWindow` |
 | Profile from Curve: button on the Tools toolbar, left click, and menu Profile > From Curve | **done** | — | `ProfileFromCurve`, `ToolbarTests.EveryCommandHasAButtonAndAMenuEntryOrAReasonWhyNot` |
 | Profile Manager: the same button, right click, and menu Profile > Profile Manager | **differs** | — | `Profiles`: a button and a menu entry of its own, not a right click |
 
@@ -88,15 +88,15 @@ The help names no options for this command. It says that all settings are in the
 
 | VisualARQ | Status | Curva | Curva Lite |
 |---|---| --- |---|
-| Start style | **unsure** | — | Ours: Concrete 300 x 300 mm. VisualARQ: to try in VisualARQ |
-| Start height: from the style | **done** | — | Ours: 3 m by style. VisualARQ 3.2, as tried: 2700 mm by style. `a_column_and_a_beam_start_as_described` |
+| Start style | **unsure** | styles | Ours: Concrete 300 x 300 mm. VisualARQ: to try in VisualARQ |
+| Start height: from the style | **done** | main (typed); styles | Ours: 3 m by style. VisualARQ 3.2, as tried: 2700 mm by style. `a_column_and_a_beam_start_as_described` |
 | Start alignment | **done** | — | Middle centre, as tried in VisualARQ 3.2 |
-| Start offset, rotation, mirrored | **done** | — | 0, 0, No. VisualARQ 3.2 the same, as tried |
-| Start load bearing | **done** | — | Yes, as tried in VisualARQ 3.2 |
-| Start insert mark | **missing** | — | We have no mark. VisualARQ 3.2, as tried: a triangle |
-| Extend, option Direction: Top or Bottom | **differs** (core `extend.rs`) | — | Enter gives Top (tried) |
-| Extend, option Unextend | **differs** (core `extend.rs`) | — |  |
-| Unextend, option All, for all boundary objects | **missing** | — |  |
+| Start offset, rotation, mirrored | **done** | main | 0, 0, No. VisualARQ 3.2 the same, as tried |
+| Start load bearing | **done** | main | Yes, as tried in VisualARQ 3.2 |
+| Start insert mark | **missing** | missing | We have no mark. VisualARQ 3.2, as tried: a triangle |
+| Extend, option Direction: Top or Bottom | **differs** (core `extend.rs`) | missing | Enter gives Top (tried) |
+| Extend, option Unextend | **differs** (core `extend.rs`) | missing |  |
+| Unextend, option All, for all boundary objects | **missing** | missing |  |
 
 ## The insert dialog
 
@@ -104,7 +104,7 @@ The help names no options for this command. It says that all settings are in the
 |---|---| --- |---|
 | A panel opens when the command starts and closes when it ends | **done** | — | `Column`. `ItWorksWithThePanelOpen` |
 | It shows every setting of the object | **differs** | — | Only the settings marked done below. Sizes of the finished object are empty in it |
-| Each setting is also an option on the command line, such as `Height=3` | **done** | — | `SeveralOptionsWorkTogetherAndBetweenPoints`, `AnOptionWithoutAValueStillAsks` |
+| Each setting is also an option on the command line, such as `Height=3` | **done** | main | `SeveralOptionsWorkTogetherAndBetweenPoints`, `AnOptionWithoutAValueStillAsks` |
 | The panel can be docked | **done** | — | `InsertWindowTests.ThePanelTakesTheSettingsWhenItIsOpen` |
 | Groups that fold open and shut: General, Display, Geometry, Location | **done** | — | `InsertWindowTests.TheSettingsAreInFourGroupsInTheSameOrder`, `AFoldedGroupStaysFoldedInTheNextWindow` |
 | A picture of the chosen style, in plan and in 3D, which folds away | **done** | — | `InsertWindowTests.EveryKindHasAPictureThatLeavesTheModelAlone`, `AFoldedPictureIsNotWorkedOut` |
@@ -117,26 +117,26 @@ The help names no options for this command. It says that all settings are in the
 | One page for columns in Rhino's Properties panel, for one or several columns at once | **done** | — | `ThePanelChangesThemAndShowsTheirSizes` |
 | Name | **done** | — | `Name`. `EveryWallSettingCanBeChanged` shows the shared text field |
 | Description | **done** | — | `Description`, the same field |
-| Style, from the list of the file | **done** | — | `Style`. `StylesOfColumnsAreMadeAndChangedInTheirWindow` |
+| Style, from the list of the file | **done** | styles | `Style`. `StylesOfColumnsAreMadeAndChangedInTheirWindow` |
 | Tag | **done** | — | `Tag`. Shown by tags: `TagTests.cs` |
-| Load bearing | **done** | — | `Load bearing`. `ThePanelChangesThemAndShowsTheirSizes` |
+| Load bearing | **done** | main (command) | `Load bearing`. `ThePanelChangesThemAndShowsTheirSizes` |
 | Volume, shown | **done** | — | `ThePanelChangesThemAndShowsTheirSizes` |
-| Height: of the style, or its own | **done** | — | Empty means from the style. `one_object_can_have_its_own_size` |
-| Profile: choose from the sizes kept in the style | **missing** | — | Our style holds one size. Tried: changing a size changes what uses it, and deleting one leaves `Other` with the same numbers. `docs/behaviour/29`, `34` |
-| Profile > Other: type your own sizes | **differs** | — | `Width` and `Depth` can be typed. Web, flange and wall thickness cannot |
-| Insertion point: pick a new one with the Point icon | **done** | — | Button Location… in the panel, command `ColumnSetPoint`, also a button and a menu entry. `SetPointTests.AColumnStandsOnAPickedPointInOneStep` |
-| Insertion point: its coordinates | **done** | — | X, Y and Z in one box; typing moves the column. Whether Z moves the whole column is to confirm: ours moves it by its point. `SetPointTests.ThePanelOfAColumnShowsItsInsertionPointAndMovesItWhenTyped` |
-| Insert mark in plan: none, triangle, axes or circle | **missing** | — | In the description under Later |
-| Alignment: nine places of the profile | **done** | — | `TheAlignmentSaysWhichPlaceOfTheProfileIsOnThePointOrLine`, `the_nine_alignments_put_their_place_on_the_line` |
+| Height: of the style, or its own | **done** | main (own); styles | Empty means from the style. `one_object_can_have_its_own_size` |
+| Profile: choose from the sizes kept in the style | **missing** | styles | Our style holds one size. Tried: changing a size changes what uses it, and deleting one leaves `Other` with the same numbers. `docs/behaviour/29`, `34` |
+| Profile > Other: type your own sizes | **differs** | main (Width, Depth only) | `Width` and `Depth` can be typed. Web, flange and wall thickness cannot |
+| Insertion point: pick a new one with the Point icon | **done** | missing | Button Location… in the panel, command `ColumnSetPoint`, also a button and a menu entry. `SetPointTests.AColumnStandsOnAPickedPointInOneStep` |
+| Insertion point: its coordinates | **done** | missing | X, Y and Z in one box; typing moves the column. Whether Z moves the whole column is to confirm: ours moves it by its point. `SetPointTests.ThePanelOfAColumnShowsItsInsertionPointAndMovesItWhenTyped` |
+| Insert mark in plan: none, triangle, axes or circle | **missing** | missing | In the description under Later |
+| Alignment: nine places of the profile | **done** | main (Justification) | `TheAlignmentSaysWhichPlaceOfTheProfileIsOnThePointOrLine`, `the_nine_alignments_put_their_place_on_the_line` |
 | Alignment offset, two distances | **done** | — | `Horizontal offset`, `Vertical offset`. `ThePanelChangesThemAndShowsTheirSizes` |
-| Rotation around the insertion point | **done** | — | `ThePanelChangesThemAndShowsTheirSizes` |
-| Mirrored | **done** | — | `mirrored_turns_the_profile_in_its_place` |
+| Rotation around the insertion point | **done** | main (Rotation) | `ThePanelChangesThemAndShowsTheirSizes` |
+| Mirrored | **done** | main (Mirror) | `mirrored_turns_the_profile_in_its_place` |
 | Isocurve density | **done** as an attribute of the style, in its group Display: off as it starts, or on with a density from 0 (`AttributeTests.IsocurvesAreOffAsTheyStartAndAStyleCanTurnThemOnWithADensity`, `attributes.rs`). Not one for each object | — | Not in description |
 | Show isocurves, on or off | **done** as an attribute of the style, in its group Display: off as it starts, or on with a density from 0 (`AttributeTests.IsocurvesAreOffAsTheyStartAndAStyleCanTurnThemOnWithADensity`, `attributes.rs`). Not one for each object | — | Not in description |
-| Plan visibility: hidden, projection, or projection with what is overhead | **missing** | — | Ours follows one fixed rule for all objects. Starts as projection, as tried. `docs/behaviour/31` |
+| Plan visibility: hidden, projection, or projection with what is overhead | **missing** | missing | Ours follows one fixed rule for all objects. Starts as projection, as tried. `docs/behaviour/31` |
 | Link to guides, on or off | **differs** | — | A Guides page has it the other way round: `Let go from guides`. `a_beam_moves_or_is_stretched_and_a_column_moves`, `WhatWasLetGoStays` |
 | Link to levels, on or off. The level must allow it as well | **done** | — | `Link to level`. `TheyGoAlongWithTheirLevel`, `levels_take_columns_and_beams_along` |
-| Section attributes of one object: fill and outline where it is cut | **unsure** | — | Rhino's own page can be there for our blocks; no test sets it |
+| Section attributes of one object: fill and outline where it is cut | **unsure** | missing | Rhino's own page can be there for our blocks; no test sets it |
 | Parameters: your own fields, by object, by style or for the whole file, shown in tags, spaces and tables | **done** (`field_kinds.rs`; style tab: `AttributeTests.AStyleOfEveryKindHasOwnFieldsAndItsObjectsShowTheValueAndCanHaveAnotherOne`) | — | Not in description |
 | IFC export, as the right IFC type by itself | **waits on OPO** | — | OPO's writer takes only walls and what is in them (opo-rs issue 118). `ExportToIFC` leaves it out and says so: `ifc.rs: each_kind_that_is_not_written_is_named_in_the_message` |
 
@@ -145,10 +145,10 @@ The help names no options for this command. It says that all settings are in the
 | VisualARQ | Status | Curva | Curva Lite |
 |---|---| --- |---|
 | A window with all styles of this kind | **done** | — | `ColumnStyles`. `StylesOfColumnsAreMadeAndChangedInTheirWindow` |
-| New style | **differs** | — | New copies the first style at once. VisualARQ has a wizard: name, profile, standard size, coating, blocks. Not in description |
-| Duplicate a style | **done** | — | Button Duplicate. `TheWindowMakesRenamesChangesAndDeletesStyles` |
-| Delete a style, only when nothing uses it | **done** | — | Button Delete, which says why not. `AnImpossibleSizeOfABeamStyleIsRefusedWithAMessage` |
-| Rename a style | **done** | — | Type in Name. `TheWindowMakesRenamesChangesAndDeletesStyles` |
+| New style | **differs** | styles | New copies the first style at once. VisualARQ has a wizard: name, profile, standard size, coating, blocks. Not in description |
+| Duplicate a style | **done** | styles | Button Duplicate. `TheWindowMakesRenamesChangesAndDeletesStyles` |
+| Delete a style, only when nothing uses it | **done** | styles | Button Delete, which says why not. `AnImpossibleSizeOfABeamStyleIsRefusedWithAMessage` |
+| Rename a style | **done** | styles | Type in Name. `TheWindowMakesRenamesChangesAndDeletesStyles` |
 | A change to a style changes every object that has it | **done** | — | OK makes one undo step. `ChangingAStyleChangesItsWallsInOneStep` |
 | New, duplicate, rename and delete also from a right-click menu and from tool buttons at the top | **partly**: the right-click menu is **done**; the tool buttons at the top are **missing** | — | `StyleTests.TheListOfEveryStylesWindowHasARightClickMenuWithNewDuplicateRenameAndDelete`. Three buttons under the list too |
 | A picture of the style in plan or 3D, which you can turn, zoom and click parts in | **missing** | — | The model shows the changes while the window is open. Not in description |
@@ -160,14 +160,14 @@ The help names no options for this command. It says that all settings are in the
 | Attributes: display colour, line type and scale, print colour, print width | **missing** | — | Those of the layer. Not in description |
 | Attributes: section style, the fill and outline where it is cut | **missing** | — | Not in description |
 | Each attribute can come from the object, its parent, the layer or the projection | **missing** | — | Not in description |
-| Profile: rectangle, circle, I section, rectangular and round tube | **done** | — | `every_kind_of_profile_has_its_size`, `EveryKindOfProfileGivesOneGoodSolid` |
-| Profile: library of the main European and North American steel sections | **missing** | — | Only an I section you size yourself. `docs/behaviour/34` |
-| Profile: other shapes of VisualARQ's list | **unsure** | — | The help does not list them: to try in VisualARQ. Ours has no channel or angle for columns |
-| Profile: one of your own, at the end of the list | **waits on OPO** | — | See way 2 |
-| Height by style | **done** | — | `StylesOfColumnsAreMadeAndChangedInTheirWindow` |
-| Several sizes in one style, to choose from when placing | **missing** | — | One style has one size. `docs/behaviour/34` |
-| Coating: add it or delete it at any time | **done** | — | `CoatingTests.ACoatingIsOffAtFirstAndSwitchedOnItGrowsTheColumnBy20MillimetresAllRound`. Off in all styles at first |
-| Coating: thickness | **done** | — | `CoatingTests.AThicknessOfItsOwnChangesTheRing`. Starts at 20 mm, on all sides and over the whole height. Rectangles and circles exact; other profiles of straight sides are pushed out at the corners; a profile that cannot take it is refused with a message |
+| Profile: rectangle, circle, I section, rectangular and round tube | **done** | main | `every_kind_of_profile_has_its_size`, `EveryKindOfProfileGivesOneGoodSolid` |
+| Profile: library of the main European and North American steel sections | **missing** | missing | Only an I section you size yourself. `docs/behaviour/34` |
+| Profile: other shapes of VisualARQ's list | **unsure** | missing | The help does not list them: to try in VisualARQ. Ours has no channel or angle for columns |
+| Profile: one of your own, at the end of the list | **waits on OPO** | OPO | See way 2 |
+| Height by style | **done** | styles | `StylesOfColumnsAreMadeAndChangedInTheirWindow` |
+| Several sizes in one style, to choose from when placing | **missing** | styles | One style has one size. `docs/behaviour/34` |
+| Coating: add it or delete it at any time | **done** | missing | `CoatingTests.ACoatingIsOffAtFirstAndSwitchedOnItGrowsTheColumnBy20MillimetresAllRound`. Off in all styles at first |
+| Coating: thickness | **done** | missing | `CoatingTests.AThicknessOfItsOwnChangesTheRing`. Starts at 20 mm, on all sides and over the whole height. Rectangles and circles exact; other profiles of straight sides are pushed out at the corners; a profile that cannot take it is refused with a message |
 | Blocks tab: pick the 3D and the 2D block | **done** | — | In the description under Later |
 | An impossible size is refused with a message | **done** | — | `impossible_sizes_are_refused_with_the_reason` |
 
@@ -194,12 +194,12 @@ To undo it: run it again, choose Unextend, select the columns, then select the o
 
 | VisualARQ | Status | Curva | Curva Lite |
 |---|---| --- |---|
-| Extend up to what is above, and take its shape | **missing** | — | In the description under Later. A sloped end needs cut ends in OPO: OPO issue 55 |
-| Extend down to what is below | **missing** | — | Not in description |
-| Only the covered part of a column extends, the rest keeps its height (tried) | **missing** | — | Needs a step in OPO |
+| Extend up to what is above, and take its shape | **missing** | missing | In the description under Later. A sloped end needs cut ends in OPO: OPO issue 55 |
+| Extend down to what is below | **missing** | missing | Not in description |
+| Only the covered part of a column extends, the rest keeps its height (tried) | **missing** | branch check/covered-on-roofs (columns only) | Needs a step in OPO |
 | The end follows by itself when the other object changes, at once (tried) | **missing** | — | `docs/behaviour/23` |
 | The link ends when the other object is deleted | **missing** | — | `docs/behaviour/23` |
-| Unextend, with chosen objects or All (tried) | **missing** | — | `docs/behaviour/23` |
+| Unextend, with chosen objects or All (tried) | **missing** | missing | `docs/behaviour/23` |
 
 ### Profile from Curve
 
@@ -208,7 +208,7 @@ the old profile.
 
 | VisualARQ | Status | Curva | Curva Lite |
 |---|---| --- |---|
-| Make a profile from a curve | **done** | — | `OwnProfileTests.TheCommandMakesAProfileFromAFlatClosedCurveInOneUndoStep`; the volume: Rust `a_column_from_an_own_profile_has_the_volume_of_the_outline_times_its_height` |
+| Make a profile from a curve | **done** | missing | `OwnProfileTests.TheCommandMakesAProfileFromAFlatClosedCurveInOneUndoStep`; the volume: Rust `a_column_from_an_own_profile_has_the_volume_of_the_outline_times_its_height` |
 | A taken name asks: change it or replace | **partly** | — | It asks whether to replace; a script answer: **not tested** |
 | Works for columns, beams, doors, windows, openings, railing parts and curtain wall parts | **differs**: columns and beams only | — | OPO's objects for doors, windows, railing parts and mullions take only their fixed kinds of profile, so they cannot take an outline. The command says so |
 
@@ -231,7 +231,7 @@ the old profile.
 |---|---| --- |---|
 | Open the properties: button or menu, then pick the object | **done** | — | `ObjectProperties` opens Rhino's Properties panel. `PropertiesTests.WithoutASelectionTheCommandsAskForAnObject` |
 | Open the properties: double-click the object | **done** | — | Opens Rhino's Properties panel. `PropertiesTests.ADoubleClickShowsTheProperties` |
-| Open the properties: long right-click, Column > Properties | **missing** | — | Our code adds nothing to the right-click menu. Description 25 has it |
+| Open the properties: long right-click, Column > Properties | **missing** | missing | Our code adds nothing to the right-click menu. Description 25 has it |
 | Open its style: button or menu, then pick the object | **done** | — | `StyleProperties`. `PropertiesTests.AScriptHearsWhatIsSelectedAndItsStyle` |
 | Open its style: Alt, Shift or Ctrl with a double-click | **done** | — | `PropertiesTests.Styled` |
 | Open its style: long right-click, Column > Style Properties | **missing** | — | Not in description |
@@ -256,8 +256,8 @@ the old profile.
 | A cut column shows filled in a floor plan | **done** | — | `AFloorPlanLeavesOutTheLinesOfAWallInAColumn` |
 | In plan drawings | **done** | — | `APlanDrawingShowsAColumnInAWallAndABeamAbove`, `APlanDrawingShowsTheInsideOfARoomBetweenColumns` |
 | In sections and section drawings | **done** | — | `ASectionShowsColumnsAndBeams` |
-| Insert mark, only in plan | **missing** | — | See the panel |
-| Coating drawn as its own ring | **done** | — | `CoatingTests.InAPlanTheCoatingIsARingWithItsOwnSectionStyle`, `TheCoatingHasLooksOfItsOwnAndCanBeHidden`; an I profile: `AColumnOfIProfileTakesACoatingToo` |
+| Insert mark, only in plan | **missing** | missing | See the panel |
+| Coating drawn as its own ring | **done** | missing | `CoatingTests.InAPlanTheCoatingIsARingWithItsOwnSectionStyle`, `TheCoatingHasLooksOfItsOwnAndCanBeHidden`; an I profile: `AColumnOfIProfileTakesACoatingToo` |
 | Coating of an own profile | **done** | — | `own_profile.rs: a_column_from_an_own_profile_takes_a_coating_around_its_outline`: the ring is 20 mm wider on each side and the column keeps its volume |
 | Coating in a section drawing, with its own hatch | **done** | — | `CoatingTests.InASectionDrawingTheCoatingHasItsOwnHatchAndTheColumnHasNone` |
 | A file opens without the plug-in, as blocks | **done** | — | `WithoutCurvaLiteTheyAreOrdinaryBlocks` |
