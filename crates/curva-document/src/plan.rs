@@ -93,6 +93,9 @@ pub enum PlanRole {
     Swing,
     /// The open leaf of a door, drawn in plan with its hatch.
     OpenLeaf,
+    /// A line of the object that is seen from above and is not cut, such as a slab's edge
+    /// below the cut.
+    Projected,
 }
 
 /// One line of a plan.
