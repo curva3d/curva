@@ -244,9 +244,12 @@ impl Curva {
         let mut doc = curva_formats::new_document();
         let (left_behind, autosave) = autosaving(&doc, benchmark);
         let panes = starting_panes(&mut doc, benchmark);
+        let mut volumes = curva_document::volume::VolumeCache::default();
+        let repaint = context.egui_ctx.clone();
+        volumes.on_ready(move || repaint.request_repaint());
         Self {
             doc,
-            volumes: curva_document::volume::VolumeCache::default(),
+            volumes,
             processor: command_processor(benchmark.is_none()),
             file_dialogs: FileDialogs::default(),
             print_panel: panels::print::PrintPanel::default(),
