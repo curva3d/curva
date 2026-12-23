@@ -389,6 +389,20 @@ fn plan_direction(anchor: Point, point: Point) -> Point {
     }
 }
 
+/// A typed length sets the end's length from the anchor along the direction it is in now.
+fn apply_typed(free: &mut Free, anchor: Point) {
+    let Some(mm) = grip_drag::typed_mm(&free.typed) else {
+        return;
+    };
+    let along = plan_direction(anchor, free.point);
+    let at = [
+        anchor[0] + along[0] * mm,
+        anchor[1] + along[1] * mm,
+        anchor[2],
+    ];
+    free.point = beam_end_point(at, anchor, along, true);
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -437,18 +451,4 @@ mod tests {
         assert!((plan_angle([0.0; 3], [1.0, 1.0, 0.0]) - 45.0).abs() < 1e-9);
         assert!((plan_angle([0.0; 3], [0.0, 2.0, 0.0]) - 90.0).abs() < 1e-9);
     }
-}
-
-/// A typed length sets the end's length from the anchor along the direction it is in now.
-fn apply_typed(free: &mut Free, anchor: Point) {
-    let Some(mm) = grip_drag::typed_mm(&free.typed) else {
-        return;
-    };
-    let along = plan_direction(anchor, free.point);
-    let at = [
-        anchor[0] + along[0] * mm,
-        anchor[1] + along[1] * mm,
-        anchor[2],
-    ];
-    free.point = beam_end_point(at, anchor, along, true);
 }

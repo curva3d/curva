@@ -85,7 +85,7 @@ impl Curva {
             outline_top(&painter, &screen, spot.a, spot.b, spot.base_z + shown_mm);
         }
         // The flip arrow is found now, while the screen mapping is still held.
-        let flip_at = flip_point(&spot).and_then(|at| screen(at));
+        let flip_at = flip_point(&spot).and_then(screen);
         // The height grip, at the top of the wall. Not on a wall whose top a level sets.
         let top = [spot.mid[0], spot.mid[1], spot.base_z + shown_mm];
         let above = [top[0], top[1], top[2] + 1000.0];
@@ -270,137 +270,6 @@ fn mirror_alignment(
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use curva_architecture::doors::DOOR_TYPE;
-    use curva_architecture::walls::Alignment;
-    use curva_architecture::windows::WINDOW_TYPE;
-    use curva_document::Document;
-    use curva_document::opo::{Host, OpoObject};
-
-    /// The point a distance along a path's polyline is at.
-    fn along(path: &[Point], distance: f64) -> Point {
-        let mut left = distance;
-        for pair in path.windows(2) {
-            let len = (pair[1][0] - pair[0][0]).hypot(pair[1][1] - pair[0][1]);
-            if left <= len {
-                let t = left / len;
-                return [
-                    pair[0][0] + (pair[1][0] - pair[0][0]) * t,
-                    pair[0][1] + (pair[1][1] - pair[0][1]) * t,
-                    pair[0][2] + (pair[1][2] - pair[0][2]) * t,
-                ];
-            }
-            left -= len;
-        }
-        *path.last().expect("a path")
-    }
-
-    /// A 5 m wall along +X with a door 1 m from its start and a window 3 m from its start, the
-    /// wall's build-up on its left face.
-    fn wall_with_door_and_window(doc: &mut Document) -> (u64, u64, u64) {
-        let mut wall =
-            OpoObject::new(WALL_TYPE).with_input(PATH, vec![[0.0, 0.0, 0.0], [5000.0, 0.0, 0.0]]);
-        wall.values
-            .insert("location_line".to_owned(), json!("finish_left"));
-        let wall = doc.add_opo(wall);
-        let door = doc.add_opo(OpoObject::new(DOOR_TYPE).hosted(Host::new(wall, 1000.0)));
-        let window = doc.add_opo(OpoObject::new(WINDOW_TYPE).hosted(Host::new(wall, 3000.0)));
-        (wall, door, window)
-    }
-
-    /// Whether two points are the same to within a micrometre.
-    fn near(a: Point, b: Point) -> bool {
-        (0..3).all(|i| (a[i] - b[i]).abs() < 1e-3)
-    }
-
-    fn path_of(doc: &Document, wall: u64) -> Vec<Point> {
-        doc.opo_object(wall).expect("a wall").inputs[PATH].clone()
-    }
-
-    fn distance_of(doc: &Document, id: u64) -> f64 {
-        doc.opo_object(id)
-            .expect("an opening")
-            .host
-            .as_ref()
-            .expect("hosted")
-            .distance
-    }
-
-    #[test]
-    fn a_flip_keeps_doors_and_windows_where_they_are_and_the_footprint_too() {
-        let mut doc = Document::default();
-        let (wall, door, window) = wall_with_door_and_window(&mut doc);
-        let path_before = path_of(&doc, wall);
-        let door_at = along(&path_before, distance_of(&doc, door));
-        let window_at = along(&path_before, distance_of(&doc, window));
-
-        flip_wall(&mut doc, wall);
-
-        let path_after = path_of(&doc, wall);
-        assert_eq!(
-            path_after.first(),
-            path_before.last(),
-            "the path is reversed"
-        );
-        assert!(
-            near(along(&path_after, distance_of(&doc, door)), door_at),
-            "the door stays"
-        );
-        assert!(
-            near(along(&path_after, distance_of(&doc, window)), window_at),
-            "the window stays"
-        );
-        // The build-up's left face is now on the right of the reversed path, so the footprint stays.
-        let alignment = doc.opo_object(wall).expect("a wall").values["location_line"]
-            .as_str()
-            .and_then(Alignment::from_opo);
-        assert_eq!(alignment, Some(Alignment::RightFace));
-    }
-
-    #[test]
-    fn two_flips_give_back_the_original_values() {
-        let mut doc = Document::default();
-        let (wall, door, window) = wall_with_door_and_window(&mut doc);
-        let path_original = path_of(&doc, wall);
-        flip_wall(&mut doc, wall);
-        flip_wall(&mut doc, wall);
-        assert_eq!(path_of(&doc, wall), path_original);
-        assert!((distance_of(&doc, door) - 1000.0).abs() < 1e-9);
-        assert!((distance_of(&doc, window) - 3000.0).abs() < 1e-9);
-        let hinge = doc
-            .opo_object(door)
-            .expect("a door")
-            .host
-            .as_ref()
-            .expect("hosted");
-        assert!(!hinge.hinge_flipped && !hinge.swing_flipped);
-    }
-
-    #[test]
-    fn one_undo_restores_the_wall_and_its_openings() {
-        let mut doc = Document::default();
-        let (wall, door, _) = wall_with_door_and_window(&mut doc);
-        let path_before = path_of(&doc, wall);
-        flip_wall(&mut doc, wall);
-        assert!(doc.undo());
-        assert_eq!(path_of(&doc, wall), path_before);
-        assert!((distance_of(&doc, door) - 1000.0).abs() < 1e-9);
-    }
-
-    #[test]
-    fn a_face_mirrors_and_the_centres_stay() {
-        assert_eq!(mirror_alignment(Alignment::LeftFace), Alignment::RightFace);
-        assert_eq!(mirror_alignment(Alignment::RightCore), Alignment::LeftCore);
-        assert_eq!(mirror_alignment(Alignment::Centre), Alignment::Centre);
-        assert_eq!(
-            mirror_alignment(Alignment::CoreCentre),
-            Alignment::CoreCentre
-        );
-    }
-}
-
 /// The flip arrow beside a wall: drawn at `at`, and true when it is clicked this frame.
 fn flip_handle(ui: &egui::Ui, painter: &egui::Painter, at: egui::Pos2, wall_id: u64) -> bool {
     let id = ui.scope_id().with(("wall flip", wall_id));
@@ -547,4 +416,135 @@ fn flip_point(spot: &WallSpot) -> Option<Point> {
             spot.base_z,
         ]
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use curva_architecture::doors::DOOR_TYPE;
+    use curva_architecture::walls::Alignment;
+    use curva_architecture::windows::WINDOW_TYPE;
+    use curva_document::Document;
+    use curva_document::opo::{Host, OpoObject};
+
+    /// The point a distance along a path's polyline is at.
+    fn along(path: &[Point], distance: f64) -> Point {
+        let mut left = distance;
+        for pair in path.windows(2) {
+            let len = (pair[1][0] - pair[0][0]).hypot(pair[1][1] - pair[0][1]);
+            if left <= len {
+                let t = left / len;
+                return [
+                    pair[0][0] + (pair[1][0] - pair[0][0]) * t,
+                    pair[0][1] + (pair[1][1] - pair[0][1]) * t,
+                    pair[0][2] + (pair[1][2] - pair[0][2]) * t,
+                ];
+            }
+            left -= len;
+        }
+        *path.last().expect("a path")
+    }
+
+    /// A 5 m wall along +X with a door 1 m from its start and a window 3 m from its start, the
+    /// wall's build-up on its left face.
+    fn wall_with_door_and_window(doc: &mut Document) -> (u64, u64, u64) {
+        let mut wall =
+            OpoObject::new(WALL_TYPE).with_input(PATH, vec![[0.0, 0.0, 0.0], [5000.0, 0.0, 0.0]]);
+        wall.values
+            .insert("location_line".to_owned(), json!("finish_left"));
+        let wall = doc.add_opo(wall);
+        let door = doc.add_opo(OpoObject::new(DOOR_TYPE).hosted(Host::new(wall, 1000.0)));
+        let window = doc.add_opo(OpoObject::new(WINDOW_TYPE).hosted(Host::new(wall, 3000.0)));
+        (wall, door, window)
+    }
+
+    /// Whether two points are the same to within a micrometre.
+    fn near(a: Point, b: Point) -> bool {
+        (0..3).all(|i| (a[i] - b[i]).abs() < 1e-3)
+    }
+
+    fn path_of(doc: &Document, wall: u64) -> Vec<Point> {
+        doc.opo_object(wall).expect("a wall").inputs[PATH].clone()
+    }
+
+    fn distance_of(doc: &Document, id: u64) -> f64 {
+        doc.opo_object(id)
+            .expect("an opening")
+            .host
+            .as_ref()
+            .expect("hosted")
+            .distance
+    }
+
+    #[test]
+    fn a_flip_keeps_doors_and_windows_where_they_are_and_the_footprint_too() {
+        let mut doc = Document::default();
+        let (wall, door, window) = wall_with_door_and_window(&mut doc);
+        let path_before = path_of(&doc, wall);
+        let door_at = along(&path_before, distance_of(&doc, door));
+        let window_at = along(&path_before, distance_of(&doc, window));
+
+        flip_wall(&mut doc, wall);
+
+        let path_after = path_of(&doc, wall);
+        assert_eq!(
+            path_after.first(),
+            path_before.last(),
+            "the path is reversed"
+        );
+        assert!(
+            near(along(&path_after, distance_of(&doc, door)), door_at),
+            "the door stays"
+        );
+        assert!(
+            near(along(&path_after, distance_of(&doc, window)), window_at),
+            "the window stays"
+        );
+        // The build-up's left face is now on the right of the reversed path, so the footprint stays.
+        let alignment = doc.opo_object(wall).expect("a wall").values["location_line"]
+            .as_str()
+            .and_then(Alignment::from_opo);
+        assert_eq!(alignment, Some(Alignment::RightFace));
+    }
+
+    #[test]
+    fn two_flips_give_back_the_original_values() {
+        let mut doc = Document::default();
+        let (wall, door, window) = wall_with_door_and_window(&mut doc);
+        let path_original = path_of(&doc, wall);
+        flip_wall(&mut doc, wall);
+        flip_wall(&mut doc, wall);
+        assert_eq!(path_of(&doc, wall), path_original);
+        assert!((distance_of(&doc, door) - 1000.0).abs() < 1e-9);
+        assert!((distance_of(&doc, window) - 3000.0).abs() < 1e-9);
+        let hinge = doc
+            .opo_object(door)
+            .expect("a door")
+            .host
+            .as_ref()
+            .expect("hosted");
+        assert!(!hinge.hinge_flipped && !hinge.swing_flipped);
+    }
+
+    #[test]
+    fn one_undo_restores_the_wall_and_its_openings() {
+        let mut doc = Document::default();
+        let (wall, door, _) = wall_with_door_and_window(&mut doc);
+        let path_before = path_of(&doc, wall);
+        flip_wall(&mut doc, wall);
+        assert!(doc.undo());
+        assert_eq!(path_of(&doc, wall), path_before);
+        assert!((distance_of(&doc, door) - 1000.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn a_face_mirrors_and_the_centres_stay() {
+        assert_eq!(mirror_alignment(Alignment::LeftFace), Alignment::RightFace);
+        assert_eq!(mirror_alignment(Alignment::RightCore), Alignment::LeftCore);
+        assert_eq!(mirror_alignment(Alignment::Centre), Alignment::Centre);
+        assert_eq!(
+            mirror_alignment(Alignment::CoreCentre),
+            Alignment::CoreCentre
+        );
+    }
 }
