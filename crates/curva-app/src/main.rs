@@ -65,6 +65,7 @@ mod pan;
 mod pane_drawing;
 mod panels;
 mod part_picking;
+mod print_compare;
 mod printing;
 mod recovery;
 mod scenes;
