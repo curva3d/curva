@@ -10,7 +10,7 @@
 use crate::Message;
 use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef, Value};
 use curva_architecture::builder::{WallPick, door_preview, wall_near};
-use curva_architecture::doors::{DOOR_TYPE, DoorSize};
+use curva_architecture::doors::{DOOR_TYPE, DoorSize, OpeningFault, opening_fault};
 use curva_document::Shape;
 use curva_document::opo::{Host, OpoObject, PATH};
 use curva_kernel::Point;
@@ -68,6 +68,7 @@ impl Recipe for Door {
                 ..Made::default()
             });
         }
+        check_opening(cx, &host, &size, TYPE_SIZE[0])?;
         let mut door = OpoObject::new(DOOR_TYPE).hosted(host);
         door.values = size.values();
         Ok(Made {
@@ -136,6 +137,23 @@ fn wall_length(cx: &Context<'_>, wall: u64) -> Option<f64> {
     )
 }
 
+/// Refuses an opening the wall cannot take: wider than the wall, or on top of one already there.
+/// `default_width` is the type's nominal width in millimetres, for an opening that keeps it.
+pub(super) fn check_opening(
+    cx: &Context<'_>,
+    host: &Host,
+    size: &DoorSize,
+    default_width: f64,
+) -> Result<(), Message> {
+    let unit = cx.doc.state().unit.millimetres();
+    let width = size.width.unwrap_or(default_width) / unit;
+    match opening_fault(cx.doc, host.wall, host.distance, width, unit) {
+        None => Ok(()),
+        Some(OpeningFault::TooWide) => Err(Message::new("error.opening.too_wide")),
+        Some(OpeningFault::Clash) => Err(Message::new("error.opening.clash")),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use crate::commands::run;
@@ -155,6 +173,39 @@ mod tests {
             .iter()
             .find_map(|o| doc.opo_object(o.id).and_then(|x| x.host))
             .expect("a door in a wall")
+    }
+
+    #[test]
+    fn a_door_on_top_of_another_is_refused_and_the_model_stays() {
+        let mut doc = with_wall();
+        run(&mut doc, &["door", "2000,300"]);
+        let before = doc.state().objects.len();
+        let processor = run(&mut doc, &["door", "2100,300"]);
+        assert!(
+            processor
+                .log()
+                .iter()
+                .any(|l| l.contains("already in that place")),
+            "{:?}",
+            processor.log()
+        );
+        assert_eq!(doc.state().objects.len(), before, "no second door");
+    }
+
+    #[test]
+    fn a_door_wider_than_its_wall_is_refused() {
+        let mut doc = Document::default();
+        run(&mut doc, &["wall", "0,0", "800,0", ""]);
+        let processor = run(&mut doc, &["door", "400,300"]);
+        assert!(
+            processor
+                .log()
+                .iter()
+                .any(|l| l.contains("wider than its wall")),
+            "{:?}",
+            processor.log()
+        );
+        assert_eq!(doc.state().objects.len(), 1, "only the wall");
     }
 
     #[test]

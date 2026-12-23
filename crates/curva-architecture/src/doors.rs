@@ -608,3 +608,55 @@ pub fn doors_not_fitting(
         })
         .collect()
 }
+
+/// Why an opening cannot go where it is asked for on its wall.
+#[derive(Debug, PartialEq, Eq)]
+pub enum OpeningFault {
+    /// Wider than the wall's path, so it would stand out past its ends.
+    TooWide,
+    /// Overlapping a door or window that is already in the wall.
+    Clash,
+}
+
+/// The fault, if any, of an opening `width` wide at `distance` along `wall`. Both are in the
+/// model's unit, and `unit` is the model's millimetres. Doors and windows count alike, and an
+/// opening that fits and touches none of them has no fault.
+#[must_use]
+pub fn opening_fault(
+    doc: &curva_document::Document,
+    wall: u64,
+    distance: f64,
+    width: f64,
+    unit: f64,
+) -> Option<OpeningFault> {
+    let length: f64 = doc
+        .opo_object(wall)
+        .and_then(|w| w.inputs.get(curva_document::opo::PATH))
+        .map_or(0.0, |path| {
+            path.windows(2)
+                .map(|w| (w[1][0] - w[0][0]).hypot(w[1][1] - w[0][1]))
+                .sum()
+        });
+    if width > length + FIT_TOLERANCE {
+        return Some(OpeningFault::TooWide);
+    }
+    let clash = doc.hosted_by(wall).into_iter().any(|id| {
+        let Some(object) = doc.opo_object(id) else {
+            return false;
+        };
+        let Some(host) = object.host else {
+            return false;
+        };
+        let fallback = if object.opo_type == WINDOW_TYPE {
+            windows::FIT_WIDTH_MM
+        } else {
+            FIT_WIDTH_MM
+        };
+        let other = DoorSize::of(&object.opo_type, &object.values)
+            .width
+            .unwrap_or(fallback)
+            / unit;
+        (distance - host.distance).abs() < (width + other) / 2.0 - FIT_TOLERANCE
+    });
+    clash.then_some(OpeningFault::Clash)
+}

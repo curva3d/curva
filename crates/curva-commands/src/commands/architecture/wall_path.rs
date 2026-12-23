@@ -27,7 +27,7 @@ impl Recipe for WallSetPath {
 
     fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
         let Some(&wall) = objects(cx, 0).first() else {
-            return Ok(Made::default());
+            return missing(cx, "error.wallsetpath.pick_wall");
         };
         let is_wall = cx
             .doc
@@ -37,7 +37,7 @@ impl Recipe for WallSetPath {
             return Err(Message::new("error.wallsetpath.not_wall"));
         }
         let Some(&curve_id) = objects(cx, 1).first() else {
-            return Ok(Made::default());
+            return missing(cx, "error.wallsetpath.pick_curve");
         };
         let run = cx
             .doc
@@ -66,6 +66,15 @@ impl Recipe for WallSetPath {
             message,
             ..Made::default()
         })
+    }
+}
+
+/// Nothing made when the pick is missing on a preview; otherwise the command says what to pick.
+fn missing(cx: &Context<'_>, key: &str) -> Result<Made, Message> {
+    if cx.previewing {
+        Ok(Made::default())
+    } else {
+        Err(Message::new(key))
     }
 }
 

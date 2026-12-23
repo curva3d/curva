@@ -77,6 +77,7 @@ impl Recipe for Window {
                 ..Made::default()
             });
         }
+        super::door::check_opening(cx, &host, &size, TYPE_SIZE[0])?;
         let mut window = OpoObject::new(WINDOW_TYPE).hosted(host);
         window.values = size.values();
         Ok(Made {

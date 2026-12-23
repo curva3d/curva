@@ -175,7 +175,11 @@ impl Recipe for Wall {
             points.push(points[0]);
         }
         if points.len() < 2 {
-            return Ok(Made::default());
+            return if cx.previewing {
+                Ok(Made::default())
+            } else {
+                Err(Message::new("error.wall.nothing"))
+            };
         }
         walls_made(cx, vec![points])
     }
@@ -274,6 +278,9 @@ pub(super) fn walls_made(cx: &Context<'_>, runs: Vec<Vec<Point>>) -> Result<Made
         .collect::<Option<_>>()
         .ok_or_else(|| Message::new("error.offset_collapsed"))?;
     let pieces: usize = runs.iter().map(|r| sides(r, unit).count()).sum();
+    if pieces == 0 && !cx.previewing {
+        return Err(Message::new("error.wall.zero"));
+    }
     let key = if pieces == 1 {
         "done.wall.one"
     } else {
@@ -351,6 +358,36 @@ mod tests {
             .flat_map(|i| doc.instance_shapes(&i))
             .filter_map(|(s, _)| s.body().map(|b| b.volume().unwrap()))
             .collect()
+    }
+
+    #[test]
+    fn a_wall_under_a_millimetre_long_is_refused_and_says_so() {
+        let mut doc = Document::default();
+        let processor = run(&mut doc, &["wall", "0,0", "0.5,0", ""]);
+        assert!(
+            processor
+                .log()
+                .iter()
+                .any(|l| l.contains("shorter than 1 mm")),
+            "{:?}",
+            processor.log()
+        );
+        assert!(doc.state().objects.is_empty(), "the model stays as it was");
+    }
+
+    #[test]
+    fn a_wall_with_one_point_says_what_is_missing() {
+        let mut doc = Document::default();
+        let processor = run(&mut doc, &["wall", "0,0", ""]);
+        assert!(
+            processor
+                .log()
+                .iter()
+                .any(|l| l.contains("Pick two points")),
+            "{:?}",
+            processor.log()
+        );
+        assert!(doc.state().objects.is_empty(), "the model stays as it was");
     }
 
     #[test]
