@@ -773,7 +773,7 @@ mod tests {
 
     #[test]
     fn a_truncated_cone_on_two_points_tapers_to_its_top_radius() {
-        // Base radius 3 from two points, height 5, top radius 2: volume pi h (R² + Rr + r²) / 3.
+        // Base radius 3 from two points, height 5, top radius 2: volume pi h (RÂ² + Rr + rÂ²) / 3.
         let mut doc = Document::default();
         run(
             &mut doc,

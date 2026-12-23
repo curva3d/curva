@@ -13,8 +13,9 @@ use std::path::{Path, PathBuf};
 use crate::panels::list::{Opening, PANELS, Start};
 pub(crate) use crate::ui_kit::{
     ALIGN_REACH, BOTTOM_HEIGHT, COMMAND_TABS_HEIGHT, COMMAND_WIDTH, DISPLAY_WIDTH, DOCK_REACH,
-    FLOATING_GAP, FLOATING_STANDARD, GAP, LEAST_LAYER_COLUMNS, MIN_PANEL, OLD_SIDE_WIDTH, PEEK,
-    SIDE_WIDTH, STANDARD_LAYER_COLUMNS, STATUS_HEIGHT, STATUS_WIDTH, STRIP, TAB_LENGTH,
+    FLOATING_GAP, FLOATING_STANDARD, GAP, LEAST_LAYER_COLUMNS, MIN_PANEL, OLD_BOTTOM_HEIGHT,
+    OLD_DISPLAY_CORNER, OLD_SIDE_WIDTH, OLD_STATUS_HEIGHT, PEEK, SIDE_WIDTH,
+    STANDARD_LAYER_COLUMNS, STATUS_HEIGHT, STATUS_WIDTH, STRIP, TAB_LENGTH, TOP_BAR_HEIGHT,
 };
 
 mod arrange;
@@ -253,7 +254,9 @@ impl Default for Layout {
 /// its size, as the list of panels says: a tall column beside the Layers panel, or in the middle.
 fn opening_place(piece: Piece, window: Rect) -> (Pos2, Vec2) {
     if let Start::Called(Opening::Column(width)) = piece.entry().start {
-        let free = window.height() - COMMAND_TABS_HEIGHT - BOTTOM_HEIGHT - 7.0 * GAP;
+        // Between the command tabs and the bottom panels, a gap from each, below the top bar.
+        let taken = TOP_BAR_HEIGHT + COMMAND_TABS_HEIGHT + BOTTOM_HEIGHT;
+        let free = window.height() - taken - 5.0 * GAP;
         let size = vec2(width, free.max(FLOATING_STANDARD.y));
         let x = window.width() - SIDE_WIDTH - 2.0 * GAP - width;
         return (pos2(x.max(GAP), 2.0 * GAP + COMMAND_TABS_HEIGHT), size);
@@ -279,7 +282,7 @@ impl Layout {
     }
 
     /// The edge a panel hides towards: the one it is docked to, or for a floating panel the
-    /// window edge nearest its centre.
+    /// window edge its own side is nearest to.
     #[must_use]
     pub fn edge_of(&self, panel: PanelId, rect: Rect, window: Rect) -> Edge {
         match self.place(panel).map(|p| p.dock) {
@@ -287,7 +290,7 @@ impl Layout {
             Some(Dock::Bottom) => Edge::Bottom,
             Some(Dock::Left) => Edge::Left,
             Some(Dock::Right) | None => Edge::Right,
-            Some(Dock::Floating { .. }) => nearest_edge(rect.center(), window),
+            Some(Dock::Floating { .. }) => nearest_side(rect, window),
         }
     }
 
@@ -539,6 +542,19 @@ impl Layout {
             if place.size[0] == OLD_SIDE_WIDTH {
                 place.size[0] = SIDE_WIDTH;
             }
+            // Likewise the bottom panels as 0.2.0 had them, when rows were lower, and the Display
+            // panel where it stood below the command tabs.
+            if place.dock == Dock::Bottom && place.size[1] == OLD_BOTTOM_HEIGHT {
+                place.size[1] = BOTTOM_HEIGHT;
+            }
+            if place.pieces == [Piece::Status] && place.size[1] == OLD_STATUS_HEIGHT {
+                place.size[1] = STATUS_HEIGHT;
+            }
+            if let Dock::Floating { x, y } = &mut place.dock
+                && vec2(*x, *y) == OLD_DISPLAY_CORNER
+            {
+                (*x, *y) = (GAP, GAP + COMMAND_TABS_HEIGHT + GAP);
+            }
         }
         self
     }
@@ -786,7 +802,7 @@ mod tests {
             // The agent panel lines up with the column above it.
             assert_eq!(agent.min.x, side.min.x);
             assert_eq!(agent.max.x, side.max.x);
-            // The side panel fits between them, against the right edge, 24 points from each.
+            // The side panel fits between them, against the right edge, a gap from each.
             assert_eq!(side.max.x, width - GAP);
             assert_eq!(side.min.y, tabs.max.y + GAP);
             assert_eq!(side.max.y, bar.min.y.min(agent.min.y) - GAP);
@@ -995,6 +1011,30 @@ mod tests {
         assert!(PANEL_WIDTHS.contains(&place.unwrap().size[0]), "{place:?}");
     }
 
+    /// The standard arrangement as 0.2.0 saved it opens as today's, with every piece in it.
+    #[test]
+    fn a_layout_saved_by_0_2_0_opens_with_the_new_sizes() {
+        let standard = Layout::default();
+        let mut old = standard.clone();
+        for place in &mut old.places {
+            match place.id() {
+                Piece::Command | Piece::Agent => place.size[1] = 128.0,
+                Piece::Status => place.size[1] = 100.0,
+                Piece::Display => place.dock = Dock::Floating { x: 24.0, y: 140.0 },
+                _ => {}
+            }
+        }
+        assert_ne!(old, standard);
+        let text = serde_json::to_string(&old).unwrap();
+        let read: Layout = serde_json::from_str(&text).unwrap();
+        let opened = read.completed();
+        assert!(opened.is_complete());
+        assert_eq!(opened, standard);
+        // One the user made taller stays as it is.
+        let taller = standard.resized(Piece::Command, vec2(COMMAND_WIDTH, 300.0));
+        assert_eq!(taller.clone().completed(), taller);
+    }
+
     #[test]
     fn the_nearest_edge_is_found_for_floating_panels() {
         let screen = window(1000.0, 600.0);
@@ -1002,6 +1042,10 @@ mod tests {
         assert_eq!(nearest_edge(pos2(500.0, 590.0), screen), Edge::Bottom);
         assert_eq!(nearest_edge(pos2(10.0, 300.0), screen), Edge::Left);
         assert_eq!(nearest_edge(pos2(990.0, 300.0), screen), Edge::Right);
+        // A wide panel beside the left edge hides there, although its middle is nearer the top.
+        let wide = Rect::from_min_size(pos2(14.0, 100.0), vec2(290.0, 64.0));
+        assert_eq!(nearest_edge(wide.center(), screen), Edge::Top);
+        assert_eq!(nearest_side(wide, screen), Edge::Left);
     }
 
     #[test]
@@ -1081,7 +1125,7 @@ mod tests {
         let other = Rect::from_min_size(pos2(GAP, GAP), vec2(240.0, 240.0));
         // Off the grid, it settles on it, size rounded too.
         let settled = settle(
-            Rect::from_min_size(pos2(300.0, 150.0), vec2(250.0, 230.0)),
+            Rect::from_min_size(pos2(300.0, 185.0), vec2(250.0, 250.0)),
             screen,
             &[other],
         );

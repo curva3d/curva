@@ -15,6 +15,23 @@ const MIDPOINT: &str = "Midpoint";
 const LENGTH: &str = "Length";
 const TILTED: &str = "Tilted";
 
+/// The arc's plane: the construction plane, or with `Tilted` the plane through its three points.
+fn tilted_or(
+    cx: &Context<'_>,
+    plane: [Point; 2],
+    centre: Point,
+    start: Point,
+    end: &Value,
+) -> Result<[Point; 2], Message> {
+    if cx.mode != Some(TILTED) {
+        return Ok(plane);
+    }
+    let Value::Point(p) = end else {
+        return Err(Message::new("error.unexpected"));
+    };
+    tilted_plane(centre, start, *p).ok_or_else(|| Message::new("error.arc_points_in_line"))
+}
+
 /// The plane of an arc about `centre` from `start` to `end` when it is tilted: through all three,
 /// with `start` along its first axis. `None` when they lie in a line.
 fn tilted_plane(centre: Point, start: Point, end: Point) -> Option<[Point; 2]> {
@@ -162,17 +179,7 @@ impl Recipe for Arc {
             let start = points.get(1).copied().flatten();
             match (centre, start, cx.values.get(2)) {
                 (Some(centre), Some(start), Some(end)) => {
-                    // Tilted: the arc lies in the plane through its three points, which may leave
-                    // the construction plane.
-                    let plane = if cx.mode == Some(TILTED) {
-                        let Value::Point(p) = end else {
-                            return Err(Message::new("error.unexpected"));
-                        };
-                        tilted_plane(centre, start, *p)
-                            .ok_or_else(|| Message::new("error.arc_points_in_line"))?
-                    } else {
-                        plane
-                    };
+                    let plane = tilted_or(cx, plane, centre, start, end)?;
                     let end = match end {
                         Value::Point(p) => *p,
                         // A typed angle: the end turned that far from the start, anticlockwise.

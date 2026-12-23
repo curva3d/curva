@@ -103,7 +103,7 @@ impl Curva {
         });
         let hint = say("ui.layer.search");
         ui.add(
-            egui::TextEdit::singleline(&mut self.frames.layouts_ui.search)
+            ui_kit::field(&mut self.frames.layouts_ui.search)
                 .hint_text(hint)
                 .desired_width(f32::INFINITY),
         );
@@ -267,11 +267,11 @@ impl Curva {
         let hint = self.text.render(&Message::new("ui.layouts.number"));
         let mut fields = Vec::new();
         if matches!(row, Row::Layout(_)) {
-            let field = egui::TextEdit::singleline(&mut renaming.number).hint_text(hint);
+            let field = ui_kit::field(&mut renaming.number).hint_text(hint);
             fields.push(ui.add(field.desired_width(ui_kit::SHEET_NUMBER_WIDTH)));
         }
         let room = ui.available_width();
-        let field = egui::TextEdit::singleline(&mut renaming.name).desired_width(room);
+        let field = ui_kit::field(&mut renaming.name).desired_width(room);
         let field = ui.add(field);
         if !std::mem::replace(&mut renaming.begun, true) {
             field.request_focus();
