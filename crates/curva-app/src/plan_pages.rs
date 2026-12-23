@@ -356,8 +356,8 @@ fn spawn(
 }
 
 /// The page direction a viewport draws from its standard view, or `None` for a view a page does not draw:
-/// a plan is drawn from above in any display, and an elevation only in a line display (not a shaded model),
-/// so an ordinary front view in a shaded display stays the 3D model.
+/// a plan is drawn from above in any display, and an elevation only in Technical, the drawing display, so an
+/// ordinary front view, even in wireframe where curves are modelled, stays the 3D model.
 fn page_direction(view: StandardView, display: DisplayMode) -> Option<PageDirection> {
     let direction = match view {
         StandardView::Top => PageDirection::Top,
@@ -367,11 +367,8 @@ fn page_direction(view: StandardView, display: DisplayMode) -> Option<PageDirect
         StandardView::Right => PageDirection::Right,
         _ => return None,
     };
-    let line_display = matches!(
-        display,
-        DisplayMode::Wireframe | DisplayMode::Hidden | DisplayMode::Technical
-    );
-    (direction == PageDirection::Top || line_display).then_some(direction)
+    let drawing_display = matches!(display, DisplayMode::Technical);
+    (direction == PageDirection::Top || drawing_display).then_some(direction)
 }
 
 /// A viewport's page as drawn: its lines, then its faces.
@@ -736,7 +733,7 @@ mod tests {
             None
         );
         assert_eq!(
-            page_direction(StandardView::Front, DisplayMode::Hidden),
+            page_direction(StandardView::Front, DisplayMode::Technical),
             Some(PageDirection::Front)
         );
         assert_eq!(
