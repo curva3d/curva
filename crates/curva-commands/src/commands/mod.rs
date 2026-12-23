@@ -392,6 +392,7 @@ mod tests {
     const NOTHING_TO_PREVIEW: &[&str] = &[
         "WallFromCurves",
         "WallSetPath",
+        "SlabSubtract",
         "ApplyMesh",
         "DupMeshEdge",
         "DupMeshHoleBoundary",

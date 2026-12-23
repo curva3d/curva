@@ -468,6 +468,7 @@ impl<R: Recipe> RecipeCommand<R> {
                         o.inputs.insert(curva_document::opo::PATH.to_owned(), path);
                     });
                 }
+                Edit::SlabHole(slab, ring) => add_slab_hole(doc, slab, &ring),
                 Edit::UserText(tags) => {
                     for (index, pairs) in tags {
                         if let Some(&id) = added.get(index) {
@@ -684,4 +685,15 @@ fn group_runs(doc: &mut Document, added: &[u64], counts: &[usize]) {
         }
         rest = after;
     }
+}
+
+/// Adds `ring` to a slab as its next hole, the slab's own inputs keeping their order.
+fn add_slab_hole(doc: &mut Document, slab: u64, ring: &[curva_kernel::Point]) {
+    doc.edit_opo(slab, |o| {
+        let next = (0..).find(|&n| !o.inputs.contains_key(&curva_architecture::slabs::hole(n)));
+        if let Some(n) = next {
+            o.inputs
+                .insert(curva_architecture::slabs::hole(n), ring.to_vec());
+        }
+    });
 }
