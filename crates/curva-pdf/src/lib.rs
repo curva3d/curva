@@ -10,7 +10,9 @@ pub use svg::write_svg;
 use curva_document::drawing::{Colour, Mark, Page};
 use krilla::Document;
 use krilla::color::rgb;
-use krilla::geom::{Path, PathBuilder};
+use krilla::geom::{Path, PathBuilder, Point};
+use krilla::interactive::destination::XyzDestination;
+use krilla::interchange::outline::{Outline, OutlineNode};
 use krilla::num::NormalizedF32;
 use krilla::page::PageSettings;
 use krilla::paint::{Fill, FillRule, LineCap, LineJoin, Stroke, StrokeDash};
@@ -132,6 +134,21 @@ pub fn write_pdf(pages: &[Page]) -> Result<Vec<u8>, String> {
         surface.finish();
         sheet.finish();
     }
+    // One bookmark per sheet, to the top of its page, so a PDF reader lists the sheets.
+    let mut outline = Outline::new();
+    for (index, page) in pages.iter().enumerate() {
+        let top = (page.size[1] * POINTS_PER_MM) as f32;
+        let name = if page.name.is_empty() {
+            format!("Sheet {}", index + 1)
+        } else {
+            page.name.clone()
+        };
+        outline.push_child(OutlineNode::new(
+            name,
+            XyzDestination::new(index, Point::from_xy(0.0, top)),
+        ));
+    }
+    document.set_outline(outline);
     document.finish().map_err(|e| format!("{e:?}"))
 }
 
@@ -193,6 +210,15 @@ mod tests {
             write_pdf(&[with_sources(a4())]).unwrap()
         );
         assert_eq!(svg::write_svg(&a4()), svg::write_svg(&with_sources(a4())));
+    }
+
+    #[test]
+    fn each_sheet_has_a_bookmark() {
+        let mut named = a4();
+        named.name = "Plan".to_owned();
+        let pdf = write_pdf(&[named, a4()]).unwrap();
+        let text = String::from_utf8_lossy(&pdf);
+        assert!(text.contains("/Outlines"), "no bookmarks");
     }
 
     #[test]
