@@ -388,6 +388,19 @@ fn without_level_planes(cuts: &[PlaneCut]) -> Vec<PlaneCut> {
         .collect()
 }
 
+/// The style of each placed line of a plan: the colour and dashes of `template`, in the weight the
+/// line's role and category give it.
+fn layer_styles(lines: &[plan::PlanLine], template: &Style, dashes: &[f64]) -> Vec<Style> {
+    lines
+        .iter()
+        .map(|line| Style {
+            colour: template.colour,
+            width: super::paper_weights::line_weight(line.role, &line.category),
+            dashes: dashes.to_vec(),
+        })
+        .collect()
+}
+
 /// The marks of one object's placed plan, each with the object as its source.
 fn plan_marks_of(
     look: &PlanLook<'_>,
@@ -422,12 +435,8 @@ fn plan_marks_of(
     } else {
         (look.cuts.to_vec(), style.dashes.clone())
     };
-    // Layer lines and cut outlines, each in its Paper weight.
-    let layer_look = Style {
-        colour: style.colour,
-        width: super::paper_weights::LAYER_MM,
-        dashes: dashes.clone(),
-    };
+    // Each layer line in the weight its role and category give it, and cut outlines in the cut weight.
+    let layer_looks = layer_styles(&plan.lines, style, &dashes);
     let cut_look = match look.cut_style {
         Some(cut) => Style {
             colour: cut.colour,
@@ -440,20 +449,22 @@ fn plan_marks_of(
             dashes: dashes.clone(),
         },
     };
-    let layer_curves: Vec<&Curve> = plan.lines.iter().map(|line| &line.curve).collect();
-    let cut_curves: Vec<&Curve> = plan.cut_outlines.iter().collect();
-    for (curves, line_look) in [(layer_curves, &layer_look), (cut_curves, &cut_look)] {
-        for line in curves {
-            for piece in clipped_curve(line, &cuts, None) {
-                // A curve a cut has trimmed is sampled, as it was before; only a whole one keeps its arc.
-                let whole = piece == *line;
-                for points in shape_lines(&Shape::Curve(piece.clone())) {
-                    let arc = whole
-                        .then(|| look.placing.arc_of(Some(&piece), &points))
-                        .flatten();
-                    let runs = look.placing.line(&points);
-                    push_lines_arc(runs, object.id, line_look, arc, marks);
-                }
+    let curves = plan
+        .lines
+        .iter()
+        .map(|line| &line.curve)
+        .zip(&layer_looks)
+        .chain(plan.cut_outlines.iter().map(|curve| (curve, &cut_look)));
+    for (line, line_look) in curves {
+        for piece in clipped_curve(line, &cuts, None) {
+            // A curve a cut has trimmed is sampled, as it was before; only a whole one keeps its arc.
+            let whole = piece == *line;
+            for points in shape_lines(&Shape::Curve(piece.clone())) {
+                let arc = whole
+                    .then(|| look.placing.arc_of(Some(&piece), &points))
+                    .flatten();
+                let runs = look.placing.line(&points);
+                push_lines_arc(runs, object.id, line_look, arc, marks);
             }
         }
     }
