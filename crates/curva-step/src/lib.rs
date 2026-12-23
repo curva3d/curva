@@ -6,6 +6,7 @@
 
 use curva_document::formats::{Done, Format};
 use curva_document::{Document, Shape};
+use curva_kernel::Similarity;
 use curva_kernel::step::{StepPart, StepSchema, write_step};
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -14,9 +15,55 @@ use std::path::Path;
 #[must_use]
 pub fn format() -> Format {
     Format {
+        import: Some(import),
         export: Some(export),
         ..Format::new("files.step", &["stp", "step"])
     }
+}
+
+/// Reads the solids of a STEP file into the open model, scaled from the file's millimetres to the
+/// model's units, each with the name the file gives it. Solids that cannot be read are named with
+/// their reasons in the message, and the rest still come in.
+fn import(doc: &mut Document, path: &Path, shown: &str) -> Result<Done, String> {
+    let bytes = std::fs::read(path).map_err(|e| format!("{shown}: {e}"))?;
+    let read = curva_kernel::step_import::read_step(&bytes).map_err(|e| e.0)?;
+    if read.solids.is_empty() && read.skipped.is_empty() {
+        return Err(format!("{shown}: the file holds no solids"));
+    }
+    let model_mm = doc.state().unit.millimetres();
+    let to_model = Similarity::scaling([0.0; 3], 1.0 / model_mm);
+    let mut ids = Vec::with_capacity(read.solids.len());
+    for solid in read.solids {
+        let body = if model_mm == 1.0 {
+            solid.body
+        } else {
+            solid.body.mapped(&to_model)
+        };
+        let id = doc.add_body(body);
+        if let Some(name) = solid.name {
+            doc.rename(&[id], &name);
+        }
+        ids.push(id);
+    }
+    let summary = if read.skipped.is_empty() {
+        format!("{} solids", ids.len())
+    } else {
+        let left: Vec<String> = read
+            .skipped
+            .iter()
+            .map(|s| format!("#{} ({})", s.item, s.reason))
+            .collect();
+        format!(
+            "{} solids; left out {} with reasons: {}",
+            ids.len(),
+            left.len(),
+            left.join("; ")
+        )
+    };
+    Ok(Done {
+        key: "done.import_cad",
+        args: vec![shown.to_owned(), summary],
+    })
 }
 
 fn export(doc: &Document, only: Option<&[u64]>, path: &Path, shown: &str) -> Result<Done, String> {
@@ -103,6 +150,7 @@ fn count(other: &mut BTreeMap<&'static str, usize>, kind: &'static str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use curva_document::Unit;
     use curva_kernel::Body;
 
     #[test]
@@ -145,5 +193,71 @@ mod tests {
         let summary = write_step_file(&doc, None, &path, StepSchema::Ap214).unwrap();
         assert_eq!(summary, "1 surfaces and solids; left out: 2 curves");
         std::fs::remove_dir_all(&dir).ok();
+    }
+
+    /// A file written by Curva (in millimetres) and read back by the Import command's reader.
+    fn written_file(name: &str, doc: &Document) -> std::path::PathBuf {
+        let dir = std::env::temp_dir().join(format!("curva-step-import-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join(name);
+        write_step_file(doc, None, &path, StepSchema::default()).unwrap();
+        path
+    }
+
+    #[test]
+    fn a_step_file_comes_in_as_solids_with_their_names() {
+        let mut written = Document::default();
+        written.add_body(Body::cuboid([0.0; 3], [10.0; 3]).unwrap());
+        let a = written.add_body(Body::sphere([30.0, 0.0, 0.0], 5.0).unwrap());
+        written.rename(&[a], "Ball");
+        let path = written_file("parts.stp", &written);
+        let mut doc = Document::default();
+        let done = import(&mut doc, &path, "parts.stp").unwrap();
+        assert_eq!(done.key, "done.import_cad");
+        assert_eq!(done.args[1], "2 solids");
+        assert_eq!(doc.state().objects.len(), 2);
+        assert!(doc.state().objects.iter().any(|o| o.name == "Ball"));
+        let volume: f64 = doc
+            .state()
+            .objects
+            .iter()
+            .filter_map(|o| match &o.shape {
+                Shape::Body(b) => b.volume().ok(),
+                _ => None,
+            })
+            .sum();
+        let expected = 1000.0 + 4.0 / 3.0 * std::f64::consts::PI * 125.0;
+        assert!(
+            (volume - expected).abs() / expected < 1e-3,
+            "{volume} vs {expected}"
+        );
+    }
+
+    #[test]
+    fn a_file_is_scaled_to_a_model_in_metres() {
+        let mut written = Document::default();
+        written.add_body(Body::cuboid([0.0; 3], [2000.0; 3]).unwrap());
+        let path = written_file("two_metres.stp", &written);
+        let mut doc = Document::default();
+        doc.set_unit(Unit::Metres, false);
+        import(&mut doc, &path, "two_metres.stp").unwrap();
+        let volume = match &doc.state().objects[0].shape {
+            Shape::Body(b) => b.volume().unwrap(),
+            _ => panic!("a body"),
+        };
+        assert!(
+            (volume - 8.0).abs() < 1e-6,
+            "2 m cube is 8 m^3, got {volume}"
+        );
+    }
+
+    #[test]
+    fn a_file_that_is_not_step_is_an_error_that_names_it() {
+        let dir = std::env::temp_dir().join(format!("curva-step-bad-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("junk.stp");
+        std::fs::write(&path, b"not a step file at all").unwrap();
+        let err = import(&mut Document::default(), &path, "junk.stp").unwrap_err();
+        assert!(err.contains("Not a readable STEP file"), "{err}");
     }
 }

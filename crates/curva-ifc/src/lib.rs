@@ -15,12 +15,14 @@ mod member;
 mod profile;
 mod psets;
 mod slab;
+mod solid;
 mod step;
 mod storeys;
 mod window;
 
 pub use member::{Member, MemberKind, Quantities, Section};
 pub use slab::Slab;
+pub use solid::solids_view;
 pub use storeys::Storey;
 use storeys::spatial_tree;
 pub use window::Window;
@@ -143,7 +145,7 @@ const DOOR_LEAF: f64 = 40.0;
 /// The file header. It claims no view definition: nothing here checks the shapes against one (the
 /// Reference View's rules are not in hand). The time stamp is the caller's, ISO 8601, so a file
 /// written twice from the same input is the same file.
-fn header(time_stamp: &str) -> String {
+pub(crate) fn header(time_stamp: &str) -> String {
     format!(
         "FILE_DESCRIPTION(('IFC 4.3 file written by Curva'),'2;1');\n\
 FILE_NAME('curva.ifc','{}',(''),(''),'Curva','Curva','');\n\
@@ -312,7 +314,7 @@ fn write_walls<'a>(
 }
 
 /// The storey contains these elements.
-fn relate_contained(w: &mut Writer, ids: &mut Ids, storey: u32, elements: &[u32]) {
+pub(crate) fn relate_contained(w: &mut Writer, ids: &mut Ids, storey: u32, elements: &[u32]) {
     if elements.is_empty() {
         return;
     }
@@ -333,12 +335,12 @@ fn relate_contained(w: &mut Writer, ids: &mut Ids, storey: u32, elements: &[u32]
 
 /// Numbers for the 22-character GlobalIds, one per rooted entity.
 #[derive(Default)]
-struct Ids {
+pub(crate) struct Ids {
     next: u64,
 }
 
 impl Ids {
-    fn next(&mut self) -> String {
+    pub(crate) fn next(&mut self) -> String {
         self.next += 1;
         guid(self.next)
     }
@@ -368,7 +370,7 @@ fn direction(w: &mut Writer, ratios: &[f64]) -> u32 {
 }
 
 /// A 3D placement at `origin`, with the z axis up and `ref_dir` as the x axis.
-fn axis3(w: &mut Writer, origin: [f64; 3], ref_dir: [f64; 3]) -> u32 {
+pub(crate) fn axis3(w: &mut Writer, origin: [f64; 3], ref_dir: [f64; 3]) -> u32 {
     let at = point(w, &origin);
     let up = direction(w, &[0.0, 0.0, 1.0]);
     let along = direction(w, &ref_dir);
@@ -385,7 +387,7 @@ fn axis2(w: &mut Writer, origin: [f64; 2], ref_dir: [f64; 2]) -> u32 {
     w.add("IFCAXIS2PLACEMENT2D", &[Arg::Ref(at), Arg::Ref(along)])
 }
 
-fn local_placement(w: &mut Writer, relative_to: Option<u32>, relative: u32) -> u32 {
+pub(crate) fn local_placement(w: &mut Writer, relative_to: Option<u32>, relative: u32) -> u32 {
     w.add(
         "IFCLOCALPLACEMENT",
         &[relative_to.map_or(Arg::Nil, Arg::Ref), Arg::Ref(relative)],
@@ -726,7 +728,7 @@ fn product_shape(w: &mut Writer, context: u32, item: u32) -> u32 {
 }
 
 /// A product definition shape of these representations.
-fn product_definition(w: &mut Writer, representations: &[u32]) -> u32 {
+pub(crate) fn product_definition(w: &mut Writer, representations: &[u32]) -> u32 {
     let list = representations.iter().map(|&r| Arg::Ref(r)).collect();
     w.add(
         "IFCPRODUCTDEFINITIONSHAPE",
@@ -747,7 +749,7 @@ fn wall_line(wall: &Wall) -> (f64, f64, f64) {
 
 /// The units the file's measures are in: length (millimetres), area, volume and plane angle, as
 /// the buildingSMART samples declare them.
-fn units(w: &mut Writer) -> u32 {
+pub(crate) fn units(w: &mut Writer) -> u32 {
     let metre = w.add(
         "IFCSIUNIT",
         &[
