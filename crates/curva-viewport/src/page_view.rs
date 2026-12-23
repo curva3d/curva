@@ -30,10 +30,34 @@ pub fn view_of_page(page: [f64; 2], camera: &Camera, denominator: f64, unit: f64
     })
 }
 
+/// The paper scale a section's page uses when neither the saved view nor the pane's style gives one:
+/// 1:50, the scale live plans use (`page_hatch::MODEL_VIEW_DENOMINATOR`, on check/live-plans-main).
+pub const DEFAULT_DENOMINATOR: f64 = 50.0;
+
+/// The paper scale's denominator for a section: the saved view's scale when it has one, else the
+/// pane's style scale, else [`DEFAULT_DENOMINATOR`]. A scale is paper per model length, so the
+/// denominator is its reciprocal.
+#[must_use]
+pub fn section_denominator(saved: Option<f64>, style: Option<f64>) -> f64 {
+    saved
+        .or(style)
+        .filter(|scale| *scale > 0.0)
+        .map_or(DEFAULT_DENOMINATOR, |scale| 1.0 / scale)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::StandardView;
+
+    /// The saved view wins, then the style, then 1:50; a non-positive scale is not used.
+    #[test]
+    fn the_saved_scale_then_the_style_then_one_to_fifty() {
+        assert_eq!(section_denominator(Some(0.02), Some(0.1)), 50.0);
+        assert_eq!(section_denominator(None, Some(0.01)), 100.0);
+        assert_eq!(section_denominator(None, None), DEFAULT_DENOMINATOR);
+        assert_eq!(section_denominator(Some(0.0), None), DEFAULT_DENOMINATOR);
+    }
 
     /// A parallel section at `view`, centred on a point off the origin.
     fn section(view: StandardView) -> Camera {
