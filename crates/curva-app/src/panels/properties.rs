@@ -252,7 +252,10 @@ impl Curva {
     ) {
         use curva_document::section_line::ArrowShape;
         let say = |key: &'static str| self.text.render(&Message::new(key));
-        let current = line.arrow.unwrap_or_default();
+        let current = line
+            .arrow
+            .or(self.doc.state().section_line_arrow)
+            .unwrap_or_default();
         let shapes = [
             (ArrowShape::Triangle, say("ui.arrow.triangle").to_string()),
             (ArrowShape::Arrow, say("ui.arrow.arrow").to_string()),

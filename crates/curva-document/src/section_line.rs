@@ -1790,3 +1790,35 @@ impl Document {
         true
     }
 }
+
+#[cfg(test)]
+mod style_order_tests {
+    use super::ArrowMark;
+    use crate::Document;
+
+    #[test]
+    fn a_line_without_an_arrow_takes_the_style_and_a_bad_style_is_refused() {
+        let mut doc = Document::default();
+        let id = doc
+            .add_section_line(vec![[0.0, 0.0, 0.0], [4000.0, 0.0, 0.0]], 3000.0, "A")
+            .expect("a section line");
+        assert!(doc.set_section_line_arrow_style(Some(ArrowMark {
+            size: 2.0,
+            ..ArrowMark::default()
+        })));
+        assert!(
+            doc.section_line(id).expect("the line").arrow.is_none(),
+            "the line keeps no arrow of its own"
+        );
+        assert_eq!(doc.state().section_line_arrow.map(|a| a.size), Some(2.0));
+        assert!(!doc.set_section_line_arrow_style(Some(ArrowMark {
+            size: 0.0,
+            ..ArrowMark::default()
+        })));
+        assert_eq!(
+            doc.state().section_line_arrow.map(|a| a.size),
+            Some(2.0),
+            "a refused style changes nothing"
+        );
+    }
+}
