@@ -3,6 +3,7 @@
 //! groups them (Construction, Height, Data for a wall; Size, Frame, Leaf and so on for a door).
 
 use crate::doors::{DOOR_TYPE, door_type};
+use crate::members::{BEAM_TYPE, COLUMN_TYPE, beam_type, column_type};
 use crate::slabs::{SLAB_TYPE, slab_type};
 use crate::walls::{WALL_TYPE, wall_type};
 use crate::windows::{WINDOW_TYPE, window_type};
@@ -17,6 +18,8 @@ pub fn parameters(opo_type: &str) -> Vec<Parameter> {
         SLAB_TYPE => slab_type(),
         DOOR_TYPE => door_type(),
         WINDOW_TYPE => window_type(),
+        COLUMN_TYPE => column_type(),
+        BEAM_TYPE => beam_type(),
         _ => return Vec::new(),
     };
     loaded.map_or_else(|_| Vec::new(), |(_, object)| object.parameters())
@@ -30,6 +33,12 @@ mod tests {
         let mut groups: Vec<String> = parameters(opo_type).into_iter().map(|p| p.group).collect();
         groups.dedup();
         groups
+    }
+
+    #[test]
+    fn a_column_and_a_beam_list_their_parameters() {
+        assert!(!parameters(COLUMN_TYPE).is_empty());
+        assert!(!parameters(BEAM_TYPE).is_empty());
     }
 
     #[test]
