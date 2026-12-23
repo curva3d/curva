@@ -9,7 +9,7 @@
 use crate::Document;
 use crate::annotation::{Annotation, Text, TextAlign};
 use crate::clipping::PlaneCut;
-use crate::marker_sheet::{MarkerSheet, Placement};
+use crate::marker_sheet::Placement;
 use curva_kernel::hidden::DrawnLine;
 use curva_kernel::{Curve, Point};
 use serde::{Deserialize, Serialize};
