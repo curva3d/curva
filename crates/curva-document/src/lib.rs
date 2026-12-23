@@ -78,6 +78,7 @@ mod groups;
 mod linetype;
 mod object;
 mod state;
+pub mod tags;
 pub use groups::numbered_group_name;
 pub use layers::*;
 pub use linetype::*;
