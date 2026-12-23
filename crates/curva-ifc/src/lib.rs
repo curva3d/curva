@@ -180,11 +180,11 @@ pub fn storeys_view_with_slabs(
     storeys: &[Storey<'_>],
     slabs: &[Vec<Slab>],
 ) -> String {
-    storeys_view_with_members(name, time_stamp, storeys, slabs, &[])
+    storeys_view_with_members(name, time_stamp, storeys, slabs, &[], &[])
 }
 
-/// As [`storeys_view_with_slabs`], with the columns and beams on each storey too: `members[n]` are
-/// those of `storeys[n]`, their ends measured from it.
+/// As [`storeys_view_with_slabs`], with the columns, beams and spaces on each storey too: `members[n]`
+/// and `spaces[n]` are those of `storeys[n]`, with the members' ends measured from it.
 #[must_use]
 pub fn storeys_view_with_members(
     name: &str,
@@ -192,6 +192,7 @@ pub fn storeys_view_with_members(
     storeys: &[Storey<'_>],
     slabs: &[Vec<Slab>],
     members: &[Vec<Member>],
+    spaces: &[Vec<Space>],
 ) -> String {
     let world = axis3(&mut w, [0.0; 3], [1.0, 0.0, 0.0]);
     let context = w.add(
@@ -232,6 +233,8 @@ pub fn storeys_view_with_members(
             contexts,
             placement,
         ));
+        let on_it_spaces = spaces.get(n).map_or(&[][..], Vec::as_slice);
+        space::write_spaces(&mut w, &mut ids, on_it_spaces, contexts, placement, id);
         relate_contained(&mut w, &mut ids, id, &contained);
     }
     w.file(&header(time_stamp))
