@@ -36,14 +36,15 @@ fn slab_underside(cx: &Context<'_>, base: Point) -> Result<Option<(u64, f64)>, M
         };
         let level = outline.first().map_or(0.0, |p| p[2]);
         let flat = outline.iter().all(|p| (p[2] - level).abs() < 1e-9);
-        if !flat || !contains(outline, base) {
-            continue;
-        }
         let holes: Vec<Vec<Point>> = (0..)
             .map(slabs::hole)
             .take_while(|key| slab.inputs.contains_key(key))
             .filter_map(|key| slab.inputs.get(&key).cloned())
             .collect();
+        // Inside the outline and in none of its holes.
+        if !flat || !contains(outline, base) || holes.iter().any(|h| contains(h, base)) {
+            continue;
+        }
         let solids = slabs::solids(outline, &holes, &slab.values, unit)
             .map_err(|e| Message::with("error.geometry", vec![e.to_string()]))?;
         let mut underside = f64::INFINITY;
@@ -241,6 +242,26 @@ mod tests {
     #[test]
     fn a_column_with_no_slab_above_is_not_extended() {
         let mut doc = Document::default();
+        run(&mut doc, &["column", "2000,2000"]);
+        let id = column_id(&doc);
+        pick(&mut doc, "columnextend", id);
+        assert_eq!(column(&doc).inputs[PATH][1][2], 2700.0);
+        assert!(!column(&doc).values.contains_key("extend_to"));
+    }
+
+    #[test]
+    fn a_column_in_a_hole_of_the_slab_does_not_extend_to_it() {
+        let mut doc = Document::default();
+        run(&mut doc, &["rectangle", "0,0", "6000,4000"]);
+        run(&mut doc, &["rectangle", "1000,1000", "3000,3000"]);
+        let ids: Vec<u64> = doc.state().objects.iter().map(|o| o.id).collect();
+        let mut processor = Processor::default();
+        processor.submit(&mut doc, "slab");
+        processor.submit(&mut doc, "offset");
+        processor.submit(&mut doc, "3000");
+        processor.submit(&mut doc, "curves");
+        doc.select(&ids);
+        processor.submit(&mut doc, "");
         run(&mut doc, &["column", "2000,2000"]);
         let id = column_id(&doc);
         pick(&mut doc, "columnextend", id);
