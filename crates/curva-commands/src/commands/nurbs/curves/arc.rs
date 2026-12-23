@@ -8,11 +8,21 @@
 use crate::Message;
 use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef, Value};
 use curva_document::Shape;
-use curva_kernel::{Curve, Point, cross, dot, gap, sub};
+use curva_kernel::{Curve, Point, cross, dot, gap, sub, unit};
 
 const START_POINT: &str = "StartPoint";
 const MIDPOINT: &str = "Midpoint";
 const LENGTH: &str = "Length";
+const TILTED: &str = "Tilted";
+
+/// The plane of an arc about `centre` from `start` to `end` when it is tilted: through all three,
+/// with `start` along its first axis. `None` when they lie in a line.
+fn tilted_plane(centre: Point, start: Point, end: Point) -> Option<[Point; 2]> {
+    let across = sub(start, centre);
+    let x = unit(across)?;
+    let normal = unit(cross(across, sub(end, centre)))?;
+    Some([x, cross(normal, x)])
+}
 
 /// The recipe.
 #[derive(Default)]
@@ -64,6 +74,7 @@ impl Recipe for Arc {
         OptionDef::mode(START_POINT),
         OptionDef::mode(MIDPOINT),
         OptionDef::mode(LENGTH),
+        OptionDef::mode(TILTED),
     ];
 
     fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
@@ -151,6 +162,17 @@ impl Recipe for Arc {
             let start = points.get(1).copied().flatten();
             match (centre, start, cx.values.get(2)) {
                 (Some(centre), Some(start), Some(end)) => {
+                    // Tilted: the arc lies in the plane through its three points, which may leave
+                    // the construction plane.
+                    let plane = if cx.mode == Some(TILTED) {
+                        let Value::Point(p) = end else {
+                            return Err(Message::new("error.unexpected"));
+                        };
+                        tilted_plane(centre, start, *p)
+                            .ok_or_else(|| Message::new("error.arc_points_in_line"))?
+                    } else {
+                        plane
+                    };
                     let end = match end {
                         Value::Point(p) => *p,
                         // A typed angle: the end turned that far from the start, anticlockwise.
@@ -242,6 +264,17 @@ mod tests {
             end.iter().all(|p| p[1] <= 1e-9),
             "turned clockwise, below the start"
         );
+    }
+
+    #[test]
+    fn tilted_arc_lies_in_the_plane_of_its_three_points() {
+        // Centre at the origin, from (5,0,0) to (0,0,5): a quarter turn in the XZ plane, which the
+        // construction plane (XY) does not contain.
+        let mut doc = Document::default();
+        run(&mut doc, &["arc", "tilted", "0,0,0", "5,0,0", "0,0,5"]);
+        assert!((length(&doc) - 5.0 * FRAC_PI_2).abs() < 1e-9);
+        let points = doc.state().objects[0].curve().unwrap().sample().unwrap();
+        assert!(points.iter().all(|p| p[1].abs() < 1e-9));
     }
 
     #[test]
