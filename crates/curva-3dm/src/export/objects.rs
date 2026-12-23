@@ -173,6 +173,7 @@ impl Out {
                 .chain(opo_text(t, o))
                 .chain(detail_text(t, o))
                 .collect(),
+            records: Vec::new(),
             linetype,
             linetype_source,
             color: o.colour.map_or([0, 0, 0], |c| {

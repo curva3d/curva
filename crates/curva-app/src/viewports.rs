@@ -503,8 +503,46 @@ impl Curva {
         let (drag_lines, drag_bodies) =
             wall_edit::drag_preview(&self.doc, self.corner_drag.as_ref());
         previewed.extend(drag_lines);
-        // The previews and the faces they replace are made for each pane's own scene, since each
-        // scene has its own origin: see `pane_frame`.
+        let origin = self.drawing.origin;
+        let edges = self.drawing.mesh_preview.edges(origin);
+        let overlay = mesh_preview::with_edges(ghost_lines(&previewed, origin), edges);
+        let preview_faces = self.ghosted_preview(cursor, drag_bodies);
+        // An edit's preview stays over the plans until a page that contains the edit is shown
+        // (live-plans spec §3, decision B). Only the object list is compared, and only when it changed.
+        let drawn = {
+            let edits = if held_preview::same_objects(&self.prev_objects, &self.doc.state().objects)
+            {
+                Vec::new()
+            } else {
+                let edits =
+                    held_preview::edits_since(&self.prev_objects, &self.doc.state().objects);
+                self.prev_objects = self.doc.state().objects.clone();
+                edits
+            };
+            let pages = self.plan_pages.borrow();
+            let shown = pages.shown_objects();
+            held_preview::frame_preview(
+                &mut self.held_previews,
+                &mut self.last_preview,
+                edits,
+                held_preview::Preview {
+                    overlay,
+                    preview_faces,
+                },
+                &shown,
+                std::time::Instant::now(),
+            )
+        };
+        let (faces, shapes) = self.faces_shown(cursor);
+        let frame = PaneFrame {
+            overlay: drawn.overlay,
+            preview_faces: drawn.preview_faces,
+            previewed,
+            faces,
+            shapes,
+            hovered,
+            aimed,
+        };
         for (pane, rect, _) in &shown {
             if self.inside_detail().is_some() && self.shows_sheet(*pane) {
                 self.paint_still_sheet(ui, *pane, *rect);
