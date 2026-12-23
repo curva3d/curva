@@ -4,7 +4,7 @@
 pub(crate) mod door;
 pub(crate) mod levels;
 pub(crate) mod slab;
-pub(crate) mod slab_subtract_stair_clearance;
+pub(crate) mod slab_subtract_stair;
 pub(crate) mod stair;
 pub(crate) mod stair_clearance_contour;
 pub(crate) mod wall;
@@ -15,7 +15,7 @@ pub(crate) mod window;
 pub(crate) use door::Door;
 pub(crate) use levels::Levels;
 pub(crate) use slab::Slab;
-pub(crate) use slab_subtract_stair_clearance::SlabSubtractStairClearance;
+pub(crate) use slab_subtract_stair::SlabSubtractStair;
 pub(crate) use stair::Stair;
 pub(crate) use stair_clearance_contour::StairClearanceContour;
 pub(crate) use wall::Wall;
@@ -34,12 +34,7 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     recipe!("Slab", [], true, Slab),
     recipe!("Stair", [], true, Stair),
     recipe!("StairClearanceContour", [], true, StairClearanceContour),
-    recipe!(
-        "SlabSubtractStairClearance",
-        [],
-        true,
-        SlabSubtractStairClearance
-    ),
+    recipe!("SlabSubtractStair", [], true, SlabSubtractStair),
     recipe!("Window", [], true, Window),
     listed!("Levels", [], false, false, Levels),
 ];

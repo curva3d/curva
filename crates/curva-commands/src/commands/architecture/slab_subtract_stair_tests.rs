@@ -20,7 +20,7 @@ fn the_slab_gets_a_hole_where_the_stair_needs_head_room() {
     );
     let slab = doc.state().objects.last().expect("the slab").id;
     let mut processor = crate::Processor::default();
-    processor.submit(&mut doc, "slabsubtractstairclearance");
+    processor.submit(&mut doc, "slabsubtractstair");
     doc.select(&[slab]);
     processor.submit(&mut doc, "");
     doc.select(&[stair]);
@@ -44,7 +44,7 @@ fn something_that_is_not_a_slab_is_refused() {
     run(&mut doc, &["stair", "0,0", "4500,0", ""]);
     let stair = doc.state().objects.last().expect("the stair").id;
     let mut processor = crate::Processor::default();
-    processor.submit(&mut doc, "slabsubtractstairclearance");
+    processor.submit(&mut doc, "slabsubtractstair");
     doc.select(&[stair]);
     processor.submit(&mut doc, "");
     doc.select(&[stair]);

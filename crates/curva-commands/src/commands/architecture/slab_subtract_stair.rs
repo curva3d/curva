@@ -1,4 +1,4 @@
-//! `SlabSubtractStairClearance` (VisualARQ `vaSlabSubtractStairClearance`): pick a slab and a
+//! `SlabSubtractStair` (VisualARQ `vaSlabSubtractStair`): pick a slab and a
 //! stair, and the slab gets a hole where the stair needs head room under it. Option:
 //! `ClearanceHeight`, the head room over the treads.
 
@@ -14,16 +14,16 @@ use curva_kernel::Point;
 
 /// The recipe.
 #[derive(Default)]
-pub struct SlabSubtractStairClearance;
+pub struct SlabSubtractStair;
 
-impl Recipe for SlabSubtractStairClearance {
-    const NAME: &'static str = "slabsubtractstairclearance";
+impl Recipe for SlabSubtractStair {
+    const NAME: &'static str = "slabsubtractstair";
     const OPTIONS: &'static [OptionDef] = &[OptionDef::distance(CLEARANCE, HEAD_ROOM, false)];
 
     fn steps(&self, _cx: &Context<'_>) -> Vec<StepDef> {
         vec![
-            StepDef::objects("prompt.slabsubtractstairclearance.slab").one(),
-            StepDef::objects("prompt.slabsubtractstairclearance.stair")
+            StepDef::objects("prompt.slabsubtractstair.slab").one(),
+            StepDef::objects("prompt.slabsubtractstair.stair")
                 .one()
                 .offering(&[CLEARANCE]),
         ]
@@ -75,12 +75,12 @@ impl Recipe for SlabSubtractStairClearance {
         }
         Ok(Made {
             replace: vec![(slab_id, Shape::Opo(cut))],
-            message: Some(Message::new("done.slabsubtractstairclearance")),
+            message: Some(Message::new("done.slabsubtractstair")),
             ..Made::default()
         })
     }
 }
 
 #[cfg(test)]
-#[path = "slab_subtract_stair_clearance_tests.rs"]
+#[path = "slab_subtract_stair_tests.rs"]
 mod tests;

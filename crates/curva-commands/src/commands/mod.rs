@@ -577,7 +577,7 @@ mod tests {
         "Stair",
         // Pick a stair, or a slab and a stair, first.
         "StairClearanceContour",
-        "SlabSubtractStairClearance",
+        "SlabSubtractStair",
         // Needs a wall to place the window in.
         "Window",
         "SelChain",

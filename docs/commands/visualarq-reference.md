@@ -44,7 +44,7 @@ Commands: `vaProperties`, `vaStyleProperties`, `vaUpdate`, `vaProfiles`, `vaProf
 | Door | `vaDoor`, `vaDoorStyles` | Swing or sliding. Frame, stop, leaves, handles, glass, muntins. Snaps into a host and cuts the opening. Opening side, how far open it is, and lists of sizes. | 1, 2 |
 | Window | `vaWindow`, `vaWindowStyles` | Swing, sliding, hung, awning, hopper, fixed. As doors, plus a sill. Can sit in walls, curtain walls, slabs and roofs. | 2 |
 | Opening | `vaOpening`, `vaOpeningStyles`, `vaOpeningArray` | A plain hole with an optional frame. Array copies an opening along a wall and up it. | 2 |
-| Slab | `vaSlab`, `vaSlabStyles`, `vaSlabAdd`, `vaSlabSubtract`, `vaSlabSubtractStairClearance` | Layered slabs from a rectangle, three points, curves or a flat surface. Add or cut areas, including headroom over a stair. Flat, plumb or square edges. | 4 |
+| Slab | `vaSlab`, `vaSlabStyles`, `vaSlabAdd`, `vaSlabSubtract`, `vaSlabSubtractStair` | Layered slabs from a rectangle, three points, curves or a flat surface. Add or cut areas, including headroom over a stair. Flat, plumb or square edges. | 4 |
 | Roof | `vaRoof`, `vaRoofStyles`, `vaRoofAdd`, `vaRoofSubtract`, `vaRoofChangeSlopeAngle`, `vaRoofExplode` | Shed, gable, hip and from a surface. Slope for the whole roof or each side. | 4 |
 | Stair | `vaStair`, `vaStairStyles`, `vaStairClearanceContour` | Straight flights with landings, spiral, balanced steps. Treads, risers, slab, a step-comfort rule, arrow and numbers in plan. | 4 |
 | Railing | `vaRailing`, `vaRailingStyles` | Rails, posts and balusters along a path, with joints and spacing rules. | 4 |

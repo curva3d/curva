@@ -1,6 +1,6 @@
 //! Where a stair needs head room under a floor above it (spec `docs/specs/stairs.md`): the plan
 //! outline of every tread whose walking surface, with `clearance` over it, would reach a ceiling.
-//! `SlabSubtractStairClearance` cuts it from the slab, `StairClearanceContour` draws it.
+//! `SlabSubtractStair` cuts it from the slab, `StairClearanceContour` draws it.
 //!
 //! The treads come from what OPO derives for the stair: its tread positions and heights, in the
 //! stair's own frame. Each tread is a rectangle or, for winders, a quadrilateral, so a tread's

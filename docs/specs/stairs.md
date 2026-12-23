@@ -38,4 +38,4 @@ change OPO.
 1. Build OPO's stairs into Curva and test them.
 2. The `Stair` command with its preview.
 3. Properties and grips.
-4. IFC export, then `SlabSubtractStairClearance`, `StairClearanceContour`, `Ramp`.
+4. IFC export, then `SlabSubtractStair`, `StairClearanceContour`, `Ramp`.
