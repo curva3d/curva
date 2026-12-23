@@ -290,12 +290,14 @@ impl Document {
         self.state.layouts.iter().find(|layout| layout.id == id)
     }
 
-    /// Why `name` cannot name the layout `id`: empty, or another sheet's. `None` when it can.
+    /// Why `name` cannot name the layout `id`: empty, or another sheet's. `None` when it can. A
+    /// sheet that never had a name, shown by its place as "Layout 2", may go on without.
     #[must_use]
     pub fn layout_name_problem(&self, id: u64, name: &str) -> Option<NameProblem> {
         let name = name.trim();
         if name.is_empty() {
-            return Some(NameProblem::Empty);
+            let named = self.layout(id).is_some_and(|l| !l.name.trim().is_empty());
+            return named.then_some(NameProblem::Empty);
         }
         self.state
             .layouts
@@ -563,6 +565,8 @@ mod tests {
             "a sheet keeps its own name"
         );
         assert_eq!(doc.layout_name_problem(section, "Plan 2"), None);
+        let unnamed = doc.add_layout(String::new(), paper_size("A3").unwrap(), true);
+        assert_eq!(doc.layout_name_problem(unnamed, ""), None);
         doc.rename_layout(plan, "Ground plan".to_owned());
         assert_eq!(
             doc.layout(plan).map(|l| l.name.as_str()),

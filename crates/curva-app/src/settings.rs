@@ -1,5 +1,7 @@
 //! The Settings panel, the theme and the dialogs it asks.
 
+mod project;
+
 use crate::*;
 
 /// The Settings panel's tab and the questions it is asking.
@@ -20,6 +22,8 @@ pub(crate) struct SettingsUi {
     pub(crate) shortcut_drawn: bool,
     /// The file dialog the Shortcuts tab opened, and where its answer comes back.
     pub(crate) shortcut_file: Option<crate::shortcut_settings::ShortcutFile>,
+    /// The project's detail being typed, by its place in the list, and what is typed so far.
+    project_typed: Option<(usize, String)>,
     /// What the Shortcuts tab last said about a file it read or wrote.
     pub(crate) shortcut_notice: Option<String>,
 }
@@ -124,41 +128,6 @@ fn unit_choice(ui: &mut egui::Ui, unit: &mut curva_document::Unit, say: &Say<'_>
     let at = units.iter().position(|u| u == unit).unwrap_or(0);
     if let Some(index) = ui_kit::segmented(ui, &words, at) {
         *unit = units[index];
-    }
-}
-
-/// The project's name and number, which the title blocks read as the document text `Project`
-/// and `ProjectNumber`; the author and subject, which the PDF's properties read as `Author` and `Subject`. What is typed is kept until the field is left; then one undo step is recorded.
-fn project_rows(ui: &mut egui::Ui, doc: &mut curva_document::Document, say: &Say<'_>) {
-    ui_kit::section(ui, say("ui.settings.project"));
-    for (key, label) in [
-        ("Project", "ui.settings.project_name"),
-        ("ProjectNumber", "ui.settings.project_number"),
-        ("Author", "ui.settings.author"),
-        ("Subject", "ui.settings.subject"),
-    ] {
-        let held = doc
-            .state()
-            .document_text
-            .get(key)
-            .cloned()
-            .unwrap_or_default();
-        let id = egui::Id::new(("project text", key));
-        let mut typed: String = ui.data(|d| d.get_temp(id)).unwrap_or_else(|| held.clone());
-        let (mut focused, mut committed) = (false, false);
-        ui.horizontal(|ui| {
-            ui.label(say(label));
-            let response = ui.add(egui::TextEdit::singleline(&mut typed).desired_width(240.0));
-            focused = response.has_focus();
-            if response.lost_focus() && typed != held {
-                let before = doc.state().clone();
-                doc.set_document_text(key, &typed);
-                doc.record_change(before);
-                committed = true;
-            }
-        });
-        let kept = if focused || committed { typed } else { held };
-        ui.data_mut(|d| d.insert_temp(id, kept));
     }
 }
 
@@ -304,7 +273,8 @@ impl Curva {
         let say = |key: &'static str| text.render(&Message::new(key));
         look_settings(ui, settings, &say);
         unit_choice(ui, &mut unit, &say);
-        project_rows(ui, &mut self.doc, &say);
+        let typing = &mut self.settings_ui.project_typed;
+        project::rows(ui, &mut self.doc, typing, &say);
         // Feet and inches show as fractions to a chosen precision, or as decimals.
         let mut display = self.doc.state().length_display;
         if matches!(

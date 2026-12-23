@@ -6,7 +6,7 @@
 use super::layer_tools::name_matches;
 use crate::*;
 use curva_document::layout_folders::NUMBER;
-use curva_document::layouts::{Layout, PAPER_SIZES, PaperUnit};
+use curva_document::layouts::{Layout, NameProblem, PAPER_SIZES, PaperUnit};
 use std::collections::BTreeSet;
 
 /// A row of the list.
@@ -25,16 +25,21 @@ pub(crate) struct LayoutsUi {
     picked: Option<Row>,
     /// The row being renamed.
     renaming: Option<Renaming>,
+    /// A layout clicked while it was picked, and when: it is renamed once that can no longer be
+    /// the start of a double-click.
+    clicked_again: Option<(u64, f64)>,
     /// The folders folded shut.
     shut: BTreeSet<String>,
 }
 
-/// A row being renamed: its number and name so far, and whether its name was given the keyboard.
+/// A row being renamed: its number and name so far, and whether its name was given the keyboard
+/// and Enter was pressed.
 struct Renaming {
     row: Row,
     number: String,
     name: String,
     begun: bool,
+    entered: bool,
 }
 
 /// A layout dragged by its row.
@@ -62,11 +67,7 @@ impl Curva {
     /// The Layouts panel's contents.
     pub(crate) fn layouts_panel(&mut self, ui: &mut egui::Ui) {
         let mut asked = self.layouts_toolbar(ui);
-        if asked.is_none() && ui.input(|i| i.key_pressed(egui::Key::F2)) {
-            if let Some(row @ Row::Layout(_)) = self.frames.layouts_ui.picked.clone() {
-                asked = Some(Asked::Rename(row));
-            }
-        }
+        asked = asked.or_else(|| self.rename_asked(ui));
         ui_kit::with_gap(ui, 0.0, |ui| {
             if let Some(a) = self.model_row(ui) {
                 asked = Some(a);
@@ -249,6 +250,9 @@ impl Curva {
             ui_kit::row_words(ui, title);
             ui_kit::row_end(ui, ui_kit::quiet(paper_words(layout)));
         });
+        if let Some(place) = ["0", "1", "2"].get(index) {
+            ui_checks::note_spot(ui.ctx(), ("layout", place), response.rect);
+        }
         ui_kit::drop_outline::<Dragged>(ui, &response, response.rect);
         if let Some(dragged) = response.dnd_release_payload::<Dragged>() {
             let folder = layout.folder().map(str::to_owned);
@@ -257,15 +261,40 @@ impl Curva {
         if response.clicked() {
             self.frames.layouts_ui.picked = Some(row);
         }
-        // A second click on the selected row, not part of a double-click, renames it.
-        if response.clicked() && picked && self.frames.layouts_ui.renaming.is_none() {
-            asked = Some(Asked::Rename(Row::Layout(layout.id)));
-        }
         if response.double_clicked() {
-            self.frames.layouts_ui.renaming = None;
+            self.frames.layouts_ui.clicked_again = None;
             asked = Some(Asked::Open(Some(layout.id)));
+        } else if response.clicked() && picked {
+            let now = ui.input(|input| input.time);
+            self.frames.layouts_ui.clicked_again = Some((layout.id, now));
         }
         self.layout_menu(&response, layout).or(asked)
+    }
+
+    /// The picked row to rename, when F2 is pressed over the panel or a moment has passed since a
+    /// second click on it that did not turn into a double-click.
+    fn rename_asked(&mut self, ui: &egui::Ui) -> Option<Asked> {
+        let state = &mut self.frames.layouts_ui;
+        if state.renaming.is_some() {
+            return None;
+        }
+        if let Some((id, at)) = state.clicked_again {
+            let now = ui.input(|input| input.time);
+            let pause = ui
+                .ctx()
+                .options(|options| options.input_options.max_double_click_delay);
+            if now - at > pause {
+                state.clicked_again = None;
+                return Some(Asked::Rename(Row::Layout(id)));
+            }
+            let left = std::time::Duration::from_secs_f64(pause - (now - at));
+            ui.ctx().request_repaint_after(left);
+        }
+        let over = ui.rect_contains_pointer(ui.max_rect());
+        let picked = state.picked.clone().filter(|_| over)?;
+        let pressed =
+            |input: &mut egui::InputState| input.consume_key(egui::Modifiers::NONE, egui::Key::F2);
+        ui.input_mut(pressed).then_some(Asked::Rename(picked))
     }
 
     /// The fields of the row being renamed: a layout's number and name, or a folder's name.
@@ -287,13 +316,13 @@ impl Curva {
             return Some(false);
         }
         fields.push(field);
-        if ui.input(|i| i.key_pressed(egui::Key::Escape))
-            && fields.iter().any(egui::Response::has_focus)
-        {
+        let left = fields.iter().any(egui::Response::lost_focus);
+        // Escape takes the keyboard from the field, and leaves the row as it was.
+        if left && ui.input(|input| input.key_pressed(egui::Key::Escape)) {
             self.frames.layouts_ui.renaming = None;
             return Some(false);
         }
-        let left = fields.iter().any(egui::Response::lost_focus);
+        renaming.entered = ui.input(|input| input.key_pressed(egui::Key::Enter));
         Some(left && !fields.iter().any(egui::Response::has_focus))
     }
 
@@ -308,12 +337,19 @@ impl Curva {
                 ("ui.layouts.rename", Asked::Rename(Row::Layout(id))),
                 ("ui.layouts.copy", Asked::Copy(id)),
                 ("ui.layouts.print", Asked::Print(Row::Layout(id))),
-                ("ui.layouts.move_up", Asked::Move(id, false)),
-                ("ui.layouts.move_down", Asked::Move(id, true)),
             ];
             for (key, does) in plain {
                 if ui.button(say(key)).clicked() {
                     asked = Some(does);
+                }
+            }
+            for (key, down) in [
+                ("ui.layouts.move_up", false),
+                ("ui.layouts.move_down", true),
+            ] {
+                let can = self.doc.can_move_layout(id, down);
+                if ui.add_enabled(can, egui::Button::new(say(key))).clicked() {
+                    asked = Some(Asked::Move(id, down));
                 }
             }
             ui.separator();
@@ -375,13 +411,9 @@ impl Curva {
                 self.print_panel.choose(layouts_of(&self.doc, &row));
                 self.open_piece(crate::layout::Piece::Print);
             }
-            Asked::Move(id, down) => {
-                if self.doc.can_move_layout(id, down) {
-                    self.undoable(|doc| {
-                        doc.step_layout(id, down);
-                    });
-                }
-            }
+            Asked::Move(id, down) => self.undoable(|doc| {
+                doc.step_layout(id, down);
+            }),
             Asked::Rename(row) => self.rename_row(row),
             Asked::Renamed => self.renamed_row(),
             Asked::Place(id, folder, before) => {
@@ -430,45 +462,46 @@ impl Curva {
             number,
             name,
             begun: false,
+            entered: false,
         });
     }
 
-    /// Gives the row being renamed what was typed. A layout's name must be new and not empty;
-    /// a refused one stays in the row, with a message.
+    /// Gives the row being renamed what was typed. A layout's name must be its own and not empty:
+    /// one that is refused is said in the command line, and stays to be changed after Enter.
     fn renamed_row(&mut self) {
-        let Some(done) = self.frames.layouts_ui.renaming.take() else {
+        let Some(mut done) = self.frames.layouts_ui.renaming.take() else {
             return;
         };
-        if let Row::Layout(id) = done.row {
-            if let Some(problem) = self.doc.layout_name_problem(id, &done.name) {
-                let key = match problem {
-                    curva_document::layouts::NameProblem::Empty => "ui.layouts.name_empty",
-                    curva_document::layouts::NameProblem::Used => "ui.layouts.name_used",
-                };
-                let line = self.text.render(&Message::new(key));
-                self.processor.note(line);
-                self.frames.layouts_ui.renaming = Some(done);
-                return;
+        match &done.row {
+            Row::Layout(id) => {
+                if let Some(problem) = self.doc.layout_name_problem(*id, &done.name) {
+                    let key = match problem {
+                        NameProblem::Empty => "ui.layouts.name_empty",
+                        NameProblem::Used => "ui.layouts.name_used",
+                    };
+                    self.processor.note(self.text.render(&Message::new(key)));
+                    if done.entered {
+                        done.begun = false;
+                        self.frames.layouts_ui.renaming = Some(done);
+                    }
+                    return;
+                }
+                self.undoable(|doc| {
+                    doc.rename_layout(*id, done.name.trim().to_owned());
+                    doc.set_layout_text(*id, NUMBER, done.number.trim());
+                });
             }
-            let name = done.name.trim().to_owned();
-            let number = done.number.trim().to_owned();
-            self.undoable(|doc| {
-                doc.rename_layout(id, name);
-                doc.set_layout_text(id, NUMBER, &number);
-            });
-            return;
-        }
-        let Row::Folder(old) = done.row else {
-            return;
-        };
-        let mut renamed = false;
-        self.undoable(|doc| renamed = doc.rename_layout_folder(&old, &done.name));
-        if renamed {
-            let name = done.name.trim().to_owned();
-            if self.frames.layouts_ui.shut.remove(&old) {
-                self.frames.layouts_ui.shut.insert(name.clone());
+            Row::Folder(old) => {
+                let mut renamed = false;
+                self.undoable(|doc| renamed = doc.rename_layout_folder(old, &done.name));
+                if renamed {
+                    let name = done.name.trim().to_owned();
+                    if self.frames.layouts_ui.shut.remove(old) {
+                        self.frames.layouts_ui.shut.insert(name.clone());
+                    }
+                    self.frames.layouts_ui.picked = Some(Row::Folder(name));
+                }
             }
-            self.frames.layouts_ui.picked = Some(Row::Folder(name));
         }
     }
 }
