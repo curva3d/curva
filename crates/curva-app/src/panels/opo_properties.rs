@@ -2,11 +2,13 @@
 //! §4): OPO's parameters, grouped as OPO groups them, and a door's hinge and swing sides. A change
 //! rebuilds the object at once and is one undo step; a dragged number is one step when let go.
 
+use super::railing_rows::RAILING_ROW_PARAMETERS;
 use crate::*;
 use curva_architecture::doors::is_opening;
 use curva_architecture::kinds;
 use curva_architecture::library_inputs::{self, Group, Input};
 use curva_architecture::library_versions::{self, VERSION_KEY};
+use curva_architecture::railings::RAILING_TYPE;
 use curva_architecture::settings::{Parameter, current_parameters, parameters};
 use curva_architecture::slabs::SLAB_TYPE;
 use curva_architecture::walls::WALL_TYPE;
@@ -130,8 +132,11 @@ fn whole_range(name: &str) -> RangeInclusive<f64> {
 impl Curva {
     /// The settings of a wall or door, in OPO's groups, with a door's hinge and swing after them.
     pub(crate) fn opo_properties(&mut self, ui: &mut egui::Ui, id: u64, opo: &OpoObject) {
-        if opo.opo_type == WALL_TYPE || opo.opo_type == SLAB_TYPE {
+        if [WALL_TYPE, SLAB_TYPE, RAILING_TYPE].contains(&opo.opo_type.as_str()) {
             self.wall_level(ui, id, opo);
+        }
+        if opo.opo_type == RAILING_TYPE {
+            self.railing_size_rows(ui, id, opo);
         }
         if is_opening(&opo.opo_type) {
             self.kind_row(ui, id, opo);
@@ -142,6 +147,11 @@ impl Curva {
         let mut group = String::new();
         for parameter in by_group(declared.clone()) {
             if drawn.contains(&parameter.name) {
+                continue;
+            }
+            if opo.opo_type == RAILING_TYPE
+                && RAILING_ROW_PARAMETERS.contains(&parameter.name.as_str())
+            {
                 continue;
             }
             if set_by_level(&self.doc.state().levels, opo, &parameter.name) {
