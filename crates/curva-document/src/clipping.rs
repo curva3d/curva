@@ -159,7 +159,7 @@ impl Document {
     }
 
     fn cut_of(&self, c: &ClippingPlane) -> Option<PlaneCut> {
-        let frame = self.state.objects.iter().find(|o| o.id == c.frame)?;
+        let frame = self.state.object(c.frame)?;
         if frame.hidden {
             return None;
         }
