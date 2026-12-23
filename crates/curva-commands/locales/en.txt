@@ -1319,7 +1319,6 @@ ui.detail.projection = View
 ui.detail.scale = Scale
 ui.detail.display = Display
 ui.detail.locked = Locked
-ui.detail.overhead = Show what is overhead
 ui.layer.in_detail = Detail
 prompt.clippingplane.corner = First corner of the clipping plane
 prompt.sectionstyle.objects = Select solids or clipping planes to set the section style of, then press Enter

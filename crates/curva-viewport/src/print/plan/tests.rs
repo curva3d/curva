@@ -38,7 +38,6 @@ fn sheet_with_detail_as(doc: &mut Document, display: &str) -> (u64, u64) {
             scale: Some(0.01),
             display: display.to_owned(),
             locked: false,
-            overhead: false,
             hidden_layers: Vec::new(),
             look: None,
         },
@@ -1635,7 +1634,6 @@ fn sheet_at_scale(doc: &mut Document, scale: f64) -> (u64, u64) {
             scale: Some(scale),
             display: "Wireframe".to_owned(),
             locked: false,
-            overhead: false,
             hidden_layers: Vec::new(),
             look: None,
         },
@@ -1704,35 +1702,4 @@ fn a_door_at_1_50_prints_its_leaf_at_frame_weight_and_its_swing_and_glass_at_the
         "the swing and glass at 0.13 mm: {widths:?}"
     );
     assert_eq!(widths.len(), 2, "two weights, no other: {widths:?}");
-}
-
-/// A beam over the cut: a projected line of a beam, which lies above the plan's plane.
-fn beam_over_the_cut(_: &Document, objects: &[u64]) -> Vec<Rebuilt> {
-    let beam = Curve::line([0.0, 0.0, 0.0], [0.0, 400.0, 0.0]).unwrap();
-    let plan = PlanData {
-        curves: vec![PlanCurve {
-            curve: beam,
-            role: PlanRole::Projected,
-            category: "beam".to_owned(),
-            level: Level::Medium,
-            hatch: None,
-        }],
-        ..PlanData::default()
-    };
-    rebuilt(objects, Vec::new(), plan)
-}
-
-#[test]
-fn an_overhead_beam_prints_only_when_its_detail_shows_overhead() {
-    let mut doc = Document::default();
-    doc.set_opo_builder(Some(beam_over_the_cut));
-    let beam = doc.add_opo(OpoObject::new("beam"));
-    doc.refresh_history();
-    let (sheet, frame) = sheet_at_scale(&mut doc, 0.02);
-    level_plane(&mut doc, frame, 500.0);
-    let hidden = printed(&doc, sheet);
-    assert_eq!(lines_from(&hidden, beam), 0, "off by default: {hidden:?}");
-    doc.change_detail(frame, |d| d.overhead = true);
-    let shown = printed(&doc, sheet);
-    assert!(lines_from(&shown, beam) > 0, "on: {shown:?}");
 }

@@ -220,7 +220,6 @@ impl Curva {
                     scale: Some(0.005),
                     display: "Wireframe".to_owned(),
                     locked: false,
-                    overhead: false,
                     hidden_layers: Vec::new(),
                     look: None,
                 },

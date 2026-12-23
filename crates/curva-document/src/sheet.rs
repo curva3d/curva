@@ -551,7 +551,6 @@ mod tests {
                 scale: Some(1.0 / 50.0),
                 display: "Wireframe".to_owned(),
                 locked: false,
-                overhead: false,
                 hidden_layers: Vec::new(),
                 look: None,
             },
