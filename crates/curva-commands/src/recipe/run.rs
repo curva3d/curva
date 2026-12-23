@@ -424,11 +424,14 @@ impl<R: Recipe> RecipeCommand<R> {
         let remembered = self.points_to_remember(doc);
         let chose = Arc::clone(&self.chose);
         let job = Job::start("job.recipe", Vec::new());
+        let stop = job.clone();
         Step::Working(Working::spawn(job, move || {
             let on_copy = copy.document();
-            let result = work(&context_of::<R>(
-                &on_copy, &values, mode, plane, cursor, &set_aside, &flipped,
-            ));
+            let stopping = || stop.stopping();
+            let result = work(
+                &context_of::<R>(&on_copy, &values, mode, plane, cursor, &set_aside, &flipped),
+                &stopping,
+            );
             Box::new(move |doc: &mut Document| {
                 if !doc.unchanged_since(&snapshot) {
                     return Step::Dropped(Message::new("error.model_changed"));

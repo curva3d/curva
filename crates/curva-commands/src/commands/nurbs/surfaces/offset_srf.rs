@@ -63,7 +63,11 @@ impl Recipe for OffsetSrf {
     /// The offset runs on its own thread against a copy of the model (see [`Background`]): a
     /// large solid takes a while.
     fn background(&self, _cx: &Context<'_>) -> Option<Background> {
-        Some(Box::new(|cx: &Context<'_>| OffsetSrf.make(cx)))
+        // A single engine call per solid, so it cannot stop between faces; a stopped result is
+        // dropped anyway.
+        Some(Box::new(
+            |cx: &Context<'_>, _stopping: &dyn Fn() -> bool| OffsetSrf.make(cx),
+        ))
     }
 
     fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
