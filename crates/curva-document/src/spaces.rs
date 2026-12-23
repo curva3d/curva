@@ -3,7 +3,7 @@
 //! text, and is refreshed from it in `refresh_history`, so the words and place follow the outline.
 
 use crate::annotation::{Annotation, Column, TextAlign};
-use crate::schedule::{self, FIELDS_KEY, SCHEDULE_KEY};
+use crate::schedule::{self, FIELDS_KEY, SCHEDULE_KEY, SORT_KEY};
 use crate::{Document, Shape};
 use curva_kernel::Point;
 use std::sync::Arc;
@@ -167,7 +167,8 @@ impl Document {
                         .user_text
                         .get(FIELDS_KEY)
                         .map_or(schedule::default_fields(name), String::as_str);
-                    let words = schedule::words(self, &kinds, name, list, heading);
+                    let sort = object.user_text.get(SORT_KEY).map_or("", String::as_str);
+                    let words = schedule::words(self, &kinds, name, list, heading, sort);
                     let aligns: Vec<TextAlign> = schedule::chosen(name, list)
                         .iter()
                         .map(|field| field.align)

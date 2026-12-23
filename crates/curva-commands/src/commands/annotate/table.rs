@@ -170,7 +170,7 @@ fn scheduled(cx: &Context<'_>, name: &str, kind: Option<(&str, &str)>, height: f
     let heading = cx.toggle(HEADING);
     let kinds = kind.map_or_else(String::new, |(label, kind)| format!("{label}={kind}"));
     let list = schedule::default_fields(name);
-    let content = schedule::words(cx.doc, &kinds, name, list, heading);
+    let content = schedule::words(cx.doc, &kinds, name, list, heading, "");
     let aligns: Vec<TextAlign> = schedule::chosen(name, list)
         .iter()
         .map(|field| field.align)

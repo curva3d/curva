@@ -12,6 +12,7 @@ use crate::spaces::{
 use crate::{Document, Shape};
 use curva_kernel::{Point, font_bytes};
 use serde_json::{Map, Value};
+use std::cmp::Ordering;
 use std::collections::HashMap;
 
 /// The user text key a schedule keeps its name under: `doors`, `windows` or `spaces`. A table
@@ -445,9 +446,36 @@ pub fn space_rows(doc: &Document, fields: &[&Field]) -> Vec<Vec<String>> {
     joined(fields, entries)
 }
 
+/// The user text key a schedule keeps the column its rows are sorted by under, `""` for none.
+pub const SORT_KEY: &str = ".curva.va.table.sort";
+
+/// Two cells in order: numbers by their value, so `9` comes before `10`, and words by their text.
+#[must_use]
+pub fn compare_cells(a: &str, b: &str) -> Ordering {
+    match (a.parse::<f64>(), b.parse::<f64>()) {
+        (Ok(x), Ok(y)) => x.total_cmp(&y),
+        _ => a.cmp(b),
+    }
+}
+
+/// Sorts a schedule's rows by the column `sort` names, if the schedule shows it. The sort is stable,
+/// so rows that match keep their order.
+pub fn sort_rows(rows: &mut [Vec<String>], fields: &[&Field], sort: &str) {
+    if let Some(at) = fields.iter().position(|field| field.key == sort) {
+        rows.sort_by(|a, b| compare_cells(&a[at], &b[at]));
+    }
+}
+
 /// The text of a schedule: its heading when `heading` is set, then one line for each row.
 #[must_use]
-pub fn words(doc: &Document, kinds: &str, schedule: &str, list: &str, heading: bool) -> String {
+pub fn words(
+    doc: &Document,
+    kinds: &str,
+    schedule: &str,
+    list: &str,
+    heading: bool,
+    sort: &str,
+) -> String {
     let fields = chosen(schedule, list);
     let mut lines = Vec::new();
     if heading {
@@ -460,13 +488,14 @@ pub fn words(doc: &Document, kinds: &str, schedule: &str, list: &str, heading: b
         );
     }
     let types = types_of(kinds);
-    let rows = match schedule {
+    let mut rows = match schedule {
         "spaces" => space_rows(doc, &fields),
         "walls" => wall_rows(doc, &types, &fields),
         "columns" | "beams" => member_rows(doc, &types, &fields),
         "slabs" | "roofs" => slab_rows(doc, &types, &fields),
         _ => opening_rows(doc, &types, &fields),
     };
+    sort_rows(&mut rows, &fields, sort);
     lines.extend(rows.iter().map(|cells| cells.join("\t")));
     lines.join("\n")
 }
@@ -700,4 +729,45 @@ pub fn slab_rows(doc: &Document, types: &[String], fields: &[&Field]) -> Vec<Vec
         })
         .collect();
     joined(fields, entries)
+}
+
+#[cfg(test)]
+mod sort_tests {
+    use super::{Field, compare_cells, sort_rows};
+    use crate::annotation::TextAlign;
+
+    const AREA: Field = Field {
+        key: "area",
+        title: "Area (m2)",
+        align: TextAlign::Right,
+    };
+
+    #[test]
+    fn numbers_compare_by_their_value_not_their_text() {
+        assert_eq!(compare_cells("9", "10"), std::cmp::Ordering::Less);
+        assert_eq!(compare_cells("abc", "abd"), std::cmp::Ordering::Less);
+    }
+
+    #[test]
+    fn rows_sort_by_the_chosen_column_and_keep_equal_rows_in_order() {
+        let mut rows = vec![
+            vec!["12.00".to_owned(), "a".to_owned()],
+            vec!["4.00".to_owned(), "b".to_owned()],
+            vec!["12.00".to_owned(), "c".to_owned()],
+        ];
+        sort_rows(
+            &mut rows,
+            &[
+                &AREA,
+                &Field {
+                    key: "name",
+                    title: "Name",
+                    align: TextAlign::Left,
+                },
+            ],
+            "area",
+        );
+        let order: Vec<&str> = rows.iter().map(|row| row[1].as_str()).collect();
+        assert_eq!(order, ["b", "a", "c"]);
+    }
 }
