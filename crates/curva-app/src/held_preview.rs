@@ -81,13 +81,14 @@ pub(crate) fn edits_since(before: &[Arc<Object>], after: &[Arc<Object>]) -> Vec<
 }
 
 /// Whether a page showing `shown` contains the edits: each changed object is shown as the `Arc` the
-/// edit left it as, and each removed one is not shown.
+/// edit left it as, or as an equal copy of it (the hold shares that `Arc`, so a later change to the
+/// object copies it, and the copy is the same object), and each removed one is not shown.
 pub(crate) fn page_has(edits: &[Edit], shown: &[Arc<Object>]) -> bool {
     let now: HashMap<u64, &Arc<Object>> = shown.iter().map(|object| (object.id, object)).collect();
     edits
         .iter()
         .all(|edit| match (&edit.after, now.get(&edit.id)) {
-            (Some(after), Some(shown)) => Arc::ptr_eq(after, shown),
+            (Some(after), Some(shown)) => Arc::ptr_eq(after, shown) || after == *shown,
             (None, None) => true,
             _ => false,
         })
@@ -190,6 +191,22 @@ mod tests {
         let edits = edits_since(&before, &after);
         assert!(!page_has(&edits, &before));
         assert!(page_has(&edits, &after));
+    }
+
+    /// A page showing an equal copy of an edited object (a new `Arc`, as a copy-on-write change leaves it)
+    /// contains the edit, so the hold is released; a page showing a different object does not.
+    #[test]
+    fn a_page_with_an_equal_copy_of_the_edit_releases_its_hold() {
+        let before = two_lines();
+        let after = changed(&before, 0);
+        let edits = edits_since(&before, &after);
+        let copy = vec![Arc::new((*after[0]).clone()), Arc::clone(&after[1])];
+        assert!(!Arc::ptr_eq(&copy[0], &after[0]));
+        assert!(page_has(&edits, &copy), "an equal copy is the edit");
+        assert!(
+            !page_has(&edits, &before),
+            "the object before the edit is not"
+        );
     }
 
     #[test]
