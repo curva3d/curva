@@ -8,6 +8,7 @@
 
 use crate::convert::{self, MM, Report};
 use crate::walls::{Detail, WallError, built_in, cached, failed};
+use curva_document::plan::{Level, PlanCurve, PlanData, PlanRole};
 use curva_kernel::{Body, Point};
 use opo_engine::{Evaluated, Library, Object};
 use serde_json::{Map, Value, json};
@@ -195,18 +196,83 @@ fn rebuild(
         .get(PATH)
         .filter(|path| path.len() == 2)
         .ok_or_else(|| WallError(format!("member {id} has no path")))?;
-    let shapes = solids(kind, [path[0], path[1]], &object.values, unit)?
-        .into_iter()
-        .map(curva_document::Shape::Body)
-        .collect();
+    let shapes: Vec<curva_document::Shape> =
+        solids(kind, [path[0], path[1]], &object.values, unit)?
+            .into_iter()
+            .map(curva_document::Shape::Body)
+            .collect();
+    let plan = (kind == Kind::Beam).then(|| beam_plan(&shapes));
     Ok(curva_document::opo::Rebuilt {
         object: id,
         key: format!("member {id}"),
         shapes: Some(shapes),
         placement: Some(curva_document::blocks::PLACED_AS_IS),
         opo_type: None,
-        plan: None,
+        plan,
     })
+}
+
+/// A beam's plan lines: the outline of its built solids seen from above, the convex hull of their
+/// corners in plan. For a straight beam with a rectangular profile that is its outline; a curved
+/// beam gets the outline of its corners, and its centre line is not drawn yet.
+fn beam_plan(shapes: &[curva_document::Shape]) -> PlanData {
+    let mut corners = Vec::new();
+    for shape in shapes {
+        if let curva_document::Shape::Body(body) = shape
+            && let Ok(mesh) = body.mesh()
+        {
+            corners.extend(mesh.positions.iter().map(|p| [p[0], p[1]]));
+        }
+    }
+    let hull = hull(corners);
+    let n = hull.len();
+    let curves = (0..n)
+        .filter_map(|i| {
+            let (a, b) = (hull[i], hull[(i + 1) % n]);
+            curva_kernel::Curve::line([a[0], a[1], 0.0], [b[0], b[1], 0.0]).ok()
+        })
+        .map(|curve| PlanCurve {
+            curve,
+            role: PlanRole::Projected,
+            category: "beam".to_owned(),
+            level: Level::Medium,
+            hatch: None,
+        })
+        .collect();
+    PlanData {
+        curves,
+        ..PlanData::default()
+    }
+}
+
+/// The convex hull of plan points, counter-clockwise, each corner once.
+fn hull(mut points: Vec<[f64; 2]>) -> Vec<[f64; 2]> {
+    points.sort_by(|a, b| a[0].total_cmp(&b[0]).then(a[1].total_cmp(&b[1])));
+    points.dedup();
+    if points.len() < 3 {
+        return points;
+    }
+    let cross = |o: [f64; 2], a: [f64; 2], b: [f64; 2]| {
+        (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])
+    };
+    let mut lower: Vec<[f64; 2]> = Vec::new();
+    for &p in &points {
+        while lower.len() >= 2 && cross(lower[lower.len() - 2], lower[lower.len() - 1], p) <= 0.0 {
+            lower.pop();
+        }
+        lower.push(p);
+    }
+    let mut upper: Vec<[f64; 2]> = Vec::new();
+    for &p in points.iter().rev() {
+        while upper.len() >= 2 && cross(upper[upper.len() - 2], upper[upper.len() - 1], p) <= 0.0 {
+            upper.pop();
+        }
+        upper.push(p);
+    }
+    lower.pop();
+    upper.pop();
+    lower.extend(upper);
+    lower
 }
 
 #[cfg(test)]
@@ -369,5 +435,61 @@ mod tests {
         assert_eq!(cut.len(), 1, "one closed loop");
         let perimeter = cut[0].length().expect("a length");
         assert!(near(perimeter, 1380.0, 1e-3), "{perimeter}");
+    }
+
+    /// A beam's plan lines, from its built solids (`solids` for a beam from `a` to `b`).
+    fn beam_plan_lines(a: Point, b: Point, values: &Map<String, Value>, unit: f64) -> Vec<f64> {
+        let shapes: Vec<curva_document::Shape> = solids(Kind::Beam, [a, b], values, unit)
+            .expect("builds")
+            .into_iter()
+            .map(curva_document::Shape::Body)
+            .collect();
+        beam_plan(&shapes)
+            .curves
+            .iter()
+            .map(|line| line.curve.length().expect("a length"))
+            .collect()
+    }
+
+    fn beam_values() -> Map<String, Value> {
+        let mut values = Map::new();
+        values.insert("width".into(), json!(0.2));
+        values.insert("depth".into(), json!(0.3));
+        values
+    }
+
+    #[test]
+    fn a_straight_beam_above_the_cut_gives_its_outline_in_plan() {
+        // 200 wide, 3000 long, all of it 2800 mm high: the outline is 2 x 3000 + 2 x 200.
+        let lines = beam_plan_lines(
+            [0.0, 0.0, 2800.0],
+            [3000.0, 0.0, 2800.0],
+            &beam_values(),
+            1.0,
+        );
+        assert_eq!(lines.len(), 4, "{lines:?}");
+        let perimeter: f64 = lines.iter().sum();
+        assert!(near(perimeter, 6400.0, 1e-3), "{perimeter}");
+    }
+
+    #[test]
+    fn a_sloped_beam_gives_its_projected_length_in_plan() {
+        // Rising 3000 over 3000: its plan length is 3000, not 3000 x sqrt(2).
+        let lines = beam_plan_lines([0.0, 0.0, 0.0], [3000.0, 0.0, 3000.0], &beam_values(), 1.0);
+        let longest = lines.iter().copied().fold(0.0, f64::max);
+        assert!(near(longest, 3000.0, 1.0), "{lines:?}");
+    }
+
+    #[test]
+    fn a_metre_model_gives_its_beam_outline_in_metres() {
+        let lines = beam_plan_lines([0.0, 0.0, 2.8], [3.0, 0.0, 2.8], &beam_values(), 1000.0);
+        let perimeter: f64 = lines.iter().sum();
+        assert!(near(perimeter, 6.4, 1e-3), "{perimeter}");
+    }
+
+    #[test]
+    fn a_hull_of_a_square_with_a_point_inside_is_its_four_corners() {
+        let square = vec![[0.0, 0.0], [2.0, 0.0], [2.0, 2.0], [0.0, 2.0], [1.0, 1.0]];
+        assert_eq!(hull(square).len(), 4);
     }
 }
