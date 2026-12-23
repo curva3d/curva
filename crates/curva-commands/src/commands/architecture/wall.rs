@@ -343,6 +343,7 @@ mod tests {
     use crate::commands::run;
     use curva_architecture::walls::WALL_TYPE;
     use curva_document::Document;
+    use curva_document::Shape;
     use curva_document::opo::OpoObject;
     use curva_document::opo::PATH;
 
