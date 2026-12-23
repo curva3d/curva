@@ -9,6 +9,7 @@ use crate::{Document, Shape, Unit};
 mod duplicate;
 mod several;
 use serde::{Deserialize, Serialize};
+pub use several::LevelRun;
 
 /// How far above the highest level a new one is offered, in millimetres.
 const STOREY_MM: f64 = 3000.0;
@@ -337,7 +338,6 @@ impl Document {
             building: None,
             locked: false,
             hidden: false,
-            locked: false,
         });
         levels.current.get_or_insert(id);
         Some(id)
@@ -612,10 +612,9 @@ impl Document {
         if let Some(parent) = parent
             .and_then(|p| self.state.levels.get(p))
             .map(|p| p.elevation)
+            && let Some(level) = self.state.levels.list.iter_mut().find(|l| l.id == id)
         {
-            if let Some(level) = self.state.levels.list.iter_mut().find(|l| l.id == id) {
-                level.offset = elevation - parent;
-            }
+            level.offset = elevation - parent;
         }
         self.move_level_objects(id, rise);
         // A level's sub-levels move with it, each keeping its offset (one step deep only).
@@ -805,7 +804,17 @@ mod tests {
         assert!((level.cut_height - 1.4).abs() < 1e-9);
         assert!((level.top_offset + 0.35).abs() < 1e-9);
         assert!((level.bottom_offset + 0.05).abs() < 1e-9);
-        let ids = doc.add_levels(2, "Floor %<startNumber>%", 1, 3.0, true, 3.0, None);
+        let ids = doc.add_levels(
+            several::LevelRun {
+                count: 2,
+                pattern: "Floor %<startNumber>%",
+                first: 1,
+                storey: 3.0,
+                up: true,
+                start: 3.0,
+            },
+            None,
+        );
         assert_eq!(doc.state().levels.get(ids[1]).unwrap().elevation, 6.0);
     }
 
@@ -813,7 +822,17 @@ mod tests {
     fn asking_for_five_makes_five_when_a_name_is_taken() {
         let mut doc = Document::default();
         doc.add_level("Level 2", 0.0).unwrap();
-        let ids = doc.add_levels(5, "Level %<startNumber>%", 1, 3000.0, true, 0.0, None);
+        let ids = doc.add_levels(
+            several::LevelRun {
+                count: 5,
+                pattern: "Level %<startNumber>%",
+                first: 1,
+                storey: 3000.0,
+                up: true,
+                start: 0.0,
+            },
+            None,
+        );
         assert_eq!(ids.len(), 5);
         let names: Vec<String> = ids
             .iter()
@@ -828,19 +847,31 @@ mod tests {
     #[test]
     fn several_levels_are_numbered_stacked_and_start_with_the_current_offsets() {
         let mut doc = Document::default();
-        let ids = doc.add_levels(3, "Level %<startNumber>%", 1, 3000.0, true, 0.0, None);
+        let ids = doc.add_levels(
+            several::LevelRun {
+                count: 3,
+                pattern: "Level %<startNumber>%",
+                first: 1,
+                storey: 3000.0,
+                up: true,
+                start: 0.0,
+            },
+            None,
+        );
         assert_eq!(ids.len(), 3);
         let levels = &doc.state().levels;
         assert_eq!(levels.get(ids[0]).unwrap().name, "Level 1");
         assert_eq!(levels.get(ids[2]).unwrap().elevation, 6000.0);
         assert_eq!(levels.get(ids[1]).unwrap().top_offset, TOP_OFFSET_MM);
         let down = doc.add_levels(
-            2,
-            "Basement %<startNumber>%",
-            1,
-            3000.0,
-            false,
-            -3000.0,
+            several::LevelRun {
+                count: 2,
+                pattern: "Basement %<startNumber>%",
+                first: 1,
+                storey: 3000.0,
+                up: false,
+                start: -3000.0,
+            },
             None,
         );
         let levels = &doc.state().levels;

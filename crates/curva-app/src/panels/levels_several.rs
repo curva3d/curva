@@ -3,6 +3,7 @@
 //! listed before Create makes them, as one undo step.
 
 use crate::*;
+use curva_document::levels::LevelRun;
 
 /// The form's values, kept between frames while it is open. Heights are in the model's unit.
 #[derive(Clone, Debug)]
@@ -102,7 +103,17 @@ impl Curva {
                     ..
                 } = form.clone();
                 self.undoable(|doc| {
-                    doc.add_levels(count, &pattern, first, storey, up, start, building);
+                    doc.add_levels(
+                        LevelRun {
+                            count,
+                            pattern: &pattern,
+                            first,
+                            storey,
+                            up,
+                            start,
+                        },
+                        building,
+                    );
                     doc.refresh_history();
                 });
                 form.open = false;

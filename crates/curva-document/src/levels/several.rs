@@ -36,21 +36,38 @@ impl Levels {
     }
 }
 
+/// What `Document::add_levels` makes: how many, named how, from which number, at what storey height, going up
+/// or down, and from which start elevation.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct LevelRun<'a> {
+    /// How many levels.
+    pub count: usize,
+    /// The name pattern, with `%<startNumber>%` where the number goes.
+    pub pattern: &'a str,
+    /// The number the first name takes.
+    pub first: u32,
+    /// The storey height, in the model's unit.
+    pub storey: f64,
+    /// Whether the levels go up from the start, or down from it.
+    pub up: bool,
+    /// The start elevation, in the model's unit.
+    pub start: f64,
+}
+
 impl Document {
     /// Adds `count` levels at once: each is `storey` above the one before, in the model's unit,
     /// going up from `start` (the first is the lowest) or down from it (the first is the highest),
     /// as `Levels::plan_several` names them. The cut plane height and offsets are the current
     /// level's, or the starting ones. Each joins `building`. One undo step's worth. Returns the ids.
-    pub fn add_levels(
-        &mut self,
-        count: usize,
-        pattern: &str,
-        first: u32,
-        storey: f64,
-        up: bool,
-        start: f64,
-        building: Option<u64>,
-    ) -> Vec<u64> {
+    pub fn add_levels(&mut self, run: LevelRun<'_>, building: Option<u64>) -> Vec<u64> {
+        let LevelRun {
+            count,
+            pattern,
+            first,
+            storey,
+            up,
+            start,
+        } = run;
         let per_mm = self.state.unit.millimetres();
         let (cut, top, bottom) = self.state.levels.current().map_or(
             (
