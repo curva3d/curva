@@ -16,7 +16,7 @@ use crate::slabs::{self, SLAB_TYPE};
 use crate::walls::{Built, Detail, Run, WALL_TYPE, WallError, build_runs};
 use curva_document::blocks::PLACED_AS_IS;
 use curva_document::opo::{Host, PATH, Rebuilt, host_frame};
-use curva_document::plan::{HatchDef, Level, PlanCurve, PlanData, PlanHatch, PlanPart};
+use curva_document::plan::{HatchDef, Level, PlanCurve, PlanData, PlanHatch, PlanPart, PlanRole};
 use curva_document::{Document, Shape};
 use curva_kernel::{Curve, Point};
 use std::collections::{BTreeSet, HashSet};
@@ -283,9 +283,28 @@ fn rebuild_group(
         });
     }
     for ((door, placement), placed) in hosted.into_iter().zip(&doors).zip(&built.placed) {
-        out.push(door_copy(door, placement.swing_flipped, placed, unit)?);
+        let kind = doc
+            .opo_object(door)
+            .map_or_else(String::new, |object| object.opo_type.clone());
+        out.push(door_copy(
+            door,
+            placement.swing_flipped,
+            placed,
+            unit,
+            &kind,
+        )?);
     }
     Ok(out)
+}
+
+/// The category a door's or window's cut lines take as their frame: `window` for a window, `door` for
+/// anything else that opens. The part of an opening that has no category of its own takes this.
+fn opening_kind(opo_type: &str) -> &'static str {
+    if opo_type.starts_with("window") {
+        "window"
+    } else {
+        "door"
+    }
 }
 
 /// A door's copy in the frame the document places it in. That frame mirrors a door opening the
@@ -297,6 +316,7 @@ fn door_copy(
     swing_flipped: bool,
     placed: &PlacedDoor,
     unit: f64,
+    opo_type: &str,
 ) -> Result<Rebuilt, WallError> {
     let across = if swing_flipped {
         -placed.depth
@@ -334,11 +354,18 @@ fn door_copy(
         });
     }
     let mut curves = Vec::new();
+    // A cut line of an opening is its frame (a jamb, a sill), so it takes the opening's own kind as its
+    // category; the other lines (a swing, a symbol) stay symbols.
+    let cut_category = opening_kind(opo_type);
     for (curve, role) in &copy_plan.curves {
         curves.push(PlanCurve {
             curve: curve.mapped_affine(m).map_err(fail)?,
             role: *role,
-            category: "symbol".to_owned(),
+            category: if *role == PlanRole::Cut {
+                cut_category.to_owned()
+            } else {
+                "symbol".to_owned()
+            },
             level: Level::Medium,
             hatch: None,
         });

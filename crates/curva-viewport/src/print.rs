@@ -58,7 +58,10 @@ pub(crate) mod paper_weights {
     pub fn line_weight(role: PlanRole, category: &str) -> f64 {
         match (role, category) {
             (PlanRole::Swing, _) | (_, "glass" | "furniture") => SWING_MM,
-            (PlanRole::Cut | PlanRole::OpenLeaf, "leaf" | "sash" | "frame" | "mullion") => FRAME_MM,
+            (
+                PlanRole::Cut | PlanRole::OpenLeaf,
+                "leaf" | "sash" | "frame" | "mullion" | "door" | "window",
+            ) => FRAME_MM,
             _ => LAYER_MM,
         }
     }
@@ -68,7 +71,7 @@ pub(crate) mod paper_weights {
     #[must_use]
     pub fn cut_weight(category: &str) -> f64 {
         match category {
-            "leaf" | "frame" | "trim" | "hardware" | "glass" => FRAME_MM,
+            "leaf" | "frame" | "trim" | "hardware" | "glass" | "door" | "window" => FRAME_MM,
             _ => CUT_OUTLINE_MM,
         }
     }
@@ -79,7 +82,9 @@ pub(crate) mod paper_weights {
 
         #[test]
         fn a_cut_leaf_frame_trim_hardware_or_glass_outline_is_frame_weight() {
-            for category in ["leaf", "frame", "trim", "hardware", "glass"] {
+            for category in [
+                "leaf", "frame", "trim", "hardware", "glass", "door", "window",
+            ] {
                 assert_eq!(cut_weight(category), FRAME_MM, "{category}");
             }
             assert_eq!(cut_weight("structure"), CUT_OUTLINE_MM);
@@ -92,6 +97,7 @@ pub(crate) mod paper_weights {
             assert_eq!(line_weight(PlanRole::OpenLeaf, "frame"), FRAME_MM);
             assert_eq!(line_weight(PlanRole::Swing, "leaf"), SWING_MM);
             assert_eq!(line_weight(PlanRole::Cut, "glass"), SWING_MM);
+            assert_eq!(line_weight(PlanRole::Cut, "window"), FRAME_MM);
             assert_eq!(line_weight(PlanRole::Projected, "structure"), LAYER_MM);
             assert!(SWING_MM < LAYER_MM && LAYER_MM < FRAME_MM && FRAME_MM < CUT_OUTLINE_MM);
         }
