@@ -23,7 +23,7 @@ const BELOW_WIDTH: f64 = 0.5;
 mod cut_edges;
 mod overhead;
 mod plans;
-use cut_edges::{SectionLook, cut_look};
+use cut_edges::{Pending, SectionLook, cut_look, farthest_shown};
 pub use overhead::plan_overhead;
 use plans::plan_marks;
 pub use plans::{
@@ -420,19 +420,37 @@ fn hidden_marks(
         up,
         focus: scene_focus(&cut.bodies, &cut.curves, eye, forward),
     };
-    let (mut beyond_marks, mut cut_marks) = (Vec::new(), Vec::new());
-    for line in drawn
+    let pending: Vec<Pending> = drawn
         .iter()
         .filter(|line| line.visible && cut.draws(line.source))
-    {
-        let (Ok(samples), Some(&(object, layer))) =
-            (line.curve.sample(), cut.from.get(line.source))
-        else {
-            continue;
-        };
-        let model: Vec<Point> = samples.into_iter().map(|p| plane.model(p)).collect();
-        let object_style = style_of(state, object, layer, look.colour_mode);
-        let Some((style, on_cut)) = cut_look(&model, &object_style, look) else {
+        .filter_map(|line| {
+            let (Ok(samples), Some(&(object, layer))) =
+                (line.curve.sample(), cut.from.get(line.source))
+            else {
+                return None;
+            };
+            Some(Pending {
+                object: object.id,
+                style: style_of(state, object, layer, look.colour_mode),
+                points: samples.into_iter().map(|p| plane.model(p)).collect(),
+            })
+        })
+        .collect();
+    emit_section_lines(placing, &pending, look, marks);
+}
+
+/// Draws a section's pending lines: the beyond lines first, then the cut lines on top of them. Each line takes
+/// its style from the cut and beyond looks, and a line the look leaves out is not drawn.
+fn emit_section_lines(
+    placing: &Placing<'_>,
+    pending: &[Pending],
+    look: &SectionLook<'_>,
+    marks: &mut Vec<Mark>,
+) {
+    let far = farthest_shown(pending, look);
+    let (mut beyond_marks, mut cut_marks) = (Vec::new(), Vec::new());
+    for line in pending {
+        let Some((style, on_cut)) = cut_look(&line.points, &line.style, look, far) else {
             continue;
         };
         let out = if on_cut {
@@ -440,7 +458,7 @@ fn hidden_marks(
         } else {
             &mut beyond_marks
         };
-        push_lines(placing.line(&model), object.id, &style, out);
+        push_lines(placing.line(&line.points), line.object, &style, out);
     }
     marks.extend(beyond_marks);
     marks.extend(cut_marks);
@@ -486,26 +504,20 @@ fn edge_marks(
         .iter()
         .map(|body| Shape::Body(body.clone()))
         .chain(cut.curves.iter().map(|curve| Shape::Curve(curve.clone())));
-    let (mut beyond_marks, mut cut_marks) = (Vec::new(), Vec::new());
+    let mut pending = Vec::new();
     for ((shape, &(object, layer)), &drawn) in shapes.zip(&cut.from).zip(&cut.drawn) {
         if !drawn {
             continue;
         }
-        let object_style = style_of(state, object, layer, look.colour_mode);
         for points in shape_lines(&shape) {
-            let Some((style, on_cut)) = cut_look(&points, &object_style, look) else {
-                continue;
-            };
-            let out = if on_cut {
-                &mut cut_marks
-            } else {
-                &mut beyond_marks
-            };
-            push_lines(placing.line(&points), object.id, &style, out);
+            pending.push(Pending {
+                object: object.id,
+                style: style_of(state, object, layer, look.colour_mode),
+                points,
+            });
         }
     }
-    marks.extend(beyond_marks);
-    marks.extend(cut_marks);
+    emit_section_lines(placing, &pending, look, marks);
 }
 
 /// The points of a closed outline (`closed`) or of a line, cut at the near plane of a perspective
