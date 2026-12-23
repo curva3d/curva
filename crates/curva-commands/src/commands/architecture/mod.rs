@@ -11,7 +11,7 @@ pub(crate) mod window;
 
 pub(crate) use door::Door;
 pub(crate) use levels::Levels;
-pub(crate) use opening::OpeningFromCurves;
+pub(crate) use opening::Opening;
 pub(crate) use slab::Slab;
 pub(crate) use wall::Wall;
 pub(crate) use wall_path::WallSetPath;
@@ -28,7 +28,7 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     recipe!("Door", [], true, Door),
     recipe!("Slab", [], true, Slab),
     recipe!("Window", [], true, Window),
-    recipe!("OpeningFromCurves", [], true, OpeningFromCurves),
+    recipe!("Opening", [], true, Opening),
     listed!("Levels", [], false, false, Levels),
 ];
 

@@ -1,4 +1,4 @@
-//! `OpeningFromCurves`: makes holes in slabs from the closed curves picked in them, as VisualARQ's
+//! `Opening`: makes holes in slabs from the closed curves picked in them, as VisualARQ's
 //! opening from curves does. The curves stay in the model. A curve that is open, that crosses a
 //! slab's edge or another hole, or that lies in no slab is skipped, and the count with the reasons
 //! is reported. Every change of one run is one undo step: the changed slabs are replaced together.
@@ -14,19 +14,25 @@ use curva_document::opo::{BOUNDARY, OpoObject};
 use curva_kernel::Point;
 use std::collections::BTreeMap;
 
+/// The option that makes holes from the curves picked in a slab.
+const FROM_CURVES: &str = "FromCurves";
+
 /// The recipe.
 #[derive(Default)]
-pub struct OpeningFromCurves;
+pub struct Opening;
 
-impl Recipe for OpeningFromCurves {
-    const NAME: &'static str = "openingfromcurves";
-    const OPTIONS: &'static [OptionDef] = &[];
+impl Recipe for Opening {
+    const NAME: &'static str = "opening";
+    const OPTIONS: &'static [OptionDef] = &[OptionDef::toggle(FROM_CURVES, true)];
 
     fn steps(&self, _cx: &Context<'_>) -> Vec<StepDef> {
         vec![StepDef::objects("prompt.openingfromcurves.curves").curves()]
     }
 
     fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
+        if !cx.toggle(FROM_CURVES) {
+            return Ok(Made::default());
+        }
         // The slabs changed so far in this run, each with the holes it now has.
         let mut changed: BTreeMap<u64, OpoObject> = BTreeMap::new();
         let mut made = 0usize;
@@ -231,5 +237,69 @@ mod tests {
         let mut closed = square(0.0, 1.0);
         closed.push(closed[0]);
         assert_eq!(without_repeat(closed), square(0.0, 1.0));
+    }
+}
+
+#[cfg(test)]
+mod doc_tests {
+    use crate::Processor;
+    use crate::commands::run;
+    use curva_architecture::slabs::hole;
+    use curva_document::Document;
+
+    fn last(doc: &Document) -> u64 {
+        doc.state().objects.last().expect("an object").id
+    }
+
+    /// Two slabs, each made from its outline, with a curve in it to make a hole from.
+    fn two_slabs() -> (Document, [u64; 2], [u64; 2]) {
+        let mut doc = Document::default();
+        let mut processor = Processor::default();
+        let mut slabs = [0; 2];
+        let mut curves = [0; 2];
+        for (i, origin) in [0.0, 10000.0].into_iter().enumerate() {
+            run(&mut doc, &["rectangle", &format!("{origin},0"), &format!("{},4000", origin + 6000.0)]);
+            let outline = last(&doc);
+            run(&mut doc, &["rectangle", &format!("{},1000", origin + 1000.0), &format!("{},2000", origin + 2000.0)]);
+            curves[i] = last(&doc);
+            processor.submit(&mut doc, "slab");
+            processor.submit(&mut doc, "curves");
+            doc.select(&[outline]);
+            processor.submit(&mut doc, "");
+            slabs[i] = last(&doc);
+        }
+        (doc, slabs, curves)
+    }
+
+    fn holes_of(doc: &Document, slab: u64) -> usize {
+        doc.opo_object(slab)
+            .map_or(0, |o| (0..).map_while(|n| o.inputs.get(&hole(n)).map(|_| n)).count())
+    }
+
+    #[test]
+    fn one_run_over_two_slabs_is_one_undo_step() {
+        let (mut doc, slabs, curves) = two_slabs();
+        let mut processor = Processor::default();
+        processor.submit(&mut doc, "opening");
+        doc.select(&curves);
+        processor.submit(&mut doc, "");
+        assert_eq!(holes_of(&doc, slabs[0]), 1, "the first slab has its hole");
+        assert_eq!(holes_of(&doc, slabs[1]), 1, "the second slab has its hole");
+        assert!(doc.undo(), "one undo step");
+        assert_eq!(holes_of(&doc, slabs[0]), 0, "the first slab is back");
+        assert_eq!(holes_of(&doc, slabs[1]), 0, "the second slab is back");
+    }
+
+    #[test]
+    fn a_hole_follows_its_slab_when_the_slab_moves() {
+        let (mut doc, slabs, curves) = two_slabs();
+        let mut processor = Processor::default();
+        processor.submit(&mut doc, "opening");
+        doc.select(&curves);
+        processor.submit(&mut doc, "");
+        let before = doc.opo_object(slabs[0]).expect("slab").inputs[&hole(0)][0];
+        doc.translate(&[slabs[0]], [1000.0, 0.0, 0.0]);
+        let after = doc.opo_object(slabs[0]).expect("slab").inputs[&hole(0)][0];
+        assert!((after[0] - before[0] - 1000.0).abs() < 1e-6, "the hole moved with its slab");
     }
 }
