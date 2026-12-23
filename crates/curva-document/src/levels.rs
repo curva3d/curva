@@ -10,6 +10,7 @@ mod duplicate;
 mod several;
 use serde::{Deserialize, Serialize};
 pub use several::LevelRun;
+use std::collections::BTreeSet;
 
 /// How far above the highest level a new one is offered, in millimetres.
 const STOREY_MM: f64 = 3000.0;
@@ -146,6 +147,13 @@ pub struct OnLevel {
 /// The model's levels and the one new walls are drawn on.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Levels {
+    /// Levels whose walls, slabs and plain objects stay where they are when the level moves. None by
+    /// default: objects follow their level.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    fixed_levels: BTreeSet<u64>,
+    /// Objects that stay where they are when their level moves. None by default.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    fixed_objects: BTreeSet<u64>,
     /// The levels, oldest first.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     list: Vec<Level>,
@@ -187,6 +195,36 @@ pub struct Building {
 }
 
 impl Levels {
+    /// Whether the level moves its objects when its elevation changes. On by default.
+    #[must_use]
+    pub fn linked(&self, level: u64) -> bool {
+        !self.fixed_levels.contains(&level)
+    }
+
+    /// Whether an object moves with its level. On by default.
+    #[must_use]
+    pub fn moves_with_level(&self, object: u64) -> bool {
+        !self.fixed_objects.contains(&object)
+    }
+
+    /// Sets whether the level moves its objects, as the level's switch.
+    pub fn set_linked(&mut self, level: u64, linked: bool) {
+        if linked {
+            self.fixed_levels.remove(&level);
+        } else {
+            self.fixed_levels.insert(level);
+        }
+    }
+
+    /// Sets whether an object moves with its level.
+    pub fn set_moves_with_level(&mut self, object: u64, moves: bool) {
+        if moves {
+            self.fixed_objects.remove(&object);
+        } else {
+            self.fixed_objects.insert(object);
+        }
+    }
+
     /// Whether the model has never had a level, so that files can leave all this out.
     #[must_use]
     pub fn is_unused(&self) -> bool {
@@ -597,6 +635,42 @@ impl Document {
             .collect()
     }
 
+    /// Turns a level's switch, which decides whether its objects move with its elevation, as one undo
+    /// step. False when there is no such level.
+    pub fn set_level_linked(&mut self, id: u64, linked: bool) -> bool {
+        if self.state.levels.get(id).is_none() {
+            return false;
+        }
+        self.state.levels.set_linked(id, linked);
+        true
+    }
+
+    /// Turns the switch "Moves with its level" of each of `ids` that is on a level. Returns how many were
+    /// set. Turning it off or on moves nothing: it only decides what the next change of the level does.
+    pub fn set_moves_with_level(&mut self, ids: &[u64], moves: bool) -> usize {
+        let placed: Vec<u64> = ids
+            .iter()
+            .copied()
+            .filter(|&id| self.is_on_a_level(id))
+            .collect();
+        for &id in &placed {
+            self.state.levels.set_moves_with_level(id, moves);
+        }
+        placed.len()
+    }
+
+    /// Whether `id` is a wall, slab or plain object placed on a level.
+    fn is_on_a_level(&self, id: u64) -> bool {
+        match self.opo_object(id) {
+            Some(opo) => opo.level.is_some(),
+            None => self
+                .state
+                .objects
+                .iter()
+                .any(|o| o.id == id && o.level.is_some()),
+        }
+    }
+
     /// Changes a level's height and moves the walls, slabs and plain objects on it; doors follow at
     /// the next refresh. False when there is no such level or the height is not a number.
     pub fn set_level_elevation(&mut self, id: u64, elevation: f64) -> bool {
@@ -640,8 +714,12 @@ impl Document {
 
     /// Moves the walls, slabs and plain objects on a level up by `rise`.
     fn move_level_objects(&mut self, id: u64, rise: f64) {
+        if !self.state.levels.linked(id) {
+            return;
+        }
         let mut moved = self.walls_on_level(id);
         moved.extend(self.plain_on_level(id));
+        moved.retain(|&object| self.state.levels.moves_with_level(object));
         self.translate(&moved, [0.0, 0.0, rise]);
     }
 
@@ -1466,5 +1544,52 @@ mod tests {
         assert!(point_in_ring(&square, [2.0, 2.0]));
         assert!(!point_in_ring(&square, [5.0, 2.0]));
         assert!(!point_in_ring(&[[0.0, 0.0], [1.0, 1.0]], [0.5, 0.5]));
+    }
+}
+
+#[cfg(test)]
+mod switch_tests {
+    use crate::Document;
+    use crate::opo::{OpoObject, PATH};
+
+    /// A wall of the given type name on `level`, put there; its id.
+    fn wall_on(doc: &mut Document, level: u64) -> u64 {
+        let wall = doc.add_opo(
+            OpoObject::new("IfcWall").with_input(PATH, vec![[0.0, 0.0, 0.0], [5000.0, 0.0, 0.0]]),
+        );
+        doc.put_on_level(wall, Some(level));
+        wall
+    }
+
+    /// The height of a wall's path, in the model's unit.
+    fn height_of(doc: &Document, id: u64) -> f64 {
+        doc.opo_object(id)
+            .and_then(|o| o.inputs.get(PATH))
+            .and_then(|p| p.first())
+            .map_or(f64::NAN, |p| p[2])
+    }
+
+    #[test]
+    fn an_object_follows_its_level_only_while_both_switches_are_on() {
+        let mut doc = Document::default();
+        let level = doc.add_level("First", 3000.0).expect("level");
+        let wall = wall_on(&mut doc, level);
+        let fixed = wall_on(&mut doc, level);
+        assert_eq!(doc.set_moves_with_level(&[fixed], false), 1);
+        let start = height_of(&doc, wall);
+        assert!(doc.set_level_elevation(level, 4000.0));
+        assert!((height_of(&doc, wall) - (start + 1000.0)).abs() < 1e-6);
+        assert!((height_of(&doc, fixed) - start).abs() < 1e-6);
+        // The level's switch off: nothing moves when it changes.
+        assert!(doc.set_level_linked(level, false));
+        let held = height_of(&doc, wall);
+        assert!(doc.set_level_elevation(level, 5000.0));
+        assert!((height_of(&doc, wall) - held).abs() < 1e-6);
+        // On again: nothing jumps at once.
+        assert!(doc.set_level_linked(level, true));
+        assert!((height_of(&doc, wall) - held).abs() < 1e-6);
+        // Undo takes the switch back.
+        assert!(doc.undo());
+        assert!(!doc.state().levels.linked(level));
     }
 }
