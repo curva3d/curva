@@ -1,0 +1,2081 @@
+{
+  "header": {
+    "id": "opo-format.org/library/objects/stair-curved/object.ifcx",
+    "ifcxVersion": "ifcx_alpha",
+    "dataVersion": "0.2.0",
+    "author": "opo-format.org",
+    "timestamp": "2026-12-23"
+  },
+  "imports": [
+    {
+      "uri": "https://ifcx.dev/@standards.buildingsmart.org/ifc/core/ifc@v5a.ifcx"
+    },
+    {
+      "uri": "https://ifcx.dev/@standards.buildingsmart.org/ifc/core/prop@v5a.ifcx"
+    },
+    {
+      "uri": "https://ifcx.dev/@openusd.org/usd@v1.ifcx"
+    },
+    {
+      "uri": "https://opo-format.org/schema/0.1/opo@v0.1.ifcx"
+    }
+  ],
+  "schemas": {},
+  "data": [
+    {
+      "path": "d3fbc1c6-402d-5abf-b065-1a57f18e3f24",
+      "children": {
+        "Model_treads_body_1": "f61d9a47-602d-5c6f-80d4-b5b50012255f",
+        "Model_treads_body_2": "61be224f-d43b-56d1-9920-5025c8c012a5",
+        "Model_treads_body_3": "8761fb97-5a95-5a96-b0b5-5b108f52ef94",
+        "Model_treads_body_4": "74322369-9ed6-5532-82fb-156512eaa306",
+        "Model_treads_body_5": "37208313-9d06-591c-abe4-fc44f87d6eb8",
+        "Model_treads_body_6": "b9c8a54a-2482-56c6-ad2a-2f1c27cf8a22",
+        "Model_treads_body_7": "d591d3c1-5195-5fa9-97f1-3ef879d2e73e",
+        "Model_treads_body_8": "368f3ebe-cf7e-5620-91de-f99427f7ad5a",
+        "Model_treads_body_9": "302624fb-eb7c-54f1-adda-e5b7c6fb7e40",
+        "Model_treads_body_10": "3674503e-4a8f-52d7-8840-af35a9767842",
+        "Model_treads_body_11": "67f2611a-1e32-5e08-b9d0-b1caed283052",
+        "Model_treads_body_12": "f7164d35-198e-52ed-9ad9-23aefb1de6e1",
+        "Model_treads_body_13": "bc4959bb-2399-54b5-8eda-b99698788b7b",
+        "Model_treads_body_14": "d338c059-2ae1-5d9d-b814-b76b98faaf8f",
+        "Model_treads_body_15": "58eee988-794d-5e07-8137-2e9f5c31f44b",
+        "Model_treads_body_16": "ca00f8c9-50ab-543f-958a-176e10ac0a07",
+        "Model_riser_boards_1": "186cc0ea-cc27-510e-ba7b-02ca49d82889",
+        "Model_riser_boards_2": "cc42f3f0-f491-585d-b973-03ea56c17873",
+        "Model_riser_boards_3": "a4708fcb-35b6-5ac2-85cb-54cd854e1787",
+        "Model_riser_boards_4": "4e3d5147-7c26-5390-89c1-dd8877c108c7",
+        "Model_riser_boards_5": "b1a28b60-7b24-5780-b3ed-35b274d4d739",
+        "Model_riser_boards_6": "b458fac9-5a7d-5aba-9ee9-3810db58cf98",
+        "Model_riser_boards_7": "bfe49216-eb86-5a7c-ae31-1d74e46a99f2",
+        "Model_riser_boards_8": "4d6a03cd-58c1-5545-bda1-d877b13883e5",
+        "Model_riser_boards_9": "752b8b8a-8911-5056-b72d-7bfb4d11dba2",
+        "Model_riser_boards_10": "48f2c616-f091-527f-908c-e3b031773abf",
+        "Model_riser_boards_11": "96fea1af-d5af-5869-9cc4-8be1c996b022",
+        "Model_riser_boards_12": "8b71a3f7-f4c3-5d78-9c4f-43e4c0286e8b",
+        "Model_riser_boards_13": "b65e60bc-a153-5c9d-877c-73fe6ca6c8d2",
+        "Model_riser_boards_14": "7048b43d-22b8-5ad2-acd1-4534d86e9eba",
+        "Model_riser_boards_15": "7cdead79-98c1-5a75-b0ab-71c38d3ae732",
+        "Model_riser_boards_16": "e37a5375-1163-5e09-bc76-141a7e180bb1",
+        "Plan_tread_plans_1": "1a95230b-2e03-50fb-9672-ab238e412b8d",
+        "Plan_tread_plans_2": "65725abc-05c4-5db6-874c-43d74c69c166",
+        "Plan_tread_plans_3": "92d87cbc-1dba-5b99-ad55-c2b3f84711e3",
+        "Plan_tread_plans_4": "0cf537d3-a724-5d88-94bb-719a10888938",
+        "Plan_tread_plans_5": "edd46782-1efe-5cbd-a8d4-deccc2225bb9",
+        "Plan_tread_plans_6": "f10464e7-4d81-589a-8043-820406260ec0",
+        "Plan_treads_above_1": "38a13f02-4d0c-5856-a798-e9a135fc381b",
+        "Plan_treads_above_2": "9e182374-2a6f-5a0c-bd68-34c3c41f5837",
+        "Plan_treads_above_3": "a4e0815f-99e2-596f-a38a-a9d00983785d",
+        "Plan_treads_above_4": "65331051-be68-54d6-bccd-9af614d7c983",
+        "Plan_treads_above_5": "bac66670-cfb1-5c62-8b5b-c2d4185d7f03",
+        "Plan_treads_above_6": "76fb8c58-fe7f-5e86-8250-0049be41fbff",
+        "Plan_treads_above_7": "b5f16983-5eef-5a36-b412-12699fba9f94",
+        "Plan_treads_above_8": "401902c0-700e-568a-9616-4e386853b408",
+        "Plan_treads_above_9": "5e0b3d7b-79b1-50b9-8b1e-9a7fd41e5d2a",
+        "Plan_treads_above_10": "b47f7961-72c2-587a-9546-5d9810208d2e",
+        "Plan_cut_slash_1": "448a92f1-af58-5475-96b2-f0fef683a135",
+        "Plan_walk_line_1": "b304c720-794d-57c3-b545-33a72d8c8ed4",
+        "Plan_arrow_1": "ac5d50b0-48f8-5199-9258-1e740c74c3c8",
+        "Plan_projected": "6b738623-73bc-5a61-bff3-550eb9068186"
+      },
+      "attributes": {
+        "bsi::ifc::class": {
+          "code": "IfcStair",
+          "uri": "https://identifier.buildingsmart.org/uri/buildingsmart/ifc/4.3/class/IfcStair"
+        },
+        "bsi::ifc::prop::Name": "Curved stair",
+        "bsi::ifc::prop::TypeName": "Curved stair",
+        "opo::object": {
+          "id": "opo-format.org/library/objects/stair-curved",
+          "name": "Curved stair",
+          "version": "0.2.0",
+          "opo": "0.1",
+          "license": "CC0-1.0",
+          "author": "OPO format contributors",
+          "description": "Stair along a curved walkline (lines and arcs in one curve, no centre column): equal treads along the walkline with edges square to it, sides at a fixed distance left and right as true arcs, open treads (with a riser board under each tread front by default; `riser_type: open` gives the free-standing treads of version 0.1) or a solid block under each tread down to a stepped underside, and the going on the inner and outer side reported with a check for treads that get too narrow inside. Built with exact sweeps (band of sub_curve of the walkline, proposal 0015). Defaults are illustrative design values, not norm values; the shared stairs rule sets give UK and US limits.",
+          "tags": [
+            "stair",
+            "curved",
+            "walkline",
+            "helical",
+            "circulation"
+          ],
+          "references": [
+            {
+              "role": "IFC parameters",
+              "name": "IFC 4.3 ADD2 IfcStair, IfcStairTypeEnum and its property and quantity set templates",
+              "used": "Class, predefined type CURVED_RUN_STAIR, Pset_StairCommon property names.",
+              "license": "buildingSMART",
+              "uri": "https://identifier.buildingsmart.org/uri/buildingsmart/ifc/4.3/class/IfcStair"
+            }
+          ]
+        },
+        "opo::parameters": [
+          {
+            "name": "rise_mode",
+            "type": "choice",
+            "default": "storey",
+            "label": "Total rise",
+            "group": "Rise",
+            "options": [
+              "storey",
+              "value"
+            ],
+            "option_labels": {
+              "storey": "Storey height",
+              "value": "Value"
+            }
+          },
+          {
+            "name": "rise_value",
+            "type": "length",
+            "default": 3.0,
+            "label": "Total rise",
+            "group": "Rise",
+            "visible": "rise_mode = \"value\"",
+            "limits": {
+              "min": 0.1,
+              "max": 10
+            }
+          },
+          {
+            "name": "floor_makes_last_riser",
+            "type": "boolean",
+            "default": true,
+            "label": "Upper floor makes the last riser",
+            "group": "Geometry",
+            "description": "On: the last step of the stair is one riser below the upper floor and the floor edge makes the last riser. Off: every riser has its tread, so the last tread is level with the upper floor and the going is a little shorter. Same name and meaning on every stair."
+          },
+          {
+            "name": "max_riser",
+            "type": "length",
+            "default": 0.18,
+            "label": "Maximum riser",
+            "group": "Steps",
+            "limits": {
+              "min": 0.05,
+              "max": 0.3
+            },
+            "description": "Generic design default (no EN/ISO stair geometry norm); the stairs rule sets set regional limits."
+          },
+          {
+            "name": "left_width",
+            "type": "length",
+            "default": 0.5,
+            "label": "Width left of the walkline",
+            "group": "Size",
+            "limits": {
+              "min": 0.1,
+              "max": 3
+            }
+          },
+          {
+            "name": "right_width",
+            "type": "length",
+            "default": 0.5,
+            "label": "Width right of the walkline",
+            "group": "Size",
+            "limits": {
+              "min": 0.1,
+              "max": 3
+            }
+          },
+          {
+            "name": "first_tread_offset",
+            "type": "length",
+            "default": 0.0,
+            "label": "Start of the first tread along the walkline",
+            "group": "Geometry",
+            "limits": {
+              "min": 0.0,
+              "max": 20
+            }
+          },
+          {
+            "name": "handrail_left",
+            "type": "boolean",
+            "default": false,
+            "label": "Handrail on the left",
+            "group": "Railings"
+          },
+          {
+            "name": "handrail_right",
+            "type": "boolean",
+            "default": false,
+            "label": "Handrail on the right",
+            "group": "Railings"
+          },
+          {
+            "name": "handrail_height",
+            "type": "length",
+            "default": 0.9,
+            "label": "Handrail height",
+            "group": "Railings",
+            "limits": {
+              "min": 0.7,
+              "max": 1.2
+            },
+            "description": "Height of the axis of the handrail above the front edges of the treads."
+          },
+          {
+            "name": "handrail_radius",
+            "type": "length",
+            "default": 0.02,
+            "label": "Handrail radius",
+            "group": "Railings",
+            "limits": {
+              "min": 0.01,
+              "max": 0.05
+            }
+          },
+          {
+            "name": "handrail_inset",
+            "type": "length",
+            "default": 0.05,
+            "label": "Handrail inset from the side",
+            "group": "Railings",
+            "limits": {
+              "min": 0.0,
+              "max": 0.3
+            }
+          },
+          {
+            "name": "min_inner_going",
+            "type": "length",
+            "default": 0.1,
+            "label": "Smallest going on the inner side",
+            "group": "Geometry",
+            "limits": {
+              "min": 0.0,
+              "max": 0.4
+            },
+            "description": "Illustrative design value (no EN/ISO stair geometry norm): treads narrower than this on the inner side are reported."
+          },
+          {
+            "name": "structure",
+            "type": "choice",
+            "default": "treads",
+            "label": "Structure",
+            "group": "Treads",
+            "options": [
+              "treads",
+              "blocks"
+            ],
+            "option_labels": {
+              "treads": "Open treads",
+              "blocks": "Block under each tread"
+            }
+          },
+          {
+            "name": "riser_type",
+            "type": "choice",
+            "default": "closed",
+            "label": "Risers",
+            "group": "Treads",
+            "visible": "structure = \"treads\"",
+            "options": [
+              "closed",
+              "open"
+            ],
+            "option_labels": {
+              "closed": "Riser board under the front of each tread",
+              "open": "Open: the treads stand free (a support is added by the application)"
+            },
+            "description": "Closed: a riser board under the front of every tread joins it to the tread below and the first one to the floor, so the treads are held up. Open: nothing holds the treads."
+          },
+          {
+            "name": "riser_thickness",
+            "type": "length",
+            "default": 0.02,
+            "label": "Riser board thickness",
+            "group": "Treads",
+            "visible": "structure = \"treads\" and riser_type = \"closed\"",
+            "limits": {
+              "min": 0.01,
+              "max": 0.1
+            }
+          },
+          {
+            "name": "tread_thickness",
+            "type": "length",
+            "default": 0.04,
+            "label": "Tread thickness",
+            "group": "Treads",
+            "limits": {
+              "min": 0.01,
+              "max": 0.2
+            }
+          },
+          {
+            "name": "waist_thickness",
+            "type": "length",
+            "default": 0.15,
+            "label": "Thickness below the steps (blocks)",
+            "group": "Treads",
+            "visible": "structure = \"blocks\"",
+            "limits": {
+              "min": 0.05,
+              "max": 0.5
+            },
+            "description": "Measured below the nosing line of the step under it; the underside of the blocks is stepped."
+          },
+          {
+            "name": "tread_material",
+            "type": "material",
+            "default": "timber",
+            "label": "Treads",
+            "group": "Materials",
+            "options": "materials"
+          },
+          {
+            "name": "Pset_ConcreteElementGeneral",
+            "type": "property_set",
+            "default": {},
+            "label": "Pset_ConcreteElementGeneral",
+            "group": "IFC data",
+            "properties": [
+              {
+                "name": "AssemblyPlace",
+                "measure": "IfcLabel",
+                "enum": [
+                  "FACTORY",
+                  "OFFSITE",
+                  "SITE",
+                  "OTHER",
+                  "NOTKNOWN",
+                  "UNSET"
+                ]
+              },
+              {
+                "name": "CastingMethod",
+                "measure": "IfcLabel",
+                "enum": [
+                  "INSITU",
+                  "MIXED",
+                  "PRECAST",
+                  "PRINTED",
+                  "OTHER",
+                  "NOTKNOWN",
+                  "UNSET"
+                ]
+              },
+              {
+                "name": "StructuralClass",
+                "measure": "IfcLabel"
+              },
+              {
+                "name": "StrengthClass",
+                "measure": "IfcLabel"
+              },
+              {
+                "name": "ExposureClass",
+                "measure": "IfcLabel"
+              },
+              {
+                "name": "ReinforcementVolumeRatio",
+                "measure": "IfcMassDensityMeasure"
+              },
+              {
+                "name": "ReinforcementAreaRatio",
+                "measure": "IfcAreaDensityMeasure"
+              },
+              {
+                "name": "DimensionalAccuracyClass",
+                "measure": "IfcLabel"
+              },
+              {
+                "name": "ConstructionToleranceClass",
+                "measure": "IfcLabel"
+              },
+              {
+                "name": "ConcreteCover",
+                "measure": "IfcPositiveLengthMeasure"
+              },
+              {
+                "name": "ConcreteCoverAtMainBars",
+                "measure": "IfcPositiveLengthMeasure"
+              },
+              {
+                "name": "ConcreteCoverAtLinks",
+                "measure": "IfcPositiveLengthMeasure"
+              },
+              {
+                "name": "ReinforcementStrengthClass",
+                "measure": "IfcLabel"
+              }
+            ],
+            "optional": true
+          },
+          {
+            "name": "Pset_PrecastConcreteElementFabrication",
+            "type": "property_set",
+            "default": {},
+            "label": "Pset_PrecastConcreteElementFabrication",
+            "group": "IFC data",
+            "properties": [
+              {
+                "name": "TypeDesignation",
+                "measure": "IfcLabel"
+              },
+              {
+                "name": "ProductionLotId",
+                "measure": "IfcIdentifier"
+              },
+              {
+                "name": "SerialNumber",
+                "measure": "IfcIdentifier"
+              },
+              {
+                "name": "PieceMark",
+                "measure": "IfcLabel"
+              },
+              {
+                "name": "AsBuiltLocationNumber",
+                "measure": "IfcLabel"
+              },
+              {
+                "name": "ActualProductionDate",
+                "measure": "IfcDateTime"
+              },
+              {
+                "name": "ActualErectionDate",
+                "measure": "IfcDateTime"
+              }
+            ],
+            "optional": true
+          },
+          {
+            "name": "Pset_PrecastConcreteElementGeneral",
+            "type": "property_set",
+            "default": {},
+            "label": "Pset_PrecastConcreteElementGeneral",
+            "group": "IFC data",
+            "properties": [
+              {
+                "name": "TypeDesignation",
+                "measure": "IfcLabel"
+              },
+              {
+                "name": "CornerChamfer",
+                "measure": "IfcPositiveLengthMeasure"
+              },
+              {
+                "name": "ManufacturingToleranceClass",
+                "measure": "IfcLabel"
+              },
+              {
+                "name": "FormStrippingStrength",
+                "measure": "IfcPressureMeasure"
+              },
+              {
+                "name": "LiftingStrength",
+                "measure": "IfcPressureMeasure"
+              },
+              {
+                "name": "ReleaseStrength",
+                "measure": "IfcPressureMeasure"
+              },
+              {
+                "name": "MinimumAllowableSupportLength",
+                "measure": "IfcPositiveLengthMeasure"
+              },
+              {
+                "name": "InitialTension",
+                "measure": "IfcPressureMeasure"
+              },
+              {
+                "name": "TendonRelaxation",
+                "measure": "IfcPositiveRatioMeasure"
+              },
+              {
+                "name": "TransportationStrength",
+                "measure": "IfcPressureMeasure"
+              },
+              {
+                "name": "SupportDuringTransportDescription",
+                "measure": "IfcText"
+              },
+              {
+                "name": "SupportDuringTransportDocReference",
+                "measure": "IfcExternalReference"
+              },
+              {
+                "name": "HollowCorePlugging",
+                "measure": "IfcLabel"
+              },
+              {
+                "name": "CamberAtMidspan",
+                "measure": "IfcRatioMeasure"
+              },
+              {
+                "name": "BatterAtStart",
+                "measure": "IfcPlaneAngleMeasure"
+              },
+              {
+                "name": "BatterAtEnd",
+                "measure": "IfcPlaneAngleMeasure"
+              },
+              {
+                "name": "Twisting",
+                "measure": "IfcPlaneAngleMeasure"
+              },
+              {
+                "name": "Shortening",
+                "measure": "IfcRatioMeasure"
+              },
+              {
+                "name": "PieceMark",
+                "measure": "IfcLabel"
+              },
+              {
+                "name": "DesignLocationNumber",
+                "measure": "IfcLabel"
+              }
+            ],
+            "optional": true
+          },
+          {
+            "name": "Pset_StairCommon",
+            "type": "property_set",
+            "default": {},
+            "label": "Pset_StairCommon",
+            "group": "IFC data",
+            "properties": [
+              {
+                "name": "Reference",
+                "measure": "IfcIdentifier"
+              },
+              {
+                "name": "Status",
+                "measure": "IfcLabel",
+                "enum": [
+                  "DEMOLISH",
+                  "EXISTING",
+                  "NEW",
+                  "TEMPORARY",
+                  "OTHER",
+                  "NOTKNOWN",
+                  "UNSET"
+                ]
+              },
+              {
+                "name": "NumberOfRiser",
+                "measure": "IfcCountMeasure",
+                "value": "risers"
+              },
+              {
+                "name": "NumberOfTreads",
+                "measure": "IfcCountMeasure",
+                "value": "treads"
+              },
+              {
+                "name": "RiserHeight",
+                "measure": "IfcPositiveLengthMeasure",
+                "value": "riser"
+              },
+              {
+                "name": "TreadLength",
+                "measure": "IfcPositiveLengthMeasure",
+                "value": "going"
+              },
+              {
+                "name": "NosingLength",
+                "measure": "IfcLengthMeasure"
+              },
+              {
+                "name": "WalkingLineOffset",
+                "measure": "IfcPositiveLengthMeasure"
+              },
+              {
+                "name": "TreadLengthAtOffset",
+                "measure": "IfcPositiveLengthMeasure"
+              },
+              {
+                "name": "TreadLengthAtInnerSide",
+                "measure": "IfcPositiveLengthMeasure",
+                "value": "inner_going"
+              },
+              {
+                "name": "WaistThickness",
+                "measure": "IfcPositiveLengthMeasure"
+              },
+              {
+                "name": "RequiredHeadroom",
+                "measure": "IfcPositiveLengthMeasure"
+              },
+              {
+                "name": "HandicapAccessible",
+                "measure": "IfcBoolean"
+              },
+              {
+                "name": "HasNonSkidSurface",
+                "measure": "IfcBoolean"
+              },
+              {
+                "name": "IsExternal",
+                "measure": "IfcBoolean"
+              },
+              {
+                "name": "ThermalTransmittance",
+                "measure": "IfcThermalTransmittanceMeasure"
+              },
+              {
+                "name": "LoadBearing",
+                "measure": "IfcBoolean"
+              },
+              {
+                "name": "FireRating",
+                "measure": "IfcLabel"
+              },
+              {
+                "name": "FireExit",
+                "measure": "IfcBoolean"
+              }
+            ],
+            "optional": false
+          },
+          {
+            "name": "arrow_label",
+            "type": "text",
+            "default": "UP",
+            "label": "Walking line label",
+            "group": "Drawing"
+          }
+        ],
+        "opo::slots": [
+          {
+            "name": "walkline",
+            "type": "curve",
+            "default": {
+              "start": [3.0, 0.0],
+              "segments": [
+                {
+                  "arc": {
+                    "through": [2.1213203435596424, 2.1213203435596424],
+                    "to": [0.0, 3.0]
+                  }
+                }
+              ]
+            },
+            "rules": {
+              "open": true,
+              "min_segment_length": 0.01
+            },
+            "description": "The walkline, drawn up the stair from the first riser to the top: lines and arcs, straight and curved pieces in one curve. Default: a quarter circle of radius 3 m."
+          }
+        ],
+        "opo::rules": {
+          "derived": [
+            {
+              "name": "total_rise",
+              "expr": "if rise_mode = \"storey\" then level.height else rise_value"
+            },
+            {
+              "name": "risers",
+              "expr": "ceiling(total_rise / max_riser)"
+            },
+            {
+              "name": "riser",
+              "expr": "total_rise / risers"
+            },
+            {
+              "name": "treads",
+              "expr": "if floor_makes_last_riser then risers - 1 else risers",
+              "note": "With the floor making the last riser, one tread fewer than risers; otherwise every riser has its tread and the last tread is level with the upper floor (the going is then shared over one more tread)."
+            },
+            {
+              "name": "walkline_length",
+              "expr": "length(walkline)"
+            },
+            {
+              "name": "j_cut",
+              "expr": "floor(view.cut_height / riser)",
+              "note": "The number of the last tread below the plan cut height; the treads above it are drawn dashed."
+            },
+            {
+              "name": "arrow_tip",
+              "expr": "point_at(walkline, walkline_length)"
+            },
+            {
+              "name": "arrow_dir",
+              "expr": "{x: (arrow_tip[1] - point_at(walkline, walkline_length - 0.2)[1]) / sqrt((arrow_tip[1] - point_at(walkline, walkline_length - 0.2)[1]) ** 2 + (arrow_tip[2] - point_at(walkline, walkline_length - 0.2)[2]) ** 2), y: (arrow_tip[2] - point_at(walkline, walkline_length - 0.2)[2]) / sqrt((arrow_tip[1] - point_at(walkline, walkline_length - 0.2)[1]) ** 2 + (arrow_tip[2] - point_at(walkline, walkline_length - 0.2)[2]) ** 2)}",
+              "note": "Unit direction of the walkline at its top end, for the arrow head in plan."
+            },
+            {
+              "name": "going",
+              "expr": "(walkline_length - first_tread_offset) / treads",
+              "note": "Depth of a tread along the walkline; the treads share the rest of the walkline equally."
+            },
+            {
+              "name": "slash_s",
+              "expr": "first_tread_offset + (j_cut - 0.5) * going"
+            },
+            {
+              "name": "slash_p",
+              "expr": "point_at(walkline, slash_s)"
+            },
+            {
+              "name": "slash_t",
+              "expr": "{x: (point_at(walkline, slash_s + 0.005)[1] - point_at(walkline, slash_s - 0.005)[1]) / sqrt((point_at(walkline, slash_s + 0.005)[1] - point_at(walkline, slash_s - 0.005)[1]) ** 2 + (point_at(walkline, slash_s + 0.005)[2] - point_at(walkline, slash_s - 0.005)[2]) ** 2), y: (point_at(walkline, slash_s + 0.005)[2] - point_at(walkline, slash_s - 0.005)[2]) / sqrt((point_at(walkline, slash_s + 0.005)[1] - point_at(walkline, slash_s - 0.005)[1]) ** 2 + (point_at(walkline, slash_s + 0.005)[2] - point_at(walkline, slash_s - 0.005)[2]) ** 2)}",
+              "note": "Unit direction of the walkline where the plan cut crosses it."
+            },
+            {
+              "name": "slash_pts",
+              "expr": "[[slash_p[1] - slash_t.y * left_width - slash_t.x * 0.1, slash_p[2] + slash_t.x * left_width - slash_t.y * 0.1], [slash_p[1] + slash_t.y * right_width + slash_t.x * 0.1, slash_p[2] - slash_t.x * right_width + slash_t.y * 0.1]]",
+              "note": "Ends of the break line: across the tread, slanted."
+            },
+            {
+              "name": "tread_pts",
+              "expr": "for j in 1..treads return {a: point_at(walkline, first_tread_offset + (j - 1) * going), b: point_at(walkline, first_tread_offset + (j - 0.5) * going), c: point_at(walkline, first_tread_offset + j * going)}",
+              "note": "Start, middle and end of each tread on the walkline."
+            },
+            {
+              "name": "tread_cross",
+              "expr": "for t in tread_pts return (t.b[1] - t.a[1]) * (t.c[2] - t.b[2]) - (t.b[2] - t.a[2]) * (t.c[1] - t.b[1])"
+            },
+            {
+              "name": "tread_radius",
+              "expr": "for k in 1..treads return if abs(tread_cross[k]) < 1e-9 then null else sqrt((tread_pts[k].b[1] - tread_pts[k].a[1]) ** 2 + (tread_pts[k].b[2] - tread_pts[k].a[2]) ** 2) * sqrt((tread_pts[k].c[1] - tread_pts[k].b[1]) ** 2 + (tread_pts[k].c[2] - tread_pts[k].b[2]) ** 2) * sqrt((tread_pts[k].c[1] - tread_pts[k].a[1]) ** 2 + (tread_pts[k].c[2] - tread_pts[k].a[2]) ** 2) / (2 * abs(tread_cross[k]))",
+              "note": "Radius of the walkline at each tread (through its start, middle and end; empty where the walkline is straight)."
+            },
+            {
+              "name": "inner_ratio",
+              "expr": "for k in 1..treads return if tread_radius[k] = null then 1 else max(0, 1 - (if tread_cross[k] > 0 then left_width else right_width) / tread_radius[k])",
+              "note": "Going on the inner side as a share of the going on the walkline (the inner side is the left where the walkline turns left)."
+            },
+            {
+              "name": "outer_ratio",
+              "expr": "for k in 1..treads return if tread_radius[k] = null then 1 else 1 + (if tread_cross[k] > 0 then right_width else left_width) / tread_radius[k]",
+              "note": "Going on the outer side as a share of the going on the walkline."
+            },
+            {
+              "name": "inner_going",
+              "expr": "going * min(inner_ratio)",
+              "note": "Smallest going on the inner side."
+            },
+            {
+              "name": "outer_going",
+              "expr": "going * max(outer_ratio)"
+            },
+            {
+              "name": "wl_n",
+              "expr": "count(walkline.segments)",
+              "note": "Pieces of the walkline."
+            },
+            {
+              "name": "wl_end",
+              "expr": "for k in 1..wl_n return if walkline.segments[k].line != null then walkline.segments[k].line.to else walkline.segments[k].arc.to",
+              "note": "End of each piece."
+            },
+            {
+              "name": "wl_p0",
+              "expr": "for k in 1..wl_n return if k = 1 then walkline.start else wl_end[k - 1]",
+              "note": "Start of each piece."
+            },
+            {
+              "name": "wl_centre",
+              "expr": "for k in 1..wl_n return if walkline.segments[k].arc = null then null else [(((wl_p0[k][1] ** 2 + wl_p0[k][2] ** 2) * (walkline.segments[k].arc.through[2] - wl_end[k][2]) + (walkline.segments[k].arc.through[1] ** 2 + walkline.segments[k].arc.through[2] ** 2) * (wl_end[k][2] - wl_p0[k][2]) + (wl_end[k][1] ** 2 + wl_end[k][2] ** 2) * (wl_p0[k][2] - walkline.segments[k].arc.through[2])) / (2 * (wl_p0[k][1] * (walkline.segments[k].arc.through[2] - wl_end[k][2]) + walkline.segments[k].arc.through[1] * (wl_end[k][2] - wl_p0[k][2]) + wl_end[k][1] * (wl_p0[k][2] - walkline.segments[k].arc.through[2])))), (((wl_p0[k][1] ** 2 + wl_p0[k][2] ** 2) * (wl_end[k][1] - walkline.segments[k].arc.through[1]) + (walkline.segments[k].arc.through[1] ** 2 + walkline.segments[k].arc.through[2] ** 2) * (wl_p0[k][1] - wl_end[k][1]) + (wl_end[k][1] ** 2 + wl_end[k][2] ** 2) * (walkline.segments[k].arc.through[1] - wl_p0[k][1])) / (2 * (wl_p0[k][1] * (walkline.segments[k].arc.through[2] - wl_end[k][2]) + walkline.segments[k].arc.through[1] * (wl_end[k][2] - wl_p0[k][2]) + wl_end[k][1] * (wl_p0[k][2] - walkline.segments[k].arc.through[2]))))]",
+              "note": "Centre of each arc piece."
+            },
+            {
+              "name": "wl_dir",
+              "expr": "for k in 1..wl_n return if walkline.segments[k].arc = null then 0 else (if (walkline.segments[k].arc.through[1] - wl_p0[k][1]) * (wl_end[k][2] - walkline.segments[k].arc.through[2]) - (walkline.segments[k].arc.through[2] - wl_p0[k][2]) * (wl_end[k][1] - walkline.segments[k].arc.through[1]) > 0 then 1 else -1)",
+              "note": "1 for an arc turning left (counter-clockwise), -1 for one turning right, 0 for a line."
+            },
+            {
+              "name": "wl_a0",
+              "expr": "for k in 1..wl_n return if wl_dir[k] = 0 then 0 else atan2(wl_p0[k][2] - wl_centre[k][2], wl_p0[k][1] - wl_centre[k][1])",
+              "note": "Start angle of each arc piece, in degrees."
+            },
+            {
+              "name": "wl_sweep",
+              "expr": "for k in 1..wl_n return if wl_dir[k] = 0 then 0 else wl_dir[k] * (((wl_dir[k] * (atan2(walkline.segments[k].arc.through[2] - wl_centre[k][2], walkline.segments[k].arc.through[1] - wl_centre[k][1]) - wl_a0[k])) - 360 * floor((wl_dir[k] * (atan2(walkline.segments[k].arc.through[2] - wl_centre[k][2], walkline.segments[k].arc.through[1] - wl_centre[k][1]) - wl_a0[k])) / 360)) + ((wl_dir[k] * (atan2(wl_end[k][2] - wl_centre[k][2], wl_end[k][1] - wl_centre[k][1]) - atan2(walkline.segments[k].arc.through[2] - wl_centre[k][2], walkline.segments[k].arc.through[1] - wl_centre[k][1]))) - 360 * floor((wl_dir[k] * (atan2(wl_end[k][2] - wl_centre[k][2], wl_end[k][1] - wl_centre[k][1]) - atan2(walkline.segments[k].arc.through[2] - wl_centre[k][2], walkline.segments[k].arc.through[1] - wl_centre[k][1]))) / 360)))",
+              "note": "Angle of each arc piece, in degrees, positive counter-clockwise."
+            },
+            {
+              "name": "wl_radius",
+              "expr": "for k in 1..wl_n return if wl_dir[k] = 0 then 0 else sqrt((wl_p0[k][1] - wl_centre[k][1]) ** 2 + (wl_p0[k][2] - wl_centre[k][2]) ** 2)",
+              "note": "Radius of each arc piece."
+            },
+            {
+              "name": "wl_len",
+              "expr": "for k in 1..wl_n return if wl_dir[k] = 0 then sqrt((wl_end[k][1] - wl_p0[k][1]) ** 2 + (wl_end[k][2] - wl_p0[k][2]) ** 2) else wl_radius[k] * abs(wl_sweep[k]) * 3.141592653589793 / 180",
+              "note": "Length of each piece."
+            },
+            {
+              "name": "wl_s0",
+              "expr": "for k in 1..wl_n return sum(for j in 1..k return if j < k then wl_len[j] else 0)",
+              "note": "Length along the walkline where each piece starts."
+            },
+            {
+              "name": "rail_z",
+              "expr": "for k in 1..wl_n return [riser * (1 + (wl_s0[k] - first_tread_offset) / going) + handrail_height, riser * (1 + (wl_s0[k] + wl_len[k] - first_tread_offset) / going) + handrail_height]",
+              "note": "Height of the handrail at the start and the end of each piece: it climbs one riser per going along the walkline, handrail_height above the front edges of the treads."
+            },
+            {
+              "name": "rail_left_lines",
+              "expr": "flatten(for k in 1..wl_n return if wl_dir[k] != 0 or not(handrail_left) then [] else [{path: [[wl_p0[k][1] - (wl_end[k][2] - wl_p0[k][2]) / wl_len[k] * (left_width - handrail_inset), wl_p0[k][2] + (wl_end[k][1] - wl_p0[k][1]) / wl_len[k] * (left_width - handrail_inset), rail_z[k][1]], [wl_end[k][1] - (wl_end[k][2] - wl_p0[k][2]) / wl_len[k] * (left_width - handrail_inset), wl_end[k][2] + (wl_end[k][1] - wl_p0[k][1]) / wl_len[k] * (left_width - handrail_inset), rail_z[k][2]]]}])",
+              "note": "The straight pieces of the left handrail, as 3D paths."
+            },
+            {
+              "name": "rail_left_arcs",
+              "expr": "flatten(for k in 1..wl_n return if wl_dir[k] = 0 or not(handrail_left) then [] else [{cx: wl_centre[k][1], cy: wl_centre[k][2], r: wl_radius[k] - wl_dir[k] * (left_width - handrail_inset), z: rail_z[k][1], a0: wl_a0[k], sweep: wl_sweep[k], rise: rail_z[k][2] - rail_z[k][1]}])",
+              "note": "The curved pieces of the left handrail: a helix about the centre of the arc."
+            },
+            {
+              "name": "rail_right_lines",
+              "expr": "flatten(for k in 1..wl_n return if wl_dir[k] != 0 or not(handrail_right) then [] else [{path: [[wl_p0[k][1] - (wl_end[k][2] - wl_p0[k][2]) / wl_len[k] * (-(right_width - handrail_inset)), wl_p0[k][2] + (wl_end[k][1] - wl_p0[k][1]) / wl_len[k] * (-(right_width - handrail_inset)), rail_z[k][1]], [wl_end[k][1] - (wl_end[k][2] - wl_p0[k][2]) / wl_len[k] * (-(right_width - handrail_inset)), wl_end[k][2] + (wl_end[k][1] - wl_p0[k][1]) / wl_len[k] * (-(right_width - handrail_inset)), rail_z[k][2]]]}])",
+              "note": "The straight pieces of the right handrail, as 3D paths."
+            },
+            {
+              "name": "rail_right_arcs",
+              "expr": "flatten(for k in 1..wl_n return if wl_dir[k] = 0 or not(handrail_right) then [] else [{cx: wl_centre[k][1], cy: wl_centre[k][2], r: wl_radius[k] - wl_dir[k] * (-(right_width - handrail_inset)), z: rail_z[k][1], a0: wl_a0[k], sweep: wl_sweep[k], rise: rail_z[k][2] - rail_z[k][1]}])",
+              "note": "The curved pieces of the right handrail: a helix about the centre of the arc."
+            },
+            {
+              "name": "block_bottom",
+              "expr": "for n in 1..treads return max(0, n * riser - riser - waist_thickness)"
+            }
+          ],
+          "checks": [
+            {
+              "id": "min_risers",
+              "expr": "risers >= 2",
+              "severity": "error",
+              "message": "A stair needs at least two risers."
+            },
+            {
+              "id": "walkline_long_enough",
+              "expr": "going > 0.05",
+              "severity": "error",
+              "message": "The walkline is too short for the number of treads, or the first tread starts too far along it."
+            },
+            {
+              "id": "inner_going_min",
+              "expr": "inner_going >= min_inner_going",
+              "severity": "warning",
+              "message": "A tread is narrower than the smallest going on the inner side: widen the curve or make the stair narrower."
+            },
+            {
+              "id": "riser_range",
+              "expr": "rules.stairs = null or (riser >= rules.stairs.riser_min and riser <= rules.stairs.riser_max)",
+              "severity": "warning",
+              "message": "Riser is outside the active rule set."
+            },
+            {
+              "id": "going_range",
+              "expr": "rules.stairs = null or (going >= rules.stairs.going_min and going <= rules.stairs.going_max)",
+              "severity": "warning",
+              "message": "The going is outside the active rule set."
+            },
+            {
+              "id": "width_min",
+              "expr": "rules.stairs = null or rules.stairs.width_min = null or left_width + right_width >= rules.stairs.width_min",
+              "severity": "warning",
+              "message": "Width is below the active rule set."
+            }
+          ],
+          "rulesets": [
+            {
+              "id": "stairs",
+              "default": null,
+              "note": "Off by default. Shared variants (library rulesets/stairs) give UK and US limits; there is no EN/ISO stair geometry norm.",
+              "fields": {
+                "riser_min": "length",
+                "riser_max": "length",
+                "going_min": "length",
+                "going_max": "length",
+                "rule_min": "length",
+                "rule_max": "length",
+                "width_min": "length",
+                "pitch_max": "number"
+              }
+            }
+          ]
+        },
+        "opo::recipe": [
+          {
+            "id": "treads_body",
+            "op": "for_each",
+            "args": {
+              "items": "if going > 0.05 then for k in 1..treads return k else []",
+              "as": "n",
+              "do": "extrude(band(sub_curve(walkline, first_tread_offset + (n - 1) * going, first_tread_offset + n * going), left_width, -right_width), if structure = \"blocks\" then block_bottom[n] else n * riser - tread_thickness, n * riser)"
+            },
+            "note": "One exact extrusion per tread: the band between the left and the right side of that piece of the walkline, with true arcs."
+          },
+          {
+            "id": "riser_boards",
+            "op": "for_each",
+            "when": "structure = \"treads\" and riser_type = \"closed\"",
+            "args": {
+              "items": "if going > 0.05 then for k in 1..treads return k else []",
+              "as": "n",
+              "do": "extrude(band(sub_curve(walkline, first_tread_offset + (n - 1) * going, first_tread_offset + (n - 1) * going + riser_thickness), left_width, -right_width), max(0, (n - 1) * riser - tread_thickness), n * riser - tread_thickness)"
+            },
+            "note": "A riser board under the front of each tread, from the end face of the tread below (the floor for the first) to the underside of this tread."
+          },
+          {
+            "id": "rails_lines",
+            "op": "for_each",
+            "plane": "profile",
+            "args": {
+              "items": "concatenate(rail_left_lines, rail_right_lines)",
+              "as": "q",
+              "do": "sweep(circle([0, 0], handrail_radius), q.path, 0, \"vertical\", \"vertical\")"
+            },
+            "note": "The straight pieces of the handrails: a round bar along each."
+          },
+          {
+            "id": "rails_arcs",
+            "op": "for_each",
+            "plane": "xz",
+            "args": {
+              "items": "concatenate(rail_left_arcs, rail_right_arcs)",
+              "as": "q",
+              "do": "rotate(move(revolve(circle([q.r, q.z], handrail_radius), [0, 0, 0], [0, 0, 1], q.sweep, 48, q.rise), [q.cx, q.cy, 0]), [q.cx, q.cy, 0], q.a0)"
+            },
+            "note": "The curved pieces of the handrails: a round bar along a true helix about the centre of each arc."
+          },
+          {
+            "id": "rail_posts",
+            "op": "for_each",
+            "args": {
+              "items": "for k in 1..treads return k",
+              "as": "k",
+              "do": "concatenate(if handrail_left then [cylinder([tread_pts[k].b[1] - (tread_pts[k].c[2] - tread_pts[k].a[2]) / sqrt((tread_pts[k].c[1] - tread_pts[k].a[1]) ** 2 + (tread_pts[k].c[2] - tread_pts[k].a[2]) ** 2) * (left_width - handrail_inset), tread_pts[k].b[2] + (tread_pts[k].c[1] - tread_pts[k].a[1]) / sqrt((tread_pts[k].c[1] - tread_pts[k].a[1]) ** 2 + (tread_pts[k].c[2] - tread_pts[k].a[2]) ** 2) * (left_width - handrail_inset), k * riser], [tread_pts[k].b[1] - (tread_pts[k].c[2] - tread_pts[k].a[2]) / sqrt((tread_pts[k].c[1] - tread_pts[k].a[1]) ** 2 + (tread_pts[k].c[2] - tread_pts[k].a[2]) ** 2) * (left_width - handrail_inset), tread_pts[k].b[2] + (tread_pts[k].c[1] - tread_pts[k].a[1]) / sqrt((tread_pts[k].c[1] - tread_pts[k].a[1]) ** 2 + (tread_pts[k].c[2] - tread_pts[k].a[2]) ** 2) * (left_width - handrail_inset), (k + 0.5) * riser + handrail_height - handrail_radius], handrail_radius * 0.75)] else [], if handrail_right then [cylinder([tread_pts[k].b[1] - (tread_pts[k].c[2] - tread_pts[k].a[2]) / sqrt((tread_pts[k].c[1] - tread_pts[k].a[1]) ** 2 + (tread_pts[k].c[2] - tread_pts[k].a[2]) ** 2) * (-(right_width - handrail_inset)), tread_pts[k].b[2] + (tread_pts[k].c[1] - tread_pts[k].a[1]) / sqrt((tread_pts[k].c[1] - tread_pts[k].a[1]) ** 2 + (tread_pts[k].c[2] - tread_pts[k].a[2]) ** 2) * (-(right_width - handrail_inset)), k * riser], [tread_pts[k].b[1] - (tread_pts[k].c[2] - tread_pts[k].a[2]) / sqrt((tread_pts[k].c[1] - tread_pts[k].a[1]) ** 2 + (tread_pts[k].c[2] - tread_pts[k].a[2]) ** 2) * (-(right_width - handrail_inset)), tread_pts[k].b[2] + (tread_pts[k].c[1] - tread_pts[k].a[1]) / sqrt((tread_pts[k].c[1] - tread_pts[k].a[1]) ** 2 + (tread_pts[k].c[2] - tread_pts[k].a[2]) ** 2) * (-(right_width - handrail_inset)), (k + 0.5) * riser + handrail_height - handrail_radius], handrail_radius * 0.75)] else [])"
+            },
+            "note": "A round post on each tread, from the tread to the underside of the handrail."
+          },
+          {
+            "id": "tread_plans",
+            "op": "for_each",
+            "plane": "xy",
+            "args": {
+              "items": "if going > 0.05 then for k in 1..treads return k else []",
+              "as": "n",
+              "do": "if n <= j_cut then band(sub_curve(walkline, first_tread_offset + (n - 1) * going, first_tread_offset + n * going), left_width, -right_width) else null"
+            },
+            "note": "Plan outline of each tread below the plan cut."
+          },
+          {
+            "id": "treads_above",
+            "op": "for_each",
+            "plane": "xy",
+            "args": {
+              "items": "if going > 0.05 and j_cut < treads then (for k in j_cut..treads - 1 return k) else []",
+              "as": "n",
+              "do": "if n = j_cut then band(sub_curve(walkline, first_tread_offset + j_cut * going, first_tread_offset + treads * going), left_width, -right_width) else line([point_at(walkline, first_tread_offset + n * going)[1] - (point_at(walkline, first_tread_offset + n * going + 0.005)[2] - point_at(walkline, first_tread_offset + n * going - 0.005)[2]) / sqrt((point_at(walkline, first_tread_offset + n * going + 0.005)[1] - point_at(walkline, first_tread_offset + n * going - 0.005)[1]) ** 2 + (point_at(walkline, first_tread_offset + n * going + 0.005)[2] - point_at(walkline, first_tread_offset + n * going - 0.005)[2]) ** 2) * left_width, point_at(walkline, first_tread_offset + n * going)[2] + (point_at(walkline, first_tread_offset + n * going + 0.005)[1] - point_at(walkline, first_tread_offset + n * going - 0.005)[1]) / sqrt((point_at(walkline, first_tread_offset + n * going + 0.005)[1] - point_at(walkline, first_tread_offset + n * going - 0.005)[1]) ** 2 + (point_at(walkline, first_tread_offset + n * going + 0.005)[2] - point_at(walkline, first_tread_offset + n * going - 0.005)[2]) ** 2) * left_width], [point_at(walkline, first_tread_offset + n * going)[1] + (point_at(walkline, first_tread_offset + n * going + 0.005)[2] - point_at(walkline, first_tread_offset + n * going - 0.005)[2]) / sqrt((point_at(walkline, first_tread_offset + n * going + 0.005)[1] - point_at(walkline, first_tread_offset + n * going - 0.005)[1]) ** 2 + (point_at(walkline, first_tread_offset + n * going + 0.005)[2] - point_at(walkline, first_tread_offset + n * going - 0.005)[2]) ** 2) * right_width, point_at(walkline, first_tread_offset + n * going)[2] - (point_at(walkline, first_tread_offset + n * going + 0.005)[1] - point_at(walkline, first_tread_offset + n * going - 0.005)[1]) / sqrt((point_at(walkline, first_tread_offset + n * going + 0.005)[1] - point_at(walkline, first_tread_offset + n * going - 0.005)[1]) ** 2 + (point_at(walkline, first_tread_offset + n * going + 0.005)[2] - point_at(walkline, first_tread_offset + n * going - 0.005)[2]) ** 2) * right_width])"
+            },
+            "note": "The treads above the plan cut as one outline with a line between treads, so that the dashes of neighbouring treads do not run over each other."
+          },
+          {
+            "id": "cut_slash",
+            "op": "polyline",
+            "plane": "xy",
+            "when": "going > 0.05 and j_cut >= 1 and j_cut < treads",
+            "args": {
+              "points": "slash_pts"
+            },
+            "note": "Break line: a slash across the tread the plan cut passes through."
+          },
+          {
+            "id": "walk_line",
+            "op": "polyline",
+            "plane": "xy",
+            "args": {
+              "points": "walkline"
+            }
+          },
+          {
+            "id": "arrow",
+            "op": "polyline",
+            "plane": "xy",
+            "args": {
+              "points": "[[arrow_tip[1] - 0.15 * arrow_dir.x - 0.075 * arrow_dir.y, arrow_tip[2] - 0.15 * arrow_dir.y + 0.075 * arrow_dir.x], arrow_tip, [arrow_tip[1] - 0.15 * arrow_dir.x + 0.075 * arrow_dir.y, arrow_tip[2] - 0.15 * arrow_dir.y - 0.075 * arrow_dir.x]]"
+            },
+            "note": "Arrow head at the top end of the walkline."
+          },
+          {
+            "id": "label",
+            "op": "text",
+            "plane": "xy",
+            "args": {
+              "at": "[tread_pts[1].b[1] - 0.25 * (tread_pts[1].c[2] - tread_pts[1].a[2]) / sqrt((tread_pts[1].c[1] - tread_pts[1].a[1]) ** 2 + (tread_pts[1].c[2] - tread_pts[1].a[2]) ** 2), tread_pts[1].b[2] + 0.25 * (tread_pts[1].c[1] - tread_pts[1].a[1]) / sqrt((tread_pts[1].c[1] - tread_pts[1].a[1]) ** 2 + (tread_pts[1].c[2] - tread_pts[1].a[2]) ** 2)]",
+              "value": "arrow_label",
+              "height": "0.0025"
+            }
+          },
+          {
+            "id": "step_numbers",
+            "op": "for_each",
+            "plane": "xy",
+            "args": {
+              "items": "if going > 0.05 then for k in 1..treads return k else []",
+              "as": "k",
+              "do": "text([tread_pts[k].b[1] + 0.25 * (tread_pts[k].c[2] - tread_pts[k].a[2]) / sqrt((tread_pts[k].c[1] - tread_pts[k].a[1]) ** 2 + (tread_pts[k].c[2] - tread_pts[k].a[2]) ** 2), tread_pts[k].b[2] - 0.25 * (tread_pts[k].c[1] - tread_pts[k].a[1]) / sqrt((tread_pts[k].c[1] - tread_pts[k].a[1]) ** 2 + (tread_pts[k].c[2] - tread_pts[k].a[2]) ** 2)], k, 0.002)"
+            },
+            "note": "Tread numbers, counted up the stair, beside the walkline."
+          }
+        ],
+        "opo::representations": [
+          {
+            "id": "model.low",
+            "context": "model",
+            "lod": "low",
+            "scale": {
+              "min_scale": 200
+            },
+            "source": "authored",
+            "ifc": {
+              "context": "Body",
+              "targetView": "MODEL_VIEW"
+            },
+            "items": [
+              {
+                "geometry": "treads_body",
+                "material": "tread_material"
+              },
+              {
+                "geometry": "riser_boards",
+                "material": "tread_material"
+              },
+              {
+                "geometry": "rails_lines",
+                "material": "tread_material"
+              },
+              {
+                "geometry": "rails_arcs",
+                "material": "tread_material"
+              },
+              {
+                "geometry": "rail_posts",
+                "material": "tread_material"
+              }
+            ]
+          },
+          {
+            "id": "model.medium",
+            "context": "model",
+            "lod": "medium",
+            "scale": {
+              "min_scale": 50,
+              "max_scale": 200
+            },
+            "source": "authored",
+            "ifc": {
+              "context": "Body",
+              "targetView": "MODEL_VIEW"
+            },
+            "items": [
+              {
+                "geometry": "treads_body",
+                "material": "tread_material",
+                "part": "Treads"
+              },
+              {
+                "geometry": "riser_boards",
+                "material": "tread_material",
+                "part": "Risers"
+              },
+              {
+                "geometry": "rails_lines",
+                "material": "tread_material",
+                "part": "Handrail"
+              },
+              {
+                "geometry": "rails_arcs",
+                "material": "tread_material",
+                "part": "Handrail"
+              },
+              {
+                "geometry": "rail_posts",
+                "material": "tread_material",
+                "part": "Handrail"
+              }
+            ]
+          },
+          {
+            "id": "model.high",
+            "context": "model",
+            "lod": "high",
+            "scale": {
+              "max_scale": 50
+            },
+            "source": "authored",
+            "ifc": {
+              "context": "Body",
+              "targetView": "MODEL_VIEW"
+            },
+            "items": [
+              {
+                "geometry": "treads_body",
+                "material": "tread_material",
+                "part": "Treads"
+              },
+              {
+                "geometry": "riser_boards",
+                "material": "tread_material",
+                "part": "Risers"
+              },
+              {
+                "geometry": "rails_lines",
+                "material": "tread_material",
+                "part": "Handrail"
+              },
+              {
+                "geometry": "rails_arcs",
+                "material": "tread_material",
+                "part": "Handrail"
+              },
+              {
+                "geometry": "rail_posts",
+                "material": "tread_material",
+                "part": "Handrail"
+              }
+            ]
+          },
+          {
+            "id": "plan.low",
+            "context": "plan",
+            "lod": "low",
+            "scale": {
+              "min_scale": 200
+            },
+            "ifc": {
+              "context": "Plan",
+              "targetView": "PLAN_VIEW"
+            },
+            "source": "derived",
+            "derive": {
+              "from": "model.low",
+              "method": "project",
+              "cut_height": "if j_cut >= treads then view.cut_height else j_cut * riser + 0.001"
+            },
+            "overlay": [
+              {
+                "geometry": "tread_plans",
+                "class": "annotation"
+              },
+              {
+                "geometry": "treads_above",
+                "class": "overhead"
+              },
+              {
+                "geometry": "cut_slash",
+                "class": "cut",
+                "role": "break_line"
+              },
+              {
+                "geometry": "walk_line",
+                "class": "annotation",
+                "role": "walking_line"
+              },
+              {
+                "geometry": "arrow",
+                "class": "annotation",
+                "role": "walking_line"
+              },
+              {
+                "geometry": "label",
+                "class": "annotation"
+              }
+            ]
+          },
+          {
+            "id": "plan.medium",
+            "context": "plan",
+            "lod": "medium",
+            "scale": {
+              "min_scale": 50,
+              "max_scale": 200
+            },
+            "ifc": {
+              "context": "Plan",
+              "targetView": "PLAN_VIEW"
+            },
+            "source": "derived",
+            "derive": {
+              "from": "model.medium",
+              "method": "project",
+              "cut_height": "if j_cut >= treads then view.cut_height else j_cut * riser + 0.001"
+            },
+            "overlay": [
+              {
+                "geometry": "tread_plans",
+                "class": "annotation"
+              },
+              {
+                "geometry": "treads_above",
+                "class": "overhead"
+              },
+              {
+                "geometry": "cut_slash",
+                "class": "cut",
+                "role": "break_line"
+              },
+              {
+                "geometry": "walk_line",
+                "class": "annotation",
+                "role": "walking_line"
+              },
+              {
+                "geometry": "arrow",
+                "class": "annotation",
+                "role": "walking_line"
+              },
+              {
+                "geometry": "label",
+                "class": "annotation"
+              },
+              {
+                "geometry": "step_numbers",
+                "class": "annotation",
+                "role": "step_numbers"
+              }
+            ]
+          },
+          {
+            "id": "plan.high",
+            "context": "plan",
+            "lod": "high",
+            "scale": {
+              "max_scale": 50
+            },
+            "ifc": {
+              "context": "Plan",
+              "targetView": "PLAN_VIEW"
+            },
+            "source": "derived",
+            "derive": {
+              "from": "model.high",
+              "method": "project",
+              "cut_height": "if j_cut >= treads then view.cut_height else j_cut * riser + 0.001"
+            },
+            "overlay": [
+              {
+                "geometry": "tread_plans",
+                "class": "annotation"
+              },
+              {
+                "geometry": "treads_above",
+                "class": "overhead"
+              },
+              {
+                "geometry": "cut_slash",
+                "class": "cut",
+                "role": "break_line"
+              },
+              {
+                "geometry": "walk_line",
+                "class": "annotation",
+                "role": "walking_line"
+              },
+              {
+                "geometry": "arrow",
+                "class": "annotation",
+                "role": "walking_line"
+              },
+              {
+                "geometry": "label",
+                "class": "annotation"
+              },
+              {
+                "geometry": "step_numbers",
+                "class": "annotation",
+                "role": "step_numbers"
+              }
+            ]
+          },
+          {
+            "id": "section",
+            "context": "section",
+            "lod": "all",
+            "source": "derived",
+            "ifc": {
+              "context": "Profile",
+              "targetView": "SECTION_VIEW"
+            },
+            "derive": {
+              "from": "model.{lod}",
+              "method": "cut"
+            }
+          },
+          {
+            "id": "elevation",
+            "context": "elevation",
+            "lod": "all",
+            "source": "derived",
+            "ifc": {
+              "context": "Profile",
+              "targetView": "ELEVATION_VIEW"
+            },
+            "derive": {
+              "from": "model.{lod}",
+              "method": "project"
+            }
+          }
+        ],
+        "opo::host": {
+          "is_host": false,
+          "level": "Base on a storey, top at the next storey (or a set rise).",
+          "slab_opening": {
+            "note": "The application cuts the upper slab over the plan of the stair plus headroom."
+          }
+        },
+        "opo::materials": {
+          "timber": {
+            "label": "Timber",
+            "category": "timber",
+            "colour": "#c49a6c",
+            "cut": {
+              "hatch": "timber"
+            },
+            "ifc_name": "Timber"
+          },
+          "steel": {
+            "label": "Steel",
+            "category": "steel",
+            "colour": "#7a8088",
+            "cut": {
+              "hatch": "solid_dark"
+            },
+            "density": 7850,
+            "ifc_name": "Steel"
+          },
+          "reinforced_concrete": {
+            "label": "Reinforced concrete",
+            "category": "concrete",
+            "colour": "#a9a69c",
+            "cut": {
+              "hatch": "reinforced_concrete"
+            },
+            "density": 2500,
+            "ifc_name": "Reinforced concrete"
+          }
+        },
+        "opo::hatches": {
+          "timber": {
+            "label": "Timber (sawn, in section)",
+            "kind": "lines",
+            "scale_mode": "paper",
+            "lines": [
+              {
+                "angle": 135,
+                "origin": [0.0, 0.0],
+                "offset": [0, 0.0022],
+                "dashes": [0.006, -0.0012]
+              }
+            ]
+          },
+          "solid_dark": {
+            "label": "Solid, dark",
+            "kind": "solid",
+            "colour": "#3a3a3a"
+          },
+          "reinforced_concrete": {
+            "label": "Reinforced concrete",
+            "kind": "lines",
+            "scale_mode": "paper",
+            "lines": [
+              {
+                "angle": 45,
+                "origin": [0.0, 0.0],
+                "offset": [0, 0.0024]
+              },
+              {
+                "angle": 0,
+                "origin": [0.0, 0.0],
+                "offset": [0.0011, 0.0019],
+                "dashes": [0, -0.0027]
+              }
+            ]
+          }
+        },
+        "opo::ifc": {
+          "class": "IfcStair",
+          "predefinedType": "CURVED_RUN_STAIR",
+          "property_sets": "all parameters of type property_set, with the values set by `value` formulas",
+          "properties": {
+            "Pset_StairCommon.NumberOfRiser": "risers",
+            "Pset_StairCommon.NumberOfTreads": "treads",
+            "Pset_StairCommon.RiserHeight": "riser",
+            "Pset_StairCommon.TreadLength": "going",
+            "Pset_StairCommon.TreadLengthAtInnerSide": "inner_going"
+          },
+          "quantities": {},
+          "parameter_pset": "OPO_Parameters",
+          "decomposition": "IfcStair aggregating one IfcStairFlight for the treads."
+        }
+      }
+    },
+    {
+      "path": "f61d9a47-602d-5c6f-80d4-b5b50012255f",
+      "attributes": {
+        "opo::representation": "model.medium",
+        "usd::usdgeom::mesh": {
+          "points": [[3.5, 0.0, 0.136470588], [3.499655781, 0.049085776, 0.136470588], [3.498623192, 0.098161897, 0.136470588], [3.496902437, 0.14721871, 0.136470588], [3.494493853, 0.196246565, 0.136470588], [3.491397914, 0.24523582, 0.136470588], [3.487615229, 0.294176837, 0.136470588], [3.483146543, 0.343059991, 0.136470588], [2.487961817, 0.245042851, 0.136470588], [2.491638098, 0.204302685, 0.136470588], [2.494647308, 0.163507823, 0.136470588], [2.496988641, 0.122669186, 0.136470588], [2.498661469, 0.081797707, 0.136470588], [2.499665345, 0.040904329, 0.136470588], [2.5, 0.0, 0.136470588], [3.5, 0.0, 0.176470588], [3.499655781, 0.049085776, 0.176470588], [3.498623192, 0.098161897, 0.176470588], [3.496902437, 0.14721871, 0.176470588], [3.494493853, 0.196246565, 0.176470588], [3.491397914, 0.24523582, 0.176470588], [3.487615229, 0.294176837, 0.176470588], [3.483146543, 0.343059991, 0.176470588], [2.487961817, 0.245042851, 0.176470588], [2.491638098, 0.204302685, 0.176470588], [2.494647308, 0.163507823, 0.176470588], [2.496988641, 0.122669186, 0.176470588], [2.498661469, 0.081797707, 0.176470588], [2.499665345, 0.040904329, 0.176470588], [2.5, 0.0, 0.176470588]],
+          "faceVertexIndices": [13, 0, 14, 0, 2, 1, 2, 4, 3, 4, 6, 5, 6, 8, 7, 12, 0, 13, 0, 4, 2, 4, 8, 6, 11, 0, 12, 0, 8, 4, 10, 0, 11, 0, 9, 8, 9, 0, 10, 28, 29, 15, 15, 16, 17, 17, 18, 19, 19, 20, 21, 21, 22, 23, 27, 28, 15, 15, 17, 19, 19, 21, 23, 26, 27, 15, 15, 19, 23, 25, 26, 15, 15, 23, 24, 24, 25, 15, 0, 1, 16, 0, 16, 15, 1, 2, 17, 1, 17, 16, 2, 3, 18, 2, 18, 17, 3, 4, 19, 3, 19, 18, 4, 5, 20, 4, 20, 19, 5, 6, 21, 5, 21, 20, 6, 7, 22, 6, 22, 21, 7, 8, 23, 7, 23, 22, 8, 9, 24, 8, 24, 23, 9, 10, 25, 9, 25, 24, 10, 11, 26, 10, 26, 25, 11, 12, 27, 11, 27, 26, 12, 13, 28, 12, 28, 27, 13, 14, 29, 13, 29, 28, 14, 0, 15, 14, 15, 29]
+        },
+        "bsi::ifc::material": {
+          "code": "timber",
+          "uri": ""
+        }
+      }
+    },
+    {
+      "path": "61be224f-d43b-56d1-9920-5025c8c012a5",
+      "attributes": {
+        "opo::representation": "model.medium",
+        "usd::usdgeom::mesh": {
+          "points": [[3.483146543, 0.343059991, 0.312941176], [3.477992735, 0.391875666, 0.312941176], [3.472154817, 0.440614261, 0.312941176], [3.465633939, 0.489266188, 0.312941176], [3.458431382, 0.537821879, 0.312941176], [3.450548565, 0.586271782, 0.312941176], [3.441987036, 0.634606367, 0.312941176], [3.432748481, 0.682816127, 0.312941176], [2.451963201, 0.487725805, 0.312941176], [2.459615015, 0.447542153, 0.312941176], [2.46660833, 0.407238683, 0.312941176], [2.472941275, 0.366826186, 0.312941176], [2.478612153, 0.326315481, 0.312941176], [2.483619448, 0.285717412, 0.312941176], [2.487961817, 0.245042851, 0.312941176], [3.483146543, 0.343059991, 0.352941176], [3.477992735, 0.391875666, 0.352941176], [3.472154817, 0.440614261, 0.352941176], [3.465633939, 0.489266188, 0.352941176], [3.458431382, 0.537821879, 0.352941176], [3.450548565, 0.586271782, 0.352941176], [3.441987036, 0.634606367, 0.352941176], [3.432748481, 0.682816127, 0.352941176], [2.451963201, 0.487725805, 0.352941176], [2.459615015, 0.447542153, 0.352941176], [2.46660833, 0.407238683, 0.352941176], [2.472941275, 0.366826186, 0.352941176], [2.478612153, 0.326315481, 0.352941176], [2.483619448, 0.285717412, 0.352941176], [2.487961817, 0.245042851, 0.352941176]],
+          "faceVertexIndices": [13, 0, 14, 0, 2, 1, 2, 4, 3, 4, 6, 5, 6, 8, 7, 12, 0, 13, 0, 4, 2, 4, 8, 6, 11, 0, 12, 0, 8, 4, 10, 0, 11, 0, 9, 8, 9, 0, 10, 28, 29, 15, 15, 16, 17, 17, 18, 19, 19, 20, 21, 21, 22, 23, 27, 28, 15, 15, 17, 19, 19, 21, 23, 26, 27, 15, 15, 19, 23, 25, 26, 15, 15, 23, 24, 24, 25, 15, 0, 1, 16, 0, 16, 15, 1, 2, 17, 1, 17, 16, 2, 3, 18, 2, 18, 17, 3, 4, 19, 3, 19, 18, 4, 5, 20, 4, 20, 19, 5, 6, 21, 5, 21, 20, 6, 7, 22, 6, 22, 21, 7, 8, 23, 7, 23, 22, 8, 9, 24, 8, 24, 23, 9, 10, 25, 9, 25, 24, 10, 11, 26, 10, 26, 25, 11, 12, 27, 11, 27, 26, 12, 13, 28, 12, 28, 27, 13, 14, 29, 13, 29, 28, 14, 0, 15, 14, 15, 29]
+        },
+        "bsi::ifc::material": {
+          "code": "timber",
+          "uri": ""
+        }
+      }
+    },
+    {
+      "path": "8761fb97-5a95-5a96-b0b5-5b108f52ef94",
+      "attributes": {
+        "opo::representation": "model.medium",
+        "usd::usdgeom::mesh": {
+          "points": [[3.432748481, 0.682816127, 0.489411765], [3.422834717, 0.73089158, 0.489411765], [3.412247693, 0.778823269, 0.489411765], [3.400989491, 0.826601766, 0.489411765], [3.389062327, 0.874217674, 0.489411765], [3.376468547, 0.921661626, 0.489411765], [3.363210627, 0.96892429, 0.489411765], [3.349291175, 1.01599637, 0.489411765], [2.392350839, 0.725711693, 0.489411765], [2.403904494, 0.686471545, 0.489411765], [2.414814566, 0.647047613, 0.489411765], [2.425078133, 0.60745045, 0.489411765], [2.434692448, 0.567690658, 0.489411765], [2.443654937, 0.527778881, 0.489411765], [2.451963201, 0.487725805, 0.489411765], [3.432748481, 0.682816127, 0.529411765], [3.422834717, 0.73089158, 0.529411765], [3.412247693, 0.778823269, 0.529411765], [3.400989491, 0.826601766, 0.529411765], [3.389062327, 0.874217674, 0.529411765], [3.376468547, 0.921661626, 0.529411765], [3.363210627, 0.96892429, 0.529411765], [3.349291175, 1.01599637, 0.529411765], [2.392350839, 0.725711693, 0.529411765], [2.403904494, 0.686471545, 0.529411765], [2.414814566, 0.647047613, 0.529411765], [2.425078133, 0.60745045, 0.529411765], [2.434692448, 0.567690658, 0.529411765], [2.443654937, 0.527778881, 0.529411765], [2.451963201, 0.487725805, 0.529411765]],
+          "faceVertexIndices": [13, 0, 14, 0, 2, 1, 2, 4, 3, 4, 6, 5, 6, 8, 7, 12, 0, 13, 0, 4, 2, 4, 8, 6, 11, 0, 12, 0, 8, 4, 10, 0, 11, 0, 9, 8, 9, 0, 10, 28, 29, 15, 15, 16, 17, 17, 18, 19, 19, 20, 21, 21, 22, 23, 27, 28, 15, 15, 17, 19, 19, 21, 23, 26, 27, 15, 15, 19, 23, 25, 26, 15, 15, 23, 24, 24, 25, 15, 0, 1, 16, 0, 16, 15, 1, 2, 17, 1, 17, 16, 2, 3, 18, 2, 18, 17, 3, 4, 19, 3, 19, 18, 4, 5, 20, 4, 20, 19, 5, 6, 21, 5, 21, 20, 6, 7, 22, 6, 22, 21, 7, 8, 23, 7, 23, 22, 8, 9, 24, 8, 24, 23, 9, 10, 25, 9, 25, 24, 10, 11, 26, 10, 26, 25, 11, 12, 27, 11, 27, 26, 12, 13, 28, 12, 28, 27, 13, 14, 29, 13, 29, 28, 14, 0, 15, 14, 15, 29]
+        },
+        "bsi::ifc::material": {
+          "code": "timber",
+          "uri": ""
+        }
+      }
+    },
+    {
+      "path": "74322369-9ed6-5532-82fb-156512eaa306",
+      "attributes": {
+        "opo::representation": "model.medium",
+        "usd::usdgeom::mesh": {
+          "points": [[3.349291175, 1.01599637, 0.665882353], [3.33471293, 1.062868608, 0.665882353], [3.319478758, 1.109531783, 0.665882353], [3.303591656, 1.155976717, 0.665882353], [3.28705475, 1.202194274, 0.665882353], [3.269871291, 1.248175364, 0.665882353], [3.25204466, 1.293910943, 0.665882353], [3.233578364, 1.339392013, 0.665882353], [2.309698831, 0.956708581, 0.665882353], [2.325043059, 0.918789841, 0.665882353], [2.339764817, 0.88062512, 0.665882353], [2.353860163, 0.842224633, 0.665882353], [2.367325324, 0.803598663, 0.665882353], [2.380156694, 0.76475755, 0.665882353], [2.392350839, 0.725711693, 0.665882353], [3.349291175, 1.01599637, 0.705882353], [3.33471293, 1.062868608, 0.705882353], [3.319478758, 1.109531783, 0.705882353], [3.303591656, 1.155976717, 0.705882353], [3.28705475, 1.202194274, 0.705882353], [3.269871291, 1.248175364, 0.705882353], [3.25204466, 1.293910943, 0.705882353], [3.233578364, 1.339392013, 0.705882353], [2.309698831, 0.956708581, 0.705882353], [2.325043059, 0.918789841, 0.705882353], [2.339764817, 0.88062512, 0.705882353], [2.353860163, 0.842224633, 0.705882353], [2.367325324, 0.803598663, 0.705882353], [2.380156694, 0.76475755, 0.705882353], [2.392350839, 0.725711693, 0.705882353]],
+          "faceVertexIndices": [13, 0, 14, 0, 2, 1, 2, 4, 3, 4, 6, 5, 6, 8, 7, 12, 0, 13, 0, 4, 2, 4, 8, 6, 11, 0, 12, 0, 8, 4, 10, 0, 11, 0, 9, 8, 9, 0, 10, 28, 29, 15, 15, 16, 17, 17, 18, 19, 19, 20, 21, 21, 22, 23, 27, 28, 15, 15, 17, 19, 19, 21, 23, 26, 27, 15, 15, 19, 23, 25, 26, 15, 15, 23, 24, 24, 25, 15, 0, 1, 16, 0, 16, 15, 1, 2, 17, 1, 17, 16, 2, 3, 18, 2, 18, 17, 3, 4, 19, 3, 19, 18, 4, 5, 20, 4, 20, 19, 5, 6, 21, 5, 21, 20, 6, 7, 22, 6, 22, 21, 7, 8, 23, 7, 23, 22, 8, 9, 24, 8, 24, 23, 9, 10, 25, 9, 25, 24, 10, 11, 26, 10, 26, 25, 11, 12, 27, 11, 27, 26, 12, 13, 28, 12, 28, 27, 13, 14, 29, 13, 29, 28, 14, 0, 15, 14, 15, 29]
+        },
+        "bsi::ifc::material": {
+          "code": "timber",
+          "uri": ""
+        }
+      }
+    },
+    {
+      "path": "37208313-9d06-591c-abe4-fc44f87d6eb8",
+      "attributes": {
+        "opo::representation": "model.medium",
+        "usd::usdgeom::mesh": {
+          "points": [[3.233578364, 1.339392013, 0.842352941], [3.214476034, 1.38460963, 0.842352941], [3.194741428, 1.429554899, 0.842352941], [3.174378427, 1.47421898, 0.842352941], [3.153391038, 1.518593087, 0.842352941], [3.131783387, 1.562668492, 0.842352941], [3.109559726, 1.606436526, 0.842352941], [3.086724425, 1.649888579, 0.842352941], [2.204803161, 1.178491842, 0.842352941], [2.223790189, 1.142259689, 0.842352941], [2.242181854, 1.105721726, 0.842352941], [2.259973233, 1.068887734, 0.842352941], [2.277159562, 1.031767575, 0.842352941], [2.293736241, 0.994371186, 0.842352941], [2.309698831, 0.956708581, 0.842352941], [3.233578364, 1.339392013, 0.882352941], [3.214476034, 1.38460963, 0.882352941], [3.194741428, 1.429554899, 0.882352941], [3.174378427, 1.47421898, 0.882352941], [3.153391038, 1.518593087, 0.882352941], [3.131783387, 1.562668492, 0.882352941], [3.109559726, 1.606436526, 0.882352941], [3.086724425, 1.649888579, 0.882352941], [2.204803161, 1.178491842, 0.882352941], [2.223790189, 1.142259689, 0.882352941], [2.242181854, 1.105721726, 0.882352941], [2.259973233, 1.068887734, 0.882352941], [2.277159562, 1.031767575, 0.882352941], [2.293736241, 0.994371186, 0.882352941], [2.309698831, 0.956708581, 0.882352941]],
+          "faceVertexIndices": [13, 0, 14, 0, 2, 1, 2, 4, 3, 4, 6, 5, 6, 8, 7, 12, 0, 13, 0, 4, 2, 4, 8, 6, 11, 0, 12, 0, 8, 4, 10, 0, 11, 0, 9, 8, 9, 0, 10, 28, 29, 15, 15, 16, 17, 17, 18, 19, 19, 20, 21, 21, 22, 23, 27, 28, 15, 15, 17, 19, 19, 21, 23, 26, 27, 15, 15, 19, 23, 25, 26, 15, 15, 23, 24, 24, 25, 15, 0, 1, 16, 0, 16, 15, 1, 2, 17, 1, 17, 16, 2, 3, 18, 2, 18, 17, 3, 4, 19, 3, 19, 18, 4, 5, 20, 4, 20, 19, 5, 6, 21, 5, 21, 20, 6, 7, 22, 6, 22, 21, 7, 8, 23, 7, 23, 22, 8, 9, 24, 8, 24, 23, 9, 10, 25, 9, 25, 24, 10, 11, 26, 10, 26, 25, 11, 12, 27, 11, 27, 26, 12, 13, 28, 12, 28, 27, 13, 14, 29, 13, 29, 28, 14, 0, 15, 14, 15, 29]
+        },
+        "bsi::ifc::material": {
+          "code": "timber",
+          "uri": ""
+        }
+      }
+    },
+    {
+      "path": "b9c8a54a-2482-56c6-ad2a-2f1c27cf8a22",
+      "attributes": {
+        "opo::representation": "model.medium",
+        "usd::usdgeom::mesh": {
+          "points": [[3.086724425, 1.649888579, 1.018823529], [3.063281977, 1.693016105, 1.018823529], [3.039236991, 1.735810621, 1.018823529], [3.014594199, 1.778263708, 1.018823529], [2.989358446, 1.820367018, 1.018823529], [2.963534697, 1.862112268, 1.018823529], [2.937128032, 1.903491247, 1.018823529], [2.910143643, 1.944495816, 1.018823529], [2.078674031, 1.388925583, 1.018823529], [2.101121003, 1.354728951, 1.018823529], [2.123005454, 1.320169627, 1.018823529], [2.144321525, 1.28525686, 1.018823529], [2.165063509, 1.25, 1.018823529], [2.185225854, 1.214408484, 1.018823529], [2.204803161, 1.178491842, 1.018823529], [3.086724425, 1.649888579, 1.058823529], [3.063281977, 1.693016105, 1.058823529], [3.039236991, 1.735810621, 1.058823529], [3.014594199, 1.778263708, 1.058823529], [2.989358446, 1.820367018, 1.058823529], [2.963534697, 1.862112268, 1.058823529], [2.937128032, 1.903491247, 1.058823529], [2.910143643, 1.944495816, 1.058823529], [2.078674031, 1.388925583, 1.058823529], [2.101121003, 1.354728951, 1.058823529], [2.123005454, 1.320169627, 1.058823529], [2.144321525, 1.28525686, 1.058823529], [2.165063509, 1.25, 1.058823529], [2.185225854, 1.214408484, 1.058823529], [2.204803161, 1.178491842, 1.058823529]],
+          "faceVertexIndices": [13, 0, 14, 0, 2, 1, 2, 4, 3, 4, 6, 5, 6, 8, 7, 12, 0, 13, 0, 4, 2, 4, 8, 6, 11, 0, 12, 0, 8, 4, 10, 0, 11, 0, 9, 8, 9, 0, 10, 28, 29, 15, 15, 16, 17, 17, 18, 19, 19, 20, 21, 21, 22, 23, 27, 28, 15, 15, 17, 19, 19, 21, 23, 26, 27, 15, 15, 19, 23, 25, 26, 15, 15, 23, 24, 24, 25, 15, 0, 1, 16, 0, 16, 15, 1, 2, 17, 1, 17, 16, 2, 3, 18, 2, 18, 17, 3, 4, 19, 3, 19, 18, 4, 5, 20, 4, 20, 19, 5, 6, 21, 5, 21, 20, 6, 7, 22, 6, 22, 21, 7, 8, 23, 7, 23, 22, 8, 9, 24, 8, 24, 23, 9, 10, 25, 9, 25, 24, 10, 11, 26, 10, 26, 25, 11, 12, 27, 11, 27, 26, 12, 13, 28, 12, 28, 27, 13, 14, 29, 13, 29, 28, 14, 0, 15, 14, 15, 29]
+        },
+        "bsi::ifc::material": {
+          "code": "timber",
+          "uri": ""
+        }
+      }
+    },
+    {
+      "path": "d591d3c1-5195-5fa9-97f1-3ef879d2e73e",
+      "attributes": {
+        "opo::representation": "model.medium",
+        "usd::usdgeom::mesh": {
+          "points": [[2.910143643, 1.944495816, 1.195294118], [2.88258684, 1.985117909, 1.195294118], [2.854463041, 2.025349537, 1.195294118], [2.82577778, 2.065182785, 1.195294118], [2.796536699, 2.10460982, 1.195294118], [2.766745548, 2.143622885, 1.195294118], [2.736410189, 2.182214307, 1.195294118], [2.705536587, 2.220376495, 1.195294118], [1.932526133, 1.58598321, 1.195294118], [1.958216873, 1.554151433, 1.195294118], [1.983383351, 1.521903573, 1.195294118], [2.008018829, 1.489248261, 1.195294118], [2.032116711, 1.456194242, 1.195294118], [2.055670547, 1.422750365, 1.195294118], [2.078674031, 1.388925583, 1.195294118], [2.910143643, 1.944495816, 1.235294118], [2.88258684, 1.985117909, 1.235294118], [2.854463041, 2.025349537, 1.235294118], [2.82577778, 2.065182785, 1.235294118], [2.796536699, 2.10460982, 1.235294118], [2.766745548, 2.143622885, 1.235294118], [2.736410189, 2.182214307, 1.235294118], [2.705536587, 2.220376495, 1.235294118], [1.932526133, 1.58598321, 1.235294118], [1.958216873, 1.554151433, 1.235294118], [1.983383351, 1.521903573, 1.235294118], [2.008018829, 1.489248261, 1.235294118], [2.032116711, 1.456194242, 1.235294118], [2.055670547, 1.422750365, 1.235294118], [2.078674031, 1.388925583, 1.235294118]],
+          "faceVertexIndices": [13, 0, 14, 0, 2, 1, 2, 4, 3, 4, 6, 5, 6, 8, 7, 12, 0, 13, 0, 4, 2, 4, 8, 6, 11, 0, 12, 0, 8, 4, 10, 0, 11, 0, 9, 8, 9, 0, 10, 28, 29, 15, 15, 16, 17, 17, 18, 19, 19, 20, 21, 21, 22, 23, 27, 28, 15, 15, 17, 19, 19, 21, 23, 26, 27, 15, 15, 19, 23, 25, 26, 15, 15, 23, 24, 24, 25, 15, 0, 1, 16, 0, 16, 15, 1, 2, 17, 1, 17, 16, 2, 3, 18, 2, 18, 17, 3, 4, 19, 3, 19, 18, 4, 5, 20, 4, 20, 19, 5, 6, 21, 5, 21, 20, 6, 7, 22, 6, 22, 21, 7, 8, 23, 7, 23, 22, 8, 9, 24, 8, 24, 23, 9, 10, 25, 9, 25, 24, 10, 11, 26, 10, 26, 25, 11, 12, 27, 11, 27, 26, 12, 13, 28, 12, 28, 27, 13, 14, 29, 13, 29, 28, 14, 0, 15, 14, 15, 29]
+        },
+        "bsi::ifc::material": {
+          "code": "timber",
+          "uri": ""
+        }
+      }
+    },
+    {
+      "path": "368f3ebe-cf7e-5620-91de-f99427f7ad5a",
+      "attributes": {
+        "opo::representation": "model.medium",
+        "usd::usdgeom::mesh": {
+          "points": [[2.705536587, 2.220376495, 1.371764706], [2.674130815, 2.258101942, 1.371764706], [2.642199052, 2.29538323, 1.371764706], [2.609747577, 2.332213023, 1.371764706], [2.576782774, 2.368584078, 1.371764706], [2.543311127, 2.404489241, 1.371764706], [2.50933922, 2.43992145, 1.371764706], [2.474873734, 2.474873734, 1.371764706], [1.767766953, 1.767766953, 1.371764706], [1.796454044, 1.738606588, 1.371764706], [1.824660182, 1.708980755, 1.371764706], [1.852377813, 1.678897387, 1.371764706], [1.879599519, 1.648364538, 1.371764706], [1.90631801, 1.617390381, 1.371764706], [1.932526133, 1.58598321, 1.371764706], [2.705536587, 2.220376495, 1.411764706], [2.674130815, 2.258101942, 1.411764706], [2.642199052, 2.29538323, 1.411764706], [2.609747577, 2.332213023, 1.411764706], [2.576782774, 2.368584078, 1.411764706], [2.543311127, 2.404489241, 1.411764706], [2.50933922, 2.43992145, 1.411764706], [2.474873734, 2.474873734, 1.411764706], [1.767766953, 1.767766953, 1.411764706], [1.796454044, 1.738606588, 1.411764706], [1.824660182, 1.708980755, 1.411764706], [1.852377813, 1.678897387, 1.411764706], [1.879599519, 1.648364538, 1.411764706], [1.90631801, 1.617390381, 1.411764706], [1.932526133, 1.58598321, 1.411764706]],
+          "faceVertexIndices": [13, 0, 14, 0, 2, 1, 2, 4, 3, 4, 6, 5, 6, 8, 7, 12, 0, 13, 0, 4, 2, 4, 8, 6, 11, 0, 12, 0, 8, 4, 10, 0, 11, 0, 9, 8, 9, 0, 10, 28, 29, 15, 15, 16, 17, 17, 18, 19, 19, 20, 21, 21, 22, 23, 27, 28, 15, 15, 17, 19, 19, 21, 23, 26, 27, 15, 15, 19, 23, 25, 26, 15, 15, 23, 24, 24, 25, 15, 0, 1, 16, 0, 16, 15, 1, 2, 17, 1, 17, 16, 2, 3, 18, 2, 18, 17, 3, 4, 19, 3, 19, 18, 4, 5, 20, 4, 20, 19, 5, 6, 21, 5, 21, 20, 6, 7, 22, 6, 22, 21, 7, 8, 23, 7, 23, 22, 8, 9, 24, 8, 24, 23, 9, 10, 25, 9, 25, 24, 10, 11, 26, 10, 26, 25, 11, 12, 27, 11, 27, 26, 12, 13, 28, 12, 28, 27, 13, 14, 29, 13, 29, 28, 14, 0, 15, 14, 15, 29]
+        },
+        "bsi::ifc::material": {
+          "code": "timber",
+          "uri": ""
+        }
+      }
+    },
+    {
+      "path": "302624fb-eb7c-54f1-adda-e5b7c6fb7e40",
+      "attributes": {
+        "opo::representation": "model.medium",
+        "usd::usdgeom::mesh": {
+          "points": [[2.474873734, 2.474873734, 1.548235294], [2.43992145, 2.50933922, 1.548235294], [2.404489241, 2.543311127, 1.548235294], [2.368584078, 2.576782774, 1.548235294], [2.332213023, 2.609747577, 1.548235294], [2.29538323, 2.642199052, 1.548235294], [2.258101942, 2.674130815, 1.548235294], [2.220376495, 2.705536587, 1.548235294], [1.58598321, 1.932526133, 1.548235294], [1.617390381, 1.90631801, 1.548235294], [1.648364538, 1.879599519, 1.548235294], [1.678897387, 1.852377813, 1.548235294], [1.708980755, 1.824660182, 1.548235294], [1.738606588, 1.796454044, 1.548235294], [1.767766953, 1.767766953, 1.548235294], [2.474873734, 2.474873734, 1.588235294], [2.43992145, 2.50933922, 1.588235294], [2.404489241, 2.543311127, 1.588235294], [2.368584078, 2.576782774, 1.588235294], [2.332213023, 2.609747577, 1.588235294], [2.29538323, 2.642199052, 1.588235294], [2.258101942, 2.674130815, 1.588235294], [2.220376495, 2.705536587, 1.588235294], [1.58598321, 1.932526133, 1.588235294], [1.617390381, 1.90631801, 1.588235294], [1.648364538, 1.879599519, 1.588235294], [1.678897387, 1.852377813, 1.588235294], [1.708980755, 1.824660182, 1.588235294], [1.738606588, 1.796454044, 1.588235294], [1.767766953, 1.767766953, 1.588235294]],
+          "faceVertexIndices": [13, 0, 14, 0, 2, 1, 2, 4, 3, 4, 6, 5, 6, 8, 7, 12, 0, 13, 0, 4, 2, 4, 8, 6, 11, 0, 12, 0, 8, 4, 10, 0, 11, 0, 9, 8, 9, 0, 10, 28, 29, 15, 15, 16, 17, 17, 18, 19, 19, 20, 21, 21, 22, 23, 27, 28, 15, 15, 17, 19, 19, 21, 23, 26, 27, 15, 15, 19, 23, 25, 26, 15, 15, 23, 24, 24, 25, 15, 0, 1, 16, 0, 16, 15, 1, 2, 17, 1, 17, 16, 2, 3, 18, 2, 18, 17, 3, 4, 19, 3, 19, 18, 4, 5, 20, 4, 20, 19, 5, 6, 21, 5, 21, 20, 6, 7, 22, 6, 22, 21, 7, 8, 23, 7, 23, 22, 8, 9, 24, 8, 24, 23, 9, 10, 25, 9, 25, 24, 10, 11, 26, 10, 26, 25, 11, 12, 27, 11, 27, 26, 12, 13, 28, 12, 28, 27, 13, 14, 29, 13, 29, 28, 14, 0, 15, 14, 15, 29]
+        },
+        "bsi::ifc::material": {
+          "code": "timber",
+          "uri": ""
+        }
+      }
+    },
+    {
+      "path": "3674503e-4a8f-52d7-8840-af35a9767842",
+      "attributes": {
+        "opo::representation": "model.medium",
+        "usd::usdgeom::mesh": {
+          "points": [[2.220376495, 2.705536587, 1.724705882], [2.182214307, 2.736410189, 1.724705882], [2.143622885, 2.766745548, 1.724705882], [2.10460982, 2.796536699, 1.724705882], [2.065182785, 2.82577778, 1.724705882], [2.025349537, 2.854463041, 1.724705882], [1.985117909, 2.88258684, 1.724705882], [1.944495816, 2.910143643, 1.724705882], [1.388925583, 2.078674031, 1.724705882], [1.422750365, 2.055670547, 1.724705882], [1.456194242, 2.032116711, 1.724705882], [1.489248261, 2.008018829, 1.724705882], [1.521903573, 1.983383351, 1.724705882], [1.554151433, 1.958216873, 1.724705882], [1.58598321, 1.932526133, 1.724705882], [2.220376495, 2.705536587, 1.764705882], [2.182214307, 2.736410189, 1.764705882], [2.143622885, 2.766745548, 1.764705882], [2.10460982, 2.796536699, 1.764705882], [2.065182785, 2.82577778, 1.764705882], [2.025349537, 2.854463041, 1.764705882], [1.985117909, 2.88258684, 1.764705882], [1.944495816, 2.910143643, 1.764705882], [1.388925583, 2.078674031, 1.764705882], [1.422750365, 2.055670547, 1.764705882], [1.456194242, 2.032116711, 1.764705882], [1.489248261, 2.008018829, 1.764705882], [1.521903573, 1.983383351, 1.764705882], [1.554151433, 1.958216873, 1.764705882], [1.58598321, 1.932526133, 1.764705882]],
+          "faceVertexIndices": [13, 0, 14, 0, 2, 1, 2, 4, 3, 4, 6, 5, 6, 8, 7, 12, 0, 13, 0, 4, 2, 4, 8, 6, 11, 0, 12, 0, 8, 4, 10, 0, 11, 0, 9, 8, 9, 0, 10, 28, 29, 15, 15, 16, 17, 17, 18, 19, 19, 20, 21, 21, 22, 23, 27, 28, 15, 15, 17, 19, 19, 21, 23, 26, 27, 15, 15, 19, 23, 25, 26, 15, 15, 23, 24, 24, 25, 15, 0, 1, 16, 0, 16, 15, 1, 2, 17, 1, 17, 16, 2, 3, 18, 2, 18, 17, 3, 4, 19, 3, 19, 18, 4, 5, 20, 4, 20, 19, 5, 6, 21, 5, 21, 20, 6, 7, 22, 6, 22, 21, 7, 8, 23, 7, 23, 22, 8, 9, 24, 8, 24, 23, 9, 10, 25, 9, 25, 24, 10, 11, 26, 10, 26, 25, 11, 12, 27, 11, 27, 26, 12, 13, 28, 12, 28, 27, 13, 14, 29, 13, 29, 28, 14, 0, 15, 14, 15, 29]
+        },
+        "bsi::ifc::material": {
+          "code": "timber",
+          "uri": ""
+        }
+      }
+    },
+    {
+      "path": "67f2611a-1e32-5e08-b9d0-b1caed283052",
+      "attributes": {
+        "opo::representation": "model.medium",
+        "usd::usdgeom::mesh": {
+          "points": [[1.944495816, 2.910143643, 1.901176471], [1.903491247, 2.937128032, 1.901176471], [1.862112268, 2.963534697, 1.901176471], [1.820367018, 2.989358446, 1.901176471], [1.778263708, 3.014594199, 1.901176471], [1.735810621, 3.039236991, 1.901176471], [1.693016105, 3.063281977, 1.901176471], [1.649888579, 3.086724425, 1.901176471], [1.178491842, 2.204803161, 1.901176471], [1.214408484, 2.185225854, 1.901176471], [1.25, 2.165063509, 1.901176471], [1.28525686, 2.144321525, 1.901176471], [1.320169627, 2.123005454, 1.901176471], [1.354728951, 2.101121003, 1.901176471], [1.388925583, 2.078674031, 1.901176471], [1.944495816, 2.910143643, 1.941176471], [1.903491247, 2.937128032, 1.941176471], [1.862112268, 2.963534697, 1.941176471], [1.820367018, 2.989358446, 1.941176471], [1.778263708, 3.014594199, 1.941176471], [1.735810621, 3.039236991, 1.941176471], [1.693016105, 3.063281977, 1.941176471], [1.649888579, 3.086724425, 1.941176471], [1.178491842, 2.204803161, 1.941176471], [1.214408484, 2.185225854, 1.941176471], [1.25, 2.165063509, 1.941176471], [1.28525686, 2.144321525, 1.941176471], [1.320169627, 2.123005454, 1.941176471], [1.354728951, 2.101121003, 1.941176471], [1.388925583, 2.078674031, 1.941176471]],
+          "faceVertexIndices": [13, 0, 14, 0, 2, 1, 2, 4, 3, 4, 6, 5, 6, 8, 7, 12, 0, 13, 0, 4, 2, 4, 8, 6, 11, 0, 12, 0, 8, 4, 10, 0, 11, 0, 9, 8, 9, 0, 10, 28, 29, 15, 15, 16, 17, 17, 18, 19, 19, 20, 21, 21, 22, 23, 27, 28, 15, 15, 17, 19, 19, 21, 23, 26, 27, 15, 15, 19, 23, 25, 26, 15, 15, 23, 24, 24, 25, 15, 0, 1, 16, 0, 16, 15, 1, 2, 17, 1, 17, 16, 2, 3, 18, 2, 18, 17, 3, 4, 19, 3, 19, 18, 4, 5, 20, 4, 20, 19, 5, 6, 21, 5, 21, 20, 6, 7, 22, 6, 22, 21, 7, 8, 23, 7, 23, 22, 8, 9, 24, 8, 24, 23, 9, 10, 25, 9, 25, 24, 10, 11, 26, 10, 26, 25, 11, 12, 27, 11, 27, 26, 12, 13, 28, 12, 28, 27, 13, 14, 29, 13, 29, 28, 14, 0, 15, 14, 15, 29]
+        },
+        "bsi::ifc::material": {
+          "code": "timber",
+          "uri": ""
+        }
+      }
+    },
+    {
+      "path": "f7164d35-198e-52ed-9ad9-23aefb1de6e1",
+      "attributes": {
+        "opo::representation": "model.medium",
+        "usd::usdgeom::mesh": {
+          "points": [[1.649888579, 3.086724425, 2.077647059], [1.606436526, 3.109559726, 2.077647059], [1.562668492, 3.131783387, 2.077647059], [1.518593087, 3.153391038, 2.077647059], [1.47421898, 3.174378427, 2.077647059], [1.429554899, 3.194741428, 2.077647059], [1.38460963, 3.214476034, 2.077647059], [1.339392013, 3.233578364, 2.077647059], [0.956708581, 2.309698831, 2.077647059], [0.994371186, 2.293736241, 2.077647059], [1.031767575, 2.277159562, 2.077647059], [1.068887734, 2.259973233, 2.077647059], [1.105721726, 2.242181854, 2.077647059], [1.142259689, 2.223790189, 2.077647059], [1.178491842, 2.204803161, 2.077647059], [1.649888579, 3.086724425, 2.117647059], [1.606436526, 3.109559726, 2.117647059], [1.562668492, 3.131783387, 2.117647059], [1.518593087, 3.153391038, 2.117647059], [1.47421898, 3.174378427, 2.117647059], [1.429554899, 3.194741428, 2.117647059], [1.38460963, 3.214476034, 2.117647059], [1.339392013, 3.233578364, 2.117647059], [0.956708581, 2.309698831, 2.117647059], [0.994371186, 2.293736241, 2.117647059], [1.031767575, 2.277159562, 2.117647059], [1.068887734, 2.259973233, 2.117647059], [1.105721726, 2.242181854, 2.117647059], [1.142259689, 2.223790189, 2.117647059], [1.178491842, 2.204803161, 2.117647059]],
+          "faceVertexIndices": [13, 0, 14, 0, 2, 1, 2, 4, 3, 4, 6, 5, 6, 8, 7, 12, 0, 13, 0, 4, 2, 4, 8, 6, 11, 0, 12, 0, 8, 4, 10, 0, 11, 0, 9, 8, 9, 0, 10, 28, 29, 15, 15, 16, 17, 17, 18, 19, 19, 20, 21, 21, 22, 23, 27, 28, 15, 15, 17, 19, 19, 21, 23, 26, 27, 15, 15, 19, 23, 25, 26, 15, 15, 23, 24, 24, 25, 15, 0, 1, 16, 0, 16, 15, 1, 2, 17, 1, 17, 16, 2, 3, 18, 2, 18, 17, 3, 4, 19, 3, 19, 18, 4, 5, 20, 4, 20, 19, 5, 6, 21, 5, 21, 20, 6, 7, 22, 6, 22, 21, 7, 8, 23, 7, 23, 22, 8, 9, 24, 8, 24, 23, 9, 10, 25, 9, 25, 24, 10, 11, 26, 10, 26, 25, 11, 12, 27, 11, 27, 26, 12, 13, 28, 12, 28, 27, 13, 14, 29, 13, 29, 28, 14, 0, 15, 14, 15, 29]
+        },
+        "bsi::ifc::material": {
+          "code": "timber",
+          "uri": ""
+        }
+      }
+    },
+    {
+      "path": "bc4959bb-2399-54b5-8eda-b99698788b7b",
+      "attributes": {
+        "opo::representation": "model.medium",
+        "usd::usdgeom::mesh": {
+          "points": [[1.339392013, 3.233578364, 2.254117647], [1.293910943, 3.25204466, 2.254117647], [1.248175364, 3.269871291, 2.254117647], [1.202194274, 3.28705475, 2.254117647], [1.155976717, 3.303591656, 2.254117647], [1.109531783, 3.319478758, 2.254117647], [1.062868608, 3.33471293, 2.254117647], [1.01599637, 3.349291175, 2.254117647], [0.725711693, 2.392350839, 2.254117647], [0.76475755, 2.380156694, 2.254117647], [0.803598663, 2.367325324, 2.254117647], [0.842224633, 2.353860163, 2.254117647], [0.88062512, 2.339764817, 2.254117647], [0.918789841, 2.325043059, 2.254117647], [0.956708581, 2.309698831, 2.254117647], [1.339392013, 3.233578364, 2.294117647], [1.293910943, 3.25204466, 2.294117647], [1.248175364, 3.269871291, 2.294117647], [1.202194274, 3.28705475, 2.294117647], [1.155976717, 3.303591656, 2.294117647], [1.109531783, 3.319478758, 2.294117647], [1.062868608, 3.33471293, 2.294117647], [1.01599637, 3.349291175, 2.294117647], [0.725711693, 2.392350839, 2.294117647], [0.76475755, 2.380156694, 2.294117647], [0.803598663, 2.367325324, 2.294117647], [0.842224633, 2.353860163, 2.294117647], [0.88062512, 2.339764817, 2.294117647], [0.918789841, 2.325043059, 2.294117647], [0.956708581, 2.309698831, 2.294117647]],
+          "faceVertexIndices": [13, 0, 14, 0, 2, 1, 2, 4, 3, 4, 6, 5, 6, 8, 7, 12, 0, 13, 0, 4, 2, 4, 8, 6, 11, 0, 12, 0, 8, 4, 10, 0, 11, 0, 9, 8, 9, 0, 10, 28, 29, 15, 15, 16, 17, 17, 18, 19, 19, 20, 21, 21, 22, 23, 27, 28, 15, 15, 17, 19, 19, 21, 23, 26, 27, 15, 15, 19, 23, 25, 26, 15, 15, 23, 24, 24, 25, 15, 0, 1, 16, 0, 16, 15, 1, 2, 17, 1, 17, 16, 2, 3, 18, 2, 18, 17, 3, 4, 19, 3, 19, 18, 4, 5, 20, 4, 20, 19, 5, 6, 21, 5, 21, 20, 6, 7, 22, 6, 22, 21, 7, 8, 23, 7, 23, 22, 8, 9, 24, 8, 24, 23, 9, 10, 25, 9, 25, 24, 10, 11, 26, 10, 26, 25, 11, 12, 27, 11, 27, 26, 12, 13, 28, 12, 28, 27, 13, 14, 29, 13, 29, 28, 14, 0, 15, 14, 15, 29]
+        },
+        "bsi::ifc::material": {
+          "code": "timber",
+          "uri": ""
+        }
+      }
+    },
+    {
+      "path": "d338c059-2ae1-5d9d-b814-b76b98faaf8f",
+      "attributes": {
+        "opo::representation": "model.medium",
+        "usd::usdgeom::mesh": {
+          "points": [[1.01599637, 3.349291175, 2.430588235], [0.96892429, 3.363210627, 2.430588235], [0.921661626, 3.376468547, 2.430588235], [0.874217674, 3.389062327, 2.430588235], [0.826601766, 3.400989491, 2.430588235], [0.778823269, 3.412247693, 2.430588235], [0.73089158, 3.422834717, 2.430588235], [0.682816127, 3.432748481, 2.430588235], [0.487725805, 2.451963201, 2.430588235], [0.527778881, 2.443654937, 2.430588235], [0.567690658, 2.434692448, 2.430588235], [0.60745045, 2.425078133, 2.430588235], [0.647047613, 2.414814566, 2.430588235], [0.686471545, 2.403904494, 2.430588235], [0.725711693, 2.392350839, 2.430588235], [1.01599637, 3.349291175, 2.470588235], [0.96892429, 3.363210627, 2.470588235], [0.921661626, 3.376468547, 2.470588235], [0.874217674, 3.389062327, 2.470588235], [0.826601766, 3.400989491, 2.470588235], [0.778823269, 3.412247693, 2.470588235], [0.73089158, 3.422834717, 2.470588235], [0.682816127, 3.432748481, 2.470588235], [0.487725805, 2.451963201, 2.470588235], [0.527778881, 2.443654937, 2.470588235], [0.567690658, 2.434692448, 2.470588235], [0.60745045, 2.425078133, 2.470588235], [0.647047613, 2.414814566, 2.470588235], [0.686471545, 2.403904494, 2.470588235], [0.725711693, 2.392350839, 2.470588235]],
+          "faceVertexIndices": [13, 0, 14, 0, 2, 1, 2, 4, 3, 4, 6, 5, 6, 8, 7, 12, 0, 13, 0, 4, 2, 4, 8, 6, 11, 0, 12, 0, 8, 4, 10, 0, 11, 0, 9, 8, 9, 0, 10, 28, 29, 15, 15, 16, 17, 17, 18, 19, 19, 20, 21, 21, 22, 23, 27, 28, 15, 15, 17, 19, 19, 21, 23, 26, 27, 15, 15, 19, 23, 25, 26, 15, 15, 23, 24, 24, 25, 15, 0, 1, 16, 0, 16, 15, 1, 2, 17, 1, 17, 16, 2, 3, 18, 2, 18, 17, 3, 4, 19, 3, 19, 18, 4, 5, 20, 4, 20, 19, 5, 6, 21, 5, 21, 20, 6, 7, 22, 6, 22, 21, 7, 8, 23, 7, 23, 22, 8, 9, 24, 8, 24, 23, 9, 10, 25, 9, 25, 24, 10, 11, 26, 10, 26, 25, 11, 12, 27, 11, 27, 26, 12, 13, 28, 12, 28, 27, 13, 14, 29, 13, 29, 28, 14, 0, 15, 14, 15, 29]
+        },
+        "bsi::ifc::material": {
+          "code": "timber",
+          "uri": ""
+        }
+      }
+    },
+    {
+      "path": "58eee988-794d-5e07-8137-2e9f5c31f44b",
+      "attributes": {
+        "opo::representation": "model.medium",
+        "usd::usdgeom::mesh": {
+          "points": [[0.682816127, 3.432748481, 2.607058824], [0.634606367, 3.441987036, 2.607058824], [0.586271782, 3.450548565, 2.607058824], [0.537821879, 3.458431382, 2.607058824], [0.489266188, 3.465633939, 2.607058824], [0.440614261, 3.472154817, 2.607058824], [0.391875666, 3.477992735, 2.607058824], [0.343059991, 3.483146543, 2.607058824], [0.245042851, 2.487961817, 2.607058824], [0.285717412, 2.483619448, 2.607058824], [0.326315481, 2.478612153, 2.607058824], [0.366826186, 2.472941275, 2.607058824], [0.407238683, 2.46660833, 2.607058824], [0.447542153, 2.459615015, 2.607058824], [0.487725805, 2.451963201, 2.607058824], [0.682816127, 3.432748481, 2.647058824], [0.634606367, 3.441987036, 2.647058824], [0.586271782, 3.450548565, 2.647058824], [0.537821879, 3.458431382, 2.647058824], [0.489266188, 3.465633939, 2.647058824], [0.440614261, 3.472154817, 2.647058824], [0.391875666, 3.477992735, 2.647058824], [0.343059991, 3.483146543, 2.647058824], [0.245042851, 2.487961817, 2.647058824], [0.285717412, 2.483619448, 2.647058824], [0.326315481, 2.478612153, 2.647058824], [0.366826186, 2.472941275, 2.647058824], [0.407238683, 2.46660833, 2.647058824], [0.447542153, 2.459615015, 2.647058824], [0.487725805, 2.451963201, 2.647058824]],
+          "faceVertexIndices": [13, 0, 14, 0, 2, 1, 2, 4, 3, 4, 6, 5, 6, 8, 7, 12, 0, 13, 0, 4, 2, 4, 8, 6, 11, 0, 12, 0, 8, 4, 10, 0, 11, 0, 9, 8, 9, 0, 10, 28, 29, 15, 15, 16, 17, 17, 18, 19, 19, 20, 21, 21, 22, 23, 27, 28, 15, 15, 17, 19, 19, 21, 23, 26, 27, 15, 15, 19, 23, 25, 26, 15, 15, 23, 24, 24, 25, 15, 0, 1, 16, 0, 16, 15, 1, 2, 17, 1, 17, 16, 2, 3, 18, 2, 18, 17, 3, 4, 19, 3, 19, 18, 4, 5, 20, 4, 20, 19, 5, 6, 21, 5, 21, 20, 6, 7, 22, 6, 22, 21, 7, 8, 23, 7, 23, 22, 8, 9, 24, 8, 24, 23, 9, 10, 25, 9, 25, 24, 10, 11, 26, 10, 26, 25, 11, 12, 27, 11, 27, 26, 12, 13, 28, 12, 28, 27, 13, 14, 29, 13, 29, 28, 14, 0, 15, 14, 15, 29]
+        },
+        "bsi::ifc::material": {
+          "code": "timber",
+          "uri": ""
+        }
+      }
+    },
+    {
+      "path": "ca00f8c9-50ab-543f-958a-176e10ac0a07",
+      "attributes": {
+        "opo::representation": "model.medium",
+        "usd::usdgeom::mesh": {
+          "points": [[0.343059991, 3.483146543, 2.783529412], [0.294176837, 3.487615229, 2.783529412], [0.24523582, 3.491397914, 2.783529412], [0.196246565, 3.494493853, 2.783529412], [0.14721871, 3.496902437, 2.783529412], [0.098161897, 3.498623192, 2.783529412], [0.049085776, 3.499655781, 2.783529412], [0.0, 3.5, 2.783529412], [0.0, 2.5, 2.783529412], [0.040904329, 2.499665345, 2.783529412], [0.081797707, 2.498661469, 2.783529412], [0.122669186, 2.496988641, 2.783529412], [0.163507823, 2.494647308, 2.783529412], [0.204302685, 2.491638098, 2.783529412], [0.245042851, 2.487961817, 2.783529412], [0.343059991, 3.483146543, 2.823529412], [0.294176837, 3.487615229, 2.823529412], [0.24523582, 3.491397914, 2.823529412], [0.196246565, 3.494493853, 2.823529412], [0.14721871, 3.496902437, 2.823529412], [0.098161897, 3.498623192, 2.823529412], [0.049085776, 3.499655781, 2.823529412], [0.0, 3.5, 2.823529412], [0.0, 2.5, 2.823529412], [0.040904329, 2.499665345, 2.823529412], [0.081797707, 2.498661469, 2.823529412], [0.122669186, 2.496988641, 2.823529412], [0.163507823, 2.494647308, 2.823529412], [0.204302685, 2.491638098, 2.823529412], [0.245042851, 2.487961817, 2.823529412]],
+          "faceVertexIndices": [13, 0, 14, 0, 2, 1, 2, 4, 3, 4, 6, 5, 6, 8, 7, 12, 0, 13, 0, 4, 2, 4, 8, 6, 11, 0, 12, 0, 8, 4, 10, 0, 11, 0, 9, 8, 9, 0, 10, 28, 29, 15, 15, 16, 17, 17, 18, 19, 19, 20, 21, 21, 22, 23, 27, 28, 15, 15, 17, 19, 19, 21, 23, 26, 27, 15, 15, 19, 23, 25, 26, 15, 15, 23, 24, 24, 25, 15, 0, 1, 16, 0, 16, 15, 1, 2, 17, 1, 17, 16, 2, 3, 18, 2, 18, 17, 3, 4, 19, 3, 19, 18, 4, 5, 20, 4, 20, 19, 5, 6, 21, 5, 21, 20, 6, 7, 22, 6, 22, 21, 7, 8, 23, 7, 23, 22, 8, 9, 24, 8, 24, 23, 9, 10, 25, 9, 25, 24, 10, 11, 26, 10, 26, 25, 11, 12, 27, 11, 27, 26, 12, 13, 28, 12, 28, 27, 13, 14, 29, 13, 29, 28, 14, 0, 15, 14, 15, 29]
+        },
+        "bsi::ifc::material": {
+          "code": "timber",
+          "uri": ""
+        }
+      }
+    },
+    {
+      "path": "186cc0ea-cc27-510e-ba7b-02ca49d82889",
+      "attributes": {
+        "opo::representation": "model.medium",
+        "usd::usdgeom::mesh": {
+          "points": [[3.5, 0.0, 0.0], [3.499980556, 0.011666645, 0.0], [3.499922223, 0.02333316, 0.0], [2.499944445, 0.016666543, 0.0], [2.499986111, 0.008333318, 0.0], [2.5, 0.0, 0.0], [3.5, 0.0, 0.136470588], [3.499980556, 0.011666645, 0.136470588], [3.499922223, 0.02333316, 0.136470588], [2.499944445, 0.016666543, 0.136470588], [2.499986111, 0.008333318, 0.136470588], [2.5, 0.0, 0.136470588]],
+          "faceVertexIndices": [4, 0, 5, 0, 2, 1, 2, 4, 3, 4, 2, 0, 10, 11, 6, 6, 7, 8, 8, 9, 10, 10, 6, 8, 0, 1, 7, 0, 7, 6, 1, 2, 8, 1, 8, 7, 2, 3, 9, 2, 9, 8, 3, 4, 10, 3, 10, 9, 4, 5, 11, 4, 11, 10, 5, 0, 6, 5, 6, 11]
+        },
+        "bsi::ifc::material": {
+          "code": "timber",
+          "uri": ""
+        }
+      }
+    },
+    {
+      "path": "cc42f3f0-f491-585d-b973-03ea56c17873",
+      "attributes": {
+        "opo::representation": "model.medium",
+        "usd::usdgeom::mesh": {
+          "points": [[3.483146543, 0.343059991, 0.136470588], [3.481983661, 0.354668552, 0.136470588], [3.480782091, 0.366273173, 0.136470588], [2.486272922, 0.261623695, 0.136470588], [2.487131187, 0.25333468, 0.136470588], [2.487961817, 0.245042851, 0.136470588], [3.483146543, 0.343059991, 0.312941176], [3.481983661, 0.354668552, 0.312941176], [3.480782091, 0.366273173, 0.312941176], [2.486272922, 0.261623695, 0.312941176], [2.487131187, 0.25333468, 0.312941176], [2.487961817, 0.245042851, 0.312941176]],
+          "faceVertexIndices": [4, 0, 5, 0, 2, 1, 2, 4, 3, 4, 2, 0, 10, 11, 6, 6, 7, 8, 8, 9, 10, 10, 6, 8, 0, 1, 7, 0, 7, 6, 1, 2, 8, 1, 8, 7, 2, 3, 9, 2, 9, 8, 3, 4, 10, 3, 10, 9, 4, 5, 11, 4, 11, 10, 5, 0, 6, 5, 6, 11]
+        },
+        "bsi::ifc::material": {
+          "code": "timber",
+          "uri": ""
+        }
+      }
+    },
+    {
+      "path": "a4708fcb-35b6-5ac2-85cb-54cd854e1787",
+      "attributes": {
+        "opo::representation": "model.medium",
+        "usd::usdgeom::mesh": {
+          "points": [[3.432748481, 0.682816127, 0.312941176], [3.430453361, 0.694254807, 0.312941176], [3.428120125, 0.705685774, 0.312941176], [2.448657232, 0.504061267, 0.312941176], [2.450323829, 0.495896291, 0.312941176], [2.451963201, 0.487725805, 0.312941176], [3.432748481, 0.682816127, 0.489411765], [3.430453361, 0.694254807, 0.489411765], [3.428120125, 0.705685774, 0.489411765], [2.448657232, 0.504061267, 0.489411765], [2.450323829, 0.495896291, 0.489411765], [2.451963201, 0.487725805, 0.489411765]],
+          "faceVertexIndices": [4, 0, 5, 0, 2, 1, 2, 4, 3, 4, 2, 0, 10, 11, 6, 6, 7, 8, 8, 9, 10, 10, 6, 8, 0, 1, 7, 0, 7, 6, 1, 2, 8, 1, 8, 7, 2, 3, 9, 2, 9, 8, 3, 4, 10, 3, 10, 9, 4, 5, 11, 4, 11, 10, 5, 0, 6, 5, 6, 11]
+        },
+        "bsi::ifc::material": {
+          "code": "timber",
+          "uri": ""
+        }
+      }
+    },
+    {
+      "path": "4e3d5147-7c26-5390-89c1-dd8877c108c7",
+      "attributes": {
+        "opo::representation": "model.medium",
+        "usd::usdgeom::mesh": {
+          "points": [[3.349291175, 1.01599637, 0.489411765], [3.34588592, 1.027155009, 0.489411765], [3.342443488, 1.038302235, 0.489411765], [2.387459634, 0.741644454, 0.489411765], [2.389918514, 0.733682149, 0.489411765], [2.392350839, 0.725711693, 0.489411765], [3.349291175, 1.01599637, 0.665882353], [3.34588592, 1.027155009, 0.665882353], [3.342443488, 1.038302235, 0.665882353], [2.387459634, 0.741644454, 0.665882353], [2.389918514, 0.733682149, 0.665882353], [2.392350839, 0.725711693, 0.665882353]],
+          "faceVertexIndices": [4, 0, 5, 0, 2, 1, 2, 4, 3, 4, 2, 0, 10, 11, 6, 6, 7, 8, 8, 9, 10, 10, 6, 8, 0, 1, 7, 0, 7, 6, 1, 2, 8, 1, 8, 7, 2, 3, 9, 2, 9, 8, 3, 4, 10, 3, 10, 9, 4, 5, 11, 4, 11, 10, 5, 0, 6, 5, 6, 11]
+        },
+        "bsi::ifc::material": {
+          "code": "timber",
+          "uri": ""
+        }
+      }
+    },
+    {
+      "path": "b1a28b60-7b24-5780-b3ed-35b274d4d739",
+      "attributes": {
+        "opo::representation": "model.medium",
+        "usd::usdgeom::mesh": {
+          "points": [[3.233578364, 1.339392013, 0.665882353], [3.229095768, 1.350163147, 0.665882353], [3.224577293, 1.360919279, 0.665882353], [2.303269495, 0.972085199, 0.665882353], [2.306496977, 0.964402248, 0.665882353], [2.309698831, 0.956708581, 0.665882353], [3.233578364, 1.339392013, 0.842352941], [3.229095768, 1.350163147, 0.842352941], [3.224577293, 1.360919279, 0.842352941], [2.303269495, 0.972085199, 0.842352941], [2.306496977, 0.964402248, 0.842352941], [2.309698831, 0.956708581, 0.842352941]],
+          "faceVertexIndices": [4, 0, 5, 0, 2, 1, 2, 4, 3, 4, 2, 0, 10, 11, 6, 6, 7, 8, 8, 9, 10, 10, 6, 8, 0, 1, 7, 0, 7, 6, 1, 2, 8, 1, 8, 7, 2, 3, 9, 2, 9, 8, 3, 4, 10, 3, 10, 9, 4, 5, 11, 4, 11, 10, 5, 0, 6, 5, 6, 11]
+        },
+        "bsi::ifc::material": {
+          "code": "timber",
+          "uri": ""
+        }
+      }
+    },
+    {
+      "path": "b458fac9-5a7d-5aba-9ee9-3810db58cf98",
+      "attributes": {
+        "opo::representation": "model.medium",
+        "usd::usdgeom::mesh": {
+          "points": [[3.086724425, 1.649888579, 0.842352941], [3.081207658, 1.660168475, 0.842352941], [3.075656656, 1.670429925, 0.842352941], [2.196897611, 1.193164232, 0.842352941], [2.200862613, 1.185834625, 0.842352941], [2.204803161, 1.178491842, 0.842352941], [3.086724425, 1.649888579, 1.018823529], [3.081207658, 1.660168475, 1.018823529], [3.075656656, 1.670429925, 1.018823529], [2.196897611, 1.193164232, 1.018823529], [2.200862613, 1.185834625, 1.018823529], [2.204803161, 1.178491842, 1.018823529]],
+          "faceVertexIndices": [4, 0, 5, 0, 2, 1, 2, 4, 3, 4, 2, 0, 10, 11, 6, 6, 7, 8, 8, 9, 10, 10, 6, 8, 0, 1, 7, 0, 7, 6, 1, 2, 8, 1, 8, 7, 2, 3, 9, 2, 9, 8, 3, 4, 10, 3, 10, 9, 4, 5, 11, 4, 11, 10, 5, 0, 6, 5, 6, 11]
+        },
+        "bsi::ifc::material": {
+          "code": "timber",
+          "uri": ""
+        }
+      }
+    },
+    {
+      "path": "bfe49216-eb86-5a7c-ae31-1d74e46a99f2",
+      "attributes": {
+        "opo::representation": "model.medium",
+        "usd::usdgeom::mesh": {
+          "points": [[2.910143643, 1.944495816, 1.018823529], [2.903645835, 1.954185474, 1.018823529], [2.897115764, 1.963853419, 1.018823529], [2.069368403, 1.402752442, 1.018823529], [2.074032739, 1.395846767, 1.018823529], [2.078674031, 1.388925583, 1.018823529], [2.910143643, 1.944495816, 1.195294118], [2.903645835, 1.954185474, 1.195294118], [2.897115764, 1.963853419, 1.195294118], [2.069368403, 1.402752442, 1.195294118], [2.074032739, 1.395846767, 1.195294118], [2.078674031, 1.388925583, 1.195294118]],
+          "faceVertexIndices": [4, 0, 5, 0, 2, 1, 2, 4, 3, 4, 2, 0, 10, 11, 6, 6, 7, 8, 8, 9, 10, 10, 6, 8, 0, 1, 7, 0, 7, 6, 1, 2, 8, 1, 8, 7, 2, 3, 9, 2, 9, 8, 3, 4, 10, 3, 10, 9, 4, 5, 11, 4, 11, 10, 5, 0, 6, 5, 6, 11]
+        },
+        "bsi::ifc::material": {
+          "code": "timber",
+          "uri": ""
+        }
+      }
+    },
+    {
+      "path": "4d6a03cd-58c1-5545-bda1-d877b13883e5",
+      "attributes": {
+        "opo::representation": "model.medium",
+        "usd::usdgeom::mesh": {
+          "points": [[2.705536587, 2.220376495, 1.195294118], [2.698120315, 2.229382598, 1.195294118], [2.690674064, 2.23836393, 1.195294118], [1.921910045, 1.598831379, 1.195294118], [1.927228796, 1.592416141, 1.195294118], [1.932526133, 1.58598321, 1.195294118], [2.705536587, 2.220376495, 1.371764706], [2.698120315, 2.229382598, 1.371764706], [2.690674064, 2.23836393, 1.371764706], [1.921910045, 1.598831379, 1.371764706], [1.927228796, 1.592416141, 1.371764706], [1.932526133, 1.58598321, 1.371764706]],
+          "faceVertexIndices": [4, 0, 5, 0, 2, 1, 2, 4, 3, 4, 2, 0, 10, 11, 6, 6, 7, 8, 8, 9, 10, 10, 6, 8, 0, 1, 7, 0, 7, 6, 1, 2, 8, 1, 8, 7, 2, 3, 9, 2, 9, 8, 3, 4, 10, 3, 10, 9, 4, 5, 11, 4, 11, 10, 5, 0, 6, 5, 6, 11]
+        },
+        "bsi::ifc::material": {
+          "code": "timber",
+          "uri": ""
+        }
+      }
+    },
+    {
+      "path": "752b8b8a-8911-5056-b72d-7bfb4d11dba2",
+      "attributes": {
+        "opo::representation": "model.medium",
+        "usd::usdgeom::mesh": {
+          "points": [[2.474873734, 2.474873734, 1.371764706], [2.466610421, 2.483109549, 1.371764706], [2.458319701, 2.491317773, 1.371764706], [1.755942644, 1.779512695, 1.371764706], [1.761864586, 1.773649678, 1.371764706], [1.767766953, 1.767766953, 1.371764706], [2.474873734, 2.474873734, 1.548235294], [2.466610421, 2.483109549, 1.548235294], [2.458319701, 2.491317773, 1.548235294], [1.755942644, 1.779512695, 1.548235294], [1.761864586, 1.773649678, 1.548235294], [1.767766953, 1.767766953, 1.548235294]],
+          "faceVertexIndices": [4, 0, 5, 0, 2, 1, 2, 4, 3, 4, 2, 0, 10, 11, 6, 6, 7, 8, 8, 9, 10, 10, 6, 8, 0, 1, 7, 0, 7, 6, 1, 2, 8, 1, 8, 7, 2, 3, 9, 2, 9, 8, 3, 4, 10, 3, 10, 9, 4, 5, 11, 4, 11, 10, 5, 0, 6, 5, 6, 11]
+        },
+        "bsi::ifc::material": {
+          "code": "timber",
+          "uri": ""
+        }
+      }
+    },
+    {
+      "path": "48f2c616-f091-527f-908c-e3b031773abf",
+      "attributes": {
+        "opo::representation": "model.medium",
+        "usd::usdgeom::mesh": {
+          "points": [[2.220376495, 2.705536587, 1.548235294], [2.211345721, 2.712922797, 1.548235294], [2.202290376, 2.720278864, 1.548235294], [1.573064554, 1.943056332, 1.548235294], [1.579532658, 1.937801998, 1.548235294], [1.58598321, 1.932526133, 1.548235294], [2.220376495, 2.705536587, 1.724705882], [2.211345721, 2.712922797, 1.724705882], [2.202290376, 2.720278864, 1.724705882], [1.573064554, 1.943056332, 1.724705882], [1.579532658, 1.937801998, 1.724705882], [1.58598321, 1.932526133, 1.724705882]],
+          "faceVertexIndices": [4, 0, 5, 0, 2, 1, 2, 4, 3, 4, 2, 0, 10, 11, 6, 6, 7, 8, 8, 9, 10, 10, 6, 8, 0, 1, 7, 0, 7, 6, 1, 2, 8, 1, 8, 7, 2, 3, 9, 2, 9, 8, 3, 4, 10, 3, 10, 9, 4, 5, 11, 4, 11, 10, 5, 0, 6, 5, 6, 11]
+        },
+        "bsi::ifc::material": {
+          "code": "timber",
+          "uri": ""
+        }
+      }
+    },
+    {
+      "path": "96fea1af-d5af-5869-9cc4-8be1c996b022",
+      "attributes": {
+        "opo::representation": "model.medium",
+        "usd::usdgeom::mesh": {
+          "points": [[1.944495816, 2.910143643, 1.724705882], [1.934784552, 2.916609116, 1.724705882], [1.925051791, 2.923042183, 1.724705882], [1.375036993, 2.087887273, 1.724705882], [1.381988966, 2.083292226, 1.724705882], [1.388925583, 2.078674031, 1.724705882], [1.944495816, 2.910143643, 1.901176471], [1.934784552, 2.916609116, 1.901176471], [1.925051791, 2.923042183, 1.901176471], [1.375036993, 2.087887273, 1.901176471], [1.381988966, 2.083292226, 1.901176471], [1.388925583, 2.078674031, 1.901176471]],
+          "faceVertexIndices": [4, 0, 5, 0, 2, 1, 2, 4, 3, 4, 2, 0, 10, 11, 6, 6, 7, 8, 8, 9, 10, 10, 6, 8, 0, 1, 7, 0, 7, 6, 1, 2, 8, 1, 8, 7, 2, 3, 9, 2, 9, 8, 3, 4, 10, 3, 10, 9, 4, 5, 11, 4, 11, 10, 5, 0, 6, 5, 6, 11]
+        },
+        "bsi::ifc::material": {
+          "code": "timber",
+          "uri": ""
+        }
+      }
+    },
+    {
+      "path": "8b71a3f7-f4c3-5d78-9c4f-43e4c0286e8b",
+      "attributes": {
+        "opo::representation": "model.medium",
+        "usd::usdgeom::mesh": {
+          "points": [[1.649888579, 3.086724425, 1.901176471], [1.63959035, 3.092206895, 1.901176471], [1.629273904, 3.097655007, 1.901176471], [1.163767075, 2.21261072, 1.901176471], [1.171135965, 2.208719211, 1.901176471], [1.178491842, 2.204803161, 1.901176471], [1.649888579, 3.086724425, 2.077647059], [1.63959035, 3.092206895, 2.077647059], [1.629273904, 3.097655007, 2.077647059], [1.163767075, 2.21261072, 2.077647059], [1.171135965, 2.208719211, 2.077647059], [1.178491842, 2.204803161, 2.077647059]],
+          "faceVertexIndices": [4, 0, 5, 0, 2, 1, 2, 4, 3, 4, 2, 0, 10, 11, 6, 6, 7, 8, 8, 9, 10, 10, 6, 8, 0, 1, 7, 0, 7, 6, 1, 2, 8, 1, 8, 7, 2, 3, 9, 2, 9, 8, 3, 4, 10, 3, 10, 9, 4, 5, 11, 4, 11, 10, 5, 0, 6, 5, 6, 11]
+        },
+        "bsi::ifc::material": {
+          "code": "timber",
+          "uri": ""
+        }
+      }
+    },
+    {
+      "path": "b65e60bc-a153-5c9d-877c-73fe6ca6c8d2",
+      "attributes": {
+        "opo::representation": "model.medium",
+        "usd::usdgeom::mesh": {
+          "points": [[1.339392013, 3.233578364, 2.077647059], [1.328605998, 3.238025031, 2.077647059], [1.31780522, 3.242435721, 2.077647059], [0.941289443, 2.316025515, 2.077647059], [0.949004284, 2.312875022, 2.077647059], [0.956708581, 2.309698831, 2.077647059], [1.339392013, 3.233578364, 2.254117647], [1.328605998, 3.238025031, 2.254117647], [1.31780522, 3.242435721, 2.254117647], [0.941289443, 2.316025515, 2.254117647], [0.949004284, 2.312875022, 2.254117647], [0.956708581, 2.309698831, 2.254117647]],
+          "faceVertexIndices": [4, 0, 5, 0, 2, 1, 2, 4, 3, 4, 2, 0, 10, 11, 6, 6, 7, 8, 8, 9, 10, 10, 6, 8, 0, 1, 7, 0, 7, 6, 1, 2, 8, 1, 8, 7, 2, 3, 9, 2, 9, 8, 3, 4, 10, 3, 10, 9, 4, 5, 11, 4, 11, 10, 5, 0, 6, 5, 6, 11]
+        },
+        "bsi::ifc::material": {
+          "code": "timber",
+          "uri": ""
+        }
+      }
+    },
+    {
+      "path": "7048b43d-22b8-5ad2-acd1-4534d86e9eba",
+      "attributes": {
+        "opo::representation": "model.medium",
+        "usd::usdgeom::mesh": {
+          "points": [[1.01599637, 3.349291175, 2.254117647], [1.004826443, 3.352659216, 2.254117647], [0.99364535, 3.355990006, 2.254117647], [0.709746679, 2.397135718, 2.254117647], [0.717733173, 2.394756583, 2.254117647], [0.725711693, 2.392350839, 2.254117647], [1.01599637, 3.349291175, 2.430588235], [1.004826443, 3.352659216, 2.430588235], [0.99364535, 3.355990006, 2.430588235], [0.709746679, 2.397135718, 2.430588235], [0.717733173, 2.394756583, 2.430588235], [0.725711693, 2.392350839, 2.430588235]],
+          "faceVertexIndices": [4, 0, 5, 0, 2, 1, 2, 4, 3, 4, 2, 0, 10, 11, 6, 6, 7, 8, 8, 9, 10, 10, 6, 8, 0, 1, 7, 0, 7, 6, 1, 2, 8, 1, 8, 7, 2, 3, 9, 2, 9, 8, 3, 4, 10, 3, 10, 9, 4, 5, 11, 4, 11, 10, 5, 0, 6, 5, 6, 11]
+        },
+        "bsi::ifc::material": {
+          "code": "timber",
+          "uri": ""
+        }
+      }
+    },
+    {
+      "path": "7cdead79-98c1-5a75-b0ab-71c38d3ae732",
+      "attributes": {
+        "opo::representation": "model.medium",
+        "usd::usdgeom::mesh": {
+          "points": [[0.682816127, 3.432748481, 2.430588235], [0.67136986, 3.43500546, 2.430588235], [0.659916133, 3.437224272, 2.430588235], [0.471368666, 2.455160194, 2.430588235], [0.4795499, 2.453575329, 2.430588235], [0.487725805, 2.451963201, 2.430588235], [0.682816127, 3.432748481, 2.607058824], [0.67136986, 3.43500546, 2.607058824], [0.659916133, 3.437224272, 2.607058824], [0.471368666, 2.455160194, 2.607058824], [0.4795499, 2.453575329, 2.607058824], [0.487725805, 2.451963201, 2.607058824]],
+          "faceVertexIndices": [4, 0, 5, 0, 2, 1, 2, 4, 3, 4, 2, 0, 10, 11, 6, 6, 7, 8, 8, 9, 10, 10, 6, 8, 0, 1, 7, 0, 7, 6, 1, 2, 8, 1, 8, 7, 2, 3, 9, 2, 9, 8, 3, 4, 10, 3, 10, 9, 4, 5, 11, 4, 11, 10, 5, 0, 6, 5, 6, 11]
+        },
+        "bsi::ifc::material": {
+          "code": "timber",
+          "uri": ""
+        }
+      }
+    },
+    {
+      "path": "e37a5375-1163-5e09-bc76-141a7e180bb1",
+      "attributes": {
+        "opo::representation": "model.medium",
+        "usd::usdgeom::mesh": {
+          "points": [[0.343059991, 3.483146543, 2.607058824], [0.331447618, 3.484270724, 2.607058824], [0.319831563, 3.48535619, 2.607058824], [0.228451116, 2.489540136, 2.607058824], [0.236748299, 2.488764803, 2.607058824], [0.245042851, 2.487961817, 2.607058824], [0.343059991, 3.483146543, 2.783529412], [0.331447618, 3.484270724, 2.783529412], [0.319831563, 3.48535619, 2.783529412], [0.228451116, 2.489540136, 2.783529412], [0.236748299, 2.488764803, 2.783529412], [0.245042851, 2.487961817, 2.783529412]],
+          "faceVertexIndices": [4, 0, 5, 0, 2, 1, 2, 4, 3, 4, 2, 0, 10, 11, 6, 6, 7, 8, 8, 9, 10, 10, 6, 8, 0, 1, 7, 0, 7, 6, 1, 2, 8, 1, 8, 7, 2, 3, 9, 2, 9, 8, 3, 4, 10, 3, 10, 9, 4, 5, 11, 4, 11, 10, 5, 0, 6, 5, 6, 11]
+        },
+        "bsi::ifc::material": {
+          "code": "timber",
+          "uri": ""
+        }
+      }
+    },
+    {
+      "path": "1a95230b-2e03-50fb-9672-ab238e412b8d",
+      "attributes": {
+        "opo::representation": "plan.medium",
+        "usd::usdgeom::basiscurves": {
+          "points": [[3.5, 0.0, 0.0], [3.499655781, 0.049085776, 0.0], [3.498623192, 0.098161897, 0.0], [3.496902437, 0.14721871, 0.0], [3.494493853, 0.196246565, 0.0], [3.491397914, 0.24523582, 0.0], [3.487615229, 0.294176837, 0.0], [3.483146543, 0.343059991, 0.0], [2.487961817, 0.245042851, 0.0], [2.491638098, 0.204302685, 0.0], [2.494647308, 0.163507823, 0.0], [2.496988641, 0.122669186, 0.0], [2.498661469, 0.081797707, 0.0], [2.499665345, 0.040904329, 0.0], [2.5, 0.0, 0.0], [3.5, 0.0, 0.0]],
+          "curveVertexCounts": [16]
+        },
+        "opo::line_class": "annotation"
+      }
+    },
+    {
+      "path": "65725abc-05c4-5db6-874c-43d74c69c166",
+      "attributes": {
+        "opo::representation": "plan.medium",
+        "usd::usdgeom::basiscurves": {
+          "points": [[3.483146543, 0.343059991, 0.0], [3.477992735, 0.391875666, 0.0], [3.472154817, 0.440614261, 0.0], [3.465633939, 0.489266188, 0.0], [3.458431382, 0.537821879, 0.0], [3.450548565, 0.586271782, 0.0], [3.441987036, 0.634606367, 0.0], [3.432748481, 0.682816127, 0.0], [2.451963201, 0.487725805, 0.0], [2.459615015, 0.447542153, 0.0], [2.46660833, 0.407238683, 0.0], [2.472941275, 0.366826186, 0.0], [2.478612153, 0.326315481, 0.0], [2.483619448, 0.285717412, 0.0], [2.487961817, 0.245042851, 0.0], [3.483146543, 0.343059991, 0.0]],
+          "curveVertexCounts": [16]
+        },
+        "opo::line_class": "annotation"
+      }
+    },
+    {
+      "path": "92d87cbc-1dba-5b99-ad55-c2b3f84711e3",
+      "attributes": {
+        "opo::representation": "plan.medium",
+        "usd::usdgeom::basiscurves": {
+          "points": [[3.432748481, 0.682816127, 0.0], [3.422834717, 0.73089158, 0.0], [3.412247693, 0.778823269, 0.0], [3.400989491, 0.826601766, 0.0], [3.389062327, 0.874217674, 0.0], [3.376468547, 0.921661626, 0.0], [3.363210627, 0.96892429, 0.0], [3.349291175, 1.01599637, 0.0], [2.392350839, 0.725711693, 0.0], [2.403904494, 0.686471545, 0.0], [2.414814566, 0.647047613, 0.0], [2.425078133, 0.60745045, 0.0], [2.434692448, 0.567690658, 0.0], [2.443654937, 0.527778881, 0.0], [2.451963201, 0.487725805, 0.0], [3.432748481, 0.682816127, 0.0]],
+          "curveVertexCounts": [16]
+        },
+        "opo::line_class": "annotation"
+      }
+    },
+    {
+      "path": "0cf537d3-a724-5d88-94bb-719a10888938",
+      "attributes": {
+        "opo::representation": "plan.medium",
+        "usd::usdgeom::basiscurves": {
+          "points": [[3.349291175, 1.01599637, 0.0], [3.33471293, 1.062868608, 0.0], [3.319478758, 1.109531783, 0.0], [3.303591656, 1.155976717, 0.0], [3.28705475, 1.202194274, 0.0], [3.269871291, 1.248175364, 0.0], [3.25204466, 1.293910943, 0.0], [3.233578364, 1.339392013, 0.0], [2.309698831, 0.956708581, 0.0], [2.325043059, 0.918789841, 0.0], [2.339764817, 0.88062512, 0.0], [2.353860163, 0.842224633, 0.0], [2.367325324, 0.803598663, 0.0], [2.380156694, 0.76475755, 0.0], [2.392350839, 0.725711693, 0.0], [3.349291175, 1.01599637, 0.0]],
+          "curveVertexCounts": [16]
+        },
+        "opo::line_class": "annotation"
+      }
+    },
+    {
+      "path": "edd46782-1efe-5cbd-a8d4-deccc2225bb9",
+      "attributes": {
+        "opo::representation": "plan.medium",
+        "usd::usdgeom::basiscurves": {
+          "points": [[3.233578364, 1.339392013, 0.0], [3.214476034, 1.38460963, 0.0], [3.194741428, 1.429554899, 0.0], [3.174378427, 1.47421898, 0.0], [3.153391038, 1.518593087, 0.0], [3.131783387, 1.562668492, 0.0], [3.109559726, 1.606436526, 0.0], [3.086724425, 1.649888579, 0.0], [2.204803161, 1.178491842, 0.0], [2.223790189, 1.142259689, 0.0], [2.242181854, 1.105721726, 0.0], [2.259973233, 1.068887734, 0.0], [2.277159562, 1.031767575, 0.0], [2.293736241, 0.994371186, 0.0], [2.309698831, 0.956708581, 0.0], [3.233578364, 1.339392013, 0.0]],
+          "curveVertexCounts": [16]
+        },
+        "opo::line_class": "annotation"
+      }
+    },
+    {
+      "path": "f10464e7-4d81-589a-8043-820406260ec0",
+      "attributes": {
+        "opo::representation": "plan.medium",
+        "usd::usdgeom::basiscurves": {
+          "points": [[3.086724425, 1.649888579, 0.0], [3.063281977, 1.693016105, 0.0], [3.039236991, 1.735810621, 0.0], [3.014594199, 1.778263708, 0.0], [2.989358446, 1.820367018, 0.0], [2.963534697, 1.862112268, 0.0], [2.937128032, 1.903491247, 0.0], [2.910143643, 1.944495816, 0.0], [2.078674031, 1.388925583, 0.0], [2.101121003, 1.354728951, 0.0], [2.123005454, 1.320169627, 0.0], [2.144321525, 1.28525686, 0.0], [2.165063509, 1.25, 0.0], [2.185225854, 1.214408484, 0.0], [2.204803161, 1.178491842, 0.0], [3.086724425, 1.649888579, 0.0]],
+          "curveVertexCounts": [16]
+        },
+        "opo::line_class": "annotation"
+      }
+    },
+    {
+      "path": "38a13f02-4d0c-5856-a798-e9a135fc381b",
+      "attributes": {
+        "opo::representation": "plan.medium",
+        "usd::usdgeom::basiscurves": {
+          "points": [[2.910143643, 1.944495816, 0.0], [2.880443531, 1.988226614, 0.0], [2.850086329, 2.031503856, 0.0], [2.819078964, 2.07431767, 0.0], [2.787428508, 2.116658289, 0.0], [2.755142182, 2.158516054, 0.0], [2.722227351, 2.199881417, 0.0], [2.688691523, 2.240744942, 0.0], [2.654542349, 2.281097306, 0.0], [2.619787619, 2.320929304, 0.0], [2.58443526, 2.36023185, 0.0], [2.548493339, 2.398995978, 0.0], [2.511970053, 2.437212846, 0.0], [2.474873734, 2.474873734, 0.0], [2.437212846, 2.511970053, 0.0], [2.398995978, 2.548493339, 0.0], [2.36023185, 2.58443526, 0.0], [2.320929304, 2.619787619, 0.0], [2.281097306, 2.654542349, 0.0], [2.240744942, 2.688691523, 0.0], [2.199881417, 2.722227351, 0.0], [2.158516054, 2.755142182, 0.0], [2.116658289, 2.787428508, 0.0], [2.07431767, 2.819078964, 0.0], [2.031503856, 2.850086329, 0.0], [1.988226614, 2.880443531, 0.0], [1.944495816, 2.910143643, 0.0], [1.900321438, 2.939179891, 0.0], [1.855713557, 2.967545652, 0.0], [1.81068235, 2.995234453, 0.0], [1.765238088, 3.022239979, 0.0], [1.719391139, 3.04855607, 0.0], [1.673151961, 3.074176722, 0.0], [1.626531102, 3.09909609, 0.0], [1.579539198, 3.12330849, 0.0], [1.532186968, 3.146808398, 0.0], [1.484485215, 3.169590454, 0.0], [1.436444819, 3.191649461, 0.0], [1.388076741, 3.212980386, 0.0], [1.339392013, 3.233578364, 0.0], [1.290401743, 3.253438695, 0.0], [1.241117105, 3.272556849, 0.0], [1.191549342, 3.290928466, 0.0], [1.141709762, 3.308549353, 0.0], [1.091609735, 3.325415491, 0.0], [1.041260688, 3.341523033, 0.0], [0.990674109, 3.356868304, 0.0], [0.939861536, 3.371447804, 0.0], [0.888834561, 3.385258206, 0.0], [0.837604825, 3.398296361, 0.0], [0.786184014, 3.410559294, 0.0], [0.734583857, 3.422044207, 0.0], [0.682816127, 3.432748481, 0.0], [0.630892632, 3.442669674, 0.0], [0.578825218, 3.451805523, 0.0], [0.526625761, 3.460153943, 0.0], [0.474306171, 3.46771303, 0.0], [0.421878381, 3.474481059, 0.0], [0.369354352, 3.480456488, 0.0], [0.316746065, 3.485637952, 0.0], [0.264065523, 3.490024269, 0.0], [0.211324741, 3.49361444, 0.0], [0.158535752, 3.496407644, 0.0], [0.105710597, 3.498403246, 0.0], [0.052861328, 3.499600789, 0.0], [0.0, 3.5, 0.0], [0.0, 2.5, 0.0], [0.044622526, 2.499601734, 0.0], [0.089230835, 2.498407064, 0.0], [0.133810713, 2.49641637, 0.0], [0.178347958, 2.493630287, 0.0], [0.222828379, 2.490049701, 0.0], [0.267237804, 2.485675754, 0.0], [0.311562084, 2.48050984, 0.0], [0.355787096, 2.474553605, 0.0], [0.39989875, 2.467808945, 0.0], [0.443882991, 2.460278011, 0.0], [0.487725805, 2.451963201, 0.0], [0.531413224, 2.442867165, 0.0], [0.574931328, 2.432992801, 0.0], [0.618266251, 2.422343254, 0.0], [0.661404188, 2.410921919, 0.0], [0.704331392, 2.398732434, 0.0], [0.747034188, 2.385778683, 0.0], [0.789498969, 2.372064792, 0.0], [0.831712206, 2.357595132, 0.0], [0.873660449, 2.342374312, 0.0], [0.915330333, 2.326407183, 0.0], [0.956708581, 2.309698831, 0.0], [0.99778201, 2.29225458, 0.0], [1.038537533, 2.274079988, 0.0], [1.078962164, 2.255180846, 0.0], [1.119043025, 2.235563175, 0.0], [1.158767345, 2.215233225, 0.0], [1.198122467, 2.194197474, 0.0], [1.237095852, 2.172462624, 0.0], [1.275675083, 2.150035601, 0.0], [1.313847867, 2.126923549, 0.0], [1.351602044, 2.103133832, 0.0], [1.388925583, 2.078674031, 0.0], [1.425806592, 2.053551938, 0.0], [1.462233322, 2.027775557, 0.0], [1.498194166, 2.001353102, 0.0], [1.533677667, 1.974292991, 0.0], [1.568672518, 1.946603845, 0.0], [1.603167571, 1.918294487, 0.0], [1.637151835, 1.889373936, 0.0], [1.670614481, 1.859851407, 0.0], [1.703544849, 1.829736305, 0.0], [1.735932446, 1.799038227, 0.0], [1.767766953, 1.767766953, 0.0], [1.799038227, 1.735932446, 0.0], [1.829736305, 1.703544849, 0.0], [1.859851407, 1.670614481, 0.0], [1.889373936, 1.637151835, 0.0], [1.918294487, 1.603167571, 0.0], [1.946603845, 1.568672518, 0.0], [1.974292991, 1.533677667, 0.0], [2.001353102, 1.498194166, 0.0], [2.027775557, 1.462233322, 0.0], [2.053551938, 1.425806592, 0.0], [2.078674031, 1.388925583, 0.0], [2.910143643, 1.944495816, 0.0]],
+          "curveVertexCounts": [123]
+        },
+        "opo::line_class": "overhead"
+      }
+    },
+    {
+      "path": "9e182374-2a6f-5a0c-bd68-34c3c41f5837",
+      "attributes": {
+        "opo::representation": "plan.medium",
+        "usd::usdgeom::basiscurves": {
+          "points": [[1.932526133, 1.58598321, 0.0], [2.705536587, 2.220376495, 0.0]],
+          "curveVertexCounts": [2]
+        },
+        "opo::line_class": "overhead"
+      }
+    },
+    {
+      "path": "a4e0815f-99e2-596f-a38a-a9d00983785d",
+      "attributes": {
+        "opo::representation": "plan.medium",
+        "usd::usdgeom::basiscurves": {
+          "points": [[1.767766953, 1.767766953, 0.0], [2.474873734, 2.474873734, 0.0]],
+          "curveVertexCounts": [2]
+        },
+        "opo::line_class": "overhead"
+      }
+    },
+    {
+      "path": "65331051-be68-54d6-bccd-9af614d7c983",
+      "attributes": {
+        "opo::representation": "plan.medium",
+        "usd::usdgeom::basiscurves": {
+          "points": [[1.58598321, 1.932526133, 0.0], [2.220376495, 2.705536587, 0.0]],
+          "curveVertexCounts": [2]
+        },
+        "opo::line_class": "overhead"
+      }
+    },
+    {
+      "path": "bac66670-cfb1-5c62-8b5b-c2d4185d7f03",
+      "attributes": {
+        "opo::representation": "plan.medium",
+        "usd::usdgeom::basiscurves": {
+          "points": [[1.388925583, 2.078674031, 0.0], [1.944495816, 2.910143643, 0.0]],
+          "curveVertexCounts": [2]
+        },
+        "opo::line_class": "overhead"
+      }
+    },
+    {
+      "path": "76fb8c58-fe7f-5e86-8250-0049be41fbff",
+      "attributes": {
+        "opo::representation": "plan.medium",
+        "usd::usdgeom::basiscurves": {
+          "points": [[1.178491842, 2.204803161, 0.0], [1.649888579, 3.086724425, 0.0]],
+          "curveVertexCounts": [2]
+        },
+        "opo::line_class": "overhead"
+      }
+    },
+    {
+      "path": "b5f16983-5eef-5a36-b412-12699fba9f94",
+      "attributes": {
+        "opo::representation": "plan.medium",
+        "usd::usdgeom::basiscurves": {
+          "points": [[0.956708581, 2.309698831, 0.0], [1.339392013, 3.233578364, 0.0]],
+          "curveVertexCounts": [2]
+        },
+        "opo::line_class": "overhead"
+      }
+    },
+    {
+      "path": "401902c0-700e-568a-9616-4e386853b408",
+      "attributes": {
+        "opo::representation": "plan.medium",
+        "usd::usdgeom::basiscurves": {
+          "points": [[0.725711693, 2.392350839, 0.0], [1.01599637, 3.349291175, 0.0]],
+          "curveVertexCounts": [2]
+        },
+        "opo::line_class": "overhead"
+      }
+    },
+    {
+      "path": "5e0b3d7b-79b1-50b9-8b1e-9a7fd41e5d2a",
+      "attributes": {
+        "opo::representation": "plan.medium",
+        "usd::usdgeom::basiscurves": {
+          "points": [[0.487725805, 2.451963201, 0.0], [0.682816127, 3.432748481, 0.0]],
+          "curveVertexCounts": [2]
+        },
+        "opo::line_class": "overhead"
+      }
+    },
+    {
+      "path": "b47f7961-72c2-587a-9546-5d9810208d2e",
+      "attributes": {
+        "opo::representation": "plan.medium",
+        "usd::usdgeom::basiscurves": {
+          "points": [[0.245042851, 2.487961817, 0.0], [0.343059991, 3.483146543, 0.0]],
+          "curveVertexCounts": [2]
+        },
+        "opo::line_class": "overhead"
+      }
+    },
+    {
+      "path": "448a92f1-af58-5475-96b2-f0fef683a135",
+      "attributes": {
+        "opo::representation": "plan.medium",
+        "usd::usdgeom::basiscurves": {
+          "points": [[2.195731799, 1.199483999, 0.0], [2.950639861, 1.885132466, 0.0]],
+          "curveVertexCounts": [2]
+        },
+        "opo::line_class": "cut"
+      }
+    },
+    {
+      "path": "b304c720-794d-57c3-b545-33a72d8c8ed4",
+      "attributes": {
+        "opo::representation": "plan.medium",
+        "usd::usdgeom::basiscurves": {
+          "points": [[3.0, 0.0, 0.0], [2.999606651, 0.048579206, 0.0], [2.998426707, 0.097145674, 0.0], [2.996460478, 0.145686666, 0.0], [2.993708479, 0.194189455, 0.0], [2.990171431, 0.242641321, 0.0], [2.985850263, 0.291029559, 0.0], [2.980746108, 0.339341479, 0.0], [2.974860304, 0.387564412, 0.0], [2.968194394, 0.435685714, 0.0], [2.960750126, 0.483692764, 0.0], [2.952529453, 0.531572975, 0.0], [2.943534531, 0.579313789, 0.0], [2.933767717, 0.626902689, 0.0], [2.923231574, 0.674327194, 0.0], [2.911928864, 0.721574869, 0.0], [2.899862551, 0.768633323, 0.0], [2.887035799, 0.815490217, 0.0], [2.873451973, 0.862133262, 0.0], [2.859114633, 0.908550228, 0.0], [2.84402754, 0.954728942, 0.0], [2.82819465, 1.000657295, 0.0], [2.811620115, 1.046323243, 0.0], [2.794308281, 1.091714811, 0.0], [2.776263689, 1.136820096, 0.0], [2.757491069, 1.181627269, 0.0], [2.737995346, 1.226124581, 0.0], [2.71778163, 1.270300363, 0.0], [2.696855223, 1.314143031, 0.0], [2.675221613, 1.357641087, 0.0], [2.652886472, 1.400783126, 0.0], [2.629855658, 1.443557833, 0.0], [2.60613521, 1.485953993, 0.0], [2.581731347, 1.527960487, 0.0], [2.556650471, 1.5695663, 0.0], [2.530899157, 1.610760521, 0.0], [2.504484159, 1.651532348, 0.0], [2.477412403, 1.69187109, 0.0], [2.449690989, 1.731766167, 0.0], [2.421327186, 1.771207119, 0.0], [2.392328432, 1.810183603, 0.0], [2.362702331, 1.848685397, 0.0], [2.332456652, 1.886702405, 0.0], [2.301599327, 1.924224659, 0.0], [2.270138447, 1.961242318, 0.0], [2.238082263, 1.997745675, 0.0], [2.205439181, 2.033725158, 0.0], [2.172217761, 2.069171332, 0.0], [2.138426714, 2.104074901, 0.0], [2.104074901, 2.138426714, 0.0], [2.069171332, 2.172217761, 0.0], [2.033725158, 2.205439181, 0.0], [1.997745675, 2.238082263, 0.0], [1.961242318, 2.270138447, 0.0], [1.924224659, 2.301599327, 0.0], [1.886702405, 2.332456652, 0.0], [1.848685397, 2.362702331, 0.0], [1.810183603, 2.392328432, 0.0], [1.771207119, 2.421327186, 0.0], [1.731766167, 2.449690989, 0.0], [1.69187109, 2.477412403, 0.0], [1.651532348, 2.504484159, 0.0], [1.610760521, 2.530899157, 0.0], [1.5695663, 2.556650471, 0.0], [1.527960487, 2.581731347, 0.0], [1.485953993, 2.60613521, 0.0], [1.443557833, 2.629855658, 0.0], [1.400783126, 2.652886472, 0.0], [1.357641087, 2.675221613, 0.0], [1.314143031, 2.696855223, 0.0], [1.270300363, 2.71778163, 0.0], [1.226124581, 2.737995346, 0.0], [1.181627269, 2.757491069, 0.0], [1.136820096, 2.776263689, 0.0], [1.091714811, 2.794308281, 0.0], [1.046323243, 2.811620115, 0.0], [1.000657295, 2.82819465, 0.0], [0.954728942, 2.84402754, 0.0], [0.908550228, 2.859114633, 0.0], [0.862133262, 2.873451973, 0.0], [0.815490217, 2.887035799, 0.0], [0.768633323, 2.899862551, 0.0], [0.721574869, 2.911928864, 0.0], [0.674327194, 2.923231574, 0.0], [0.626902689, 2.933767717, 0.0], [0.579313789, 2.943534531, 0.0], [0.531572975, 2.952529453, 0.0], [0.483692764, 2.960750126, 0.0], [0.435685714, 2.968194394, 0.0], [0.387564412, 2.974860304, 0.0], [0.339341479, 2.980746108, 0.0], [0.291029559, 2.985850263, 0.0], [0.242641321, 2.990171431, 0.0], [0.194189455, 2.993708479, 0.0], [0.145686666, 2.996460478, 0.0], [0.097145674, 2.998426707, 0.0], [0.048579206, 2.999606651, 0.0], [0.0, 3.0, 0.0]],
+          "curveVertexCounts": [98]
+        },
+        "opo::line_class": "annotation"
+      }
+    },
+    {
+      "path": "ac5d50b0-48f8-5199-9258-1e740c74c3c8",
+      "attributes": {
+        "opo::representation": "plan.medium",
+        "usd::usdgeom::basiscurves": {
+          "points": [[0.147417137, 2.920042589, 0.0], [0.0, 3.0, 0.0], [0.152416211, 3.069959263, 0.0]],
+          "curveVertexCounts": [3]
+        },
+        "opo::line_class": "annotation"
+      }
+    },
+    {
+      "path": "6b738623-73bc-5a61-bff3-550eb9068186",
+      "attributes": {
+        "opo::representation": "plan.medium",
+        "usd::usdgeom::basiscurves": {
+          "points": [[2.487961817, 0.245042851, 0.0], [2.489264414, 0.245171146, 0.0], [3.482495244, 0.342995844, 0.0], [3.483146543, 0.343059991, 0.0], [2.487961817, 0.245042851, 0.0], [2.491638098, 0.204302685, 0.0], [2.491638098, 0.204302685, 0.0], [2.487961817, 0.245042851, 0.0], [2.491638098, 0.204302685, 0.0], [2.494647308, 0.163507823, 0.0], [2.494647308, 0.163507823, 0.0], [2.491638098, 0.204302685, 0.0], [2.494647308, 0.163507823, 0.0], [2.496988641, 0.122669186, 0.0], [2.496988641, 0.122669186, 0.0], [2.494647308, 0.163507823, 0.0], [2.496988641, 0.122669186, 0.0], [2.498661469, 0.081797707, 0.0], [2.498661469, 0.081797707, 0.0], [2.496988641, 0.122669186, 0.0], [2.498661469, 0.081797707, 0.0], [2.499665345, 0.040904329, 0.0], [2.499665345, 0.040904329, 0.0], [2.498661469, 0.081797707, 0.0], [2.499665345, 0.040904329, 0.0], [2.5, 0.0, 0.0], [2.5, 0.0, 0.0], [2.499665345, 0.040904329, 0.0], [2.5, 0.0, 0.0], [3.5, 0.0, 0.0], [3.483146543, 0.343059991, 0.0], [3.487615229, 0.294176837, 0.0], [3.483146543, 0.343059991, 0.0], [2.487961817, 0.245042851, 0.0], [3.487615229, 0.294176837, 0.0], [3.491397914, 0.24523582, 0.0], [3.487615229, 0.294176837, 0.0], [3.483146543, 0.343059991, 0.0], [3.491397914, 0.24523582, 0.0], [3.494493853, 0.196246565, 0.0], [3.491397914, 0.24523582, 0.0], [3.487615229, 0.294176837, 0.0], [3.494493853, 0.196246565, 0.0], [3.496902437, 0.14721871, 0.0], [3.494493853, 0.196246565, 0.0], [3.491397914, 0.24523582, 0.0], [3.496902437, 0.14721871, 0.0], [3.498623192, 0.098161897, 0.0], [3.496902437, 0.14721871, 0.0], [3.494493853, 0.196246565, 0.0], [3.498623192, 0.098161897, 0.0], [3.499655781, 0.049085776, 0.0], [3.498623192, 0.098161897, 0.0], [3.496902437, 0.14721871, 0.0], [3.499655781, 0.049085776, 0.0], [3.5, 0.0, 0.0], [3.499655781, 0.049085776, 0.0], [3.498623192, 0.098161897, 0.0], [3.5, 0.0, 0.0], [2.5, 0.0, 0.0], [3.5, 0.0, 0.0], [3.499655781, 0.049085776, 0.0], [2.451963201, 0.487725805, 0.0], [2.452605076, 0.487853482, 0.0], [3.431464731, 0.682560773, 0.0], [3.432748481, 0.682816127, 0.0], [2.451963201, 0.487725805, 0.0], [2.459615015, 0.447542153, 0.0], [2.459615015, 0.447542153, 0.0], [2.451963201, 0.487725805, 0.0], [2.459615015, 0.447542153, 0.0], [2.46660833, 0.407238683, 0.0], [2.46660833, 0.407238683, 0.0], [2.459615015, 0.447542153, 0.0], [2.46660833, 0.407238683, 0.0], [2.472941275, 0.366826186, 0.0], [2.472941275, 0.366826186, 0.0], [2.46660833, 0.407238683, 0.0], [2.472941275, 0.366826186, 0.0], [2.478612153, 0.326315481, 0.0], [2.478612153, 0.326315481, 0.0], [2.472941275, 0.366826186, 0.0], [2.478612153, 0.326315481, 0.0], [2.483619448, 0.285717412, 0.0], [2.483619448, 0.285717412, 0.0], [2.478612153, 0.326315481, 0.0], [2.483619448, 0.285717412, 0.0], [2.487961817, 0.245042851, 0.0], [2.487961817, 0.245042851, 0.0], [2.483619448, 0.285717412, 0.0], [2.487961817, 0.245042851, 0.0], [3.483146543, 0.343059991, 0.0], [3.432748481, 0.682816127, 0.0], [3.441987036, 0.634606367, 0.0], [3.432748481, 0.682816127, 0.0], [2.451963201, 0.487725805, 0.0], [3.441987036, 0.634606367, 0.0], [3.450548565, 0.586271782, 0.0], [3.441987036, 0.634606367, 0.0], [3.432748481, 0.682816127, 0.0], [3.450548565, 0.586271782, 0.0], [3.458431382, 0.537821879, 0.0], [3.450548565, 0.586271782, 0.0], [3.441987036, 0.634606367, 0.0], [3.458431382, 0.537821879, 0.0], [3.465633939, 0.489266188, 0.0], [3.458431382, 0.537821879, 0.0], [3.450548565, 0.586271782, 0.0], [3.465633939, 0.489266188, 0.0], [3.472154817, 0.440614261, 0.0], [3.465633939, 0.489266188, 0.0], [3.458431382, 0.537821879, 0.0], [3.472154817, 0.440614261, 0.0], [3.477992735, 0.391875666, 0.0], [3.472154817, 0.440614261, 0.0], [3.465633939, 0.489266188, 0.0], [3.477992735, 0.391875666, 0.0], [3.483146543, 0.343059991, 0.0], [3.477992735, 0.391875666, 0.0], [3.472154817, 0.440614261, 0.0], [3.483146543, 0.343059991, 0.0], [2.487961817, 0.245042851, 0.0], [3.483146543, 0.343059991, 0.0], [3.477992735, 0.391875666, 0.0], [2.392350839, 0.725711693, 0.0], [2.393603379, 0.726091647, 0.0], [3.347412366, 1.01542644, 0.0], [3.349291175, 1.01599637, 0.0], [2.392350839, 0.725711693, 0.0], [2.403904494, 0.686471545, 0.0], [2.403904494, 0.686471545, 0.0], [2.392350839, 0.725711693, 0.0], [2.403904494, 0.686471545, 0.0], [2.414814566, 0.647047613, 0.0], [2.414814566, 0.647047613, 0.0], [2.403904494, 0.686471545, 0.0], [2.414814566, 0.647047613, 0.0], [2.425078133, 0.60745045, 0.0], [2.425078133, 0.60745045, 0.0], [2.414814566, 0.647047613, 0.0], [2.425078133, 0.60745045, 0.0], [2.434692448, 0.567690658, 0.0], [2.434692448, 0.567690658, 0.0], [2.425078133, 0.60745045, 0.0], [2.434692448, 0.567690658, 0.0], [2.443654937, 0.527778881, 0.0], [2.443654937, 0.527778881, 0.0], [2.434692448, 0.567690658, 0.0], [2.443654937, 0.527778881, 0.0], [2.451963201, 0.487725805, 0.0], [2.451963201, 0.487725805, 0.0], [2.443654937, 0.527778881, 0.0], [2.451963201, 0.487725805, 0.0], [3.432748481, 0.682816127, 0.0], [3.349291175, 1.01599637, 0.0], [3.363210627, 0.96892429, 0.0], [3.349291175, 1.01599637, 0.0], [2.392350839, 0.725711693, 0.0], [3.363210627, 0.96892429, 0.0], [3.376468547, 0.921661626, 0.0], [3.363210627, 0.96892429, 0.0], [3.349291175, 1.01599637, 0.0], [3.376468547, 0.921661626, 0.0], [3.389062327, 0.874217674, 0.0], [3.376468547, 0.921661626, 0.0], [3.363210627, 0.96892429, 0.0], [3.389062327, 0.874217674, 0.0], [3.400989491, 0.826601766, 0.0], [3.389062327, 0.874217674, 0.0], [3.376468547, 0.921661626, 0.0], [3.400989491, 0.826601766, 0.0], [3.412247693, 0.778823269, 0.0], [3.400989491, 0.826601766, 0.0], [3.389062327, 0.874217674, 0.0], [3.412247693, 0.778823269, 0.0], [3.422834717, 0.73089158, 0.0], [3.412247693, 0.778823269, 0.0], [3.400989491, 0.826601766, 0.0], [3.422834717, 0.73089158, 0.0], [3.432748481, 0.682816127, 0.0], [3.422834717, 0.73089158, 0.0], [3.412247693, 0.778823269, 0.0], [3.432748481, 0.682816127, 0.0], [2.451963201, 0.487725805, 0.0], [3.432748481, 0.682816127, 0.0], [3.422834717, 0.73089158, 0.0], [2.309698831, 0.956708581, 0.0], [2.311512731, 0.957459923, 0.0], [3.232369097, 1.338891119, 0.0], [3.233578364, 1.339392013, 0.0], [2.309698831, 0.956708581, 0.0], [2.325043059, 0.918789841, 0.0], [2.325043059, 0.918789841, 0.0], [2.309698831, 0.956708581, 0.0], [2.325043059, 0.918789841, 0.0], [2.339764817, 0.88062512, 0.0], [2.339764817, 0.88062512, 0.0], [2.325043059, 0.918789841, 0.0], [2.339764817, 0.88062512, 0.0], [2.353860163, 0.842224633, 0.0], [2.353860163, 0.842224633, 0.0], [2.339764817, 0.88062512, 0.0], [2.353860163, 0.842224633, 0.0], [2.367325324, 0.803598663, 0.0], [2.367325324, 0.803598663, 0.0], [2.353860163, 0.842224633, 0.0], [2.367325324, 0.803598663, 0.0], [2.380156694, 0.76475755, 0.0], [2.380156694, 0.76475755, 0.0], [2.367325324, 0.803598663, 0.0], [2.380156694, 0.76475755, 0.0], [2.392350839, 0.725711693, 0.0], [2.392350839, 0.725711693, 0.0], [2.380156694, 0.76475755, 0.0], [2.392350839, 0.725711693, 0.0], [3.349291175, 1.01599637, 0.0], [3.233578364, 1.339392013, 0.0], [3.25204466, 1.293910943, 0.0], [3.233578364, 1.339392013, 0.0], [2.309698831, 0.956708581, 0.0], [3.25204466, 1.293910943, 0.0], [3.269871291, 1.248175364, 0.0], [3.25204466, 1.293910943, 0.0], [3.233578364, 1.339392013, 0.0], [3.269871291, 1.248175364, 0.0], [3.28705475, 1.202194274, 0.0], [3.269871291, 1.248175364, 0.0], [3.25204466, 1.293910943, 0.0], [3.28705475, 1.202194274, 0.0], [3.303591656, 1.155976717, 0.0], [3.28705475, 1.202194274, 0.0], [3.269871291, 1.248175364, 0.0], [3.303591656, 1.155976717, 0.0], [3.319478758, 1.109531783, 0.0], [3.303591656, 1.155976717, 0.0], [3.28705475, 1.202194274, 0.0], [3.319478758, 1.109531783, 0.0], [3.33471293, 1.062868608, 0.0], [3.319478758, 1.109531783, 0.0], [3.303591656, 1.155976717, 0.0], [3.33471293, 1.062868608, 0.0], [3.349291175, 1.01599637, 0.0], [3.33471293, 1.062868608, 0.0], [3.319478758, 1.109531783, 0.0], [3.349291175, 1.01599637, 0.0], [2.392350839, 0.725711693, 0.0], [3.349291175, 1.01599637, 0.0], [3.33471293, 1.062868608, 0.0], [2.204803161, 1.178491842, 0.0], [2.206534682, 1.179417359, 0.0], [3.085570078, 1.649271567, 0.0], [3.086724425, 1.649888579, 0.0], [2.204803161, 1.178491842, 0.0], [2.223790189, 1.142259689, 0.0], [2.223790189, 1.142259689, 0.0], [2.204803161, 1.178491842, 0.0], [2.223790189, 1.142259689, 0.0], [2.242181854, 1.105721726, 0.0], [2.242181854, 1.105721726, 0.0], [2.223790189, 1.142259689, 0.0], [2.242181854, 1.105721726, 0.0], [2.259973233, 1.068887734, 0.0], [2.259973233, 1.068887734, 0.0], [2.242181854, 1.105721726, 0.0], [2.259973233, 1.068887734, 0.0], [2.277159562, 1.031767575, 0.0], [2.277159562, 1.031767575, 0.0], [2.259973233, 1.068887734, 0.0], [2.277159562, 1.031767575, 0.0], [2.293736241, 0.994371186, 0.0], [2.293736241, 0.994371186, 0.0], [2.277159562, 1.031767575, 0.0], [2.293736241, 0.994371186, 0.0], [2.309698831, 0.956708581, 0.0], [2.309698831, 0.956708581, 0.0], [2.293736241, 0.994371186, 0.0], [2.309698831, 0.956708581, 0.0], [3.233578364, 1.339392013, 0.0], [3.086724425, 1.649888579, 0.0], [3.109559726, 1.606436526, 0.0], [3.086724425, 1.649888579, 0.0], [2.204803161, 1.178491842, 0.0], [3.109559726, 1.606436526, 0.0], [3.131783387, 1.562668492, 0.0], [3.109559726, 1.606436526, 0.0], [3.086724425, 1.649888579, 0.0], [3.131783387, 1.562668492, 0.0], [3.153391038, 1.518593087, 0.0], [3.131783387, 1.562668492, 0.0], [3.109559726, 1.606436526, 0.0], [3.153391038, 1.518593087, 0.0], [3.174378427, 1.47421898, 0.0], [3.153391038, 1.518593087, 0.0], [3.131783387, 1.562668492, 0.0], [3.174378427, 1.47421898, 0.0], [3.194741428, 1.429554899, 0.0], [3.174378427, 1.47421898, 0.0], [3.153391038, 1.518593087, 0.0], [3.194741428, 1.429554899, 0.0], [3.214476034, 1.38460963, 0.0], [3.194741428, 1.429554899, 0.0], [3.174378427, 1.47421898, 0.0], [3.214476034, 1.38460963, 0.0], [3.233578364, 1.339392013, 0.0], [3.214476034, 1.38460963, 0.0], [3.194741428, 1.429554899, 0.0], [3.233578364, 1.339392013, 0.0], [2.309698831, 0.956708581, 0.0], [3.233578364, 1.339392013, 0.0], [3.214476034, 1.38460963, 0.0], [2.078674031, 1.388925583, 0.0], [2.910143643, 1.944495816, 0.0], [2.078674031, 1.388925583, 0.0], [2.101121003, 1.354728951, 0.0], [2.101121003, 1.354728951, 0.0], [2.078674031, 1.388925583, 0.0], [2.101121003, 1.354728951, 0.0], [2.123005454, 1.320169627, 0.0], [2.123005454, 1.320169627, 0.0], [2.101121003, 1.354728951, 0.0], [2.123005454, 1.320169627, 0.0], [2.144321525, 1.28525686, 0.0], [2.144321525, 1.28525686, 0.0], [2.123005454, 1.320169627, 0.0], [2.144321525, 1.28525686, 0.0], [2.165063509, 1.25, 0.0], [2.165063509, 1.25, 0.0], [2.144321525, 1.28525686, 0.0], [2.165063509, 1.25, 0.0], [2.185225854, 1.214408484, 0.0], [2.185225854, 1.214408484, 0.0], [2.165063509, 1.25, 0.0], [2.185225854, 1.214408484, 0.0], [2.204803161, 1.178491842, 0.0], [2.204803161, 1.178491842, 0.0], [2.185225854, 1.214408484, 0.0], [2.204803161, 1.178491842, 0.0], [3.086724425, 1.649888579, 0.0], [2.910143643, 1.944495816, 0.0], [2.937128032, 1.903491247, 0.0], [2.910143643, 1.944495816, 0.0], [2.078674031, 1.388925583, 0.0], [2.937128032, 1.903491247, 0.0], [2.963534697, 1.862112268, 0.0], [2.937128032, 1.903491247, 0.0], [2.910143643, 1.944495816, 0.0], [2.963534697, 1.862112268, 0.0], [2.989358446, 1.820367018, 0.0], [2.963534697, 1.862112268, 0.0], [2.937128032, 1.903491247, 0.0], [2.989358446, 1.820367018, 0.0], [3.014594199, 1.778263708, 0.0], [2.989358446, 1.820367018, 0.0], [2.963534697, 1.862112268, 0.0], [3.014594199, 1.778263708, 0.0], [3.039236991, 1.735810621, 0.0], [3.014594199, 1.778263708, 0.0], [2.989358446, 1.820367018, 0.0], [3.039236991, 1.735810621, 0.0], [3.063281977, 1.693016105, 0.0], [3.039236991, 1.735810621, 0.0], [3.014594199, 1.778263708, 0.0], [3.063281977, 1.693016105, 0.0], [3.086724425, 1.649888579, 0.0], [3.063281977, 1.693016105, 0.0], [3.039236991, 1.735810621, 0.0], [3.086724425, 1.649888579, 0.0], [2.204803161, 1.178491842, 0.0], [3.086724425, 1.649888579, 0.0], [3.063281977, 1.693016105, 0.0], [2.499944445, 0.016666543, 0.0], [2.501253316, 0.016675269, 0.0], [3.499267787, 0.023328798, 0.0], [3.499922223, 0.02333316, 0.0], [2.499944445, 0.016666543, 0.0], [2.499986111, 0.008333318, 0.0], [2.499986111, 0.008333318, 0.0], [2.499944445, 0.016666543, 0.0], [2.499986111, 0.008333318, 0.0], [2.5, 0.0, 0.0], [2.5, 0.0, 0.0], [2.499986111, 0.008333318, 0.0], [2.5, 0.0, 0.0], [3.5, 0.0, 0.0], [3.499922223, 0.02333316, 0.0], [3.499980556, 0.011666645, 0.0], [3.499922223, 0.02333316, 0.0], [3.499267787, 0.023328798, 0.0], [2.501253316, 0.016675269, 0.0], [2.499944445, 0.016666543, 0.0], [3.499980556, 0.011666645, 0.0], [3.5, 0.0, 0.0], [3.499980556, 0.011666645, 0.0], [3.499922223, 0.02333316, 0.0], [3.5, 0.0, 0.0], [2.5, 0.0, 0.0], [3.5, 0.0, 0.0], [3.499980556, 0.011666645, 0.0], [2.486272922, 0.261623695, 0.0], [2.488225492, 0.261829158, 0.0], [3.479480377, 0.366136197, 0.0], [3.480782091, 0.366273173, 0.0], [2.486272922, 0.261623695, 0.0], [2.487131187, 0.25333468, 0.0], [2.487131187, 0.25333468, 0.0], [2.486272922, 0.261623695, 0.0], [2.487131187, 0.25333468, 0.0], [2.487961817, 0.245042851, 0.0], [2.487961817, 0.245042851, 0.0], [2.487131187, 0.25333468, 0.0], [2.487961817, 0.245042851, 0.0], [3.483146543, 0.343059991, 0.0], [3.480782091, 0.366273173, 0.0], [3.481983661, 0.354668552, 0.0], [3.480782091, 0.366273173, 0.0], [3.479480377, 0.366136197, 0.0], [2.488225492, 0.261829158, 0.0], [2.486272922, 0.261623695, 0.0], [3.481983661, 0.354668552, 0.0], [3.483146543, 0.343059991, 0.0], [3.481983661, 0.354668552, 0.0], [3.480782091, 0.366273173, 0.0], [3.483146543, 0.343059991, 0.0], [3.482495244, 0.342995844, 0.0], [2.489264414, 0.245171146, 0.0], [2.487961817, 0.245042851, 0.0], [3.483146543, 0.343059991, 0.0], [3.481983661, 0.354668552, 0.0], [2.448657232, 0.504061267, 0.0], [2.449939251, 0.504325173, 0.0], [3.427479115, 0.705553821, 0.0], [3.428120125, 0.705685774, 0.0], [2.448657232, 0.504061267, 0.0], [2.450323829, 0.495896291, 0.0], [2.450323829, 0.495896291, 0.0], [2.448657232, 0.504061267, 0.0], [2.450323829, 0.495896291, 0.0], [2.451963201, 0.487725805, 0.0], [2.451963201, 0.487725805, 0.0], [2.450323829, 0.495896291, 0.0], [2.451963201, 0.487725805, 0.0], [3.432748481, 0.682816127, 0.0], [3.428120125, 0.705685774, 0.0], [3.430453361, 0.694254807, 0.0], [3.428120125, 0.705685774, 0.0], [3.427479115, 0.705553821, 0.0], [2.449939251, 0.504325173, 0.0], [2.448657232, 0.504061267, 0.0], [3.430453361, 0.694254807, 0.0], [3.432748481, 0.682816127, 0.0], [3.430453361, 0.694254807, 0.0], [3.428120125, 0.705685774, 0.0], [3.432748481, 0.682816127, 0.0], [3.431464731, 0.682560773, 0.0], [2.452605076, 0.487853482, 0.0], [2.451963201, 0.487725805, 0.0], [3.432748481, 0.682816127, 0.0], [3.430453361, 0.694254807, 0.0], [2.387459634, 0.741644454, 0.0], [2.388709613, 0.742032749, 0.0], [3.341193509, 1.03791394, 0.0], [3.342443488, 1.038302235, 0.0], [2.387459634, 0.741644454, 0.0], [2.389918514, 0.733682149, 0.0], [2.389918514, 0.733682149, 0.0], [2.387459634, 0.741644454, 0.0], [2.389918514, 0.733682149, 0.0], [2.392350839, 0.725711693, 0.0], [2.392350839, 0.725711693, 0.0], [2.389918514, 0.733682149, 0.0], [2.392350839, 0.725711693, 0.0], [3.349291175, 1.01599637, 0.0], [3.342443488, 1.038302235, 0.0], [3.34588592, 1.027155009, 0.0], [3.342443488, 1.038302235, 0.0], [3.341193509, 1.03791394, 0.0], [2.388709613, 0.742032749, 0.0], [2.387459634, 0.741644454, 0.0], [3.34588592, 1.027155009, 0.0], [3.349291175, 1.01599637, 0.0], [3.34588592, 1.027155009, 0.0], [3.342443488, 1.038302235, 0.0], [3.349291175, 1.01599637, 0.0], [3.347412366, 1.01542644, 0.0], [2.393603379, 0.726091647, 0.0], [2.392350839, 0.725711693, 0.0], [3.349291175, 1.01599637, 0.0], [3.34588592, 1.027155009, 0.0], [2.303269495, 0.972085199, 0.0], [2.304475395, 0.972594144, 0.0], [3.223371393, 1.360410333, 0.0], [3.224577293, 1.360919279, 0.0], [2.303269495, 0.972085199, 0.0], [2.306496977, 0.964402248, 0.0], [2.306496977, 0.964402248, 0.0], [2.303269495, 0.972085199, 0.0], [2.306496977, 0.964402248, 0.0], [2.309698831, 0.956708581, 0.0], [2.309698831, 0.956708581, 0.0], [2.306496977, 0.964402248, 0.0], [2.309698831, 0.956708581, 0.0], [3.233578364, 1.339392013, 0.0], [3.224577293, 1.360919279, 0.0], [3.229095768, 1.350163147, 0.0], [3.224577293, 1.360919279, 0.0], [3.223371393, 1.360410333, 0.0], [2.304475395, 0.972594144, 0.0], [2.303269495, 0.972085199, 0.0], [3.229095768, 1.350163147, 0.0], [3.233578364, 1.339392013, 0.0], [3.229095768, 1.350163147, 0.0], [3.224577293, 1.360919279, 0.0], [3.233578364, 1.339392013, 0.0], [3.232369097, 1.338891119, 0.0], [2.311512731, 0.957459923, 0.0], [2.309698831, 0.956708581, 0.0], [3.233578364, 1.339392013, 0.0], [3.229095768, 1.350163147, 0.0], [2.196897611, 1.193164232, 0.0], [2.19804782, 1.193788926, 0.0], [3.073931344, 1.669492885, 0.0], [3.075656656, 1.670429925, 0.0], [2.196897611, 1.193164232, 0.0], [2.200862613, 1.185834625, 0.0], [2.200862613, 1.185834625, 0.0], [2.196897611, 1.193164232, 0.0], [2.200862613, 1.185834625, 0.0], [2.204803161, 1.178491842, 0.0], [2.204803161, 1.178491842, 0.0], [2.200862613, 1.185834625, 0.0], [2.204803161, 1.178491842, 0.0], [3.086724425, 1.649888579, 0.0], [3.075656656, 1.670429925, 0.0], [3.081207658, 1.660168475, 0.0], [3.075656656, 1.670429925, 0.0], [3.073931344, 1.669492885, 0.0], [2.19804782, 1.193788926, 0.0], [2.196897611, 1.193164232, 0.0], [3.081207658, 1.660168475, 0.0], [3.086724425, 1.649888579, 0.0], [3.081207658, 1.660168475, 0.0], [3.075656656, 1.670429925, 0.0], [3.086724425, 1.649888579, 0.0], [3.085570078, 1.649271567, 0.0], [2.206534682, 1.179417359, 0.0], [2.204803161, 1.178491842, 0.0], [3.086724425, 1.649888579, 0.0], [3.081207658, 1.660168475, 0.0], [2.069368403, 1.402752442, 0.0], [2.897115764, 1.963853419, 0.0], [2.074032739, 1.395846767, 0.0], [2.069368403, 1.402752442, 0.0], [2.078674031, 1.388925583, 0.0], [2.074032739, 1.395846767, 0.0], [2.897115764, 1.963853419, 0.0], [2.903645835, 1.954185474, 0.0], [2.903645835, 1.954185474, 0.0], [2.910143643, 1.944495816, 0.0], [2.910143643, 1.944495816, 0.0], [2.078674031, 1.388925583, 0.0]],
+          "curveVertexCounts": [2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2]
+        },
+        "opo::line_class": "projected"
+      }
+    }
+  ]
+}
