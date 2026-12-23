@@ -45,7 +45,7 @@ Steps in VisualARQ:
 | Hip over a rectangle | **waits on OPO** | main |  |
 | The first corner of a shed roof is on the low side | **waits on OPO** | unsure |  |
 | Several roofs in one command | **missing** | missing |  |
-| Live preview while drawing | **missing** | missing | The help does not name it, but our other objects have it |
+| Live preview while drawing | **missing** | main | The help does not name it, but our other objects have it |
 
 ### 2. From three points, for a turned rectangle
 
@@ -134,33 +134,33 @@ The roof follows the surfaces. Its type is Composite, and it cannot become a she
 |---|---| --- |---|
 | Type, changed afterwards: shed, gable or hip | **waits on OPO** | unsure |  |
 | Thickness, shown | **waits on OPO** | missing |  |
-| Volume, shown | **waits on OPO** | — |  |
-| Area, shown | **waits on OPO** | — |  |
-| Area of each slope, shown | **waits on OPO** | — |  |
-| Slope: one for all | **waits on OPO** | — |  |
-| Slope: one for each side | **waits on OPO** | — |  |
-| Edge cut: flat, plumb or square, by object or by style | **waits on OPO** | — |  |
-| Height from the base to the ridge, shed and gable. The slopes follow | **waits on OPO** | — |  |
-| Axis angle of the ridge in plan, gable | **waits on OPO** | — |  |
-| Top cut height, where a hip roof ends flat | **waits on OPO** | — |  |
-| Place of the ridge, gable | **waits on OPO** | — | In VisualARQ by control point only |
+| Volume, shown | **waits on OPO** | partly: IFC export only |  |
+| Area, shown | **waits on OPO** | partly: IFC export only |  |
+| Area of each slope, shown | **waits on OPO** | partly: IFC export only |  |
+| Slope: one for all | **waits on OPO** | main |  |
+| Slope: one for each side | **waits on OPO** | main |  |
+| Edge cut: flat, plumb or square, by object or by style | **waits on OPO** | partly: slope by edge; plumb and square missing |  |
+| Height from the base to the ridge, shed and gable. The slopes follow | **waits on OPO** | main |  |
+| Axis angle of the ridge in plan, gable | **waits on OPO** | partly: longer side, x or y; no angle |  |
+| Top cut height, where a hip roof ends flat | **waits on OPO** | missing |  |
+| Place of the ridge, gable | **waits on OPO** | partly: ridge choices; no control point | In VisualARQ by control point only |
 
 ### Location and constraints
 
 | VisualARQ | Status | Curva | Curva Lite |
 |---|---| --- |---|
-| Alignment: the boundary at the top, centre or bottom of the roof | **waits on OPO** | — |  |
-| Elevation or place above the level | **unsure** | — | The help does not list it for roofs. The description has it: to try in VisualARQ |
-| Link to levels, on or off | **missing** | — | As for slabs |
-| Link to guides, on or off | **missing** | — | As for slabs |
+| Alignment: the boundary at the top, centre or bottom of the roof | **waits on OPO** | main |  |
+| Elevation or place above the level | **unsure** | main | The help does not list it for roofs. The description has it: to try in VisualARQ |
+| Link to levels, on or off | **missing** | missing | As for slabs |
+| Link to guides, on or off | **missing** | missing | As for slabs |
 
 ### Others
 
 | VisualARQ | Status | Curva | Curva Lite |
 |---|---| --- |---|
 | Section attributes of one object: fill and outline where it is cut | **missing** | — | Not in description |
-| Parameters: your own fields | **missing** | — | Not in description |
-| IFC export, as IfcRoof | **missing** | — | Curva Lite has no IFC export. `docs/behaviour/33` |
+| Parameters: your own fields | **missing** | missing | Not in description |
+| IFC export, as IfcRoof | **missing** | main | Curva Lite has no IFC export. `docs/behaviour/33` |
 
 ## Style settings
 
@@ -171,7 +171,7 @@ The roof follows the surfaces. Its type is Composite, and it cannot become a she
 | Slab style: the roof takes its layers and thicknesses from a slab style | **waits on OPO** | — | Needs layers square to the slope |
 | A button that opens the slab style to change it | **missing** | — | Not in description |
 | Number of layers and their thickness, shown | **missing** | — | Not in description |
-| Edge cut: flat, plumb or square | **waits on OPO** | — |  |
+| Edge cut: flat, plumb or square | **waits on OPO** | partly: slope by edge; plumb and square missing |  |
 | Attributes by style and by layer: layer, visibility, material, colour, lines, section style | **missing** | — | Not in description |
 | Style made from a Grasshopper definition, with its wizard | **missing** | — | Not in description |
 | Parameters tab: your own fields, with values by style | **missing** | — | Not in description |
@@ -185,8 +185,8 @@ The roof follows the surfaces. Its type is Composite, and it cannot become a she
 | A point at each corner of the boundary. The slopes and the thickness stay | **waits on OPO** | — |  |
 | Points for the place of the ridge, gable. The help also names shed roofs | **waits on OPO** | — |  |
 | Points for the direction of the ridge, gable. The help also names shed roofs | **waits on OPO** | — | What they do for a shed roof: to try in VisualARQ |
-| Points on the outline of a hole | **waits on OPO** | — | Not in description |
-| Arrow for the height, in views from aside | **waits on OPO** | — |  |
+| Points on the outline of a hole | **waits on OPO** | main | Not in description |
+| Arrow for the height, in views from aside | **waits on OPO** | missing |  |
 | A roof from a surface has no boundary points | **missing** | — | Waits for roofs from surfaces |
 
 ## Edits and other commands
@@ -209,7 +209,7 @@ to lie at the height of the roof. The outline of the roof grows by it.
 
 | VisualARQ | Status | Curva | Curva Lite |
 |---|---| --- |---|
-| Add a boundary | **waits on OPO** | — | `RoofAdd` in the description |
+| Add a boundary | **waits on OPO** | main | `RoofAdd` in the description |
 | Button and menu for it | **missing** | — |  |
 
 ### Subtract a boundary
@@ -219,8 +219,8 @@ rule for its height. It can cut the edge, or make a hole such as for a chimney.
 
 | VisualARQ | Status | Curva | Curva Lite |
 |---|---| --- |---|
-| Subtract a boundary | **waits on OPO** | — | `RoofSubtract` in the description |
-| Holes in a roof | **waits on OPO** | — | Issue 136 asks for holes in plan |
+| Subtract a boundary | **waits on OPO** | main | `RoofSubtract` in the description |
+| Holes in a roof | **waits on OPO** | main | Issue 136 asks for holes in plan |
 | Button and menu for it | **missing** | — |  |
 | Several curves at once, for both commands | **unsure** | — | The help speaks of one: to try in VisualARQ |
 
@@ -231,7 +231,7 @@ it.
 
 | VisualARQ | Status | Curva | Curva Lite |
 |---|---| --- |---|
-| One angle for all slopes | **waits on OPO** | — | `RoofChangeSlopeAngle` in the description |
+| One angle for all slopes | **waits on OPO** | main | `RoofChangeSlopeAngle` in the description |
 | Button and menu for it | **missing** | — |  |
 
 ### Explode to roof slabs
@@ -241,24 +241,24 @@ The original stays in the same place.
 
 | VisualARQ | Status | Curva | Curva Lite |
 |---|---| --- |---|
-| A slab for each slope, each with its own settings | **waits on OPO** | — | `RoofExplode`. It also needs a single sloping slab: library issue 145 |
+| A slab for each slope, each with its own settings | **waits on OPO** | main | `RoofExplode`. It also needs a single sloping slab: library issue 145 |
 | Button and menu for it | **missing** | — |  |
 
 ### Others
 
 | VisualARQ | Status | Curva | Curva Lite |
 |---|---| --- |---|
-| Move, rotate, copy, mirror, undo, as any Rhino object | **missing** | — |  |
-| Add, subtract and extract solids; interferences | **missing** | — | `docs/behaviour/22` describes them |
+| Move, rotate, copy, mirror, undo, as any Rhino object | **missing** | main |  |
+| Add, subtract and extract solids; interferences | **missing** | partly: generic solid booleans; interferences missing | `docs/behaviour/22` describes them |
 
 ## With other objects
 
 | VisualARQ | Status | Curva | Curva Lite |
 |---|---| --- |---|
-| Roofs that come close to each other are cut where they meet | **waits on OPO** | — | Issue 136, in its comment. The description has it, to confirm |
-| Layers of roofs and walls meet as slabs and walls do | **waits on OPO** | — | Roofs against slabs: opo issue 68. Against walls there is no issue: trying it in VisualARQ did not settle it (`docs/behaviour/27`) |
-| Walls that reach up to the roof | **unsure** | — | VisualARQ has Wall Extend for it: see `01-walls.md` |
-| Skylights: windows in a roof | **missing** | — | Tried: with roofs switched on in its style, a window from a curve in the slope lies in the roof and cuts it. `docs/behaviour/29` |
+| Roofs that come close to each other are cut where they meet | **waits on OPO** | unsure | Issue 136, in its comment. The description has it, to confirm |
+| Layers of roofs and walls meet as slabs and walls do | **waits on OPO** | unsure | Roofs against slabs: opo issue 68. Against walls there is no issue: trying it in VisualARQ did not settle it (`docs/behaviour/27`) |
+| Walls that reach up to the roof | **unsure** | unsure | VisualARQ has Wall Extend for it: see `01-walls.md` |
+| Skylights: windows in a roof | **missing** | main | Tried: with roofs switched on in its style, a window from a curve in the slope lies in the roof and cuts it. `docs/behaviour/29` |
 | Guides hold an edge or a corner of a roof | **missing** | — | See `18-guides.md` |
 | Tags and tables list roofs | **missing** | — | Not in description |
 
@@ -266,10 +266,10 @@ The original stays in the same place.
 
 | VisualARQ | Status | Curva | Curva Lite |
 |---|---| --- |---|
-| The plan shows the roof cut at the level's cut height | **waits on OPO** | — |  |
-| Roofs above the cut, as overhead lines, by plan visibility | **missing** | — | Not in description |
-| Ridges, hips and valleys seen from above | **waits on OPO** | — |  |
-| Sections show the layers, filled where they are cut | **waits on OPO** | — |  |
+| The plan shows the roof cut at the level's cut height | **waits on OPO** | unsure |  |
+| Roofs above the cut, as overhead lines, by plan visibility | **missing** | missing | Not in description |
+| Ridges, hips and valleys seen from above | **waits on OPO** | missing |  |
+| Sections show the layers, filled where they are cut | **waits on OPO** | unsure |  |
 
 ## Missing, in order of importance for an architect
 
