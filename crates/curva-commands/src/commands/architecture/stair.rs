@@ -9,7 +9,9 @@
 use super::wall::offset_run;
 use crate::Message;
 use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef, point_run, run_points};
-use curva_architecture::stairs::{self, L_SHAPED, PATH, SPIRAL, STRAIGHT, Size, Style, WALKLINE};
+use curva_architecture::stairs::{
+    self, CURVED, L_SHAPED, PATH, SPIRAL, STRAIGHT, Size, Style, WALKLINE,
+};
 use curva_document::Shape;
 use curva_document::levels::OnLevel;
 use curva_document::opo::OpoObject;
@@ -25,6 +27,7 @@ const STEPS: &str = "Steps";
 const NUMBERS: &str = "Numbers";
 const FIRST_NUMBER: &str = "FirstNumber";
 const SPIRAL_MODE: &str = "Spiral";
+const CURVED_MODE: &str = "Curved";
 const OUTER: &str = "Diameter";
 const TURN: &str = "Turn";
 /// The number of steps a stair starts with, whatever its height, as tried in VisualARQ 3.2: only
@@ -65,6 +68,7 @@ impl Recipe for Stair {
         OptionDef::toggle(NUMBERS, false),
         OptionDef::whole(FIRST_NUMBER, 1, 0, 999),
         OptionDef::mode(SPIRAL_MODE),
+        OptionDef::mode(CURVED_MODE),
         OptionDef::distance(OUTER, 0.0, true),
         OptionDef::name(TURN, "Left"),
         OptionDef::undo(),
@@ -81,6 +85,18 @@ impl Recipe for Stair {
     }
 
     fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
+        if cx.mode == Some(CURVED_MODE) {
+            let mut steps = point_run(
+                cx,
+                "prompt.stair.curved.start",
+                "prompt.stair.curved.next",
+                3,
+            );
+            if let Some(last) = steps.last_mut() {
+                *last = last.clone().offering(&[HEIGHT, WIDTH, ELEVATION]);
+            }
+            return steps;
+        }
         if cx.mode == Some(SPIRAL_MODE) {
             let mut steps = point_run(
                 cx,
@@ -129,6 +145,9 @@ impl Recipe for Stair {
     fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
         if cx.mode == Some(SPIRAL_MODE) {
             return spiral(cx);
+        }
+        if cx.mode == Some(CURVED_MODE) {
+            return curved(cx);
         }
         let points = run_points(cx);
         if points.len() < 2
@@ -342,6 +361,42 @@ fn spiral(cx: &Context<'_>) -> Result<Made, Message> {
             (set.elevation * unit / 1000.0).into(),
         );
     }
+    stair.level = level.map(|level| OnLevel {
+        id: level.id,
+        reaches_above: false,
+    });
+    Ok(Made {
+        add: vec![Shape::Opo(stair)],
+        message: Some(Message::new("done.stair")),
+        ..Made::default()
+    })
+}
+
+/// A curved stair along the three picks: its start, a point on the walkline and its end, which
+/// make one piece. The walkline is stored as points, as [`stairs::pieces_to_points`] writes them,
+/// and its arc is built from them when the engine opens it. Not drawn in the preview.
+fn curved(cx: &Context<'_>) -> Result<Made, Message> {
+    let points = run_points(cx);
+    if points.len() < 3 {
+        return Ok(Made::default());
+    }
+    let unit = cx.doc.state().unit.millimetres();
+    let level = cx.doc.state().levels.current();
+    let floor = level.map_or(0.0, |l| l.elevation);
+    let set = settings(cx, unit);
+    if cx.previewing {
+        return Ok(Made::default());
+    }
+    let piece = [points[0], points[1], points[2]].map(|p| [p[0], p[1], floor]);
+    let path =
+        stairs::pieces_to_points(&[piece]).ok_or_else(|| Message::new("error.stair.points"))?;
+    let size = Size {
+        rise: set.rise,
+        width: set.width,
+        going: None,
+    };
+    let mut stair = OpoObject::new(CURVED).with_input(PATH, path);
+    stair.values = stairs::values(size, set.style, None);
     stair.level = level.map(|level| OnLevel {
         id: level.id,
         reaches_above: false,

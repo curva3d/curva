@@ -2013,3 +2013,5 @@ ui.style.above_colour = Above colour
 ui.style.below = Below the cut
 prompt.stair.spiral.centre = Click the centre of the spiral stair
 prompt.stair.spiral.edge = Click the outer edge: the stair starts from this direction
+prompt.stair.curved.start = Click the start of the curved stair
+prompt.stair.curved.next = Click a point on the curve, then its end
