@@ -500,9 +500,9 @@ impl Document {
 
     /// Moves objects by a vector.
     pub fn translate(&mut self, ids: &[u64], by: Point) {
-        let ids = id_set(ids);
+        let set = id_set(ids);
         for object in &mut self.state.objects {
-            if ids.contains(&object.id) {
+            if set.contains(&object.id) {
                 let object = std::sync::Arc::make_mut(object);
                 object.shape = object.shape.translated(by);
                 object.recipe = None;
@@ -513,9 +513,9 @@ impl Document {
 
     /// Turns, mirrors or resizes objects.
     pub fn transform(&mut self, ids: &[u64], change: &Similarity) {
-        let ids = id_set(ids);
+        let set = id_set(ids);
         for object in &mut self.state.objects {
-            if ids.contains(&object.id) {
+            if set.contains(&object.id) {
                 let object = std::sync::Arc::make_mut(object);
                 object.shape = object.shape.mapped(change);
                 object.recipe = None;
