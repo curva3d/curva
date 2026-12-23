@@ -1235,6 +1235,7 @@ done.changelayer = Moved {0} objects.
 prompt.matchproperties.targets = Select objects to change, then press Enter
 prompt.matchproperties.source = Select the object to match
 done.matchproperties = Matched the properties of {0} objects.
+done.matchproperties.refused = Matched {0} objects; {1} door(s) would not fit their wall and kept their own size.
 prompt.linetype.objects = Select objects, then press Enter
 prompt.linetype.name = Linetype (ByLayer, Continuous, Dashed, Dots, DashDot, Hidden, Center, Border)
 done.linetype = Set the linetype to {0}.
