@@ -424,5 +424,5 @@ pub(super) const ORDER: &[&str] = &[
     "DoorFlipSwing",
     "WindowFlip",
     "Duplicate",
-    "DoorMove",
+    "OpeningMove",
 ];

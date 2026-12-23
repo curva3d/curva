@@ -117,7 +117,7 @@ const DOOR: &[Item] = &[
     },
     Item {
         key: "ui.object_menu.position",
-        run: Run::Command("DoorMove"),
+        run: Run::Command("OpeningMove"),
     },
 ];
 
@@ -129,7 +129,7 @@ const WINDOW: &[Item] = &[
     },
     Item {
         key: "ui.object_menu.position",
-        run: Run::Command("DoorMove"),
+        run: Run::Command("OpeningMove"),
     },
 ];
 
