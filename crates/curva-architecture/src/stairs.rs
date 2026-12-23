@@ -582,3 +582,37 @@ fn plan_of(
 #[cfg(test)]
 #[path = "stairs_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+mod unit_tests {
+    use super::*;
+
+    fn straight_3m_high() -> Values {
+        let mut values = Map::new();
+        values.insert("rise_mode".to_owned(), json!("value"));
+        values.insert("rise_value".to_owned(), json!(3.0));
+        values.insert("width".to_owned(), json!(1.0));
+        values
+    }
+
+    #[test]
+    fn a_metre_model_and_a_millimetre_model_give_the_same_risers() {
+        let metres = value(
+            STRAIGHT,
+            &[[0.0, 0.0, 0.0], [4.0, 0.0, 0.0]],
+            &straight_3m_high(),
+            1000.0,
+            "risers",
+        )
+        .expect("the risers of a metre stair");
+        let millimetres = value(
+            STRAIGHT,
+            &[[0.0, 0.0, 0.0], [4000.0, 0.0, 0.0]],
+            &straight_3m_high(),
+            1.0,
+            "risers",
+        )
+        .expect("the risers of a millimetre stair");
+        assert_eq!(metres, millimetres);
+    }
+}
