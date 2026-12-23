@@ -45,7 +45,7 @@ Steps in VisualARQ:
 | Hip over a rectangle | **waits on OPO** | main |  |
 | The first corner of a shed roof is on the low side | **waits on OPO** | unsure |  |
 | Several roofs in one command | **missing** | missing |  |
-| Live preview while drawing | **missing** | main | The help does not name it, but our other objects have it |
+| Live preview while drawing | **done** | main, and `roof.rs` `preview_too_slow`: the outline stands in when a build takes over 30 ms | The help does not name it, but our other objects have it |
 
 ### 2. From three points, for a turned rectangle
 
