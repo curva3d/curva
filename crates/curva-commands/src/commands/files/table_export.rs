@@ -123,6 +123,18 @@ impl TableExport {
 impl Command for TableExport {
     fn step(&mut self, doc: &mut Document, answer: Option<Answer>) -> Step {
         match (self.asking, answer) {
+            (Asking::Nothing, None) if self.table.is_none() => {
+                // A single selected table is the one to write; none or several are asked for.
+                let selected = doc.selection();
+                match selected.as_slice() {
+                    [id] if table_text(doc, *id).is_some() => {
+                        self.table = Some(*id);
+                        self.asking = Asking::Separator;
+                        choice("prompt.table.export.separator", &SEPARATORS)
+                    }
+                    _ => ask_objects("prompt.table.export.table"),
+                }
+            }
             (_, None) => ask_objects("prompt.table.export.table"),
             (Asking::Nothing, Some(Answer::Objects(list))) if self.table.is_none() => {
                 let Some(&id) = list.first() else {
