@@ -85,6 +85,7 @@ const COLUMN_OPTIONS: &[OptionDef] = &[
     OptionDef::undo(),
 ];
 
+/// The options of a beam, shared by `Beam` and `BeamFromCurves`.
 pub(super) const BEAM_OPTIONS: &[OptionDef] = &[
     OptionDef::name(PROFILE, "Rectangle"),
     OptionDef::distance(WIDTH, BEAM_SIZE, false),
