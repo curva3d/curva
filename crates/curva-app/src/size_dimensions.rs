@@ -54,8 +54,14 @@ pub(crate) fn size_lines(doc: &Document, id: u64) -> Vec<SizeLine> {
     if let Some(circle) = plain_circle(doc, id) {
         return vec![circle_diameter(doc, circle)];
     }
+    if let Some(arc) = plain_arc(doc, id) {
+        return vec![arc_radius(doc, arc)];
+    }
     if let Some(corners) = plain_rectangle(doc, id) {
         return rectangle_sides(doc, &corners);
+    }
+    if let Some((points, closed)) = plain_polyline(doc, id) {
+        return polyline_segments(doc, &points, closed);
     }
     let Some(object) = doc.opo_object(id) else {
         return Vec::new();
@@ -227,6 +233,147 @@ fn set_rectangle_side(doc: &mut Document, id: u64, side: usize, mm: f64, near: u
     made[moving] = new_moving;
     made[opposite] = new_opposite;
     match curva_kernel::Curve::polyline(made, true) {
+        Ok(curve) => {
+            doc.replace_shape(id, Shape::Curve(curve));
+            true
+        }
+        Err(_) => false,
+    }
+}
+
+/// A plain arc's centre, radius, plane directions and sweep, if the object is one.
+type PlainArc = (Point, f64, Point, Point, f64);
+
+fn plain_arc(doc: &Document, id: u64) -> Option<PlainArc> {
+    match &doc.state().object(id)?.shape {
+        Shape::Curve(curva_kernel::Curve::Arc {
+            centre,
+            radius,
+            x,
+            y,
+            sweep,
+        }) => Some((*centre, *radius, *x, *y, *sweep)),
+        _ => None,
+    }
+}
+
+/// An arc's radius: from its centre along its start direction, to the arc.
+fn arc_radius(doc: &Document, arc: PlainArc) -> SizeLine {
+    let (centre, radius, x, _, _) = arc;
+    SizeLine {
+        name: "Radius",
+        from: centre,
+        to: std::array::from_fn(|k| centre[k] + radius * x[k]),
+        prefer: egui::vec2(0.0, 1.0),
+        mm: mm_of(doc, radius),
+        set: set_arc_radius,
+    }
+}
+
+/// Sets an arc's radius, keeping its centre, plane and sweep. False for an object that is not an
+/// arc, or a radius that is not positive.
+pub(crate) fn set_arc_radius(doc: &mut Document, id: u64, mm: f64, _near: usize) -> bool {
+    if !mm.is_finite() || mm <= 0.0 {
+        return false;
+    }
+    let Some((centre, _, x, y, sweep)) = plain_arc(doc, id) else {
+        return false;
+    };
+    let radius = mm * model_per_mm(doc);
+    doc.replace_shape(
+        id,
+        Shape::Curve(curva_kernel::Curve::Arc {
+            centre,
+            radius,
+            x,
+            y,
+            sweep,
+        }),
+    );
+    true
+}
+
+/// The points and closedness of a plain polyline (a rectangle is handled before it).
+fn plain_polyline(doc: &Document, id: u64) -> Option<(Vec<Point>, bool)> {
+    match &doc.state().object(id)?.shape {
+        Shape::Curve(curva_kernel::Curve::Polyline { points, closed }) if points.len() >= 2 => {
+            Some((points.clone(), *closed))
+        }
+        _ => None,
+    }
+}
+
+/// How many segments of a polyline get a size row: the first eight.
+const MAX_SEGMENTS: usize = 8;
+const SEGMENT_NAMES: [&str; MAX_SEGMENTS] = [
+    "Segment 1",
+    "Segment 2",
+    "Segment 3",
+    "Segment 4",
+    "Segment 5",
+    "Segment 6",
+    "Segment 7",
+    "Segment 8",
+];
+/// The setter of each segment row, by its index in the polyline.
+const SEGMENT_SETTERS: [SizeSetter; MAX_SEGMENTS] = [
+    set_segment::<0>,
+    set_segment::<1>,
+    set_segment::<2>,
+    set_segment::<3>,
+    set_segment::<4>,
+    set_segment::<5>,
+    set_segment::<6>,
+    set_segment::<7>,
+];
+
+/// A polyline's segments, each a size row, the first [`MAX_SEGMENTS`] of them.
+fn polyline_segments(doc: &Document, points: &[Point], closed: bool) -> Vec<SizeLine> {
+    let n = points.len();
+    let count = if closed { n } else { n - 1 };
+    (0..count.min(MAX_SEGMENTS))
+        .map(|i| {
+            let (from, to) = (points[i], points[(i + 1) % n]);
+            let length = (0..3)
+                .map(|k| (to[k] - from[k]).powi(2))
+                .sum::<f64>()
+                .sqrt();
+            SizeLine {
+                name: SEGMENT_NAMES[i],
+                from,
+                to,
+                prefer: egui::vec2(0.0, 1.0),
+                mm: mm_of(doc, length),
+                set: SEGMENT_SETTERS[i],
+            }
+        })
+        .collect()
+}
+
+/// Sets segment `I` of a polyline to a typed length. The point nearer the click moves along the
+/// segment; the other point and the rest of the polyline stay. False when there is no such
+/// segment, or a length that is not positive.
+fn set_segment<const I: usize>(doc: &mut Document, id: u64, mm: f64, near: usize) -> bool {
+    if !mm.is_finite() || mm <= 0.0 {
+        return false;
+    }
+    let Some((mut points, closed)) = plain_polyline(doc, id) else {
+        return false;
+    };
+    let n = points.len();
+    if I >= n || (!closed && I + 1 >= n) {
+        return false;
+    }
+    let next = (I + 1) % n;
+    let (moving, fixed) = if near == 0 { (I, next) } else { (next, I) };
+    let delta: [f64; 3] = std::array::from_fn(|k| points[moving][k] - points[fixed][k]);
+    let len = delta.iter().map(|d| d * d).sum::<f64>().sqrt();
+    if len <= f64::EPSILON {
+        return false;
+    }
+    let scale = mm * model_per_mm(doc) / len;
+    points[moving] = std::array::from_fn(|k| points[fixed][k] + delta[k] * scale);
+    match curva_kernel::Curve::polyline(points, closed) {
         Ok(curve) => {
             doc.replace_shape(id, Shape::Curve(curve));
             true
@@ -607,6 +754,46 @@ mod tests {
         let near_to = |p: Point, q: Point| (0..3).all(|k| (p[k] - q[k]).abs() < 1e-6);
         assert!(near_to(after[0].to, [4000.0, 0.0, 0.0]));
         assert!(near_to(after[1].to, [4000.0, 2000.0, 0.0]));
+    }
+
+    #[test]
+    fn an_arc_has_a_radius_and_a_typed_radius_keeps_its_centre_and_sweep() {
+        let mut doc = Document::default();
+        let arc = curva_kernel::Curve::Arc {
+            centre: [0.0; 3],
+            radius: 1500.0,
+            x: [1.0, 0.0, 0.0],
+            y: [0.0, 1.0, 0.0],
+            sweep: std::f64::consts::FRAC_PI_2,
+        };
+        let id = doc.add(arc);
+        let lines = size_lines(&doc, id);
+        assert_eq!(lines[0].name, "Radius");
+        assert!((lines[0].mm - 1500.0).abs() < 1e-6, "{}", lines[0].mm);
+        assert!((lines[0].set)(&mut doc, id, 2000.0, 1));
+        let after = size_lines(&doc, id);
+        assert!((after[0].mm - 2000.0).abs() < 1e-6, "{}", after[0].mm);
+    }
+
+    #[test]
+    fn a_polyline_segment_typed_moves_its_near_point_and_keeps_the_others() {
+        let mut doc = Document::default();
+        let id = doc.add(
+            curva_kernel::Curve::polyline(
+                vec![[0.0; 3], [1000.0, 0.0, 0.0], [1000.0, 2000.0, 0.0]],
+                false,
+            )
+            .unwrap(),
+        );
+        let lines = size_lines(&doc, id);
+        assert_eq!(lines.len(), 2);
+        assert!((lines[0].mm - 1000.0).abs() < 1e-6);
+        // The point nearer the click on segment 1 is its end, at (1000, 0).
+        assert!((lines[0].set)(&mut doc, id, 2000.0, 1));
+        let after = size_lines(&doc, id);
+        assert!((after[0].mm - 2000.0).abs() < 1e-6, "{}", after[0].mm);
+        assert_eq!(after[0].from, [0.0; 3]);
+        assert_eq!(after[1].to, [1000.0, 2000.0, 0.0]);
     }
 
     #[test]
