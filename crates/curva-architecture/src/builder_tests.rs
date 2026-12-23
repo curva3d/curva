@@ -1225,3 +1225,26 @@ fn each_offered_kind_cuts_its_hole_and_gives_plan_lines_and_solids() {
         );
     }
 }
+
+/// Each bundled door kind draws its swing in plan, from the swing symbols its object carries. A
+/// sliding door's object carries them too; its track and leaf are plan parts beside them.
+#[test]
+fn each_bundled_door_kind_draws_its_swing_in_plan() {
+    for kind in ["door-double-swing", "door-sliding", "door-folding"] {
+        let (mut doc, wall, _) = house(
+            Unit::Millimetres,
+            WallSettings::default(),
+            ALONG_X.to_vec(),
+            &[],
+        );
+        let door = doc.add_opo(OpoObject::new(kind).hosted(Host::new(wall, 2500.0)));
+        doc.refresh_history();
+        let plan = plan_of(&doc, door);
+        assert!(
+            plan.curves
+                .iter()
+                .any(|c| c.role == curva_document::plan::PlanRole::Swing),
+            "{kind} draws no swing in plan"
+        );
+    }
+}
