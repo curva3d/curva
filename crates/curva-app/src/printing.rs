@@ -98,5 +98,51 @@ fn send_to_printer(shown: &str) -> Result<(), String> {
         command.arg(shown);
         command
     };
-    command.spawn().map(|_| ()).map_err(|e| e.to_string())
+    let output = command.output().map_err(|e| e.to_string())?;
+    queued(
+        output.status.success(),
+        &output.stderr,
+        output.status.code(),
+    )
+}
+
+/// Whether the system took the PDF for printing: its print command succeeded. Otherwise the error it wrote, or its exit
+/// code when it wrote none.
+fn queued(succeeded: bool, stderr: &[u8], code: Option<i32>) -> Result<(), String> {
+    if succeeded {
+        return Ok(());
+    }
+    let text = String::from_utf8_lossy(stderr).trim().to_owned();
+    Err(if text.is_empty() {
+        let code = code.map_or_else(|| "none".to_owned(), |code| code.to_string());
+        format!("the print command stopped with code {code}")
+    } else {
+        text
+    })
+}
+
+#[cfg(test)]
+mod queued_tests {
+    use super::queued;
+
+    #[test]
+    fn a_print_command_that_succeeds_has_queued_the_pdf() {
+        assert_eq!(queued(true, b"", Some(0)), Ok(()));
+    }
+
+    #[test]
+    fn a_failure_reports_what_the_command_wrote() {
+        assert_eq!(
+            queued(false, b"  No printer  \r\n", Some(1)),
+            Err("No printer".to_owned())
+        );
+    }
+
+    #[test]
+    fn a_silent_failure_reports_its_exit_code() {
+        assert_eq!(
+            queued(false, b"", Some(3)),
+            Err("the print command stopped with code 3".to_owned())
+        );
+    }
 }

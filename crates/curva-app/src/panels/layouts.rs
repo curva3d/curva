@@ -406,19 +406,39 @@ impl Curva {
         });
     }
 
+    /// Puts a note on the command line for something a row could not do.
+    fn say_note(&mut self, key: &'static str, args: Vec<String>) {
+        let line = self.text.render(&Message::with(key, args));
+        self.processor.note(line);
+    }
+
     /// Gives the row being renamed what was typed.
     fn renamed_row(&mut self) {
         let Some(done) = self.frames.layouts_ui.renaming.take() else {
             return;
         };
         match done.row {
-            Row::Layout(id) => self.undoable(|doc| {
-                doc.rename_layout(id, done.name);
-                doc.set_layout_text(id, NUMBER, done.number.trim());
-            }),
+            Row::Layout(id) => {
+                let number = done.number.trim().to_owned();
+                let mut renamed = false;
+                self.undoable(|doc| {
+                    renamed = doc.rename_layout(id, done.name);
+                    if renamed {
+                        doc.set_layout_text(id, NUMBER, &number);
+                    }
+                });
+                if !renamed {
+                    self.say_note("error.layout_name", Vec::new());
+                } else if self.doc.number_taken(id) {
+                    self.say_note("error.layout_number_taken", vec![number]);
+                }
+            }
             Row::Folder(old) => {
                 let mut renamed = false;
                 self.undoable(|doc| renamed = doc.rename_layout_folder(&old, &done.name));
+                if !renamed && done.name.trim() != old {
+                    self.say_note("error.layout_folder_name", Vec::new());
+                }
                 if renamed {
                     let name = done.name.trim().to_owned();
                     if self.frames.layouts_ui.shut.remove(&old) {

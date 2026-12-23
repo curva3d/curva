@@ -364,10 +364,31 @@ impl Document {
     }
 
     /// Renames a layout.
-    pub fn rename_layout(&mut self, id: u64, name: String) {
-        if let Some(layout) = self.state.layouts.iter_mut().find(|l| l.id == id) {
-            layout.name = name;
+    pub fn rename_layout(&mut self, id: u64, name: String) -> bool {
+        let name = name.trim();
+        match self.state.layouts.iter_mut().find(|l| l.id == id) {
+            Some(layout) if !name.is_empty() => {
+                layout.name = name.to_owned();
+                true
+            }
+            _ => false,
         }
+    }
+
+    /// Whether another layout has the sheet number that `layout` has. An empty number is taken by none.
+    #[must_use]
+    pub fn number_taken(&self, layout: u64) -> bool {
+        let Some(number) = self
+            .layout(layout)
+            .and_then(|l| l.number())
+            .map(str::trim)
+            .filter(|n| !n.is_empty())
+        else {
+            return false;
+        };
+        self.layouts()
+            .iter()
+            .any(|other| other.id != layout && other.number().map(str::trim) == Some(number))
     }
 
     /// Changes a layout's sheet.
@@ -484,6 +505,56 @@ mod tests {
         assert_eq!(scale_text(0.02), "1:50");
         assert_eq!(scale_text(2.0), "2:1");
         assert_eq!(scale_text(1.0 / 240.0), "1:240");
+    }
+
+    #[test]
+    fn a_layout_cannot_be_renamed_to_nothing() {
+        let mut doc = Document::default();
+        let sheet = doc.add_layout("Sheet".to_owned(), paper_size("A3").unwrap(), true);
+        assert!(!doc.rename_layout(sheet, "   ".to_owned()));
+        assert_eq!(doc.layout(sheet).unwrap().name, "Sheet");
+        assert!(doc.rename_layout(sheet, "  Plan  ".to_owned()));
+        assert_eq!(doc.layout(sheet).unwrap().name, "Plan");
+    }
+
+    #[test]
+    fn a_number_another_sheet_has_is_taken() {
+        let mut doc = Document::default();
+        let a = doc.add_layout("A".to_owned(), paper_size("A3").unwrap(), true);
+        let b = doc.add_layout("B".to_owned(), paper_size("A3").unwrap(), true);
+        doc.set_layout_text(a, "Number", "A-01");
+        doc.set_layout_text(b, "Number", "A-01");
+        assert!(doc.number_taken(a));
+        assert!(doc.number_taken(b));
+        doc.set_layout_text(b, "Number", "A-02");
+        assert!(!doc.number_taken(a));
+        assert!(!doc.number_taken(b));
+    }
+
+    #[test]
+    fn deleting_a_sheet_takes_the_objects_on_it_and_no_others() {
+        let mut doc = Document::default();
+        let sheet = doc.add_layout("Sheet".to_owned(), paper_size("A3").unwrap(), true);
+        let square = || {
+            Curve::polyline(
+                vec![
+                    [0.0, 0.0, 0.0],
+                    [10.0, 0.0, 0.0],
+                    [10.0, 10.0, 0.0],
+                    [0.0, 10.0, 0.0],
+                ],
+                true,
+            )
+            .unwrap()
+        };
+        doc.set_space(Some(sheet));
+        let on_sheet = doc.add(square());
+        doc.set_space(None);
+        let in_model = doc.add(square());
+        doc.delete_layout(sheet);
+        assert!(doc.layout(sheet).is_none());
+        assert!(doc.state().object(on_sheet).is_none());
+        assert!(doc.state().object(in_model).is_some());
     }
 
     #[test]
