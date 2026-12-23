@@ -6,8 +6,8 @@
 
 use crate::*;
 use curva_document::Shape;
-use curva_document::own_fields::{FieldDef, GENERAL, Kind, key, value_text};
-use curva_document::units::{format_length, parse_length};
+use curva_document::own_fields::{FieldDef, GENERAL, Kind, key, style_of, value_text};
+use curva_document::units::{format_area, format_length, parse_area, parse_length};
 use serde_json::{Map, Value};
 
 /// What one selected object holds for the fields: its own values and its style's.
@@ -42,16 +42,7 @@ impl Curva {
             else {
                 return;
             };
-            let style = opo
-                .style
-                .as_ref()
-                .and_then(|r| {
-                    self.doc
-                        .state()
-                        .object_styles
-                        .iter()
-                        .find(|s| s.name == r.name)
-                })
+            let style = style_of(&self.doc.state().object_styles, opo)
                 .map(|s| s.values.clone())
                 .unwrap_or_default();
             held.push(Held {
@@ -170,7 +161,24 @@ impl Curva {
                 }
                 None
             }
-            Kind::Text | Kind::Number | Kind::Area => {
+            Kind::Area => {
+                let unit = self.doc.state().unit;
+                let shown = shared
+                    .as_deref()
+                    .and_then(|t| t.parse::<f64>().ok())
+                    .map(|v| format_area(v, unit))
+                    .unwrap_or_default();
+                let mut text = if mixed { String::new() } else { shown.clone() };
+                let response = ui.add(egui::TextEdit::singleline(&mut text).hint_text(mixed_word));
+                if response.lost_focus() && text != shown {
+                    if text.trim().is_empty() {
+                        return Some(None);
+                    }
+                    return parse_area(&text, unit).map(|v| Some(v.to_string()));
+                }
+                None
+            }
+            Kind::Text | Kind::Number => {
                 let before = if mixed {
                     String::new()
                 } else {

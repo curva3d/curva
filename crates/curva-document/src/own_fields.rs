@@ -37,6 +37,32 @@ pub fn without_fields(values: &Map<String, Value>) -> Map<String, Value> {
         .collect()
 }
 
+/// The kind of style an OPO object takes its section from, by its OPO type; `None` for a type
+/// with no style list. Each kind has its own list, so a wall and a column can share a name.
+#[must_use]
+pub fn style_kind_of(opo_type: &str) -> Option<&'static str> {
+    match opo_type {
+        "IfcColumn" => Some("column"),
+        "IfcBeam" => Some("beam"),
+        "IfcRoof" => Some("roof"),
+        "IfcWall" => Some("wall"),
+        "IfcSlab" => Some("slab"),
+        _ => None,
+    }
+}
+
+/// The style an OPO object takes, from its own list: the style named by its style reference, of
+/// the kind its type takes.
+#[must_use]
+pub fn style_of<'a>(
+    styles: &'a [crate::ObjectStyle],
+    opo: &crate::opo::OpoObject,
+) -> Option<&'a crate::ObjectStyle> {
+    let name = opo.style.as_ref()?.name.as_str();
+    let kind = style_kind_of(&opo.opo_type)?;
+    styles.iter().find(|s| s.kind == kind && s.name == name)
+}
+
 /// The categories a field is shown under when it names none.
 pub const GENERAL: &str = "General";
 
@@ -339,10 +365,7 @@ impl Document {
                 Shape::Opo(x) => Some(x),
                 _ => None,
             })?;
-        let style = opo
-            .style
-            .as_ref()
-            .and_then(|r| self.state().object_styles.iter().find(|s| s.name == r.name));
+        let style = style_of(&self.state().object_styles, opo);
         shown(
             &def,
             opo.values.get(&k),
@@ -632,5 +655,80 @@ mod change_tests {
         doc.set_object_fields(&[id], "Finish", Some("Oak")).unwrap();
         assert_eq!(doc.own_field_text(id, "Finish").as_deref(), Some("Oak"));
         assert_eq!(doc.own_field_text(id, "Missing"), None);
+    }
+}
+
+#[cfg(test)]
+mod kind_and_unit_tests {
+    use super::*;
+    use crate::object_styles::ObjectStyle;
+    use crate::opo::{OpoObject, StyleRef};
+    use crate::units::{Unit, format_area, parse_area};
+    use std::collections::BTreeMap;
+
+    fn style(kind: &str, name: &str, value: &str, field: u64) -> ObjectStyle {
+        let mut values = BTreeMap::new();
+        values.insert(key(field), Value::String(value.into()));
+        ObjectStyle {
+            kind: kind.into(),
+            name: name.into(),
+            sizes: Vec::new(),
+            layers: Vec::new(),
+            next_layer_id: 0,
+            values,
+            extra: BTreeMap::new(),
+        }
+    }
+
+    #[test]
+    fn a_wall_and_a_column_with_the_same_style_name_keep_their_own_values() {
+        let mut doc = Document::default();
+        let fid = doc
+            .add_own_field(FieldDef {
+                id: 0,
+                name: "Finish".into(),
+                category: String::new(),
+                kind: Kind::Text,
+                objects: Vec::new(),
+                default: None,
+            })
+            .unwrap();
+        doc.add_object_style(style("wall", "Std", "Brick", fid));
+        doc.add_object_style(style("column", "Std", "Steel", fid));
+        let mut wall = OpoObject::new("IfcWall");
+        wall.style = Some(StyleRef {
+            name: "Std".into(),
+            size: None,
+        });
+        let mut column = OpoObject::new("IfcColumn");
+        column.style = Some(StyleRef {
+            name: "Std".into(),
+            size: None,
+        });
+        let wall = doc.add_opo(wall);
+        let column = doc.add_opo(column);
+        assert_eq!(doc.own_field_text(wall, "Finish").as_deref(), Some("Brick"));
+        assert_eq!(
+            doc.own_field_text(column, "Finish").as_deref(),
+            Some("Steel")
+        );
+    }
+
+    #[test]
+    fn style_kinds_follow_the_opo_type() {
+        assert_eq!(style_kind_of("IfcColumn"), Some("column"));
+        assert_eq!(style_kind_of("IfcBeam"), Some("beam"));
+        assert_eq!(style_kind_of("IfcDoor"), None);
+    }
+
+    #[test]
+    fn an_area_reads_back_in_the_document_unit_it_was_shown_in() {
+        for unit in [Unit::Millimetres, Unit::Metres] {
+            let text = format_area(12.5, unit);
+            assert_eq!(parse_area(&text, unit), Some(12.5), "{text}");
+        }
+        assert_eq!(parse_area("12.5", Unit::Metres), Some(12.5));
+        assert_eq!(parse_area("12.5 m²", Unit::Metres), Some(12.5));
+        assert_eq!(parse_area("many m2", Unit::Metres), None);
     }
 }

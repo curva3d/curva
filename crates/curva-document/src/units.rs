@@ -53,6 +53,17 @@ pub fn format_area(value: f64, unit: Unit) -> String {
     format!("{value:.3} {}²", unit.symbol())
 }
 
+/// A typed area in `unit` squared, as [`format_area`] writes it: a plain number, or the number
+/// with the unit and a squared sign (`12.5 m²`, `12.5m2`). The number is taken as it is, in the
+/// unit squared; it is not converted from another unit.
+#[must_use]
+pub fn parse_area(text: &str, unit: Unit) -> Option<f64> {
+    let lower = text.trim().to_lowercase().replace('²', "2");
+    let suffix = format!("{}2", unit.symbol().to_lowercase());
+    let number = lower.strip_suffix(&suffix).unwrap_or(&lower).trim();
+    number.parse::<f64>().ok().filter(|v| v.is_finite())
+}
+
 /// A volume in `unit` cubed.
 #[must_use]
 pub fn format_volume(value: f64, unit: Unit) -> String {
