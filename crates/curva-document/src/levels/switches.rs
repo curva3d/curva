@@ -49,17 +49,12 @@ impl Document {
         self.state.levels.moves_with_level(id)
     }
 
-    /// Turns a level's switch, which decides whether its objects move with its elevation, as one undo
-    /// step. False when there is no such level.
+    /// Turns a level's switch, which decides whether its objects move with its elevation, as a change the caller records as one undo step. False when there is no such level.
     pub fn set_level_linked(&mut self, id: u64, linked: bool) -> bool {
         if self.state.levels.get(id).is_none() {
             return false;
         }
-        let before = self.state.clone();
         self.state.levels.set_linked(id, linked);
-        if self.state != before {
-            self.record_change(before);
-        }
         true
     }
 
@@ -71,12 +66,8 @@ impl Document {
             .copied()
             .filter(|&id| self.is_on_a_level(id))
             .collect();
-        let before = self.state.clone();
         for &id in &placed {
             self.state.levels.set_moves_with_level(id, moves);
-        }
-        if self.state != before {
-            self.record_change(before);
         }
         placed.len()
     }
