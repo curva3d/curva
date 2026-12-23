@@ -13,6 +13,13 @@ pub(super) fn architecture(pen: &Pen<'_>, key: &str) -> bool {
         "wallfromcurves" => wall_from_curves(pen),
         "wallsetpath" => wall_set_path(pen),
         "levels" => levels(pen),
+        "roof" => roof(pen),
+        "roofopening" => roof(pen),
+        "roofchangeslopeangle" => roof(pen),
+        "roofedge" => roof(pen),
+        "roofexplode" => roof(pen),
+        "roofsubtract" => roof(pen),
+        "roofadd" => roof(pen),
         "column" => column(pen),
         "beam" => beam(pen),
         _ => return false,
@@ -131,4 +138,11 @@ fn beam(pen: &Pen<'_>) {
         &[(4.0, 16.0), (18.0, 16.0), (18.0, 18.0), (4.0, 18.0)],
         true,
     );
+}
+
+/// A gable roof seen from the side: a shallow triangle on its eaves, its ridge marked.
+fn roof(pen: &Pen<'_>) {
+    pen.path(&[(2.0, 18.0), (11.0, 4.0), (20.0, 18.0)], false);
+    pen.line((2.0, 18.0), (20.0, 18.0));
+    pen.dot(11.0, 4.0);
 }

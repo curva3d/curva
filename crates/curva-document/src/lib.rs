@@ -232,6 +232,11 @@ impl Document {
             .insert(key.to_owned(), value.to_owned());
     }
 
+    /// Forgets a name kept for later runs of a command, so its default applies again.
+    pub fn forget_text(&mut self, key: &str) {
+        self.remembered_text.remove(key);
+    }
+
     /// The origin and the X and Y directions that typed coordinates are measured on.
     #[must_use]
     pub fn work_frame(&self) -> (Point, [Point; 2]) {

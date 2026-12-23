@@ -575,6 +575,19 @@ mod tests {
         "Door",
         // Needs three corners before there is a slab, tested in its own file.
         "Slab",
+        // Needs four corners of a rectangle before there is a roof, tested in its own file.
+        "Roof",
+        // Needs a roof to pick, tested in its own file.
+        "RoofOpening",
+        // Needs a roof to pick, tested in its own file.
+        "RoofChangeSlopeAngle",
+        // Needs a roof to pick, tested in its own file.
+        "RoofEdge",
+        // Needs a roof to pick, tested in its own file.
+        "RoofExplode",
+        // Needs a roof and solids to pick, tested in its own file.
+        "RoofSubtract",
+        "RoofAdd",
         // Needs a wall to place the window in.
         "Window",
         "SelChain",
@@ -839,6 +852,118 @@ mod tests {
                 );
             }
         }
+    }
+
+    /// Every option a command declares is offered at some step of it, so it can be set while
+    /// drawing. The steps are reached by typing points and Enter, on a model without levels and on
+    /// one with two levels (for the options that show only with levels). A pair in `NOT_OFFERED`
+    /// is an option that is set another way by design. All the misses are reported at once.
+    #[test]
+    fn every_option_a_command_declares_is_offered_at_some_step() {
+        // WallFromCurves declares these but never offers them. Being fixed on the walls thread, so
+        // they are exempt here until it lands; remove these lines when it does.
+        const NOT_OFFERED: &[(&str, &str)] = &[
+            ("WallFromCurves", "Height"),
+            ("WallFromCurves", "Alignment"),
+            ("WallFromCurves", "Flip"),
+            ("WallFromCurves", "Type"),
+            ("WallFromCurves", "DeleteInput"),
+            ("WallFromCurves", "Offset"),
+            ("WallFromCurves", "BaseOffset"),
+            ("WallFromCurves", "ToLevelAbove"),
+        ];
+        // Points, Enter, then points again: enough to reach the later steps of most commands.
+        const INPUTS: [&str; 8] = [
+            "0,0",
+            "6000,0",
+            "6000,4000",
+            "0,4000",
+            "3000,2000",
+            "",
+            "0,0",
+            "6000,0",
+        ];
+        let plain = || {
+            let mut doc = curva_document::Document::default();
+            let id = doc.add(curva_kernel::Curve::line([0.0; 3], [4.0, 0.0, 0.0]).unwrap());
+            doc.select(&[id]);
+            doc
+        };
+        let levelled = || {
+            let mut doc = plain();
+            doc.add_level("Ground floor", 0.0);
+            doc.add_level("First floor", 3000.0);
+            doc
+        };
+        // A closed rectangle selected, on a model with levels, for the commands that take a closed
+        // curve (WallFromCurves).
+        let closed = || {
+            let mut doc = curva_document::Document::default();
+            let outline = vec![
+                [0.0, 0.0, 0.0],
+                [6000.0, 0.0, 0.0],
+                [6000.0, 4000.0, 0.0],
+                [0.0, 4000.0, 0.0],
+            ];
+            let id = doc.add(curva_kernel::Curve::polyline(outline, true).unwrap());
+            doc.select(&[id]);
+            doc.add_level("Ground floor", 0.0);
+            doc.add_level("First floor", 3000.0);
+            doc
+        };
+        // The options offered at each step of `name`, as its inputs are typed into `doc`.
+        let offered_at_steps = |name: &str, doc: &mut curva_document::Document| {
+            let mut processor = crate::Processor::default();
+            processor.submit(doc, name);
+            let mut seen: Vec<&'static str> = Vec::new();
+            for input in INPUTS {
+                seen.extend(processor.options().iter().map(|(option, _)| *option));
+                if !processor.is_running() {
+                    break;
+                }
+                processor.submit(doc, input);
+            }
+            seen.extend(processor.options().iter().map(|(option, _)| *option));
+            seen
+        };
+        // The architecture commands, as their recipes are registered in `architecture`.
+        const ARCHITECTURE: &[&str] = &[
+            "Wall",
+            "WallRectangle",
+            "WallSetPath",
+            "WallFromCurves",
+            "Door",
+            "Slab",
+            "Roof",
+            "RoofOpening",
+            "RoofChangeSlopeAngle",
+            "RoofEdge",
+            "RoofExplode",
+            "RoofSubtract",
+            "RoofAdd",
+            "Window",
+            "Column",
+            "Beam",
+        ];
+        let mut missed = Vec::new();
+        for def in COMMANDS
+            .iter()
+            .filter(|def| def.recipe && ARCHITECTURE.contains(&def.name))
+        {
+            let mut offered = offered_at_steps(def.name, &mut plain());
+            offered.extend(offered_at_steps(def.name, &mut levelled()));
+            offered.extend(offered_at_steps(def.name, &mut closed()));
+            for option in def.options {
+                let exempt = NOT_OFFERED.contains(&(def.name, option.name));
+                if !exempt && !offered.contains(&option.name) {
+                    missed.push(format!("{} {}", def.name, option.name));
+                }
+            }
+        }
+        assert!(
+            missed.is_empty(),
+            "declared but not offered at any step: {missed:?}"
+        );
     }
 
     /// The commands that move, copy or reshape objects already in the model, with the steps that

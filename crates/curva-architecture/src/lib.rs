@@ -17,6 +17,8 @@ mod ifc_storeys;
 mod joins;
 pub mod levels;
 pub mod members;
+pub mod roof_overhang;
+pub mod roofs;
 pub mod settings;
 pub mod slab_layers;
 pub mod slabs;

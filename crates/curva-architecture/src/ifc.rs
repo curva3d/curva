@@ -414,6 +414,10 @@ fn wall_type_name(values: &Map<String, Value>, own: &mut Vec<Value>) -> String {
     let Some(layers) = values.get("layers") else {
         return walls::WALL_TYPE_NAME.into();
     };
+    // The build-up every wall starts with is the default wall type's, whatever the library holds.
+    if *layers == crate::wall_types::default_build_up() {
+        return walls::WALL_TYPE_NAME.into();
+    }
     let library = crate::wall_types::wall_types()
         .into_iter()
         .skip(1)

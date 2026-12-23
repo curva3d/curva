@@ -37,6 +37,7 @@ fn context<'a>(doc: &'a Document, values: &'a [Value]) -> Context<'a> {
         answered: values.len(),
         cursor: None,
         set_aside: &[],
+        answered_by_selection: false,
         flipped: &[],
         default_number: Starts::default_number,
     }
