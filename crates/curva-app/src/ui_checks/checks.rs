@@ -60,6 +60,7 @@ pub(crate) fn steps(options: &Options) -> Result<Vec<Step>, String> {
         "layout-names" => layout_names::layout_names(),
         "typing" => typing(),
         "top-row" => top_row(),
+        "specialization" => specialization(),
         "command-bar" => command_bar_check(),
         "descriptions" => descriptions_check(),
         "typeahead" => typeahead(),
@@ -96,7 +97,7 @@ pub(crate) fn steps(options: &Options) -> Result<Vec<Step>, String> {
         "box-keyboard" => box_keyboard(),
         other => {
             return Err(format!(
-                "no check called {other:?}; the checks are layouts, typing, options, escape, previews, snapping, clipboard, architecture, dimensions, panels, top-row, command-bar, descriptions, print, plan-hatch, plan-print, plan-view and gumball"
+                "no check called {other:?}; the checks are layouts, typing, options, escape, previews, snapping, clipboard, architecture, dimensions, panels, top-row, specialization, command-bar, descriptions, print, plan-hatch, plan-print, plan-view and gumball"
             ));
         }
     })
