@@ -250,4 +250,33 @@ mod tests {
             "the preview changed the model"
         );
     }
+
+    #[test]
+    fn a_chosen_window_style_gives_the_window_its_size_and_links_it() {
+        let mut doc = with_wall();
+        let size = curva_document::ObjectSize {
+            name: "Casement".into(),
+            width: 1200.0,
+            height: 1350.0,
+            values: std::collections::BTreeMap::new(),
+        };
+        let style = curva_document::ObjectStyle {
+            kind: "window".into(),
+            name: "Frame".into(),
+            sizes: vec![size],
+            layers: Vec::new(),
+            next_layer_id: 0,
+            values: std::collections::BTreeMap::new(),
+            extra: std::collections::BTreeMap::new(),
+        };
+        assert!(doc.add_object_style(style));
+        run(&mut doc, &["window", "style", "Frame", "2000,1000"]);
+        let window = last(&doc);
+        assert_eq!(
+            window.style.as_ref().map(|s| s.name.as_str()),
+            Some("Frame")
+        );
+        assert_eq!(window.values["width"].as_f64(), Some(1.2));
+        assert_eq!(window.values["height"].as_f64(), Some(1.35));
+    }
 }

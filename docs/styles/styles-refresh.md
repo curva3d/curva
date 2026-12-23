@@ -51,3 +51,7 @@ The wall command's Style option chooses one of the model's wall styles and gives
 ## Own values (check/styles-own-fields)
 
 A value is the object's own only when someone typed it: the Properties panel marks what it stores, and a style change leaves an own value alone whatever it equals. A value a style gave stays with the style, so a style change moves it. Giving a value back (`give_back`) makes it follow the style again. Objects from a file saved before this was kept count every value as their own, so opening them changes nothing; a style change then reaches only the values they take from a style again. The known limit above is resolved by this.
+
+## Typed numbers equal to the type's default
+
+A door or window width typed equal to the type's default (900 mm for a door) is not stored, because the command keeps only numbers that differ from the type's. So under a style the style's width applies, though the person typed a number. The framework keeps no record of which number options were typed in a run (only name options are remembered), so the fix needs a framework change in the command context. Not done.
