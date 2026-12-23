@@ -196,7 +196,7 @@ impl Document {
 
     /// Copies layer, print width, linetype and name from one object to others.
     pub fn match_properties(&mut self, from: u64, to: &[u64]) -> usize {
-        let Some(source) = self.state.objects.iter().find(|o| o.id == from).cloned() else {
+        let Some(source) = self.state.object(from).cloned() else {
             return 0;
         };
         let mut count = 0;

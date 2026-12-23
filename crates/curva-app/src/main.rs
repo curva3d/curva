@@ -426,6 +426,14 @@ fn starting_panes(doc: &mut Document, benchmark: Option<BenchmarkScene>) -> [Pan
     panes
 }
 
+/// Whether a command-line argument is a file that Curva opens on its own (its format has an
+/// opener), so that a double-click on it starts Curva with the model.
+fn opens_at_start(argument: &str) -> bool {
+    curva_formats::all()
+        .of(std::path::Path::new(argument))
+        .is_some_and(|format| format.open.is_some())
+}
+
 /// Curva's icon, for the window's title bar and the task bar.
 const ICON_PNG: &[u8] = include_bytes!("../../../packaging/icons/curva-256.png");
 
@@ -617,10 +625,11 @@ fn run() -> Result<(), String> {
     // The engine's one-off set-up, done now on a thread of its own rather than during the first
     // command (#835: it froze the first Box preview for seconds on a busy machine).
     drop(curva_kernel::warm_up());
-    // A model given on the command line opens, as after an update.
+    // A model given on the command line opens, as after an update: the first argument that a
+    // format Curva opens reads (`.curva`, Rhino, DWG, DXF, SketchUp, STEP, ...).
     let file = arguments
         .iter()
-        .find(|argument| argument.to_lowercase().ends_with(".curva"))
+        .find(|argument| opens_at_start(argument))
         .map(std::path::PathBuf::from);
     let benchmark = arguments::benchmark_from_arguments(&arguments);
     // `--open <file>` with `--orbit-benchmark`: orbit a model from a file (`.3dm`, `.dwg`, `.dxf`
