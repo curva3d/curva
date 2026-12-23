@@ -1598,3 +1598,11 @@ fn sample_outlines_are_kept_for_objects_that_did_not_change() {
     assert_eq!(SAMPLES.with(|known| known.borrow().len()), sampled);
     assert_eq!(first, second);
 }
+
+#[test]
+fn a_window_the_cut_misses_has_no_cut_lines() {
+    // A window with its sill at 2000 and 600 high (its head at 2600): a cut at 1200 is below it,
+    // so it has no cut lines; a cut at 2300 passes through it, so it keeps them.
+    assert!(parts::misses_cut(1200.0, 2000.0, 2600.0));
+    assert!(!parts::misses_cut(2300.0, 2000.0, 2600.0));
+}

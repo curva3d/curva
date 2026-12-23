@@ -2,6 +2,7 @@
 //! from them.
 
 use super::*;
+use curva_document::plan::PlanRole;
 
 /// The medium-detail plan of an object's built copy, placed by the instance that draws it; `None`
 /// for an object with no plan at that level.
@@ -47,11 +48,13 @@ pub(super) fn parts_of(
     object: &Object,
     shown: Option<u64>,
     cached: bool,
+    cut: Option<f64>,
 ) -> Option<Parts> {
     let plan = of(state, object)?;
     let instance = object.shape.as_instance()?;
     let object_level = level_of(object);
     let set = shown_on_plan(plan, object_level, shown, &state.levels);
+    let window_cut_out = window_out_of_cut(state, object, cut);
     let hatches = hatches_on(plan, object_level, shown)?;
     let place =
         |curve: &Curve| match shape_placed(&Shape::Curve(curve.clone()), &instance.placement) {
@@ -78,6 +81,7 @@ pub(super) fn parts_of(
     for curve in set
         .curves
         .iter()
+        .filter(|line| !(window_cut_out && line.role == PlanRole::Cut))
         .filter(|line| line.level == Level::Medium)
         .map(|line| &line.curve)
         .filter_map(place)
@@ -164,6 +168,30 @@ fn sampled_loops(id: u64, regions: &[PlanHatch], cached: bool) -> Samples {
 /// object's sampled outline points and says whether its regions take part in that comparison, so
 /// the caller can leave out what the sheet does not show. Every object still gets its own output.
 #[must_use]
+/// Whether a plan cut at `cut` misses a window that runs from `sill` up to `head` (model units): a
+/// window wholly above the cut or wholly below it has no cut lines.
+#[must_use]
+pub(super) fn misses_cut(cut: f64, sill: f64, head: f64) -> bool {
+    cut < sill || cut > head
+}
+
+/// Whether an object is a window whose cut lines the plan's cut misses. Only windows carry a
+/// `sill_height`, so the other objects keep their lines.
+fn window_out_of_cut(state: &State, object: &Object, cut: Option<f64>) -> bool {
+    let (Some(cut), Shape::Opo(opo)) = (cut, &object.shape) else {
+        return false;
+    };
+    let Some(height) = opo.values.get("height").and_then(|value| value.as_f64()) else {
+        return false;
+    };
+    if !opo.values.contains_key("sill_height") {
+        return false;
+    }
+    let sill = opo.placement[3][2];
+    let head = sill + height * 1000.0 / state.unit.millimetres();
+    misses_cut(cut, sill, head)
+}
+
 pub fn placed_sheet(
     state: &State,
     shown: Option<u64>,
@@ -172,7 +200,7 @@ pub fn placed_sheet(
 ) -> Vec<Option<Placed>> {
     let parts: Vec<Option<Parts>> = objects
         .iter()
-        .map(|object| parts_of(state, object, shown, false))
+        .map(|object| parts_of(state, object, shown, false, None))
         .collect();
     placed_from_parts(parts, compare)
 }
