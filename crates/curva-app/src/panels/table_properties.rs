@@ -1,25 +1,65 @@
-//! The Properties of a schedule table: what it lists, the level it lists, how its rows are grouped
-//! and sorted, and which columns it shows in what order. Each change is one undo step, and the
-//! table is refreshed inside it. The numbers come from curva-document; this only keeps the choices.
+//! The Properties of a schedule table: its kind, the level it lists, how its rows are grouped and
+//! sorted, and which columns it shows in what order. Each change is one undo step, and the table is
+//! refreshed inside it. The numbers come from curva-document; this keeps only the choices and words.
 
 use crate::*;
 use curva_architecture::{doors, members, roofs, slabs, walls, windows};
 use curva_document::schedule::{
-    self, FIELDS_KEY, GROUP_KEY, LEVEL_FILTER_KEY, SCHEDULE_KEY, SORT_KEY,
+    self, FIELDS_KEY, Field, GROUP_KEY, LEVEL_FILTER_KEY, SCHEDULE_KEY, SORT_KEY,
 };
 use curva_document::spaces::{KINDS_KEY, TABLE_KEY};
+use std::collections::HashMap;
 
-/// The kinds a table can be, by the name the table keeps and the label Properties shows.
-const KINDS: [(&str, &str); 9] = [
-    ("summary", "Summary"),
-    ("spaces", "Spaces"),
-    ("doors", "Doors"),
-    ("windows", "Windows"),
-    ("walls", "Walls"),
-    ("columns", "Columns"),
-    ("beams", "Beams"),
-    ("slabs", "Slabs"),
-    ("roofs", "Roofs"),
+/// A change to one user text key of a table, applied together as one undo step.
+type Change = (&'static str, String);
+
+/// The words the panel shows, by their locale keys.
+type Words = HashMap<&'static str, String>;
+
+/// The kinds a table can be: the name it keeps, and the locale key of its label.
+const KINDS: &[(&str, &str)] = &[
+    ("summary", "ui.schedule.kind.summary"),
+    ("spaces", "ui.schedule.kind.spaces"),
+    ("doors", "ui.schedule.kind.doors"),
+    ("windows", "ui.schedule.kind.windows"),
+    ("walls", "ui.schedule.kind.walls"),
+    ("columns", "ui.schedule.kind.columns"),
+    ("beams", "ui.schedule.kind.beams"),
+    ("slabs", "ui.schedule.kind.slabs"),
+    ("roofs", "ui.schedule.kind.roofs"),
+];
+
+/// How rows are grouped: the value the table keeps, and the locale key of its label.
+const GROUPS: &[(&str, &str)] = &[
+    ("", "ui.schedule.group.none"),
+    ("style", "ui.schedule.group.style"),
+    ("level", "ui.schedule.group.level"),
+];
+
+/// Every locale key the panel shows.
+const WORDS: &[&str] = &[
+    "ui.schedule",
+    "ui.schedule.kind",
+    "ui.schedule.kind.summary",
+    "ui.schedule.kind.spaces",
+    "ui.schedule.kind.doors",
+    "ui.schedule.kind.windows",
+    "ui.schedule.kind.walls",
+    "ui.schedule.kind.columns",
+    "ui.schedule.kind.beams",
+    "ui.schedule.kind.slabs",
+    "ui.schedule.kind.roofs",
+    "ui.schedule.levels",
+    "ui.schedule.levels.whole",
+    "ui.schedule.group",
+    "ui.schedule.group.none",
+    "ui.schedule.group.style",
+    "ui.schedule.group.level",
+    "ui.schedule.sort",
+    "ui.schedule.none",
+    "ui.schedule.columns",
+    "ui.schedule.up",
+    "ui.schedule.down",
 ];
 
 /// The object types a kind lists, written as the table keeps them: `Label=type` pairs, `;` apart.
@@ -42,24 +82,38 @@ fn kinds_of(kind: &str) -> String {
     }
 }
 
-/// The label of a kind, or the kind's name when it is not one.
-fn kind_label(kind: &str) -> String {
+/// A word from the panel's words, or nothing when it has none under that key.
+fn word(words: &Words, key: &str) -> String {
+    words.get(key).cloned().unwrap_or_default()
+}
+
+/// The label of a kind's locale key, looked up by the kind's name.
+fn kind_label(words: &Words, kind: &str) -> String {
     KINDS
         .iter()
         .find(|(name, _)| *name == kind)
-        .map_or_else(|| kind.to_owned(), |(_, label)| (*label).to_owned())
+        .map_or_else(String::new, |(_, key)| word(words, key))
+}
+
+/// What a table keeps: its kind, its level filter, grouping and sorting, its shown columns, and the
+/// levels of the model it can list.
+struct Settings {
+    kind: String,
+    level: String,
+    group: String,
+    sort: String,
+    shown: Vec<String>,
+    levels: Vec<String>,
 }
 
 impl Curva {
-    /// The schedule settings of a table, as Properties rows. A table without a kind of its own is
-    /// a summary, which has the kind and nothing else to choose.
-    pub(crate) fn table_properties(&mut self, ui: &mut egui::Ui, id: u64) {
-        let Some(object) = self.doc.state().objects.iter().find(|o| o.id == id) else {
-            return;
-        };
+    /// The settings of a table, or none when the object is not a table.
+    fn table_settings(&self, id: u64) -> Option<Settings> {
+        let object = self.doc.state().objects.iter().find(|o| o.id == id)?;
         if !object.user_text.contains_key(TABLE_KEY) {
-            return;
+            return None;
         }
+        let text = |key: &str| object.user_text.get(key).cloned().unwrap_or_default();
         let kind = object
             .user_text
             .get(SCHEDULE_KEY)
@@ -70,143 +124,71 @@ impl Curva {
             .get(FIELDS_KEY)
             .cloned()
             .unwrap_or_else(|| schedule::default_fields(&kind).to_owned());
-        let level = object
-            .user_text
-            .get(LEVEL_FILTER_KEY)
-            .cloned()
-            .unwrap_or_default();
-        let group = object.user_text.get(GROUP_KEY).cloned().unwrap_or_default();
-        let sort = object.user_text.get(SORT_KEY).cloned().unwrap_or_default();
-        let levels: Vec<String> = self
-            .doc
-            .state()
-            .levels
-            .highest_first()
+        Some(Settings {
+            level: text(LEVEL_FILTER_KEY),
+            group: text(GROUP_KEY),
+            sort: text(SORT_KEY),
+            shown: list
+                .split(',')
+                .filter(|key| !key.is_empty())
+                .map(str::to_owned)
+                .collect(),
+            levels: self
+                .doc
+                .state()
+                .levels
+                .highest_first()
+                .iter()
+                .map(|found| found.name.clone())
+                .collect(),
+            kind,
+        })
+    }
+
+    /// The panel's words, rendered in the current language.
+    fn words(&self) -> Words {
+        WORDS
             .iter()
-            .map(|found| found.name.clone())
-            .collect();
+            .map(|key| (*key, self.text.render(&Message::new(*key))))
+            .collect()
+    }
 
-        let mut changes: Vec<(&'static str, String)> = Vec::new();
-        ui_kit::section(ui, "Schedule".to_owned());
-
-        let mut chosen_kind = kind.clone();
-        ui_kit::labelled_dropdown(ui, "Kind", kind_label(&kind), |ui| {
-            for (name, label) in KINDS {
-                ui_kit::pick(ui, &mut chosen_kind, name.to_owned(), label);
-            }
-        });
-        if chosen_kind != kind {
-            changes.push((
-                SCHEDULE_KEY,
-                if chosen_kind == "summary" {
-                    String::new()
-                } else {
-                    chosen_kind.clone()
-                },
-            ));
-            changes.push((KINDS_KEY, kinds_of(&chosen_kind)));
-            changes.push((
-                FIELDS_KEY,
-                schedule::default_fields(&chosen_kind).to_owned(),
-            ));
-        }
-        if chosen_kind == "summary" {
+    /// The schedule settings of a table, as Properties rows. A table with no kind of its own is a
+    /// summary, which has the kind and nothing else to choose.
+    pub(crate) fn table_properties(&mut self, ui: &mut egui::Ui, id: u64) {
+        let Some(settings) = self.table_settings(id) else {
+            return;
+        };
+        let words = self.words();
+        ui_kit::section(ui, word(&words, "ui.schedule"));
+        if let Some(changes) = kind_row(ui, &words, &settings.kind) {
             self.apply_table_changes(id, &changes);
             return;
         }
-
-        let mut chosen_level = level.clone();
-        let shown_level = if level.is_empty() {
-            "Whole model".to_owned()
-        } else {
-            level.clone()
-        };
-        ui_kit::labelled_dropdown(ui, "Levels", shown_level, |ui| {
-            ui_kit::pick(ui, &mut chosen_level, String::new(), "Whole model");
-            for name in &levels {
-                ui_kit::pick(ui, &mut chosen_level, name.clone(), name.as_str());
-            }
-        });
-        if chosen_level != level {
-            changes.push((LEVEL_FILTER_KEY, chosen_level));
+        if settings.kind == "summary" {
+            return;
         }
-
-        let mut chosen_group = group.clone();
-        let group_words = |key: &str| match key {
-            "style" => "Style",
-            "level" => "Level",
-            _ => "None",
-        };
-        ui_kit::labelled_dropdown(ui, "Group by", group_words(&group), |ui| {
-            for key in ["", "style", "level"] {
-                ui_kit::pick(ui, &mut chosen_group, key.to_owned(), group_words(key));
-            }
-        });
-        if chosen_group != group {
-            changes.push((GROUP_KEY, chosen_group));
-        }
-
-        let offered = schedule::fields_of(&kind);
-        let mut shown: Vec<String> = list
-            .split(',')
-            .filter(|key| offered.iter().any(|field| field.key == *key))
-            .map(str::to_owned)
+        let mut changes: Vec<Change> = Vec::new();
+        level_row(ui, &words, &settings, &mut changes);
+        group_row(ui, &words, &settings.group, &mut changes);
+        let offered = schedule::fields_of(&settings.kind);
+        let mut shown: Vec<String> = settings
+            .shown
+            .iter()
+            .filter(|key| offered.iter().any(|field| field.key == key.as_str()))
+            .cloned()
             .collect();
-
-        let mut chosen_sort = sort.clone();
-        let sort_words = |key: &str| {
-            offered
-                .iter()
-                .find(|field| field.key == key)
-                .map_or("None", |field| field.title)
-        };
-        ui_kit::labelled_dropdown(ui, "Sort by", sort_words(&sort), |ui| {
-            ui_kit::pick(ui, &mut chosen_sort, String::new(), "None");
-            for key in &shown {
-                ui_kit::pick(ui, &mut chosen_sort, key.clone(), sort_words(key));
-            }
-        });
-        if chosen_sort != sort {
-            changes.push((SORT_KEY, chosen_sort));
-        }
-
-        ui_kit::section(ui, "Columns".to_owned());
+        sort_row(ui, &words, offered, &shown, &settings.sort, &mut changes);
         let before = shown.clone();
-        for field in offered {
-            let mut on = shown.iter().any(|key| key == field.key);
-            if ui.checkbox(&mut on, field.title).changed() {
-                if on {
-                    shown.push(field.key.to_owned());
-                } else {
-                    shown.retain(|key| key != field.key);
-                }
-            }
-        }
-        let mut moved: Option<(usize, usize)> = None;
-        for at in 0..shown.len() {
-            ui.horizontal(|ui| {
-                let title = sort_words(&shown[at]);
-                ui.label(title);
-                if at > 0 && ui.small_button("Up").clicked() {
-                    moved = Some((at, at - 1));
-                }
-                if at + 1 < shown.len() && ui.small_button("Down").clicked() {
-                    moved = Some((at, at + 1));
-                }
-            });
-        }
-        if let Some((from, to)) = moved {
-            shown.swap(from, to);
-        }
+        columns_rows(ui, &words, offered, &mut shown);
         if shown != before {
             changes.push((FIELDS_KEY, shown.join(",")));
         }
-
         self.apply_table_changes(id, &changes);
     }
 
     /// Writes the changed settings of a table as one undo step, and refreshes the table with them.
-    fn apply_table_changes(&mut self, id: u64, changes: &[(&'static str, String)]) {
+    fn apply_table_changes(&mut self, id: u64, changes: &[Change]) {
         if changes.is_empty() {
             return;
         }
@@ -216,5 +198,155 @@ impl Curva {
             }
             doc.refresh_history();
         });
+    }
+}
+
+/// The Kind row. When the kind is chosen anew, the changes it makes: its columns reset to its
+/// defaults. None when the kind stays as it is.
+fn kind_row(ui: &mut egui::Ui, words: &Words, current: &str) -> Option<Vec<Change>> {
+    let mut chosen = current.to_owned();
+    ui_kit::labelled_dropdown(
+        ui,
+        word(words, "ui.schedule.kind"),
+        kind_label(words, current),
+        |ui| {
+            for (name, key) in KINDS {
+                ui_kit::pick(ui, &mut chosen, (*name).to_owned(), word(words, key));
+            }
+        },
+    );
+    if chosen == current {
+        return None;
+    }
+    Some(vec![
+        (
+            SCHEDULE_KEY,
+            if chosen == "summary" {
+                String::new()
+            } else {
+                chosen.clone()
+            },
+        ),
+        (KINDS_KEY, kinds_of(&chosen)),
+        (FIELDS_KEY, schedule::default_fields(&chosen).to_owned()),
+    ])
+}
+
+/// The Levels row: the whole model, or one level of it.
+fn level_row(ui: &mut egui::Ui, words: &Words, settings: &Settings, changes: &mut Vec<Change>) {
+    let whole = word(words, "ui.schedule.levels.whole");
+    let mut chosen = settings.level.clone();
+    let shown = if chosen.is_empty() {
+        whole.clone()
+    } else {
+        chosen.clone()
+    };
+    ui_kit::labelled_dropdown(ui, word(words, "ui.schedule.levels"), shown, |ui| {
+        ui_kit::pick(ui, &mut chosen, String::new(), whole.as_str());
+        for name in &settings.levels {
+            ui_kit::pick(ui, &mut chosen, name.clone(), name.as_str());
+        }
+    });
+    if chosen != settings.level {
+        changes.push((LEVEL_FILTER_KEY, chosen));
+    }
+}
+
+/// The Group by row: none, by style, or by level.
+fn group_row(ui: &mut egui::Ui, words: &Words, current: &str, changes: &mut Vec<Change>) {
+    let mut chosen = current.to_owned();
+    let shown = GROUPS
+        .iter()
+        .find(|(name, _)| *name == current)
+        .map_or_else(String::new, |(_, key)| word(words, key));
+    ui_kit::labelled_dropdown(ui, word(words, "ui.schedule.group"), shown, |ui| {
+        for (name, key) in GROUPS {
+            ui_kit::pick(ui, &mut chosen, (*name).to_owned(), word(words, key));
+        }
+    });
+    if chosen != current {
+        changes.push((GROUP_KEY, chosen));
+    }
+}
+
+/// The heading of a column the table can show, or the sort's word for none.
+fn column_title(words: &Words, offered: &[Field], key: &str) -> String {
+    if key.is_empty() {
+        return word(words, "ui.schedule.none");
+    }
+    offered
+        .iter()
+        .find(|field| field.key == key)
+        .map_or_else(String::new, |field| field.title.to_owned())
+}
+
+/// The Sort by row: none, or one of the columns shown.
+fn sort_row(
+    ui: &mut egui::Ui,
+    words: &Words,
+    offered: &[Field],
+    shown: &[String],
+    current: &str,
+    changes: &mut Vec<Change>,
+) {
+    let mut chosen = current.to_owned();
+    ui_kit::labelled_dropdown(
+        ui,
+        word(words, "ui.schedule.sort"),
+        column_title(words, offered, current),
+        |ui| {
+            ui_kit::pick(
+                ui,
+                &mut chosen,
+                String::new(),
+                word(words, "ui.schedule.none"),
+            );
+            for key in shown {
+                ui_kit::pick(
+                    ui,
+                    &mut chosen,
+                    key.clone(),
+                    column_title(words, offered, key),
+                );
+            }
+        },
+    );
+    if chosen != current {
+        changes.push((SORT_KEY, chosen));
+    }
+}
+
+/// The Columns list: a tick to show each column the kind offers, and up and down to move the
+/// shown ones in order.
+fn columns_rows(ui: &mut egui::Ui, words: &Words, offered: &[Field], shown: &mut Vec<String>) {
+    ui_kit::section(ui, word(words, "ui.schedule.columns"));
+    for field in offered {
+        let mut on = shown.iter().any(|key| key == field.key);
+        if ui.checkbox(&mut on, field.title).changed() {
+            if on {
+                shown.push(field.key.to_owned());
+            } else {
+                shown.retain(|key| key != field.key);
+            }
+        }
+    }
+    let (up, down) = (
+        word(words, "ui.schedule.up"),
+        word(words, "ui.schedule.down"),
+    );
+    let mut moved: Option<(usize, usize)> = None;
+    for at in 0..shown.len() {
+        ui.horizontal(|ui| {
+            ui.label(column_title(words, offered, &shown[at]));
+            if at > 0 && ui.small_button(up.as_str()).clicked() {
+                moved = Some((at, at - 1));
+            }
+            if at + 1 < shown.len() && ui.small_button(down.as_str()).clicked() {
+                moved = Some((at, at + 1));
+            }
+        });
+    }
+    if let Some((from, to)) = moved {
+        shown.swap(from, to);
     }
 }

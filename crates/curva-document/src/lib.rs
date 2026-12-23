@@ -57,6 +57,7 @@ pub use purge::{PurgeWhat, Purged};
 pub mod progress;
 mod repairs;
 pub mod schedule;
+pub mod schedule_fields;
 pub mod section;
 pub mod shape;
 pub mod sheet;
