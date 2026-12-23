@@ -22,7 +22,9 @@ const BELOW_WIDTH: f64 = 0.5;
 
 mod plans;
 use plans::plan_marks;
-pub use plans::{CutStyle, PlanKeeper, plan_keeper, plan_page, plan_shadows};
+pub use plans::{
+    CutStyle, PlanKeeper, ShadowKeeper, ShadowLook, plan_keeper, plan_page, plan_shadows,
+};
 
 /// An object and its layer, which the lines it prints come from.
 type Source<'a> = (&'a Object, Option<&'a Layer>);
