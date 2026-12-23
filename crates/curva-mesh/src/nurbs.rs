@@ -84,12 +84,18 @@ impl Mesh {
     ) -> Result<Option<Body>, KernelError> {
         let at = |v: u32| self.vertices()[v as usize];
         let total = self.face_count();
+        let tiny = zero_area(self.vertices());
         let mut parts = Vec::new();
         for (done, face) in self.faces().enumerate() {
             if !check(done, total) {
                 return Ok(None);
             }
             let points: Vec<Point> = face.iter().map(|&v| at(v)).collect();
+            // A face of no area (its corners on one line) adds no surface, and the kernel takes
+            // long to fail on it, so it is left out, as QuadRemesh leaves such faces out.
+            if polygon_area(&points) <= tiny {
+                continue;
+            }
             if points.len() > 4 && !options.ngons {
                 // Its triangles, split as TriangulateMesh splits faces.
                 let one = Mesh::new(
@@ -131,6 +137,32 @@ impl Mesh {
     }
 }
 
+/// The area below which a face counts as having none: 1e-12 of the square of the mesh's size.
+fn zero_area(vertices: &[Point]) -> f64 {
+    let mut lo = [f64::INFINITY; 3];
+    let mut hi = [f64::NEG_INFINITY; 3];
+    for v in vertices {
+        for k in 0..3 {
+            lo[k] = lo[k].min(v[k]);
+            hi[k] = hi[k].max(v[k]);
+        }
+    }
+    let size = (0..3).map(|k| hi[k] - lo[k]).fold(0.0_f64, f64::max);
+    1e-12 * size * size
+}
+
+/// The area of a planar-or-not polygon: half the length of Newell's vector.
+fn polygon_area(points: &[Point]) -> f64 {
+    let mut n = [0.0_f64; 3];
+    for k in 0..points.len() {
+        let (a, b) = (points[k], points[(k + 1) % points.len()]);
+        n[0] += a[1] * b[2] - a[2] * b[1];
+        n[1] += a[2] * b[0] - a[0] * b[2];
+        n[2] += a[0] * b[1] - a[1] * b[0];
+    }
+    0.5 * (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -139,6 +171,25 @@ mod tests {
 
     fn close(a: f64, b: f64) -> bool {
         (a - b).abs() < 1e-6
+    }
+
+    #[test]
+    fn a_zero_area_face_is_left_out_and_the_rest_still_converts() {
+        // A cube plus two sliver faces whose three corners lie on one line. The slivers used to
+        // take 11 s to fail in release; now they add nothing and the cube's solid comes out.
+        let cube = Mesh::mesh_box(&crate::Frame::world(), [10.0; 3], [1, 1, 1]);
+        let mut vertices = cube.vertices().to_vec();
+        vertices.push([20.0, 0.0, 0.0]);
+        vertices.push([30.0, 0.0, 0.0]);
+        let mut faces: Vec<Vec<u32>> = cube.faces().map(|f| f.to_vec()).collect();
+        faces.push(vec![0, 1, 8]);
+        faces.push(vec![0, 8, 9]);
+        let mesh = Mesh::new(vertices, &faces).unwrap();
+        let start = std::time::Instant::now();
+        let body = mesh.to_nurbs().unwrap();
+        assert!(start.elapsed().as_secs_f64() < 5.0);
+        assert!(body.is_solid());
+        assert!((body.volume().unwrap() - 1000.0).abs() < 1e-6);
     }
 
     #[test]
