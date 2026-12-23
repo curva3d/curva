@@ -29,11 +29,12 @@ pub(crate) type HeightDrag = crate::grip_drag::Drag<()>;
 /// A height snapped from a point under the pointer: its height above the base, unless the point is
 /// one of the wall's own ends, whose old top would otherwise hold the grip in place, or a point
 /// lower than half a step.
-fn snapped_height(point: Point, a: Point, b: Point, base_z: f64) -> Option<f64> {
+fn snapped_height(point: Point, a: Point, b: Point, base_z: f64, unit_mm: f64) -> Option<f64> {
     let on_own_end = [a, b]
         .iter()
         .any(|own| (point[0] - own[0]).hypot(point[1] - own[1]) < 1.0);
-    let above = point[2] - base_z;
+    // The point's height is in model units; the grip works in millimetres.
+    let above = (point[2] - base_z) * unit_mm;
     (!on_own_end && above > HEIGHT_STEP / 2.0).then_some(above)
 }
 
@@ -67,6 +68,8 @@ impl Curva {
             .filter(|d| d.is(pane, wall_id, ()))
             .cloned();
         let shown_mm = drag.as_ref().map_or(spot.stored_mm, |d| d.now);
+        // Millimetres in the model's own units: the wall's points are not in millimetres.
+        let unit_mm = self.doc.state().unit.millimetres();
 
         let camera = &self.panes[pane].camera;
         let screen = |at: Point| {
@@ -82,13 +85,19 @@ impl Curva {
         let colour = grips::dimension_colour(ui);
         // While the height is dragged: the new top, as an outline.
         if drag.is_some() {
-            outline_top(&painter, &screen, spot.a, spot.b, spot.base_z + shown_mm);
+            outline_top(
+                &painter,
+                &screen,
+                spot.a,
+                spot.b,
+                spot.base_z + shown_mm / unit_mm,
+            );
         }
         // The flip arrow is found now, while the screen mapping is still held.
         let flip_at = flip_point(&spot).and_then(|at| screen(at));
         // The height grip, at the top of the wall. Not on a wall whose top a level sets.
-        let top = [spot.mid[0], spot.mid[1], spot.base_z + shown_mm];
-        let above = [top[0], top[1], top[2] + 1000.0];
+        let top = [spot.mid[0], spot.mid[1], spot.base_z + shown_mm / unit_mm];
+        let above = [top[0], top[1], top[2] + 1000.0 / unit_mm];
         let heights = (!spot.tied && spot.len > f64::EPSILON)
             .then(|| (screen(top), screen(above)))
             .and_then(|(centre, up)| Some((centre?, up?)));
@@ -131,7 +140,7 @@ impl Curva {
             }
             let local = [cursor.x - rect.min.x, cursor.y - rect.min.y].map(f64::from);
             let hit = self.outlines.snap(camera, local, size, &self.snaps, None)?;
-            snapped_height(hit.point, wall.a, wall.b, wall.base_z)
+            snapped_height(hit.point, wall.a, wall.b, wall.base_z, unit_mm)
         };
         height_grip(
             ui,
