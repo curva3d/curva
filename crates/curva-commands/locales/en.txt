@@ -2025,3 +2025,4 @@ ui.opening.size.other = Other
 ui.opening.size.save = Keep this size as a named size
 ui.opening.position = Position
 ui.opening.area = Area
+ui.opening.volume = Volume
