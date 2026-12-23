@@ -8,6 +8,8 @@ pub(super) fn architecture(pen: &Pen<'_>, key: &str) -> bool {
         "wall" => wall(pen),
         "door" => door(pen),
         "slab" => slab(pen),
+        "slabsubtract" => slab_subtract(pen),
+        "slabadd" => slab_add(pen),
         "window" => window(pen),
         "wallrectangle" => wall_rectangle(pen),
         "wallfromcurves" => wall_from_curves(pen),
@@ -109,4 +111,17 @@ fn slab(pen: &Pen<'_>) {
         false,
     );
     pen.line_in((12.0, 15.0), (12.0, 18.0), pen.stroke());
+}
+
+/// A slab from above with a hole cut in it: the outline, and the square opening at its middle.
+fn slab_subtract(pen: &Pen<'_>) {
+    pen.path(&[(2.0, 2.0), (20.0, 2.0), (20.0, 20.0), (2.0, 20.0)], true);
+    pen.path(&[(7.0, 7.0), (15.0, 7.0), (15.0, 15.0), (7.0, 15.0)], true);
+}
+
+/// A slab from above with a piece joined on at its middle, a cross to show the addition.
+fn slab_add(pen: &Pen<'_>) {
+    pen.path(&[(2.0, 2.0), (20.0, 2.0), (20.0, 20.0), (2.0, 20.0)], true);
+    pen.line_in((11.0, 7.0), (11.0, 15.0), pen.stroke());
+    pen.line_in((7.0, 11.0), (15.0, 11.0), pen.stroke());
 }
