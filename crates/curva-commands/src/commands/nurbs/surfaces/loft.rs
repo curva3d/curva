@@ -54,7 +54,12 @@ impl Recipe for Loft {
             derived: vec![Derived {
                 shape: Shape::Body(body),
                 from: curves[0].0,
-                history: None,
+                history: Some(curva_document::Recipe::loft(
+                    curves
+                        .iter()
+                        .map(|(id, _)| curva_document::LoftInput::Linked(*id))
+                        .collect(),
+                )),
             }],
             message: Some(Message::new("done.loft")),
             ..Made::default()
@@ -80,6 +85,32 @@ mod tests {
         assert!((area - std::f64::consts::TAU * 2.0 * 3.0).abs() < 1e-6);
         processor.submit(&mut doc, "undo");
         assert_eq!(doc.state().objects.len(), 2);
+    }
+
+    #[test]
+    fn a_loft_remembers_its_curves_and_follows_them() {
+        let mut doc = Document::default();
+        doc.set_recording_history(true);
+        let a = doc.add(Curve::circle([0.0; 3], 2.0).unwrap());
+        let b = doc.add(Curve::circle([0.0, 0.0, 3.0], 2.0).unwrap());
+        doc.select(&[a, b]);
+        let _ = run(&mut doc, &["loft"]);
+        let lofted = doc.state().objects[2].id;
+        assert_eq!(
+            doc.recipe_of(lofted),
+            Some(curva_document::Recipe::loft(vec![
+                curva_document::LoftInput::Linked(a),
+                curva_document::LoftInput::Linked(b),
+            ]))
+        );
+        let before = doc.state().objects[2].shape.body().unwrap().area().unwrap();
+        doc.replace(b, Curve::circle([0.0, 0.0, 3.0], 4.0).unwrap());
+        doc.refresh_history();
+        let after = doc.state().objects[2].shape.body().unwrap().area().unwrap();
+        assert!(
+            after > before,
+            "the loft follows its edited curve: {before} -> {after}"
+        );
     }
 
     #[test]
