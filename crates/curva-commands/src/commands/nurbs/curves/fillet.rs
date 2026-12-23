@@ -4,8 +4,10 @@
 
 use super::corner::{EXTEND_ARCS, EXTEND_OTHERS, JOIN, TRIM, corner_made, offered, reach};
 use crate::Message;
+use crate::commands::architecture::wall_fillet::{WALL_REACH, join_walls};
 use crate::commands::curve_at;
 use crate::recipe::{Context, Made, ON_CURVE, OptionDef, Recipe, StepDef, Value};
+use curva_architecture::builder::wall_near;
 use curva_document::Shape;
 use curva_kernel::{Point, fillet_reaching, gap};
 
@@ -96,11 +98,13 @@ impl Recipe for Fillet {
         };
         let failed =
             |e: curva_kernel::KernelError| Message::with("error.geometry", vec![e.to_string()]);
-        let (Some((first_id, first)), Some((second_id, second))) = (
+        let (first_hit, second_hit) = (
             curve_at(cx.doc, a, ON_CURVE).map_err(failed)?,
             curve_at(cx.doc, b, ON_CURVE).map_err(failed)?,
-        ) else {
-            return Ok(Made::default());
+        );
+        let (Some((first_id, first)), Some((second_id, second))) = (first_hit, second_hit) else {
+            // Not both on curves: when both are on walls, the walls are filleted at radius 0.
+            return fillet_walls(cx, a, b);
         };
         let same = first_id == second_id;
         if same && gap(a, b) <= ON_CURVE {
@@ -127,6 +131,74 @@ impl Recipe for Fillet {
             message: Some(Message::new("done.fillet")),
             ..made
         })
+    }
+}
+
+/// The fillet of two walls, which joins them where their lines cross: only at radius 0. Refused in
+/// plain words at any other radius, and nothing changes when the points are not both on walls.
+fn fillet_walls(cx: &Context<'_>, a: Point, b: Point) -> Result<Made, Message> {
+    let reach = WALL_REACH / cx.doc.state().unit.millimetres();
+    let (Some(first), Some(second)) = (wall_near(cx.doc, a, reach), wall_near(cx.doc, b, reach))
+    else {
+        return Ok(Made::default());
+    };
+    if radius_of(cx) > 0.0 {
+        return Err(Message::new("error.wallfillet.radius"));
+    }
+    join_walls(cx.doc, first.wall, second.wall)
+}
+
+#[cfg(test)]
+mod wall_tests {
+    use super::*;
+    use crate::Processor;
+    use crate::commands::run;
+    use curva_architecture::walls::WALL_TYPE;
+    use curva_document::Document;
+    use curva_document::opo::PATH;
+
+    fn walls(doc: &Document) -> Vec<u64> {
+        doc.state()
+            .objects
+            .iter()
+            .map(|o| o.id)
+            .filter(|id| doc.opo_object(*id).is_some_and(|w| w.opo_type == WALL_TYPE))
+            .collect()
+    }
+
+    #[test]
+    fn filleting_two_walls_at_radius_zero_meets_them_at_their_crossing() {
+        // A runs from 0,0 to 4000,0 and stops short of the wall at x = 5000, which runs across it.
+        let mut doc = Document::default();
+        run(&mut doc, &["wall", "0,0", "4000,0", ""]);
+        run(&mut doc, &["wall", "5000,-2000", "5000,2000", ""]);
+        let ids = walls(&doc);
+        assert_eq!(ids.len(), 2);
+        let mut processor = Processor::default();
+        processor.submit(&mut doc, "fillet");
+        processor.submit(&mut doc, "0");
+        // Pick one point on each wall, near its middle.
+        processor.click(&mut doc, [2000.0, 0.0, 0.0]);
+        processor.click(&mut doc, [5000.0, 1000.0, 0.0]);
+        let end = |id: u64| {
+            let path = doc.opo_object(id).and_then(|w| w.inputs.get(PATH)).cloned();
+            path.and_then(|p| p.last().copied())
+        };
+        assert_eq!(end(ids[0]), Some([5000.0, 0.0, 0.0]));
+    }
+
+    #[test]
+    fn walls_refuse_a_radius_above_zero_in_plain_words() {
+        let mut doc = Document::default();
+        run(&mut doc, &["wall", "0,0", "4000,0", ""]);
+        run(&mut doc, &["wall", "5000,-2000", "5000,2000", ""]);
+        let before = walls(&doc);
+        let mut processor = Processor::default();
+        processor.submit(&mut doc, "fillet");
+        processor.submit(&mut doc, "2");
+        processor.click(&mut doc, [2000.0, 0.0, 0.0]);
+        processor.click(&mut doc, [5000.0, 1000.0, 0.0]);
+        assert_eq!(walls(&doc), before);
     }
 }
 

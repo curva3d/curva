@@ -1,58 +1,48 @@
-//! `WallFillet`: pick two straight walls that do not meet, and each is trimmed or extended to where
-//! their lines cross. Of the two parts a wall has on either side of that point, the longer one stays,
-//! so a wall that reaches past the crossing is trimmed and one that stops short is extended. Parallel
-//! walls never cross, so they are refused. The two walls change in one undo step.
+//! The fillet of two straight walls that do not meet, at radius 0. The curve `Fillet` calls this
+//! when both picked points are on walls: each wall is trimmed or extended to where their lines cross.
+//! Of the two parts a wall has on either side of that point, the longer one stays, so a wall that
+//! reaches past the crossing is trimmed and one that stops short is extended. Parallel walls never
+//! cross, so they are refused. The two walls change in one undo step.
 
 use crate::Message;
-use crate::commands::arguments::objects;
-use crate::recipe::{Context, Edit, Made, OptionDef, Recipe, StepDef};
+use crate::recipe::{Edit, Made};
 use curva_architecture::walls::WALL_TYPE;
+use curva_document::Document;
 use curva_document::opo::PATH;
 use curva_kernel::Point;
 
-/// The recipe.
-#[derive(Default)]
-pub struct WallFillet;
+/// How far from a wall a picked point may be and still pick it, in millimetres, as Door and Window
+/// pick theirs.
+pub(crate) const WALL_REACH: f64 = 1000.0;
 
-impl Recipe for WallFillet {
-    const NAME: &'static str = "wallfillet";
-    const OPTIONS: &'static [OptionDef] = &[];
-
-    fn steps(&self, _cx: &Context<'_>) -> Vec<StepDef> {
-        vec![StepDef::objects("prompt.wallfillet.walls").at_least(2)]
+/// The change that fillets two walls at radius 0: each wall's path trimmed or extended to where the
+/// two lines cross. Refused in plain words when a wall is not a straight wall of two points, when the
+/// walls are parallel, or when one would shrink to nothing. The same wall twice changes nothing.
+pub(crate) fn join_walls(doc: &Document, x: u64, y: u64) -> Result<Made, Message> {
+    if x == y {
+        return Ok(Made::default());
     }
-
-    fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
-        let chosen = objects(cx, 0);
-        if chosen.len() < 2 {
-            return Ok(Made::default());
-        }
-        if chosen.len() > 2 {
-            return Err(Message::new("error.wallfillet.two"));
-        }
-        let (x, y) = (chosen[0], chosen[1]);
-        let (Some(ox), Some(oy)) = (cx.doc.opo_object(x), cx.doc.opo_object(y)) else {
-            return Err(Message::new("error.wallfillet.not_wall"));
-        };
-        if ox.opo_type != WALL_TYPE || oy.opo_type != WALL_TYPE {
-            return Err(Message::new("error.wallfillet.not_wall"));
-        }
-        let (Some(px), Some(py)) = (ox.inputs.get(PATH), oy.inputs.get(PATH)) else {
-            return Err(Message::new("error.wallfillet.not_wall"));
-        };
-        let (Ok(a), Ok(b)) = (
-            <[Point; 2]>::try_from(px.as_slice()),
-            <[Point; 2]>::try_from(py.as_slice()),
-        ) else {
-            return Err(Message::new("error.wallfillet.straight"));
-        };
-        let (new_a, new_b) = fillet(a, b).map_err(Message::new)?;
-        Ok(Made {
-            edits: vec![Edit::WallPath(x, new_a), Edit::WallPath(y, new_b)],
-            message: Some(Message::new("done.wallfillet")),
-            ..Made::default()
-        })
+    let (Some(ox), Some(oy)) = (doc.opo_object(x), doc.opo_object(y)) else {
+        return Err(Message::new("error.wallfillet.not_wall"));
+    };
+    if ox.opo_type != WALL_TYPE || oy.opo_type != WALL_TYPE {
+        return Err(Message::new("error.wallfillet.not_wall"));
     }
+    let (Some(px), Some(py)) = (ox.inputs.get(PATH), oy.inputs.get(PATH)) else {
+        return Err(Message::new("error.wallfillet.not_wall"));
+    };
+    let (Ok(a), Ok(b)) = (
+        <[Point; 2]>::try_from(px.as_slice()),
+        <[Point; 2]>::try_from(py.as_slice()),
+    ) else {
+        return Err(Message::new("error.wallfillet.straight"));
+    };
+    let (new_a, new_b) = fillet(a, b).map_err(Message::new)?;
+    Ok(Made {
+        edits: vec![Edit::WallPath(x, new_a), Edit::WallPath(y, new_b)],
+        message: Some(Message::new("done.wallfillet")),
+        ..Made::default()
+    })
 }
 
 /// Where the lines through two straight walls cross, in plan, at the height of the first wall's
