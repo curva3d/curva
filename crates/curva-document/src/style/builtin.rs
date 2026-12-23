@@ -211,7 +211,7 @@ const DRAWINGS: Drawings = Drawings {
         depth: 10.0,
         faces: false,
     },
-    above: Above::Hide,
+    above: Above::Dashed,
     above_colour: Colour::BLACK,
     below: false,
 };

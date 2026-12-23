@@ -727,11 +727,11 @@ fn plan_marks(
         denominator,
         colour_mode,
         cut_style,
-        above: if detail.overhead {
-            curva_document::style::Above::Dashed
-        } else {
-            curva_document::style::Above::Hide
-        },
+        // A sheet's detail has no view of its own, so its lines above the cut take the built-in style's.
+        above: cut_style.map_or(
+            curva_document::style::ViewStyle::shaded().drawings.above,
+            |cut| cut.above,
+        ),
     };
     let mut unhatched = Vec::new();
     for ((object, layer), plan) in shown.into_iter().zip(placed) {
@@ -798,7 +798,6 @@ mod tests {
                 scale,
                 display: display.to_owned(),
                 locked: false,
-                overhead: false,
                 hidden_layers: Vec::new(),
                 look: None,
             },
