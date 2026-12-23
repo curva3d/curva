@@ -431,6 +431,7 @@ options; its settings are in the Properties panel, listed here as its options.
 | Space | Pick the closed curves; each gets a label with its name, area and perimeter, and a hatch chosen by Pattern. Rooms bounded by walls are not yet in Curva | — | `Name` `Pattern` `Height` | VisualARQ |
 | Table | Pick where it goes; a table of the spaces, each line their name and area, kept in step with them | — | — | VisualARQ |
 | Dot | The text; the location. Always in front, the same size on screen, its colour from the layer or object; double-click to edit | `Font` `Height` `DisplayText` `SecondaryText` | `Height` (points on screen); text typed at the command line (`\n` for a new line); text, secondary text and height in Properties. Not yet: fonts, double-click to edit, showing in detail views | partly |
+| Guide | Two points for one guide, several in a run until Enter; or `Grid` (two corners, then rows and columns); or `FromCurves` (pick curves, Enter ends) | Not a Rhino 8 command: Rhino has no labelled reference line | `Label` (the next guide's label, counted on from the last guide in the model; numbers and letters); `Grid` (rows and columns, with `LabelU` for the columns' first label and `LabelV` for the rows'); `FromCurves` (each flat picked curve becomes a guide keeping its shape; the others are left out and counted); links to objects wait for the object memory spec | partly |
 | ConvertDots | Dots to convert | `DeleteInput` `Output` (Point, Text) `TextHeight` `HorizontalAlign` `VerticalAlign` | none | missing |
 
 ### Hatches
