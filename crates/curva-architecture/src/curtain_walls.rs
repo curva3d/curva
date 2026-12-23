@@ -60,6 +60,18 @@ pub fn flip_settings(values: &mut Map<String, Value>) {
     }
 }
 
+/// Shares a curtain wall's bay count out by the part it is on: a part with `share` of the wall's
+/// length gets that share of the columns, at least one. A bay set by size keeps its size.
+pub fn share_columns(values: &mut Map<String, Value>, share: f64) {
+    if values.get("columns_mode").and_then(Value::as_str) != Some("count") {
+        return;
+    }
+    if let Some(count) = values.get("columns_count").and_then(Value::as_f64) {
+        let part = (count * share).round().max(1.0);
+        values.insert("columns_count".to_owned(), json!(part));
+    }
+}
+
 /// The height a new curtain wall gets, in millimetres: the library's storey default of 2700.
 pub const DEFAULT_HEIGHT: f64 = 2700.0;
 

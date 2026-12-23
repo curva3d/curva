@@ -2,6 +2,7 @@
 //! `AGENTS.md`; spec `docs/specs/opo-walls-and-doors.md`).
 
 pub(crate) mod curtain_flip;
+pub(crate) mod curtain_split;
 pub(crate) mod curtain_wall;
 pub(crate) mod door;
 pub(crate) mod levels;
@@ -37,6 +38,7 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
         false,
         curtain_flip::FlipCurtainWall
     ),
+    recipe!("CurtainSplit", [], true, curtain_split::CurtainSplit),
     recipe!("Window", [], true, Window),
     listed!("Levels", [], false, false, Levels),
 ];

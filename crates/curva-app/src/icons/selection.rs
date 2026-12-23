@@ -526,7 +526,7 @@ pub(super) fn selection_8(pen: &Pen<'_>, key: &str) -> bool {
 /// Curtain walls: the selection of them, and the flip of their direction. Stroke only, centred on
 /// (11, 11).
 pub(super) fn selection_9(pen: &Pen<'_>, key: &str) -> bool {
-    if !matches!(key, "selcurtainwalls" | "flipcurtainwall") {
+    if !matches!(key, "selcurtainwalls" | "flipcurtainwall" | "curtainsplit") {
         return false;
     }
     let accent = pen.stroke();
@@ -537,6 +537,10 @@ pub(super) fn selection_9(pen: &Pen<'_>, key: &str) -> bool {
             // The panes of a curtain wall, cut by a mullion and a transom.
             pen.line((11.0, 5.0), (11.0, 17.0));
             pen.line((3.0, 11.0), (19.0, 11.0));
+        }
+        "curtainsplit" => {
+            // A curtain wall cut across by a line.
+            pen.line((11.0, 5.0), (11.0, 17.0));
         }
         _ => {
             // A curtain wall turned round: an arrow from one end to the other.
