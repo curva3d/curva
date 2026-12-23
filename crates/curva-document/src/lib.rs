@@ -31,7 +31,9 @@ pub use undo_budget::UndoLimits;
 use undo_budget::weigh;
 pub mod blocks;
 pub use blocks::{BlockDefinition, BlockEdit, Instance, PLACED_AS_IS, Placement};
+mod disk;
 mod layer_states;
+pub use disk::DiskState;
 mod layers;
 mod live;
 mod migrate;
@@ -95,6 +97,7 @@ pub use network::network_families;
 mod groups;
 mod linetype;
 mod object;
+mod snapshot;
 mod state;
 #[cfg(test)]
 mod view_links_round_trip;
@@ -106,6 +109,7 @@ pub use layers::*;
 pub use linetype::*;
 pub use object::*;
 pub use repairs::Repair;
+pub use snapshot::Snapshot;
 pub use state::*;
 
 /// Marks files of this early format, so a later Curva can recognise and convert them.
@@ -169,6 +173,8 @@ pub struct Document {
     /// The view of the detail being worked in on a sheet, if any; it wins over `active_view`
     /// for new annotation. Not saved.
     entered_view: Option<u64>,
+    /// The file as Curva last read or wrote it, to notice a change made elsewhere. Not saved.
+    disk: Option<disk::Stamp>,
     /// The X and Y directions of the plane being drawn on. Not saved, and not part of undo.
     work_plane: Option<[Point; 2]>,
     /// The origin of that plane. Not saved, and not part of undo.
@@ -664,6 +670,7 @@ impl Document {
     pub fn save(&mut self, path: &Path) -> Result<(), FileError> {
         self.write_copy(path)?;
         self.path = Some(path.to_owned());
+        self.disk = disk::Stamp::of_file(path);
         self.mark_saved();
         Ok(())
     }
@@ -739,6 +746,7 @@ impl Document {
             view_extras: contents.view_extras,
             styles: contents.styles,
             path: Some(path.to_owned()),
+            disk: disk::Stamp::of_file(path),
             ..Self::default()
         };
         // Built copies a file from before them lack (plan data, #987) are brought up to date now,

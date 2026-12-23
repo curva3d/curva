@@ -1999,6 +1999,7 @@ dependencies = [
 name = "curva-ifc"
 version = "0.2.0"
 dependencies = [
+ "curva-kernel",
  "ifc-lite-core",
  "ifc-lite-geometry",
  "rustc-hash 2.1.3",
