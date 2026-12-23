@@ -574,10 +574,28 @@ impl Curva {
             return;
         };
         match done.row {
-            Row::Layout(id) => self.undoable(|doc| {
-                doc.rename_layout(id, done.name);
-                doc.set_layout_text(id, NUMBER, done.number.trim());
-            }),
+            Row::Layout(id) => {
+                let number = done.number.trim().to_owned();
+                if let Some(other) = self
+                    .doc
+                    .layout_with_number(&number, id)
+                    .map(|l| l.name.clone())
+                {
+                    let said = self.text.render(&Message::with(
+                        "error.layout.number_taken",
+                        vec![number, other],
+                    ));
+                    self.processor.note(said);
+                    return;
+                }
+                self.undoable(|doc| {
+                    // A sheet needs a name: a blank one keeps the old name.
+                    if !done.name.trim().is_empty() {
+                        doc.rename_layout(id, done.name.trim().to_owned());
+                    }
+                    doc.set_layout_text(id, NUMBER, &number);
+                });
+            }
             Row::Folder(old) => {
                 let mut renamed = false;
                 self.undoable(|doc| renamed = doc.rename_layout_folder(&old, &done.name));

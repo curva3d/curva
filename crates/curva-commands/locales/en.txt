@@ -386,6 +386,7 @@ prompt.namedview.action = Saved views: {0}
 prompt.namedview.action_none = No saved views yet
 prompt.namedview.name = Name of the view
 done.namedview.save = Saved the view "{0}".
+error.layout.number_taken = The number {0} is already on the sheet "{1}".
 done.namedview.delete = Forgot the view "{0}".
 done.namedview.duplicate = Made the view "{0}" as "{1}".
 done.namedview.duplicate_annotation = Made the view "{0}" as "{1}", with its annotation.
