@@ -329,3 +329,34 @@ fn a_doors_size_and_swing_come_back_in_a_metre_and_a_millimetre_model() {
         );
     }
 }
+
+#[test]
+fn a_windows_sill_and_size_come_back_through_a_3dm_file() {
+    let mut doc = Document::default();
+    doc.set_opo_builder(Some(build));
+    doc.add_opo_type(OpoType {
+        key: "window-casement".to_owned(),
+        bytes: Arc::from(&b"window type"[..]),
+    });
+    let wall =
+        doc.add_opo(OpoObject::new(WALL).with_input(PATH, vec![[0.0; 3], [5000.0, 0.0, 0.0]]));
+    let mut window = OpoObject::new("window-casement").hosted(Host::new(wall, 2000.0));
+    window
+        .values
+        .insert("sill_height".into(), serde_json::json!(0.9));
+    window.values.insert("width".into(), serde_json::json!(1.2));
+    window
+        .values
+        .insert("height".into(), serde_json::json!(1.35));
+    doc.add_opo(window);
+    doc.refresh_history();
+    let back = through_a_file(&doc, None, |_| {});
+    let (_, windows) = walls_and_doors(&back);
+    let (_, window) = windows
+        .iter()
+        .find(|(_, o)| o.opo_type == "window-casement")
+        .expect("the window comes back");
+    assert_eq!(window.values["sill_height"], serde_json::json!(0.9));
+    assert_eq!(window.values["width"], serde_json::json!(1.2));
+    assert_eq!(window.values["height"], serde_json::json!(1.35));
+}

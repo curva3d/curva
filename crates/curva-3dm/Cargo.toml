@@ -17,3 +17,6 @@ flate2 = { version = "1.1", default-features = false, features = ["zlib-rs"] }
 curva-document = { path = "../curva-document" }
 curva-kernel = { path = "../curva-kernel" }
 curva-mesh = { path = "../curva-mesh" }
+
+[dev-dependencies]
+serde_json = "1"
