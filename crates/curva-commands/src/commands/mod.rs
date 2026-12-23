@@ -334,6 +334,7 @@ mod tests {
         ("Cylinder", &["0,0"]),
         ("Cone", &["0,0"]),
         ("TruncatedCone", &["0,0"]),
+        ("TruncatedPyramid", &["0,0"]),
         ("Torus", &["0,0"]),
         ("Tube", &["0,0"]),
         ("Polygon", &["0,0"]),

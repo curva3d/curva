@@ -265,6 +265,7 @@ Rhino's steps in order, Rhino's options, which of them Curva has, and its status
 | ExtrudeCrvToPoint | Curves; point | `Solid` `DeleteInput` | `Solid` | partly |
 | RailRevolve | Profile; rail; axis | `ScaleHeight` | none | partly |
 | Pyramid | Centre; corner; height | `DirectionConstraint` (`None` `Vertical` `AroundCurve` `Solid`); `Edge` is not on the Rhino 8 help page, not confirmed in Rhino | `DirectionConstraint` (`AroundCurve`; `Vertical` is the default height) `NumSides` `Circumscribed` `Star` | partly |
+| TruncatedPyramid | Base center; corner; height; top radius | not on the Rhino 8 help page read; taken as TruncatedCone and Pyramid (`DirectionConstraint` `NumSides` `Circumscribed` `Solid`), not confirmed in Rhino | `DirectionConstraint` (`AroundCurve`) `NumSides` `Circumscribed` `Solid` | not confirmed in Rhino |
 | ExtractSrf | Faces | `Copy` | `Copy` | done |
 | MergeAllFaces | Polysurfaces | none | none | done |
 | Wirecut | Cutting curve; objects; depth | `KeepAll` `Direction` `BothSides` `DeleteInput` | `KeepAll` | partly |
