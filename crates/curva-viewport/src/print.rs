@@ -17,7 +17,7 @@ pub use detail::{CutStyle, PlanKeeper, plan_keeper, plan_page};
 pub mod plan;
 mod raster;
 
-pub use raster::page_png;
+pub use raster::{page_png, page_rgb};
 
 /// The Paper style's line weights, in paper millimetres (spec `views-and-styles.md`, Paper). They
 /// are set here, in one place, so a view can change them later.
