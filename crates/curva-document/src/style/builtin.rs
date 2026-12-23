@@ -213,6 +213,7 @@ const DRAWINGS: Drawings = Drawings {
     },
     above: Above::Dashed,
     above_colour: Colour::BLACK,
+    north_arrow: false,
     above_width: 0.0,
     below: false,
 };

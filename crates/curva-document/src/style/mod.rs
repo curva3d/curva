@@ -372,6 +372,8 @@ pub struct Drawings {
     pub above_width: f32,
     /// Floors below, faint.
     pub below: bool,
+    /// A north arrow on each plan's page.
+    pub north_arrow: bool,
 }
 
 /// How locked objects look.

@@ -25,6 +25,7 @@ const BELOW_WIDTH: f64 = 0.5;
 
 mod cut_edges;
 mod layer_faces;
+mod north_arrow;
 mod overhead;
 mod plans;
 mod section_levels;

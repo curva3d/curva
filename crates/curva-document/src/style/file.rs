@@ -208,6 +208,7 @@ pub(super) static FIELDS: &[Field] = &[
     field!("above.colour", drawings.above_colour),
     field!("above.width", drawings.above_width),
     field!("below.show", drawings.below),
+    field!("north arrow.show", drawings.north_arrow),
     field!("behaviour.selection colour", behaviour.selection_colour),
     field!(
         "behaviour.selected show through",

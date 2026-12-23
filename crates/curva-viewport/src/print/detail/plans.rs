@@ -188,6 +188,8 @@ pub struct CutStyle {
     pub fill_colour: [f32; 3],
     /// Whether the view's where-objects-meet switch is on: joints then match by look, not material.
     pub joints_by_look: bool,
+    /// Whether a plan shows a north arrow on the page (the view's drawings setting).
+    pub north_arrow: bool,
 }
 
 /// The joint rule of a page's cut style. `None` (a sheet with no view) keeps the default, as before.
@@ -245,6 +247,7 @@ impl CutStyle {
             fill: style.drawings.cut.fill,
             fill_colour: style.drawings.cut.fill_colour.to_f32(),
             joints_by_look: style.outlines.where_objects_meet,
+            north_arrow: style.drawings.north_arrow,
         }
     }
 
@@ -512,6 +515,7 @@ pub fn plan_page(
     let live: std::collections::HashSet<u64> =
         state.objects.iter().map(|object| object.id).collect();
     keeper.keep_only(&|id| live.contains(&id));
+    let north_arrow = cut_style.as_ref().is_some_and(|style| style.north_arrow);
     let look = PlanLook {
         state,
         cuts,
@@ -528,6 +532,10 @@ pub fn plan_page(
         };
         let style = style_of(state, object, layer, colour_mode);
         plan_marks_of(&look, object, &style, &plan, &mut marks);
+    }
+    if north_arrow {
+        let arrow = super::north_arrow::marks(&marks, colour_mode.ink([0.0; 3]));
+        marks.extend(arrow);
     }
     marks
 }
