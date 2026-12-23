@@ -88,6 +88,7 @@ impl Curva {
         if ui.button(self.text.render(&Message::new(add))).clicked() {
             self.add_level();
         }
+        self.place_each_buttons(ui);
         if let Some(id) = plan {
             self.views_undoable(|app| app.doc.make_view_from_level(id));
         }
@@ -96,9 +97,38 @@ impl Curva {
         }
     }
 
+    /// One Place each on its own layout button per clone folder: the same as the Views panel's,
+    /// with the default title block on the plain sheets.
+    fn place_each_buttons(&mut self, ui: &mut egui::Ui) {
+        let folders: Vec<String> = self
+            .doc
+            .clone_folders()
+            .iter()
+            .map(|c| c.folder.clone())
+            .collect();
+        let mut place_each = None;
+        for folder in &folders {
+            let label = format!(
+                "{} ({folder})",
+                self.text.render(&Message::new("ui.views.each_on_sheet"))
+            );
+            if ui.button(label).clicked() {
+                place_each = Some(folder.clone());
+            }
+        }
+        if let Some(folder) = place_each {
+            self.undoable(|doc| {
+                let before: Vec<u64> = doc.layouts().iter().map(|l| l.id).collect();
+                doc.place_each_on_sheet(&folder, None);
+                Self::block_new_plain_sheets(doc, &before);
+            });
+        }
+    }
+
     /// Applies one change to a level, as one undo step.
     fn apply_level_change(&mut self, change: Change) {
         self.undoable(|doc| {
+            let before: Vec<u64> = doc.layouts().iter().map(|l| l.id).collect();
             match change {
                 Change::Current(id) => {
                     doc.set_current_level(id);
@@ -113,9 +143,26 @@ impl Curva {
                     doc.remove_level(id);
                 }
             }
+            Self::block_new_plain_sheets(doc, &before);
             // Walls move and stretch with their levels.
             doc.refresh_history();
         });
+    }
+
+    /// Gives each sheet made since `before` the default title block, when its clone folder places
+    /// its levels plainly: the same as Place each on its own layout gives.
+    fn block_new_plain_sheets(doc: &mut curva_document::Document, before: &[u64]) {
+        let made: Vec<(u64, Option<String>)> = doc
+            .layouts()
+            .iter()
+            .filter(|l| !before.contains(&l.id))
+            .map(|l| (l.id, l.folder().map(str::to_owned)))
+            .collect();
+        for (id, folder) in made {
+            if folder.is_some_and(|f| doc.sheet_template_for(&f).is_none()) {
+                curva_commands::commands::add_default_block(doc, id);
+            }
+        }
     }
 
     /// Adds the ground floor, or a level a storey above the highest.
@@ -131,7 +178,9 @@ impl Curva {
         };
         let elevation = levels.offered_elevation(self.doc.state().unit);
         self.undoable(|doc| {
+            let before: Vec<u64> = doc.layouts().iter().map(|l| l.id).collect();
             doc.add_level(&name, elevation);
+            Self::block_new_plain_sheets(doc, &before);
             doc.refresh_history();
         });
     }
