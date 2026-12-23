@@ -133,67 +133,7 @@ impl Curva {
             }
         } else {
             for (building_id, building_name) in &buildings {
-                ui.horizontal(|ui| {
-                    ui.label(egui::RichText::new(building_name).strong());
-                    if ui
-                        .small_button(self.text.render(&Message::new("ui.levels.set_boundary")))
-                        .clicked()
-                    {
-                        let miss = ui.make_persistent_id(("boundary-miss", *building_id));
-                        match self.selected_closed_curve() {
-                            Some(curve) => {
-                                ui.data_mut(|d| d.remove::<bool>(miss));
-                                change = Some(Change::Boundary(*building_id, Some(curve)));
-                            }
-                            None => ui.data_mut(|d| d.insert_temp(miss, true)),
-                        }
-                    }
-                    if ui
-                        .small_button(self.text.render(&Message::new("ui.levels.clear_boundary")))
-                        .clicked()
-                    {
-                        change = Some(Change::Boundary(*building_id, None));
-                    }
-                    if ui
-                        .small_button(self.text.render(&Message::new("ui.levels.duplicate")))
-                        .clicked()
-                    {
-                        change = Some(Change::DuplicateBuilding(*building_id));
-                    }
-                    let miss = ui.make_persistent_id(("boundary-miss", *building_id));
-                    if ui.data(|d| d.get_temp::<bool>(miss)).unwrap_or(false) {
-                        ui.label(self.text.render(&Message::new("ui.levels.select_closed")));
-                    }
-                })
-                .response
-                .context_menu(|ui| {
-                    if ui
-                        .button(self.text.render(&Message::new("ui.levels.show_building")))
-                        .clicked()
-                    {
-                        change = Some(Change::ShowBuilding(*building_id));
-                        ui.close_menu();
-                    }
-                    if ui
-                        .button(self.text.render(&Message::new("ui.levels.add")))
-                        .clicked()
-                    {
-                        let levels = &self.doc.state().levels;
-                        let name = free_name(levels, |n| {
-                            let numbered = Message::with("ui.levels.numbered", vec![n.to_string()]);
-                            self.text.render(&numbered)
-                        });
-                        change = Some(Change::AddLevelIn(*building_id, name));
-                        ui.close_menu();
-                    }
-                    if ui
-                        .button(self.text.render(&Message::new("ui.levels.duplicate")))
-                        .clicked()
-                    {
-                        change = Some(Change::DuplicateBuilding(*building_id));
-                        ui.close_menu();
-                    }
-                });
+                self.building_heading(ui, *building_id, building_name, &mut change);
                 for row in rows.iter().filter(|r| r.building == Some(*building_id)) {
                     self.level_row(ui, row, &symbol, speed, &buildings, &model, &mut change);
                 }
@@ -205,109 +145,164 @@ impl Curva {
                 }
             }
         }
-        let add = if rows.is_empty() {
-            "ui.levels.add_ground"
-        } else {
-            "ui.levels.add"
-        };
-        ui.horizontal(|ui| {
-            if ui.button(self.text.render(&Message::new(add))).clicked() {
-                self.add_level();
-            }
-            self.several_levels_button(ui);
-            if ui
-                .button(self.text.render(&Message::new("ui.levels.show_all")))
-                .clicked()
-            {
-                change = Some(Change::ShowAll);
-            }
-            if ui
-                .button(self.text.render(&Message::new("ui.levels.add_building")))
-                .clicked()
-            {
-                change = Some(Change::AddBuilding(self.next_building_name()));
-            }
-        });
+        self.level_toolbar(ui, rows.is_empty(), &mut change);
         self.states_section(ui, &mut change);
         if let Some(change) = change {
-            self.undoable(|doc| {
-                match change {
-                    Change::Current(id) => {
-                        doc.set_current_level(id);
+            self.apply_change(change);
+        }
+    }
+
+    /// A building's heading: its name, boundary and duplicate buttons, and a menu to show it, add a level
+    /// in it or duplicate it.
+    fn building_heading(
+        &mut self,
+        ui: &mut egui::Ui,
+        building_id: u64,
+        building_name: &str,
+        change: &mut Option<Change>,
+    ) {
+        ui.horizontal(|ui| {
+            ui.label(egui::RichText::new(building_name).strong());
+            if ui
+                .small_button(self.text.render(&Message::new("ui.levels.set_boundary")))
+                .clicked()
+            {
+                let miss = ui.make_persistent_id(("boundary-miss", building_id));
+                match self.selected_closed_curve() {
+                    Some(curve) => {
+                        ui.data_mut(|d| d.remove::<bool>(miss));
+                        *change = Some(Change::Boundary(building_id, Some(curve)));
                     }
-                    Change::Shown(id, shown) => {
-                        doc.set_level_hidden(id, !shown);
-                    }
-                    Change::Locked(id, locked) => {
-                        doc.set_level_locked(id, locked);
-                    }
-                    Change::Isolate(id) => {
-                        doc.isolate_level(id);
-                    }
-                    Change::ShowAll => {
-                        doc.show_all_levels();
-                    }
-                    Change::Rename(id, name) => {
-                        doc.rename_level(id, &name);
-                    }
-                    Change::Height(id, height) => {
-                        doc.set_level_elevation(id, height);
-                    }
-                    Change::Delete(id) => {
-                        doc.remove_level(id);
-                    }
-                    Change::Building(id, building) => {
-                        doc.put_level_in_building(id, building);
-                    }
-                    Change::DuplicateLevel(id) => {
-                        doc.duplicate_level(id);
-                    }
-                    Change::ShowBuilding(id) => {
-                        let shown: Vec<u64> = doc
-                            .state()
-                            .levels
-                            .list
-                            .iter()
-                            .filter(|l| l.building == Some(id))
-                            .map(|l| l.id)
-                            .collect();
-                        for level in shown {
-                            doc.set_level_hidden(level, false);
-                        }
-                    }
-                    Change::AddLevelIn(id, name) => {
-                        let levels = &doc.state().levels;
-                        let elevation = levels.offered_elevation_in(Some(id), doc.state().unit);
-                        if let Some(level) = doc.add_level(&name, elevation) {
-                            doc.put_level_in_building(level, Some(id));
-                        }
-                    }
-                    Change::DuplicateBuilding(id) => {
-                        doc.duplicate_building(id);
-                    }
-                    Change::Boundary(id, curve) => {
-                        doc.set_building_boundary(id, curve);
-                    }
-                    Change::AddBuilding(name) => {
-                        doc.add_building(&name, 0.0);
-                    }
-                    Change::AddSub(id, name) => {
-                        doc.add_sub_level(id, &name, step);
-                    }
-                    Change::SaveState(name) => {
-                        doc.save_level_state(&name);
-                    }
-                    Change::RestoreState(name) => {
-                        doc.restore_level_state(&name);
-                    }
-                    Change::DeleteState(name) => {
-                        doc.delete_level_state(&name);
+                    None => ui.data_mut(|d| d.insert_temp(miss, true)),
+                }
+            }
+            if ui
+                .small_button(self.text.render(&Message::new("ui.levels.clear_boundary")))
+                .clicked()
+            {
+                *change = Some(Change::Boundary(building_id, None));
+            }
+            if ui
+                .small_button(self.text.render(&Message::new("ui.levels.duplicate")))
+                .clicked()
+            {
+                *change = Some(Change::DuplicateBuilding(building_id));
+            }
+            let miss = ui.make_persistent_id(("boundary-miss", building_id));
+            if ui.data(|d| d.get_temp::<bool>(miss)).unwrap_or(false) {
+                ui.label(self.text.render(&Message::new("ui.levels.select_closed")));
+            }
+        })
+        .response
+        .context_menu(|ui| {
+            if ui
+                .button(self.text.render(&Message::new("ui.levels.show_building")))
+                .clicked()
+            {
+                *change = Some(Change::ShowBuilding(building_id));
+                ui.close_menu();
+            }
+            if ui
+                .button(self.text.render(&Message::new("ui.levels.add")))
+                .clicked()
+            {
+                let levels = &self.doc.state().levels;
+                let name = free_name(levels, |n| {
+                    let numbered = Message::with("ui.levels.numbered", vec![n.to_string()]);
+                    self.text.render(&numbered)
+                });
+                *change = Some(Change::AddLevelIn(building_id, name));
+                ui.close_menu();
+            }
+            if ui
+                .button(self.text.render(&Message::new("ui.levels.duplicate")))
+                .clicked()
+            {
+                *change = Some(Change::DuplicateBuilding(building_id));
+                ui.close_menu();
+            }
+        });
+    }
+
+    /// Makes one change from the panel, as one undo step.
+    fn apply_change(&mut self, change: Change) {
+        self.undoable(|doc| {
+            match change {
+                Change::Current(id) => {
+                    doc.set_current_level(id);
+                }
+                Change::Shown(id, shown) => {
+                    doc.set_level_hidden(id, !shown);
+                }
+                Change::Locked(id, locked) => {
+                    doc.set_level_locked(id, locked);
+                }
+                Change::Isolate(id) => {
+                    doc.isolate_level(id);
+                }
+                Change::ShowAll => {
+                    doc.show_all_levels();
+                }
+                Change::Rename(id, name) => {
+                    doc.rename_level(id, &name);
+                }
+                Change::Height(id, height) => {
+                    doc.set_level_elevation(id, height);
+                }
+                Change::Delete(id) => {
+                    doc.remove_level(id);
+                }
+                Change::Building(id, building) => {
+                    doc.put_level_in_building(id, building);
+                }
+                Change::DuplicateLevel(id) => {
+                    doc.duplicate_level(id);
+                }
+                Change::ShowBuilding(id) => {
+                    let shown: Vec<u64> = doc
+                        .state()
+                        .levels
+                        .list
+                        .iter()
+                        .filter(|l| l.building == Some(id))
+                        .map(|l| l.id)
+                        .collect();
+                    for level in shown {
+                        doc.set_level_hidden(level, false);
                     }
                 }
-                // Walls move and stretch with their levels.
-                doc.refresh_history();
-            });
-        }
+                Change::AddLevelIn(id, name) => {
+                    let levels = &doc.state().levels;
+                    let elevation = levels.offered_elevation_in(Some(id), doc.state().unit);
+                    if let Some(level) = doc.add_level(&name, elevation) {
+                        doc.put_level_in_building(level, Some(id));
+                    }
+                }
+                Change::DuplicateBuilding(id) => {
+                    doc.duplicate_building(id);
+                }
+                Change::Boundary(id, curve) => {
+                    doc.set_building_boundary(id, curve);
+                }
+                Change::AddBuilding(name) => {
+                    doc.add_building(&name, 0.0);
+                }
+                Change::AddSub(id, name) => {
+                    doc.add_sub_level(id, &name, step);
+                }
+                Change::SaveState(name) => {
+                    doc.save_level_state(&name);
+                }
+                Change::RestoreState(name) => {
+                    doc.restore_level_state(&name);
+                }
+                Change::DeleteState(name) => {
+                    doc.delete_level_state(&name);
+                }
+            }
+            // Walls move and stretch with their levels.
+            doc.refresh_history();
+        });
     }
 
     /// One level's row: its indent, radio, eye, lock, isolate, building, sub-level button, name,
@@ -323,137 +318,207 @@ impl Curva {
         model: &str,
         change: &mut Option<Change>,
     ) {
-        let id = row.id;
         let response = ui.horizontal(|ui| {
-            if row.depth > 0 {
-                ui.add_space(24.0);
+            self.level_switches(ui, row, buildings, model, change);
+            self.level_name_height(ui, row, symbol, speed, change);
+        });
+        response
+            .response
+            .context_menu(|ui| self.level_menu(ui, row, change));
+    }
+
+    /// The buttons above the saved states: add a level, several levels, show all and add a building.
+    fn level_toolbar(&mut self, ui: &mut egui::Ui, empty: bool, change: &mut Option<Change>) {
+        let add = if empty {
+            "ui.levels.add_ground"
+        } else {
+            "ui.levels.add"
+        };
+        ui.horizontal(|ui| {
+            if ui.button(self.text.render(&Message::new(add))).clicked() {
+                self.add_level();
             }
-            if ui.radio(row.is_current, "").clicked() {
-                *change = Some(Change::Current(id));
-            }
-            // The same eye as the Layers panel: an open eye when the level is shown, a shut one
-            // when it is hidden. The current level cannot be hidden, so its eye is greyed.
-            let hint = if row.shown {
-                self.text.render(&Message::new("ui.levels.hide"))
-            } else {
-                self.text.render(&Message::new("ui.levels.show"))
-            };
-            let eye = ui.add_enabled_ui(!row.is_current, |ui| {
-                ui_kit::icon_button(
-                    ui,
-                    if row.shown { "show" } else { "hide" },
-                    ui_kit::TOOL_BUTTON,
-                    &hint,
-                )
-                .clicked()
-            });
-            if row.is_current {
-                eye.response.on_disabled_hover_text(
-                    self.text.render(&Message::new("ui.levels.current_shown")),
-                );
-            } else if eye.inner {
-                *change = Some(Change::Shown(id, !row.shown));
-            }
-            let lock = if row.locked {
-                "ui.levels.unlock"
-            } else {
-                "ui.levels.lock"
-            };
+            self.several_levels_button(ui);
             if ui
-                .small_button(self.text.render(&Message::new(lock)))
+                .button(self.text.render(&Message::new("ui.levels.show_all")))
                 .clicked()
             {
-                *change = Some(Change::Locked(id, !row.locked));
+                *change = Some(Change::ShowAll);
             }
             if ui
-                .small_button(self.text.render(&Message::new("ui.levels.isolate")))
+                .button(self.text.render(&Message::new("ui.levels.add_building")))
                 .clicked()
             {
-                *change = Some(Change::Isolate(id));
-            }
-            if ui
-                .small_button(self.text.render(&Message::new("ui.levels.duplicate")))
-                .clicked()
-            {
-                *change = Some(Change::DuplicateLevel(id));
-            }
-            if !buildings.is_empty() {
-                let selected = row
-                    .building
-                    .and_then(|b| buildings.iter().find(|(bid, _)| *bid == b))
-                    .map_or_else(|| model.to_owned(), |(_, n)| n.clone());
-                let mut choice = row.building;
-                egui::ComboBox::from_id_salt(("level-building", id))
-                    .selected_text(selected)
-                    .show_ui(ui, |ui| {
-                        ui.selectable_value(&mut choice, None, model);
-                        for (bid, name) in buildings {
-                            ui.selectable_value(&mut choice, Some(*bid), name.as_str());
-                        }
-                    });
-                if choice != row.building {
-                    *change = Some(Change::Building(id, choice));
-                }
-            }
-            if row.depth == 0
-                && ui
-                    .small_button(self.text.render(&Message::new("ui.levels.add_sub")))
-                    .clicked()
-            {
-                *change = Some(Change::AddSub(id, self.next_sub_name()));
-            }
-            let key = ui.make_persistent_id(("level-name", id));
-            let mut text = ui
-                .data(|d| d.get_temp::<String>(key))
-                .unwrap_or_else(|| row.name.clone());
-            let response = ui.add(egui::TextEdit::singleline(&mut text).desired_width(120.0));
-            if response.changed() {
-                ui.data_mut(|d| d.insert_temp(key, text.clone()));
-            }
-            if response.lost_focus() {
-                ui.data_mut(|d| d.remove::<String>(key));
-                if text != row.name {
-                    *change = Some(Change::Rename(id, text));
-                }
-            }
-            let key = ui.make_persistent_id(("level-height", id));
-            if let Some(height) = committed_number(ui, key, row.elevation, -1e9..=1e9, speed) {
-                *change = Some(Change::Height(id, height));
-            }
-            ui.label(symbol);
-            let delete = self.text.render(&Message::new("ui.levels.delete"));
-            let button = ui.add_enabled(row.walls == 0, egui::Button::new(delete));
-            if row.walls > 0 {
-                let why = Message::with("ui.levels.has_walls", vec![row.walls.to_string()]);
-                button.on_disabled_hover_text(self.text.render(&why));
-            } else if button.clicked() {
-                *change = Some(Change::Delete(id));
+                *change = Some(Change::AddBuilding(self.next_building_name()));
             }
         });
-        response.response.context_menu(|ui| {
-            if ui
-                .button(self.text.render(&Message::new("ui.levels.isolate")))
-                .clicked()
-            {
-                *change = Some(Change::Isolate(id));
-                ui.close_menu();
+    }
+
+    /// The building chooser of a level row.
+    fn building_choice(
+        &self,
+        ui: &mut egui::Ui,
+        row: &Row,
+        buildings: &[(u64, String)],
+        model: &str,
+        change: &mut Option<Change>,
+    ) {
+        let id = row.id;
+        if !buildings.is_empty() {
+            let selected = row
+                .building
+                .and_then(|b| buildings.iter().find(|(bid, _)| *bid == b))
+                .map_or_else(|| model.to_owned(), |(_, n)| n.clone());
+            let mut choice = row.building;
+            egui::ComboBox::from_id_salt(("level-building", id))
+                .selected_text(selected)
+                .show_ui(ui, |ui| {
+                    ui.selectable_value(&mut choice, None, model);
+                    for (bid, name) in buildings {
+                        ui.selectable_value(&mut choice, Some(*bid), name.as_str());
+                    }
+                });
+            if choice != row.building {
+                *change = Some(Change::Building(id, choice));
             }
-            if ui
-                .button(self.text.render(&Message::new("ui.levels.duplicate")))
-                .clicked()
-            {
-                *change = Some(Change::DuplicateLevel(id));
-                ui.close_menu();
-            }
-            let delete = ui.add_enabled(
-                row.walls == 0,
-                egui::Button::new(self.text.render(&Message::new("ui.levels.delete"))),
-            );
-            if delete.clicked() {
-                *change = Some(Change::Delete(id));
-                ui.close_menu();
-            }
+        }
+    }
+
+    /// The row's radio, eye, lock, isolate, duplicate, building and sub-level buttons.
+    fn level_switches(
+        &self,
+        ui: &mut egui::Ui,
+        row: &Row,
+        buildings: &[(u64, String)],
+        model: &str,
+        change: &mut Option<Change>,
+    ) {
+        let id = row.id;
+        if row.depth > 0 {
+            ui.add_space(24.0);
+        }
+        if ui.radio(row.is_current, "").clicked() {
+            *change = Some(Change::Current(id));
+        }
+        // The same eye as the Layers panel: an open eye when the level is shown, a shut one
+        // when it is hidden. The current level cannot be hidden, so its eye is greyed.
+        let hint = if row.shown {
+            self.text.render(&Message::new("ui.levels.hide"))
+        } else {
+            self.text.render(&Message::new("ui.levels.show"))
+        };
+        let eye = ui.add_enabled_ui(!row.is_current, |ui| {
+            ui_kit::icon_button(
+                ui,
+                if row.shown { "show" } else { "hide" },
+                ui_kit::TOOL_BUTTON,
+                &hint,
+            )
+            .clicked()
         });
+        if row.is_current {
+            eye.response
+                .on_disabled_hover_text(self.text.render(&Message::new("ui.levels.current_shown")));
+        } else if eye.inner {
+            *change = Some(Change::Shown(id, !row.shown));
+        }
+        let lock = if row.locked {
+            "ui.levels.unlock"
+        } else {
+            "ui.levels.lock"
+        };
+        if ui
+            .small_button(self.text.render(&Message::new(lock)))
+            .clicked()
+        {
+            *change = Some(Change::Locked(id, !row.locked));
+        }
+        if ui
+            .small_button(self.text.render(&Message::new("ui.levels.isolate")))
+            .clicked()
+        {
+            *change = Some(Change::Isolate(id));
+        }
+        if ui
+            .small_button(self.text.render(&Message::new("ui.levels.duplicate")))
+            .clicked()
+        {
+            *change = Some(Change::DuplicateLevel(id));
+        }
+        self.building_choice(ui, row, buildings, model, change);
+        if row.depth == 0
+            && ui
+                .small_button(self.text.render(&Message::new("ui.levels.add_sub")))
+                .clicked()
+        {
+            *change = Some(Change::AddSub(id, self.next_sub_name()));
+        }
+    }
+
+    /// The row's name, height, unit and delete button.
+    fn level_name_height(
+        &self,
+        ui: &mut egui::Ui,
+        row: &Row,
+        symbol: &str,
+        speed: f64,
+        change: &mut Option<Change>,
+    ) {
+        let id = row.id;
+        let key = ui.make_persistent_id(("level-name", id));
+        let mut text = ui
+            .data(|d| d.get_temp::<String>(key))
+            .unwrap_or_else(|| row.name.clone());
+        let response = ui.add(egui::TextEdit::singleline(&mut text).desired_width(120.0));
+        if response.changed() {
+            ui.data_mut(|d| d.insert_temp(key, text.clone()));
+        }
+        if response.lost_focus() {
+            ui.data_mut(|d| d.remove::<String>(key));
+            if text != row.name {
+                *change = Some(Change::Rename(id, text));
+            }
+        }
+        let key = ui.make_persistent_id(("level-height", id));
+        if let Some(height) = committed_number(ui, key, row.elevation, -1e9..=1e9, speed) {
+            *change = Some(Change::Height(id, height));
+        }
+        ui.label(symbol);
+        let delete = self.text.render(&Message::new("ui.levels.delete"));
+        let button = ui.add_enabled(row.walls == 0, egui::Button::new(delete));
+        if row.walls > 0 {
+            let why = Message::with("ui.levels.has_walls", vec![row.walls.to_string()]);
+            button.on_disabled_hover_text(self.text.render(&why));
+        } else if button.clicked() {
+            *change = Some(Change::Delete(id));
+        }
+    }
+
+    /// The row's right-click menu: isolate, duplicate and delete.
+    fn level_menu(&self, ui: &mut egui::Ui, row: &Row, change: &mut Option<Change>) {
+        let id = row.id;
+        if ui
+            .button(self.text.render(&Message::new("ui.levels.isolate")))
+            .clicked()
+        {
+            *change = Some(Change::Isolate(id));
+            ui.close_menu();
+        }
+        if ui
+            .button(self.text.render(&Message::new("ui.levels.duplicate")))
+            .clicked()
+        {
+            *change = Some(Change::DuplicateLevel(id));
+            ui.close_menu();
+        }
+        let delete = ui.add_enabled(
+            row.walls == 0,
+            egui::Button::new(self.text.render(&Message::new("ui.levels.delete"))),
+        );
+        if delete.clicked() {
+            *change = Some(Change::Delete(id));
+            ui.close_menu();
+        }
     }
 
     /// The saved level states: a name and a save button, then each state with restore and delete.
