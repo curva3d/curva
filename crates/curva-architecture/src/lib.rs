@@ -19,6 +19,8 @@ mod joins;
 pub mod levels;
 pub mod member_cuts;
 pub mod members;
+pub mod roof_overhang;
+pub mod roofs;
 pub mod settings;
 pub mod slabs;
 pub mod wall_types;
