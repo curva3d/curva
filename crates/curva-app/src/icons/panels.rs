@@ -280,3 +280,20 @@ pub(crate) fn dots(ink: &Ink<'_>) {
         ink.dot((x, 10.0), 1.6);
     }
 }
+
+/// A cross, for closing.
+pub(crate) fn cross(ink: &Ink<'_>) {
+    ink.line((4.0, 4.0), (16.0, 16.0));
+    ink.line((16.0, 4.0), (4.0, 16.0));
+}
+
+/// A drawing pin, for keeping something open.
+pub(crate) fn pin(ink: &Ink<'_>) {
+    ink.line((5.5, 2.0), (14.5, 2.0));
+    ink.line((7.5, 2.0), (7.0, 9.0));
+    ink.line((12.5, 2.0), (13.0, 9.0));
+    ink.line((4.0, 11.5), (16.0, 11.5));
+    ink.line((7.0, 9.0), (4.0, 11.5));
+    ink.line((13.0, 9.0), (16.0, 11.5));
+    ink.line((10.0, 11.5), (10.0, 18.5));
+}
