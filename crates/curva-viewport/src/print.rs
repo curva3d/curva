@@ -19,6 +19,20 @@ mod raster;
 
 pub use raster::page_png;
 
+/// A pane's section page: the marks of [`detail::pane_section_marks`], on the paper of `paper`
+/// millimetres, as a pane with a section view draws them. Public for the app's overlay.
+#[must_use]
+pub fn pane_section(
+    doc: &Document,
+    pane: usize,
+    camera: &Camera,
+    display: &str,
+    paper: [f64; 2],
+    scale: Option<f64>,
+) -> Vec<Mark> {
+    detail::pane_section_marks(doc, pane, camera, display, paper, scale)
+}
+
 /// The Paper style's line weights, in paper millimetres (spec `views-and-styles.md`, Paper). They
 /// are set here, in one place, so a view can change them later.
 pub(crate) mod paper_weights {

@@ -19,6 +19,26 @@ fn screen_object(source: Option<u64>) -> u32 {
         .unwrap_or(NO_OBJECT)
 }
 
+/// The vertices of a pane's section page, placed in the model: the page's points come from
+/// `print::pane_section` on a paper of `paper` millimetres, with downward Y from the top-left corner.
+/// Each point is re-centred on the page's centre, and placed on the camera's plane through its
+/// target by [`page_view::view_of_page`] at `denominator` and `unit`.
+#[must_use]
+pub fn section_vertices(
+    marks: &[Mark],
+    camera: &crate::Camera,
+    paper: [f64; 2],
+    denominator: f64,
+    unit: f64,
+) -> Vec<Vertex> {
+    let to_screen = |corner: [f64; 2]| {
+        let page = [corner[0] - paper[0] / 2.0, paper[1] / 2.0 - corner[1]];
+        let p = crate::page_view::view_of_page(page, camera, denominator, unit);
+        [p[0] as f32, p[1] as f32, p[2] as f32]
+    };
+    page_vertices(marks, &to_screen)
+}
+
 /// The vertices of a page's lines, two to a segment, each end placed by `to_screen` (the caller's
 /// map from the page's millimetres to model units). Dashes the graphics card holds are drawn by
 /// it; the others are cut here, in millimetres on the page, before they are placed. Fills are not
