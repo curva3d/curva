@@ -14,7 +14,7 @@ use curva_kernel::{Body, Curve};
 use curva_viewport::CPlane;
 use std::collections::HashSet;
 
-/// A corner grip: the slab it belongs to (`None` for walls) and where it is.
+/// A corner grip: the slab or table it belongs to (`None` for walls) and where it is.
 type Grip = (Option<u64>, Point);
 
 /// Which side of a door an arrow flips.
@@ -127,8 +127,8 @@ pub(crate) fn drag_preview(doc: &Document, drag: Option<&CornerDrag>) -> (Vec<Cu
     let Some(drag) = drag else {
         return (Vec::new(), Vec::new());
     };
-    if let Some(slab) = drag.slab {
-        return slab_edit::preview(doc, slab, drag.from, drag.to);
+    if let Some(owner) = drag.owner {
+        return owned_preview(doc, owner, drag.from, drag.to);
     }
     let mut lines = Vec::new();
     let group = joined_walls(doc, drag.from);
@@ -173,8 +173,8 @@ pub(crate) fn doors_off_walls(doc: &Document, walls: &[u64]) -> usize {
 /// leaves it as it was and makes no undo step.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct CornerDrag {
-    /// The slab whose corner it is; `None` for a corner of walls.
-    pub(crate) slab: Option<u64>,
+    /// The slab or table whose grip it is; `None` for a corner of walls.
+    pub(crate) owner: Option<u64>,
     /// Where the corner was when the drag began.
     pub(crate) from: Point,
     /// Where the corner is now.
@@ -185,7 +185,7 @@ impl CornerDrag {
     /// A drag of the corner at `from`, not yet moved.
     pub(crate) fn start(from: Point) -> Self {
         Self {
-            slab: None,
+            owner: None,
             from,
             to: from,
         }
@@ -198,8 +198,8 @@ impl CornerDrag {
 
     /// Ends the drag: the corner moves in the model, as one undo step.
     pub(crate) fn commit(self, doc: &mut Document) -> usize {
-        match self.slab {
-            Some(slab) => usize::from(slab_edit::move_corner(doc, slab, self.from, self.to)),
+        match self.owner {
+            Some(owner) => move_owned(doc, owner, self.from, self.to),
             None => move_corner_in_doc(doc, self.from, self.to),
         }
     }
@@ -208,13 +208,29 @@ impl CornerDrag {
     pub(crate) fn cancel(self) {}
 }
 
+/// What a drag of a slab's point or a table's anchor shows: a table shows nothing until release.
+fn owned_preview(doc: &Document, owner: u64, from: Point, to: Point) -> (Vec<Curve>, Vec<Body>) {
+    if table_edit::is_table(doc, owner) {
+        return (Vec::new(), Vec::new());
+    }
+    slab_edit::preview(doc, owner, from, to)
+}
+
+/// Moves a slab's point or a table's anchor as one undo step: 1 when it moved.
+fn move_owned(doc: &mut Document, owner: u64, from: Point, to: Point) -> usize {
+    if table_edit::move_origin(doc, owner, from, to) {
+        return 1;
+    }
+    usize::from(slab_edit::move_corner(doc, owner, from, to))
+}
+
 /// How far from a door's place along its wall its arrows sit, in the model's unit.
 const ARROW_OFFSET: f64 = 300.0;
 
 /// The walls' corners and the doors' arrows, on screen, with what they are.
 impl Curva {
     /// The corners of the selected walls and slabs as screen points in the pane, each with the
-    /// slab it belongs to, if it is a slab's.
+    /// slab or table it belongs to, if it is one's.
     fn selected_corners(&self, pane: usize, size: [f64; 2]) -> Vec<(Grip, [f64; 2])> {
         let camera = self.panes[pane].camera;
         // Nothing selected is the usual case, and then no wall need be looked for.
@@ -227,6 +243,11 @@ impl Curva {
             .filter(|wall| selected.contains(wall))
             .flat_map(|wall| corners(&self.doc, wall))
             .map(|at| (None, at))
+            .chain(
+                table_edit::selected_points(&self.doc)
+                    .into_iter()
+                    .map(|(table, at)| (Some(table), at)),
+            )
             .chain(
                 slab_edit::selected_corners(&self.doc)
                     .into_iter()
@@ -376,10 +397,10 @@ impl Curva {
             [f64::from(l.x), f64::from(l.y)]
         };
         if response.drag_started()
-            && let Some((slab, corner)) = press.and_then(|p| self.corner_at(pane, local(p), size))
+            && let Some((owner, corner)) = press.and_then(|p| self.corner_at(pane, local(p), size))
         {
             self.corner_drag = Some(CornerDrag {
-                slab,
+                owner,
                 ..CornerDrag::start(corner)
             });
             return true;

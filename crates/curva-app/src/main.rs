@@ -83,6 +83,7 @@ mod shortcut_settings;
 mod shortcuts;
 mod sketchup_import;
 mod slab_edit;
+mod table_edit;
 mod status_bar;
 mod style_panel;
 mod styles;
