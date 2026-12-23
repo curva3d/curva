@@ -26,6 +26,7 @@ mod tests {
         let mut doc = Document::default();
         let line = Curve::polyline(vec![[0.0; 3], [1.0, 0.0, 0.0]], false).expect("a line");
         let ids = [0, 1, 2].map(|_| doc.add(line.clone()));
+        doc.set_recording_history(true);
         doc.record_recipe(ids[2], Recipe::planar(&ids[..1]));
         assert_eq!(doc.made_with(ids[0]), [ids[2]]);
         assert!(doc.made_with(ids[1]).is_empty());
