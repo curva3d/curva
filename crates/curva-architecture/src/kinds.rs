@@ -226,11 +226,12 @@ const KEPT: &[&str] = &["width", "height", "sill", "style"];
 /// kind declares. The rest are dropped. Its built copy is made again.
 #[must_use]
 pub fn switched(object: &OpoObject, to_type: &str) -> OpoObject {
-    let declared: Vec<&str> = library_inputs::of(to_type)
+    let declared: Vec<String> = library_inputs::of(to_type)
         .iter()
-        .map(|input| input.name)
+        .map(|input| input.name.to_owned())
+        .chain(kind_parameters(to_type).into_iter().map(|p| p.name))
         .collect();
-    let keep = |name: &str| KEPT.contains(&name) || declared.contains(&name);
+    let keep = |name: &str| KEPT.contains(&name) || declared.iter().any(|d| d == name);
     let mut next = object.clone();
     next.opo_type = to_type.to_owned();
     next.values.retain(|name, _| keep(name));
