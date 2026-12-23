@@ -287,6 +287,12 @@ pub(super) fn curves_4(pen: &Pen<'_>, key: &str) -> bool {
                 pen.line((x, 5.0), (x, 8.0));
             }
         }
+        // Two boxes, one above the other, with a line through a point in each.
+        "lineupdetails" => {
+            pen.rect(2.0, 3.0, 8.0, 6.0);
+            pen.rect(12.0, 11.0, 8.0, 6.0);
+            pen.line((6.0, 9.0), (16.0, 9.0));
+        }
         _ => return false,
     }
     true
