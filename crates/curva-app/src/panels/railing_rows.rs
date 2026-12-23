@@ -1,6 +1,7 @@
 //! A railing's rows in the Properties panel: its height above the path and the width of its posts.
 //! The generic list leaves these two out. Each change is one undo step.
 
+use curva_architecture::convert::MM;
 use curva_architecture::railings::RAILING_TYPE;
 use curva_document::Document;
 use curva_document::opo::OpoObject;
@@ -128,5 +129,116 @@ mod tests {
         );
         assert!(!set_railing_size(&mut doc, id, "post_size", 0.0));
         assert!(!set_railing_size(&mut doc, 999_999, "height", 900.0));
+    }
+}
+
+/// Sets a railing's glass fixing: clamped between posts, or in a base channel with no posts. False
+/// when it is not a railing.
+pub(crate) fn set_glass_fixing(doc: &mut Document, id: u64, base_channel: bool) -> bool {
+    if !is_railing(doc, id) {
+        return false;
+    }
+    doc.edit_opo(id, |railing| {
+        railing.values.insert(
+            "glass_fixing".to_owned(),
+            json!(if base_channel { "base_channel" } else { "posts" }),
+        );
+    });
+    true
+}
+
+/// Sets a mesh railing's wire distance, in millimetres, within the object's limits of 10 to 200 mm.
+/// False when it is not a railing or the distance is outside those limits.
+pub(crate) fn set_mesh_pitch(doc: &mut Document, id: u64, mm: f64) -> bool {
+    if !mm.is_finite() || !(10.0..=200.0).contains(&mm) || !is_railing(doc, id) {
+        return false;
+    }
+    doc.edit_opo(id, |railing| {
+        railing.values.insert("mesh_pitch".to_owned(), json!(mm / MM));
+    });
+    true
+}
+
+fn is_railing(doc: &Document, id: u64) -> bool {
+    doc.opo_object(id)
+        .is_some_and(|r| r.opo_type == RAILING_TYPE)
+}
+
+impl crate::Curva {
+    /// A railing's infill rows: the glass fixing for a glass infill, and the wire distance for a
+    /// mesh. The wires themselves are worked out by the object, so they have no row.
+    pub(crate) fn infill_rows(&mut self, ui: &mut eframe::egui::Ui, id: u64, railing: &OpoObject) {
+        use eframe::egui;
+        let infill = railing.values.get("infill").and_then(Value::as_str).unwrap_or("");
+        if infill == "glass" {
+            let base_channel = railing
+                .values
+                .get("glass_fixing")
+                .and_then(Value::as_str)
+                .is_some_and(|f| f == "base_channel");
+            let mut chosen = base_channel;
+            ui.horizontal(|ui| {
+                ui.label("Glass fixing");
+                if ui.selectable_label(!chosen, "Between posts").clicked() {
+                    chosen = false;
+                }
+                if ui.selectable_label(chosen, "Base channel").clicked() {
+                    chosen = true;
+                }
+            });
+            if chosen != base_channel {
+                set_glass_fixing(&mut self.doc, id, chosen);
+            }
+        }
+        if infill == "mesh" {
+            let mut pitch = railing
+                .values
+                .get("mesh_pitch")
+                .and_then(Value::as_f64)
+                .map_or(50.0, |m| m * MM);
+            let salt = ui.make_persistent_id(("railing mesh pitch", id));
+            egui::Grid::new(salt).show(ui, |ui| {
+                ui.label("Wire distance");
+                let drag = egui::DragValue::new(&mut pitch)
+                    .speed(1.0)
+                    .range(10.0..=200.0)
+                    .suffix(" mm");
+                let changed = ui.add(drag).changed();
+                ui.end_row();
+                if changed {
+                    set_mesh_pitch(&mut self.doc, id, pitch);
+                }
+            });
+        }
+    }
+}
+
+#[cfg(test)]
+mod infill_tests {
+    use super::*;
+    use curva_architecture::railings::RAILING_TYPE;
+
+    fn railing(doc: &mut Document) -> u64 {
+        doc.add_opo(OpoObject::new(RAILING_TYPE))
+    }
+
+    #[test]
+    fn a_glass_fixing_is_one_of_the_two_options() {
+        let mut doc = Document::default();
+        let id = railing(&mut doc);
+        assert!(set_glass_fixing(&mut doc, id, true));
+        assert_eq!(doc.opo_object(id).expect("a railing").values["glass_fixing"].as_str(), Some("base_channel"));
+        assert!(set_glass_fixing(&mut doc, id, false));
+        assert_eq!(doc.opo_object(id).expect("a railing").values["glass_fixing"].as_str(), Some("posts"));
+    }
+
+    #[test]
+    fn a_mesh_pitch_is_kept_in_metres_within_its_limits() {
+        let mut doc = Document::default();
+        let id = railing(&mut doc);
+        assert!(set_mesh_pitch(&mut doc, id, 60.0));
+        assert_eq!(doc.opo_object(id).expect("a railing").values["mesh_pitch"].as_f64(), Some(0.06));
+        assert!(!set_mesh_pitch(&mut doc, id, 5.0));
+        assert!(!set_mesh_pitch(&mut doc, id, 250.0));
     }
 }
