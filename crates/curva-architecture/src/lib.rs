@@ -24,6 +24,8 @@ pub mod member_cuts;
 pub mod members;
 pub mod steel_sections;
 pub mod steel_sections_he;
+pub mod roof_overhang;
+pub mod roofs;
 pub mod settings;
 pub mod slabs;
 pub mod wall_types;

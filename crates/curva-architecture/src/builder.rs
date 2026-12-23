@@ -14,6 +14,7 @@ use crate::hatch_defs;
 use crate::joins::{self, Bounds};
 use crate::member_cuts;
 use crate::members;
+use crate::roofs::{self, ROOF_TYPE};
 use crate::slabs::{self, SLAB_TYPE};
 use crate::walls::{Built, Detail, Run, WALL_TYPE, WallError, build_runs};
 use curva_document::blocks::PLACED_AS_IS;
@@ -84,6 +85,7 @@ pub fn rebuild(doc: &Document, stale: &[u64]) -> Vec<Rebuilt> {
     let mut walls = BTreeSet::new();
     let mut floors = Vec::new();
     let mut column_beams = Vec::new();
+    let mut roofs = Vec::new();
     for &id in stale {
         let Some(object) = doc.opo_object(id) else {
             continue;
@@ -102,6 +104,7 @@ pub fn rebuild(doc: &Document, stale: &[u64]) -> Vec<Rebuilt> {
             {
                 column_beams.push(id);
             }
+            None if object.opo_type == ROOF_TYPE => roofs.push(id),
             None => {}
         }
     }
@@ -145,6 +148,7 @@ pub fn rebuild(doc: &Document, stale: &[u64]) -> Vec<Rebuilt> {
         .collect();
     slabs::rebuild_each(doc, &floors, unit, &mut out, &mut failed);
     members::rebuild_each(doc, &column_beams, unit, &mut out, &mut failed);
+    roofs::rebuild_each(doc, &roofs, unit, &mut out, &mut failed);
     report(&failed);
     // A door's copy is made once: later doors of the same key, and doors whose copy the
     // document already keeps, take that one.
