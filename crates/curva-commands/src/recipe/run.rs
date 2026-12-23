@@ -490,6 +490,11 @@ impl<R: Recipe> RecipeCommand<R> {
                 }
                 Edit::Select(ids) => doc.select(&ids),
                 Edit::SelectPieces => doc.select(&[changed.as_slice(), &added].concat()),
+                Edit::PutOnLevel(ids, level) => {
+                    for id in ids {
+                        doc.put_on_level(id, Some(level));
+                    }
+                }
                 Edit::Show(ids) => {
                     doc.show(&ids);
                 }

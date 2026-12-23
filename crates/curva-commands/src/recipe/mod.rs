@@ -151,6 +151,8 @@ pub enum Edit {
     SelectPieces,
     /// Shows these hidden objects (ShowSelected); others are left as they are.
     Show(Vec<u64>),
+    /// Puts walls and slabs on a level, by its id.
+    PutOnLevel(Vec<u64>, u64),
     /// Sets these objects' own section style, or clears it so they take their layer's; for a
     /// clipping plane's rectangle, sets the plane's.
     SectionStyle(Vec<u64>, Option<curva_document::section::SectionStyle>),

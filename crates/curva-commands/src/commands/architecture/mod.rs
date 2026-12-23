@@ -3,6 +3,8 @@
 
 pub(crate) mod door;
 pub(crate) mod levels;
+pub(crate) mod opening_array;
+pub(crate) mod set_level;
 pub(crate) mod slab;
 pub(crate) mod wall;
 pub(crate) mod wall_path;
@@ -28,6 +30,8 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     recipe!("Slab", [], true, Slab),
     recipe!("Window", [], true, Window),
     listed!("Levels", [], false, false, Levels),
+    recipe!("SetLevel", [], false, set_level::SetLevel),
+    recipe!("OpeningArray", [], false, opening_array::OpeningArray),
 ];
 
 #[cfg(test)]

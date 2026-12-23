@@ -44,13 +44,7 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     recipe!("ShowSelected", [], false, show_selected::ShowSelected),
     listed!("SelAll", ["sa"], false, false, sel_all::SelAll),
     listed!("SelNone", ["sn"], false, false, sel_none::SelNone),
-    recipe!("SelWalls", [], false, sel_objects::SelWalls),
-    recipe!("SelSlabs", [], false, sel_objects::SelSlabs),
-    recipe!("SelDoors", [], false, sel_objects::SelDoors),
-    recipe!("SelWindows", [], false, sel_objects::SelWindows),
-    recipe!("SelOpenings", [], false, sel_objects::SelOpenings),
     recipe!("SelSameKind", [], false, sel_objects::SelSameKind),
-    recipe!("SelCurvaLite", [], false, sel_objects::SelCurvaLite),
     listed!("SelCrv", [], false, false, sel_crv::SelCrv),
     listed!("SelSrf", [], false, false, sel_body::SelSrf),
     // Rhino 8 runs SelPolysrf when SelSolid is typed (#851).

@@ -1,0 +1,20 @@
+Requests to OPO for the bundled objects (no file of earlier requests existed in the repo; this is the first).
+
+Railing (railing-guard): balusters' start, middle and end spacing.
+The VisualARQ railing spaces balusters from the start, from the middle or from the end of each stretch, or
+evenly within a maximum distance. OPO's railing offers only "from the clear gap" and "centre to centre"
+(baluster_mode). Please add the start, middle and end modes, each with the distance it uses. Until then Curva
+shows the two modes OPO has.
+
+Wall (IfcWall): a top and a bottom line that vary along the path.
+Curva's walls can be set to reach a followed object, such as a slab, a roof, a column or a curtain wall (ExtendUp and
+ExtendDown). The wall object has one flat top and one flat bottom: its top is base_offset + height. Under a pitched
+roof the flat top must stop at the lowest point the roof reaches, so the wall leaves a gap under the slope.
+Please add an optional top line and an optional bottom line, each a list of (distance along the path, height) in the
+wall's unit, with a point where the slope changes. Where a point is not given, the line is flat from the last point
+given. With neither line the wall keeps its own flat height, as now. The lines take precedence over the flat top.
+Acceptance: a 5 m wall with a top line from 3.5 m at its start to 4.5 m at its end builds with a sloping top, and its
+volume matches the top line integrated over the path times its thickness; a line at one height gives the wall the flat
+top gives now; undo and the saved file keep the lines.
+Until then Curva takes the lowest point the top reaches (highest for a bottom), says so in one line, and samples 250 mm
+along the path. Not yet sent to OPO.

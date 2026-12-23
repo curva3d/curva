@@ -37,7 +37,6 @@ mod architecture;
 mod arguments;
 mod edit;
 mod files;
-mod help;
 mod layouts;
 pub mod mesh;
 mod nurbs;
@@ -136,10 +135,10 @@ const FOLDERS: &[&[CommandDef]] = &[
     layouts::COMMANDS,
     analyze::COMMANDS,
     select::COMMANDS,
+    select::sel_objects::COMMANDS,
     architecture::COMMANDS,
     view::COMMANDS,
     files::COMMANDS,
-    help::COMMANDS,
 ];
 
 /// Every command Curva has.
