@@ -415,7 +415,12 @@ const ICON_PNG: &[u8] = include_bytes!("../../../packaging/icons/curva-256.png")
 /// The icon as the window wants it, or `None` if it cannot be read, in which case the system's
 /// default icon shows.
 fn window_icon() -> Option<egui::IconData> {
-    let mut decoder = png::Decoder::new(std::io::Cursor::new(ICON_PNG));
+    read_icon(ICON_PNG)
+}
+
+/// A picture built into Curva, or `None` if it cannot be read.
+fn read_icon(png: &[u8]) -> Option<egui::IconData> {
+    let mut decoder = png::Decoder::new(std::io::Cursor::new(png));
     decoder.set_transformations(
         png::Transformations::normalize_to_color8() | png::Transformations::ALPHA,
     );
