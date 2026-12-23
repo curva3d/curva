@@ -20,8 +20,16 @@ pub enum MemberKind {
 }
 
 /// A member's section, in millimetres.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum Section {
+    /// Any closed outline: `outer` in order, with the holes `holes` cut out of it. Used for a
+    /// profile that has no IFC shape of its own.
+    Outline {
+        /// The outer outline's corners, in order.
+        outer: Vec<[f64; 2]>,
+        /// Each hole's corners, in order.
+        holes: Vec<Vec<[f64; 2]>>,
+    },
     /// A solid rectangle, `width` across and `depth` deep.
     Rectangle {
         /// Across.
@@ -63,7 +71,8 @@ pub enum Section {
     },
 }
 
-/// A member's quantities in SI units: metres, square metres and cubic metres.
+/// A member's quantities, in metres, square metres and cubic metres. The length is written in
+/// millimetres, the unit the file declares for lengths.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Quantities {
     /// Its length along its axis, in metres.
@@ -226,7 +235,8 @@ fn axis_placement(w: &mut Writer, origin: [f64; 3], axis: [f64; 3], reference: [
 fn section_profile(w: &mut Writer, section: &Section) -> u32 {
     let at = axis2(w, [0.0, 0.0], [1.0, 0.0]);
     let area = || Arg::Enum("AREA");
-    match *section {
+    match section.clone() {
+        Section::Outline { outer, holes } => outline_profile(w, &outer, &holes),
         Section::Rectangle { width, depth } => w.add(
             "IFCRECTANGLEPROFILEDEF",
             &[
@@ -340,7 +350,13 @@ fn quantity_set(w: &mut Writer, ids: &mut Ids, name: &str, q: &Quantities, membe
         )
     };
     let items = vec![
-        Arg::Ref(quantity(w, "IFCQUANTITYLENGTH", "Length", q.length_m)),
+        // The file declares lengths in millimetres, so the length is written in millimetres.
+        Arg::Ref(quantity(
+            w,
+            "IFCQUANTITYLENGTH",
+            "Length",
+            q.length_m * 1000.0,
+        )),
         Arg::Ref(quantity(
             w,
             "IFCQUANTITYAREA",
@@ -531,4 +547,37 @@ mod tests {
         let text = written(vec![flat]);
         assert!(lines_of(&text, "IFCBEAM").is_empty());
     }
+}
+
+/// A closed outline as an IFC arbitrary profile, with its holes as voids.
+fn outline_profile(w: &mut Writer, outer: &[[f64; 2]], holes: &[Vec<[f64; 2]>]) -> u32 {
+    let outer = closed_polyline(w, outer);
+    if holes.is_empty() {
+        return w.add(
+            "IFCARBITRARYCLOSEDPROFILEDEF",
+            &[Arg::Enum("AREA"), Arg::Nil, Arg::Ref(outer)],
+        );
+    }
+    let inner: Vec<Arg> = holes
+        .iter()
+        .map(|hole| Arg::Ref(closed_polyline(w, hole)))
+        .collect();
+    w.add(
+        "IFCARBITRARYPROFILEDEFWITHVOIDS",
+        &[
+            Arg::Enum("AREA"),
+            Arg::Nil,
+            Arg::Ref(outer),
+            Arg::List(inner),
+        ],
+    )
+}
+
+/// A polyline through `points`, closed by returning to the first one.
+fn closed_polyline(w: &mut Writer, points: &[[f64; 2]]) -> u32 {
+    let mut list: Vec<Arg> = points.iter().map(|p| Arg::Ref(point(w, p))).collect();
+    if let Some(first) = points.first() {
+        list.push(Arg::Ref(point(w, first)));
+    }
+    w.add("IFCPOLYLINE", &[Arg::List(list)])
 }
