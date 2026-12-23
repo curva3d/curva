@@ -46,6 +46,7 @@ pub mod layouts;
 pub mod levels;
 pub mod log_file;
 pub mod meshing;
+pub mod opening_drawing;
 pub mod opo;
 mod organise;
 pub mod plan;
@@ -499,6 +500,7 @@ impl Document {
                 object.recipe = None;
             }
         }
+        self.refresh_opening_drawings(ids);
     }
 
     /// Turns, mirrors or resizes objects.
@@ -511,6 +513,7 @@ impl Document {
                 object.recipe = None;
             }
         }
+        self.refresh_opening_drawings(ids);
     }
 
     /// Adds turned, mirrored or resized copies of objects and returns the new ids.
