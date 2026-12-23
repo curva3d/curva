@@ -238,6 +238,13 @@ impl CommandBar {
         }
     }
 
+    /// The bar as Curva starts with it, in the specialization at `index`.
+    pub(crate) fn opened(index: usize) -> Self {
+        let mut bar = Self::default();
+        bar.enter(index, 0.0);
+        bar
+    }
+
     /// Goes to the tab the specialization at `index` opens with.
     pub(crate) fn enter(&mut self, index: usize, now: f64) {
         self.group = if index == 1 { ARCHITECTURE_TAB } else { 0 };
