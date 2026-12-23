@@ -12,6 +12,7 @@ pub mod doors;
 mod hatch_defs;
 pub mod ifc;
 pub mod ifc_format;
+mod ifc_railings;
 mod ifc_slabs;
 mod ifc_storeys;
 mod joins;

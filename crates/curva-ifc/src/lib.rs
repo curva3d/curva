@@ -13,12 +13,16 @@ mod guid;
 mod layers;
 mod profile;
 mod psets;
+mod railing;
 mod slab;
+mod solid;
 mod step;
 mod storeys;
 mod window;
 
+pub use railing::Railing;
 pub use slab::Slab;
+pub use solid::solids_view;
 pub use storeys::Storey;
 use storeys::spatial_tree;
 pub use window::Window;
@@ -127,9 +131,6 @@ pub struct Opening {
     pub door: Option<String>,
     /// Whether the door's hinge is on the left (`SINGLE_SWING_LEFT`), else on the right.
     pub hinge_left: bool,
-    /// The IFC operation of the door, when its kind has one (a double, sliding or folding door); `None`
-    /// keeps the single swing the hinge side gives.
-    pub operation: Option<&'static str>,
     /// The window in it, when a window fills the opening rather than a door.
     pub window: Option<Window>,
 }
@@ -144,7 +145,7 @@ const DOOR_LEAF: f64 = 40.0;
 /// The file header. It claims no view definition: nothing here checks the shapes against one (the
 /// Reference View's rules are not in hand). The time stamp is the caller's, ISO 8601, so a file
 /// written twice from the same input is the same file.
-fn header(time_stamp: &str) -> String {
+pub(crate) fn header(time_stamp: &str) -> String {
     format!(
         "FILE_DESCRIPTION(('IFC 4.3 file written by Curva'),'2;1');\n\
 FILE_NAME('curva.ifc','{}',(''),(''),'Curva','Curva','');\n\
@@ -167,7 +168,7 @@ pub fn reference_view(building: &Building) -> String {
 /// As [`reference_view`], for a building of several storeys, lowest first.
 #[must_use]
 pub fn storeys_view(name: &str, time_stamp: &str, storeys: &[Storey<'_>]) -> String {
-    storeys_view_with_slabs(name, time_stamp, storeys, &[])
+    storeys_view_with_railings(name, time_stamp, storeys, &[], &[])
 }
 
 /// As [`storeys_view`], with the slabs on each storey: `slabs[n]` are those of `storeys[n]`,
@@ -178,6 +179,19 @@ pub fn storeys_view_with_slabs(
     time_stamp: &str,
     storeys: &[Storey<'_>],
     slabs: &[Vec<Slab>],
+) -> String {
+    storeys_view_with_railings(name, time_stamp, storeys, slabs, &[])
+}
+
+/// As [`storeys_view_with_slabs`], with the railings of each storey too: `railings[n]` are those of
+/// `storeys[n]`.
+#[must_use]
+pub fn storeys_view_with_railings(
+    name: &str,
+    time_stamp: &str,
+    storeys: &[Storey<'_>],
+    slabs: &[Vec<Slab>],
+    railings: &[Vec<Railing>],
 ) -> String {
     let mut w = Writer::default();
     let mut ids = Ids::default();
@@ -209,6 +223,10 @@ pub fn storeys_view_with_slabs(
             on_it,
             contexts,
             placement,
+        ));
+        let on_it = railings.get(n).map_or(&[][..], Vec::as_slice);
+        contained.extend(railing::write_railings(
+            &mut w, &mut ids, on_it, contexts, placement,
         ));
         relate_contained(&mut w, &mut ids, id, &contained);
     }
@@ -290,7 +308,7 @@ fn write_walls<'a>(
 }
 
 /// The storey contains these elements.
-fn relate_contained(w: &mut Writer, ids: &mut Ids, storey: u32, elements: &[u32]) {
+pub(crate) fn relate_contained(w: &mut Writer, ids: &mut Ids, storey: u32, elements: &[u32]) {
     if elements.is_empty() {
         return;
     }
@@ -311,12 +329,12 @@ fn relate_contained(w: &mut Writer, ids: &mut Ids, storey: u32, elements: &[u32]
 
 /// Numbers for the 22-character GlobalIds, one per rooted entity.
 #[derive(Default)]
-struct Ids {
+pub(crate) struct Ids {
     next: u64,
 }
 
 impl Ids {
-    fn next(&mut self) -> String {
+    pub(crate) fn next(&mut self) -> String {
         self.next += 1;
         guid(self.next)
     }
@@ -346,7 +364,7 @@ fn direction(w: &mut Writer, ratios: &[f64]) -> u32 {
 }
 
 /// A 3D placement at `origin`, with the z axis up and `ref_dir` as the x axis.
-fn axis3(w: &mut Writer, origin: [f64; 3], ref_dir: [f64; 3]) -> u32 {
+pub(crate) fn axis3(w: &mut Writer, origin: [f64; 3], ref_dir: [f64; 3]) -> u32 {
     let at = point(w, &origin);
     let up = direction(w, &[0.0, 0.0, 1.0]);
     let along = direction(w, &ref_dir);
@@ -363,7 +381,7 @@ fn axis2(w: &mut Writer, origin: [f64; 2], ref_dir: [f64; 2]) -> u32 {
     w.add("IFCAXIS2PLACEMENT2D", &[Arg::Ref(at), Arg::Ref(along)])
 }
 
-fn local_placement(w: &mut Writer, relative_to: Option<u32>, relative: u32) -> u32 {
+pub(crate) fn local_placement(w: &mut Writer, relative_to: Option<u32>, relative: u32) -> u32 {
     w.add(
         "IFCLOCALPLACEMENT",
         &[relative_to.map_or(Arg::Nil, Arg::Ref), Arg::Ref(relative)],
@@ -595,11 +613,11 @@ fn write_door(
     );
     let shape = product_shape(w, context, body);
     let g = ids.next();
-    let operation = opening.operation.unwrap_or(if opening.hinge_left {
+    let operation = if opening.hinge_left {
         "SINGLE_SWING_LEFT"
     } else {
         "SINGLE_SWING_RIGHT"
-    });
+    };
     let door = w.add(
         "IFCDOOR",
         &[
@@ -704,7 +722,7 @@ fn product_shape(w: &mut Writer, context: u32, item: u32) -> u32 {
 }
 
 /// A product definition shape of these representations.
-fn product_definition(w: &mut Writer, representations: &[u32]) -> u32 {
+pub(crate) fn product_definition(w: &mut Writer, representations: &[u32]) -> u32 {
     let list = representations.iter().map(|&r| Arg::Ref(r)).collect();
     w.add(
         "IFCPRODUCTDEFINITIONSHAPE",
@@ -725,7 +743,7 @@ fn wall_line(wall: &Wall) -> (f64, f64, f64) {
 
 /// The units the file's measures are in: length (millimetres), area, volume and plane angle, as
 /// the buildingSMART samples declare them.
-fn units(w: &mut Writer) -> u32 {
+pub(crate) fn units(w: &mut Writer) -> u32 {
     let metre = w.add(
         "IFCSIUNIT",
         &[
@@ -774,14 +792,11 @@ fn units(w: &mut Writer) -> u32 {
 }
 
 #[cfg(test)]
-/// Tests of the IFC writer, shared with the tests of the window and door modules.
-pub(crate) mod tests {
+mod tests {
     use super::*;
-    use crate::tests::sample;
 
     /// A 5 m wall with a 900 by 2100 door in it, as in the head-to-head test (decision 0031).
-    /// A 5 m wall with one door, for the tests of the writer.
-    pub(crate) fn sample() -> Building {
+    fn sample() -> Building {
         Building {
             name: "Test building".into(),
             storey: "Ground floor".into(),
@@ -807,7 +822,6 @@ pub(crate) mod tests {
                     door: Some("Door".into()),
                     hinge_left: true,
                     window: None,
-                    operation: None,
                 }],
             }],
         }
@@ -906,21 +920,6 @@ pub(crate) mod tests {
             .find(|l| l.contains("=IFCDOOR("))
             .unwrap_or_default();
         assert!(door.contains(",2100.,900.,.DOOR.,"), "{door}");
-    }
-
-    #[test]
-    fn a_double_sliding_or_folding_door_writes_its_own_operation() {
-        for (op, expected) in [
-            ("DOUBLE_DOOR_SINGLE_SWING", ".DOUBLE_DOOR_SINGLE_SWING."),
-            ("SLIDING_TO_LEFT", ".SLIDING_TO_LEFT."),
-            ("FOLDING_TO_RIGHT", ".FOLDING_TO_RIGHT."),
-        ] {
-            let mut building = sample();
-            building.walls[0].openings[0].operation = Some(op);
-            let text = reference_view(&building);
-            assert!(text.contains(expected), "{op}");
-            assert!(!text.contains("SINGLE_SWING"), "{op}");
-        }
     }
 
     #[test]
@@ -1086,36 +1085,3 @@ pub(crate) mod tests {
 
 #[cfg(test)]
 mod layer_readback;
-
-#[cfg(test)]
-mod window_panel_tests {
-    use super::*;
-    use crate::tests::sample;
-    use crate::window::Window;
-
-    #[test]
-    fn a_window_type_lists_one_panel_property_set_per_panel() {
-        let mut building = sample();
-        let opening = &mut building.walls[0].openings[0];
-        opening.door = None;
-        opening.window = Some(Window {
-            name: "Window 1".into(),
-            panels: 2,
-            operations: vec![Some("SLIDINGHORIZONTAL"); 2],
-        });
-        let text = reference_view(&building);
-        assert_eq!(
-            text.matches("=IFCWINDOWPANELPROPERTIES(").count(),
-            2,
-            "{text}"
-        );
-        assert!(text.contains(".SLIDINGHORIZONTAL.,.LEFT."), "{text}");
-        assert!(text.contains(".SLIDINGHORIZONTAL.,.RIGHT."), "{text}");
-        let window_type = text
-            .lines()
-            .find(|l| l.contains("=IFCWINDOWTYPE("))
-            .unwrap_or_default();
-        // The sixth argument is HasPropertySets: a list of the two panels, not $.
-        assert!(window_type.contains(",(#"), "{window_type}");
-    }
-}

@@ -3,7 +3,7 @@
 
 use crate::walls::{self, Run};
 use curva_document::levels::Levels;
-use curva_ifc::{Building, Slab, Storey, Wall};
+use curva_ifc::{Building, Railing, Slab, Storey, Wall};
 
 /// The storey of the walls that stand on no level.
 const NO_LEVEL: &str = "Ground floor";
@@ -15,6 +15,7 @@ struct Level<'a> {
     elevation: f64,
     walls: Vec<Wall>,
     slabs: Vec<Slab>,
+    railings: Vec<Railing>,
 }
 
 impl<'a> Level<'a> {
@@ -25,6 +26,7 @@ impl<'a> Level<'a> {
             elevation,
             walls: Vec::new(),
             slabs: Vec::new(),
+            railings: Vec::new(),
         }
     }
 }
@@ -42,6 +44,16 @@ fn storey_of(storeys: &mut Vec<Level<'_>>, level: Option<u64>) -> usize {
     })
 }
 
+/// The map that moves a body down by `elevation` millimetres, to its storey's own level.
+fn lower_by(elevation: f64) -> [[f64; 4]; 4] {
+    [
+        [1.0, 0.0, 0.0, 0.0],
+        [0.0, 1.0, 0.0, 0.0],
+        [0.0, 0.0, 1.0, 0.0],
+        [0.0, 0.0, -elevation, 1.0],
+    ]
+}
+
 /// The file of `built`, whose walls came from `runs`, each standing on the level `on` names.
 /// `unit_mm` is the model's unit, in which the levels' heights are given. A model with no levels
 /// is one storey, as `built` has it.
@@ -52,6 +64,7 @@ pub(crate) fn file(
     runs: &[Run],
     on: &[Option<u64>],
     slabs: Vec<(Option<u64>, Slab)>,
+    railings: Vec<(Option<u64>, Railing)>,
 ) -> String {
     if levels.is_empty() {
         let storey = Storey {
@@ -60,11 +73,13 @@ pub(crate) fn file(
             walls: &built.walls,
         };
         let slabs: Vec<Slab> = slabs.into_iter().map(|(_, slab)| slab).collect();
-        return curva_ifc::storeys_view_with_slabs(
+        let railings: Vec<Railing> = railings.into_iter().map(|(_, railing)| railing).collect();
+        return curva_ifc::storeys_view_with_railings(
             &built.name,
             &built.time_stamp,
             &[storey],
             &[slabs],
+            &[railings],
         );
     }
     // Each built wall's level: a run makes one wall for each of its straight pieces, in order.
@@ -86,6 +101,19 @@ pub(crate) fn file(
         slab.bottom -= storeys[at].elevation;
         storeys[at].slabs.push(slab);
     }
+    for (level, mut railing) in railings {
+        let at = storey_of(&mut storeys, level);
+        railing.parts = railing
+            .parts
+            .into_iter()
+            .filter_map(|body| body.transformed(lower_by(storeys[at].elevation)).ok())
+            .collect();
+        storeys[at].railings.push(railing);
+    }
+    let railings: Vec<Vec<Railing>> = storeys
+        .iter_mut()
+        .map(|s| std::mem::take(&mut s.railings))
+        .collect();
     let slabs: Vec<Vec<Slab>> = storeys
         .iter_mut()
         .map(|s| std::mem::take(&mut s.slabs))
@@ -98,7 +126,13 @@ pub(crate) fn file(
             walls: &s.walls,
         })
         .collect();
-    curva_ifc::storeys_view_with_slabs(&built.name, &built.time_stamp, &storeys, &slabs)
+    curva_ifc::storeys_view_with_railings(
+        &built.name,
+        &built.time_stamp,
+        &storeys,
+        &slabs,
+        &railings,
+    )
 }
 
 #[cfg(test)]

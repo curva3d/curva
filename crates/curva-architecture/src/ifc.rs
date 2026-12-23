@@ -8,12 +8,13 @@
 use crate::convert::MM;
 use crate::doors::{self, DoorSize, is_opening};
 use crate::levels::values_on_level;
+use crate::railings::RAILING_TYPE;
 use crate::slabs::SLAB_TYPE;
 use crate::walls::{self, Detail, DoorPlacement, Run, WALL_TYPE, WallError, failed};
 use crate::windows::{Kind, WINDOW_TYPE};
 use curva_document::opo::PATH;
 use curva_document::{Document, Shape};
-use curva_ifc::{Building, Footprint, Layer, Nurbs, Opening, Slab, Wall, Window};
+use curva_ifc::{Building, Footprint, Layer, Nurbs, Opening, Railing, Slab, Wall, Window};
 use opo_engine::{Body as OpoBody, Evaluated, NurbsCurve, Placement, build_scene};
 use serde_json::{Map, Value};
 
@@ -114,23 +115,6 @@ fn in_wall(c: &NurbsCurve, a: [f64; 2], u: [f64; 2]) -> Nurbs {
     }
 }
 
-/// The IFC operation of a door, from its object type and its hinge flag: a single swing, a double
-/// swing, a sliding or a folding door, each to the side its hinge or track is on. `None` for a kind
-/// with no operation written yet, which keeps the single swing the hinge gives.
-fn door_operation(opo_type: Option<&str>, hinge_flipped: bool) -> Option<&'static str> {
-    let left = hinge_left(hinge_flipped);
-    Some(match opo_type? {
-        "door-single-swing" if left => "SINGLE_SWING_LEFT",
-        "door-single-swing" => "SINGLE_SWING_RIGHT",
-        "door-double-swing" => "DOUBLE_DOOR_SINGLE_SWING",
-        "door-sliding" if left => "SLIDING_TO_LEFT",
-        "door-sliding" => "SLIDING_TO_RIGHT",
-        "door-folding" if left => "FOLDING_TO_LEFT",
-        "door-folding" => "FOLDING_TO_RIGHT",
-        _ => return None,
-    })
-}
-
 /// Whether an IFC door's hinge is on the left, from Curva's hinge flag. The door object's own
 /// operation expression reads its default flip (left), because Curva mirrors the door's geometry
 /// itself (doors.rs: `sx`), so the flag is the source. Unflipped, the hinge is at the object's
@@ -167,6 +151,8 @@ struct Exported {
     on: Vec<Option<u64>>,
     /// The slabs, each with the level it is on.
     slabs: Vec<(Option<u64>, Slab)>,
+    /// The railings, each with the level it is on.
+    railings: Vec<(Option<u64>, Railing)>,
     left_out: Vec<String>,
 }
 
@@ -189,6 +175,7 @@ fn exported(doc: &Document) -> Exported {
     let mut slabs = Vec::new();
     // The layer sets of slabs that have their own.
     let mut slab_layers = Vec::new();
+    let mut railings = Vec::new();
     for object in &doc.state().objects {
         let id = object.id;
         match &object.shape {
@@ -209,6 +196,12 @@ fn exported(doc: &Document) -> Exported {
                     Err(e) => left_out.push(format!("slab {id}: {e}, so it is left out")),
                 }
             }
+            Shape::Opo(o) if o.opo_type == RAILING_TYPE => {
+                match crate::ifc_railings::railing(o, unit, railings.len() + 1) {
+                    Ok(railing) => railings.push((o.level.map(|l| l.id), railing)),
+                    Err(e) => left_out.push(format!("railing {id}: {e}, so it is left out")),
+                }
+            }
             // Doors and windows are written inside their walls below.
             Shape::Opo(o) if is_opening(&o.opo_type) => {}
             Shape::Opo(o) => left_out.push(format!(
@@ -226,6 +219,7 @@ fn exported(doc: &Document) -> Exported {
         doors,
         on,
         slabs,
+        railings,
         left_out,
     }
 }
@@ -301,6 +295,7 @@ pub fn export(doc: &Document, time_stamp: &str) -> Result<Export, WallError> {
         doors,
         on,
         slabs,
+        railings,
         left_out,
     } = exported(doc);
     let built = building(
@@ -313,7 +308,7 @@ pub fn export(doc: &Document, time_stamp: &str) -> Result<Export, WallError> {
     )?;
     let state = doc.state();
     let unit = state.unit.millimetres();
-    let file = crate::ifc_storeys::file(&state.levels, unit, built, &runs, &on, slabs);
+    let file = crate::ifc_storeys::file(&state.levels, unit, built, &runs, &on, slabs, railings);
     Ok(Export {
         bytes: file.into_bytes(),
         left_out,
@@ -323,38 +318,6 @@ pub fn export(doc: &Document, time_stamp: &str) -> Result<Export, WallError> {
 /// Whether this is a window, not a door.
 fn is_window(door: &DoorPlacement) -> bool {
     matches!(door.size.kind, Kind::Window(_))
-}
-
-/// How each panel of a window opens, from the left. A sliding window slides across and a hung one
-/// slides up and down, so every panel takes its kind's operation. A casement or fixed window keeps each
-/// panel's own operation from its object (`panel_N_operation`, which says the side its hinge is on).
-fn panel_operations(
-    opo_type: Option<&str>,
-    choices: &Map<String, Value>,
-    panels: u8,
-) -> Vec<Option<&'static str>> {
-    (0..panels)
-        .map(|index| match opo_type {
-            Some("window-sliding") => Some("SLIDINGHORIZONTAL"),
-            Some("window-hung") => Some("SLIDINGVERTICAL"),
-            _ => choices
-                .get(&format!("panel_{}_operation", index + 1))
-                .and_then(Value::as_str)
-                .and_then(ifc_panel_operation),
-        })
-        .collect()
-}
-
-/// The IFC panel operation of one of Curva's panel operations.
-fn ifc_panel_operation(operation: &str) -> Option<&'static str> {
-    Some(match operation {
-        "fixed" => "FIXEDCASEMENT",
-        "side_left" => "SIDEHUNGLEFTHAND",
-        "side_right" => "SIDEHUNGRIGHTHAND",
-        "tilt_turn_left" => "TILTANDTURNLEFTHAND",
-        "tilt_turn_right" => "TILTANDTURNRIGHTHAND",
-        _ => return None,
-    })
 }
 
 /// The number of panels of the window type, when a window keeps none of its own.
@@ -389,11 +352,6 @@ fn openings_of(
             Kind::Window(window) => Some(Window {
                 name: format!("Window {number}"),
                 panels: window.panels.unwrap_or(TYPE_PANELS),
-                operations: panel_operations(
-                    door.size.opo_type.as_deref(),
-                    &door.size.choices,
-                    window.panels.unwrap_or(TYPE_PANELS),
-                ),
             }),
         };
         openings.push(Opening {
@@ -404,7 +362,6 @@ fn openings_of(
             height: (z_hi - z_lo) * MM,
             door: window.is_none().then(|| format!("Door {number}")),
             hinge_left: hinge_left(door.hinge_flipped),
-            operation: door_operation(door.size.opo_type.as_deref(), door.hinge_flipped),
             window,
         });
     }
@@ -1001,67 +958,6 @@ mod type_layers_tests {
                 Detail::default(),
             )
             .is_err()
-        );
-    }
-}
-
-#[cfg(test)]
-mod door_operation_tests {
-    use super::door_operation;
-
-    #[test]
-    fn each_door_kind_has_its_ifc_operation_to_the_side_of_its_hinge_or_track() {
-        assert_eq!(
-            door_operation(Some("door-single-swing"), false),
-            Some("SINGLE_SWING_LEFT")
-        );
-        assert_eq!(
-            door_operation(Some("door-single-swing"), true),
-            Some("SINGLE_SWING_RIGHT")
-        );
-        assert_eq!(
-            door_operation(Some("door-double-swing"), false),
-            Some("DOUBLE_DOOR_SINGLE_SWING")
-        );
-        assert_eq!(
-            door_operation(Some("door-sliding"), false),
-            Some("SLIDING_TO_LEFT")
-        );
-        assert_eq!(
-            door_operation(Some("door-folding"), true),
-            Some("FOLDING_TO_RIGHT")
-        );
-    }
-
-    #[test]
-    fn a_kind_with_no_operation_yet_or_no_type_keeps_the_single_swing() {
-        assert_eq!(door_operation(Some("door-garage"), false), None);
-        assert_eq!(door_operation(None, false), None);
-    }
-}
-
-#[cfg(test)]
-mod panel_operation_tests {
-    use super::panel_operations;
-    use serde_json::{Map, Value, json};
-
-    #[test]
-    fn a_casement_panel_keeps_its_own_hinge_side_and_a_hung_one_slides_up_and_down() {
-        let mut choices = Map::new();
-        choices.insert("panel_1_operation".into(), json!("side_left"));
-        choices.insert("panel_2_operation".into(), json!("side_right"));
-        assert_eq!(
-            panel_operations(Some("window-casement"), &choices, 2),
-            vec![Some("SIDEHUNGLEFTHAND"), Some("SIDEHUNGRIGHTHAND")]
-        );
-        assert_eq!(
-            panel_operations(Some("window-hung"), &Map::<String, Value>::new(), 1),
-            vec![Some("SLIDINGVERTICAL")]
-        );
-        assert_eq!(
-            panel_operations(Some("window-fixed"), &Map::<String, Value>::new(), 1),
-            vec![None],
-            "a fixed panel with no operation written"
         );
     }
 }

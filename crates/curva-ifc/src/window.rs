@@ -1,8 +1,7 @@
-//! A window filling an opening: an `IfcWindow` with its type, as a door is written. The type lists
-//! one `IfcWindowPanelProperties` per panel, which says how the panel opens.
+//! A window filling an opening: an `IfcWindow` with its type, as a door is written.
 
 use crate::step::{Arg, Writer};
-use crate::{Ids, Opening, extruded_box, product_shape, relate_by_type};
+use crate::{Ids, Opening, extruded_box, product_shape, relate_by_type, type_object};
 
 /// The thickness of a window's pane and frame, as written, in millimetres.
 const PANE: f64 = 70.0;
@@ -14,9 +13,6 @@ pub struct Window {
     pub name: String,
     /// How many panels it has side by side.
     pub panels: u8,
-    /// How each panel opens (`IfcWindowPanelOperationEnum`), panel by panel from the left; a panel
-    /// with none writes `NOTDEFINED`.
-    pub operations: Vec<Option<&'static str>>,
 }
 
 impl Window {
@@ -29,21 +25,10 @@ impl Window {
             _ => "NOTDEFINED",
         }
     }
-
-    /// The `IfcWindowPanelPositionEnum` of panel `index`, from the left, of this many.
-    fn position(&self, index: u8) -> &'static str {
-        match (self.panels, index) {
-            (2, 0) | (3, 0) => "LEFT",
-            (2, 1) => "RIGHT",
-            (3, 1) => "MIDDLE",
-            (3, 2) => "RIGHT",
-            _ => "NOTDEFINED",
-        }
-    }
 }
 
 /// Writes the window as a pane as wide and high as the opening, centred on the wall's line, with a
-/// window type of its own, which lists a panel property set for each panel.
+/// window type of its own.
 pub(crate) fn write_window(
     w: &mut Writer,
     ids: &mut Ids,
@@ -78,24 +63,12 @@ pub(crate) fn write_window(
             Arg::Nil,
         ],
     );
-    let panels: Vec<Arg> = (0..window.panels)
-        .map(|index| Arg::Ref(panel_properties(w, ids, window, index)))
-        .collect();
-    // The type's shared arguments are its 9 IfcTypeObject and IfcTypeProduct ones, of which the
-    // sixth is HasPropertySets (the panels), then its own four.
-    let g = ids.next();
-    let window_type = w.add(
+    let window_type = type_object(
+        w,
+        ids,
         "IFCWINDOWTYPE",
+        &window.name,
         &[
-            Arg::Text(g),
-            Arg::Nil,
-            Arg::Text(window.name.clone()),
-            Arg::Nil,
-            Arg::Nil,
-            Arg::List(panels),
-            Arg::Nil,
-            Arg::Nil,
-            Arg::Nil,
             Arg::Enum("WINDOW"),
             Arg::Enum(window.partitioning()),
             Arg::Nil,
@@ -104,30 +77,4 @@ pub(crate) fn write_window(
     );
     relate_by_type(w, ids, &[written], window_type);
     written
-}
-
-/// Writes one panel's `IfcWindowPanelProperties`: how it opens and where it stands.
-fn panel_properties(w: &mut Writer, ids: &mut Ids, window: &Window, index: u8) -> u32 {
-    let g = ids.next();
-    w.add(
-        "IFCWINDOWPANELPROPERTIES",
-        &[
-            Arg::Text(g),
-            Arg::Nil,
-            Arg::Text(format!("Panel {}", index + 1)),
-            Arg::Nil,
-            Arg::Enum(
-                window
-                    .operations
-                    .get(index as usize)
-                    .copied()
-                    .flatten()
-                    .unwrap_or("NOTDEFINED"),
-            ),
-            Arg::Enum(window.position(index)),
-            Arg::Nil,
-            Arg::Nil,
-            Arg::Nil,
-        ],
-    )
 }
