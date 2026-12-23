@@ -13,6 +13,10 @@ use std::sync::atomic::{AtomicBool, Ordering};
 /// snaps. The interface's own chosen things are neutral.
 pub const ACCENT: Color32 = Color32::from_rgb(0xe0, 0x78, 0x2f);
 
+/// The button of the tool in use, and its icon and name.
+pub const TOOL: Color32 = ACCENT;
+pub const TOOL_TEXT: Color32 = Color32::from_rgb(0x1c, 0x1d, 0x21);
+
 /// The selection window's edge and fill, over the viewports.
 pub const SELECTION_BOX_EDGE: Color32 = Color32::from_rgb(230, 230, 235);
 pub const SELECTION_BOX_FILL: Color32 = Color32::from_rgba_premultiplied(30, 40, 60, 40);
@@ -268,6 +272,8 @@ pub struct Settings {
     pub increased_contrast: bool,
     /// No fades, slides or pulsing glow, as Apple's Reduce motion.
     pub reduce_motion: bool,
+    /// Whether resting the pointer on a button says what it does.
+    pub descriptions: bool,
     /// Two fingers on a trackpad orbit and pan the views instead of zooming (#876).
     pub trackpad: bool,
     /// What each drag does to a view, tried in order and the first that fits wins: Curva's own
@@ -276,6 +282,8 @@ pub struct Settings {
     /// The keys for each command, as the active profile sets them; Curva's own keys by default
     /// (#489 step 2).
     pub keys: Vec<crate::keymap::KeyRule>,
+    /// The commands the user has put on the command bar, for the groups they changed.
+    pub bar: crate::command_bar::BarChoices,
 }
 
 impl Default for Settings {
@@ -295,9 +303,11 @@ impl Default for Settings {
             interface_size: 100,
             increased_contrast: false,
             reduce_motion: false,
+            descriptions: true,
             trackpad: false,
             navigation: crate::navigation::curva_rules(),
             keys: crate::keymap::curva_keys(),
+            bar: crate::command_bar::BarChoices::default(),
         }
     }
 }
@@ -472,6 +482,7 @@ mod tests {
     /// white paper and over black, in every theme (`docs/specs/ui-frame.md` §3).
     #[test]
     fn words_can_be_read_on_everything_they_are_written_on() {
+        assert!(contrast(TOOL_TEXT, TOOL) >= 4.5, "the tool in use");
         for theme in THEMES {
             let mut poor = Vec::new();
             let mut check = |what: &str, words: Color32, behind: Color32| {

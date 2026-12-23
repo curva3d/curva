@@ -222,6 +222,7 @@ impl Curva {
     /// the viewports' grids and the colours objects are drawn in.
     pub(crate) fn apply_theme(&mut self, ctx: &egui::Context) {
         ui_kit::set_reduce_motion(self.settings.reduce_motion);
+        ui_kit::set_descriptions(self.settings.descriptions);
         // Curva sets the size itself, from Settings and its own keys.
         if ctx.options(|options| options.zoom_with_keyboard) {
             ctx.options_mut(|options| options.zoom_with_keyboard = false);
@@ -314,6 +315,11 @@ impl Curva {
         }
         let display_changed = display != self.doc.state().length_display;
         ui_kit::toggle(ui, &mut settings.grid, say("ui.settings.grid"));
+        ui_kit::toggle(
+            ui,
+            &mut settings.descriptions,
+            say("ui.settings.descriptions"),
+        );
         ui_kit::toggle(ui, &mut settings.trackpad, say("ui.settings.trackpad"));
         ui_kit::toggle(ui, &mut settings.check_updates, say("ui.settings.updates"));
         let mut desktop_change = None;

@@ -318,12 +318,17 @@ pub fn has(name: &str) -> bool {
 /// The drawing is measured first and moved so its ink is centred in `rect`, whatever part of the
 /// box the icon was drawn in.
 pub fn paint(painter: &egui::Painter, rect: egui::Rect, name: &str) -> bool {
+    paint_in(painter, rect, name, theme::current().text)
+}
+
+/// [`paint`] in `ink`, as on the filled button of the tool in use.
+pub fn paint_in(painter: &egui::Painter, rect: egui::Rect, name: &str, ink: Color32) -> bool {
     let shift = ink_shift(rect, name);
     draw(
         &Pen {
             painter: Some(painter),
             rect,
-            ink: theme::current().text,
+            ink,
             seen: None,
             shift,
         },

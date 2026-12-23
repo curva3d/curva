@@ -207,10 +207,7 @@ impl Curva {
             }
             ui.separator();
             let delete = ui_kit::danger_button(ui, say("ui.layouts.delete_folder"));
-            if delete
-                .on_hover_text(say("ui.layouts.folder_keeps"))
-                .clicked()
-            {
+            if ui_kit::described(delete, || say("ui.layouts.folder_keeps").into()).clicked() {
                 asked = Some(Asked::Delete(row.clone()));
                 ui.close();
             }
