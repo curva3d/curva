@@ -631,10 +631,7 @@ impl Document {
         let r = h * 10.0 / 3.5 / 2.0;
         let sheet = line
             .view
-            .and_then(|view| match self.marker_sheet(view, line.placement) {
-                MarkerSheet::Sheet(number) => Some(number),
-                _ => None,
-            });
+            .and_then(|view| self.mark_sheet_text(view, line.placement));
         let style = self.current_annotation_style();
         let mut ids = Vec::new();
         for (end, sign) in [(a, -1.0), (b, 1.0)] {
@@ -879,26 +876,30 @@ mod tests {
             [420.0, 297.0],
             crate::layouts::PaperUnit::Millimetres,
         );
-        assert_eq!(texts(&doc, "A-101"), 0, "no sheet yet");
+        assert_eq!(texts(&doc, "1 / A-101"), 0, "no sheet yet");
         let frame = doc
             .place_view_in_free_space(view, sheet, None, None)
             .expect("the view fits")
             .frame;
         assert_eq!(
-            texts(&doc, "A-101"),
+            texts(&doc, "1 / A-101"),
             2,
             "the number at each end while on the sheet"
         );
         // Taking the view off its sheet by deleting its detail frame: the number goes.
         doc.remove(&[frame]);
-        assert_eq!(texts(&doc, "A-101"), 0, "off the sheet, the number goes");
+        assert_eq!(
+            texts(&doc, "1 / A-101"),
+            0,
+            "off the sheet, the number goes"
+        );
         // Placed again, then its sheet deleted: the number goes with the sheet.
         doc.place_view_in_free_space(view, sheet, None, None)
             .expect("the view fits");
-        assert_eq!(texts(&doc, "A-101"), 2);
+        assert_eq!(texts(&doc, "1 / A-101"), 2);
         doc.delete_layout(sheet);
         assert_eq!(
-            texts(&doc, "A-101"),
+            texts(&doc, "1 / A-101"),
             0,
             "a deleted sheet takes its number with it"
         );
@@ -1297,10 +1298,10 @@ mod sheet_mark_tests {
     #[test]
     fn a_view_dragged_onto_a_sheet_shows_the_sheet_number_on_its_mark() {
         let (mut doc, line, view, sheet) = line_and_sheet();
-        assert!(!mark_texts(&doc, line).contains(&"A-101".to_owned()));
+        assert!(!mark_texts(&doc, line).contains(&"1 / A-101".to_owned()));
         doc.place_view_in_free_space(view, sheet, None, None)
             .unwrap();
-        assert!(mark_texts(&doc, line).contains(&"A-101".to_owned()));
+        assert!(mark_texts(&doc, line).contains(&"1 / A-101".to_owned()));
         assert!(mark_texts(&doc, line).contains(&"A".to_owned()));
     }
 
@@ -1309,10 +1310,10 @@ mod sheet_mark_tests {
         let (mut doc, line, view, sheet) = line_and_sheet();
         doc.place_view_in_free_space(view, sheet, None, None)
             .unwrap();
-        assert!(mark_texts(&doc, line).contains(&"A-101".to_owned()));
+        assert!(mark_texts(&doc, line).contains(&"1 / A-101".to_owned()));
         let frame = doc.layout(sheet).unwrap().details[0].frame;
         doc.remove(&[frame]);
-        assert!(!mark_texts(&doc, line).contains(&"A-101".to_owned()));
+        assert!(!mark_texts(&doc, line).contains(&"1 / A-101".to_owned()));
         assert!(mark_texts(&doc, line).contains(&"A".to_owned()));
     }
 }

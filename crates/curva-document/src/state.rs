@@ -57,6 +57,10 @@ pub struct State {
     /// entry shows its own camera. Undone with the layouts. Files leave out an empty map.
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub detail_views: std::collections::BTreeMap<u64, u64>,
+    /// The number and the title switch of each detail, by its frame. A detail with no entry has no
+    /// number and no title, as files from before they were kept. Undone with the layouts.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub detail_titles: std::collections::BTreeMap<u64, crate::detail_titles::DetailTitle>,
     /// The viewpoint each saved view looks from, by the view's id (spec `layouts-and-views-panels.md`
     /// §2.2); a view with no entry is a free camera. Files leave out an empty map.
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
@@ -474,6 +478,7 @@ impl Default for State {
             folder_start_numbers: std::collections::BTreeMap::new(),
             view_folders: Vec::new(),
             detail_views: std::collections::BTreeMap::new(),
+            detail_titles: std::collections::BTreeMap::new(),
             view_viewpoints: std::collections::BTreeMap::new(),
             annotation_views: std::collections::BTreeMap::new(),
             clipping_planes: Vec::new(),

@@ -243,3 +243,37 @@ mod tests {
         assert_eq!(doc.marker_sheet(plan, Some(on_a)), MarkerSheet::LostSheet);
     }
 }
+
+/// The placement a marker shows for `view`: the one chosen when it is still the view's, else the
+/// first; None when the marker shows none.
+#[must_use]
+pub fn shown_placement(
+    view: u64,
+    chosen: Option<Placement>,
+    layouts: &[Layout],
+    detail_views: &BTreeMap<u64, u64>,
+) -> Option<Placement> {
+    let placed = placements_of(view, layouts, detail_views);
+    match chosen {
+        Some(chosen) if placed.contains(&chosen) => Some(chosen),
+        Some(_) => None,
+        None => placed.first().copied(),
+    }
+}
+
+impl Document {
+    /// The text a section mark shows under its divider for `view`: the sheet's number, with the
+    /// number of the detail that shows the view before it, as `3 / A-101`. None when the view is on
+    /// no sheet.
+    #[must_use]
+    pub fn mark_sheet_text(&self, view: u64, chosen: Option<Placement>) -> Option<String> {
+        let MarkerSheet::Sheet(sheet) = self.marker_sheet(view, chosen) else {
+            return None;
+        };
+        let placed = shown_placement(view, chosen, &self.state.layouts, &self.state.detail_views)?;
+        Some(match self.detail_title_of(placed.frame).number {
+            Some(number) => format!("{number} / {sheet}"),
+            None => sheet,
+        })
+    }
+}

@@ -320,7 +320,7 @@ fn captions_of_details(
     };
     let to_mm = sheet.unit.millimetres();
     for (detail, [low, _high]) in doc.details_on(layout) {
-        let title = doc.detail_title(layout, &detail);
+        let title = doc.detail_title(&detail);
         if title.is_empty() {
             continue;
         }

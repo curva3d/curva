@@ -68,6 +68,23 @@ impl Curva {
             ui.label(say("ui.detail.locked"));
             ui_kit::tick(ui, &mut changed.locked);
             ui.end_row();
+            ui.label(say("ui.detail.title"));
+            let mut shown = self.doc.detail_title_of(frame).shown;
+            if ui_kit::tick(ui, &mut shown).changed() {
+                self.undoable(|doc| doc.set_detail_title_shown(frame, shown));
+            }
+            ui.end_row();
+            ui.label(say("ui.detail.number"));
+            let mut number = self.doc.detail_title_of(frame).number.unwrap_or_default();
+            let typed = ui.add(egui::TextEdit::singleline(&mut number).desired_width(80.0));
+            if typed.lost_focus()
+                && number != self.doc.detail_title_of(frame).number.unwrap_or_default()
+            {
+                self.undoable(|doc| {
+                    doc.set_detail_number(frame, &number);
+                });
+            }
+            ui.end_row();
         });
         if changed != detail {
             self.undoable(|doc| doc.change_detail(frame, |d| *d = changed));
