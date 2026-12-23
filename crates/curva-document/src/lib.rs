@@ -79,6 +79,8 @@ mod document_styles;
 mod groups;
 mod linetype;
 mod object;
+mod outline_join;
+mod rooms;
 mod state;
 pub use groups::numbered_group_name;
 pub use layers::*;
