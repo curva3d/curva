@@ -4,6 +4,7 @@
 pub(crate) mod arc_length;
 pub(crate) mod dimension;
 pub(crate) mod dot;
+pub(crate) mod guide;
 pub(crate) mod hatch;
 pub(crate) mod hatch_base;
 pub(crate) mod hatch_patterns;
@@ -39,6 +40,15 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
         records_undo: true,
         make: || Box::<section_line::SectionLine>::default(),
         options: &[],
+        recipe: false,
+    },
+    crate::commands::CommandDef {
+        name: "Guide",
+        aliases: &[],
+        repeatable: true,
+        records_undo: true,
+        make: || Box::<guide::Guide>::default(),
+        options: guide::OPTIONS,
         recipe: false,
     },
     listed!("Hatch", [], true, true, hatch::Hatch),

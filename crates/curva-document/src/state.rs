@@ -102,6 +102,27 @@ pub struct State {
 }
 
 impl State {
+    /// The object with this id, found by binary search while the list is in id order (it is, unless
+    /// reordered), else by a scan, so a missing id is still found correctly (#913).
+    #[must_use]
+    pub fn object(&self, id: u64) -> Option<&std::sync::Arc<Object>> {
+        self.objects.get(self.index_of(id)?)
+    }
+
+    /// The object with this id, for changing it (#913).
+    pub fn object_mut(&mut self, id: u64) -> Option<&mut std::sync::Arc<Object>> {
+        let index = self.index_of(id)?;
+        self.objects.get_mut(index)
+    }
+
+    /// Where the object with this id is in the list (#913).
+    fn index_of(&self, id: u64) -> Option<usize> {
+        match self.objects.binary_search_by_key(&id, |o| o.id) {
+            Ok(index) if self.objects[index].id == id => return Some(index),
+            _ => {}
+        }
+        self.objects.iter().position(|o| o.id == id)
+    }
     /// A linetype's name: Curva's own, or the document's.
     #[must_use]
     pub fn linetype_name(&self, linetype: Linetype) -> String {
@@ -466,5 +487,29 @@ impl Default for State {
             opo_types: Vec::new(),
             levels: levels::Levels::default(),
         }
+    }
+}
+
+#[cfg(test)]
+mod index_tests {
+    use crate::Document;
+    use curva_kernel::Curve;
+
+    fn line(x: f64) -> Curve {
+        Curve::line([x, 0.0, 0.0], [x + 1.0, 0.0, 0.0]).unwrap()
+    }
+
+    #[test]
+    fn finds_objects_in_id_order_reversed_and_missing() {
+        let mut doc = Document::default();
+        let ids: Vec<u64> = (0..5).map(|i| doc.add(line(i as f64))).collect();
+        for &id in &ids {
+            assert_eq!(doc.state().object(id).map(|o| o.id), Some(id));
+        }
+        doc.state.objects.reverse();
+        for &id in &ids {
+            assert_eq!(doc.state().object(id).map(|o| o.id), Some(id));
+        }
+        assert!(doc.state().object(9999).is_none());
     }
 }
