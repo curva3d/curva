@@ -132,6 +132,7 @@ impl Curva {
         grip: &HeightGrip,
     ) {
         let camera = &self.panes[grip.pane].camera;
+        let unit_mm = self.doc.state().unit.millimetres();
         // A pointer on a snap point takes that point's height, as the scene's own snap does.
         // Alt turns snapping off.
         let snap = |cursor: egui::Pos2| -> Option<f64> {

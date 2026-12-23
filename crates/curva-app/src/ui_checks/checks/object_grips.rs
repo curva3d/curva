@@ -206,7 +206,7 @@ fn slab_corner(c: &Curva) -> Option<f64> {
         .objects
         .iter()
         .find_map(|o| match &o.shape {
-            Shape::Opo(x) if x.opo_type == "IfcSlab" => x.inputs.get("boundary")?.get(0).copied(),
+            Shape::Opo(x) if x.opo_type == "IfcSlab" => x.inputs.get("boundary")?.first().copied(),
             _ => None,
         })
         .map(|p| p[1])

@@ -22,6 +22,7 @@ fn keep(mm: f64, lo: f64, hi: f64) -> f64 {
 /// Where the grip goes while the pointer moves by `offset` on screen: the start, moved by the
 /// movement along the wall, which is `per_metre` on screen for each 1000 mm. None for a wall with
 /// no length on screen.
+#[cfg(test)]
 pub(crate) fn dragged(
     start: f64,
     offset: egui::Vec2,
@@ -55,6 +56,7 @@ pub(crate) fn snapped_distance(
 }
 
 /// The distance a typed number gives, kept on the wall; None when it is not a number.
+#[cfg(test)]
 pub(crate) fn typed(text: &str, lo: f64, hi: f64) -> Option<f64> {
     text.parse::<f64>()
         .ok()
@@ -205,6 +207,74 @@ impl Curva {
     }
 }
 
+/// The distance label, written beside the centre of the opening while its slide is dragged.
+fn paint_slide_label(
+    painter: &egui::Painter,
+    centre: egui::Pos2,
+    dragging: Option<&SlideDrag>,
+    colour: egui::Color32,
+) {
+    if let Some(drag) = dragging {
+        let label = format!("Distance {:.0} mm", drag.now);
+        grips::dimension_text(
+            painter,
+            centre + egui::vec2(10.0, -10.0),
+            egui::Align2::LEFT_BOTTOM,
+            &label,
+            &grips::dimension_font(),
+            colour,
+        );
+    }
+}
+
+/// The grip of one base point of an opening, as the slide draws it: a handle, with no label.
+fn slide_spot(
+    pane: usize,
+    id: u64,
+    index: usize,
+    at: egui::Pos2,
+    per_metre: egui::Vec2,
+    colour: egui::Color32,
+) -> GripSpot<usize> {
+    GripSpot {
+        name: "opening slide",
+        pane,
+        object: id,
+        key: index,
+        drawn: at,
+        per_metre,
+        colour,
+        signed: false,
+        handle: true,
+        label: false,
+    }
+}
+
+/// Ends a slide on Escape, which leaves the opening where it was.
+fn cancel_on_escape(ui: &egui::Ui, slot: &mut Option<SlideDrag>, pane: usize, id: u64) {
+    if ui.input(|i| i.key_pressed(egui::Key::Escape))
+        && slot
+            .as_ref()
+            .is_some_and(|d| d.pane == pane && d.object == id)
+    {
+        *slot = None;
+    }
+}
+
+/// The distance the opening is shown at: where its slide has got to, or where it stands.
+fn shown_distance(slot: Option<&SlideDrag>, pane: usize, id: u64, distance: f64) -> f64 {
+    slot.filter(|d| d.pane == pane && d.object == id)
+        .map_or(distance, |d| d.now)
+}
+
+/// Whether a wall is too small on screen to show its grips.
+fn wall_too_small(screen: &dyn Fn(Point) -> Option<egui::Pos2>, a: Point, b: Point) -> bool {
+    match (screen(a), screen(b)) {
+        (Some(p), Some(q)) => !crate::dimension_layout::shows_handles(p.distance(q)),
+        _ => false,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -328,73 +398,5 @@ mod tests {
         let mut doc = Document::default();
         let plain = doc.add_opo(OpoObject::new(WINDOW_TYPE));
         assert!(!commit_slide(&mut doc, plain, 3000.0));
-    }
-}
-
-/// The distance label, written beside the centre of the opening while its slide is dragged.
-fn paint_slide_label(
-    painter: &egui::Painter,
-    centre: egui::Pos2,
-    dragging: Option<&SlideDrag>,
-    colour: egui::Color32,
-) {
-    if let Some(drag) = dragging {
-        let label = format!("Distance {:.0} mm", drag.now);
-        grips::dimension_text(
-            painter,
-            centre + egui::vec2(10.0, -10.0),
-            egui::Align2::LEFT_BOTTOM,
-            &label,
-            &grips::dimension_font(),
-            colour,
-        );
-    }
-}
-
-/// The grip of one base point of an opening, as the slide draws it: a handle, with no label.
-fn slide_spot(
-    pane: usize,
-    id: u64,
-    index: usize,
-    at: egui::Pos2,
-    per_metre: egui::Vec2,
-    colour: egui::Color32,
-) -> GripSpot<usize> {
-    GripSpot {
-        name: "opening slide",
-        pane,
-        object: id,
-        key: index,
-        drawn: at,
-        per_metre,
-        colour,
-        signed: false,
-        handle: true,
-        label: false,
-    }
-}
-
-/// Ends a slide on Escape, which leaves the opening where it was.
-fn cancel_on_escape(ui: &egui::Ui, slot: &mut Option<SlideDrag>, pane: usize, id: u64) {
-    if ui.input(|i| i.key_pressed(egui::Key::Escape))
-        && slot
-            .as_ref()
-            .is_some_and(|d| d.pane == pane && d.object == id)
-    {
-        *slot = None;
-    }
-}
-
-/// The distance the opening is shown at: where its slide has got to, or where it stands.
-fn shown_distance(slot: Option<&SlideDrag>, pane: usize, id: u64, distance: f64) -> f64 {
-    slot.filter(|d| d.pane == pane && d.object == id)
-        .map_or(distance, |d| d.now)
-}
-
-/// Whether a wall is too small on screen to show its grips.
-fn wall_too_small(screen: &dyn Fn(Point) -> Option<egui::Pos2>, a: Point, b: Point) -> bool {
-    match (screen(a), screen(b)) {
-        (Some(p), Some(q)) => !crate::dimension_layout::shows_handles(p.distance(q)),
-        _ => false,
     }
 }

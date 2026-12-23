@@ -138,7 +138,7 @@ pub(crate) fn run_grip<K: Copy + PartialEq + Hash + std::fmt::Debug>(
         let colour = if lit {
             crate::theme::ACCENT
         } else {
-            crate::grips::GRIP_COLOUR
+            crate::theme::GRIP_COLOUR
         };
         crate::grips::handle_square_in(painter, spot.drawn, GRIP, colour);
     }
