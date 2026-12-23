@@ -109,7 +109,7 @@ fn slab(pen: &Pen<'_>) {
         ],
         false,
     );
-    pen.line_in((12.0, 15.0), (12.0, 18.0), pen.accent());
+    pen.line_in((12.0, 15.0), (12.0, 18.0), pen.stroke());
 }
 
 /// A column seen from the front: its shaft between a base and a capital.

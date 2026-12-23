@@ -30,12 +30,14 @@
 
 mod agent;
 mod aiming;
+mod arguments;
 mod assistant;
 mod assistant_panel;
 mod benchmark;
 mod box_selections;
 mod clipping;
 mod close_prompt;
+mod command_bar;
 mod command_jobs;
 mod command_line;
 mod cplane_history;
@@ -65,12 +67,14 @@ mod panels;
 mod part_picking;
 mod printing;
 mod recovery;
+mod scenes;
 mod screen_lines;
 mod scrolling;
 mod selection_filter;
 mod selection_menu;
 mod settings;
 mod sheets;
+mod sheets_png;
 mod shortcut_profile;
 mod shortcut_settings;
 mod shortcuts;
@@ -107,41 +111,26 @@ use curva_viewport::{
 };
 use eframe::egui;
 use std::sync::Arc;
+use ui_kit::{
+    BOX_MIN_DRAG, COPIED_FOR, DOUBLE_CLICK, FOCUS_TAB, GROUP_FADE, HOLD_AFTER, NOTICE_GLOW,
+    PANE_GAP, RESIZE_REACH, SHADOW_ROOM, SKETCH_STEP, SLIDE_TIME, SNAP_MARKER_SIZE, TOP_BAR_HEIGHT,
+    VIEW_TITLE_HEIGHT,
+};
 
 /// How close to a curve a click must be, in pixels.
 const PICK_REACH: f64 = 6.0;
-/// How far, in points, a left press must travel to draw a selection box and not be a click.
-const BOX_MIN_DRAG: f32 = 6.0;
-const SNAP_MARKER_SIZE: f32 = 10.0;
 /// What Curva puts on the system clipboard when it copies objects, so that the next Ctrl+V
 /// (which the window only reports as a paste of text) is known to be theirs.
 const CLIPBOARD_MARK: &str = "Curva objects (paste them into Curva with Ctrl+V)";
-/// How long the pointer rests on a snap point to hold it, or let it go, in seconds.
-const HOLD_AFTER: f64 = 0.5;
 /// The Perspective viewport's place in the list of viewports.
 const PERSPECTIVE: usize = 1;
-/// The band at the top of a viewport that holds its title, in points.
-const TITLE_HEIGHT: f32 = 22.0;
-const PANE_GAP: f32 = 2.0;
 /// Which viewport fills the window when Curva opens.
 const STARTING_LAYOUT: Option<usize> = Some(PERSPECTIVE);
 #[cfg(test)]
 const LOG_LINES: usize = 3;
-/// Rows the list of matching commands shows before it scrolls.
-const MOST_MATCH_ROWS: f32 = 10.0;
 const PANEL_MARGIN: f32 = ui_kit::PAD;
 /// The height of a panel's title row, holding its name or tabs.
 const TITLE_ROW: f32 = ui_kit::TITLE_ROW;
-/// How near a panel's edge, in points, the pointer turns into a resize arrow.
-const RESIZE_REACH: f32 = 6.0;
-/// Room left around a panel for its shadow, beyond which nothing it holds is drawn.
-const SHADOW_ROOM: f32 = 20.0;
-/// How long a panel takes to slide in or out, in seconds.
-const SLIDE_TIME: f32 = 0.2;
-/// How far the pointer moves, in points, between the points Sketch takes while drawing.
-const SKETCH_STEP: f32 = 4.0;
-/// How long the command bar's opening lines glow, in seconds.
-const NOTICE_GLOW: f32 = 2.0;
 /// Views kept for each viewport's `UndoView`.
 const MOST_VIEWS_KEPT: usize = 50;
 /// How fast Ctrl + right-drag zooms, per pixel dragged.
@@ -219,7 +208,7 @@ struct Curva {
     /// The last aim, with its snap, held while the view is turned or slid.
     held_aim: Option<(Point, Option<SnapHit>)>,
     /// Objects copied with Ctrl+C or Ctrl+X, with their layers, for Ctrl+V.
-    clipboard: Vec<(Shape, Option<u64>)>,
+    clipboard: Vec<(Shape, Option<u64>, Option<curva_document::Recipe>)>,
     /// The command bar's own lines: an update on offer, the welcome.
     notices: Vec<Notice>,
     /// A newer release on offer.
@@ -242,6 +231,7 @@ struct Curva {
     settings_ui: SettingsUi,
     /// The top bar's chosen command tab and specialization.
     bar: TopBar,
+    command_bar: command_bar::CommandBar,
     /// What the viewports draw, kept between frames.
     drawing: ViewportCache,
 }
@@ -251,12 +241,7 @@ impl Curva {
         context.egui_ctx.set_fonts(theme::fonts());
         install_renderers(context);
         let mut doc = curva_formats::new_document();
-        // Benchmarks neither autosave nor offer recovery.
-        let folder = recovery::folder().filter(|_| benchmark.is_none());
-        let left_behind = folder.as_deref().and_then(recovery::left_behind);
-        let autosave = folder
-            .as_deref()
-            .map(|folder| recovery::Autosave::new(folder, &doc, std::time::Instant::now()));
+        let (left_behind, autosave) = autosaving(&doc, benchmark);
         let panes = starting_panes(&mut doc, benchmark);
         Self {
             doc,
@@ -297,16 +282,10 @@ impl Curva {
             // Made after `starting_panes` has made the model.
             benchmark: benchmark.map(Benchmark::of),
             autosave,
-            settings: theme::file()
-                .filter(|_| benchmark.is_none())
-                .map(|file| theme::Settings::load(&file))
-                .unwrap_or_default(),
+            settings: kept(theme::file(), benchmark, theme::Settings::load),
             closing: None,
             window_rect: egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1280.0, 800.0)),
-            layout: layout::file()
-                .filter(|_| benchmark.is_none())
-                .map(|file| layout::Layout::load(&file))
-                .unwrap_or_default(),
+            layout: kept(layout::file(), benchmark, layout::Layout::load),
             last_aim: None,
             held_aim: None,
             clipboard: Vec::new(),
@@ -324,9 +303,35 @@ impl Curva {
             frames: Frames::default(),
             settings_ui: SettingsUi::default(),
             bar: TopBar::default(),
+            command_bar: command_bar::CommandBar::default(),
             drawing: ViewportCache::default(),
         }
     }
+}
+
+/// What the user's `file` keeps, read by `load`, or the standard: a benchmark always runs with the
+/// standard, so its times compare.
+fn kept<T: Default>(
+    file: Option<std::path::PathBuf>,
+    benchmark: Option<BenchmarkScene>,
+    load: fn(&std::path::Path) -> T,
+) -> T {
+    file.filter(|_| benchmark.is_none())
+        .map(|file| load(&file))
+        .unwrap_or_default()
+}
+
+/// The model a crash left behind, if any, and what keeps copies of this one. Benchmarks neither
+/// autosave nor offer recovery.
+fn autosaving(
+    doc: &Document,
+    benchmark: Option<BenchmarkScene>,
+) -> (Option<std::path::PathBuf>, Option<recovery::Autosave>) {
+    let folder = recovery::folder().filter(|_| benchmark.is_none());
+    let left_behind = folder.as_deref().and_then(recovery::left_behind);
+    let now = std::time::Instant::now();
+    let autosave = folder.map(|folder| recovery::Autosave::new(&folder, doc, now));
+    (left_behind, autosave)
 }
 
 /// What runs the commands: with `dialogs`, commands that ask for a file show the system's
@@ -367,10 +372,19 @@ fn install_renderers(context: &eframe::CreationContext<'_>) {
     }
 }
 
+/// How far the eye starts from the target of the first perspective view, in mm: 60 m, so a 5 m
+/// model at the origin takes about a quarter of the height of the window, with room around it.
+/// At 30 m it filled the height; at 5.2 m the eye was about 1 m from the model's face.
+const START_PERSPECTIVE_DISTANCE: f64 = 60_000.0;
+
 /// The viewports Curva opens with: the standard ones, with `benchmark`'s scene made in `doc` when
 /// measuring speed, which the first frame frames them on ([`Curva::frame_benchmark`]).
 fn starting_panes(doc: &mut Document, benchmark: Option<BenchmarkScene>) -> [Pane; VIEW_SLOTS] {
     let mut panes = standard_panes();
+    // The perspective view starts with its eye far enough back for a 5 m model to sit well inside
+    // the window (see START_PERSPECTIVE_DISTANCE). Other perspective views, Home and the tests
+    // keep the close default.
+    panes[PERSPECTIVE].camera.distance = START_PERSPECTIVE_DISTANCE;
     if benchmark.is_some_and(|scene| scene.wireframe) {
         panes[PERSPECTIVE].set_display(curva_commands::DisplayMode::Wireframe);
     }
@@ -447,9 +461,11 @@ impl Curva {
     /// Keys go to the command line unless another text box has them. A toggle or button clicked
     /// last holds the focus too, and it took Space and the letters typed (owner, 22 November
     /// 2026), so the command line takes the focus back before anything sees this frame's keys.
+    /// While a dialog asks something they are the dialog's, so Return does not also run a command.
     fn keys_to_command_line(&mut self, ctx: &egui::Context) {
         let focused = ctx.memory(|memory| memory.focused());
-        self.naming_layer = ctx.text_edit_focused() && focused != self.command_field;
+        let another = ctx.text_edit_focused() && focused != self.command_field;
+        self.naming_layer = command_line::dialog_has_keys(ctx, self.command_field) || another;
         if let Some(field) = self.command_field
             && !self.naming_layer
             && focused != Some(field)
@@ -466,23 +482,28 @@ impl Curva {
         self.close_prompt(ui);
     }
 
-    fn frame_ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
-        self.take_ui_harnesses(ui);
-        self.apply_theme(ui.ctx());
-        self.serve_file_dialogs(frame);
-        self.follow_space();
-        self.text_editor(ui.ctx());
+    /// Keeps the open model in step with the settings and with the files it links to.
+    fn follow_document(&mut self, ctx: &egui::Context) {
         // Opening or starting a model makes a new document, so its undo limits are set here.
         let limits = self.settings.undo_limits();
         if self.doc.undo_limits() != limits {
             self.doc.set_undo_limits(limits);
         }
         // Linked blocks are read again when Curva gets focus back, in case their files changed.
-        let has_focus = ui.ctx().input(|input| input.focused);
+        let has_focus = ctx.input(|input| input.focused);
         if has_focus && !self.window_had_focus && !self.doc.definitions().is_empty() {
             self.reload_linked(false);
         }
         self.window_had_focus = has_focus;
+    }
+
+    fn frame_ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
+        self.take_ui_harnesses(ui);
+        self.apply_theme(ui.ctx());
+        self.serve_file_dialogs(frame);
+        self.follow_space();
+        self.text_editor(ui.ctx());
+        self.follow_document(ui.ctx());
         // Keys go to whichever field has focus; the command line takes them when no other does.
         self.keys_to_command_line(ui.ctx());
         // Before the panels, so its Enter is not also taken by the command line.
@@ -506,44 +527,19 @@ impl Curva {
         // A command working on its own thread carries on once its work is done; meanwhile the
         // frames keep coming so the command bar's progress moves (#480).
         if self.processor.poll(&mut self.doc) || !curva_document::progress::running().is_empty() {
-            ui.ctx()
-                .request_repaint_after(std::time::Duration::from_millis(100));
+            ui.ctx().request_repaint_after(ui_kit::PROGRESS_EVERY);
         }
         // What is typed holds the preview and the next click, as long as it stays typed (#510).
         self.processor.set_typed(&self.doc, &self.typed);
         self.apply_view_request();
         self.frame_benchmark();
         egui::CentralPanel::default()
-            .frame(egui::Frame::NONE.fill(theme::current().window))
+            .frame(ui_kit::window_frame())
             .show(ui, |ui| self.viewports(ui, free, reach));
         if self.processor.take_typed_used() {
             self.typed.clear();
         }
-        if let Some(benchmark) = &mut self.benchmark {
-            self.panes[PERSPECTIVE].camera.orbit(BENCHMARK_DRAG, 0.0);
-            // Snapping is measured with every snap on, the slowest case.
-            let every_snap = SnapSet {
-                near: true,
-                ..self.snaps
-            };
-            let started = std::time::Instant::now();
-            benchmark.settle_snapping(&self.outlines);
-            let _ = self.outlines.snap(
-                &self.panes[PERSPECTIVE].camera,
-                [400.0, 300.0],
-                [800.0, 600.0],
-                &every_snap,
-                Some([0.0; 3]),
-            );
-            benchmark.note_snap(started);
-            benchmark.select_step(&mut self.doc);
-            if benchmark.record(ui, frame) {
-                benchmark.report(frame);
-                self.window_closing = close_prompt::Closing::Confirmed;
-                ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
-                self.benchmark = None;
-            }
-        }
+        self.step_benchmark(ui, frame);
     }
 }
 
@@ -566,7 +562,7 @@ fn main() -> Result<(), String> {
 
 fn run() -> Result<(), String> {
     let arguments: Vec<String> = std::env::args().skip(1).collect();
-    let value = |flag: &str| flag_value(&arguments, flag);
+    let value = |flag: &str| arguments::flag_value(&arguments, flag);
     if arguments.iter().any(|argument| argument == "--mcp") {
         if arguments.iter().any(|argument| argument == "--connect") {
             return curva_mcp::bridge_to_window();
@@ -580,17 +576,28 @@ fn run() -> Result<(), String> {
         return agent::look_pictures(std::path::Path::new(folder));
     }
     if let Some(path) = value("--picture") {
-        return picture_from_arguments(&arguments, path);
+        return arguments::picture_from_arguments(&arguments, path);
+    }
+    // `--sheets-png <folder> --open <model>`: each sheet of a saved model as a PNG, no window.
+    if let Some(folder) = value("--sheets-png") {
+        let model = value("--open").ok_or("--sheets-png needs --open <model>")?;
+        for name in
+            sheets_png::sheets_png(std::path::Path::new(model), std::path::Path::new(folder))?
+        {
+            println!("{name}");
+        }
+        return Ok(());
     }
     // The engine's one-off set-up, done now on a thread of its own rather than during the first
     // command (#835: it froze the first Box preview for seconds on a busy machine).
     drop(curva_kernel::warm_up());
-    // A model given on the command line opens, as after an update.
+    // A model given on the command line opens, as after an update: the first argument that a
+    // format Curva opens reads (`.curva`, Rhino, DWG, DXF, SketchUp, STEP, ...).
     let file = arguments
         .iter()
-        .find(|argument| argument.to_lowercase().ends_with(".curva"))
+        .find(|argument| arguments::opens_at_start(argument))
         .map(std::path::PathBuf::from);
-    let benchmark = benchmark_from_arguments(&arguments);
+    let benchmark = arguments::benchmark_from_arguments(&arguments);
     // `--open <file>` with `--orbit-benchmark`: orbit a model from a file (`.3dm`, `.dwg`, `.dxf`
     // or `.curva`) instead of a generated scene.
     let pictures = value("--ui-pictures")
@@ -632,69 +639,6 @@ fn run() -> Result<(), String> {
     .map_err(|error| error.to_string())
 }
 
-/// The word after `flag` on the command line, if both are there.
-fn flag_value<'a>(arguments: &'a [String], flag: &str) -> Option<&'a String> {
-    arguments
-        .iter()
-        .position(|argument| argument == flag)
-        .and_then(|index| arguments.get(index + 1))
-}
-
-/// `--picture <path>`: runs `--run`'s command lines and saves a picture to `path`, in `--style`
-/// if given, of `--scene` if given, from `--view` if given.
-fn picture_from_arguments(arguments: &[String], path: &str) -> Result<(), String> {
-    let value = |flag: &str| flag_value(arguments, flag);
-    let script = value("--run").map_or("", String::as_str);
-    let style = match value("--style") {
-        Some(name) => Some(
-            curva_viewport::PictureStyle::named(name)
-                .ok_or_else(|| format!("unknown style: {name}"))?,
-        ),
-        None => None,
-    };
-    let scene = value("--scene").and_then(|name| BenchmarkScene::named(name));
-    // A standard view by name, any case: top, front, right or perspective.
-    let view = value("--view").and_then(|name| {
-        [
-            StandardView::Top,
-            StandardView::Front,
-            StandardView::Right,
-            StandardView::Perspective,
-        ]
-        .into_iter()
-        .find(|view| view.key().eq_ignore_ascii_case(name))
-    });
-    picture(path, script, style, scene, view)
-}
-
-/// `--orbit-benchmark`: the scene to orbit, if asked for.
-fn benchmark_from_arguments(arguments: &[String]) -> Option<BenchmarkScene> {
-    let value = |flag: &str| flag_value(arguments, flag);
-    arguments
-        .iter()
-        .any(|argument| argument == "--orbit-benchmark")
-        .then(|| {
-            let count = |flag: &str| value(flag).and_then(|n| n.parse().ok());
-            // A named scene (`--scene medium`, `large` or `far`), with `--curves` and `--solids`
-            // changing its counts if given.
-            let scene = value("--scene")
-                .and_then(|name| BenchmarkScene::named(name))
-                .unwrap_or_default();
-            BenchmarkScene {
-                curves: count("--curves").unwrap_or(scene.curves),
-                solids: count("--solids").unwrap_or(scene.solids),
-                splines: count("--splines").unwrap_or(scene.splines),
-                trees: count("--trees").unwrap_or(scene.trees),
-                meshes: count("--meshes").unwrap_or(scene.meshes),
-                select: arguments.iter().any(|argument| argument == "--select"),
-                wireframe: arguments.iter().any(|argument| argument == "--wireframe"),
-                occlusion: arguments.iter().any(|argument| argument == "--occlusion"),
-                shadows: arguments.iter().any(|argument| argument == "--shadows"),
-                ..scene
-            }
-        })
-}
-
 /// The window and its graphics: drawn with wgpu, not waiting for the display, with depth, and
 /// maximised.
 fn native_options() -> eframe::NativeOptions {
@@ -726,10 +670,12 @@ fn native_options() -> eframe::NativeOptions {
             Some(icon) => egui::ViewportBuilder::default()
                 .with_icon(icon)
                 .with_app_id(desktop::APP_ID)
-                .with_maximized(true),
+                .with_maximized(true)
+                .with_min_inner_size([1280.0, 680.0]),
             None => egui::ViewportBuilder::default()
                 .with_app_id(desktop::APP_ID)
-                .with_maximized(true),
+                .with_maximized(true)
+                .with_min_inner_size([1280.0, 680.0]),
         },
         ..eframe::NativeOptions::default()
     }

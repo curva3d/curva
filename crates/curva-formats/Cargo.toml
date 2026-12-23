@@ -19,3 +19,6 @@ curva-step = { path = "../curva-step" }
 curva-meshfiles = { path = "../curva-meshfiles" }
 curva-pdf = { path = "../curva-pdf" }
 curva-architecture = { path = "../curva-architecture" }
+
+[dev-dependencies]
+curva-kernel = { path = "../curva-kernel" }

@@ -14,6 +14,9 @@ use curva_document::fields::FieldContext;
 
 mod detail;
 mod plan;
+mod raster;
+
+pub use raster::page_png;
 
 /// How colours print (spec `drawing-output.md` §1).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
