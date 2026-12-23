@@ -670,16 +670,57 @@ fn around_frame(cx: &Context<'_>) -> Option<(Base, usize)> {
 #[derive(Default)]
 pub struct Tube;
 
+/// Tube's steps for `DirectionConstraint=AroundCurve`: a point on a curve, the outer radius there,
+/// the inner radius or the wall thickness, then the height along the curve's tangent.
+fn around_tube_steps(cx: &Context<'_>) -> Vec<StepDef> {
+    let mut steps = vec![StepDef::pick("prompt.round.curve").offering(&[DIRECTION_CONSTRAINT])];
+    let Some(at) = point(cx, 0) else {
+        return steps;
+    };
+    steps.push(
+        StepDef::number("prompt.tube.outer")
+            .from(at)
+            .offering(&[DIAMETER]),
+    );
+    if cx.values.len() < 2 {
+        return steps;
+    }
+    steps.push(if cx.mode == Some(WALL_THICKNESS) {
+        StepDef::number("prompt.tube.wall")
+            .remembered(WALL_THICKNESS, 1.0)
+            .offering(&[])
+    } else {
+        StepDef::number("prompt.tube.inner")
+            .from(at)
+            .offering(&[WALL_THICKNESS])
+    });
+    if cx.values.len() >= 3
+        && let Some(tangent) = curve_tangent(cx.doc, at)
+    {
+        steps.push(StepDef::along("prompt.tube.height", at, tangent).offering(&[BOTH_SIDES]));
+    }
+    steps
+}
+
 impl Recipe for Tube {
     const NAME: &'static str = "tube";
     const OPTIONS: &'static [OptionDef] = &[
+        OptionDef::name(DIRECTION_CONSTRAINT, "None"),
         OptionDef::toggle(DIAMETER, false),
         OptionDef::mode(WALL_THICKNESS),
         OptionDef::toggle(BOTH_SIDES, false),
     ];
 
+    fn choices(&self, _cx: &Context<'_>, option: &str) -> Option<Vec<String>> {
+        (option == DIRECTION_CONSTRAINT).then(|| DIRECTIONS.iter().map(|&c| c.to_owned()).collect())
+    }
+
     fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
-        let mut steps = vec![StepDef::point("prompt.tube.centre").offering(&[])];
+        if cx.name(DIRECTION_CONSTRAINT) == "AroundCurve" {
+            return around_tube_steps(cx);
+        }
+        let mut steps =
+            vec![StepDef::point("prompt.tube.centre").offering(&[DIRECTION_CONSTRAINT])];
         if let Some(c) = point(cx, 0) {
             steps.push(
                 StepDef::number("prompt.tube.outer")
@@ -706,20 +747,29 @@ impl Recipe for Tube {
     }
 
     fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
-        let (x, y, up) = frame(cx);
-        let (Some(c), Some(first)) = (point(cx, 0), number(cx, 1)) else {
-            return Ok(Made::default());
+        // Round about a picked curve, the base is the one `AroundCurve` makes; otherwise it is the
+        // centre picked, with the outer radius after it.
+        let ((c, x, y, up), first, next) = if cx.name(DIRECTION_CONSTRAINT) == "AroundCurve" {
+            let Some((base, next)) = around_base(cx) else {
+                return Ok(Made::default());
+            };
+            ((base.centre, base.x, base.y, base.up()), base.r, next)
+        } else {
+            let (x, y, up) = frame(cx);
+            let (Some(c), Some(first)) = (point(cx, 0), number(cx, 1)) else {
+                return Ok(Made::default());
+            };
+            ((c, x, y, up), radius(cx, first), 2)
         };
-        let first = radius(cx, first);
         // The wall's thickness is measured along the radius, diameters or not.
-        let second = number(cx, 2).map(|typed| {
+        let second = number(cx, next).map(|typed| {
             if cx.mode == Some(WALL_THICKNESS) {
                 first + typed
             } else {
                 radius(cx, typed)
             }
         });
-        let (Some(second), Some(high)) = (second, number(cx, 3)) else {
+        let (Some(second), Some(high)) = (second, number(cx, next + 1)) else {
             return Ok(circle_guide(c, first, x, y));
         };
         let (outer, inner) = (first.max(second), first.min(second));
@@ -753,6 +803,30 @@ mod tests {
     use curva_document::Document;
     use curva_kernel::Curve;
     use std::f64::consts::PI;
+
+    #[test]
+    fn a_tube_around_a_curve_stands_perpendicular_to_it() {
+        // A line along x: the rings are perpendicular to it, centred on it at (5,0,0), outer
+        // radius 2, inner 1, length 3: volume pi (4 - 1) 3.
+        let mut doc = Document::default();
+        let line = doc.add(Curve::line([0.0; 3], [10.0, 0.0, 0.0]).unwrap());
+        doc.select(&[line]);
+        run(
+            &mut doc,
+            &["tube", "AroundCurve", "", "5,0,0", "2", "1", "3"],
+        );
+        let volume = doc
+            .state()
+            .objects
+            .last()
+            .unwrap()
+            .shape
+            .body()
+            .unwrap()
+            .volume()
+            .unwrap();
+        assert!((volume - 9.0 * PI).abs() < 1e-3, "{volume}");
+    }
 
     #[test]
     fn round_solids_preview_as_curves_and_are_built_when_the_size_is_given() {
