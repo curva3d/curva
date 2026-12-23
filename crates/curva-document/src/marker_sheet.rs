@@ -266,6 +266,57 @@ impl Document {
     /// number of the detail that shows the view before it, as `3 / A-101`. None when the view is on
     /// no sheet.
     #[must_use]
+    /// The placements a section line's marker can point to: each sheet its view is on, in the
+    /// sheets' order. Empty for a line with no view.
+    #[must_use]
+    pub fn section_line_placements(&self, object: u64) -> Vec<Placement> {
+        let Some(view) = self.section_line(object).and_then(|line| line.view) else {
+            return Vec::new();
+        };
+        placements_of(view, &self.state.layouts, &self.state.detail_views)
+    }
+
+    /// What a placement is called in the choice: its detail's number and its sheet's number, or
+    /// its name when the sheet has no number.
+    #[must_use]
+    pub fn placement_label(&self, placement: Placement) -> String {
+        let sheet = self
+            .layout(placement.layout)
+            .map_or_else(String::new, |sheet| {
+                sheet
+                    .number()
+                    .map_or_else(|| sheet.name.clone(), str::to_owned)
+            });
+        match self.detail_title_of(placement.frame).number {
+            Some(number) => format!("{number} / {sheet}"),
+            None => sheet,
+        }
+    }
+
+    /// Points a section line's marker at one of its view's placements, or at the first one when
+    /// `placement` is `None`. False when the line is not there or the placement is not one of its
+    /// view's. The marker is drawn again.
+    pub fn set_section_line_placement(
+        &mut self,
+        object: u64,
+        placement: Option<Placement>,
+    ) -> bool {
+        if placement.is_some_and(|chosen| !self.section_line_placements(object).contains(&chosen)) {
+            return false;
+        }
+        let Some(line) = self
+            .state
+            .section_lines
+            .iter_mut()
+            .find(|line| line.object == object)
+        else {
+            return false;
+        };
+        line.placement = placement;
+        self.draw_section_mark(object);
+        true
+    }
+
     pub fn mark_sheet_text(&self, view: u64, chosen: Option<Placement>) -> Option<String> {
         let sheet = match self.marker_sheet(view, chosen) {
             MarkerSheet::Sheet(sheet) => sheet,

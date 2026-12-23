@@ -1249,6 +1249,54 @@ mod tests {
     }
 
     #[test]
+    fn the_marker_points_to_a_chosen_one_of_its_views_placements() {
+        let (mut doc, object) = line_doc();
+        let view = doc
+            .section_line(object)
+            .unwrap()
+            .view
+            .expect("the line's view");
+        let a = doc.add_layout_sized(
+            "A-101".to_owned(),
+            [420.0, 297.0],
+            crate::layouts::PaperUnit::Millimetres,
+        );
+        let b = doc.add_layout_sized(
+            "A-102".to_owned(),
+            [420.0, 297.0],
+            crate::layouts::PaperUnit::Millimetres,
+        );
+        doc.place_view_in_free_space(view, a, None, None)
+            .expect("the view fits");
+        doc.place_view_in_free_space(view, b, None, None)
+            .expect("the view fits");
+        let placements = doc.section_line_placements(object);
+        assert_eq!(placements.len(), 2);
+        assert!(doc.set_section_line_placement(object, Some(placements[1])));
+        assert_eq!(
+            doc.section_line(object).unwrap().placement,
+            Some(placements[1])
+        );
+        assert!(
+            doc.mark_sheet_text(view, Some(placements[1]))
+                .is_some_and(|text| text.ends_with("A-102")),
+            "the marker shows the chosen sheet"
+        );
+        assert!(
+            !doc.set_section_line_placement(
+                object,
+                Some(crate::marker_sheet::Placement {
+                    layout: 999,
+                    frame: 1,
+                })
+            ),
+            "a placement the view does not have is refused"
+        );
+        assert!(doc.set_section_line_placement(object, None));
+        assert_eq!(doc.section_line(object).unwrap().placement, None);
+    }
+
+    #[test]
     fn a_mark_of_a_view_on_no_sheet_says_not_placed() {
         let (doc, _) = line_doc();
         assert_eq!(texts(&doc, "Not placed"), 2, "at each end");

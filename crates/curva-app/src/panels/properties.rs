@@ -223,6 +223,31 @@ impl Curva {
         });
         let mut flip = line.flip;
         ui_kit::toggle(ui, &mut flip, say("ui.sectionline.flip"));
+        let placements = self.doc.section_line_placements(id);
+        let mut choice = line.placement;
+        let shown = match line.placement {
+            Some(chosen) if placements.contains(&chosen) => self.doc.placement_label(chosen),
+            Some(_) => say("ui.sectionline.lost_sheet"),
+            None => say("ui.sectionline.first_sheet"),
+        };
+        ui.horizontal(|ui| {
+            ui.label(say("ui.sectionline.sheet"));
+            ui_kit::dropdown(ui, ("section placement", id), shown, |ui| {
+                ui_kit::pick(ui, &mut choice, None, say("ui.sectionline.first_sheet"));
+                for placement in &placements {
+                    let label = self.doc.placement_label(*placement);
+                    ui_kit::pick(ui, &mut choice, Some(*placement), label);
+                }
+                if placements.is_empty() {
+                    ui.label(say("ui.sectionline.no_sheet"));
+                }
+            });
+        });
+        if choice != line.placement {
+            self.undoable(|doc| {
+                doc.set_section_line_placement(id, choice);
+            });
+        }
         let depth = depth_mm / per;
         if flip != line.flip {
             self.undoable(|doc| {
