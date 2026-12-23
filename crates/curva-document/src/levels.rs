@@ -196,6 +196,15 @@ impl Document {
     /// a level moves to the new one, keeping its offset. One with no level stays where it is: the
     /// difference becomes its offset, and a wall keeps its own height. False when `id` is no object
     /// with a path or an outline, or there is no such level.
+    /// Puts each of `ids` on `level`, or on no level, as [`Document::put_on_level`] does for one: the
+    /// walls and slabs drawn are put, and the others are left as they are. Returns how many were put.
+    /// Several selected objects and `SetLevel` both use it, so that they move alike.
+    pub fn put_many_on_level(&mut self, ids: &[u64], level: Option<u64>) -> usize {
+        ids.iter()
+            .filter(|&&id| self.put_on_level(id, level))
+            .count()
+    }
+
     pub fn put_on_level(&mut self, id: u64, level: Option<u64>) -> bool {
         let elevation = level
             .and_then(|l| self.state.levels.get(l))

@@ -350,6 +350,9 @@ impl Curva {
             "ui.properties.count",
             vec![selection.len().to_string()],
         )));
+        if selection.len() > 1 {
+            self.several_levels(ui, &selection);
+        }
         if let [only] = selection.as_slice() {
             self.detail_properties(ui, *only);
             self.clipping_properties(ui, *only);
@@ -508,6 +511,51 @@ impl Curva {
     }
 
     /// The selected objects' layer, or "mixed", to move them to another.
+    /// The level of several selected objects, as one row: the level they share, or "mixed" when they
+    /// differ. Choosing a level puts every wall and slab selected on it, through the function `SetLevel`
+    /// uses too, so that they move alike.
+    fn several_levels(&mut self, ui: &mut egui::Ui, selection: &[u64]) {
+        if self.doc.state().levels.is_empty() {
+            return;
+        }
+        let names: Vec<(u64, String)> = self
+            .doc
+            .state()
+            .levels
+            .highest_first()
+            .iter()
+            .map(|l| (l.id, l.name.clone()))
+            .collect();
+        let was: Vec<Option<u64>> = selection
+            .iter()
+            .map(|id| self.doc.opo_object(*id).and_then(|o| o.level.map(|l| l.id)))
+            .collect();
+        let mixed = was.iter().any(|l| *l != was[0]);
+        let current = if mixed { None } else { was[0] };
+        let none = self.text.render(&Message::new("ui.levels.none"));
+        let shown = if mixed {
+            self.text.render(&Message::new("ui.properties.mixed"))
+        } else {
+            names
+                .iter()
+                .find(|(id, _)| Some(*id) == current)
+                .map_or_else(|| none.clone(), |(_, name)| name.clone())
+        };
+        let mut chosen = current;
+        ui.horizontal(|ui| {
+            ui.label(self.text.render(&Message::new("ui.levels.level")));
+            ui_kit::dropdown(ui, ("several-level", selection[0]), shown, |ui| {
+                ui_kit::pick(ui, &mut chosen, None, &none);
+                for (level, name) in &names {
+                    ui_kit::pick(ui, &mut chosen, Some(*level), name);
+                }
+            });
+        });
+        if chosen != current {
+            self.doc.put_many_on_level(selection, chosen);
+        }
+    }
+
     fn layer_property(&mut self, ui: &mut egui::Ui, selection: &[u64]) {
         let layers = self.doc.layers().to_vec();
         let shared = self.doc.layer_of(selection[0]).filter(|first| {

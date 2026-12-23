@@ -59,3 +59,46 @@ impl Recipe for SetLevel {
         })
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use crate::Processor;
+    use curva_architecture::doors::DOOR_TYPE;
+    use curva_architecture::walls::WALL_TYPE;
+    use curva_document::opo::{Host, OpoObject, PATH};
+    use curva_document::{Document, Unit};
+
+    #[test]
+    fn a_wall_with_its_door_goes_up_one_level_and_undo_brings_both_back() {
+        let mut doc = Document::default();
+        doc.set_unit(Unit::Metres, false);
+        let ground = doc.add_level("Ground", 0.0).expect("ground");
+        let first = doc.add_level("First", 3.0).expect("first");
+        let wall = doc.add_opo(
+            OpoObject::new(WALL_TYPE).with_input(PATH, vec![[0.0, 0.0, 0.0], [5.0, 0.0, 0.0]]),
+        );
+        doc.put_on_level(wall, Some(ground));
+        let door = doc.add_opo(OpoObject::new(DOOR_TYPE).hosted(Host::new(wall, 2.0)));
+        doc.refresh_history();
+        let heights = doc.opo_object(wall).expect("wall").values.clone();
+        let mut processor = Processor::default();
+        processor.submit(&mut doc, "setlevel");
+        doc.select(&[wall]);
+        processor.submit(&mut doc, "");
+        processor.submit(&mut doc, "First");
+        doc.refresh_history();
+        let moved = doc.opo_object(wall).expect("wall");
+        assert_eq!(moved.level.map(|l| l.id), Some(first));
+        assert!((moved.inputs[PATH][0][2] - 3.0).abs() < 1e-9);
+        assert_eq!(moved.values, heights, "the heights stay");
+        let host = doc.opo_object(door).expect("door").host.expect("hosted");
+        assert_eq!((host.wall, host.distance), (wall, 2.0));
+        assert!(doc.undo());
+        doc.refresh_history();
+        let back = doc.opo_object(wall).expect("wall");
+        assert_eq!(back.level.map(|l| l.id), Some(ground));
+        assert!(back.inputs[PATH][0][2].abs() < 1e-9);
+        let host = doc.opo_object(door).expect("door").host.expect("hosted");
+        assert_eq!((host.wall, host.distance), (wall, 2.0));
+    }
+}
