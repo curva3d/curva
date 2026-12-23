@@ -133,6 +133,7 @@ mod tests {
     fn with_view(name: &str) -> Document {
         let mut doc = Document::default();
         doc.save_view(SavedView {
+            shadows: None,
             id: 0,
             look: None,
             display: None,

@@ -354,6 +354,10 @@ impl Curva {
             .named
             .as_deref()
             .and_then(|name| self.doc.saved_view(name));
+        // The view's own switch for shadows wins too: on, off, or as the style says (spec §11).
+        if let Some(shown) = view.and_then(|view| view.shadows) {
+            style.shadows.shown = shown;
+        }
         if let Some([compass, height]) = view.and_then(|view| view.sun) {
             style.sun = curva_document::style::Sun {
                 compass: compass as f32,

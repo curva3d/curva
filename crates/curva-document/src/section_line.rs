@@ -755,6 +755,7 @@ mod tests {
 
     fn view(name: &str) -> SavedView {
         SavedView {
+            shadows: None,
             id: 0,
             name: name.to_owned(),
             kind: "Plan".to_owned(),

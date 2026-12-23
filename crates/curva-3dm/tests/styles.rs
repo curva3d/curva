@@ -6,6 +6,7 @@ use curva_document::{Document, SavedView};
 
 fn saved_view(name: &str, style: Option<&str>) -> SavedView {
     SavedView {
+        shadows: None,
         id: 0,
         look: None,
         display: None,

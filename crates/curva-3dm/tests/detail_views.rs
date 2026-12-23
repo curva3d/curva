@@ -8,6 +8,7 @@ use curva_kernel::Curve;
 
 fn view(name: &str, target: [f64; 3]) -> SavedView {
     SavedView {
+        shadows: None,
         id: 0,
         name: name.to_owned(),
         kind: "Top".to_owned(),

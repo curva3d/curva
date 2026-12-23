@@ -473,6 +473,7 @@ impl Camera {
     #[must_use]
     pub fn saved(&self, name: String, kind: StandardView) -> SavedView {
         SavedView {
+            shadows: None,
             id: 0,
             look: None,
             display: None,

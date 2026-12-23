@@ -425,6 +425,7 @@ fn named_views_and_construction_planes_come_back() {
     doc.restore(sample());
     let views = [
         SavedView {
+            shadows: None,
             id: 0,
             look: None,
             display: None,
@@ -445,6 +446,7 @@ fn named_views_and_construction_planes_come_back() {
             scale: None,
         },
         SavedView {
+            shadows: None,
             id: 0,
             look: None,
             display: None,
@@ -465,6 +467,7 @@ fn named_views_and_construction_planes_come_back() {
             scale: None,
         },
         SavedView {
+            shadows: None,
             id: 0,
             look: None,
             display: None,

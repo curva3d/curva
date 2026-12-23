@@ -138,6 +138,7 @@ mod tests {
 
     fn view(doc: &mut Document, name: &str, kind: &str, folder: Option<&str>) {
         doc.save_view(SavedView {
+            shadows: None,
             id: 0,
             name: name.to_owned(),
             kind: kind.to_owned(),
