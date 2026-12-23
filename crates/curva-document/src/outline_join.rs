@@ -19,7 +19,7 @@ fn flat(p: Point, origin: Point, x: Point, y: Point) -> [f64; 2] {
 }
 
 /// Even-odd test of a plane point against a ring.
-fn inside(p: [f64; 2], ring: &[[f64; 2]]) -> bool {
+pub fn inside_ring(p: [f64; 2], ring: &[[f64; 2]]) -> bool {
     let mut crossed = false;
     for (index, a) in ring.iter().enumerate() {
         let b = ring[(index + 1) % ring.len()];
@@ -57,7 +57,8 @@ pub fn regions(
                 .unwrap_or_default()
         })
         .collect();
-    let signature = |p: [f64; 2]| -> Vec<bool> { rings.iter().map(|r| inside(p, r)).collect() };
+    let signature =
+        |p: [f64; 2]| -> Vec<bool> { rings.iter().map(|r| inside_ring(p, r)).collect() };
     let wanted: Vec<Vec<bool>> = picks
         .iter()
         .map(|p| signature(flat(*p, origin, x, y)))
@@ -192,4 +193,38 @@ mod tests {
             Err(RegionError::Outside)
         ));
     }
+}
+
+/// Points that lie in every face the curves make, one on each side of every piece of every curve
+/// (the pieces cut where the curves cross), a distance `nudge` off the piece. Every face has a piece
+/// on its edge, so these reach them all; the caller keeps the ones it wants.
+#[must_use]
+pub fn face_picks(curves: &[Curve], nudge: f64) -> Vec<Point> {
+    let mut picks = Vec::new();
+    for (i, curve) in curves.iter().enumerate() {
+        let mut cuts = Vec::new();
+        for (j, other) in curves.iter().enumerate() {
+            if i != j {
+                cuts.extend(crossings(curve, other).unwrap_or_default());
+            }
+        }
+        for piece in curve.cut_at(&cuts).unwrap_or_else(|_| vec![curve.clone()]) {
+            let Ok(points) = piece.sample() else {
+                continue;
+            };
+            for pair in points.windows(2) {
+                let (a, b) = (pair[0], pair[1]);
+                let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
+                let length = dx.hypot(dy);
+                if length < 1e-12 {
+                    continue;
+                }
+                let (ox, oy) = (-dy / length * nudge, dx / length * nudge);
+                let m = [(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0, a[2]];
+                picks.push([m[0] + ox, m[1] + oy, m[2]]);
+                picks.push([m[0] - ox, m[1] - oy, m[2]]);
+            }
+        }
+    }
+    picks
 }

@@ -393,6 +393,7 @@ mod tests {
         "WallFromCurves",
         "WallSetPath",
         "SlabSubtract",
+        "SlabAdd",
         "ApplyMesh",
         "DupMeshEdge",
         "DupMeshHoleBoundary",

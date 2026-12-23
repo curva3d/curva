@@ -375,6 +375,54 @@ mod tests {
         assert!(slabs(&doc).is_empty(), "a crossing outline makes no slab");
     }
 
+    fn subtract_with(cutter: Curve) -> Document {
+        let mut doc = Document::default();
+        crate::commands::run(
+            &mut doc,
+            &["slab", "0,0", "6000,0", "6000,4000", "0,4000", ""],
+        );
+        let slab = doc.state().objects.last().expect("the slab").id;
+        let curve = doc.add(cutter);
+        let mut processor = crate::Processor::default();
+        processor.submit(&mut doc, "slabsubtract");
+        doc.select(&[slab]);
+        processor.submit(&mut doc, "");
+        doc.select(&[curve]);
+        processor.submit(&mut doc, "");
+        doc
+    }
+
+    #[test]
+    fn a_strip_across_a_slab_cuts_it_in_two() {
+        let strip = Curve::polyline(
+            vec![
+                [2900.0, -1000.0, 0.0],
+                [3100.0, -1000.0, 0.0],
+                [3100.0, 5000.0, 0.0],
+                [2900.0, 5000.0, 0.0],
+            ],
+            true,
+        )
+        .unwrap();
+        let doc = subtract_with(strip);
+        assert_eq!(slabs(&doc).len(), 2, "two slabs with the same style");
+    }
+
+    #[test]
+    fn a_curve_across_one_edge_changes_the_outline_and_keeps_one_slab() {
+        let circle = Curve::circle([6000.0, 2000.0, 0.0], 1000.0).unwrap();
+        let doc = subtract_with(circle);
+        assert_eq!(slabs(&doc).len(), 1);
+        assert!(slabs(&doc)[0].inputs.keys().all(|k| !k.starts_with("hole")));
+    }
+
+    #[test]
+    fn a_curve_that_covers_the_slab_uses_it_up() {
+        let circle = Curve::circle([3000.0, 2000.0, 0.0], 20000.0).unwrap();
+        let doc = subtract_with(circle);
+        assert!(slabs(&doc).is_empty(), "a slab wholly used up is removed");
+    }
+
     #[test]
     fn slab_subtract_cuts_a_hole_for_a_circle_inside_and_says_so() {
         let mut doc = Document::default();
