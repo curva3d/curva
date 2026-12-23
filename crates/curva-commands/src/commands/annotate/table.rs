@@ -257,3 +257,56 @@ mod tests {
         assert!(table.contains("Total\t5"), "{table}");
     }
 }
+
+#[cfg(test)]
+mod schedule_tests {
+    use crate::commands::run;
+    use curva_document::annotation::Annotation;
+    use curva_document::spaces::TABLE_KEY;
+    use curva_document::{Document, Shape};
+
+    /// The text of the first table in the document: its lines, one row each.
+    fn table_lines(doc: &Document) -> Vec<String> {
+        doc.state()
+            .objects
+            .iter()
+            .find_map(|o| match &o.shape {
+                Shape::Annotation(Annotation::Text(text))
+                    if o.user_text.contains_key(TABLE_KEY) =>
+                {
+                    Some(text.content.lines().map(str::to_owned).collect())
+                }
+                _ => None,
+            })
+            .expect("a table")
+    }
+
+    #[test]
+    fn a_door_schedule_lists_each_door_on_its_own_row_with_its_columns() {
+        let mut doc = Document::default();
+        run(&mut doc, &["door", "1500,0"]);
+        run(&mut doc, &["door", "6000,2000"]);
+        run(&mut doc, &["Table", "Doors", "20000,0"]);
+        let lines = table_lines(&doc);
+        assert_eq!(lines.len(), 3, "a heading and two doors: {lines:?}");
+        assert_eq!(lines[0], "Tag\tWidth\tHeight\tCount");
+        for row in &lines[1..] {
+            assert!(
+                row.contains(" m\t"),
+                "a width and a height in metres: {row}"
+            );
+            assert!(row.ends_with("\t1"), "each door counts once: {row}");
+        }
+    }
+
+    #[test]
+    fn a_window_schedule_lists_the_windows_and_keeps_its_columns_with_the_table() {
+        let mut doc = Document::default();
+        run(&mut doc, &["wall", "height", "3000", "0,0", "4000,0", ""]);
+        run(&mut doc, &["window", "2000,300"]);
+        run(&mut doc, &["Table", "Windows", "20000,0"]);
+        let lines = table_lines(&doc);
+        assert_eq!(lines.len(), 2, "a heading and one window: {lines:?}");
+        assert!(lines[1].ends_with("\t1"), "{lines:?}");
+    }
+}
