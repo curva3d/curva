@@ -19,6 +19,8 @@ const DEFAULT_POST_MM: f64 = 50.0;
 pub(crate) struct RailingSize {
     pub height_mm: f64,
     pub post_mm: f64,
+    /// The length of its path, in millimetres: the sum of its segments.
+    pub length_mm: f64,
 }
 
 /// A railing's sizes, or `None` for an object that is not a railing.
@@ -34,9 +36,25 @@ pub(crate) fn railing_size(railing: &OpoObject) -> Option<RailingSize> {
             .and_then(Value::as_f64)
             .map_or(default, |m| m * 1000.0)
     };
+    /// The length of a path of points in metres, as millimetres.
+    pub(crate) fn path_length_mm(railing: &OpoObject) -> f64 {
+        let path = railing
+            .inputs
+            .get(curva_document::opo::PATH)
+            .map_or(&[][..], Vec::as_slice);
+        path.windows(2)
+            .map(|w| {
+                let d = [w[1][0] - w[0][0], w[1][1] - w[0][1], w[1][2] - w[0][2]];
+                (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt()
+            })
+            .sum::<f64>()
+            * MM
+    }
+
     Some(RailingSize {
         height_mm: mm("height", DEFAULT_HEIGHT_MM),
         post_mm: mm("post_size", DEFAULT_POST_MM),
+        length_mm: path_length_mm(railing),
     })
 }
 
@@ -86,6 +104,9 @@ impl crate::Curva {
                 .range(1.0..=f64::MAX)
                 .suffix(" mm");
             post_changed = ui.add(drag).changed();
+            ui.end_row();
+            ui.label("Length");
+            ui.label(format!("{:.0} mm", size.length_mm));
             ui.end_row();
         });
         if height_changed {
@@ -260,5 +281,29 @@ mod infill_tests {
         );
         assert!(!set_mesh_pitch(&mut doc, id, 5.0));
         assert!(!set_mesh_pitch(&mut doc, id, 250.0));
+    }
+}
+
+#[cfg(test)]
+mod length_tests {
+    use super::*;
+
+    #[test]
+    fn a_path_length_is_the_sum_of_its_segments_in_millimetres() {
+        let railing = OpoObject::new(RAILING_TYPE).with_input(
+            curva_document::opo::PATH,
+            vec![[0.0, 0.0, 1.0], [3.0, 0.0, 1.0], [3.0, 4.0, 1.0]],
+        );
+        assert!(
+            (path_length_mm(&railing) - 7000.0).abs() < 1e-6,
+            "{}",
+            path_length_mm(&railing)
+        );
+    }
+
+    #[test]
+    fn a_railing_with_no_path_has_no_length() {
+        let railing = OpoObject::new(RAILING_TYPE);
+        assert_eq!(path_length_mm(&railing), 0.0);
     }
 }
