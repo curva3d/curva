@@ -3,7 +3,7 @@
 //! quarter up; dragged up it sets the height of a row. Both write what the Properties rows write:
 //! the mullion module as `columns_mode` "module" with `module` in metres, the row size as
 //! `rows_mode` "size" with `row_size` in metres. A value is shown in millimetres and takes a typed
-//! number. A wall with corners takes its grips on its longest segment; the lean is not there yet, and a note says so.
+//! number. A wall with corners takes its grips on its longest segment; the lean has a note where its corners cannot be solved.
 
 use crate::grip_drag::{self, Drag, GripSpot};
 use crate::*;
@@ -161,7 +161,9 @@ impl Curva {
             CurtainGrip::Row,
             (at(0.25), up, row_mm),
         );
-        self.paint_corner_note(ui, pane, rect, size, id);
+        if crate::curtain_lean::lean_refused(&self.doc, id) {
+            self.paint_corner_note(ui, pane, rect, size, id);
+        }
     }
 
     /// One curtain grip: its square at `at`, moved by `along` for 1000 mm, with its value shown and
@@ -261,7 +263,7 @@ impl Curva {
             &painter,
             ui,
             at + egui::vec2(10.0, -10.0),
-            "The lean is not on a wall with corners yet",
+            "The lean cannot be solved at these corners",
         );
     }
 }

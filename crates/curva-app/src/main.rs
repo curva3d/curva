@@ -39,6 +39,7 @@ mod close_prompt;
 mod command_jobs;
 mod command_line;
 mod cplane_history;
+mod curtain_corners;
 mod curtain_grips;
 mod curtain_lean;
 mod desktop;

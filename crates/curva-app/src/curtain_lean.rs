@@ -7,6 +7,7 @@
 //! held; Backspace removes a character. Release commits the lean as one undo step, and Escape ends
 //! the drag and leaves the lean where it was.
 
+use crate::curtain_corners;
 use crate::*;
 use curva_architecture::curtain_walls::{CURTAIN_TYPE, HEIGHT};
 use curva_document::Document;
@@ -100,29 +101,47 @@ pub(crate) fn commit_lean(doc: &mut Document, id: u64, degrees: f64) -> bool {
     true
 }
 
+fn segment_length((a, b): (Point, Point)) -> f64 {
+    (b[0] - a[0]).hypot(b[1] - a[1])
+}
+
+/// Whether a curtain wall with corners has no lean grip because its corners cannot be solved at its
+/// lean. A wall with one straight segment is never refused here.
+pub(crate) fn lean_refused(doc: &Document, id: u64) -> bool {
+    let Some(object) = doc.opo_object(id).filter(|o| o.opo_type == CURTAIN_TYPE) else {
+        return false;
+    };
+    let Some(path) = object.inputs.get(PATH) else {
+        return false;
+    };
+    path.len() > 2 && lean_frame(doc, id).is_none()
+}
+
 /// The base line's middle, the front and the height of a curtain wall, with its lean. None for
-/// anything else, or a path with no length.
+/// anything else, or a path with no length, or corners that cannot be solved.
 fn lean_frame(doc: &Document, id: u64) -> Option<LeanFrame> {
     let object = doc.opo_object(id).filter(|o| o.opo_type == CURTAIN_TYPE)?;
     let path = object.inputs.get(PATH)?;
-    // A wall with corners has a front on each segment, and the lean reads one chord for the whole
-    // wall: so a wall with corners gets no lean grip until the lean works per segment.
-    if path.len() != 2 {
-        return None;
-    }
-    let (a, b) = (path[0], path[1]);
-    let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
-    let length = dx.hypot(dy);
-    if length <= f64::EPSILON {
-        return None;
-    }
-    let (ux, uy) = (dx / length, dy / length);
     let height = object.values.get(HEIGHT).and_then(Value::as_f64)?;
     let lean = object
         .values
         .get("lean")
         .and_then(Value::as_f64)
         .unwrap_or(0.0);
+    // Every corner must solve at this lean, or the wall has no lean grip.
+    let flat: Vec<[f64; 2]> = path.iter().map(|p| [p[0], p[1]]).collect();
+    curtain_corners::offsets(&flat, offset_of_lean(lean, height))?;
+    // The grip sits on the longest segment: the lean is the wall's, so every segment follows it.
+    let (a, b) = path
+        .windows(2)
+        .map(|s| (s[0], s[1]))
+        .max_by(|x, y| segment_length(*x).total_cmp(&segment_length(*y)))?;
+    let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
+    let length = dx.hypot(dy);
+    if length <= f64::EPSILON {
+        return None;
+    }
+    let (ux, uy) = (dx / length, dy / length);
     Some(LeanFrame {
         mid: [
             (a[0] + b[0]) / 2.0,
@@ -372,21 +391,42 @@ mod tests {
     }
 
     #[test]
-    fn a_wall_with_corners_has_no_lean_grip_until_the_lean_works_per_segment() {
+    fn a_wall_with_corners_leans_on_its_longest_segment_unless_a_corner_cannot_solve() {
         let mut doc = Document::default();
-        let id = curtain(&mut doc, 0.0);
-        if let Some(wall) = doc.opo_object(id).cloned() {
+        // A right-angle wall: its longest segment carries the grip, and it leans.
+        let right = curtain(&mut doc, 0.0);
+        if let Some(wall) = doc.opo_object(right).cloned() {
             let mut bent = wall;
             bent.inputs.insert(
                 PATH.to_owned(),
-                vec![[0.0, 0.0, 0.0], [3000.0, 0.0, 0.0], [3000.0, 3000.0, 0.0]],
+                vec![[0.0, 0.0, 0.0], [3000.0, 0.0, 0.0], [3000.0, 1000.0, 0.0]],
             );
+            bent.values.insert("lean".to_owned(), json!(10.0));
             let bent_id = doc.add_opo(bent);
-            assert_eq!(lean_frame(&doc, bent_id), None);
+            let frame = lean_frame(&doc, bent_id).expect("a right angle solves");
+            assert_eq!(
+                frame.normal,
+                [0.0, -1.0],
+                "the longest segment is the first"
+            );
+            assert!(!lean_refused(&doc, bent_id));
         }
-        assert!(
-            lean_frame(&doc, id).is_some(),
-            "a straight wall still leans"
+        // A turn of 170 degrees cannot be solved, so the lean is refused with a note.
+        let mut sharp = OpoObject::new(CURTAIN_TYPE);
+        let c = 10.0f64.to_radians().cos();
+        let s = 10.0f64.to_radians().sin();
+        sharp.inputs.insert(
+            PATH.to_owned(),
+            vec![
+                [0.0, 0.0, 0.0],
+                [3000.0, 0.0, 0.0],
+                [3000.0 - 1000.0 * c, 1000.0 * s, 0.0],
+            ],
         );
+        sharp.values.insert(HEIGHT.to_owned(), json!(3000.0));
+        let sharp_id = doc.add_opo(sharp);
+        assert_eq!(lean_frame(&doc, sharp_id), None);
+        assert!(lean_refused(&doc, sharp_id));
+        assert!(lean_frame(&doc, curtain(&mut doc, 0.0)).is_some());
     }
 }
