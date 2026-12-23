@@ -1,5 +1,5 @@
 //! A wall's or door's settings in the Properties panel (spec `docs/specs/opo-walls-and-doors.md`
-//! §4): OPO's parameters, grouped as OPO groups them, and a door's hinge and swing sides. A change
+//! Â§4): OPO's parameters, grouped as OPO groups them, and a door's hinge and swing sides. A change
 //! rebuilds the object at once and is one undo step; a dragged number is one step when let go.
 
 use crate::*;
@@ -20,7 +20,7 @@ const LAYER_THICKNESS: RangeInclusive<f64> = 0.001..=2.0;
 const TYPE_PANELS: u64 = 2;
 
 /// Stores a setting, or takes it away when it is the type's own, so an object keeps only the
-/// values that differ from its type (spec §9, decision 3).
+/// values that differ from its type (spec Â§9, decision 3).
 fn store(values: &mut serde_json::Map<String, Value>, name: &str, value: Value, default: &Value) {
     if value == *default {
         values.remove(name);
@@ -107,6 +107,7 @@ impl Curva {
         if opo.opo_type == WALL_TYPE || opo.opo_type == SLAB_TYPE {
             self.wall_level(ui, id, opo);
         }
+        self.measures(ui, id);
         let mut group = String::new();
         for parameter in by_group(parameters(&opo.opo_type)) {
             if set_by_level(&self.doc.state().levels, opo, &parameter.name) {
@@ -130,6 +131,56 @@ impl Curva {
             let say = self.text.render(&Message::new(of));
             ui_kit::section(ui, say);
             self.door_sides(ui, id, opo);
+        }
+    }
+
+    /// The measures of a selected wall or slab, worked out from its built copy and inputs: its
+    /// volume, its length, its net area and its perimeter, in the document's units.
+    fn measures(&mut self, ui: &mut egui::Ui, id: u64) {
+        if let Some(measures) = curva_architecture::measures::of(self.doc, id) {
+            self.show_measures(ui, measures);
+        }
+    }
+
+    /// The totals of a selection of several objects: their walls' and slabs' measures added up,
+    /// under a heading. Nothing is shown when none of them has a measure.
+    pub(crate) fn measure_totals(&mut self, ui: &mut egui::Ui, ids: &[u64]) {
+        let (totals, not_counted) = curva_architecture::measures::total(self.doc, ids);
+        if totals == curva_architecture::measures::Measures::default() && not_counted == 0 {
+            return;
+        }
+        let heading = self.text.render(&Message::new("ui.properties.totals"));
+        ui_kit::section(ui, heading);
+        self.show_measures(ui, totals);
+        if not_counted > 0 {
+            // Walls without a flat top are left out of the net area, and the total says so.
+            let note = self.text.render(&Message::with(
+                "ui.properties.not_counted",
+                vec![not_counted.to_string()],
+            ));
+            ui.weak(note);
+        }
+    }
+
+    /// One label for each measure that is there.
+    fn show_measures(
+        &mut self,
+        ui: &mut egui::Ui,
+        measures: curva_architecture::measures::Measures,
+    ) {
+        let lines = [
+            ("ui.properties.volume", measures.volume),
+            ("ui.properties.length", measures.length),
+            ("ui.properties.net_area", measures.net_area),
+            ("ui.properties.perimeter", measures.perimeter),
+        ];
+        for (key, value) in lines {
+            if let Some(value) = value {
+                let text = self
+                    .text
+                    .render(&Message::with(key, vec![format!("{value:.3}")]));
+                ui.label(text);
+            }
         }
     }
 
@@ -245,7 +296,7 @@ impl Curva {
                     }
                 }
                 _ => {
-                    ui.label("—");
+                    ui.label("â€”");
                 }
             }
         });
