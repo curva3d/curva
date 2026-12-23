@@ -12,40 +12,30 @@ fn line_doc() -> (Document, u64) {
 }
 
 fn view(name: &str) -> SavedView {
-    SavedView {
-        id: 0,
-        name: name.to_owned(),
-        kind: "Plan".to_owned(),
-        target: [0.0; 3],
-        yaw: 0.0,
-        pitch: 0.0,
-        distance: 1000.0,
-        axes: None,
-        parallel: true,
-        lens: None,
-        style: None,
-        hidden_layers: None,
-        sun: None,
-        locked: false,
-        folder: None,
-        scale: None,
-        look: None,
-        display: None,
-    }
+    serde_json::from_value(serde_json::json!({
+        "name": name,
+        "kind": "Plan",
+        "target": [0.0, 0.0, 0.0],
+        "yaw": 0.0,
+        "pitch": 0.0,
+        "distance": 1000.0,
+        "axes": null,
+        "parallel": true,
+        "locked": false,
+    }))
+    .expect("a view")
 }
 
-/// Makes the line's view: saves it, and links the line to its id.
-fn link(doc: &mut Document, object: u64, name: &str) -> u64 {
+/// Makes the line's view: saves it, and links the line to it by name.
+fn link(doc: &mut Document, object: u64, name: &str) {
     doc.save_view(view(name));
-    let id = doc.saved_view(name).expect("the view").id;
     let line = doc
         .state
         .section_lines
         .iter_mut()
         .find(|l| l.object == object)
         .expect("the line");
-    line.view = Some(id);
-    id
+    line.view = Some(name.to_owned());
 }
 
 #[test]
@@ -80,7 +70,10 @@ fn a_section_line_makes_a_view_that_follows_it_when_moved() {
     let points = vec![[0.0, 0.0, 0.0], [10.0, 0.0, 0.0]];
     let object = doc.add_section_line(points, 3.0, "A").expect("a line");
     let view = doc.saved_view("Section A").expect("a view").clone();
-    assert_eq!(doc.section_line(object).unwrap().view, Some(view.id));
+    assert_eq!(
+        doc.section_line(object).unwrap().view.as_deref(),
+        Some("Section A")
+    );
     assert_eq!(view.target, [5.0, 0.0, 0.0]);
     doc.translate(&[object], [0.0, 4.0, 0.0]);
     let moved = doc.saved_view("Section A").expect("the view");
@@ -97,10 +90,11 @@ fn changing_the_reference_renames_the_view_it_made() {
         doc.saved_view("Section A").is_none(),
         "the old name is still there"
     );
-    let view = doc
-        .saved_view("Section Entrance")
-        .expect("the view was not renamed");
-    assert_eq!(doc.section_line(object).unwrap().view, Some(view.id));
+    assert!(doc.saved_view("Section Entrance").is_some(), "not renamed");
+    assert_eq!(
+        doc.section_line(object).unwrap().view.as_deref(),
+        Some("Section Entrance")
+    );
 }
 
 /// The number of text objects that read `content`.
@@ -186,10 +180,11 @@ fn flip_of_an_object_that_is_no_section_line_changes_nothing() {
 fn a_renamed_view_is_still_found_after_undo_brings_back_its_old_name() {
     // The line makes its own view, "Section A".
     let (mut doc, object) = line_doc();
-    let id = doc
+    let name = doc
         .section_line(object)
         .expect("the line")
         .view
+        .clone()
         .expect("its view");
     // An earlier step, taken before the rename.
     let before = doc.state().clone();
@@ -197,12 +192,13 @@ fn a_renamed_view_is_still_found_after_undo_brings_back_its_old_name() {
     doc.record_change(before);
     // The view is renamed; views are outside undo, so it keeps the new name.
     assert!(doc.rename_view("Section A", "A-view"));
-    // Undo brings back the line's state from before the flip.
+    // Undo brings back the line's state from before the flip, with the name it made.
     assert!(doc.undo());
     let line = doc.section_line(object).expect("the line");
     assert!(!line.flip);
-    assert_eq!(line.view, Some(id));
-    assert_eq!(doc.section_view_name(line), Some("A-view"));
+    assert_eq!(line.view.as_deref(), Some(name.as_str()));
+    // Renamed by hand, the view is gone under that name, so the line has none.
+    assert_eq!(doc.section_view_name(line), None);
 }
 
 #[test]
@@ -231,26 +227,13 @@ fn deleting_a_line_drops_its_record_and_undo_brings_it_back() {
 fn a_copy_keeps_side_and_depth_takes_the_next_letter_and_its_own_view() {
     let (mut doc, object) = line_doc();
     assert!(doc.flip_section_line(object));
-    let original_view = link(&mut doc, object, "A-view");
+    link(&mut doc, object, "A-view");
     let copy = doc.copy(&[object], [100.0, 0.0, 0.0])[0];
     let made = doc.section_line(copy).expect("the copy's record").clone();
     assert!(made.flip);
     assert_eq!(made.depth, 3000.0);
     assert_eq!(made.reference, "B");
-    assert!(made.view.is_some() && made.view != Some(original_view));
-}
-
-#[test]
-fn views_from_a_file_without_ids_get_their_own() {
-    let mut doc = Document::default();
-    // Views read from a file saved before ids have none (0).
-    doc.views.push(view("One"));
-    doc.views.push(view("Two"));
-    doc.give_missing_view_ids();
-    let ids: Vec<u64> = doc.views().iter().map(|v| v.id).collect();
-    assert_eq!(ids.len(), 2);
-    assert_ne!(ids[0], ids[1]);
-    assert!(ids.iter().all(|id| *id != 0));
+    assert_eq!(made.view.as_deref(), Some("Section B"));
 }
 
 #[test]

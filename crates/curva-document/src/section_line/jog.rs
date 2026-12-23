@@ -233,7 +233,7 @@ mod jog_undo_tests {
         let id = doc
             .add_section_line(vec![[0.0, 0.0, 0.0], [4000.0, 0.0, 0.0]], 3000.0, "A")
             .expect("a section line");
-        let view = doc.section_line(id).expect("the line").view;
+        let view = doc.section_line(id).expect("the line").view.clone();
         assert!(view.is_some(), "the line makes its view");
         let before = doc.state().clone();
         assert!(doc.add_section_jog(id, 0, 0.5, 1000.0));

@@ -76,15 +76,7 @@ impl Curva {
         else {
             return;
         };
-        if ui.input(|i| i.key_pressed(egui::Key::Escape))
-            && self
-                .frames
-                .section_drag
-                .as_ref()
-                .is_some_and(|d| d.pane == pane && d.object == id)
-        {
-            self.frames.section_drag = None;
-        }
+        self.cancel_section_drag(ui, pane, id);
         let shown = self
             .frames
             .section_drag
@@ -107,18 +99,7 @@ impl Curva {
         let painter = ui.painter_at(rect);
         painter.line_segment([from, at], egui::Stroke::new(1.0, theme::ACCENT));
         painter.circle_stroke(from, 6.0, egui::Stroke::new(1.0, theme::ACCENT));
-        let area = egui::Rect::from_center_size(from, egui::Vec2::splat(16.0));
-        let flip = ui.interact(
-            area,
-            ui.scope_id().with(("section flip", id)),
-            egui::Sense::click(),
-        );
-        if flip.clicked() {
-            let before = self.doc.state().clone();
-            if self.doc.flip_section_line(id) {
-                self.doc.record_change(before);
-            }
-        }
+        self.flip_click(ui, id, from);
         let spot = GripSpot {
             name: "section depth",
             pane,
@@ -143,6 +124,35 @@ impl Curva {
         ) {
             let before = self.doc.state().clone();
             if self.doc.set_section_depth(id, now) {
+                self.doc.record_change(before);
+            }
+        }
+    }
+
+    /// Escape drops a depth drag of this line in this pane, keeping the depth it had.
+    fn cancel_section_drag(&mut self, ui: &egui::Ui, pane: usize, id: u64) {
+        let escape = ui.input(|i| i.key_pressed(egui::Key::Escape));
+        let ours = self
+            .frames
+            .section_drag
+            .as_ref()
+            .is_some_and(|d| d.pane == pane && d.object == id);
+        if escape && ours {
+            self.frames.section_drag = None;
+        }
+    }
+
+    /// The flip arrow at `from`, on the line: a click turns the side it looks to, as one undo step.
+    fn flip_click(&mut self, ui: &egui::Ui, id: u64, from: egui::Pos2) {
+        let area = egui::Rect::from_center_size(from, egui::Vec2::splat(16.0));
+        let flip = ui.interact(
+            area,
+            ui.scope_id().with(("section flip", id)),
+            egui::Sense::click(),
+        );
+        if flip.clicked() {
+            let before = self.doc.state().clone();
+            if self.doc.flip_section_line(id) {
                 self.doc.record_change(before);
             }
         }

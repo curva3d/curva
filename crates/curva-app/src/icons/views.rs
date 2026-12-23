@@ -145,6 +145,14 @@ pub(super) fn views_2(pen: &Pen<'_>, key: &str) -> bool {
             pen.line_in((11.0, 4.0), (11.0, 18.0), thin(1.0));
             pen.arrow((11.0, 1.0), (11.0, 8.0));
         }
+        _ => return section_icons(pen, key),
+    }
+    true
+}
+
+/// The section line icons: the line, and the jogs that step it.
+fn section_icons(pen: &Pen<'_>, key: &str) -> bool {
+    match key {
         // SectionAddJog: a line that steps across itself, with the step marked by an arrow.
         "sectionaddjog" => {
             pen.line((2.0, 16.0), (9.0, 16.0));

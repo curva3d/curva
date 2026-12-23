@@ -22,9 +22,11 @@ pub struct SectionLine {
     pub depth: f64,
     /// The reference text, such as `A`, that marks the line and its view.
     pub reference: String,
-    /// The id of the saved view the line makes, if one has been made.
+    /// The name of the saved view the line makes, if one has been made. A view renamed or
+    /// deleted by hand leaves the name behind, and the line then has no view
+    /// ([`Document::section_view_name`]).
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub view: Option<u64>,
+    pub view: Option<String>,
     /// The objects drawn as this line's mark in plan: at each end a circle with the reference
     /// above a divider, and an arrow to the side it looks at.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -156,11 +158,12 @@ impl Document {
             .find(|line| line.object == object && self.state.objects.iter().any(|o| o.id == object))
     }
 
-    /// The name of the saved view a section line makes, looked up by its id.
+    /// The name of the saved view a section line makes, if the view is still saved under that
+    /// name. `None` when the line has no view, or its view was renamed or deleted by hand.
     #[must_use]
     pub fn section_view_name(&self, line: &SectionLine) -> Option<&str> {
-        let id = line.view?;
-        self.view_by_id(id).map(|view| view.name.as_str())
+        let name = line.view.as_deref()?;
+        self.saved_view(name).map(|view| view.name.as_str())
     }
 
     /// Adds a section line through `points`, with its depth and reference, as a curve object.
@@ -222,14 +225,13 @@ impl Document {
             return;
         };
         self.save_view(view);
-        let id = self.saved_view(&name).map(|saved| saved.id);
         if let Some(line) = self
             .state
             .section_lines
             .iter_mut()
             .find(|line| line.object == object)
         {
-            line.view = id;
+            line.view = Some(name);
         }
     }
 
@@ -240,7 +242,7 @@ impl Document {
             .state
             .section_lines
             .iter()
-            .filter_map(|line| Some((line.object, line.flip, line.view?)))
+            .filter_map(|line| Some((line.object, line.flip, line.view.clone()?)))
             .collect();
         for (object, flip, view) in linked {
             let Some(points) = self.section_points(object) else {
@@ -249,7 +251,11 @@ impl Document {
             let Some((target, axes, distance)) = section_frame(&points, flip) else {
                 continue;
             };
-            if let Some(saved) = self.views.iter_mut().find(|saved| saved.id == view) {
+            if let Some(saved) = self
+                .views
+                .iter_mut()
+                .find(|saved| saved.name.eq_ignore_ascii_case(&view))
+            {
                 saved.target = target;
                 saved.axes = Some(axes);
                 saved.distance = distance;
@@ -343,8 +349,12 @@ impl Document {
         };
         self.state.section_lines[index].reference = reference.to_owned();
         // The view is named for the reference, and the mark shows that name, so it follows.
-        if let Some(view) = self.state.section_lines[index].view {
-            self.rename_view_by_id(view, &format!("Section {reference}"));
+        // If the view cannot take the new name, it keeps its old one and the line keeps that too.
+        if let Some(old) = self.state.section_lines[index].view.clone() {
+            let new = format!("Section {reference}");
+            if self.rename_view(&old, &new) {
+                self.state.section_lines[index].view = Some(new);
+            }
         }
         self.draw_section_mark(object);
         true
