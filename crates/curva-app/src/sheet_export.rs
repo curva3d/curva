@@ -460,4 +460,121 @@ mod tests {
         let plain = sheet_marks(&line(None), &layer_of);
         assert!(matches!(plain.as_slice(), [SheetMark::Line(_)]));
     }
+
+    /// A sheet of two details, one of each scale, each showing the same 4 m wall through the origin, in a
+    /// model of `unit`. The first detail's frame is at the left of the paper, the second's to its right.
+    fn sheet_with_walls(unit: curva_document::Unit, scales: [f64; 2]) -> (Document, u64) {
+        let mut doc = Document::default();
+        let metres = unit == curva_document::Unit::Metres;
+        if metres {
+            doc.set_unit(unit, false);
+        }
+        let half = if metres { 2.0 } else { 2000.0 };
+        doc.add(Curve::line([-half, 0.0, 0.0], [half, 0.0, 0.0]).unwrap());
+        let paper = curva_document::layouts::paper_size("A4").unwrap();
+        let sheet = doc.add_layout("Plan".to_owned(), paper, true);
+        doc.set_space(Some(sheet));
+        for (i, scale) in scales.into_iter().enumerate() {
+            let x = 50.0 + 150.0 * i as f64;
+            let frame = doc.add(
+                Curve::polyline(
+                    vec![
+                        [x, 50.0, 0.0],
+                        [x + 100.0, 50.0, 0.0],
+                        [x + 100.0, 150.0, 0.0],
+                        [x, 150.0, 0.0],
+                    ],
+                    true,
+                )
+                .unwrap(),
+            );
+            doc.add_detail(
+                sheet,
+                curva_document::layouts::Detail {
+                    frame,
+                    projection: "Top".to_owned(),
+                    target: [0.0; 3],
+                    distance: 1.0,
+                    scale: Some(scale),
+                    display: "Wireframe".to_owned(),
+                    locked: false,
+                    hidden_layers: Vec::new(),
+                    look: None,
+                },
+            );
+        }
+        (doc, sheet)
+    }
+
+    /// The lengths, in millimetres on the paper, of the wall lines: the horizontal lines through the
+    /// middle of the frames that are longer than the frames' own edges.
+    fn wall_lengths(sheet: &Sheet) -> Vec<f64> {
+        let mut lengths: Vec<f64> = sheet
+            .marks
+            .iter()
+            .filter_map(|mark| match mark {
+                SheetMark::Line(line)
+                    if line.points.len() == 2
+                        && line.points.iter().all(|p| (p[1] - 100.0).abs() < 1e-6) =>
+                {
+                    Some((line.points[1][0] - line.points[0][0]).abs())
+                }
+                _ => None,
+            })
+            .filter(|length| *length > 10.0)
+            .collect();
+        lengths.sort_by(f64::total_cmp);
+        lengths
+    }
+
+    #[test]
+    fn a_wall_at_1_50_and_at_1_200_is_80_and_20_mm_on_paper_in_millimetres_and_in_metres() {
+        for unit in [
+            curva_document::Unit::Millimetres,
+            curva_document::Unit::Metres,
+        ] {
+            let (doc, sheet) = sheet_with_walls(unit, [0.02, 0.005]);
+            let page = sheet_of_layout(&doc, sheet, &FieldContext::default(), PrintColour::Display)
+                .expect("the sheet");
+            let lengths = wall_lengths(&page);
+            assert_eq!(lengths.len(), 2, "{unit:?}: one wall line per detail");
+            assert!(
+                (lengths[0] - 20.0).abs() < 1e-6 && (lengths[1] - 80.0).abs() < 1e-6,
+                "{unit:?}: a 4 m wall is 20 mm at 1:200 and 80 mm at 1:50, got {lengths:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_sheet_text_stays_text_at_its_height_whatever_the_scales_of_the_details_on_it() {
+        let (mut doc, sheet) = sheet_with_walls(curva_document::Unit::Millimetres, [0.02, 0.005]);
+        doc.set_space(Some(sheet));
+        doc.add_annotation(Annotation::Text(Text {
+            content: "Oak floor".to_owned(),
+            origin: [20.0, 20.0, 0.0],
+            x: [1.0, 0.0, 0.0],
+            y: [0.0, 1.0, 0.0],
+            height: 3.5,
+            font: None,
+            align: TextAlign::Left,
+            style: 0,
+        }));
+        let page = sheet_of_layout(&doc, sheet, &FieldContext::default(), PrintColour::Display)
+            .expect("the sheet");
+        let texts: Vec<&SheetText> = page
+            .marks
+            .iter()
+            .filter_map(|mark| match mark {
+                SheetMark::Text(text) => Some(text),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(texts.len(), 1, "the sheet's text is one editable text");
+        assert_eq!(texts[0].text, "Oak floor");
+        assert!(
+            (texts[0].height_mm - 3.5).abs() < 1e-6,
+            "the text keeps its 3.5 mm height, got {}",
+            texts[0].height_mm
+        );
+    }
 }

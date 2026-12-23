@@ -6,7 +6,6 @@ use curva_document::Document;
 use curva_document::formats::{self, Formats};
 use std::sync::Arc;
 
-
 /// The DWG versions a `.dwg` can be written as, and the key the chosen one is remembered under.
 pub use curva_dxf::DwgVersion;
 pub use curva_dxf::format::DWG_VERSION_KEY;
