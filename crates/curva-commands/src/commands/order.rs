@@ -424,7 +424,6 @@ pub(super) const ORDER: &[&str] = &[
     "Roof",
     "RoofOpening",
     "RoofChangeSlopeAngle",
-    "RoofEdge",
     "RoofExplode",
     "RoofSubtract",
     "RoofAdd",
