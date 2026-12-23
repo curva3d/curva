@@ -399,3 +399,23 @@ fn an_array_of_a_wall_with_its_door_copies_each_door_into_its_own_wall() {
         "the original stays in the original wall"
     );
 }
+
+#[test]
+fn a_mirrored_door_draws_the_reflection_of_the_original() {
+    use curva_kernel::Similarity;
+    let (mut doc, wall, door) = wall_with_door();
+    let mirror = Similarity::mirror([2500.0, 0.0, 0.0], [1.0, 0.0, 0.0]);
+    let original = door_line(&doc, door);
+    let copies = doc.copy_transformed(&[wall, door], &mirror);
+    let mirrored = door_line(&doc, copies[1]);
+    let reflected: Vec<Point> = original.iter().map(|p| mirror.point(*p)).collect();
+    assert_eq!(mirrored.len(), reflected.len());
+    for (got, want) in mirrored.iter().zip(&reflected) {
+        for axis in 0..3 {
+            assert!(
+                (got[axis] - want[axis]).abs() < 1e-3,
+                "the mirrored door draws its reflection: {got:?} against {want:?}"
+            );
+        }
+    }
+}
