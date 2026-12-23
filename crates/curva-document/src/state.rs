@@ -65,6 +65,10 @@ pub struct State {
     /// The model's notes (Rhino's `Notes`), read by the `Notes` field.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub notes: String,
+    /// The default layer of each kind of OPO object, by its type: a new one of the kind goes on it
+    /// unless a layer is typed for it. A kind with no entry goes on the current layer.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub default_layers: std::collections::BTreeMap<String, u64>,
     /// Linetypes the document holds beside Curva's own, which [`Linetype::Custom`] names by
     /// place; files leave out an empty list.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -235,6 +239,27 @@ impl State {
         self.layer_chain(id).iter().any(|l| l.locked)
     }
 
+    /// Whether an object sits on a hidden level. Such an object counts as hidden, as one on a
+    /// hidden layer does: it is not drawn, picked, snapped to, selected or printed.
+    #[must_use]
+    pub fn on_hidden_level(&self, object: &Object) -> bool {
+        // A wall or slab keeps its level in its OPO object, a plain object on the object itself.
+        let level = match &object.shape {
+            Shape::Opo(opo) => opo.level.map(|level| level.id),
+            _ => None,
+        }
+        .or(object.level.map(|level| level.id));
+        level.is_some_and(|id| self.levels.is_hidden(id))
+    }
+
+    /// The one answer to "is this object shown": not hidden itself, not on a hidden or off layer,
+    /// and not on a hidden level. Drawing, shaded solids, snapping, picking and printing all ask
+    /// this, so a new rule is added here and nowhere else.
+    #[must_use]
+    pub fn is_shown(&self, object: &Object) -> bool {
+        !object.hidden && self.layer_shown(object.layer) && !self.on_hidden_level(object)
+    }
+
     /// A layer's full name: the names down its tree joined by `::`, as Rhino writes them.
     #[must_use]
     pub fn layer_path(&self, id: u64) -> String {
@@ -330,6 +355,7 @@ impl State {
             hatch_patterns,
             document_text,
             notes,
+            default_layers,
             linetypes,
             opo_types,
             levels,
@@ -359,6 +385,7 @@ impl State {
             && *hatch_patterns == other.hatch_patterns
             && *document_text == other.document_text
             && *notes == other.notes
+            && *default_layers == other.default_layers
             && *linetypes == other.linetypes
             && *opo_types == other.opo_types
             && *levels == other.levels
@@ -441,6 +468,7 @@ impl Default for State {
             hatch_patterns: Vec::new(),
             document_text: std::collections::BTreeMap::new(),
             notes: String::new(),
+            default_layers: std::collections::BTreeMap::new(),
             linetypes: Vec::new(),
             opo_types: Vec::new(),
             levels: levels::Levels::default(),

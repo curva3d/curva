@@ -308,7 +308,13 @@ impl Document {
 
     /// Adds an OPO object, built at the next refresh ([`Document::refresh_history`]).
     pub fn add_opo(&mut self, object: OpoObject) -> u64 {
-        self.add_shape(Shape::Opo(object))
+        self.add_opo_on(object, None)
+    }
+
+    /// Adds an OPO object on the layer typed for it, else its kind's default layer, else the current one.
+    pub fn add_opo_on(&mut self, object: OpoObject, layer: Option<u64>) -> u64 {
+        let layer = layer.or_else(|| self.default_layer_for(&object.opo_type));
+        self.add_shape_on(Shape::Opo(object), layer)
     }
 
     /// Edits an OPO object's values or host, rebuilds what it changes (its wall and its doors

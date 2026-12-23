@@ -136,6 +136,8 @@ pub enum Edit {
     /// Makes the groups of these objects one group with this name; a group already called that
     /// takes them in, as Rhino's SetGroupName does.
     NameGroups(Vec<u64>, String),
+    /// Sets the default layer of a kind of OPO object by its type, or clears it with `None`.
+    DefaultLayer(String, Option<u64>),
     /// Puts these objects in the group of this name, made if there is none (AddToGroup).
     AddToGroup(Vec<u64>, String),
     /// Takes these objects out of their groups, which keep the rest (RemoveFromGroup).

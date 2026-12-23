@@ -31,6 +31,7 @@ pub use undo_budget::UndoLimits;
 use undo_budget::weigh;
 pub mod blocks;
 pub use blocks::{BlockDefinition, BlockEdit, Instance, PLACED_AS_IS, Placement};
+mod default_layers;
 mod layers;
 mod live;
 mod migrate;
@@ -332,12 +333,14 @@ impl Document {
     #[must_use]
     pub fn selectable(&self) -> Vec<u64> {
         // Through the layer's parents (spec `sublayers.md` §1).
-        let open = |layer: u64| self.state.layer_shown(layer) && !self.state.layer_locked(layer);
         self.state
             .objects
             .iter()
             .filter(|object| {
-                !object.hidden && !object.locked && object.space == self.space && open(object.layer)
+                self.state.is_shown(object)
+                    && !object.locked
+                    && object.space == self.space
+                    && !self.state.layer_locked(object.layer)
             })
             .map(|object| object.id)
             .collect()
@@ -362,6 +365,7 @@ impl Document {
             && object.space == self.space
             && self.state.layer_shown(object.layer)
             && !self.state.layer_locked(object.layer)
+            && !self.state.on_hidden_level(object)
     }
 
     /// Shows those of these objects that [`Self::can_show`], leaving them unselected, and returns
@@ -487,6 +491,9 @@ impl Document {
         self.state
             .objects
             .retain(|object| !ids.contains(&object.id));
+        for &id in &ids {
+            self.state.levels.forget_object(id);
+        }
         self.selection.retain(|id| !ids.contains(id));
     }
 
@@ -538,11 +545,21 @@ impl Document {
         let originals: Vec<u64> = copies.iter().map(|(id, ..)| *id).collect();
         let new: Vec<u64> = copies
             .into_iter()
-            .map(|(_, shape, layer)| self.add_shape_on(shape, Some(layer)))
+            .map(|(from, shape, layer)| self.copy_of(from, shape, layer))
             .collect();
         self.copy_memory(&originals, &new, &change);
         self.copy_details(&originals, &new);
         new
+    }
+
+    /// Adds the copy of object `from` as `shape` on `layer`. A copy of an object that does not move with
+    /// its level is one that does not either: the switch is carried over.
+    fn copy_of(&mut self, from: u64, shape: Shape, layer: u64) -> u64 {
+        let to = self.add_shape_on(shape, Some(layer));
+        if !self.state.levels.moves_with_level(from) {
+            self.state.levels.set_moves_with_level(to, false);
+        }
+        to
     }
 
     /// Gives each copy what its original has that the copy does not get from its shape: name,
