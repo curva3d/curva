@@ -8,6 +8,25 @@ pub(super) fn architecture(pen: &Pen<'_>, key: &str) -> bool {
         "wall" => wall(pen),
         "door" => door(pen),
         "slab" => slab(pen),
+        "stair" => {
+            // A stair from the side: four steps climbing right, the walking line accented.
+            pen.path(
+                &[
+                    (2.0, 19.0),
+                    (2.0, 15.0),
+                    (7.0, 15.0),
+                    (7.0, 11.0),
+                    (12.0, 11.0),
+                    (12.0, 7.0),
+                    (17.0, 7.0),
+                    (17.0, 3.0),
+                    (20.0, 3.0),
+                    (20.0, 19.0),
+                ],
+                true,
+            );
+            pen.line_in((4.0, 13.0), (17.0, 5.0), pen.accent());
+        }
         "window" => window(pen),
         "wallrectangle" => wall_rectangle(pen),
         "wallfromcurves" => wall_from_curves(pen),

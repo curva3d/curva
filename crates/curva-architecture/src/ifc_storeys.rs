@@ -3,7 +3,7 @@
 
 use crate::walls::{self, Run};
 use curva_document::levels::Levels;
-use curva_ifc::{Building, Slab, Storey, Wall};
+use curva_ifc::{Building, Slab, Stair, Storey, Wall};
 
 /// The storey of the walls that stand on no level.
 const NO_LEVEL: &str = "Ground floor";
@@ -15,6 +15,7 @@ struct Level<'a> {
     elevation: f64,
     walls: Vec<Wall>,
     slabs: Vec<Slab>,
+    stairs: Vec<Stair>,
 }
 
 impl<'a> Level<'a> {
@@ -25,6 +26,7 @@ impl<'a> Level<'a> {
             elevation,
             walls: Vec::new(),
             slabs: Vec::new(),
+            stairs: Vec::new(),
         }
     }
 }
@@ -52,6 +54,7 @@ pub(crate) fn file(
     runs: &[Run],
     on: &[Option<u64>],
     slabs: Vec<(Option<u64>, Slab)>,
+    stairs: Vec<(Option<u64>, Stair)>,
 ) -> String {
     if levels.is_empty() {
         let storey = Storey {
@@ -60,11 +63,13 @@ pub(crate) fn file(
             walls: &built.walls,
         };
         let slabs: Vec<Slab> = slabs.into_iter().map(|(_, slab)| slab).collect();
-        return curva_ifc::storeys_view_with_slabs(
+        let stairs: Vec<Stair> = stairs.into_iter().map(|(_, stair)| stair).collect();
+        return curva_ifc::storeys_view_with_stairs(
             &built.name,
             &built.time_stamp,
             &[storey],
             &[slabs],
+            &[stairs],
         );
     }
     // Each built wall's level: a run makes one wall for each of its straight pieces, in order.
@@ -86,6 +91,15 @@ pub(crate) fn file(
         slab.bottom -= storeys[at].elevation;
         storeys[at].slabs.push(slab);
     }
+    for (level, mut stair) in stairs {
+        let at = storey_of(&mut storeys, level);
+        stair.origin[2] -= storeys[at].elevation;
+        storeys[at].stairs.push(stair);
+    }
+    let stairs: Vec<Vec<Stair>> = storeys
+        .iter_mut()
+        .map(|s| std::mem::take(&mut s.stairs))
+        .collect();
     let slabs: Vec<Vec<Slab>> = storeys
         .iter_mut()
         .map(|s| std::mem::take(&mut s.slabs))
@@ -98,7 +112,7 @@ pub(crate) fn file(
             walls: &s.walls,
         })
         .collect();
-    curva_ifc::storeys_view_with_slabs(&built.name, &built.time_stamp, &storeys, &slabs)
+    curva_ifc::storeys_view_with_stairs(&built.name, &built.time_stamp, &storeys, &slabs, &stairs)
 }
 
 #[cfg(test)]

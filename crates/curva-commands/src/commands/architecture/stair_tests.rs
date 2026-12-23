@@ -1,0 +1,203 @@
+use super::STEP_RULE;
+use crate::commands::run;
+use curva_document::Document;
+use curva_document::opo::OpoObject;
+
+fn stairs(doc: &Document) -> Vec<OpoObject> {
+    doc.state()
+        .objects
+        .iter()
+        .filter_map(|o| doc.opo_object(o.id))
+        .cloned()
+        .collect()
+}
+
+#[test]
+fn two_points_and_enter_make_a_straight_stair() {
+    let mut doc = Document::default();
+    let processor = run(&mut doc, &["stair", "0,0", "4000,0", ""]);
+    assert!(!processor.is_running());
+    let stairs = stairs(&doc);
+    assert_eq!(stairs.len(), 1);
+    assert_eq!(stairs[0].opo_type, "stair-straight");
+    assert_eq!(stairs[0].inputs["path"].len(), 2);
+    assert_eq!(stairs[0].values["rise_value"], 3.0);
+    assert!(stairs[0].built.is_some());
+}
+
+#[test]
+fn the_drawn_run_is_shared_between_the_treads() {
+    let mut doc = Document::default();
+    run(&mut doc, &["stair", "0,0", "4000,0", ""]);
+    let stair = stairs(&doc).remove(0);
+    let going = stair.values["going"].as_f64().expect("a going");
+    // 15 steps, as the stair starts with, make 14 treads.
+    assert!((going * 14.0 - 4.0).abs() < 1e-9, "{going}");
+}
+
+#[test]
+fn the_steps_set_the_riser_and_the_stair_gives_that_many() {
+    let mut doc = Document::default();
+    run(
+        &mut doc,
+        &[
+            "stair", "height", "3000", "steps", "12", "0,0", "4000,0", "",
+        ],
+    );
+    let stair = stairs(&doc).remove(0);
+    // 3000 mm over 12 steps: 250 mm risers, so the stair's limit is a hair over 0.25 m.
+    let limit = stair.values["max_riser"].as_f64().expect("a riser limit");
+    assert!((limit - 0.25).abs() < 1e-6, "{limit}");
+    let going = stair.values["going"].as_f64().expect("a going");
+    assert!((going * 11.0 - 4.0).abs() < 1e-9, "{going}");
+}
+
+#[test]
+fn a_stair_starts_with_fifteen_steps() {
+    let mut doc = Document::default();
+    run(&mut doc, &["stair", "height", "3000", "0,0", "4000,0", ""]);
+    let stair = stairs(&doc).remove(0);
+    let limit = stair.values["max_riser"].as_f64().expect("a riser limit");
+    assert!((limit - 0.2).abs() < 1e-6, "{limit}");
+}
+
+#[test]
+fn a_typed_tread_sets_the_going_and_the_height_the_rise() {
+    let mut doc = Document::default();
+    run(
+        &mut doc,
+        &[
+            "stair", "height", "2800", "tread", "260", "0,0", "4000,0", "",
+        ],
+    );
+    let stair = stairs(&doc).remove(0);
+    assert_eq!(stair.values["rise_value"], 2.8);
+    assert_eq!(stair.values["going"], 0.26);
+}
+
+#[test]
+fn width_and_elevation_are_kept() {
+    let mut doc = Document::default();
+    run(
+        &mut doc,
+        &[
+            "stair",
+            "width",
+            "1200",
+            "elevation",
+            "150",
+            "0,0",
+            "4000,0",
+            "",
+        ],
+    );
+    let stair = stairs(&doc).remove(0);
+    assert_eq!(stair.values["width"], 1.2);
+    assert_eq!(stair.values["base_offset"], 0.15);
+}
+
+#[test]
+fn alignment_moves_the_centre_line_off_the_drawn_one() {
+    let mut doc = Document::default();
+    run(
+        &mut doc,
+        &["stair", "alignment", "right", "0,0", "4000,0", ""],
+    );
+    let right = stairs(&doc).remove(0);
+    // Drawn on the right edge of a 1 m stair: the centre is half a metre to its left.
+    assert!((right.inputs["path"][0][1] - 500.0).abs() < 1e-9);
+    let mut doc = Document::default();
+    run(
+        &mut doc,
+        &["stair", "alignment", "left", "0,0", "4000,0", ""],
+    );
+    assert!((stairs(&doc)[0].inputs["path"][0][1] + 500.0).abs() < 1e-9);
+}
+
+#[test]
+fn a_right_angled_turn_is_an_l_shaped_stair_and_the_style_picks_its_corner() {
+    let mut doc = Document::default();
+    run(&mut doc, &["stair", "0,0", "3000,0", "3000,3000", ""]);
+    let stair = stairs(&doc).remove(0);
+    assert_eq!(stair.opo_type, "stair-l-shaped");
+    assert_eq!(stair.values["turn"], "left");
+    assert_eq!(stair.values["corner"], "landing");
+    let mut doc = Document::default();
+    run(
+        &mut doc,
+        &[
+            "stair",
+            "style",
+            "balanced",
+            "0,0",
+            "3000,0",
+            "3000,-3000",
+            "",
+        ],
+    );
+    let stair = stairs(&doc).remove(0);
+    assert_eq!(stair.values["turn"], "right");
+    assert_eq!(stair.values["corner"], "winders");
+}
+
+#[test]
+fn more_points_make_a_stair_along_its_walkline() {
+    let mut doc = Document::default();
+    run(
+        &mut doc,
+        &["stair", "0,0", "2400,0", "2400,1800", "1200,1800", ""],
+    );
+    let stair = stairs(&doc).remove(0);
+    assert_eq!(stair.opo_type, "stair-walkline");
+    assert_eq!(stair.inputs["path"].len(), 4);
+    assert!(stair.built.is_some());
+}
+
+#[test]
+fn the_stair_starts_at_the_current_level_and_climbs_to_the_next() {
+    let mut doc = Document::default();
+    doc.add_level("Ground floor", 0.0).expect("a level");
+    let first = doc.add_level("First floor", 2700.0).expect("a level");
+    let ground = doc
+        .state()
+        .levels
+        .named("Ground floor")
+        .expect("a level")
+        .id;
+    doc.set_current_level(ground);
+    run(&mut doc, &["stair", "0,0", "4000,0", ""]);
+    let stair = stairs(&doc).remove(0);
+    assert_eq!(stair.level.map(|l| l.id), Some(ground));
+    assert_eq!(stair.values["rise_value"], 2.7);
+    let _ = first;
+}
+
+#[test]
+fn a_step_rule_outside_the_range_is_said() {
+    // A 3 m stair in a 1 m run: 15 risers of 200 mm and treads of about 70 mm, so 2R+T is near 470.
+    let mut doc = Document::default();
+    run(&mut doc, &["stair", "height", "3000", "0,0", "1000,0", ""]);
+    let stair = stairs(&doc).remove(0);
+    let (rule, outside) = super::step_rule(&stair, 1.0).expect("a rule");
+    assert!(outside && rule < STEP_RULE.0, "{rule}");
+    let mut doc = Document::default();
+    // A comfortable one: 14 treads of 270 mm, so 2R+T is 2 x 200 + 270 = 670.
+    run(&mut doc, &["stair", "0,0", "3780,0", ""]);
+    let stair = stairs(&doc).remove(0);
+    let (rule, outside) = super::step_rule(&stair, 1.0).expect("a rule");
+    assert!(!outside, "{rule}");
+}
+
+#[test]
+fn the_preview_shows_the_stair_before_it_is_made() {
+    let mut doc = Document::default();
+    let mut processor = crate::Processor::default();
+    processor.submit(&mut doc, "stair");
+    processor.submit(&mut doc, "0,0");
+    let shown = processor.preview(&doc, Some([4000.0, 0.0, 0.0]), "");
+    assert!(!shown.is_empty());
+    assert!(
+        doc.state().objects.is_empty(),
+        "the preview changed the model"
+    );
+}

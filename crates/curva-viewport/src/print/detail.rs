@@ -6,6 +6,7 @@
 use super::{Placing, PrintColour, Style, marks_of, plan, prints, shape_lines, style_of};
 use crate::Camera;
 use crate::page_hatch::MODEL_VIEW_DENOMINATOR;
+use curva_document::annotation::Annotation;
 use curva_document::clipping::{ClipView, PlaneCut};
 use curva_document::cutting::{clipped_body, clipped_curve, sections};
 use curva_document::drawing::Mark;
@@ -412,6 +413,17 @@ fn plan_marks(
         for line in &plan.lines {
             for piece in clipped_curve(line, cuts, None) {
                 for points in shape_lines(&Shape::Curve(piece)) {
+                    push_lines(placing.line(&points), object.id, &style, marks);
+                }
+            }
+        }
+        // The object's text, at the height it has on paper whatever the plan's scale.
+        for text in &plan.texts {
+            let model = plan::text_at_scale(text, denominator, state.unit.millimetres());
+            let drawing =
+                curva_document::shape::annotation_drawing(&Annotation::Text(model), state, None);
+            for glyph in &drawing.lines {
+                if let Ok(points) = glyph.sample() {
                     push_lines(placing.line(&points), object.id, &style, marks);
                 }
             }

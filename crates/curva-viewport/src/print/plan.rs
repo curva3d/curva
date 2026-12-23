@@ -4,6 +4,7 @@
 //! sheet's scale, and the lines it adds (a jamb, a swing, the outline of each region), each once.
 //! Plan data is read at medium detail, the only level the builder makes yet.
 
+use curva_document::annotation::{Annotation, Text};
 use curva_document::blocks::shape_placed;
 use curva_document::clipping::PlaneCut;
 use curva_document::drawing::Mark;
@@ -50,6 +51,25 @@ pub struct Placed {
     pub lines: Vec<Curve>,
     /// Its hatched regions, with their outlines placed.
     pub regions: Vec<PlanHatch>,
+    /// Its text, placed; each one's height is its height on paper, in millimetres.
+    pub texts: Vec<Text>,
+}
+
+/// The height a plan text takes in the model, in the model's units, so that it is `paper_mm` tall
+/// on the sheet at a plan whose denominator is `denominator` (1 to `denominator`); `unit_mm` is
+/// how many millimetres a model unit is.
+#[must_use]
+pub fn text_model_height(paper_mm: f64, denominator: f64, unit_mm: f64) -> f64 {
+    paper_mm * denominator / unit_mm
+}
+
+/// The text as a plan at `denominator` draws it: the same text, its height in the model's units.
+#[must_use]
+pub fn text_at_scale(text: &Text, denominator: f64, unit_mm: f64) -> Text {
+    Text {
+        height: text_model_height(text.height, denominator, unit_mm),
+        ..text.clone()
+    }
 }
 
 /// The medium-detail plan of an object's built copy, placed by the instance that draws it; `None`
@@ -88,7 +108,22 @@ pub fn placed(state: &State, object: &Object) -> Option<Placed> {
             }
         })
         .collect();
-    Some(Placed { lines, regions })
+    let texts = medium
+        .texts
+        .iter()
+        .filter_map(|text| {
+            let shape = Shape::Annotation(Annotation::Text(text.text.clone()));
+            match shape_placed(&shape, &instance.placement) {
+                Some(Shape::Annotation(Annotation::Text(placed))) => Some(placed),
+                _ => None,
+            }
+        })
+        .collect();
+    Some(Placed {
+        lines,
+        regions,
+        texts,
+    })
 }
 
 /// The plan data of an object's built copy, if it has any.

@@ -2,10 +2,12 @@
 //! §4): OPO's parameters, grouped as OPO groups them, and a door's hinge and swing sides. A change
 //! rebuilds the object at once and is one undo step; a dragged number is one step when let go.
 
+use super::stair_rows::STAIR_ROW_PARAMETERS;
 use crate::*;
 use curva_architecture::doors::is_opening;
 use curva_architecture::settings::{Parameter, parameters};
 use curva_architecture::slabs::SLAB_TYPE;
+use curva_architecture::stairs::is_stair;
 use curva_architecture::walls::WALL_TYPE;
 use curva_architecture::windows::WINDOW_TYPE;
 use curva_document::levels::Levels;
@@ -104,11 +106,17 @@ fn whole_range(name: &str) -> RangeInclusive<f64> {
 impl Curva {
     /// The settings of a wall or door, in OPO's groups, with a door's hinge and swing after them.
     pub(crate) fn opo_properties(&mut self, ui: &mut egui::Ui, id: u64, opo: &OpoObject) {
-        if opo.opo_type == WALL_TYPE || opo.opo_type == SLAB_TYPE {
+        if opo.opo_type == WALL_TYPE || opo.opo_type == SLAB_TYPE || is_stair(&opo.opo_type) {
             self.wall_level(ui, id, opo);
+        }
+        if is_stair(&opo.opo_type) {
+            self.stair_size_rows(ui, id, opo);
         }
         let mut group = String::new();
         for parameter in by_group(parameters(&opo.opo_type)) {
+            if is_stair(&opo.opo_type) && STAIR_ROW_PARAMETERS.contains(&parameter.name.as_str()) {
+                continue;
+            }
             if set_by_level(&self.doc.state().levels, opo, &parameter.name) {
                 continue;
             }

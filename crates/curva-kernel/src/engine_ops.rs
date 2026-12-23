@@ -496,6 +496,14 @@ impl Body {
         Self::made(&body)
     }
 
+    /// A solid cylinder of `radius` and `height` on the axis z, its base at `origin`: built by the
+    /// engine directly, which is much quicker than extruding a circle and closing its round ends.
+    pub fn cylinder(origin: Point, radius: f64, height: f64) -> Result<Self, KernelError> {
+        let body = solidcore_ops::make_cylinder(origin, radius, height)
+            .map_err(|e| failed("making a cylinder", e))?;
+        Self::made(&body)
+    }
+
     /// The control net of a one-face, untrimmed surface: rows along u, columns along v.
     pub fn control_net(&self) -> Result<(usize, usize, Vec<Point>), KernelError> {
         let net = solidcore_ops::surface_cvs::control_net(&self.record()?)
