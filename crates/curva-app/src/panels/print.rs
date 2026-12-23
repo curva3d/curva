@@ -24,6 +24,10 @@ pub(crate) struct PrintPanel {
     page: usize,
     /// The save dialog open for the PDF, and the job waiting for its answer.
     saving: Option<(Receiver<Option<PathBuf>>, PrintJob)>,
+    /// The PDF last saved, and the folder of the last one-file-per-sheet save: the next save starts
+    /// there, with the same name, so printing again asks only the dialog's overwrite question.
+    last_pdf: Option<PathBuf>,
+    last_folder: Option<PathBuf>,
     /// The page preview, built once on another thread and kept while nothing changes.
     preview: super::print_preview::Preview,
 }
@@ -226,10 +230,22 @@ impl Curva {
             })
             .unwrap_or_else(|| self.text.render(&Message::new("ui.untitled")));
         let filter = self.text.render(&Message::new("files.pdf"));
-        let dialog = rfd::AsyncFileDialog::new()
-            .add_filter(filter, &["pdf"])
-            .set_file_name(format!("{name}.pdf"));
         let each = matches!(job.to, PrintTo::PdfEachSheet(_));
+        let mut dialog = rfd::AsyncFileDialog::new().add_filter(filter, &["pdf"]);
+        if each {
+            if let Some(folder) = &self.print_panel.last_folder {
+                dialog = dialog.set_directory(folder);
+            }
+        } else if let Some(last) = &self.print_panel.last_pdf {
+            if let Some(folder) = last.parent() {
+                dialog = dialog.set_directory(folder);
+            }
+            if let Some(file) = last.file_name() {
+                dialog = dialog.set_file_name(file.to_string_lossy().into_owned());
+            }
+        } else {
+            dialog = dialog.set_file_name(format!("{name}.pdf"));
+        }
         let (send, picked) = std::sync::mpsc::channel();
         std::thread::spawn(move || {
             let chosen = if each {
@@ -256,6 +272,11 @@ impl Curva {
             return;
         };
         if let Some(path) = answer {
+            if matches!(job.to, PrintTo::PdfEachSheet(_)) {
+                self.print_panel.last_folder = Some(path.clone());
+            } else {
+                self.print_panel.last_pdf = Some(path.clone());
+            }
             let path = path.display().to_string();
             job.to = match job.to {
                 PrintTo::PdfEachSheet(_) => PrintTo::PdfEachSheet(path),
