@@ -2,6 +2,7 @@
 //! curve from a curve (mirror, offset), a mesh from a surface or solid (Rhino's `Mesh`, #335).
 
 use crate::network::network_families;
+use crate::record_surfaces::{curves_in, linked};
 use crate::{Document, Shape};
 use curva_kernel::{Body, Curve, Point, Similarity, sub, unit};
 use serde::{Deserialize, Serialize};
@@ -133,16 +134,6 @@ pub enum LoftInput {
     Linked(u64),
     /// The record's own copy of the curve.
     Copied(Curve),
-}
-
-/// The linked inputs for the ids, in order.
-pub(crate) fn linked(inputs: &[u64]) -> Vec<LoftInput> {
-    inputs.iter().map(|id| LoftInput::Linked(*id)).collect()
-}
-
-/// The curves of the shapes, if they are all curves.
-pub(crate) fn curves_in(inputs: &[&Shape]) -> Option<Vec<Curve>> {
-    inputs.iter().map(|shape| shape.curve().cloned()).collect()
 }
 
 impl Recipe {
