@@ -529,7 +529,7 @@ impl Document {
             let object = std::sync::Arc::make_mut(object);
             object.name.clone_from(&original.name);
             object.colour = original.colour;
-            object.linetype = original.linetype.clone();
+            object.linetype = original.linetype;
             object.print_width = original.print_width;
             object.user_text.clone_from(&original.user_text);
             if let Shape::Opo(opo) = &mut object.shape
