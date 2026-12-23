@@ -130,7 +130,28 @@ fn whole_range(name: &str) -> RangeInclusive<f64> {
 
 impl Curva {
     /// The settings of a wall or door, in OPO's groups, with a door's hinge and swing after them.
+    /// A column's or beam's standard section: its name, or Custom once a size is changed by hand.
+    fn member_section_row(&mut self, ui: &mut egui::Ui, opo: &OpoObject) {
+        if opo.opo_type != COLUMN_TYPE && opo.opo_type != BEAM_TYPE {
+            return;
+        }
+        let Some(name) = curva_architecture::steel_sections::label(&opo.values) else {
+            return;
+        };
+        let shown = if name == "Custom" {
+            self.text.render(&Message::new("ui.member.custom"))
+        } else {
+            name
+        };
+        let label = self.text.render(&Message::new("ui.member.section"));
+        ui.horizontal(|ui| {
+            ui.label(label);
+            ui.label(shown);
+        });
+    }
+
     pub(crate) fn opo_properties(&mut self, ui: &mut egui::Ui, id: u64, opo: &OpoObject) {
+        self.member_section_row(ui, opo);
         if opo.opo_type == WALL_TYPE || opo.opo_type == SLAB_TYPE {
             self.wall_level(ui, id, opo);
         }
