@@ -109,15 +109,21 @@ impl Recipe for Opening {
 
 /// Moves a host so that the point it was placed at is the opening's left edge (seen along the wall),
 /// its centre or its right edge. `width` is the opening's width in the model's unit.
-fn aligned(host: Host, alignment: &str, width: f64) -> Host {
+/// The distance along the wall that the point at `distance` moves to for a `alignment` of its
+/// opening: its left edge, centre or right edge. `width` is the opening's width in the model's unit.
+pub(crate) fn aligned_distance(distance: f64, alignment: &str, width: f64) -> f64 {
     let half = width / 2.0;
-    let shift = match alignment {
-        "Left" => half,
-        "Right" => -half,
-        _ => 0.0,
-    };
+    distance
+        + match alignment {
+            "Left" => half,
+            "Right" => -half,
+            _ => 0.0,
+        }
+}
+
+fn aligned(host: Host, alignment: &str, width: f64) -> Host {
     Host {
-        distance: host.distance + shift,
+        distance: aligned_distance(host.distance, alignment, width),
         ..host
     }
 }

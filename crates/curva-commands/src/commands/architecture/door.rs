@@ -9,6 +9,7 @@
 //! The door belongs to its wall (#988): move the wall and the door goes with it; move the door and
 //! it slides along its wall. Other door types wait for a type library (spec §2).
 
+use super::opening::aligned_distance;
 use crate::Message;
 use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef, Value};
 use curva_architecture::builder::{WallPick, door_preview, wall_near};
@@ -30,6 +31,8 @@ const WIDTH: &str = "Width";
 const HEIGHT: &str = "Height";
 const HINGE: &str = "Hinge";
 const OPENS: &str = "Opens";
+/// Where the point sits across the door: its left edge, its centre or its right edge.
+const HORIZONTAL: &str = "Horizontal";
 /// The shape of the head of the opening (the table's `top_shape`).
 const TOP: &str = "Top";
 /// The frame (the table's `frame_type`).
@@ -56,6 +59,7 @@ impl Recipe for Door {
         OptionDef::distance(HEIGHT, TYPE_SIZE[1], false),
         OptionDef::name(HINGE, "Left"),
         OptionDef::name(OPENS, "In"),
+        OptionDef::name(HORIZONTAL, "Centre"),
         OptionDef::name(TOP, "Flat"),
         OptionDef::name(FRAME, "Wrap around"),
         OptionDef::name(GLAZING, "None"),
@@ -64,6 +68,7 @@ impl Recipe for Door {
     fn choices(&self, cx: &Context<'_>, option: &str) -> Option<Vec<String>> {
         match option {
             HINGE => Some(vec!["Left".into(), "Right".into()]),
+            HORIZONTAL => Some(vec!["Left".into(), "Centre".into(), "Right".into()]),
             OPENS => Some(vec!["In".into(), "Out".into()]),
             TOP => library_inputs::choice_labels("top_shape"),
             FRAME => library_inputs::choice_labels("frame_type"),
@@ -75,7 +80,9 @@ impl Recipe for Door {
     }
 
     fn steps(&self, _cx: &Context<'_>) -> Vec<StepDef> {
-        let offered = &[KIND, SIZE, WIDTH, HEIGHT, HINGE, OPENS, TOP, FRAME, GLAZING];
+        let offered = &[
+            KIND, SIZE, WIDTH, HEIGHT, HINGE, OPENS, HORIZONTAL, TOP, FRAME, GLAZING,
+        ];
         vec![StepDef::point_or_number("prompt.door.place").offering(offered)]
     }
 
@@ -189,6 +196,9 @@ fn host(cx: &Context<'_>, size: &DoorSize) -> Option<Host> {
         Some(n) => length - n,
         None => pick.distance,
     };
+    // Aligned first, so that the clamp below still keeps it whole in the wall.
+    let width = size.width.unwrap_or(TYPE_SIZE[0]) / unit;
+    let distance = aligned_distance(distance, &cx.name(HORIZONTAL), width);
     // Half its width from either end, so it stays whole in the wall.
     let half = size.width.unwrap_or(TYPE_SIZE[0]) / 2.0 + 50.0;
     let margin = (half / unit).min(length / 2.0);
@@ -259,6 +269,16 @@ mod tests {
         );
         let host = door_host(&doc);
         assert!(host.hinge_flipped && host.swing_flipped);
+    }
+
+    #[test]
+    fn a_door_aligned_left_or_right_starts_or_ends_at_its_point() {
+        let mut doc = with_wall();
+        run(&mut doc, &["door", "horizontal", "left", "2000,300"]);
+        assert_eq!(door_host(&doc).distance, 2450.0);
+        let mut doc = with_wall();
+        run(&mut doc, &["door", "horizontal", "right", "2000,300"]);
+        assert_eq!(door_host(&doc).distance, 1550.0);
     }
 
     #[test]

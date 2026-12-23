@@ -60,7 +60,7 @@ Tried: the command line has only `FromCurves`. The help also speaks of inserting
 | Cut depth | Auto; also None or a depth (tried) | Automatic | **waiting for OPO**: door depth comes from the OPO object, no option | **differs**: the same start, but the setting does nothing, see "Geometry" |
 | Alignment | Center (measured) | Centre | **waiting for OPO**: placement across the wall is OPO's | **done** |
 | Alignment offset | 0 (measured) | 0 | **waiting for OPO**: offset is an OPO parameter, not used | **done** |
-| Horizontal alignment | Center (measured) | Centre | **to check**: horizontal alignment not confirmed in code | **done** |
+| Horizontal alignment | Center (measured) | Centre | Left, Centre and Right, the point at the left edge, centre or right edge; the command option `Horizontal`, tested | **done** |
 | Vertical alignment | Bottom (measured) | Bottom | **waiting for OPO**: vertical alignment is OPO's, no option | **done** |
 | Elevation | 0, from the base of the wall | same | **waiting for OPO**: elevation is an OPO parameter, not used | **done** (`DrawingTests.ADoorInAWallIsMeasuredFromTheWall`) |
 | Maximum aperture | 50% (tried) | 50% | **waiting for OPO**: aperture is an OPO door parameter | **done** |
