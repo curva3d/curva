@@ -424,6 +424,9 @@ pub enum ViewRequest {
     SaveView(String),
     /// Show the view saved under this name in the last-used viewport.
     RestoreView(String),
+    /// Draw the saved view under this name again, from the model as it is now (the Update action,
+    /// for a plan or section waiting for its update).
+    UpdateView(String),
     /// Save the last-used viewport's construction plane under this name.
     SaveCPlane(String),
     /// Go back to the last-used viewport's view before the latest camera move.
@@ -485,6 +488,8 @@ pub enum ViewRequest {
     ShowBlocks,
     /// Open the Layouts panel.
     ShowLayouts,
+    /// Open the Views panel.
+    ShowViews,
     /// Open the Annotation Styles panel.
     ShowAnnotationStyles,
     /// Open the Style panel.

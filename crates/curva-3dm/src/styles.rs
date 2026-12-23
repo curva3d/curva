@@ -16,9 +16,16 @@ pub(crate) const VIEW_STYLE_KEY: &str = ".curva.view-style.";
 /// The key of a view's own layers, sun and lock: this prefix and the view's name.
 pub(crate) const VIEW_EXTRAS_KEY: &str = ".curva.view-extras.";
 
+/// The key of a named view's id, as this file's text: this prefix and the view's name. Its value is
+/// the id, so a detail can find its view on the way back in, even when the name is taken.
+pub(crate) const VIEW_ID_KEY: &str = ".curva.view-id.";
+
+/// The key on a detail's frame of the id of the view it shows; the value is that id.
+pub(crate) const DETAIL_VIEW_KEY: &str = ".curva.detail-view";
+
 /// Whether a document user text key is one of these, and so not kept as document text.
 pub(crate) fn is_style_key(key: &str) -> bool {
-    [STYLE_KEY, VIEW_STYLE_KEY, VIEW_EXTRAS_KEY]
+    [STYLE_KEY, VIEW_STYLE_KEY, VIEW_EXTRAS_KEY, VIEW_ID_KEY]
         .iter()
         .any(|prefix| key.starts_with(prefix))
 }
@@ -73,6 +80,9 @@ pub(crate) fn text_out(doc: &Document, model: &mut Model) {
     }
     let layers = &doc.state().layers;
     for view in doc.views() {
+        model
+            .document_text
+            .push((format!("{VIEW_ID_KEY}{}", view.name), view.id.to_string()));
         if let Some(style) = &view.style {
             model
                 .document_text

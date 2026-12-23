@@ -6,10 +6,9 @@ use std::collections::BTreeSet;
 use std::fmt;
 use std::path::{Path, PathBuf};
 
-/// The ids given, as a set, so that a long list is matched in one lookup per object (#913).
-fn id_set(ids: &[u64]) -> BTreeSet<u64> {
-    ids.iter().copied().collect()
-}
+mod ids;
+mod last_change;
+pub use ids::id_set;
 
 #[cfg(test)]
 mod bulk_tests;
@@ -22,6 +21,7 @@ mod borrowed;
 mod opo_moves;
 mod part_moves;
 pub use part_moves::CornerPick;
+mod detail_size;
 mod grips;
 mod history;
 mod undo_budget;
@@ -38,11 +38,14 @@ mod migrate;
 mod package;
 pub use live::{LiveBoolean, LiveHow};
 pub mod annotation;
+pub mod annotation_views;
 pub mod clipping;
+pub mod clone_folders;
 pub mod cutting;
 pub mod drawing;
 pub mod fields;
 pub mod formats;
+pub mod free_space;
 pub mod hatch;
 pub mod layout_folders;
 pub mod layouts;
@@ -53,6 +56,8 @@ pub mod opo;
 mod organise;
 pub mod plan;
 mod purge;
+pub mod templates;
+pub mod viewpoints;
 pub use purge::{PurgeWhat, Purged};
 pub mod progress;
 mod repairs;
@@ -63,8 +68,20 @@ pub mod style;
 pub mod tie;
 pub mod units;
 pub use shape::Shape;
+mod detail_views_on_open;
+mod layout_clipboard;
+pub use layout_clipboard::LayoutClip;
+mod layout_views;
+pub mod marker_sheet;
+mod sheet_numbers;
+mod sheet_placement;
+pub use sheet_placement::{PlaceError, Placed};
+mod view_browse;
+pub use view_browse::{Grouping, default_folder};
 mod unsaved;
+mod view_folders;
 mod views;
+mod visibility;
 pub use views::{SavedCPlane, SavedView, views_for_viewports};
 
 pub use history::Recipe;
@@ -74,6 +91,9 @@ mod groups;
 mod linetype;
 mod object;
 mod state;
+#[cfg(test)]
+mod view_links_round_trip;
+pub mod view_rows;
 pub use groups::numbered_group_name;
 pub use layers::*;
 pub use linetype::*;
@@ -94,6 +114,9 @@ struct FileContents {
     state: State,
     views: Vec<SavedView>,
     cplanes: Vec<SavedCPlane>,
+    /// The clone folders; files leave out none.
+    #[serde(default, skip_serializing_if = "clone_folders::ViewExtras::is_empty")]
+    view_extras: clone_folders::ViewExtras,
     /// The model's own styles, each as its `.curvastyle` text; none in files saved before
     /// styles were kept.
     #[serde(default, with = "style::kept::as_text")]
@@ -138,6 +161,13 @@ pub struct Document {
     /// How much undo may keep. Not saved: the app sets it from the user's settings.
     undo_limits: UndoLimits,
     path: Option<PathBuf>,
+    /// The saved view the active viewport shows, if it shows one: annotation added while it is set
+    /// belongs to that view, and the model shows that view's own annotation (spec
+    /// `layouts-and-views-panels.md` §2.2a). Not saved.
+    active_view: Option<u64>,
+    /// The view of the detail being worked in on a sheet, if any; it wins over `active_view`
+    /// for new annotation. Not saved.
+    entered_view: Option<u64>,
     /// The X and Y directions of the plane being drawn on. Not saved, and not part of undo.
     work_plane: Option<[Point; 2]>,
     /// The origin of that plane. Not saved, and not part of undo.
@@ -154,14 +184,16 @@ pub struct Document {
     remembered: std::collections::BTreeMap<String, f64>,
     /// Names commands keep for their next runs, like `remembered`.
     remembered_text: std::collections::BTreeMap<String, String>,
-    /// The objects the last recorded change made or altered, for `SelLast`. Not saved.
-    last_changed: Vec<u64>,
+    /// The states either side of the last recorded change, for `SelLast`. Not saved.
+    last_change: Option<Box<(State, State)>>,
     /// The selection before it was last replaced, for `SelPrev`. Not saved.
     previous_selection: Vec<u64>,
     /// Views saved under a name. Saved in the file, but not part of undo.
     views: Vec<SavedView>,
     /// Construction planes saved under a name. Saved in the file, but not part of undo.
     cplanes: Vec<SavedCPlane>,
+    /// The clone folders. Saved in the file, but not part of undo.
+    view_extras: clone_folders::ViewExtras,
     /// The model's own styles (`style::kept`). Saved in the file, but not part of undo.
     styles: Vec<style::ViewStyle>,
     /// Objects showing their control points. Not saved, and not part of undo.
@@ -194,6 +226,8 @@ pub struct Document {
     /// Whether this model has just replaced another, as Open does, and the views have not yet been
     /// fitted to it (#479). Not saved, and not part of undo.
     just_opened: bool,
+    /// The id the last saved view received, so no id is used twice this session. Not saved.
+    next_view_id: u64,
     /// The views a file just opened was saved with, for the viewports to take up (#479). Not
     /// saved, and not part of undo.
     opened_views: Vec<views::SavedView>,
@@ -284,6 +318,7 @@ impl Document {
 
     /// Adds an object on the current layer and returns its id.
     pub fn add_shape(&mut self, shape: Shape) -> u64 {
+        let is_annotation = matches!(shape, Shape::Annotation(_));
         let id = self.state.next_id;
         self.state.next_id += 1;
         self.state.objects.push(std::sync::Arc::new(Object {
@@ -305,6 +340,11 @@ impl Document {
             section: None,
             ties: Vec::new(),
         }));
+        // Annotation drawn while a view is shown or entered belongs to it; in the model it stays
+        // with the model.
+        if let (true, Some(view)) = (is_annotation, self.entered_view.or(self.active_view)) {
+            self.state.annotation_views.insert(id, view);
+        }
         id
     }
 
@@ -329,73 +369,6 @@ impl Document {
             object.shape = Shape::Curve(curve);
             object.recipe = None;
         }
-    }
-
-    /// The objects that can be selected: not hidden, and not on a hidden or locked layer.
-    #[must_use]
-    pub fn selectable(&self) -> Vec<u64> {
-        // Through the layer's parents (spec `sublayers.md` §1).
-        let open = |layer: u64| self.state.layer_shown(layer) && !self.state.layer_locked(layer);
-        self.state
-            .objects
-            .iter()
-            .filter(|object| {
-                !object.hidden && !object.locked && object.space == self.space && open(object.layer)
-            })
-            .map(|object| object.id)
-            .collect()
-    }
-
-    /// Takes objects out of sight and out of the selection.
-    pub fn hide(&mut self, ids: &[u64]) {
-        for object in &mut self.state.objects {
-            if ids.contains(&object.id) {
-                std::sync::Arc::make_mut(object).hidden = true;
-            }
-        }
-        self.selection.retain(|id| !ids.contains(id));
-    }
-
-    /// Whether `object` is hidden and can be shown, as Rhino's ShowSelected offers: in this
-    /// space, not on a layer that is off or locked, and not kept hidden by a live boolean.
-    #[must_use]
-    pub fn can_show(&self, object: &Object) -> bool {
-        object.hidden
-            && object.input_of.is_none()
-            && object.space == self.space
-            && self.state.layer_shown(object.layer)
-            && !self.state.layer_locked(object.layer)
-    }
-
-    /// Shows those of these objects that [`Self::can_show`], leaving them unselected, and returns
-    /// how many there were.
-    pub fn show(&mut self, ids: &[u64]) -> usize {
-        let showing: Vec<u64> = self
-            .state
-            .objects
-            .iter()
-            .filter(|object| ids.contains(&object.id) && self.can_show(object))
-            .map(|object| object.id)
-            .collect();
-        for object in &mut self.state.objects {
-            if showing.contains(&object.id) {
-                std::sync::Arc::make_mut(object).hidden = false;
-            }
-        }
-        self.selection.retain(|id| !showing.contains(id));
-        showing.len()
-    }
-
-    /// Brings back every hidden object and returns how many there were.
-    pub fn show_all(&mut self) -> usize {
-        let mut shown = 0;
-        for object in &mut self.state.objects {
-            if object.hidden && object.input_of.is_none() {
-                std::sync::Arc::make_mut(object).hidden = false;
-                shown += 1;
-            }
-        }
-        shown
     }
 
     /// Where the undo history stands, for [`Self::squash_undo`].
@@ -477,6 +450,7 @@ impl Document {
 
     /// Names objects.
     pub fn rename(&mut self, ids: &[u64], name: &str) {
+        let ids = id_set(ids);
         for object in &mut self.state.objects {
             if ids.contains(&object.id) {
                 name.clone_into(&mut std::sync::Arc::make_mut(object).name);
@@ -569,12 +543,6 @@ impl Document {
         }
     }
 
-    /// The objects the last recorded change made or altered that still exist.
-    #[must_use]
-    pub fn last_changed(&self) -> Vec<u64> {
-        self.existing(&self.last_changed)
-    }
-
     /// The selection before it was last replaced, leaving out objects that are gone.
     #[must_use]
     pub fn previous_selection(&self) -> Vec<u64> {
@@ -599,15 +567,7 @@ impl Document {
 
     /// Records `before` as one undo step, and clears anything that could be redone.
     pub fn record_change(&mut self, before: State) {
-        let earlier: std::collections::BTreeMap<u64, &Shape> =
-            before.objects.iter().map(|o| (o.id, &o.shape)).collect();
-        self.last_changed = self
-            .state
-            .objects
-            .iter()
-            .filter(|o| earlier.get(&o.id) != Some(&&o.shape))
-            .map(|o| o.id)
-            .collect();
+        self.keep_last_change(&before);
         let step = self.step(before, self.selection.clone());
         self.undo.push(step);
         self.redo.clear();
@@ -633,11 +593,16 @@ impl Document {
         else {
             return false;
         };
+        let kept = self.state.view_viewpoints.clone();
         let now = std::mem::replace(&mut self.state, state);
+        // Views are not undone, so their viewpoints stay as they are now; those of a clone
+        // folder follow the levels that came back.
+        self.state.view_viewpoints = kept;
         let selection = std::mem::replace(&mut self.selection, selection);
         let step = self.step(now, selection);
         self.redo.push(step);
         self.drop_missing_selection();
+        self.follow_levels();
         true
     }
 
@@ -649,12 +614,17 @@ impl Document {
         else {
             return false;
         };
+        let kept = self.state.view_viewpoints.clone();
         let now = std::mem::replace(&mut self.state, state);
+        // Views are not undone, so their viewpoints stay as they are now; those of a clone
+        // folder follow the levels that came back.
+        self.state.view_viewpoints = kept;
         let selection = std::mem::replace(&mut self.selection, selection);
         let step = self.step(now, selection);
         self.undo.push(step);
         self.trim_undo();
         self.drop_missing_selection();
+        self.follow_levels();
         true
     }
 
@@ -675,6 +645,7 @@ impl Document {
             state: self.state.clone(),
             views: self.views.clone(),
             cplanes: self.cplanes.clone(),
+            view_extras: self.view_extras.clone(),
             styles: self.styles.clone(),
         };
         let failed = |e: &dyn std::fmt::Display| FileError(e.to_string());
@@ -723,12 +694,15 @@ impl Document {
             state: contents.state,
             views: contents.views,
             cplanes: contents.cplanes,
+            view_extras: contents.view_extras,
             styles: contents.styles,
             path: Some(path.to_owned()),
             ..Self::default()
         };
         // Built copies a file from before them lack (plan data, #987) are brought up to date now,
         // as an edit would bring them: no undo step is recorded and the file is not marked changed.
+        doc.give_missing_view_ids();
+        doc.views_for_details_on_open();
         doc.refresh_opo();
         Ok(doc)
     }
@@ -965,6 +939,7 @@ mod tests {
             state: doc.state().clone(),
             views: Vec::new(),
             cplanes: Vec::new(),
+            view_extras: clone_folders::ViewExtras::default(),
             styles: Vec::new(),
         })
         .unwrap();

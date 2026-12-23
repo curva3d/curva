@@ -2,6 +2,22 @@
 
 use crate::*;
 
+/// What a pane's model drawing is made of. Panes that show the same view with the same hidden
+/// layers share one scene, and the plain model is shared by every pane that shows it. The active
+/// pane's scene sits in the fields of [`Curva`] that picking and snapping read; the others wait
+/// in `Curva::scenes` until their pane is drawn.
+#[derive(Default)]
+pub(crate) struct Scene {
+    pub(crate) outlines: Outlines,
+    pub(crate) lines: Arc<Vec<curva_viewport::Vertex>>,
+    pub(crate) drawing: ViewportCache,
+    pub(crate) drawn: Option<(State, Vec<u64>, bool)>,
+}
+
+/// What a scene is drawn for: the view it shows, its hidden layers, and whether the hidden objects
+/// are drawn alone. The origin is not part of it; each scene keeps the origin it was drawn from.
+pub(crate) type SceneId = (curva_viewport::scene_numbers::SceneKey, bool);
+
 /// What the viewports draw, kept between frames.
 #[derive(Default)]
 pub(crate) struct ViewportCache {
@@ -262,6 +278,7 @@ fn ghost_faces_of(
 impl Curva {
     /// Rebuilds the drawing only when the model or selection changed, as sampling is the slow part.
     pub(crate) fn refresh_scene(&mut self) {
+        self.sync_active_view();
         let selection = self.doc.selection();
         // While ShowSelected asks, the hidden objects are drawn alone, as in Rhino (#851).
         let hidden_only = self
@@ -281,42 +298,8 @@ impl Curva {
         // selection only goes to the graphics card's selection table (spec
         // `display-pipeline.md` step 4).
         if !model_same {
-            // Text fields read the file and the time as well as the model.
-            self.drawing.meshes.fields = curva_document::fields::FieldContext::now(self.doc.path());
-            let ink = self.standard_ink();
-            let seen = self.state_to_draw().into_owned();
-            self.outlines = if hidden_only {
-                // A cache of their own, so the model's meshes are still held when the step ends:
-                // the model's cache drops every object missing from the state it is given.
-                let mut meshes = MeshCache::default();
-                meshes.fields = self.drawing.meshes.fields.clone();
-                Outlines::of_space(
-                    &only_hidden(&self.doc, &seen),
-                    self.doc.space(),
-                    &mut meshes,
-                )
-            } else {
-                Outlines::of_space(&seen, self.doc.space(), &mut self.drawing.meshes)
-            }
-            .inked(ink);
-            // The trees snapping searches, made away from the frame (#130).
-            self.outlines.prepare_snapping();
-            curva_document::OPENING_SHOWN.store(true, std::sync::atomic::Ordering::SeqCst);
-        }
-        if !model_same {
-            let parts = curva_viewport::SceneParts::shared(&self.outlines);
-            self.scene = Arc::new(parts.lines);
-            self.drawing.shaded_scene = Arc::new(parts.shaded_lines);
-            self.drawing.faces = Arc::new(parts.faces);
-            self.drawing.shapes = Arc::new(parts.shapes);
-            self.drawing.circles = Arc::new(parts.circles);
-            self.drawing.turns = Arc::new(parts.turns);
-            self.drawing.big_turns = Arc::new(parts.big_turns);
-            self.drawing.mesh_wires = Arc::new(parts.mesh_wires);
-            forget_ghosts_on_move(&mut self.ghosted, self.drawing.origin, parts.origin);
-            self.drawing.origin = parts.origin;
-            self.drawing.objects = Arc::new(parts.objects);
-            self.drawing.faces_without.0.clear();
+            self.redraw_outlines(hidden_only);
+            self.upload_scene();
         }
         if !model_same || !selection_same {
             self.drawing.selection = Arc::new(selection.clone());
@@ -334,6 +317,62 @@ impl Curva {
             locked_only,
             ..PickFilter::default()
         });
+    }
+
+    /// Draws the model's outlines again from its state, with the shown view's hidden layers out
+    /// of sight, and the trees snapping searches use.
+    fn redraw_outlines(&mut self, hidden_only: bool) {
+        // Text fields read the file and the time as well as the model.
+        self.drawing.meshes.fields = curva_document::fields::FieldContext::now(self.doc.path());
+        let ink = self.standard_ink();
+        let mut seen = self.state_to_draw().into_owned();
+        // The shown view's hidden layers are out of sight in its own pane only.
+        for layer in &mut seen.layers {
+            if self.current_scene.0.hidden_layers.contains(&layer.id) {
+                layer.visible = false;
+            }
+        }
+        self.outlines = if hidden_only {
+            // A cache of their own, so the model's meshes are still held when the step ends:
+            // the model's cache drops every object missing from the state it is given.
+            let mut meshes = MeshCache::default();
+            meshes.fields = self.drawing.meshes.fields.clone();
+            Outlines::of_space_in_view(
+                &only_hidden(&self.doc, &seen),
+                self.doc.space(),
+                self.current_scene.0.shown,
+                &mut meshes,
+            )
+        } else {
+            Outlines::of_space_in_view(
+                &seen,
+                self.doc.space(),
+                self.current_scene.0.shown,
+                &mut self.drawing.meshes,
+            )
+        }
+        .inked(ink);
+        // The trees snapping searches, made away from the frame (#130).
+        self.outlines.prepare_snapping();
+        curva_document::OPENING_SHOWN.store(true, std::sync::atomic::Ordering::SeqCst);
+    }
+
+    /// Hands the outlines to the drawing: the scene's parts, and with them the objects and the
+    /// origin they were drawn from.
+    fn upload_scene(&mut self) {
+        let parts = curva_viewport::SceneParts::shared(&self.outlines);
+        self.scene = Arc::new(parts.lines);
+        self.drawing.shaded_scene = Arc::new(parts.shaded_lines);
+        self.drawing.faces = Arc::new(parts.faces);
+        self.drawing.shapes = Arc::new(parts.shapes);
+        self.drawing.circles = Arc::new(parts.circles);
+        self.drawing.turns = Arc::new(parts.turns);
+        self.drawing.big_turns = Arc::new(parts.big_turns);
+        self.drawing.mesh_wires = Arc::new(parts.mesh_wires);
+        forget_ghosts_on_move(&mut self.ghosted, self.drawing.origin, parts.origin);
+        self.drawing.origin = parts.origin;
+        self.drawing.objects = Arc::new(parts.objects);
+        self.drawing.faces_without.0.clear();
     }
 
     /// The surfaces and solids the running command would make, as ghosted triangles. The meshes
@@ -374,6 +413,7 @@ impl Curva {
     /// Carries out one change of view.
     pub(crate) fn apply_view(&mut self, request: ViewRequest) {
         match request {
+            ViewRequest::UpdateView(name) => self.update_view(&name),
             ViewRequest::UndoView => self.panes[self.active].step_view(false),
             ViewRequest::RedoView => self.panes[self.active].step_view(true),
             ViewRequest::ZoomBy(factor) => {
@@ -425,30 +465,52 @@ impl Curva {
                 self.panes[self.active] = Pane::new(standard_view(name));
                 self.panes[self.active].set_drawn(drawn);
             }
-            ViewRequest::ShowBlocks => self.open_piece(layout::Piece::Blocks),
-            ViewRequest::ShowLayouts => self.open_piece(layout::Piece::Layouts),
-            ViewRequest::ShowAnnotationStyles => self.open_piece(layout::Piece::AnnotationStyles),
-            ViewRequest::ShowStyles => self.open_piece(layout::Piece::Styles),
-            ViewRequest::Print(job) => self.print(&job),
-            ViewRequest::ShowPrint => self.open_piece(layout::Piece::Print),
-            ViewRequest::ShowNotes => self.open_piece(layout::Piece::Notes),
-            ViewRequest::ShowLevels => self.open_piece(layout::Piece::Levels),
             ViewRequest::ClipIn(frames, on) => self.clip_in(&frames, on),
-            // Zebra and Draft angle are set aside while the display moves to Bevy (the owner's
-            // decision B, `docs/specs/display-on-bevy.md` §5); they come back as their own work.
-            ViewRequest::DraftAnalysis | ViewRequest::Zebra => self
-                .processor
-                .note(self.text.render(&Message::new("ui.analysis.set-aside"))),
             ViewRequest::Plan => {
                 let pane = &mut self.panes[self.active];
                 let plane = pane.plane;
                 pane.camera.plan(&plane);
             }
             ViewRequest::Display(mode) => self.panes[self.active].set_display(mode),
+            request @ (ViewRequest::ShowBlocks
+            | ViewRequest::ShowLayouts
+            | ViewRequest::ShowViews
+            | ViewRequest::ShowAnnotationStyles
+            | ViewRequest::ShowStyles
+            | ViewRequest::Print(_)
+            | ViewRequest::ShowPrint
+            | ViewRequest::ShowNotes
+            | ViewRequest::ShowLevels
+            | ViewRequest::DraftAnalysis
+            | ViewRequest::Zebra
+            | ViewRequest::ShowSelectionFilter
+            | ViewRequest::ToggleSelectionFilter) => self.apply_panel_request(request),
+        }
+    }
+
+    /// The requests that open a panel or print, set a command aside, or show or hide the
+    /// selection filter. `apply_view` sends only these here.
+    fn apply_panel_request(&mut self, request: ViewRequest) {
+        match request {
+            ViewRequest::ShowBlocks => self.open_piece(layout::Piece::Blocks),
+            ViewRequest::ShowLayouts => self.open_piece(layout::Piece::Layouts),
+            ViewRequest::ShowViews => self.open_piece(layout::Piece::Views),
+            ViewRequest::ShowAnnotationStyles => self.open_piece(layout::Piece::AnnotationStyles),
+            ViewRequest::ShowStyles => self.open_piece(layout::Piece::Styles),
+            ViewRequest::Print(job) => self.print(&job),
+            ViewRequest::ShowPrint => self.open_piece(layout::Piece::Print),
+            ViewRequest::ShowNotes => self.open_piece(layout::Piece::Notes),
+            ViewRequest::ShowLevels => self.open_piece(layout::Piece::Levels),
+            // Zebra and Draft angle are set aside while the display moves to Bevy (the owner's
+            // decision B, `docs/specs/display-on-bevy.md` §5); they come back as their own work.
+            ViewRequest::DraftAnalysis | ViewRequest::Zebra => self
+                .processor
+                .note(self.text.render(&Message::new("ui.analysis.set-aside"))),
             ViewRequest::ShowSelectionFilter => self.filter_row = !self.filter_row,
             ViewRequest::ToggleSelectionFilter => {
                 self.pick_filter.disable = !self.pick_filter.disable;
             }
+            _ => {}
         }
     }
 
@@ -547,6 +609,47 @@ impl Curva {
         }
     }
 
+    /// The scene a pane draws: the view it shows with that view's hidden layers, and whether the
+    /// hidden objects are drawn alone (the same for every pane).
+    pub(crate) fn scene_id_of(&self, pane: usize) -> SceneId {
+        let view = self.panes[pane]
+            .named
+            .as_deref()
+            .and_then(|name| self.doc.saved_view(name));
+        let shown = view.map(|saved| saved.id);
+        let hidden = view
+            .and_then(|saved| saved.hidden_layers.clone())
+            .unwrap_or_default();
+        let hidden_only = self
+            .processor
+            .current_request()
+            .is_some_and(|request| request.hidden_only);
+        (
+            curva_viewport::scene_numbers::SceneKey::new(shown, hidden, [0.0; 3]),
+            hidden_only,
+        )
+    }
+
+    /// Makes `id` the scene the fields hold, keeping the one they held in `scenes`.
+    pub(crate) fn use_scene(&mut self, id: SceneId) {
+        if self.current_scene == id {
+            return;
+        }
+        let held = Scene {
+            outlines: std::mem::take(&mut self.outlines),
+            lines: std::mem::replace(&mut self.scene, Arc::new(Vec::new())),
+            drawing: std::mem::take(&mut self.drawing),
+            drawn: self.drawn.take(),
+        };
+        let next = self.scenes.remove(&id).unwrap_or_default();
+        self.outlines = next.outlines;
+        self.scene = next.lines;
+        self.drawing = next.drawing;
+        self.drawn = next.drawn;
+        let previous = std::mem::replace(&mut self.current_scene, id);
+        self.scenes.insert(previous, held);
+    }
+
     /// The model's lines a view drawn in `style` draws: dark edges suit solid faces (and Hidden
     /// draws every line in black ink, from the same lines, seams left out); ghosted and
     /// wireframe views keep the light wireframe edges.
@@ -564,6 +667,8 @@ impl Curva {
     pub(crate) fn viewports(&mut self, ui: &mut egui::Ui, area: egui::Rect, reach: egui::Rect) {
         self.drop_stale_picks();
         let shown = self.lay_out_panes(ui, area, reach);
+        let active = self.scene_id_of(self.active);
+        self.use_scene(active);
         self.refresh_scene();
         let hovered = shown
             .iter()
@@ -578,25 +683,18 @@ impl Curva {
         let (drag_lines, drag_bodies) =
             wall_edit::drag_preview(&self.doc, self.corner_drag.as_ref());
         previewed.extend(drag_lines);
-        let origin = self.drawing.origin;
-        let edges = self.drawing.mesh_preview.edges(origin);
-        let overlay = mesh_preview::with_edges(ghost_lines(&previewed, origin), edges);
-        let preview_faces = self.ghosted_preview(cursor, drag_bodies);
-        let (faces, shapes) = self.faces_shown(cursor);
-        let frame = PaneFrame {
-            overlay,
-            preview_faces,
-            previewed,
-            faces,
-            shapes,
-            hovered,
-            aimed,
-        };
+        // The previews and the faces they replace are made for each pane's own scene, since each
+        // scene has its own origin: see `pane_frame`.
         for (pane, rect, _) in &shown {
             if self.inside_detail().is_some() && self.shows_sheet(*pane) {
                 self.paint_still_sheet(ui, *pane, *rect);
                 continue;
             }
+            // This pane's own scene: its view and hidden layers, drawn again only if it changed.
+            let id = self.scene_id_of(*pane);
+            self.use_scene(id);
+            self.refresh_scene();
+            let frame = self.pane_frame(cursor, &previewed, drag_bodies.clone(), hovered, aimed);
             let drawing = self.pane_drawing(ui, *pane, *rect, &frame);
             let painter = ui.painter().with_clip_rect(rect.intersect(area));
             painter.add(egui_wgpu_callback(*rect, drawing));
@@ -605,6 +703,15 @@ impl Curva {
                 self.mark_inside(ui, area, *rect);
             }
         }
+        // Picking and snapping read the active pane's scene, so it is held again once every pane
+        // is drawn; scenes no pane shows any more are let go.
+        let active = self.scene_id_of(self.active);
+        self.use_scene(active);
+        let live: Vec<SceneId> = shown
+            .iter()
+            .map(|(pane, _, _)| self.scene_id_of(*pane))
+            .collect();
+        self.scenes.retain(|id, _| live.contains(id));
     }
 
     /// Picked edges and faces stay picked, as Ctrl+Shift picks them for the gumball and the
@@ -635,6 +742,9 @@ impl Curva {
             self.pane_areas[pane] = Some((rect, visible));
             self.frame_sheet(pane, rect, visible);
             let response = ui.allocate_rect(rect, egui::Sense::click_and_drag());
+            if self.shows_sheet(pane) {
+                self.drop_view_on_sheet(ui, pane, rect, pane_size(rect), &response);
+            }
             if self.inside_detail().is_some() && self.shows_sheet(pane) {
                 // Around a detail being worked in, only moving the sheet and leaving the detail.
                 if !self.sheet_double_click(pane, &response, pane_size(rect)) {
@@ -724,6 +834,37 @@ impl Curva {
                 egui::Stroke::new(1.5, theme::current().text),
                 egui::StrokeKind::Middle,
             );
+        }
+    }
+
+    /// The frame one pane is drawn with: the previews, and the faces they replace, made for the
+    /// scene that pane draws, so they sit where that scene's origin puts them.
+    fn pane_frame(
+        &mut self,
+        cursor: Option<Point>,
+        previewed: &[Curve],
+        drag_bodies: Vec<curva_kernel::Body>,
+        hovered: Hovered,
+        aimed: Aimed,
+    ) -> PaneFrame {
+        let origin = self.drawing.origin;
+        let edges = self.drawing.mesh_preview.edges(origin);
+        let overlay = mesh_preview::with_edges(ghost_lines(previewed, origin), edges);
+        // The ghost faces are kept for one origin; another pane's origin makes them again.
+        if self.ghosted_origin != origin {
+            self.ghosted.0.clear();
+            self.ghosted_origin = origin;
+        }
+        let preview_faces = self.ghosted_preview(cursor, drag_bodies);
+        let (faces, shapes) = self.faces_shown(cursor);
+        PaneFrame {
+            overlay,
+            preview_faces,
+            previewed: previewed.to_vec(),
+            faces,
+            shapes,
+            hovered,
+            aimed,
         }
     }
 

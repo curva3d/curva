@@ -26,13 +26,13 @@ listed in a Views panel), `live-plans.md` (live plans and sections).
 | Where the model's viewpoints are | **Project Map**: stories, sections, elevations, details, 3D, as a tree | **Project Browser**, Views: grouped by kind (floor plans, ceiling plans, sections, 3D) | Viewports and Named Views | Views panel, Viewpoints tab (§2.2) |
 | Saved views with their settings | **View Map**: each view is a viewpoint plus layer combination, scale, pen set, model view options, in folders | Each view *is* saved, with visibility, scale, detail level, view template | Named Views (camera only) | Views panel, Views tab: camera or cut **plus** style, layers, scale |
 | Copying a view | Save the current view again with other settings | **Duplicate** (model only), **Duplicate with detailing** (with its annotation), **Duplicate as dependent** (a crop of the same view that follows it) | Copy a Named View | Duplicate, Duplicate with annotation; Dependent later (§5) |
-| Sheets | **Layout Book**: layouts in subsets (folders), each on a **master layout** (title block) | **Sheets** in the browser, numbered and named; a view goes on one sheet only | **Layouts panel**: list with New, Copy, Delete, Print, and drag to reorder | Layouts panel: Rhino's list, Archicad's folders, Revit's numbers |
+| Sheets | **Layout Book**: layouts in subsets (folders), each on a **master layout** (title block) | **Sheets** in the browser, numbered and named; a view can go on several sheets (owner's answer 2, 26 November 2026) | **Layouts panel**: list with New, Copy, Delete, Print, and drag to reorder | Layouts panel: Rhino's list, Archicad's folders, Revit's numbers |
 | Putting a view on a sheet | Drag from the View Map to a layout (a **drawing**, which stays live) | Drag from the browser onto a sheet (a **viewport**) | Draw a Detail and set its camera | Drag from the Views panel (a detail that shows the view) |
 | Printing many | **Publisher Sets**: saved lists of views and layouts with their output | Print, choose sheets, save the selection as a set | Print dialog with layouts ticked; Print from the Layouts panel | Print sets (see `print-panel.md`) |
 
 What we take: Archicad's split between **viewpoints** (where you look from) and **views** (a viewpoint
-with its settings); Revit's one-browser feel, its three Duplicates and its rule that a view sits on
-one sheet only (it keeps sheet references unambiguous); Rhino's simple Layouts panel buttons and
+with its settings); Revit's one-browser feel and its three Duplicates; and, instead of Revit's one-sheet rule, the owner's answer 2:
+a view on several sheets, each marker pointing to one of its placements; Rhino's simple Layouts panel buttons and
 Print button.
 
 ## 2. The Views panel
@@ -64,12 +64,21 @@ Buttons and right-click menu:
 |---|---|
 | New view | From the active viewport as it is now; or New plan, New section, New elevation (each asks for the cut, as `live-plans.md` says) |
 | Duplicate | A new view with the same camera or cut, style, layers and scale; independent from then on |
-| Duplicate with annotation | Also copies the dimensions, texts and tags drawn in that view |
+| Duplicate with annotation | Also copies the dimensions, texts and tags that belong to that view (see the rule below) |
 | Rename, Delete | Delete asks only when the view is placed on a layout, and says which |
 | Lock | A locked view cannot be orbited, panned or zoomed by accident |
 | Place on layout | Puts it on the open layout at its scale; or drag the row onto a layout |
 | Update | For a plan or section waiting for an update (`live-plans.md` §3) |
 | Folder | New folder, move to folder, drag between folders |
+
+### 2.2a Annotation in a view (decided 22 Dec 2026)
+
+A dimension, text or tag drawn in a view belongs to that view and shows only there, as in Revit.
+Annotation drawn straight in the model, outside any view, shows everywhere, as today. So
+**Duplicate with annotation** copies the view's own annotation with it, and plain **Duplicate**
+leaves it out. The rule lives in one place (`annotation_views.rs`: `shows_in_view`,
+`set_annotation_view`, `duplicate_view_with_annotation`). The coordinator decided it; the owner can
+still change it, and then only that file changes.
 
 ### 2.3 Live drawings
 
@@ -90,7 +99,7 @@ layouts. It gains:
   orientation, title block, margins in one choice. `New from template…` lists the model's own and
   Curva's standard ones.
 - **Duplicate** (the layout with its title block and its annotation, but empty details, since a
-  view may sit on one layout only), **Duplicate with views** (also new copies of its views, so the
+  view may sit on several layouts, and its copy is placed by hand), **Duplicate with views** (also new copies of its views, so the
   copy can be changed on its own). **Copy** to another model later, with Paste.
 - **Delete** asks once, and says which views it held (the views stay in the Views panel).
 - **Print** from the panel: the selected layouts go to the print panel, as in Rhino.
@@ -106,8 +115,8 @@ layouts. It gains:
   made for it behind the scenes and listed in the Views panel).
 - **Entering a detail** (double-click) and orbiting or panning it changes its view, as today, unless
   the view or the detail is locked. Every other place showing that view follows.
-- **One view, one layout**, as Revit: placing a view already placed elsewhere offers Duplicate
-  instead. So a sheet's drawing references (Section 3 on A-201) always point at one place.
+- **A view on several layouts** (owner's answer 2, 26 November 2026, which takes precedence over the recommendation in section 6): placing a view on another layout adds a placement; the panel lists every layout the view is on.
+  Each section, elevation or detail marker (Section 3 on A-201) points to one chosen placement, the first by default, changeable in its properties. If that placement is deleted, the marker says it has lost its sheet; it does not jump to another one.
 - **Files from Rhino:** each detail of a `.3dm` layout becomes a view (in a folder named after its
   layout) and a detail showing it, keeping its camera, projection, scale, display and lock (#478).
   Named Views become views in a "Named views" folder.
@@ -130,7 +139,7 @@ layouts. It gains:
 
 1. **Details show views (§4)**, the Archicad and Revit way, instead of each detail keeping its own
    camera as Rhino does. *Recommended*: it is what makes views the live drawings.
-2. **One view on one layout only**, as Revit. *Recommended*; the alternative (Archicad lets a view sit
+2. **One view on one layout only**, as Revit. *Recommended*, but **superseded by the owner's answer 2 below**; the alternative (Archicad lets a view sit
    on several layouts) makes section and detail references ambiguous.
 3. **Two tabs in the Views panel** (Views and Viewpoints) or **one list** with the viewpoints as
    folders. *Recommended*: two tabs, Views first; most work happens in Views.
@@ -159,7 +168,7 @@ layouts. It gains:
 4. **Two panels**, as recommended. Besides the normal way (a detail on the layout, then choose its
    view), **drag a view** from the Views panel onto an open layout, or onto a layout's row in the
    Layouts panel, to place it; dropped on a row, it lands in the layout's first free space at the
-   view's scale.
+   view's scale, or the next smaller one that fits, and the command line says which (`ui-frame.md` §7e).
 
 ## 7. Sources
 

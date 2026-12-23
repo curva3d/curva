@@ -9,6 +9,7 @@ pub(crate) struct Saved {
     state: State,
     views: Vec<SavedView>,
     cplanes: Vec<SavedCPlane>,
+    view_extras: crate::clone_folders::ViewExtras,
     styles: Vec<style::ViewStyle>,
 }
 
@@ -28,6 +29,7 @@ impl Document {
                 saved.state != self.state
                     || saved.views != self.views
                     || saved.cplanes != self.cplanes
+                    || saved.view_extras != self.view_extras
                     || saved.styles != self.styles
             }
             None => !self.state.objects.is_empty() || !self.state.blocks.is_empty(),
@@ -40,6 +42,7 @@ impl Document {
             state: self.state.clone(),
             views: self.views.clone(),
             cplanes: self.cplanes.clone(),
+            view_extras: self.view_extras.clone(),
             styles: self.styles.clone(),
         }));
     }

@@ -26,7 +26,7 @@ impl StillSheet {
 }
 
 /// Half of what a flat or perspective view shows up and down at its target.
-fn half_height(camera: &curva_viewport::Camera) -> f64 {
+pub(crate) fn half_height(camera: &curva_viewport::Camera) -> f64 {
     let mut unit = *camera;
     unit.show_exactly(camera.target, 1.0);
     camera.distance / unit.distance
@@ -95,6 +95,9 @@ impl Curva {
             outlines: std::mem::take(&mut self.outlines),
         }));
         self.sheets.entered = Some(frame);
+        // Annotation drawn inside the detail belongs to the view the detail shows (spec §2.2a).
+        let view = self.doc.state().detail_views.get(&frame).copied();
+        self.doc.set_entered_view(view);
         self.doc.set_space(None);
         self.share_work_plane();
         self.drawn = None;
@@ -105,6 +108,7 @@ impl Curva {
         if let Some(frame) = self.inside_detail() {
             self.keep_detail_view(frame);
         }
+        self.doc.set_entered_view(None);
         if self.sheets.entered.take().is_none() {
             return;
         }
@@ -141,6 +145,24 @@ impl Curva {
         self.sheets.still = Some(still);
     }
 
+    /// The detail's frame under a click on the sheet, for a click that picks nothing on the sheet
+    /// itself: a plain click inside a detail picks its frame, so its grips show, as Rhino picks a
+    /// viewport. `None` when no sheet is open or a command is running.
+    pub(crate) fn detail_under_click(
+        &self,
+        picking: &crate::mouse::Picking,
+        at: egui::Pos2,
+    ) -> Option<u64> {
+        if !self.shows_sheet(PERSPECTIVE) || self.processor.is_running() {
+            return None;
+        }
+        let size = picking.size;
+        let rect =
+            egui::Rect::from_min_size(picking.origin, egui::vec2(size[0] as f32, size[1] as f32));
+        self.detail_at(PERSPECTIVE, rect, size, at)
+            .map(|(frame, _)| frame)
+    }
+
     /// Double-clicks on the sheet, as Rhino takes them: on a detail, it is entered (the newest where
     /// they overlap); elsewhere on the paper or the desk, the detail being worked in is left. They
     /// are left alone while a command runs. Returns whether it was one.
@@ -150,12 +172,31 @@ impl Curva {
         response: &egui::Response,
         size: [f64; 2],
     ) -> bool {
-        if !self.shows_sheet(pane) || !response.double_clicked() || self.processor.is_running() {
+        if !self.shows_sheet(pane) || self.processor.is_running() {
             return false;
         }
+        // Each detail's grips are a widget of their own, so a click that makes them appear would
+        // restart egui's count. Tell a double-click here from the last click on the sheet instead:
+        // within the time and distance egui uses.
         let Some(at) = response.interact_pointer_pos() else {
             return false;
         };
+        if !response.clicked() {
+            return false;
+        }
+        let (now, delay, reach) = {
+            let options = response.ctx.options(|options| options.input_options.clone());
+            let now = response.ctx.input(|input| input.time);
+            (now, options.max_double_click_delay, options.max_click_dist)
+        };
+        let last = self.sheet_last_click.take();
+        self.sheet_last_click = Some((now, at));
+        let double = last.is_some_and(|(then, from)| {
+            now - then <= delay && from.distance(at) <= reach
+        });
+        if !double {
+            return false;
+        }
         match self.detail_at(pane, response.rect, size, at) {
             Some((frame, _)) => self.enter_detail(frame),
             None => self.leave_detail(),

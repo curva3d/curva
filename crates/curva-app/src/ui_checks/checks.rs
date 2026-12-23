@@ -16,38 +16,48 @@ use curva_viewport::{Handle, SnapKind};
 mod architecture;
 mod clipboard;
 mod closing;
+mod detail_double;
+mod detail_lock;
 mod dimensions;
 mod layouts;
 mod levels;
 mod object_grips;
+mod move_line;
 mod panels;
 mod plan_hatch;
 mod previews;
 mod printing;
+mod sheet_move;
 mod slabs;
 mod snapping;
 mod solids;
 mod typing;
 mod wall_insert;
+mod views;
 mod walls;
 mod windows;
 
 use architecture::*;
 use clipboard::*;
 use closing::*;
+use detail_double::*;
+use detail_lock::*;
 use dimensions::*;
 use layouts::*;
 use levels::*;
 use object_grips::*;
+use move_line::*;
 use panels::*;
 use plan_hatch::*;
 use previews::*;
 use printing::*;
+use sheet_move::*;
 use slabs::*;
 use snapping::*;
 use solids::*;
 use typing::*;
 use wall_insert::*;
+use views::*;
 use walls::*;
 use windows::*;
 
@@ -61,6 +71,10 @@ pub(crate) fn steps(options: &Options) -> Result<Vec<Step>, String> {
         "typing" => typing(),
         "typeahead" => typeahead(),
         "typeahead-paused" => typeahead_paused(),
+        "move-line" => move_line(),
+        "sheet-move" => sheet_move(),
+        "detail-double" => detail_double(),
+        "detail-lock" => detail_lock(),
         "options" => options_check(),
         "escape" => escape(),
         "previews" => previews(),
@@ -87,6 +101,7 @@ pub(crate) fn steps(options: &Options) -> Result<Vec<Step>, String> {
         "box-frame-after" => box_frame_after(),
         "wall-keyboard" => wall_keyboard(),
         "box-keyboard" => box_keyboard(),
+        "views" => views(),
         other => {
             return Err(format!(
                 "no check called {other:?}; the checks are layouts, typing, options, escape, previews, snapping, clipboard, architecture, dimensions, panels, print, plan-hatch, plan-print and gumball"

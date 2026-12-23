@@ -100,6 +100,7 @@ fn a_file_saved_before_styles_opens_with_none() {
         state: doc.state().clone(),
         views: Vec::new(),
         cplanes: Vec::new(),
+        view_extras: crate::clone_folders::ViewExtras::default(),
         styles: vec![named("Gone")],
     })
     .unwrap();
@@ -161,6 +162,9 @@ fn saved_views_follow_a_renamed_style() {
     let mut doc = Document::default();
     doc.save_style(named("Diagram")).unwrap();
     let view = |name: &str, style: Option<&str>| crate::SavedView {
+        id: 0,
+        look: None,
+        display: None,
         name: name.to_owned(),
         kind: "Top".to_owned(),
         target: [0.0; 3],
@@ -174,6 +178,8 @@ fn saved_views_follow_a_renamed_style() {
         hidden_layers: None,
         sun: None,
         locked: false,
+        folder: None,
+        scale: None,
     };
     doc.save_view(view("Plan", Some("diagram")));
     doc.save_view(view("Other", Some("Ghosted")));

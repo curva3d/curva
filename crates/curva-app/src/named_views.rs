@@ -10,6 +10,10 @@ impl Curva {
         let mut view = pane.camera.saved(name.clone(), pane.view);
         view.style = Some(pane.style_name());
         self.doc.save_view(view);
+        // The view carries the cut the pane has now (spec §4, the view's own cut).
+        if let Some(id) = self.doc.saved_view(&name).map(|saved| saved.id) {
+            self.doc.save_pane_cut_to_view(id, self.active);
+        }
         let said = self
             .text
             .render(&Message::with("done.namedview.save", vec![name]));
@@ -57,6 +61,38 @@ impl Curva {
             pane.camera = Camera::from_saved(&saved);
             pane.named = Some(saved.name);
             saved.style.inspect(|style| pane.set_style(style));
+            // The pane cuts what the view cuts; its own later edits stay with the pane.
+            self.doc.pane_takes_view_cut(saved.id, self.active);
+        }
+    }
+
+    /// The Update action: the model is drawn again for the view, and the details' copies of the
+    /// model with it, so a plan or section waiting for its update shows the model as it is now.
+    pub(crate) fn update_view(&mut self, name: &str) {
+        if let Some(id) = self.doc.saved_view(name).map(|saved| saved.id) {
+            // Updating from the pane that shows the view gives the view that pane's cut.
+            if self.panes[self.active].named.as_deref() == Some(name) {
+                self.doc.save_pane_cut_to_view(id, self.active);
+            }
+            // The scenes that show this view are drawn again, the active one now.
+            self.scenes.retain(|(key, _), _| key.shown != Some(id));
+            if self.current_scene.0.shown == Some(id) {
+                self.drawn = None;
+            }
+            self.sheets.model.forget();
+        }
+    }
+
+    /// Tells the document which saved view the active viewport shows, for the annotation added
+    /// there. Each pane's drawing follows its own view in `viewports`.
+    pub(crate) fn sync_active_view(&mut self) {
+        let shown = self.panes[self.active]
+            .named
+            .as_ref()
+            .and_then(|name| self.doc.saved_view(name))
+            .map(|saved| saved.id);
+        if self.doc.active_view() != shown {
+            self.doc.set_active_view(shown);
         }
     }
 }

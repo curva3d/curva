@@ -188,6 +188,8 @@ struct Curva {
     /// A right-click without a drag in a viewport, which the command line takes as Enter this
     /// frame, as in Rhino (#697).
     enter_requested: bool,
+    /// The last click on a sheet, by time and place: its double-click is told from these.
+    sheet_last_click: Option<(f64, egui::Pos2)>,
     /// The command line's text field, to tell it from other fields.
     command_field: Option<egui::Id>,
     agent_on: bool,
@@ -240,6 +242,8 @@ struct Curva {
     update: Option<updates::Release>,
     /// The bodies of the last solid preview, and their ghosted triangles.
     ghosted: (Vec<curva_kernel::Body>, Arc<Vec<MeshVertex>>),
+    /// The origin the ghosted triangles were made from, as each pane's scene has its own.
+    ghosted_origin: Point,
     /// The agents' connection and what they asked for.
     agents: Agents,
     /// The AI Assistant panel's chat and connection choices.
@@ -256,8 +260,12 @@ struct Curva {
     settings_ui: SettingsUi,
     /// The top bar's chosen command tab and specialization.
     bar: TopBar,
-    /// What the viewports draw, kept between frames.
+    /// What the viewports draw, kept between frames: the active pane's scene.
     drawing: ViewportCache,
+    /// The scene the fields above hold, by what it was drawn for.
+    current_scene: viewports::SceneId,
+    /// The other panes' scenes, each kept while a pane shows it (see `viewports::Scene`).
+    scenes: std::collections::HashMap<viewports::SceneId, viewports::Scene>,
 }
 
 impl Curva {
@@ -290,6 +298,7 @@ impl Curva {
             gumball_on: true,
             naming_layer: false,
             enter_requested: false,
+            sheet_last_click: None,
             command_field: None,
             // A benchmark must not take over the connection of a window that is in use.
             agent_on: benchmark.is_none(),
@@ -327,6 +336,7 @@ impl Curva {
             notices: Vec::new(),
             update: None,
             ghosted: (Vec::new(), Arc::new(Vec::new())),
+            ghosted_origin: [0.0; 3],
             agents: Agents::default(),
             assistant: AssistantPanel::default(),
             gumball_state: GumballState::default(),
@@ -339,6 +349,11 @@ impl Curva {
             settings_ui: SettingsUi::default(),
             bar: TopBar::default(),
             drawing: ViewportCache::default(),
+            current_scene: (
+                curva_viewport::scene_numbers::SceneKey::new(None, Vec::new(), [0.0; 3]),
+                false,
+            ),
+            scenes: std::collections::HashMap::new(),
         }
     }
 }
@@ -450,8 +465,11 @@ impl eframe::App for Curva {
     }
 
     /// `--ui-checks` feeds its pointer events here, as the window's own input for the frame.
-    fn raw_input_hook(&mut self, _ctx: &egui::Context, raw_input: &mut egui::RawInput) {
+    fn raw_input_hook(&mut self, ctx: &egui::Context, raw_input: &mut egui::RawInput) {
         if let Some(checks) = self.startup.ui_checks.as_mut() {
+            // A check's frames can take seconds in a debug build, far more than egui's 0.3 s
+            // for two clicks to make a double-click, so the checks allow a longer gap.
+            ctx.options_mut(|options| options.input_options.max_double_click_delay = 120.0);
             raw_input.events.extend(checks.due_events());
         }
     }

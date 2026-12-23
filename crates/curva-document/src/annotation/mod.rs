@@ -370,8 +370,9 @@ impl Document {
 
     /// Points annotations at style `style`, leaving their geometry as it is.
     pub fn set_annotation_style_of(&mut self, ids: &[u64], style: u64) {
+        let ids_set = crate::id_set(ids);
         for object in &mut self.state.objects {
-            if !ids.contains(&object.id) {
+            if !ids_set.contains(&object.id) {
                 continue;
             }
             if let crate::Shape::Annotation(a) = &mut std::sync::Arc::make_mut(object).shape {

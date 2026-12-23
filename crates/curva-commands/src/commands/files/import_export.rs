@@ -169,7 +169,7 @@ impl Export {
             }
             let layouts = match doc.space() {
                 Some(sheet) => vec![sheet],
-                None => doc.layouts().iter().map(|l| l.id).collect(),
+                None => doc.sheets().iter().map(|l| l.id).collect(),
             };
             if layouts.is_empty() {
                 return Step::Failed(Message::new("error.export_svg_no_layouts"));

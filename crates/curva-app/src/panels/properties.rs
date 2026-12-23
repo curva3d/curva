@@ -22,6 +22,8 @@ impl Curva {
         let say = |key: &'static str| self.text.render(&Message::new(key));
         ui_kit::section(ui, say("ui.detail"));
         let mut changed = detail.clone();
+        let size_now = self.doc.detail_size(frame);
+        let mut resized: Option<[f64; 2]> = None;
         egui::Grid::new("detail properties").show(ui, |ui| {
             ui.label(say("ui.detail.projection"));
             ui_kit::dropdown(ui, "detail projection", changed.projection.clone(), |ui| {
@@ -83,7 +85,39 @@ impl Curva {
             ui.label(say("ui.detail.locked"));
             ui_kit::tick(ui, &mut changed.locked);
             ui.end_row();
+            // The frame's size on the sheet: typed, or dragged and let go, each one undo step.
+            if let Some([width, height]) = size_now {
+                // While a drag runs, its size is kept here, so the drag adds up from one frame to the next.
+                let key = ui.scope_id().with(("detail size", frame));
+                let mut size = ui
+                    .data(|data| data.get_temp::<[f64; 2]>(key))
+                    .unwrap_or([width, height]);
+                for (index, label) in ["ui.detail.width", "ui.detail.height"]
+                    .into_iter()
+                    .enumerate()
+                {
+                    ui.label(say(label));
+                    let edit = ui.add(
+                        egui::DragValue::new(&mut size[index])
+                            .range(1.0..=f64::MAX)
+                            .speed(1.0)
+                            .suffix(" mm"),
+                    );
+                    if edit.dragged() {
+                        ui.data_mut(|data| data.insert_temp(key, size));
+                    } else if edit.drag_stopped() || edit.changed() {
+                        ui.data_mut(|data| data.remove::<[f64; 2]>(key));
+                        resized = Some(size);
+                    }
+                    ui.end_row();
+                }
+            }
         });
+        if let Some([width, height]) = resized {
+            self.undoable(|doc| {
+                doc.set_detail_size(frame, width, height);
+            });
+        }
         if changed != detail {
             self.undoable(|doc| doc.change_detail(frame, |d| *d = changed));
         }

@@ -15,9 +15,15 @@ pub(crate) struct GumballState {
     pub(crate) moved_to: Option<(crate::gumball_relocate::Holding, Point)>,
     /// The handle last clicked without a drag, and when, to tell a double-click (#685).
     pub(crate) last_click: Option<(Handle, std::time::Instant)>,
+    /// A press on a selected object's own line, not on a handle: a drag from here moves the
+    /// selection freely, as in Rhino; a press that does not move is left to the pick.
+    pub(crate) line_press: Option<(usize, egui::Pos2)>,
 }
 
 /// How soon a second click on the same handle must come to make a double-click.
+/// How far, in pixels, a press may be from an object's line to start a move on it.
+const LINE_DRAG_REACH: f32 = 4.0;
+
 const DOUBLE_CLICK: std::time::Duration = std::time::Duration::from_millis(400);
 
 /// Whether a click on `handle` at `now` is the second of a double-click after `last`.
@@ -280,9 +286,56 @@ impl Curva {
             let offset = position - origin;
             [f64::from(offset.x), f64::from(offset.y)]
         };
+        // A press on a selected object's line: moves the selection once the pointer goes on,
+        // otherwise the press is a pick as before.
+        if let Some((line_pane, from)) = self.gumball_state.line_press {
+            if line_pane != pane {
+                self.gumball_state.line_press = None;
+            } else {
+                let released = events.iter().any(|event| {
+                    matches!(
+                        event,
+                        egui::Event::PointerButton {
+                            button: egui::PointerButton::Primary,
+                            pressed: false,
+                            ..
+                        }
+                    )
+                });
+                let now = ui.input(|input| input.pointer.latest_pos());
+                if released {
+                    self.gumball_state.line_press = None;
+                } else if let Some(now) = now
+                    && now.distance(from) > LINE_DRAG_REACH
+                {
+                    self.gumball_state.line_press = None;
+                    let origin = response.rect.min;
+                    let local =
+                        |at: egui::Pos2| [f64::from(at.x - origin.x), f64::from(at.y - origin.y)];
+                    self.press_gumball_at(ui, pane, Handle::Centre, local(from), size, local(now));
+                    return true;
+                } else {
+                    return false;
+                }
+            }
+        }
         if let Some(mut drag) = self.gumball_state.gumball_drag {
             if drag.pane != pane {
                 return false;
+            }
+            // Escape during a drag cancels it: nothing moves and the selection stays.
+            if events.iter().any(|event| {
+                matches!(
+                    event,
+                    egui::Event::Key {
+                        key: egui::Key::Escape,
+                        pressed: true,
+                        ..
+                    }
+                )
+            }) {
+                self.gumball_state.gumball_drag = None;
+                return true;
             }
             if let Some(now) = ui.input(|input| input.pointer.latest_pos()) {
                 drag.now = local(now);
@@ -327,7 +380,65 @@ impl Curva {
                 return true;
             }
         }
+        // A plain press on a selected object's own line starts a move on the next movement.
+        for event in events {
+            if let egui::Event::PointerButton {
+                pos,
+                button: egui::PointerButton::Primary,
+                pressed: true,
+                modifiers,
+                ..
+            } = event
+                && !picks_parts_instead(*modifiers)
+                && !modifiers.shift
+                && !modifiers.command
+                && response.rect.contains(*pos)
+                && self.processor.current_request().is_none()
+                && self.on_selected_line(pane, *pos, response.rect.min, size)
+            {
+                self.gumball_state.line_press = Some((pane, *pos));
+                return false;
+            }
+        }
         false
+    }
+
+    /// Whether the press at `at` lands on one of the selected objects' own lines (a few pixels).
+    fn on_selected_line(
+        &self,
+        pane: usize,
+        at: egui::Pos2,
+        origin: egui::Pos2,
+        size: [f64; 2],
+    ) -> bool {
+        let local = [f64::from(at.x - origin.x), f64::from(at.y - origin.y)];
+        let selection = self.doc.selection();
+        self.outlines
+            .pick(
+                &self.panes[pane].camera,
+                local,
+                size,
+                LINE_DRAG_REACH as f64,
+            )
+            .is_some_and(|id| selection.contains(&id))
+    }
+
+    /// Starts a gumball drag of `handle` from `from` (where the press was) to `now`, both in the
+    /// viewport's own pixels, as a press on the handle would.
+    fn press_gumball_at(
+        &mut self,
+        ui: &egui::Ui,
+        pane: usize,
+        handle: Handle,
+        from: [f64; 2],
+        size: [f64; 2],
+        now: [f64; 2],
+    ) {
+        self.active = pane;
+        self.press_gumball(ui, pane, handle, (from, size));
+        if let Some(drag) = self.gumball_state.gumball_drag.as_mut() {
+            drag.now = now;
+        }
     }
 
     /// A press on the gumball's `handle` at `at` in a viewport of `size`: starts a drag, or after

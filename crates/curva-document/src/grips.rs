@@ -31,11 +31,12 @@ impl Document {
     /// Shows the control points of these objects, leaving out those that have none.
     /// Returns how many objects now show them.
     pub fn points_on(&mut self, ids: &[u64]) -> usize {
+        let ids_set = crate::id_set(ids);
         let editable: Vec<u64> = self
             .state
             .objects
             .iter()
-            .filter(|o| ids.contains(&o.id) && !points_of(&o.shape).is_empty())
+            .filter(|o| ids_set.contains(&o.id) && !points_of(&o.shape).is_empty())
             .map(|o| o.id)
             .collect();
         self.showing_points.extend(editable.iter().copied());
@@ -104,10 +105,15 @@ impl Document {
             .filter(|o| owners.contains(&o.id))
             .filter_map(|o| o.curve().map(|curve| (o.id, curve)))
             .map(|(id, curve)| {
-                let mut points = curve.control_points()?;
-                for (index, point) in points.iter_mut().enumerate() {
+                let before = curve.control_points()?;
+                let frame = self.detail_of(id).is_some();
+                let mut points = before.clone();
+                for index in 0..points.len() {
                     if grips.contains(&(id, index)) {
-                        *point = change(*point);
+                        points[index] = change(before[index]);
+                        if frame {
+                            rectangle_corner_moved(&mut points, index, &before);
+                        }
                     }
                 }
                 Ok((id, curve.with_control_points(points)?))
@@ -241,6 +247,81 @@ impl Document {
             .find(|o| self.showing_points.contains(&o.id))
             .or_else(|| near.first())
             .and_then(|o| Some((o.id, o.curve()?.clone())))
+    }
+}
+
+/// A detail's frame stays a rectangle: when its corner `index` moves, the two
+/// corners beside it follow along the sides that meet there, so the opposite corner stays put.
+/// Anything other than four points is left as it is.
+fn rectangle_corner_moved(points: &mut [Point], index: usize, before: &[Point]) {
+    if points.len() != 4 || before.len() != 4 || index >= 4 {
+        return;
+    }
+    let moved = points[index];
+    for neighbour in [(index + 3) % 4, (index + 1) % 4] {
+        // The side shared with the corner is vertical when their x is the same, else horizontal.
+        // Both are compared as they were before the drag, so corners moved earlier do not count.
+        if (before[neighbour][0] - before[index][0]).abs() < 1e-9 {
+            points[neighbour][0] = moved[0];
+        } else {
+            points[neighbour][1] = moved[1];
+        }
+    }
+}
+
+#[cfg(test)]
+mod rectangle_tests {
+    use super::rectangle_corner_moved;
+
+    #[test]
+    fn pulling_a_corner_of_a_detail_frame_keeps_it_a_rectangle() {
+        // Corners in order: low-left, low-right, high-right, high-left.
+        let mut points = vec![
+            [0.0, 0.0, 0.0],
+            [10.0, 0.0, 0.0],
+            [10.0, 5.0, 0.0],
+            [0.0, 5.0, 0.0],
+        ];
+        let original = points.clone();
+        points[2] = [12.0, 7.0, 0.0];
+        rectangle_corner_moved(&mut points, 2, &original);
+        assert_eq!(
+            points[1],
+            [12.0, 0.0, 0.0],
+            "the side to the right follows in x"
+        );
+        assert_eq!(points[3], [0.0, 7.0, 0.0], "the side on top follows in y");
+        assert_eq!(points[0], [0.0, 0.0, 0.0], "the opposite corner stays put");
+    }
+
+    #[test]
+    fn picking_both_corners_of_a_side_moves_that_side_alone() {
+        // Corners in order: low-left, low-right, high-right, high-left; the right side moves 3 to
+        // the right. Both picked corners are moved as grips_changed does, one after the other.
+        let before = vec![
+            [0.0, 0.0, 0.0],
+            [10.0, 0.0, 0.0],
+            [10.0, 5.0, 0.0],
+            [0.0, 5.0, 0.0],
+        ];
+        let mut points = before.clone();
+        for index in [1, 2] {
+            points[index] = [before[index][0] + 3.0, before[index][1], 0.0];
+            rectangle_corner_moved(&mut points, index, &before);
+        }
+        assert_eq!(points[0], [0.0, 0.0, 0.0], "the left side stays put");
+        assert_eq!(points[3], [0.0, 5.0, 0.0], "the left side stays put");
+        assert_eq!(points[1], [13.0, 0.0, 0.0]);
+        assert_eq!(points[2], [13.0, 5.0, 0.0]);
+    }
+
+    #[test]
+    fn a_frame_that_is_not_four_points_is_left_as_it_is() {
+        let mut points = vec![[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [1.0, 1.0, 0.0]];
+        let original = points.clone();
+        points[1] = [3.0, 0.0, 0.0];
+        rectangle_corner_moved(&mut points, 1, &original);
+        assert_eq!(points[2], [1.0, 1.0, 0.0]);
     }
 }
 

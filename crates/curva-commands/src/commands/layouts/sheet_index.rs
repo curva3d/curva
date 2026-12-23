@@ -54,7 +54,7 @@ impl Command for SheetIndex {
                 doc.add_annotation(Annotation::Table(index_at(doc, at)));
                 Step::Done(Some(Message::with(
                     "done.sheetindex",
-                    vec![doc.layouts().len().to_string()],
+                    vec![doc.sheets().len().to_string()],
                 )))
             }
             Some(_) => unexpected(),

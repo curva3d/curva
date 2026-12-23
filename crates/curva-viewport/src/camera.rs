@@ -157,6 +157,13 @@ impl Camera {
         self.axes().0
     }
 
+    /// The directions to the right and up on the screen, of length 1.
+    #[must_use]
+    pub fn across(&self) -> [Point; 2] {
+        let (_, right, up) = self.axes();
+        [right, up]
+    }
+
     /// Whether the view is flat, with no perspective.
     #[must_use]
     pub fn is_parallel(&self) -> bool {
@@ -466,6 +473,9 @@ impl Camera {
     #[must_use]
     pub fn saved(&self, name: String, kind: StandardView) -> SavedView {
         SavedView {
+            id: 0,
+            look: None,
+            display: None,
             name,
             kind: kind.key().to_owned(),
             target: self.target,
@@ -479,6 +489,8 @@ impl Camera {
             hidden_layers: None,
             sun: None,
             locked: false,
+            folder: None,
+            scale: None,
         }
     }
 

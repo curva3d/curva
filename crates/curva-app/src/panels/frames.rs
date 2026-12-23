@@ -16,6 +16,8 @@ pub(crate) struct Frames {
     pub(crate) layers_ui: super::layer_tools::LayersUi,
     /// The Layouts panel's own state.
     pub(crate) layouts_ui: super::layouts::LayoutsUi,
+    /// The Views panel's own state: the clone folder controls.
+    pub(crate) views_ui: super::views::ViewsUi,
     /// In focus mode, the one panel brought back out by clicking its strip.
     pub(crate) revealed: Option<layout::PanelId>,
     /// Where each panel was last drawn, for hovering over a hidden one.
@@ -143,6 +145,7 @@ fn closes_without_asking(pieces: &[layout::Piece]) -> bool {
                     | Piece::Notes
                     | Piece::Styles
                     | Piece::Levels
+                    | Piece::Views
             )
         })
 }
@@ -571,6 +574,7 @@ impl Curva {
             Piece::Notes => ui_kit::scroll(ui, Scroll::Down, |ui| self.notes_panel(ui)),
             Piece::Styles => self.style_panel(ui),
             Piece::Levels => ui_kit::scroll(ui, Scroll::Down, |ui| self.levels_panel(ui)),
+            Piece::Views => ui_kit::scroll(ui, Scroll::Both, |ui| self.views_panel(ui)),
             Piece::Status => self.status_piece(ui),
             Piece::Print => ui_kit::scroll(ui, Scroll::Down, |ui| self.print_panel(ui)),
         }

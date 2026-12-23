@@ -8,6 +8,10 @@ use serde::{Deserialize, Serialize};
 /// A viewport's camera, saved under a name.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct SavedView {
+    /// Identifies it for as long as the document lasts, so a detail can refer to it. Files saved
+    /// before ids were kept have none (0) and are given one on opening.
+    #[serde(default)]
+    pub id: u64,
     /// What the user called it.
     pub name: String,
     /// The standard view it was looking from, such as `Top`, which decides its plane.
@@ -45,9 +49,49 @@ pub struct SavedView {
     /// Whether the view is locked: orbiting, panning and zooming leave it as it is (spec §1.1).
     #[serde(default)]
     pub locked: bool,
+    /// The folder it is listed in on the Views panel (spec `layouts-and-views-panels.md` §2.1);
+    /// `None` puts it in the kind's default folder. Files leave out none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub folder: Option<String>,
+    /// For a flat view, paper length per model length, as a detail's scale is (1:50 is 0.02);
+    /// `None` for a perspective view, and for one saved before scales were kept.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scale: Option<f64>,
+    /// The way a detail that showed this view looked, where that is not its standard view's (a
+    /// turned or perspective view). Only set for views made from details (#1387); files leave it out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub look: Option<crate::layouts::DetailLook>,
+    /// The display mode a detail that showed this view drew it in, by name. Only set for views made
+    /// from details; files leave it out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub display: Option<String>,
 }
 
 impl Document {
+    /// A view id no saved view has had this session, so a detail link never comes to point at
+    /// another view.
+    fn new_view_id(&mut self) -> u64 {
+        let highest = self.views.iter().map(|v| v.id).max().unwrap_or(0);
+        self.next_view_id = self.next_view_id.max(highest) + 1;
+        self.next_view_id
+    }
+
+    /// Gives every saved view an id, as files saved before ids were kept have none.
+    pub fn give_missing_view_ids(&mut self) {
+        for index in 0..self.views.len() {
+            if self.views[index].id == 0 {
+                let id = self.new_view_id();
+                self.views[index].id = id;
+            }
+        }
+    }
+
+    /// The saved view with this id.
+    #[must_use]
+    pub fn view_by_id(&self, id: u64) -> Option<&SavedView> {
+        self.views.iter().find(|v| v.id == id)
+    }
+
     /// The saved views, oldest first.
     #[must_use]
     pub fn views(&self) -> &[SavedView] {
@@ -63,7 +107,22 @@ impl Document {
     }
 
     /// Saves a view, replacing one with the same name.
-    pub fn save_view(&mut self, view: SavedView) {
+    pub fn save_view(&mut self, mut view: SavedView) {
+        if view.id == 0 {
+            view.id = self
+                .saved_view(&view.name)
+                .map(|held| held.id)
+                .unwrap_or_else(|| self.new_view_id());
+        }
+        let sets_up = self.clone_folders().iter().any(|c| c.from == view.id);
+        self.keep_view(view);
+        if sets_up {
+            self.follow_levels();
+        }
+    }
+
+    /// Puts a view in place of the one with its name, or adds it.
+    fn keep_view(&mut self, view: SavedView) {
         match self
             .views
             .iter_mut()
@@ -74,8 +133,39 @@ impl Document {
         }
     }
 
+    /// Puts a view in place of the one with its id, whatever either is called.
+    pub(crate) fn put_view(&mut self, view: SavedView) {
+        if let Some(held) = self.views.iter_mut().find(|held| held.id == view.id) {
+            *held = view;
+        }
+    }
+
+    /// Renames the view with an id, as [`Self::rename_view`].
+    pub fn rename_view_by_id(&mut self, id: u64, new: &str) -> bool {
+        let old = self.view_by_id(id).map(|view| view.name.clone());
+        old.is_some_and(|old| self.rename_view(&old, new))
+    }
+
+    /// Forgets the view with an id, as [`Self::delete_view`].
+    pub fn delete_view_by_id(&mut self, id: u64) -> bool {
+        let name = self.view_by_id(id).map(|view| view.name.clone());
+        name.is_some_and(|name| self.delete_view(&name))
+    }
+
     /// Forgets a saved view. Returns false if there was none with that name.
     pub fn delete_view(&mut self, name: &str) -> bool {
+        // Details that show the view keep their picture and lose the link to it.
+        let gone: Vec<u64> = self
+            .views
+            .iter()
+            .filter(|v| v.name.eq_ignore_ascii_case(name))
+            .map(|v| v.id)
+            .collect();
+        for id in gone {
+            // Its own annotation goes with it, in the same undo step (spec §2.2a).
+            self.remove_view_annotation(id);
+            self.state.detail_views.retain(|_, held| *held != id);
+        }
         let before = self.views.len();
         self.views
             .retain(|view| !view.name.eq_ignore_ascii_case(name));
@@ -189,6 +279,9 @@ mod tests {
 
     fn view(name: &str, distance: f64) -> SavedView {
         SavedView {
+            id: 0,
+            look: None,
+            display: None,
             name: name.to_owned(),
             kind: "Perspective".to_owned(),
             target: [1.0, 2.0, 3.0],
@@ -202,6 +295,8 @@ mod tests {
             hidden_layers: None,
             sun: None,
             locked: false,
+            folder: None,
+            scale: None,
         }
     }
 
@@ -296,6 +391,9 @@ mod opened_tests {
 
     fn view(name: &str, kind: &str) -> SavedView {
         SavedView {
+            id: 0,
+            look: None,
+            display: None,
             name: name.to_owned(),
             kind: kind.to_owned(),
             target: [0.0; 3],
@@ -309,6 +407,8 @@ mod opened_tests {
             hidden_layers: None,
             sun: None,
             locked: false,
+            folder: None,
+            scale: None,
         }
     }
 
@@ -332,5 +432,24 @@ mod opened_tests {
                 None
             ]
         );
+    }
+}
+
+impl Document {
+    /// The saved view the active viewport shows, or `None` for the model (spec §2.2a). Not saved,
+    /// and not part of undo.
+    pub fn set_active_view(&mut self, view: Option<u64>) {
+        self.active_view = view;
+    }
+
+    /// The saved view the active viewport shows, if any.
+    #[must_use]
+    pub fn active_view(&self) -> Option<u64> {
+        self.active_view
+    }
+
+    /// The view of the detail being worked in on a sheet, or `None`. Not saved, not undone.
+    pub fn set_entered_view(&mut self, view: Option<u64>) {
+        self.entered_view = view;
     }
 }
