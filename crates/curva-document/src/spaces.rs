@@ -48,14 +48,39 @@ pub fn perimeter(outline: &[Point]) -> f64 {
         .sum()
 }
 
+/// An area in the document's units, as square metres: the conversion the space labels, the tables
+/// and the Properties quantities all share.
+#[must_use]
+pub fn square_metres(area_units: f64, millimetres_per_unit: f64) -> f64 {
+    let metres = millimetres_per_unit / 1000.0;
+    area_units * metres * metres
+}
+
+/// A length in the document's units, as metres.
+#[must_use]
+pub fn metres(length_units: f64, millimetres_per_unit: f64) -> f64 {
+    length_units * (millimetres_per_unit / 1000.0)
+}
+
+/// An area in square metres, to two places, with its unit: `24.00 m2`.
+#[must_use]
+pub fn m2_text(square_metres: f64) -> String {
+    format!("{square_metres:.2} m2")
+}
+
+/// A length in metres, to two places, with its unit: `3.00 m`.
+#[must_use]
+pub fn m_text(metres: f64) -> String {
+    format!("{metres:.2} m")
+}
+
 /// The words of a space's label: its name, its area in square metres and its perimeter in metres.
 #[must_use]
 pub fn words(name: &str, outline: &[Point], millimetres_per_unit: f64) -> String {
-    let metres = millimetres_per_unit / 1000.0;
     format!(
-        "{name}\n{:.2} m2\n{:.2} m",
-        area(outline) * metres * metres,
-        perimeter(outline) * metres,
+        "{name}\n{}\n{}",
+        m2_text(square_metres(area(outline), millimetres_per_unit)),
+        m_text(metres(perimeter(outline), millimetres_per_unit)),
     )
 }
 
@@ -191,7 +216,7 @@ pub fn table_words(doc: &Document, kinds: &str, columns: &[u64]) -> String {
 /// The lines of a table, with its totals lines when `totals` is set.
 fn table_lines(doc: &Document, kinds: &str, columns: &[u64], totals: bool) -> (Vec<String>, usize) {
     let mut total_rows = 0;
-    let metres = doc.state().unit.millimetres() / 1000.0;
+    let millimetres = doc.state().unit.millimetres();
     let spaces: Vec<(String, f64)> = doc
         .state()
         .objects
@@ -207,16 +232,16 @@ fn table_lines(doc: &Document, kinds: &str, columns: &[u64], totals: bool) -> (V
                 .find(|s| s.id == outline_id)
                 .and_then(|s| s.shape.curve())
                 .and_then(|curve| curve.sample().ok())?;
-            Some((name, area(&points) * metres * metres))
+            Some((name, square_metres(area(&points), millimetres)))
         })
         .collect();
     let mut lines: Vec<String> = spaces
         .iter()
-        .map(|(name, size)| format!("{name}\t{size:.2} m2"))
+        .map(|(name, size)| format!("{name}\t{}", m2_text(*size)))
         .collect();
     if totals && !spaces.is_empty() {
         let total: f64 = spaces.iter().map(|(_, size)| size).sum();
-        lines.push(format!("Total area\t{total:.2} m2"));
+        lines.push(format!("Total area\t{}", m2_text(total)));
         total_rows += 1;
     }
     let counted: Vec<(&str, usize)> = kinds
@@ -569,6 +594,16 @@ mod csv_tests {
         };
         let (csv, _) = table_csv("Bath; WC\t1.00 m2\nSay \"hi\"\t2", style);
         assert_eq!(csv, "\"Bath; WC\";1.00 m2\n\"Say \"\"hi\"\"\";2");
+    }
+
+    #[test]
+    fn the_shared_conversions_read_the_same_in_a_metre_and_a_millimetre_model() {
+        // A 4 m by 6 m room: 24 m2 whether the model is in metres (1000 mm a unit) or in
+        // millimetres (1 mm a unit), and a 3 m length is 3 m in both.
+        assert_eq!(m2_text(square_metres(24.0, 1000.0)), "24.00 m2");
+        assert_eq!(m2_text(square_metres(24_000_000.0, 1.0)), "24.00 m2");
+        assert_eq!(m_text(metres(3.0, 1000.0)), "3.00 m");
+        assert_eq!(m_text(metres(3000.0, 1.0)), "3.00 m");
     }
 
     #[test]
