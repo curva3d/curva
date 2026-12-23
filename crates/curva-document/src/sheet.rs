@@ -58,7 +58,7 @@ pub struct Table {
 /// What a [`Table`] lists.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum TableKind {
-    /// Every layout: its number, its name, and its latest revision's mark and date.
+    /// Every layout: its number, its name, its latest revision's mark and date, and its `Title`.
     SheetIndex,
     /// The revisions of the layout with this id.
     Revisions(u64),
@@ -360,6 +360,7 @@ pub fn table_rows(table: &Table, state: &State) -> Vec<Vec<String>> {
                         .last()
                         .map(|r| r.date.clone())
                         .unwrap_or_default(),
+                    layout.user_text.get("Title").cloned().unwrap_or_default(),
                 ]
             })
             .collect(),
@@ -880,6 +881,7 @@ mod tests {
         let paper = paper_size("A3").unwrap();
         let first = doc.add_layout("Plans".to_owned(), paper, true);
         doc.add_layout("Sections".to_owned(), paper, true);
+        doc.set_layout_text(first, "Title", "Ground floor");
         doc.add_revision(
             first,
             Revision {
@@ -892,7 +894,13 @@ mod tests {
         let table = Table {
             at: place(2.5),
             kind: TableKind::SheetIndex,
-            headings: vec!["No.".into(), "Sheet".into(), "Rev".into(), "Date".into()],
+            headings: vec![
+                "No.".into(),
+                "Sheet".into(),
+                "Rev".into(),
+                "Date".into(),
+                "Title".into(),
+            ],
             title: Some("Sheet index".into()),
             width: None,
             unnamed: None,
@@ -904,11 +912,13 @@ mod tests {
                     "1".to_owned(),
                     "Plans".into(),
                     "B".into(),
-                    "2026-12-20".into()
+                    "2026-12-20".into(),
+                    "Ground floor".into()
                 ],
                 vec![
                     "2".to_owned(),
                     "Sections".into(),
+                    String::new(),
                     String::new(),
                     String::new()
                 ],

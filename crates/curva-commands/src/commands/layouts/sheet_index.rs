@@ -1,4 +1,4 @@
-//! `SheetIndex`: a table of every layout's number, name, latest revision and its date (spec `layouts.md` §4),
+//! `SheetIndex`: a table of every layout's number, name, latest revision, its date and title (spec `layouts.md` §4),
 //! Serpentine3D's command, as Rhino has none. It follows the layouts as they are added,
 //! renamed, reordered or given a `Title` (layout user text).
 
@@ -37,6 +37,7 @@ fn index_at(doc: &Document, at: Point) -> Table {
             say("sheet.heading.sheet"),
             say("sheet.heading.mark"),
             say("sheet.heading.date"),
+            say("sheet.heading.title"),
         ],
         title: Some(say("sheet.index_title")),
         unnamed: Some(say("ui.layout.unnamed")),
@@ -101,7 +102,7 @@ mod tests {
             })
             .expect("a table");
         assert_eq!(table.kind, TableKind::SheetIndex);
-        assert_eq!(table.headings.len(), 4);
+        assert_eq!(table.headings.len(), 5);
         assert_eq!(table_rows(&table, doc.state()).len(), 2);
         run(&mut doc, &["Layout", "", "0"]);
         assert_eq!(
