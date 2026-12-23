@@ -230,6 +230,7 @@ impl Evaluator<'_> {
         match name {
             "PageName" | "PageNumber" | "NumPages" | "PageWidth" | "PageHeight" | "PaperName"
             | "LayoutUserText" | "DetailScale" => self.page_field(name, args),
+            "RevisionMark" | "RevisionDate" | "SheetScale" => self.sheet_field(name, args),
             "ModelUnits" | "FileName" | "Date" | "DateModified" | "DocumentText" | "Notes" => {
                 self.document_field(name, args)
             }
@@ -300,6 +301,24 @@ impl Evaluator<'_> {
             }
             _ => None,
         }
+    }
+
+    /// The latest revision's mark or date of the page, and the scale its details share.
+    fn sheet_field(&self, name: &str, args: &[Value]) -> Option<Value> {
+        let (_, layout) = self.page(&[])?;
+        let shown = match name {
+            "RevisionMark" => layout.revisions.last().map_or("", |r| r.mark.as_str()),
+            "RevisionDate" => layout.revisions.last().map_or("", |r| r.date.as_str()),
+            "SheetScale" => {
+                let format = match args.first() {
+                    Some(Value::Text(f)) => f.as_str(),
+                    _ => "",
+                };
+                return Some(Value::Text(sheet_scale(&layout.details, format)));
+            }
+            _ => return None,
+        };
+        Some(Value::Text(shown.to_owned()))
     }
 
     /// Fields of the document: its unit, file name, dates, text and notes.
@@ -581,6 +600,27 @@ pub fn net_date(when: &jiff::Zoned, format: &str) -> String {
     out
 }
 
+/// The scale a sheet's details share, in the format given: "As shown" when they differ, or when
+/// some have no scale; nothing when none has one.
+fn sheet_scale(details: &[layouts::Detail], format: &str) -> String {
+    let scales: Vec<Option<f64>> = details.iter().map(|d| d.scale).collect();
+    let Some(first) = scales.first().copied().flatten() else {
+        return if scales.iter().any(Option::is_some) {
+            "As shown".to_owned()
+        } else {
+            String::new()
+        };
+    };
+    let shared = scales
+        .iter()
+        .all(|s| s.is_some_and(|s| (s - first).abs() <= 1e-9 * first.abs()));
+    if shared {
+        scale_in_format(first, format)
+    } else {
+        "As shown".to_owned()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -678,5 +718,36 @@ mod tests {
         assert_eq!(scale_in_format(1.0 / 120.0, "1=#"), "1\" = 10'");
         assert_eq!(scale_in_format(1.0 / 96.0, "#=1"), "1/8\" = 1'");
         assert_eq!(scale_in_format(1.0 / 96.0, "#=1-0"), "1/8\" = 1'-0\"");
+    }
+
+    #[test]
+    fn a_sheet_shows_its_latest_revision_and_no_scale_without_details() {
+        let mut doc = Document::default();
+        let paper = crate::layouts::paper_size("A3").unwrap();
+        let sheet = doc.add_layout("Plans".to_owned(), paper, true);
+        for (mark, date) in [("A", "2026-01-05"), ("B", "2026-02-01")] {
+            doc.add_revision(
+                sheet,
+                crate::sheet::Revision {
+                    mark: mark.to_owned(),
+                    date: date.to_owned(),
+                    description: "Issued".to_owned(),
+                    by: "LV".to_owned(),
+                },
+            );
+        }
+        let state = doc.state();
+        let show = |text: &str| resolve(text, state, Some(sheet), &context());
+        assert_eq!(
+            show("%<RevisionMark()>%"),
+            "B",
+            "the newest revision is last"
+        );
+        assert_eq!(show("%<RevisionDate()>%"), "2026-02-01");
+        assert_eq!(
+            show("[%<SheetScale(\"1:#\")>%]"),
+            "[]",
+            "no detail, no scale"
+        );
     }
 }

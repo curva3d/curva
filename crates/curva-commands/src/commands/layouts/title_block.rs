@@ -3,8 +3,9 @@
 //! grouped, so it can be moved, edited or exploded as Rhino users do with their own title blocks.
 //! Its values are Rhino text fields, so they fill themselves in: the project and who drew it
 //! from the document's user text (`Project`, `DrawnBy`, `CheckedBy`), the drawing title and
-//! revision from the sheet's (`Title`, `Revision`), the scale of the sheet's main detail, the
-//! date, the file name and the sheet number. A revision table sits on top, filled by `Revision`.
+//! revision from the sheet's (`Title`) and its latest revision's mark and date, the sheet's scale
+//! ("As shown" when its details differ), the project number, the date, the file name, the sheet
+//! number and name. A revision table sits on top, filled from the sheet's revisions.
 //!
 //! Layouts follow ISO 5457 (a 20 mm filing margin on the left, 10 mm elsewhere) and an ISO 7200
 //! title block 180 mm wide; the ANSI one is the same block 6.25 inches wide in a half-inch border
@@ -104,11 +105,12 @@ impl TitleBlock {
         // The block's lower left corner, in the border's lower right corner.
         let corner = [w - margins[2] - WIDE * k, margins[3]];
         let lines = sheet_lines([w, h], margins, corner, k);
+        // The sheet's scale: its details' shared scale, or "As shown" when they differ.
         let scale = main_detail(doc, layout).map_or_else(
             || "-".to_owned(),
-            |frame| {
+            |_| {
                 let format = if ansi { "#=1" } else { "1:#" };
-                format!("%<DetailScale(\"{frame}\",\"{format}\")>%")
+                format!("%<SheetScale(\"{format}\")>%")
             },
         );
         let date = if ansi { "M/d/yyyy" } else { "yyyy-MM-dd" };
@@ -247,6 +249,10 @@ impl Command for TitleBlock {
 
 /// Puts what the block places on the open sheet, grouped.
 fn add_placed(doc: &mut Document, placed: Placed) {
+    // The project number is a document value; an unset one shows as empty, not as ####.
+    if !doc.state().document_text.contains_key("ProjectNumber") {
+        doc.set_document_text("ProjectNumber", "");
+    }
     let mut ids: Vec<u64> = placed.lines.into_iter().map(|c| doc.add(c)).collect();
     for text in placed.texts {
         ids.push(doc.add_annotation(Annotation::Text(text)));
@@ -343,7 +349,7 @@ fn cells(scale: String, date: &str, number: Option<&str>) -> [Cell; 9] {
             low: [0.0, 27.0],
             high: [WIDE, TALL],
             label: "titleblock.project",
-            value: "%<DocumentText(\"Project\")>%".to_owned(),
+            value: "%<DocumentText(\"Project\")>%  %<DocumentText(\"ProjectNumber\")>%".to_owned(),
             height: 3.0,
         },
         Cell {
@@ -394,7 +400,7 @@ fn cells(scale: String, date: &str, number: Option<&str>) -> [Cell; 9] {
             label: "titleblock.sheet",
             // The sheet's own number, read live so that a renumbered sheet is right, else its place in the set.
             value: if number.is_some() {
-                "%<LayoutUserText(\"Number\")>%".to_owned()
+                "%<LayoutUserText(\"Number\")>%  %<PageName()>%".to_owned()
             } else {
                 "%<PageNumber()>% / %<NumPages()>%".to_owned()
             },
@@ -404,7 +410,7 @@ fn cells(scale: String, date: &str, number: Option<&str>) -> [Cell; 9] {
             low: [145.0, 0.0],
             high: [WIDE, 9.0],
             label: "titleblock.revision",
-            value: "%<LayoutUserText(\"Revision\")>%".to_owned(),
+            value: "%<RevisionMark()>%  %<RevisionDate()>%".to_owned(),
             height: 2.5,
         },
     ]
