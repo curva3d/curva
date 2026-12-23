@@ -7,6 +7,9 @@
 use super::{CONTROL_PAD, DIALOG_NARROWEST, DIALOG_WIDEST, ITEM_GAP, ROW, ROW_GAP, colours};
 use eframe::egui;
 
+/// What a window check calls a dialog's buttons, from the left.
+const PLACES: [&str; 3] = ["first", "second", "third"];
+
 /// A button in a dialog's row: its words, and whether it is the main answer.
 pub(crate) struct Choice {
     pub(crate) word: String,
@@ -70,6 +73,9 @@ pub(crate) fn dialog(
                     } else {
                         ui.add(egui::Button::new(label).min_size(button_size()))
                     };
+                    if let Some(name) = PLACES.get(index) {
+                        crate::ui_checks::note_spot(ui.ctx(), ("dialog", name), clicked.rect);
+                    }
                     if clicked.clicked() {
                         answer = Some(index);
                     }
