@@ -38,6 +38,49 @@ pub fn ceiling_selection(
     kept.into_iter().map(|(_, line)| line).collect()
 }
 
+/// The height the ceiling reaches above `cut`: the top of the lowest slab whose underside is at or
+/// above the cut, since the slab is the ceiling and its own edges and openings show. Without a
+/// slab, the next level's height, and without one of those no limit at all.
+#[must_use]
+pub fn ceiling_limit(slabs: &[Span], cut: f64, next_level: Option<f64>) -> f64 {
+    slabs
+        .iter()
+        .filter(|span| span.bottom >= cut)
+        .min_by(|a, b| a.bottom.total_cmp(&b.bottom))
+        .map_or_else(|| next_level.unwrap_or(f64::INFINITY), |span| span.top)
+}
+
+impl crate::Document {
+    /// The lowest and highest heights an object reaches: its built copy's solids for an OPO object,
+    /// since the object itself has no extent, and its own bounds otherwise. `None` when it has none.
+    #[must_use]
+    pub fn object_span(&self, id: u64) -> Option<Span> {
+        let object = self.state().objects.iter().find(|o| o.id == id)?;
+        let boxes: Vec<(curva_kernel::Point, curva_kernel::Point)> = match &object.shape {
+            crate::Shape::Opo(opo) => {
+                let instance = opo.instance()?;
+                self.instance_shapes(&instance)
+                    .iter()
+                    .filter_map(|(shape, _)| shape.bounds())
+                    .collect()
+            }
+            other => other.bounds().into_iter().collect(),
+        };
+        boxes.into_iter().fold(None, |span, (lo, hi)| {
+            Some(match span {
+                None => Span {
+                    bottom: lo[2],
+                    top: hi[2],
+                },
+                Some(s) => Span {
+                    bottom: s.bottom.min(lo[2]),
+                    top: s.top.max(hi[2]),
+                },
+            })
+        })
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -63,6 +106,23 @@ mod tests {
             .map(|&(id, _, bottom, top)| (id, Span { bottom, top }))
             .collect();
         (parts, spans)
+    }
+
+    #[test]
+    fn a_ceiling_is_the_slab_above_the_cut_or_the_next_level() {
+        let slab = [
+            Span {
+                bottom: 3000.0,
+                top: 3300.0,
+            },
+            Span {
+                bottom: 6000.0,
+                top: 6300.0,
+            },
+        ];
+        assert_eq!(ceiling_limit(&slab, 1000.0, Some(4500.0)), 3300.0);
+        assert_eq!(ceiling_limit(&[], 1000.0, Some(4500.0)), 4500.0);
+        assert!(ceiling_limit(&[], 1000.0, None).is_infinite());
     }
 
     #[test]
