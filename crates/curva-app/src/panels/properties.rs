@@ -229,6 +229,7 @@ impl Curva {
                 doc.flip_section_line(id);
             });
         }
+        self.section_arrow_rows(ui, id, line);
         if (depth - line.depth).abs() > 1e-12 {
             self.undoable(|doc| {
                 doc.set_section_line_depth(id, depth);
@@ -237,6 +238,69 @@ impl Curva {
         if reference != line.reference && !reference.trim().is_empty() {
             self.undoable(|doc| {
                 doc.set_section_line_reference(id, &reference);
+            });
+        }
+    }
+
+    /// A selected section line's arrow at each end of its mark: shape, size and offset; each
+    /// change is one undo step.
+    fn section_arrow_rows(
+        &mut self,
+        ui: &mut egui::Ui,
+        id: u64,
+        line: &curva_document::section_line::SectionLine,
+    ) {
+        use curva_document::section_line::ArrowShape;
+        let say = |key: &'static str| self.text.render(&Message::new(key));
+        let current = line.arrow.unwrap_or_default();
+        let shapes = [
+            (ArrowShape::Triangle, say("ui.arrow.triangle").to_string()),
+            (ArrowShape::Arrow, say("ui.arrow.arrow").to_string()),
+            (ArrowShape::Ribbon, say("ui.arrow.ribbon").to_string()),
+            (ArrowShape::Line, say("ui.arrow.line").to_string()),
+            (ArrowShape::Circle, say("ui.arrow.circle").to_string()),
+        ];
+        let (shape_label, size_label, offset_label) = (
+            say("ui.sectionline.arrow").to_string(),
+            say("ui.sectionline.arrow.size").to_string(),
+            say("ui.sectionline.arrow.offset").to_string(),
+        );
+        let shown = shapes
+            .iter()
+            .find(|(shape, _)| *shape == current.shape)
+            .map(|(_, text)| text.clone())
+            .unwrap_or_default();
+        let mut arrow = current;
+        let (mut size, mut offset) = (current.size, current.offset);
+        ui.horizontal(|ui| {
+            ui.label(shape_label);
+            ui_kit::dropdown(ui, ("section arrow shape", id), shown, |ui| {
+                for (shape, text) in &shapes {
+                    ui_kit::pick(ui, &mut arrow.shape, *shape, text.as_str());
+                }
+            });
+        });
+        ui.horizontal(|ui| {
+            ui.label(size_label);
+            ui.add(
+                egui::DragValue::new(&mut size)
+                    .range(0.1..=10.0)
+                    .speed(0.05),
+            );
+        });
+        ui.horizontal(|ui| {
+            ui.label(offset_label);
+            ui.add(
+                egui::DragValue::new(&mut offset)
+                    .range(-10.0..=10.0)
+                    .speed(0.05),
+            );
+        });
+        arrow.size = size;
+        arrow.offset = offset;
+        if arrow != current {
+            self.undoable(|doc| {
+                doc.set_section_arrow(id, arrow);
             });
         }
     }
