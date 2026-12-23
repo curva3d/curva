@@ -2082,3 +2082,6 @@ ui.style.above_below = Above and below
 ui.style.above = Above the cut
 ui.style.above_colour = Above colour
 ui.style.below = Below the cut
+error.leader.points = A leader needs at least two points: its line, then its arrowhead.
+error.dim.points = Pick the two points to dimension, then where the dimension line goes.
+error.sectionline.points = A section line needs two points: where the cut starts and ends.

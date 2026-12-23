@@ -119,6 +119,7 @@ impl Command for LinearDimension {
                 self.ties[1] = doc.pick_tie_at(p);
                 self.ask()
             }
+            Some(Answer::Empty) => Step::Failed(Message::new("error.dim.points")),
             Some(Answer::Point(line)) => {
                 let Some(dimension) = self.dimension(doc, line) else {
                     return unexpected();
@@ -273,5 +274,26 @@ mod tests {
             panic!("not a dimension");
         };
         assert!((d.value() - 120.0).abs() < 1e-9);
+    }
+}
+
+#[cfg(test)]
+mod points_tests {
+    use crate::commands::run;
+    use curva_document::Document;
+
+    #[test]
+    fn a_dimension_ended_before_its_points_says_what_it_needs() {
+        let mut doc = Document::default();
+        let processor = run(&mut doc, &["Dim", "0,0", ""]);
+        assert!(
+            processor
+                .log()
+                .iter()
+                .any(|l| l.contains("Pick the two points to dimension")),
+            "{:?}",
+            processor.log()
+        );
+        assert!(doc.state().objects.is_empty(), "the model stays as it was");
     }
 }

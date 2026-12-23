@@ -81,7 +81,11 @@ impl Recipe for SectionLine {
             }
         }
         if run.len() < 2 {
-            return Ok(Made::default());
+            return if cx.previewing {
+                Ok(Made::default())
+            } else {
+                Err(Message::new("error.sectionline.points"))
+            };
         }
         let count = run.len();
         let line = Curve::polyline(run.clone(), false)
@@ -264,5 +268,26 @@ mod tests {
         let processor = run(&mut doc, &["sectionline", "0,0", ""]);
         assert!(processor.is_running());
         assert!(doc.state().objects.is_empty());
+    }
+}
+
+#[cfg(test)]
+mod points_tests {
+    use crate::commands::run;
+    use curva_document::Document;
+
+    #[test]
+    fn a_section_line_with_one_point_says_it_needs_two() {
+        let mut doc = Document::default();
+        let processor = run(&mut doc, &["sectionline", "0,0", ""]);
+        assert!(
+            processor
+                .log()
+                .iter()
+                .any(|l| l.contains("needs two points")),
+            "{:?}",
+            processor.log()
+        );
+        assert!(doc.state().objects.is_empty(), "the model stays as it was");
     }
 }
