@@ -6,11 +6,14 @@
 use crate::Message;
 use crate::commands::annotate::text::usual_height;
 use crate::commands::arguments::{objects, point};
-use crate::recipe::{Context, Edit, Made, Recipe, StepDef};
+use crate::recipe::{Context, Edit, Made, OptionDef, Recipe, StepDef};
 use curva_architecture::{doors, walls, windows};
 use curva_document::Shape;
 use curva_document::annotation::{Annotation, Text, TextAlign};
-use curva_document::spaces::{COLUMNS_KEY, KINDS_KEY, TABLE_KEY, table_words};
+use curva_document::spaces::{COLUMNS_KEY, KINDS_KEY, TABLE_KEY, TOTALS_KEY, table_words_with};
+
+/// The option that puts a totals line at the foot of the table, on by default.
+const TOTALS: &str = "Totals";
 
 /// The openings and walls a table counts, each as its label and its OPO type.
 const COUNTED: [(&str, &str); 3] = [
@@ -25,12 +28,12 @@ pub struct Table;
 
 impl Recipe for Table {
     const NAME: &'static str = "table";
-    const OPTIONS: &'static [crate::recipe::OptionDef] = &[];
+    const OPTIONS: &'static [OptionDef] = &[OptionDef::toggle(TOTALS, true)];
 
     fn steps(&self, _cx: &Context<'_>) -> Vec<StepDef> {
         vec![
             StepDef::objects("prompt.table.columns").optional(),
-            StepDef::point("prompt.table.place"),
+            StepDef::point("prompt.table.place").offering(&[TOTALS]),
         ]
     }
 
@@ -52,10 +55,11 @@ impl Recipe for Table {
             .map(u64::to_string)
             .collect::<Vec<_>>()
             .join(",");
+        let totals = cx.toggle(TOTALS);
         let [x, y] = cx.plane();
         let mut made = Made::default();
         made.add.push(Shape::Annotation(Annotation::Text(Text {
-            content: table_words(cx.doc, &kinds, &columns),
+            content: table_words_with(cx.doc, &kinds, &columns, totals),
             origin: at,
             x,
             y,
@@ -70,6 +74,7 @@ impl Recipe for Table {
                 (TABLE_KEY.to_owned(), "1".to_owned()),
                 (KINDS_KEY.to_owned(), kinds),
                 (COLUMNS_KEY.to_owned(), picked),
+                (TOTALS_KEY.to_owned(), if totals { "1" } else { "0" }.to_owned()),
             ],
         )]));
         Ok(made)

@@ -20,6 +20,8 @@ pub const TABLE_KEY: &str = ".curva.va.table";
 /// The user text key a table keeps the kinds of opening or member it counts under: `Label=type`
 /// pairs, `;` apart.
 pub const KINDS_KEY: &str = ".curva.va.table.kinds";
+/// Whether a table has its totals lines: `0` for off. A table without the key has them.
+pub const TOTALS_KEY: &str = ".curva.va.table.totals";
 /// The user text key a table keeps the ids of the columns picked for it under, `,` apart.
 pub const COLUMNS_KEY: &str = ".curva.va.table.columns";
 
@@ -127,7 +129,8 @@ impl Document {
             };
             let kinds = object.user_text.get(KINDS_KEY).cloned().unwrap_or_default();
             let columns = ids(object.user_text.get(COLUMNS_KEY).map_or("", String::as_str));
-            let words = table_words(self, &kinds, &columns);
+            let totals = object.user_text.get(TOTALS_KEY).is_none_or(|v| v != "0");
+            let words = table_words_with(self, &kinds, &columns, totals);
             if text.content == words {
                 continue;
             }
@@ -144,6 +147,11 @@ impl Document {
 /// columns in `columns` still in the model; then a total of those counts.
 #[must_use]
 pub fn table_words(doc: &Document, kinds: &str, columns: &[u64]) -> String {
+    table_words_with(doc, kinds, columns, true)
+}
+
+/// The lines of a table, with its totals lines when `totals` is set.
+pub fn table_words_with(doc: &Document, kinds: &str, columns: &[u64], totals: bool) -> String {
     let metres = doc.state().unit.millimetres() / 1000.0;
     let spaces: Vec<(String, f64)> = doc
         .state()
@@ -167,7 +175,7 @@ pub fn table_words(doc: &Document, kinds: &str, columns: &[u64]) -> String {
         .iter()
         .map(|(name, size)| format!("{name}\t{size:.2} m2"))
         .collect();
-    if !spaces.is_empty() {
+    if totals && !spaces.is_empty() {
         let total: f64 = spaces.iter().map(|(_, size)| size).sum();
         lines.push(format!("Total area\t{total:.2} m2"));
     }
@@ -186,7 +194,7 @@ pub fn table_words(doc: &Document, kinds: &str, columns: &[u64]) -> String {
     if !columns.is_empty() {
         lines.push(format!("Columns\t{picked}"));
     }
-    if !counted.is_empty() || !columns.is_empty() {
+    if totals && (!counted.is_empty() || !columns.is_empty()) {
         let total: usize = counted.iter().map(|(_, count)| count).sum::<usize>() + picked;
         lines.push(format!("Total\t{total}"));
     }
@@ -308,5 +316,15 @@ mod tests {
         doc.refresh_history();
         let content = words_of(&doc, table);
         assert!(content.contains("12.00 m2"), "{content}");
+    }
+
+    #[test]
+    fn a_table_without_totals_has_no_total_lines() {
+        let doc = Document::default();
+        let with = table_words_with(&doc, "Walls=IfcWall", &[], true);
+        let without = table_words_with(&doc, "Walls=IfcWall", &[], false);
+        assert!(with.contains("Total\t0"), "{with}");
+        assert!(!without.contains("Total"), "{without}");
+        assert!(without.contains("Walls\t0"), "{without}");
     }
 }
