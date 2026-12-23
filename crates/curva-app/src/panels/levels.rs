@@ -271,7 +271,7 @@ impl Curva {
         change: &mut Option<Change>,
     ) {
         let id = row.id;
-        ui.horizontal(|ui| {
+        let response = ui.horizontal(|ui| {
             if row.depth > 0 {
                 ui.add_space(24.0);
             }
@@ -375,6 +375,30 @@ impl Curva {
                 button.on_disabled_hover_text(self.text.render(&why));
             } else if button.clicked() {
                 *change = Some(Change::Delete(id));
+            }
+        });
+        response.response.context_menu(|ui| {
+            if ui
+                .button(self.text.render(&Message::new("ui.levels.isolate")))
+                .clicked()
+            {
+                *change = Some(Change::Isolate(id));
+                ui.close_menu();
+            }
+            if ui
+                .button(self.text.render(&Message::new("ui.levels.duplicate")))
+                .clicked()
+            {
+                *change = Some(Change::DuplicateLevel(id));
+                ui.close_menu();
+            }
+            let delete = ui.add_enabled(
+                row.walls == 0,
+                egui::Button::new(self.text.render(&Message::new("ui.levels.delete"))),
+            );
+            if delete.clicked() {
+                *change = Some(Change::Delete(id));
+                ui.close_menu();
             }
         });
     }
