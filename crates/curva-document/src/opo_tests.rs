@@ -299,3 +299,65 @@ fn a_type_the_builder_brings_fills_in_one_the_document_lacks_and_leaves_its_own(
     assert_eq!(&*doc.opo_type(DOOR).unwrap().bytes, b"door type");
     assert_eq!(doc.opo_types().len(), 2);
 }
+
+/// The first point of each shape of a wall's built copy, placed where the wall is.
+fn placed_wall(doc: &Document, wall: u64) -> Vec<Point> {
+    let instance = doc.opo_object(wall).unwrap().instance().unwrap();
+    doc.instance_shapes(&instance)
+        .iter()
+        .map(|(shape, _)| shape.curve().unwrap().sample().unwrap()[0])
+        .collect()
+}
+
+/// Saves a document to a file and opens it again.
+fn reopened(doc: &mut Document, name: &str) -> Document {
+    let folder = std::env::temp_dir().join(format!("curva-opo-{name}-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).unwrap();
+    let path = folder.join("model.curva");
+    doc.save(&path).unwrap();
+    let opened = Document::open(&path);
+    std::fs::remove_dir_all(&folder).ok();
+    opened.unwrap()
+}
+
+#[test]
+fn a_moved_wall_is_in_the_same_place_after_reopening() {
+    let (mut doc, wall, door) = wall_with_door();
+    doc.translate(&[wall], [1000.0, 500.0, 0.0]);
+    doc.refresh_history();
+    let opened = reopened(&mut doc, "moved");
+    assert_eq!(
+        opened.opo_object(wall).unwrap().placement,
+        doc.opo_object(wall).unwrap().placement,
+        "the wall's placement"
+    );
+    assert_eq!(door_at(&opened, door), door_at(&doc, door), "the door");
+    assert_eq!(
+        openings(&opened, wall),
+        openings(&doc, wall),
+        "the openings"
+    );
+    assert_eq!(
+        placed_wall(&opened, wall),
+        placed_wall(&doc, wall),
+        "the solid"
+    );
+}
+
+#[test]
+fn a_copied_moved_wall_and_its_door_are_in_the_same_place_after_reopening() {
+    let (mut doc, wall, door) = wall_with_door();
+    doc.translate(&[wall], [1000.0, 500.0, 0.0]);
+    doc.refresh_history();
+    let copies = doc.copy(&[wall, door], [0.0, 3000.0, 0.0]);
+    doc.refresh_history();
+    let opened = reopened(&mut doc, "copied");
+    for id in [wall, copies[0]] {
+        assert_eq!(placed_wall(&opened, id), placed_wall(&doc, id), "wall {id}");
+    }
+    assert_eq!(
+        door_at(&opened, copies[1]),
+        door_at(&doc, copies[1]),
+        "the copied door"
+    );
+}
