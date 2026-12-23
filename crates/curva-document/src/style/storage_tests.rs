@@ -174,6 +174,8 @@ fn saved_views_follow_a_renamed_style() {
         hidden_layers: None,
         sun: None,
         locked: false,
+        folder: None,
+        scale: None,
     };
     doc.save_view(view("Plan", Some("diagram")));
     doc.save_view(view("Other", Some("Ghosted")));
