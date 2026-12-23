@@ -64,9 +64,31 @@ impl Mesh {
     /// # Errors
     /// When the kernel cannot make a face's surface or sew them.
     pub fn to_nurbs_with(&self, options: MeshToNurbOptions) -> Result<Body, KernelError> {
+        match self.to_nurbs_checked(options, &mut |_, _| true)? {
+            Some(body) => Ok(body),
+            None => Err(KernelError("the conversion was stopped".to_owned())),
+        }
+    }
+
+    /// As [`Mesh::to_nurbs_with`], but `check(done, total)` is called after each face is made, so
+    /// a long conversion can show its progress and be stopped: when `check` returns `false` the
+    /// conversion stops at once and gives `None`, and nothing is made. The model is not touched
+    /// either way, since the result is only a body until the caller keeps it.
+    ///
+    /// # Errors
+    /// When the kernel cannot make a face's surface or sew them.
+    pub fn to_nurbs_checked(
+        &self,
+        options: MeshToNurbOptions,
+        check: &mut dyn FnMut(usize, usize) -> bool,
+    ) -> Result<Option<Body>, KernelError> {
         let at = |v: u32| self.vertices()[v as usize];
+        let total = self.face_count();
         let mut parts = Vec::new();
-        for face in self.faces() {
+        for (done, face) in self.faces().enumerate() {
+            if !check(done, total) {
+                return Ok(None);
+            }
             let points: Vec<Point> = face.iter().map(|&v| at(v)).collect();
             if points.len() > 4 && !options.ngons {
                 // Its triangles, split as TriangulateMesh splits faces.
@@ -87,7 +109,10 @@ impl Mesh {
                 parts.push(face_body(&points, options.trim_triangles)?);
             }
         }
-        Body::assembled(&parts)
+        if !check(total, total) {
+            return Ok(None);
+        }
+        Body::assembled(&parts).map(Some)
     }
 
     /// The mesh as a polysurface of one surface per face, as Rhino's MeshToNURB, sewn where faces
@@ -122,6 +147,45 @@ mod tests {
         assert_eq!(body.face_count().unwrap(), 6);
         assert!(body.is_solid());
         assert!(close(body.volume().unwrap(), 1.0));
+    }
+
+    #[test]
+    fn a_checked_conversion_reports_each_face_and_gives_the_same_solid() {
+        let mut seen = Vec::new();
+        let body = cube()
+            .to_nurbs_checked(MeshToNurbOptions::default(), &mut |done, total| {
+                seen.push((done, total));
+                true
+            })
+            .unwrap()
+            .expect("not stopped");
+        assert!(body.is_solid());
+        assert!(close(body.volume().unwrap(), 1.0));
+        // One call before each face, and one at the end when every face is made.
+        assert_eq!(seen.len(), 7);
+        assert_eq!(seen.first(), Some(&(0, 6)));
+        assert_eq!(seen.last(), Some(&(6, 6)));
+    }
+
+    #[test]
+    fn a_stopped_conversion_gives_nothing_and_stops_at_once() {
+        // On a large mesh, stopping at the first face must not make the rest: it returns at once.
+        let mesh = Mesh::mesh_box(&crate::Frame::world(), [10.0; 3], [30, 30, 30]);
+        let started = std::time::Instant::now();
+        let mut calls = 0;
+        let body = mesh
+            .to_nurbs_checked(MeshToNurbOptions::default(), &mut |_, _| {
+                calls += 1;
+                calls < 4
+            })
+            .unwrap();
+        assert!(body.is_none(), "a stopped conversion gives no body");
+        assert_eq!(calls, 4);
+        assert!(
+            started.elapsed().as_secs() < 2,
+            "took {:?}",
+            started.elapsed()
+        );
     }
 
     #[test]
