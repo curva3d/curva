@@ -228,7 +228,16 @@ fn region_marks(
     let state = doc.state();
     let cuts = pass.cuts;
     let (cut, others) = cut_model(state, scope, cuts);
-    let unhatched = fill_marks(state, scope, cuts, placing, colour_mode, cut_style, marks);
+    let unhatched = fill_marks(
+        state,
+        scope,
+        cuts,
+        pass.camera,
+        placing,
+        colour_mode,
+        cut_style,
+        marks,
+    );
     let drawn = (scope.display != "Wireframe")
         .then(|| hidden(pass.camera, &cut))
         .flatten()
@@ -476,12 +485,46 @@ fn edge_marks(
     }
 }
 
+/// The points of a closed outline (`closed`) or of a line, cut at the near plane of a perspective
+/// camera: a point behind the camera has no place on paper, and cutting the outline there keeps the fill
+/// of the part in front of it instead of dropping the whole face (#1186). A parallel camera sees every
+/// point, so the points are returned as they are.
+fn in_front(points: &[Point], closed: bool, camera: &Camera) -> Vec<Point> {
+    if camera.is_parallel() || points.len() < 2 {
+        return points.to_vec();
+    }
+    let (eye, forward) = (camera.eye(), camera.forward());
+    // Depth as `Projector::project` reads it (camera.rs), kept clear of its 1e-9 behind limit.
+    let depth =
+        |p: &Point| -> f64 { (0..3).map(|i| (p[i] - eye[i]) * forward[i]).sum::<f64>() - 1e-6 };
+    let edges = if closed {
+        points.len()
+    } else {
+        points.len() - 1
+    };
+    let mut out = Vec::with_capacity(points.len() + 1);
+    for i in 0..edges {
+        let (a, b) = (points[i], points[(i + 1) % points.len()]);
+        let (da, db) = (depth(&a), depth(&b));
+        if da > 0.0 {
+            out.push(a);
+        }
+        if (da > 0.0) != (db > 0.0) {
+            let t = da / (da - db);
+            out.push(std::array::from_fn(|k| a[k] + (b[k] - a[k]) * t));
+        }
+    }
+    out
+}
+
 /// The section fills and hatch lines of the planes that cut the detail, for the objects it shows,
-/// and on a plan the plan's own marks.
+/// and on a plan the plan's own marks. Seen through `camera`, cut at its near plane (`in_front`).
+#[allow(clippy::too_many_arguments)] // The camera is the one argument over the usual seven.
 fn fill_marks(
     state: &State,
     scope: &Scope<'_>,
     cuts: &[PlaneCut],
+    camera: &Camera,
     placing: &Placing<'_>,
     colour_mode: PrintColour,
     cut_style: Option<CutStyle>,
@@ -494,6 +537,7 @@ fn fill_marks(
             .loops
             .iter()
             .filter_map(|outline| outline.sample().ok())
+            .map(|points| in_front(&points, true, camera))
             .filter_map(|points| placing.outline(&points))
             .collect();
         if !contours.is_empty() {
@@ -512,7 +556,8 @@ fn fill_marks(
             dashes: Vec::new(),
         };
         for &(a, b) in &section.hatch {
-            push_lines(placing.line(&[a, b]), section.object, &hatch, marks);
+            let line = in_front(&[a, b], false, camera);
+            push_lines(placing.line(&line), section.object, &hatch, marks);
         }
     }
     if plan::is_plan(cuts) {
@@ -897,6 +942,62 @@ mod tests {
                     "{end:?} is no corner"
                 );
             }
+        }
+    }
+
+    /// A perspective cut fill keeps the part in front of the camera: a block reaching behind the camera
+    /// still fills its cut face, and its contours stay inside the detail's frame (#1186).
+    #[test]
+    fn a_perspective_cut_fill_keeps_the_part_in_front_of_the_camera() {
+        let mut doc = Document::default();
+        let block =
+            doc.add_body(Body::cuboid([0.0, -16000.0, 0.0], [6000.0, 17000.0, 8000.0]).unwrap());
+        let (sheet, frame) = sheet_with_detail(&mut doc, "Perspective", None, "Shaded");
+        let plane = doc.add(
+            Curve::polyline(
+                vec![
+                    [500.0, -20000.0, -100.0],
+                    [500.0, 5000.0, -100.0],
+                    [500.0, 5000.0, 9000.0],
+                    [500.0, -20000.0, 9000.0],
+                ],
+                true,
+            )
+            .unwrap(),
+        );
+        doc.add_clipping_plane(ClippingPlane {
+            frame: plane,
+            flipped: false,
+            views: vec![ClipView::Detail(frame)],
+            section: SectionFill::Solid([1.0, 0.0, 0.0]),
+            hatch: None,
+        });
+        if doc.plane_cut_of(plane).is_some_and(|cut| cut.keep[0] < 0.0) {
+            doc.change_clipping_plane(plane, |clip| clip.flipped = true);
+        }
+        let marks = printed(&doc, sheet);
+        let contours: Vec<&Vec<Vec<[f64; 2]>>> = marks
+            .iter()
+            .filter_map(|mark| match mark {
+                Mark::Fill {
+                    contours,
+                    source: Some(s),
+                    ..
+                } if *s == block => Some(contours),
+                _ => None,
+            })
+            .collect();
+        assert!(!contours.is_empty(), "the cut fill was dropped");
+        assert!(
+            contours[0].iter().any(|points| points.len() >= 3),
+            "no filled contour: {:?}",
+            contours[0]
+        );
+        for point in contours[0].iter().flatten() {
+            assert!(
+                (50.0..=150.0).contains(&point[0]) && (50.0..=150.0).contains(&point[1]),
+                "{point:?} is outside the detail's frame"
+            );
         }
     }
 }
