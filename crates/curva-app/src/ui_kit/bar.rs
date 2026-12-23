@@ -41,7 +41,7 @@ pub(crate) fn bar_button(
     rect: egui::Rect,
     id: &str,
     face: BarFace<'_>,
-    hint: &str,
+    about: super::Description,
 ) -> egui::Response {
     let response = ui.interact(rect, ui.scope_id().with(id), egui::Sense::click());
     let ground = if response.hovered() {
@@ -82,12 +82,12 @@ pub(crate) fn bar_button(
         let at = rect.right_top() + egui::vec2(-UNSAVED_DOT, UNSAVED_DOT);
         painter.circle_filled(at, UNSAVED_DOT, colours::live());
     }
-    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, hint));
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &about.name));
     if egui::Popup::is_any_open(ui.ctx()) {
         // What it does is said while choosing, not over the menu it opened.
         return response;
     }
-    response.on_hover_text(hint)
+    super::described(response, || about)
 }
 
 /// The menu a button in the row opens, just under the row.
@@ -111,7 +111,7 @@ pub(crate) fn quiet_buttons(ui: &mut egui::Ui) {
 pub(crate) fn bar_tabs(
     ui: &egui::Ui,
     places: &[egui::Rect],
-    names: &[String],
+    names: &[super::Description],
     chosen: usize,
 ) -> Option<usize> {
     let id = ui.scope_id().with("bar tabs");
@@ -123,7 +123,8 @@ pub(crate) fn bar_tabs(
             .rect_filled(shape, CHIP_RADIUS, colours::chosen_fill());
     }
     let mut clicked = None;
-    for (index, (place, name)) in places.iter().zip(names).enumerate() {
+    for (index, (place, about)) in places.iter().zip(names).enumerate() {
+        let name = &about.name;
         let hit = ui.interact(*place, id.with(index), egui::Sense::click());
         if index != chosen && hit.hovered() {
             super::hover_wash_round(ui.painter(), *place);
@@ -137,6 +138,7 @@ pub(crate) fn bar_tabs(
         );
         let lit = index == chosen;
         hit.widget_info(|| egui::WidgetInfo::selected(egui::Role::Tab, true, lit, name));
+        let hit = super::described(hit, || about.clone());
         if hit.clicked() {
             clicked = Some(index);
         }
@@ -251,14 +253,15 @@ pub(crate) fn search_popup<R>(
 /// with `follow`, scrolled to. Returns the one clicked.
 pub(crate) fn found_list(
     ui: &mut egui::Ui,
-    rows: &[(&'static str, String)],
+    rows: &[super::Description],
     highlight: usize,
     follow: bool,
-) -> Option<&'static str> {
+) -> Option<usize> {
     let mut clicked = None;
     let row = ROW + ui.spacing().item_spacing.y;
     super::scroll_list(ui, row * MOST_SUGGESTIONS, |ui| {
-        for (index, (name, keys)) in rows.iter().enumerate() {
+        for (index, about) in rows.iter().enumerate() {
+            let (name, keys) = (&about.name, &about.keys);
             let size = egui::vec2(ui.available_width(), ROW);
             let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click());
             if index == highlight {
@@ -270,7 +273,7 @@ pub(crate) fn found_list(
             ui.painter().text(
                 inside.left_center(),
                 egui::Align2::LEFT_CENTER,
-                *name,
+                name,
                 egui::TextStyle::Button.resolve(ui.style()),
                 colours::text(),
             );
@@ -283,13 +286,14 @@ pub(crate) fn found_list(
             );
             let lit = index == highlight;
             response.widget_info(|| {
-                egui::WidgetInfo::selected(egui::Role::ListBoxOption, true, lit, *name)
+                egui::WidgetInfo::selected(egui::Role::ListBoxOption, true, lit, name)
             });
             if follow && lit {
                 response.scroll_to_me(None);
             }
+            let response = super::described_beside(response, || about.clone());
             if response.clicked() {
-                clicked = Some(*name);
+                clicked = Some(index);
             }
         }
     });
