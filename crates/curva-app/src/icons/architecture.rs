@@ -121,7 +121,7 @@ fn column(pen: &Pen<'_>) {
         &[(5.0, 18.0), (17.0, 18.0), (17.0, 20.0), (5.0, 20.0)],
         true,
     );
-    pen.line_in((11.0, 4.0), (11.0, 18.0), pen.accent());
+    pen.line_in((11.0, 4.0), (11.0, 18.0), pen.stroke());
 }
 
 /// A beam's I-section seen end on: top and bottom flanges joined by the web.
