@@ -488,6 +488,7 @@ impl Document {
             .objects
             .retain(|object| !ids.contains(&object.id));
         self.selection.retain(|id| !ids.contains(id));
+        self.follow_covers();
     }
 
     /// Moves objects by a vector.
@@ -516,34 +517,32 @@ impl Document {
 
     /// Adds turned, mirrored or resized copies of objects and returns the new ids.
     pub fn copy_transformed(&mut self, ids: &[u64], change: &Similarity) -> Vec<u64> {
-        let ids = id_set(ids);
-        let copies: Vec<(Shape, u64)> = self
-            .state
-            .objects
-            .iter()
-            .filter(|object| ids.contains(&object.id))
-            .map(|object| (object.shape.mapped(change), object.layer))
-            .collect();
-        copies
-            .into_iter()
-            .map(|(shape, layer)| self.add_shape_on(shape, Some(layer)))
-            .collect()
+        self.copy_shapes(ids, |shape| shape.mapped(change))
     }
 
     /// Adds moved copies of objects and returns the new ids.
     pub fn copy(&mut self, ids: &[u64], by: Point) -> Vec<u64> {
+        self.copy_shapes(ids, |shape| shape.translated(by))
+    }
+
+    /// Adds copies of the objects `ids`, each shape taken through `change`, and returns the new
+    /// ids. A copied column keeps its cover only when the cover was copied too.
+    fn copy_shapes(&mut self, ids: &[u64], change: impl Fn(&Shape) -> Shape) -> Vec<u64> {
         let ids = id_set(ids);
-        let copies: Vec<(Shape, u64)> = self
+        let copies: Vec<(u64, Shape, u64)> = self
             .state
             .objects
             .iter()
             .filter(|object| ids.contains(&object.id))
-            .map(|object| (object.shape.translated(by), object.layer))
+            .map(|object| (object.id, change(&object.shape), object.layer))
             .collect();
-        copies
+        let from: Vec<u64> = copies.iter().map(|copy| copy.0).collect();
+        let to: Vec<u64> = copies
             .into_iter()
-            .map(|(shape, layer)| self.add_shape_on(shape, Some(layer)))
-            .collect()
+            .map(|(_, shape, layer)| self.add_shape_on(shape, Some(layer)))
+            .collect();
+        self.keep_covers(&from, &to);
+        to
     }
 
     /// The selected ids, in order.
