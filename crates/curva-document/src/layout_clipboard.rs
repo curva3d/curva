@@ -6,10 +6,12 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
+use crate::annotation::AnnotationStyle;
 use crate::detail_titles::DetailTitle;
 use crate::layers::Layer;
+use crate::style::ViewStyle;
 use crate::views::SavedView;
-use crate::{Document, layouts::Layout, object::Object};
+use crate::{Document, Shape, layouts::Layout, object::Object};
 
 /// A sheet on the clipboard: the sheet, its objects and their layers, and for each detail frame
 /// the view it shows and its title, all as they were copied.
@@ -21,6 +23,10 @@ pub struct LayoutClip {
     /// The view each detail's frame shows, copied whole so another model can take it.
     shown: BTreeMap<u64, SavedView>,
     titles: BTreeMap<u64, DetailTitle>,
+    /// The model styles the shown views draw with, by name, and the annotation styles the
+    /// objects use, as they were copied.
+    view_styles: Vec<ViewStyle>,
+    annotation_styles: Vec<AnnotationStyle>,
 }
 
 impl LayoutClip {
@@ -66,12 +72,33 @@ impl Document {
                 titles.insert(frame, title.clone());
             }
         }
+        let mut view_styles: Vec<ViewStyle> = Vec::new();
+        for view in shown.values() {
+            let Some(name) = view.style.as_deref() else {
+                continue;
+            };
+            let held = view_styles.iter().any(|s| s.name == name);
+            if let (false, Some(style)) = (held, self.style_named(name)) {
+                view_styles.push(style.into_owned());
+            }
+        }
+        let mut annotation_styles: Vec<AnnotationStyle> = Vec::new();
+        for object in &objects {
+            if let Shape::Annotation(a) = &object.shape {
+                let id = a.style();
+                if !annotation_styles.iter().any(|s| s.id == id) {
+                    annotation_styles.push(self.annotation_style(id));
+                }
+            }
+        }
         Some(LayoutClip {
             layout,
             objects,
             layers,
             shown,
             titles,
+            view_styles,
+            annotation_styles,
         })
     }
 
@@ -81,6 +108,8 @@ impl Document {
     /// a free name. A name already in use takes the next free number. Returns the new sheet's id.
     pub fn paste_layout(&mut self, clip: &LayoutClip) -> Option<u64> {
         let layers = self.paste_layers(&clip.layers);
+        let annotations = self.paste_annotation_styles(&clip.annotation_styles);
+        self.paste_view_styles(&clip.view_styles);
         let copy = self.state.next_layout;
         self.state.next_layout += 1;
         let mut layout = clip.layout.clone();
@@ -98,6 +127,10 @@ impl Document {
             self.state.next_id += 1;
             object.space = Some(copy);
             object.layer = layers.get(&object.layer).copied().unwrap_or(object.layer);
+            if let Shape::Annotation(a) = &mut object.shape {
+                let style = annotations.get(&a.style()).copied().unwrap_or(a.style());
+                a.set_style(style);
+            }
             self.state.objects.push(Arc::new(object));
         }
         let mut from = Vec::new();
@@ -120,6 +153,26 @@ impl Document {
         }
         self.state.layouts.push(layout);
         Some(copy)
+    }
+
+    /// The model's annotation style for each clipboard style, by name; a missing one is added.
+    fn paste_annotation_styles(&mut self, styles: &[AnnotationStyle]) -> BTreeMap<u64, u64> {
+        let mut map = BTreeMap::new();
+        for style in styles {
+            map.insert(style.id, self.add_annotation_style(style.clone()));
+        }
+        map
+    }
+
+    /// Adds each clipboard view style the model lacks. A style the model already has by its name
+    /// is kept as the model has it.
+    fn paste_view_styles(&mut self, styles: &[ViewStyle]) {
+        for style in styles {
+            if self.style_named(&style.name).is_none() {
+                // The name was just checked to be free, so the save cannot be refused for it.
+                let _ = self.save_style(style.clone());
+            }
+        }
     }
 
     /// The model's layer for each clipboard layer, by name; a missing layer is added as it was.
