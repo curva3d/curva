@@ -15,12 +15,14 @@ mod member;
 mod profile;
 mod psets;
 mod slab;
+mod space;
 mod step;
 mod storeys;
 mod window;
 
 pub use member::{Member, MemberKind, Quantities, Section};
 pub use slab::Slab;
+pub use space::Space;
 pub use storeys::Storey;
 use storeys::spatial_tree;
 pub use window::Window;

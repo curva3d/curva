@@ -300,7 +300,7 @@ fn section_profile(w: &mut Writer, section: &Section) -> u32 {
 }
 
 /// The profile swept along the member's own z axis for its length.
-fn extrude(w: &mut Writer, profile: u32, length: f64) -> u32 {
+pub(crate) fn extrude(w: &mut Writer, profile: u32, length: f64) -> u32 {
     let origin = axis3(w, [0.0; 3], [1.0, 0.0, 0.0]);
     let up = direction(w, &[0.0, 0.0, 1.0]);
     w.add(
@@ -552,7 +552,7 @@ mod tests {
 }
 
 /// A closed outline as an IFC arbitrary profile, with its holes as voids.
-fn outline_profile(w: &mut Writer, outer: &[[f64; 2]], holes: &[Vec<[f64; 2]>]) -> u32 {
+pub(crate) fn outline_profile(w: &mut Writer, outer: &[[f64; 2]], holes: &[Vec<[f64; 2]>]) -> u32 {
     let outer = closed_polyline(w, outer);
     if holes.is_empty() {
         return w.add(
