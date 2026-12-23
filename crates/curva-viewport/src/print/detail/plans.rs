@@ -3,6 +3,61 @@
 //! the behaviour is unchanged.
 
 use super::*;
+use crate::shadow::{shadow_rings, sun_travel};
+
+/// The crisp shadows of a plan's solids (spec `live-plans.md` §11): each solid's triangles are cast
+/// along the sun onto the floor at `floor`, as one non-zero fill per solid, so overlaps fill once. The
+/// marks come first, so the lines lie over them. Empty when the style's shadows do not show.
+#[must_use]
+pub fn plan_shadows(
+    state: &State,
+    hidden_layers: &[u64],
+    shadows: &curva_document::style::Shadows,
+    sun: &curva_document::style::Sun,
+    floor: f64,
+    project: &dyn Fn(Point) -> Option<[f64; 2]>,
+    colour_mode: PrintColour,
+) -> Vec<Mark> {
+    if !shadows.shown {
+        return Vec::new();
+    }
+    let travel = sun_travel(f64::from(sun.compass), f64::from(sun.height));
+    let mut marks = Vec::new();
+    for object in state.objects.iter().filter(|o| o.space.is_none()) {
+        if prints(state, object, hidden_layers).is_none() {
+            continue;
+        }
+        let Shape::Body(body) = &object.shape else {
+            continue;
+        };
+        let Ok(mesh) = body.mesh() else {
+            continue;
+        };
+        let tris: Vec<[Point; 3]> = mesh
+            .triangles
+            .iter()
+            .map(|t| t.map(|i| mesh.positions[i as usize]))
+            .collect();
+        let contours: Vec<Vec<[f64; 2]>> = shadow_rings(&tris, travel, floor)
+            .into_iter()
+            .filter_map(|ring| {
+                ring.iter()
+                    .map(|p| project([p[0], p[1], floor]))
+                    .collect::<Option<Vec<[f64; 2]>>>()
+            })
+            .collect();
+        if contours.is_empty() {
+            continue;
+        }
+        marks.push(Mark::Fill {
+            contours,
+            colour: colour_mode.ink(shadows.colour.to_f32()),
+            source: Some(object.id),
+            rule: curva_document::drawing::FillRule::NonZero,
+        });
+    }
+    marks
+}
 
 /// Whether a plan's sheet is placed through the shape store (`plan::placed_sheet_kept`) rather than
 /// the full run (`plan::placed_sheet`). Off until the store has been in use for a while; a code
@@ -291,4 +346,66 @@ pub(super) fn plan_marks(
         plan_marks_of(&look, object, &style, &plan, marks);
     }
     unhatched
+}
+
+#[cfg(test)]
+mod shadow_tests {
+    use super::*;
+    use curva_document::Document;
+    use curva_document::style::{ShadowEdge, Shadows, Sun};
+    use curva_kernel::Body;
+
+    fn shadows(shown: bool) -> Shadows {
+        Shadows {
+            shown,
+            edge: ShadowEdge::Crisp,
+            colour: curva_document::style::Colour([128, 128, 128]),
+            strength: 0.5,
+            softness: 0.0,
+            ground_only: false,
+        }
+    }
+
+    /// A box under an overhead sun casts one shadow, a non-zero fill of its footprint, when the style
+    /// shows shadows; with them off it casts none.
+    #[test]
+    fn a_box_casts_one_non_zero_shadow_when_shadows_show() {
+        let mut doc = Document::default();
+        let block = doc.add_body(Body::cuboid([0.0; 3], [1000.0; 3]).unwrap());
+        let sun = Sun {
+            compass: 0.0,
+            height: 90.0,
+        };
+        let project = |p: Point| Some([p[0], p[1]]);
+        let shown = plan_shadows(
+            doc.state(),
+            &[],
+            &shadows(true),
+            &sun,
+            0.0,
+            &project,
+            PrintColour::Display,
+        );
+        assert_eq!(shown.len(), 1, "{shown:?}");
+        assert!(matches!(
+            shown[0],
+            Mark::Fill {
+                source: Some(s),
+                rule: curva_document::drawing::FillRule::NonZero,
+                ..
+            } if s == block
+        ));
+        assert!(
+            plan_shadows(
+                doc.state(),
+                &[],
+                &shadows(false),
+                &sun,
+                0.0,
+                &project,
+                PrintColour::Display,
+            )
+            .is_empty()
+        );
+    }
 }

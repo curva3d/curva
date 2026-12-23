@@ -12,7 +12,9 @@ use curva_document::State;
 use curva_document::style::ViewStyle;
 use curva_viewport::page_hatch::MODEL_VIEW_DENOMINATOR;
 use curva_viewport::plan_pick::PlanIndex;
-use curva_viewport::print::{CutStyle, PlanKeeper, PrintColour, plan_keeper, plan_page};
+use curva_viewport::print::{
+    CutStyle, PlanKeeper, PrintColour, plan_keeper, plan_page, plan_shadows,
+};
 use curva_viewport::{MeshVertex, StandardView, Vertex, plan_screen};
 use std::sync::mpsc::{self, Receiver, TryRecvError};
 
@@ -130,7 +132,17 @@ impl Built {
         let mut keeper = keeper.unwrap_or_else(|| plan_keeper(&state));
         let unit_mm = state.unit.millimetres();
         let project = |point: Point| Some([point[0] * unit_mm, point[1] * unit_mm]);
-        let marks = plan_page(
+        // The shadows go first, so the lines lie over them (spec §11). Off unless the style shows them.
+        let mut marks = plan_shadows(
+            &state,
+            &hidden,
+            &style.shadows,
+            &style.sun,
+            0.0,
+            &project,
+            PrintColour::Display,
+        );
+        marks.extend(plan_page(
             &mut keeper,
             &state,
             cut,
@@ -140,7 +152,7 @@ impl Built {
             MODEL_VIEW_DENOMINATOR,
             PrintColour::Display,
             Some(CutStyle::of_view(&style)),
-        );
+        ));
         // The page is in millimetres on paper; the screen draws model units, so this undoes `project`.
         let to_screen = |page: [f64; 2]| plan_screen::page_to_screen(page, unit_mm);
         let lines = plan_screen::page_vertices(&marks, &to_screen);
