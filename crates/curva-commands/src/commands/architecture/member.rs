@@ -8,6 +8,7 @@ use crate::Message;
 use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef};
 use curva_architecture::member_cuts;
 use curva_architecture::members::{self, BEAM_TYPE, COLUMN_TYPE, Kind, Section};
+use curva_architecture::steel_sections;
 use curva_document::Shape;
 use curva_document::levels::OnLevel;
 use curva_document::opo::{OpoObject, PATH};
@@ -22,6 +23,7 @@ const ROLL: &str = "Rotation";
 const ELEVATION: &str = "Elevation";
 const LOAD_BEARING: &str = "Load bearing";
 const MIRROR: &str = "Mirror";
+const SECTION: &str = "Section";
 const TO_LEVEL_ABOVE: &str = "ToLevelAbove";
 
 /// The profiles, as the command names them, with OPO's own name for each.
@@ -61,6 +63,7 @@ pub struct Beam;
 
 const COLUMN_OPTIONS: &[OptionDef] = &[
     OptionDef::name(PROFILE, "Rectangle"),
+    OptionDef::name(SECTION, ""),
     OptionDef::distance(WIDTH, COLUMN_SIZE, false),
     OptionDef::distance(DEPTH, COLUMN_SIZE, false),
     OptionDef::distance(HEIGHT, COLUMN_HEIGHT, false),
@@ -76,6 +79,7 @@ const COLUMN_OPTIONS: &[OptionDef] = &[
 /// The options of a beam, shared by `Beam` and `BeamFromCurves`.
 pub(super) const BEAM_OPTIONS: &[OptionDef] = &[
     OptionDef::name(PROFILE, "Rectangle"),
+    OptionDef::name(SECTION, ""),
     OptionDef::distance(WIDTH, BEAM_SIZE, false),
     OptionDef::distance(DEPTH, BEAM_SIZE, false),
     OptionDef::name(JUSTIFICATION, "Centre"),
@@ -115,6 +119,16 @@ fn section(cx: &Context<'_>, unit: f64, default: &str) -> Section {
     }
 }
 
+/// The values a member is stored with: a named standard section's own values when one is typed,
+/// else the typed sizes.
+fn stored_values(cx: &Context<'_>, sec: &Section) -> serde_json::Map<String, serde_json::Value> {
+    let mut values = sec.values();
+    if let Some(steel) = steel_sections::by_name(&cx.name(SECTION)) {
+        values.extend(steel_sections::member_values(steel));
+    }
+    values
+}
+
 /// The profile and justification choices, for the options that have a list.
 pub(super) fn choices(option: &str) -> Option<Vec<String>> {
     match option {
@@ -146,6 +160,7 @@ impl Recipe for Column {
         // One click places it, as a door or a window is placed.
         let offered = [
             PROFILE,
+            SECTION,
             WIDTH,
             DEPTH,
             HEIGHT,
@@ -179,7 +194,7 @@ impl Recipe for Column {
         };
         let top = [base[0], base[1], base[2] + height];
         let sec = section(cx, unit, "Centre");
-        let values = sec.values();
+        let values = stored_values(cx, &sec);
         let solids = members::solids(Kind::Column, [base, top], &values, unit)
             .map_err(|e| Message::with("error.geometry", vec![e.to_string()]))?;
         if cx.previewing {
@@ -229,6 +244,7 @@ impl Recipe for Beam {
     fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
         let offered = [
             PROFILE,
+            SECTION,
             WIDTH,
             DEPTH,
             JUSTIFICATION,
@@ -290,7 +306,7 @@ pub(super) fn beam_path(cx: &Context<'_>, first: Point, second: Point) -> [Point
 pub(super) fn beam_shapes(cx: &Context<'_>, path: [Point; 2]) -> Result<Vec<Shape>, Message> {
     let unit = cx.doc.state().unit.millimetres();
     let level = cx.doc.state().levels.current();
-    let stored = section(cx, unit, "Centre").values();
+    let stored = stored_values(cx, &section(cx, unit, "Centre"));
     // The corner cuts are worked out from the geometry when built, and never stored.
     let values = member_cuts::with_corner_cuts(cx.doc, None, &path, &stored);
     let solids = members::solids(Kind::Beam, path, &values, unit)
@@ -463,5 +479,19 @@ mod tests {
         let [a, b] = beam_path(&doc);
         assert!((a[2] - 2700.0).abs() < 1e-6);
         assert!((b[2] - 3300.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn a_column_takes_a_named_steel_section() {
+        let mut doc = Document::default();
+        run(
+            &mut doc,
+            &["column", "section", "IPE 300", "height", "4000", "0,0"],
+        );
+        let columns = members(&doc, "IfcColumn");
+        assert_eq!(columns[0].values["section"], "IPE 300");
+        assert_eq!(columns[0].values["profile_kind"], "i_section");
+        assert!((columns[0].values["depth"].as_f64().unwrap() - 0.3).abs() < 1e-9);
+        assert!((columns[0].values["flange_thickness"].as_f64().unwrap() - 0.0107).abs() < 1e-9);
     }
 }
