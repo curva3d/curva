@@ -331,6 +331,18 @@ impl Levels {
 }
 
 impl Document {
+    /// Adds a level a storey above or below `level`, in its building, and returns its id. The levels
+    /// already there do not move. `None` when `level` is not there, or the name is empty or taken.
+    pub fn add_level_beside(&mut self, level: u64, above: bool, name: &str) -> Option<u64> {
+        let base = self.state.levels.all().iter().find(|l| l.id == level)?;
+        let storey = STOREY_MM / self.state.unit.millimetres();
+        let elevation = base.elevation + if above { storey } else { -storey };
+        let building = base.building;
+        let id = self.add_level(name, elevation)?;
+        self.put_level_in_building(id, building);
+        Some(id)
+    }
+
     /// Adds a level and returns its id, or `None` when the name is empty or taken, or the height
     /// is not a number. The first level becomes the current one.
     pub fn add_level(&mut self, name: &str, elevation: f64) -> Option<u64> {

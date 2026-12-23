@@ -13,6 +13,7 @@ enum Change {
     Height(u64, f64),
     Delete(u64),
     Shown(u64, bool),
+    Beside(u64, bool, String),
     Locked(u64, bool),
     Linked(u64, bool),
     Isolate(u64),
@@ -265,6 +266,9 @@ impl Curva {
                 }
                 Change::DuplicateLevel(id) => {
                     doc.duplicate_level(id);
+                }
+                Change::Beside(id, above, name) => {
+                    doc.add_level_beside(id, above, &name);
                 }
                 Change::SelectLevel(id) => {
                     let mut ids = doc.walls_on_level(id);
@@ -543,6 +547,19 @@ impl Curva {
         if ui.button(text(shown)).clicked() {
             *change = Some(Change::Shown(id, !row.shown));
             ui.close();
+        }
+        for (above, key) in [
+            (true, "ui.levels.new_above"),
+            (false, "ui.levels.new_below"),
+        ] {
+            if ui.button(text(key)).clicked() {
+                let name = free_name(&self.doc.state().levels, |n| {
+                    self.text
+                        .render(&Message::with("ui.levels.numbered", vec![n.to_string()]))
+                });
+                *change = Some(Change::Beside(id, above, name));
+                ui.close();
+            }
         }
         if ui.button(text("ui.levels.isolate")).clicked() {
             *change = Some(Change::Isolate(id));

@@ -690,3 +690,28 @@ fn point_in_ring_follows_the_even_odd_rule_and_a_short_ring_holds_nothing() {
     assert!(!point_in_ring(&square, [5.0, 2.0]));
     assert!(!point_in_ring(&[[0.0, 0.0], [1.0, 1.0]], [0.5, 0.5]));
 }
+
+#[test]
+fn a_level_beside_takes_a_storey_and_the_others_stay() {
+    let mut doc = Document::default();
+    let ground = doc.add_level("Ground floor", 0.0).expect("ground");
+    let above = doc
+        .add_level_beside(ground, true, "Level 2")
+        .expect("above");
+    let below = doc
+        .add_level_beside(ground, false, "Basement")
+        .expect("below");
+    let step = 3000.0 / doc.state().unit.millimetres();
+    let elevation = |id: u64| {
+        doc.state()
+            .levels
+            .all()
+            .iter()
+            .find(|l| l.id == id)
+            .expect("the level")
+            .elevation
+    };
+    assert!((elevation(above) - step).abs() < 1e-9, "a storey above");
+    assert!((elevation(below) + step).abs() < 1e-9, "a storey below");
+    assert_eq!(elevation(ground), 0.0, "the ground stays where it was");
+}
