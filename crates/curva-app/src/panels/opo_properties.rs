@@ -134,6 +134,7 @@ impl Curva {
         if opo.opo_type == WALL_TYPE || opo.opo_type == SLAB_TYPE {
             self.wall_level(ui, id, opo);
         }
+        self.member_insertion_row(ui, id, opo);
         let declared = declared(opo);
         let drawn = self.library_rows(ui, id, opo, &declared);
         let mut group = String::new();
@@ -170,6 +171,34 @@ impl Curva {
 
     /// A column's or beam's length and volume, read-only, under its settings. The volume is uncut
     /// for now: cuts by slabs or other members are not taken off.
+    /// A column's or beam's insertion point: its first point, typed in the model's unit. Moving it
+    /// moves the whole member, keeping its shape.
+    fn member_insertion_row(&mut self, ui: &mut egui::Ui, id: u64, opo: &OpoObject) {
+        if opo.opo_type != COLUMN_TYPE && opo.opo_type != BEAM_TYPE {
+            return;
+        }
+        let Some(first) = opo
+            .inputs
+            .get(curva_document::opo::PATH)
+            .and_then(|path| path.first())
+            .copied()
+        else {
+            return;
+        };
+        let mut at = first;
+        let label = self.text.render(&Message::new("ui.member.insertion"));
+        ui.horizontal(|ui| {
+            ui.label(label);
+            for value in &mut at {
+                ui.add(egui::DragValue::new(value).speed(1.0));
+            }
+        });
+        if at != first {
+            let by: [f64; 3] = std::array::from_fn(|i| at[i] - first[i]);
+            self.doc.edit_opo(id, |o| o.move_path(by));
+        }
+    }
+
     fn member_quantities(&self, ui: &mut egui::Ui, opo: &OpoObject) {
         let Some(path) = opo.inputs.get(PATH) else {
             return;
