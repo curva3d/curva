@@ -49,6 +49,24 @@ pub fn sloped_area_m2(plan_m2: f64, slope_degrees: f64) -> Option<f64> {
         .then(|| plan_m2 / slope_degrees.to_radians().cos())
 }
 
+/// A straight member's volume in cubic metres: its profile's area times its length, for a
+/// rectangular profile of `width_m` by `depth_m` metres. `None` for any other profile, which has
+/// its area worked out another way and is not counted here yet.
+#[must_use]
+pub fn member_volume_m3(
+    profile: &str,
+    width_m: f64,
+    depth_m: f64,
+    path: &[Point],
+    millimetres: f64,
+) -> Option<f64> {
+    if profile != "rectangle" {
+        return None;
+    }
+    let length_m = crate::spaces::metres(path_length_units(path), millimetres);
+    Some(width_m * depth_m * length_m)
+}
+
 #[cfg(test)]
 mod tests {
     use super::{sloped_area_m2, wall_figures};
@@ -71,5 +89,32 @@ mod tests {
             None,
             "a flat slope has no sloped area"
         );
+    }
+}
+
+#[cfg(test)]
+mod member_tests {
+    use super::member_volume_m3;
+
+    #[test]
+    fn a_rectangular_member_is_its_profile_times_its_length() {
+        // 0.3 m by 0.2 m, three metres long: 0.18 m3.
+        let path = [[0.0, 0.0, 0.0], [3000.0, 0.0, 0.0]];
+        let volume = member_volume_m3("rectangle", 0.3, 0.2, &path, 1.0).expect("a volume");
+        assert!((volume - 0.18).abs() < 1e-9, "got {volume}");
+    }
+
+    #[test]
+    fn a_metre_model_reads_its_lengths_in_metres() {
+        // The same member in a metre model: 3 units is 3 m.
+        let path = [[0.0, 0.0, 0.0], [3.0, 0.0, 0.0]];
+        let volume = member_volume_m3("rectangle", 0.3, 0.2, &path, 1000.0).expect("a volume");
+        assert!((volume - 0.18).abs() < 1e-9, "got {volume}");
+    }
+
+    #[test]
+    fn a_circular_member_gives_no_volume_yet() {
+        let path = [[0.0, 0.0, 0.0], [3000.0, 0.0, 0.0]];
+        assert_eq!(member_volume_m3("circle", 0.3, 0.3, &path, 1.0), None);
     }
 }
