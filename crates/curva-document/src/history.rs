@@ -268,7 +268,7 @@ impl Document {
         let Some(kept) = self.inputs_now(&recipe) else {
             return;
         };
-        if let Some(object) = self.state.objects.iter_mut().find(|o| o.id == id) {
+        if let Some(object) = self.state.object_mut(id) {
             std::sync::Arc::make_mut(object).recipe = Some(recipe);
             let result = std::sync::Arc::downgrade(object);
             self.history_made.insert(
