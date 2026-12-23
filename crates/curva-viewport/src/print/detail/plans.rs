@@ -38,6 +38,8 @@ pub struct CutStyle {
     pub colour: [f32; 3],
     /// The view's beyond settings, which the lines below the cut follow; `None` on a sheet with no view.
     pub beyond: Option<curva_document::style::Beyond>,
+    /// How the view fills cut solids. `Empty` leaves a region with its outline only, whatever its material.
+    pub fill: curva_document::style::CutFill,
 }
 
 impl CutStyle {
@@ -50,6 +52,7 @@ impl CutStyle {
             width: f64::from(style.drawings.cut.width),
             colour: [f32::from(red), f32::from(green), f32::from(blue)].map(|part| part / 255.0),
             beyond: Some(style.drawings.beyond),
+            fill: style.drawings.cut.fill,
         }
     }
 
@@ -170,8 +173,30 @@ fn plan_marks_of(
     plan: &plan::Placed,
     marks: &mut Vec<Mark>,
 ) {
+    // The view's Empty fill wins over a material's hatch, as someone chose it: the regions keep their
+    // outlines only. Other fills take the material's hatch, as before.
+    let outline_only = look
+        .cut_style
+        .is_some_and(|cut| cut.fill == curva_document::style::CutFill::Empty);
+    let outlines: Vec<_> = if outline_only {
+        plan.regions
+            .iter()
+            .cloned()
+            .map(|mut region| {
+                region.hatch.spec = None;
+                region
+            })
+            .collect()
+    } else {
+        Vec::new()
+    };
+    let regions = if outline_only {
+        &outlines
+    } else {
+        &plan.regions
+    };
     plan::region_marks(
-        &plan.regions,
+        regions,
         look.placing,
         look.denominator,
         look.colour_mode,
