@@ -1,4 +1,4 @@
-# Rhino reference for Curva's commands
+﻿# Rhino reference for Curva's commands
 
 The reference every command is checked against (spec `docs/specs/command-framework.md` §5): for each command,
 Rhino's steps in order, Rhino's options, which of them Curva has, and its status.
@@ -95,8 +95,8 @@ Rhino's steps in order, Rhino's options, which of them Curva has, and its status
 | ExtrudeCrv | Select curves; distance, typed or by two points | `Direction` `BothSides` `Solid` `DeleteInput` `ToBoundary` `SplitAtTangents` `SetBasePoint` | `Solid` `BothSides` `DeleteInput` | partly |
 | PlanarSrf | Select planar curves in one plane | none | none | done |
 | Revolve | Select curves; axis start; axis end (Enter: construction plane Z); angles | `DeleteInput` `FullCircle` `AskForStartAngle` `Deformable` `PointCount` `SplitAtTangents` | `DeleteInput` `FullCircle` `AskForStartAngle` | partly |
-| Loft | Select curves in order; adjust seams; Enter; loft options | `Point` `Style` `Closed` `MatchStartTangent` `MatchEndTangent` `SplitAtTangents` `AlignCurves` `Rebuild` `Refit` | none | partly |
-| Sweep1 | Rail; cross sections in order; sweep options | `ChainEdges` `Point` `FrameStyle` `Closed` `GlobalShapeBlending` `UntrimmedMiters` `RefitRail` `AlignCrossSections` | `GlobalShapeBlending` | partly |
+| Loft | Select curves in order; adjust seams; Enter; loft options | `Point` `Style` `Closed` `MatchStartTangent` `MatchEndTangent` `SplitAtTangents` `AlignCurves` `Rebuild` `Refit` | `Closed` | partly |
+| Sweep1 | Rail; cross sections in order; sweep options | `ChainEdges` `Point` `FrameStyle` `Closed` `GlobalShapeBlending` `UntrimmedMiters` `RefitRail` `AlignCrossSections` | `Closed` `GlobalShapeBlending` | partly |
 | Pipe | Select a curve; start radius; end radius; more radii; Enter | `ChainEdges` `Multiple` `Diameter` `Thick` `Cap` `FitRail` `ShapeBlending` `WallThickness` | `Cap` `Thick` `Diameter` | partly |
 | OffsetSrf | Select a surface or solid; distance | `Distance` `Corner` `ThroughPoint` `FlipAll` `Solid` `Loose` `Tolerance` `BothSides` `DeleteInput` | `Solid` `DeleteInput` | partly |
 | Box | First corner of base; other corner or length; height, Enter uses the width | `Diagonal` `Cube` `3Point` `EdgeMidpoint` `Vertical` `Center` `BothSides` | `Center` `Diagonal` `Cube` `3Point` `Vertical` `BothSides` | partly |
@@ -430,6 +430,7 @@ options; its settings are in the Properties panel, listed here as its options.
 |---|---|---|---|---|
 | Leader | The arrow's point; the next points; Enter ends; the text in a dialog | `Style` `Height` `Mask` `Frame` `Font` `TextAlignment` (Left, Center, Right, Auto) `VerticalAlignment` `Bold` `Italic` `Underline` `TextField` `Arrowhead` `ArrowSize` `CurveType` (None, Polyline, Spline) `TextOrientation` (Horizontal, Aligned) `Landing` | `Landing` as a command option and in Properties; the text typed at the command line (`\n` for a new line), with fields; the current annotation style; Auto alignment; polyline only | partly |
 | Dot | The text; the location. Always in front, the same size on screen, its colour from the layer or object; double-click to edit | `Font` `Height` `DisplayText` `SecondaryText` | `Height` (points on screen); text typed at the command line (`\n` for a new line); text, secondary text and height in Properties. Not yet: fonts, double-click to edit, showing in detail views | partly |
+| Guide | Two points for one guide, several in a run until Enter; or `Grid` (two corners, then rows and columns); or `FromCurves` (pick curves, Enter ends) | Not a Rhino 8 command: Rhino has no labelled reference line | `Label` (the next guide's label, counted on from the last guide in the model; numbers and letters); `Grid` (rows and columns, with `LabelU` for the columns' first label and `LabelV` for the rows'); `FromCurves` (each flat picked curve becomes a guide keeping its shape; the others are left out and counted); links to objects wait for the object memory spec | partly |
 | ConvertDots | Dots to convert | `DeleteInput` `Output` (Point, Text) `TextHeight` `HorizontalAlign` `VerticalAlign` | none | missing |
 
 ### Hatches

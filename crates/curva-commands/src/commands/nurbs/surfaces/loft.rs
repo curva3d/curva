@@ -1,12 +1,15 @@
 //! `Loft`: stretches a skin through curves in the order they were made, as in Rhino. The ends
-//! are left open. Rhino's seams, `Style`, `Closed`, tangents and `Rebuild` are still to come
+//! are left open, or `Closed` continues the surface past the last curve round to the first.
+//! Rhino's seams, `Style`, tangents and `Rebuild` are still to come
 //! (`docs/commands/rhino-reference.md`).
 
 use crate::Message;
 use crate::commands::curves_of;
-use crate::recipe::{Context, Derived, Made, Recipe, StepDef, Value};
+use crate::recipe::{Context, Derived, Made, OptionDef, Recipe, StepDef, Value};
 use curva_document::Shape;
 use curva_kernel::{Body, Curve};
+
+const CLOSED: &str = "Closed";
 
 /// The recipe.
 #[derive(Default)]
@@ -14,9 +17,15 @@ pub struct Loft;
 
 impl Recipe for Loft {
     const NAME: &'static str = "loft";
+    const OPTIONS: &'static [OptionDef] = &[OptionDef::toggle(CLOSED, false)];
 
     fn steps(&self, _cx: &Context<'_>) -> Vec<StepDef> {
-        vec![StepDef::objects("prompt.loft.objects").curves().at_least(2)]
+        vec![
+            StepDef::objects("prompt.loft.objects")
+                .curves()
+                .at_least(2)
+                .offering(&[CLOSED]),
+        ]
     }
 
     fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
@@ -31,8 +40,16 @@ impl Recipe for Loft {
             return Err(Message::new("error.loft.two"));
         }
         let sections: Vec<Curve> = curves.iter().map(|(_, curve)| curve.clone()).collect();
-        let body = Body::lofted(&sections, false)
-            .map_err(|e| Message::with("error.geometry", vec![e.to_string()]))?;
+        let body = if cx.toggle(CLOSED) {
+            // As in Rhino 8: a closed loft needs three shape curves to go round.
+            if sections.len() < 3 {
+                return Err(Message::new("error.loft.closed_three"));
+            }
+            Body::lofted_closed(&sections)
+        } else {
+            Body::lofted(&sections, false)
+        }
+        .map_err(|e| Message::with("error.geometry", vec![e.to_string()]))?;
         Ok(Made {
             derived: vec![Derived {
                 shape: Shape::Body(body),
@@ -52,6 +69,7 @@ impl Recipe for Loft {
 
 #[cfg(test)]
 mod tests {
+    use crate::Processor;
     use crate::commands::run;
     use curva_document::Document;
     use curva_kernel::Curve;
@@ -103,5 +121,40 @@ mod tests {
         let processor = run(&mut doc, &["loft"]);
         assert!(processor.is_running());
         assert_eq!(doc.state().objects.len(), 1);
+    }
+
+    /// As Rhino 8: `Closed` continues the surface past the last curve round to the first one.
+    #[test]
+    fn closed_lofts_round_from_the_last_curve_to_the_first() {
+        let mut doc = Document::default();
+        let a = doc.add(Curve::circle([0.0; 3], 2.0).unwrap());
+        let b = doc.add(Curve::circle([0.0, 0.0, 2.0], 1.0).unwrap());
+        let c = doc.add(Curve::circle([0.0, 0.0, 4.0], 2.0).unwrap());
+        let mut processor = Processor::default();
+        processor.submit(&mut doc, "loft");
+        processor.submit(&mut doc, "closed");
+        doc.select(&[a, b, c]);
+        processor.submit(&mut doc, "");
+        assert!(!processor.is_running());
+        let body = doc.state().objects[3].shape.body().unwrap();
+        // One face closed round on itself, not an open skin.
+        assert!(body.is_solid());
+        assert_eq!(body.counts().unwrap()[0], 1);
+        assert!(body.bounds().unwrap().1[2] > 4.0);
+    }
+
+    /// As Rhino 8: a closed loft needs three shape curves; two with `Closed` is refused.
+    #[test]
+    fn closed_loft_with_two_curves_is_refused() {
+        let mut doc = Document::default();
+        let a = doc.add(Curve::circle([0.0; 3], 2.0).unwrap());
+        let b = doc.add(Curve::circle([0.0, 0.0, 3.0], 2.0).unwrap());
+        let mut processor = Processor::default();
+        processor.submit(&mut doc, "loft");
+        processor.submit(&mut doc, "closed");
+        doc.select(&[a, b]);
+        processor.submit(&mut doc, "");
+        assert!(!processor.is_running());
+        assert_eq!(doc.state().objects.len(), 2);
     }
 }
