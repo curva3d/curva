@@ -51,6 +51,7 @@ pub mod levels;
 pub mod log_file;
 pub mod meshing;
 pub mod opo;
+pub mod outline_join;
 mod organise;
 pub mod plan;
 mod purge;
