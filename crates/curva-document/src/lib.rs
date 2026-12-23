@@ -75,6 +75,7 @@ pub mod section_line;
 mod sheet_numbers;
 mod sheet_placement;
 pub use sheet_placement::{PlaceError, Placed};
+mod elevations;
 mod view_browse;
 pub use view_browse::{Grouping, default_folder};
 mod unsaved;
