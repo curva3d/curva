@@ -71,32 +71,12 @@ impl Curva {
                 None => failed("no printing format".to_owned()),
             },
             PrintTo::PdfEachSheet(folder) => match printer {
-                Some(write) => {
-                    let folder = std::path::Path::new(folder);
-                    let mut used: Vec<String> = Vec::new();
-                    let mut count = 0;
-                    let mut error = None;
-                    for (name, page) in names.iter().zip(&pages) {
-                        let name = unused_name(name, &used);
-                        let file = folder.join(format!("{name}.pdf"));
-                        let shown = file.display().to_string();
-                        match write(std::slice::from_ref(page), &file, &shown) {
-                            Ok(_) => count += 1,
-                            Err(e) => {
-                                error = Some(e);
-                                break;
-                            }
-                        }
-                        used.push(name);
+                Some(write) => match write_each_sheet(write, &names, &pages, folder) {
+                    Ok(count) => {
+                        Message::with("done.print_each", vec![count.to_string(), folder.clone()])
                     }
-                    match error {
-                        None => Message::with(
-                            "done.print_each",
-                            vec![count.to_string(), folder.display().to_string()],
-                        ),
-                        Some(e) => failed(e),
-                    }
-                }
+                    Err(e) => failed(e),
+                },
                 None => failed("no printing format".to_owned()),
             },
             PrintTo::Printer => match printer {
@@ -117,6 +97,26 @@ impl Curva {
         let line = self.text.render(&report);
         self.processor.note(line);
     }
+}
+
+/// Writes each page as its own PDF in `folder`, named as in `names`, a name repeated getting a
+/// number after it. Returns how many were written, or the first error.
+fn write_each_sheet(
+    write: curva_document::formats::PageWriter,
+    names: &[String],
+    pages: &[curva_document::drawing::Page],
+    folder: &str,
+) -> Result<usize, String> {
+    let folder = std::path::Path::new(folder);
+    let mut used: Vec<String> = Vec::new();
+    for (name, page) in names.iter().zip(pages) {
+        let name = unused_name(name, &used);
+        let file = folder.join(format!("{name}.pdf"));
+        let shown = file.display().to_string();
+        write(std::slice::from_ref(page), &file, &shown)?;
+        used.push(name);
+    }
+    Ok(used.len())
 }
 
 /// `name`, or `name 2`, `name 3` and so on when it is taken already.
