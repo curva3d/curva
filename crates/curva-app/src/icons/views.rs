@@ -161,6 +161,20 @@ pub(super) fn views_2(pen: &Pen<'_>, key: &str) -> bool {
             pen.line_in((11.0, 4.0), (11.0, 18.0), thin(1.0));
             pen.arrow((11.0, 1.0), (11.0, 8.0));
         }
+        // SectionAddJog: a line that steps across itself, with the step marked by an arrow.
+        "sectionaddjog" => {
+            pen.line((2.0, 16.0), (9.0, 16.0));
+            pen.line((9.0, 16.0), (9.0, 8.0));
+            pen.line((9.0, 8.0), (20.0, 8.0));
+            pen.line((16.0, 5.0), (20.0, 8.0));
+            pen.line((16.0, 11.0), (20.0, 8.0));
+        }
+        // SectionRemoveJog: the same line with its step taken out.
+        "sectionremovejog" => {
+            pen.line((2.0, 12.0), (20.0, 12.0));
+            pen.line((5.0, 9.0), (11.0, 15.0));
+            pen.line((11.0, 9.0), (5.0, 15.0));
+        }
         // SectionLine: a line with its arrowhead, as the section line is drawn.
         "sectionline" => {
             pen.line((2.0, 12.0), (20.0, 12.0));
