@@ -5,6 +5,9 @@
 use crate::object::ObjectLevel;
 use crate::opo::{BOUNDARY, OpoObject, PATH};
 use crate::{Document, Shape, Unit};
+
+mod duplicate;
+mod several;
 use serde::{Deserialize, Serialize};
 
 /// How far above the highest level a new one is offered, in millimetres.
@@ -288,36 +291,6 @@ impl Levels {
         self.current.and_then(|id| self.get(id))
     }
 
-    /// The names and elevations that `Document::add_levels` would make, without making them: the
-    /// Levels panel shows them before Create. A name already taken takes the next free number, so
-    /// `count` names are always made. A pattern without `%<startNumber>%` gets the number after it.
-    #[must_use]
-    pub fn plan_several(
-        &self,
-        count: usize,
-        pattern: &str,
-        first: u32,
-        storey: f64,
-        up: bool,
-        start: f64,
-    ) -> Vec<(String, f64)> {
-        let mut taken: Vec<String> = self.list.iter().map(|l| l.name.clone()).collect();
-        let mut out = Vec::with_capacity(count);
-        let mut number = first;
-        for i in 0..count {
-            let mut name = name_for(pattern, number);
-            while taken.iter().any(|t| t == name.trim()) {
-                number += 1;
-                name = name_for(pattern, number);
-            }
-            taken.push(name.trim().to_owned());
-            number += 1;
-            let step = if up { i } else { count - 1 - i };
-            out.push((name, start + step as f64 * storey));
-        }
-        out
-    }
-
     /// The height a new level in `building` is offered: a storey above the highest level of that
     /// building, or the ground when it has none. `None` is the levels outside any building.
     #[must_use]
@@ -368,63 +341,6 @@ impl Document {
         });
         levels.current.get_or_insert(id);
         Some(id)
-    }
-
-    /// Adds `count` levels at once: each is `storey` above the one before, in the model's unit,
-    /// going up from `start` (the first is the lowest) or down from it (the first is the highest),
-    /// as `Levels::plan_several` names them. The cut plane height and offsets are the current
-    /// level's, or the starting ones. Each joins `building`. One undo step's worth. Returns the ids.
-    pub fn add_levels(
-        &mut self,
-        count: usize,
-        pattern: &str,
-        first: u32,
-        storey: f64,
-        up: bool,
-        start: f64,
-        building: Option<u64>,
-    ) -> Vec<u64> {
-        let per_mm = self.state.unit.millimetres();
-        let (cut, top, bottom) = self.state.levels.current().map_or(
-            (
-                CUT_HEIGHT_MM / per_mm,
-                TOP_OFFSET_MM / per_mm,
-                BOTTOM_OFFSET_MM / per_mm,
-            ),
-            |l| (l.cut_height, l.top_offset, l.bottom_offset),
-        );
-        let plan = self
-            .state
-            .levels
-            .plan_several(count, pattern, first, storey, up, start);
-        let mut made = Vec::new();
-        for (name, elevation) in plan {
-            let Some(id) = self.add_level(&name, elevation) else {
-                continue;
-            };
-            if let Some(level) = self.state.levels.list.iter_mut().find(|l| l.id == id) {
-                level.cut_height = cut;
-                level.top_offset = top;
-                level.bottom_offset = bottom;
-            }
-            self.put_level_in_building(id, building);
-            made.push(id);
-        }
-        made
-    }
-
-    /// Sets a level's top and bottom offsets, in the model's unit. False when there is no such level or
-    /// a number is not finite.
-    pub fn set_level_offsets(&mut self, id: u64, top: f64, bottom: f64) -> bool {
-        if !top.is_finite() || !bottom.is_finite() {
-            return false;
-        }
-        let Some(level) = self.state.levels.list.iter_mut().find(|l| l.id == id) else {
-            return false;
-        };
-        level.top_offset = top;
-        level.bottom_offset = bottom;
-        true
     }
 
     /// Adds a sub-level of `parent`, `offset` above the parent's elevation, and returns its id. None
@@ -642,81 +558,6 @@ impl Document {
                     .or(current)
             }
         }
-    }
-
-    /// Copies a level: the same height, building, parent, offset and flags, named `<name> - Copy 01`
-    /// (then 02…, the first free). Its objects are not copied. Returns the copy's id, or `None` when
-    /// there is no such level.
-    pub fn duplicate_level(&mut self, id: u64) -> Option<u64> {
-        let levels = &mut self.state.levels;
-        let source = levels.list.iter().find(|l| l.id == id)?.clone();
-        let name = copy_name(|n| levels.named(n).is_some(), &source.name);
-        let new_id = levels.next;
-        levels.next += 1;
-        levels.list.push(Level {
-            id: new_id,
-            name,
-            ..source
-        });
-        Some(new_id)
-    }
-
-    /// Copies a building with its levels and sub-levels, in the same heights and settings. The copy
-    /// is named `<name> - Copy 01` (then 02…), and shares the boundary curve. Returns the copy's id,
-    /// or `None` when there is no such building.
-    pub fn duplicate_building(&mut self, id: u64) -> Option<u64> {
-        let levels = &mut self.state.levels;
-        let source = levels.buildings.iter().find(|b| b.id == id)?.clone();
-        let name = copy_name(
-            |n| levels.buildings.iter().any(|b| b.name == n),
-            &source.name,
-        );
-        let new_building = levels.next_building;
-        levels.next_building += 1;
-        levels.buildings.push(Building {
-            id: new_building,
-            name,
-            ..source
-        });
-        // The levels of the building that are not sub-levels first, so a copied sub-level can name
-        // its copied parent.
-        let members: Vec<Level> = levels
-            .list
-            .iter()
-            .filter(|l| l.building == Some(id))
-            .cloned()
-            .collect();
-        let mut copies: Vec<(u64, u64)> = Vec::new();
-        for level in members.iter().filter(|l| l.parent.is_none()) {
-            let new_id = levels.next;
-            levels.next += 1;
-            copies.push((level.id, new_id));
-            levels.list.push(Level {
-                cut_height: level.cut_height,
-                top_offset: level.top_offset,
-                bottom_offset: level.bottom_offset,
-                id: new_id,
-                building: Some(new_building),
-                ..level.clone()
-            });
-        }
-        for level in members.iter().filter(|l| l.parent.is_some()) {
-            let parent = level
-                .parent
-                .and_then(|p| copies.iter().find(|(old, _)| *old == p));
-            let new_id = levels.next;
-            levels.next += 1;
-            levels.list.push(Level {
-                cut_height: level.cut_height,
-                top_offset: level.top_offset,
-                bottom_offset: level.bottom_offset,
-                id: new_id,
-                building: Some(new_building),
-                parent: parent.map(|(_, new)| *new),
-                ..level.clone()
-            });
-        }
-        Some(new_building)
     }
 
     /// Renames a level. False when there is no such level, or the name is empty or another's.
@@ -1594,14 +1435,5 @@ mod tests {
         assert!(point_in_ring(&square, [2.0, 2.0]));
         assert!(!point_in_ring(&square, [5.0, 2.0]));
         assert!(!point_in_ring(&[[0.0, 0.0], [1.0, 1.0]], [0.5, 0.5]));
-    }
-}
-
-/// A level's name from a pattern: `%<startNumber>%` is the number, or the number follows the pattern.
-fn name_for(pattern: &str, number: u32) -> String {
-    if pattern.contains("%<startNumber>%") {
-        pattern.replace("%<startNumber>%", &number.to_string())
-    } else {
-        format!("{pattern} {number}")
     }
 }

@@ -87,70 +87,7 @@ impl Curva {
         let cancel = self.text.render(&Message::new("ui.levels.several.cancel"));
         let choices = [ui_kit::main_choice(create), ui_kit::other_choice(cancel)];
         let answer = ui_kit::dialog(ctx, "several levels", &title, &choices, |ui| {
-            ui_kit::form_row(
-                ui,
-                self.text.render(&Message::new("ui.levels.several.number")),
-                |ui| {
-                    ui.add(egui::DragValue::new(&mut form.count).range(1..=50));
-                },
-            );
-            ui_kit::form_row(
-                ui,
-                self.text.render(&Message::new("ui.levels.several.name")),
-                |ui| {
-                    ui.text_edit_singleline(&mut form.pattern);
-                },
-            );
-            ui_kit::form_row(
-                ui,
-                self.text.render(&Message::new("ui.levels.several.first")),
-                |ui| {
-                    ui.add(egui::DragValue::new(&mut form.first).range(0..=999));
-                },
-            );
-            ui_kit::form_row(
-                ui,
-                self.text.render(&Message::new("ui.levels.several.storey")),
-                |ui| {
-                    ui.add(
-                        egui::DragValue::new(&mut form.storey)
-                            .speed(0.01)
-                            .suffix(format!(" {symbol}")),
-                    );
-                },
-            );
-            ui_kit::form_row(
-                ui,
-                self.text.render(&Message::new("ui.levels.several.start")),
-                |ui| {
-                    ui.add(
-                        egui::DragValue::new(&mut form.start)
-                            .speed(0.01)
-                            .suffix(format!(" {symbol}")),
-                    );
-                },
-            );
-            ui_kit::form_row(
-                ui,
-                self.text
-                    .render(&Message::new("ui.levels.several.direction")),
-                |ui| {
-                    ui.radio_value(
-                        &mut form.up,
-                        true,
-                        self.text.render(&Message::new("ui.levels.several.up")),
-                    );
-                    ui.radio_value(
-                        &mut form.up,
-                        false,
-                        self.text.render(&Message::new("ui.levels.several.down")),
-                    );
-                },
-            );
-            ui.separator();
-            for (name, height) in &preview {
-                ui.label(format!("{name}    {height:.2} {symbol}"));
-            }
+            self.several_fields(ui, &mut form, &symbol, &preview);
         });
         ctx.data_mut(|d| d.insert_temp(form_id(), form.clone()));
         match answer {
@@ -174,5 +111,41 @@ impl Curva {
             None => {}
         }
         ctx.data_mut(|d| d.insert_temp(form_id(), form));
+    }
+
+    /// The fields of the form and the list of names and heights it would make.
+    fn several_fields(
+        &self,
+        ui: &mut egui::Ui,
+        form: &mut SeveralForm,
+        symbol: &str,
+        preview: &[(String, f64)],
+    ) {
+        let text = |key: &str| self.text.render(&Message::new(key));
+        ui_kit::form_row(ui, text("ui.levels.several.number"), |ui| {
+            ui.add(egui::DragValue::new(&mut form.count).range(1..=50));
+        });
+        ui_kit::form_row(ui, text("ui.levels.several.name"), |ui| {
+            ui.text_edit_singleline(&mut form.pattern);
+        });
+        ui_kit::form_row(ui, text("ui.levels.several.first"), |ui| {
+            ui.add(egui::DragValue::new(&mut form.first).range(0..=999));
+        });
+        ui_kit::form_row(ui, text("ui.levels.several.storey"), |ui| {
+            let storey = egui::DragValue::new(&mut form.storey).speed(0.01);
+            ui.add(storey.suffix(format!(" {symbol}")));
+        });
+        ui_kit::form_row(ui, text("ui.levels.several.start"), |ui| {
+            let start = egui::DragValue::new(&mut form.start).speed(0.01);
+            ui.add(start.suffix(format!(" {symbol}")));
+        });
+        ui_kit::form_row(ui, text("ui.levels.several.direction"), |ui| {
+            ui.radio_value(&mut form.up, true, text("ui.levels.several.up"));
+            ui.radio_value(&mut form.up, false, text("ui.levels.several.down"));
+        });
+        ui.separator();
+        for (name, height) in preview {
+            ui.label(format!("{name}    {height:.2} {symbol}"));
+        }
     }
 }

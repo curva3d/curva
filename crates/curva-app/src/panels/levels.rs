@@ -20,6 +20,10 @@ enum Change {
     Boundary(u64, Option<u64>),
     DuplicateLevel(u64),
     DuplicateBuilding(u64),
+    /// Shows every level of a building, as the building menu's Show building does.
+    ShowBuilding(u64),
+    /// Adds a level to a building, a storey above its highest.
+    AddLevelIn(u64, String),
     AddBuilding(String),
     AddSub(u64, String),
     SaveState(String),
@@ -160,6 +164,35 @@ impl Curva {
                     if ui.data(|d| d.get_temp::<bool>(miss)).unwrap_or(false) {
                         ui.label(self.text.render(&Message::new("ui.levels.select_closed")));
                     }
+                })
+                .response
+                .context_menu(|ui| {
+                    if ui
+                        .button(self.text.render(&Message::new("ui.levels.show_building")))
+                        .clicked()
+                    {
+                        change = Some(Change::ShowBuilding(*building_id));
+                        ui.close_menu();
+                    }
+                    if ui
+                        .button(self.text.render(&Message::new("ui.levels.add")))
+                        .clicked()
+                    {
+                        let levels = &self.doc.state().levels;
+                        let name = free_name(levels, |n| {
+                            let numbered = Message::with("ui.levels.numbered", vec![n.to_string()]);
+                            self.text.render(&numbered)
+                        });
+                        change = Some(Change::AddLevelIn(*building_id, name));
+                        ui.close_menu();
+                    }
+                    if ui
+                        .button(self.text.render(&Message::new("ui.levels.duplicate")))
+                        .clicked()
+                    {
+                        change = Some(Change::DuplicateBuilding(*building_id));
+                        ui.close_menu();
+                    }
                 });
                 for row in rows.iter().filter(|r| r.building == Some(*building_id)) {
                     self.level_row(ui, row, &symbol, speed, &buildings, &model, &mut change);
@@ -228,6 +261,26 @@ impl Curva {
                     }
                     Change::DuplicateLevel(id) => {
                         doc.duplicate_level(id);
+                    }
+                    Change::ShowBuilding(id) => {
+                        let shown: Vec<u64> = doc
+                            .state()
+                            .levels
+                            .list
+                            .iter()
+                            .filter(|l| l.building == Some(id))
+                            .map(|l| l.id)
+                            .collect();
+                        for level in shown {
+                            doc.set_level_hidden(level, false);
+                        }
+                    }
+                    Change::AddLevelIn(id, name) => {
+                        let levels = &doc.state().levels;
+                        let elevation = levels.offered_elevation_in(Some(id), doc.state().unit);
+                        if let Some(level) = doc.add_level(&name, elevation) {
+                            doc.put_level_in_building(level, Some(id));
+                        }
                     }
                     Change::DuplicateBuilding(id) => {
                         doc.duplicate_building(id);

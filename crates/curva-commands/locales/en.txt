@@ -2044,3 +2044,4 @@ ui.levels.several.start = Start elevation
 ui.levels.several.direction = Direction
 ui.levels.several.up = Up
 ui.levels.several.down = Down
+ui.levels.show_building = Show building
