@@ -67,14 +67,23 @@ pub(crate) fn picture_from(
     camera: &Camera,
     ghosted: bool,
 ) -> Result<Vec<u8>, String> {
-    let outlines = Outlines::of(doc.state());
-    let aspect = f64::from(PICTURE_SIZE[0]) / f64::from(PICTURE_SIZE[1]);
-    let path = std::env::temp_dir().join(format!("curva-mcp-{}.png", std::process::id()));
     let style = if ghosted {
         curva_viewport::Style::ghosted()
     } else {
         curva_viewport::Style::shaded()
     };
+    picture_styled(doc, camera, style)
+}
+
+/// A picture of the model seen by `camera` in `style`, as the bytes of a PNG file.
+fn picture_styled(
+    doc: &Document,
+    camera: &Camera,
+    style: curva_viewport::Style,
+) -> Result<Vec<u8>, String> {
+    let outlines = Outlines::of(doc.state());
+    let aspect = f64::from(PICTURE_SIZE[0]) / f64::from(PICTURE_SIZE[1]);
+    let path = std::env::temp_dir().join(format!("curva-mcp-{}.png", std::process::id()));
     let (picture, camera) = picture_of(doc, &outlines, camera, aspect, style);
     save_bevy_view(picture, &camera, &path)?;
     let bytes = std::fs::read(&path).map_err(|error| error.to_string())?;
@@ -432,7 +441,19 @@ mod tests {
             doc.add_body(
                 curva_kernel::Body::cuboid(at([-3.0, -3.0, 0.0]), [6.0, 6.0, 4.0]).unwrap(),
             );
-            mcp_picture(&doc).ok().and_then(|bytes| pixels_of(&bytes))
+            // The grid round the origin is switched off here: the far model's picture never
+            // showed it, so only the model is compared.
+            let mut camera = Camera::default();
+            if let Some((low, high)) = Outlines::of(doc.state()).bounds() {
+                camera.frame(low, high);
+            }
+            let style = curva_viewport::Style {
+                grid: false,
+                ..curva_viewport::Style::shaded()
+            };
+            picture_styled(&doc, &camera, style)
+                .ok()
+                .and_then(|bytes| pixels_of(&bytes))
         };
         let (Some(near), Some(far)) =
             (picture([2000.0, 2000.0, 0.0]), picture([5.0e8, 5.0e8, 0.0]))

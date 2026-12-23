@@ -3,9 +3,9 @@
 
 use crate::Message;
 use crate::commands::{curve_at, curves_of, cut_by};
-use crate::recipe::{Context, Derived, Made, ON_CURVE, Recipe, StepDef, Value};
+use crate::recipe::{Context, Derived, Made, ON_CURVE, OptionDef, Recipe, StepDef, Value};
 use curva_document::{Document, Shape};
-use curva_kernel::{Curve, Point, gap};
+use curva_kernel::{Carry, Curve, Point, gap};
 use std::cell::RefCell;
 
 /// The command. It keeps its cutters as curves, so a cutter that is itself trimmed goes on
@@ -13,6 +13,34 @@ use std::cell::RefCell;
 #[derive(Default)]
 pub struct Trim {
     cutters: RefCell<Option<Vec<Curve>>>,
+}
+
+const EXTEND_CUTTING_LINES: &str = "ExtendCuttingLines";
+
+/// The size of a curve's sampled points' box, as a length.
+fn extent(curve: &Curve) -> f64 {
+    let Ok(points) = curve.sample() else {
+        return 0.0;
+    };
+    let mut low = [f64::INFINITY; 3];
+    let mut high = [f64::NEG_INFINITY; 3];
+    for p in points {
+        for i in 0..3 {
+            low[i] = low[i].min(p[i]);
+            high[i] = high[i].max(p[i]);
+        }
+    }
+    gap(low, high)
+}
+
+/// The cutter carried past both its ends, along its end tangents, far enough to reach `target`
+/// (Rhino's ExtendCuttingLines). If it cannot be extended, the cutter is used as it is.
+fn extended_cutter(cutter: &Curve, target: &Curve) -> Curve {
+    let reach = 10.0 * (extent(cutter) + extent(target)).max(1.0);
+    cutter
+        .extended_by(true, reach, Carry::Tangent)
+        .and_then(|c| c.extended_by(false, reach, Carry::Tangent))
+        .unwrap_or_else(|_| cutter.clone())
 }
 
 /// What clicking a point would trim.
@@ -48,10 +76,18 @@ impl Trim {
         let Some((id, curve)) = curve_at(doc, at, ON_CURVE).map_err(|e| failed(&e))? else {
             return Ok(None);
         };
+        let extend = cx.toggle(EXTEND_CUTTING_LINES);
         let others: Vec<Curve> = self
             .cutters(cx)
             .into_iter()
             .filter(|c| *c != curve)
+            .map(|c| {
+                if extend {
+                    extended_cutter(&c, &curve)
+                } else {
+                    c
+                }
+            })
             .collect();
         let pieces = cut_by(&curve, &others).map_err(|e| failed(&e))?;
         if pieces.len() < 2 {
@@ -78,6 +114,7 @@ impl Trim {
 impl Recipe for Trim {
     const NAME: &'static str = "Trim";
     const APPLIES_EACH_ANSWER: bool = true;
+    const OPTIONS: &'static [OptionDef] = &[OptionDef::toggle(EXTEND_CUTTING_LINES, false)];
 
     fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
         let mut steps = vec![StepDef::objects("prompt.trim.cutters").curves()];
@@ -268,5 +305,37 @@ mod tests {
         processor.submit(&mut doc, "1,1");
         assert!((length_of_all(&doc) - 20.0).abs() < 1e-9);
         assert!(processor.is_running());
+    }
+
+    #[test]
+    fn extend_cutting_lines_reaches_a_cutter_that_stops_short() {
+        // The cutter from (3,1) to (3,5) does not reach the line at y 0 on its own; extended, it
+        // does, so clicking the right part removes it: 3 of the line and the 4-long cutter remain.
+        let mut doc = Document::default();
+        doc.add(Curve::line([0.0; 3], [10.0, 0.0, 0.0]).unwrap());
+        let cutter = doc.add(Curve::line([3.0, 1.0, 0.0], [3.0, 5.0, 0.0]).unwrap());
+        let mut processor = Processor::default();
+        doc.select(&[cutter]);
+        processor.submit(&mut doc, "trim");
+        processor.submit(&mut doc, "ExtendCuttingLines");
+        processor.click(&mut doc, [8.0, 0.0, 0.0]);
+        assert!(
+            (length_of_all(&doc) - 7.0).abs() < 1e-6,
+            "{}",
+            length_of_all(&doc)
+        );
+    }
+
+    #[test]
+    fn without_extension_a_short_cutter_trims_nothing() {
+        let mut doc = Document::default();
+        doc.add(Curve::line([0.0; 3], [10.0, 0.0, 0.0]).unwrap());
+        let cutter = doc.add(Curve::line([3.0, 1.0, 0.0], [3.0, 5.0, 0.0]).unwrap());
+        let mut processor = Processor::default();
+        doc.select(&[cutter]);
+        processor.submit(&mut doc, "trim");
+        processor.click(&mut doc, [8.0, 0.0, 0.0]);
+        // Nothing is crossed, so nothing is trimmed: the 10 line and the 4 cutter remain.
+        assert!((length_of_all(&doc) - 14.0).abs() < 1e-6);
     }
 }
