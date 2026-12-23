@@ -28,6 +28,9 @@ pub struct Level {
     /// same when the parent moves, so the sub-level's elevation follows it.
     #[serde(default)]
     pub offset: f64,
+    /// The building the level belongs to, by id; `None` for a level of the model, as before.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub building: Option<u64>,
 }
 
 /// A wall's or slab's place on a level: its path or outline is at the level's height.
@@ -51,13 +54,39 @@ pub struct Levels {
     /// The level new walls are drawn on.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     current: Option<u64>,
+    /// The buildings the levels may belong to (spec `level-model.md`, part 4). A file from before
+    /// buildings has none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    buildings: Vec<Building>,
+    /// The id the next building receives.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    next_building: u64,
+}
+
+fn is_zero(n: &u64) -> bool {
+    *n == 0
+}
+
+/// A building: a name, a base height, and its own levels. Its boundary is an optional closed
+/// curve, by object id, used for drawing and for picking the building a new object goes to.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Building {
+    /// Identifies it for as long as the document lasts.
+    pub id: u64,
+    /// Its name. No two buildings share one.
+    pub name: String,
+    /// Its base height above the model's zero, in the model's unit. Its levels stand above it.
+    pub base: f64,
+    /// The closed curve that bounds it, if one is drawn.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub boundary: Option<u64>,
 }
 
 impl Levels {
     /// Whether the model has never had a level, so that files can leave all this out.
     #[must_use]
     pub fn is_unused(&self) -> bool {
-        self.list.is_empty() && self.next == 0
+        self.list.is_empty() && self.next == 0 && self.buildings.is_empty()
     }
 
     /// Whether there is no level.
@@ -129,6 +158,7 @@ impl Document {
             elevation,
             parent: None,
             offset: 0.0,
+            building: None,
         });
         levels.current.get_or_insert(id);
         Some(id)
@@ -152,6 +182,82 @@ impl Document {
             level.offset = offset;
         }
         Some(id)
+    }
+
+    /// Adds a building with a name and a base height, and returns its id. None when the name is empty
+    /// or taken, or the base is not a number.
+    pub fn add_building(&mut self, name: &str, base: f64) -> Option<u64> {
+        let name = name.trim();
+        let levels = &mut self.state.levels;
+        if name.is_empty() || !base.is_finite() || levels.buildings.iter().any(|b| b.name == name) {
+            return None;
+        }
+        let id = levels.next_building;
+        levels.next_building += 1;
+        levels.buildings.push(Building {
+            id,
+            name: name.to_owned(),
+            base,
+            boundary: None,
+        });
+        Some(id)
+    }
+
+    /// Puts a level into a building, or out of any building (`None`). False when either is missing.
+    pub fn put_level_in_building(&mut self, level: u64, building: Option<u64>) -> bool {
+        let levels = &mut self.state.levels;
+        if building.is_some_and(|b| !levels.buildings.iter().any(|x| x.id == b)) {
+            return false;
+        }
+        match levels.list.iter_mut().find(|l| l.id == level) {
+            Some(l) => {
+                l.building = building;
+                true
+            }
+            None => false,
+        }
+    }
+
+    /// Changes a building's base height and moves its levels, and the objects on them, by the same
+    /// amount. Sub-levels move with their parents. The caller records the change once, so one undo
+    /// takes them back. False when there is no such building or the base is not a number.
+    pub fn set_building_base(&mut self, id: u64, base: f64) -> bool {
+        if !base.is_finite() {
+            return false;
+        }
+        let Some(building) = self.state.levels.buildings.iter_mut().find(|b| b.id == id) else {
+            return false;
+        };
+        let rise = base - building.base;
+        building.base = base;
+        // Only the levels that are not sub-levels: a sub-level moves with its parent.
+        let roots: Vec<(u64, f64)> = self
+            .state
+            .levels
+            .list
+            .iter()
+            .filter(|l| l.building == Some(id) && l.parent.is_none())
+            .map(|l| (l.id, l.elevation))
+            .collect();
+        for (level, elevation) in roots {
+            self.set_level_elevation(level, elevation + rise);
+        }
+        true
+    }
+
+    /// Sets or clears a building's boundary curve, by object id. False when there is no such
+    /// building, or the curve is not an object of the model.
+    pub fn set_building_boundary(&mut self, id: u64, curve: Option<u64>) -> bool {
+        if curve.is_some_and(|c| !self.state.objects.iter().any(|o| o.id == c)) {
+            return false;
+        }
+        match self.state.levels.buildings.iter_mut().find(|b| b.id == id) {
+            Some(b) => {
+                b.boundary = curve;
+                true
+            }
+            None => false,
+        }
     }
 
     /// Renames a level. False when there is no such level, or the name is empty or another's.
@@ -596,6 +702,45 @@ mod tests {
         assert!(
             !text.contains("parent"),
             "a level with no parent writes no parent key"
+        );
+    }
+
+    #[test]
+    fn changing_a_buildings_base_moves_its_levels_and_objects_in_one_undo_step() {
+        let mut doc = Document::default();
+        let ground = doc.add_level("Ground", 0.0).unwrap();
+        let first = doc.add_level("First", 3000.0).unwrap();
+        let block = doc.add_building("Block A", 0.0).expect("a building");
+        assert!(doc.put_level_in_building(ground, Some(block)));
+        assert!(doc.put_level_in_building(first, Some(block)));
+        let obj = plain_box(&mut doc, 3500.0);
+        assert!(doc.put_object_on_level(obj, Some(first)));
+        let before = doc.state().clone();
+        assert!(doc.set_building_base(block, 500.0));
+        doc.record_change(before);
+        assert_eq!(doc.state().levels.get(ground).unwrap().elevation, 500.0);
+        assert_eq!(doc.state().levels.get(first).unwrap().elevation, 3500.0);
+        assert!(
+            (lowest(&doc, obj) - 4000.0).abs() < 1e-9,
+            "the object rises with its level"
+        );
+        assert!(doc.undo());
+        assert_eq!(doc.state().levels.get(ground).unwrap().elevation, 0.0);
+        assert!(
+            (lowest(&doc, obj) - 3500.0).abs() < 1e-9,
+            "undo puts it back"
+        );
+    }
+
+    #[test]
+    fn a_level_saved_before_buildings_opens_with_none() {
+        let old: crate::levels::Level =
+            serde_json::from_str(r#"{"id":1,"name":"Ground","elevation":0.0}"#).unwrap();
+        assert_eq!(old.building, None);
+        let text = serde_json::to_string(&old).unwrap();
+        assert!(
+            !text.contains("building"),
+            "a level with no building writes no building key"
         );
     }
 }
