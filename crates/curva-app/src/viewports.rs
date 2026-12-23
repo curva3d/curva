@@ -478,7 +478,7 @@ impl Curva {
             painter.rect_stroke(
                 rect,
                 0.0,
-                egui::Stroke::new(1.0, theme::ACCENT),
+                egui::Stroke::new(1.0, theme::current().line_strong),
                 egui::StrokeKind::Inside,
             );
         }
@@ -516,7 +516,9 @@ impl Curva {
             self.refresh_scene();
             let frame = self.pane_frame(cursor, &previewed, drag_bodies.clone(), hovered, aimed);
             let drawing = self.pane_drawing(ui, *pane, *rect, &frame);
-            let painter = ui.painter().with_clip_rect(rect.intersect(area));
+            // Out to the window's edges, so the panels float over the view (owner, 22 December
+            // 2026); what a view frames stays in the part they leave free.
+            let painter = ui.painter().with_clip_rect(*rect);
             painter.add(egui_wgpu_callback(*rect, drawing));
             self.paint_pane_marks(ui, *pane, *rect, &frame);
             if self.inside_detail().is_some() {
