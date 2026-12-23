@@ -96,6 +96,7 @@ impl RadialDimension {
         lines.push((self.text_at, landing));
         let gap = style.text_gap() * scale;
         let text = Text {
+            columns: Vec::new(),
             content: shown,
             origin: plus(
                 plus(landing, self.x, if leftward { -gap } else { gap }),

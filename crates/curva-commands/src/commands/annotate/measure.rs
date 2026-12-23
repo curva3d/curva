@@ -168,6 +168,7 @@ impl Measure {
             })
         } else {
             Annotation::Text(Text {
+                columns: Vec::new(),
                 content: self.words(id),
                 origin: *points.first()?,
                 x,

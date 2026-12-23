@@ -159,6 +159,7 @@ fn at(place: &Text, u: f64, v: f64) -> Point {
 /// Text of the placement's look at `u`, `v`, of height `height`.
 fn words(place: &Text, content: &str, u: f64, v: f64, height: f64, align: TextAlign) -> Text {
     Text {
+        columns: Vec::new(),
         content: content.to_owned(),
         origin: at(place, u, v),
         height,
@@ -506,6 +507,7 @@ mod tests {
 
     fn place(height: f64) -> Text {
         Text {
+            columns: Vec::new(),
             content: String::new(),
             origin: [10.0, 20.0, 0.0],
             x: [1.0, 0.0, 0.0],

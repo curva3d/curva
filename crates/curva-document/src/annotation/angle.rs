@@ -133,6 +133,7 @@ impl AngleDimension {
         let (s, c) = middle.sin_cos();
         let outward: Point = std::array::from_fn(|i| self.x[i] * c + self.y[i] * s);
         let text = Text {
+            columns: Vec::new(),
             content: shown,
             origin: plus(at(middle), outward, style.text_gap() * scale),
             x: self.x,

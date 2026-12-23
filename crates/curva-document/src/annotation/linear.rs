@@ -143,6 +143,7 @@ impl Dimension {
             up = up.map(|v| -v);
         }
         let text = Text {
+            columns: Vec::new(),
             content: shown,
             origin: plus(middle, up, style.text_gap() * scale),
             x: reads,

@@ -130,6 +130,7 @@ impl Document {
         let origin = self.tag_origin(source, height)?;
         let [x, y] = self.work_plane();
         Some(Text {
+            columns: Vec::new(),
             content: self.tag_words(source, field),
             origin,
             x,

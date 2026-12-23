@@ -109,6 +109,7 @@ impl TitleBlock {
         let date = if ansi { "M/d/yyyy" } else { "yyyy-MM-dd" };
         let style = doc.current_annotation_style();
         let text = |content: String, u: f64, v: f64, height: f64| Text {
+            columns: Vec::new(),
             content,
             origin: [corner[0] + u * k, corner[1] + v * k, 0.0],
             x: [1.0, 0.0, 0.0],

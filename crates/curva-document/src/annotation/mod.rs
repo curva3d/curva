@@ -525,6 +525,7 @@ mod tests {
 
     fn note() -> Text {
         Text {
+            columns: Vec::new(),
             content: "Hall".to_owned(),
             origin: [1.0, 2.0, 0.0],
             x: [1.0, 0.0, 0.0],

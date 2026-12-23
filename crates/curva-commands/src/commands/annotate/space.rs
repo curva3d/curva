@@ -73,6 +73,7 @@ impl Recipe for Space {
                 return Err(Message::new("error.space.closed"));
             };
             let text = Text {
+                columns: Vec::new(),
                 content: words(&name, &outline, per_unit),
                 origin: centre(&outline),
                 x,

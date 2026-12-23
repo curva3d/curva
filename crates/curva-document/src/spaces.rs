@@ -312,6 +312,7 @@ mod tests {
         let mut doc = Document::default();
         let outline = doc.add(Curve::polyline(square(6000.0, 4000.0), true).unwrap());
         let label = doc.add_annotation(Annotation::Text(Text {
+            columns: Vec::new(),
             content: String::new(),
             origin: [0.0; 3],
             x: [1.0, 0.0, 0.0],
@@ -357,6 +358,7 @@ mod tests {
         let outline = doc.add(Curve::polyline(square(6000.0, 4000.0), true).unwrap());
         let text = || {
             Annotation::Text(Text {
+                columns: Vec::new(),
                 content: String::new(),
                 origin: [0.0; 3],
                 x: [1.0, 0.0, 0.0],
@@ -403,6 +405,7 @@ mod tests {
         let mut doc = Document::default();
         let outline = doc.add(Curve::polyline(square(6000.0, 4000.0), true).unwrap());
         let table = doc.add_annotation(Annotation::Text(Text {
+            columns: Vec::new(),
             content: String::new(),
             origin: [0.0; 3],
             x: [1.0, 0.0, 0.0],
@@ -414,6 +417,7 @@ mod tests {
         }));
         doc.add_user_text(table, &[(TABLE_KEY.to_owned(), "1".to_owned())]);
         let label = doc.add_annotation(Annotation::Text(Text {
+            columns: Vec::new(),
             content: String::new(),
             origin: [0.0; 3],
             x: [1.0, 0.0, 0.0],

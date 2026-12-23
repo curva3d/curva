@@ -59,6 +59,7 @@ impl Recipe for Table {
         let [x, y] = cx.plane();
         let mut made = Made::default();
         made.add.push(Shape::Annotation(Annotation::Text(Text {
+            columns: Vec::new(),
             content: table_words_with(cx.doc, &kinds, &columns, totals),
             origin: at,
             x,

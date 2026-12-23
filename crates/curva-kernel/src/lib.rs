@@ -87,7 +87,7 @@ mod surface_reparam;
 pub use spline::Spline;
 pub use surface::NurbsSurface;
 mod text;
-pub use text::{font_bytes, text_outlines};
+pub use text::{font_bytes, text_outlines, text_width};
 pub mod step;
 mod warm_up;
 pub use warm_up::warm_up;

@@ -143,6 +143,7 @@ impl OrdinateDimension {
         let gap = style.text_gap() * scale;
         let height = style.text_height * scale;
         let text = Text {
+            columns: Vec::new(),
             content: shown,
             origin: plus(
                 plus(self.leader, along, if forward { gap } else { -gap }),

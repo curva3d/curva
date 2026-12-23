@@ -381,6 +381,9 @@ fn hatch_drawing(
 pub fn text_glyphs(text: &crate::annotation::Text) -> Vec<Vec<Curve>> {
     use crate::annotation::{LINE_SPACING, TextAlign};
     let font = curva_kernel::font_bytes(text.font.as_deref());
+    if !text.columns.is_empty() {
+        return columned_glyphs(text, &font);
+    }
     let mut glyphs = Vec::new();
     for (row, line) in text.content.lines().enumerate() {
         #[allow(clippy::cast_precision_loss)]
@@ -410,6 +413,68 @@ pub fn text_glyphs(text: &crate::annotation::Text) -> Vec<Vec<Curve>> {
                 .map(|glyph| glyph.iter().map(|c| c.translated(by)).collect::<Vec<_>>()),
         );
     }
+    glyphs
+}
+
+/// The glyphs of a table text: each cell at its column's start, or for a right-aligned column at
+/// the column's right edge, so numbers line up; a thin rule between the rows, and a stronger one
+/// above a row that starts `Total`. A cell is measured in the text's font, so the columns are as
+/// wide as their cells were when the table was last worked out.
+fn columned_glyphs(text: &crate::annotation::Text, font: &[u8]) -> Vec<Vec<Curve>> {
+    use crate::annotation::{LINE_SPACING, TextAlign};
+    let mut starts = Vec::new();
+    let mut at = 0.0;
+    for column in &text.columns {
+        starts.push(at);
+        at += column.width;
+    }
+    let total = at;
+    let line_down = text.height * LINE_SPACING;
+    let mut glyphs = Vec::new();
+    let mut rules = Vec::new();
+    for (row, line) in text.content.lines().enumerate() {
+        #[allow(clippy::cast_precision_loss)]
+        let down = row as f64 * line_down;
+        let row_start: Point = std::array::from_fn(|i| text.origin[i] - text.y[i] * down);
+        for (col, cell) in line.split('\t').enumerate() {
+            let (Some(column), Some(&start)) = (text.columns.get(col), starts.get(col)) else {
+                break;
+            };
+            if cell.is_empty() {
+                continue;
+            }
+            let cell_width = curva_kernel::text_width(cell, font, text.height).unwrap_or(0.0);
+            let along = match column.align {
+                TextAlign::Left => start,
+                TextAlign::Centre => start + (column.width - cell_width) / 2.0,
+                TextAlign::Right => start + column.width - cell_width,
+            };
+            let origin: Point = std::array::from_fn(|i| row_start[i] + text.x[i] * along);
+            if let Ok(set) =
+                curva_kernel::text_outlines(cell, font, text.height, origin, text.x, text.y)
+            {
+                glyphs.extend(set);
+            }
+        }
+        if row > 0 {
+            // Midway between this row's baseline and the one above it.
+            #[allow(clippy::cast_precision_loss)]
+            let rule_down = (row as f64 - 0.5) * line_down;
+            let thickness = if line.starts_with("Total") {
+                text.height * 0.1
+            } else {
+                text.height * 0.03
+            };
+            let p0: Point = std::array::from_fn(|i| text.origin[i] - text.y[i] * rule_down);
+            let p1: Point = std::array::from_fn(|i| p0[i] + text.x[i] * total);
+            let p2: Point = std::array::from_fn(|i| p1[i] + text.y[i] * thickness);
+            let p3: Point = std::array::from_fn(|i| p0[i] + text.y[i] * thickness);
+            if let Ok(rule) = Curve::polyline(vec![p0, p1, p2, p3], true) {
+                rules.push(vec![rule]);
+            }
+        }
+    }
+    glyphs.extend(rules);
     glyphs
 }
 
