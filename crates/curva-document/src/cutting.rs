@@ -243,7 +243,10 @@ fn join_touching(
             let (Some(a), Some(b)) = (boxes[i], boxes[j]) else {
                 continue;
             };
-            if styles[i] == styles[j] && faces[i].colour == faces[j].colour && boxes_touch(a, b, tol) {
+            if styles[i] == styles[j]
+                && faces[i].colour == faces[j].colour
+                && boxes_touch(a, b, tol)
+            {
                 let (ri, rj) = (root(&parent, i), root(&parent, j));
                 parent[rj] = ri;
             }

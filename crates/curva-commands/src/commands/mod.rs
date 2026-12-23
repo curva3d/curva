@@ -42,6 +42,8 @@ pub mod mesh;
 mod nurbs;
 mod order;
 mod organise;
+#[cfg(test)]
+mod section_join_tests;
 mod select;
 mod subd;
 mod support;
