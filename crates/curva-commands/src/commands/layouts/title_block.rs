@@ -277,6 +277,25 @@ pub(crate) fn add_standard(doc: &mut Document, layout: u64) {
     }
 }
 
+/// A new sheet of a standard size, named `name`. With `with_block`, it gets the default title block,
+/// filled from the project and the sheet's own name and number, while the sheet is open for it. The
+/// caller takes the undo step.
+pub fn new_standard_sheet(
+    doc: &mut Document,
+    template: curva_document::templates::StandardTemplate,
+    name: String,
+    with_block: bool,
+) -> Option<u64> {
+    let sheet = doc.new_layout_from_standard(template, name)?;
+    if with_block {
+        let open = doc.space();
+        doc.set_space(Some(sheet));
+        add_standard(doc, sheet);
+        doc.set_space(open);
+    }
+    Some(sheet)
+}
+
 /// The border inside the sheet's margins, and the block's frame and cell lines, its lower left
 /// corner at `corner`, `k` paper units to a block unit.
 fn sheet_lines(size: [f64; 2], margins: [f64; 4], corner: [f64; 2], k: f64) -> Vec<Curve> {

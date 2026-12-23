@@ -30,6 +30,8 @@ pub(crate) struct LayoutsUi {
     shut: BTreeSet<String>,
     /// The layout whose delete is waiting for an answer (spec §3: Delete asks once).
     asked_delete: Option<u64>,
+    /// Whether a new sheet from a standard size leaves its title block out: the last choice made.
+    no_title_block: bool,
     /// The sheet on the clipboard, copied out of the model so it outlives the sheet.
     clip: Option<LayoutClip>,
 }
@@ -96,6 +98,7 @@ impl Curva {
         let (mut asked, mut new_layout) = (None, false);
         let mut from_template: Option<u64> = None;
         let mut from_standard: Option<curva_document::templates::StandardTemplate> = None;
+        let mut with_block = !self.frames.layouts_ui.no_title_block;
         ui.horizontal(|ui| {
             ui_kit::with_gap(ui, ui_kit::TIGHT_GAP, |ui| {
                 let mut tool = |icon: &str, hint: String| {
@@ -114,37 +117,13 @@ impl Curva {
                     Some(row) if delete => asked = Some(Asked::Delete(row)),
                     _ => {}
                 }
-                let templates: Vec<(u64, String)> = self
-                    .doc
-                    .templates()
-                    .iter()
-                    .map(|template| (template.id, template.name.clone()))
-                    .collect();
-                ui.menu_button(say("ui.layout.from_template"), |ui| {
-                    for (id, name) in &templates {
-                        if ui.button(name.as_str()).clicked() {
-                            from_template = Some(*id);
-                            ui.close();
-                        }
-                    }
-                    if !templates.is_empty() {
-                        ui.separator();
-                    }
-                    for template in curva_document::templates::standard_templates() {
-                        let key = if template.landscape {
-                            "ui.layout.standard_landscape"
-                        } else {
-                            "ui.layout.standard_portrait"
-                        };
-                        let label = self
-                            .text
-                            .render(&Message::with(key, vec![template.paper.to_owned()]));
-                        if ui.button(label).clicked() {
-                            from_standard = Some(template);
-                            ui.close();
-                        }
-                    }
-                });
+                let (template, standard) = self.template_menu(ui, &mut with_block);
+                if template.is_some() {
+                    from_template = template;
+                }
+                if standard.is_some() {
+                    from_standard = standard;
+                }
                 let clip_held = self.frames.layouts_ui.clip.is_some();
                 if clip_held && ui.button(say("ui.layouts.paste")).clicked() {
                     asked = Some(Asked::Paste);
@@ -163,8 +142,9 @@ impl Curva {
         if let Some(template) = from_template {
             self.new_sheet_from_template(template);
         }
+        self.frames.layouts_ui.no_title_block = !with_block;
         if let Some(template) = from_standard {
-            self.new_sheet_from_standard(template);
+            self.new_sheet_from_standard(template, with_block);
         }
         asked
     }
@@ -190,9 +170,62 @@ impl Curva {
         });
     }
 
+    /// The New layout menu: the model's templates, the title block choice, and the standard sizes.
+    /// Returns the template and the standard size picked, if any.
+    fn template_menu(
+        &self,
+        ui: &mut egui::Ui,
+        with_block: &mut bool,
+    ) -> (
+        Option<u64>,
+        Option<curva_document::templates::StandardTemplate>,
+    ) {
+        let say = |key: &'static str| self.text.render(&Message::new(key));
+        let templates: Vec<(u64, String)> = self
+            .doc
+            .templates()
+            .iter()
+            .map(|template| (template.id, template.name.clone()))
+            .collect();
+        let (mut from_template, mut from_standard) = (None, None);
+        ui.menu_button(say("ui.layout.from_template"), |ui| {
+            for (id, name) in &templates {
+                if ui.button(name.as_str()).clicked() {
+                    from_template = Some(*id);
+                    ui.close();
+                }
+            }
+            if !templates.is_empty() {
+                ui.separator();
+            }
+            ui_kit::pick(ui, with_block, true, say("ui.layout.title_default"));
+            ui_kit::pick(ui, with_block, false, say("ui.layout.title_none"));
+            ui.separator();
+            for template in curva_document::templates::standard_templates() {
+                let key = if template.landscape {
+                    "ui.layout.standard_landscape"
+                } else {
+                    "ui.layout.standard_portrait"
+                };
+                let label = self
+                    .text
+                    .render(&Message::with(key, vec![template.paper.to_owned()]));
+                if ui.button(label).clicked() {
+                    from_standard = Some(template);
+                    ui.close();
+                }
+            }
+        });
+        (from_template, from_standard)
+    }
+
     /// A new sheet of one of Curva's standard sizes, named after its paper ("A1", then "A1 2" and so
     /// on while taken), as one undo step.
-    fn new_sheet_from_standard(&mut self, template: curva_document::templates::StandardTemplate) {
+    fn new_sheet_from_standard(
+        &mut self,
+        template: curva_document::templates::StandardTemplate,
+        with_block: bool,
+    ) {
         let paper = template.paper;
         let name = (1..=1000)
             .map(|number| {
@@ -205,7 +238,7 @@ impl Curva {
             .find(|name| !self.doc.layouts().iter().any(|l| &l.name == name))
             .unwrap_or_else(|| paper.to_owned());
         self.undoable(|doc| {
-            doc.new_layout_from_standard(template, name);
+            curva_commands::commands::new_standard_sheet(doc, template, name, with_block);
         });
     }
 

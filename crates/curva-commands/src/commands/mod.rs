@@ -38,6 +38,7 @@ mod arguments;
 mod edit;
 mod files;
 mod layouts;
+pub use layouts::title_block::new_standard_sheet;
 pub mod mesh;
 mod nurbs;
 mod order;

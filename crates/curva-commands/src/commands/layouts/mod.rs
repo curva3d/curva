@@ -13,7 +13,7 @@ pub(crate) mod revision;
 pub(crate) mod scale_bar;
 pub(crate) mod section_style;
 pub(crate) mod sheet_index;
-pub(crate) mod title_block;
+pub mod title_block;
 
 /// This folder's commands, as the command list holds them; `commands/order.rs` keeps their
 /// place in it.
