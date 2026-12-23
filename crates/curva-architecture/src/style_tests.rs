@@ -753,9 +753,15 @@ fn layered_on(doc: &mut curva_document::Document, opo_type: &str, style: &str) -
 fn a_wall_and_a_slab_take_their_style_layers_and_an_unsized_member_is_not_skipped() {
     let mut doc = curva_document::Document::default();
     assert!(doc.add_object_style(layered_record("wall", "Brick", 0.2)));
-    assert!(doc.add_object_style(layered_record("slab", "Floor", 0.2)));
+    assert!(doc.add_object_style(layered_record("slab", "Floor", 0.1)));
     let wall = layered_on(&mut doc, crate::walls::WALL_TYPE, "Brick");
     let slab = layered_on(&mut doc, crate::slabs::SLAB_TYPE, "Floor");
+    // The slab is made with its style: Floor's layers reach it, as they do when a slab is placed.
+    assert_eq!(
+        refresh_members(&mut doc, "Floor"),
+        1,
+        "the slab takes its style's layers"
+    );
 
     doc.edit_object_style("wall", "Brick", |s| s.layers[0].thickness = 0.3);
     assert_eq!(refresh_members(&mut doc, "Brick"), 1);
@@ -765,7 +771,7 @@ fn a_wall_and_a_slab_take_their_style_layers_and_an_unsized_member_is_not_skippe
     );
     assert_eq!(
         doc.opo_object(slab).expect("there").values["layers"][0]["thickness"].as_f64(),
-        None,
+        Some(0.1),
         "a slab of another style is not refreshed"
     );
     assert_eq!(
