@@ -3,7 +3,7 @@
 //! to the one record it concerns, so other styles and fields from newer versions stay as they are.
 //! The caller records each change once, so one undo takes it back with all that followed it.
 
-use crate::style::{Content, Error, Kind, Size, Styles, refresh_members, rename_style};
+use crate::style::{Content, Error, Kind, Size, Styles, change_style, rename_style};
 use crate::style_panel::{self, DEFAULT, PanelError, Row};
 use crate::wall_types::WallLayer;
 use curva_document::{Document, Shape};
@@ -128,8 +128,8 @@ pub fn delete(doc: &mut Document, kind: Kind, name: &str) -> Result<(), PanelErr
     Ok(())
 }
 
-/// Changes the layers or sizes of style `name` by `edit`, and brings the objects that use it up to
-/// date. Returns how many objects changed.
+/// Changes the layers or sizes of style `name` by `edit`, and the objects that use it follow. A
+/// width or depth typed on one object stays as it is.
 ///
 /// # Errors
 ///
@@ -139,7 +139,7 @@ pub fn change(
     kind: Kind,
     name: &str,
     edit: impl FnOnce(&mut Styles) -> Result<(), Error>,
-) -> Result<usize, PanelError> {
+) -> Result<(), PanelError> {
     let mut styles = styles_of(doc)?;
     edit(&mut styles)?;
     let stored = kind.stored_name();
@@ -150,7 +150,7 @@ pub fn change(
     let Some(new) = new else {
         return Err(Error::NoSuchStyle(name.to_owned()).into());
     };
-    doc.edit_object_style(stored, name, |record| {
+    change_style(doc, stored, name, |record| {
         // A size keeps the values of its own that the rules do not read.
         let kept = std::mem::take(&mut record.sizes);
         record.sizes = new.sizes;
@@ -162,7 +162,7 @@ pub fn change(
         record.layers = new.layers;
         record.next_layer_id = new.next_layer_id;
     });
-    Ok(refresh_members(doc, name))
+    Ok(())
 }
 
 /// A new layer as the panel adds one: a thin finish.
@@ -212,6 +212,8 @@ fn store_new(doc: &mut Document, styles: &Styles, kind: Kind, name: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use curva_document::opo::{OpoObject, StyleRef};
+    use serde_json::json;
 
     #[test]
     fn a_style_is_added_copied_renamed_and_deleted() {
@@ -261,5 +263,31 @@ mod tests {
         doc.add_object_style(unknown);
         assert_eq!(rows(&doc, Kind::Column).expect("rows").len(), 1);
         assert_eq!(doc.object_styles().len(), 2);
+    }
+    #[test]
+    fn a_changed_size_moves_its_objects_but_not_a_width_typed_on_one() {
+        let mut doc = Document::default();
+        add(&mut doc, Kind::Column).expect("added");
+        let mut column = |width: f64| {
+            let mut object = OpoObject::new(crate::members::COLUMN_TYPE);
+            object.values.insert("width".into(), json!(width));
+            object.values.insert("depth".into(), json!(0.3));
+            object.style = Some(StyleRef {
+                name: DEFAULT.into(),
+                size: Some("300 x 300".into()),
+            });
+            doc.add_opo(object)
+        };
+        let [follows, typed] = [0.3, 0.25].map(&mut column);
+        change(&mut doc, Kind::Column, DEFAULT, |styles| {
+            styles.set_size_numbers(Kind::Column, DEFAULT, "300 x 300", 500.0, 400.0)
+        })
+        .expect("changed");
+        let numbers = |id| {
+            let values = &doc.opo_object(id).expect("there").values;
+            [&values["width"], &values["depth"]].map(|n| n.as_f64())
+        };
+        assert_eq!(numbers(follows), [Some(0.5), Some(0.4)]);
+        assert_eq!(numbers(typed), [Some(0.25), Some(0.4)]);
     }
 }

@@ -234,7 +234,7 @@ impl Curva {
             Asked::Change(edit) => self.undoable(|doc| {
                 let changed =
                     style_edit::change(doc, kind, &chosen, |styles| edit(styles, kind, &chosen));
-                done = changed.map(|_| None);
+                done = changed.map(|()| None);
             }),
         }
         match done {

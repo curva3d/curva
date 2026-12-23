@@ -588,3 +588,52 @@ fn a_style_rename_to_a_taken_name_is_refused() {
         "Concrete"
     );
 }
+
+fn width_of(doc: &curva_document::Document, id: u64) -> f64 {
+    doc.opo_object(id)
+        .and_then(|o| o.values.get("width"))
+        .and_then(serde_json::Value::as_f64)
+        .unwrap_or(f64::NAN)
+}
+
+#[test]
+fn changing_a_style_width_moves_each_member_without_a_typed_width_and_undo_takes_all_back() {
+    let mut doc = curva_document::Document::default();
+    assert!(doc.add_object_style(column_record("Concrete", "Small", 300.0)));
+    let follows = column_on(&mut doc, "Concrete", Some("Small"));
+    let typed = column_on(&mut doc, "Concrete", Some("Small"));
+    doc.edit_opo(typed, |object| {
+        object
+            .values
+            .insert("width".into(), serde_json::json!(0.25));
+    });
+
+    let before = doc.state().clone();
+    assert!(crate::style::change_style(
+        &mut doc,
+        "column",
+        "Concrete",
+        |s| {
+            s.sizes[0].width = 500.0;
+        }
+    ));
+    doc.record_change(before.clone());
+
+    assert!((width_of(&doc, follows) - 0.5).abs() < 1e-9);
+    assert!((width_of(&doc, typed) - 0.25).abs() < 1e-9);
+    assert!(doc.undo());
+    assert_eq!(doc.state(), &before);
+}
+
+#[test]
+fn changing_a_missing_style_changes_nothing() {
+    let mut doc = curva_document::Document::default();
+    let before = doc.state().clone();
+    assert!(!crate::style::change_style(
+        &mut doc,
+        "column",
+        "Missing",
+        |_| {}
+    ));
+    assert_eq!(doc.state(), &before);
+}

@@ -8,6 +8,13 @@ use curva_architecture::style_edit;
 const PANEL: layout::Piece = layout::Piece::ObjectStyles;
 
 pub(super) fn object_styles() -> Vec<Step> {
+    let mut steps = build_ups();
+    steps.extend(sizes());
+    steps
+}
+
+/// A wall's layers, and styles copied and deleted.
+fn build_ups() -> Vec<Step> {
     vec![
         Step::Start,
         Step::Settle,
@@ -63,6 +70,12 @@ pub(super) fn object_styles() -> Vec<Step> {
             let count = c.doc.object_styles().len();
             verdict(count == 1, format!("{count} left"))
         }),
+    ]
+}
+
+/// A column style's sizes, and the columns on them.
+fn sizes() -> Vec<Step> {
+    vec![
         Step::Do("the sizes of a column style", column_style),
         Step::Wait(SETTLE),
         Step::Click(button("Add a size"), false),
@@ -73,11 +86,53 @@ pub(super) fn object_styles() -> Vec<Step> {
             verdict(sizes == 2, format!("{sizes} sizes"))
         }),
         Step::Picture("styles-sizes.png"),
+        Step::Do(
+            "two columns on it, one with a width of its own",
+            two_columns,
+        ),
+        Step::Wait(SETTLE),
+        Step::Click(Spot::Noted("style size", "300 x 300", WIDTH, 0.0), false),
+        Step::Wait(SETTLE),
+        Step::Type("500"),
+        Step::Enter,
+        Step::Wait(SETTLE),
+        Step::Check(
+            "S7 a new width reaches a column, but not one typed on it",
+            |c, _, run| {
+                let widths: Vec<Option<f64>> = run.ids.iter().map(|id| width_of(c, *id)).collect();
+                verdict(widths == [Some(0.5), Some(0.25)], format!("{widths:?}"))
+            },
+        ),
+        Step::Picture("styles-used.png"),
     ]
 }
 
 /// How far right of a row's middle its thickness is.
 const THICKNESS: f32 = 125.0;
+
+/// How far right of a size's middle its width is.
+const WIDTH: f32 = 6.0;
+
+fn width_of(c: &Curva, id: u64) -> Option<f64> {
+    c.doc.opo_object(id)?.values.get("width")?.as_f64()
+}
+
+fn two_columns(c: &mut Curva, _: &egui::Ui, run: &mut UiChecks) -> Result<String, String> {
+    use curva_document::opo::{OpoObject, StyleRef};
+    run.ids = [0.3, 0.25]
+        .map(|width| {
+            let mut column = OpoObject::new(curva_architecture::members::COLUMN_TYPE);
+            column.values.insert("width".into(), width.into());
+            column.values.insert("depth".into(), 0.3.into());
+            column.style = Some(StyleRef {
+                name: "Default".into(),
+                size: Some("300 x 300".into()),
+            });
+            c.doc.add_opo(column)
+        })
+        .to_vec();
+    Ok(format!("{:?}", run.ids))
+}
 
 fn button(name: &'static str) -> Spot {
     Spot::Noted("list button", name, 0.0, 0.0)

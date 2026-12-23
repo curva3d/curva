@@ -38,7 +38,7 @@ use std::fmt;
 
 mod members;
 mod records;
-pub use members::{copied_styles, paste_style, refresh_members, rename_style};
+pub use members::{change_style, copied_styles, paste_style, refresh_members, rename_style};
 #[cfg(test)]
 mod values_tests;
 
@@ -344,7 +344,6 @@ impl Styles {
         Ok(())
     }
 
-    /// The sizes of style `name`, mutable. Refused for a style that holds layers.
     /// The sizes of style `name`, or `None` when it does not exist or holds layers.
     #[must_use]
     pub fn sizes(&self, kind: Kind, name: &str) -> Option<&[Size]> {
@@ -354,6 +353,7 @@ impl Styles {
         }
     }
 
+    /// The sizes of style `name`, mutable. Refused for a style that holds layers.
     fn sizes_mut(&mut self, kind: Kind, name: &str) -> Result<&mut Vec<Size>, Error> {
         let at = self.index(kind, name)?;
         match &mut self.styles[at].content {

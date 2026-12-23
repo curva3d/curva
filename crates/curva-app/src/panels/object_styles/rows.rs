@@ -335,6 +335,7 @@ impl Curva {
                 }
             });
         });
+        ui_checks::note_spot(ui.ctx(), ("style size", &size.name), row.rect);
         if set == *size {
             return ui_kit::row_pressed(ui, &row).then(|| Asked::PickSize(size.name.clone()));
         }
