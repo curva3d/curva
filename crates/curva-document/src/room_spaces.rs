@@ -211,6 +211,62 @@ impl Document {
         }
     }
 
+    /// After copies are made: a copied space is a space of its own. Its label keeps what the
+    /// original's label had, with its own copy of the outline, linked to it. A room space's point
+    /// moves with the copy; if the new place is a closed room the copy follows it, and if not, its
+    /// outline is kept as a hand-made one. `old` and `new` pair each original with its copy.
+    pub(crate) fn remap_spaces(
+        &mut self,
+        old: &[u64],
+        new: &[u64],
+        move_shape: &dyn Fn(&Shape) -> Shape,
+        move_point: &dyn Fn(Point) -> Point,
+    ) {
+        for (&source, &copy) in old.iter().zip(new) {
+            let Some(label) = self.state.objects.iter().find(|o| o.id == source) else {
+                continue;
+            };
+            let text = label.user_text.clone();
+            let Some(outline_id) = text.get(OUTLINE_KEY).and_then(|t| t.parse::<u64>().ok()) else {
+                continue;
+            };
+            let Some((outline_shape, outline_layer)) = self
+                .state
+                .objects
+                .iter()
+                .find(|o| o.id == outline_id)
+                .map(|o| (o.shape.clone(), o.layer))
+            else {
+                continue;
+            };
+            let outline_copy = match old.iter().position(|&o| o == outline_id) {
+                Some(at) => new[at],
+                None => self.add_shape_on(move_shape(&outline_shape), Some(outline_layer)),
+            };
+            let mut copied = text;
+            copied.insert(OUTLINE_KEY.to_owned(), outline_copy.to_string());
+            for key in [ROOM_STAMP_KEY, ROOM_MANUAL_KEY, ROOM_OPEN_KEY] {
+                copied.remove(key);
+            }
+            let point = copied.get(ROOM_KEY).and_then(|t| point_of(t));
+            if let Some(point) = point {
+                let moved = move_point(point);
+                copied.insert(ROOM_KEY.to_owned(), point_text(moved));
+                let level = copied
+                    .get(ROOM_LEVEL_KEY)
+                    .and_then(|t| level_of(t))
+                    .flatten();
+                let walls = level_walls(self, level);
+                if !matches!(room_at(&walls, &[], moved), Some(Room::Closed { .. })) {
+                    copied.insert(ROOM_MANUAL_KEY.to_owned(), "1".to_owned());
+                }
+            }
+            if let Some(object) = self.state.objects.iter_mut().find(|o| o.id == copy) {
+                Arc::make_mut(object).user_text = copied;
+            }
+        }
+    }
+
     /// Sets or clears a flag of a room space's label, writing only a change.
     fn set_flag(&mut self, label: u64, key: &str, on: bool) {
         let Some(index) = self.state.objects.iter().position(|o| o.id == label) else {

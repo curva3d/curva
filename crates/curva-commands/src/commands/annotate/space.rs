@@ -437,6 +437,45 @@ mod tests {
     }
 
     #[test]
+    fn a_copied_room_space_gets_its_own_outline_moved_with_it_and_is_hand_made_outside_the_walls() {
+        let mut doc = Document::default();
+        box_of_walls(&mut doc);
+        run(&mut doc, &["Space", "Point", "3000,2000"]);
+        let label = room_labels(&doc)[0];
+        let min_x = |doc: &Document, id: u64| {
+            outline_of(doc, id)
+                .iter()
+                .fold(f64::MAX, |m, p| m.min(p[0]))
+        };
+        let original_min = min_x(&doc, label);
+        let copy = doc.copy(&[label], [5000.0, 0.0, 0.0])[0];
+        assert!(doc.room_is_manual(copy));
+        assert!(!doc.room_is_manual(label));
+        let copy_outline = outline_of(&doc, copy);
+        assert!(!copy_outline.is_empty());
+        assert!((min_x(&doc, copy) - (original_min + 5000.0)).abs() < 1.0);
+        let original_outline: u64 = doc
+            .state()
+            .objects
+            .iter()
+            .find(|o| o.id == label)
+            .unwrap()
+            .user_text[OUTLINE_KEY]
+            .parse()
+            .unwrap();
+        let copy_link: u64 = doc
+            .state()
+            .objects
+            .iter()
+            .find(|o| o.id == copy)
+            .unwrap()
+            .user_text[OUTLINE_KEY]
+            .parse()
+            .unwrap();
+        assert_ne!(original_outline, copy_link);
+    }
+
+    #[test]
     fn a_space_starts_at_the_height_of_its_level_and_three_metres_without_a_level_above() {
         let mut doc = Document::default();
         let ground = doc.add_level("Ground", 0.0).unwrap();
