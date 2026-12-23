@@ -8,6 +8,7 @@
 //! objects that changed are placed again.
 
 use crate::*;
+use curva_commands::DisplayMode;
 use curva_document::State;
 use curva_document::drawing::Mark;
 use curva_document::fields::FieldContext;
@@ -354,16 +355,23 @@ fn spawn(
     receiver
 }
 
-/// The page direction a viewport's standard view draws, or `None` for a view a page does not draw.
-fn page_direction(view: StandardView) -> Option<PageDirection> {
-    match view {
-        StandardView::Top => Some(PageDirection::Top),
-        StandardView::Front => Some(PageDirection::Front),
-        StandardView::Back => Some(PageDirection::Back),
-        StandardView::Left => Some(PageDirection::Left),
-        StandardView::Right => Some(PageDirection::Right),
-        _ => None,
-    }
+/// The page direction a viewport draws from its standard view, or `None` for a view a page does not draw:
+/// a plan is drawn from above in any display, and an elevation only in a line display (not a shaded model),
+/// so an ordinary front view in a shaded display stays the 3D model.
+fn page_direction(view: StandardView, display: DisplayMode) -> Option<PageDirection> {
+    let direction = match view {
+        StandardView::Top => PageDirection::Top,
+        StandardView::Front => PageDirection::Front,
+        StandardView::Back => PageDirection::Back,
+        StandardView::Left => PageDirection::Left,
+        StandardView::Right => PageDirection::Right,
+        _ => return None,
+    };
+    let line_display = matches!(
+        display,
+        DisplayMode::Wireframe | DisplayMode::Hidden | DisplayMode::Technical
+    );
+    (direction == PageDirection::Top || line_display).then_some(direction)
 }
 
 /// A viewport's page as drawn: its lines, then its faces.
@@ -374,7 +382,7 @@ impl Curva {
     /// pane is a perspective or bottom view, or it shows a sheet.
     pub(crate) fn plan_page_drawing(&self, pane: usize) -> Option<PageDrawing> {
         let mut pages = self.plan_pages.borrow_mut();
-        match page_direction(self.panes[pane].view) {
+        match page_direction(self.panes[pane].view, self.panes[pane].display) {
             Some(direction) if self.settings.plan_pages && !self.shows_sheet(pane) => {
                 pages.set_direction(pane, direction);
             }
@@ -715,6 +723,30 @@ mod tests {
         assert!(cache.built.is_some());
         cache.set_direction(PageDirection::Front);
         assert!(cache.built.is_none());
+    }
+
+    #[test]
+    fn an_ordinary_front_pane_stays_3d_and_a_drawing_one_is_a_page() {
+        assert_eq!(
+            page_direction(StandardView::Front, DisplayMode::Shaded),
+            None
+        );
+        assert_eq!(
+            page_direction(StandardView::Front, DisplayMode::Ghosted),
+            None
+        );
+        assert_eq!(
+            page_direction(StandardView::Front, DisplayMode::Hidden),
+            Some(PageDirection::Front)
+        );
+        assert_eq!(
+            page_direction(StandardView::Top, DisplayMode::Shaded),
+            Some(PageDirection::Top)
+        );
+        assert_eq!(
+            page_direction(StandardView::Perspective, DisplayMode::Hidden),
+            None
+        );
     }
 
     #[test]
