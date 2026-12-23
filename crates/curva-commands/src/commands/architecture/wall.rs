@@ -518,14 +518,19 @@ mod tests {
             "it starts on, as the wall type does"
         );
         let mut doc = Document::default();
-        run(
-            &mut doc,
-            &["wall", "loadbearing", "no", "0,0", "2000,0", ""],
-        );
+        run(&mut doc, &["wall", "LoadBearing=No", "0,0", "2000,0", ""]);
         assert_eq!(
             kept(&doc),
             Some(false),
             "a wall drawn with it off is not load-bearing"
+        );
+        // Typing the option's name alone flips it, so the wall is not load-bearing either.
+        let mut doc = Document::default();
+        run(&mut doc, &["wall", "loadbearing", "0,0", "2000,0", ""]);
+        assert_eq!(
+            kept(&doc),
+            Some(false),
+            "typing the name alone turns it off too"
         );
     }
 
