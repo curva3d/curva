@@ -388,11 +388,11 @@ mod tests {
 
     #[test]
     fn only_files_a_format_opens_start_the_program_with_the_model() {
-        assert!(crate::opens_at_start("model.curva"));
-        assert!(crate::opens_at_start("model.3DM"));
-        assert!(crate::opens_at_start("plan.dwg"));
-        assert!(!crate::opens_at_start("picture.png"));
-        assert!(!crate::opens_at_start("--open"));
+        assert!(crate::arguments::opens_at_start("model.curva"));
+        assert!(crate::arguments::opens_at_start("model.3DM"));
+        assert!(crate::arguments::opens_at_start("plan.dwg"));
+        assert!(!crate::arguments::opens_at_start("picture.png"));
+        assert!(!crate::arguments::opens_at_start("--open"));
     }
 
     use super::*;
