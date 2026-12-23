@@ -383,3 +383,38 @@ mod placed_tests {
         assert_eq!(opening.values["sill_height"], 0.0, "the default sill");
     }
 }
+
+#[cfg(test)]
+mod sill_tests {
+    use crate::commands::run;
+    use curva_architecture::kinds::OPENING_NICHE;
+    use curva_document::{Document, Unit};
+
+    fn sill_of_the_opening(doc: &Document) -> f64 {
+        doc.state()
+            .objects
+            .iter()
+            .filter_map(|o| doc.opo_object(o.id))
+            .filter(|opo| opo.opo_type == OPENING_NICHE)
+            .last()
+            .and_then(|opo| opo.values["sill_height"].as_f64())
+            .expect("an opening with a sill")
+    }
+
+    #[test]
+    fn a_sill_of_900_mm_set_through_the_option_is_kept_in_millimetres() {
+        let mut doc = Document::default();
+        run(&mut doc, &["wall", "0,0", "5000,0", ""]);
+        run(&mut doc, &["opening", "sill", "900", "2000,300"]);
+        assert!((sill_of_the_opening(&doc) - 0.9).abs() < 1e-9);
+    }
+
+    #[test]
+    fn a_sill_of_0_9_m_set_through_the_option_is_kept_in_metres() {
+        let mut doc = Document::default();
+        doc.set_unit(Unit::Metres, false);
+        run(&mut doc, &["wall", "0,0", "5,0", ""]);
+        run(&mut doc, &["opening", "sill", "0.9", "2,0.3"]);
+        assert!((sill_of_the_opening(&doc) - 0.9).abs() < 1e-9);
+    }
+}
