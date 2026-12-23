@@ -522,3 +522,24 @@ pub(super) fn selection_8(pen: &Pen<'_>, key: &str) -> bool {
     }
     true
 }
+
+/// Stairs, the one kind of object that has no icon of its own yet. Stroke only, centred on (11, 11).
+pub(super) fn selection_9(pen: &Pen<'_>, key: &str) -> bool {
+    if key != "selstairs" {
+        return false;
+    }
+    let accent = pen.stroke();
+    pen.path_in(
+        &[
+            (3.0, 17.0),
+            (8.0, 17.0),
+            (8.0, 13.0),
+            (13.0, 13.0),
+            (13.0, 9.0),
+            (18.0, 9.0),
+        ],
+        false,
+        accent,
+    );
+    true
+}

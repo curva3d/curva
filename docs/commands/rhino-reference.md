@@ -133,6 +133,7 @@ Rhino's steps in order, Rhino's options, which of them Curva has, and its status
 | SelLeader | none (#851) | none | none | done |
 | SelHatch | none (#851) | none | none | done |
 | SelDot | none (#851) | none | none | done |
+| SelStairs | none (Curva) | none | none | done |
 | SelClippingPlane | none: adds the clipping planes, which the curve selections leave out (#851) | none | none | done |
 | SelBlockInstance | none (#851) | none | none | done |
 | SelName | Not read: Rhino's page redirected; complete from Rhino. Adds to the selection, as Rhino 8's `-SelName` did (#851) | to confirm | none | partly |

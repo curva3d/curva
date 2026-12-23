@@ -117,6 +117,7 @@ pub(super) const ORDER: &[&str] = &[
     "SelDot",
     "SelClippingPlane",
     "SelBlockInstance",
+    "SelStairs",
     "HideSwap",
     "Points",
     "Lines",
