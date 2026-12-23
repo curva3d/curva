@@ -908,7 +908,7 @@ mod tests {
     #[test]
     fn a_double_sliding_or_folding_door_writes_its_own_operation() {
         for (op, expected) in [
-            ("DOUBLE_DOOR_DOUBLE_SWING", ".DOUBLE_DOOR_DOUBLE_SWING."),
+            ("DOUBLE_DOOR_SINGLE_SWING", ".DOUBLE_DOOR_SINGLE_SWING."),
             ("SLIDING_TO_LEFT", ".SLIDING_TO_LEFT."),
             ("FOLDING_TO_RIGHT", ".FOLDING_TO_RIGHT."),
         ] {
