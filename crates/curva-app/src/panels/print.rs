@@ -9,8 +9,7 @@ use std::sync::mpsc::{Receiver, TryRecvError};
 /// What the Print panel holds between frames.
 #[derive(Default)]
 pub(crate) struct PrintPanel {
-    /// The layouts ticked to print; `None` until the panel first opens, when the one being
-    /// worked on (or every one) is ticked.
+    /// The layouts ticked to print; `None` until the panel first opens, when every one is ticked.
     chosen: Option<Vec<u64>>,
     /// Whether everything prints black.
     black: bool,
@@ -145,14 +144,20 @@ impl Curva {
             ui.label(say("error.print_no_layouts"));
             return;
         }
-        let space = self.open_layout();
         let panel = &mut self.print_panel;
-        let chosen = panel.chosen.get_or_insert_with(|| match space {
-            Some(id) => vec![id],
-            None => layouts.iter().map(|(id, _)| *id).collect(),
-        });
+        let chosen = panel
+            .chosen
+            .get_or_insert_with(|| layouts.iter().map(|(id, _)| *id).collect());
         chosen.retain(|id| layouts.iter().any(|(l, _)| l == id));
         ui_kit::section(ui, say("ui.print.layouts"));
+        ui.horizontal(|ui| {
+            if ui.button(say("ui.print.all")).clicked() {
+                *chosen = layouts.iter().map(|(id, _)| *id).collect();
+            }
+            if ui.button(say("ui.print.none")).clicked() {
+                chosen.clear();
+            }
+        });
         layout_ticks(ui, chosen, &layouts);
         ui.separator();
         print_choices(ui, panel, &say);
