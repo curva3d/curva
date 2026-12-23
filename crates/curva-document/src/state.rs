@@ -48,6 +48,12 @@ pub struct State {
     /// The clipping planes (spec `layouts.md` §3); files leave out an empty list.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub clipping_planes: Vec<clipping::ClippingPlane>,
+    /// The section lines (spec `layouts.md` §3); files leave out an empty list.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub section_lines: Vec<crate::section_line::SectionLine>,
+    /// The arrow section lines take when they have none of their own; files leave out `None`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub section_line_arrow: Option<crate::section_line::ArrowMark>,
     /// The document's own annotation styles; empty means the standard ones for its unit.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub annotation_styles: Vec<annotation::AnnotationStyle>,
@@ -325,6 +331,8 @@ impl State {
             next_layout,
             layout_folders,
             clipping_planes,
+            section_lines,
+            section_line_arrow,
             annotation_styles,
             current_annotation_style,
             hatch_patterns,
@@ -354,6 +362,8 @@ impl State {
             && *next_layout == other.next_layout
             && *layout_folders == other.layout_folders
             && *clipping_planes == other.clipping_planes
+            && *section_lines == other.section_lines
+            && *section_line_arrow == other.section_line_arrow
             && *annotation_styles == other.annotation_styles
             && *current_annotation_style == other.current_annotation_style
             && *hatch_patterns == other.hatch_patterns
@@ -436,6 +446,8 @@ impl Default for State {
             next_layout: 0,
             layout_folders: Vec::new(),
             clipping_planes: Vec::new(),
+            section_lines: Vec::new(),
+            section_line_arrow: None,
             annotation_styles: Vec::new(),
             current_annotation_style: 0,
             hatch_patterns: Vec::new(),
