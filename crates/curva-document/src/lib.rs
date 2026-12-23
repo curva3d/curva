@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
+mod detail_picture;
 mod ids;
 mod last_change;
 pub use ids::id_set;

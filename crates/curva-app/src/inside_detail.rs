@@ -246,7 +246,14 @@ impl Curva {
         };
         let kept = self.detail_camera(&detail, height);
         let camera = self.panes[DETAIL_PANE].camera;
-        if detail.locked {
+        let view_locked = self
+            .doc
+            .state()
+            .detail_views
+            .get(&frame)
+            .and_then(|id| self.doc.view_by_id(*id))
+            .is_some_and(|saved| saved.locked);
+        if detail.locked || view_locked {
             self.panes[DETAIL_PANE].camera = kept;
             return;
         }
@@ -275,6 +282,7 @@ impl Curva {
             d.distance = shows;
             d.scale = flat.then(|| (per_height / shows).clamp(1e-6, 1e3));
         });
+        self.doc.share_detail_picture(frame);
     }
 }
 
