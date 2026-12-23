@@ -13,10 +13,16 @@ pub(crate) const DIAGONAL: &str = "Diagonal";
 pub(crate) const CUBE: &str = "Cube";
 pub(crate) const THREE_POINT: &str = "3Point";
 pub(crate) const VERTICAL: &str = "Vertical";
+/// The base from the midpoint of an edge, one of its ends, and a point on the opposite side: the
+/// edge is centred on the midpoint (docs.mcneel.com, Rhino 8 Box, EdgeMidpoint).
+pub(crate) const EDGE_MIDPOINT: &str = "EdgeMidpoint";
 
 /// Whether `mode` is one of these ways.
 pub(crate) fn is_way(mode: Option<&str>) -> bool {
-    matches!(mode, Some(DIAGONAL | CUBE | THREE_POINT | VERTICAL))
+    matches!(
+        mode,
+        Some(DIAGONAL | CUBE | THREE_POINT | VERTICAL | EDGE_MIDPOINT)
+    )
 }
 
 fn point(cx: &Context<'_>, index: usize) -> Option<Point> {
@@ -34,7 +40,12 @@ fn plus(p: Point, direction: Point, amount: f64) -> Point {
 
 /// The steps of `mode` given the answers so far.
 pub(crate) fn steps(cx: &Context<'_>, mode: &str) -> Vec<StepDef> {
-    let mut steps = vec![StepDef::point("prompt.box.first")];
+    let first_prompt = if mode == EDGE_MIDPOINT {
+        "prompt.box.edge_mid"
+    } else {
+        "prompt.box.first"
+    };
+    let mut steps = vec![StepDef::point(first_prompt)];
     if mode == DIAGONAL {
         steps[0] = StepDef::point("prompt.box.first").offering(&[CUBE]);
     }
@@ -49,14 +60,14 @@ pub(crate) fn steps(cx: &Context<'_>, mode: &str) -> Vec<StepDef> {
     let Some(edge_end) = point(cx, 1) else {
         return steps;
     };
-    let side = if mode == VERTICAL {
-        "prompt.box.height_point"
-    } else {
-        "prompt.box.width_point"
+    let side = match mode {
+        VERTICAL => "prompt.box.height_point",
+        EDGE_MIDPOINT => "prompt.box.side_point",
+        _ => "prompt.box.width_point",
     };
     steps.push(StepDef::point(side).from(edge_end));
     if let Some(third) = point(cx, 2)
-        && let Some((_, axes, _)) = frame(cx, mode, first, edge_end, third)
+        && let Some((_, axes, _)) = frame(cx, frame_mode(mode), first, edge_end, third)
     {
         let last = if mode == VERTICAL {
             "prompt.box.depth"
@@ -66,6 +77,16 @@ pub(crate) fn steps(cx: &Context<'_>, mode: &str) -> Vec<StepDef> {
         steps.push(StepDef::along(last, third, axes[2]));
     }
     steps
+}
+
+/// The way `frame` builds a base by: `Vertical` its own, and the base from three points (`3Point`
+/// and `EdgeMidpoint`) in the plane of those points.
+fn frame_mode(mode: &str) -> &str {
+    if mode == VERTICAL {
+        VERTICAL
+    } else {
+        THREE_POINT
+    }
 }
 
 /// For `3Point` and `Vertical`: the box's corner, its three directions (each of length 1) and the
@@ -132,8 +153,15 @@ pub(crate) fn placed(cx: &Context<'_>, mode: &str) -> Option<(Point, Point, Poin
         );
         return Some((corner, x, y, [dx.abs(), dy.abs(), dz.abs()]));
     }
+    // From the midpoint, the edge's other end is as far beyond the midpoint as the end is.
+    let (first, edge_end) = if mode == EDGE_MIDPOINT {
+        let end = point(cx, 1)?;
+        (plus(first, sub(first, end), 1.0), end)
+    } else {
+        (first, point(cx, 1)?)
+    };
     let (corner, [a, b, c], [length, second]) =
-        frame(cx, mode, first, point(cx, 1)?, point(cx, 2)?)?;
+        frame(cx, frame_mode(mode), first, edge_end, point(cx, 2)?)?;
     let last = match cx.values.get(3)? {
         Value::Number(last) => *last,
         _ => return None,
