@@ -16,6 +16,30 @@ by completing one open `tidy-up` issue in code it owns, before its next feature;
 goes straight to features. The open issues are listed in `docs/reviews/code-health-2026-11-19.md`.
 *(Added to every status page at the owner's request.)*
 
+## Interface — 22 December 2026 (the new look, `docs/specs/ui-frame.md`)
+
+The owner approved building it in chat ("approved, lets go with your recomendations"), starting with step 0, which changes nothing on screen, then the colours, with pictures of each step.
+
+**Step 0, one place for each thing:** sizes in `ui_kit/sizes.rs`, times in `ui_kit/motion.rs`, every colour in `theme.rs`, the panels in `panels/list.rs`, the command bar in `command_bar.rs`. Tests fail when a size, a time or a colour is written anywhere else.
+
+**Step 1, the new colours:** lighter greys in the dark theme, whiter panels in the light one, and the 3D view runs to the window's edges behind the panels. Orange is only for the model and the tool in use: a chosen tab is a neutral wash, a switch that is on is filled, icons are one colour. A test checks that words reach a contrast of 4.5 on everything they are written on, in all four themes.
+
+**Step 2, floating panels:** 14 points between panels and round the window, controls 26 tall, and one rule for corners (`ui_kit::inside`: an inner radius is the outer one less the gap). Panels glide to their place and size (`ui_kit::glide`) and follow the pointer at once; the shadow deepens while one is dragged. A layout 0.2.0 saved as standard opens with the new sizes. A floating panel hides to the edge its own side is nearest to. Not yet: menus growing out of their button (they only fade), folders unrolling, and panels making room for a dragged one.
+
+**Step 3, the top row:** one row with the bare mark, the menus, the specialization's tabs (NURBS, Polygon, Modify and Publisher moved up from the command bar, which keeps their sub-tabs and buttons), the file's name over its folder with a dot for unsaved changes (a click offers Copy path and Open folder), Search, the assistant's icon, a menu of all five specializations with Urban, and Workspaces with Reset layout. What gives way in a narrow window is one function, `top_bar/places.rs`. Search uses the command line's matching and shows a command's keys. Checked by clicking through it: `--ui-checks <folder> --check top-row`. Not yet: the system's title bar stays until the test window has been tried on Windows; Mac menus (step 3b).
+
+**Step 4, the command bar:** the tab's groups with a few commands each, icon over name and the group's name under them; Transform stays at the right on every tab. The command running is filled in the accent. A group's dots open a sheet with every command of the tab, its own search over all tabs, a pin and Reset bar; dragging a command from the sheet onto any group adds it there, along the bar moves it and off the bar removes it, with a mark where it will go, and a right-click does the same; the choices are kept in `settings.json` as `bar`. As the window narrows, commands go behind the dots, then the names go (`command_bar/fit.rs`). What a group starts with is `first` in `command_bar.rs`. Checked with `--ui-checks <folder> --check command-bar`.
+
+**The Architecture tabs:** Architecture, in the menu at the top right, brings its own tabs: Draw, Architecture, Modify, Annotate and Views. The Architecture tab has Wall, Door, Window, Slab and Levels on the bar and the rest behind the dots. A new command gets its button with one line in `commands/architecture/mod.rs`, and a test asks for it. The choice is kept with the settings. Checked with `--check specialization`.
+
+**Step 4b, descriptions under the pointer:** half a second's rest on a command, a tab, a snap, a drawing aid or an icon shows its name, its keys and one short line; it goes on a press, a key, a scroll or when the pointer leaves. Every command has its line in `crates/curva-commands/locales/en-about.txt`, which the bar, the sheet, Search and the command line's suggestions all read; a test fails when a command has none or it is over 60 characters. Settings, General, Descriptions on hover turns them off. Checked with `--ui-checks <folder> --check descriptions`. Not yet: buttons that are words inside panels and dialogs, which come with the panels (step 7).
+
+**Layouts and project details:** a layout is renamed from its menu, with F2 while the pointer is over the panel, or by a slow second click; an empty or used name is refused in the command line and stays to be changed. Move up and Move down in the menu change the order, which the file keeps and Print follows. Settings, General, Project holds the name, number, author and subject as document texts. Checked with `--ui-checks <folder> --check layout-names`.
+
+**Learned:** `curva --ui-pictures <folder>` runs without a screen on Linux with `xvfb-run` and Mesa's software Vulkan (`mesa-vulkan-drivers`, `libxkbcommon-x11-0`), about six minutes for the 19 pictures, and gives the same pixels each time, so a tidy-up can be checked by comparing them.
+
+**Next:** step 3, the top row. Before it, a try of the window without a title bar on Windows (branch `check/window-without-title-bar`), and a measure of smoothness with a large model.
+
 ## Features stream — 15 December 2026 (new setup: the 14 December list, then #514 and #1178)
 
 **Merged:** #1234, #1241, #1242, #1243, #1246, #1250, #1253, #1255, #1257, #1259, #1261, #1263, #1264, #1266, #1268, #1270, #1283, #1286, #1288, #1289 (the 14 December list in order, then command options from #514).
@@ -906,3 +930,7 @@ required check, and pull requests that touch no website files merge without it.
 - Restoring a recovery file saves the restored model to a new recovery file before the old one is deleted.
 - A curve read from a `.curva` file gets the same checks as a new one (audit F-04, #914); a damaged file is refused with a message.
 - Still open: #1190 (4 to 7 second stalls on a large model), and panics in the DXF, STEP, IFC and 3dm readers.
+
+**Object memory on main's #912 design (check/object-loft-on-main):** a recipe is one record (maker, version, options as data, inputs in order); mirror, offset, mesh and loft are its makers, and a record of an unknown maker or a later version is kept as read and never made. A loft remembers its curves: a deleted curve becomes the loft's own copy; copying a loft with its curves links the copies, copying or pasting it alone gives it its own curves. Opening a file remakes nothing. Properties shows "Made from". Not done: the remaker hook for Revolve, Sweep and Extrude, and Mirror, Offset and Mesh moved onto it.
+
+**Background recipe runner (PR #1537, check/doc-snapshot):** a recipe can give its work as `Recipe::background`; it runs on its own thread against a snapshot of the model and its result is put in only if the model is unchanged, otherwise the command ends with `Step::Dropped` and says so. Escape leaves the model unchanged; the command bar shows a job after 0.5 s. OffsetSrf is the first user; the other slow recipes (MeshToNURB, SubD conversions) are next. Timing on 5,000 objects: 96 µs to take the copy, 160 µs to check it.

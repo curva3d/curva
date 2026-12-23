@@ -14,4 +14,4 @@ workspace = true
 curva-document = { path = "../curva-document" }
 # PDF writing (spec `drawing-output.md` §4): from the Typst project, on pdf-writer and subsetter.
 # MIT OR Apache-2.0. No default features: no raster image or font-system loading yet.
-krilla = { version = "0.8.2", default-features = false }
+krilla = { version = "0.8.2", default-features = false, features = ["simple-text"] }

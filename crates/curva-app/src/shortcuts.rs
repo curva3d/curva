@@ -25,7 +25,11 @@ impl Curva {
         if !std::mem::take(&mut self.settings_ui.shortcut_drawn) {
             self.settings_ui.capturing = None;
         }
-        if !self.typed.is_empty() || self.naming_layer || self.settings_ui.capturing.is_some() {
+        if !self.typed.is_empty()
+            || self.naming_layer
+            || self.searching(ctx)
+            || self.settings_ui.capturing.is_some()
+        {
             return;
         }
         let keys = &self.settings.keys;
@@ -139,7 +143,7 @@ impl Curva {
             self.clipboard = self
                 .selected_shapes()
                 .into_iter()
-                .map(|(id, shape)| (shape, self.doc.layer_of(id)))
+                .map(|(id, shape)| (shape, self.doc.layer_of(id), self.doc.copy_memory_of(id)))
                 .collect();
             if !self.clipboard.is_empty() {
                 ctx.copy_text(CLIPBOARD_MARK.to_owned());
@@ -154,7 +158,7 @@ impl Curva {
             self.undoable(|doc| {
                 let added: Vec<u64> = shapes
                     .into_iter()
-                    .map(|(shape, layer)| doc.add_shape_on(shape, layer))
+                    .map(|(shape, layer, memory)| doc.add_shape_with_memory(shape, layer, memory))
                     .collect();
                 doc.select(&added);
             });

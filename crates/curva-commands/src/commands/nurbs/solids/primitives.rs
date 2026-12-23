@@ -6,7 +6,7 @@ use super::round_ways::{
     self, Base, FOUR_POINT, THREE_POINT, TWO_POINT, points_taken, sphere_through,
 };
 use crate::Message;
-use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef, Value};
+use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef, Value, point_run, run_points};
 use curva_document::Shape;
 use curva_kernel::{Body, Curve, KernelError, Point, Spline, cross, dot, gap, sub, unit};
 use std::f64::consts::TAU;
@@ -18,6 +18,9 @@ const BOTH_SIDES: &str = "BothSides";
 const DIRECTION_CONSTRAINT: &str = "DirectionConstraint";
 /// The ways a cylinder's or cone's height direction is set, as Rhino 8 lists them.
 const DIRECTIONS: [&str; 3] = ["None", "Vertical", "AroundCurve"];
+/// Torus's `AroundCurve`: the ring goes round a picked curve, as the smallest circle round it.
+const AROUND_CURVE: &str = "AroundCurve";
+const FIT_POINTS: &str = "FitPoints";
 
 fn point(cx: &Context<'_>, index: usize) -> Option<Point> {
     cx.values.get(index).and_then(Value::point)
@@ -258,16 +261,63 @@ fn growth(cx: &Context<'_>, base: &Base, next: usize) -> Option<(Point, f64)> {
 #[derive(Default)]
 pub struct Sphere;
 
+/// The curve picked as the first answer, if it is one.
+fn picked_curve(cx: &Context<'_>) -> Option<Curve> {
+    let Some(Value::Objects(ids)) = cx.values.first() else {
+        return None;
+    };
+    crate::commands::support::curves_of(cx.doc, ids)
+        .into_iter()
+        .next()
+        .map(|(_, curve)| curve)
+}
+
+/// `Sphere` AroundCurve (help: "Creates a sphere from its center point on a curve, and a point on
+/// the base circle perpendicular to the curve"): the curve, the centre on it, then a point on the
+/// base circle, whose distance from the centre is the radius (not confirmed in Rhino).
+fn around_steps(cx: &Context<'_>) -> Vec<StepDef> {
+    let mut steps = vec![StepDef::objects("prompt.sphere.around").curves().one()];
+    if picked_curve(cx).is_none() {
+        return steps;
+    }
+    steps.push(StepDef::point("prompt.sphere.around_point"));
+    if let (Some(curve), Some(at)) = (picked_curve(cx), point(cx, 1)) {
+        let centre = crate::commands::support::perpendicular_frame(&curve, at)
+            .map_or(at, |(centre, _)| centre);
+        steps.push(StepDef::point("prompt.sphere.around_base").from(centre));
+    }
+    steps
+}
+
+/// The sphere from `Sphere` AroundCurve's answers, or `None` until they are all given.
+fn around_sphere(cx: &Context<'_>) -> Result<Option<(Point, f64)>, Message> {
+    let (Some(curve), Some(at), Some(base)) = (picked_curve(cx), point(cx, 1), point(cx, 2)) else {
+        return Ok(None);
+    };
+    let Some((centre, _)) = crate::commands::support::perpendicular_frame(&curve, at) else {
+        return Err(Message::new("error.bad_radius"));
+    };
+    Ok(Some((centre, gap(centre, base))))
+}
+
 impl Recipe for Sphere {
     const NAME: &'static str = "sphere";
     const OPTIONS: &'static [OptionDef] = &[
         OptionDef::mode(TWO_POINT),
         OptionDef::mode(THREE_POINT),
         OptionDef::mode(FOUR_POINT),
+        OptionDef::mode(AROUND_CURVE),
+        OptionDef::mode(FIT_POINTS),
         OptionDef::toggle(DIAMETER, false),
     ];
 
     fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
+        if cx.mode == Some(AROUND_CURVE) {
+            return around_steps(cx);
+        }
+        if cx.mode == Some(FIT_POINTS) {
+            return point_run(cx, "prompt.sphere.fit_first", "prompt.sphere.fit_next", 4);
+        }
         if let Some(mode) = cx.mode.filter(|_| points_taken(cx.mode).is_some()) {
             return round_ways::point_steps(cx, mode);
         }
@@ -275,6 +325,8 @@ impl Recipe for Sphere {
             TWO_POINT,
             THREE_POINT,
             FOUR_POINT,
+            AROUND_CURVE,
+            FIT_POINTS,
             DIAMETER,
         ]);
         let mut steps = vec![first];
@@ -288,6 +340,18 @@ impl Recipe for Sphere {
 
     fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
         let found = match cx.mode {
+            Some(AROUND_CURVE) => around_sphere(cx)?,
+            Some(FIT_POINTS) => {
+                let points = run_points(cx);
+                if points.len() < 4 {
+                    None
+                } else {
+                    Some(
+                        crate::commands::support::fit_sphere(&points)
+                            .ok_or_else(|| Message::new("error.fit_points"))?,
+                    )
+                }
+            }
             Some(FOUR_POINT) => {
                 let picked = [0, 1, 2, 3].map(|k| point(cx, k));
                 match picked {
@@ -504,15 +568,31 @@ impl Recipe for Torus {
     const OPTIONS: &'static [OptionDef] = &[
         OptionDef::mode(TWO_POINT),
         OptionDef::mode(THREE_POINT),
+        OptionDef::mode(AROUND_CURVE),
         OptionDef::toggle(DIAMETER, false),
     ];
 
     fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
+        if cx.mode == Some(AROUND_CURVE) {
+            // The curve, a point on it, the ring's radius, then the tube's.
+            let mut steps = vec![StepDef::objects("prompt.torus.around").curves().one()];
+            if !matches!(cx.values.first(), Some(Value::Objects(_))) {
+                return steps;
+            }
+            steps.push(StepDef::point("prompt.torus.around_point"));
+            if let Some(at) = point(cx, 1) {
+                steps.push(StepDef::number("prompt.torus.radius").from(at));
+            }
+            if around_frame(cx).is_some() {
+                steps.push(StepDef::number("prompt.torus.second").offering(&[]));
+            }
+            return steps;
+        }
         let mut steps = base_steps(
             cx,
             "prompt.torus.centre",
             "prompt.torus.radius",
-            &[TWO_POINT, THREE_POINT],
+            &[TWO_POINT, THREE_POINT, AROUND_CURVE],
         );
         if let Some((base, _)) = whole_base(cx) {
             let on_ring = plus(base.centre, base.x, base.r);
@@ -526,7 +606,12 @@ impl Recipe for Torus {
     }
 
     fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
-        let Some((base, next)) = round_base(cx) else {
+        let found = if cx.mode == Some(AROUND_CURVE) {
+            around_frame(cx)
+        } else {
+            round_base(cx)
+        };
+        let Some((base, next)) = found else {
             return Ok(Made::default());
         };
         let Some(tube) = number(cx, next) else {
@@ -561,6 +646,22 @@ impl Recipe for Torus {
             "done.torus",
         )
     }
+}
+
+/// The base for `AroundCurve`, as Rhino draws it: the picked curve, a point on it (the base's
+/// centre), then the ring's radius. The base stands perpendicular to the curve there, and the
+/// torus's centre line runs along the curve. Returns the base and the index of the tube's radius.
+fn around_frame(cx: &Context<'_>) -> Option<(Base, usize)> {
+    let Some(Value::Objects(ids)) = cx.values.first() else {
+        return None;
+    };
+    let (_, curve) = crate::commands::support::curves_of(cx.doc, ids)
+        .into_iter()
+        .next()?;
+    let at = point(cx, 1)?;
+    let (centre, [x, y]) = crate::commands::support::perpendicular_frame(&curve, at)?;
+    let r = radius(cx, number(cx, 2)?);
+    Some((Base { centre, r, x, y }, 3))
 }
 
 /// `Tube`: the base's centre, two radii and the height. `Diameter` takes the sizes as diameters.
@@ -921,5 +1022,79 @@ mod tests {
                 "{lines:?}: {made} against {expected}"
             );
         }
+    }
+
+    #[test]
+    fn a_torus_around_a_curve_has_its_centre_on_the_curve() {
+        let mut doc = Document::default();
+        // a circle of radius 5 in XY: at its point (5,0,0) the curve runs along Y. The base
+        // stands perpendicular to it there, the ring of radius 5 and a tube of radius 1 give the
+        // torus 2 pi^2 R r^2
+        let ring =
+            doc.add(Curve::circle_on([0.0; 3], 5.0, [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]).unwrap());
+        doc.select(&[ring]);
+        run(&mut doc, &["torus", "AroundCurve", "", "5,0,0", "5", "1"]);
+        let volume = doc
+            .state()
+            .objects
+            .last()
+            .unwrap()
+            .shape
+            .body()
+            .unwrap()
+            .volume()
+            .unwrap();
+        assert!((volume - 2.0 * PI * PI * 5.0).abs() < 1e-2, "{volume}");
+    }
+
+    #[test]
+    fn a_sphere_around_a_curve_is_centred_on_it() {
+        let mut doc = Document::default();
+        // a circle of radius 5 in XY: at (5,0,0) its centre sits on the curve; the base point
+        // (5,0,2) is 2 from it, so the sphere has radius 2
+        let ring =
+            doc.add(Curve::circle_on([0.0; 3], 5.0, [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]).unwrap());
+        doc.select(&[ring]);
+        run(&mut doc, &["sphere", "AroundCurve", "", "5,0,0", "5,0,2"]);
+        let volume = doc
+            .state()
+            .objects
+            .last()
+            .unwrap()
+            .shape
+            .body()
+            .unwrap()
+            .volume()
+            .unwrap();
+        assert!((volume - 4.0 / 3.0 * PI * 8.0).abs() < 1e-2, "{volume}");
+    }
+
+    #[test]
+    fn a_sphere_fitted_through_points_on_it() {
+        // four points on a sphere of radius 3 about (1,2,3)
+        let mut doc = Document::default();
+        run(
+            &mut doc,
+            &[
+                "sphere",
+                "fitpoints",
+                "4,2,3",
+                "-2,2,3",
+                "1,5,3",
+                "1,2,6",
+                "",
+            ],
+        );
+        let volume = doc
+            .state()
+            .objects
+            .last()
+            .unwrap()
+            .shape
+            .body()
+            .unwrap()
+            .volume()
+            .unwrap();
+        assert!((volume - 4.0 / 3.0 * PI * 27.0).abs() < 1e-2, "{volume}");
     }
 }

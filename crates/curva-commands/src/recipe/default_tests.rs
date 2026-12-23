@@ -74,3 +74,52 @@ fn a_recipe_that_gives_no_starting_value_keeps_the_option_default() {
     };
     assert_eq!(cx.number("Size"), 1.0);
 }
+
+/// A recipe whose background spins until it is stopped, and records that it ended.
+#[derive(Default)]
+struct Spins;
+
+static SPINS_ENDED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+impl Recipe for Spins {
+    const NAME: &'static str = "spinstest";
+
+    fn steps(&self, _cx: &Context<'_>) -> Vec<StepDef> {
+        vec![StepDef::number("prompt.offsetsrf.distance")]
+    }
+
+    fn make(&self, _cx: &Context<'_>) -> Result<Made, Message> {
+        Ok(Made::default())
+    }
+
+    fn background(&self, _cx: &Context<'_>) -> Option<Background> {
+        Some(Box::new(|_cx, stopping| {
+            while !stopping() {
+                std::thread::sleep(std::time::Duration::from_millis(5));
+            }
+            SPINS_ENDED.store(true, std::sync::atomic::Ordering::SeqCst);
+            Ok(Made::default())
+        }))
+    }
+}
+
+#[test]
+fn a_stopped_background_job_ends_soon_and_changes_nothing() {
+    use crate::{Answer, Command, Step};
+    let mut doc = Document::default();
+    let before = doc.state().clone();
+    let mut command = super::run::RecipeCommand::<Spins>::default();
+    let Step::Working(working) = command.step(&mut doc, Some(Answer::Number(3.0))) else {
+        panic!("the work should be on its own thread");
+    };
+    working.job.stop();
+    let started = std::time::Instant::now();
+    while !SPINS_ENDED.load(std::sync::atomic::Ordering::SeqCst) {
+        assert!(
+            started.elapsed() < std::time::Duration::from_secs(2),
+            "the stopped job did not end"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    assert_eq!(doc.state(), &before, "a stopped job changes nothing");
+}
