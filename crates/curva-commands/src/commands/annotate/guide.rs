@@ -6,6 +6,7 @@
 //! columns, LabelV for the rows). `FromCurves` makes a guide from each picked flat curve, keeping its
 //! shape, and says how many it left out.
 
+use crate::commands::annotate::guide_grid::label_after;
 use crate::commands::unexpected;
 use crate::recipe::OptionDef;
 use crate::{Answer, Command, Kind, Live, Message, Request, Step};
@@ -17,6 +18,9 @@ const GRID: &str = "Grid";
 const CURVES: &str = "FromCurves";
 const LABEL_U: &str = "LabelU";
 const LABEL_V: &str = "LabelV";
+/// Whether a grid's letters skip I and O. On by default, so a grid never shows a label easily
+/// taken for a figure; VisualARQ does not skip them, which is why this is a choice.
+const SKIP_IO: &str = "SkipIO";
 const GUIDES: &str = "Guides";
 /// The user-text key a guide keeps its label under.
 pub(crate) const LABEL_KEY: &str = ".curva.va.guide.label";
@@ -97,6 +101,8 @@ pub struct Guide {
     added: usize,
     /// How many picked curves were left out for not being flat.
     skipped: usize,
+    /// Whether a grid's letters skip I and O; `None` means on, the default.
+    skip_io: Option<bool>,
 }
 
 /// The layer guides go on, made the first time one is needed.
@@ -169,21 +175,35 @@ impl Guide {
     /// if they were not typed.
     fn grid(&mut self, doc: &mut Document, a: Point, b: Point, (rows, columns): (u64, u64)) {
         let base = self.label(doc);
-        let mut label = self.grid_v.take().unwrap_or_else(|| base.clone());
+        let skip = self.skip_io.unwrap_or(true);
+        let first_v = self.grid_v.take().unwrap_or_else(|| base.clone());
         for k in 0..rows {
             let y = spread(a[1], b[1], k, rows);
             if let Ok(line) = Curve::line([a[0], y, a[2]], [b[0], y, a[2]]) {
+                let label =
+                    label_after(&first_v, k as usize, skip).unwrap_or_else(|| first_v.clone());
                 self.put_as(doc, line, &label);
-                label = next_label(&label);
             }
         }
-        let mut label = self.grid_u.take().unwrap_or(base);
+        let first_u = self.grid_u.take().unwrap_or(base);
         for k in 0..columns {
             let x = spread(a[0], b[0], k, columns);
             if let Ok(line) = Curve::line([x, a[1], a[2]], [x, b[1], a[2]]) {
+                let label =
+                    label_after(&first_u, k as usize, skip).unwrap_or_else(|| first_u.clone());
                 self.put_as(doc, line, &label);
-                label = next_label(&label);
             }
+        }
+    }
+
+    /// Puts the lines of a grid made from a base point as guides: the rows, then the columns, each
+    /// numbered from the next label and counting on as a grid does, skipping I and O unless turned off.
+    pub(super) fn place_grid(&mut self, doc: &mut Document, rows: Vec<Curve>, columns: Vec<Curve>) {
+        let base = self.label(doc);
+        let skip = self.skip_io.unwrap_or(true);
+        for (k, line) in rows.into_iter().chain(columns).enumerate() {
+            let label = label_after(&base, k, skip).unwrap_or_else(|| base.clone());
+            self.put_as(doc, line, &label);
         }
     }
 
@@ -215,9 +235,18 @@ impl Guide {
             Stage::GridCounts(..) => {
                 let u = self.grid_u.clone().unwrap_or_else(|| label.clone());
                 let v = self.grid_v.clone().unwrap_or_else(|| label.clone());
+                let io = if self.skip_io.unwrap_or(true) {
+                    "on"
+                } else {
+                    "off"
+                };
                 Request {
-                    options: vec![LABEL_U, LABEL_V],
-                    option_labels: vec![format!("{LABEL_U}={u}"), format!("{LABEL_V}={v}")],
+                    options: vec![LABEL_U, LABEL_V, SKIP_IO],
+                    option_labels: vec![
+                        format!("{LABEL_U}={u}"),
+                        format!("{LABEL_V}={v}"),
+                        format!("{SKIP_IO}={io}"),
+                    ],
                     ..Request::new("prompt.guide.grid_counts", Kind::Path)
                 }
             }
@@ -350,6 +379,10 @@ impl Guide {
                 self.stage = Stage::GridLabel(Axis::Rows, a, b);
                 self.ask(doc)
             }
+            Answer::Option(SKIP_IO) if matches!(self.stage, Stage::GridCounts(..)) => {
+                self.skip_io = Some(!self.skip_io.unwrap_or(true));
+                self.ask(doc)
+            }
             Answer::Path(words) if matches!(self.stage, Stage::GridLabel(..)) => {
                 let Stage::GridLabel(axis, a, b) = self.stage else {
                     return unexpected();
@@ -466,6 +499,30 @@ mod tests {
             command.step(&mut doc, answer);
         }
         assert_eq!(labels(&doc), ["1", "2", "A", "B", "C"]);
+    }
+
+    #[test]
+    fn a_grid_skips_i_and_o_by_default_and_can_keep_them() {
+        let mut doc = Document::default();
+        run(
+            &mut doc,
+            &["Guide", "Grid", "0,0", "10,10", "LabelV", "A", "9 1", ""],
+        );
+        assert_eq!(
+            labels(&doc),
+            ["A", "B", "C", "D", "E", "F", "G", "H", "J", "1"]
+        );
+        let mut doc = Document::default();
+        run(
+            &mut doc,
+            &[
+                "Guide", "Grid", "0,0", "10,10", "LabelV", "A", "SkipIO", "9 1", "",
+            ],
+        );
+        assert_eq!(
+            labels(&doc),
+            ["A", "B", "C", "D", "E", "F", "G", "H", "I", "1"]
+        );
     }
 
     #[test]
