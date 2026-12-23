@@ -8,7 +8,7 @@
 //!
 //! The checks are lists of [`Step`]s in `checks.rs`, one per name: `layouts` (the floating Layouts
 //! panel's close cross and hide V, each in two timings), `typing`, `options`, `escape`, `previews`,
-//! `snapping`, `clipboard`, `print` and `plan-print`.
+//! `snapping`, `clipboard`, `print`, `plan-hatch` and `plan-print`.
 //!
 //! Not covered here: input Curva takes from the operating system rather than from egui (the window's
 //! own frame and buttons, shortcuts the system handles first). Nothing writes the Windows clipboard:
