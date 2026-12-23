@@ -52,6 +52,7 @@ mod icons;
 mod inside_detail;
 mod keymap;
 mod layout;
+mod level_marks;
 mod menus;
 mod mesh_preview;
 mod mouse;

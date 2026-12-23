@@ -463,6 +463,10 @@ impl Curva {
         if self.wall_edit_gesture(ui, pane, response, size) {
             return;
         }
+        // A click on a level mark makes that level the current one, as the Levels panel does.
+        if self.level_mark_click(pane, response, size) {
+            return;
+        }
         // A right-click that does not move the view is Enter, as in Rhino (#697).
         if response.secondary_clicked() {
             self.enter_requested = true;
