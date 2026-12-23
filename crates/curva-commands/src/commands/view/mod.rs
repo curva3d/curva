@@ -17,6 +17,26 @@ pub(crate) mod zoom;
 pub(crate) mod zoom_extents;
 pub(crate) mod zoom_selected;
 
+/// The buttons of the Views group.
+pub(crate) const TAB: &[&str] = &[
+    "Top",
+    "Perspective",
+    "Front",
+    "Right",
+    "4View",
+    "NamedView",
+    "ZoomExtents",
+    "ZoomSelected",
+    "Zoom",
+    "Pan",
+    "UndoView",
+    "RedoView",
+    "SetDisplayMode",
+    "Styles",
+    "CPlane",
+    "NamedCPlane",
+];
+
 /// This folder's commands, as the command list holds them; `commands/order.rs` keeps their
 /// place in it.
 pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[

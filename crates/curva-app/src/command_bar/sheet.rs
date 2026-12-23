@@ -3,7 +3,7 @@
 //! when a command starts; the pin keeps it open (`docs/specs/ui-frame.md`, step 4).
 
 use super::carry::Carried;
-use super::{BarGroup, CommandTab, TAB_GROUPS};
+use super::{BarGroup, CommandTab, every_tab};
 use crate::*;
 
 /// Whether the sheet is open, and what is typed in it.
@@ -145,7 +145,9 @@ impl Curva {
     /// The search, the tab's name with how many commands it has, the pin and the cross.
     fn sheet_head(&self, ui: &mut egui::Ui, sheet: &mut Sheet, answer: &mut Answer) {
         let say = |key: &'static str| self.text.render(&Message::new(key));
-        let group = &TAB_GROUPS[self.command_bar.group()];
+        let Some(group) = self.tab_group() else {
+            return;
+        };
         let count: usize = group.tabs.iter().map(|tab| tab.commands.len()).sum();
         ui.horizontal(|ui| {
             ui.add(
@@ -175,13 +177,12 @@ impl Curva {
         let typed = sheet.typed.trim().to_owned();
         let room = ui.available_height() - ui_kit::ROW - 2.0 * ui_kit::ROW_GAP;
         ui_kit::scroll_list(ui, room, |ui| {
-            let groups = if typed.is_empty() {
-                &TAB_GROUPS[self.command_bar.group()..=self.command_bar.group()]
-            } else {
-                TAB_GROUPS
+            let tabs: Vec<&'static CommandTab> = match self.tab_group() {
+                Some(group) if typed.is_empty() => group.tabs.iter().collect(),
+                _ => every_tab().collect(),
             };
             let mut any = false;
-            for (index, tab) in groups.iter().flat_map(|group| group.tabs).enumerate() {
+            for (index, tab) in tabs.into_iter().enumerate() {
                 let rows = if typed.is_empty() {
                     rows(tab, columns)
                 } else {
@@ -266,11 +267,12 @@ impl Curva {
 
 #[cfg(test)]
 mod tests {
+    use super::super::TAB_GROUPS;
     use super::*;
 
     #[test]
     fn the_sheet_holds_every_command_of_its_tabs_once() {
-        for tab in TAB_GROUPS.iter().flat_map(|group| group.tabs) {
+        for tab in every_tab() {
             for columns in 1..=4 {
                 let rows = rows(tab, columns);
                 assert!(
