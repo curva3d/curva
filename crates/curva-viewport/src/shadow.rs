@@ -35,6 +35,38 @@ pub fn triangle_shadow(tri: [Point; 3], sun: Point, floor: f64) -> Option<[[f64;
     ])
 }
 
+/// The shadow of a solid as closed rings for one path: each lit triangle's shadow, turned
+/// counter-clockwise, so that overlapping rings add up under the non-zero fill rule and are not
+/// cancelled. Degenerate triangles (no area) are left out.
+#[must_use]
+pub fn shadow_rings(tris: &[[Point; 3]], sun: Point, floor: f64) -> Vec<Vec<[f64; 2]>> {
+    shadow_triangles(tris, sun, floor)
+        .into_iter()
+        .filter_map(|tri| {
+            let mut ring = tri.to_vec();
+            let twice = signed_twice_area(&ring);
+            if twice == 0.0 {
+                return None;
+            }
+            if twice < 0.0 {
+                ring.reverse();
+            }
+            Some(ring)
+        })
+        .collect()
+}
+
+/// Twice the signed area of a closed ring: positive when counter-clockwise.
+fn signed_twice_area(ring: &[[f64; 2]]) -> f64 {
+    let n = ring.len();
+    (0..n)
+        .map(|i| {
+            let (a, b) = (ring[i], ring[(i + 1) % n]);
+            a[0] * b[1] - b[0] * a[1]
+        })
+        .sum()
+}
+
 /// The shadows of a solid's triangles on the floor. Their union is the solid's shadow; the triangles
 /// are returned as they are, and they may overlap.
 #[must_use]
@@ -195,5 +227,20 @@ mod tests {
             !shaded([2.3, 0.5], &shadows),
             "the light goes through the gap"
         );
+    }
+
+    /// A box under a slanted sun has four lit triangles (the top and the side that faces the sun), and
+    /// each of their rings comes out counter-clockwise, so they add rather than cancel.
+    #[test]
+    fn every_lit_ring_is_counter_clockwise() {
+        let rings = shadow_rings(
+            &boxed([0.0, 0.0, 0.0], [1.0, 1.0, 1.0]),
+            [0.2, 0.0, -1.0],
+            0.0,
+        );
+        assert_eq!(rings.len(), 4, "{rings:?}");
+        for ring in &rings {
+            assert!(signed_twice_area(ring) > 0.0, "{ring:?}");
+        }
     }
 }
