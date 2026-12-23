@@ -337,6 +337,7 @@ impl Curva {
                 doc.replace_shape(id, Shape::Annotation(Annotation::Text(changed)));
             });
         }
+        self.table_properties(ui, id);
     }
 
     pub(crate) fn properties_panel(&mut self, ui: &mut egui::Ui) {
@@ -414,6 +415,7 @@ impl Curva {
                         .render(&Message::with("ui.properties.opo", vec![kind])),
                 );
                 self.opo_properties(ui, id, &opo);
+                self.number_property(ui, id);
             }
             Shape::Instance(instance) => {
                 let name = self

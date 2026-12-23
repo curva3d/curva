@@ -80,7 +80,7 @@ pub const WALL_FIELDS: [Field; 9] = [
     },
     Field {
         key: "length",
-        title: "Length (m)",
+        title: "Length (mm)",
         align: TextAlign::Right,
     },
     Field {
@@ -95,12 +95,12 @@ pub const WALL_FIELDS: [Field; 9] = [
     },
     Field {
         key: "gross",
-        title: "Gross (m2)",
+        title: "Gross (m²)",
         align: TextAlign::Right,
     },
     Field {
         key: "net",
-        title: "Net (m2)",
+        title: "Net (m²)",
         align: TextAlign::Right,
     },
     Field {
@@ -135,12 +135,12 @@ pub const SLAB_FIELDS: [Field; 7] = [
     },
     Field {
         key: "area",
-        title: "Area (m2)",
+        title: "Area (m²)",
         align: TextAlign::Right,
     },
     Field {
         key: "volume",
-        title: "Volume (m3)",
+        title: "Volume (m³)",
         align: TextAlign::Right,
     },
     Field {

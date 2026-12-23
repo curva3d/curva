@@ -641,6 +641,7 @@ impl Document {
 
     /// Records `before` as one undo step, and clears anything that could be redone.
     pub fn record_change(&mut self, before: State) {
+        self.refresh_schedules();
         let earlier: std::collections::BTreeMap<u64, &Shape> =
             before.objects.iter().map(|o| (o.id, &o.shape)).collect();
         self.last_changed = self

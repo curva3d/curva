@@ -8,10 +8,10 @@ use crate::commands::annotate::text::usual_height;
 use crate::commands::arguments::point;
 use crate::recipe::{Context, Edit, Made, OptionDef, Recipe, StepDef};
 use curva_architecture::{doors, slabs, walls, windows};
+use curva_document::Shape;
 use curva_document::annotation::{Annotation, Text, TextAlign};
-use curva_document::schedule::{self, FIELDS_KEY, GROUP_KEY, HEADING_KEY, KINDS_KEY, NUMBER_KEY};
+use curva_document::schedule::{self, FIELDS_KEY, GROUP_KEY, HEADING_KEY, KINDS_KEY};
 use curva_document::schedule::{SCHEDULE_KEY, TABLE_KEY, TOTALS_KEY, View};
-use curva_document::{Document, Object, Shape};
 
 /// The option that puts a totals line at the foot of the table, on by default.
 const TOTALS: &str = "Totals";
@@ -31,13 +31,11 @@ const WINDOWS: &str = "Windows";
 const WALLS: &str = "Walls";
 const SLABS: &str = "Slabs";
 
-/// A kind of table: its schedule's name, its label, the OPO type of its objects, and the prefix its
-/// numbers start with.
+/// A kind of table: its schedule's name, its label, and the OPO type of its objects.
 struct Kind {
     schedule: &'static str,
     label: &'static str,
     type_key: &'static str,
-    prefix: &'static str,
 }
 
 /// The kind a choice names. Doors are the first, so an unknown name is taken as doors.
@@ -47,83 +45,23 @@ fn kind_of(name: &str) -> Kind {
             schedule: "windows",
             label: WINDOWS,
             type_key: windows::WINDOW_TYPE,
-            prefix: "W",
         },
         WALLS => Kind {
             schedule: "walls",
             label: WALLS,
             type_key: walls::WALL_TYPE,
-            prefix: "WL",
         },
         SLABS => Kind {
             schedule: "slabs",
             label: SLABS,
             type_key: slabs::SLAB_TYPE,
-            prefix: "S",
         },
         _ => Kind {
             schedule: "doors",
             label: DOORS,
             type_key: doors::DOOR_TYPE,
-            prefix: "D",
         },
     }
-}
-
-/// The numbers the objects of a kind need: each one with no number gets the next after the highest
-/// already given to its prefix, in level order and then in the model's order. A number that is there
-/// is never changed.
-fn given(object: &Object) -> String {
-    object
-        .user_text
-        .get(NUMBER_KEY)
-        .cloned()
-        .unwrap_or_default()
-}
-
-fn numbers_for(doc: &Document, kind: &Kind) -> Vec<(u64, String)> {
-    let mut next = doc
-        .state()
-        .objects
-        .iter()
-        .filter_map(|object| {
-            let number = given(object);
-            number
-                .strip_prefix(kind.prefix)
-                .and_then(|rest| rest.parse::<usize>().ok())
-        })
-        .max()
-        .unwrap_or(0)
-        + 1;
-    let mut blank: Vec<(String, usize, u64)> = doc
-        .state()
-        .objects
-        .iter()
-        .enumerate()
-        .filter_map(|(order, object)| {
-            let Shape::Opo(opo) = &object.shape else {
-                return None;
-            };
-            if opo.opo_type != kind.type_key || !given(object).is_empty() {
-                return None;
-            }
-            let level = opo
-                .level
-                .as_ref()
-                .and_then(|on| doc.state().levels.get(on.id))
-                .map_or_else(String::new, |found| found.name.clone());
-            Some((level, order, object.id))
-        })
-        .collect();
-    blank.sort();
-    blank
-        .into_iter()
-        .map(|(_, _, id)| {
-            let number = format!("{}{next:02}", kind.prefix);
-            next += 1;
-            (id, number)
-        })
-        .collect()
 }
 
 /// The user text that marks a table and keeps its view of the model.
@@ -154,10 +92,6 @@ impl Recipe for Table {
         OptionDef::toggle(NUMBER, false),
         OptionDef::name(KIND, DOORS),
     ];
-
-    fn choices(&self, _cx: &Context<'_>, option: &str) -> Option<Vec<String>> {
-        (option == KIND).then(|| KIND_WORDS.map(str::to_owned).to_vec())
-    }
 
     fn steps(&self, _cx: &Context<'_>) -> Vec<StepDef> {
         vec![
@@ -209,7 +143,8 @@ impl Recipe for Table {
             marks(&kind, list, [heading, totals, group]),
         )]));
         if cx.toggle(NUMBER) {
-            let numbers = numbers_for(cx.doc, &kind);
+            let types = [kind.type_key];
+            let numbers = schedule::numbering(cx.doc, schedule::prefix_of(kind.schedule), &types);
             if !numbers.is_empty() {
                 made.edits.push(Edit::SetNumbers(numbers));
             }

@@ -7,6 +7,7 @@ pub(crate) mod save;
 pub(crate) mod save_as;
 mod save_first;
 mod support;
+mod table_export;
 
 /// This folder's commands, as the command list holds them; `commands/order.rs` keeps their
 /// place in it.
@@ -16,6 +17,7 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     listed!("Open", [], false, false, open::Open),
     listed!("Import", [], false, true, import_export::Import),
     listed!("Export", [], false, false, import_export::Export),
+    listed!("ExportTable", [], false, false, table_export::ExportTable),
     listed!(
         "ExportSelected",
         [],

@@ -542,20 +542,7 @@ impl<R: Recipe> RecipeCommand<R> {
                 Edit::UnlockAll => {
                     doc.unlock_all();
                 }
-                Edit::UserText(tags) => {
-                    for (index, pairs) in tags {
-                        if let Some(&id) = added.get(index) {
-                            for (key, value) in &pairs {
-                                doc.set_user_text(&[id], key, value);
-                            }
-                        }
-                    }
-                }
-                Edit::SetNumbers(numbers) => {
-                    for (id, number) in numbers {
-                        doc.set_user_text(&[id], curva_document::schedule::NUMBER_KEY, &number);
-                    }
-                }
+                edit @ (Edit::UserText(_) | Edit::SetNumbers(_)) => apply_table(doc, &added, edit),
                 Edit::WallPath(wall, path) => {
                     doc.edit_opo(wall, |o| {
                         o.inputs.insert(curva_document::opo::PATH.to_owned(), path);
@@ -588,9 +575,7 @@ impl<R: Recipe> RecipeCommand<R> {
                 }
                 Edit::Select(ids) => doc.select(&ids),
                 Edit::SelectPieces => doc.select(&[changed.as_slice(), &added].concat()),
-                Edit::Show(ids) => {
-                    doc.show(&ids);
-                }
+                Edit::Show(ids) => doc.show(&ids),
                 Edit::SectionStyle(ids, style) => doc.set_section_style(&ids, style),
                 Edit::LayerSectionStyle(layers, style) => {
                     for layer in layers {
@@ -761,6 +746,33 @@ impl<R: Recipe> RecipeCommand<R> {
             }
             None => crate::commands::unexpected_step(),
         }
+    }
+}
+
+/// Applies a table's edit: the marks of the objects just made, or the numbers of existing ones.
+fn apply_table(doc: &mut Document, added: &[u64], edit: Edit) {
+    match edit {
+        Edit::UserText(tags) => set_marks(doc, added, tags),
+        Edit::SetNumbers(numbers) => set_numbers(doc, numbers),
+        _ => {}
+    }
+}
+
+/// Writes a table's marks onto the objects just made, each by its place in `added`.
+fn set_marks(doc: &mut Document, added: &[u64], tags: Vec<(usize, Vec<(String, String)>)>) {
+    for (index, pairs) in tags {
+        if let Some(&id) = added.get(index) {
+            for (key, value) in &pairs {
+                doc.set_user_text(&[id], key, value);
+            }
+        }
+    }
+}
+
+/// Sets the numbers of existing objects, each by its id.
+fn set_numbers(doc: &mut Document, numbers: Vec<(u64, String)>) {
+    for (id, number) in numbers {
+        doc.set_user_text(&[id], curva_document::schedule::NUMBER_KEY, &number);
     }
 }
 

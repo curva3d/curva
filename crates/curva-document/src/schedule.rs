@@ -14,7 +14,8 @@ use crate::{Document, Shape};
 use curva_kernel::{Point, font_bytes};
 use serde_json::{Map, Value};
 use std::cmp::Ordering;
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
+
 use std::sync::Arc;
 
 pub use crate::schedule_fields::*;
@@ -150,7 +151,7 @@ fn wall_cell(doc: &Document, wall: u64, opo: &OpoObject, per_unit: f64, key: &st
         .zip(height)
         .map(|(path, height)| wall_figures(path, height, per_unit, openings_m2(doc, wall)));
     match key {
-        "length" => figures.map_or_else(String::new, |f| format!("{:.3}", f.length_m)),
+        "length" => figures.map_or_else(String::new, |f| format!("{:.0}", f.length_m * 1000.0)),
         "height" => height.map_or_else(String::new, |m| format!("{:.0}", m * 1000.0)),
         "thickness" => thickness.map_or_else(String::new, |m| format!("{:.0}", m * 1000.0)),
         "gross" => figures.map_or_else(String::new, |f| format!("{:.2}", f.gross_m2)),
@@ -312,8 +313,85 @@ pub fn totals_row(fields: &[&Field], rows: &[Vec<String>]) -> Vec<String> {
         .collect()
 }
 
-/// The text of a schedule and the rows its text has for its heading and totals: its heading when
-/// `heading` is set, its rows, then a totals line when `totals` is set and there are rows.
+/// A table's settings, read from the user text it is marked with: its schedule, the kinds it lists,
+/// its columns, whether it has a heading and totals, and its view of the model.
+pub struct Settings<'a> {
+    pub schedule: &'a str,
+    pub kinds: &'a str,
+    pub list: &'a str,
+    pub heading: bool,
+    pub totals: bool,
+    pub view: View<'a>,
+}
+
+/// The text under a key, or nothing when the key is not there.
+fn text_of<'a>(marks: &'a BTreeMap<String, String>, key: &str) -> &'a str {
+    marks.get(key).map_or("", String::as_str)
+}
+
+impl<'a> Settings<'a> {
+    /// The settings of the table whose user text is `marks`; None when it names no schedule.
+    #[must_use]
+    pub fn of(marks: &'a BTreeMap<String, String>) -> Option<Self> {
+        let schedule = marks.get(SCHEDULE_KEY)?.as_str();
+        Some(Self {
+            schedule,
+            kinds: text_of(marks, KINDS_KEY),
+            list: marks
+                .get(FIELDS_KEY)
+                .map_or(default_fields(schedule), String::as_str),
+            heading: text_of(marks, HEADING_KEY) == "1",
+            totals: marks.get(TOTALS_KEY).is_none_or(|on| on != "0"),
+            view: View {
+                level: text_of(marks, LEVEL_FILTER_KEY),
+                sort: text_of(marks, SORT_KEY),
+                group: text_of(marks, GROUP_KEY) == "1",
+            },
+        })
+    }
+}
+
+/// A table's lines, as cells: its heading when it has one, its rows, then its totals line when it
+/// has one. `heading_rows` and `total_rows` count the lines of each.
+pub struct Lines {
+    pub cells: Vec<Vec<String>>,
+    pub heading_rows: usize,
+    pub total_rows: usize,
+}
+
+/// The lines of a table as the document has them. The drawn table and the CSV file both read
+/// these cells, so the numbers in one are the numbers in the other.
+#[must_use]
+pub fn lines(doc: &Document, settings: &Settings<'_>) -> Lines {
+    let fields = chosen(settings.schedule, settings.list);
+    let types = types_of(settings.kinds);
+    let rows = rows(doc, &types, settings.schedule, &fields, &settings.view);
+    let heading_rows = usize::from(settings.heading);
+    let total_rows = usize::from(settings.totals && !rows.is_empty());
+    let totals_line = (total_rows == 1).then(|| totals_row(&fields, &rows));
+    let mut cells: Vec<Vec<String>> = Vec::new();
+    if settings.heading {
+        cells.push(fields.iter().map(|field| field.title.to_owned()).collect());
+    }
+    cells.extend(rows);
+    cells.extend(totals_line);
+    Lines {
+        cells,
+        heading_rows,
+        total_rows,
+    }
+}
+
+/// The cells of a table's lines, one line a row with tabs between the cells.
+fn joined(cells: &[Vec<String>]) -> String {
+    cells
+        .iter()
+        .map(|line| line.join("\t"))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// The text of a schedule and the rows its text has for its heading and totals.
 #[must_use]
 pub fn words(
     doc: &Document,
@@ -324,25 +402,108 @@ pub fn words(
     totals: bool,
     view: &View<'_>,
 ) -> (String, usize, usize) {
-    let fields = chosen(schedule, list);
-    let types = types_of(kinds);
-    let rows = rows(doc, &types, schedule, &fields, view);
-    let mut lines = Vec::new();
-    if heading {
-        lines.push(
-            fields
-                .iter()
-                .map(|field| field.title)
+    let settings = Settings {
+        schedule,
+        kinds,
+        list,
+        heading,
+        totals,
+        view: *view,
+    };
+    let table = lines(doc, &settings);
+    (joined(&table.cells), table.heading_rows, table.total_rows)
+}
+
+/// A cell as CSV: quoted when it holds a comma, a quote or a line break, with its quotes doubled.
+fn csv_cell(cell: &str) -> String {
+    if cell.contains([',', '"', '\n', '\r']) {
+        format!("\"{}\"", cell.replace('"', "\"\""))
+    } else {
+        cell.to_owned()
+    }
+}
+
+/// A table as CSV: its heading and its rows, with the cells as the drawing has them, numbers with a
+/// point for the decimal mark. The totals line is left out, as it is a line of the drawing and not
+/// one of the list. None when the marks name no schedule.
+#[must_use]
+pub fn table_csv(doc: &Document, marks: &BTreeMap<String, String>) -> Option<String> {
+    let settings = Settings::of(marks)?;
+    let table = lines(doc, &settings);
+    let kept = table.cells.len() - table.total_rows;
+    let rows: Vec<String> = table.cells[..kept]
+        .iter()
+        .map(|line| {
+            line.iter()
+                .map(|cell| csv_cell(cell))
                 .collect::<Vec<_>>()
-                .join("\t"),
-        );
+                .join(",")
+        })
+        .collect();
+    Some(rows.join("\r\n"))
+}
+
+/// The prefix the numbers of a schedule's objects start with: D for doors, W for windows, WL for
+/// walls and S for slabs.
+#[must_use]
+pub fn prefix_of(schedule: &str) -> &'static str {
+    match schedule {
+        "windows" => "W",
+        "walls" => "WL",
+        "slabs" => "S",
+        _ => "D",
     }
-    lines.extend(rows.iter().map(|cells| cells.join("\t")));
-    let total_rows = usize::from(totals && !rows.is_empty());
-    if total_rows == 1 {
-        lines.push(totals_row(&fields, &rows).join("\t"));
-    }
-    (lines.join("\n"), usize::from(heading), total_rows)
+}
+
+/// The numbers the objects of `types` need: each object with no number gets the next after the
+/// highest number already given with `prefix`, in level order (lowest first) and then in the
+/// document's order. A number that is there is never changed.
+#[must_use]
+pub fn numbering(doc: &Document, prefix: &str, types: &[&str]) -> Vec<(u64, String)> {
+    let number_of = |object: &std::sync::Arc<crate::Object>| {
+        object
+            .user_text
+            .get(NUMBER_KEY)
+            .map_or("", String::as_str)
+            .to_owned()
+    };
+    let highest = doc
+        .state()
+        .objects
+        .iter()
+        .filter_map(|object| {
+            number_of(object)
+                .strip_prefix(prefix)?
+                .parse::<usize>()
+                .ok()
+        })
+        .max()
+        .unwrap_or(0);
+    let mut blank: Vec<(f64, usize, u64)> = doc
+        .state()
+        .objects
+        .iter()
+        .enumerate()
+        .filter_map(|(order, object)| {
+            let Shape::Opo(opo) = &object.shape else {
+                return None;
+            };
+            if !types.contains(&opo.opo_type.as_str()) || !number_of(object).is_empty() {
+                return None;
+            }
+            let elevation = opo
+                .level
+                .as_ref()
+                .and_then(|on| doc.state().levels.get(on.id))
+                .map_or(f64::MAX, |level| level.elevation);
+            Some((elevation, order, object.id))
+        })
+        .collect();
+    blank.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
+    (highest + 1..)
+        .zip(blank)
+        .map(|(next, (_, _, id))| (id, format!("{prefix}{next:02}")))
+        .collect()
 }
 
 /// The width of each column of a schedule's text: as wide as its widest cell in the font at the
@@ -380,8 +541,8 @@ pub const TOTALS_KEY: &str = ".curva.va.table.totals";
 /// Whether a table groups its objects of one size into one row: `1` for on.
 pub const GROUP_KEY: &str = ".curva.va.table.group";
 
-/// Where a table's new lines and their heading and totals go: the words, the rows of the heading
-/// and of the totals, and the widths of the columns, which are worked out only when the words change.
+/// Where a table's new lines go: the words, the rows of its heading and totals, and the widths of
+/// its columns, which are worked out only when the words change.
 struct TableUpdate {
     index: usize,
     words: String,
@@ -392,7 +553,7 @@ struct TableUpdate {
 
 impl Document {
     /// Brings each table's lines up to date with the objects of its kind, and writes only a table
-    /// whose lines, heading or totals changed. A table with no schedule name is left alone.
+    /// whose lines, heading or totals changed. A text with no table mark is left alone.
     pub(crate) fn refresh_schedules(&mut self) {
         let updates: Vec<TableUpdate> = self
             .state
@@ -413,91 +574,38 @@ impl Document {
     }
 
     /// The update for the table at `index`, when its lines changed; None when it is up to date or
-    /// is not a schedule.
+    /// is not a table.
     fn table_update(&self, index: usize, object: &crate::Object) -> Option<TableUpdate> {
-        let user_text = &object.user_text;
-        if !user_text.contains_key(TABLE_KEY) {
+        if !object.user_text.contains_key(TABLE_KEY) {
             return None;
         }
-        let name = user_text.get(SCHEDULE_KEY)?;
         let Shape::Annotation(Annotation::Text(text)) = &object.shape else {
             return None;
         };
-        let text_of = |key: &str| user_text.get(key).map_or("", String::as_str);
-        let list = user_text
-            .get(FIELDS_KEY)
-            .map_or(default_fields(name), String::as_str);
-        let view = View {
-            level: text_of(LEVEL_FILTER_KEY),
-            sort: text_of(SORT_KEY),
-            group: text_of(GROUP_KEY) == "1",
-        };
-        let heading = text_of(HEADING_KEY) == "1";
-        let totals = user_text.get(TOTALS_KEY).is_none_or(|v| v != "0");
-        let (words, heading_rows, total_rows) =
-            words(self, text_of(KINDS_KEY), name, list, heading, totals, &view);
+        let settings = Settings::of(&object.user_text)?;
+        let table = lines(self, &settings);
+        let words = joined(&table.cells);
         if text.content == words
-            && text.heading_rows == heading_rows
-            && text.total_rows == total_rows
+            && text.heading_rows == table.heading_rows
+            && text.total_rows == table.total_rows
             && !text.columns.is_empty()
         {
             return None;
         }
-        let aligns: Vec<TextAlign> = chosen(name, list).iter().map(|f| f.align).collect();
+        let aligns: Vec<TextAlign> = chosen(settings.schedule, settings.list)
+            .iter()
+            .map(|field| field.align)
+            .collect();
         let columns = columns(&words, &aligns, text.font.as_deref(), text.height);
         Some(TableUpdate {
             index,
             words,
             columns,
-            heading_rows,
-            total_rows,
+            heading_rows: table.heading_rows,
+            total_rows: table.total_rows,
         })
     }
 }
 
 #[cfg(test)]
-mod tests {
-    use super::{View, chosen, compare_cells, types_of, words};
-    use crate::Document;
-
-    #[test]
-    fn the_default_openings_columns_are_in_the_list_and_keep_their_order() {
-        let fields = chosen("doors", super::OPENING_DEFAULT);
-        let keys: Vec<&str> = fields.iter().map(|field| field.key).collect();
-        assert_eq!(keys, ["name", "number", "width", "height", "count"]);
-    }
-
-    #[test]
-    fn a_column_the_schedule_does_not_offer_is_left_out() {
-        let fields = chosen("doors", "name,volume,count");
-        let keys: Vec<&str> = fields.iter().map(|field| field.key).collect();
-        assert_eq!(keys, ["name", "count"]);
-    }
-
-    #[test]
-    fn the_types_of_a_kind_are_read_from_its_pairs() {
-        assert_eq!(types_of("Doors=door-single-swing"), ["door-single-swing"]);
-    }
-
-    #[test]
-    fn numbers_compare_by_their_value_not_their_text() {
-        assert_eq!(compare_cells("9", "10"), std::cmp::Ordering::Less);
-        assert_eq!(compare_cells("abc", "abd"), std::cmp::Ordering::Less);
-    }
-
-    #[test]
-    fn an_empty_model_has_only_its_heading_and_no_totals() {
-        let doc = Document::default();
-        let (text, heading, totals) = words(
-            &doc,
-            "",
-            "doors",
-            super::OPENING_DEFAULT,
-            true,
-            true,
-            &View::default(),
-        );
-        assert_eq!(text, "Name\tNumber\tWidth (mm)\tHeight (mm)\tCount");
-        assert_eq!((heading, totals), (1, 0));
-    }
-}
+mod tests;

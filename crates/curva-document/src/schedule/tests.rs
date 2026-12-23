@@ -1,0 +1,195 @@
+use super::{
+    FIELDS_KEY, HEADING_KEY, KINDS_KEY, NUMBER_KEY, SCHEDULE_KEY, Settings, TABLE_KEY, View,
+    chosen, compare_cells, lines, numbering, table_csv, types_of, words,
+};
+use crate::annotation::{Annotation, Text, TextAlign};
+use crate::opo::{OpoObject, PATH};
+use crate::{Document, Shape};
+
+/// Places a table of `schedule` for `kinds` with `list` as its columns, marked as a table.
+fn place_table(doc: &mut Document, kinds: &str, schedule: &str, list: &str) -> u64 {
+    let style = doc.current_annotation_style();
+    let id = doc.add_shape(Shape::Annotation(Annotation::Text(Text {
+        content: String::new(),
+        origin: [0.0; 3],
+        x: [1.0, 0.0, 0.0],
+        y: [0.0, 1.0, 0.0],
+        height: 250.0,
+        font: None,
+        align: TextAlign::Left,
+        style,
+        columns: Vec::new(),
+        heading_rows: 0,
+        total_rows: 0,
+    })));
+    doc.set_user_text(&[id], TABLE_KEY, "1");
+    doc.set_user_text(&[id], SCHEDULE_KEY, schedule);
+    doc.set_user_text(&[id], KINDS_KEY, kinds);
+    doc.set_user_text(&[id], FIELDS_KEY, list);
+    doc.set_user_text(&[id], HEADING_KEY, "1");
+    id
+}
+
+/// Adds a 3 m high wall along x, `length` mm long, and returns its id.
+fn add_wall(doc: &mut Document, length: f64) -> u64 {
+    let mut wall = OpoObject::new("IfcWall");
+    wall.values
+        .insert("unconnected_height".to_owned(), serde_json::json!(3.0));
+    wall.inputs
+        .insert(PATH.to_owned(), vec![[0.0, 0.0, 0.0], [length, 0.0, 0.0]]);
+    doc.add_opo(wall)
+}
+
+/// The text of the table `id`, or nothing when it is not a text.
+fn content_of(doc: &Document, id: u64) -> String {
+    doc.state()
+        .objects
+        .iter()
+        .find(|object| object.id == id)
+        .and_then(|object| match &object.shape {
+            Shape::Annotation(Annotation::Text(text)) => Some(text.content.clone()),
+            _ => None,
+        })
+        .unwrap_or_default()
+}
+
+/// The number an object is given, if it has one.
+fn number_of(doc: &Document, id: u64) -> Option<String> {
+    doc.state()
+        .objects
+        .iter()
+        .find(|object| object.id == id)
+        .and_then(|object| object.user_text.get(NUMBER_KEY).cloned())
+}
+
+#[test]
+fn a_changed_wall_changes_its_row_of_the_table() {
+    let mut doc = Document::default();
+    let wall = add_wall(&mut doc, 3000.0);
+    let table = place_table(&mut doc, "Walls=IfcWall", "walls", "name,length,count");
+    doc.refresh_schedules();
+    let length_of = |doc: &Document| {
+        content_of(doc, table)
+            .lines()
+            .nth(1)
+            .and_then(|row| row.split('\t').nth(1).map(str::to_owned))
+    };
+    assert_eq!(length_of(&doc).as_deref(), Some("3000"));
+    doc.edit_opo(wall, |opo| {
+        opo.inputs
+            .insert(PATH.to_owned(), vec![[0.0, 0.0, 0.0], [4000.0, 0.0, 0.0]]);
+    });
+    assert_eq!(length_of(&doc).as_deref(), Some("4000"));
+}
+
+#[test]
+fn the_csv_has_the_drawn_cells_and_leaves_the_totals_line_out() {
+    let mut doc = Document::default();
+    add_wall(&mut doc, 3000.0);
+    add_wall(&mut doc, 4000.0);
+    let table = place_table(&mut doc, "Walls=IfcWall", "walls", "name,length,count");
+    doc.refresh_schedules();
+    let marks = doc
+        .state()
+        .objects
+        .iter()
+        .find(|object| object.id == table)
+        .map(|object| object.user_text.clone())
+        .unwrap_or_default();
+    let csv = table_csv(&doc, &marks).unwrap_or_default();
+    let drawn = content_of(&doc, table);
+    let drawn_lines: Vec<&str> = drawn.lines().collect();
+    let kept = &drawn_lines[..drawn_lines.len() - 1];
+    let expected: Vec<String> = kept.iter().map(|line| line.replace('\t', ",")).collect();
+    assert_eq!(csv, expected.join("\r\n"));
+    assert!(csv.starts_with("Name,Length (mm),Count\r\n"));
+}
+
+#[test]
+fn numbering_a_table_is_one_undo_step() {
+    let mut doc = Document::default();
+    let first = add_wall(&mut doc, 3000.0);
+    let second = add_wall(&mut doc, 4000.0);
+    let before = doc.state().clone();
+    for (id, number) in numbering(&doc, "WL", &["IfcWall"]) {
+        doc.set_user_text(&[id], NUMBER_KEY, &number);
+    }
+    doc.record_change(before);
+    assert_eq!(number_of(&doc, first).as_deref(), Some("WL01"));
+    assert_eq!(number_of(&doc, second).as_deref(), Some("WL02"));
+    assert!(doc.undo());
+    assert_eq!(number_of(&doc, first), None);
+    assert_eq!(number_of(&doc, second), None);
+}
+
+#[test]
+fn numbering_keeps_the_numbers_given_and_continues_after_them() {
+    let mut doc = Document::default();
+    let given = add_wall(&mut doc, 3000.0);
+    let blank = add_wall(&mut doc, 4000.0);
+    doc.set_user_text(&[given], NUMBER_KEY, "WL05");
+    assert_eq!(
+        numbering(&doc, "WL", &["IfcWall"]),
+        vec![(blank, "WL06".to_owned())]
+    );
+}
+
+#[test]
+fn the_settings_of_a_table_are_read_from_its_marks() {
+    let mut doc = Document::default();
+    let table = place_table(&mut doc, "Doors=door-single-swing", "doors", "name,count");
+    let marks = doc
+        .state()
+        .objects
+        .iter()
+        .find(|object| object.id == table)
+        .map(|object| object.user_text.clone())
+        .unwrap_or_default();
+    let settings = Settings::of(&marks).expect("a table names its schedule");
+    assert_eq!(settings.schedule, "doors");
+    assert_eq!(settings.list, "name,count");
+    assert!(settings.totals);
+    let table_lines = lines(&doc, &settings);
+    assert_eq!((table_lines.heading_rows, table_lines.total_rows), (1, 0));
+}
+
+#[test]
+fn the_default_openings_columns_are_in_the_list_and_keep_their_order() {
+    let fields = chosen("doors", super::OPENING_DEFAULT);
+    let keys: Vec<&str> = fields.iter().map(|field| field.key).collect();
+    assert_eq!(keys, ["name", "number", "width", "height", "count"]);
+}
+
+#[test]
+fn a_column_the_schedule_does_not_offer_is_left_out() {
+    let fields = chosen("doors", "name,volume,count");
+    let keys: Vec<&str> = fields.iter().map(|field| field.key).collect();
+    assert_eq!(keys, ["name", "count"]);
+}
+
+#[test]
+fn the_types_of_a_kind_are_read_from_its_pairs() {
+    assert_eq!(types_of("Doors=door-single-swing"), ["door-single-swing"]);
+}
+
+#[test]
+fn numbers_compare_by_their_value_not_their_text() {
+    assert_eq!(compare_cells("9", "10"), std::cmp::Ordering::Less);
+    assert_eq!(compare_cells("abc", "abd"), std::cmp::Ordering::Less);
+}
+
+#[test]
+fn an_empty_model_has_only_its_heading_and_no_totals() {
+    let doc = Document::default();
+    let (text, heading, totals) = words(
+        &doc,
+        "",
+        "doors",
+        super::OPENING_DEFAULT,
+        true,
+        true,
+        &View::default(),
+    );
+    assert_eq!(text, "Name\tNumber\tWidth (mm)\tHeight (mm)\tCount");
+    assert_eq!((heading, totals), (1, 0));
+}
