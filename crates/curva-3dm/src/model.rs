@@ -156,6 +156,9 @@ pub struct Attributes {
     pub groups: Vec<usize>,
     /// Its user text, key and value.
     pub user_text: Vec<(String, String)>,
+    /// Records of classes Rhino does not know (Curva's own data among them), as the class ID and
+    /// the bytes Rhino keeps.
+    pub records: Vec<(Uuid, Vec<u8>)>,
     /// Whether it is drawn on a layout's paper rather than in the model.
     pub page_space: bool,
     /// The view it belongs to: for an object on a layout, its page's id.
@@ -197,6 +200,7 @@ impl Default for Attributes {
             mode: 0,
             groups: Vec::new(),
             user_text: Vec::new(),
+            records: Vec::new(),
             page_space: false,
             viewport: Uuid::NIL,
             linetype: -1,
