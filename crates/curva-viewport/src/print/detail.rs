@@ -44,6 +44,56 @@ impl<'a> Scope<'a> {
             scale: detail.scale,
         }
     }
+
+    /// The scope of a pane's section: the planes that cut the pane, the section view it took the cut
+    /// of, and the display and scale it is drawn at. A pane hides no layers.
+    pub(super) fn of_pane(
+        doc: &Document,
+        pane: usize,
+        display: &'a str,
+        scale: Option<f64>,
+    ) -> Self {
+        Self {
+            owner: ClipView::Viewport(pane),
+            view: doc.pane_section_view(pane),
+            display,
+            hidden_layers: &[],
+            scale,
+        }
+    }
+}
+
+/// The marks of a pane's section: the model seen through `camera` and cut by the planes that cut the
+/// pane, on a paper `size` in millimetres with downward Y. The same marks a sheet's detail draws for
+/// the same camera, display and scale.
+#[must_use]
+pub(super) fn pane_section_marks(
+    doc: &Document,
+    pane: usize,
+    camera: &Camera,
+    display: &str,
+    size: [f64; 2],
+    scale: Option<f64>,
+) -> Vec<Mark> {
+    let project = |p: Point| camera.project(p, size).map(|[x, y]| [x, size[1] - y]);
+    let placing = Placing {
+        project: &project,
+        frame: Some([[0.0, 0.0], size]),
+        cuts: &[],
+    };
+    let mut marks = Vec::new();
+    let scope = Scope::of_pane(doc, pane, display, scale);
+    detail_marks(
+        doc,
+        &scope,
+        camera,
+        &placing,
+        &FieldContext::default(),
+        PrintColour::Display,
+        None,
+        &mut marks,
+    );
+    marks
 }
 
 /// The solids and curves a detail shows, cut by its planes, each with the object it comes from
@@ -1039,6 +1089,40 @@ mod tests {
             let shown = line_sources(&printed(&doc, sheet));
             assert!(!shown.contains(&plane), "{shown:?}");
         }
+    }
+
+    /// A pane with no section view draws the same marks as a sheet's detail for the same camera:
+    /// the pane's scope is the sheet's, with no planes and no section, so the two lists are equal.
+    #[test]
+    fn a_pane_draws_what_a_sheet_detail_draws_for_the_same_camera() {
+        let mut doc = Document::default();
+        let (sheet, _) = sheet_with_detail(&mut doc, "Top", Some(0.01), "Wireframe");
+        let (detail, _) = doc.details_on(sheet).remove(0);
+        let camera = Camera::of_detail(&detail, detail.distance);
+        let size = [100.0, 100.0];
+        let project = |p: Point| camera.project(p, size).map(|[x, y]| [x, size[1] - y]);
+        let placing = Placing {
+            project: &project,
+            frame: Some([[0.0, 0.0], size]),
+            cuts: &[],
+        };
+        let mut sheet_marks = Vec::new();
+        detail_marks(
+            &doc,
+            &Scope::of_detail(&doc, &detail),
+            &camera,
+            &placing,
+            &FieldContext::default(),
+            PrintColour::Display,
+            None,
+            &mut sheet_marks,
+        );
+        let pane_marks = pane_section_marks(&doc, 0, &camera, &detail.display, size, detail.scale);
+        assert!(
+            !sheet_marks.is_empty(),
+            "the sheet's detail draws something"
+        );
+        assert_eq!(pane_marks, sheet_marks);
     }
 
     #[test]

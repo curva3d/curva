@@ -209,6 +209,12 @@ impl Document {
         });
     }
 
+    /// The section view a pane took the cut of, if it has one; a pane with one shows that section.
+    #[must_use]
+    pub fn pane_section_view(&self, pane: usize) -> Option<u64> {
+        self.pane_section_views.get(&pane).copied()
+    }
+
     /// Changes the cut of every plane that `edit` changes, as one undo step, and only when a
     /// plane really changes: undo then brings back the cut before it, and no earlier change.
     fn edit_cuts(&mut self, edit: impl Fn(&mut ClippingPlane)) {
