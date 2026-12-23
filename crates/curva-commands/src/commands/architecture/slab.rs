@@ -15,6 +15,7 @@ use curva_kernel::{Curve, Point};
 
 const REFERENCE: &str = "Reference";
 const CURVES: &str = "Curves";
+const THREE: &str = "3Point";
 
 /// The `Reference` option's names, with OPO's own for each.
 const FACES: [(&str, &str); 3] = [
@@ -39,6 +40,7 @@ impl Recipe for Slab {
         OptionDef::signed_distance(OFFSET, 0.0),
         OptionDef::name(REFERENCE, "Top"),
         OptionDef::mode(CURVES),
+        OptionDef::mode(THREE),
         OptionDef::undo(),
     ];
 
@@ -47,6 +49,13 @@ impl Recipe for Slab {
     }
 
     fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
+        if cx.mode == Some(THREE) {
+            return vec![
+                StepDef::point("prompt.slab.three.start"),
+                StepDef::point("prompt.slab.three.end"),
+                StepDef::point("prompt.slab.three.width"),
+            ];
+        }
         if cx.mode == Some(CURVES) {
             return vec![
                 StepDef::objects("prompt.slab.curves")
@@ -70,7 +79,7 @@ impl Recipe for Slab {
         let floors = if cx.mode == Some(CURVES) {
             picked(cx)?
         } else {
-            let points = run_points(cx);
+            let points = corners(cx);
             if points.len() < 3 {
                 // Too few corners for a slab: the preview shows the side drawn so far.
                 let side = Curve::polyline(points, false)
@@ -128,6 +137,29 @@ impl Recipe for Slab {
             ..Made::default()
         })
     }
+}
+
+/// The corners of the slab from the picks: with `3Point`, the first two picks make an edge and the
+/// third sets the width across it, as a rectangle; otherwise the picks are the corners. Fewer picks
+/// than the way needs give the picks as they are, so the preview shows the side drawn so far.
+fn corners(cx: &Context<'_>) -> Vec<Point> {
+    let picks = run_points(cx);
+    if cx.mode != Some(THREE) || picks.len() < 3 {
+        return picks;
+    }
+    let (a, b, c) = (picks[0], picks[1], picks[2]);
+    let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
+    let length = dx.hypot(dy);
+    if length < 1e-9 {
+        return vec![a, b];
+    }
+    let normal = [-dy / length, dx / length];
+    let width = (c[0] - a[0]) * normal[0] + (c[1] - a[1]) * normal[1];
+    if width.abs() < 1e-9 {
+        return vec![a, b];
+    }
+    let across = |p: Point| [p[0] + normal[0] * width, p[1] + normal[1] * width, p[2]];
+    vec![a, b, across(b), across(a)]
 }
 
 /// The settings the options ask for: only what differs from the type's own.
@@ -222,6 +254,18 @@ mod tests {
             .filter_map(|o| doc.opo_object(o.id))
             .cloned()
             .collect()
+    }
+
+    #[test]
+    fn three_points_make_a_rectangle_across_the_first_edge() {
+        let mut doc = Document::default();
+        run(&mut doc, &["slab", "3point", "0,0", "4000,0", "2000,1000"]);
+        let slabs = slabs(&doc);
+        assert_eq!(slabs.len(), 1);
+        let outline = &slabs[0].inputs["boundary"];
+        assert_eq!(outline.len(), 4, "{outline:?}");
+        assert!((outline[2][0] - 4000.0).abs() < 1e-6 && (outline[2][1] - 1000.0).abs() < 1e-6);
+        assert!(outline[3][0].abs() < 1e-6 && (outline[3][1] - 1000.0).abs() < 1e-6);
     }
 
     #[test]

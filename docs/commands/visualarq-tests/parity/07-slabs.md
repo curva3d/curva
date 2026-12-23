@@ -8,6 +8,32 @@ Statuses: **done** (with command and test), **differs** (how), **missing**, **wa
 "Not in description" means `docs/behaviour/09-slabs.md` leaves it out. "Tried" means tried in VisualARQ 3.2 on 15 December
 2026, by script in a new file with its first styles. "Needs the mouse" means it could not be tried by script.
 
+## Curva status (checked 23 December 2026)
+
+Checked against our own code: `origin/main` for what is in main, and `check/slab-options-main` for the change on this branch.
+The "Curva" column below is what is in Curva, not what Curva Lite has. Test names cited in the rows of the tables and of the lists
+under this section were looked up in the repository: the `file.rs test_name` references on this page (for example `levels.rs ...`
+and `slabs.rs ...`) are not in our code, so those "done" marks name Curva Lite's tests and are not proof for Curva.
+
+| VisualARQ | Curva (main) | Curva (this branch) |
+|---|---|---|
+| Slab, corners and Enter | done (`slab.rs corners_and_enter_make_a_slab`) | same |
+| Slab from curves, with holes | done (`slab.rs a_curve_inside_another_is_its_hole`) | same |
+| Slab from surface | missing | missing |
+| Add and subtract boundary, subtract stair | missing | missing |
+| Slab styles | missing: one set of layers from OPO's type | same |
+| 3Point | missing | done (`slab.rs three_points_make_a_rectangle_across_the_first_edge`), written, not run |
+| Rectangle from two corners | differs: any number of corners, then Enter | same |
+| Preview while picking | done (`slab.rs the_preview_shows_the_slab_before_it_is_made`) | same |
+| Alignment | differs: Top, Core top and Bottom; no Centre (Centre needs OPO's library) | same |
+| Offset | done as a signed distance (`OFFSET`) | same |
+| Slab on the current level, moves with it | done (`slab.rs a_slab_is_drawn_on_the_current_level_and_moves_with_it`) | same |
+| Insert dialog, plan visibility, edge cut, section style, layer thickness per slab, slab style window | missing | missing |
+
+Missing on the walls and slabs list, not started: Slab from surface; Add and subtract boundary; Slab styles and their window;
+the insert dialog; plan visibility of a slab; per-slab layer thickness; Centre alignment (waits on OPO's library); edge cut (waits on
+OPO's library).
+
 ## Commands and buttons
 
 | VisualARQ | Curva Lite | Status |
