@@ -6,6 +6,37 @@ use curva_document::Document;
 use curva_document::formats::{self, Formats};
 use std::sync::Arc;
 
+
+/// The DWG versions a `.dwg` can be written as, and the key the chosen one is remembered under.
+pub use curva_dxf::DwgVersion;
+pub use curva_dxf::format::DWG_VERSION_KEY;
+
+/// The sheet data the DXF and DWG writers take, for a layout exported as sheets.
+pub mod sheet {
+    pub use curva_dxf::sheet::*;
+}
+
+/// Writes the sheets to `path`, as DWG when the extension says so and as DXF otherwise. A DWG is
+/// written as `version`, the one the Export command remembered.
+///
+/// # Errors
+/// When the writer or the file fails.
+pub fn write_sheets(
+    sheets: &[sheet::Sheet],
+    path: &std::path::Path,
+    version: curva_dxf::DwgVersion,
+) -> Result<(), String> {
+    let dwg = path
+        .extension()
+        .is_some_and(|extension| extension.eq_ignore_ascii_case("dwg"));
+    let bytes = if dwg {
+        sheet::write_dwg(sheets, version)?
+    } else {
+        sheet::write_dxf(sheets)?
+    };
+    std::fs::write(path, bytes).map_err(|error| error.to_string())
+}
+
 /// The full list, in the order file dialogs show it: Curva's own files first.
 #[must_use]
 pub fn all() -> Arc<Formats> {
