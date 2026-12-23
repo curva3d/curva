@@ -22,12 +22,48 @@ pub use raster::page_png;
 /// The Paper style's line weights, in paper millimetres (spec `views-and-styles.md`, Paper). They
 /// are set here, in one place, so a view can change them later.
 pub(crate) mod paper_weights {
-    /// A cut outline: the outline of everything the plane cuts, heavier than the rest.
-    pub const CUT_OUTLINE_MM: f64 = 0.35;
-    /// A line between layers, and an object seen beyond the cut.
+    use curva_document::plan::PlanRole;
+
+    /// A cut outline: the walls and columns the plane cuts, heavier than the rest.
+    pub const CUT_OUTLINE_MM: f64 = 0.50;
+    /// A cut leaf, frame or mullion: heavier than a line between layers, lighter than a cut wall.
+    pub const FRAME_MM: f64 = 0.25;
+    /// A line between layers, a part below the cut, and an object seen beyond the cut.
     pub const LAYER_MM: f64 = 0.18;
+    /// A door's swing, glass and furniture: the thinnest lines a plan draws.
+    pub const SWING_MM: f64 = 0.13;
     /// A hatch line.
-    pub const HATCH_MM: f64 = 0.13;
+    pub const HATCH_MM: f64 = 0.09;
+
+    /// The weight of a plan line by what it is: a swing, glass or furniture at `SWING_MM`; a cut leaf,
+    /// frame, sash or mullion at `FRAME_MM`; any other line at `LAYER_MM`.
+    #[must_use]
+    pub fn line_weight(role: PlanRole, category: &str) -> f64 {
+        match (role, category) {
+            (PlanRole::Swing, _) | (_, "glass" | "furniture") => SWING_MM,
+            (
+                PlanRole::Cut | PlanRole::OpenLeaf,
+                "leaf" | "sash" | "frame" | "mullion" | "door" | "window",
+            ) => FRAME_MM,
+            _ => LAYER_MM,
+        }
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        #[test]
+        fn a_cut_leaf_or_frame_is_heavier_than_a_swing_and_a_layer_line_between() {
+            assert_eq!(line_weight(PlanRole::Cut, "leaf"), FRAME_MM);
+            assert_eq!(line_weight(PlanRole::OpenLeaf, "frame"), FRAME_MM);
+            assert_eq!(line_weight(PlanRole::Swing, "leaf"), SWING_MM);
+            assert_eq!(line_weight(PlanRole::Cut, "glass"), SWING_MM);
+            assert_eq!(line_weight(PlanRole::Cut, "window"), FRAME_MM);
+            assert_eq!(line_weight(PlanRole::Projected, "structure"), LAYER_MM);
+            assert_eq!(line_weight(PlanRole::Below, "structure"), LAYER_MM);
+        }
+    }
 }
 
 /// How colours print (spec `drawing-output.md` §1).

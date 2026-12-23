@@ -130,8 +130,14 @@ fn cut_model<'a>(
         };
         // On a plan, the copy's curves that its plan also lists print once, from the plan (#987).
         let (lines, solids) = if on_plan {
-            let lines = plan::placed(state, object)
-                .map(|plan| plan.lines)
+            let lines: Vec<Curve> = plan::placed(state, object)
+                .map(|plan| {
+                    plan.lines
+                        .into_iter()
+                        .map(|line| line.curve)
+                        .chain(plan.below)
+                        .collect()
+                })
                 .unwrap_or_default();
             (lines, plan::solid_plan(state, object))
         } else {
@@ -558,14 +564,20 @@ fn plan_marks_of(
             dashes: style.dashes.clone(),
         },
     };
-    for (curves, line_look) in [(&plan.lines, &layer_look), (&plan.cut_outlines, &cut_look)] {
-        for line in curves {
-            for piece in clipped_curve(line, look.cuts, None) {
-                for points in shape_lines(&Shape::Curve(piece)) {
-                    push_lines(look.placing.line(&points), object.id, line_look, marks);
-                }
-            }
-        }
+    // Each line at the weight its role and category give it; the parts below the cut at the layer weight.
+    for line in &plan.lines {
+        let line_look = Style {
+            colour: style.colour,
+            width: super::paper_weights::line_weight(line.role, &line.category),
+            dashes: style.dashes.clone(),
+        };
+        plan_curve_marks(look, &line.curve, object.id, &line_look, marks);
+    }
+    for curve in &plan.below {
+        plan_curve_marks(look, curve, object.id, &layer_look, marks);
+    }
+    for curve in &plan.cut_outlines {
+        plan_curve_marks(look, curve, object.id, &cut_look, marks);
     }
     // The object's text, at the height it has on paper whatever the plan's scale.
     for text in &plan.texts {
@@ -576,6 +588,21 @@ fn plan_marks_of(
             if let Ok(points) = glyph.sample() {
                 push_lines(look.placing.line(&points), object.id, style, marks);
             }
+        }
+    }
+}
+
+/// The marks of one plan curve, cut by the detail's planes, in `line_look`.
+fn plan_curve_marks(
+    look: &PlanLook<'_>,
+    curve: &Curve,
+    source: u64,
+    line_look: &Style,
+    marks: &mut Vec<Mark>,
+) {
+    for piece in clipped_curve(curve, look.cuts, None) {
+        for points in shape_lines(&Shape::Curve(piece)) {
+            push_lines(look.placing.line(&points), source, line_look, marks);
         }
     }
 }

@@ -19,8 +19,24 @@ pub(super) struct Parts {
     pub(super) regions: Vec<PlanHatch>,
     /// Each region's loops, sampled; `None` where a loop could not be sampled.
     pub(super) samples: Vec<Vec<Option<Vec<Point>>>>,
-    pub(super) lines: Vec<Curve>,
+    pub(super) lines: Vec<PlanLine>,
+    /// The parts wholly below the cut, drawn in full at the layer weight.
+    pub(super) below: Vec<Curve>,
     pub(super) texts: Vec<Text>,
+}
+
+/// Adds a plan line, unless its curve is there already; where it is, the heavier of the two keeps it.
+fn push_plan_line(lines: &mut Vec<PlanLine>, line: PlanLine) {
+    // Where the same curve comes twice, the heavier of the two lines keeps it.
+    let weight = crate::print::paper_weights::line_weight(line.role, &line.category);
+    match lines.iter_mut().find(|kept| kept.curve == line.curve) {
+        Some(kept) => {
+            if weight > crate::print::paper_weights::line_weight(kept.role, &kept.category) {
+                *kept = line;
+            }
+        }
+        None => lines.push(line),
+    }
 }
 
 /// The level an OPO object stands on, by id, if it has one.
@@ -74,15 +90,22 @@ pub(super) fn parts_of(
         placing.elapsed().as_secs_f64() * 1000.0,
     );
     let samples = sampled_loops(object.id, &regions, cached);
-    let mut lines: Vec<Curve> = Vec::new();
-    for curve in set
-        .curves
-        .iter()
-        .filter(|line| line.level == Level::Medium)
-        .map(|line| &line.curve)
-        .filter_map(place)
-    {
-        push_line(&mut lines, curve);
+    let mut lines: Vec<PlanLine> = Vec::new();
+    let mut below: Vec<Curve> = Vec::new();
+    for line in set.curves.iter().filter(|line| line.level == Level::Medium) {
+        let Some(curve) = place(&line.curve) else {
+            continue;
+        };
+        if line.role == PlanRole::Below {
+            push_line(&mut below, curve);
+        } else {
+            let line = PlanLine {
+                curve,
+                role: line.role,
+                category: line.category.clone(),
+            };
+            push_plan_line(&mut lines, line);
+        }
     }
     let texts: Vec<Text> = set
         .texts
@@ -100,6 +123,7 @@ pub(super) fn parts_of(
         regions,
         samples,
         lines,
+        below,
         texts,
     })
 }
@@ -197,6 +221,7 @@ fn placed_from_parts(
             let cut_outlines = cut_outlines_of(&part, offset, &sheet_edges);
             Some(Placed {
                 lines: part.lines,
+                below: part.below,
                 cut_outlines,
                 regions: part.regions,
                 texts: part.texts,
@@ -229,6 +254,7 @@ pub(super) fn compared_of(
 pub(super) fn placed_of(part: &Parts, offset: usize, sheet_edges: &EdgeIndex) -> Placed {
     Placed {
         lines: part.lines.clone(),
+        below: part.below.clone(),
         cut_outlines: cut_outlines_of(part, offset, sheet_edges),
         regions: part.regions.clone(),
         texts: part.texts.clone(),

@@ -1409,7 +1409,12 @@ fn parts_with_every_field() -> Parts {
             },
         }],
         samples: vec![vec![Some(vec![[0.0; 3], [1.0, 0.0, 0.0]])]],
-        lines: vec![line(2.0)],
+        lines: vec![PlanLine {
+            curve: line(2.0),
+            role: PlanRole::Cut,
+            category: "structure".to_owned(),
+        }],
+        below: Vec::new(),
         texts: vec![Text {
             content: "UP".to_owned(),
             origin: [0.0; 3],
@@ -1457,12 +1462,15 @@ fn a_change_to_any_field_changes_the_fingerprint() {
         }),
         ("sample missing", |p| p.samples[0][0] = None),
         ("line point", |p| {
-            p.lines[0] = Curve::Line {
+            p.lines[0].curve = Curve::Line {
                 start: [0.0; 3],
                 end: [2.5, 0.0, 0.0],
             }
         }),
         ("line removed", |p| p.lines.clear()),
+        ("line role", |p| p.lines[0].role = PlanRole::Projected),
+        ("line category", |p| p.lines[0].category = "beam".to_owned()),
+        ("below removed", |p| p.below.clear()),
         ("text content", |p| p.texts[0].content = "DN".to_owned()),
         ("text origin", |p| p.texts[0].origin = [0.5, 0.0, 0.0]),
         ("text x axis", |p| p.texts[0].x = [0.0, 1.0, 0.0]),
@@ -1597,4 +1605,101 @@ fn sample_outlines_are_kept_for_objects_that_did_not_change() {
     let second = run(&mut keeper);
     assert_eq!(SAMPLES.with(|known| known.borrow().len()), sampled);
     assert_eq!(first, second);
+}
+
+/// A sheet with one detail at `scale` (paper per model) on a frame of 100 mm, as the tests above draw it.
+fn sheet_at_scale(doc: &mut Document, scale: f64) -> (u64, u64) {
+    let paper = curva_document::layouts::paper_size("A4").unwrap();
+    let sheet = doc.add_layout("Plan".to_owned(), paper, true);
+    doc.set_space(Some(sheet));
+    let frame = doc.add(
+        Curve::polyline(
+            vec![
+                [50.0, 50.0, 0.0],
+                [150.0, 50.0, 0.0],
+                [150.0, 150.0, 0.0],
+                [50.0, 150.0, 0.0],
+            ],
+            true,
+        )
+        .unwrap(),
+    );
+    doc.add_detail(
+        sheet,
+        Detail {
+            frame,
+            projection: "Top".to_owned(),
+            target: [0.0; 3],
+            distance: 1.0,
+            scale: Some(scale),
+            display: "Wireframe".to_owned(),
+            locked: false,
+            hidden_layers: Vec::new(),
+            look: None,
+        },
+    );
+    (sheet, frame)
+}
+
+/// A door whose leaf is a cut leaf, whose swing is a swing and whose glass is a cut glass, each a plan
+/// line of its own role and category.
+fn leaf_swing_and_glass(_: &Document, objects: &[u64]) -> Vec<Rebuilt> {
+    let leaf = Curve::line([-400.0, 0.0, 0.0], [-400.0, 400.0, 0.0]).unwrap();
+    let swing = Curve::line([0.0, 0.0, 0.0], [0.0, 400.0, 0.0]).unwrap();
+    let glass = Curve::line([-200.0, 0.0, 0.0], [-200.0, 400.0, 0.0]).unwrap();
+    let curve = |curve: Curve, role: PlanRole, category: &str| PlanCurve {
+        curve,
+        role,
+        category: category.to_owned(),
+        level: Level::Medium,
+        hatch: None,
+    };
+    let plan = PlanData {
+        curves: vec![
+            curve(leaf.clone(), PlanRole::Cut, "leaf"),
+            curve(swing.clone(), PlanRole::Swing, "leaf"),
+            curve(glass.clone(), PlanRole::Cut, "glass"),
+        ],
+        ..PlanData::default()
+    };
+    rebuilt(
+        objects,
+        vec![Shape::Curve(leaf), Shape::Curve(swing), Shape::Curve(glass)],
+        plan,
+    )
+}
+
+#[test]
+fn a_door_at_1_50_prints_its_leaf_at_frame_weight_and_its_swing_and_glass_at_the_thinnest() {
+    let mut doc = Document::default();
+    doc.set_opo_builder(Some(leaf_swing_and_glass));
+    let door = doc.add_opo(OpoObject::new("door"));
+    doc.refresh_history();
+    let (sheet, frame) = sheet_at_scale(&mut doc, 0.02);
+    level_plane(&mut doc, frame, 500.0);
+    let page = layout_page(&doc, sheet, &FieldContext::default(), PrintColour::Display).unwrap();
+    let mut widths: Vec<f64> = page
+        .marks
+        .iter()
+        .filter_map(|mark| match mark {
+            Mark::Line {
+                source: Some(source),
+                width,
+                ..
+            } if *source == door => Some(*width),
+            _ => None,
+        })
+        .collect();
+    widths.sort_by(f64::total_cmp);
+    widths.dedup_by(|a, b| (*a - *b).abs() < 1e-9);
+    let weight = |want: f64| widths.iter().any(|w| (w - want).abs() < 1e-9);
+    assert!(
+        weight(crate::print::paper_weights::FRAME_MM),
+        "the cut leaf at 0.25 mm: {widths:?}"
+    );
+    assert!(
+        weight(crate::print::paper_weights::SWING_MM),
+        "the swing and glass at 0.13 mm: {widths:?}"
+    );
+    assert_eq!(widths.len(), 2, "two weights, no other: {widths:?}");
 }
