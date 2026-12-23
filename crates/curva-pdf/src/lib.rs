@@ -210,7 +210,12 @@ pub fn write_pdf_with(pages: &[Page], info: &PageInfo) -> Result<Vec<u8>, String
         surface.finish();
         sheet.finish();
     }
-    // One bookmark per sheet, to the top of its page, so a PDF reader lists the sheets.
+    add_bookmarks(&mut document, pages);
+    document.finish().map_err(|e| format!("{e:?}"))
+}
+
+/// One bookmark per sheet, to the top of its page, so a PDF reader lists the sheets.
+fn add_bookmarks(document: &mut Document, pages: &[Page]) {
     let mut outline = Outline::new();
     for (index, page) in pages.iter().enumerate() {
         let top = (page.size[1] * POINTS_PER_MM) as f32;
@@ -225,7 +230,6 @@ pub fn write_pdf_with(pages: &[Page], info: &PageInfo) -> Result<Vec<u8>, String
         ));
     }
     document.set_outline(outline);
-    document.finish().map_err(|e| format!("{e:?}"))
 }
 
 #[cfg(test)]
