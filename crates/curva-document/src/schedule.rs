@@ -11,6 +11,7 @@ use crate::quantities::{member_volume_m3, sloped_area_m2, wall_figures};
 use crate::spaces::{
     HEIGHT_KEY, LEVEL_KEY, NAME_KEY, NUMBER_KEY, OUTLINE_KEY, area, m2_text, metres, square_metres,
 };
+use crate::units::{format_area, format_length};
 use crate::{Document, Shape};
 use curva_kernel::{Point, font_bytes};
 use serde_json::{Map, Value};
@@ -333,6 +334,59 @@ pub fn columns_for(doc: &Document, schedule: &str, list: &str) -> Vec<Field> {
         .collect()
 }
 
+/// The totals line of a schedule: the sum of each own number, length or area column over the rows,
+/// each row counted as many times as its Count cell says. Other columns are blank, and the first
+/// reads Total. `None` when no shown column has a total.
+fn totals_line(doc: &Document, fields: &[Field], rows: &[(String, Vec<String>)]) -> Option<String> {
+    let defs = doc.own_fields();
+    let kinds: Vec<Option<Kind>> = fields
+        .iter()
+        .map(|field| {
+            let id = own_id(field.key.as_ref())?;
+            defs.iter()
+                .find(|def| def.id == id)
+                .map(|def| def.kind.clone())
+        })
+        .collect();
+    let summed =
+        |kind: &Option<Kind>| matches!(kind, Some(Kind::Number | Kind::Length | Kind::Area));
+    if !kinds.iter().any(summed) {
+        return None;
+    }
+    let count_at = fields.iter().position(|field| field.key == "count");
+    let (unit, display) = (doc.state().unit, doc.state().length_display);
+    let mut cells: Vec<String> = kinds
+        .iter()
+        .enumerate()
+        .map(|(at, kind)| {
+            if !summed(kind) {
+                return String::new();
+            }
+            let total: f64 = rows
+                .iter()
+                .map(|(_, row)| {
+                    let times = count_at
+                        .and_then(|c| row.get(c)?.parse::<f64>().ok())
+                        .unwrap_or(1.0);
+                    row.get(at)
+                        .and_then(|v| v.parse::<f64>().ok())
+                        .unwrap_or(0.0)
+                        * times
+                })
+                .sum();
+            match kind {
+                Some(Kind::Length) => format_length(total, unit, display),
+                Some(Kind::Area) => format_area(total, unit),
+                _ => format!("{total:.2}"),
+            }
+        })
+        .collect();
+    if let Some(first) = cells.first_mut().filter(|c| c.is_empty()) {
+        *first = "Total".to_owned();
+    }
+    Some(cells.join("\t"))
+}
+
 /// The cell of one column for an object: its own field's value when the column is an own field,
 /// else what the built-in column shows.
 fn cell_of(doc: &Document, object: u64, field: &Field, built: impl FnOnce() -> String) -> String {
@@ -392,6 +446,9 @@ pub fn words(
             last = Some(label.clone());
         }
         lines.push(cells.join("\t"));
+    }
+    if let Some(line) = totals_line(doc, &fields, &rows) {
+        lines.push(line);
     }
     lines.join("\n")
 }
@@ -862,5 +919,74 @@ mod own_column_tests {
         let columns = columns_for(&doc, "doors", "tag,count");
         let keys: Vec<&str> = columns.iter().map(|f| f.key.as_ref()).collect();
         assert_eq!(keys, ["tag", "count"]);
+    }
+}
+
+#[cfg(test)]
+mod own_totals_tests {
+    use super::*;
+    use crate::opo::OpoObject;
+    use crate::own_fields::{FieldDef, Kind, key};
+
+    fn number(name: &str) -> FieldDef {
+        FieldDef {
+            id: 0,
+            name: name.into(),
+            category: String::new(),
+            kind: Kind::Number,
+            objects: Vec::new(),
+            default: None,
+        }
+    }
+
+    /// Two doors, costing 450 and 300, with their Cost as a column; returns the document and the
+    /// Cost column's key.
+    fn two_doors() -> (Document, String) {
+        let mut doc = Document::default();
+        let a = doc.add_opo(OpoObject::new("door-single-swing"));
+        let b = doc.add_opo(OpoObject::new("door-single-swing"));
+        let cost = doc.add_own_field(number("Cost")).unwrap();
+        doc.set_object_fields(&[a], "Cost", Some("450")).unwrap();
+        doc.set_object_fields(&[b], "Cost", Some("300")).unwrap();
+        (doc, key(cost))
+    }
+
+    fn table(doc: &Document, list: &str, sort: &str) -> String {
+        words(
+            doc,
+            "Doors=door-single-swing",
+            "doors",
+            list,
+            true,
+            &View {
+                level: "",
+                group: "",
+                sort,
+            },
+        )
+    }
+
+    #[test]
+    fn a_number_column_has_a_total_line_under_the_rows() {
+        let (doc, cost) = two_doors();
+        let text = table(&doc, &format!("tag,{cost}"), "");
+        let last = text.lines().last().unwrap_or_default();
+        assert!(last.starts_with("Total"), "{text}");
+        assert!(last.contains("750"), "{text}");
+    }
+
+    #[test]
+    fn rows_sort_by_an_own_number_column() {
+        let (doc, cost) = two_doors();
+        let text = table(&doc, &format!("tag,{cost}"), &cost);
+        let body: Vec<&str> = text.lines().skip(1).collect();
+        assert!(body[0].contains("300") && body[1].contains("450"), "{text}");
+    }
+
+    #[test]
+    fn no_total_line_without_a_summed_column() {
+        let (doc, _) = two_doors();
+        let text = table(&doc, "tag,count", "");
+        assert!(!text.lines().any(|l| l.starts_with("Total")), "{text}");
     }
 }
