@@ -370,6 +370,7 @@ pub(super) const ORDER: &[&str] = &[
     "ScaleBar",
     "NorthArrow",
     "SheetIndex",
+    "NumberSheets",
     "Revision",
     "Text",
     "Dim",

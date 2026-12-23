@@ -608,6 +608,7 @@ mod tests {
         "ScaleBar",
         "NorthArrow",
         "SheetIndex",
+        "NumberSheets",
         "DimRadius",
         "DimDiameter",
         "DimOrdinate",

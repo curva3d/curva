@@ -367,6 +367,7 @@ about.Make2D = Flat drawings of the model, as views see it
 about.TitleBlock = A border and title block on the open sheet
 about.ScaleBar = A scale bar that follows its detail's scale
 about.SheetIndex = A table of every sheet that keeps itself current
+about.NumberSheets = Number every sheet in one go, from a prefix and a first number
 about.Revision = Add a row to the sheet's revision table
 about.Text = Write text in the model or on a sheet
 about.Dim = A dimension across or up
