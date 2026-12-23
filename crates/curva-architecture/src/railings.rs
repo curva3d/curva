@@ -1,0 +1,387 @@
+//! Railings (spec `docs/specs/railings.md`): OPO's railing / guard (`railing-guard`), built into
+//! Curva as the wall and slab are.
+//!
+//! A railing object keeps the path it follows as the input [`PATH`], in the model's unit with the
+//! height of each point, and its own settings as values (lengths in metres, as OPO has them). It
+//! is built where it stands; OPO works with the path in metres, so only the unit changes.
+
+use crate::convert::{self, MM, Report};
+use crate::walls::{Detail, WallError, built_in, cached, failed};
+use curva_document::blocks::PLACED_AS_IS;
+use curva_document::opo::{OpoObject, Rebuilt};
+use curva_document::{Document, Shape};
+use curva_kernel::{Body, Point};
+use opo_engine::{Evaluated, Library, Object};
+use serde_json::{Map, Value, json};
+
+pub use curva_document::opo::PATH;
+
+/// The type key of the built-in railing.
+pub const RAILING_TYPE: &str = "railing-guard";
+
+/// The OPO library's railing / guard (CC0-1.0).
+const RAILING_OBJECT: &[u8] = include_bytes!("../assets/railing-guard/object.ifcx");
+
+/// The built-in railing type's file, as a document keeps it.
+#[must_use]
+pub fn railing_type_file() -> &'static [u8] {
+    RAILING_OBJECT
+}
+
+/// The built-in railing type, loaded once.
+pub(crate) fn railing_type() -> Result<&'static (Library, Object), WallError> {
+    static RAILING: std::sync::OnceLock<(Library, Object)> = std::sync::OnceLock::new();
+    cached(&RAILING, || built_in(RAILING_TYPE, RAILING_OBJECT))
+}
+
+/// A railing's own settings.
+pub type Values = Map<String, Value>;
+
+/// What a railing's infill is made of (OPO's `infill`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Infill {
+    /// Vertical balusters.
+    #[default]
+    Balusters,
+    /// Horizontal rails.
+    Rails,
+    /// A glass panel.
+    Glass,
+    /// A mesh or sheet panel.
+    Mesh,
+    /// A handrail alone, on brackets from a wall: no posts and no infill.
+    Handrail,
+}
+
+impl Infill {
+    /// Every infill, in the order offered.
+    pub const ALL: [Infill; 5] = [
+        Infill::Balusters,
+        Infill::Rails,
+        Infill::Glass,
+        Infill::Mesh,
+        Infill::Handrail,
+    ];
+
+    /// Its name as typed and shown in the command's options.
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Infill::Balusters => "Balusters",
+            Infill::Rails => "Rails",
+            Infill::Glass => "Glass",
+            Infill::Mesh => "Mesh",
+            Infill::Handrail => "Handrail",
+        }
+    }
+
+    /// The infill a name means, whatever its capitals.
+    #[must_use]
+    pub fn named(name: &str) -> Option<Infill> {
+        Self::ALL
+            .into_iter()
+            .find(|i| i.name().eq_ignore_ascii_case(name))
+    }
+
+    /// The infill OPO's values mean.
+    #[must_use]
+    pub fn from_values(values: &Values) -> Infill {
+        if values.get("mount").and_then(Value::as_str) == Some("wall") {
+            return Infill::Handrail;
+        }
+        match values.get("infill").and_then(Value::as_str) {
+            Some("rails") => Infill::Rails,
+            Some("glass") => Infill::Glass,
+            Some("mesh") => Infill::Mesh,
+            _ => Infill::Balusters,
+        }
+    }
+}
+
+/// What the Railing command sets, in the model's unit where it is a length. A length of `None`
+/// is the type's own.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct RailingSettings {
+    /// The infill.
+    pub infill: Infill,
+    /// The height of the top rail above the path.
+    pub height: Option<f64>,
+    /// The width of the posts (square).
+    pub post_size: Option<f64>,
+    /// The diameter of the top rail.
+    pub rail_diameter: Option<f64>,
+    /// The diameter of balusters and horizontal rails.
+    pub baluster_diameter: Option<f64>,
+    /// The centre-to-centre spacing of balusters.
+    pub baluster_spacing: Option<f64>,
+    /// The largest distance between posts.
+    pub post_spacing: Option<f64>,
+    /// How far the top rail moves up (positive) or down from its place, in millimetres.
+    pub rail_lift: Option<f64>,
+    /// How far the top rail stops short of the path's first point, along the rail, in millimetres.
+    pub rail_stop_start: Option<f64>,
+    /// How far the top rail stops short of the path's last point, along the rail, in millimetres.
+    pub rail_stop_end: Option<f64>,
+}
+
+impl RailingSettings {
+    /// The values a railing keeps, in OPO's metres: only what differs from the type's own.
+    /// `unit` is the model's unit in millimetres.
+    #[must_use]
+    pub fn values(&self, unit: f64) -> Values {
+        let mut values = Map::new();
+        match self.infill {
+            Infill::Balusters => {}
+            Infill::Rails => {
+                values.insert("infill".into(), json!("rails"));
+            }
+            Infill::Glass => {
+                values.insert("infill".into(), json!("glass"));
+            }
+            Infill::Mesh => {
+                values.insert("infill".into(), json!("mesh"));
+            }
+            Infill::Handrail => {
+                values.insert("mount".into(), json!("wall"));
+                // A wall handrail is a rail alone, and that rail is the handrail.
+                values.insert("top_is_handrail".into(), json!(true));
+            }
+        }
+        let lengths = [
+            ("height", self.height),
+            ("post_size", self.post_size),
+            ("top_rail_diameter", self.rail_diameter),
+            ("infill_diameter", self.baluster_diameter),
+            ("post_spacing", self.post_spacing),
+            ("rail_lift", self.rail_lift),
+            ("rail_stop_start", self.rail_stop_start),
+            ("rail_stop_end", self.rail_stop_end),
+        ];
+        for (name, length) in lengths {
+            if let Some(length) = length {
+                values.insert(name.into(), json!(length * unit / MM));
+            }
+        }
+        if let Some(spacing) = self.baluster_spacing {
+            values.insert("baluster_mode".into(), json!("spacing"));
+            values.insert("baluster_spacing".into(), json!(spacing * unit / MM));
+        }
+        values
+    }
+}
+
+/// The height of a railing's top rail above its path, in millimetres: its own or the type's 1 m.
+#[must_use]
+pub fn height_mm(values: &Values) -> f64 {
+    values
+        .get("height")
+        .and_then(Value::as_f64)
+        .map_or(1000.0, |m| m * MM)
+}
+
+/// The width of a railing's posts, in millimetres: its own or the type's 50 mm.
+#[must_use]
+pub fn post_size_mm(values: &Values) -> f64 {
+    values
+        .get("post_size")
+        .and_then(Value::as_f64)
+        .map_or(50.0, |m| m * MM)
+}
+
+/// A path as OPO takes it: in metres, with the height of each point.
+fn metres(path: &[Point], unit: f64) -> Value {
+    let metres = |v: f64| v * unit / MM;
+    Value::Array(
+        path.iter()
+            .map(|p| json!([metres(p[0]), metres(p[1]), metres(p[2])]))
+            .collect(),
+    )
+}
+
+/// OPO's railing for this path and these settings.
+fn evaluate(path: &[Point], values: &Values, unit: f64) -> Result<Evaluated<'static>, WallError> {
+    let (library, railing) = railing_type()?;
+    let mut inputs = Map::new();
+    inputs.insert(PATH.to_owned(), metres(path, unit));
+    railing
+        .evaluate(library, values, &inputs, None)
+        .map_err(failed)
+}
+
+/// The solids of a railing, in the model's unit, where they stand: posts, rail and infill, each
+/// of its own. `values` are the railing's own settings and `unit` the model's unit in
+/// millimetres.
+///
+/// # Errors
+///
+/// When the path is not one OPO accepts (two points at least, one after another not alike), or a
+/// solid cannot be made.
+pub fn solids(path: &[Point], values: &Values, unit: f64) -> Result<Vec<Body>, WallError> {
+    if path.len() < 2 {
+        return Err(WallError("a railing needs a path of two points".to_owned()));
+    }
+    let evaluated = evaluate(path, values, unit)?;
+    // OPO's solids come in millimetres, where the path is.
+    let mut to_model = [[0.0; 4]; 4];
+    for (i, row) in to_model.iter_mut().enumerate().take(3) {
+        row[i] = 1.0 / unit;
+    }
+    to_model[3][3] = 1.0;
+    let mut report = Report::default();
+    let mut solids = Vec::new();
+    for part in evaluated.model(Detail::Medium.lod()).map_err(failed)? {
+        let body = convert::body(&part.body, &mut report).map_err(failed)?;
+        if let Some(body) = body {
+            solids.push(body.transformed(to_model).map_err(failed)?);
+        }
+    }
+    Ok(solids)
+}
+
+/// Rebuilds each railing of `ids`, adding its copy to `out`, or its id and the reason to `failed`.
+pub(crate) fn rebuild_each(
+    doc: &Document,
+    ids: &[u64],
+    unit: f64,
+    out: &mut Vec<Rebuilt>,
+    failed: &mut Vec<(Vec<u64>, String)>,
+) {
+    for &id in ids {
+        let made = doc.opo_object(id).map(|object| rebuild(id, object, unit));
+        match made {
+            Some(Ok(made)) => out.push(made),
+            Some(Err(error)) => failed.push((vec![id], error.to_string())),
+            None => {}
+        }
+    }
+}
+
+/// A railing object's copy, as the document keeps it.
+fn rebuild(id: u64, object: &OpoObject, unit: f64) -> Result<Rebuilt, WallError> {
+    let path = object
+        .inputs
+        .get(PATH)
+        .filter(|path| path.len() >= 2)
+        .ok_or_else(|| WallError(format!("railing {id} has no path")))?;
+    let shapes = solids(path, &object.values, unit)?
+        .into_iter()
+        .map(Shape::Body)
+        .collect();
+    Ok(Rebuilt {
+        object: id,
+        key: format!("railing {id}"),
+        shapes: Some(shapes),
+        placement: Some(PLACED_AS_IS),
+        opo_type: None,
+        plan: None,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn path(z: f64) -> Vec<Point> {
+        vec![[0.0, 0.0, z], [3000.0, 0.0, z], [3000.0, 2000.0, z]]
+    }
+
+    fn bounds(solids: &[Body]) -> ([f64; 3], [f64; 3]) {
+        let all: Vec<_> = solids
+            .iter()
+            .filter_map(|b| Shape::Body(b.clone()).bounds())
+            .collect();
+        let low = std::array::from_fn(|k| all.iter().map(|b| b.0[k]).fold(f64::MAX, f64::min));
+        let high = std::array::from_fn(|k| all.iter().map(|b| b.1[k]).fold(f64::MIN, f64::max));
+        (low, high)
+    }
+
+    #[test]
+    #[ignore = "blocked on opo-format/library#211: OPO has no exact geometry for the railing top rail and panel steps yet"]
+    fn a_railing_follows_its_path_and_stands_a_metre_high() {
+        let solids = solids(&path(3000.0), &Map::new(), 1.0).expect("builds");
+        assert!(
+            solids.len() > 10,
+            "posts, rail and balusters: {}",
+            solids.len()
+        );
+        let (low, high) = bounds(&solids);
+        assert!((high[2] - 4000.0).abs() < 30.0, "top {high:?}");
+        assert!((low[2] - 3000.0).abs() < 1.0, "foot {low:?}");
+        assert!(
+            low[0] < 1.0 && high[0] > 2990.0 && high[1] > 1990.0,
+            "{low:?} {high:?}"
+        );
+    }
+
+    #[test]
+    #[ignore = "blocked on opo-format/library#211: OPO has no exact geometry for the railing top rail and panel steps yet"]
+    fn height_and_infill_are_its_settings() {
+        let settings = RailingSettings {
+            infill: Infill::Glass,
+            height: Some(1100.0),
+            ..RailingSettings::default()
+        };
+        let values = settings.values(1.0);
+        let glass = solids(&path(0.0), &values, 1.0).expect("builds");
+        let balusters = solids(&path(0.0), &Map::new(), 1.0).expect("builds");
+        assert!(glass.len() < balusters.len(), "a panel is fewer solids");
+        let (_, high) = bounds(&glass);
+        assert!((high[2] - 1100.0).abs() < 30.0, "{high:?}");
+        assert_eq!(Infill::from_values(&values), Infill::Glass);
+    }
+
+    #[test]
+    #[ignore = "blocked on opo-format/library#211: OPO has no exact geometry for the railing top rail and panel steps yet"]
+    fn a_handrail_is_a_rail_alone() {
+        let settings = RailingSettings {
+            infill: Infill::Handrail,
+            ..RailingSettings::default()
+        };
+        let values = settings.values(1.0);
+        assert_eq!(Infill::from_values(&values), Infill::Handrail);
+        let rail = solids(&path(0.0), &values, 1.0).expect("builds");
+        let guard = solids(&path(0.0), &Map::new(), 1.0).expect("builds");
+        assert!(
+            rail.len() < guard.len() / 2,
+            "{} {}",
+            rail.len(),
+            guard.len()
+        );
+    }
+
+    #[test]
+    #[ignore = "blocked on opo-format/library#211: OPO has no exact geometry for the railing top rail and panel steps yet"]
+    fn a_path_in_inches_is_built_in_inches() {
+        let unit = 25.4;
+        let inches: Vec<Point> = path(0.0).iter().map(|p| p.map(|c| c / unit)).collect();
+        let solids = solids(&inches, &Map::new(), unit).expect("builds");
+        let (_, high) = bounds(&solids);
+        assert!((high[2] - 1000.0 / unit).abs() < 2.0, "{high:?}");
+    }
+
+    #[test]
+    #[ignore = "blocked on opo-format/library#211: OPO has no exact geometry for the railing top rail and panel steps yet"]
+    fn a_railing_object_in_a_document_is_built() {
+        let mut doc = Document::default();
+        doc.set_opo_builder(Some(crate::builder::rebuild));
+        let id = doc.add_opo(OpoObject::new(RAILING_TYPE).with_input(PATH, path(0.0)));
+        doc.refresh_history();
+        assert!(doc.opo_object(id).and_then(|o| o.built).is_some());
+    }
+
+    #[test]
+    fn a_rail_lift_and_its_stops_are_kept_in_metres() {
+        let settings = RailingSettings {
+            rail_lift: Some(40.0),
+            rail_stop_start: Some(100.0),
+            rail_stop_end: Some(0.0),
+            ..RailingSettings::default()
+        };
+        let values = settings.values(1.0);
+        let metres = |key: &str| values.get(key).and_then(|v| v.as_f64());
+        assert!((metres("rail_lift").expect("kept") - 0.04).abs() < 1e-9);
+        assert!((metres("rail_stop_start").expect("kept") - 0.1).abs() < 1e-9);
+        assert_eq!(metres("rail_stop_end"), Some(0.0));
+        assert!(metres("height").is_none(), "only what was set is kept");
+    }
+}
