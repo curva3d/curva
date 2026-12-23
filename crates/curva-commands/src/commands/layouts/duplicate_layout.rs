@@ -47,6 +47,7 @@ mod tests {
     use curva_document::annotation::{Annotation, Text, TextAlign};
     use curva_document::layouts::PAPER_SIZES;
     use curva_document::{Document, layout_folders};
+    use curva_kernel::Curve;
 
     /// A sheet numbered A-101 with one cell of its title block, made the open one.
     fn sheet() -> (Document, u64) {
@@ -73,6 +74,37 @@ mod tests {
             .iter()
             .filter(|o| o.space == Some(sheet))
             .count()
+    }
+
+    /// A model with two lines, and a sheet with one detail framing it, made the open one.
+    fn sheet_with_detail() -> Document {
+        let mut doc = Document::default();
+        doc.add(Curve::line([0.0; 3], [10_000.0, 0.0, 0.0]).unwrap());
+        doc.add(Curve::line([0.0; 3], [0.0, 5_000.0, 0.0]).unwrap());
+        run(&mut doc, &["Layout", "", "0"]);
+        run(&mut doc, &["Detail", "20,20", "220,170"]);
+        doc
+    }
+
+    #[test]
+    fn the_copy_has_no_details_or_frames_and_one_undo_removes_it() {
+        let mut doc = sheet_with_detail();
+        let original = doc.space().unwrap();
+        let frames_before = doc.state().objects.len();
+        run(&mut doc, &["DuplicateLayout"]);
+        let copy = doc.space().unwrap();
+        assert_ne!(copy, original);
+        // The copy has no details and no frames; the original keeps its own.
+        assert!(doc.details_on(copy).is_empty());
+        assert!(doc.layout(copy).unwrap().details.is_empty());
+        assert_eq!(objects_on(&doc, copy), 0);
+        assert_eq!(doc.details_on(original).len(), 1);
+        assert_eq!(objects_on(&doc, original), 1);
+        assert_eq!(doc.state().objects.len(), frames_before);
+        // One undo takes the copy away.
+        assert!(doc.undo());
+        assert_eq!(doc.layouts().len(), 1);
+        assert_eq!(doc.details_on(original).len(), 1);
     }
 
     #[test]
