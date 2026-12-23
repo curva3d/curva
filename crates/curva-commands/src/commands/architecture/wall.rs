@@ -687,4 +687,17 @@ mod tests {
             "a typed alignment wins"
         );
     }
+
+    #[test]
+    fn undo_while_drawing_takes_back_the_last_wall_and_the_command_goes_on() {
+        let mut doc = Document::default();
+        run(&mut doc, &["wall", "0,0", "4000,0", "4000,3000", "undo"]);
+        assert_eq!(
+            paths(&doc),
+            vec![vec![[0.0, 0.0, 0.0], [4000.0, 0.0, 0.0]]],
+            "the last wall is taken back and the first one stays"
+        );
+        run(&mut doc, &["0,3000", ""]);
+        assert_eq!(paths(&doc).len(), 2, "the command goes on after Undo");
+    }
 }
