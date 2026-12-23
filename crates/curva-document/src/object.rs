@@ -49,6 +49,20 @@ pub struct Object {
     /// For a dimension, where each of its points is tied, in the order `tie::tied_points` gives
     /// them; empty when none is (spec `annotation.md` §3, decision 0035).
     pub ties: Vec<Option<crate::tie::Tie>>,
+    /// The level it stands on, and its height above that level; `None` on no level (spec
+    /// `plain-objects-on-levels.md`).
+    pub level: Option<ObjectLevel>,
+}
+
+/// Where a plain object stands: its level, by id, and its height above that level's elevation, in
+/// the model's unit.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ObjectLevel {
+    /// The level, by id.
+    pub id: u64,
+    /// The object's lowest point above the level's elevation. It moves with the level, so this
+    /// stays the same when the level moves.
+    pub offset: f64,
 }
 
 impl Object {
@@ -73,6 +87,7 @@ impl Object {
             space: None,
             section: None,
             ties: Vec::new(),
+            level: None,
         }
     }
 
@@ -132,6 +147,8 @@ struct StoredObject {
     section: Option<crate::section::SectionStyle>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     ties: Vec<Option<crate::tie::Tie>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    level: Option<ObjectLevel>,
 }
 
 impl TryFrom<StoredObject> for Object {
@@ -180,6 +197,7 @@ impl TryFrom<StoredObject> for Object {
             space: stored.space,
             section: stored.section,
             ties: stored.ties,
+            level: stored.level,
         })
     }
 }
@@ -210,6 +228,7 @@ impl From<Object> for StoredObject {
             space: object.space,
             section: object.section,
             ties: object.ties,
+            level: object.level,
         };
         match object.shape {
             Shape::Curve(curve) => stored.curve = Some(curve),

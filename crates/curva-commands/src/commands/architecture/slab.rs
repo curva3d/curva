@@ -114,7 +114,12 @@ impl Recipe for Slab {
             return Err(Message::new("error.slab.self_crossing"));
         }
         // Slabs are drawn on the current level, at its height.
-        let level = cx.doc.state().levels.current();
+        // On the level its first point is in: the current one, unless that point is in a building's
+        // boundary (see `Document::level_for_plan_point`).
+        let level = match floors.first().and_then(|f| f.outline.first()) {
+            Some(p) => cx.doc.level_for_plan_point([p[0], p[1]]),
+            None => cx.doc.state().levels.current(),
+        };
         let mut floors = floors;
         if let Some(level) = level {
             let points = floors.iter_mut().flat_map(|floor| {

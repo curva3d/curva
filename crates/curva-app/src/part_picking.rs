@@ -327,7 +327,8 @@ impl crate::Curva {
     /// Every corner of the surfaces and solids on show, with where it is.
     fn body_corners(&self) -> Vec<(curva_document::CornerPick, Point)> {
         let mut corners = Vec::new();
-        for object in self.doc.state().objects.iter().filter(|o| !o.hidden) {
+        let state = self.doc.state();
+        for object in state.objects.iter().filter(|o| state.is_shown(o)) {
             if let Some(points) = object.shape.body().and_then(|b| b.corner_points().ok()) {
                 corners.extend(
                     points

@@ -311,7 +311,7 @@ impl Outlines {
     ) -> Self {
         let mut outlines = Self::default();
         // A layer shows only with all its parents on (spec `sublayers.md` §1).
-        if object.hidden || !state.layer_shown(object.layer) {
+        if !state.is_shown(object) {
             return outlines;
         }
         let look = Look::of(state, object, layer);
