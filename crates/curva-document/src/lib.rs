@@ -84,7 +84,9 @@ mod views;
 mod visibility;
 pub use views::{SavedCPlane, SavedView, views_for_viewports};
 
-pub use history::{LoftInput, MeshOptions, MirrorOptions, OffsetOptions, Recipe};
+pub use history::{
+    LoftInput, MeshOptions, MirrorOptions, OffsetOptions, Recipe, RevolveOptions, SweepOptions,
+};
 
 mod document_styles;
 mod groups;
