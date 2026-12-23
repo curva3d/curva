@@ -2022,4 +2022,5 @@ error.wallfillet.not_wall = Pick two walls: one of them is not a wall.
 error.wallfillet.straight = A fillet joins two straight walls.
 error.wallfillet.parallel = These walls are parallel, so they never meet.
 error.wallfillet.short = The walls would shrink to nothing at their crossing.
-error.wallfillet.radius = Walls fillet at radius 0: set the radius to 0 to join two walls.
+error.wallfillet.mixed = A wall and a curve do not fillet together: pick two walls, or two curves.
+prompt.fillet.second_wall = Pick the second wall

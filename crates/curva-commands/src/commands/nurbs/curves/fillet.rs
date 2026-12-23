@@ -81,7 +81,17 @@ impl Recipe for Fillet {
         };
         let mut steps = vec![pick("prompt.fillet.first")];
         if !cx.values.is_empty() {
-            steps.push(pick("prompt.fillet.second"));
+            // A first pick on a wall asks for a wall as the second.
+            let first_on_wall = cx
+                .values
+                .first()
+                .and_then(Value::point)
+                .is_some_and(|p| wall_at(cx.doc, p).is_some());
+            steps.push(pick(if first_on_wall {
+                "prompt.fillet.second_wall"
+            } else {
+                "prompt.fillet.second"
+            }));
         }
         if cx.toggle(DYNAMIC) && cx.values.len() >= 2 {
             steps.extend(dynamic_steps(cx));
@@ -134,18 +144,21 @@ impl Recipe for Fillet {
     }
 }
 
-/// The fillet of two walls, which joins them where their lines cross: only at radius 0. Refused in
-/// plain words at any other radius, and nothing changes when the points are not both on walls.
+/// Whether a point is on a wall, within the reach that picks a wall.
+fn wall_at(doc: &curva_document::Document, p: Point) -> Option<u64> {
+    let reach = WALL_REACH / doc.state().unit.millimetres();
+    wall_near(doc, p, reach).map(|pick| pick.wall)
+}
+
+/// The fillet of two walls: they join where their lines cross, whatever the radius, which is left
+/// as it is for curves. A wall and a curve do not fillet together, and nothing changes when the
+/// points are on neither.
 fn fillet_walls(cx: &Context<'_>, a: Point, b: Point) -> Result<Made, Message> {
-    let reach = WALL_REACH / cx.doc.state().unit.millimetres();
-    let (Some(first), Some(second)) = (wall_near(cx.doc, a, reach), wall_near(cx.doc, b, reach))
-    else {
-        return Ok(Made::default());
-    };
-    if radius_of(cx) > 0.0 {
-        return Err(Message::new("error.wallfillet.radius"));
+    match (wall_at(cx.doc, a), wall_at(cx.doc, b)) {
+        (None, None) => Ok(Made::default()),
+        (Some(first), Some(second)) => join_walls(cx.doc, first, second),
+        _ => Err(Message::new("error.wallfillet.mixed")),
     }
-    join_walls(cx.doc, first.wall, second.wall)
 }
 
 #[cfg(test)]
@@ -156,6 +169,7 @@ mod wall_tests {
     use curva_architecture::walls::WALL_TYPE;
     use curva_document::Document;
     use curva_document::opo::PATH;
+    use curva_kernel::Curve;
 
     fn walls(doc: &Document) -> Vec<u64> {
         doc.state()
@@ -188,17 +202,31 @@ mod wall_tests {
     }
 
     #[test]
-    fn walls_refuse_a_radius_above_zero_in_plain_words() {
+    fn walls_join_at_any_radius_and_a_wall_with_a_curve_is_refused() {
+        // The radius is 2 here, the default is not 0: walls still join, and the radius stays 2.
         let mut doc = Document::default();
         run(&mut doc, &["wall", "0,0", "4000,0", ""]);
         run(&mut doc, &["wall", "5000,-2000", "5000,2000", ""]);
-        let before = walls(&doc);
+        doc.add(Curve::line([0.0, 9000.0, 0.0], [9000.0, 9000.0, 0.0]).unwrap());
+        let ids = walls(&doc);
         let mut processor = Processor::default();
         processor.submit(&mut doc, "fillet");
         processor.submit(&mut doc, "2");
         processor.click(&mut doc, [2000.0, 0.0, 0.0]);
         processor.click(&mut doc, [5000.0, 1000.0, 0.0]);
-        assert_eq!(walls(&doc), before);
+        let end = doc
+            .opo_object(ids[0])
+            .and_then(|w| w.inputs.get(PATH))
+            .and_then(|p| p.last().copied());
+        assert_eq!(end, Some([5000.0, 0.0, 0.0]));
+        // A wall and a curve: refused, and the wall stays as it was.
+        let before = doc.opo_object(ids[0]).cloned();
+        let mut processor = Processor::default();
+        processor.submit(&mut doc, "fillet");
+        processor.submit(&mut doc, "0");
+        processor.click(&mut doc, [2000.0, 0.0, 0.0]);
+        processor.click(&mut doc, [4500.0, 9000.0, 0.0]);
+        assert_eq!(doc.opo_object(ids[0]).cloned(), before);
     }
 }
 
