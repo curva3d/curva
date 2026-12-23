@@ -2,18 +2,6 @@
 
 use crate::*;
 
-/// The width of the Layers panel's column for the entered detail.
-pub(super) const DETAIL_COLUMN: f32 = 48.0;
-
-/// How far each level of sublayers is indented in the Layers panel.
-pub(super) const INDENT: f32 = 10.0;
-
-/// The width of a layer's expand triangle.
-pub(super) const ARROW: f32 = 12.0;
-
-/// The width of a layer's drag grip.
-pub(super) const GRIP: f32 = 7.0;
-
 /// The layers as the panel lists them (spec `sublayers.md` §2): each top-level layer followed
 /// by its sublayers, depth first, those under a collapsed layer left out; with each its depth
 /// and whether it has sublayers.

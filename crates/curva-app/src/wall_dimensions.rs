@@ -48,6 +48,7 @@ pub(crate) enum DimKind {
 struct Label {
     kind: DimKind,
     text: String,
+    hint: String,
     at: egui::Pos2,
     anchor: egui::Align2,
 }
@@ -104,36 +105,58 @@ impl Curva {
         let painter = grips::handle_painter(ui, rect);
         let colour = grips::dimension_colour(ui);
         let font = grips::dimension_font();
-        grips::dimension_line(&painter, start, end, colour);
+        let panel = crate::ui_kit::colours::panel();
+        // A wall too small on screen shows neither its dimensions nor its handles.
+        if !dimension_layout::shows_handles(dimension_layout::screen_extent(&[start, end])) {
+            return;
+        }
+        let top = height.and_then(|h| screen([a[0], a[1], a[2] + h]));
 
-        let middle = egui::pos2((start.x + end.x) / 2.0, (start.y + end.y) / 2.0);
-        let mut labels = vec![Label {
-            kind: DimKind::Length,
-            text: format!("Length {length:.0} mm"),
-            at: middle + egui::vec2(0.0, -6.0),
-            anchor: egui::Align2::CENTER_BOTTOM,
-        }];
-        if let Some(height) = height {
+        // Each dimension is drawn outside the wall: the length below its base, the height beside
+        // its end. Only the number shows; its name and unit are in the hover hint.
+        let mut labels = Vec::new();
+        if let Some(place) = dimension_layout::place_dimension(start, end, egui::vec2(0.0, 1.0)) {
+            grips::dimension_marks(&painter, &place, colour);
+            labels.push(Label {
+                kind: DimKind::Length,
+                text: format!("{length:.0}"),
+                hint: format!("Length {length:.0} mm"),
+                at: place.label,
+                anchor: egui::Align2::CENTER_CENTER,
+            });
+        }
+        if let (Some(height), Some(top)) = (height, top)
+            && let Some(place) =
+                dimension_layout::place_dimension(start, top, egui::vec2(-1.0, 0.0))
+        {
+            grips::dimension_marks(&painter, &place, colour);
             labels.push(Label {
                 kind: DimKind::Height,
-                text: format!("Height {height:.0} mm"),
-                at: start + egui::vec2(0.0, -6.0),
-                anchor: egui::Align2::LEFT_BOTTOM,
+                text: format!("{height:.0}"),
+                hint: format!("Height {height:.0} mm"),
+                at: place.label,
+                anchor: egui::Align2::CENTER_CENTER,
             });
         }
         // The thickness is not typed: a wall that follows a style takes it from the style. A click
         // on it brings Properties forward, where the style is chosen.
         if let Some(thickness) = thickness {
-            let galley = grips::dimension_text(
+            let galley = grips::number_label(
                 &painter,
                 end + egui::vec2(0.0, 8.0),
                 egui::Align2::LEFT_TOP,
-                &format!("Thickness {thickness:.0} mm"),
+                &format!("{thickness:.0}"),
                 &font,
                 colour,
+                panel,
             );
             let id = ui.scope_id().with(("wall thickness", wall_id));
-            if ui.interact(galley, id, egui::Sense::click()).clicked() {
+            let response = ui
+                .interact(galley, id, egui::Sense::click())
+                .on_hover_text(format!(
+                    "Thickness {thickness:.0} mm. Click to choose its style in Properties"
+                ));
+            if response.clicked() {
                 self.show_piece(crate::layout::Piece::Properties);
             }
         }
@@ -181,12 +204,21 @@ impl Curva {
             return;
         }
         let painter = grips::handle_painter(ui, rect);
-        let galley =
-            grips::dimension_text(&painter, label.at, label.anchor, &label.text, font, colour);
+        let galley = grips::number_label(
+            &painter,
+            label.at,
+            label.anchor,
+            &label.text,
+            font,
+            colour,
+            crate::ui_kit::colours::panel(),
+        );
         let id = ui
-            .id()
+            .scope_id()
             .with(("wall dimension", wall, label.kind == DimKind::Length));
-        let response = ui.interact(galley, id, egui::Sense::click());
+        let response = ui
+            .interact(galley, id, egui::Sense::click())
+            .on_hover_text(&label.hint);
         if response.clicked() {
             let pointer = response.interact_pointer_pos().unwrap_or(label.at);
             // The end nearer the click moves; the other stays put.
@@ -225,7 +257,7 @@ impl Curva {
         let Some(edit) = self.frames.dimension_edit.as_mut() else {
             return;
         };
-        let response = egui::Area::new(egui::Id::new(("wall dimension edit", edit.wall)))
+        let response = egui::Area::new(ui.make_persistent_id(("wall dimension edit", edit.wall)))
             .order(egui::Order::Foreground)
             .fixed_pos(field.min)
             .show(ui.ctx(), |ui| {
@@ -241,10 +273,8 @@ impl Curva {
         });
         if escape {
             self.frames.dimension_edit = None;
-        } else if enter {
-            if let Some(edit) = self.frames.dimension_edit.take() {
-                self.apply_dimension(edit);
-            }
+        } else if enter && let Some(edit) = self.frames.dimension_edit.take() {
+            self.apply_dimension(edit);
         }
     }
 

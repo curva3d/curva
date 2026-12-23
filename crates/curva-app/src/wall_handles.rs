@@ -87,6 +87,12 @@ impl Curva {
                 .project(at, size)
                 .map(|p| rect.min + egui::vec2(p[0] as f32, p[1] as f32))
         };
+        // A wall too small on screen shows neither its dimensions nor its handles.
+        if let (Some(p), Some(q)) = (screen(a), screen(b))
+            && !crate::dimension_layout::shows_handles(p.distance(q))
+        {
+            return;
+        }
         let painter = grips::handle_painter(ui, rect);
         let colour = grips::dimension_colour(ui);
 
@@ -233,7 +239,7 @@ impl Curva {
             ui.label("Style");
             crate::ui_kit::dropdown(ui, ("wall style row", wall), current.as_str(), |ui| {
                 for (name, layers) in &styles {
-                    if crate::ui_kit::choice(ui, *name == current, name.as_str()) {
+                    if crate::ui_kit::choice(ui, *name == current, name.as_str()).clicked() {
                         picked = Some((name.clone(), layers.clone()));
                     }
                 }

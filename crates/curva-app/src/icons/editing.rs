@@ -47,7 +47,7 @@ pub(super) fn editing(pen: &Pen<'_>, key: &str) -> bool {
             pen.arrow_head((16.0, 6.1), (17.7, 9.0), pen.accent());
         }
         "delete" => {
-            let red = Stroke::new(2.0 * pen.scale(), RED);
+            let red = Stroke::new(2.0 * pen.scale(), theme::ICON_TAKEN_AWAY);
             pen.line_in((6.0, 6.0), (16.0, 16.0), red);
             pen.line_in((16.0, 6.0), (6.0, 16.0), red);
         }

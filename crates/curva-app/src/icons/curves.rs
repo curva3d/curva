@@ -207,6 +207,13 @@ pub(super) fn curves_3(pen: &Pen<'_>, key: &str) -> bool {
             pen.line((14.0, 6.0), (21.0, 6.0));
             pen.line((14.0, 10.0), (19.0, 10.0));
         }
+        // A reference line across, with a tick at each end and its label above.
+        "guide" => {
+            pen.line((2.0, 14.0), (20.0, 14.0));
+            pen.line((2.0, 10.0), (2.0, 18.0));
+            pen.line((20.0, 10.0), (20.0, 18.0));
+            pen.line((9.0, 5.0), (13.0, 5.0));
+        }
         _ => return false,
     }
     true
@@ -361,7 +368,7 @@ pub(super) fn curves_5(pen: &Pen<'_>, key: &str) -> bool {
 
 /// Draws the icon `key` (a command name in lower case) if it is one of these; returns whether it was.
 pub(super) fn curves_6(pen: &Pen<'_>, key: &str) -> bool {
-    let red = Stroke::new(1.7 * pen.scale(), RED);
+    let red = Stroke::new(1.7 * pen.scale(), theme::ICON_TAKEN_AWAY);
     match key {
         "divide" => {
             pen.line((3.0, 15.0), (19.0, 7.0));
@@ -511,7 +518,7 @@ pub(super) fn curves_7(pen: &Pen<'_>, key: &str) -> bool {
 
 /// Draws the icon `key` (a command name in lower case) if it is one of these; returns whether it was.
 pub(super) fn curves_8(pen: &Pen<'_>, key: &str) -> bool {
-    let red = Stroke::new(1.7 * pen.scale(), RED);
+    let red = Stroke::new(1.7 * pen.scale(), theme::ICON_TAKEN_AWAY);
     match key {
         "explode" => {
             for (dx, dy) in SPOKES {

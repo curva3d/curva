@@ -18,13 +18,6 @@ use std::collections::BTreeSet;
 use std::path::PathBuf;
 use std::sync::mpsc::{Receiver, TryRecvError};
 
-/// How long changes to one style count as one step of the panel's undo, in seconds, so a
-/// slider's drag is undone at once.
-const MERGE_SECONDS: f64 = 0.8;
-
-/// The tallest the list of styles grows before it scrolls, so the editing page shows below it.
-const LIST_HEIGHT: f32 = 170.0;
-
 /// The most steps the panel's undo keeps.
 const UNDO_STEPS: usize = 100;
 
@@ -170,7 +163,7 @@ impl Curva {
         }
         let mut action = None;
         ui_kit::scroll(ui, ui_kit::Scroll::Down, |ui| {
-            action = ui_kit::scroll_list(ui, LIST_HEIGHT, |ui| self.style_list(ui));
+            action = ui_kit::scroll_list(ui, ui_kit::STYLE_LIST_HEIGHT, |ui| self.style_list(ui));
             if let Some(chosen) = self.style_buttons(ui) {
                 action = Some(chosen);
             }
@@ -691,11 +684,11 @@ impl Curva {
 }
 
 /// Whether an edit (its time and style) joins the panel's last undo step: the same style,
-/// changed again within [`MERGE_SECONDS`], as a slider being dragged is.
+/// changed again within [`ui_kit::STYLE_MERGE_SECONDS`], as a slider being dragged is.
 fn joins_last(edit: Option<&(f64, String)>, last: Option<&(f64, String)>) -> bool {
     match (edit, last) {
         (Some((now, name)), Some((then, last))) => {
-            now - then < MERGE_SECONDS && same_name(name, last)
+            now - then < ui_kit::STYLE_MERGE_SECONDS && same_name(name, last)
         }
         _ => false,
     }
