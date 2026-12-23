@@ -13,6 +13,8 @@ fn style_kind(opo_type: &str) -> Option<&'static str> {
         crate::members::COLUMN_TYPE => Some("column"),
         crate::members::BEAM_TYPE => Some("beam"),
         crate::roofs::ROOF_TYPE => Some("roof"),
+        crate::walls::WALL_TYPE => Some("wall"),
+        crate::slabs::SLAB_TYPE => Some("slab"),
         _ => None,
     }
 }
@@ -90,8 +92,8 @@ fn refresh_of(
     object: &curva_document::opo::OpoObject,
 ) -> Refresh {
     let mut refresh = Refresh::default();
-    if kind == "roof" {
-        // A roof has no size: it takes its style's layers, and a change of them rebuilds it.
+    if kind == "roof" || kind == "wall" || kind == "slab" {
+        // A roof, wall or slab has no size: it takes its style's layers, and a change rebuilds it.
         let layers = Value::Array(
             record
                 .layers

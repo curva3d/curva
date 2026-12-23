@@ -254,9 +254,9 @@ pub(crate) fn corner_changes(doc: &curva_document::Document) -> Vec<u64> {
 #[cfg(test)]
 mod cut_tests {
     use super::*;
+    use crate::members::rebuild_each;
     use curva_document::Document;
     use curva_document::opo::OpoObject;
-    use crate::members::rebuild_each;
 
     fn beam(doc: &mut Document, a: Point, b: Point) -> u64 {
         doc.add_opo(OpoObject::new(BEAM_TYPE).with_input(PATH, vec![a, b]))

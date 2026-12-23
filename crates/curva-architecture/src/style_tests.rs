@@ -739,3 +739,38 @@ fn renaming_a_style_renames_its_members_of_that_kind_in_one_undo_step() {
     assert!(doc.undo());
     assert_eq!(name_of(&doc, column), "Concrete", "one undo takes it back");
 }
+
+fn layered_on(doc: &mut curva_document::Document, opo_type: &str, style: &str) -> u64 {
+    let mut object = curva_document::opo::OpoObject::new(opo_type);
+    object.style = Some(curva_document::opo::StyleRef {
+        name: style.into(),
+        size: None,
+    });
+    doc.add_opo(object)
+}
+
+#[test]
+fn a_wall_and_a_slab_take_their_style_layers_and_an_unsized_member_is_not_skipped() {
+    let mut doc = curva_document::Document::default();
+    assert!(doc.add_object_style(layered_record("wall", "Brick", 0.2)));
+    assert!(doc.add_object_style(layered_record("slab", "Floor", 0.2)));
+    let wall = layered_on(&mut doc, crate::walls::WALL_TYPE, "Brick");
+    let slab = layered_on(&mut doc, crate::slabs::SLAB_TYPE, "Floor");
+
+    doc.edit_object_style("wall", "Brick", |s| s.layers[0].thickness = 0.3);
+    assert_eq!(refresh_members(&mut doc, "Brick"), 1);
+    assert_eq!(
+        doc.opo_object(wall).expect("there").values["layers"][0]["thickness"].as_f64(),
+        Some(0.3)
+    );
+    assert_eq!(
+        doc.opo_object(slab).expect("there").values["layers"][0]["thickness"].as_f64(),
+        Some(0.1),
+        "a slab of another style is not refreshed"
+    );
+    assert_eq!(
+        refresh_members(&mut doc, "Brick"),
+        0,
+        "a member already holding the style's layers is not changed"
+    );
+}
