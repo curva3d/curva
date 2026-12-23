@@ -1,5 +1,7 @@
 //! The Settings panel, the theme and the dialogs it asks.
 
+pub(crate) mod project;
+
 use crate::*;
 
 /// The Settings panel's tab and the questions it is asking.
@@ -20,6 +22,8 @@ pub(crate) struct SettingsUi {
     pub(crate) shortcut_drawn: bool,
     /// The file dialog the Shortcuts tab opened, and where its answer comes back.
     pub(crate) shortcut_file: Option<crate::shortcut_settings::ShortcutFile>,
+    /// The project's detail being typed, by its place in the list, and what is typed so far.
+    pub(crate) project_typed: Option<(usize, String)>,
     /// What the Shortcuts tab last said about a file it read or wrote.
     pub(crate) shortcut_notice: Option<String>,
 }

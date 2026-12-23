@@ -7,7 +7,7 @@ use curva_document::Unit;
 use curva_document::units::LengthDisplay;
 
 /// The words of a message, for a function given only what it draws.
-type Say<'a> = dyn Fn(&'static str) -> String + 'a;
+pub(crate) type Say<'a> = dyn Fn(&'static str) -> String + 'a;
 
 /// The interface sizes on offer, in percent.
 const INTERFACE_SIZES: [u32; 5] = [100, 125, 150, 175, 200];
@@ -140,6 +140,11 @@ impl Curva {
             }
             setting_switch(ui, &mut settings.grid, &say("ui.settings.grid"), None);
             undo(ui, settings, &held, &say);
+        });
+        let typing = &mut self.settings_ui.project_typed;
+        let doc = &mut self.doc;
+        setting_group(ui, say("ui.settings.project"), |ui| {
+            settings::project::rows(ui, doc, typing, &say);
         });
         let mut listed = None;
         setting_group(ui, say("ui.settings.working"), |ui| {
