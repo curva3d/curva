@@ -215,6 +215,9 @@ fn rebuild(
 /// A beam's plan lines: the outline of its built solids seen from above, the convex hull of their
 /// corners in plan. For a straight beam with a rectangular profile that is its outline; a curved
 /// beam gets the outline of its corners, and its centre line is not drawn yet.
+// A beam cut by the plan's cut plane has its outline on the same lines as its cut fill, so the
+// lines do not show twice. A sloped beam cut halfway keeps the rest of itself in plan, which is why
+// these lines are not dropped where the beam is cut.
 fn beam_plan(shapes: &[curva_document::Shape]) -> PlanData {
     let mut corners = Vec::new();
     for shape in shapes {
