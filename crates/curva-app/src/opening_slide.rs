@@ -19,27 +19,6 @@ fn keep(mm: f64, lo: f64, hi: f64) -> f64 {
     mm.max(lo).min(hi.max(lo))
 }
 
-/// Where the grip goes while the pointer moves by `offset` on screen: the start, moved by the
-/// movement along the wall, which is `per_metre` on screen for each 1000 mm. None for a wall with
-/// no length on screen.
-#[cfg(test)]
-pub(crate) fn dragged(
-    start: f64,
-    offset: egui::Vec2,
-    per_metre: egui::Vec2,
-    lo: f64,
-    hi: f64,
-) -> Option<f64> {
-    let along = per_metre.length_sq();
-    (along > f32::EPSILON).then(|| {
-        keep(
-            start + 1000.0 * f64::from(offset.dot(per_metre)) / f64::from(along),
-            lo,
-            hi,
-        )
-    })
-}
-
 /// Where the opening goes when its grip, `from_start` mm from the opening's left end, snaps to
 /// `hit`: the grip takes the hit's place along the wall, measured from the wall's first point `a`
 /// in the direction `u`.
@@ -53,15 +32,6 @@ pub(crate) fn snapped_distance(
 ) -> f64 {
     let along = (hit[0] - a[0]) * u[0] + (hit[1] - a[1]) * u[1];
     keep(along - from_start, lo, hi)
-}
-
-/// The distance a typed number gives, kept on the wall; None when it is not a number.
-#[cfg(test)]
-pub(crate) fn typed(text: &str, lo: f64, hi: f64) -> Option<f64> {
-    text.parse::<f64>()
-        .ok()
-        .filter(|mm| mm.is_finite())
-        .map(|mm| keep(mm, lo, hi))
 }
 
 /// Puts an opening at `distance` along its wall, as one undo step. False when the object is not
@@ -299,46 +269,6 @@ mod tests {
     }
 
     #[test]
-    fn a_drag_stops_at_a_neighbour_and_at_the_wall_end() {
-        let right = dragged(
-            2000.0,
-            egui::vec2(10_000.0, 0.0),
-            egui::vec2(100.0, 0.0),
-            1000.0,
-            3000.0,
-        );
-        assert_eq!(right, Some(3000.0), "stops at the neighbour's gap");
-        let left = dragged(
-            2000.0,
-            egui::vec2(-10_000.0, 0.0),
-            egui::vec2(100.0, 0.0),
-            0.0,
-            3000.0,
-        );
-        assert_eq!(left, Some(0.0), "stops at the wall's start");
-    }
-
-    #[test]
-    fn a_drag_moves_by_the_pointer_along_the_wall_and_a_wall_with_no_length_does_not() {
-        let moved = dragged(
-            2000.0,
-            egui::vec2(50.0, 0.0),
-            egui::vec2(100.0, 0.0),
-            0.0,
-            9000.0,
-        );
-        assert_eq!(
-            moved,
-            Some(2500.0),
-            "50 px of 100 px per metre is half a metre"
-        );
-        assert_eq!(
-            dragged(2000.0, egui::vec2(50.0, 0.0), egui::Vec2::ZERO, 0.0, 9000.0),
-            None
-        );
-    }
-
-    #[test]
     fn a_snap_puts_the_grip_on_the_snap_point_whichever_grip_it_is() {
         let a = [0.0, 0.0, 0.0];
         let middle = snapped_distance([3500.0, 0.0, 0.0], a, [1.0, 0.0], 500.0, 0.0, 9000.0);
@@ -367,14 +297,6 @@ mod tests {
             (snapped - 3000.0).abs() < 1e-9,
             "3500 from the first point, less half the width"
         );
-    }
-
-    #[test]
-    fn a_typed_distance_is_a_number_kept_on_the_wall() {
-        assert_eq!(typed("2400", 0.0, 9000.0), Some(2400.0));
-        assert_eq!(typed("99999", 0.0, 9000.0), Some(9000.0));
-        assert_eq!(typed("", 0.0, 9000.0), None);
-        assert_eq!(typed("inf", 0.0, 9000.0), None);
     }
 
     #[test]
