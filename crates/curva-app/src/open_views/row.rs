@@ -14,8 +14,19 @@ const PREVIOUS: egui::KeyboardShortcut =
 #[derive(Default)]
 pub(crate) struct RowLook {
     roll: ui_kit::Roll,
-    /// The tab and the number of tabs last drawn: when either changes the row slides to it.
-    seen: (u64, usize),
+    /// The tab showing, how many there are, how long their names are and the row's width, as last
+    /// drawn.
+    seen: (u64, usize, usize, u32),
+}
+
+impl RowLook {
+    /// Whether the row must slide to the tab `showing`: it is another, there are other tabs, or
+    /// there is other room. The names count too: a layout is named after its tab is there.
+    fn changed(&mut self, showing: u64, tabs: &[ui_kit::ViewTab<'_>], width: f32) -> bool {
+        let names = tabs.iter().map(|tab| tab.name.len()).sum();
+        let seen = (showing, tabs.len(), names, width.round() as u32);
+        std::mem::replace(&mut self.seen, seen) != seen
+    }
 }
 
 /// What was asked in the row, done once it is drawn.
@@ -70,10 +81,9 @@ impl Curva {
                 icon: *icon,
             })
             .collect();
-        let seen = (showing, tabs.len());
-        let look = &mut self.open_views.look;
-        let follow = std::mem::replace(&mut look.seen, seen) != seen;
         let glass = self.settings.glass;
+        let look = &mut self.open_views.look;
+        let follow = look.changed(showing, &tabs, place.width());
         let row = ui_kit::view_tabs(ctx, place, glass, (&tabs, on), (&mut look.roll, follow));
         for (step, button, key, keys) in [
             (-1, &row.previous, "ui.open_views.previous", &PREVIOUS),
