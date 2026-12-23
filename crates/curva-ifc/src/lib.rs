@@ -774,11 +774,12 @@ fn units(w: &mut Writer) -> u32 {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
+    use crate::tests::sample;
 
     /// A 5 m wall with a 900 by 2100 door in it, as in the head-to-head test (decision 0031).
-    fn sample() -> Building {
+    pub(crate) fn sample() -> Building {
         Building {
             name: "Test building".into(),
             storey: "Ground floor".into(),
@@ -1087,6 +1088,7 @@ mod layer_readback;
 #[cfg(test)]
 mod window_panel_tests {
     use super::*;
+    use crate::tests::sample;
     use crate::window::Window;
 
     #[test]
