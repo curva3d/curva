@@ -161,3 +161,31 @@ fn perf_sweep() {
     }
     let _ = std::fs::write("/tmp/perf-results.txt", lines.join("\n"));
 }
+
+/// OffsetSrf on a solid of n faces (a prism over an n-gon circle), timed for each n: if the time
+/// grows much faster than the count, the engine's offset is the cause.
+#[test]
+#[ignore = "a timing run: run in release with --ignored"]
+fn offsetsrf_by_face_count() {
+    for faces in [100, 200, 500, 1000] {
+        let (tx, rx) = mpsc::channel::<Duration>();
+        std::thread::spawn(move || {
+            let circle = Curve::polyline(circle_points(faces, 10.0), true).unwrap();
+            let body = Body::extruded(&[circle], [0.0, 0.0, 1.0], 5.0, true).unwrap();
+            let mut doc = Document::default();
+            let id = doc.add_body(body);
+            doc.select(&[id]);
+            let mut processor = run(&mut doc, "offsetsrf");
+            let start = Instant::now();
+            processor.submit(&mut doc, "0.5");
+            let _ = tx.send(start.elapsed());
+        });
+        match rx.recv_timeout(LIMIT) {
+            Ok(elapsed) => println!(
+                "OffsetSrf {faces:>5} faces: {:>10.3} s",
+                elapsed.as_secs_f64()
+            ),
+            Err(_) => println!("OffsetSrf {faces:>5} faces:     HANG (over 60 s)"),
+        }
+    }
+}
