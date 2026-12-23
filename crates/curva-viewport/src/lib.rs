@@ -21,6 +21,7 @@ mod meshes;
 mod outline;
 mod outlines;
 pub mod page_hatch;
+pub mod page_view;
 mod palette;
 mod patterns;
 mod pick;
