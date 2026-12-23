@@ -38,6 +38,7 @@ mod arguments;
 mod edit;
 mod files;
 mod layouts;
+pub use layouts::layout::new_sheet;
 pub mod mesh;
 #[cfg(test)]
 mod mesh_subd_harness;

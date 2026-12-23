@@ -16,9 +16,35 @@ pub(crate) enum Row {
     Folder(String),
 }
 
+/// The New layout window: whether it is open, and the choices kept for the next sheet.
+pub(crate) struct NewSheet {
+    open: bool,
+    /// An index into the paper sizes.
+    paper: usize,
+    landscape: bool,
+    details: usize,
+}
+
+impl Default for NewSheet {
+    fn default() -> Self {
+        use curva_document::layouts::{PAPER_SIZES, PaperUnit};
+        Self {
+            open: false,
+            paper: PAPER_SIZES
+                .iter()
+                .position(|p| p.name == "A3" && p.unit == PaperUnit::Millimetres)
+                .unwrap_or(1),
+            landscape: true,
+            details: 1,
+        }
+    }
+}
+
 /// What the Layouts panel remembers between frames.
 #[derive(Default)]
 pub(crate) struct LayoutsUi {
+    /// The New layout window and its choices.
+    new_sheet: NewSheet,
     /// What the search box holds.
     search: String,
     /// The row picked, which the toolbar acts on.
@@ -66,6 +92,7 @@ enum Asked {
 impl Curva {
     /// The Layouts panel's contents.
     pub(crate) fn layouts_panel(&mut self, ui: &mut egui::Ui) {
+        self.new_sheet_window(ui.ctx());
         let mut asked = self.layouts_toolbar(ui);
         asked = asked.or_else(|| self.rename_asked(ui));
         ui_kit::with_gap(ui, 0.0, |ui| {
@@ -82,6 +109,68 @@ impl Curva {
         if let Some(asked) = asked {
             self.layouts_asked(asked);
         }
+    }
+
+    /// The New layout window: a paper, portrait or landscape, and how many details. Create, or
+    /// Enter, makes the sheet; the choices are kept for the next one.
+    fn new_sheet_window(&mut self, ctx: &egui::Context) {
+        if !self.frames.layouts_ui.new_sheet.open {
+            return;
+        }
+        let say = |key: &'static str| self.text.render(&Message::new(key));
+        let title = say("ui.layout.new");
+        let (paper_word, details_word) = (say("ui.layouts.paper"), say("ui.layouts.details"));
+        let (portrait, landscape) = (say("ui.layouts.portrait"), say("ui.layouts.landscape"));
+        let (create_word, cancel_word) = (say("ui.layouts.create"), say("ui.layouts.cancel"));
+        let mut open = true;
+        let (mut create, mut cancel) = (false, false);
+        let sheet = &mut self.frames.layouts_ui.new_sheet;
+        egui::Window::new(title)
+            .open(&mut open)
+            .collapsible(false)
+            .resizable(false)
+            .show(ctx, |ui| {
+                let papers = curva_document::layouts::PAPER_SIZES;
+                ui.horizontal(|ui| {
+                    ui.label(paper_word);
+                    egui::ComboBox::from_id_salt("new sheet paper")
+                        .selected_text(papers[sheet.paper].name)
+                        .show_ui(ui, |ui| {
+                            for (index, paper) in papers.iter().enumerate() {
+                                ui.selectable_value(&mut sheet.paper, index, paper.name);
+                            }
+                        });
+                });
+                ui.horizontal(|ui| {
+                    ui.radio_value(&mut sheet.landscape, false, portrait);
+                    ui.radio_value(&mut sheet.landscape, true, landscape);
+                });
+                ui.horizontal(|ui| {
+                    ui.label(details_word);
+                    ui.add(egui::DragValue::new(&mut sheet.details).range(0..=4));
+                });
+                ui.horizontal(|ui| {
+                    create = ui.button(create_word).clicked();
+                    cancel = ui.button(cancel_word).clicked();
+                });
+                if ui.input(|i| i.key_pressed(egui::Key::Enter)) {
+                    create = true;
+                }
+            });
+        if !open || cancel {
+            self.frames.layouts_ui.new_sheet.open = false;
+            return;
+        }
+        if !create {
+            return;
+        }
+        let sheet = &mut self.frames.layouts_ui.new_sheet;
+        sheet.open = false;
+        let paper = papers_at(sheet.paper);
+        let (landscape, details) = (sheet.landscape, sheet.details);
+        self.undoable(|doc| {
+            curva_commands::commands::new_sheet(doc, paper, landscape, details);
+        });
     }
 
     /// New layout, New folder, Copy, Print and Delete, then the search box.
@@ -116,7 +205,7 @@ impl Curva {
                 .desired_width(f32::INFINITY),
         );
         if new_layout {
-            self.run_from_button("Layout");
+            self.frames.layouts_ui.new_sheet.open = true;
         }
         asked
     }
@@ -565,4 +654,9 @@ mod tests {
         in_folder.sort_unstable();
         assert_eq!(in_folder, [a, c]);
     }
+}
+
+/// The paper size at this index of the sheet papers.
+fn papers_at(index: usize) -> curva_document::layouts::PaperSize {
+    curva_document::layouts::PAPER_SIZES[index]
 }

@@ -30,6 +30,10 @@ pub(crate) const DOUBLE_CLICK: std::time::Duration = std::time::Duration::from_m
 pub(crate) const STYLE_MERGE_SECONDS: f64 = 0.8;
 /// How often work on a thread of its own is looked at, so that its progress moves.
 pub(crate) const PROGRESS_EVERY: std::time::Duration = std::time::Duration::from_millis(100);
+/// How long a worker waits between checks that a measurement has finished.
+pub(crate) const POLL_FAST: std::time::Duration = std::time::Duration::from_millis(5);
+/// How long a worker waits between checks that a preview has finished, when it takes longer.
+pub(crate) const POLL_SLOW: std::time::Duration = std::time::Duration::from_millis(10);
 
 // Reduce motion.
 

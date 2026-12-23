@@ -90,6 +90,16 @@ fn add_details(doc: &mut Document, layout: u64, count: usize) {
     }
 }
 
+/// A new sheet of `paper`, landscape or portrait, named Page 1, Page 2 and on as Rhino names new
+/// layouts, with `details` details on it (up to four). The sheet is open. Returns its id.
+pub fn new_sheet(doc: &mut Document, paper: PaperSize, landscape: bool, details: usize) -> u64 {
+    let name = format!("Page {}", doc.layouts().len() + 1);
+    let id = doc.add_layout(name, paper, landscape);
+    doc.set_space(Some(id));
+    add_details(doc, id, details);
+    id
+}
+
 impl Layout {
     fn ask(&self) -> Step {
         let mut options = size_words();
@@ -123,11 +133,7 @@ impl Layout {
     }
 
     fn make(&self, doc: &mut Document, paper: PaperSize, details: usize) -> Step {
-        // Named Page 1, Page 2 and on, as Rhino names new layouts.
-        let name = format!("Page {}", doc.layouts().len() + 1);
-        let id = doc.add_layout(name, paper, self.landscape);
-        doc.set_space(Some(id));
-        add_details(doc, id, details);
+        let id = new_sheet(doc, paper, self.landscape, details);
         if self.title_block {
             super::title_block::add_standard(doc, id);
         }
@@ -258,5 +264,15 @@ mod drawing_on_a_sheet {
         let sheet = doc.layouts()[0].id;
         assert_eq!(doc.state().objects.len(), 1);
         assert_eq!(doc.state().objects[0].space, Some(sheet));
+    }
+    #[test]
+    fn a_new_sheet_takes_its_paper_orientation_and_details() {
+        let mut doc = curva_document::Document::default();
+        let paper = curva_document::layouts::PAPER_SIZES[1];
+        let id = new_sheet(&mut doc, paper, false, 2);
+        let sheet = doc.layout(id).unwrap();
+        assert_eq!(sheet.name, "Page 1");
+        assert_eq!(sheet.details.len(), 2);
+        assert!(sheet.size[0] < sheet.size[1], "portrait");
     }
 }
