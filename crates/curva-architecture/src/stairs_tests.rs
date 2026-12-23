@@ -149,7 +149,7 @@ fn a_stair_plan_says_up_at_its_walkline_start_when_turned() {
     // A walkline going along +y: the text reads along +y, and sits 150 mm to the left of it, which
     // is the -x side.
     let path = [[0.0, 0.0, 0.0], [0.0, 3000.0, 0.0]];
-    let texts = plan_texts(&path, 1.0);
+    let texts = plan_texts(&path, 1.0, "UP");
     assert_eq!(texts.len(), 1);
     let text = &texts[0].text;
     assert_eq!(text.content, "UP");
@@ -161,7 +161,7 @@ fn a_stair_plan_says_up_at_its_walkline_start_when_turned() {
     assert!((text.origin[0] + 150.0).abs() < 1e-9, "{:?}", text.origin);
     assert!(text.origin[1].abs() < 1e-9, "{:?}", text.origin);
     // In metres the same 150 mm is 0.15 of a model unit.
-    let metres = plan_texts(&path, 1000.0);
+    let metres = plan_texts(&path, 1000.0, "UP");
     assert!(
         (metres[0].text.origin[0] + 0.15).abs() < 1e-9,
         "{:?}",

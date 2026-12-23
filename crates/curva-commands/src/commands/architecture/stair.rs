@@ -27,6 +27,10 @@ const NUMBERS: &str = "Numbers";
 const FIRST_NUMBER: &str = "FirstNumber";
 /// Whether the stair is linked to the current level: an unlinked stair has no level, and its `Elevation` is above the floor.
 const LINK: &str = "Link";
+const COMFORT_MIN: &str = "ComfortMin";
+const COMFORT_MAX: &str = "ComfortMax";
+const ARROWS: &str = "Arrows";
+const UP_TEXT: &str = "UpText";
 /// The number of steps a stair starts with, whatever its height, as tried in VisualARQ 3.2: only
 /// the riser changes.
 const STEP_COUNT: u32 = 15;
@@ -68,6 +72,10 @@ impl Recipe for Stair {
         OptionDef::toggle(NUMBERS, false),
         OptionDef::whole(FIRST_NUMBER, 1, 0, 999),
         OptionDef::toggle(LINK, true),
+        OptionDef::distance(COMFORT_MIN, STEP_RULE.0, false),
+        OptionDef::distance(COMFORT_MAX, STEP_RULE.1, false),
+        OptionDef::toggle(ARROWS, true),
+        OptionDef::name(UP_TEXT, "UP"),
         OptionDef::undo(),
     ];
 
@@ -186,6 +194,11 @@ struct Settings {
     /// Whether the plan numbers the treads, and the number of the first.
     numbers: bool,
     first_number: f64,
+    /// The comfortable 2R+T range, in millimetres.
+    comfort_mm: (f64, f64),
+    /// Whether the plan draws the UP text, and what it says.
+    arrows: bool,
+    up_text: String,
 }
 
 fn settings(cx: &Context<'_>, unit: f64) -> Settings {
@@ -220,6 +233,9 @@ fn settings(cx: &Context<'_>, unit: f64) -> Settings {
         steps: cx.number(STEPS).round().max(2.0),
         numbers: cx.toggle(NUMBERS),
         first_number: cx.number(FIRST_NUMBER).round().max(0.0),
+        comfort_mm: (cx.number(COMFORT_MIN) * unit, cx.number(COMFORT_MAX) * unit),
+        arrows: cx.toggle(ARROWS),
+        up_text: cx.name(UP_TEXT),
     }
 }
 
@@ -257,6 +273,18 @@ fn shaped(points: &[Point], set: &Settings, floor: f64, unit: f64) -> Option<Opo
             .values
             .insert("base_offset".to_owned(), (set.elevation * unit / MM).into());
     }
+    object
+        .values
+        .insert("comfort_min_mm".to_owned(), set.comfort_mm.0.into());
+    object
+        .values
+        .insert("comfort_max_mm".to_owned(), set.comfort_mm.1.into());
+    object
+        .values
+        .insert("plan_arrows".to_owned(), set.arrows.into());
+    object
+        .values
+        .insert("plan_up_text".to_owned(), set.up_text.clone().into());
     Some(object)
 }
 
@@ -294,9 +322,69 @@ pub fn step_rule(stair: &OpoObject, unit: f64) -> Option<(f64, bool)> {
     let path = stair.inputs.get(PATH)?;
     let metres = stairs::value(&stair.opo_type, path, &stair.values, unit, "step_rule").ok()?;
     let mm = metres.as_f64()? * MM;
-    Some((mm, mm < STEP_RULE.0 - 0.5 || mm > STEP_RULE.1 + 0.5))
+    let low = stair
+        .values
+        .get("comfort_min_mm")
+        .and_then(|v| v.as_f64())
+        .unwrap_or(STEP_RULE.0);
+    let high = stair
+        .values
+        .get("comfort_max_mm")
+        .and_then(|v| v.as_f64())
+        .unwrap_or(STEP_RULE.1);
+    Some((mm, mm < low - 0.5 || mm > high + 0.5))
 }
 
 #[cfg(test)]
 #[path = "stair_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+mod tests {
+    use crate::commands::run;
+    use curva_document::Document;
+
+    fn the_stair(doc: &Document) -> curva_document::opo::OpoObject {
+        doc.state()
+            .objects
+            .iter()
+            .filter_map(|o| doc.opo_object(o.id))
+            .find(|o| o.opo_type.starts_with("stair-"))
+            .cloned()
+            .expect("a stair")
+    }
+
+    #[test]
+    fn a_typed_comfort_range_is_kept_on_the_stair() {
+        let mut doc = Document::default();
+        run(
+            &mut doc,
+            &[
+                "stair",
+                "comfortmin",
+                "500",
+                "comfortmax",
+                "800",
+                "0,1000",
+                "4000,1000",
+                "",
+            ],
+        );
+        let stair = the_stair(&doc);
+        assert_eq!(stair.values["comfort_min_mm"].as_f64(), Some(500.0));
+        assert_eq!(stair.values["comfort_max_mm"].as_f64(), Some(800.0));
+    }
+
+    #[test]
+    fn the_arrow_text_can_be_changed_and_turned_off() {
+        let mut doc = Document::default();
+        run(
+            &mut doc,
+            &["stair", "uptext", "UP 1", "0,1000", "4000,1000", ""],
+        );
+        assert_eq!(
+            the_stair(&doc).values["plan_up_text"].as_str(),
+            Some("UP 1")
+        );
+    }
+}
