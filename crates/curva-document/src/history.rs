@@ -564,17 +564,6 @@ impl Document {
         Some((linked, copies))
     }
 
-    /// The objects made from object `id`, which follow it, in order of making.
-    #[must_use]
-    pub fn made_with(&self, id: u64) -> Vec<u64> {
-        let uses = |recipe: &Recipe| recipe.inputs().contains(&LoftInput::Linked(id));
-        let objects = self.state.objects.iter();
-        objects
-            .filter(|object| object.recipe.as_ref().is_some_and(uses))
-            .map(|object| object.id)
-            .collect()
-    }
-
     /// The recipe an object remembers, if any.
     #[must_use]
     pub fn recipe_of(&self, id: u64) -> Option<Recipe> {
