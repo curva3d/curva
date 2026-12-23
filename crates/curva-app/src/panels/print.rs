@@ -19,6 +19,8 @@ pub(crate) struct PrintPanel {
     black: bool,
     /// Whether it goes to the printer rather than a PDF.
     printer: bool,
+    /// Whether the PDF is one file per sheet, rather than all its pages in one.
+    each_sheet: bool,
     /// Which ticked layout the preview shows.
     page: usize,
     /// The save dialog open for the PDF, and the job waiting for its answer.
@@ -67,6 +69,15 @@ fn print_choices(ui: &mut egui::Ui, panel: &mut PrintPanel, say: &dyn Fn(&'stati
             [say("ui.print.pdf"), say("ui.print.printer")],
         );
     });
+    if !panel.printer {
+        ui.horizontal(|ui| {
+            ui_kit::either(
+                ui,
+                &mut panel.each_sheet,
+                [say("ui.print.one_pdf"), say("ui.print.each_sheet")],
+            );
+        });
+    }
 }
 
 /// The preview, one ticked layout at a time, with buttons to step through them; drawn in the
@@ -166,6 +177,8 @@ impl Curva {
             black: panel.black,
             to: if panel.printer {
                 PrintTo::Printer
+            } else if panel.each_sheet {
+                PrintTo::PdfEachSheet(String::new())
             } else {
                 PrintTo::Pdf(String::new())
             },
@@ -211,9 +224,14 @@ impl Curva {
         let dialog = rfd::AsyncFileDialog::new()
             .add_filter(filter, &["pdf"])
             .set_file_name(format!("{name}.pdf"));
+        let each = matches!(job.to, PrintTo::PdfEachSheet(_));
         let (send, picked) = std::sync::mpsc::channel();
         std::thread::spawn(move || {
-            let chosen = pollster::block_on(dialog.save_file());
+            let chosen = if each {
+                pollster::block_on(dialog.pick_folder())
+            } else {
+                pollster::block_on(dialog.save_file())
+            };
             let _ = send.send(chosen.map(|file| file.path().to_path_buf()));
         });
         self.print_panel.saving = Some((picked, job));
@@ -233,11 +251,12 @@ impl Curva {
             return;
         };
         if let Some(path) = answer {
-            let mut path = path.display().to_string();
-            if !path.to_ascii_lowercase().ends_with(".pdf") {
-                path.push_str(".pdf");
-            }
-            job.to = PrintTo::Pdf(path);
+            let path = path.display().to_string();
+            job.to = match job.to {
+                PrintTo::PdfEachSheet(_) => PrintTo::PdfEachSheet(path),
+                _ if path.to_ascii_lowercase().ends_with(".pdf") => PrintTo::Pdf(path),
+                _ => PrintTo::Pdf(format!("{path}.pdf")),
+            };
             self.print(&job);
         }
     }

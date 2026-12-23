@@ -7,6 +7,28 @@ use crate::*;
 use curva_commands::{PrintJob, PrintTo};
 
 impl Curva {
+    /// The file name of a sheet's PDF: its number and its name, with the characters a file name
+    /// cannot hold made into dashes.
+    fn sheet_file_name(&self, id: u64) -> String {
+        let Some(index) = self.doc.layouts().iter().position(|l| l.id == id) else {
+            return String::from("sheet");
+        };
+        let sheet = &self.doc.layouts()[index];
+        let parts: Vec<&str> = [sheet.number().unwrap_or(""), sheet.name.as_str()]
+            .into_iter()
+            .map(str::trim)
+            .filter(|part| !part.is_empty())
+            .collect();
+        let name = if parts.is_empty() {
+            crate::sheets::layout_title(&self.text, sheet, index)
+        } else {
+            parts.join(" ")
+        };
+        name.chars()
+            .map(|c| if "<>:\"/\\|?*".contains(c) { '-' } else { c })
+            .collect()
+    }
+
     /// Makes the job's pages and sends them where it asks, reporting on the command line.
     pub(crate) fn print(&mut self, job: &PrintJob) {
         let fields = curva_document::fields::FieldContext::now(self.doc.path());
@@ -18,16 +40,24 @@ impl Curva {
         let drawings: Vec<_> = job
             .layouts
             .iter()
-            .filter_map(|id| curva_viewport::print::layout_drawing(&self.doc, *id, &fields, colour))
+            .filter_map(|id| {
+                let drawing =
+                    curva_viewport::print::layout_drawing(&self.doc, *id, &fields, colour)?;
+                Some((self.sheet_file_name(*id), drawing))
+            })
             .collect();
         let mut unhatched: Vec<String> = drawings
             .iter()
-            .flat_map(|drawing| drawing.unhatched.iter().cloned())
+            .flat_map(|(_, drawing)| drawing.unhatched.iter().cloned())
             .collect();
         unhatched.sort();
         unhatched.dedup();
         self.notice_unhatched(&unhatched);
-        let pages: Vec<_> = drawings.into_iter().map(|drawing| drawing.page).collect();
+        let names: Vec<String> = drawings.iter().map(|(name, _)| name.clone()).collect();
+        let pages: Vec<_> = drawings
+            .into_iter()
+            .map(|(_, drawing)| drawing.page)
+            .collect();
         let formats = std::sync::Arc::clone(self.doc.formats());
         let printer = formats.all().iter().find_map(|f| f.print);
         let failed = |error: String| Message::with("error.print_failed", vec![error]);
@@ -38,6 +68,35 @@ impl Curva {
             },
             PrintTo::Pdf(path) => match printer {
                 Some(write) => written(write(&pages, std::path::Path::new(path), path), failed),
+                None => failed("no printing format".to_owned()),
+            },
+            PrintTo::PdfEachSheet(folder) => match printer {
+                Some(write) => {
+                    let folder = std::path::Path::new(folder);
+                    let mut used: Vec<String> = Vec::new();
+                    let mut count = 0;
+                    let mut error = None;
+                    for (name, page) in names.iter().zip(&pages) {
+                        let name = unused_name(name, &used);
+                        let file = folder.join(format!("{name}.pdf"));
+                        let shown = file.display().to_string();
+                        match write(std::slice::from_ref(page), &file, &shown) {
+                            Ok(_) => count += 1,
+                            Err(e) => {
+                                error = Some(e);
+                                break;
+                            }
+                        }
+                        used.push(name);
+                    }
+                    match error {
+                        None => Message::with(
+                            "done.print_each",
+                            vec![count.to_string(), folder.display().to_string()],
+                        ),
+                        Some(e) => failed(e),
+                    }
+                }
                 None => failed("no printing format".to_owned()),
             },
             PrintTo::Printer => match printer {
@@ -57,6 +116,29 @@ impl Curva {
         };
         let line = self.text.render(&report);
         self.processor.note(line);
+    }
+}
+
+/// `name`, or `name 2`, `name 3` and so on when it is taken already.
+fn unused_name(name: &str, used: &[String]) -> String {
+    if !used.iter().any(|u| u == name) {
+        return name.to_owned();
+    }
+    (2..)
+        .map(|n| format!("{name} {n}"))
+        .find(|candidate| !used.iter().any(|u| u == candidate))
+        .unwrap_or_default()
+}
+
+#[cfg(test)]
+mod name_tests {
+    use super::unused_name;
+
+    #[test]
+    fn a_repeated_sheet_name_gets_a_number_after_it() {
+        assert_eq!(unused_name("A-101 Plan", &[]), "A-101 Plan");
+        let used = vec!["A-101 Plan".to_owned()];
+        assert_eq!(unused_name("A-101 Plan", &used), "A-101 Plan 2");
     }
 }
 
