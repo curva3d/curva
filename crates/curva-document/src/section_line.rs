@@ -736,7 +736,11 @@ impl Document {
             .view
             .and_then(|view| self.mark_sheet_text(view, line.placement));
         let style = self.current_annotation_style();
-        let arrow = line.arrow.unwrap_or_default();
+        // A line's own arrow, else the style of section lines, else the default.
+        let arrow = line
+            .arrow
+            .or(self.state.section_line_arrow)
+            .unwrap_or_default();
         let mut ids = Vec::new();
         for (end, sign) in [(a, -1.0), (b, 1.0)] {
             let outward = [d[0] * sign, d[1] * sign, 0.0];
@@ -1769,5 +1773,20 @@ mod arrow_tests {
             "the tip moves out"
         );
         assert!((big[1].0 + 0.9).abs() < 1e-12, "the base widens");
+    }
+}
+
+impl Document {
+    /// Sets the arrow style of section lines that have no arrow of their own, and draws every mark
+    /// again. Refused when the size is not above zero or the offset is not a number.
+    pub fn set_section_line_arrow_style(&mut self, arrow: Option<ArrowMark>) -> bool {
+        if let Some(a) = arrow {
+            if !(a.size > 0.0 && a.size.is_finite() && a.offset.is_finite()) {
+                return false;
+            }
+        }
+        self.state.section_line_arrow = arrow;
+        self.redraw_section_marks();
+        true
     }
 }
