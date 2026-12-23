@@ -47,7 +47,7 @@ pub struct DoorPlacement {
     pub hinge_flipped: bool,
     /// Opens to the other side of the wall.
     pub swing_flipped: bool,
-    /// Its own size, in millimetres: nominal width and height, the type's (900 by 2100) when
+    /// Its own size, in millimetres: nominal width and height, the type's (900 by 2000) when
     /// `None`.
     pub size: DoorSize,
 }

@@ -21,7 +21,7 @@ const HINGE: &str = "Hinge";
 const OPENS: &str = "Opens";
 
 /// The door type's own nominal size, in millimetres: a door this size keeps no values of its own.
-const TYPE_SIZE: [f64; 2] = [900.0, 2100.0];
+const TYPE_SIZE: [f64; 2] = [900.0, 2000.0];
 
 /// How far from a wall's drawn line, in millimetres, the pointer still picks it.
 const REACH: f64 = 1000.0;
