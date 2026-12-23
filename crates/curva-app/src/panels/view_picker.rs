@@ -69,11 +69,9 @@ impl Curva {
         // saying what it looks at when the pointer rests on it (#471).
         let mut view_button = |ui: &mut egui::Ui, view: StandardView, size: egui::Vec2| {
             let name = self.text.render(&Message::new(view_label(view)));
-            let hint = self.text.render(&Message::new(view_hint(view)));
-            if view_tile(ui, view, &name, view == current, size)
-                .on_hover_text(hint)
-                .clicked()
-            {
+            let tile = view_tile(ui, view, &name, view == current, size);
+            let hint = || self.text.render(&Message::new(view_hint(view))).into();
+            if ui_kit::described(tile, hint).clicked() {
                 picked = Some(Picked::View(view));
             }
         };

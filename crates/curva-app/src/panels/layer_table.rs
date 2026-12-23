@@ -375,7 +375,7 @@ impl Curva {
         let drag_hint = self.text.render(&Message::new("ui.layer.drag"));
         ui.dnd_drag_source(handle_id, id, |ui| {
             let hover = ui_kit::drag_grip(ui, ui_kit::LAYER_GRIP, height);
-            hover.on_hover_text(drag_hint);
+            ui_kit::described(hover, || drag_hint.into());
         });
     }
 
