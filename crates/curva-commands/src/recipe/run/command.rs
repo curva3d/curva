@@ -80,7 +80,7 @@ impl<R: Recipe> Command for RecipeCommand<R> {
     }
 
     fn chose_selection(&self) -> bool {
-        self.chose
+        self.chose.load(std::sync::atomic::Ordering::Relaxed)
     }
 
     fn selection_on_cancel(&self) -> Option<Vec<u64>> {
