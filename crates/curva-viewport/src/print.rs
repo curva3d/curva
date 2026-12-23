@@ -179,6 +179,9 @@ fn marks_of(
                 let drawing =
                     curva_document::shape::annotation_drawing(&shown, state, object.space);
                 let drawing = crate::page_hatch::with_dots(&shown, state, object.space, drawing);
+                if let curva_document::annotation::Annotation::Text(text) = &shown {
+                    text_marks(text, placing, Some(object.id), marks);
+                }
                 // Letters and arrowheads print filled; their outlines are not drawn again.
                 let filled: Vec<&Curve> = drawing.fills.iter().flatten().collect();
                 for curve in drawing.lines.iter().filter(|c| !filled.contains(c)) {
@@ -202,6 +205,37 @@ fn marks_of(
                 }
             }
         }
+    }
+}
+
+/// A text annotation's lines as invisible text where its outlines are, so a reader can search and
+/// copy them. Each line starts a line and a half of letters below the one before.
+fn text_marks(
+    text: &curva_document::annotation::Text,
+    placing: &Placing<'_>,
+    source: Option<u64>,
+    marks: &mut Vec<Mark>,
+) {
+    for (line, content) in text.content.lines().enumerate() {
+        #[allow(clippy::cast_precision_loss)]
+        let down = 1.5 * text.height * line as f64;
+        let origin: Point = std::array::from_fn(|i| text.origin[i] - text.y[i] * down);
+        let ahead: Point = std::array::from_fn(|i| origin[i] + text.x[i]);
+        let (Some(at), Some(on)) = ((placing.project)(origin), (placing.project)(ahead)) else {
+            continue;
+        };
+        let (dx, dy) = (on[0] - at[0], on[1] - at[1]);
+        let length = dx.hypot(dy);
+        if length <= 1e-12 || content.trim().is_empty() {
+            continue;
+        }
+        marks.push(Mark::Text {
+            content: content.to_owned(),
+            origin: at,
+            direction: [dx / length, dy / length],
+            letters: text.height * length,
+            source,
+        });
     }
 }
 
@@ -396,6 +430,7 @@ mod tests {
             .filter_map(|m| match m {
                 Mark::Line { points, .. } => Some(points),
                 Mark::Fill { .. } => None,
+                Mark::Text { .. } => None,
             })
             .collect()
     }
@@ -497,7 +532,22 @@ mod tests {
         ));
         let page =
             layout_page(&doc, sheet, &FieldContext::default(), PrintColour::Display).unwrap();
-        assert!(page.marks.iter().all(|m| matches!(m, Mark::Fill { .. })));
-        assert_eq!(page.marks.len(), 2);
+        // The letters print as filled outlines, and the words also go down once as searchable text
+        // over them (the text layer), so a reader can find "AB".
+        let fills = page
+            .marks
+            .iter()
+            .filter(|m| matches!(m, Mark::Fill { .. }))
+            .count();
+        let words: Vec<&str> = page
+            .marks
+            .iter()
+            .filter_map(|m| match m {
+                Mark::Text { content, .. } => Some(content.as_str()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(fills, 2, "the letters print as filled outlines");
+        assert_eq!(words, ["AB"], "and the words are searchable text");
     }
 }
