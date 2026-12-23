@@ -245,9 +245,10 @@ impl crate::Curva {
     /// undo step.
     pub(crate) fn spiral_rows(&mut self, ui: &mut eframe::egui::Ui, id: u64, stair: &OpoObject) {
         use eframe::egui;
-        if stair.opo_type != stairs::SPIRAL {
+        if stair.opo_type != stairs::SPIRAL && stair.opo_type != stairs::CURVED {
             return;
         }
+        let spiral = stair.opo_type == stairs::SPIRAL;
         let mm = |key: &str| {
             stair
                 .values
@@ -259,12 +260,20 @@ impl crate::Curva {
         let mut edits: Vec<(&str, f64)> = Vec::new();
         let mut turn: Option<bool> = None;
         egui::Grid::new(salt).show(ui, |ui| {
-            for (key, label) in [
-                ("outer_diameter", "Outer diameter"),
-                ("column_diameter", "Column diameter"),
-                ("tread_thickness", "Tread thickness"),
-                ("riser_thickness", "Riser thickness"),
-            ] {
+            let lengths: &[(&str, &str)] = if spiral {
+                &[
+                    ("outer_diameter", "Outer diameter"),
+                    ("column_diameter", "Column diameter"),
+                    ("tread_thickness", "Tread thickness"),
+                    ("riser_thickness", "Riser thickness"),
+                ]
+            } else {
+                &[
+                    ("tread_thickness", "Tread thickness"),
+                    ("riser_thickness", "Riser thickness"),
+                ]
+            };
+            for &(key, label) in lengths {
                 ui.label(label);
                 match mm(key) {
                     Some(mut value) => {
@@ -282,21 +291,27 @@ impl crate::Curva {
                 }
                 ui.end_row();
             }
-            ui.label("Turn");
-            let counter_clockwise = stair
-                .values
-                .get("direction")
-                .and_then(Value::as_str)
-                .is_none_or(|d| d == "ccw");
-            ui.horizontal(|ui| {
-                if ui.selectable_label(counter_clockwise, "Left").clicked() && !counter_clockwise {
-                    turn = Some(true);
-                }
-                if ui.selectable_label(!counter_clockwise, "Right").clicked() && counter_clockwise {
-                    turn = Some(false);
-                }
-            });
-            ui.end_row();
+            if spiral {
+                ui.label("Turn");
+                let counter_clockwise = stair
+                    .values
+                    .get("direction")
+                    .and_then(Value::as_str)
+                    .is_none_or(|d| d == "ccw");
+                ui.horizontal(|ui| {
+                    if ui.selectable_label(counter_clockwise, "Left").clicked()
+                        && !counter_clockwise
+                    {
+                        turn = Some(true);
+                    }
+                    if ui.selectable_label(!counter_clockwise, "Right").clicked()
+                        && counter_clockwise
+                    {
+                        turn = Some(false);
+                    }
+                });
+                ui.end_row();
+            }
         });
         for (key, mm) in edits {
             set_spiral_length(&mut self.doc, id, key, mm);
