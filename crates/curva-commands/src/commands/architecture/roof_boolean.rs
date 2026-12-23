@@ -195,7 +195,19 @@ mod tests {
     use curva_kernel::Body;
 
     fn a_roof(doc: &mut Document) -> u64 {
-        crate::commands::run(doc, &["roof", "0,0", "6000,0", "6000,4000", "0,4000", ""]);
+        crate::commands::run(
+            doc,
+            &[
+                "roof",
+                "type",
+                "gable",
+                "0,0",
+                "6000,0",
+                "6000,4000",
+                "0,4000",
+                "",
+            ],
+        );
         doc.state()
             .objects
             .iter()

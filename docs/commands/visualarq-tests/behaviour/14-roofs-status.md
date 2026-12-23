@@ -23,9 +23,9 @@ checked** (not looked at yet, so no claim either way).
 | Edge cut: flat, plumb, square | waiting | needs the engine's edge geometry; the style's plumb default follows from it |
 | Alignment: top, middle, bottom; starts at top | have | `ALIGNMENTS` |
 | Elevation | have | `ELEVATION` |
-| Link to level | waiting | not on roofs, and not on slabs either; do it for slabs first |
+| Link to level | have | `put_on_level`, the function walls and slabs use. Roofs, columns and beams are drawn on the current level and move with it: a test each (`a_roof_is_drawn_on_the_current_level…`, `a_column_…`, `a_beam_…`) |
 | Thickness, area, slope areas, volume shown | partly | thickness and volume in schedules; per-slope area needs the engine |
-| `RoofStyles` window | waiting | the wall styles window (`WallStyles`) is not in the repo yet |
+| `RoofStyles` window | waiting | goes in the shared Styles panel, which the interface thread builds on `check/styles-main-2` |
 | Control point at each corner | not checked | grips in the roof editing code |
 | Ridge control points and direction (shed, gable) | not checked | grips |
 | Arrow changes the height | not checked | grips |

@@ -140,7 +140,19 @@ mod tests {
 
     /// A 6 × 4 m gable roof made by its outline; returns its id.
     fn a_roof(doc: &mut Document) -> u64 {
-        run(doc, &["roof", "0,0", "6000,0", "6000,4000", "0,4000", ""]);
+        run(
+            doc,
+            &[
+                "roof",
+                "type",
+                "gable",
+                "0,0",
+                "6000,0",
+                "6000,4000",
+                "0,4000",
+                "",
+            ],
+        );
         doc.state()
             .objects
             .iter()

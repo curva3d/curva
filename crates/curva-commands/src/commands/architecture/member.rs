@@ -466,6 +466,40 @@ mod tests {
     }
 
     #[test]
+    fn a_column_is_drawn_on_the_current_level_and_moves_with_it() {
+        let mut doc = Document::default();
+        let ground = doc.add_level("Ground floor", 0.0).expect("a level");
+        let first = doc.add_level("First floor", 3000.0).expect("a level");
+        doc.set_current_level(first);
+        run(&mut doc, &["column", "2000,1000"]);
+        let id = doc.state().objects.last().expect("the column").id;
+        let column = members(&doc, "IfcColumn").remove(0);
+        assert_eq!(column.level.map(|l| l.id), Some(first));
+        assert_eq!(column.inputs["path"][0][2], 3000.0);
+        doc.set_level_elevation(first, 3500.0);
+        assert_eq!(members(&doc, "IfcColumn")[0].inputs["path"][0][2], 3500.0);
+        assert!(doc.put_on_level(id, Some(ground)));
+        assert_eq!(members(&doc, "IfcColumn")[0].inputs["path"][0][2], 0.0);
+    }
+
+    #[test]
+    fn a_beam_is_drawn_on_the_current_level_and_moves_with_it() {
+        let mut doc = Document::default();
+        let ground = doc.add_level("Ground floor", 0.0).expect("a level");
+        let first = doc.add_level("First floor", 3000.0).expect("a level");
+        doc.set_current_level(first);
+        run(&mut doc, &["beam", "0,0", "6000,0"]);
+        let id = doc.state().objects.last().expect("the beam").id;
+        let beam = members(&doc, "IfcBeam").remove(0);
+        assert_eq!(beam.level.map(|l| l.id), Some(first));
+        assert_eq!(beam.inputs["path"][0][2], 3000.0);
+        doc.set_level_elevation(first, 3500.0);
+        assert_eq!(members(&doc, "IfcBeam")[0].inputs["path"][0][2], 3500.0);
+        assert!(doc.put_on_level(id, Some(ground)));
+        assert_eq!(members(&doc, "IfcBeam")[0].inputs["path"][0][2], 0.0);
+    }
+
+    #[test]
     fn a_click_makes_a_column_that_stands_on_its_point() {
         let mut doc = Document::default();
         let processor = run(&mut doc, &["column", "2000,1000"]);

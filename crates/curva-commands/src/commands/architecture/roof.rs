@@ -347,7 +347,16 @@ mod tests {
         let mut doc = Document::default();
         let processor = run(
             &mut doc,
-            &["roof", "0,0", "6000,0", "6000,4000", "0,4000", ""],
+            &[
+                "roof",
+                "type",
+                "gable",
+                "0,0",
+                "6000,0",
+                "6000,4000",
+                "0,4000",
+                "",
+            ],
         );
         assert!(!processor.is_running());
         let roofs = roofs(&doc);
@@ -411,11 +420,49 @@ mod tests {
     }
 
     #[test]
+    fn a_roof_is_drawn_on_the_current_level_and_moves_with_it() {
+        let mut doc = Document::default();
+        let ground = doc.add_level("Ground floor", 0.0).expect("a level");
+        let first = doc.add_level("First floor", 3000.0).expect("a level");
+        doc.set_current_level(first);
+        run(
+            &mut doc,
+            &[
+                "roof",
+                "type",
+                "gable",
+                "0,0",
+                "6000,0",
+                "6000,4000",
+                "0,4000",
+                "",
+            ],
+        );
+        let id = doc.state().objects.last().expect("the roof").id;
+        let roof = roofs(&doc).remove(0);
+        assert_eq!(roof.level.map(|l| l.id), Some(first));
+        assert_eq!(roof.inputs[BOUNDARY][0][2], 3000.0);
+        doc.set_level_elevation(first, 3500.0);
+        assert_eq!(roofs(&doc)[0].inputs[BOUNDARY][0][2], 3500.0);
+        assert!(doc.put_on_level(id, Some(ground)));
+        assert_eq!(roofs(&doc)[0].inputs[BOUNDARY][0][2], 0.0);
+    }
+
+    #[test]
     fn a_shape_that_is_not_a_rectangle_is_not_made_into_a_roof() {
         let mut doc = Document::default();
         run(
             &mut doc,
-            &["roof", "0,0", "6000,0", "6000,4000", "0,2000", ""],
+            &[
+                "roof",
+                "type",
+                "gable",
+                "0,0",
+                "6000,0",
+                "6000,4000",
+                "0,2000",
+                "",
+            ],
         );
         assert!(roofs(&doc).is_empty());
     }
@@ -474,7 +521,7 @@ mod tests {
     fn the_preview_shows_the_roof_before_it_is_made() {
         let mut doc = Document::default();
         let mut processor = crate::Processor::default();
-        for typed in ["roof", "0,0", "6000,0", "6000,4000"] {
+        for typed in ["roof", "type", "gable", "0,0", "6000,0", "6000,4000"] {
             processor.submit(&mut doc, typed);
         }
         let shown = processor.preview(&doc, Some([0.0, 4000.0, 0.0]), "");
@@ -632,7 +679,16 @@ mod tests {
         );
         run(
             &mut doc,
-            &["roof", "10000,0", "16000,0", "16000,4000", "10000,4000", ""],
+            &[
+                "roof",
+                "type",
+                "gable",
+                "10000,0",
+                "16000,0",
+                "16000,4000",
+                "10000,4000",
+                "",
+            ],
         );
         let made = roofs(&doc);
         assert_eq!(made.len(), 2);
