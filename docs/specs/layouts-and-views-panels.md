@@ -161,6 +161,50 @@ layouts. It gains:
    Layouts panel, to place it; dropped on a row, it lands in the layout's first free space at the
    view's scale.
 
+## 6a. Dependent views and drawing references (design, waiting for approval)
+
+Step 5.6 of the plan: one large plan split over several sheets, and section marks that know their
+sheet. This part is a design only. No code until Lourenço approves the choices below. Each choice
+gives the recommendation first.
+
+**Dependent view.** A view made from a parent view, for one tile of it.
+
+- *What a tile is.* Recommended: a rectangle in the parent's paper space, given as two corners in
+  model units, with the parent's camera, cut, scale and layers. Other options: a second camera
+  (rejected: two drawings of one cut would drift apart).
+- *Where it lives.* Recommended: the dependent view is a saved view with a `parent` id and its
+  `tile` corners, kept in the views' own state, so old files read with no parent. Other option: a
+  separate list (rejected: a second place to keep views in step).
+- *What follows the parent.* Recommended: the cut, scale, layers and style follow the parent at
+  once; the tile's corners do not change unless the tile is moved. Undo covers both.
+- *Parent deleted.* Recommended: the tiles stay as ordinary views, unlinked, and the panel says so.
+  Other option: delete the tiles with the parent (rejected: a sheet would lose its drawing).
+
+**Splitting over sheets.** The tiles of one parent are placed on sheets by hand or by a grid.
+
+- *Grid.* Recommended: a command that cuts the parent into tiles of the sheet's printable size at
+  the view's scale, and places each on the next sheet in the folder. Other option: place tiles by
+  hand only (kept as a fallback).
+- *Match lines.* Recommended: a match line at each tile edge, drawn on the tile that shows the
+  edge, labelled with the number of the sheet it continues on. The label is read live, so a
+  renumbered sheet updates it.
+- *Joints.* Recommended: the lines that lie on a tile edge are drawn on both tiles, as the detail
+  joints already are (`section_joint_lines`), and a joint between two tiles is not hatched twice.
+
+**Drawing references.** A section, elevation or detail marker shows the sheet its drawing is on.
+
+- *What is stored.* Recommended: nothing new. A marker already points to one placement
+  (`marker_sheet.rs`); a reference is the placement the marker chose, and the number shown is read
+  from the sheet at print time.
+- *Lost sheet.* Recommended: the marker says it has lost its sheet and does not jump to another
+  (as the spec's §4 already says). Other option: the marker picks the next placement (rejected:
+  the reader would be sent to the wrong drawing without a warning).
+- *Renumbering and moving.* Recommended: the marker follows the placement, so a sheet renumbered
+  or a tile moved to another sheet is shown at once.
+
+**Open for approval:** the tile as corners in the parent's paper space; the grid command as the
+way to split; the match-line labels read live; a tile's parent gone leaves it unlinked.
+
 ## 7. Sources
 
 - [Archicad: Navigator basics](https://community.graphisoft.com/t5/Getting-started/Archicad-Basic-Concepts-The-Navigator/ta-p/303987),
