@@ -357,3 +357,46 @@ mod niche_tests {
         assert_eq!(values["height"], 2.1);
     }
 }
+
+/// The sill an object stores for a typed sill above its level's floor, when its wall starts
+/// `base_offset_mm` above that floor: the typed sill less the offset. A sill below the wall's base
+/// is refused.
+///
+/// # Errors
+///
+/// When the sill is below the wall's base, with the reason in plain words.
+pub fn stored_sill(typed_mm: f64, base_offset_mm: f64) -> Result<f64, &'static str> {
+    let stored = typed_mm - base_offset_mm;
+    if stored < 0.0 {
+        Err("the sill is below the wall's base, so it cannot sit in the wall")
+    } else {
+        Ok(stored)
+    }
+}
+
+/// The sill shown for a stored sill: the reverse of [`stored_sill`].
+#[must_use]
+pub fn shown_sill(stored_mm: f64, base_offset_mm: f64) -> f64 {
+    stored_mm + base_offset_mm
+}
+
+#[cfg(test)]
+mod sill_rule_tests {
+    use super::{shown_sill, stored_sill};
+
+    #[test]
+    fn a_sill_on_a_level_with_no_offset_is_stored_as_typed() {
+        assert_eq!(stored_sill(900.0, 0.0), Ok(900.0));
+    }
+
+    #[test]
+    fn a_wall_200_mm_above_its_level_stores_700_for_a_typed_900() {
+        assert_eq!(stored_sill(900.0, 200.0), Ok(700.0));
+        assert_eq!(shown_sill(700.0, 200.0), 900.0);
+    }
+
+    #[test]
+    fn a_sill_below_the_wall_base_is_refused() {
+        assert!(stored_sill(100.0, 200.0).is_err());
+    }
+}
