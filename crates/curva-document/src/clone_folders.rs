@@ -78,6 +78,25 @@ pub enum CloneError {
 }
 
 impl Document {
+    /// The clone folders as versioned text, for a file that keeps them in its own text records (a
+    /// `.3dm` file's user text).
+    #[must_use]
+    pub fn clone_folders_text(&self) -> String {
+        serde_json::to_string(&self.view_extras).unwrap_or_default()
+    }
+
+    /// Brings the clone folders back from [`Self::clone_folders_text`]. Returns false when the
+    /// text does not read, and the clone folders stay as they were.
+    pub fn set_clone_folders_text(&mut self, text: &str) -> bool {
+        match serde_json::from_str::<ViewExtras>(text) {
+            Ok(extras) => {
+                self.view_extras = extras;
+                true
+            }
+            Err(_) => false,
+        }
+    }
+
     /// The clone folders, oldest first.
     #[must_use]
     pub fn clone_folders(&self) -> &[CloneFolder] {

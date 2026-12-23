@@ -127,12 +127,9 @@ impl Curva {
             Some(saved) => saved.kind == "Top",
             None => self.panes[pane].camera.looks_straight_down(),
         };
-        // A pane showing a view hides what the pane hides, changed here or not (the view changes when saved).
-        let hidden = if view.is_some() {
-            self.panes[pane].layers_off.clone()
-        } else {
-            Vec::new()
-        };
+        // The layers the pane hides, whether or not its view still exists: an undone view leaves the
+        // picture as it was. The view changes only when the pane saves it.
+        let hidden = self.panes[pane].layers_off.clone();
         let hidden_only = self
             .processor
             .current_request()

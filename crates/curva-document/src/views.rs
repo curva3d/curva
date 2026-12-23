@@ -411,6 +411,65 @@ mod tests {
         );
     }
 
+    #[test]
+    fn undo_brings_back_a_new_view_and_a_deleted_placed_view_with_its_link_and_keeps_the_camera() {
+        let mut doc = Document::default();
+        let (state, views) = (doc.state().clone(), doc.views_snapshot());
+        let mut plan = view("Plan", 10.0);
+        plan.kind = "Top".to_owned();
+        doc.save_view(plan);
+        doc.record_views_change(state, views);
+        assert!(doc.undo());
+        assert!(
+            doc.saved_view("Plan").is_none(),
+            "a new view undone is gone"
+        );
+        assert!(doc.redo());
+        assert!(doc.saved_view("Plan").is_some());
+
+        let mut ground = view("Ground", 10.0);
+        ground.kind = "Top".to_owned();
+        doc.save_view(ground);
+        let ground_id = doc.saved_view("Ground").unwrap().id;
+        let paper = crate::layouts::paper_size("A4").unwrap();
+        let sheet = doc.add_layout("Sheet".to_owned(), paper, true);
+        doc.place_view_in_free_space(ground_id, sheet, None, None)
+            .unwrap();
+        let frame = doc.details_on(sheet)[0].0.frame;
+        let (state, views) = (doc.state().clone(), doc.views_snapshot());
+        assert!(doc.delete_view("Ground"));
+        doc.record_views_change(state, views);
+        assert!(doc.saved_view("Ground").is_none());
+        assert!(doc.undo());
+        assert!(
+            doc.saved_view("Ground").is_some(),
+            "the deleted view is back"
+        );
+        assert_eq!(
+            doc.state().detail_views.get(&frame),
+            Some(&ground_id),
+            "and its link"
+        );
+        assert!(doc.redo());
+        assert!(doc.saved_view("Ground").is_none());
+        assert!(doc.undo());
+
+        // A camera move between view changes is kept: the rename goes back, the move stays.
+        let (state, views) = (doc.state().clone(), doc.views_snapshot());
+        assert!(doc.rename_view("Plan", "Plan two"));
+        doc.record_views_change(state, views);
+        let plan_id = doc.saved_view("Plan two").unwrap().id;
+        doc.state
+            .view_viewpoints
+            .insert(plan_id, crate::viewpoints::Viewpoint::Level(0));
+        assert!(doc.undo());
+        assert!(doc.saved_view("Plan").is_some(), "the rename is undone");
+        assert!(
+            doc.state.view_viewpoints.contains_key(&plan_id),
+            "the camera move is kept"
+        );
+    }
+
     fn view(name: &str, distance: f64) -> SavedView {
         SavedView {
             id: 0,
