@@ -282,12 +282,56 @@ fn commands_and_shapes() -> Vec<(&'static str, Vec<(String, Shape)>)> {
         .map(|(label, m)| ((*label).to_owned(), Shape::SubD(SubD::from_cage(m.clone()))))
         .collect();
     for def in crate::commands::mesh::COMMANDS {
-        out.push((def.name, mesh_shapes.clone()));
+        out.push((def.name, shapes_for(def.name, &mesh_shapes)));
     }
     for def in crate::commands::subd::COMMANDS {
-        out.push((def.name, subd_shapes.clone()));
+        out.push((def.name, shapes_for(def.name, &subd_shapes)));
     }
     out
+}
+
+/// The very dense box, smaller for the slow commands in a debug build. Each makes one body per
+/// face, so a debug build takes many seconds on the full 5,400 faces: the five-second limit is
+/// for release speed. The full size is kept in release, where the limit is meant to hold. The
+/// largest boxes that keep to the limit here: 8 cubed for most, 4 cubed for ToNURBS (whose
+/// subdivision is much heavier in debug).
+fn debug_counts(name: &str) -> [u32; 3] {
+    match name {
+        "ToNURBS" => [4, 4, 4],
+        _ => [8, 8, 8],
+    }
+}
+
+/// The mesh shapes for one command. The slow commands on the very dense box get the smaller one in
+/// debug (ReduceMesh and the two collapse-by-face commands took 60 s or more there, in release a
+/// few seconds).
+fn shapes_for(name: &str, shapes: &[(String, Shape)]) -> Vec<(String, Shape)> {
+    let heavy = matches!(
+        name,
+        "MeshToNURB"
+            | "ToNURBS"
+            | "ReduceMesh"
+            | "CollapseMeshFacesByArea"
+            | "CollapseMeshFacesByAspectRatio"
+    );
+    if !(heavy && cfg!(debug_assertions)) {
+        return shapes.to_vec();
+    }
+    shapes
+        .iter()
+        .map(|(label, shape)| {
+            if label == "very dense box" {
+                let small = Mesh::mesh_box(&Frame::world(), [10.0; 3], debug_counts(name));
+                let shape = match shape {
+                    Shape::SubD(_) => Shape::SubD(SubD::from_cage(small)),
+                    _ => Shape::Mesh(small),
+                };
+                (label.clone(), shape)
+            } else {
+                (label.clone(), shape.clone())
+            }
+        })
+        .collect()
 }
 
 #[test]
