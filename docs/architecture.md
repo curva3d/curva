@@ -318,6 +318,7 @@ Each operation has a primary implementation (solidcore) and can have a second Ru
 | **M5 — Urban** | Specialization 3. Visual scripting is shelved for now (owner, 22 November 2026) |
 | **M6 — Publisher** | Specialization 4: drawing sets, title blocks, revisions, boards and exports on the views-and-sheets core |
 | **M7 — Analysis** | Specialization 5, starting with sun and shadow |
+| **M8 — Web and mobile (last stage)** | Last, after the desktop version and the specializations (owner, 22 December 2026): a web viewer to open, orbit and share a model; light editing on the web, which also runs in the iPad's browser; then an iPad app with touch and Pencil. The new interface leaves room for touch from the start. Tracked in its own issue; no code work yet |
 | **Rendering** | Blender / Cycles bridge, whenever it's useful from M2 on |
 | **Far future — Curva online library and Curva Pro** | Section 10b |
 
