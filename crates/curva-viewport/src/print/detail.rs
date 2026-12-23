@@ -578,7 +578,10 @@ fn fill_marks(
             .collect();
         // A wall's cut face is split by its layers. The pieces partition the face, so drawing each one
         // keeps the look of the whole face; with no layers found the whole face is drawn.
-        let layers = layer_faces::wall_section_layers(state, section.object, cuts, &face);
+        let mut layers = layer_faces::wall_section_layers(state, section.object, cuts, &face);
+        if layers.is_empty() {
+            layers = layer_faces::slab_section_layers(state, section.object, cuts, &face);
+        }
         let pieces: Vec<(Option<String>, Vec<Vec<Point>>)> = if layers.is_empty() {
             vec![(section_material(state, section.object), face)]
         } else {
