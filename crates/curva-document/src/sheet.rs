@@ -442,6 +442,27 @@ pub fn scale_bar_parts(bar: &ScaleBar, state: &State, space: Option<u64>) -> She
     drawing
 }
 
+/// The scales a sheet's details show, written `1:100`, or `1:50, 1:100` for up to three different
+/// ones, and `As shown` for more. A detail's scale is paper per model, so the denominator is its
+/// reciprocal. Empty when no detail has a scale.
+fn sheet_scale(layout: &crate::layouts::Layout) -> String {
+    let mut found: Vec<String> = Vec::new();
+    for scale in layout.details.iter().filter_map(|detail| detail.scale) {
+        if scale <= 0.0 {
+            continue;
+        }
+        let text = format!("1:{}", (1.0 / scale).round());
+        if !found.contains(&text) {
+            found.push(text);
+        }
+    }
+    match found.len() {
+        0 => String::new(),
+        1..=3 => found.join(", "),
+        _ => "As shown".to_owned(),
+    }
+}
+
 /// The rows a table lists now, without its headings.
 #[must_use]
 pub fn table_rows(table: &Table, state: &State) -> Vec<Vec<String>> {
@@ -465,6 +486,12 @@ pub fn table_rows(table: &Table, state: &State) -> Vec<Vec<String>> {
                         layout.name.clone()
                     },
                     layout.user_text.get("Title").cloned().unwrap_or_default(),
+                    sheet_scale(layout),
+                    layout
+                        .revisions
+                        .last()
+                        .map(|r| r.date.clone())
+                        .unwrap_or_default(),
                 ]
             })
             .collect(),
@@ -732,6 +759,76 @@ mod tests {
         );
     }
 
+    /// A detail of `scale` on `sheet`, framed from `low` along the sheet.
+    fn detail_at(doc: &mut Document, sheet: u64, low: f64, scale: f64) {
+        let space = doc.space();
+        doc.set_space(Some(sheet));
+        let outline = Curve::polyline(
+            vec![
+                [low, 20.0, 0.0],
+                [low + 50.0, 20.0, 0.0],
+                [low + 50.0, 60.0, 0.0],
+                [low, 60.0, 0.0],
+            ],
+            true,
+        )
+        .unwrap();
+        let frame = doc.add(outline);
+        doc.set_space(space);
+        doc.add_detail(
+            sheet,
+            crate::layouts::Detail {
+                frame,
+                projection: "Top".to_owned(),
+                target: [0.0; 3],
+                distance: 4000.0,
+                scale: Some(scale),
+                display: "Wireframe".to_owned(),
+                locked: false,
+                hidden_layers: Vec::new(),
+                look: None,
+            },
+        );
+    }
+
+    #[test]
+    fn the_sheet_index_gives_a_sheets_scale_and_its_latest_date() {
+        let mut doc = Document::default();
+        let paper = paper_size("A3").unwrap();
+        let plans = doc.add_layout("Plans".to_owned(), paper, true);
+        detail_at(&mut doc, plans, 20.0, 0.01);
+        detail_at(&mut doc, plans, 90.0, 0.01);
+        let sections = doc.add_layout("Sections".to_owned(), paper, true);
+        detail_at(&mut doc, sections, 20.0, 0.01);
+        detail_at(&mut doc, sections, 90.0, 0.02);
+        let details = doc.add_layout("Details".to_owned(), paper, true);
+        for (low, scale) in [(20.0, 0.01), (90.0, 0.02), (160.0, 0.05), (230.0, 0.1)] {
+            detail_at(&mut doc, details, low, scale);
+        }
+        let revision = |date: &str| crate::sheet::Revision {
+            mark: "A".to_owned(),
+            date: date.to_owned(),
+            description: "Issued".to_owned(),
+            by: String::new(),
+        };
+        doc.add_revision(plans, revision("01.12.2026"));
+        doc.add_revision(plans, revision("14.12.2026"));
+        let table = Table {
+            at: place(2.5),
+            kind: TableKind::SheetIndex,
+            headings: Vec::new(),
+            title: None,
+            width: None,
+            unnamed: None,
+        };
+        let rows = table_rows(&table, doc.state());
+        assert_eq!(rows[0][3], "1:100", "the details share a scale");
+        assert_eq!(rows[0][4], "14.12.2026", "the latest revision's date");
+        assert_eq!(rows[1][3], "1:100, 1:50", "two scales are both written");
+        assert_eq!(rows[1][4], "", "no revision, no date");
+        assert_eq!(rows[2][3], "As shown", "more than three scales");
+    }
+
     #[test]
     fn the_sheet_index_follows_the_layouts() {
         let mut doc = Document::default();
@@ -742,7 +839,13 @@ mod tests {
         let table = Table {
             at: place(2.5),
             kind: TableKind::SheetIndex,
-            headings: vec!["No.".into(), "Sheet".into(), "Title".into()],
+            headings: vec![
+                "No.".into(),
+                "Sheet".into(),
+                "Title".into(),
+                "Scale".into(),
+                "Date".into(),
+            ],
             title: Some("Sheet index".into()),
             width: None,
             unnamed: None,
@@ -750,8 +853,20 @@ mod tests {
         assert_eq!(
             table_rows(&table, doc.state()),
             vec![
-                vec!["1".to_owned(), "Plans".into(), "Ground floor".into()],
-                vec!["2".to_owned(), "Sections".into(), String::new()],
+                vec![
+                    "1".to_owned(),
+                    "Plans".into(),
+                    "Ground floor".into(),
+                    String::new(),
+                    String::new()
+                ],
+                vec![
+                    "2".to_owned(),
+                    "Sections".into(),
+                    String::new(),
+                    String::new(),
+                    String::new()
+                ],
             ]
         );
         let before = table_drawing(&table, doc.state());
