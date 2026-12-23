@@ -94,6 +94,7 @@ impl crate::Curva {
         if post_changed {
             set_railing_size(&mut self.doc, id, "post_size", post);
         }
+        self.infill_rows(ui, id, railing);
     }
 }
 
@@ -141,7 +142,11 @@ pub(crate) fn set_glass_fixing(doc: &mut Document, id: u64, base_channel: bool) 
     doc.edit_opo(id, |railing| {
         railing.values.insert(
             "glass_fixing".to_owned(),
-            json!(if base_channel { "base_channel" } else { "posts" }),
+            json!(if base_channel {
+                "base_channel"
+            } else {
+                "posts"
+            }),
         );
     });
     true
@@ -154,7 +159,9 @@ pub(crate) fn set_mesh_pitch(doc: &mut Document, id: u64, mm: f64) -> bool {
         return false;
     }
     doc.edit_opo(id, |railing| {
-        railing.values.insert("mesh_pitch".to_owned(), json!(mm / MM));
+        railing
+            .values
+            .insert("mesh_pitch".to_owned(), json!(mm / MM));
     });
     true
 }
@@ -169,7 +176,11 @@ impl crate::Curva {
     /// mesh. The wires themselves are worked out by the object, so they have no row.
     pub(crate) fn infill_rows(&mut self, ui: &mut eframe::egui::Ui, id: u64, railing: &OpoObject) {
         use eframe::egui;
-        let infill = railing.values.get("infill").and_then(Value::as_str).unwrap_or("");
+        let infill = railing
+            .values
+            .get("infill")
+            .and_then(Value::as_str)
+            .unwrap_or("");
         if infill == "glass" {
             let base_channel = railing
                 .values
@@ -227,9 +238,15 @@ mod infill_tests {
         let mut doc = Document::default();
         let id = railing(&mut doc);
         assert!(set_glass_fixing(&mut doc, id, true));
-        assert_eq!(doc.opo_object(id).expect("a railing").values["glass_fixing"].as_str(), Some("base_channel"));
+        assert_eq!(
+            doc.opo_object(id).expect("a railing").values["glass_fixing"].as_str(),
+            Some("base_channel")
+        );
         assert!(set_glass_fixing(&mut doc, id, false));
-        assert_eq!(doc.opo_object(id).expect("a railing").values["glass_fixing"].as_str(), Some("posts"));
+        assert_eq!(
+            doc.opo_object(id).expect("a railing").values["glass_fixing"].as_str(),
+            Some("posts")
+        );
     }
 
     #[test]
@@ -237,7 +254,10 @@ mod infill_tests {
         let mut doc = Document::default();
         let id = railing(&mut doc);
         assert!(set_mesh_pitch(&mut doc, id, 60.0));
-        assert_eq!(doc.opo_object(id).expect("a railing").values["mesh_pitch"].as_f64(), Some(0.06));
+        assert_eq!(
+            doc.opo_object(id).expect("a railing").values["mesh_pitch"].as_f64(),
+            Some(0.06)
+        );
         assert!(!set_mesh_pitch(&mut doc, id, 5.0));
         assert!(!set_mesh_pitch(&mut doc, id, 250.0));
     }
