@@ -20,7 +20,9 @@ use curva_kernel::{Body, Curve, Point};
 /// The share of a cut's width a line below the cut height prints at.
 const BELOW_WIDTH: f64 = 0.5;
 
+mod overhead;
 mod plans;
+pub use overhead::plan_overhead;
 use plans::plan_marks;
 pub use plans::{CutStyle, PlanKeeper, plan_keeper, plan_page};
 

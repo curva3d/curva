@@ -12,7 +12,9 @@ use curva_document::State;
 use curva_document::style::ViewStyle;
 use curva_viewport::page_hatch::MODEL_VIEW_DENOMINATOR;
 use curva_viewport::plan_pick::PlanIndex;
-use curva_viewport::print::{CutStyle, PlanKeeper, PrintColour, plan_keeper, plan_page};
+use curva_viewport::print::{
+    CutStyle, PlanKeeper, PrintColour, plan_keeper, plan_overhead, plan_page,
+};
 use curva_viewport::{MeshVertex, StandardView, Vertex, plan_screen};
 use std::sync::mpsc::{self, Receiver, TryRecvError};
 
@@ -130,7 +132,7 @@ impl Built {
         let mut keeper = keeper.unwrap_or_else(|| plan_keeper(&state));
         let unit_mm = state.unit.millimetres();
         let project = |point: Point| Some([point[0] * unit_mm, point[1] * unit_mm]);
-        let marks = plan_page(
+        let mut marks = plan_page(
             &mut keeper,
             &state,
             cut,
@@ -141,6 +143,22 @@ impl Built {
             PrintColour::Display,
             Some(CutStyle::of_view(&style)),
         );
+        // What lies above the cut, within the level (overhead lines, spec §3 and VisualARQ's
+        // "projection with overhead"): up to the level above, or without limit on the top level.
+        let top = state
+            .levels
+            .current()
+            .and_then(|level| state.levels.above(level.id))
+            .map_or(f64::INFINITY, |level| level.elevation);
+        marks.extend(plan_overhead(
+            &state,
+            &hidden,
+            &style.drawings,
+            f64::from(style.outlines.width),
+            [cut, top],
+            &project,
+            PrintColour::Display,
+        ));
         // The page is in millimetres on paper; the screen draws model units, so this undoes `project`.
         let to_screen = |page: [f64; 2]| plan_screen::page_to_screen(page, unit_mm);
         let lines = plan_screen::page_vertices(&marks, &to_screen);
