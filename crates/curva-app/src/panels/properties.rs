@@ -420,6 +420,7 @@ impl Curva {
         self.colour_property(ui, &selection);
         self.width_property(ui, &selection);
         self.linetype_property(ui, &selection);
+        self.own_fields_group(ui, &selection);
     }
 
     /// What the one selected object `only` is, with its own properties: a text's or a
