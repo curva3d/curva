@@ -81,7 +81,20 @@ fn section_of(values: &Map<String, Value>) -> Result<Section, String> {
             web: need("web_thickness")?,
             flange: need("flange_thickness")?,
         }),
-        other => Err(format!("its profile \"{other}\" has no IFC section yet")),
+        // A profile with no IFC shape of its own: its width and depth as an outline, since the
+        // object does not keep its own outline.
+        _ => {
+            let (w, d) = (need("width")?, need("depth")?);
+            Ok(Section::Outline {
+                outer: vec![
+                    [-w / 2.0, -d / 2.0],
+                    [w / 2.0, -d / 2.0],
+                    [w / 2.0, d / 2.0],
+                    [-w / 2.0, d / 2.0],
+                ],
+                holes: Vec::new(),
+            })
+        }
     }
 }
 
@@ -124,6 +137,15 @@ mod tests {
     fn written(doc: &Document) -> (String, Vec<String>) {
         let file = export(doc, "2026-12-23T00:00:00").expect("the model exports");
         (String::from_utf8(file.bytes).expect("utf-8"), file.left_out)
+    }
+
+    /// The metres in one unit of length, as the file declares it.
+    fn declared_length_scale(text: &str) -> f64 {
+        if text.contains(".MILLI.,.METRE.") {
+            0.001
+        } else {
+            1.0
+        }
     }
 
     /// The number a quantity holds in the file, read back from its line.
@@ -191,7 +213,7 @@ mod tests {
     }
 
     #[test]
-    fn a_profile_with_no_ifc_section_yet_is_left_out_and_listed() {
+    fn a_profile_with_no_ifc_shape_is_written_as_its_outline() {
         let mut doc = Document::default();
         doc.set_unit(Unit::Metres, false);
         let object = OpoObject::new(COLUMN_TYPE)
@@ -201,9 +223,9 @@ mod tests {
             .with_value("depth", json!(0.2));
         doc.add_opo(object);
         let (text, left_out) = written(&doc);
-        assert!(!text.contains("=IFCCOLUMN("));
-        assert_eq!(left_out.len(), 1, "{left_out:?}");
-        assert!(left_out[0].contains("is left out"), "{left_out:?}");
+        assert!(text.contains("=IFCCOLUMN("), "{text}");
+        assert!(text.contains("=IFCARBITRARYCLOSEDPROFILEDEF("), "{text}");
+        assert!(left_out.is_empty(), "{left_out:?}");
     }
 
     #[test]

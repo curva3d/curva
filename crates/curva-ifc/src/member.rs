@@ -519,7 +519,9 @@ mod tests {
             width: 300.0,
             depth: 200.0,
         })]);
-        assert!((quantity(&text, "IFCQUANTITYLENGTH", "Length") - 2.7).abs() < 1e-9);
+        // The file declares lengths in millimetres: 2.7 m is 2700 mm.
+        assert!((quantity(&text, "IFCQUANTITYLENGTH", "Length") - 2700.0).abs() < 1e-9);
+        assert!(text.contains(".MILLI.,.METRE."), "{text}");
         assert!((quantity(&text, "IFCQUANTITYAREA", "CrossSectionArea") - 0.09).abs() < 1e-9);
         assert!((quantity(&text, "IFCQUANTITYVOLUME", "Volume") - 0.243).abs() < 1e-9);
         assert_eq!(lines_of(&text, "IFCELEMENTQUANTITY").len(), 1);
