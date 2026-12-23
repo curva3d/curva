@@ -1,14 +1,34 @@
-//! Two walls brought to a corner, as the fillet of radius 0 does for two lines: the lines of the
-//! two walls meet at a corner, and the end of each wall nearer that corner is moved to it. A wall
-//! that reaches past it is trimmed, and one that stops short is extended. A door or window that
-//! would hang past its wall's new end refuses the corner, and nothing changes.
+//! Walls brought together by a pick on each: `Fillet` at radius 0 meets two walls at a corner,
+//! `WallTrim` cuts a wall at another, and `WallExtendTo` reaches a wall from its end. Each moves
+//! one end of a wall to where the two lines meet. A door or window the wall holds keeps its place
+//! in the model, so its distance along the wall changes with the start, and a change that would
+//! leave one hanging past the new end is refused with nothing changed.
 
 use crate::Message;
-use crate::recipe::{Context, Made, ON_CURVE};
+use crate::recipe::{Context, Made, ON_CURVE, Recipe, StepDef, Value};
 use curva_architecture::walls::WALL_TYPE;
 use curva_document::Shape;
 use curva_document::opo::{OpoObject, PATH};
 use curva_kernel::Point;
+
+/// How the end of a wall is chosen once the lines meet.
+#[derive(Clone, Copy, PartialEq)]
+enum Rule {
+    /// Corner: the piece that holds the pick stays; across the lines' meeting point, the other
+    /// side goes. Where the meeting point lies past an end, that end moves.
+    Corner,
+    /// Trim: the part on the pick's side of the cutting wall goes.
+    Trim,
+    /// Extend: the end nearer the pick moves out to the meeting point.
+    Extend,
+}
+
+/// A wall picked for a change: its id, its path and the point picked on it.
+struct Hit {
+    id: u64,
+    path: Vec<Point>,
+    pick: Point,
+}
 
 /// The distance in plan between a point and the segment from `a` to `b`.
 fn distance_to_segment(at: Point, a: Point, b: Point) -> f64 {
@@ -23,19 +43,23 @@ fn distance_to_segment(at: Point, a: Point, b: Point) -> f64 {
     (at[0] - (a[0] + t * dx)).hypot(at[1] - (a[1] + t * dy))
 }
 
-/// The wall a point lies on, by id, with its path.
-fn wall_at(cx: &Context<'_>, at: Point) -> Option<(u64, Vec<Point>)> {
+/// The wall a point lies on, with its path.
+fn wall_at(cx: &Context<'_>, at: Point) -> Option<Hit> {
     cx.doc.selectable().into_iter().find_map(|id| {
         let wall = cx.doc.opo_object(id).filter(|o| o.opo_type == WALL_TYPE)?;
         let path = wall.inputs.get(PATH)?;
         let on = path
             .windows(2)
             .any(|pair| distance_to_segment(at, pair[0], pair[1]) <= ON_CURVE);
-        on.then(|| (id, path.clone()))
+        on.then(|| Hit {
+            id,
+            path: path.clone(),
+            pick: at,
+        })
     })
 }
 
-/// Where two lines given by a point and a direction in plan meet, if they are not parallel.
+/// Where two lines given by a point and a unit direction in plan meet, if they are not parallel.
 fn meet(p: Point, d: [f64; 2], q: Point, e: [f64; 2]) -> Option<[f64; 2]> {
     let cross = d[0] * e[1] - d[1] * e[0];
     if cross.abs() <= 1e-9 {
@@ -52,7 +76,7 @@ fn length_of(path: &[Point]) -> f64 {
         .sum()
 }
 
-/// A wall's path, if it is one straight piece: its start, and the unit direction from start to end.
+/// A wall's path, if it is one straight piece: its start, and the unit direction to its end.
 fn straight(path: &[Point]) -> Option<(Point, [f64; 2])> {
     let [start, end] = path else {
         return None;
@@ -62,39 +86,68 @@ fn straight(path: &[Point]) -> Option<(Point, [f64; 2])> {
     (length > f64::EPSILON).then(|| (*start, [dx / length, dy / length]))
 }
 
-/// The wall moved so that its `start` end, or its last end, is at `corner`, with the doors and
-/// windows it holds moved along with it. Refused when one would hang past the new end.
+/// The distance in plan from a point to a point of plan.
+fn dist(a: Point, b: [f64; 2]) -> f64 {
+    (a[0] - b[0]).hypot(a[1] - b[1])
+}
+
+/// Whether the wall's start end is the one to move, for a corner at `corner`.
+fn moved_start(hit: &Hit, corner: [f64; 2], rule: Rule) -> Result<bool, Message> {
+    let (start, d) =
+        straight(&hit.path).ok_or_else(|| Message::new("error.wallcorner.straight"))?;
+    let length = length_of(&hit.path);
+    let at = (corner[0] - start[0]) * d[0] + (corner[1] - start[1]) * d[1];
+    let picked = (hit.pick[0] - start[0]) * d[0] + (hit.pick[1] - start[1]) * d[1];
+    let inside = (0.0..=length).contains(&at);
+    match rule {
+        Rule::Corner => Ok(if inside { picked > at } else { at < 0.0 }),
+        Rule::Trim if inside => Ok(picked < at),
+        Rule::Trim => Err(Message::new("error.walltrim.outside")),
+        Rule::Extend => {
+            let end = [start[0] + d[0] * length, start[1] + d[1] * length];
+            Ok(dist(hit.pick, [start[0], start[1]]) <= dist(hit.pick, end))
+        }
+    }
+}
+
+/// The wall moved so that its start, or its last end, is at `corner`, with the doors and windows
+/// it holds moved along with it. Refused when one would hang past the new end, or when
+/// `grow_only` is set and the change would shorten the wall.
 fn move_end(
     cx: &Context<'_>,
-    wall: u64,
-    object: &OpoObject,
-    path: &[Point],
+    hit: &Hit,
     start: bool,
     corner: [f64; 2],
+    grow_only: bool,
 ) -> Result<Vec<(u64, Shape)>, Message> {
+    let (origin, d) =
+        straight(&hit.path).ok_or_else(|| Message::new("error.wallcorner.straight"))?;
+    let length = length_of(&hit.path);
     let (end_point, out) = if start {
-        let (p, d) = straight(path).ok_or_else(|| Message::new("error.wallcorner.straight"))?;
-        (p, [-d[0], -d[1]])
+        (origin, [-d[0], -d[1]])
     } else {
-        let (p, d) = straight(path).ok_or_else(|| Message::new("error.wallcorner.straight"))?;
         let end = [
-            p[0] + d[0] * length_of(path),
-            p[1] + d[1] * length_of(path),
-            p[2],
+            origin[0] + d[0] * length,
+            origin[1] + d[1] * length,
+            origin[2],
         ];
         (end, d)
     };
-    // How far past the end the corner lies, outward: negative when the wall is trimmed.
+    // How far past the end the corner lies: negative when the wall is trimmed.
     let beyond = (corner[0] - end_point[0]) * out[0] + (corner[1] - end_point[1]) * out[1];
-    let new_length = length_of(path) + beyond;
+    if grow_only && beyond < -1e-9 {
+        return Err(Message::new("error.wallextend.shorter"));
+    }
+    let new_length = length + beyond;
     let mut changed = Vec::new();
-    for door in cx.doc.hosted_by(wall) {
+    for door in cx.doc.hosted_by(hit.id) {
         let Some(opening) = cx.doc.opo_object(door) else {
             continue;
         };
         let Some(host) = opening.host.as_ref() else {
             continue;
         };
+        // A start that moves by `beyond` moves every distance measured from it by the same.
         let distance = if start {
             host.distance + beyond
         } else {
@@ -109,44 +162,47 @@ fn move_end(
         }
         changed.push((door, Shape::Opo(moved)));
     }
-    let mut new_path = path.to_vec();
+    let object: &OpoObject = cx
+        .doc
+        .opo_object(hit.id)
+        .ok_or_else(|| Message::new("error.wallcorner.straight"))?;
+    let mut path = hit.path.clone();
     let index = if start { 0 } else { path.len() - 1 };
-    new_path[index] = [corner[0], corner[1], end_point[2]];
+    path[index] = [corner[0], corner[1], end_point[2]];
     let mut moved_wall = object.clone();
-    moved_wall.inputs.insert(PATH.to_owned(), new_path);
-    changed.push((wall, Shape::Opo(moved_wall)));
+    moved_wall.inputs.insert(PATH.to_owned(), path);
+    changed.push((hit.id, Shape::Opo(moved_wall)));
     Ok(changed)
 }
 
-/// The corner of two walls picked at `a` and `b`, with radius 0. `None` when either point is not
-/// on a wall, so the caller goes on with curves.
-pub(crate) fn corner(cx: &Context<'_>, a: Point, b: Point) -> Option<Result<Made, Message>> {
-    let (first, first_path) = wall_at(cx, a)?;
-    let (second, second_path) = wall_at(cx, b)?;
-    Some(corner_of(cx, (first, &first_path), (second, &second_path)))
+/// The two walls picked at `a` and `b`, when both points are on a wall.
+fn two_walls(cx: &Context<'_>, a: Point, b: Point) -> Option<(Hit, Hit)> {
+    Some((wall_at(cx, a)?, wall_at(cx, b)?))
 }
 
-fn corner_of(
-    cx: &Context<'_>,
-    first: (u64, &Vec<Point>),
-    second: (u64, &Vec<Point>),
-) -> Result<Made, Message> {
-    if first.0 == second.0 {
+/// The meeting point of two picked walls' lines, when they are straight and not parallel.
+fn meeting(first: &Hit, second: &Hit) -> Result<[f64; 2], Message> {
+    let (p, d) = straight(&first.path).ok_or_else(|| Message::new("error.wallcorner.straight"))?;
+    let (q, e) = straight(&second.path).ok_or_else(|| Message::new("error.wallcorner.straight"))?;
+    meet(p, d, q, e).ok_or_else(|| Message::new("error.wallcorner.parallel"))
+}
+
+/// Two walls brought to a corner, both moved, for `Fillet` at radius 0. `None` when either point
+/// is not on a wall, so the caller goes on with curves.
+pub(crate) fn corner(cx: &Context<'_>, a: Point, b: Point) -> Option<Result<Made, Message>> {
+    let (first, second) = two_walls(cx, a, b)?;
+    Some(corner_of(cx, &first, &second))
+}
+
+fn corner_of(cx: &Context<'_>, first: &Hit, second: &Hit) -> Result<Made, Message> {
+    if first.id == second.id {
         return Err(Message::new("error.wallcorner.same"));
     }
-    let (Some((p, d)), Some((q, e))) = (straight(first.1), straight(second.1)) else {
-        return Err(Message::new("error.wallcorner.straight"));
-    };
-    let corner = meet(p, d, q, e).ok_or_else(|| Message::new("error.wallcorner.parallel"))?;
+    let point = meeting(first, second)?;
     let mut replace = Vec::new();
-    for (wall, path) in [first, second] {
-        let object = cx
-            .doc
-            .opo_object(wall)
-            .ok_or_else(|| Message::new("error.wallcorner.straight"))?;
-        let last = path.last().copied().unwrap_or_default();
-        let nearer_start = dist(path[0], corner) <= dist(last, corner);
-        replace.extend(move_end(cx, wall, object, path, nearer_start, corner)?);
+    for hit in [first, second] {
+        let start = moved_start(hit, point, Rule::Corner)?;
+        replace.extend(move_end(cx, hit, start, point, false)?);
     }
     Ok(Made {
         replace,
@@ -154,8 +210,90 @@ fn corner_of(
     })
 }
 
-fn dist(a: Point, b: [f64; 2]) -> f64 {
-    (a[0] - b[0]).hypot(a[1] - b[1])
+/// The part of a wall picked at `a` cut off at the wall picked at `b`.
+fn trim(cx: &Context<'_>, a: Point, b: Point) -> Option<Result<Made, Message>> {
+    let (part, cutter) = two_walls(cx, a, b)?;
+    Some(trim_of(cx, &part, &cutter))
+}
+
+fn trim_of(cx: &Context<'_>, part: &Hit, cutter: &Hit) -> Result<Made, Message> {
+    if part.id == cutter.id {
+        return Err(Message::new("error.wallcorner.same"));
+    }
+    let point = meeting(part, cutter)?;
+    let start = moved_start(part, point, Rule::Trim)?;
+    Ok(Made {
+        replace: move_end(cx, part, start, point, false)?,
+        ..Made::default()
+    })
+}
+
+/// The wall picked at `a` reaching the wall picked at `b`, from the end nearer `a`.
+fn extend(cx: &Context<'_>, a: Point, b: Point) -> Option<Result<Made, Message>> {
+    let (wall, target) = two_walls(cx, a, b)?;
+    Some(extend_of(cx, &wall, &target))
+}
+
+fn extend_of(cx: &Context<'_>, wall: &Hit, target: &Hit) -> Result<Made, Message> {
+    if wall.id == target.id {
+        return Err(Message::new("error.wallcorner.same"));
+    }
+    let point = meeting(wall, target)?;
+    let start = moved_start(wall, point, Rule::Extend)?;
+    Ok(Made {
+        replace: move_end(cx, wall, start, point, true)?,
+        ..Made::default()
+    })
+}
+
+/// `WallTrim`: pick the part of a wall to remove, then the wall to cut it at.
+#[derive(Default)]
+pub struct WallTrim;
+
+impl Recipe for WallTrim {
+    const NAME: &'static str = "WallTrim";
+
+    fn steps(&self, _cx: &Context<'_>) -> Vec<StepDef> {
+        vec![
+            StepDef::pick("prompt.walltrim.part"),
+            StepDef::pick("prompt.walltrim.cutter"),
+        ]
+    }
+
+    fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
+        let (Some(a), Some(b)) = (
+            cx.values.first().and_then(Value::point),
+            cx.values.get(1).and_then(Value::point),
+        ) else {
+            return Ok(Made::default());
+        };
+        trim(cx, a, b).unwrap_or_else(|| Err(Message::new("error.wallcorner.notwalls")))
+    }
+}
+
+/// `WallExtendTo`: pick the end of a wall to extend, then the wall it reaches.
+#[derive(Default)]
+pub struct WallExtendTo;
+
+impl Recipe for WallExtendTo {
+    const NAME: &'static str = "WallExtendTo";
+
+    fn steps(&self, _cx: &Context<'_>) -> Vec<StepDef> {
+        vec![
+            StepDef::pick("prompt.wallextend.wall"),
+            StepDef::pick("prompt.wallextend.target"),
+        ]
+    }
+
+    fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
+        let (Some(a), Some(b)) = (
+            cx.values.first().and_then(Value::point),
+            cx.values.get(1).and_then(Value::point),
+        ) else {
+            return Ok(Made::default());
+        };
+        extend(cx, a, b).unwrap_or_else(|| Err(Message::new("error.wallcorner.notwalls")))
+    }
 }
 
 #[cfg(test)]
@@ -164,19 +302,118 @@ mod tests {
 
     use curva_document::Document;
     use curva_document::opo::PATH;
+    use curva_kernel::Point;
 
-    #[test]
-    fn two_walls_meet_at_their_corner_with_radius_zero() {
+    /// The path of the wall with `id`.
+    fn path_of(doc: &Document, id: u64) -> Vec<Point> {
+        doc.opo_object(id)
+            .and_then(|o| o.inputs.get(PATH).cloned())
+            .expect("a wall path")
+    }
+
+    fn near(p: Point, x: f64, y: f64) -> bool {
+        (p[0] - x).abs() < 1e-6 && (p[1] - y).abs() < 1e-6
+    }
+
+    /// Two walls: one along x from 0 to 4000, one vertical at x = 2000 from -1000 to 1000.
+    fn crossing() -> (Document, u64, u64) {
         let mut doc = Document::default();
         run(&mut doc, &["wall", "0,0", "4000,0", ""]);
-        run(&mut doc, &["wall", "5000,-2000", "5000,3000", ""]);
+        run(&mut doc, &["wall", "2000,-1000", "2000,1000", ""]);
         let ids: Vec<u64> = doc.state().objects.iter().map(|o| o.id).collect();
-        run(&mut doc, &["fillet", "Radius=0", "3000,0", "5000,1000"]);
-        let across = doc.opo_object(ids[0]).expect("the first wall");
-        let up = doc.opo_object(ids[1]).expect("the second wall");
-        let end = across.inputs.get(PATH).and_then(|p| p.last()).copied();
-        assert!(end.is_some_and(|p| (p[0] - 5000.0).abs() < 1e-6 && p[1].abs() < 1e-6));
-        let kept = up.inputs.get(PATH).and_then(|p| p.first()).copied();
-        assert!(kept.is_some_and(|p| (p[0] - 5000.0).abs() < 1e-6 && p[1].abs() < 1e-6));
+        (doc, ids[0], ids[1])
+    }
+
+    #[test]
+    fn walls_that_cross_keep_the_side_each_was_picked_on() {
+        let (mut doc, across, up) = crossing();
+        run(&mut doc, &["fillet", "Radius=0", "3000,0", "2000,500"]);
+        let kept = path_of(&doc, across);
+        assert!(near(kept[0], 2000.0, 0.0) && near(kept[1], 4000.0, 0.0));
+        let kept = path_of(&doc, up);
+        assert!(near(kept[0], 2000.0, 0.0) && near(kept[1], 2000.0, 1000.0));
+    }
+
+    #[test]
+    fn the_other_side_of_a_crossing_is_kept_when_picked_there() {
+        let (mut doc, across, _) = crossing();
+        run(&mut doc, &["fillet", "Radius=0", "1000,0", "2000,500"]);
+        let kept = path_of(&doc, across);
+        assert!(near(kept[0], 0.0, 0.0) && near(kept[1], 2000.0, 0.0));
+    }
+
+    #[test]
+    fn parallel_walls_have_no_corner_and_nothing_changes() {
+        let mut doc = Document::default();
+        run(&mut doc, &["wall", "0,0", "4000,0", ""]);
+        run(&mut doc, &["wall", "0,1000", "4000,1000", ""]);
+        let ids: Vec<u64> = doc.state().objects.iter().map(|o| o.id).collect();
+        let before = (path_of(&doc, ids[0]), path_of(&doc, ids[1]));
+        run(&mut doc, &["fillet", "Radius=0", "3000,0", "3000,1000"]);
+        assert_eq!((path_of(&doc, ids[0]), path_of(&doc, ids[1])), before);
+    }
+
+    #[test]
+    fn one_undo_takes_the_corner_back() {
+        let (mut doc, across, _) = crossing();
+        let before = path_of(&doc, across);
+        run(&mut doc, &["fillet", "Radius=0", "3000,0", "2000,500"]);
+        doc.undo();
+        assert_eq!(path_of(&doc, across), before);
+    }
+
+    #[test]
+    fn a_wall_trimmed_at_a_wall_keeps_its_door_where_it_stands() {
+        let mut doc = Document::default();
+        run(&mut doc, &["wall", "0,0", "4000,0", ""]);
+        run(&mut doc, &["wall", "1000,-1000", "1000,1000", ""]);
+        let ids: Vec<u64> = doc.state().objects.iter().map(|o| o.id).collect();
+        let (wall, cutter) = (ids[0], ids[1]);
+        run(&mut doc, &["door", "2000,0", ""]);
+        let door = doc.hosted_by(wall)[0];
+        let before = doc
+            .opo_object(door)
+            .and_then(|o| o.host.as_ref())
+            .map(|h| h.distance);
+        run(&mut doc, &["walltrim", "500,0", "1000,500"]);
+        let path = path_of(&doc, wall);
+        assert!(near(path[0], 1000.0, 0.0), "{path:?}");
+        let after = doc
+            .opo_object(door)
+            .and_then(|o| o.host.as_ref())
+            .map(|h| h.distance);
+        // The start moved 1000 inward, so the door's distance from it is 1000 less.
+        assert_eq!(after.zip(before).map(|(a, b)| b - a), Some(1000.0));
+        assert!(doc.opo_object(cutter).is_some());
+    }
+
+    #[test]
+    fn a_door_that_would_hang_past_the_new_end_refuses_the_trim_and_nothing_changes() {
+        let mut doc = Document::default();
+        run(&mut doc, &["wall", "0,0", "4000,0", ""]);
+        run(&mut doc, &["wall", "1000,-1000", "1000,1000", ""]);
+        let ids: Vec<u64> = doc.state().objects.iter().map(|o| o.id).collect();
+        run(&mut doc, &["door", "500,0", ""]);
+        let door = doc.hosted_by(ids[0])[0];
+        let distance = |doc: &Document| {
+            doc.opo_object(door)
+                .and_then(|o| o.host.as_ref())
+                .map(|h| h.distance)
+        };
+        let before = (path_of(&doc, ids[0]), distance(&doc));
+        run(&mut doc, &["walltrim", "200,0", "1000,500"]);
+        assert_eq!((path_of(&doc, ids[0]), distance(&doc)), before);
+    }
+
+    #[test]
+    fn a_wall_extended_to_a_wall_reaches_it_from_the_end_nearer_the_pick() {
+        let mut doc = Document::default();
+        run(&mut doc, &["wall", "0,0", "4000,0", ""]);
+        run(&mut doc, &["wall", "6000,-1000", "6000,1000", ""]);
+        let ids: Vec<u64> = doc.state().objects.iter().map(|o| o.id).collect();
+        run(&mut doc, &["wallextendto", "3500,0", "6000,500"]);
+        let path = path_of(&doc, ids[0]);
+        assert!(near(path[1], 6000.0, 0.0), "{path:?}");
+        assert!(near(path[0], 0.0, 0.0));
     }
 }

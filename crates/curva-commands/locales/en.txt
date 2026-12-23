@@ -2092,3 +2092,10 @@ error.wallcorner.same = Pick two different walls
 error.wallcorner.parallel = These walls are parallel, so they have no corner
 error.wallcorner.door = A door or window would hang past the new end of its wall, so the corner is refused
 error.wallcorner.radius = Walls meet at radius 0 only; set Radius=0
+error.wallcorner.notwalls = Pick a wall, then the wall it meets
+error.walltrim.outside = The cutting wall does not cross this part of the wall
+error.wallextend.shorter = Extending only lengthens a wall; to make it shorter, use Trim
+prompt.walltrim.part = Pick the part of the wall to remove
+prompt.walltrim.cutter = Pick the wall to cut it at
+prompt.wallextend.wall = Pick the end of the wall to extend
+prompt.wallextend.target = Pick the wall it should reach

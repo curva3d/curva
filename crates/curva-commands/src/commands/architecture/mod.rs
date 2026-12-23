@@ -29,6 +29,8 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     recipe!("WallRectangle", [], true, WallRectangle),
     recipe!("WallSetPath", [], true, WallSetPath),
     recipe!("WallSplit", [], true, WallSplit),
+    recipe!("WallTrim", [], false, wall_corner::WallTrim),
+    recipe!("WallExtendTo", [], false, wall_corner::WallExtendTo),
     recipe!("WallJoin", [], true, WallJoin),
     recipe!("WallFromCurves", [], true, WallFromCurves),
     recipe!("Door", [], true, Door),
