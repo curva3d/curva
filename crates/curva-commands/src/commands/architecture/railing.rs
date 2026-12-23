@@ -134,6 +134,14 @@ impl Recipe for Railing {
         steps
     }
 
+    fn accepts(&self, cx: &Context<'_>) -> bool {
+        // A click back on the first point would close the path onto itself, which railing-guard
+        // cannot take as a closed loop: the click is refused, and the command asks for the point again.
+        let points = run_points(cx);
+        let n = points.len();
+        !(n >= 3 && (points[0][0] - points[n - 1][0]).hypot(points[0][1] - points[n - 1][1]) < 1e-6)
+    }
+
     fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
         let mut used = Vec::new();
         let paths = if cx.mode == Some(FROM_CURVES) {

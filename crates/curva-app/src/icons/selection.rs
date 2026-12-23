@@ -214,6 +214,37 @@ pub(super) fn selection_4(pen: &Pen<'_>, key: &str) -> bool {
     true
 }
 
+/// Openings and railings, each a kind of object in Curva. Stroke only, centred on (11, 11).
+pub(super) fn selection_9(pen: &Pen<'_>, key: &str) -> bool {
+    if !matches!(key, "selopenings" | "selrailings") {
+        return false;
+    }
+    let accent = pen.stroke();
+    match key {
+        "selopenings" => {
+            // A wall with an opening cut in it, and the opening's frame.
+            pen.line((2.0, 9.0), (7.0, 9.0));
+            pen.line((15.0, 9.0), (20.0, 9.0));
+            pen.line((2.0, 13.0), (7.0, 13.0));
+            pen.line((15.0, 13.0), (20.0, 13.0));
+            pen.path_in(
+                &[(7.0, 9.0), (7.0, 13.0), (15.0, 13.0), (15.0, 9.0)],
+                false,
+                accent,
+            );
+        }
+        _ => {
+            // A rail with its posts standing from it, the top rail marked.
+            pen.line_in((3.0, 7.0), (19.0, 7.0), accent);
+            pen.line((3.0, 11.0), (19.0, 11.0));
+            for x in [3.0, 11.0, 19.0] {
+                pen.line((x, 7.0), (x, 15.0));
+            }
+        }
+    }
+    true
+}
+
 /// Annotation, clipping planes and block instances, each a kind of its own in Rhino 8 (#851).
 pub(super) fn selection_5(pen: &Pen<'_>, key: &str) -> bool {
     if !matches!(
