@@ -358,14 +358,9 @@ pub(crate) fn rebuild_each(
         let Some(stored) = doc.opo_object(id) else {
             continue;
         };
-        // On a level with one above, a curtain wall reaches it as a wall does. A curtain wall that
-        // follows an object takes the flat underside it has now instead, or else the height it
-        // keeps from before, when that object is gone.
+        // On a level with one above, a curtain wall reaches it as a wall does.
         let mut object = stored.clone();
         if let Some(height) = on_level_height(doc, &object, unit) {
-            object.values.insert(HEIGHT.to_owned(), json!(height));
-        }
-        if let Some(height) = crate::follow::curtain_height(doc, id, unit) {
             object.values.insert(HEIGHT.to_owned(), json!(height));
         }
         match rebuild(id, &object, unit) {
@@ -404,7 +399,6 @@ fn rebuild(id: u64, object: &OpoObject, unit: f64) -> Result<Rebuilt, WallError>
         placement: Some(PLACED_AS_IS),
         opo_type: None,
         plan: Some(plan),
-        top_line: None,
     })
 }
 

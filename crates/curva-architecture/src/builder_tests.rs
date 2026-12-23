@@ -1259,3 +1259,12 @@ fn a_raised_wall_keeps_its_doors_plan_symbol_where_the_opening_is() {
         "{before:?} vs {after:?}"
     );
 }
+
+/// A wall's default value for one OPO parameter.
+fn wall_default(name: &str) -> serde_json::Value {
+    crate::settings::parameters(WALL_TYPE)
+        .into_iter()
+        .find(|p| p.name == name)
+        .expect("a wall parameter")
+        .default
+}
