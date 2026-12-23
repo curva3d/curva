@@ -95,16 +95,17 @@ fn an_l_shaped_stair_turns_a_quarter() {
     assert!(hi[1] - lo[1] > 1500.0, "it turns left: {lo:?} {hi:?}");
 }
 
+// Today a walkline stair with landings (Default style) is built along its walkline. Winders
+// (Balanced) are refused by the command until OPO has winder soffits (opo-format/opo-rs#205).
 #[test]
-#[ignore = "blocked on opo-format/opo-rs#205: OPO has no exact geometry for the winder soffits of a walkline stair yet"]
-fn a_walkline_stair_follows_its_walkline() {
+fn a_walkline_stair_with_landings_follows_its_walkline() {
     let path = [
         [0.0, 0.0, 0.0],
         [2400.0, 0.0, 0.0],
         [2400.0, 1800.0, 0.0],
         [1200.0, 1800.0, 0.0],
     ];
-    let mut v = values(size(), Style::Balanced, None);
+    let mut v = values(size(), Style::Default, None);
     v.insert("railing_left".to_owned(), json!(false));
     v.insert("railing_right".to_owned(), json!(false));
     let solids = solids(WALKLINE, &path, &v, 1.0).expect("builds");
