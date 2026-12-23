@@ -138,6 +138,7 @@ const ZOOM_DRAG_SPEED: f64 = 0.01;
 
 struct Curva {
     doc: Document,
+    volumes: curva_document::volume::VolumeCache,
     processor: Processor,
     /// The system's file dialogs for commands that ask for a file.
     file_dialogs: FileDialogs,
@@ -245,6 +246,7 @@ impl Curva {
         let panes = starting_panes(&mut doc, benchmark);
         Self {
             doc,
+            volumes: curva_document::volume::VolumeCache::default(),
             processor: command_processor(benchmark.is_none()),
             file_dialogs: FileDialogs::default(),
             print_panel: panels::print::PrintPanel::default(),

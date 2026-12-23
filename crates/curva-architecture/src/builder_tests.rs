@@ -1143,3 +1143,40 @@ fn a_raised_wall_keeps_its_doors_plan_symbol_where_the_opening_is() {
         "{before:?} vs {after:?}"
     );
 }
+
+/// A wall's volume, asked through the cache, is its known volume: 5000 long, 230 thick, 2700 high.
+#[test]
+fn a_walls_volume_from_its_built_copy_is_its_known_volume() {
+    let (doc, wall, _) = house(
+        Unit::Millimetres,
+        WallSettings::default(),
+        ALONG_X.to_vec(),
+        &[],
+    );
+    let built = doc
+        .opo_object(wall)
+        .expect("the wall")
+        .built
+        .expect("a built copy");
+    let definition = doc
+        .definitions()
+        .iter()
+        .find(|d| d.id == built)
+        .expect("its definition");
+    let mut cache = curva_document::volume::VolumeCache::default();
+    let mut answer = cache.volume(definition);
+    for _ in 0..5000 {
+        if !matches!(answer, curva_document::volume::Volume::Working) {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(1));
+        answer = cache.volume(definition);
+    }
+    let expected = 5000.0 * 230.0 * 2700.0;
+    match answer {
+        curva_document::volume::Volume::Ready(v) => {
+            assert!((v - expected).abs() < 1e-3 * expected, "{v} vs {expected}");
+        }
+        other => panic!("{other:?}"),
+    }
+}

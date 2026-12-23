@@ -49,6 +49,7 @@ pub mod opo;
 mod organise;
 pub mod plan;
 mod purge;
+pub mod volume;
 pub use purge::{PurgeWhat, Purged};
 pub mod progress;
 mod repairs;
