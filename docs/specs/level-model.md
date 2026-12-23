@@ -35,4 +35,6 @@ Status: draft, agreed with the coordinator on 23 December 2026. Builds on `level
 - A level without a building belongs to the model, as today.
 - The boundary is an optional closed curve on the building. It is used only for drawing, and for
   picking which building a new object goes to.
-- Open, not decided: whether changing a building's base height moves its levels.
+- Changing a building's base height moves its levels, and the objects on them, by the same amount,
+  in one undo step, as moving a level does. Level heights stay absolute in the file, so older
+  versions read them correctly.
