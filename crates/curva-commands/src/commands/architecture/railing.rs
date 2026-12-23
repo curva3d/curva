@@ -10,7 +10,7 @@ use super::wall::{ALIGNMENT, OFFSET, offset_run};
 use super::wall_shapes::straight_run;
 use crate::Message;
 use crate::commands::arguments::objects;
-use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef, point_run, run_points};
+use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef, Value};
 use curva_architecture::railings::{
     self, Infill, PATH, RAILING_TYPE, RailingSettings, Values, post_size_mm,
 };
@@ -20,6 +20,8 @@ use curva_document::opo::OpoObject;
 use curva_kernel::{Curve, Point};
 
 const FROM_CURVES: &str = "FromCurves";
+const START: &str = "prompt.railing.start";
+const NEXT: &str = "prompt.railing.next";
 const HEIGHT: &str = "Height";
 const ELEVATION: &str = "Elevation";
 const INFILL: &str = "Infill";
@@ -110,6 +112,38 @@ impl Recipe for Railing {
         }
     }
 
+    /// The points of the railing being drawn: those since the last Enter.
+    fn current_run(values: &[Value]) -> Vec<Point> {
+        let mut run: Vec<Point> = values
+            .iter()
+            .rev()
+            .take_while(|v| **v != Value::Empty)
+            .filter_map(|v| match v {
+                Value::Point(p) => Some(*p),
+                _ => None,
+            })
+            .collect();
+        run.reverse();
+        run
+    }
+
+    /// Each railing's points, split at the Enter that closed it; a railing with fewer than two is left out.
+    fn runs_of(values: &[Value]) -> Vec<Vec<Point>> {
+        let mut runs: Vec<Vec<Point>> = vec![Vec::new()];
+        for value in values {
+            match value {
+                Value::Empty => runs.push(Vec::new()),
+                Value::Point(p) => {
+                    if let Some(run) = runs.last_mut() {
+                        run.push(*p);
+                    }
+                }
+                _ => {}
+            }
+        }
+        runs.into_iter().filter(|run| run.len() >= 2).collect()
+    }
+
     fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
         let mut settings = SETTINGS.to_vec();
         settings.push(BALUSTER_SPACING);
@@ -122,22 +156,49 @@ impl Recipe for Railing {
                     .offering(&settings),
             ];
         }
-        let mut steps = point_run(cx, "prompt.railing.start", "prompt.railing.next", 2);
-        if run_points(cx).is_empty() {
+        let values = cx.values;
+        // One step for each answer so far: a point, or the Enter that closed a railing's path.
+        let mut steps: Vec<StepDef> = (0..values.len())
+            .map(|i| {
+                let starts = i == 0 || values[i - 1] == Value::Empty;
+                StepDef::point(if starts { START } else { NEXT })
+            })
+            .collect();
+        // An Enter with nothing drawn since the last railing's Enter ends the command.
+        let ended = matches!(values.last(), Some(Value::Empty))
+            && (values.len() == 1 || values[values.len() - 2] == Value::Empty);
+        if ended {
+            return steps;
+        }
+        let run = current_run(values);
+        let pending = match values.last() {
+            None => StepDef::point(START),
+            // After a railing's Enter, a point starts the next one, and an Enter ends the command.
+            Some(Value::Empty) => StepDef::point(START).optional(),
+            Some(_) => {
+                let mut step = StepDef::point(NEXT);
+                if let Some(last) = run.last() {
+                    step = step.from(*last);
+                }
+                if run.len() >= 2 {
+                    step = step.optional();
+                }
+                step
+            }
+        };
+        if values.is_empty() {
             settings.push(FROM_CURVES);
         } else {
             settings.push("Undo");
         }
-        if let Some(last) = steps.last_mut() {
-            *last = last.clone().offering(&settings);
-        }
+        steps.push(pending.offering(&settings));
         steps
     }
 
     fn accepts(&self, cx: &Context<'_>) -> bool {
         // A click back on the first point would close the path onto itself, which railing-guard
         // cannot take as a closed loop: the click is refused, and the command asks for the point again.
-        let points = run_points(cx);
+        let points = current_run(cx.values);
         let n = points.len();
         !(n >= 3 && (points[0][0] - points[n - 1][0]).hypot(points[0][1] - points[n - 1][1]) < 1e-6)
     }
@@ -147,11 +208,11 @@ impl Recipe for Railing {
         let paths = if cx.mode == Some(FROM_CURVES) {
             curve_paths(cx, &mut used)?
         } else {
-            let points = run_points(cx);
-            if points.len() < 2 {
+            let runs = runs_of(cx.values);
+            if runs.is_empty() {
                 return Ok(Made::default());
             }
-            vec![points]
+            runs
         };
         if paths.is_empty() {
             return Ok(Made::default());
@@ -257,7 +318,7 @@ mod tests {
     #[test]
     fn points_and_enter_make_a_railing_of_the_types_own() {
         let mut doc = Document::default();
-        let processor = run(&mut doc, &["railing", "0,0", "3000,0", "3000,2000", ""]);
+        let processor = run(&mut doc, &["railing", "0,0", "3000,0", "3000,2000", "", ""]);
         assert!(!processor.is_running());
         let made = railings(&doc);
         assert_eq!(made.len(), 1);
@@ -402,5 +463,25 @@ mod tests {
             "the history says why: {:?}",
             processor.log()
         );
+    }
+
+    #[test]
+    fn an_enter_after_a_railing_starts_the_next_and_an_empty_enter_ends_the_command() {
+        let mut doc = Document::default();
+        let processor = run(
+            &mut doc,
+            &[
+                "railing",
+                "0,0",
+                "3000,0",
+                "",
+                "0,5000",
+                "3000,5000",
+                "",
+                "",
+            ],
+        );
+        assert!(!processor.is_running());
+        assert_eq!(railings(&doc).len(), 2, "one railing for each path");
     }
 }
