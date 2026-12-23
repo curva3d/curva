@@ -2,11 +2,13 @@
 //! width, and `Pset_StairCommon` with its risers and treads.
 
 use crate::contexts::{Contexts, representation};
+use crate::solid::{product_placement, solid_shape};
 use crate::step::{Arg, Writer};
 use crate::{Ids, axis3, direction, local_placement, point, product_definition};
+use curva_kernel::Body;
 
 /// A stair.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone)]
 pub struct Stair {
     /// The stair's name.
     pub name: String,
@@ -29,6 +31,9 @@ pub struct Stair {
     pub riser_height: f64,
     /// The length of each tread, in millimetres.
     pub tread_length: f64,
+    /// The built solids, in millimetres, of a stair with no straight side (a turn): they are its
+    /// body. Empty for a straight stair, whose side is its shape.
+    pub parts: Vec<Body>,
 }
 
 /// Writes the stairs of one storey and returns them, for the storey to contain.
@@ -57,40 +62,54 @@ fn write_stair(
     contexts: Contexts,
     storey_placement: u32,
 ) -> u32 {
-    let frame = axis3(w, stair.origin, [stair.angle.cos(), stair.angle.sin(), 0.0]);
-    let placement = local_placement(w, Some(storey_placement), frame);
-    let shape = stair.profile.as_ref().map(|profile| {
-        let mut ring: Vec<Arg> = profile.iter().map(|p| Arg::Ref(point(w, p))).collect();
-        if let Some(first) = ring.first().cloned() {
-            ring.push(first);
-        }
-        let curve = w.add("IFCPOLYLINE", &[Arg::List(ring)]);
-        let area = w.add(
-            "IFCARBITRARYCLOSEDPROFILEDEF",
-            &[Arg::Enum("AREA"), Arg::Nil, Arg::Ref(curve)],
-        );
-        // The profile's x is along the flight and its y up; it is extruded across the width, from
-        // one side, so the position faces -y with x along the flight.
-        let at = point(w, &[0.0, stair.width / 2.0, 0.0]);
-        let across = direction(w, &[0.0, -1.0, 0.0]);
-        let along = direction(w, &[1.0, 0.0, 0.0]);
-        let position = w.add(
-            "IFCAXIS2PLACEMENT3D",
-            &[Arg::Ref(at), Arg::Ref(across), Arg::Ref(along)],
-        );
-        let extrusion = direction(w, &[0.0, 0.0, 1.0]);
-        let solid = w.add(
-            "IFCEXTRUDEDAREASOLID",
-            &[
-                Arg::Ref(area),
-                Arg::Ref(position),
-                Arg::Ref(extrusion),
-                Arg::Real(stair.width),
-            ],
-        );
-        let body = representation(w, contexts.body, "Body", "SweptSolid", solid);
-        product_definition(w, &[body])
-    });
+    let by_parts = stair.profile.is_none() && !stair.parts.is_empty();
+    let placement = if by_parts {
+        product_placement(w, storey_placement, [0.0; 3])
+    } else {
+        let frame = axis3(w, stair.origin, [stair.angle.cos(), stair.angle.sin(), 0.0]);
+        local_placement(w, Some(storey_placement), frame)
+    };
+    let shape = if by_parts {
+        let reps: Vec<u32> = stair
+            .parts
+            .iter()
+            .filter_map(|body| solid_shape(w, contexts, body, 1.0).ok())
+            .collect();
+        Some(product_definition(w, &reps))
+    } else {
+        stair.profile.as_ref().map(|profile| {
+            let mut ring: Vec<Arg> = profile.iter().map(|p| Arg::Ref(point(w, p))).collect();
+            if let Some(first) = ring.first().cloned() {
+                ring.push(first);
+            }
+            let curve = w.add("IFCPOLYLINE", &[Arg::List(ring)]);
+            let area = w.add(
+                "IFCARBITRARYCLOSEDPROFILEDEF",
+                &[Arg::Enum("AREA"), Arg::Nil, Arg::Ref(curve)],
+            );
+            // The profile's x is along the flight and its y up; it is extruded across the width, from
+            // one side, so the position faces -y with x along the flight.
+            let at = point(w, &[0.0, stair.width / 2.0, 0.0]);
+            let across = direction(w, &[0.0, -1.0, 0.0]);
+            let along = direction(w, &[1.0, 0.0, 0.0]);
+            let position = w.add(
+                "IFCAXIS2PLACEMENT3D",
+                &[Arg::Ref(at), Arg::Ref(across), Arg::Ref(along)],
+            );
+            let extrusion = direction(w, &[0.0, 0.0, 1.0]);
+            let solid = w.add(
+                "IFCEXTRUDEDAREASOLID",
+                &[
+                    Arg::Ref(area),
+                    Arg::Ref(position),
+                    Arg::Ref(extrusion),
+                    Arg::Real(stair.width),
+                ],
+            );
+            let body = representation(w, contexts.body, "Body", "SweptSolid", solid);
+            product_definition(w, &[body])
+        })
+    };
     let g = ids.next();
     w.add(
         "IFCSTAIR",
@@ -207,6 +226,7 @@ mod tests {
             treads: 16,
             riser_height: 176.5,
             tread_length: 281.0,
+            parts: Vec::new(),
         };
         let text = storeys_view_with_stairs(
             "House",

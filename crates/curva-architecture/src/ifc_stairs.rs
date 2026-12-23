@@ -7,6 +7,7 @@ use crate::stairs::{self, L_SHAPED, PATH, STRAIGHT, WALKLINE};
 use crate::walls::WallError;
 use curva_document::opo::OpoObject;
 use curva_ifc::Stair;
+use curva_kernel::Body;
 use serde_json::Value;
 
 /// The stair `object` as IFC writes it, its bottom above the model's zero. `unit_mm` is the model's
@@ -73,7 +74,22 @@ pub(crate) fn stair(
     let going = metres("tread_going")
         .or_else(|| metres("going"))
         .unwrap_or(0.0);
-    let left_out = profile.is_none();
+    // A stair with no straight side is written with its built solids as its body, in millimetres.
+    let to_mm = [
+        [unit_mm, 0.0, 0.0, 0.0],
+        [0.0, unit_mm, 0.0, 0.0],
+        [0.0, 0.0, unit_mm, 0.0],
+        [0.0, 0.0, 0.0, 1.0],
+    ];
+    let parts: Vec<Body> = if profile.is_none() {
+        stairs::solids(kind, path, &object.values, unit_mm)?
+            .into_iter()
+            .filter_map(|body| body.transformed(to_mm).ok())
+            .collect()
+    } else {
+        Vec::new()
+    };
+    let left_out = profile.is_none() && parts.is_empty();
     Ok((
         Stair {
             name: format!("Stair {number}"),
@@ -86,6 +102,7 @@ pub(crate) fn stair(
             treads: count("treads"),
             riser_height: metres("riser").unwrap_or(0.0),
             tread_length: going,
+            parts,
         },
         left_out,
     ))
@@ -126,7 +143,7 @@ mod tests {
     }
 
     #[test]
-    fn a_stair_that_turns_is_written_with_no_shape() {
+    fn a_stair_that_turns_is_written_with_its_body() {
         let mut turning = OpoObject::new(L_SHAPED).with_input(
             PATH,
             vec![[0.0, 0.0, 0.0], [3000.0, 0.0, 0.0], [3000.0, 3000.0, 0.0]],
@@ -141,8 +158,55 @@ mod tests {
             Some(true),
         );
         let (stair, left_out) = stair(&turning, 1.0, 2).expect("exports");
-        assert!(left_out && stair.profile.is_none());
+        assert!(!left_out && stair.profile.is_none() && !stair.parts.is_empty());
         assert_eq!(stair.predefined, "QUARTER_WINDING_STAIR");
+        let (low, high) = box_of(&stair.parts);
+        assert!(high[0] > 2000.0 && high[1] > 2000.0, "an L: {high:?}");
+        assert!(
+            (high[2] - low[2] - 3000.0).abs() < 5.0,
+            "the rise: {low:?} {high:?}"
+        );
+    }
+
+    #[test]
+    fn a_u_stair_is_written_with_its_body() {
+        let mut u = OpoObject::new(WALKLINE).with_input(
+            PATH,
+            vec![
+                [0.0, 0.0, 0.0],
+                [3000.0, 0.0, 0.0],
+                [3000.0, 2000.0, 0.0],
+                [0.0, 2000.0, 0.0],
+            ],
+        );
+        u.values = values(
+            Size {
+                rise: 3000.0,
+                width: 1000.0,
+                going: None,
+            },
+            Style::Default,
+            None,
+        );
+        let (stair, left_out) = stair(&u, 1.0, 3).expect("exports");
+        assert!(!left_out && !stair.parts.is_empty(), "the U has a body");
+        let (low, high) = box_of(&stair.parts);
+        assert!(
+            (high[2] - low[2] - 3000.0).abs() < 5.0,
+            "the rise: {low:?} {high:?}"
+        );
+    }
+
+    fn box_of(parts: &[Body]) -> ([f64; 3], [f64; 3]) {
+        let (mut low, mut high) = ([f64::MAX; 3], [f64::MIN; 3]);
+        for body in parts {
+            let (a, b) = body.bounds().expect("bounds");
+            for i in 0..3 {
+                low[i] = low[i].min(a[i]);
+                high[i] = high[i].max(b[i]);
+            }
+        }
+        (low, high)
     }
 }
 
