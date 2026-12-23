@@ -52,6 +52,11 @@ impl PlanPages {
         self.slots[pane].page(state, identity, &[], cut, style)
     }
 
+    /// Sets the direction viewport `pane`'s page is built for; a change drops its page.
+    pub(crate) fn set_direction(&mut self, pane: usize, direction: PageDirection) {
+        self.slots[pane].set_direction(direction);
+    }
+
     /// Forgets viewport `pane`'s page and its keeper, when it no longer shows a plan.
     pub(crate) fn forget(&mut self, pane: usize) {
         self.slots[pane] = PageCache::default();
@@ -349,20 +354,34 @@ fn spawn(
     receiver
 }
 
+/// The page direction a viewport's standard view draws, or `None` for a view a page does not draw.
+fn page_direction(view: StandardView) -> Option<PageDirection> {
+    match view {
+        StandardView::Top => Some(PageDirection::Top),
+        StandardView::Front => Some(PageDirection::Front),
+        StandardView::Back => Some(PageDirection::Back),
+        StandardView::Left => Some(PageDirection::Left),
+        StandardView::Right => Some(PageDirection::Right),
+        _ => None,
+    }
+}
+
 /// A viewport's page as drawn: its lines, then its faces.
 type PageDrawing = (Arc<Vec<Vertex>>, Arc<Vec<MeshVertex>>);
 
 impl Curva {
-    /// The lines and faces viewport `pane` draws from its plan's page, or `None` when the setting is
-    /// off, the pane is not a top view, or it shows a sheet.
+    /// The lines and faces viewport `pane` draws from its page, or `None` when the setting is off, the
+    /// pane is a perspective or bottom view, or it shows a sheet.
     pub(crate) fn plan_page_drawing(&self, pane: usize) -> Option<PageDrawing> {
         let mut pages = self.plan_pages.borrow_mut();
-        if !self.settings.plan_pages
-            || self.shows_sheet(pane)
-            || self.panes[pane].view != StandardView::Top
-        {
-            pages.forget(pane);
-            return None;
+        match page_direction(self.panes[pane].view) {
+            Some(direction) if self.settings.plan_pages && !self.shows_sheet(pane) => {
+                pages.set_direction(pane, direction);
+            }
+            _ => {
+                pages.forget(pane);
+                return None;
+            }
         }
         let state = self.doc.state();
         // The cut is the level's elevation plus the plan height of the pane's style, or of the
