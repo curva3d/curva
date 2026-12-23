@@ -440,7 +440,9 @@ fn plan_marks_of(
             dashes: dashes.clone(),
         },
     };
-    for (curves, line_look) in [(&plan.lines, &layer_look), (&plan.cut_outlines, &cut_look)] {
+    let layer_curves: Vec<&Curve> = plan.lines.iter().map(|line| &line.curve).collect();
+    let cut_curves: Vec<&Curve> = plan.cut_outlines.iter().collect();
+    for (curves, line_look) in [(layer_curves, &layer_look), (cut_curves, &cut_look)] {
         for line in curves {
             for piece in clipped_curve(line, &cuts, None) {
                 // A curve a cut has trimmed is sampled, as it was before; only a whole one keeps its arc.

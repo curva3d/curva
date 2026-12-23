@@ -1409,7 +1409,11 @@ fn parts_with_every_field() -> Parts {
             },
         }],
         samples: vec![vec![Some(vec![[0.0; 3], [1.0, 0.0, 0.0]])]],
-        lines: vec![line(2.0)],
+        lines: vec![PlanLine {
+            curve: line(2.0),
+            role: PlanRole::Cut,
+            category: "frame".to_owned(),
+        }],
         below: vec![line(3.0)],
         texts: vec![Text {
             content: "UP".to_owned(),
@@ -1458,11 +1462,13 @@ fn a_change_to_any_field_changes_the_fingerprint() {
         }),
         ("sample missing", |p| p.samples[0][0] = None),
         ("line point", |p| {
-            p.lines[0] = Curve::Line {
+            p.lines[0].curve = Curve::Line {
                 start: [0.0; 3],
                 end: [2.5, 0.0, 0.0],
             }
         }),
+        ("line role", |p| p.lines[0].role = PlanRole::Swing),
+        ("line category", |p| p.lines[0].category = "leaf".to_owned()),
         ("line removed", |p| p.lines.clear()),
         ("below line removed", |p| p.below.clear()),
         ("text content", |p| p.texts[0].content = "DN".to_owned()),

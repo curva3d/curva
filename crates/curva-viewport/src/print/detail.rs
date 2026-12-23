@@ -304,8 +304,8 @@ fn cut_model<'a>(
         };
         // On a plan, the copy's curves that its plan also lists print once, from the plan (#987).
         let (lines, solids) = if on_plan {
-            let lines = plan::placed(state, object)
-                .map(|plan| plan.lines)
+            let lines: Vec<Curve> = plan::placed(state, object)
+                .map(|plan| plan.lines.into_iter().map(|line| line.curve).collect())
                 .unwrap_or_default();
             (lines, plan::solid_plan(state, object))
         } else {

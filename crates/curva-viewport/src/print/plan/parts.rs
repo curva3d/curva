@@ -20,30 +20,34 @@ pub(super) struct Parts {
     pub(super) regions: Vec<PlanHatch>,
     /// Each region's loops, sampled; `None` where a loop could not be sampled.
     pub(super) samples: Vec<Vec<Option<Vec<Point>>>>,
-    pub(super) lines: Vec<Curve>,
+    pub(super) lines: Vec<PlanLine>,
     /// The lines of parts wholly below the cut height, drawn thinner.
     pub(super) below: Vec<Curve>,
     pub(super) texts: Vec<Text>,
 }
 
-/// The placed curves split into those at full weight (`lines`) and those wholly below the cut height
-/// (`below`), each once. `curves` are the medium-level curves of the plan, in order.
+/// The placed curves split into those at full weight (`lines`, each with its role and category) and
+/// those wholly below the cut height (`below`), each once. `curves` are the medium-level curves of the
+/// plan, in order.
 pub(super) fn split_below<'a>(
     curves: impl Iterator<Item = &'a PlanCurve>,
     place: impl Fn(&Curve) -> Option<Curve>,
-) -> (Vec<Curve>, Vec<Curve>) {
-    let mut lines: Vec<Curve> = Vec::new();
+) -> (Vec<PlanLine>, Vec<Curve>) {
+    let mut lines: Vec<PlanLine> = Vec::new();
     let mut below: Vec<Curve> = Vec::new();
     for line in curves {
         let Some(curve) = place(&line.curve) else {
             continue;
         };
-        let kept = if line.role == PlanRole::Below {
-            &mut below
-        } else {
-            &mut lines
-        };
-        push_line(kept, curve);
+        if line.role == PlanRole::Below {
+            push_line(&mut below, curve);
+        } else if !lines.iter().any(|kept| kept.curve == curve) {
+            lines.push(PlanLine {
+                curve,
+                role: line.role,
+                category: line.category.clone(),
+            });
+        }
     }
     (lines, below)
 }

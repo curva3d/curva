@@ -12,7 +12,7 @@ use curva_document::clipping::PlaneCut;
 use curva_document::drawing::Mark;
 use curva_document::hatch::pattern_pieces;
 use curva_document::plan::{
-    HatchDef, HatchSpec, Level, LineFamily, PlanData, PlanHatch, ScaleMode, shown_on_plan,
+    HatchDef, HatchSpec, Level, LineFamily, PlanData, PlanHatch, PlanRole, ScaleMode, shown_on_plan,
 };
 use curva_document::shape_store::{Box2, Footprint, ShapeKeeper, Viewpoint};
 use curva_document::{Object, Shape, State};
@@ -45,12 +45,23 @@ pub fn medium_plan(category: &str) -> Shown {
     }
 }
 
+/// One line of a placed plan, with what it is: its role and its OPO category, which give its weight.
+#[derive(Clone, Debug, PartialEq)]
+pub struct PlanLine {
+    /// The line.
+    pub curve: Curve,
+    /// What the line is (a cut, a swing, a symbol ...).
+    pub role: PlanRole,
+    /// The OPO category of the part it belongs to (`leaf`, `frame`, `structure` ...), or empty.
+    pub category: String,
+}
+
 /// A copy's plan at medium detail, placed where the copy's shapes are: the plan and the shapes are
 /// both in the copy's own frame, and the instance that draws the copy places them alike.
 #[derive(Clone, Debug)]
 pub struct Placed {
-    /// The plan's own lines, each once: its curves.
-    pub lines: Vec<Curve>,
+    /// The plan's own lines, each once, with their roles.
+    pub lines: Vec<PlanLine>,
     /// The lines of parts wholly below the cut height, drawn thinner (`PlanRole::Below`).
     pub below: Vec<Curve>,
     /// The outlines of its regions, each once, with the parts that lie inside another region of their

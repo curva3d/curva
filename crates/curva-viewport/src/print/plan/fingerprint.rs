@@ -190,7 +190,9 @@ pub(super) fn fingerprint(part: &Option<Parts>) -> u128 {
     hash_samples(&mut hash, samples);
     hash.count(lines.len());
     for line in lines {
-        hash_curve(&mut hash, line);
+        hash_curve(&mut hash, &line.curve);
+        // The role and category set the line's weight, so a change to either redraws the plan.
+        hash.text(&format!("{:?}/{}", line.role, line.category));
     }
     hash.count(below.len());
     for line in below {
