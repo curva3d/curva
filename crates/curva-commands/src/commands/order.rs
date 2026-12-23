@@ -198,6 +198,7 @@ pub(super) const ORDER: &[&str] = &[
     "GetUserText",
     "SetDocumentUserText",
     "SetLayoutUserText",
+    "SetStyleField",
     "GetDocumentUserText",
     "Notes",
     "Purge",

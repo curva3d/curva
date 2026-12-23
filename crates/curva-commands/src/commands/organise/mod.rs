@@ -24,6 +24,7 @@ pub(crate) mod rename;
 pub(crate) mod replace_block;
 pub(crate) mod set_document_user_text;
 pub(crate) mod set_group_name;
+mod set_style_field;
 pub(crate) mod set_user_text;
 mod support;
 pub(crate) mod ungroup;
@@ -102,6 +103,13 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
         true,
         true,
         set_document_user_text::SetDocumentUserText<true>
+    ),
+    listed!(
+        "SetStyleField",
+        [],
+        true,
+        true,
+        set_style_field::SetStyleField
     ),
     listed!(
         "GetDocumentUserText",
