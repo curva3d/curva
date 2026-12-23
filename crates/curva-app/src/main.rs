@@ -30,6 +30,7 @@
 
 mod agent;
 mod aiming;
+mod arguments;
 mod assistant;
 mod assistant_panel;
 mod benchmark;
@@ -65,6 +66,7 @@ mod panels;
 mod part_picking;
 mod printing;
 mod recovery;
+mod scenes;
 mod screen_lines;
 mod scrolling;
 mod selection_filter;
@@ -252,12 +254,7 @@ impl Curva {
         context.egui_ctx.set_fonts(theme::fonts());
         install_renderers(context);
         let mut doc = curva_formats::new_document();
-        // Benchmarks neither autosave nor offer recovery.
-        let folder = recovery::folder().filter(|_| benchmark.is_none());
-        let left_behind = folder.as_deref().and_then(recovery::left_behind);
-        let autosave = folder
-            .as_deref()
-            .map(|folder| recovery::Autosave::new(folder, &doc, std::time::Instant::now()));
+        let (left_behind, autosave) = autosaving(&doc, benchmark);
         let panes = starting_panes(&mut doc, benchmark);
         Self {
             doc,
@@ -298,16 +295,10 @@ impl Curva {
             // Made after `starting_panes` has made the model.
             benchmark: benchmark.map(Benchmark::of),
             autosave,
-            settings: theme::file()
-                .filter(|_| benchmark.is_none())
-                .map(|file| theme::Settings::load(&file))
-                .unwrap_or_default(),
+            settings: kept(theme::file(), benchmark, theme::Settings::load),
             closing: None,
             window_rect: egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1280.0, 800.0)),
-            layout: layout::file()
-                .filter(|_| benchmark.is_none())
-                .map(|file| layout::Layout::load(&file))
-                .unwrap_or_default(),
+            layout: kept(layout::file(), benchmark, layout::Layout::load),
             last_aim: None,
             held_aim: None,
             clipboard: Vec::new(),
@@ -328,6 +319,31 @@ impl Curva {
             drawing: ViewportCache::default(),
         }
     }
+}
+
+/// What the user's `file` keeps, read by `load`, or the standard: a benchmark always runs with the
+/// standard, so its times compare.
+fn kept<T: Default>(
+    file: Option<std::path::PathBuf>,
+    benchmark: Option<BenchmarkScene>,
+    load: fn(&std::path::Path) -> T,
+) -> T {
+    file.filter(|_| benchmark.is_none())
+        .map(|file| load(&file))
+        .unwrap_or_default()
+}
+
+/// The model a crash left behind, if any, and what keeps copies of this one. Benchmarks neither
+/// autosave nor offer recovery.
+fn autosaving(
+    doc: &Document,
+    benchmark: Option<BenchmarkScene>,
+) -> (Option<std::path::PathBuf>, Option<recovery::Autosave>) {
+    let folder = recovery::folder().filter(|_| benchmark.is_none());
+    let left_behind = folder.as_deref().and_then(recovery::left_behind);
+    let now = std::time::Instant::now();
+    let autosave = folder.map(|folder| recovery::Autosave::new(&folder, doc, now));
+    (left_behind, autosave)
 }
 
 /// What runs the commands: with `dialogs`, commands that ask for a file show the system's
@@ -467,23 +483,28 @@ impl Curva {
         self.close_prompt(ui);
     }
 
-    fn frame_ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
-        self.take_ui_harnesses(ui);
-        self.apply_theme(ui.ctx());
-        self.serve_file_dialogs(frame);
-        self.follow_space();
-        self.text_editor(ui.ctx());
+    /// Keeps the open model in step with the settings and with the files it links to.
+    fn follow_document(&mut self, ctx: &egui::Context) {
         // Opening or starting a model makes a new document, so its undo limits are set here.
         let limits = self.settings.undo_limits();
         if self.doc.undo_limits() != limits {
             self.doc.set_undo_limits(limits);
         }
         // Linked blocks are read again when Curva gets focus back, in case their files changed.
-        let has_focus = ui.ctx().input(|input| input.focused);
+        let has_focus = ctx.input(|input| input.focused);
         if has_focus && !self.window_had_focus && !self.doc.definitions().is_empty() {
             self.reload_linked(false);
         }
         self.window_had_focus = has_focus;
+    }
+
+    fn frame_ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
+        self.take_ui_harnesses(ui);
+        self.apply_theme(ui.ctx());
+        self.serve_file_dialogs(frame);
+        self.follow_space();
+        self.text_editor(ui.ctx());
+        self.follow_document(ui.ctx());
         // Keys go to whichever field has focus; the command line takes them when no other does.
         self.keys_to_command_line(ui.ctx());
         // Before the panels, so its Enter is not also taken by the command line.
@@ -520,31 +541,7 @@ impl Curva {
         if self.processor.take_typed_used() {
             self.typed.clear();
         }
-        if let Some(benchmark) = &mut self.benchmark {
-            self.panes[PERSPECTIVE].camera.orbit(BENCHMARK_DRAG, 0.0);
-            // Snapping is measured with every snap on, the slowest case.
-            let every_snap = SnapSet {
-                near: true,
-                ..self.snaps
-            };
-            let started = std::time::Instant::now();
-            benchmark.settle_snapping(&self.outlines);
-            let _ = self.outlines.snap(
-                &self.panes[PERSPECTIVE].camera,
-                [400.0, 300.0],
-                [800.0, 600.0],
-                &every_snap,
-                Some([0.0; 3]),
-            );
-            benchmark.note_snap(started);
-            benchmark.select_step(&mut self.doc);
-            if benchmark.record(ui, frame) {
-                benchmark.report(frame);
-                self.window_closing = close_prompt::Closing::Confirmed;
-                ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
-                self.benchmark = None;
-            }
-        }
+        self.step_benchmark(ui, frame);
     }
 }
 
@@ -567,7 +564,7 @@ fn main() -> Result<(), String> {
 
 fn run() -> Result<(), String> {
     let arguments: Vec<String> = std::env::args().skip(1).collect();
-    let value = |flag: &str| flag_value(&arguments, flag);
+    let value = |flag: &str| arguments::flag_value(&arguments, flag);
     if arguments.iter().any(|argument| argument == "--mcp") {
         if arguments.iter().any(|argument| argument == "--connect") {
             return curva_mcp::bridge_to_window();
@@ -581,7 +578,7 @@ fn run() -> Result<(), String> {
         return agent::look_pictures(std::path::Path::new(folder));
     }
     if let Some(path) = value("--picture") {
-        return picture_from_arguments(&arguments, path);
+        return arguments::picture_from_arguments(&arguments, path);
     }
     // `--sheets-png <folder> --open <model>`: each sheet of a saved model as a PNG, no window.
     if let Some(folder) = value("--sheets-png") {
@@ -600,9 +597,9 @@ fn run() -> Result<(), String> {
     // format Curva opens reads (`.curva`, Rhino, DWG, DXF, SketchUp, STEP, ...).
     let file = arguments
         .iter()
-        .find(|argument| opens_at_start(argument))
+        .find(|argument| arguments::opens_at_start(argument))
         .map(std::path::PathBuf::from);
-    let benchmark = benchmark_from_arguments(&arguments);
+    let benchmark = arguments::benchmark_from_arguments(&arguments);
     // `--open <file>` with `--orbit-benchmark`: orbit a model from a file (`.3dm`, `.dwg`, `.dxf`
     // or `.curva`) instead of a generated scene.
     let pictures = value("--ui-pictures")
@@ -642,77 +639,6 @@ fn run() -> Result<(), String> {
         }),
     )
     .map_err(|error| error.to_string())
-}
-
-/// The word after `flag` on the command line, if both are there.
-/// Whether a command-line argument is a file that Curva opens on its own (its format has an
-/// opener), so that a double-click on it starts Curva with the model.
-fn opens_at_start(argument: &str) -> bool {
-    curva_formats::all()
-        .of(std::path::Path::new(argument))
-        .is_some_and(|format| format.open.is_some())
-}
-
-fn flag_value<'a>(arguments: &'a [String], flag: &str) -> Option<&'a String> {
-    arguments
-        .iter()
-        .position(|argument| argument == flag)
-        .and_then(|index| arguments.get(index + 1))
-}
-
-/// `--picture <path>`: runs `--run`'s command lines and saves a picture to `path`, in `--style`
-/// if given, of `--scene` if given, from `--view` if given.
-fn picture_from_arguments(arguments: &[String], path: &str) -> Result<(), String> {
-    let value = |flag: &str| flag_value(arguments, flag);
-    let script = value("--run").map_or("", String::as_str);
-    let style = match value("--style") {
-        Some(name) => Some(
-            curva_viewport::PictureStyle::named(name)
-                .ok_or_else(|| format!("unknown style: {name}"))?,
-        ),
-        None => None,
-    };
-    let scene = value("--scene").and_then(|name| BenchmarkScene::named(name));
-    // A standard view by name, any case: top, front, right or perspective.
-    let view = value("--view").and_then(|name| {
-        [
-            StandardView::Top,
-            StandardView::Front,
-            StandardView::Right,
-            StandardView::Perspective,
-        ]
-        .into_iter()
-        .find(|view| view.key().eq_ignore_ascii_case(name))
-    });
-    picture(path, script, style, scene, view)
-}
-
-/// `--orbit-benchmark`: the scene to orbit, if asked for.
-fn benchmark_from_arguments(arguments: &[String]) -> Option<BenchmarkScene> {
-    let value = |flag: &str| flag_value(arguments, flag);
-    arguments
-        .iter()
-        .any(|argument| argument == "--orbit-benchmark")
-        .then(|| {
-            let count = |flag: &str| value(flag).and_then(|n| n.parse().ok());
-            // A named scene (`--scene medium`, `large` or `far`), with `--curves` and `--solids`
-            // changing its counts if given.
-            let scene = value("--scene")
-                .and_then(|name| BenchmarkScene::named(name))
-                .unwrap_or_default();
-            BenchmarkScene {
-                curves: count("--curves").unwrap_or(scene.curves),
-                solids: count("--solids").unwrap_or(scene.solids),
-                splines: count("--splines").unwrap_or(scene.splines),
-                trees: count("--trees").unwrap_or(scene.trees),
-                meshes: count("--meshes").unwrap_or(scene.meshes),
-                select: arguments.iter().any(|argument| argument == "--select"),
-                wireframe: arguments.iter().any(|argument| argument == "--wireframe"),
-                occlusion: arguments.iter().any(|argument| argument == "--occlusion"),
-                shadows: arguments.iter().any(|argument| argument == "--shadows"),
-                ..scene
-            }
-        })
 }
 
 /// The window and its graphics: drawn with wgpu, not waiting for the display, with depth, and
