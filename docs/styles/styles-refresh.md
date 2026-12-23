@@ -47,3 +47,7 @@ An object stores its numbers and layers as plain values, with no mark of whether
 3. `check/styles-own-fields`, on top of the second: a value counts as typed only when someone typed it, so the known limit above goes away.
 
 The wall command's Style option chooses one of the model's wall styles and gives the walls its layers. Slabs, doors and windows take a style only through the Properties row for now.
+
+## Own values (check/styles-own-fields)
+
+A value is the object's own only when someone typed it: the Properties panel marks what it stores, and a style change leaves an own value alone whatever it equals. A value a style gave stays with the style, so a style change moves it. Giving a value back (`give_back`) makes it follow the style again. Objects from a file saved before this was kept count every value as their own, so opening them changes nothing; a style change then reaches only the values they take from a style again. The known limit above is resolved by this.

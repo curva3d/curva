@@ -253,6 +253,7 @@ impl Curva {
             let (name, default) = (parameter.name.clone(), parameter.default.clone());
             self.doc.edit_opo(id, |object| {
                 store(&mut object.values, &name, value, &default);
+                object.mark_own(&name);
             });
         }
     }

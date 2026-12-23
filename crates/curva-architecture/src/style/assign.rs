@@ -2,7 +2,7 @@
 //! A new style can be made from one object's own numbers (a door or window) or layers (a wall or
 //! slab), and the object takes it.
 
-use super::propagate::{layers_json, refresh_of, style_kind};
+use super::propagate::{governed_keys, layers_json, refresh_object, refresh_of, style_kind};
 use crate::convert::MM;
 use curva_document::opo::{OpoObject, StyleRef};
 use curva_document::{Document, ObjectLayer, ObjectSize, ObjectStyle};
@@ -64,11 +64,15 @@ pub fn give_style(doc: &mut Document, ids: &[u64], name: Option<&str>) -> usize 
         };
         let mut probe = object.clone();
         probe.style = Some(member.clone());
-        let refresh = refresh_of(&record, None, &probe);
+        probe.own_values = Some(Vec::new());
+        let refresh = refresh_of(&record, &probe);
         doc.edit_opo(id, |object| {
             object.style = Some(member);
             for (key, value) in refresh.values {
                 object.values.insert(key, value);
+            }
+            for &key in governed_keys(kind) {
+                object.unmark_own(key);
             }
         });
         changed += 1;
@@ -144,6 +148,22 @@ pub fn layers_of_style(doc: &Document, kind: &str, name: &str) -> Option<serde_j
         .iter()
         .find(|s| s.kind == kind && s.name == name)?;
     (!record.layers.is_empty()).then(|| layers_json(&record.layers))
+}
+
+/// Sets a value someone typed on object `id`. It is the object's own from now on, so a style
+/// change leaves it alone.
+pub fn type_value(doc: &mut Document, id: u64, key: &str, value: Value) {
+    doc.edit_opo(id, |object| {
+        object.values.insert(key.to_owned(), value);
+        object.mark_own(key);
+    });
+}
+
+/// Gives the value `key` of object `id` back to its style, so it follows the style again. Returns
+/// whether the object changed. The caller records the change.
+pub fn give_back(doc: &mut Document, id: u64, key: &str) -> bool {
+    doc.edit_opo(id, |object| object.unmark_own(key));
+    refresh_object(doc, id)
 }
 
 #[cfg(test)]

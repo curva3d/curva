@@ -95,6 +95,10 @@ pub struct OpoObject {
     /// own sizes are in [`OpoObject::values`] either way; a changed style updates them.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub style: Option<StyleRef>,
+    /// The names of the values someone typed. These are the object's own: a style change leaves
+    /// them alone. `None` on a file saved before this was kept, where every value counts as own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub own_values: Option<Vec<String>>,
 }
 
 /// The style an object takes its section from: a style's name, and the named size of that style
@@ -122,7 +126,35 @@ impl OpoObject {
             placement: PLACED_AS_IS,
             built_from: 0,
             style: None,
+            own_values: None,
         }
+    }
+    /// Whether the value `key` is the object's own (typed by someone), not one its style gives.
+    #[must_use]
+    pub fn is_own(&self, key: &str) -> bool {
+        self.own_values
+            .as_ref()
+            .is_none_or(|own| own.iter().any(|k| k == key))
+    }
+
+    /// Marks the value `key` as typed, so a style change leaves it alone.
+    pub fn mark_own(&mut self, key: &str) {
+        let own = self.own_list();
+        if !own.iter().any(|k| k == key) {
+            own.push(key.to_owned());
+        }
+    }
+
+    /// Gives the value `key` back to its style: it is no longer the object's own.
+    pub fn unmark_own(&mut self, key: &str) {
+        self.own_list().retain(|k| k != key);
+    }
+
+    /// The own list, made from the values the object holds when it has none yet.
+    fn own_list(&mut self) -> &mut Vec<String> {
+        let values = &self.values;
+        self.own_values
+            .get_or_insert_with(|| values.keys().cloned().collect())
     }
 
     /// The object with `points` drawn in `slot`, as a wall's [`PATH`].
