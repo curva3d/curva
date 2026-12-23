@@ -2086,3 +2086,4 @@ ui.opo.wall_gross_area = Gross area
 ui.opo.wall_net_area = Net area, less the openings
 ui.opo.wall_thickness = Thickness
 ui.opo.wall_volume = Volume, net area times thickness
+prompt.selectsamewalls.wall = Select a wall to find the walls with the same layers

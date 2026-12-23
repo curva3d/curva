@@ -156,6 +156,7 @@ pub(super) const ORDER: &[&str] = &[
     "Wirecut",
     "Distribute",
     "SelColor",
+    "SelectSameWalls",
     "SelLinetype",
     "SelObjectsWithHistory",
     "SelMesh",
