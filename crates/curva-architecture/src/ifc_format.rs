@@ -176,6 +176,33 @@ mod tests {
         assert!(text.contains("IFCDOOR("), "the door is there");
     }
 
+    /// The text of a house of one wall with one default door, in a model of `unit`, with the wall
+    /// `length` long and the door at `distance` along it, both in the model's unit.
+    fn door_text(unit: Unit, length: f64, distance: f64) -> String {
+        let mut doc = Document::default();
+        doc.set_unit(unit, false);
+        let wall = doc.add_opo(
+            OpoObject::new(WALL_TYPE).with_input(PATH, vec![[0.0, 0.0, 0.0], [length, 0.0, 0.0]]),
+        );
+        doc.add_opo(OpoObject::new(DOOR_TYPE).hosted(Host::new(wall, distance)));
+        let exported = ifc::export(&doc, "2026-12-23T00:00:00").expect("exports");
+        String::from_utf8(exported.bytes).expect("text")
+    }
+
+    #[test]
+    fn a_default_door_is_written_the_same_size_in_a_metre_and_a_millimetre_model() {
+        // The default door is 900 wide and 2100 high in millimetres whatever the model's unit.
+        for text in [
+            door_text(Unit::Metres, 5.0, 1.0),
+            door_text(Unit::Millimetres, 5000.0, 1000.0),
+        ] {
+            let door = text
+                .lines()
+                .find(|l| l.contains("=IFCDOOR("))
+                .unwrap_or_default();
+            assert!(door.contains(",2100.,900.,.DOOR.,"), "{door}");
+        }
+    }
     #[test]
     fn selecting_objects_is_refused_and_writes_nothing() {
         let doc = Document::default();
