@@ -11,11 +11,13 @@ use crate::{Ids, axis3, local_placement, product_definition, relate_contained};
 use curva_kernel::{Body, BodyMesh};
 
 /// Writes the faces of `body` as an IfcTriangulatedFaceSet, with coordinates multiplied by `to_mm`
-/// (millimetres per model unit). Returns the IfcShapeRepresentation of the body.
+/// (millimetres per model unit), and returns the id of the IfcShapeRepresentation that holds it.
+/// The body is written in its own coordinates: the element that uses the shape places it with its
+/// ObjectPlacement (see [`product_placement`]).
 ///
 /// # Errors
 /// When the body cannot be meshed.
-pub(crate) fn solid_representation(
+pub(crate) fn solid_shape(
     w: &mut Writer,
     contexts: Contexts,
     body: &Body,
@@ -30,6 +32,13 @@ pub(crate) fn solid_representation(
         "Tessellation",
         face_set,
     ))
+}
+
+/// The placement of an element at `origin` (millimetres) in the frame of `relative_to`, for its
+/// ObjectPlacement.
+pub(crate) fn product_placement(w: &mut Writer, relative_to: u32, origin: [f64; 3]) -> u32 {
+    let frame = axis3(w, origin, [1.0, 0.0, 0.0]);
+    local_placement(w, Some(relative_to), frame)
 }
 
 /// The triangles of a mesh as an IFCTRIANGULATEDFACESET, closed when every edge is shared by
@@ -132,9 +141,8 @@ pub fn solids_view(
     let (placement, storey_id) = written[0];
     let mut contained = Vec::with_capacity(parts.len());
     for (part_name, body) in parts {
-        let frame = axis3(&mut w, [0.0; 3], [1.0, 0.0, 0.0]);
-        let at = local_placement(&mut w, Some(placement), frame);
-        let rep = solid_representation(&mut w, contexts, body, to_mm)?;
+        let at = product_placement(&mut w, placement, [0.0; 3]);
+        let rep = solid_shape(&mut w, contexts, body, to_mm)?;
         let shape = product_definition(&mut w, &[rep]);
         let g = ids.next();
         let id = w.add(
