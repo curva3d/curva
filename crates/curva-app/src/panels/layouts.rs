@@ -32,6 +32,11 @@ pub(crate) struct LayoutsUi {
     asked_delete: Option<u64>,
     /// Whether a new sheet from a standard size leaves its title block out: the last choice made.
     no_title_block: bool,
+    /// The New layout window: open, and its last choices, the paper (an index into the papers)
+    /// and whether landscape.
+    new_sheet_open: bool,
+    new_paper: Option<usize>,
+    new_landscape: bool,
     /// The sheet on the clipboard, copied out of the model so it outlives the sheet.
     clip: Option<LayoutClip>,
 }
@@ -93,13 +98,12 @@ impl Curva {
 
     /// New layout, New folder, Copy, Print and Delete, then the search box.
     fn layouts_toolbar(&mut self, ui: &mut egui::Ui) -> Option<Asked> {
+        self.new_sheet_window(ui.ctx());
         let say = |key: &'static str| self.text.render(&Message::new(key));
         let picked = self.frames.layouts_ui.picked.clone();
         let (mut asked, mut new_layout) = (None, false);
         let mut from_template: Option<u64> = None;
-        let mut from_standard: Option<curva_document::templates::StandardTemplate> = None;
         let mut place_index = false;
-        let mut with_block = !self.frames.layouts_ui.no_title_block;
         ui.horizontal(|ui| {
             ui_kit::with_gap(ui, ui_kit::TIGHT_GAP, |ui| {
                 let mut tool = |icon: &str, hint: String| {
@@ -118,12 +122,9 @@ impl Curva {
                     Some(row) if delete => asked = Some(Asked::Delete(row)),
                     _ => {}
                 }
-                let (template, standard) = self.template_menu(ui, &mut with_block);
+                let template = self.template_menu(ui);
                 if template.is_some() {
                     from_template = template;
-                }
-                if standard.is_some() {
-                    from_standard = standard;
                 }
                 let clip_held = self.frames.layouts_ui.clip.is_some();
                 if clip_held && ui.button(say("ui.layouts.paste")).clicked() {
@@ -143,14 +144,10 @@ impl Curva {
                 .desired_width(f32::INFINITY),
         );
         if new_layout {
-            self.run_from_button("Layout");
+            self.frames.layouts_ui.new_sheet_open = true;
         }
         if let Some(template) = from_template {
             self.new_sheet_from_template(template);
-        }
-        self.frames.layouts_ui.no_title_block = !with_block;
-        if let Some(template) = from_standard {
-            self.new_sheet_from_standard(template, with_block);
         }
         if place_index {
             self.undoable(|doc| {
@@ -183,14 +180,7 @@ impl Curva {
 
     /// The New layout menu: the model's templates, the title block choice, and the standard sizes.
     /// Returns the template and the standard size picked, if any.
-    fn template_menu(
-        &self,
-        ui: &mut egui::Ui,
-        with_block: &mut bool,
-    ) -> (
-        Option<u64>,
-        Option<curva_document::templates::StandardTemplate>,
-    ) {
+    fn template_menu(&self, ui: &mut egui::Ui) -> Option<u64> {
         let say = |key: &'static str| self.text.render(&Message::new(key));
         let templates: Vec<(u64, String)> = self
             .doc
@@ -198,36 +188,81 @@ impl Curva {
             .iter()
             .map(|template| (template.id, template.name.clone()))
             .collect();
-        let (mut from_template, mut from_standard) = (None, None);
+        let mut picked = None;
         ui.menu_button(say("ui.layout.from_template"), |ui| {
             for (id, name) in &templates {
                 if ui.button(name.as_str()).clicked() {
-                    from_template = Some(*id);
-                    ui.close();
-                }
-            }
-            if !templates.is_empty() {
-                ui.separator();
-            }
-            ui_kit::pick(ui, with_block, true, say("ui.layout.title_default"));
-            ui_kit::pick(ui, with_block, false, say("ui.layout.title_none"));
-            ui.separator();
-            for template in curva_document::templates::standard_templates() {
-                let key = if template.landscape {
-                    "ui.layout.standard_landscape"
-                } else {
-                    "ui.layout.standard_portrait"
-                };
-                let label = self
-                    .text
-                    .render(&Message::with(key, vec![template.paper.to_owned()]));
-                if ui.button(label).clicked() {
-                    from_standard = Some(template);
+                    picked = Some(*id);
                     ui.close();
                 }
             }
         });
-        (from_template, from_standard)
+        picked
+    }
+
+    /// The New layout window: a paper, its orientation and the title block together. Enter or
+    /// Create makes the sheet; the choices stay for the next one.
+    fn new_sheet_window(&mut self, ctx: &egui::Context) {
+        if !self.frames.layouts_ui.new_sheet_open {
+            return;
+        }
+        const PAPERS: [&str; 5] = ["A0", "A1", "A2", "A3", "A4"];
+        let say = |key: &'static str| self.text.render(&Message::new(key));
+        let (title, portrait, landscape, block, create, cancel) = (
+            say("ui.layout.new"),
+            say("ui.layout.portrait"),
+            say("ui.layout.landscape"),
+            say("ui.layout.title_block"),
+            say("ui.layout.create"),
+            say("ui.layout.cancel"),
+        );
+        let mut with_block = !self.frames.layouts_ui.no_title_block;
+        let mut open = true;
+        let (mut make, mut close) = (false, false);
+        let ui_state = &mut self.frames.layouts_ui;
+        let paper = ui_state.new_paper.unwrap_or(3).min(PAPERS.len() - 1);
+        egui::Window::new(title)
+            .collapsible(false)
+            .resizable(false)
+            .open(&mut open)
+            .show(ctx, |ui| {
+                egui::ComboBox::from_id_salt("new sheet paper")
+                    .selected_text(PAPERS[paper])
+                    .show_ui(ui, |ui| {
+                        for (index, name) in PAPERS.iter().enumerate() {
+                            if ui.selectable_label(index == paper, *name).clicked() {
+                                ui_state.new_paper = Some(index);
+                            }
+                        }
+                    });
+                ui.horizontal(|ui| {
+                    ui.radio_value(&mut ui_state.new_landscape, false, portrait);
+                    ui.radio_value(&mut ui_state.new_landscape, true, landscape);
+                });
+                ui.checkbox(&mut with_block, block);
+                ui.horizontal(|ui| {
+                    make = ui.button(create).clicked();
+                    close = ui.button(cancel).clicked();
+                });
+                if ui.input(|input| input.key_pressed(egui::Key::Enter)) {
+                    make = true;
+                }
+            });
+        ui_state.no_title_block = !with_block;
+        if !open || close {
+            ui_state.new_sheet_open = false;
+        }
+        if make {
+            ui_state.new_sheet_open = false;
+            let landscape = ui_state.new_landscape;
+            let base = curva_document::templates::standard_templates()
+                .into_iter()
+                .find(|t| t.paper == PAPERS[paper] && !t.landscape);
+            if let Some(base) = base {
+                let template = curva_document::templates::StandardTemplate { landscape, ..base };
+                self.new_sheet_from_standard(template, with_block);
+            }
+        }
     }
 
     /// A new sheet of one of Curva's standard sizes, named after its paper ("A1", then "A1 2" and so
