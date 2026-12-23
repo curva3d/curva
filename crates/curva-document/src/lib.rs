@@ -26,6 +26,7 @@ pub mod history;
 mod network;
 mod record_surfaces;
 mod undo_budget;
+mod used_by;
 pub use grips::Grip;
 pub use undo_budget::UndoLimits;
 use undo_budget::weigh;
