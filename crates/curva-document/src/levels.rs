@@ -117,10 +117,16 @@ impl Levels {
         self.list.iter().find(|l| l.name.to_lowercase() == name)
     }
 
-    /// Whether the level is hidden. False for an unknown id.
+    /// Whether the level is hidden, or, for a sub-level, its parent is. False for an unknown id.
     #[must_use]
     pub fn is_hidden(&self, id: u64) -> bool {
-        self.get(id).is_some_and(|level| level.hidden)
+        self.get(id).is_some_and(|level| {
+            level.hidden
+                || level
+                    .parent
+                    .and_then(|parent| self.get(parent))
+                    .is_some_and(|parent| parent.hidden)
+        })
     }
 
     /// Hides or shows a level. False when there is no such level, or when it is the current one
@@ -795,6 +801,10 @@ mod tests {
         assert!(
             (lowest(&doc, obj) - 3500.0).abs() < 1e-9,
             "undo puts it back"
+        );
+    }
+
+    #[test]
     fn isolate_shows_one_level_and_hides_the_others_then_show_all_clears_them() {
         // Untested in the cloud until the run: written without a build on this PC.
         let mut doc = Document::default();
@@ -880,6 +890,9 @@ mod tests {
             !text.contains("building"),
             "a level with no building writes no building key"
         );
+    }
+
+    #[test]
     fn undo_brings_a_hidden_level_back() {
         // Untested in the cloud until the run: written without a build on this PC.
         let mut doc = Document::default();
@@ -891,5 +904,33 @@ mod tests {
         assert!(doc.state().levels.is_hidden(first));
         assert!(doc.undo());
         assert!(!doc.state().levels.is_hidden(first), "the level is back");
+    }
+
+    #[test]
+    fn a_sub_level_follows_its_hidden_parent_and_a_plain_object_on_it_is_not_shown() {
+        let (mut doc, _, first, _) = house();
+        let sub = doc
+            .add_sub_level(first, "Mezzanine", 1000.0)
+            .expect("a sub-level");
+        let id = plain_box(&mut doc, 3500.0);
+        assert!(doc.put_object_on_level(id, Some(sub)));
+        // The current level is the one with the walls; hide the parent, which is not current.
+        let ground = doc.state().levels.current.expect("a current level");
+        assert_ne!(ground, first, "the parent is not the current level");
+        assert!(doc.set_level_hidden(first, true));
+        assert!(
+            doc.state().levels.is_hidden(sub),
+            "the sub-level follows its parent"
+        );
+        let object = doc
+            .state()
+            .objects
+            .iter()
+            .find(|o| o.id == id)
+            .expect("the box");
+        assert!(
+            !doc.state().is_shown(object),
+            "a plain object on a hidden level is not shown"
+        );
     }
 }

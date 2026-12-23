@@ -233,12 +233,13 @@ impl State {
     /// hidden layer does: it is not drawn, picked, snapped to, selected or printed.
     #[must_use]
     pub fn on_hidden_level(&self, object: &Object) -> bool {
-        match &object.shape {
-            Shape::Opo(opo) => opo
-                .level
-                .is_some_and(|level| self.levels.is_hidden(level.id)),
-            _ => false,
+        // A wall or slab keeps its level in its OPO object, a plain object on the object itself.
+        let level = match &object.shape {
+            Shape::Opo(opo) => opo.level.map(|level| level.id),
+            _ => None,
         }
+        .or(object.level.map(|level| level.id));
+        level.is_some_and(|id| self.levels.is_hidden(id))
     }
 
     /// The one answer to "is this object shown": not hidden itself, not on a hidden or off layer,
