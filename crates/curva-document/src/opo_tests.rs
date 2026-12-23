@@ -151,6 +151,34 @@ fn a_door_moved_with_its_wall_keeps_its_place_in_it() {
 }
 
 #[test]
+fn a_wall_end_moved_keeps_its_door_at_the_same_distance_from_the_other_end() {
+    let (mut doc, wall, door) = wall_with_door();
+    let before = doc.state().clone();
+    doc.points_on(&[wall]);
+    doc.select_grips(&[(wall, 1)]);
+    let made = doc
+        .picked_parts_reshaped(|p| [p[0] + 1000.0, p[1], p[2]])
+        .expect("the end moves");
+    for (id, shape) in made {
+        doc.replace_shape(id, shape);
+    }
+    doc.refresh_history();
+    doc.record_change(before);
+    // The wall's far end moved to 6000 mm, and the door stayed 2000 mm from its start.
+    let path = doc
+        .opo_object(wall)
+        .unwrap()
+        .inputs
+        .get(PATH)
+        .unwrap()
+        .clone();
+    assert_eq!(path[1], [6000.0, 0.0, 0.0]);
+    assert_eq!(doc.opo_object(door).unwrap().host.unwrap().distance, 2000.0);
+    assert_eq!(door_at(&doc, door), [2000.0, 0.0, 0.0]);
+    assert_eq!(openings(&doc, wall), vec![[2000.0, 0.0, 0.0]]);
+}
+
+#[test]
 fn a_door_round_the_corner_of_a_wall_faces_along_its_leg() {
     let mut doc = with_types(Some(build));
     let path = vec![[0.0; 3], [5000.0, 0.0, 0.0], [5000.0, 4000.0, 0.0]];
