@@ -5,6 +5,7 @@ pub(crate) mod arc_length;
 pub(crate) mod dimension;
 pub(crate) mod dot;
 pub(crate) mod guide;
+pub(crate) mod guide_grid;
 pub(crate) mod hatch;
 pub(crate) mod hatch_base;
 pub(crate) mod hatch_patterns;
