@@ -222,7 +222,7 @@ struct Curva {
     /// The last aim, with its snap, held while the view is turned or slid.
     held_aim: Option<(Point, Option<SnapHit>)>,
     /// Objects copied with Ctrl+C or Ctrl+X, with their layers, for Ctrl+V.
-    clipboard: Vec<(Shape, Option<u64>)>,
+    clipboard: Vec<(Shape, Option<u64>, Option<curva_document::Recipe>)>,
     /// The command bar's own lines: an update on offer, the welcome.
     notices: Vec<Notice>,
     /// A newer release on offer.

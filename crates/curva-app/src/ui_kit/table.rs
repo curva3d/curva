@@ -97,9 +97,32 @@ pub(crate) fn list_row(
         .layout(egui::Layout::left_to_right(egui::Align::Center));
     ui.scope_builder(inside, |ui| {
         ui.set_clip_rect(rect.intersect(ui.clip_rect()));
+        // As high as the row, however low its words are, so the next one starts below it.
+        ui.set_min_height(rect.height());
         add(ui);
     });
     response
+}
+
+/// The rest of a list's row: what stands at its end, from the right, then its name in the room
+/// that leaves.
+pub(crate) fn row_marks(
+    ui: &mut egui::Ui,
+    marks: impl FnOnce(&mut egui::Ui),
+    name: impl FnOnce(&mut egui::Ui),
+) {
+    let whole = ui.available_rect_before_wrap();
+    let at_end = egui::Layout::right_to_left(egui::Align::Center);
+    let mut end = ui.new_child(egui::UiBuilder::new().max_rect(whole).layout(at_end));
+    tight(&mut end);
+    end.add_space(ITEM_GAP);
+    marks(&mut end);
+    let left = (end.min_rect().left() - TIGHT_GAP).max(whole.left());
+    let rest = whole.with_max_x(left);
+    let from_left = egui::Layout::left_to_right(egui::Align::Center);
+    let mut start = ui.new_child(egui::UiBuilder::new().max_rect(rest).layout(from_left));
+    tight(&mut start);
+    name(&mut start);
 }
 
 /// Words in a [`list_row`], cut short where they do not fit.

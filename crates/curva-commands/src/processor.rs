@@ -817,6 +817,25 @@ mod tests {
     }
 
     #[test]
+    fn export_to_a_dwg_asks_its_version_and_remembers_the_answer() {
+        let folder = std::env::temp_dir().join(format!("curva-dwgversion-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let file = folder.join("drawing.dwg");
+        let mut doc = curva_formats::new_document();
+        doc.add_body(curva_kernel::Body::cuboid([0.0; 3], [10.0; 3]).unwrap());
+        let mut processor = Processor::default();
+        processor.submit(&mut doc, "Export");
+        processor.submit(&mut doc, &file.display().to_string());
+        let asked = processor.current_request().map(|r| r.options.clone());
+        assert_eq!(asked.map(|o| o.contains(&"2013")), Some(true));
+        processor.submit(&mut doc, "2013");
+        assert!(processor.current_request().is_none());
+        assert!(file.exists());
+        assert_eq!(doc.remembered("dwg.version"), Some(4.0));
+        std::fs::remove_dir_all(&folder).unwrap();
+    }
+
+    #[test]
     fn export_to_a_mesh_file_asks_the_panel_in_the_interface_and_writes_at_once_elsewhere() {
         let folder = std::env::temp_dir().join(format!("curva-meshpanel-{}", std::process::id()));
         std::fs::create_dir_all(&folder).unwrap();
