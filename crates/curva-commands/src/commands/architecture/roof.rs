@@ -87,7 +87,7 @@ pub struct Roof;
 impl Recipe for Roof {
     const NAME: &'static str = "roof";
     const OPTIONS: &'static [OptionDef] = &[
-        OptionDef::name(TYPE, "Gable"),
+        OptionDef::name(TYPE, "Hip"),
         OptionDef::number(SLOPE, roofs::DEFAULT_SLOPE),
         OptionDef::name(STYLE, roofs::DEFAULT_STYLE),
         OptionDef::distance(HEIGHT, 0.0, false),
