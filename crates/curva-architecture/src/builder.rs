@@ -362,7 +362,7 @@ fn door_copy(
             hatches,
             curves,
             parts,
-            texts: Vec::new(),
+            ..PlanData::default()
         }),
     })
 }
