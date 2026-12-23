@@ -8,6 +8,7 @@
 //! objects that changed are placed again.
 
 use crate::*;
+use curva_commands::DisplayMode;
 use curva_document::State;
 use curva_document::style::ViewStyle;
 use curva_viewport::page_hatch::MODEL_VIEW_DENOMINATOR;
@@ -296,14 +297,21 @@ fn spawn(
 /// A viewport's page as drawn: its lines, then its faces.
 type PageDrawing = (Arc<Vec<Vertex>>, Arc<Vec<MeshVertex>>);
 
+/// Whether a viewport draws its plan from the page: a top view in Technical, the drawing display. A top view
+/// in wireframe, shaded or any other display stays the 3D model, where curves are drawn; a floor plan is a
+/// top view put into Technical.
+fn draws_plan(view: StandardView, display: DisplayMode) -> bool {
+    view == StandardView::Top && display == DisplayMode::Technical
+}
+
 impl Curva {
-    /// The lines and faces viewport `pane` draws from its plan's page, or `None` when the setting is
-    /// off, the pane is not a top view, or it shows a sheet.
+    /// The lines and faces viewport `pane` draws from its plan's page, or `None` when the setting is off, the
+    /// pane is not a plan (see [`draws_plan`]), or it shows a sheet.
     pub(crate) fn plan_page_drawing(&self, pane: usize) -> Option<PageDrawing> {
         let mut pages = self.plan_pages.borrow_mut();
         if !self.settings.plan_pages
             || self.shows_sheet(pane)
-            || self.panes[pane].view != StandardView::Top
+            || !draws_plan(self.panes[pane].view, self.panes[pane].display)
         {
             pages.forget(pane);
             return None;
@@ -327,6 +335,14 @@ mod tests {
     use super::*;
     use curva_document::Document;
     use curva_kernel::Curve;
+
+    #[test]
+    fn an_ordinary_top_pane_stays_3d_and_a_technical_one_is_a_plan() {
+        assert!(!draws_plan(StandardView::Top, DisplayMode::Wireframe));
+        assert!(!draws_plan(StandardView::Top, DisplayMode::Shaded));
+        assert!(draws_plan(StandardView::Top, DisplayMode::Technical));
+        assert!(!draws_plan(StandardView::Front, DisplayMode::Technical));
+    }
 
     fn sample() -> Document {
         let mut doc = Document::default();
