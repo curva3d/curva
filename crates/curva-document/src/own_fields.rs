@@ -186,13 +186,70 @@ impl Document {
         stored.next += 1;
         let id = def.id;
         stored.fields.push(def);
-        self.store_fields(&stored);
+        let before = self.state.clone();
+        self.write_fields(&stored);
+        self.record_change(before);
         Ok(id)
     }
 
-    fn store_fields(&mut self, stored: &Stored) {
+    /// Writes the definitions as they are, without recording an undo step.
+    fn write_fields(&mut self, stored: &Stored) {
         let text = serde_json::to_string(stored).unwrap_or_default();
         self.set_document_text(FIELDS_KEY, &text);
+    }
+
+    /// Renames field `old` to `new`, as one undo step. Its values stay where they are, since they
+    /// are kept under its id.
+    ///
+    /// # Errors
+    /// Returns why the rename is refused: no such field, or the new name is not a free one.
+    pub fn rename_own_field(&mut self, old: &str, new: &str) -> Result<(), String> {
+        let mut stored = self.stored_fields();
+        let at = stored
+            .fields
+            .iter()
+            .position(|f| f.name == old)
+            .ok_or_else(|| format!("there is no field called {old}"))?;
+        let mut others = stored.fields.clone();
+        others.remove(at);
+        let mut def = stored.fields[at].clone();
+        def.name = new.trim().to_owned();
+        validate(&others, &def)?;
+        stored.fields[at] = def;
+        let before = self.state.clone();
+        self.write_fields(&stored);
+        self.record_change(before);
+        Ok(())
+    }
+
+    /// Deletes field `name` and its values on every object and style, as one undo step.
+    ///
+    /// # Errors
+    /// Returns why nothing is deleted: there is no field called `name`.
+    pub fn remove_own_field(&mut self, name: &str) -> Result<(), String> {
+        let mut stored = self.stored_fields();
+        let at = stored
+            .fields
+            .iter()
+            .position(|f| f.name == name)
+            .ok_or_else(|| format!("there is no field called {name}"))?;
+        let k = key(stored.fields.remove(at).id);
+        let before = self.state.clone();
+        for index in 0..self.state.objects.len() {
+            let holds = matches!(&self.state.objects[index].shape, Shape::Opo(o) if o.values.contains_key(&k));
+            if holds
+                && let Shape::Opo(opo) =
+                    &mut std::sync::Arc::make_mut(&mut self.state.objects[index]).shape
+            {
+                opo.values.remove(&k);
+            }
+        }
+        for style in &mut self.state.object_styles {
+            style.values.remove(&k);
+        }
+        self.write_fields(&stored);
+        self.record_change(before);
+        Ok(())
     }
 
     /// Sets (or with `None`, clears) the value of field `name` on each of `ids`, as one undo step.
@@ -264,6 +321,33 @@ impl Document {
         put(&mut self.state.object_styles[at].values, &def, value);
         self.record_change(before);
         Ok(())
+    }
+
+    /// The text a `%<name>%` in a note shows for an object's own field `name`: the object's value,
+    /// else its style's, else the field's default. `None` when there is no such field, or the
+    /// object is not an OPO object, or nothing is set. The style is found by its name.
+    #[must_use]
+    pub fn own_field_text(&self, object: u64, name: &str) -> Option<String> {
+        let def = self.own_fields().into_iter().find(|f| f.name == name)?;
+        let k = key(def.id);
+        let opo = self
+            .state()
+            .objects
+            .iter()
+            .find(|o| o.id == object)
+            .and_then(|o| match &o.shape {
+                Shape::Opo(x) => Some(x),
+                _ => None,
+            })?;
+        let style = opo
+            .style
+            .as_ref()
+            .and_then(|r| self.state().object_styles.iter().find(|s| s.name == r.name));
+        shown(
+            &def,
+            opo.values.get(&k),
+            style.and_then(|s| s.values.get(&k)),
+        )
     }
 
     fn field_named(&self, name: &str) -> Result<FieldDef, String> {
@@ -474,5 +558,79 @@ mod tests {
             doc.set_style_field("column", "Square", "Finish", Some("Ash"))
                 .is_err()
         );
+    }
+}
+
+#[cfg(test)]
+mod change_tests {
+    use super::*;
+    use crate::opo::OpoObject;
+
+    fn text_field(name: &str) -> FieldDef {
+        FieldDef {
+            id: 0,
+            name: name.into(),
+            category: String::new(),
+            kind: Kind::Text,
+            objects: Vec::new(),
+            default: None,
+        }
+    }
+
+    #[test]
+    fn renaming_a_field_keeps_its_value_and_is_one_undo_step() {
+        let mut doc = Document::default();
+        let id = doc.add_opo(OpoObject::new("IfcColumn"));
+        doc.add_own_field(text_field("Finish")).unwrap();
+        doc.set_object_fields(&[id], "Finish", Some("Oak")).unwrap();
+        doc.rename_own_field("Finish", "Surface").unwrap();
+        assert_eq!(doc.own_field_text(id, "Surface").as_deref(), Some("Oak"));
+        assert_eq!(doc.own_field_text(id, "Finish"), None);
+        assert!(doc.undo());
+        assert_eq!(doc.own_field_text(id, "Finish").as_deref(), Some("Oak"));
+    }
+
+    #[test]
+    fn a_rename_to_a_taken_name_is_refused() {
+        let mut doc = Document::default();
+        doc.add_own_field(text_field("Finish")).unwrap();
+        doc.add_own_field(text_field("Surface")).unwrap();
+        assert!(doc.rename_own_field("Finish", "surface").is_err());
+        assert_eq!(doc.own_fields().len(), 2);
+    }
+
+    #[test]
+    fn deleting_a_field_removes_its_values_and_undo_brings_them_back() {
+        let mut doc = Document::default();
+        let id = doc.add_opo(OpoObject::new("IfcColumn"));
+        doc.add_own_field(text_field("Finish")).unwrap();
+        doc.set_object_fields(&[id], "Finish", Some("Oak")).unwrap();
+        doc.remove_own_field("Finish").unwrap();
+        assert!(doc.own_fields().is_empty());
+        assert_eq!(doc.own_field_text(id, "Finish"), None);
+        assert!(doc.undo());
+        assert_eq!(doc.own_fields().len(), 1);
+        assert_eq!(doc.own_field_text(id, "Finish").as_deref(), Some("Oak"));
+    }
+
+    #[test]
+    fn defining_a_field_is_an_undo_step() {
+        let mut doc = Document::default();
+        doc.add_own_field(text_field("Finish")).unwrap();
+        assert!(doc.undo());
+        assert!(doc.own_fields().is_empty());
+    }
+
+    #[test]
+    fn a_note_text_finds_an_object_value_then_the_default() {
+        let mut doc = Document::default();
+        let id = doc.add_opo(OpoObject::new("IfcColumn"));
+        let mut with_default = text_field("Finish");
+        with_default.default = Some("Paint".into());
+        doc.add_own_field(with_default).unwrap();
+        assert_eq!(doc.own_field_text(id, "Finish").as_deref(), Some("Paint"));
+        doc.set_object_fields(&[id], "Finish", Some("Oak")).unwrap();
+        assert_eq!(doc.own_field_text(id, "Finish").as_deref(), Some("Oak"));
+        assert_eq!(doc.own_field_text(id, "Missing"), None);
     }
 }
