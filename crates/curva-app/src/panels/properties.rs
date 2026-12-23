@@ -301,6 +301,17 @@ impl Curva {
 
     /// A selected text's words, height and alignment, changed in place (spec `annotation.md`
     /// §2); each change is one undo step.
+    /// A text's Properties: its schedule settings when it is a table, then its text.
+    fn text_object_properties(
+        &mut self,
+        ui: &mut egui::Ui,
+        id: u64,
+        text: &curva_document::annotation::Text,
+    ) {
+        self.table_properties(ui, id);
+        self.text_properties(ui, id, text);
+    }
+
     fn text_properties(
         &mut self,
         ui: &mut egui::Ui,
@@ -421,8 +432,7 @@ impl Curva {
         match &object.shape {
             Shape::Annotation(curva_document::annotation::Annotation::Text(text)) => {
                 let (id, text) = (object.id, text.clone());
-                self.table_properties(ui, id);
-                self.text_properties(ui, id, &text);
+                self.text_object_properties(ui, id, &text);
             }
             Shape::Annotation(dimension) => {
                 let (id, dimension) = (object.id, dimension.clone());
