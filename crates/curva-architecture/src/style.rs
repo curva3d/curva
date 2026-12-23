@@ -36,10 +36,12 @@ use crate::wall_types::{WallLayer, total_thickness};
 use std::collections::BTreeMap;
 use std::fmt;
 
+mod assign;
 #[cfg(test)]
 mod fit_tests;
 mod propagate;
 mod records;
+pub use assign::{give_style, new_style_from_object, shared_kind, style_names};
 pub use propagate::{change_style, refresh_members};
 #[cfg(test)]
 mod values_tests;

@@ -11,7 +11,7 @@ use curva_document::{Document, ObjectLayer, ObjectSize, ObjectStyle};
 use serde_json::{Value, json};
 
 /// The style kind an object of this OPO type takes, or `None` for an object that takes none.
-fn style_kind(opo_type: &str) -> Option<&'static str> {
+pub(super) fn style_kind(opo_type: &str) -> Option<&'static str> {
     match opo_type {
         DOOR_TYPE => Some("door"),
         WINDOW_TYPE => Some("window"),
@@ -73,7 +73,11 @@ fn push_if_follows(
 
 /// What the member `object` must change to follow `record`, its style, with `previous` the style
 /// as it was before the change, when there was one.
-fn refresh_of(record: &ObjectStyle, previous: Option<&ObjectStyle>, object: &OpoObject) -> Refresh {
+pub(super) fn refresh_of(
+    record: &ObjectStyle,
+    previous: Option<&ObjectStyle>,
+    object: &OpoObject,
+) -> Refresh {
     let mut refresh = Refresh::default();
     let Some(member) = object.style.as_ref() else {
         return refresh;
