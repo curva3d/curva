@@ -158,7 +158,7 @@ The roof follows the surfaces. Its type is Composite, and it cannot become a she
 
 | VisualARQ | Status | Curva | Curva Lite |
 |---|---| --- |---|
-| Section attributes of one object: fill and outline where it is cut | **missing** | — | Not in description |
+| Section attributes of one object: fill and outline where it is cut | **missing** | **missing**: fill only for clipping planes (properties.rs:92); section_of is file round-trip only | Not in description |
 | Parameters: your own fields | **missing** | missing | Not in description |
 | IFC export, as IfcRoof | **missing** | main | Curva Lite has no IFC export. `docs/behaviour/33` |
 
@@ -166,41 +166,41 @@ The roof follows the surfaces. Its type is Composite, and it cannot become a she
 
 | VisualARQ | Status | Curva | Curva Lite |
 |---|---| --- |---|
-| A window with all roof styles: new, duplicate, rename, delete when nothing uses it | **missing** | — | Our shared window can be used |
-| A change to a style changes every roof that has it | **missing** | — |  |
-| Slab style: the roof takes its layers and thicknesses from a slab style | **waits on OPO** | — | Needs layers square to the slope |
-| A button that opens the slab style to change it | **missing** | — | Not in description |
-| Number of layers and their thickness, shown | **missing** | — | Not in description |
+| A window with all roof styles: new, duplicate, rename, delete when nothing uses it | **missing** | **missing**: no RoofStyles command (architecture/mod.rs) | Our shared window can be used |
+| A change to a style changes every roof that has it | **missing** | **missing**: no roof style (roofs.rs:76 takes type and slope only) |  |
+| Slab style: the roof takes its layers and thicknesses from a slab style | **waits on OPO** | **missing**: no link from roofs to slab styles | Needs layers square to the slope |
+| A button that opens the slab style to change it | **missing** | **missing**: no roof style, so no button (opo_properties.rs:155-157) | Not in description |
+| Number of layers and their thickness, shown | **missing** | **missing**: no layer row among roof rows (opo_properties.rs:155-157) | Not in description |
 | Edge cut: flat, plumb or square | **waits on OPO** | partly: slope by edge; plumb and square missing |  |
-| Attributes by style and by layer: layer, visibility, material, colour, lines, section style | **missing** | — | Not in description |
-| Style made from a Grasshopper definition, with its wizard | **missing** | — | Not in description |
-| Parameters tab: your own fields, with values by style | **missing** | — | Not in description |
-| A picture of the style | **missing** | — | Not in description |
-| Ready styles in a new file | **unsure** | — | To try in VisualARQ. The description names none |
+| Attributes by style and by layer: layer, visibility, material, colour, lines, section style | **missing** | **missing**: no roof style or per-layer roof attributes | Not in description |
+| Style made from a Grasshopper definition, with its wizard | **missing** | **missing**: no roof style or Grasshopper path for roofs | Not in description |
+| Parameters tab: your own fields, with values by style | **missing** | **missing**: no roof style and no roof parameters row | Not in description |
+| A picture of the style | **missing** | **missing**: no roof style type in roofs.rs | Not in description |
+| Ready styles in a new file | **unsure** | **unsure**: no roof style set found; DEFAULT_TYPE "Default" (roofs.rs:36) only | To try in VisualARQ. The description names none |
 
 ## Control points and arrows
 
 | VisualARQ | Status | Curva | Curva Lite |
 |---|---| --- |---|
-| A point at each corner of the boundary. The slopes and the thickness stay | **waits on OPO** | — |  |
-| Points for the place of the ridge, gable. The help also names shed roofs | **waits on OPO** | — |  |
-| Points for the direction of the ridge, gable. The help also names shed roofs | **waits on OPO** | — | What they do for a shed roof: to try in VisualARQ |
+| A point at each corner of the boundary. The slopes and the thickness stay | **waits on OPO** | **missing**: no roof control points; gumball.rs:440-442 skips OPO handles |  |
+| Points for the place of the ridge, gable. The help also names shed roofs | **waits on OPO** | **missing**: ridge_of takes text choices only (roof.rs:316) |  |
+| Points for the direction of the ridge, gable. The help also names shed roofs | **waits on OPO** | **missing**: ridge_of text only; no direction control point | What they do for a shed roof: to try in VisualARQ |
 | Points on the outline of a hole | **waits on OPO** | main | Not in description |
 | Arrow for the height, in views from aside | **waits on OPO** | missing |  |
-| A roof from a surface has no boundary points | **missing** | — | Waits for roofs from surfaces |
+| A roof from a surface has no boundary points | **missing** | **missing**: roof from surfaces not in Curva; steps pick closed polylines (roof.rs:134) | Waits for roofs from surfaces |
 
 ## Edits and other commands
 
 | VisualARQ | Status | Curva | Curva Lite |
 |---|---| --- |---|
-| Open the properties: button or menu, then pick the object | **missing** | — | There are no roofs yet. `ObjectProperties` does it for what Curva Lite has |
-| Open the properties: double-click the object | **missing** | — | There are no roofs yet. For other objects it works |
-| Open the properties: long right-click, Roof > Properties | **missing** | — | Our code adds nothing to the right-click menu. Description 25 has it |
-| Open its style: button or menu, then pick the object | **missing** | — | There are no roofs yet. `StyleProperties` does it for other objects |
-| Open its style: Alt, Shift or Ctrl with a double-click | **missing** | — | Not in description |
-| Open its style: long right-click, Roof > Style Properties | **missing** | — | Not in description |
-| Short cuts in the right-click menu and the `More...` button: delete, duplicate, isolate, hide, lock, control points on, flip, select, update, style, properties | **missing** | — | Not in description |
-| Select all of this kind, button and menu. Skips hidden and locked ones and those in blocks | **missing** | — | `docs/behaviour/24` describes `SelRoofs` |
+| Open the properties: button or menu, then pick the object | **missing** | **missing**: no ObjectProperties command | There are no roofs yet. `ObjectProperties` does it for what Curva Lite has |
+| Open the properties: double-click the object | **missing** | **done**: opo_select.rs opo_double_click selects any OPO; roof rows in opo_properties.rs | There are no roofs yet. For other objects it works |
+| Open the properties: long right-click, Roof > Properties | **missing** | **interface**: right-click is Enter in a viewport (main.rs:166); design question | Our code adds nothing to the right-click menu. Description 25 has it |
+| Open its style: button or menu, then pick the object | **missing** | **missing**: no StyleProperties command, no roof style | There are no roofs yet. `StyleProperties` does it for other objects |
+| Open its style: Alt, Shift or Ctrl with a double-click | **missing** | **missing**: double-click only selects; no modifier handling | Not in description |
+| Open its style: long right-click, Roof > Style Properties | **missing** | **interface**: same right-click question (main.rs:166) | Not in description |
+| Short cuts in the right-click menu and the `More...` button: delete, duplicate, isolate, hide, lock, control points on, flip, select, update, style, properties | **missing** | **interface**: right-click is Enter (main.rs:166); design question | Not in description |
+| Select all of this kind, button and menu. Skips hidden and locked ones and those in blocks | **missing** | **missing**: sel_kinds.rs has no roof kind | `docs/behaviour/24` describes `SelRoofs` |
 
 ### Add a boundary
 
@@ -210,7 +210,7 @@ to lie at the height of the roof. The outline of the roof grows by it.
 | VisualARQ | Status | Curva | Curva Lite |
 |---|---| --- |---|
 | Add a boundary | **waits on OPO** | main | `RoofAdd` in the description |
-| Button and menu for it | **missing** | — |  |
+| Button and menu for it | **missing** | **unsure**: commands registered (architecture/mod.rs:45-51), ribbon and menu wiring not traced |  |
 
 ### Subtract a boundary
 
@@ -221,8 +221,8 @@ rule for its height. It can cut the edge, or make a hole such as for a chimney.
 |---|---| --- |---|
 | Subtract a boundary | **waits on OPO** | main | `RoofSubtract` in the description |
 | Holes in a roof | **waits on OPO** | main | Issue 136 asks for holes in plan |
-| Button and menu for it | **missing** | — |  |
-| Several curves at once, for both commands | **unsure** | — | The help speaks of one: to try in VisualARQ |
+| Button and menu for it | **missing** | **unsure**: commands registered (architecture/mod.rs:45-51), ribbon and menu wiring not traced |  |
+| Several curves at once, for both commands | **unsure** | **differs**: RoofAdd and RoofSubtract pick several solids, not curves (roof_boolean.rs:61) | The help speaks of one: to try in VisualARQ |
 
 ### Change the slope angle
 
@@ -232,7 +232,7 @@ it.
 | VisualARQ | Status | Curva | Curva Lite |
 |---|---| --- |---|
 | One angle for all slopes | **waits on OPO** | main | `RoofChangeSlopeAngle` in the description |
-| Button and menu for it | **missing** | — |  |
+| Button and menu for it | **missing** | **unsure**: commands registered (architecture/mod.rs:45-51), ribbon and menu wiring not traced |  |
 
 ### Explode to roof slabs
 
@@ -242,7 +242,7 @@ The original stays in the same place.
 | VisualARQ | Status | Curva | Curva Lite |
 |---|---| --- |---|
 | A slab for each slope, each with its own settings | **waits on OPO** | main | `RoofExplode`. It also needs a single sloping slab: library issue 145 |
-| Button and menu for it | **missing** | — |  |
+| Button and menu for it | **missing** | **unsure**: commands registered (architecture/mod.rs:45-51), ribbon and menu wiring not traced |  |
 
 ### Others
 
