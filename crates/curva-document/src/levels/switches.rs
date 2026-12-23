@@ -49,7 +49,7 @@ impl Document {
         self.state.levels.moves_with_level(id)
     }
 
-    /// Turns a level's switch, which decides whether its objects move with its elevation, as a change the caller records as one undo step. False when there is no such level.
+    /// Turns a level's switch, which decides whether its objects move with its elevation. The caller records the undo step. False when there is no such level.
     pub fn set_level_linked(&mut self, id: u64, linked: bool) -> bool {
         if self.state.levels.get(id).is_none() {
             return false;
