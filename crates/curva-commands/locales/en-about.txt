@@ -468,3 +468,6 @@ about.ui.piece.print = Put sheets on paper or in a PDF
 about.ui.piece.notes = Notes kept with the file
 about.ui.piece.styles = Change how a view style looks
 about.ui.piece.levels = The floors of the building and their heights
+about.WallJoin = Join two walls at a corner, mitred or butted
+about.WallSplit = Split a wall in two at a point
+about.SelectSameWalls = Select the walls of the same style as the picked one
