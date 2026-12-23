@@ -113,6 +113,17 @@ fn is_zero_f64(v: &f64) -> bool {
 }
 
 impl OpoObject {
+    /// Moves every point of its path by `by`, so the member keeps its shape, length and direction.
+    pub fn move_path(&mut self, by: [f64; 3]) {
+        if let Some(path) = self.inputs.get_mut(PATH) {
+            for point in path.iter_mut() {
+                for (p, d) in point.iter_mut().zip(by) {
+                    *p += d;
+                }
+            }
+        }
+    }
+
     /// An object of a type, with no values of its own, not built yet.
     #[must_use]
     pub fn new(opo_type: impl Into<String>) -> Self {
@@ -865,3 +876,18 @@ mod base64_bytes {
 #[cfg(test)]
 #[path = "opo_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+mod path_move_tests {
+    use super::*;
+
+    #[test]
+    fn moving_a_path_keeps_its_shape_and_height_difference() {
+        let mut column =
+            OpoObject::new("IfcColumn").with_input(PATH, vec![[0.0, 0.0, 0.0], [0.0, 0.0, 3000.0]]);
+        column.move_path([1000.0, 2000.0, 500.0]);
+        let path = &column.inputs[PATH];
+        assert_eq!(path[0], [1000.0, 2000.0, 500.0]);
+        assert_eq!(path[1], [1000.0, 2000.0, 3500.0]);
+    }
+}
