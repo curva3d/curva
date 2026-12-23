@@ -2,12 +2,24 @@
 //! `docs/specs/opo-walls-and-doors.md` §4): OPO's own parameters, in its order and grouped as OPO
 //! groups them (Construction, Height, Data for a wall; Size, Frame, Leaf and so on for a door).
 
-use crate::doors::{DOOR_TYPE, door_type};
+use crate::doors::{DOOR_TYPE, door_type, door_type_current};
 use crate::slabs::{SLAB_TYPE, slab_type};
 use crate::walls::{WALL_TYPE, wall_type};
-use crate::windows::{WINDOW_TYPE, window_type};
+use crate::windows::{WINDOW_TYPE, window_type, window_type_current};
 
 pub use opo_engine::Parameter;
+
+/// The parameters of a built-in type's newest version, in OPO's order: what a new object is given.
+/// Any other type has the same parameters as [`parameters`].
+#[must_use]
+pub fn current_parameters(opo_type: &str) -> Vec<Parameter> {
+    let loaded = match opo_type {
+        DOOR_TYPE => door_type_current(),
+        WINDOW_TYPE => window_type_current(),
+        _ => return parameters(opo_type),
+    };
+    loaded.map_or_else(|_| Vec::new(), |(_, object)| object.parameters())
+}
 
 /// The parameters of a built-in type, in OPO's order. Empty for any other type.
 #[must_use]
@@ -17,7 +29,7 @@ pub fn parameters(opo_type: &str) -> Vec<Parameter> {
         SLAB_TYPE => slab_type(),
         DOOR_TYPE => door_type(),
         WINDOW_TYPE => window_type(),
-        _ => return Vec::new(),
+        _ => return crate::kinds::kind_parameters(opo_type),
     };
     loaded.map_or_else(|_| Vec::new(), |(_, object)| object.parameters())
 }

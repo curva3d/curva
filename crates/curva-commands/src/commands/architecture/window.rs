@@ -10,10 +10,16 @@ use crate::Message;
 use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef, Value};
 use curva_architecture::builder::{door_preview, wall_near};
 use curva_architecture::doors::DoorSize;
+use curva_architecture::kinds;
+use curva_architecture::library_inputs;
+use curva_architecture::library_versions;
 use curva_architecture::windows::{Kind, Opens, WINDOW_TYPE, Window as Shaped};
 use curva_document::Shape;
 use curva_document::opo::{Host, OpoObject, PATH};
 use curva_kernel::Point;
+
+/// The kind of window: the library's own object for it (casement, fixed, sliding and so on).
+const KIND: &str = "Kind";
 
 const WIDTH: &str = "Width";
 const HEIGHT: &str = "Height";
@@ -22,6 +28,8 @@ const PANELS: &str = "Panels";
 const OPENS: &str = "Opens";
 const HINGE: &str = "Hinge";
 const FLIP: &str = "Flip";
+/// The shape of the opening (the library's `outline_mode`).
+const SHAPE: &str = "Shape";
 
 /// The window type's own width, height and sill, in millimetres, and its number of panels.
 const TYPE_SIZE: [f64; 3] = [1200.0, 1350.0, 900.0];
@@ -37,6 +45,7 @@ pub struct Window;
 impl Recipe for Window {
     const NAME: &'static str = "window";
     const OPTIONS: &'static [OptionDef] = &[
+        OptionDef::name(KIND, "Casement"),
         OptionDef::distance(WIDTH, TYPE_SIZE[0], false),
         OptionDef::distance(HEIGHT, TYPE_SIZE[1], false),
         OptionDef::distance(SILL, TYPE_SIZE[2], true),
@@ -44,19 +53,22 @@ impl Recipe for Window {
         OptionDef::name(OPENS, "Side"),
         OptionDef::name(HINGE, "Left"),
         OptionDef::toggle(FLIP, false),
+        OptionDef::name(SHAPE, "Rectangle"),
     ];
 
     fn choices(&self, _cx: &Context<'_>, option: &str) -> Option<Vec<String>> {
         let names: &[&str] = match option {
             OPENS => &["Fixed", "Side", "TiltTurn"],
             HINGE => &["Left", "Right"],
+            SHAPE => return library_inputs::choice_labels("outline_mode"),
+            KIND => return Some(kinds::offered_labels(kinds::window_kinds())),
             _ => return None,
         };
         Some(names.iter().map(|&name| name.to_owned()).collect())
     }
 
     fn steps(&self, _cx: &Context<'_>) -> Vec<StepDef> {
-        let offered = &[WIDTH, HEIGHT, SILL, PANELS, OPENS, HINGE, FLIP];
+        let offered = &[KIND, WIDTH, HEIGHT, SILL, PANELS, OPENS, HINGE, FLIP, SHAPE];
         vec![StepDef::point_or_number("prompt.window.place").offering(offered)]
     }
 
@@ -77,7 +89,8 @@ impl Recipe for Window {
                 ..Made::default()
             });
         }
-        let mut window = OpoObject::new(WINDOW_TYPE).hosted(host);
+        let opo_type = size.opo_type.as_deref().unwrap_or(WINDOW_TYPE);
+        let mut window = OpoObject::new(opo_type).hosted(host);
         window.values = size.values();
         Ok(Made {
             add: vec![Shape::Opo(window)],
@@ -101,7 +114,10 @@ fn size(cx: &Context<'_>) -> DoorSize {
         "tiltturn" => Opens::TiltTurn,
         _ => Opens::Side,
     };
+    let opo_type =
+        kinds::type_of_label(kinds::window_kinds(), &cx.name(KIND)).unwrap_or(WINDOW_TYPE);
     DoorSize {
+        opo_type: Some(opo_type.to_owned()),
         width: own(WIDTH, TYPE_SIZE[0]),
         height: own(HEIGHT, TYPE_SIZE[1]),
         kind: Kind::Window(Shaped {
@@ -111,6 +127,15 @@ fn size(cx: &Context<'_>) -> DoorSize {
                 .flatten(),
             opens: Some(opens),
         }),
+        // A new window is the newest version, with the shape the option makes.
+        choices: library_inputs::picked_values(
+            opo_type,
+            &[(
+                "outline_mode",
+                library_inputs::value_of_label(&cx.name(SHAPE)),
+            )],
+        ),
+        version: Some(library_versions::CURRENT.to_owned()),
     }
 }
 
