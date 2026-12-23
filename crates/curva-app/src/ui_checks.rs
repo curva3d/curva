@@ -81,6 +81,8 @@ pub(crate) enum Spot {
     Model(usize, [f64; 3]),
     /// An option chip in the command line, by the answer it gives.
     Option(&'static str),
+    /// So far, in points right and down, from the middle of a part of the row along the top.
+    Top(&'static str, f32, f32),
     /// A button of the floating Layouts panel's title row.
     Layouts(Target),
     /// The title row of a panel, on its left, where a drag moves the panel.
@@ -409,6 +411,9 @@ impl Curva {
                     data.get_temp::<egui::Rect>(egui::Id::unique(("ui-checks-option", name)))
                 })
                 .map(|rect| rect.center()),
+            Spot::Top(name, right, down) => ctx
+                .data(|data| data.get_temp::<egui::Rect>(egui::Id::unique(("ui-checks-top", name))))
+                .map(|rect| rect.center() + egui::vec2(right, down)),
             Spot::Layouts(target) => {
                 let (hide, close) =
                     panels::title_row::title_button_centres(self.layouts_title_row()?);

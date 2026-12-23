@@ -147,8 +147,8 @@ pub fn rebuild(doc: &Document, stale: &[u64]) -> Vec<Rebuilt> {
         .flatten()
         .collect();
     slabs::rebuild_each(doc, &floors, unit, &mut out, &mut failed);
-    members::rebuild_each(doc, &column_beams, unit, &mut out, &mut failed);
     roofs::rebuild_each(doc, &roofs, unit, &mut out, &mut failed);
+    members::rebuild_each(doc, &column_beams, unit, &mut out, &mut failed);
     report(&failed);
     // A door's copy is made once: later doors of the same key, and doors whose copy the
     // document already keeps, take that one.
@@ -503,8 +503,9 @@ fn group_inputs(
             Some((door, object.host?, size))
         });
         let new = new_door
+            .as_ref()
             .filter(|(h, _)| h.wall == id)
-            .map(|(h, size)| (NEW_DOOR, h, size));
+            .map(|(h, size)| (NEW_DOOR, *h, size.clone()));
         for (door, host, size) in in_wall.chain(new) {
             let Some((piece, at)) = piece_at(&path, host.distance * unit) else {
                 continue;
