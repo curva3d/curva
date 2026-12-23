@@ -207,6 +207,14 @@ impl Processor {
         self.active.is_some()
     }
 
+    /// Whether the running command is asking whether to overwrite a file another window or program
+    /// changed. A script or agent cannot answer that, so it is refused rather than asked.
+    #[must_use]
+    pub fn waiting_on_overwrite_question(&self) -> bool {
+        self.request()
+            .is_some_and(|request| request.prompt.key == "prompt.save.changed")
+    }
+
     /// Messages so far, oldest first.
     #[must_use]
     pub fn log(&self) -> &[String] {
