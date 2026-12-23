@@ -480,6 +480,8 @@ mod tests {
         "SetUserText",
         "SetDocumentUserText",
         "SetLayoutUserText",
+        "UseAsTemplate",
+        "NewLayoutFromTemplate",
         "Revision",
         "Notes",
         "Purge",

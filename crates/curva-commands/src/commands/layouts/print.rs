@@ -25,7 +25,12 @@ impl ExportPdf {
     fn layouts(&self, doc: &Document) -> Vec<u64> {
         match doc.space() {
             Some(current) if !self.all => vec![current],
-            _ => doc.layouts().iter().map(|l| l.id).collect(),
+            _ => doc
+                .layouts()
+                .iter()
+                .filter(|l| !l.is_template())
+                .map(|l| l.id)
+                .collect(),
         }
     }
 

@@ -54,7 +54,13 @@ impl Command for SheetIndex {
                 doc.add_annotation(Annotation::Table(index_at(doc, at)));
                 Step::Done(Some(Message::with(
                     "done.sheetindex",
-                    vec![doc.layouts().len().to_string()],
+                    vec![
+                        doc.layouts()
+                            .iter()
+                            .filter(|l| !l.is_template())
+                            .count()
+                            .to_string(),
+                    ],
                 )))
             }
             Some(_) => unexpected(),

@@ -335,6 +335,7 @@ pub fn table_rows(table: &Table, state: &State) -> Vec<Vec<String>> {
         TableKind::SheetIndex => state
             .layouts
             .iter()
+            .filter(|layout| !layout.is_template())
             .enumerate()
             .map(|(index, layout)| {
                 vec![

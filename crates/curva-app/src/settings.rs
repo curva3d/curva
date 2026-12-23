@@ -127,6 +127,43 @@ fn unit_choice(ui: &mut egui::Ui, unit: &mut curva_document::Unit, say: &Say<'_>
     }
 }
 
+/// The project's name and number, which the title blocks read as the document text `Project`
+/// and `ProjectNumber`; the author and subject, which the PDF's properties read as `Author` and `Subject`. What is typed is kept until the field is left; then one undo step is recorded.
+fn project_rows(ui: &mut egui::Ui, doc: &mut curva_document::Document, say: &Say<'_>) {
+    ui_kit::section(ui, say("ui.settings.project"));
+    for (key, label) in [
+        ("Project", "ui.settings.project_name"),
+        ("ProjectNumber", "ui.settings.project_number"),
+        ("DrawnBy", "ui.settings.drawn_by"),
+        ("Author", "ui.settings.author"),
+        ("Subject", "ui.settings.subject"),
+        ("North", "ui.settings.north"),
+    ] {
+        let held = doc
+            .state()
+            .document_text
+            .get(key)
+            .cloned()
+            .unwrap_or_default();
+        let id = ui.scope_id().with(("project text", key));
+        let mut typed: String = ui.data(|d| d.get_temp(id)).unwrap_or_else(|| held.clone());
+        let (mut focused, mut committed) = (false, false);
+        ui.horizontal(|ui| {
+            ui.label(say(label));
+            let response = ui.add(egui::TextEdit::singleline(&mut typed).desired_width(240.0));
+            focused = response.has_focus();
+            if response.lost_focus() && typed != held {
+                let before = doc.state().clone();
+                doc.set_document_text(key, &typed);
+                doc.record_change(before);
+                committed = true;
+            }
+        });
+        let kept = if focused || committed { typed } else { held };
+        ui.data_mut(|d| d.insert_temp(id, kept));
+    }
+}
+
 /// Feet and inches as fractions to a chosen precision, or as decimals.
 fn length_display_choice(
     ui: &mut egui::Ui,
@@ -269,6 +306,7 @@ impl Curva {
         let say = |key: &'static str| text.render(&Message::new(key));
         look_settings(ui, settings, &say);
         unit_choice(ui, &mut unit, &say);
+        project_rows(ui, &mut self.doc, &say);
         // Feet and inches show as fractions to a chosen precision, or as decimals.
         let mut display = self.doc.state().length_display;
         if matches!(
