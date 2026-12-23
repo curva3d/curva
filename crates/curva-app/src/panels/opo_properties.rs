@@ -267,8 +267,6 @@ impl Curva {
         }
     }
 
-    /// The level a wall or slab is on, and whether a wall reaches the one above; nothing in a model
-    /// with no levels.
     /// The quantities of an object as read-only rows at the end of its settings: a wall's length and
     /// area. The values are its own, in the document's unit, and nothing is written.
     fn quantities_rows(&self, ui: &mut egui::Ui, opo: &OpoObject) {
@@ -288,6 +286,8 @@ impl Curva {
         }
     }
 
+    /// The level a wall or slab is on, and whether a wall reaches the one above; nothing in a model
+    /// with no levels.
     fn wall_level(&mut self, ui: &mut egui::Ui, id: u64, opo: &OpoObject) {
         let levels = &self.doc.state().levels;
         if levels.is_empty() {
