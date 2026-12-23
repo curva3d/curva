@@ -27,6 +27,7 @@ mod slabs;
 mod snapping;
 mod solids;
 mod typing;
+mod wall_insert;
 mod walls;
 mod windows;
 
@@ -44,6 +45,7 @@ use slabs::*;
 use snapping::*;
 use solids::*;
 use typing::*;
+use wall_insert::*;
 use walls::*;
 use windows::*;
 
@@ -64,6 +66,7 @@ pub(crate) fn steps(options: &Options) -> Result<Vec<Step>, String> {
         "fillet-edge" => fillet_edge(),
         "clipboard" => clipboard(),
         "closing" => closing(),
+        "wall-insert" => wall_insert(),
         "architecture" => architecture(),
         "slabs" => slabs(),
         "levels" => levels(),

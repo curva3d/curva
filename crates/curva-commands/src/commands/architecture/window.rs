@@ -57,7 +57,11 @@ impl Recipe for Window {
 
     fn steps(&self, _cx: &Context<'_>) -> Vec<StepDef> {
         let offered = &[WIDTH, HEIGHT, SILL, PANELS, OPENS, HINGE, FLIP];
-        vec![StepDef::point_or_number("prompt.window.place").offering(offered)]
+        vec![
+            StepDef::point_or_number("prompt.window.place")
+                .offering(offered)
+                .panel(crate::Panel::OpeningInsert),
+        ]
     }
 
     fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {

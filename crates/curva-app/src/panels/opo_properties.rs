@@ -2,15 +2,18 @@
 //! §4): OPO's parameters, grouped as OPO groups them, and a door's hinge and swing sides. A change
 //! rebuilds the object at once and is one undo step; a dragged number is one step when let go.
 
+use super::opening_rows::{OpeningEdit, OpeningRows, draw_opening_rows};
 use crate::*;
 use curva_architecture::doors::is_opening;
 use curva_architecture::settings::{Parameter, parameters};
 use curva_architecture::slabs::SLAB_TYPE;
-use curva_architecture::walls::WALL_TYPE;
+use curva_architecture::wall_types::{wall_type_values, wall_types};
+use curva_architecture::walls::{Alignment, WALL_TYPE, WallSettings};
 use curva_architecture::windows::WINDOW_TYPE;
+use curva_document::Document;
 use curva_document::levels::Levels;
-use curva_document::opo::OpoObject;
-use serde_json::Value;
+use curva_document::opo::{OpoObject, StyleRef};
+use serde_json::{Value, json};
 use std::ops::RangeInclusive;
 
 /// The thickness limits OPO's wall type gives a layer, in metres.
@@ -104,11 +107,26 @@ fn whole_range(name: &str) -> RangeInclusive<f64> {
 impl Curva {
     /// The settings of a wall or door, in OPO's groups, with a door's hinge and swing after them.
     pub(crate) fn opo_properties(&mut self, ui: &mut egui::Ui, id: u64, opo: &OpoObject) {
+        if opo.opo_type == WALL_TYPE {
+            self.wall_style_row(ui, id);
+        }
         if opo.opo_type == WALL_TYPE || opo.opo_type == SLAB_TYPE {
             self.wall_level(ui, id, opo);
         }
+        if opo.opo_type == WALL_TYPE {
+            self.selected_wall_rows(ui, id, opo);
+        }
         let mut group = String::new();
         for parameter in by_group(parameters(&opo.opo_type)) {
+            if opo.host.is_some()
+                && is_opening(&opo.opo_type)
+                && OPENING_ROW_PARAMETERS.contains(&parameter.name.as_str())
+            {
+                continue;
+            }
+            if opo.opo_type == WALL_TYPE && WALL_ROW_PARAMETERS.contains(&parameter.name.as_str()) {
+                continue;
+            }
             if set_by_level(&self.doc.state().levels, opo, &parameter.name) {
                 continue;
             }
@@ -268,6 +286,11 @@ impl Curva {
     ) -> Option<Value> {
         let mut layers = current.as_array().cloned().unwrap_or_default();
         let mut changed = false;
+        // The first layer is the inside one, the last the outside one (the left of the path is the
+        // inside, as OPO defines the first layer); the order is shown as stored.
+        let count = layers.len();
+        let inside = self.text.render(&Message::new("ui.layers.inside"));
+        let outside = self.text.render(&Message::new("ui.layers.outside"));
         ui.vertical(|ui| {
             for (index, layer) in layers.iter_mut().enumerate() {
                 let material = layer
@@ -280,7 +303,15 @@ impl Curva {
                     .and_then(Value::as_f64)
                     .unwrap_or(0.0);
                 let key = ui.make_persistent_id(("opo-layer", id, name, index));
+                let side = if index == 0 {
+                    inside.as_str()
+                } else if index + 1 == count {
+                    outside.as_str()
+                } else {
+                    ""
+                };
                 ui.horizontal(|ui| {
+                    ui.label(side);
                     ui.label(&material);
                     if let Some(thickness) =
                         committed_number(ui, key, shown, LAYER_THICKNESS, 0.001)
@@ -295,22 +326,385 @@ impl Curva {
     }
 
     /// A door's hinge side and swing side, as Curva keeps them until OPO does (spec decision 4).
+    /// The rows of a door or window: its size, and a door's hinge and swing. Each change is one
+    /// undo step, the same as typing it in the command.
     fn door_sides(&mut self, ui: &mut egui::Ui, id: u64, opo: &OpoObject) {
         let Some(host) = opo.host else {
             return;
         };
         let hinge_right = self.text.render(&Message::new("ui.opo.hinge_right"));
         let swing = self.text.render(&Message::new("ui.opo.swing_flipped"));
-        let (mut hinge, mut flipped) = (host.hinge_flipped, host.swing_flipped);
-        let hinge_changed = ui_kit::toggle(ui, &mut hinge, hinge_right).changed();
-        let swing_changed = ui_kit::toggle(ui, &mut flipped, swing).changed();
-        if hinge_changed || swing_changed {
-            self.doc.edit_opo(id, |object| {
-                if let Some(host) = object.host.as_mut() {
-                    host.hinge_flipped = hinge;
-                    host.swing_flipped = flipped;
+        let is_window = opo.opo_type == WINDOW_TYPE;
+        let rows = OpeningRows {
+            width_mm: crate::opening_dimensions::width_mm(&self.doc, opo).unwrap_or(0.0),
+            height_mm: crate::opening_dimensions::height_mm(&self.doc, opo).unwrap_or(0.0),
+            sill_mm: is_window.then(|| crate::opening_dimensions::sill_mm(opo).unwrap_or(0.0)),
+            hinge: (!is_window).then(|| (host.hinge_flipped, hinge_right.clone())),
+            swing: Some((host.swing_flipped, swing.clone())),
+        };
+        let salt = ui.make_persistent_id(("selected opening rows", id));
+        for edit in draw_opening_rows(ui, salt, &rows) {
+            match edit {
+                OpeningEdit::Width(mm) => {
+                    crate::opening_dimensions::set_size(
+                        &mut self.doc,
+                        id,
+                        crate::opening_dimensions::Part::Width,
+                        mm,
+                    );
                 }
-            });
+                OpeningEdit::Height(mm) => {
+                    crate::opening_dimensions::set_height(&mut self.doc, id, mm);
+                }
+                OpeningEdit::Sill(mm) => {
+                    crate::opening_dimensions::set_size(
+                        &mut self.doc,
+                        id,
+                        crate::opening_dimensions::Part::Sill,
+                        mm,
+                    );
+                }
+                OpeningEdit::HingeRight(on) => {
+                    self.doc.edit_opo(id, |object| {
+                        if let Some(host) = object.host.as_mut() {
+                            host.hinge_flipped = on;
+                        }
+                    });
+                }
+                OpeningEdit::SwingFlipped(on) => {
+                    self.doc.edit_opo(id, |object| {
+                        if let Some(host) = object.host.as_mut() {
+                            host.swing_flipped = on;
+                        }
+                    });
+                }
+            }
+        }
+    }
+}
+
+/// The size settings a door or window shows in its rows, which the generic list leaves out.
+const OPENING_ROW_PARAMETERS: [&str; 5] = [
+    "nominal_width",
+    "nominal_height",
+    "width",
+    "height",
+    "sill_height",
+];
+
+/// The wall settings a selected wall shows above OPO's list, which leaves them out.
+const WALL_ROW_PARAMETERS: [&str; 4] = [
+    "unconnected_height",
+    "location_line",
+    "top_mode",
+    "base_offset",
+];
+
+/// Sets a wall's style, as the wall command does: the style's values, with the wall's own height,
+/// alignment and base offset kept on top. One undo step.
+pub(crate) fn set_wall_style(doc: &mut Document, id: u64, name: &str) -> bool {
+    let Some(values) = wall_type_values(name) else {
+        return false;
+    };
+    let name = name.to_owned();
+    doc.edit_opo(id, |wall| {
+        let settings = WallSettings::from_values(&wall.values);
+        for (key, value) in values {
+            wall.values.insert(key, value);
+        }
+        wall.values.extend(settings.values());
+        wall.style = Some(StyleRef { name, size: None });
+    });
+    true
+}
+
+/// Sets a wall's height in millimetres, keeping its alignment. One undo step.
+pub(crate) fn set_wall_height(doc: &mut Document, id: u64, mm: f64) -> bool {
+    if !mm.is_finite() || mm <= 0.0 {
+        return false;
+    }
+    doc.edit_opo(id, |wall| {
+        let mut settings = WallSettings::from_values(&wall.values);
+        settings.height = mm;
+        wall.values.extend(settings.values());
+    });
+    true
+}
+
+/// Sets a wall's alignment, keeping its height. One undo step.
+pub(crate) fn set_wall_alignment(doc: &mut Document, id: u64, alignment: Alignment) -> bool {
+    doc.edit_opo(id, |wall| {
+        let mut settings = WallSettings::from_values(&wall.values);
+        settings.alignment = alignment;
+        wall.values.extend(settings.values());
+    });
+    true
+}
+
+/// Sets a wall's base offset in millimetres, stored in metres as the command stores it. One step.
+pub(crate) fn set_wall_base_offset(doc: &mut Document, id: u64, mm: f64) -> bool {
+    if !mm.is_finite() {
+        return false;
+    }
+    doc.edit_opo(id, |wall| {
+        wall.values
+            .insert("base_offset".to_owned(), json!(mm / 1000.0));
+    });
+    true
+}
+
+/// Sets a wall's own thickness, in millimetres, when it has one layer of its own: the wall's copy
+/// of the style's layers, so the style and the other walls keep theirs. False otherwise.
+pub(crate) fn set_wall_thickness(doc: &mut Document, id: u64, mm: f64) -> bool {
+    let single = doc
+        .opo_object(id)
+        .and_then(|wall| wall.values.get("layers"))
+        .and_then(Value::as_array)
+        .is_some_and(|layers| layers.len() == 1);
+    if !single || !mm.is_finite() || mm <= 0.0 {
+        return false;
+    }
+    doc.edit_opo(id, |wall| {
+        if let Some(layers) = wall.values.get_mut("layers").and_then(Value::as_array_mut)
+            && let [only] = layers.as_mut_slice()
+        {
+            only["thickness"] = json!(mm / 1000.0);
+        }
+    });
+    true
+}
+
+/// The values of the wall rows, as the selected wall or the wall command gives them. Each row's
+/// value is in the units the panel shows: millimetres for lengths.
+pub(crate) struct WallRows {
+    /// The style's name, or `None` when the wall has none.
+    pub style: Option<String>,
+    /// The total thickness in millimetres, or `None` when no layers set it.
+    pub thickness_mm: Option<f64>,
+    /// The wall's own single layer in millimetres, when it has one: only then is the total typed.
+    pub own_layer_mm: Option<f64>,
+    pub height_mm: f64,
+    /// Whether a level above sets the height, so the row only reads it.
+    pub height_by_level: bool,
+    pub alignment: Alignment,
+    pub base_offset_mm: f64,
+    /// The command's Offset, in millimetres, which moves its drawn line. `None` for a selected wall.
+    pub offset_mm: Option<f64>,
+    /// How the Flip row shows: not at all, as a button that flips a selected wall's layers, or as
+    /// the command's switch with its current value.
+    pub flip: FlipRow,
+}
+
+/// How the shared rows show Flip.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum FlipRow {
+    Hidden,
+    Button,
+    Switch(bool),
+}
+
+/// A change the shared rows report, for the caller to apply to its own wall or command.
+pub(crate) enum WallEdit {
+    Style(String),
+    Thickness(f64),
+    Height(f64),
+    Alignment(Alignment),
+    BaseOffset(f64),
+    Offset(f64),
+    /// The Flip button: swap a selected wall's layers over.
+    Flip,
+    /// The command's Flip switch, set to a value.
+    SetFlip(bool),
+}
+
+/// Draws the wall rows in the command's order: Style, Total thickness, Height, Alignment and Base
+/// offset. Returns what the user changed; the caller applies it.
+pub(crate) fn draw_wall_rows(ui: &mut egui::Ui, salt: egui::Id, rows: &WallRows) -> Vec<WallEdit> {
+    let style_text = rows.style.clone().unwrap_or_else(|| "—".to_owned());
+    let mut thickness = rows.own_layer_mm.or(rows.thickness_mm).unwrap_or(0.0);
+    let mut height = rows.height_mm;
+    let mut offset = rows.base_offset_mm;
+    let (mut thickness_changed, mut height_changed, mut offset_changed) = (false, false, false);
+    let mut flip_clicked = false;
+    let mut command_offset = rows.offset_mm.unwrap_or(0.0);
+    let mut offset_move_changed = false;
+    let mut flip_switch = match rows.flip {
+        FlipRow::Switch(on) => Some(on),
+        _ => None,
+    };
+    let mut flip_switch_changed = false;
+    let mut style_pick = None;
+    let mut alignment_pick = None;
+    let current = rows.alignment;
+
+    egui::Grid::new(salt).show(ui, |ui| {
+        ui.label("Style");
+        ui_kit::dropdown(ui, ("wall rows style", salt), style_text.as_str(), |ui| {
+            for wall in wall_types() {
+                let on = wall.name == style_text;
+                if ui_kit::choice(ui, on, wall.name.as_str()).clicked() {
+                    style_pick = Some(wall.name);
+                }
+            }
+        });
+        ui.end_row();
+
+        ui.label("Total thickness");
+        if rows.own_layer_mm.is_some() {
+            let drag = egui::DragValue::new(&mut thickness)
+                .speed(1.0)
+                .range(0.0..=f64::MAX)
+                .suffix(" mm");
+            thickness_changed = ui
+                .add(drag)
+                .on_hover_text("This wall's own layer. The style keeps its own.")
+                .changed();
+        } else {
+            let text = rows
+                .thickness_mm
+                .map_or("—".to_owned(), |mm| format!("{mm:.0} mm"));
+            let hint = match &rows.style {
+                Some(name) => format!("The layers of the style {name} set it."),
+                None => "The wall's own layers set it.".to_owned(),
+            };
+            ui.label(text).on_hover_text(hint);
+        }
+        ui.end_row();
+
+        ui.label("Height");
+        if rows.height_by_level {
+            ui.label("Set by the level above");
+        } else {
+            let drag = egui::DragValue::new(&mut height)
+                .speed(10.0)
+                .range(0.0..=f64::MAX)
+                .suffix(" mm");
+            height_changed = ui.add(drag).changed();
+        }
+        ui.end_row();
+
+        ui.label("Alignment");
+        ui_kit::dropdown(ui, ("wall rows alignment", salt), current.name(), |ui| {
+            for alignment in Alignment::ALL {
+                if ui_kit::choice(ui, alignment == current, alignment.name()).clicked() {
+                    alignment_pick = Some(alignment);
+                }
+            }
+        });
+        ui.end_row();
+
+        ui.label("Base offset");
+        let drag = egui::DragValue::new(&mut offset).speed(10.0).suffix(" mm");
+        offset_changed = ui.add(drag).changed();
+        ui.end_row();
+        if rows.offset_mm.is_some() {
+            ui.label("Offset");
+            let drag = egui::DragValue::new(&mut command_offset)
+                .speed(10.0)
+                .suffix(" mm");
+            offset_move_changed = ui.add(drag).changed();
+            ui.end_row();
+        }
+        match rows.flip {
+            FlipRow::Hidden => {}
+            FlipRow::Button => {
+                ui.label("Flip");
+                flip_clicked = ui.button("Flip layers").clicked();
+                ui.end_row();
+            }
+            FlipRow::Switch(_) => {
+                ui.label("Flip");
+                if let Some(on) = flip_switch.as_mut() {
+                    let text = if *on { "On" } else { "Off" };
+                    flip_switch_changed = crate::ui_kit::toggle(ui, on, text).changed();
+                }
+                ui.end_row();
+            }
+        }
+    });
+
+    let mut edits = Vec::new();
+    if let Some(name) = style_pick {
+        edits.push(WallEdit::Style(name));
+    }
+    if thickness_changed {
+        edits.push(WallEdit::Thickness(thickness));
+    }
+    if height_changed {
+        edits.push(WallEdit::Height(height));
+    }
+    if let Some(alignment) = alignment_pick {
+        edits.push(WallEdit::Alignment(alignment));
+    }
+    if offset_changed {
+        edits.push(WallEdit::BaseOffset(offset));
+    }
+    if offset_move_changed {
+        edits.push(WallEdit::Offset(command_offset));
+    }
+    if flip_clicked {
+        edits.push(WallEdit::Flip);
+    }
+    if flip_switch_changed && let Some(on) = flip_switch {
+        edits.push(WallEdit::SetFlip(on));
+    }
+    edits
+}
+
+impl Curva {
+    /// The rows of a selected wall, drawn by the shared rows, each change one undo step.
+    pub(crate) fn selected_wall_rows(&mut self, ui: &mut egui::Ui, id: u64, opo: &OpoObject) {
+        let settings = WallSettings::from_values(&opo.values);
+        let layers: Vec<f64> = opo
+            .values
+            .get("layers")
+            .and_then(Value::as_array)
+            .map(|layers| {
+                layers
+                    .iter()
+                    .map(|layer| layer["thickness"].as_f64().unwrap_or(0.0))
+                    .collect()
+            })
+            .unwrap_or_default();
+        let rows = WallRows {
+            style: opo.style.as_ref().map(|s| s.name.clone()),
+            thickness_mm: (!layers.is_empty()).then(|| layers.iter().sum::<f64>() * 1000.0),
+            own_layer_mm: (layers.len() == 1).then(|| layers[0] * 1000.0),
+            height_mm: settings.height,
+            height_by_level: set_by_level(&self.doc.state().levels, opo, "unconnected_height"),
+            alignment: settings.alignment,
+            offset_mm: None,
+            flip: FlipRow::Button,
+            base_offset_mm: opo
+                .values
+                .get("base_offset")
+                .and_then(Value::as_f64)
+                .unwrap_or(0.0)
+                * 1000.0,
+        };
+        let salt = ui.make_persistent_id(("selected wall rows", id));
+        for edit in draw_wall_rows(ui, salt, &rows) {
+            match edit {
+                WallEdit::Style(name) => {
+                    set_wall_style(&mut self.doc, id, &name);
+                }
+                WallEdit::Thickness(mm) => {
+                    set_wall_thickness(&mut self.doc, id, mm);
+                }
+                WallEdit::Height(mm) => {
+                    set_wall_height(&mut self.doc, id, mm);
+                }
+                WallEdit::Alignment(alignment) => {
+                    set_wall_alignment(&mut self.doc, id, alignment);
+                }
+                WallEdit::Offset(_) | WallEdit::SetFlip(_) => {}
+                WallEdit::Flip => {
+                    curva_commands::recipe::flip_wall_layers(&mut self.doc, id);
+                }
+                WallEdit::BaseOffset(mm) => {
+                    set_wall_base_offset(&mut self.doc, id, mm);
+                }
+            }
         }
     }
 }
@@ -347,5 +741,130 @@ mod tests {
             reaches_above: false,
         });
         assert!(!set_by_level(levels, &wall, "unconnected_height"));
+    }
+}
+
+#[cfg(test)]
+mod selected_wall_tests {
+    use super::*;
+    use curva_document::opo::PATH;
+
+    fn wall(doc: &mut Document) -> u64 {
+        let mut wall =
+            OpoObject::new(WALL_TYPE).with_input(PATH, vec![[0.0, 0.0, 0.0], [4000.0, 0.0, 0.0]]);
+        wall.values
+            .insert("unconnected_height".to_owned(), json!(2.8));
+        wall.values
+            .insert("location_line".to_owned(), json!("core_centre"));
+        doc.add_opo(wall)
+    }
+
+    fn settings_of(doc: &Document, id: u64) -> WallSettings {
+        WallSettings::from_values(&doc.opo_object(id).expect("a wall").values)
+    }
+
+    #[test]
+    fn a_new_height_keeps_the_alignment() {
+        let mut doc = Document::default();
+        let id = wall(&mut doc);
+        let before = settings_of(&doc, id).alignment;
+        assert!(set_wall_height(&mut doc, id, 3000.0));
+        let after = settings_of(&doc, id);
+        assert!((after.height - 3000.0).abs() < 1e-6);
+        assert_eq!(after.alignment, before);
+    }
+
+    #[test]
+    fn a_new_alignment_keeps_the_height() {
+        let mut doc = Document::default();
+        let id = wall(&mut doc);
+        assert!(set_wall_alignment(&mut doc, id, Alignment::ALL[0]));
+        assert!((settings_of(&doc, id).height - 2800.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn a_style_keeps_the_height_and_is_one_undo_step() {
+        let mut doc = Document::default();
+        let id = wall(&mut doc);
+        let name = wall_types()[0].name.clone();
+        assert!(set_wall_style(&mut doc, id, &name));
+        let object = doc.opo_object(id).expect("a wall");
+        assert_eq!(
+            object.style.as_ref().map(|s| s.name.as_str()),
+            Some(name.as_str())
+        );
+        assert!((settings_of(&doc, id).height - 2800.0).abs() < 1e-6);
+        doc.undo();
+        assert!(doc.opo_object(id).expect("a wall").style.is_none());
+    }
+
+    #[test]
+    fn a_single_layer_wall_sets_its_own_thickness_and_leaves_the_style_alone() {
+        let mut doc = Document::default();
+        let id = wall(&mut doc);
+        doc.edit_opo(id, |wall| {
+            wall.values.insert(
+                "layers".to_owned(),
+                json!([{"material": "brick", "thickness": 0.2, "function": "structure", "core": true}]),
+            );
+        });
+        assert!(set_wall_thickness(&mut doc, id, 300.0));
+        let layer = &doc.opo_object(id).expect("a wall").values["layers"][0];
+        assert_eq!(layer["thickness"].as_f64(), Some(0.3));
+        assert_eq!(
+            layer["material"].as_str(),
+            Some("brick"),
+            "its other fields stay"
+        );
+    }
+
+    #[test]
+    fn a_wall_with_two_layers_keeps_its_thickness_as_a_readout() {
+        let mut doc = Document::default();
+        let id = wall(&mut doc);
+        doc.edit_opo(id, |wall| {
+            wall.values.insert(
+                "layers".to_owned(),
+                json!([{"thickness": 0.1}, {"thickness": 0.1}]),
+            );
+        });
+        assert!(!set_wall_thickness(&mut doc, id, 300.0));
+    }
+
+    #[test]
+    fn a_base_offset_is_stored_in_metres() {
+        let mut doc = Document::default();
+        let id = wall(&mut doc);
+        assert!(set_wall_base_offset(&mut doc, id, 250.0));
+        let stored = doc.opo_object(id).expect("a wall").values["base_offset"].as_f64();
+        assert_eq!(stored, Some(0.25));
+    }
+}
+
+#[cfg(test)]
+mod opening_row_tests {
+    use super::*;
+
+    #[test]
+    fn a_window_and_a_door_list_each_size_once_and_the_rows_do_not_repeat_it() {
+        for (kind, sizes) in [
+            (WINDOW_TYPE, &["width", "height", "sill_height"][..]),
+            (
+                curva_architecture::doors::DOOR_TYPE,
+                &["nominal_width", "nominal_height"][..],
+            ),
+        ] {
+            let names: Vec<String> = parameters(kind).into_iter().map(|p| p.name).collect();
+            let generic: Vec<&String> = names
+                .iter()
+                .filter(|n| !OPENING_ROW_PARAMETERS.contains(&n.as_str()))
+                .collect();
+            for size in sizes {
+                let listed = names.iter().filter(|n| n.as_str() == *size).count();
+                let shown_again = generic.iter().filter(|n| n.as_str() == *size).count();
+                assert!(listed <= 1, "{kind}: {size} is listed {listed} times");
+                assert_eq!(shown_again, 0, "{kind}: {size} is also a generic row");
+            }
+        }
     }
 }

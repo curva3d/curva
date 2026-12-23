@@ -160,6 +160,9 @@ pub enum Edit {
     Purge(curva_document::PurgeWhat),
     /// Sets a wall's path, as WallSetPath does; the wall rebuilds from it.
     WallPath(u64, Vec<curva_kernel::Point>),
+    /// Swaps a wall's layers over, so its first layer is on the other side of its path; the wall
+    /// stays where it is, with its doors and windows.
+    WallFlip(u64),
 }
 
 /// A new object made from an existing one, such as an offset.

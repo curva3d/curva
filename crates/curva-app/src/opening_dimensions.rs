@@ -1,0 +1,635 @@
+//! The dimensions of a selected door or window in its wall: its width, its sill height, and its
+//! distance to each neighbour (or to the wall's end). Each number is clickable and takes a typed
+//! value as one undo step. Placement is `dimension_layout`'s, one tier further out than a wall's
+//! own dimensions, so the two never share a line.
+
+use crate::dimension_edit::{Typing, typed_value, typing_field};
+use crate::dimension_layout::{self, place_dimension_at};
+use crate::*;
+use curva_architecture::doors::is_opening;
+use curva_architecture::settings;
+use curva_architecture::windows::WINDOW_TYPE;
+use curva_document::opo::OpoObject;
+use curva_document::{Document, Shape};
+use curva_kernel::Point;
+use serde_json::json;
+
+/// Which number of an opening is typed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Part {
+    Width,
+    Sill,
+    /// The distance from the opening to the end before it (or the wall's start).
+    Start,
+    /// The distance from the opening to the end after it (or the wall's end).
+    End,
+}
+
+/// A typed value for an opening's number, in the pane it was clicked in.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct OpeningEdit {
+    pub(crate) pane: usize,
+    pub(crate) opening: u64,
+    pub(crate) part: Part,
+    pub(crate) text: String,
+}
+
+/// The number a stored value gives, in millimetres (values are kept in metres).
+fn stored_mm(opening: &OpoObject, key: &str) -> Option<f64> {
+    opening
+        .values
+        .get(key)
+        .and_then(serde_json::Value::as_f64)
+        .map(|metres| metres * 1000.0)
+}
+
+/// The type's own default for a parameter, in millimetres. An object stores only what differs
+/// from it, so this is what it has when a value is not stored.
+fn default_mm(opening: &OpoObject, key: &str) -> Option<f64> {
+    settings::parameters(&opening.opo_type)
+        .iter()
+        .find(|p| p.name == key)
+        .and_then(|p| p.default.as_f64())
+        .map(|metres| metres * 1000.0)
+}
+
+/// The named size of the opening's style, in millimetres, as (width, height), when the style is
+/// still there and still has that size.
+fn style_size_mm(doc: &Document, opening: &OpoObject) -> Option<(f64, f64)> {
+    let style = opening.style.as_ref()?;
+    let kind = if opening.opo_type == WINDOW_TYPE {
+        "window"
+    } else {
+        "door"
+    };
+    let size = style.size.as_deref()?;
+    doc.object_styles()
+        .iter()
+        .filter(|s| s.kind == kind && s.name == style.name)
+        .flat_map(|s| s.sizes.iter())
+        .find(|s| s.name == size)
+        .map(|s| (s.width, s.height))
+}
+
+/// A length of an opening, in millimetres, the way the builder reads it: the object's own value,
+/// then its style's named size, then the type's default.
+fn length_mm(
+    doc: &Document,
+    opening: &OpoObject,
+    key: &str,
+    pick: fn((f64, f64)) -> f64,
+) -> Option<f64> {
+    stored_mm(opening, key)
+        .or_else(|| style_size_mm(doc, opening).map(pick))
+        .or_else(|| default_mm(opening, key))
+}
+
+/// The width of an opening in millimetres: a window's `width`, a door's `nominal_width`.
+pub(crate) fn width_mm(doc: &Document, opening: &OpoObject) -> Option<f64> {
+    let key = if opening.opo_type == WINDOW_TYPE {
+        "width"
+    } else {
+        "nominal_width"
+    };
+    length_mm(doc, opening, key, |(w, _)| w)
+}
+
+/// The height of an opening in millimetres: a window's `height`, a door's `nominal_height`.
+pub(crate) fn height_mm(doc: &Document, opening: &OpoObject) -> Option<f64> {
+    let key = if opening.opo_type == WINDOW_TYPE {
+        "height"
+    } else {
+        "nominal_height"
+    };
+    length_mm(doc, opening, key, |(_, h)| h)
+}
+
+/// A window's sill height in millimetres, from its own value or the type's; a door has none.
+pub(crate) fn sill_mm(opening: &OpoObject) -> Option<f64> {
+    if opening.opo_type != WINDOW_TYPE {
+        return None;
+    }
+    stored_mm(opening, "sill_height").or_else(|| default_mm(opening, "sill_height"))
+}
+
+/// The other openings of a wall, as (distance, width) in millimetres, leaving out `this`.
+pub(crate) fn others_in(doc: &Document, wall: u64, this: u64) -> Vec<(f64, f64)> {
+    doc.state()
+        .objects
+        .iter()
+        .filter_map(|o| match &o.shape {
+            Shape::Opo(x) if o.id != this && is_opening(&x.opo_type) => {
+                let host = x.host.as_ref().filter(|h| h.wall == wall)?;
+                Some((host.distance, width_mm(doc, x)?))
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+/// The edges that bound an opening along its wall, in millimetres: the end of the opening before
+/// it, or 0, and the start of the one after it, or the wall's length.
+pub(crate) fn bounds(
+    distance: f64,
+    width: f64,
+    others: &[(f64, f64)],
+    wall_length: f64,
+) -> (f64, f64) {
+    let left = others
+        .iter()
+        .filter(|(d, w)| d + w <= distance + 1e-6)
+        .map(|(d, w)| d + w)
+        .fold(0.0, f64::max);
+    let right = others
+        .iter()
+        .filter(|(d, _)| *d >= distance + width - 1e-6)
+        .map(|(d, _)| *d)
+        .fold(wall_length, f64::min);
+    (left, right)
+}
+
+/// Sets an opening's width or sill height, in millimetres, as one undo step. False when the part
+/// does not apply to the object, or the value is not a size.
+pub(crate) fn set_size(doc: &mut Document, id: u64, part: Part, mm: f64) -> bool {
+    let Some(opening) = doc.opo_object(id).filter(|o| is_opening(&o.opo_type)) else {
+        return false;
+    };
+    let key = match part {
+        Part::Width if opening.opo_type == WINDOW_TYPE => "width",
+        Part::Width => "nominal_width",
+        Part::Sill if opening.opo_type == WINDOW_TYPE && mm >= 0.0 => "sill_height",
+        _ => return false,
+    };
+    if !mm.is_finite() || (part == Part::Width && mm <= 0.0) {
+        return false;
+    }
+    let metres = mm / 1000.0;
+    doc.edit_opo(id, |o| {
+        o.values.insert(key.to_owned(), json!(metres));
+    });
+    true
+}
+
+/// Moves an opening so its distance to the end before it (or after it) is `mm`, as one undo step.
+/// False when the opening is not in a wall, or the move would leave the wall.
+pub(crate) fn set_gap(doc: &mut Document, id: u64, part: Part, mm: f64) -> bool {
+    let Some(opening) = doc.opo_object(id).filter(|o| is_opening(&o.opo_type)) else {
+        return false;
+    };
+    let (Some(host), Some(width)) = (opening.host, width_mm(doc, opening)) else {
+        return false;
+    };
+    let Some(wall_length) = wall_length_mm(doc, host.wall) else {
+        return false;
+    };
+    let others = others_in(doc, host.wall, id);
+    let (left, right) = bounds(host.distance, width, &others, wall_length);
+    let distance = match part {
+        Part::Start => left + mm,
+        Part::End => right - mm - width,
+        _ => return false,
+    };
+    if !mm.is_finite() || mm < 0.0 || distance < -1e-6 || distance + width > wall_length + 1e-6 {
+        return false;
+    }
+    doc.edit_opo(id, |o| {
+        if let Some(h) = o.host.as_mut() {
+            h.distance = distance;
+        }
+    });
+    true
+}
+
+/// A wall's length in millimetres, from its path's ends.
+fn wall_length_mm(doc: &Document, wall: u64) -> Option<f64> {
+    let ends = crate::wall_edit::corners(doc, wall);
+    let [a, b] = ends.as_slice() else {
+        return None;
+    };
+    Some(crate::wall_dimensions::plan_length(*a, *b))
+}
+
+/// One number of a selected opening, with the marks that carry it.
+pub(crate) struct Number {
+    pub(crate) part: Part,
+    pub(crate) value: f64,
+    pub(crate) text: String,
+    pub(crate) marks: dimension_layout::Placement,
+}
+
+/// The numbers to draw for the one selected opening, placed on screen. `screen` maps a model
+/// point to the screen, or `None` when it is not visible: a camera, or a plain scale in a test.
+/// Empty when the object is not a door or window in a wall, or when its longest side on screen is
+/// under the size at which dimensions show.
+pub(crate) fn opening_numbers(
+    doc: &Document,
+    id: u64,
+    screen: &dyn Fn(Point) -> Option<egui::Pos2>,
+) -> Vec<Number> {
+    let Some(opening) = doc.opo_object(id).filter(|o| is_opening(&o.opo_type)) else {
+        return Vec::new();
+    };
+    let Some(host) = opening.host else {
+        return Vec::new();
+    };
+    let Some(width) = width_mm(doc, opening) else {
+        return Vec::new();
+    };
+    let sill = sill_mm(opening);
+    let wall = host.wall;
+    let ends = crate::wall_edit::corners(doc, wall);
+    let [a, b] = ends.as_slice() else {
+        return Vec::new();
+    };
+    let (a, b) = (*a, *b);
+    let length = crate::wall_dimensions::plan_length(a, b);
+    if length <= f64::EPSILON {
+        return Vec::new();
+    }
+    let dir = [(b[0] - a[0]) / length, (b[1] - a[1]) / length];
+    // A point along the wall at `d` millimetres, and `z` millimetres above its base.
+    let point = |d: f64, z: f64| -> Point { [a[0] + dir[0] * d, a[1] + dir[1] * d, a[2] + z] };
+    let distance = host.distance;
+    let others = others_in(doc, wall, id);
+    let (left, right) = bounds(distance, width, &others, length);
+
+    // The opening's own longest side on screen: its width, or its height from the sill up.
+    let base = sill.unwrap_or(0.0);
+    let top = base + height_mm(doc, opening).unwrap_or(0.0);
+    let corners: Vec<egui::Pos2> = [
+        point(distance, base),
+        point(distance + width, base),
+        point(distance, top),
+        point(distance + width, top),
+    ]
+    .into_iter()
+    .filter_map(screen)
+    .collect();
+    if !dimension_layout::shows_handles(dimension_layout::screen_extent(&corners)) {
+        return Vec::new();
+    }
+
+    let mut numbers = Vec::new();
+    let s0 = screen(point(distance, 0.0));
+    let s1 = screen(point(distance + width, 0.0));
+    if let (Some(s0), Some(s1)) = (s0, s1)
+        && let Some(marks) = dimension_layout::place_label(s0, s1)
+    {
+        numbers.push(Number {
+            part: Part::Width,
+            value: width,
+            text: format!("{width:.0}"),
+            marks,
+        });
+    }
+    let gap_start = distance - left;
+    if let (Some(from), Some(s0)) = (screen(point(left, 0.0)), s0)
+        && let Some(marks) = dimension_layout::place_label(from, s0)
+    {
+        numbers.push(Number {
+            part: Part::Start,
+            value: gap_start,
+            text: format!("{gap_start:.0}"),
+            marks,
+        });
+    }
+    let gap_end = right - (distance + width);
+    if let (Some(s1), Some(to)) = (s1, screen(point(right, 0.0)))
+        && let Some(marks) = dimension_layout::place_label(s1, to)
+    {
+        numbers.push(Number {
+            part: Part::End,
+            value: gap_end,
+            text: format!("{gap_end:.0}"),
+            marks,
+        });
+    }
+    if let Some(sill) = sill
+        && let (Some(foot), Some(head)) =
+            (screen(point(distance, 0.0)), screen(point(distance, sill)))
+        && let Some(marks) =
+            place_dimension_at(foot, head, egui::vec2(-1.0, 0.0), dimension_layout::OFFSET)
+    {
+        numbers.push(Number {
+            part: Part::Sill,
+            value: sill,
+            text: format!("{sill:.0}"),
+            marks,
+        });
+    }
+    numbers
+}
+
+impl Curva {
+    /// Paints the dimensions of the one selected door or window, and takes a click on a number.
+    pub(crate) fn paint_opening_dimensions(
+        &mut self,
+        ui: &egui::Ui,
+        pane: usize,
+        rect: egui::Rect,
+        size: [f64; 2],
+    ) {
+        let selected = self.doc.selection();
+        let [id] = selected.as_slice() else {
+            self.frames.opening_edit = None;
+            return;
+        };
+        let id = *id;
+        let camera = &self.panes[pane].camera;
+        let screen = |at: Point| {
+            camera
+                .project(at, size)
+                .map(|p| rect.min + egui::vec2(p[0] as f32, p[1] as f32))
+        };
+        let numbers = opening_numbers(&self.doc, id, &screen);
+        if numbers.is_empty() {
+            return;
+        }
+        let painter = grips::handle_painter(ui, rect);
+        let colour = grips::dimension_colour(ui);
+        let font = grips::dimension_font();
+        let panel = crate::ui_kit::colours::panel();
+        for number in &numbers {
+            grips::dimension_marks(&painter, &number.marks, colour);
+        }
+
+        for number in numbers {
+            let editing = self
+                .frames
+                .opening_edit
+                .as_ref()
+                .is_some_and(|e| e.pane == pane && e.opening == id && e.part == number.part);
+            if editing {
+                self.opening_field(ui, number.marks.label);
+                continue;
+            }
+            let label_rect = grips::number_label(
+                &painter,
+                number.marks.label,
+                egui::Align2::CENTER_CENTER,
+                &number.text,
+                &font,
+                colour,
+                panel,
+            );
+            let hint = match number.part {
+                Part::Width => format!("Width {:.0} mm", number.value),
+                Part::Sill => format!("Sill height {:.0} mm", number.value),
+                Part::Start => format!("Distance to the start {:.0} mm", number.value),
+                Part::End => format!("Distance to the end {:.0} mm", number.value),
+            };
+            let response = ui
+                .interact(
+                    label_rect,
+                    ui.scope_id()
+                        .with(("opening dimension", id, number.part as u8)),
+                    egui::Sense::click(),
+                )
+                .on_hover_text(hint);
+            if response.clicked() {
+                self.frames.opening_edit = Some(OpeningEdit {
+                    pane,
+                    opening: id,
+                    part: number.part,
+                    text: format!("{:.0}", number.value),
+                });
+            }
+        }
+    }
+
+    /// The field a typed opening value is entered in, at the number's place. Enter applies it as
+    /// one undo step; Escape leaves the opening as it was.
+    fn opening_field(&mut self, ui: &egui::Ui, at: egui::Pos2) {
+        let field = egui::Rect::from_min_size(at - egui::vec2(50.0, 9.0), egui::vec2(100.0, 18.0));
+        let Some(edit) = self.frames.opening_edit.as_mut() else {
+            return;
+        };
+        let key = ui.make_persistent_id(("opening edit", edit.opening));
+        match typing_field(ui, key, &mut edit.text, field) {
+            Typing::Pending => {}
+            Typing::Cancel => self.frames.opening_edit = None,
+            Typing::Apply => {
+                let Some(edit) = self.frames.opening_edit.take() else {
+                    return;
+                };
+                let Some(value) = typed_value(&edit.text) else {
+                    return;
+                };
+                match edit.part {
+                    Part::Width | Part::Sill => {
+                        set_size(&mut self.doc, edit.opening, edit.part, value);
+                    }
+                    Part::Start | Part::End => {
+                        set_gap(&mut self.doc, edit.opening, edit.part, value);
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use curva_architecture::doors::DOOR_TYPE;
+    use curva_architecture::walls::WALL_TYPE;
+    use curva_document::opo::{Host, PATH};
+
+    /// A 5 m wall along +X, a window of 1 m at 1 m with a sill of 900 mm, and a door of 900 mm at
+    /// 3 m.
+    fn wall_with_openings() -> (Document, u64, u64, u64) {
+        let mut doc = Document::default();
+        let wall = doc.add_opo(
+            OpoObject::new(WALL_TYPE).with_input(PATH, vec![[0.0, 0.0, 0.0], [5000.0, 0.0, 0.0]]),
+        );
+        let mut window = OpoObject::new(WINDOW_TYPE).hosted(Host::new(wall, 1000.0));
+        window.values.insert("width".to_owned(), json!(1.0));
+        window.values.insert("sill_height".to_owned(), json!(0.9));
+        let window = doc.add_opo(window);
+        let mut door = OpoObject::new(DOOR_TYPE).hosted(Host::new(wall, 3000.0));
+        door.values.insert("nominal_width".to_owned(), json!(0.9));
+        let door = doc.add_opo(door);
+        (doc, wall, window, door)
+    }
+
+    fn distance_of(doc: &Document, id: u64) -> f64 {
+        doc.opo_object(id)
+            .and_then(|o| o.host.as_ref())
+            .map_or(f64::NAN, |h| h.distance)
+    }
+
+    #[test]
+    fn the_gaps_are_to_the_neighbour_or_to_the_wall_end() {
+        assert_eq!(
+            bounds(3000.0, 900.0, &[(1000.0, 1000.0)], 5000.0),
+            (2000.0, 5000.0)
+        );
+        assert_eq!(
+            bounds(1000.0, 1000.0, &[(3000.0, 900.0)], 5000.0),
+            (0.0, 3000.0)
+        );
+        assert_eq!(bounds(1000.0, 1000.0, &[], 5000.0), (0.0, 5000.0));
+    }
+
+    #[test]
+    fn a_typed_start_gap_moves_the_opening_and_undo_puts_it_back() {
+        let (mut doc, _, window, door) = wall_with_openings();
+        assert!(set_gap(&mut doc, door, Part::Start, 500.0));
+        assert!((distance_of(&doc, door) - 2500.0).abs() < 1e-6);
+        doc.undo();
+        assert!((distance_of(&doc, door) - 3000.0).abs() < 1e-6);
+        assert!(
+            (distance_of(&doc, window) - 1000.0).abs() < 1e-6,
+            "the window stays"
+        );
+    }
+
+    #[test]
+    fn a_typed_end_gap_is_measured_to_the_opening_after_it() {
+        let (mut doc, _, window, _) = wall_with_openings();
+        assert!(set_gap(&mut doc, window, Part::End, 2000.0));
+        // The door after the window starts at 3000, so a gap of 2000 puts the window at 0.
+        assert!((distance_of(&doc, window) - 0.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn a_typed_width_or_sill_is_stored_in_metres_and_only_where_it_applies() {
+        let (mut doc, _, window, door) = wall_with_openings();
+        assert!(set_size(&mut doc, window, Part::Width, 1200.0));
+        let width = doc.opo_object(window).expect("a window").values["width"].as_f64();
+        assert_eq!(width, Some(1.2));
+        assert!(set_size(&mut doc, window, Part::Sill, 1100.0));
+        let sill = doc.opo_object(window).expect("a window").values["sill_height"].as_f64();
+        assert_eq!(sill, Some(1.1));
+        assert!(
+            !set_size(&mut doc, door, Part::Sill, 1000.0),
+            "a door has no sill"
+        );
+        assert!(
+            !set_size(&mut doc, window, Part::Width, 0.0),
+            "a width is a size"
+        );
+        assert!(
+            !set_gap(&mut doc, window, Part::End, 9000.0),
+            "a gap cannot leave the wall"
+        );
+    }
+}
+
+#[cfg(test)]
+mod numbers_tests {
+    use super::*;
+    use curva_architecture::doors::DOOR_TYPE;
+    use curva_architecture::walls::WALL_TYPE;
+    use curva_document::opo::{Host, PATH};
+
+    /// A 6 m wall along X, with a window 1 m wide and 1.2 m high at 1 m on a sill of 900 mm.
+    fn wall_and_window() -> (Document, u64, u64) {
+        let mut doc = Document::default();
+        let wall = doc.add_opo(
+            OpoObject::new(WALL_TYPE).with_input(PATH, vec![[0.0, 0.0, 0.0], [6000.0, 0.0, 0.0]]),
+        );
+        let mut window = OpoObject::new(WINDOW_TYPE).hosted(Host::new(wall, 1000.0));
+        window
+            .values
+            .insert("panel_1_operation".to_owned(), json!("fixed"));
+        let window = doc.add_opo(window);
+        (doc, wall, window)
+    }
+
+    /// A plan-like view at `scale` pixels per millimetre: model x runs right, model z runs down.
+    fn view(scale: f32) -> impl Fn(Point) -> Option<egui::Pos2> {
+        move |p: Point| Some(egui::pos2((p[0] as f32) * scale, (-p[2] as f32) * scale))
+    }
+
+    #[test]
+    fn a_selected_window_in_a_six_metre_wall_gets_its_four_numbers() {
+        let (doc, _, window) = wall_and_window();
+        // 0.1 px/mm: the window's height is 210 px, well past the 80 px it needs.
+        let numbers = opening_numbers(&doc, window, &view(0.1));
+        let parts: Vec<Part> = numbers.iter().map(|n| n.part).collect();
+        assert_eq!(parts, vec![Part::Width, Part::Start, Part::End, Part::Sill]);
+        let width = numbers
+            .iter()
+            .find(|n| n.part == Part::Width)
+            .expect("width");
+        assert_eq!(
+            width.text, "1200",
+            "the type's width, as the command places it"
+        );
+        let end = numbers.iter().find(|n| n.part == Part::End).expect("end");
+        assert_eq!(
+            end.text, "3800",
+            "6000 less the window's end at 2200 (1000 plus its 1200 width)"
+        );
+    }
+
+    #[test]
+    fn a_small_window_shows_no_numbers_and_nor_do_objects_outside_a_wall() {
+        let (doc, _, window) = wall_and_window();
+        assert!(
+            opening_numbers(&doc, window, &view(0.01)).is_empty(),
+            "under 80 px"
+        );
+        assert!(
+            opening_numbers(&doc, 999_999, &view(0.1)).is_empty(),
+            "no such object"
+        );
+    }
+
+    #[test]
+    fn a_door_gets_its_width_and_gaps_but_no_sill() {
+        let (mut doc, wall, _) = wall_and_window();
+        let mut door = OpoObject::new(DOOR_TYPE).hosted(Host::new(wall, 3000.0));
+        door.values.insert("nominal_width".to_owned(), json!(0.9));
+        door.values.insert("nominal_height".to_owned(), json!(2.1));
+        let door = doc.add_opo(door);
+        let parts: Vec<Part> = opening_numbers(&doc, door, &view(0.1))
+            .iter()
+            .map(|n| n.part)
+            .collect();
+        assert_eq!(parts, vec![Part::Width, Part::Start, Part::End]);
+    }
+
+    #[test]
+    fn the_gap_the_width_and_the_gap_share_one_line_outside_the_wall() {
+        let (doc, _, window) = wall_and_window();
+        let numbers = opening_numbers(&doc, window, &view(0.1));
+        let line = |part: Part| {
+            numbers
+                .iter()
+                .find(|n| n.part == part)
+                .expect("a number")
+                .marks
+                .line
+        };
+        let (start, width, end) = (line(Part::Start), line(Part::Width), line(Part::End));
+        assert!(
+            (start[0].y - width[0].y).abs() < 1e-3,
+            "start and width on one line"
+        );
+        assert!(
+            (width[0].y - end[0].y).abs() < 1e-3,
+            "width and end on one line"
+        );
+    }
+}
+
+/// Sets an opening's height in millimetres: a window's own, or a door's nominal height. One step.
+pub(crate) fn set_height(doc: &mut Document, id: u64, mm: f64) -> bool {
+    let Some(opening) = doc.opo_object(id).filter(|o| is_opening(&o.opo_type)) else {
+        return false;
+    };
+    let key = if opening.opo_type == WINDOW_TYPE {
+        "height"
+    } else {
+        "nominal_height"
+    };
+    if !mm.is_finite() || mm <= 0.0 {
+        return false;
+    }
+    doc.edit_opo(id, |o| {
+        o.values.insert(key.to_owned(), json!(mm / 1000.0));
+    });
+    true
+}
