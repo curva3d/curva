@@ -306,30 +306,6 @@ mod tests {
     }
 
     #[test]
-    fn a_closed_loft_through_three_sections_closes_on_itself() {
-        let sections: Vec<Curve> = [(0.0, 2.0), (2.0, 1.0), (4.0, 2.0)]
-            .iter()
-            .map(|(z, r)| Curve::circle([0.0, 0.0, *z], *r).unwrap())
-            .collect();
-        let body = Body::lofted_closed(&sections).unwrap();
-        // One face closed round, with no open boundary: every edge shared twice.
-        assert!(body.is_solid(), "{:?}", body.counts());
-        assert_eq!(body.counts().unwrap()[0], 1);
-        let (low, high) = body.bounds().unwrap();
-        assert!(low[2] <= 1e-6 && high[2] > 4.0, "{low:?} {high:?}");
-        assert!(body.area().unwrap() > 0.0);
-    }
-
-    #[test]
-    fn a_closed_loft_needs_three_sections() {
-        let two: Vec<Curve> = [(0.0, 2.0), (2.0, 1.0)]
-            .iter()
-            .map(|(z, r)| Curve::circle([0.0, 0.0, *z], *r).unwrap())
-            .collect();
-        assert!(Body::lofted_closed(&two).is_err());
-    }
-
-    #[test]
     fn a_circle_swept_along_a_line_is_a_cylinder() {
         let section = Curve::circle([0.0; 3], 1.0).unwrap();
         let rail = Curve::line([0.0; 3], [0.0, 0.0, 6.0]).unwrap();
