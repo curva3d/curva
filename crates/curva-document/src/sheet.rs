@@ -160,6 +160,8 @@ fn at(place: &Text, u: f64, v: f64) -> Point {
 fn words(place: &Text, content: &str, u: f64, v: f64, height: f64, align: TextAlign) -> Text {
     Text {
         columns: Vec::new(),
+        heading_rows: 0,
+        total_rows: 0,
         content: content.to_owned(),
         origin: at(place, u, v),
         height,
@@ -508,6 +510,8 @@ mod tests {
     fn place(height: f64) -> Text {
         Text {
             columns: Vec::new(),
+            heading_rows: 0,
+            total_rows: 0,
             content: String::new(),
             origin: [10.0, 20.0, 0.0],
             x: [1.0, 0.0, 0.0],

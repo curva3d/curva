@@ -430,6 +430,7 @@ fn columned_glyphs(text: &crate::annotation::Text, font: &[u8]) -> Vec<Vec<Curve
     }
     let total = at;
     let line_down = text.height * LINE_SPACING;
+    let rows = text.content.lines().count();
     let mut glyphs = Vec::new();
     let mut rules = Vec::new();
     for (row, line) in text.content.lines().enumerate() {
@@ -460,7 +461,11 @@ fn columned_glyphs(text: &crate::annotation::Text, font: &[u8]) -> Vec<Vec<Curve
             // Midway between this row's baseline and the one above it.
             #[allow(clippy::cast_precision_loss)]
             let rule_down = (row as f64 - 0.5) * line_down;
-            let thickness = if line.starts_with("Total") {
+            // The stronger rule sits under the heading and above the first totals line, as the
+            // table says which rows those are, whatever their words.
+            let under_heading = text.heading_rows > 0 && row == text.heading_rows;
+            let above_totals = text.total_rows > 0 && row + text.total_rows == rows;
+            let thickness = if under_heading || above_totals {
                 text.height * 0.1
             } else {
                 text.height * 0.03
@@ -532,5 +537,67 @@ mod mesh_tests {
         // A box mesh's twelve edges are its outline, each once.
         assert_eq!(shape.outlines().len(), 12);
         assert!(shape.curve().is_none() && shape.body().is_none() && shape.mesh().is_some());
+    }
+}
+
+#[cfg(test)]
+mod table_overlap_tests {
+    use super::text_glyphs;
+    use crate::annotation::{Column, Text, TextAlign};
+    use crate::spaces::table_columns;
+
+    /// A text one metre across, with a text height of a quarter of a metre, as a metre model has.
+    fn table(content: &str, columns: Vec<Column>) -> Text {
+        Text {
+            content: content.to_owned(),
+            origin: [0.0; 3],
+            x: [1.0, 0.0, 0.0],
+            y: [0.0, 1.0, 0.0],
+            height: 0.25,
+            font: None,
+            align: TextAlign::Left,
+            columns,
+            heading_rows: 0,
+            total_rows: 0,
+            style: 0,
+        }
+    }
+
+    /// The smallest and largest x of every glyph of a text.
+    fn x_span(text: &Text) -> (f64, f64) {
+        text_glyphs(text)
+            .iter()
+            .flatten()
+            .filter_map(|c| c.sample().ok())
+            .flatten()
+            .fold((f64::MAX, f64::MIN), |(lo, hi), p| {
+                (lo.min(p[0]), hi.max(p[0]))
+            })
+    }
+
+    #[test]
+    fn a_long_name_stays_left_of_the_value_column_in_a_metre_model() {
+        let name = "A very long room name that goes on and on";
+        let columns = table_columns(&format!("{name}\t12.34 m2\n"), None, 0.25);
+        let label = table(&format!("{name}\t"), columns.clone());
+        let (_, right) = x_span(&label);
+        assert!(
+            right < columns[0].width,
+            "label glyphs reach {right}, but the value column starts at {}",
+            columns[0].width
+        );
+    }
+
+    #[test]
+    fn a_value_stays_right_of_the_label_column_in_a_metre_model() {
+        let name = "A very long room name that goes on and on";
+        let columns = table_columns(&format!("{name}\t12.34 m2\n"), None, 0.25);
+        let value = table("\t12.34 m2", columns.clone());
+        let (left, _) = x_span(&value);
+        assert!(
+            left >= columns[0].width,
+            "value glyphs start at {left}, before the value column at {}",
+            columns[0].width
+        );
     }
 }

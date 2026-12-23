@@ -10,10 +10,14 @@ use crate::recipe::{Context, Edit, Made, OptionDef, Recipe, StepDef};
 use curva_architecture::{doors, walls, windows};
 use curva_document::Shape;
 use curva_document::annotation::{Annotation, Text, TextAlign};
-use curva_document::spaces::{COLUMNS_KEY, KINDS_KEY, TABLE_KEY, TOTALS_KEY, table_words_with};
+use curva_document::spaces::{
+    COLUMNS_KEY, HEADING_KEY, KINDS_KEY, TABLE_KEY, TOTALS_KEY, table_columns, table_layout,
+};
 
 /// The option that puts a totals line at the foot of the table, on by default.
 const TOTALS: &str = "Totals";
+/// The option that puts the heading row, with the names of the columns, at the top of the table, on by default.
+const HEADING: &str = "Heading";
 
 /// The openings and walls a table counts, each as its label and its OPO type.
 const COUNTED: [(&str, &str); 3] = [
@@ -28,12 +32,15 @@ pub struct Table;
 
 impl Recipe for Table {
     const NAME: &'static str = "table";
-    const OPTIONS: &'static [OptionDef] = &[OptionDef::toggle(TOTALS, true)];
+    const OPTIONS: &'static [OptionDef] = &[
+        OptionDef::toggle(TOTALS, true),
+        OptionDef::toggle(HEADING, true),
+    ];
 
     fn steps(&self, _cx: &Context<'_>) -> Vec<StepDef> {
         vec![
             StepDef::objects("prompt.table.columns").optional(),
-            StepDef::point("prompt.table.place").offering(&[TOTALS]),
+            StepDef::point("prompt.table.place").offering(&[TOTALS, HEADING]),
         ]
     }
 
@@ -56,19 +63,21 @@ impl Recipe for Table {
             .collect::<Vec<_>>()
             .join(",");
         let totals = cx.toggle(TOTALS);
+        let heading = cx.toggle(HEADING);
         let [x, y] = cx.plane();
+        let height = usual_height(cx.doc);
+        let (content, heading_rows, total_rows) =
+            table_layout(cx.doc, &kinds, &columns, totals, heading);
         let mut made = Made::default();
         made.add.push(Shape::Annotation(Annotation::Text(Text {
-            columns: curva_document::spaces::table_columns(
-                &table_words_with(cx.doc, &kinds, &columns, totals),
-                None,
-                usual_height(cx.doc),
-            ),
-            content: table_words_with(cx.doc, &kinds, &columns, totals),
+            columns: table_columns(&content, None, height),
+            heading_rows,
+            total_rows,
+            content,
             origin: at,
             x,
             y,
-            height: usual_height(cx.doc),
+            height,
             font: None,
             align: TextAlign::Left,
             style: cx.doc.current_annotation_style(),
@@ -82,6 +91,10 @@ impl Recipe for Table {
                 (
                     TOTALS_KEY.to_owned(),
                     if totals { "1" } else { "0" }.to_owned(),
+                ),
+                (
+                    HEADING_KEY.to_owned(),
+                    if heading { "1" } else { "0" }.to_owned(),
                 ),
             ],
         )]));

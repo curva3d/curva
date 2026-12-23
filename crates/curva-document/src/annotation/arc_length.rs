@@ -179,6 +179,8 @@ impl ArcLengthDimension {
         lines.extend(self.arc_symbol(origin, height));
         let text = Text {
             columns: Vec::new(),
+            heading_rows: 0,
+            total_rows: 0,
             content: shown,
             origin,
             x: self.x,

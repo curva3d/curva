@@ -74,6 +74,8 @@ impl Recipe for Space {
             };
             let text = Text {
                 columns: Vec::new(),
+                heading_rows: 0,
+                total_rows: 0,
                 content: words(&name, &outline, per_unit),
                 origin: centre(&outline),
                 x,

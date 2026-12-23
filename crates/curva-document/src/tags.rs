@@ -131,6 +131,8 @@ impl Document {
         let [x, y] = self.work_plane();
         Some(Text {
             columns: Vec::new(),
+            heading_rows: 0,
+            total_rows: 0,
             content: self.tag_words(source, field),
             origin,
             x,

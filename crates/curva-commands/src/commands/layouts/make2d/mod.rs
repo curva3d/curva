@@ -984,6 +984,8 @@ mod tests {
         use curva_document::annotation::{Annotation, Text, TextAlign};
         let note = |content: &str, origin, y| Text {
             columns: Vec::new(),
+            heading_rows: 0,
+            total_rows: 0,
             content: content.to_owned(),
             origin,
             x: [1.0, 0.0, 0.0],

@@ -22,6 +22,8 @@ pub const TABLE_KEY: &str = ".curva.va.table";
 pub const KINDS_KEY: &str = ".curva.va.table.kinds";
 /// Whether a table has its totals lines: `0` for off. A table without the key has them.
 pub const TOTALS_KEY: &str = ".curva.va.table.totals";
+/// Whether a table has its heading row: `1` for on. A table without the key has none.
+pub const HEADING_KEY: &str = ".curva.va.table.heading";
 /// The user text key a table keeps the ids of the columns picked for it under, `,` apart.
 pub const COLUMNS_KEY: &str = ".curva.va.table.columns";
 
@@ -130,13 +132,22 @@ impl Document {
             let kinds = object.user_text.get(KINDS_KEY).cloned().unwrap_or_default();
             let columns = ids(object.user_text.get(COLUMNS_KEY).map_or("", String::as_str));
             let totals = object.user_text.get(TOTALS_KEY).is_none_or(|v| v != "0");
-            let words = table_words_with(self, &kinds, &columns, totals);
-            // A table keeps its widths until its lines change, or it has none yet (an old table).
-            if text.content == words && !text.columns.is_empty() {
+            // An old table has no heading until its user turns it on.
+            let heading = object.user_text.get(HEADING_KEY).is_some_and(|v| v != "0");
+            let (words, heading_rows, total_rows) =
+                table_layout(self, &kinds, &columns, totals, heading);
+            // A table keeps its widths until its lines or rows change, or it has none yet.
+            if text.content == words
+                && !text.columns.is_empty()
+                && text.heading_rows == heading_rows
+                && text.total_rows == total_rows
+            {
                 continue;
             }
             let mut moved = text.clone();
             moved.columns = table_columns(&words, text.font.as_deref(), text.height);
+            moved.heading_rows = heading_rows;
+            moved.total_rows = total_rows;
             moved.content = words;
             Arc::make_mut(&mut self.state.objects[index]).shape =
                 Shape::Annotation(Annotation::Text(moved));
@@ -178,7 +189,8 @@ pub fn table_words(doc: &Document, kinds: &str, columns: &[u64]) -> String {
 }
 
 /// The lines of a table, with its totals lines when `totals` is set.
-pub fn table_words_with(doc: &Document, kinds: &str, columns: &[u64], totals: bool) -> String {
+fn table_lines(doc: &Document, kinds: &str, columns: &[u64], totals: bool) -> (Vec<String>, usize) {
+    let mut total_rows = 0;
     let metres = doc.state().unit.millimetres() / 1000.0;
     let spaces: Vec<(String, f64)> = doc
         .state()
@@ -205,6 +217,7 @@ pub fn table_words_with(doc: &Document, kinds: &str, columns: &[u64], totals: bo
     if totals && !spaces.is_empty() {
         let total: f64 = spaces.iter().map(|(_, size)| size).sum();
         lines.push(format!("Total area\t{total:.2} m2"));
+        total_rows += 1;
     }
     let counted: Vec<(&str, usize)> = kinds
         .split(';')
@@ -224,8 +237,36 @@ pub fn table_words_with(doc: &Document, kinds: &str, columns: &[u64], totals: bo
     if totals && (!counted.is_empty() || !columns.is_empty()) {
         let total: usize = counted.iter().map(|(_, count)| count).sum::<usize>() + picked;
         lines.push(format!("Total\t{total}"));
+        total_rows += 1;
     }
-    lines.join("\n")
+    (lines, total_rows)
+}
+
+/// The heading's words: the names of the table's two columns.
+const HEADING: (&str, &str) = ("Name", "Area");
+
+/// The lines of a table with its totals, as `table_lines` gives them.
+pub fn table_words_with(doc: &Document, kinds: &str, columns: &[u64], totals: bool) -> String {
+    table_lines(doc, kinds, columns, totals).0.join("\n")
+}
+
+/// A table's text with its heading row when `heading` is set, and how many lines are the heading
+/// and how many are totals: what the text of a table carries for its rules.
+#[must_use]
+pub fn table_layout(
+    doc: &Document,
+    kinds: &str,
+    columns: &[u64],
+    totals: bool,
+    heading: bool,
+) -> (String, usize, usize) {
+    let (lines, total_rows) = table_lines(doc, kinds, columns, totals);
+    let mut all = Vec::new();
+    if heading {
+        all.push(format!("{}\t{}", HEADING.0, HEADING.1));
+    }
+    all.extend(lines);
+    (all.join("\n"), usize::from(heading), total_rows)
 }
 
 /// How many objects are of the OPO type `kind`.
@@ -340,6 +381,8 @@ mod tests {
         let outline = doc.add(Curve::polyline(square(6000.0, 4000.0), true).unwrap());
         let label = doc.add_annotation(Annotation::Text(Text {
             columns: Vec::new(),
+            heading_rows: 0,
+            total_rows: 0,
             content: String::new(),
             origin: [0.0; 3],
             x: [1.0, 0.0, 0.0],
@@ -386,6 +429,8 @@ mod tests {
         let text = || {
             Annotation::Text(Text {
                 columns: Vec::new(),
+                heading_rows: 0,
+                total_rows: 0,
                 content: String::new(),
                 origin: [0.0; 3],
                 x: [1.0, 0.0, 0.0],
@@ -433,6 +478,8 @@ mod tests {
         let outline = doc.add(Curve::polyline(square(6000.0, 4000.0), true).unwrap());
         let table = doc.add_annotation(Annotation::Text(Text {
             columns: Vec::new(),
+            heading_rows: 0,
+            total_rows: 0,
             content: String::new(),
             origin: [0.0; 3],
             x: [1.0, 0.0, 0.0],
@@ -445,6 +492,8 @@ mod tests {
         doc.add_user_text(table, &[(TABLE_KEY.to_owned(), "1".to_owned())]);
         let label = doc.add_annotation(Annotation::Text(Text {
             columns: Vec::new(),
+            heading_rows: 0,
+            total_rows: 0,
             content: String::new(),
             origin: [0.0; 3],
             x: [1.0, 0.0, 0.0],

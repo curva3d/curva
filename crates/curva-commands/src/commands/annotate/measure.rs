@@ -169,6 +169,8 @@ impl Measure {
         } else {
             Annotation::Text(Text {
                 columns: Vec::new(),
+                heading_rows: 0,
+                total_rows: 0,
                 content: self.words(id),
                 origin: *points.first()?,
                 x,
