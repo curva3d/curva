@@ -27,6 +27,8 @@ pub(crate) struct LayoutsUi {
     renaming: Option<Renaming>,
     /// The folders folded shut.
     shut: BTreeSet<String>,
+    /// The small pictures of the sheets.
+    thumbs: crate::sheet_thumbs::Thumbnails,
 }
 
 /// A row being renamed: its number and name so far, and whether its name was given the keyboard.
@@ -62,6 +64,7 @@ enum Asked {
 impl Curva {
     /// The Layouts panel's contents.
     pub(crate) fn layouts_panel(&mut self, ui: &mut egui::Ui) {
+        self.frames.layouts_ui.thumbs.update(ui.ctx(), &self.doc);
         let mut asked = self.layouts_toolbar(ui);
         ui_kit::with_gap(ui, 0.0, |ui| {
             if let Some(a) = self.model_row(ui) {
@@ -107,6 +110,13 @@ impl Curva {
                             asked = Some(Asked::NewSheet(paper.to_owned()));
                             ui.close();
                         }
+                    }
+                });
+                ui.menu_button(say("ui.layouts.pictures"), |ui| {
+                    let shown = self.frames.layouts_ui.thumbs.shows(&self.doc);
+                    if ui_kit::menu_choice(ui, shown, &say("ui.layouts.pictures_show")).clicked() {
+                        self.frames.layouts_ui.thumbs.set_shown(!shown);
+                        ui.close();
                     }
                 });
                 let mut tool = |icon: &str, hint: String| {
@@ -261,6 +271,7 @@ impl Curva {
         let response = ui_kit::list_row(ui, picked, open, |ui| {
             ui_kit::tight(ui);
             ui.add_space(indent);
+            self.frames.layouts_ui.thumbs.paint(ui, &self.doc, layout);
             let grip = ui.scope_id().with(("layout grip", layout.id));
             ui.dnd_drag_source(grip, Dragged(layout.id), |ui| {
                 ui_kit::drag_grip(ui, ui_kit::SHEET_GRIP, ui_kit::ROW)

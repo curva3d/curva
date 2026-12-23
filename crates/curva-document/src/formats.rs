@@ -307,6 +307,17 @@ impl Document {
         }
     }
 
+    /// A copy of this model for drawing on another thread, such as a sheet's picture in the Layouts panel: its state and
+    /// file path, with its settings, and without undo or selection.
+    #[must_use]
+    pub fn read_copy(&self) -> Document {
+        Document {
+            state: self.state.clone(),
+            path: self.path.clone(),
+            ..self.settings_copy()
+        }
+    }
+
     /// Replaces this model with `other`, which keeps this one's formats, as `Open` and `New` do.
     pub fn replace_with(&mut self, mut other: Document) {
         other.formats = Arc::clone(&self.formats);
