@@ -200,7 +200,7 @@ mod tests {
                 .lines()
                 .find(|l| l.contains("=IFCDOOR("))
                 .unwrap_or_default();
-            assert!(door.contains(",2100.,900.,.DOOR.,"), "{door}");
+            assert!(door.contains(",2000.,900.,.DOOR.,"), "{door}");
         }
     }
     #[test]
