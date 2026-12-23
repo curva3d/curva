@@ -3,7 +3,7 @@
 //! rebuilds the object at once and is one undo step; a dragged number is one step when let go.
 
 use crate::*;
-use curva_architecture::doors::is_opening;
+use curva_architecture::doors::{DoorSize, OpeningFault, is_opening, opening_fault};
 use curva_architecture::settings::{Parameter, parameters};
 use curva_architecture::slabs::SLAB_TYPE;
 use curva_architecture::walls::WALL_TYPE;
@@ -251,10 +251,27 @@ impl Curva {
         });
         if value != current {
             let (name, default) = (parameter.name.clone(), parameter.default.clone());
+            if let Some(key) = self.opening_refusal(opo, &name, &value, &default) {
+                let line = self.text.render(&Message::new(key));
+                self.notices.push(Notice::new(line, NoticeAction::None));
+                return;
+            }
             self.doc.edit_opo(id, |object| {
                 store(&mut object.values, &name, value, &default);
             });
         }
+    }
+
+    /// The message for a door's or window's size or sill that the edit would make not fit its
+    /// wall, or clash with another opening, `None` when it fits. The value is the new one.
+    fn opening_refusal(
+        &self,
+        opo: &OpoObject,
+        name: &str,
+        value: &Value,
+        default: &Value,
+    ) -> Option<&'static str> {
+        refusal_for(&self.doc, opo, name, value, default)
     }
 
     /// A wall's layers, each with its thickness in metres. Returns the whole list when one of
@@ -315,9 +332,57 @@ impl Curva {
     }
 }
 
+/// The message key for a door's or window's size or sill that the edit would make not fit its
+/// wall or clash with another opening; `None` when it fits, or the object is not an opening.
+/// `value` is the new value of the parameter `name`, which `default` stands for when unset.
+pub(crate) fn refusal_for(
+    doc: &curva_document::Document,
+    opo: &OpoObject,
+    name: &str,
+    value: &Value,
+    default: &Value,
+) -> Option<&'static str> {
+    let watched = ["nominal_width", "nominal_height", "sill_height"];
+    if !is_opening(&opo.opo_type) || !watched.contains(&name) {
+        return None;
+    }
+    let host = opo.host.as_ref()?;
+    let mut trial = opo.values.clone();
+    store(&mut trial, name, value.clone(), default);
+    let size = DoorSize::of(&opo.opo_type, &trial);
+    let unit = doc.state().unit.millimetres();
+    match opening_fault(doc, host.wall, host.distance, &opo.opo_type, &size, unit)? {
+        OpeningFault::TooWide => Some("error.opening.too_wide"),
+        OpeningFault::Clash => Some("error.opening.clash"),
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use super::set_by_level;
+    use super::{refusal_for, set_by_level};
+    use curva_architecture::doors::DOOR_TYPE;
+    use curva_architecture::walls::WALL_TYPE;
+    use curva_document::opo::{Host, PATH};
+    use serde_json::json;
+
+    #[test]
+    fn a_door_widened_past_its_wall_is_refused_and_a_fitting_width_is_not() {
+        let mut doc = Document::default();
+        let wall = doc.add_opo(
+            OpoObject::new(WALL_TYPE).with_input(PATH, vec![[0.0, 0.0, 0.0], [5000.0, 0.0, 0.0]]),
+        );
+        let door = doc.add_opo(OpoObject::new(DOOR_TYPE).hosted(Host::new(wall, 2000.0)));
+        let opo = doc.opo_object(door).unwrap().clone();
+        // Values are in metres: 6 m is wider than the 5 m wall.
+        assert_eq!(
+            refusal_for(&doc, &opo, "nominal_width", &json!(6.0), &json!(0.9)),
+            Some("error.opening.too_wide")
+        );
+        assert_eq!(
+            refusal_for(&doc, &opo, "nominal_width", &json!(0.8), &json!(0.9)),
+            None
+        );
+    }
     use curva_document::Document;
     use curva_document::levels::OnLevel;
     use curva_document::opo::OpoObject;
