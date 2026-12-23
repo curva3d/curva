@@ -10,10 +10,13 @@ use curva_document::blocks::{PLACED_AS_IS, Placement};
 use curva_document::opo::{FILE_KEY, FILE_TYPE_KEY, Host, Kept, OpoObject, OpoType, PATH, Rebuilt};
 use curva_document::{Document, Shape, Unit};
 use curva_kernel::{Curve, Point};
+use serde_json::json;
 use std::sync::Arc;
 
 const WALL: &str = "IfcWall";
 const DOOR: &str = "door-single-swing";
+const COLUMN: &str = "IfcColumn";
+const BEAM: &str = "IfcBeam";
 
 /// A stand-in for `curva-architecture`: a wall is built where it stands, as its path; a door in
 /// its own frame, as a line across its 900 opening, one copy for every door.
@@ -21,32 +24,34 @@ fn build(doc: &Document, ids: &[u64]) -> Vec<Rebuilt> {
     ids.iter()
         .filter_map(|&id| {
             let object = doc.opo_object(id)?;
-            Some(if object.opo_type == WALL {
-                let path = object.inputs.get(PATH)?.clone();
-                Rebuilt {
-                    object: id,
-                    key: format!("wall {id}"),
-                    shapes: Some(vec![Shape::Curve(Curve::polyline(path, false).ok()?)]),
-                    placement: Some(PLACED_AS_IS),
-                    opo_type: None,
-                    plan: None,
-                }
-            } else {
-                let key = "door 900".to_owned();
-                let shapes = doc.built_copy(&key).is_none().then(|| {
-                    vec![Shape::Curve(
-                        Curve::line([-450.0, 0.0, 0.0], [450.0, 0.0, 0.0]).unwrap(),
-                    )]
-                });
-                Rebuilt {
-                    object: id,
-                    key,
-                    shapes,
-                    placement: None,
-                    opo_type: None,
-                    plan: None,
-                }
-            })
+            Some(
+                if object.opo_type == WALL || object.opo_type == COLUMN || object.opo_type == BEAM {
+                    let path = object.inputs.get(PATH)?.clone();
+                    Rebuilt {
+                        object: id,
+                        key: format!("wall {id}"),
+                        shapes: Some(vec![Shape::Curve(Curve::polyline(path, false).ok()?)]),
+                        placement: Some(PLACED_AS_IS),
+                        opo_type: None,
+                        plan: None,
+                    }
+                } else {
+                    let key = "door 900".to_owned();
+                    let shapes = doc.built_copy(&key).is_none().then(|| {
+                        vec![Shape::Curve(
+                            Curve::line([-450.0, 0.0, 0.0], [450.0, 0.0, 0.0]).unwrap(),
+                        )]
+                    });
+                    Rebuilt {
+                        object: id,
+                        key,
+                        shapes,
+                        placement: None,
+                        opo_type: None,
+                        plan: None,
+                    }
+                },
+            )
         })
         .collect()
 }
@@ -270,4 +275,53 @@ fn a_door_written_without_its_wall_comes_back_in_no_wall() {
     // Only the type it uses goes into the file.
     assert!(back.opo_type(WALL).is_none());
     assert!(back.opo_type(DOOR).is_some());
+}
+
+#[test]
+fn a_column_and_a_beam_come_back_with_their_level_style_material_and_flag() {
+    let mut doc = Document::default();
+    doc.set_opo_builder(Some(build));
+    let first = doc.add_level("First floor", 3000.0).expect("a level");
+    let column = doc.add_opo(
+        OpoObject::new(COLUMN)
+            .with_input(PATH, vec![[0.0, 0.0, 3000.0], [0.0, 0.0, 6000.0]])
+            .with_value("style", json!("Heavy"))
+            .with_value("material", json!("Steel"))
+            .with_value("load_bearing", json!(true)),
+    );
+    doc.put_on_level(column, Some(first));
+    doc.add_opo(
+        OpoObject::new(BEAM)
+            .with_input(PATH, vec![[0.0, 0.0, 6000.0], [6000.0, 0.0, 6000.0]])
+            .with_value("load_bearing", json!(false)),
+    );
+    doc.refresh_history();
+    let back = through_a_file(&doc, None, |_| {});
+    let members: Vec<OpoObject> = back
+        .state()
+        .objects
+        .iter()
+        .filter_map(|o| match &o.shape {
+            Shape::Opo(opo) if opo.opo_type == COLUMN || opo.opo_type == BEAM => Some(opo.clone()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(members.len(), 2, "both come back");
+    let heavy = members
+        .iter()
+        .find(|m| m.opo_type == COLUMN)
+        .expect("the column");
+    assert_eq!(heavy.values["style"], json!("Heavy"));
+    assert_eq!(heavy.values["material"], json!("Steel"));
+    assert_eq!(heavy.values["load_bearing"], json!(true));
+    assert_eq!(heavy.level.map(|l| l.id), Some(first));
+    assert_eq!(
+        heavy.inputs[PATH],
+        vec![[0.0, 0.0, 3000.0], [0.0, 0.0, 6000.0]]
+    );
+    let beam = members
+        .iter()
+        .find(|m| m.opo_type == BEAM)
+        .expect("the beam");
+    assert_eq!(beam.values["load_bearing"], json!(false));
 }
