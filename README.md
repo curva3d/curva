@@ -24,7 +24,7 @@ for the kind of work, all on one model.
 | [**Analysis**](https://curva3d.com/analysis/) | Later | Sun and shadow, wind, views and carbon, run on the live model |
 | [**Publisher**](https://curva3d.com/publisher/) | Planned | From the model to the drawing set: sheets and drawing sets, title blocks, revisions, presentation boards and exports, all live from the model |
 
-**Status:** preview, 0.1.9. Freeform with NURBS, meshes and SubD; layouts, Make2D, dimensions and
+**Status:** preview, 0.2.0. Freeform with NURBS, meshes and SubD; layouts, Make2D, dimensions and
 printing; Rhino `.3dm`, DWG, DXF, SketchUp, STEP and mesh files; commands checked against Rhino 8.
 Early and unpolished: a Windows installer, a macOS disk image and a Linux AppImage are on the
 [Releases page](https://github.com/curva3d/curva/releases).

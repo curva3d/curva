@@ -67,14 +67,23 @@ pub(crate) fn picture_from(
     camera: &Camera,
     ghosted: bool,
 ) -> Result<Vec<u8>, String> {
-    let outlines = Outlines::of(doc.state());
-    let aspect = f64::from(PICTURE_SIZE[0]) / f64::from(PICTURE_SIZE[1]);
-    let path = std::env::temp_dir().join(format!("curva-mcp-{}.png", std::process::id()));
     let style = if ghosted {
         curva_viewport::Style::ghosted()
     } else {
         curva_viewport::Style::shaded()
     };
+    picture_styled(doc, camera, style)
+}
+
+/// A picture of the model seen by `camera` in `style`, as the bytes of a PNG file.
+fn picture_styled(
+    doc: &Document,
+    camera: &Camera,
+    style: curva_viewport::Style,
+) -> Result<Vec<u8>, String> {
+    let outlines = Outlines::of(doc.state());
+    let aspect = f64::from(PICTURE_SIZE[0]) / f64::from(PICTURE_SIZE[1]);
+    let path = std::env::temp_dir().join(format!("curva-mcp-{}.png", std::process::id()));
     let (picture, camera) = picture_of(doc, &outlines, camera, aspect, style);
     save_bevy_view(picture, &camera, &path)?;
     let bytes = std::fs::read(&path).map_err(|error| error.to_string())?;
@@ -89,6 +98,9 @@ fn save_bevy_view(picture: Picture, camera: &Camera, path: &std::path::Path) -> 
     // The Hidden and Technical display modes draw on white paper, as their faces are (#164).
     let background = if picture.style.light() == Some(curva_viewport::Light::Flat) {
         (theme::PAPER, theme::PAPER)
+    } else if let Some(one) = picture.style.backdrop {
+        // A style that fills its background with one colour (Paper's white) draws on it.
+        crate::styles::one_colour_backdrop(one)
     } else if picture.style.light() == Some(curva_viewport::Light::Sun) {
         crate::sheets::MASSING_SKY
     } else {
@@ -268,6 +280,15 @@ impl Curva {
         }
     }
 
+    /// Whether an agent is connected: it has asked Curva for something just now.
+    pub(crate) fn agent_connected(&self) -> bool {
+        self.agents.agent.is_some()
+            && self
+                .agents
+                .agent_seen
+                .is_some_and(|seen| seen.elapsed() < AGENT_RECENT)
+    }
+
     /// Agent access, and whether an agent is talking to Curva.
     pub(crate) fn agent_status(&mut self, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
@@ -276,11 +297,7 @@ impl Curva {
                 &mut self.agent_on,
                 self.text.render(&Message::new("ui.agent")),
             );
-            let recent = self
-                .agents
-                .agent_seen
-                .is_some_and(|seen| seen.elapsed() < AGENT_RECENT);
-            let (key, colour) = match (self.agents.agent.is_some(), recent) {
+            let (key, colour) = match (self.agents.agent.is_some(), self.agent_connected()) {
                 (false, _) => ("ui.agent.off", ui_kit::colours::quiet()),
                 (true, false) => ("ui.agent.waiting", ui_kit::colours::quiet()),
                 (true, true) => ("ui.agent.active", ui_kit::colours::live()),
@@ -424,7 +441,19 @@ mod tests {
             doc.add_body(
                 curva_kernel::Body::cuboid(at([-3.0, -3.0, 0.0]), [6.0, 6.0, 4.0]).unwrap(),
             );
-            mcp_picture(&doc).ok().and_then(|bytes| pixels_of(&bytes))
+            // The grid round the origin is switched off here: the far model's picture never
+            // showed it, so only the model is compared.
+            let mut camera = Camera::default();
+            if let Some((low, high)) = Outlines::of(doc.state()).bounds() {
+                camera.frame(low, high);
+            }
+            let style = curva_viewport::Style {
+                grid: false,
+                ..curva_viewport::Style::shaded()
+            };
+            picture_styled(&doc, &camera, style)
+                .ok()
+                .and_then(|bytes| pixels_of(&bytes))
         };
         let (Some(near), Some(far)) =
             (picture([2000.0, 2000.0, 0.0]), picture([5.0e8, 5.0e8, 0.0]))
