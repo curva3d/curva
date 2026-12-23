@@ -16,13 +16,15 @@ use curva_architecture::library_versions;
 use curva_architecture::slabs::{self, SLAB_TYPE};
 use curva_document::Shape;
 use curva_architecture::builder::door_preview;
-use curva_document::opo::{BOUNDARY, OpoObject};
+use curva_document::opo::{BOUNDARY, Host, OpoObject};
 use curva_kernel::Point;
 use std::collections::BTreeMap;
 
 const WIDTH: &str = "Width";
 const HEIGHT: &str = "Height";
 const SILL: &str = "Sill";
+/// Where the point it is placed at lies across the opening: its left edge, its centre or its right edge.
+const HORIZONTAL: &str = "Horizontal";
 /// The mode that makes holes from the curves picked in slabs.
 const FROM_CURVES: &str = "FromCurves";
 
@@ -40,14 +42,23 @@ impl Recipe for Opening {
         OptionDef::distance(WIDTH, TYPE_SIZE[0], false),
         OptionDef::distance(HEIGHT, TYPE_SIZE[1], false),
         OptionDef::distance(SILL, TYPE_SIZE[2], true),
+        OptionDef::name(HORIZONTAL, "Centre"),
         OptionDef::mode(FROM_CURVES),
     ];
+
+    fn choices(&self, _cx: &Context<'_>, option: &str) -> Option<Vec<String>> {
+        let names: &[&str] = match option {
+            HORIZONTAL => &["Left", "Centre", "Right"],
+            _ => return None,
+        };
+        Some(names.iter().map(|&name| name.to_owned()).collect())
+    }
 
     fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
         if cx.mode == Some(FROM_CURVES) {
             return vec![StepDef::objects("prompt.openingfromcurves.curves").curves()];
         }
-        vec![StepDef::point_or_number("prompt.window.place").offering(&[WIDTH, HEIGHT, SILL])]
+        vec![StepDef::point_or_number("prompt.window.place").offering(&[WIDTH, HEIGHT, SILL, HORIZONTAL])]
     }
 
     fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
@@ -69,6 +80,7 @@ impl Recipe for Opening {
                 Err(Message::new("error.door.no_wall"))
             };
         };
+        let host = aligned(host, &cx.name(HORIZONTAL), cx.number(WIDTH));
         if cx.previewing {
             let add = door_preview(cx.doc, host.wall, host, size)
                 .map_err(|e| Message::with("error.geometry", vec![e.to_string()]))?;
@@ -92,6 +104,21 @@ impl Recipe for Opening {
             message: Some(Message::new("done.window")),
             ..Made::default()
         })
+    }
+}
+
+/// Moves a host so that the point it was placed at is the opening's left edge (seen along the wall),
+/// its centre or its right edge. `width` is the opening's width in the model's unit.
+fn aligned(host: Host, alignment: &str, width: f64) -> Host {
+    let half = width / 2.0;
+    let shift = match alignment {
+        "Left" => half,
+        "Right" => -half,
+        _ => 0.0,
+    };
+    Host {
+        distance: host.distance + shift,
+        ..host
     }
 }
 
@@ -271,6 +298,14 @@ mod tests {
             [hi, hi, 0.0],
             [lo, hi, 0.0],
         ]
+    }
+
+    #[test]
+    fn an_opening_aligned_left_or_right_starts_or_ends_at_its_point() {
+        let host = Host::new(1, 2000.0);
+        assert_eq!(aligned(host, "Left", 900.0).distance, 2450.0);
+        assert_eq!(aligned(host, "Centre", 900.0).distance, 2000.0);
+        assert_eq!(aligned(host, "Right", 900.0).distance, 1550.0);
     }
 
     #[test]
