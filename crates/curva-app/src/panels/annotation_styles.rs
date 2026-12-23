@@ -68,11 +68,8 @@ impl Curva {
         let say = |key: &'static str| self.text.render(&Message::new(key));
         let mut action = None;
         ui.horizontal(|ui| {
-            if ui
-                .radio(current, "")
-                .on_hover_text(say("ui.annotationstyles.current"))
-                .clicked()
-            {
+            let mark = ui.radio(current, "");
+            if ui_kit::described(mark, || self.about("ui.annotationstyles.current")).clicked() {
                 action = Some(StyleAction::Current(style.id));
             }
             let mut name = style.name.clone();

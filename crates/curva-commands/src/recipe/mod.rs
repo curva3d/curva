@@ -162,6 +162,11 @@ pub enum Edit {
     WallPath(u64, Vec<curva_kernel::Point>),
     /// Adds a hole to a slab, as SlabSubtract does: the closed ring, drawn inside its outline.
     SlabHole(u64, Vec<curva_kernel::Point>),
+    /// Puts the objects just made on the layer at this path, made if there is none (for
+    /// VisualARQ's Sections layer).
+    LayerNew(String),
+    /// Sets this user text on the objects just made.
+    UserTextNew(String, String),
 }
 
 /// A new object made from an existing one, such as an offset.

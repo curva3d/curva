@@ -548,6 +548,11 @@ impl<R: Recipe> RecipeCommand<R> {
                     });
                 }
                 Edit::SlabHole(slab, ring) => add_slab_hole(doc, slab, &ring),
+                Edit::LayerNew(path) => {
+                    let layer = doc.layer_at_path(&path);
+                    doc.move_to_layer(&added, layer);
+                }
+                Edit::UserTextNew(key, value) => doc.set_user_text(&added, &key, &value),
                 Edit::GroupNew(counts) => group_runs(doc, &added, &counts),
                 Edit::Group(ids) => {
                     doc.group(&ids);
