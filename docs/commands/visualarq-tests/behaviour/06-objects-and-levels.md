@@ -61,9 +61,9 @@ branch, so each one below says where it is.
 | Level switch **Visible** (hiding) | Already there on `check/levels-notes` | `Level.hidden` |
 | Isolate and show all | Already there on `check/levels-notes` | Right-click menu of a level |
 | Double-click makes a level visible, with those above it | To check | Not read yet |
-| Level switch **Linked** (objects follow the level) | Decision | Curva has no such switch. Its rule for a level is `reaches_above` on the object. The note says the switch starts off, which would stop walls and slabs following a level's elevation by default. Today they do; the owner should decide before this is built |
-| Object switch **Link to level** | Missing | Properties sets an object's level, but there is no switch to stop it following |
-| An object follows only when both switches are on | Missing | Waits for the two switches above |
+| Level switch **Linked** (objects follow the level) | Built on check/shared-settings, **different on purpose**: on by default, so objects follow their level as they do in Curva today. The note starts it off; the owner's decision keeps it on |
+| Object switch **Moves with its level** | Built on check/shared-settings, different on purpose: on by default. Set in Properties for several selected objects. Turning it off or on moves nothing |
+| An object follows only when both switches are on | Built on check/shared-settings (`Levels::moves_with_level` and `linked`) |
 | Objects in a level by base height, not by offset | Partly there | `put_on_level` puts an object on a level; the band of heights is not checked |
 | Doors and openings move with their wall, never twice | Already there | A door is hosted in its wall (`Host`) |
 | The level change and everything that moved are one undo step | Already there | `SetLevel` and `put_many_on_level` make one step |
