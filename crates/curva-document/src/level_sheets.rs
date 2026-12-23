@@ -116,12 +116,16 @@ impl Document {
                 }
             },
         };
-        let _ = self.set_sheet_number(made, &number);
         let in_folder = if self.layout_folders().iter().any(|f| f == folder) {
             folder.to_owned()
         } else {
             self.add_layout_folder(folder)
         };
+        // A folder with a start numbers its sheets from it when they are placed in it, as a new
+        // layout does; otherwise the level's next number.
+        if self.folder_start(&in_folder).is_none() {
+            let _ = self.set_sheet_number(made, &number);
+        }
         self.place_layout(made, Some(in_folder.as_str()), None);
         let _ = self.place_view_in_free_space(view, made, None, None);
         sheets.of.insert(level, made);
@@ -206,6 +210,15 @@ mod tests {
             doc.sheet_number(sheet_named(&doc, "Plans, Level 2")),
             Some("3")
         );
+    }
+
+    #[test]
+    fn a_folder_with_a_start_numbers_its_level_sheets_from_it() {
+        let (mut doc, _) = three_levels();
+        doc.set_folder_start("Plans", Some("A-101"));
+        assert!(doc.place_each_on_sheet("Plans", None));
+        let numbers: Vec<Option<&str>> = doc.layouts().iter().map(|l| l.number()).collect();
+        assert_eq!(numbers, [Some("A-101"), Some("A-102"), Some("A-103")]);
     }
 
     #[test]
