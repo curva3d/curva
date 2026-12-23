@@ -1,4 +1,4 @@
-# Rhino parity for NURBS modelling
+﻿# Rhino parity for NURBS modelling
 
 The list of Rhino 8 commands for NURBS modelling (spec `docs/specs/rhino-parity.md`), by group, with
 Curva's status:
@@ -105,8 +105,8 @@ Written on 12 November 2026 from the Rhino 8 command list.
 | ExtrudeCrvToPoint | partly | Smooth curves close to a tip a ten-thousandth of their size, not a single point; `DeleteInput` to come |
 | Revolve | partly | Options to come: `Deformable`, `PointCount`, `SplitAtTangents` |
 | RailRevolve | partly | The surface passes through the profile at 72 angles and is skinned between them; `ScaleHeight` to come |
-| Loft | partly | Options to come: `Point`, `Style`, `Closed`, `MatchStartTangent`, `MatchEndTangent`, `SplitAtTangents`, `AlignCurves`, `Rebuild`, `Refit` |
-| Sweep1 | partly | Options to come: `ChainEdges`, `Point`, `FrameStyle`, `Closed`, `UntrimmedMiters`, `RefitRail`, `AlignCrossSections` |
+| Loft | partly | Options to come: `Point`, `Style`, `MatchStartTangent`, `MatchEndTangent`, `SplitAtTangents`, `AlignCurves`, `Rebuild`, `Refit` |
+| Sweep1 | partly | Options to come: `ChainEdges`, `Point`, `FrameStyle`, `UntrimmedMiters`, `RefitRail`, `AlignCrossSections` |
 | Sweep2 | partly | One cross section, placed exactly at 64 stations and skinned between; `MaintainHeight` to come |
 | NetworkSrf | partly | Sorts the curves into their two families itself; `EdgeMatching` and `Tolerances` to come; rational curves (arcs) are refused by the engine |
 | Patch | partly | Fills a closed chain of curves; points, `UVSpans`, `Stiffness` and the other options to come |
@@ -129,8 +129,8 @@ Written on 12 November 2026 from the Rhino 8 command list.
 |---|---|---|
 | Box | partly | Options to come: `Diagonal`, `3Point`, `EdgeMidpoint`, `Vertical` |
 | Sphere | partly | Options to come: `3Point`, `Tangent`, `AroundCurve`, `4Point`, `FitPoints` |
-| Cylinder | partly | Options to come: `DirectionConstraint`, `2Point`, `3Point`, `Tangent`, `FitPoints` |
-| Cone | partly | Options to come: `DirectionConstraint`, `2Point`, `3Point`, `Tangent`, `FitPoints` |
+| Cylinder | partly | `DirectionConstraint` (None, Vertical, AroundCurve), as Rhino 8's help describes (#514). Options to come: `2Point`, `3Point`, `Tangent`, `FitPoints` |
+| Cone | partly | `DirectionConstraint` (None, Vertical, AroundCurve), as Rhino 8's help describes (#514). Options to come: `2Point`, `3Point`, `Tangent`, `FitPoints` |
 | TruncatedCone | partly | Options to come: `DirectionConstraint`, `2Point`, `3Point`, `Tangent`, `FitPoints` |
 | Torus | partly | Options to come: `Vertical`, `2Point`, `3Point`, `Tangent`, `AroundCurve`, `Diameter`, `FixInnerRadius` |
 | Tube | partly | Options to come: `DirectionConstraint`, `Cap` |

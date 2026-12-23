@@ -59,3 +59,50 @@ impl Recipe for OffsetCrvOnSrf {
         })
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use curva_document::Document;
+    use curva_kernel::{Body, Curve};
+
+    #[test]
+    fn the_offset_runs_on_to_the_surface_edges_as_in_rhino() {
+        // Rhino 8 (#981): a line 1,5 to 9,5 on the square 0,0 to 10,10, offset 2 toward the
+        // side of 10,8, is extended to the surface's edges: from x=0 to x=10 at y=7.
+        let mut doc = Document::default();
+        let square = Body::ruled(
+            &Curve::line([0.0, 0.0, 0.0], [10.0, 0.0, 0.0]).unwrap(),
+            &Curve::line([0.0, 10.0, 0.0], [10.0, 10.0, 0.0]).unwrap(),
+            false,
+        )
+        .unwrap();
+        let surface = doc.add_body(square);
+        let base = doc.add(Curve::line([1.0, 5.0, 0.0], [9.0, 5.0, 0.0]).unwrap());
+        let mut processor = crate::Processor::default();
+        doc.select(&[base]);
+        processor.submit(&mut doc, "offsetcrvonsrf");
+        doc.select(&[surface]);
+        processor.submit(&mut doc, "");
+        processor.submit(&mut doc, "2");
+        processor.submit(&mut doc, "10,8,0");
+        let moved = doc
+            .state()
+            .objects
+            .iter()
+            .rev()
+            .find_map(|o| o.curve().cloned())
+            .unwrap()
+            .sample()
+            .unwrap();
+        let xs: Vec<f64> = moved.iter().map(|p| p[0]).collect();
+        let (lo, hi) = (
+            xs.iter().cloned().fold(f64::INFINITY, f64::min),
+            xs.iter().cloned().fold(f64::NEG_INFINITY, f64::max),
+        );
+        assert!(
+            lo.abs() < 1e-6 && (hi - 10.0).abs() < 1e-6,
+            "x from {lo} to {hi}"
+        );
+        assert!(moved.iter().all(|p| (p[1] - 7.0).abs() < 1e-6));
+    }
+}

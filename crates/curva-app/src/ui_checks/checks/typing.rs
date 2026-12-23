@@ -276,3 +276,78 @@ pub(super) fn selection_empty(
     let selection = c.doc.selection();
     verdict(selection.is_empty(), format!("selection {selection:?}"))
 }
+
+// ---- Type-ahead: keys typed with no pause between answers (#810) ----
+
+/// Types `line`, then two points and the Enter that ends the line, one key after another with no
+/// wait in between, as a fast typist does. Rhino buffers every key; Curva must not drop one.
+pub(super) fn typeahead() -> Vec<Step> {
+    vec![
+        Step::Start,
+        Step::Settle,
+        Step::Do("T1 type the line's answers with no pause", type_ahead_line),
+        Step::Wait(40),
+        Step::Check("T2 the line is made from both points", one_line_was_made),
+    ]
+}
+
+/// The keys, one per frame, pressed the way a fast typist does: each Enter is followed at once by
+/// the next answer.
+fn type_ahead_line(_c: &mut Curva, _ui: &egui::Ui, run: &mut UiChecks) -> Result<String, String> {
+    let keys: [&str; 4] = ["line", "0,0,0", "5,0,0", ""];
+    let mut frame = 0_u32;
+    for (i, text) in keys.iter().enumerate() {
+        if !text.is_empty() {
+            run.timed
+                .push((frame, egui::Event::Text((*text).to_owned())));
+        }
+        frame += 1;
+        run.timed.push((frame, enter_press(true)));
+        frame += 1;
+        run.timed.push((frame, enter_press(false)));
+        let _ = i;
+    }
+    Ok("queued line, 0,0,0, 5,0,0 and three Enters".to_owned())
+}
+
+fn enter_press(pressed: bool) -> egui::Event {
+    egui::Event::Key {
+        key: egui::Key::Enter,
+        physical_key: Some(egui::Key::Enter),
+        pressed,
+        repeat: false,
+        modifiers: egui::Modifiers::NONE,
+    }
+}
+
+fn one_line_was_made(c: &mut Curva, _ui: &egui::Ui, _run: &mut UiChecks) -> Result<String, String> {
+    let n = c.doc.state().objects.len();
+    verdict(
+        n == 1,
+        format!(
+            "{n} objects; command line {:?}, prompt {:?}",
+            c.typed,
+            c.processor.prompt()
+        ),
+    )
+}
+
+/// The same answers as `typeahead`, each given after a pause: the control for it.
+pub(super) fn typeahead_paused() -> Vec<Step> {
+    vec![
+        Step::Start,
+        Step::Settle,
+        Step::Type("line"),
+        Step::Enter,
+        Step::Wait(4),
+        Step::Type("0,0,0"),
+        Step::Enter,
+        Step::Wait(4),
+        Step::Type("5,0,0"),
+        Step::Enter,
+        Step::Wait(4),
+        Step::Enter,
+        Step::Wait(30),
+        Step::Check("T3 with pauses the line is made", one_line_was_made),
+    ]
+}
