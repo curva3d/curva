@@ -250,6 +250,10 @@ pub struct Settings {
     pub glass: bool,
     /// Whether the grid shows.
     pub grid: bool,
+    /// Whether a plan shown in a viewport is drawn from its vector page, the one the PDF prints,
+    /// rather than from the 3D model (live-plans spec §2). Off until the screen and the PDF are
+    /// shown to match.
+    pub plan_pages: bool,
     /// The grid's colour chosen for each display mode.
     pub grid_colours: crate::grid::GridColours,
     /// Whether Curva looks for a newer release on GitHub when it opens.
@@ -284,6 +288,8 @@ pub struct Settings {
     pub keys: Vec<crate::keymap::KeyRule>,
     /// The commands the user has put on the command bar, for the groups they changed.
     pub bar: crate::command_bar::BarChoices,
+    /// The specialization in use, as an index into `top_bar::SPECIALIZATIONS`.
+    pub specialization: usize,
 }
 
 impl Default for Settings {
@@ -292,6 +298,7 @@ impl Default for Settings {
             theme: ThemeChoice::System,
             glass: true,
             grid: true,
+            plan_pages: false,
             grid_colours: crate::grid::GridColours::default(),
             check_updates: true,
             assistant: crate::assistant::Connection::default(),
@@ -308,6 +315,7 @@ impl Default for Settings {
             navigation: crate::navigation::curva_rules(),
             keys: crate::keymap::curva_keys(),
             bar: crate::command_bar::BarChoices::default(),
+            specialization: 0,
         }
     }
 }
@@ -338,10 +346,15 @@ impl Settings {
     /// The settings saved in `file`, or the standard ones.
     #[must_use]
     pub fn load(file: &Path) -> Self {
-        std::fs::read_to_string(file)
+        let mut read: Self = std::fs::read_to_string(file)
             .ok()
             .and_then(|text| serde_json::from_str(&text).ok())
-            .unwrap_or_default()
+            .unwrap_or_default();
+        // One a later Curva added is not known here.
+        if read.specialization >= crate::top_bar::SPECIALIZATIONS.len() {
+            read.specialization = 0;
+        }
+        read
     }
 
     /// Saves the settings to `file`.
@@ -428,6 +441,21 @@ pub fn fonts() -> egui::FontDefinitions {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_specialization_is_kept_and_an_unknown_one_is_freeform() {
+        let folder = std::env::temp_dir().join(format!("curva-kind-{}", std::process::id()));
+        let file = folder.join("settings.json");
+        for (chosen, read) in [(1, 1), (99, 0)] {
+            let settings = Settings {
+                specialization: chosen,
+                ..Settings::default()
+            };
+            settings.save(&file).unwrap();
+            assert_eq!(Settings::load(&file).specialization, read);
+        }
+        std::fs::remove_dir_all(folder).unwrap();
+    }
 
     /// Every theme there is.
     const THEMES: &[Theme] = &[DARK, LIGHT, DARK_CONTRAST, LIGHT_CONTRAST];

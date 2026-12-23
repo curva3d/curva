@@ -9,8 +9,7 @@ use std::sync::mpsc::{Receiver, TryRecvError};
 /// What the Print panel holds between frames.
 #[derive(Default)]
 pub(crate) struct PrintPanel {
-    /// The layouts ticked to print; `None` until the panel first opens, when the one being
-    /// worked on (or every one) is ticked.
+    /// The layouts ticked to print; `None` until the panel first opens, when every one is ticked.
     chosen: Option<Vec<u64>>,
     /// Whether everything prints black.
     black: bool,
@@ -20,6 +19,13 @@ pub(crate) struct PrintPanel {
     page: usize,
     /// The save dialog open for the PDF, and the job waiting for its answer.
     saving: Option<(Receiver<Option<PathBuf>>, PrintJob)>,
+    /// The PDF last saved from each open model, by the model's path: the next save starts in its
+    /// folder with its name, so printing again asks only the dialog's overwrite question.
+    last_pdf: std::collections::HashMap<String, PathBuf>,
+    /// Whether a PDF is one file per sheet, rather than one file of every sheet.
+    each_sheet: bool,
+    /// How many files the job waiting for an answer would replace in its folder, and the job.
+    confirming: Option<(usize, PrintJob)>,
     /// The page preview, built once on another thread and kept while nothing changes.
     preview: super::print_preview::Preview,
 }
@@ -30,11 +36,49 @@ impl PrintPanel {
         self.page
     }
 
+    /// How many layouts are ticked, for the window checks.
+    pub(crate) fn ticked(&self) -> usize {
+        self.chosen.as_ref().map_or(0, Vec::len)
+    }
+
+    /// Whether it is asking to replace files, for the window checks.
+    pub(crate) fn asks_to_replace(&self) -> bool {
+        self.confirming.is_some()
+    }
+
     /// Ticks these layouts and no others, and previews the first: the Layouts panel's Print.
     pub(crate) fn choose(&mut self, layouts: Vec<u64>) {
         self.chosen = Some(layouts);
         self.page = 0;
     }
+}
+
+/// The key a model's last PDF is kept under: its file's path, or nothing for an unsaved model.
+fn model_key(doc: &curva_document::Document) -> String {
+    doc.path()
+        .map(|p| p.display().to_string())
+        .unwrap_or_default()
+}
+
+/// All ticks every layout and None clears them.
+fn all_or_none(
+    ui: &mut egui::Ui,
+    chosen: &mut Vec<u64>,
+    layouts: &[(u64, String)],
+    say: &dyn Fn(&'static str) -> String,
+) {
+    ui.horizontal(|ui| {
+        let all = ui.button(say("ui.print.all"));
+        ui_checks::note_spot(ui.ctx(), ("print", "all"), all.rect);
+        if all.clicked() {
+            *chosen = layouts.iter().map(|(id, _)| *id).collect();
+        }
+        let none = ui.button(say("ui.print.none"));
+        ui_checks::note_spot(ui.ctx(), ("print", "none"), none.rect);
+        if none.clicked() {
+            chosen.clear();
+        }
+    });
 }
 
 /// A box to tick for each layout; the ticked ones keep the Layouts panel's order.
@@ -59,9 +103,21 @@ fn print_choices(ui: &mut egui::Ui, panel: &mut PrintPanel, say: &dyn Fn(&'stati
         let words = [say("ui.print.display"), say("ui.print.black")];
         ui_kit::either(ui, &mut panel.black, words);
     });
+    // One control of three, so that nothing under it moves when it is pressed.
     ui_kit::setting(ui, &say("ui.print.send"), None, |ui| {
-        let words = [say("ui.print.pdf"), say("ui.print.printer")];
-        ui_kit::either(ui, &mut panel.printer, words);
+        let words = [
+            say("ui.print.one_pdf"),
+            say("ui.print.each_sheet"),
+            say("ui.print.printer"),
+        ];
+        let chosen = match (panel.printer, panel.each_sheet) {
+            (true, _) => 2,
+            (false, each) => usize::from(each),
+        };
+        if let Some(index) = ui_kit::segmented(ui, &words, chosen) {
+            panel.printer = index == 2;
+            panel.each_sheet = index == 1;
+        }
     });
 }
 
@@ -137,6 +193,7 @@ impl Curva {
     /// The Print panel's contents.
     pub(crate) fn print_panel(&mut self, ui: &mut egui::Ui) {
         self.serve_print_dialog();
+        self.overwrite_question(ui.ctx());
         // Named as their tabs name them.
         let layouts: Vec<(u64, String)> = self
             .doc
@@ -150,12 +207,10 @@ impl Curva {
             ui.label(say("error.print_no_layouts"));
             return;
         }
-        let space = self.open_layout();
         let panel = &mut self.print_panel;
-        let chosen = panel.chosen.get_or_insert_with(|| match space {
-            Some(id) => vec![id],
-            None => layouts.iter().map(|(id, _)| *id).collect(),
-        });
+        let chosen = panel
+            .chosen
+            .get_or_insert_with(|| layouts.iter().map(|(id, _)| *id).collect());
         chosen.retain(|id| layouts.iter().any(|(l, _)| l == id));
         let mut go = false;
         let doc = &self.doc;
@@ -166,6 +221,7 @@ impl Curva {
             |ui, panel| {
                 let chosen = panel.chosen.get_or_insert_default();
                 ui_kit::setting_group(ui, say("ui.print.layouts"), |ui| {
+                    all_or_none(ui, chosen, &layouts, &say);
                     layout_ticks(ui, chosen, &layouts);
                 });
                 ui_kit::setting_group(ui, say("ui.print.how"), |ui| print_choices(ui, panel, &say));
@@ -181,7 +237,7 @@ impl Curva {
             |ui, panel| {
                 let chosen = panel.chosen.clone().unwrap_or_default();
                 if chosen.is_empty() {
-                    ui.label(ui_kit::quiet(say("ui.print.none")));
+                    ui.label(ui_kit::quiet(say("ui.print.tick_one")));
                 } else {
                     page_preview(ui, doc, panel, &chosen, &say);
                 }
@@ -194,6 +250,8 @@ impl Curva {
             black: panel.black,
             to: if panel.printer {
                 PrintTo::Printer
+            } else if panel.each_sheet {
+                PrintTo::PdfEachSheet(String::new())
             } else {
                 PrintTo::Pdf(String::new())
             },
@@ -224,16 +282,77 @@ impl Curva {
                 ))
             })
             .unwrap_or_else(|| self.text.render(&Message::new("ui.untitled")));
+        if matches!(job.to, PrintTo::PdfEachSheet(_)) {
+            let dialog = rfd::AsyncFileDialog::new()
+                .set_title(self.text.render(&Message::new("ui.print.each_sheet")));
+            let (send, picked) = std::sync::mpsc::channel();
+            std::thread::spawn(move || {
+                let chosen = pollster::block_on(dialog.pick_folder());
+                let _ = send.send(chosen.map(|folder| folder.path().to_path_buf()));
+            });
+            self.print_panel.saving = Some((picked, job));
+            return;
+        }
         let filter = self.text.render(&Message::new("files.pdf"));
-        let dialog = rfd::AsyncFileDialog::new()
-            .add_filter(filter, &["pdf"])
-            .set_file_name(format!("{name}.pdf"));
+        let mut dialog = rfd::AsyncFileDialog::new().add_filter(filter, &["pdf"]);
+        match self.print_panel.last_pdf.get(&model_key(&self.doc)) {
+            Some(last) => {
+                if let Some(folder) = last.parent() {
+                    dialog = dialog.set_directory(folder);
+                }
+                if let Some(file) = last.file_name() {
+                    dialog = dialog.set_file_name(file.to_string_lossy().into_owned());
+                }
+            }
+            None => dialog = dialog.set_file_name(format!("{name}.pdf")),
+        }
         let (send, picked) = std::sync::mpsc::channel();
         std::thread::spawn(move || {
             let chosen = pollster::block_on(dialog.save_file());
             let _ = send.send(chosen.map(|file| file.path().to_path_buf()));
         });
         self.print_panel.saving = Some((picked, job));
+    }
+
+    /// Prints each sheet as its own file in the folder, after one question if any file would be
+    /// replaced.
+    pub(crate) fn each_sheet_folder(&mut self, mut job: PrintJob, folder: PathBuf) {
+        let names = self.sheet_pdf_names(&job.layouts);
+        let clashes = names
+            .iter()
+            .filter(|name| folder.join(format!("{name}.pdf")).exists())
+            .count();
+        job.to = PrintTo::PdfEachSheet(folder.display().to_string());
+        if clashes == 0 {
+            self.print(&job);
+            return;
+        }
+        self.print_panel.confirming = Some((clashes, job));
+    }
+
+    /// Asks whether to replace the files the waiting job would write over. Replace prints it;
+    /// Cancel, which Return and Escape answer too, prints nothing.
+    fn overwrite_question(&mut self, ctx: &egui::Context) {
+        let Some((clashes, _)) = &self.print_panel.confirming else {
+            return;
+        };
+        let say = |key: &'static str| self.text.render(&Message::new(key));
+        let question = Message::with("ui.print.overwrite", vec![clashes.to_string()]);
+        let question = self.text.render(&question);
+        let buttons = [
+            ui_kit::other_choice(say("ui.print.replace")),
+            ui_kit::main_choice(say("ui.print.cancel")),
+        ];
+        let title = say("ui.print.overwrite_title");
+        let answer = ui_kit::dialog(ctx, "replace files", &title, &buttons, |ui| {
+            ui.label(question);
+        });
+        let Some(answer) = answer else { return };
+        if let Some((_, job)) = self.print_panel.confirming.take()
+            && answer == 0
+        {
+            self.print(&job);
+        }
     }
 
     /// Prints the waiting job once the save dialog answers; Cancel drops it.
@@ -250,10 +369,16 @@ impl Curva {
             return;
         };
         if let Some(path) = answer {
+            if matches!(job.to, PrintTo::PdfEachSheet(_)) {
+                self.each_sheet_folder(job, path);
+                return;
+            }
             let mut path = path.display().to_string();
             if !path.to_ascii_lowercase().ends_with(".pdf") {
                 path.push_str(".pdf");
             }
+            let key = model_key(&self.doc);
+            self.print_panel.last_pdf.insert(key, PathBuf::from(&path));
             job.to = PrintTo::Pdf(path);
             self.print(&job);
         }
