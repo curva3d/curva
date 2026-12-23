@@ -9,7 +9,7 @@ use crate::{Answer, Command, Kind, Message, Request, Step};
 use curva_document::Document;
 use curva_document::Shape;
 use curva_document::annotation::Annotation;
-use curva_document::schedule::SCHEDULE_KEY;
+use curva_document::schedule::{self, FIELDS_KEY, SCHEDULE_KEY};
 use curva_document::schedule_csv::schedule_csv;
 use curva_document::spaces::{CsvStyle, HEADING_KEY, TABLE_KEY, table_csv};
 use std::path::{Path, PathBuf};
@@ -186,21 +186,30 @@ impl Command for TableExport {
 struct Form {
     schedule: bool,
     heading: bool,
-}
-
-fn form(doc: &Document, id: Option<u64>) -> Form {
-    let user_text = id.and_then(|id| doc.state().objects.iter().find(|o| o.id == id));
-    let user_text = user_text.map(|o| &o.user_text);
-    Form {
-        schedule: user_text.is_some_and(|t| t.contains_key(SCHEDULE_KEY)),
-        heading: user_text.is_some_and(|t| t.get(HEADING_KEY).is_some_and(|v| v != "0")),
-    }
+    totals: bool,
 }
 
 /// Writes the CSV of `content` to `path`. A failure says why; nothing in the model changes.
+fn form(doc: &Document, id: Option<u64>) -> Form {
+    let user_text = id.and_then(|id| doc.state().objects.iter().find(|o| o.id == id));
+    let user_text = user_text.map(|o| &o.user_text);
+    let schedule_name = user_text.and_then(|t| t.get(SCHEDULE_KEY));
+    // The totals line is the table's last line when its columns have one: the export leaves it out.
+    let totals = schedule_name.is_some_and(|name| {
+        let list = user_text
+            .and_then(|t| t.get(FIELDS_KEY))
+            .map_or(schedule::default_fields(name), String::as_str);
+        schedule::has_totals(doc, name, list)
+    });
+    Form {
+        schedule: schedule_name.is_some(),
+        heading: user_text.is_some_and(|t| t.get(HEADING_KEY).is_some_and(|v| v != "0")),
+        totals,
+    }
+}
 fn write(content: &str, path: &Path, style: CsvStyle, form: Form) -> Step {
     let (csv, notice) = if form.schedule {
-        schedule_csv(content, form.heading, style)
+        schedule_csv(content, form.heading, form.totals, style)
     } else {
         table_csv(content, style)
     };

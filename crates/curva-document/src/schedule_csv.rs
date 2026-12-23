@@ -7,7 +7,12 @@ use crate::spaces::{CsvStyle, csv_cell};
 /// The CSV of a schedule's text, one line a row and tabs between the cells. `heading` says whether
 /// its first line holds the column titles. Returns the text and a notice when the separator changed.
 #[must_use]
-pub fn schedule_csv(text: &str, heading: bool, style: CsvStyle) -> (String, Option<&'static str>) {
+pub fn schedule_csv(
+    text: &str,
+    heading: bool,
+    totals: bool,
+    style: CsvStyle,
+) -> (String, Option<&'static str>) {
     let mut style = style;
     let mut notice = None;
     if style.decimal_comma && style.separator == ',' {
@@ -17,10 +22,7 @@ pub fn schedule_csv(text: &str, heading: bool, style: CsvStyle) -> (String, Opti
         );
     }
     let mut lines: Vec<&str> = text.lines().collect();
-    if lines
-        .last()
-        .is_some_and(|line| line.split('\t').next() == Some("Total"))
-    {
+    if totals {
         lines.pop();
     }
     let mut grid: Vec<Vec<String>> = lines
@@ -106,7 +108,7 @@ mod tests {
     #[test]
     fn a_unit_moves_into_the_heading_and_the_numbers_stay_plain() {
         let text = "Name\tArea\nHall\t24.000 m²\nDen\t9.500 m²";
-        let (csv, notice) = schedule_csv(text, true, style());
+        let (csv, notice) = schedule_csv(text, true, false, style());
         assert_eq!(csv, "Name,Area (m²)\nHall,24.000\nDen,9.500");
         assert!(notice.is_none());
     }
@@ -114,14 +116,14 @@ mod tests {
     #[test]
     fn a_column_with_mixed_units_keeps_its_cells() {
         let text = "Name\tLength\nA\t1200.000 mm\nB\t3.000 m";
-        let (csv, _) = schedule_csv(text, true, style());
+        let (csv, _) = schedule_csv(text, true, false, style());
         assert_eq!(csv, "Name,Length\nA,1200.000 mm\nB,3.000 m");
     }
 
     #[test]
     fn a_cell_with_a_comma_or_a_quote_is_quoted() {
         let text = "Name\tNote\nHall\tBrick, painted\nDen\tsaid \"no\"";
-        let (csv, _) = schedule_csv(text, true, style());
+        let (csv, _) = schedule_csv(text, true, false, style());
         assert_eq!(
             csv,
             "Name,Note\nHall,\"Brick, painted\"\nDen,\"said \"\"no\"\"\""
@@ -131,7 +133,7 @@ mod tests {
     #[test]
     fn the_total_line_is_left_out() {
         let text = "Name\tArea\nHall\t24.000 m²\nTotal\t24.000 m²";
-        let (csv, _) = schedule_csv(text, true, style());
+        let (csv, _) = schedule_csv(text, true, true, style());
         assert_eq!(csv, "Name,Area (m²)\nHall,24.000");
     }
 
@@ -142,7 +144,7 @@ mod tests {
             decimal_comma: true,
             ..CsvStyle::default()
         };
-        let (csv, notice) = schedule_csv(text, true, style);
+        let (csv, notice) = schedule_csv(text, true, false, style);
         assert_eq!(csv, "Name;Area (m²)\nHall;24,000");
         assert!(notice.is_some());
     }
@@ -150,7 +152,19 @@ mod tests {
     #[test]
     fn a_text_column_has_no_unit_and_keeps_its_heading() {
         let text = "Fire rating\nFD30\nFD60";
-        let (csv, _) = schedule_csv(text, true, style());
+        let (csv, _) = schedule_csv(text, true, false, style());
         assert_eq!(csv, "Fire rating\nFD30\nFD60");
+    }
+}
+
+#[cfg(test)]
+mod total_tests {
+    use super::*;
+
+    #[test]
+    fn a_row_tagged_total_stays_when_the_schedule_has_no_totals_line() {
+        let text = "Name\tArea\nHall\t24.000 m²\nTotal\t9.000 m²";
+        let (csv, _) = schedule_csv(text, true, false, CsvStyle::default());
+        assert_eq!(csv, "Name,Area (m²)\nHall,24.000\nTotal,9.000");
     }
 }

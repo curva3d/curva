@@ -6,7 +6,7 @@
 
 use crate::annotation::{Annotation, Column, TextAlign};
 use crate::opo::{BOUNDARY, OpoObject, PATH};
-use crate::own_fields::{Kind, own_id};
+use crate::own_fields::{FieldDef, Kind, own_id};
 use crate::quantities::{member_volume_m3, sloped_area_m2, wall_figures};
 use crate::spaces::{
     HEIGHT_KEY, LEVEL_KEY, NAME_KEY, NUMBER_KEY, OUTLINE_KEY, area, m2_text, metres, square_metres,
@@ -988,5 +988,51 @@ mod own_totals_tests {
         let (doc, _) = two_doors();
         let text = table(&doc, "tag,count", "");
         assert!(!text.lines().any(|l| l.starts_with("Total")), "{text}");
+    }
+}
+
+/// Whether a schedule's text ends with a totals line: it does when a shown column is an own number,
+/// length or area, the columns the totals line sums. The CSV export leaves that last line out.
+#[must_use]
+pub fn has_totals(doc: &Document, schedule: &str, list: &str) -> bool {
+    let defs = doc.own_fields();
+    columns_for(doc, schedule, list)
+        .iter()
+        .any(|field| summed(&defs, field.key.as_ref()))
+}
+
+/// Whether the own field a column key names is a number, a length or an area.
+fn summed(defs: &[FieldDef], key: &str) -> bool {
+    own_id(key)
+        .and_then(|id| defs.iter().find(|def| def.id == id))
+        .is_some_and(|def| matches!(def.kind, Kind::Number | Kind::Length | Kind::Area))
+}
+
+#[cfg(test)]
+mod has_totals_tests {
+    use super::*;
+    use crate::opo::OpoObject;
+    use crate::own_fields::{FieldDef, Kind, key};
+
+    fn field(name: &str, kind: Kind) -> FieldDef {
+        FieldDef {
+            id: 0,
+            name: name.into(),
+            category: String::new(),
+            kind,
+            objects: Vec::new(),
+            default: None,
+        }
+    }
+
+    #[test]
+    fn a_schedule_with_a_number_column_has_a_totals_line_and_one_without_does_not() {
+        let mut doc = Document::default();
+        doc.add_opo(OpoObject::new("door-single-swing"));
+        let cost = doc.add_own_field(field("Cost", Kind::Number)).unwrap();
+        let note = doc.add_own_field(field("Note", Kind::Text)).unwrap();
+        assert!(has_totals(&doc, "doors", &format!("tag,{}", key(cost))));
+        assert!(!has_totals(&doc, "doors", &format!("tag,{}", key(note))));
+        assert!(!has_totals(&doc, "doors", "tag,count"));
     }
 }
