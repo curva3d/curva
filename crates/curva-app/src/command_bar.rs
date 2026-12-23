@@ -526,7 +526,7 @@ mod tests {
             name: tab,
             commands: names,
             ..
-        } in every_tab()
+        } in every_tab().chain(SHEET_GROUP.tabs)
         {
             assert!(!names.is_empty(), "{tab} is empty");
             for name in *names {
@@ -558,7 +558,7 @@ mod tests {
             commands: names,
             lines_before: starts,
             ..
-        } in every_tab()
+        } in every_tab().chain(SHEET_GROUP.tabs)
         {
             for start in *starts {
                 let at = names.iter().position(|name| name == start);
@@ -587,7 +587,7 @@ mod tests {
     /// What stands on the bar at first is in its tab, once, and Transform's are commands too.
     #[test]
     fn the_bar_starts_with_commands_of_its_tabs() {
-        for tab in every_tab() {
+        for tab in every_tab().chain(SHEET_GROUP.tabs) {
             assert!(!tab.first.is_empty(), "{}", tab.name);
             for (index, name) in tab.first.iter().enumerate() {
                 assert!(tab.commands.contains(name), "{name} in {}", tab.name);
