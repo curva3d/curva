@@ -8,9 +8,10 @@ use curva_kernel::Point;
 use crate::StandardView;
 
 /// The direction a page looks at the model from.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum PageDirection {
     /// From above: a plan.
+    #[default]
     Top,
     /// From the front, along +Y.
     Front,
@@ -33,6 +34,19 @@ pub struct PageAxes {
 }
 
 impl PageDirection {
+    /// The standard view this direction is, or `None` for a section, which has its own axes.
+    #[must_use]
+    pub fn standard_view(self) -> Option<StandardView> {
+        match self {
+            Self::Top => Some(StandardView::Top),
+            Self::Front => Some(StandardView::Front),
+            Self::Back => Some(StandardView::Back),
+            Self::Left => Some(StandardView::Left),
+            Self::Right => Some(StandardView::Right),
+            Self::Section(_) => None,
+        }
+    }
+
     /// The axes of this direction: the standard views' own, so a page matches the screen's view, or a
     /// section's own.
     #[must_use]

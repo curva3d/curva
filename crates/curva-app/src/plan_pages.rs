@@ -9,9 +9,14 @@
 
 use crate::*;
 use curva_document::State;
+use curva_document::drawing::Mark;
+use curva_document::fields::FieldContext;
 use curva_document::style::ViewStyle;
+use curva_viewport::page_axes::PageDirection;
 use curva_viewport::page_hatch::MODEL_VIEW_DENOMINATOR;
-use curva_viewport::print::{CutStyle, PlanKeeper, PrintColour, plan_keeper, plan_page};
+use curva_viewport::print::{
+    CutStyle, PlanKeeper, PrintColour, ViewCut, plan_keeper, plan_page, view_page,
+};
 use curva_viewport::{MeshVertex, StandardView, Vertex, plan_screen};
 use std::sync::mpsc::{self, Receiver, TryRecvError};
 
@@ -78,6 +83,8 @@ pub(crate) struct PageCache {
     built: Option<Built>,
     pending: Option<Receiver<Built>>,
     keeper: Option<PlanKeeper>,
+    /// The direction the pages are built for; a change drops the page.
+    direction: PageDirection,
 }
 
 /// A page with the inputs it was built from. Objects are kept as the same `Arc`s, so an object that
@@ -104,22 +111,27 @@ impl Built {
         hidden: Vec<u64>,
         cut: f64,
         style: ViewStyle,
+        direction: PageDirection,
         keeper: Option<PlanKeeper>,
     ) -> Self {
         let mut keeper = keeper.unwrap_or_else(|| plan_keeper(&state));
         let unit_mm = state.unit.millimetres();
         let project = |point: Point| Some([point[0] * unit_mm, point[1] * unit_mm]);
-        let marks = plan_page(
-            &mut keeper,
-            &state,
-            cut,
-            &hidden,
-            &project,
-            None,
-            MODEL_VIEW_DENOMINATOR,
-            PrintColour::Display,
-            Some(CutStyle::of_view(&style)),
-        );
+        let marks = if direction == PageDirection::Top {
+            plan_page(
+                &mut keeper,
+                &state,
+                cut,
+                &hidden,
+                &project,
+                None,
+                MODEL_VIEW_DENOMINATOR,
+                PrintColour::Display,
+                Some(CutStyle::of_view(&style)),
+            )
+        } else {
+            elevation_marks(direction, &state, &hidden, &style)
+        };
         // The page is in millimetres on paper; the screen draws model units, so this undoes `project`.
         let to_screen = |page: [f64; 2]| plan_screen::page_to_screen(page, unit_mm);
         let lines = plan_screen::page_vertices(&marks, &to_screen);
@@ -195,6 +207,17 @@ fn same_objects(built: &State, now: &State) -> bool {
 }
 
 impl PageCache {
+    /// Sets the direction the pages are built for. A page built for another direction is dropped,
+    /// with its keeper and any build still running.
+    fn set_direction(&mut self, direction: PageDirection) {
+        if self.direction != direction {
+            *self = Self {
+                direction,
+                ..Self::default()
+            };
+        }
+    }
+
     fn page(
         &mut self,
         state: &State,
@@ -221,6 +244,7 @@ impl PageCache {
                 hidden.to_vec(),
                 cut,
                 style.clone(),
+                self.direction,
                 self.keeper.take(),
             );
             self.keeper = built.keeper.take();
@@ -240,6 +264,7 @@ impl PageCache {
                 hidden.to_vec(),
                 cut,
                 style.clone(),
+                self.direction,
                 self.keeper.take(),
             ));
         }
@@ -276,6 +301,34 @@ impl PageCache {
     }
 }
 
+/// The marks of a page that looks along `direction` from one of the standard views other than above: the
+/// model on that view's axes, with its hidden lines, and no cutting planes yet (a pane's own planes come
+/// with the pane's drawing). A section has no standard view, so its page is empty for now.
+fn elevation_marks(
+    direction: PageDirection,
+    state: &State,
+    hidden: &[u64],
+    style: &ViewStyle,
+) -> Vec<Mark> {
+    let Some(view) = direction.standard_view() else {
+        return Vec::new();
+    };
+    let camera = view.camera();
+    let view = ViewCut {
+        camera: &camera,
+        cuts: &[],
+        hidden_layers: hidden,
+        hidden_lines: true,
+    };
+    view_page(
+        state,
+        &view,
+        PrintColour::Display,
+        Some(CutStyle::of_view(style)),
+        &FieldContext::default(),
+    )
+}
+
 /// Builds a page on its own thread, so the frames keep drawing the old page meanwhile.
 fn spawn(
     state: State,
@@ -283,12 +336,15 @@ fn spawn(
     hidden: Vec<u64>,
     cut: f64,
     style: ViewStyle,
+    direction: PageDirection,
     keeper: Option<PlanKeeper>,
 ) -> Receiver<Built> {
     let (sender, receiver) = mpsc::channel();
     std::thread::spawn(move || {
         // If the pane has gone, nobody waits for the page, so it is dropped.
-        let _ = sender.send(Built::build(state, identity, hidden, cut, style, keeper));
+        let _ = sender.send(Built::build(
+            state, identity, hidden, cut, style, direction, keeper,
+        ));
     });
     receiver
 }
@@ -341,6 +397,7 @@ mod tests {
             Vec::new(),
             1200.0,
             style.clone(),
+            PageDirection::Top,
             None,
         )
     }
@@ -481,6 +538,7 @@ mod tests {
                 Vec::new(),
                 1300.0,
                 style.clone(),
+                PageDirection::Top,
                 None,
             ),
             Built::build(
@@ -489,6 +547,7 @@ mod tests {
                 Vec::new(),
                 1200.0,
                 style.clone(),
+                PageDirection::Top,
                 None,
             ),
         ];
@@ -516,6 +575,7 @@ mod tests {
             Vec::new(),
             1200.0,
             style.clone(),
+            PageDirection::Top,
             None,
         );
         let expected = finished.pages().0;
@@ -565,9 +625,18 @@ mod tests {
             Vec::new(),
             500.0,
             style.clone(),
+            PageDirection::Top,
             keeper.take(),
         );
-        let scratch = Built::build(state.clone(), identity, Vec::new(), 500.0, style, None);
+        let scratch = Built::build(
+            state.clone(),
+            identity,
+            Vec::new(),
+            500.0,
+            style,
+            PageDirection::Top,
+            None,
+        );
         assert!(
             built.lines == scratch.lines,
             "the lines differ from a page built from scratch"
@@ -616,6 +685,17 @@ mod tests {
         let cut = CutStyle::of_view(&style);
         assert_eq!(cut.colour, [1.0, 0.0, 0.0]);
         assert!((cut.width - 0.7).abs() < 1e-6);
+    }
+
+    #[test]
+    fn a_changed_direction_drops_the_page() {
+        let doc = sample();
+        let style = ViewStyle::default();
+        let mut cache = PageCache::default();
+        cache.page(doc.state(), doc.identity(), &[], 1200.0, &style);
+        assert!(cache.built.is_some());
+        cache.set_direction(PageDirection::Front);
+        assert!(cache.built.is_none());
     }
 
     #[test]

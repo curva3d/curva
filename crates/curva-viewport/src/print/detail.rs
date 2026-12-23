@@ -61,11 +61,11 @@ impl Plane {
 
 /// What a view prints of the model: the camera it is seen through, the planes that cut it, the
 /// layers it leaves out, and whether it draws hidden lines (a wireframe does not).
-pub(super) struct ViewCut<'a> {
-    pub(super) camera: &'a Camera,
-    pub(super) cuts: &'a [PlaneCut],
-    pub(super) hidden_layers: &'a [u64],
-    pub(super) hidden_lines: bool,
+pub struct ViewCut<'a> {
+    pub camera: &'a Camera,
+    pub cuts: &'a [PlaneCut],
+    pub hidden_layers: &'a [u64],
+    pub hidden_lines: bool,
 }
 
 /// Appends the marks a detail prints: its model seen through `camera` and cut by the planes
