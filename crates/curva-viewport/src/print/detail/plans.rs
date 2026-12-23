@@ -349,6 +349,31 @@ fn below_marks(
     }
 }
 
+/// Whether an opening (an OPO object in a wall, so hosted) lies wholly above the plan's cut height: its
+/// lowest point is above it. Such an opening is drawn dashed over the wall, which stays whole.
+fn above_the_cut(state: &State, object: &Object, cut: f64) -> bool {
+    let hosted = matches!(&object.shape, Shape::Opo(opo) if opo.host.is_some());
+    let Some(instance) = object.shape.as_instance().filter(|_| hosted) else {
+        return false;
+    };
+    let low = state
+        .instance_shapes(&instance)
+        .iter()
+        .filter_map(|(shape, _)| shape.bounds())
+        .map(|(low, _)| low[2])
+        .fold(f64::INFINITY, f64::min);
+    low.is_finite() && low > cut
+}
+
+/// The cut planes without the level planes: what clips an opening above the cut, which the level plane
+/// would otherwise take away.
+fn without_level_planes(cuts: &[PlaneCut]) -> Vec<PlaneCut> {
+    cuts.iter()
+        .filter(|cut| cut.keep[0].abs() >= 1e-9 || cut.keep[1].abs() >= 1e-9)
+        .cloned()
+        .collect()
+}
+
 /// The marks of one object's placed plan, each with the object as its source.
 fn plan_marks_of(
     look: &PlanLook<'_>,
@@ -374,27 +399,36 @@ fn plan_marks_of(
         object.id,
         marks,
     );
+    // An opening above the cut is drawn dashed, and clipped only by the planes that are not the
+    // level plane, so it shows over the wall, which the cut leaves whole there.
+    let above = above_the_cut(look.state, object, look.cut);
+    let (cuts, dashes) = if above {
+        let hidden = curva_document::Linetype::Hidden.pattern().to_vec();
+        (without_level_planes(look.cuts), hidden)
+    } else {
+        (look.cuts.to_vec(), style.dashes.clone())
+    };
     // Layer lines and cut outlines, each in its Paper weight.
     let layer_look = Style {
         colour: style.colour,
         width: super::paper_weights::LAYER_MM,
-        dashes: style.dashes.clone(),
+        dashes: dashes.clone(),
     };
     let cut_look = match look.cut_style {
         Some(cut) => Style {
             colour: cut.colour,
             width: cut.width,
-            dashes: style.dashes.clone(),
+            dashes: dashes.clone(),
         },
         None => Style {
             colour: style.colour,
             width: super::paper_weights::CUT_OUTLINE_MM,
-            dashes: style.dashes.clone(),
+            dashes: dashes.clone(),
         },
     };
     for (curves, line_look) in [(&plan.lines, &layer_look), (&plan.cut_outlines, &cut_look)] {
         for line in curves {
-            for piece in clipped_curve(line, look.cuts, None) {
+            for piece in clipped_curve(line, &cuts, None) {
                 // A curve a cut has trimmed is sampled, as it was before; only a whole one keeps its arc.
                 let whole = piece == *line;
                 for points in shape_lines(&Shape::Curve(piece.clone())) {
@@ -690,5 +724,40 @@ mod shadow_tests {
         };
         let moved = plan_shadows(&mut keeper, doc.state(), &[], &look(&on, &low), &project);
         assert_ne!(first, moved, "a moved sun makes a new shadow");
+    }
+}
+
+#[cfg(test)]
+mod opening_tests {
+    use super::*;
+    use curva_document::Document;
+    use curva_document::clipping::SectionFill;
+    use curva_kernel::Body;
+
+    fn plane(keep: Point) -> PlaneCut {
+        PlaneCut {
+            frame: 0,
+            origin: [0.0; 3],
+            keep,
+            section: SectionFill::None,
+        }
+    }
+
+    /// The level plane (keeping what lies below a horizontal cut) is left out; a vertical plane stays.
+    #[test]
+    fn without_level_planes_keeps_only_the_vertical_planes() {
+        let cuts = [plane([0.0, 0.0, 1.0]), plane([1.0, 0.0, 0.0])];
+        let kept = without_level_planes(&cuts);
+        assert_eq!(kept.len(), 1);
+        assert_eq!(kept[0].keep, [1.0, 0.0, 0.0]);
+    }
+
+    /// A plain solid above the cut is not an opening, so it is not drawn dashed.
+    #[test]
+    fn a_plain_solid_above_the_cut_is_not_an_opening() {
+        let mut doc = Document::default();
+        doc.add_body(Body::cuboid([0.0, 0.0, 600.0], [1000.0; 3]).unwrap());
+        let state = doc.state();
+        assert!(!above_the_cut(state, &state.objects[0], 500.0));
     }
 }
