@@ -10,6 +10,7 @@ use eframe::egui::{self, Color32, Pos2, Stroke, epaint};
 
 mod architecture;
 mod curves;
+mod curves_more;
 mod editing;
 mod files;
 pub(crate) mod houses;
@@ -368,7 +369,7 @@ fn draw(pen: &Pen<'_>, name: &str) -> bool {
         curves::curves_8,
         curves::curves_9,
         curves::curves_10,
-        curves::curves_11,
+        curves_more::curves_11,
         surfaces::surfaces_1,
         surfaces::surfaces_2,
         surfaces::surfaces_3,
