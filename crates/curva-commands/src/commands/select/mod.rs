@@ -14,6 +14,7 @@ pub(crate) mod sel_circle;
 pub(crate) mod sel_closed_crv;
 pub(crate) mod sel_color;
 pub(crate) mod sel_crv;
+pub(crate) mod sel_curtain_walls;
 pub(crate) mod sel_dup;
 pub(crate) mod sel_filter;
 pub(crate) mod sel_group;
@@ -131,6 +132,13 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
         false,
         false,
         sel_block_instance_named::SelBlockInstanceNamed
+    ),
+    listed!(
+        "SelCurtainWalls",
+        [],
+        false,
+        false,
+        sel_curtain_walls::SelCurtainWalls
     ),
 ];
 
