@@ -3,7 +3,7 @@
 //! rebuilds the object at once and is one undo step; a dragged number is one step when let go.
 
 use crate::*;
-use curva_architecture::doors::is_opening;
+use curva_architecture::doors::{DoorSize, is_opening};
 use curva_architecture::members::COLUMN_TYPE;
 use curva_architecture::settings::{Parameter, parameters};
 use curva_architecture::slabs::{SLAB_TYPE, read_style};
@@ -15,18 +15,25 @@ use curva_document::spaces::{m_text, m2_text, metres};
 use serde_json::Value;
 use std::ops::RangeInclusive;
 
-/// The read-only quantities of a wall from its own path and height: its length and its gross area
-/// in square metres. Net of openings is not done yet. `millimetres` is the document's unit in
-/// millimetres. Empty for anything else.
-fn wall_quantities(path: &[[f64; 3]], height_m: f64, millimetres: f64) -> Vec<String> {
+/// The read-only quantities of a wall from its own path and height: its length, its gross area and
+/// its net area, which takes out `openings_m2` of openings with a size. `millimetres` is the
+/// document's unit in millimetres.
+fn wall_quantities(
+    path: &[[f64; 3]],
+    height_m: f64,
+    millimetres: f64,
+    openings_m2: f64,
+) -> Vec<String> {
     let length: f64 = path
         .windows(2)
         .map(|pair| (pair[1][0] - pair[0][0]).hypot(pair[1][1] - pair[0][1]))
         .sum();
     let length_m = metres(length, millimetres);
+    let gross = length_m * height_m;
     vec![
         format!("Length {}", m_text(length_m)),
-        format!("Area {}", m2_text(length_m * height_m)),
+        format!("Gross area {}", m2_text(gross)),
+        format!("Net area {}", m2_text((gross - openings_m2).max(0.0))),
     ]
 }
 
@@ -145,7 +152,7 @@ impl Curva {
             }
             self.opo_setting(ui, id, opo, &parameter);
         }
-        self.quantities_rows(ui, opo);
+        self.quantities_rows(ui, id, opo);
         if opo.opo_type == COLUMN_TYPE {
             self.column_cover(ui, id, opo);
         }
@@ -269,7 +276,7 @@ impl Curva {
 
     /// The quantities of an object as read-only rows at the end of its settings: a wall's length and
     /// area. The values are its own, in the document's unit, and nothing is written.
-    fn quantities_rows(&self, ui: &mut egui::Ui, opo: &OpoObject) {
+    fn quantities_rows(&self, ui: &mut egui::Ui, id: u64, opo: &OpoObject) {
         if opo.opo_type != WALL_TYPE {
             return;
         }
@@ -279,9 +286,25 @@ impl Curva {
         ) else {
             return;
         };
+        // An opening with both its sizes given takes its width times its height out of the wall.
+        // Openings on their type's own size are not counted yet.
+        let openings_m2: f64 = self
+            .doc
+            .hosted_by(id)
+            .into_iter()
+            .filter_map(|door| {
+                self.doc
+                    .opo_object(door)
+                    .filter(|o| is_opening(&o.opo_type))
+            })
+            .filter_map(|o| {
+                let size = DoorSize::of(&o.opo_type, &o.values);
+                Some(size.width? * size.height? / 1.0e6)
+            })
+            .sum();
         let millimetres = self.doc.state().unit.millimetres();
         ui_kit::section(ui, "Quantities".to_owned());
-        for line in wall_quantities(path, height, millimetres) {
+        for line in wall_quantities(path, height, millimetres, openings_m2) {
             ui.label(line);
         }
     }
@@ -581,9 +604,20 @@ mod quantity_tests {
     #[test]
     fn a_wall_reads_the_same_length_and_area_in_a_metre_and_a_millimetre_model() {
         // A 3 m wall, 3 m high: 9 m2 of gross area whether the model is in metres or millimetres.
-        let metre = wall_quantities(&[[0.0, 0.0, 0.0], [3.0, 0.0, 0.0]], 3.0, 1000.0);
-        let millimetre = wall_quantities(&[[0.0, 0.0, 0.0], [3000.0, 0.0, 0.0]], 3.0, 1.0);
-        assert_eq!(metre, ["Length 3.00 m", "Area 9.00 m2"]);
+        let metre = wall_quantities(&[[0.0, 0.0, 0.0], [3.0, 0.0, 0.0]], 3.0, 1000.0, 0.0);
+        let millimetre = wall_quantities(&[[0.0, 0.0, 0.0], [3000.0, 0.0, 0.0]], 3.0, 1.0, 0.0);
+        assert_eq!(
+            metre,
+            ["Length 3.00 m", "Gross area 9.00 m2", "Net area 9.00 m2"]
+        );
         assert_eq!(millimetre, metre);
+    }
+
+    #[test]
+    fn a_door_in_a_wall_comes_out_of_its_net_area_only() {
+        // The same 3 m wall with a 900 by 2100 mm door in it: 1.89 m2 out, the gross stays 9.00.
+        let with_door = wall_quantities(&[[0.0, 0.0, 0.0], [3.0, 0.0, 0.0]], 3.0, 1000.0, 1.89);
+        assert_eq!(with_door[1], "Gross area 9.00 m2");
+        assert_eq!(with_door[2], "Net area 7.11 m2");
     }
 }
