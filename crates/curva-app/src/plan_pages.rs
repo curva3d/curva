@@ -732,6 +732,9 @@ mod tests {
             page_direction(StandardView::Front, DisplayMode::Ghosted),
             None
         );
+        for display in [DisplayMode::Wireframe, DisplayMode::Hidden] {
+            assert_eq!(page_direction(StandardView::Front, display), None);
+        }
         assert_eq!(
             page_direction(StandardView::Front, DisplayMode::Technical),
             Some(PageDirection::Front)
