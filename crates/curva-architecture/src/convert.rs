@@ -53,6 +53,8 @@ pub struct Report {
     pub failed: Vec<String>,
     /// Walls made as one elevation outline extruded across the thickness, with no boolean.
     pub straight_cuts: usize,
+    /// Solids made by revolution.
+    pub revolutions: usize,
     /// Objects taken from copies built before instead of built again.
     pub reused: usize,
 }
@@ -122,7 +124,14 @@ fn body_with(
                 .push("a flat face with no thickness is not built".to_owned());
             Ok(None)
         }
-        OpoBody::Revolution { .. } => Ok(None),
+        OpoBody::Revolution {
+            outer,
+            holes,
+            center,
+            axis,
+            angle,
+            rise,
+        } => revolution(outer, holes, *center, *axis, *angle, *rise, report).map(Some),
         _ => {
             report
                 .failed
@@ -159,6 +168,31 @@ fn difference(
         }
     }
     Ok(Some(acc))
+}
+
+/// An OPO revolution as a Curva solid: its loops lie in a plane through the axis and are spun
+/// about it. A screw motion (a rise along the axis as it turns) has no Curva builder yet, so it
+/// is refused rather than turned as if the rise were zero.
+fn revolution(
+    outer: &Loop,
+    holes: &[Loop],
+    center: [f64; 3],
+    axis: [f64; 3],
+    angle: f64,
+    rise: f64,
+    report: &mut Report,
+) -> Result<Body, KernelError> {
+    if rise != 0.0 {
+        return Err(KernelError(
+            "a solid that turns and rises at once cannot be built yet".to_owned(),
+        ));
+    }
+    let mut curves = vec![loop_curve(outer)?];
+    for h in holes {
+        curves.push(loop_curve(h)?);
+    }
+    report.revolutions += 1;
+    Body::revolved(&curves, mm(center), axis, angle.to_radians(), true)
 }
 
 /// The corners of a loop in millimetres: a straight edge's ends, or samples along a curved one.
@@ -795,6 +829,43 @@ mod tests {
         let total: f64 = loops.iter().map(|c| c.length().expect("length")).sum();
         close(total, 2.0 * (2000.0 + 100.0) + 2.0 * (2100.0 + 100.0), 1e-6);
     }
+    /// A loop in the xz plane (a plane through the z axis).
+    fn rect_xz(x0: f64, z0: f64, x1: f64, z1: f64) -> Loop {
+        Loop::polygon(&[[x0, 0.0, z0], [x1, 0.0, z0], [x1, 0.0, z1], [x0, 0.0, z1]])
+    }
+
+    #[test]
+    fn a_revolution_is_turned_exactly() {
+        // A 1 m x 3 m profile 1 m off the z axis turned a full turn: a tube of
+        // pi (2^2 - 1^2) * 3 m^3.
+        let b = OpoBody::Revolution {
+            outer: rect_xz(1.0, 0.0, 2.0, 3.0),
+            holes: vec![],
+            center: [0.0, 0.0, 0.0],
+            axis: [0.0, 0.0, 1.0],
+            angle: 360.0,
+            rise: 0.0,
+        };
+        let (v, r) = volume(&b);
+        close(v, PI * 3.0 * 3.0 * 1e9, 1e3);
+        assert_eq!(r.revolutions, 1);
+    }
+
+    #[test]
+    fn a_revolution_that_rises_is_refused_not_silently_wrong() {
+        let b = OpoBody::Revolution {
+            outer: rect_xz(1.0, 0.0, 2.0, 3.0),
+            holes: vec![],
+            center: [0.0, 0.0, 0.0],
+            axis: [0.0, 0.0, 1.0],
+            angle: 90.0,
+            rise: 1.0,
+        };
+        let mut r = Report::default();
+        let err = body(&b, &mut r).expect_err("a screw motion is refused");
+        assert!(err.to_string().contains("rises"), "{err}");
+    }
+
     /// A block of the given plan rectangle from height `z` up by `h` (metres).
     fn raised(x0: f64, y0: f64, x1: f64, y1: f64, z: f64, h: f64) -> OpoBody {
         OpoBody::Extrusion {
