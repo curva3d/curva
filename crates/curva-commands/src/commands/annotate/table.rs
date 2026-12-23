@@ -545,3 +545,73 @@ mod slab_schedule_tests {
         assert_eq!(cells[3], "1", "{lines:?}");
     }
 }
+
+#[cfg(test)]
+mod roof_volume_tests {
+    use crate::commands::run;
+    use curva_architecture::roofs::ROOF_TYPE;
+    use curva_document::annotation::Annotation;
+    use curva_document::spaces::TABLE_KEY;
+    use curva_document::{Document, Shape};
+
+    /// A roof's built solids in cubic metres: the sum of their volumes, in the model's units.
+    fn built_volume_m3(doc: &Document, roof: u64) -> f64 {
+        let per_unit = doc.state().unit.millimetres();
+        let units: f64 = doc
+            .state()
+            .objects
+            .iter()
+            .find(|o| o.id == roof)
+            .and_then(|o| o.shape.as_instance())
+            .map(|i| {
+                doc.instance_shapes(&i)
+                    .iter()
+                    .filter_map(|(s, _)| s.body().map(|b| b.volume().unwrap()))
+                    .sum()
+            })
+            .unwrap_or(0.0);
+        units * (per_unit / 1000.0).powi(3)
+    }
+
+    /// The first table's lines.
+    fn table_lines(doc: &Document) -> Vec<String> {
+        doc.state()
+            .objects
+            .iter()
+            .find_map(|o| match &o.shape {
+                Shape::Annotation(Annotation::Text(text))
+                    if o.user_text.contains_key(TABLE_KEY) =>
+                {
+                    Some(text.content.lines().map(str::to_owned).collect())
+                }
+                _ => None,
+            })
+            .expect("a table")
+    }
+
+    #[test]
+    fn a_roof_schedule_volume_is_its_built_solids_when_its_layers_are_square_to_the_slope() {
+        // The schedule takes the sloped area times the layers' thicknesses. That is the solids' volume
+        // only if the engine measures each layer square to the slope, not up the vertical; this test
+        // is where that is checked, and it runs in the cloud lane.
+        let mut doc = Document::default();
+        run(&mut doc, &["roof", "3Point", "0,0", "6000,0", "3000,4000"]);
+        let roof = doc
+            .state()
+            .objects
+            .iter()
+            .rev()
+            .find(|o| matches!(&o.shape, Shape::Opo(opo) if opo.opo_type == ROOF_TYPE))
+            .map(|o| o.id)
+            .expect("a roof");
+        run(&mut doc, &["Table", "Roofs", "20000,0"]);
+        let lines = table_lines(&doc);
+        let cells: Vec<&str> = lines[1].split('\t').collect();
+        let scheduled: f64 = cells[3].parse().expect("a volume in m3");
+        let built = built_volume_m3(&doc, roof);
+        assert!(
+            (scheduled - built).abs() <= built * 0.02,
+            "schedule {scheduled} m3 against built {built} m3: {lines:?}"
+        );
+    }
+}
