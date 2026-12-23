@@ -108,8 +108,38 @@ mod tests {
     use crate::commands::run;
     use crate::{Command, Live};
     use curva_document::annotation::Annotation;
-    use curva_document::sheet::{TableKind, table_rows};
+    use curva_document::sheet::{Table, TableKind, table_rows};
     use curva_document::{Document, Shape};
+
+    #[test]
+    fn a_second_press_keeps_one_index_and_lists_a_sheet_added_since() {
+        let mut doc = Document::default();
+        let first = doc.add_layout(
+            "Plan".to_owned(),
+            curva_document::layouts::paper_size("A3").unwrap(),
+            true,
+        );
+        doc.set_space(Some(first));
+        assert!(place_sheet_index(&mut doc));
+        doc.add_layout(
+            "Section".to_owned(),
+            curva_document::layouts::paper_size("A3").unwrap(),
+            true,
+        );
+        doc.set_space(Some(first));
+        assert!(place_sheet_index(&mut doc));
+        let tables: Vec<Table> = doc
+            .state()
+            .objects
+            .iter()
+            .filter_map(|o| match &o.shape {
+                Shape::Annotation(Annotation::Table(t)) => Some(t.clone()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(tables.len(), 1, "a second press adds no table");
+        assert_eq!(table_rows(&tables[0], doc.state()).len(), 2);
+    }
 
     #[test]
     fn the_index_lists_every_sheet_and_follows_them() {
