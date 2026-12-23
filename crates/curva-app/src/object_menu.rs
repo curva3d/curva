@@ -99,6 +99,10 @@ const WALL: &[Item] = &[
         key: "ui.object_menu.split",
         run: Run::Command("Split"),
     },
+    Item {
+        key: "ui.object_menu.set_path",
+        run: Run::Command("WallSetPath"),
+    },
 ];
 
 /// The items a door has, after the common ones: its hinge side and its swing, each a door flip.
@@ -111,13 +115,23 @@ const DOOR: &[Item] = &[
         key: "ui.object_menu.flip_swing",
         run: Run::Command("DoorFlipSwing"),
     },
+    Item {
+        key: "ui.object_menu.position",
+        run: Run::Command("DoorMove"),
+    },
 ];
 
-/// The items a window has, after the common ones.
-const WINDOW: &[Item] = &[Item {
-    key: "ui.object_menu.flip_side",
-    run: Run::Command("WindowFlip"),
-}];
+/// The items a window has, after the common ones: its side, and its position on the wall.
+const WINDOW: &[Item] = &[
+    Item {
+        key: "ui.object_menu.flip_side",
+        run: Run::Command("WindowFlip"),
+    },
+    Item {
+        key: "ui.object_menu.position",
+        run: Run::Command("DoorMove"),
+    },
+];
 
 /// The items of an object of `kind`: the common ones, then its own.
 pub(crate) fn items(kind: Kind) -> Vec<Item> {
@@ -125,7 +139,7 @@ pub(crate) fn items(kind: Kind) -> Vec<Item> {
         Kind::Wall => WALL,
         Kind::Door => DOOR,
         Kind::Window => WINDOW,
-        Kind::Door | Kind::Other => &[],
+        Kind::Other => &[],
     };
     COMMON.iter().chain(own).copied().collect()
 }
@@ -351,7 +365,7 @@ mod tests {
                 .iter()
                 .any(|i| i.key == "ui.object_menu.flip_side")
         );
-        assert_eq!(items(Kind::Door).len(), COMMON.len() + 2);
+        assert_eq!(items(Kind::Door).len(), COMMON.len() + 3);
     }
 
     #[test]

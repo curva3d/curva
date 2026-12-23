@@ -2025,3 +2025,7 @@ ui.object_menu.select_kind = Select all of this kind
 ui.object_menu.isolate = Isolate
 ui.object_menu.delete = Delete
 ui.object_menu.duplicate = Duplicate
+ui.object_menu.position = Position
+ui.object_menu.set_path = Set path
+done.move_door = Moved {0} doors.
+prompt.doormove.point = Pick the new position on a wall
