@@ -581,6 +581,7 @@ prompt.booleanintersection.first = Select the first solids, then press Enter
 prompt.booleanintersection.second = Select the second solids, then press Enter
 done.booleanintersection = Kept where the solids overlap.
 error.boolean.empty = Nothing would be left, so nothing was changed.
+prompt.pipe.curve = Select a curve to pipe
 prompt.pipe.objects = Select curves for the pipe to follow, then press Enter
 prompt.pipe.radius = Radius <{0}>
 prompt.pipe.inner = Inner radius (Enter for half the outer)

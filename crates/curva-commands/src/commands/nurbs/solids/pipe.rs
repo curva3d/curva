@@ -1,8 +1,8 @@
 //! `Pipe`, as in Rhino: a round tube along curves; Enter uses the last radius. `Cap` closes the
 //! ends; `Thick` asks for an inner radius too, for a wall between the two (Enter: half the outer);
-//! `Diameter` takes diameters instead of radii. Rhino's radii along the curve, `ChainEdges`,
-//! `Multiple`, `FitRail`, `ShapeBlending` and `WallThickness` are still to come
-//! (`docs/commands/rhino-reference.md`).
+//! `Diameter` takes diameters instead of radii; `Multiple` lets several curves be selected, each
+//! piped at the same radius. Rhino's radii along the curve, `ChainEdges`, `FitRail`,
+//! `ShapeBlending` and `WallThickness` are still to come (`docs/commands/rhino-reference.md`).
 
 use crate::Message;
 use crate::commands::curves_of;
@@ -14,6 +14,7 @@ use curva_kernel::{Body, Curve};
 const CAP: &str = "Cap";
 const THICK: &str = "Thick";
 const DIAMETER: &str = "Diameter";
+const MULTIPLE: &str = "Multiple";
 const CHAIN_EDGES: &str = "ChainEdges";
 
 /// The picked rails and, with `ChainEdges`, every curve in the smooth chain each one belongs to.
@@ -67,15 +68,17 @@ impl Recipe for Pipe {
         OptionDef::toggle(CAP, true),
         OptionDef::toggle(THICK, false),
         OptionDef::toggle(DIAMETER, false),
+        OptionDef::toggle(MULTIPLE, false),
         OptionDef::toggle(CHAIN_EDGES, false),
     ];
 
     fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
-        let mut steps = vec![
-            StepDef::objects("prompt.pipe.objects")
-                .curves()
-                .offering(&[]),
-        ];
+        let objects = if cx.toggle(MULTIPLE) {
+            StepDef::objects("prompt.pipe.objects").curves()
+        } else {
+            StepDef::objects("prompt.pipe.curve").curves().one()
+        };
+        let mut steps = vec![objects.offering(&[MULTIPLE])];
         if cx.values.is_empty() {
             return steps;
         }
@@ -210,5 +213,35 @@ mod tests {
         run(&mut doc, &["pipe", "diameter", "4"]);
         let body = doc.state().objects[1].shape.body().unwrap();
         assert!((body.volume().unwrap() - PI * 4.0 * 10.0).abs() < 1e-2);
+    }
+
+    #[test]
+    fn multiple_pipes_every_selected_curve_at_one_radius() {
+        let mut doc = Document::default();
+        let a = doc.add(Curve::line([0.0; 3], [10.0, 0.0, 0.0]).unwrap());
+        let b = doc.add(Curve::line([0.0, 5.0, 0.0], [10.0, 5.0, 0.0]).unwrap());
+        doc.select(&[a, b]);
+        run(&mut doc, &["pipe", "Multiple", "2"]);
+        assert_eq!(doc.state().objects.len(), 4);
+        for index in [2, 3] {
+            let volume = doc.state().objects[index]
+                .shape
+                .body()
+                .unwrap()
+                .volume()
+                .unwrap();
+            assert!((volume - PI * 4.0 * 10.0).abs() < 1e-2);
+        }
+    }
+
+    #[test]
+    fn without_multiple_pipe_takes_one_curve() {
+        let mut doc = Document::default();
+        let a = doc.add(Curve::line([0.0; 3], [10.0, 0.0, 0.0]).unwrap());
+        let b = doc.add(Curve::line([0.0, 5.0, 0.0], [10.0, 5.0, 0.0]).unwrap());
+        doc.select(&[a, b]);
+        let processor = run(&mut doc, &["pipe"]);
+        assert!(processor.is_running());
+        assert_eq!(doc.state().objects.len(), 2);
     }
 }
