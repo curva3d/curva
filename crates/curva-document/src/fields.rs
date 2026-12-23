@@ -64,6 +64,39 @@ pub fn resolve(text: &str, state: &State, space: Option<u64>, context: &FieldCon
     out
 }
 
+/// The fields in `text` that cannot be worked out, each as it is written between `%<` and `>%`: the ones that
+/// `resolve` shows as `####`. It runs the same evaluator as `resolve`, so the two cannot disagree.
+#[must_use]
+pub fn unset_fields(
+    text: &str,
+    state: &State,
+    space: Option<u64>,
+    context: &FieldContext,
+) -> Vec<String> {
+    let mut unset = Vec::new();
+    let mut rest = text;
+    while let Some(start) = rest.find("%<") {
+        let after = &rest[start + 2..];
+        let Some(end) = after.find(">%") else {
+            break;
+        };
+        let expression = &after[..end];
+        let worked = Evaluator {
+            text: expression,
+            at: 0,
+            state,
+            space,
+            context,
+        }
+        .run();
+        if worked.is_none() {
+            unset.push(expression.to_owned());
+        }
+        rest = &after[end + 2..];
+    }
+    unset
+}
+
 /// A field's value.
 #[derive(Clone, Debug, PartialEq)]
 enum Value {

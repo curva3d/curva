@@ -57,6 +57,14 @@ impl Curva {
         };
         let line = self.text.render(&report);
         self.processor.note(line);
+        // Said after the print, and never stops it: the fields on the sheets that show ####.
+        let empty = empty_fields(&self.doc, &job.layouts, &fields);
+        if !empty.is_empty() {
+            let shown = self
+                .text
+                .render(&Message::with("done.print_empty", vec![empty.join("; ")]));
+            self.processor.note(shown);
+        }
     }
 }
 
@@ -99,4 +107,150 @@ fn send_to_printer(shown: &str) -> Result<(), String> {
         command
     };
     command.spawn().map(|_| ()).map_err(|e| e.to_string())
+}
+
+/// The fields that print empty on each of the sheets, as `Sheet: Field, Field`; sheets without any are left out. Each
+/// sheet's text is worked out by the same field code that draws it.
+pub(crate) fn empty_fields(
+    doc: &curva_document::Document,
+    layouts: &[u64],
+    fields: &curva_document::fields::FieldContext,
+) -> Vec<String> {
+    layouts
+        .iter()
+        .filter_map(|id| {
+            let layout = doc.layout(*id)?;
+            let mut labels: Vec<String> = doc
+                .state()
+                .objects
+                .iter()
+                .filter(|o| o.space == Some(*id))
+                .filter_map(|o| match &o.shape {
+                    curva_document::Shape::Annotation(
+                        curva_document::annotation::Annotation::Text(t),
+                    ) => Some(curva_document::fields::unset_fields(
+                        &t.content,
+                        doc.state(),
+                        Some(*id),
+                        fields,
+                    )),
+                    _ => None,
+                })
+                .flatten()
+                .map(|expression| field_label(&expression))
+                .collect();
+            labels.sort();
+            labels.dedup();
+            if labels.is_empty() {
+                return None;
+            }
+            let sheet = layout
+                .number()
+                .map_or_else(|| layout.name.clone(), str::to_owned);
+            Some(format!("{sheet}: {}", labels.join(", ")))
+        })
+        .collect()
+}
+
+/// A field's name on the command line: its last quoted key, such as `DrawnBy` as `Drawn by`, else the expression.
+fn field_label(expression: &str) -> String {
+    let Some(key) = expression.rsplit('"').nth(1) else {
+        return expression.to_owned();
+    };
+    match key {
+        "DrawnBy" => "Drawn by".to_owned(),
+        "CheckedBy" => "Checked by".to_owned(),
+        "Project" => "Project name".to_owned(),
+        "ProjectNumber" => "Project number".to_owned(),
+        "Number" => "Sheet number".to_owned(),
+        "Title" => "Drawing title".to_owned(),
+        other => other.to_owned(),
+    }
+}
+
+#[cfg(test)]
+mod empty_tests {
+    use super::empty_fields;
+    use curva_document::Document;
+    use curva_document::annotation::{Annotation, Text, TextAlign};
+    use curva_document::fields::FieldContext;
+
+    /// A sheet numbered `number`, made the open one.
+    fn sheet(doc: &mut Document, number: &str) -> u64 {
+        let name = format!("Page {}", doc.layouts().len() + 1);
+        let id = doc.add_layout(name, curva_document::layouts::PAPER_SIZES[1], true);
+        assert!(doc.set_layout_text(id, curva_document::layout_folders::NUMBER, number));
+        doc.set_space(Some(id));
+        id
+    }
+
+    /// A text on the open sheet, as a title block cell is.
+    fn cell(doc: &mut Document, content: &str) {
+        doc.add_annotation(Annotation::Text(Text {
+            content: content.to_owned(),
+            origin: [0.0; 3],
+            x: [1.0, 0.0, 0.0],
+            y: [0.0, 1.0, 0.0],
+            height: 2.5,
+            font: None,
+            align: TextAlign::Left,
+            style: 0,
+        }));
+    }
+
+    #[test]
+    fn one_empty_field_is_named_with_its_sheet() {
+        let mut doc = Document::default();
+        let id = sheet(&mut doc, "A-101");
+        cell(&mut doc, "%<DocumentText(\"DrawnBy\")>%");
+        assert_eq!(
+            empty_fields(&doc, &[id], &FieldContext::default()),
+            vec!["A-101: Drawn by".to_owned()]
+        );
+    }
+
+    #[test]
+    fn two_empty_fields_are_both_named() {
+        let mut doc = Document::default();
+        let id = sheet(&mut doc, "A-101");
+        cell(&mut doc, "%<DocumentText(\"DrawnBy\")>%");
+        cell(&mut doc, "%<DocumentText(\"CheckedBy\")>%");
+        assert_eq!(
+            empty_fields(&doc, &[id], &FieldContext::default()),
+            vec!["A-101: Checked by, Drawn by".to_owned()]
+        );
+    }
+
+    #[test]
+    fn none_when_every_field_is_set() {
+        let mut doc = Document::default();
+        doc.set_document_text("DrawnBy", "LV");
+        let id = sheet(&mut doc, "A-101");
+        cell(&mut doc, "%<DocumentText(\"DrawnBy\")>%");
+        assert!(empty_fields(&doc, &[id], &FieldContext::default()).is_empty());
+    }
+
+    #[test]
+    fn two_sheets_are_each_named() {
+        let mut doc = Document::default();
+        let first = sheet(&mut doc, "A-101");
+        cell(&mut doc, "%<DocumentText(\"DrawnBy\")>%");
+        let second = sheet(&mut doc, "A-102");
+        cell(&mut doc, "%<LayoutUserText(\"Title\")>%");
+        assert_eq!(
+            empty_fields(&doc, &[first, second], &FieldContext::default()),
+            vec![
+                "A-101: Drawn by".to_owned(),
+                "A-102: Drawing title".to_owned()
+            ]
+        );
+    }
+
+    #[test]
+    fn a_cell_typed_over_by_hand_does_not_count() {
+        let mut doc = Document::default();
+        let id = sheet(&mut doc, "A-101");
+        cell(&mut doc, "LV");
+        assert!(empty_fields(&doc, &[id], &FieldContext::default()).is_empty());
+    }
 }
