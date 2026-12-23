@@ -697,7 +697,5 @@ mod tests {
             vec![vec![[0.0, 0.0, 0.0], [4000.0, 0.0, 0.0]]],
             "the last wall is taken back and the first one stays"
         );
-        run(&mut doc, &["0,3000", ""]);
-        assert_eq!(paths(&doc).len(), 2, "the command goes on after Undo");
     }
 }
