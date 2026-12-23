@@ -137,6 +137,45 @@ pub(super) fn view_marks(
     unhatched
 }
 
+/// The page of a view of the model, as a plan's page is: the model seen on the view's own plane, its
+/// right and up in model units, with the model's origin projected onto that plane at the page's
+/// origin. The pane pans and zooms over it, so a zoom does not rebuild it.
+#[must_use]
+pub fn view_page(
+    state: &State,
+    view: &ViewCut<'_>,
+    colour_mode: PrintColour,
+    cut_style: Option<CutStyle>,
+    fields: &FieldContext,
+) -> Vec<Mark> {
+    let (_forward, right, up) = view.camera.axes();
+    let unit_mm = state.unit.millimetres();
+    // The page's origin is the model's origin, projected onto the view's plane, so a point's page
+    // position is its right and up components from the origin.
+    let project = move |p: Point| {
+        Some([
+            (p[0] * right[0] + p[1] * right[1] + p[2] * right[2]) * unit_mm,
+            (p[0] * up[0] + p[1] * up[1] + p[2] * up[2]) * unit_mm,
+        ])
+    };
+    let placing = Placing {
+        project: &project,
+        frame: None,
+        cuts: view.cuts,
+    };
+    let mut marks = Vec::new();
+    view_marks(
+        state,
+        view,
+        &placing,
+        fields,
+        colour_mode,
+        cut_style,
+        &mut marks,
+    );
+    marks
+}
+
 /// Splits a detail's printed objects into the solids and curves that its planes leave, and the
 /// others, which print as they are. On a plan, a copy's solids are cut as its plan says (#987): a
 /// part the plan leaves out is not kept, and a solid it does not draw still hides what is behind.
@@ -990,6 +1029,43 @@ mod tests {
             let shown = line_sources(&printed(&doc, sheet));
             assert!(!shown.contains(&plane), "{shown:?}");
         }
+    }
+
+    #[test]
+    fn a_view_page_puts_the_models_right_and_up_on_the_views_own_axes() {
+        let mut doc = Document::default();
+        doc.add_body(Body::cuboid([0.0; 3], [1000.0, 500.0, 300.0]).unwrap());
+        let mut camera = crate::StandardView::Front.camera();
+        camera.parallel = true;
+        let view = ViewCut {
+            camera: &camera,
+            cuts: &[],
+            hidden_layers: &[],
+            hidden_lines: false,
+        };
+        let marks = view_page(
+            doc.state(),
+            &view,
+            PrintColour::Display,
+            None,
+            &FieldContext::default(),
+        );
+        let points: Vec<[f64; 2]> = marks
+            .iter()
+            .filter_map(|mark| match mark {
+                Mark::Line { points, .. } => Some(points.clone()),
+                _ => None,
+            })
+            .flatten()
+            .collect();
+        assert!(!points.is_empty());
+        let width = points.iter().map(|p| p[0]).fold(f64::MIN, f64::max)
+            - points.iter().map(|p| p[0]).fold(f64::MAX, f64::min);
+        let height = points.iter().map(|p| p[1]).fold(f64::MIN, f64::max)
+            - points.iter().map(|p| p[1]).fold(f64::MAX, f64::min);
+        // The front's right and up are the model's X and Z, so the page is the block's 1000 by 300.
+        assert!((width - 1000.0).abs() < 1.0, "width {width}");
+        assert!((height - 300.0).abs() < 1.0, "height {height}");
     }
 
     #[test]
