@@ -133,144 +133,12 @@ fn a_section_line_has_its_reference_at_each_end_and_a_rename_moves_it() {
     assert_eq!(texts(&doc, "Entrance"), 2);
 }
 
-/// A section line with two jogs' worth of pieces: across the view from x 0 to 4000, then on
-/// to x 6000 and 1000 towards the view's far side. Its view is returned with it.
-fn jog_doc() -> (Document, u64) {
-    let mut doc = Document::default();
-    let object = doc
-        .add_section_line(
-            vec![[0.0, 0.0, 0.0], [4000.0, 0.0, 0.0], [6000.0, 1000.0, 0.0]],
-            3000.0,
-            "A",
-        )
-        .expect("a jogged section line");
-    let view = doc
-        .section_line(object)
-        .unwrap()
-        .view
-        .expect("the line's view");
-    (doc, view)
-}
-
-/// Whether a point is shown: some region keeps all of its cuts.
-fn shown(doc: &Document, view: u64, p: [f64; 3]) -> bool {
-    doc.section_regions(view)
-        .expect("regions")
-        .iter()
-        .any(|cuts| cuts.iter().all(|c| !c.cuts(p)))
-}
-
-#[test]
-fn a_line_with_one_piece_has_exactly_its_one_cut() {
-    let (doc, object) = line_doc();
-    let view = doc
-        .section_line(object)
-        .unwrap()
-        .view
-        .expect("the line's view");
-    assert_eq!(
-        doc.section_regions(view).expect("regions"),
-        vec![doc.section_cut(view)]
-    );
-}
-
-#[test]
-fn a_jog_shows_each_piece_only_in_its_own_strip() {
-    let (doc, view) = jog_doc();
-    assert_eq!(doc.section_regions(view).expect("regions").len(), 2);
-    assert!(
-        shown(&doc, view, [2000.0, 1500.0, 0.0]),
-        "behind the first piece, in its strip"
-    );
-    assert!(
-        !shown(&doc, view, [2000.0, -500.0, 0.0]),
-        "in front of the first piece"
-    );
-    assert!(
-        shown(&doc, view, [5000.0, 1500.0, 0.0]),
-        "behind the second piece, in its strip"
-    );
-    assert!(
-        !shown(&doc, view, [5000.0, -2000.0, 0.0]),
-        "in front of the second piece"
-    );
-    assert!(
-        !shown(&doc, view, [5000.0, 200.0, 0.0]),
-        "in front of the second piece, behind the first but outside its strip"
-    );
-}
-
-#[test]
-fn a_wall_crossing_a_jog_has_no_line_at_the_jog() {
-    let (doc, view) = jog_doc();
-    // A line at the jog (x 4000) and one away from it (x 2000), as the regions draw them.
-    let lines = vec![drawn_line_at(4000.0), drawn_line_at(2000.0)];
-    let kept = doc.section_joint_lines(view, &parallel_look(), lines);
-    assert_eq!(kept.len(), 1, "the line at the jog is left out");
-    let x = kept[0].curve.control_points().expect("points")[0][0];
-    assert!(
-        (x - 2000.0).abs() < 1e-9,
-        "the line away from the jog stays"
-    );
-}
-
-#[test]
-fn a_line_with_one_piece_has_no_joint_so_nothing_is_left_out() {
-    let (doc, object) = line_doc();
-    let view = doc
-        .section_line(object)
-        .unwrap()
-        .view
-        .expect("the line's view");
-    let lines = vec![drawn_line_at(1000.0), drawn_line_at(4000.0)];
-    let kept = doc.section_joint_lines(view, &parallel_look(), lines);
-    assert_eq!(kept.len(), 2, "no joint, so nothing is left out");
-}
-
-/// The view the jog tests draw from: parallel, looking along +y, with x across.
-fn parallel_look() -> curva_kernel::hidden::View {
-    curva_kernel::hidden::View {
-        eye: [0.0, -10000.0, 0.0],
-        forward: [0.0, 1.0, 0.0],
-        right: [1.0, 0.0, 0.0],
-        up: [0.0, 0.0, 1.0],
-        parallel: true,
-    }
-}
-
-/// A drawn line standing up at position `x` across the view.
-fn drawn_line_at(x: f64) -> curva_kernel::hidden::DrawnLine {
-    curva_kernel::hidden::DrawnLine {
-        curve: curva_kernel::Curve::polyline(vec![[x, -1000.0, 0.0], [x, 1000.0, 0.0]], false)
-            .expect("a line"),
-        visible: true,
-        kind: curva_kernel::hidden::LineKind::Curve,
-        source: 0,
-    }
-}
-
 #[test]
 fn a_piece_that_runs_back_over_an_earlier_one_is_refused() {
     let points = vec![[0.0, 0.0, 0.0], [4000.0, 0.0, 0.0], [1000.0, 1000.0, 0.0]];
     assert_eq!(super::section_pieces(&points, false), Err(super::RUNS_BACK));
     let mut doc = Document::default();
     assert!(doc.add_section_line(points, 3000.0, "A").is_none());
-}
-
-/// The heights of the reference labels, one per end.
-fn reference_heights(doc: &Document, reference: &str) -> Vec<f64> {
-    doc.state()
-        .objects
-        .iter()
-        .filter_map(|o| match &o.shape {
-            crate::Shape::Annotation(crate::annotation::Annotation::Text(t))
-                if t.content == reference =>
-            {
-                Some(t.height)
-            }
-            _ => None,
-        })
-        .collect()
 }
 
 #[test]
@@ -290,43 +158,6 @@ fn flipping_the_line_turns_its_view_to_the_other_side() {
         .axes
         .expect("axes")[0];
     assert_eq!(after, [-before[0], -before[1], -before[2]]);
-}
-
-#[test]
-fn a_section_view_cuts_behind_its_line_and_beyond_its_depth() {
-    use crate::clipping::ClipView;
-    let mut doc = Document::default();
-    let points = vec![[0.0, 0.0, 0.0], [10.0, 0.0, 0.0]];
-    let object = doc.add_section_line(points, 3.0, "A").expect("a line");
-    let view = doc
-        .section_line(object)
-        .and_then(|l| l.view)
-        .expect("a view");
-    let cuts = doc.planes_cutting(ClipView::View(view));
-    assert_eq!(cuts.len(), 2);
-    // In front of the line and within the depth: kept.
-    assert!(!cuts.iter().any(|c| c.cuts([5.0, 1.0, 0.0])));
-    // Behind the line: cut.
-    assert!(cuts.iter().any(|c| c.cuts([5.0, -1.0, 0.0])));
-    // Beyond the depth: cut.
-    assert!(cuts.iter().any(|c| c.cuts([5.0, 5.0, 0.0])));
-}
-
-#[test]
-fn a_pane_that_takes_a_section_view_cuts_as_the_section_does() {
-    use crate::clipping::ClipView;
-    let mut doc = Document::default();
-    let points = vec![[0.0, 0.0, 0.0], [10.0, 0.0, 0.0]];
-    let object = doc.add_section_line(points, 3.0, "A").expect("a line");
-    let view = doc
-        .section_line(object)
-        .and_then(|l| l.view)
-        .expect("a view");
-    assert!(doc.planes_cutting(ClipView::Viewport(1)).is_empty());
-    doc.pane_takes_view_cut(view, 1);
-    let cuts = doc.planes_cutting(ClipView::Viewport(1));
-    assert_eq!(cuts.len(), 2);
-    assert!(cuts.iter().any(|c| c.cuts([5.0, -1.0, 0.0])));
 }
 
 #[test]

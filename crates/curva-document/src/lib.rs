@@ -516,6 +516,7 @@ impl Document {
                 object.recipe = None;
             }
         }
+        self.follow_section_views();
     }
 
     /// Turns, mirrors or resizes objects.
@@ -528,6 +529,7 @@ impl Document {
                 object.recipe = None;
             }
         }
+        self.follow_section_views();
     }
 
     /// The selected ids, in order.
