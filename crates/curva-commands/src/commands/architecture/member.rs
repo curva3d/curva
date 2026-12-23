@@ -234,11 +234,22 @@ impl Recipe for Column {
         };
         let top = [base[0], base[1], base[2] + height];
         let cover = cover_of(cx)?;
-        // A covered column stands under its cover: its top at the cover's lowest height, plus the extension.
-        let top = match cover.and_then(|c| cx.doc.cover_low(c.object).map(|low| low + c.extension))
-        {
-            Some(z) if z > base[2] => [base[0], base[1], z],
-            _ => top,
+        // A covered column stands under its cover's underside on its axis, plus the extension. An
+        // axis that misses a built cover keeps the column's height, and the command says so.
+        let mut missed = false;
+        let top = match cover {
+            Some(c) => match cx.doc.cover_underside(c.object, base[0], base[1]) {
+                Some(low) if low + c.extension > base[2] => [base[0], base[1], low + c.extension],
+                Some(_) => top,
+                None => {
+                    missed = cx
+                        .doc
+                        .opo_object(c.object)
+                        .is_some_and(|o| o.built.is_some());
+                    top
+                }
+            },
+            None => top,
         };
         let sec = section(cx, unit, "Centre");
         let values = stored_values(cx, &sec);
@@ -275,7 +286,11 @@ impl Recipe for Column {
         });
         Ok(Made {
             add: vec![Shape::Opo(column)],
-            message: Some(Message::new("done.column")),
+            message: Some(Message::new(if missed {
+                "done.column.missed"
+            } else {
+                "done.column"
+            })),
             ..Made::default()
         })
     }
@@ -379,6 +394,7 @@ mod tests {
     use crate::commands::run;
     use curva_architecture::members::{BEAM_TYPE, COLUMN_TYPE};
     use curva_architecture::roofs::ROOF_TYPE;
+    use curva_architecture::slabs;
     use curva_architecture::slabs::SLAB_TYPE;
     use curva_document::Document;
     use curva_document::Unit;
@@ -544,15 +560,20 @@ mod tests {
         assert_eq!(columns[0].values["profile_kind"], "i_section");
         assert!((columns[0].values["depth"].as_f64().unwrap() - 0.3).abs() < 1e-9);
         assert!((columns[0].values["flange_thickness"].as_f64().unwrap() - 0.0107).abs() < 1e-9);
-    /// A square cover of `side` at height `z`, a slab or a roof, in the model's unit.
+    }
+
+    /// A square cover of `side` at height `z` (a slab or a roof), built as the document builds it.
     fn cover(doc: &mut Document, kind: &str, side: f64, z: f64) -> u64 {
+        curva_document::opo::set_builder(curva_architecture::builder::rebuild);
         let square = vec![
             [-side, -side, z],
             [side, -side, z],
             [side, side, z],
             [-side, side, z],
         ];
-        doc.add_opo(OpoObject::new(kind).with_input(BOUNDARY, square))
+        let id = doc.add_opo(OpoObject::new(kind).with_input(BOUNDARY, square));
+        doc.refresh_history();
+        id
     }
 
     fn column_id(doc: &Document) -> u64 {
@@ -567,16 +588,33 @@ mod tests {
             .expect("a column")
     }
 
+    fn column_top(doc: &Document) -> f64 {
+        members(doc, COLUMN_TYPE).remove(0).inputs[PATH][1][2]
+    }
+
+    /// The top of a column covered at `x` by a roof of side 1000 at height 3000.
+    fn top_under_roof(x: f64) -> f64 {
+        let mut doc = Document::default();
+        let roof = cover(&mut doc, ROOF_TYPE, 1000.0, 3000.0);
+        doc.select(&[roof]);
+        let at = format!("{x},0");
+        run(&mut doc, &["column", "covered", at.as_str()]);
+        column_top(&doc)
+    }
+
     #[test]
-    fn a_column_covered_by_a_picked_slab_is_linked_to_it_and_stops_under_it() {
+    fn a_column_under_a_slab_stops_at_the_slabs_underside_on_its_axis() {
         let mut doc = Document::default();
         let plate = cover(&mut doc, SLAB_TYPE, 1000.0, 3000.0);
         doc.select(&[plate]);
         run(&mut doc, &["column", "covered", "0,0"]);
-        let columns = members(&doc, COLUMN_TYPE);
-        assert_eq!(columns.len(), 1);
-        assert_eq!(columns[0].cover.map(|c| c.object), Some(plate));
-        assert_eq!(columns[0].inputs[PATH][1][2], 3000.0);
+        let low = doc
+            .cover_underside(plate, 0.0, 0.0)
+            .expect("the slab is built under the axis");
+        assert!(low < 3000.0 && low > 2500.0, "underside {low}");
+        assert!((column_top(&doc) - low).abs() < 1e-6);
+        let column = members(&doc, COLUMN_TYPE).remove(0);
+        assert_eq!(column.cover.map(|c| c.object), Some(plate));
     }
 
     #[test]
@@ -590,27 +628,40 @@ mod tests {
     }
 
     #[test]
+    fn an_axis_that_misses_the_cover_keeps_the_columns_height() {
+        let mut plain = Document::default();
+        run(&mut plain, &["column", "5000,5000"]);
+        let height = column_top(&plain);
+        let mut doc = Document::default();
+        let plate = cover(&mut doc, SLAB_TYPE, 1000.0, 3000.0);
+        doc.select(&[plate]);
+        run(&mut doc, &["column", "covered", "5000,5000"]);
+        assert!((column_top(&doc) - height).abs() < 1e-6);
+        let column = members(&doc, COLUMN_TYPE).remove(0);
+        assert_eq!(column.cover.map(|c| c.object), Some(plate));
+    }
+
+    #[test]
     fn in_a_metre_model_a_column_stops_under_its_cover_plus_the_extension() {
         let mut doc = Document::default();
         doc.set_unit(Unit::Metres, false);
         let plate = cover(&mut doc, SLAB_TYPE, 1.0, 2.6);
         doc.select(&[plate]);
         run(&mut doc, &["column", "covered", "extension", "0.05", "0,0"]);
-        let column = members(&doc, COLUMN_TYPE).remove(0);
-        let cover = column.cover.expect("covered");
+        let low = doc
+            .cover_underside(plate, 0.0, 0.0)
+            .expect("the slab is built under the axis");
+        assert!(low < 2.6 && low > 2.3, "underside {low}");
+        let cover = members(&doc, COLUMN_TYPE).remove(0).cover.expect("covered");
         assert!((cover.extension - 0.05).abs() < 1e-9);
-        assert!((column.inputs[PATH][1][2] - 2.65).abs() < 1e-9);
+        assert!((column_top(&doc) - (low + 0.05)).abs() < 1e-9);
     }
 
     #[test]
-    fn a_column_under_a_roof_stops_at_the_lowest_height_of_its_outline() {
-        let mut doc = Document::default();
-        let roof = cover(&mut doc, ROOF_TYPE, 1000.0, 3000.0);
-        doc.select(&[roof]);
-        run(&mut doc, &["column", "covered", "0,0"]);
-        let column = members(&doc, COLUMN_TYPE).remove(0);
-        assert_eq!(column.cover.map(|c| c.object), Some(roof));
-        assert_eq!(column.inputs[PATH][1][2], 3000.0);
+    fn under_a_sloped_roof_the_column_at_the_ridge_is_higher_than_at_the_eave() {
+        let ridge = top_under_roof(0.0);
+        let eave = top_under_roof(900.0);
+        assert!(ridge > eave + 1.0, "ridge {ridge}, eave {eave}");
     }
 
     #[test]
@@ -648,14 +699,32 @@ mod tests {
         doc.select(&[plate]);
         run(&mut doc, &["column", "covered", "extension", "50", "0,0"]);
         let column = column_id(&doc);
+        let top = column_top(&doc);
         let before = doc.state().clone();
         doc.remove(&[plate]);
+        doc.refresh_history();
         doc.record_change(before);
         let gone = doc.opo_object(column).expect("the column stays");
         assert_eq!(gone.cover, None);
-        assert_eq!(gone.inputs[PATH][1][2], 3050.0);
+        assert!((column_top(&doc) - top).abs() < 1e-6);
         assert!(doc.undo());
         let back = doc.opo_object(column).and_then(|o| o.cover);
         assert_eq!(back.map(|c| c.object), Some(plate));
+    }
+
+    #[test]
+    fn raising_the_slab_moves_its_column_and_one_undo_puts_it_back() {
+        let mut doc = Document::default();
+        let plate = cover(&mut doc, SLAB_TYPE, 1000.0, 3000.0);
+        doc.select(&[plate]);
+        run(&mut doc, &["column", "covered", "0,0"]);
+        let before_top = column_top(&doc);
+        let before = doc.state().clone();
+        doc.edit_opo(plate, |o| o.values = slabs::values("top", 500.0));
+        doc.refresh_history();
+        doc.record_change(before);
+        assert!((column_top(&doc) - before_top - 500.0).abs() < 1e-6);
+        assert!(doc.undo());
+        assert!((column_top(&doc) - before_top).abs() < 1e-6);
     }
 }
