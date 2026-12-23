@@ -468,5 +468,5 @@ about.ui.piece.print = Put sheets on paper or in a PDF
 about.ui.piece.notes = Notes kept with the file
 about.ui.piece.styles = Change how a view style looks
 about.ui.piece.levels = The floors of the building and their heights
-about.SlabSubtract = Cut a hole in a slab with a closed curve
-about.SlabAdd = Add a closed curve as a new slab, or join it to one
+about.SlabSubtract = Cut a slab with a closed curve, as a hole or an edge
+about.SlabAdd = Grow a slab by a closed curve that overlaps it
