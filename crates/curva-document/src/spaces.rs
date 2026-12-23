@@ -496,4 +496,40 @@ mod csv_tests {
         let (csv, _) = table_csv("Cozinha ação\t9.00 m2", CsvStyle::default());
         assert!(csv.contains("Cozinha ação"), "{csv}");
     }
+
+    #[test]
+    fn a_metre_model_writes_its_areas_in_metres() {
+        let mut doc = curva_document::Document::default();
+        doc.set_unit(curva_document::Unit::Metres, false);
+        let outline = doc.add(
+            curva_kernel::Curve::polyline(
+                vec![
+                    [0.0, 0.0, 0.0],
+                    [6.0, 0.0, 0.0],
+                    [6.0, 4.0, 0.0],
+                    [0.0, 4.0, 0.0],
+                ],
+                true,
+            )
+            .unwrap(),
+        );
+        let space = doc.add(
+            curva_kernel::Curve::polyline(
+                vec![[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [1.0, 1.0, 0.0]],
+                false,
+            )
+            .unwrap(),
+        );
+        doc.add_user_text(
+            space,
+            &[
+                (OUTLINE_KEY.to_owned(), outline.to_string()),
+                (NAME_KEY.to_owned(), "Kitchen".to_owned()),
+            ],
+        );
+        let lines = table_words(&doc, "", &[]);
+        assert!(lines.contains("Kitchen\t24.00 m2"), "{lines}");
+        let (csv, _) = table_csv(&lines, CsvStyle::default());
+        assert!(csv.contains("Kitchen,24.00 m2"), "{csv}");
+    }
 }
