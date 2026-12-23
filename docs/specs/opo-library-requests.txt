@@ -1,0 +1,7 @@
+Requests to OPO for the bundled objects (no file of earlier requests existed in the repo; this is the first).
+
+Railing (railing-guard): balusters' start, middle and end spacing.
+The VisualARQ railing spaces balusters from the start, from the middle or from the end of each stretch, or
+evenly within a maximum distance. OPO's railing offers only "from the clear gap" and "centre to centre"
+(baluster_mode). Please add the start, middle and end modes, each with the distance it uses. Until then Curva
+shows the two modes OPO has.
