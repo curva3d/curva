@@ -25,6 +25,7 @@ mod grips;
 mod history;
 mod identity;
 mod network;
+mod patch_record;
 mod record_surfaces;
 mod undo_budget;
 pub use grips::Grip;
@@ -77,6 +78,7 @@ pub use history::{
     SweepOptions,
 };
 pub use network::network_families;
+pub use patch_record::{PatchMethod, PatchOptions, make_patch, patch_body};
 
 mod groups;
 mod linetype;
