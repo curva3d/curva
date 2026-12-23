@@ -22,8 +22,8 @@ Curva Lite has toolbars and a menu since commit f07e087. Buttons and entries exi
 | The same button, right click: Column Styles | **done** | — | `ToolbarTests.TheRightClickIsForStylesAndTheTooltipNamesBothClicks` |
 | Toolbar Columns of its own: Column, Column Styles, Extend, Unextend | **done** | — | `ToolbarTests.EveryCommandHasAButtonAndAMenuEntryOrAReasonWhyNot`; Extend and Unextend share one button, as Wall does |
 | Menu Column: Column, Extend, Unextend, Column Styles | **done** | — | `ToolbarTests.EveryCommandHasAButtonAndAMenuEntryOrAReasonWhyNot` |
-| Command and button Extend | **done** (`ColumnExtend`, `ReachTests.AColumnReachesASlabAndLetsGo`) | missing | In the description under Later |
-| Command option and button Unextend | **done** (`ColumnUnextend`, `ReachTests`) | missing | Not in description |
+| Command and button Extend | **done** (`ColumnExtend`, `ReachTests.AColumnReachesASlabAndLetsGo`) | partly: flat slabs only, `ColumnExtend`, tests in `column_extend.rs`. Sloped roofs and a moved slab wait on #1480 | In the description under Later |
+| Command option and button Unextend | **done** (`ColumnUnextend`, `ReachTests`) | partly: back to the own height, `ColumnUnextend` | Not in description |
 | Command for column styles | **done** | styles | `ColumnStyles`. `StylesOfColumnsAreMadeAndChangedInTheirWindow` |
 | Profile from Curve: button on the Tools toolbar, left click, and menu Profile > From Curve | **done** | — | `ProfileFromCurve`, `ToolbarTests.EveryCommandHasAButtonAndAMenuEntryOrAReasonWhyNot` |
 | Profile Manager: the same button, right click, and menu Profile > Profile Manager | **differs** | — | `Profiles`: a button and a menu entry of its own, not a right click |

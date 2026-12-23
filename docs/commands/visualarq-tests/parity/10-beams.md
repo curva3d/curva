@@ -180,7 +180,7 @@ draw the beam as in way 1 or 2. The profile keeps the size it was drawn at.
 |---|---| --- |---|
 | Open the properties: button or menu, then pick the object | **done** | — | `ObjectProperties` opens Rhino's Properties panel. `PropertiesTests.WithoutASelectionTheCommandsAskForAnObject` |
 | Open the properties: double-click the object | **done** | — | Opens Rhino's Properties panel. `PropertiesTests.ADoubleClickShowsTheProperties` |
-| Open the properties: long right-click, Beam > Properties | **missing** | missing | Our code adds nothing to the right-click menu. Description 25 has it |
+| Open the properties: long right-click, Beam > Properties | **missing** | interface | Our code adds nothing to the right-click menu. Description 25 has it |
 | Open its style: button or menu, then pick the object | **done** | — | `StyleProperties`. `PropertiesTests.AScriptHearsWhatIsSelectedAndItsStyle` |
 | Open its style: Alt, Shift or Ctrl with a double-click | **done** | — | `PropertiesTests.Styled` |
 | Open its style: long right-click, Beam > Style Properties | **missing** | — | Not in description |
