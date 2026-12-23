@@ -57,7 +57,7 @@ const JUSTIFICATIONS: [(&str, (&str, &str)); 9] = [
 /// A column's and a beam's size by default, in millimetres, and a column's height.
 const COLUMN_SIZE: f64 = 300.0;
 const BEAM_SIZE: f64 = 300.0;
-const COLUMN_HEIGHT: f64 = 3000.0;
+const COLUMN_HEIGHT: f64 = 2700.0;
 
 /// The recipe for `Column`.
 #[derive(Default)]
@@ -507,7 +507,7 @@ mod tests {
         let columns = members(&doc, "IfcColumn");
         assert_eq!(columns.len(), 1);
         assert_eq!(columns[0].inputs["path"][0], [2000.0, 1000.0, 0.0]);
-        assert_eq!(columns[0].inputs["path"][1], [2000.0, 1000.0, 3000.0]);
+        assert_eq!(columns[0].inputs["path"][1], [2000.0, 1000.0, 2700.0]);
         assert!(columns[0].built.is_some());
     }
 
