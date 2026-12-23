@@ -36,6 +36,10 @@ The owner approved building it in chat ("approved, lets go with your recomendati
 
 **Step 6b, the corner at the bottom right:** a bar with the active view's display style, the file's unit and the version, and over it Orbit (hold and drag), Zoom extents and Home (the view as it started, with the model in it). Choosing a unit asks what Settings asks, with a wall as the example (`corner.rs`). In a window under 1240 wide the version is said when hovering the unit. Checked with `--ui-checks <folder> --check corner`. Not yet: the 350 ms glide of the view, and Focus view's button (step 8).
 
+**Layouts and project details:** a layout is renamed from its menu, with F2 while the pointer is over the panel, or by a slow second click; an empty or used name is refused in the command line and stays to be changed. Move up and Move down in the menu change the order, which the file keeps and Print follows. Settings, General, Project holds the name, number, author and subject as document texts. Checked with `--ui-checks <folder> --check layout-names`.
+
+**Printing:** New layout opens a window with the paper, orientation, details and title block, and keeps the choices. The Print panel has All and None, starts with every sheet ticked, and writes one PDF, one file per sheet or to the printer; it asks once before files are replaced. The save window comes back to the last folder and name of each model while Curva runs. The steps are in `docs/guide/print-a-drawing.md` and checked with `--check print-steps`. **Not yet:** the author, subject and searchable text in the PDF.
+
 **Learned:** `curva --ui-pictures <folder>` runs without a screen on Linux with `xvfb-run` and Mesa's software Vulkan (`mesa-vulkan-drivers`, `libxkbcommon-x11-0`), about six minutes for the 19 pictures, and gives the same pixels each time, so a tidy-up can be checked by comparing them.
 
 **Next:** step 3, the top row. Before it, a try of the window without a title bar on Windows (branch `check/window-without-title-bar`), and a measure of smoothness with a large model.
