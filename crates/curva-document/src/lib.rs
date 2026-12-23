@@ -302,6 +302,7 @@ impl Document {
             space: self.space,
             section: None,
             ties: Vec::new(),
+            level: None,
         }));
         id
     }
