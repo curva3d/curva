@@ -310,9 +310,9 @@ fn move_opening(doc: &mut Document, id: u64, side: Side, distance: f64) -> bool 
     let Some(plan) = plan_of(doc, wall) else {
         return false;
     };
-    let Some(u) = direction(plan.a, plan.b) else {
+    if direction(plan.a, plan.b).is_none() {
         return false;
-    };
+    }
     let length = direction_length(&plan);
     let Some(gaps) = neighbours::opening_gaps(length, &spans_of(doc, wall), id) else {
         return false;
@@ -332,8 +332,15 @@ fn move_opening(doc: &mut Document, id: u64, side: Side, distance: f64) -> bool 
     if left < -EPSILON || right < -EPSILON {
         return false;
     }
-    doc.translate(&[id], [u[0] * step, u[1] * step, 0.0]);
-    true
+    // The opening keeps its host: its distance along the wall is what moves, as a slide does.
+    let Some(current) = doc
+        .opo_object(id)
+        .and_then(|o| o.host.as_ref())
+        .map(|h| h.distance)
+    else {
+        return false;
+    };
+    crate::opening_slide::commit_slide(doc, id, current + step)
 }
 
 impl Curva {
@@ -474,5 +481,114 @@ impl Curva {
             self.doc.refresh_history();
             self.doc.record_change(before);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use curva_architecture::doors::DOOR_TYPE;
+    use curva_document::opo::{Host, OpoObject, PATH};
+    use serde_json::json;
+
+    /// A wall from `a` to `b` in a millimetre model, 200 mm thick.
+    fn wall(doc: &mut Document, a: [f64; 2], b: [f64; 2]) -> u64 {
+        let mut wall =
+            OpoObject::new(WALL_TYPE).with_input(PATH, vec![[a[0], a[1], 0.0], [b[0], b[1], 0.0]]);
+        wall.values
+            .insert("layers".to_owned(), json!([{ "thickness": 0.2 }]));
+        doc.add_opo(wall)
+    }
+
+    /// A door hosted in `host` at `distance`, `width` mm wide.
+    fn door(doc: &mut Document, host: u64, distance: f64, width: f64) -> u64 {
+        let mut door = OpoObject::new(DOOR_TYPE).hosted(Host::new(host, distance));
+        door.values
+            .insert("nominal_width".to_owned(), json!(width / 1000.0));
+        doc.add_opo(door)
+    }
+
+    fn corners_of(doc: &Document, id: u64) -> Vec<Point> {
+        crate::wall_edit::corners(doc, id)
+    }
+
+    fn left_gap(doc: &Document, id: u64) -> Option<f64> {
+        let plan = plan_of(doc, id)?;
+        neighbours::parallel_gaps(&plan, &walls_plan(doc))
+            .into_iter()
+            .flatten()
+            .find(|(side, _)| *side == Side::Left)
+            .map(|(_, gap)| gap.distance)
+    }
+
+    fn end_gap(doc: &Document, id: u64, index: usize) -> Option<f64> {
+        let plan = plan_of(doc, id)?;
+        neighbours::end_gaps(&plan, &walls_plan(doc))[index].map(|gap| gap.distance)
+    }
+
+    fn opening_left_gap(doc: &Document, id: u64) -> Option<f64> {
+        let host = doc.opo_object(id)?.host.as_ref()?.wall;
+        let plan = plan_of(doc, host)?;
+        let gaps = neighbours::opening_gaps(direction_length(&plan), &spans_of(doc, host), id)?;
+        Some(gaps[0].distance)
+    }
+
+    #[test]
+    fn a_parallel_wall_moves_sideways_and_its_neighbour_stays() {
+        let mut doc = Document::default();
+        let selected = wall(&mut doc, [0.0, 0.0], [3000.0, 0.0]);
+        let neighbour = wall(&mut doc, [0.0, 500.0], [3000.0, 500.0]);
+        assert!(move_side(&mut doc, selected, Side::Left, 800.0));
+        let gap = left_gap(&doc, selected).expect("a neighbour on the left");
+        assert!((gap - 800.0).abs() < 1e-6, "the gap is {gap}, not 800");
+        assert_eq!(
+            corners_of(&doc, neighbour),
+            vec![[0.0, 500.0, 0.0], [3000.0, 500.0, 0.0]],
+            "the neighbour does not move"
+        );
+        // The selected wall moved away from the neighbour, so both its ends are lower than before.
+        assert!(corners_of(&doc, selected).iter().all(|p| p[1] < 0.0));
+    }
+
+    #[test]
+    fn a_crossing_wall_end_moves_only_that_end_along_its_line() {
+        let mut doc = Document::default();
+        let selected = wall(&mut doc, [0.0, 0.0], [3000.0, 0.0]);
+        let crossing = wall(&mut doc, [2000.0, -1000.0], [2000.0, 1000.0]);
+        let before = corners_of(&doc, crossing);
+        assert!(move_end(&mut doc, selected, 1, 1500.0));
+        let gap = end_gap(&doc, selected, 1).expect("a crossing wall at that end");
+        assert!((gap - 1500.0).abs() < 1e-6, "the gap is {gap}, not 1500");
+        let moved = corners_of(&doc, selected);
+        assert_eq!(moved[0], [0.0, 0.0, 0.0], "the other end stays");
+        assert_eq!(moved[1][1], 0.0, "the moved end stays on the wall's line");
+        assert_eq!(
+            corners_of(&doc, crossing),
+            before,
+            "the crossing wall does not move"
+        );
+    }
+
+    #[test]
+    fn an_opening_cannot_run_past_the_wall_start() {
+        let mut doc = Document::default();
+        let host = wall(&mut doc, [0.0, 0.0], [5000.0, 0.0]);
+        let opening = door(&mut doc, host, 2000.0, 1000.0);
+        let before = doc
+            .opo_object(opening)
+            .and_then(|o| o.host.as_ref())
+            .map(|h| h.distance);
+        assert!(
+            !move_opening(&mut doc, opening, Side::Left, -100.0),
+            "an opening past the wall's start is refused"
+        );
+        let after = doc
+            .opo_object(opening)
+            .and_then(|o| o.host.as_ref())
+            .map(|h| h.distance);
+        assert_eq!(before, after, "a refused opening does not move");
+        assert!(move_opening(&mut doc, opening, Side::Left, 1000.0));
+        let gap = opening_left_gap(&doc, opening).expect("a gap to the wall's start");
+        assert!((gap - 1000.0).abs() < 1e-6, "the gap is {gap}, not 1000");
     }
 }
