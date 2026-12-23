@@ -51,6 +51,9 @@ pub(crate) fn size_lines(doc: &Document, id: u64) -> Vec<SizeLine> {
     if let Some((start, end)) = plain_line(doc, id) {
         return vec![line_length(doc, start, end)];
     }
+    if let Some(circle) = plain_circle(doc, id) {
+        return vec![circle_diameter(doc, circle)];
+    }
     let Some(object) = doc.opo_object(id) else {
         return Vec::new();
     };
@@ -70,6 +73,54 @@ fn plain_line(doc: &Document, id: u64) -> Option<(Point, Point)> {
             _ => None,
         },
         _ => None,
+    }
+}
+
+/// A plain circle's centre, radius and plane's X and Y directions, if the object is one.
+type Circle = (Point, f64, Point, Point);
+
+fn plain_circle(doc: &Document, id: u64) -> Option<Circle> {
+    match &doc.state().object(id)?.shape {
+        Shape::Curve(curva_kernel::Curve::Circle {
+            centre,
+            radius,
+            x,
+            y,
+        }) => Some((*centre, *radius, *x, *y)),
+        _ => None,
+    }
+}
+
+/// A plain circle's diameter, drawn across its centre along its plane's X direction.
+fn circle_diameter(doc: &Document, circle: Circle) -> SizeLine {
+    let (centre, radius, x, _) = circle;
+    let across = |sign: f64| -> Point { std::array::from_fn(|k| centre[k] + sign * radius * x[k]) };
+    SizeLine {
+        name: "Diameter",
+        from: across(-1.0),
+        to: across(1.0),
+        prefer: egui::vec2(0.0, 1.0),
+        mm: mm_of(doc, 2.0 * radius),
+        set: set_circle_diameter,
+    }
+}
+
+/// Sets a plain circle's diameter, keeping its centre and plane. False for an object that is not
+/// a circle, or a diameter that is not positive.
+pub(crate) fn set_circle_diameter(doc: &mut Document, id: u64, mm: f64, _near: usize) -> bool {
+    if !mm.is_finite() || mm <= 0.0 {
+        return false;
+    }
+    let Some((centre, _, x, y)) = plain_circle(doc, id) else {
+        return false;
+    };
+    let radius = mm / 2.0 * model_per_mm(doc);
+    match curva_kernel::Curve::circle_on(centre, radius, x, y) {
+        Ok(curve) => {
+            doc.replace_shape(id, Shape::Curve(curve));
+            true
+        }
+        Err(_) => false,
     }
 }
 
@@ -408,6 +459,20 @@ mod tests {
         let after = size_lines(&doc, id);
         assert!((after[0].mm - 5000.0).abs() < 1e-6, "{}", after[0].mm);
         assert_eq!(after[0].from, [0.0; 3]);
+    }
+
+    #[test]
+    fn a_circle_has_a_diameter_and_a_typed_diameter_sets_its_radius_and_keeps_its_centre() {
+        let mut doc = Document::default();
+        let id = doc.add(curva_kernel::Curve::circle([1000.0, 0.0, 0.0], 1500.0).unwrap());
+        let lines = size_lines(&doc, id);
+        assert_eq!(lines.len(), 1);
+        assert_eq!(lines[0].name, "Diameter");
+        assert!((lines[0].mm - 3000.0).abs() < 1e-6, "{}", lines[0].mm);
+        assert!((lines[0].set)(&mut doc, id, 4000.0, 0));
+        let after = size_lines(&doc, id);
+        assert!((after[0].mm - 4000.0).abs() < 1e-6, "{}", after[0].mm);
+        assert_eq!(after[0].from, [-1000.0, 0.0, 0.0]);
     }
 
     #[test]
