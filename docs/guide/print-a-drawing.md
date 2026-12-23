@@ -12,11 +12,17 @@ To check a scale on the sheet, place a scale bar on it. The scale bar follows th
 
 ## 2. Name the project
 
-Open **Settings**. Under the project part, type **Project name** and **Project number**. The PDF takes the project name as its title. Without a project name, it takes the file's name.
+Open **Settings**. Under the project part, type **Project name**, **Project number**, **Author** and **Subject**. The PDF takes the project name as its title, or the file's name when there is no project name. The author and the subject go into the PDF's properties when they are typed.
 
-## 3. Check the sheets
+## 3. Make the sheets
 
-Each sheet is made with the **Layout** command, from the **New layout** button in the **Layouts** panel. The prompt asks for the paper size, "Paper size (Enter for A3, or ANSI B in an imperial model)". Then it asks how many details to place, "Number of details (0 to 4)".
+Press **New layout** in the **Layouts** panel. A small window opens with:
+
+- **Paper**: the paper size, such as A3 or ANSI B.
+- **Portrait** or **Landscape**.
+- **Details**: how many details to place on the sheet, from 0 to 4.
+
+Press **Create**, or press Enter. The window keeps your last choices for the next sheet. The typed **Layout** command still works as before.
 
 Check that every sheet you want printed has its paper size and its details, before you print.
 
@@ -33,17 +39,23 @@ In the **Print** panel, under **Layouts to print**, every sheet is ticked when n
 
 - **Display colours** keeps the colours of the screen. **Black** prints everything in black.
 - **PDF file** writes a PDF. **Printer** sends the sheets to a printer.
+- When the destination is **PDF file**, choose **One PDF** for one file of every sheet, or **One file per sheet** for one file for each sheet.
 
 If some details print differently from the screen, the **Print** panel says so: the print draws their visible edges, without the screen's shading.
 
 ## 6. Print
 
-Press **Print…**. The save window opens with the name of the first ticked sheet, followed by **.pdf**. Choose a folder, then press Save.
+Press **Print…**.
 
-The PDF has one page for each ticked sheet, in the order of the **Layouts** panel. Its title is the project name, or the file's name. Text annotations can be searched and copied in the PDF.
+- **One PDF**: the save window opens with the name of the first ticked sheet, followed by **.pdf**. The next time you print the same model to a PDF, the window opens in the same folder with the same name, so you only answer the usual overwrite question. Press Save.
+- **One file per sheet**: the window asks for a folder. Each sheet becomes its own PDF in that folder, named by its number and its name. A name that is already used in the folder gets a number after it. If any file would be replaced, you are asked once, with **Yes** or **No**. No prints nothing.
+
+The PDF has one page for each ticked sheet, in the order of the **Layouts** panel. Text annotations can be searched and copied in the PDF.
 
 ## Not yet checked in the app
 
 - Whether a detail's scale in **Properties** changes every sheet that shows it, or only the one open.
 - Whether the scale bar's label matches the printed scale on a sheet with two details at different scales.
+- Whether the PDF's properties show the author and subject in another reader.
 - Whether a PDF opened in another reader shows the sheets at their paper size.
+- The save window's folder memory is kept for the open model only, for as long as the program runs.
