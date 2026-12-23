@@ -35,3 +35,7 @@ It covers the kinds main has: walls and slabs (layers), doors and windows (sizes
 2. Members on `check/pr-columns-beams`, after their own review.
 3. The style tests rewritten for doors and walls, on top of this.
 4. The follow-on chains (`own-fields` then `style-fields`, and `slab-notes` then `shared-settings`), rebased by hand after the above. Their state is in the earlier summary, and they are not touched by this branch.
+
+## Known limit: typed values that equal the style's
+
+An object stores its numbers and layers as plain values, with no mark of whether a person typed them or the style gave them. So a change to a style decides whether an object's value "still holds what the style gave" by comparing numbers. A width someone typed that happens to equal the style's old width will follow the style when the style changes, and a person would see that as the style overriding their value. Fixing it needs the object to record which values are typed (a field such as `typed` or a per-value flag). That is not in this branch.
