@@ -289,6 +289,12 @@ impl Levels {
             .min_by(|a, b| a.elevation.total_cmp(&b.elevation))
     }
 
+    /// Every level, oldest first.
+    #[must_use]
+    pub fn all(&self) -> &[Level] {
+        &self.list
+    }
+
     /// The buildings, in the order they were added.
     #[must_use]
     pub fn buildings(&self) -> &[Building] {

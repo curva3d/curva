@@ -176,7 +176,9 @@ impl Curva {
                         ui.data_mut(|d| d.remove::<bool>(miss));
                         *change = Some(Change::Boundary(building_id, Some(curve)));
                     }
-                    None => ui.data_mut(|d| d.insert_temp(miss, true)),
+                    None => {
+                        ui.data_mut(|d| d.insert_temp(miss, true));
+                    }
                 }
             }
             if ui
@@ -203,7 +205,7 @@ impl Curva {
                 .clicked()
             {
                 *change = Some(Change::ShowBuilding(building_id));
-                ui.close_menu();
+                ui.close();
             }
             if ui
                 .button(self.text.render(&Message::new("ui.levels.add")))
@@ -215,14 +217,14 @@ impl Curva {
                     self.text.render(&numbered)
                 });
                 *change = Some(Change::AddLevelIn(building_id, name));
-                ui.close_menu();
+                ui.close();
             }
             if ui
                 .button(self.text.render(&Message::new("ui.levels.duplicate")))
                 .clicked()
             {
                 *change = Some(Change::DuplicateBuilding(building_id));
-                ui.close_menu();
+                ui.close();
             }
         });
     }
@@ -264,7 +266,7 @@ impl Curva {
                 Change::DuplicateLevel(id) => {
                     doc.duplicate_level(id);
                 }
-                other => apply_building(doc, other),
+                other => Self::apply_building(doc, other),
             }
             // Walls move and stretch with their levels.
             doc.refresh_history();
@@ -278,7 +280,7 @@ impl Curva {
                 let shown: Vec<u64> = doc
                     .state()
                     .levels
-                    .list
+                    .all()
                     .iter()
                     .filter(|l| l.building == Some(id))
                     .map(|l| l.id)
@@ -527,14 +529,14 @@ impl Curva {
             .clicked()
         {
             *change = Some(Change::Isolate(id));
-            ui.close_menu();
+            ui.close();
         }
         if ui
             .button(self.text.render(&Message::new("ui.levels.duplicate")))
             .clicked()
         {
             *change = Some(Change::DuplicateLevel(id));
-            ui.close_menu();
+            ui.close();
         }
         let delete = ui.add_enabled(
             row.walls == 0,
@@ -542,7 +544,7 @@ impl Curva {
         );
         if delete.clicked() {
             *change = Some(Change::Delete(id));
-            ui.close_menu();
+            ui.close();
         }
     }
 
