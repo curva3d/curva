@@ -941,7 +941,12 @@ mod tests {
             None,
         );
         let levels = &doc.state().levels;
-        assert_eq!(levels.get(down[0]).unwrap().elevation, -3000.0);
+        assert_eq!(
+            levels.get(down[0]).unwrap().elevation,
+            0.0,
+            "going down, the first is the highest"
+        );
+        assert_eq!(levels.get(down[1]).unwrap().elevation, -3000.0);
         assert_eq!(levels.get(down[1]).unwrap().name, "Basement 2");
     }
 
