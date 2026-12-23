@@ -49,14 +49,14 @@ pub(crate) fn lit_panel_frame() -> egui::Frame {
         })
 }
 
-/// The blurred view behind a glass panel at `rect`, under the tint its frame paints.
-pub(crate) fn glass_backdrop(ui: &egui::Ui, rect: egui::Rect) {
+/// The blurred view behind a glass panel at `rect` with corners of `radius`, under the tint its frame paints.
+pub(crate) fn glass_backdrop(ui: &egui::Ui, rect: egui::Rect, radius: u8) {
     ui.painter().add(egui::Shape::from(
         eframe::egui_wgpu::Callback::new_paint_callback(
             rect,
             curva_viewport::Glass {
                 rect,
-                radius: f32::from(PANEL_RADIUS),
+                radius: f32::from(radius),
                 // A dark panel lets no more than a dim grey through, so a white page or a light
                 // background behind it does not turn it pale (owner, 25 November 2026).
                 ceiling: if crate::theme::current().dark {
@@ -71,8 +71,8 @@ pub(crate) fn glass_backdrop(ui: &egui::Ui, rect: egui::Rect) {
 
 /// The light catching the top edge of a glass panel at `rect`, as on Apple's frosted glass: a
 /// fine line inside the edge, brightest in the middle, fading towards the corners.
-pub(crate) fn glass_edge_light(ui: &egui::Ui, rect: egui::Rect) {
-    let radius = f32::from(PANEL_RADIUS);
+pub(crate) fn glass_edge_light(ui: &egui::Ui, rect: egui::Rect, radius: u8) {
+    let radius = f32::from(radius);
     let (left, right, y) = (rect.min.x + radius, rect.max.x - radius, rect.min.y + 0.75);
     if right <= left {
         return;
