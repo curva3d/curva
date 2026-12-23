@@ -326,4 +326,48 @@ mod tests {
         assert_eq!(section(true).values().get("mirror"), Some(&json!(true)));
         assert!(!section(false).values().contains_key("mirror"));
     }
+
+    /// A column crossing the cut at 1500 mm, cut from above: the plane's section is its outline.
+    fn column_cut(values: &Map<String, Value>) -> Vec<curva_kernel::Curve> {
+        let solids = solids(
+            Kind::Column,
+            [[0.0, 0.0, 0.0], [0.0, 0.0, 3000.0]],
+            values,
+            1.0,
+        )
+        .expect("builds");
+        solids
+            .iter()
+            .flat_map(|b| {
+                b.section([0.0, 0.0, 1500.0], [0.0, 0.0, 1.0])
+                    .expect("cuts")
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_rectangular_column_crossing_the_cut_is_one_loop_with_four_sides() {
+        let mut values = Map::new();
+        values.insert("width".into(), json!(0.3));
+        values.insert("depth".into(), json!(0.3));
+        let cut = column_cut(&values);
+        assert_eq!(cut.len(), 1, "one closed loop");
+        let perimeter = cut[0].length().expect("a length");
+        assert!(near(perimeter, 4.0 * 300.0, 1e-3), "{perimeter}");
+    }
+
+    #[test]
+    fn a_steel_i_column_crossing_the_cut_is_one_loop_of_its_profile() {
+        // 200 by 300 mm, flanges 20 mm, web 10 mm: outline 4w + 2d - 2t = 1380 mm.
+        let mut values = Map::new();
+        values.insert("profile_kind".into(), json!("i_section"));
+        values.insert("width".into(), json!(0.2));
+        values.insert("depth".into(), json!(0.3));
+        values.insert("flange_thickness".into(), json!(0.02));
+        values.insert("web_thickness".into(), json!(0.01));
+        let cut = column_cut(&values);
+        assert_eq!(cut.len(), 1, "one closed loop");
+        let perimeter = cut[0].length().expect("a length");
+        assert!(near(perimeter, 1380.0, 1e-3), "{perimeter}");
+    }
 }
