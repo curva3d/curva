@@ -25,7 +25,7 @@ impl Curva {
             );
             self.clipped_view(view, &frame.faces, origin)
         };
-        let look = self.grid_look(pane);
+        let look = self.grid_look(pane, self.panes[pane].camera.distance);
         self.panes[pane].restyle_grid(look);
         if self.panes[pane].grid_origin != origin {
             let pane = &mut self.panes[pane];

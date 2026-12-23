@@ -406,7 +406,7 @@ pub fn fonts() -> egui::FontDefinitions {
         .entry(egui::FontFamily::Proportional)
         .or_default()
         .insert(0, "Inter".to_owned());
-    // Inter Bold, for the specializations, as its own family.
+    // Inter Bold, for the file's name, as its own family.
     fonts.font_data.insert(
         "Inter Bold".to_owned(),
         std::sync::Arc::new(egui::FontData::from_static(include_bytes!(

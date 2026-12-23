@@ -24,9 +24,13 @@ pub(crate) fn panel_frame() -> egui::Frame {
         .inner_margin(PAD)
 }
 
-/// The panel frame, see-through (`glass`) or solid.
-pub(crate) fn panel_frame_for(glass: bool) -> egui::Frame {
-    panel_frame().fill(if glass {
+/// The panel frame, see-through (`glass`) or solid, its shadow deeper the further it is `lifted`
+/// (0 to 1), as while it is dragged.
+pub(crate) fn panel_frame_for(glass: bool, lifted: f32) -> egui::Frame {
+    let mut frame = panel_frame();
+    frame.shadow.offset[1] += (4.0 * lifted) as i8;
+    frame.shadow.blur += (12.0 * lifted) as u8;
+    frame.fill(if glass {
         crate::theme::current().glass
     } else {
         colours::panel()
@@ -45,14 +49,14 @@ pub(crate) fn lit_panel_frame() -> egui::Frame {
         })
 }
 
-/// The blurred view behind a glass panel at `rect`, under the tint its frame paints.
-pub(crate) fn glass_backdrop(ui: &egui::Ui, rect: egui::Rect) {
+/// The blurred view behind a glass panel at `rect` with corners of `radius`, under the tint its frame paints.
+pub(crate) fn glass_backdrop(ui: &egui::Ui, rect: egui::Rect, radius: u8) {
     ui.painter().add(egui::Shape::from(
         eframe::egui_wgpu::Callback::new_paint_callback(
             rect,
             curva_viewport::Glass {
                 rect,
-                radius: f32::from(PANEL_RADIUS),
+                radius: f32::from(radius),
                 // A dark panel lets no more than a dim grey through, so a white page or a light
                 // background behind it does not turn it pale (owner, 25 November 2026).
                 ceiling: if crate::theme::current().dark {
@@ -67,8 +71,8 @@ pub(crate) fn glass_backdrop(ui: &egui::Ui, rect: egui::Rect) {
 
 /// The light catching the top edge of a glass panel at `rect`, as on Apple's frosted glass: a
 /// fine line inside the edge, brightest in the middle, fading towards the corners.
-pub(crate) fn glass_edge_light(ui: &egui::Ui, rect: egui::Rect) {
-    let radius = f32::from(PANEL_RADIUS);
+pub(crate) fn glass_edge_light(ui: &egui::Ui, rect: egui::Rect, radius: u8) {
+    let radius = f32::from(radius);
     let (left, right, y) = (rect.min.x + radius, rect.max.x - radius, rect.min.y + 0.75);
     if right <= left {
         return;
@@ -164,6 +168,7 @@ pub(crate) fn scroll_to_bottom<R>(
 
 /// Where a dragged panel would dock, outlined over everything.
 pub(crate) fn dock_preview(ctx: &egui::Context, spot: egui::Rect) {
+    let spot = super::glide_rect(ctx, egui::Id::NULL.with("dock preview"), spot);
     ctx.layer_painter(egui::LayerId::new(
         egui::Order::Foreground,
         egui::Id::NULL.with("dock preview"),
@@ -184,7 +189,7 @@ pub(crate) fn corner_caption(ctx: &egui::Context, window: egui::Rect, text: Stri
         egui::Id::NULL.with("corner caption"),
     ));
     painter.text(
-        window.max - egui::vec2(PAD, 4.0),
+        window.max - egui::vec2(super::GAP, 0.0),
         egui::Align2::RIGHT_BOTTOM,
         text,
         super::caption_font(),

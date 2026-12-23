@@ -6,6 +6,8 @@ use eframe::egui;
 
 // Movements, in seconds.
 
+/// How long what answers at once takes: washes, and anything closing.
+pub(crate) const QUICK_TIME: f32 = 0.1;
 /// How long a fade takes.
 pub(crate) const FADE_TIME: f32 = 0.15;
 /// How long the tabs and buttons take to fade in when the group changes.
@@ -63,4 +65,147 @@ pub(crate) fn fade(ctx: &egui::Context, id: egui::Id, on: bool) -> f32 {
 /// How long a movement of `seconds` takes: no time at all with Reduce motion on.
 pub(crate) fn motion(seconds: f32) -> f32 {
     if reduce_motion() { 0.0 } else { seconds }
+}
+
+/// Where something on its way was, where it goes and since when.
+#[derive(Clone, Copy)]
+struct Glide {
+    from: f32,
+    target: f32,
+    since: f64,
+    /// The last pass that asked, so what has not been seen for a while starts afresh.
+    seen: u64,
+}
+
+impl Glide {
+    /// Where it is at `now`, on a journey of `time` seconds: quickly at first, then settling.
+    fn at(self, now: f64, time: f32) -> f32 {
+        let part = if time > 0.0 {
+            ((now - self.since) as f32 / time).clamp(0.0, 1.0)
+        } else {
+            1.0
+        };
+        // Exactly there at the end, whatever the rounding.
+        if part >= 1.0 {
+            return self.target;
+        }
+        self.from + (self.target - self.from) * egui::emath::easing::cubic_out(part)
+    }
+}
+
+/// Passes something may go unseen and still go on from where it was: egui may draw a frame twice.
+const UNSEEN: u64 = 2;
+
+/// The way of `id` to `target` in `time` seconds: it settles gently, and sent elsewhere half way it
+/// goes on from where it is. What was not shown just before is at `target` at once, as is
+/// everything with Reduce motion on. Asks for another frame only while it moves.
+pub(crate) fn glide(ctx: &egui::Context, id: egui::Id, target: f32, time: f32) -> f32 {
+    let time = motion(time);
+    let (now, seen) = (ctx.input(|input| input.time), ctx.cumulative_pass_nr());
+    let there = Glide {
+        from: target,
+        target,
+        since: now,
+        seen,
+    };
+    let before = ctx
+        .data(|data| data.get_temp::<Glide>(id))
+        .filter(|glide| seen.saturating_sub(glide.seen) <= UNSEEN);
+    let glide = match before {
+        Some(glide) if glide.target == target => Glide { seen, ..glide },
+        Some(glide) => Glide {
+            from: glide.at(now, time),
+            ..there
+        },
+        None => there,
+    };
+    let at = glide.at(now, time);
+    ctx.data_mut(|data| data.insert_temp(id, glide));
+    if at != target {
+        ctx.request_repaint();
+    }
+    at
+}
+
+/// [`glide`] for a rectangle, in the time a change of place takes.
+pub(crate) fn glide_rect(ctx: &egui::Context, id: egui::Id, target: egui::Rect) -> egui::Rect {
+    let side = |k: usize, to: f32| glide(ctx, id.with(k), to, SLIDE_TIME);
+    egui::Rect::from_min_max(
+        egui::pos2(side(0, target.min.x), side(1, target.min.y)),
+        egui::pos2(side(2, target.max.x), side(3, target.max.y)),
+    )
+}
+
+/// Puts the rectangle `id` at `rect` at once, as while it follows the pointer; a later
+/// [`glide_rect`] goes on from there.
+pub(crate) fn place_rect(ctx: &egui::Context, id: egui::Id, rect: egui::Rect) {
+    let (since, seen) = (ctx.input(|input| input.time), ctx.cumulative_pass_nr());
+    for (k, at) in [rect.min.x, rect.min.y, rect.max.x, rect.max.y]
+        .into_iter()
+        .enumerate()
+    {
+        let there = Glide {
+            from: at,
+            target: at,
+            since,
+            seen,
+        };
+        ctx.data_mut(|data| data.insert_temp(id.with(k), there));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// What `glide` says at `time` on a clock set by hand.
+    fn glided(ctx: &egui::Context, time: f64, target: f32) -> f32 {
+        let input = egui::RawInput {
+            time: Some(time),
+            ..Default::default()
+        };
+        let mut at = 0.0;
+        ctx.run_ui(input, |ui| {
+            at = glide(ui.ctx(), egui::Id::NULL.with("test"), target, 0.2);
+        })
+        .drop_without_applying_deltas();
+        at
+    }
+
+    #[test]
+    fn a_glide_starts_there_arrives_exactly_and_turns_back_without_a_jump() {
+        let ctx = egui::Context::default();
+        assert_eq!(glided(&ctx, 0.0, 10.0), 10.0, "at first it is there");
+        assert_eq!(glided(&ctx, 1.0, 110.0), 10.0);
+        let half = glided(&ctx, 1.1, 110.0);
+        assert!(half > 60.0 && half < 110.0, "quick at first: {half}");
+        // Sent back half way, it goes on from where it is.
+        assert_eq!(glided(&ctx, 1.1, 10.0), half);
+        let back = glided(&ctx, 1.15, 10.0);
+        assert!(back < half && back > 10.0, "{back}");
+        assert_eq!(glided(&ctx, 1.31, 10.0), 10.0);
+    }
+
+    #[test]
+    fn what_was_not_shown_starts_afresh() {
+        let ctx = egui::Context::default();
+        glided(&ctx, 0.0, 10.0);
+        for _ in 0..5 {
+            ctx.run_ui(egui::RawInput::default(), |_| {})
+                .drop_without_applying_deltas();
+        }
+        assert_eq!(glided(&ctx, 1.0, 90.0), 90.0);
+    }
+
+    #[test]
+    fn with_no_time_a_glide_is_there_at_once() {
+        // Reduce motion makes every time none.
+        let glide = Glide {
+            from: 0.0,
+            target: 5.0,
+            since: 1.0,
+            seen: 0,
+        };
+        assert_eq!(glide.at(1.0, 0.0), 5.0);
+    }
 }

@@ -109,6 +109,31 @@ pub fn curva_keys() -> Vec<KeyRule> {
         .collect()
 }
 
+/// The keys that run `command` in `rules`, as they are read on this system; empty for a command
+/// with none.
+pub(crate) fn keys_of(ctx: &egui::Context, rules: &[KeyRule], command: &str) -> String {
+    let Some((_, action)) = COMMAND_ACTIONS.iter().find(|(name, _)| *name == command) else {
+        return String::new();
+    };
+    shortcuts_for(rules, *action)
+        .first()
+        .map_or_else(String::new, |shortcut| ctx.format_shortcut(shortcut))
+}
+
+/// The commands an action runs, for showing their keys beside them.
+const COMMAND_ACTIONS: [(&str, Action); 10] = [
+    ("Undo", Action::Undo),
+    ("Redo", Action::Redo),
+    ("New", Action::New),
+    ("Open", Action::Open),
+    ("Save", Action::Save),
+    ("SaveAs", Action::SaveAs),
+    ("SelAll", Action::SelectAll),
+    ("PointsOn", Action::PointsOn),
+    ("PointsOff", Action::PointsOff),
+    ("Delete", Action::Delete),
+];
+
 /// The keys Curva takes for `action` in its own profile, in the order the code takes them.
 fn curva_shortcuts(action: Action) -> Vec<Shortcut> {
     // Each as (key, command, shift, alt).
@@ -269,6 +294,24 @@ mod tests {
             alt,
             key: key.to_owned(),
         }
+    }
+
+    #[test]
+    fn commands_with_keys_show_them_and_the_others_show_none() {
+        for (name, _) in COMMAND_ACTIONS {
+            let found = curva_commands::commands::resolve(name).map(|def| def.name);
+            assert_eq!(found, Some(name));
+        }
+        let ctx = egui::Context::default();
+        let keys = curva_keys();
+        assert!(keys_of(&ctx, &keys, "Save").ends_with('S'));
+        assert_eq!(keys_of(&ctx, &keys, "PointsOn"), "F10");
+        assert_eq!(keys_of(&ctx, &keys, "Loft"), "");
+        let none = [KeyRule {
+            action: Action::Save,
+            shortcuts: Vec::new(),
+        }];
+        assert_eq!(keys_of(&ctx, &none, "Save"), "", "its keys taken away");
     }
 
     #[test]
