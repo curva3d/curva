@@ -537,8 +537,7 @@ impl Curva {
         // A held edit's preview keeps the frames coming until its page is shown, and the status
         // line says the plan is updating after 0.3 s (live-plans spec §3).
         if self.plan_pages.borrow().busy() || !self.held_previews.is_empty() {
-            ui.ctx()
-                .request_repaint_after(std::time::Duration::from_millis(100));
+            ui.ctx().request_repaint_after(ui_kit::REPAINT_EVERY);
         }
         // What is typed holds the preview and the next click, as long as it stays typed (#510).
         self.processor.set_typed(&self.doc, &self.typed);

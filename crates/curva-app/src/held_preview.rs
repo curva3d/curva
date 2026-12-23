@@ -8,7 +8,7 @@ use curva_document::Object;
 use curva_viewport::MeshVertex;
 use std::collections::HashMap;
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 /// The previews drawn over the plans: the ghost lines and faces of the current command or drag.
 #[derive(Clone, Default)]
@@ -138,7 +138,7 @@ pub(crate) fn frame_preview(
 /// Whether a plan is still updating for an edit held: the status line says so once a hold is 0.3 s old.
 pub(crate) fn updating(held: &[HeldPreview], now: Instant) -> bool {
     held.iter()
-        .any(|hold| now.duration_since(hold.started) > Duration::from_millis(300))
+        .any(|hold| now.duration_since(hold.started) > crate::ui_kit::UPDATING_AFTER)
 }
 
 #[cfg(test)]
@@ -146,6 +146,7 @@ mod tests {
     use super::*;
     use curva_document::Document;
     use curva_kernel::Curve;
+    use std::time::Duration;
 
     fn two_lines() -> Vec<Arc<Object>> {
         let mut doc = Document::default();
