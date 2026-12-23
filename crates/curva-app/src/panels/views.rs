@@ -1,5 +1,6 @@
-//! The Views panel: the saved views, each with its name to change in place and a button to place it
-//! on the open sheet. Each change is one undo step.
+//! The Views panel: the saved views in their folders. Each view has its name to change in place, a
+//! handle to drag it into another folder, and buttons to place, update, copy and delete it. Each
+//! change is one undo step.
 
 use crate::*;
 use curva_kernel::Curve;
@@ -14,23 +15,27 @@ const FRAME: [[f64; 3]; 4] = [
     [20.0, 100.0, 0.0],
 ];
 
+/// A view dragged by its handle, to a folder's header or to the "No folder" header.
+struct DraggedView(u64);
+
 impl Curva {
-    /// The saved views, one row each. A view can be placed only while a sheet is open.
+    /// The Views panel: a button for a new folder, the views in no folder, then each folder with its
+    /// own views. A view can be placed only while a sheet is open.
     pub(crate) fn views_list_panel(&mut self, ui: &mut egui::Ui) {
-        let rows: Vec<(u64, String)> = self
-            .doc
-            .views()
-            .iter()
-            .map(|view| (view.id, view.name.clone()))
-            .collect();
-        if rows.is_empty() {
+        let new_folder = self.text.render(&Message::new("ui.views.new_folder"));
+        if ui.button(new_folder).clicked() {
+            self.create_folder();
+        }
+        if self.doc.views().is_empty() {
             let text = self.text.render(&Message::new("ui.views.none"));
             ui.label(text);
             return;
         }
         let sheet = self.doc.space();
-        for (id, name) in rows {
-            self.view_row(ui, id, name, sheet);
+        self.no_folder_group(ui, sheet);
+        for folder in self.doc.view_folders() {
+            self.folder_header(ui, &folder);
+            self.group_rows(ui, Some(&folder), sheet);
         }
         if sheet.is_none() {
             let text = self.text.render(&Message::new("ui.views.no_sheet"));
@@ -38,9 +43,77 @@ impl Curva {
         }
     }
 
-    /// One view: its name, changed when the field loses focus, and its placement button.
+    /// The views in no folder, under a header that takes a view dragged out of a folder.
+    fn no_folder_group(&mut self, ui: &mut egui::Ui, sheet: Option<u64>) {
+        let label = self.text.render(&Message::new("ui.views.no_folder"));
+        let header = ui_kit::list_row(ui, false, true, |ui| {
+            ui_kit::row_words(ui, ui_kit::quiet(label));
+        });
+        self.accept_drop(ui, &header, None);
+        self.group_rows(ui, None, sheet);
+    }
+
+    /// The views in one folder (or in none), one row each.
+    fn group_rows(&mut self, ui: &mut egui::Ui, folder: Option<&str>, sheet: Option<u64>) {
+        let rows: Vec<(u64, String)> = self
+            .doc
+            .views_in_folder(folder)
+            .iter()
+            .map(|view| (view.id, view.name.clone()))
+            .collect();
+        for (id, name) in rows {
+            self.view_row(ui, id, name, sheet);
+        }
+    }
+
+    /// A folder's header: its name, changed when the field loses focus, a delete button, and a
+    /// target for views dragged onto it.
+    fn folder_header(&mut self, ui: &mut egui::Ui, folder: &str) {
+        let mut renamed_to: Option<String> = None;
+        let mut delete = false;
+        // The text being typed is kept by the folder's name, until it is renamed.
+        let key = ui.id().with(("folder_name", folder));
+        let label = self.text.render(&Message::new("ui.views.delete_folder"));
+        let header = ui_kit::list_row(ui, false, true, |ui| {
+            let mut text: String = ui
+                .data(|data| data.get_temp(key))
+                .unwrap_or_else(|| folder.to_owned());
+            let field = ui.add(egui::TextEdit::singleline(&mut text).desired_width(180.0));
+            if field.lost_focus() && text.trim() != folder {
+                renamed_to = Some(text.trim().to_owned());
+            }
+            ui.data_mut(|data| data.insert_temp(key, text));
+            delete = ui.button(label).clicked();
+        });
+        self.accept_drop(ui, &header, Some(folder));
+        if let Some(new) = renamed_to {
+            // A refused name is shown back as it was; an accepted one is the folder's name from now on.
+            if !self.rename_folder_to(folder, &new) {
+                ui.data_mut(|data| data.insert_temp(key, folder.to_owned()));
+            }
+        }
+        if delete {
+            self.delete_folder_named(folder);
+        }
+    }
+
+    /// Moves a view dragged onto `header` into `folder` (None: out of every folder).
+    fn accept_drop(&mut self, ui: &mut egui::Ui, header: &egui::Response, folder: Option<&str>) {
+        ui_kit::drop_outline::<DraggedView>(ui, header, header.rect);
+        if let Some(dragged) = header.dnd_release_payload::<DraggedView>() {
+            self.move_view_to(dragged.0, folder);
+        }
+    }
+
+    /// One view: a handle to drag it, its name (changed when the field loses focus), and its buttons.
     fn view_row(&mut self, ui: &mut egui::Ui, id: u64, name: String, sheet: Option<u64>) {
         ui.horizontal(|ui| {
+            let grip = ui.scope_id().with(("view grip", id));
+            ui.dnd_drag_source(grip, DraggedView(id), |ui| {
+                ui_kit::drag_grip(ui, ui_kit::SHEET_GRIP, ui_kit::ROW)
+            })
+            .inner
+            .on_hover_cursor(egui::CursorIcon::Grab);
             // The text being typed is kept by the view's id, so it survives a rename.
             let key = ui.id().with(("view_name", id));
             let mut text: String = ui
@@ -155,6 +228,74 @@ impl Curva {
                 vec![name.to_owned(), sheets.join(", ")],
             );
         }
+    }
+
+    /// Moves a view into a folder, or out of every folder (None), as one undo step.
+    fn move_view_to(&mut self, view: u64, folder: Option<&str>) {
+        let Some(name) = self.doc.view_by_id(view).map(|saved| saved.name.clone()) else {
+            return;
+        };
+        let mut moved = false;
+        self.undoable(|doc| moved = doc.move_view(&name, folder));
+        if !moved {
+            let target = match folder {
+                Some(folder) => folder.to_owned(),
+                None => self.text.render(&Message::new("ui.views.no_folder")),
+            };
+            self.view_note("error.view_move", vec![name, target]);
+        }
+    }
+
+    /// A new folder, named in turn "New folder", "New folder 2", and so on, as one undo step.
+    fn create_folder(&mut self) {
+        let base = self.text.render(&Message::new("ui.views.new_folder"));
+        let mut created = None;
+        self.undoable(|doc| {
+            for number in 1..=99 {
+                let name = if number == 1 {
+                    base.clone()
+                } else {
+                    format!("{base} {number}")
+                };
+                if doc.create_view_folder(&name) {
+                    created = Some(name);
+                    break;
+                }
+            }
+        });
+        if let Some(name) = created {
+            self.view_note("done.folder_created", vec![name]);
+        }
+    }
+
+    /// Renames a folder with its views, as one undo step. An empty name, or one another folder has,
+    /// is refused on the command line. Returns whether the folder was renamed.
+    fn rename_folder_to(&mut self, old: &str, new: &str) -> bool {
+        let taken = self
+            .doc
+            .view_folders()
+            .iter()
+            .any(|held| held.eq_ignore_ascii_case(new) && !held.eq_ignore_ascii_case(old));
+        if new.is_empty() || taken {
+            self.view_note("error.view_folder_rename", Vec::new());
+            return false;
+        }
+        let mut renamed = false;
+        self.undoable(|doc| renamed = doc.rename_view_folder(old, new));
+        if !renamed {
+            self.view_note("error.view_folder_rename", Vec::new());
+        }
+        renamed
+    }
+
+    /// Deletes a folder as one undo step. Its views stay and move out of every folder; none is lost.
+    fn delete_folder_named(&mut self, folder: &str) {
+        let mut moved = 0;
+        self.undoable(|doc| moved = doc.delete_view_folder(folder));
+        self.view_note(
+            "done.folder_deleted",
+            vec![folder.to_owned(), moved.to_string()],
+        );
     }
 
     /// Says a line on the command line, in the words of its key.
