@@ -56,7 +56,7 @@ in a new file with its first styles. "Needs the mouse" means it could not be tri
 | Alignment | Center (tried) | Centre | **to check**: alignment not confirmed in code | **done** |
 | Alignment offset | 0 (tried) | 0 | **to check**: alignment offset not confirmed in code | **done** |
 | Horizontal alignment | Center (tried) | Centre | Left, Centre and Right, the point at the left edge, centre or right edge; the command option `Horizontal`, tested | **done** |
-| Vertical alignment | Bottom (tried) | Bottom | Bottom, Centre and Top: the sill is the typed sill, the middle of the wall, or the head at the top; a head above the wall is refused | **done** |
+| Vertical alignment | Bottom (tried) | Bottom | Bottom, Centre and Top: the typed height is the sill, the middle or the head; a head above the wall is refused | **done** |
 | Elevation | 1000 mm, from the base of the wall (tried) | 1000 mm | **main**: Sill option is the height; default 900 kept | **done** (`WindowTests.TheFirstOneStartsAtOneMetreAndTheNextKeepsTheTypedElevation`, `GoingOnTests.NewObjectsStartWithTheseSizes`) |
 | Maximum aperture | 50% (tried) | no setting | **waiting for OPO**: opening limit needs OPO window rule sets | **missing** |
 | Aperture | 0% (tried) | no setting | **waiting for OPO**: opening needs OPO window rule sets | **missing** |

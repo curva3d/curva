@@ -25,6 +25,7 @@ prompt.slab.start = First corner of the slab
 prompt.slab.next = Next corner. Press Enter when done
 prompt.slab.curves = Pick closed polylines; one inside another is a hole
 prompt.window.place = Point by a wall, or a distance from its nearer end
+prompt.window.place_vertical = Point by a wall, or a distance from its nearer end. The height is the sill, the middle or the head, as Vertical says.
 prompt.interpcrv.start = First point of curve
 prompt.interpcrv.next = Next point
 prompt.curve.start = Start of curve

@@ -91,7 +91,7 @@ impl Recipe for Window {
             KIND, SIZE, WIDTH, HEIGHT, SILL, VERTICAL, PANELS, OPENS, HINGE, HORIZONTAL, FLIP,
             SHAPE,
         ];
-        vec![StepDef::point_or_number("prompt.window.place").offering(offered)]
+        vec![StepDef::point_or_number("prompt.window.place_vertical").offering(offered)]
     }
 
     fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
@@ -167,10 +167,11 @@ fn aligned_sill(cx: &Context<'_>, wall: u64, size: &mut DoorSize) -> Result<(), 
     };
     let wall_mm = WallSettings::from_values(&object.values).height;
     let height = size.height.unwrap_or(TYPE_SIZE[1]);
+    let typed = cx.number(SILL) * unit;
     let sill = match cx.name(VERTICAL).as_str() {
-        "Top" => wall_mm - height,
-        "Centre" => (wall_mm - height) / 2.0,
-        _ => cx.number(SILL) * unit,
+        "Top" => typed - height,
+        "Centre" => typed - height / 2.0,
+        _ => typed,
     };
     if sill < 0.0 {
         return Err(Message::new("error.opening.sill_below_base"));
@@ -330,15 +331,19 @@ mod tests {
         let mut doc = with_wall();
         run(
             &mut doc,
-            &["window", "height", "1500", "vertical", "centre", "2000,300"],
+            &[
+                "window", "height", "1500", "sill", "1500", "vertical", "centre", "2000,300",
+            ],
         );
         assert_eq!(last(&doc).values["sill_height"], 0.75);
         let mut doc = with_wall();
         run(
             &mut doc,
-            &["window", "height", "1500", "vertical", "top", "2000,300"],
+            &[
+                "window", "height", "1500", "sill", "2100", "vertical", "top", "2000,300",
+            ],
         );
-        assert_eq!(last(&doc).values["sill_height"], 1.5);
+        assert_eq!(last(&doc).values["sill_height"], 0.6);
     }
 
     #[test]
@@ -348,6 +353,19 @@ mod tests {
         run(
             &mut doc,
             &["window", "height", "1000", "sill", "2500", "2000,300"],
+        );
+        assert_eq!(doc.state().objects.len(), before);
+    }
+
+    #[test]
+    fn a_window_whose_top_would_be_over_the_wall_is_refused() {
+        let mut doc = with_wall();
+        let before = doc.state().objects.len();
+        run(
+            &mut doc,
+            &[
+                "window", "height", "1000", "sill", "3500", "vertical", "top", "2000,300",
+            ],
         );
         assert_eq!(doc.state().objects.len(), before);
     }
