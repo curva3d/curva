@@ -14,6 +14,7 @@ use crate::*;
 use curva_architecture::members::{BEAM_TYPE, COLUMN_TYPE};
 use curva_architecture::walls::WALL_TYPE;
 use curva_document::Document;
+use curva_document::Shape;
 use curva_document::opo::{OpoObject, PATH};
 use curva_kernel::Point;
 use serde_json::json;
@@ -47,6 +48,9 @@ pub(crate) struct SizeLine {
 
 /// The sizes an object has, in the order they are numbered. Empty for an object with none.
 pub(crate) fn size_lines(doc: &Document, id: u64) -> Vec<SizeLine> {
+    if let Some((start, end)) = plain_line(doc, id) {
+        return vec![line_length(doc, start, end)];
+    }
     let Some(object) = doc.opo_object(id) else {
         return Vec::new();
     };
@@ -55,6 +59,64 @@ pub(crate) fn size_lines(doc: &Document, id: u64) -> Vec<SizeLine> {
         COLUMN_TYPE => column_lines(doc, object),
         BEAM_TYPE => beam_lines(doc, object),
         _ => Vec::new(),
+    }
+}
+
+/// The ends of a plain straight line, if the object is one.
+fn plain_line(doc: &Document, id: u64) -> Option<(Point, Point)> {
+    match &doc.state().object(id)?.shape {
+        Shape::Curve(curve) => match curve {
+            curva_kernel::Curve::Line { start, end } => Some((*start, *end)),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+/// A plain line's length, from its start to its end.
+fn line_length(doc: &Document, start: Point, end: Point) -> SizeLine {
+    let length = (0..3)
+        .map(|k| (end[k] - start[k]).powi(2))
+        .sum::<f64>()
+        .sqrt();
+    SizeLine {
+        name: "Length",
+        from: start,
+        to: end,
+        prefer: egui::vec2(0.0, 1.0),
+        mm: mm_of(doc, length),
+        set: set_line_length,
+    }
+}
+
+/// Sets a plain line's length: the end `near` moves along the line, the other end stays. False
+/// for an object that is not a line, or a length that is not positive.
+pub(crate) fn set_line_length(doc: &mut Document, id: u64, mm: f64, near: usize) -> bool {
+    if !mm.is_finite() || mm <= 0.0 {
+        return false;
+    }
+    let Some((start, end)) = plain_line(doc, id) else {
+        return false;
+    };
+    let (moving, fixed) = if near == 0 {
+        (start, end)
+    } else {
+        (end, start)
+    };
+    let delta: [f64; 3] = std::array::from_fn(|k| moving[k] - fixed[k]);
+    let len = delta.iter().map(|d| d * d).sum::<f64>().sqrt();
+    if len <= f64::EPSILON {
+        return false;
+    }
+    let scale = mm * model_per_mm(doc) / len;
+    let to: Point = std::array::from_fn(|k| fixed[k] + delta[k] * scale);
+    let (a, b) = if near == 0 { (to, end) } else { (start, to) };
+    match curva_kernel::Curve::line(a, b) {
+        Ok(curve) => {
+            doc.replace_shape(id, Shape::Curve(curve));
+            true
+        }
+        Err(_) => false,
     }
 }
 
@@ -333,6 +395,19 @@ mod tests {
         let column =
             OpoObject::new(COLUMN_TYPE).with_input(PATH, vec![[0.0, 0.0, 0.0], [0.0, 0.0, 3.0]]);
         doc.add_opo(column)
+    }
+
+    #[test]
+    fn a_plain_line_has_a_length_and_a_typed_length_sets_it_from_the_end_nearer_the_click() {
+        let mut doc = Document::default();
+        let id = doc.add(curva_kernel::Curve::line([0.0; 3], [3000.0, 0.0, 0.0]).unwrap());
+        let lines = size_lines(&doc, id);
+        assert_eq!(lines.len(), 1);
+        assert!((lines[0].mm - 3000.0).abs() < 1e-6, "{}", lines[0].mm);
+        assert!((lines[0].set)(&mut doc, id, 5000.0, 1));
+        let after = size_lines(&doc, id);
+        assert!((after[0].mm - 5000.0).abs() < 1e-6, "{}", after[0].mm);
+        assert_eq!(after[0].from, [0.0; 3]);
     }
 
     #[test]
