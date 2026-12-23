@@ -9,8 +9,8 @@
 use crate::Message;
 use crate::commands::annotate::text::usual_height;
 use crate::commands::architecture::slab::ring;
-use crate::commands::arguments::{objects, point};
-use crate::recipe::{Context, Edit, Made, OptionDef, Recipe, StepDef};
+use crate::commands::arguments::objects;
+use crate::recipe::{Context, Edit, Made, OptionDef, Recipe, StepDef, point_run, run_points};
 use curva_document::Shape;
 use curva_document::annotation::{Annotation, Hatch as Fill, Text, TextAlign};
 use curva_document::room_spaces::{ROOM_KEY, ROOM_LEVEL_KEY, level_text, point_text};
@@ -90,7 +90,16 @@ impl Recipe for Space {
     fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
         let way = StepDef::choice("prompt.space.way", WAY_OPTION, &WAY_WORDS);
         match cx.name(WAY_OPTION).as_str() {
-            POINT => vec![way, StepDef::point("prompt.space.point")],
+            POINT => {
+                let mut steps = vec![way];
+                steps.extend(point_run(
+                    cx,
+                    "prompt.space.point",
+                    "prompt.space.point_more",
+                    1,
+                ));
+                steps
+            }
             ALL => vec![way],
             _ => vec![way, StepDef::objects("prompt.space.curves").curves().one()],
         }
@@ -113,17 +122,7 @@ impl Recipe for Space {
             per_unit: cx.doc.state().unit.millimetres(),
         };
         let found = match cx.name(WAY_OPTION).as_str() {
-            POINT => {
-                let Some(at) = point(cx, 1) else {
-                    return Ok(Made::default());
-                };
-                // Columns are not holes yet: their footprints are not built here (see the pull
-                // request text). When they are, they go in place of the empty list.
-                match room_at(&level_walls(cx.doc, look.level), &[], at) {
-                    Some(Room::Closed { outline, .. }) => vec![Found::Room { outline, at }],
-                    _ => return Err(Message::new("error.space.room")),
-                }
-            }
+            POINT => rooms_at(cx, look.level)?,
             ALL => all_rooms(&level_walls(cx.doc, look.level))
                 .into_iter()
                 .map(|(at, outline)| Found::Room { outline, at })
@@ -148,6 +147,27 @@ fn space_height(cx: &Context<'_>) -> f64 {
         }),
         None => DEFAULT_HEIGHT,
     }
+}
+
+/// The closed rooms the points were picked in, each once. A point outside any closed room is
+/// skipped; when none is in one, the command says so. Columns are not holes yet: their footprints
+/// are not built here (see the pull request text). When they are, they go in with the walls.
+fn rooms_at(cx: &Context<'_>, level: Option<u64>) -> Result<Vec<Found>, Message> {
+    let walls = level_walls(cx.doc, level);
+    let mut found: Vec<Found> = Vec::new();
+    for at in run_points(cx) {
+        if let Some(Room::Closed { outline, .. }) = room_at(&walls, &[], at)
+            && !found
+                .iter()
+                .any(|f| matches!(f, Found::Room { outline: o, .. } if *o == outline))
+        {
+            found.push(Found::Room { outline, at });
+        }
+    }
+    if found.is_empty() {
+        return Err(Message::new("error.space.room"));
+    }
+    Ok(found)
 }
 
 /// The closed curves the command was given, as outlines.
@@ -468,6 +488,48 @@ mod tests {
         let (id, shape) = moved.into_iter().next().unwrap();
         doc.replace_shape(id, shape);
         assert!((label_origin(&doc, label)[0] - (at[0] + 300.0)).abs() < 1e-6);
+    }
+
+    #[test]
+    fn picking_more_rooms_makes_a_space_in_each_and_a_repeat_in_one_is_once() {
+        let mut doc = Document::default();
+        box_of_walls(&mut doc);
+        run(&mut doc, &["wall", "3000,0", "3000,4000", ""]);
+        run(
+            &mut doc,
+            &["Space", "Point", "1500,2000", "4500,2000", "1600,2000", ""],
+        );
+        assert_eq!(room_labels(&doc).len(), 2);
+    }
+
+    #[test]
+    fn a_plain_text_moves_by_its_grip_as_one_undo_step() {
+        use curva_document::annotation::{Annotation, Text, TextAlign};
+        let mut doc = Document::default();
+        let text = doc.add_annotation(Annotation::Text(Text {
+            columns: Vec::new(),
+            heading_rows: 0,
+            total_rows: 0,
+            content: "Note".to_owned(),
+            origin: [0.0; 3],
+            x: [1.0, 0.0, 0.0],
+            y: [0.0, 1.0, 0.0],
+            height: 100.0,
+            font: None,
+            align: TextAlign::Centre,
+            style: 0,
+        }));
+        doc.points_on(&[text]);
+        let moved = doc
+            .grips_reshaped(&[(text, 0)], |p| [p[0] + 300.0, p[1], p[2]])
+            .unwrap();
+        let (id, shape) = moved.into_iter().next().unwrap();
+        let before = doc.state().clone();
+        doc.replace_shape(id, shape);
+        doc.record_change(before);
+        assert!((label_origin(&doc, text)[0] - 300.0).abs() < 1e-6);
+        assert!(doc.undo());
+        assert!(label_origin(&doc, text)[0].abs() < 1e-6);
     }
 
     /// The origin of a space's label, as text.
