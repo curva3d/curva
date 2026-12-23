@@ -264,7 +264,8 @@ mod tests {
     }
 
     #[test]
-    fn a_door_of_the_type_size_keeps_only_its_library_version() {
+    // Its name stays as it was: a new door keeps only its library version, not no values.
+    fn a_door_of_the_type_size_keeps_no_values_of_its_own() {
         use curva_architecture::library_versions::{CURRENT, VERSION_KEY};
         let mut doc = with_wall();
         run(&mut doc, &["door", "2000,300"]);
