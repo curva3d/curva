@@ -22,6 +22,7 @@ const CHAIN: &str = "Chain";
 pub(super) const HEIGHT: &str = "Height";
 pub(super) const ALIGNMENT: &str = "Alignment";
 pub(super) const FLIP: &str = "Flip";
+const LOAD_BEARING: &str = "LoadBearing";
 pub(super) const OFFSET: &str = "Offset";
 pub(super) const BASE_OFFSET: &str = "BaseOffset";
 pub(super) const TYPE: &str = "Type";
@@ -125,6 +126,7 @@ impl Recipe for Wall {
         OptionDef::distance(HEIGHT, 3000.0, false),
         OptionDef::name(ALIGNMENT, "Centre"),
         OptionDef::toggle(FLIP, false),
+        OptionDef::toggle(LOAD_BEARING, true),
         OptionDef::signed_distance(OFFSET, 0.0),
         OptionDef::signed_distance(BASE_OFFSET, 0.0),
         OptionDef::name(TYPE, DEFAULT_NAME),
@@ -202,6 +204,8 @@ fn with_type(cx: &Context<'_>, flip: bool, unit: f64, runs: Vec<Vec<Point>>) -> 
         flip,
     };
     values.extend(settings.values());
+    // A load-bearing wall is a structure the model keeps: the wall type says so.
+    values.insert("load_bearing".into(), cx.toggle(LOAD_BEARING).into());
     values.insert(
         "base_offset".into(),
         (cx.number(BASE_OFFSET) * unit / 1000.0).into(),
@@ -493,6 +497,35 @@ mod tests {
         run(&mut doc, &["wall", "height", "3000", "0,0", "2000,0", ""]);
         let v = volumes(&doc);
         assert!((v[0] - 2000.0 * 230.0 * 3000.0).abs() < 5e5, "{v:?}");
+    }
+
+    #[test]
+    fn load_bearing_is_an_option_that_starts_on_and_is_kept_by_the_wall() {
+        let mut doc = Document::default();
+        run(&mut doc, &["wall", "0,0", "2000,0", ""]);
+        let kept = |doc: &Document| {
+            doc.state().objects.iter().find_map(|o| match &o.shape {
+                Shape::Opo(opo) if opo.opo_type == WALL_TYPE => {
+                    opo.values.get("load_bearing").and_then(|v| v.as_bool())
+                }
+                _ => None,
+            })
+        };
+        assert_eq!(
+            kept(&doc),
+            Some(true),
+            "it starts on, as the wall type does"
+        );
+        let mut doc = Document::default();
+        run(
+            &mut doc,
+            &["wall", "loadbearing", "no", "0,0", "2000,0", ""],
+        );
+        assert_eq!(
+            kept(&doc),
+            Some(false),
+            "a wall drawn with it off is not load-bearing"
+        );
     }
 
     #[test]
