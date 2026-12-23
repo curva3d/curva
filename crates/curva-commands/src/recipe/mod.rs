@@ -160,6 +160,9 @@ pub enum Edit {
     WallReach(u64, bool),
     /// Sets whether a wall's bottom follows the level below (ExtendDown and Unextend); the wall rebuilds.
     WallReachDown(u64, bool),
+    /// Sets the objects a wall's top (true) or bottom (false) follows, and the height it last had from them, in
+    /// millimetres when there is one; the wall rebuilds.
+    WallFollow(u64, bool, Vec<u64>, Option<f64>),
 }
 
 /// A new object made from an existing one, such as an offset.

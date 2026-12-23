@@ -9,6 +9,7 @@ pub mod convert;
 mod corner_geometry;
 mod corner_heights;
 pub mod doors;
+pub mod follow;
 mod hatch_defs;
 pub mod ifc;
 pub mod ifc_format;

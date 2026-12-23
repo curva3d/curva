@@ -94,6 +94,15 @@ pub fn rebuild(doc: &Document, stale: &[u64]) -> Vec<Rebuilt> {
             None => {}
         }
     }
+    // A wall that follows a stale object is stale too: its top or bottom is where that object lies.
+    for object in &doc.state().objects {
+        if let Some(opo) = doc.opo_object(object.id)
+            && opo.opo_type == WALL_TYPE
+            && crate::follow::follows_any(&opo.values, stale)
+        {
+            walls.insert(object.id);
+        }
+    }
     // Where the walls stood before, so the walls they met there let go of their corners: their
     // built copies as built, where they stood (a moved wall's placement has moved already).
     let was: Vec<Bounds> = walls
@@ -235,7 +244,7 @@ pub fn door_preview(
 const NEW_DOOR: u64 = u64::MAX;
 
 /// A wall object's path, in the model's unit.
-fn wall_path(doc: &Document, id: u64) -> Result<Vec<Point>, WallError> {
+pub fn wall_path(doc: &Document, id: u64) -> Result<Vec<Point>, WallError> {
     doc.opo_object(id)
         .filter(|o| o.opo_type == WALL_TYPE)
         .and_then(|o| o.inputs.get(PATH))
@@ -507,6 +516,7 @@ fn group_inputs(
         let base = path.first().map_or(0.0, |p| p[2]);
         let levels = &doc.state().levels;
         let values = crate::levels::values_on_level(levels, unit, wall.level, &wall.values, base);
+        let values = crate::follow::values_on_objects(doc, &values, &path, base);
         runs.push(crate::walls::run_of(path, &values));
     }
     Ok((runs, doors, hosted, starts))

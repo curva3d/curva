@@ -474,6 +474,28 @@ impl<R: Recipe> RecipeCommand<R> {
                         }
                     });
                 }
+                Edit::WallFollow(wall, up, ids, last) => {
+                    doc.edit_opo(wall, |o| {
+                        let (list, height) = if up {
+                            (
+                                curva_architecture::follow::FOLLOW_UP,
+                                curva_architecture::follow::LAST_TOP,
+                            )
+                        } else {
+                            (
+                                curva_architecture::follow::FOLLOW_DOWN,
+                                curva_architecture::follow::LAST_BOTTOM,
+                            )
+                        };
+                        o.values.insert(list.to_owned(), ids.into());
+                        if let Some(last) = last {
+                            o.values.insert(
+                                height.to_owned(),
+                                (last / curva_architecture::convert::MM).into(),
+                            );
+                        }
+                    });
+                }
                 Edit::WallReach(wall, reaches) => {
                     doc.edit_opo(wall, |o| {
                         if let Some(level) = o.level.as_mut() {
