@@ -273,6 +273,33 @@ fn write_user_data(w: &mut Writer, class: Uuid, application: Uuid, data: impl Fn
     w.end();
 }
 
+/// A record of a class Rhino does not know, kept by Rhino when the plug-in is missing: its
+/// header asks for it to be saved, and its bytes are the data as given.
+fn write_unknown_user_data(w: &mut Writer, class: Uuid, bytes: &[u8]) {
+    w.begin(tcode::OPENNURBS_CLASS_USERDATA);
+    w.chunk_version(2, 2);
+    w.begin(tcode::OPENNURBS_CLASS_USERDATA_HEADER);
+    w.uuid(class);
+    w.uuid(class);
+    w.i32(1); // copy count
+    for row in 0..4 {
+        for col in 0..4 {
+            w.f64(if row == col { 1.0 } else { 0.0 });
+        }
+    }
+    w.uuid(class);
+    w.bool(true); // save it even when the plug-in is missing
+    w.i32(70);
+    w.u32(OPENNURBS_VERSION as u32);
+    w.end();
+    w.begin(tcode::ANONYMOUS_CHUNK);
+    for byte in bytes {
+        w.u8(*byte);
+    }
+    w.end();
+    w.end();
+}
+
 /// A layer's per-viewport settings (`ON__LayerExtensions`): turned off (2) in each of these
 /// details, by viewport id. Each setting is version 1.2: its bits (1 the viewport id, 16 the
 /// visibility), the id, and the visibility twice, as openNURBS writes it for older Rhinos.
@@ -439,6 +466,14 @@ fn write_object(w: &mut Writer, object: &Object) {
     if !object.attributes.user_text.is_empty() {
         w.begin(tcode::OBJECT_RECORD_ATTRIBUTES_USERDATA);
         write_user_text(w, &object.attributes.user_text);
+        w.short(tcode::OPENNURBS_CLASS_END, 0);
+        w.end();
+    }
+    if !object.attributes.records.is_empty() {
+        w.begin(tcode::OBJECT_RECORD_ATTRIBUTES_USERDATA);
+        for (class, bytes) in &object.attributes.records {
+            write_unknown_user_data(w, *class, bytes);
+        }
         w.short(tcode::OPENNURBS_CLASS_END, 0);
         w.end();
     }

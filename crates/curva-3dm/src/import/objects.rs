@@ -71,6 +71,7 @@ pub(super) fn bring_in(
     report: &mut Report,
 ) -> Vec<(Body, curva_document::Repair)> {
     let look = lookups(model, state, report);
+    levels_in(model, state);
     let mut came = Arrivals::default();
     let (ahead, repairs) = solids_ahead(model);
     for (object, solid) in model.objects.iter().zip(ahead) {
@@ -85,6 +86,23 @@ pub(super) fn bring_in(
     // next free numbered name.
     state.settle_group_names(&look.group_ids);
     repairs
+}
+
+/// The levels from the document's own record, when the file has one (#1155-style record, see
+/// `own_record`). A record that cannot be read leaves the model's levels as they are, and the
+/// record's pieces are not shown as document text.
+fn levels_in(model: &Model, state: &mut State) {
+    let Some(decoded) = crate::own_record::from_document_text(&model.document_text) else {
+        return;
+    };
+    if let crate::own_record::Decoded::Current { body, .. } = decoded
+        && let Some(levels) = crate::own_record::levels_from_body(&body)
+    {
+        state.levels = levels;
+    }
+    state
+        .document_text
+        .retain(|key, _| !key.starts_with(crate::own_record::PIECE_KEY));
 }
 
 /// The solids of the file as they will come in, ahead, with the polysurfaces read quickly and
@@ -454,6 +472,7 @@ fn detail_object_in(
                 user_text: BTreeMap::new(),
                 section: None,
                 ties: Vec::new(),
+                level: None,
             }));
             if let Some(sheet) = state.layouts.iter_mut().find(|l| l.id == layout) {
                 came.detail_by_viewport.insert(a.id, (layout, id));
@@ -562,6 +581,7 @@ fn object_from(
         .flatten()
         .map(|s| crate::sections::from_rhino(s, &look.pattern_names)),
         ties: Vec::new(),
+        level: None,
     }
 }
 

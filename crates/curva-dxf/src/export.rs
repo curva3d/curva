@@ -600,6 +600,25 @@ impl Writer<'_> {
     }
 }
 
+/// Points each MLEADER at the document's multileader style and text style. Rhino and AutoCAD
+/// refuse a leader whose style reference is empty (#1051 review: the sample did not open in Rhino).
+fn link_leader_styles(cad: &mut CadDocument) {
+    let style = cad.objects.values().find_map(|object| match object {
+        acadrust::objects::ObjectType::MultiLeaderStyle(style) => Some(style.handle),
+        _ => None,
+    });
+    let Some(style) = style else {
+        return;
+    };
+    let text = cad.header.current_text_style_handle;
+    for entity in cad.entities_mut() {
+        if let EntityType::MultiLeader(leader) = entity {
+            leader.style_handle.get_or_insert(style);
+            leader.text_style_handle.get_or_insert(text);
+        }
+    }
+}
+
 /// The model (objects in the model, not on sheets), or the objects in `only`, written as a DXF
 /// or DWG file. Block instances go out as INSERTs of blocks holding their definitions.
 ///
@@ -611,7 +630,66 @@ pub fn export(
     only: Option<&[u64]>,
     format: Format,
 ) -> Result<(Vec<u8>, Report), String> {
-    let mut cad = CadDocument::with_version(DxfVersion::AC1015);
+    export_as(doc, only, format, DwgVersion::default())
+}
+
+/// The version a `.dwg` is written as, the versions Rhino 8 writes (AutoCAD's names in brackets).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum DwgVersion {
+    /// AutoCAD 2000 (AC1015). Curva's default.
+    #[default]
+    Acad2000,
+    /// AutoCAD 2004 (AC1018).
+    Acad2004,
+    /// AutoCAD 2007 (AC1021).
+    Acad2007,
+    /// AutoCAD 2010 (AC1024).
+    Acad2010,
+    /// AutoCAD 2013 (AC1027).
+    Acad2013,
+    /// AutoCAD 2018 (AC1032).
+    Acad2018,
+}
+
+impl DwgVersion {
+    /// Every version, oldest first, in the order a dialog lists them.
+    pub const ALL: [Self; 6] = [
+        Self::Acad2000,
+        Self::Acad2004,
+        Self::Acad2007,
+        Self::Acad2010,
+        Self::Acad2013,
+        Self::Acad2018,
+    ];
+
+    fn drawing_version(self) -> DxfVersion {
+        match self {
+            Self::Acad2000 => DxfVersion::AC1015,
+            Self::Acad2004 => DxfVersion::AC1018,
+            Self::Acad2007 => DxfVersion::AC1021,
+            Self::Acad2010 => DxfVersion::AC1024,
+            Self::Acad2013 => DxfVersion::AC1027,
+            Self::Acad2018 => DxfVersion::AC1032,
+        }
+    }
+}
+
+/// The same as `export`, with a `.dwg` written as `version`. DXF text is always AutoCAD 2000.
+///
+/// # Errors
+///
+/// When the file cannot be written.
+pub fn export_as(
+    doc: &Document,
+    only: Option<&[u64]>,
+    format: Format,
+    version: DwgVersion,
+) -> Result<(Vec<u8>, Report), String> {
+    let drawing = match format {
+        Format::Dxf => DxfVersion::AC1015,
+        Format::Dwg => version.drawing_version(),
+    };
+    let mut cad = CadDocument::with_version(drawing);
     cad.header.insertion_units = unit_code(doc.state().unit);
     let mut writer = Writer {
         cad,
@@ -664,10 +742,40 @@ pub fn export(
             writer.layer(id);
         }
     }
+    link_leader_styles(&mut writer.cad);
     let bytes = match format {
         Format::Dxf => DxfWriter::new(&writer.cad).write_to_vec(),
         Format::Dwg => DwgWriter::write_to_vec(&writer.cad),
     }
     .map_err(|e| e.to_string())?;
     Ok((bytes, writer.report))
+}
+
+#[cfg(test)]
+mod version_tests {
+    use super::*;
+    use crate::read;
+    use curva_document::Document;
+    use curva_kernel::Curve;
+
+    /// Every version Curva offers writes a drawing Curva reads back with the same curves.
+    #[test]
+    fn every_offered_dwg_version_reads_back_the_same_curves() {
+        let mut doc = Document::default();
+        doc.add(Curve::line([0.0; 3], [10.0, 0.0, 0.0]).unwrap());
+        doc.add(Curve::circle([5.0, 5.0, 0.0], 2.0).unwrap());
+        for version in DwgVersion::ALL {
+            let (bytes, _) = export_as(&doc, None, Format::Dwg, version).unwrap();
+            let cad = read(&bytes, Format::Dwg).unwrap();
+            let lines = cad
+                .entities()
+                .filter(|e| matches!(e, EntityType::Line(_)))
+                .count();
+            let circles = cad
+                .entities()
+                .filter(|e| matches!(e, EntityType::Circle(_)))
+                .count();
+            assert_eq!((lines, circles), (1, 1), "{version:?}");
+        }
+    }
 }

@@ -1906,6 +1906,7 @@ dependencies = [
  "curva-kernel",
  "curva-mesh",
  "flate2",
+ "serde_json",
 ]
 
 [[package]]

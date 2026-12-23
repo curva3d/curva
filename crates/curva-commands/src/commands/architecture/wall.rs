@@ -279,8 +279,12 @@ pub(super) fn walls_made(cx: &Context<'_>, runs: Vec<Vec<Point>>) -> Result<Made
     } else {
         "done.wall"
     };
-    // Walls are drawn on the current level, at its height.
-    let level = cx.doc.state().levels.current();
+    // Walls are drawn on the level their first point is in: the current one, unless the point is in
+    // a building's boundary (see `Document::level_for_plan_point`).
+    let level = match runs.iter().flatten().next() {
+        Some(p) => cx.doc.level_for_plan_point([p[0], p[1]]),
+        None => cx.doc.state().levels.current(),
+    };
     let runs = match level {
         Some(level) => at_height(runs, level.elevation),
         None => runs,

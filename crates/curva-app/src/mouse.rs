@@ -442,6 +442,11 @@ impl Curva {
         response: &egui::Response,
         size: [f64; 2],
     ) {
+        // A level mark takes the pointer first: a click makes its level current, a double-click
+        // types its elevation and a drag moves it, so none of them moves the view.
+        if self.level_mark_click(ui, pane, response, size) {
+            return;
+        }
         // Double-clicking a note edits it in place; double-clicking a detail works in it, and
         // beside it leaves it. The double-click's second press is let go here, so it is not left
         // under way for a selection box to stretch from (#1003).
