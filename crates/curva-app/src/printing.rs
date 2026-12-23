@@ -47,8 +47,8 @@ impl Curva {
                 // The DWG version the Export command remembered; the first version when none is.
                 let version = self
                     .doc
-                    .remembered(curva_dxf::format::DWG_VERSION_KEY)
-                    .and_then(curva_dxf::DwgVersion::from_index)
+                    .remembered(curva_formats::DWG_VERSION_KEY)
+                    .and_then(curva_formats::DwgVersion::from_index)
                     .unwrap_or_default();
                 match crate::sheet_export::write_sheets(&sheets, std::path::Path::new(path), version)
                 {
