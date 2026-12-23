@@ -192,6 +192,7 @@ pub(super) fn region_marks(
                         contours: rings,
                         colour: colour_mode.ink(fill),
                         source: Some(source),
+                        rule: curva_document::drawing::FillRule::EvenOdd,
                     });
                 }
             }

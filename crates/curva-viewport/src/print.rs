@@ -211,6 +211,7 @@ fn marks_of(
                             contours,
                             colour,
                             source: Some(object.id),
+                            rule: curva_document::drawing::FillRule::EvenOdd,
                         });
                     }
                 }
