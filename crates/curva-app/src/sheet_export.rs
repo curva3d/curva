@@ -143,6 +143,7 @@ fn parts_marks(
             colour: look.1,
             pattern: FillPattern::Solid,
             layer: layer.to_owned(),
+            nonzero: false,
         })
     }));
     marks.extend(
@@ -271,11 +272,13 @@ fn sheet_mark(mark: &Mark, layer_of: &impl Fn(Option<u64>) -> String) -> SheetMa
             contours,
             colour,
             source,
+            rule,
         } => SheetMark::Fill(SheetFill {
             loops: contours.clone(),
             colour: rgb(*colour),
             pattern: FillPattern::Solid,
             layer: layer_of(*source),
+            nonzero: *rule == curva_document::drawing::FillRule::NonZero,
         }),
     }
 }

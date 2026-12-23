@@ -100,6 +100,10 @@ pub struct SheetFill {
     pub pattern: FillPattern,
     /// The layer it is drawn on.
     pub layer: String,
+    /// Whether overlapping loops fill as one (a non-zero fill rule). DXF has no fill rule of its own: a
+    /// hatch of `Ignore` fills through every loop, which is that union, but it fills holes too, so a hole
+    /// cut out by an opposite loop is not kept. Odd-even fills (`false`) use the DXF default.
+    pub nonzero: bool,
 }
 
 /// How a fill is filled.
@@ -351,7 +355,9 @@ fn fill_entity(
     fill: &SheetFill,
 ) -> Option<acadrust::entities::EntityType> {
     use acadrust::entities::Hatch as CadHatch;
-    use acadrust::entities::hatch::{BoundaryEdge, BoundaryPath, HatchPattern, PolylineEdge};
+    use acadrust::entities::hatch::{
+        BoundaryEdge, BoundaryPath, HatchPattern, HatchStyleType, PolylineEdge,
+    };
     use acadrust::types::{Color, Vector2};
 
     let mut entity = if let FillPattern::Hatch {
@@ -367,6 +373,9 @@ fn fill_entity(
     } else {
         CadHatch::solid()
     };
+    if fill.nonzero {
+        entity.style = HatchStyleType::Ignore;
+    }
     for loop_points in &fill.loops {
         if loop_points.len() < 3 {
             continue;
@@ -470,6 +479,7 @@ mod tests {
                         angle_deg: 30.0,
                     },
                     layer: "Hatch".to_owned(),
+                    nonzero: false,
                 }),
                 SheetMark::Text(SheetText {
                     at: [100.0, 100.0],
