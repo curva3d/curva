@@ -4,6 +4,7 @@
 pub(crate) mod beam_curves;
 pub(crate) mod door;
 pub(crate) mod levels;
+pub(crate) mod column_extend;
 pub(crate) mod member;
 pub(crate) mod slab;
 pub(crate) mod wall;
@@ -14,6 +15,7 @@ pub(crate) mod window;
 pub(crate) use beam_curves::BeamFromCurves;
 pub(crate) use door::Door;
 pub(crate) use levels::Levels;
+pub(crate) use column_extend::{ColumnExtend, ColumnUnextend};
 pub(crate) use member::{Beam, Column};
 pub(crate) use slab::Slab;
 pub(crate) use wall::Wall;
@@ -32,6 +34,8 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     recipe!("Slab", [], true, Slab),
     recipe!("Window", [], true, Window),
     recipe!("Column", [], true, Column),
+    recipe!("ColumnExtend", [], true, ColumnExtend),
+    recipe!("ColumnUnextend", [], true, ColumnUnextend),
     recipe!("Beam", [], true, Beam),
     recipe!("BeamFromCurves", [], true, BeamFromCurves),
     listed!("Levels", [], false, false, Levels),
