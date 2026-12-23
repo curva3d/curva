@@ -481,7 +481,7 @@ impl Document {
 
     /// Removes objects by id.
     pub fn remove(&mut self, ids: &[u64]) {
-        let ids = id_set(ids);
+        let ids = id_set(&self.with_section_marks(ids));
         self.state
             .objects
             .retain(|object| !ids.contains(&object.id));
@@ -542,6 +542,7 @@ impl Document {
             .collect();
         self.copy_memory(&originals, &new, &change);
         self.copy_details(&originals, &new);
+        self.copy_section_lines(&originals, &new);
         new
     }
 

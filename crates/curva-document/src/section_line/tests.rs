@@ -228,16 +228,16 @@ fn deleting_a_line_drops_its_record_and_undo_brings_it_back() {
 }
 
 #[test]
-fn a_copy_keeps_side_depth_and_reference_but_not_its_view() {
+fn a_copy_keeps_side_and_depth_takes_the_next_letter_and_its_own_view() {
     let (mut doc, object) = line_doc();
     assert!(doc.flip_section_line(object));
-    link(&mut doc, object, "A-view");
+    let original_view = link(&mut doc, object, "A-view");
     let copy = doc.copy(&[object], [100.0, 0.0, 0.0])[0];
-    let made = doc.section_line(copy).expect("the copy's record");
+    let made = doc.section_line(copy).expect("the copy's record").clone();
     assert!(made.flip);
     assert_eq!(made.depth, 3000.0);
-    assert_eq!(made.reference, "A");
-    assert!(made.view.is_none());
+    assert_eq!(made.reference, "B");
+    assert!(made.view.is_some() && made.view != Some(original_view));
 }
 
 #[test]
@@ -251,4 +251,56 @@ fn views_from_a_file_without_ids_get_their_own() {
     assert_eq!(ids.len(), 2);
     assert_ne!(ids[0], ids[1]);
     assert!(ids.iter().all(|id| *id != 0));
+}
+
+#[test]
+fn a_mark_is_in_its_lines_group_so_a_click_on_it_picks_the_line() {
+    let (doc, object) = line_doc();
+    let marks = doc.section_line(object).expect("the line").marks.clone();
+    assert!(!marks.is_empty());
+    let group = doc.state().object(object).and_then(|o| o.group);
+    assert!(group.is_some());
+    for mark in marks {
+        assert_eq!(doc.state().object(mark).and_then(|o| o.group), group);
+    }
+}
+
+#[test]
+fn deleting_a_line_removes_its_marks_and_undo_brings_them_back() {
+    let (mut doc, object) = line_doc();
+    let before = doc.state().clone();
+    let marks = doc.section_line(object).expect("the line").marks.clone();
+    doc.remove(&[object]);
+    doc.record_change(before);
+    assert!(doc.state().section_lines.is_empty());
+    for mark in &marks {
+        assert!(
+            doc.state().object(*mark).is_none(),
+            "mark {mark} is left behind"
+        );
+    }
+    assert!(doc.undo());
+    assert!(doc.section_line(object).is_some());
+    for mark in &marks {
+        assert!(doc.state().object(*mark).is_some(), "mark {mark} not back");
+    }
+}
+
+#[test]
+fn a_copy_gets_its_own_marks_in_its_own_group() {
+    let (mut doc, object) = line_doc();
+    let copy = doc.copy(&[object], [100.0, 0.0, 0.0])[0];
+    let made = doc.section_line(copy).expect("the copy's record").clone();
+    assert!(!made.marks.is_empty());
+    assert!(
+        !made
+            .marks
+            .iter()
+            .any(|m| doc.section_line(object).expect("line").marks.contains(m))
+    );
+    let group = doc.state().object(copy).and_then(|o| o.group);
+    assert!(group.is_some() && group != doc.state().object(object).and_then(|o| o.group));
+    for mark in made.marks {
+        assert_eq!(doc.state().object(mark).and_then(|o| o.group), group);
+    }
 }
