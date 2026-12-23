@@ -6,9 +6,6 @@ use curva_commands::{PrintJob, PrintTo};
 use std::path::PathBuf;
 use std::sync::mpsc::{Receiver, TryRecvError};
 
-/// The tallest the page preview is drawn, in points.
-const MOST_PREVIEW_HEIGHT: f32 = 260.0;
-
 /// What the Print panel holds between frames.
 #[derive(Default)]
 pub(crate) struct PrintPanel {
@@ -98,13 +95,12 @@ fn page_preview(
             ui.spinner();
             ui.weak(say("ui.print.preparing"));
         });
-        ui.ctx()
-            .request_repaint_after(std::time::Duration::from_millis(100));
+        ui.ctx().request_repaint_after(ui_kit::PROGRESS_EVERY);
     }
     if let Some(page) = page {
         let width = ui.available_width().max(120.0);
         let aspect = (page.size[1] / page.size[0].max(1e-9)) as f32;
-        let height = (width * aspect).min(MOST_PREVIEW_HEIGHT);
+        let height = (width * aspect).min(ui_kit::MOST_PREVIEW_HEIGHT);
         let (rect, _) = ui.allocate_exact_size(egui::vec2(width, height), egui::Sense::hover());
         super::print_preview::paint_page(ui, page, rect);
     }
