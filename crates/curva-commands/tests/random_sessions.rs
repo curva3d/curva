@@ -45,6 +45,13 @@ const COMMANDS: &[&str] = &[
     "Flip",
     "Hatch",
     "Dim",
+    "Rotate3d",
+    "Loft",
+    "Revolve",
+    "Sweep1",
+    "ExtrudeCrv",
+    "ExtrudeSrf",
+    "ExtrudeFace",
     "Undo",
     "Redo",
 ];
@@ -277,19 +284,30 @@ fn shortest(actions: Vec<Action>, scratch: &Path) -> (Vec<Action>, Failure) {
         reason: String::new(),
     });
     actions.truncate(failure.step + 1);
-    let mut i = actions.len();
-    while i > 0 {
-        i -= 1;
-        let mut trial = actions.clone();
-        trial.remove(i);
-        if let Some(next) = replay(&trial, scratch)
-            .err()
-            .filter(|next| next.reason.split(':').next() == failure.reason.split(':').next())
-        {
-            actions = trial;
-            failure = next;
-            i = i.min(actions.len());
+    // Remove halves first, then quarters, then single steps, keeping each removal that still
+    // fails the same way: far fewer replays than removing one step at a time.
+    let mut chunk = (actions.len() / 2).max(1);
+    loop {
+        let mut start = 0;
+        while start < actions.len() {
+            let end = (start + chunk).min(actions.len());
+            let mut trial = actions[..start].to_vec();
+            trial.extend_from_slice(&actions[end..]);
+            if let Some(next) = replay(&trial, scratch)
+                .err()
+                .filter(|next| next.reason.split(':').next() == failure.reason.split(':').next())
+            {
+                actions = trial;
+                failure = next;
+                actions.truncate(failure.step + 1);
+            } else {
+                start = end;
+            }
         }
+        if chunk == 1 {
+            break;
+        }
+        chunk = (chunk / 2).max(1);
     }
     (actions, failure)
 }
@@ -338,5 +356,10 @@ fn random_sessions_long_run() {
         eprintln!("skipped: set CURVA_RANDOM_LONG=1 for 200 seeds x 1,500 steps");
         return;
     }
-    run_seeds(1..201, 1_500);
+    // CURVA_RANDOM_SEEDS sets how many seeds (default 200).
+    let seeds = std::env::var("CURVA_RANDOM_SEEDS")
+        .ok()
+        .and_then(|n| n.parse::<u64>().ok())
+        .unwrap_or(200);
+    run_seeds(1..seeds + 1, 1_500);
 }
