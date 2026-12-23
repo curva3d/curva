@@ -416,16 +416,8 @@ impl Curva {
                 self.opo_properties(ui, id, &opo);
             }
             Shape::Instance(instance) => {
-                let name = self
-                    .doc
-                    .definitions()
-                    .iter()
-                    .find(|d| d.id == instance.definition)
-                    .map_or_else(String::new, |d| d.name.clone());
-                ui.label(
-                    self.text
-                        .render(&Message::with("ui.properties.instance", vec![name])),
-                );
+                let definition = instance.definition;
+                self.instance_properties(ui, definition);
             }
             Shape::Curve(curve) => {
                 ui.label(self.text.render(&Message::new(curve_kind(curve))));
@@ -444,6 +436,20 @@ impl Curva {
             }
         }
         self.made_from_property(ui, id);
+    }
+
+    /// An instance's block name, the definition it draws.
+    fn instance_properties(&mut self, ui: &mut egui::Ui, definition: u64) {
+        let name = self
+            .doc
+            .definitions()
+            .iter()
+            .find(|d| d.id == definition)
+            .map_or_else(String::new, |d| d.name.clone());
+        ui.label(
+            self.text
+                .render(&Message::with("ui.properties.instance", vec![name])),
+        );
     }
 
     /// A selected section line's reference, depth and side; each change is one undo step.
