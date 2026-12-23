@@ -124,7 +124,6 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "a timing run: cargo test -p curva-document --release snapshot -- --ignored --nocapture"]
     fn timing_on_five_thousand_objects() {
         let mut doc = Document::default();
         for i in 0..5_000 {
