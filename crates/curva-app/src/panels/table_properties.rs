@@ -60,6 +60,7 @@ const WORDS: &[&str] = &[
     "ui.schedule.columns",
     "ui.schedule.up",
     "ui.schedule.down",
+    "ui.schedule.export",
 ];
 
 /// The object types a kind lists, written as the table keeps them: `Label=type` pairs, `;` apart.
@@ -165,6 +166,9 @@ impl Curva {
             self.apply_table_changes(id, &changes);
             return;
         }
+        if export_row(ui, &words) {
+            self.run_from_button("TableExport");
+        }
         if settings.kind == "summary" {
             return;
         }
@@ -199,6 +203,12 @@ impl Curva {
             doc.refresh_history();
         });
     }
+}
+
+/// The Export button: starts the CSV export of a table, which asks which table to write. True when
+/// it is pressed.
+fn export_row(ui: &mut egui::Ui, words: &Words) -> bool {
+    ui.button(word(words, "ui.schedule.export")).clicked()
 }
 
 /// The Kind row. When the kind is chosen anew, the changes it makes: its columns reset to its

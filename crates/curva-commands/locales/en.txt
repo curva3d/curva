@@ -1371,6 +1371,7 @@ ui.schedule.none = None
 ui.schedule.columns = Columns
 ui.schedule.up = Up
 ui.schedule.down = Down
+ui.schedule.export = Export CSV
 ui.text.style = Style
 ui.text.editing = Ctrl+Enter or click away to keep; Escape to cancel.
 prompt.text.words = Text (type \n to start a new line)

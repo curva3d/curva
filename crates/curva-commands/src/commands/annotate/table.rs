@@ -37,6 +37,13 @@ const BEAMS: &str = "Beams";
 /// The ways of making that list the slabs and the roofs, one row each.
 const SLABS: &str = "Slabs";
 const ROOFS: &str = "Roofs";
+/// The option that names the kind of table. It is asked for first, so a table is not placed as a
+/// summary and changed afterwards.
+const KIND: &str = "Kind";
+/// The kinds a table can be, as the choice offers them: the summary first.
+const KIND_WORDS: [&str; 9] = [
+    SUMMARY, DOORS, WINDOWS, SPACES, WALLS, COLUMNS, BEAMS, SLABS, ROOFS,
+];
 
 /// The openings and walls a summary counts, each as its label and its OPO type.
 const COUNTED: [(&str, &str); 3] = [
@@ -54,23 +61,18 @@ impl Recipe for Table {
     const OPTIONS: &'static [OptionDef] = &[
         OptionDef::toggle(TOTALS, true),
         OptionDef::toggle(HEADING, true),
-        OptionDef::mode(SUMMARY),
-        OptionDef::mode(DOORS),
-        OptionDef::mode(WINDOWS),
-        OptionDef::mode(SPACES),
-        OptionDef::mode(WALLS),
-        OptionDef::mode(COLUMNS),
-        OptionDef::mode(BEAMS),
-        OptionDef::mode(SLABS),
-        OptionDef::mode(ROOFS),
+        OptionDef::name(KIND, SUMMARY),
     ];
+
+    fn choices(&self, _cx: &Context<'_>, option: &str) -> Option<Vec<String>> {
+        (option == KIND).then(|| KIND_WORDS.map(str::to_owned).to_vec())
+    }
 
     fn steps(&self, _cx: &Context<'_>) -> Vec<StepDef> {
         vec![
+            StepDef::choice("prompt.table.kind", KIND, &KIND_WORDS),
             StepDef::objects("prompt.table.columns").optional(),
-            StepDef::point("prompt.table.place").offering(&[
-                TOTALS, HEADING, SUMMARY, DOORS, WINDOWS, SPACES, WALLS, COLUMNS, BEAMS,
-            ]),
+            StepDef::point("prompt.table.place").offering(&[TOTALS, HEADING, KIND]),
         ]
     }
 
@@ -83,20 +85,21 @@ impl Recipe for Table {
         };
         let [x, y] = cx.plane();
         let height = usual_height(cx.doc);
-        let laid = match cx.mode {
-            Some(DOORS) => scheduled(cx, "doors", Some(("Doors", doors::DOOR_TYPE)), height),
-            Some(SPACES) => scheduled(cx, "spaces", None, height),
-            Some(WALLS) => scheduled(cx, "walls", Some(("Walls", walls::WALL_TYPE)), height),
-            Some(COLUMNS) => scheduled(
+        let kind = cx.name(KIND);
+        let laid = match kind.as_str() {
+            DOORS => scheduled(cx, "doors", Some(("Doors", doors::DOOR_TYPE)), height),
+            SPACES => scheduled(cx, "spaces", None, height),
+            WALLS => scheduled(cx, "walls", Some(("Walls", walls::WALL_TYPE)), height),
+            COLUMNS => scheduled(
                 cx,
                 "columns",
                 Some(("Columns", members::COLUMN_TYPE)),
                 height,
             ),
-            Some(BEAMS) => scheduled(cx, "beams", Some(("Beams", members::BEAM_TYPE)), height),
-            Some(SLABS) => scheduled(cx, "slabs", Some(("Slabs", slabs::SLAB_TYPE)), height),
-            Some(ROOFS) => scheduled(cx, "roofs", Some(("Roofs", roofs::ROOF_TYPE)), height),
-            Some(WINDOWS) => scheduled(
+            BEAMS => scheduled(cx, "beams", Some(("Beams", members::BEAM_TYPE)), height),
+            SLABS => scheduled(cx, "slabs", Some(("Slabs", slabs::SLAB_TYPE)), height),
+            ROOFS => scheduled(cx, "roofs", Some(("Roofs", roofs::ROOF_TYPE)), height),
+            WINDOWS => scheduled(
                 cx,
                 "windows",
                 Some(("Windows", windows::WINDOW_TYPE)),
