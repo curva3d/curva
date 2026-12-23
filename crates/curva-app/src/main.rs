@@ -259,8 +259,7 @@ impl Curva {
         let mut doc = curva_formats::new_document();
         let (left_behind, autosave) = autosaving(&doc, benchmark);
         let panes = starting_panes(&mut doc, benchmark);
-        let settings = kept(theme::file(), benchmark, theme::Settings::load);
-        let command_bar = command_bar::CommandBar::opened(settings.specialization);
+        let (settings, command_bar) = settings_and_bar(benchmark);
         Self {
             doc,
             processor: command_processor(benchmark.is_none()),
@@ -330,6 +329,15 @@ impl Curva {
             drawing: ViewportCache::default(),
         }
     }
+}
+
+/// The settings kept, and the command bar open in the specialization they name.
+fn settings_and_bar(
+    benchmark: Option<BenchmarkScene>,
+) -> (theme::Settings, command_bar::CommandBar) {
+    let settings = kept(theme::file(), benchmark, theme::Settings::load);
+    let bar = command_bar::CommandBar::opened(settings.specialization);
+    (settings, bar)
 }
 
 /// What the user's `file` keeps, read by `load`, or the standard: a benchmark always runs with the
