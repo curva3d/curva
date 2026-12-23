@@ -53,7 +53,10 @@ impl Curva {
         unhatched.sort();
         unhatched.dedup();
         self.notice_unhatched(&unhatched);
-        let names: Vec<String> = drawings.iter().map(|drawing| drawing.page.name.clone()).collect();
+        let names: Vec<String> = drawings
+            .iter()
+            .map(|drawing| drawing.page.name.clone())
+            .collect();
         let pages: Vec<_> = drawings.into_iter().map(|drawing| drawing.page).collect();
         let info = self.doc.page_info();
         let formats = std::sync::Arc::clone(self.doc.formats());

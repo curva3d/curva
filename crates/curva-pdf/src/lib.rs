@@ -13,6 +13,8 @@ use krilla::Data;
 use krilla::Document;
 use krilla::color::rgb;
 use krilla::geom::{Path, PathBuilder, Point, Transform};
+use krilla::interactive::destination::XyzDestination;
+use krilla::interchange::outline::{Outline, OutlineNode};
 use krilla::metadata::Metadata;
 use krilla::num::NormalizedF32;
 use krilla::page::PageSettings;
@@ -208,6 +210,21 @@ pub fn write_pdf_with(pages: &[Page], info: &PageInfo) -> Result<Vec<u8>, String
         surface.finish();
         sheet.finish();
     }
+    // One bookmark per sheet, to the top of its page, so a PDF reader lists the sheets.
+    let mut outline = Outline::new();
+    for (index, page) in pages.iter().enumerate() {
+        let top = (page.size[1] * POINTS_PER_MM) as f32;
+        let name = if page.name.is_empty() {
+            format!("Sheet {}", index + 1)
+        } else {
+            page.name.clone()
+        };
+        outline.push_child(OutlineNode::new(
+            name,
+            XyzDestination::new(index, Point::from_xy(0.0, top)),
+        ));
+    }
+    document.set_outline(outline);
     document.finish().map_err(|e| format!("{e:?}"))
 }
 
@@ -297,6 +314,15 @@ mod tests {
         let pdf = write_pdf(&[page]).unwrap();
         // A font with a map from its glyphs to text is what makes the letters searchable.
         assert!(String::from_utf8_lossy(&pdf).contains("ToUnicode"));
+    }
+
+    #[test]
+    fn each_sheet_has_a_bookmark() {
+        let mut named = a4();
+        named.name = "Plan".to_owned();
+        let pdf = write_pdf(&[named, a4()]).unwrap();
+        let text = String::from_utf8_lossy(&pdf);
+        assert!(text.contains("/Outlines"), "no bookmarks");
     }
 
     #[test]
