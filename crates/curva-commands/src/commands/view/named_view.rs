@@ -134,7 +134,7 @@ mod tests {
 
     fn with_view(name: &str) -> Document {
         let mut doc = Document::default();
-        doc.save_view(SavedView {
+        doc.save_new_view(SavedView {
             id: 0,
             look: None,
             display: None,

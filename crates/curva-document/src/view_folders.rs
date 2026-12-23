@@ -5,6 +5,29 @@
 
 use super::{Document, SavedView};
 
+/// The folder a new view goes in when none is given, by its kind (spec §2.2): 3D for the cameras,
+/// then Plans, Sections and Elevations for the cuts. The app saves a plan as `Top`.
+pub fn default_folder(kind: &str) -> Option<&'static str> {
+    match kind {
+        "Perspective" | "Parallel" => Some("3D"),
+        "Plan" | "Top" => Some("Plans"),
+        "Section" => Some("Sections"),
+        "Elevation" => Some("Elevations"),
+        _ => None,
+    }
+}
+
+impl Document {
+    /// Saves a view the user made: unless it has a folder or replaces one of the same name, it
+    /// goes in the folder of its kind (`default_folder`). Files and clone folders keep theirs.
+    pub fn save_new_view(&mut self, mut view: SavedView) {
+        if view.folder.is_none() && self.saved_view(&view.name).is_none() {
+            view.folder = default_folder(&view.kind).map(str::to_owned);
+        }
+        self.save_view(view);
+    }
+}
+
 /// Why a pan or a turn of a detail did not change its view.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ViewChangeError {
@@ -319,6 +342,30 @@ mod tests {
         assert_eq!(doc.view_folders(), vec!["Client", "Construction"]);
         assert_eq!(doc.views_in_folder(Some("CLIENT")).len(), 2);
         assert_eq!(doc.views_in_folder(None).len(), 1);
+    }
+
+    #[test]
+    fn a_new_view_goes_in_the_folder_of_its_kind_and_a_replaced_one_keeps_its_own() {
+        let mut doc = Document::default();
+        let mut section = view("Section A", None);
+        section.kind = "Section".to_owned();
+        doc.save_new_view(section.clone());
+        assert_eq!(
+            doc.saved_view("Section A").unwrap().folder.as_deref(),
+            Some("Sections")
+        );
+        assert!(doc.move_view("Section A", None));
+        doc.save_new_view(section);
+        assert_eq!(
+            doc.saved_view("Section A").unwrap().folder,
+            None,
+            "a view moved out stays out"
+        );
+        doc.save_new_view(view("Top A", None));
+        assert_eq!(
+            doc.saved_view("Top A").unwrap().folder.as_deref(),
+            Some("Plans")
+        );
     }
 
     #[test]

@@ -516,7 +516,7 @@ impl Curva {
         self.views_undoable(|app| {
             if let Some(mut view) = app.doc.saved_view(name).cloned() {
                 view.locked = !view.locked;
-                app.doc.save_view(view);
+                app.doc.save_new_view(view);
             }
         });
     }

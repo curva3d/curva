@@ -10,7 +10,7 @@ impl Curva {
         let mut view = pane.camera.saved(name.clone(), pane.view);
         view.style = Some(pane.style_name());
         view.hidden_layers = (!pane.layers_off.is_empty()).then(|| pane.layers_off.clone());
-        self.doc.save_view(view);
+        self.doc.save_new_view(view);
         // The view carries the cut the pane has now (spec §4, the view's own cut).
         if let Some(id) = self.doc.saved_view(&name).map(|saved| saved.id) {
             self.doc.save_pane_cut_to_view(id, self.active);
