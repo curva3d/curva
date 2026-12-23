@@ -1,12 +1,15 @@
 //! The `Polygon` command, with Rhino 8's options as measured on 5 December 2026 (#931): `Mode`
 //! circumscribed or inscribed, `Edge` from one side's two ends (with `Flip`), and `Star`.
-//! Rhino's `Vertical` and `AroundCurve` are still to come.
+//! `Vertical` (help: "Draws a polygon perpendicular to the construction plane.") stands the
+//! polygon up through its centre and the corner's direction; `AroundCurve` (help: "Draws a polygon
+//! perpendicular to a curve.") centres it on a picked point of a curve, then takes the radius.
+//! Their steps are not confirmed in Rhino.
 
 use super::support::*;
 use crate::Message;
 use crate::commands::arguments::*;
 use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef, Value};
-use curva_kernel::{Curve, Point, cross, dot, sub};
+use curva_kernel::{Curve, Point, cross, dot, sub, unit};
 use std::f64::consts::{PI, TAU};
 
 const SIDES: &str = "NumSides";
@@ -16,6 +19,8 @@ const INSCRIBED: &str = "Inscribed";
 const EDGE: &str = "Edge";
 const STAR: &str = "Star";
 const FLIP: &str = "Flip";
+const VERTICAL: &str = "Vertical";
+const AROUND_CURVE: &str = "AroundCurve";
 
 /// `Polygon`: a regular polygon from its centre and a corner (`Mode=Inscribed`) or the middle
 /// of a side (`Mode=Circumscribed`); from one side's two ends (`Edge`); or a star (`Star`).
@@ -51,7 +56,18 @@ fn around(
     step: f64,
     count: usize,
 ) -> Vec<Point> {
-    let [x, y] = cx.plane();
+    around_on(c, cx.plane(), reach, start, step, count)
+}
+
+/// `count` corners around `c` in the plane with axes `[x, y]`, as `around`.
+fn around_on(
+    c: Point,
+    [x, y]: [Point; 2],
+    reach: f64,
+    start: f64,
+    step: f64,
+    count: usize,
+) -> Vec<Point> {
     (0..count)
         .map(|i| {
             let angle = start + step * i as f64;
@@ -66,6 +82,44 @@ fn reach_and_angle(cx: &Context<'_>, c: Point, corner: Point) -> (f64, f64) {
     let to = sub(corner, c);
     let (u, v) = (dot(to, x), dot(to, y));
     (u.hypot(v), v.atan2(u))
+}
+
+/// `Vertical`: the plane standing up through the centre and the corner's horizontal direction,
+/// as axes `[across, up]`, with the corner's horizontal distance from the centre. `None` if the
+/// corner is straight above the centre.
+fn vertical_axes(cx: &Context<'_>, centre: Point, corner: Point) -> Option<([Point; 2], f64)> {
+    let [x, y] = cx.plane();
+    let up = cross(x, y);
+    let to = sub(corner, centre);
+    let height = dot(to, up);
+    let flat = sub(to, std::array::from_fn(|i| up[i] * height));
+    let reach = dot(flat, flat).sqrt();
+    Some(([unit(flat)?, up], reach))
+}
+
+/// `AroundCurve`: a regular polygon centred on the picked point of the curve, perpendicular to the
+/// curve there, its radius the number answered last.
+fn around_made(cx: &Context<'_>, sides: usize) -> Result<Made, Message> {
+    let Some(Value::Objects(ids)) = cx.values.first() else {
+        return Ok(Made::default());
+    };
+    let Some((_, curve)) = crate::commands::support::curves_of(cx.doc, ids)
+        .into_iter()
+        .next()
+    else {
+        return Ok(Made::default());
+    };
+    let (Some(at), Some(radius)) = (point(cx, 1), number(cx, 2)) else {
+        return Ok(Made::default());
+    };
+    let Some((centre, axes)) = crate::commands::support::perpendicular_frame(&curve, at) else {
+        return Err(Message::new("error.bad_radius"));
+    };
+    if radius <= 1e-9 {
+        return Err(Message::new("error.bad_radius"));
+    }
+    let corners = around_on(centre, axes, radius, 0.0, TAU / sides as f64, sides);
+    added(Curve::polyline(corners, true), "done.polygon")
 }
 
 /// The polygon on the side from `start` to `end`: its corners from `end` on, turning left in the
@@ -115,6 +169,8 @@ impl Recipe for Polygon {
         OptionDef::name(MODE, INSCRIBED),
         OptionDef::mode(EDGE),
         OptionDef::mode(STAR),
+        OptionDef::mode(VERTICAL),
+        OptionDef::mode(AROUND_CURVE),
         OptionDef::act(FLIP),
     ];
 
@@ -125,6 +181,25 @@ impl Recipe for Polygon {
     fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
         let at = point(cx, 0);
         match cx.mode {
+            Some(AROUND_CURVE) => {
+                let mut steps = vec![StepDef::objects("prompt.polygon.around").curves().one()];
+                let Some(Value::Objects(ids)) = cx.values.first() else {
+                    return steps;
+                };
+                let Some((_, curve)) = crate::commands::support::curves_of(cx.doc, ids)
+                    .into_iter()
+                    .next()
+                else {
+                    return steps;
+                };
+                steps.push(StepDef::point("prompt.polygon.around_point"));
+                if let Some(at) = point(cx, 1) {
+                    let centre = crate::commands::support::perpendicular_frame(&curve, at)
+                        .map_or(at, |(centre, _)| centre);
+                    steps.push(StepDef::number("prompt.polygon.radius").from(centre));
+                }
+                steps
+            }
             Some(EDGE) => {
                 let mut steps =
                     vec![StepDef::point("prompt.polygon.edge_start").offering(&[SIDES])];
@@ -171,7 +246,14 @@ impl Recipe for Polygon {
                 } else {
                     ("prompt.polygon.centre_inscribed", "prompt.polygon.corner")
                 };
-                let mut steps = vec![StepDef::point(centre).offering(&[SIDES, MODE, EDGE, STAR])];
+                let mut steps = vec![StepDef::point(centre).offering(&[
+                    SIDES,
+                    MODE,
+                    EDGE,
+                    STAR,
+                    VERTICAL,
+                    AROUND_CURVE,
+                ])];
                 steps.extend(at.map(|c| StepDef::point(second).from(c).offering(&[SIDES, MODE])));
                 steps
             }
@@ -180,6 +262,9 @@ impl Recipe for Polygon {
 
     fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
         let sides = sides(cx);
+        if cx.mode == Some(AROUND_CURVE) {
+            return around_made(cx, sides);
+        }
         let points = points(cx);
         let (Some(&first), Some(&second)) = (points.first(), points.get(1)) else {
             return Ok(Made::default());
@@ -212,7 +297,14 @@ impl Recipe for Polygon {
                     .collect()
             }
             _ => {
-                let (mut reach, mut start) = reach_and_angle(cx, first, second);
+                let (axes, mut reach, mut start) = if cx.mode == Some(VERTICAL) {
+                    let (axes, reach) = vertical_axes(cx, first, second)
+                        .ok_or_else(|| Message::new("error.bad_radius"))?;
+                    (axes, reach, 0.0)
+                } else {
+                    let (reach, start) = reach_and_angle(cx, first, second);
+                    (cx.plane(), reach, start)
+                };
                 if circumscribed(cx) {
                     // The point picked is the middle of a side.
                     reach /= (PI / sides as f64).cos();
@@ -221,7 +313,7 @@ impl Recipe for Polygon {
                 if reach <= 1e-9 {
                     return Err(Message::new("error.bad_radius"));
                 }
-                around(cx, first, reach, start, TAU / sides as f64, sides)
+                around_on(first, axes, reach, start, TAU / sides as f64, sides)
             }
         };
         added(Curve::polyline(corners, true), "done.polygon")
@@ -233,6 +325,7 @@ mod tests {
     use crate::commands::run;
     use curva_document::Document;
     use curva_kernel::Curve;
+    use std::f64::consts::PI;
 
     /// The corners of the polygon `steps` make, rounded to four places.
     fn corners(steps: &[&str]) -> Vec<[f64; 2]> {
@@ -474,5 +567,31 @@ mod tests {
                 .iter()
                 .all(|p| p[2].abs() < 1e-6)
         );
+    }
+
+    #[test]
+    fn vertical_stands_up_through_the_corners_direction() {
+        // a pentagon of radius 3 standing up in the XZ plane: its corners lie in y = 0
+        let mut doc = Document::default();
+        run(&mut doc, &["polygon", "vertical", "0,0,0", "3,0,0"]);
+        let curve = doc.state().objects[0].curve().unwrap();
+        assert!((curve.length().unwrap() - 10.0 * 3.0 * (PI / 5.0).sin()).abs() < 1e-6);
+        assert!(curve.sample().unwrap().iter().all(|p| p[1].abs() < 1e-9));
+    }
+
+    #[test]
+    fn around_a_curve_stands_perpendicular_with_its_centre_on_it() {
+        // a circle of radius 5 in XY: at (5,0,0) it runs along Y, so the pentagon of radius 2
+        // lies in the XZ plane, centred there
+        let mut doc = Document::default();
+        let ring = doc.add(
+            curva_kernel::Curve::circle_on([0.0; 3], 5.0, [1.0, 0.0, 0.0], [0.0, 1.0, 0.0])
+                .unwrap(),
+        );
+        doc.select(&[ring]);
+        run(&mut doc, &["polygon", "AroundCurve", "", "5,0,0", "2"]);
+        let curve = doc.state().objects.last().unwrap().curve().unwrap();
+        assert!((curve.length().unwrap() - 20.0 * (PI / 5.0).sin()).abs() < 1e-3);
+        assert!(curve.sample().unwrap().iter().all(|p| p[1].abs() < 1e-3));
     }
 }
