@@ -902,6 +902,7 @@ done.linedetails = Lined up the details.
 prompt.northarrow.detail = Point in the detail the north arrow points for
 prompt.northarrow.place = Where the arrow's base goes
 error.northarrow_none = The point must be inside a detail on the sheet.
+error.northarrow_plan = A north arrow needs a plan view.
 done.northarrow = North arrow placed; it turns with its detail.
 done.insertcontrolpoint = Added a control point.
 done.changedegree = Changed the degree of {0} curves.

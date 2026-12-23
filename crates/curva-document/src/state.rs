@@ -61,6 +61,9 @@ pub struct State {
     /// number and no title, as files from before they were kept. Undone with the layouts.
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub detail_titles: std::collections::BTreeMap<u64, crate::detail_titles::DetailTitle>,
+    /// The model's north, in degrees clockwise from +Y, as the sun's compass counts; files leave out 0.
+    #[serde(default, skip_serializing_if = "is_no_turn")]
+    pub north_angle: f64,
     /// The viewpoint each saved view looks from, by the view's id (spec `layouts-and-views-panels.md`
     /// §2.2); a view with no entry is a free camera. Files leave out an empty map.
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
@@ -367,6 +370,8 @@ impl State {
             linetypes,
             opo_types,
             levels,
+            detail_titles,
+            north_angle,
         } = self;
         objects.len() == other.objects.len()
             && objects
@@ -384,6 +389,8 @@ impl State {
             && *next_block == other.next_block
             && *block_edit == other.block_edit
             && *length_display == other.length_display
+            && *detail_titles == other.detail_titles
+            && *north_angle == other.north_angle
             && *layouts == other.layouts
             && *view_folders == other.view_folders
             && *detail_views == other.detail_views
@@ -457,6 +464,11 @@ impl Unit {
     }
 }
 
+/// Whether a north angle is the usual one, so files leave it out.
+fn is_no_turn(angle: &f64) -> bool {
+    *angle == 0.0
+}
+
 impl Default for State {
     fn default() -> Self {
         Self {
@@ -479,6 +491,7 @@ impl Default for State {
             view_folders: Vec::new(),
             detail_views: std::collections::BTreeMap::new(),
             detail_titles: std::collections::BTreeMap::new(),
+            north_angle: 0.0,
             view_viewpoints: std::collections::BTreeMap::new(),
             annotation_views: std::collections::BTreeMap::new(),
             clipping_planes: Vec::new(),

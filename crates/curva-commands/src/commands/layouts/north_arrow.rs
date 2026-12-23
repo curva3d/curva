@@ -8,7 +8,7 @@ use crate::commands::annotate::text::usual_height;
 use crate::recipe::{Context, Made, Recipe, StepDef, Value};
 use curva_document::Shape;
 use curva_document::annotation::{Annotation, Text, TextAlign};
-use curva_document::sheet::NorthArrow;
+use curva_document::sheet::{NorthArrow, detail_in, is_plan};
 
 /// `NorthArrow`.
 #[derive(Default)]
@@ -35,6 +35,12 @@ impl Recipe for AddNorthArrow {
         let Some((_, frame, _)) = detail_at(cx.doc, pick) else {
             return Err(Message::new("error.northarrow_none"));
         };
+        let Some(detail) = detail_in(cx.doc.state(), frame) else {
+            return Err(Message::new("error.northarrow_none"));
+        };
+        if !is_plan(detail) {
+            return Err(Message::new("error.northarrow_plan"));
+        }
         let [x, y] = cx.plane();
         let arrow = NorthArrow {
             at: Text {
