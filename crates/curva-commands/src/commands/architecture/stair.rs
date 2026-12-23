@@ -351,7 +351,19 @@ fn spiral(cx: &Context<'_>) -> Result<Made, Message> {
     let counter_clockwise = cx.name(TURN).eq_ignore_ascii_case("left");
     let path: Vec<[f64; 3]> = points.iter().map(|p| [p[0], p[1], floor]).collect();
     if cx.previewing {
-        return Ok(Made::default());
+        let centre = [points[0][0], points[0][1], floor];
+        let radius = outer / 2.0 / unit;
+        let mut add: Vec<Shape> = Vec::new();
+        if let Ok(circle) = Curve::circle(centre, radius) {
+            add.push(Shape::Curve(circle));
+        }
+        if let Ok(line) = Curve::line(centre, [points[1][0], points[1][1], floor]) {
+            add.push(Shape::Curve(line));
+        }
+        return Ok(Made {
+            add,
+            ..Made::default()
+        });
     }
     let mut stair = OpoObject::new(SPIRAL).with_input(PATH, path);
     stair.values = stairs::spiral_values(set.rise, outer, None, counter_clockwise);
@@ -384,8 +396,23 @@ fn curved(cx: &Context<'_>) -> Result<Made, Message> {
     let level = cx.doc.state().levels.current();
     let floor = level.map_or(0.0, |l| l.elevation);
     let set = settings(cx, unit);
+    let plane = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0]];
     if cx.previewing {
-        return Ok(Made::default());
+        let on_floor = points
+            .iter()
+            .map(|p| [p[0], p[1], floor])
+            .collect::<Vec<_>>();
+        let arc = crate::commands::nurbs::curves::arc::three_point(
+            on_floor[0],
+            on_floor[1],
+            on_floor[2],
+            plane,
+        )
+        .and_then(|(centre, from, to)| Curve::arc(centre, from, to, plane[0], plane[1]).ok());
+        return Ok(Made {
+            add: arc.map(Shape::Curve).into_iter().collect(),
+            ..Made::default()
+        });
     }
     let piece = [points[0], points[1], points[2]].map(|p| [p[0], p[1], floor]);
     let path =

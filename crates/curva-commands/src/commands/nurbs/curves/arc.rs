@@ -32,7 +32,7 @@ fn angle_of(p: Point, centre: Point, plane: [Point; 2]) -> f64 {
 
 /// The arc from `start` through `through` to `end`: the circle through the three points, on the
 /// plane, swept the way that passes `through`.
-fn three_point(
+pub(crate) fn three_point(
     start: Point,
     through: Point,
     end: Point,
