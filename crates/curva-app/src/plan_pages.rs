@@ -628,4 +628,47 @@ mod tests {
         let (again, _) = pages.page(0, doc.state(), doc.identity(), 1200.0, &style);
         assert!(!Arc::ptr_eq(&first, &again));
     }
+
+    fn run_lines(doc: &mut curva_document::Document, lines: &[&str]) {
+        let mut processor = curva_commands::Processor::default();
+        for line in lines {
+            processor.submit(doc, line);
+        }
+    }
+
+    #[test]
+    fn a_window_above_the_cut_has_no_cut_lines_and_the_wall_is_unchanged() {
+        let mut doc = sample();
+        run_lines(&mut doc, &["wall", "height", "3000", "0,0", "5000,0", ""]);
+        run_lines(
+            &mut doc,
+            &["window", "height", "600", "sill", "2000", "2000,300", ""],
+        );
+        let state = doc.state();
+        let objects: Vec<&curva_document::Object> = state.objects.iter().collect();
+        assert_eq!(objects.len(), 2, "a wall and a window");
+        let keep = |_: &[curva_kernel::Point]| true;
+        let low = curva_viewport::print::plan::placed_sheet_cut(
+            state,
+            None,
+            Some(1200.0),
+            &objects,
+            &keep,
+        );
+        let high = curva_viewport::print::plan::placed_sheet_cut(
+            state,
+            None,
+            Some(2300.0),
+            &objects,
+            &keep,
+        );
+        let (wall_low, wall_high) = (low[0].as_ref().unwrap(), high[0].as_ref().unwrap());
+        assert_eq!(wall_low.regions.len(), wall_high.regions.len());
+        assert_eq!(wall_low.cut_outlines.len(), wall_high.cut_outlines.len());
+        let drawn = |placed: &curva_viewport::print::plan::Placed| {
+            placed.lines.len() + placed.cut_outlines.len()
+        };
+        let (window_low, window_high) = (low[1].as_ref().unwrap(), high[1].as_ref().unwrap());
+        assert!(drawn(window_high) > drawn(window_low));
+    }
 }
