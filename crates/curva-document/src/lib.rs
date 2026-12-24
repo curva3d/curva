@@ -28,6 +28,7 @@ mod identity;
 mod network;
 mod patch_record;
 mod record_surfaces;
+mod sweep_options;
 mod undo_budget;
 pub use grips::Grip;
 pub use undo_budget::UndoLimits;
@@ -77,7 +78,7 @@ pub use views::{SavedCPlane, SavedView, views_for_viewports};
 
 pub use history::{
     ExtrudeOptions, LoftInput, MeshOptions, MirrorOptions, OffsetOptions, Recipe, RevolveOptions,
-    SweepOptions,
+    SweepFrameStyle, SweepOptions,
 };
 pub use network::network_families;
 pub use patch_record::{PatchMethod, PatchOptions, make_patch, patch_body};

@@ -59,6 +59,7 @@ mod sweep;
 mod sweep_rail;
 pub use extrude::TaperCorners;
 pub use extrude::nested_groups;
+pub use sweep_rail::FrameStyle;
 mod chamfer_corners;
 mod interp;
 mod offset;
