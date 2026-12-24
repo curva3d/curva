@@ -28,9 +28,9 @@ pub struct StepDef {
     pub corner: bool,
     /// For objects: which sort it takes.
     pub only: Only,
-    /// For objects: how many it needs; with fewer it asks again.
+    /// For objects and parts of meshes: how many it needs; with fewer it asks again.
     pub least: usize,
-    /// For objects: how many it takes at most; with more it asks again.
+    /// For objects and parts of meshes: how many it takes at most; with more it asks again.
     pub most: usize,
     /// For objects: whether objects chosen at an earlier step are left out.
     pub apart: bool,
@@ -274,7 +274,9 @@ impl StepDef {
         self
     }
 
-    /// Takes exactly one object, as Sweep1's rail.
+    /// Takes exactly one object, as Sweep1's rail, or one part of a mesh, as Rhino's
+    /// SwapMeshEdge takes one edge (#936): one part picked beforehand answers it at once, and two
+    /// or more are let go of, as in Rhino.
     #[must_use]
     pub fn one(mut self) -> Self {
         self.least = 1;

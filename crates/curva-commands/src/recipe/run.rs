@@ -10,6 +10,7 @@ use crate::Working;
 use curva_document::progress::Job;
 
 mod command;
+mod one_part;
 mod pieces;
 mod preview;
 
@@ -208,6 +209,9 @@ impl<R: Recipe> RecipeCommand<R> {
         if step.kind == Kind::Objects
             && let Some(answered) = self.take_selection(doc, &step)
         {
+            return answered;
+        }
+        if let Some(answered) = self.take_one_part(doc, &step) {
             return answered;
         }
         if let Some((option, words)) = step.choice {
@@ -649,7 +653,7 @@ impl<R: Recipe> RecipeCommand<R> {
             Some(Answer::Edges(picked) | Answer::Faces(picked)) if picked.is_empty() => {
                 return ControlFlow::Break(self.ask(doc));
             }
-            Some(Answer::MeshParts(picked)) if picked.is_empty() => {
+            Some(Answer::MeshParts(picked)) if !one_part::answers(step.as_ref(), picked.len()) => {
                 return ControlFlow::Break(self.ask(doc));
             }
             Some(Answer::MeshParts(picked)) => Value::MeshParts(picked),
