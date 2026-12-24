@@ -96,14 +96,19 @@ tools for scheduled sessions; #1312 spec; the CLA workflow setting (#1083/#905).
 `C:` had fallen to 26 GB free and was cleared to 161 GB. #1371 and #1372 labelled; #1347 closed
 as superseded.
 
-**Where things stand (orchestrator, 24 December 2026):** **0.2.0** was published on 21 December
-2026. On 23 December 64 pull requests merged (the owner's interactive session took the merge
-queue through the new interface's first steps, Live plans behind a setting, wall types, columns
-and beams, STEP import, IFC faces and much more); since then the queue is empty and 28 green pull
-requests wait for an interactive session to queue them. Two specs wait on the owner's answers
-(walls, layers and corners #1380; roofs #1415) and the testing stream's updated self-checks
-(#1570) wait on his yes, all put to him in `docs/choices/` (#1564). `status/orchestrator.md` has
-the full list, the directions in force (43 and 44 new) and each stream's next issues.
+**Where things stand (orchestrator, 25 December 2026):** **0.2.0** was published on 21 December
+2026. On 23 December 64 pull requests merged; since then nothing has merged (main is still
+`2de01bc6`, the queue is empty) and 28 green pull requests wait for an interactive session to
+queue them. Overnight the streams updated their pages and brought green pull requests up to
+date, and display filed one new question (#1453, on-screen Paper wall joints). The owner's
+answers now cover: the walls spec (#1380) and roofs spec (#1415) in `docs/choices/` (#1564);
+#1570 (three updated self-checks); #936's mesh half (four existing tests); and #1453 — all in
+`status/orchestrator.md`, with the directions in force (45 to 47 new) and each stream's next
+issues.
+
+**Where things stood (orchestrator, 24 December 2026):** 64 pull requests merged on 23
+December; 28 green pull requests waited for the queue; the walls spec (#1380) and roofs spec
+(#1415) waited on the owner's answers, as did #1570.
 
 **Where things stood (orchestrator, 6 December 2026):** every open issue has a stream label and a
 milestone. **0.1.5** (the owner's first-impression items, 26 open) comes first. **M4** (2) is
