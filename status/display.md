@@ -7,6 +7,20 @@
 by completing one open `tidy-up` issue in code it owns, before its next feature; with none open, it
 goes straight to features. The open issues are listed in `docs/reviews/code-health-2026-11-19.md`.
 *(Added to every status page at the owner's request.)*
+## 25 December 2026
+
+**Done**
+- **#1412 and #1413 closed as superseded by `main`.** Merging `main` into each showed the work is already there via **#1538 (26138467, 23 December)**: the supersampled PNG writer and 300 dpi sheets (#1412) and the shared-edge join, `paper_weights` (0.35 / 0.18 / 0.13 mm) and the joint checks `joint-l`, `joint-t`, `joint-butt` (#1413). The only piece not on main was the 9-line "Paper's default widths" table in `docs/specs/views-and-styles.md`.
+- **#1573 (ready, green, CLA `recheck` passed, all 5 checks green, CLEAN): adds that table to the views spec.** Docs only; worktree `C:\\curva-wt\\display-1399`, branch `1399-hatch-corner`. Waits for the queue (cron cannot enqueue).
+- **#1399 closed as done**, with the corner pictures posted on the issue (300 dpi, from `curva-app --ui-checks <folder> --check joint-l` on main `2de01bc6`, release build of this branch in `C:\\curva-target\\display`, 21 min; J1 passed, 1 passed, 0 failed; files in `C:\\curva-scratch\\display\\s1399\\jointl-run1`). Pictures at 1:50, 1:100 and 1:20 are on branch `pictures/1399-joint` (`checks/1399/`, scratch branch, never merged) so they show in the issue. Looked at the corner up close: no diagonal seam line; the crossed hatch keeps the same phase and spacing from one wall into the other; outer edges read the same on both walls (the old gap vs solid black was 150 dpi rounding); lines smooth, cut outlines heavier than hatch. All four items were already on main: `open_runs` with its tests, hatch origin at the model origin (`two_walls_of_one_material_meet_their_lines_at_their_joint`), supersampled `page_png`/300 dpi, `paper_weights`.
+
+**Claimed / waiting to merge**
+- Nothing in progress. #1492, #1513, #1566 (status) and #1573 are green and wait for the merge queue.
+
+**Next**
+- **#1453 (on-screen Paper wall joints): needs a decision before code.** Since #1538, an on-screen top-view plan is drawn from the vector page (joints removed, same as the PDF) only when the `plan_pages` setting is on, and it is off by default (`curva-app/src/theme.rs`). With it off, the on-screen Paper view draws the walls through the 3D outline path and the corner seam stays. Choice for the orchestrator/owner: (A) make `plan_pages` the default for Paper top views once the screen matches the PDF, or (B) have the 3D path skip a wall's shared edge, which means applying the plan join outside plans. Recommendation: A, as the live-plans spec §2 already says.
+- Then #1473 floating Display panel at 150 %, #1471 viewport picks carry the hit point, #1186 remaining gaps, #226 remaining (shadow softness), #987 (needs an `opo` build), #227 (needs Rhino 8), #899, #911. #1002 stays `in-progress` until #1349 and #1350 settle.
+
 ## 24 December 2026
 
 **Done**
