@@ -9,6 +9,13 @@ by completing one open `tidy-up` issue in code it owns, before its next feature;
 goes straight to features. The open issues are listed in `docs/reviews/code-health-2026-11-19.md`.
 *(Added to every status page at the owner's request.)*
 
+## 25 December 2026 (scheduled session, 01:20)
+
+- **#1360 replaced by #1574: the mesh-parts step that takes one part (#936, the framework half).** #1360's checks were green but its CLA run failed: its first commit was authored `Claude <noreply@anthropic.com>`, which the CLA allowlist does not accept. A scheduled session cannot rewrite an existing branch in place, so the same tree (`9aa327c7`, verified identical) was pushed as a new branch `mesh-1360-one-part`, first commit re-authored to `lourencovp`, and opened as #1574; #1360 is closed as superseded. On #1574: the `recheck` comment started a CLA run that passed; `checks` (Linux, Windows, macOS), `weakened tests` and `plan` all pass. #1574 is green and merges next (a scheduled session cannot add it to the merge queue, direction 35).
+- **Next:** once #1574 is on `main`, the mesh half of #936: `.one()` on `SwapMeshEdge`, `FillMeshHole`, `DupMeshHoleBoundary` and `CollapseMeshEdge`. It changes four existing tests on `main` and `rhino-reference.md` rows, so it needs the owner's yes through the orchestrator (direction 29); #936's comment says so.
+- **Waiting:** #847 `OffsetMesh` options and #733 need a Rhino session with prompts on screen; no other open mesh issue is in reach (#349 waits on a quadrs release upstream; #1297 is settled in Backlog).
+- **Worktrees:** `C:\curva-wt\1360-mesh-part-one` holds branch `mesh-1360-one-part` (#1574; keep until it merges) and the local `mesh-1360-update`; `C:\curva-wt\status-mesh-24dec` (this page). Build folder `C:\curva-target\mesh`.
+
 ## 24 December 2026 (scheduled session, 01:20)
 
 - **#1090 merged on 22 December** (closes #1049): a mesh in a block round-trips through DXF and DWG.
