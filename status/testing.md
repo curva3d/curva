@@ -19,6 +19,23 @@ pin Rhino-measured results. Newest first.*
 - **Same\*** means Curva's result equals the exact geometric answer for that case (which Rhino gives
   too), but the case has not been run in Rhino itself yet.
 
+## Testing stream — 25 December 2026
+
+**Mesh volume of the 1.25e-3 body** (the tapered 597 × 20 × 753 mm panel from the large copy; work item 2 left on 14 December), on main `2de01bc6` with solidcore pinned at `57878b9` (since #1129, 20 December).
+
+- **Body volume:** both readings now give the same volume, **8,973,968.06 mm³** (6 faces, 12 edges, 8 vertices; area 951,390.75 quick, 951,360.78 healed). Rhino 8's exact volume was **8,978,667.5** (measured 15 December), so both are **0.052 % below** it. On 14 December (solidcore `9342f32`) they were 8,989,003.5 quick (0.115 % above) and 8,977,728.2 healed (0.0105 % below): the solidcore bump (#1129) moved both readings and they now agree to the last digit. The body's six faces sit on 1 sum surface, 4 NURBS surfaces and 1 plane — a 597 × 20 × 753 mm panel whose bottom corners are shifted 0.5 mm in x.
+- **Meshes at four densities — 0.2 (Coarse), 0.5 (default), 0.8 (Smooth) and 1.0 (finest)** — give the same triangles at every density, because the faces are flat or nearly so:
+  - **quick reading:** 29 vertices, 22 triangles, closed; volume **8,976,474.79** (0.024 % below Rhino's exact; 0.028 % above its own body).
+  - **healed reading:** 24 vertices, 12 triangles, closed; volume **8,978,981.53** (0.0035 % above Rhino's exact; 0.056 % above its own body).
+  - Both meshes have area 951,741.49.
+- **Which it tends to:** the healed body's 12-triangle mesh, within 314 mm³ of Rhino's exact volume; the quick body's 22-triangle mesh is 2,193 mm³ short. The B-rep volume routine is now the least exact of the four numbers: 4,699 mm³ low on both readings.
+- **No issue filed:** the 15 December note left a 0.115 % volume difference unfiled, and the healed reading is now 0.052 % off (five times the 0.0105 % of 14 December). For the features stream (kernel pin owner): #1129's solidcore bump changed this body's volume by 0.125 % and made the quick and healed readings agree.
+- **How:** a temporary test (`crates/curva-3dm/src/import/probe_vol125.rs`, never committed) in worktree `C:\curva-wt\testing-vol125` from `origin/main` reads the 356 MB copy (`C:\curva-scratch\testing\vol1190\copy.3dm`, 0.8 s), finds the body by its box and meshes both readings with `Mesh::from_body_with`. Log: `C:\curva-scratch\testing\vol125-run2.log`; probe copy `C:\curva-scratch\testing\vol125-probe.rs`. The release build in `C:\curva-target\testing` recompiled every solidcore crate because this session set `CARGO_INCREMENTAL=0` (about 27 min, `-j 2`); the worktree was removed afterwards.
+
+**Self-checks:** not rerun; `main` is unchanged since the 24 December run (`2de01bc6`: 35 checks, 115 passed, 0 failed).
+
+**Next here, in order:** self-checks on each new main → plan-hatch items 4 and 6 once display draws plans on screen → the Rhino 8 re-measurements (#1046, #1297, #733) when a session has Rhino.
+
 ## Testing stream — 24 December 2026
 
 **Self-checks on main `2de01bc6` (24 December, release build).** Main moved 71 commits since 23 December's check (`344d08ff`). The checks grew from 18 to **35** (new: `layout-names`, `typeahead`, `typeahead-paused`, `top-row`, `specialization`, `command-bar`, `descriptions`, `start-box`, `closing-changed`, `plan-view`, `paper-plan-print`, `joint-l`, `joint-t`, `joint-butt`), and `plan-hatch` is now 8 checks. On first run 33 passed and 3 were stale after changes on 23 December: `slabs` (Slab now asks for each next outline and ends on a second Enter, #1482), `levels` (the new look moved the panel's rows and Add level button, #1459/#1531) and `windows` (new windows use library 0.11.1, #1551). Fixed in **PR #1570** and rerun alone: slabs 2/2, levels 4/4, windows 2/2. **All 35 checks pass: 115 passed, 0 failed** (`dimensions` with `details.3dm`: 3 passed, 0 failed; fresh start 3 passed, 1 failed — no sheet, as before). `start-box` is a picture only. Reports: `C:\curva-scratch\testing\checks-2de01bc6\` and `checks-2de01bc6-fixed\`; summary in `summary.txt` there.
