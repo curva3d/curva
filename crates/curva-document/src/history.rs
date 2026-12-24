@@ -8,6 +8,7 @@ use curva_kernel::{Body, Curve, Point, Similarity, sub, unit};
 use serde::{Deserialize, Serialize};
 
 pub use crate::extrude::ExtrudeOptions;
+pub use crate::sweep_options::{SweepFrameStyle, SweepOptions};
 
 /// How an object was made from another.
 /// The maker of a mirror image of a curve, and the options it takes (`MirrorOptions`).
@@ -85,18 +86,6 @@ pub struct RevolveOptions {
     pub start_angle: f64,
     /// How far it turns, in degrees, up to a whole turn.
     pub degrees: f64,
-}
-
-/// The options of a sweep: whether the shape blends straight from one cross section to the next
-/// (`GlobalShapeBlending`), instead of along an S.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-pub struct SweepOptions {
-    /// The surface closes from the last cross section back to the first (`Closed`).
-    #[serde(default)]
-    pub closed: bool,
-    /// Blend straight from one cross section to the next.
-    #[serde(default)]
-    pub global_shape_blending: bool,
 }
 
 /// The options of a mesh: how fine, from 0 (coarse) to 1 (fine), as Rhino's slider
@@ -359,8 +348,17 @@ impl Recipe {
                 let o: SweepOptions = self.options_as()?;
                 let curves = curves_in(inputs)?;
                 let (rail, sections) = curves.split_first()?;
-                let body =
-                    Body::swept_along_options(sections, rail, o.closed, o.global_shape_blending);
+                let frame_style = match o.frame_style {
+                    SweepFrameStyle::Freeform => curva_kernel::FrameStyle::Freeform,
+                    SweepFrameStyle::Roadlike => curva_kernel::FrameStyle::Roadlike(None),
+                };
+                let body = Body::swept_along_styled(
+                    sections,
+                    rail,
+                    o.closed,
+                    o.global_shape_blending,
+                    frame_style,
+                );
                 Some(Shape::Body(body.ok()?))
             }
             REVOLVE => {
@@ -1229,6 +1227,7 @@ mod sweep_tests {
         let options = SweepOptions {
             closed: false,
             global_shape_blending: false,
+            frame_style: SweepFrameStyle::Freeform,
         };
         let recipe = Recipe::sweep1(&[rail, section], &options);
         let shapes: Vec<Shape> = doc

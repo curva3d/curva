@@ -2,7 +2,10 @@
 //! (one curve selected beforehand is taken as it), then the cross sections. `Closed` continues
 //! the surface past the last section round to the first, for a closed rail, and
 //! `GlobalShapeBlending` blends the shape straight from one cross section to the next, instead of
-//! along an S. Rhino's frame styles, miters and the other sweep options are still to come
+//! along an S. `FrameStyle` turns the cross sections as they travel: `Freeform` (the default)
+//! keeps their angle to the rail, and `Roadlike` keeps their angle to a fixed axis — the plane's
+//! normal for a flat rail, else world Z (Rhino's help page; not measured in Rhino 8, as picks
+//! cannot be scripted there). Rhino's miters and the other sweep options are still to come
 //! (`docs/commands/rhino-reference.md`).
 
 use crate::Message;
@@ -11,6 +14,9 @@ use crate::recipe::{Context, Derived, Made, OptionDef, Recipe, StepDef, Value};
 use curva_document::Shape;
 use curva_kernel::{Body, Curve};
 
+const FRAME_STYLE: &str = "FrameStyle";
+const FREEFORM: &str = "Freeform";
+const ROADLIKE: &str = "Roadlike";
 const CLOSED: &str = "Closed";
 const GLOBAL_SHAPE_BLENDING: &str = "GlobalShapeBlending";
 
@@ -21,9 +27,14 @@ pub struct Sweep1;
 impl Recipe for Sweep1 {
     const NAME: &'static str = "sweep1";
     const OPTIONS: &'static [OptionDef] = &[
+        OptionDef::name(FRAME_STYLE, FREEFORM),
         OptionDef::toggle(CLOSED, false),
         OptionDef::toggle(GLOBAL_SHAPE_BLENDING, false),
     ];
+
+    fn choices(&self, _cx: &Context<'_>, option: &str) -> Option<Vec<String>> {
+        (option == FRAME_STYLE).then(|| vec![FREEFORM.to_owned(), ROADLIKE.to_owned()])
+    }
 
     fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
         let mut steps = vec![
@@ -37,7 +48,7 @@ impl Recipe for Sweep1 {
                 StepDef::objects("prompt.sweep1.sections")
                     .curves()
                     .apart()
-                    .offering(&[CLOSED, GLOBAL_SHAPE_BLENDING]),
+                    .offering(&[FRAME_STYLE, CLOSED, GLOBAL_SHAPE_BLENDING]),
             );
         }
         steps
@@ -58,17 +69,29 @@ impl Recipe for Sweep1 {
         if cx.toggle(CLOSED) && section_curves.len() < 2 {
             return Err(Message::new("error.sweep1.closed_two"));
         }
+        let frame_style = if cx.name(FRAME_STYLE).eq_ignore_ascii_case(ROADLIKE) {
+            curva_document::SweepFrameStyle::Roadlike
+        } else {
+            curva_document::SweepFrameStyle::Freeform
+        };
         let options = curva_document::SweepOptions {
             closed: cx.toggle(CLOSED),
             global_shape_blending: cx.toggle(GLOBAL_SHAPE_BLENDING),
+            frame_style,
+        };
+        let frames = match frame_style {
+            curva_document::SweepFrameStyle::Freeform => curva_kernel::FrameStyle::Freeform,
+            curva_document::SweepFrameStyle::Roadlike => curva_kernel::FrameStyle::Roadlike(None),
         };
         // One surface along the whole rail through every section, as Rhino's Sweep1 (#665,
-        // #666); Closed and GlobalShapeBlending change how it is built, and may be combined.
-        let body = Body::swept_along_options(
+        // #666); Closed, GlobalShapeBlending and FrameStyle change how it is built, and may be
+        // combined.
+        let body = Body::swept_along_styled(
             &section_curves,
             &rail,
             options.closed,
             options.global_shape_blending,
+            frames,
         )
         .map_err(|e| Message::with("error.geometry", vec![e.to_string()]))?;
         // The record names the rail first, then the sections, as the curves were used.
@@ -221,10 +244,72 @@ mod tests {
     }
 
     /// By default the blend is an S, slow by each section: a quarter of the way along the radius
-    /// is 1 + 2 Ã— (3 Ã— 0.25Â² âˆ’ 2 Ã— 0.25Â³) = 1.3125.
+    /// is 1 + 2 × (3 × 0.25² − 2 × 0.25³) = 1.3125.
     #[test]
     fn the_default_blend_stays_slow_by_each_section() {
         let widest = radius_between(&tapered(false), 2.45, 2.55);
         assert!((widest - 1.3125).abs() < 0.01, "{widest}");
+    }
+
+    /// Runs `sweep1` with `FrameStyle` set to `style` when given, along a rail that climbs while
+    /// it turns, and returns the swept body.
+    fn climbing_style(style: Option<&str>) -> curva_kernel::Body {
+        let mut doc = Document::default();
+        let rail = doc.add(
+            Curve::interpolated(
+                vec![
+                    [0.0, 0.0, 0.0],
+                    [2.0, 0.0, 0.5],
+                    [3.0, 1.5, 1.5],
+                    [1.5, 3.0, 3.0],
+                    [0.0, 3.0, 4.5],
+                ],
+                false,
+            )
+            .unwrap(),
+        );
+        let section = doc.add(
+            Curve::polyline(
+                vec![
+                    [0.0, 0.0, 0.0],
+                    [0.0, 0.0, 1.0],
+                    [0.0, 1.0, 1.0],
+                    [0.0, 1.0, 0.0],
+                ],
+                true,
+            )
+            .unwrap(),
+        );
+        let mut processor = Processor::default();
+        processor.submit(&mut doc, "sweep1");
+        doc.select(&[rail]);
+        processor.submit(&mut doc, "");
+        if let Some(style) = style {
+            processor.submit(&mut doc, super::FRAME_STYLE);
+            processor.submit(&mut doc, style);
+        }
+        doc.select(&[section]);
+        processor.submit(&mut doc, "");
+        assert!(!processor.is_running());
+        doc.state().objects[2].shape.body().unwrap().clone()
+    }
+
+    /// As Rhino's `FrameStyle=Roadlike`: the frames follow world Z on a rail that is not flat, so
+    /// the upright square is swept differently from the default `Freeform`.
+    #[test]
+    fn frame_style_roadlike_turns_the_section_by_its_fixed_axis() {
+        let roadlike = climbing_style(Some("Roadlike"));
+        let freeform = climbing_style(None);
+        assert!(roadlike.area().unwrap() > 0.0);
+        let (a, b) = (
+            roadlike.mesh().unwrap().positions,
+            freeform.mesh().unwrap().positions,
+        );
+        let moved = a
+            .iter()
+            .zip(&b)
+            .filter(|(p, q)| curva_kernel::gap(**p, **q) > 1e-3)
+            .count();
+        assert!(moved > 0, "Roadlike and Freeform made the same surface");
     }
 }
