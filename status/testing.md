@@ -19,6 +19,23 @@ pin Rhino-measured results. Newest first.*
 - **Same\*** means Curva's result equals the exact geometric answer for that case (which Rhino gives
   too), but the case has not been run in Rhino itself yet.
 
+## Testing stream — 26 December 2026
+
+**Plan-hatch items 4 and 6 (#1186) are now checkable (display's live plans, #1538, behind the `plan_pages` setting), and the checks find a difference on main `2de01bc6`.** Draft PR **#1581** (branch `testing-1186-planview`) adds **Ph9** and **Ph10** to `crates/curva-app/src/ui_checks/checks/plan_hatch.rs`; no other file, no existing test changed.
+
+- **Ph9 (item 4):** a live model view with no sheet in front draws its plan from its page; the block hatch's 2.8 mm on paper must be **140 mm in the model** at 1:50 (135° and 45° families), and the insulation's two families (±51.34°) must be drawn.
+- **Ph10 (item 6):** the live plan's lines for a wall are the 1:50 printed plan's lines: the same count in each family, and the same spacing once the sheet's paper millimetres are read at ×50 as model millimetres.
+- **On main `2de01bc6` (release build, `C:\curva-scratch\testing\plan-hatch-1186c\report.txt`): Ph1–Ph8 pass; Ph9 and Ph10 fail.**
+  - Block hatch: **1299 lines 2.8 mm apart in the model** at 135° and 1298 at 45° (want 140 mm apart, 26 and 25 lines); the 1:50 print has 26 and 25 lines at 2.8 mm on paper. All 45° lines: 53 printed, 2650 live — exactly 50× the print's count.
+  - Insulation: 19,995 dash pieces at +51.34° and **0** at −51.34°: with the 50× density the first family reaches `MOST_PIECES` (20,000) and the second is dropped.
+  - Cause (in display's code), filed as **#1580**: `region_marks` (`curva-viewport/src/print/plan.rs`) scales OPO hatches with `sheet_scale`, which for a paper hatch is 1.0 at any denominator — right on a sheet page (paper mm) but 50× too small on the live model page (model mm, `plan_pages.rs`); `page_hatch::model_view_scale` is unused outside tests. Brickwork (model-scale hatch) would also draw at 1/50 of real size.
+  - Reported on #1186 and #1580; **PR #1581 stays draft until #1580 is fixed.**
+- **Regressions on the branch:** `--check plan-view` 2/2, `plan-print` 5/5, `paper-plan-print` 5/5; `cargo fmt --check` and `cargo clippy -p curva-app --all-targets -- -D warnings` clean.
+- **Self-checks:** not rerun; main is unchanged since 24 December (`2de01bc6`: 35 checks, 115 passed, 0 failed).
+- **Rhino 8:** none run (no Rhino tools in the cron profile); nothing queued for Rhino.
+
+**Next here, in order:** when #1580 is fixed, merge `main` into `testing-1186-planview`, rerun `--check plan-hatch` (want 10 passed) → self-checks on each new main → Rhino 8 re-measurements when a session has Rhino.
+
 ## Testing stream — 25 December 2026
 
 **Mesh volume of the 1.25e-3 body** (the tapered 597 × 20 × 753 mm panel from the large copy; work item 2 left on 14 December), on main `2de01bc6` with solidcore pinned at `57878b9` (since #1129, 20 December).
