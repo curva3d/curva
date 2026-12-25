@@ -70,6 +70,18 @@ pub(super) fn plan_hatch_check() -> Vec<Step> {
             "Ph8 the Print panel's notice is due only for shaded or ghosted details",
             print_notice_rule,
         ),
+        // A live model view with no sheet in front (item 4), and its lines against the 1:50
+        // printed plan's (item 6): the pane draws its plan from its page behind the setting.
+        Step::Do("show the pane's plan from its page", show_live_plan),
+        Step::Settle,
+        Step::Check(
+            "Ph9 a live model view reads paper hatches as on a sheet at 1:50 (2.8 mm paper = 140 mm)",
+            live_plan_hatch_at_1_50,
+        ),
+        Step::Check(
+            "Ph10 the live plan's lines are the 1:50 printed plan's lines",
+            live_plan_matches_print,
+        ),
     ]
 }
 
@@ -381,6 +393,130 @@ fn print_notice_rule(c: &mut Curva, _ui: &egui::Ui, run: &mut UiChecks) -> Resul
             text.unwrap_or_default()
         ),
     )
+}
+
+/// Turns the live plan page on and looks at it from the top, with no sheet in front: the pane
+/// draws its plan from its page (the `plan_pages` setting is on only for this check).
+fn show_live_plan(c: &mut Curva, _ui: &egui::Ui, _run: &mut UiChecks) -> Result<String, String> {
+    c.settings.plan_pages = true;
+    let pane = c.active;
+    let plane = c.panes[pane].plane;
+    c.panes[pane].view = curva_viewport::StandardView::Top;
+    c.panes[pane].camera.plan(&plane);
+    let lines = c.plan_page_drawing(pane).map_or(0, |(l, _)| l.len());
+    verdict(
+        lines > 0,
+        format!("pane {pane} draws {lines} line vertices from its plan page"),
+    )
+}
+
+/// The straight lines the live plan page draws for one object, in model units: the page's
+/// vertices come two to a segment, each pair carrying the object the mark came from.
+fn screen_segments(lines: &[curva_viewport::Vertex], source: u64) -> Vec<Segment> {
+    let id = u32::try_from(source).unwrap_or(u32::MAX);
+    let mut segs = Vec::new();
+    for pair in lines.as_chunks::<2>().0 {
+        if pair[0].object != id || pair[1].object != id {
+            continue;
+        }
+        let a = [
+            f64::from(pair[0].position[0]),
+            f64::from(pair[0].position[1]),
+        ];
+        let b = [
+            f64::from(pair[1].position[0]),
+            f64::from(pair[1].position[1]),
+        ];
+        if (a[0] - b[0]).hypot(a[1] - b[1]) < 1e-6 {
+            continue;
+        }
+        segs.push(Segment { a, b, source });
+    }
+    segs
+}
+
+/// Ph9 (item 4): in a live model view, with no sheet, the paper hatches are read as on a sheet
+/// at 1:50, so the block hatch's 2.8 mm on paper is 140 mm in the model. The insulation's two
+/// families are drawn too.
+fn live_plan_hatch_at_1_50(
+    c: &mut Curva,
+    _ui: &egui::Ui,
+    run: &mut UiChecks,
+) -> Result<String, String> {
+    let wall = *run.ids.first().ok_or("no wall was made")?;
+    let pane = c.active;
+    let Some((lines, _)) = c.plan_page_drawing(pane) else {
+        return Err("the pane draws no plan page".to_owned());
+    };
+    let segs = screen_segments(&lines, wall);
+    let across = near_angle(&segs, 135.0, 0.5);
+    let band = y_range(&across);
+    let along = near_angle(&segs, 45.0, 0.5)
+        .into_iter()
+        .filter(|s| in_range(midpoint(s)[1], band))
+        .collect::<Vec<_>>();
+    let a = spacing(&across, 135.0);
+    let b = spacing(&along, 45.0);
+    let plus = near_angle(&segs, 51.34, 0.5).len();
+    let minus = near_angle(&segs, 128.66, 0.5).len();
+    let ok = all_near(&a, 140.0, 1.0) && all_near(&b, 140.0, 1.0) && plus > 0 && minus > 0;
+    verdict(
+        ok,
+        format!(
+            "135° {} lines {} mm apart in the model, 45° {} lines {} mm apart; insulation {plus} lines at +51.34° and {minus} at -51.34°",
+            a.len() + 1,
+            gaps_text(&a),
+            b.len() + 1,
+            gaps_text(&b),
+        ),
+    )
+}
+
+/// Ph10 (item 6): the live plan's lines for the first wall are the 1:50 printed plan's lines:
+/// the same count in each block-hatch family, and the same spacing across the wall once the
+/// sheet's paper millimetres are read at 1:50 (x50) as model millimetres.
+fn live_plan_matches_print(
+    c: &mut Curva,
+    _ui: &egui::Ui,
+    run: &mut UiChecks,
+) -> Result<String, String> {
+    let wall = *run.ids.first().ok_or("no wall was made")?;
+    let printed = parts(&wall_drawing(c, run, 0)?, wall);
+    let pane = c.active;
+    let Some((lines, _)) = c.plan_page_drawing(pane) else {
+        return Err("the pane draws no plan page".to_owned());
+    };
+    let screen = screen_segments(&lines, wall);
+    let mut said = Vec::new();
+    let mut ok = true;
+    for deg in [135.0_f64, 45.0] {
+        let t = deg.to_radians();
+        let across = [-t.sin(), t.cos()];
+        let offsets = |segs: &[Segment], scale: f64| {
+            let mut values: Vec<f64> = segs
+                .iter()
+                .filter(|s| near(angle(s), deg, 0.5))
+                .map(|s| (s.a[0] * scale) * across[0] + (s.a[1] * scale) * across[1])
+                .collect();
+            values.sort_by(f64::total_cmp);
+            values.dedup_by(|a, b| (*a - *b).abs() < 1e-2);
+            gaps(&values)
+        };
+        // Paper at 1:50 is 50 times the model, so scale the sheet's paper millimetres by 50
+        // (and the screen's model units by 1). The two sets of gaps must agree.
+        let paper = offsets(&printed.segs, 50.0);
+        let live = offsets(&screen, 1.0);
+        let same =
+            paper.len() == live.len() && paper.iter().zip(&live).all(|(a, b)| (a - b).abs() < 0.5);
+        ok &= same;
+        said.push(format!(
+            "{deg:.0}°: printed {} lines, live {} lines, spacing {}",
+            paper.len() + 1,
+            live.len() + 1,
+            if same { "match" } else { "differ" }
+        ));
+    }
+    verdict(ok, said.join("; "))
 }
 
 // ---- Reading a sheet's marks ----
