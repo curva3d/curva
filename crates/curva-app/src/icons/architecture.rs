@@ -33,10 +33,11 @@ fn wall(pen: &Pen<'_>) {
         ],
         true,
     );
-    pen.line_in((2.0, 2.0), (7.0, 7.0), pen.accent());
+    pen.line_in((2.0, 2.0), (7.0, 7.0), pen.stroke());
 }
 
-/// A door in plan: the wall on each side of the opening, the leaf open square to it and its swing.
+/// A door in plan: the wall on each side of the opening, the leaf open square to it
+/// and its swing.
 fn door(pen: &Pen<'_>) {
     pen.path(&[(2.0, 15.0), (5.0, 15.0), (5.0, 19.0), (2.0, 19.0)], true);
     pen.path(
@@ -44,7 +45,7 @@ fn door(pen: &Pen<'_>) {
         true,
     );
     pen.line((5.0, 15.0), (5.0, 3.0));
-    pen.arc_in((-7.0, 3.0, 24.0, 24.0), 0.0, 90.0, pen.accent());
+    pen.arc_in((-7.0, 3.0, 24.0, 24.0), 0.0, 90.0, pen.stroke());
 }
 
 /// A window in plan: the wall on each side, the frame across and the glass line.
@@ -56,7 +57,7 @@ fn window(pen: &Pen<'_>) {
     );
     pen.line((5.0, 9.0), (17.0, 9.0));
     pen.line((5.0, 13.0), (17.0, 13.0));
-    pen.line_in((5.0, 11.0), (17.0, 11.0), pen.accent());
+    pen.line_in((5.0, 11.0), (17.0, 11.0), pen.stroke());
 }
 
 /// A room from above: thick walls all round, its two corners marked.
@@ -71,27 +72,27 @@ fn wall_rectangle(pen: &Pen<'_>) {
 fn wall_from_curves(pen: &Pen<'_>) {
     pen.dashed(&[(2.0, 6.0), (11.0, 6.0), (11.0, 16.0), (20.0, 16.0)], 1.0);
     pen.path_in(
-        &[(2.0, 4.0), (13.0, 4.0), (13.0, 16.0), (20.0, 16.0)],
+        &[(2.0, 4.0), (13.0, 4.0), (13.0, 14.0), (20.0, 14.0)],
         false,
-        pen.accent(),
+        pen.stroke(),
     );
     pen.path_in(
         &[(2.0, 8.0), (9.0, 8.0), (9.0, 18.0), (20.0, 18.0)],
         false,
-        pen.accent(),
+        pen.stroke(),
     );
 }
 
 /// A wall laid along a bent path: the dashed path it takes, its own thick wall on it.
 fn wall_set_path(pen: &Pen<'_>) {
     pen.dashed(&[(6.0, 20.0), (6.0, 6.0), (20.0, 6.0)], 1.0);
-    pen.path_in(&[(2.0, 20.0), (2.0, 2.0), (20.0, 2.0)], false, pen.accent());
+    pen.path_in(&[(2.0, 20.0), (2.0, 2.0), (20.0, 2.0)], false, pen.stroke());
 }
 
 /// Three floors seen from the side, the current one marked.
 fn levels(pen: &Pen<'_>) {
     pen.line((2.0, 5.0), (20.0, 5.0));
-    pen.line_in((2.0, 11.0), (20.0, 11.0), pen.accent());
+    pen.line_in((2.0, 11.0), (20.0, 11.0), pen.stroke());
     pen.line((2.0, 17.0), (20.0, 17.0));
     pen.dot(2.0, 11.0);
 }
@@ -109,7 +110,7 @@ fn slab(pen: &Pen<'_>) {
         ],
         false,
     );
-    pen.line_in((12.0, 15.0), (12.0, 18.0), pen.accent());
+    pen.line_in((12.0, 15.0), (12.0, 18.0), pen.stroke());
 }
 
 /// A column seen from the front: its shaft between a base and a capital.
@@ -120,7 +121,7 @@ fn column(pen: &Pen<'_>) {
         &[(5.0, 18.0), (17.0, 18.0), (17.0, 20.0), (5.0, 20.0)],
         true,
     );
-    pen.line_in((11.0, 4.0), (11.0, 18.0), pen.accent());
+    pen.line_in((11.0, 4.0), (11.0, 18.0), pen.stroke());
 }
 
 /// A beam's I-section seen end on: top and bottom flanges joined by the web.

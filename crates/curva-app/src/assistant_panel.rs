@@ -142,7 +142,7 @@ impl Curva {
             self.assistant.assistant_choice = Some(choice);
         });
         ui.add(
-            egui::TextEdit::singleline(&mut self.assistant.assistant_key)
+            ui_kit::field(&mut self.assistant.assistant_key)
                 .password(true)
                 .hint_text(say("ui.assistant.key_hint")),
         );
@@ -186,7 +186,7 @@ impl Curva {
         let mut send = false;
         ui.horizontal(|ui| {
             let field = ui.add(
-                egui::TextEdit::singleline(&mut self.assistant.assistant_input)
+                ui_kit::field(&mut self.assistant.assistant_input)
                     .hint_text(self.text.render(&Message::new("ui.assistant.ask")))
                     .desired_width(ui.available_width() - 60.0),
             );
@@ -215,19 +215,13 @@ impl Curva {
                 connection.model
             )));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui
-                    .small_button("⟲")
-                    .on_hover_text(self.text.render(&Message::new("ui.assistant.change")))
-                    .clicked()
-                {
+                let button = ui.small_button("⟲");
+                if ui_kit::described(button, || self.about("ui.assistant.change")).clicked() {
                     self.settings.assistant.connected = false;
                     self.save_settings();
                 }
-                if ui
-                    .small_button("+")
-                    .on_hover_text(self.text.render(&Message::new("ui.assistant.new")))
-                    .clicked()
-                {
+                let button = ui.small_button("+");
+                if ui_kit::described(button, || self.about("ui.assistant.new")).clicked() {
                     self.assistant.assistant_lines.clear();
                     self.assistant.assistant_history.clear();
                 }

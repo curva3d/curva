@@ -36,10 +36,12 @@ impl Recipe for PlanarSrf {
             let members: Vec<Curve> = group.iter().map(|&i| curves[i].clone()).collect();
             let body = Body::planar(&members)
                 .map_err(|e| Message::with("error.geometry", vec![e.to_string()]))?;
+            // The record names the curves of the group, outline first, as they were used.
+            let inputs: Vec<u64> = group.iter().map(|&i| closed[i].0).collect();
             made.derived.push(Derived {
                 shape: Shape::Body(body),
                 from: closed[group[0]].0,
-                history: None,
+                history: Some(curva_document::Recipe::planar(&inputs)),
             });
         }
         made.message = Some(Message::with(

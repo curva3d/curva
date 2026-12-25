@@ -16,9 +16,6 @@ const BOX: [[Option<StandardView>; 3]; 3] = [
     [None, Some(StandardView::Front), Some(StandardView::Bottom)],
 ];
 
-/// The size of a view in the unfolded box, in points.
-const CELL: egui::Vec2 = egui::vec2(58.0, 46.0);
-
 /// What the picker asks for: a view, or a new lens for the view shown.
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Picked {
@@ -72,11 +69,9 @@ impl Curva {
         // saying what it looks at when the pointer rests on it (#471).
         let mut view_button = |ui: &mut egui::Ui, view: StandardView, size: egui::Vec2| {
             let name = self.text.render(&Message::new(view_label(view)));
-            let hint = self.text.render(&Message::new(view_hint(view)));
-            if view_tile(ui, view, &name, view == current, size)
-                .on_hover_text(hint)
-                .clicked()
-            {
+            let tile = view_tile(ui, view, &name, view == current, size);
+            let hint = || self.text.render(&Message::new(view_hint(view))).into();
+            if ui_kit::described(tile, hint).clicked() {
                 picked = Some(Picked::View(view));
             }
         };
@@ -86,17 +81,20 @@ impl Curva {
                 for row in BOX {
                     for cell in row {
                         match cell {
-                            Some(view) => view_button(ui, view, CELL),
+                            Some(view) => view_button(ui, view, ui_kit::VIEW_PICKER_CELL),
                             None => {
-                                ui.allocate_space(CELL);
+                                ui.allocate_space(ui_kit::VIEW_PICKER_CELL);
                             }
                         }
                     }
                     ui.end_row();
                 }
             });
-        ui.add_space(4.0);
-        let wide = egui::vec2(CELL.x * 1.5 + 2.0, CELL.y);
+        ui.add_space(ui_kit::ROW_GAP);
+        let wide = egui::vec2(
+            ui_kit::VIEW_PICKER_CELL.x * 1.5 + 2.0,
+            ui_kit::VIEW_PICKER_CELL.y,
+        );
         ui.horizontal(|ui| {
             view_button(ui, StandardView::Perspective, wide);
             view_button(ui, StandardView::TwoPoint, wide);

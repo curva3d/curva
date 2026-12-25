@@ -384,6 +384,7 @@ pub(super) const ORDER: &[&str] = &[
     "DimArcLength",
     "Leader",
     "Dot",
+    "Guide",
     "Hatch",
     "SetHatchBasePoint",
     "HatchPatterns",
@@ -420,4 +421,6 @@ pub(super) const ORDER: &[&str] = &[
     "Column",
     "Beam",
     "Levels",
+    "SectionLine",
+    "SectionDraw",
 ];
