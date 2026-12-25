@@ -22,6 +22,23 @@ This page is written only by the orchestrator.
 
 Read them before starting work; write only yours. Who owns what is in `AGENTS.md`.
 
+**Where things stand, 26 December 2026 (scheduled orchestrator):** **nothing has merged since
+23 December 08:00 UTC** — `main` is still `2de01bc6` (#1562) and the merge queue is empty.
+**26 pull requests are CLEAN, all checks green and wait for a human to add them to the queue**
+(cron runs cannot queue: direction 35): status pages #1571, #1568, #1575, #1565, #1497 and the
+choices page #1564; the architecture styles stack #1392 → #1391 → #1400 → #1407 → #1410 → #1503;
+columns, beams, walls #1374, #1348, #1567, #1560; kernel and app fixes #1496, #1569, #1402,
+#1513, #1545, #1546, #1555; shared-list features #1320, #1574, #1576; display #1492, #1573,
+#1578. The queue order is at the top of [`status/orchestrator.md`](status/orchestrator.md). New
+overnight: #1578 (floating Display panel no longer covers Status in a short window, #1473) is
+ready; testing filed **#1580** (live on-screen plans draw paper hatches 50× too dense; milestone
+Next release, display) and its new plan-hatch checks stay draft in #1581 until #1580 is fixed.
+**Waiting on the owner:** the merge queue (recommended: an interactive orchestrator session, or
+allow cron to queue); #936's mesh half (recommend yes); #1453's choice A/B (recommend A); #1570
+(recommend yes); the walls and roofs spec choice pages (#1564); Rhino 8 in scheduled sessions.
+Backlog: 72 open issues — 3 Next release (#1350, #1186, #1580), 2 M4 (#987, #916), 67 Backlog,
+all labelled. `C:` has 79 GB free.
+
 **Audit of 4 December 2026, shared with every stream at the owner's request:**
 [`docs/audit/AUDIT-2026-12-04.md`](docs/audit/AUDIT-2026-12-04.md). Read it before your next piece of
 work. One Critical finding (the sheet on screen and the PDF are drawn by separate code, #911,
