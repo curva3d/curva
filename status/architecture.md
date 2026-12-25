@@ -8,6 +8,35 @@ work session. Newest first.*
 by completing one open `tidy-up` issue in code it owns, before its next feature; with none open, it
 goes straight to features. *(Added to every status page at the owner's request.)*
 
+## 26 December 2026: styles stack's base up to date with main; window void confirmed
+
+**Done — PR #1392 (styles-types), green and waiting for the queue:** merged `main` into the styles
+stack's base, the first of the 24 December order. Conflicts resolved: kept the Column and Beam icons
+on main's new `pen.stroke()` pen; kept main's `library_inputs` and `library_versions` modules beside
+`members`; kept `Column`/`Beam` and `SectionLine` in `PREVIEW_STEPS`; kept main's `Window` row (with
+`Shape`) and added the `Column` and `Beam` rows. The merged code then failed two tests, fixed in a
+second commit: `Column` and `Beam` had no buttons on the Architecture tab (`architecture::WALLS`) and
+no `about.Column` / `about.Beam` lines in `locales/en-about.txt` (both new on main after the branch
+was cut). Comment `recheck` posted for the CLA run. Cron cannot queue it.
+
+**Verified locally:** `cargo test -p curva-architecture` (169 + 13), `cargo test -p curva-commands
+--lib` (1247 passed, then the two fixed tests green alone), `cargo test -p curva-size-check`,
+`cargo clippy -p curva-architecture -p curva-commands -p curva-app --all-targets --locked -- -D
+warnings`, `cargo fmt --all --check`. Built with `CARGO_PROFILE_DEV_DEBUG=0` and
+`CARGO_PROFILE_TEST_DEBUG=0`; `C:\curva-target\architecture` cleaned afterwards.
+
+**Direction 45 — window void confirmed:** commented on #1551 that the larger cut is intended.
+Library 0.11.1's casement window adds two void bodies for the sill boards (`Model_void_2` inner,
+1240 × 70 × 20 mm; `Model_void_3` outer, 1260 × 70 × 30 mm) that cut the wall behind the sills,
+about 4.4 M mm³ more than the 1200 × 1350 × 230 opening (4.695 M measured, within 0.1 %). New
+windows are built with `window-casement-0.11.1`; older windows keep the old object through
+`library_versions`. Testing's `windows` check (#1570) can be queued.
+
+**Left:** no open architecture issue is `agent-ready`. The rest of the architecture queue waits
+for a session that can queue it: #1392 (now up to date) → #1391 → #1400 → #1407 → #1410 → #1503 →
+#1529 → #1530 → #1374 → #1348 → #1567 → #1560 → #1485 → #1480. #1529, #1530, #1374, #1348, #1485
+and #1480 are still DIRTY with `main` and come after the stack lands; #1401 waits on its base branch.
+
 ## 24 December 2026: revolution solids built; #1495 superseded
 
 **Done — PR #1567, checks running:** `main` is on opo-rs `40709fd` (#1548, which already carries
