@@ -78,11 +78,23 @@ impl Layout {
                 }
             }
         }
+        // A floating panel stays between the docked top and bottom rows, shrinking to fit, so a
+        // short window never puts it over the command bar or the status row (#1473: the Display
+        // panel covered Status at a small window and 150 %). Touching a row is allowed, so a
+        // panel with room stays where it was (Settings opens at the window's centre). Across, it
+        // is kept inside the window as before: it may sit centred over the side column.
+        let band = Rect::from_min_max(
+            pos2(inner.min.x, (free.min.y - GAP).max(inner.min.y)),
+            pos2(
+                inner.max.x,
+                (free.max.y + GAP).min(inner.max.y).max(free.min.y),
+            ),
+        );
         for place in self.places.iter().filter(|p| counts(p)) {
             if let Dock::Floating { x, y } = place.dock {
-                let size = Vec2::from(place.size).min(inner.size());
+                let size = Vec2::from(place.size).min(band.size());
                 let corner =
-                    (window.min + vec2(x, y)).clamp(inner.min, (inner.max - size).max(inner.min));
+                    (window.min + vec2(x, y)).clamp(band.min, (band.max - size).max(band.min));
                 placed.push((place.id(), Rect::from_min_size(corner, size)));
             }
         }
