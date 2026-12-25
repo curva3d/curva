@@ -871,6 +871,50 @@ mod tests {
         }
     }
 
+    /// At a short window the floating Display panel stays in the band the top and bottom rows
+    /// leave and shrinks to fit, rather than sitting on the Status panel (#1473: at a small
+    /// window and 150 % it covered Status). Its standard place is unchanged when there is room.
+    #[test]
+    fn the_display_panel_never_covers_the_status_panel_when_the_window_is_short() {
+        let (placed, _) = Layout::default().arrange(window(1280.0, 680.0));
+        let standard = rect_of(&placed, Piece::Display);
+        assert_eq!(standard.min, pos2(GAP, GAP + COMMAND_TABS_HEIGHT + GAP));
+        assert_eq!(standard.size(), vec2(DISPLAY_WIDTH, 64.0));
+        for (width, height) in [
+            (1280.0, 680.0),
+            (1280.0, 400.0),
+            (1000.0, 333.0),
+            (853.0, 333.0),
+            (800.0, 300.0),
+            (1280.0, 250.0),
+            (1280.0, 220.0),
+            (1280.0, 200.0),
+            (1280.0, 180.0),
+            (1280.0, 150.0),
+            (700.0, 400.0),
+        ] {
+            let (placed, _) = Layout::default().arrange(window(width, height));
+            let display = rect_of(&placed, Piece::Display);
+            for panel in [
+                Piece::Status,
+                Piece::Command,
+                Piece::Agent,
+                Piece::CommandTabs,
+            ] {
+                let other = rect_of(&placed, panel);
+                let shared = display.intersect(other);
+                assert!(
+                    shared.width() <= 0.0 || shared.height() <= 0.0,
+                    "at {width} x {height}: Display {display:?} over {panel:?} {other:?}"
+                );
+            }
+            assert!(
+                display.height() > 0.0 && display.width() > 0.0,
+                "at {width} x {height}: Display {display:?} has no room"
+            );
+        }
+    }
+
     #[test]
     fn panels_can_dock_to_any_edge_or_float_inside_the_window() {
         let screen = window(1200.0, 800.0);
