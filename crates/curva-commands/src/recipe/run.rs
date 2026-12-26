@@ -548,10 +548,7 @@ impl<R: Recipe> RecipeCommand<R> {
                     });
                 }
                 Edit::WallFlip(wall) => flip_wall(doc, wall),
-                Edit::LayerNew(path) => {
-                    let layer = doc.layer_at_path(&path);
-                    doc.move_to_layer(&added, layer);
-                }
+                Edit::LayerNew(path) => put_on_layer(doc, &added, &path),
                 Edit::UserTextNew(key, value) => doc.set_user_text(&added, &key, &value),
                 Edit::GroupNew(counts) => group_runs(doc, &added, &counts),
                 Edit::Group(ids) => {
@@ -765,6 +762,12 @@ fn group_runs(doc: &mut Document, added: &[u64], counts: &[usize]) {
 }
 
 /// Flips a wall's layers: a wall with none of its own takes the type's, then they run the other way.
+/// Puts the objects just made on the layer at `path`, made if there is none.
+fn put_on_layer(doc: &mut Document, added: &[u64], path: &str) {
+    let layer = doc.layer_at_path(path);
+    doc.move_to_layer(added, layer);
+}
+
 fn flip_wall(doc: &mut Document, wall: u64) {
     // A wall with no layers of its own flips the type's, and keeps them after.
     let default = curva_architecture::settings::parameters(curva_architecture::walls::WALL_TYPE)
