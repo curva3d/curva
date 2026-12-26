@@ -19,6 +19,22 @@ pin Rhino-measured results. Newest first.*
 - **Same\*** means Curva's result equals the exact geometric answer for that case (which Rhino gives
   too), but the case has not been run in Rhino itself yet.
 
+## Testing stream — 27 December 2026
+
+**#1580's fix verified on its branch (open pull request #1583, `1580-live-plan-hatch-scale`, commit `2faa06ad`): plan-hatch Ph9 and Ph10 now pass.** No code changed here; #1581 stays draft until #1583 is merged into `main` (direction 48).
+
+- Built `curva-app` in release from `2de01bc6` + #1583 (`2faa06ad`) + #1581 (`07bd61ac`) in a temporary worktree `C:\curva-wt\testing-1186-verify` (removed afterwards), `C:\curva-target\testing`, 8 min 26 s.
+- **`--check plan-hatch`** (`C:\curva-scratch\testing\plan-hatch-1580verify\report.txt`): **10 passed, 0 failed**.
+  - **Ph9:** block hatch 135° **26 lines 140 mm apart in the model**, 45° 25 lines 140 mm apart; insulation 50 lines at +51.34° and 49 at −51.34° (the second family is back).
+  - **Ph10:** the 1:50 printed plan and the live plan match: 135° 26 printed / 26 live, 45° 53 printed / 53 live; spacing match.
+  - Ph1–Ph8 unchanged.
+- **Regressions on the same build:** `--check plan-view` 2/2, `plan-print` 5/5, `paper-plan-print` 5/5.
+- **Self-checks:** not rerun; `main` is still `2de01bc6` (35 checks, 115 passed, 0 failed on 24 December).
+- **Rhino 8:** none run (no Rhino tools in the cron profile); nothing queued for Rhino.
+- Reported on #1583, #1580 and #1581.
+
+**Next here, in order:** when #1583 merges, merge `main` into `testing-1186-planview`, rerun `--check plan-hatch` (want 10 passed) and mark #1581 ready → self-checks on each new main → Rhino 8 re-measurements when a session has Rhino.
+
 ## Testing stream — 26 December 2026
 
 **Plan-hatch items 4 and 6 (#1186) are now checkable (display's live plans, #1538, behind the `plan_pages` setting), and the checks find a difference on main `2de01bc6`.** Draft PR **#1581** (branch `testing-1186-planview`) adds **Ph9** and **Ph10** to `crates/curva-app/src/ui_checks/checks/plan_hatch.rs`; no other file, no existing test changed.
