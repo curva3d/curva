@@ -10,7 +10,7 @@
 use crate::*;
 use curva_document::State;
 use curva_document::style::ViewStyle;
-use curva_viewport::page_hatch::MODEL_VIEW_DENOMINATOR;
+use curva_viewport::page_hatch::{MODEL_VIEW_DENOMINATOR, PageSpace};
 use curva_viewport::print::{CutStyle, PlanKeeper, PrintColour, plan_keeper, plan_page};
 use curva_viewport::{MeshVertex, StandardView, Vertex, plan_screen};
 use std::sync::mpsc::{self, Receiver, TryRecvError};
@@ -116,6 +116,7 @@ impl Built {
             &hidden,
             &project,
             None,
+            PageSpace::Model,
             MODEL_VIEW_DENOMINATOR,
             PrintColour::Display,
             Some(CutStyle::of_view(&style)),
