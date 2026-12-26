@@ -290,6 +290,59 @@ impl Document {
         self.state.layouts.iter().find(|layout| layout.id == id)
     }
 
+    /// Why `name` cannot name the layout `id`: empty, or another sheet's. `None` when it can. A
+    /// sheet that never had a name, shown by its place as "Layout 2", may go on without.
+    #[must_use]
+    pub fn layout_name_problem(&self, id: u64, name: &str) -> Option<NameProblem> {
+        let name = name.trim();
+        if name.is_empty() {
+            let named = self.layout(id).is_some_and(|l| !l.name.trim().is_empty());
+            return named.then_some(NameProblem::Empty);
+        }
+        self.state
+            .layouts
+            .iter()
+            .any(|layout| layout.id != id && layout.name.trim() == name)
+            .then_some(NameProblem::Used)
+    }
+
+    /// The index of the sheet a layout would swap with on a move up or down: the nearest sheet in
+    /// the same folder, so a folder keeps its sheets together.
+    fn layout_neighbour(&self, id: u64, down: bool) -> Option<usize> {
+        let layouts = &self.state.layouts;
+        let from = layouts.iter().position(|layout| layout.id == id)?;
+        let folder = layouts[from].folder();
+        let siblings: Vec<usize> = (0..layouts.len())
+            .filter(|&index| layouts[index].folder() == folder)
+            .collect();
+        let at = siblings.iter().position(|&index| index == from)?;
+        if down {
+            siblings.get(at + 1).copied()
+        } else {
+            at.checked_sub(1).map(|before| siblings[before])
+        }
+    }
+
+    /// Whether a layout has a sheet to swap with on a move up or down.
+    #[must_use]
+    pub fn can_move_layout(&self, id: u64, down: bool) -> bool {
+        self.layout_neighbour(id, down).is_some()
+    }
+
+    /// Moves a layout one place up or down among the sheets of its folder. The order is the one
+    /// the Layouts panel lists and a print of all sheets follows. False when there is nothing to
+    /// swap with.
+    pub fn step_layout(&mut self, id: u64, down: bool) -> bool {
+        let Some(from) = self.state.layouts.iter().position(|layout| layout.id == id) else {
+            return false;
+        };
+        let Some(to) = self.layout_neighbour(id, down) else {
+            return false;
+        };
+        self.state.layouts.swap(from, to);
+        true
+    }
+
     /// Adds a layout of `paper`, landscape or portrait, at the end; returns its id.
     pub fn add_layout(&mut self, name: String, paper: PaperSize, landscape: bool) -> u64 {
         let [w, h] = paper.size;
@@ -467,10 +520,102 @@ impl Document {
     }
 }
 
+/// Why a layout cannot take a name.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NameProblem {
+    /// Nothing but spaces.
+    Empty,
+    /// Another sheet has it.
+    Used,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use curva_kernel::Curve;
+
+    /// Three sheets, Plan, Section and Elevation, in that order.
+    fn three_sheets() -> (Document, u64, u64, u64) {
+        let mut doc = Document::default();
+        let paper = || paper_size("A3").unwrap();
+        let plan = doc.add_layout("Plan".to_owned(), paper(), true);
+        let section = doc.add_layout("Section".to_owned(), paper(), true);
+        let elevation = doc.add_layout("Elevation".to_owned(), paper(), true);
+        (doc, plan, section, elevation)
+    }
+
+    fn order(doc: &Document) -> Vec<u64> {
+        doc.layouts().iter().map(|layout| layout.id).collect()
+    }
+
+    #[test]
+    fn a_sheet_is_renamed_to_a_new_name_but_not_an_empty_or_used_one() {
+        let (mut doc, plan, section, _) = three_sheets();
+        assert_eq!(
+            doc.layout_name_problem(plan, "   "),
+            Some(NameProblem::Empty)
+        );
+        assert_eq!(
+            doc.layout_name_problem(plan, " Section "),
+            Some(NameProblem::Used)
+        );
+        assert_eq!(
+            doc.layout_name_problem(plan, "Plan"),
+            None,
+            "a sheet keeps its own name"
+        );
+        assert_eq!(doc.layout_name_problem(section, "Plan 2"), None);
+        let unnamed = doc.add_layout(String::new(), paper_size("A3").unwrap(), true);
+        assert_eq!(doc.layout_name_problem(unnamed, ""), None);
+        doc.rename_layout(plan, "Ground plan".to_owned());
+        assert_eq!(
+            doc.layout(plan).map(|l| l.name.as_str()),
+            Some("Ground plan")
+        );
+    }
+
+    #[test]
+    fn a_rename_and_a_move_are_undone() {
+        let (mut doc, plan, section, elevation) = three_sheets();
+        let before = doc.state().clone();
+        doc.rename_layout(plan, "Ground plan".to_owned());
+        doc.record_change(before);
+        assert!(doc.undo());
+        assert_eq!(doc.layout(plan).map(|l| l.name.as_str()), Some("Plan"));
+        let before = doc.state().clone();
+        assert!(doc.step_layout(section, false));
+        doc.record_change(before);
+        assert_eq!(order(&doc), vec![section, plan, elevation]);
+        assert!(doc.undo());
+        assert_eq!(order(&doc), vec![plan, section, elevation]);
+    }
+
+    #[test]
+    fn a_sheet_moves_up_and_down_past_its_neighbour() {
+        let (mut doc, plan, section, elevation) = three_sheets();
+        assert!(
+            !doc.can_move_layout(plan, false),
+            "the first has nothing above"
+        );
+        assert!(doc.step_layout(elevation, false));
+        assert_eq!(order(&doc), vec![plan, elevation, section]);
+        assert!(doc.step_layout(plan, true));
+        assert_eq!(order(&doc), vec![elevation, plan, section]);
+        assert!(
+            !doc.step_layout(section, true),
+            "the last has nothing below"
+        );
+    }
+
+    #[test]
+    fn the_order_is_saved_and_kept_when_the_file_is_reopened() {
+        let (mut doc, plan, section, elevation) = three_sheets();
+        doc.step_layout(elevation, false);
+        let text = serde_json::to_string(doc.state()).unwrap();
+        let back: crate::State = serde_json::from_str(&text).unwrap();
+        let reopened: Vec<u64> = back.layouts.iter().map(|layout| layout.id).collect();
+        assert_eq!(reopened, vec![plan, elevation, section]);
+    }
 
     #[test]
     fn scales_are_read_in_every_usual_form() {

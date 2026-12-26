@@ -53,7 +53,7 @@ fn title_tab(
             .on_hover_cursor(egui::CursorIcon::Grab);
         // A tab shown as its icon says its name on hover.
         let response = if iconic {
-            response.on_hover_text(galley.text())
+            ui_kit::whole_text(response, galley.text().to_owned())
         } else {
             response
         };
@@ -166,8 +166,8 @@ impl Curva {
         } else {
             title_row_in(rect)
         };
-        // The command tabs alone show their groups here instead of a title (option E), so the
-        // grip that moves the panel starts after the groups, leaving them their clicks.
+        // The command bar has no title, so the grip that moves it is the empty part between its
+        // groups and Transform, leaving them their clicks.
         let tabs_alone = place.is_command_tabs_alone();
         let galleys: Vec<_> = place
             .pieces
@@ -182,13 +182,8 @@ impl Curva {
             })
             .collect();
         let grip = if tabs_alone {
-            egui::Rect::from_min_max(
-                egui::pos2(
-                    (row.min.x + self.command_bar.groups_width + 12.0).min(row.max.x),
-                    row.min.y,
-                ),
-                row.max,
-            )
+            let grip = self.command_bar.grip.unwrap_or(row.x_range());
+            egui::Rect::from_x_y_ranges(grip, rect.y_range())
         } else {
             row
         };
@@ -272,14 +267,14 @@ impl Curva {
             .ctx()
             .pointer_hover_pos()
             .is_some_and(|at| rect.contains(at));
-        let hint = self.text.render(&Message::new("ui.panel.hide"));
+        let hint = self.about("ui.panel.hide");
         let hidden = ui_kit::mark_button(ui, hide, "hide", hint, near, |painter, at, stroke| {
             ui_kit::chevron(painter, at, towards, stroke);
         });
         if hidden.clicked() {
             event = Some(PanelEvent::Hide);
         }
-        let hint = self.text.render(&Message::new("ui.panel.close"));
+        let hint = self.about("ui.panel.close");
         let closed = ui_kit::mark_button(ui, close, "close", hint, near, ui_kit::cross);
         if ui
             .ctx()

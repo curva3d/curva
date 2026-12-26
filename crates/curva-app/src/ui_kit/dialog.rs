@@ -13,7 +13,7 @@ pub(crate) struct Choice {
     pub(crate) main: bool,
 }
 
-/// The main answer, such as OK or Import, in the accent.
+/// The main answer, such as OK or Import, filled.
 pub(crate) fn main_choice(word: String) -> Choice {
     Choice { word, main: true }
 }
@@ -40,7 +40,7 @@ pub(crate) fn dialog(
     // Modal: the window dims behind it and takes no clicks until it is answered (Apple's
     // guidelines; owner, 23 November 2026). Always solid, so the question reads clearly.
     let shown = egui::Modal::new(egui::Id::NULL.with(("dialog", id)))
-        .frame(super::panel_frame_for(false))
+        .frame(super::panel_frame_for(false, 0.0))
         .backdrop_color(colours::backdrop())
         .show(ctx, |ui| {
             ui.set_min_width(DIALOG_NARROWEST);
@@ -64,7 +64,7 @@ pub(crate) fn dialog(
                     } else {
                         None
                     };
-                    let label = with_key(ui, &choice.word, key);
+                    let label = with_key(ui, &choice.word, key, choice.main);
                     let clicked = if choice.main {
                         main_button_job(ui, label)
                     } else {
@@ -88,7 +88,13 @@ pub(crate) fn dialog(
 }
 
 /// A button's words with, quieter and smaller after them, the key that presses it.
-fn with_key(ui: &egui::Ui, word: &str, key: Option<&str>) -> egui::text::LayoutJob {
+/// `filled` when it is on the main answer's filled ground.
+fn with_key(ui: &egui::Ui, word: &str, key: Option<&str>, filled: bool) -> egui::text::LayoutJob {
+    let (words, keys) = if filled {
+        (colours::on_text(), colours::on_text())
+    } else {
+        (colours::text(), colours::quiet())
+    };
     let font = egui::TextStyle::Button.resolve(ui.style());
     let mut job = egui::text::LayoutJob::default();
     let format = |font_id, color| egui::TextFormat {
@@ -97,9 +103,9 @@ fn with_key(ui: &egui::Ui, word: &str, key: Option<&str>) -> egui::text::LayoutJ
         valign: egui::Align::Center,
         ..Default::default()
     };
-    job.append(word, 0.0, format(font, colours::text()));
+    job.append(word, 0.0, format(font, words));
     if let Some(key) = key {
-        job.append(key, 8.0, format(super::caption_font(), colours::quiet()));
+        job.append(key, 8.0, format(super::caption_font(), keys));
     }
     job
 }
@@ -109,12 +115,12 @@ fn button_size() -> egui::Vec2 {
     egui::vec2(72.0, ROW)
 }
 
-/// The main answer's button with `label` (words and key), marked as a chosen thing is.
+/// The main answer's button with `label` (words and key), filled, as something switched on is.
 fn main_button_job(ui: &mut egui::Ui, label: egui::text::LayoutJob) -> egui::Response {
     ui.add(
         egui::Button::new(label)
-            .fill(colours::chosen_fill())
-            .stroke(colours::accent_line(super::LINE))
+            .fill(colours::on())
+            .stroke(egui::Stroke::NONE)
             .min_size(button_size() + egui::vec2(CONTROL_PAD, 0.0)),
     )
 }
@@ -135,9 +141,30 @@ pub(crate) fn menu_item(
     word: String,
     keys: Option<&str>,
 ) -> egui::Response {
-    let mut button = egui::Button::new(word).min_size(egui::vec2(220.0, ROW));
+    let mut button = egui::Button::new(word).min_size(egui::vec2(super::MENU_WIDTH, ROW));
     if let Some(keys) = keys {
         button = button.shortcut_text(keys);
     }
     ui.add_enabled(enabled, button)
+}
+
+/// One of several choices in a menu, marked when it is the one `chosen`.
+pub(crate) fn menu_choice(ui: &mut egui::Ui, chosen: bool, word: &str) -> egui::Response {
+    let size = egui::vec2(super::MENU_WIDTH, ROW);
+    let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click());
+    if chosen {
+        super::chosen_mark(ui.painter(), rect);
+    } else if response.hovered() {
+        super::hover_wash(ui.painter(), rect);
+    }
+    ui.painter().text(
+        rect.left_center() + egui::vec2(super::CONTROL_PAD, 0.0),
+        egui::Align2::LEFT_CENTER,
+        word,
+        egui::TextStyle::Button.resolve(ui.style()),
+        super::colours::text(),
+    );
+    response
+        .widget_info(|| egui::WidgetInfo::selected(egui::Role::MenuItemRadio, true, chosen, word));
+    response
 }

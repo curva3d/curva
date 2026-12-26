@@ -163,6 +163,11 @@ pub enum Edit {
     /// Swaps a wall's layers over, so its first layer is on the other side of its path; the wall
     /// stays where it is, with its doors and windows.
     WallFlip(u64),
+    /// Puts the objects just made on the layer at this path, made if there is none (for
+    /// VisualARQ's Sections layer).
+    LayerNew(String),
+    /// Sets this user text on the objects just made.
+    UserTextNew(String, String),
 }
 
 /// A new object made from an existing one, such as an offset.
@@ -450,4 +455,19 @@ pub trait Recipe: Default + 'static {
     /// # Errors
     /// A message saying why nothing can be made from these answers.
     fn make(&self, cx: &Context<'_>) -> Result<Made, Message>;
+
+    /// The same work as [`Recipe::make`], for a slow recipe to run on its own thread against a
+    /// copy of the model (see [`Background`]). The copy is checked against the model when the
+    /// result comes back: a result is only put in if the model has not changed since. `None`, the
+    /// default, keeps the work on the main thread.
+    fn background(&self, _cx: &Context<'_>) -> Option<Background> {
+        None
+    }
 }
+
+/// Work a recipe's `make` for a copy of the model, on its own thread. It gets the context built
+/// from the copy, with the answers, and must not depend on anything else. It gets a check for
+/// whether the work was stopped (Escape), to end early between its steps; a stopped result is
+/// dropped anyway, so it may simply finish.
+pub type Background =
+    Box<dyn FnOnce(&Context<'_>, &dyn Fn() -> bool) -> Result<Made, Message> + Send>;
