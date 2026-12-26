@@ -1,5 +1,7 @@
 //! The Settings panel, the theme and the dialogs it asks.
 
+mod project;
+
 use crate::*;
 
 /// The Settings panel's tab and the questions it is asking.
@@ -20,6 +22,8 @@ pub(crate) struct SettingsUi {
     pub(crate) shortcut_drawn: bool,
     /// The file dialog the Shortcuts tab opened, and where its answer comes back.
     pub(crate) shortcut_file: Option<crate::shortcut_settings::ShortcutFile>,
+    /// The project's detail being typed, by its place in the list, and what is typed so far.
+    project_typed: Option<(usize, String)>,
     /// What the Shortcuts tab last said about a file it read or wrote.
     pub(crate) shortcut_notice: Option<String>,
 }
@@ -187,6 +191,7 @@ impl Curva {
     /// the viewports' grids and the colours objects are drawn in.
     pub(crate) fn apply_theme(&mut self, ctx: &egui::Context) {
         ui_kit::set_reduce_motion(self.settings.reduce_motion);
+        ui_kit::set_descriptions(self.settings.descriptions);
         // Curva sets the size itself, from Settings and its own keys.
         if ctx.options(|options| options.zoom_with_keyboard) {
             ctx.options_mut(|options| options.zoom_with_keyboard = false);
@@ -268,6 +273,8 @@ impl Curva {
         let say = |key: &'static str| text.render(&Message::new(key));
         look_settings(ui, settings, &say);
         unit_choice(ui, &mut unit, &say);
+        let typing = &mut self.settings_ui.project_typed;
+        project::rows(ui, &mut self.doc, typing, &say);
         // Feet and inches show as fractions to a chosen precision, or as decimals.
         let mut display = self.doc.state().length_display;
         if matches!(
@@ -278,6 +285,11 @@ impl Curva {
         }
         let display_changed = display != self.doc.state().length_display;
         ui_kit::toggle(ui, &mut settings.grid, say("ui.settings.grid"));
+        ui_kit::toggle(
+            ui,
+            &mut settings.descriptions,
+            say("ui.settings.descriptions"),
+        );
         ui_kit::toggle(ui, &mut settings.trackpad, say("ui.settings.trackpad"));
         ui_kit::toggle(ui, &mut settings.check_updates, say("ui.settings.updates"));
         let mut desktop_change = None;

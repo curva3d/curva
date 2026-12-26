@@ -68,16 +68,13 @@ impl Curva {
         let say = |key: &'static str| self.text.render(&Message::new(key));
         let mut action = None;
         ui.horizontal(|ui| {
-            if ui
-                .radio(current, "")
-                .on_hover_text(say("ui.annotationstyles.current"))
-                .clicked()
-            {
+            let mark = ui.radio(current, "");
+            if ui_kit::described(mark, || self.about("ui.annotationstyles.current")).clicked() {
                 action = Some(StyleAction::Current(style.id));
             }
             let mut name = style.name.clone();
             if ui
-                .add(egui::TextEdit::singleline(&mut name).desired_width(ui_kit::LONG_BOX))
+                .add(ui_kit::field(&mut name).desired_width(ui_kit::LONG_BOX))
                 .changed()
                 && !name.trim().is_empty()
             {
@@ -133,7 +130,7 @@ impl Curva {
             ui.label(self.text.render(&Message::new("ui.annotationstyles.font")));
             let mut font = style.font.clone().unwrap_or_default();
             if ui
-                .add(egui::TextEdit::singleline(&mut font).desired_width(ui_kit::FONT_BOX))
+                .add(ui_kit::field(&mut font).desired_width(ui_kit::FONT_BOX))
                 .lost_focus()
             {
                 let font = font.trim();

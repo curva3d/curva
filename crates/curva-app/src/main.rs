@@ -41,6 +41,7 @@ mod command_bar;
 mod command_jobs;
 mod command_line;
 mod cplane_history;
+mod descriptions;
 mod desktop;
 mod dots;
 mod file_dialogs;
@@ -50,6 +51,7 @@ mod grid;
 mod grips;
 mod gumball;
 mod gumball_relocate;
+mod held_preview;
 mod icons;
 mod inside_detail;
 mod keymap;
@@ -65,6 +67,7 @@ mod pan;
 mod pane_drawing;
 mod panels;
 mod part_picking;
+mod plan_pages;
 mod printing;
 mod recovery;
 mod scenes;
@@ -95,9 +98,9 @@ mod wall_edit;
 
 #[allow(clippy::wildcard_imports)]
 use {
-    agent::*, assistant_panel::*, benchmark::*, clipping::*, command_line::*, file_dialogs::*,
-    grid::*, gumball::*, mouse::*, notices::*, pane_drawing::*, panels::frames::*, settings::*,
-    sheets::*, sketchup_import::*, text_edit::*, top_bar::*, viewports::*,
+    agent::*, assistant_panel::*, benchmark::*, clipping::*, file_dialogs::*, grid::*, gumball::*,
+    mouse::*, notices::*, pane_drawing::*, panels::frames::*, settings::*, sheets::*,
+    sketchup_import::*, text_edit::*, top_bar::*, viewports::*,
 };
 
 use curva_commands::{DisplayMode, Kind, Message, Processor, Translations, ViewName, ViewRequest};
@@ -179,6 +182,14 @@ struct Curva {
     /// Rhino's Planar: points picked with the pointer stay level with the last one.
     planar: bool,
     grid_snap: bool,
+    /// Each viewport's plan drawn from its page, kept while what it reads is unchanged (live-plans spec §2).
+    plan_pages: std::cell::RefCell<plan_pages::PlanPages>,
+    /// The last frame's objects, to find what an edit changed (live-plans spec §3).
+    prev_objects: Vec<Arc<curva_document::Object>>,
+    /// The last frame that had a preview, which an edit holds over the plans.
+    last_preview: Option<held_preview::Preview>,
+    /// Each edit's preview, held until every shown plan page contains that edit.
+    held_previews: Vec<held_preview::HeldPreview>,
     /// Which kinds of object clicking and boxing may pick.
     pick_filter: selection_filter::SelectionFilter,
     /// Whether the selection filter row shows in the status bar.
@@ -243,6 +254,9 @@ impl Curva {
         let mut doc = curva_formats::new_document();
         let (left_behind, autosave) = autosaving(&doc, benchmark);
         let panes = starting_panes(&mut doc, benchmark);
+        let settings = kept(theme::file(), benchmark, theme::Settings::load);
+        let mut command_bar = command_bar::CommandBar::default();
+        command_bar.enter(settings.specialization, 0.0);
         Self {
             doc,
             processor: command_processor(benchmark.is_none()),
@@ -272,6 +286,10 @@ impl Curva {
             ortho: false,
             planar: false,
             grid_snap: false,
+            plan_pages: Default::default(),
+            prev_objects: Vec::new(),
+            last_preview: None,
+            held_previews: Vec::new(),
             pick_filter: selection_filter::SelectionFilter::default(),
             filter_row: false,
             outlines: Outlines::default(),
@@ -282,7 +300,7 @@ impl Curva {
             // Made after `starting_panes` has made the model.
             benchmark: benchmark.map(Benchmark::of),
             autosave,
-            settings: kept(theme::file(), benchmark, theme::Settings::load),
+            settings,
             closing: None,
             window_rect: egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1280.0, 800.0)),
             layout: kept(layout::file(), benchmark, layout::Layout::load),
@@ -303,7 +321,7 @@ impl Curva {
             frames: Frames::default(),
             settings_ui: SettingsUi::default(),
             bar: TopBar::default(),
-            command_bar: command_bar::CommandBar::default(),
+            command_bar,
             drawing: ViewportCache::default(),
         }
     }
@@ -413,7 +431,12 @@ const ICON_PNG: &[u8] = include_bytes!("../../../packaging/icons/curva-256.png")
 /// The icon as the window wants it, or `None` if it cannot be read, in which case the system's
 /// default icon shows.
 fn window_icon() -> Option<egui::IconData> {
-    let mut decoder = png::Decoder::new(std::io::Cursor::new(ICON_PNG));
+    read_icon(ICON_PNG)
+}
+
+/// A picture built into Curva, or `None` if it cannot be read.
+fn read_icon(png: &[u8]) -> Option<egui::IconData> {
+    let mut decoder = png::Decoder::new(std::io::Cursor::new(png));
     decoder.set_transformations(
         png::Transformations::normalize_to_color8() | png::Transformations::ALPHA,
     );
@@ -528,6 +551,13 @@ impl Curva {
         // frames keep coming so the command bar's progress moves (#480).
         if self.processor.poll(&mut self.doc) || !curva_document::progress::running().is_empty() {
             ui.ctx().request_repaint_after(ui_kit::PROGRESS_EVERY);
+        }
+        // A plan page being built in the background shows when it is ready, so the frames keep
+        // coming until then.
+        // A held edit's preview keeps the frames coming until its page is shown, and the status
+        // line says the plan is updating after 0.3 s (live-plans spec §3).
+        if self.plan_pages.borrow().busy() || !self.held_previews.is_empty() {
+            ui.ctx().request_repaint_after(ui_kit::REPAINT_EVERY);
         }
         // What is typed holds the preview and the next click, as long as it stays typed (#510).
         self.processor.set_typed(&self.doc, &self.typed);

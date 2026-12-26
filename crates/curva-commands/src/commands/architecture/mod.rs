@@ -34,6 +34,24 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     listed!("Levels", [], false, false, Levels),
 ];
 
+/// The buttons of the Architecture tab, a list for each group (spec `ui-frame.md`, step 4). A new
+/// command gets its button with one line here; a new group is one more list, and a place in
+/// `command_bar/architecture.rs`.
+pub(crate) const WALLS: &[&str] = &[
+    "Wall",
+    "Door",
+    "Window",
+    "WallRectangle",
+    "WallFromCurves",
+    "WallSetPath",
+    "Column",
+    "Beam",
+];
+/// Floors and roofs.
+pub(crate) const FLOORS: &[&str] = &["Slab"];
+/// Levels and stairs.
+pub(crate) const LEVELS: &[&str] = &["Levels"];
+
 #[cfg(test)]
 #[path = "acceptance_tests.rs"]
 mod acceptance_tests;

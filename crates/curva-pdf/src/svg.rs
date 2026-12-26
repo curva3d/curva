@@ -79,6 +79,7 @@ pub fn write_svg(page: &Page) -> String {
     );
     for mark in &page.marks {
         match mark {
+            Mark::Text { .. } => {}
             Mark::Line {
                 points,
                 closed,
