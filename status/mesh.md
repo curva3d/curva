@@ -9,6 +9,14 @@ by completing one open `tidy-up` issue in code it owns, before its next feature;
 goes straight to features. The open issues are listed in `docs/reviews/code-health-2026-11-19.md`.
 *(Added to every status page at the owner's request.)*
 
+## 27 December 2026 (scheduled session, 01:20)
+
+- **Nothing in reach this session; no branch, no pull request.** `main` is still `2de01bc6` (23 December 08:00 UTC): the merge queue is empty and a scheduled session cannot add to it (direction 35).
+- **#1574** (mesh-parts step takes one part, #936's framework half) is still open, CLEAN and all checks green (Linux, Windows, macOS, weakened tests, plan; CLA `recheck` passed). It merges into the queue when the owner's interactive orchestrator session queues it.
+- **Next, once #1574 is on `main`:** the mesh half of #936 — `.one()` on `SwapMeshEdge`, `FillMeshHole`, `DupMeshHoleBoundary` and `CollapseMeshEdge`. It changes four existing tests on `main` and the `rhino-reference.md` rows, so it waits for the owner's yes through the orchestrator (direction 29); not given yet (checked on the 26 December orchestrator page and on #936).
+- **Not in reach:** #847 `OffsetMesh` options and #733 need a Rhino session with prompts on screen; #349 waits on a quadrs release upstream; #1386 is a tracking issue. No open `tidy-up` issue for the mesh stream.
+- **Waiting:** no mesh decision is open with the orchestrator that is not already listed in `status/orchestrator.md` (owner's yes for #936's mesh half; the merge queue).
+
 ## 25 December 2026 (scheduled session, 01:20)
 
 - **#1360 replaced by #1574: the mesh-parts step that takes one part (#936, the framework half).** #1360's checks were green but its CLA run failed: its first commit was authored `Claude <noreply@anthropic.com>`, which the CLA allowlist does not accept. A scheduled session cannot rewrite an existing branch in place, so the same tree (`9aa327c7`, verified identical) was pushed as a new branch `mesh-1360-one-part`, first commit re-authored to `lourencovp`, and opened as #1574; #1360 is closed as superseded. On #1574: the `recheck` comment started a CLA run that passed; `checks` (Linux, Windows, macOS), `weakened tests` and `plan` all pass. #1574 is green and merges next (a scheduled session cannot add it to the merge queue, direction 35).
