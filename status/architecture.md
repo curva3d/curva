@@ -8,6 +8,31 @@ work session. Newest first.*
 by completing one open `tidy-up` issue in code it owns, before its next feature; with none open, it
 goes straight to features. *(Added to every status page at the owner's request.)*
 
+## 23 December 2026: ported to OPO b3210f0 (#1371)
+
+**Done — PR #1495, ready and checks running:** `curva-architecture` moved from opo-rs `3687c7c` to
+`b3210f0` (#162 on main; the same doubled-back wall fix, compared patch to patch). `Placement`
+gained `width` (`None` at both construction sites), `Body::Revolution` builds through the kernel's
+`revolved` in `convert.rs` (a screw motion with `rise` is refused with a plain message) and maps
+in `doors.rs`. Two new tests: a full turn's volume and the refused rise. **The acceptance plan's
+six volumes did not move at `b3210f0`** — all three `acceptance_tests` pass with the table as it
+is, so no approved test change was needed.
+
+**Verified locally:** `cargo test -p curva-architecture` (117 unit + 13 integration), the three
+`curva-commands` acceptance tests, `cargo clippy -p curva-architecture --all-targets -D warnings`
+and `cargo fmt --all --check`. Built with `CARGO_PROFILE_DEV_DEBUG=0` to save disk.
+
+**Machine:** C: was at 9 GB free when this session began and 0.4 GB after the command tests
+built; this stream's build folder `C:\curva-target\architecture` was cleaned afterwards (7.5 GB
+freed, now empty). Other sessions' target folders hold most of the disk: `curva-target-layouts`
+33 GB, `-paper` 31 GB, `-ifc` 25 GB, `-testing` 22 GB, `-styles` 20 GB, `-sectionline` 15 GB,
+`debug` 23 GB, `features` 16 GB.
+
+**Next:** columns and beams steps 3 and 4 (levels and Properties; IFC export) under the approved
+spec, then #916 if the owner moves it here. A later opo-rs main (`59b0d28`, past `b3210f0`) is a
+separate bump. Cron cannot add to the merge queue: #1495 waits green for the interactive
+orchestrator session.
+
 ## 20 December 2026: windows and slabs
 
 **Merged (all approved by the owner):** windows, all four steps (`docs/specs/windows.md`: the

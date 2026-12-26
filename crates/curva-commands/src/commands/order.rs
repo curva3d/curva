@@ -422,4 +422,6 @@ pub(super) const ORDER: &[&str] = &[
     "CurtainWallFromCurves",
     "Window",
     "Levels",
+    "SectionLine",
+    "SectionDraw",
 ];
