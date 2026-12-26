@@ -413,6 +413,7 @@ mod tests {
     /// These finish at once when objects are selected, so there is no moment to show a preview.
     const NOTHING_TO_PREVIEW: &[&str] = &[
         "WallFromCurves",
+        "CurtainWallFromCurves",
         "SectionDraw",
         "WallSetPath",
         "ApplyMesh",
@@ -598,6 +599,9 @@ mod tests {
         "Door",
         // Needs three corners before there is a slab, tested in its own file.
         "Slab",
+        // Needs two corners before there is a wall, tested in its own file.
+        "CurtainWall",
+        "CurtainPanel",
         // Needs a wall to place the window in.
         "Window",
         "SelChain",
@@ -1291,7 +1295,10 @@ mod tests {
                 "CopyLayout",
                 "ClippingPlane",
                 "CPlane",
-                "Curve"
+                "Curve",
+                "CurtainWall",
+                "CurtainPanel",
+                "CurtainWallFromCurves"
             ]
         );
         assert_eq!(

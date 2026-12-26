@@ -17,9 +17,11 @@ the first time they are needed.
 - `IfcSlab/object.ifcx`: the OPO library's slab (class template `IfcSlab`), built with `opo
   generate` from `opo-format/library` at a97f75c with `opo-rs` at 8de6420. CC0-1.0. Its example
   slab types are not built in.
+- `curtain-wall/library/objects/`: OPO's stick curtain wall (`curtain-wall-stick`) with the mullion and panel it refers to (`curtain-wall-mullion`, `curtain-wall-panel`), built with `opo build` (folder layout kept so the references resolve) from `opo-format/library` at HEAD (the same pin as IfcWall and IfcSlab in #1394's templates) with the 17ca219 tool. CC0-1.0.
 
 Newer OPO library objects, built beside the ones above and not used yet (the owners decide when to switch), with `opo build` from `opo-format/library` at origin/main 9df6e36 and `opo-rs` at 0.5.0 (88e0885). CC0-1.0:
 - `roof-pitched-0.13.1/object.ifcx`: the pitched roof, version 0.13.1 (needs `edge_slopes`).
 - `door-single-swing-0.11.1/object.ifcx`: the single swing door, version 0.11.1. Its size layers are not built in, as above.
 - `window-casement-0.11.1/object.ifcx`: the casement window, version 0.11.1. Its rule set layers are not built in, as above.
 - `wall-block-0.2.0/object.ifcx`: the block wall, version 0.2.0. The library's brick cavity and stud partition walls are also 0.2.0; this is the one named wall-block.
+

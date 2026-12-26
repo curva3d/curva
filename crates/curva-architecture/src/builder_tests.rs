@@ -569,6 +569,48 @@ fn a_file_saved_by_0_1_8_gets_its_wall_plan_on_open_and_is_left_unchanged() {
 }
 
 #[test]
+fn a_file_saved_by_0_2_0_gets_the_old_build_up_on_open() {
+    // 0.2.0 saved a wall's values without its layers, so the file names no build-up. It opens
+    // with the 230 mm build-up that wall always had, and the file is left as it is.
+    curva_document::opo::set_builder(rebuild);
+    let (mut doc, wall, _) = house(
+        Unit::Millimetres,
+        WallSettings::default(),
+        ALONG_X.to_vec(),
+        &[],
+    );
+    doc.edit_opo(wall, |object| {
+        object.values.remove("layers");
+    });
+    let path = std::env::temp_dir().join("curva-plan-data-0.2.0.curva");
+    doc.save(&path).expect("writes the file");
+    let before = std::fs::read(&path).expect("reads");
+    let opened = Document::open(&path).expect("0.2.0 files open");
+    let wall = opened
+        .state()
+        .objects
+        .iter()
+        .find(|o| matches!(o.shape, Shape::Opo(_)))
+        .expect("the wall")
+        .id;
+    assert_eq!(
+        plan_of(&opened, wall).hatches.len(),
+        3,
+        "the wall gets its three layers on open"
+    );
+    assert_eq!(
+        opened.undo_mark(),
+        0,
+        "no undo step is recorded for the rebuild"
+    );
+    assert_eq!(
+        std::fs::read(&path).expect("reads"),
+        before,
+        "the file is not written"
+    );
+}
+
+#[test]
 fn a_door_of_its_own_size_cuts_its_own_opening() {
     let full = 5000.0 * 230.0 * 2700.0;
     let opening = |size: DoorSize| {
@@ -669,15 +711,6 @@ fn an_edit_that_changes_nothing_is_no_undo_step() {
     assert!(!doc.undo(), "nothing to undo");
 }
 
-/// A wall's default value for one OPO parameter.
-fn wall_default(name: &str) -> serde_json::Value {
-    crate::settings::parameters(WALL_TYPE)
-        .into_iter()
-        .find(|p| p.name == name)
-        .expect("a wall parameter")
-        .default
-}
-
 /// The lowest and highest point of a wall's solids, in the document's unit (millimetres here).
 fn wall_extent(doc: &Document, wall: u64) -> (Point, Point) {
     bounds(&solids(doc, wall))
@@ -692,7 +725,7 @@ fn a_layers_thickness_changes_the_wall_in_3d() {
         &[],
     );
     let before = volume(&shapes(&doc, wall));
-    let mut layers = wall_default("layers");
+    let mut layers = crate::wall_types::default_build_up();
     let thicknesses = |layers: &serde_json::Value| -> Vec<f64> {
         layers
             .as_array()
