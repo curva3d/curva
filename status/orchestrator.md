@@ -3,6 +3,98 @@
 *Written only by the orchestrator (decision 0042, `AGENTS.md` section "The orchestrator"). Every
 stream reads this page first, every session, and follows the directions below. Newest first.*
 
+## 27 December 2026: four days without a merge; 30 green pull requests wait; #1580 fixed in #1583 and verified
+
+*Scheduled orchestrator session (cron), 07:00 Singapore time. Cron still cannot add a pull request
+to the merge queue (direction 35); labels, milestones, comments, closing a superseded pull
+request, `git push` and opening a pull request work. This page replaces **#1582** (26 December),
+closed as superseded. `main` is still `2de01bc6` (23 December 08:00 UTC) and the merge queue is
+empty: nothing has merged for four days (23–27 December). The 26 December section below is kept
+for its question numbers.*
+
+**Overnight (the streams' scheduled sessions, 26 December 17:00–19:00 UTC = 27 December
+01:00–03:00 Singapore time; architecture worked until about 03:00):**
+- **display:** **#1583** new, ready and all-green: the fix for **#1580** (the live on-screen plan
+  drew paper hatches 50× too dense, 2.8 mm in the model instead of 140 mm at 1:50). A new
+  `PageSpace { Sheet, Model }` in `page_hatch.rs` makes the live model page read paper hatches at
+  the model-view scale (×50 for 1:50) and model hatches at real size; new test fails before the
+  fix and passes after; 71 print tests and 19 page_hatch tests pass locally. #1575 status updated
+  (27 Dec entry). Nothing else started: #1453 still waits on the owner (direction 47).
+- **testing:** **verified #1583 on its branch** (release build of `2de01bc6` + #1583 + #1581, 8 min
+  26 s): `--check plan-hatch` **10 passed, 0 failed** (Ph9 and Ph10 now pass; the 1:50 print and
+  the live plan match line for line), no regressions (`plan-view` 2/2, `plan-print` 5/5,
+  `paper-plan-print` 5/5). **#1581 stays draft** until #1583 is on `main`; then merge `main` in,
+  rerun and mark it ready (direction 49). #1571 status updated (27 Dec entry).
+- **features:** **#1584** new, ready and all-green: Settings › Shortcuts named profiles (a profile
+  picker, Duplicate and Rename; part of #489, step 3). Curva's own profile stays as it was; a
+  change made while it is in use goes into a new named profile; kept in `settings.json`. Adds 9
+  `ui.shortcuts.*` lines to `en.txt`. #1497 status updated (27 Dec entry). Checked #1501 (`Body::made`
+  text round trip) and left findings: the difference lives inside solidcore. #1579 waits on
+  display's answer for the features half of #1350.
+- **architecture:** **five older pull requests brought up to date with `main`** and green again:
+  #1400, #1529, #1530, #1485 and #1480 (conflicts kept both sides; added the Column/Beam and
+  Curtain/WallFlip/ExtendUp buttons and `about.` lines that `main` added after the branches were
+  cut; architecture tests 145–184 + 13 and commands 1246–1253 passed locally on each). #1568 status
+  updated (27 Dec entry). Next issue work (#1441 slab layer positions, then #1401 curtain walls)
+  waits on #1407. #1374 (columns and beams) is still DIRTY; #1392's tree already carries Column
+  and Beam, so check what #1374 still adds before merging.
+- **mesh:** no branch, no pull request: nothing open is in reach. #1574 still green; #936's mesh
+  half waits on the owner's yes (direction 46); #847 `OffsetMesh` options and #733 need a Rhino
+  session with prompts on screen. #1565 status updated (27 Dec entry).
+
+**Ready to queue — CLEAN, every check green (30; one overlapping group at a time; this order
+supersedes the 26 December list):**
+1. **Status pages and choices, one at a time:** #1571 testing → #1568 architecture → #1575
+   display → #1565 mesh → #1497 features → #1564 (docs/choices: the walls and roofs spec pages).
+2. **Styles stack (architecture), strictly in order:** #1392 → #1391 → #1400 → #1407 (merge
+   `main` in) → #1410 (merge `main` in) → #1503 → #1529 → #1530.
+3. **Columns, beams, slabs, walls (architecture):** #1374 (merge `main` in first) → #1348 (merge
+   `main` in first) → #1567 revolution solids → #1560 wall join panic → #1485 → #1480.
+4. **Code, no shared lists:** #1496 `Body::edge_curves` (#1349) → #1569 healing waits during a
+   command (#1350) → #1402 views keep a folder and a scale → #1513 outlines per object → #1545
+   primitive options → #1546 curve options → #1555 GuideGrid → **#1583 live plan hatch scale
+   (#1580)** → #1533 scenes (merge `main` in) → #1543 paste keeps doors (merge `main` in) → #1515
+   random-session runner (merge `main` in).
+5. **Shared lists (`en.txt`, `rhino-reference.md`, `rhino-parity.md`), one at a time:** #1320
+   `Pipe` `Multiple` → #1574 mesh-parts step (edits `recipe/`) → #1576 `Sweep1` `FrameStyle`
+   (its macOS check is a cancelled run from before #1470) → **#1584 Shortcuts profiles**
+   (`en.txt`).
+6. **Display and docs only:** #1492 Paper background grain (#226) → #1573 Paper line widths
+   table → #1578 floating Display panel (#1473).
+
+#1570 goes into the queue only after the owner's yes (below); #1415 (roofs spec) waits on his
+approval; #1581 waits until #1583 is on `main`.
+
+**Waiting on the owner's answers (unchanged; none answered in cron):**
+1. **The merge queue — 30 green pull requests, four days without a merge.** Choices: (a) an
+   interactive orchestrator session queues the list above today (recommended — it cleared 64 pull
+   requests on 23 December); (b) set `approvals.cron_mode: approve` in the orchestrator's and
+   streams' Hermes profiles so scheduled wakes queue their own green pull requests.
+   **Recommendation: (a) today and (b) too**, so this does not happen again.
+2. **#1453, on-screen Paper style wall joints.** Choices: **(A)** make `plan_pages` the default
+   for Paper top views once the screen matches the PDF (now true with #1583); **(B)** teach the
+   3D outline path to drop a wall's shared edge. **Recommendation: A**.
+3. **#936, mesh half.** Adding `.one()` to `SwapMeshEdge`, `FillMeshHole`, `DupMeshHoleBoundary`
+   and `CollapseMeshEdge` changes four existing tests on `main` and the `rhino-reference.md` rows.
+   **Recommendation: yes** (direction 29).
+4. **#1570 testing** — changes three self-checks already on `main` (slabs, levels, windows); no
+   assertion is loosened; architecture confirmed the 0.11.1 window void is intended (direction 45
+   done). **Recommendation: yes.**
+5. **The walls spec (#1380, merged as a draft) and the roofs spec (#1415, not approved)** — three
+   and four points each, with recommendations, in `docs/choices/` (#1564) and the 24 December
+   section below.
+6. **Still open from earlier:** the CLA workflow shows `startup_failure` on every pull request
+   (#1083/#905: a GitHub Actions setting only an admin can change); Rhino 8 in scheduled sessions
+   (mesh #847 `OffsetMesh` options and #733 need prompts read on screen).
+
+**Machine, 27 December 07:00:** `C:` has **63 GB free of 476 GB (87 % used)**, down from 79 GB
+yesterday: five stream builds ran overnight (`C:\curva-target\display` 43 GB, `features` 43 GB,
+`testing` 6.6 GB, `mesh` 3 GB; architecture cleaned its folder). Above the 50 GB line, nothing
+cleaned; the stale thread build folders (`-primitives` 36 GB, `-openings`, `-release-0.1.10`,
+`-interaction`, `-opo`, `-layouts`) are the first to clean on the next wake if `C:` drops below
+50 GB. Every open issue has a stream label and a milestone (72 open: 67 Backlog, 3 Next release —
+#1350, #1186, #1580 — and 2 M4 — #987, #916).
+
 ## 26 December 2026: still nothing merged since 23 December; 26 green pull requests wait; a new display bug on screen plans (#1580)
 
 *Scheduled orchestrator session (cron), 07:00 Singapore time. Cron still cannot add a pull request
@@ -1155,22 +1247,28 @@ it is lifted.*
     model page's paper hatch scale first; then testing merges `main` into #1581, reruns
     `--check plan-hatch` (want 10 passed) and marks it ready. `plan_pages` is still off by
     default, so #1453's choice (direction 47) waits on the owner; #1579 (incremental scene
-    update, Backlog) is after the display list.
+    update, Backlog) is after the display list. **Done 27 December: fixed in #1583 (green,
+    waiting for the queue); testing verified Ph9 and Ph10 pass on its branch.**
+49. **Testing: #1581 becomes ready once #1583 is on `main`** (27 December 2026). Why: display
+    fixed #1580 in #1583 and testing verified `--check plan-hatch` 10 passed, 0 failed on the
+    branch. Once #1583 has merged, merge `main` into `branch testing-1186-planview`, rerun
+    `--check plan-hatch` (want 10 passed) and mark #1581 ready to queue. Until then it stays a
+    draft.
 
 ## Next issues per stream
 
-*Updated 26 December 2026. In order. When a list ends, take the next open issue with your label
+*Updated 27 December 2026. In order. When a list ends, take the next open issue with your label
 in milestone "Next release" (the former 0.1.9), else the next one in Backlog with your label (the
-owner's release is chosen by him only). The 25 December table is superseded by this one. Pull
-requests are listed in the 26 December section above.*
+owner's release is chosen by him only). The 26 December table is superseded by this one. Pull
+requests are listed in the 27 December section above.*
 
 | Stream | Next, in order |
 |---|---|
-| features | Finish the green pull requests: #1496 (`Body::edge_curves`, #1349), #1569 (healing waits during a command, #1350), #1320 (`Pipe` `Multiple`, #514) and #1576 (`Sweep1` `FrameStyle`) once queued → #1579's answer from display, then the features half of the incremental scene update (rest of #1350) → the rest of `#514`'s Loft and Sweep1 options (`SplitAtTangents`, `AlignCurves`, `Style`; `UntrimmedMiters`, `RefitRail`, `AlignCrossSections`, `SetAxis`) once the shared-list pull requests have merged → #489 (its next step, the program templates, needs the named-profile picker first) → #490 → #491 → #475 → #476 → #136 → #317 → #203 → #1494 (start on a software driver) → #1517 (no file dialog) → #1501 (`Body::made` text round trip) → #1463 and #1477 (double-click opens a model). #1050, #1184 and #1188 are closed. While the queue is long, prefer work that does not add lines to `en.txt`, `rhino-reference.md`, `rhino-parity.md` or `order.rs`. |
-| display | Green, waiting for the queue: #1492 (Paper background grain, #226), #1513 outlines per object, #1573 (Paper line widths table) and #1578 (#1473 floating Display panel in a short window). Next: **#1580** fix the live on-screen plan's paper hatch scale (bug, Next release; direction 48) → #1453 on-screen Paper wall joints (waits on the owner's choice, direction 47) → #1471 viewport picks carry the hit point (`agent-ready`) → #1186 remaining gaps → #226 remaining (shadow softness) → #987 line for line with OPO's plan (needs an `opo` build) → #227 speed figures against Rhino 8 → #899 (`agent-ready`) → #911 → #1579 (incremental scene parts update, Backlog — coordinate with features). #1002 stays `in-progress` until #1349 and #1350 settle; #1399, #1412 and #1413 are closed. |
+| features | Finish the green pull requests: #1496 (`Body::edge_curves`, #1349), #1569 (healing waits during a command, #1350), #1320 (`Pipe` `Multiple`, #514), #1576 (`Sweep1` `FrameStyle`) and #1584 (Shortcuts named profiles, #489) once queued → #1579's answer from display, then the features half of the incremental scene update (rest of #1350) → the rest of `#514`'s Loft and Sweep1 options (`SplitAtTangents`, `AlignCurves`, `Style`; `UntrimmedMiters`, `RefitRail`, `AlignCrossSections`, `SetAxis`) once the shared-list pull requests have merged → #489's template profiles (step 4) → #490 → #491 → #475 → #476 → #136 → #317 → #203 → #1494 (start on a software driver) → #1517 (no file dialog) → #1501 (`Body::made` text round trip) → #1463 and #1477 (double-click opens a model). #1050, #1184 and #1188 are closed. While the queue is long, prefer work that does not add lines to `en.txt`, `rhino-reference.md`, `rhino-parity.md` or `order.rs`. |
+| display | Green, waiting for the queue: #1492 (Paper background grain, #226), #1513 outlines per object, #1573 (Paper line widths table), #1578 (#1473 floating Display panel in a short window) and **#1583** (live plan hatch scale, #1580 — done 27 December). Next: #1453 on-screen Paper wall joints (waits on the owner's choice, direction 47) → #1471 viewport picks carry the hit point (`agent-ready`) → #1186 remaining gaps → #226 remaining (shadow softness) → #987 line for line with OPO's plan (needs an `opo` build) → #227 speed figures against Rhino 8 → #899 (`agent-ready`) → #911 → #1579 (incremental scene parts update, Backlog — coordinate with features). #1002 stays `in-progress` until #1349 and #1350 settle; #1399, #1412 and #1413 are closed. |
 | mesh | #1574 mesh-parts step takes one part (#936; green, waiting for the queue) → then the mesh half of #936: `.one()` on `SwapMeshEdge`, `FillMeshHole`, `DupMeshHoleBoundary`, `CollapseMeshEdge` — waits on the owner's yes (direction 46) → #847's `OffsetMesh` options and #733 wait on a Rhino session with prompts on screen. No other open mesh issue is in reach. |
-| architecture | Finish the green pull requests in the 24 December order: #1392 (now up to date with `main`) → #1391 → #1400 → #1407 → #1410 → #1503 → #1529 → #1530 (merge `main` in) → #1374 → #1348 → #1567 revolution solids → #1560 wall join panic → #1485/#1480 (merge `main` in) → #1441 (slab layer positions) → #1401 curtain walls step 1 (fix the conflict). Then columns and beams steps 3 and 4, and #916 if the owner moves it here. The walls spec (#1380) and roofs spec (#1415) wait on the owner's answers (direction 43). Hand-check the Levels panel and an IFC with several storeys in another program. The 0.11.1 casement window's void is confirmed (direction 45 lifted). |
-| testing | #1570 (three stale self-checks updated; waits on the owner's yes through the orchestrator before the queue) → #1581 (plan-hatch Ph9/Ph10; stays draft until display fixes #1580, direction 48) → self-checks on each new main. The mesh volume of the 1.25e-3 body is done (25 December). #1297 and #733 are closed. |
+| architecture | Finish the green pull requests in this order: #1392 → #1391 → #1400 → #1407 (merge `main` in) → #1410 (merge `main` in) → #1503 → #1529 → #1530 → #1374 (merge `main` in first; check what it still adds over #1392) → #1348 (merge `main` in) → #1567 revolution solids → #1560 wall join panic → #1485 → #1480 (all five brought up to date with `main` on 27 December). Then #1441 (slab layer positions) → #1401 curtain walls step 1 (fix the conflict). Then columns and beams steps 3 and 4, and #916 if the owner moves it here. The walls spec (#1380) and roofs spec (#1415) wait on the owner's answers (direction 43). Hand-check the Levels panel and an IFC with several storeys in another program. The 0.11.1 casement window's void is confirmed (direction 45 lifted). |
+| testing | #1570 (three stale self-checks updated; waits on the owner's yes through the orchestrator before the queue) → #1581 (plan-hatch Ph9/Ph10 verified on #1583's branch; merge `main` in and mark ready once #1583 lands, direction 49) → self-checks on each new main. The mesh volume of the 1.25e-3 body is done (25 December). #1297 and #733 are closed. |
 
 ## 21 December 2026 — next issues table (superseded by the 22 December one above)
 
