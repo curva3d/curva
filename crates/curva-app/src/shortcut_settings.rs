@@ -1,6 +1,7 @@
-//! Settings → Shortcuts: the keys each command takes, and the mouse drags that move a view (#489,
-//! step 3). Reset puts back Curva's own; Export and Import write and read the profile as a file.
-//! Named profiles, the picker, Duplicate and Rename come later.
+//! Settings → Shortcuts: the profile in use (Curva's own or one the user made), the keys each
+//! command takes, and the mouse drags that move a view (#489, step 3). Reset puts back Curva's
+//! own; Export and Import write and read a profile as a file; Duplicate and Rename keep more
+//! named profiles.
 
 use crate::keymap::{self, ACTIONS, Action, Shortcut};
 use crate::navigation::{Button, Move, Rule, Views};
@@ -31,10 +32,13 @@ enum Header {
 }
 
 impl Curva {
-    /// Settings → Shortcuts: the keys, then the drags, with Reset, Export and Import above them.
+    /// Settings → Shortcuts: the profile picker, the keys, then the drags, with Reset, Export
+    /// and Import above them.
     pub(crate) fn shortcuts_settings(&mut self, ui: &mut egui::Ui) {
         self.settings_ui.shortcut_drawn = true;
         self.serve_shortcut_file();
+        self.profile_row(ui);
+        self.profile_rename_row(ui);
         let header = self.shortcut_header(ui);
         self.capture_shortcut(ui);
         self.keys_section(ui);
@@ -44,6 +48,150 @@ impl Curva {
             Some(Header::Export) => self.open_shortcut_file(ShortcutJob::Export),
             Some(Header::Import) => self.open_shortcut_file(ShortcutJob::Import),
             None => {}
+        }
+    }
+
+    /// The profile row above the tab: the picker, then Duplicate and Rename.
+    fn profile_row(&mut self, ui: &mut egui::Ui) {
+        let text = &self.text;
+        let say = |key: &'static str| text.render(&Message::new(key));
+        let names = self.settings.profiles.names();
+        let active = self.settings.profiles.active_name().to_owned();
+        let mut chosen = active.clone();
+        let mut picked = false;
+        let mut duplicate = false;
+        let mut rename = false;
+        ui.horizontal(|ui| {
+            ui.label(say("ui.shortcuts.profile"));
+            ui_kit::dropdown(ui, "shortcut_profile", active.clone(), |ui| {
+                for name in &names {
+                    if ui_kit::pick(ui, &mut chosen, name.clone(), name.clone()).changed() {
+                        picked = true;
+                    }
+                }
+            });
+            if ui.button(say("ui.shortcuts.duplicate")).clicked() {
+                duplicate = true;
+            }
+            if ui.button(say("ui.shortcuts.rename")).clicked() {
+                rename = true;
+            }
+        });
+        if picked && chosen != active {
+            self.switch_profile(&chosen);
+        }
+        if duplicate {
+            self.duplicate_profile();
+        }
+        if rename && self.settings.profiles.is_own(&active) {
+            self.settings_ui.rename_profile = Some(active);
+        } else if rename {
+            let notice = self
+                .text
+                .render(&Message::new("ui.shortcuts.name_built_in"));
+            self.settings_ui.shortcut_notice = Some(notice);
+        }
+    }
+
+    /// The Rename field, while a profile of the user's own is being renamed: Enter or the Rename
+    /// button keeps the new name, Escape puts it back.
+    fn profile_rename_row(&mut self, ui: &mut egui::Ui) {
+        let Some(mut typed) = self.settings_ui.rename_profile.take() else {
+            return;
+        };
+        let text = &self.text;
+        let say = |key: &'static str| text.render(&Message::new(key));
+        let mut apply = false;
+        let mut cancel = false;
+        ui.horizontal(|ui| {
+            let field = ui.add(ui_kit::field(&mut typed));
+            if field.lost_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter)) {
+                apply = true;
+            }
+            if ui.button(say("ui.shortcuts.rename")).clicked() {
+                apply = true;
+            }
+            cancel = ui.input(|input| input.key_pressed(egui::Key::Escape));
+        });
+        if apply {
+            self.apply_rename(&typed);
+        } else if !cancel {
+            self.settings_ui.rename_profile = Some(typed);
+        }
+    }
+
+    /// Renames the profile in use to the name typed, or says why it could not be.
+    fn apply_rename(&mut self, typed: &str) {
+        match self.settings.profiles.rename(typed) {
+            Ok(name) => {
+                self.settings_ui.rename_profile = None;
+                self.save_settings();
+                let notice = self
+                    .text
+                    .render(&Message::with("ui.shortcuts.renamed", vec![name]));
+                self.settings_ui.shortcut_notice = Some(notice);
+            }
+            Err(error) => {
+                let notice = self.text.render(&Message::new(profile_error_key(error)));
+                self.settings_ui.shortcut_notice = Some(notice);
+                self.settings_ui.rename_profile = Some(typed.to_owned());
+            }
+        }
+    }
+
+    /// Switches to the profile called `to`, keeping the profile in use as it is first.
+    fn switch_profile(&mut self, to: &str) {
+        let current = self.active_profile();
+        if let Ok(next) = self.settings.profiles.switch(current, to) {
+            self.settings.keys = next.keys;
+            self.settings.navigation = next.navigation;
+            self.settings_ui.capturing = None;
+            self.settings_ui.rename_profile = None;
+            self.save_settings();
+        }
+    }
+
+    /// Copies the keys and drags in use into a new profile and switches to it.
+    fn duplicate_profile(&mut self) {
+        let current = self.active_profile();
+        let active = self.settings.profiles.active_name().to_owned();
+        let wanted = self
+            .text
+            .render(&Message::with("ui.shortcuts.copy_of", vec![active]));
+        let name = self.settings.profiles.duplicate(current, &wanted);
+        self.settings_ui.capturing = None;
+        self.save_settings();
+        let notice = self
+            .text
+            .render(&Message::with("ui.shortcuts.duplicated", vec![name]));
+        self.settings_ui.shortcut_notice = Some(notice);
+    }
+
+    /// After a change to the keys or drags: keeps them in the profile in use, or, while Curva's
+    /// own is in use, puts them into a new profile of the user's own copied from it, and saves.
+    fn keep_edited_profile(&mut self) {
+        let current = self.active_profile();
+        if self.settings.profiles.active_name() == shortcut_profile::CURVA {
+            let wanted = self.text.render(&Message::with(
+                "ui.shortcuts.copy_of",
+                vec![shortcut_profile::CURVA.to_owned()],
+            ));
+            let name = self.settings.profiles.duplicate(current, &wanted);
+            let notice = self
+                .text
+                .render(&Message::with("ui.shortcuts.duplicated", vec![name]));
+            self.settings_ui.shortcut_notice = Some(notice);
+        } else {
+            self.settings.profiles.keep(current);
+        }
+        self.save_settings();
+    }
+
+    /// The keys and drags in use now.
+    fn active_profile(&self) -> Profile {
+        Profile {
+            keys: self.settings.keys.clone(),
+            navigation: self.settings.navigation.clone(),
         }
     }
 
@@ -97,7 +245,7 @@ impl Curva {
         if key != egui::Key::Escape {
             let shortcut = keymap::from_press(key, modifiers);
             keymap::set_only(&mut self.settings.keys, action, shortcut);
-            self.save_settings();
+            self.keep_edited_profile();
         }
     }
 
@@ -166,15 +314,16 @@ impl Curva {
             changed = true;
         }
         if changed {
-            self.save_settings();
+            self.keep_edited_profile();
         }
     }
 
-    /// Puts back Curva's own keys and drags, and says so.
+    /// Puts back Curva's own keys and drags in the profile in use (its name stays), and says so.
     fn reset_shortcuts(&mut self) {
         let profile = Profile::default();
         self.settings.keys = profile.keys;
         self.settings.navigation = profile.navigation;
+        self.settings.profiles.keep(self.active_profile());
         self.settings_ui.capturing = None;
         self.save_settings();
         let done = self.text.render(&Message::new("ui.shortcuts.reset_done"));
@@ -254,11 +403,24 @@ impl Curva {
                 self.settings.keys = profile.keys;
                 self.settings.navigation = profile.navigation;
                 self.settings_ui.capturing = None;
-                self.save_settings();
+                // An imported profile becomes the user's own, so Curva's defaults stay intact.
+                self.keep_edited_profile();
                 self.text.render(&Message::new("ui.shortcuts.imported"))
             }
             Err(error) => error,
         }
+    }
+}
+
+/// The wording key for a profile name that was refused.
+fn profile_error_key(error: crate::shortcut_profile::ProfileError) -> &'static str {
+    use crate::shortcut_profile::ProfileError;
+    match error {
+        ProfileError::BuiltIn => "ui.shortcuts.name_built_in",
+        ProfileError::Empty => "ui.shortcuts.name_empty",
+        // A switch to an unknown profile is ignored before it reaches this; if it ever does, the
+        // name it was given is taken as it was.
+        ProfileError::Used | ProfileError::Unknown => "ui.shortcuts.name_used",
     }
 }
 
