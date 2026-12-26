@@ -8,6 +8,71 @@ work session. Newest first.*
 by completing one open `tidy-up` issue in code it owns, before its next feature; with none open, it
 goes straight to features. *(Added to every status page at the owner's request.)*
 
+## 27 December 2026: five older architecture pull requests brought up to date with main
+
+**Done — merged `main` into the conflicting architecture pull requests in the queue order (cron cannot queue the green ones):**
+- **#1400 (styles-storage):** merged `main` and the updated `styles-types` base. Conflicts kept both sides: the Column and Beam icons on main's `pen.stroke()` pen, `library_inputs`/`library_versions` beside `members`, `Column`/`Beam` and `SectionLine` in `PREVIEW_STEPS`, main's `Window` row (with `Shape`) plus the `Column`/`Beam` rows. The merged code failed two tests (files on main newer than the branch): added the Column/Beam buttons (`architecture::WALLS`) and `about.Column`/`about.Beam` lines. Now MERGEABLE, all checks green.
+- **#1529 (styles-main-2):** the same four conflicts resolved the same way, plus the Column/Beam buttons and about lines. Now MERGEABLE, all checks green.
+- **#1530 (curtain-panels):** kept the curtain objects' README lines and the curtain prompt/wording beside main's; in `wall_types.rs` kept the branch's `default_build_up` beside main's new `WallLayer` / `wall_type_layers` / `total_thickness`; kept both preview-list entries and the curtain reference rows with main's `Window` row; added the `CurtainWall`, `CurtainWallFromCurves` and `CurtainPanel` buttons on the Architecture tab and their `about.` lines. MERGEABLE, checks running.
+- **#1485 (wall flip):** kept `WallFlip` beside `LayerNew`/`UserTextNew` in the recipe edits, both prompt lines, the `WallFlip` row with main's `Door` row; added the WallFlip button and about line. MERGEABLE, checks running.
+- **#1480 (wall extend):** the same pattern; kept `WallReach` beside `LayerNew`/`UserTextNew`; added the `ExtendUp`/`Unextend` buttons and about lines. MERGEABLE, checks running.
+
+**Verified locally on each branch** (own worktree, `CARGO_PROFILE_DEV_DEBUG=0`, `CARGO_PROFILE_TEST_DEBUG=0`): `cargo test -p curva-architecture --locked` (177 + 13 on #1400, 184 + 13 on #1529, 176 + 13 on #1530, 145 + 13 on #1485 and #1480), `cargo test -p curva-commands --lib --locked` (1253 passed on #1400 and #1529, 1250 on #1530, 1246 on #1485 and #1480), `cargo test -p curva-size-check`, `cargo fmt --all --check`; `cargo clippy -p curva-architecture -p curva-document -p curva-commands --all-targets --locked -- -D warnings` clean on #1400. `C:\curva-targetrchitecture` cleaned afterwards.
+
+**Left:** cron still cannot queue. Next issue work (#1441 slab layer positions, then #1401 curtain walls step 1) waits for #1407 and its base. #1374 (columns and beams) is still DIRTY; #1392's tree already carries Column and Beam, so check what #1374 still adds before merging. #1401's base is `deps/opo-templates-head`. No architecture issue is `agent-ready`.
+
+## 26 December 2026: styles stack's base up to date with main; window void confirmed
+
+**Done — PR #1392 (styles-types), green and waiting for the queue:** merged `main` into the styles
+stack's base, the first of the 24 December order. Conflicts resolved: kept the Column and Beam icons
+on main's new `pen.stroke()` pen; kept main's `library_inputs` and `library_versions` modules beside
+`members`; kept `Column`/`Beam` and `SectionLine` in `PREVIEW_STEPS`; kept main's `Window` row (with
+`Shape`) and added the `Column` and `Beam` rows. The merged code then failed two tests, fixed in a
+second commit: `Column` and `Beam` had no buttons on the Architecture tab (`architecture::WALLS`) and
+no `about.Column` / `about.Beam` lines in `locales/en-about.txt` (both new on main after the branch
+was cut). Comment `recheck` posted for the CLA run. Cron cannot queue it.
+
+**Verified locally:** `cargo test -p curva-architecture` (169 + 13), `cargo test -p curva-commands
+--lib` (1247 passed, then the two fixed tests green alone), `cargo test -p curva-size-check`,
+`cargo clippy -p curva-architecture -p curva-commands -p curva-app --all-targets --locked -- -D
+warnings`, `cargo fmt --all --check`. Built with `CARGO_PROFILE_DEV_DEBUG=0` and
+`CARGO_PROFILE_TEST_DEBUG=0`; `C:\curva-target\architecture` cleaned afterwards.
+
+**Direction 45 — window void confirmed:** commented on #1551 that the larger cut is intended.
+Library 0.11.1's casement window adds two void bodies for the sill boards (`Model_void_2` inner,
+1240 × 70 × 20 mm; `Model_void_3` outer, 1260 × 70 × 30 mm) that cut the wall behind the sills,
+about 4.4 M mm³ more than the 1200 × 1350 × 230 opening (4.695 M measured, within 0.1 %). New
+windows are built with `window-casement-0.11.1`; older windows keep the old object through
+`library_versions`. Testing's `windows` check (#1570) can be queued.
+
+**Left:** no open architecture issue is `agent-ready`. The rest of the architecture queue waits
+for a session that can queue it: #1392 (now up to date) → #1391 → #1400 → #1407 → #1410 → #1503 →
+#1529 → #1530 → #1374 → #1348 → #1567 → #1560 → #1485 → #1480. #1529, #1530, #1374, #1348, #1485
+and #1480 are still DIRTY with `main` and come after the stack lands; #1401 waits on its base branch.
+
+## 24 December 2026: revolution solids built; #1495 superseded
+
+**Done — PR #1567, checks running:** `main` is on opo-rs `40709fd` (#1548, which already carries
+the port to `b3210f0` that #1495 did for #1371), so **#1495 was closed as superseded**. One gap
+was still open on `main`: `convert.rs` returned "nothing" for an OPO `Revolution` solid (turned
+profile), so such an object would silently get no solid. #1567 restores the revolution support
+from #1495 on top of `main` — `convert.rs` builds it through `Body::revolved` (a screw motion is
+refused with a plain message), `doors.rs` maps its points, uncut outline and frame — with two
+tests (a full turn's volume; the refused rise).
+
+**Verified locally:** `cargo test -p curva-architecture --locked` (147 unit + 13 integration,
+the two new tests also run alone with `--exact`), `cargo test -p curva-size-check --locked`,
+`cargo clippy -p curva-architecture --all-targets -- -D warnings`, `cargo fmt -p
+curva-architecture -- --check`. Built with `CARGO_PROFILE_DEV_DEBUG=0`; `C:\curva-target\architecture`
+cleaned afterwards (C: 116 GB free).
+
+**No queued architecture issue to claim:** every open architecture-labelled issue is in Backlog
+or M4 and not `agent-ready` (#1441 slab layers, #1405 curtain-wall tracking, #1388 VisualARQ
+tracking, #989 kernel speed, #987 plans for display, #916 history model). The columns-and-beams
+and styles work is in the interactive project threads (`C:\curva` was checked out on
+`columns-and-beams-joins-styles` with uncommitted work in `curva-architecture`, left alone).
+Cron cannot add #1567 to the merge queue; it waits green for the interactive orchestrator session.
+
 ## 23 December 2026: ported to OPO b3210f0 (#1371)
 
 **Done — PR #1495, ready and checks running:** `curva-architecture` moved from opo-rs `3687c7c` to
