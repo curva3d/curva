@@ -26,6 +26,8 @@ pub(crate) struct SettingsUi {
     project_typed: Option<(usize, String)>,
     /// What the Shortcuts tab last said about a file it read or wrote.
     pub(crate) shortcut_notice: Option<String>,
+    /// The Shortcuts tab's profile being renamed: the name typed so far while the field is open.
+    pub(crate) rename_profile: Option<String>,
 }
 
 /// The Settings panel's tabs.
