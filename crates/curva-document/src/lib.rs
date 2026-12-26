@@ -33,7 +33,9 @@ pub use grips::Grip;
 pub use undo_budget::UndoLimits;
 use undo_budget::weigh;
 pub mod blocks;
+pub mod object_styles;
 pub use blocks::{BlockDefinition, BlockEdit, Instance, PLACED_AS_IS, Placement};
+pub use object_styles::{ObjectLayer, ObjectSize, ObjectStyle};
 mod disk;
 pub use disk::DiskState;
 mod layers;
@@ -82,6 +84,7 @@ pub use history::{
 pub use network::network_families;
 pub use patch_record::{PatchMethod, PatchOptions, make_patch, patch_body};
 
+mod document_styles;
 mod groups;
 mod linetype;
 mod object;
