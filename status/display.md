@@ -7,6 +7,115 @@
 by completing one open `tidy-up` issue in code it owns, before its next feature; with none open, it
 goes straight to features. The open issues are listed in `docs/reviews/code-health-2026-11-19.md`.
 *(Added to every status page at the owner's request.)*
+## 27 December 2026
+
+**Done (scheduled session, 01:00 Singapore time)**
+- **#1580 (live on-screen plans draw paper hatches 50× too dense; Next release, direction 48): PR #1583, branch `1580-live-plan-hatch-scale`, worktree `C:\\curva-wt\\display-1580`.** A live plan in a model view builds its page in model millimetres, but `region_marks` scaled OPO hatches with `sheet_scale` (right only for a page in paper millimetres): paper hatches came out 2.8 mm apart in the model instead of 140 mm at 1:50 (block hatch 1299 lines instead of 26; the insulation's second family hit the 20,000-piece cap, `MOST_PIECES`), and a model hatch would come out at 1/50 of real size. Now `page_hatch.rs` has `PageSpace { Sheet, Model }`, `page_scale` and `HatchScale { space, denominator }`: on a sheet `sheet_scale` as before, in the model `model_view_scale` (paper × `MODEL_VIEW_DENOMINATOR` = 50, model × 1). `region_marks` takes a `HatchScale`; `PlanLook` carries it; sheet details pass `PageSpace::Sheet`; `plan_page` gains a `space: PageSpace` argument; the live page in `curva-app/src/plan_pages.rs` passes `PageSpace::Model` (two lines there). New test `a_live_model_page_draws_paper_hatches_at_1_to_50_and_model_hatches_at_real_size` (a live `plan_page` draws a 2 mm-on-paper family 100 mm apart in the model and a 75 mm model family 75 mm apart) fails before the fix (paper gaps 2.0 mm) and passes after; new unit test for `HatchScale::factor` in `page_hatch.rs`; the existing `the_screen_and_the_pdf_draw_the_cut_lines_alike` updated for the new argument (sheet path unchanged). Locally (target `C:\\curva-target\\display`): `cargo test -p curva-viewport print::` 71 passed, `page_hatch::` 19 passed, the new test alone with `--exact` 1 passed; `cargo check -p curva-app --locked`, `cargo clippy -p curva-viewport --all-targets --locked -- -D warnings`, `cargo fmt --all -- --check` clean. All five checks green (plan, weakened tests, macOS stand-in, Ubuntu, Windows), CLEAN, marked ready; a scheduled session cannot queue it (direction 35). No shared list touched; no test weakened.
+- **For testing:** once #1583 is on main, merge main into #1581 (`testing-1186-planview`) and rerun `--check plan-hatch`; Ph9 and Ph10 should pass (10 passed expected). #1453 still waits on the owner's choice (direction 47); nothing else started.
+
+**Claimed**
+- #1580 is `in-progress` with PR #1583. #1002 stays `in-progress` until #1349 and #1350 settle.
+
+**Waiting to merge**
+- #1492, #1513, #1573, #1575 (this page), #1578 and #1583 — all green and CLEAN; queue them by hand from an interactive session (cron cannot enqueue).
+
+**Next**
+- #1583 cherry-picked/merged by the owner's interactive session; then #1453 once the orchestrator relays the owner's choice, #1471 viewport picks carry the hit point, #1186 remaining gaps, #226 remaining (shadow softness), #987 (needs an `opo` build), #227 (needs Rhino 8), #899, #911, #1579. #1002 stays `in-progress`.
+
+## 26 December 2026
+
+**Done (scheduled session, 01:00 Singapore time)**
+- **#1473 (Floating Display panel covers Status at a small window and 150 %): PR #1578, branch `1473-display-panel-overlap`, worktree `C:\\curva-wt\\display-1473`.** The issue body only said `@/tmp/overlap.md`, a file that did not upload, so the original numbers are lost; worked from the title and the layout code. `layout::arrange` clamped floating panels only to the window, so in a short window (fewer points at 150 % interface size) the Display panel could be placed over the Status panel. Floating panels now stay between the docked top and bottom rows and shrink to fit; touching a row is allowed so Settings at the window's centre stays put, and the standard Display place is unchanged when there is room. New test `the_display_panel_never_covers_the_status_panel_when_the_window_is_short` fails at 1280 x 220 before the change (`Display [[14.0 100.0] - [304.0 164.0]] over Status [[14.0 153.0] - [399.0 206.0]]`) and passes after it. Locally: `cargo fmt --all -- --check` clean; `cargo clippy -p curva-app --all-targets --locked -- -D warnings` clean; `cargo test -p curva-app --locked` 285 passed, 0 failed; the new test alone with `--exact` passes. All checks green (plan, weakened tests, macOS stand-in, Ubuntu and Windows) and CLEAN; marked ready; a scheduled session cannot queue it (direction 35). No shared list touched; no existing test changed.
+- **#1453 still waits on the owner's choice (direction 47)**; nothing else started.
+
+**Claimed**
+- #1473 is `in-progress` with PR #1578. #1002 stays `in-progress` until #1349 and #1350 settle.
+
+**Waiting to merge**
+- #1492, #1513, #1573, #1575 (this page) and #1578 once green. Queue them by hand from an interactive session.
+
+**Next**
+- #1453 once the orchestrator relays the owner's choice; then #1471 viewport picks carry the hit point, #1186 remaining gaps, #226 remaining (shadow softness), #987 (needs an `opo` build), #227 (needs Rhino 8), #899, #911. #1002 stays `in-progress`.
+
+## 25 December 2026
+
+**Done**
+- **#1412 and #1413 closed as superseded by `main`.** Merging `main` into each showed the work is already there via **#1538 (26138467, 23 December)**: the supersampled PNG writer and 300 dpi sheets (#1412) and the shared-edge join, `paper_weights` (0.35 / 0.18 / 0.13 mm) and the joint checks `joint-l`, `joint-t`, `joint-butt` (#1413). The only piece not on main was the 9-line "Paper's default widths" table in `docs/specs/views-and-styles.md`.
+- **#1573 (ready, green, CLA `recheck` passed, all 5 checks green, CLEAN): adds that table to the views spec.** Docs only; worktree `C:\\curva-wt\\display-1399`, branch `1399-hatch-corner`. Waits for the queue (cron cannot enqueue).
+- **#1399 closed as done**, with the corner pictures posted on the issue (300 dpi, from `curva-app --ui-checks <folder> --check joint-l` on main `2de01bc6`, release build of this branch in `C:\\curva-target\\display`, 21 min; J1 passed, 1 passed, 0 failed; files in `C:\\curva-scratch\\display\\s1399\\jointl-run1`). Pictures at 1:50, 1:100 and 1:20 are on branch `pictures/1399-joint` (`checks/1399/`, scratch branch, never merged) so they show in the issue. Looked at the corner up close: no diagonal seam line; the crossed hatch keeps the same phase and spacing from one wall into the other; outer edges read the same on both walls (the old gap vs solid black was 150 dpi rounding); lines smooth, cut outlines heavier than hatch. All four items were already on main: `open_runs` with its tests, hatch origin at the model origin (`two_walls_of_one_material_meet_their_lines_at_their_joint`), supersampled `page_png`/300 dpi, `paper_weights`.
+
+**Claimed / waiting to merge**
+- Nothing in progress. #1492, #1513, #1566 (status) and #1573 are green and wait for the merge queue.
+
+**Next**
+- **#1453 (on-screen Paper wall joints): needs a decision before code.** Since #1538, an on-screen top-view plan is drawn from the vector page (joints removed, same as the PDF) only when the `plan_pages` setting is on, and it is off by default (`curva-app/src/theme.rs`). With it off, the on-screen Paper view draws the walls through the 3D outline path and the corner seam stays. Choice for the orchestrator/owner: (A) make `plan_pages` the default for Paper top views once the screen matches the PDF, or (B) have the 3D path skip a wall's shared edge, which means applying the plan join outside plans. Recommendation: A, as the live-plans spec §2 already says.
+- Then #1473 floating Display panel at 150 %, #1471 viewport picks carry the hit point, #1186 remaining gaps, #226 remaining (shadow softness), #987 (needs an `opo` build), #227 (needs Rhino 8), #899, #911. #1002 stays `in-progress` until #1349 and #1350 settle.
+
+## 24 December 2026
+
+**Done**
+- **#1492 (Paper background grain, #226) and #1493 (the 23 December status page) brought up to date with `main` and pushed; both all green** on Linux, Windows, the macOS stand-in, `plan` and `weakened tests`. They wait only for the merge queue (cron cannot enqueue them).
+- **#1513 (outlines per object, from the owner's project thread) check failure fixed:** clippy's `items_after_test_module` in `curva-viewport/src/scene_numbers.rs` — the two chunk helpers sat after the test module; moved before it, no behaviour change; `main` merged in just before the push (head `df1d62b8`). Locally on Windows (worktree `C:\curva-wt\display-1513`, target `C:\curva-target\display`): `cargo fmt --all --check` clean; `cargo clippy -p curva-viewport --all-targets --locked -- -D warnings` clean; `cargo test -p curva-viewport --lib --locked` 432 passed, 0 failed (389 before `main`'s 43 new tests came in); the six `scene_numbers` tests each alone with `--exact` pass. GitHub checks were running when this page was written.
+
+**Claimed**
+- #226 (in progress on #1492) and #1002 as before. No new issue taken this session: #1513 was the orchestrator's next item.
+
+**Waiting to merge**
+- #1492, #1493 and #1513 — all green (once #1513's checks finish); queue them by hand from an interactive session.
+
+**Next, in the orchestrator's 23 December order**
+- #1399 Paper plan prints → #1453 on-screen Paper wall joints → #1473 floating Display panel at 150 % → #1471 viewport picks carry the hit point → #1186 remaining gaps → #226 remaining (shadow softness) → #987 line for line with OPO's plan (needs an `opo` build) → #227 figures against Rhino 8 → #899 → #911. #1002 stays `in-progress` until features' #1349 and #1350 settle.
+
+## 23 December 2026
+
+**Done**
+- **Paper background grain drawn** (#226; draft PR #1492, branch `226-paper-background`). Re-read #226 first: all three parts of its 9 December scope are on main — `226-views-items` merged as PR #1100 on 13 December and its branch was not behind main (the 21 December note below was stale), the Style panel as #1107/#1109; with the style/shadow work of #1001, #1078 and #1339. What remained was the Background layer's paper grain: a style filled with paper (`Fill::Paper`, with a grain slider in the Style panel) drew as a flat colour. Now the backdrop, drawn with Curva's extended surface, carries the grain as a uniform and adds the Finish layer's pixel-fixed speckle in its unlit branch only — behind the model, not on faces or lines (`view_style.rs` `Style::paper_grain`; `pilot/clip.rs`, `pilot/clip.wesl`; custom Bevy part `paper-background`, row in `docs/bevy/custom-parts.md`). The backdrop's code moved to `pilot/scene/backdrop.rs`: `scene.rs` was 808 lines and `update()` had grown, now both within the limits (`update()` 112 lines of the 114 allowed in `known.txt`). Tests: `pilot::tests::a_paper_background_shows_its_grain_behind_the_model` (flat at grain 0; speckled at 0.6 about the same mean; a face in front keeps its colour) and `view_style::tests::the_paper_background_s_grain_reaches_the_drawing`; both alone with `--exact`; `cargo test -p curva-viewport --lib --locked --release` 383 passed, 0 failed; fmt, clippy `-D warnings`, `cargo check -p curva-app --locked --release` and `cargo test -p curva-size-check --locked --release` clean. Nothing built in changes: Paper is one flat colour, so only styles whose background fill is Paper draw grain. Not covered: the non-Bevy fallback path (the card refused Bevy) still clears the background flat.
+
+**Claimed**
+- #226 has `in-progress` with a comment; draft PR #1492 opened. #1002 stays `in-progress` here until features' #1349 and #1350 settle.
+
+**Waiting to merge**
+- #1492 (draft at open; checks were pending) and this status pull request. Cron sessions cannot add pull requests to the merge queue — queue them by hand.
+
+**Next**
+- #226 stays open for shadow softness in pixels (needs Bevy's `experimental_pbr_pcss`, not turned on) and the owner's ambient-colour question.
+- #1471 (viewport picks carry the hit point) is `agent-ready, display`; its own note says to wait for the Layouts work changing `viewports.rs` (the views pull requests from the owner's project threads).
+- #987 line for line with OPO's own plan (needs an `opo` build, not on this PC), then #227's figures against Rhino 8 (needs a Rhino session).
+
+## 22 December 2026
+
+**Done**
+- **A perspective section keeps its cut fill when the cut reaches behind the camera** (#1186, item 12; PR #1375, branch `1186-section-fill-perspective`). A clipping plane crossing a perspective detail's eye used to drop the whole fill of the cut face, because one corner of its outline had no place on paper; the outline is now cut at the camera's near plane first, and the cut's hatch lines are cut there too. Parallel views are unchanged. New test `a_perspective_cut_fill_keeps_the_part_in_front_of_the_camera` fails on main ("the cut fill was dropped") and passes with the fix; `cargo test -p curva-viewport --locked --release print::` 43 passed, 0 failed; `cargo fmt --check` clean; `cargo clippy -p curva-viewport --lib --locked --release -- -D warnings` clean. The other item-12 gap (hatch lines print as hairlines) stays on purpose.
+
+**Claimed**
+- #1002 stays `in-progress` here until features' #1349 and #1350 settle.
+
+**Waiting to merge**
+- PR #1375 (marked ready; CI checks were still running when this page was written) and this status pull request. Cron sessions cannot add pull requests to the merge queue — queue them by hand.
+
+**Next**
+- #226 remaining: the views-as-saved-items branch `226-views-items` is about 199 commits behind main and not built since 12 December; it needs main merged, a build, and a fresh reading of #226's three parts.
+- #987 line for line with OPO's own plan (needs an `opo` build, not on this PC), then #227's figures against Rhino 8 (needs a Rhino session).
+
+## 21 December 2026
+
+**Done**
+- **Filed #1349** (`features`, no milestone yet): the rest of #1002 — the kernel's `Body::edge_curves()` on a freshly stretched ellipsoid. First third-axis preview: bodies 104–138 ms plus outline curves 15–155 ms (155 ms at 0.2 of the first radius, 40 ms at 0.3, 16 ms from 0.4); every later move: 2.6–3.0 ms for the two stretches plus 13–17 ms for `edge_curves` of the fresh body. The framework asks `Shape::outlines()` (`curva-document/src/shape.rs:148`) on each `Made` shape, so the fresh body pays `exact_edge`/`trimmed_to` each move; the likely place to look and what display would like are in the issue. Comment posted on #1002.
+- **Hand-checked Box's intermittent stall on the 356 MB model** (#1002, #1190): release build of main `43c8de37`, three runs of `curva-app --open copy.3dm --ui-checks <folder> --check previews` with `CURVA_FRAME_LOG` (logs and screenshots in `C:\curva-scratch\display\s1002\run{1,2,3}`). The check passes 3/3 in every run. The intermittent stalls are **not the Box preview**: background healing places a group of healed solids 14.3–15.0 s after the model is shown (2.1–2.2 s) and again at healing's end (1.1–2.6 s, 3.1–6.9 s later; run 3 ended before the second). The check's own screenshot shows "Healing solids - 47%" in the command bar. Bevy takes 16–91 ms of the stall frames and 0 new pipelines; the rest is `refresh_scene` rebuilding the whole model after `Repairing::collect` (`PLACE_EVERY = 15 s`, `curva-commands/src/repairing.rs`). Testing's 5.4–7.1 s (2 of 3 runs) is the same two placements on a busier machine. Filed for features as **#1350** with the numbers and where a fix could go (warm the new bodies' exact edges in the worker; smaller/more frequent groups; incremental scene update, which touches `Outlines::of_space`/`SceneParts::shared` in `curva-viewport` as much as `refresh_scene`, so features may send display a `display` issue for its part). Posted on #1002 and #1190. Opening unchanged at 28–30 s.
+
+**Claimed**
+- #1002 stays `in-progress` here until #1349 and #1350 are settled: the small-model pause it was filed for is gone on main (fresh process, longest frame 34 ms), Ellipsoid's rest is #1349, the large-model stall is #1350.
+
+**Waiting to merge**
+- Nothing.
+
+**Next**
+- #1186 items left after #1331 (display's two known gaps: hatch lines print as hairlines, on purpose; a perspective section loop with a point behind the camera drops its fill, rare) → #987 line-for-line with OPO's plan (needs an `opo` build) → #227 speed figures against Rhino 8 → #226 remaining.
+
+**Notes**
+- Worked in `C:\curva` with worktree `C:\curva-wt\display-status-21dec` and the display build folder `C:\curva-target\display` (now a release build of `43c8de37`, about 3 GB; a fresh release build of `curva-app` with `-j 2` took 55 minutes). The 20 December orchestrator page says the new setup works on `E:\curva`; the display stream's own layout still says repository `C:\curva`, never git or builds on `E:`.
+- No tidy-up issues are open.
+
 ## 20 December 2026
 
 **Done**
