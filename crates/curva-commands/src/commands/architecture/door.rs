@@ -2,7 +2,9 @@
 //! pointer along it, already cut in, its swing showing; a click places it. A typed number places it
 //! that far from the nearer end of the wall under the pointer. Options: `Width` and `Height` (the
 //! door's nominal size), `Hinge` (Left, Right) and `Opens` (In: towards the side of the wall the
-//! pointer is on; Out: away from it).
+//! pointer is on; Out: away from it). `Top`, `Frame` and `Glazing` are the library's choices for the
+//! head, the frame and the leaf's glass (see `curva_architecture::library_inputs`); a door whose
+//! bundled object does not declare them takes no value for them.
 //!
 //! The door belongs to its wall (#988): move the wall and the door goes with it; move the door and
 //! it slides along its wall. Other door types wait for a type library (spec §2).
@@ -11,6 +13,8 @@ use crate::Message;
 use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef, Value};
 use curva_architecture::builder::{WallPick, door_preview, wall_near};
 use curva_architecture::doors::{DOOR_TYPE, DoorSize};
+use curva_architecture::library_inputs;
+use curva_architecture::library_versions;
 use curva_document::Shape;
 use curva_document::opo::{Host, OpoObject, PATH};
 use curva_kernel::Point;
@@ -19,6 +23,12 @@ const WIDTH: &str = "Width";
 const HEIGHT: &str = "Height";
 const HINGE: &str = "Hinge";
 const OPENS: &str = "Opens";
+/// The shape of the head of the opening (the table's `top_shape`).
+const TOP: &str = "Top";
+/// The frame (the table's `frame_type`).
+const FRAME: &str = "Frame";
+/// The glazing of the leaf (the table's `leaf_glazing`).
+const GLAZING: &str = "Glazing";
 
 /// The door type's own nominal size, in millimetres: a door this size keeps no values of its own.
 const TYPE_SIZE: [f64; 2] = [900.0, 2100.0];
@@ -37,18 +47,25 @@ impl Recipe for Door {
         OptionDef::distance(HEIGHT, TYPE_SIZE[1], false),
         OptionDef::name(HINGE, "Left"),
         OptionDef::name(OPENS, "In"),
+        OptionDef::name(TOP, "Flat"),
+        OptionDef::name(FRAME, "Wrap around"),
+        OptionDef::name(GLAZING, "None"),
     ];
 
     fn choices(&self, _cx: &Context<'_>, option: &str) -> Option<Vec<String>> {
         match option {
             HINGE => Some(vec!["Left".into(), "Right".into()]),
             OPENS => Some(vec!["In".into(), "Out".into()]),
+            TOP => library_inputs::choice_labels("top_shape"),
+            FRAME => library_inputs::choice_labels("frame_type"),
+            GLAZING => library_inputs::choice_labels("leaf_glazing"),
             _ => None,
         }
     }
 
     fn steps(&self, _cx: &Context<'_>) -> Vec<StepDef> {
-        vec![StepDef::point_or_number("prompt.door.place").offering(&[WIDTH, HEIGHT, HINGE, OPENS])]
+        let offered = &[WIDTH, HEIGHT, HINGE, OPENS, TOP, FRAME, GLAZING];
+        vec![StepDef::point_or_number("prompt.door.place").offering(offered)]
     }
 
     fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
@@ -78,6 +95,21 @@ impl Recipe for Door {
     }
 }
 
+/// The choices the options make, as the library's inputs name them.
+fn picks(cx: &Context<'_>) -> Vec<(&'static str, String)> {
+    vec![
+        ("top_shape", library_inputs::value_of_label(&cx.name(TOP))),
+        (
+            "frame_type",
+            library_inputs::value_of_label(&cx.name(FRAME)),
+        ),
+        (
+            "leaf_glazing",
+            library_inputs::value_of_label(&cx.name(GLAZING)),
+        ),
+    ]
+}
+
 /// The size the options ask for, in millimetres: only what differs from the type's.
 fn size(cx: &Context<'_>) -> DoorSize {
     let unit = cx.doc.state().unit.millimetres();
@@ -88,6 +120,9 @@ fn size(cx: &Context<'_>) -> DoorSize {
     DoorSize {
         width: own(WIDTH, TYPE_SIZE[0]),
         height: own(HEIGHT, TYPE_SIZE[1]),
+        // A new door is the newest version, with the choices the options make.
+        choices: library_inputs::picked_values(DOOR_TYPE, &picks(cx)),
+        version: Some(library_versions::CURRENT.to_owned()),
         ..DoorSize::default()
     }
 }
@@ -229,10 +264,16 @@ mod tests {
     }
 
     #[test]
+    // Its name stays as it was: a new door keeps only its library version, not no values.
     fn a_door_of_the_type_size_keeps_no_values_of_its_own() {
+        use curva_architecture::library_versions::{CURRENT, VERSION_KEY};
         let mut doc = with_wall();
         run(&mut doc, &["door", "2000,300"]);
         let door = doc.state().objects.last().unwrap().id;
-        assert!(doc.opo_object(door).unwrap().values.is_empty());
+        let values = &doc.opo_object(door).unwrap().values;
+        // No size is kept: the newest object takes its size from its type, and the only value
+        // the door keeps is the version it was built with.
+        assert_eq!(values.len(), 1, "{values:?}");
+        assert_eq!(values[VERSION_KEY], CURRENT);
     }
 }
