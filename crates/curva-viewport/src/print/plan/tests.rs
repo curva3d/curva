@@ -855,6 +855,48 @@ fn two_walls_that_meet_share_no_outline_at_their_joint() {
     );
 }
 
+/// A door whose plan has a paper hatch 2 mm apart on paper and a model hatch 75 mm apart in the
+/// model, in two regions one above the other.
+fn paper_and_model_hatches(_: &Document, objects: &[u64]) -> Vec<Rebuilt> {
+    let rect = |y0: f64, y1: f64| {
+        Curve::polyline(
+            vec![
+                [0.0, y0, 0.0],
+                [1000.0, y0, 0.0],
+                [1000.0, y1, 0.0],
+                [0.0, y1, 0.0],
+            ],
+            true,
+        )
+        .unwrap()
+    };
+    let region = |y0: f64, y1: f64, material: &str, scale: ScaleMode, spacing: f64| PlanHatch {
+        loops: vec![rect(y0, y1)],
+        layer: 0,
+        level: Level::Medium,
+        hatch: HatchDef {
+            material: material.to_owned(),
+            spec: Some(HatchSpec::Lines {
+                scale,
+                families: vec![LineFamily {
+                    angle: 0.0,
+                    origin: [0.0, 0.0],
+                    offset: [0.0, spacing],
+                    dashes: Vec::new(),
+                }],
+            }),
+        },
+    };
+    let plan = PlanData {
+        hatches: vec![
+            region(0.0, 1000.0, "block", ScaleMode::Paper, 0.002),
+            region(2000.0, 3000.0, "brick", ScaleMode::Model, 0.075),
+        ],
+        ..PlanData::default()
+    };
+    rebuilt(objects, Vec::new(), plan)
+}
+
 /// A door whose open leaf is a region hatched with a family of lines 2 mm apart on the sheet.
 fn hatched_leaf(_: &Document, objects: &[u64]) -> Vec<Rebuilt> {
     let family = LineFamily {
@@ -1048,6 +1090,7 @@ fn the_screen_and_the_pdf_draw_the_cut_lines_alike() {
         &[],
         &project,
         None,
+        crate::page_hatch::PageSpace::Model,
         crate::page_hatch::MODEL_VIEW_DENOMINATOR,
         crate::print::PrintColour::Display,
         Some(crate::print::CutStyle::of_view(&view)),
@@ -1249,6 +1292,68 @@ fn a_hatched_region_prints_lines_inside_its_outline_on_a_plan() {
     let marks = printed(&doc, sheet);
     // Its outline, and the lines of its hatch: more than the outline alone.
     assert!(lines_from(&marks, door) > 2, "{marks:?}");
+}
+
+/// A live plan in a model view draws its paper hatches at 1 to 50 in the model and its model
+/// hatches at real size (#1580): a paper hatch 2 mm apart on paper is 100 mm apart in the model
+/// (not 2 mm), and a model hatch 75 mm apart stays 75 mm apart (not 1.5 mm).
+#[test]
+fn a_live_model_page_draws_paper_hatches_at_1_to_50_and_model_hatches_at_real_size() {
+    let mut doc = Document::default();
+    doc.set_opo_builder(Some(paper_and_model_hatches));
+    let door = doc.add_opo(OpoObject::new("door"));
+    doc.refresh_history();
+    let state = doc.state();
+    let mut keeper = crate::print::plan_keeper(state);
+    let project = |point: Point| Some([point[0], point[1]]);
+    let marks = crate::print::plan_page(
+        &mut keeper,
+        state,
+        500.0,
+        &[],
+        &project,
+        None,
+        crate::page_hatch::PageSpace::Model,
+        crate::page_hatch::MODEL_VIEW_DENOMINATOR,
+        PrintColour::Display,
+        None,
+    );
+    // The y of each horizontal hatch line the door draws: the paper region above, the model below.
+    let hatch = super::super::paper_weights::HATCH_MM;
+    let mut ys: Vec<f64> = marks
+        .iter()
+        .filter_map(|mark| match mark {
+            Mark::Line {
+                points,
+                width,
+                source: Some(s),
+                ..
+            } if *s == door && (*width - hatch).abs() < 1e-9 => Some(points[0][1]),
+            _ => None,
+        })
+        .collect();
+    ys.sort_by(f64::total_cmp);
+    let spacing = |from: f64, to: f64| -> Vec<f64> {
+        let in_band: Vec<f64> = ys
+            .iter()
+            .copied()
+            .filter(|y| (from..=to).contains(y))
+            .collect();
+        let gaps: Vec<f64> = in_band.windows(2).map(|pair| pair[1] - pair[0]).collect();
+        gaps.into_iter().filter(|gap| *gap > 1e-6).collect()
+    };
+    let paper = spacing(0.0, 1000.0);
+    assert!(paper.len() >= 8, "paper lines: {ys:?}");
+    assert!(
+        paper.iter().all(|gap| (gap - 100.0).abs() < 1e-6),
+        "paper gaps: {paper:?}"
+    );
+    let model = spacing(2000.0, 3000.0);
+    assert!(model.len() >= 11, "model lines: {ys:?}");
+    assert!(
+        model.iter().all(|gap| (gap - 75.0).abs() < 1e-6),
+        "model gaps: {model:?}"
+    );
 }
 
 #[test]

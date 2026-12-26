@@ -134,6 +134,47 @@ pub fn model_view_scale(scale: OpoScale) -> f64 {
     }
 }
 
+/// Where a plan page's lengths are measured, which decides how its hatches are scaled: on paper (a
+/// sheet page, in paper millimetres) or in the model (a live plan in a model view, in model units).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PageSpace {
+    /// Page coordinates are paper millimetres; hatches follow [`sheet_scale`].
+    Sheet,
+    /// Page coordinates are the model's own; hatches follow [`model_view_scale`]: a paper hatch at
+    /// [`MODEL_VIEW_DENOMINATOR`] times its sheet size, a model hatch at real size.
+    Model,
+}
+
+/// The scale a hatch takes on a plan page in `space` for an OPO hatch read at `scale` on a plan at
+/// 1 to `denominator`: [`sheet_scale`] on a sheet, [`model_view_scale`] in the model. `None` when a
+/// sheet scale is asked for at a denominator that is not a positive number.
+#[must_use]
+pub fn page_scale(space: PageSpace, scale: OpoScale, denominator: f64) -> Option<f64> {
+    match space {
+        PageSpace::Sheet => sheet_scale(scale, denominator),
+        PageSpace::Model => Some(model_view_scale(scale)),
+    }
+}
+
+/// How a plan page scales its hatches: where its lengths are measured (`space`) and the plan's
+/// scale, as 1 to `denominator`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct HatchScale {
+    /// Where the page's lengths are measured.
+    pub space: PageSpace,
+    /// The plan's scale, as 1 to this.
+    pub denominator: f64,
+}
+
+impl HatchScale {
+    /// The scale for an OPO hatch read at `scale`: [`page_scale`] with this page's space and
+    /// denominator.
+    #[must_use]
+    pub fn factor(self, scale: OpoScale) -> Option<f64> {
+        page_scale(self.space, scale, self.denominator)
+    }
+}
+
 /// The annotation's drawing with the dots of its hatch added as small filled discs.
 /// `annotation_drawing` leaves dots out, so this adds them: the screen and the sheet both draw
 /// the drawing this returns, and so the same dots.
@@ -434,6 +475,27 @@ mod tests {
         assert_eq!(sheet_scale(OpoScale::Model, 50.0), Some(0.02));
         assert_eq!(sheet_scale(OpoScale::Model, 100.0), Some(0.01));
         assert_eq!(sheet_scale(OpoScale::Model, 0.0), None);
+    }
+
+    #[test]
+    fn a_model_page_scales_paper_hatches_at_1_to_50_and_keeps_model_hatches_at_real_size() {
+        let model = HatchScale {
+            space: PageSpace::Model,
+            denominator: MODEL_VIEW_DENOMINATOR,
+        };
+        assert_eq!(model.factor(OpoScale::Paper), Some(50.0));
+        assert_eq!(model.factor(OpoScale::Model), Some(1.0));
+        let sheet = HatchScale {
+            space: PageSpace::Sheet,
+            denominator: 100.0,
+        };
+        assert_eq!(sheet.factor(OpoScale::Paper), Some(1.0));
+        assert_eq!(sheet.factor(OpoScale::Model), Some(0.01));
+        let bad = HatchScale {
+            space: PageSpace::Sheet,
+            denominator: 0.0,
+        };
+        assert_eq!(bad.factor(OpoScale::Model), None);
     }
 
     #[test]
