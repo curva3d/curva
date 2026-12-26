@@ -1,0 +1,1320 @@
+{
+  "header": {
+    "id": "opo-format.org/library/objects/door-sliding/object.ifcx",
+    "ifcxVersion": "ifcx_alpha",
+    "dataVersion": "0.3.0",
+    "author": "opo-format.org",
+    "timestamp": "2026-12-22"
+  },
+  "imports": [
+    {
+      "uri": "https://ifcx.dev/@standards.buildingsmart.org/ifc/core/ifc@v5a.ifcx"
+    },
+    {
+      "uri": "https://ifcx.dev/@standards.buildingsmart.org/ifc/core/prop@v5a.ifcx"
+    },
+    {
+      "uri": "https://ifcx.dev/@openusd.org/usd@v1.ifcx"
+    },
+    {
+      "uri": "https://opo-format.org/schema/0.1/opo@v0.1.ifcx"
+    }
+  ],
+  "schemas": {},
+  "data": [
+    {
+      "path": "f3ba3b6e-10d6-5557-9282-80528d72f6ac",
+      "children": {
+        "Model_leaf_1": "9be70f64-6e86-576f-9de5-e8cca1942cb1",
+        "Model_track_1": "774eade7-af04-540f-bd5f-02fd8f71b706",
+        "Model_pull_1": "d0525406-4bb4-5a6c-991e-ee17eba286a8",
+        "Plan_leaf_plan_1": "fa65f29d-34ac-573b-bc47-031c303cea09",
+        "Plan_slide_arrow_1": "de46c8a6-2082-5351-81ea-2d352718f790"
+      },
+      "attributes": {
+        "bsi::ifc::class": {
+          "code": "IfcDoor",
+          "uri": "https://identifier.buildingsmart.org/uri/buildingsmart/ifc/4.3/class/IfcDoor"
+        },
+        "bsi::ifc::prop::Name": "Sliding door",
+        "bsi::ifc::prop::TypeName": "Sliding door 900 × 2100 clear opening",
+        "opo::object": {
+          "id": "opo-format.org/library/objects/door-sliding",
+          "name": "Sliding door",
+          "version": "0.3.0",
+          "opo": "0.1",
+          "license": "CC0-1.0",
+          "author": "OPO format contributors",
+          "description": "One leaf, or two bi-parting leaves, sliding on a track in front of the wall (surface mounted). The leaf covers the opening with an overlap onto the wall at each side and moves with open_fraction, in 3D and in plan.",
+          "tags": [
+            "door",
+            "sliding",
+            "generic"
+          ],
+          "references": [
+            {
+              "role": "IFC parameters",
+              "name": "IFC 4.3 Pset_DoorLiningProperties, Pset_DoorPanelProperties",
+              "used": "Names and meaning of LiningDepth, LiningThickness, CasingThickness, CasingDepth, ThresholdThickness, ThresholdDepth, PanelDepth.",
+              "license": "buildingSMART",
+              "uri": "https://ifc43-docs.standards.buildingsmart.org/IFC/RELEASE/IFC4x3/HTML/lexical/Pset_DoorLiningProperties.htm"
+            },
+            {
+              "role": "rules",
+              "name": "ISO 21542:2021 (EU: EN 17210 functional requirements), ADA 2010 Standards §404",
+              "used": "Accessibility rule set layers."
+            },
+            {
+              "role": "rules",
+              "name": "2010 ADA Standards for Accessible Design",
+              "used": "404.2.3 clear width and 404.2.7 hardware heights in the US ADA rule set layer."
+            }
+          ]
+        },
+        "opo::parameters": [
+          {
+            "name": "nominal_width",
+            "type": "length",
+            "default": 0.9,
+            "label": "Clear width of the opening",
+            "group": "Size",
+            "limits": {
+              "min": 0.5,
+              "max": 3.0,
+              "step": {
+                "metric": 0.005,
+                "imperial": 0.0127
+              }
+            }
+          },
+          {
+            "name": "nominal_height",
+            "type": "length",
+            "default": 2.1,
+            "label": "Height of the opening",
+            "group": "Size",
+            "limits": {
+              "min": 1.8,
+              "max": 3.0,
+              "step": {
+                "metric": 0.005,
+                "imperial": 0.0127
+              }
+            }
+          },
+          {
+            "name": "leaves",
+            "type": "choice",
+            "default": "one",
+            "label": "Leaves",
+            "group": "Leaf",
+            "options": [
+              "one",
+              "two"
+            ],
+            "option_labels": {
+              "one": "One leaf",
+              "two": "Two leaves, bi-parting"
+            },
+            "description": "Two leaves meet in the middle of the opening when closed and slide apart, one to each side, in the same plane. Each covers half the opening plus the overlap. Then `slide_side` is not used."
+          },
+          {
+            "name": "slide_side",
+            "type": "choice",
+            "default": "left",
+            "label": "Slides to",
+            "group": "Leaf",
+            "options": [
+              "left",
+              "right"
+            ],
+            "option_labels": {
+              "left": "Left",
+              "right": "Right"
+            },
+            "description": "Seen from the front (+y)."
+          },
+          {
+            "name": "overlap",
+            "type": "length",
+            "default": 0.05,
+            "label": "Overlap onto the wall",
+            "group": "Leaf",
+            "limits": {
+              "min": 0.0,
+              "max": 0.3
+            },
+            "description": "How far the closed leaf covers the wall at each side of the opening. Working default from the object sheet (2 in), not a norm."
+          },
+          {
+            "name": "open_fraction",
+            "type": "number",
+            "default": 0.0,
+            "label": "Open fraction",
+            "group": "Drawing",
+            "limits": {
+              "min": 0.0,
+              "max": 1.0
+            },
+            "description": "0: closed, 1: the leaf has moved clear of the opening. Moves the leaf in 3D and in plan."
+          },
+          {
+            "name": "wall_clearance",
+            "type": "length",
+            "default": 0.02,
+            "label": "Gap between wall and leaf",
+            "group": "Leaf",
+            "limits": {
+              "min": 0.005,
+              "max": 0.1
+            },
+            "description": "Working default, not a norm."
+          },
+          {
+            "name": "track_profile_kind",
+            "type": "choice",
+            "default": "box",
+            "label": "Profile of the track",
+            "group": "Track",
+            "options": [
+              "box",
+              "drawn"
+            ],
+            "option_labels": {
+              "box": "Box (track height, leaf thickness plus 20 mm)",
+              "drawn": "Drawn outline"
+            },
+            "description": "A drawn section (lines and arcs, with holes) swept along the track. The track height and depth are then the size of the box around the outline."
+          },
+          {
+            "name": "track_height",
+            "type": "length",
+            "default": 0.06,
+            "label": "Track height",
+            "group": "Track",
+            "limits": {
+              "min": 0.02,
+              "max": 0.2
+            },
+            "description": "Height of the track box above the leaf. Working default, not a norm."
+          },
+          {
+            "name": "leaf_thickness",
+            "type": "length",
+            "default": 0.04,
+            "label": "Leaf thickness",
+            "group": "Leaf",
+            "limits": {
+              "min": 0.025,
+              "max": 0.08,
+              "step": {
+                "metric": 0.001,
+                "imperial": 0.0015875
+              }
+            },
+            "description": "IFC PanelDepth."
+          },
+          {
+            "name": "floor_gap",
+            "type": "length",
+            "default": 0.007,
+            "label": "Gap under leaf",
+            "group": "Leaf",
+            "limits": {
+              "min": 0.0,
+              "max": 0.03
+            }
+          },
+          {
+            "name": "handle_height",
+            "type": "length",
+            "default": 1.0,
+            "label": "Handle height",
+            "group": "Hardware",
+            "limits": {
+              "min": 0.8,
+              "max": 1.25,
+              "step": {
+                "metric": 0.005,
+                "imperial": 0.0127
+              }
+            },
+            "description": "Finished floor to centre of the lever."
+          },
+          {
+            "name": "cut_depth",
+            "type": "length",
+            "default": 0.0,
+            "label": "Opening cut depth",
+            "group": "Opening",
+            "limits": {
+              "min": 0.0,
+              "max": 1.0
+            }
+          },
+          {
+            "name": "frame_material",
+            "type": "material",
+            "default": "painted_timber",
+            "label": "Track material",
+            "group": "Materials",
+            "options": "materials"
+          },
+          {
+            "name": "leaf_material",
+            "type": "material",
+            "default": "painted_timber",
+            "label": "Leaf material",
+            "group": "Materials",
+            "options": "materials"
+          },
+          {
+            "name": "hardware_material",
+            "type": "material",
+            "default": "stainless_steel",
+            "label": "Hardware material",
+            "group": "Materials",
+            "options": "materials"
+          }
+        ],
+        "opo::slots": [
+          {
+            "name": "track_section_outline",
+            "type": "curve_loop",
+            "plane": "profile",
+            "default": [[-0.03, -0.03], [0.03, -0.03], [0.03, 0.03], [-0.03, 0.03]],
+            "rules": {
+              "closed": true,
+              "non_self_intersecting": true
+            },
+            "description": "Section of the track (drawn), in metres: lines and arcs, or a circle. u is the depth (through the wall) and v the height; the size is the box around the true outline, centred on the track."
+          },
+          {
+            "name": "track_section_holes",
+            "type": "curve_loop_list",
+            "plane": "profile",
+            "default": [],
+            "rules": {
+              "inside": "track_section_outline"
+            },
+            "description": "Holes of the drawn track section: closed outlines inside it, lines and arcs."
+          }
+        ],
+        "opo::rules": {
+          "derived": [
+            {
+              "name": "track_drawn",
+              "expr": "track_profile_kind = \"drawn\""
+            },
+            {
+              "name": "track_box",
+              "expr": "bounds(track_section_outline)",
+              "note": "The box around the true section (proposal 0016)."
+            },
+            {
+              "name": "th",
+              "expr": "if track_drawn then track_box.size[2] else track_height",
+              "note": "Height of the track: the drawn section's v extent, or the track height."
+            },
+            {
+              "name": "track_shift",
+              "expr": "[-track_box.centre[1], -track_box.centre[2]]",
+              "note": "Moves the drawn section so that the centre of its box is on the centre line of the track."
+            },
+            {
+              "name": "opening_width",
+              "expr": "nominal_width"
+            },
+            {
+              "name": "opening_height",
+              "expr": "nominal_height"
+            },
+            {
+              "name": "bi",
+              "expr": "leaves = \"two\""
+            },
+            {
+              "name": "leaf_width",
+              "expr": "if bi then opening_width / 2 + overlap else opening_width + 2 * overlap",
+              "note": "The closed leaf covers the opening and the overlap at each side. With two leaves, each covers half the opening and one overlap."
+            },
+            {
+              "name": "leaf_height",
+              "expr": "opening_height + overlap - floor_gap"
+            },
+            {
+              "name": "travel",
+              "expr": "if bi then opening_width / 2 else leaf_width - overlap",
+              "note": "Distance a leaf moves from closed to fully open: the opening plus one overlap, so the whole clear width is free. Two leaves: half the opening each."
+            },
+            {
+              "name": "slide_dir",
+              "expr": "if bi or slide_side = \"left\" then -1 else 1"
+            },
+            {
+              "name": "dx",
+              "expr": "slide_dir * open_fraction * travel"
+            },
+            {
+              "name": "dx2",
+              "expr": "open_fraction * travel"
+            },
+            {
+              "name": "wall_centre",
+              "expr": "(host.face_front - host.face_back) / 2",
+              "note": "Centre of the wall thickness, from the wall's location line (proposal 0004)."
+            },
+            {
+              "name": "seat_y",
+              "expr": "wall_centre"
+            },
+            {
+              "name": "leaf_y0",
+              "expr": "host.face_front - seat_y + wall_clearance",
+              "note": "Back face of the leaf (y): in front of the wall's swing-side face."
+            },
+            {
+              "name": "leaf_y1",
+              "expr": "leaf_y0 + leaf_thickness"
+            },
+            {
+              "name": "lx0",
+              "expr": "if bi then -opening_width / 2 - overlap + dx else -leaf_width / 2 + dx"
+            },
+            {
+              "name": "lx1",
+              "expr": "if bi then dx else leaf_width / 2 + dx"
+            },
+            {
+              "name": "l2x0",
+              "expr": "dx2"
+            },
+            {
+              "name": "l2x1",
+              "expr": "opening_width / 2 + overlap + dx2"
+            },
+            {
+              "name": "track_x0",
+              "expr": "if bi then -opening_width / 2 - overlap - travel else -leaf_width / 2 - (if slide_dir < 0 then travel else 0)"
+            },
+            {
+              "name": "track_x1",
+              "expr": "if bi then opening_width / 2 + overlap + travel else leaf_width / 2 + (if slide_dir > 0 then travel else 0)"
+            },
+            {
+              "name": "void_from",
+              "expr": "-host.face_back - seat_y - mm(10)"
+            },
+            {
+              "name": "pull_x",
+              "expr": "if slide_dir < 0 then lx1 - mm(60) else lx0 + mm(60)"
+            },
+            {
+              "name": "pull_x2",
+              "expr": "l2x0 + mm(60)"
+            }
+          ],
+          "checks": [
+            {
+              "id": "leaf_min",
+              "expr": "leaf_width >= mm(400)",
+              "severity": "error",
+              "message": "Leaf is narrower than 400 mm."
+            },
+            {
+              "id": "pull_on_leaf",
+              "expr": "handle_height + mm(60) < floor_gap + leaf_height",
+              "severity": "error",
+              "message": "Pull lies outside the leaf."
+            },
+            {
+              "id": "clear_width",
+              "expr": "rules.accessibility = null or opening_width >= rules.accessibility.min_clear_width",
+              "severity": "warning",
+              "message": "Clear width is below the accessibility minimum of the active rule set."
+            }
+          ],
+          "rulesets": [
+            {
+              "id": "accessibility",
+              "default": null,
+              "note": "No accessibility requirement by default. The clear width is that of the opening, with the leaf fully open.",
+              "fields": {
+                "min_clear_width": "length",
+                "measure": "choice: clear_passage | usable_clear_width",
+                "handle_min": "length",
+                "handle_max": "length"
+              }
+            }
+          ]
+        },
+        "opo::recipe": [
+          {
+            "id": "opening",
+            "op": "rectangle",
+            "plane": "xz",
+            "args": {
+              "min": "[-opening_width / 2, 0]",
+              "max": "[opening_width / 2, opening_height]"
+            }
+          },
+          {
+            "id": "leaf_outline",
+            "op": "rectangle",
+            "plane": "xz",
+            "args": {
+              "min": "[lx0, floor_gap]",
+              "max": "[lx1, floor_gap + leaf_height]"
+            }
+          },
+          {
+            "id": "leaf",
+            "op": "extrude",
+            "args": {
+              "profile": "leaf_outline",
+              "from": "leaf_y0",
+              "to": "leaf_y1"
+            }
+          },
+          {
+            "id": "leaf_outline_2",
+            "op": "rectangle",
+            "plane": "xz",
+            "when": "bi",
+            "args": {
+              "min": "[l2x0, floor_gap]",
+              "max": "[l2x1, floor_gap + leaf_height]"
+            }
+          },
+          {
+            "id": "leaf_2",
+            "op": "extrude",
+            "when": "bi",
+            "args": {
+              "profile": "leaf_outline_2",
+              "from": "leaf_y0",
+              "to": "leaf_y1"
+            }
+          },
+          {
+            "id": "track",
+            "op": "box",
+            "when": "not(track_drawn)",
+            "args": {
+              "min": "[track_x0, leaf_y0 - mm(10), floor_gap + leaf_height]",
+              "max": "[track_x1, leaf_y1 + mm(10), floor_gap + leaf_height + th]"
+            }
+          },
+          {
+            "id": "track_section",
+            "op": "union",
+            "plane": "profile",
+            "when": "track_drawn",
+            "args": {
+              "items": "[move(difference(region(track_section_outline), for h in track_section_holes return region(h)), track_shift)]"
+            },
+            "note": "The drawn section of the track in its own plane."
+          },
+          {
+            "id": "track_swept",
+            "op": "sweep",
+            "when": "track_drawn",
+            "args": {
+              "profile": "track_section",
+              "path": "[[track_x0, (leaf_y0 + leaf_y1) / 2, floor_gap + leaf_height + th / 2], [track_x1, (leaf_y0 + leaf_y1) / 2, floor_gap + leaf_height + th / 2]]",
+              "roll": "0"
+            },
+            "note": "The track as one sweep of the section along its length."
+          },
+          {
+            "id": "track_outline",
+            "op": "rectangle",
+            "plane": "xz",
+            "args": {
+              "min": "[track_x0, floor_gap + leaf_height]",
+              "max": "[track_x1, floor_gap + leaf_height + th]"
+            }
+          },
+          {
+            "id": "pull",
+            "op": "box",
+            "args": {
+              "min": "[pull_x - mm(10), leaf_y1, handle_height - mm(60)]",
+              "max": "[pull_x + mm(10), leaf_y1 + mm(25), handle_height + mm(60)]"
+            }
+          },
+          {
+            "id": "pull_profile",
+            "op": "rectangle",
+            "plane": "xz",
+            "args": {
+              "min": "[pull_x - mm(10), handle_height - mm(60)]",
+              "max": "[pull_x + mm(10), handle_height + mm(60)]"
+            }
+          },
+          {
+            "id": "pull_2",
+            "op": "box",
+            "when": "bi",
+            "args": {
+              "min": "[pull_x2 - mm(10), leaf_y1, handle_height - mm(60)]",
+              "max": "[pull_x2 + mm(10), leaf_y1 + mm(25), handle_height + mm(60)]"
+            }
+          },
+          {
+            "id": "pull_profile_2",
+            "op": "rectangle",
+            "plane": "xz",
+            "when": "bi",
+            "args": {
+              "min": "[pull_x2 - mm(10), handle_height - mm(60)]",
+              "max": "[pull_x2 + mm(10), handle_height + mm(60)]"
+            }
+          },
+          {
+            "id": "panel_low_2",
+            "op": "box",
+            "when": "bi",
+            "args": {
+              "min": "[l2x0, leaf_y0, floor_gap]",
+              "max": "[l2x1, leaf_y1, floor_gap + leaf_height]"
+            }
+          },
+          {
+            "id": "panel_low",
+            "op": "box",
+            "args": {
+              "min": "[lx0, leaf_y0, floor_gap]",
+              "max": "[lx1, leaf_y1, floor_gap + leaf_height]"
+            }
+          },
+          {
+            "id": "void",
+            "op": "extrude",
+            "args": {
+              "profile": "opening",
+              "from": "void_from",
+              "to": "host.face_front - seat_y + mm(10)"
+            },
+            "note": "The hole is the same for every open fraction."
+          },
+          {
+            "id": "leaf_plan",
+            "op": "rectangle",
+            "plane": "xy",
+            "args": {
+              "min": "[lx0, leaf_y0]",
+              "max": "[lx1, leaf_y1]"
+            }
+          },
+          {
+            "id": "leaf_plan_2",
+            "op": "rectangle",
+            "plane": "xy",
+            "when": "bi",
+            "args": {
+              "min": "[l2x0, leaf_y0]",
+              "max": "[l2x1, leaf_y1]"
+            }
+          },
+          {
+            "id": "slide_arrow_2",
+            "op": "polyline",
+            "plane": "xy",
+            "when": "bi",
+            "args": {
+              "points": "[[(l2x0 + l2x1) / 2 - mm(150), leaf_y1 + mm(100)], [(l2x0 + l2x1) / 2 + mm(150), leaf_y1 + mm(100)], [(l2x0 + l2x1) / 2 + mm(100), leaf_y1 + mm(130)], [(l2x0 + l2x1) / 2 + mm(150), leaf_y1 + mm(100)], [(l2x0 + l2x1) / 2 + mm(100), leaf_y1 + mm(70)]]"
+            }
+          },
+          {
+            "id": "slide_arrow_elev_2",
+            "op": "polyline",
+            "plane": "xz",
+            "when": "bi",
+            "args": {
+              "points": "[[(l2x0 + l2x1) / 2 - 0.2, floor_gap + leaf_height / 2], [(l2x0 + l2x1) / 2 + 0.2, floor_gap + leaf_height / 2], [(l2x0 + l2x1) / 2 + 0.14, floor_gap + leaf_height / 2 + 0.05], [(l2x0 + l2x1) / 2 + 0.2, floor_gap + leaf_height / 2], [(l2x0 + l2x1) / 2 + 0.14, floor_gap + leaf_height / 2 - 0.05]]"
+            }
+          },
+          {
+            "id": "track_line_plan",
+            "op": "line",
+            "plane": "xy",
+            "args": {
+              "start": "[track_x0, (leaf_y0 + leaf_y1) / 2]",
+              "end": "[track_x1, (leaf_y0 + leaf_y1) / 2]"
+            },
+            "note": "The track is above the cut: drawn as an overhead line."
+          },
+          {
+            "id": "slide_arrow",
+            "op": "polyline",
+            "plane": "xy",
+            "args": {
+              "points": "[[(lx0 + lx1) / 2 - slide_dir * mm(150), leaf_y1 + mm(100)], [(lx0 + lx1) / 2 + slide_dir * mm(150), leaf_y1 + mm(100)], [(lx0 + lx1) / 2 + slide_dir * mm(100), leaf_y1 + mm(130)], [(lx0 + lx1) / 2 + slide_dir * mm(150), leaf_y1 + mm(100)], [(lx0 + lx1) / 2 + slide_dir * mm(100), leaf_y1 + mm(70)]]"
+            },
+            "note": "Arrow showing the sliding direction, in front of the leaf."
+          },
+          {
+            "id": "slide_arrow_elev",
+            "op": "polyline",
+            "plane": "xz",
+            "args": {
+              "points": "[[(lx0 + lx1) / 2 - slide_dir * 0.2, floor_gap + leaf_height / 2], [(lx0 + lx1) / 2 + slide_dir * 0.2, floor_gap + leaf_height / 2], [(lx0 + lx1) / 2 + slide_dir * 0.14, floor_gap + leaf_height / 2 + 0.05], [(lx0 + lx1) / 2 + slide_dir * 0.2, floor_gap + leaf_height / 2], [(lx0 + lx1) / 2 + slide_dir * 0.14, floor_gap + leaf_height / 2 - 0.05]]"
+            }
+          }
+        ],
+        "opo::representations": [
+          {
+            "id": "model.low",
+            "context": "model",
+            "lod": "low",
+            "scale": {
+              "min_scale": 200
+            },
+            "source": "authored",
+            "ifc": {
+              "context": "Body",
+              "targetView": "MODEL_VIEW"
+            },
+            "items": [
+              {
+                "geometry": "panel_low",
+                "material": "leaf_material",
+                "part": "Leaf",
+                "category": "leaf"
+              },
+              {
+                "geometry": "panel_low_2",
+                "material": "leaf_material",
+                "part": "Leaf",
+                "category": "leaf"
+              },
+              {
+                "geometry": "track",
+                "material": "frame_material",
+                "part": "Track",
+                "category": "frame"
+              },
+              {
+                "geometry": "track_swept",
+                "material": "frame_material",
+                "part": "Track",
+                "category": "frame"
+              }
+            ]
+          },
+          {
+            "id": "model.medium",
+            "context": "model",
+            "lod": "medium",
+            "scale": {
+              "min_scale": 50,
+              "max_scale": 200
+            },
+            "source": "authored",
+            "ifc": {
+              "context": "Body",
+              "targetView": "MODEL_VIEW"
+            },
+            "items": [
+              {
+                "geometry": "leaf",
+                "material": "leaf_material",
+                "part": "Leaf",
+                "category": "leaf"
+              },
+              {
+                "geometry": "leaf_2",
+                "material": "leaf_material",
+                "part": "Leaf",
+                "category": "leaf"
+              },
+              {
+                "geometry": "track",
+                "material": "frame_material",
+                "part": "Track",
+                "category": "frame"
+              },
+              {
+                "geometry": "track_swept",
+                "material": "frame_material",
+                "part": "Track",
+                "category": "frame"
+              },
+              {
+                "geometry": "pull",
+                "material": "hardware_material",
+                "part": "Hardware",
+                "category": "hardware"
+              },
+              {
+                "geometry": "pull_2",
+                "material": "hardware_material",
+                "part": "Hardware",
+                "category": "hardware"
+              }
+            ]
+          },
+          {
+            "id": "model.high",
+            "context": "model",
+            "lod": "high",
+            "scale": {
+              "max_scale": 50
+            },
+            "source": "authored",
+            "ifc": {
+              "context": "Body",
+              "targetView": "MODEL_VIEW"
+            },
+            "items": [
+              {
+                "geometry": "leaf",
+                "material": "leaf_material",
+                "part": "Leaf",
+                "category": "leaf"
+              },
+              {
+                "geometry": "leaf_2",
+                "material": "leaf_material",
+                "part": "Leaf",
+                "category": "leaf"
+              },
+              {
+                "geometry": "track",
+                "material": "frame_material",
+                "part": "Track",
+                "category": "frame"
+              },
+              {
+                "geometry": "track_swept",
+                "material": "frame_material",
+                "part": "Track",
+                "category": "frame"
+              },
+              {
+                "geometry": "pull",
+                "material": "hardware_material",
+                "part": "Hardware",
+                "category": "hardware"
+              },
+              {
+                "geometry": "pull_2",
+                "material": "hardware_material",
+                "part": "Hardware",
+                "category": "hardware"
+              }
+            ]
+          },
+          {
+            "id": "plan.low",
+            "context": "plan",
+            "lod": "low",
+            "scale": {
+              "min_scale": 200
+            },
+            "ifc": {
+              "context": "Plan",
+              "targetView": "PLAN_VIEW"
+            },
+            "source": "derived",
+            "derive": {
+              "from": "model.low",
+              "method": "cut"
+            },
+            "overlay": [
+              {
+                "geometry": "leaf_plan",
+                "class": "cut",
+                "category": "leaf"
+              },
+              {
+                "geometry": "leaf_plan_2",
+                "class": "cut",
+                "category": "leaf"
+              },
+              {
+                "geometry": "slide_arrow",
+                "class": "annotation",
+                "role": "opening",
+                "category": "leaf"
+              },
+              {
+                "geometry": "slide_arrow_2",
+                "class": "annotation",
+                "role": "opening",
+                "category": "leaf"
+              }
+            ]
+          },
+          {
+            "id": "plan.medium",
+            "context": "plan",
+            "lod": "medium",
+            "scale": {
+              "min_scale": 50,
+              "max_scale": 200
+            },
+            "ifc": {
+              "context": "Plan",
+              "targetView": "PLAN_VIEW"
+            },
+            "source": "derived",
+            "derive": {
+              "from": "model.medium",
+              "method": "cut_or_project"
+            },
+            "overlay": [
+              {
+                "geometry": "leaf_plan",
+                "class": "cut",
+                "hatch": "leaf_material",
+                "category": "leaf"
+              },
+              {
+                "geometry": "leaf_plan_2",
+                "class": "cut",
+                "hatch": "leaf_material",
+                "category": "leaf"
+              },
+              {
+                "geometry": "track_line_plan",
+                "class": "overhead",
+                "category": "frame"
+              },
+              {
+                "geometry": "slide_arrow",
+                "class": "annotation",
+                "role": "opening",
+                "category": "leaf"
+              },
+              {
+                "geometry": "slide_arrow_2",
+                "class": "annotation",
+                "role": "opening",
+                "category": "leaf"
+              }
+            ]
+          },
+          {
+            "id": "plan.high",
+            "context": "plan",
+            "lod": "high",
+            "scale": {
+              "max_scale": 50
+            },
+            "ifc": {
+              "context": "Plan",
+              "targetView": "PLAN_VIEW"
+            },
+            "source": "derived",
+            "derive": {
+              "from": "model.high",
+              "method": "cut_or_project"
+            },
+            "overlay": [
+              {
+                "geometry": "leaf_plan",
+                "class": "cut",
+                "hatch": "leaf_material",
+                "category": "leaf"
+              },
+              {
+                "geometry": "leaf_plan_2",
+                "class": "cut",
+                "hatch": "leaf_material",
+                "category": "leaf"
+              },
+              {
+                "geometry": "track_line_plan",
+                "class": "overhead",
+                "category": "frame"
+              },
+              {
+                "geometry": "slide_arrow",
+                "class": "annotation",
+                "role": "opening",
+                "category": "leaf"
+              },
+              {
+                "geometry": "slide_arrow_2",
+                "class": "annotation",
+                "role": "opening",
+                "category": "leaf"
+              }
+            ]
+          },
+          {
+            "id": "elevation.low",
+            "context": "elevation",
+            "lod": "low",
+            "scale": {
+              "min_scale": 200
+            },
+            "source": "authored",
+            "ifc": {
+              "context": "Profile",
+              "targetView": "ELEVATION_VIEW"
+            },
+            "items": [
+              {
+                "geometry": "leaf_outline",
+                "class": "projected"
+              },
+              {
+                "geometry": "leaf_outline_2",
+                "class": "projected"
+              }
+            ]
+          },
+          {
+            "id": "elevation.medium",
+            "context": "elevation",
+            "lod": "medium",
+            "scale": {
+              "min_scale": 50,
+              "max_scale": 200
+            },
+            "source": "authored",
+            "ifc": {
+              "context": "Profile",
+              "targetView": "ELEVATION_VIEW"
+            },
+            "items": [
+              {
+                "geometry": "leaf_outline",
+                "class": "projected"
+              },
+              {
+                "geometry": "leaf_outline_2",
+                "class": "projected"
+              },
+              {
+                "geometry": "track_outline",
+                "class": "projected"
+              },
+              {
+                "geometry": "pull_profile",
+                "class": "projected"
+              },
+              {
+                "geometry": "pull_profile_2",
+                "class": "projected"
+              },
+              {
+                "geometry": "slide_arrow_elev",
+                "class": "annotation",
+                "role": "swing"
+              },
+              {
+                "geometry": "slide_arrow_elev_2",
+                "class": "annotation",
+                "role": "swing"
+              }
+            ]
+          },
+          {
+            "id": "elevation.high",
+            "context": "elevation",
+            "lod": "high",
+            "scale": {
+              "max_scale": 50
+            },
+            "source": "authored",
+            "ifc": {
+              "context": "Profile",
+              "targetView": "ELEVATION_VIEW"
+            },
+            "items": [
+              {
+                "geometry": "leaf_outline",
+                "class": "projected"
+              },
+              {
+                "geometry": "leaf_outline_2",
+                "class": "projected"
+              },
+              {
+                "geometry": "track_outline",
+                "class": "projected"
+              },
+              {
+                "geometry": "pull_profile",
+                "class": "projected"
+              },
+              {
+                "geometry": "pull_profile_2",
+                "class": "projected"
+              },
+              {
+                "geometry": "slide_arrow_elev",
+                "class": "annotation",
+                "role": "swing"
+              },
+              {
+                "geometry": "slide_arrow_elev_2",
+                "class": "annotation",
+                "role": "swing"
+              }
+            ]
+          },
+          {
+            "id": "section",
+            "context": "section",
+            "lod": "all",
+            "source": "derived",
+            "ifc": {
+              "context": "Profile",
+              "targetView": "SECTION_VIEW"
+            },
+            "derive": {
+              "from": "model.{lod}",
+              "method": "cut"
+            }
+          }
+        ],
+        "opo::host": {
+          "hosts": [
+            "IfcWall"
+          ],
+          "inputs": {
+            "thickness": {
+              "type": "length",
+              "from": "thickness",
+              "default": 0.115
+            },
+            "face_front": {
+              "type": "length",
+              "from": "face_front",
+              "default": 0.0575
+            },
+            "face_back": {
+              "type": "length",
+              "from": "face_back",
+              "default": 0.0575
+            },
+            "core_front": {
+              "type": "length",
+              "from": "core_front",
+              "default": 0.0575
+            },
+            "core_back": {
+              "type": "length",
+              "from": "core_back",
+              "default": 0.0575
+            }
+          },
+          "seat": {
+            "to": "axis",
+            "offset": "seat_y"
+          },
+          "head": "[[-opening_width / 2, 0, opening_height], [opening_width / 2, 0, opening_height]]",
+          "void": {
+            "geometry": "void",
+            "ifc": "IfcOpeningElement"
+          },
+          "insertion": {
+            "point": "[0, 0, 0]",
+            "description": "Centre of the opening width, at finished floor level, on the host's axis. x along the wall, y through it (front = the side the leaf runs on), z up."
+          },
+          "flip": {
+            "y": {
+              "label": "Side of the leaf",
+              "values": [
+                "front",
+                "back"
+              ]
+            }
+          },
+          "snap_points": [
+            {
+              "name": "opening_left",
+              "point": "[-opening_width / 2, 0, 0]"
+            },
+            {
+              "name": "opening_right",
+              "point": "[opening_width / 2, 0, 0]"
+            },
+            {
+              "name": "opening_head",
+              "point": "[0, 0, opening_height]"
+            }
+          ]
+        },
+        "opo::handles": [
+          {
+            "parameter": "nominal_width",
+            "view": [
+              "elevation",
+              "model"
+            ],
+            "at": "[opening_width / 2, 0, opening_height / 2]",
+            "axis": "x",
+            "symmetric": true
+          },
+          {
+            "parameter": "nominal_height",
+            "view": [
+              "elevation",
+              "model"
+            ],
+            "at": "[0, 0, opening_height]",
+            "axis": "z"
+          },
+          {
+            "parameter": "handle_height",
+            "view": [
+              "elevation"
+            ],
+            "at": "[pull_x, leaf_y1, handle_height]",
+            "axis": "z"
+          }
+        ],
+        "opo::materials": {
+          "painted_timber": {
+            "label": "Timber, painted",
+            "category": "timber",
+            "colour": "#f1efe9",
+            "cut": {
+              "hatch": "timber"
+            },
+            "ifc_name": "Timber, painted"
+          },
+          "stainless_steel": {
+            "label": "Stainless steel",
+            "category": "steel",
+            "colour": "#b8bcc2",
+            "cut": {
+              "hatch": "solid_dark"
+            },
+            "ifc_name": "Stainless steel"
+          }
+        },
+        "opo::hatches": {
+          "timber": {
+            "label": "Timber (sawn, in section)",
+            "kind": "lines",
+            "scale_mode": "paper",
+            "lines": [
+              {
+                "angle": 135,
+                "origin": [0.0, 0.0],
+                "offset": [0, 0.0022],
+                "dashes": [0.006, -0.0012]
+              }
+            ]
+          },
+          "solid_dark": {
+            "label": "Solid, dark",
+            "kind": "solid",
+            "colour": "#3a3a3a"
+          }
+        },
+        "opo::ifc": {
+          "class": "IfcDoor",
+          "predefinedType": "DOOR",
+          "properties": {
+            "bsi::ifc::prop::OverallWidth": "opening_width",
+            "bsi::ifc::prop::OverallHeight": "opening_height",
+            "bsi::ifc::prop::OperationType": "if bi then \"DOUBLE_DOOR_SLIDING\" else if slide_side = \"left\" then \"SLIDING_TO_LEFT\" else \"SLIDING_TO_RIGHT\"",
+            "bsi::ifc::prop::PanelDepth": "leaf_thickness",
+            "bsi::ifc::prop::PanelWidth": "if bi then 0.5 else 1",
+            "bsi::ifc::prop::PanelOperation": "\"SLIDING\"",
+            "bsi::ifc::prop::PanelPosition": "\"MIDDLE\""
+          },
+          "property_sets": {
+            "Pset_DoorPanelProperties": [
+              "PanelDepth",
+              "PanelWidth",
+              "PanelOperation",
+              "PanelPosition"
+            ]
+          },
+          "quantities": {
+            "Qto_DoorBaseQuantities": {
+              "values": {
+                "Width": "opening_width",
+                "Height": "opening_height",
+                "Area": "(opening_width) * (opening_height)",
+                "Perimeter": "2 * ((opening_width) + (opening_height))"
+              }
+            }
+          },
+          "parameter_pset": "OPO_Parameters",
+          "note": "All parameters are also written to OPO_Parameters."
+        },
+        "bsi::ifc::prop::OverallWidth": 0.9,
+        "bsi::ifc::prop::OverallHeight": 2.1,
+        "bsi::ifc::prop::OperationType": "SLIDING_TO_LEFT",
+        "bsi::ifc::prop::PanelDepth": 0.04,
+        "bsi::ifc::prop::PanelWidth": 1.0,
+        "bsi::ifc::prop::PanelOperation": "SLIDING",
+        "bsi::ifc::prop::PanelPosition": "MIDDLE"
+      }
+    },
+    {
+      "path": "9be70f64-6e86-576f-9de5-e8cca1942cb1",
+      "attributes": {
+        "opo::representation": "model.medium",
+        "usd::usdgeom::mesh": {
+          "points": [[-0.5, 0.0775, 0.007], [0.5, 0.0775, 0.007], [0.5, 0.0775, 2.15], [-0.5, 0.0775, 2.15], [-0.5, 0.1175, 0.007], [0.5, 0.1175, 0.007], [0.5, 0.1175, 2.15], [-0.5, 0.1175, 2.15]],
+          "faceVertexIndices": [2, 3, 0, 0, 1, 2, 6, 4, 7, 4, 6, 5, 0, 5, 1, 0, 4, 5, 1, 6, 2, 1, 5, 6, 2, 7, 3, 2, 6, 7, 3, 4, 0, 3, 7, 4]
+        },
+        "bsi::ifc::material": {
+          "code": "painted_timber",
+          "uri": ""
+        }
+      }
+    },
+    {
+      "path": "774eade7-af04-540f-bd5f-02fd8f71b706",
+      "attributes": {
+        "opo::representation": "model.medium",
+        "usd::usdgeom::mesh": {
+          "points": [[-1.45, 0.0675, 2.15], [0.5, 0.0675, 2.15], [0.5, 0.1275, 2.15], [-1.45, 0.1275, 2.15], [-1.45, 0.0675, 2.21], [0.5, 0.0675, 2.21], [0.5, 0.1275, 2.21], [-1.45, 0.1275, 2.21]],
+          "faceVertexIndices": [2, 0, 3, 0, 2, 1, 6, 7, 4, 4, 5, 6, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7]
+        },
+        "bsi::ifc::material": {
+          "code": "painted_timber",
+          "uri": ""
+        }
+      }
+    },
+    {
+      "path": "d0525406-4bb4-5a6c-991e-ee17eba286a8",
+      "attributes": {
+        "opo::representation": "model.medium",
+        "usd::usdgeom::mesh": {
+          "points": [[0.43, 0.1175, 0.94], [0.45, 0.1175, 0.94], [0.45, 0.1425, 0.94], [0.43, 0.1425, 0.94], [0.43, 0.1175, 1.06], [0.45, 0.1175, 1.06], [0.45, 0.1425, 1.06], [0.43, 0.1425, 1.06]],
+          "faceVertexIndices": [2, 0, 3, 0, 2, 1, 6, 7, 4, 4, 5, 6, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7]
+        },
+        "bsi::ifc::material": {
+          "code": "stainless_steel",
+          "uri": ""
+        }
+      }
+    },
+    {
+      "path": "fa65f29d-34ac-573b-bc47-031c303cea09",
+      "attributes": {
+        "opo::representation": "plan.medium",
+        "usd::usdgeom::basiscurves": {
+          "points": [[-0.5, 0.0775, 0.0], [0.5, 0.0775, 0.0], [0.5, 0.1175, 0.0], [-0.5, 0.1175, 0.0], [-0.5, 0.0775, 0.0]],
+          "curveVertexCounts": [5]
+        },
+        "opo::line_class": "cut"
+      }
+    },
+    {
+      "path": "de46c8a6-2082-5351-81ea-2d352718f790",
+      "attributes": {
+        "opo::representation": "plan.medium",
+        "usd::usdgeom::basiscurves": {
+          "points": [[0.15, 0.2175, 0.0], [-0.15, 0.2175, 0.0], [-0.1, 0.2475, 0.0], [-0.15, 0.2175, 0.0], [-0.1, 0.1875, 0.0]],
+          "curveVertexCounts": [5]
+        },
+        "opo::line_class": "annotation"
+      }
+    }
+  ]
+}

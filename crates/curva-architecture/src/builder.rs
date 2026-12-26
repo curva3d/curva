@@ -378,6 +378,7 @@ fn door_copy(
             hatches,
             curves,
             parts,
+            ..PlanData::default()
         }),
     })
 }
@@ -502,8 +503,9 @@ fn group_inputs(
             Some((door, object.host?, size))
         });
         let new = new_door
+            .as_ref()
             .filter(|(h, _)| h.wall == id)
-            .map(|(h, size)| (NEW_DOOR, h, size));
+            .map(|(h, size)| (NEW_DOOR, *h, size.clone()));
         for (door, host, size) in in_wall.chain(new) {
             let Some((piece, at)) = piece_at(&path, host.distance * unit) else {
                 continue;
