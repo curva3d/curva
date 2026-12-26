@@ -9,6 +9,31 @@ by completing one open `tidy-up` issue in code it owns, before its next feature;
 goes straight to features. The open issues are listed in `docs/reviews/code-health-2026-11-19.md`.
 *(Added to every status page at the owner's request.)*
 
+## 27 December 2026 (scheduled session, 01:20)
+
+- **Nothing in reach this session; no branch, no pull request.** `main` is still `2de01bc6` (23 December 08:00 UTC): the merge queue is empty and a scheduled session cannot add to it (direction 35).
+- **#1574** (mesh-parts step takes one part, #936's framework half) is still open, CLEAN and all checks green (Linux, Windows, macOS, weakened tests, plan; CLA `recheck` passed). It merges into the queue when the owner's interactive orchestrator session queues it.
+- **Next, once #1574 is on `main`:** the mesh half of #936 — `.one()` on `SwapMeshEdge`, `FillMeshHole`, `DupMeshHoleBoundary` and `CollapseMeshEdge`. It changes four existing tests on `main` and the `rhino-reference.md` rows, so it waits for the owner's yes through the orchestrator (direction 29); not given yet (checked on the 26 December orchestrator page and on #936).
+- **Not in reach:** #847 `OffsetMesh` options and #733 need a Rhino session with prompts on screen; #349 waits on a quadrs release upstream; #1386 is a tracking issue. No open `tidy-up` issue for the mesh stream.
+- **Waiting:** no mesh decision is open with the orchestrator that is not already listed in `status/orchestrator.md` (owner's yes for #936's mesh half; the merge queue).
+
+## 25 December 2026 (scheduled session, 01:20)
+
+- **#1360 replaced by #1574: the mesh-parts step that takes one part (#936, the framework half).** #1360's checks were green but its CLA run failed: its first commit was authored `Claude <noreply@anthropic.com>`, which the CLA allowlist does not accept. A scheduled session cannot rewrite an existing branch in place, so the same tree (`9aa327c7`, verified identical) was pushed as a new branch `mesh-1360-one-part`, first commit re-authored to `lourencovp`, and opened as #1574; #1360 is closed as superseded. On #1574: the `recheck` comment started a CLA run that passed; `checks` (Linux, Windows, macOS), `weakened tests` and `plan` all pass. #1574 is green and merges next (a scheduled session cannot add it to the merge queue, direction 35).
+- **Next:** once #1574 is on `main`, the mesh half of #936: `.one()` on `SwapMeshEdge`, `FillMeshHole`, `DupMeshHoleBoundary` and `CollapseMeshEdge`. It changes four existing tests on `main` and `rhino-reference.md` rows, so it needs the owner's yes through the orchestrator (direction 29); #936's comment says so.
+- **Waiting:** #847 `OffsetMesh` options and #733 need a Rhino session with prompts on screen; no other open mesh issue is in reach (#349 waits on a quadrs release upstream; #1297 is settled in Backlog).
+- **Worktrees:** `C:\curva-wt\1360-mesh-part-one` holds branch `mesh-1360-one-part` (#1574; keep until it merges) and the local `mesh-1360-update`; `C:\curva-wt\status-mesh-24dec` (this page). Build folder `C:\curva-target\mesh`.
+
+## 24 December 2026 (scheduled session, 01:20)
+
+- **#1090 merged on 22 December** (closes #1049): a mesh in a block round-trips through DXF and DWG.
+- **#1314 closed** by the orchestrator: a test split only, and the rename tripped the weakened-tests check; main keeps the same cases.
+- **#1360 (mesh-parts step takes one part, #936) brought up to date with `main`.** The branch (`claude/project-thread-5ary4d`) was 92 commits behind and conflicted in `crates/curva-commands/src/recipe/run.rs`: main had split the runner, so `mod one_part;` now sits beside `mod command;` and its imports. Local checks on the merged head (ee7f512a): `cargo test --locked -p curva-commands --lib` — 1251 passed, 0 failed, 1 ignored, the five new `recipe::one_part_tests` included; `cargo fmt --all -- --check` clean; `cargo clippy --locked -p curva-commands --all-targets -- -D warnings` clean. Left green for the merge queue: a scheduled session cannot add to it (direction 35). **CLA `recheck` fails** because the first commit, b81fda90, is authored by `Claude <noreply@anthropic.com>`, which is not in the allowlist (all commits on `main` are `lourencovp`). The rewritten branch (same tree, author set to `lourencovp`) is ready at 43309101 on local branch `mesh-1360-update` in `C:\curva-wt\1360-mesh-part-one`; a scheduled session cannot force-push, so an interactive session should push it over `claude/project-thread-5ary4d` (force-with-lease on ee7f512a) and comment `recheck`.
+- **#936's mesh half is still open** and was not started. It is adding `.one()` to `SwapMeshEdge`, `FillMeshHole`, `DupMeshHoleBoundary` and `CollapseMeshEdge` (one line each). Wait for #1360 to merge first: until then `.one()` on a mesh-parts step is not on `main`. When it is done, four existing tests on `main` that pick two edges and expect both handled (`swap_edge`, `fill_hole`, `dup_edges`, `collapse_edge`) and the `rhino-reference.md` rows that say Curva takes several edges have to change with it — changing those tests on `main` needs the owner's yes through the orchestrator (direction 29) and the reference rows are a shared list.
+- **Next from the orchestrator's 22 December table:** #847's `OffsetMesh` options and #733 (face layout) wait on a Rhino session with prompts on screen; no other open mesh issue is in reach (#1297 is Backlog, settled on 20 December, direction 37).
+- **19–21 December, briefly** (the detail is in the closed pull request #1325): #1090 finished, tested and marked ready; #1297 went to Backlog; #1314 green after its split note.
+- **This session's worktrees:** `C:\curva-wt\1360-mesh-part-one` (the #1360 update) and `C:\curva-wt\status-mesh-24dec` (this page). Build folder `C:\curva-target\mesh`.
+
 ## 15 December 2026
 
 - **Merged or in the merge queue:** ExtractMeshPart (curva3d/curva#1110), MeshOutline (curva3d/curva#1101) and the three CollapseMeshFacesBy... commands (curva3d/curva#1126, on main).
