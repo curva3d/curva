@@ -9,6 +9,7 @@ pub(super) fn architecture(pen: &Pen<'_>, key: &str) -> bool {
         "door" => door(pen),
         "slab" => slab(pen),
         "window" => window(pen),
+        "wallflip" => wall_flip(pen),
         "wallrectangle" => wall_rectangle(pen),
         "wallfromcurves" => wall_from_curves(pen),
         "wallsetpath" => wall_set_path(pen),
@@ -109,4 +110,13 @@ fn slab(pen: &Pen<'_>) {
         false,
     );
     pen.line_in((12.0, 15.0), (12.0, 18.0), pen.stroke());
+}
+
+/// A thick wall with its face on one side, and an arrow turning it over.
+fn wall_flip(pen: &Pen<'_>) {
+    pen.path(&[(2.0, 8.0), (20.0, 8.0)], false);
+    pen.line_in((2.0, 12.0), (20.0, 12.0), pen.stroke());
+    pen.line((4.0, 18.0), (18.0, 18.0));
+    pen.line((18.0, 18.0), (15.0, 15.0));
+    pen.line((18.0, 18.0), (15.0, 21.0));
 }

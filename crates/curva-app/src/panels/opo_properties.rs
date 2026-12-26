@@ -376,6 +376,11 @@ impl Curva {
     ) -> Option<Value> {
         let mut layers = current.as_array().cloned().unwrap_or_default();
         let mut changed = false;
+        // The first layer is the inside one, the last the outside one (the left of the path is the
+        // inside, as OPO defines the first layer); the order is shown as stored.
+        let count = layers.len();
+        let inside = self.text.render(&Message::new("ui.layers.inside"));
+        let outside = self.text.render(&Message::new("ui.layers.outside"));
         ui.vertical(|ui| {
             for (index, layer) in layers.iter_mut().enumerate() {
                 let material = layer
@@ -388,7 +393,15 @@ impl Curva {
                     .and_then(Value::as_f64)
                     .unwrap_or(0.0);
                 let key = ui.make_persistent_id(("opo-layer", id, name, index));
+                let side = if index == 0 {
+                    inside.as_str()
+                } else if index + 1 == count {
+                    outside.as_str()
+                } else {
+                    ""
+                };
                 ui.horizontal(|ui| {
+                    ui.label(side);
                     ui.label(&material);
                     if let Some(thickness) =
                         committed_number(ui, key, shown, LAYER_THICKNESS, 0.001)
