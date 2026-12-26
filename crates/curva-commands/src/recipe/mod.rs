@@ -160,6 +160,8 @@ pub enum Edit {
     Purge(curva_document::PurgeWhat),
     /// Sets a wall's path, as WallSetPath does; the wall rebuilds from it.
     WallPath(u64, Vec<curva_kernel::Point>),
+    /// Sets whether a wall's top follows the level above (ExtendUp and Unextend); the wall rebuilds.
+    WallReach(u64, bool),
     /// Puts the objects just made on the layer at this path, made if there is none (for
     /// VisualARQ's Sections layer).
     LayerNew(String),

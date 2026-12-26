@@ -547,10 +547,8 @@ impl<R: Recipe> RecipeCommand<R> {
                         o.inputs.insert(curva_document::opo::PATH.to_owned(), path);
                     });
                 }
-                Edit::LayerNew(path) => {
-                    let layer = doc.layer_at_path(&path);
-                    doc.move_to_layer(&added, layer);
-                }
+                Edit::WallReach(wall, reaches) => set_reach(doc, wall, reaches),
+                Edit::LayerNew(path) => put_on_layer(doc, &added, &path),
                 Edit::UserTextNew(key, value) => doc.set_user_text(&added, &key, &value),
                 Edit::GroupNew(counts) => group_runs(doc, &added, &counts),
                 Edit::Group(ids) => {
@@ -751,6 +749,21 @@ impl<R: Recipe> RecipeCommand<R> {
 }
 
 /// Puts runs of `added` in new groups, these many in each.
+/// Sets whether a wall reaches the level above, on its level.
+/// Puts the objects just made on the layer at `path`, made if there is none.
+fn put_on_layer(doc: &mut Document, added: &[u64], path: &str) {
+    let layer = doc.layer_at_path(path);
+    doc.move_to_layer(added, layer);
+}
+
+fn set_reach(doc: &mut Document, wall: u64, reaches: bool) {
+    doc.edit_opo(wall, |o| {
+        if let Some(level) = o.level.as_mut() {
+            level.reaches_above = reaches;
+        }
+    });
+}
+
 fn group_runs(doc: &mut Document, added: &[u64], counts: &[usize]) {
     let mut rest = added;
     for &count in counts {

@@ -415,6 +415,8 @@ mod tests {
         "WallFromCurves",
         "SectionDraw",
         "WallSetPath",
+        "ExtendUp",
+        "Unextend",
         "ApplyMesh",
         "DupMeshEdge",
         "DupMeshHoleBoundary",
