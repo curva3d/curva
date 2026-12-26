@@ -19,6 +19,69 @@ pin Rhino-measured results. Newest first.*
 - **Same\*** means Curva's result equals the exact geometric answer for that case (which Rhino gives
   too), but the case has not been run in Rhino itself yet.
 
+## Testing stream — 27 December 2026
+
+**#1580's fix verified on its branch (open pull request #1583, `1580-live-plan-hatch-scale`, commit `2faa06ad`): plan-hatch Ph9 and Ph10 now pass.** No code changed here; #1581 stays draft until #1583 is merged into `main` (direction 48).
+
+- Built `curva-app` in release from `2de01bc6` + #1583 (`2faa06ad`) + #1581 (`07bd61ac`) in a temporary worktree `C:\curva-wt\testing-1186-verify` (removed afterwards), `C:\curva-target\testing`, 8 min 26 s.
+- **`--check plan-hatch`** (`C:\curva-scratch\testing\plan-hatch-1580verify\report.txt`): **10 passed, 0 failed**.
+  - **Ph9:** block hatch 135° **26 lines 140 mm apart in the model**, 45° 25 lines 140 mm apart; insulation 50 lines at +51.34° and 49 at −51.34° (the second family is back).
+  - **Ph10:** the 1:50 printed plan and the live plan match: 135° 26 printed / 26 live, 45° 53 printed / 53 live; spacing match.
+  - Ph1–Ph8 unchanged.
+- **Regressions on the same build:** `--check plan-view` 2/2, `plan-print` 5/5, `paper-plan-print` 5/5.
+- **Self-checks:** not rerun; `main` is still `2de01bc6` (35 checks, 115 passed, 0 failed on 24 December).
+- **Rhino 8:** none run (no Rhino tools in the cron profile); nothing queued for Rhino.
+- Reported on #1583, #1580 and #1581.
+
+**Next here, in order:** when #1583 merges, merge `main` into `testing-1186-planview`, rerun `--check plan-hatch` (want 10 passed) and mark #1581 ready → self-checks on each new main → Rhino 8 re-measurements when a session has Rhino.
+
+## Testing stream — 26 December 2026
+
+**Plan-hatch items 4 and 6 (#1186) are now checkable (display's live plans, #1538, behind the `plan_pages` setting), and the checks find a difference on main `2de01bc6`.** Draft PR **#1581** (branch `testing-1186-planview`) adds **Ph9** and **Ph10** to `crates/curva-app/src/ui_checks/checks/plan_hatch.rs`; no other file, no existing test changed.
+
+- **Ph9 (item 4):** a live model view with no sheet in front draws its plan from its page; the block hatch's 2.8 mm on paper must be **140 mm in the model** at 1:50 (135° and 45° families), and the insulation's two families (±51.34°) must be drawn.
+- **Ph10 (item 6):** the live plan's lines for a wall are the 1:50 printed plan's lines: the same count in each family, and the same spacing once the sheet's paper millimetres are read at ×50 as model millimetres.
+- **On main `2de01bc6` (release build, `C:\curva-scratch\testing\plan-hatch-1186c\report.txt`): Ph1–Ph8 pass; Ph9 and Ph10 fail.**
+  - Block hatch: **1299 lines 2.8 mm apart in the model** at 135° and 1298 at 45° (want 140 mm apart, 26 and 25 lines); the 1:50 print has 26 and 25 lines at 2.8 mm on paper. All 45° lines: 53 printed, 2650 live — exactly 50× the print's count.
+  - Insulation: 19,995 dash pieces at +51.34° and **0** at −51.34°: with the 50× density the first family reaches `MOST_PIECES` (20,000) and the second is dropped.
+  - Cause (in display's code), filed as **#1580**: `region_marks` (`curva-viewport/src/print/plan.rs`) scales OPO hatches with `sheet_scale`, which for a paper hatch is 1.0 at any denominator — right on a sheet page (paper mm) but 50× too small on the live model page (model mm, `plan_pages.rs`); `page_hatch::model_view_scale` is unused outside tests. Brickwork (model-scale hatch) would also draw at 1/50 of real size.
+  - Reported on #1186 and #1580; **PR #1581 stays draft until #1580 is fixed.**
+- **Regressions on the branch:** `--check plan-view` 2/2, `plan-print` 5/5, `paper-plan-print` 5/5; `cargo fmt --check` and `cargo clippy -p curva-app --all-targets -- -D warnings` clean.
+- **Self-checks:** not rerun; main is unchanged since 24 December (`2de01bc6`: 35 checks, 115 passed, 0 failed).
+- **Rhino 8:** none run (no Rhino tools in the cron profile); nothing queued for Rhino.
+
+**Next here, in order:** when #1580 is fixed, merge `main` into `testing-1186-planview`, rerun `--check plan-hatch` (want 10 passed) → self-checks on each new main → Rhino 8 re-measurements when a session has Rhino.
+
+## Testing stream — 25 December 2026
+
+**Mesh volume of the 1.25e-3 body** (the tapered 597 × 20 × 753 mm panel from the large copy; work item 2 left on 14 December), on main `2de01bc6` with solidcore pinned at `57878b9` (since #1129, 20 December).
+
+- **Body volume:** both readings now give the same volume, **8,973,968.06 mm³** (6 faces, 12 edges, 8 vertices; area 951,390.75 quick, 951,360.78 healed). Rhino 8's exact volume was **8,978,667.5** (measured 15 December), so both are **0.052 % below** it. On 14 December (solidcore `9342f32`) they were 8,989,003.5 quick (0.115 % above) and 8,977,728.2 healed (0.0105 % below): the solidcore bump (#1129) moved both readings and they now agree to the last digit. The body's six faces sit on 1 sum surface, 4 NURBS surfaces and 1 plane — a 597 × 20 × 753 mm panel whose bottom corners are shifted 0.5 mm in x.
+- **Meshes at four densities — 0.2 (Coarse), 0.5 (default), 0.8 (Smooth) and 1.0 (finest)** — give the same triangles at every density, because the faces are flat or nearly so:
+  - **quick reading:** 29 vertices, 22 triangles, closed; volume **8,976,474.79** (0.024 % below Rhino's exact; 0.028 % above its own body).
+  - **healed reading:** 24 vertices, 12 triangles, closed; volume **8,978,981.53** (0.0035 % above Rhino's exact; 0.056 % above its own body).
+  - Both meshes have area 951,741.49.
+- **Which it tends to:** the healed body's 12-triangle mesh, within 314 mm³ of Rhino's exact volume; the quick body's 22-triangle mesh is 2,193 mm³ short. The B-rep volume routine is now the least exact of the four numbers: 4,699 mm³ low on both readings.
+- **No issue filed:** the 15 December note left a 0.115 % volume difference unfiled, and the healed reading is now 0.052 % off (five times the 0.0105 % of 14 December). For the features stream (kernel pin owner): #1129's solidcore bump changed this body's volume by 0.125 % and made the quick and healed readings agree.
+- **How:** a temporary test (`crates/curva-3dm/src/import/probe_vol125.rs`, never committed) in worktree `C:\curva-wt\testing-vol125` from `origin/main` reads the 356 MB copy (`C:\curva-scratch\testing\vol1190\copy.3dm`, 0.8 s), finds the body by its box and meshes both readings with `Mesh::from_body_with`. Log: `C:\curva-scratch\testing\vol125-run2.log`; probe copy `C:\curva-scratch\testing\vol125-probe.rs`. The release build in `C:\curva-target\testing` recompiled every solidcore crate because this session set `CARGO_INCREMENTAL=0` (about 27 min, `-j 2`); the worktree was removed afterwards.
+
+**Self-checks:** not rerun; `main` is unchanged since the 24 December run (`2de01bc6`: 35 checks, 115 passed, 0 failed).
+
+**Next here, in order:** self-checks on each new main → plan-hatch items 4 and 6 once display draws plans on screen → the Rhino 8 re-measurements (#1046, #1297, #733) when a session has Rhino.
+
+## Testing stream — 24 December 2026
+
+**Self-checks on main `2de01bc6` (24 December, release build).** Main moved 71 commits since 23 December's check (`344d08ff`). The checks grew from 18 to **35** (new: `layout-names`, `typeahead`, `typeahead-paused`, `top-row`, `specialization`, `command-bar`, `descriptions`, `start-box`, `closing-changed`, `plan-view`, `paper-plan-print`, `joint-l`, `joint-t`, `joint-butt`), and `plan-hatch` is now 8 checks. On first run 33 passed and 3 were stale after changes on 23 December: `slabs` (Slab now asks for each next outline and ends on a second Enter, #1482), `levels` (the new look moved the panel's rows and Add level button, #1459/#1531) and `windows` (new windows use library 0.11.1, #1551). Fixed in **PR #1570** and rerun alone: slabs 2/2, levels 4/4, windows 2/2. **All 35 checks pass: 115 passed, 0 failed** (`dimensions` with `details.3dm`: 3 passed, 0 failed; fresh start 3 passed, 1 failed — no sheet, as before). `start-box` is a picture only. Reports: `C:\curva-scratch\testing\checks-2de01bc6\` and `checks-2de01bc6-fixed\`; summary in `summary.txt` there.
+
+- **Window opening changed with library 0.11.1 (#1551):** a new casement window cuts 377,295,000 mm³ from a 230 mm wall against the bundled older window's 372,600,000 (1200 × 1350 × 230); the extra 4,695,000 mm³ is its sill projections and lintel (the 0.11.1 void). The `windows` check now expects the new cut; architecture may want to confirm that is intended.
+- **Build:** release build of `curva-app` from `origin/main` in worktree `C:\curva-wt\testing-main-24dec`, 17 min 16 s (target folder copied from the 23 December build and reused in `C:\curva-target\testing`, 5.3 GB; `C:` had 114 GB free). No other stream was building.
+- **#1297 and #733 are both closed (22 December):** nothing left to re-measure for them.
+- **Waiting on Rhino 8 (no Rhino tools in this cron profile):** nothing queued for Rhino right now; re-check when a session has Rhino.
+
+**For the orchestrator:** PR #1570 changes three checks that are already on main (no assertion loosened; reason: the checks predate #1482, #1459/#1531 and #1551). It needs the owner's yes through the orchestrator before the queue per direction 29, and this cron session cannot add pull requests to the merge queue.
+
+**Next here, in order:** self-checks on each new main → mesh volume of the 1.25e-3 body (needs the 356 MB large copy and a probe; not started) → plan-hatch items 4 and 6 once display draws plans on screen.
+
 ## Testing stream — 23 December 2026
 
 **Self-checks on main `344d08ff` (23 December, release build).** Main moved 15 commits since the 0.2.0 check (`2d4eb4b8`): #810, #1486, #1465, #1466, #1470, #1403, #1397, #1393, #1363, #1092, #1326, #1352, #1381, #1373, #1379. All 18 `--ui-checks` checks pass: **60 passed, 0 failed** (dimensions run against `details.3dm`). Reports: `C:\curva-scratch\testing\checks-344d08ff\<check>\report.txt`; summary in `summary.txt` there.
