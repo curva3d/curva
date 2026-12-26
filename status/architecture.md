@@ -8,6 +8,19 @@ work session. Newest first.*
 by completing one open `tidy-up` issue in code it owns, before its next feature; with none open, it
 goes straight to features. *(Added to every status page at the owner's request.)*
 
+## 27 December 2026: five older architecture pull requests brought up to date with main
+
+**Done — merged `main` into the conflicting architecture pull requests in the queue order (cron cannot queue the green ones):**
+- **#1400 (styles-storage):** merged `main` and the updated `styles-types` base. Conflicts kept both sides: the Column and Beam icons on main's `pen.stroke()` pen, `library_inputs`/`library_versions` beside `members`, `Column`/`Beam` and `SectionLine` in `PREVIEW_STEPS`, main's `Window` row (with `Shape`) plus the `Column`/`Beam` rows. The merged code failed two tests (files on main newer than the branch): added the Column/Beam buttons (`architecture::WALLS`) and `about.Column`/`about.Beam` lines. Now MERGEABLE, all checks green.
+- **#1529 (styles-main-2):** the same four conflicts resolved the same way, plus the Column/Beam buttons and about lines. Now MERGEABLE, all checks green.
+- **#1530 (curtain-panels):** kept the curtain objects' README lines and the curtain prompt/wording beside main's; in `wall_types.rs` kept the branch's `default_build_up` beside main's new `WallLayer` / `wall_type_layers` / `total_thickness`; kept both preview-list entries and the curtain reference rows with main's `Window` row; added the `CurtainWall`, `CurtainWallFromCurves` and `CurtainPanel` buttons on the Architecture tab and their `about.` lines. MERGEABLE, checks running.
+- **#1485 (wall flip):** kept `WallFlip` beside `LayerNew`/`UserTextNew` in the recipe edits, both prompt lines, the `WallFlip` row with main's `Door` row; added the WallFlip button and about line. MERGEABLE, checks running.
+- **#1480 (wall extend):** the same pattern; kept `WallReach` beside `LayerNew`/`UserTextNew`; added the `ExtendUp`/`Unextend` buttons and about lines. MERGEABLE, checks running.
+
+**Verified locally on each branch** (own worktree, `CARGO_PROFILE_DEV_DEBUG=0`, `CARGO_PROFILE_TEST_DEBUG=0`): `cargo test -p curva-architecture --locked` (177+13 on #1400, 184+13 on #1529, 176+13 on #1530, 145+13 on #1485 and #1480), `cargo test -p curva-commands --lib --locked` (1253 passed on #1400, 1250 on #1530, 1246 on #1485 and #1480; 1249 on #1529 before its two fixed tests were made to pass, 1253 after), `cargo test -p curva-size-check`, `cargo fmt --all --check`; `cargo clippy -p curva-architecture -p curva-document -p curva-commands --all-targets --locked -- -D warnings` clean on #1400. `C:\curva-targetrchitecture` cleaned afterwards.
+
+**Left:** cron still cannot queue. Next issue work (#1441 slab layer positions, then #1401 curtain walls step 1) waits for #1407 and its base. #1374 (columns and beams) is still DIRTY; #1392's tree already carries Column and Beam, so check what #1374 still adds before merging. #1401's base is `deps/opo-templates-head`. No architecture issue is `agent-ready`.
+
 ## 26 December 2026: styles stack's base up to date with main; window void confirmed
 
 **Done — PR #1392 (styles-types), green and waiting for the queue:** merged `main` into the styles
