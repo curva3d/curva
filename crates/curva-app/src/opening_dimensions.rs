@@ -23,6 +23,8 @@ pub(crate) enum Part {
     Start,
     /// The distance from the opening to the end after it (or the wall's end).
     End,
+    /// The opening's height, from its foot to its head.
+    Height,
 }
 
 /// A typed value for an opening's number, in the pane it was clicked in.
@@ -135,9 +137,12 @@ pub(crate) fn set_size(doc: &mut Document, id: u64, part: Part, mm: f64) -> bool
         Part::Width if opening.opo_type == WINDOW_TYPE => "width",
         Part::Width => "nominal_width",
         Part::Sill if opening.opo_type == WINDOW_TYPE && mm >= 0.0 => "sill_height",
+        Part::Height if opening.opo_type == WINDOW_TYPE => "height",
+        Part::Height => "nominal_height",
         _ => return false,
     };
-    if !mm.is_finite() || (part == Part::Width && mm <= 0.0) {
+    let positive = matches!(part, Part::Width | Part::Height);
+    if !mm.is_finite() || (positive && mm <= 0.0) {
         return false;
     }
     let metres = mm / 1000.0;
@@ -293,7 +298,36 @@ pub(crate) fn opening_numbers(
     let mut numbers = Vec::new();
     push_width_and_gaps(&place, screen, &mut numbers);
     push_sill(&place, screen, &mut numbers);
+    push_height(&place, screen, &mut numbers);
     numbers
+}
+
+/// The opening's height, from its foot to its head, beside its far (right-hand) edge.
+fn push_height(
+    place: &Place,
+    screen: &dyn Fn(Point) -> Option<egui::Pos2>,
+    numbers: &mut Vec<Number>,
+) {
+    if place.height <= 0.0 {
+        return;
+    }
+    let edge = place.distance + place.width;
+    if let (Some(foot), Some(head)) = (
+        screen(place.point(edge, place.base())),
+        screen(place.point(edge, place.top())),
+    ) && let Some(marks) = place_dimension_at(
+        foot,
+        head,
+        egui::vec2(1.0, 0.0),
+        crate::ui_kit::DIMENSION_OFFSET,
+    ) {
+        numbers.push(Number {
+            part: Part::Height,
+            value: place.height,
+            text: curva_document::units::rounded_text(place.height, 0),
+            marks,
+        });
+    }
 }
 
 /// The width along the foot, and the gaps to the openings or wall ends on either side.
@@ -311,7 +345,7 @@ fn push_width_and_gaps(
         numbers.push(Number {
             part: Part::Width,
             value: w,
-            text: format!("{w:.0}"),
+            text: curva_document::units::rounded_text(w, 0),
             marks,
         });
     }
@@ -322,7 +356,7 @@ fn push_width_and_gaps(
         numbers.push(Number {
             part: Part::Start,
             value: gap_start,
-            text: format!("{gap_start:.0}"),
+            text: curva_document::units::rounded_text(gap_start, 0),
             marks,
         });
     }
@@ -333,7 +367,7 @@ fn push_width_and_gaps(
         numbers.push(Number {
             part: Part::End,
             value: gap_end,
-            text: format!("{gap_end:.0}"),
+            text: curva_document::units::rounded_text(gap_end, 0),
             marks,
         });
     }
@@ -360,7 +394,7 @@ fn push_sill(
         numbers.push(Number {
             part: Part::Sill,
             value: sill,
-            text: format!("{sill:.0}"),
+            text: curva_document::units::rounded_text(sill, 0),
             marks,
         });
     }
@@ -435,6 +469,10 @@ impl Curva {
                     "Distance to the end {} mm",
                     curva_document::units::rounded_text(number.value, 0)
                 ),
+                Part::Height => format!(
+                    "Height {} mm",
+                    curva_document::units::rounded_text(number.value, 0)
+                ),
             };
             let response = ui.interact(
                 label_rect,
@@ -474,7 +512,7 @@ impl Curva {
                     return;
                 };
                 match edit.part {
-                    Part::Width | Part::Sill => {
+                    Part::Width | Part::Sill | Part::Height => {
                         set_size(&mut self.doc, edit.opening, edit.part, value);
                     }
                     Part::Start | Part::End => {
@@ -550,6 +588,21 @@ mod tests {
         // The door after the window starts at 2550 (its left edge), so a gap of 1000 puts the window's
         // left edge at 550 and its centre at 1050.
         assert!((distance_of(&doc, window) - 1050.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn a_typed_height_is_stored_in_metres_for_a_window_and_a_door() {
+        let (mut doc, _, window, door) = wall_with_openings();
+        assert!(set_size(&mut doc, window, Part::Height, 1500.0));
+        let height = doc.opo_object(window).expect("a window").values["height"].as_f64();
+        assert_eq!(height, Some(1.5));
+        assert!(set_size(&mut doc, door, Part::Height, 2100.0));
+        let nominal = doc.opo_object(door).expect("a door").values["nominal_height"].as_f64();
+        assert_eq!(nominal, Some(2.1));
+        assert!(
+            !set_size(&mut doc, window, Part::Height, 0.0),
+            "a height is a size"
+        );
     }
 
     #[test]
