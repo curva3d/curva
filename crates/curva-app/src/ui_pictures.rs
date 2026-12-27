@@ -309,8 +309,7 @@ impl Curva {
             curva_document::opo::OpoObject::new(curva_architecture::curtain_walls::CURTAIN_TYPE)
                 .with_input("path", vec![[0.0, 0.0, 0.0], [6000.0, 0.0, 0.0]]);
         let id = self.doc.add_opo(wall);
-        // Away from the house, so the wall and its handle are not hidden by the walls.
-        self.doc.translate(&[id], [9000.0, -9000.0, 0.0]);
+        let _ = id;
         self.doc.refresh_history();
         self.doc.select(&[id]);
         self.processor.submit(&mut self.doc, "ZoomSelected");
