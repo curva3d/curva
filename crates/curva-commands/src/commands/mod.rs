@@ -327,6 +327,9 @@ mod tests {
     /// A new command must be added here, which is how the preview rule in AGENTS.md is enforced.
     const PREVIEW_STEPS: &[(&str, &[&str])] = &[
         ("GuideGrid", &["0,0", "0", "2 1000"]),
+        // Each waits for its next click, which is where the preview is taken.
+        ("Column", &[]),
+        ("Beam", &["0,0"]),
         ("SubDBox", &["0,0"]),
         ("SubDPlane", &["0,0"]),
         ("SubDSphere", &["0,0"]),
@@ -1316,6 +1319,7 @@ mod tests {
                 "ClippingPlane",
                 "CPlane",
                 "Curve",
+                "Column",
                 "CurtainWall"
             ]
         );
@@ -1334,7 +1338,8 @@ mod tests {
                 "CollapseMeshFacesByArea",
                 "CollapseMeshFacesByAspectRatio",
                 "CollapseMeshFacesByEdgeLength",
-                "CopyLayout"
+                "CopyLayout",
+                "Column"
             ]
         );
     }

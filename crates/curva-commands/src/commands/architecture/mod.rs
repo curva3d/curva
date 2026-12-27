@@ -5,6 +5,8 @@ pub(crate) mod curtain_from_surface;
 pub(crate) mod curtain_wall;
 pub(crate) mod door;
 pub(crate) mod levels;
+pub(crate) mod member;
+pub(crate) mod renumber_marks;
 pub(crate) mod slab;
 pub(crate) mod wall;
 pub(crate) mod wall_corner;
@@ -17,6 +19,8 @@ pub(crate) mod window;
 pub(crate) use curtain_wall::CurtainWall;
 pub(crate) use door::Door;
 pub(crate) use levels::Levels;
+pub(crate) use member::{Beam, Column};
+pub(crate) use renumber_marks::RenumberMarks;
 pub(crate) use slab::Slab;
 pub(crate) use wall::Wall;
 pub(crate) use wall_join::WallJoin;
@@ -35,6 +39,9 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     recipe!("WallTrim", [], false, wall_corner::WallTrim),
     recipe!("WallExtendTo", [], false, wall_corner::WallExtendTo),
     recipe!("WallJoin", [], true, WallJoin),
+    recipe!("Column", [], true, Column),
+    recipe!("Beam", [], true, Beam),
+    listed!("RenumberMarks", [], false, false, RenumberMarks),
     recipe!("WallFromCurves", [], true, WallFromCurves),
     recipe!("Door", [], true, Door),
     recipe!("Slab", [], true, Slab),
@@ -60,7 +67,7 @@ pub(crate) const WALLS: &[&str] = &[
     "CurtainWall",
 ];
 /// Floors and roofs.
-pub(crate) const FLOORS: &[&str] = &["Slab"];
+pub(crate) const FLOORS: &[&str] = &["Slab", "Column", "Beam"];
 /// Levels and stairs.
 pub(crate) const LEVELS: &[&str] = &["Levels"];
 

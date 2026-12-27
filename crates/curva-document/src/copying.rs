@@ -52,6 +52,7 @@ impl Document {
             })
             .collect();
         self.openings_stayed = self.rehost_places(&copied, move_point);
+        self.keep_covers(&originals, &new);
         let made: Vec<(u64, u64)> = originals.iter().copied().zip(new.iter().copied()).collect();
         self.copy_section_lines(&made);
         new

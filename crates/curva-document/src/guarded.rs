@@ -19,6 +19,7 @@ impl Document {
             .objects
             .retain(|object| !ids.contains(&object.id));
         self.selection.retain(|id| !ids.contains(id));
+        self.follow_covers();
     }
 
     /// Moves objects by a vector. Hidden objects and those on a locked layer do not move.

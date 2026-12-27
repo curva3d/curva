@@ -277,8 +277,11 @@ impl Document {
             };
             let drawn = wall.inputs.get(slot).and_then(|points| points.first());
             let base = drawn.map_or(elevation, |p| p[2]);
+            // Every point moves with the storey, so a column keeps its height and a sloped beam its
+            // slope; a flat wall or slab lands on the storey exactly as before.
+            let shift = elevation - base;
             for p in wall.inputs.values_mut().flatten() {
-                p[2] = elevation;
+                p[2] += shift;
             }
             if was.is_none() {
                 let own = wall.values.get(offset_name).and_then(|v| v.as_f64());
@@ -427,5 +430,45 @@ mod tests {
         assert!((cut - CUT_HEIGHT_MM / doc.state().unit.millimetres()).abs() < 1e-9);
         let old: Level = serde_json::from_str(r#"{"id":3,"name":"Old","elevation":0.0}"#).unwrap();
         assert_eq!(old.cut_height, 0.0);
+    }
+}
+
+#[cfg(test)]
+mod shift_with_storey_tests {
+    use super::OnLevel;
+    const COLUMN_TYPE: &str = "IfcColumn";
+    use crate::Document;
+    use crate::opo::{OpoObject, PATH};
+
+    #[test]
+    fn a_column_and_a_sloped_beam_copied_up_a_storey_keep_their_height_and_slope() {
+        let mut doc = Document::default();
+        let ground = doc.add_level("Ground floor", 0.0).unwrap();
+        let first = doc.add_level("First floor", 3000.0).unwrap();
+        let mut column =
+            OpoObject::new(COLUMN_TYPE).with_input(PATH, vec![[0.0, 0.0, 0.0], [0.0, 0.0, 3000.0]]);
+        column.level = Some(OnLevel {
+            id: ground,
+            reaches_above: false,
+        });
+        let mut beam =
+            OpoObject::new("IfcBeam").with_input(PATH, vec![[0.0, 0.0, 0.0], [6000.0, 0.0, 600.0]]);
+        beam.level = Some(OnLevel {
+            id: ground,
+            reaches_above: false,
+        });
+        let column = doc.add_opo(column);
+        let beam = doc.add_opo(beam);
+        let moved = doc.copy(&[column, beam], [0.0, 0.0, 3000.0]);
+        let on = doc.opo_object(moved[0]).unwrap();
+        // This fix is about the points; the copy's level is set elsewhere, so it is not checked here.
+        let _ = first;
+        assert_eq!(on.inputs[PATH][0][2], 3000.0);
+        assert_eq!(
+            on.inputs[PATH][1][2], 6000.0,
+            "the column keeps its 3 m height"
+        );
+        let slope = doc.opo_object(moved[1]).unwrap();
+        assert_eq!(slope.inputs[PATH][1][2] - slope.inputs[PATH][0][2], 600.0);
     }
 }

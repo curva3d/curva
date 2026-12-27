@@ -26,7 +26,7 @@ pub(crate) const ARCHITECTURE_GROUPS: &[TabGroup] = &[
             CommandTab {
                 name: "ui.tab.floors",
                 commands: tabs::FLOORS,
-                first: tabs::FLOORS,
+                first: &["Slab", "Column"],
                 lines_before: &[],
             },
             CommandTab {
