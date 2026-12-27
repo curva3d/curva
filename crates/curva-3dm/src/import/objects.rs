@@ -82,6 +82,7 @@ pub(super) fn bring_in(
     detail_layers_in(model, state, &look, &came);
     blocks_in(model, state, report, &look, came.definitions);
     opo_in(model, state, report, look.scale, &came.object_numbers);
+    super::recipes::recipes_in(model, state, report, &came.object_numbers);
     // A name the model's groups already have goes to the model's group; the file's takes the
     // next free numbered name.
     state.settle_group_names(&look.group_ids);
