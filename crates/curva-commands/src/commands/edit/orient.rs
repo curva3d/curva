@@ -240,6 +240,9 @@ pub(crate) fn apply(
     copy: bool,
     plan: &Plan,
 ) -> Result<(), KernelError> {
+    // Hidden objects and those on locked layers never move; the others are oriented as usual.
+    let (kept, _left) = super::support::movable(doc, ids);
+    let ids = kept.as_slice();
     let targets = match plan.stretch {
         Stretch::Along(axis, factor) => {
             let made = stretched_objects(doc, ids, plan.origin, axis, factor)?;
