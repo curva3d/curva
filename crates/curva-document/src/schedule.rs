@@ -119,19 +119,40 @@ pub fn rows(
     fields: &[&Field],
     view: &View<'_>,
 ) -> Vec<Vec<String>> {
+    tagged_rows(doc, types, schedule, fields, view)
+        .into_iter()
+        .map(|(_, cells)| cells)
+        .collect()
+}
+
+/// A row, and the id of its object when the row is one object: only such a line can be typed into.
+type Tagged = (Option<u64>, Vec<String>);
+
+/// The rows of a schedule, each with the id of its object when it is one.
+fn tagged_rows(
+    doc: &Document,
+    types: &[String],
+    schedule: &str,
+    fields: &[&Field],
+    view: &View<'_>,
+) -> Vec<Tagged> {
     let per_unit = doc.state().unit.millimetres();
     if schedule == "rooms" {
-        return finish_rows(room_rows(doc, fields, view, per_unit), fields, view);
+        let rooms = room_rows(doc, fields, view, per_unit)
+            .into_iter()
+            .map(|cells| (None, cells))
+            .collect();
+        return finish_rows(rooms, fields, view);
     }
     if schedule == "materials" {
         let takeoff = layer_takeoff(doc, &MATERIAL_TYPES, per_unit, view.level);
         let cells = takeoff
             .into_iter()
-            .map(|(material, area, volume)| material_cells(fields, material, area, volume))
+            .map(|(material, area, volume)| (None, material_cells(fields, material, area, volume)))
             .collect();
         return finish_rows(cells, fields, view);
     }
-    let rows: Vec<Vec<String>> = doc
+    let rows: Vec<Tagged> = doc
         .state()
         .objects
         .iter()
@@ -141,7 +162,7 @@ pub fn rows(
                 let level_at = fields.iter().position(|field| field.key == "level");
                 let on_view =
                     view.level.is_empty() || level_at.is_some_and(|at| cells[at] == view.level);
-                on_view.then_some(cells)
+                on_view.then_some((Some(object.id), cells))
             }
             _ => None,
         })
@@ -222,11 +243,11 @@ fn room_area(doc: &Document, object: &crate::Object, per_unit: f64) -> Option<f6
 }
 
 /// The tail every table shares: grouped when asked, then sorted by the view's column.
-fn finish_rows(mut rows: Vec<Vec<String>>, fields: &[&Field], view: &View<'_>) -> Vec<Vec<String>> {
+fn finish_rows(mut rows: Vec<Tagged>, fields: &[&Field], view: &View<'_>) -> Vec<Tagged> {
     if let Some((key, value)) = view.only.split_once('=')
         && let Some(at) = fields.iter().position(|field| field.key == key)
     {
-        rows.retain(|row| row[at] == value);
+        rows.retain(|(_, row)| row[at] == value);
     }
     if view.group {
         rows = grouped(fields, rows);
@@ -234,7 +255,7 @@ fn finish_rows(mut rows: Vec<Vec<String>>, fields: &[&Field], view: &View<'_>) -
     let first = fields.iter().position(|field| field.key == view.sort);
     let second = fields.iter().position(|field| field.key == view.then);
     if let Some(at) = first {
-        rows.sort_by(|a, b| {
+        rows.sort_by(|(_, a), (_, b)| {
             let by_first = if view.descending {
                 compare_cells(&b[at], &a[at])
             } else {
@@ -288,12 +309,12 @@ mod room_tests {
 /// for each group, in the order its first object came, with the count of its objects, their numbers
 /// listed `D01, D03`, and the first object's name and other cells. Objects with no number add
 /// nothing to the list.
-fn grouped(fields: &[&Field], rows: Vec<Vec<String>>) -> Vec<Vec<String>> {
+fn grouped(fields: &[&Field], rows: Vec<Tagged>) -> Vec<Tagged> {
     let count_at = fields.iter().position(|field| field.key == "count");
     let number_at = fields.iter().position(|field| field.key == "number");
     let mut index: HashMap<Vec<String>, usize> = HashMap::new();
-    let mut joined: Vec<(Vec<String>, usize, Vec<String>)> = Vec::new();
-    for row in rows {
+    let mut joined: Vec<(Option<u64>, Vec<String>, usize, Vec<String>)> = Vec::new();
+    for (id, row) in rows {
         let key: Vec<String> = fields
             .iter()
             .zip(&row)
@@ -301,25 +322,26 @@ fn grouped(fields: &[&Field], rows: Vec<Vec<String>>) -> Vec<Vec<String>> {
             .map(|(_, cell)| cell.clone())
             .collect();
         let at = *index.entry(key).or_insert_with(|| {
-            joined.push((row.clone(), 0, Vec::new()));
+            joined.push((id, row.clone(), 0, Vec::new()));
             joined.len() - 1
         });
         let group = &mut joined[at];
-        group.1 += 1;
+        group.2 += 1;
         if let Some(number) = number_at.map(|n| row[n].as_str()).filter(|n| !n.is_empty()) {
-            group.2.push(number.to_owned());
+            group.3.push(number.to_owned());
         }
     }
     joined
         .into_iter()
-        .map(|(mut cells, count, numbers)| {
+        .map(|(id, mut cells, count, numbers)| {
             if let Some(at) = number_at {
                 cells[at] = numbers.join(", ");
             }
             if let Some(at) = count_at {
                 cells[at] = count.to_string();
             }
-            cells
+            // A group of one object is that object's line, so it can still be typed into.
+            (if count == 1 { id } else { None }, cells)
         })
         .collect()
 }
@@ -418,6 +440,8 @@ pub struct Lines {
     pub cells: Vec<Vec<String>>,
     pub heading_rows: usize,
     pub total_rows: usize,
+    /// The object each data line is, in order; none for a line that joins several.
+    pub objects: Vec<Option<u64>>,
 }
 
 /// The lines of a table as the document has them. The drawn table and the CSV file both read
@@ -426,13 +450,15 @@ pub struct Lines {
 pub fn lines(doc: &Document, settings: &Settings<'_>) -> Lines {
     let fields = chosen(settings.schedule, settings.list);
     let types = types_of(settings.kinds);
-    let rows = rows(doc, &types, settings.schedule, &fields, &settings.view);
+    let rows = tagged_rows(doc, &types, settings.schedule, &fields, &settings.view);
     let heading_rows = usize::from(settings.heading);
-    let shown: Vec<Vec<String>> = rows
+    let shown: Vec<Tagged> = rows
         .into_iter()
         .skip(settings.from)
         .take(if settings.rows == 0 { usize::MAX } else { settings.rows })
         .collect();
+    let objects: Vec<Option<u64>> = shown.iter().map(|(id, _)| *id).collect();
+    let shown: Vec<Vec<String>> = shown.into_iter().map(|(_, cells)| cells).collect();
     let total_rows = usize::from(settings.totals && !shown.is_empty());
     let totals_line = (total_rows == 1).then(|| totals_row(&fields, &shown));
     let mut cells: Vec<Vec<String>> = Vec::new();
@@ -450,6 +476,7 @@ pub fn lines(doc: &Document, settings: &Settings<'_>) -> Lines {
         cells,
         heading_rows,
         total_rows,
+        objects,
     }
 }
 
@@ -694,6 +721,10 @@ pub struct TableColumn {
 /// How many rows a table leaves out from the top of its schedule; empty or 0 for none.
 pub const FROM_KEY: &str = ".curva.va.table.from";
 
+/// The reasons a table cell cannot be typed into, as locale keys.
+pub const CELL_WORKED_OUT: &str = "ui.table.cell.worked_out";
+pub const CELL_JOINED: &str = "ui.table.cell.joined";
+
 /// How many rows a table shows on its sheet, from its first row; empty or 0 for all of them.
 pub const PAGE_ROWS_KEY: &str = ".curva.va.table.rows";
 
@@ -885,6 +916,47 @@ impl Document {
         settings.from = start;
         let table = lines(self, &settings);
         Some(start + table.cells.len().saturating_sub(table.heading_rows + table.total_rows))
+    }
+
+    /// The object a cell of a table is typed into, and the key it is typed into: `name` or `number`.
+    /// `line` counts the table's lines as the drawing has them, its heading first. Refused with the
+    /// locale key of the reason: the cell is worked out from the model, or its line is several objects.
+    pub fn cell_target(&self, table: u64, line: usize, column: usize) -> Result<(u64, &'static str), &'static str> {
+        let marks = self
+            .state
+            .objects
+            .iter()
+            .find(|o| o.id == table)
+            .map(|o| o.user_text.clone())
+            .ok_or(CELL_WORKED_OUT)?;
+        let mut settings = Settings::of(&marks).ok_or(CELL_WORKED_OUT)?;
+        settings.from = self.continued_start(&marks, 0);
+        let key = chosen(settings.schedule, settings.list)
+            .get(column)
+            .map_or("", |field| field.key);
+        let table_lines = lines(self, &settings);
+        let data = line.checked_sub(table_lines.heading_rows).ok_or(CELL_WORKED_OUT)?;
+        let found = table_lines.objects.get(data).ok_or(CELL_WORKED_OUT)?;
+        let Some(id) = *found else {
+            return Err(CELL_JOINED);
+        };
+        match key {
+            "name" => Ok((id, "name")),
+            "number" => Ok((id, "number")),
+            _ => Err(CELL_WORKED_OUT),
+        }
+    }
+
+    /// Types a cell of a table into its object: a name or a number, as `cell_target` allows.
+    pub fn set_table_cell(&mut self, table: u64, line: usize, column: usize, text: &str) -> Result<(), &'static str> {
+        let (id, key) = self.cell_target(table, line, column)?;
+        let text = text.trim();
+        if key == "name" {
+            self.set_object_name(id, text);
+        } else {
+            self.set_user_text(&[id], NUMBER_KEY, text);
+        }
+        Ok(())
     }
 
     /// The columns of a table, each as its Properties show it; empty when `id` is not a table.

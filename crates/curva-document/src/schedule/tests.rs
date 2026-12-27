@@ -496,3 +496,30 @@ fn a_second_sheet_carries_on_from_the_last_row_the_first_one_shows_and_follows_i
     doc.refresh_schedules();
     assert_eq!(content_of(&doc, second).lines().count(), 1);
 }
+
+#[test]
+fn a_name_or_number_typed_into_a_cell_goes_to_its_object_and_the_rest_is_refused() {
+    let mut doc = Document::default();
+    add_wall(&mut doc, 1000.0);
+    add_wall(&mut doc, 2000.0);
+    let table = place_table(&mut doc, "Walls=IfcWall", "walls", "name,number,length");
+    doc.refresh_schedules();
+    // Line 1 is the first wall: its name is typed, and its number too.
+    assert_eq!(doc.set_table_cell(table, 1, 0, "  Party  "), Ok(()));
+    assert_eq!(doc.set_table_cell(table, 1, 1, "D01"), Ok(()));
+    doc.refresh_schedules();
+    let shown = content_of(&doc, table);
+    assert!(shown.lines().nth(1).is_some_and(|line| line.starts_with("Party") && line.contains("D01")));
+    // The length is worked out from the wall, so it is refused with the reason.
+    assert_eq!(doc.set_table_cell(table, 1, 2, "5000"), Err(super::CELL_WORKED_OUT));
+    // The heading and the totals line are not objects.
+    assert!(doc.set_table_cell(table, 0, 0, "x").is_err());
+    // Two walls of one length, grouped into one line, are several objects: refused.
+    let mut grouped_doc = Document::default();
+    add_wall(&mut grouped_doc, 1000.0);
+    add_wall(&mut grouped_doc, 1000.0);
+    let joined = place_table(&mut grouped_doc, "Walls=IfcWall", "walls", "name,length");
+    grouped_doc.set_user_text(&[joined], super::GROUP_KEY, "1");
+    grouped_doc.refresh_schedules();
+    assert_eq!(grouped_doc.set_table_cell(joined, 1, 0, "x"), Err(super::CELL_JOINED));
+}

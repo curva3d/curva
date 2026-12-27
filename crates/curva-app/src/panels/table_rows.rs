@@ -28,6 +28,60 @@ impl Curva {
         self.table_options(ui, id, &settings);
         self.table_columns(ui, id, &settings);
         self.table_sheet(ui, id, &settings);
+        self.table_cells(ui, id);
+    }
+
+    /// The table's lines as a grid. A name or a number is typed into its object; a cell worked out
+    /// from the model says why it cannot be typed when it is hovered. Each change is one undo step.
+    fn table_cells(&mut self, ui: &mut egui::Ui, id: u64) {
+        let Some(marks) = self.marks_of(id) else {
+            return;
+        };
+        let Some(mut settings) = table::Settings::of(&marks) else {
+            return;
+        };
+        settings.from = self.doc.continued_start(&marks, 0);
+        let lines = table::lines(&self.doc, &settings);
+        let heading = lines.heading_rows;
+        let mut edits: Vec<(usize, usize, String)> = Vec::new();
+        egui::Grid::new(('table.cells', id)).show(ui, |ui| {
+            for (row, line) in lines.cells.iter().enumerate() {
+                for (column, cell) in line.iter().enumerate() {
+                    if row < heading {
+                        ui.strong(cell);
+                        continue;
+                    }
+                    match self.doc.cell_target(id, row, column) {
+                        Ok(_) => {
+                            let key = egui::Id::new(('table.cell', id, row, column));
+                            let mut text: String =
+                                ui.data_mut(|data| data.get_temp(key)).unwrap_or_else(|| cell.clone());
+                            let response =
+                                ui.add(egui::TextEdit::singleline(&mut text).desired_width(90.0));
+                            if response.changed() {
+                                ui.data_mut(|data| data.insert_temp(key, text.clone()));
+                            }
+                            if response.lost_focus() {
+                                ui.data_mut(|data| data.remove::<String>(key));
+                                if text != *cell {
+                                    edits.push((row, column, text));
+                                }
+                            }
+                        }
+                        Err(reason) => {
+                            let why = self.text.render(&Message::new(reason));
+                            ui.label(cell).on_hover_text(why);
+                        }
+                    }
+                }
+                ui.end_row();
+            }
+        });
+        for (row, column, text) in edits {
+            self.undoable(|doc| {
+                let _ = doc.set_table_cell(id, row, column, &text);
+            });
+        }
     }
 
     /// The row a table carries on from, and how many rows it shows on its sheet (zero for all).
