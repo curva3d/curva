@@ -447,7 +447,7 @@ impl Default for State {
             next_block: 0,
             block_edit: None,
             length_display: units::LengthDisplay::default(),
-            grid_snap: None,
+            grid_snap: Some(100.0),
             grid_spacing: None,
             grid_major: None,
             tolerance: None,

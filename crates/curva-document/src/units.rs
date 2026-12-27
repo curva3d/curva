@@ -280,17 +280,16 @@ impl crate::Document {
     /// The grid's snap step in the model's unit: the file's, or the unit's usual one.
     #[must_use]
     pub fn grid_snap_step(&self) -> f64 {
-        self.state
-            .grid_snap
-            .unwrap_or_else(|| snap_step_of(self.state.unit))
+        // A file that keeps no grid step snaps as it always did: one unit of the model's numbers.
+        self.state.grid_snap.unwrap_or(1.0)
     }
 
     /// Sets the grid's snap step, spacing and major-line count; `None` takes the unit's usual value
     /// (spacing `None` is spaced by distance, as before).
     pub fn set_grid(&mut self, snap: Option<f64>, spacing: Option<f64>, major: Option<i32>) {
         self.state.grid_snap = snap.filter(|s| s.is_finite() && *s > 0.0);
-        self.state.grid_spacing = spacing;
-        self.state.grid_major = major;
+        self.state.grid_spacing = spacing.filter(|s| s.is_finite() && *s > 0.0);
+        self.state.grid_major = major.filter(|m| *m >= 1);
     }
 
     /// Changes the model's unit. With `scale`, everything is resized about the origin to keep
@@ -303,6 +302,10 @@ impl crate::Document {
             self.scale_levels(factor);
             // A tolerance the file set is a length in the model's unit, so it scales with the model.
             self.state.tolerance = self.state.tolerance.map(|t| t * factor);
+        }
+        // A grid step still at the new-model value follows the unit it is now measured in.
+        if self.state.grid_snap == Some(snap_step_of(self.state.unit)) {
+            self.state.grid_snap = Some(snap_step_of(unit));
         }
         self.state.unit = unit;
     }
@@ -475,5 +478,34 @@ mod review_tests {
         assert_eq!(doc.grid_snap_step(), 100.0);
         doc.set_grid(Some(5.0), None, None);
         assert_eq!(doc.grid_snap_step(), 5.0);
+    }
+}
+
+#[cfg(test)]
+mod grid_default_tests {
+    use super::*;
+
+    #[test]
+    fn a_new_file_snaps_to_a_hundred_millimetres_and_an_old_one_as_before() {
+        let fresh = crate::Document::default();
+        assert_eq!(fresh.grid_snap_step(), 100.0);
+        let mut old = crate::Document::default();
+        old.set_grid(None, None, None);
+        assert_eq!(old.grid_snap_step(), 1.0);
+    }
+
+    #[test]
+    fn a_new_metre_model_snaps_to_a_tenth_of_a_metre() {
+        let mut doc = crate::Document::default();
+        doc.set_unit(Unit::Metres, false);
+        assert!((doc.grid_snap_step() - 0.1).abs() < 1e-12);
+    }
+
+    #[test]
+    fn a_non_positive_spacing_or_major_count_is_dropped() {
+        let mut doc = crate::Document::default();
+        doc.set_grid(Some(5.0), Some(-1.0), Some(0));
+        assert_eq!(doc.state().grid_spacing, None);
+        assert_eq!(doc.state().grid_major, None);
     }
 }
