@@ -272,3 +272,24 @@ mod tests {
         assert_eq!(doc.state().objects.len(), 3);
     }
 }
+
+impl crate::Document {
+    /// Names a group, as a mark names the view it belongs to. Not an undo step of its own.
+    pub fn name_group(&mut self, group: u64, name: &str) {
+        self.state.group_names.insert(group, name.to_owned());
+    }
+}
+
+#[cfg(test)]
+mod name_group_tests {
+    use crate::Document;
+
+    #[test]
+    fn a_named_group_is_found_by_its_name() {
+        let mut doc = Document::default();
+        let id = doc.add(curva_kernel::Curve::line([0.0; 3], [1.0, 0.0, 0.0]).expect("a line"));
+        let group = doc.group(&[id]);
+        doc.name_group(group, "Detail 3");
+        assert_eq!(doc.state().group_named("Detail 3"), Some(group));
+    }
+}

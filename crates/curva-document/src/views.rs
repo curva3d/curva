@@ -411,3 +411,33 @@ mod crop_set_tests {
         assert!(!doc.set_view_crop("Missing", None));
     }
 }
+
+impl Document {
+    /// Records the right and up directions of the viewport a command works in (`None` for none). Not saved, not an
+    /// undo step, and not a change to the model.
+    pub fn set_view_frame(&mut self, frame: Option<[curva_kernel::Point; 2]>) {
+        self.view_frame = frame;
+    }
+
+    /// The right and up directions of the viewport a command works in, if one is shown.
+    #[must_use]
+    pub fn view_frame(&self) -> Option<[curva_kernel::Point; 2]> {
+        self.view_frame
+    }
+}
+
+#[cfg(test)]
+mod frame_tests {
+    use crate::Document;
+
+    #[test]
+    fn the_view_frame_is_not_a_change_to_the_model() {
+        let mut doc = Document::default();
+        let before = (doc.unsaved_changes(), doc.undo_mark());
+        doc.set_view_frame(Some([[0.0, 1.0, 0.0], [0.0, 0.0, 1.0]]));
+        assert_eq!(doc.view_frame().map(|f| f[1]), Some([0.0, 0.0, 1.0]));
+        assert_eq!((doc.unsaved_changes(), doc.undo_mark()), before);
+        doc.set_view_frame(None);
+        assert_eq!(doc.view_frame(), None);
+    }
+}

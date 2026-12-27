@@ -128,3 +128,40 @@ mod tests {
         assert!(close(d[2][1][1], 4.0));
     }
 }
+
+/// A model point seen in a viewport's plane: across along `right` and up along `up`, from the model's origin.
+#[must_use]
+pub fn to_plane(p: [f64; 3], right: [f64; 3], up: [f64; 3]) -> [f64; 2] {
+    let dot = |a: [f64; 3], b: [f64; 3]| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    [dot(p, right), dot(p, up)]
+}
+
+/// The model point at `across` and `up` in a viewport's plane, with no depth along its forward direction.
+#[must_use]
+pub fn from_plane(plane: [f64; 2], right: [f64; 3], up: [f64; 3]) -> [f64; 3] {
+    [
+        right[0] * plane[0] + up[0] * plane[1],
+        right[1] * plane[0] + up[1] * plane[1],
+        right[2] * plane[0] + up[2] * plane[1],
+    ]
+}
+
+#[cfg(test)]
+mod plane_tests {
+    use super::{from_plane, to_plane};
+
+    #[test]
+    fn a_section_reads_across_and_up_and_comes_back_to_the_model() {
+        // A side view looking along X: across is Y, up is Z.
+        let (right, up) = ([0.0, 1.0, 0.0], [0.0, 0.0, 1.0]);
+        let plane = to_plane([5.0, 3.0, 7.0], right, up);
+        assert_eq!(plane, [3.0, 7.0]);
+        assert_eq!(from_plane(plane, right, up), [0.0, 3.0, 7.0]);
+    }
+
+    #[test]
+    fn a_plan_reads_x_and_y() {
+        let (right, up) = ([1.0, 0.0, 0.0], [0.0, 1.0, 0.0]);
+        assert_eq!(to_plane([2.0, -4.0, 9.0], right, up), [2.0, -4.0]);
+    }
+}

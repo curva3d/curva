@@ -447,6 +447,17 @@ impl Curva {
         let aimed = self.aim_pointer(ui, hovered);
         let cursor = aimed.map(|(at, _)| at);
         self.paint_pointer_tags(ui, hovered, cursor);
+        // A command working in a viewport gets its right and up directions (not saved, not undo).
+        let frame = if self.processor.is_running() {
+            let pane = &self.panes[self.active];
+            pane.camera
+                .saved(String::new(), pane.view)
+                .axes
+                .map(|a| [a[1], a[2]])
+        } else {
+            None
+        };
+        self.doc.set_view_frame(frame);
         let mut previewed = self.processor.preview(&self.doc, cursor, &self.typed);
         previewed.extend(self.gumball_preview());
         // A wall corner being dragged shows the walls as they would be (spec §4, live preview).
