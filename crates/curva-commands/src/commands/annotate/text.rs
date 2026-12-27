@@ -141,6 +141,9 @@ impl Command for Text {
                     font: self.font.clone(),
                     align: self.align,
                     style: doc.current_annotation_style(),
+                    columns: Vec::new(),
+                    heading_rows: 0,
+                    total_rows: 0,
                 }));
                 Step::Done(Some(Message::new("done.text")))
             }
