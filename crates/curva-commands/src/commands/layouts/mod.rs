@@ -3,6 +3,7 @@
 pub(crate) mod clipping_plane;
 pub(crate) mod copy_layout;
 pub(crate) mod detail;
+pub(crate) mod detail_reference;
 pub(crate) mod layout;
 pub(crate) mod layouts_panel;
 pub(crate) mod make2d;
@@ -47,6 +48,12 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
         false,
         true,
         clipping_plane::DisableClippingPlane
+    ),
+    recipe!(
+        "DetailReference",
+        [],
+        true,
+        detail_reference::DetailReference
     ),
     recipe!(
         "SectionStyle",

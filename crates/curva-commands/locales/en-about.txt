@@ -177,6 +177,7 @@ about.ShowEdges = Show open edges and count them
 about.Plan = Look straight down on the drawing plane
 about.SectionLine = A line on the plan that makes a section view
 about.SectionDraw = The drawing a section line sees, cut and beyond
+about.DetailReference = A mark on a sheet that says where an enlarged detail is: its number and sheet, read live
 about.Zebra = Stripes that show breaks in smoothness
 about.EditBoolean = Show what a live boolean was made from, to edit it
 about.BreakBoolean = Turn a live boolean into a plain solid
