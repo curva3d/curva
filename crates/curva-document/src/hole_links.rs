@@ -159,3 +159,17 @@ impl Document {
         }
     }
 }
+
+impl Document {
+    /// Whether a hole curve's new corners would fit the slab it is a hole of: `Some(false)` when they would reach
+    /// over the slab's edge, `None` when the curve is a hole of no slab.
+    #[must_use]
+    pub fn hole_fits_slab(&self, curve: u64, corners: &[Point]) -> Option<bool> {
+        let slab = self.state.objects.iter().find_map(|o| match &o.shape {
+            Shape::Opo(x) if x.hole_curves.contains(&Some(curve)) => Some(x),
+            _ => None,
+        })?;
+        let outline = slab.inputs.get(BOUNDARY)?;
+        Some(fits(outline, corners))
+    }
+}
