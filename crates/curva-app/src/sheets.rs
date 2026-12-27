@@ -284,11 +284,25 @@ impl Curva {
             }
             frames.push(on_screen);
         }
-        // The drawing titles, where the paper prints them: the same place, in the sheet's text style.
+        self.paint_detail_titles(ui, pane, rect, size, layout.id, &details);
+        frames
+    }
+
+    /// The drawing titles of a sheet's details, where the paper prints them: the same place, in the sheet's text style.
+    fn paint_detail_titles(
+        &self,
+        ui: &egui::Ui,
+        pane: usize,
+        rect: egui::Rect,
+        size: [f64; 2],
+        layout: u64,
+        details: &[(curva_document::layouts::Detail, [[f64; 2]; 2])],
+    ) {
+        let sheet_camera = self.panes[pane].camera;
         let painter = ui.painter().with_clip_rect(rect);
-        for (detail, _) in &details {
+        for (detail, _) in details {
             let Some(place) =
-                curva_viewport::print::detail_title_place(&self.doc, layout.id, detail.frame)
+                curva_viewport::print::detail_title_place(&self.doc, layout, detail.frame)
             else {
                 continue;
             };
@@ -315,9 +329,7 @@ impl Curva {
                 ui.visuals().text_color(),
             );
         }
-        frames
     }
-
     /// What a detail hands the graphics card, drawn in view `slot` at `shown` on screen: the
     /// model, `model_height` high in the frame, seen through the detail's own camera in its
     /// display mode, on paper.

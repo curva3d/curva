@@ -337,7 +337,6 @@ pub fn layout_drawing_styled(
     view: Option<&curva_document::style::ViewStyle>,
 ) -> Option<LayoutDrawing> {
     let sheet = doc.layout(layout)?;
-    let state = doc.state();
     let to_mm = sheet.unit.millimetres();
     let model_mm = state.unit.millimetres();
     let mut marks = Vec::new();
@@ -384,6 +383,29 @@ pub fn layout_drawing_styled(
             &mut marks,
         );
     }
+    object_marks(doc, layout, to_mm, fields, colour_mode, &mut marks);
+    unhatched.sort();
+    unhatched.dedup();
+    Some(LayoutDrawing {
+        page: Page {
+            name: sheet.name.clone(),
+            size: [sheet.size[0] * to_mm, sheet.size[1] * to_mm],
+            marks,
+        },
+        unhatched,
+    })
+}
+
+/// The marks of a sheet's own objects, on paper at sheet size, leaving off a detail's frame when it is switched off.
+fn object_marks(
+    doc: &Document,
+    layout: u64,
+    to_mm: f64,
+    fields: &FieldContext,
+    colour_mode: PrintColour,
+    marks: &mut Vec<Mark>,
+) {
+    let state = doc.state();
     let flat = move |p: Point| Some([p[0] * to_mm, p[1] * to_mm]);
     let placing = Placing {
         project: &flat,
@@ -407,16 +429,6 @@ pub fn layout_drawing_styled(
             );
         }
     }
-    unhatched.sort();
-    unhatched.dedup();
-    Some(LayoutDrawing {
-        page: Page {
-            name: sheet.name.clone(),
-            size: [sheet.size[0] * to_mm, sheet.size[1] * to_mm],
-            marks,
-        },
-        unhatched,
-    })
 }
 
 /// The height of a detail's title letters on paper, in millimetres.

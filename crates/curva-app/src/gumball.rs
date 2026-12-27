@@ -212,6 +212,19 @@ impl Curva {
             },
             other => other,
         };
+        Some(self.snap_object_change(drag, &gumball, handle, change))
+    }
+
+    /// A gumball change with the object snaps applied to the point dragged: the centre lines up with the snapped point
+    /// along the axis, or moves to it in the plane, as in Rhino. Alt turns them off.
+    fn snap_object_change(
+        &self,
+        drag: &GumballDrag,
+        gumball: &Gumball,
+        handle: Handle,
+        change: GumballChange,
+    ) -> GumballChange {
+        let camera = &self.panes[drag.pane].camera;
         // Object snaps apply to the point dragged: the centre lines up with the snapped point
         // along the axis, or moves to it in the plane, as in Rhino. Alt turns them off.
         let alt = self.alt_held;
@@ -220,14 +233,14 @@ impl Curva {
             .snap(camera, drag.now, drag.size, &self.snaps, None)
             .filter(|_| !alt)
         else {
-            return Some(change);
+            return change;
         };
         let axis_of =
             |index: usize| -> Point { std::array::from_fn(|i| f64::from(u8::from(i == index))) };
         let from_centre = |p: Point| -> Point { std::array::from_fn(|i| p[i] - gumball.centre[i]) };
         let to_hit = from_centre(hit.point);
         let along = |v: Point, axis: Point| (0..3).map(|i| v[i] * axis[i]).sum::<f64>();
-        Some(match (handle, change) {
+        match (handle, change) {
             (Handle::Move(index), _) => {
                 let axis = axis_of(index);
                 GumballChange::Move(axis.map(|v| v * along(to_hit, axis)))
@@ -263,7 +276,7 @@ impl Curva {
                 GumballChange::Move(std::array::from_fn(|i| to_hit[i] - normal[i] * off))
             }
             (_, change) => change,
-        })
+        }
     }
 
     /// The one selected detail's frame on its sheet, with what it can snap to, measured through its own view. None

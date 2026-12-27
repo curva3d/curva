@@ -242,71 +242,10 @@ impl Layout {
 impl Command for Layout {
     fn step(&mut self, doc: &mut Document, answer: Option<Answer>) -> Step {
         if let Some(awaiting) = self.awaiting {
-            let value = match answer {
-                Some(Answer::Number(n))
-                    if n.is_finite() && (n > 0.0 || (awaiting == Awaiting::Margin && n >= 0.0)) =>
-                {
-                    n
-                }
-                _ => return Step::Failed(Message::new("error.layout_size")),
-            };
-            return match awaiting {
-                Awaiting::Width => {
-                    self.width = Some(value);
-                    self.awaiting = Some(Awaiting::Height);
-                    let unit = usual(doc).unit.symbol().to_owned();
-                    Step::Ask(Request {
-                        prompt: Message::with("prompt.layout.height", vec![unit]),
-                        ..Request::new("prompt.layout.height", Kind::Number)
-                    })
-                }
-                Awaiting::Margin => {
-                    self.entered.push(value);
-                    if self.entered.len() < 4 {
-                        return Step::Ask(margin_request(doc, self.entered.len()));
-                    }
-                    let &[top, right, bottom, left] = self.entered.as_slice() else {
-                        return unexpected();
-                    };
-                    self.margins = Some([top, right, bottom, left]);
-                    self.entered.clear();
-                    self.awaiting = None;
-                    self.ask()
-                }
-                Awaiting::Height => {
-                    let Some(width) = self.width else {
-                        return unexpected();
-                    };
-                    self.awaiting = None;
-                    let paper = PaperSize {
-                        name: "Custom",
-                        size: [width, value],
-                        unit: usual(doc).unit,
-                    };
-                    self.ask_details(paper)
-                }
-            };
+            return self.awaited(doc, awaiting, answer);
         }
         if let Some(paper) = self.paper {
-            let Some(details) = self.details else {
-                let count = match answer {
-                    Some(Answer::Empty) => 1,
-                    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-                    Some(Answer::Number(n)) if (0.0..=4.0).contains(&n) => n.round() as usize,
-                    Some(Answer::Number(_)) => {
-                        return Step::Failed(Message::new("error.layout_details"));
-                    }
-                    _ => return unexpected(),
-                };
-                self.details = Some(count);
-                return Self::ask_name(doc);
-            };
-            let name = match answer {
-                Some(Answer::Path(text)) if !text.trim().is_empty() => text.trim().to_owned(),
-                Some(Answer::Empty | Answer::Path(_)) => Self::default_name(doc),
-                _ => return unexpected(),
-            };
-            return self.make(doc, paper, details, name);
+            return self.named(doc, paper, answer);
         }
         match answer {
             None => {
@@ -349,6 +288,77 @@ impl Command for Layout {
             }
             Some(_) => unexpected(),
         }
+    }
+
+    /// The answer to a custom size's width or height, or to the margins, asked after an option was picked.
+    fn awaited(&mut self, doc: &mut Document, awaiting: Awaiting, answer: Option<Answer>) -> Step {
+        let value = match answer {
+            Some(Answer::Number(n))
+                if n.is_finite() && (n > 0.0 || (awaiting == Awaiting::Margin && n >= 0.0)) =>
+            {
+                n
+            }
+            _ => return Step::Failed(Message::new("error.layout_size")),
+        };
+        match awaiting {
+            Awaiting::Width => {
+                self.width = Some(value);
+                self.awaiting = Some(Awaiting::Height);
+                let unit = usual(doc).unit.symbol().to_owned();
+                Step::Ask(Request {
+                    prompt: Message::with("prompt.layout.height", vec![unit]),
+                    ..Request::new("prompt.layout.height", Kind::Number)
+                })
+            }
+            Awaiting::Margin => {
+                self.entered.push(value);
+                if self.entered.len() < 4 {
+                    return Step::Ask(margin_request(doc, self.entered.len()));
+                }
+                let &[top, right, bottom, left] = self.entered.as_slice() else {
+                    return unexpected();
+                };
+                self.margins = Some([top, right, bottom, left]);
+                self.entered.clear();
+                self.awaiting = None;
+                self.ask()
+            }
+            Awaiting::Height => {
+                let Some(width) = self.width else {
+                    return unexpected();
+                };
+                self.awaiting = None;
+                let paper = PaperSize {
+                    name: "Custom",
+                    size: [width, value],
+                    unit: usual(doc).unit,
+                };
+                self.ask_details(paper)
+            }
+        }
+    }
+
+    /// The number of details and the name of a new sheet, asked after its size is chosen.
+    fn named(&mut self, doc: &mut Document, paper: PaperSize, answer: Option<Answer>) -> Step {
+        let Some(details) = self.details else {
+            let count = match answer {
+                Some(Answer::Empty) => 1,
+                #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+                Some(Answer::Number(n)) if (0.0..=4.0).contains(&n) => n.round() as usize,
+                Some(Answer::Number(_)) => {
+                    return Step::Failed(Message::new("error.layout_details"));
+                }
+                _ => return unexpected(),
+            };
+            self.details = Some(count);
+            return Self::ask_name(doc);
+        };
+        let name = match answer {
+            Some(Answer::Path(text)) if !text.trim().is_empty() => text.trim().to_owned(),
+            Some(Answer::Empty | Answer::Path(_)) => Self::default_name(doc),
+            _ => return unexpected(),
+        };
+        return self.make(doc, paper, details, name);
     }
 }
 
