@@ -268,3 +268,27 @@ fn a_wall_beside_a_door_but_not_through_its_span_is_not_reported() {
     );
     assert_eq!(doc.state().objects.len(), 3, "the new wall is made");
 }
+
+#[test]
+fn a_door_with_no_wall_to_go_in_says_why_nothing_was_made() {
+    let mut doc = Document::default();
+    let processor = run(&mut doc, &["door", ""]);
+    assert!(
+        processor.log().iter().any(|l| l.contains("Pick a wall")),
+        "{:?}",
+        processor.log()
+    );
+    assert_eq!(doc.state().objects.len(), 0, "no door");
+}
+
+#[test]
+fn a_window_with_no_wall_to_go_in_says_why_nothing_was_made() {
+    let mut doc = Document::default();
+    let processor = run(&mut doc, &["window", ""]);
+    assert!(
+        processor.log().iter().any(|l| l.contains("Pick a wall")),
+        "{:?}",
+        processor.log()
+    );
+    assert_eq!(doc.state().objects.len(), 0, "no window");
+}

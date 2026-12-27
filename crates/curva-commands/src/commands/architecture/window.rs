@@ -69,7 +69,8 @@ impl Recipe for Window {
     fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
         let size = size(cx);
         let Some(host) = host(cx, &size) else {
-            return if cx.previewing || cx.values.is_empty() {
+            // Enter with nothing, or a pick far from any wall, says why; only a preview stays silent.
+            return if cx.previewing {
                 Ok(Made::default())
             } else {
                 Err(Message::new("error.door.no_wall"))
