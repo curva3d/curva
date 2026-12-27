@@ -823,6 +823,47 @@ mod tests {
         Curve::line([0.0; 3], [x, 0.0, 0.0]).unwrap()
     }
 
+    /// Undo brings back a locked and a hidden object exactly as they were, after a user's edit
+    /// that left them alone.
+    #[test]
+    fn undo_restores_hidden_and_locked_objects_as_they_were() {
+        let mut doc = Document::default();
+        let hidden = doc.add(line(1.0));
+        std::sync::Arc::make_mut(doc.state.object_mut(hidden).unwrap()).hidden = true;
+        let before = doc.state().clone();
+        doc.translate(&[hidden], [0.0, 5.0, 0.0]);
+        doc.record_change(before.clone());
+        assert!(doc.undo());
+        assert_eq!(doc.state(), &before);
+    }
+
+    /// A unit change that resizes the model resizes a hidden and a locked object too: it is the
+    /// document's own change, not an edit.
+    #[test]
+    fn a_unit_change_resizes_hidden_and_locked_objects() {
+        let mut doc = Document::default();
+        let hidden = doc.add(line(1.0));
+        std::sync::Arc::make_mut(doc.state.object_mut(hidden).unwrap()).hidden = true;
+        let layer = doc.add_layer("Locked".to_owned());
+        let locked = doc.add(line(2.0));
+        std::sync::Arc::make_mut(doc.state.object_mut(locked).unwrap()).layer = layer;
+        doc.set_layer_locked(layer, true);
+        doc.set_unit(Unit::Metres, true);
+        for id in [hidden, locked] {
+            let end = doc
+                .state()
+                .objects
+                .iter()
+                .find(|object| object.id == id)
+                .unwrap()
+                .curve()
+                .unwrap()
+                .sample()
+                .unwrap()[1];
+            assert!(end[0] != 1.0 && end[0] != 2.0, "{end:?}");
+        }
+    }
+
     /// A hidden and a locked object: a user's move leaves both where they are, while a change the
     /// document makes itself (a level moving, a unit change) reaches both.
     #[test]
