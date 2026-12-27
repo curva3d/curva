@@ -108,11 +108,15 @@ impl Command for Open {
         opened(
             doc,
             read.map(|m| {
-                let message = match m.skipped_on_open() {
-                    [] => Message::with("done.open", vec![text.clone()]),
-                    skipped => Message::with(
+                let message = match (m.skipped_on_open(), m.unknown_on_open()) {
+                    ([], []) => Message::with("done.open", vec![text.clone()]),
+                    (skipped, _) if !skipped.is_empty() => Message::with(
                         "error.objects_skipped",
                         vec![skipped.len().to_string(), skipped.join("; ")],
+                    ),
+                    (_, unknown) => Message::with(
+                        "warn.fields_newer",
+                        vec![unknown.len().to_string(), unknown.join("; ")],
                     ),
                 };
                 (m, message)

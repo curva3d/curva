@@ -77,7 +77,7 @@ impl Save {
                 ask_changed()
             }
             Some(DiskState::Missing) if same_file => write(doc, path, "done.save.recreated"),
-            _ if same_file && !doc.skipped_on_open().is_empty() => {
+            _ if same_file && doc.left_out_on_open() => {
                 self.target = Some(path.to_path_buf());
                 ask_skipped()
             }

@@ -107,13 +107,26 @@ const MODEL_ENTRY: &str = "model.json";
 
 /// The file's contents. Read whole when it can be; otherwise each object is read on its own, and
 /// one that cannot be read is left out and named, so the rest of the model still opens.
-fn read_contents(file: &mut serde_json::Value) -> Result<(FileContents, Vec<String>), FileError> {
-    if let Ok(contents) = FileContents::deserialize(&*file) {
-        return Ok((contents, Vec::new()));
+fn read_contents(
+    file: &mut serde_json::Value,
+) -> Result<(FileContents, Vec<String>, Vec<String>), FileError> {
+    let mut unknown = Vec::new();
+    if let Ok(contents) = read_noticing(file, &mut unknown) {
+        return Ok((contents, Vec::new(), unknown));
     }
     let skipped = drop_unreadable_objects(file);
-    let contents = FileContents::deserialize(&*file).map_err(|e| FileError(e.to_string()))?;
-    Ok((contents, skipped))
+    unknown.clear();
+    let contents = read_noticing(file, &mut unknown).map_err(|e| FileError(e.to_string()))?;
+    Ok((contents, skipped, unknown))
+}
+
+/// Reads the file, noting each field that Curva does not know (one from a newer version): kept
+/// aside on opening, so the first save can say so.
+fn read_noticing(
+    file: &serde_json::Value,
+    unknown: &mut Vec<String>,
+) -> Result<FileContents, serde_json::Error> {
+    serde_ignored::deserialize(file, |path| unknown.push(path.to_string()))
 }
 
 /// Takes out of the file each object that cannot be read, and says what it was.
@@ -189,6 +202,9 @@ pub struct Document {
     /// The objects that could not be read when the file was opened, each named (kind, layer,
     /// id, and the reason). The first save asks before writing the model again.
     skipped_on_open: Vec<String>,
+    /// The fields the file has that this Curva does not know, by their path. Kept aside, and
+    /// dropped by the first save unless the user says otherwise.
+    unknown_on_open: Vec<String>,
     state: State,
     selection: BTreeSet<u64>,
     /// Earlier states, each with the selection that came with it, newest last.
@@ -715,6 +731,7 @@ impl Document {
         self.path = Some(path.to_owned());
         self.disk = disk::Stamp::of_file(path);
         self.skipped_on_open.clear();
+        self.unknown_on_open.clear();
         self.mark_saved();
         Ok(())
     }
@@ -764,6 +781,19 @@ impl Document {
         &self.skipped_on_open
     }
 
+    /// The fields in the file that this Curva does not know, by their path, as read on opening.
+    #[must_use]
+    pub fn unknown_on_open(&self) -> &[String] {
+        &self.unknown_on_open
+    }
+
+    /// Whether a save would drop something the file had: an object left out, or a field this
+    /// Curva does not know.
+    #[must_use]
+    pub fn left_out_on_open(&self) -> bool {
+        !self.skipped_on_open.is_empty() || !self.unknown_on_open.is_empty()
+    }
+
     /// Reads a document from a file. The undo history starts empty.
     pub fn open(path: &Path) -> Result<Self, FileError> {
         let failed = |e: &dyn std::fmt::Display| FileError(e.to_string());
@@ -788,9 +818,10 @@ impl Document {
             )));
         }
         crate::migrate::upgrade(&mut file).map_err(FileError)?;
-        let (contents, skipped_on_open) = read_contents(&mut file)?;
+        let (contents, skipped_on_open, unknown_on_open) = read_contents(&mut file)?;
         let mut doc = Self {
             skipped_on_open,
+            unknown_on_open,
             state: contents.state,
             views: contents.views,
             cplanes: contents.cplanes,
@@ -1178,5 +1209,43 @@ mod tests {
 
         opened.save(&folder.join("saved.curva")).unwrap();
         assert!(opened.skipped_on_open().is_empty());
+        assert!(!opened.left_out_on_open());
+    }
+
+    /// A field from a newer Curva is noted on opening, and a save after that clears the note.
+    #[test]
+    fn a_field_from_a_newer_curva_is_noted_on_opening_and_cleared_by_a_save() {
+        let folder = std::env::temp_dir().join(format!("curva-newer-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let mut doc = Document::default();
+        doc.add(line(10.0));
+        let contents = FileContents {
+            format: FORMAT.to_owned(),
+            version: crate::migrate::CURRENT,
+            state: doc.state().clone(),
+            views: Vec::new(),
+            cplanes: Vec::new(),
+            styles: Vec::new(),
+        };
+        let mut json = serde_json::to_value(&contents).unwrap();
+        json["state"]["future_field"] = serde_json::json!(7);
+        let newer = folder.join("newer.curva");
+        std::fs::write(&newer, json.to_string()).unwrap();
+
+        let mut opened = Document::open(&newer).unwrap();
+        assert_eq!(opened.state().objects.len(), 1);
+        assert!(opened.skipped_on_open().is_empty());
+        assert_eq!(
+            opened.unknown_on_open().len(),
+            1,
+            "{:?}",
+            opened.unknown_on_open()
+        );
+        assert!(opened.unknown_on_open()[0].contains("future_field"));
+        assert!(opened.left_out_on_open());
+
+        opened.save(&folder.join("saved.curva")).unwrap();
+        assert!(opened.unknown_on_open().is_empty());
+        assert!(!opened.left_out_on_open());
     }
 }
