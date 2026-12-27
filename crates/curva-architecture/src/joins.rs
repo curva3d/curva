@@ -28,21 +28,23 @@ fn ends(path: &[Point]) -> [Point; 2] {
     [path[0], path[path.len() - 1]]
 }
 
+/// Whether `p` lies on the segment `a`-`b` within `tol`: in plan, and at the segment's height.
+fn on_segment(p: Point, a: Point, b: Point, tol: f64) -> bool {
+    let d = [b[0] - a[0], b[1] - a[1]];
+    let length_squared = d[0] * d[0] + d[1] * d[1];
+    let to = [p[0] - a[0], p[1] - a[1]];
+    let t = if length_squared > 0.0 {
+        ((to[0] * d[0] + to[1] * d[1]) / length_squared).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    let gap = (to[0] - d[0] * t).hypot(to[1] - d[1] * t);
+    gap <= tol && (p[2] - (a[2] + (b[2] - a[2]) * t)).abs() <= tol
+}
+
 /// Whether `p` lies on `path` within `tol`: in plan, at the path's height.
 fn on_path(p: Point, path: &[Point], tol: f64) -> bool {
-    path.windows(2).any(|pair| {
-        let (a, b) = (pair[0], pair[1]);
-        let d = [b[0] - a[0], b[1] - a[1]];
-        let length_squared = d[0] * d[0] + d[1] * d[1];
-        let to = [p[0] - a[0], p[1] - a[1]];
-        let t = if length_squared > 0.0 {
-            ((to[0] * d[0] + to[1] * d[1]) / length_squared).clamp(0.0, 1.0)
-        } else {
-            0.0
-        };
-        let gap = (to[0] - d[0] * t).hypot(to[1] - d[1] * t);
-        gap <= tol && (p[2] - (a[2] + (b[2] - a[2]) * t)).abs() <= tol
-    })
+    path.windows(2).any(|w| on_segment(p, w[0], w[1], tol))
 }
 
 /// Whether two walls meet: an end of one on the other.
@@ -138,18 +140,6 @@ fn plan_distance(a: [f64; 2], b: [f64; 2]) -> f64 {
     ((a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2)).sqrt()
 }
 
-/// The distance from plan point `p` to the segment `a`-`b`.
-fn distance_to_segment(p: [f64; 2], a: [f64; 2], b: [f64; 2]) -> f64 {
-    let d = [b[0] - a[0], b[1] - a[1]];
-    let len2 = d[0] * d[0] + d[1] * d[1];
-    let t = if len2 <= 0.0 {
-        0.0
-    } else {
-        (((p[0] - a[0]) * d[0] + (p[1] - a[1]) * d[1]) / len2).clamp(0.0, 1.0)
-    };
-    plan_distance(p, [a[0] + t * d[0], a[1] + t * d[1]])
-}
-
 /// Where the line through `o` and `e` crosses the line through `a` and `b`, in plan. None when
 /// they are parallel.
 fn crossing(o: [f64; 2], e: [f64; 2], a: [f64; 2], b: [f64; 2]) -> Option<[f64; 2]> {
@@ -165,11 +155,12 @@ fn crossing(o: [f64; 2], e: [f64; 2], a: [f64; 2], b: [f64; 2]) -> Option<[f64; 
     Some([o[0] + t * d1[0], o[1] + t * d1[1]])
 }
 
-/// The moved wall, and the segment of its old path, that plan point `p` meets, if any.
+/// The moved wall, and the segment of its old path, that point `p` meets, if any. A wall at
+/// another height is not met: the same plan position on another storey is not a corner.
 fn met(p: Point, old: &[(u64, Vec<Point>)]) -> Option<(u64, usize)> {
     old.iter().find_map(|(id, path)| {
         path.windows(2)
-            .position(|w| distance_to_segment(plan(p), plan(w[0]), plan(w[1])) <= FOLLOW_TOL)
+            .position(|w| on_segment(p, w[0], w[1], FOLLOW_TOL))
             .map(|seg| (*id, seg))
     })
 }
@@ -451,6 +442,17 @@ mod tests {
         );
         assert_eq!(f.apart, vec![b]);
         assert_eq!(path_of(&doc, b)[0], [5000.0, 0.0, 0.0]);
+    }
+
+    #[test]
+    fn a_wall_on_another_storey_is_not_followed() {
+        let mut doc = Document::default();
+        let a = wall_object(&mut doc, vec![[0.0, 0.0, 0.0], [5000.0, 0.0, 0.0]]);
+        let upstairs = [[5000.0, 0.0, 3000.0], [5000.0, 4000.0, 3000.0]];
+        let above = wall_object(&mut doc, upstairs.to_vec());
+        let f = following_walls(&doc, &[a], [0.0, 1000.0, 0.0]);
+        assert_eq!(f, Followers::default());
+        assert_eq!(path_of(&doc, above), upstairs.to_vec());
     }
 
     fn wall(id: u64, a: [f64; 2], b: [f64; 2]) -> (u64, Vec<Point>) {
