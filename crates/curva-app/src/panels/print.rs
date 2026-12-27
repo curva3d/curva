@@ -252,6 +252,11 @@ impl Curva {
             let missing = panel.preview.unhatched().to_vec();
             self.notice_unhatched(&missing);
         }
+        let remembered = self.print_panel.remembered();
+        if self.settings.print != remembered {
+            self.settings.print = remembered;
+            self.save_settings();
+        }
         self.act_on_buttons(go, export, job, export_colour, &chosen);
     }
 
@@ -508,5 +513,75 @@ fn output_choices(
         .changed()
     {
         panel.keep_widths = !scaled;
+    }
+}
+
+impl PrintPanel {
+    /// The panel as the last session left it: the colour, paper, line widths and destination, but
+    /// no sheets ticked.
+    pub(crate) fn from_choices(choices: &crate::theme::PrintChoices) -> Self {
+        Self {
+            colour: match choices.colour.as_str() {
+                "Grey" => JobColour::Grey,
+                "Black" => JobColour::Black,
+                _ => JobColour::Colour,
+            },
+            paper: PAPER_SIZES.iter().position(|p| p.name == choices.paper),
+            keep_widths: choices.keep_widths,
+            printer: choices.printer,
+            each_sheet: choices.each_sheet,
+            ..Default::default()
+        }
+    }
+
+    /// The choices to remember for the next session: all but which sheets are ticked.
+    pub(crate) fn remembered(&self) -> crate::theme::PrintChoices {
+        let colour = match self.colour {
+            JobColour::Colour => "Colour",
+            JobColour::Grey => "Grey",
+            JobColour::Black => "Black",
+        };
+        crate::theme::PrintChoices {
+            colour: colour.to_owned(),
+            paper: self
+                .paper
+                .and_then(|index| PAPER_SIZES.get(index))
+                .map_or_else(String::new, |paper| paper.name.to_owned()),
+            keep_widths: self.keep_widths,
+            printer: self.printer,
+            each_sheet: self.each_sheet,
+        }
+    }
+}
+
+#[cfg(test)]
+mod remembered_tests {
+    use super::*;
+
+    #[test]
+    fn the_choices_survive_a_session_but_not_the_ticked_sheets() {
+        let mut panel = PrintPanel {
+            colour: JobColour::Grey,
+            paper: PAPER_SIZES.iter().position(|p| p.name == "A3"),
+            keep_widths: true,
+            chosen: Some(vec![1, 2]),
+            ..Default::default()
+        };
+        panel.printer = true;
+        let kept = panel.remembered();
+        let again = PrintPanel::from_choices(&kept);
+        assert_eq!(again.colour, JobColour::Grey);
+        assert_eq!(again.paper, panel.paper);
+        assert!(again.keep_widths);
+        assert!(again.printer);
+        assert_eq!(again.chosen, None, "which sheets are ticked is not kept");
+    }
+
+    #[test]
+    fn an_older_settings_file_with_no_print_choices_prints_as_before() {
+        let panel = PrintPanel::from_choices(&crate::theme::PrintChoices::default());
+        assert_eq!(panel.colour, JobColour::Colour);
+        assert_eq!(panel.paper, None);
+        assert!(!panel.keep_widths, "line widths scale by default");
     }
 }
