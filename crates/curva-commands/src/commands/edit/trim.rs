@@ -45,6 +45,22 @@ fn extended_cutter(cutter: &Curve, target: &Curve) -> Curve {
         .unwrap_or_else(|_| cutter.clone())
 }
 
+/// A wall trimmed at a click: what it becomes, the piece removed, and the paths of the pieces kept
+/// and of the wall before the trim.
+struct WallTrim {
+    made: Made,
+    doomed: Vec<Point>,
+    kept: Vec<Vec<Point>>,
+    old: Vec<Point>,
+}
+
+/// The straight lines of a polyline path, one for each segment.
+fn segments(path: &[Point]) -> Vec<Curve> {
+    path.windows(2)
+        .filter_map(|w| Curve::line(w[0], w[1]).ok())
+        .collect()
+}
+
 /// What clicking a point would trim.
 struct Cut {
     id: u64,
@@ -84,8 +100,8 @@ impl Trim {
         cx: &Context<'_>,
         doc: &Document,
         at: Point,
-    ) -> Result<Option<Made>, Message> {
-        let Some((id, _)) = wall_under(doc, at) else {
+    ) -> Result<Option<WallTrim>, Message> {
+        let Some((id, old)) = wall_under(doc, at) else {
             return Ok(None);
         };
         let cutters = self.cutters(cx);
@@ -123,6 +139,14 @@ impl Trim {
                 )
             })
             .collect();
+        let doomed_path = cut.pieces[doomed].inputs[PATH].clone();
+        let kept_paths: Vec<Vec<Point>> = cut
+            .pieces
+            .iter()
+            .enumerate()
+            .filter(|(index, _)| *index != doomed)
+            .map(|(_, piece)| piece.inputs[PATH].clone())
+            .collect();
         let derived = cut
             .pieces
             .into_iter()
@@ -134,12 +158,32 @@ impl Trim {
                 history: None,
             })
             .collect();
-        Ok(Some(Made {
-            remove,
-            derived,
-            edits: vec![Edit::Rehost(rehost)],
-            ..Made::default()
+        Ok(Some(WallTrim {
+            made: Made {
+                remove,
+                derived,
+                edits: vec![Edit::Rehost(rehost)],
+                ..Made::default()
+            },
+            doomed: doomed_path,
+            kept: kept_paths,
+            old,
         }))
+    }
+
+    /// A wall that is one of the cutters is cut with its new path: its old segments give way to
+    /// the segments of the pieces kept, in the same place among the cutters.
+    fn replace_cutter_wall(&self, old: &[Point], kept: &[Vec<Point>]) {
+        let old_segments = segments(old);
+        let mut stored = self.cutters.borrow_mut();
+        if let Some(cutters) = stored.as_mut()
+            && let Some(at) = cutters.iter().position(|c| old_segments.contains(c))
+        {
+            cutters.retain(|c| !old_segments.contains(c));
+            let fresh: Vec<Curve> = kept.iter().flat_map(|path| segments(path)).collect();
+            let at = at.min(cutters.len());
+            cutters.splice(at..at, fresh);
+        }
     }
 
     /// The curve under `at` cut by every cutter but itself, if it is crossed.
@@ -259,14 +303,19 @@ impl Recipe for Trim {
                 if cx.previewing && cx.answered == cx.values.len() {
                     return Ok(Made::default());
                 }
-                // A wall under the click is trimmed as a wall; its preview is not drawn yet.
-                if wall_under(cx.doc, *at).is_some() {
+                // A wall under the click is trimmed as a wall. The preview shows the piece that would
+                // go, as a curve does; a wall that is a cutter then takes its new path.
+                if wall_under(cx.doc, *at).is_some()
+                    && let Some(trim) = self.trim_wall(cx, cx.doc, *at)?
+                {
                     if cx.previewing {
-                        return Ok(Made::default());
+                        return Ok(Made {
+                            guides: segments(&trim.doomed),
+                            ..Made::default()
+                        });
                     }
-                    if let Some(made) = self.trim_wall(cx, cx.doc, *at)? {
-                        return Ok(made);
-                    }
+                    self.replace_cutter_wall(&trim.old, &trim.kept);
+                    return Ok(trim.made);
                 }
                 let Some(mut cut) = self.cut_under(cx, cx.doc, *at)? else {
                     return Ok(Made::default());
