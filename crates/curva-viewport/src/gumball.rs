@@ -583,6 +583,20 @@ mod tests {
     }
 
     #[test]
+    fn from_above_the_gumball_has_no_height_handles() {
+        let camera = StandardView::Top.camera();
+        let handles: Vec<Handle> = at_origin()
+            .outlines(&camera, SIZE)
+            .into_iter()
+            .map(|(handle, _)| handle)
+            .collect();
+        assert!(!handles.contains(&Handle::Move(2)));
+        assert!(!handles.contains(&Handle::Extrude(2)));
+        assert!(!handles.contains(&Handle::Scale(2)));
+        assert!(handles.contains(&Handle::Turn(2)));
+    }
+
+    #[test]
     fn the_cursor_finds_an_arrow() {
         let camera = StandardView::Top.camera();
         let found = at_origin().handle_at(&camera, [480.0, 300.0], SIZE);
