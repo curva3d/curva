@@ -49,7 +49,10 @@ impl Recipe for Shaft {
             if !closed {
                 return Err(Message::new("error.shaft.not_closed"));
             }
-            let top = if typed_top > base {
+            let top = if cx.typed(TOP) {
+                if typed_top <= base {
+                    return Err(Message::new("error.shaft.top_below_base"));
+                }
                 typed_top
             } else {
                 let outline = curve.control_points().unwrap_or_default();
@@ -57,9 +60,6 @@ impl Recipe for Shaft {
                     .top_of_slabs_under(&outline)
                     .ok_or_else(|| Message::new("error.shaft.no_slab"))?
             };
-            if base >= top {
-                return Err(Message::new("error.shaft.top_below_base"));
-            }
             add.push(Shape::Curve(curve.clone()));
             edits.push(Edit::UserTextNew(
                 curva_document::shafts::SHAFT_KEY.to_owned(),
