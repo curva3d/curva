@@ -74,6 +74,20 @@ mod save_problem;
 mod unsaved;
 mod views;
 pub use views::{SavedCPlane, SavedView, views_for_viewports};
+pub mod annotation_views;
+pub mod clone_folders;
+mod detail_views_on_open;
+mod layout_views;
+mod sheet_placement;
+mod view_browse;
+pub mod viewpoints;
+pub use view_browse::{Grouping, default_folder};
+mod free_space;
+mod view_folders;
+mod view_sheets;
+pub use free_space::{Placing, USUAL_SCALE};
+#[cfg(test)]
+mod view_links_round_trip;
 
 pub use history::{
     ExtrudeOptions, LoftInput, MeshOptions, MirrorOptions, OffsetOptions, Recipe, RevolveOptions,
@@ -139,6 +153,15 @@ pub struct Document {
     undo: Vec<Step>,
     /// Undone states, each with its selection, newest last.
     redo: Vec<Step>,
+    /// The saved view the active viewport shows, if it shows one: annotation added while it is set
+    /// belongs to that view, and the model shows that view's own annotation (spec
+    /// `layouts-and-views-panels.md` §2.2a). Not saved.
+    pub(crate) active_view: Option<u64>,
+    /// The view of the detail being worked in on a sheet, if any; it wins over `active_view`
+    /// for new annotation. Not saved.
+    pub(crate) entered_view: Option<u64>,
+    /// The id the last saved view received, so no id is used twice this session. Not saved.
+    next_view_id: u64,
     /// How many of the oldest undo steps were dropped to keep within `undo_limits`, so that
     /// marks from [`Self::undo_mark`] stay valid.
     undo_dropped: usize,
@@ -330,6 +353,17 @@ impl Document {
         let id = self.add_shape(shape);
         if let (Some(layer), Some(object)) = (layer, self.state.objects.last_mut()) {
             std::sync::Arc::make_mut(object).layer = layer;
+        }
+        // Annotation drawn while a view is shown or entered belongs to it; in the model it stays
+        // with the model.
+        if let (true, Some(view)) = (
+            matches!(
+                self.state.objects.last().map(|o| &o.shape),
+                Some(Shape::Annotation(_))
+            ),
+            self.entered_view.or(self.active_view),
+        ) {
+            self.state.annotation_views.insert(id, view);
         }
         id
     }
