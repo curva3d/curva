@@ -206,6 +206,7 @@ mod tests {
                 width: 0.1,
                 dashes: Vec::new(),
                 source: None,
+                arc: None,
             }],
         };
         let bytes = page_png(&page, 150.0).expect("encodes");
@@ -242,6 +243,7 @@ mod tests {
                     width: 0.5,
                     dashes: Vec::new(),
                     source: None,
+                    arc: None,
                 },
             ],
         };

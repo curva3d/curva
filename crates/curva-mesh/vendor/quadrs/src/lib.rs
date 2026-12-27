@@ -16,6 +16,7 @@ mod rotational_symmetry;
 mod topology;
 
 pub use crate::api::{
+    remesh_stoppable,
     analyze_mesh, remesh, MeshReport, RemeshError, RemeshMode, RemeshOptions, RemeshResult,
     RemeshTarget,
 };

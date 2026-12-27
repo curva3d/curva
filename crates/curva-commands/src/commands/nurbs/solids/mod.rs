@@ -20,6 +20,8 @@ pub(crate) mod primitives;
 pub(crate) mod pyramid;
 pub(crate) mod round_ways;
 pub(crate) mod shell;
+pub(crate) mod truncated_cone;
+pub(crate) mod truncated_pyramid;
 pub(crate) mod volume;
 pub(crate) mod wirecut;
 
@@ -31,7 +33,13 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     recipe!("Sphere", ["sph"], true, primitives::Sphere),
     recipe!("Cylinder", ["cyl"], true, primitives::Cylinder),
     recipe!("Cone", [], true, primitives::Cone),
-    recipe!("TruncatedCone", [], true, primitives::TruncatedCone),
+    recipe!("TruncatedCone", [], true, truncated_cone::TruncatedCone),
+    recipe!(
+        "TruncatedPyramid",
+        [],
+        true,
+        truncated_pyramid::TruncatedPyramid
+    ),
     recipe!("Torus", [], true, primitives::Torus),
     recipe!("Tube", [], true, primitives::Tube),
     recipe!("Ellipsoid", [], true, ellipsoid::Ellipsoid),

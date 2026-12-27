@@ -74,9 +74,16 @@ impl<R: Recipe> RecipeCommand<R> {
                     let yes = cx.toggle(def.name);
                     Some((def.name, if yes { "Yes" } else { "No" }.to_owned()))
                 }
-                OptionKind::Number(_) | OptionKind::Whole { .. } => {
-                    Some((def.name, cx.number(def.name).to_string()))
+                OptionKind::Number(_)
+                | OptionKind::Whole { .. }
+                | OptionKind::Distance { .. }
+                | OptionKind::SignedDistance { .. }
+                | OptionKind::Tolerance => Some((def.name, cx.number(def.name).to_string())),
+                OptionKind::Distances(_) => {
+                    let (first, second) = (cx.number(def.name), cx.second_number(def.name));
+                    Some((def.name, format!("{first},{second}")))
                 }
+                OptionKind::Name(_) | OptionKind::Flip(..) => Some((def.name, cx.name(def.name))),
                 _ => None,
             })
             .collect();
