@@ -54,6 +54,7 @@ mod flat_space;
 mod focus_view;
 mod gestures;
 mod grid;
+mod grip_drag;
 mod grips;
 mod gumball;
 mod gumball_relocate;
@@ -74,6 +75,7 @@ mod open_views;
 mod opening_dimensions;
 mod opening_slide;
 mod opo_select;
+mod outline_handles;
 mod pan;
 mod pane_drawing;
 mod panels;
@@ -87,6 +89,7 @@ mod scrolling;
 mod selection_filter;
 mod selection_menu;
 mod settings;
+mod sheet_export;
 mod sheets;
 mod sheets_png;
 mod shortcut_profile;
@@ -106,8 +109,11 @@ mod ui_kit;
 mod ui_pictures;
 mod updates;
 mod viewports;
+mod wall_arrows;
 mod wall_dimensions;
 mod wall_edit;
+mod wall_handles;
+mod window_sill_head;
 
 #[allow(clippy::wildcard_imports)]
 use arrangement::{Shown, Split, pane_rects};
@@ -632,6 +638,11 @@ fn main() -> Result<(), String> {
     // Lines a format writes for the log, such as a DWG's type codes, go to `curva.log` too.
     curva_document::log_file::set_log(notices::append_to_log);
     let result = run();
+    // A window check that failed ends the run with an error, whatever the window did.
+    let result = match result {
+        Ok(()) if ui_checks::any_failed() => Err("a window check failed".to_owned()),
+        other => other,
+    };
     if let Err(error) = &result {
         // Without a console the error would be lost, so it is kept where a user can find it.
         if let Some(folder) = recovery::app_folder() {
