@@ -8,6 +8,7 @@ pub mod builder;
 pub mod convert;
 mod corner_geometry;
 mod corner_heights;
+pub mod dim_walls;
 pub mod doors;
 mod hatch_defs;
 pub mod ifc;
