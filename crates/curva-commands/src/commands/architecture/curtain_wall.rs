@@ -8,7 +8,7 @@
 use super::wall::{ALIGNMENT, HEIGHT, OFFSET, TO_ABOVE, with_above};
 use crate::Message;
 use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef, point_run, run_points};
-use curva_architecture::curtain_walls::{self, CURTAIN_TYPE};
+use curva_architecture::curtain_walls::{self, Anchor, Bays, CURTAIN_TYPE, Rows};
 use curva_document::Shape;
 use curva_document::levels::OnLevel;
 use curva_document::opo::{OpoObject, PATH};
@@ -136,24 +136,30 @@ impl Recipe for CurtainWall {
 fn settings(cx: &Context<'_>, unit: f64) -> curva_architecture::slabs::Values {
     let across = cx.number(ACROSS) * unit;
     let up = cx.number(UP) * unit;
-    let mut values = curtain_walls::settings(
+    let from = match cx.name(ANCHOR).as_str() {
+        "Centre" => Anchor::Centre,
+        "End" => Anchor::End,
+        _ => Anchor::Start,
+    };
+    // A typed count of mullions or transoms wins over the spacing, as before.
+    let columns = if cx.typed(COLUMNS) {
+        Bays::Count(cx.number(COLUMNS).max(1.0) as u32)
+    } else {
+        Bays::Module(across)
+    };
+    let rows = if cx.typed(ROWS) {
+        Rows::Count(cx.number(ROWS).max(1.0) as u32)
+    } else {
+        Rows::Size { size: up, from }
+    };
+    let values = curtain_walls::settings(
         &cx.name(ALIGNMENT),
         cx.number(OFFSET) * unit,
         cx.number(HEIGHT) * unit,
-        across,
-        up,
-    );
-    let columns = cx.typed(COLUMNS).then(|| cx.number(COLUMNS));
-    let rows = cx.typed(ROWS).then(|| cx.number(ROWS));
-    curtain_walls::grid(
-        &mut values,
         columns,
         rows,
-        &cx.name(ANCHOR),
-        &cx.name(PANEL),
-        cx.number(LEAN),
     );
-    values
+    curtain_walls::glazing(values, &cx.name(PANEL), cx.number(LEAN))
 }
 
 #[cfg(test)]

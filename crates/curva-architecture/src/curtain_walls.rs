@@ -26,25 +26,17 @@ pub const CURTAIN_TYPE: &str = "IfcCurtainWall";
 /// other keys Curva keeps with an object.
 pub const HEIGHT: &str = "height";
 
-/// The height a curtain wall had before it was extended up to an object, kept so unextend restores
-/// it.
-pub const HEIGHT_BEFORE: &str = "height_before_extend";
-
-/// A curtain wall height in millimetres as the value it is stored with.
-#[must_use]
-pub fn height_value(height_mm: f64) -> Value {
-    json!(height_mm)
-}
-
 /// The setting that keeps the wall's alignment on the drawn line: `Left`, `Centre` or `Right`.
 pub const ALIGNMENT: &str = "alignment";
 
-/// The setting that keeps the wall's lean, in degrees, positive towards the front. It is the
-/// surface's `lean` input, so it is not a value OPO reads.
-pub const LEAN: &str = "lean";
-
 /// The height a new curtain wall gets, in millimetres: the library's storey default of 2700.
 pub const DEFAULT_HEIGHT: f64 = 2700.0;
+
+/// The setting that says the alignment is applied by [`line`]. A wall saved without it keeps the
+/// glass plane it was saved with and no shift, so it looks as it did.
+const ALIGNMENT_RULE: &str = "alignment_rule";
+/// The value of [`ALIGNMENT_RULE`] for a wall whose alignment is applied by [`line`].
+const ALIGNMENT_RULE_NOW: f64 = 2.0;
 
 /// The spacing of the mullions along the line, in millimetres, a new curtain wall gets.
 pub const DEFAULT_ACROSS: f64 = 1500.0;
@@ -55,14 +47,7 @@ pub const DEFAULT_UP: f64 = 1200.0;
 /// The library's mullion depth, mullion width and module, in metres, used when the values do not
 /// give them: the plan is drawn from these.
 const MULLION_DEPTH: f64 = 0.15;
-
-/// The glass thickness the stick's default takes, in metres, for placing the frame behind it.
-const GLASS_THICKNESS: f64 = 0.032;
-const MULLION_WIDTH: f64 = 0.05;
-
-/// The height the plan cuts the wall at, in millimetres above its base. A leaning wall is in a
-/// different place there than at its base, so the plan follows its lean at this height.
-const PLAN_CUT_MM: f64 = 1350.0;
+const MODULE: f64 = 1.5;
 
 /// The three objects, by folder name, with their built bytes.
 const OBJECTS: [(&str, &[u8]); 3] = [
@@ -127,15 +112,115 @@ pub fn line(
     values: &Map<String, Value>,
     unit: f64,
 ) -> Result<Evaluated<'static>, WallError> {
+    line_path(&[start, end], height, values, unit)
+}
+
+/// OPO's stick curtain wall along the polyline `points`, `height` high. Each corner of the run is
+/// OPO's own: it builds the corner posts where the baseline turns. The alignment offsets the whole
+/// polyline, and each corner moves to where the offset segments meet (a mitre), so the frame
+/// closes without a gap. The alignment is measured on the first segment.
+///
+/// # Errors
+///
+/// As for [`line`].
+pub fn line_path(
+    points: &[Point],
+    height: f64,
+    values: &Map<String, Value>,
+    unit: f64,
+) -> Result<Evaluated<'static>, WallError> {
+    if values.get(ALIGNMENT_RULE).and_then(Value::as_f64) != Some(ALIGNMENT_RULE_NOW)
+        || points.len() < 2
+    {
+        return evaluate_path(points, height, values, unit, 0.0);
+    }
+    // OPO draws the frame behind the baseline, on the left of the path. Its frame is measured in
+    // OPO's own plan cut, and the baseline moves so that the face the alignment names lies on the
+    // drawn line: the outer face for Left, the middle for Centre, the inner face for Right.
+    let (start, end) = (points[0], points[1]);
+    let first = evaluate_path(points, height, values, unit, 0.0)?;
+    let (lo, hi) = frame_span(&plan_items(&first, start, height, unit)?, start, end)?;
+    let target = match values.get(ALIGNMENT).and_then(Value::as_str) {
+        Some("Right") => hi,
+        Some("Centre") => (lo + hi) / 2.0,
+        _ => lo,
+    };
+    evaluate_path(points, height, values, unit, -target * unit / MM)
+}
+
+/// The distance between two points in the plane.
+fn distance(a: Point, b: Point) -> f64 {
+    (b[0] - a[0]).hypot(b[1] - a[1])
+}
+
+/// The points of a baseline moved `shift` metres to the left of the path at each segment, with
+/// each interior corner at the mitre of its two segments. `points` are in metres, in the plane.
+fn offset_path(points: &[[f64; 2]], shift: f64) -> Vec<[f64; 2]> {
+    let n = points.len();
+    if n < 2 {
+        return points.to_vec();
+    }
+    // The unit left normal of each segment.
+    let normals: Vec<[f64; 2]> = points
+        .windows(2)
+        .map(|w| {
+            let (dx, dy) = (w[1][0] - w[0][0], w[1][1] - w[0][1]);
+            let length = dx.hypot(dy);
+            if length > 0.0 {
+                [-dy / length, dx / length]
+            } else {
+                [0.0, 0.0]
+            }
+        })
+        .collect();
+    (0..n)
+        .map(|i| {
+            let offset = if i == 0 {
+                normals[0]
+            } else if i == n - 1 {
+                normals[n - 2]
+            } else {
+                // The mitre: the two normals' sum over 1 plus their dot product.
+                let (a, b) = (normals[i - 1], normals[i]);
+                let k = 1.0 + a[0] * b[0] + a[1] * b[1];
+                if k.abs() < 1e-9 {
+                    a
+                } else {
+                    [(a[0] + b[0]) / k, (a[1] + b[1]) / k]
+                }
+            };
+            [
+                points[i][0] + shift * offset[0],
+                points[i][1] + shift * offset[1],
+            ]
+        })
+        .collect()
+}
+
+/// The wall as OPO evaluates it along `points`, its baseline moved `shift` metres along the left of
+/// the path.
+fn evaluate_path(
+    points: &[Point],
+    height: f64,
+    values: &Map<String, Value>,
+    unit: f64,
+    shift: f64,
+) -> Result<Evaluated<'static>, WallError> {
     let (library, stick) = stick()?;
     let metres = |v: f64| v * unit / MM;
-    let baseline = Value::Array(vec![
-        json!([metres(start[0]), metres(start[1])]),
-        json!([metres(end[0]), metres(end[1])]),
-    ]);
+    let path: Vec<[f64; 2]> = points
+        .iter()
+        .map(|p| [metres(p[0]), metres(p[1])])
+        .collect();
+    let baseline = Value::Array(
+        offset_path(&path, shift)
+            .into_iter()
+            .map(|p| json!([p[0], p[1]]))
+            .collect(),
+    );
     let mut surface = json!({"baseline": baseline, "base": 0.0, "top": metres(height)});
-    let lean = values.get(LEAN).and_then(Value::as_f64).unwrap_or(0.0);
-    if lean != 0.0 {
+    // The lean is a setting of the wall, which OPO takes on its surface.
+    if let Some(lean) = values.get("lean").and_then(Value::as_f64) {
         surface["lean"] = json!(lean);
     }
     let mut inputs = Map::new();
@@ -145,143 +230,280 @@ pub fn line(
         .map_err(failed)
 }
 
+/// OPO's plan at the middle of the wall's height, in the model's frame, as the plan draws it: one
+/// `frame` outline for each mullion, and one `glass` line through each panel. The stick's frame
+/// members at mid height are a mullion with its pressure caps touching it, so the pieces that touch
+/// along the wall make one frame; the parts are named `Frame members` and `Panels`.
+fn plan_items(
+    evaluated: &Evaluated<'_>,
+    start: Point,
+    height: f64,
+    unit: f64,
+) -> Result<Vec<(&'static str, Vec<Curve>)>, WallError> {
+    let mut to_model = [[0.0; 4]; 4];
+    for (i, row) in to_model.iter_mut().enumerate().take(3) {
+        row[i] = 1.0 / unit;
+    }
+    to_model[3] = [0.0, 0.0, start[2], 1.0];
+    let at = [0.0, 0.0, start[2] + height / 2.0];
+    let mut report = Report::default();
+    // Each piece as its bounds (x and y), for the frames, and for the glass its centre line.
+    let mut frames: Vec<[f64; 4]> = Vec::new();
+    let mut glass = Vec::new();
+    for part in evaluated.plan_cut(Detail::Medium.lod()).map_err(failed)? {
+        let frame = match part.part.as_deref() {
+            Some("Frame members") => true,
+            Some("Panels") => false,
+            _ => continue,
+        };
+        let Some(body) = convert::body(&part.body, &mut report).map_err(failed)? else {
+            continue;
+        };
+        let body = body.transformed(to_model).map_err(failed)?;
+        for curve in body.section(at, [0.0, 0.0, 1.0]).map_err(failed)? {
+            let bounds = bounds(&curve)?;
+            if frame {
+                frames.push(bounds);
+            } else {
+                let y = (bounds[2] + bounds[3]) / 2.0;
+                glass.push(
+                    Curve::line([bounds[0], y, start[2]], [bounds[1], y, start[2]]).map_err(failed)?,
+                );
+            }
+        }
+    }
+    // The pieces that touch along the wall (within a millimetre) are one mullion.
+    let tolerance = 1.0 / unit;
+    frames.sort_by(|a, b| a[0].total_cmp(&b[0]));
+    let mut groups: Vec<[f64; 4]> = Vec::new();
+    for f in frames {
+        match groups.last_mut() {
+            Some(g) if f[0] <= g[1] + tolerance => {
+                g[1] = g[1].max(f[1]);
+                g[2] = g[2].min(f[2]);
+                g[3] = g[3].max(f[3]);
+            }
+            _ => groups.push(f),
+        }
+    }
+    let mut mullions = Vec::new();
+    for g in groups {
+        let corners = vec![
+            [g[0], g[2], start[2]],
+            [g[1], g[2], start[2]],
+            [g[1], g[3], start[2]],
+            [g[0], g[3], start[2]],
+        ];
+        mullions.push(Curve::polyline(corners, true).map_err(failed)?);
+    }
+    Ok(vec![("frame", mullions), ("glass", glass)])
+}
+
+/// The bounds of a curve's points: `[x_lo, x_hi, y_lo, y_hi]`.
+fn bounds(curve: &Curve) -> Result<[f64; 4], WallError> {
+    let mut b = [f64::INFINITY, f64::NEG_INFINITY, f64::INFINITY, f64::NEG_INFINITY];
+    for p in curve.divided(16).map_err(failed)? {
+        b[0] = b[0].min(p[0]);
+        b[1] = b[1].max(p[0]);
+        b[2] = b[2].min(p[1]);
+        b[3] = b[3].max(p[1]);
+    }
+    Ok(b)
+}
+
+/// Where the frame members lie across the wall: the lowest and highest points of their cuts,
+/// measured along the left of the path from `start`, in the model's units.
+fn frame_span(
+    cuts: &[(&str, Vec<Curve>)],
+    start: Point,
+    end: Point,
+) -> Result<(f64, f64), WallError> {
+    let length = (end[0] - start[0]).hypot(end[1] - start[1]);
+    if length <= 0.0 {
+        return Ok((0.0, 0.0));
+    }
+    let normal = [-(end[1] - start[1]) / length, (end[0] - start[0]) / length];
+    let (mut lo, mut hi) = (f64::INFINITY, f64::NEG_INFINITY);
+    for (_, curves) in cuts.iter().filter(|(category, _)| *category == "frame") {
+        for curve in curves {
+            for p in curve.divided(16).map_err(failed)? {
+                let across = (p[0] - start[0]) * normal[0] + (p[1] - start[1]) * normal[1];
+                lo = lo.min(across);
+                hi = hi.max(across);
+            }
+        }
+    }
+    if lo.is_infinite() {
+        return Ok((0.0, 0.0));
+    }
+    Ok((lo, hi))
+}
+
+/// Where a size grid of bays or rows starts.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Anchor {
+    /// From the first point, or the bottom.
+    Start,
+    /// From the middle, so the grid is even about it.
+    Centre,
+    /// From the last point, or the top.
+    End,
+}
+
+impl Anchor {
+    /// The name OPO's stick gives the anchor.
+    #[must_use]
+    pub fn opo(self) -> &'static str {
+        match self {
+            Self::Start => "start",
+            Self::Centre => "center",
+            Self::End => "end",
+        }
+    }
+}
+
+/// How the mullions divide a run into bays.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Bays {
+    /// Bays of about this many millimetres (the module).
+    Module(f64),
+    /// This many bays in each run.
+    Count(u32),
+    /// Bays of this many millimetres, the grid starting at the anchor.
+    Size {
+        /// The size of each bay, in millimetres.
+        size: f64,
+        /// Where the grid starts: the start, the centre or the end of the run.
+        from: Anchor,
+    },
+}
+
+/// How the transoms divide the wall up its height.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Rows {
+    /// This many rows up the wall.
+    Count(u32),
+    /// Rows of this many millimetres, the grid starting at the anchor.
+    Size {
+        /// The height of each row, in millimetres.
+        size: f64,
+        /// Where the grid starts: the bottom, the centre or the top of the wall.
+        from: Anchor,
+    },
+}
+
 /// The settings of a curtain wall: the glass plane and its offset as OPO gives them, the height and
-/// alignment Curva keeps, and the spacing of the mullions across (`across_mm`, the module the bays
-/// divide into) and up (`up_mm`, the row height between transoms). The wall lies on the drawn line
-/// as `alignment` says: `Left` puts the drawn line on the outer face, `Right` on the inner face,
-/// `Centre` in the middle. `offset_mm` moves the glass from the drawn line.
+/// alignment Curva keeps, and how the mullions (`columns`) and the transoms (`rows`) divide the wall.
+/// The wall lies on the drawn line as `alignment` says: `Left` puts the drawn line on the outer
+/// face, `Right` on the inner face, `Centre` in the middle. `offset_mm` moves the glass from the
+/// drawn line.
 pub fn settings(
     alignment: &str,
     offset_mm: f64,
     height_mm: f64,
-    across_mm: f64,
-    up_mm: f64,
+    columns: Bays,
+    rows: Rows,
 ) -> Map<String, Value> {
-    let plane = match alignment {
-        "Left" => "outer",
-        "Right" => "inner",
-        _ => "centre",
-    };
     let mut values = Map::new();
-    values.insert("glass_plane".to_owned(), json!(plane));
+    // The alignment is applied once, in `line`: the glass plane is the same for every alignment.
+    values.insert("glass_plane".to_owned(), json!("outer"));
+    values.insert(ALIGNMENT_RULE.to_owned(), json!(ALIGNMENT_RULE_NOW));
     values.insert("glass_plane_offset".to_owned(), json!(offset_mm / MM));
-    values.insert("columns_mode".to_owned(), json!("module"));
-    values.insert("module".to_owned(), json!(across_mm / MM));
-    values.insert("rows_mode".to_owned(), json!("size"));
-    values.insert("row_size".to_owned(), json!(up_mm / MM));
+    match columns {
+        Bays::Module(module) => {
+            values.insert("columns_mode".to_owned(), json!("module"));
+            values.insert("module".to_owned(), json!(module / MM));
+        }
+        Bays::Count(count) => {
+            values.insert("columns_mode".to_owned(), json!("count"));
+            values.insert("columns_count".to_owned(), json!(count));
+        }
+        Bays::Size { size, from } => {
+            values.insert("columns_mode".to_owned(), json!("size"));
+            values.insert("column_size".to_owned(), json!(size / MM));
+            values.insert("columns_anchor".to_owned(), json!(from.opo()));
+        }
+    }
+    match rows {
+        Rows::Count(count) => {
+            values.insert("rows_mode".to_owned(), json!("count"));
+            values.insert("rows_count".to_owned(), json!(count));
+        }
+        Rows::Size { size, from } => {
+            values.insert("rows_mode".to_owned(), json!("size"));
+            values.insert("row_size".to_owned(), json!(size / MM));
+            values.insert("rows_anchor".to_owned(), json!(from.opo()));
+        }
+    }
     values.insert(HEIGHT.to_owned(), json!(height_mm));
     values.insert(ALIGNMENT.to_owned(), json!(alignment));
     values
 }
 
-/// The grid, panel and lean settings added to [`settings`]. A fixed count of columns or rows
-/// replaces the spacing for that direction. `anchor` says where the rows and columns start
-/// (`Start`, `Centre` or `End`), `panel` where the panels sit in the frame (`Front`, `Inside`,
-/// `Centre` or `Outside`), and `lean_deg` leans the wall about its base, in degrees.
-pub fn grid(
-    values: &mut Map<String, Value>,
-    columns: Option<f64>,
-    rows: Option<f64>,
-    anchor: &str,
-    panel: &str,
-    lean_deg: f64,
-) {
-    if let Some(count) = columns {
-        values.insert("columns_mode".to_owned(), json!("count"));
-        values.insert("columns_count".to_owned(), json!(count.round()));
-    }
-    if let Some(count) = rows {
-        values.insert("rows_mode".to_owned(), json!("count"));
-        values.insert("rows_count".to_owned(), json!(count.round()));
-    }
-    let anchor = match anchor {
-        "Centre" => "center",
-        "End" => "end",
-        _ => "start",
-    };
-    values.insert("columns_anchor".to_owned(), json!(anchor));
-    values.insert("rows_anchor".to_owned(), json!(anchor));
-    values.insert("panel_place".to_owned(), json!(panel.to_ascii_lowercase()));
-    values.insert(LEAN.to_owned(), json!(lean_deg));
+/// `values` with the glazing settings added: where the panels sit in the frame (`panel`, one of
+/// OPO's `panel_place` names: `front`, `inside`, `centre` or `outside`) and how far the top leans
+/// (`lean_deg`, degrees towards the front about the base line).
+#[must_use]
+pub fn glazing(mut values: Map<String, Value>, panel: &str, lean_deg: f64) -> Map<String, Value> {
+    values.insert("panel_place".to_owned(), json!(panel));
+    values.insert("lean".to_owned(), json!(lean_deg));
+    values
 }
 
 /// The plan lines of the curtain wall on the line from `start` to `end`, in the document's units:
 /// a frame at each mullion and the glass in each bay between them. The frame lies behind the glass
-/// on the inside, and `alignment` sets where the glass lies: `Left` puts the drawn
-/// line on the outer face, so the glass and frame lie on the left of the line as it runs from
-/// `start` to `end`; `Right` puts it on the inner face, and `Centre` in the middle of the glass.
-/// The mullions divide the line into bays of about the module, as OPO divides a run.
+/// on the side `alignment` gives: `Left` on the left of the line as one walks along it (the
+/// positive side of its normal), `Right` on the other side, `Centre` either side. The mullions
+/// divide the line into bays of about the module, as OPO divides a run.
 ///
 /// # Errors
 ///
 /// When a line cannot be made.
+
+/// The plan lines of the curtain wall on the line from `start` to `end`, in the document's units:
+/// OPO's own plan cut at the middle of the wall's height, so the frames and glass are the solids
+/// the wall is built of, at their real thickness.
+///
+/// # Errors
+///
+/// As [`line`], and when a cut cannot be made.
 pub fn plan_lines(
     start: Point,
     end: Point,
     values: &Map<String, Value>,
     unit: f64,
 ) -> Result<Vec<PlanCurve>, WallError> {
-    let number =
-        |key: &str, default: f64| values.get(key).and_then(Value::as_f64).unwrap_or(default);
-    // The values are in metres; the plan is in the document's units.
-    let to_doc = |metres: f64| metres * MM / unit;
-    let length = (end[0] - start[0]).hypot(end[1] - start[1]);
-    if length <= 0.0 {
+    plan_path(&[start, end], values, unit)
+}
+
+/// The plan lines of a curtain wall along the polyline `points`, as [`plan_lines`] for a line.
+///
+/// # Errors
+///
+/// As [`line_path`].
+pub fn plan_path(
+    points: &[Point],
+    values: &Map<String, Value>,
+    unit: f64,
+) -> Result<Vec<PlanCurve>, WallError> {
+    if points.len() < 2 || points.windows(2).all(|w| distance(w[0], w[1]) <= 0.0) {
         return Ok(Vec::new());
     }
-    let dir = [(end[0] - start[0]) / length, (end[1] - start[1]) / length];
-    let normal = [-dir[1], dir[0]];
-    let at = |along: f64, across: f64| {
-        [
-            start[0] + dir[0] * along + normal[0] * across,
-            start[1] + dir[1] * along + normal[1] * across,
-            start[2],
-        ]
-    };
-    let depth = to_doc(number("mullion_depth", MULLION_DEPTH));
-    let width = to_doc(number("mullion_width", MULLION_WIDTH));
-    let module = to_doc(number("module", DEFAULT_ACROSS / MM)).max(f64::EPSILON);
-    // A leaning wall moves at the cut height: its base is fixed, and the top leans towards the front,
-    // which is the side opposite the left normal of the line, so the lean moves the plan that way.
-    let lean = -to_doc(PLAN_CUT_MM / MM) * number(LEAN, 0.0).to_radians().tan();
-    // OPO's stick puts the glass centre at its shift from the drawn line, `outer` half a glass
-    // thickness to the outside, `inner` half to the inside, and `glass_plane_offset` further out,
-    // where the outside is the side opposite the left normal. The mullion frame lies behind the
-    // glass, on the inside, whatever the alignment; so the same rule places the plan and the solids.
-    let half_glass = to_doc(GLASS_THICKNESS / 2.0);
-    let shift = match values.get(ALIGNMENT).and_then(Value::as_str) {
-        Some("Left") => half_glass,
-        Some("Right") => -half_glass,
-        _ => 0.0,
-    };
-    let glass = shift - to_doc(number("glass_plane_offset", 0.0)) + lean;
-    let (back, front) = (glass + half_glass, glass + half_glass + depth);
-    let counted = values.get("columns_mode").and_then(Value::as_str) == Some("count");
-    let bays = if counted {
-        number("columns_count", 1.0).max(1.0)
-    } else {
-        (length / module).round().max(1.0)
-    };
-    let bay = length / bays;
-    let mut curves = Vec::new();
-    for i in 0..=bays as usize {
-        let station = i as f64 * bay;
-        let (a, b) = (station - width / 2.0, station + width / 2.0);
-        let outline = vec![at(a, back), at(b, back), at(b, front), at(a, front)];
-        curves.push(plan_curve(
-            Curve::polyline(outline, true).map_err(failed)?,
-            "frame",
-        ));
-    }
-    for i in 0..bays as usize {
-        let a = i as f64 * bay + width / 2.0;
-        let b = (i + 1) as f64 * bay - width / 2.0;
-        if b > a {
-            let glass_line = Curve::line(at(a, glass), at(b, glass)).map_err(failed)?;
-            curves.push(plan_curve(glass_line, "glass"));
-        }
-    }
-    Ok(curves)
+    let height_mm = values
+        .get(HEIGHT)
+        .and_then(Value::as_f64)
+        .unwrap_or(DEFAULT_HEIGHT);
+    let height = height_mm / unit;
+    let evaluated = line_path(points, height, values, unit)?;
+    let start = points[0];
+    Ok(plan_items(&evaluated, start, height, unit)?
+        .into_iter()
+        .flat_map(|(category, curves)| {
+            curves
+                .into_iter()
+                .map(move |curve| plan_curve(curve, category))
+        })
+        .collect())
 }
 
 /// A plan line of a curtain wall: cut, at the medium level of detail.
@@ -307,16 +529,32 @@ pub fn solids(
     values: &Map<String, Value>,
     unit: f64,
 ) -> Result<Vec<Body>, WallError> {
+    solids_path(&[start, end], values, unit)
+}
+
+/// The solids of the curtain wall along the polyline `points`, as [`solids`] for a line.
+///
+/// # Errors
+///
+/// As [`line_path`], and when a solid cannot be made.
+pub fn solids_path(
+    points: &[Point],
+    values: &Map<String, Value>,
+    unit: f64,
+) -> Result<Vec<Body>, WallError> {
+    if points.len() < 2 {
+        return Ok(Vec::new());
+    }
     let height_mm = values
         .get(HEIGHT)
         .and_then(Value::as_f64)
         .unwrap_or(DEFAULT_HEIGHT);
-    let evaluated = line(start, end, height_mm / unit, values, unit)?;
+    let evaluated = line_path(points, height_mm / unit, values, unit)?;
     let mut to_model = [[0.0; 4]; 4];
     for (i, row) in to_model.iter_mut().enumerate().take(3) {
         row[i] = 1.0 / unit;
     }
-    to_model[3] = [0.0, 0.0, start[2], 1.0];
+    to_model[3] = [0.0, 0.0, points[0][2], 1.0];
     let mut report = Report::default();
     let mut solids = Vec::new();
     for part in evaluated.model(Detail::Medium.lod()).map_err(failed)? {
@@ -325,23 +563,6 @@ pub fn solids(
         }
     }
     Ok(solids)
-}
-
-/// The height a curtain wall reaches on its level when it reaches the level above, worked out as a
-/// wall's is (see [`crate::levels::values_on_level`]), in mm above its base. None when it does not
-/// reach above, or there is no level above.
-#[must_use]
-pub fn on_level_height(doc: &Document, object: &OpoObject, unit: f64) -> Option<f64> {
-    let base = object.inputs.get(PATH)?.first()?[2] * unit;
-    let values = crate::levels::values_on_level(
-        &doc.state().levels,
-        unit,
-        object.level,
-        &object.values,
-        base,
-    );
-    let metres = values.get("unconnected_height").and_then(Value::as_f64)?;
-    Some(metres * MM)
 }
 
 /// Rebuilds each curtain wall of `ids`, adding its copy to `out`, or its id and the reason to
@@ -354,26 +575,14 @@ pub(crate) fn rebuild_each(
     failed: &mut Vec<(Vec<u64>, String)>,
 ) {
     for &id in ids {
-        let Some(stored) = doc.opo_object(id) else {
+        let Some(object) = doc.opo_object(id) else {
             continue;
         };
-        // On a level with one above, a curtain wall reaches it as a wall does. Following an object's
-        // flat underside waits for the walls-2 lineage (crate::follow), so it is not taken here.
-        let mut object = stored.clone();
-        if let Some(height) = on_level_height(doc, &object, unit) {
-            object.values.insert(HEIGHT.to_owned(), json!(height));
-        }
-        match rebuild(id, &object, unit) {
+        match rebuild(id, object, unit) {
             Ok(made) => out.push(made),
             Err(error) => failed.push((vec![id], error.to_string())),
         }
     }
-}
-
-/// The values a curtain wall is built from: the wall's own values, as they are stored.
-#[must_use]
-pub fn built_values(object: &OpoObject) -> Map<String, Value> {
-    object.values.clone()
 }
 
 /// A curtain wall's copy, as the document keeps it, from its line and settings.
@@ -381,15 +590,14 @@ fn rebuild(id: u64, object: &OpoObject, unit: f64) -> Result<Rebuilt, WallError>
     let line = object
         .inputs
         .get(PATH)
-        .filter(|line| line.len() == 2)
+        .filter(|line| line.len() >= 2)
         .ok_or_else(|| WallError(format!("curtain wall {id} has no line")))?;
-    let values = built_values(object);
-    let shapes = solids(line[0], line[1], &values, unit)?
+    let shapes = solids_path(line, &object.values, unit)?
         .into_iter()
         .map(Shape::Body)
         .collect();
     let plan = PlanData {
-        curves: plan_lines(line[0], line[1], &values, unit)?,
+        curves: plan_path(line, &object.values, unit)?,
         ..PlanData::default()
     };
     Ok(Rebuilt {
@@ -406,27 +614,6 @@ fn rebuild(id: u64, object: &OpoObject, unit: f64) -> Result<Rebuilt, WallError>
 mod tests {
     use super::*;
     use opo_model::Lod;
-
-    #[test]
-    fn a_curtain_wall_on_a_level_reaches_the_level_above() {
-        use curva_document::levels::OnLevel;
-        let mut doc = Document::default();
-        let ground = doc.add_level("Ground", 0.0).expect("a level");
-        doc.add_level("First", 3000.0).expect("a level above");
-        let mut object = OpoObject::new(CURTAIN_TYPE)
-            .with_input(PATH, vec![[0.0, 0.0, 0.0], [5000.0, 0.0, 0.0]]);
-        object.level = Some(OnLevel {
-            id: ground,
-            reaches_above: true,
-        });
-        let height = on_level_height(&doc, &object, 1.0).expect("reaches the level above");
-        assert!((height - 3000.0).abs() < 0.01, "{height}");
-        object.level = Some(OnLevel {
-            id: ground,
-            reaches_above: false,
-        });
-        assert_eq!(on_level_height(&doc, &object, 1.0), None);
-    }
 
     #[test]
     fn the_stick_curtain_wall_builds_at_its_defaults() {
@@ -454,7 +641,7 @@ mod tests {
 
     #[test]
     fn a_6_m_line_at_1500_across_is_four_bays_of_frame_and_glass() {
-        let values = settings("Centre", 0.0, 2700.0, 1500.0, 1200.0);
+        let values = settings("Centre", 0.0, 2700.0, Bays::Module(1500.0), rows());
         let plan =
             plan_lines([0.0, 0.0, 0.0], [6000.0, 0.0, 0.0], &values, 1.0).expect("the plan lines");
         // Five frames (four bays and two ends, each mullion once) and four glass lines.
@@ -480,17 +667,15 @@ mod tests {
         // A 6 m wall along x, in millimetres; the plan's frame and glass are in the same units.
         let (start, end) = ([0.0, 0.0, 0.0], [6000.0, 0.0, 0.0]);
         let tolerance = MULLION_DEPTH * MM / 2.0;
-        for (alignment, offset, lean) in [
-            ("Left", 0.0, 0.0),
-            ("Right", 0.0, 0.0),
-            ("Centre", 0.0, 0.0),
-            ("Centre", 50.0, 0.0),
-            ("Left", 40.0, 0.0),
-            ("Right", -30.0, 0.0),
-            ("Centre", 0.0, 10.0),
+        for (alignment, offset) in [
+            ("Left", 0.0),
+            ("Right", 0.0),
+            ("Centre", 0.0),
+            ("Centre", 50.0),
+            ("Left", 40.0),
+            ("Right", -30.0),
         ] {
-            let mut values = settings(alignment, offset, 2700.0, 1500.0, 1200.0);
-            grid(&mut values, None, None, "Start", "Front", lean);
+            let values = settings(alignment, offset, 2700.0, Bays::Module(1500.0), rows());
             let solids = solids(start, end, &values, 1.0).expect("the solids");
             let plan = plan_lines(start, end, &values, 1.0).expect("the plan lines");
             // The solids cut at mid height, in the same plane the plan is drawn in.
@@ -511,40 +696,251 @@ mod tests {
                     && (solid_hi - frame_hi).abs() <= tolerance,
                 "{alignment} at {offset}: the solids span {solid_lo}..{solid_hi} but the plan's frame {frame_lo}..{frame_hi}"
             );
-            // The glass line lies within the solids, at the glass plane.
+            // The glass lies within the solids, at the glass plane: a + offset is to the right.
+            let glass = -offset;
             assert!(
-                solid_lo - tolerance <= offset && offset <= solid_hi + tolerance,
-                "{alignment} at {offset}: the glass at {offset} is outside the solids {solid_lo}..{solid_hi}"
+                solid_lo - tolerance <= glass && glass <= solid_hi + tolerance,
+                "{alignment} at {offset}: the glass at {glass} is outside the solids {solid_lo}..{solid_hi}"
             );
+        }
+    }
+
+    fn x_span<'a>(curves: impl Iterator<Item = &'a Curve>) -> (f64, f64) {
+        let mut lo = f64::INFINITY;
+        let mut hi = f64::NEG_INFINITY;
+        for curve in curves {
+            for p in curve.divided(16).expect("points along the curve") {
+                lo = lo.min(p[0]);
+                hi = hi.max(p[0]);
+            }
+        }
+        (lo, hi)
+    }
+
+    #[test]
+    fn the_glass_stays_on_the_line_and_in_order_for_every_alignment() {
+        // The glass is on the drawn line whatever the alignment, and the bays run from the start
+        // to the end in the same order, so the wall's outside does not change with its alignment.
+        let (start, end) = ([0.0, 0.0, 0.0], [6000.0, 0.0, 0.0]);
+        let tolerance = MULLION_DEPTH * MM / 2.0;
+        // Front is the frame's outer face for every alignment; the alignment says which face lies on
+        // the line, and the glass sits 36 mm inside the outer face whichever that is.
+        for alignment in ["Left", "Centre", "Right"] {
+            let values = glazing(
+                settings(alignment, 0.0, 2700.0, Bays::Module(1500.0), rows()),
+                "front",
+                0.0,
+            );
+            let plan = plan_lines(start, end, &values, 1.0).expect("the plan lines");
+            let glass: Vec<&Curve> = plan
+                .iter()
+                .filter(|c| c.category == "glass")
+                .map(|c| &c.curve)
+                .collect();
+            let (glass_at, _) = y_span(glass.iter().copied());
+            let (frame_lo, frame_hi) = y_span(
+                plan.iter()
+                    .filter(|c| c.category == "frame")
+                    .map(|c| &c.curve),
+            );
+            let on_line = match alignment {
+                "Left" => frame_lo,
+                "Right" => frame_hi,
+                _ => (frame_lo + frame_hi) / 2.0,
+            };
+            assert!(
+                on_line.abs() <= tolerance,
+                "{alignment}: the frame's face on the line is at {on_line}, not 0"
+            );
+            let from_outer = glass_at - frame_lo;
+            assert!(
+                (from_outer - 36.0).abs() <= 1.0,
+                "{alignment}: front glass {from_outer} mm inside the outer face, not 36"
+            );
+            let mut last = f64::NEG_INFINITY;
+            for curve in glass {
+                let (x_lo, x_hi) = x_span(std::iter::once(curve));
+                assert!(x_lo >= last - 1e-6, "{alignment}: the bays are out of order");
+                last = x_hi;
+            }
+        }
+    }
+
+    #[test]
+    fn the_panel_place_moves_the_glass_to_the_face_it_names() {
+        let (start, end) = ([0.0, 0.0, 0.0], [6000.0, 0.0, 0.0]);
+        // Centred on the line, the frame is 150 mm deep: its faces are at -75 and 75 mm.
+        let glass_at = |alignment: &str, place: &str| {
+            let values = glazing(
+                settings(alignment, 0.0, 2700.0, Bays::Module(3000.0), rows()),
+                place,
+                0.0,
+            );
+            let plan = plan_lines(start, end, &values, 1.0).expect("the plan lines");
+            y_span(
+                plan.iter()
+                    .filter(|c| c.category == "glass")
+                    .map(|c| &c.curve),
+            )
+            .0
+        };
+        // Measured from the solids as well: the plan's glass is the centre of the glass solid for
+        // each place. The distance from the outer face is the same for every alignment.
+        for alignment in ["Left", "Centre", "Right"] {
+            let outer_face = |place: &str| {
+                let values = glazing(
+                    settings(alignment, 0.0, 2700.0, Bays::Module(3000.0), rows()),
+                    place,
+                    0.0,
+                );
+                let plan = plan_lines(start, end, &values, 1.0).expect("the plan lines");
+                y_span(
+                    plan.iter()
+                        .filter(|c| c.category == "frame")
+                        .map(|c| &c.curve),
+                )
+                .0
+            };
+            for (place, want) in [("front", 36.0), ("outside", 36.0), ("centre", 95.0), ("inside", 154.0)] {
+                let from_outer = glass_at(alignment, place) - outer_face(place);
+                assert!(
+                    (from_outer - want).abs() <= 1.0,
+                    "{alignment} {place}: {from_outer} mm inside the outer face, not {want}"
+                );
+            }
         }
     }
 
     #[test]
     fn spacing_across_sets_the_bays_of_the_plan() {
-        let values = settings("Left", 0.0, 2700.0, 3000.0, 1200.0);
+        let values = settings("Left", 0.0, 2700.0, Bays::Module(3000.0), rows());
         let plan =
             plan_lines([0.0, 0.0, 0.0], [6000.0, 0.0, 0.0], &values, 1.0).expect("the plan lines");
         // Two bays: three frames and two glass lines.
         assert_eq!(plan.len(), 5);
     }
 
+    /// The transoms of the tests: rows of 1200 mm from the bottom.
     #[test]
-    fn a_fixed_count_of_columns_sets_the_bays_of_the_plan() {
-        let mut values = settings("Left", 0.0, 2700.0, 3000.0, 1200.0);
-        grid(&mut values, Some(4.0), None, "Start", "Front", 0.0);
-        let plan =
-            plan_lines([0.0, 0.0, 0.0], [6000.0, 0.0, 0.0], &values, 1.0).expect("the plan lines");
-        // Four bays, whatever the spacing across says: five frames and four glass lines.
-        assert_eq!(plan.len(), 9);
+    fn an_offset_corner_is_a_mitre_so_the_offset_lines_meet() {
+        // An L: east 1000, then north 1000. The left of the first is north, of the second west.
+        // Offset by 100 to the left, the corner's mitre is at (900, 100): where both offset lines
+        // meet.
+        let offset = offset_path(&[[0.0, 0.0], [1000.0, 0.0], [1000.0, 1000.0]], 100.0);
+        assert_eq!(offset.len(), 3);
+        assert!((offset[0][0] - 0.0).abs() < 1e-9 && (offset[0][1] - 100.0).abs() < 1e-9);
+        assert!((offset[1][0] - 900.0).abs() < 1e-9 && (offset[1][1] - 100.0).abs() < 1e-9);
+        assert!((offset[2][0] - 900.0).abs() < 1e-9 && (offset[2][1] - 1000.0).abs() < 1e-9);
     }
 
     #[test]
-    fn a_lean_and_the_grid_settings_still_build_the_wall() {
-        let mut values = settings("Centre", 0.0, 2700.0, 1500.0, 1200.0);
-        grid(&mut values, None, Some(2.0), "Centre", "Outside", 10.0);
-        assert_eq!(values.get("panel_place"), Some(&json!("outside")));
-        assert_eq!(values.get("rows_anchor"), Some(&json!("center")));
-        let parts = solids([0.0, 0.0, 0.0], [6000.0, 0.0, 0.0], &values, 1.0).expect("the solids");
-        assert!(!parts.is_empty(), "a leaning wall gives geometry");
+    fn a_two_point_wall_keeps_its_old_baseline() {
+        // Walls saved with two points (and the rule's marker or not) must open as they did: the
+        // baseline of a two-point run is its two ends moved along the left, as before.
+        let offset = offset_path(&[[0.0, 0.0], [6.0, 0.0]], 0.5);
+        assert_eq!(offset, vec![[0.0, 0.5], [6.0, 0.5]]);
+    }
+
+    #[test]
+    fn a_polyline_of_one_segment_offsets_like_a_line() {
+        let offset = offset_path(&[[0.0, 0.0], [6000.0, 0.0]], -75.0);
+        assert!((offset[0][1] + 75.0).abs() < 1e-9);
+        assert!((offset[1][1] + 75.0).abs() < 1e-9);
+    }
+
+    fn rows() -> Rows {
+        Rows::Size {
+            size: 1200.0,
+            from: Anchor::Start,
+        }
+    }
+
+    /// The frames and the glass lines of a 6 m run, with the columns `columns`.
+    fn frames_and_glass(columns: Bays) -> (usize, usize) {
+        let values = settings("Left", 0.0, 2700.0, columns, rows());
+        let plan =
+            plan_lines([0.0, 0.0, 0.0], [6000.0, 0.0, 0.0], &values, 1.0).expect("the plan lines");
+        let count = |category: &str| plan.iter().filter(|c| c.category == category).count();
+        (count("frame"), count("glass"))
+    }
+
+    #[test]
+    fn a_count_of_bays_divides_the_run_evenly() {
+        // Three bays: four frames and three glass lines.
+        assert_eq!(frames_and_glass(Bays::Count(3)), (4, 3));
+    }
+
+    #[test]
+    fn a_size_from_the_start_leaves_the_last_bay_short() {
+        // Stations 0, 1300, 2600, 3900, 5200 and 6000.
+        let size = Bays::Size {
+            size: 1300.0,
+            from: Anchor::Start,
+        };
+        assert_eq!(frames_and_glass(size), (6, 5));
+    }
+
+    #[test]
+    fn a_size_from_the_centre_is_even_about_the_middle() {
+        // OPO centres a glass bay on the middle of the run, so the mullions sit either side of
+        // 3000 at half a bay, not on it: 2350 and 3650, then 1050 and 4950, and the ends.
+        let size = Bays::Size {
+            size: 1300.0,
+            from: Anchor::Centre,
+        };
+        assert_eq!(frames_and_glass(size), (6, 5));
+        let values = settings(
+            "Left",
+            0.0,
+            2700.0,
+            Bays::Size {
+                size: 1300.0,
+                from: Anchor::Centre,
+            },
+            rows(),
+        );
+        let plan = plan_lines([0.0, 0.0, 0.0], [6000.0, 0.0, 0.0], &values, 1.0).expect("plan");
+        let mut x: Vec<f64> = plan
+            .iter()
+            .filter(|c| c.category == "frame")
+            .map(|c| {
+                let b = bounds(&c.curve).expect("bounds");
+                (b[0] + b[1]) / 2.0
+            })
+            .collect();
+        x.sort_by(f64::total_cmp);
+        for (got, want) in x.iter().zip([0.0, 1050.0, 2350.0, 3650.0, 4950.0, 6000.0]) {
+            assert!((got - want).abs() < 1.0, "mullions at {x:?}");
+        }
+    }
+
+    #[test]
+    fn a_size_from_the_end_is_even_about_the_end() {
+        // Stations 0, 800, 2100, 3400, 4700 and 6000.
+        let size = Bays::Size {
+            size: 1300.0,
+            from: Anchor::End,
+        };
+        assert_eq!(frames_and_glass(size), (6, 5));
+    }
+
+    #[test]
+    fn a_lean_moves_the_top_of_the_wall_out_over_its_base() {
+        let (start, end) = ([0.0, 0.0, 0.0], [6000.0, 0.0, 0.0]);
+        // The width of the solids across the wall: the lean adds the top's shift to it.
+        let across = |values: &Map<String, Value>| {
+            let solids = solids(start, end, values, 1.0).expect("the solids");
+            let (mut lo, mut hi) = (f64::INFINITY, f64::NEG_INFINITY);
+            for body in &solids {
+                let (low, high) = body.bounds().expect("bounds");
+                lo = lo.min(low[1]);
+                hi = hi.max(high[1]);
+            }
+            hi - lo
+        };
+        let upright = settings("Centre", 0.0, 2700.0, Bays::Module(1500.0), rows());
+        let leaning = glazing(upright.clone(), "front", 10.0);
+        // 2700 mm at 10 degrees is about 470 mm of shift at the top.
+        assert!(across(&leaning) - across(&upright) > 200.0);
     }
 }
