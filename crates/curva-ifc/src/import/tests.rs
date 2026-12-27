@@ -265,7 +265,6 @@ fn a_surface_model_is_read_from_its_shell() {
 }
 
 #[test]
-#[test]
 fn a_concave_face_and_a_face_with_a_hole_are_read_whole() {
     // An L-shaped face (3 000 000 mm²) and a 2000 by 4000 face with a 1000 by 1000 hole (3 000 000 mm²).
     let extra = "#50=IFCCARTESIANPOINTLIST3D(((0.,0.,0.),(2000.,0.,0.),(2000.,1000.,0.),(1000.,1000.,0.),(1000.,2000.,0.),(0.,2000.,0.),(3000.,0.,0.),(5000.,0.,0.),(5000.,2000.,0.),(3000.,2000.,0.),(3500.,500.,0.),(4500.,500.,0.),(4500.,1500.,0.),(3500.,1500.,0.)));\n\

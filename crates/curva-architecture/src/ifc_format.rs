@@ -39,6 +39,7 @@ fn import(doc: &mut Document, path: &Path, shown: &str) -> Result<Done, String> 
     for (i, id) in made {
         label(doc, id, &found.imported[i]);
     }
+    let mut uncut = 0;
     for (i, item) in found.imported.iter().enumerate() {
         if as_objects.contains(&i) {
             continue;
@@ -46,7 +47,10 @@ fn import(doc: &mut Document, path: &Path, shown: &str) -> Result<Done, String> 
         let layer = doc.layer_at_path(&format!("IFC::{}", item.class));
         let mut ids = Vec::new();
         for prism in &item.prisms {
-            let body = prism_body(prism)?;
+            let (body, cut_short) = prism_body(prism)?;
+            if cut_short {
+                uncut += 1;
+            }
             ids.push(doc.add_shape_on(Shape::Body(body), Some(layer)));
         }
         if !item.faces.is_empty() {
@@ -60,13 +64,14 @@ fn import(doc: &mut Document, path: &Path, shown: &str) -> Result<Done, String> 
     let left: u32 = found.left_out.values().sum();
     let named: u32 = simplified.values().sum();
     let summary = format!(
-        "{} objects in, {} left out ({}), {} in no storey, {} drawn with a named simplification ({})",
+        "{} objects in, {} left out ({}), {} in no storey, {} solids drawn with a named simplification ({}), {} solids came in without an opening cut",
         found.imported.len(),
         left,
         top_reasons(&found.left_out),
         found.without_storey,
         named,
-        top_reasons(&simplified)
+        top_reasons(&simplified),
+        uncut
     );
     Ok(Done {
         key: "done.import",
@@ -76,13 +81,29 @@ fn import(doc: &mut Document, path: &Path, shown: &str) -> Result<Done, String> 
 
 /// The exact solid of an extrusion: its outline and holes, swept along its direction by its depth, then
 /// cut by each of its clips in turn.
-fn prism_body(prism: &curva_ifc::import::Prism) -> Result<curva_kernel::Body, String> {
+fn prism_body(prism: &curva_ifc::import::Prism) -> Result<(curva_kernel::Body, bool), String> {
     let mut curves = vec![curve_of(&prism.outer)?];
     for hole in &prism.holes {
         curves.push(curve_of(hole)?);
     }
     let mut body = curva_kernel::Body::extruded(&curves, prism.direction, prism.depth, true)
         .map_err(|e| e.to_string())?;
+    // An opening is a box taken out by the kernel. One that cannot be cut leaves the solid whole, and
+    // the solid is counted as coming in without it.
+    let mut cut_short = false;
+    for cut in &prism.cuts {
+        let taken = curva_kernel::Body::cuboid_on(cut.corner, cut.x, cut.y, cut.size)
+            .ok()
+            .and_then(|tool| {
+                body.combined(&tool, curva_kernel::Combine::Difference)
+                    .ok()
+                    .flatten()
+            });
+        match taken {
+            Some(next) => body = next,
+            None => cut_short = true,
+        }
+    }
     for clip in &prism.clips {
         let how = if clip.remove {
             curva_kernel::Combine::Difference
@@ -95,7 +116,7 @@ fn prism_body(prism: &curva_ifc::import::Prism) -> Result<curva_kernel::Body, St
             .map_err(|e| e.to_string())?
             .ok_or_else(|| "a clipping leaves nothing".to_owned())?;
     }
-    Ok(body)
+    Ok((body, cut_short))
 }
 
 /// How far a clip's slab must reach from its plane, in millimetres: far enough to hold the whole solid,
@@ -327,6 +348,7 @@ mod tests {
             direction: [0.0, 0.0, 1.0],
             depth: 2700.0,
             simplified: None,
+            cuts: Vec::new(),
             clips: vec![curva_ifc::import::Clip {
                 origin: [0.0, 0.0, 1350.0],
                 normal: [0.0, 0.0, 1.0],
@@ -334,7 +356,7 @@ mod tests {
                 boundary: None,
             }],
         };
-        let volume = prism_body(&prism).unwrap().volume().unwrap();
+        let volume = prism_body(&prism).unwrap().0.volume().unwrap();
         let expected = 2000.0 * 230.0 * 1350.0;
         assert!((volume - expected).abs() < 1e-6 * expected, "{volume}");
     }
@@ -361,6 +383,7 @@ mod tests {
             direction: [0.0, 0.0, 1.0],
             depth: 2700.0,
             simplified: None,
+            cuts: Vec::new(),
             clips: vec![curva_ifc::import::Clip {
                 origin: [0.0, 0.0, 1350.0],
                 normal: [0.0, 0.0, 1.0],
@@ -368,7 +391,7 @@ mod tests {
                 boundary: Some(bound),
             }],
         };
-        let volume = prism_body(&prism).unwrap().volume().unwrap();
+        let volume = prism_body(&prism).unwrap().0.volume().unwrap();
         let expected = 2000.0 * 230.0 * 1350.0;
         assert!(volume > 0.0);
         assert!((volume - expected).abs() < 1e-6 * expected, "{volume}");
@@ -483,12 +506,21 @@ mod tests {
                 .cloned()
                 .unwrap_or_default();
             *count.entry(class.clone()).or_default() += 1;
-            if let Shape::Mesh(mesh) = &object.shape {
-                let volume = mesh.volume().expect("a closed body");
+            let volume = match &object.shape {
+                Shape::Mesh(mesh) => mesh.volume(),
+                Shape::Body(body) => body.volume().ok(),
+                _ => None,
+            };
+            if let Some(volume) = volume {
                 assert!(volume > 0.0, "{class}: its faces point out ({volume})");
                 if class == "IFCWALL" {
-                    // Written as a whole box: its openings are separate elements, as IFC does.
-                    assert!((volume - 5000.0 * 230.0 * 3000.0).abs() < 1.0, "{volume}");
+                    // The box less the door (900 x 230 x 2100) and the window (1200 x 230 x 1350),
+                    // which the import cuts out of it.
+                    let cut = 900.0 * 230.0 * 2100.0 + 1200.0 * 230.0 * 1350.0;
+                    assert!(
+                        (volume - (5000.0 * 230.0 * 3000.0 - cut)).abs() < 1.0,
+                        "{volume}"
+                    );
                 }
             }
         }

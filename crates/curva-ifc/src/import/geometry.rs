@@ -68,6 +68,7 @@ pub(super) fn prism_of(
         depth,
         simplified,
         clips: Vec::new(),
+        cuts: Vec::new(),
     })
 }
 
@@ -93,6 +94,10 @@ pub(super) fn move_prism(prism: &mut Prism, shift: Option<Point>, to_mm: f64) {
         for p in clip.boundary.iter_mut().flatten() {
             *p = place_point(*p, shift, to_mm);
         }
+    }
+    for cut in &mut prism.cuts {
+        cut.corner = place_point(cut.corner, shift, to_mm);
+        cut.size = cut.size.map(|c| c * to_mm);
     }
 }
 
@@ -136,10 +141,6 @@ pub(super) fn polygon_area(points: &[Point]) -> f64 {
     dot(sum, sum).sqrt() / 2.0
 }
 
-pub(super) fn index(i: usize) -> u32 {
-    u32::try_from(i).unwrap_or(u32::MAX)
-}
-
 pub(super) fn dot(a: Point, b: Point) -> f64 {
     a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 }
@@ -155,3 +156,4 @@ pub(super) fn cross(a: Point, b: Point) -> Point {
         a[0] * b[1] - a[1] * b[0],
     ]
 }
+

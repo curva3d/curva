@@ -36,13 +36,9 @@ pub fn triangles_of(face: &Face) -> Result<Vec<[Point; 3]>, String> {
     if ring.len() == 3 {
         return Ok(vec![[ring[0], ring[1], ring[2]]]);
     }
-    let whole: Vec<u32> = (0..u32::try_from(ring.len()).unwrap_or(u32::MAX)).collect();
-    let mesh = Mesh::new(ring.clone(), &[whole]).map_err(|e| e.to_string())?;
-    Ok(mesh
-        .triangles()
-        .triangles
-        .iter()
-        .map(|t| t.map(|i| ring[i as usize]))
+    Ok(curva_mesh::polygon_triangles(&ring)
+        .into_iter()
+        .map(|[a, b, c]| [ring[a], ring[b], ring[c]])
         .collect())
 }
 

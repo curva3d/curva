@@ -4,9 +4,9 @@
 //! not. Anything else is counted by its type name with the reason it was not read.
 
 use crate::attributes::{colours_of, properties_of};
-use crate::body::{self, Item, item_ids_of};
+use crate::body::{self, Item, Profile, item_ids_of};
 use crate::levels::{storey_of_products, storeys};
-use crate::model::{Frame, Lookup, PRODUCTS, length_unit_metres, product_frame};
+use crate::model::{Frame, Lookup, PRODUCTS, length_unit_metres, placement, product_frame};
 use crate::place;
 use crate::read::{Entity, File, Value};
 use std::collections::BTreeMap;
@@ -21,9 +21,13 @@ pub enum Outline {
     Polygon(Vec<Point>),
     /// A circle: its centre, its radius, and two unit axes in its plane.
     Circle {
+        /// The centre.
         centre: Point,
+        /// The radius.
         radius: f64,
+        /// The x.
         x: Point,
+        /// The y.
         y: Point,
     },
 }
@@ -32,22 +36,45 @@ pub enum Outline {
 /// millimetres. A hole lies inside the outline.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Prism {
+    /// The outer.
     pub outer: Outline,
+    /// The holes.
     pub holes: Vec<Outline>,
+    /// The direction.
     pub direction: Point,
+    /// The depth.
     pub depth: f64,
     /// A simplification made to draw it, such as rounded corners drawn square; `None` when it is exact.
     pub simplified: Option<String>,
     /// Half-spaces that cut it, in the order they apply.
     pub clips: Vec<Clip>,
+    /// Boxes taken out of it, such as its openings, in millimetres.
+    pub cuts: Vec<Cut>,
+}
+
+/// A box taken out of a solid, such as an opening: its corner, two unit axes, and its size along
+/// those axes and along their cross product, in millimetres.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Cut {
+    /// The corner.
+    pub corner: Point,
+    /// The x.
+    pub x: Point,
+    /// The y.
+    pub y: Point,
+    /// The size.
+    pub size: Point,
 }
 
 /// A half-space cutting a solid: the points `(x - origin) · normal >= 0`, in millimetres. The solid
 /// loses them when `remove`, and keeps only them when not.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Clip {
+    /// The origin.
     pub origin: Point,
+    /// The normal.
     pub normal: Point,
+    /// The remove.
     pub remove: bool,
     /// For a bounded half-space, the outline of its bound (the half-space is the prism over it, along
     /// `normal`); `None` for a plane that is not bounded.
@@ -66,11 +93,17 @@ impl Prism {
 /// One product as imported: what it is, what it is given, and its solids and meshes.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Imported {
+    /// The id.
     pub id: u32,
+    /// The class.
     pub class: String,
+    /// The name.
     pub name: String,
+    /// The global id.
     pub global_id: String,
+    /// The storey.
     pub storey: Option<String>,
+    /// The colour.
     pub colour: Option<[f32; 3]>,
     /// The property sets, as `(set.property, value)` text.
     pub properties: Vec<(String, String)>,
@@ -100,6 +133,7 @@ pub use crate::body::Face;
 /// What the import read, and what it did not.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Products {
+    /// The imported.
     pub imported: Vec<Imported>,
     /// What was left out, by class (or item type) and the reason.
     pub left_out: BTreeMap<(String, String), u32>,
@@ -115,6 +149,8 @@ pub struct Products {
 /// The bodies of one product, in model units in the root frame.
 #[derive(Default)]
 struct Bodies {
+    /// The product's openings, each as the box it takes out, or the reason it cannot be.
+    openings: Vec<Result<Cut, String>>,
     prisms: Vec<Prism>,
     faces: Vec<Face>,
     /// What was not read, as (class or item type, reason).
@@ -128,10 +164,10 @@ struct Bodies {
 /// When the file declares no length unit, so its size cannot be known.
 pub fn products(file: &File) -> Result<Products, String> {
     let metres = length_unit_metres(file).ok_or("the file declares no length unit")?;
-    let to_mm = metres * 1000.0;
     let lookup = Lookup::new(file);
     let names: BTreeMap<u32, String> = storeys(file).into_iter().map(|s| (s.id, s.name)).collect();
     let storey_of = storey_of_products(file);
+    let voids = openings_of(file);
     let colours = colours_of(file);
     let props = properties_of(file);
     let mut out = Products::default();
@@ -153,7 +189,8 @@ pub fn products(file: &File) -> Result<Products, String> {
                 continue;
             }
         };
-        let bodies = bodies(&lookup, entity, &frame);
+        let opening_ids = voids.get(&entity.id).cloned().unwrap_or_default();
+        let bodies = bodies(&lookup, entity, &frame, &opening_ids, &mut out);
         // A product with any part unread is left out whole: a wall drawn with a third of its body would
         // come in the wrong size without a word about it.
         if let Some((kind, reason)) = bodies.unread.first() {
@@ -187,10 +224,17 @@ pub fn products(file: &File) -> Result<Products, String> {
             faces: bodies.faces,
             origin: frame.origin,
             x_axis: frame.x,
-            opening: opening_of(entity, to_mm),
+            opening: opening_of(entity, metres * 1000.0),
         };
         found.push((item, frame.origin));
     }
+    settle(found, &mut out, metres);
+    Ok(out)
+}
+
+/// Moves the products near the origin when the file is far off, and turns them into millimetres.
+fn settle(found: Vec<(Imported, Point)>, out: &mut Products, metres: f64) {
+    let to_mm = metres * 1000.0;
     let origins: Vec<Point> = found.iter().map(|(_, origin)| *origin).collect();
     let shift = place::shift_for(&origins, place::FAR_METRES / metres);
     for (mut item, _) in found {
@@ -212,17 +256,125 @@ pub fn products(file: &File) -> Result<Products, String> {
         out.imported.push(item);
     }
     out.shift_mm = shift.map(|s| s.map(|c| c * to_mm));
-    Ok(out)
 }
 
 /// Every representation item of a product in model units in the root frame. What is not read is
 /// recorded in `bodies.unread`, which leaves the whole product out.
-fn bodies(lookup: &Lookup, entity: &Entity, frame: &Frame) -> Bodies {
-    let mut bodies = Bodies::default();
+fn bodies(
+    lookup: &Lookup,
+    entity: &Entity,
+    frame: &Frame,
+    opening_ids: &[u32],
+    out: &mut Products,
+) -> Bodies {
+    let mut bodies = Bodies {
+        openings: opening_ids
+            .iter()
+            .map(|id| cut_of_opening(lookup, *id))
+            .collect(),
+        ..Bodies::default()
+    };
     for (kind, read) in body::items_of(lookup, entity) {
         add_item(kind, read, frame, &mut bodies);
     }
+    // Openings are cut from solids only: a product drawn as faces comes in with its openings shut.
+    if !opening_ids.is_empty() && !bodies.faces.is_empty() {
+        *out.simplified
+            .entry((entity.kind.clone(), CAME_WITHOUT_OPENINGS.to_owned()))
+            .or_insert(0) += 1;
+    }
     bodies
+}
+
+/// The note on a product that came in without its openings cut.
+const CAME_WITHOUT_OPENINGS: &str = "came in without its openings";
+
+/// Each product's openings, from the relations that void it.
+fn openings_of(file: &File) -> BTreeMap<u32, Vec<u32>> {
+    let mut out: BTreeMap<u32, Vec<u32>> = BTreeMap::new();
+    for rel in file
+        .entities
+        .iter()
+        .filter(|e| e.kind == "IFCRELVOIDSELEMENT")
+    {
+        if let (Some(Value::Ref(host)), Some(Value::Ref(opening))) =
+            (rel.args.get(4), rel.args.get(5))
+        {
+            out.entry(*host).or_default().push(*opening);
+        }
+    }
+    out
+}
+
+/// The box an opening takes out of its host: an extrusion of a rectangle, straight along its own z.
+/// Anything else is named as the reason it cannot be cut.
+fn cut_of_opening(lookup: &Lookup, opening: u32) -> Result<Cut, String> {
+    let entity = lookup.get(opening)?;
+    let placed = match entity.args.get(5) {
+        Some(Value::Ref(p)) => placement(lookup, *p, 0)?,
+        _ => return Err("an opening has no placement".to_owned()),
+    };
+    let mut items = body::items_of(lookup, entity);
+    if items.len() != 1 {
+        return Err("an opening without exactly one body is not cut yet".to_owned());
+    }
+    let Item::Extrusion {
+        position,
+        direction,
+        depth,
+        profile: Profile::Polygon { outline, holes, .. },
+    } = items.remove(0).1?
+    else {
+        return Err("an opening that is not a polygon extrusion is not cut yet".to_owned());
+    };
+    if !holes.is_empty() || outline.len() != 4 || direction != [0.0, 0.0, 1.0] {
+        return Err(
+            "an opening that is not a rectangle straight along its own z is not cut yet".to_owned(),
+        );
+    }
+    let (mut lo, mut hi) = ([f64::INFINITY; 2], [f64::NEG_INFINITY; 2]);
+    for p in &outline {
+        for i in 0..2 {
+            lo[i] = lo[i].min(p[i]);
+            hi[i] = hi[i].max(p[i]);
+        }
+    }
+    if outline
+        .iter()
+        .any(|p| (0..2).any(|i| p[i] != lo[i] && p[i] != hi[i]))
+    {
+        return Err("an opening that is not a rectangle is not cut yet".to_owned());
+    }
+    let frame = position.within(&placed);
+    // The box runs along the cross of its x and y axes: start it at the end that makes that the
+    // extrusion's way.
+    let start_z = if dot(cross(frame.x, frame.y), frame.z) >= 0.0 {
+        0.0
+    } else {
+        depth
+    };
+    Ok(Cut {
+        corner: frame.apply([lo[0], lo[1], start_z]),
+        x: frame.x,
+        y: frame.y,
+        size: [hi[0] - lo[0], hi[1] - lo[1], depth],
+    })
+}
+
+/// Gives a solid the cuts of its product's openings, all or none: a solid whose openings cannot all be
+/// cut comes in without them, and is named as such.
+fn apply_cuts(prism: &mut Prism, openings: &[Result<Cut, String>]) {
+    if openings.is_empty() {
+        return;
+    }
+    if openings.iter().all(Result::is_ok) {
+        prism.cuts = openings.iter().flatten().cloned().collect();
+    } else {
+        prism.simplified = Some(match prism.simplified.take() {
+            Some(note) => format!("{note}; {CAME_WITHOUT_OPENINGS}"),
+            None => CAME_WITHOUT_OPENINGS.to_owned(),
+        });
+    }
 }
 
 /// One item read into `bodies`, placed by `frame` (its frame in the root). A mapped item's items go in
@@ -235,7 +387,10 @@ fn add_item(kind: String, read: Result<Item, String>, frame: &Frame, bodies: &mu
             depth,
             profile,
         }) => match prism_of(&position.within(frame), direction, depth, &profile) {
-            Ok(prism) => bodies.prisms.push(prism),
+            Ok(mut prism) => {
+                apply_cuts(&mut prism, &bodies.openings);
+                bodies.prisms.push(prism);
+            }
             Err(reason) => bodies.unread.push((kind, reason)),
         },
         Ok(Item::Faces { faces }) => {
@@ -257,7 +412,10 @@ fn add_item(kind: String, read: Result<Item, String>, frame: &Frame, bodies: &mu
         }) => {
             // The clip goes on the one extrusion it cuts. A clip on a chain of clips adds to the chain;
             // anything else is named, not guessed at.
-            let mut inner = Bodies::default();
+            let mut inner = Bodies {
+                openings: bodies.openings.clone(),
+                ..Bodies::default()
+            };
             add_item(kind.clone(), Ok(*operand), frame, &mut inner);
             bodies.unread.append(&mut inner.unread);
             if inner.faces.is_empty() && inner.prisms.len() == 1 {

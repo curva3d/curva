@@ -30,7 +30,13 @@ pub(crate) struct WallPlan {
 
 /// The wall a prism is, when it is one: a rectangle, extruded straight up (or down), with nothing cut.
 pub(crate) fn wall_of(prism: &Prism) -> Option<WallPlan> {
-    if !prism.holes.is_empty() || !prism.clips.is_empty() || prism.depth <= 0.0 {
+    // A wall with openings cut into it stays a solid: its openings are the kernel's cuts, and a door in
+    // one is drawn in the hole, not cut again.
+    if !prism.holes.is_empty()
+        || !prism.clips.is_empty()
+        || !prism.cuts.is_empty()
+        || prism.depth <= 0.0
+    {
         return None;
     }
     let Outline::Polygon(c) = &prism.outer else {
@@ -247,6 +253,7 @@ mod tests {
             direction,
             depth: 3000.0,
             simplified: None,
+            cuts: Vec::new(),
             clips: Vec::new(),
         }
     }

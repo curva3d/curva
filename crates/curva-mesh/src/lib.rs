@@ -129,6 +129,7 @@ pub use subd_pipe_curve::pipe_corners;
 pub use to_nurbs::ToNurbsError;
 pub use to_subd::ToSubdOptions;
 pub use triangulate::Triangles;
+pub use triangulate::polygon_triangles;
 
 #[cfg(test)]
 mod tests {
