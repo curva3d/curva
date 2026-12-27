@@ -250,6 +250,8 @@ struct Curva {
     startup: Startup,
     /// The panels' focus, sliding and dragging.
     frames: Frames,
+    /// The undo steps of drags on numbers in the panels: one drag is one step.
+    drags: curva_document::DragSteps,
     /// The Settings panel's tab and the questions it is asking.
     settings_ui: SettingsUi,
     /// The top bar's chosen command tab and specialization.
@@ -333,6 +335,7 @@ impl Curva {
                 ..Startup::default()
             },
             frames: Frames::default(),
+            drags: Default::default(),
             settings_ui: SettingsUi::default(),
             bar: TopBar::default(),
             command_bar,
@@ -535,6 +538,8 @@ impl Curva {
     }
 
     fn frame_ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
+        let (down, escape) = ui.input(|i| (i.pointer.any_down(), i.key_pressed(egui::Key::Escape)));
+        self.drags.observe(&mut self.doc, down, escape);
         self.take_ui_harnesses(ui);
         self.apply_theme(ui.ctx());
         self.serve_file_dialogs(frame);
