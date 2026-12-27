@@ -95,25 +95,30 @@ impl Curva {
             self.add_level();
         }
         if let Some(change) = change {
-            self.undoable(|doc| {
-                match change {
-                    Change::Current(id) => {
-                        doc.set_current_level(id);
-                    }
-                    Change::Rename(id, name) => {
-                        doc.rename_level(id, &name);
-                    }
-                    Change::Height(id, height) => {
-                        doc.set_level_elevation(id, height);
-                    }
-                    Change::Delete(id) => {
-                        doc.remove_level(id);
-                    }
-                }
-                // Walls move and stretch with their levels.
-                doc.refresh_history();
-            });
+            self.change_level(change);
         }
+    }
+
+    /// Makes one change of the panel, as one undo step.
+    fn change_level(&mut self, change: Change) {
+        self.undoable(|doc| {
+            match change {
+                Change::Current(id) => {
+                    doc.set_current_level(id);
+                }
+                Change::Rename(id, name) => {
+                    doc.rename_level(id, &name);
+                }
+                Change::Height(id, height) => {
+                    doc.set_level_elevation(id, height);
+                }
+                Change::Delete(id) => {
+                    doc.remove_level(id);
+                }
+            }
+            // Walls move and stretch with their levels.
+            doc.refresh_history();
+        });
     }
 
     /// Adds the ground floor, or a level a storey above the highest.
