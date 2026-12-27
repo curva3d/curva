@@ -400,7 +400,7 @@ fn a_door_copied_alone_stays_in_the_same_wall() {
 }
 
 #[test]
-fn a_mirrored_wall_and_its_door_keep_the_door_in_its_wall_at_the_same_distance() {
+fn a_mirrored_wall_and_its_door_keep_the_door_in_its_wall_at_the_far_distance() {
     use curva_kernel::Similarity;
     let (mut doc, wall, door) = wall_with_door();
     let distance = doc.opo_object(door).unwrap().host.unwrap().distance;
@@ -413,15 +413,54 @@ fn a_mirrored_wall_and_its_door_keep_the_door_in_its_wall_at_the_same_distance()
         host.wall, new_wall,
         "the mirrored door is in the mirrored wall"
     );
+    // The wall's path is reversed, so the door's distance is counted from its new first point, the
+    // far end of the old wall. Its hinge goes to the other end, and its swing side stays put.
     assert!(
-        (host.distance - distance).abs() < 1e-6,
-        "the door keeps its distance along the wall: {} against {distance}",
-        host.distance
+        (host.distance - (5000.0 - distance)).abs() < 1e-6,
+        "the door's distance is counted from the wall's far end: {} against {}",
+        host.distance,
+        5000.0 - distance
+    );
+    assert!(
+        host.hinge_flipped,
+        "the hinge goes to the other end, as in the mirror image"
+    );
+    assert!(
+        !host.swing_flipped,
+        "the door still swings to the same side"
     );
     let at = door_at(&doc, new_door);
     assert!(
         (at[0] - 3000.0).abs() < 1e-3 && at[1].abs() < 1e-3,
         "the mirrored door sits where it was reflected: {at:?}"
+    );
+}
+
+#[test]
+fn a_mirrored_wall_keeps_its_build_up_on_the_same_side() {
+    use curva_kernel::Similarity;
+    // A wall from (0,0) to (5000,0) built on its left, +y. Its mirror across x = 2500 maps its
+    // points to (5000,0) then (0,0); the path is reversed back, so it runs (0,0) to (5000,0) and
+    // its left is still +y. Only the path is checked: the stand-in builder draws no build-up.
+    let mut doc = with_types(None);
+    let wall =
+        doc.add_opo(OpoObject::new(WALL).with_input(PATH, vec![[0.0; 3], [5000.0, 0.0, 0.0]]));
+    doc.refresh_history();
+    let across = Similarity::mirror([2500.0, 0.0, 0.0], [1.0, 0.0, 0.0]);
+    let copy = doc.copy_transformed(&[wall], &across)[0];
+    let path = doc
+        .opo_object(copy)
+        .unwrap()
+        .inputs
+        .get(PATH)
+        .unwrap()
+        .clone();
+    assert_eq!(path, vec![[0.0, 0.0, 0.0], [5000.0, 0.0, 0.0]]);
+    // The left of a path is z × its direction: (-dy, dx), so +y for a path running along +x.
+    let left_y = path[1][0] - path[0][0];
+    assert!(
+        left_y > 0.0,
+        "the mirrored path's left is +y, where the build-up lies: {left_y}"
     );
 }
 
