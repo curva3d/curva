@@ -424,6 +424,12 @@ impl Camera {
         self.distance = (self.distance * factor).clamp(0.01, 1e8);
     }
 
+    /// Zoom 1:1: one model unit is one screen point, in a view `height` points high. The distance
+    /// follows the lens, as the view's scale does.
+    pub fn one_to_one(&mut self, height: f64) {
+        self.distance = (height * self.focal() / 2.0).clamp(0.01, 1e8);
+    }
+
     /// Moves closer (factor below 1) or further away, keeping `about` where it is on screen, as
     /// Ctrl + right-drag does in Rhino.
     pub fn zoom_about(&mut self, factor: f64, about: Point) {

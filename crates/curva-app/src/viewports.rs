@@ -51,6 +51,8 @@ pub(crate) struct Pane {
     /// How the grid is drawn: its colours for the display mode, and its spacing for the unit.
     pub(crate) grid_look: curva_viewport::GridLook,
     pub(crate) gestures: LeftGestures,
+    /// The size in points it was last drawn at, which Zoom 1:1 works from.
+    pub(crate) size: [f64; 2],
     /// The saved view it shows, whose name becomes its title.
     pub(crate) named: Option<String>,
     /// How it draws surfaces and solids: by their edges, filled in and lit, or see-through.
@@ -125,6 +127,7 @@ impl Pane {
             grid_origin: [0.0; 3],
             grid_look: look,
             gestures: LeftGestures::default(),
+            size: [1.0, 1.0],
             named: None,
             style: None,
             // As in Rhino, the perspective view starts shaded and the flat views in wireframe.
@@ -261,6 +264,10 @@ impl Curva {
                 let low = std::array::from_fn(|axis| a[axis].min(b[axis]));
                 let high = std::array::from_fn(|axis| a[axis].max(b[axis]));
                 self.panes[self.active].camera.frame(low, high);
+            }
+            ViewRequest::ZoomOneToOne => {
+                let pane = &mut self.panes[self.active];
+                pane.camera.one_to_one(pane.size[1]);
             }
             ViewRequest::ZoomTarget(at) => {
                 // The picked point becomes the centre, and the view zooms in on it, so the
@@ -537,6 +544,8 @@ impl Curva {
                 self.frame_pane(pane, low, high);
                 self.panes[pane].settled = self.panes[pane].camera;
             }
+            // The size the pane was last drawn at, which Zoom 1:1 needs.
+            self.panes[pane].size = pane_size(rect);
             let response = ui.allocate_rect(rect, egui::Sense::click_and_drag());
             if self.inside_detail().is_some() && self.shows_sheet(pane) {
                 // Around a detail being worked in, only moving the sheet and leaving the detail.
