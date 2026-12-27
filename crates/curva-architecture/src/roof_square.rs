@@ -223,6 +223,39 @@ pub fn resized(cut: &[Point], width: f64, length_along: f64) -> Option<Vec<Point
     )
 }
 
+/// The square with one side pulled to a new length, its opposite side staying where it is. `side` is the
+/// edge from corner `side` to the next (0 to 3); the pulled side moves along the axis across it, so the
+/// square's length on that axis becomes `to`. `None` for a side that is not a square's, or a length not
+/// above zero. The lengths are in the points' own unit.
+#[must_use]
+pub fn pulled(cut: &[Point], side: usize, to: f64) -> Option<Vec<Point>> {
+    if cut.len() != 4 || side > 3 || to <= 0.0 {
+        return None;
+    }
+    let mid = |a: usize, b: usize| {
+        let (p, q) = (cut[a], cut[b]);
+        [
+            (p[0] + q[0]) / 2.0,
+            (p[1] + q[1]) / 2.0,
+            (p[2] + q[2]) / 2.0,
+        ]
+    };
+    let (pulled_a, pulled_b) = (side, (side + 1) % 4);
+    let (opposite_a, opposite_b) = ((side + 2) % 4, (side + 3) % 4);
+    let pulled_mid = mid(pulled_a, pulled_b);
+    let opposite_mid = mid(opposite_a, opposite_b);
+    let across = sub(pulled_mid, opposite_mid);
+    let now = length(across);
+    if now < 1e-9 {
+        return None;
+    }
+    let step = scale(across, (to - now) / now);
+    let mut out = cut.to_vec();
+    out[pulled_a] = [0, 1, 2].map(|k| cut[pulled_a][k] + step[k]);
+    out[pulled_b] = [0, 1, 2].map(|k| cut[pulled_b][k] + step[k]);
+    Some(out)
+}
+
 fn length(a: Point) -> f64 {
     dot(a, a).sqrt()
 }
@@ -578,5 +611,43 @@ mod tests {
                 && (before[2] - after[2]).abs() < 1e-6
         );
         assert!(coplanar(&resized_cut, 1.0));
+    }
+
+    /// Pulling one side of a 1000 mm square on a 30 degree roof to 1500 mm makes it 1500 by 1000 on the
+    /// same face, with the side opposite it where it was: its two corners on that side keep their places.
+    #[test]
+    fn a_pulled_side_grows_the_square_and_the_opposite_side_stays() {
+        let bodies = shed();
+        let cut = square_on_slope(&bodies);
+        let pulled_cut = pulled(&cut, 1, 1500.0).expect("a side pulled");
+        let (width, length) = sides(&pulled_cut).expect("four corners");
+        assert!((width - 1500.0).abs() < 1e-6, "pulled width {width}");
+        assert!((length - 1000.0).abs() < 1e-6, "length kept {length}");
+        for k in [0, 3] {
+            for axis in 0..3 {
+                assert!(
+                    (pulled_cut[k][axis] - cut[k][axis]).abs() < 1e-9,
+                    "corner {k} kept"
+                );
+            }
+        }
+    }
+
+    /// The same pull in a metre model, with the typed length in metres: 1.0 m pulled to 1.5 m.
+    #[test]
+    fn a_pulled_side_in_a_metre_model_takes_its_length_in_metres() {
+        let outline = vec![
+            [0.0, 0.0, 0.0],
+            [8.0, 0.0, 0.0],
+            [8.0, 6.0, 0.0],
+            [0.0, 6.0, 0.0],
+        ];
+        let bodies = roofs::solids(&outline, &[], &roofs::values("shed", 30.0), 1000.0)
+            .expect("a shed roof builds");
+        let cut = square_at(&bodies, [4.0, 3.0], 1.0);
+        let pulled_cut = pulled(&cut, 1, 1.5).expect("a side pulled");
+        let (width, length) = sides(&pulled_cut).expect("four corners");
+        assert!((width - 1.5).abs() < 1e-6, "pulled width {width}");
+        assert!((length - 1.0).abs() < 1e-6, "length kept {length}");
     }
 }
