@@ -530,6 +530,13 @@ impl Curva {
         let focused = ctx.memory(|memory| memory.focused());
         let another = ctx.text_edit_focused() && focused != self.command_field;
         self.naming_layer = command_line::dialog_has_keys(ctx, self.command_field) || another;
+        // Digits typed while a window or wall grip is held are the grip's: the command line lets go.
+        if self.frames.grip_held() {
+            if let Some(field) = self.command_field {
+                ctx.memory_mut(|memory| memory.surrender_focus(field));
+            }
+            return;
+        }
         if let Some(field) = self.command_field
             && !self.naming_layer
             && focused != Some(field)

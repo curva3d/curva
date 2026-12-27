@@ -44,6 +44,23 @@ pub(crate) struct Frames {
     laid_out_in: Option<egui::Rect>,
 }
 
+impl Frames {
+    /// Whether a window or wall grip is being dragged: the digits typed then are its own.
+    pub(crate) fn grip_held(&self) -> bool {
+        self.sill_drag.is_some() || self.arrow_drag.is_some() || self.height_drag.is_some()
+    }
+}
+
+#[cfg(test)]
+mod grip_held_tests {
+    use super::Frames;
+
+    #[test]
+    fn no_grip_is_held_when_nothing_is_dragged() {
+        assert!(!Frames::default().grip_held());
+    }
+}
+
 /// What happened to a panel this frame.
 pub(crate) enum PanelEvent {
     Nothing,
