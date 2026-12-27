@@ -189,6 +189,49 @@ pub const ROOM_FIELDS: [Field; 5] = [
 
 pub const ROOM_DEFAULT: &str = "number,name,level,area,height";
 
+/// The columns a roof schedule can show: its number, name and level, its type, its slope in
+/// degrees, its plan area and its sloped area in square metres. A roof has no thickness yet, so it
+/// has no volume column.
+pub const ROOF_FIELDS: [Field; 7] = [
+    Field {
+        key: "number",
+        title: "Number",
+        align: TextAlign::Left,
+    },
+    Field {
+        key: "name",
+        title: "Name",
+        align: TextAlign::Left,
+    },
+    Field {
+        key: "level",
+        title: "Level",
+        align: TextAlign::Left,
+    },
+    Field {
+        key: "form",
+        title: "Type",
+        align: TextAlign::Left,
+    },
+    Field {
+        key: "slope",
+        title: "Slope [°]",
+        align: TextAlign::Right,
+    },
+    Field {
+        key: "plan_area",
+        title: "Plan area [m²]",
+        align: TextAlign::Right,
+    },
+    Field {
+        key: "sloped_area",
+        title: "Sloped area [m²]",
+        align: TextAlign::Right,
+    },
+];
+
+pub const ROOF_DEFAULT: &str = "number,name,level,form,slope,plan_area,sloped_area";
+
 /// The columns a schedule of this name can show; none for a name that is not a schedule.
 #[must_use]
 pub fn fields_of(schedule: &str) -> &'static [Field] {
@@ -197,6 +240,7 @@ pub fn fields_of(schedule: &str) -> &'static [Field] {
         "walls" => &WALL_FIELDS,
         "slabs" => &SLAB_FIELDS,
         "rooms" => &ROOM_FIELDS,
+        "roofs" => &ROOF_FIELDS,
         _ => &[],
     }
 }
@@ -208,6 +252,7 @@ pub fn default_fields(schedule: &str) -> &'static str {
         "walls" => WALL_DEFAULT,
         "slabs" => SLAB_DEFAULT,
         "rooms" => ROOM_DEFAULT,
+        "roofs" => ROOF_DEFAULT,
         _ => OPENING_DEFAULT,
     }
 }

@@ -72,6 +72,7 @@ fn kind_label(schedule: &str) -> &'static str {
         "windows" => "Window",
         "walls" => "Wall",
         "rooms" => "Room",
+        "roofs" => "Roof",
         _ => "Slab",
     }
 }
@@ -133,6 +134,30 @@ fn common_cell(object: &crate::Object, kind: &str, level: &str, key: &str) -> Op
         "level" => Some(level.to_owned()),
         "count" => Some("1".to_owned()),
         _ => None,
+    }
+}
+
+/// One cell of a roof's row: its type, slope and areas. The sloped area is the plan area over the
+/// cosine of the slope, which is exact when every slope has the same angle, as a roof's do.
+fn roof_cell(opo: &OpoObject, per_unit: f64, key: &str) -> String {
+    let plan = opo
+        .inputs
+        .get(BOUNDARY)
+        .map(|outline| area_m2(outline, per_unit));
+    let slope = opo.values.get("slope").and_then(Value::as_f64);
+    match key {
+        "form" => opo
+            .values
+            .get("form")
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_owned(),
+        "slope" => slope.map_or_else(String::new, |degrees| format!("{degrees:.1}")),
+        "plan_area" => plan.map_or_else(String::new, |m2| format!("{m2:.2}")),
+        "sloped_area" => plan.zip(slope).map_or_else(String::new, |(m2, degrees)| {
+            format!("{:.2}", m2 / degrees.to_radians().cos())
+        }),
+        _ => String::new(),
     }
 }
 
@@ -199,6 +224,7 @@ fn object_cells(
             common_cell(object, kind, &level, field.key).unwrap_or_else(|| match schedule {
                 "walls" => wall_cell(doc, object.id, opo, per_unit, field.key),
                 "slabs" => slab_cell(opo, per_unit, field.key),
+                "roofs" => roof_cell(opo, per_unit, field.key),
                 _ => opening_cell(opo, field.key),
             })
         })
@@ -870,3 +896,25 @@ impl Document {
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod roof_row_tests {
+    use super::roof_cell;
+    use crate::opo::{BOUNDARY, OpoObject};
+    use serde_json::json;
+
+    #[test]
+    fn a_roof_row_gives_its_plan_and_sloped_area_from_its_outline_and_slope() {
+        let outline = vec![
+            [0.0, 0.0, 0.0],
+            [4000.0, 0.0, 0.0],
+            [4000.0, 3000.0, 0.0],
+            [0.0, 3000.0, 0.0],
+        ];
+        let mut roof = OpoObject::new("IfcRoof").with_input(BOUNDARY, outline);
+        roof.values.insert("slope".to_owned(), json!(30.0));
+        assert_eq!(roof_cell(&roof, 1.0, "plan_area"), "12.00");
+        assert_eq!(roof_cell(&roof, 1.0, "sloped_area"), "13.86");
+        assert_eq!(roof_cell(&roof, 1.0, "slope"), "30.0");
+    }
+}

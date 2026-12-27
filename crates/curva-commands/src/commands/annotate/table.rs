@@ -36,12 +36,15 @@ const NUMBER: &str = "Number";
 /// changed afterwards.
 const KIND: &str = "Kind";
 /// The kinds a table can be, as the choice offers them.
-const KIND_WORDS: [&str; 5] = [DOORS, WINDOWS, WALLS, SLABS, ROOMS];
+const KIND_WORDS: [&str; 6] = [DOORS, WINDOWS, WALLS, SLABS, ROOMS, ROOFS];
 const DOORS: &str = "Doors";
 const WINDOWS: &str = "Windows";
 const WALLS: &str = "Walls";
 const SLABS: &str = "Slabs";
 const ROOMS: &str = "Rooms";
+const ROOFS: &str = "Roofs";
+/// The OPO type a roof is kept as, as the roof command makes it.
+const ROOF_TYPE_KEY: &str = "IfcRoof";
 /// What the Number option gives: nothing, the blank numbers only, or every number afresh.
 const NUMBER_WORDS: [&str; 3] = ["Off", "Blank", "All"];
 
@@ -55,6 +58,11 @@ struct Kind {
 /// The kind a choice names. Doors are the first, so an unknown name is taken as doors.
 fn kind_of(name: &str) -> Kind {
     match name {
+        ROOFS => Kind {
+            schedule: "roofs",
+            label: "Roof",
+            type_key: ROOF_TYPE_KEY,
+        },
         ROOMS => Kind {
             schedule: "rooms",
             label: "Room",
