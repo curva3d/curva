@@ -127,6 +127,8 @@ pub(crate) struct Aiming<'a> {
     pub(crate) square: bool,
     /// Alt held: no object snaps for the moment.
     pub(crate) snaps_off: bool,
+    /// The objects the pane hides by its own layers, sorted; the snap skips them.
+    pub(crate) hidden: &'a [u64],
     pub(crate) screen: [f64; 2],
     pub(crate) size: [f64; 2],
 }
@@ -142,6 +144,7 @@ pub(crate) fn aim_at(aiming: &Aiming<'_>) -> Option<(Point, Option<SnapHit>)> {
         plane,
         screen,
         size,
+        hidden,
         ..
     } = *aiming;
     if request.kind == Kind::PickPart {
@@ -161,7 +164,7 @@ pub(crate) fn aim_at(aiming: &Aiming<'_>) -> Option<(Point, Option<SnapHit>)> {
             ..set
         };
         let hit = outlines
-            .snap_while_drawing(camera, screen, size, &set, base, drawing)
+            .snap_hiding(camera, screen, size, &set, base, drawing, hidden)
             .or_else(|| {
                 guides
                     .then(|| outlines.guide_snap(camera, screen, size, &aiming.guides))
@@ -377,6 +380,7 @@ impl Curva {
             square: shift && request.corner,
             grid_snap: self.grid_snap,
             snaps_off: alt,
+            hidden: view.hidden.as_slice(),
             screen,
             size,
         })
@@ -1012,6 +1016,7 @@ mod tests {
                     grid_snap: false,
                     square: false,
                     snaps_off: false,
+                    hidden: &[],
                     screen: [screen[0] + 3.0, screen[1] - 2.0],
                     size,
                 });
@@ -1037,6 +1042,7 @@ mod tests {
                 grid_snap: false,
                 square: false,
                 snaps_off: false,
+                hidden: &[],
                 screen: end,
                 size,
             })
