@@ -51,7 +51,7 @@ impl Recipe for QuadRemesh {
     const OPTIONS: &'static [OptionDef] = &[
         OptionDef::whole(TARGET, 2000, 1, 1_000_000),
         // 0, as in Rhino, aims at the quad count instead.
-        OptionDef::size(EDGE_LENGTH, 0.0, true),
+        OptionDef::distance(EDGE_LENGTH, 0.0, true),
         OptionDef::toggle(HARD_EDGES, true),
         OptionDef::toggle(SUBD, false),
         OptionDef::name(SYMMETRY, "None"),

@@ -373,13 +373,8 @@ impl Context<'_> {
                 .find(|(value, _)| value.eq_ignore_ascii_case(&by))
                 .map_or(default, |(_, start)| *start)
         });
-        let in_mm = matches!(
-            option.kind,
-            OptionKind::Distance {
-                millimetres: true,
-                ..
-            }
-        );
+        // A remembered length is kept in millimetres whatever its default (see `set_option`).
+        let in_mm = matches!(option.kind, OptionKind::Distance { .. });
         let unit = self.doc.state().unit.millimetres();
         self.doc
             .remembered(&self.memory_key(option))

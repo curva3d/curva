@@ -17,7 +17,7 @@ impl Recipe for MeshCommand {
     const NAME: &'static str = "mesh";
     const OPTIONS: &'static [OptionDef] = &[
         OptionDef::number("MaxAngle", 0.0),
-        OptionDef::size("MaxDistance", 0.0, true),
+        OptionDef::distance("MaxDistance", 0.0, true),
         OptionDef::whole(
             "SubDLevel",
             DEFAULT_SUBD_LEVEL as u32,

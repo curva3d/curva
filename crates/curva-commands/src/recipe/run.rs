@@ -380,13 +380,9 @@ impl<R: Recipe> RecipeCommand<R> {
             return Step::Failed(message);
         }
         let memory = self.context(doc, &self.values).memory_key(option);
-        let kept = if matches!(
-            option.kind,
-            OptionKind::Distance {
-                millimetres: true,
-                ..
-            }
-        ) {
+        // A typed length is kept in millimetres whatever its default, so it reads back as the same
+        // size in another unit.
+        let kept = if matches!(option.kind, OptionKind::Distance { .. }) {
             value * doc.state().unit.millimetres()
         } else {
             value

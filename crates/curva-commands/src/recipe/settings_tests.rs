@@ -186,9 +186,32 @@ impl Recipe for SizeProbe {
     }
 }
 
+/// One point, with a plain length option: its default is one model unit, as Fillet's Radius is.
+#[derive(Default)]
+struct DistanceProbe;
+
+impl Recipe for DistanceProbe {
+    const NAME: &'static str = "settingsdistance";
+    const OPTIONS: &'static [OptionDef] = &[OptionDef::distance(RADIUS, 1.0, true)];
+
+    fn steps(&self, _cx: &Context<'_>) -> Vec<StepDef> {
+        vec![StepDef::point("prompt.sphere.centre").offering(&[RADIUS])]
+    }
+
+    fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
+        READ.with(|r| *r.borrow_mut() = cx.number(RADIUS));
+        Ok(Made::default())
+    }
+}
+
 /// Gives `answers` to a new run of the size probe and returns the radius its make read.
 fn radius_after(doc: &mut Document, answers: Vec<Answer>) -> f64 {
-    let mut command = RecipeCommand::<SizeProbe>::default();
+    radius_after_in::<SizeProbe>(doc, answers)
+}
+
+/// Gives `answers` to a new run of the probe `R` and returns the radius its make read.
+fn radius_after_in<R: Recipe + Default>(doc: &mut Document, answers: Vec<Answer>) -> f64 {
+    let mut command = RecipeCommand::<R>::default();
     command.step(doc, None);
     for answer in answers {
         command.step(doc, Some(answer));
@@ -223,4 +246,28 @@ fn a_length_option_keeps_its_real_size_when_the_unit_changes() {
         let read = radius_after(&mut doc, vec![Answer::Point([0.0; 3])]);
         assert!((read - real_mm).abs() < 1e-9, "{unit:?} read: {read}");
     }
+}
+
+/// A plain length's default is one model unit until a length is typed: in a metre model it is
+/// 1.0, not 1000. A length typed as 2 m is kept as 2000 mm, and reads back as 2000 mm in a
+/// millimetre model. Hand-worked: 1 model unit is 1 m, and 2 m is 2000 mm.
+#[test]
+fn a_plain_length_defaults_to_one_model_unit_and_is_kept_in_millimetres_once_typed() {
+    let mut doc = Document::default();
+    doc.set_unit(Unit::Metres, false);
+    let default = radius_after_in::<DistanceProbe>(&mut doc, vec![Answer::Point([0.0; 3])]);
+    assert!((default - 1.0).abs() < 1e-9, "default in metres: {default}");
+    let typed = radius_after_in::<DistanceProbe>(
+        &mut doc,
+        vec![
+            Answer::Option(RADIUS),
+            Answer::Number(2.0),
+            Answer::Point([0.0; 3]),
+        ],
+    );
+    assert!((typed - 2.0).abs() < 1e-9, "typed in metres: {typed}");
+    assert_eq!(doc.remembered("settingsdistance.radius"), Some(2000.0));
+    doc.set_unit(Unit::Millimetres, false);
+    let read = radius_after_in::<DistanceProbe>(&mut doc, vec![Answer::Point([0.0; 3])]);
+    assert!((read - 2000.0).abs() < 1e-9, "read in millimetres: {read}");
 }

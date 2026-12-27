@@ -64,7 +64,7 @@ pub struct Fillet;
 impl Recipe for Fillet {
     const NAME: &'static str = "fillet";
     const OPTIONS: &'static [OptionDef] = &[
-        OptionDef::size(RADIUS, 1.0, true),
+        OptionDef::distance(RADIUS, 1.0, true),
         OptionDef::toggle(JOIN, false),
         OptionDef::toggle(TRIM, true),
         EXTEND_ARCS,

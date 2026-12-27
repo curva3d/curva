@@ -38,7 +38,7 @@ pub struct Offset;
 impl Recipe for Offset {
     const NAME: &'static str = "offset";
     const OPTIONS: &'static [OptionDef] = &[
-        OptionDef::size(DISTANCE, 1.0, false),
+        OptionDef::distance(DISTANCE, 1.0, false),
         OptionDef::this_run(LOOSE, false),
         OptionDef::name(CORNER, "Sharp"),
         OptionDef::toggle(TRIM, true),
