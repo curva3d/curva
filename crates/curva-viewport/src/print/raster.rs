@@ -21,6 +21,7 @@ pub fn page_png(page: &Page, dpi: f64) -> Result<Vec<u8>, String> {
     let to_px = |p: [f64; 2]| [p[0] * fine, tall as f64 - p[1] * fine];
     for mark in &page.marks {
         match mark {
+            Mark::Text { .. } => {}
             Mark::Fill {
                 contours, colour, ..
             } => {
@@ -198,6 +199,7 @@ mod tests {
                 width: 0.1,
                 dashes: Vec::new(),
                 source: None,
+                arc: None,
             }],
         };
         let bytes = page_png(&page, 150.0).expect("encodes");
@@ -234,6 +236,7 @@ mod tests {
                     width: 0.5,
                     dashes: Vec::new(),
                     source: None,
+                    arc: None,
                 },
             ],
         };

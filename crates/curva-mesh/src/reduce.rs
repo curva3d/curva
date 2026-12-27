@@ -23,6 +23,23 @@ type Quadric = [f64; 10];
 /// How much more an open edge's plane counts than a face's, as Garland and Heckbert suggest.
 const BORDER_WEIGHT: f64 = 1000.0;
 
+/// A collapse is refused when it leaves a triangle with a corner sharper than this (cosine of 5°).
+const MIN_CORNER_COS: f64 = 0.996_194_698_091_745_5;
+
+/// The largest cosine of the corners of a triangle: the sharpest corner has the largest cosine.
+fn min_corner_cos(t: &[Point; 3]) -> f64 {
+    let mut worst = -1.0_f64;
+    for k in 0..3 {
+        let (a, b, c) = (t[k], t[(k + 1) % 3], t[(k + 2) % 3]);
+        let (u, w) = (sub(b, a), sub(c, a));
+        let (lu, lw) = (distance(u, [0.0; 3]), distance(w, [0.0; 3]));
+        if lu > 0.0 && lw > 0.0 {
+            worst = worst.max(dot(u, w) / (lu * lw));
+        }
+    }
+    worst
+}
+
 impl Mesh {
     /// The mesh with about `target` triangles, as Rhino's ReduceMesh, and how many faces went.
     /// A mesh with no more than `target` triangles comes back as triangles, unchanged in shape. It
@@ -249,6 +266,9 @@ impl Work {
     /// points opposite their shared edge (else two parts that only touch would join), and no
     /// triangle around them may fold over or vanish.
     fn can_collapse(&self, a: usize, b: usize, to: Point) -> bool {
+        if !self.keeps_triangles(a, b, to) {
+            return false;
+        }
         let shared: Vec<usize> = self.around[a]
             .iter()
             .copied()
@@ -262,12 +282,10 @@ impl Work {
             .flat_map(|&t| self.triangles[t])
             .filter(|&w| w != a && w != b)
             .collect();
+        // Both neighbour lists are sorted, so the common ones come from one walk through each.
         let na = self.neighbours(a);
-        let common = self
-            .neighbours(b)
-            .into_iter()
-            .filter(|w| *w != a && na.contains(w))
-            .count();
+        let nb = self.neighbours(b);
+        let common = sorted_common(&na, &nb, a, b);
         if common != opposite.len() {
             return false;
         }
@@ -275,6 +293,13 @@ impl Work {
         if shared.len() == 2 && self.on_border(a) && self.on_border(b) {
             return false;
         }
+        true
+    }
+
+    /// Whether some edge at `v` belongs to one triangle only. Counts the triangles at each other
+    /// corner in one pass, instead of scanning every triangle for every neighbour.
+    /// Whether no triangle around a or b folds over or vanishes when they merge at `to`.
+    fn keeps_triangles(&self, a: usize, b: usize, to: Point) -> bool {
         for (v, other) in [(a, b), (b, a)] {
             for &t in &self.around[v] {
                 let tri = self.triangles[t];
@@ -282,9 +307,18 @@ impl Work {
                     continue;
                 }
                 let before = newell_normal(&tri.map(|w| self.points[w]));
-                let after = newell_normal(&tri.map(|w| if w == v { to } else { self.points[w] }));
+                let moved = tri.map(|w| if w == v { to } else { self.points[w] });
+                let after = newell_normal(&moved);
                 let size = distance(before, [0.0; 3]);
                 if dot(before, after) <= 0.0 || distance(after, [0.0; 3]) < 1e-12 * size {
+                    return false;
+                }
+                // A collapse may not leave a sharper corner than it found, nor one under 5°.
+                let (sharper_now, sharper_before) = (
+                    min_corner_cos(&moved),
+                    min_corner_cos(&tri.map(|w| self.points[w])),
+                );
+                if sharper_now > MIN_CORNER_COS.max(sharper_before) {
                     return false;
                 }
             }
@@ -293,13 +327,24 @@ impl Work {
     }
 
     fn on_border(&self, v: usize) -> bool {
-        self.neighbours(v).into_iter().any(|w| {
-            self.around[v]
-                .iter()
-                .filter(|&&t| self.triangles[t].contains(&w))
-                .count()
-                == 1
-        })
+        let mut others: Vec<usize> = self.around[v]
+            .iter()
+            .flat_map(|&t| self.triangles[t])
+            .filter(|&w| w != v)
+            .collect();
+        others.sort_unstable();
+        // A triangle holds each of its corners once, so a corner's run is its triangle count.
+        let mut run = 0;
+        for (i, w) in others.iter().enumerate() {
+            run += 1;
+            if others.get(i + 1) != Some(w) {
+                if run == 1 {
+                    return true;
+                }
+                run = 0;
+            }
+        }
+        false
     }
 
     fn collapse(&mut self, a: usize, b: usize, to: Point) {
@@ -352,6 +397,25 @@ impl Work {
         // Every triangle has three different points, all finite.
         Mesh::new(points, &faces).unwrap_or_default()
     }
+}
+
+/// How many points two sorted lists share, not counting `a` and `b`.
+fn sorted_common(xs: &[usize], ys: &[usize], a: usize, b: usize) -> usize {
+    let (mut i, mut j, mut n) = (0, 0, 0);
+    while i < xs.len() && j < ys.len() {
+        match xs[i].cmp(&ys[j]) {
+            Ordering::Less => i += 1,
+            Ordering::Greater => j += 1,
+            Ordering::Equal => {
+                if xs[i] != a && xs[i] != b {
+                    n += 1;
+                }
+                i += 1;
+                j += 1;
+            }
+        }
+    }
+    n
 }
 
 /// The quadric of the plane through `at` facing the unit direction `n`, times `weight`.
@@ -521,5 +585,32 @@ mod tests {
             matches!(reduced.normals(), Attribute::PerVertex(n) if n.len() == reduced.vertex_count())
         );
         assert!(uv_sphere(16).reduced(60).0.normals().is_none());
+    }
+}
+
+#[cfg(test)]
+mod corner_tests {
+    use super::*;
+    use crate::{Frame, Mesh};
+
+    #[test]
+    fn a_reduced_box_keeps_its_corners_no_sharper_than_five_degrees() {
+        // Before the guard the reduced box had a corner of 0.02°. Now no triangle a collapse leaves
+        // has a corner under 5°, and the box still closes.
+        let box_mesh = Mesh::mesh_box(&Frame::world(), [10.0; 3], [20, 20, 20]);
+        let (reduced, _) = box_mesh.reduced(box_mesh.face_count() / 4);
+        assert!(reduced.is_closed());
+        let v = reduced.vertices();
+        for f in reduced.faces() {
+            for k in 0..f.len() {
+                let (a, b, c) = (
+                    v[f[k] as usize],
+                    v[f[(k + 1) % f.len()] as usize],
+                    v[f[(k + 2) % f.len()] as usize],
+                );
+                let cos = min_corner_cos(&[a, b, c]);
+                assert!(cos <= MIN_CORNER_COS + 1e-9, "a corner under 5°: cos {cos}");
+            }
+        }
     }
 }
