@@ -21,6 +21,7 @@ const FLIP: &str = "Flip";
 pub struct Dir {
     ids: Option<Vec<u64>>,
     flipped: usize,
+    unturned: usize,
 }
 
 fn plus(p: Point, direction: Point, amount: f64) -> Point {
@@ -114,20 +115,24 @@ fn normal_arrows(body: &Body) -> Vec<Curve> {
 }
 
 /// Reverses every chosen curve and turns every chosen surface over (a closed solid can't be);
-/// returns how many changed.
-fn flip_all(doc: &mut Document, ids: &[u64]) -> usize {
+/// returns how many changed, and how many could not be turned over and were left unchanged.
+fn flip_all(doc: &mut Document, ids: &[u64]) -> (usize, usize) {
     let mut flipped = 0;
+    let mut unturned = 0;
     for (id, curve) in curves_of(doc, ids) {
         doc.replace(id, curve.reversed());
         flipped += 1;
     }
     for (id, body) in bodies_of(doc, ids) {
-        if let Ok(turned) = body.turned_over() {
-            doc.replace_shape(id, Shape::Body(turned));
-            flipped += 1;
+        match body.turned_over() {
+            Ok(turned) => {
+                doc.replace_shape(id, Shape::Body(turned));
+                flipped += 1;
+            }
+            Err(_) => unturned += 1,
         }
     }
-    flipped
+    (flipped, unturned)
 }
 
 fn ask_click(flipped: bool) -> Step {
@@ -153,12 +158,18 @@ impl Command for Dir {
             return ask_click(false);
         };
         match answer {
+            Some(Answer::Empty) if self.unturned > 0 => Step::Done(Some(Message::with(
+                "done.dir_unturned",
+                vec![self.flipped.to_string(), self.unturned.to_string()],
+            ))),
             Some(Answer::Empty) => Step::Done(Some(Message::with(
                 "done.dir",
                 vec![self.flipped.to_string()],
             ))),
             Some(Answer::Option(_)) => {
-                self.flipped += flip_all(doc, &ids);
+                let (flipped, unturned) = flip_all(doc, &ids);
+                self.flipped += flipped;
+                self.unturned += unturned;
                 ask_click(true)
             }
             Some(Answer::Number(_)) => ask_click(false),
