@@ -160,6 +160,7 @@ fn host(cx: &Context<'_>, size: &DoorSize) -> Option<Host> {
     let margin = (half / unit).min(length / 2.0);
     Some(Host {
         hinge_flipped: cx.name(HINGE).eq_ignore_ascii_case("Right"),
+        insert: super::door::insert_side(cx.name(INSERT)),
         // Not flipped, a window faces the left of its wall's path.
         swing_flipped: (!pick.left) != cx.toggle(FLIP),
         ..Host::new(

@@ -16,7 +16,7 @@ use curva_architecture::doors::{DOOR_TYPE, DoorSize};
 use curva_architecture::library_inputs;
 use curva_architecture::library_versions;
 use curva_document::Shape;
-use curva_document::opo::{Host, OpoObject, PATH};
+use curva_document::opo::{Host, OpoObject, PATH, Side};
 use curva_kernel::Point;
 
 const WIDTH: &str = "Width";
@@ -153,6 +153,7 @@ fn host(cx: &Context<'_>, size: &DoorSize) -> Option<Host> {
     let margin = (half / unit).min(length / 2.0);
     Some(Host {
         hinge_flipped: cx.name(HINGE).eq_ignore_ascii_case("Right"),
+        insert: insert_side(cx.name(INSERT)),
         swing_flipped: swing_flipped(&pick, cx.name(OPENS).eq_ignore_ascii_case("In")),
         ..Host::new(
             pick.wall,
@@ -160,6 +161,17 @@ fn host(cx: &Context<'_>, size: &DoorSize) -> Option<Host> {
                 .clamp(margin, length - margin),
         )
     })
+}
+
+/// The end a door or window's click gave, when it is not the middle.
+pub(crate) fn insert_side(insert: &str) -> Option<Side> {
+    if insert.eq_ignore_ascii_case("Left") {
+        Some(Side::Left)
+    } else if insert.eq_ignore_ascii_case("Right") {
+        Some(Side::Right)
+    } else {
+        None
+    }
 }
 
 /// Where a click puts a door or window along its wall's path: `Centre`, the default, puts the

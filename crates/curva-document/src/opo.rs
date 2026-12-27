@@ -48,6 +48,10 @@ pub struct Host {
     /// from one whose wall moved, which goes with it. None until first put.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub at: Option<Point>,
+    /// The end a door or window was inserted at, when it was not its middle: the end that stays in
+    /// place when its width changes. None for the middle, as before.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub insert: Option<Side>,
 }
 
 impl Host {
@@ -60,7 +64,31 @@ impl Host {
             hinge_flipped: false,
             swing_flipped: false,
             at: None,
+            insert: None,
         }
+    }
+}
+
+/// The end of a door or window that its click gave, along its wall's path, when that is not the
+/// middle. The end stays where it is when the width changes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Side {
+    /// The left end, along the wall's path.
+    Left,
+    /// The right end, along the wall's path.
+    Right,
+}
+
+/// How far a door's or window's centre moves along its wall's path when its width changes, so the
+/// end it was inserted at stays where it is. Widths are in metres, as OPO keeps them; the result is
+/// in the document's units, which are `mm_per_unit` millimetres each.
+#[must_use]
+pub fn width_shift(side: Option<Side>, old_metres: f64, new_metres: f64, mm_per_unit: f64) -> f64 {
+    let half = (new_metres - old_metres) / 2.0 * 1000.0 / mm_per_unit;
+    match side {
+        Some(Side::Left) => half,
+        Some(Side::Right) => -half,
+        None => 0.0,
     }
 }
 
@@ -733,3 +761,18 @@ mod base64_bytes {
 #[cfg(test)]
 #[path = "opo_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+mod width_shift_tests {
+    use super::{Side, width_shift};
+
+    #[test]
+    fn the_end_a_door_was_inserted_at_stays_put_in_a_millimetre_model_and_a_metre_one() {
+        // 900 to 1000 mm: the centre moves half the difference, 50 mm, along the path, towards the
+        // free side. In a model drawn in millimetres that is 50 units, in one drawn in metres 0.05.
+        assert!((width_shift(Some(Side::Left), 0.9, 1.0, 1.0) - 50.0).abs() < 1e-9);
+        assert!((width_shift(Some(Side::Left), 0.9, 1.0, 1000.0) - 0.05).abs() < 1e-9);
+        assert!((width_shift(Some(Side::Right), 0.9, 1.0, 1.0) + 50.0).abs() < 1e-9);
+        assert_eq!(width_shift(None, 0.9, 1.0, 1.0), 0.0);
+    }
+}

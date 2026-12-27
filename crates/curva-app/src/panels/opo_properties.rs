@@ -11,7 +11,7 @@ use curva_architecture::slabs::SLAB_TYPE;
 use curva_architecture::walls::WALL_TYPE;
 use curva_architecture::windows::WINDOW_TYPE;
 use curva_document::levels::Levels;
-use curva_document::opo::OpoObject;
+use curva_document::opo::{OpoObject, width_shift};
 use serde_json::Value;
 use std::ops::RangeInclusive;
 
@@ -357,9 +357,19 @@ impl Curva {
         let library = library_inputs::of(&opo.opo_type)
             .iter()
             .any(|input| input.name == name);
+        // A door's or window's width keeps the end it was inserted at where it is: its centre moves
+        // with the change, in the same undo step.
+        let width_row = matches!(name.as_str(), "width" | "nominal_width");
+        let (was, now) = (current.as_f64(), value.as_f64());
+        let mm_per_unit = self.doc.state().unit.millimetres();
         self.doc.edit_opo(id, |object| {
             if library {
                 library_versions::switch_to_current(&object.opo_type, &mut object.values);
+            }
+            if let (true, Some(old), Some(new)) = (width_row, was, now)
+                && let Some(host) = object.host.as_mut()
+            {
+                host.distance += width_shift(host.insert, old, new, mm_per_unit);
             }
             store(&mut object.values, &name, value, &default);
         });
