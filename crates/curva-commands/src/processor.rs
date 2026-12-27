@@ -111,6 +111,21 @@ fn parse_lock(text: &str, unit: Unit) -> Option<TypedLock> {
 /// Where typed coordinates are measured: the origin and the X and Y directions of a plane.
 type Frame = (Point, [Point; 2]);
 
+/// Reads `25<30`, a distance and an angle in degrees from the plane's X direction, for a point
+/// typed as a polar offset (`r25<30` is from the last point). Any typed unit for the distance.
+fn polar(text: &str, unit: Unit) -> Option<(f64, f64)> {
+    let (length, degrees) = text.split_once('<')?;
+    if length.contains(',') {
+        return None;
+    }
+    let degrees = degrees
+        .trim()
+        .parse::<f64>()
+        .ok()
+        .filter(|v| v.is_finite())?;
+    Some((parse_length(length, unit)?, degrees))
+}
+
 /// Reads `x,y` or `x,y,z` on the plane, as in Rhino, each in any typed unit (`5',3'`). `r` or
 /// `@` in front means relative to the last point, and `w` means world coordinates whatever the
 /// plane.
@@ -129,14 +144,22 @@ fn parse_point(
         Some(rest) => (true, rest),
         None => (false, rest),
     };
-    let values: Vec<f64> = body
-        .split(',')
-        .map(|part| parse_length(part, unit))
-        .collect::<Option<_>>()?;
-    let offset = match values.as_slice() {
-        [a, b] => [*a, *b, 0.0],
-        [a, b, c] => [*a, *b, *c],
-        _ => return None,
+    let offset = match polar(body, unit) {
+        Some((length, degrees)) => {
+            let (sin, cos) = degrees.to_radians().sin_cos();
+            [length * cos, length * sin, 0.0]
+        }
+        None => {
+            let values: Vec<f64> = body
+                .split(',')
+                .map(|part| parse_length(part, unit))
+                .collect::<Option<_>>()?;
+            match values.as_slice() {
+                [a, b] => [*a, *b, 0.0],
+                [a, b, c] => [*a, *b, *c],
+                _ => return None,
+            }
+        }
     };
     let along = if world {
         offset
@@ -1143,6 +1166,40 @@ mod tests {
             .volume()
             .unwrap();
         assert!((volume - 700.0).abs() < 1e-6, "{volume}");
+    }
+
+    #[test]
+    fn typed_polar_points_are_read_in_the_model_unit() {
+        let near = |p: Option<[f64; 3]>, q: [f64; 3]| {
+            p.is_some_and(|p| (0..3).all(|i| (p[i] - q[i]).abs() < 1e-9))
+        };
+        // Millimetres: 5 at 90 degrees from the X direction is 5 along Y.
+        assert!(near(
+            parse_point("5<90", None, WORLD, Unit::Millimetres),
+            [0.0, 5.0, 0.0]
+        ));
+        // Metres: a bare number is already in the model unit, so the same typed 5 is 5 m.
+        assert!(near(
+            parse_point("5<90", None, WORLD, Unit::Metres),
+            [0.0, 5.0, 0.0]
+        ));
+        // A typed unit is converted to the model's: 20 mm is 0.02 m.
+        assert!(near(
+            parse_point("20mm<90", None, WORLD, Unit::Metres),
+            [0.0, 0.02, 0.0]
+        ));
+        // Relative: r is from the last point.
+        assert!(near(
+            parse_point("r10<0", Some([1.0, 1.0, 0.0]), WORLD, Unit::Millimetres),
+            [11.0, 1.0, 0.0]
+        ));
+        // On a tilted plane the angle is measured in that plane, from its X direction.
+        assert!(near(
+            parse_point("5<90", None, FRONT, Unit::Millimetres),
+            [0.0, 0.0, 5.0]
+        ));
+        assert_eq!(parse_point("5,5<45", None, WORLD, Unit::Millimetres), None);
+        assert_eq!(parse_point("5<", None, WORLD, Unit::Millimetres), None);
     }
 
     #[test]
