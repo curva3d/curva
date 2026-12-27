@@ -175,6 +175,8 @@ pub(super) fn fingerprint(part: &Option<Parts>) -> u128 {
         regions,
         samples,
         lines,
+        below,
+        above,
         texts,
     }) = part
     else {
@@ -190,6 +192,12 @@ pub(super) fn fingerprint(part: &Option<Parts>) -> u128 {
     hash.count(lines.len());
     for line in lines {
         hash_curve(&mut hash, line);
+    }
+    for group in [below, above] {
+        hash.count(group.len());
+        for line in group {
+            hash_curve(&mut hash, line);
+        }
     }
     hash.count(texts.len());
     for text in texts {

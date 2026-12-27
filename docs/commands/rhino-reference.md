@@ -27,11 +27,11 @@ Rhino's steps in order, Rhino's options, which of them Curva has, and its status
 | Command | Rhino's steps | Rhino's options | In Curva | Status |
 |---|---|---|---|---|
 | Line | Start of line; End of line (typed distance, angle, or both) | `BothSides` `Normal` `Angled` `Vertical` `FourPoint` `Bisector` `Perpendicular` `Tangent` `Extension` | `BothSides` `Vertical` `Angled` `Bisector` `FourPoint` `Normal` `Perpendicular` `Tangent` `Extension` (help: "Extends a curve with a line."; picked near an end, then a point or a typed length) | partly (not on this row yet, from the Rhino 8 help page: `IgnoreTrims`, `Point`, `FromFirstPoint`, `2Curves`) |
-| Polyline | Start; next points; Enter ends | `Close` `Helpers` `Length` `Mode` `Direction` `ThroughPoint` `Center` `PersistentClose` `Undo` | `Close` `Undo` `Length` `Line` `Arc` `Direction` | partly |
+| Polyline | Start; next points; Enter ends | `Close` `Helpers` `Length` `Mode` `Direction` `ThroughPoint` `Center` `PersistentClose` `Undo` | `Close` `Undo` `Length` `Line` `Arc` `Direction` `ThroughPoint` `Center` (ThroughPoint and Center are for an arc: through point or centre, then its end; from the Rhino 8 help page, not confirmed in Rhino) | partly (`Helpers` and `PersistentClose` not built: display and closing rules) |
 | Curve | Start; next control points; Enter ends | `AutoClose` `Degree` `PersistentClose` `Close` `Sharp` `Undo` | `Degree` `AutoClose` `Close` `Sharp` `Undo` (`AutoClose` closes when the last point is back on the first; `Sharp` ends at the first point with a corner, from three points, from the Rhino 8 help page, not confirmed in Rhino) | partly (`PersistentClose` not built) |
 | InterpCrv | Start; next points; Enter ends (on Rhino's Curve page) | `AutoClose` `Degree` `PersistentClose` `Knots` `StartTangent` `EndTangent` `Close` `Sharp` `Undo` | `Close` `Undo` | partly |
 | Circle | Center; radius, typed or picked | `Deformable` `2Point` `3Point` `Radius` `Diameter` `AroundCurve` `FitPoints` `Tangent` `Vertical` `Orientation` `Circumference` `Area` | `2Point` `3Point` `Diameter` `AroundCurve` ("Draws a circle perpendicular to a curve." Centre picked on the curve) `FitPoints` ("Draws a circle by fitting to selected point objects, curve and surface control points, and mesh vertices." Points picked, Enter ends; Curva fits picked points only, not control points) `Vertical` (help: "Draws the circle perpendicular to the construction plane"; from the help page, not confirmed in Rhino) `Orientation` (help: "Sets an orientation not on the construction plane"; the direction point is perpendicular to the circle; from the help page, not confirmed in Rhino) `Circumference` (a typed circumference C gives the radius C / 2π; from the help page, not confirmed in Rhino) `Area` (a typed area A gives the radius √(A / π); from the help page, not confirmed in Rhino) | partly |
-| Arc | Center; start (radius); end point or angle (`Length`). With `StartPoint`: start, end, point on arc. With `Midpoint`: point on the arc, start, end | `Center` `Tilted` `Length` `Midpoint` `Deformable` `StartPoint` `Direction` `ThroughPoint` `Tangent` `Extension` | `Length` `Midpoint` `StartPoint` `Tilted` (ThroughPoint is StartPoint's third answer). Left out: Tangent, Direction and Extension (tangent-type); Deformable not yet | partly |
+| Arc | Center; start (radius); end point or angle (`Length`). With `StartPoint`: start, end, point on arc. With `Midpoint`: point on the arc, start, end | `Center` `Tilted` `Length` `Midpoint` `Deformable` `StartPoint` `Direction` `ThroughPoint` `Tangent` `Extension` | `Length` `Midpoint` `StartPoint` `Tilted` `ThroughPoint` `Direction` (ThroughPoint asks start, through, end; Direction asks start, the direction it leaves in, end, from the Rhino help page, not confirmed in Rhino). Not built: Tangent, Extension, Deformable | partly |
 | Ellipse | Center; end of first axis; end of second axis | `Deformable` `Corner` `Diameter` `FromFoci` `MarkFoci` `Vertical` `AroundCurve` | `Diameter` `Corner` `FromFoci` `MarkFoci` `Vertical` `AroundCurve` | partly |
 | Rectangle | Two opposite corners | `3Point` `EdgeMidpoint` `Vertical` `Center` `AroundCurve` `Rounded` | `Center` `3Point` `Rounded` `EdgeMidpoint` (help: "Draws the rectangle from the midpoint of the first edge, an end of the edge, and a location on the opposite side.") `Vertical` (help: "Draws the rectangle perpendicular to the construction plane."; height step not confirmed in Rhino) `AroundCurve` (help: "Draws a rectangle perpendicular to a curve."; centre picked on the curve) | partly |
 | Point | Pick a location | none | none | done |
@@ -42,7 +42,7 @@ Rhino's steps in order, Rhino's options, which of them Curva has, and its status
 | Fillet | First curve near its end; second curve near its end | `Radius` `Join` `Trim` `ExtendArcsBy` `ExtendOtherCurvesBy` `Dynamic` | `Radius` `Join` `Trim` `ExtendArcsBy` `ExtendOtherCurvesBy` `Dynamic` | done |
 | FilletCorners | Select polycurves; Enter; radius typed or by two points (on Rhino's Fillet page) | none | none | partly |
 | Chamfer | First curve near its end; second curve near its end | `Distances` `Join` `Trim` `ExtendArcsBy` `ExtendOtherCurvesBy` | `Distances` `Join` `Trim` `ExtendArcsBy` `ExtendOtherCurvesBy` | done |
-| Rebuild | Select curves; point count and degree (a dialog in Rhino; `-Rebuild` on the command line) | `PointCount` `Degree` `DeleteInput` `CurrentLayer` `PreserveEndTangents` | `Degree` `DeleteInput` `PreserveEndTangents` | partly |
+| Rebuild | Select curves; point count and degree (a dialog in Rhino; `-Rebuild` on the command line) | `PointCount` `Degree` `DeleteInput` `CurrentLayer` `PreserveEndTangents` | `Degree` `DeleteInput` `CurrentLayer` `PreserveEndTangents` (CurrentLayer puts the copies on the current layer; from Rhino's help, not confirmed in Rhino) | partly |
 
 ## Transforms
 
@@ -72,7 +72,7 @@ Rhino's steps in order, Rhino's options, which of them Curva has, and its status
 | Join | Select objects one by one; Enter | `Undo` | none | partly |
 | Explode | Select objects | none | none | done |
 | Split | Objects to split; cutting objects; Enter | `Point` `Isocurve` `Shrink` | `Point` (points picked on curves, each taken to its nearest place; from the Rhino help page, not confirmed in Rhino) | partly (`Isocurve` and `Shrink` not built) |
-| Trim | Cutting objects; parts to trim away (Shift extends) | `ExtendCuttingLines` `ApparentIntersections` `Line` | `ExtendCuttingLines` | partly (`ExtendCuttingLines` follows the plain meaning, not yet confirmed in Rhino; `ApparentIntersections` and `Line` not built) |
+| Trim | Cutting objects; parts to trim away (Shift extends) | `ExtendCuttingLines` `ApparentIntersections` `Line` | `ExtendCuttingLines` `ApparentIntersections` `Line` | partly (`ExtendCuttingLines` follows the plain meaning, not yet confirmed in Rhino; `Line` cuts for one run with a segment between two points, not confirmed in Rhino; `ApparentIntersections` not built) |
 | Delete | Select objects | none | none | partly |
 | InsertKnot | Select a curve or surface; pick knot locations (on Rhino's InsertControlPoint page) | `Automatic` `Midpoints` `Symmetrical` `Undo` `Direction` `Toggle` | none | partly |
 | RemoveKnot | Select a curve or surface; click knots; Enter (on Rhino's InsertControlPoint page) | `Direction` `Toggle` `Undo` | none | partly |
@@ -147,6 +147,14 @@ Rhino's steps in order, Rhino's options, which of them Curva has, and its status
 | SelClosedMesh | none: adds the meshes that are closed (#851) | none | none | partial |
 | SelSubD | none: adds every SubD (#851) | none | none | partial |
 | SelID | Object ID to select: one id, then it ends; a hidden or locked object is not taken (#851). Curva's ids are whole numbers, Rhino's GUIDs | none | none | done |
+| SelWall | Curva's own: select walls by their class (Rhino has no such command; not confirmed in Rhino) | none | none | done |
+| SelSlab | Curva's own: select slabs by their class (Rhino has no such command; not confirmed in Rhino) | none | none | done |
+| SelBeam | Curva's own: select beams by their class (Rhino has no such command; not confirmed in Rhino) | none | none | done |
+| SelColumn | Curva's own: select columns by their class (Rhino has no such command; not confirmed in Rhino) | none | none | done |
+| OneLayerOff | Curva's own: turn off every layer but the one of the chosen object (not confirmed in Rhino) | none | none | partly |
+| OneLayerOn | Curva's own: turn on every layer but the one of the chosen object (not confirmed in Rhino) | none | none | partly |
+| OneLayerLock | Curva's own: lock every layer but the one of the chosen object (not confirmed in Rhino) | none | none | partly |
+| SetLayerToObject | Curva's own: make the current layer the layer of the chosen object (not confirmed in Rhino) | none | none | partly |
 | SelGroup | Group name to select (the dashed form; Rhino's own lists the groups): case counts, `*` stands for any run of characters and `?` for any one. Adds the members to the selection, leaving out hidden ones and locked ones, which Rhino 8 selected; an unknown name adds nothing and says nothing (#851) | none | none | done |
 | SelChain | Select curve in chain: one curve. The selection made beforehand does not answer it and is kept, the chain added to it. Where several curves carry the chain on, Select connected curve. Press Enter when done: a curve picked there carries it on, Enter takes the curve made last, and it asks again at the next branch. A closed curve joins a chain at its seam, and nothing chains from one picked (#851) | `ChainContinuity`, `Direction`, `GapTolerance`, `AngleTolerance`; where the chain branches `Undo`, `Next`, `All` | `ChainContinuity`, `Direction`, `GapTolerance`, `AngleTolerance`, `Undo` | partly |
 | SelWindow | Drag a window to select objects: a box dragged takes what is wholly inside it, whichever way it is dragged; or a corner typed or clicked, then Other corner. Adds to the selection | none | none | done |
@@ -168,8 +176,8 @@ Rhino's steps in order, Rhino's options, which of them Curva has, and its status
 | Command | Rhino's steps | Rhino's options | In Curva | Status |
 |---|---|---|---|---|
 | Distance | First point; second point | `Units` | none | partly |
-| Length | Select curves or edges | `Units` | none | partly |
-| Area | Select objects | `Units` | none | partly |
+| Length | Select curves or edges | `Units` | Units | partly |
+| Area | Select objects | `Units` | Units | partly |
 | Volume | Select objects | `Units` | none | partly |
 
 ## Views and files
@@ -329,6 +337,8 @@ Rhino's steps in order, Rhino's options, which of them Curva has, and its status
 | Block | Objects; base point; name | `Description` `URL` | none | partly |
 | Insert | Name or file; point; scale; rotation | `Linked` `Embedded` `Group` `Explode` | none | partly |
 | BlockManager | none | none | none | partly |
+| RenameBlock | Rhino renames a block in the Block Manager, not on the command line (not measured in Rhino) | none | none | partly
+| CountBlock | Block name; then the copies are counted and selected (Rhino counts them in the Block Manager; not measured in Rhino) | none | none | partly
 | BlockEdit | An instance | none | none | partly |
 | ExplodeBlock | Instances | none | none | partly |
 | ReplaceBlock | Instances; name | none | none | partly |
@@ -407,10 +417,10 @@ measured value.
 
 | Command | Rhino's steps | Rhino's options | In Curva | Status |
 |---|---|---|---|---|
-| Dim | Two points; a third point places the dimension line; horizontal or vertical | `AnnotationStyle` `Object` `Continue` `Undo` `Baseline` `Vertical` `Horizontal` | `Vertical` `Horizontal` (otherwise by where the line goes); the current annotation style | partly |
+| Dim | Two points; a third point places the dimension line; horizontal or vertical | `AnnotationStyle` `Object` `Continue` `Undo` `Baseline` `Vertical` `Horizontal` | `Vertical` `Horizontal` `Continue` `Baseline` `Undo`: Continue and Baseline are Yes/No, remembered in the session, one on at a time; plain Dim ends after one dimension; with Continue, each next starts where the last ended until Enter; with Baseline, each starts at the first point, further out by twice the text height plus twice the text gap, times the drawing scale (not yet checked against Rhino 8's help page); the current annotation style | partly (not built: AnnotationStyle, Object) |
 | DimAligned | Two points; a third point places the dimension line, parallel to the points | `AnnotationStyle` `Object` `Continue` `Baseline` `Undo` | the current annotation style | partly |
 | DimRotated | The rotation angle (typed, or two points); two points; a third point places the dimension line | `AnnotationStyle` `Object` `Continue` `Baseline` | typed angle; the current annotation style | partly |
-| DimAngle | An arc, or two lines (polyline segments, linear edges); the dimension location | `AnnotationStyle` `Points` | the current annotation style; lines only (no polyline segments or edges yet); the smaller of the four angles that holds the arc point | partly |
+| DimAngle | An arc, or two lines (polyline segments, linear edges); the dimension location | `AnnotationStyle` `Points` | the current annotation style; lines and polyline segments (edges not yet); the smaller of the four angles that holds the arc point | partly |
 | DimRadius | A curve; the dimension location; measured as projected to the construction plane | `AnnotationStyle` `PointOnCurve` | the current annotation style; the pick sets where the arrow lands (PointOnCurve behaviour); circles and arcs only, in their own plane | partly |
 | DimDiameter | A curve; the dimension location | `AnnotationStyle` | the current annotation style; circles and arcs only | partly |
 | DimOrdinate | A dimension point; a leader end (X or Y implied by direction); Enter ends | `AnnotationStyle` `XDatum` `YDatum` `Basepoint` `KinkOffset` | `XDatum` `YDatum` (chosen again, back to implied) `Basepoint` (the world origin until set) `KinkOffset` (both kinks; unset is twice the text height); the current annotation style | partly |
@@ -445,7 +455,7 @@ pattern, scale and rotation in a dialog; Curva takes them as command options.
 
 | Command | Rhino's steps | Rhino's options | In Curva | Status |
 |---|---|---|---|---|
-| Hatch | Closed planar curves, or with `Boundary=Yes` curves and clicks inside the regions they make; then the dialog: pattern, base point, rotation, scale, background, display colour, show boundary, fill style (solid; linear or radial gradients, reflected or wrapped, with repeat and colour stops) | `Boundary` `CombineRegions` `AllRegions` | `Pattern` `Scale` `Rotation` `Boundary` (regions always combined); curves inside others are holes; the pattern starts at the world origin; pattern, scale and rotation in Properties; resizing keeps the pattern's size, turning turns it. Not yet: gradients, background, base point while hatching (SetHatchBasePoint moves it after), pattern dots, boundary following its curves | partly |
+| Hatch | Closed planar curves, or with `Boundary=Yes` curves and clicks inside the regions they make; then the dialog: pattern, base point, rotation, scale, background, display colour, show boundary, fill style (solid; linear or radial gradients, reflected or wrapped, with repeat and colour stops) | `Boundary` `CombineRegions` `AllRegions` | `Pattern` `Scale` `Rotation` `Boundary` `BasePoint` (regions always combined); curves inside others are holes; the pattern starts at the world origin; pattern, scale and rotation in Properties; resizing keeps the pattern's size, turning turns it. Not yet: gradients, background, pattern dots, boundary following its curves | partly |
 | SetHatchBasePoint | Select hatches; the new base point | none | none: the patterns move to start at the point; the outlines stay (not on the command framework yet) | partly |
 | HatchPatterns | The hatch pattern dialog: the document's patterns, with Import (a `.pat` file), Export, rename, delete and set current | none | none: a `.pat` file's patterns join the model's (one of the same name takes its place); sizes in inches when the file says `;%UNITS=INCH`, else millimetres. Not yet: the dialog, Export, rename, delete | partly |
 | HatchBase | Changes the base point of hatches | none | none | missing |
@@ -629,5 +639,6 @@ Not in Rhino itself; the nearest are VisualARQ's `vaWall` and `vaDoor`. Spec: `d
 | WallSetPath | (VisualARQ `vaWall`, `SetPath` option) Pick a wall; pick a line or polyline | (VisualARQ) | none | The wall follows the picked line or polyline, its path set from the curve; curved walls wait for OPO | partly |
 | Door | (VisualARQ `vaDoor`) Pick a wall and a point on it | (VisualARQ) `Style` `Width` `Height` `Flip` | `Width` (900 mm) `Height` (2100 mm) `Hinge` (Left, Right) `Opens` (In: towards the pointer's side; Out) `Top` (Flat, Arch, Pointed, Slanted) `Frame` (Wrap around, Block, Lining, Hollow metal) `Glazing` (None, Full, Vision). Follows the pointer along the nearest wall, cut in, swing showing; a typed number is the distance from the nearer end. The door belongs to its wall and slides along it. One door type so far | partly |
 | Slab | (VisualARQ `vaSlab`) Pick closed curves | (VisualARQ) `Style` `Thickness` `Alignment` | Click the corners and press Enter, or `Curves` to pick closed polylines (one inside another is a hole). `Offset` up or down from the height drawn on, `Reference` (Top, CoreTop, Bottom), `Undo`. OPO's 290 mm build-up | partly |
+| CurtainWall | (VisualARQ `vaCurtainWall`) Pick the start and the end of a straight line | (VisualARQ) `Height` `Alignment` `Offset` | Click the start and the end, then Enter; the next start until Enter. `Height` (2700 mm), `Alignment` (Left, Centre, Right: the side of the drawn line the wall lies on), `Offset` (moves the glass from the line), `Across` and `Up` (mullion spacing and row height), `Columns` and `Rows` (a fixed count instead), `Anchor`, `Panel`, `Lean`, `ToLevelAbove`, `Undo`. The plan and section drawing come in the next step; a curtain wall style comes with the style kind, in a later step | partly |
 | Window | (VisualARQ `vaWindow`) Pick a wall and a point on it | (VisualARQ) `Style` `Width` `Height` `Elevation` `Flip` | `Width` (1200 mm) `Height` (1350 mm) `Sill` (900 mm above the wall's base) `Panels` (1 to 3) `Opens` (Fixed, Side, TiltTurn) `Hinge` (Left, Right) `Flip` `Shape` (Rectangle, Round, Arch, Custom). Follows the pointer along the nearest wall, cut in, facing the pointer's side; a typed number is the distance from the nearer end. The window belongs to its wall. One window type so far | partly |
 | Levels | (VisualARQ `vaLevels`) Opens the levels manager | none | Opens the Levels panel: add, rename, set the height, delete, and choose the level new walls are drawn on. | partly |
