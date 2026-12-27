@@ -2,10 +2,11 @@
 //! along it, already cut in; a click places it. A typed number places it that far from the nearer
 //! end of the wall under the pointer. It faces the side of the wall the pointer is on, `Flip` the
 //! other side. Options: `Width`, `Height` and `Sill` (above the wall's base), `Panels` side by
-//! side, `Opens` (how they open) and `Hinge`.
+//! side, `Opens` (how they open), `Hinge` and `Style`.
 //!
 //! The window belongs to its wall, as a door does.
 
+use super::style_option::{self, NONE, STYLE};
 use crate::Message;
 use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef, Value};
 use curva_architecture::builder::{door_preview, wall_near};
@@ -49,20 +50,22 @@ impl Recipe for Window {
         OptionDef::name(HINGE, "Left"),
         OptionDef::toggle(FLIP, false),
         OptionDef::name(SHAPE, "Rectangle"),
+        OptionDef::name(STYLE, NONE),
     ];
 
-    fn choices(&self, _cx: &Context<'_>, option: &str) -> Option<Vec<String>> {
+    fn choices(&self, cx: &Context<'_>, option: &str) -> Option<Vec<String>> {
         let names: &[&str] = match option {
             OPENS => &["Fixed", "Side", "TiltTurn"],
             HINGE => &["Left", "Right"],
             SHAPE => return library_inputs::choice_labels("outline_mode"),
+            STYLE => return Some(style_option::choices(cx.doc, "window")),
             _ => return None,
         };
         Some(names.iter().map(|&name| name.to_owned()).collect())
     }
 
     fn steps(&self, _cx: &Context<'_>) -> Vec<StepDef> {
-        let offered = &[WIDTH, HEIGHT, SILL, PANELS, OPENS, HINGE, FLIP, SHAPE];
+        let offered = &[WIDTH, HEIGHT, SILL, PANELS, OPENS, HINGE, FLIP, SHAPE, STYLE];
         vec![StepDef::point_or_number("prompt.window.place").offering(offered)]
     }
 
@@ -93,6 +96,8 @@ impl Recipe for Window {
         }
         let mut window = OpoObject::new(WINDOW_TYPE).hosted(host);
         window.values = size.values();
+        let typed = typed_values(cx, &size);
+        style_option::apply(cx, &mut window, "window", &typed);
         Ok(Made {
             add: vec![Shape::Opo(window)],
             message: Some(Message::new("done.window")),
@@ -135,6 +140,34 @@ fn size(cx: &Context<'_>) -> DoorSize {
         ),
         version: Some(library_versions::CURRENT.to_owned()),
     }
+}
+
+/// The object values that the options the person typed set, which a chosen style does not replace.
+/// A length counts as typed when it differs from the type's own, as the size does, since a number
+/// option keeps no typed flag; a name option counts when it has been typed.
+fn typed_values(cx: &Context<'_>, size: &DoorSize) -> Vec<&'static str> {
+    let mut keys = Vec::new();
+    if size.width.is_some() {
+        keys.push("width");
+    }
+    if size.height.is_some() {
+        keys.push("height");
+    }
+    if let Kind::Window(window) = size.kind {
+        if window.sill.is_some() {
+            keys.push("sill_height");
+        }
+        if window.panels.is_some() {
+            keys.push("panels");
+        }
+    }
+    if cx.typed(OPENS) {
+        keys.extend(["panel_1_operation", "panel_2_operation", "panel_3_operation"]);
+    }
+    if cx.typed(SHAPE) {
+        keys.push("outline_mode");
+    }
+    keys
 }
 
 /// Where the answer, or the pointer, puts the window: the wall nearest, how far along it, and
@@ -294,6 +327,45 @@ mod tests {
         let mut doc = with_wall();
         run(&mut doc, &["window", "2000,3000"]);
         assert_eq!(doc.state().objects.len(), 1);
+    }
+
+    #[test]
+    fn a_window_takes_its_style_and_keeps_what_was_typed() {
+        let mut doc = with_wall();
+        let style = curva_document::ObjectStyle {
+            kind: "window".into(),
+            name: "Frame".into(),
+            sizes: vec![curva_document::ObjectSize {
+                name: "Std".into(),
+                width: 1200.0,
+                height: 1000.0,
+                values: Default::default(),
+            }],
+            layers: vec![],
+            next_layer_id: 0,
+            extra: Default::default(),
+            values: Default::default(),
+        };
+        doc.add_object_style(style);
+        run(
+            &mut doc,
+            &["window", "style", "Frame", "sill", "1000", "2000,300"],
+        );
+        let window = last(&doc);
+        assert_eq!(window.values["sill_height"], 1.0, "the typed sill");
+        assert_eq!(window.values["width"], 1.2, "the style's first size");
+        assert_eq!(window.values["height"], 1.0, "the style's first size");
+
+        let changed = curva_architecture::style::change_style(&mut doc, "Frame", |doc| {
+            doc.edit_object_style("window", "Frame", |s| s.sizes[0].width = 1500.0);
+        });
+        assert_eq!(changed, 1);
+        let window = last(&doc);
+        assert_eq!(window.values["width"], 1.5, "the width follows, in metres");
+        assert_eq!(window.values["sill_height"], 1.0, "the typed sill stays");
+
+        assert!(doc.undo());
+        assert_eq!(last(&doc).values["width"], 1.2, "one undo takes it back");
     }
 
     #[test]
