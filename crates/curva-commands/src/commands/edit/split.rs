@@ -2,11 +2,13 @@
 //! cutting curves on them (#710), keeping every piece. Rhino's `Point`, `Isocurve` and `Shrink`, and
 //! cutting by surfaces, are still to come (`docs/commands/rhino-reference.md`).
 
+use super::split_wall::{cut_wall, wall_path};
 use crate::Message;
 use crate::commands::nurbs::surfaces::split_srf::split_pieces;
 use crate::commands::{bodies_of, curves_of, cut_by};
-use crate::recipe::{Context, Derived, Made, Recipe, StepDef, Value};
+use crate::recipe::{Context, Derived, Edit, Made, Recipe, StepDef, Value};
 use curva_document::Shape;
+use curva_kernel::{Curve, Point};
 
 /// The recipe.
 #[derive(Default)]
@@ -18,7 +20,7 @@ impl Recipe for Split {
     fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
         let mut steps = vec![StepDef::objects("prompt.split.objects")];
         if !cx.values.is_empty() {
-            steps.push(StepDef::objects("prompt.split.cutters").curves());
+            steps.push(StepDef::objects("prompt.split.cutters").curves_or_walls());
         }
         steps
     }
@@ -46,6 +48,39 @@ impl Recipe for Split {
                     history: None,
                 }));
             }
+        }
+        // Walls, cut where the cutting curves and the other cutting walls cross their paths.
+        let cutter_curves: Vec<Curve> = curves_of(cx.doc, cutter_ids)
+            .into_iter()
+            .map(|(_, c)| c)
+            .collect();
+        for &id in targets {
+            let others: Vec<Vec<Point>> = cutter_ids
+                .iter()
+                .filter(|c| **c != id)
+                .filter_map(|c| wall_path(cx.doc, *c))
+                .collect();
+            let Some(cut) = cut_wall(cx.doc, id, &cutter_curves, &others)
+                .map_err(|e| Message::with("error.geometry", vec![e.to_string()]))?
+            else {
+                continue;
+            };
+            // The pieces are derived from the wall, so they keep its layer and look; the openings
+            // are re-hosted on them by index, after the pieces are added.
+            let base = made.derived.len();
+            made.remove.push(id);
+            made.derived
+                .extend(cut.pieces.into_iter().map(|piece| Derived {
+                    shape: Shape::Opo(piece),
+                    from: id,
+                    history: None,
+                }));
+            made.edits.push(Edit::Rehost(
+                cut.rehost
+                    .into_iter()
+                    .map(|(index, opening, distance)| (base + index, opening, distance))
+                    .collect(),
+            ));
         }
         // Surfaces and polysurfaces, along the cutting curves on them.
         let cutters: Vec<_> = curves_of(cx.doc, cutter_ids)

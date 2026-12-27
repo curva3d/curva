@@ -35,6 +35,7 @@ pub(crate) mod scale_nu;
 pub(crate) mod shear;
 pub(crate) mod smooth;
 pub(crate) mod split;
+pub(crate) mod split_wall;
 pub(crate) mod stretch;
 pub(crate) mod support;
 pub(crate) mod taper;

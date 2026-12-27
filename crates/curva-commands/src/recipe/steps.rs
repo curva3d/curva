@@ -67,6 +67,8 @@ pub enum Only {
     Any,
     /// Curves.
     Curves,
+    /// Curves, and walls (a wall's path is what a cut meets).
+    CurvesOrWalls,
     /// Surfaces and solids.
     Bodies,
     /// What can be meshed: surfaces, solids and SubDs.
@@ -271,6 +273,13 @@ impl StepDef {
     #[must_use]
     pub fn curves(mut self) -> Self {
         self.only = Only::Curves;
+        self
+    }
+
+    /// Takes curves and walls.
+    #[must_use]
+    pub fn curves_or_walls(mut self) -> Self {
+        self.only = Only::CurvesOrWalls;
         self
     }
 

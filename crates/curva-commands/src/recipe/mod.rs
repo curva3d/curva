@@ -127,6 +127,10 @@ impl Made {
 pub enum Edit {
     /// Locks these objects.
     Lock(Vec<u64>),
+    /// Re-hosts openings on pieces this make added: each entry is an opening, its new distance
+    /// along the wall, and the index of the wall among the objects the make added (`add` first,
+    /// then the derived shapes, in order).
+    Rehost(Vec<(usize, u64, f64)>),
     /// Unlocks every locked object.
     UnlockAll,
     /// Puts these objects in one new group.

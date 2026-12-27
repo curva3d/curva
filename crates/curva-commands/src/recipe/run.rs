@@ -296,6 +296,14 @@ impl<R: Recipe> RecipeCommand<R> {
                         && match step.only {
                             Only::Any => true,
                             Only::Curves => o.curve().is_some(),
+                            Only::CurvesOrWalls => {
+                                o.curve().is_some()
+                                    || matches!(
+                                        &o.shape,
+                                        curva_document::Shape::Opo(object)
+                                            if object.opo_type == curva_architecture::walls::WALL_TYPE
+                                    )
+                            }
                             Only::Bodies => o.shape.body().is_some(),
                             Only::Measurable => {
                                 o.shape.body().is_some() || o.shape.mesh().is_some()
@@ -554,6 +562,23 @@ impl<R: Recipe> RecipeCommand<R> {
                     doc.edit_opo(wall, |o| {
                         o.inputs.insert(curva_document::opo::PATH.to_owned(), path);
                     });
+                }
+                Edit::Rehost(moves) => {
+                    for (index, opening, distance) in moves {
+                        let Some(&wall) = added.get(index) else {
+                            continue;
+                        };
+                        doc.edit_opo(opening, |o| {
+                            if let Some(host) = o.host {
+                                o.host = Some(curva_document::opo::Host {
+                                    wall,
+                                    distance,
+                                    at: None,
+                                    ..host
+                                });
+                            }
+                        });
+                    }
                 }
                 Edit::LayerNew(path) => {
                     let layer = doc.layer_at_path(&path);
