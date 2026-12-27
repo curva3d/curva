@@ -1343,3 +1343,77 @@ fn a_window_in_a_metre_model_has_its_middle_at_the_host_distance() {
     let middle = window_middle_along_wall(Unit::Metres, path, 2.5);
     assert!((middle - 2.5).abs() < 1e-3, "{middle}");
 }
+
+/// A house as `house`, with the solids the wall keeps recorded before its first build.
+fn house_with_solids(doors: &[Host], solids: Vec<curva_document::LoftInput>) -> (Document, u64) {
+    let mut doc = Document::default();
+    doc.set_unit(Unit::Millimetres, false);
+    doc.set_opo_builder(Some(rebuild));
+    doc.set_recording_history(true);
+    let mut wall = OpoObject::new(WALL_TYPE).with_input(PATH, ALONG_X.to_vec());
+    wall.values = WallSettings::default().values();
+    let wall = doc.add_opo(wall);
+    doc.record_recipe(wall, curva_document::Recipe::solids(solids));
+    for h in doors {
+        doc.add_opo(OpoObject::new(DOOR_TYPE).hosted(Host { wall, ..*h }));
+    }
+    doc.refresh_history();
+    (doc, wall)
+}
+
+#[test]
+fn an_added_solid_joins_the_wall_and_keeps_the_part_outside_it() {
+    use curva_document::{LoftInput, SolidRole};
+    use curva_kernel::Body;
+    let solid = Body::cuboid([4900.0, -250.0, 0.0], [500.0, 500.0, 500.0]).unwrap();
+    let (doc, wall) = house_with_solids(
+        &[],
+        vec![LoftInput::Solid {
+            role: SolidRole::Added,
+            body: solid,
+        }],
+    );
+    // The wall, 5000 x 230 x 3000, and the box's part beyond its end: 500 x 500 x 500 less the
+    // 100 x 230 x 500 it shares with the wall.
+    let expected = 5000.0 * 230.0 * 3000.0 + 500.0 * 500.0 * 500.0 - 100.0 * 230.0 * 500.0;
+    let v = volume(&shapes(&doc, wall));
+    assert!((v - expected).abs() < 0.001 * expected, "{v} of {expected}");
+}
+
+#[test]
+fn a_cut_solid_takes_its_part_out_of_the_wall() {
+    use curva_document::{LoftInput, SolidRole};
+    use curva_kernel::Body;
+    let solid = Body::cuboid([1000.0, -250.0, 1000.0], [500.0, 500.0, 500.0]).unwrap();
+    let (doc, wall) = house_with_solids(
+        &[],
+        vec![LoftInput::Solid {
+            role: SolidRole::Cut,
+            body: solid,
+        }],
+    );
+    // The part of the box inside the wall: 500 x 230 x 500.
+    let expected = 5000.0 * 230.0 * 3000.0 - 500.0 * 230.0 * 500.0;
+    let v = volume(&shapes(&doc, wall));
+    assert!((v - expected).abs() < 0.001 * expected, "{v} of {expected}");
+}
+
+#[test]
+fn an_added_solid_does_not_fill_a_door_opening() {
+    use curva_document::{LoftInput, SolidRole};
+    use curva_kernel::Body;
+    // Across the door at 2500 mm: 200 mm wide, through the wall's faces and 135 mm proud of each.
+    let solid = Body::cuboid([2400.0, -250.0, 0.0], [200.0, 500.0, 500.0]).unwrap();
+    let (doc, wall) = house_with_solids(
+        &[Host::new(0, 2500.0)],
+        vec![LoftInput::Solid {
+            role: SolidRole::Added,
+            body: solid,
+        }],
+    );
+    // The wall less its door opening (900 x 2100 x 230), plus only the box's parts beyond the
+    // wall's faces: 2 x 135 x 200 x 500. Filled, the opening would add 23e6 more.
+    let expected = 5000.0 * 230.0 * 3000.0 - 900.0 * 2100.0 * 230.0 + 2.0 * 135.0 * 200.0 * 500.0;
+    let v = volume(&shapes(&doc, wall));
+    assert!((v - expected).abs() < 0.005 * expected, "{v} of {expected}");
+}
