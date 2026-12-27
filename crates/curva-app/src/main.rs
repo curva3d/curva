@@ -55,6 +55,7 @@ mod gestures;
 mod grid;
 mod grip_drag;
 mod grips;
+mod member_grips;
 mod gumball;
 mod gumball_relocate;
 mod held_preview;
