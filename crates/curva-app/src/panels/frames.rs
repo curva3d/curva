@@ -10,6 +10,8 @@ pub(crate) struct Frames {
     pub(crate) focus: bool,
     /// The command line's own state.
     pub(crate) command: crate::command_line::CommandLook,
+    /// The command whose settings Properties shows.
+    pub(crate) brought: super::properties::Brought,
     /// The widest one of the pointer's coordinates has been.
     pub(crate) coordinate_width: f32,
     /// How wide the coordinates, the drawing aids and the corner were when last drawn.
@@ -31,12 +33,15 @@ pub(crate) struct Frames {
     pub(crate) opening_edit: Option<crate::opening_dimensions::OpeningEdit>,
     /// A window's sill or head being dragged, if any.
     pub(crate) sill_drag: Option<crate::window_sill_head::SillDrag>,
+    /// An opening's slide along its wall being dragged, if any.
+    pub(crate) slide_drag: Option<crate::grip_drag::Drag<()>>,
     /// A wall's side or down arrow being dragged, if any.
     pub(crate) arrow_drag: Option<crate::wall_arrows::ArrowDrag>,
     /// A wall's height grip being dragged, if any.
     pub(crate) height_drag: Option<crate::wall_handles::HeightDrag>,
     /// A size line of the selected object being typed in the view, if any.
     pub(crate) size_edit: Option<crate::size_dimensions::SizeEdit>,
+    pub(crate) side_edit: Option<crate::side_dimensions::SideEdit>,
     /// The window as the panels were last laid out in it: when it changes, they follow at once.
     laid_out_in: Option<egui::Rect>,
 }
@@ -177,6 +182,7 @@ impl Curva {
         let full_window = window;
         let window = self.top_bar_slot(ctx, window);
         self.fit_command_tabs();
+        self.follow_command_settings();
         self.layout.command_lines = self.past_lines();
         if let Some(widths) = self.frames.bar_widths {
             self.layout.fit_bars(widths, window);

@@ -3,8 +3,8 @@
 //! A DIMENSION entity names a block that holds its drawing (AutoCAD DXF Reference, "DIMENSION":
 //! the anonymous `*D` blocks), so each goes out as that block, drawn as Curva draws it (lines,
 //! filled arrowheads, its value as text), and the entity with its measured points. Linear
-//! dimensions measure in their plane, which DXF takes as the world's XY plane; one on any other
-//! plane goes out as its drawing alone. Leaders go out as LEADER entities with their note as
+//! dimensions measure in their own plane, whatever it is: the plane's normal goes into the entity, so
+//! a dimension on a vertical face stays a dimension. Leaders go out as LEADER entities with their note as
 //! text. Coming in, each kind becomes Curva's own dimension or leader from its points.
 
 use crate::ocs::object_axes;
@@ -141,7 +141,7 @@ pub(crate) fn base_of(d: &mut Dimension) -> &mut acadrust::entities::dimension::
 }
 
 /// A linear dimension as DXF's: aligned, or linear at the angle it measures along, with the
-/// point where its dimension line meets the second extension line. Only in the world's XY plane.
+/// point where its dimension line meets the second extension line.
 /// A linear or aligned dimension in its own plane, whatever plane it lies in: the plane's normal
 /// goes into the entity, and its angle is measured in the plane's object coordinates (a dimension
 /// drawn on a vertical face is not lost to plain lines and text, #1148).
@@ -249,6 +249,7 @@ fn linear_in(kind: DimensionKind, base: &DimensionBase, points: [P; 3]) -> Annot
         y,
         style: 0,
         text: typed_in(base),
+        text_offset: None,
     })
 }
 
@@ -479,6 +480,7 @@ mod tests {
             y: [-1.0, 0.0, 0.0],
             style,
             text: None,
+            text_offset: None,
         }));
         for format in [Format::Dxf, Format::Dwg] {
             let (bytes, _) = export(&doc, None, format).unwrap();
@@ -789,6 +791,7 @@ mod tests {
             y: [0.0, 1.0, 0.0],
             style: 0,
             text: None,
+            text_offset: None,
         })));
         let circle = doc.add(curva_kernel::Curve::circle([0.0; 3], 5.0).unwrap());
         doc.define_block("Plan".to_owned(), [0.0; 3], &[dim, circle]);
@@ -822,6 +825,7 @@ mod tests {
                 y,
                 style: 0,
                 text: text.map(str::to_owned),
+                text_offset: None,
             })
         };
         let wanted = [

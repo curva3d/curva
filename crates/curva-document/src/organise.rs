@@ -33,6 +33,7 @@ impl Document {
     pub fn group(&mut self, ids: &[u64]) -> u64 {
         let group = self.state.next_group;
         self.state.next_group += 1;
+        let ids = self.count_left(ids);
         for object in &mut self.state.objects {
             if ids.contains(&object.id) {
                 std::sync::Arc::make_mut(object).group = Some(group);
@@ -101,6 +102,9 @@ impl Document {
 
     /// Sets an object's name; an empty name removes it.
     pub fn set_object_name(&mut self, id: u64, name: &str) {
+        if self.count_left(&[id]).is_empty() {
+            return;
+        }
         for object in &mut self.state.objects {
             if object.id == id {
                 std::sync::Arc::make_mut(object).name = name.to_owned();

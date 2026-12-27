@@ -253,10 +253,23 @@ impl crate::Document {
         let factor = self.state.unit.millimetres() / unit.millimetres();
         if scale && (factor - 1.0).abs() > f64::EPSILON {
             let ids: Vec<u64> = self.state.objects.iter().map(|o| o.id).collect();
-            self.transform(&ids, &curva_kernel::Similarity::scaling([0.0; 3], factor));
+            self.transform_all(&ids, &curva_kernel::Similarity::scaling([0.0; 3], factor));
             self.scale_levels(factor);
         }
         self.state.unit = unit;
+    }
+
+    /// The drawing scale annotation in the model is sized at, as its denominator (see
+    /// [`State::annotation_scale`]).
+    #[must_use]
+    pub fn annotation_scale(&self) -> f64 {
+        self.state.annotation_scale
+    }
+
+    /// Sets the drawing scale annotation in the model is sized at, as its denominator; 1 keeps
+    /// annotation at its paper sizes, as old files have it.
+    pub fn set_annotation_scale(&mut self, denominator: f64) {
+        self.state.annotation_scale = denominator;
     }
 }
 

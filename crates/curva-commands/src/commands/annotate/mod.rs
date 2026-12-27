@@ -1,9 +1,13 @@
 //! Annotation commands: text now; dimensions, leaders, dots and hatches as they come (spec
 //! `annotation.md`).
 
+pub(crate) mod align_text;
 pub(crate) mod arc_length;
+pub(crate) mod dim_join;
+pub(crate) mod dim_split;
 pub(crate) mod dimension;
 pub(crate) mod dot;
+pub(crate) mod find_text;
 pub(crate) mod grid_command;
 pub(crate) mod guide;
 pub(crate) mod guide_grid;
@@ -14,8 +18,10 @@ pub(crate) mod leader;
 pub(crate) mod measure;
 pub(crate) mod ordinate;
 pub(crate) mod radial;
+pub(crate) mod section_line;
 pub(crate) mod styles;
 pub(crate) mod text;
+pub(crate) mod text_home;
 
 /// This folder's commands, as the command list holds them; `commands/order.rs` keeps their
 /// place in it.
@@ -34,6 +40,11 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     recipe!("DimArcLength", [], true, arc_length::DimArcLength),
     listed!("Leader", [], true, true, leader::Leader),
     listed!("Dot", [], true, true, dot::Dot),
+    listed!("TextHome", [], true, false, text_home::TextHome),
+    listed!("AlignText", [], true, false, align_text::AlignText),
+    listed!("DimJoin", [], true, false, dim_join::DimJoin),
+    listed!("DimSplit", [], true, false, dim_split::DimSplit),
+    listed!("FindText", [], true, false, find_text::FindText),
     crate::commands::CommandDef {
         name: "Guide",
         aliases: &[],
@@ -49,6 +60,15 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
         repeatable: true,
         records_undo: true,
         make: || Box::<grid_command::GuideGrid>::default(),
+        options: &[],
+        recipe: false,
+    },
+    crate::commands::CommandDef {
+        name: "SectionLine",
+        aliases: &[],
+        repeatable: true,
+        records_undo: true,
+        make: || Box::<section_line::SectionLine>::default(),
         options: &[],
         recipe: false,
     },

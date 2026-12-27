@@ -14,8 +14,8 @@ use std::sync::mpsc::{Receiver, TryRecvError};
 pub(crate) struct PreviewKey {
     /// The layout shown.
     layout: u64,
-    /// Whether everything prints black.
-    black: bool,
+    /// The colours the page prints in.
+    colour: PrintColour,
     /// The number of changes recorded for undo, which grows with every edit.
     changes: usize,
     /// Where each object is held: an edited object is a new one, so this changes with any edit,
@@ -29,7 +29,7 @@ pub(crate) struct PreviewKey {
 
 impl PreviewKey {
     /// The key for `layout` of `doc` as it is now.
-    pub(crate) fn of(doc: &Document, layout: u64, black: bool) -> Self {
+    pub(crate) fn of(doc: &Document, layout: u64, colour: PrintColour) -> Self {
         use std::hash::{Hash, Hasher};
         let state = doc.state();
         let mut hasher = std::collections::hash_map::DefaultHasher::new();
@@ -38,7 +38,7 @@ impl PreviewKey {
         }
         Self {
             layout,
-            black,
+            colour,
             changes: doc.undo_mark(),
             objects: hasher.finish(),
             layouts: state.layouts.clone(),
@@ -107,14 +107,9 @@ impl Preview {
     fn start(&mut self, doc: &Document, key: PreviewKey, fields: FieldContext) {
         let mut copy = Document::default();
         copy.restore(doc.state().clone());
-        let (layout, black) = (key.layout, key.black);
+        let (layout, colour) = (key.layout, key.colour);
         let (send, receive) = std::sync::mpsc::channel();
         std::thread::spawn(move || {
-            let colour = if black {
-                PrintColour::Black
-            } else {
-                PrintColour::Display
-            };
             let page = curva_viewport::print::layout_drawing(&copy, layout, &fields, colour);
             let _ = send.send(page);
         });
@@ -142,8 +137,9 @@ pub(crate) fn paint_page(ui: &egui::Ui, page: &Page, rect: egui::Rect) {
         let [r, g, b] = c.map(|v| (v.clamp(0.0, 1.0) * 255.0) as u8);
         egui::Color32::from_rgb(r, g, b)
     };
-    for mark in &page.marks {
+    for mark in &curva_document::drawing::with_strokes(&page.marks) {
         match mark {
+            Mark::Hatch { .. } => {}
             Mark::Line {
                 points,
                 closed,
@@ -208,7 +204,7 @@ mod tests {
     #[test]
     fn the_preview_is_built_once_and_kept_while_nothing_changes() {
         let (doc, layout) = model_with_a_layout();
-        let key = PreviewKey::of(&doc, layout, false);
+        let key = PreviewKey::of(&doc, layout, PrintColour::Display);
         let mut preview = Preview::default();
         wait_for(&mut preview, &doc, &key);
         assert!(preview.built.is_some());
@@ -217,21 +213,21 @@ mod tests {
         assert!(page.is_some());
         assert!(!waiting);
         assert!(preview.building.is_none());
-        assert_eq!(PreviewKey::of(&doc, layout, false), key);
+        assert_eq!(PreviewKey::of(&doc, layout, PrintColour::Display), key);
     }
 
     #[test]
     fn an_edit_or_a_print_choice_asks_for_a_new_preview() {
         let (mut doc, layout) = model_with_a_layout();
-        let key = PreviewKey::of(&doc, layout, false);
-        assert_ne!(PreviewKey::of(&doc, layout, true), key);
+        let key = PreviewKey::of(&doc, layout, PrintColour::Display);
+        assert_ne!(PreviewKey::of(&doc, layout, PrintColour::Black), key);
         let before = doc.state().clone();
         doc.add(Curve::line([0.0; 3], [0.0, 5.0, 0.0]).unwrap());
         doc.record_change(before);
-        assert_ne!(PreviewKey::of(&doc, layout, false), key);
+        assert_ne!(PreviewKey::of(&doc, layout, PrintColour::Display), key);
         doc.undo();
-        let undone = PreviewKey::of(&doc, layout, false);
+        let undone = PreviewKey::of(&doc, layout, PrintColour::Display);
         doc.redo();
-        assert_ne!(PreviewKey::of(&doc, layout, false), undone);
+        assert_ne!(PreviewKey::of(&doc, layout, PrintColour::Display), undone);
     }
 }

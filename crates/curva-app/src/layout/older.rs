@@ -66,7 +66,7 @@ impl Layout {
             closed: Vec::new(),
             command_folded: false,
             command_lines: super::PAST_LINES,
-            layer_columns: super::STANDARD_LAYER_COLUMNS,
+            layer_table: super::Columns::default(),
         }
         .completed()
     }

@@ -2,7 +2,7 @@
 //! the command line and in the UI checks. Fills are even-odd, as the page says; lines keep their
 //! widths; dashes are drawn solid.
 
-use curva_document::drawing::{Mark, Page};
+use curva_document::drawing::{Mark, Page, with_strokes};
 
 /// The page as pixels at `dpi`: its width and height, then the picture's red, green and blue bytes row by row, from
 /// the top. White paper, the marks drawn in order.
@@ -18,9 +18,9 @@ pub fn page_rgb(page: &Page, dpi: f64) -> (usize, usize, Vec<u8>) {
     let fine = scale * SUPERSAMPLE as f64;
     let mut pixels = vec![255_u8; wide * tall * 3];
     let to_px = |p: [f64; 2]| [p[0] * fine, tall as f64 - p[1] * fine];
-    for mark in &page.marks {
+    for mark in &with_strokes(&page.marks) {
         match mark {
-            Mark::Text { .. } => {}
+            Mark::Hatch { .. } | Mark::Text { .. } => {}
             Mark::Fill {
                 contours, colour, ..
             } => {

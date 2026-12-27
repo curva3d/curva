@@ -20,17 +20,23 @@ impl Recipe for Cap {
 
     fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
         let mut made = Made::default();
+        let mut closed = 0;
         for (id, body) in bodies_of(cx.doc, objects(cx, 0)) {
             if body.is_solid() {
+                closed += 1;
                 continue;
             }
             let capped = body.capped().map_err(|e| failed(&e))?;
             made.replace.push((id, Shape::Body(capped)));
         }
-        made.message = Some(Message::with(
-            "done.cap",
-            vec![made.replace.len().to_string()],
-        ));
+        made.message = Some(if closed > 0 {
+            Message::with(
+                "done.cap_closed",
+                vec![made.replace.len().to_string(), closed.to_string()],
+            )
+        } else {
+            Message::with("done.cap", vec![made.replace.len().to_string()])
+        });
         Ok(made)
     }
 }

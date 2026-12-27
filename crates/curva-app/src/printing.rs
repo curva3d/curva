@@ -5,25 +5,37 @@
 
 use crate::*;
 use curva_commands::{PrintJob, PrintTo};
+use curva_document::drawing::Page;
+use curva_document::formats::{Done, PageInfo, PageWriter};
+use std::path::Path;
 
 impl Curva {
     /// Makes the job's pages and sends them where it asks, reporting on the command line.
     pub(crate) fn print(&mut self, job: &PrintJob) {
         let fields = curva_document::fields::FieldContext::now(self.doc.path());
-        let colour = if job.black {
-            curva_viewport::print::PrintColour::Black
-        } else {
-            curva_viewport::print::PrintColour::Display
-        };
-        let drawings: Vec<_> = job
-            .layouts
-            .iter()
-            .filter_map(|id| {
-                let drawing =
-                    curva_viewport::print::layout_drawing(&self.doc, *id, &fields, colour)?;
-                Some((self.sheet_file_name(*id), drawing))
-            })
-            .collect();
+        let colour = print_colour(job.colour);
+        let mut drawings = Vec::new();
+        let mut skipped = 0;
+        for id in &job.layouts {
+            let left_out = self.doc.details_left_out(*id);
+            if left_out > 0 {
+                let line = self.text.render(&Message::with(
+                    "error.print_detail_skipped",
+                    vec![left_out.to_string(), self.sheet_file_name(*id)],
+                ));
+                self.processor.note(line);
+            }
+            match curva_viewport::print::layout_drawing(&self.doc, *id, &fields, colour) {
+                Some(drawing) => drawings.push((self.sheet_file_name(*id), drawing)),
+                None => skipped += 1,
+            }
+        }
+        self.note_skipped(skipped);
+        if drawings.is_empty() {
+            let line = self.text.render(&Message::new("error.print_nothing"));
+            self.processor.note(line);
+            return;
+        }
         let mut unhatched: Vec<String> = drawings
             .iter()
             .flat_map(|(_, drawing)| drawing.unhatched.iter().cloned())
@@ -32,60 +44,67 @@ impl Curva {
         unhatched.dedup();
         self.notice_unhatched(&unhatched);
         let names: Vec<String> = drawings.iter().map(|(name, _)| name.clone()).collect();
-        let pages: Vec<_> = drawings
+        let pages: Vec<Page> = drawings
             .into_iter()
-            .map(|(_, drawing)| drawing.page)
+            .map(|(_, drawing)| fit_output(drawing.page, job.output))
             .collect();
         let info = self.doc.page_info();
         let formats = std::sync::Arc::clone(self.doc.formats());
         let printer = formats.all().iter().find_map(|f| f.print);
-        let failed = |error: String| Message::with("error.print_failed", vec![error]);
         let report = match &job.to {
             PrintTo::Svg(path) => match formats.all().iter().find_map(|f| f.drawing) {
-                Some(write) => written(
-                    write(&pages, std::path::Path::new(path), path, &info),
-                    failed,
-                ),
-                None => failed("no drawing format".to_owned()),
+                Some(write) => save(write, &pages, path, &info),
+                None => Message::new("error.print_no_format"),
             },
             PrintTo::Sheets(path) => match self.write_sheets_file(job, path, &fields, colour) {
                 Ok(message) => message,
                 Err(error) => failed(error),
             },
             PrintTo::Pdf(path) => match printer {
-                Some(write) => written(
-                    write(&pages, std::path::Path::new(path), path, &info),
-                    failed,
-                ),
-                None => failed("no printing format".to_owned()),
+                Some(write) => save(write, &pages, path, &info),
+                None => Message::new("error.print_no_format"),
             },
             PrintTo::PdfEachSheet(folder) => match printer {
                 Some(write) => match write_each_sheet(write, &names, &pages, folder, &info) {
                     Ok(count) => {
                         Message::with("done.print_each", vec![count.to_string(), folder.clone()])
                     }
-                    Err(e) => failed(e),
+                    Err(error) => write_failure(&error),
                 },
-                None => failed("no printing format".to_owned()),
+                None => Message::new("error.print_no_format"),
             },
             PrintTo::Printer => match printer {
-                Some(write) => {
-                    let file = std::env::temp_dir()
-                        .join(format!("curva-print-{}.pdf", std::process::id()));
-                    let shown = file.display().to_string();
-                    match write(&pages, &file, &shown, &info).and_then(|_| send_to_printer(&shown))
-                    {
-                        Ok(()) => {
-                            Message::with("done.print_printer", vec![pages.len().to_string()])
-                        }
-                        Err(error) => failed(error),
-                    }
-                }
-                None => failed("no printing format".to_owned()),
+                Some(write) => print_to_printer(write, &pages, &info),
+                None => Message::new("error.print_no_format"),
             },
         };
         let line = self.text.render(&report);
         self.processor.note(line);
+        self.note_dots_left_out();
+    }
+
+    /// Says how many sheets a print left out, when any.
+    fn note_skipped(&mut self, skipped: usize) {
+        if skipped > 0 {
+            let line = self.text.render(&Message::with(
+                "error.print_skipped",
+                vec![skipped.to_string()],
+            ));
+            self.processor.note(line);
+        }
+    }
+
+    /// Dots are labels for the screen only: no page, PDF, SVG or sheet DXF or DWG carries them.
+    /// Says so when the job leaves any out, rather than let the sheet differ from the screen.
+    fn note_dots_left_out(&mut self) {
+        let dots = dots_left_out(&self.doc);
+        if dots > 0 {
+            let line = self.text.render(&Message::with(
+                "done.print_dots_left_out",
+                vec![dots.to_string()],
+            ));
+            self.processor.note(line);
+        }
     }
 
     /// Writes the job's layouts to one DXF or DWG file, one sheet each, and says what it wrote.
@@ -147,16 +166,108 @@ impl Curva {
     }
 }
 
+/// Writes a print's pages to `path`: first beside it, then over it, so a PDF that is already there stays
+/// whole when the write fails.
+fn save(write: PageWriter, pages: &[Page], path: &str, info: &PageInfo) -> Message {
+    match write_beside(write, pages, Path::new(path), path, info) {
+        Ok(done) => Message::with(done.key, done.args),
+        Err(error) => write_failure(&error),
+    }
+}
+
+/// Writes `pages` to a temporary file beside `file`, then renames it over `file`. The temporary file is
+/// removed when either step fails.
+fn write_beside(
+    write: PageWriter,
+    pages: &[Page],
+    file: &Path,
+    shown: &str,
+    info: &PageInfo,
+) -> Result<Done, String> {
+    let name = file.file_name().unwrap_or_default().to_string_lossy();
+    let part = file.with_file_name(format!("{name}.part"));
+    let done = write(pages, &part, shown, info).inspect_err(|_| {
+        let _ = std::fs::remove_file(&part);
+    })?;
+    std::fs::rename(&part, file).map_err(|error| {
+        let _ = std::fs::remove_file(&part);
+        error.to_string()
+    })?;
+    Ok(done)
+}
+
+/// The message for a print that failed to write. The system's own words go to the log, and the
+/// command line says what to do.
+fn write_failure(raw: &str) -> Message {
+    eprintln!("print failed: {raw}");
+    Message::new(failure_key(raw))
+}
+
+/// The text key for a failed write, by its kind: a file open in another program, or any other write.
+/// The message for a print that could not be made, with the reason.
+fn failed(error: String) -> Message {
+    Message::with("error.print_failed", vec![error])
+}
+
+fn failure_key(raw: &str) -> &'static str {
+    let lower = raw.to_lowercase();
+    let open_elsewhere = lower.contains("os error 32")
+        || lower.contains("os error 33")
+        || lower.contains("being used by another process");
+    if open_elsewhere {
+        "error.print_file_open"
+    } else {
+        "error.print_file_write"
+    }
+}
+
+/// Sends the pages to the system's printer: the PDF is written in the temporary folder, and the old
+/// ones from earlier prints are removed first, since the viewer may still have needed them.
+fn print_to_printer(write: PageWriter, pages: &[Page], info: &PageInfo) -> Message {
+    clear_old_print_files();
+    let file = std::env::temp_dir().join(format!("curva-print-{}.pdf", std::process::id()));
+    let shown = file.display().to_string();
+    if let Err(error) = write_beside(write, pages, &file, &shown, info) {
+        return write_failure(&error);
+    }
+    match send_to_printer(&shown) {
+        Ok(()) => Message::with("done.print_handed", vec![pages.len().to_string()]),
+        Err(error) => {
+            eprintln!("could not start printing: {error}");
+            Message::new("error.print_printer")
+        }
+    }
+}
+
+/// Removes the PDFs that earlier prints left in the temporary folder. A file that is still in use is kept.
+pub(crate) fn clear_old_print_files() {
+    clear_old_print_files_in(&std::env::temp_dir());
+}
+
+/// As [`clear_old_print_files`], in `folder`.
+fn clear_old_print_files_in(folder: &std::path::Path) {
+    let Ok(entries) = std::fs::read_dir(folder) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let name = entry.file_name();
+        let name = name.to_string_lossy();
+        if name.starts_with("curva-print-") && name.ends_with(".pdf") {
+            let _ = std::fs::remove_file(entry.path());
+        }
+    }
+}
+
 /// Writes each page as its own PDF in `folder`, named as in `names`, a name repeated getting a
 /// number after it, and titled as in `info` with that name after it. Returns how many were written, or the first error.
 fn write_each_sheet(
-    write: curva_document::formats::PageWriter,
+    write: PageWriter,
     names: &[String],
-    pages: &[curva_document::drawing::Page],
+    pages: &[Page],
     folder: &str,
-    info: &curva_document::formats::PageInfo,
+    info: &PageInfo,
 ) -> Result<usize, String> {
-    let folder = std::path::Path::new(folder);
+    let folder = Path::new(folder);
     let mut used: Vec<String> = Vec::new();
     for (name, page) in names.iter().zip(pages) {
         let name = unused_name(name, &used);
@@ -167,11 +278,11 @@ fn write_each_sheet(
             .filter(|part| !part.is_empty())
             .collect::<Vec<_>>()
             .join(", ");
-        let info = curva_document::formats::PageInfo {
+        let info = PageInfo {
             title,
             ..info.clone()
         };
-        write(std::slice::from_ref(page), &file, &shown, &info)?;
+        write_beside(write, std::slice::from_ref(page), &file, &shown, &info)?;
         used.push(name);
     }
     Ok(used.len())
@@ -188,17 +299,6 @@ fn unused_name(name: &str, used: &[String]) -> String {
         .map(|n| format!("{name} {n}"))
         .find(|candidate| !taken(candidate))
         .unwrap_or_default()
-}
-
-/// What a format reports, for the command line.
-fn written(
-    result: Result<curva_document::formats::Done, String>,
-    failed: impl Fn(String) -> Message,
-) -> Message {
-    match result {
-        Ok(done) => Message::with(done.key, done.args),
-        Err(error) => failed(error),
-    }
 }
 
 /// Asks the system to print the PDF written at `shown`: Windows' print verb for PDFs, `lp`
@@ -229,6 +329,33 @@ fn send_to_printer(shown: &str) -> Result<(), String> {
         command
     };
     command.spawn().map(|_| ()).map_err(|e| e.to_string())
+}
+
+/// The colours a job prints in, as the page drawing takes them.
+pub(crate) fn print_colour(
+    colour: curva_commands::JobColour,
+) -> curva_viewport::print::PrintColour {
+    use curva_commands::JobColour;
+    use curva_viewport::print::PrintColour;
+    match colour {
+        JobColour::Colour => PrintColour::Display,
+        JobColour::Grey => PrintColour::Grey,
+        JobColour::Black => PrintColour::Black,
+    }
+}
+
+/// The page as the job's output size makes it: fitted to the chosen paper, or as it is.
+fn fit_output(
+    page: curva_document::drawing::Page,
+    output: curva_commands::PrintOutput,
+) -> curva_document::drawing::Page {
+    match output.paper {
+        Some(paper) => {
+            let mm = paper.size.map(|side| side * paper.unit.millimetres());
+            curva_viewport::print::fit_page(&page, mm, output.scale_widths)
+        }
+        None => page,
+    }
 }
 
 #[cfg(test)]
@@ -268,5 +395,219 @@ mod name_tests {
         let used = vec!["A-101 Plan".to_owned()];
         assert_eq!(unused_name("A-101 Plan", &used), "A-101 Plan 2");
         assert_eq!(unused_name("a-101 plan", &used), "a-101 plan 2");
+    }
+}
+
+/// How many dots the drawing holds. Each one shows on every pane but prints on none.
+pub(crate) fn dots_left_out(doc: &curva_document::Document) -> usize {
+    doc.state()
+        .objects
+        .iter()
+        .filter(|object| {
+            matches!(
+                object.shape,
+                Shape::Annotation(curva_document::annotation::Annotation::Dot(_))
+            )
+        })
+        .count()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::dots_left_out;
+    use curva_document::annotation::{Annotation, Dot, Text, TextAlign};
+    use curva_document::{Document, Shape};
+
+    #[test]
+    fn a_drawing_says_how_many_dots_a_print_leaves_out() {
+        let mut doc = Document::default();
+        assert_eq!(dots_left_out(&doc), 0);
+        doc.add_annotation(Annotation::Dot(Dot {
+            at: [0.0, 0.0, 0.0],
+            content: "P1".to_owned(),
+            secondary: String::new(),
+            height: Dot::usual_height(),
+            font: None,
+        }));
+        doc.add_annotation(Annotation::Text(Text {
+            content: "Kitchen".to_owned(),
+            origin: [0.0, 0.0, 0.0],
+            x: [1.0, 0.0, 0.0],
+            y: [0.0, 1.0, 0.0],
+            height: 3.5,
+            font: None,
+            align: TextAlign::Left,
+            style: 0,
+        }));
+        assert_eq!(
+            dots_left_out(&doc),
+            1,
+            "only the dot is left out, not the text"
+        );
+        assert!(matches!(
+            doc.state().objects[0].shape,
+            Shape::Annotation(Annotation::Dot(_))
+        ));
+    }
+}
+
+#[cfg(test)]
+mod message_tests {
+    /// The messages a print can give without writing anything are in the English text: a sheet left out,
+    /// nothing to print, and no format to print with.
+    #[test]
+    fn a_print_that_writes_nothing_says_why_in_the_text() {
+        let text = include_str!("../../curva-commands/locales/en.txt");
+        for key in [
+            "error.print_skipped",
+            "error.print_nothing",
+            "error.print_no_format",
+        ] {
+            assert!(
+                text.lines()
+                    .any(|line| line.starts_with(&format!("{key} = "))),
+                "{key} is not in en.txt"
+            );
+        }
+    }
+}
+
+#[cfg(test)]
+mod failure_tests {
+    use super::failure_key;
+
+    #[test]
+    fn a_pdf_open_in_another_program_is_named_as_such() {
+        let sharing = "The process cannot access the file because it is being used by another process. (os error 32)";
+        assert_eq!(failure_key(sharing), "error.print_file_open");
+        assert_eq!(failure_key("os error 33"), "error.print_file_open");
+    }
+
+    #[test]
+    fn any_other_failure_says_the_file_could_not_be_written() {
+        assert_eq!(
+            failure_key("Access is denied. (os error 5)"),
+            "error.print_file_write"
+        );
+        assert_eq!(failure_key("no space left"), "error.print_file_write");
+    }
+}
+
+#[cfg(test)]
+mod write_tests {
+    use super::*;
+    use curva_document::drawing::Page;
+    use curva_document::formats::{Done, PageInfo};
+
+    fn folder(name: &str) -> std::path::PathBuf {
+        let folder =
+            std::env::temp_dir().join(format!("curva-print-test-{name}-{}", std::process::id()));
+        std::fs::remove_dir_all(&folder).ok();
+        std::fs::create_dir_all(&folder).unwrap();
+        folder
+    }
+
+    /// A writer that writes `text`, then fails when `fail` is set.
+    fn writer_of(text: &'static str, fail: bool) -> PageWriter {
+        // The writer is a plain function, so the cases are told apart by the text it writes.
+        match (text, fail) {
+            ("new", false) => |_, path, _, _| {
+                std::fs::write(path, "new").map_err(|e| e.to_string())?;
+                Ok(Done {
+                    key: "done.print",
+                    args: Vec::new(),
+                })
+            },
+            _ => |_, path, _, _| {
+                std::fs::write(path, "half").map_err(|e| e.to_string())?;
+                Err("No space left on device (os error 28)".to_owned())
+            },
+        }
+    }
+
+    #[test]
+    fn a_failed_print_leaves_the_pdf_that_was_there() {
+        let dir = folder("keep");
+        let file = dir.join("plan.pdf");
+        std::fs::write(&file, "old").unwrap();
+        let result = write_beside(
+            writer_of("half", true),
+            &[] as &[Page],
+            &file,
+            "plan.pdf",
+            &PageInfo::default(),
+        );
+        assert!(result.is_err());
+        assert_eq!(
+            std::fs::read_to_string(&file).unwrap(),
+            "old",
+            "the old PDF is whole"
+        );
+        assert!(
+            !dir.join("plan.pdf.part").exists(),
+            "no half-written copy is left"
+        );
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn a_good_print_replaces_the_pdf_and_leaves_no_part() {
+        let dir = folder("replace");
+        let file = dir.join("plan.pdf");
+        std::fs::write(&file, "old").unwrap();
+        write_beside(
+            writer_of("new", false),
+            &[] as &[Page],
+            &file,
+            "plan.pdf",
+            &PageInfo::default(),
+        )
+        .unwrap();
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "new");
+        assert!(!dir.join("plan.pdf.part").exists());
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn a_pdf_open_in_another_program_says_so() {
+        assert_eq!(
+            failure_key("The process cannot access the file (os error 32)"),
+            "error.print_file_open"
+        );
+        assert_eq!(
+            failure_key("No space left on device (os error 28)"),
+            "error.print_file_write"
+        );
+    }
+
+    #[test]
+    fn a_print_into_a_folder_that_is_not_there_says_the_file_cannot_be_written() {
+        let dir = folder("missing");
+        let file = dir.join("no-such-folder").join("plan.pdf");
+        let result = write_beside(
+            writer_of("new", false),
+            &[] as &[Page],
+            &file,
+            "plan.pdf",
+            &PageInfo::default(),
+        );
+        let error = result.expect_err("the folder is not there");
+        assert_eq!(failure_key(&error), "error.print_file_write");
+        assert!(!file.exists());
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn old_print_files_are_cleared_and_other_files_are_kept() {
+        let dir = std::env::temp_dir().join(format!("curva-clear-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let old = dir.join("curva-print-1.pdf");
+        let keep = dir.join("plan.pdf");
+        std::fs::write(&old, "x").unwrap();
+        std::fs::write(&keep, "y").unwrap();
+        clear_old_print_files_in(&dir);
+        assert!(!old.exists());
+        assert!(keep.exists());
+        std::fs::remove_dir_all(&dir).ok();
     }
 }

@@ -129,7 +129,15 @@ impl Recipe for BooleanUnion {
             return Err(Message::new("error.boolean.empty"));
         };
         let ids: Vec<u64> = bodies.iter().map(|(id, _)| *id).collect();
-        let message = Message::with("done.booleanunion", vec![ids.len().to_string()]);
+        let left_out = chosen.len() - ids.len();
+        let message = if left_out == 0 {
+            Message::with("done.booleanunion", vec![ids.len().to_string()])
+        } else {
+            Message::with(
+                "done.booleanunion_left_out",
+                vec![ids.len().to_string(), left_out.to_string()],
+            )
+        };
         Ok(result(
             cx,
             Some(whole),
@@ -215,6 +223,8 @@ mod live_tests {
         run(&mut doc, &["editboolean"]);
         doc.select(&[b]);
         run(&mut doc, &["move", "0,0", "1,0"]);
+        // The union remakes in the background: wait for it before reading the result.
+        doc.finish_remakes(true);
         let union = doc
             .state()
             .objects
@@ -232,6 +242,7 @@ mod live_tests {
         run(&mut doc, &["editboolean"]);
         doc.select(&[result]);
         run(&mut doc, &["move", "0,0", "0,5"]);
+        doc.finish_remakes(true);
         assert!(
             doc.state()
                 .objects
