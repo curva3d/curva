@@ -164,3 +164,70 @@ fn a_wall_picked_for_wallfromcurves_is_refused_and_says_why() {
     );
     assert_eq!(doc.state().objects.len(), 1, "only the wall");
 }
+
+/// A wall started, one point clicked, then Escape, as the Escape key does it.
+fn escape_halfway(doc: &mut Document) -> crate::Processor {
+    let mut processor = crate::Processor::default();
+    processor.submit(doc, "wall");
+    processor.click(doc, [0.0, 0.0, 0.0]);
+    processor.cancel(doc);
+    processor
+}
+
+#[test]
+fn escape_halfway_through_a_wall_makes_nothing_and_stops() {
+    let mut doc = Document::default();
+    let processor = escape_halfway(&mut doc);
+    assert!(!processor.is_running(), "the command has stopped");
+    assert_eq!(doc.state().objects.len(), 0, "no wall");
+}
+
+#[test]
+fn a_locked_layer_refuses_a_command_and_says_so() {
+    let mut doc = Document::default();
+    let line = doc.add(Curve::line([0.0; 3], [3000.0, 0.0, 0.0]).unwrap());
+    let layer = doc.add_layer("Locked".to_string());
+    doc.move_to_layer(&[line], layer);
+    doc.set_layer_locked(layer, true);
+    doc.select(&[line]);
+    let processor = run(&mut doc, &["wallfromcurves"]);
+    assert_eq!(doc.state().objects.len(), 1, "no wall from a locked line");
+    assert!(
+        processor.log().iter().any(|l| l.contains("locked")),
+        "{:?}",
+        processor.log()
+    );
+}
+
+#[test]
+fn a_new_wall_crossing_a_wall_with_a_door_is_made_and_the_door_stays() {
+    let mut doc = Document::default();
+    run(&mut doc, &["wall", "0,0", "4000,0", ""]);
+    run(&mut doc, &["door", "2000,300"]);
+    let door = doc.state().objects[1].id;
+    let host_before = doc.opo_object(door).and_then(|d| d.host);
+    run(&mut doc, &["wall", "2600,-1000", "2600,1000", ""]);
+    assert_eq!(
+        doc.state().objects.len(),
+        4,
+        "wall, door, and the new wall in two pieces"
+    );
+    assert_eq!(
+        doc.opo_object(door).and_then(|d| d.host),
+        host_before,
+        "the door keeps its wall"
+    );
+}
+
+#[test]
+fn a_new_wall_through_a_door_opening_says_so_in_one_line() {
+    let mut doc = Document::default();
+    run(&mut doc, &["wall", "0,0", "4000,0", ""]);
+    run(&mut doc, &["door", "2000,300"]);
+    let processor = run(&mut doc, &["wall", "2000,-1000", "2000,1000", ""]);
+    assert!(
+        processor.log().iter().any(|l| l.contains("opening")),
+        "{:?}",
+        processor.log()
+    );
+}
