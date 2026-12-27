@@ -273,3 +273,17 @@ Curva Lite a style has one top rail, posts and one kind of infill.
 13. Grasshopper styles, parameters and IFC export.
 
 Lines: 78 done, 11 differ, 10 missing, 28 wait on OPO, 8 unsure.
+
+## Gap check (check/railings-gaps, top bc5621d4f)
+
+Still missing, small first:
+- **Right-click Properties:** no Properties entry in the right-click menu for a railing (`selection_menu.rs`); the Railing > Style Properties entry is missing too. Shared with doors, windows, openings and stairs. Small to medium.
+- **Short cuts in the right-click menu:** delete, duplicate, isolate, hide, lock, control points, flip, select, update. Not in description. Medium.
+- **Round parts:** a corner in plan as break or mitre (library issue 139), and the balusters left out. Library work, waits on OPO.
+- **Clear gap with the top rail:** the opening under the top rail stays within the gap set. Take OPO's newer railing (library 144). Waits on OPO.
+- **Glass and mesh infill:** the newer engine makes them (opo-rs 103). Waits on OPO.
+- **The command goes on with the next railing:** ours ends after one, as `docs/behaviour/34`. Small, if the behaviour is confirmed.
+
+Style panel (Lourenço chooses): the style list's toolbar buttons, the parts of a style in a tree, a style made from a Grasshopper definition, and the start style's values.
+
+Not checked on this top: whether every other row is still right, since the rows were written from Curva Lite.
