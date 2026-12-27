@@ -203,6 +203,9 @@ impl<R: Recipe> RecipeCommand<R> {
             let owners = doc.picked_part_owners();
             return Some(self.step(doc, Some(Answer::Objects(owners))));
         }
+        if step.refuses_walls && wall_among(doc, &doc.selection()) {
+            return Some(Step::Failed(Message::new("error.walls_not_split")));
+        }
         let chosen = self.chosen(doc, step, doc.selection());
         if (step.least..=step.most).contains(&chosen.len()) {
             return Some(self.step(doc, Some(Answer::Objects(chosen))));
@@ -663,6 +666,11 @@ impl<R: Recipe> RecipeCommand<R> {
                 let Some(step) = step.filter(|s| s.kind == Kind::Objects) else {
                     return ControlFlow::Break(crate::commands::unexpected_step());
                 };
+                if step.refuses_walls && wall_among(doc, &ids) {
+                    return ControlFlow::Break(Step::Failed(Message::new(
+                        "error.walls_not_split",
+                    )));
+                }
                 let chosen = self.chosen(doc, &step, ids);
                 if !(step.least..=step.most).contains(&chosen.len()) {
                     return ControlFlow::Break(self.ask(doc));
@@ -732,4 +740,13 @@ impl<R: Recipe> RecipeCommand<R> {
             ..Request::new("prompt.option.name", Kind::Path)
         })
     }
+}
+
+/// Whether an OPO object (a wall, a door or another of its kind) is among `ids`: those are not
+/// curves, so a step that refuses walls says so rather than leaving them out.
+fn wall_among(doc: &Document, ids: &[u64]) -> bool {
+    doc.state()
+        .objects
+        .iter()
+        .any(|o| ids.contains(&o.id) && matches!(o.shape, curva_document::Shape::Opo(_)))
 }
