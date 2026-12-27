@@ -15,7 +15,7 @@ use curva_kernel::{Body, Curve};
 use curva_viewport::{CPlane, SnapSet, constrained};
 use std::collections::HashSet;
 
-/// A corner grip: the slab its corner belongs to (`None` for walls) and where it is.
+/// A corner grip: the slab or table it belongs to (`None` for walls) and where it is.
 type Grip = (Option<u64>, Point);
 
 /// Which side of a door an arrow flips.
@@ -57,24 +57,27 @@ pub(crate) fn corners(doc: &Document, wall: u64) -> Vec<Point> {
 pub(crate) fn move_corner_in_doc(doc: &mut Document, from: Point, to: Point) -> usize {
     let mark = doc.undo_mark();
     let before = doc.state().clone();
-    let mut moved = 0;
-    for wall in walls(doc) {
-        let Some(path) = doc
-            .opo_object(wall)
-            .and_then(|o| o.inputs.get(PATH))
-            .cloned()
-        else {
-            continue;
-        };
-        let mut runs = vec![path];
-        if move_corner(&mut runs, from, to) > 0 {
-            let path = runs.remove(0);
-            doc.edit_opo(wall, |o| {
-                o.inputs.insert(PATH.to_owned(), path);
-            });
-            moved += 1;
+    let moved = doc.batch_edits(|doc| {
+        let mut moved = 0;
+        for wall in walls(doc) {
+            let Some(path) = doc
+                .opo_object(wall)
+                .and_then(|o| o.inputs.get(PATH))
+                .cloned()
+            else {
+                continue;
+            };
+            let mut runs = vec![path];
+            if move_corner(&mut runs, from, to) > 0 {
+                let path = runs.remove(0);
+                doc.edit_opo(wall, |o| {
+                    o.inputs.insert(PATH.to_owned(), path);
+                });
+                moved += 1;
+            }
         }
-    }
+        moved
+    });
     doc.squash_undo(mark, before);
     moved
 }
@@ -118,6 +121,42 @@ fn joined_walls(doc: &Document, corner: Point) -> Vec<u64> {
     cluster
 }
 
+/// What a drag of a point it holds shows while it lasts: a slab's outline as it would be moved, a
+/// space's room where the point lands, or else a cross at the point, so the point follows the
+/// pointer and does not wait for the release.
+fn owner_preview(doc: &Document, owner: u64, from: Point, to: Point) -> (Vec<Curve>, Vec<Body>) {
+    if table_edit::is_table(doc, owner) {
+        let outline = table_edit::outline_at(doc, owner, to)
+            .and_then(|points| Curve::polyline(points, true).ok());
+        return (
+            outline.map_or_else(|| cross(to), |line| vec![line]),
+            Vec::new(),
+        );
+    }
+    if doc.opo_object(owner).is_some() {
+        return slab_edit::preview(doc, owner, from, to);
+    }
+    let room = doc
+        .closed_room_outline(owner, to)
+        .and_then(|outline| Curve::polyline(outline, true).ok());
+    match room {
+        Some(room) => (vec![room], Vec::new()),
+        None => (cross(to), Vec::new()),
+    }
+}
+
+/// A small cross at `at`, in the plane of the drag.
+fn cross(at: Point) -> Vec<Curve> {
+    const ARM: f64 = 200.0;
+    [
+        ([at[0] - ARM, at[1], at[2]], [at[0] + ARM, at[1], at[2]]),
+        ([at[0], at[1] - ARM, at[2]], [at[0], at[1] + ARM, at[2]]),
+    ]
+    .into_iter()
+    .filter_map(|(a, b)| Curve::line(a, b).ok())
+    .collect()
+}
+
 /// What a drag shows while it lasts: the walls the corner moves, as they would be once moved, as
 /// lines and as solids. The solids are built without their doors, so the preview stays quick; the
 /// openings come back on release. Empty when no drag is under way, so nothing is left behind.
@@ -126,7 +165,7 @@ pub(crate) fn drag_preview(doc: &Document, drag: Option<&CornerDrag>) -> (Vec<Cu
         return (Vec::new(), Vec::new());
     };
     if let Some(owner) = drag.owner {
-        return slab_edit::preview(doc, owner, drag.from, drag.to);
+        return owner_preview(doc, owner, drag.from, drag.to);
     }
     let mut lines = Vec::new();
     let group = joined_walls(doc, drag.from);
@@ -171,7 +210,7 @@ pub(crate) fn doors_off_walls(doc: &Document, walls: &[u64]) -> usize {
 /// leaves it as it was and makes no undo step.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct CornerDrag {
-    /// The slab whose corner it is; `None` for a corner of walls.
+    /// The slab or table whose grip it is; `None` for a corner of walls.
     pub(crate) owner: Option<u64>,
     /// Where the corner was when the drag began.
     pub(crate) from: Point,
@@ -197,7 +236,7 @@ impl CornerDrag {
     /// Ends the drag: the corner moves in the model, as one undo step.
     pub(crate) fn commit(self, doc: &mut Document) -> usize {
         match self.owner {
-            Some(owner) => usize::from(slab_edit::move_corner(doc, owner, self.from, self.to)),
+            Some(owner) => move_owned(doc, owner, self.from, self.to),
             None => move_corner_in_doc(doc, self.from, self.to),
         }
     }
@@ -206,13 +245,25 @@ impl CornerDrag {
     pub(crate) fn cancel(self) {}
 }
 
+/// Moves what a drag holds, a table's anchor, a space's room point or a slab's corner, as one
+/// undo step. Returns how many points moved.
+fn move_owned(doc: &mut Document, owner: u64, from: Point, to: Point) -> usize {
+    if table_edit::move_origin(doc, owner, from, to) {
+        return 1;
+    }
+    if space_edit::move_point(doc, owner, from, to) {
+        return 1;
+    }
+    usize::from(slab_edit::move_corner(doc, owner, from, to))
+}
+
 /// How far from a door's place along its wall its arrows sit, in the model's unit.
 const ARROW_OFFSET: f64 = 300.0;
 
 /// The walls' corners and the doors' arrows, on screen, with what they are.
 impl Curva {
     /// The corners of the selected walls and slabs as screen points in the pane, each with the
-    /// slab it belongs to, if it is a slab's.
+    /// slab or table it belongs to, if it is one's.
     fn selected_corners(&self, pane: usize, size: [f64; 2]) -> Vec<(Grip, [f64; 2])> {
         let camera = self.panes[pane].camera;
         // Nothing selected is the usual case, and then no wall need be looked for.
@@ -225,6 +276,14 @@ impl Curva {
             .filter(|wall| selected.contains(wall))
             .flat_map(|wall| corners(&self.doc, wall))
             .map(|at| (None, at))
+            .chain(
+                table_edit::selected_points(&self.doc)
+                    .into_iter()
+                    .map(|(table, at)| (Some(table), at)),
+                space_edit::selected_points(&self.doc)
+                    .into_iter()
+                    .map(|(label, at)| (Some(label), at)),
+            )
             .chain(
                 slab_edit::selected_corners(&self.doc)
                     .into_iter()
@@ -715,12 +774,7 @@ fn landing(
 /// fall. A wall's path and a slab's outline stay level.
 fn may_rise(doc: &Document, drag: &CornerDrag) -> bool {
     drag.owner
-        .is_some_and(|owner| is_railing(doc.opo_object(owner)))
-}
-
-/// Whether an object is a railing, whose library type starts with `railing`.
-fn is_railing(object: Option<&curva_document::opo::OpoObject>) -> bool {
-    object.is_some_and(|o| o.opo_type.starts_with("railing"))
+        .is_some_and(|owner| railing_edit::is_railing(doc.opo_object(owner)))
 }
 
 /// Whether a point lies on one of the lines: on a segment, or at one of the points of a line.

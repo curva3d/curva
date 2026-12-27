@@ -194,6 +194,32 @@ pub fn text_outlines(
     Ok(glyphs)
 }
 
+/// The width of `text` set in `font` with capital height about `height`, in the same units as the
+/// glyphs of [`text_outlines`] are placed by: the advance of the whole text, scaled as they are.
+///
+/// # Errors
+///
+/// When the font cannot be read.
+pub fn text_width(text: &str, font: &[u8], height: f64) -> Result<f64, KernelError> {
+    use skrifa::MetadataProvider;
+    use skrifa::instance::{LocationRef, Size};
+    let face = skrifa::FontRef::new(font)
+        .map_err(|e| KernelError(format!("the font could not be read: {e}")))?;
+    let metrics = face.metrics(Size::unscaled(), LocationRef::default());
+    let per_em = f64::from(metrics.units_per_em);
+    let capital = metrics.cap_height.map_or(per_em * 0.7, f64::from);
+    let widths = face.glyph_metrics(Size::unscaled(), LocationRef::default());
+    let charmap = face.charmap();
+    let advance: f64 = text
+        .chars()
+        .map(|ch| match charmap.map(ch) {
+            Some(glyph) => f64::from(widths.advance_width(glyph).unwrap_or(0.0)),
+            None => per_em * 0.5,
+        })
+        .sum();
+    Ok(advance * height / capital.max(1.0))
+}
+
 #[cfg(test)]
 mod tests {
     use super::{font_bytes, text_outlines};

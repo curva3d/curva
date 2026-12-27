@@ -117,6 +117,9 @@ impl Curva {
                 && text.content != words
             {
                 let changed = curva_document::annotation::Text {
+                    columns: Vec::new(),
+                    heading_rows: 0,
+                    total_rows: 0,
                     content: words,
                     ..text
                 };

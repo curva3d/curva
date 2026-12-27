@@ -11,11 +11,6 @@ fn id_set(ids: &[u64]) -> BTreeSet<u64> {
 }
 
 #[cfg(test)]
-pub mod floor_area;
-mod outline_join;
-pub mod follows_walls;
-pub mod rooms;
-pub mod wall_faces;
 mod bulk_tests;
 
 mod edges;
@@ -25,9 +20,7 @@ pub use mesh_picks::{MeshPart, MeshPick};
 mod borrowed;
 mod part_moves;
 pub use part_moves::CornerPick;
-mod drag_steps;
 mod extrude;
-mod extrude_height;
 mod grips;
 mod history;
 mod identity;
@@ -35,12 +28,10 @@ mod network;
 mod patch_record;
 mod record_surfaces;
 mod undo_budget;
-pub use drag_steps::DragSteps;
 pub use grips::Grip;
 pub use undo_budget::UndoLimits;
 use undo_budget::weigh;
 pub mod blocks;
-pub mod quantities;
 pub use blocks::{BlockDefinition, BlockEdit, Instance, PLACED_AS_IS, Placement};
 mod disk;
 pub use disk::DiskState;
@@ -58,14 +49,14 @@ pub mod formats;
 pub mod hatch;
 pub mod layout_folders;
 pub mod layouts;
+pub mod floor_area;
+pub mod follows_walls;
 pub mod levels;
 pub mod log_file;
 pub mod meshing;
 pub mod opo;
-mod opo_covers;
 mod organise;
 pub mod plan;
-pub mod primitive_sizes;
 mod purge;
 pub use purge::{PurgeWhat, Purged};
 pub mod progress;
@@ -80,6 +71,8 @@ pub mod units;
 pub use shape::Shape;
 mod file_error;
 mod save_problem;
+pub mod spaces;
+pub mod template;
 mod unsaved;
 mod views;
 pub use views::{SavedCPlane, SavedView, views_for_viewports};
@@ -91,12 +84,18 @@ pub use history::{
 pub use network::network_families;
 pub use patch_record::{PatchMethod, PatchOptions, make_patch, patch_body};
 
-mod copying;
 mod groups;
 mod linetype;
 mod object;
+pub mod quantities;
+pub mod schedule;
+pub mod schedule_fields;
+mod outline_join;
+pub mod room_spaces;
+pub mod rooms;
 mod snapshot;
 mod state;
+pub mod wall_faces;
 pub use groups::numbered_group_name;
 pub use layers::*;
 pub use linetype::*;
@@ -142,6 +141,8 @@ struct Step {
 /// An open model.
 #[derive(Debug, Default)]
 pub struct Document {
+    /// Holds the tables from being brought up to date until a batch of edits ends (`batch_edits`).
+    pub(crate) schedules_held: bool,
     state: State,
     selection: BTreeSet<u64>,
     /// Earlier states, each with the selection that came with it, newest last.
@@ -177,6 +178,10 @@ pub struct Document {
     remembered_text: std::collections::BTreeMap<String, String>,
     /// The objects the last recorded change made or altered, for `SelLast`. Not saved.
     last_changed: Vec<u64>,
+    /// For each room space: the walls on its level as they were when its outline was last found,
+    /// so that the outline is found again only when they change. Not saved, so the first refresh
+    /// after opening finds every room again.
+    room_signatures: std::collections::BTreeMap<u64, u64>,
     /// The selection before it was last replaced, for `SelPrev`. Not saved.
     previous_selection: Vec<u64>,
     /// Views saved under a name. Saved in the file, but not part of undo.
@@ -512,7 +517,6 @@ impl Document {
             .objects
             .retain(|object| !ids.contains(&object.id));
         self.selection.retain(|id| !ids.contains(id));
-        self.follow_covers();
     }
 
     /// Moves objects by a vector.
@@ -535,6 +539,79 @@ impl Document {
                 let object = std::sync::Arc::make_mut(object);
                 object.shape = object.shape.mapped(change);
                 object.recipe = None;
+            }
+        }
+    }
+
+    /// Adds turned, mirrored or resized copies of objects and returns the new ids.
+    pub fn copy_transformed(&mut self, ids: &[u64], change: &Similarity) -> Vec<u64> {
+        self.copy_with(ids, |shape| shape.mapped(change), |p| change.point(p))
+    }
+
+    /// Adds moved copies of objects and returns the new ids.
+    pub fn copy(&mut self, ids: &[u64], by: Point) -> Vec<u64> {
+        self.copy_with(
+            ids,
+            |shape| shape.translated(by),
+            |p| [p[0] + by[0], p[1] + by[1], p[2] + by[2]],
+        )
+    }
+
+    /// Adds copies of objects, changed by `change` (and their points by `move_point`), and gives
+    /// loft copies their memory (#loft memory) and a copied room space its own outline (#spaces).
+    /// Returns the new ids.
+    fn copy_with(
+        &mut self,
+        ids: &[u64],
+        change: impl Fn(&Shape) -> Shape,
+        move_point: impl Fn(Point) -> Point,
+    ) -> Vec<u64> {
+        let ids = id_set(ids);
+        let copies: Vec<(u64, Shape, u64)> = self
+            .state
+            .objects
+            .iter()
+            .filter(|object| ids.contains(&object.id))
+            .map(|object| (object.id, change(&object.shape), object.layer))
+            .collect();
+        let originals: Vec<u64> = copies.iter().map(|(id, ..)| *id).collect();
+        let new: Vec<u64> = copies
+            .into_iter()
+            .map(|(_, shape, layer)| self.add_shape_on(shape, Some(layer)))
+            .collect();
+        self.copy_memory(&originals, &new, &change);
+        self.copy_details(&originals, &new);
+        self.remap_spaces(&originals, &new, &change, &move_point);
+        new
+    }
+
+    /// Gives each copy what its original has that the copy does not get from its shape: name,
+    /// colour, line type, print width and user text. A door or window copied with its wall is
+    /// hosted by the copy of that wall; one copied alone stays in the wall it was in.
+    fn copy_details(&mut self, originals: &[u64], copies: &[u64]) {
+        let pairs: Vec<(u64, u64)> = originals
+            .iter()
+            .copied()
+            .zip(copies.iter().copied())
+            .collect();
+        for &(original, copy) in &pairs {
+            let Some(source) = self.state.object(original).cloned() else {
+                continue;
+            };
+            let Some(object) = self.state.object_mut(copy) else {
+                continue;
+            };
+            let object = std::sync::Arc::make_mut(object);
+            object.name.clone_from(&source.name);
+            object.colour = source.colour;
+            object.linetype = source.linetype;
+            object.print_width = source.print_width;
+            object.user_text.clone_from(&source.user_text);
+            if let Shape::Opo(opo) = &mut object.shape
+                && let Some(host) = opo.host.as_mut()
+                && let Some((_, wall)) = pairs.iter().find(|(old, _)| *old == host.wall)
+            {
+                host.wall = *wall;
             }
         }
     }
@@ -589,6 +666,7 @@ impl Document {
 
     /// Records `before` as one undo step, and clears anything that could be redone.
     pub fn record_change(&mut self, before: State) {
+        self.refresh_tables_for(&before);
         let earlier: std::collections::BTreeMap<u64, &Shape> =
             before.objects.iter().map(|o| (o.id, &o.shape)).collect();
         let mut touched: Vec<u64> = self

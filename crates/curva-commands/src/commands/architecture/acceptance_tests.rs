@@ -226,3 +226,173 @@ fn the_hand_cut_plan_matches_the_table() {
     let plan = draw_plan(false);
     check_against(&plan.doc, &plan.walls, HAND_CUT_TABLE, HAND_CUT_TOTAL);
 }
+
+/// Four walls round an 8000 by 6000 box, 300 mm thick, drawn in the document's unit; the slab from
+/// them, at the outer face, is returned with the span of its outline.
+fn slab_from_box(unit: curva_document::Unit, sides: [(&str, &str); 4]) -> ([f64; 2], [f64; 2]) {
+    let mut doc = Document::default();
+    doc.set_unit(unit, false);
+    for (a, b) in sides {
+        run(&mut doc, &["wall", "height", "3000", a, b, ""]);
+    }
+    for wall in walls_of(&doc) {
+        set_layers(&mut doc, wall, &[("concrete_block", 0.3, true)]);
+        doc.edit_opo(wall, |w| {
+            w.values
+                .insert("location_line".into(), serde_json::json!("wall_centre"));
+        });
+    }
+    run(&mut doc, &["slab", "FromWalls", ""]);
+    let slab = doc
+        .state()
+        .objects
+        .iter()
+        .find_map(|o| match &o.shape {
+            curva_document::Shape::Opo(x) if x.opo_type == curva_architecture::slabs::SLAB_TYPE => {
+                x.inputs.get(curva_architecture::slabs::BOUNDARY).cloned()
+            }
+            _ => None,
+        })
+        .expect("a slab");
+    let xs = slab.iter().map(|p| p[0]);
+    let ys = slab.iter().map(|p| p[1]);
+    (
+        [
+            xs.clone().fold(f64::MAX, f64::min),
+            ys.clone().fold(f64::MAX, f64::min),
+        ],
+        [xs.fold(f64::MIN, f64::max), ys.fold(f64::MIN, f64::max)],
+    )
+}
+
+#[test]
+fn a_slab_from_walls_follows_the_outer_face_in_millimetres() {
+    let sides = [
+        ("0,0", "8000,0"),
+        ("8000,0", "8000,6000"),
+        ("8000,6000", "0,6000"),
+        ("0,6000", "0,0"),
+    ];
+    // Walls on their centre lines, 300 mm thick: the outer face is 150 mm beyond the drawn box.
+    let (lo, hi) = slab_from_box(curva_document::Unit::Millimetres, sides);
+    assert!(
+        (lo[0] + 150.0).abs() < 1e-6 && (lo[1] + 150.0).abs() < 1e-6,
+        "lo {lo:?}"
+    );
+    assert!(
+        (hi[0] - 8150.0).abs() < 1e-6 && (hi[1] - 6150.0).abs() < 1e-6,
+        "hi {hi:?}"
+    );
+}
+
+#[test]
+fn a_slab_from_walls_follows_the_outer_face_in_metres() {
+    let sides = [
+        ("0,0", "8,0"),
+        ("8,0", "8,6"),
+        ("8,6", "0,6"),
+        ("0,6", "0,0"),
+    ];
+    let (lo, hi) = slab_from_box(curva_document::Unit::Metres, sides);
+    assert!(
+        (lo[0] + 0.15).abs() < 1e-6 && (lo[1] + 0.15).abs() < 1e-6,
+        "lo {lo:?}"
+    );
+    assert!(
+        (hi[0] - 8.15).abs() < 1e-6 && (hi[1] - 6.15).abs() < 1e-6,
+        "hi {hi:?}"
+    );
+}
+
+/// The span of a slab's outline, in the model's units.
+fn slab_span(doc: &Document) -> ([f64; 2], [f64; 2]) {
+    let slab = doc
+        .state()
+        .objects
+        .iter()
+        .find_map(|o| match &o.shape {
+            curva_document::Shape::Opo(x) if x.opo_type == curva_architecture::slabs::SLAB_TYPE => {
+                x.inputs.get(curva_architecture::slabs::BOUNDARY).cloned()
+            }
+            _ => None,
+        })
+        .expect("a slab");
+    let xs = slab.iter().map(|p| p[0]);
+    let ys = slab.iter().map(|p| p[1]);
+    (
+        [
+            xs.clone().fold(f64::MAX, f64::min),
+            ys.clone().fold(f64::MAX, f64::min),
+        ],
+        [xs.fold(f64::MIN, f64::max), ys.fold(f64::MIN, f64::max)],
+    )
+}
+
+/// A slab from four walls on the centre lines of a box, the right wall moved by `by` in one undo
+/// step with the slab's update: the slab follows, and one undo takes both back.
+fn move_right_wall(unit: curva_document::Unit, sides: [(&str, &str); 4], by: &str) {
+    let mut doc = Document::default();
+    doc.set_unit(unit, false);
+    for (a, b) in sides {
+        run(&mut doc, &["wall", "height", "3000", a, b, ""]);
+    }
+    for wall in walls_of(&doc) {
+        set_layers(&mut doc, wall, &[("concrete_block", 0.3, true)]);
+        doc.edit_opo(wall, |w| {
+            w.values
+                .insert("location_line".into(), serde_json::json!("wall_centre"));
+        });
+    }
+    run(&mut doc, &["slab", "FromWalls", ""]);
+    let (lo, hi) = slab_span(&doc);
+    let right = walls_of(&doc)[1];
+    let mark = doc.undo_mark();
+    let before = doc.state().clone();
+    doc.select(&[right]);
+    run(&mut doc, &["move", "0,0", by]);
+    let slab = doc
+        .state()
+        .objects
+        .iter()
+        .find(|o| matches!(&o.shape, curva_document::Shape::Opo(x) if x.opo_type == curva_architecture::slabs::SLAB_TYPE))
+        .map(|o| o.id)
+        .expect("a slab");
+    curva_architecture::slab_walls::set_outline_from_record(&mut doc, slab)
+        .expect("the walls still close");
+    doc.squash_undo(mark, before);
+    let (_, moved_hi) = slab_span(&doc);
+    assert!(
+        moved_hi[0] > hi[0],
+        "the slab grew with the wall: {moved_hi:?}"
+    );
+    doc.undo();
+    assert_eq!(slab_span(&doc), (lo, hi), "one undo takes the slab back");
+}
+
+#[test]
+fn moving_a_wall_500_moves_its_slab_and_one_undo_takes_both_back_in_millimetres() {
+    move_right_wall(
+        curva_document::Unit::Millimetres,
+        [
+            ("0,0", "8000,0"),
+            ("8000,0", "8000,6000"),
+            ("8000,6000", "0,6000"),
+            ("0,6000", "0,0"),
+        ],
+        "500,0",
+    );
+}
+
+#[test]
+fn moving_a_wall_500_moves_its_slab_and_one_undo_takes_both_back_in_metres() {
+    move_right_wall(
+        curva_document::Unit::Metres,
+        [
+            ("0,0", "8,0"),
+            ("8,0", "8,6"),
+            ("8,6", "0,6"),
+            ("0,6", "0,0"),
+        ],
+        "0.5,0",
+    );
+}

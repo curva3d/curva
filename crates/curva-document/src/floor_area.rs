@@ -2,10 +2,11 @@
 //! areas measured from it (see docs/drafts/floor-area.md). Points are in the model's units.
 
 use crate::outline_join;
-use serde::{Deserialize, Serialize};
 use curva_kernel::{Curve, Point};
+use serde::{Deserialize, Serialize};
 
 /// What an area is measured to: the outer face of the walls, their centre line or their inner face.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Measure {
     Outer,

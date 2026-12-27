@@ -77,6 +77,9 @@ pub(crate) fn text_in(entity: &CadText) -> Option<Text> {
     };
     let at = from_object(p3(anchor), normal);
     (entity.height > 0.0 && !entity.value.trim().is_empty()).then(|| Text {
+        columns: Vec::new(),
+        heading_rows: 0,
+        total_rows: 0,
         content: entity.value.clone(),
         origin: std::array::from_fn(|i| at[i] - y[i] * drop),
         x,
@@ -166,6 +169,9 @@ pub(crate) fn mtext_in(entity: &MText) -> Option<Text> {
     let content = plain_mtext(&entity.value);
     let at = p3(&entity.insertion_point);
     (entity.height > 0.0 && !content.trim().is_empty()).then(|| Text {
+        columns: Vec::new(),
+        heading_rows: 0,
+        total_rows: 0,
         content,
         origin: std::array::from_fn(|i| at[i] - y[i] * entity.height),
         x,
@@ -479,6 +485,9 @@ mod tests {
         let mut doc = Document::default();
         let (s, c) = 0.5_f64.sin_cos();
         doc.add_annotation(Annotation::Text(Text {
+            columns: Vec::new(),
+            heading_rows: 0,
+            total_rows: 0,
             content: "Hall\nKitchen".to_owned(),
             origin: [10.0, 20.0, 0.0],
             x: [c, s, 0.0],
@@ -511,10 +520,42 @@ mod tests {
     }
 
     #[test]
+    fn a_table_goes_out_line_by_line_with_its_heading_and_totals_in_dxf() {
+        // A table is a text of three lines: its heading, one row and its totals line. Each line
+        // goes out as its own text, in order, with the words of the cells.
+        let mut doc = Document::default();
+        doc.add_annotation(Annotation::Text(Text {
+            columns: Vec::new(),
+            heading_rows: 1,
+            total_rows: 1,
+            content: "Name Length\nWall A 3.000\nTotals 3.000".to_owned(),
+            origin: [0.0, 0.0, 0.0],
+            x: [1.0, 0.0, 0.0],
+            y: [0.0, 1.0, 0.0],
+            height: 2.5,
+            font: None,
+            align: TextAlign::Left,
+            style: 0,
+        }));
+        let back = notes(&round_trip(&doc, Format::Dxf));
+        assert_eq!(back.len(), 3, "one text per line of the table");
+        assert_eq!(back[0].content, "Name Length");
+        assert_eq!(back[1].content, "Wall A 3.000");
+        assert_eq!(back[2].content, "Totals 3.000");
+        // Each line sits one line spacing below the one before it.
+        let down = 2.5 * curva_document::annotation::LINE_SPACING;
+        assert!((back[0].origin[1] - back[1].origin[1] - down).abs() < 1e-6);
+        assert!((back[1].origin[1] - back[2].origin[1] - down).abs() < 1e-6);
+    }
+
+    #[test]
     fn fields_go_out_worked_out() {
         let mut doc = Document::default();
         doc.set_document_text("Project", "Pier");
         doc.add_annotation(Annotation::Text(Text {
+            columns: Vec::new(),
+            heading_rows: 0,
+            total_rows: 0,
             content: "%<DocumentText(\"Project\")>%".to_owned(),
             origin: [0.0; 3],
             x: [1.0, 0.0, 0.0],

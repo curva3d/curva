@@ -237,6 +237,9 @@ pub(crate) fn shown_annotation(
     let resolve = |content: &str| curva_document::fields::resolve(content, state, space, fields);
     match annotation {
         Annotation::Text(text) if text.content.contains("%<") => Annotation::Text(Text {
+            columns: Vec::new(),
+            heading_rows: 0,
+            total_rows: 0,
             content: resolve(&text.content),
             ..text.clone()
         }),

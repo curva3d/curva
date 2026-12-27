@@ -310,6 +310,11 @@ impl<R: Recipe> RecipeCommand<R> {
                                 o.curve().is_some_and(|c| c.is_closed().unwrap_or(false))
                                     && !doc.state().clipping_planes.iter().any(|c| c.frame == o.id)
                             }
+                            Only::Walls => matches!(
+                                &o.shape,
+                                curva_document::Shape::Opo(x)
+                                    if x.opo_type == curva_architecture::walls::WALL_TYPE
+                            ),
                         }
                 })
             })
@@ -555,10 +560,18 @@ impl<R: Recipe> RecipeCommand<R> {
                 Edit::UnlockAll => {
                     doc.unlock_all();
                 }
+                edit @ (Edit::UserText(_) | Edit::SetNumbers(_)) => apply_table(doc, &added, edit),
                 Edit::WallPath(wall, path) => {
                     doc.edit_opo(wall, |o| {
                         o.inputs.insert(curva_document::opo::PATH.to_owned(), path);
                     });
+                }
+                Edit::UserTextLink(links) => {
+                    for (index, key, target) in links {
+                        if let (Some(&id), Some(&to)) = (added.get(index), added.get(target)) {
+                            doc.add_user_text(id, &[(key, to.to_string())]);
+                        }
+                    }
                 }
                 Edit::LayerNew(path) => {
                     let layer = doc.layer_at_path(&path);
@@ -592,9 +605,7 @@ impl<R: Recipe> RecipeCommand<R> {
                 }
                 Edit::Select(ids) => doc.select(&ids),
                 Edit::SelectPieces => doc.select(&[changed.as_slice(), &added].concat()),
-                Edit::Show(ids) => {
-                    doc.show(&ids);
-                }
+                Edit::Show(ids) => doc.show(&ids),
                 Edit::SectionStyle(ids, style) => doc.set_section_style(&ids, style),
                 Edit::LayerSectionStyle(layers, style) => {
                     for layer in layers {
@@ -778,6 +789,33 @@ impl<R: Recipe> RecipeCommand<R> {
             }
             None => crate::commands::unexpected_step(),
         }
+    }
+}
+
+/// Applies a table's edit: the marks of the objects just made, or the numbers of existing ones.
+fn apply_table(doc: &mut Document, added: &[u64], edit: Edit) {
+    match edit {
+        Edit::UserText(tags) => set_marks(doc, added, tags),
+        Edit::SetNumbers(numbers) => set_numbers(doc, numbers),
+        _ => {}
+    }
+}
+
+/// Writes a table's marks onto the objects just made, each by its place in `added`.
+fn set_marks(doc: &mut Document, added: &[u64], tags: Vec<(usize, Vec<(String, String)>)>) {
+    for (index, pairs) in tags {
+        if let Some(&id) = added.get(index) {
+            for (key, value) in &pairs {
+                doc.set_user_text(&[id], key, value);
+            }
+        }
+    }
+}
+
+/// Sets the numbers of existing objects, each by its id.
+fn set_numbers(doc: &mut Document, numbers: Vec<(u64, String)>) {
+    for (id, number) in numbers {
+        doc.set_user_text(&[id], curva_document::schedule::NUMBER_KEY, &number);
     }
 }
 
