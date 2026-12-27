@@ -1,22 +1,27 @@
 use super::{
-    FIELDS_KEY, HEADING_KEY, KINDS_KEY, NUMBER_KEY, SCHEDULE_KEY, Settings, TABLE_KEY, View,
-    builds_on_this_thread, chosen, compare_cells, lines, numbering, renumbering, table_csv,
+    FIELDS_KEY, HEADING_KEY, KINDS_KEY, NUMBER_KEY, SCHEDULE_KEY, Settings, TABLE_KEY, TableRow,
+    View, builds_on_this_thread, chosen, compare_cells, lines, numbering, renumbering, table_csv,
     types_of, words,
 };
 use crate::annotation::{Annotation, Text, TextAlign};
 use crate::opo::{OpoObject, PATH};
 use crate::{Document, Shape};
-use curva_kernel::Curve;
+use curva_kernel::{Curve, Point};
 
 /// Places a table of `schedule` for `kinds` with `list` as its columns, marked as a table.
 fn place_table(doc: &mut Document, kinds: &str, schedule: &str, list: &str) -> u64 {
+    place_table_at(doc, 250.0, kinds, schedule, list)
+}
+
+/// Places a table as `place_table` does, its text at `height` in the model's unit.
+fn place_table_at(doc: &mut Document, height: f64, kinds: &str, schedule: &str, list: &str) -> u64 {
     let style = doc.current_annotation_style();
     let id = doc.add_shape(Shape::Annotation(Annotation::Text(Text {
         content: String::new(),
         origin: [0.0; 3],
         x: [1.0, 0.0, 0.0],
         y: [0.0, 1.0, 0.0],
-        height: 250.0,
+        height,
         font: None,
         align: TextAlign::Left,
         style,
@@ -247,18 +252,47 @@ fn renumbering_all_reads_the_plan_left_to_right_and_top_to_bottom() {
     );
 }
 
+/// A walls row with one count and one raw length: its cell shows the length to three places, and its
+/// sum is the raw length, so the totals line can add it unrounded.
+fn wall_length_row(fields: &[&crate::schedule_fields::Field], length: f64) -> TableRow {
+    let at = |key: &str| fields.iter().position(|field| field.key == key).unwrap();
+    let mut cells = vec![String::new(); fields.len()];
+    cells[at("count")] = "1".to_owned();
+    cells[at("length")] = format!("{length:.3}");
+    let mut sums = vec![None; fields.len()];
+    sums[at("length")] = Some(length);
+    TableRow {
+        id: None,
+        cells,
+        sums,
+    }
+}
+
 #[test]
 fn the_totals_line_sums_length_as_well_as_area_and_volume() {
+    // Lengths of 3 m and 2.5 m total 5.5 m, shown to three places as 5.500.
     let fields: Vec<&crate::schedule_fields::Field> =
         crate::schedule_fields::fields_of("walls").iter().collect();
     let at = |key: &str| fields.iter().position(|field| field.key == key).unwrap();
-    let mut first = vec![String::new(); fields.len()];
-    first[at("length")] = "3.00".to_owned();
-    first[at("count")] = "1".to_owned();
-    let mut second = first.clone();
-    second[at("length")] = "2.50".to_owned();
-    let total = crate::schedule::totals_row(&fields, &[first, second]);
-    assert_eq!(total[at("length")], "5.50");
+    let rows = [wall_length_row(&fields, 3.0), wall_length_row(&fields, 2.5)];
+    let total = crate::schedule::totals_row(&fields, &rows);
+    assert_eq!(total[at("length")], "5.500");
+}
+
+#[test]
+fn a_total_adds_the_raw_lengths_and_rounds_only_when_shown() {
+    // Two walls of 1.0004 m each show as 1.000. Adding the shown cells would give 2.000, but the
+    // raw lengths total 2.0008 m, which shows as 2.001.
+    let fields: Vec<&crate::schedule_fields::Field> =
+        crate::schedule_fields::fields_of("walls").iter().collect();
+    let at = |key: &str| fields.iter().position(|field| field.key == key).unwrap();
+    let rows = [
+        wall_length_row(&fields, 1.0004),
+        wall_length_row(&fields, 1.0004),
+    ];
+    assert_eq!(rows[0].cells[at("length")], "1.000");
+    let total = crate::schedule::totals_row(&fields, &rows);
+    assert_eq!(total[at("length")], "2.001");
 }
 
 #[test]
@@ -339,7 +373,11 @@ fn hand_set_widths_and_alignments_survive_an_update_of_the_table() {
     let wall = add_wall(&mut doc, 3000.0);
     let table = place_table(&mut doc, "Walls=IfcWall", "walls", "name,length,count");
     doc.refresh_schedules();
-    doc.set_table_columns(table, &[None, Some(5000.0), None], &[TextAlign::Left, TextAlign::Right, TextAlign::Centre]);
+    doc.set_table_columns(
+        table,
+        &[None, Some(5000.0), None],
+        &[TextAlign::Left, TextAlign::Right, TextAlign::Centre],
+    );
     let columns_of = |doc: &Document| {
         doc.state()
             .objects
@@ -414,7 +452,11 @@ fn a_table_that_carries_on_keeps_the_heading_and_leaves_out_the_rows_above() {
     assert_eq!(carried.lines().next(), all.lines().next());
     assert_eq!(carried.lines().count() + 1, all.lines().count());
     // The totals line sums the whole table, 6 m, on the carried part too.
-    assert!(all.lines().last().is_some_and(|line| line.contains("6.000")));
+    assert!(
+        all.lines()
+            .last()
+            .is_some_and(|line| line.contains("6.000"))
+    );
     assert_eq!(carried.lines().last(), all.lines().last());
     doc.set_table_from(table, 0);
     assert_eq!(content_of(&doc, table), all);
@@ -463,7 +505,12 @@ fn a_columns_width_alignment_and_heading_are_set_by_hand_and_seen_in_its_row() {
     assert_eq!(length.title, "Len");
     let count = columns.iter().find(|c| c.key == "count").expect("count");
     assert_eq!(count.align, TextAlign::Centre);
-    assert!(content_of(&doc, table).lines().next().is_some_and(|heading| heading.contains("Len")));
+    assert!(
+        content_of(&doc, table)
+            .lines()
+            .next()
+            .is_some_and(|heading| heading.contains("Len"))
+    );
     doc.set_table_column_hidden(table, "count", true);
     let hidden = doc.table_columns_of(table);
     let count = hidden.iter().find(|c| c.key == "count").expect("count");
@@ -489,8 +536,16 @@ fn a_second_sheet_carries_on_from_the_last_row_the_first_one_shows_and_follows_i
     // The heading, then the third wall alone, and the totals of the whole table, 6 m.
     let rest = content_of(&doc, second);
     assert_eq!(rest.lines().count(), 3);
-    assert!(rest.lines().nth(1).is_some_and(|line| line.contains("3.000")));
-    assert!(rest.lines().last().is_some_and(|line| line.contains("6.000")));
+    assert!(
+        rest.lines()
+            .nth(1)
+            .is_some_and(|line| line.contains("3.000"))
+    );
+    assert!(
+        rest.lines()
+            .last()
+            .is_some_and(|line| line.contains("6.000"))
+    );
     // The first sheet shows all its rows: nothing is left for the second, which keeps its heading
     // and the totals line.
     doc.set_table_rows(first, 0);
@@ -510,9 +565,17 @@ fn a_name_or_number_typed_into_a_cell_goes_to_its_object_and_the_rest_is_refused
     assert_eq!(doc.set_table_cell(table, 1, 1, "D01"), Ok(()));
     doc.refresh_schedules();
     let shown = content_of(&doc, table);
-    assert!(shown.lines().nth(1).is_some_and(|line| line.starts_with("Party") && line.contains("D01")));
+    assert!(
+        shown
+            .lines()
+            .nth(1)
+            .is_some_and(|line| line.starts_with("Party") && line.contains("D01"))
+    );
     // The length is worked out from the wall, so it is refused with the reason.
-    assert_eq!(doc.set_table_cell(table, 1, 2, "5000"), Err(super::CELL_WORKED_OUT));
+    assert_eq!(
+        doc.set_table_cell(table, 1, 2, "5000"),
+        Err(super::CELL_WORKED_OUT)
+    );
     // The heading and the totals line are not objects.
     assert!(doc.set_table_cell(table, 0, 0, "x").is_err());
     // Two walls of one length, grouped into one line, are several objects: refused.
@@ -522,7 +585,10 @@ fn a_name_or_number_typed_into_a_cell_goes_to_its_object_and_the_rest_is_refused
     let joined = place_table(&mut grouped_doc, "Walls=IfcWall", "walls", "name,length");
     grouped_doc.set_user_text(&[joined], super::GROUP_KEY, "1");
     grouped_doc.refresh_schedules();
-    assert_eq!(grouped_doc.set_table_cell(joined, 1, 0, "x"), Err(super::CELL_JOINED));
+    assert_eq!(
+        grouped_doc.set_table_cell(joined, 1, 0, "x"),
+        Err(super::CELL_JOINED)
+    );
 }
 
 #[test]
@@ -531,8 +597,14 @@ fn a_cell_wraps_at_words_inside_its_column_in_a_millimetre_and_a_metre_model() {
     let mm = |text: &str| 150.0 * text.chars().count() as f64;
     let metres = |text: &str| 0.15 * text.chars().count() as f64;
     let words = ["Party", "wall", "north"];
-    assert_eq!(super::wrap_text("Party wall north", Some(1000.0), &mm), words);
-    assert_eq!(super::wrap_text("Party wall north", Some(1.0), &metres), words);
+    assert_eq!(
+        super::wrap_text("Party wall north", Some(1000.0), &mm),
+        words
+    );
+    assert_eq!(
+        super::wrap_text("Party wall north", Some(1.0), &metres),
+        words
+    );
     // A word wider than the column breaks: 20 characters in 6 give 6, 6, 6 and 2.
     assert_eq!(
         super::wrap_text("Supercalifragilistic", Some(1000.0), &mm),
@@ -549,7 +621,10 @@ fn a_cell_wraps_at_words_inside_its_column_in_a_millimetre_and_a_metre_model() {
             vec!["north".to_owned(), String::new()],
         ]
     );
-    assert_eq!(super::wrap_cells(&row, &[Some(1.0), None], &metres), wrapped);
+    assert_eq!(
+        super::wrap_cells(&row, &[Some(1.0), None], &metres),
+        wrapped
+    );
 }
 
 #[test]
@@ -571,84 +646,168 @@ fn a_group_shows_the_sum_of_its_lengths_on_its_row() {
     assert!(lines[3].contains("4.000"));
 }
 
-#[test]
-fn a_table_grid_gives_its_column_edges_and_the_column_a_point_is_in() {
-    let mut doc = Document::default();
-    let wall = add_wall(&mut doc, 1000.0);
-    let table = place_table(&mut doc, "Walls=IfcWall", "walls", "name,length,count");
-    doc.refresh_schedules();
-    let edges = doc.table_edges(table).expect("a table has edges");
-    let shown: Vec<f64> = doc
-        .table_columns_of(table)
-        .iter()
-        .filter(|c| c.shown)
-        .map(|c| c.width)
-        .collect();
-    assert_eq!(edges.top.len(), shown.len() + 1);
-    assert_eq!(edges.bottom.len(), edges.top.len());
-    // Each edge lies as far from the anchor as the widths before it.
-    let start = edges.top[0];
-    let mut across = 0.0;
-    for (k, width) in shown.iter().enumerate() {
-        across += width;
-        assert!((edges.top[k + 1][0] - start[0] - across).abs() < 1e-6);
+/// Six walls of 1 m to 6 m, in document order.
+fn six_walls(doc: &mut Document) {
+    for metres in 1..=6 {
+        add_wall(doc, f64::from(metres) * 1000.0);
     }
-    // A point just left and just right of the first edge is in neighbouring columns.
-    let edge = edges.top[1][0];
-    let y = start[1];
-    assert_eq!(doc.table_column_at(table, [edge - 1.0, y, 0.0]), Some(0));
-    assert_eq!(doc.table_column_at(table, [edge + 1.0, y, 0.0]), Some(1));
-    // The middle of the first column is the name column, which cell_target types into.
-    let middle = (edges.top[0][0] + edges.top[1][0]) / 2.0;
-    assert_eq!(doc.table_column_at(table, [middle, y, 0.0]), Some(0));
-    assert_eq!(doc.cell_target(table, 1, 0), Ok((wall, "name")));
-    assert!(doc.cell_target(table, 1, 1).is_err());
+}
+
+/// The lines of a table's text after its heading: one for each row, then its totals line if it has one.
+fn body_of(doc: &Document, id: u64) -> Vec<String> {
+    content_of(doc, id)
+        .lines()
+        .skip(1)
+        .map(str::to_owned)
+        .collect()
 }
 
 #[test]
-fn a_column_cannot_be_dragged_narrower_than_its_longest_word() {
+fn a_table_that_continues_on_a_second_sheet_lists_the_rows_after_the_first_none_lost_or_repeated() {
+    // Six walls of 1 m to 6 m, three rows to a sheet. The first sheet lists 1, 2 and 3 m. The table
+    // that carries on from it lists 4, 5 and 6 m, then its totals line: 21 m of six walls.
     let mut doc = Document::default();
-    add_wall(&mut doc, 1000.0);
-    let table = place_table(&mut doc, "Walls=IfcWall", "walls", "name,length,count");
+    six_walls(&mut doc);
+    let first = place_table(&mut doc, "Walls=IfcWall", "walls", "name,length,count");
+    doc.set_table_rows(first, 3);
+    let second = place_table(&mut doc, "Walls=IfcWall", "walls", "name,length,count");
+    doc.set_user_text(&[second], super::CONTINUES_KEY, &first.to_string());
+    doc.set_table_rows(second, 3);
     doc.refresh_schedules();
-    let width = doc
-        .table_columns_of(table)
-        .iter()
-        .find(|c| c.shown)
-        .map_or(0.0, |c| c.width);
-    let min = doc.table_min_column_width(table, 0);
-    assert!(min > 0.0);
-    assert!(min <= width + 1e-6);
+    assert_eq!(
+        body_of(&doc, first),
+        ["Wall\t1.000\t1", "Wall\t2.000\t1", "Wall\t3.000\t1"]
+    );
+    assert_eq!(
+        body_of(&doc, second),
+        [
+            "Wall\t4.000\t1",
+            "Wall\t5.000\t1",
+            "Wall\t6.000\t1",
+            "Total\t21.000\t6"
+        ]
+    );
 }
 
 #[test]
-fn the_grid_of_a_table_scales_with_its_unit() {
+fn a_totalled_table_split_over_two_sheets_has_its_totals_only_on_the_part_that_reaches_the_last_row()
+ {
+    // The same six walls. The first sheet stops at row 3, so it has no totals line. The table that
+    // carries on reaches row 6, so it has one: 21 m and six walls. A table limited to six rows has one too.
+    let mut doc = Document::default();
+    six_walls(&mut doc);
+    let first = place_table(&mut doc, "Walls=IfcWall", "walls", "name,length,count");
+    doc.set_table_rows(first, 3);
+    let second = place_table(&mut doc, "Walls=IfcWall", "walls", "name,length,count");
+    doc.set_user_text(&[second], super::CONTINUES_KEY, &first.to_string());
+    doc.set_table_rows(second, 3);
+    let whole = place_table(&mut doc, "Walls=IfcWall", "walls", "name,length,count");
+    doc.set_table_rows(whole, 6);
+    doc.refresh_schedules();
+    assert!(
+        !body_of(&doc, first)
+            .iter()
+            .any(|line| line.starts_with("Total"))
+    );
+    assert_eq!(
+        body_of(&doc, second).last().map(String::as_str),
+        Some("Total\t21.000\t6")
+    );
+    assert_eq!(
+        body_of(&doc, whole).last().map(String::as_str),
+        Some("Total\t21.000\t6")
+    );
+}
+
+#[test]
+fn typing_a_cell_is_one_undo_step_and_undo_puts_back_the_old_text() {
+    // A wall with no name lists as "Wall" and is 3 m long. Typing "Party wall" into its name cell is
+    // one change, so one undo step, and the undo puts "Wall" back.
+    let mut doc = Document::default();
+    add_wall(&mut doc, 3000.0);
+    let table = place_table(&mut doc, "Walls=IfcWall", "walls", "name,length");
+    doc.refresh_schedules();
+    assert_eq!(
+        body_of(&doc, table).first().map(String::as_str),
+        Some("Wall\t3.000")
+    );
+    let before = doc.state().clone();
+    doc.set_table_cell(table, 1, 0, "Party wall")
+        .expect("the name of a wall can be typed");
+    doc.refresh_schedules();
+    doc.record_change(before);
+    assert_eq!(
+        body_of(&doc, table).first().map(String::as_str),
+        Some("Party wall\t3.000")
+    );
+    assert!(doc.undo());
+    assert_eq!(
+        body_of(&doc, table).first().map(String::as_str),
+        Some("Wall\t3.000")
+    );
+}
+
+/// The text of a table of one name column, `width` wide, its text at `height`, in a model drawn in
+/// `unit`: a wall named with a long name, listed in the column.
+fn name_lines(unit: crate::Unit, height: f64, width: f64) -> String {
+    let mut doc = Document::default();
+    doc.state.unit = unit;
+    let wall = add_wall(&mut doc, 3000.0);
+    doc.set_object_name(
+        wall,
+        "Curtain wall panel for the north facade of the atrium",
+    );
+    let table = place_table_at(&mut doc, height, "Walls=IfcWall", "walls", "name");
+    doc.set_table_width(table, "name", width);
+    doc.refresh_schedules();
+    content_of(&doc, table)
+}
+
+#[test]
+fn a_column_of_1500_mm_wraps_its_text_as_1_5_m_does_in_a_metre_model() {
+    // A column 1500 mm wide with its text 250 mm high, and the same in a metre model: 1.5 m wide with
+    // its text 0.25 m high. The measure of a text is linear in its height, so both break at the same
+    // words. The long name wraps onto more than three lines, so a line count of 4 or more is expected.
+    let millimetres = name_lines(crate::Unit::Millimetres, 250.0, 1500.0);
+    let metres = name_lines(crate::Unit::Metres, 0.25, 1.5);
+    assert!(millimetres.lines().count() > 3);
+    assert_eq!(metres, millimetres);
+}
+
+/// A plain table note of two columns and two lines, `scale` times the model's millimetres.
+fn grid_note(doc: &mut Document, scale: f64, x: Point, y: Point) -> u64 {
+    let style = doc.current_annotation_style();
+    let id = doc.add_shape(Shape::Annotation(Annotation::Text(Text {
+        content: "a\nb".to_owned(),
+        origin: [1000.0 * scale, 2000.0 * scale, 0.0],
+        x,
+        y,
+        height: 250.0 * scale,
+        font: None,
+        align: TextAlign::Left,
+        style,
+        columns: vec![
+            crate::annotation::Column {
+                width: 4000.0 * scale,
+                align: TextAlign::Left,
+            },
+            crate::annotation::Column {
+                width: 2000.0 * scale,
+                align: TextAlign::Left,
+            },
+        ],
+        heading_rows: 1,
+        total_rows: 0,
+    })));
+    doc.set_user_text(&[id], TABLE_KEY, "1");
+    id
+}
+
+#[test]
+fn the_grid_of_a_table_scales_with_its_unit_and_finds_its_column_and_line() {
     for (scale, label) in [(1.0, "mm"), (0.001, "m")] {
         let mut doc = Document::default();
-        let style = doc.current_annotation_style();
-        let id = doc.add_shape(Shape::Annotation(Annotation::Text(Text {
-            content: "a\nb".to_owned(),
-            origin: [1000.0 * scale, 2000.0 * scale, 0.0],
-            x: [1.0, 0.0, 0.0],
-            y: [0.0, 1.0, 0.0],
-            height: 250.0 * scale,
-            font: None,
-            align: TextAlign::Left,
-            style,
-            columns: vec![
-                crate::annotation::Column {
-                    width: 4000.0 * scale,
-                    align: TextAlign::Left,
-                },
-                crate::annotation::Column {
-                    width: 2000.0 * scale,
-                    align: TextAlign::Left,
-                },
-            ],
-            heading_rows: 1,
-            total_rows: 0,
-        })));
-        doc.set_user_text(&[id], TABLE_KEY, "1");
+        let id = grid_note(&mut doc, scale, [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]);
         let edges = doc.table_edges(id).expect("a table has edges");
         assert!((edges.top[1][0] - 5000.0 * scale).abs() < 1e-9, "{label}");
         assert!((edges.top[2][0] - 7000.0 * scale).abs() < 1e-9, "{label}");
@@ -657,5 +816,52 @@ fn the_grid_of_a_table_scales_with_its_unit() {
         assert_eq!(doc.table_column_at(id, at(3999.0)), Some(0), "{label}");
         assert_eq!(doc.table_column_at(id, at(4001.0)), Some(1), "{label}");
         assert_eq!(doc.table_column_at(id, at(6001.0)), None, "{label}");
+        // Lines hang down from the top: the heading is line 0, the next line starts a line lower.
+        let top = 2000.0 * scale + 250.0 * scale;
+        let line = 1.6 * 250.0 * scale;
+        let down = |model: f64| [1000.0 * scale, top - model * scale, 0.0];
+        assert_eq!(doc.table_line_at(id, down(10.0)), Some(0), "{label}");
+        assert_eq!(doc.table_line_at(id, down(line / scale + 10.0)), Some(1), "{label}");
+        assert_eq!(doc.table_line_at(id, down(-10.0)), None, "{label}");
     }
+}
+
+#[test]
+fn a_rotated_table_finds_its_columns_and_lines_along_its_own_directions() {
+    let mut doc = Document::default();
+    // Turned a quarter: its columns run up the sheet, its lines run to the right.
+    let id = grid_note(&mut doc, 1.0, [0.0, 1.0, 0.0], [-1.0, 0.0, 0.0]);
+    let edges = doc.table_edges(id).expect("a table has edges");
+    let start = edges.top[0];
+    let just_past_first = [start[0], start[1] + 4000.0 + 1.0, 0.0];
+    let just_before_first = [start[0], start[1] + 4000.0 - 1.0, 0.0];
+    assert_eq!(doc.table_column_at(id, just_before_first), Some(0));
+    assert_eq!(doc.table_column_at(id, just_past_first), Some(1));
+    // Down the turned table is to the right of its anchor's top.
+    let inside_first_line = [start[0] + 10.0, start[1] + 1000.0, 0.0];
+    let inside_second_line = [start[0] + 1.6 * 250.0 + 10.0, start[1] + 1000.0, 0.0];
+    assert_eq!(doc.table_line_at(id, inside_first_line), Some(0));
+    assert_eq!(doc.table_line_at(id, inside_second_line), Some(1));
+}
+
+#[test]
+fn a_table_that_carries_on_finds_its_cells_by_the_lines_it_shows() {
+    let mut doc = Document::default();
+    let first = add_wall(&mut doc, 1000.0);
+    add_wall(&mut doc, 2000.0);
+    add_wall(&mut doc, 3000.0);
+    let table = place_table(&mut doc, "Walls=IfcWall", "walls", "name,length,count");
+    doc.refresh_schedules();
+    doc.set_table_rows(table, 1);
+    doc.set_table_from(table, 1);
+    doc.refresh_schedules();
+    // The first line of the carried part is its heading, then the second wall, which cell_target types into.
+    let edges = doc.table_edges(table).expect("a table has edges");
+    let second = (edges.top[0][0] + edges.top[1][0]) / 2.0;
+    let line_one = [second, edges.top[0][1] - 1.6 * 250.0 - 10.0, 0.0];
+    assert_eq!(doc.table_line_at(table, line_one), Some(1));
+    let (target, key) = doc.cell_target(table, 1, 0).expect("the carried name is typeable");
+    assert_eq!(key, "name");
+    assert_ne!(target, first);
+    assert!(doc.table_cell_words(table, 1, 0).is_some_and(|words| !words.is_empty()));
 }

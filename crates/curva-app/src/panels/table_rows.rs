@@ -43,6 +43,7 @@ impl Curva {
         };
         settings.from = self.doc.continued_start(&marks, 0);
         let lines = table::lines(&self.doc, &settings);
+        let targets = table::CellTargets::of(&settings, &lines);
         let heading = lines.heading_rows;
         let mut edits: Vec<(usize, usize, String)> = Vec::new();
         egui::Grid::new(("table.cells", id)).show(ui, |ui| {
@@ -52,7 +53,7 @@ impl Curva {
                         ui.strong(cell.as_str());
                         continue;
                     }
-                    match self.doc.cell_target(id, row, column) {
+                    match targets.at(row, column) {
                         Ok(_) => {
                             let key = egui::Id::new(("table.cell", id, row, column));
                             let mut text: String = ui

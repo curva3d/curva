@@ -115,22 +115,105 @@ pub(super) const MATERIAL_TYPES: [&str; 2] = ["IfcWall", "IfcSlab"];
 /// The material of a layer that has neither a material nor a name: one row for all of them.
 pub(super) const NOT_SET: &str = "Not set";
 
-/// One take-off row's cells, in the fields' order: the material, its area and its volume.
-pub(super) fn material_cells(
+/// One take-off row, in the fields' order: the material, and the raw area and volume it sums.
+pub(super) fn material_row(
     fields: &[&Field],
     material: String,
     area: f64,
     volume: f64,
-) -> Vec<String> {
-    fields
-        .iter()
-        .map(|field| match field.key {
+) -> TableRow {
+    let mut row = TableRow::default();
+    for field in fields {
+        let raw = match field.key {
+            "area" => Some(area),
+            "volume" => Some(volume),
+            _ => None,
+        };
+        let text = match field.key {
             "material" => material.clone(),
-            "area" => format!("{area:.2}"),
-            "volume" => format!("{volume:.2}"),
-            _ => String::new(),
-        })
-        .collect()
+            key => raw.map_or_else(String::new, |value| sum_text(key, value)),
+        };
+        row.cells.push(text);
+        row.sums.push(raw);
+    }
+    row
+}
+
+/// Whether a column sums: its raw values are added for a group and for the totals line.
+pub(super) fn is_summed(key: &str) -> bool {
+    matches!(key, "length" | "area" | "volume" | "gross" | "net")
+}
+
+/// The text of a summed value, rounded to the places its column shows: lengths in metres to three
+/// places, the rest to two. Every summed cell, group and totals line is rounded this way, and only
+/// when shown.
+pub(super) fn sum_text(key: &str, value: f64) -> String {
+    let places = if key == "length" { 3 } else { 2 };
+    format!("{value:.places$}")
+}
+
+/// The raw, unrounded value of an object's cell that sums, in its column's unit; `None` for a cell
+/// that does not sum or that the object cannot give. Its row's text, its group and the totals all
+/// read this one value.
+pub(super) fn object_sum(
+    doc: &Document,
+    id: u64,
+    opo: &OpoObject,
+    schedule: &str,
+    key: &str,
+    per_unit: f64,
+) -> Option<f64> {
+    if !is_summed(key) {
+        return None;
+    }
+    match schedule {
+        "walls" => wall_sum(doc, id, opo, per_unit, key),
+        "slabs" => slab_sum(opo, key),
+        "roofs" => None,
+        _ => opening_sum(opo, key),
+    }
+}
+
+/// A wall's raw summed value: its length in metres, its gross or net face in square metres, or its
+/// net volume in cubic metres. None for a wall with no path or height.
+fn wall_sum(doc: &Document, wall: u64, opo: &OpoObject, per_unit: f64, key: &str) -> Option<f64> {
+    if !matches!(key, "length" | "gross" | "net" | "volume") {
+        return None;
+    }
+    let height = first_number(&opo.values, &["unconnected_height"])?;
+    let path = opo.inputs.get(PATH)?;
+    let figures = wall_figures(path, height, per_unit, openings_m2(doc, wall));
+    match key {
+        "length" => Some(figures.length_m),
+        "gross" => Some(figures.gross_m2),
+        "net" => Some(figures.net_m2),
+        _ => layers_thickness_m(&opo.values).map(|m| figures.net_m2 * m),
+    }
+}
+
+/// A slab's raw summed value: its footprint's area in square metres, or its volume in cubic metres.
+fn slab_sum(opo: &OpoObject, key: &str) -> Option<f64> {
+    let footprint = opo
+        .inputs
+        .get(BOUNDARY)
+        .map(|outline| (stored_area_m2(outline) - hole_areas_m2(opo)).max(0.0));
+    match key {
+        "area" => footprint,
+        "volume" => footprint
+            .zip(layers_thickness_m(&opo.values))
+            .map(|(m2, m)| m2 * m),
+        _ => None,
+    }
+}
+
+/// An opening's raw summed value: its nominal width times its height, in square metres.
+fn opening_sum(opo: &OpoObject, key: &str) -> Option<f64> {
+    if key != "area" {
+        return None;
+    }
+    let width = first_number(&opo.values, &["nominal_width", "width"])?;
+    let height = first_number(&opo.values, &["nominal_height", "height"])?;
+    Some(width * height)
 }
 
 /// The area in square metres one face of an object covers: a wall's net face, or a slab's footprint
@@ -248,13 +331,7 @@ pub(super) fn opening_cell(doc: &Document, opo: &OpoObject, key: &str) -> String
         "width" => millimetres_of(&opo.values, &["nominal_width", "width"]),
         "height" => millimetres_of(&opo.values, &["nominal_height", "height"]),
         "sill" => millimetres_of(&opo.values, &["sill_height"]),
-        "area" => match (
-            first_number(&opo.values, &["nominal_width", "width"]),
-            first_number(&opo.values, &["nominal_height", "height"]),
-        ) {
-            (Some(width), Some(height)) => format!("{:.2}", width * height),
-            _ => String::new(),
-        },
+        "area" => opening_sum(opo, key).map_or_else(String::new, |value| sum_text(key, value)),
         "hinge" => opo
             .host
             .as_ref()
@@ -400,47 +477,23 @@ fn inside_outline(poly: &[Point], p: Point) -> bool {
     inside
 }
 
-/// One cell of a wall's row: its value for a column.
-pub(super) fn wall_cell(
-    doc: &Document,
-    wall: u64,
-    opo: &OpoObject,
-    per_unit: f64,
-    key: &str,
-) -> String {
+/// One cell of a wall's row: its height or thickness. Its length, faces and volume are summed by
+/// `object_sum`.
+pub(super) fn wall_cell(opo: &OpoObject, key: &str) -> String {
     let height = first_number(&opo.values, &["unconnected_height"]);
     let thickness = layers_thickness_m(&opo.values);
-    let figures = opo
-        .inputs
-        .get(PATH)
-        .zip(height)
-        .map(|(path, height)| wall_figures(path, height, per_unit, openings_m2(doc, wall)));
     match key {
-        "length" => figures.map_or_else(String::new, |f| format!("{:.3}", f.length_m)),
         "height" => height.map_or_else(String::new, |m| format!("{:.0}", m * 1000.0)),
         "thickness" => thickness.map_or_else(String::new, |m| format!("{:.0}", m * 1000.0)),
-        "gross" => figures.map_or_else(String::new, |f| format!("{:.2}", f.gross_m2)),
-        "net" => figures.map_or_else(String::new, |f| format!("{:.2}", f.net_m2)),
-        "volume" => figures
-            .zip(thickness)
-            .map_or_else(String::new, |(f, m)| format!("{:.2}", f.net_m2 * m)),
         _ => String::new(),
     }
 }
 
-/// One cell of a slab's row: its value for a column. Its area is its footprint's, from its boundary.
+/// One cell of a slab's row: its thickness. Its area and volume are summed by `object_sum`.
 pub(super) fn slab_cell(opo: &OpoObject, key: &str) -> String {
-    let footprint = opo
-        .inputs
-        .get(BOUNDARY)
-        .map(|outline| (stored_area_m2(outline) - hole_areas_m2(opo)).max(0.0));
     let thickness = layers_thickness_m(&opo.values);
     match key {
         "thickness" => thickness.map_or_else(String::new, |m| format!("{:.0}", m * 1000.0)),
-        "area" => footprint.map_or_else(String::new, |m2| format!("{m2:.2}")),
-        "volume" => footprint
-            .zip(thickness)
-            .map_or_else(String::new, |(m2, m)| format!("{:.2}", m2 * m)),
         _ => String::new(),
     }
 }
