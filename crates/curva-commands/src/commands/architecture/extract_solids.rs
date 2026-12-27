@@ -5,7 +5,7 @@
 use crate::Message;
 use crate::recipe::{Context, Edit, Made, OptionDef, Recipe, StepDef, Value};
 use curva_architecture::walls::WALL_TYPE;
-use curva_document::{LoftInput, Recipe as Memory, Shape};
+use curva_document::{LoftInput, Recipe as Memory, Shape, SolidRole};
 
 /// The recipe.
 #[derive(Default)]
@@ -35,7 +35,7 @@ impl Recipe for ExtractSolids {
             let mut left = Vec::new();
             for input in record.inputs() {
                 match input {
-                    LoftInput::Solid { body, .. } => {
+                    LoftInput::Solid { role: SolidRole::Added | SolidRole::Cut, body } => {
                         made.add.push(Shape::Body(body.clone()));
                         taken += 1;
                     }
