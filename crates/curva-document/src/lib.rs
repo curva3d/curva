@@ -68,9 +68,12 @@ pub mod wall_faces;
 pub use measure::Measure;
 pub mod log_file;
 pub mod meshing;
+pub mod opening_drawing;
 pub mod opo;
 pub use opening_flip::OpeningSide;
 mod opening_flip;
+mod opening_shown;
+pub use opening_shown::OPENING_SHOWN;
 mod opo_fit;
 mod organise;
 pub mod plan;
@@ -741,10 +744,6 @@ impl Document {
         Ok(doc)
     }
 }
-
-/// Set once the model has been drawn for the first time (#1190): background repairs then use the
-/// cores the opening does not need.
-pub static OPENING_SHOWN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 pub use storey_height::keep_storey_height;
 #[cfg(test)]

@@ -19,6 +19,8 @@ impl Document {
             .objects
             .retain(|object| !ids.contains(&object.id));
         self.selection.retain(|id| !ids.contains(id));
+        let removed: Vec<u64> = ids.iter().copied().collect();
+        self.forget_openings(&removed);
     }
 
     /// Moves objects by a vector. Hidden objects and those on a locked layer do not move.
@@ -41,6 +43,8 @@ impl Document {
         }
         self.openings_stayed =
             self.rehost_places(&places, |p| [p[0] + by[0], p[1] + by[1], p[2] + by[2]]);
+        let moved: Vec<u64> = ids.iter().copied().collect();
+        self.refresh_opening_drawings(&moved);
     }
 
     /// Turns, mirrors or resizes objects. Hidden objects and those on a locked layer do not move.
@@ -62,6 +66,8 @@ impl Document {
             }
         }
         self.openings_stayed = self.rehost_places(&places, |p| change.point(p));
+        let moved: Vec<u64> = ids.iter().copied().collect();
+        self.refresh_opening_drawings(&moved);
     }
 
     /// The selected ids, in order.
