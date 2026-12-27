@@ -42,6 +42,27 @@ pub(crate) fn rows_for_depth(depth: f64, edges: &TableEdges) -> usize {
     lines.saturating_sub(edges.heading_rows).max(1)
 }
 
+/// A width shown in the units of `display_mm` (millimetres on a sheet, the model's own unit in the model). `unit_mm`
+/// is how many millimetres one model unit is. A width in metres reads with three decimals, as `3.000 m`.
+pub(crate) fn width_label(width: f64, unit_mm: f64, display_mm: f64) -> String {
+    let shown = width * unit_mm / display_mm;
+    if display_mm == 1000.0 {
+        format!("{shown:.3} m")
+    } else {
+        format!("{shown:.0} mm")
+    }
+}
+
+/// The unit word a width is typed in.
+pub(crate) fn display_word(display_mm: f64) -> &'static str {
+    if display_mm == 1000.0 { "m" } else { "mm" }
+}
+
+/// The model width of a number typed in the shown units.
+pub(crate) fn width_from_typed(typed: f64, unit_mm: f64, display_mm: f64) -> f64 {
+    typed * display_mm / unit_mm
+}
+
 /// How far `to` is from `from` along `direction`, in model units.
 fn along(from: Point, to: Point, direction: Point) -> f64 {
     (0..3).map(|i| (to[i] - from[i]) * direction[i]).sum()
@@ -146,6 +167,15 @@ impl Curva {
         })
     }
 
+    /// What a width is shown and typed in: millimetres on a sheet, the model's own unit in the model.
+    fn display_mm(&self, pane: usize) -> f64 {
+        if self.shows_sheet(pane) {
+            1.0
+        } else {
+            self.doc.state().unit.millimetres()
+        }
+    }
+
     /// The width a column drag would set, in millimetres, shown beside its grip, or the digits typed so far.
     fn width_readout(
         &self,
@@ -158,13 +188,14 @@ impl Curva {
             return None;
         };
         let (table, edges) = self.selected_table().filter(|t| t.0 == held.table)?;
-        let per_mm = self.doc.state().unit.millimetres();
+        let unit_mm = self.doc.state().unit.millimetres();
+        let display = self.display_mm(pane);
         let least = self.doc.table_min_column_width(table, k);
         let width = along(edges.top[k], held.drag.to, edges.across).max(least);
         let label = if self.table_typed.is_empty() {
-            format!("{:.0} mm", width * per_mm)
+            width_label(width, unit_mm, display)
         } else {
-            format!("{} mm", self.table_typed)
+            format!("{} {}", self.table_typed, display_word(display))
         };
         let s = self.panes[pane].camera.project(held.drag.to, size)?;
         Some((rect.min + egui::vec2(s[0] as f32, s[1] as f32), label))
@@ -173,7 +204,7 @@ impl Curva {
     /// Takes what is typed during a column drag: digits and a point make the width in millimetres, Backspace takes
     /// one back, and Enter sets the column to that width. A width below the least is refused with its reason and
     /// the drag goes on. True when the typing took the event.
-    fn typed_width(&mut self, ui: &egui::Ui, held: &mut TableDrag) -> bool {
+    fn typed_width(&mut self, ui: &egui::Ui, pane: usize, held: &mut TableDrag) -> bool {
         let TableGrip::Column(k) = held.grip else {
             return false;
         };
@@ -198,18 +229,19 @@ impl Curva {
         let Some((table, _)) = self.selected_table().filter(|t| t.0 == held.table) else {
             return false;
         };
-        let per_mm = self.doc.state().unit.millimetres();
+        let unit_mm = self.doc.state().unit.millimetres();
+        let display = self.display_mm(pane);
         let Ok(mm) = self.table_typed.parse::<f64>() else {
             self.table_typed.clear();
             self.table_drag = Some(*held);
             return true;
         };
-        let width = mm / per_mm;
+        let width = width_from_typed(mm, unit_mm, display);
         let least = self.doc.table_min_column_width(table, k);
         if width < least {
             let said = self.text.render(&Message::with(
                 "warn.table.too_narrow",
-                vec![format!("{:.0}", least * per_mm)],
+                vec![format!("{:.0}", least * unit_mm)],
             ));
             self.processor.note(said);
             self.table_typed.clear();
@@ -276,7 +308,7 @@ impl Curva {
             if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
                 return true;
             }
-            if self.typed_width(ui, &mut held) {
+            if self.typed_width(ui, pane, &mut held) {
                 return true;
             }
             if let Some(at) = self.point_under(ui, response, pane, size, &held.drag) {
@@ -339,5 +371,23 @@ mod tests {
             along([3.0, 4.0, 0.0], [0.0, 0.0, 0.0], [0.0, 1.0, 0.0]),
             -4.0
         );
+    }
+}
+
+#[cfg(test)]
+mod width_unit_tests {
+    use super::*;
+
+    #[test]
+    fn a_width_on_a_sheet_reads_in_millimetres_and_in_the_model_in_its_own_unit() {
+        // A 3000 wide column of a millimetre model: 3000 mm on a sheet and in the model.
+        assert_eq!(width_label(3000.0, 1.0, 1.0), "3000 mm");
+        // The same column in a metre model: 3.000 on the model, and 3000 mm on a sheet.
+        assert_eq!(width_label(3.0, 1000.0, 1000.0), "3.000 m");
+        assert_eq!(width_label(3.0, 1000.0, 1.0), "3000 mm");
+        // What is typed reads back into the model's width in both units.
+        assert_eq!(width_from_typed(3000.0, 1.0, 1.0), 3000.0);
+        assert!((width_from_typed(3.0, 1000.0, 1000.0) - 3.0).abs() < 1e-9);
+        assert!((width_from_typed(3000.0, 1000.0, 1.0) - 3.0).abs() < 1e-9);
     }
 }
