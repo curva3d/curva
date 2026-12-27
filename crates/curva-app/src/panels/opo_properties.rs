@@ -399,17 +399,23 @@ impl Curva {
     ) {
         let shown = member_profile::shown(&self.doc, opo);
         let choices = member_profile::choices(&self.doc);
-        let mut chosen = shown.clone();
+        // The entry the object uses: by its own profile id, else the library name. Picks are by list
+        // position, so a document profile named like a library one is its own choice.
+        let current = choices.iter().position(|(name, own)| match opo.own_profile {
+            Some(profile) => *own == Some(profile),
+            None => own.is_none() && *name == shown,
+        });
+        let mut chosen = current;
         ui.horizontal(|ui| {
             ui.label(&parameter.label);
             ui_kit::dropdown(ui, ("opo-member-profile", id), shown.clone(), |ui| {
-                for (name, _) in &choices {
-                    ui_kit::pick(ui, &mut chosen, name.clone(), name);
+                for (index, (name, _)) in choices.iter().enumerate() {
+                    ui_kit::pick(ui, &mut chosen, Some(index), name);
                 }
             });
         });
-        if chosen != shown
-            && let Some(choice) = choices.iter().find(|(name, _)| *name == chosen)
+        if chosen != current
+            && let Some(choice) = chosen.and_then(|index| choices.get(index))
         {
             member_profile::choose(&mut self.doc, id, choice);
         }
