@@ -1081,3 +1081,44 @@ mod hole_hatch_tests {
         assert_eq!(loops, vec![2], "the room's outline and the core, one hatch");
     }
 }
+
+#[cfg(test)]
+mod hole_slab_tests {
+    use crate::commands::run;
+    use curva_architecture::slabs::{SLAB_TYPE, hole};
+    use curva_document::Document;
+    use curva_document::Shape;
+
+    #[test]
+    fn a_slab_from_a_room_round_a_core_has_the_core_as_its_hole() {
+        let mut doc = Document::default();
+        for line in [
+            ["0,0", "6000,0"],
+            ["6000,0", "6000,4000"],
+            ["6000,4000", "0,4000"],
+            ["0,4000", "0,0"],
+            ["2000,1000", "4000,1000"],
+            ["4000,1000", "4000,3000"],
+            ["4000,3000", "2000,3000"],
+            ["2000,3000", "2000,1000"],
+        ] {
+            run(&mut doc, &["wall", line[0], line[1], ""]);
+        }
+        run(&mut doc, &["Space", "Point", "1000,2000"]);
+        run(&mut doc, &["slab", "FromSpaces", ""]);
+        let slab = doc
+            .state()
+            .objects
+            .iter()
+            .find_map(|o| match &o.shape {
+                Shape::Opo(x) if x.opo_type == SLAB_TYPE => Some(x.clone()),
+                _ => None,
+            })
+            .expect("a slab");
+        let core = slab
+            .inputs
+            .get(&hole(0))
+            .expect("the core is the slab's hole");
+        assert_eq!(core.len(), 4, "a rectangle has four corners: {core:?}");
+    }
+}

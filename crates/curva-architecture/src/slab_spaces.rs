@@ -100,8 +100,15 @@ pub fn update(doc: &mut Document, _touched: &[u64]) -> bool {
         };
         match space_outline(doc, label) {
             Some(outline) => {
-                if object.inputs.get(BOUNDARY) != Some(&outline) {
-                    object.inputs.insert(BOUNDARY.to_owned(), outline);
+                // The slab's holes are the space's holes, numbered as the slab numbers them.
+                let mut inputs = object.inputs.clone();
+                inputs.retain(|key, _| !key.starts_with(HOLE_INPUT));
+                inputs.insert(BOUNDARY.to_owned(), outline);
+                for (n, hole) in space_holes(doc, label).into_iter().enumerate() {
+                    inputs.insert(crate::slabs::hole(n), hole);
+                }
+                if inputs != object.inputs {
+                    object.inputs = inputs;
                     doc.replace_shape(slab, Shape::Opo(object));
                     changed = true;
                 }
@@ -119,4 +126,19 @@ pub fn update(doc: &mut Document, _touched: &[u64]) -> bool {
         }
     }
     changed
+}
+
+/// The prefix of the inputs that hold a slab's holes: `hole N`, from [`crate::slabs::hole`].
+const HOLE_INPUT: &str = "hole ";
+
+/// The holes of a space label: its inner outlines, in the order they were linked. None for a label
+/// that is gone.
+#[must_use]
+pub fn space_holes(doc: &Document, label: u64) -> Vec<Vec<Point>> {
+    doc.state()
+        .objects
+        .iter()
+        .find(|o| o.id == label)
+        .map(|o| curva_document::spaces::holes_of(&doc.state().objects, &o.user_text))
+        .unwrap_or_default()
 }

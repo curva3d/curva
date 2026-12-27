@@ -278,9 +278,10 @@ fn from_spaces(cx: &Context<'_>) -> Result<(Vec<Floor>, Vec<u64>), Message> {
         let Some(outline) = space_outline(cx.doc, label).filter(|o| o.len() >= 3) else {
             continue;
         };
+        // The space's holes (courtyards, shafts, cores) are the slab's holes, so the slab leaves them out.
         floors.push(Floor {
             outline,
-            holes: Vec::new(),
+            holes: curva_architecture::slab_spaces::space_holes(cx.doc, label),
         });
         ids.push(label);
     }
