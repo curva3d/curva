@@ -76,14 +76,7 @@ fn building_with_skips(
         let (footprint, faces, height, lift) = match outline_or_faces(&object.body, a, b) {
             Ok(written) => written,
             Err(error) => {
-                // Its doors go with it: say so, rather than drop them without a word.
-                let lost = doors.iter().filter(|d| d.wall == k).count();
-                let with = match lost {
-                    0 => String::new(),
-                    1 => " with its door".to_owned(),
-                    n => format!(" with its {n} doors"),
-                };
-                skipped.push(format!("wall {}: {error}, so it is left out{with}", k + 1));
+                skipped.push(left_out_wall(k, &error, doors));
                 continue;
             }
         };
@@ -121,6 +114,18 @@ fn building_with_skips(
         time_stamp: time_stamp.into(),
     };
     Ok((building, skipped))
+}
+
+/// The note for a wall that cannot be written, which says how many of its doors go with it, so they
+/// are not dropped without a word.
+fn left_out_wall(k: usize, error: &WallError, doors: &[DoorPlacement]) -> String {
+    let lost = doors.iter().filter(|d| d.wall == k).count();
+    let with = match lost {
+        0 => String::new(),
+        1 => " with its door".to_owned(),
+        n => format!(" with its {n} doors"),
+    };
+    format!("wall {}: {error}, so it is left out{with}", k + 1)
 }
 
 /// One OPO curve in the wall's own plan frame, in millimetres: x along the wall from its drawn start
