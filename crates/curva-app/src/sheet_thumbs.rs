@@ -15,8 +15,6 @@ use std::time::{Duration, Instant};
 
 /// The picture's resolution, in dots per inch: small, for a row of the panel.
 const THUMB_DPI: f64 = 20.0;
-/// The picture's height in the panel, in points; its width follows the sheet's proportions.
-const ROW_HEIGHT: f32 = 34.0;
 /// Models with more sheets than this show no pictures unless the user turns them on.
 const DEFAULT_LIMIT: usize = 50;
 /// How long the model must stay unchanged before a picture is started.
@@ -190,20 +188,8 @@ impl Thumbnails {
         }
         let [width, height] = layout.size;
         let ratio = if height > 0.0 { width / height } else { 1.0 };
-        let size = egui::vec2((ROW_HEIGHT * ratio as f32).clamp(14.0, 60.0), ROW_HEIGHT);
-        let (rect, _) = ui.allocate_exact_size(size, egui::Sense::hover());
-        match self.textures.get(&layout.id) {
-            Some(texture) => {
-                let uv = egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0));
-                ui.painter()
-                    .image(texture.id(), rect, uv, egui::Color32::WHITE);
-            }
-            None => {
-                let stroke = ui.visuals().widgets.noninteractive.fg_stroke;
-                ui.painter()
-                    .rect_stroke(rect, 0.0, stroke, egui::StrokeKind::Inside);
-            }
-        }
+        let picture = self.textures.get(&layout.id).map(egui::TextureHandle::id);
+        crate::ui_kit::sheet_picture(ui, ratio as f32, picture);
     }
 }
 
@@ -298,6 +284,8 @@ mod tests {
         for (sheet, made) in thumbs.current.clone() {
             thumbs.made.insert(sheet, made);
         }
+        // Each one drawn leaves the list of out-of-date pictures, as it does when its job starts.
+        thumbs.stale.clear();
     }
 
     #[test]
