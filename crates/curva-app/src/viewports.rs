@@ -577,6 +577,22 @@ impl Curva {
         self.scenes.retain(|id, _| live.contains(id));
     }
 
+    /// A pane showing a locked view keeps that view's camera: orbiting, panning and zooming in it do not stick. Clicks
+    /// still pick and select.
+    fn hold_locked_view(&mut self, pane: usize) {
+        let Some(name) = self.panes[pane].named.clone() else {
+            return;
+        };
+        if let Some(saved) = self
+            .doc
+            .saved_view(&name)
+            .filter(|saved| saved.locked)
+            .cloned()
+        {
+            self.panes[pane].camera = Camera::from_saved(&saved);
+        }
+    }
+
     /// Picked edges and faces stay picked, as Ctrl+Shift picks them for the gumball and the
     /// commands that follow (they were cleared every frame no command asked for them, so a
     /// Ctrl+Shift pick on a solid vanished at once). They go when the object they belong to
@@ -619,6 +635,7 @@ impl Curva {
             } else {
                 self.handle_mouse(ui, pane, &response, pane_size(rect));
             }
+            self.hold_locked_view(pane);
             shown.push((pane, rect, response));
         }
         // The detail worked in lies on top of its sheet.
