@@ -892,6 +892,7 @@ mod tests {
 mod hole_tests {
     use crate::commands::run;
     use curva_document::Document;
+    use curva_document::opo::PATH;
     use curva_document::spaces::{area, area_within, hole_key, holes_of, m2_text, square_metres};
 
     /// A 6 by 4 m box of walls, with a core of walls inside it, 2 m by 2 m.
@@ -952,5 +953,88 @@ mod hole_tests {
             _ => panic!("a label is a text"),
         };
         assert!(content.contains(&m2_text(want)), "{content} vs {want}");
+    }
+}
+
+#[cfg(test)]
+mod hole_follow_tests {
+    use crate::commands::run;
+    use curva_document::Document;
+    use curva_document::opo::PATH;
+    use curva_document::spaces::{area, hole_key, holes_of};
+
+    /// The area of the holes a room space keeps, summed.
+    fn hole_area(doc: &Document) -> f64 {
+        let label = doc
+            .state()
+            .objects
+            .iter()
+            .find(|o| {
+                o.user_text
+                    .contains_key(curva_document::room_spaces::ROOM_KEY)
+            })
+            .expect("a room label");
+        holes_of(&doc.state().objects, &label.user_text)
+            .iter()
+            .map(|hole| area(hole))
+            .sum()
+    }
+
+    #[test]
+    fn a_hole_grows_when_its_core_wall_moves_and_keeps_its_curve() {
+        let mut doc = Document::default();
+        for line in [
+            ["0,0", "6000,0"],
+            ["6000,0", "6000,4000"],
+            ["6000,4000", "0,4000"],
+            ["0,4000", "0,0"],
+            ["2000,1000", "4000,1000"],
+            ["4000,1000", "4000,3000"],
+            ["4000,3000", "2000,3000"],
+            ["2000,3000", "2000,1000"],
+        ] {
+            run(&mut doc, &["wall", line[0], line[1], ""]);
+        }
+        run(&mut doc, &["Space", "Point", "1000,2000"]);
+        let before = hole_area(&doc);
+        let (label, hole_link) = {
+            let label = doc
+                .state()
+                .objects
+                .iter()
+                .find(|o| {
+                    o.user_text
+                        .contains_key(curva_document::room_spaces::ROOM_KEY)
+                })
+                .expect("a room label");
+            (label.id, label.user_text[&hole_key(0)].clone())
+        };
+        let right = doc
+            .state()
+            .objects
+            .iter()
+            .find(|o| {
+                doc.opo_object(o.id).is_some_and(|w| {
+                    w.inputs
+                        .get(PATH)
+                        .is_some_and(|p| p.iter().all(|q| (q[0] - 4000.0).abs() < 1e-6))
+                })
+            })
+            .map(|o| o.id)
+            .expect("the core's right wall");
+        doc.select(&[right]);
+        run(&mut doc, &["move", "0,0", "500,0"]);
+        let after = hole_area(&doc);
+        assert!(
+            after > before,
+            "the hole grows with the core: {before} -> {after}"
+        );
+        let kept = doc
+            .state()
+            .objects
+            .iter()
+            .find(|o| o.id == label)
+            .map(|o| o.user_text[&hole_key(0)].clone());
+        assert_eq!(kept.as_deref(), Some(hole_link.as_str()), "the same curve");
     }
 }
