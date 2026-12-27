@@ -17,6 +17,7 @@ mod annotation;
 mod breps;
 mod curves;
 mod drawn;
+mod levels;
 mod objects;
 mod recipes;
 mod surfaces;
