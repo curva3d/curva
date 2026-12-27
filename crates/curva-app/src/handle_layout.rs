@@ -36,21 +36,26 @@ pub(crate) fn settle(handles: &mut [Handle], side: egui::Vec2, gap: f32) {
         return;
     }
     let step = side.normalized() * STEP;
-    for i in 0..handles.len() {
-        if !handles[i].movable {
-            continue;
+    let mut placed: Vec<egui::Pos2> = Vec::with_capacity(handles.len());
+    for handle in handles.iter_mut() {
+        if handle.movable {
+            handle.at = clear_of(handle.at, &placed, step, gap);
         }
-        let mut steps = 0;
-        while steps < MAX_STEPS {
-            let at = handles[i].at;
-            let clear = handles[..i].iter().all(|h| h.at.distance(at) >= gap);
-            if clear {
-                break;
-            }
-            handles[i].at += step;
-            steps += 1;
-        }
+        placed.push(handle.at);
     }
+}
+
+/// The first point along `step` from `at` that is at least `gap` from every point in `placed`,
+/// or the last point tried when none within `MAX_STEPS` is clear.
+fn clear_of(at: egui::Pos2, placed: &[egui::Pos2], step: egui::Vec2, gap: f32) -> egui::Pos2 {
+    let mut at = at;
+    for _ in 0..MAX_STEPS {
+        if placed.iter().all(|p| p.distance(at) >= gap) {
+            break;
+        }
+        at += step;
+    }
+    at
 }
 
 #[cfg(test)]
