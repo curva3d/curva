@@ -215,6 +215,36 @@ mod tests {
             .collect()
     }
 
+    /// A wall with its door, arrayed once along x: each copy of the door sits in its own copy of
+    /// the wall, and the original door stays in the original wall.
+    #[test]
+    fn a_wall_with_its_door_arrays_with_a_door_in_each_copy() {
+        let mut doc = Document::default();
+        run(&mut doc, &["wall", "height", "2700", "0,0", "5000,0", ""]);
+        let wall = doc.state().objects.last().unwrap().id;
+        run(&mut doc, &["door", "2500,0"]);
+        let door = doc.state().objects.last().unwrap().id;
+        doc.select(&[wall, door]);
+        run(&mut doc, &["array", "2", "1", "1", "6000"]);
+        let doors: Vec<u64> = doc
+            .state()
+            .objects
+            .iter()
+            .filter(|object| {
+                doc.opo_object(object.id)
+                    .is_some_and(|opo| opo.opo_type.starts_with("door"))
+            })
+            .map(|object| object.id)
+            .collect();
+        assert_eq!(doors.len(), 2);
+        let hosts: Vec<u64> = doors
+            .iter()
+            .map(|id| doc.opo_object(*id).unwrap().host.unwrap().wall)
+            .collect();
+        assert_ne!(hosts[0], hosts[1]);
+        assert!(hosts.contains(&wall));
+    }
+
     #[test]
     fn makes_rows_and_columns_at_the_right_spacing() {
         let mut doc = selected_line();
