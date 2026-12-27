@@ -627,6 +627,8 @@ fn faces(annotation: &Annotation, view: &View) -> bool {
         Annotation::ArcLength(a) => (a.x, a.y),
         Annotation::Leader(l) => (l.x, l.y),
         Annotation::Level(l) => (l.x, l.y),
+        // A slope mark is drawn flat, in plan.
+        Annotation::Slope(_) => return true,
         Annotation::Hatch(h) => (h.x, h.y),
         Annotation::ScaleBar(b) => (b.at.x, b.at.y),
         Annotation::NorthArrow(b) => (b.at.x, b.at.y),

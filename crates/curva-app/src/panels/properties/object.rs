@@ -163,6 +163,7 @@ fn annotation_kind(annotation: &Annotation) -> &'static str {
         Annotation::ScaleBar(_) => "ui.kind.scale_bar",
         Annotation::Table(_) => "ui.kind.table",
         Annotation::Level(_) => "ui.kind.level",
+        Annotation::Slope(_) => "ui.kind.slope",
         _ => "ui.dimension",
     }
 }
