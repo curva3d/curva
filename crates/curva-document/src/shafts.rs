@@ -100,7 +100,7 @@ pub fn plan_shows(base: f64, top: f64, level: f64) -> bool {
 /// The plan diagonals of a shaft outline, in plan (the z of its first corner). A four-corner
 /// outline gets its two opposite pairs joined. Any other outline with corners gets the two
 /// longest chords between non-adjacent corners that stay inside it. A round one (more than sixteen
-/// corners) gets two diameters, at 0° and 45°.
+/// corners) gets two diameters, at 45° and 135°.
 #[must_use]
 pub fn shaft_diagonals(corners: &[curva_kernel::Point]) -> Vec<[curva_kernel::Point; 2]> {
     let n = corners.len();
@@ -130,8 +130,8 @@ pub fn shaft_diagonals(corners: &[curva_kernel::Point]) -> Vec<[curva_kernel::Po
             ]
         };
         return vec![
-            diameter(0.0),
             diameter(std::f64::consts::FRAC_PI_4),
+            diameter(3.0 * std::f64::consts::FRAC_PI_4),
         ];
     }
     let outline: Vec<curva_kernel::Point> = corners.to_vec();
