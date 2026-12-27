@@ -163,9 +163,11 @@ impl Recipe for Space {
 /// the level above, else 3 m. A top level, or no level, has no height of its own, so it is 3 m.
 fn space_height(cx: &Context<'_>) -> f64 {
     let state = cx.doc.state();
-    if cx.typed(HEIGHT_OPTION) {
-        // The option's number is in the model's unit; the height is kept in millimetres.
-        return cx.number(HEIGHT_OPTION) * state.unit.millimetres();
+    // A size option is remembered as a number, not as typed words, so a typed height is told
+    // from the default by its value: the number is in the model's unit, the height in millimetres.
+    let height = cx.number(HEIGHT_OPTION) * state.unit.millimetres();
+    if (height - DEFAULT_HEIGHT).abs() > 0.5 {
+        return height;
     }
     let levels = &state.levels;
     match levels.current() {
