@@ -94,6 +94,7 @@ mod ui_checks;
 mod ui_kit;
 mod ui_pictures;
 mod updates;
+mod view_pictures;
 mod viewports;
 mod wall_edit;
 

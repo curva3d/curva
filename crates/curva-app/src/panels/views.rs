@@ -22,6 +22,7 @@ impl Curva {
     /// The Views panel: a button for a new folder, the views in no folder, then each folder with its
     /// own views. A view can be placed only while a sheet is open.
     pub(crate) fn views_list_panel(&mut self, ui: &mut egui::Ui) {
+        self.frames.view_pictures.update(ui.ctx(), &self.doc);
         let new_folder = self.text.render(&Message::new("ui.views.new_folder"));
         if ui.button(new_folder).clicked() {
             self.create_folder();
@@ -115,6 +116,7 @@ impl Curva {
             })
             .inner
             .on_hover_cursor(egui::CursorIcon::Grab);
+            self.frames.view_pictures.paint(ui, id);
             // The text being typed is kept by the view's id, so it survives a rename.
             let key = ui.id().with(("view_name", id));
             let mut text: String = ui

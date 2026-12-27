@@ -16,6 +16,8 @@ pub(crate) struct Frames {
     pub(crate) layers_ui: super::layer_tools::LayersUi,
     /// The Layouts panel's own state.
     pub(crate) layouts_ui: super::layouts::LayoutsUi,
+    /// The pictures of the saved views, beside each view in the Views panel.
+    pub(crate) view_pictures: crate::view_pictures::ViewPictures,
     /// In focus mode, the one panel brought back out by clicking its strip.
     pub(crate) revealed: Option<layout::PanelId>,
     /// Where each panel was last drawn, for hovering over a hidden one.
