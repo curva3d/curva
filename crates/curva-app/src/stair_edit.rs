@@ -45,7 +45,7 @@ pub(crate) fn move_point(
     id: u64,
     from: Point,
     to: Point,
-) -> Result<bool, String> {
+) -> Result<bool, curva_commands::Message> {
     if !is_stair(doc, id) || (from[0], from[1]) == (to[0], to[1]) {
         return Ok(false);
     }
@@ -57,8 +57,9 @@ pub(crate) fn move_point(
     let kind = stairs::kind_for(&path);
     if kind != next.opo_type {
         let unit = doc.state().unit.millimetres();
-        stairs::solids(kind, &path, &next.values, unit)
-            .map_err(|e| format!("the stair cannot become {kind}: {e}"))?;
+        stairs::solids(kind, &path, &next.values, unit).map_err(|e| {
+            curva_commands::Message::with("error.stair.kind", vec![kind.to_owned(), e.to_string()])
+        })?;
         next.opo_type = kind.to_owned();
     }
     doc.edit_opo(id, |stair| *stair = next);
@@ -128,11 +129,11 @@ mod tests {
         let id = doc.add_opo(stair);
         let values = doc.opo_object(id).expect("the stair").values.clone();
         let (corner, off) = ([3000.0, 0.0, 0.0], [4500.0, -1500.0, 0.0]);
-        assert_eq!(move_point(&mut doc, id, corner, off), Ok(true));
+        assert!(move_point(&mut doc, id, corner, off).is_ok_and(|moved| moved));
         let walk = doc.opo_object(id).expect("the stair");
         assert_eq!(walk.opo_type, stairs::WALKLINE);
         assert_eq!(walk.values, values);
-        assert_eq!(move_point(&mut doc, id, off, corner), Ok(true));
+        assert!(move_point(&mut doc, id, off, corner).is_ok_and(|moved| moved));
         let back = doc.opo_object(id).expect("the stair");
         assert_eq!(back.opo_type, stairs::L_SHAPED);
         assert_eq!(back.values, values);
@@ -148,7 +149,7 @@ mod tests {
         let (lines, solids) = preview(&doc, id, from, to);
         assert_eq!(lines.len(), 1);
         assert!(!solids.is_empty());
-        assert_eq!(move_point(&mut doc, id, from, to), Ok(true));
+        assert!(move_point(&mut doc, id, from, to).is_ok_and(|moved| moved));
         assert_eq!(doc.opo_object(id).expect("the stair").inputs[PATH][1], to);
         doc.undo();
         assert_eq!(doc.opo_object(id).expect("the stair").inputs[PATH][1], from);

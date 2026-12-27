@@ -167,6 +167,7 @@ error.stair.points = A stair needs two different points, and a line that does no
 error.stair.balanced_walkline = Balanced corners aren't available on this kind of stair yet. Use Default.
 error.stair.pick = Pick a stair.
 error.stair.landing = A landing needs at least 2 steps before and after it.
+error.stair.kind = The stair cannot become {0}: {1}
 error.slab.pick = Pick a slab.
 error.stair.no_clearance = No tread of the stair needs head room under that floor.
 error.file = The file could not be used: {0}

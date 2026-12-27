@@ -40,16 +40,21 @@ fn moved(slab: &OpoObject, from: Point, to: Point) -> OpoObject {
 
 /// Moves a corner of a slab, as one undo step. False when the object is not a slab or the corner
 /// did not move.
-pub(crate) fn move_corner(doc: &mut Document, id: u64, from: Point, to: Point) -> bool {
+pub(crate) fn move_corner(
+    doc: &mut Document,
+    id: u64,
+    from: Point,
+    to: Point,
+) -> Result<bool, curva_commands::Message> {
     if crate::stair_edit::is_stair(doc, id) {
-        return crate::stair_edit::move_point(doc, id, from, to).unwrap_or(false);
+        return crate::stair_edit::move_point(doc, id, from, to);
     }
     let is_slab = doc.opo_object(id).is_some_and(|o| o.opo_type == SLAB_TYPE);
     if !is_slab || from == to {
-        return false;
+        return Ok(false);
     }
     doc.edit_opo(id, |slab| *slab = moved(slab, from, to));
-    true
+    Ok(true)
 }
 
 /// What the drag shows while it lasts: the outline and holes as lines, and the solids when the
@@ -100,7 +105,7 @@ mod tests {
         let (from, to) = ([6000.0, 0.0, 3000.0], [7000.0, 0.0, 3000.0]);
         let (lines, solids) = preview(&doc, id, from, to);
         assert_eq!((lines.len(), solids.len()), (1, 3));
-        assert!(move_corner(&mut doc, id, from, to));
+        assert!(move_corner(&mut doc, id, from, to).is_ok_and(|moved| moved));
         let outline = &doc.opo_object(id).expect("the slab").inputs[BOUNDARY];
         assert_eq!(outline[1], to);
         doc.undo();
