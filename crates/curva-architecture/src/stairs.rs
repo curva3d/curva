@@ -33,15 +33,18 @@ pub const WALKLINE: &str = "stair-walkline";
 /// The type key of the spiral stair round a centre column (OPO library 0.4.0). Its path is the
 /// centre and a point that gives its radius and the direction its first tread starts in.
 pub const SPIRAL: &str = "stair-spiral";
+/// The type key of the U-shaped stair (OPO library): two flights back to back round a landing, with the gap between them
+/// set by the object. Its path turns back on itself: a third point 150 degrees or more round from the first flight.
+pub const U_SHAPED: &str = "stair-u-shaped";
 
 /// Whether `opo_type` is one of the stairs.
 #[must_use]
 pub fn is_stair(opo_type: &str) -> bool {
-    matches!(opo_type, STRAIGHT | L_SHAPED | WALKLINE | SPIRAL)
+    matches!(opo_type, STRAIGHT | L_SHAPED | WALKLINE | SPIRAL | U_SHAPED)
 }
 
 /// The OPO library's stairs and the railing they nest (CC0-1.0; see `assets/README.md`).
-const OBJECTS: [(&str, &[u8]); 5] = [
+const OBJECTS: [(&str, &[u8]); 6] = [
     (
         "railing-guard",
         include_bytes!("../assets/stairs/library/objects/railing-guard/object.ifcx"),
@@ -61,6 +64,10 @@ const OBJECTS: [(&str, &[u8]); 5] = [
     (
         SPIRAL,
         include_bytes!("../assets/stairs/library/objects/stair-spiral/object.ifcx"),
+    ),
+    (
+        U_SHAPED,
+        include_bytes!("../assets/stairs/library/objects/stair-u-shaped/object.ifcx"),
     ),
 ];
 
@@ -295,8 +302,24 @@ pub fn kind_for(path: &[Point]) -> &'static str {
     match path.len() {
         2 => STRAIGHT,
         3 if right_angle(path) => L_SHAPED,
+        3 if turns_back(path) => U_SHAPED,
         _ => WALKLINE,
     }
+}
+
+/// Whether a three-point path turns back on itself, by 150 degrees or more: the U-shaped stair.
+fn turns_back(path: &[Point]) -> bool {
+    let [a, b, c] = [path[0], path[1], path[2]];
+    let first = (b[1] - a[1]).atan2(b[0] - a[0]);
+    let second = (c[1] - b[1]).atan2(c[0] - b[0]);
+    let mut degrees = (second - first).to_degrees();
+    while degrees > 180.0 {
+        degrees -= 360.0;
+    }
+    while degrees < -180.0 {
+        degrees += 360.0;
+    }
+    degrees.abs() >= 150.0
 }
 
 /// Whether the first turn of a three-point path is within a degree of a right angle.

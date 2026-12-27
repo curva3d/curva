@@ -370,3 +370,17 @@ fn three_quarters_sweep_270_degrees_in_millimetres_and_metres() {
     let (sweep, _) = spiral_sweep(1000.0, 270.0 / 14.0);
     assert!((sweep - 270.0).abs() < 1e-6, "sweep {sweep}");
 }
+
+#[test]
+fn a_three_point_stair_is_a_u_when_its_last_flight_turns_back_and_an_l_when_it_turns_a_right_angle() {
+    // The same shapes in millimetres and in metres: the kind does not depend on the unit.
+    for scale in [1.0, 0.001] {
+        let p = |x: f64, y: f64| [x * scale, y * scale, 0.0];
+        // A turn of 90 degrees: an L.
+        assert_eq!(kind_for(&[p(0.0, 0.0), p(3000.0, 0.0), p(3000.0, 3000.0)]), L_SHAPED);
+        // The last flight turns back, 176 degrees: a U with the flights 200 mm apart.
+        assert_eq!(kind_for(&[p(0.0, 0.0), p(3000.0, 0.0), p(0.0, 200.0)]), U_SHAPED);
+        // A turn of 135 degrees is neither: a walkline.
+        assert_eq!(kind_for(&[p(0.0, 0.0), p(3000.0, 0.0), p(2000.0, 1000.0)]), WALKLINE);
+    }
+}
