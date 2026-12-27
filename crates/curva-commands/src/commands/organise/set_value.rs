@@ -39,7 +39,7 @@ impl Recipe for SetValue {
         let kinds: BTreeSet<String> = ids
             .iter()
             .filter_map(|id| cx.doc.opo_object(*id))
-            .flat_map(|object| curva_architecture::settings::declared(object))
+            .flat_map(curva_architecture::settings::declared)
             .filter(|parameter| parameter.name == key)
             .map(|parameter| parameter.kind)
             .collect();

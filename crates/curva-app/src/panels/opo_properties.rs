@@ -7,7 +7,7 @@ use crate::*;
 use curva_architecture::doors::is_opening;
 use curva_architecture::library_inputs::{self, Group, Input};
 use curva_architecture::library_versions;
-use curva_architecture::settings::{Parameter, declared};
+use curva_architecture::settings::{Parameter, current_parameters, parameters};
 use curva_architecture::slabs::SLAB_TYPE;
 use curva_architecture::walls::WALL_TYPE;
 use curva_architecture::windows::WINDOW_TYPE;
@@ -89,8 +89,11 @@ fn declared(opo: &OpoObject) -> Vec<Parameter> {
     if curva_architecture::slabs::is_newer(&opo.values) {
         return curva_architecture::settings::newer_slab_parameters();
     }
-    let current =
-        opo.values.get(VERSION_KEY).and_then(Value::as_str) == Some(library_versions::CURRENT);
+    let current = opo
+        .values
+        .get(library_versions::VERSION_KEY)
+        .and_then(Value::as_str)
+        == Some(library_versions::CURRENT);
     if current {
         current_parameters(&opo.opo_type)
     } else {
@@ -477,41 +480,6 @@ pub(crate) fn set_wall_base_offset(doc: &mut Document, id: u64, mm: f64) -> bool
     true
 }
 
-#[cfg(test)]
-mod tests {
-    use super::set_by_level;
-    use curva_document::Document;
-    use curva_document::levels::OnLevel;
-    use curva_document::opo::OpoObject;
-
-    #[test]
-    fn a_wall_reaching_the_level_above_has_no_height_of_its_own_to_set() {
-        let mut doc = Document::default();
-        let ground = doc.add_level("Ground floor", 0.0).unwrap();
-        let mut wall = OpoObject::new("IfcWall");
-        wall.level = Some(OnLevel {
-            id: ground,
-            reaches_above: true,
-        });
-        // With no level above, the wall's own height counts.
-        assert!(!set_by_level(
-            &doc.state().levels,
-            &wall,
-            "unconnected_height"
-        ));
-        doc.add_level("First floor", 3000.0).unwrap();
-        let levels = &doc.state().levels;
-        assert!(set_by_level(levels, &wall, "unconnected_height"));
-        assert!(set_by_level(levels, &wall, "top_mode"));
-        assert!(!set_by_level(levels, &wall, "top_offset"));
-        wall.level = Some(OnLevel {
-            id: ground,
-            reaches_above: false,
-        });
-        assert!(!set_by_level(levels, &wall, "unconnected_height"));
-    }
-}
-
 impl Curva {
     /// The rows several selected objects share: the level, and each setting they all hold. A
     /// number is typed for the whole selection in the model's units, as one row of the single
@@ -606,5 +574,40 @@ impl Curva {
                 }
             }
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::set_by_level;
+    use curva_document::Document;
+    use curva_document::levels::OnLevel;
+    use curva_document::opo::OpoObject;
+
+    #[test]
+    fn a_wall_reaching_the_level_above_has_no_height_of_its_own_to_set() {
+        let mut doc = Document::default();
+        let ground = doc.add_level("Ground floor", 0.0).unwrap();
+        let mut wall = OpoObject::new("IfcWall");
+        wall.level = Some(OnLevel {
+            id: ground,
+            reaches_above: true,
+        });
+        // With no level above, the wall's own height counts.
+        assert!(!set_by_level(
+            &doc.state().levels,
+            &wall,
+            "unconnected_height"
+        ));
+        doc.add_level("First floor", 3000.0).unwrap();
+        let levels = &doc.state().levels;
+        assert!(set_by_level(levels, &wall, "unconnected_height"));
+        assert!(set_by_level(levels, &wall, "top_mode"));
+        assert!(!set_by_level(levels, &wall, "top_offset"));
+        wall.level = Some(OnLevel {
+            id: ground,
+            reaches_above: false,
+        });
+        assert!(!set_by_level(levels, &wall, "unconnected_height"));
     }
 }
