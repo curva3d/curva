@@ -15,6 +15,16 @@ pub(super) fn architecture(pen: &Pen<'_>, key: &str) -> bool {
             pen.line((11.0, 8.0), (11.0, 14.0));
             pen.line((18.0, 8.0), (18.0, 14.0));
         }
+        "railinggap" => {
+            // A rail with a gap in it and a gate leaf swung open at its start.
+            pen.line((2.0, 8.0), (7.0, 8.0));
+            pen.line((13.0, 8.0), (20.0, 8.0));
+            pen.line((2.0, 14.0), (7.0, 14.0));
+            pen.line((13.0, 14.0), (20.0, 14.0));
+            pen.line((7.0, 8.0), (7.0, 14.0));
+            pen.line((13.0, 8.0), (13.0, 14.0));
+            pen.line((7.0, 8.0), (7.0, 3.0));
+        }
         "slabsubtractstairclearance" => {
             pen.rect(3.0, 3.0, 16.0, 16.0);
             pen.line((3.0, 11.0), (19.0, 11.0));

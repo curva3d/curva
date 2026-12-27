@@ -600,6 +600,8 @@ mod tests {
     const PREVIEW_TESTED_ELSEWHERE: &[&str] = &[
         // Needs a wall to place the door in.
         "Door",
+        // Needs a railing to make a gap in.
+        "RailingGap",
         // Needs three corners before there is a slab, tested in its own file.
         "Slab",
         // Needs two points before there is a stair, tested in its own file.

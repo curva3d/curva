@@ -4,6 +4,7 @@
 pub(crate) mod door;
 pub(crate) mod levels;
 pub(crate) mod railing;
+pub(crate) mod railing_gap;
 pub(crate) mod slab;
 pub(crate) mod slab_subtract_stair_clearance;
 pub(crate) mod stair;
@@ -16,6 +17,7 @@ pub(crate) mod window;
 pub(crate) use door::Door;
 pub(crate) use levels::Levels;
 pub(crate) use railing::Railing;
+pub(crate) use railing_gap::RailingGap;
 pub(crate) use slab::Slab;
 pub(crate) use slab_subtract_stair_clearance::SlabSubtractStairClearance;
 pub(crate) use stair::Stair;
@@ -44,6 +46,7 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     ),
     recipe!("Window", [], true, Window),
     recipe!("Railing", [], true, Railing),
+    listed!("RailingGap", [], true, true, RailingGap),
     listed!("Levels", [], false, false, Levels),
 ];
 

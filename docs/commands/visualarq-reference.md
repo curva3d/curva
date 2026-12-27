@@ -48,6 +48,7 @@ Commands: `vaProperties`, `vaStyleProperties`, `vaUpdate`, `vaProfiles`, `vaProf
 | Roof | `vaRoof`, `vaRoofStyles`, `vaRoofAdd`, `vaRoofSubtract`, `vaRoofChangeSlopeAngle`, `vaRoofExplode` | Shed, gable, hip and from a surface. Slope for the whole roof or each side. | 4 |
 | Stair | `vaStair`, `vaStairStyles`, `vaStairClearanceContour` | Straight flights with landings, spiral, balanced steps. Treads, risers, slab, a step-comfort rule, arrow and numbers in plan. | 4 |
 | Railing | `vaRailing`, `vaRailingStyles` | Rails, posts and balusters along a path, with joints and spacing rules. | 4 |
+| RailingGap | — | Makes a gap in a railing, or a gate in it, or removes one. Pick the railing, then two points on it. | 4 |
 | Column | `vaColumn`, `vaColumnStyles`, `vaColumnExtend` | Standard or custom profile, optional coating, insert marks, extend to geometry. | 4 |
 | Beam | `vaBeam`, `vaBeamStyles` | Standard or custom profile, end cuts, automatic joints between beams. | 4 |
 | Curtain wall | `vaCurtainWall`, `vaCurtainWallStyles`, `vaCurtainWallExtend` | From points, curves or surfaces. Nested grid divisions, panels, frame, mullions, supports. | 4 |
