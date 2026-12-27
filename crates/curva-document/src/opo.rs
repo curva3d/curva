@@ -79,6 +79,9 @@ pub struct OpoObject {
     /// For a door or a window, the wall it is in.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub host: Option<Host>,
+    /// For a railing on a slab's sides, the slab and the sides it follows.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub on_slab: Option<crate::on_slab::OnSlab>,
     /// For a wall, the level it stands on, if any.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub level: Option<OnLevel>,
@@ -102,6 +105,7 @@ impl OpoObject {
             values: serde_json::Map::new(),
             inputs: BTreeMap::new(),
             host: None,
+            on_slab: None,
             level: None,
             built: None,
             placement: PLACED_AS_IS,
@@ -395,6 +399,7 @@ impl Document {
     /// Brings OPO objects up to date: doors and windows follow their walls, or slide along them
     /// when moved on their own, and built copies out of date are rebuilt with the builder.
     pub(crate) fn refresh_opo(&mut self) {
+        self.follow_slabs();
         self.follow_hosts();
         self.rebuild_opo();
         self.drop_unused_built_copies();

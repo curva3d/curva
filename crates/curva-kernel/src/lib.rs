@@ -27,6 +27,8 @@ mod curve;
 mod curve_nurbs;
 #[allow(clippy::wildcard_imports)]
 pub use curve::*;
+mod polyline_offset;
+pub use polyline_offset::offset_run;
 mod area;
 mod assemble;
 mod measure;
