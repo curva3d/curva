@@ -172,6 +172,10 @@ impl Curva {
                 };
             }
             ui.data_mut(|data| data.insert_temp(key, text));
+            // A 2D view shows its scale; a 3D one has none.
+            if let Some(scale) = self.doc.view_by_id(id).and_then(|view| view.scale) {
+                ui.label(curva_document::layouts::scale_text(scale));
+            }
             self.sheet_mark(ui, id);
             let label = self.text.render(&Message::new("ui.views.place"));
             let place = ui.add_enabled(sheet.is_some(), egui::Button::new(label));
