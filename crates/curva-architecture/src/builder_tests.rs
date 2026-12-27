@@ -95,6 +95,22 @@ fn a_wall_object_is_built_with_the_opening_of_its_door() {
 }
 
 #[test]
+fn built_copies_are_named_by_kind_and_number() {
+    let (mut doc, wall, _) = house(
+        Unit::Millimetres,
+        WallSettings::default(),
+        ALONG_X.to_vec(),
+        &[Host::new(0, 2500.0)],
+    );
+    doc.add_opo(OpoObject::new(crate::windows::WINDOW_TYPE).hosted(Host::new(wall, 3500.0)));
+    doc.refresh_history();
+    let names: Vec<&str> = doc.state().blocks.iter().map(|b| b.name.as_str()).collect();
+    assert!(names.contains(&"Door 1"), "{names:?}");
+    assert!(names.contains(&"Window 1"), "{names:?}");
+    assert!(names.iter().all(|n| !n.starts_with("OPO ")), "{names:?}");
+}
+
+#[test]
 fn an_old_door_keeps_its_shape_when_switched_to_the_newest_version() {
     let (mut doc, _, doors) = house(
         Unit::Millimetres,
