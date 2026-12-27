@@ -93,6 +93,10 @@ impl Document {
     /// Saves `style` in the model under its name, replacing the model's style of that name, as
     /// editing a style does. A built-in style's name is refused: built-ins are only copied.
     pub fn save_style(&mut self, style: ViewStyle) -> Result<(), StyleError> {
+        self.styles_edit(|doc| doc.save_style_kept(style))
+    }
+
+    fn save_style_kept(&mut self, style: ViewStyle) -> Result<(), StyleError> {
         usable(&style.name)?;
         let mut style = style;
         style.name = style.name.trim().to_owned();
@@ -132,6 +136,10 @@ impl Document {
 
     /// Forgets the model's style called `name`. Returns false if it had none of that name.
     pub fn delete_style(&mut self, name: &str) -> bool {
+        self.styles_edit(|doc| doc.delete_style_kept(name))
+    }
+
+    fn delete_style_kept(&mut self, name: &str) -> bool {
         let before = self.styles.len();
         self.styles.retain(|style| !same_name(&style.name, name));
         self.styles.len() != before
@@ -140,6 +148,10 @@ impl Document {
     /// Renames the model's style `from` to `to`, and the saved views drawing with it follow. A
     /// new name only differing in case is allowed.
     pub fn rename_style(&mut self, from: &str, to: &str) -> Result<(), StyleError> {
+        self.styles_edit(|doc| doc.rename_style_kept(from, to))
+    }
+
+    fn rename_style_kept(&mut self, from: &str, to: &str) -> Result<(), StyleError> {
         usable(to)?;
         if !same_name(from, to) && self.model_style(to).is_some() {
             return Err(StyleError::Taken(to.trim().to_owned()));
