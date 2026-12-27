@@ -1,36 +1,121 @@
-//! `Level`: adds a floor by typing its name and then its elevation. Enter at the elevation takes the
-//! height a new level is offered: a storey above the top level, or zero for the first. It makes the
-//! same level the Levels panel makes, through the same document call, so the two cannot differ.
+//! `Level`: adds a floor by typing its name and then its elevation, Enter taking the height a new
+//! level is offered (a storey above the top level, or zero for the first). Typed instead of a name,
+//! `Delete`, `Rename` and `Set current` act on a level. Each makes the change the Levels panel makes,
+//! through the same document call. A level with walls or slabs on it cannot be deleted, and the
+//! message says how many.
 
 use crate::{Answer, Command, Kind, Message, Request, Step};
 use curva_document::Document;
 
-/// `Level`: the name, then the elevation.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Mode {
+    Add,
+    Delete,
+    Rename,
+    Current,
+}
+
+/// `Level`: what to do, then its names and numbers as they are asked for.
 #[derive(Default)]
 pub struct Level {
-    name: Option<String>,
+    mode: Option<Mode>,
+    /// The name typed first: the new level's name, or the level being renamed.
+    first: Option<String>,
+}
+
+/// The id of the level called `name`, or the message that there is none.
+fn level_id(doc: &Document, name: &str) -> Result<u64, Message> {
+    doc.state()
+        .levels
+        .named(name)
+        .map(|l| l.id)
+        .ok_or_else(|| Message::with("error.level.nolevel", vec![name.to_owned()]))
 }
 
 impl Command for Level {
     fn step(&mut self, doc: &mut Document, answer: Option<Answer>) -> Step {
-        let Some(name) = self.name.clone() else {
+        let Some(mode) = self.mode else {
             let Some(Answer::Path(typed)) = answer else {
                 return Step::Ask(Request::new("prompt.level.name", Kind::Path));
             };
-            if typed.trim().is_empty() {
-                return Step::Failed(Message::new("error.level.name"));
+            let typed = typed.trim().to_owned();
+            let mode = match typed.to_lowercase().as_str() {
+                "delete" => Mode::Delete,
+                "rename" => Mode::Rename,
+                "set current" => Mode::Current,
+                _ => Mode::Add,
+            };
+            self.mode = Some(mode);
+            if mode == Mode::Add {
+                if typed.is_empty() {
+                    return Step::Failed(Message::new("error.level.name"));
+                }
+                self.first = Some(typed);
+                return Step::Ask(Request::new("prompt.level.elevation", Kind::Number));
             }
-            self.name = Some(typed.trim().to_owned());
-            return Step::Ask(Request::new("prompt.level.elevation", Kind::Number));
+            let prompt = match mode {
+                Mode::Delete => "prompt.level.delete",
+                Mode::Rename => "prompt.level.rename.from",
+                _ => "prompt.level.current",
+            };
+            return Step::Ask(Request::new(prompt, Kind::Path));
         };
-        let elevation = match answer {
-            Some(Answer::Number(typed)) => typed,
-            Some(Answer::Empty) | None => doc.state().levels.offered_elevation(doc.state().unit),
-            Some(_) => return Step::Failed(Message::new("error.level.elevation")),
-        };
-        match doc.add_level(&name, elevation) {
-            Some(_) => Step::Done(Some(Message::with("done.level", vec![name]))),
-            None => Step::Failed(Message::with("error.level.name", vec![name])),
+        match (mode, self.first.clone(), answer) {
+            (Mode::Add, Some(name), answer) => {
+                let elevation = match answer {
+                    Some(Answer::Number(typed)) => typed,
+                    Some(Answer::Empty) | None => {
+                        doc.state().levels.offered_elevation(doc.state().unit)
+                    }
+                    Some(_) => return Step::Failed(Message::new("error.level.elevation")),
+                };
+                match doc.add_level(&name, elevation) {
+                    Some(_) => Step::Done(Some(Message::with("done.level", vec![name]))),
+                    None => Step::Failed(Message::with("error.level.name", vec![name])),
+                }
+            }
+            (Mode::Delete, _, Some(Answer::Path(typed))) => {
+                let id = match level_id(doc, typed.trim()) {
+                    Ok(id) => id,
+                    Err(message) => return Step::Failed(message),
+                };
+                let on = doc.walls_on_level(id).len();
+                if on > 0 {
+                    return Step::Failed(Message::with(
+                        "error.level.occupied",
+                        vec![on.to_string()],
+                    ));
+                }
+                doc.remove_level(id);
+                Step::Done(Some(Message::with("done.level.deleted", vec![typed])))
+            }
+            (Mode::Rename, None, Some(Answer::Path(typed))) => {
+                let name = typed.trim().to_owned();
+                if let Err(message) = level_id(doc, &name) {
+                    return Step::Failed(message);
+                }
+                self.first = Some(name);
+                Step::Ask(Request::new("prompt.level.rename.to", Kind::Path))
+            }
+            (Mode::Rename, Some(from), Some(Answer::Path(to))) => {
+                let id = match level_id(doc, &from) {
+                    Ok(id) => id,
+                    Err(message) => return Step::Failed(message),
+                };
+                if !doc.rename_level(id, &to) {
+                    return Step::Failed(Message::with("error.level.name", vec![to]));
+                }
+                Step::Done(Some(Message::with("done.level.renamed", vec![from, to])))
+            }
+            (Mode::Current, _, Some(Answer::Path(typed))) => {
+                let id = match level_id(doc, typed.trim()) {
+                    Ok(id) => id,
+                    Err(message) => return Step::Failed(message),
+                };
+                doc.set_current_level(id);
+                Step::Done(Some(Message::with("done.level.current", vec![typed])))
+            }
+            _ => Step::Failed(Message::new("error.level.name")),
         }
     }
 }
@@ -65,5 +150,54 @@ mod tests {
             doc.state().levels.named("Roof").map(|l| l.elevation),
             Some(6200.0)
         );
+    }
+
+    #[test]
+    fn rename_changes_the_name_and_keeps_the_elevation() {
+        let mut doc = Document::default();
+        run(&mut doc, &["level", "Ground", ""]);
+        run(&mut doc, &["level", "rename", "Ground", "Ground floor"]);
+        assert!(doc.state().levels.named("Ground").is_none());
+        assert_eq!(
+            doc.state()
+                .levels
+                .named("Ground floor")
+                .map(|l| l.elevation),
+            Some(0.0)
+        );
+    }
+
+    #[test]
+    fn set_current_makes_the_named_level_current() {
+        let mut doc = Document::default();
+        run(&mut doc, &["level", "Ground", ""]);
+        run(&mut doc, &["level", "First", ""]);
+        run(&mut doc, &["level", "set current", "First"]);
+        assert_eq!(
+            doc.state().levels.current().map(|l| l.name.as_str()),
+            Some("First")
+        );
+    }
+
+    #[test]
+    fn delete_refuses_a_level_with_walls_on_it_and_keeps_it() {
+        let mut doc = Document::default();
+        let ground = doc.add_level("Ground", 0.0).expect("a level");
+        run(&mut doc, &["wall", "0,0", "5000,0", ""]);
+        let wall = doc.state().objects.first().expect("the wall").id;
+        assert!(doc.put_on_level(wall, Some(ground)));
+        run(&mut doc, &["level", "delete", "Ground"]);
+        assert!(
+            doc.state().levels.named("Ground").is_some(),
+            "the level stays"
+        );
+    }
+
+    #[test]
+    fn delete_removes_an_empty_level() {
+        let mut doc = Document::default();
+        run(&mut doc, &["level", "Ground", ""]);
+        run(&mut doc, &["level", "delete", "Ground"]);
+        assert!(doc.state().levels.named("Ground").is_none());
     }
 }
