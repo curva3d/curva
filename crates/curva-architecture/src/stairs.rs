@@ -401,11 +401,14 @@ pub fn plan_curves(
 /// The height on paper of a stair's plan text, in millimetres.
 const PLAN_TEXT_PAPER_MM: f64 = 2.5;
 
-/// The text a stair's plan draws: its UP, at the start of the walkline and 150 mm to its left,
+/// The plan setting for the word a stair's plan text starts with: UP unless the stair is given another.
+pub const PLAN_UP_TEXT: &str = "plan_up_text";
+
+/// The text a stair's plan draws: its word, at the start of the walkline and 150 mm to its left,
 /// reading along the stair. Curva places it until OPO gives its label, which the plan symbols do
 /// not carry yet (opo-format/opo-rs#200).
 #[must_use]
-pub fn plan_texts(path: &[Point], unit: f64) -> Vec<PlanText> {
+pub fn plan_texts(path: &[Point], unit: f64, word: &str) -> Vec<PlanText> {
     let Some((a, (x, y))) = path.first().zip(run_axes(path)) else {
         return Vec::new();
     };
@@ -414,7 +417,7 @@ pub fn plan_texts(path: &[Point], unit: f64) -> Vec<PlanText> {
     let origin = [a[0] + y[0] * side, a[1] + y[1] * side, a[2]];
     vec![PlanText {
         text: Text {
-            content: "UP".to_owned(),
+            content: word.to_owned(),
             origin,
             x,
             y,
@@ -570,7 +573,11 @@ fn plan_of(
     unit: f64,
 ) -> Result<PlanData, WallError> {
     let curves = plan_curves(opo_type, path, values, unit)?;
-    let mut texts = plan_texts(path, unit);
+    let word = values
+        .get(PLAN_UP_TEXT)
+        .and_then(|v| v.as_str())
+        .unwrap_or("UP");
+    let mut texts = plan_texts(path, unit, word);
     texts.extend(plan_numbers(opo_type, path, values, unit)?);
     Ok(PlanData {
         curves,

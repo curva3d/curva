@@ -255,3 +255,14 @@ fn a_typed_comfort_range_is_kept_on_the_stair() {
     assert_eq!(stair.values["comfort_min_mm"].as_f64(), Some(500.0));
     assert_eq!(stair.values["comfort_max_mm"].as_f64(), Some(800.0));
 }
+
+#[test]
+fn the_plan_word_can_be_changed_and_is_kept_on_the_stair() {
+    let mut doc = Document::default();
+    run(
+        &mut doc,
+        &["stair", "uptext", "UP 1", "0,1000", "4000,1000", "", ""],
+    );
+    let stair = stairs(&doc).remove(0);
+    assert_eq!(stair.values["plan_up_text"].as_str(), Some("UP 1"));
+}
