@@ -82,10 +82,38 @@ pub(crate) fn history_rows(
     (blanks, skip.min(notices), &log[log_skip.min(log.len())..])
 }
 
-/// A command button: its icon, with its name on hover, or its name where it has no icon yet.
-pub(crate) fn command_button(ui: &mut egui::Ui, name: &str) -> egui::Response {
-    ui_kit::icon_button(ui, name, ui_kit::COMMAND_BUTTON, name)
+/// The switch of a kind of snap.
+fn snap_switch(snaps: &mut SnapSet, kind: SnapKind) -> &mut bool {
+    match kind {
+        SnapKind::End => &mut snaps.end,
+        SnapKind::Mid => &mut snaps.mid,
+        SnapKind::Center => &mut snaps.center,
+        SnapKind::Intersection => &mut snaps.intersection,
+        SnapKind::Perpendicular => &mut snaps.perpendicular,
+        SnapKind::Tangent => &mut snaps.tangent,
+        SnapKind::Quad => &mut snaps.quad,
+        SnapKind::Point => &mut snaps.point,
+        SnapKind::Near => &mut snaps.near,
+        SnapKind::Knot => &mut snaps.knot,
+        SnapKind::Vertex => &mut snaps.vertex,
+        SnapKind::Track => &mut snaps.track,
+    }
 }
+
+/// The kinds of snap, in the order they stand in.
+pub(crate) const SNAP_KINDS: [SnapKind; 11] = [
+    SnapKind::End,
+    SnapKind::Mid,
+    SnapKind::Center,
+    SnapKind::Intersection,
+    SnapKind::Perpendicular,
+    SnapKind::Tangent,
+    SnapKind::Quad,
+    SnapKind::Point,
+    SnapKind::Near,
+    SnapKind::Knot,
+    SnapKind::Vertex,
+];
 
 impl Curva {
     /// The commands to offer for what has been typed. None while a command is asking for input.
@@ -156,8 +184,8 @@ impl Curva {
             "command matches",
             above,
             &matches,
-            self.highlight,
-            follow,
+            (self.highlight, follow),
+            |name| self.about_command(ui.ctx(), name),
         )
     }
 
@@ -169,22 +197,18 @@ impl Curva {
         let snaps = &mut self.snaps;
         let on = snaps.on;
         let kind = |ui: &mut egui::Ui, value: &mut bool, kind: SnapKind| {
-            ui_kit::toggle_when(ui, on, value, text.render(&Message::new(snap_label(kind))));
+            let about = descriptions::of_control(text, snap_label(kind));
+            let chip = ui_kit::toggle_when(ui, on, value, about.name.as_str());
+            ui_kit::described(chip, || about);
         };
         ui_kit::chip_row(ui, |ui| {
-            ui_kit::toggle(ui, &mut snaps.on, text.render(&Message::new("ui.osnap")));
+            let about = descriptions::of_control(text, "ui.osnap");
+            let chip = ui_kit::toggle(ui, &mut snaps.on, about.name.as_str());
+            ui_kit::described(chip, || about);
             ui_kit::divider(ui);
-            kind(ui, &mut snaps.end, SnapKind::End);
-            kind(ui, &mut snaps.mid, SnapKind::Mid);
-            kind(ui, &mut snaps.center, SnapKind::Center);
-            kind(ui, &mut snaps.intersection, SnapKind::Intersection);
-            kind(ui, &mut snaps.perpendicular, SnapKind::Perpendicular);
-            kind(ui, &mut snaps.tangent, SnapKind::Tangent);
-            kind(ui, &mut snaps.quad, SnapKind::Quad);
-            kind(ui, &mut snaps.point, SnapKind::Point);
-            kind(ui, &mut snaps.near, SnapKind::Near);
-            kind(ui, &mut snaps.knot, SnapKind::Knot);
-            kind(ui, &mut snaps.vertex, SnapKind::Vertex);
+            for each in SNAP_KINDS {
+                kind(ui, snap_switch(snaps, each), each);
+            }
         });
     }
 
@@ -233,7 +257,8 @@ impl Curva {
         let mut clicked = None;
         ui.horizontal_wrapped(|ui| {
             for (name, label) in options {
-                let chip = ui_kit::option_chip(ui, label).on_hover_text(name);
+                let chip = ui_kit::option_chip(ui, label);
+                let chip = ui_kit::described(chip, || name.to_owned().into());
                 if crate::ui_checks::recording() {
                     // The checks find a chip to click by its answer; nothing else reads this.
                     let rect = chip.rect;
@@ -383,7 +408,7 @@ impl Curva {
         }
         let keys = &self.settings.keys;
         let delete = !self.naming_layer
-            && !self.bar.search.open
+            && !self.searching(ui.ctx())
             && ui.input(|input| {
                 keymap::pressed(input, &keymap::shortcuts_for(keys, Action::Delete))
             });
