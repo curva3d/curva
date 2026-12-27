@@ -2,6 +2,7 @@
 //! `AGENTS.md`; spec `docs/specs/opo-walls-and-doors.md`).
 
 pub(crate) mod curtain_wall;
+mod curtain_from_curve;
 pub(crate) mod door;
 pub(crate) mod levels;
 pub(crate) mod slab;
