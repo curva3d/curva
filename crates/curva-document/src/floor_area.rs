@@ -466,6 +466,31 @@ pub fn measure_outline(
     outer: &[Point],
     measure: Measure,
 ) -> Result<Vec<Point>, String> {
+    measure_with(outlines, outer, measure, 1.0)
+}
+
+/// A courtyard's opening measured to its own walls: at Centre its edges move out by half the walls'
+/// thickness, and at Inner by all of it, away from the opening.
+///
+/// # Errors
+///
+/// As [`measure_outline`].
+pub fn measure_hole(
+    outlines: &[Curve],
+    hole: &[Point],
+    measure: Measure,
+) -> Result<Vec<Point>, String> {
+    measure_with(outlines, hole, measure, -1.0)
+}
+
+/// The loop measured with its inside on the `side` of each edge: 1 for a building (inward), -1 for an
+/// opening (outward).
+fn measure_with(
+    outlines: &[Curve],
+    outer: &[Point],
+    measure: Measure,
+    side: f64,
+) -> Result<Vec<Point>, String> {
     if measure == Measure::Outer {
         return Ok(outer.to_vec());
     }
@@ -497,7 +522,7 @@ pub fn measure_outline(
             continue;
         }
         let d = [dx / len, dy / len];
-        let normal = [-d[1], d[0]];
+        let normal = [-d[1] * side, d[0] * side];
         let mid = [(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0, 0.0];
         // The wall's thickness here: the first wall edge the ray meets from the outer face.
         let thickness = segments
@@ -896,6 +921,32 @@ pub fn level_key(level: Option<u64>) -> String {
     level.map(|id| id.to_string()).unwrap_or_default()
 }
 
+/// The opening of the courtyard at `at`: the smallest hole, of any region of the walls, that holds the
+/// point, as its ring. None when no wall encloses it.
+///
+/// # Errors
+///
+/// A message when the walls do not join into loops.
+pub fn courtyard_hole(outlines: &[Curve], at: Point) -> Result<Option<Vec<Point>>, String> {
+    let picks: Vec<Point> = outlines.iter().filter_map(stand_in).collect();
+    let lists = outline_join::regions(outlines, &picks, PLAN, false)
+        .map_err(|_| "the walls' outlines do not join into closed loops".to_owned())?;
+    let mut best: Option<(f64, Vec<Point>)> = None;
+    for list in &lists {
+        for hole in list.iter().skip(1) {
+            let ring = hole.sample().map_err(|e| format!("{e:?}"))?;
+            if !inside(&ring, at) {
+                continue;
+            }
+            let area = hole.area().map_err(|e| format!("{e:?}"))?.abs();
+            if best.as_ref().is_none_or(|(smallest, _)| area < *smallest) {
+                best = Some((area, ring));
+            }
+        }
+    }
+    Ok(best.map(|(_, ring)| ring))
+}
+
 /// The outline and area of the building whose outer loop holds `pick`, measured to `measure` with the
 /// courtyards taken out. The courtyards are out of the outer face already, and the measured loop loses
 /// the same amount.
@@ -915,7 +966,15 @@ pub fn outline_of(
         .find(|footprint| inside(&footprint.outline, pick))
         .ok_or_else(|| "no building at the pick".to_owned())?;
     let measured = measure_outline(outlines, &footprint.outline, measure)?;
-    let taken = square_metres(&footprint.outline, mm) - footprint.area_m2;
+    // Each courtyard of this building comes out at the same measure as the building: its opening
+    // measured to its own walls.
+    let mut taken = 0.0;
+    for at in courtyards.iter().filter(|at| inside(&footprint.outline, **at)) {
+        if let Some(hole) = courtyard_hole(outlines, *at)? {
+            let opening = measure_hole(outlines, &hole, measure)?;
+            taken += square_metres(&opening, mm);
+        }
+    }
     let area = square_metres(&measured, mm) - taken;
     Ok((measured, area))
 }
@@ -1179,5 +1238,49 @@ mod follow_tests {
         assert!((table - 55.44).abs() < 1e-6, "got {table}");
         assert!(doc.undo());
         assert!((area_of(&doc, id) - 52.29).abs() < 1e-6, "got {}", area_of(&doc, id));
+    }
+}
+
+#[cfg(test)]
+mod courtyard_measure_tests {
+    use super::*;
+    use crate::opo::{OpoObject, PATH};
+
+    fn wall(doc: &mut crate::Document, a: [f64; 2], b: [f64; 2], level: u64) -> u64 {
+        let mut opo = OpoObject::new(WALL_TYPE);
+        opo.values
+            .insert("unconnected_height".to_owned(), serde_json::json!(3.0));
+        opo.values
+            .insert("layers".to_owned(), serde_json::json!([{ "thickness": 0.3 }]));
+        opo.inputs.insert(
+            PATH.to_owned(),
+            vec![[a[0], a[1], 0.0], [b[0], b[1], 0.0]],
+        );
+        let id = doc.add_opo(opo);
+        assert!(doc.put_on_level(id, Some(level)));
+        id
+    }
+
+    fn rectangle(doc: &mut crate::Document, x0: f64, y0: f64, w: f64, h: f64, level: u64) {
+        let c = [[x0, y0], [x0 + w, y0], [x0 + w, y0 + h], [x0, y0 + h]];
+        for i in 0..4 {
+            wall(doc, c[i], c[(i + 1) % 4], level);
+        }
+    }
+
+    #[test]
+    fn a_courtyard_comes_out_at_the_same_measure_as_its_building() {
+        let mut doc = crate::Document::default();
+        let ground = doc.add_level("Ground floor", 0.0).expect("a level");
+        rectangle(&mut doc, 0.0, 0.0, 8000.0, 6000.0, ground);
+        // The courtyard: centre lines 4000 by 2000 at (2000, 2000), its opening 3.7 by 1.7 m.
+        rectangle(&mut doc, 2000.0, 2000.0, 4000.0, 2000.0, ground);
+        let at = [[4000.0, 3000.0, 0.0]];
+        // The house at Centre is 48.00 m² and its courtyard at Centre is 4.0 by 2.0 = 8.00 m²: 40.00.
+        let centre = drafts(&doc, Some(ground), Measure::Centre, None, &at).expect("centre");
+        assert!((centre[0].area - 40.00).abs() < 1e-6, "got {}", centre[0].area);
+        // The house at Inner is 43.89 m² and its courtyard at Inner is 4.3 by 2.3 = 9.89 m²: 34.00.
+        let inner = drafts(&doc, Some(ground), Measure::Inner, None, &at).expect("inner");
+        assert!((inner[0].area - 34.00).abs() < 1e-6, "got {}", inner[0].area);
     }
 }
