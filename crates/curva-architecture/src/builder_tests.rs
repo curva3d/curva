@@ -1508,3 +1508,95 @@ fn a_kept_solid_no_longer_touching_a_moved_path_is_counted_and_one_back_on_it_is
     // The house's own path, 0 to 5000 mm: the block touches it.
     assert_eq!(crate::solids::added_off_path(&doc, wall, ALONG_X, 1.0), 0);
 }
+
+#[test]
+fn an_added_block_and_a_cut_in_metres_read_the_same_as_in_millimetres() {
+    use curva_document::{LoftInput, SolidRole};
+    use curva_kernel::Body;
+    // Metres: the wall 5 × 0.23 × 3 = 3.45 m³; the block adds 0.1135 m³ and the cut takes 0.0575 m³.
+    let mut doc = Document::default();
+    doc.set_unit(Unit::Metres, false);
+    doc.set_opo_builder(Some(rebuild));
+    doc.set_recording_history(true);
+    let mut wall =
+        OpoObject::new(WALL_TYPE).with_input(PATH, vec![[0.0, 0.0, 0.0], [5.0, 0.0, 0.0]]);
+    wall.values = WallSettings::default().values();
+    let wall = doc.add_opo(wall);
+    doc.record_recipe(
+        wall,
+        curva_document::Recipe::solids(vec![
+            LoftInput::Solid {
+                role: SolidRole::Added,
+                body: Body::cuboid([4.9, -0.25, 0.0], [0.5, 0.5, 0.5]).unwrap(),
+            },
+            LoftInput::Solid {
+                role: SolidRole::Cut,
+                body: Body::cuboid([1.0, -0.25, 1.0], [0.5, 0.5, 0.5]).unwrap(),
+            },
+        ]),
+    );
+    doc.refresh_history();
+    let v = volume(&shapes(&doc, wall));
+    assert!((v - 3.506).abs() < 0.001 * 3.506, "{v}");
+}
+
+#[test]
+fn a_solid_kept_by_one_wall_leaves_the_wall_it_meets_at_a_corner_alone() {
+    use curva_document::{LoftInput, SolidRole};
+    use curva_kernel::Body;
+    let mut doc = Document::default();
+    doc.set_unit(Unit::Millimetres, false);
+    doc.set_opo_builder(Some(rebuild));
+    doc.set_recording_history(true);
+    let mut first = OpoObject::new(WALL_TYPE).with_input(PATH, ALONG_X.to_vec());
+    first.values = WallSettings::default().values();
+    let first = doc.add_opo(first);
+    let mut second =
+        OpoObject::new(WALL_TYPE).with_input(PATH, vec![[5000.0, 0.0, 0.0], [5000.0, 4000.0, 0.0]]);
+    second.values = WallSettings::default().values();
+    let second = doc.add_opo(second);
+    doc.refresh_history();
+    let before = volume(&shapes(&doc, second));
+    // A block at the corner, 500 mm cube, added to the first wall only.
+    doc.record_recipe(
+        first,
+        curva_document::Recipe::solids(vec![LoftInput::Solid {
+            role: SolidRole::Added,
+            body: Body::cuboid([4900.0, -250.0, 0.0], [500.0, 500.0, 500.0]).unwrap(),
+        }]),
+    );
+    doc.refresh_history();
+    let after = volume(&shapes(&doc, second));
+    assert!(
+        (after - before).abs() < 0.001 * before,
+        "{after} of {before}"
+    );
+}
+
+#[test]
+#[ignore = "known gap: an added block beside a wall is cut by a door only through the wall's thickness"]
+fn a_door_cuts_an_added_block_through_its_depth_as_it_cuts_the_wall() {
+    use curva_document::{LoftInput, SolidRole};
+    use curva_kernel::Body;
+    // The wall 3.45e9 mm³ plus the block's part beyond its faces, 1000 × 270 × 3000 = 8.1e8 mm³.
+    // The door, 900 wide, 2100 high, centred on the block: taken from the wall and the block's
+    // whole depth, 900 × 500 × 2100 = 9.45e8 mm³.
+    let block = Body::cuboid([2000.0, -250.0, 0.0], [1000.0, 500.0, 3000.0]).unwrap();
+    let (doc, wall, _) = house(
+        Unit::Millimetres,
+        WallSettings::default(),
+        ALONG_X.to_vec(),
+        &[Host::new(0, 2500.0)],
+    );
+    let _ = (doc, wall);
+    let (doc, wall) = house_with_solids(
+        &[Host::new(0, 2500.0)],
+        vec![LoftInput::Solid {
+            role: SolidRole::Added,
+            body: block,
+        }],
+    );
+    let expected = 3.45e9 + 8.1e8 - 9.45e8;
+    let v = volume(&shapes(&doc, wall));
+    assert!((v - expected).abs() < 0.001 * expected, "{v} of {expected}");
+}
