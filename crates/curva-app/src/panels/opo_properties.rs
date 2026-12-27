@@ -485,20 +485,23 @@ impl Curva {
         });
     }
 
-    /// Each skylight the roof holds: its width and length along the slope, in metres, both editable, and
-    /// a Delete for it. Resizing keeps it in its own plane and about its centre.
+    /// Each skylight the roof holds: its width and length along the slope, in the model's unit, both
+    /// editable, and a Delete for it. Resizing keeps it in its own plane and about its centre.
     fn skylight_rows(&mut self, ui: &mut egui::Ui, id: u64, opo: &OpoObject) {
         if opo.opo_type != curva_architecture::roofs::ROOF_TYPE {
             return;
         }
         let skylights = curva_architecture::roof_square::skylights_of(opo);
-        let metres = self.doc.state().unit.millimetres() / 1000.0;
+        let unit = self.doc.state().unit;
+        // One millimetre, in the model's unit, is the least a skylight can be and the step of a drag.
+        let millimetre = 1.0 / unit.millimetres();
+        let suffix = format!(" {}", unit.symbol());
         let count = skylights.len();
         for (n, cut) in skylights.iter().enumerate() {
             let Some((width, length)) = curva_architecture::roof_square::sides(cut) else {
                 continue;
             };
-            let (mut width_m, mut length_m) = (width * metres, length * metres);
+            let (mut width_m, mut length_m) = (width, length);
             let title = self.text.render(&Message::with(
                 "ui.roof.skylight",
                 vec![(n + 1).to_string()],
@@ -512,16 +515,16 @@ impl Curva {
                 ui.label(width_label);
                 ui.add(
                     egui::DragValue::new(&mut width_m)
-                        .range(0.01..=100.0)
-                        .speed(0.01)
-                        .suffix(" m"),
+                        .range(millimetre..=f64::MAX)
+                        .speed(10.0 * millimetre)
+                        .suffix(suffix.clone()),
                 );
                 ui.label(length_label);
                 ui.add(
                     egui::DragValue::new(&mut length_m)
-                        .range(0.01..=100.0)
-                        .speed(0.01)
-                        .suffix(" m"),
+                        .range(millimetre..=f64::MAX)
+                        .speed(10.0 * millimetre)
+                        .suffix(suffix.clone()),
                 );
                 delete = ui.button(delete_label).clicked();
             });
@@ -538,14 +541,8 @@ impl Curva {
                             .insert(curva_architecture::roof_square::skylight_key(k), outline);
                     }
                 });
-            } else if (width_m - width * metres).abs() > 1e-9
-                || (length_m - length * metres).abs() > 1e-9
-            {
-                let resized = curva_architecture::roof_square::resized(
-                    cut,
-                    width_m / metres,
-                    length_m / metres,
-                );
+            } else if (width_m - width).abs() > 1e-9 || (length_m - length).abs() > 1e-9 {
+                let resized = curva_architecture::roof_square::resized(cut, width_m, length_m);
                 if let Some(outline) = resized {
                     self.doc.edit_opo(id, |roof| {
                         roof.inputs
