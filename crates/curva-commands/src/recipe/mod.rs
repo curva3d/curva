@@ -22,7 +22,11 @@ mod last_line_tests;
 #[cfg(test)]
 mod mesh_faces_tests;
 mod options;
+#[cfg(test)]
+mod pick_tests;
 mod run;
+#[cfg(test)]
+mod settings_tests;
 mod steps;
 pub use options::*;
 pub use run::*;
@@ -189,6 +193,18 @@ pub fn point_run(
     next: &'static str,
     enough: usize,
 ) -> Vec<StepDef> {
+    point_run_with(cx, first, next, next, enough)
+}
+
+/// As [`point_run`], with `more` as the prompt of the step that Enter can end, once `enough` corners
+/// are in: that prompt says so.
+pub fn point_run_with(
+    cx: &Context<'_>,
+    first: &'static str,
+    next: &'static str,
+    more: &'static str,
+    enough: usize,
+) -> Vec<StepDef> {
     let points: Vec<Point> = cx.values.iter().filter_map(Value::point).collect();
     let mut steps: Vec<StepDef> = cx
         .values
@@ -199,7 +215,13 @@ pub fn point_run(
     if cx.values.last() == Some(&Value::Empty) {
         return steps;
     }
-    let mut step = StepDef::point(if points.is_empty() { first } else { next });
+    let mut step = StepDef::point(if points.is_empty() {
+        first
+    } else if points.len() >= enough {
+        more
+    } else {
+        next
+    });
     if let Some(last) = points.last() {
         step = step.from(*last);
     }
@@ -216,8 +238,20 @@ pub fn run_points(cx: &Context<'_>) -> Vec<Point> {
     cx.values.iter().filter_map(Value::point).collect()
 }
 
+/// The option values, and the mode, as they stood when one answer was given (Rhino's per-point
+/// settings): an option changed after a point does not change that point's record.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Settings {
+    /// The mode chosen then, if any.
+    pub mode: Option<&'static str>,
+    /// Each option's value then, as text: `Yes`/`No` for a toggle, the number for a number.
+    pub options: Vec<(&'static str, String)>,
+}
+
 /// What a recipe sees: the model, the answers so far, the mode chosen, and its options' values.
 pub struct Context<'a> {
+    /// The settings each answer was given with, one for each of `values`.
+    pub(crate) settings: &'a [Settings],
     /// The model.
     pub doc: &'a Document,
     /// The answers so far, first step first.
@@ -297,6 +331,24 @@ impl Context<'_> {
         self.doc.remembered_text(&key(self.command, name)).is_some()
     }
 
+    /// An option's value as it stood when answer `index` was given: `Yes`/`No` for a toggle, the
+    /// number for a number. `None` for an option with no record, or an answer with none.
+    #[must_use]
+    pub fn setting_at(&self, index: usize, option: &str) -> Option<&str> {
+        self.settings
+            .get(index)?
+            .options
+            .iter()
+            .find(|(name, _)| *name == option)
+            .map(|(_, value)| value.as_str())
+    }
+
+    /// The mode chosen when answer `index` was given.
+    #[must_use]
+    pub fn mode_at(&self, index: usize) -> Option<&'static str> {
+        self.settings.get(index)?.mode
+    }
+
     /// A number option's value.
     #[must_use]
     pub fn number(&self, name: &str) -> f64 {
@@ -309,6 +361,11 @@ impl Context<'_> {
             return 0.0;
         };
         let default = match option.kind {
+            OptionKind::Distance {
+                default,
+                millimetres: true,
+                ..
+            } => default / self.doc.state().unit.millimetres(),
             OptionKind::Number(default)
             | OptionKind::Distance { default, .. }
             | OptionKind::SignedDistance { default }
@@ -327,8 +384,17 @@ impl Context<'_> {
                 .find(|(value, _)| value.eq_ignore_ascii_case(&by))
                 .map_or(default, |(_, start)| *start)
         });
+        let in_mm = matches!(
+            option.kind,
+            OptionKind::Distance {
+                millimetres: true,
+                ..
+            }
+        );
+        let unit = self.doc.state().unit.millimetres();
         self.doc
             .remembered(&self.memory_key(option))
+            .map(|kept| if in_mm { kept / unit } else { kept })
             .unwrap_or(starting)
     }
 
@@ -424,6 +490,18 @@ pub trait Recipe: Default + 'static {
         Ok(())
     }
 
+    /// The number a pick gives to the option it fills (see [`OptionKind::Pick`]): `picked` is the
+    /// object's id and the part picked on its mesh. `None` (the default) when the pick gives none,
+    /// and the pick is asked again.
+    fn value_of_pick(
+        &self,
+        _cx: &Context<'_>,
+        _option: &'static str,
+        _picked: (u64, curva_document::MeshPart),
+    ) -> Option<f64> {
+        None
+    }
+
     /// The names a name option may take, such as the document's hatch patterns; `None` (the
     /// default) takes any. A typed name matches one of them whatever its capitals.
     fn choices(&self, _cx: &Context<'_>, _option: &str) -> Option<Vec<String>> {
@@ -431,10 +509,13 @@ pub trait Recipe: Default + 'static {
     }
 
     /// Whether the answer just given can be taken. If not, it is dropped and the step asked
-    /// again, as Revolve asks again for an angle over a whole turn. Every answer is taken by
-    /// default.
-    fn accepts(&self, _cx: &Context<'_>) -> bool {
-        true
+    /// again, with the reason as its prompt, so the person sees why and can answer afresh. Every
+    /// answer is taken by default.
+    ///
+    /// # Errors
+    /// A message saying why the answer cannot be taken.
+    fn accepts(&self, _cx: &Context<'_>) -> Result<(), Message> {
+        Ok(())
     }
 
     /// A number option's starting value, taken from the model and the answers so far, which it
@@ -468,3 +549,33 @@ pub trait Recipe: Default + 'static {
 /// dropped anyway, so it may simply finish.
 pub type Background =
     Box<dyn FnOnce(&Context<'_>, &dyn Fn() -> bool) -> Result<Made, Message> + Send>;
+
+/// The context a recipe makes from, for the answers and the run's settings.
+#[allow(clippy::too_many_arguments)]
+fn context_of<'a, R: Recipe>(
+    doc: &'a Document,
+    values: &'a [Value],
+    settings: &'a [Settings],
+    mode: Option<&'static str>,
+    plane: Option<[Point; 2]>,
+    cursor: Option<Point>,
+    set_aside: &'a [u64],
+    flipped: &'a [&'static str],
+) -> Context<'a> {
+    Context {
+        doc,
+        values,
+        settings,
+        mode,
+        command: R::NAME,
+        options: R::OPTIONS,
+        plane,
+        held: None,
+        previewing: false,
+        answered: values.len(),
+        cursor,
+        set_aside,
+        flipped,
+        default_number: R::default_number,
+    }
+}

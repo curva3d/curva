@@ -2,6 +2,7 @@
 
 mod boundary;
 mod geometry;
+mod text;
 
 use curva_kernel::Point;
 
@@ -272,10 +273,13 @@ impl Outlines {
         }
         // Curves, points and edges win within their few pixels; otherwise a click anywhere on a
         // face takes its surface or solid, the nearest if several are under the pointer.
-        best.map(|(_, id)| id).or_else(|| {
-            let (id, _) = self.pick_face(camera, screen, size)?;
-            self.can_pick(id).then_some(id)
-        })
+        // Lines first, then an annotation's text, then faces: a text sits over what it labels.
+        best.map(|(_, id)| id)
+            .or_else(|| self.text_at(camera, screen, size))
+            .or_else(|| {
+                let (id, _) = self.pick_face(camera, screen, size)?;
+                self.can_pick(id).then_some(id)
+            })
     }
 
     /// Every object a click at `screen` could pick, nearest first: those whose lines come within
@@ -316,6 +320,12 @@ impl Outlines {
                     Some(held) => held.0 = held.0.min(nearest),
                     None => found.push((nearest, *id)),
                 }
+            }
+        }
+        // The text of an annotation counts as a line at the reach: a line that is nearer wins.
+        for id in self.texts_at(camera, screen, size) {
+            if !found.iter().any(|(_, other)| *other == id) {
+                found.push((reach, id));
             }
         }
         found.sort_by(|a, b| a.0.total_cmp(&b.0));

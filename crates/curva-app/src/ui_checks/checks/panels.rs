@@ -170,3 +170,22 @@ pub(super) fn wider_by_60(
         ),
     )
 }
+
+/// A button held down with Alt across the view, a picture taken while it is held, then released:
+/// the held-drag steps that the editing controls' checks use.
+pub(super) fn held_drag() -> Vec<Step> {
+    vec![
+        Step::Start,
+        Step::Settle,
+        Step::Press(
+            Spot::Pane(crate::PERSPECTIVE, 0.5, 0.5),
+            egui::PointerButton::Primary,
+            egui::Modifiers::ALT,
+        ),
+        Step::Move(Spot::Pane(crate::PERSPECTIVE, 0.6, 0.5)),
+        Step::Wait(4),
+        Step::Picture("held-drag.png"),
+        Step::Release(egui::PointerButton::Primary, egui::Modifiers::ALT),
+        Step::Wait(SETTLE),
+    ]
+}

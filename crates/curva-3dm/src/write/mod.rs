@@ -322,7 +322,7 @@ fn write_layer(w: &mut Writer, layer: &Layer, index: usize) {
     w.wstring(&layer.name);
     w.bool(layer.visible);
     w.i32(layer.linetype);
-    w.color(UNSET_COLOR);
+    w.color(layer.print_color.map_or(UNSET_COLOR, color));
     w.f64(layer.print_width);
     w.bool(layer.locked);
     w.uuid(layer.id);
@@ -436,9 +436,19 @@ fn write_object(w: &mut Writer, object: &Object) {
     w.begin(tcode::OBJECT_RECORD_ATTRIBUTES);
     write_attributes(w, &object.attributes);
     w.end();
-    if !object.attributes.user_text.is_empty() {
+    if !object.attributes.user_text.is_empty() || !object.attributes.records.is_empty() {
         w.begin(tcode::OBJECT_RECORD_ATTRIBUTES_USERDATA);
-        write_user_text(w, &object.attributes.user_text);
+        if !object.attributes.user_text.is_empty() {
+            write_user_text(w, &object.attributes.user_text);
+        }
+        // Curva's own records, as user data of their class: Rhino keeps those it does not know.
+        for (class, bytes) in &object.attributes.records {
+            write_user_data(w, *class, *class, |w| {
+                for byte in bytes {
+                    w.u8(*byte);
+                }
+            });
+        }
         w.short(tcode::OPENNURBS_CLASS_END, 0);
         w.end();
     }

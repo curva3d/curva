@@ -12,7 +12,7 @@ mod working;
 use curva_document::Document;
 use curva_kernel::{Curve, Point};
 
-pub use processor::Processor;
+pub use processor::{HistoryLine, Processor};
 pub use text::Translations;
 pub use working::{Finish, Working};
 
@@ -149,20 +149,58 @@ pub const PAT_FILES: FileFormat = ("files.pat", &["pat"]);
 pub enum PrintTo {
     /// A PDF file at this location, every page in it.
     Pdf(String),
+    /// One PDF file per sheet, in this folder, each named after its sheet's number and name.
+    PdfEachSheet(String),
     /// SVG files at this location: one for one page; for more, one each, named after their
     /// layouts beside it.
     Svg(String),
+    /// A DXF or DWG file at this location, the layouts as drawn on their sheets (its format is the
+    /// file's extension); the export's "As drawn" choice.
+    Sheets(String),
     /// The system's printer, through its print command.
     Printer,
 }
 
+/// The colours a print or export uses: as the sheet shows them, in shades of grey, or all black.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum JobColour {
+    /// As shown, with white lines printing black.
+    #[default]
+    Colour,
+    /// Shades of grey, each colour at its brightness.
+    Grey,
+    /// Everything black.
+    Black,
+}
+
+/// The size a print is made at: the sheet's own, or a chosen paper that each page is drawn to fit,
+/// and whether line widths shrink with a page drawn smaller.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PrintOutput {
+    /// The paper each page is fitted to, or `None` for the sheet's own size.
+    pub paper: Option<curva_document::layouts::PaperSize>,
+    /// Whether line widths and dashes scale with the page.
+    pub scale_widths: bool,
+}
+
+impl Default for PrintOutput {
+    fn default() -> Self {
+        Self {
+            paper: None,
+            scale_widths: true,
+        }
+    }
+}
+
 /// What to print and how (spec `drawing-output.md` §1).
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct PrintJob {
     /// The layouts, in order, one page each.
     pub layouts: Vec<u64>,
-    /// Whether everything prints black, rather than in its colours.
-    pub black: bool,
+    /// The colours the lines and fills print in.
+    pub colour: JobColour,
+    /// The size the pages print at.
+    pub output: PrintOutput,
     /// Where it goes.
     pub to: PrintTo,
 }
@@ -548,6 +586,13 @@ pub trait Command {
     /// construction lines. It must not change anything.
     fn preview(&self, _doc: &Document, _live: &Live) -> Vec<Curve> {
         Vec::new()
+    }
+
+    /// What Escape does while the command asks for a pick that answers one of its options: goes
+    /// back to the options, changing nothing, and gives the step that asks for them. `None` (the
+    /// default) when Escape ends the command instead.
+    fn escape_back(&mut self, _doc: &mut Document) -> Option<Step> {
+        None
     }
 
     /// Whether, when the command is ended with Escape, what it has already put in the model

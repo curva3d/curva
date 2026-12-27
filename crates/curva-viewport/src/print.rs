@@ -5,17 +5,26 @@
 
 use curva_document::clipping::PlaneCut;
 use curva_document::cutting::ahead;
-use curva_document::drawing::{Colour, Mark, Page, clip_polygon, clip_polyline};
+use curva_document::drawing::{Colour, Mark, Page, PageArc, clip_polygon, clip_polyline};
 use curva_document::{Document, Layer, Object, Shape, State};
 use curva_kernel::{Curve, Point};
 
 use crate::Camera;
 use curva_document::fields::FieldContext;
 
+/// The width, in millimetres, of a line with no print width of its own (ByLayer with no layer width, or
+/// Default): Rhino's thinnest common width, visible on paper. A width set to 0 stays a hairline.
+pub const DEFAULT_PRINT_WIDTH: f64 = 0.13;
+
+mod covers;
 mod detail;
+mod detail_cut;
 pub use detail::{CutStyle, PlanKeeper, plan_keeper, plan_page};
+mod fit;
 pub mod plan;
 mod raster;
+
+pub use fit::{fit_page, fit_scale};
 
 pub use raster::page_png;
 
@@ -38,6 +47,9 @@ pub enum PrintColour {
     Display,
     /// Everything black.
     Black,
+    /// Shades of grey: each colour at its brightness, with white and near-white printing black
+    /// as they do in `Display`.
+    Grey,
 }
 
 impl PrintColour {
@@ -47,12 +59,37 @@ impl PrintColour {
             Self::Black => [0.0; 3],
             Self::Display if light > 0.85 => [0.0; 3],
             Self::Display => colour,
+            Self::Grey if light > 0.85 => [0.0; 3],
+            Self::Grey => [light; 3],
         }
+    }
+}
+
+#[cfg(test)]
+mod colour_tests {
+    use super::PrintColour;
+
+    #[test]
+    fn grey_keeps_each_colour_at_its_brightness_and_white_prints_black() {
+        let red = PrintColour::Grey.ink([1.0, 0.0, 0.0]);
+        assert!((red[0] - 0.299).abs() < 1e-9);
+        assert_eq!(red[0], red[1]);
+        assert_eq!(red[1], red[2]);
+        assert_eq!(PrintColour::Grey.ink([1.0, 1.0, 1.0]), [0.0; 3]);
+    }
+
+    #[test]
+    fn display_and_black_are_unchanged() {
+        assert_eq!(PrintColour::Display.ink([1.0, 0.0, 0.0]), [1.0, 0.0, 0.0]);
+        assert_eq!(PrintColour::Black.ink([1.0, 0.0, 0.0]), [0.0; 3]);
     }
 }
 
 /// Where model points land on paper, and the box marks are clipped to.
 struct Placing<'a> {
+    /// The denominator of the page the marks are drawn at (1 to this), when it is drawn at a scale.
+    /// A model annotation on such a page takes its paper sizes at this scale.
+    denominator: Option<f64>,
     project: &'a dyn Fn(Point) -> Option<[f64; 2]>,
     frame: Option<[[f64; 2]; 2]>,
     /// The planes that cut the lines of the objects [`marks_of`] draws: a detail's, for those
@@ -90,6 +127,98 @@ impl Placing<'_> {
         };
         (on.len() >= 3).then_some(on)
     }
+
+    /// The arc a line of `points` carries on paper: `curve`'s own, when every point lands inside the
+    /// frame so nothing is clipped, and the projection keeps it a circle.
+    fn arc_of(&self, curve: Option<&Curve>, points: &[Point]) -> Option<PageArc> {
+        let on: Vec<[f64; 2]> = points
+            .iter()
+            .map(|p| (self.project)(*p))
+            .collect::<Option<_>>()?;
+        if !self.inside(&on) {
+            return None;
+        }
+        self.paper_arc(curve?)
+    }
+
+    fn inside(&self, on: &[[f64; 2]]) -> bool {
+        match self.frame {
+            Some([low, high]) => on
+                .iter()
+                .all(|p| (0..2).all(|i| p[i] >= low[i] && p[i] <= high[i])),
+            None => true,
+        }
+    }
+
+    /// The arc or circle `curve` makes on paper, when the projection keeps it one: the projections
+    /// of its centre, of its start and of a quarter turn from the start give the centre, radius and
+    /// start angle, and two more points of the curve must fall on that circle, so an ellipse or a
+    /// squashed curve gives `None`.
+    fn paper_arc(&self, curve: &Curve) -> Option<PageArc> {
+        let turn = std::f64::consts::TAU;
+        let (centre, radius, x, y, sweep) = match curve {
+            Curve::Circle {
+                centre,
+                radius,
+                x,
+                y,
+            } => (*centre, *radius, *x, *y, turn),
+            Curve::Arc {
+                centre,
+                radius,
+                x,
+                y,
+                sweep,
+            } => (*centre, *radius, *x, *y, *sweep),
+            _ => return None,
+        };
+        let model = |t: f64| -> Point {
+            std::array::from_fn(|i| centre[i] + radius * (t.cos() * x[i] + t.sin() * y[i]))
+        };
+        let on = |t: f64| (self.project)(model(t));
+        let c = (self.project)(centre)?;
+        let (a, b) = (on(0.0)?, on(std::f64::consts::FRAC_PI_2)?);
+        let (u, v) = ([a[0] - c[0], a[1] - c[1]], [b[0] - c[0], b[1] - c[1]]);
+        let len = u[0].hypot(u[1]);
+        let level = 1e-9 * len.max(1.0);
+        let square = u[0] * v[0] + u[1] * v[1];
+        if len < 1e-9 || (v[0].hypot(v[1]) - len).abs() > level || square.abs() > level * len {
+            return None;
+        }
+        let sign = if u[0] * v[1] - u[1] * v[0] > 0.0 {
+            1.0
+        } else {
+            -1.0
+        };
+        let start = u[1].atan2(u[0]);
+        for t in [0.7, 2.3] {
+            let q = on(t)?;
+            let angle = start + sign * t;
+            let w = [c[0] + len * angle.cos(), c[1] + len * angle.sin()];
+            if (q[0] - w[0]).hypot(q[1] - w[1]) > 1e-6 * len.max(1.0) {
+                return None;
+            }
+        }
+        if matches!(curve, Curve::Circle { .. }) {
+            return Some(PageArc::Circle {
+                centre: c,
+                radius: len,
+            });
+        }
+        // Counter-clockwise from the start; a mirrored projection turns the other way.
+        let turned = sign * sweep;
+        let (start, turned) = if turned < 0.0 {
+            (start + turned, -turned)
+        } else {
+            (start, turned)
+        };
+        Some(PageArc::Arc {
+            centre: c,
+            radius: len,
+            start_deg: start.to_degrees(),
+            sweep_deg: turned.to_degrees(),
+        })
+    }
 }
 
 /// The shapes an object prints as: an instance's own shapes, or the object's shape itself.
@@ -121,16 +250,62 @@ fn style_of(
 ) -> Style {
     Style {
         colour: colour_mode.ink(if object.colour.is_some() || layer.is_some() {
-            state.object_colour(object)
+            state.object_print_colour(object)
         } else {
             crate::CURVE_COLOUR
         }),
-        width: object.print_width.resolved(layer).unwrap_or(0.0),
+        width: object
+            .print_width
+            .resolved(layer)
+            .unwrap_or(DEFAULT_PRINT_WIDTH),
         dashes: state.object_pattern(object).to_vec(),
     }
 }
 
 /// What one object prints as, through `placing`.
+/// A model note drawn on a page at a scale takes its paper height at that scale: its height in the
+/// model is its paper height at the document's drawing scale, so it is scaled by the page's
+/// denominator over that. Other annotation, and a note on a sheet, is unchanged.
+fn note_at_page_scale(
+    shown: curva_document::annotation::Annotation,
+    state: &State,
+    denominator: Option<f64>,
+    space: Option<u64>,
+) -> curva_document::annotation::Annotation {
+    match (&shown, denominator, space) {
+        (curva_document::annotation::Annotation::Text(text), Some(denominator), None) => {
+            let mut text = text.clone();
+            text.height = text.height / state.annotation_scale * denominator;
+            curva_document::annotation::Annotation::Text(text)
+        }
+        _ => shown,
+    }
+}
+
+/// The filled outlines of an annotation's letters and arrowheads, one fill for each group.
+fn fill_marks(
+    fills: &[Vec<Curve>],
+    placing: &Placing<'_>,
+    colour: Colour,
+    source: u64,
+    marks: &mut Vec<Mark>,
+) {
+    for group in fills {
+        let contours: Vec<Vec<[f64; 2]>> = group
+            .iter()
+            .filter_map(|c| c.sample().ok())
+            .filter_map(|points| placing.outline(&points))
+            .collect();
+        if !contours.is_empty() {
+            marks.push(Mark::Fill {
+                contours,
+                colour,
+                source: Some(source),
+            });
+        }
+    }
+}
+
 fn marks_of(
     state: &State,
     object: &Object,
@@ -146,7 +321,8 @@ fn marks_of(
         dashes,
     } = style_of(state, object, layer, colour_mode);
     let shapes = printed_shapes(state, object);
-    let line = |points: &[Point], marks: &mut Vec<Mark>| {
+    let line = |points: &[Point], curve: Option<&Curve>, marks: &mut Vec<Mark>| {
+        let arc = placing.arc_of(curve, points);
         for run in placing.line(points) {
             marks.push(Mark::Line {
                 points: run,
@@ -155,10 +331,25 @@ fn marks_of(
                 width,
                 dashes: dashes.clone(),
                 source: Some(object.id),
+                arc: arc.clone(),
             });
         }
     };
     for shape in shapes {
+        // A section line draws its marks from its record: short dashes, and not its whole length.
+        if let Shape::Curve(curve) = &shape
+            && let Some(settings) = curva_document::section_line::settings_of(state, object.id)
+            && let Ok(points) = curve.sample()
+        {
+            let drawing = curva_document::section_line::section_line_drawing(
+                &settings,
+                &points,
+                state,
+                object.space,
+            );
+            section_marks(&drawing, &line, placing, colour, object.id, marks);
+            continue;
+        }
         match &shape {
             Shape::Curve(_)
             | Shape::Body(_)
@@ -167,45 +358,81 @@ fn marks_of(
             | Shape::Mesh(_)
             | Shape::SubD(_) => {
                 for points in shape_lines(&shape) {
-                    for kept in kept_runs(points, placing.cuts) {
-                        line(&kept, marks);
+                    let count = points.len();
+                    let kept = kept_runs(points, placing.cuts);
+                    let curve = carried_curve(&shape, &kept, count);
+                    for run in kept {
+                        line(&run, curve, marks);
                     }
                 }
             }
             // Dots are drawn on the screen and do not print yet.
             Shape::Annotation(curva_document::annotation::Annotation::Dot(_)) => {}
-            Shape::Annotation(annotation) => {
-                let shown = crate::shown_annotation(annotation, state, object.space, fields);
-                let drawing =
-                    curva_document::shape::annotation_drawing(&shown, state, object.space);
-                let drawing = crate::page_hatch::with_dots(&shown, state, object.space, drawing);
-                if let curva_document::annotation::Annotation::Text(text) = &shown {
-                    text_marks(text, placing, Some(object.id), marks);
-                }
-                // Letters and arrowheads print filled; their outlines are not drawn again.
-                let filled: Vec<&Curve> = drawing.fills.iter().flatten().collect();
-                for curve in drawing.lines.iter().filter(|c| !filled.contains(c)) {
-                    if let Ok(points) = curve.sample() {
-                        line(&points, marks);
-                    }
-                }
-                for group in &drawing.fills {
-                    let contours: Vec<Vec<[f64; 2]>> = group
-                        .iter()
-                        .filter_map(|c| c.sample().ok())
-                        .filter_map(|points| placing.outline(&points))
-                        .collect();
-                    if !contours.is_empty() {
-                        marks.push(Mark::Fill {
-                            contours,
-                            colour,
-                            source: Some(object.id),
-                        });
-                    }
-                }
-            }
+            Shape::Annotation(annotation) => annotation_marks(
+                state,
+                object,
+                annotation,
+                placing,
+                fields,
+                (colour, &line),
+                marks,
+            ),
         }
     }
+}
+
+/// Adds a run of points as a line mark.
+type LineFn<'a> = dyn Fn(&[Point], Option<&Curve>, &mut Vec<Mark>) + 'a;
+
+/// A text or dimension annotation's marks on a page: its drawing, sized by the page's scale and the
+/// document's drawing scale, its text as invisible text, and its fills.
+fn annotation_marks(
+    state: &State,
+    object: &Object,
+    annotation: &curva_document::annotation::Annotation,
+    placing: &Placing<'_>,
+    fields: &FieldContext,
+    (colour, line): (Colour, &LineFn<'_>),
+    marks: &mut Vec<Mark>,
+) {
+    let shown = crate::shown_annotation(annotation, state, object.space, fields);
+    // A model note on a page at a scale is drawn at its paper size at that scale, as a
+    // model dimension is: its height is its paper height, in model units at the
+    // document's drawing scale, times the page's denominator.
+    let shown = note_at_page_scale(shown, state, placing.denominator, object.space);
+    // A model annotation on a page at a scale keeps its paper sizes at that scale; a
+    // sheet's own annotation takes its paper, and other model annotation the document's
+    // drawing scale.
+    let drawing = match (placing.denominator, object.space) {
+        (Some(denominator), None) => {
+            curva_document::shape::annotation_drawing_on_page(&shown, state, denominator)
+        }
+        _ => curva_document::shape::annotation_drawing(&shown, state, object.space),
+    };
+    let drawing = crate::page_hatch::with_dots(&shown, state, object.space, drawing);
+    if let curva_document::annotation::Annotation::Text(text) = &shown {
+        text_marks(text, placing, Some(object.id), marks);
+    }
+    section_marks(&drawing, line, placing, colour, object.id, marks);
+}
+
+/// The marks of a drawn annotation or section line: its outlines as lines, and its filled parts
+/// as fills. Letters and arrowheads print filled, so their outlines are not drawn again.
+fn section_marks(
+    drawing: &curva_document::shape::AnnotationDrawing,
+    line: &LineFn<'_>,
+    placing: &Placing<'_>,
+    colour: Colour,
+    id: u64,
+    marks: &mut Vec<Mark>,
+) {
+    let filled: Vec<&Curve> = drawing.fills.iter().flatten().collect();
+    for curve in drawing.lines.iter().filter(|c| !filled.contains(c)) {
+        if let Ok(points) = curve.sample() {
+            line(&points, None, marks);
+        }
+    }
+    fill_marks(&drawing.fills, placing, colour, id, marks);
 }
 
 /// A text annotation's lines as invisible text where its outlines are, so a reader can search and
@@ -236,6 +463,15 @@ fn text_marks(
             letters: text.height * length,
             source,
         });
+    }
+}
+
+/// The curve a shape's line is carried as an arc from: a curve shape whose one run is all of its
+/// points, so no cut took any of it.
+fn carried_curve<'a>(shape: &'a Shape, kept: &[Vec<Point>], count: usize) -> Option<&'a Curve> {
+    match (shape, kept) {
+        (Shape::Curve(curve), [run]) if run.len() == count => Some(curve),
+        _ => None,
     }
 }
 
@@ -313,6 +549,22 @@ pub struct LayoutDrawing {
     pub unhatched: Vec<String>,
 }
 
+/// The objects a sheet prints as they are: its own, except a clipping plane's frame, which is a
+/// tool and never prints, even on a sheet.
+fn sheet_objects(state: &State, layout: u64) -> impl Iterator<Item = &Object> {
+    state
+        .objects
+        .iter()
+        .map(|object| &**object)
+        .filter(move |o| o.space == Some(layout))
+        .filter(move |o| {
+            !state
+                .clipping_planes
+                .iter()
+                .any(|plane| plane.frame == o.id)
+        })
+}
+
 /// The page a layout prints as, with the materials its plans name that have no hatch: its details'
 /// views of the model, then its own objects over them; `None` when there is no such layout.
 #[must_use]
@@ -359,6 +611,7 @@ pub fn layout_drawing_styled(
                 .map(|[x, y]| [corner[0] + x, corner[1] - y])
         };
         let placing = Placing {
+            denominator: detail.scale.map(|scale| 1.0 / scale),
             project: &project,
             frame: Some([
                 [low[0] * to_mm, low[1] * to_mm],
@@ -379,11 +632,12 @@ pub fn layout_drawing_styled(
     }
     let flat = move |p: Point| Some([p[0] * to_mm, p[1] * to_mm]);
     let placing = Placing {
+        denominator: None,
         project: &flat,
         frame: None,
         cuts: &[],
     };
-    for object in state.objects.iter().filter(|o| o.space == Some(layout)) {
+    for object in sheet_objects(state, layout) {
         if let Some(layer) = prints(state, object, &[]) {
             marks_of(
                 state,
@@ -429,7 +683,7 @@ mod tests {
             .iter()
             .filter_map(|m| match m {
                 Mark::Line { points, .. } => Some(points),
-                Mark::Fill { .. } => None,
+                Mark::Fill { .. } | Mark::Hatch { .. } => None,
                 Mark::Text { .. } => None,
             })
             .collect()
@@ -549,5 +803,182 @@ mod tests {
             .collect();
         assert_eq!(fills, 2, "the letters print as filled outlines");
         assert_eq!(words, ["AB"], "and the words are searchable text");
+    }
+
+    /// Twice the model and shifted: a projection that keeps circles round.
+    fn scaled(p: Point) -> Option<[f64; 2]> {
+        Some([2.0 * p[0] + 5.0, 2.0 * p[1] - 3.0])
+    }
+
+    /// The same, mirrored in x: the projected arc turns the other way.
+    fn mirrored(p: Point) -> Option<[f64; 2]> {
+        Some([-2.0 * p[0] + 5.0, 2.0 * p[1] - 3.0])
+    }
+
+    /// Every projected point lies on the paper arc `carried` describes, within its sweep.
+    fn lies_on(carried: &PageArc, points: &[Point], project: &dyn Fn(Point) -> Option<[f64; 2]>) {
+        let PageArc::Arc {
+            centre,
+            radius,
+            start_deg,
+            sweep_deg,
+        } = carried
+        else {
+            panic!("an arc, not {carried:?}");
+        };
+        for p in points {
+            let [x, y] = project(*p).unwrap();
+            let distance = (x - centre[0]).hypot(y - centre[1]);
+            assert!((distance - radius).abs() < 1e-6, "radius {distance}");
+            let angle = (y - centre[1]).atan2(x - centre[0]).to_degrees();
+            let turned = (angle - start_deg).rem_euclid(360.0);
+            assert!(
+                turned <= sweep_deg + 1e-6 || turned >= 360.0 - 1e-6,
+                "turned {turned} of {sweep_deg}"
+            );
+        }
+    }
+
+    #[test]
+    fn an_arc_the_projection_keeps_round_is_carried_as_its_paper_arc() {
+        let arc = Curve::Arc {
+            centre: [10.0, 0.0, 0.0],
+            radius: 3.0,
+            x: [1.0, 0.0, 0.0],
+            y: [0.0, 1.0, 0.0],
+            sweep: std::f64::consts::FRAC_PI_2,
+        };
+        let placing = Placing {
+            denominator: None,
+            project: &scaled,
+            frame: None,
+            cuts: &[],
+        };
+        let points = arc.sample().unwrap();
+        let carried = placing
+            .arc_of(Some(&arc), &points)
+            .expect("a circle on paper");
+        let PageArc::Arc {
+            centre,
+            radius,
+            start_deg,
+            sweep_deg,
+        } = &carried
+        else {
+            panic!("an arc, not {carried:?}");
+        };
+        assert!((centre[0] - 25.0).abs() < 1e-9 && (centre[1] + 3.0).abs() < 1e-9);
+        assert!((radius - 6.0).abs() < 1e-9);
+        assert!(start_deg.abs() < 1e-6 && (sweep_deg - 90.0).abs() < 1e-6);
+        lies_on(&carried, &points, &scaled);
+    }
+
+    #[test]
+    fn a_mirrored_arc_is_carried_turning_counter_clockwise_from_its_start() {
+        let arc = Curve::Arc {
+            centre: [10.0, 0.0, 0.0],
+            radius: 3.0,
+            x: [1.0, 0.0, 0.0],
+            y: [0.0, 1.0, 0.0],
+            sweep: std::f64::consts::FRAC_PI_2,
+        };
+        let placing = Placing {
+            denominator: None,
+            project: &mirrored,
+            frame: None,
+            cuts: &[],
+        };
+        let points = arc.sample().unwrap();
+        let carried = placing
+            .arc_of(Some(&arc), &points)
+            .expect("a circle on paper");
+        let PageArc::Arc {
+            start_deg,
+            sweep_deg,
+            ..
+        } = &carried
+        else {
+            panic!("an arc, not {carried:?}");
+        };
+        assert!((start_deg - 90.0).abs() < 1e-6 && (sweep_deg - 90.0).abs() < 1e-6);
+        lies_on(&carried, &points, &mirrored);
+    }
+
+    #[test]
+    fn a_circle_keeps_its_centre_and_radius_and_a_squashed_one_is_not_carried() {
+        let circle = Curve::Circle {
+            centre: [10.0, 0.0, 0.0],
+            radius: 3.0,
+            x: [1.0, 0.0, 0.0],
+            y: [0.0, 1.0, 0.0],
+        };
+        let placing = Placing {
+            denominator: None,
+            project: &scaled,
+            frame: None,
+            cuts: &[],
+        };
+        let points = circle.sample().unwrap();
+        let Some(PageArc::Circle { centre, radius }) = placing.arc_of(Some(&circle), &points)
+        else {
+            panic!("a circle on paper");
+        };
+        assert!((centre[0] - 25.0).abs() < 1e-9 && (centre[1] + 3.0).abs() < 1e-9);
+        assert!((radius - 6.0).abs() < 1e-9);
+        let skewed = |p: Point| Some([2.0 * p[0] + p[1], 2.0 * p[1]]);
+        let skew = Placing {
+            denominator: None,
+            project: &skewed,
+            frame: None,
+            cuts: &[],
+        };
+        assert!(skew.arc_of(Some(&circle), &points).is_none());
+    }
+
+    #[test]
+    fn an_arc_cut_by_the_frame_is_not_carried() {
+        let arc = Curve::Circle {
+            centre: [10.0, 0.0, 0.0],
+            radius: 3.0,
+            x: [1.0, 0.0, 0.0],
+            y: [0.0, 1.0, 0.0],
+        };
+        let points = arc.sample().unwrap();
+        let outside = Placing {
+            denominator: None,
+            project: &scaled,
+            frame: Some([[0.0, 0.0], [100.0, 100.0]]),
+            cuts: &[],
+        };
+        assert!(outside.arc_of(Some(&arc), &points).is_none());
+        let inside = Placing {
+            denominator: None,
+            project: &scaled,
+            frame: Some([[-10.0, -10.0], [100.0, 100.0]]),
+            cuts: &[],
+        };
+        assert!(inside.arc_of(Some(&arc), &points).is_some());
+    }
+}
+
+#[cfg(test)]
+mod width_tests {
+    use super::*;
+    use curva_document::PrintWidth;
+
+    /// The width a line prints at, with no layer width to follow.
+    fn width_of(doc: &Document, id: u64) -> f64 {
+        let object = doc.state().object(id).unwrap();
+        style_of(doc.state(), object, None, PrintColour::Display).width
+    }
+
+    #[test]
+    fn a_line_with_no_print_width_prints_at_the_default_and_a_hairline_stays_a_hairline() {
+        let mut doc = Document::default();
+        let id = doc.add(Curve::line([0.0; 3], [100.0, 0.0, 0.0]).unwrap());
+        doc.set_print_width(&[id], PrintWidth::Default);
+        assert_eq!(width_of(&doc, id), DEFAULT_PRINT_WIDTH);
+        doc.set_print_width(&[id], PrintWidth::Millimetres(0.0));
+        assert_eq!(width_of(&doc, id), 0.0);
     }
 }
