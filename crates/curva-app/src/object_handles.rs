@@ -11,10 +11,12 @@
 
 use crate::grip_drag::{self, Drag, GripSpot};
 use crate::*;
+use curva_architecture::walls::WALL_TYPE;
 use curva_commands::DisplayMode;
-use curva_document::opo::OpoObject;
+use curva_document::opo::{OpoObject, PATH};
 use curva_kernel::Point;
 use curva_viewport::{CPlane, SnapSet, constrained};
+use serde_json::{Value, json};
 
 /// Moves one point of an object's points to `to`, as one undo step. `key` is the input that holds
 /// the points. An error gives the reason, in one line, and leaves the object as it was.
@@ -64,13 +66,58 @@ pub(crate) struct Kind {
     pub(crate) matches: fn(&str) -> bool,
     /// The input that holds the points: `PATH` for a path, `BOUNDARY` for an outline.
     pub(crate) points: &'static str,
+    /// Whether the points are drawn as handles to move. False for a kind whose points another code
+    /// already moves (a wall's corners): its values still sit on the points.
+    pub(crate) path_handles: bool,
     pub(crate) mover: Mover,
     pub(crate) allow: Allow,
     pub(crate) values: &'static [ValueHandle],
 }
 
 /// The kinds with handles. Each lane adds its own kind here.
-pub(crate) const KINDS: &[Kind] = &[];
+pub(crate) const KINDS: &[Kind] = &[Kind {
+    matches: is_wall,
+    points: PATH,
+    mover: grips_mover,
+    allow: allow_any,
+    path_handles: false,
+    values: &[WALL_HEIGHT],
+}];
+
+fn is_wall(kind: &str) -> bool {
+    kind == WALL_TYPE
+}
+
+/// A wall's height, kept in metres and read and written in millimetres. Its corners are moved by
+/// the wall code, so the wall has no point handles here.
+const WALL_HEIGHT: ValueHandle = ValueHandle {
+    name: "wall height grip",
+    label: "Height",
+    unit: " mm",
+    decimals: 0,
+    anchor: Anchor::First,
+    up: true,
+    along: 1.0,
+    offset_mm: 0.0,
+    px_per_1000: None,
+    read: wall_height_mm,
+    write: set_wall_height_mm,
+    step: 10.0,
+    min: 10.0,
+    max: 100_000.0,
+};
+
+fn wall_height_mm(o: &OpoObject) -> f64 {
+    o.values
+        .get("unconnected_height")
+        .and_then(Value::as_f64)
+        .map_or(3000.0, |m| m * 1000.0)
+}
+
+fn set_wall_height_mm(o: &mut OpoObject, mm: f64) {
+    o.values
+        .insert("unconnected_height".to_owned(), json!(mm / 1000.0));
+}
 
 /// A value being dragged: which value of which object, and its value now.
 pub(crate) type ValueDrag = Drag<usize>;
@@ -227,7 +274,9 @@ impl Curva {
             self.frames.object_value_drag = None;
             self.frames.object_point_drag = None;
         }
-        self.paint_path_points(ui, Canvas { pane, rect, size }, object, kind, &points);
+        if kind.path_handles {
+            self.paint_path_points(ui, Canvas { pane, rect, size }, object, kind, &points);
+        }
         for (index, value) in kind.values.iter().enumerate() {
             self.paint_value_handle(
                 ui,
@@ -514,5 +563,23 @@ mod tests {
             .and_then(|o| o.inputs.get("path"))
             .map(Vec::len);
         assert_eq!(count, Some(2));
+    }
+
+    /// A typed wall height is stored in metres, as the wall keeps it, and reads back in millimetres.
+    #[test]
+    fn a_typed_wall_height_is_stored_in_metres() {
+        let mut doc = Document::default();
+        let path: Vec<Point> = vec![[0.0, 0.0, 0.0], [5000.0, 0.0, 0.0]];
+        let id = doc.add_opo(OpoObject::new(WALL_TYPE).with_input(PATH, path));
+        doc.edit_opo(id, |o| (WALL_HEIGHT.write)(o, 2700.0));
+        let object = doc.opo_object(id).expect("the wall");
+        assert_eq!(
+            object
+                .values
+                .get("unconnected_height")
+                .and_then(Value::as_f64),
+            Some(2.7)
+        );
+        assert_eq!((WALL_HEIGHT.read)(object), 2700.0);
     }
 }
