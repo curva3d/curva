@@ -2164,3 +2164,6 @@ error.remake_failed = Object {0} could not be remade from its inputs, so its las
 done.escape_undid_remake = Escape stopped the remake and undid the last edit, so the result matches its inputs again
 error.remake_stopped = Escape stopped a remake, so the result is out of date until its inputs combine again
 history.picked = {0} picked
+prompt.heightmark.point = Pick the point the height mark reads.
+done.heightmark = Made a height mark.
+error.heightmark.no_floor = There is no floor or level under this point to read.

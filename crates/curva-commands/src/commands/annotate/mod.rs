@@ -15,6 +15,7 @@ pub(crate) mod measure;
 pub(crate) mod ordinate;
 pub(crate) mod radial;
 pub(crate) mod styles;
+pub(crate) mod height_mark;
 pub(crate) mod tag;
 pub(crate) mod text;
 
@@ -23,6 +24,7 @@ pub(crate) mod text;
 pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     listed!("Text", [], true, true, text::Text),
     recipe!("Tag", [], true, tag::Tag),
+    recipe!("HeightMark", [], true, height_mark::HeightMark),
     listed!("Dim", [], true, true, dimension::Dim),
     listed!("DimAligned", [], true, true, dimension::DimAligned),
     listed!("DimRotated", [], true, true, dimension::DimRotated),
