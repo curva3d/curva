@@ -114,16 +114,28 @@ impl Recipe for Slab {
                 } else if cx.previewing && open && i + 1 == count {
                     // Too few corners for a slab: the preview shows the side drawn so far.
                     side = Curve::polyline(outline, false).ok();
+                } else if !cx.previewing {
+                    return Err(Message::new("error.slab.points"));
                 }
             }
             floors
         };
         let mut add: Vec<Shape> = side.map(Shape::Curve).into_iter().collect();
         if floors.is_empty() {
+            if !cx.previewing {
+                return Err(Message::new("error.slab.nothing"));
+            }
             return Ok(Made {
                 add,
                 ..Made::default()
             });
+        }
+        if !cx.previewing
+            && floors
+                .iter()
+                .any(|f| crosses_itself(&f.outline) || f.holes.iter().any(|h| crosses_itself(h)))
+        {
+            return Err(Message::new("error.slab.crosses"));
         }
         // Slabs are drawn on the current level, at its height.
         let level = cx.doc.state().levels.current();
@@ -175,6 +187,31 @@ fn settings(cx: &Context<'_>, unit: f64) -> slabs::Values {
         face.map_or("top", |(_, face)| face),
         cx.number(OFFSET) * unit,
     )
+}
+
+/// Whether a run in plan crosses itself: two of its sides that are not neighbours cross. A ring
+/// whose last point repeats its first has its closing side left out, as it touches the start.
+/// Sides that only touch at an end do not count.
+fn crosses_itself(run: &[Point]) -> bool {
+    let closed = run.len() > 3 && run.first() == run.last();
+    let sides: Vec<[Point; 2]> = run.windows(2).map(|w| [w[0], w[1]]).collect();
+    let used = if closed { sides.len() - 1 } else { sides.len() };
+    (0..used).any(|i| {
+        ((i + 2)..used).any(|j| {
+            let neighbours_at_start = closed && i == 0 && j == used - 1;
+            !neighbours_at_start && segments_cross(sides[i], sides[j])
+        })
+    })
+}
+
+/// Whether two segments in plan cross strictly, each one's ends on opposite sides of the other.
+fn segments_cross(a: [Point; 2], b: [Point; 2]) -> bool {
+    let side = |p: Point, q: Point, r: Point| {
+        (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0])
+    };
+    let (d1, d2) = (side(b[0], b[1], a[0]), side(b[0], b[1], a[1]));
+    let (d3, d4) = (side(a[0], a[1], b[0]), side(a[0], a[1], b[1]));
+    d1 * d2 < 0.0 && d3 * d4 < 0.0
 }
 
 /// The slabs of the picked curves: each outline that lies in no other, with those inside it as its
@@ -405,5 +442,42 @@ mod tests {
             doc.state().objects.is_empty(),
             "the preview changed the model"
         );
+    }
+}
+
+#[cfg(test)]
+mod honesty_tests {
+    use crate::commands::run;
+    use curva_document::Document;
+
+    #[test]
+    fn two_corners_say_a_slab_needs_three() {
+        let mut doc = Document::default();
+        let processor = run(&mut doc, &["slab", "0,0", "4000,0", ""]);
+        assert!(
+            processor
+                .log()
+                .iter()
+                .any(|l| l.contains("at least three corners")),
+            "{:?}",
+            processor.log()
+        );
+        assert!(doc.state().objects.is_empty(), "the model stays as it was");
+    }
+
+    #[test]
+    fn an_outline_that_crosses_itself_is_refused() {
+        let mut doc = Document::default();
+        // A bow tie: the first and third sides cross in the middle.
+        let processor = run(
+            &mut doc,
+            &["slab", "0,0", "4000,3000", "4000,0", "0,3000", ""],
+        );
+        assert!(
+            processor.log().iter().any(|l| l.contains("crosses itself")),
+            "{:?}",
+            processor.log()
+        );
+        assert!(doc.state().objects.is_empty(), "the model stays as it was");
     }
 }
