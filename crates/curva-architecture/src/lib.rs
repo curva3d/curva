@@ -27,6 +27,7 @@ pub mod steel_sections_he;
 pub mod flat_roofs;
 pub mod roof_overhang;
 pub mod roof_cut;
+pub mod roof_square;
 pub mod roofs;
 pub mod settings;
 pub mod followers;

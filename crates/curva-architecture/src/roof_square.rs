@@ -1,0 +1,147 @@
+//! Square openings in a pitched roof: a hole cut at a right angle to the slope it lies in, rather
+//! than straight down. The cut is kept as its outline on the slope, and applied after the roof's
+//! own solids are built, since OPO cannot hold a subtracted solid.
+
+use crate::roof_cut::slope_under;
+use curva_document::opo::OpoObject;
+use curva_kernel::{Body, Combine, Curve, KernelError, Point};
+
+/// The key a square opening's outline is kept under in a roof's inputs, by its place.
+#[must_use]
+pub fn key(n: usize) -> String {
+    format!("square_cut{n}")
+}
+
+/// The square openings a roof holds, in their order: each an outline on its slope.
+#[must_use]
+pub fn cuts_of(object: &OpoObject) -> Vec<Vec<Point>> {
+    (0..)
+        .map_while(|n| object.inputs.get(&key(n)).cloned())
+        .collect()
+}
+
+/// Cuts each square opening out of `bodies`. Its outline lies on the slope, and the cut runs
+/// through the roof at a right angle to that slope, as far as ten times the cut's own size.
+///
+/// # Errors
+/// A kernel error when a cut or a difference cannot be made.
+pub fn apply(mut bodies: Vec<Body>, cuts: &[Vec<Point>]) -> Result<Vec<Body>, KernelError> {
+    for cut in cuts {
+        let Some(centre) = centroid(cut) else {
+            continue;
+        };
+        let Some((normal, _)) = slope_under(&bodies, centre) else {
+            continue;
+        };
+        let size = extent(cut);
+        let curve = Curve::polyline(cut.clone(), true)?;
+        let down = [-normal[0], -normal[1], -normal[2]];
+        let prism = Body::extruded(&[curve], down, 10.0 * size, true)?;
+        let mut next = Vec::new();
+        for body in bodies {
+            if let Some(cut_body) = body.combined(&prism, Combine::Difference)? {
+                next.push(cut_body);
+            }
+        }
+        bodies = next;
+    }
+    Ok(bodies)
+}
+
+/// The middle of an outline's corners.
+fn centroid(points: &[Point]) -> Option<Point> {
+    if points.is_empty() {
+        return None;
+    }
+    let n = points.len() as f64;
+    let sum = points.iter().fold([0.0; 3], |acc, p| {
+        [acc[0] + p[0], acc[1] + p[1], acc[2] + p[2]]
+    });
+    Some([sum[0] / n, sum[1] / n, sum[2] / n])
+}
+
+/// The largest side-to-side span of an outline, to size the cut by.
+fn extent(points: &[Point]) -> f64 {
+    let mut span: f64 = 0.0;
+    for a in points {
+        for b in points {
+            span = span.max(
+                ((a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2) + (a[2] - b[2]).powi(2)).sqrt(),
+            );
+        }
+    }
+    span
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::roofs;
+
+    /// A shed roof of 8000 by 6000 mm at 30 degrees, built as the roof command builds it.
+    fn shed() -> Vec<Body> {
+        let outline = vec![
+            [0.0, 0.0, 0.0],
+            [8000.0, 0.0, 0.0],
+            [8000.0, 6000.0, 0.0],
+            [0.0, 6000.0, 0.0],
+        ];
+        roofs::solids(&outline, &[], &roofs::values("shed", 30.0), 1.0).expect("a shed roof builds")
+    }
+
+    fn volume(bodies: &[Body]) -> f64 {
+        bodies.iter().map(|b| b.volume().expect("a volume")).sum()
+    }
+
+    /// A 1000 mm square on the slope over (4000, 3000): its sides are 1000 mm up the slope and 1000
+    /// mm across it, so in plan it covers 866 mm along the fall.
+    fn square_on_slope(bodies: &[Body]) -> Vec<Point> {
+        let (normal, centre) = slope_under(bodies, [4000.0, 3000.0, 0.0]).expect("a slope");
+        let horizontal = (normal[0] * normal[0] + normal[1] * normal[1]).sqrt();
+        let across = [-normal[1] / horizontal, normal[0] / horizontal, 0.0];
+        let up = [
+            normal[1] * across[2] - normal[2] * across[1],
+            normal[2] * across[0] - normal[0] * across[2],
+            normal[0] * across[1] - normal[1] * across[0],
+        ];
+        let at = |a: f64, b: f64| -> Point {
+            [
+                centre[0] + a * up[0] + b * across[0],
+                centre[1] + a * up[1] + b * across[1],
+                centre[2] + a * up[2] + b * across[2],
+            ]
+        };
+        vec![
+            at(-500.0, -500.0),
+            at(500.0, -500.0),
+            at(500.0, 500.0),
+            at(-500.0, 500.0),
+        ]
+    }
+
+    #[test]
+    fn a_1000_mm_square_on_a_30_degree_slope_takes_out_its_slope_area_times_the_roof_thickness() {
+        let bodies = shed();
+        let before = volume(&bodies);
+        // The roof's own thickness, across the slope: its volume over its slope area.
+        let slope_area = 8000.0 * 6000.0 / 30f64.to_radians().cos();
+        let thickness = before / slope_area;
+        let cut = square_on_slope(&bodies);
+        let after = volume(&apply(bodies, &[cut]).expect("the cut is made"));
+        let removed = before - after;
+        // 1000 mm by 1000 mm across the slope, times the thickness: with a 200 mm roof, 0.2 m³.
+        let expected = 1000.0 * 1000.0 * thickness;
+        assert!(
+            (removed - expected).abs() < 0.02 * expected,
+            "removed {removed}, expected {expected}"
+        );
+    }
+
+    #[test]
+    fn no_cut_leaves_the_roof_as_it_is() {
+        let bodies = shed();
+        let before = volume(&bodies);
+        let after = volume(&apply(bodies, &[]).expect("nothing to cut"));
+        assert!((before - after).abs() < 1e-6);
+    }
+}
