@@ -58,15 +58,29 @@ fn number(text: &str) -> Option<Value> {
 impl ParamType {
     /// Reads text the user typed as a value of this type, or `None` when it does not fit. Text
     /// is trimmed; a list picks its choice whatever the case of the text, and gives the choice
-    /// as written in the list.
+    /// as written in the list. The text is read in a metre model, where a typed length is in
+    /// metres; see [`ParamType::parse_in`] for other units.
     pub fn parse(&self, text: &str) -> Option<Value> {
+        self.parse_in(text, 1.0)
+    }
+
+    /// As [`ParamType::parse`], for a model whose unit is `metres_per_unit` metres. A typed length
+    /// or area is in the model's unit and is stored in metres and square metres, as the objects'
+    /// other values are, so it stays right when the unit changes or the object is pasted into
+    /// another file.
+    pub fn parse_in(&self, text: &str, metres_per_unit: f64) -> Option<Value> {
         let text = text.trim();
         match self {
             Self::Text => Some(json!(text)),
             Self::Number => number(text),
-            Self::Length | Self::Area => {
-                number(text).filter(|v| v.as_f64().is_some_and(|n| n >= 0.0))
-            }
+            Self::Length => number(text)
+                .filter(|v| v.as_f64().is_some_and(|n| n >= 0.0))
+                .and_then(|v| v.as_f64())
+                .map(|n| json!(n * metres_per_unit)),
+            Self::Area => number(text)
+                .filter(|v| v.as_f64().is_some_and(|n| n >= 0.0))
+                .and_then(|v| v.as_f64())
+                .map(|n| json!(n * metres_per_unit * metres_per_unit)),
             Self::YesNo => match text.to_lowercase().as_str() {
                 "yes" | "y" | "true" => Some(json!(true)),
                 "no" | "n" | "false" => Some(json!(false)),
@@ -118,16 +132,45 @@ impl Parameter {
         format!("{PREFIX}{}", self.name)
     }
 
-    /// Sets the value from text the user typed. A text that does not fit the type is refused and
-    /// `values` is left as it was.
+    /// Sets the value from text the user typed, in a metre model. A text that does not fit the
+    /// type is refused and `values` is left as it was.
     ///
     /// # Errors
     ///
     /// [`ParamError::Value`] when the text does not fit the type.
     pub fn set(&self, values: &mut Map<String, Value>, text: &str) -> Result<(), ParamError> {
-        let value = self.kind.parse(text).ok_or(ParamError::Value)?;
+        self.set_in(values, text, 1.0)
+    }
+
+    /// As [`Parameter::set`], for a model whose unit is `metres_per_unit` metres.
+    ///
+    /// # Errors
+    ///
+    /// [`ParamError::Value`] when the text does not fit the type.
+    pub fn set_in(
+        &self,
+        values: &mut Map<String, Value>,
+        text: &str,
+        metres_per_unit: f64,
+    ) -> Result<(), ParamError> {
+        let value = self
+            .kind
+            .parse_in(text, metres_per_unit)
+            .ok_or(ParamError::Value)?;
         values.insert(self.key(), value);
         Ok(())
+    }
+
+    /// The stored value shown in the model's unit: a length or area in metres is divided back into
+    /// the model's unit (and square unit), so the number shown is the one typed. Other types are
+    /// shown as stored.
+    pub fn shown(&self, values: &Map<String, Value>, metres_per_unit: f64) -> Value {
+        let stored = self.value(values);
+        match (&self.kind, stored.as_f64()) {
+            (ParamType::Length, Some(n)) => json!(n / metres_per_unit),
+            (ParamType::Area, Some(n)) => json!(n / (metres_per_unit * metres_per_unit)),
+            _ => stored,
+        }
     }
 
     /// The value an object holds for this parameter, or the default while it holds none.
@@ -241,5 +284,57 @@ mod tests {
         p.set(&mut values, "yes").unwrap();
         assert_eq!(p.set(&mut values, "perhaps"), Err(ParamError::Value));
         assert_eq!(p.value(&values), json!(true));
+    }
+
+    fn close(a: f64, b: f64) -> bool {
+        (a - b).abs() < 1e-9
+    }
+
+    #[test]
+    fn a_length_typed_in_a_millimetre_model_is_stored_in_metres_and_shown_in_millimetres() {
+        let p = Parameter::new("Sill height", ParamType::Length, "0").unwrap();
+        let mut values = Map::new();
+        p.set_in(&mut values, "2400", 0.001).unwrap();
+        let stored = values["custom:Sill height"].as_f64().unwrap();
+        assert!(close(stored, 2.4), "{stored}");
+        let shown = p.shown(&values, 0.001).as_f64().unwrap();
+        assert!(close(shown, 2400.0), "{shown}");
+    }
+
+    #[test]
+    fn an_area_typed_in_a_millimetre_model_is_stored_in_square_metres() {
+        // 1 mm2 is 1e-6 m2, so 12 000 000 mm2 is 12 m2.
+        let mut values = Map::new();
+        let p = Parameter::new("Floor area", ParamType::Area, "0").unwrap();
+        p.set_in(&mut values, "12000000", 0.001).unwrap();
+        let stored = values["custom:Floor area"].as_f64().unwrap();
+        assert!(close(stored, 12.0), "{stored}");
+        let shown = p.shown(&values, 0.001).as_f64().unwrap();
+        assert!(close(shown, 12_000_000.0), "{shown}");
+    }
+
+    #[test]
+    fn the_same_length_reads_the_same_in_a_metre_model_and_survives_a_change_of_unit() {
+        let p = Parameter::new("Sill height", ParamType::Length, "0").unwrap();
+        let mut metres = Map::new();
+        p.set_in(&mut metres, "2.4", 1.0).unwrap();
+        let mut millimetres = Map::new();
+        p.set_in(&mut millimetres, "2400", 0.001).unwrap();
+        let (a, b) = (
+            metres["custom:Sill height"].as_f64().unwrap(),
+            millimetres["custom:Sill height"].as_f64().unwrap(),
+        );
+        assert!(close(a, b), "{a} {b}");
+        // Shown in a millimetre model it reads 2400; in a metre model it reads 2.4.
+        assert!(close(p.shown(&metres, 0.001).as_f64().unwrap(), 2400.0));
+        assert!(close(p.shown(&metres, 1.0).as_f64().unwrap(), 2.4));
+    }
+
+    #[test]
+    fn a_number_is_not_converted_by_the_unit() {
+        let p = Parameter::new("Count", ParamType::Number, "0").unwrap();
+        let mut values = Map::new();
+        p.set_in(&mut values, "5", 0.001).unwrap();
+        assert_eq!(p.shown(&values, 0.001), json!(5.0));
     }
 }
