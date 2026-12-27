@@ -92,8 +92,9 @@ impl Curva {
     /// The area of an opening made in a wall or slab, from its width and height. The opening keeps
     /// no named sizes, so only its area is shown.
     pub(crate) fn opening_area_row(&mut self, ui: &mut egui::Ui, opo: &OpoObject) {
-        let size = DoorSize::of(&opo.opo_type, &opo.values);
-        let (Some(width), Some(height)) = (size.width, size.height) else {
+        // A niche keeps its width and height in metres under their own names, not the nominal ones.
+        let metres = |key: &str| opo.values.get(key).and_then(Value::as_f64);
+        let (Some(width), Some(height)) = (metres("width"), metres("height")) else {
             return;
         };
         let area_label = self
