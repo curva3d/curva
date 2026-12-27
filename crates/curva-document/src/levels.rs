@@ -738,6 +738,31 @@ impl Document {
         true
     }
 
+    /// Puts each of `ids` on `level`, or on no level: a wall or slab as [`Document::put_on_level`]
+    /// does, a plain object as [`Document::put_object_on_level`] does. Those that cannot take a
+    /// level stay as they are. The caller records the change as one undo step.
+    pub fn put_many_on_level(&mut self, ids: &[u64], level: Option<u64>) {
+        for &id in ids {
+            if !self.put_on_level(id, level) {
+                self.put_object_on_level(id, level);
+            }
+        }
+    }
+
+    /// Whether `id` is an object that [`Document::put_many_on_level`] can put on a level: a wall or
+    /// slab, or a plain object with a shape. A door stands in its wall and has no level of its own.
+    #[must_use]
+    pub fn can_take_level(&self, id: u64) -> bool {
+        if let Some(opo) = self.opo_object(id) {
+            return opo.inputs.contains_key(PATH) || opo.inputs.contains_key(BOUNDARY);
+        }
+        self.state
+            .objects
+            .iter()
+            .find(|o| o.id == id)
+            .is_some_and(|o| o.shape.bounds().is_some())
+    }
+
     /// Puts a plain object on a level, keeping its height: its offset is its lowest point above the
     /// level's elevation, and its geometry does not move. `None` takes it off its level. The caller
     /// records the change as one undo step. False when `id` is no plain object, or there is no such

@@ -333,6 +333,7 @@ mod tests {
             .filter_map(|mark| match mark {
                 Mark::Line { points, .. } => Some(points.clone()),
                 Mark::Fill { .. } => None,
+                Mark::Text { .. } => None,
             })
             .collect()
     }
@@ -443,6 +444,7 @@ mod tests {
             .filter_map(|m| match m {
                 Mark::Line { points, .. } => Some(points),
                 Mark::Fill { .. } => None,
+                Mark::Text { .. } => None,
             })
             .collect();
         // Two families of about 17 lines each across a 40 by 30 mm outline.
@@ -461,6 +463,7 @@ mod tests {
             .filter_map(|m| match m {
                 Mark::Line { points, .. } => length_of(&points),
                 Mark::Fill { .. } => None,
+                Mark::Text { .. } => None,
             })
             .collect();
         assert!(!lengths.is_empty());
@@ -500,6 +503,7 @@ mod tests {
             .filter_map(|m| match m {
                 Mark::Fill { colour, .. } => Some(colour),
                 Mark::Line { .. } => None,
+                Mark::Text { .. } => None,
             })
             .collect();
         assert_eq!(colours.len(), 1);

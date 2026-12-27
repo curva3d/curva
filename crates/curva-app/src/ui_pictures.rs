@@ -15,6 +15,7 @@ const STATES: &[&str] = &[
     "1-main-dark",
     "2-main-light",
     "20-search",
+    "21-command-sheet",
     "3-command-running",
     "4-settings",
     "5-print",
@@ -150,10 +151,12 @@ impl Curva {
             self.processor.cancel(&mut self.doc);
         }
         self.bar.search = top_bar::search::Search::default();
+        self.command_bar.sheet = command_bar::Sheet::default();
         self.settings_ui.unit_asked = None;
         self.startup.left_behind = None;
         match name {
             "20-search" => self.bar.search = top_bar::search::Search::typing("sa"),
+            "21-command-sheet" => self.command_bar.sheet.toggle(0),
             "3-command-running" => self.processor.submit(&mut self.doc, "Circle"),
             "4-settings" => self.open_settings(SettingsTab::General),
             "5-print" => self.open_piece(layout::Piece::Print),

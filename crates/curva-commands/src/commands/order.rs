@@ -175,6 +175,8 @@ pub(super) const ORDER: &[&str] = &[
     "Ungroup",
     "SetGroupName",
     "SetDefaultLayer",
+    "OpeningArray",
+    "SetLevel",
     "AddToGroup",
     "RemoveFromGroup",
     "ShowEdges",
@@ -420,4 +422,6 @@ pub(super) const ORDER: &[&str] = &[
     "Slab",
     "Window",
     "Levels",
+    "SectionLine",
+    "SectionDraw",
 ];

@@ -1,13 +1,11 @@
-//! The `SetLevel` command: puts several walls and slabs on a level at once.
+//! The `SetLevel` command: puts several walls, slabs and plain objects on a level at once.
 
 use crate::Message;
 use crate::commands::arguments::objects;
 use crate::recipe::{Context, Edit, Made, Recipe, StepDef, Value};
-use curva_architecture::slabs::SLAB_TYPE;
-use curva_architecture::walls::WALL_TYPE;
 
-/// `SetLevel`: asks for walls and slabs, then for a level by its name, and puts them all on it. A
-/// door has no level of its own: it stands in its wall, so it is left out.
+/// `SetLevel`: asks for objects, then for a level by its name, and puts those that can take one on
+/// it. A door has no level of its own: it stands in its wall, so it is left out and named.
 #[derive(Default)]
 pub struct SetLevel;
 
@@ -37,27 +35,35 @@ impl Recipe for SetLevel {
         let Some(level) = level else {
             return Err(Message::with("error.setlevel.no_level", vec![typed]));
         };
-        let targets: Vec<u64> = objects(cx, 0)
+        let (targets, left): (Vec<u64>, Vec<u64>) = objects(cx, 0)
             .iter()
             .copied()
-            .filter(|&id| {
-                cx.doc
-                    .opo_object(id)
-                    .is_some_and(|o| o.opo_type == WALL_TYPE || o.opo_type == SLAB_TYPE)
-            })
-            .collect();
+            .partition(|&id| cx.doc.can_take_level(id));
         if targets.is_empty() {
             return Err(Message::new("error.setlevel.nothing"));
         }
+        let message = if left.is_empty() {
+            Message::with("done.setlevel", vec![targets.len().to_string()])
+        } else {
+            let names: Vec<String> = left.iter().map(|&id| describe(cx, id)).collect();
+            Message::with(
+                "done.setlevel.left",
+                vec![targets.len().to_string(), names.join(", ")],
+            )
+        };
         Ok(Made {
-            message: Some(Message::with(
-                "done.setlevel",
-                vec![targets.len().to_string()],
-            )),
+            message: Some(message),
             edits: vec![Edit::PutOnLevel(targets, level)],
             ..Made::default()
         })
     }
+}
+
+/// A short name for an object in a message: its OPO type, or its id.
+fn describe(cx: &Context<'_>, id: u64) -> String {
+    cx.doc
+        .opo_object(id)
+        .map_or_else(|| format!("object {id}"), |o| o.opo_type.clone())
 }
 
 #[cfg(test)]

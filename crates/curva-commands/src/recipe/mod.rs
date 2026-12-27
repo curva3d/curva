@@ -23,6 +23,8 @@ mod last_line_tests;
 mod mesh_faces_tests;
 mod options;
 mod run;
+#[cfg(test)]
+mod settings_tests;
 mod steps;
 pub use options::*;
 pub use run::*;
@@ -133,6 +135,8 @@ pub enum Edit {
     GroupNew(Vec<usize>),
     /// Breaks up the groups of these objects.
     Ungroup(Vec<u64>),
+    /// Puts walls, slabs and plain objects on a level, by its id. Others stay as they are.
+    PutOnLevel(Vec<u64>, u64),
     /// Makes the groups of these objects one group with this name; a group already called that
     /// takes them in, as Rhino's SetGroupName does.
     NameGroups(Vec<u64>, String),
@@ -162,6 +166,11 @@ pub enum Edit {
     Purge(curva_document::PurgeWhat),
     /// Sets a wall's path, as WallSetPath does; the wall rebuilds from it.
     WallPath(u64, Vec<curva_kernel::Point>),
+    /// Puts the objects just made on the layer at this path, made if there is none (for
+    /// VisualARQ's Sections layer).
+    LayerNew(String),
+    /// Sets this user text on the objects just made.
+    UserTextNew(String, String),
 }
 
 /// A new object made from an existing one, such as an offset.
@@ -213,8 +222,20 @@ pub fn run_points(cx: &Context<'_>) -> Vec<Point> {
     cx.values.iter().filter_map(Value::point).collect()
 }
 
+/// The option values, and the mode, as they stood when one answer was given (Rhino's per-point
+/// settings): an option changed after a point does not change that point's record.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Settings {
+    /// The mode chosen then, if any.
+    pub mode: Option<&'static str>,
+    /// Each option's value then, as text: `Yes`/`No` for a toggle, the number for a number.
+    pub options: Vec<(&'static str, String)>,
+}
+
 /// What a recipe sees: the model, the answers so far, the mode chosen, and its options' values.
 pub struct Context<'a> {
+    /// The settings each answer was given with, one for each of `values`.
+    pub(crate) settings: &'a [Settings],
     /// The model.
     pub doc: &'a Document,
     /// The answers so far, first step first.
@@ -292,6 +313,24 @@ impl Context<'_> {
     #[must_use]
     pub fn typed(&self, name: &str) -> bool {
         self.doc.remembered_text(&key(self.command, name)).is_some()
+    }
+
+    /// An option's value as it stood when answer `index` was given: `Yes`/`No` for a toggle, the
+    /// number for a number. `None` for an option with no record, or an answer with none.
+    #[must_use]
+    pub fn setting_at(&self, index: usize, option: &str) -> Option<&str> {
+        self.settings
+            .get(index)?
+            .options
+            .iter()
+            .find(|(name, _)| *name == option)
+            .map(|(_, value)| value.as_str())
+    }
+
+    /// The mode chosen when answer `index` was given.
+    #[must_use]
+    pub fn mode_at(&self, index: usize) -> Option<&'static str> {
+        self.settings.get(index)?.mode
     }
 
     /// A number option's value.
@@ -465,3 +504,33 @@ pub trait Recipe: Default + 'static {
 /// dropped anyway, so it may simply finish.
 pub type Background =
     Box<dyn FnOnce(&Context<'_>, &dyn Fn() -> bool) -> Result<Made, Message> + Send>;
+
+/// The context a recipe makes from, for the answers and the run's settings.
+#[allow(clippy::too_many_arguments)]
+fn context_of<'a, R: Recipe>(
+    doc: &'a Document,
+    values: &'a [Value],
+    settings: &'a [Settings],
+    mode: Option<&'static str>,
+    plane: Option<[Point; 2]>,
+    cursor: Option<Point>,
+    set_aside: &'a [u64],
+    flipped: &'a [&'static str],
+) -> Context<'a> {
+    Context {
+        doc,
+        values,
+        settings,
+        mode,
+        command: R::NAME,
+        options: R::OPTIONS,
+        plane,
+        held: None,
+        previewing: false,
+        answered: values.len(),
+        cursor,
+        set_aside,
+        flipped,
+        default_number: R::default_number,
+    }
+}

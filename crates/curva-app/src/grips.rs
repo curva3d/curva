@@ -403,6 +403,59 @@ fn add_tinted_triangle(mesh: &mut egui::Mesh, corners: &[egui::Pos2], tint: egui
     mesh.add_triangle(first, first + 1, first + 2);
 }
 
+/// The painter for the dimensions and handles of a pane, clipped to the pane's rectangle.
+pub(crate) fn handle_painter(ui: &egui::Ui, rect: egui::Rect) -> egui::Painter {
+    crate::ui_kit::clipped_painter(ui, rect)
+}
+
+/// The colour of a dimension's line and numbers: the text colour of the theme.
+pub(crate) fn dimension_colour(ui: &egui::Ui) -> egui::Color32 {
+    ui.visuals().text_color()
+}
+
+/// The font of a dimension's numbers.
+pub(crate) fn dimension_font() -> egui::FontId {
+    crate::ui_kit::dimension_font()
+}
+
+/// Draws a dimension's marks: its two extension lines, its line and its two oblique ticks.
+pub(crate) fn dimension_marks(
+    painter: &egui::Painter,
+    placement: &crate::dimension_layout::Placement,
+    colour: egui::Color32,
+) {
+    let stroke = egui::Stroke::new(1.0, colour);
+    for [from, to] in placement.extensions {
+        painter.line_segment([from, to], stroke);
+    }
+    painter.line_segment(placement.line, stroke);
+    for [from, to] in placement.ticks {
+        painter.line_segment([from, to], egui::Stroke::new(1.5, colour));
+    }
+}
+
+/// A dimension's number on a small rounded box in the panel colour, so it reads over any model.
+/// Returns the box's rectangle, to be clicked.
+pub(crate) fn number_label(
+    painter: &egui::Painter,
+    at: egui::Pos2,
+    anchor: egui::Align2,
+    text: &str,
+    font: &egui::FontId,
+    colour: egui::Color32,
+    panel: egui::Color32,
+) -> egui::Rect {
+    // The box goes behind the number: its slot is reserved first, and filled once the text is placed.
+    let slot = painter.add(egui::Shape::Noop);
+    let text_rect = painter.text(at, anchor, text, font.clone(), colour);
+    let boxed = text_rect.expand(3.0);
+    painter.set(
+        slot,
+        egui::Shape::rect_filled(boxed, egui::CornerRadius::same(3), panel),
+    );
+    boxed
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
