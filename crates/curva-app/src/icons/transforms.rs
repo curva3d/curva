@@ -19,7 +19,7 @@ pub(super) fn transforms_1(pen: &Pen<'_>, key: &str) -> bool {
                 pen.line(a, c);
             }
         }
-        "copy" => {
+        "copy" | "copytolevel" => {
             pen.rect(7.0, 7.0, 11.0, 11.0);
             pen.dashed(
                 &[

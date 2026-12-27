@@ -208,38 +208,73 @@ impl Document {
         }
         // Offsets are stored in metres.
         let metres = self.state.unit.millimetres() / 1000.0;
-        self.edit_opo(id, |wall| {
-            let (Some(level), Some(elevation)) = (level, elevation) else {
-                wall.level = None;
-                return;
-            };
-            let was = wall.level;
-            // A wall stands on its path; a slab hangs from its outline.
-            let (slot, offset_name) = if wall.inputs.contains_key(PATH) {
-                (PATH, "base_offset")
-            } else {
-                (BOUNDARY, "elevation_offset")
-            };
-            let drawn = wall.inputs.get(slot).and_then(|points| points.first());
-            let base = drawn.map_or(elevation, |p| p[2]);
-            for p in wall.inputs.values_mut().flatten() {
-                p[2] = elevation;
-            }
-            if was.is_none() {
-                let own = wall.values.get(offset_name).and_then(|v| v.as_f64());
-                let offset = own.unwrap_or(0.0) + (base - elevation) * metres;
-                if offset.abs() > 1e-9 {
-                    wall.values.insert(offset_name.into(), offset.into());
-                } else {
-                    wall.values.remove(offset_name);
-                }
-            }
-            wall.level = Some(OnLevel {
-                id: level,
-                reaches_above: was.is_some_and(|l| l.reaches_above),
-            });
+        self.edit_opo(id, |wall| match (level, elevation) {
+            (Some(level), Some(elevation)) => Self::place_on_level(wall, level, elevation, metres),
+            _ => wall.level = None,
         });
         true
+    }
+
+    /// Copies objects to each of the levels as one undo step. Each copy goes on its level and keeps
+    /// the height it had above its own level, as `put_on_level` does; a door or window stays in the
+    /// copy of its wall when the wall is copied too. Plain curves and solids are copied in place.
+    /// Returns the new ids, level by level. Levels that are not there are skipped.
+    pub fn copy_to_levels(&mut self, ids: &[u64], levels: &[u64]) -> Vec<u64> {
+        let before = self.state.clone();
+        let metres = self.state.unit.millimetres() / 1000.0;
+        let mut out = Vec::new();
+        for &level in levels {
+            let Some(elevation) = self.state.levels.get(level).map(|l| l.elevation) else {
+                continue;
+            };
+            let copies = self.copy(ids, [0.0, 0.0, 0.0]);
+            for &copy in &copies {
+                let drawn = self
+                    .opo_object(copy)
+                    .filter(|o| o.inputs.contains_key(PATH) || o.inputs.contains_key(BOUNDARY));
+                if let Some(mut object) = drawn.cloned() {
+                    Self::place_on_level(&mut object, level, elevation, metres);
+                    self.replace_shape(copy, Shape::Opo(object));
+                }
+            }
+            out.extend(copies);
+        }
+        self.refresh_history();
+        if self.state != before {
+            self.record_change(before);
+        }
+        out
+    }
+
+    /// Puts a drawn object on a level without recording an undo step: its geometry goes to the
+    /// level's elevation, and when it was not on a level its height above the level becomes its
+    /// offset.
+    fn place_on_level(wall: &mut OpoObject, level: u64, elevation: f64, metres: f64) {
+        let was = wall.level;
+        // A wall stands on its path; a slab hangs from its outline.
+        let (slot, offset_name) = if wall.inputs.contains_key(PATH) {
+            (PATH, "base_offset")
+        } else {
+            (BOUNDARY, "elevation_offset")
+        };
+        let drawn = wall.inputs.get(slot).and_then(|points| points.first());
+        let base = drawn.map_or(elevation, |p| p[2]);
+        for p in wall.inputs.values_mut().flatten() {
+            p[2] = elevation;
+        }
+        if was.is_none() {
+            let own = wall.values.get(offset_name).and_then(|v| v.as_f64());
+            let offset = own.unwrap_or(0.0) + (base - elevation) * metres;
+            if offset.abs() > 1e-9 {
+                wall.values.insert(offset_name.into(), offset.into());
+            } else {
+                wall.values.remove(offset_name);
+            }
+        }
+        wall.level = Some(OnLevel {
+            id: level,
+            reaches_above: was.is_some_and(|l| l.reaches_above),
+        });
     }
 
     /// Rescales every level's height, as a change of unit that keeps real sizes does.
@@ -253,6 +288,29 @@ impl Document {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn copies_go_to_each_level_keeping_their_height_above_it_and_one_undo_takes_them_all_back() {
+        let (mut doc, ground, first, roof) = house();
+        // A wall whose base is 500 mm above the ground: its offset from the ground is 0.5 m.
+        let wall = doc.add_opo(
+            OpoObject::new("IfcWall")
+                .with_input(PATH, vec![[0.0, 0.0, 500.0], [5000.0, 0.0, 500.0]]),
+        );
+        assert!(doc.put_on_level(wall, Some(ground)));
+        let before = doc.state().objects.len();
+        let copies = doc.copy_to_levels(&[wall], &[first, roof]);
+        assert_eq!(copies.len(), 2);
+        let on_first = doc.opo_object(copies[0]).expect("a copy");
+        assert_eq!(on_first.level.map(|l| l.id), Some(first));
+        assert_eq!(on_first.inputs[PATH][0][2], 3000.0);
+        assert_eq!(on_first.values["base_offset"], 0.5);
+        let on_roof = doc.opo_object(copies[1]).expect("a copy");
+        assert_eq!(on_roof.level.map(|l| l.id), Some(roof));
+        assert_eq!(on_roof.inputs[PATH][0][2], 6000.0);
+        assert!(doc.undo(), "one undo step");
+        assert_eq!(doc.state().objects.len(), before, "the copies are gone");
+    }
 
     fn house() -> (Document, u64, u64, u64) {
         let mut doc = Document::default();

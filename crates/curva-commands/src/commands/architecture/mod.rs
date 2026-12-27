@@ -2,6 +2,7 @@
 //! `AGENTS.md`; spec `docs/specs/opo-walls-and-doors.md`).
 
 pub(crate) mod beam_curves;
+pub(crate) mod copy_to_level;
 pub(crate) mod door;
 pub(crate) mod levels;
 pub(crate) mod member;
@@ -19,6 +20,7 @@ pub(crate) mod wall_shapes;
 pub(crate) mod window;
 
 pub(crate) use beam_curves::BeamFromCurves;
+pub(crate) use copy_to_level::CopyToLevel;
 pub(crate) use door::Door;
 pub(crate) use levels::Levels;
 pub(crate) use member::{Beam, Column};
@@ -54,6 +56,7 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     recipe!("Column", [], true, Column),
     recipe!("Beam", [], true, Beam),
     recipe!("BeamFromCurves", [], true, BeamFromCurves),
+    listed!("CopyToLevel", [], false, false, CopyToLevel),
     listed!("Levels", [], false, false, Levels),
 ];
 
