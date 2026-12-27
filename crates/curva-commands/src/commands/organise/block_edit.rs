@@ -14,6 +14,9 @@ impl Command for BlockEdit {
     fn step(&mut self, doc: &mut Document, answer: Option<Answer>) -> Step {
         if doc.block_editing().is_some() {
             doc.finish_block_edit();
+            if doc.block_editing().is_some() {
+                return Step::Done(Some(Message::new("error.blockedit.refused")));
+            }
             return Step::Done(Some(Message::new("done.blockedit_saved")));
         }
         let chosen = crate::commands::support::chosen(doc, &answer);

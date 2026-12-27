@@ -497,18 +497,27 @@ impl Document {
     /// edit since), and shows its instances again.
     pub fn finish_block_edit(&mut self) -> Option<u64> {
         let edit = self.state.block_edit.take()?;
-        let back = inverse(&edit.placement)?;
-        let objects: Vec<Object> = self
+        // Until every object is placed back, nothing changes: a part that cannot be placed keeps
+        // the edit open, rather than being dropped from the definition.
+        let Some(back) = inverse(&edit.placement) else {
+            self.state.block_edit = Some(edit);
+            return None;
+        };
+        let mut objects: Vec<Object> = Vec::new();
+        for o in self
             .state
             .objects
             .iter()
             .filter(|o| edit.objects.contains(&o.id))
-            .filter_map(|o| {
-                let mut o = Object::clone(o);
-                o.shape = shape_placed(&o.shape, &back)?;
-                Some(o)
-            })
-            .collect();
+        {
+            let mut placed = Object::clone(o);
+            let Some(shape) = shape_placed(&o.shape, &back) else {
+                self.state.block_edit = Some(edit.clone());
+                return None;
+            };
+            placed.shape = shape;
+            objects.push(placed);
+        }
         self.remove(&edit.objects);
         self.set_definition_objects(edit.definition, objects);
         let instances = self.instances_of(edit.definition);
