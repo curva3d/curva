@@ -154,6 +154,7 @@ pub fn products(file: &File) -> Result<Products, String> {
     let names: BTreeMap<u32, String> = storeys(file).into_iter().map(|s| (s.id, s.name)).collect();
     let storey_of = storey_of_products(file);
     let voids = openings_of(file);
+    let (parts, group_of) = groups_of(file);
     let colours = colours_of(file);
     let props = properties_of(file);
     let mut out = Products::default();
@@ -166,6 +167,11 @@ pub fn products(file: &File) -> Result<Products, String> {
         let class = entity.kind.clone();
         if class == "IFCOPENINGELEMENT" {
             count(&mut out, class, "an opening, cut into its host".to_owned());
+            continue;
+        }
+        // A parent with no shape of its own (a roof, a stair) is only the group of its parts, which
+        // come in with the name of the parent: nothing is left out.
+        if !matches!(entity.args.get(6), Some(Value::Ref(_))) && parts.contains_key(&entity.id) {
             continue;
         }
         let frame = match product_frame(&lookup, entity) {
@@ -205,7 +211,13 @@ pub fn products(file: &File) -> Result<Products, String> {
                 .and_then(|s| names.get(s))
                 .cloned(),
             colour,
-            properties: props.get(&entity.id).cloned().unwrap_or_default(),
+            properties: with_group(
+                props.get(&entity.id).cloned().unwrap_or_default(),
+                group_of
+                    .get(&entity.id)
+                    .and_then(|p| lookup.get(*p).ok())
+                    .map(|p| text_arg(p, 2)),
+            ),
             prisms: bodies.prisms,
             faces: bodies.faces,
         };
@@ -270,6 +282,38 @@ fn bodies(
 
 /// The note on a product that came in without its openings cut.
 const CAME_WITHOUT_OPENINGS: &str = "came in without its openings";
+
+/// The parts each parent aggregates, and each part's parent, from the aggregation relations.
+fn groups_of(file: &File) -> (BTreeMap<u32, Vec<u32>>, BTreeMap<u32, u32>) {
+    let mut parts: BTreeMap<u32, Vec<u32>> = BTreeMap::new();
+    let mut group_of = BTreeMap::new();
+    for rel in file
+        .entities
+        .iter()
+        .filter(|e| e.kind == "IFCRELAGGREGATES")
+    {
+        let (Some(Value::Ref(parent)), Some(Value::List(children))) =
+            (rel.args.get(4), rel.args.get(5))
+        else {
+            continue;
+        };
+        for child in children {
+            if let Value::Ref(id) = child {
+                parts.entry(*parent).or_default().push(*id);
+                group_of.entry(*id).or_insert(*parent);
+            }
+        }
+    }
+    (parts, group_of)
+}
+
+/// The properties of a product with its group, when it has one, as an `IFC parent` property.
+fn with_group(mut props: Vec<(String, String)>, parent: Option<String>) -> Vec<(String, String)> {
+    if let Some(name) = parent {
+        props.push(("IFC parent".to_owned(), name));
+    }
+    props
+}
 
 /// Each product's openings, from the relations that void it.
 fn openings_of(file: &File) -> BTreeMap<u32, Vec<u32>> {
@@ -632,6 +676,29 @@ ENDSEC;\nEND-ISO-10303-21;\n";
         assert_eq!(wall.prisms.len(), 1);
         assert!(wall.faces.is_empty());
         assert_eq!(found.without_storey, 0);
+    }
+
+    #[test]
+    fn a_roof_with_no_shape_of_its_own_is_not_counted_and_its_part_says_whose_it_is() {
+        let text = FILE.replace(
+            "ENDSEC;\nEND-ISO",
+            "#30=IFCROOF('roof',$,'Roof',$,$,#9,$,$,$);\n\
+#31=IFCRELAGGREGATES('a',$,$,$,#30,(#10));\nENDSEC;\nEND-ISO",
+        );
+        let file = read(&text).expect("a file");
+        let found = products(&file).expect("products");
+        assert!(
+            !found.left_out.keys().any(|(class, _)| class == "IFCROOF"),
+            "{:?}",
+            found.left_out
+        );
+        let wall = &found.imported[0];
+        assert!(
+            wall.properties
+                .contains(&("IFC parent".to_owned(), "Roof".to_owned())),
+            "{:?}",
+            wall.properties
+        );
     }
 
     #[test]
