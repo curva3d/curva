@@ -143,31 +143,9 @@ impl Dimension {
         let arrows = arrowheads([a, b], toward, normal, arrow);
         // The value, centred on the dimension line, a text gap above it.
         let height = style.text_height * scale;
-        let middle: Point = std::array::from_fn(|i| (a[i] + b[i]) / 2.0);
         let (reads, up) = self.reading(toward, normal, side);
-        // Text wider than the space between the extension lines sits past the end at `b`, with a
-        // leader from the end, unless it was moved by hand.
-        let gap = style.text_gap() * scale;
-        let width = text_width_estimate(&shown, height);
-        let span = dot(sub(b, a), sub(b, a)).sqrt();
-        let outside = self.text_offset.is_none() && width > span;
-        let base = if outside {
-            plus(plus(b, toward, width / 2.0 + gap), up, gap)
-        } else {
-            plus(middle, up, gap)
-        };
-        // Moved text: its origin shifts in the plane, and a leader joins it to the dimension line
-        // once it is more than twice its height away.
-        let origin = match self.text_offset {
-            Some([u, v]) => std::array::from_fn(|i| base[i] + self.x[i] * u + self.y[i] * v),
-            None => base,
-        };
-        let away: Point = std::array::from_fn(|i| origin[i] - base[i]);
-        if outside {
-            lines.push((b, origin));
-        } else if self.text_offset.is_some() && dot(away, away).sqrt() > 2.0 * height {
-            lines.push((middle, origin));
-        }
+        let (origin, leader) = self.value_origin(style, scale, &shown, [a, b], up, toward);
+        lines.extend(leader);
         let text = Text {
             content: shown,
             origin,
@@ -183,6 +161,46 @@ impl Dimension {
             arrows,
             text,
         }
+    }
+
+    /// Where the value's text starts, and the leader that joins it to the dimension line. Text
+    /// wider than the space between the extension lines sits past the end at `b`, with its leader
+    /// from that end, unless it was moved by hand; moved text leads back to the line's middle once
+    /// it is more than twice its height away. Otherwise it is centred a text gap above the middle.
+    fn value_origin(
+        &self,
+        style: &AnnotationStyle,
+        scale: f64,
+        shown: &str,
+        ends: [Point; 2],
+        up: Point,
+        toward: Point,
+    ) -> (Point, Option<(Point, Point)>) {
+        let [a, b] = ends;
+        let height = style.text_height * scale;
+        let gap = style.text_gap() * scale;
+        let middle: Point = std::array::from_fn(|i| (a[i] + b[i]) / 2.0);
+        let width = text_width_estimate(shown, height);
+        let span = dot(sub(b, a), sub(b, a)).sqrt();
+        let outside = self.text_offset.is_none() && width > span;
+        let base = if outside {
+            plus(plus(b, toward, width / 2.0 + gap), up, gap)
+        } else {
+            plus(middle, up, gap)
+        };
+        let origin = match self.text_offset {
+            Some([u, v]) => std::array::from_fn(|i| base[i] + self.x[i] * u + self.y[i] * v),
+            None => base,
+        };
+        let away: Point = std::array::from_fn(|i| origin[i] - base[i]);
+        let leader = if outside {
+            Some((b, origin))
+        } else if self.text_offset.is_some() && dot(away, away).sqrt() > 2.0 * height {
+            Some((middle, origin))
+        } else {
+            None
+        };
+        (origin, leader)
     }
 
     /// The directions the value reads in and rises in, on the plane: left to right and upwards.

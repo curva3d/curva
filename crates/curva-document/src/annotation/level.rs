@@ -132,6 +132,30 @@ mod tests {
         assert!((mark.height() - 3.0).abs() < 1e-12);
     }
 
+    /// The level's drawn text in a document of `unit`, for a point at height `z`.
+    fn shown_in(unit: Unit, z: f64) -> String {
+        let mut doc = crate::Document::default();
+        doc.set_unit(unit, false);
+        let mark = Annotation::Level(LevelMark {
+            point: [0.0, 0.0, z],
+            x: [1.0, 0.0, 0.0],
+            y: [0.0, 1.0, 0.0],
+            style: 0,
+        });
+        crate::shape::annotation_parts(&mark, doc.state(), None)
+            .expect("a level has parts")
+            .text
+            .content
+    }
+
+    #[test]
+    fn a_level_mark_in_a_document_shows_the_point_height_in_its_unit() {
+        // A point at 3000 in a millimetre model reads +3000; at 3.0 in a metre model, +3.000.
+        assert_eq!(shown_in(Unit::Millimetres, 3000.0), "+3000");
+        assert_eq!(shown_in(Unit::Metres, 3.0), "+3.000");
+        assert_eq!(shown_in(Unit::Metres, -0.25), "-0.250");
+    }
+
     fn standard(imperial: bool) -> AnnotationStyle {
         standard_styles(imperial).remove(1)
     }

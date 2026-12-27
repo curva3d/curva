@@ -130,6 +130,46 @@ fn outline(frame: &Curve) -> Result<model::NurbsCurve, String> {
     Ok(boundary)
 }
 
+/// A dimension, arc length or mark as the plain lines, filled arrowheads and text it draws.
+fn drawn_parts(
+    a: &curva_document::annotation::Annotation,
+    state: &State,
+    space: Option<u64>,
+) -> Option<curva_document::sheet::SheetParts> {
+    let drawn = curva_document::shape::annotation_parts(a, state, space)?;
+    Some(curva_document::sheet::SheetParts {
+        lines: drawn
+            .lines
+            .iter()
+            .filter_map(|(s, e)| Curve::line(*s, *e).ok())
+            .collect(),
+        fills: drawn
+            .arrows
+            .iter()
+            .filter_map(|head| Curve::polyline(head.to_vec(), true).ok())
+            .map(|outline| vec![outline])
+            .collect(),
+        texts: vec![drawn.text],
+    })
+}
+
+/// Where a drawn annotation's hatch is based: its point or centre, and its plane's X and Y.
+fn drawn_frame(
+    a: &curva_document::annotation::Annotation,
+) -> Option<(
+    curva_kernel::Point,
+    curva_kernel::Point,
+    curva_kernel::Point,
+)> {
+    use curva_document::annotation::Annotation;
+    match a {
+        Annotation::Level(l) => Some((l.point, l.x, l.y)),
+        Annotation::Slope(s) => Some((s.point, [1.0, 0.0, 0.0], [0.0, 1.0, 0.0])),
+        Annotation::ArcLength(d) => Some((d.centre, d.x, d.y)),
+        _ => None,
+    }
+}
+
 /// A scale bar, table or arc length dimension as the plain objects it draws, for a file that has
 /// none (Rhino has no arc length dimension): its lines, its filled blocks and arrowheads as solid
 /// hatches, and its words as notes, on its layer and sheet and in a group of their own. `None`
@@ -141,7 +181,6 @@ pub(super) fn plain_parts(
     before: usize,
 ) -> Option<Vec<Object>> {
     use curva_document::annotation::{Annotation, Hatch};
-    use curva_document::sheet::SheetParts;
     let (parts, origin, x, y) = match &o.shape {
         Shape::Annotation(Annotation::ScaleBar(bar)) => (
             curva_document::sheet::scale_bar_parts(bar, state, o.space),
@@ -158,28 +197,8 @@ pub(super) fn plain_parts(
         Shape::Annotation(
             a @ (Annotation::ArcLength(_) | Annotation::Level(_) | Annotation::Slope(_)),
         ) => {
-            let drawn = curva_document::shape::annotation_parts(a, state, o.space)?;
-            let parts = SheetParts {
-                lines: drawn
-                    .lines
-                    .iter()
-                    .filter_map(|(s, e)| Curve::line(*s, *e).ok())
-                    .collect(),
-                fills: drawn
-                    .arrows
-                    .iter()
-                    .filter_map(|head| Curve::polyline(head.to_vec(), true).ok())
-                    .map(|outline| vec![outline])
-                    .collect(),
-                texts: vec![drawn.text],
-            };
-            let (origin, x, y) = match a {
-                Annotation::Level(l) => (l.point, l.x, l.y),
-                Annotation::Slope(s) => (s.point, [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]),
-                Annotation::ArcLength(d) => (d.centre, d.x, d.y),
-                _ => return None,
-            };
-            (parts, origin, x, y)
+            let (origin, x, y) = drawn_frame(a)?;
+            (drawn_parts(a, state, o.space)?, origin, x, y)
         }
         _ => return None,
     };
