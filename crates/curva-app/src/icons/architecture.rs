@@ -12,7 +12,7 @@ pub(super) fn architecture(pen: &Pen<'_>, key: &str) -> bool {
         "wallrectangle" => wall_rectangle(pen),
         "wallfromcurves" => wall_from_curves(pen),
         "wallsetpath" => wall_set_path(pen),
-        "levels" => levels(pen),
+        "level" | "levels" => levels(pen),
         _ => return false,
     }
     true
