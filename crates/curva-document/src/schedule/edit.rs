@@ -47,15 +47,10 @@ impl Document {
         };
         self.set_user_text(&[id], PAGE_ROWS_KEY, &value);
     }
-    /// The object a cell of a table is typed into, and the key it is typed into: `name` or `number`.
-    /// `line` counts the table's lines as the drawing has them, its heading first. Refused with the
-    /// locale key of the reason: the cell is worked out from the model, or its line is several objects.
-    pub fn cell_target(
-        &self,
-        table: u64,
-        line: usize,
-        column: usize,
-    ) -> Result<(u64, &'static str), &'static str> {
+
+    /// The typed cells of a table, worked out from its lines once: see `CellTargets`. Refused when
+    /// `table` is not a table.
+    pub fn cell_targets(&self, table: u64) -> Result<CellTargets, &'static str> {
         let marks = self
             .state
             .objects
@@ -65,22 +60,19 @@ impl Document {
             .ok_or(CELL_WORKED_OUT)?;
         let mut settings = Settings::of(&marks).ok_or(CELL_WORKED_OUT)?;
         settings.from = self.continued_start(&marks, 0);
-        let key = chosen(settings.schedule, settings.list)
-            .get(column)
-            .map_or("", |field| field.key);
-        let table_lines = lines(self, &settings);
-        let data = line
-            .checked_sub(table_lines.heading_rows)
-            .ok_or(CELL_WORKED_OUT)?;
-        let found = table_lines.objects.get(data).ok_or(CELL_WORKED_OUT)?;
-        let Some(id) = *found else {
-            return Err(CELL_JOINED);
-        };
-        match key {
-            "name" => Ok((id, "name")),
-            "number" => Ok((id, "number")),
-            _ => Err(CELL_WORKED_OUT),
-        }
+        Ok(CellTargets::of(&settings, &lines(self, &settings)))
+    }
+
+    /// The object a cell of a table is typed into, and the key it is typed into: `name` or `number`.
+    /// `line` counts the table's lines as the drawing has them, its heading first. Refused with the
+    /// locale key of the reason: the cell is worked out from the model, or its line is several objects.
+    pub fn cell_target(
+        &self,
+        table: u64,
+        line: usize,
+        column: usize,
+    ) -> Result<(u64, &'static str), &'static str> {
+        self.cell_targets(table)?.at(line, column)
     }
 
     /// Types a cell of a table into its object: a name or a number, as `cell_target` allows.
@@ -247,6 +239,47 @@ impl Document {
                     column.align = align.clone();
                 }
             }
+        }
+    }
+}
+
+/// The cells of a table that can be typed into, worked out from its lines once: for each line the
+/// object it is, and for each column the key a typed cell sets. A drawing that reads every cell of
+/// a table builds this once and asks it for each cell, rather than building the table again.
+pub struct CellTargets {
+    heading_rows: usize,
+    objects: Vec<Option<u64>>,
+    keys: Vec<&'static str>,
+}
+
+impl CellTargets {
+    /// The typed cells of the table whose settings are `settings`, with `lines` as `lines` built them
+    /// for those settings.
+    #[must_use]
+    pub fn of(settings: &Settings<'_>, lines: &Lines) -> Self {
+        Self {
+            heading_rows: lines.heading_rows,
+            objects: lines.objects.clone(),
+            keys: chosen(settings.schedule, settings.list)
+                .iter()
+                .map(|field| field.key)
+                .collect(),
+        }
+    }
+
+    /// The object a cell is typed into, and the key it sets: `name` or `number`. `line` counts the
+    /// table's lines as the drawing has them, its heading first. Refused with the locale key of the
+    /// reason: the cell is worked out from the model, or its line is several objects.
+    pub fn at(&self, line: usize, column: usize) -> Result<(u64, &'static str), &'static str> {
+        let data = line.checked_sub(self.heading_rows).ok_or(CELL_WORKED_OUT)?;
+        let found = self.objects.get(data).ok_or(CELL_WORKED_OUT)?;
+        let Some(id) = *found else {
+            return Err(CELL_JOINED);
+        };
+        match self.keys.get(column).copied().unwrap_or_default() {
+            "name" => Ok((id, "name")),
+            "number" => Ok((id, "number")),
+            _ => Err(CELL_WORKED_OUT),
         }
     }
 }
