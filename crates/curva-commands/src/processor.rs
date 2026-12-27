@@ -122,8 +122,9 @@ fn length_of(key: &str) -> Option<Length> {
     }
 }
 
-/// A length prompt with its unit after it, such as "Elevation of the plane <m>", in the same
-/// style as an option's prompt. Any other prompt is returned as it is.
+/// A length prompt with its unit in brackets, such as "Elevation of the plane <m>", or with its
+/// default too when the step gives one as its first argument: "Radius <1 m>". Any other prompt is
+/// returned as it is.
 fn length_prompt(text: &Translations, doc: &Document, prompt: Message) -> Message {
     let Some(length) = length_of(prompt.key) else {
         return prompt;
@@ -132,8 +133,14 @@ fn length_prompt(text: &Translations, doc: &Document, prompt: Message) -> Messag
         Length::Model => Measure::length(doc.state().unit).suffix(),
         Length::Sheet => "mm",
     };
-    let shown = text.render(&prompt);
-    Message::with("prompt.length.unit", vec![shown, suffix.to_owned()])
+    let shown = text.render(&Message::new(prompt.key));
+    match prompt.args.first() {
+        Some(default) => Message::with(
+            "prompt.length.default",
+            vec![shown, default.clone(), suffix.to_owned()],
+        ),
+        None => Message::with("prompt.length.unit", vec![shown, suffix.to_owned()]),
+    }
 }
 
 /// Reads `25`, `<30` or `25<30`. A positive, finite distance only, in any typed unit; any
@@ -1299,6 +1306,24 @@ mod tests {
             Message::new("prompt.cplane.angle"),
         ));
         assert_eq!(plain, text.render(&Message::new("prompt.cplane.angle")));
+    }
+
+    #[test]
+    fn a_length_prompt_puts_its_default_and_unit_in_one_pair_of_brackets() {
+        let text = Translations::english();
+        let mut doc = Document::default();
+        doc.set_unit(Unit::Metres, false);
+        let radius = Message::with("prompt.filletcorners.radius", vec!["1".to_owned()]);
+        assert_eq!(
+            text.render(&length_prompt(&text, &doc, radius)),
+            "Radius <1 m>"
+        );
+        let height = Message::with("prompt.textobject.height", vec!["10".to_owned()]);
+        let mm = Document::default();
+        assert_eq!(
+            text.render(&length_prompt(&text, &mm, height)),
+            "Height <10 mm>"
+        );
     }
 
     #[test]

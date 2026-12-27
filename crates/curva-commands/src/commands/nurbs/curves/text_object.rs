@@ -57,6 +57,7 @@ impl Command for TextObject {
             Some(Answer::Point(p)) if self.at.is_none() => {
                 self.at = Some(p);
                 Step::Ask(Request {
+                    prompt: crate::Message::with("prompt.textobject.height", vec!["10".to_owned()]),
                     allow_empty: true,
                     ..Request::new("prompt.textobject.height", Kind::Number)
                 })

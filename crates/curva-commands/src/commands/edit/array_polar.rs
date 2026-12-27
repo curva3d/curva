@@ -167,6 +167,7 @@ impl ArrayPolar {
             options,
             option_labels,
             allow_empty: true,
+            prompt: crate::Message::with(key, vec![FULL_TURN.to_string()]),
             ..Request::new(key, Kind::Number)
         })
     }

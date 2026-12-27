@@ -91,6 +91,7 @@ impl Command for Insert {
                 self.at = Some(p);
                 Step::Ask(Request {
                     allow_empty: true,
+                    prompt: crate::Message::with("prompt.insert.scale", vec!["1".to_owned()]),
                     ..Request::new("prompt.insert.scale", Kind::Number)
                 })
             }
@@ -102,6 +103,7 @@ impl Command for Insert {
                 self.scale = Some(scale);
                 Step::Ask(Request {
                     allow_empty: true,
+                    prompt: crate::Message::with("prompt.insert.rotation", vec!["0".to_owned()]),
                     ..Request::new("prompt.insert.rotation", Kind::Number)
                 })
             }
