@@ -160,6 +160,98 @@ fn length_display_choice(
 
 /// How many undo steps are kept at least and how much memory they may take at most, and how
 /// many steps and megabytes are `held` now.
+/// What the alias rows keep between frames: the row being added, the text to import, and what
+/// was last refused.
+#[derive(Clone, Default)]
+struct AliasDraft {
+    name: String,
+    runs: String,
+    text: String,
+    note: String,
+}
+
+/// The words for a refused alias.
+fn refusal_text(why: curva_commands::aliases::Refused) -> String {
+    use curva_commands::aliases::Refused;
+    match why {
+        Refused::BadName => "An alias name is one word and not empty.".to_owned(),
+        Refused::EmptyExpansion => "An alias needs something to run.".to_owned(),
+        Refused::Taken => "That name is already a command.".to_owned(),
+    }
+}
+
+/// The aliases: a row each to change what it runs or remove it, a row to add one, and the text to
+/// import from or copy to. Names the commands use are refused.
+fn alias_rows(ui: &mut egui::Ui, settings: &mut theme::Settings, say: &Say<'_>) {
+    use curva_commands::aliases::Aliases;
+    let id = egui::Id::new("alias draft");
+    let mut draft: AliasDraft = ui.memory_mut(|m| m.data.get_temp(id)).unwrap_or_default();
+    let taken = |name: &str| curva_commands::commands::resolve(name).is_some();
+    ui_kit::section(ui, say("ui.settings.aliases"));
+    let mut aliases = Aliases::from_map(&settings.aliases);
+    let mut remove = None;
+    let mut edited = Vec::new();
+    for (name, runs) in settings.aliases.clone() {
+        ui.horizontal(|ui| {
+            ui.label(name.as_str());
+            let mut text = runs.clone();
+            if ui.add(ui_kit::field(&mut text)).changed() {
+                edited.push((name.clone(), text));
+            }
+            if ui.small_button(say("ui.settings.alias_remove")).clicked() {
+                remove = Some(name.clone());
+            }
+        });
+    }
+    for (name, runs) in edited {
+        if let Err(why) = aliases.set(&name, &runs, &taken) {
+            draft.note = refusal_text(why);
+        }
+    }
+    if let Some(name) = remove {
+        aliases.remove(&name);
+    }
+    ui.horizontal(|ui| {
+        ui.label(say("ui.settings.alias_name"));
+        ui.add(ui_kit::field(&mut draft.name));
+        ui.label(say("ui.settings.alias_runs"));
+        ui.add(ui_kit::field(&mut draft.runs));
+        if ui.button(say("ui.settings.alias_add")).clicked() {
+            match aliases.set(&draft.name, &draft.runs, &taken) {
+                Ok(()) => {
+                    draft.name.clear();
+                    draft.runs.clear();
+                    draft.note.clear();
+                }
+                Err(why) => draft.note = refusal_text(why),
+            }
+        }
+    });
+    ui.add(egui::TextEdit::multiline(&mut draft.text).desired_rows(3));
+    ui.horizontal(|ui| {
+        if ui.button(say("ui.settings.alias_import")).clicked() {
+            let (read, skipped) = Aliases::from_text(&draft.text, &taken);
+            for (name, runs) in read.to_map() {
+                // Read from the text, so each name was checked there already.
+                let _ = aliases.set(&name, &runs, &taken);
+            }
+            draft.note = if skipped.is_empty() {
+                String::new()
+            } else {
+                format!("Left out: {}", skipped.join("; "))
+            };
+        }
+        if ui.button(say("ui.settings.alias_copy")).clicked() {
+            ui.ctx().copy_text(aliases.to_text());
+        }
+    });
+    if !draft.note.is_empty() {
+        ui.label(draft.note.as_str());
+    }
+    settings.aliases = aliases.to_map();
+    ui.memory_mut(|m| m.data.insert_temp(id, draft));
+}
+
 fn undo_settings(
     ui: &mut egui::Ui,
     settings: &mut theme::Settings,
@@ -291,6 +383,7 @@ impl Curva {
             say("ui.settings.descriptions"),
         );
         ui_kit::toggle(ui, &mut settings.trackpad, say("ui.settings.trackpad"));
+        alias_rows(ui, settings, &say);
         ui_kit::toggle(ui, &mut settings.check_updates, say("ui.settings.updates"));
         let mut desktop_change = None;
         // From an AppImage, a place in the desktop's applications can be added or removed.
