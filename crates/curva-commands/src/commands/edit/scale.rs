@@ -279,6 +279,7 @@ mod tests {
         run(&mut doc, &["door", "2500,0"]);
         let door = doc.state().objects.last().unwrap().id;
         doc.select(&[wall]);
+        let height = doc.opo_object(wall).unwrap().values["unconnected_height"].as_f64();
         let processor = run(&mut doc, &["scale", "0,0", "2"]);
         let last = processor.log().len() - 1;
         assert!(!processor.is_error_line(last), "{:?}", processor.log());
@@ -287,7 +288,10 @@ mod tests {
             wall_opo.inputs[curva_document::opo::PATH].last().unwrap(),
             &[10000.0, 0.0, 0.0]
         );
-        assert_eq!(wall_opo.values["unconnected_height"].as_f64(), Some(5400.0));
+        assert_eq!(
+            wall_opo.values["unconnected_height"].as_f64(),
+            height.map(|h| h * 2.0)
+        );
         let door_opo = doc.opo_object(door).unwrap();
         assert_eq!(door_opo.host.unwrap().distance, 5000.0);
     }
