@@ -2,6 +2,7 @@
 //! §4): OPO's parameters, grouped as OPO groups them, and a door's hinge and swing sides. A change
 //! rebuilds the object at once and is one undo step; a dragged number is one step when let go.
 
+use super::{member_profile, member_rows};
 use crate::panels::setting_units::MeasureField;
 use crate::*;
 use curva_architecture::doors::is_opening;
@@ -26,9 +27,10 @@ const LAYER_THICKNESS: RangeInclusive<f64> = 0.001..=2.0;
 const TYPE_PANELS: u64 = 2;
 
 /// Stores a setting, or takes it away when it is the type's own, so an object keeps only the
-/// values that differ from its type (spec §9, decision 3).
+/// values that differ from its type (spec §9, decision 3). The member sizes of
+/// [`member_rows::KEPT_SIZES`] are kept even at the type's default.
 fn store(values: &mut serde_json::Map<String, Value>, name: &str, value: Value, default: &Value) {
-    if value == *default {
+    if value == *default && !member_rows::KEPT_SIZES.contains(&name) {
         values.remove(name);
     } else {
         values.insert(name.to_owned(), value);
@@ -317,6 +319,20 @@ impl Curva {
         if shapes {
             self.library_groups(ui, &chosen, &library, true);
         }
+        if shapes && chosen.all(member_profile::is_member) {
+            self.member_rows(ui, &chosen.ids, &chosen.objects);
+        }
+        if shapes
+            && let [id] = chosen.ids.as_slice()
+            && chosen.all(|o| o.opo_type == WALL_TYPE)
+            && let Some(m3) = member_rows::wall_net_m3(&self.doc, *id)
+        {
+            let shown = member_rows::volume_text(&self.doc, m3);
+            let line = self
+                .text
+                .render(&Message::with("ui.properties.volume", vec![shown]));
+            ui.label(line);
+        }
         if shapes && chosen.all(|o| is_opening(&o.opo_type) && o.host.is_some()) {
             let of = if chosen.all(|o| o.opo_type == WINDOW_TYPE) {
                 "ui.opo.window_sides"
@@ -439,7 +455,12 @@ impl Curva {
         self.switch_of(ui, &name, on)
     }
 
-    fn switch_of(&self, ui: &mut egui::Ui, name: &str, on: Option<bool>) -> Option<bool> {
+    pub(crate) fn switch_of(
+        &self,
+        ui: &mut egui::Ui,
+        name: &str,
+        on: Option<bool>,
+    ) -> Option<bool> {
         let Some(mut on) = on else {
             let clicked = ui_kit::asking_row(ui, name, &self.varies()).clicked();
             return clicked.then_some(true);
@@ -456,6 +477,10 @@ impl Curva {
         parameter: &Parameter,
         defaults: &Defaults,
     ) {
+        if parameter.name == "profile_kind" && chosen.all(member_profile::is_member) {
+            self.member_profile_row(ui, &chosen.ids, &chosen.objects, parameter);
+            return;
+        }
         let current = chosen.same(|opo| {
             let own = opo.values.get(&parameter.name);
             let value = own.or_else(|| defaults.get(&kind_of(opo)));

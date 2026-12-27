@@ -58,7 +58,7 @@ pub(crate) fn choose(doc: &mut Document, id: u64, choice: &Choice) {
             .find(|(library, _)| *library == name.as_str())
             .map(|(_, kind)| *kind),
     };
-    doc.edit_opo(id, |object| {
+    doc.change_opo_by_user(id, |object| {
         object.own_profile = *own;
         if let Some(kind) = library {
             object.values.insert("profile_kind".to_owned(), json!(kind));

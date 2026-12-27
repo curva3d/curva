@@ -12,6 +12,7 @@ pub(crate) mod levels;
 pub(crate) mod list;
 pub(crate) mod measure;
 pub(crate) mod member_profile;
+pub(crate) mod member_rows;
 pub(crate) mod mesh;
 pub(crate) mod new_sheet;
 pub(crate) mod notes;
