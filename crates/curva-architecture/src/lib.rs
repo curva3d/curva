@@ -28,6 +28,7 @@ pub mod flat_roofs;
 pub mod roof_overhang;
 pub mod roofs;
 pub mod settings;
+pub mod followers;
 pub mod slab_walls;
 pub mod slabs;
 pub mod wall_types;

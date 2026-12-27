@@ -591,6 +591,23 @@ impl Document {
     pub fn record_change(&mut self, before: State) {
         let earlier: std::collections::BTreeMap<u64, &Shape> =
             before.objects.iter().map(|o| (o.id, &o.shape)).collect();
+        let mut touched: Vec<u64> = self
+            .state
+            .objects
+            .iter()
+            .filter(|o| earlier.get(&o.id) != Some(&&o.shape))
+            .map(|o| o.id)
+            .collect();
+        touched.extend(
+            before
+                .objects
+                .iter()
+                .map(|o| o.id)
+                .filter(|id| self.state.objects.iter().all(|o| o.id != *id)),
+        );
+        if FOLLOWER_HOOK.get().is_some_and(|hook| hook(self, &touched)) {
+            self.refresh_history();
+        }
         self.last_changed = self
             .state
             .objects
@@ -1074,4 +1091,16 @@ mod tests {
         assert_eq!(Document::open(&file).unwrap().state().unit, Unit::Metres);
         let _ = std::fs::remove_dir_all(&folder);
     }
+}
+
+/// What a change calls once it is made: the follower hook gets the ids of the objects the change
+/// touched, and returns whether it changed any object, so the history is refreshed. It runs inside
+/// the change's own undo step, and never on undo or redo.
+pub type FollowerHook = fn(&mut Document, &[u64]) -> bool;
+
+static FOLLOWER_HOOK: std::sync::OnceLock<FollowerHook> = std::sync::OnceLock::new();
+
+/// Sets the follower hook; the first one set stays.
+pub fn set_follower_hook(hook: FollowerHook) {
+    let _ = FOLLOWER_HOOK.set(hook);
 }

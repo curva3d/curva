@@ -1,15 +1,15 @@
 //! `Roof` with `FromWalls`: the walls picked (or else every wall on the current level), their outer
 //! face pushed out by the Overhang. The roof sits on the highest wall's top, unless its Elevation is
-//! typed, and says so when the walls differ in height. It keeps the record of the walls it follows.
-//! Where the walls do not close, the message names the wall after which they stop meeting.
+//! typed, and says so when the walls differ in height. It keeps the record of the walls it follows,
+//! and the change path follows the same record. Where the walls do not close, the message names the
+//! wall after which they stop meeting.
 
 use super::roof::OVERHANG;
 use super::slab::Floor;
 use crate::Message;
 use crate::commands::arguments::objects;
 use crate::recipe::{Context, StepDef};
-use curva_architecture::roof_overhang::offset_outline;
-use curva_architecture::slab_walls::{Edge, FOLLOWS, record_value, walls_outline};
+use curva_architecture::slab_walls::{FOLLOWS, outline_for_record, record_value};
 use curva_architecture::walls::WALL_TYPE;
 use curva_document::Document;
 use curva_document::floor_area::Measure;
@@ -80,7 +80,7 @@ fn gap(doc: &Document, walls: &[u64]) -> Message {
     }
 }
 
-/// The floors of the walls, outside by the Overhang, and what the roof says about them.
+/// The floor of the walls, outside by the Overhang, and what the roof says about them.
 ///
 /// # Errors
 /// A message when there is no wall, or the walls do not close (naming where).
@@ -90,31 +90,28 @@ pub(super) fn floors(cx: &Context<'_>) -> Result<(Vec<Floor>, FromWalls), Messag
     if walls.is_empty() {
         return Err(Message::new("error.roof.walls"));
     }
-    let loops = walls_outline(doc, &walls, Edge::OuterFace).map_err(|_| gap(doc, &walls))?;
     let overhang = cx.number(OVERHANG);
-    let mut floors = Vec::new();
-    for outline in &loops {
-        let outline =
-            offset_outline(outline, overhang).map_err(|_| Message::new("error.roof.walls"))?;
-        floors.push(Floor {
-            outline,
-            holes: Vec::new(),
-        });
-    }
-    if floors.is_empty() {
-        return Err(Message::new("error.roof.walls"));
-    }
+    let record = FollowsWalls {
+        walls: walls.clone(),
+        measure: Measure::Outer,
+        offset: overhang,
+    };
+    // The same outline the change path gives the roof later, so the two never disagree.
+    let outline = outline_for_record(doc, &record)
+        .map_err(|_| gap(doc, &walls))?
+        .into_iter()
+        .next()
+        .ok_or_else(|| Message::new("error.roof.walls"))?;
+    let floors = vec![Floor {
+        outline,
+        holes: Vec::new(),
+    }];
     let heights: Vec<f64> = walls.iter().filter_map(|&id| wall_top(doc, id)).collect();
     let highest = heights.iter().copied().reduce(f64::max);
     let lowest = heights.iter().copied().reduce(f64::min);
     let differ = match (highest, lowest) {
         (Some(high), Some(low)) if high - low > 1e-9 => Some(high),
         _ => None,
-    };
-    let record = FollowsWalls {
-        walls,
-        measure: Measure::Outer,
-        offset: overhang,
     };
     Ok((
         floors,
