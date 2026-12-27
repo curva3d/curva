@@ -80,12 +80,18 @@ impl Default for Layout {
 }
 
 /// `count` details (up to four) on the open sheet `layout`, in a grid within its margins.
-fn add_details(doc: &mut Document, layout: u64, count: usize) {
+fn add_details(doc: &mut Document, layout: u64, count: usize, reserve_mm: f64) {
     let Some(sheet) = doc.layout(layout) else {
         return;
     };
     let [w, h] = sheet.size;
-    let margin = DETAIL_MARGIN_MM / sheet.unit.millimetres();
+    let mm = sheet.unit.millimetres();
+    // The details fill the sheet inside its own margins, and stay clear of a title block of `reserve_mm` at the
+    // bottom, with the standard gap between them.
+    let [top, right, bottom, left] = doc.sheet_margins(layout);
+    let gap = DETAIL_MARGIN_MM / mm;
+    let (x0, x1) = (left, w - right);
+    let (y0, y1) = (bottom + reserve_mm / mm, h - top);
     let (columns, rows) = match count {
         0 => return,
         1 => (1, 1),
@@ -93,14 +99,14 @@ fn add_details(doc: &mut Document, layout: u64, count: usize) {
         _ => (2, 2),
     };
     let cell = [
-        (w - margin * (columns as f64 + 1.0)) / columns as f64,
-        (h - margin * (rows as f64 + 1.0)) / rows as f64,
+        (x1 - x0 - gap * (columns as f64 - 1.0)) / columns as f64,
+        (y1 - y0 - gap * (rows as f64 - 1.0)) / rows as f64,
     ];
     for (i, view) in DETAIL_VIEWS.iter().take(count.min(4)).enumerate() {
         let (column, row) = (i % columns, i / columns);
         // Rows from the top of the sheet down.
-        let x = margin + column as f64 * (cell[0] + margin);
-        let y = h - (row as f64 + 1.0) * (cell[1] + margin);
+        let x = x0 + column as f64 * (cell[0] + gap);
+        let y = y1 - (row as f64 + 1.0) * cell[1] - row as f64 * gap;
         let a = [x, y, 0.0];
         let b = [x + cell[0], y + cell[1], 0.0];
         super::detail::framed_detail(doc, layout, a, b, view);
@@ -160,7 +166,17 @@ impl Layout {
         let number = doc.next_sheet_number();
         doc.set_layout_text(id, NUMBER, &number);
         doc.set_space(Some(id));
-        add_details(doc, id, details);
+        // The built-in block stands 36 mm tall (31.75 mm on an inch sheet); the details keep clear of it.
+        let reserve = if self.title_block {
+            if paper.unit == PaperUnit::Inches {
+                36.0 * 6.25 * 25.4 / 180.0
+            } else {
+                36.0
+            }
+        } else {
+            0.0
+        };
+        add_details(doc, id, details, reserve);
         let mut missing = None;
         if self.title_block {
             match doc.default_title_block().map(str::to_owned) {
