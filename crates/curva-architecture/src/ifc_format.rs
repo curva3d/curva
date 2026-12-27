@@ -33,7 +33,16 @@ fn import(doc: &mut Document, path: &Path, shown: &str) -> Result<Done, String> 
     let file =
         curva_ifc::read::read(&text).map_err(|e| format!("line {}: {}", e.line, e.message))?;
     let found = curva_ifc::import::products(&file)?;
-    for item in &found.imported {
+    let mut simplified = found.simplified.clone();
+    let made = crate::ifc_objects::build(doc, &found.imported, &mut simplified);
+    let as_objects: std::collections::BTreeSet<usize> = made.iter().map(|(i, _)| *i).collect();
+    for (i, id) in made {
+        label(doc, id, &found.imported[i]);
+    }
+    for (i, item) in found.imported.iter().enumerate() {
+        if as_objects.contains(&i) {
+            continue;
+        }
         let layer = doc.layer_at_path(&format!("IFC::{}", item.class));
         let mut ids = Vec::new();
         for prism in &item.prisms {
@@ -49,15 +58,15 @@ fn import(doc: &mut Document, path: &Path, shown: &str) -> Result<Done, String> 
         }
     }
     let left: u32 = found.left_out.values().sum();
-    let simplified: u32 = found.simplified.values().sum();
+    let named: u32 = simplified.values().sum();
     let summary = format!(
-        "{} objects in, {} left out ({}), {} in no storey, {} solids drawn with a named simplification ({})",
+        "{} objects in, {} left out ({}), {} in no storey, {} drawn with a named simplification ({})",
         found.imported.len(),
         left,
         top_reasons(&found.left_out),
         found.without_storey,
-        simplified,
-        top_reasons(&found.simplified)
+        named,
+        top_reasons(&simplified)
     );
     Ok(Done {
         key: "done.import",
@@ -485,6 +494,25 @@ mod tests {
         }
         for class in ["IFCWALL", "IFCDOOR", "IFCWINDOW"] {
             assert_eq!(count.get(class), Some(&1), "{class} in {count:?}");
+        }
+        // The wall is a Curva wall and its door and window are hosted in it, at the distances drawn.
+        let hosted: Vec<(String, f64)> = back
+            .state()
+            .objects
+            .iter()
+            .filter_map(|object| match &object.shape {
+                Shape::Opo(o) => o.host.as_ref().map(|h| (o.opo_type.clone(), h.distance)),
+                _ => None,
+            })
+            .collect();
+        for (kind, expected) in [(DOOR_TYPE, 1000.0), (crate::windows::WINDOW_TYPE, 3000.0)] {
+            let at: Vec<f64> = hosted
+                .iter()
+                .filter(|(t, _)| t.as_str() == kind)
+                .map(|(_, d)| *d)
+                .collect();
+            assert_eq!(at.len(), 1, "{kind} hosted in {hosted:?}");
+            assert!((at[0] - expected).abs() < 1.0, "{kind} at {}", at[0]);
         }
     }
 

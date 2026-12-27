@@ -79,6 +79,21 @@ pub struct Imported {
     pub prisms: Vec<Prism>,
     /// Planar faces, with their holes, in millimetres. They are triangulated where they are drawn.
     pub faces: Vec<Face>,
+    /// Where the product's own frame starts, in millimetres.
+    pub origin: Point,
+    /// The unit direction of the product's own x axis (its width, for a door or window).
+    pub x_axis: Point,
+    /// A door's or window's size and operation, for a product that is an opening.
+    pub opening: Option<Opening>,
+}
+
+/// An opening's size in millimetres, and its operation as the file names it (for a door, such as
+/// `SINGLE_SWING_LEFT`).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Opening {
+    pub width: Option<f64>,
+    pub height: Option<f64>,
+    pub operation: Option<String>,
 }
 
 pub use crate::body::Face;
@@ -171,6 +186,9 @@ pub fn products(file: &File) -> Result<Products, String> {
             properties: props.get(&entity.id).cloned().unwrap_or_default(),
             prisms: bodies.prisms,
             faces: bodies.faces,
+            origin: frame.origin,
+            x_axis: frame.x,
+            opening: opening_of(entity, to_mm),
         };
         found.push((item, frame.origin));
     }
@@ -180,6 +198,7 @@ pub fn products(file: &File) -> Result<Products, String> {
         if item.storey.is_none() {
             out.without_storey += 1;
         }
+        item.origin = place_point(item.origin, shift, to_mm);
         for face in &mut item.faces {
             move_face(face, shift, to_mm);
         }
@@ -416,6 +435,30 @@ fn cross(a: Point, b: Point) -> Point {
 
 fn count(out: &mut Products, kind: String, reason: String) {
     *out.left_out.entry((kind, reason)).or_insert(0) += 1;
+}
+
+/// A door's or window's size and, for a door, its operation. IFC4 gives the overall height at
+/// argument 8, the overall width at 9, and a door's operation type at 11. Lengths are in millimetres.
+fn opening_of(entity: &Entity, to_mm: f64) -> Option<Opening> {
+    if !matches!(entity.kind.as_str(), "IFCDOOR" | "IFCWINDOW") {
+        return None;
+    }
+    let length = |at: usize| {
+        entity
+            .args
+            .get(at)
+            .and_then(crate::model::number)
+            .map(|v| v * to_mm)
+    };
+    let operation = match entity.args.get(11) {
+        Some(Value::Enum(name)) if entity.kind == "IFCDOOR" => Some(name.clone()),
+        _ => None,
+    };
+    Some(Opening {
+        width: length(9),
+        height: length(8),
+        operation,
+    })
 }
 
 fn text_arg(entity: &Entity, at: usize) -> String {
