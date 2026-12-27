@@ -276,8 +276,8 @@ pub struct Layout {
     pub text: Vec<(Point, String)>,
     /// The sketch outlines, placed in their rows.
     pub curves: Vec<Curve>,
-    /// Each solid hatch: its outline (a closed curve in its row) and its pattern name.
-    pub hatches: Vec<(Curve, String)>,
+    /// Each hatch: its outline (a closed curve in its row), its pattern name and its rotation.
+    pub hatches: Vec<(Curve, String, f64)>,
     /// The bottom of each row, from the top of the legend down.
     pub row_bottoms: Vec<f64>,
     /// The height of each row.
@@ -347,7 +347,7 @@ pub fn layout(
     font: Option<&str>,
     per_unit: f64,
     chosen: Option<f64>,
-    sketch: &dyn Fn(&LegendRow, f64) -> Vec<(Curve, Option<String>)>,
+    sketch: &dyn Fn(&LegendRow, f64) -> Vec<(Curve, Option<(String, f64)>)>,
 ) -> Layout {
     let cells: Vec<[String; 5]> = rows.iter().map(cells_of).collect();
     let words = cells
@@ -360,11 +360,11 @@ pub fn layout(
         .iter()
         .map(|column| column.width)
         .collect();
-    let scaled: Vec<(Vec<(Curve, Option<String>)>, ([f64; 2], [f64; 2]))> = rows
+    let scaled: Vec<(Vec<(Curve, Option<(String, f64)>)>, ([f64; 2], [f64; 2]))> = rows
         .iter()
         .map(|row| {
             let k = 1.0 / denominator_of(row, chosen);
-            let items: Vec<(Curve, Option<String>)> = sketch(row, per_unit)
+            let items: Vec<(Curve, Option<(String, f64)>)> = sketch(row, per_unit)
                 .into_iter()
                 .filter_map(|(c, hatch)| {
                     c.mapped_affine(scale_then_move(k, 0.0, 0.0))
@@ -410,8 +410,8 @@ pub fn layout(
         let dy = bottom + (row_height - sketch_height) / 2.0 - lo[1];
         for (curve, hatch) in items {
             if let Ok(moved) = curve.mapped_affine(scale_then_move(1.0, dx, dy)) {
-                if let Some(pattern) = hatch {
-                    out.hatches.push((moved.clone(), pattern.clone()));
+                if let Some((pattern, rotation)) = hatch {
+                    out.hatches.push((moved.clone(), pattern.clone(), *rotation));
                 }
                 out.curves.push(moved);
             }
@@ -427,6 +427,22 @@ pub fn layout(
 #[must_use]
 pub fn chosen_scale(text: &str) -> Option<f64> {
     text.strip_prefix("1:").and_then(|n| n.parse::<f64>().ok())
+}
+
+/// The pattern a material's plan hatch becomes in a legend, with its rotation in radians. A solid
+/// fill is "Solid". Line patterns map to the built-in "Hatch1" (lines at 45 degrees), or "Hatch3"
+/// (crossed) for two or more families, turned from 45 degrees to the first family's angle. The
+/// families' spacing and dashes are not carried over yet.
+#[must_use]
+pub fn pattern_of(spec: Option<&HatchSpec>) -> Option<(String, f64)> {
+    match spec? {
+        HatchSpec::Solid { .. } => Some(("Solid".to_owned(), 0.0)),
+        HatchSpec::Lines { families, .. } => {
+            let name = if families.len() >= 2 { "Hatch3" } else { "Hatch1" };
+            let angle = families.first().map_or(0.0, |family| family.angle);
+            Some((name.to_owned(), angle - std::f64::consts::FRAC_PI_4))
+        }
+    }
 }
 
 /// The outline line weight of a legend's sketches, in millimetres.
@@ -496,10 +512,7 @@ impl Document {
                         .map(|sketch| {
                             sketch(row, unit)
                                 .into_iter()
-                                .map(|(curve, hatch)| {
-                                    let solid = matches!(hatch.spec, Some(HatchSpec::Solid { .. }));
-                                    (curve, solid.then(|| "Solid".to_owned()))
-                                })
+                                .map(|(curve, hatch)| (curve, pattern_of(hatch.spec.as_ref())))
                                 .collect()
                         })
                         .unwrap_or_default()
@@ -527,7 +540,7 @@ impl Document {
             }
             self.set_print_width(&outlines, PrintWidth::Millimetres(OUTLINE_WIDTH_MM));
             members.extend(outlines);
-            for (curve, pattern) in drawn.hatches {
+            for (curve, pattern, rotation) in drawn.hatches {
                 let base = curve
                     .control_points()
                     .ok()
@@ -537,7 +550,7 @@ impl Document {
                     loops: vec![curve],
                     pattern,
                     scale: 1.0,
-                    rotation: 0.0,
+                    rotation,
                     base,
                     x: [1.0, 0.0, 0.0],
                     y: [0.0, 1.0, 0.0],
@@ -569,7 +582,7 @@ mod layout_tests {
     }
 
     /// A rectangle the size of a wall or a door, in model units of `per_unit` millimetres to one.
-    fn rectangle(row: &LegendRow, per_unit: f64) -> Vec<(Curve, Option<String>)> {
+    fn rectangle(row: &LegendRow, per_unit: f64) -> Vec<(Curve, Option<(String, f64)>)> {
         let (w, h) = if row.opo_type == "IfcWall" {
             (1000.0, 200.0)
         } else {
@@ -585,7 +598,7 @@ mod layout_tests {
             true,
         )
         .into_iter()
-        .map(|curve| (curve, Some("Solid".to_owned())))
+        .map(|curve| (curve, Some(("Solid".to_owned(), 0.0))))
         .collect()
     }
 
