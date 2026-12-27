@@ -263,8 +263,8 @@ fn wall_objects(runs: Vec<Run>, flip: bool, unit: f64, level: Option<OnLevel>) -
     walls
 }
 
-/// Whether a new wall's side runs into the opening of a door or window already in the model: their
-/// boxes overlap in plan. A wall that only passes beside one is neither refused nor reported.
+/// Whether a new wall's side crosses the span of a door's or window's opening along its wall. The span
+/// is the opening's real width from its size, so a wall that only passes beside one is not reported.
 fn runs_through_an_opening(doc: &curva_document::Document, shape: &Shape) -> bool {
     let Shape::Opo(wall) = shape else {
         return false;
@@ -275,19 +275,56 @@ fn runs_through_an_opening(doc: &curva_document::Document, shape: &Shape) -> boo
     ) else {
         return false;
     };
-    let lo = [a[0].min(b[0]), a[1].min(b[1])];
-    let hi = [a[0].max(b[0]), a[1].max(b[1])];
+    let unit = doc.state().unit.millimetres();
     doc.state().objects.iter().any(|o| {
         let Shape::Opo(opening) = &o.shape else {
             return false;
         };
-        let is_opening = opening.opo_type == curva_architecture::doors::DOOR_TYPE
-            || opening.opo_type == curva_architecture::windows::WINDOW_TYPE;
-        let Some((min, max)) = o.shape.bounds() else {
+        let Some(host) = opening.host.as_ref() else {
             return false;
         };
-        is_opening && lo[0] <= max[0] && hi[0] >= min[0] && lo[1] <= max[1] && hi[1] >= min[1]
+        let default_width = if opening.opo_type == curva_architecture::windows::WINDOW_TYPE {
+            curva_architecture::windows::FIT_WIDTH_MM
+        } else if opening.opo_type == curva_architecture::doors::DOOR_TYPE {
+            curva_architecture::doors::FIT_WIDTH_MM
+        } else {
+            return false;
+        };
+        let size = curva_architecture::doors::DoorSize::of(&opening.opo_type, &opening.values);
+        let half = size.width.unwrap_or(default_width) / unit / 2.0;
+        let Some(path) = doc.opo_object(host.wall).and_then(|w| w.inputs.get(PATH)) else {
+            return false;
+        };
+        let (Some(p0), Some(p1)) = (path.first(), path.last()) else {
+            return false;
+        };
+        let len = (p1[0] - p0[0]).hypot(p1[1] - p0[1]);
+        if len <= 0.0 {
+            return false;
+        }
+        let along = |s: f64| {
+            [
+                p0[0] + (p1[0] - p0[0]) * s / len,
+                p0[1] + (p1[1] - p0[1]) * s / len,
+            ]
+        };
+        segments_cross(
+            [a[0], a[1]],
+            [b[0], b[1]],
+            along(host.distance - half),
+            along(host.distance + half),
+        )
     })
+}
+
+/// Whether segment `ab` and segment `cd` cross or touch in plan.
+fn segments_cross(a: [f64; 2], b: [f64; 2], c: [f64; 2], d: [f64; 2]) -> bool {
+    let side = |p: [f64; 2], q: [f64; 2], r: [f64; 2]| {
+        (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0])
+    };
+    let (d1, d2) = (side(c, d, a), side(c, d, b));
+    let (d3, d4) = (side(a, b, c), side(a, b, d));
+    d1 * d2 <= 0.0 && d3 * d4 <= 0.0
 }
 
 /// Walls along `runs` (in the model's unit) with the command's `Height`, `Alignment`, `Flip` and

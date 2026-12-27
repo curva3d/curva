@@ -207,11 +207,7 @@ fn a_new_wall_crossing_a_wall_with_a_door_is_made_and_the_door_stays() {
     let door = doc.state().objects[1].id;
     let host_before = doc.opo_object(door).and_then(|d| d.host);
     run(&mut doc, &["wall", "2600,-1000", "2600,1000", ""]);
-    assert_eq!(
-        doc.state().objects.len(),
-        4,
-        "wall, door, and the new wall in two pieces"
-    );
+    assert_eq!(doc.state().objects.len(), 3, "wall, door, and the new wall");
     assert_eq!(
         doc.opo_object(door).and_then(|d| d.host),
         host_before,
@@ -257,4 +253,18 @@ fn a_wall_is_made_on_a_locked_current_layer_as_a_line_is() {
     doc.set_current_layer(layer);
     run(&mut doc, &["wall", "0,0", "3000,0", ""]);
     assert_eq!(doc.state().objects.len(), 1, "the wall is made");
+}
+
+#[test]
+fn a_wall_beside_a_door_but_not_through_its_span_is_not_reported() {
+    let mut doc = Document::default();
+    run(&mut doc, &["wall", "0,0", "4000,0", ""]);
+    run(&mut doc, &["door", "2000,300"]);
+    let processor = run(&mut doc, &["wall", "2800,-1000", "2800,1000", ""]);
+    assert!(
+        !processor.log().iter().any(|l| l.contains("opening")),
+        "{:?}",
+        processor.log()
+    );
+    assert_eq!(doc.state().objects.len(), 3, "the new wall is made");
 }
