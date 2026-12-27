@@ -357,3 +357,91 @@ mod failure_tests {
         assert_eq!(failure_key("no space left"), "error.print_file_write");
     }
 }
+
+#[cfg(test)]
+mod write_tests {
+    use super::*;
+    use curva_document::drawing::Page;
+    use curva_document::formats::{Done, PageInfo};
+
+    fn folder(name: &str) -> std::path::PathBuf {
+        let folder =
+            std::env::temp_dir().join(format!("curva-print-test-{name}-{}", std::process::id()));
+        std::fs::remove_dir_all(&folder).ok();
+        std::fs::create_dir_all(&folder).unwrap();
+        folder
+    }
+
+    /// A writer that writes `text`, then fails when `fail` is set.
+    fn writer_of(text: &'static str, fail: bool) -> PageWriter {
+        // The writer is a plain function, so the cases are told apart by the text it writes.
+        match (text, fail) {
+            ("new", false) => |_, path, _, _| {
+                std::fs::write(path, "new").map_err(|e| e.to_string())?;
+                Ok(Done {
+                    key: "done.print",
+                    args: Vec::new(),
+                })
+            },
+            _ => |_, path, _, _| {
+                std::fs::write(path, "half").map_err(|e| e.to_string())?;
+                Err("No space left on device (os error 28)".to_owned())
+            },
+        }
+    }
+
+    #[test]
+    fn a_failed_print_leaves_the_pdf_that_was_there() {
+        let dir = folder("keep");
+        let file = dir.join("plan.pdf");
+        std::fs::write(&file, "old").unwrap();
+        let result = write_beside(
+            writer_of("half", true),
+            &[] as &[Page],
+            &file,
+            "plan.pdf",
+            &PageInfo::default(),
+        );
+        assert!(result.is_err());
+        assert_eq!(
+            std::fs::read_to_string(&file).unwrap(),
+            "old",
+            "the old PDF is whole"
+        );
+        assert!(
+            !dir.join("plan.pdf.part").exists(),
+            "no half-written copy is left"
+        );
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn a_good_print_replaces_the_pdf_and_leaves_no_part() {
+        let dir = folder("replace");
+        let file = dir.join("plan.pdf");
+        std::fs::write(&file, "old").unwrap();
+        write_beside(
+            writer_of("new", false),
+            &[] as &[Page],
+            &file,
+            "plan.pdf",
+            &PageInfo::default(),
+        )
+        .unwrap();
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "new");
+        assert!(!dir.join("plan.pdf.part").exists());
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn a_pdf_open_in_another_program_says_so() {
+        assert_eq!(
+            failure_key("The process cannot access the file (os error 32)"),
+            "error.print_file_open"
+        );
+        assert_eq!(
+            failure_key("No space left on device (os error 28)"),
+            "error.print_file_write"
+        );
+    }
+}
