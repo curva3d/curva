@@ -1,6 +1,8 @@
-//! A leader's, a dot's, a hatch's, a dimension's and a text's own properties.
+//! A leader's, a dot's, a section line's, a hatch's, a dimension's and a text's own properties.
 
+use crate::panels::setting_units::MeasureField;
 use crate::*;
+use curva_document::Measure;
 
 impl Curva {
     /// A selected leader's note and landing, changed in place (spec `annotation.md` §4); each
@@ -52,6 +54,45 @@ impl Curva {
         if changed != *dot && !changed.content.trim().is_empty() {
             self.undoable(|doc| {
                 doc.replace_shape(id, Shape::Annotation(Annotation::Dot(changed)));
+            });
+        }
+    }
+
+    /// A selected section line's reference, depth and side; each change is one undo step.
+    pub(super) fn section_line_properties(
+        &mut self,
+        ui: &mut egui::Ui,
+        id: u64,
+        line: &curva_document::section_line::SectionLine,
+    ) {
+        let say = |key: &'static str| self.text.render(&Message::new(key));
+        let mut reference = line.reference.clone();
+        ui_kit::field_row(ui, &say("ui.sectionline.reference"), |ui| {
+            ui.add(ui_kit::value_field(&mut reference));
+        });
+        // OPO's rows keep a length in metres; the record keeps it in the model's unit.
+        let unit = self.doc.state().unit;
+        let metres = unit.millimetres() / 1000.0;
+        let key = egui::Id::unique(("section line depth", id));
+        let depth = ui_kit::field_row(ui, &say("ui.sectionline.depth"), |ui| {
+            let kept = Some(line.depth * metres);
+            Measure::length(unit).edit(ui, key, kept, String::new(), &(0.001..=100.0), 0.1)
+        });
+        let mut flip = line.flip;
+        self.switch_row(ui, &say("ui.sectionline.flip"), &mut flip);
+        if flip != line.flip {
+            self.undoable(|doc| {
+                doc.flip_section_line(id);
+            });
+        }
+        if let Some(depth) = depth {
+            self.undoable(|doc| {
+                doc.set_section_line_depth(id, depth / metres);
+            });
+        }
+        if reference != line.reference && !reference.trim().is_empty() {
+            self.undoable(|doc| {
+                doc.set_section_line_reference(id, &reference);
             });
         }
     }

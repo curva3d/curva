@@ -2,7 +2,7 @@
 //! §4): OPO's parameters, grouped as OPO groups them, and a door's hinge and swing sides. A change
 //! rebuilds the object at once and is one undo step; a dragged number is one step when let go.
 
-use crate::panels::setting_units::Measure;
+use crate::panels::setting_units::MeasureField;
 use crate::*;
 use curva_architecture::doors::is_opening;
 use curva_architecture::library_inputs::{self, Group};
@@ -11,6 +11,7 @@ use curva_architecture::settings::{Parameter, current_parameters, parameters};
 use curva_architecture::slabs::SLAB_TYPE;
 use curva_architecture::walls::WALL_TYPE;
 use curva_architecture::windows::WINDOW_TYPE;
+use curva_document::Measure;
 use curva_document::levels::Levels;
 use curva_document::opo::OpoObject;
 use serde_json::Value;
@@ -110,6 +111,9 @@ fn is_current(opo: &OpoObject) -> bool {
 /// The parameters an object declares: the newest version's for an object built with it, the
 /// bundled (older) version's for any other.
 fn declared(opo: &OpoObject) -> Vec<Parameter> {
+    if curva_architecture::slabs::is_newer(&opo.values) {
+        return curva_architecture::settings::newer_slab_parameters();
+    }
     if is_current(opo) {
         current_parameters(&opo.opo_type)
     } else {
@@ -159,13 +163,14 @@ pub(crate) enum Part {
     Describes,
 }
 
-/// An object's type, and whether it is the newest version of it.
-fn kind_of(opo: &OpoObject) -> (String, bool) {
-    (opo.opo_type.clone(), is_current(opo))
+/// An object's type, and the version of its library object: each version has settings of its own.
+fn kind_of(opo: &OpoObject) -> (String, String) {
+    let version = opo.values.get(VERSION_KEY).and_then(Value::as_str);
+    (opo.opo_type.clone(), version.unwrap_or_default().to_owned())
 }
 
 /// A setting's own value in each type and version of the objects chosen.
-type Defaults = HashMap<(String, bool), Value>;
+type Defaults = HashMap<(String, String), Value>;
 
 /// What the objects chosen have in common: which they are, and their settings.
 struct Chosen {
@@ -198,7 +203,7 @@ impl Chosen {
 
     /// The settings every one of them has, with the defaults of each type and version.
     fn parameters(&self) -> Vec<(Parameter, Defaults)> {
-        let mut kinds: HashMap<(String, bool), Vec<Parameter>> = HashMap::new();
+        let mut kinds: HashMap<(String, String), Vec<Parameter>> = HashMap::new();
         for object in &self.objects {
             kinds
                 .entry(kind_of(object))
