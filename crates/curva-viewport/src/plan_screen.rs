@@ -344,6 +344,7 @@ mod cut_tests {
             id: 1,
             name: "Ground".to_string(),
             elevation: 0.0,
+            cut_height: 0.0,
         };
         assert_eq!(pane_plan_cut(Some(&level), 1.2, 1.0), 1200.0);
     }

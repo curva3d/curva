@@ -18,6 +18,18 @@ pub struct Level {
     pub name: String,
     /// Its height above the model's zero, in the model's unit.
     pub elevation: f64,
+    /// The cut plane height of the level, in the model's unit above its elevation. A file from before it
+    /// has zero, and a new level starts at 1400 mm.
+    #[serde(default = "default_cut_height")]
+    pub cut_height: f64,
+}
+
+/// The cut plane height a level starts with, in millimetres.
+pub const CUT_HEIGHT_MM: f64 = 1400.0;
+
+/// A level from before this field has none: zero, which is not used until a level is given one.
+fn default_cut_height() -> f64 {
+    0.0
 }
 
 /// A wall's or slab's place on a level: its path or outline is at the level's height.
@@ -107,6 +119,7 @@ impl Document {
     /// is not a number. The first level becomes the current one.
     pub fn add_level(&mut self, name: &str, elevation: f64) -> Option<u64> {
         let name = name.trim();
+        let per_mm = self.state.unit.millimetres();
         let levels = &mut self.state.levels;
         if name.is_empty() || !elevation.is_finite() || levels.named(name).is_some() {
             return None;
@@ -117,6 +130,7 @@ impl Document {
             id,
             name: name.to_owned(),
             elevation,
+            cut_height: CUT_HEIGHT_MM / per_mm,
         });
         levels.current.get_or_insert(id);
         Some(id)
@@ -362,5 +376,15 @@ mod tests {
         doc.set_unit(Unit::Metres, true);
         let height = doc.state().levels.get(first).map(|l| l.elevation);
         assert_eq!(height, Some(3.0));
+    }
+
+    #[test]
+    fn a_new_level_starts_with_its_cut_height_and_an_old_one_has_none() {
+        let mut doc = Document::default();
+        let ground = doc.add_level("Ground floor", 0.0).unwrap();
+        let cut = doc.state().levels.get(ground).unwrap().cut_height;
+        assert!((cut - CUT_HEIGHT_MM / doc.state().unit.millimetres()).abs() < 1e-9);
+        let old: Level = serde_json::from_str(r#"{"id":3,"name":"Old","elevation":0.0}"#).unwrap();
+        assert_eq!(old.cut_height, 0.0);
     }
 }
