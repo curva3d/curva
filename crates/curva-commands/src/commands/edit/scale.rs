@@ -161,12 +161,37 @@ impl Recipe for Scale {
         };
         let copy = cx.toggle(COPY);
         // Picked control points and parts resize as usual: each is a point, its own middle.
-        let kept: Vec<u64> = ids
+        let is_wall = |id: u64| {
+            cx.doc
+                .opo_object(id)
+                .is_some_and(|object| object.opo_type.starts_with("IfcWall"))
+        };
+        let walls: Vec<u64> = ids.iter().copied().filter(|id| is_wall(*id)).collect();
+        // A door or window in a chosen wall goes with the wall, so it is not left behind.
+        let hosted_by_chosen = |id: u64| {
+            cx.doc
+                .opo_object(id)
+                .and_then(|object| object.host)
+                .is_some_and(|host| walls.contains(&host.wall))
+        };
+        let left = ids
+            .iter()
+            .filter(|id| is_fixed_architecture(cx.doc, **id) && !hosted_by_chosen(**id))
+            .count();
+        let mut kept: Vec<u64> = ids
             .iter()
             .copied()
-            .filter(|id| !is_fixed_architecture(cx.doc, *id))
+            .filter(|id| !is_fixed_architecture(cx.doc, *id) || hosted_by_chosen(*id))
             .collect();
-        let left = ids.len() - kept.len();
+        // A scaled wall takes all its doors and windows with it: their distance along it grows,
+        // and their size stays.
+        for wall in walls {
+            for opening in cx.doc.hosted_by(wall) {
+                if !kept.contains(&opening) {
+                    kept.push(opening);
+                }
+            }
+        }
         let ids: &[u64] = &kept;
         let mut made = if cx.toggle(RIGID) && (copy || !of_parts(cx, ids)) {
             let each: Vec<(u64, Change)> = factors
@@ -239,9 +264,33 @@ mod tests {
         assert_eq!(doc.state(), &before);
     }
 
-    /// A wall and a door chosen together: the wall scales, the door is left, and the line says so.
+    /// A wall scaled by 2 about the origin: its path and height double, its door moves with it
+    /// to the doubled distance and keeps its size, and the wall keeps the thickness of its type
+    /// (which is not among its values).
     #[test]
-    fn a_mixed_selection_scales_what_it_can_and_names_the_rest() {
+    fn a_wall_scales_its_path_and_height_and_keeps_its_doors_whole() {
+        let mut doc = Document::default();
+        run(&mut doc, &["wall", "height", "2700", "0,0", "5000,0", ""]);
+        let wall = doc.state().objects.last().unwrap().id;
+        run(&mut doc, &["door", "2500,0"]);
+        let door = doc.state().objects.last().unwrap().id;
+        doc.select(&[wall]);
+        let processor = run(&mut doc, &["scale", "0,0", "2"]);
+        let last = processor.log().len() - 1;
+        assert!(!processor.is_error_line(last), "{:?}", processor.log());
+        let wall_opo = doc.opo_object(wall).unwrap();
+        assert_eq!(
+            wall_opo.inputs[curva_document::opo::PATH].last().unwrap(),
+            &[10000.0, 0.0, 0.0]
+        );
+        assert_eq!(wall_opo.values["unconnected_height"].as_f64(), Some(5400.0));
+        let door_opo = doc.opo_object(door).unwrap();
+        assert_eq!(door_opo.host.unwrap().distance, 5000.0);
+    }
+
+    /// A wall and a door chosen together: the door goes with its wall, so nothing is left.
+    #[test]
+    fn a_door_chosen_with_its_wall_is_not_left_behind() {
         let mut doc = Document::default();
         run(&mut doc, &["wall", "height", "2700", "0,0", "5000,0", ""]);
         let wall = doc.state().objects.last().unwrap().id;
@@ -251,11 +300,7 @@ mod tests {
         let processor = run(&mut doc, &["scale", "0,0", "2"]);
         let last = processor.log().len() - 1;
         assert!(!processor.is_error_line(last), "{:?}", processor.log());
-        assert!(
-            processor.log()[last].contains("were left"),
-            "{:?}",
-            processor.log()
-        );
+        assert_eq!(doc.opo_object(door).unwrap().host.unwrap().distance, 5000.0);
     }
 
     #[test]
