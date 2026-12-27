@@ -964,6 +964,7 @@ ui.update.downloading = Downloading Curva {0}. Curva will close, update and open
 ui.update.failed = The update could not be installed: {0}
 ui.update.done = Updated to Curva {0}. See what is new.
 ui.wall_not_rebuilt = A wall or door could not be rebuilt, so it still shows its old shape. Details are in the log file.
+ui.wall_corners_not_joined = Some walls cross, and their corners could not be joined, so they are built plain. Details are in the log file.
 ui.bevy.failed = The graphics card refused to draw the views' surfaces ({0}), so only lines are shown. Restarting Curva may help; this is also written in curva.log.
 ui.assistant.connection = Connection
 ui.assistant.model = Model
