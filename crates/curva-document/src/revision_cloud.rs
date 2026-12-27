@@ -5,6 +5,8 @@
 
 use crate::annotation::{Annotation, Text, TextAlign};
 use crate::Document;
+use crate::State;
+use crate::doc_revisions::DocRevision;
 use curva_kernel::{Curve, Point};
 use std::f64::consts::PI;
 
@@ -83,6 +85,7 @@ impl Document {
         let group = self.group(&ids);
         self.name_group(group, &format!("Revision cloud {number}"));
         self.state.revision_clouds.insert(group, number.to_owned());
+        self.refresh_sheet_revisions(layout);
         Ok(group)
     }
 
@@ -91,6 +94,136 @@ impl Document {
     pub fn revision_of_cloud(&self, group: u64) -> Option<&str> {
         self.state.revision_clouds.get(&group).map(String::as_str)
     }
+
+    /// Ticks a revision for a sheet by hand, or takes the tick away. A ticked revision shows in the
+    /// sheet's revision table even with no cloud on the sheet.
+    ///
+    /// # Errors
+    /// Returns the plain-words reason when the sheet or the revision is missing.
+    pub fn set_revision_ticked(
+        &mut self,
+        layout: u64,
+        number: &str,
+        ticked: bool,
+    ) -> Result<(), String> {
+        let number = number.trim();
+        if self.layout(layout).is_none() {
+            return Err("Revisions are ticked on a sheet.".to_owned());
+        }
+        if !self.document_revisions().iter().any(|r| r.number == number) {
+            return Err(format!("There is no revision {number}."));
+        }
+        let empty = {
+            let list = self.state.sheet_ticks.entry(layout).or_default();
+            list.retain(|n| n.as_str() != number);
+            if ticked {
+                list.push(number.to_owned());
+            }
+            list.is_empty()
+        };
+        if empty {
+            self.state.sheet_ticks.remove(&layout);
+        }
+        self.refresh_sheet_revisions(layout);
+        Ok(())
+    }
+
+    /// Hides, or shows again, the clouds of the revisions older than a sheet's latest. Returns
+    /// whether the sheet exists.
+    pub fn set_hide_old_clouds(&mut self, layout: u64, hide: bool) -> bool {
+        if self.layout(layout).is_none() {
+            return false;
+        }
+        if hide {
+            self.state.old_clouds_hidden.insert(layout);
+        } else {
+            self.state.old_clouds_hidden.remove(&layout);
+        }
+        self.refresh_sheet_revisions(layout);
+        true
+    }
+
+    /// Whether a sheet hides the clouds of its older revisions.
+    #[must_use]
+    pub fn hides_old_clouds(&self, layout: u64) -> bool {
+        self.state.old_clouds_hidden.contains(&layout)
+    }
+
+    /// Brings a sheet up to date with its revisions: its title block's `Revision` text is its latest
+    /// revision, and with the hide switch on, the clouds of older revisions are hidden (their objects
+    /// marked hidden, which every view and print respects).
+    pub(crate) fn refresh_sheet_revisions(&mut self, layout: u64) {
+        let latest = sheet_latest(&self.state, layout).map(|r| r.number.clone());
+        let latest_place = latest.as_ref().and_then(|number| {
+            self.state
+                .document_revisions
+                .iter()
+                .position(|r| &r.number == number)
+        });
+        let hide = self.state.old_clouds_hidden.contains(&layout);
+        let places: Vec<(u64, usize)> = self
+            .state
+            .revision_clouds
+            .iter()
+            .filter_map(|(group, number)| {
+                let place = self
+                    .state
+                    .document_revisions
+                    .iter()
+                    .position(|r| &r.number == number)?;
+                Some((*group, place))
+            })
+            .collect();
+        for (group, place) in places {
+            let hidden = hide && latest_place.is_some_and(|latest| place < latest);
+            for object in self
+                .state
+                .objects
+                .iter_mut()
+                .filter(|o| o.group == Some(group) && o.space == Some(layout))
+            {
+                object.hidden = hidden;
+            }
+        }
+        if let (Some(number), Some(sheet)) = (
+            latest,
+            self.state.layouts.iter_mut().find(|l| l.id == layout),
+        ) {
+            sheet.user_text.insert("Revision".to_owned(), number);
+        }
+    }
+}
+
+/// The revisions shown on a sheet, in the list's order: those with a cloud on the sheet and those
+/// ticked for it by hand.
+#[must_use]
+pub fn sheet_revision_rows(state: &State, layout: u64) -> Vec<&DocRevision> {
+    let clouded: std::collections::BTreeSet<&str> = state
+        .revision_clouds
+        .iter()
+        .filter(|(group, _)| {
+            state
+                .objects
+                .iter()
+                .any(|o| o.group == Some(**group) && o.space == Some(layout))
+        })
+        .map(|(_, number)| number.as_str())
+        .collect();
+    let ticked: &[String] = state
+        .sheet_ticks
+        .get(&layout)
+        .map_or(&[][..], Vec::as_slice);
+    state
+        .document_revisions
+        .iter()
+        .filter(|r| clouded.contains(r.number.as_str()) || ticked.contains(&r.number))
+        .collect()
+}
+
+/// The latest of a sheet's revisions: the last of [`sheet_revision_rows`].
+#[must_use]
+pub fn sheet_latest(state: &State, layout: u64) -> Option<&DocRevision> {
+    sheet_revision_rows(state, layout).last().copied()
 }
 
 fn p3(p: [f64; 2]) -> Point {
@@ -197,6 +330,86 @@ mod tests {
             doc.add_revision_cloud(layout, [5.0, 5.0], [5.0, 9.0], "A")
                 .is_err()
         );
+    }
+
+    #[test]
+    fn a_sheet_lists_the_revisions_with_a_cloud_or_a_tick_in_list_order() {
+        let mut doc = Document::default();
+        for number in ["A", "B", "C"] {
+            doc.add_document_revision(number, "2026-12-01", "change")
+                .unwrap();
+        }
+        let layout = sheet(&mut doc);
+        doc.add_revision_cloud(layout, [0.0, 0.0], [50.0, 50.0], "C")
+            .unwrap();
+        doc.set_revision_ticked(layout, "A", true).unwrap();
+        let shown: Vec<&str> = sheet_revision_rows(doc.state(), layout)
+            .iter()
+            .map(|r| r.number.as_str())
+            .collect();
+        assert_eq!(shown, ["A", "C"]);
+        assert_eq!(
+            sheet_latest(doc.state(), layout).map(|r| r.number.as_str()),
+            Some("C")
+        );
+        doc.set_revision_ticked(layout, "A", false).unwrap();
+        assert_eq!(sheet_revision_rows(doc.state(), layout).len(), 1);
+    }
+
+    #[test]
+    fn the_title_block_shows_the_sheets_latest_revision() {
+        let mut doc = Document::default();
+        doc.add_document_revision("A", "", "").unwrap();
+        doc.add_document_revision("B", "", "").unwrap();
+        let layout = sheet(&mut doc);
+        doc.set_revision_ticked(layout, "A", true).unwrap();
+        assert_eq!(doc.layout(layout).unwrap().user_text["Revision"], "A");
+        doc.add_revision_cloud(layout, [0.0, 0.0], [10.0, 10.0], "B")
+            .unwrap();
+        assert_eq!(doc.layout(layout).unwrap().user_text["Revision"], "B");
+    }
+
+    #[test]
+    fn hiding_old_clouds_hides_only_the_older_revisions() {
+        let mut doc = Document::default();
+        doc.add_document_revision("A", "", "").unwrap();
+        doc.add_document_revision("B", "", "").unwrap();
+        let layout = sheet(&mut doc);
+        let old = doc
+            .add_revision_cloud(layout, [0.0, 0.0], [10.0, 10.0], "A")
+            .unwrap();
+        let new = doc
+            .add_revision_cloud(layout, [20.0, 0.0], [30.0, 10.0], "B")
+            .unwrap();
+        let hidden = |doc: &Document, group: u64| {
+            doc.state()
+                .objects
+                .iter()
+                .filter(|o| o.group == Some(group))
+                .all(|o| o.hidden)
+        };
+        assert!(doc.set_hide_old_clouds(layout, true));
+        assert!(hidden(&doc, old));
+        assert!(!hidden(&doc, new));
+        doc.set_hide_old_clouds(layout, false);
+        assert!(!hidden(&doc, old));
+    }
+
+    #[test]
+    fn clouds_ticks_and_the_hide_switch_survive_a_save() {
+        let mut doc = Document::default();
+        doc.add_document_revision("A", "2026-12-01", "First").unwrap();
+        let layout = sheet(&mut doc);
+        doc.add_revision_cloud(layout, [0.0, 0.0], [10.0, 10.0], "A")
+            .unwrap();
+        doc.set_revision_ticked(layout, "A", true).unwrap();
+        doc.set_hide_old_clouds(layout, true);
+        let text = serde_json::to_string(doc.state()).unwrap();
+        let back: State = serde_json::from_str(&text).unwrap();
+        assert!(back.same_as(doc.state()));
+        assert_eq!(back.revision_clouds.len(), 1);
+        assert!(back.old_clouds_hidden.contains(&layout));
+        assert_eq!(back.sheet_ticks[&layout], ["A"]);
     }
 
     #[test]

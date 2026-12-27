@@ -493,15 +493,22 @@ pub fn table_rows(table: &Table, state: &State) -> Vec<Vec<String>> {
                 } else {
                     layout.name.clone()
                 };
-                let latest = layout.revisions.last();
+                // The sheet's latest revision: the newest of its listed revisions, else its own row.
+                let (latest_mark, latest_date) = match crate::revision_cloud::sheet_latest(state, layout.id) {
+                    Some(row) => (row.number.clone(), row.date.clone()),
+                    None => layout
+                        .revisions
+                        .last()
+                        .map_or_else(|| (String::new(), String::new()), |r| (r.mark.clone(), r.date.clone())),
+                };
                 if table.sheet_list {
                     vec![
                         number,
                         name,
                         sheet_scale(layout),
                         layout.paper_name().unwrap_or("Custom").to_owned(),
-                        latest.map(|r| r.mark.clone()).unwrap_or_default(),
-                        latest.map(|r| r.date.clone()).unwrap_or_default(),
+                        latest_mark,
+                        latest_date.clone(),
                     ]
                 } else {
                     vec![
@@ -509,7 +516,7 @@ pub fn table_rows(table: &Table, state: &State) -> Vec<Vec<String>> {
                         name,
                         layout.user_text.get("Title").cloned().unwrap_or_default(),
                         sheet_scale(layout),
-                        latest.map(|r| r.date.clone()).unwrap_or_default(),
+                        latest_date,
                     ]
                 }
             })
@@ -519,17 +526,26 @@ pub fn table_rows(table: &Table, state: &State) -> Vec<Vec<String>> {
             .iter()
             .find(|l| l.id == id)
             .map(|l| {
-                l.revisions
-                    .iter()
+                // The sheet's own rows first, then the document's revisions shown on it.
+                let own = l.revisions.iter().map(|r| {
+                    vec![
+                        r.mark.clone(),
+                        r.date.clone(),
+                        r.description.clone(),
+                        r.by.clone(),
+                    ]
+                });
+                let listed = crate::revision_cloud::sheet_revision_rows(state, id)
+                    .into_iter()
                     .map(|r| {
                         vec![
-                            r.mark.clone(),
+                            r.number.clone(),
                             r.date.clone(),
                             r.description.clone(),
-                            r.by.clone(),
+                            String::new(),
                         ]
-                    })
-                    .collect()
+                    });
+                own.chain(listed).collect()
             })
             .unwrap_or_default(),
     }

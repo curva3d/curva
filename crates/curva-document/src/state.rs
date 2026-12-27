@@ -63,6 +63,12 @@ pub struct State {
     /// leave out an empty map.
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub revision_clouds: std::collections::BTreeMap<u64, String>,
+    /// The revisions ticked by hand for each sheet, by the sheet's id; files leave out none.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub sheet_ticks: std::collections::BTreeMap<u64, Vec<String>>,
+    /// The sheets whose clouds of older revisions are hidden; files leave out none.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeSet::is_empty")]
+    pub old_clouds_hidden: std::collections::BTreeSet<u64>,
     /// The id the next layout receives.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub next_layout: u64,
@@ -424,6 +430,8 @@ impl State {
             layouts,
             document_revisions,
             revision_clouds,
+            sheet_ticks,
+            old_clouds_hidden,
             next_layout,
             layout_folders,
             folder_start_numbers,
@@ -463,6 +471,8 @@ impl State {
             && *section_sheet_numbers == other.section_sheet_numbers
             && *document_revisions == other.document_revisions
             && *revision_clouds == other.revision_clouds
+            && *sheet_ticks == other.sheet_ticks
+            && *old_clouds_hidden == other.old_clouds_hidden
             && *mark_labels == other.mark_labels
             && *blocks == other.blocks
             && *next_block == other.next_block
@@ -562,6 +572,8 @@ impl Default for State {
             mark_labels: std::collections::BTreeMap::new(),
             document_revisions: Vec::new(),
             revision_clouds: std::collections::BTreeMap::new(),
+            sheet_ticks: std::collections::BTreeMap::new(),
+            old_clouds_hidden: std::collections::BTreeSet::new(),
             blocks: Vec::new(),
             next_block: 0,
             block_edit: None,

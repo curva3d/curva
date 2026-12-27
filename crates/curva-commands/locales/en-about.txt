@@ -504,5 +504,7 @@ about.ui.open_views.previous = The open view before this one
 about.ui.open_views.next = The open view after this one
 about.ui.divider = Drag to share the room; double-click for halves
 about.NorthArrow = An arrow to the project's north, turned by its detail
+about.DocumentRevision = Adds a numbered revision to the document's list
+about.RevisionCloud = Draws a revision cloud round a box on the sheet
 about.AlignDetails = Line a point in one detail up with a point in another
 about.MatchViewSettings = Makes views match the settings of one view
