@@ -68,6 +68,9 @@ mod tests {
 
     fn note(origin: [f64; 3]) -> Annotation {
         Annotation::Text(Text {
+            columns: Vec::new(),
+            heading_rows: 0,
+            total_rows: 0,
             content: "Note".to_owned(),
             origin,
             x: [1.0, 0.0, 0.0],

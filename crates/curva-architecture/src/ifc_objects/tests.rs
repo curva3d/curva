@@ -152,6 +152,7 @@ fn door_at(id: u32, x: f64) -> Imported {
             operation: None,
         }),
         layers: None,
+        host: None,
     }
 }
 
@@ -241,6 +242,45 @@ fn an_l_slab_with_a_square_hole_has_the_area_of_its_outline_less_the_hole() {
     let plan = slab_of(&slab).expect("a slab");
     assert_eq!(plan.thickness, 200.0);
     assert!((plan.area() - 11e6).abs() < 1.0, "{}", plan.area());
+}
+
+/// A wall plan along x from `x0` to `x1` at `y`, 200 mm thick and 2700 high.
+fn wall_along(x0: f64, x1: f64, y: f64) -> WallPlan {
+    WallPlan {
+        start: [x0, y, 0.0],
+        end: [x1, y, 0.0],
+        base: 0.0,
+        height: 2700.0,
+        thickness: 200.0,
+    }
+}
+
+#[test]
+fn a_door_goes_to_the_wall_the_file_names_even_when_another_wall_is_nearer() {
+    // Two overlapping walls at a junction. The door's centre is 40 mm from wall B's centre line and
+    // 60 mm from A's, so the nearest wall is B; the file says the door is in A, and A must get it.
+    let walls = [wall_along(0.0, 2000.0, 0.0), wall_along(0.0, 2000.0, 100.0)];
+    let ids = [10_u64, 11];
+    let wall_items = [1_u32, 2];
+    let mut doc = Document::default();
+    doc.set_unit(curva_document::Unit::Millimetres, false);
+    let mut door = door_at(7, 1000.0);
+    door.origin = [1000.0, 60.0, 0.0];
+    door.host = Some(1);
+    let mut simplified = BTreeMap::new();
+    let made = hosted_opening(
+        &mut doc,
+        &door,
+        &walls,
+        &ids,
+        &wall_items,
+        &mut simplified,
+        1.0,
+    )
+    .expect("the door is hosted");
+    let host = doc.opo_object(made).and_then(|o| o.host).expect("a host");
+    assert_eq!(host.wall, 10, "the wall the file names, not the nearest");
+    assert!((host.distance - 1450.0).abs() < 1e-9, "{}", host.distance);
 }
 
 #[test]
