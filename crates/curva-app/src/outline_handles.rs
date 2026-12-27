@@ -16,7 +16,7 @@ type Pick = (u64, usize);
 /// The corner pick is kept for the whole app, not one panel, so that the command line can see that a
 /// picked corner holds the Delete key.
 fn pick_id() -> egui::Id {
-    egui::Id::new("outline corner pick")
+    egui::Id::unique("outline corner pick")
 }
 
 /// Whether a picked corner of a selected slab holds the Delete key: then Delete takes that corner,
@@ -258,6 +258,7 @@ use crate::ui_kit::GRIP_SIDE as CORNER_SIDE;
 #[cfg(test)]
 mod corner_pick_tests {
     use super::{corner_pick_holds_delete, pick_id};
+    use crate::*;
 
     #[test]
     fn a_picked_corner_of_the_selected_slab_holds_the_delete_key() {

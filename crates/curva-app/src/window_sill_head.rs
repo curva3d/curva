@@ -142,8 +142,8 @@ impl Curva {
                 .project(at, size)
                 .map(|p| rect.min + egui::vec2(p[0] as f32, p[1] as f32))
         };
-        let at_height = |mm: f64| -> Point { height_point(base, mm, unit_mm) };
         let unit_mm = self.doc.state().unit.millimetres();
+        let at_height = |mm: f64| -> Point { height_point(base, mm, unit_mm) };
         let taken = taken_points(&self.doc, id, &screen);
         let painter = crate::ui_kit::clipped_painter(ui, rect);
         for grip in [Grip::Sill, Grip::Head] {
