@@ -515,8 +515,9 @@ fn set_ramp_rise(doc: &mut Document, id: u64, mm: f64, _near: usize) -> bool {
         return false;
     };
     let unit = doc.state().unit.millimetres();
-    let width = ramp_object::number(&object.values, "width").unwrap_or(0.0) / unit;
-    let run_mm = ramp_object::run(&path, width) * unit;
+    // The slope is taken over the sloped length, which leaves out corners and landings.
+    let values = ramp_object::in_model_units(&object.values, unit);
+    let run_mm = ramp_object::sloped_of(&values, &path) * unit;
     if !(mm.is_finite() && mm > 0.0) || run_mm <= 0.0 || mm / run_mm * 100.0 > MAX_PERCENT {
         return false;
     }

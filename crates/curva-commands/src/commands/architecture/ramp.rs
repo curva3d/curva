@@ -16,6 +16,8 @@ const THICKNESS: &str = "Thickness";
 const SET_BY: &str = "SetBy";
 const RISE: &str = "Rise";
 const SLOPE: &str = "Slope";
+const LANDING_EVERY: &str = "LandingEvery";
+const LANDING_LENGTH: &str = "LandingLength";
 const START: &str = "prompt.ramp.start";
 const NEXT: &str = "prompt.ramp.next";
 /// The steepest slope a ramp may have, in percent.
@@ -24,10 +26,40 @@ const MAX_PERCENT: f64 = 12.0;
 /// The ways of setting the rise, as `SetBy` names them.
 const SET_BY_CHOICES: [&str; 2] = [SLOPE, RISE];
 
-const OFFER_SLOPE: &[&str] = &[WIDTH, THICKNESS, SET_BY, SLOPE];
-const OFFER_RISE: &[&str] = &[WIDTH, THICKNESS, SET_BY, RISE];
-const OFFER_SLOPE_UNDO: &[&str] = &[WIDTH, THICKNESS, SET_BY, SLOPE, "Undo"];
-const OFFER_RISE_UNDO: &[&str] = &[WIDTH, THICKNESS, SET_BY, RISE, "Undo"];
+const OFFER_SLOPE: &[&str] = &[
+    WIDTH,
+    THICKNESS,
+    SET_BY,
+    SLOPE,
+    LANDING_EVERY,
+    LANDING_LENGTH,
+];
+const OFFER_RISE: &[&str] = &[
+    WIDTH,
+    THICKNESS,
+    SET_BY,
+    RISE,
+    LANDING_EVERY,
+    LANDING_LENGTH,
+];
+const OFFER_SLOPE_UNDO: &[&str] = &[
+    WIDTH,
+    THICKNESS,
+    SET_BY,
+    SLOPE,
+    LANDING_EVERY,
+    LANDING_LENGTH,
+    "Undo",
+];
+const OFFER_RISE_UNDO: &[&str] = &[
+    WIDTH,
+    THICKNESS,
+    SET_BY,
+    RISE,
+    LANDING_EVERY,
+    LANDING_LENGTH,
+    "Undo",
+];
 
 /// The recipe.
 #[derive(Default)]
@@ -47,12 +79,32 @@ fn set_by_rise(cx: &Context<'_>) -> bool {
     cx.name(SET_BY).eq_ignore_ascii_case(RISE)
 }
 
-/// The rise in model units: the typed Rise, or the slope in percent over the run.
-fn rise_of(cx: &Context<'_>, path: &[Point], width: f64) -> f64 {
+/// The rest landings in model units: a landing after each `LandingEvery` of slope, `LandingLength`
+/// long. Without a positive length there are none.
+fn landing_settings(cx: &Context<'_>) -> (f64, f64) {
+    let length = cx.number(LANDING_LENGTH);
+    let every = cx.number(LANDING_EVERY);
+    if length > 0.0 && every > 0.0 {
+        (every, length)
+    } else {
+        (0.0, 0.0)
+    }
+}
+
+/// The ramp's values in model units, with this rise and the landing settings.
+fn model_values(cx: &Context<'_>, rise: f64) -> ramp_object::Values {
+    let (every, length) = landing_settings(cx);
+    let mut values = ramp_object::new_values(cx.number(WIDTH), cx.number(THICKNESS), rise);
+    ramp_object::set_landings(&mut values, every, length);
+    values
+}
+
+/// The rise in model units: the typed Rise, or the slope in percent over the sloped length.
+fn rise_of(cx: &Context<'_>, path: &[Point], values: &ramp_object::Values) -> f64 {
     if set_by_rise(cx) {
         cx.number(RISE)
     } else {
-        cx.number(SLOPE) / 100.0 * ramp_object::run(path, width)
+        cx.number(SLOPE) / 100.0 * ramp_object::sloped_of(values, path)
     }
 }
 
@@ -64,6 +116,8 @@ impl Recipe for Ramp {
         OptionDef::name(SET_BY, SLOPE),
         OptionDef::size(RISE, 3000.0, false),
         OptionDef::number(SLOPE, 6.0),
+        OptionDef::size(LANDING_EVERY, 0.0, true),
+        OptionDef::size(LANDING_LENGTH, 1500.0, false),
         OptionDef::undo(),
     ];
 
@@ -104,7 +158,21 @@ impl Recipe for Ramp {
     }
 
     fn check(&self, cx: &Context<'_>) -> Result<(), Message> {
+        let path = path_of(cx.values);
+        let values = model_values(cx, 0.0);
+        let sloped = ramp_object::sloped_of(&values, &path);
+        // The path to draw: the sloped run the rise needs, plus the corners and landings already in it.
+        let beyond_sloped = ramp_object::drawn_length(&values, &path) - sloped;
+        let shortest_for = |rise: f64| {
+            let symbol = cx.doc.state().unit.symbol();
+            let drawn = rise / (MAX_PERCENT / 100.0) + beyond_sloped;
+            Message::with("error.ramp.slope", vec![format!("{drawn:.2} {symbol}")])
+        };
         if set_by_rise(cx) {
+            let rise = cx.number(RISE);
+            if sloped > 0.0 && rise / sloped * 100.0 > MAX_PERCENT {
+                return Err(shortest_for(rise));
+            }
             return Ok(());
         }
         let percent = cx.number(SLOPE);
@@ -112,13 +180,7 @@ impl Recipe for Ramp {
             return Err(Message::new("error.ramp.slope.zero"));
         }
         if percent > MAX_PERCENT {
-            let symbol = cx.doc.state().unit.symbol();
-            // The shortest run that a rise of the Rise setting needs at the steepest slope allowed.
-            let shortest = cx.number(RISE) / (MAX_PERCENT / 100.0);
-            return Err(Message::with(
-                "error.ramp.slope",
-                vec![format!("{shortest:.2} {symbol}")],
-            ));
+            return Err(shortest_for(cx.number(RISE)));
         }
         Ok(())
     }
@@ -145,8 +207,8 @@ impl Recipe for Ramp {
         if !ramp_object::corners_fit(&path, width) {
             return Err(Message::new("error.ramp.corner"));
         }
-        let rise = rise_of(cx, &path, width);
-        let model = ramp_object::new_values(width, thickness, rise);
+        let rise = rise_of(cx, &path, &model_values(cx, 0.0));
+        let model = model_values(cx, rise);
         let bodies = match ramp_object::bodies_of(&model, &path) {
             Some(Ok(bodies)) => bodies,
             Some(Err(error)) => {
@@ -162,6 +224,8 @@ impl Recipe for Ramp {
         }
         let mut ramp = OpoObject::new(RAMP_TYPE).with_input(PATH, path);
         ramp.values = ramp_object::new_values(width * unit, thickness * unit, rise * unit);
+        let (every, length) = landing_settings(cx);
+        ramp_object::set_landings(&mut ramp.values, every * unit, length * unit);
         ramp.level = level.map(|level| OnLevel {
             id: level.id,
             reaches_above: false,

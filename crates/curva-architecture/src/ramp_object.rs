@@ -51,7 +51,28 @@ pub fn parameters() -> Vec<Parameter> {
         number("width", "Width (mm)", 1200.0),
         number("thickness", "Thickness (mm)", 150.0),
         number("rise", "Rise (mm)", 3000.0),
+        number("landing_every", "Landing every (mm, 0 = none)", 0.0),
+        number("landing_length", "Landing length (mm)", 1500.0),
     ]
+}
+
+/// A ramp's values with its lengths in model units, from millimetres: `unit` is the millimetres
+/// of one model unit.
+#[must_use]
+pub fn in_model_units(values: &Values, unit: f64) -> Values {
+    let mut out = values.clone();
+    for key in [
+        "width",
+        "thickness",
+        "rise",
+        "landing_every",
+        "landing_length",
+    ] {
+        if let Some(mm) = number(values, key) {
+            out.insert(key.to_owned(), serde_json::json!(mm / unit));
+        }
+    }
+    out
 }
 
 /// One straight piece of the path: where it starts, its unit direction and its length, and the
@@ -274,6 +295,24 @@ pub fn landings_of(values: &Values) -> (f64, f64) {
         number(values, "landing_every").unwrap_or(0.0),
         number(values, "landing_length").unwrap_or(0.0),
     )
+}
+
+/// Sets a ramp's landing settings in these values: a landing after each `every` of slope, `length`
+/// long. Zero for both means none.
+pub fn set_landings(values: &mut Values, every: f64, length: f64) {
+    values.insert("landing_every".to_owned(), serde_json::json!(every));
+    values.insert("landing_length".to_owned(), serde_json::json!(length));
+}
+
+/// The length of the path as drawn: its corners and rest landings included, which is what the
+/// user has to draw.
+#[must_use]
+pub fn drawn_length(values: &Values, path: &[Point]) -> f64 {
+    let width = number(values, "width").unwrap_or(0.0);
+    legs_of(path, width)
+        .iter()
+        .map(|leg| leg.start_trim + leg.run + leg.end_trim)
+        .sum()
 }
 
 /// The sloped length of a ramp's path with these settings: what its rise is taken over. Corners
@@ -787,5 +826,24 @@ mod landing_geometry_tests {
     #[test]
     fn the_landings_of_a_fifty_metre_ramp_in_metres() {
         check(1.0);
+    }
+}
+
+#[cfg(test)]
+mod drawn_length_tests {
+    use super::*;
+
+    /// One right-angle corner on a 50 m path, 1.2 m wide: the path as drawn is 50 m, the sloped run
+    /// is 48.8 m, so the corner adds 1.2 m to what the user must draw for a given sloped run.
+    #[test]
+    fn the_corner_adds_its_trims_to_the_sloped_run() {
+        let path = vec![
+            [0.0, 0.0, 0.0],
+            [25000.0, 0.0, 0.0],
+            [25000.0, 25000.0, 0.0],
+        ];
+        let values = new_values(1200.0, 150.0, 0.0);
+        assert!((drawn_length(&values, &path) - 50000.0).abs() < 1e-6);
+        assert!((sloped_of(&values, &path) - 48800.0).abs() < 1e-6);
     }
 }
