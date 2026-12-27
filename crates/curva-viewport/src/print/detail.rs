@@ -4,12 +4,13 @@
 //! solid hides what is behind it. Section fills print in their colours.
 
 use super::covers::uncovered;
+use super::detail_cut::{cut_body, scene_focus, solid_shapes};
 use super::{Placing, PrintColour, Style, marks_of, plan, prints, shape_lines, style_of};
 use crate::Camera;
 use crate::page_hatch::{HatchScale, MODEL_VIEW_DENOMINATOR, PageSpace};
 use curva_document::annotation::Annotation;
 use curva_document::clipping::{ClipView, PlaneCut};
-use curva_document::cutting::{clipped_body, clipped_curve, sections};
+use curva_document::cutting::{clipped_curve, sections};
 use curva_document::drawing::{Mark, PageArc};
 use curva_document::fields::FieldContext;
 use curva_document::layouts::Detail;
@@ -205,37 +206,6 @@ fn cut_model<'a>(
     (cut, others)
 }
 
-/// The shapes an object is made of, when all are solids or curves, which the planes cut; `None`
-/// for any other, which prints as it is.
-fn solid_shapes(state: &State, object: &Object) -> Option<Vec<Shape>> {
-    let shapes: Vec<Shape> = match object.shape.as_instance() {
-        Some(instance) => state
-            .instance_shapes(&instance)
-            .into_iter()
-            .map(|(shape, _)| shape)
-            .collect(),
-        None => vec![object.shape.clone()],
-    };
-    shapes
-        .iter()
-        .all(|shape| matches!(shape, Shape::Body(_) | Shape::Curve(_)))
-        .then_some(shapes)
-}
-
-/// The part of a body the planes leave, or `None` when they cut it away. A body the engine
-/// cannot cut prints whole rather than vanishing.
-fn cut_body(body: &Body, cuts: &[PlaneCut]) -> Option<Body> {
-    let mut kept = body.clone();
-    for cut in cuts {
-        match clipped_body(&kept, cut) {
-            Ok(Some(part)) => kept = part,
-            Ok(None) => return None,
-            Err(_) => {}
-        }
-    }
-    Some(kept)
-}
-
 /// The exact visible and hidden lines of the cut model seen through `camera`, as the engine
 /// draws them; `None` where the engine cannot.
 fn hidden(camera: &Camera, cut: &Cut) -> Option<Vec<DrawnLine>> {
@@ -287,33 +257,6 @@ fn hidden_marks(
         let runs = uncovered(placing.line(&model), covers);
         push_lines(runs, object.id, &style, marks);
     }
-}
-
-/// The distance along `forward` to the middle of the scene: the scale `hidden_lines` keeps for a
-/// perspective view, taken as its own does.
-fn scene_focus(bodies: &[Body], curves: &[Curve], eye: Point, forward: Point) -> f64 {
-    let mut low = [f64::INFINITY; 3];
-    let mut high = [f64::NEG_INFINITY; 3];
-    let mut grow = |p: Point| {
-        for (axis, value) in p.into_iter().enumerate() {
-            low[axis] = low[axis].min(value);
-            high[axis] = high[axis].max(value);
-        }
-    };
-    for body in bodies {
-        if let Ok((lo, hi)) = body.bounds() {
-            grow(lo);
-            grow(hi);
-        }
-    }
-    for curve in curves {
-        if let Ok(points) = curve.sample() {
-            points.into_iter().for_each(&mut grow);
-        }
-    }
-    let middle: Point = std::array::from_fn(|i| (low[i] + high[i]) / 2.0);
-    let along: f64 = (0..3).map(|i| (middle[i] - eye[i]) * forward[i]).sum();
-    along.max(1e-9)
 }
 
 /// Every edge and curve of the cut model, as a wireframe prints them.
