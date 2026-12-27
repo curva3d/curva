@@ -1,4 +1,4 @@
-//! `ProfileFromCurve`: picks closed flat polylines, one outline with the curves inside it as holes,
+//! `ProfileFromCurve`: picks closed flat curves, one outline with the curves inside it as holes,
 //! and makes them a profile of the document for columns and beams, with a name. A profile of that
 //! name already is re-picked: its shape changes in one undo step, and its members are remade. The
 //! base point is where a member's first point goes; Enter takes the centre of the outline's box.
@@ -60,7 +60,7 @@ fn picks(cx: &Context<'_>) -> Result<Vec<Pick>, Refusal> {
             .iter()
             .find(|o| o.id == id)
             .and_then(|o| o.shape.curve())
-            .ok_or(Refusal::NotPolyline)?;
+            .ok_or(Refusal::Unreadable)?;
         let pick = pick_of(curve, scale)?;
         if !pick.closed {
             return Err(Refusal::Open);
@@ -68,6 +68,22 @@ fn picks(cx: &Context<'_>) -> Result<Vec<Pick>, Refusal> {
         picks.push(pick);
     }
     Ok(picks)
+}
+
+/// The first of "Profile", "Profile 2", "Profile 3", ... that no profile of the document has.
+fn next_free_name(doc: &curva_document::Document) -> String {
+    let taken = |candidate: &str| {
+        doc.own_profiles()
+            .iter()
+            .any(|p| p.name.eq_ignore_ascii_case(candidate))
+    };
+    if !taken("Profile") {
+        return "Profile".to_owned();
+    }
+    (2..)
+        .map(|n| format!("Profile {n}"))
+        .find(|candidate| !taken(candidate))
+        .unwrap_or_else(|| "Profile".to_owned())
 }
 
 /// The outline the picks make, in millimetres in its own plane, or why they cannot be one.
@@ -114,10 +130,22 @@ impl Recipe for ProfileFromCurve {
         let Ok(outline) = outline_of(cx) else {
             return Ok(Made::default());
         };
-        let name = cx.name(PROFILE_NAME).trim().to_owned();
+        // Until a name is typed or picked, the default is the next free "Profile", "Profile 2", ...
+        let name = if cx.typed(PROFILE_NAME) {
+            cx.name(PROFILE_NAME)
+        } else {
+            next_free_name(cx.doc)
+        };
+        let name = name.trim().to_owned();
         if name.is_empty() {
             return Err(Message::new(curva_document::NAME_EMPTY));
         }
+        // A name that a profile already has re-picks that profile, and the done line says so.
+        let repicks = cx
+            .doc
+            .own_profiles()
+            .iter()
+            .any(|p| p.name.eq_ignore_ascii_case(&name));
         let scale = cx.doc.state().unit.millimetres();
         let base = match cx.values.get(1).and_then(Value::point) {
             Some(point) => outline.project(point.map(|c| c * scale)),
@@ -133,7 +161,13 @@ impl Recipe for ProfileFromCurve {
         };
         Ok(Made {
             edits: vec![Edit::OwnProfile(draft)],
-            message: (!cx.previewing).then(|| Message::new("done.profile")),
+            message: (!cx.previewing).then(|| {
+                Message::new(if repicks {
+                    "done.profile_repicked"
+                } else {
+                    "done.profile"
+                })
+            }),
             ..Made::default()
         })
     }

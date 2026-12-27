@@ -25,8 +25,6 @@ pub enum Refusal {
     SelfCrossing,
     /// Not exactly one outline: the curves must be one outline with the curves inside it as holes.
     NotOneOutline,
-    /// A curve that is not a polyline (its corners are not known).
-    NotPolyline,
     /// A curve that cannot be moved into the profile's plane or drawn.
     Unreadable,
 }
@@ -41,7 +39,6 @@ impl Refusal {
             Refusal::NotFlat => "error.profile_not_flat",
             Refusal::SelfCrossing => "error.profile_self_crossing",
             Refusal::NotOneOutline => "error.profile_one_outline",
-            Refusal::NotPolyline => "error.profile_not_polyline",
             Refusal::Unreadable => "error.profile_unreadable",
         }
     }
