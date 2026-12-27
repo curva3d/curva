@@ -537,10 +537,10 @@ impl Curva {
                     .filter(|id| !openings.contains(id))
                     .collect();
                 if !rest.is_empty() {
-                    self.edit_each(&rest, &write);
+                    self.edit_each(&rest, write);
                 }
             } else {
-                self.edit_each(&chosen.ids, &write);
+                self.edit_each(&chosen.ids, write);
             }
         }
     }
