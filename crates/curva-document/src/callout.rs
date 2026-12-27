@@ -246,10 +246,19 @@ impl crate::Document {
     /// what counts. A view whose mark is gone is left alone. Views are not undo steps, so this is called after an
     /// undo or redo too.
     pub fn sync_mark_crops(&mut self) {
+        let all: std::collections::BTreeSet<u64> =
+            self.state().group_views.keys().copied().collect();
+        self.sync_mark_crops_in(&all);
+    }
+
+    /// Looks again only at the marks of these groups: the ones whose objects changed. Every other
+    /// mark keeps its crop, so a change in a large model costs no scan of the marks it did not touch.
+    pub fn sync_mark_crops_in(&mut self, groups: &std::collections::BTreeSet<u64>) {
         let marks: Vec<(u64, u64)> = self
             .state()
             .group_views
             .iter()
+            .filter(|(group, _)| groups.contains(*group))
             .map(|(group, view)| (*group, *view))
             .collect();
         for (group, view) in marks {
@@ -268,6 +277,38 @@ impl crate::Document {
             }
         }
     }
+}
+
+/// The groups whose objects differ between two states, by their group or shape: the marks to look at
+/// again after the change. An object removed, added, regrouped or reshaped counts under both groups.
+#[must_use]
+pub fn changed_groups(
+    before: &crate::state::State,
+    after: &crate::state::State,
+) -> std::collections::BTreeSet<u64> {
+    type Seen<'a> = std::collections::BTreeMap<u64, (&'a crate::Shape, Option<u64>)>;
+    let earlier: Seen = before
+        .objects
+        .iter()
+        .map(|o| (o.id, (&o.shape, o.group)))
+        .collect();
+    let later: Seen = after
+        .objects
+        .iter()
+        .map(|o| (o.id, (&o.shape, o.group)))
+        .collect();
+    let mut groups = std::collections::BTreeSet::new();
+    for (id, value) in &earlier {
+        if later.get(id) != Some(value) {
+            groups.extend(value.1);
+        }
+    }
+    for (id, value) in &later {
+        if earlier.get(id) != Some(value) {
+            groups.extend(value.1);
+        }
+    }
+    groups
 }
 
 /// The plan's own frame.

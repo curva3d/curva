@@ -625,11 +625,12 @@ impl Document {
             .filter(|o| earlier.get(&o.id) != Some(&&o.shape))
             .map(|o| o.id)
             .collect();
+        let groups = callout::changed_groups(&before, &self.state);
         let step = self.step(before, self.selection.clone());
         self.undo.push(step);
         self.redo.clear();
         self.trim_undo();
-        self.sync_mark_crops();
+        self.sync_mark_crops_in(&groups);
     }
 
     /// Puts the state back to `state` without touching undo, as when a command is cancelled.
@@ -652,11 +653,12 @@ impl Document {
             return false;
         };
         let now = std::mem::replace(&mut self.state, state);
+        let groups = callout::changed_groups(&now, &self.state);
         let selection = std::mem::replace(&mut self.selection, selection);
         let step = self.step(now, selection);
         self.redo.push(step);
         self.drop_missing_selection();
-        self.sync_mark_crops();
+        self.sync_mark_crops_in(&groups);
         true
     }
 
@@ -669,12 +671,13 @@ impl Document {
             return false;
         };
         let now = std::mem::replace(&mut self.state, state);
+        let groups = callout::changed_groups(&now, &self.state);
         let selection = std::mem::replace(&mut self.selection, selection);
         let step = self.step(now, selection);
         self.undo.push(step);
         self.trim_undo();
         self.drop_missing_selection();
-        self.sync_mark_crops();
+        self.sync_mark_crops_in(&groups);
         true
     }
 

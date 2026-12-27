@@ -106,14 +106,18 @@ impl Document {
     /// Saves a view, replacing one with the same name. A view that is replaced keeps its id, so the details that
     /// refer to it still find it.
     pub fn save_view(&mut self, mut view: SavedView) {
-        if view.id == 0 {
-            view.id = self
-                .views
-                .iter()
-                .find(|held| held.name.eq_ignore_ascii_case(&view.name))
-                .map(|held| held.id)
-                .unwrap_or_else(|| self.new_view_id());
-        }
+        // A view saved again under a name keeps the id it had, whatever id the new one carries, so the
+        // details that refer to it still find it. Any other view keeps its id only if no view holds it.
+        let held_id = self
+            .views
+            .iter()
+            .find(|held| held.name.eq_ignore_ascii_case(&view.name))
+            .map(|held| held.id);
+        view.id = match held_id {
+            Some(id) => id,
+            None if view.id != 0 && !self.views.iter().any(|held| held.id == view.id) => view.id,
+            None => self.new_view_id(),
+        };
         match self
             .views
             .iter_mut()
@@ -489,5 +493,46 @@ mod frame_tests {
         assert_eq!((doc.unsaved_changes(), doc.undo_mark()), before);
         doc.set_view_frame(None);
         assert_eq!(doc.view_frame(), None);
+    }
+}
+
+#[cfg(test)]
+mod save_again_tests {
+    use super::*;
+    use crate::Document;
+
+    fn named(name: &str, id: u64) -> SavedView {
+        SavedView {
+            id,
+            crop: None,
+            name: name.to_owned(),
+            kind: "Perspective".to_owned(),
+            target: [0.0; 3],
+            yaw: 0.0,
+            pitch: 0.0,
+            distance: 10.0,
+            axes: None,
+            parallel: false,
+            lens: None,
+            style: None,
+            hidden_layers: None,
+            sun: None,
+            locked: false,
+        }
+    }
+
+    /// A view saved again under its name keeps its first id, whatever id it arrives with; a new view
+    /// that carries an id another view holds gets a fresh one, so no two views share an id.
+    #[test]
+    fn saved_again_keeps_its_id_and_no_two_views_share_one() {
+        let mut doc = Document::default();
+        doc.save_view(named("Entrance", 0));
+        let first = doc.saved_view("Entrance").expect("the view").id;
+        doc.save_view(named("Entrance", 99));
+        assert_eq!(doc.saved_view("Entrance").expect("the view").id, first);
+        doc.save_view(named("Other", first));
+        let other = doc.saved_view("Other").expect("the view").id;
+        assert_ne!(other, first);
+        assert_eq!(doc.views().len(), 2);
     }
 }
