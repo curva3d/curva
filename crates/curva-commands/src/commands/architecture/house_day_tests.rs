@@ -293,6 +293,60 @@ fn step_nine_a_section_through_the_house_cuts_three_walls_each_3000_mm_high() {
     }
 }
 
+/// A fresh folder in the temporary directory for one test's files.
+fn scratch(name: &str) -> std::path::PathBuf {
+    let dir = std::env::temp_dir().join(format!("curva-house-{name}-{}", std::process::id()));
+    let _ = std::fs::create_dir_all(&dir);
+    dir
+}
+
+#[test]
+fn step_ten_the_house_written_to_ifc_and_dxf_reads_back() {
+    let mut doc = Document::default();
+    run(&mut doc, &["level", "Ground", ""]);
+    run(
+        &mut doc,
+        &["wallrectangle", "Thickness", "300", "8000,6000", "0,0"],
+    );
+    run(
+        &mut doc,
+        &["wall", "Thickness", "100", "4000,0", "4000,6000", ""],
+    );
+    run(
+        &mut doc,
+        &["wall", "Thickness", "100", "0,3000", "8000,3000", ""],
+    );
+    run(&mut doc, &["door", "1000,0"]);
+    run(&mut doc, &["window", "5000,0"]);
+    let dir = scratch("exchange");
+    // IFC: the walls, the door and the window come back as walls, a door and a window.
+    let ifc = dir.join("house.ifc").display().to_string();
+    run(&mut doc, &["export", &ifc]);
+    assert!(std::path::Path::new(&ifc).exists());
+    let mut from_ifc = Document::default();
+    run(&mut from_ifc, &["open", &ifc]);
+    let walls = walls_of(&from_ifc);
+    assert_eq!(walls.len(), 6, "walls read back from IFC");
+    assert_eq!(hosted(&from_ifc, &walls, DOOR_TYPE).len(), 1, "the door");
+    assert_eq!(
+        hosted(&from_ifc, &walls, WINDOW_TYPE).len(),
+        1,
+        "the window"
+    );
+    // DXF: the file is written and reads back with objects in it. Its counts are not asserted yet:
+    // how walls are written to DXF is not checked here.
+    let dxf = dir.join("house.dxf").display().to_string();
+    run(&mut doc, &["export", &dxf]);
+    assert!(std::path::Path::new(&dxf).exists());
+    let mut from_dxf = Document::default();
+    run(&mut from_dxf, &["open", &dxf]);
+    assert!(
+        !from_dxf.state().objects.is_empty(),
+        "objects read back from DXF"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 // Step 4, the ground slab, is checked for count and outline only: the slab thickness comes from the
 // OPO slab type, which is not readable from main, so its volume is not hand-worked yet.
 #[test]
