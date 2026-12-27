@@ -4,6 +4,7 @@
 pub(crate) mod curtain_from_surface;
 pub(crate) mod curtain_wall;
 pub(crate) mod door;
+pub(crate) mod level;
 pub(crate) mod levels;
 pub(crate) mod slab;
 pub(crate) mod wall;
@@ -16,6 +17,7 @@ pub(crate) mod window;
 
 pub(crate) use curtain_wall::CurtainWall;
 pub(crate) use door::Door;
+pub(crate) use level::Level;
 pub(crate) use levels::Levels;
 pub(crate) use slab::Slab;
 pub(crate) use wall::Wall;
@@ -40,6 +42,7 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     recipe!("Slab", [], true, Slab),
     recipe!("CurtainWall", [], true, CurtainWall),
     recipe!("Window", [], true, Window),
+    listed!("Level", [], false, false, Level),
     listed!("Levels", [], false, false, Levels),
 ];
 
@@ -62,7 +65,7 @@ pub(crate) const WALLS: &[&str] = &[
 /// Floors and roofs.
 pub(crate) const FLOORS: &[&str] = &["Slab"];
 /// Levels and stairs.
-pub(crate) const LEVELS: &[&str] = &["Levels"];
+pub(crate) const LEVELS: &[&str] = &["Levels", "Level"];
 
 #[cfg(test)]
 #[path = "acceptance_tests.rs"]
@@ -70,3 +73,7 @@ mod acceptance_tests;
 #[cfg(test)]
 #[path = "levels_tests.rs"]
 mod levels_tests;
+#[cfg(test)]
+mod house_day_tests;
+#[cfg(test)]
+mod wall_thickness_tests;
