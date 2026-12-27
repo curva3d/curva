@@ -86,12 +86,14 @@ pub fn solids(
     let evaluated = object
         .evaluate(library, values, &inputs, None)
         .map_err(failed)?;
-    // OPO's solids come in millimetres, in the model's frame: scale them to the model's unit.
+    // OPO's solids come in millimetres, with their reference face at height zero: scale them to the
+    // model's unit and lift them to the outline's height (its level), as the pitched roof does.
+    let lift = outline.first().map_or(0.0, |p| p[2]);
     let mut to_model = [[0.0; 4]; 4];
     for (i, row) in to_model.iter_mut().enumerate().take(3) {
         row[i] = 1.0 / unit;
     }
-    to_model[3] = [0.0, 0.0, 0.0, 1.0];
+    to_model[3] = [0.0, 0.0, lift, 1.0];
     let mut report = Report::default();
     let mut solids = Vec::new();
     for part in evaluated.model(Detail::Medium.lod()).map_err(failed)? {
