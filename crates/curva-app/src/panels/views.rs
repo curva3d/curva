@@ -123,12 +123,16 @@ impl Curva {
                 .data(|data| data.get_temp(key))
                 .unwrap_or_else(|| name.clone());
             let field = ui.add(egui::TextEdit::singleline(&mut text).desired_width(180.0));
-            // A click on the name selects the view; a double-click opens it in the active pane.
+            // A click on the name selects the view and shows it in the active viewport; a double-click also opens
+            // it full size, the active viewport maximised.
             if field.clicked() || field.gained_focus() {
                 self.select_view(ui, Some(id));
             }
-            if field.double_clicked() {
+            if field.clicked() {
                 self.restore_view(&name);
+            }
+            if field.double_clicked() {
+                self.maximised = Some(self.active);
             }
             if field.lost_focus() && text.trim() != name {
                 let new = text.trim().to_owned();
@@ -186,19 +190,25 @@ impl Curva {
         ui.data_mut(|data| data.insert_temp(ui.id().with("views selected"), view));
     }
 
-    /// The first sheet that shows the view, by its number or name, which goes to that sheet when clicked; a hollow
+    /// The first sheet that shows the view, by its number or name, with how many more show it, and all of them in its
+    /// hover text; a click goes to the first. A hollow
     /// dot when no sheet shows it yet.
     fn sheet_mark(&mut self, ui: &mut egui::Ui, view: u64) {
-        match self.doc.sheet_ids_showing_view(view).first().copied() {
-            Some(sheet) => {
-                let label = self.doc.layout(sheet).map(|layout| {
-                    layout
-                        .number()
-                        .filter(|number| !number.is_empty())
-                        .map_or_else(|| layout.name.clone(), str::to_owned)
-                });
-                if ui.button(label.unwrap_or_default()).clicked() {
-                    self.go_to_space(Some(sheet));
+        let sheets = self.doc.sheet_ids_showing_view(view);
+        match sheets.first().copied() {
+            Some(first) => {
+                let names: Vec<String> = sheets
+                    .iter()
+                    .filter_map(|&sheet| self.doc.layout(sheet))
+                    .map(sheet_label)
+                    .collect();
+                let mut label = names.first().cloned().unwrap_or_default();
+                if sheets.len() > 1 {
+                    label = format!("{label} +{}", sheets.len() - 1);
+                }
+                let response = ui.button(label).on_hover_text(names.join(", "));
+                if response.clicked() {
+                    self.go_to_space(Some(first));
                 }
             }
             None => {
@@ -353,4 +363,12 @@ impl Curva {
         let line = self.text.render(&Message::with(key, args));
         self.processor.note(line);
     }
+}
+
+/// A sheet by its number, or its name when it has none.
+fn sheet_label(layout: &curva_document::layouts::Layout) -> String {
+    layout
+        .number()
+        .filter(|number| !number.is_empty())
+        .map_or_else(|| layout.name.clone(), str::to_owned)
 }
