@@ -5,12 +5,14 @@
 //! repeats the one before is left out. The dimensions are plain linear ones: the ties that follow the
 //! walls come with check/dimension-links.
 //!
-//! Limits for now: a wall's runs are its path's ends, so the walls row is always on axes; `Axes` and
-//! `Faces` are read but make no difference yet; a curved or multi-segment wall is measured along the
+//! Limits for now: a wall's runs are its path's ends, so the walls row is on the axes; a curved or
+//! multi-segment wall is measured along the line from its first point to its last. The Axes option
+//! is left out until it measures something different.
 //! line from its first point to its last.
 
 use crate::Message;
 use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef, Value};
+use curva_architecture::convert::MM;
 use curva_architecture::dim_walls::{self, ChainPoint, Gap, Rows, Run};
 use curva_architecture::doors::{DoorSize, FIT_WIDTH_MM};
 use curva_architecture::windows::{FIT_WIDTH_MM as WINDOW_FIT_WIDTH_MM, WINDOW_TYPE};
@@ -26,11 +28,11 @@ const SIDES: &[&str] = &["North", "East", "South", "West", "All"];
 const OVERALL: &str = "Overall";
 const WALL_ROW: &str = "Walls";
 const OPENING_ROW: &str = "Openings";
-const AXES: &str = "Axes";
 const DISTANCE: &str = "Distance";
 const SPACING: &str = "Spacing";
-/// A wall within this many millimetres of the outline's edge is on that side.
-const SIDE_TOLERANCE_MM: f64 = 300.0;
+/// A wall whose outer face lies within this many millimetres of the side's outer face stands on
+/// that side: the join tolerance.
+const JOIN_TOLERANCE_MM: f64 = 1.0;
 
 /// The recipe.
 #[derive(Default)]
@@ -80,7 +82,6 @@ impl Recipe for DimWalls {
         OptionDef::toggle(OVERALL, true),
         OptionDef::toggle(WALL_ROW, true),
         OptionDef::toggle(OPENING_ROW, true),
-        OptionDef::toggle(AXES, true),
         OptionDef::size(DISTANCE, 1000.0, false),
         OptionDef::size(SPACING, 700.0, false),
         OptionDef::undo(),
@@ -187,6 +188,44 @@ fn chosen_walls(doc: &Document, values: &[Value]) -> Vec<u64> {
         .collect()
 }
 
+/// A wall's thickness in millimetres: the sum of its layers' thicknesses, which the wall keeps as
+/// its `layers` values in metres. Zero when it keeps none.
+fn thickness_mm(doc: &Document, wall: u64) -> f64 {
+    doc.opo_object(wall)
+        .and_then(|opo| opo.values.get("layers"))
+        .and_then(|layers| layers.as_array())
+        .map_or(0.0, |layers| {
+            layers
+                .iter()
+                .filter_map(|layer| layer["thickness"].as_f64())
+                .sum::<f64>()
+                * MM
+        })
+}
+
+/// The side's outer edge: the furthest outer face of the walls, out on that side.
+fn outer_edge(faces: &[(u64, f64)], side: Side) -> Option<f64> {
+    faces.iter().map(|(_, face)| *face).reduce(|a, b| {
+        if side.outward() > 0.0 {
+            a.max(b)
+        } else {
+            a.min(b)
+        }
+    })
+}
+
+/// The walls whose outer face lies on the side's outer edge, within `tolerance`.
+fn standing_walls(faces: &[(u64, f64)], side: Side, tolerance: f64) -> Vec<u64> {
+    let Some(edge) = outer_edge(faces, side) else {
+        return Vec::new();
+    };
+    faces
+        .iter()
+        .filter(|(_, face)| (face - edge).abs() <= tolerance)
+        .map(|(wall, _)| *wall)
+        .collect()
+}
+
 /// A wall's path as its first and last point, if it has a path.
 fn ends(doc: &Document, wall: u64) -> Option<(Point, Point)> {
     let path = doc.opo_object(wall)?.inputs.get(PATH)?;
@@ -197,32 +236,29 @@ fn ends(doc: &Document, wall: u64) -> Option<(Point, Point)> {
 fn side_dimensions(doc: &Document, walls: &[u64], side: Side, o: SideOptions) -> Vec<Shape> {
     let axis = if side.horizontal() { 1 } else { 0 };
     let cross = 1 - axis;
-    let tolerance = SIDE_TOLERANCE_MM / o.unit;
     let ends_of: Vec<(u64, Point, Point)> = walls
         .iter()
         .filter_map(|&w| ends(doc, w).map(|(a, b)| (w, a, b)))
         .collect();
-    // The outline's edge across the side, over every wall; the side's walls sit within a
-    // tolerance of it.
-    let outermost = ends_of
+    // Each wall's outer face: its axis moved out by half its thickness, on the side it faces.
+    let faces: Vec<(u64, f64)> = ends_of
         .iter()
-        .flat_map(|(_, a, b)| [a[cross], b[cross]])
-        .fold(None::<f64>, |acc, v| {
-            Some(match (acc, side.outward() > 0.0) {
-                (None, _) => v,
-                (Some(m), true) => m.max(v),
-                (Some(m), false) => m.min(v),
-            })
-        });
-    let Some(edge) = outermost else {
-        return Vec::new();
-    };
-    let on_side: Vec<(u64, Point, Point)> = ends_of
-        .into_iter()
-        .filter(|(_, a, b)| {
-            (a[cross] - edge).abs() <= tolerance && (b[cross] - edge).abs() <= tolerance
+        .map(|(w, a, b)| {
+            let axis_at = (a[cross] + b[cross]) / 2.0;
+            (
+                *w,
+                axis_at + side.outward() * thickness_mm(doc, *w) / o.unit / 2.0,
+            )
         })
         .collect();
+    let standing = standing_walls(&faces, side, JOIN_TOLERANCE_MM / o.unit);
+    let on_side: Vec<(u64, Point, Point)> = ends_of
+        .into_iter()
+        .filter(|(w, _, _)| standing.contains(w))
+        .collect();
+    let Some(edge) = outer_edge(&faces, side) else {
+        return Vec::new();
+    };
     if on_side.is_empty() {
         return Vec::new();
     }
@@ -359,4 +395,24 @@ fn dimension(
         text: None,
         text_offset: None,
     }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A 400 wall's outer face (4200) is the north edge; a 250 wall 250 behind that face has its
+    /// face at 3950. Only the first stands on the side.
+    #[test]
+    fn a_wall_on_the_side_counts_and_one_behind_it_does_not() {
+        let faces = [(1, 4200.0), (2, 3950.0)];
+        assert_eq!(standing_walls(&faces, Side::North, 1.0), vec![1]);
+    }
+
+    /// The south side takes the outermost face the other way: the lowest one.
+    #[test]
+    fn the_south_side_takes_the_lowest_face() {
+        let faces = [(1, 4200.0), (2, 3950.0)];
+        assert_eq!(standing_walls(&faces, Side::South, 1.0), vec![2]);
+    }
 }
