@@ -47,6 +47,8 @@ pub(crate) struct Frames {
     pub(crate) wall_rotate_drag: Option<crate::grip_drag::Drag<()>>,
     /// Why the last turn of a wall was refused, shown at its handle until the selection changes.
     pub(crate) wall_rotate_refusal: Option<&'static str>,
+    /// Where the wall's rotate handle was grabbed, from the wall's middle, once a drag starts.
+    pub(crate) wall_rotate_grab: Option<egui::Vec2>,
     /// A curtain wall's height grip being dragged or typed, if any.
     pub(crate) curtain_height_drag: Option<crate::grip_drag::Drag<()>>,
     /// A curtain wall's end square being dragged, if any.

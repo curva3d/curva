@@ -6,9 +6,11 @@
 //! the angle can be typed, Escape leaves the wall as it was, and the turn is one undo step.
 
 use crate::grip_drag::{Drag, typed_so_far};
+use crate::handle_layout::{self, Handle};
 use crate::rotate_grip::{PlanView, RADIUS, dragged_turn, snapped, typed_degrees, wrapped};
 use crate::ui_kit::GRIP_SIDE as GRIP;
 use crate::wall_edit::{corners, move_corner_in_doc, walls};
+use crate::wall_handles;
 use crate::*;
 use curva_architecture::walls::WALL_TYPE;
 use curva_document::Document;
@@ -21,6 +23,12 @@ pub(crate) const NOT_STRAIGHT: &str = "error.wallrotate.straight";
 
 /// The message key when the wall, or a wall joined to one of its ends, is locked.
 pub(crate) const LOCKED: &str = "error.wallrotate.locked";
+
+/// The handle sits this many degrees from the wall's direction, on the side away from the flip arrow.
+const SIDE_TURN: f64 = -90.0;
+
+/// The least screen distance, in pixels, between the handle and any other handle of the wall.
+const GAP: f32 = 24.0;
 
 /// A turn smaller than this is no turn at all, in degrees.
 const NO_TURN: f64 = 1e-9;
@@ -175,7 +183,21 @@ impl Curva {
             .clone()
             .filter(|d| d.is(pane, turn.id, ()));
         let amount = drag.as_ref().map_or(0.0, |d| d.now);
-        let at = centre + view.direction(turn.facing() + amount) * RADIUS;
+        let side = view.direction(turn.facing() + SIDE_TURN + amount);
+        let mut handles = Vec::new();
+        handles.extend(
+            self.gumball()
+                .and_then(|g| screen(g.centre))
+                .map(Handle::fixed),
+        );
+        handles.extend(
+            wall_handles::grip_screen_points(&self.doc, turn.id, &screen, unit_mm)
+                .into_iter()
+                .map(Handle::fixed),
+        );
+        handles.push(Handle::movable(centre + side * RADIUS));
+        handle_layout::settle(&mut handles, side, GAP);
+        let at = handles.last().map_or(centre, |h| h.at);
 
         let key = ui.scope_id().with(("wall rotate grip", turn.id));
         let square = egui::Rect::from_center_size(at, egui::Vec2::splat(GRIP));
@@ -190,6 +212,7 @@ impl Curva {
 
         if response.drag_started() {
             self.frames.wall_rotate_refusal = None;
+            self.frames.wall_rotate_grab = Some(at - centre);
             self.frames.wall_rotate_drag = Some(Drag::begin(pane, turn.id, (), 0.0));
         }
         if response.dragged()
@@ -198,7 +221,10 @@ impl Curva {
         {
             current.offset += response.drag_delta();
             if current.typed.is_empty() {
-                let grab = view.direction(turn.facing()) * RADIUS;
+                let grab = self
+                    .frames
+                    .wall_rotate_grab
+                    .unwrap_or_else(|| view.direction(turn.facing() + SIDE_TURN) * RADIUS);
                 let alt = ui.input(|i| i.modifiers.alt);
                 current.now = snapped(dragged_turn(&view, grab, current.offset), alt);
             }

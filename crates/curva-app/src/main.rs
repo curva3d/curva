@@ -61,6 +61,7 @@ mod grip_drag;
 mod grips;
 mod gumball;
 mod gumball_relocate;
+mod handle_layout;
 mod held_preview;
 mod icons;
 mod inside_detail;
