@@ -17,19 +17,11 @@ impl Command for DuplicateLayout {
         let Some(layout) = doc.space().and_then(|id| doc.layout(id)).cloned() else {
             return Step::Failed(Message::new("error.copylayout_no_layout"));
         };
-        // As CopyLayout: a named sheet's copy takes the next number after its name.
+        // As CopyLayout: a named sheet's copy takes the next free number after its name.
         let name = if layout.name.is_empty() {
             String::new()
         } else {
-            let mut n = 2;
-            while doc
-                .layouts()
-                .iter()
-                .any(|l| l.name == format!("{} {n}", layout.name))
-            {
-                n += 1;
-            }
-            format!("{} {n}", layout.name)
+            doc.unused_layout_name(&layout.name)
         };
         match doc.duplicate_layout(layout.id, name) {
             Some(copy) => {

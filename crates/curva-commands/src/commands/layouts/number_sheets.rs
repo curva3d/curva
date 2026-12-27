@@ -51,9 +51,30 @@ fn first_number(start: f64) -> u64 {
     start.round().max(0.0) as u64
 }
 
-/// Gives every sheet `prefix` and its place in order from `first`. Returns how many were numbered.
+/// The sheets in the order the Layouts panel lists them: those in no folder first, then each folder's, in the model's
+/// order within each. Any sheet a folder list leaves out goes last.
+fn panel_order(doc: &Document) -> Vec<u64> {
+    let folders = doc.layout_folders();
+    let mut ids: Vec<u64> = Vec::new();
+    for folder in std::iter::once(None).chain(folders.iter().map(|f| Some(f.as_str()))) {
+        ids.extend(
+            doc.layouts()
+                .iter()
+                .filter(|layout| layout.folder() == folder)
+                .map(|layout| layout.id),
+        );
+    }
+    for layout in doc.layouts() {
+        if !ids.contains(&layout.id) {
+            ids.push(layout.id);
+        }
+    }
+    ids
+}
+
+/// Gives every sheet `prefix` and its place in the panel's order from `first`. Returns how many were numbered.
 fn number_all(doc: &mut Document, prefix: &str, first: u64) -> usize {
-    let ids: Vec<u64> = doc.layouts().iter().map(|layout| layout.id).collect();
+    let ids = panel_order(doc);
     for (index, id) in ids.iter().enumerate() {
         let number = format!("{prefix}{}", first + index as u64);
         doc.set_layout_text(*id, NUMBER, &number);
@@ -90,6 +111,29 @@ mod tests {
         run(&mut doc, &["Layout", "", "0", "Layout", "", "0"]);
         run(&mut doc, &["NumberSheets", "", "1"]);
         assert_eq!(numbers(&doc), vec!["1", "2"]);
+    }
+
+    #[test]
+    fn sheets_are_numbered_in_the_panels_order_not_the_models() {
+        let mut doc = Document::default();
+        run(
+            &mut doc,
+            &["Layout", "", "0", "Layout", "", "0", "Layout", "", "0"],
+        );
+        let ids: Vec<u64> = doc.layouts().iter().map(|l| l.id).collect();
+        let folder = curva_document::layout_folders::FOLDER;
+        assert!(doc.set_layout_text(ids[0], folder, "Plans"));
+        assert!(doc.set_layout_text(ids[2], folder, "Plans"));
+        run(&mut doc, &["NumberSheets", "A-", "1"]);
+        let at = |i: usize| {
+            doc.layout(ids[i])
+                .and_then(|l| l.number())
+                .map(str::to_owned)
+        };
+        // Unfiled first (the middle sheet), then the folder's two in their order.
+        assert_eq!(at(1).as_deref(), Some("A-1"));
+        assert_eq!(at(0).as_deref(), Some("A-2"));
+        assert_eq!(at(2).as_deref(), Some("A-3"));
     }
 
     #[test]

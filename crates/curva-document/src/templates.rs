@@ -1,5 +1,5 @@
 //! Sheet templates (spec `layouts-and-views-panels.md` §3 and §5, step 4): a sheet marked as a template is offered by
-//! New from template. The new sheet is a duplicate of it, with no details, and the next free number after the template's.
+//! New from template. The new sheet is a duplicate of it, with no details, numbered in the series of the folder it goes in.
 
 use crate::Document;
 use crate::layout_folders::NUMBER;
