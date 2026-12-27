@@ -10,7 +10,7 @@ use crate::doors::{self, DoorSize, is_opening};
 use crate::levels::values_on_level;
 use crate::slabs::SLAB_TYPE;
 use crate::walls::{self, Detail, DoorPlacement, Run, WALL_TYPE, WallError, failed};
-use crate::windows::{Kind, WINDOW_TYPE};
+use crate::windows::{Kind, Opens, WINDOW_TYPE};
 use curva_document::opo::PATH;
 use curva_document::{Document, Shape};
 use curva_ifc::{Building, Footprint, Layer, Nurbs, Opening, Slab, Wall, Window};
@@ -308,6 +308,24 @@ fn is_window(door: &DoorPlacement) -> bool {
     matches!(door.size.kind, Kind::Window(_))
 }
 
+/// The operation of a window's panels: its kind's, when it is one of the window kinds, else its
+/// Opens and hinge side.
+fn window_operation(kind: Option<&str>, opens: Option<Opens>, hinge_left: bool) -> &'static str {
+    match kind {
+        Some("window-fixed") => "FIXEDCASEMENT",
+        Some("window-sliding") => "SLIDINGHORIZONTAL",
+        Some("window-hung") => "SLIDINGVERTICAL",
+        Some("window-top-bottom-hung") => "TOPHUNG",
+        _ => match (opens, hinge_left) {
+            (Some(Opens::Fixed), _) => "FIXEDCASEMENT",
+            (Some(Opens::TiltTurn), true) => "TILTANDTURNLEFTHAND",
+            (Some(Opens::TiltTurn), false) => "TILTANDTURNRIGHTHAND",
+            (_, true) => "SIDEHUNGLEFTHAND",
+            (_, false) => "SIDEHUNGRIGHTHAND",
+        },
+    }
+}
+
 /// The number of panels of the window type, when a window keeps none of its own.
 const TYPE_PANELS: u8 = 2;
 
@@ -340,6 +358,11 @@ fn openings_of(
             Kind::Window(window) => Some(Window {
                 name: format!("Window {number}"),
                 panels: window.panels.unwrap_or(TYPE_PANELS),
+                operation: window_operation(
+                    door.size.opo_type.as_deref(),
+                    window.opens,
+                    hinge_left(door.hinge_flipped),
+                ),
             }),
         };
         openings.push(Opening {
@@ -798,6 +821,24 @@ mod tests {
                 "{kind} written as a single swing"
             );
         }
+    }
+
+    #[test]
+    fn a_fixed_window_kind_is_written_with_a_fixed_panel() {
+        use curva_document::opo::{Host, OpoObject};
+        let mut doc = Document::default();
+        let wall = doc.add_opo(
+            OpoObject::new(WALL_TYPE).with_input(PATH, vec![[0.0, 0.0, 0.0], [5000.0, 0.0, 0.0]]),
+        );
+        doc.add_opo(OpoObject::new("window-fixed").hosted(Host::new(wall, 1000.0)));
+        let export = export(&doc, "2026-12-27T00:00:00").expect("exports");
+        let text = String::from_utf8(export.bytes).expect("UTF-8 text");
+        assert_eq!(text.matches("=IFCWINDOW(").count(), 1);
+        assert_eq!(text.matches("=IFCWINDOWPANELPROPERTIES(").count(), 1);
+        assert!(
+            text.contains("FIXEDCASEMENT"),
+            "a fixed window has a fixed panel"
+        );
     }
 
     #[test]

@@ -316,3 +316,121 @@ mod tests {
         assert_eq!(aligned_distance(1000.0, "Right", 900.0), 550.0);
     }
 }
+
+#[cfg(test)]
+mod from_curves_tests {
+    use super::FROM_CURVES;
+    use crate::Processor;
+    use crate::commands::run;
+    use curva_architecture::slabs::hole;
+    use curva_document::Document;
+
+    fn last(doc: &Document) -> u64 {
+        doc.state().objects.last().expect("an object").id
+    }
+
+    /// Two slabs, each made from its outline, with a curve in it to make a hole from.
+    fn two_slabs() -> (Document, [u64; 2], [u64; 2]) {
+        let mut doc = Document::default();
+        let mut processor = Processor::default();
+        let mut slabs = [0; 2];
+        let mut curves = [0; 2];
+        for (i, origin) in [0.0, 10000.0].into_iter().enumerate() {
+            run(
+                &mut doc,
+                &[
+                    "rectangle",
+                    &format!("{origin},0"),
+                    &format!("{},4000", origin + 6000.0),
+                ],
+            );
+            let outline = last(&doc);
+            run(
+                &mut doc,
+                &[
+                    "rectangle",
+                    &format!("{},1000", origin + 1000.0),
+                    &format!("{},2000", origin + 2000.0),
+                ],
+            );
+            curves[i] = last(&doc);
+            processor.submit(&mut doc, "slab");
+            processor.submit(&mut doc, "curves");
+            doc.select(&[outline]);
+            processor.submit(&mut doc, "");
+            slabs[i] = last(&doc);
+        }
+        (doc, slabs, curves)
+    }
+
+    fn holes_of(doc: &Document, slab: u64) -> usize {
+        doc.opo_object(slab).map_or(0, |o| {
+            (0..)
+                .map_while(|n| o.inputs.get(&hole(n)).map(|_| n))
+                .count()
+        })
+    }
+
+    #[test]
+    fn a_rectangle_in_a_slab_makes_a_hole_of_its_size_and_place() {
+        let (mut doc, slabs, curves) = two_slabs();
+        let mut processor = Processor::default();
+        processor.submit(&mut doc, "opening");
+        processor.submit(&mut doc, FROM_CURVES);
+        doc.select(&curves);
+        processor.submit(&mut doc, "");
+        let ring = doc.opo_object(slabs[0]).expect("slab").inputs[&hole(0)].clone();
+        let xs = ring.iter().map(|p| p[0]);
+        let ys = ring.iter().map(|p| p[1]);
+        let (x_lo, x_hi) = (
+            xs.clone().fold(f64::MAX, f64::min),
+            xs.fold(f64::MIN, f64::max),
+        );
+        let (y_lo, y_hi) = (
+            ys.clone().fold(f64::MAX, f64::min),
+            ys.fold(f64::MIN, f64::max),
+        );
+        assert!(
+            (x_lo - 1000.0).abs() < 1e-6 && (x_hi - 2000.0).abs() < 1e-6,
+            "x 1000 to 2000"
+        );
+        assert!(
+            (y_lo - 1000.0).abs() < 1e-6 && (y_hi - 2000.0).abs() < 1e-6,
+            "y 1000 to 2000"
+        );
+    }
+
+    #[test]
+    fn a_curve_in_no_slab_is_skipped_and_the_run_says_so() {
+        let (mut doc, slabs, _) = two_slabs();
+        run(&mut doc, &["rectangle", "50000,0", "51000,1000"]);
+        let far = last(&doc);
+        let mut processor = Processor::default();
+        processor.submit(&mut doc, "opening");
+        processor.submit(&mut doc, FROM_CURVES);
+        doc.select(&[far]);
+        processor.submit(&mut doc, "");
+        assert_eq!(holes_of(&doc, slabs[0]), 0, "no hole in the first slab");
+        assert_eq!(holes_of(&doc, slabs[1]), 0, "no hole in the second slab");
+        assert!(
+            processor.log().iter().any(|line| line.contains("skipped")),
+            "{:?}",
+            processor.log()
+        );
+    }
+
+    #[test]
+    fn one_run_over_two_slabs_is_one_undo_step() {
+        let (mut doc, slabs, curves) = two_slabs();
+        let mut processor = Processor::default();
+        processor.submit(&mut doc, "opening");
+        processor.submit(&mut doc, FROM_CURVES);
+        doc.select(&curves);
+        processor.submit(&mut doc, "");
+        assert_eq!(holes_of(&doc, slabs[0]), 1, "the first slab has its hole");
+        assert_eq!(holes_of(&doc, slabs[1]), 1, "the second slab has its hole");
+        assert!(doc.undo(), "one undo step");
+        assert_eq!(holes_of(&doc, slabs[0]), 0, "the first slab is back");
+        assert_eq!(holes_of(&doc, slabs[1]), 0, "the second slab is back");
+    }
+}
