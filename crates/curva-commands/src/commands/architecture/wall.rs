@@ -25,6 +25,7 @@ pub(super) const FLIP: &str = "Flip";
 pub(super) const OFFSET: &str = "Offset";
 pub(super) const BASE_OFFSET: &str = "BaseOffset";
 pub(super) const TYPE: &str = "Type";
+pub(super) const THICKNESS: &str = "Thickness";
 pub(super) const TO_ABOVE: &str = "ToLevelAbove";
 
 /// The names of the wall types the Type option offers, the default first.
@@ -123,6 +124,7 @@ impl Recipe for Wall {
     const NAME: &'static str = "wall";
     const OPTIONS: &'static [OptionDef] = &[
         OptionDef::size(HEIGHT, 3000.0, false),
+        OptionDef::size(THICKNESS, 200.0, false),
         OptionDef::name(ALIGNMENT, "Centre"),
         OptionDef::toggle(FLIP, false),
         OptionDef::signed_distance(OFFSET, 0.0),
@@ -197,6 +199,8 @@ fn with_type(
         return Err(Message::with("error.wall.type", vec![type_name]));
     }
     let mut values = stored.unwrap_or_default();
+    // A style with layers of its own keeps them: a typed Thickness applies only to a plain wall.
+    let styled = values.contains_key("layers");
     let alignment_name = cx.name(ALIGNMENT);
     let named = Alignment::named(&alignment_name);
     if cx.typed(ALIGNMENT) && named.is_none() {
@@ -218,6 +222,12 @@ fn with_type(
         flip,
     };
     values.extend(settings.values());
+    if cx.typed(THICKNESS) && !styled {
+        values.insert(
+            "layers".into(),
+            plain_layers(cx.number(THICKNESS) * unit / 1000.0),
+        );
+    }
     values.insert(
         "base_offset".into(),
         (cx.number(BASE_OFFSET) * unit / 1000.0).into(),
@@ -228,10 +238,34 @@ fn with_type(
         .collect())
 }
 
+/// One layer of `metres` thickness, made from the layer the wall type defaults to, so its other
+/// values stay as the type has them. A typed Thickness makes the wall of this one layer.
+fn plain_layers(metres: f64) -> serde_json::Value {
+    let defaults = curva_architecture::settings::parameters(WALL_TYPE)
+        .into_iter()
+        .find(|p| p.name == "layers")
+        .map(|p| p.default)
+        .unwrap_or_else(|| serde_json::json!([]));
+    let mut layer = defaults
+        .get(0)
+        .cloned()
+        .unwrap_or_else(|| serde_json::json!({}));
+    layer["material"] = "plain".into();
+    layer["thickness"] = metres.into();
+    layer["function"] = "structure".into();
+    layer["core"] = true.into();
+    serde_json::json!([layer])
+}
+
 /// `offered`, with `ToLevelAbove` too when there is a level above the current one to reach.
 pub(super) fn with_above(cx: &Context<'_>, offered: &[&'static str]) -> Vec<&'static str> {
     let levels = &cx.doc.state().levels;
     let mut offered = offered.to_vec();
+    if !cx.name(TYPE).is_empty() && wall_type_values(&cx.name(TYPE)).is_some_and(|v| v.contains_key("layers")) {
+        offered.retain(|o| *o != THICKNESS);
+    } else if !offered.contains(&THICKNESS) {
+        offered.push(THICKNESS);
+    }
     if levels
         .current()
         .is_some_and(|l| levels.above(l.id).is_some())
@@ -663,6 +697,34 @@ mod tests {
             .iter()
             .find_map(|o| doc.opo_object(o.id).filter(|w| w.opo_type == WALL_TYPE))
             .expect("a wall")
+    }
+
+    /// The first layer's thickness of each wall, in metres, in the order the walls were made.
+    fn thicknesses(doc: &Document) -> Vec<f64> {
+        doc.state()
+            .objects
+            .iter()
+            .filter_map(|o| doc.opo_object(o.id).filter(|w| w.opo_type == WALL_TYPE))
+            .map(|w| w.values["layers"][0]["thickness"].as_f64().expect("thickness"))
+            .collect()
+    }
+
+    #[test]
+    fn a_typed_thickness_is_not_a_style_and_a_picked_style_wins() {
+        let mut doc = Document::default();
+        run(&mut doc, &["wall", "Thickness", "250", "0,0", "3000,0", ""]);
+        // A style picked for the next wall is the value, not the 250 typed for the last one.
+        run(&mut doc, &["wall", "type", "Concrete 200", "3000,0", "6000,0", ""]);
+        // The style picked stays for the next wall (names are remembered), so it is 200 again.
+        run(&mut doc, &["wall", "6000,0", "9000,0", ""]);
+        // The plain default type takes the typed thickness that was remembered.
+        run(&mut doc, &["wall", "type", "Default", "9000,0", "12000,0", ""]);
+        let t = thicknesses(&doc);
+        assert_eq!(t.len(), 4, "{t:?}");
+        assert!((t[0] - 0.25).abs() < 1e-9, "{t:?}");
+        assert!((t[1] - 0.2).abs() < 1e-9, "the picked style, {t:?}");
+        assert!((t[2] - 0.2).abs() < 1e-9, "the style stays, {t:?}");
+        assert!((t[3] - 0.25).abs() < 1e-9, "the default takes 250, {t:?}");
     }
 
     #[test]

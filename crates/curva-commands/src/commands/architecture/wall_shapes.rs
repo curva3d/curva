@@ -4,8 +4,8 @@
 //! walls.
 
 use super::wall::{
-    ALIGNMENT, BASE_OFFSET, FLIP, HEIGHT, OFFSET, TO_ABOVE, TYPE, type_names, walls_made,
-    with_above,
+    ALIGNMENT, BASE_OFFSET, FLIP, HEIGHT, OFFSET, THICKNESS, TO_ABOVE, TYPE, type_names,
+    walls_made, with_above,
 };
 use crate::Message;
 use crate::commands::arguments::objects;
@@ -29,6 +29,7 @@ impl Recipe for WallRectangle {
     const NAME: &'static str = "wallrectangle";
     const OPTIONS: &'static [OptionDef] = &[
         OptionDef::size(HEIGHT, 3000.0, false),
+        OptionDef::size(THICKNESS, 200.0, false),
         OptionDef::name(ALIGNMENT, "Centre"),
         OptionDef::toggle(FLIP, false),
         OptionDef::signed_distance(OFFSET, 0.0),
