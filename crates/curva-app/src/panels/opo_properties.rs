@@ -200,7 +200,7 @@ impl Curva {
     /// A roof's form: shed, gable or hip. Its slopes and settings stay as they are; an overhang the
     /// new form refuses is shown under the overhang row.
     fn roof_type_row(&mut self, ui: &mut egui::Ui, id: u64, opo: &OpoObject) {
-        if opo.opo_type != curva_architecture::roofs::ROOF_TYPE {
+        if opo.opo_type != curva_architecture::roofs::ROOF_TYPE || is_flat_roof(opo) {
             return;
         }
         let current = opo
@@ -228,7 +228,7 @@ impl Curva {
     /// A roof's edge: its number along the outline, and a slope for it, or Gable (90°). The rule
     /// keeps a gable's ends, so only the picked edge changes; a failure is shown under the row.
     fn roof_edge_row(&mut self, ui: &mut egui::Ui, id: u64, opo: &OpoObject) {
-        if opo.opo_type != curva_architecture::roofs::ROOF_TYPE {
+        if opo.opo_type != curva_architecture::roofs::ROOF_TYPE || is_flat_roof(opo) {
             return;
         }
         let Some(count) = opo
@@ -285,7 +285,7 @@ impl Curva {
     /// A roof's overhang in metres, remembered on the roof. Zero leaves the roof as it was. When the
     /// roof's sides differ in slope, or its shape refuses an overhang, the reason is shown under it.
     fn roof_overhang_row(&mut self, ui: &mut egui::Ui, id: u64, opo: &OpoObject) {
-        if opo.opo_type != curva_architecture::roofs::ROOF_TYPE {
+        if opo.opo_type != curva_architecture::roofs::ROOF_TYPE || is_flat_roof(opo) {
             return;
         }
         let key = curva_architecture::roof_overhang::OVERHANG_KEY;
@@ -680,4 +680,9 @@ fn form_key(form: &str) -> &'static str {
         "hip" => "ui.roof.type.hip",
         _ => "ui.roof.type.gable",
     }
+}
+
+/// Whether a roof is the flat roof: its form is `flat`, and it has no shed, gable or hip to change.
+fn is_flat_roof(opo: &OpoObject) -> bool {
+    opo.values.get("form").and_then(Value::as_str) == Some("flat")
 }

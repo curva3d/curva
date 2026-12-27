@@ -5,7 +5,9 @@
 //! Gable or Hip, and `Slope`, in degrees.
 
 use crate::Message;
-use crate::recipe::{Context, Edit, Made, OptionDef, Recipe, StepDef, point_run, run_points};
+use crate::recipe::{
+    Context, Edit, Made, OptionDef, Recipe, StepDef, Value, point_run, run_points,
+};
 use curva_architecture::roof_overhang;
 use curva_architecture::roofs::{self, ROOF_TYPE, Values};
 use curva_architecture::slabs;
@@ -22,8 +24,8 @@ use curva_architecture::flat_roofs;
 pub(super) const TYPE: &str = "Type";
 pub(super) const SLOPE: &str = "Slope";
 const CURVES: &str = "Curves";
-const THREE_POINT: &str = "3Point";
-const TWO_CORNERS: &str = "Corners";
+pub(super) const THREE_POINT: &str = "3Point";
+pub(super) const TWO_CORNERS: &str = "Corners";
 pub(super) const HEIGHT: &str = "Height";
 pub(super) const OVERHANG: &str = "Overhang";
 pub(super) const ALIGNMENT: &str = "Alignment";
@@ -138,7 +140,7 @@ impl Recipe for Roof {
 
     fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
         if cx.mode == Some(CURVES) {
-            let options = [
+            let options: Vec<&'static str> = [
                 TYPE,
                 SLOPE,
                 HEIGHT,
@@ -147,7 +149,10 @@ impl Recipe for Roof {
                 ELEVATION,
                 LOAD_BEARING,
                 RIDGE,
-            ];
+            ]
+            .into_iter()
+            .chain(roof_flat::OPTIONS)
+            .collect();
             let mut steps = vec![
                 StepDef::objects("prompt.roof.curves")
                     .curves()
@@ -162,20 +167,28 @@ impl Recipe for Roof {
         }
         if cx.mode == Some(TWO_CORNERS) {
             // Two opposite corners of the rectangle, on the plan.
-            return vec![
+            let mut steps = vec![
                 StepDef::point("prompt.roof.corner.first"),
                 StepDef::point("prompt.roof.corner.other"),
             ];
+            steps.extend(roof_flat::low_edge(cx));
+            return steps;
         }
         if cx.mode == Some(THREE_POINT) {
             // The start and end of one edge, then how far the roof reaches from it.
-            return vec![
+            let mut steps = vec![
                 StepDef::point("prompt.roof.edge.start"),
                 StepDef::point("prompt.roof.edge.end"),
                 StepDef::point("prompt.roof.width"),
             ];
+            steps.extend(roof_flat::low_edge(cx));
+            return steps;
         }
         let mut steps = point_run(cx, "prompt.roof.start", "prompt.roof.next", 4);
+        // A flat roof asks its low edge once the outline is ended by Enter.
+        if cx.values.last() == Some(&Value::Empty) {
+            steps.extend(roof_flat::low_edge(cx));
+        }
         let offered: &[&'static str] = if run_points(cx).is_empty() {
             &[
                 TYPE,
@@ -221,12 +234,14 @@ impl Recipe for Roof {
         let floors = if cx.mode == Some(CURVES) {
             picked(cx, "error.roof.closed")?
         } else {
+            // The outline's own answers: the Low edge pick, of a flat roof, is not one of them.
+            let (answers, _) = roof_flat::split(cx);
             let points = if cx.mode == Some(TWO_CORNERS) {
-                two_corners(&run_points(cx))
+                two_corners(&answers)
             } else if cx.mode == Some(THREE_POINT) {
-                three_point_corners(&run_points(cx))
+                three_point_corners(&answers)
             } else {
-                run_points(cx)
+                answers
             };
             let outline = points.len() == 6 || roofs::rectangle(&points).is_some();
             if !outline {

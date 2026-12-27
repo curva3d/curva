@@ -2150,6 +2150,7 @@ prompt.roof.accept = Press Enter to make the roof, or choose an option
 prompt.roof.edge.start = First point of the roof's edge
 prompt.roof.edge.end = Second point: the other end of the edge
 prompt.roof.width = Third point: how far the roof reaches from the edge
+prompt.roof.low_edge = Low edge: a point near the edge the water runs to, or Enter for the longest edge
 prompt.roofopening.roof = Pick the roof whose openings change, then closed curves over it, or Remove
 prompt.roofopening.curves = Pick closed curves inside the roof; they become its openings
 prompt.roofopening.remove = Pick a point in the opening to remove
