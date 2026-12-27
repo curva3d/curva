@@ -109,3 +109,22 @@ fn a_sheet_numbered_by_hand_is_not_renumbered_by_a_reorder() {
         "the series is broken, so the numbers stay"
     );
 }
+
+#[test]
+fn numbering_from_the_largest_number_does_not_overflow() {
+    let mut doc = Document::default();
+    for name in ["Cover", "Plan", "Section"] {
+        doc.add_layout(name.to_owned(), paper_size("A3").unwrap(), true);
+    }
+    // A typed first number can saturate to u64::MAX; numbering from just below it must not panic.
+    assert_eq!(doc.number_in_panel_order("A-", u64::MAX - 1), 3);
+    assert_eq!(
+        numbers_in_order(&doc),
+        vec![
+            format!("A-{}", u64::MAX - 1),
+            format!("A-{}", u64::MAX),
+            format!("A-{}", u64::MAX),
+        ]
+    );
+    assert!(doc.number_series().is_some());
+}

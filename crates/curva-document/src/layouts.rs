@@ -385,7 +385,7 @@ impl Document {
     pub fn number_in_panel_order(&mut self, prefix: &str, first: u64) -> usize {
         let ids = self.panel_order();
         for (index, id) in ids.iter().enumerate() {
-            let number = format!("{prefix}{}", first + index as u64);
+            let number = format!("{prefix}{}", first.saturating_add(index as u64));
             self.set_layout_text(*id, crate::layout_folders::NUMBER, &number);
         }
         ids.len()
@@ -402,7 +402,7 @@ impl Document {
         let prefix = &first[..first.len() - digits];
         let start: u64 = first[first.len() - digits..].parse().ok()?;
         let in_series = ids.iter().enumerate().all(|(index, id)| {
-            let expected = format!("{prefix}{}", start + index as u64);
+            let expected = format!("{prefix}{}", start.saturating_add(index as u64));
             self.layout(*id).and_then(Layout::number) == Some(expected.as_str())
         });
         in_series.then(|| (prefix.to_owned(), start))
