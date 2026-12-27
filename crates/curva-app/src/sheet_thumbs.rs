@@ -11,7 +11,7 @@ use eframe::egui;
 use std::collections::HashMap;
 use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::sync::mpsc::{self, Receiver, TryRecvError};
 use std::time::Instant;
 
@@ -39,11 +39,13 @@ pub(crate) struct Thumbnails {
     working: Option<Job>,
     /// How many sheets' pictures have been worked out, so a still model can be seen to work out none.
     computed: usize,
+    /// The model's copy shared by the sheets drawn from one revision, and that revision.
+    copy: Option<(u64, Arc<Mutex<Document>>)>,
 }
 
-/// The cheap signal that the model may have changed: the undo history's place and the counts of objects, sheets and
-/// layers. Each one that changes changes this.
-type Signal = (usize, usize, usize, u64);
+/// The model's revision, and the layers as a picture reads them. A layer change that is not an undo step is seen by
+/// the layers part.
+type Signal = (u64, u64);
 
 /// What a sheet's picture shows, as a number for the settings and the objects themselves, shared by pointer: while a
 /// picture holds an object's pointer, that object's place in memory cannot be reused.
@@ -94,13 +96,9 @@ impl Thumbnails {
     /// Looks at the model. When its signal has moved, works out what each sheet's picture shows and which are out of
     /// date. A still model works nothing out.
     pub(crate) fn refresh(&mut self, doc: &Document, now: Instant) {
-        let state = doc.state();
-        let signal: Signal = (
-            doc.undo_mark(),
-            state.objects.len(),
-            state.layouts.len(),
-            layers_signal(doc),
-        );
+        // The revision is new for every change and every file, so it alone says whether the model is
+        // the one the pictures were made from; the layers are added for the changes that are not undo steps.
+        let signal: Signal = (doc.revision(), layers_signal(doc));
         if self.seen.map(|(seen, _)| seen) == Some(signal) {
             return;
         }
@@ -116,6 +114,10 @@ impl Thumbnails {
             }
             self.current.insert(layout.id, made);
         }
+        // A sheet that is gone takes its pictures with it, so none are kept for it.
+        let live: std::collections::HashSet<u64> = doc.layouts().iter().map(|l| l.id).collect();
+        self.made.retain(|sheet, _| live.contains(sheet));
+        self.textures.retain(|sheet, _| live.contains(sheet));
     }
 
     /// Collects a finished picture, and starts the next out-of-date one once the model has been still. Keeps frames
@@ -172,10 +174,25 @@ impl Thumbnails {
 
     /// Draws `sheet` on a background thread, from a copy of the model.
     fn start(&mut self, doc: &Document, sheet: u64, made: Made) {
-        let copy = doc.read_copy();
+        // One copy of the model serves every sheet drawn from the same revision. A copy is locked while
+        // its sheet is drawn, so the sheets are drawn one at a time as before.
+        let revision = doc.revision();
+        let kept = match &self.copy {
+            Some((from, copy)) if *from == revision => Some(Arc::clone(copy)),
+            _ => None,
+        };
+        let copy = match kept {
+            Some(copy) => copy,
+            None => {
+                let copy = Arc::new(Mutex::new(doc.read_copy()));
+                self.copy = Some((revision, Arc::clone(&copy)));
+                copy
+            }
+        };
         let (sender, done) = mpsc::channel();
         std::thread::spawn(move || {
-            let _ = sender.send(draw(&copy, sheet));
+            let drawn = copy.lock().ok().and_then(|doc| draw(&doc, sheet));
+            let _ = sender.send(drawn);
         });
         self.working = Some(Job { sheet, made, done });
     }
@@ -351,6 +368,37 @@ mod tests {
         let since = Instant::now();
         assert!(!still(since, since + Duration::from_millis(400)));
         assert!(still(since, since + Duration::from_millis(600)));
+    }
+
+    /// Two files opened in turn each have their own revision, so the pictures of the first are not
+    /// kept for the second.
+    #[test]
+    fn pictures_of_one_file_are_not_kept_for_another() {
+        let dir = std::env::temp_dir().join(format!("curva-thumbs-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("a folder");
+        let (first_path, second_path) = (dir.join("first.curva"), dir.join("second.curva"));
+        let mut first = Document::default();
+        first.add_layout("A".to_owned(), PAPER_SIZES[1], true);
+        first.add_annotation(text());
+        first.save(&first_path).expect("the first file saves");
+        let mut second = Document::default();
+        second.add_layout("A".to_owned(), PAPER_SIZES[1], true);
+        second.add_annotation(text());
+        second.save(&second_path).expect("the second file saves");
+        let first = Document::open(&first_path).expect("the first file opens");
+        let second = Document::open(&second_path).expect("the second file opens");
+        let mut thumbs = Thumbnails::default();
+        let now = Instant::now();
+        thumbs.refresh(&first, now);
+        drawn(&mut thumbs);
+        assert!(!thumbs.made.is_empty());
+        thumbs.refresh(&second, now);
+        assert!(
+            thumbs.made.is_empty(),
+            "the first file's pictures were kept for the second"
+        );
+        assert_eq!(thumbs.stale.len(), 1, "the second file's sheet is drawn");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
