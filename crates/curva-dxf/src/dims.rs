@@ -249,6 +249,7 @@ fn linear_in(kind: DimensionKind, base: &DimensionBase, points: [P; 3]) -> Annot
         y,
         style: 0,
         text: typed_in(base),
+        text_offset: None,
     })
 }
 
@@ -479,6 +480,7 @@ mod tests {
             y: [-1.0, 0.0, 0.0],
             style,
             text: None,
+            text_offset: None,
         }));
         for format in [Format::Dxf, Format::Dwg] {
             let (bytes, _) = export(&doc, None, format).unwrap();
@@ -789,6 +791,7 @@ mod tests {
             y: [0.0, 1.0, 0.0],
             style: 0,
             text: None,
+            text_offset: None,
         })));
         let circle = doc.add(curva_kernel::Curve::circle([0.0; 3], 5.0).unwrap());
         doc.define_block("Plan".to_owned(), [0.0; 3], &[dim, circle]);
@@ -822,6 +825,7 @@ mod tests {
                 y,
                 style: 0,
                 text: text.map(str::to_owned),
+                text_offset: None,
             })
         };
         let wanted = [

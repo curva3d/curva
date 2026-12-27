@@ -497,10 +497,13 @@ pub trait Recipe: Default + 'static {
     }
 
     /// Whether the answer just given can be taken. If not, it is dropped and the step asked
-    /// again, as Revolve asks again for an angle over a whole turn. Every answer is taken by
-    /// default.
-    fn accepts(&self, _cx: &Context<'_>) -> bool {
-        true
+    /// again, with the reason as its prompt, so the person sees why and can answer afresh. Every
+    /// answer is taken by default.
+    ///
+    /// # Errors
+    /// A message saying why the answer cannot be taken.
+    fn accepts(&self, _cx: &Context<'_>) -> Result<(), Message> {
+        Ok(())
     }
 
     /// A number option's starting value, taken from the model and the answers so far, which it
