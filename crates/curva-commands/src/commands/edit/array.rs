@@ -1,8 +1,9 @@
 //! `Array`, as in Rhino: copies objects into rows, columns and levels: the number of places in X,
-//! Y and Z, then the spacing for each direction with more than one. Rhino's unit cell picked with
-//! the mouse, and its `Number`, `Spacing` and `Preview` options, are still to
-//! come (`docs/commands/rhino-reference.md`). With `Mode=Fill` the lengths typed are what the
-//! whole array covers, rather than the spacing.
+//! Y and Z, then the spacing for each direction with more than one. The copies show while the
+//! numbers and spacings are typed, up to 200 of them, so a large array stays quick; Enter places
+//! them. Rhino's unit cell picked with the mouse, and its `Number` and `Spacing` options, are
+//! still to come (`docs/commands/rhino-reference.md`). With `Mode=Fill` the lengths typed are what
+//! the whole array covers, rather than the spacing.
 
 use crate::Message;
 use crate::commands::edit::support::bounds_of;

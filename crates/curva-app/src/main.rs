@@ -41,8 +41,12 @@ mod command_bar;
 mod command_jobs;
 mod command_line;
 mod cplane_history;
+mod descriptions;
 mod desktop;
+mod dimension_edit;
+mod dimension_layout;
 mod dots;
+mod drawing_aids;
 mod file_dialogs;
 mod flat_space;
 mod gestures;
@@ -50,6 +54,7 @@ mod grid;
 mod grips;
 mod gumball;
 mod gumball_relocate;
+mod held_preview;
 mod icons;
 mod inside_detail;
 mod keymap;
@@ -59,12 +64,17 @@ mod mesh_preview;
 mod mouse;
 mod named_views;
 mod navigation;
+mod neighbour_dimensions;
+mod neighbours;
 mod notices;
+mod opening_dimensions;
+mod opening_slide;
 mod opo_select;
 mod pan;
 mod pane_drawing;
 mod panels;
 mod part_picking;
+mod plan_pages;
 mod printing;
 mod recovery;
 mod scenes;
@@ -73,11 +83,13 @@ mod scrolling;
 mod selection_filter;
 mod selection_menu;
 mod settings;
+mod sheet_export;
 mod sheets;
 mod sheets_png;
 mod shortcut_profile;
 mod shortcut_settings;
 mod shortcuts;
+mod size_dimensions;
 mod sketchup_import;
 mod slab_edit;
 mod status_bar;
@@ -91,13 +103,14 @@ mod ui_kit;
 mod ui_pictures;
 mod updates;
 mod viewports;
+mod wall_dimensions;
 mod wall_edit;
 
 #[allow(clippy::wildcard_imports)]
 use {
-    agent::*, assistant_panel::*, benchmark::*, clipping::*, command_line::*, file_dialogs::*,
-    grid::*, gumball::*, mouse::*, notices::*, pane_drawing::*, panels::frames::*, settings::*,
-    sheets::*, sketchup_import::*, text_edit::*, top_bar::*, viewports::*,
+    agent::*, assistant_panel::*, benchmark::*, clipping::*, file_dialogs::*, grid::*, gumball::*,
+    mouse::*, notices::*, pane_drawing::*, panels::frames::*, settings::*, sheets::*,
+    sketchup_import::*, text_edit::*, top_bar::*, viewports::*,
 };
 
 use curva_commands::{DisplayMode, Kind, Message, Processor, Translations, ViewName, ViewRequest};
@@ -179,6 +192,14 @@ struct Curva {
     /// Rhino's Planar: points picked with the pointer stay level with the last one.
     planar: bool,
     grid_snap: bool,
+    /// Each viewport's plan drawn from its page, kept while what it reads is unchanged (live-plans spec §2).
+    plan_pages: std::cell::RefCell<plan_pages::PlanPages>,
+    /// The last frame's objects, to find what an edit changed (live-plans spec §3).
+    prev_objects: Vec<Arc<curva_document::Object>>,
+    /// The last frame that had a preview, which an edit holds over the plans.
+    last_preview: Option<held_preview::Preview>,
+    /// Each edit's preview, held until every shown plan page contains that edit.
+    held_previews: Vec<held_preview::HeldPreview>,
     /// Which kinds of object clicking and boxing may pick.
     pick_filter: selection_filter::SelectionFilter,
     /// Whether the selection filter row shows in the status bar.
@@ -192,6 +213,8 @@ struct Curva {
     /// The model and selection last drawn, and whether the hidden objects were drawn alone, as
     /// while ShowSelected asks.
     drawn: Option<(State, Vec<u64>, bool)>,
+    /// The sheet's own snap places the outlines were drawn with (its corners and edge middles).
+    sheet_places: Vec<Point>,
     benchmark: Option<Benchmark>,
     /// Keeps a recovery copy of the model; off for benchmarks.
     autosave: Option<recovery::Autosave>,
@@ -207,8 +230,10 @@ struct Curva {
     last_aim: Option<Point>,
     /// The last aim, with its snap, held while the view is turned or slid.
     held_aim: Option<(Point, Option<SnapHit>)>,
-    /// Objects copied with Ctrl+C or Ctrl+X, with their layers, for Ctrl+V.
-    clipboard: Vec<(Shape, Option<u64>, Option<curva_document::Recipe>)>,
+    /// Objects copied with Ctrl+C or Ctrl+X, each with its memory, for Ctrl+V; and the document
+    /// they came from, so a paste knows whether their walls are there.
+    clipboard: Vec<(curva_document::Object, Option<curva_document::Recipe>)>,
+    clipboard_source: u64,
     /// The command bar's own lines: an update on offer, the welcome.
     notices: Vec<Notice>,
     /// A newer release on offer.
@@ -227,6 +252,8 @@ struct Curva {
     startup: Startup,
     /// The panels' focus, sliding and dragging.
     frames: Frames,
+    /// The undo steps of drags on numbers in the panels: one drag is one step.
+    drags: curva_document::DragSteps,
     /// The Settings panel's tab and the questions it is asking.
     settings_ui: SettingsUi,
     /// The top bar's chosen command tab and specialization.
@@ -238,11 +265,11 @@ struct Curva {
 
 impl Curva {
     fn new(context: &eframe::CreationContext<'_>, benchmark: Option<BenchmarkScene>) -> Self {
-        context.egui_ctx.set_fonts(theme::fonts());
         install_renderers(context);
         let mut doc = curva_formats::new_document();
         let (left_behind, autosave) = autosaving(&doc, benchmark);
         let panes = starting_panes(&mut doc, benchmark);
+        let (settings, command_bar) = settings_and_bar(benchmark);
         Self {
             doc,
             processor: command_processor(benchmark.is_none()),
@@ -272,6 +299,10 @@ impl Curva {
             ortho: false,
             planar: false,
             grid_snap: false,
+            plan_pages: Default::default(),
+            prev_objects: Vec::new(),
+            last_preview: None,
+            held_previews: Vec::new(),
             pick_filter: selection_filter::SelectionFilter::default(),
             filter_row: false,
             outlines: Outlines::default(),
@@ -279,16 +310,18 @@ impl Curva {
             scene: Arc::new(Vec::new()),
             measured: panels::measure::Measure::default(),
             drawn: None,
+            sheet_places: Vec::new(),
             // Made after `starting_panes` has made the model.
             benchmark: benchmark.map(Benchmark::of),
             autosave,
-            settings: kept(theme::file(), benchmark, theme::Settings::load),
+            settings,
             closing: None,
             window_rect: egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1280.0, 800.0)),
             layout: kept(layout::file(), benchmark, layout::Layout::load),
             last_aim: None,
             held_aim: None,
             clipboard: Vec::new(),
+            clipboard_source: 0,
             notices: Vec::new(),
             update: None,
             ghosted: (Vec::new(), Arc::new(Vec::new())),
@@ -296,17 +329,24 @@ impl Curva {
             assistant: AssistantPanel::default(),
             gumball_state: GumballState::default(),
             mouse: MouseState::default(),
-            startup: Startup {
-                left_behind,
-                ..Startup::default()
-            },
+            startup: Startup::after(left_behind),
             frames: Frames::default(),
+            drags: Default::default(),
             settings_ui: SettingsUi::default(),
             bar: TopBar::default(),
-            command_bar: command_bar::CommandBar::default(),
+            command_bar,
             drawing: ViewportCache::default(),
         }
     }
+}
+
+/// The settings kept, and the command bar open in the specialization they name.
+fn settings_and_bar(
+    benchmark: Option<BenchmarkScene>,
+) -> (theme::Settings, command_bar::CommandBar) {
+    let settings = kept(theme::file(), benchmark, theme::Settings::load);
+    let bar = command_bar::CommandBar::opened(settings.specialization);
+    (settings, bar)
 }
 
 /// What the user's `file` keeps, read by `load`, or the standard: a benchmark always runs with the
@@ -342,9 +382,10 @@ fn command_processor(dialogs: bool) -> Processor {
     processor
 }
 
-/// Hands egui's renderer Curva's line drawer, and what Bevy starts from the first time a view
+/// Hands egui Curva's fonts, and its renderer Curva's line drawer, and what Bevy starts from the first time a view
 /// draws with it (decision 0028).
 fn install_renderers(context: &eframe::CreationContext<'_>) {
+    context.egui_ctx.set_fonts(theme::fonts());
     let Some(state) = context.wgpu_render_state.as_ref() else {
         return;
     };
@@ -413,7 +454,12 @@ const ICON_PNG: &[u8] = include_bytes!("../../../packaging/icons/curva-256.png")
 /// The icon as the window wants it, or `None` if it cannot be read, in which case the system's
 /// default icon shows.
 fn window_icon() -> Option<egui::IconData> {
-    let mut decoder = png::Decoder::new(std::io::Cursor::new(ICON_PNG));
+    read_icon(ICON_PNG)
+}
+
+/// A picture built into Curva, or `None` if it cannot be read.
+fn read_icon(png: &[u8]) -> Option<egui::IconData> {
+    let mut decoder = png::Decoder::new(std::io::Cursor::new(png));
     decoder.set_transformations(
         png::Transformations::normalize_to_color8() | png::Transformations::ALPHA,
     );
@@ -498,9 +544,28 @@ impl Curva {
     }
 
     fn frame_ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
+        let (down, escape) = ui.input(|i| (i.pointer.any_down(), i.key_pressed(egui::Key::Escape)));
+        self.drags.observe(&mut self.doc, down, escape);
         self.take_ui_harnesses(ui);
         self.apply_theme(ui.ctx());
         self.serve_file_dialogs(frame);
+        // A live remake that took over its wait is applied here when it finishes.
+        if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+            let key = match self.doc.escape_remakes() {
+                Some(true) => Some("done.escape_undid_remake"),
+                Some(false) => Some("error.remake_stopped"),
+                None => None,
+            };
+            if let Some(key) = key {
+                let line = self.text.render(&Message::new(key));
+                self.processor.note(line);
+            }
+        }
+        self.doc.finish_remakes(false);
+        if self.doc.has_pending_remakes() {
+            ui.ctx().request_repaint_after(ui_kit::REPAINT_EVERY);
+        }
+        self.report_remake_failures();
         self.follow_space();
         self.text_editor(ui.ctx());
         self.follow_document(ui.ctx());
@@ -528,6 +593,13 @@ impl Curva {
         // frames keep coming so the command bar's progress moves (#480).
         if self.processor.poll(&mut self.doc) || !curva_document::progress::running().is_empty() {
             ui.ctx().request_repaint_after(ui_kit::PROGRESS_EVERY);
+        }
+        // A plan page being built in the background shows when it is ready, so the frames keep
+        // coming until then.
+        // A held edit's preview keeps the frames coming until its page is shown, and the status
+        // line says the plan is updating after 0.3 s (live-plans spec §3).
+        if self.plan_pages.borrow().busy() || !self.held_previews.is_empty() {
+            ui.ctx().request_repaint_after(ui_kit::REPAINT_EVERY);
         }
         // What is typed holds the preview and the next click, as long as it stays typed (#510).
         self.processor.set_typed(&self.doc, &self.typed);

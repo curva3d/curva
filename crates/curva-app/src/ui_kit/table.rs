@@ -82,7 +82,7 @@ pub(crate) fn drag_grip(ui: &mut egui::Ui, width: f32, height: f32) -> egui::Res
 /// A field with no frame, `width` wide, for words in a cell that keep all their room.
 pub(crate) fn plain_field(ui: &mut egui::Ui, text: &mut String, width: f32) -> egui::Response {
     ui.add(
-        egui::TextEdit::singleline(text)
+        super::field(text)
             .frame(egui::Frame::NONE)
             .margin(egui::Margin::symmetric(2, 0))
             .desired_width(width),
@@ -149,5 +149,5 @@ pub(crate) fn tick_when(ui: &mut egui::Ui, enabled: bool, on: &mut bool) -> egui
 /// on (owner, 23 November 2026): fainter than [`chosen_row`], with no edge.
 pub(crate) fn related_row(ui: &egui::Ui, rect: egui::Rect) {
     ui.painter()
-        .rect_filled(rect, super::CONTROL_RADIUS / 2, colours::related_fill());
+        .rect_filled(rect, super::CONTROL_RADIUS, colours::related_fill());
 }

@@ -5,6 +5,31 @@
 /// A colour, red, green and blue from 0 to 1.
 pub type Colour = [f32; 3];
 
+/// An arc or a circle on paper, in millimetres, as the projection of a true arc or circle of the
+/// model keeps it. An arc starts `start_deg` counter-clockwise from the paper's horizontal and
+/// turns `sweep_deg` counter-clockwise, so `sweep_deg` is positive.
+#[derive(Clone, Debug, PartialEq)]
+pub enum PageArc {
+    /// Part of a circle.
+    Arc {
+        /// The centre.
+        centre: [f64; 2],
+        /// The radius.
+        radius: f64,
+        /// Where it starts, in degrees counter-clockwise from the paper's horizontal.
+        start_deg: f64,
+        /// How far it turns, in degrees counter-clockwise; positive.
+        sweep_deg: f64,
+    },
+    /// A whole circle.
+    Circle {
+        /// The centre.
+        centre: [f64; 2],
+        /// The radius.
+        radius: f64,
+    },
+}
+
 /// One mark on paper.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Mark {
@@ -23,6 +48,9 @@ pub enum Mark {
         /// The object it was drawn from, for picking and snapping on the page; `None` for a mark
         /// drawn from no object. Writers ignore it (spec `live-plans.md` §5).
         source: Option<u64>,
+        /// The arc or circle the points are sampled from, when it is one whole curve on paper: a
+        /// writer may keep it as an arc. The points are the same either way.
+        arc: Option<PageArc>,
     },
     /// A filled shape: closed outlines, inside even–odd so inner outlines are holes.
     Fill {
@@ -33,6 +61,33 @@ pub enum Mark {
         /// The object it was drawn from, as for a line.
         source: Option<u64>,
     },
+    /// Text, invisible over the outlines it is drawn with, so that a reader can search and copy it.
+    Text {
+        /// One line of the text.
+        content: String,
+        /// Where the line starts, in page millimetres.
+        origin: [f64; 2],
+        /// The direction its letters run, a unit vector in page millimetres.
+        direction: [f64; 2],
+        /// The height of its capitals, in page millimetres.
+        letters: f64,
+        /// The object it came from, if any.
+        source: Option<u64>,
+    },
+}
+
+/// PDF points in a millimetre (1/72 inch over 25.4 mm).
+pub const POINTS_PER_MM: f64 = 72.0 / 25.4;
+
+/// Where a paper point lies on a PDF page `height` millimetres tall, in points. Paper is up from
+/// the page's bottom edge in millimetres; the PDF is down from its top edge in points. This is the
+/// one mapping of paper to PDF, which the PDF writer uses and the screen is tested against.
+#[must_use]
+pub fn pdf_point(p: [f64; 2], height: f64) -> [f32; 2] {
+    [
+        (p[0] * POINTS_PER_MM) as f32,
+        ((height - p[1]) * POINTS_PER_MM) as f32,
+    ]
 }
 
 /// A sheet of paper and what is on it.

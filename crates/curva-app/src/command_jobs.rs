@@ -31,7 +31,7 @@ impl Curva {
     /// The running jobs' progress line along the top of `bar` and the chip at its right end;
     /// returns whether the chip asked to stop them.
     pub(crate) fn command_jobs(&mut self, ui: &egui::Ui, bar: egui::Rect) -> bool {
-        let jobs = curva_document::progress::running();
+        let jobs = curva_document::progress::shown();
         let Some(job) = jobs.first() else {
             return false;
         };
@@ -44,13 +44,13 @@ impl Curva {
             }
         };
         ui_kit::progress_line(ui, bar, from, to);
-        // The chip, at the right end of the bar's first row.
+        // The chip, above the panel's right end, clear of what is typed.
         let mut label = chip_text(&self.text, job);
         if jobs.len() > 1 {
             label = format!("{label} (+{})", jobs.len() - 1);
         }
-        let corner = egui::pos2(bar.right() - ui_kit::PAD, bar.top() + 6.0);
-        let response = ui_kit::busy_chip(ui, corner, label);
+        let corner = egui::pos2(bar.right() - ui_kit::PAD, bar.top() - ui_kit::CHIP_GAP);
+        let response = ui_kit::busy_chip(ui.ctx(), corner, label);
         let mut stop = false;
         egui::Popup::from_toggle_button_response(&response).show(|ui| {
             for job in &jobs {

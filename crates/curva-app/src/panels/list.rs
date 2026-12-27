@@ -5,7 +5,7 @@
 use crate::Curva;
 use crate::icons::panels::{self as icons, PanelIcon};
 use crate::layout::Piece;
-use crate::ui_kit::{self, STYLES_WIDTH, Scroll};
+use crate::ui_kit::{self, SIDE_WIDTH, STYLES_WIDTH, Scroll};
 use eframe::egui;
 
 /// One panel.
@@ -53,7 +53,8 @@ pub(crate) const PANELS: &[Panel] = &[
         name: "ui.piece.operations",
         icon: icons::command_tabs,
         start: Start::Placed,
-        scroll: Some(Scroll::Down),
+        // It is as tall as its buttons; what does not fit is behind the dots.
+        scroll: None,
         draw: |app, ui| app.command_tabs(ui),
     },
     Panel {
@@ -84,7 +85,7 @@ pub(crate) const PANELS: &[Panel] = &[
         piece: Piece::Agent,
         name: "ui.piece.assistant",
         icon: icons::agent,
-        start: Start::Placed,
+        start: Start::Called(Opening::Column(SIDE_WIDTH)),
         scroll: Some(Scroll::Down),
         draw: |app, ui| app.assistant_panel(ui),
     },
@@ -103,6 +104,14 @@ pub(crate) const PANELS: &[Panel] = &[
         start: Start::Placed,
         scroll: None,
         draw: |app, ui| app.status_piece(ui),
+    },
+    Panel {
+        piece: Piece::Aids,
+        name: "ui.piece.aids",
+        icon: icons::aids,
+        start: Start::Placed,
+        scroll: None,
+        draw: |app, ui| app.aids_piece(ui),
     },
     Panel {
         piece: Piece::Settings,
