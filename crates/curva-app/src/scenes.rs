@@ -42,12 +42,15 @@ impl Curva {
             .processor
             .current_request()
             .is_some_and(|request| request.hidden_only);
+        let places = self.sheet_snap_places();
         let (model_same, selection_same) =
             self.drawn
                 .as_ref()
                 .map_or((false, false), |(state, chosen, alone)| {
                     (
-                        state.same_as(self.doc.state()) && *alone == hidden_only,
+                        state.same_as(self.doc.state())
+                            && *alone == hidden_only
+                            && self.sheet_places == places,
                         chosen == &selection,
                     )
                 });
@@ -55,7 +58,8 @@ impl Curva {
         // selection only goes to the graphics card's selection table (spec
         // `display-pipeline.md` step 4).
         if !model_same {
-            self.redraw_outlines(hidden_only);
+            self.redraw_outlines(hidden_only, &places);
+            self.sheet_places = places;
             self.take_parts();
         }
         if !model_same || !selection_same {
@@ -77,7 +81,7 @@ impl Curva {
     }
 
     /// Draws the outlines the picks and snaps read, from the model as this pane shows it.
-    fn redraw_outlines(&mut self, hidden_only: bool) {
+    fn redraw_outlines(&mut self, hidden_only: bool, places: &[Point]) {
         // Text fields read the file and the time as well as the model.
         self.drawing.meshes.fields = curva_document::fields::FieldContext::now(self.doc.path());
         let ink = self.standard_ink();
@@ -108,6 +112,10 @@ impl Curva {
             )
         }
         .inked(ink);
+        // The sheets' own corners and middles are places to snap to.
+        let (corners, middles) = crate::sheets::corners_and_middles(places);
+        self.outlines.add_snap_places(curva_viewport::SnapKind::End, corners);
+        self.outlines.add_snap_places(curva_viewport::SnapKind::Mid, middles);
         // The trees snapping searches, made away from the frame (#130).
         self.outlines.prepare_snapping();
         curva_document::OPENING_SHOWN.store(true, std::sync::atomic::Ordering::SeqCst);

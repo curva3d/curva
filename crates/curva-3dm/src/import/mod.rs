@@ -16,6 +16,7 @@ use std::collections::BTreeMap;
 mod annotation;
 mod breps;
 mod curves;
+mod drawn;
 mod objects;
 mod surfaces;
 mod views;

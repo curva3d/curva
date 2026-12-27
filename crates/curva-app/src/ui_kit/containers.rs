@@ -126,8 +126,6 @@ pub(crate) fn popup_frame(ui: &egui::Ui) -> egui::Frame {
 pub(crate) enum Scroll {
     Down,
     Both,
-    /// Down, kept at the bottom as more is added, as the command history.
-    DownFromBottom,
 }
 
 /// A panel's contents, scrolling `way` when they do not fit, filling the panel.
@@ -135,7 +133,6 @@ pub(crate) fn scroll<R>(ui: &mut egui::Ui, way: Scroll, add: impl FnOnce(&mut eg
     let area = match way {
         Scroll::Down => egui::ScrollArea::vertical(),
         Scroll::Both => egui::ScrollArea::both(),
-        Scroll::DownFromBottom => egui::ScrollArea::vertical().stick_to_bottom(true),
     };
     area.auto_shrink([false, false]).show(ui, add).inner
 }

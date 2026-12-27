@@ -61,14 +61,23 @@ mod tests {
             "ui.focus.on",
             "ui.focus.off",
             "ui.osnap",
+            "ui.snaps",
+            "ui.filter",
+            "ui.level.current",
+            "ui.layer.current",
+            "ui.command.fold",
+            "ui.command.unfold",
+            "ui.command.cancel",
+            "ui.command.done",
         ];
         keys.extend(
             crate::command_bar::TAB_GROUPS
                 .iter()
+                .chain(crate::command_bar::ARCHITECTURE_GROUPS)
                 .map(|group| group.name),
         );
-        keys.extend(crate::status_bar::AIDS);
-        keys.extend(crate::command_line::SNAP_KINDS.map(crate::snap_label));
+        keys.extend(crate::drawing_aids::AIDS);
+        keys.extend(crate::drawing_aids::SNAP_KINDS.map(crate::snap_label));
         keys.extend(crate::panels::list::PANELS.iter().map(|panel| panel.name));
         keys
     }

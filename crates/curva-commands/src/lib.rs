@@ -12,7 +12,7 @@ mod working;
 use curva_document::Document;
 use curva_kernel::{Curve, Point};
 
-pub use processor::Processor;
+pub use processor::{HistoryLine, Processor};
 pub use text::Translations;
 pub use working::{Finish, Working};
 
@@ -149,6 +149,8 @@ pub const PAT_FILES: FileFormat = ("files.pat", &["pat"]);
 pub enum PrintTo {
     /// A PDF file at this location, every page in it.
     Pdf(String),
+    /// One PDF file per sheet, in this folder, each named after its sheet's number and name.
+    PdfEachSheet(String),
     /// SVG files at this location: one for one page; for more, one each, named after their
     /// layouts beside it.
     Svg(String),

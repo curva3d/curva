@@ -39,6 +39,7 @@ mod documentation;
 mod edit;
 mod files;
 mod layouts;
+pub use layouts::layout::{new_sheet, usual_paper};
 pub mod mesh;
 #[cfg(test)]
 mod mesh_subd_harness;
@@ -103,6 +104,16 @@ pub mod tabs {
     pub const ANALYZE: &[&str] = super::analyze::TAB;
     /// The Select tab.
     pub const SELECT: &[&str] = super::select::TAB;
+    /// The Walls and openings group of the Architecture tab.
+    pub const WALLS: &[&str] = super::architecture::WALLS;
+    /// Its Floors and roofs group.
+    pub const FLOORS: &[&str] = super::architecture::FLOORS;
+    /// Its Levels and stairs group.
+    pub const LEVELS: &[&str] = super::architecture::LEVELS;
+    /// The Sections group.
+    pub const SECTIONS: &[&str] = super::documentation::TAB;
+    /// The Views group.
+    pub const VIEWS: &[&str] = super::view::TAB;
 }
 
 /// The command list: every command Curva has, in the order of `order.rs`.
@@ -230,6 +241,11 @@ mod tests {
             tabs::LAYOUTS,
             tabs::ANALYZE,
             tabs::SELECT,
+            tabs::WALLS,
+            tabs::FLOORS,
+            tabs::LEVELS,
+            tabs::SECTIONS,
+            tabs::VIEWS,
         ];
         let mut seen = std::collections::BTreeSet::new();
         for name in all.iter().flat_map(|tab| tab.iter()) {
@@ -242,6 +258,10 @@ mod tests {
                 "{} has no Mesh button",
                 def.name
             );
+        }
+        // A new architecture command needs its line in one of the folder's lists.
+        for def in architecture::COMMANDS.iter().chain(documentation::COMMANDS) {
+            assert!(seen.contains(def.name), "{} has no button", def.name);
         }
         for def in subd::COMMANDS {
             assert!(
@@ -305,6 +325,7 @@ mod tests {
     /// For each command that changes geometry, the typed steps that reach its live preview.
     /// A new command must be added here, which is how the preview rule in AGENTS.md is enforced.
     const PREVIEW_STEPS: &[(&str, &[&str])] = &[
+        ("GuideGrid", &["0,0", "0", "2 1000"]),
         ("SubDBox", &["0,0"]),
         ("SubDPlane", &["0,0"]),
         ("SubDSphere", &["0,0"]),
@@ -338,6 +359,7 @@ mod tests {
         ("Cylinder", &["0,0"]),
         ("Cone", &["0,0"]),
         ("TruncatedCone", &["0,0"]),
+        ("TruncatedPyramid", &["0,0"]),
         ("Torus", &["0,0"]),
         ("Tube", &["0,0"]),
         ("Polygon", &["0,0"]),
