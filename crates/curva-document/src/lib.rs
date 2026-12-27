@@ -178,6 +178,9 @@ pub struct Document {
     unknown_on_open: Vec<String>,
     state: State,
     selection: BTreeSet<u64>,
+    /// Set by the command processor while a command that records undo runs. Then the document's own
+    /// edits record nothing, and the processor records the whole run as one step. Not saved.
+    command_running: bool,
     /// Earlier states, each with the selection that came with it, newest last.
     undo: Vec<Step>,
     /// Undone states, each with its selection, newest last.
@@ -619,6 +622,9 @@ impl Document {
     /// As [`Self::record_change`], with the selection there was before the change, which an undo
     /// brings back with the model.
     pub fn record_change_with(&mut self, before: State, selection: &[u64]) {
+        if self.command_running {
+            return;
+        }
         self.record_change(before);
         if let Some(step) = self.undo.last_mut() {
             step.selection = selection.iter().copied().collect();
@@ -659,6 +665,13 @@ impl Document {
         }
     }
 
+    /// Sets whether a command that records undo is running, and returns the value before, which the
+    /// processor puts back when the command's code is done. While it is set, the document's own
+    /// edits record nothing: the processor records the whole run as one step.
+    pub fn set_command_running(&mut self, running: bool) -> bool {
+        std::mem::replace(&mut self.command_running, running)
+    }
+
     /// Puts the state, the view styles and the saved views back as they were at a command's start,
     /// without touching undo.
     pub fn restore_with_views(
@@ -672,8 +685,12 @@ impl Document {
         self.restore(state);
     }
 
-    /// Records `before` as one undo step, and clears anything that could be redone.
+    /// Records `before` as one undo step, and clears anything that could be redone. Nothing is
+    /// recorded while a command runs: the processor records its whole run.
     pub fn record_change(&mut self, before: State) {
+        if self.command_running {
+            return;
+        }
         // An object change leaves the view styles and the views as they are, so neither is kept.
         self.record_before(before, None, None);
     }
@@ -1357,5 +1374,28 @@ mod undo_with_views_tests {
         assert!(doc.views().is_empty(), "undo takes the view back");
         assert!(doc.redo());
         assert_eq!(doc.views().len(), 1, "redo brings it back");
+    }
+
+    #[test]
+    fn a_panel_rename_of_a_view_is_one_undo_step_and_redo_brings_the_new_name_back() {
+        let mut doc = Document::default();
+        doc.save_view(a_view("Plan"));
+        assert!(doc.rename_view("Plan", "Ground plan"));
+        assert_eq!(doc.views()[0].name, "Ground plan");
+        assert!(doc.undo());
+        assert_eq!(
+            doc.views()[0].name,
+            "Plan",
+            "one undo brings the old name back"
+        );
+        assert!(doc.undo(), "the step that saved the view is still there");
+        assert!(doc.views().is_empty());
+        assert!(doc.redo());
+        assert!(doc.redo());
+        assert_eq!(
+            doc.views()[0].name,
+            "Ground plan",
+            "redo brings the new name back"
+        );
     }
 }

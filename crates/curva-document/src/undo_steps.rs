@@ -57,8 +57,12 @@ impl Document {
     }
 
     /// Runs an edit of the model, its styles or its views as one undo step, if it changed any of
-    /// them. A nested edit must not be run inside another: the outer one records the whole change.
+    /// them. Nothing is recorded while a command runs: the processor records the whole run. A
+    /// nested edit must not be run inside another: the outer one records the whole change.
     pub(crate) fn styles_edit<R>(&mut self, edit: impl FnOnce(&mut Self) -> R) -> R {
+        if self.command_running {
+            return edit(self);
+        }
         let before = self.state.clone();
         let styles = self.styles.clone();
         let views = self.views.clone();

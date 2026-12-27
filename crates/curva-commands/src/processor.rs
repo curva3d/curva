@@ -591,7 +591,8 @@ impl Processor {
             active.picked.extend(ids.iter().copied());
             active.selection_at_pick = doc.selection();
         }
-        let step = active.command.step(doc, answer);
+        let records = active.def.records_undo;
+        let step = run_command(doc, records, |doc| active.command.step(doc, answer));
         self.take_step(doc, step);
     }
 
@@ -618,8 +619,9 @@ impl Processor {
             return true;
         };
         self.working = None;
+        let records = self.active.as_ref().is_some_and(|a| a.def.records_undo);
         let step = match finished {
-            Ok(finish) => finish(doc),
+            Ok(finish) => run_command(doc, records, finish),
             Err(()) => Step::Failed(Message::new("error.work_failed")),
         };
         self.take_step(doc, step);
@@ -686,6 +688,7 @@ impl Processor {
         let Some(active) = self.active.as_mut() else {
             return;
         };
+        let records = active.def.records_undo;
         match step {
             Step::Working(working) => {
                 if self.dialogs {
@@ -696,7 +699,7 @@ impl Processor {
                 } else {
                     // Scripts and agents have no frames: they wait for it.
                     let step = match working.wait() {
-                        Ok(finish) => finish(doc),
+                        Ok(finish) => run_command(doc, records, finish),
                         Err(()) => Step::Failed(Message::new("error.work_failed")),
                     };
                     self.take_step(doc, step);
@@ -762,6 +765,16 @@ impl Processor {
             }
         }
     }
+}
+
+/// Runs the code of a command on the model. When the command records undo, the document is told a
+/// command runs for the time, so its own edits record nothing and the whole run is one step, kept by
+/// `history::keep_undo`. The flag is put back as it was, as a command may run another inside it.
+fn run_command<R>(doc: &mut Document, records: bool, run: impl FnOnce(&mut Document) -> R) -> R {
+    let outer = doc.set_command_running(records);
+    let result = run(doc);
+    doc.set_command_running(outer);
+    result
 }
 
 #[cfg(test)]
@@ -1360,5 +1373,69 @@ mod tests {
         assert_eq!(doc.state().objects.len(), 3);
         processor.submit(&mut doc, "undo");
         assert_eq!(doc.state(), &before);
+    }
+
+    /// A command that adds a line and a saved view in one run, as the view commands add views.
+    #[derive(Default)]
+    struct LineAndView;
+
+    impl Command for LineAndView {
+        fn step(&mut self, doc: &mut Document, _answer: Option<Answer>) -> Step {
+            doc.add(Curve::line([0.0; 3], [1.0, 0.0, 0.0]).unwrap());
+            doc.save_view(curva_document::SavedView {
+                name: "Plan".to_owned(),
+                kind: "Top".to_owned(),
+                target: [0.0; 3],
+                yaw: 0.0,
+                pitch: 0.0,
+                distance: 10.0,
+                axes: None,
+                parallel: true,
+                lens: None,
+                style: None,
+                hidden_layers: None,
+                sun: None,
+                locked: false,
+                id: 0,
+                crop: None,
+                folder: None,
+                scale: None,
+                section_cut: None,
+            });
+            Step::Done(None)
+        }
+    }
+
+    fn make_line_and_view() -> Box<dyn Command> {
+        Box::new(LineAndView)
+    }
+
+    static LINE_AND_VIEW: CommandDef = CommandDef {
+        name: "LineAndView",
+        aliases: &[],
+        repeatable: false,
+        records_undo: true,
+        make: make_line_and_view,
+        options: &[],
+        recipe: false,
+    };
+
+    #[test]
+    fn a_command_that_adds_a_line_and_a_view_is_one_undo_step() {
+        let mut doc = Document::default();
+        let mut processor = Processor::default();
+        processor.start(&mut doc, &LINE_AND_VIEW);
+        assert_eq!(doc.state().objects.len(), 1);
+        assert_eq!(doc.views().len(), 1);
+        assert!(doc.undo());
+        assert!(doc.state().objects.is_empty());
+        assert!(doc.views().is_empty(), "one undo takes the view away too");
+        assert!(
+            !doc.undo(),
+            "the command was one step, not one for each change"
+        );
+        assert!(doc.redo());
+        assert_eq!(doc.state().objects.len(), 1);
+        assert_eq!(doc.views().len(), 1, "one redo brings both back");
     }
 }
