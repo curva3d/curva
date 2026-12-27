@@ -303,7 +303,7 @@ mod tests {
     use crate::commands::run;
     use curva_document::annotation::Annotation;
     use curva_document::room_spaces::{ROOM_KEY, ROOM_OPEN_KEY};
-    use curva_document::spaces::{HEIGHT_KEY, OUTLINE_KEY, TEMPLATE_KEY};
+    use curva_document::spaces::{HEIGHT_KEY, LABEL_OFFSET_KEY, OUTLINE_KEY, TEMPLATE_KEY};
     use curva_document::{Document, Shape};
     use curva_kernel::Curve;
 
@@ -411,6 +411,53 @@ mod tests {
     }
 
     /// Draws a rectangle of four walls, 6 m by 4 m, and returns the walls' ids.
+    /// Where a label is written.
+    fn label_origin(doc: &Document, label: u64) -> [f64; 3] {
+        let object = doc.state().objects.iter().find(|o| o.id == label).unwrap();
+        match &object.shape {
+            Shape::Annotation(Annotation::Text(text)) => text.origin,
+            _ => panic!("a label is a text"),
+        }
+    }
+
+    /// A space in the left room of the box, its label moved by hand to `offset` from the room's centre.
+    fn space_with_label_at(doc: &mut Document, offset: &str) -> u64 {
+        box_of_walls(doc);
+        run(doc, &["wall", "3000,0", "3000,4000", ""]);
+        run(doc, &["Space", "Point", "1500,2000", ""]);
+        let label = room_labels(doc)[0];
+        doc.add_user_text(label, &[(LABEL_OFFSET_KEY.to_owned(), offset.to_owned())]);
+        doc.refresh_history();
+        label
+    }
+
+    #[test]
+    fn a_label_the_move_leaves_outside_the_new_room_goes_to_its_centre() {
+        let mut doc = Document::default();
+        let label = space_with_label_at(&mut doc, "-1800 0 0");
+        doc.points_on(&[label]);
+        assert_eq!(
+            doc.move_room_points(&[(label, 1)], |_| [4500.0, 2000.0, 0.0]),
+            1
+        );
+        let x = label_origin(&doc, label)[0];
+        assert!(x > 3000.0 && x < 6000.0, "{x}");
+        assert!((x - 4500.0).abs() < 1.0, "{x}");
+    }
+
+    #[test]
+    fn a_label_a_person_placed_inside_the_new_room_stays_where_it_is() {
+        let mut doc = Document::default();
+        let label = space_with_label_at(&mut doc, "300 0 0");
+        doc.points_on(&[label]);
+        assert_eq!(
+            doc.move_room_points(&[(label, 1)], |_| [4500.0, 2000.0, 0.0]),
+            1
+        );
+        let x = label_origin(&doc, label)[0];
+        assert!((x - 4800.0).abs() < 1.0, "{x}");
+    }
+
     fn box_of_walls(doc: &mut Document) -> Vec<u64> {
         for line in [
             ["0,0", "6000,0"],
