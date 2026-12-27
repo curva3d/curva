@@ -8,7 +8,7 @@ use eframe::egui;
 /// The frame a placed view gets, in sheet units, at the sheet's top left. The person can move or
 /// size it afterwards.
 /// A view dragged by its handle, to a folder's header or to the "No folder" header.
-struct DraggedView(u64);
+pub(crate) struct DraggedView(pub(crate) u64);
 
 impl Curva {
     /// The Views panel: a button for a new folder, the views in no folder, then each folder with its
@@ -231,7 +231,7 @@ impl Curva {
 
     /// Places a view on the sheet in the first free space that holds it, at its own scale, as one undo step. The
     /// model's size is not known yet, so its frame takes the default size. If there is no room, the command line says so.
-    fn place_view(&mut self, view: u64, name: &str, sheet: u64) {
+    pub(crate) fn place_view(&mut self, view: u64, name: &str, sheet: u64) {
         let shows = self
             .doc
             .view_by_id(view)
