@@ -479,6 +479,7 @@ ui.opo.door_sides = Door
 ui.opo.window_sides = Window
 ui.opo.hinge_right = Hinge on the right
 ui.opo.swing_flipped = Swing to the other side
+ui.opo.door_position = Position
 ui.properties.mesh_closed = Closed mesh
 ui.properties.mesh_open = Open mesh
 ui.properties.points = Points
