@@ -361,4 +361,20 @@ mod tests {
         let door = doc.state().objects.last().unwrap().id;
         assert!(doc.opo_object(door).unwrap().values.is_empty());
     }
+    #[test]
+    fn each_click_places_a_door_until_enter_ends_the_command() {
+        let mut doc = with_wall();
+        let processor = run(&mut doc, &["door", "1000,300", "3000,300", ""]);
+        assert!(!processor.is_running());
+        let doors = doc
+            .state()
+            .objects
+            .iter()
+            .filter(|o| {
+                doc.opo_object(o.id)
+                    .is_some_and(|opo| opo.opo_type == DOOR_TYPE)
+            })
+            .count();
+        assert_eq!(doors, 2, "one door for each click");
+    }
 }
