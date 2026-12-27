@@ -723,4 +723,17 @@ mod tests {
             "no such layer"
         );
     }
+
+    #[test]
+    fn a_layer_colour_change_is_undone_as_one_step() {
+        let mut doc = Document::default();
+        let id = doc.add_layer("Walls".to_owned());
+        let first = doc.state().layer(id).unwrap().colour;
+        let before = doc.state().clone();
+        doc.set_layer_colour(id, [1.0, 0.0, 0.0]);
+        doc.record_change(before);
+        assert_eq!(doc.state().layer(id).unwrap().colour, [1.0, 0.0, 0.0]);
+        assert!(doc.undo());
+        assert_eq!(doc.state().layer(id).unwrap().colour, first);
+    }
 }
