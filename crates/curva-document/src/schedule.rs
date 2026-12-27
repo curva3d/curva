@@ -28,6 +28,8 @@ pub const NUMBER_KEY: &str = ".curva.va.number";
 pub const LEVEL_FILTER_KEY: &str = ".curva.va.table.level";
 /// The user text key a schedule keeps the column its rows are sorted by under, `""` for none.
 pub const SORT_KEY: &str = ".curva.va.table.sort";
+/// Set to `1` when the table's rows are sorted from the largest down.
+pub const SORT_DESC_KEY: &str = ".curva.va.table.sort.descending";
 
 /// What a schedule shows of its rows: the level it lists, and the column they are sorted by.
 #[derive(Clone, Copy, Debug, Default)]
@@ -36,6 +38,8 @@ pub struct View<'a> {
     pub level: &'a str,
     /// The column the rows are sorted by; empty for none.
     pub sort: &'a str,
+    /// Whether the rows are sorted from the largest down, rather than from the smallest up.
+    pub descending: bool,
     /// Whether objects of the same size and level share one row, with their count and their
     /// numbers listed. Off by default: each object then has its own row.
     pub group: bool,
@@ -311,7 +315,13 @@ fn finish_rows(mut rows: Vec<Vec<String>>, fields: &[&Field], view: &View<'_>) -
         rows = grouped(fields, rows);
     }
     if let Some(at) = fields.iter().position(|field| field.key == view.sort) {
-        rows.sort_by(|a, b| compare_cells(&a[at], &b[at]));
+        rows.sort_by(|a, b| {
+            if view.descending {
+                compare_cells(&b[at], &a[at])
+            } else {
+                compare_cells(&a[at], &b[at])
+            }
+        });
     }
     rows
 }
@@ -461,6 +471,7 @@ impl<'a> Settings<'a> {
             view: View {
                 level: text_of(marks, LEVEL_FILTER_KEY),
                 sort: text_of(marks, SORT_KEY),
+                descending: text_of(marks, SORT_DESC_KEY) == "1",
                 group: text_of(marks, GROUP_KEY) == "1",
             },
         })

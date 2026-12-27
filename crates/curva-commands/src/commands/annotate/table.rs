@@ -11,7 +11,7 @@ use curva_architecture::{doors, slabs, walls, windows};
 use curva_document::Shape;
 use curva_document::annotation::{Annotation, Text, TextAlign};
 use curva_document::schedule::{
-    self, FIELDS_KEY, GROUP_KEY, HEADING_KEY, KINDS_KEY, LEVEL_FILTER_KEY,
+    self, FIELDS_KEY, GROUP_KEY, HEADING_KEY, KINDS_KEY, LEVEL_FILTER_KEY, SORT_DESC_KEY, SORT_KEY,
 };
 use curva_document::schedule::{SCHEDULE_KEY, TABLE_KEY, TOTALS_KEY, View};
 
@@ -23,6 +23,13 @@ const HEADING: &str = "Heading";
 const GROUP: &str = "Group";
 /// The option that lists only the objects on one level, by its name. Empty lists every level.
 const LEVEL: &str = "Level";
+/// The option that sorts the rows by one of the table's own columns, named by its heading.
+const SORT: &str = "Sort";
+/// The option that puts the sorted rows in ascending or descending order.
+const ORDER: &str = "Order";
+const NONE: &str = "None";
+const ASCENDING: &str = "Ascending";
+const DESCENDING: &str = "Descending";
 /// The option that gives a number to each listed object that has none. Numbers already given stay.
 const NUMBER: &str = "Number";
 /// The option that names the kind of table. It is asked for first, so the table is not placed and
@@ -77,7 +84,7 @@ fn kind_of(name: &str) -> Kind {
 }
 
 /// The user text that marks a table and keeps its view of the model.
-fn marks(kind: &Kind, list: &str, options: [bool; 3], level: &str) -> Vec<(String, String)> {
+fn marks(kind: &Kind, list: &str, options: [bool; 3], view: &View<'_>) -> Vec<(String, String)> {
     let flag = |on: bool| String::from(if on { "1" } else { "0" });
     let kinds = format!("{}={}", kind.label, kind.type_key);
     let mut marks = vec![
@@ -89,10 +96,22 @@ fn marks(kind: &Kind, list: &str, options: [bool; 3], level: &str) -> Vec<(Strin
         (TOTALS_KEY.to_owned(), flag(options[1])),
         (GROUP_KEY.to_owned(), flag(options[2])),
     ];
-    if !level.is_empty() {
-        marks.push((LEVEL_FILTER_KEY.to_owned(), level.to_owned()));
+    if !view.level.is_empty() {
+        marks.push((LEVEL_FILTER_KEY.to_owned(), view.level.to_owned()));
+    }
+    if !view.sort.is_empty() {
+        marks.push((SORT_KEY.to_owned(), view.sort.to_owned()));
+        marks.push((SORT_DESC_KEY.to_owned(), flag(view.descending)));
     }
     marks
+}
+
+/// The key of the column a sort heading names, among the kind's own columns; empty for none.
+fn sort_key(kind: &Kind, heading: &str) -> String {
+    schedule::chosen(kind.schedule, schedule::default_fields(kind.schedule))
+        .iter()
+        .find(|field| field.title == heading)
+        .map_or_else(String::new, |field| field.key.to_owned())
 }
 
 /// The recipe.
@@ -106,6 +125,8 @@ impl Recipe for Table {
         OptionDef::toggle(HEADING, true),
         OptionDef::toggle(GROUP, false),
         OptionDef::name(LEVEL, ""),
+        OptionDef::name(SORT, NONE),
+        OptionDef::name(ORDER, ASCENDING),
         OptionDef::name(NUMBER, "Off"),
         OptionDef::name(KIND, DOORS),
     ];
@@ -114,11 +135,26 @@ impl Recipe for Table {
         (option == NUMBER).then(|| NUMBER_WORDS.map(str::to_owned).to_vec())
     }
 
+    fn choices(&self, cx: &Context<'_>, option: &str) -> Option<Vec<String>> {
+        match option {
+            SORT => {
+                let kind = kind_of(&cx.name(KIND));
+                let columns =
+                    schedule::chosen(kind.schedule, schedule::default_fields(kind.schedule));
+                let mut words = vec![NONE.to_owned()];
+                words.extend(columns.iter().map(|field| field.title.to_owned()));
+                Some(words)
+            }
+            ORDER => Some(vec![ASCENDING.to_owned(), DESCENDING.to_owned()]),
+            _ => None,
+        }
+    }
+
     fn steps(&self, _cx: &Context<'_>) -> Vec<StepDef> {
         vec![
             StepDef::choice("prompt.table.kind", KIND, &KIND_WORDS),
             StepDef::point("prompt.table.place")
-                .offering(&[TOTALS, HEADING, GROUP, LEVEL, NUMBER, KIND]),
+                .offering(&[TOTALS, HEADING, GROUP, LEVEL, SORT, ORDER, NUMBER, KIND]),
         ]
     }
 
@@ -136,10 +172,12 @@ impl Recipe for Table {
         let level = cx.name(LEVEL);
         let list = schedule::default_fields(kind.schedule);
         let kinds = format!("{}={}", kind.label, kind.type_key);
+        let sort = sort_key(&kind, &cx.name(SORT));
         let view = View {
             group,
             level: &level,
-            ..View::default()
+            sort: &sort,
+            descending: cx.name(ORDER) == DESCENDING,
         };
         let (content, heading_rows, total_rows) =
             schedule::words(cx.doc, &kinds, kind.schedule, list, heading, totals, &view);
@@ -164,7 +202,7 @@ impl Recipe for Table {
         })));
         made.edits.push(Edit::UserText(vec![(
             0,
-            marks(&kind, list, [heading, totals, group], &level),
+            marks(&kind, list, [heading, totals, group], &view),
         )]));
         let mode = cx.name(NUMBER);
         if mode != "Off" {
@@ -186,14 +224,31 @@ impl Recipe for Table {
 #[cfg(test)]
 mod level_tests {
     use super::marks;
-    use curva_document::schedule::LEVEL_FILTER_KEY;
+    use curva_document::schedule::{LEVEL_FILTER_KEY, SORT_DESC_KEY, SORT_KEY, View};
 
     #[test]
     fn a_level_chosen_for_a_table_is_kept_with_it() {
         let kind = super::kind_of("Doors");
-        let chosen = marks(&kind, "", [true, true, false], "First floor");
+        let level = View {
+            level: "First floor",
+            ..View::default()
+        };
+        let chosen = marks(&kind, "", [true, true, false], &level);
         assert!(chosen.contains(&(LEVEL_FILTER_KEY.to_owned(), "First floor".to_owned())));
-        let all = marks(&kind, "", [true, true, false], "");
+        let all = marks(&kind, "", [true, true, false], &View::default());
         assert!(!all.iter().any(|(key, _)| key == LEVEL_FILTER_KEY));
+    }
+
+    #[test]
+    fn a_sort_chosen_for_a_table_is_kept_with_its_order() {
+        let kind = super::kind_of("Doors");
+        let sorted = View {
+            sort: "width",
+            descending: true,
+            ..View::default()
+        };
+        let kept = marks(&kind, "", [true, true, false], &sorted);
+        assert!(kept.contains(&(SORT_KEY.to_owned(), "width".to_owned())));
+        assert!(kept.contains(&(SORT_DESC_KEY.to_owned(), "1".to_owned())));
     }
 }
