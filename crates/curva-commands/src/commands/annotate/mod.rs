@@ -6,6 +6,8 @@ pub(crate) mod arc_length;
 pub(crate) mod dim_join;
 pub(crate) mod dim_split;
 pub(crate) mod dim_walls;
+#[cfg(test)]
+mod dim_walls_tests;
 pub(crate) mod dimension;
 pub(crate) mod dot;
 pub(crate) mod find_text;
