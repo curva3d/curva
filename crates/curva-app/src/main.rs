@@ -95,6 +95,7 @@ mod slab_edit;
 mod guide_edit;
 mod space_edit;
 mod stair_edit;
+mod object_handles;
 mod status_bar;
 mod style_panel;
 mod styles;
