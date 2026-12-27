@@ -82,10 +82,6 @@ pub struct SavedView {
     /// For a section view, its cut as it was last worked out: kept for when its line has gone.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub section_cut: Option<crate::section_view::SectionCut>,
-    /// The part of the view shown, in its own plane, in millimetres; `None` shows the whole view, as before
-    /// crops were kept.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub crop: Option<ViewCrop>,
 }
 
 impl Document {
