@@ -6,9 +6,11 @@ use crate::grip_drag::{self, Drag, GripSpot};
 use crate::opening_dimensions::{bounds, width_mm};
 use crate::opening_slide::commit_slide;
 use crate::*;
+use curva_architecture::builder::wall_near;
 use curva_architecture::doors::is_opening;
 use curva_document::opo::PATH;
 use curva_kernel::Point;
+use curva_viewport::CPlane;
 
 /// The arrows' length on screen, in points.
 const ARROW_PX: f32 = 18.0;
@@ -102,6 +104,31 @@ fn slide_range(doc: &Document, id: u64, hosted: &Hosted, run: &Run) -> (f64, f64
     slide_limits(hosted.distance, hosted.width, &others, length, run.unit_mm)
 }
 
+/// How near a wall must be to the pointer when a slide ends for the opening to move onto it, in
+/// millimetres.
+const ACROSS_MM: f64 = 300.0;
+
+/// Joins a door or window to another wall at `distance` (model units) along it, leaving its old
+/// host: the wall picks up the opening when it is made again, as a door placed there would. Its
+/// distance keeps it whole in the wall, as the door command does, and its flips stay as they were.
+/// One undo step. False when the wall has no length.
+fn move_to_wall(doc: &mut Document, id: u64, wall: u64, distance: f64, width_mm: f64) -> bool {
+    let unit_mm = doc.state().unit.millimetres();
+    let Some(run) = run_of(doc, wall, unit_mm) else {
+        return false;
+    };
+    let length = run.length_mm / unit_mm;
+    let margin = ((width_mm / 2.0 + 50.0) / unit_mm).min(length / 2.0);
+    let at = distance.clamp(margin, length - margin);
+    doc.edit_opo(id, |o| {
+        if let Some(host) = o.host.as_mut() {
+            host.wall = wall;
+            host.distance = at;
+        }
+    });
+    true
+}
+
 impl Curva {
     /// Draws the slide grip and the flip arrows of the one selected door or window, and runs the
     /// slide. Nothing is drawn for no selection, several objects or anything else.
@@ -189,7 +216,44 @@ impl Curva {
             &clamp,
             None,
         ) {
-            commit_slide(&mut self.doc, id, now / run.unit_mm);
+            self.release_slide(ui, view, id, hosted, run, now);
+        }
+    }
+
+    /// Ends a slide: onto the other wall under the pointer when there is one within reach, as one
+    /// undo step, or along its own wall otherwise.
+    fn release_slide(
+        &mut self,
+        ui: &egui::Ui,
+        view: (usize, egui::Rect, [f64; 2]),
+        id: u64,
+        hosted: &Hosted,
+        run: &Run,
+        now_mm: f64,
+    ) {
+        let (pane, rect, size) = view;
+        let pointer = ui.input(|i| i.pointer.interact_pos()).and_then(|pos| {
+            let local = pos - rect.min;
+            let level = CPlane {
+                origin: run.start,
+                ..CPlane::WORLD_XY
+            };
+            self.panes[pane].camera.plane_point(
+                [f64::from(local.x), f64::from(local.y)],
+                size,
+                &level,
+            )
+        });
+        let across = pointer
+            .and_then(|p| wall_near(&self.doc, p, ACROSS_MM / run.unit_mm))
+            .filter(|pick| pick.wall != hosted.wall);
+        match across {
+            Some(pick) => {
+                move_to_wall(&mut self.doc, id, pick.wall, pick.distance, hosted.width);
+            }
+            None => {
+                commit_slide(&mut self.doc, id, now_mm / run.unit_mm);
+            }
         }
     }
 
@@ -256,6 +320,8 @@ impl Curva {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use curva_architecture::doors::DOOR_TYPE;
+    use curva_document::opo::Host;
 
     /// In a metre model, a slide stops at the wall's ends and at the opening beside it, in
     /// millimetres: the left edge is at least 0, and the right edge at most the next opening's start.
@@ -276,6 +342,38 @@ mod tests {
         assert_eq!(
             slide_limits(1000.0, 900.0, &[(3000.0, 900.0)], 5000.0, 1.0),
             (0.0, 2100.0)
+        );
+    }
+
+    /// A door moved across to another wall leaves its old host and joins the new one at the
+    /// distance given, kept whole in the wall: it is never nearer the wall's end than half its width
+    /// and 50 mm.
+    #[test]
+    fn a_door_moved_across_joins_the_other_wall_and_stays_whole() {
+        let mut doc = Document::default();
+        let unit_mm = doc.state().unit.millimetres();
+        let wall_a = doc.add_opo(
+            OpoObject::new("IfcWall")
+                .with_input(PATH, vec![[0.0, 0.0, 0.0], [5000.0 / unit_mm, 0.0, 0.0]]),
+        );
+        let wall_b = doc.add_opo(OpoObject::new("IfcWall").with_input(
+            PATH,
+            vec![
+                [0.0, 3000.0 / unit_mm, 0.0],
+                [5000.0 / unit_mm, 3000.0 / unit_mm, 0.0],
+            ],
+        ));
+        let door =
+            doc.add_opo(OpoObject::new(DOOR_TYPE).hosted(Host::new(wall_a, 1000.0 / unit_mm)));
+        assert!(move_to_wall(&mut doc, door, wall_b, 0.0, 900.0));
+        let host = doc
+            .opo_object(door)
+            .and_then(|o| o.host.clone())
+            .expect("the door keeps a host");
+        assert_eq!(host.wall, wall_b);
+        assert!(
+            (host.distance - 500.0 / unit_mm).abs() < 1e-9,
+            "clamped to half width and 50 mm"
         );
     }
 }
