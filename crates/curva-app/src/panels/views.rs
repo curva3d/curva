@@ -30,6 +30,10 @@ impl Curva {
                 .desired_width(f32::INFINITY),
         );
         let search = self.frames.views_ui.search.trim().to_owned();
+        let new_view = self.text.render(&Message::new("ui.views.new_view"));
+        if ui.button(new_view).clicked() {
+            self.new_view();
+        }
         let new_folder = self.text.render(&Message::new("ui.views.new_folder"));
         if ui.button(new_folder).clicked() {
             self.create_folder();
@@ -413,6 +417,26 @@ impl Curva {
     }
 
     /// A new folder, named in turn "New folder", "New folder 2", and so on, as one undo step.
+    /// A new view from the active viewport as it is now, named "View" or, when that is taken, "View 2" and so on.
+    fn new_view(&mut self) {
+        let base = self.text.render(&Message::new("ui.views.new_view_name"));
+        let name = (1..=1000)
+            .map(|number| {
+                if number == 1 {
+                    base.clone()
+                } else {
+                    format!("{base} {number}")
+                }
+            })
+            .find(|name| self.doc.saved_view(name).is_none());
+        let Some(name) = name else {
+            return;
+        };
+        let before = self.doc.state().clone();
+        self.save_view_as(name);
+        self.doc.record_change(before);
+    }
+
     fn create_folder(&mut self) {
         let base = self.text.render(&Message::new("ui.views.new_folder"));
         let mut created = None;
