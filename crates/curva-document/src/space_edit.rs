@@ -29,12 +29,11 @@ pub enum OutlineRefusal {
     Locked,
 }
 
-/// How close the first and last point of a sampled curve must be to count as one point.
-pub const CLOSING_TOLERANCE: f64 = 1e-6;
-
-/// Takes the repeated last point off a sampled closed curve, so that the outline has its corners only.
-pub fn without_closing_point(points: &mut Vec<Point>) {
-    if points.len() > 1 && distance(points[0], points[points.len() - 1]) <= CLOSING_TOLERANCE {
+/// Takes the repeated last point off a sampled closed curve, so that the outline has its corners only. The first
+/// and last point count as one within `reach`: the file's own 1 mm, in the model's units (see
+/// `follows_walls::reach_for`), not a fixed fraction of a unit.
+pub fn without_closing_point(points: &mut Vec<Point>, reach: f64) {
+    if points.len() > 1 && distance(points[0], points[points.len() - 1]) <= reach {
         points.pop();
     }
 }
@@ -548,7 +547,8 @@ impl Document {
             return Err(OutlineRefusal::NotClosed);
         }
         let mut points = c.sample().map_err(|_| OutlineRefusal::NotClosed)?;
-        without_closing_point(&mut points);
+        let reach = crate::follows_walls::reach_for(self.state.unit.millimetres());
+        without_closing_point(&mut points, reach);
         // The room keeps the height it had: a curve drawn at another height is taken in plan.
         let height = self
             .room_outline(label)
@@ -947,13 +947,29 @@ mod split_tests {
     }
 
     #[test]
-    fn a_closing_point_that_repeats_the_first_within_tolerance_is_dropped() {
-        let mut points = rect(0.0, 0.0, 4000.0, 3000.0);
-        points.push([1e-9, 0.0, 0.0]);
-        without_closing_point(&mut points);
-        assert_eq!(points.len(), 4);
+    fn a_closing_point_that_repeats_the_first_within_the_files_reach_is_dropped() {
+        // A millimetre file: a point half a millimetre from the first is the same point; 2 mm is not.
+        let mm = crate::follows_walls::reach_for(1.0);
+        let mut close = rect(0.0, 0.0, 4000.0, 3000.0);
+        close.push([0.5, 0.0, 0.0]);
+        without_closing_point(&mut close, mm);
+        assert_eq!(close.len(), 4);
+        let mut apart = rect(0.0, 0.0, 4000.0, 3000.0);
+        apart.push([2.0, 0.0, 0.0]);
+        without_closing_point(&mut apart, mm);
+        assert_eq!(apart.len(), 5);
+        // A metre model: the same 1 mm is 0.001 m, so 0.5 mm goes and 2 mm stays.
+        let m = crate::follows_walls::reach_for(1000.0);
+        let mut metres = rect(0.0, 0.0, 4.0, 3.0);
+        metres.push([0.0005, 0.0, 0.0]);
+        without_closing_point(&mut metres, m);
+        assert_eq!(metres.len(), 4);
+        let mut metres_apart = rect(0.0, 0.0, 4.0, 3.0);
+        metres_apart.push([0.002, 0.0, 0.0]);
+        without_closing_point(&mut metres_apart, m);
+        assert_eq!(metres_apart.len(), 5);
         let mut open = rect(0.0, 0.0, 4000.0, 3000.0);
-        without_closing_point(&mut open);
+        without_closing_point(&mut open, mm);
         assert_eq!(open.len(), 4);
     }
 

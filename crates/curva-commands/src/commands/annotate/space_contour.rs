@@ -58,7 +58,8 @@ impl Recipe for SpaceSetContour {
             .and_then(|o| o.shape.curve())
             .and_then(|c| c.sample().ok())
             .unwrap_or_default();
-        curva_document::space_edit::without_closing_point(&mut points);
+        let reach = curva_document::follows_walls::reach_for(cx.doc.state().unit.millimetres());
+        curva_document::space_edit::without_closing_point(&mut points, reach);
         if !holes_fit(&points, &cx.doc.holes_of_room(room)) {
             made.message = Some(Message::new("warn.room.hole_out"));
             return Ok(made);
