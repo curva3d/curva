@@ -215,7 +215,7 @@ impl Curva {
         });
         layout_ticks(ui, chosen, &layouts);
         ui.separator();
-        let scale = first_scale(&self.doc, &chosen, panel.paper);
+        let scale = first_scale(&self.doc, chosen, panel.paper);
         print_choices(ui, panel, &say, scale);
         let chosen = panel.chosen.clone().unwrap_or_default();
         let job = PrintJob {
@@ -488,17 +488,11 @@ fn output_choices(
             None => say("ui.print.as_sheet"),
         };
         ui_kit::dropdown(ui, "print_paper", current, |ui| {
-            if ui
-                .selectable_label(panel.paper.is_none(), say("ui.print.as_sheet"))
-                .clicked()
-            {
+            if ui_kit::choice(ui, panel.paper.is_none(), say("ui.print.as_sheet")).clicked() {
                 panel.paper = None;
             }
             for (index, paper) in PAPER_SIZES.iter().enumerate() {
-                if ui
-                    .selectable_label(panel.paper == Some(index), paper.name)
-                    .clicked()
-                {
+                if ui_kit::choice(ui, panel.paper == Some(index), paper.name).clicked() {
                     panel.paper = Some(index);
                 }
             }
@@ -508,10 +502,7 @@ fn output_choices(
         }
     });
     let mut scaled = !panel.keep_widths;
-    if ui
-        .checkbox(&mut scaled, say("ui.print.scale_lines"))
-        .changed()
-    {
+    if ui_kit::toggle(ui, &mut scaled, say("ui.print.scale_lines")).changed() {
         panel.keep_widths = !scaled;
     }
 }

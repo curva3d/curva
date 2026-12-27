@@ -202,7 +202,7 @@ mod tests {
             processor.take_view_request(),
             Some(ViewRequest::Print(PrintJob {
                 layouts: vec![a, b],
-                colour: crate::JobColour::Black,
+                colour: crate::JobColour::Grey,
                 output: Default::default(),
                 to: PrintTo::Printer,
             }))

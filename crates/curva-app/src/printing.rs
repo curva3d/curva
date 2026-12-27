@@ -227,6 +227,33 @@ fn send_to_printer(shown: &str) -> Result<(), String> {
     command.spawn().map(|_| ()).map_err(|e| e.to_string())
 }
 
+/// The colours a job prints in, as the page drawing takes them.
+pub(crate) fn print_colour(
+    colour: curva_commands::JobColour,
+) -> curva_viewport::print::PrintColour {
+    use curva_commands::JobColour;
+    use curva_viewport::print::PrintColour;
+    match colour {
+        JobColour::Colour => PrintColour::Display,
+        JobColour::Grey => PrintColour::Grey,
+        JobColour::Black => PrintColour::Black,
+    }
+}
+
+/// The page as the job's output size makes it: fitted to the chosen paper, or as it is.
+fn fit_output(
+    page: curva_document::drawing::Page,
+    output: curva_commands::PrintOutput,
+) -> curva_document::drawing::Page {
+    match output.paper {
+        Some(paper) => {
+            let mm = paper.size.map(|side| side * paper.unit.millimetres());
+            curva_viewport::print::fit_page(&page, mm, output.scale_widths)
+        }
+        None => page,
+    }
+}
+
 #[cfg(test)]
 mod name_tests {
     use super::{unused_name, write_each_sheet};
@@ -264,32 +291,5 @@ mod name_tests {
         let used = vec!["A-101 Plan".to_owned()];
         assert_eq!(unused_name("A-101 Plan", &used), "A-101 Plan 2");
         assert_eq!(unused_name("a-101 plan", &used), "a-101 plan 2");
-    }
-}
-
-/// The colours a job prints in, as the page drawing takes them.
-pub(crate) fn print_colour(
-    colour: curva_commands::JobColour,
-) -> curva_viewport::print::PrintColour {
-    use curva_commands::JobColour;
-    use curva_viewport::print::PrintColour;
-    match colour {
-        JobColour::Colour => PrintColour::Display,
-        JobColour::Grey => PrintColour::Grey,
-        JobColour::Black => PrintColour::Black,
-    }
-}
-
-/// The page as the job's output size makes it: fitted to the chosen paper, or as it is.
-fn fit_output(
-    page: curva_document::drawing::Page,
-    output: curva_commands::PrintOutput,
-) -> curva_document::drawing::Page {
-    match output.paper {
-        Some(paper) => {
-            let mm = paper.size.map(|side| side * paper.unit.millimetres());
-            curva_viewport::print::fit_page(&page, mm, output.scale_widths)
-        }
-        None => page,
     }
 }
