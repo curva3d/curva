@@ -545,6 +545,40 @@ mod from_curves_tests {
     }
 
     #[test]
+    fn a_hole_whose_curve_leaves_its_slab_keeps_its_last_outline_and_comes_back() {
+        let (mut doc, slabs, curves) = two_slabs();
+        hole_from_curve(&mut doc, curves[0]);
+        doc.translate(&[curves[0]], [500.0, 0.0, 0.0]);
+        assert!(
+            (hole_min_x(&doc, slabs[0]) - 1500.0).abs() < 1e-6,
+            "moved inside: follows"
+        );
+        doc.translate(&[curves[0]], [10000.0, 0.0, 0.0]);
+        assert!(
+            (hole_min_x(&doc, slabs[0]) - 1500.0).abs() < 1e-6,
+            "outside: last valid outline"
+        );
+        let slab = doc.state().object(slabs[0]).expect("slab");
+        assert!(
+            slab.user_text
+                .contains_key(curva_document::HOLE_OUT_OF_DATE),
+            "the slab says so"
+        );
+        doc.translate(&[curves[0]], [-10000.0, 0.0, 0.0]);
+        assert!(
+            (hole_min_x(&doc, slabs[0]) - 1500.0).abs() < 1e-6,
+            "back inside: follows again"
+        );
+        let slab = doc.state().object(slabs[0]).expect("slab");
+        assert!(
+            !slab
+                .user_text
+                .contains_key(curva_document::HOLE_OUT_OF_DATE),
+            "the mark goes"
+        );
+    }
+
+    #[test]
     fn a_curve_above_a_slab_projects_down_onto_it_and_makes_its_hole() {
         let (mut doc, slabs, curves) = two_slabs();
         doc.translate(&curves[..1], [0.0, 0.0, 3000.0]);
