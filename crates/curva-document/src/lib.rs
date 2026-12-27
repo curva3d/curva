@@ -86,6 +86,7 @@ pub use patch_record::{PatchMethod, PatchOptions, make_patch, patch_body};
 
 mod copying;
 mod groups;
+pub mod guide_ties;
 mod linetype;
 mod object;
 mod outline_join;
@@ -515,8 +516,23 @@ impl Document {
         self.selection.retain(|id| !ids.contains(id));
     }
 
-    /// Moves objects by a vector.
+    /// Moves objects by a vector, by hand: they let go of their ties to guides, and what is tied
+    /// to a moved guide follows it.
     pub fn translate(&mut self, ids: &[u64], by: Point) {
+        self.move_shapes(ids, by);
+        let ids = id_set(ids);
+        for object in &mut self.state.objects {
+            if ids.contains(&object.id) {
+                std::sync::Arc::make_mut(object).ties.clear();
+            }
+        }
+        let moved: Vec<u64> = ids.into_iter().collect();
+        self.follow_guides(&moved, by);
+    }
+
+    /// Moves objects by a vector, keeping their ties; for moves the objects do not make by hand,
+    /// such as a level rising.
+    pub(crate) fn move_shapes(&mut self, ids: &[u64], by: Point) {
         let ids = id_set(ids);
         for object in &mut self.state.objects {
             if ids.contains(&object.id) {
