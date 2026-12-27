@@ -58,6 +58,14 @@ fn ask_changed() -> Step {
     Step::Ask(request)
 }
 
+/// The question asked when some objects could not be read on opening: saving here would leave
+/// them out for good. Save As is first.
+fn ask_skipped() -> Step {
+    let mut request = Request::new("prompt.save.skipped", Kind::Choice);
+    request.options = vec!["Save As", "Save anyway", "Cancel"];
+    Step::Ask(request)
+}
+
 impl Save {
     /// Saves to `path`. A model whose file was changed elsewhere asks first; one whose file is
     /// gone is written again, and the report says so.
@@ -69,6 +77,10 @@ impl Save {
                 ask_changed()
             }
             Some(DiskState::Missing) if same_file => write(doc, path, "done.save.recreated"),
+            _ if same_file && doc.left_out_on_open() => {
+                self.target = Some(path.to_path_buf());
+                ask_skipped()
+            }
             _ => write(doc, path, ""),
         }
     }
@@ -86,7 +98,7 @@ impl Command for Save {
                 )),
             },
             Some(Answer::Path(text)) => self.save_to(doc, &curva_path(&text)),
-            Some(Answer::Option("Overwrite")) => match self.target.take() {
+            Some(Answer::Option("Overwrite" | "Save anyway")) => match self.target.take() {
                 Some(path) => write(doc, &path, ""),
                 None => unexpected(),
             },
@@ -171,6 +183,50 @@ mod tests {
         processor.submit(&mut doc, "Cancel");
         assert!(!processor.is_running());
         assert_eq!(std::fs::read(&path).unwrap(), b"someone else's work");
+        let _ = std::fs::remove_dir_all(&folder);
+    }
+
+    /// A model that opened with an object left out asks before its first save, Save As first;
+    /// Cancel keeps the file as it was, and nothing is written until the user answers.
+    #[test]
+    fn a_model_with_an_object_left_out_asks_before_its_first_save() {
+        let folder =
+            std::env::temp_dir().join(format!("curva-save-skipped-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&folder);
+        std::fs::create_dir_all(&folder).unwrap();
+        let path = folder.join("model.curva");
+        let mut doc = Document::default();
+        doc.add(curva_kernel::Curve::line([0.0; 3], [1.0, 0.0, 0.0]).unwrap());
+        doc.add(curva_kernel::Curve::line([0.0; 3], [2.0, 0.0, 0.0]).unwrap());
+        // The file as plain JSON, with its second object damaged.
+        let mut json = serde_json::json!({
+            "format": "curva-first-slice",
+            "version": 1,
+            "state": serde_json::to_value(doc.state()).unwrap(),
+            "views": [],
+            "cplanes": [],
+            "styles": [],
+        });
+        json["state"]["objects"][1]["id"] = serde_json::json!("not a number");
+        std::fs::write(&path, json.to_string()).unwrap();
+        let before = std::fs::read(&path).unwrap();
+
+        let mut opened = Document::open(&path).unwrap();
+        assert_eq!(opened.skipped_on_open().len(), 1);
+        let mut processor = run(&mut opened, &["save"]);
+        assert!(processor.is_running(), "the question is still open");
+        assert_eq!(
+            std::fs::read(&path).unwrap(),
+            before,
+            "nothing is written before the answer"
+        );
+        processor.submit(&mut opened, "Cancel");
+        assert!(!processor.is_running());
+        assert_eq!(
+            std::fs::read(&path).unwrap(),
+            before,
+            "Cancel keeps the file"
+        );
         let _ = std::fs::remove_dir_all(&folder);
     }
 }

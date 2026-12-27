@@ -6,7 +6,7 @@
 //! shorter diagonal and takes the larger of the two triangles. A triangle with no area counts as
 //! zero. So a square is 2, not 1, and a 1 × 5 rectangle 5.2.
 
-use crate::Mesh;
+use crate::{Mesh, Point};
 
 impl Mesh {
     /// Each face's aspect ratio as Rhino 8 computes it, in the order of the faces.
@@ -21,14 +21,8 @@ impl Mesh {
     /// The aspect ratio of face `face` as Rhino 8 computes it.
     pub(crate) fn rhino_face_aspect_ratio(&self, face: usize) -> f64 {
         let (points, face) = (self.vertices(), self.face(face));
-        let p = |k: usize| points[face[k] as usize];
-        if face.len() == 3 {
-            triangle_ratio(p(0), p(1), p(2))
-        } else if squared(p(0), p(2)) <= squared(p(1), p(3)) {
-            triangle_ratio(p(0), p(1), p(2)).max(triangle_ratio(p(0), p(2), p(3)))
-        } else {
-            triangle_ratio(p(0), p(1), p(3)).max(triangle_ratio(p(1), p(2), p(3)))
-        }
+        let corners: Vec<Point> = face.iter().map(|&v| points[v as usize]).collect();
+        rhino_points_aspect_ratio(&corners)
     }
 
     /// The indices of the faces whose Rhino aspect ratio is at least `min`, in order.
@@ -41,6 +35,18 @@ impl Mesh {
             .filter(|&(_, ratio)| ratio >= min)
             .map(|(k, _)| k)
             .collect()
+    }
+}
+
+/// The aspect ratio of a face of three or four corner points, as Rhino 8 computes it.
+pub(crate) fn rhino_points_aspect_ratio(corners: &[Point]) -> f64 {
+    let p = |k: usize| corners[k];
+    if corners.len() == 3 {
+        triangle_ratio(p(0), p(1), p(2))
+    } else if squared(p(0), p(2)) <= squared(p(1), p(3)) {
+        triangle_ratio(p(0), p(1), p(2)).max(triangle_ratio(p(0), p(2), p(3)))
+    } else {
+        triangle_ratio(p(0), p(1), p(3)).max(triangle_ratio(p(1), p(2), p(3)))
     }
 }
 

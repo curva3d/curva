@@ -7,6 +7,7 @@
 
 use crate::blocks::{BlockDefinition, Instance, PLACED_AS_IS, Placement, followed_by, inverse};
 use crate::levels::OnLevel;
+pub use crate::opo_fit::fitted_distance;
 use crate::{Document, Object, Shape};
 use curva_kernel::Point;
 use serde::{Deserialize, Serialize};
@@ -420,6 +421,7 @@ impl Document {
     /// where it is nearest the wall when it moved itself. One whose wall is gone stays where it
     /// is, in no wall, as a dimension stays when its line is deleted.
     fn follow_hosts(&mut self) {
+        let unit_mm = self.state.unit.millimetres();
         for index in 0..self.state.objects.len() {
             let Shape::Opo(object) = &self.state.objects[index].shape else {
                 continue;
@@ -439,7 +441,11 @@ impl Document {
                         host.distance
                     };
                     let mut placed = Host { distance, ..host };
-                    let Some(frame) = host_frame(&path, &placed) else {
+                    let fitted = Host {
+                        distance: fitted_distance(&path, object, unit_mm, distance),
+                        ..host
+                    };
+                    let Some(frame) = host_frame(&path, &fitted) else {
                         continue;
                     };
                     placed.at = Some(origin_of(&frame));
@@ -540,6 +546,22 @@ impl Document {
             .map(|d| d.id)
     }
 
+    /// The name a built copy's block takes: its kind (Wall, Door, Window, as the key starts) and
+    /// a number, so that a drawing lists "Door 2" rather than a fingerprint.
+    fn copy_name(&self, key: &str) -> String {
+        let word = key.split(' ').next().unwrap_or("Part");
+        let mut kind: String = word.chars().take(1).flat_map(char::to_uppercase).collect();
+        kind.push_str(&word.chars().skip(1).collect::<String>());
+        let mut number = 1;
+        loop {
+            let name = format!("{kind} {number}");
+            if !self.state.blocks.iter().any(|d| d.name == name) {
+                return name;
+            }
+            number += 1;
+        }
+    }
+
     /// Keeps `shapes` as the built copy under `key`, in place of one kept before. Returns its
     /// definition id.
     fn keep_built_copy(
@@ -565,9 +587,10 @@ impl Document {
         }
         let id = self.state.next_block;
         self.state.next_block += 1;
+        let name = self.copy_name(key);
         self.state.blocks.push(BlockDefinition {
             id,
-            name: format!("OPO {key}"),
+            name,
             objects,
             linked: None,
             description: String::new(),

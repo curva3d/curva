@@ -7,6 +7,7 @@
 //! 14 December 2026). `BorderOnly` and `ExtractWholeDisjointParts` are not here: what they give
 //! has not been measured.
 
+use super::extract_edges::border_shapes;
 use crate::Message;
 use crate::recipe::{Context, Derived, Made, OptionDef, Recipe, StepDef, Value};
 use curva_document::{MeshPart, Shape};
@@ -17,6 +18,8 @@ use std::collections::BTreeMap;
 const MAKE_COPY: &str = "MakeCopy";
 /// Yes puts the parts taken from one command into one mesh.
 const JOIN_OUTPUT: &str = "JoinOutput";
+/// `BorderOnly`: Yes gives the border curves of the parts and leaves each mesh alone.
+const BORDER_ONLY: &str = "BorderOnly";
 
 /// `ExtractMeshPart`: the parts that hold the picked faces, taken out of their meshes.
 #[derive(Default)]
@@ -27,6 +30,7 @@ impl Recipe for ExtractMeshPart {
     const OPTIONS: &'static [OptionDef] = &[
         OptionDef::toggle(MAKE_COPY, false),
         OptionDef::toggle(JOIN_OUTPUT, false),
+        OptionDef::toggle(BORDER_ONLY, false),
     ];
 
     fn steps(&self, _cx: &Context<'_>) -> Vec<StepDef> {
@@ -53,9 +57,13 @@ impl Recipe for ExtractMeshPart {
             for part in &parts {
                 let (out, _) = mesh.split_off(part);
                 faces += out.face_count();
-                taken.push((id, out));
+                if cx.toggle(BORDER_ONLY) {
+                    made.add.extend(border_shapes(&out));
+                } else {
+                    taken.push((id, out));
+                }
             }
-            if chosen.is_empty() || cx.toggle(MAKE_COPY) {
+            if chosen.is_empty() || cx.toggle(MAKE_COPY) || cx.toggle(BORDER_ONLY) {
                 continue;
             }
             let (_, rest) = mesh.split_off(&chosen);
@@ -68,7 +76,9 @@ impl Recipe for ExtractMeshPart {
         if faces == 0 {
             return Err(Message::new("error.extractmeshfaces_none"));
         }
-        made.derived = outputs(taken, cx.toggle(JOIN_OUTPUT))?;
+        if !cx.toggle(BORDER_ONLY) {
+            made.derived = outputs(taken, cx.toggle(JOIN_OUTPUT))?;
+        }
         made.message = Some(Message::with(
             "done.extractmeshfaces",
             vec![faces.to_string()],
