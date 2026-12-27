@@ -126,7 +126,21 @@ impl Recipe for BooleanUnion {
         };
         let bodies = bodies_of(cx.doc, chosen);
         let Some(whole) = united(&bodies).map_err(|e| failed(&e))? else {
-            return Err(Message::new("error.boolean.empty"));
+            // Nothing joins: say why. Solids whose boxes never touch are disjoint; otherwise the kernel
+            // could not combine two that touch.
+            let mut boxes = Vec::new();
+            for (_, body) in &bodies {
+                boxes.push(body.bounds().map_err(|e| failed(&e))?);
+            }
+            let any_touch = boxes
+                .iter()
+                .enumerate()
+                .any(|(i, a)| boxes[i + 1..].iter().any(|b| touch(a, b)));
+            return Err(Message::new(if any_touch {
+                "error.boolean.union_failed"
+            } else {
+                "error.boolean.disjoint"
+            }));
         };
         let ids: Vec<u64> = bodies.iter().map(|(id, _)| *id).collect();
         let left_out = chosen.len() - ids.len();

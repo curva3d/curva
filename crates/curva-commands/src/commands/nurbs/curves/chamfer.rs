@@ -58,7 +58,7 @@ impl Recipe for Chamfer {
             return Ok(Made::default());
         };
         if first_id == second_id {
-            return Ok(Made::default());
+            return Err(Message::new("error.chamfer.same_curve"));
         }
         let (one, two) = (cx.number(DISTANCES), cx.second_number(DISTANCES));
         let done =

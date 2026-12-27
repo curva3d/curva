@@ -44,7 +44,7 @@ impl Recipe for CurveCommand {
     fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
         let mut points = run_points(cx);
         if points.len() < 2 {
-            return Ok(Made::default());
+            return Err(Message::new("error.curve.too_few_points"));
         }
         // AutoClose: a last point picked back on the first closes the curve, and that point is
         // not kept twice.
