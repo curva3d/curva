@@ -511,4 +511,35 @@ mod tests {
         assert!(!processor.is_running());
         assert_eq!(railings(&doc).len(), 2, "one railing for each path");
     }
+
+    #[test]
+    fn a_height_typed_after_a_railing_is_not_given_to_it() {
+        let mut doc = Document::default();
+        run(
+            &mut doc,
+            &[
+                "railing",
+                "0,0",
+                "3000,0",
+                "",
+                "height",
+                "1100",
+                "0,2000",
+                "3000,2000",
+                "",
+                "",
+            ],
+        );
+        let railings: Vec<_> = doc
+            .state()
+            .objects
+            .iter()
+            .filter_map(|o| doc.opo_object(o.id))
+            .filter(|opo| opo.opo_type == RAILING_TYPE)
+            .collect();
+        assert_eq!(railings.len(), 2);
+        let height = |opo: &OpoObject| opo.values.get("height").and_then(|v| v.as_f64());
+        assert!(height(railings[0]).is_some_and(|h| (h - 1.1).abs() > 1e-9));
+        assert!(height(railings[1]).is_some_and(|h| (h - 1.1).abs() < 1e-9));
+    }
 }
