@@ -16,6 +16,8 @@ pub struct NamedView {
     action: Option<&'static str>,
     /// For Rename: the view being renamed, once named.
     renaming: Option<String>,
+    /// For Save over a name already in use: the name, until Yes or No is answered.
+    replacing: Option<String>,
 }
 
 impl Command for NamedView {
@@ -50,6 +52,13 @@ impl Command for NamedView {
                 _ => unexpected(),
             };
         };
+        // A view already called that name is replaced only on Yes; Enter or No keeps it.
+        if let Some(name) = self.replacing.take() {
+            return match answer {
+                Some(Answer::Option("Yes")) => Step::View(ViewRequest::SaveView(name)),
+                _ => Step::Done(Some(Message::with("done.namedview.kept", vec![name]))),
+            };
+        }
         let Some(Answer::Path(name)) = answer else {
             return unexpected();
         };
@@ -70,6 +79,13 @@ impl Command for NamedView {
                 ))),
                 _ => Step::Failed(Message::with("error.no_view", vec![name])),
             },
+            SAVE if doc.saved_view(&name).is_some() => {
+                self.replacing = Some(name);
+                let mut request = Request::new("prompt.namedview.replace", Kind::Choice);
+                request.options = vec!["Yes", "No"];
+                request.allow_empty = true;
+                Step::Ask(request)
+            }
             SAVE => Step::View(ViewRequest::SaveView(name)),
             RESTORE if doc.saved_view(&name).is_some() => {
                 Step::View(ViewRequest::RestoreView(name))
@@ -115,6 +131,28 @@ mod tests {
         assert_eq!(
             processor.take_view_request(),
             Some(ViewRequest::SaveView("Front door".to_owned()))
+        );
+    }
+
+    #[test]
+    fn saving_over_a_name_asks_first_and_no_keeps_the_old_view() {
+        let mut doc = with_view("Plan");
+        let mut processor = run(&mut doc, &["namedview", "save", "plan"]);
+        assert_eq!(processor.take_view_request(), None);
+        assert!(processor.prompt().unwrap().contains("Replace"));
+        processor.submit(&mut doc, "No");
+        assert_eq!(processor.take_view_request(), None);
+        assert_eq!(doc.views().len(), 1);
+    }
+
+    #[test]
+    fn saving_over_a_name_replaces_it_on_yes() {
+        let mut doc = with_view("Plan");
+        let mut processor = run(&mut doc, &["namedview", "save", "plan"]);
+        processor.submit(&mut doc, "Yes");
+        assert_eq!(
+            processor.take_view_request(),
+            Some(ViewRequest::SaveView("plan".to_owned()))
         );
     }
 

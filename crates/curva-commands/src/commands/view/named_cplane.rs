@@ -17,6 +17,8 @@ pub struct NamedCPlane {
     action: Option<&'static str>,
     /// For Rename: the plane being renamed, once named.
     renaming: Option<String>,
+    /// For Save over a name already in use: the name, until Yes or No is answered.
+    replacing: Option<String>,
 }
 
 impl Command for NamedCPlane {
@@ -51,6 +53,13 @@ impl Command for NamedCPlane {
                 _ => unexpected(),
             };
         };
+        // A plane already called that name is replaced only on Yes; Enter or No keeps it.
+        if let Some(name) = self.replacing.take() {
+            return match answer {
+                Some(Answer::Option("Yes")) => Step::View(ViewRequest::SaveCPlane(name)),
+                _ => Step::Done(Some(Message::with("done.namedcplane.kept", vec![name]))),
+            };
+        }
         let Some(Answer::Path(name)) = answer else {
             return unexpected();
         };
@@ -71,6 +80,13 @@ impl Command for NamedCPlane {
                 ))),
                 _ => Step::Failed(Message::with("error.no_cplane", vec![name])),
             },
+            SAVE if doc.saved_cplane(&name).is_some() => {
+                self.replacing = Some(name);
+                let mut request = Request::new("prompt.namedcplane.replace", Kind::Choice);
+                request.options = vec!["Yes", "No"];
+                request.allow_empty = true;
+                Step::Ask(request)
+            }
             SAVE => Step::View(ViewRequest::SaveCPlane(name)),
             RESTORE => match doc.saved_cplane(&name) {
                 Some(plane) => Step::View(ViewRequest::SetCPlane {
