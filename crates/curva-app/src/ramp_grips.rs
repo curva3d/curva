@@ -53,6 +53,13 @@ fn refusal_message(refusal: Refusal) -> Option<Message> {
     }
 }
 
+/// The width a side grip's drag gives, in millimetres: the drag's distance along the side's normal, so the
+/// edge the grip sits on moves with the pointer. `sign` is 1 for the right side and -1 for the left, whose
+/// normal points into the ramp.
+fn grown_width(delta: [f64; 2], n: [f64; 2], unit: f64, sign: f64) -> f64 {
+    sign * (delta[0] * n[0] + delta[1] * n[1]) * unit
+}
+
 /// The middle of the flight from `a` to `b`, in plan.
 fn midpoint(a: Point, b: Point) -> Point {
     [(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0, a[2]]
@@ -260,7 +267,7 @@ impl Curva {
             },
             GripKind::Width => match right_normal(&path, held.index) {
                 Some(n) => {
-                    let grown = 2.0 * (delta[0] * n[0] + delta[1] * n[1]) * unit;
+                    let grown = grown_width(delta, n, unit, 1.0);
                     let now = self
                         .doc
                         .opo_object(held.ramp)
@@ -272,7 +279,7 @@ impl Curva {
             },
             GripKind::WidthLeft => match right_normal(&path, held.index) {
                 Some(n) => {
-                    let grown = -2.0 * (delta[0] * n[0] + delta[1] * n[1]) * unit;
+                    let grown = grown_width(delta, n, unit, -1.0);
                     let now = self
                         .doc
                         .opo_object(held.ramp)
@@ -346,6 +353,13 @@ impl Curva {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A width grip moves its edge with the pointer: dragged 100 mm outward it widens the ramp by 100, not 200.
+    #[test]
+    fn a_width_grip_moves_its_edge_with_the_pointer() {
+        assert!((grown_width([0.0, -100.0], [0.0, -1.0], 1.0, 1.0) - 100.0).abs() < 1e-9);
+        assert!((grown_width([0.0, 100.0], [0.0, -1.0], 1.0, -1.0) - 100.0).abs() < 1e-9);
+    }
 
     #[test]
     fn a_refused_steep_path_says_the_percent_and_a_turn_back_says_why() {

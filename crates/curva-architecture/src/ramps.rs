@@ -96,7 +96,6 @@ mod tests {
     }
 
     #[test]
-    #[test]
     fn a_flight_of_1200_by_150_over_fifty_metres_has_the_sloped_volume() {
         let body = flight([0.0; 3], [1.0, 0.0, 0.0], 50000.0, 3000.0, 1200.0, 150.0).unwrap();
         let m3 = body.volume().unwrap() / 1e9;
@@ -116,6 +115,7 @@ mod tests {
         assert!((lo[2] + vertical).abs() < 1e-6, "bottom {}", lo[2]);
     }
 
+    #[test]
     fn a_sloped_slab_of_1200_by_150_over_fifty_metres_rising_three_metres() {
         // The slope length is sqrt(50000^2 + 3000^2) = 50089.92 mm, so the volume is
         // 1200 x 150 x 50089.92 = 9.016186e9 mm3, which is 9.016186 m3.
