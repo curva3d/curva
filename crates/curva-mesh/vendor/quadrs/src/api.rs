@@ -146,6 +146,17 @@ pub fn analyze_mesh(mesh: &Mesh) -> MeshReport {
 
 /// Runs the full quad remeshing pipeline on a polygon mesh.
 pub fn remesh(mesh: &Mesh, options: &RemeshOptions) -> Result<RemeshResult, RemeshError> {
+    remesh_stoppable(mesh, options, &|| false).map(|done| done.expect("never stopped"))
+}
+
+/// [`remesh`], checking `stop` between solver iterations (and before each level's work): when it
+/// is set the remesh ends at once and gives `Ok(None)`. A remesh that is not stopped gives the same
+/// result as [`remesh`].
+pub fn remesh_stoppable(
+    mesh: &Mesh,
+    options: &RemeshOptions,
+    stop: &dyn Fn() -> bool,
+) -> Result<Option<RemeshResult>, RemeshError> {
     let input = analyze_mesh(mesh);
     let tri_mesh = triangulated_mesh(mesh)?;
     let scale = target_scale(options, compute_mesh_stats(&tri_mesh).surface_area)?;
@@ -168,21 +179,24 @@ pub fn remesh(mesh: &Mesh, options: &RemeshOptions) -> Result<RemeshResult, Reme
     let seed = options.seed.map(Rng::new).unwrap_or_else(Rng::from_time);
     let mesh = match options.mode {
         RemeshMode::Intrinsic => {
-            extract_mesh::<Intrinsic>(&levels, &boundaries, scale, options, seed)
+            extract_mesh::<Intrinsic>(&levels, &boundaries, scale, options, seed, stop)
         }
         RemeshMode::Extrinsic => {
-            extract_mesh::<Extrinsic>(&levels, &boundaries, scale, options, seed)
+            extract_mesh::<Extrinsic>(&levels, &boundaries, scale, options, seed, stop)
         }
     };
+    let Some(mesh) = mesh else {
+        return Ok(None);
+    };
     let output = analyze_mesh(&mesh);
-    Ok(RemeshResult {
+    Ok(Some(RemeshResult {
         mesh,
         seed: seed.value(),
         area_ratio: ratio(output.area, input.area),
         volume_ratio: ratio(output.abs_volume, input.abs_volume),
         input,
         output,
-    })
+    }))
 }
 
 fn triangulated_mesh(mesh: &Mesh) -> Result<TriMesh, RemeshError> {
@@ -217,17 +231,18 @@ fn extract_mesh<M: RoSy4>(
     scale: f64,
     options: &RemeshOptions,
     seed: Rng,
-) -> Mesh {
-    let state = solve_hierarchy::<M>(levels, boundaries, scale, options, seed);
+    stop: &dyn Fn() -> bool,
+) -> Option<Mesh> {
+    let state = solve_hierarchy::<M>(levels, boundaries, scale, options, seed, stop)?;
     let quad_mesh = extract_graph::<M>(&state).extract_pure_quad_mesh(4, true);
-    Mesh {
+    Some(Mesh {
         vertices: quad_mesh.positions,
         faces: quad_mesh
             .quads
             .into_iter()
             .map(|face| face.to_vec())
             .collect(),
-    }
+    })
 }
 
 fn solve_hierarchy<M: RoSy4>(
@@ -236,7 +251,8 @@ fn solve_hierarchy<M: RoSy4>(
     scale: f64,
     options: &RemeshOptions,
     seed: Rng,
-) -> FieldState {
+    stop: &dyn Fn() -> bool,
+) -> Option<FieldState> {
     let mut states = levels
         .iter()
         .enumerate()
@@ -252,8 +268,13 @@ fn solve_hierarchy<M: RoSy4>(
         })
         .collect::<Vec<_>>();
 
+    // Each solver call below runs one iteration at a time, so the stop check sits between
+    // iterations. Running one iteration per call gives the same result as running them together.
     for level_idx in (0..levels.len()).rev() {
         for _ in 0..options.hierarchy_orientation_iterations {
+            if stop() {
+                return None;
+            }
             optimize_orientations::<M>(&mut states[level_idx], &levels[level_idx].phases, 1);
         }
         if level_idx > 0 {
@@ -264,20 +285,25 @@ fn solve_hierarchy<M: RoSy4>(
             );
         }
     }
-    optimize_orientations::<M>(
-        &mut states[0],
-        &levels[0].phases,
-        options.orientation_iterations,
-    );
+    for _ in 0..options.orientation_iterations {
+        if stop() {
+            return None;
+        }
+        optimize_orientations::<M>(&mut states[0], &levels[0].phases, 1);
+    }
     freeze_orientation_ivars::<M>(&mut states[0]);
-    optimize_orientations_frozen(
-        &mut states[0],
-        &levels[0].phases,
-        options.frozen_orientation_iterations,
-    );
+    for _ in 0..options.frozen_orientation_iterations {
+        if stop() {
+            return None;
+        }
+        optimize_orientations_frozen(&mut states[0], &levels[0].phases, 1);
+    }
 
     for level_idx in (0..levels.len()).rev() {
         for _ in 0..options.hierarchy_position_iterations {
+            if stop() {
+                return None;
+            }
             optimize_positions::<M>(&mut states[level_idx], &levels[level_idx].phases, 1);
         }
         if level_idx > 0 {
@@ -288,19 +314,21 @@ fn solve_hierarchy<M: RoSy4>(
             );
         }
     }
-    optimize_positions::<M>(
-        &mut states[0],
-        &levels[0].phases,
-        options.position_iterations,
-    );
+    for _ in 0..options.position_iterations {
+        if stop() {
+            return None;
+        }
+        optimize_positions::<M>(&mut states[0], &levels[0].phases, 1);
+    }
     freeze_position_ivars::<M>(&mut states[0]);
-    optimize_positions_frozen(
-        &mut states[0],
-        &levels[0].phases,
-        options.frozen_position_iterations,
-    );
+    for _ in 0..options.frozen_position_iterations {
+        if stop() {
+            return None;
+        }
+        optimize_positions_frozen(&mut states[0], &levels[0].phases, 1);
+    }
 
-    states.remove(0)
+    Some(states.remove(0))
 }
 
 #[cfg(test)]
