@@ -338,7 +338,8 @@ fn keeps_hidden(path: &Path) -> bool {
 
 /// Writes a file in a format that cannot keep hidden objects. The chosen objects, or the model's
 /// when none are chosen, are written without the hidden ones, and the done line says how many were
-/// left out. Nothing is written when every object is hidden.
+/// left out. Nothing is written when every object is hidden. A whole model is left to the exporter,
+/// which also says what it leaves out in paper space.
 fn without_hidden(
     doc: &Document,
     chosen: Option<&[u64]>,
@@ -347,13 +348,19 @@ fn without_hidden(
 ) -> Step {
     let (visible, hidden) = visible_and_hidden(doc, chosen);
     let shown = path.display().to_string();
-    if hidden == 0 {
-        return done(export(doc, chosen, path, &shown));
-    }
     if visible.is_empty() {
-        return Step::Failed(Message::new("error.export_nothing"));
+        let key = if chosen.is_some() {
+            "error.export_nothing"
+        } else {
+            "error.export_model_nothing"
+        };
+        return Step::Failed(Message::new(key));
     }
-    match export(doc, Some(visible.as_slice()), path, &shown) {
+    let only = chosen.map(|_| visible.as_slice());
+    if hidden == 0 {
+        return done(export(doc, only, path, &shown));
+    }
+    match export(doc, only, path, &shown) {
         Ok(written) => {
             // The exporter's own summary (what else was left out, such as layers) stays in the line.
             let summary = written.args.get(1).cloned().unwrap_or_default();
@@ -371,12 +378,13 @@ fn without_hidden(
     }
 }
 
-/// The chosen objects (the model's objects when none are chosen) that are visible, and how many
-/// are hidden and so left out of the file.
+/// The chosen objects (the model's objects when none are chosen) that are shown, and how many
+/// are hidden, on a hidden layer or not, and so left out of the file.
 fn visible_and_hidden(doc: &Document, chosen: Option<&[u64]>) -> (Vec<u64>, usize) {
+    let state = doc.state();
     let mut visible = Vec::new();
     let mut hidden = 0;
-    for object in &doc.state().objects {
+    for object in &state.objects {
         let wanted = match chosen {
             Some(ids) => ids.contains(&object.id),
             None => object.space.is_none(),
@@ -384,10 +392,10 @@ fn visible_and_hidden(doc: &Document, chosen: Option<&[u64]>) -> (Vec<u64>, usiz
         if !wanted {
             continue;
         }
-        if object.hidden {
-            hidden += 1;
-        } else {
+        if state.object_shown(object) {
             visible.push(object.id);
+        } else {
+            hidden += 1;
         }
     }
     (visible, hidden)
@@ -554,6 +562,55 @@ mod tests {
         assert!(file.exists());
         let last = processor.log().last().cloned().unwrap_or_default();
         assert!(last.contains("1 hidden object(s) were left out"), "{last}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// An object on a hidden layer counts as hidden, and is left out of an OBJ and a STEP file.
+    #[test]
+    fn a_hidden_layer_object_is_counted_and_left_out_of_mesh_and_step_files() {
+        let dir = folder("exporthiddenlayer");
+        let mut doc = Document::default();
+        run(
+            &mut doc,
+            &["box", "0,0", "3,3", "2", "box", "10,0", "13,3", "2"],
+        );
+        let ids: Vec<u64> = doc.state().objects.iter().map(|o| o.id).collect();
+        let off = doc.add_layer("Off".to_owned());
+        doc.move_to_layer(&ids[1..], off);
+        doc.set_layer_visible(off, false);
+        for name in ["layers.obj", "layers.step"] {
+            let file = dir.join(name);
+            let processor = run(&mut doc, &["export", file.to_str().unwrap()]);
+            assert!(file.exists(), "{name}");
+            let last = processor.log().last().cloned().unwrap_or_default();
+            assert!(
+                last.contains("1 hidden object(s) were left out"),
+                "{name}: {last}"
+            );
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// An object in a layout's paper space is counted as left out of a whole model's OBJ and STEP file.
+    #[test]
+    fn a_paper_space_object_is_counted_in_mesh_and_step_files() {
+        let dir = folder("exportpaper");
+        let mut doc = Document::default();
+        run(&mut doc, &["box", "0,0", "3,3", "2"]);
+        let sheet = doc.add_layout(
+            "Sheet".to_owned(),
+            curva_document::layouts::paper_size("A3").unwrap(),
+            true,
+        );
+        doc.set_space(Some(sheet));
+        run(&mut doc, &["box", "10,0", "13,3", "2"]);
+        doc.set_space(None);
+        for name in ["paper.obj", "paper.step"] {
+            let file = dir.join(name);
+            let processor = run(&mut doc, &["export", file.to_str().unwrap()]);
+            let last = processor.log().last().cloned().unwrap_or_default();
+            assert!(last.contains("1 objects in paper space"), "{name}: {last}");
+        }
         let _ = std::fs::remove_dir_all(&dir);
     }
 

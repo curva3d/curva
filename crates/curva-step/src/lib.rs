@@ -112,11 +112,19 @@ pub fn write_step_file(
     let mut parts = Vec::new();
     let mut other: BTreeMap<&'static str, usize> = BTreeMap::new();
     let mut layers_kept = false;
-    for object in &doc.state().objects {
-        if only.is_some_and(|ids| !ids.contains(&object.id))
-            || (only.is_none() && (object.space.is_some() || object.hidden))
-        {
+    let state = doc.state();
+    for object in &state.objects {
+        if only.is_some_and(|ids| !ids.contains(&object.id)) {
             continue;
+        }
+        if only.is_none() {
+            if object.space.is_some() {
+                count(&mut other, "objects in paper space");
+                continue;
+            }
+            if !state.object_shown(object) {
+                continue;
+            }
         }
         match &object.shape {
             Shape::Body(body) => {
