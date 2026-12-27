@@ -62,3 +62,48 @@ mod tests {
         assert_eq!(words(3.125, 3), "+3.125");
     }
 }
+
+/// The points of a height mark's triangle in plan or section: its tip at `tip`, its base
+/// `height` above the tip and `width` across, all in the model's unit. The triangle is closed by
+/// its first point.
+#[must_use]
+pub fn triangle(tip: [f64; 2], width: f64, height: f64) -> [[f64; 2]; 4] {
+    let half = width / 2.0;
+    [
+        tip,
+        [tip[0] - half, tip[1] + height],
+        [tip[0] + half, tip[1] + height],
+        tip,
+    ]
+}
+
+/// A length on paper, in millimetres, as the model's unit at a scale of one on `denominator`:
+/// the model's length for `paper_mm` of paper, so that a symbol keeps its paper size at any scale.
+/// `unit_mm` is the model's unit in millimetres.
+#[must_use]
+pub fn model_length(paper_mm: f64, denominator: f64, unit_mm: f64) -> f64 {
+    paper_mm * denominator / unit_mm
+}
+
+#[cfg(test)]
+mod symbol_tests {
+    use super::{model_length, triangle};
+
+    #[test]
+    fn the_triangle_has_its_tip_at_the_point_and_its_base_above_it() {
+        let shape = triangle([1.0, 2.0], 0.4, 0.6);
+        assert_eq!(shape[0], [1.0, 2.0]);
+        assert_eq!(shape[1], [0.8, 2.6]);
+        assert_eq!(shape[2], [1.2, 2.6]);
+        assert_eq!(shape[3], [1.0, 2.0]);
+    }
+
+    #[test]
+    fn a_symbol_keeps_its_paper_size_at_any_scale_in_a_millimetre_and_a_metre_model() {
+        // 3 mm on paper at 1:50 is 150 mm in a millimetre model and 0.15 m in a metre model.
+        assert!((model_length(3.0, 50.0, 1.0) - 150.0).abs() < 1e-9);
+        assert!((model_length(3.0, 50.0, 1000.0) - 0.15).abs() < 1e-9);
+        // At 1:100 it doubles in the model, as the scale does.
+        assert!((model_length(3.0, 100.0, 1.0) - 300.0).abs() < 1e-9);
+    }
+}
