@@ -228,6 +228,35 @@ pub(crate) fn dropdown_sized<R>(
         .show_ui(ui, add)
 }
 
+/// One item in a dropdown's or a menu's list, lit when it is the one chosen.
+pub(crate) fn choice(ui: &mut egui::Ui, chosen: bool, word: impl AsRef<str>) -> egui::Response {
+    let word = word.as_ref();
+    let look = super::menus::Row {
+        ticked: Some(chosen),
+        ..super::menus::Row::default()
+    };
+    let response = super::menus::row(ui, word, &look);
+    response
+        .widget_info(|| egui::WidgetInfo::selected(egui::Role::MenuItemRadio, true, chosen, word));
+    response
+}
+
+/// One item in a dropdown's list that sets `current` to `value` when clicked, ticked while it is
+/// the one set.
+pub(crate) fn pick<T: PartialEq>(
+    ui: &mut egui::Ui,
+    current: &mut T,
+    value: T,
+    word: impl AsRef<str>,
+) -> egui::Response {
+    let mut response = choice(ui, *current == value, word);
+    if response.clicked() && *current != value {
+        *current = value;
+        response.mark_changed();
+    }
+    response
+}
+
 /// A control that opens something, filling the row: a quiet `prefix`, the `name` it shows, and
 /// a chevron at its end, filled so it reads as a button (#471).
 pub(crate) fn opener(ui: &mut egui::Ui, prefix: &str, name: &str) -> egui::Response {

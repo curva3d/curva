@@ -10,9 +10,9 @@ use eframe::egui;
 
 /// What a menu's row shows.
 #[derive(Default)]
-struct Row<'a> {
+pub(super) struct Row<'a> {
     /// Room for a tick before the words, and whether it is there.
-    ticked: Option<bool>,
+    pub(super) ticked: Option<bool>,
     /// What stands at its other end, quieter.
     end: &'a str,
     /// Whether it opens another menu beside it.
@@ -26,7 +26,7 @@ struct Row<'a> {
 }
 
 /// One row of a menu, across all of it, with nothing under it.
-fn row(ui: &mut egui::Ui, words: &str, look: &Row<'_>) -> egui::Response {
+pub(super) fn row(ui: &mut egui::Ui, words: &str, look: &Row<'_>) -> egui::Response {
     // Rows stand on one another, and their corners run beside the menu's.
     ui.spacing_mut().item_spacing.y = 0.0;
     let font = egui::TextStyle::Button.resolve(ui.style());
@@ -131,35 +131,6 @@ pub(crate) fn menu_danger(ui: &mut egui::Ui, word: impl AsRef<str>) -> egui::Res
 pub(crate) fn menu_choice(ui: &mut egui::Ui, chosen: bool, word: &str) -> egui::Response {
     least_width(ui);
     choice(ui, chosen, word)
-}
-
-/// One item in a dropdown's list, ticked when it is the one chosen.
-pub(crate) fn choice(ui: &mut egui::Ui, chosen: bool, word: impl AsRef<str>) -> egui::Response {
-    let word = word.as_ref();
-    let look = Row {
-        ticked: Some(chosen),
-        ..Row::default()
-    };
-    let response = row(ui, word, &look);
-    response
-        .widget_info(|| egui::WidgetInfo::selected(egui::Role::MenuItemRadio, true, chosen, word));
-    response
-}
-
-/// One item in a dropdown's list that sets `current` to `value` when clicked, ticked while it is
-/// the one set.
-pub(crate) fn pick<T: PartialEq>(
-    ui: &mut egui::Ui,
-    current: &mut T,
-    value: T,
-    word: impl AsRef<str>,
-) -> egui::Response {
-    let mut response = choice(ui, *current == value, word);
-    if response.clicked() && *current != value {
-        *current = value;
-        response.mark_changed();
-    }
-    response
 }
 
 /// A switch in a menu, ticked while it is `on`, greyed while it is not `enabled`.
