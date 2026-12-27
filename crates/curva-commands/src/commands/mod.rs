@@ -213,6 +213,14 @@ mod completion_tests {
     use super::*;
 
     #[test]
+    fn the_most_used_command_comes_first_after_the_exact_name() {
+        let mut uses = std::collections::BTreeMap::new();
+        uses.insert("Trim", 9);
+        let found = ranked("tr", completions("tr"), &uses);
+        assert_eq!(found.first(), Some(&"Trim"), "{found:?}");
+    }
+
+    #[test]
     fn a_word_in_the_middle_of_a_name_is_offered_after_the_names_that_start_with_it() {
         let found = completions("rim");
         assert!(found.contains(&"Trim"), "{found:?}");
@@ -221,6 +229,22 @@ mod completion_tests {
         let middle = completions("rim").iter().position(|name| *name == "Trim");
         assert!(trim.is_some() && middle.is_some());
     }
+}
+
+/// The completions for `typed`, with the command typed exactly first and then the most used
+/// first. Ties keep the order the list has, so a command never used stays in its usual place.
+#[must_use]
+pub fn ranked(
+    typed: &str,
+    names: Vec<&'static str>,
+    uses: &std::collections::BTreeMap<&'static str, u32>,
+) -> Vec<&'static str> {
+    let exact = resolve(typed).map(|def| def.name);
+    let (mut head, mut rest): (Vec<_>, Vec<_>) =
+        names.into_iter().partition(|name| Some(*name) == exact);
+    rest.sort_by_key(|name| std::cmp::Reverse(uses.get(name).copied().unwrap_or(0)));
+    head.append(&mut rest);
+    head
 }
 
 /// What Enter or Space should run for the typed text and the highlighted completion.

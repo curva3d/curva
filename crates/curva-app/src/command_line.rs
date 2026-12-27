@@ -91,7 +91,11 @@ impl Curva {
         if self.processor.is_running() {
             Vec::new()
         } else {
-            top_bar::search::matches(&self.typed)
+            curva_commands::commands::ranked(
+                &self.typed,
+                top_bar::search::matches(&self.typed),
+                self.processor.uses(),
+            )
         }
     }
 

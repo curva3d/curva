@@ -58,6 +58,8 @@ pub struct Processor {
     working: Option<Working>,
     /// Solids read quickly being healed in the background, as they come (#476).
     repairing: Vec<crate::repairing::Repairing>,
+    /// How many times each command has been started this session, for offering the most used first.
+    uses: std::collections::BTreeMap<&'static str, u32>,
 }
 
 impl Default for Processor {
@@ -66,6 +68,7 @@ impl Default for Processor {
         // document from the first command processor on: the app, the MCP server and tests alike.
         curva_document::opo::set_builder(curva_architecture::builder::rebuild);
         Self {
+            uses: std::collections::BTreeMap::new(),
             active: None,
             last: None,
             last_point: None,
@@ -204,6 +207,12 @@ impl Processor {
     #[must_use]
     pub fn current_request(&self) -> Option<&Request> {
         self.request()
+    }
+
+    /// How many times each command has been started this session.
+    #[must_use]
+    pub fn uses(&self) -> &std::collections::BTreeMap<&'static str, u32> {
+        &self.uses
     }
 
     /// Whether a command is running.
@@ -465,6 +474,7 @@ impl Processor {
         if def.repeatable {
             self.last = Some(def);
         }
+        *self.uses.entry(def.name).or_insert(0) += 1;
         self.active = Some(Active {
             def,
             command: (def.make)(),
