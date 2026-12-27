@@ -37,7 +37,11 @@ impl Recipe for StairClearanceContour {
 
     fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
         let Some(&id) = objects(cx, 0).first() else {
-            return Ok(Made::default());
+            return if cx.previewing {
+                Ok(Made::default())
+            } else {
+                Err(Message::new("error.stairclearancecontour.none"))
+            };
         };
         let stair = cx
             .doc

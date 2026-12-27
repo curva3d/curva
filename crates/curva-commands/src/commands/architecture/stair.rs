@@ -19,7 +19,7 @@ use curva_kernel::{Curve, Point};
 const HEIGHT: &str = "Height";
 const TREAD: &str = "Tread";
 const WIDTH: &str = "Width";
-const ELEVATION: &str = "Elevation";
+const ELEVATION: &str = "BaseOffset";
 const ALIGNMENT: &str = "Alignment";
 const STYLE: &str = "Style";
 const STEPS: &str = "Steps";
@@ -76,24 +76,24 @@ impl Recipe for Stair {
         let mut steps = point_run(cx, "prompt.stair.start", "prompt.stair.next", 2);
         let offered: &[&'static str] = if run_points(cx).is_empty() {
             &[
+                WIDTH,
                 HEIGHT,
                 STEPS,
                 TREAD,
-                WIDTH,
-                ELEVATION,
                 ALIGNMENT,
+                ELEVATION,
                 STYLE,
                 NUMBERS,
                 FIRST_NUMBER,
             ]
         } else {
             &[
+                WIDTH,
                 HEIGHT,
                 STEPS,
                 TREAD,
-                WIDTH,
-                ELEVATION,
                 ALIGNMENT,
+                ELEVATION,
                 STYLE,
                 NUMBERS,
                 FIRST_NUMBER,
@@ -111,7 +111,11 @@ impl Recipe for Stair {
         if points.len() < 2
             || (points[0][0] - points[1][0]).hypot(points[0][1] - points[1][1]) < 1e-9
         {
-            // Too few points for a stair: the preview shows the line drawn so far.
+            // Too few points for a stair: a preview shows the line drawn so far; a stair that is
+            // asked for and cannot be made says why.
+            if !cx.previewing {
+                return Err(Message::new("error.stair.two_points"));
+            }
             let side = Curve::polyline(points, false)
                 .ok()
                 .filter(|_| cx.previewing);
