@@ -333,7 +333,7 @@ impl Curva {
         if response.clicked() {
             // Ctrl toggles this sheet in the chosen set, Shift takes the run from the last one, a plain click picks it alone.
             let (ctrl, shift) = ui.input(|input| (input.modifiers.command, input.modifiers.shift));
-            let order: Vec<u64> = self.doc.layouts().iter().map(|l| l.id).collect();
+            let order = self.doc.panel_order();
             let state = &mut self.frames.layouts_ui;
             let (chosen, anchor) = crate::panels::layout_select::after_click(
                 &state.chosen,

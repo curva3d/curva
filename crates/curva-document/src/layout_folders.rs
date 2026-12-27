@@ -332,3 +332,61 @@ mod print_tests {
         assert!(!doc.changed_since_print(id));
     }
 }
+
+impl Document {
+    /// The sheets in the order the Layouts panel lists them: those in no folder first, then each folder's in its
+    /// own order, with the model's order within each. A sheet no folder lists goes last. Shift, numbering and
+    /// printing all use this order.
+    #[must_use]
+    pub fn panel_order(&self) -> Vec<u64> {
+        let mut ids: Vec<u64> = Vec::new();
+        for folder in
+            std::iter::once(None).chain(self.layout_folders().iter().map(|f| Some(f.as_str())))
+        {
+            ids.extend(
+                self.layouts()
+                    .iter()
+                    .filter(|layout| layout.folder() == folder)
+                    .map(|layout| layout.id),
+            );
+        }
+        for layout in self.layouts() {
+            if !ids.contains(&layout.id) {
+                ids.push(layout.id);
+            }
+        }
+        ids
+    }
+}
+
+#[cfg(test)]
+mod order_tests {
+    use crate::Document;
+    use crate::layout_folders::FOLDER;
+    use crate::layouts::paper_size;
+
+    #[test]
+    fn the_panel_order_puts_unfiled_sheets_first_then_each_folder_with_two_folders() {
+        let mut doc = Document::default();
+        let ids: Vec<u64> = (0..5)
+            .map(|_| doc.add_layout(String::new(), paper_size("A3").unwrap(), true))
+            .collect();
+        // Model order 0..5. Folder "Plans" holds 3 and 0; folder "Sections" holds 4; 1 and 2 are unfiled.
+        assert!(doc.set_layout_text(ids[3], FOLDER, "Plans"));
+        assert!(doc.set_layout_text(ids[0], FOLDER, "Plans"));
+        assert!(doc.set_layout_text(ids[4], FOLDER, "Sections"));
+        let order = doc.panel_order();
+        assert_eq!(order.len(), 5);
+        // Unfiled first in model order, then "Plans" (its folder order first, then model order), then "Sections".
+        let folders: Vec<Option<String>> = order
+            .iter()
+            .map(|id| doc.layout(*id).and_then(|l| l.folder().map(str::to_owned)))
+            .collect();
+        assert_eq!(folders[0], None);
+        assert_eq!(folders[1], None);
+        assert_eq!(folders[2].as_deref(), Some("Plans"));
+        assert_eq!(folders[3].as_deref(), Some("Plans"));
+        assert_eq!(folders[4].as_deref(), Some("Sections"));
+        assert_eq!(&order[0..2], &[ids[1], ids[2]]);
+    }
+}

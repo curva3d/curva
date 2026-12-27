@@ -166,12 +166,16 @@ impl Curva {
         self.serve_print_dialog();
         self.overwrite_question(ui.ctx());
         // Named as their tabs name them.
+        // In the Layouts panel's order, the same as Shift and numbering use.
         let layouts: Vec<(u64, String)> = self
             .doc
-            .layouts()
-            .iter()
+            .panel_order()
+            .into_iter()
             .enumerate()
-            .map(|(index, l)| (l.id, crate::sheets::layout_title(&self.text, l, index)))
+            .filter_map(|(index, id)| {
+                let l = self.doc.layout(id)?;
+                Some((id, crate::sheets::layout_title(&self.text, l, index)))
+            })
             .collect();
         let say = |key: &'static str| self.text.render(&Message::new(key));
         if layouts.is_empty() {

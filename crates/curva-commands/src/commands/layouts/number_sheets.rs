@@ -54,22 +54,7 @@ fn first_number(start: f64) -> u64 {
 /// The sheets in the order the Layouts panel lists them: those in no folder first, then each folder's, in the model's
 /// order within each. Any sheet a folder list leaves out goes last.
 fn panel_order(doc: &Document) -> Vec<u64> {
-    let folders = doc.layout_folders();
-    let mut ids: Vec<u64> = Vec::new();
-    for folder in std::iter::once(None).chain(folders.iter().map(|f| Some(f.as_str()))) {
-        ids.extend(
-            doc.layouts()
-                .iter()
-                .filter(|layout| layout.folder() == folder)
-                .map(|layout| layout.id),
-        );
-    }
-    for layout in doc.layouts() {
-        if !ids.contains(&layout.id) {
-            ids.push(layout.id);
-        }
-    }
-    ids
+    doc.panel_order()
 }
 
 /// Gives every sheet `prefix` and its place in the panel's order from `first`. Returns how many were numbered.
