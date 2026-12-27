@@ -429,6 +429,10 @@ fn install_renderers(context: &eframe::CreationContext<'_>) {
     let Some(state) = context.wgpu_render_state.as_ref() else {
         return;
     };
+    // The outline pass reads depth in a way OpenGL cannot translate, so it is left out there.
+    curva_viewport::set_outline_support(
+        state.adapter.get_info().backend != eframe::wgpu::Backend::Gl,
+    );
     let renderer = LineRenderer::new(&state.device, state.target_format);
     let mut egui_renderer = state.renderer.write();
     egui_renderer.callback_resources.insert(renderer);
