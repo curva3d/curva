@@ -29,6 +29,7 @@ fn context<'a>(doc: &'a Document, values: &'a [Value]) -> Context<'a> {
         doc,
         values,
         mode: None,
+        typed_now: &[],
         command: Starts::NAME,
         options: Starts::OPTIONS,
         settings: &[],

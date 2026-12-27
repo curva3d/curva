@@ -259,6 +259,8 @@ pub struct Context<'a> {
     set_aside: &'a [u64],
     /// The options for this run only ([`OptionKind::ThisRun`]) flipped so far in it.
     flipped: &'a [&'static str],
+    /// The options the user typed or chose in this run, whatever their kind.
+    typed_now: &'a [&'static str],
     /// The answer whose recorded option values a number reads, when a make reads each point as it was
     /// given ([`Context::at_answer`]); `None` for the current values.
     at: Option<usize>,
@@ -312,7 +314,7 @@ impl Context<'_> {
     /// Whether a name option has been typed or chosen before, so its value is not the default.
     #[must_use]
     pub fn typed(&self, name: &str) -> bool {
-        self.doc.remembered_text(&key(self.command, name)).is_some()
+        self.typed_now.iter().copied().any(|typed| typed == name)
     }
 
     /// An option's value as it stood when answer `index` was given: `Yes`/`No` for a toggle, the
@@ -529,6 +531,7 @@ fn context_of<'a, R: Recipe>(
     cursor: Option<Point>,
     set_aside: &'a [u64],
     flipped: &'a [&'static str],
+    typed: &'a [&'static str],
 ) -> Context<'a> {
     Context {
         doc,
@@ -545,6 +548,7 @@ fn context_of<'a, R: Recipe>(
         cursor,
         set_aside,
         flipped,
+        typed_now: typed,
         default_number: R::default_number,
     }
 }

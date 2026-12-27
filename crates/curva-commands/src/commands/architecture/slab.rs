@@ -53,7 +53,7 @@ impl Recipe for Slab {
         if cx.mode == Some(CURVES) {
             return vec![
                 StepDef::objects("prompt.slab.curves")
-                    .curves()
+                    .curves_or_surfaces()
                     .offering(&[OFFSET, REFERENCE]),
             ];
         }
@@ -485,6 +485,71 @@ mod tests {
         let made = slabs(&doc);
         assert_eq!(made.len(), 2);
         assert_ne!(made[0].values, made[1].values, "each keeps its own offset");
+    }
+
+    /// Built volume of a slab's solids, in the model's cubic units.
+    fn slab_volume(doc: &Document, slab: u64) -> f64 {
+        doc.state()
+            .objects
+            .iter()
+            .find(|o| o.id == slab)
+            .and_then(|o| o.shape.as_instance())
+            .map(|i| {
+                doc.instance_shapes(&i)
+                    .iter()
+                    .filter_map(|(s, _)| s.body().map(|b| b.volume().unwrap()))
+                    .sum()
+            })
+            .unwrap_or(0.0)
+    }
+
+    /// A flat rectangular surface 6 m by 4 m, picked with the Curves option: it makes a slab of the
+    /// same volume as the slab drawn from the same four corners.
+    #[test]
+    fn a_flat_rectangular_surface_makes_the_same_slab_as_its_corners() {
+        let mut drawn = Document::default();
+        run(
+            &mut drawn,
+            &["slab", "0,0", "6000,0", "6000,4000", "0,4000", "", ""],
+        );
+        let drawn_id = drawn
+            .state()
+            .objects
+            .iter()
+            .find(|o| drawn.opo_object(o.id).is_some())
+            .expect("the slab")
+            .id;
+        let drawn_volume = slab_volume(&drawn, drawn_id);
+
+        let outline = curva_kernel::Curve::polyline(
+            vec![
+                [0.0, 0.0, 0.0],
+                [6000.0, 0.0, 0.0],
+                [6000.0, 4000.0, 0.0],
+                [0.0, 4000.0, 0.0],
+            ],
+            true,
+        )
+        .unwrap();
+        let mut doc = Document::default();
+        let surface = doc.add_body(curva_kernel::Body::planar(&[outline]).unwrap());
+        doc.select(&[surface]);
+        run(&mut doc, &["slab", "Curves", "", ""]);
+        let made = slabs(&doc);
+        assert_eq!(made.len(), 1, "the surface should make one slab");
+        assert_eq!(made[0].inputs["boundary"].len(), 4, "four sides");
+        let id = doc
+            .state()
+            .objects
+            .iter()
+            .find(|o| doc.opo_object(o.id).is_some())
+            .expect("the slab")
+            .id;
+        let volume = slab_volume(&doc, id);
+        assert!(
+            (volume - drawn_volume).abs() <= drawn_volume * 1e-6,
+            "surface slab {volume}, drawn slab {drawn_volume}"
+        );
     }
 
     #[test]
