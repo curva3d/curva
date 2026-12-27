@@ -78,16 +78,22 @@ impl crate::Document {
     /// ties of the points that remain: the first one's start and the second one's end. Refused with a
     /// message key when they are not two dimensions that run one after another. Returns the new id.
     pub fn join_dimensions(&mut self, a: u64, b: u64) -> Result<u64, &'static str> {
-        let (da, layer, a_first, _) = self.linear_dimension(a).ok_or(NOT_DIMENSIONS)?;
-        let (db, _, _, b_second) = self.linear_dimension(b).ok_or(NOT_DIMENSIONS)?;
-        let joined = join_chain(&da, &db).ok_or(NOT_CHAIN)?;
+        let (da, layer, a_first, a_second) = self.linear_dimension(a).ok_or(NOT_DIMENSIONS)?;
+        let (db, _, b_first, b_second) = self.linear_dimension(b).ok_or(NOT_DIMENSIONS)?;
+        // Picked in either order: the one that starts where the other ends goes first.
+        let (joined, ties) = if let Some(joined) = join_chain(&da, &db) {
+            (joined, ties_list(a_first, b_second))
+        } else {
+            let joined = join_chain(&db, &da).ok_or(NOT_CHAIN)?;
+            (joined, ties_list(b_first, a_second))
+        };
         let before = self.state().clone();
         self.remove(&[a, b]);
         let id = self.add_shape_on(
             crate::Shape::Annotation(super::Annotation::Dimension(joined)),
             Some(layer),
         );
-        self.set_ties(id, ties_list(a_first, b_second));
+        self.set_ties(id, ties);
         self.record_change(before);
         Ok(id)
     }
