@@ -126,7 +126,12 @@ fn joined_walls(doc: &Document, corner: Point) -> Vec<u64> {
 /// pointer and does not wait for the release.
 fn owner_preview(doc: &Document, owner: u64, from: Point, to: Point) -> (Vec<Curve>, Vec<Body>) {
     if table_edit::is_table(doc, owner) {
-        return (cross(to), Vec::new());
+        let outline = table_edit::outline_at(doc, owner, to)
+            .and_then(|points| Curve::polyline(points, true).ok());
+        return (
+            outline.map_or_else(|| cross(to), |line| vec![line]),
+            Vec::new(),
+        );
     }
     if doc.opo_object(owner).is_some() {
         return slab_edit::preview(doc, owner, from, to);

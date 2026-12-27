@@ -45,6 +45,30 @@ pub(crate) fn is_table(doc: &Document, id: u64) -> bool {
     table_text(doc, id).is_some()
 }
 
+/// The outline of a table's box with its anchor at `at`, for the drag to show. It is an estimate:
+/// the table's lines at the text's height, the widest line for the width, as the table's own layout
+/// is not known here. The box hangs below the anchor, as the table's first line does.
+pub(crate) fn outline_at(doc: &Document, id: u64, at: Point) -> Option<Vec<Point>> {
+    let text = table_text(doc, id)?;
+    let lines = text.content.lines().count().max(1) as f64;
+    let widest = text
+        .content
+        .lines()
+        .map(|line| line.chars().count())
+        .max()
+        .unwrap_or(0)
+        .max(1) as f64;
+    let width = widest * text.height * 0.6;
+    let height = lines * text.height * 1.2;
+    let [x, y, z] = at;
+    Some(vec![
+        [x, y, z],
+        [x + width, y, z],
+        [x + width, y - height, z],
+        [x, y - height, z],
+    ])
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -65,6 +89,23 @@ mod tests {
             heading_rows: 0,
             total_rows: 0,
         })))
+    }
+
+    #[test]
+    fn a_table_drag_shows_a_box_that_follows_the_pointer() {
+        let mut doc = Document::default();
+        let id = note(&mut doc);
+        doc.set_user_text(&[id], TABLE_KEY, "1");
+        let at = [3000.0, 500.0, 0.0];
+        let outline = outline_at(&doc, id, at).expect("a table has an outline");
+        assert_eq!(outline.len(), 4);
+        assert_eq!(outline[0], at);
+        assert!(
+            outline[1][0] > at[0],
+            "the box runs to the right of the anchor"
+        );
+        assert!(outline[2][1] < at[1], "the box hangs below the anchor");
+        assert!(outline_at(&doc, 999, at).is_none());
     }
 
     #[test]
