@@ -284,6 +284,7 @@ impl Curva {
         let (left_behind, autosave) = autosaving(&doc, benchmark);
         let panes = starting_panes(&mut doc, benchmark);
         let (settings, command_bar) = settings_and_bar(benchmark);
+        let aids = settings.aids;
         Self {
             doc,
             processor: command_processor(benchmark.is_none()),
@@ -312,10 +313,10 @@ impl Curva {
             window_had_focus: false,
             window_closing: close_prompt::Closing::default(),
             alt_held: false,
-            snaps: SnapSet::default(),
-            ortho: false,
-            planar: false,
-            grid_snap: false,
+            snaps: aids.snaps(),
+            ortho: aids.ortho,
+            planar: aids.planar,
+            grid_snap: aids.grid_snap,
             plan_pages: Default::default(),
             prev_objects: Vec::new(),
             last_preview: None,
@@ -562,6 +563,7 @@ impl Curva {
 
     fn frame_ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
         self.aids_keys(ui);
+        self.remember_aids();
         let (down, escape) = ui.input(|i| (i.pointer.any_down(), i.key_pressed(egui::Key::Escape)));
         self.drags.observe(&mut self.doc, down, escape);
         self.take_ui_harnesses(ui);

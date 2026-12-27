@@ -59,6 +59,16 @@ impl Curva {
         }
     }
 
+    /// Keeps the aids as the user last left them in the settings, so the next session starts so.
+    /// Only a change is written.
+    pub(crate) fn remember_aids(&mut self) {
+        let aids = crate::theme::Aids::of(self.ortho, self.planar, self.grid_snap, &self.snaps);
+        if aids != self.settings.aids {
+            self.settings.aids = aids;
+            self.save_settings();
+        }
+    }
+
     /// The drawing aids, side by side, or on as many rows as a panel shared with others needs.
     pub(crate) fn aids_piece(&mut self, ui: &mut egui::Ui) {
         let alone = self

@@ -3,6 +3,7 @@
 //! orange `#e0782f`, and Inter for the interface. The theme in use is kept here so every part of
 //! the interface paints with it.
 
+use curva_viewport::SnapSet;
 use eframe::egui::{self, Color32};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
@@ -293,6 +294,85 @@ pub struct Settings {
     pub bar: crate::command_bar::BarChoices,
     /// The specialization in use, as an index into `top_bar::SPECIALIZATIONS`.
     pub specialization: usize,
+    /// The drawing aids as the user last left them, Ortho, Planar, grid snap and the snaps. They
+    /// are kept here, not in any file.
+    pub aids: Aids,
+}
+
+/// The drawing aids as the user last left them: kept with the settings, not in a file.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+#[allow(clippy::struct_excessive_bools)] // One switch per checkbox is what this is.
+pub struct Aids {
+    pub ortho: bool,
+    pub planar: bool,
+    pub grid_snap: bool,
+    pub snaps_on: bool,
+    pub end: bool,
+    pub mid: bool,
+    pub center: bool,
+    pub intersection: bool,
+    pub perpendicular: bool,
+    pub tangent: bool,
+    pub near: bool,
+    pub point: bool,
+    pub quad: bool,
+    pub knot: bool,
+    pub vertex: bool,
+    pub track: bool,
+    pub project: bool,
+}
+
+impl Default for Aids {
+    fn default() -> Self {
+        Self::of(false, false, false, &SnapSet::default())
+    }
+}
+
+impl Aids {
+    /// The aids as they are now.
+    pub fn of(ortho: bool, planar: bool, grid_snap: bool, snaps: &SnapSet) -> Self {
+        Self {
+            ortho,
+            planar,
+            grid_snap,
+            snaps_on: snaps.on,
+            end: snaps.end,
+            mid: snaps.mid,
+            center: snaps.center,
+            intersection: snaps.intersection,
+            perpendicular: snaps.perpendicular,
+            tangent: snaps.tangent,
+            near: snaps.near,
+            point: snaps.point,
+            quad: snaps.quad,
+            knot: snaps.knot,
+            vertex: snaps.vertex,
+            track: snaps.track,
+            project: snaps.project,
+        }
+    }
+
+    /// The snap switches these aids hold. The visible-only switch is not kept.
+    pub fn snaps(&self) -> SnapSet {
+        SnapSet {
+            on: self.snaps_on,
+            end: self.end,
+            mid: self.mid,
+            center: self.center,
+            intersection: self.intersection,
+            perpendicular: self.perpendicular,
+            tangent: self.tangent,
+            near: self.near,
+            point: self.point,
+            quad: self.quad,
+            knot: self.knot,
+            vertex: self.vertex,
+            track: self.track,
+            project: self.project,
+            visible_only: false,
+        }
+    }
 }
 
 impl Default for Settings {
@@ -319,6 +399,7 @@ impl Default for Settings {
             keys: crate::keymap::curva_keys(),
             bar: crate::command_bar::BarChoices::default(),
             specialization: 0,
+            aids: Aids::default(),
         }
     }
 }
@@ -444,6 +525,22 @@ pub fn fonts() -> egui::FontDefinitions {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_aids_come_back_as_they_were_left() {
+        let snaps = SnapSet {
+            tangent: true,
+            project: true,
+            ..SnapSet::default()
+        };
+        let aids = Aids::of(true, true, true, &snaps);
+        let back = aids.snaps();
+        assert!(back.tangent && back.project && back.end && back.on);
+        let text = serde_json::to_string(&aids).unwrap();
+        let read: Aids = serde_json::from_str(&text).unwrap();
+        assert_eq!(read, aids);
+        assert!(read.ortho && read.planar && read.grid_snap);
+    }
 
     #[test]
     fn the_specialization_is_kept_and_an_unknown_one_is_freeform() {
