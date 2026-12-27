@@ -14,9 +14,10 @@ use curva_architecture::builder::{door_preview, wall_near};
 use curva_architecture::doors::DoorSize;
 use curva_architecture::library_inputs;
 use curva_architecture::library_versions;
+use curva_architecture::settings::current_parameters;
 use curva_architecture::windows::{Kind, Opens, WINDOW_TYPE, Window as Shaped};
-use curva_document::Shape;
 use curva_document::opo::{Host, OpoObject, PATH};
+use curva_document::{Document, Shape};
 use curva_kernel::Point;
 use serde_json::json;
 
@@ -65,12 +66,31 @@ impl Recipe for Window {
         OptionDef::name(SHAPE, "Rectangle"),
         OptionDef::whole(BAR_ROWS, 0, 0, 8),
         OptionDef::whole(BAR_COLUMNS, 0, 0, 8),
-        OptionDef::toggle(INSIDE_SILL, false),
-        OptionDef::toggle(OUTSIDE_SILL, false),
-        OptionDef::size(INNER_PROJECTION, 0.0, true),
-        OptionDef::size(OUTER_PROJECTION, 0.0, true),
+        // Each starts at the bundled object's own default, which `default_toggle` and
+        // `default_number` read; these are the same values, for a build without that object.
+        OptionDef::toggle(INSIDE_SILL, true),
+        OptionDef::toggle(OUTSIDE_SILL, true),
+        OptionDef::size(INNER_PROJECTION, 40.0, true),
+        OptionDef::size(OUTER_PROJECTION, 40.0, true),
         OptionDef::number(PLAN_ANGLE, 90.0),
     ];
+
+    fn default_toggle(_doc: &Document, option: &str) -> Option<bool> {
+        match option {
+            INSIDE_SILL | OUTSIDE_SILL => object_default(option)?.as_bool(),
+            _ => None,
+        }
+    }
+
+    fn default_number(doc: &Document, _values: &[Value], option: &str) -> Option<f64> {
+        match option {
+            INNER_PROJECTION | OUTER_PROJECTION => {
+                let metres = object_default(option)?.as_f64()?;
+                Some(metres * 1000.0 / doc.state().unit.millimetres())
+            }
+            _ => None,
+        }
+    }
 
     fn choices(&self, _cx: &Context<'_>, option: &str) -> Option<Vec<String>> {
         let names: &[&str] = match option {
@@ -168,12 +188,22 @@ fn size(cx: &Context<'_>) -> DoorSize {
     }
 }
 
+/// The bundled window object's own default for an input, as its newest version declares it; `None`
+/// when the object does not declare it.
+fn object_default(name: &str) -> Option<serde_json::Value> {
+    current_parameters(WINDOW_TYPE)
+        .into_iter()
+        .find(|p| p.name == name)
+        .map(|p| p.default)
+}
+
 /// What the options make of the window besides its size: its shape, its glazing bars, sill
 /// boards, sill projections and plan angle, in the library's units (counts, flags, metres and
 /// degrees), each kept only where it differs from the type's.
 fn window_choices(cx: &Context<'_>) -> serde_json::Map<String, serde_json::Value> {
     let mm_per_unit = cx.doc.state().unit.millimetres();
-    let metres = |option: &str| cx.number(option) * mm_per_unit / 1000.0;
+    // Rounded to the nanometre, so that a default in another unit still reads as the object's own.
+    let metres = |option: &str| (cx.number(option) * mm_per_unit / 1000.0 * 1e9).round() / 1e9;
     let mut choices = library_inputs::picked_values(
         WINDOW_TYPE,
         &[(
@@ -231,6 +261,8 @@ fn host(cx: &Context<'_>, size: &DoorSize) -> Option<Host> {
 #[cfg(test)]
 mod tests {
     use crate::commands::run;
+    use curva_architecture::settings::current_parameters;
+    use curva_architecture::windows::WINDOW_TYPE;
     use curva_document::Document;
     use curva_document::opo::Host;
 
@@ -367,5 +399,33 @@ mod tests {
             1,
             "the preview changed the model"
         );
+    }
+
+    #[test]
+    fn a_new_window_keeps_the_bundled_objects_sill_and_projection_defaults() {
+        let mut doc = with_wall();
+        run(&mut doc, &["window", "2000,300"]);
+        let window = last(&doc);
+        let object = current_parameters(WINDOW_TYPE);
+        for name in [
+            "interior_sill",
+            "exterior_sill",
+            "inner_sill_projection",
+            "outer_sill_projection",
+        ] {
+            let default = object
+                .iter()
+                .find(|p| p.name == name)
+                .unwrap_or_else(|| panic!("{name} in the object"))
+                .default
+                .clone();
+            // Untouched, the window keeps no value of its own, so it has the object's default.
+            let got = window
+                .values
+                .get(name)
+                .cloned()
+                .unwrap_or_else(|| default.clone());
+            assert_eq!(got, default, "{name}");
+        }
     }
 }
