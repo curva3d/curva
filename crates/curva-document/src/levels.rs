@@ -366,6 +366,8 @@ impl Document {
             hidden: false,
         });
         levels.current.get_or_insert(id);
+        // The clone folders make or drop their views for the new level, in the same undo step.
+        self.follow_levels();
         Some(id)
     }
 
@@ -388,6 +390,7 @@ impl Document {
             level.building = building;
             level.offset = offset;
         }
+        self.follow_levels();
         Some(id)
     }
 
@@ -416,13 +419,17 @@ impl Document {
         if building.is_some_and(|b| !levels.buildings.iter().any(|x| x.id == b)) {
             return false;
         }
-        match levels.list.iter_mut().find(|l| l.id == level) {
+        let placed = match self.state.levels.list.iter_mut().find(|l| l.id == level) {
             Some(l) => {
                 l.building = building;
                 true
             }
             None => false,
+        };
+        if placed {
+            self.follow_levels();
         }
+        placed
     }
 
     /// Changes a building's base height and moves its levels, and the objects on them, by the same
@@ -542,6 +549,7 @@ impl Document {
             return false;
         };
         name.clone_into(&mut level.name);
+        self.follow_levels();
         true
     }
 
@@ -606,6 +614,7 @@ impl Document {
             child_level.elevation = elevation + offset;
             self.move_level_objects(child, child_rise);
         }
+        self.follow_levels();
         true
     }
 
@@ -640,6 +649,7 @@ impl Document {
             let below = order.iter().find(|l| l.elevation <= gone);
             levels.current = below.or(order.last()).map(|l| l.id);
         }
+        self.follow_levels();
         true
     }
 

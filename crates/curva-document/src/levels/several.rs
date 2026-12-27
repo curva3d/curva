@@ -108,6 +108,7 @@ impl Document {
         };
         level.top_offset = top;
         level.bottom_offset = bottom;
+        self.follow_levels();
         true
     }
 }

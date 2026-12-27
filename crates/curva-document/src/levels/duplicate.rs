@@ -21,6 +21,7 @@ impl Document {
         if !levels.linked(id) {
             levels.set_linked(new_id, false);
         }
+        self.follow_levels();
         Some(new_id)
     }
 
@@ -79,6 +80,7 @@ impl Document {
                 ..level.clone()
             });
         }
+        self.follow_levels();
         Some(new_building)
     }
 }
