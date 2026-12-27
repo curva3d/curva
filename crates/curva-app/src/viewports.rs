@@ -503,9 +503,8 @@ impl Curva {
         let (drag_lines, drag_bodies) =
             wall_edit::drag_preview(&self.doc, self.corner_drag.as_ref());
         previewed.extend(drag_lines);
-        let origin = self.drawing.origin;
-        let edges = self.drawing.mesh_preview.edges(origin);
-        let overlay = mesh_preview::with_edges(ghost_lines(&previewed, origin), edges);
+        let edges = self.drawing.mesh_preview.edges(self.drawing.origin);
+        let overlay = mesh_preview::with_edges(ghost_lines(&previewed, self.drawing.origin), edges);
         let preview_faces = self.ghosted_preview(cursor, drag_bodies);
         // An edit's preview stays over the plans until a page that contains the edit is shown
         // (live-plans spec §3, decision B). Only the object list is compared, and only when it changed.
@@ -563,8 +562,12 @@ impl Curva {
                 self.mark_inside(ui, area, *rect);
             }
         }
-        // Picking and snapping read the active pane's scene, so it is held again once every pane
-        // is drawn; scenes no pane shows any more are let go.
+        self.let_go_of_scenes(&shown);
+    }
+
+    /// Picking and snapping read the active pane's scene, so it is held again once every pane is drawn; scenes no
+    /// pane shows any more are let go.
+    fn let_go_of_scenes(&mut self, shown: &[(usize, egui::Rect, egui::Response)]) {
         let active = self.scene_id_of(self.active);
         self.use_scene(active);
         let live: Vec<SceneId> = shown
