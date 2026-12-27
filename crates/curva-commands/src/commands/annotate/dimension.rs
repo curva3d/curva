@@ -57,6 +57,8 @@ struct Placed {
     /// The direction the line is offset in, from the measured points: across for a horizontal
     /// dimension, up for a vertical one.
     axis: Point,
+    /// The ties of its two measured points, as they were when it was placed.
+    ties: [Option<curva_document::tie::Tie>; 2],
 }
 
 /// The running command.
@@ -202,8 +204,10 @@ impl LinearDimension {
             second,
             line,
             axis,
+            ties: self.ties,
         });
         self.second = None;
+        // A point picked on an object keeps its tie, so the chain follows the object when it moves.
         match chain {
             Chain::Continue => {
                 self.first = Some(second);
@@ -211,7 +215,7 @@ impl LinearDimension {
             }
             _ => {
                 self.first = self.made.first().map(|placed| placed.first);
-                self.ties = [None; 2];
+                self.ties = [self.made.first().and_then(|placed| placed.ties[0]), None];
             }
         }
         self.ask()
@@ -265,7 +269,7 @@ impl Command for LinearDimension {
                     // The removed dimension's start is asked again, as Rhino's Undo does.
                     self.first = Some(placed.first);
                     self.second = None;
-                    self.ties = [None; 2];
+                    self.ties = [placed.ties[0], None];
                 }
                 self.ask()
             }
@@ -460,6 +464,33 @@ mod tests {
         let mut doc = Document::default();
         run(&mut doc, &["Dim", "Continue", "Baseline", "0,0", "30,0", "15,10"]);
         assert_eq!(dimensions(&doc).len(), 1);
+    }
+
+    #[test]
+    fn a_baseline_chain_keeps_the_tie_of_its_first_point() {
+        use curva_document::tie::{Place, Tie};
+        let mut doc = Document::default();
+        let line = doc.add(curva_kernel::Curve::Line {
+            start: [0.0, 0.0, 0.0],
+            end: [100.0, 0.0, 0.0],
+        });
+        doc.set_pick_tie(Some(Tie {
+            object: line,
+            part: None,
+            place: Place::Corner(0),
+            at: [0.0, 0.0, 0.0],
+        }));
+        run(&mut doc, &["Dim", "Baseline", "0,0", "30,0", "15,10", "60,0", ""]);
+        doc.set_pick_tie(None);
+        let ids: Vec<u64> = doc
+            .state()
+            .objects
+            .iter()
+            .filter(|o| matches!(o.shape, Shape::Annotation(Annotation::Dimension(_))))
+            .map(|o| o.id)
+            .collect();
+        assert_eq!(ids.len(), 2);
+        assert!(doc.ties_of(ids[1])[0].is_some_and(|t| t.object == line));
     }
 
     #[test]
