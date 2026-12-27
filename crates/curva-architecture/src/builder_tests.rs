@@ -1487,3 +1487,40 @@ fn an_own_profile_beam_with_an_extended_end_or_a_slanted_cut_has_its_solid_volum
         assert!((formula - 0.24).abs() < 1e-9, "the formula still reads plain ends: {formula}");
     }
 }
+
+#[test]
+fn changing_a_profile_remakes_every_member_in_one_undo_step() {
+    // A 200 × 200 mm beam, 6 m long, on its own profile: 0.04 m² × 6 m = 0.24 m³. Redrawing the
+    // profile as 300 × 300 mm remakes the beam at once: 0.09 m² × 6 m = 0.54 m³. One undo brings
+    // back the old profile and the beam's solid together.
+    fn square(side: f64) -> curva_document::ProfileCurve {
+        curva_document::ProfileCurve::from_points(
+            &[[0.0, 0.0], [side, 0.0], [side, side], [0.0, side]],
+            true,
+        )
+        .expect("a square profile")
+    }
+    let mut doc = Document::default();
+    doc.set_unit(Unit::Millimetres, false);
+    doc.set_opo_builder(Some(rebuild));
+    let profile = doc
+        .add_own_profile("Beam", square(200.0), Vec::new(), [100.0, 100.0])
+        .expect("a new profile");
+    let mut beam = OpoObject::new(crate::members::BEAM_TYPE)
+        .with_input(PATH, vec![[0.0, 0.0, 0.0], [6000.0, 0.0, 0.0]]);
+    beam.own_profile = Some(profile);
+    let id = doc.add_opo(beam);
+    doc.refresh_history();
+    let volume = |doc: &Document| {
+        curva_document::quantities::members::built_volume_m3(doc, id, 1.0).expect("a built beam")
+    };
+    assert!((volume(&doc) - 0.24).abs() < 1e-6, "got {}", volume(&doc));
+
+    assert!(doc.set_own_profile_shape(profile, square(300.0), Vec::new(), [150.0, 150.0]));
+    assert!((volume(&doc) - 0.54).abs() < 1e-6, "the beam is remade at once: {}", volume(&doc));
+
+    assert!(doc.undo());
+    assert!((volume(&doc) - 0.24).abs() < 1e-6, "one undo restores the beam: {}", volume(&doc));
+    let area = doc.own_profile(profile).expect("the profile").area_mm2();
+    assert!((area - 40000.0).abs() < 1e-6, "one undo restores the profile: {area}");
+}
