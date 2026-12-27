@@ -13,3 +13,6 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     recipe!("SectionLine", [], true, SectionLine),
     recipe!("SectionDraw", [], true, SectionDraw),
 ];
+
+/// The buttons of the Sections group.
+pub(crate) const TAB: &[&str] = &["SectionLine", "SectionDraw"];
