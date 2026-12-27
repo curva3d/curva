@@ -355,6 +355,7 @@ pub(super) const ORDER: &[&str] = &[
     "Redo",
     "Save",
     "SaveAs",
+    "Units",
     "Open",
     "Import",
     "Export",

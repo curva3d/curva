@@ -5,6 +5,7 @@ pub(crate) mod new;
 pub(crate) mod open;
 pub(crate) mod save;
 pub(crate) mod save_as;
+pub(crate) mod units;
 mod save_first;
 mod support;
 
@@ -24,4 +25,5 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
         import_export::ExportSelected
     ),
     listed!("New", [], false, false, new::New),
+    listed!("Units", [], false, false, units::Units),
 ];
