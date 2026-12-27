@@ -15,7 +15,7 @@ A closed polyline makes walls that join all the way round.
 
 ## Options and defaults
 
-- **Height**: 3000 mm.
+- **Height**: 3000 mm. How tall the wall is, measured up from its base, which is the current level's height raised or lowered by **BaseOffset**.
 - **Alignment**: **Centre**. The same choices as **Wall**.
 - **Flip**: off.
 - **Type**: **Default**.
@@ -30,4 +30,4 @@ Change each wall the way you change a wall.
 
 ## Not done yet
 
-- Curved lines and polylines. Only straight lines and polylines make walls. Any other curve is left out, and the command says so.
+- Curved lines and polylines. Only straight lines and polylines make walls. A curve that cannot be used is left out without a message. If none can be used, the message is **Curved lines can't be made into walls yet.**

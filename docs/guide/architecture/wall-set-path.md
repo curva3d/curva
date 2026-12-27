@@ -23,7 +23,7 @@ There are no options.
 ## Messages
 
 - **Pick a wall: this is not one.** You picked something that is not a wall.
-- **A wall follows only a line or polyline; curved walls wait for OPO.** The line you picked is curved. Pick a straight line or a polyline.
+- **Curved walls can't be redrawn this way yet.** The line you picked is curved. Pick a straight line or a polyline.
 - **The line is too short to be a wall's path.** The line has no length to follow.
 
 ## Change it afterwards

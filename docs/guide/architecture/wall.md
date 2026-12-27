@@ -15,7 +15,7 @@ The command ends at the second point if **Chain** is off. Each wall is drawn on 
 
 ## Options and defaults
 
-- **Height**: 3000 mm. The height of the wall above its level.
+- **Height**: 3000 mm. How tall the wall is, measured up from its base. The base is the height of the current level, raised or lowered by **BaseOffset**.
 - **Alignment**: **Centre**. Which line of the wall follows your clicks:
   - **Centre**: the middle of the whole wall.
   - **CoreCentre**: the middle of the core, the structural layer.

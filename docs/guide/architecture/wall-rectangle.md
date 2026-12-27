@@ -15,7 +15,7 @@ The walls are drawn at the height of the first corner. If the two corners are on
 
 ## Options and defaults
 
-- **Height**: 3000 mm.
+- **Height**: 3000 mm. How tall the wall is, measured up from its base, which is the current level's height raised or lowered by **BaseOffset**.
 - **Alignment**: **Centre**. The same choices as **Wall**.
 - **Flip**: off.
 - **Offset**: 0.
