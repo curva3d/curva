@@ -1304,3 +1304,33 @@ pub fn wrap_cells(cells: &[Vec<String>], widths: &[Option<f64>], measure: &dyn F
 
 #[cfg(test)]
 mod tests;
+
+/// The schedule a type of object is listed in, by its OPO type: walls, and the built-in door and
+/// window types (`curva-architecture`'s `door-single-swing` and `window-casement`). None for others.
+#[must_use]
+pub fn schedule_of_type(opo_type: &str) -> Option<&'static str> {
+    match opo_type {
+        "IfcWall" => Some("walls"),
+        "door-single-swing" => Some("doors"),
+        "window-casement" => Some("windows"),
+        _ => None,
+    }
+}
+
+/// The main sizes of an object for a legend, as (schedule key, cell): a wall's height and thickness,
+/// a door's or window's width and height, written as the schedules write them (millimetres).
+#[must_use]
+pub fn main_sizes(doc: &Document, object: &crate::Object, opo: &OpoObject) -> Vec<(&'static str, String)> {
+    let per_unit = doc.state().unit.millimetres();
+    if opo.opo_type == "IfcWall" {
+        ["height", "thickness"]
+            .into_iter()
+            .map(|key| (key, wall_cell(doc, object.id, opo, per_unit, key)))
+            .collect()
+    } else {
+        ["width", "height"]
+            .into_iter()
+            .map(|key| (key, opening_cell(doc, opo, key)))
+            .collect()
+    }
+}
