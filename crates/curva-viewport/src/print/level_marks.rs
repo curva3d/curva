@@ -31,6 +31,9 @@ pub fn height_label(elevation: f64, model_mm: f64) -> String {
 /// The level marks and the ground line for one detail's frame, added to `marks`. `levels` are the
 /// levels' names and elevations; `height_at` gives the paper height of an elevation on the detail,
 /// or `None` when it is off the paper; `frame` is the frame's corners on the paper, low then high.
+/// The user text on a detail's frame that hides its level marks and ground line when it is `hide`.
+pub const HIDE_KEY: &str = "curva.va.detail.levelmarks";
+
 pub fn add_level_marks(
     levels: &[(String, f64)],
     height_at: &dyn Fn(f64) -> Option<f64>,

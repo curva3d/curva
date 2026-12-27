@@ -513,7 +513,9 @@ pub fn layout_drawing_styled(
         ));
         // Elevations and sections: each level inside the frame is marked at its side, and an
         // elevation gets the ground line across it, stopped where a section's cut lies on it.
-        if matches!(detail.projection.as_str(), "Front" | "Right") {
+        if matches!(detail.projection.as_str(), "Front" | "Right")
+            && !level_marks_hidden(state, detail.frame)
+        {
             let cut = level_marks::cut_span(&marks[first..]);
             let levels: Vec<(String, f64)> = state
                 .levels
@@ -853,4 +855,15 @@ mod tests {
         };
         assert!(inside.arc_of(Some(&arc), &points).is_some());
     }
+}
+
+/// Whether a detail's level marks and ground line are hidden. They are shown unless the detail's
+/// frame carries the user text `curva.va.detail.levelmarks` set to `hide`, so older files show them.
+fn level_marks_hidden(state: &State, frame: u64) -> bool {
+    state
+        .objects
+        .iter()
+        .find(|o| o.id == frame)
+        .and_then(|o| o.user_text.get(level_marks::HIDE_KEY))
+        .is_some_and(|value| value == "hide")
 }
