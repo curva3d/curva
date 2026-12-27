@@ -255,6 +255,11 @@ impl Document {
         self.remembered.insert(key.to_owned(), value);
     }
 
+    /// Drops a value kept for later runs of a command, as if it had never been kept.
+    pub fn forget(&mut self, key: &str) {
+        self.remembered.remove(key);
+    }
+
     /// A name kept for later runs of a command, such as a chosen hatch pattern.
     #[must_use]
     pub fn remembered_text(&self, key: &str) -> Option<&str> {

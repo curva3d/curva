@@ -42,6 +42,8 @@ pub struct RecipeCommand<R: Recipe> {
     typing_option: Option<&'static str>,
     /// Waiting for the pick that fills this option (see [`OptionKind::Pick`]).
     picking: Option<&'static str>,
+    /// The remembered values the pick being answered replaced, as they were: Escape puts them back.
+    pick_memory: Vec<(String, Option<f64>)>,
     /// Whether the number being typed is the second of a two-length option's.
     typing_second: bool,
     /// What the second is offered as: the first, when one was just typed.
