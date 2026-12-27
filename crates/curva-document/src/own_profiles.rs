@@ -363,6 +363,18 @@ mod tests {
     }
 
     #[test]
+    fn an_unused_profile_is_removed_and_undo_brings_it_back() {
+        let mut doc = Document::default();
+        let (outline, holes, base) = square();
+        let id = doc.add_own_profile("Panel", outline, holes, base).unwrap();
+        assert_eq!(doc.own_profile_members(id), 0);
+        assert_eq!(doc.delete_own_profile(id), Ok(true));
+        assert!(doc.own_profile(id).is_none());
+        assert!(doc.undo());
+        assert!(doc.own_profile(id).is_some(), "undo brings the unused profile back");
+    }
+
+    #[test]
     fn a_profile_in_use_is_not_deleted_and_the_refusal_counts_its_members() {
         let mut doc = Document::default();
         let (outline, holes, base) = square();
