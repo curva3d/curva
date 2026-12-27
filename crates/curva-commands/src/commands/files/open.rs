@@ -156,6 +156,27 @@ mod tests {
     }
 
     #[test]
+    fn opening_a_model_starts_with_no_undo_or_redo() {
+        let folder = std::env::temp_dir().join(format!("curva-open-undo-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let typed = folder.join("model.curva").display().to_string();
+        let mut saved = Document::default();
+        run(&mut saved, &["line", "0,0", "5,5", "save", &typed]);
+        let mut doc = Document::default();
+        run(&mut doc, &["line", "0,0", "3,3"]);
+        assert!(doc.undo_name().is_some(), "an undo step before opening");
+        run(&mut doc, &["open", "no", &typed]);
+        assert_eq!(
+            doc.state().objects.len(),
+            1,
+            "the opened model replaced the line"
+        );
+        assert_eq!(doc.undo_name(), None);
+        assert_eq!(doc.redo_name(), None);
+        std::fs::remove_dir_all(&folder).unwrap();
+    }
+
+    #[test]
     fn a_missing_file_leaves_the_model_alone() {
         let mut doc = Document::default();
         let processor = run(
