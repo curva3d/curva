@@ -469,6 +469,20 @@ impl Curva {
         }
     }
 
+    /// The open sheet's own places to snap to, when the model is not being worked in a detail: its
+    /// four corners, then the middles of its four edges. Empty otherwise.
+    pub(crate) fn sheet_snap_places(&self) -> Vec<Point> {
+        let Some(open) = self.sheets.open.as_ref() else {
+            return Vec::new();
+        };
+        if self.inside_detail().is_some() {
+            return Vec::new();
+        }
+        self.doc
+            .layout(open.layout)
+            .map_or_else(Vec::new, |layout| page_places(layout.size))
+    }
+
     /// Where the open sheet's paper lies on screen in `pane`, if it shows there.
     pub(crate) fn page_on_screen(&self, pane: usize, rect: egui::Rect) -> Option<egui::Rect> {
         let open = self
@@ -487,5 +501,63 @@ impl Curva {
             corner([0.0; 3])?,
             corner([w, h, 0.0])?,
         ))
+    }
+}
+
+/// The four corners of a sheet of `[width, height]` on its paper, then the middles of its four
+/// edges, in the paper's own millimetres (the sheet lies from the origin to its size).
+pub(crate) fn page_places([w, h]: [f64; 2]) -> Vec<Point> {
+    let z = 0.0;
+    vec![
+        [0.0, 0.0, z],
+        [w, 0.0, z],
+        [w, h, z],
+        [0.0, h, z],
+        [w / 2.0, 0.0, z],
+        [w, h / 2.0, z],
+        [w / 2.0, h, z],
+        [0.0, h / 2.0, z],
+    ]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::viewports::Pane;
+    use curva_viewport::{Outlines, SnapKind, SnapSet};
+
+    #[test]
+    fn a_sheet_has_its_corners_then_its_edge_middles() {
+        let places = page_places([297.0, 210.0]);
+        assert_eq!(places.len(), 8);
+        assert_eq!(places[1], [297.0, 0.0, 0.0]);
+        assert_eq!(places[2], [297.0, 210.0, 0.0]);
+        assert_eq!(places[4], [148.5, 0.0, 0.0]);
+        assert_eq!(places[5], [297.0, 105.0, 0.0]);
+    }
+
+    #[test]
+    fn the_cursor_near_a_sheet_corner_snaps_to_it_exactly() {
+        let size = [800.0, 600.0];
+        let pane = Pane::new(StandardView::Perspective);
+        let places = page_places([297.0, 210.0]);
+        let mut outlines = Outlines::default();
+        let (corners, middles) = places.split_at(4);
+        outlines.add_snap_places(SnapKind::End, corners);
+        outlines.add_snap_places(SnapKind::Mid, middles);
+        outlines.prepare_snapping();
+        for target in [[297.0, 210.0, 0.0], [148.5, 0.0, 0.0]] {
+            let screen = pane.camera.project(target, size).unwrap();
+            let hit = outlines
+                .snap(
+                    &pane.camera,
+                    [screen[0] + 3.0, screen[1] - 2.0],
+                    size,
+                    &SnapSet::default(),
+                    None,
+                )
+                .expect("a sheet place is in reach");
+            assert_eq!(hit.point, target);
+        }
     }
 }
