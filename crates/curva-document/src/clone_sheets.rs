@@ -153,7 +153,7 @@ impl Document {
                 view.name.clone_from(&view_name);
                 view.folder = Some(name.clone());
                 view.target[2] = elevation;
-                doc.save_view(view);
+                doc.put_view(view);
                 let Some(view_id) = doc.saved_view(&view_name).map(|v| v.id) else {
                     continue;
                 };

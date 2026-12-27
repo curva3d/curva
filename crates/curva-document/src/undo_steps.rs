@@ -10,30 +10,39 @@ impl Document {
         &self,
         before: State,
         styles: Vec<style::ViewStyle>,
+        views: Vec<SavedView>,
         selection: BTreeSet<u64>,
     ) -> Step {
         Step {
             bytes: weigh(&before, &self.state),
             state: before,
             styles,
+            views,
             selection,
             name: String::new(),
         }
     }
 
-    /// Runs an edit of the model's styles as one undo step with the model, if it changed either.
+    /// Runs an edit of the model, its styles or its views as one undo step, if it changed any of
+    /// them. A nested edit must not be run inside another: the outer one records the whole change.
     pub(crate) fn styles_edit<R>(&mut self, edit: impl FnOnce(&mut Self) -> R) -> R {
         let before = self.state.clone();
         let styles = self.styles.clone();
+        let views = self.views.clone();
         let result = edit(self);
-        if self.state != before || self.styles != styles {
-            self.record_before(before, styles);
+        if self.state != before || self.styles != styles || self.views != views {
+            self.record_before(before, styles, views);
         }
         result
     }
 
-    /// Records `before`, with the styles that were there, as one undo step.
-    pub(crate) fn record_before(&mut self, before: State, styles: Vec<style::ViewStyle>) {
+    /// Records `before`, with the styles and views that were there, as one undo step.
+    pub(crate) fn record_before(
+        &mut self,
+        before: State,
+        styles: Vec<style::ViewStyle>,
+        views: Vec<SavedView>,
+    ) {
         let earlier: std::collections::BTreeMap<u64, &Shape> =
             before.objects.iter().map(|o| (o.id, &o.shape)).collect();
         self.last_changed = self
@@ -52,7 +61,7 @@ impl Document {
             .copied()
             .filter(|id| existing.contains(id))
             .collect();
-        let step = self.step(before, styles, selection);
+        let step = self.step(before, styles, views, selection);
         self.undo.push(step);
         self.redo.clear();
         self.trim_undo();

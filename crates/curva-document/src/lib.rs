@@ -150,12 +150,13 @@ pub use save_problem::{
 /// How many of the latest undo steps the undo list shows.
 const UNDO_LIST: usize = 20;
 
-/// One undo or redo step: the state to go back to, the styles and the selection with it, and about
-/// how many bytes it holds that the state next to it does not share.
+/// One undo or redo step: the state to go back to, the styles and the views with it, the selection
+/// with it, and about how many bytes it holds that the state next to it does not share.
 #[derive(Debug)]
 struct Step {
     state: State,
     styles: Vec<style::ViewStyle>,
+    views: Vec<SavedView>,
     selection: BTreeSet<u64>,
     bytes: usize,
     /// The command that made the change, for the menu ("Undo Move"); empty when none.
@@ -611,8 +612,10 @@ impl Document {
 
     /// Records `before` as one undo step, and clears anything that could be redone.
     pub fn record_change(&mut self, before: State) {
+        // An object change leaves the views as they are, so the views now are the views before.
         let styles = self.styles.clone();
-        self.record_before(before, styles);
+        let views = self.views.clone();
+        self.record_before(before, styles, views);
     }
 
     /// Puts the state back to `state` without touching undo, as when a command is cancelled.
@@ -631,6 +634,7 @@ impl Document {
         let Some(Step {
             state,
             styles,
+            views,
             selection,
             name,
             ..
@@ -640,8 +644,9 @@ impl Document {
         };
         let now = std::mem::replace(&mut self.state, state);
         let now_styles = std::mem::replace(&mut self.styles, styles);
+        let now_views = std::mem::replace(&mut self.views, views);
         let selection = std::mem::replace(&mut self.selection, selection);
-        let mut step = self.step(now, now_styles, selection);
+        let mut step = self.step(now, now_styles, now_views, selection);
         step.name = name;
         self.redo.push(step);
         self.drop_missing_selection();
@@ -653,6 +658,7 @@ impl Document {
         let Some(Step {
             state,
             styles,
+            views,
             selection,
             name,
             ..
@@ -662,8 +668,9 @@ impl Document {
         };
         let now = std::mem::replace(&mut self.state, state);
         let now_styles = std::mem::replace(&mut self.styles, styles);
+        let now_views = std::mem::replace(&mut self.views, views);
         let selection = std::mem::replace(&mut self.selection, selection);
-        let mut step = self.step(now, now_styles, selection);
+        let mut step = self.step(now, now_styles, now_views, selection);
         step.name = name;
         self.undo.push(step);
         self.trim_undo();

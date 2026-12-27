@@ -1,5 +1,10 @@
-//! Views and construction planes saved under a name. They are kept in the file but are not part
-//! of undo, so undoing a change to the model never loses one.
+//! Views and construction planes saved under a name. They are kept in the file. A view's creation,
+//! deletion, rename, folder, cut and scale are undo steps, as the model's own changes are, so
+//! undo brings a deleted view back and takes a created one away. Construction planes are not yet.
+//!
+//! Turning a view's camera (orbiting in a viewport) is not an undo step: it changes only what the
+//! viewport shows, and a view keeps what it saved until the user saves it again. The camera lives
+//! in the viewport, not here, so nothing in this module is recorded for a turn.
 
 use crate::Document;
 use curva_kernel::Point;
@@ -105,9 +110,16 @@ impl Document {
         self.next_view_id
     }
 
-    /// Saves a view, replacing one with the same name. A view replaced keeps its id, so a reference
-    /// to it still finds it; a new view keeps the id it carries if no other view has that id.
-    pub fn save_view(&mut self, mut view: SavedView) {
+    /// Saves a view, replacing one with the same name, as one undo step. A view replaced keeps its
+    /// id, so a reference to it still finds it; a new view keeps the id it carries if no other view
+    /// has that id.
+    pub fn save_view(&mut self, view: SavedView) {
+        self.styles_edit(|doc| doc.put_view(view));
+    }
+
+    /// Saves a view as [`Self::save_view`] does, without an undo step: for a file's views brought
+    /// in with the file, and inside an edit that is already one undo step.
+    pub fn put_view(&mut self, mut view: SavedView) {
         let held = self
             .views
             .iter()
@@ -123,29 +135,34 @@ impl Document {
         }
     }
 
-    /// Sets or clears the crop of the saved view with this id. False if no view has that id.
+    /// Sets or clears the crop of the saved view with this id, as one undo step. False if no view
+    /// has that id.
     pub fn set_view_crop_by_id(&mut self, id: u64, crop: Option<ViewCrop>) -> bool {
-        match self.views.iter_mut().find(|held| held.id == id) {
-            Some(held) => {
+        let mut found = false;
+        self.styles_edit(|doc| {
+            if let Some(held) = doc.views.iter_mut().find(|held| held.id == id) {
                 held.crop = crop;
-                true
+                found = true;
             }
-            None => false,
-        }
+        });
+        found
     }
 
-    /// Sets or clears the scale of the saved view with this id. False if no view has that id.
+    /// Sets or clears the scale of the saved view with this id, as one undo step. False if no view
+    /// has that id.
     pub fn set_view_scale(&mut self, id: u64, scale: Option<f64>) -> bool {
-        match self.views.iter_mut().find(|held| held.id == id) {
-            Some(held) => {
+        let mut found = false;
+        self.styles_edit(|doc| {
+            if let Some(held) = doc.views.iter_mut().find(|held| held.id == id) {
                 held.scale = scale;
-                true
+                found = true;
             }
-            None => false,
-        }
+        });
+        found
     }
 
-    /// Gives every saved view an id, as files saved before ids were kept have none.
+    /// Gives every saved view an id, as files saved before ids were kept have none. Not an undo
+    /// step: it is done on opening, before any change.
     pub fn give_missing_view_ids(&mut self) {
         for index in 0..self.views.len() {
             if self.views[index].id == 0 {
@@ -155,12 +172,16 @@ impl Document {
         }
     }
 
-    /// Forgets a saved view. Returns false if there was none with that name.
+    /// Forgets a saved view, as one undo step. Returns false if there was none with that name.
     pub fn delete_view(&mut self, name: &str) -> bool {
-        let before = self.views.len();
-        self.views
-            .retain(|view| !view.name.eq_ignore_ascii_case(name));
-        self.views.len() != before
+        let mut removed = false;
+        self.styles_edit(|doc| {
+            let before = doc.views.len();
+            doc.views
+                .retain(|view| !view.name.eq_ignore_ascii_case(name));
+            removed = doc.views.len() != before;
+        });
+        removed
     }
 }
 
@@ -232,24 +253,26 @@ impl Document {
         }
     }
 
-    /// Renames a saved view. False if there was none called `old`, or `new` is another one's
-    /// name (#776).
+    /// Renames a saved view, as one undo step. False if there was none called `old`, or `new` is
+    /// another one's name (#776).
     pub fn rename_view(&mut self, old: &str, new: &str) -> bool {
-        let taken = self
-            .views
-            .iter()
-            .any(|v| v.name.eq_ignore_ascii_case(new) && !v.name.eq_ignore_ascii_case(old));
-        match self
-            .views
-            .iter_mut()
-            .find(|v| v.name.eq_ignore_ascii_case(old))
-        {
-            Some(view) if !taken => {
+        let mut renamed = false;
+        self.styles_edit(|doc| {
+            let taken = doc
+                .views
+                .iter()
+                .any(|v| v.name.eq_ignore_ascii_case(new) && !v.name.eq_ignore_ascii_case(old));
+            if let Some(view) = doc
+                .views
+                .iter_mut()
+                .find(|v| v.name.eq_ignore_ascii_case(old))
+                .filter(|_| !taken)
+            {
                 new.clone_into(&mut view.name);
-                true
+                renamed = true;
             }
-            _ => false,
-        }
+        });
+        renamed
     }
 }
 
@@ -303,7 +326,7 @@ mod tests {
     }
 
     #[test]
-    fn views_survive_undo_and_are_kept_in_the_file() {
+    fn creating_a_view_is_an_undo_step_and_undo_takes_it_away_redo_brings_it_back() {
         let folder = std::env::temp_dir().join(format!("curva-views-{}", std::process::id()));
         std::fs::create_dir_all(&folder).unwrap();
         let path = folder.join("views.curva");
@@ -313,6 +336,9 @@ mod tests {
         doc.record_change(before);
         doc.save_view(view("Corner", 5.0));
         doc.undo();
+        assert!(doc.views().is_empty());
+        assert_eq!(doc.state().objects.len(), 1);
+        assert!(doc.redo());
         assert_eq!(doc.views().len(), 1);
         doc.save(&path).unwrap();
         let opened = Document::open(&path).unwrap();

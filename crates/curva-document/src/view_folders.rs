@@ -1,8 +1,8 @@
 //! The folders of the Views panel (spec `layouts-and-views-panels.md` §2): a saved view is listed
 //! in a folder it names, and a view with none is listed in the default folder of its kind. The
 //! defaults come first; the user's own folders follow in the order they were made. Names match
-//! ignoring case. Changes to the folder list are undo steps; a view's folder is kept in the file
-//! with the view, as views are kept outside undo.
+//! ignoring case. Changes to the folder list, and a view's move into a folder, are undo steps: a
+//! view's folder is part of the view, which undo restores with the rest.
 
 use crate::Document;
 use crate::views::SavedView;

@@ -112,7 +112,7 @@ pub(super) fn add_views_and_planes(model: &Model, doc: &mut Document, report: &m
     for v in views {
         if doc.saved_view(&v.name).is_none() {
             Report::count(&mut report.brought, "named views");
-            doc.save_view(v);
+            doc.put_view(v);
         }
     }
     for p in planes {
