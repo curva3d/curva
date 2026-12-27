@@ -416,11 +416,32 @@ impl Document {
         Some(copy)
     }
 
-    /// Renames a layout.
-    pub fn rename_layout(&mut self, id: u64, name: String) {
-        if let Some(layout) = self.state.layouts.iter_mut().find(|l| l.id == id) {
-            layout.name = name;
+    /// Renames a layout to `name`, trimmed. False, and the name kept, when the name is blank or the
+    /// layout is not there.
+    pub fn rename_layout(&mut self, id: u64, name: String) -> bool {
+        let name = name.trim();
+        if name.is_empty() {
+            return false;
         }
+        match self.state.layouts.iter_mut().find(|l| l.id == id) {
+            Some(layout) => {
+                layout.name = name.to_owned();
+                true
+            }
+            None => false,
+        }
+    }
+
+    /// Whether another sheet already has the number this sheet has.
+    #[must_use]
+    pub fn number_taken(&self, id: u64) -> bool {
+        let Some(number) = self.layout(id).and_then(|l| l.number()) else {
+            return false;
+        };
+        self.state
+            .layouts
+            .iter()
+            .any(|other| other.id != id && other.number() == Some(number))
     }
 
     /// Changes a layout's sheet.
