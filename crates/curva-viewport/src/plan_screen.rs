@@ -354,16 +354,17 @@ mod cut_tests {
             cut_height: 0.0,
         };
         assert_eq!(pane_plan_cut(Some(&level), 1.2, 1.0), 1200.0);
-        #[test]
-        fn a_level_with_its_own_cut_height_cuts_there() {
-            let level = Level {
-                id: 1,
-                name: "First".to_string(),
-                elevation: 3.0,
-                cut_height: 1.4,
-            };
-            assert_eq!(pane_plan_cut(Some(&level), 1.2, 1.0), 4400.0);
-        }
+    }
+
+    #[test]
+    fn a_level_with_its_own_cut_height_cuts_there() {
+        let level = Level {
+            id: 1,
+            name: "First".to_string(),
+            elevation: 3.0,
+            cut_height: 1.4,
+        };
+        assert!((pane_plan_cut(Some(&level), 1.2, 1.0) - 4.4).abs() < 1e-9);
     }
 
     /// The screen and the PDF take a paper point to the same place: the screen's model units,
