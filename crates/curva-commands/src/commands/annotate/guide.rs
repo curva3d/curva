@@ -24,11 +24,14 @@ const LABEL_V: &str = "LabelV";
 /// taken for a figure; VisualARQ does not skip them, which is why this is a choice.
 const SKIP_IO: &str = "SkipIO";
 const GUIDES: &str = "Guides";
-/// The user-text key a guide keeps its label under.
-pub(crate) const LABEL_KEY: &str = ".curva.va.guide.label";
-/// A guide's bottom and top elevation, in document units, as text (the arrows change them).
-pub(crate) const BOTTOM_KEY: &str = ".curva.va.guide.bottom";
-pub(crate) const TOP_KEY: &str = ".curva.va.guide.top";
+pub(crate) use curva_document::guides::{BOTTOM_KEY, LABEL_KEY, TOP_KEY};
+use curva_document::guides::{
+    LABEL_SHAPE_KEY, LABEL_SHAPES, TEXT_DIRECTION_KEY, TEXT_DIRECTIONS, TEXT_PLACE_KEY, TEXT_PLACES,
+};
+/// The options that set a guide's text direction, text place and label shape; each cycles.
+const TEXT_DIRECTION: &str = "TextDirection";
+const TEXT_PLACE: &str = "TextPlace";
+const LABEL_SHAPE: &str = "LabelShape";
 /// How far below the lowest level and above the highest a new guide starts, in millimetres.
 const BELOW_LOWEST: f64 = 1000.0;
 const ABOVE_HIGHEST: f64 = 4000.0;
@@ -44,6 +47,9 @@ pub(super) static OPTIONS: &[OptionDef] = &[
     OptionDef::act(CURVES),
     OptionDef::name(LABEL_U, "1"),
     OptionDef::name(LABEL_V, "1"),
+    OptionDef::act(TEXT_DIRECTION),
+    OptionDef::act(TEXT_PLACE),
+    OptionDef::act(LABEL_SHAPE),
 ];
 
 /// The label after `prev`: a number counts up, a letter counts on, and anything else is kept.
@@ -111,6 +117,10 @@ pub struct Guide {
     skipped: usize,
     /// Whether a grid's letters skip I and O; `None` means on, the default.
     skip_io: Option<bool>,
+    /// Indices into the text direction, text place and label shape choices, for the next guide.
+    text_direction: usize,
+    text_place: usize,
+    label_shape: usize,
 }
 
 /// The layer guides go on, made the first time one is needed.
@@ -181,6 +191,9 @@ impl Guide {
         let layer = guides_layer(doc);
         let id = doc.add_shape_on(Shape::Curve(curve), Some(layer));
         doc.set_user_text(&[id], LABEL_KEY, label);
+        doc.set_user_text(&[id], TEXT_DIRECTION_KEY, TEXT_DIRECTIONS[self.text_direction]);
+        doc.set_user_text(&[id], TEXT_PLACE_KEY, TEXT_PLACES[self.text_place]);
+        doc.set_user_text(&[id], LABEL_SHAPE_KEY, LABEL_SHAPES[self.label_shape]);
         let (bottom, top) = elevations(doc);
         doc.set_user_text(&[id], BOTTOM_KEY, &bottom.to_string());
         doc.set_user_text(&[id], TOP_KEY, &top.to_string());
@@ -236,11 +249,14 @@ impl Guide {
         let request = match self.stage {
             Stage::Ready => Request {
                 allow_empty: self.added > 0,
-                options: vec![LABEL, GRID, CURVES],
+                options: vec![LABEL, GRID, CURVES, TEXT_DIRECTION, TEXT_PLACE, LABEL_SHAPE],
                 option_labels: vec![
                     format!("{LABEL}={label}"),
                     GRID.to_owned(),
                     CURVES.to_owned(),
+                    format!("{TEXT_DIRECTION}={}", TEXT_DIRECTIONS[self.text_direction]),
+                    format!("{TEXT_PLACE}={}", TEXT_PLACES[self.text_place]),
+                    format!("{LABEL_SHAPE}={}", LABEL_SHAPES[self.label_shape]),
                 ],
                 ..Request::new("prompt.guide.start", Kind::Point)
             },
@@ -403,6 +419,18 @@ impl Guide {
                 self.stage = Stage::GridLabel(Axis::Rows, a, b);
                 self.ask(doc)
             }
+            Answer::Option(TEXT_DIRECTION) if matches!(self.stage, Stage::Ready) => {
+                self.text_direction = (self.text_direction + 1) % TEXT_DIRECTIONS.len();
+                self.ask(doc)
+            }
+            Answer::Option(TEXT_PLACE) if matches!(self.stage, Stage::Ready) => {
+                self.text_place = (self.text_place + 1) % TEXT_PLACES.len();
+                self.ask(doc)
+            }
+            Answer::Option(LABEL_SHAPE) if matches!(self.stage, Stage::Ready) => {
+                self.label_shape = (self.label_shape + 1) % LABEL_SHAPES.len();
+                self.ask(doc)
+            }
             Answer::Option(SKIP_IO) if matches!(self.stage, Stage::GridCounts(..)) => {
                 self.skip_io = Some(!self.skip_io.unwrap_or(true));
                 self.ask(doc)
@@ -501,6 +529,17 @@ mod tests {
         // Levels are in document units; the offsets are 4 m and 1 m in those units.
         assert!((top - (3000.0 + 4000.0 / per_unit)).abs() < 1e-6, "top {top}");
         assert!((bottom - (0.0 - 1000.0 / per_unit)).abs() < 1e-6, "bottom {bottom}");
+    }
+
+    #[test]
+    fn a_new_guide_keeps_its_text_and_label_settings() {
+        use curva_document::guides::{LABEL_SHAPE_KEY, TEXT_DIRECTION_KEY, TEXT_PLACE_KEY};
+        let mut doc = Document::default();
+        run(&mut doc, &["Guide", "0,0", "10,0", ""]);
+        let object = doc.state().objects.last().expect("a guide");
+        assert_eq!(object.user_text[TEXT_DIRECTION_KEY], "Horizontal");
+        assert_eq!(object.user_text[TEXT_PLACE_KEY], "Both ends");
+        assert_eq!(object.user_text[LABEL_SHAPE_KEY], "None");
     }
 
     #[test]

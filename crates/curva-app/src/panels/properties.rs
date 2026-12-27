@@ -4,6 +4,7 @@
 
 mod annotations;
 mod drawing_frames;
+mod guide;
 mod memory;
 mod object;
 mod running;
@@ -30,6 +31,7 @@ impl Curva {
                 self.detail_properties(ui, only);
                 self.clipping_properties(ui, only);
                 self.shape_properties(ui, only);
+                self.guide_properties(ui, only);
                 self.shared_properties(ui, &selection);
                 self.opo_properties(ui, &selection, Part::Describes);
                 self.memory_properties(ui, only);
