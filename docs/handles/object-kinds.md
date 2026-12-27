@@ -29,3 +29,13 @@ and handle modules, not a test result. Keep it current as branches merge.
 - A beam is a path of two points (`PATH`), from its first point to its second. Its ends can use
   the points mover once `is_path_object` in `curva-document/src/grips.rs` accepts `IfcBeam`.
 - Columns and beams are on `check/members-placing`, not on `main`.
+
+## Drag preview
+
+- While a value grip or the turn is dragged, its value shows beside the pointer (in its label and
+  unit). This is in place.
+- The object's new outline during a drag is not drawn yet. #1651 holds a preview after an edit
+  commits, so plans don't jump back; that is not a live drag outline. A live outline (rebuilding
+  the object at each pointer move) is the expected end state, but it needs timing on a machine
+  that compiles: the cloud thread measures one object's rebuild, and it is added only if that
+  stays under a frame or two.

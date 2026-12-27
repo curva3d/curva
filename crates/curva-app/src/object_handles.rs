@@ -833,4 +833,47 @@ mod tests {
         assert!((top[2] - 2.7).abs() < 1e-9);
         assert!(((COLUMN_HEIGHT.read)(object) - 2700.0).abs() < 1e-6);
     }
+
+    /// The bounds of a column's solid, from its stored path and sizes, as the members rebuild it.
+    fn column_bounds(object: &OpoObject) -> ([f64; 3], [f64; 3]) {
+        let path = object.inputs.get(PATH).expect("a path");
+        let kind = curva_architecture::members::Kind::Column;
+        let bodies =
+            curva_architecture::members::solids(kind, [path[0], path[1]], &object.values, 1.0)
+                .expect("the solids");
+        let mut low = [f64::MAX; 3];
+        let mut high = [f64::MIN; 3];
+        for body in &bodies {
+            let (a, b) = body.bounds().expect("the bounds");
+            for i in 0..3 {
+                low[i] = low[i].min(a[i]);
+                high[i] = high[i].max(b[i]);
+            }
+        }
+        (low, high)
+    }
+
+    /// After a base move the column's solid is made again from its path: it shifts by the same plan
+    /// amount as the base, and its top stays where it was. Run in a millimetre model, so the path's
+    /// metres and the model's units agree.
+    #[test]
+    fn a_column_solid_moves_with_its_base_after_a_handle_move() {
+        let mut doc = Document::default();
+        let path: Vec<Point> = vec![[0.0, 0.0, 0.0], [0.0, 0.0, 3.0]];
+        let id = doc.add_opo(OpoObject::new(COLUMN_TYPE).with_input(PATH, path));
+        doc.edit_opo(id, |o| {
+            o.values.insert("width".to_owned(), json!(0.3));
+            o.values.insert("depth".to_owned(), json!(0.3));
+        });
+        let before = column_bounds(doc.opo_object(id).expect("the column"));
+        member_mover(&mut doc, id, PATH, 0, [1000.0, 500.0, 0.0]).expect("the base moves");
+        let after = column_bounds(doc.opo_object(id).expect("the column"));
+        for i in 0..2 {
+            let shift = [1.0, 0.5][i];
+            assert!((after.0[i] - before.0[i] - shift).abs() < 1e-6);
+            assert!((after.1[i] - before.1[i] - shift).abs() < 1e-6);
+        }
+        assert!((after.0[2] - before.0[2]).abs() < 1e-6);
+        assert!((after.1[2] - before.1[2]).abs() < 1e-6);
+    }
 }
