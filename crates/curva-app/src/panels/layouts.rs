@@ -19,6 +19,8 @@ pub(crate) enum Row {
 /// What the Layouts panel remembers between frames.
 #[derive(Default)]
 pub(crate) struct LayoutsUi {
+    /// The New layout window and its choices.
+    pub(crate) new_sheet: super::new_sheet::NewSheet,
     /// What the search box holds.
     search: String,
     /// The row picked, which the toolbar acts on.
@@ -66,6 +68,7 @@ enum Asked {
 impl Curva {
     /// The Layouts panel's contents.
     pub(crate) fn layouts_panel(&mut self, ui: &mut egui::Ui) {
+        self.new_sheet_window(ui.ctx());
         let mut asked = self.layouts_toolbar(ui);
         asked = asked.or_else(|| self.rename_asked(ui));
         ui_kit::with_gap(ui, 0.0, |ui| {
@@ -116,7 +119,7 @@ impl Curva {
                 .desired_width(f32::INFINITY),
         );
         if new_layout {
-            self.run_from_button("Layout");
+            self.frames.layouts_ui.new_sheet.open = true;
         }
         asked
     }

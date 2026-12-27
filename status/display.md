@@ -7,6 +7,15 @@
 by completing one open `tidy-up` issue in code it owns, before its next feature; with none open, it
 goes straight to features. The open issues are listed in `docs/reviews/code-health-2026-11-19.md`.
 *(Added to every status page at the owner's request.)*
+## 23 December 2026
+
+**Done**
+- PR #1557 (merged as d5427a0): PDFs get the document's title, author and subject, and text
+  annotations are searchable as invisible text over their outlines. Proved with pdftotext, pypdf
+  and pixel comparison; the page looks the same.
+- Sheet snapping (this PR): a sheet's own four corners and four edge middles are snap points on
+  the sheet, not inside a detail. Dimension labels are not searchable yet (follow-up).
+
 ## 20 December 2026
 
 **Done**
