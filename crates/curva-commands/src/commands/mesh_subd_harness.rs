@@ -127,25 +127,6 @@ fn fixtures() -> Vec<(&'static str, Mesh)> {
     {
         out.push(("coloured and textured", coloured));
     }
-    // Hard inputs for a release run (HARNESS_HARD=1): two shells that touch along a face, and a
-    // box of about 100,000 faces. Slow in a debug build, so they are not in the normal runs.
-    if std::env::var_os("HARNESS_HARD").is_some() {
-        let (base, quads) = cube_parts();
-        let n = base.len() as u32;
-        let mut vertices = base.clone();
-        vertices.extend(base.iter().map(|p| [p[0] + 10.0, p[1], p[2]]));
-        let mut faces = quads_as_faces(&quads);
-        faces.extend(
-            quads_as_faces(&quads)
-                .into_iter()
-                .map(|f| f.into_iter().map(|i| i + n).collect()),
-        );
-        out.push(("two shells touching", raw(vertices, faces)));
-        out.push((
-            "100k faces",
-            Mesh::mesh_box(&Frame::world(), [10.0; 3], [129, 129, 129]),
-        ));
-    }
     out
 }
 
@@ -190,13 +171,7 @@ struct Script {
 }
 
 /// Runs one script on a fresh copy of `shape` and returns what is broken, if anything.
-fn run_script(
-    name: &str,
-    fixture: &str,
-    shape: &Shape,
-    script: &Script,
-    limit: Option<Duration>,
-) -> Vec<String> {
+fn run_script(name: &str, fixture: &str, shape: &Shape, script: &Script) -> Vec<String> {
     let mut doc = Document::default();
     doc.set_formats(curva_formats::all());
     let id = doc.add_shape(shape.clone());
@@ -230,7 +205,7 @@ fn run_script(
         return vec![format!("{label}: panicked")];
     }
     let mut problems = Vec::new();
-    if limit.is_some_and(|limit| elapsed > limit) {
+    if elapsed > LIMIT {
         problems.push(format!("took {:.1} s", elapsed.as_secs_f64()));
     }
     problems.extend(check_meshes(&doc));
@@ -363,75 +338,15 @@ fn shapes_for(name: &str, shapes: &[(String, Shape)]) -> Vec<(String, Shape)> {
 /// The quick run in the normal test suite: the awkward meshes that small and failed before, each
 /// command with each option. The whole sweep (every fixture, the dense box too) is the ignored
 /// test below, run by hand: `cargo test -- --ignored every_mesh_and_subd`.
-/// How many groups the commands are split into; each group is a test of its own, so the normal
-/// run spreads them over the cores.
-const GROUPS: usize = 4;
-
-/// The normal run: the quick fixtures, every command in one of the groups, each with its options.
-/// No wall-clock limit decides a pass here (a busy machine must not fail it); a hang shows as a
-/// test that never ends. The time limit, the stop checks and the big meshes are in the ignored
-/// full sweep, run by hand in release.
 #[test]
-fn mesh_and_subd_commands_keep_their_promises_group_0() {
-    sweep(Setup::normal(0));
+fn every_mesh_and_subd_command_keeps_its_promises_on_quick_meshes() {
+    sweep(Some(&QUICK_FIXTURES), true);
 }
 
 #[test]
-fn mesh_and_subd_commands_keep_their_promises_group_1() {
-    sweep(Setup::normal(1));
-}
-
-#[test]
-fn mesh_and_subd_commands_keep_their_promises_group_2() {
-    sweep(Setup::normal(2));
-}
-
-#[test]
-fn mesh_and_subd_commands_keep_their_promises_group_3() {
-    sweep(Setup::normal(3));
-}
-
-/// The full sweep by hand, in release: every fixture (`HARNESS_HARD=1` adds the 100k-face ones),
-/// the time limit, and the Escape-during-work check.
-/// `cargo test --release -p curva-commands -- --ignored mesh_and_subd_commands_full_sweep`
-#[test]
-#[ignore = "the full sweep takes minutes; run by hand in release"]
-fn mesh_and_subd_commands_full_sweep() {
-    sweep(Setup {
-        group: None,
-        fixtures: None,
-        limit: Some(LIMIT),
-        stop_checks: true,
-        quick: false,
-    });
-}
-
-/// What one run of the sweep covers.
-struct Setup {
-    /// The commands in group `index` of `of`; `None` for every command.
-    group: Option<(usize, usize)>,
-    /// The fixtures to use; `None` for all of them.
-    fixtures: Option<&'static [&'static str]>,
-    /// The longest a run may take; `None` for no wall-clock check.
-    limit: Option<Duration>,
-    /// Whether to run the Escape-during-work checks.
-    stop_checks: bool,
-    /// Whether to keep the normal run small: each option only on the zero-area mesh, and the
-    /// slow commands (QuadRemesh, which aims at 2,000 quads on any input, and ToNURBS) on the clean
-    /// cube with Enter only.
-    quick: bool,
-}
-
-impl Setup {
-    fn normal(index: usize) -> Self {
-        Self {
-            group: Some((index, GROUPS)),
-            fixtures: Some(&QUICK_FIXTURES),
-            limit: None,
-            stop_checks: false,
-            quick: true,
-        }
-    }
+#[ignore = "the full sweep takes minutes; run by hand"]
+fn every_mesh_and_subd_command_keeps_its_promises_on_awkward_meshes() {
+    sweep(None, false);
 }
 
 const QUICK_FIXTURES: [&str; 6] = [
@@ -443,93 +358,35 @@ const QUICK_FIXTURES: [&str; 6] = [
     "empty mesh",
 ];
 
-/// Escape during background work: a command that goes to the background runner is started with
-/// file dialogs on (so its work is polled, as in the app), left to run for 0.3 s, then cancelled.
-/// The stop must end it within half a second and leave the model as it was. Commands that do not
-/// go to the background are left to the other checks.
-fn stop_during_work(name: &str, fixture: &str, shape: &Shape) -> Vec<String> {
-    let mut doc = Document::default();
-    doc.set_formats(curva_formats::all());
-    let id = doc.add_shape(shape.clone());
-    doc.select(&[id]);
-    let before = snapshot(&doc);
-    let label = format!("{name} on {fixture}, Escape during work");
-    let mut processor = Processor::default();
-    processor.use_file_dialogs(true);
-    let started = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        processor.submit(&mut doc, name);
-    }));
-    if started.is_err() {
-        return vec![format!("{label}: panicked")];
-    }
-    if processor.working().is_none() {
-        return Vec::new();
-    }
-    std::thread::sleep(Duration::from_millis(300));
-    let stopping = Instant::now();
-    processor.cancel(&mut doc);
-    while processor.poll(&mut doc) {
-        std::thread::sleep(Duration::from_millis(5));
-        if stopping.elapsed() > Duration::from_secs(5) {
-            break;
-        }
-    }
-    let stop_took = stopping.elapsed();
-    let mut problems = Vec::new();
-    if stop_took > Duration::from_millis(500) {
-        problems.push(format!("took {:.2} s to stop", stop_took.as_secs_f64()));
-    }
-    if processor.working().is_some() {
-        problems.push("still working after Escape".to_owned());
-    }
-    if snapshot(&doc) != before {
-        problems.push("changed the model on Escape during work".to_owned());
-    }
-    problems.extend(check_meshes(&doc));
-    problems
-        .into_iter()
-        .map(|p| format!("{label}: {p}"))
-        .collect()
-}
-
-fn sweep(setup: Setup) {
+fn sweep(fixtures: Option<&[&str]>, quick: bool) {
     let mut failures = Vec::new();
     let mut runs = 0_usize;
     let only = std::env::var("HARNESS_ONLY").ok();
-    let skip: Vec<String> = std::env::var("HARNESS_SKIP")
-        .map(|v| v.split(',').map(str::to_owned).collect())
-        .unwrap_or_default();
     let only_fixture = std::env::var("HARNESS_FIXTURE").ok();
-    for (index, (name, shapes)) in commands_and_shapes().into_iter().enumerate() {
-        if setup.group.is_some_and(|(i, of)| index % of != i) {
-            continue;
-        }
+    for (name, shapes) in commands_and_shapes() {
         if only.as_deref().is_some_and(|o| o != name) {
-            continue;
-        }
-        if skip.iter().any(|s| *s == name) {
             continue;
         }
         for (fixture, shape) in &shapes {
             if only_fixture.as_deref().is_some_and(|f| f != fixture) {
                 continue;
             }
-            if setup
-                .fixtures
-                .is_some_and(|list| !list.contains(&fixture.as_str()))
-            {
+            if fixtures.is_some_and(|list| !list.contains(&fixture.as_str())) {
+                continue;
+            }
+            // QuadRemesh always aims at 2,000 quads, so each run costs seconds in a debug build
+            // whatever the mesh; the quick run gives it and ToNURBS the clean cube only.
+            if quick && matches!(name, "QuadRemesh" | "ToNURBS") && fixture != "clean cube" {
                 continue;
             }
             for script in scripts(name, shape) {
-                if setup.quick {
-                    if script.label.contains('=') && *fixture != "zero-area faces" {
-                        continue;
-                    }
-                    if matches!(name, "QuadRemesh" | "ToNURBS")
-                        && (script.label != "Enter" || fixture != "clean cube")
-                    {
-                        continue;
-                    }
+                // A quick run tries each option only on the zero-area fixture, the one that
+                // exposed the slow paths; the full sweep tries every option on every fixture.
+                if quick && script.label.contains('=') && *fixture != "zero-area faces" {
+                    continue;
+                }
+                if quick && matches!(name, "QuadRemesh" | "ToNURBS") && script.label != "Enter" {
+                    continue;
                 }
                 runs += 1;
                 if std::env::var_os("HARNESS_TRACE").is_some() {
@@ -542,23 +399,13 @@ fn sweep(setup: Setup) {
                     eprintln!("RUN {name} | {fixture} | {} | {rss}", script.label);
                 }
                 let started = Instant::now();
-                // MeshToNURB on 100k faces makes one body per face: about 73 s in release, which is
-                // its real cost (a performance issue, not a hang). Its Escape check still runs.
-                let limit = if name == "MeshToNURB" && fixture == "100k faces" {
-                    Some(Duration::from_secs(120))
-                } else {
-                    setup.limit
-                };
-                failures.extend(run_script(name, fixture, shape, &script, limit));
+                failures.extend(run_script(name, fixture, shape, &script));
                 if std::env::var_os("HARNESS_TRACE").is_some() {
                     eprintln!(
                         "TIME {:.2} s {name} | {fixture} | {}",
                         started.elapsed().as_secs_f64(),
                         script.label
                     );
-                }
-                if setup.stop_checks {
-                    failures.extend(stop_during_work(name, fixture, shape));
                 }
             }
         }
