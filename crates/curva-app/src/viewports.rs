@@ -263,7 +263,11 @@ impl Curva {
                 self.panes[self.active].camera.frame(low, high);
             }
             ViewRequest::ZoomTarget(at) => {
-                self.panes[self.active].camera.target = at;
+                // The picked point becomes the centre, and the view zooms in on it, so the
+                // window is round the point, as Rhino's Zoom Target does.
+                let camera = &mut self.panes[self.active].camera;
+                camera.target = at;
+                camera.zoom(1.0 / 2.0);
             }
             ViewRequest::SelectInBox(a, b, mode) => self.select_typed_box(a, b, mode),
             ViewRequest::SelectVisible => self.select_visible(),
