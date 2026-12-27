@@ -24,8 +24,9 @@ pub struct CloneFolder {
     /// The view of each level, both by id.
     #[serde(default)]
     pub views: BTreeMap<u64, u64>,
-    /// The views of deleted levels, by level, for when an undo brings the level back. Not saved.
-    #[serde(skip)]
+    /// The views of deleted levels, by level, for when an undo brings the level back. Saved, so a view someone
+    /// set up is not lost when the file is closed. Files leave out an empty map.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub(crate) put_away: BTreeMap<u64, SavedView>,
 }
 

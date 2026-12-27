@@ -69,6 +69,18 @@ fn saved_view(v: &model::View, scale: f64) -> Option<SavedView> {
     })
 }
 
+/// Millimetres per file unit. An unknown unit is read as millimetres, and noted once in the report, as the
+/// objects import notes it.
+fn unit_millimetres(model: &Model, report: &mut Report) -> f64 {
+    millimetres_per(model.unit).unwrap_or_else(|| {
+        const NOTE: &str = "the file's unit is unknown, read as millimetres";
+        if !report.notes.iter().any(|n| n == NOTE) {
+            report.notes.push(NOTE.to_owned());
+        }
+        1.0
+    })
+}
+
 /// A file's named views and construction planes for a Curva model of `unit`; views Curva cannot
 /// use (no name, a broken camera) are counted in the report.
 fn views_and_planes(
@@ -76,7 +88,7 @@ fn views_and_planes(
     unit: Unit,
     report: &mut Report,
 ) -> (Vec<SavedView>, Vec<SavedCPlane>) {
-    let scale = millimetres_per(model.unit).unwrap_or(1.0) / unit.millimetres();
+    let scale = unit_millimetres(model, report) / unit.millimetres();
     let mut views = Vec::new();
     for v in &model.views {
         match saved_view(v, scale).filter(|s| !s.name.trim().is_empty()) {
@@ -227,8 +239,8 @@ pub(super) fn clipping_rectangle(c: &model::ClippingPlane) -> Result<Curve, Kern
 
 /// The model's views as the file was saved, as Curva's saved views named as Rhino's viewports
 /// are (Top, Front, Right, Perspective and any others), for an opened file to show (#479).
-pub(super) fn opened_views(model: &Model, unit: Unit) -> Vec<SavedView> {
-    let scale = millimetres_per(model.unit).unwrap_or(1.0) / unit.millimetres();
+pub(super) fn opened_views(model: &Model, unit: Unit, report: &mut Report) -> Vec<SavedView> {
+    let scale = unit_millimetres(model, report) / unit.millimetres();
     model
         .model_cameras
         .iter()
