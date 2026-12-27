@@ -107,3 +107,311 @@ mod symbol_tests {
         assert!((model_length(3.0, 100.0, 1.0) - 300.0).abs() < 1e-9);
     }
 }
+
+/// The user text of a height mark: its own marker, the point it reads (model units, `x y z`), and
+/// its options. A mark whose source is gone keeps its last number and carries [`HEIGHT_GONE_KEY`].
+pub const HEIGHT_KEY: &str = ".curva.va.height";
+/// The point a mark reads, `x y z` in model units.
+pub const HEIGHT_POINT_KEY: &str = ".curva.va.height.point";
+/// `1` for a plan mark, which reads the floor below the point; absent for a section or elevation
+/// mark, which reads the point's own height.
+pub const HEIGHT_PLAN_KEY: &str = ".curva.va.height.plan";
+/// `1` for an absolute mark, which shows the height and not the height above the ground floor.
+pub const HEIGHT_ABSOLUTE_KEY: &str = ".curva.va.height.absolute";
+/// How many decimals the number shows.
+pub const HEIGHT_DECIMALS_KEY: &str = ".curva.va.height.decimals";
+/// `1` for a finished floor's symbol (filled), absent for a raw floor's (open).
+pub const HEIGHT_FILLED_KEY: &str = ".curva.va.height.filled";
+/// `1` while the mark's source is gone: its number is the last one it read.
+pub const HEIGHT_GONE_KEY: &str = ".curva.va.height.gone";
+
+/// What a new height mark shows: where it reads, its relative or absolute number, its decimals,
+/// and whether its symbol is filled.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct MarkOptions {
+    /// Whether it reads the floor below its point (a plan) or the point's own height.
+    pub plan: bool,
+    /// Whether its number is the height itself, not the height above the ground floor.
+    pub absolute: bool,
+    /// The decimals of its number.
+    pub decimals: usize,
+    /// Whether its symbol is filled (a finished floor).
+    pub filled: bool,
+}
+
+/// The user text that writes a mark's options and point, to store on its object.
+#[must_use]
+pub fn user_text(point: curva_kernel::Point, options: MarkOptions) -> Vec<(String, String)> {
+    let mut pairs = vec![
+        (HEIGHT_KEY.to_owned(), "1".to_owned()),
+        (
+            HEIGHT_POINT_KEY.to_owned(),
+            format!("{} {} {}", point[0], point[1], point[2]),
+        ),
+        (HEIGHT_DECIMALS_KEY.to_owned(), options.decimals.to_string()),
+    ];
+    if options.plan {
+        pairs.push((HEIGHT_PLAN_KEY.to_owned(), "1".to_owned()));
+    }
+    if options.absolute {
+        pairs.push((HEIGHT_ABSOLUTE_KEY.to_owned(), "1".to_owned()));
+    }
+    if options.filled {
+        pairs.push((HEIGHT_FILLED_KEY.to_owned(), "1".to_owned()));
+    }
+    pairs
+}
+
+/// The point and options a mark's user text holds, or `None` when it is not a mark.
+#[must_use]
+pub fn read(
+    text: &std::collections::BTreeMap<String, String>,
+) -> Option<(curva_kernel::Point, MarkOptions)> {
+    text.get(HEIGHT_KEY)?;
+    let mut parts = text.get(HEIGHT_POINT_KEY)?.split_whitespace().map(str::parse::<f64>);
+    let point = [parts.next()?.ok()?, parts.next()?.ok()?, parts.next()?.ok()?];
+    let options = MarkOptions {
+        plan: text.contains_key(HEIGHT_PLAN_KEY),
+        absolute: text.contains_key(HEIGHT_ABSOLUTE_KEY),
+        decimals: text
+            .get(HEIGHT_DECIMALS_KEY)
+            .and_then(|d| d.parse().ok())
+            .unwrap_or(2),
+        filled: text.contains_key(HEIGHT_FILLED_KEY),
+    };
+    Some((point, options))
+}
+
+/// Whether `p` lies inside the closed plan outline `poly` (even-odd rule).
+fn inside_plan(poly: &[curva_kernel::Point], p: [f64; 2]) -> bool {
+    let mut inside = false;
+    let Some(mut j) = poly.len().checked_sub(1) else {
+        return false;
+    };
+    for i in 0..poly.len() {
+        let (a, b) = (poly[i], poly[j]);
+        if (a[1] > p[1]) != (b[1] > p[1]) && p[0] < (b[0] - a[0]) * (p[1] - a[1]) / (b[1] - a[1]) + a[0]
+        {
+            inside = !inside;
+        }
+        j = i;
+    }
+    inside
+}
+
+impl crate::Document {
+    /// The height in metres of a model length in the model's unit.
+    fn metres_of(&self, model: f64) -> f64 {
+        model * self.state().unit.millimetres() / 1000.0
+    }
+
+    /// The ground floor's height in metres: the lowest level, or zero with no levels.
+    #[must_use]
+    pub fn ground_metres(&self) -> f64 {
+        self.state()
+            .levels
+            .highest_first()
+            .last()
+            .map_or(0.0, |level| self.metres_of(level.elevation))
+    }
+
+    /// The reading of a mark at `point`, in metres. A plan reads the floor below the point: the
+    /// top of the highest built slab under it at or below the point, else the highest level at or
+    /// below it. A section or elevation reads the point's own height. `None` when a plan finds no
+    /// floor.
+    #[must_use]
+    pub fn height_reading(&self, point: curva_kernel::Point, plan: bool) -> Option<f64> {
+        let z = self.metres_of(point[2]);
+        if !plan {
+            return Some(z);
+        }
+        let below = self
+            .state()
+            .objects
+            .iter()
+            .filter_map(|o| {
+                let crate::Shape::Opo(slab) = &o.shape else {
+                    return None;
+                };
+                let outline = slab.inputs.get(crate::opo::BOUNDARY)?;
+                if !inside_plan(outline, [point[0], point[1]]) {
+                    return None;
+                }
+                let definition = self
+                    .state()
+                    .blocks
+                    .iter()
+                    .find(|d| Some(d.id) == slab.built)?;
+                definition
+                    .objects
+                    .iter()
+                    .filter_map(|part| part.shape.bounds().map(|(_, hi)| hi[2]))
+                    .reduce(f64::max)
+                    .map(|top| self.metres_of(top))
+            })
+            .filter(|top| *top <= z + 1e-9)
+            .reduce(f64::max);
+        below.or_else(|| {
+            self.state()
+                .levels
+                .highest_first()
+                .into_iter()
+                .map(|level| self.metres_of(level.elevation))
+                .filter(|elevation| *elevation <= z + 1e-9)
+                .reduce(f64::max)
+        })
+    }
+
+    /// The number a mark shows now, from its reading, or `None` when its source is gone.
+    #[must_use]
+    pub fn height_words(&self, point: curva_kernel::Point, options: MarkOptions) -> Option<String> {
+        let reading = self.height_reading(point, options.plan)?;
+        let shown = if options.absolute {
+            reading
+        } else {
+            reading - self.ground_metres()
+        };
+        Some(words(shown, options.decimals))
+    }
+
+    /// The text of a new mark at `point`, in the work plane, for the command to add with
+    /// [`user_text`]. `None` when the point reads nothing.
+    #[must_use]
+    pub fn height_mark_text(
+        &self,
+        point: curva_kernel::Point,
+        options: MarkOptions,
+        height: f64,
+    ) -> Option<crate::annotation::Text> {
+        let content = self.height_words(point, options)?;
+        let [x, y] = self.work_plane();
+        Some(crate::annotation::Text {
+            heading_rows: 0,
+            total_rows: 0,
+            content,
+            origin: point,
+            x,
+            y,
+            height,
+            font: None,
+            align: crate::annotation::TextAlign::Left,
+            style: self.current_annotation_style(),
+        })
+    }
+
+    /// Brings each mark's number up to date with its source, keeping the last number, with the
+    /// gone flag set, when the source is gone. Only marks whose number changed are written.
+    pub(crate) fn refresh_height_marks(&mut self) {
+        let updates: Vec<(usize, String, bool)> = self
+            .state()
+            .objects
+            .iter()
+            .enumerate()
+            .filter_map(|(index, object)| {
+                let (point, options) = read(&object.user_text)?;
+                let shown = self.height_words(point, options);
+                let gone = shown.is_none();
+                let words = shown.or_else(|| match &object.shape {
+                    crate::Shape::Annotation(crate::annotation::Annotation::Text(t)) => {
+                        Some(t.content.clone())
+                    }
+                    _ => None,
+                })?;
+                Some((index, words, gone))
+            })
+            .collect();
+        for (index, words, gone) in updates {
+            let object = std::sync::Arc::make_mut(&mut self.state.objects[index]);
+            if let crate::Shape::Annotation(crate::annotation::Annotation::Text(text)) =
+                &mut object.shape
+            {
+                text.content = words;
+            }
+            if gone {
+                object
+                    .user_text
+                    .insert(HEIGHT_GONE_KEY.to_owned(), "1".to_owned());
+            } else {
+                object.user_text.remove(HEIGHT_GONE_KEY);
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod mark_tests {
+    use super::{HEIGHT_GONE_KEY, MarkOptions, read, user_text};
+    use crate::Document;
+    use crate::annotation::{Annotation, Text};
+    use crate::Shape;
+
+    fn options(plan: bool) -> MarkOptions {
+        MarkOptions {
+            plan,
+            absolute: false,
+            decimals: 2,
+            filled: true,
+        }
+    }
+
+    #[test]
+    fn a_section_mark_reads_its_point_and_a_plan_mark_its_level_below() {
+        let mut doc = Document::default();
+        // A millimetre model with a ground floor at 0 and a first floor at 3000 mm.
+        doc.add_level("Ground", 0.0);
+        doc.add_level("First", 3000.0);
+        // A section mark at 3450 mm reads +3.45 m above ground.
+        let section = [0.0, 0.0, 3450.0];
+        assert_eq!(
+            doc.height_words(section, options(false)).as_deref(),
+            Some("+3.45")
+        );
+        // A plan mark at 3450 mm reads the first floor below it: +3.00 above ground.
+        assert_eq!(
+            doc.height_words([0.0, 0.0, 3450.0], options(true)).as_deref(),
+            Some("+3.00")
+        );
+        // Below the first floor, the plan mark reads the ground floor: ±0.00.
+        assert_eq!(
+            doc.height_words([0.0, 0.0, 1000.0], options(true)).as_deref(),
+            Some("±0.00")
+        );
+    }
+
+    #[test]
+    fn a_mark_keeps_its_point_and_options_in_user_text() {
+        let point = [1.0, 2.0, 3.45];
+        let pairs = user_text(point, options(true));
+        let text: std::collections::BTreeMap<String, String> = pairs.into_iter().collect();
+        assert_eq!(read(&text), Some((point, options(true))));
+    }
+
+    #[test]
+    fn a_mark_whose_source_is_gone_keeps_its_last_number_and_says_so() {
+        let mut doc = Document::default();
+        doc.add_level("Ground", 0.0);
+        let text = Text {
+            heading_rows: 0,
+            total_rows: 0,
+            content: "+3.45".to_owned(),
+            origin: [0.0, 0.0, 3450.0],
+            x: [1.0, 0.0, 0.0],
+            y: [0.0, 1.0, 0.0],
+            height: 250.0,
+            font: None,
+            align: crate::annotation::TextAlign::Left,
+            style: doc.current_annotation_style(),
+        };
+        let id = doc.add_annotation(Annotation::Text(text));
+        // A plan mark with no slab under it and a level above its point: no floor, so it is gone.
+        doc.add_user_text(id, &user_text([0.0, 0.0, 1000.0], options(true)));
+        doc.add_user_text(id, &user_text([0.0, 0.0, 1000.0], options(true)));
+        doc.refresh_height_marks();
+        let object = doc.state().objects.iter().find(|o| o.id == id).expect("the mark");
+        assert!(object.user_text.contains_key(HEIGHT_GONE_KEY));
+        match &object.shape {
+            Shape::Annotation(Annotation::Text(t)) => assert_eq!(t.content, "+3.45"),
+            other => panic!("not a text: {other:?}"),
+        }
+    }
+}

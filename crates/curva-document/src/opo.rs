@@ -397,6 +397,7 @@ impl Document {
     pub(crate) fn refresh_opo(&mut self) {
         self.follow_hosts();
         self.rebuild_opo();
+        self.refresh_height_marks();
         self.drop_unused_built_copies();
     }
 
