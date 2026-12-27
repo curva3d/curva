@@ -43,6 +43,8 @@ mod command_line;
 mod cplane_history;
 mod descriptions;
 mod desktop;
+mod dimension_edit;
+mod dimension_layout;
 mod dots;
 mod file_dialogs;
 mod flat_space;
@@ -61,7 +63,10 @@ mod mesh_preview;
 mod mouse;
 mod named_views;
 mod navigation;
+mod neighbour_dimensions;
+mod neighbours;
 mod notices;
+mod opening_slide;
 mod opo_select;
 mod pan;
 mod pane_drawing;
@@ -94,6 +99,7 @@ mod ui_kit;
 mod ui_pictures;
 mod updates;
 mod viewports;
+mod wall_dimensions;
 mod wall_edit;
 
 #[allow(clippy::wildcard_imports)]
