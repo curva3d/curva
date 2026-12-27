@@ -66,6 +66,7 @@ mod repairs;
 pub mod section;
 pub mod section_line;
 pub mod section_view;
+pub mod interior;
 pub mod shape;
 pub mod shape_store;
 pub mod sheet;
