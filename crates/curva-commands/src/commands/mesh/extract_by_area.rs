@@ -59,8 +59,8 @@ pub struct ExtractMeshFacesByArea;
 impl Recipe for ExtractMeshFacesByArea {
     const NAME: &'static str = "extractmeshfacesbyarea";
     const OPTIONS: &'static [OptionDef] = &[
-        OptionDef::number(LARGER, 0.0),
-        OptionDef::number(SMALLER, 0.0),
+        OptionDef::area(LARGER, 0.0),
+        OptionDef::area(SMALLER, 0.0),
         OptionDef::toggle(MAKE_COPY, false),
         OptionDef::toggle(BORDER_ONLY, false),
     ];
