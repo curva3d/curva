@@ -1571,6 +1571,7 @@ prompt.hatch.inside = Click inside the regions to hatch, Enter when done
 prompt.hatch.pattern = Pattern name
 prompt.hatch.no_pattern = No pattern has that name. Pattern name
 prompt.hatch.scale = Pattern scale
+prompt.hatch.scale_refused = The scale must be more than zero. Pattern scale
 prompt.hatch.rotation = Pattern rotation, in degrees
 done.hatch = {0} hatch(es) added.
 prompt.hatch_base.hatches = Select hatches
