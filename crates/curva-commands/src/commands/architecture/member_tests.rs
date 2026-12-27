@@ -1,5 +1,5 @@
 use crate::commands::run;
-use curva_architecture::members::BEAM_TYPE;
+use curva_architecture::members::{self, BEAM_TYPE, Kind};
 use curva_architecture::slabs;
 use curva_document::Document;
 use curva_document::Unit;
@@ -491,6 +491,39 @@ fn a_horizontal_cut_points_straight_up_on_a_sloped_beam() {
     let beam = members(&doc, BEAM_TYPE).remove(0);
     assert!((beam.values["end_cut_nz"].as_f64().expect("nz") - 1.0).abs() < 1e-9);
     assert!(beam.values["end_cut_nx"].as_f64().expect("nx").abs() < 1e-9);
+}
+
+fn volume_of(path: [Point; 2], values: &serde_json::Map<String, serde_json::Value>) -> f64 {
+    members::solids(Kind::Beam, path, values, 1.0)
+        .map_err(|e| e.to_string())
+        .expect("the beam's solids")
+        .iter()
+        .map(|body| body.volume().expect("a volume"))
+        .sum()
+}
+
+#[test]
+fn each_end_cut_keeps_most_of_the_beam_and_takes_away_a_little() {
+    for kind in ["Vertical", "Perpendicular", "Horizontal"] {
+        for option in ["StartCut", "EndCut"] {
+            let mut doc = Document::default();
+            run(&mut doc, &["beam", option, kind, "0,0,0", "6000,0,600"]);
+            let beam = members(&doc, BEAM_TYPE).remove(0);
+            let path = beam_path(&doc);
+            let cut = volume_of(path, &beam.values);
+            let mut uncut = beam.values.clone();
+            uncut.retain(|key, _| !key.starts_with("start_cut") && !key.starts_with("end_cut"));
+            let whole = volume_of(path, &uncut);
+            assert!(
+                cut < whole,
+                "{kind} at {option}: {cut} is not less than {whole}"
+            );
+            assert!(
+                cut > 0.9 * whole,
+                "{kind} at {option}: the cut keeps {cut} of {whole}"
+            );
+        }
+    }
 }
 
 #[test]

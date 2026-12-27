@@ -474,8 +474,9 @@ pub(super) fn beam_path(cx: &Context<'_>, first: Point, second: Point) -> [Point
 /// The shapes of one beam on a path: the object, or while previewing its solids and its line.
 /// The normal of the cut at one end of a beam, pointing out of the beam, for the cut the option
 /// names. `Vertical` is a plumb cut, square to the beam in plan; `Perpendicular` is square to the
-/// beam's axis; `Horizontal` is level, pointing up at either end, and refused on a level beam,
-/// where it would never end. `Auto` gives no normal, so the corner rule applies.
+/// beam's axis; `Horizontal` is level, pointing out of the beam (up at a rising beam's end, down at
+/// its start), and refused on a level beam, where it would never end. `Auto` gives no normal, so
+/// the corner rule applies.
 fn cut_normal(kind: &str, path: &[Point; 2], end: usize) -> Result<Option<[f64; 3]>, Message> {
     let d = [
         path[1][0] - path[0][0],
@@ -500,7 +501,7 @@ fn cut_normal(kind: &str, path: &[Point; 2], end: usize) -> Result<Option<[f64; 
             if axis[2].abs() < 1e-9 {
                 return Err(Message::new("error.beam.cut_level"));
             }
-            [0.0, 0.0, 1.0]
+            [0.0, 0.0, out * axis[2].signum()]
         }
         "Perpendicular" => axis.map(|c| c * out),
         _ => return Ok(None),
