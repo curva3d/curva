@@ -485,7 +485,7 @@ fn room_beside(doc: &Document, opo: &OpoObject, sign: f64) -> String {
     let per_metre = 1000.0 / doc.state().unit.millimetres();
     let reach = (thickness / 2.0 + 0.05) * per_metre * sign;
     let at = opo.placement[3];
-    let point = [at[0] - dy / length * reach, at[1] + dx / length * reach];
+    let point = [at[0] - dy / length * reach, at[1] + dx / length * reach, at[2]];
     doc.state()
         .objects
         .iter()
