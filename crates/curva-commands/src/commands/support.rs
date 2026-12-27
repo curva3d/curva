@@ -417,12 +417,15 @@ pub(crate) const WALL_PICK_REACH: f64 = 50.0;
 /// wall's outline plus `reach`. The height of `at` does not matter: a wall is picked wherever it is
 /// clicked on its body, and the point answered is the nearest one on its path.
 pub(crate) fn wall_point_at(doc: &Document, at: Point, reach: f64) -> Option<Point> {
+    // Thickness and reach are in millimetres; the path and `at` are in the model's unit.
+    let per_unit = doc.state().unit.millimetres();
     doc.selectable().into_iter().find_map(|id| {
         let wall = doc
             .opo_object(id)
             .filter(|o| o.opo_type == curva_architecture::walls::WALL_TYPE)?;
         let path = wall.inputs.get(curva_document::opo::PATH)?;
-        let half = wall_half_thickness(wall);
+        let half = wall_half_thickness(wall) / per_unit;
+        let reach = reach / per_unit;
         path.windows(2).find_map(|pair| {
             let on = nearest_on_segment(at, pair[0], pair[1]);
             let plan = ((on[0] - at[0]).powi(2) + (on[1] - at[1]).powi(2)).sqrt();

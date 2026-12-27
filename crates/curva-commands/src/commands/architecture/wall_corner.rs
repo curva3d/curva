@@ -466,6 +466,45 @@ mod tests {
         );
     }
 
+    /// The same 300 mm wall in a metre model: the path and the click are in metres, so the 190 mm and
+    /// 210 mm of the millimetre test are 0.19 m and 0.21 m, and a click a metre off is not the wall.
+    #[test]
+    fn a_wall_in_a_metre_model_is_picked_within_its_thickness_and_reach_only() {
+        let mut doc = Document::default();
+        doc.set_unit(curva_document::Unit::Metres, false);
+        run(&mut doc, &["wall", "0,0", "4,0", ""]);
+        let wall = doc.state().objects[0].id;
+        let mut layers =
+            curva_architecture::settings::parameters(curva_architecture::walls::WALL_TYPE)
+                .into_iter()
+                .find(|p| p.name == "layers")
+                .expect("the wall type has layers")
+                .default;
+        let template = layers[0].clone();
+        let list = layers.as_array_mut().expect("a list of layers");
+        list.clear();
+        for _ in 0..2 {
+            let mut layer = template.clone();
+            layer["thickness"] = 0.15.into();
+            list.push(layer);
+        }
+        doc.edit_opo(wall, |o| {
+            o.values.insert("layers".into(), layers.clone());
+        });
+        assert!(
+            crate::commands::wall_point_at(&doc, [2.0, -0.19, 2.0], 50.0).is_some(),
+            "a 300 mm wall in metres is not picked 0.19 m from its path"
+        );
+        assert!(
+            crate::commands::wall_point_at(&doc, [2.0, -0.21, 2.0], 50.0).is_none(),
+            "a click 0.21 m from the path of a 300 mm wall picked it"
+        );
+        assert!(
+            crate::commands::wall_point_at(&doc, [2.0, -1.0, 2.0], 50.0).is_none(),
+            "a click a metre off the wall picked it"
+        );
+    }
+
     #[test]
     fn a_click_on_a_walls_body_at_any_height_picks_it_at_its_path() {
         let mut doc = Document::default();
