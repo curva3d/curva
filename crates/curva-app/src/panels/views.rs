@@ -27,6 +27,9 @@ pub(crate) struct ViewsUi {
 /// A view dragged by its handle, to a folder's header or to the "No folder" header.
 pub(crate) struct DraggedView(pub(crate) u64);
 
+/// The scales a 2D view can be shown at, as the ratios the detail scale list offers.
+const VIEW_SCALES: [f64; 6] = [2.0, 5.0, 10.0, 20.0, 50.0, 100.0];
+
 impl Curva {
     /// The Views panel: a button for a new folder, the views in no folder, then each folder with its
     /// own views. A view can be placed only while a sheet is open.
@@ -249,8 +252,27 @@ impl Curva {
             }
             ui.data_mut(|data| data.insert_temp(key, text));
             // A 2D view shows its scale; a 3D one has none.
+            // Its scale is chosen here, as a 2D view's sheets show it at.
             if let Some(scale) = self.doc.view_by_id(id).and_then(|view| view.scale) {
-                ui.label(curva_document::layouts::scale_text(scale));
+                let mut picked = None;
+                ui_kit::dropdown(
+                    ui,
+                    format!("view scale {id}"),
+                    curva_document::layouts::scale_text(scale),
+                    |ui| {
+                        for n in VIEW_SCALES {
+                            let text = curva_document::layouts::scale_text(n);
+                            if ui_kit::choice(ui, (scale - n).abs() < 1e-12, text).clicked() {
+                                picked = Some(n);
+                            }
+                        }
+                    },
+                );
+                if let Some(n) = picked {
+                    self.undoable(|doc| {
+                        doc.set_view_scale(id, Some(n));
+                    });
+                }
             }
             self.sheet_mark(ui, id);
             let label = self.text.render(&Message::new("ui.views.place"));

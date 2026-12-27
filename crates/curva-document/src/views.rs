@@ -129,6 +129,18 @@ impl Document {
         }
     }
 
+    /// Sets a 2D saved view's scale, the ratio its sheets show it at; None takes it away. False when no view has
+    /// that id.
+    pub fn set_view_scale(&mut self, id: u64, scale: Option<f64>) -> bool {
+        match self.views.iter_mut().find(|v| v.id == id) {
+            Some(view) => {
+                view.scale = scale;
+                true
+            }
+            None => false,
+        }
+    }
+
     /// Forgets a saved view. Returns false if there was none with that name.
     pub fn delete_view(&mut self, name: &str) -> bool {
         // Details that show the view keep their picture and lose the link to it.
