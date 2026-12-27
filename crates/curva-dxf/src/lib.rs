@@ -1166,6 +1166,7 @@ mod tests {
             y: [0.0, 1.0, 0.0],
             style: plans,
             text: None,
+            text_offset: None,
         }));
         doc.add_annotation(Annotation::Text(Text {
             content: "Kitchen".to_owned(),
