@@ -15,6 +15,8 @@ pub(super) fn slabs() -> Vec<Step> {
         Step::Command("6000,0"),
         Step::Command("6000,4000"),
         Step::Command("0,4000"),
+        // The first Enter closes the slab and asks for the next one; the second ends the command.
+        Step::Command(""),
         Step::Command(""),
         Step::Do("frame the slab", frame_slab),
         Step::Wait(SETTLE),
