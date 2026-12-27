@@ -536,6 +536,8 @@ fn a_slab_from_a_space_follows_its_wall_moved_500_in_metres() {
         "3.85,2.85",
         "0.5,0",
     );
+}
+
 /// A wall 300 mm thick and the given length, with one door, then lowered to 2 m: returns its
 /// built volume in m³ and how many of its openings are taller than it.
 fn lowered_wall(unit: curva_document::Unit, end: &str, door: &str) -> (f64, usize) {

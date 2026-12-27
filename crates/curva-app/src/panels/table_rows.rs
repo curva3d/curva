@@ -44,7 +44,7 @@ impl Curva {
         let lines = table::lines(&self.doc, &settings);
         let heading = lines.heading_rows;
         let mut edits: Vec<(usize, usize, String)> = Vec::new();
-        egui::Grid::new(('table.cells', id)).show(ui, |ui| {
+        egui::Grid::new(("table.cells", id)).show(ui, |ui| {
             for (row, line) in lines.cells.iter().enumerate() {
                 for (column, cell) in line.iter().enumerate() {
                     if row < heading {
@@ -53,7 +53,7 @@ impl Curva {
                     }
                     match self.doc.cell_target(id, row, column) {
                         Ok(_) => {
-                            let key = egui::Id::new(('table.cell', id, row, column));
+                            let key = egui::Id::new(("table.cell", id, row, column));
                             let mut text: String =
                                 ui.data_mut(|data| data.get_temp(key)).unwrap_or_else(|| cell.clone());
                             let response =
