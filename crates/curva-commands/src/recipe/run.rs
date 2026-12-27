@@ -567,9 +567,26 @@ impl<R: Recipe> RecipeCommand<R> {
                     doc.unlock_all();
                 }
                 Edit::WallPath(wall, path) => {
+                    // Each door of the wall moves to the nearest point of the new path, found from
+                    // where it stands now, and keeps its size and hinge.
+                    let moved: Vec<(u64, f64)> = doc
+                        .hosted_by(wall)
+                        .into_iter()
+                        .filter_map(|door| {
+                            let object = doc.opo_object(door)?;
+                            Some((door, curva_document::opo::nearest_distance(&path, object)))
+                        })
+                        .collect();
                     doc.edit_opo(wall, |o| {
                         o.inputs.insert(curva_document::opo::PATH.to_owned(), path);
                     });
+                    for (door, distance) in moved {
+                        doc.edit_opo(door, |o| {
+                            if let Some(host) = o.host.as_mut() {
+                                host.distance = distance;
+                            }
+                        });
+                    }
                 }
                 Edit::WallSolids(wall, recipe) => doc.set_solids(wall, recipe),
                 Edit::LayerNew(path) => {

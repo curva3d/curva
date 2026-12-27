@@ -436,6 +436,33 @@ mod tests {
     }
 
     #[test]
+    fn a_door_moves_to_the_nearest_point_of_the_new_path() {
+        let mut doc = Document::default();
+        crate::commands::run(&mut doc, &["wall", "0,0", "5000,0", ""]);
+        let wall = walls_of(&doc)[0];
+        // A door 4 m along the wall, moved onto a line that crosses it 5 m along its own length:
+        // its distance from the line's start is 5 m, not the 4 m it had along the wall.
+        crate::commands::run(&mut doc, &["door", "4000,300"]);
+        let door = doc.hosted_by(wall)[0];
+        move_wall_to(
+            &mut doc,
+            wall,
+            Curve::Line {
+                start: [4000.0, -5000.0, 0.0],
+                end: [4000.0, 5000.0, 0.0],
+            },
+        );
+        assert_eq!(doc.hosted_by(wall), vec![door], "the door stays");
+        let host = doc.opo_object(door).and_then(|d| d.host).unwrap();
+        assert!((host.distance - 5000.0).abs() < 1e-6, "{}", host.distance);
+        let origin = doc.opo_object(door).unwrap().placement[3];
+        assert!(
+            (origin[0] - 4000.0).abs() < 1.0 && origin[1].abs() < 1.0,
+            "{origin:?}"
+        );
+    }
+
+    #[test]
     fn undo_takes_back_the_path_and_the_doors_in_one_step() {
         let (mut doc, wall, _) = set_path_over_a_door(4000.0, 3000.0);
         assert!(doc.undo());

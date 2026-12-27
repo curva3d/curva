@@ -238,6 +238,13 @@ fn point_along(path: &[Point], distance: f64) -> Option<(Point, Point)> {
     None
 }
 
+/// How far along `path` from its first point the point nearest to `object`'s own origin is: where
+/// a door or window moved onto a new path goes (WallSetPath), as the nearest point of it.
+#[must_use]
+pub fn nearest_distance(path: &[Point], object: &OpoObject) -> f64 {
+    distance_along(path, origin_of(&object.placement))
+}
+
 /// How far along a path, from its first point, the point of the path nearest `p` is.
 fn distance_along(path: &[Point], p: Point) -> f64 {
     let mut best = (f64::INFINITY, 0.0);
