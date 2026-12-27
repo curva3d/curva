@@ -12,6 +12,7 @@
 use crate::Message;
 use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef, Value};
 use curva_architecture::builder::{WallPick, door_preview, wall_near};
+use curva_architecture::curtain_walls::CURTAIN_TYPE;
 use curva_architecture::doors::{DOOR_TYPE, DoorSize};
 use curva_architecture::library_inputs;
 use curva_architecture::library_versions;
@@ -70,6 +71,11 @@ impl Recipe for Door {
 
     fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
         let size = size(cx);
+        // A door needs its own library in a curtain wall, which is not there yet: refused with the
+        // reason, rather than cut into the wall as if it were solid.
+        if !cx.previewing && in_curtain_wall(cx) {
+            return Err(Message::new("error.opening.curtain"));
+        }
         let Some(host) = host(cx, &size) else {
             return if cx.previewing || cx.values.is_empty() {
                 Ok(Made::default())
@@ -127,6 +133,21 @@ fn size(cx: &Context<'_>) -> DoorSize {
     }
 }
 
+/// Whether the point the answer or the pointer gives is at a curtain wall, the nearest wall in reach.
+fn in_curtain_wall(cx: &Context<'_>) -> bool {
+    let unit = cx.doc.state().unit.millimetres();
+    let at = match cx.values.first() {
+        Some(Value::Point(p)) => *p,
+        _ => match cx.cursor() {
+            Some(cursor) => cursor,
+            None => return false,
+        },
+    };
+    wall_near(cx.doc, at, REACH / unit)
+        .and_then(|pick| cx.doc.opo_object(pick.wall))
+        .is_some_and(|wall| wall.opo_type == CURTAIN_TYPE)
+}
+
 /// Where the answer, or the pointer, puts the door: the wall nearest, how far along it, and
 /// which way it hinges and opens.
 fn host(cx: &Context<'_>, size: &DoorSize) -> Option<Host> {
@@ -176,6 +197,23 @@ mod tests {
     use crate::commands::run;
     use curva_document::Document;
     use curva_document::opo::Host;
+
+    #[test]
+    fn a_door_is_refused_in_a_curtain_wall_and_says_why() {
+        let mut doc = Document::default();
+        run(&mut doc, &["curtainwall", "0,0", "5000,0", ""]);
+        let walls = doc.state().objects.len();
+        let processor = run(&mut doc, &["door", "2000,0"]);
+        assert!(
+            processor
+                .log()
+                .iter()
+                .any(|l| l.contains("cannot go in a curtain wall")),
+            "{:?}",
+            processor.log()
+        );
+        assert_eq!(doc.state().objects.len(), walls, "no door is added");
+    }
 
     /// A document with one wall along x, 5000 long, drawn with the Wall command.
     fn with_wall() -> Document {
