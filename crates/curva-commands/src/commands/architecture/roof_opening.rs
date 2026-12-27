@@ -7,6 +7,8 @@ use crate::Message;
 use crate::commands::architecture::slab::{contains, ring};
 use crate::commands::arguments::objects;
 use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef};
+use curva_architecture::roof_cut::slope_under;
+use curva_architecture::roof_square;
 use curva_architecture::roofs::ROOF_TYPE;
 use curva_architecture::slabs;
 use curva_document::opo::{BOUNDARY, OpoObject};
@@ -15,6 +17,10 @@ use curva_kernel::Point;
 
 const CURVES: &str = "Curves";
 const REMOVE: &str = "Remove";
+/// The option for how an opening is cut: straight down, as before, or square to the slope it lies in.
+const CUT: &str = "Cut";
+const VERTICAL: &str = "Vertical";
+const SQUARE: &str = "Square";
 
 /// The points the command was given, in order: the roof, then the opening to remove.
 fn clicks(cx: &Context<'_>) -> Vec<Point> {
@@ -77,8 +83,13 @@ impl Recipe for RoofOpening {
     const OPTIONS: &'static [OptionDef] = &[
         OptionDef::mode(CURVES),
         OptionDef::mode(REMOVE),
+        OptionDef::name(CUT, VERTICAL),
         OptionDef::undo(),
     ];
+
+    fn choices(&self, _cx: &Context<'_>, option: &str) -> Option<Vec<String>> {
+        (option == CUT).then(|| vec![VERTICAL.to_owned(), SQUARE.to_owned()])
+    }
 
     fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
         let roof = StepDef::point("prompt.roofopening.roof");
@@ -107,6 +118,10 @@ impl Recipe for RoofOpening {
         let outline = roof.inputs.get(BOUNDARY).cloned().unwrap_or_default();
         let mut holes = holes_of(&roof);
         let old_count = holes.len();
+        let square = cx.name(CUT) == SQUARE;
+        let unit = cx.doc.state().unit.millimetres();
+        let mut squares = roof_square::cuts_of(&roof);
+        let old_squares = squares.len();
         if cx.mode == Some(REMOVE) {
             let Some(&point) = points.get(1) else {
                 return Ok(Made::default());
@@ -131,7 +146,17 @@ impl Recipe for RoofOpening {
                 if !fits(&outline, &holes, &opening) {
                     return Err(Message::new("error.roofopening.crosses"));
                 }
-                holes.push(opening);
+                if square {
+                    let bodies = roof_square::roof_bodies(&roof, unit)
+                        .map_err(|_| Message::new("error.roofopening.square"))?;
+                    let lifted: Option<Vec<Point>> = opening
+                        .iter()
+                        .map(|p| slope_under(&bodies, *p).map(|(_, on)| on))
+                        .collect();
+                    squares.push(lifted.ok_or_else(|| Message::new("error.roofopening.square"))?);
+                } else {
+                    holes.push(opening);
+                }
             }
         } else {
             return Ok(Made::default());
@@ -148,6 +173,12 @@ impl Recipe for RoofOpening {
         }
         for (n, hole) in holes.into_iter().enumerate() {
             roof.inputs.insert(slabs::hole(n), hole);
+        }
+        for n in 0..old_squares {
+            roof.inputs.remove(&roof_square::key(n));
+        }
+        for (n, cut) in squares.into_iter().enumerate() {
+            roof.inputs.insert(roof_square::key(n), cut);
         }
         Ok(Made {
             replace: vec![(id, Shape::Opo(roof))],
@@ -274,5 +305,84 @@ mod tests {
         let roofs = roof_objects(&doc);
         assert_eq!(roofs[0].0, id);
         assert!(!roofs[0].1.inputs.contains_key("hole 0"));
+    }
+
+    /// A roof of 30 degrees, a shed falling towards its low edge, made by its outline.
+    fn a_shed_roof_at_30_degrees(doc: &mut Document) -> u64 {
+        run(
+            doc,
+            &[
+                "roof",
+                "type",
+                "shed",
+                "slope",
+                "30",
+                "0,0",
+                "8000,0",
+                "8000,6000",
+                "0,6000",
+                "",
+            ],
+        );
+        roof_objects(doc)[0].0
+    }
+
+    #[test]
+    fn a_square_opening_on_a_30_degree_roof_lies_on_the_slope_and_the_roof_keeps_its_id() {
+        let mut doc = Document::default();
+        let id = a_shed_roof_at_30_degrees(&mut doc);
+        run(&mut doc, &["rectangle", "2500,2000", "3500,3000"]);
+        let curves: Vec<u64> = doc
+            .state()
+            .objects
+            .iter()
+            .map(|o| o.id)
+            .filter(|&o| o != id)
+            .collect();
+        let mut processor = Processor::default();
+        processor.submit(&mut doc, "roofopening");
+        processor.submit(&mut doc, "cut");
+        processor.submit(&mut doc, "square");
+        processor.submit(&mut doc, "curves");
+        processor.submit(&mut doc, "4000,3000");
+        doc.select(&curves);
+        processor.submit(&mut doc, "");
+        let roofs = roof_objects(&doc);
+        assert_eq!(roofs[0].0, id, "the roof keeps its id");
+        let cut = &roofs[0].1.inputs[&roof_square::key(0)];
+        assert_eq!(cut.len(), 4);
+        assert!(
+            cut.iter().all(|p| p[2] > 0.0),
+            "each corner lifted onto the slope: {cut:?}"
+        );
+        assert!(
+            !roofs[0].1.inputs.contains_key("hole 0"),
+            "a square cut is not a vertical hole"
+        );
+    }
+
+    #[test]
+    fn a_square_opening_across_the_roof_edge_is_refused_and_the_roof_is_unchanged() {
+        let mut doc = Document::default();
+        let id = a_shed_roof_at_30_degrees(&mut doc);
+        run(&mut doc, &["rectangle", "7500,2000", "8500,3000"]);
+        let curves: Vec<u64> = doc
+            .state()
+            .objects
+            .iter()
+            .map(|o| o.id)
+            .filter(|&o| o != id)
+            .collect();
+        let mut processor = Processor::default();
+        processor.submit(&mut doc, "roofopening");
+        processor.submit(&mut doc, "cut");
+        processor.submit(&mut doc, "square");
+        processor.submit(&mut doc, "curves");
+        processor.submit(&mut doc, "4000,3000");
+        doc.select(&curves);
+        processor.submit(&mut doc, "");
+        let roofs = roof_objects(&doc);
+        assert_eq!(roofs[0].0, id);
+        assert!(!roofs[0].1.inputs.contains_key(&roof_square::key(0)));
     }
 }

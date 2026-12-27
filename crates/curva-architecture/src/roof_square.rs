@@ -3,7 +3,7 @@
 //! own solids are built, since OPO cannot hold a subtracted solid.
 
 use crate::roof_cut::slope_under;
-use curva_document::opo::OpoObject;
+use curva_document::opo::{BOUNDARY, OpoObject};
 use curva_kernel::{Body, Combine, Curve, KernelError, Point};
 
 /// The key a square opening's outline is kept under in a roof's inputs, by its place.
@@ -46,6 +46,25 @@ pub fn apply(mut bodies: Vec<Body>, cuts: &[Vec<Point>]) -> Result<Vec<Body>, Ke
         bodies = next;
     }
     Ok(bodies)
+}
+
+/// The solids a roof is built from, as its rebuild builds them: the same choice of flat or pitched, and
+/// the same holes, so a point lifted onto them is on the roof as it stands.
+pub fn roof_bodies(object: &OpoObject, unit: f64) -> Result<Vec<Body>, String> {
+    let corners = object
+        .inputs
+        .get(BOUNDARY)
+        .ok_or_else(|| "a roof has no outline".to_owned())?;
+    let holes: Vec<Vec<Point>> = (0..)
+        .map_while(|n| object.inputs.get(&crate::slabs::hole(n)).cloned())
+        .collect();
+    let built = object.values.clone();
+    let bodies = if crate::flat_roofs::is_flat(&built) {
+        crate::flat_roofs::solids(corners, &holes, &built, unit)
+    } else {
+        crate::roofs::solids(corners, &holes, &built, unit)
+    };
+    bodies.map_err(|e| e.to_string())
 }
 
 /// The middle of an outline's corners.
