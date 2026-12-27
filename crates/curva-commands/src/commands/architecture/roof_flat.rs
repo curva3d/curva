@@ -24,6 +24,55 @@ pub(super) const PARAPET_THICKNESS: &str = "Parapet thickness";
 /// The options that only a flat roof takes, offered with its `Type`.
 pub(super) const OPTIONS: [&str; 4] = [FALL, PARAPET, PARAPET_HEIGHT, PARAPET_THICKNESS];
 
+/// The fall as it is typed, in per cent: 0 to 20, which is rise per metre of run from 0 to 0.2, the
+/// declared limits of `fall` in the flat roof's object.
+const FALL_PERCENT: (f64, f64) = (0.0, 20.0);
+/// The parapet height and thickness in metres: the declared limits of `parapet_height` and
+/// `parapet_thickness` in the flat roof's object.
+const PARAPET_HEIGHT_M: (f64, f64) = (0.05, 3.0);
+const PARAPET_THICKNESS_M: (f64, f64) = (0.05, 1.0);
+
+/// Refuses a flat roof whose fall is outside its range, or whose parapet height or thickness is,
+/// when it has a parapet (the object shows them only then). The refusal names the allowed values.
+pub(super) fn check_ranges(cx: &Context<'_>) -> Result<(), Message> {
+    let (low, high) = FALL_PERCENT;
+    if !(low..=high).contains(&cx.number(FALL)) {
+        let args = vec![
+            FALL.to_owned(),
+            format!("{low:?}"),
+            format!("{high:?}"),
+            format!("{:?}", low / 100.0),
+            format!("{:?}", high / 100.0),
+        ];
+        return Err(Message::with("error.roof.fall_range", args));
+    }
+    if !cx.toggle(PARAPET) {
+        return Ok(());
+    }
+    // The typed lengths in millimetres, the unit the ranges are compared in, so 50 mm and 0.05 m
+    // are the same exact boundary.
+    let unit = cx.doc.state().unit.millimetres();
+    check_length(
+        cx.number(PARAPET_HEIGHT) * unit,
+        PARAPET_HEIGHT,
+        PARAPET_HEIGHT_M,
+    )?;
+    check_length(
+        cx.number(PARAPET_THICKNESS) * unit,
+        PARAPET_THICKNESS,
+        PARAPET_THICKNESS_M,
+    )
+}
+
+/// Refuses a length, in millimetres, outside `range` in metres, naming the option and the range.
+fn check_length(mm: f64, option: &str, (low, high): (f64, f64)) -> Result<(), Message> {
+    if (low * MM..=high * MM).contains(&mm) {
+        return Ok(());
+    }
+    let args = vec![option.to_owned(), format!("{low:?}"), format!("{high:?}")];
+    Err(Message::with("error.roof.length_range", args))
+}
+
 /// The `Low edge` step a flat roof asks after its outline: optional, so Enter keeps the longest edge.
 pub(super) fn low_edge(cx: &Context<'_>) -> Option<StepDef> {
     is_flat(&cx.name(TYPE)).then(|| StepDef::point("prompt.roof.low_edge").optional())
@@ -80,6 +129,7 @@ pub(super) fn floor_solids(
     unit: f64,
 ) -> Result<(Vec<Body>, Values), Message> {
     if is_flat(&cx.name(TYPE)) {
+        check_ranges(cx)?;
         let stored = settings(cx, outline);
         let solids = flat_roofs::solids(outline, holes, &stored, unit)
             .map_err(|e| Message::with("error.geometry", vec![e.to_string()]))?;
@@ -201,7 +251,72 @@ mod tests {
 mod command_tests {
     use crate::commands::run;
     use curva_architecture::roofs::ROOF_TYPE;
-    use curva_document::{Document, Shape};
+    use curva_document::{Document, Shape, Unit};
+
+    /// The flat roofs in the model.
+    fn flat_roofs(doc: &Document) -> usize {
+        doc.state()
+            .objects
+            .iter()
+            .filter(|o| match &o.shape {
+                Shape::Opo(opo) => {
+                    opo.opo_type == ROOF_TYPE
+                        && opo.values.get("form").and_then(|v| v.as_str()) == Some("flat")
+                }
+                _ => false,
+            })
+            .count()
+    }
+
+    /// Types a flat roof of a 6 by 4 outline, in the model's own unit, with the options given.
+    fn flat_roof(doc: &mut Document, options: &[&str], corners: [&str; 4]) {
+        let mut lines = vec!["roof", "type", "Flat"];
+        lines.extend_from_slice(options);
+        lines.extend_from_slice(&corners);
+        lines.extend(["", ""]);
+        run(doc, &lines);
+    }
+
+    #[test]
+    fn a_fall_over_20_per_cent_is_refused_and_no_flat_roof_is_made() {
+        let mut doc = Document::default();
+        flat_roof(
+            &mut doc,
+            &["Fall", "25"],
+            ["0,0", "6000,0", "6000,4000", "0,4000"],
+        );
+        assert_eq!(flat_roofs(&doc), 0);
+    }
+
+    #[test]
+    fn a_parapet_under_50_mm_high_is_refused_in_a_millimetre_model() {
+        let mut doc = Document::default();
+        flat_roof(
+            &mut doc,
+            &["Parapet height", "40"],
+            ["0,0", "6000,0", "6000,4000", "0,4000"],
+        );
+        assert_eq!(flat_roofs(&doc), 0);
+    }
+
+    #[test]
+    fn the_parapet_limits_are_inclusive_in_a_metre_model() {
+        // The declared limits: height 0.05 to 3.0 m, thickness 0.05 to 1.0 m. 0.05 m and 3.0 m are
+        // allowed, 0.04 m and 3.01 m are refused, all in a 6 by 4 m outline.
+        let corners = ["0,0", "6,0", "6,4", "0,4"];
+        for (height, made) in [("0.05", 1), ("0.04", 0), ("3.0", 1), ("3.01", 0)] {
+            let mut doc = Document::default();
+            doc.set_unit(Unit::Metres, false);
+            flat_roof(&mut doc, &["Parapet height", height], corners);
+            assert_eq!(flat_roofs(&doc), made, "parapet height {height} m");
+        }
+        for (thickness, made) in [("0.05", 1), ("0.04", 0), ("1.01", 0)] {
+            let mut doc = Document::default();
+            doc.set_unit(Unit::Metres, false);
+            flat_roof(&mut doc, &["Parapet thickness", thickness], corners);
+            assert_eq!(flat_roofs(&doc), made, "parapet thickness {thickness} m");
+        }
+    }
 
     #[test]
     fn a_flat_roof_from_the_command_keeps_its_fall_its_parapet_and_its_form() {
