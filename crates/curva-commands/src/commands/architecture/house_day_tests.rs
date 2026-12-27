@@ -159,6 +159,8 @@ fn step_six_moving_the_north_wall_500_mm_then_undo_and_redo() {
     );
     let walls = walls_of(&doc);
     assert!((volume_m3(&doc) - 25.2).abs() < 1e-6, "{}", volume_m3(&doc));
+    // The side walls lengthening with the north wall is the rule on check/wall-day-3 of the architecture
+    // thread; main may not do it yet, so this step needs that branch.
     // The north wall moves up by 500 mm; the east and west walls, joined to it, lengthen to
     // 6500 mm, so the centre-line perimeter is 8 + 6.5 + 8 + 6.5 = 29 m: 29 x 0.3 x 3 = 26.1 m3.
     doc.select(&[walls[2]]);
@@ -168,6 +170,39 @@ fn step_six_moving_the_north_wall_500_mm_then_undo_and_redo() {
     assert!((volume_m3(&doc) - 25.2).abs() < 1e-6, "{}", volume_m3(&doc));
     assert!(doc.redo(), "one redo puts it back");
     assert!((volume_m3(&doc) - 26.1).abs() < 1e-6, "{}", volume_m3(&doc));
+}
+
+#[test]
+fn step_seven_all_four_outer_walls_from_3000_to_2800_is_one_undo_step() {
+    let mut doc = Document::default();
+    run(&mut doc, &["level", "Ground", ""]);
+    run(
+        &mut doc,
+        &["wallrectangle", "Thickness", "300", "8000,6000", "0,0"],
+    );
+    let walls = walls_of(&doc);
+    assert!((volume_m3(&doc) - 25.2).abs() < 1e-6);
+    // The Properties panel sets a wall's height as `unconnected_height` in metres, through
+    // `edit_opo`, which makes one undo step per call. Here the four walls change in one step, by the
+    // same value and the same object edit: 28 m x 0.3 x 2.8 = 23.52 m3.
+    let before = doc.state().clone();
+    for &wall in &walls {
+        if let Some(mut object) = doc.opo_object(wall).cloned() {
+            object
+                .values
+                .insert("unconnected_height".into(), serde_json::json!(2.8));
+            doc.replace_shape(wall, curva_document::Shape::Opo(object));
+        }
+    }
+    doc.refresh_history();
+    doc.record_change(before);
+    assert!(
+        (volume_m3(&doc) - 23.52).abs() < 1e-6,
+        "{}",
+        volume_m3(&doc)
+    );
+    assert!(doc.undo(), "one undo takes all four heights back");
+    assert!((volume_m3(&doc) - 25.2).abs() < 1e-6, "{}", volume_m3(&doc));
 }
 
 // Step 4, the ground slab, is checked for count and outline only: the slab thickness comes from the
