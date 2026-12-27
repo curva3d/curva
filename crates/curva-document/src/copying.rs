@@ -51,7 +51,7 @@ impl Document {
                     .map(|i| (new[i], *place))
             })
             .collect();
-        self.rehost_places(&copied, move_point);
+        self.openings_stayed = self.rehost_places(&copied, move_point);
         new
     }
 

@@ -177,6 +177,9 @@ pub struct Document {
     remembered_text: std::collections::BTreeMap<String, String>,
     /// The objects the last recorded change made or altered, for `SelLast`. Not saved.
     last_changed: Vec<u64>,
+    /// The openings the last transform left where they were, as their new place is not along their
+    /// wall (see `opening_transform`).
+    openings_stayed: usize,
     /// The selection before it was last replaced, for `SelPrev`. Not saved.
     previous_selection: Vec<u64>,
     /// Views saved under a name. Saved in the file, but not part of undo.
@@ -530,7 +533,8 @@ impl Document {
                 object.recipe = None;
             }
         }
-        self.rehost_places(&places, |p| [p[0] + by[0], p[1] + by[1], p[2] + by[2]]);
+        self.openings_stayed =
+            self.rehost_places(&places, |p| [p[0] + by[0], p[1] + by[1], p[2] + by[2]]);
     }
 
     /// Turns, mirrors or resizes objects.
@@ -544,7 +548,7 @@ impl Document {
                 object.recipe = None;
             }
         }
-        self.rehost_places(&places, |p| change.point(p));
+        self.openings_stayed = self.rehost_places(&places, |p| change.point(p));
     }
 
     /// The selected ids, in order.
@@ -565,6 +569,12 @@ impl Document {
         if !old.is_empty() && old != self.selection {
             self.previous_selection = old.into_iter().collect();
         }
+    }
+
+    /// How many doors and windows the last transform left where they were.
+    #[must_use]
+    pub fn openings_stayed(&self) -> usize {
+        self.openings_stayed
     }
 
     /// The objects the last recorded change made or altered that still exist.

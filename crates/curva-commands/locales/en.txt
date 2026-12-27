@@ -88,6 +88,7 @@ done.curve = Created a control-point curve with {0} points.
 done.circle = Created a circle.
 done.move = Moved {0} objects.
 done.copy = Copied {0} objects.
+note.openings_stayed = {0} door(s) or window(s) stayed where they were: their new place is not along their wall.
 done.delete = Deleted {0} objects.
 done.undo = Undone.
 done.redo = Redone.

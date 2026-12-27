@@ -766,6 +766,14 @@ impl Processor {
                 if let Some(message) = message {
                     self.say(&message);
                 }
+                // An opening a transform left where it was says so, so it does not look like a bug.
+                let stayed = doc.openings_stayed();
+                if stayed > 0 {
+                    self.say(&Message::with(
+                        "note.openings_stayed",
+                        vec![stayed.to_string()],
+                    ));
+                }
                 self.history.end();
                 self.show_opened(doc);
                 // Solids the file was read with quickly are healed in the background (#476).

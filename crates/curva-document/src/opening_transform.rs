@@ -51,7 +51,12 @@ impl Document {
     /// Hosts each opening in `places` (ids of the openings as they are now) again, after the
     /// transform `map` gives: on its wall, at the distance along it of its new origin, with the
     /// flips that keep its plan axes. An opening whose origin is not along its wall is left as it is.
-    pub(crate) fn rehost_places(&mut self, places: &[(u64, Place)], map: impl Fn(Point) -> Point) {
+    pub(crate) fn rehost_places(
+        &mut self,
+        places: &[(u64, Place)],
+        map: impl Fn(Point) -> Point,
+    ) -> usize {
+        let mut stayed = 0;
         for &(id, place) in places {
             let Some(host) = self
                 .state
@@ -64,6 +69,7 @@ impl Document {
                 continue;
             };
             let Some(path) = self.wall_path(host.wall) else {
+                stayed += 1;
                 continue;
             };
             let origin = map(place.origin);
@@ -76,9 +82,11 @@ impl Document {
                 unit([p[0] - origin[0], p[1] - origin[1]])
             };
             let (Some(x), Some(y)) = (axis(place.x), axis(place.y)) else {
+                stayed += 1;
                 continue;
             };
             let Some((distance, wall)) = along(&path, origin) else {
+                stayed += 1;
                 continue;
             };
             let across = [-wall[1], wall[0]];
@@ -100,6 +108,7 @@ impl Document {
                 object.recipe = None;
             }
         }
+        stayed
     }
 }
 
