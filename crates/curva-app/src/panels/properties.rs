@@ -414,6 +414,9 @@ impl Curva {
                         .render(&Message::with("ui.properties.opo", vec![kind])),
                 );
                 self.opo_properties(ui, id, &opo);
+                if curva_architecture::doors::is_opening(&opo.opo_type) {
+                    self.opening_volume(ui, &opo);
+                }
             }
             Shape::Instance(instance) => {
                 let name = self
@@ -472,6 +475,30 @@ impl Curva {
 
     /// Whether the body of object `id` is a solid or a surface, its volume or area, and, when
     /// it is live, how many objects it is made from.
+    /// The volume of a door, window or opening, read only: the solids of its built copy, summed.
+    fn opening_volume(&self, ui: &mut egui::Ui, opo: &curva_document::opo::OpoObject) {
+        let Some(built) = opo.built else {
+            return;
+        };
+        let volume: f64 = self
+            .doc
+            .definitions()
+            .iter()
+            .filter(|d| d.id == built)
+            .flat_map(|d| d.objects.iter())
+            .filter_map(|o| match &o.shape {
+                Shape::Body(body) => body.volume().ok(),
+                _ => None,
+            })
+            .sum();
+        if volume > 0.0 {
+            ui.label(self.text.render(&Message::with(
+                "ui.properties.volume",
+                vec![format!("{volume:.3}")],
+            )));
+        }
+    }
+
     fn body_properties(&mut self, ui: &mut egui::Ui, id: u64) {
         let Some(object) = self
             .doc
