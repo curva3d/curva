@@ -9,18 +9,20 @@
 //!
 //! So far the builder knows the built-in wall and door types; other types are left as they are.
 
+use super::builder_steps::{keep_first_copies, sort_stale, walls_before};
 use crate::doors::{DoorPlacement, DoorSize, PlacedDoor, is_opening};
 use crate::hatch_defs;
-use crate::joins::{self, Bounds};
+use crate::joins;
+use crate::member_cuts;
 use crate::members;
-use crate::slabs::{self, SLAB_TYPE};
+use crate::slabs;
 use crate::walls::{Built, Detail, Run, WALL_TYPE, WallError, build_runs};
 use curva_document::blocks::PLACED_AS_IS;
-use curva_document::opo::{Host, PATH, Rebuilt, fitted_distance, host_frame};
+use curva_document::opo::{Host, PATH, Rebuilt, host_frame};
 use curva_document::plan::{HatchDef, Level, PlanCurve, PlanData, PlanHatch, PlanPart};
 use curva_document::{Document, Shape};
 use curva_kernel::{Curve, Point};
-use std::collections::{BTreeSet, HashSet};
+use std::collections::BTreeSet;
 
 /// How near, in millimetres, the end of a wall must come to another wall to meet it.
 const TOUCHING: f64 = 1.0;
@@ -93,54 +95,17 @@ fn new_failures_log(before: &[u64], failed: &[(Vec<u64>, String)]) -> Option<Str
 #[must_use]
 pub fn rebuild(doc: &Document, stale: &[u64]) -> Vec<Rebuilt> {
     // Nothing stale: no wall is failing any more, since a failing wall stays stale until it builds.
-    if stale.is_empty() {
+    // The beams whose corner cuts changed since they were built: a neighbour moved, was deleted or
+    // came back. Their cuts come from the geometry, so they are built again here.
+    let corner_beams = member_cuts::corner_changes(doc);
+    if stale.is_empty() && corner_beams.is_empty() {
         FAILING.with(|failing| failing.borrow_mut().clear());
         UNJOINED_BEFORE.with(|before| before.borrow_mut().clear());
         return Vec::new();
     }
     UNJOINED_NOW.with(|now| now.borrow_mut().clear());
-    let mut walls = BTreeSet::new();
-    let mut floors = Vec::new();
-    let mut column_beams = Vec::new();
-    for &id in stale {
-        let Some(object) = doc.opo_object(id) else {
-            continue;
-        };
-        match object.host {
-            // A door changes its wall's opening, and the wall its door's lining.
-            Some(host) => {
-                walls.insert(host.wall);
-            }
-            None if object.opo_type == WALL_TYPE => {
-                walls.insert(id);
-            }
-            None if object.opo_type == SLAB_TYPE => floors.push(id),
-            None if object.opo_type == members::COLUMN_TYPE
-                || object.opo_type == members::BEAM_TYPE =>
-            {
-                column_beams.push(id);
-            }
-            None => {}
-        }
-    }
-    // Where the walls stood before, so the walls they met there let go of their corners: their
-    // built copies as built, where they stood (a moved wall's placement has moved already).
-    let was: Vec<Bounds> = walls
-        .iter()
-        .filter_map(|&wall| {
-            let built = doc.opo_object(wall)?.built?;
-            let copy = doc.definitions().iter().find(|d| d.id == built)?;
-            copy.objects
-                .iter()
-                .filter_map(|o| o.shape.bounds())
-                .reduce(|(lo, hi), (a, b)| {
-                    (
-                        std::array::from_fn(|k| lo[k].min(a[k])),
-                        std::array::from_fn(|k| hi[k].max(b[k])),
-                    )
-                })
-        })
-        .collect();
+    let (walls, floors, column_beams) = sort_stale(doc, stale, corner_beams);
+    let was = walls_before(doc, &walls);
     let unit = doc.state().unit.millimetres();
     let all = joins::walls(doc);
     let mut failed: Vec<(Vec<u64>, String)> = Vec::new();
@@ -160,20 +125,7 @@ pub fn rebuild(doc: &Document, stale: &[u64]) -> Vec<Rebuilt> {
     slabs::rebuild_each(doc, &floors, unit, &mut out, &mut failed);
     members::rebuild_each(doc, &column_beams, unit, &mut out, &mut failed);
     report(&failed);
-    // A door's copy is made once: later doors of the same key, and doors whose copy the
-    // document already keeps, take that one.
-    // A copy kept without its plan data (from before #987) is made again, not taken as it is.
-    let mut given = HashSet::new();
-    for made in &mut out {
-        let kept_with_plan = doc
-            .definitions()
-            .iter()
-            .any(|d| d.opo.as_deref() == Some(made.key.as_str()) && d.plan.is_some());
-        if made.placement.is_none() && (!given.insert(made.key.clone()) || kept_with_plan) {
-            made.shapes = None;
-            made.plan = None;
-        }
-    }
+    keep_first_copies(doc, &mut out);
     out
 }
 
@@ -711,10 +663,7 @@ fn group_inputs(
         let in_wall = doc.hosted_by(id).into_iter().filter_map(|door| {
             let object = doc.opo_object(door).filter(|o| is_opening(&o.opo_type))?;
             let size = DoorSize::of(&object.opo_type, &object.values);
-            let host = object.host?;
-            // Cut where it is placed: kept whole in the wall, as the placement keeps it.
-            let distance = fitted_distance(&path, object, 1.0, host.distance * unit) / unit;
-            Some((door, Host { distance, ..host }, size))
+            Some((door, object.host?, size))
         });
         let new = new_door
             .as_ref()

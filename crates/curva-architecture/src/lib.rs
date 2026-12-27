@@ -5,6 +5,7 @@
 //! Spec: `docs/specs/opo-walls-and-doors.md`.
 
 pub mod builder;
+mod builder_steps;
 pub mod convert;
 mod corner_geometry;
 mod corner_heights;
@@ -12,6 +13,7 @@ pub mod doors;
 mod hatch_defs;
 pub mod ifc;
 pub mod ifc_format;
+mod ifc_members;
 mod ifc_slabs;
 mod ifc_storeys;
 mod joins;
@@ -19,11 +21,14 @@ pub mod kinds;
 pub mod levels;
 pub mod library_inputs;
 pub mod library_versions;
+pub mod member_cuts;
 pub mod members;
 pub mod settings;
 pub mod slab_layers;
 pub mod slabs;
 pub mod style;
+pub mod steel_sections;
+pub mod steel_sections_he;
 pub mod wall_types;
 pub mod walls;
 pub mod windows;

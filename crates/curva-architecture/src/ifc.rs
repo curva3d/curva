@@ -8,12 +8,13 @@
 use crate::convert::MM;
 use crate::doors::{self, DoorSize, is_opening};
 use crate::levels::values_on_level;
+use crate::members::{BEAM_TYPE, COLUMN_TYPE};
 use crate::slabs::SLAB_TYPE;
 use crate::walls::{self, Detail, DoorPlacement, Run, WALL_TYPE, WallError, failed};
 use crate::windows::{Kind, WINDOW_TYPE};
 use curva_document::opo::PATH;
 use curva_document::{Document, Shape};
-use curva_ifc::{Building, Footprint, Layer, Nurbs, Opening, Proxy, Slab, Wall, Window};
+use curva_ifc::{Building, Footprint, Layer, Member, Nurbs, Opening, Proxy, Slab, Wall, Window};
 use opo_engine::{Body as OpoBody, Evaluated, NurbsCurve, Placement, build_scene};
 use serde_json::{Map, Value};
 
@@ -152,6 +153,8 @@ struct Exported {
     slabs: Vec<(Option<u64>, Slab)>,
     /// Plain solids, written as proxies (on no level, so the ground).
     proxies: Vec<Proxy>,
+    /// The columns and beams, each with the level it is on.
+    members: Vec<(Option<u64>, Member)>,
     left_out: Vec<String>,
 }
 
@@ -173,6 +176,7 @@ fn exported(doc: &Document) -> Exported {
     let mut on = Vec::new();
     let mut slabs = Vec::new();
     let mut proxies = Vec::new();
+    let mut members = Vec::new();
     // The layer sets of slabs that have their own.
     let mut slab_layers = Vec::new();
     for object in &doc.state().objects {
@@ -193,6 +197,12 @@ fn exported(doc: &Document) -> Exported {
                 match crate::ifc_slabs::slab(o, unit, slabs.len() + 1, &mut slab_layers) {
                     Ok(slab) => slabs.push((o.level.map(|l| l.id), slab)),
                     Err(e) => left_out.push(format!("slab {id}: {e}, so it is left out")),
+                }
+            }
+            Shape::Opo(o) if o.opo_type == COLUMN_TYPE || o.opo_type == BEAM_TYPE => {
+                match crate::ifc_members::member_of(o, id, unit) {
+                    Ok(member) => members.push((o.level.map(|l| l.id), member)),
+                    Err(e) => left_out.push(format!("member {id}: {e}, so it is left out")),
                 }
             }
             // Doors and windows are written inside their walls below.
@@ -219,6 +229,7 @@ fn exported(doc: &Document) -> Exported {
         on,
         slabs,
         proxies,
+        members,
         left_out,
     }
 }
@@ -295,6 +306,7 @@ pub fn export(doc: &Document, time_stamp: &str) -> Result<Export, WallError> {
         on,
         slabs,
         proxies,
+        members,
         left_out,
     } = exported(doc);
     let built = building(
@@ -307,7 +319,16 @@ pub fn export(doc: &Document, time_stamp: &str) -> Result<Export, WallError> {
     )?;
     let state = doc.state();
     let unit = state.unit.millimetres();
-    let file = crate::ifc_storeys::file(&state.levels, unit, built, &runs, &on, slabs, proxies);
+    let file = crate::ifc_storeys::file(
+        &state.levels,
+        unit,
+        built,
+        &runs,
+        &on,
+        slabs,
+        proxies,
+        members,
+    );
     Ok(Export {
         bytes: file.into_bytes(),
         left_out,
