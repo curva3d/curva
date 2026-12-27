@@ -64,7 +64,7 @@ impl Recipe for Window {
         OptionDef::name(HINGE, "Left"),
         OptionDef::toggle(FLIP, false),
         OptionDef::name(SHAPE, "Rectangle"),
-        OptionDef::act(FROM_CURVES),
+        OptionDef::mode(FROM_CURVES),
     ];
 
     fn choices(&self, cx: &Context<'_>, option: &str) -> Option<Vec<String>> {
@@ -226,72 +226,185 @@ fn host_at(cx: &Context<'_>, at: Point, typed: Option<f64>, size: &DoorSize) -> 
     })
 }
 
-/// `FromCurves`: a window of each closed curve's shape, at its place along the nearest wall. Its width
-/// and height are the curve's, and its sill is the curve's lowest point above the ground.
+/// `FromCurves`: a window of each closed upright curve picked, at its place along the nearest wall.
+/// Its width and height are the curve's, and its sill is its lowest point above the wall's floor, as
+/// a window's sill is above its wall's base. A curve that cannot be a window is left out and the
+/// message says why. A curve that is neither a rectangle nor round is made as a rectangle around it.
 fn from_curves(cx: &Context<'_>) -> Result<Made, Message> {
     if cx.previewing {
         return Ok(Made::default());
     }
-    if objects(cx, 0).is_empty() {
+    let ids = objects(cx, 0);
+    if ids.is_empty() {
         return Err(Message::new("error.window.no_curves"));
     }
     let unit = cx.doc.state().unit.millimetres();
     let mut made = Made::default();
-    for &id in objects(cx, 0) {
-        let Some(curve) = cx
+    let mut reasons: Vec<&'static str> = Vec::new();
+    let mut as_rectangles = 0;
+    for &id in ids {
+        let points = cx
             .doc
             .state()
             .objects
             .iter()
             .find(|o| o.id == id)
             .and_then(|o| o.shape.curve())
-        else {
+            .and_then(|curve| curve.sample().ok());
+        let Some(points) = points else {
+            reasons.push("not a curve");
             continue;
         };
-        let Ok(points) = curve.sample() else {
-            continue;
-        };
-        let (Some(first), Some(last)) = (points.first().copied(), points.last().copied()) else {
-            continue;
-        };
-        // Closed: its ends meet. Its width is across the plane it stands in, its height up.
-        let closed = (first[0] - last[0]).hypot(first[1] - last[1]) < 1e-6
-            && (first[2] - last[2]).abs() < 1e-6;
-        let (mut low, mut high) = (first, first);
-        for p in &points {
-            for k in 0..3 {
-                low[k] = low[k].min(p[k]);
-                high[k] = high[k].max(p[k]);
+        match from_curve(cx, &points, unit) {
+            Ok((window, host, size, rectangle)) => {
+                crate::commands::arguments::refuse_locked(cx, &[host.wall])?;
+                super::door::check_opening(cx, &host, WINDOW_TYPE, &size)?;
+                if rectangle {
+                    as_rectangles += 1;
+                }
+                made.add.push(Shape::Opo(window));
             }
+            Err(reason) => reasons.push(reason),
         }
-        let width = (high[0] - low[0]).hypot(high[1] - low[1]);
-        let height = high[2] - low[2];
-        if !closed || width <= 1e-9 || height <= 1e-9 {
-            continue;
-        }
-        // Its size, with the sill at its lowest point, in millimetres.
-        let mut size = size(cx);
-        size.width = Some(width * unit);
-        size.height = Some(height * unit);
-        if let Kind::Window(window) = &mut size.kind {
-            window.sill = Some(low[2] * unit);
-        }
-        // Its middle along the wall, at the bottom of its curve.
-        let at = [(low[0] + high[0]) / 2.0, (low[1] + high[1]) / 2.0, low[2]];
-        let Some(host) = host_at(cx, at, None, &size) else {
-            continue;
-        };
-        crate::commands::arguments::refuse_locked(cx, &[host.wall])?;
-        super::door::check_opening(cx, &host, WINDOW_TYPE, &size)?;
-        let mut window = OpoObject::new(WINDOW_TYPE).hosted(host);
-        window.values = size.values();
-        made.add.push(Shape::Opo(window));
     }
     if made.add.is_empty() {
-        return Err(Message::new("error.door.no_wall"));
+        return Err(Message::with(
+            "error.window.curves",
+            vec![reasons.join("; ")],
+        ));
     }
-    made.message = Some(Message::new("done.window"));
+    let left = if reasons.is_empty() {
+        String::new()
+    } else {
+        format!(
+            ", {} curves left out: {}",
+            reasons.len(),
+            reasons.join("; ")
+        )
+    };
+    let rectangles = if as_rectangles > 0 {
+        format!(" {as_rectangles} curves made as rectangles: neither a rectangle nor round.")
+    } else {
+        String::new()
+    };
+    made.message = Some(Message::with(
+        "done.window.curves",
+        vec![made.add.len().to_string(), left, rectangles],
+    ));
     Ok(made)
+}
+
+/// One curve as a window: its window, its host, its size, and whether it is only a rectangle around
+/// the curve. Or the reason it cannot be one.
+fn from_curve(
+    cx: &Context<'_>,
+    points: &[Point],
+    unit: f64,
+) -> Result<(OpoObject, Host, DoorSize, bool), &'static str> {
+    let (Some(&first), Some(&last)) = (points.first(), points.last()) else {
+        return Err("not a curve");
+    };
+    // Closed: its ends meet.
+    if (first[0] - last[0]).hypot(first[1] - last[1]) > 1e-6 || (first[2] - last[2]).abs() > 1e-6 {
+        return Err("not closed");
+    }
+    let (mut low, mut high) = (first, first);
+    for p in points {
+        for k in 0..3 {
+            low[k] = low[k].min(p[k]);
+            high[k] = high[k].max(p[k]);
+        }
+    }
+    let height = high[2] - low[2];
+    if height <= 1e-9 {
+        return Err("flat");
+    }
+    // Upright: its footprint on the ground is a line, so the plane it stands in is vertical.
+    let farthest = |from: Point| -> Point {
+        let mut best = from;
+        let mut best_distance = -1.0;
+        for p in points {
+            let d = (p[0] - from[0]).hypot(p[1] - from[1]);
+            if d > best_distance {
+                best_distance = d;
+                best = *p;
+            }
+        }
+        best
+    };
+    let a = farthest(first);
+    let b = farthest(a);
+    let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
+    let width = dx.hypot(dy);
+    if width <= 1e-9 {
+        return Err("not upright");
+    }
+    let (ux, uy) = (dx / width, dy / width);
+    if points
+        .iter()
+        .any(|p| ((p[0] - a[0]) * uy - (p[1] - a[1]) * ux).abs() > 1e-4 * width.max(height))
+    {
+        return Err("not upright");
+    }
+    // Along its wall: its footprint runs the way the wall does, within about ten degrees.
+    let at = [(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0, low[2]];
+    let Some(pick) = wall_near(cx.doc, at, REACH / unit) else {
+        return Err("no wall near it");
+    };
+    let path = cx
+        .doc
+        .opo_object(pick.wall)
+        .and_then(|wall| wall.inputs.get(PATH))
+        .ok_or("no wall near it")?;
+    let (Some(w0), Some(w1)) = (path.first(), path.last()) else {
+        return Err("no wall near it");
+    };
+    let (wx, wy) = (w1[0] - w0[0], w1[1] - w0[1]);
+    let wall_length = wx.hypot(wy);
+    if wall_length <= 1e-9 || (ux * wy - uy * wx).abs() / wall_length > 0.1736 {
+        return Err("not along its wall");
+    }
+    // Its sill, above the wall's floor, in millimetres; a curve below the floor is no window.
+    let sill = low[2] - w0[2];
+    if sill < -1e-9 {
+        return Err("below its wall's floor");
+    }
+    // Rectangle or round, by where the curve's points lie in its own plane.
+    let project = |p: &Point| ((p[0] - a[0]) * ux + (p[1] - a[1]) * uy, p[2]);
+    let tolerance = 0.01 * width.max(height);
+    let rectangle = points.iter().all(|p| {
+        let (u, z) = project(p);
+        [
+            u.abs(),
+            (u - width).abs(),
+            (z - low[2]).abs(),
+            (z - high[2]).abs(),
+        ]
+        .into_iter()
+        .fold(f64::INFINITY, f64::min)
+            <= tolerance
+    });
+    let round = !rectangle
+        && points.iter().all(|p| {
+            let (u, z) = project(p);
+            let x = (u - width / 2.0) / (width / 2.0);
+            let y = (z - (low[2] + high[2]) / 2.0) / (height / 2.0);
+            (x * x + y * y - 1.0).abs() <= 0.05
+        });
+    let shape = if round { "round" } else { "rectangle" };
+    let mut size = size(cx);
+    size.width = Some(width * unit);
+    size.height = Some(height * unit);
+    if let Kind::Window(window) = &mut size.kind {
+        window.sill = Some(sill * unit);
+    }
+    size.choices =
+        library_inputs::picked_values(WINDOW_TYPE, &[("outline_mode", shape.to_owned())]);
+    let at = [(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0, low[2]];
+    let host = host_at(cx, at, None, &size).ok_or("no wall near it")?;
+    let mut window = OpoObject::new(WINDOW_TYPE).hosted(host);
+    window.values = size.values();
+    Ok((window, host, size, !rectangle && !round))
 }
 
 #[cfg(test)]
@@ -404,5 +517,156 @@ mod tests {
             1,
             "the preview changed the model"
         );
+    }
+}
+
+#[cfg(test)]
+mod opening_tests {
+    use crate::commands::run;
+    use curva_document::Document;
+
+    /// A wall 5000 long, along x, and a door in it at 2000.
+    fn wall_with_door() -> Document {
+        let mut doc = Document::default();
+        run(&mut doc, &["wall", "0,0", "5000,0", ""]);
+        run(&mut doc, &["door", "2000,300"]);
+        doc
+    }
+
+    #[test]
+    fn a_window_over_a_door_is_allowed() {
+        let mut doc = wall_with_door();
+        // The door's head is at 2100; a window whose sill is 2100 only touches it.
+        run(&mut doc, &["window", "sill", "2100", "2000,300"]);
+        assert_eq!(doc.state().objects.len(), 3, "wall, door and window");
+    }
+
+    #[test]
+    fn a_window_overlapping_a_door_is_refused() {
+        let mut doc = wall_with_door();
+        let processor = run(&mut doc, &["window", "2000,300"]);
+        assert!(
+            processor
+                .log()
+                .iter()
+                .any(|l| l.contains("already in that place")),
+            "{:?}",
+            processor.log()
+        );
+        assert_eq!(doc.state().objects.len(), 2, "the model stays as it was");
+    }
+}
+
+#[cfg(test)]
+mod from_curves_tests {
+    use super::WINDOW_TYPE;
+    use crate::Processor;
+    use crate::commands::run;
+    use curva_document::Document;
+    use curva_document::opo::OpoObject;
+    use curva_kernel::Curve;
+
+    /// A document with a wall along x from 0 to 5000 on the ground, or on a floor of the given height.
+    fn wall_on(floor: Option<f64>) -> Document {
+        let mut doc = Document::default();
+        if let Some(elevation) = floor {
+            let level = doc.add_level("Floor", elevation).expect("a level");
+            doc.set_current_level(level);
+        }
+        run(&mut doc, &["wall", "0,0", "5000,0", ""]);
+        doc
+    }
+
+    /// A closed rectangle standing in the wall's plane (y = 0), from x0 to x1 and z0 to z1, in mm.
+    fn upright(doc: &mut Document, x0: f64, x1: f64, z0: f64, z1: f64) -> u64 {
+        let points = vec![
+            [x0, 0.0, z0],
+            [x1, 0.0, z0],
+            [x1, 0.0, z1],
+            [x0, 0.0, z1],
+            [x0, 0.0, z0],
+        ];
+        doc.add(Curve::polyline(points, false).expect("a curve"))
+    }
+
+    /// The windows in the document, in order.
+    fn windows(doc: &Document) -> Vec<OpoObject> {
+        doc.state()
+            .objects
+            .iter()
+            .filter_map(|o| doc.opo_object(o.id))
+            .filter(|w| w.opo_type == WINDOW_TYPE)
+            .cloned()
+            .collect()
+    }
+
+    /// Picks the curves with the window's FromCurves and returns the processor's log.
+    fn from_curves(doc: &mut Document, curves: &[u64]) -> Vec<String> {
+        let mut processor = Processor::default();
+        processor.submit(doc, "window");
+        processor.submit(doc, "fromcurves");
+        doc.select(curves);
+        processor.submit(doc, "");
+        processor.log().to_vec()
+    }
+
+    fn number(window: &OpoObject, key: &str) -> f64 {
+        window
+            .values
+            .get(key)
+            .and_then(|v| v.as_f64())
+            .unwrap_or(f64::NAN)
+    }
+
+    #[test]
+    fn an_upright_curve_on_the_ground_floor_is_a_window_with_its_size_and_sill() {
+        let mut doc = wall_on(None);
+        let curve = upright(&mut doc, 1000.0, 2000.0, 900.0, 2100.0);
+        from_curves(&mut doc, &[curve]);
+        let made = windows(&doc);
+        assert_eq!(made.len(), 1, "one window for one curve");
+        assert!((number(&made[0], "width") - 1.0).abs() < 1e-6, "width 1 m");
+        assert!(
+            (number(&made[0], "height") - 1.2).abs() < 1e-6,
+            "height 1.2 m"
+        );
+        assert!(
+            (number(&made[0], "sill_height") - 0.9).abs() < 1e-6,
+            "sill 0.9 m above the floor"
+        );
+    }
+
+    #[test]
+    fn an_upright_curve_on_a_floor_above_has_its_sill_above_that_floor() {
+        let mut doc = wall_on(Some(3000.0));
+        let curve = upright(&mut doc, 1000.0, 2000.0, 3900.0, 5100.0);
+        from_curves(&mut doc, &[curve]);
+        let made = windows(&doc);
+        assert_eq!(made.len(), 1, "one window on the floor above");
+        assert!(
+            (number(&made[0], "sill_height") - 0.9).abs() < 1e-6,
+            "sill 0.9 m above the floor at 3 m, not 3.9 m above the ground"
+        );
+    }
+
+    #[test]
+    fn a_flat_curve_is_refused_and_says_why() {
+        let mut doc = wall_on(None);
+        let flat = doc.add(
+            Curve::polyline(
+                vec![
+                    [1000.0, 0.0, 0.0],
+                    [2000.0, 0.0, 0.0],
+                    [2000.0, 1000.0, 0.0],
+                    [1000.0, 1000.0, 0.0],
+                    [1000.0, 0.0, 0.0],
+                ],
+                false,
+            )
+            .expect("a curve"),
+        );
+        let log = from_curves(&mut doc, &[flat]);
+        assert!(windows(&doc).is_empty(), "no window for a flat curve");
+        assert!(log.iter().any(|l| l.contains("flat")), "{log:?}");
     }
 }
