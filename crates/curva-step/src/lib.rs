@@ -94,15 +94,15 @@ pub fn is_step(path: &Path) -> bool {
         .is_some_and(|e| e.eq_ignore_ascii_case("stp") || e.eq_ignore_ascii_case("step"))
 }
 
+/// The message key a STEP export is refused with when there is no surface or solid to write.
+pub const NO_SOLIDS: &str = "error.step_none";
+
 /// The model's surfaces and solids, or those among the objects in `only`, written to a STEP file
 /// in `schema`, through a partial file renamed into place. Returns a summary for the command line:
 /// how many were written and how many left out.
 ///
 /// # Errors
 /// When nothing could be written, or the file cannot be saved.
-/// The message key a STEP export is refused with when there is no surface or solid to write.
-pub const NO_SOLIDS: &str = "error.step_none";
-
 pub fn write_step_file(
     doc: &Document,
     only: Option<&[u64]>,
