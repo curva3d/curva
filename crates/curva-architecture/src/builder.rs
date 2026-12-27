@@ -485,8 +485,8 @@ fn door_copy(door: u64, placed: &PlacedDoor, unit: f64) -> Result<Rebuilt, WallE
     let lift_um = (placed.lift * 1000.0).round() + 0.0;
     let flips = format!("{}{}", placed.hinge_flipped, placed.swing_flipped);
     let key = format!(
-        "door {:016x} {across_um} {lift_um} {flips} {unit}",
-        placed.copy.key
+        "{} {:016x} {across_um} {lift_um} {flips} {unit}",
+        placed.kind, placed.copy.key
     );
     let mut m = copy_matrix(
         1.0 / unit,

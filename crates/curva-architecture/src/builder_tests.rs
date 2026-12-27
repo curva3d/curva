@@ -95,6 +95,45 @@ fn a_wall_object_is_built_with_the_opening_of_its_door() {
 }
 
 #[test]
+fn built_copies_are_named_by_kind_and_number() {
+    let (mut doc, wall, _) = house(
+        Unit::Millimetres,
+        WallSettings::default(),
+        ALONG_X.to_vec(),
+        &[Host::new(0, 2500.0)],
+    );
+    doc.add_opo(OpoObject::new(crate::windows::WINDOW_TYPE).hosted(Host::new(wall, 3500.0)));
+    doc.refresh_history();
+    let names: Vec<&str> = doc.state().blocks.iter().map(|b| b.name.as_str()).collect();
+    assert!(names.contains(&"Door 1"), "{names:?}");
+    assert!(names.contains(&"Window 1"), "{names:?}");
+    assert!(names.iter().all(|n| !n.starts_with("OPO ")), "{names:?}");
+}
+
+#[test]
+fn a_users_own_door_block_keeps_its_name_and_identical_doors_share_one_block() {
+    let mut doc = Document::default();
+    doc.set_unit(Unit::Millimetres, false);
+    doc.set_opo_builder(Some(rebuild));
+    doc.define_block("Door 1".to_owned(), [0.0; 3], &[]);
+    let wall = doc.add_opo(OpoObject::new(WALL_TYPE).with_input(PATH, ALONG_X.to_vec()));
+    doc.add_opo(OpoObject::new(DOOR_TYPE).hosted(Host::new(wall, 1500.0)));
+    doc.add_opo(OpoObject::new(DOOR_TYPE).hosted(Host::new(wall, 3500.0)));
+    doc.refresh_history();
+    let names: Vec<&str> = doc.state().blocks.iter().map(|b| b.name.as_str()).collect();
+    assert!(
+        names.contains(&"Door 1"),
+        "the user's block keeps its name: {names:?}"
+    );
+    assert_eq!(
+        names.iter().filter(|n| n.starts_with("Door")).count(),
+        2,
+        "two doors, one shared built copy, named after the user's: {names:?}"
+    );
+    assert!(names.contains(&"Door 2"), "{names:?}");
+}
+
+#[test]
 fn an_old_door_keeps_its_shape_when_switched_to_the_newest_version() {
     let (mut doc, _, doors) = house(
         Unit::Millimetres,
@@ -1221,4 +1260,33 @@ fn a_flipped_door_is_the_mirror_of_the_drawn_door_in_millimetres_and_metres() {
             "{unit:?} a flip keeps every solid's volume"
         );
     }
+}
+
+/// A window in the first wall, at `distance` in the model's unit: its middle is that distance.
+fn window_middle_along_wall(unit: Unit, path: Vec<Point>, distance: f64) -> f64 {
+    use crate::windows::WINDOW_TYPE;
+    let mut doc = Document::default();
+    doc.set_unit(unit, false);
+    doc.set_opo_builder(Some(rebuild));
+    let mut wall = OpoObject::new(WALL_TYPE).with_input(PATH, path);
+    wall.values = WallSettings::default().values();
+    let wall = doc.add_opo(wall);
+    let window = doc.add_opo(OpoObject::new(WINDOW_TYPE).hosted(Host::new(wall, distance)));
+    doc.refresh_history();
+    let (lo, hi) = bounds(&solids(&doc, window));
+    (lo[0] + hi[0]) / 2.0
+}
+
+#[test]
+fn a_window_in_a_millimetre_model_has_its_middle_at_the_host_distance() {
+    let path = vec![[0.0, 0.0, 0.0], [5000.0, 0.0, 0.0]];
+    let middle = window_middle_along_wall(Unit::Millimetres, path, 2500.0);
+    assert!((middle - 2500.0).abs() < 1.0, "{middle}");
+}
+
+#[test]
+fn a_window_in_a_metre_model_has_its_middle_at_the_host_distance() {
+    let path = vec![[0.0, 0.0, 0.0], [5.0, 0.0, 0.0]];
+    let middle = window_middle_along_wall(Unit::Metres, path, 2.5);
+    assert!((middle - 2.5).abs() < 1e-3, "{middle}");
 }

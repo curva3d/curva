@@ -2,7 +2,7 @@
 //! §4): OPO's parameters, grouped as OPO groups them, and a door's hinge and swing sides. A change
 //! rebuilds the object at once and is one undo step; a dragged number is one step when let go.
 
-use crate::panels::setting_units::Measure;
+use crate::panels::setting_units::MeasureField;
 use crate::*;
 use curva_architecture::doors::is_opening;
 use curva_architecture::library_inputs::{self, Group, Input};
@@ -11,6 +11,7 @@ use curva_architecture::settings::{Parameter, current_parameters, parameters};
 use curva_architecture::slabs::SLAB_TYPE;
 use curva_architecture::walls::WALL_TYPE;
 use curva_architecture::windows::WINDOW_TYPE;
+use curva_document::Measure;
 use curva_document::levels::Levels;
 use curva_document::opo::OpoObject;
 use serde_json::Value;
@@ -85,6 +86,9 @@ fn by_group(mut parameters: Vec<Parameter>) -> Vec<Parameter> {
 /// The parameters an object declares: the newest version's for an object built with it, the
 /// bundled (older) version's for any other.
 fn declared(opo: &OpoObject) -> Vec<Parameter> {
+    if curva_architecture::slabs::is_newer(&opo.values) {
+        return curva_architecture::settings::newer_slab_parameters();
+    }
     let current =
         opo.values.get(VERSION_KEY).and_then(Value::as_str) == Some(library_versions::CURRENT);
     if current {
