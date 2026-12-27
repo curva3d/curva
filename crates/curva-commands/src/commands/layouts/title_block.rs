@@ -14,7 +14,9 @@ use crate::commands::unexpected;
 use crate::text::Translations;
 use crate::{Answer, Command, Kind, Live, Message, Request, Step};
 use curva_document::Document;
+use curva_document::Shape;
 use curva_document::annotation::{Annotation, Text, TextAlign};
+use curva_document::blocks::{Instance, moved_by};
 use curva_document::layouts::PaperUnit;
 use curva_document::sheet::{Table, TableKind};
 use curva_kernel::{Curve, Point};
@@ -23,6 +25,74 @@ use curva_kernel::{Curve, Point};
 const WIDE: f64 = 180.0;
 /// Its height: four rows of 9.
 const TALL: f64 = 36.0;
+/// The option that places a block from the model instead of the built-in one.
+const BLOCK: &str = "Block";
+
+/// The field showing the sheet's main detail's scale, or "-" when it has none.
+fn scale_field(doc: &Document, layout: &curva_document::layouts::Layout, ansi: bool) -> String {
+    main_detail(doc, layout).map_or_else(
+        || "-".to_owned(),
+        |frame| {
+            let format = if ansi { "#=1" } else { "1:#" };
+            format!("%<DetailScale(\"{frame}\",\"{format}\")>%")
+        },
+    )
+}
+
+/// The date format the title block shows, by the paper's convention.
+fn date_format(ansi: bool) -> &'static str {
+    if ansi { "M/d/yyyy" } else { "yyyy-MM-dd" }
+}
+
+/// Places the block named `name` on the open sheet with its base point at `at` (paper units), as ordinary
+/// objects grouped by the caller. Its text fields `{ProjectName}`, `{SheetNumber}`, `{SheetName}`, `{Scale}`,
+/// `{Date}` and the others are replaced by the same field text the built-in block uses, so each sheet fills them
+/// from its own values. None when there is no open sheet or no block of that name.
+pub(crate) fn place_block(doc: &mut Document, name: &str, at: [f64; 2]) -> Option<Vec<u64>> {
+    let sheet = doc.space()?;
+    let layout = doc.layout(sheet)?;
+    let ansi = layout.unit == PaperUnit::Inches;
+    let scale = scale_field(doc, layout, ansi);
+    let date = format!("%<Date(\"{}\")>%", date_format(ansi));
+    let definition = doc.definition_named(name)?.id;
+    let fields = [
+        ("{ProjectName}", "%<DocumentText(\"Project\")>%".to_owned()),
+        (
+            "{ProjectNumber}",
+            "%<DocumentText(\"ProjectNumber\")>%".to_owned(),
+        ),
+        ("{DrawnBy}", "%<DocumentText(\"DrawnBy\")>%".to_owned()),
+        ("{CheckedBy}", "%<DocumentText(\"CheckedBy\")>%".to_owned()),
+        ("{SheetNumber}", "%<LayoutUserText(\"Number\")>%".to_owned()),
+        ("{SheetName}", "%<LayoutUserText(\"Title\")>%".to_owned()),
+        ("{Scale}", scale),
+        ("{Date}", date),
+    ];
+    let instance = Instance {
+        definition,
+        placement: moved_by([at[0], at[1], 0.0]),
+    };
+    let shapes = doc.instance_shapes(&instance);
+    if shapes.is_empty() {
+        return None;
+    }
+    let ids = shapes
+        .into_iter()
+        .map(|(shape, layer)| {
+            let shape = match shape {
+                Shape::Annotation(Annotation::Text(mut text)) => {
+                    for (token, value) in &fields {
+                        text.content = text.content.replace(*token, value);
+                    }
+                    Shape::Annotation(Annotation::Text(text))
+                }
+                other => other,
+            };
+            doc.add_shape_on(shape, Some(layer))
+        })
+        .collect();
+    Some(ids)
+}
 
 /// The running command: asks only where the block goes. The project, the drawing title and who
 /// drew it come from Settings and the sheet.
@@ -31,6 +101,10 @@ pub struct TitleBlock {
     /// Its lower left corner in paper units once asked; else the standard corner.
     at: Option<[f64; 2]>,
     ansi: Option<bool>,
+    /// The block of the model to place instead of the built-in one, once named.
+    block: Option<String>,
+    /// Whether the next answer is the name of that block.
+    naming: bool,
 }
 
 /// The project number and the sheet number, in the cells beside the project and the file.
@@ -107,14 +181,8 @@ impl TitleBlock {
         // The block's lower left corner, in the border's lower right corner.
         let corner = self.at.unwrap_or([w - margins[1] - WIDE * k, margins[2]]);
         let lines = sheet_lines([w, h], margins, corner, k);
-        let scale = main_detail(doc, layout).map_or_else(
-            || "-".to_owned(),
-            |frame| {
-                let format = if ansi { "#=1" } else { "1:#" };
-                format!("%<DetailScale(\"{frame}\",\"{format}\")>%")
-            },
-        );
-        let date = if ansi { "M/d/yyyy" } else { "yyyy-MM-dd" };
+        let scale = scale_field(doc, layout, ansi);
+        let date = date_format(ansi);
         let style = doc.current_annotation_style();
         let text = |content: String, u: f64, v: f64, height: f64| Text {
             content,
@@ -158,7 +226,23 @@ impl Command for TitleBlock {
             return Step::Failed(Message::new("error.sheet_only"));
         };
         match answer {
-            None => Step::Ask(Request::new("prompt.titleblock.place", Kind::Point)),
+            None => Step::Ask(Request {
+                options: vec![BLOCK],
+                ..Request::new("prompt.titleblock.place", Kind::Point)
+            }),
+            Some(Answer::Option(BLOCK)) => {
+                self.naming = true;
+                Step::Ask(Request::new("prompt.titleblock.block", Kind::Path))
+            }
+            Some(Answer::Path(name)) if self.naming => {
+                self.naming = false;
+                let name = name.trim().to_owned();
+                if doc.definition_named(&name).is_none() {
+                    return Step::Failed(Message::with("error.titleblock_no_block", vec![name]));
+                }
+                self.block = Some(name);
+                Step::Ask(Request::new("prompt.titleblock.place", Kind::Point))
+            }
             Some(Answer::Point(at)) => {
                 if !doc
                     .layout(sheet)
@@ -168,6 +252,16 @@ impl Command for TitleBlock {
                     doc.set_layout_text(sheet, "Title", &title);
                 }
                 self.at = Some([at[0], at[1]]);
+                if let Some(name) = self.block.clone() {
+                    let Some(ids) = place_block(doc, &name, [at[0], at[1]]) else {
+                        return Step::Failed(Message::with(
+                            "error.titleblock_no_block",
+                            vec![name],
+                        ));
+                    };
+                    doc.group(&ids);
+                    return Step::Done(Some(Message::new("done.titleblock")));
+                }
                 let Some(placed) = self.placed(doc) else {
                     return unexpected();
                 };
@@ -580,5 +674,52 @@ mod tests {
         let mut doc = Document::default();
         run(&mut doc, &["TitleBlock", "1,1"]);
         assert!(doc.state().objects.is_empty());
+    }
+}
+
+#[cfg(test)]
+mod block_tests {
+    use super::texts;
+    use crate::commands::run;
+    use curva_document::Document;
+    use curva_document::annotation::{Annotation, Text, TextAlign};
+
+    /// A sheet with one block named Frame: a line of text with three fields in it.
+    fn sheet_with_frame() -> (Document, u64) {
+        let mut doc = Document::default();
+        run(&mut doc, &["Layout", "", "0", ""]);
+        let sheet = doc.layouts()[0].id;
+        doc.set_space(Some(sheet));
+        let style = doc.current_annotation_style();
+        let id = doc.add_annotation(Annotation::Text(Text {
+            content: "{ProjectName} | {SheetNumber} | {Scale}".to_owned(),
+            origin: [0.0, 0.0, 0.0],
+            x: [1.0, 0.0, 0.0],
+            y: [0.0, 1.0, 0.0],
+            height: 3.0,
+            font: None,
+            align: TextAlign::Left,
+            style,
+        }));
+        doc.define_block("Frame".to_owned(), [0.0, 0.0, 0.0], &[id]);
+        (doc, sheet)
+    }
+
+    #[test]
+    fn a_model_block_is_placed_at_the_point_with_its_fields_filled_for_the_sheet() {
+        let (mut doc, _sheet) = sheet_with_frame();
+        run(&mut doc, &["TitleBlock", "Block", "Frame", "20,20"]);
+        let shown = texts(&doc);
+        assert!(shown.contains(
+            &"%<DocumentText(\"Project\")>% | %<LayoutUserText(\"Number\")>% | -".to_owned()
+        ));
+    }
+
+    #[test]
+    fn a_block_name_that_is_not_in_the_model_places_nothing() {
+        let (mut doc, _sheet) = sheet_with_frame();
+        let before = texts(&doc).len();
+        run(&mut doc, &["TitleBlock", "Block", "Nope"]);
+        assert_eq!(texts(&doc).len(), before);
     }
 }
