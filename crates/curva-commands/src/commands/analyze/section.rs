@@ -33,11 +33,15 @@ impl Recipe for Section {
         let normal =
             unit(cross(sub(b, a), up(cx))).ok_or_else(|| Message::new("error.reference_point"))?;
         let mut made = Made::default();
+        made.output_layer = Some(cx.doc.current_layer());
         for (id, body) in bodies_of(cx.doc, objects(cx, 0)) {
             let cut = body.section(a, normal).map_err(|e| failed(&e))?;
             made.derived.extend(added_curves(cut, id));
         }
         made.guides = Curve::line(a, b).ok().into_iter().collect();
+        if made.derived.is_empty() {
+            return Err(Message::new("error.nothing_made"));
+        }
         made.message = Some(Message::with(
             "done.section",
             vec![made.derived.len().to_string()],

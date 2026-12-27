@@ -22,6 +22,7 @@ impl Recipe for DupEdge {
             return Ok(Made::default());
         };
         let mut made = Made::default();
+        made.output_layer = Some(cx.doc.current_layer());
         for (id, edge) in edges {
             let Some((_, body)) = bodies_of(cx.doc, &[*id]).into_iter().next() else {
                 continue;
@@ -35,6 +36,9 @@ impl Recipe for DupEdge {
                     history: None,
                 });
             }
+        }
+        if made.derived.is_empty() {
+            return Err(Message::new("error.nothing_made"));
         }
         made.message = Some(Message::with(
             "done.dupedge",

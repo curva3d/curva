@@ -27,6 +27,7 @@ impl Recipe for Pull {
             return Ok(Made::default());
         };
         let mut made = Made::default();
+        made.output_layer = Some(cx.doc.current_layer());
         for (_, curve) in curves_of(cx.doc, objects(cx, 0)) {
             let pulled = body.pulled(&curve).map_err(|e| failed(&e))?;
             made.derived.push(Derived {
@@ -34,6 +35,9 @@ impl Recipe for Pull {
                 from: id,
                 history: None,
             });
+        }
+        if made.derived.is_empty() {
+            return Err(Message::new("error.nothing_made"));
         }
         made.message = Some(Message::with(
             "done.pull",

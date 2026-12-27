@@ -16,6 +16,7 @@ pub(crate) mod evaluate_pt;
 pub(crate) mod intersect;
 pub(crate) mod intersect_two_sets;
 pub(crate) mod length;
+pub(crate) mod list;
 mod mesh_centre;
 pub(crate) mod plan;
 pub(crate) mod radius;
@@ -40,6 +41,7 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     ),
     listed!("Distance", ["dist"], true, false, distance::Distance),
     listed!("Length", ["len"], true, false, length::Length),
+    listed!("List", [], false, false, list::List),
     listed!("Area", [], true, false, area::Area),
     recipe!("Angle", [], true, angle::Angle),
     recipe!("EvaluatePt", [], true, evaluate_pt::EvaluatePt),
@@ -77,6 +79,7 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
 pub(crate) const TAB: &[&str] = &[
     "Distance",
     "Length",
+    "List",
     "Area",
     "Volume",
     "Angle",

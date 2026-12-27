@@ -30,6 +30,7 @@ impl Recipe for Project {
             .map(|(_, c)| c)
             .collect();
         let mut made = Made::default();
+        made.output_layer = Some(cx.doc.current_layer());
         let down = up(cx).map(|v| -v);
         for (id, body) in bodies_of(cx.doc, objects(cx, 1)) {
             made.derived.extend(added_curves(
@@ -39,6 +40,9 @@ impl Recipe for Project {
         }
         if cx.toggle("DeleteInput") && !made.derived.is_empty() {
             made.remove.extend_from_slice(objects(cx, 0));
+        }
+        if made.derived.is_empty() {
+            return Err(Message::new("error.nothing_made"));
         }
         made.message = Some(Message::with(
             "done.project",

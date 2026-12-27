@@ -40,3 +40,35 @@ Command names are matched without regard to case, so `ExtractIsoCurve` is the re
 - `analyze/diameter.rs`: the Diameter command, with a test. Registered next to Radius in
   `analyze/mod.rs`, in `order.rs` and in `commands/mod.rs`; prompt, result and about lines in the
   locales.
+
+## Round 2 (same branch)
+
+Done, with tests unless noted. Nothing compiled or run.
+
+- **Built walls and doors were measured as nothing.** `bodies_of` only reads a body's own shape,
+  and a wall is an instance. `measured_bodies` (in `commands/support.rs`) reads the solids behind an
+  instance. Used by Area, Volume, and the area and volume centroids (a wall gives one centre per
+  solid). BoundingBox already read instances.
+- **Area** on a solid, or a built wall, is the surface area of every face, the reveals of an
+  opening included. The result says so: "Surface area of all faces: …". Curves and meshes keep "Area:".
+  Numbers are six significant figures, not three decimals (a mm model read "34500000.000 mm²").
+- **Volume** test: a wall 5000 long, 2700 high, with a 900 × 2100 door: 2 670 300 000 mm³, which is
+  2.6703 m³ after switching the model to metres (`a_wall_with_its_door_is_measured_by_its_solids`).
+  Relies on the door cutting the wall's solids, which `builder_tests` already checks.
+- **Length** of a built wall is its path (5000 in the test). A solid or other object with no curve
+  and no path is refused with `error.length_none`, not reported as "Length: 0".
+- **List** (new): one line per object in the history: kind, layer, id, size, closed or open. Walls and
+  doors give their type and path length. Test on a line and a cube.
+- **DupBorder, DupEdge, Project, Pull, Contour, Section**: results go on the current layer
+  (`output_layer`), and an empty result is refused with `error.nothing_made`. No test for the layer
+  yet. Undo is one step, as the recipe machinery records it. Make2D not changed: it draws to its own
+  layout and was not traced.
+- **SelBadObjects** (new): selects objects whose geometry does not check. A curve uses `Curve::check`.
+  A solid or surface is bad when its volume or area cannot be worked out, which is a proxy: the kernel
+  has no full validity test for bodies.
+- **Check for curves, surfaces and solids**: not done. "Check" is already the mesh command, and
+  changing its dispatch is a decision, not a fix. `Curve::check` is the test to use when it is built.
+- **Diameter**, from round 1: as before.
+
+Still open: layer test for the derived commands; Make2D layer; units decimals for Distance and the
+other length commands beyond `length_text`; mm and m checks for areas of walls beyond the volume test.

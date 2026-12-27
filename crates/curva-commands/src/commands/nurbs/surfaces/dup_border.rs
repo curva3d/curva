@@ -20,6 +20,7 @@ impl Recipe for DupBorder {
 
     fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
         let mut made = Made::default();
+        made.output_layer = Some(cx.doc.current_layer());
         for (id, body) in bodies_of(cx.doc, objects(cx, 0)) {
             let edges = body.naked_edges().map_err(|e| failed(&e))?;
             let curves = edges
@@ -35,6 +36,9 @@ impl Recipe for DupBorder {
                     history: None,
                 });
             }
+        }
+        if made.derived.is_empty() {
+            return Err(Message::new("error.nothing_made"));
         }
         made.message = Some(Message::with(
             "done.dupborder",
