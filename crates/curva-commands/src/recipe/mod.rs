@@ -334,7 +334,11 @@ impl Context<'_> {
     /// Whether a name option has been typed or chosen before, so its value is not the default.
     #[must_use]
     pub fn typed(&self, name: &str) -> bool {
-        self.typed_now.iter().copied().any(|typed| typed == name)
+        if self.typed_now.iter().copied().any(|typed| typed == name) {
+            return true;
+        }
+        let key = key(self.command, name);
+        self.doc.remembered_text(&key).is_some() || self.doc.remembered(&key).is_some()
     }
 
     /// An option's value as it stood when answer `index` was given: `Yes`/`No` for a toggle, the
