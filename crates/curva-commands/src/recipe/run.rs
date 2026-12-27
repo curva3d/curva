@@ -14,7 +14,7 @@ mod command;
 mod pieces;
 mod preview;
 
-use pieces::{add_derived, piece_looks};
+use pieces::{add_derived, group_runs, piece_looks};
 
 /// A preview made, with the answers and mode it was made from.
 type Shown = std::cell::RefCell<Option<(Preview, Made)>>;
@@ -796,18 +796,5 @@ impl<R: Recipe> RecipeCommand<R> {
             }
             None => crate::commands::unexpected_step(),
         }
-    }
-}
-
-/// Puts runs of `added` in new groups, these many in each.
-fn group_runs(doc: &mut Document, added: &[u64], counts: &[usize]) {
-    let mut rest = added;
-    for &count in counts {
-        let (group, after) = rest.split_at(count.min(rest.len()));
-        // Rhino leaves one object on its own out of any group.
-        if group.len() > 1 {
-            doc.group(group);
-        }
-        rest = after;
     }
 }

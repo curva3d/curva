@@ -3,7 +3,6 @@
 //! rebuilds the object at once and is one undo step; a dragged number is one step when let go.
 
 use crate::panels::setting_units::MeasureField;
-use curva_document::Measure;
 use crate::*;
 use curva_architecture::doors::is_opening;
 use curva_architecture::library_inputs::{self, Group, Input};
@@ -12,6 +11,7 @@ use curva_architecture::settings::{Parameter, current_parameters, parameters};
 use curva_architecture::slabs::SLAB_TYPE;
 use curva_architecture::walls::WALL_TYPE;
 use curva_architecture::windows::WINDOW_TYPE;
+use curva_document::Measure;
 use curva_document::levels::Levels;
 use curva_document::opo::OpoObject;
 use serde_json::Value;

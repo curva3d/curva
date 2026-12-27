@@ -61,6 +61,7 @@ impl MeasureField for Measure {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use curva_document::Unit;
 
     /// Shows one setting in a window of its own, with what is typed in it, and gives back what OPO
     /// is to keep and the words on screen.
