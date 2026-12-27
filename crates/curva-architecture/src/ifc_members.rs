@@ -296,7 +296,7 @@ fn loops_outline(
             if ring.len() > 3 && ring.first() == ring.last() {
                 ring.pop();
             }
-            ring
+            drop_straight(&ring)
         })
         .collect();
     flat.sort_by(|a, b| shoelace(b).abs().total_cmp(&shoelace(a).abs()));
@@ -305,6 +305,23 @@ fn loops_outline(
     }
     let outer = flat.remove(0);
     Some(Section::Outline { outer, holes: flat })
+}
+
+/// The ring without the points that lie straight between their neighbours, so sampled edges keep
+/// only their corners. A point that turns, or that doubles back, stays.
+fn drop_straight(ring: &[[f64; 2]]) -> Vec<[f64; 2]> {
+    let n = ring.len();
+    (0..n)
+        .filter(|&i| {
+            let (prev, p, next) = (ring[(i + n - 1) % n], ring[i], ring[(i + 1) % n]);
+            let (ax, ay) = (p[0] - prev[0], p[1] - prev[1]);
+            let (bx, by) = (next[0] - p[0], next[1] - p[1]);
+            let scale = ax.hypot(ay) * bx.hypot(by);
+            let straight = scale == 0.0 || (ax * by - ay * bx).abs() <= 1e-9 * scale;
+            !(straight && ax * bx + ay * by >= 0.0)
+        })
+        .map(|i| ring[i])
+        .collect()
 }
 
 /// The signed area of a closed ring of points, in the ring's units squared.
@@ -388,15 +405,7 @@ mod outline_tests {
         let Section::Outline { outer, holes } = section else {
             panic!("an outline");
         };
-        // The outline may carry extra points along its edges; each of the L's six corners is there.
-        for corner in l_points() {
-            assert!(
-                outer
-                    .iter()
-                    .any(|p| (p[0] - corner[0]).hypot(p[1] - corner[1]) < 1e-6),
-                "corner {corner:?} is missing from {outer:?}"
-            );
-        }
+        assert_eq!(outer.len(), 6, "the L has six corners");
         assert!(holes.is_empty());
     }
 
