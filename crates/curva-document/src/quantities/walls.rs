@@ -58,7 +58,11 @@ mod tests {
     fn a_wall_of_four_metres_in_a_metre_model_is_four_metres_long() {
         let path = [[0.0, 0.0, 0.0], [4.0, 0.0, 0.0]];
         let figures = wall_figures(&path, 3.0, 1000.0, 2.0);
-        assert!((figures.length_m - 4.0).abs() < 1e-9, "{}", figures.length_m);
+        assert!(
+            (figures.length_m - 4.0).abs() < 1e-9,
+            "{}",
+            figures.length_m
+        );
         assert!((figures.gross_m2 - 12.0).abs() < 1e-9);
     }
 }
