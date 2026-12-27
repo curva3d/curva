@@ -132,6 +132,10 @@ impl Curva {
         if self.benchmark.is_some() {
             return self;
         }
+        file_templates::use_own_folder();
+        if file.is_none() {
+            self.start_with_template();
+        }
         if let Some(version) = updates::just_updated() {
             let (a, b, c) = version;
             let text = format!("{a}.{b}.{c}");

@@ -5,16 +5,12 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
-/// The ids given, as a set, so that a long list is matched in one lookup per object (#913).
-fn id_set(ids: &[u64]) -> BTreeSet<u64> {
-    ids.iter().copied().collect()
-}
-
 #[cfg(test)]
 mod bulk_tests;
 
 mod edges;
 mod plan_above;
+pub mod file_templates;
 pub mod find_text;
 pub use edges::{EdgePick, FacePick};
 mod mesh_picks;

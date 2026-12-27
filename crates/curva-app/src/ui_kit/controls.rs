@@ -3,8 +3,8 @@
 //! and sliders are themed by [`super::apply`] and used as they are.
 
 use super::{
-    CHIP_GAP, CHIP_RADIUS, CONTROL_PAD, CONTROL_RADIUS, LINE, MARK, PILL_PAD, ROW, SEGMENT_INSET,
-    SEGMENT_RADIUS, colours,
+    AID_PAD, CHIP_GAP, CHIP_RADIUS, CONTROL_PAD, CONTROL_RADIUS, LINE, MARK, PART_LINE, ROW,
+    SEGMENT_INSET, SEGMENT_RADIUS, TAB_PAD, TOP_GAP, colours,
 };
 use eframe::egui;
 
@@ -58,18 +58,6 @@ fn pressed_wash_inside(ui: &egui::Ui, response: &egui::Response, rect: egui::Rec
     }
 }
 
-/// A [`toggle`] that can only be changed while `enabled`, greyed out otherwise, for a choice that
-/// only means something with another one on.
-pub(crate) fn toggle_when(
-    ui: &mut egui::Ui,
-    enabled: bool,
-    on: &mut bool,
-    text: impl Into<egui::WidgetText>,
-) -> egui::Response {
-    // Not in a place of its own, so that it wraps in a row like any other chip.
-    ui.add_enabled(enabled, |ui: &mut egui::Ui| toggle(ui, on, text))
-}
-
 /// A chip's ground: filled when on; the hover or rest colour when off.
 fn chip_shape(rect: egui::Rect, on: bool, hovered: bool) -> egui::Shape {
     match (on, hovered) {
@@ -88,10 +76,11 @@ pub(crate) fn chip_row<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> 
     .inner
 }
 
-/// A run of chips on one row that never wraps, for a bar that fits them. Returns how wide it is.
-pub(crate) fn chip_line(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui)) -> f32 {
+/// A run of chips on one row that never wraps, `gap` apart, for a bar that fits them. Returns how
+/// wide it is.
+pub(crate) fn chip_line(ui: &mut egui::Ui, gap: f32, add: impl FnOnce(&mut egui::Ui)) -> f32 {
     let row = ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = CHIP_GAP;
+        ui.spacing_mut().item_spacing.x = gap;
         add(ui);
     });
     row.response.rect.width()
@@ -155,15 +144,6 @@ pub(crate) fn tab(
     chosen_label(ui, showing, text)
 }
 
-/// An item in a list, as the command matches: marked as chosen when `chosen`.
-pub(crate) fn list_item(
-    ui: &mut egui::Ui,
-    chosen: bool,
-    text: impl Into<egui::WidgetText>,
-) -> egui::Response {
-    chosen_label(ui, chosen, text)
-}
-
 /// Words that can be chosen among others, as a tab or a list's item: marked as chosen when
 /// `chosen`, washed under the pointer otherwise.
 fn chosen_label(
@@ -195,20 +175,29 @@ fn chosen_label(
     response
 }
 
-/// The left and right edges of each part of a pill, for names `widths` wide, side by side and
-/// centred on `centre`.
-pub(crate) fn pill_segments(widths: &[f32], centre: f32) -> Vec<(f32, f32)> {
-    let total: f32 = widths.iter().map(|w| w + 2.0 * PILL_PAD.x).sum();
-    let mut left = centre - total / 2.0;
+/// The left and right edges of the top bar's tabs, for names `widths` wide, [`TOP_GAP`] apart
+/// from `left`.
+pub(crate) fn tab_segments(widths: &[f32], mut left: f32) -> Vec<(f32, f32)> {
     widths
         .iter()
         .map(|w| {
-            let right = left + w + 2.0 * PILL_PAD.x;
+            let right = left + w + 2.0 * TAB_PAD;
             let segment = (left, right);
-            left = right;
+            left = right + TOP_GAP;
             segment
         })
         .collect()
+}
+
+/// The mark at the end of a dropdown.
+pub(super) fn drop_icon(
+    ui: &egui::Ui,
+    rect: egui::Rect,
+    look: &egui::style::WidgetVisuals,
+    _open: bool,
+) {
+    let at = rect.right_center() - egui::vec2(super::DROP_MARK.x / 2.0, 0.0);
+    super::drop_mark(ui.painter(), at, look.text_color());
 }
 
 /// A dropdown showing `selected`, its list made by `add`, as wide as the stock one.
@@ -220,6 +209,7 @@ pub(crate) fn dropdown<R>(
 ) -> egui::InnerResponse<Option<R>> {
     egui::ComboBox::from_id_salt(id)
         .selected_text(selected)
+        .icon(drop_icon)
         .show_ui(ui, add)
 }
 
@@ -234,36 +224,12 @@ pub(crate) fn dropdown_sized<R>(
     egui::ComboBox::from_id_salt(id)
         .selected_text(selected)
         .width(width)
+        .icon(drop_icon)
         .show_ui(ui, add)
 }
 
-/// One item in a dropdown's or a menu's list, lit when it is the one chosen.
-pub(crate) fn choice(
-    ui: &mut egui::Ui,
-    chosen: bool,
-    text: impl Into<egui::WidgetText>,
-) -> egui::Response {
-    chosen_label(ui, chosen, text)
-}
-
-/// One item in a dropdown's list that sets `current` to `value` when clicked, marked as chosen
-/// while it is the one set.
-pub(crate) fn pick<T: PartialEq>(
-    ui: &mut egui::Ui,
-    current: &mut T,
-    value: T,
-    text: impl Into<egui::WidgetText>,
-) -> egui::Response {
-    let mut response = chosen_label(ui, *current == value, text);
-    if response.clicked() && *current != value {
-        *current = value;
-        response.mark_changed();
-    }
-    response
-}
-
 /// A control that opens something, filling the row: a quiet `prefix`, the `name` it shows, and
-/// a chevron at its end, filled and outlined so it reads as a button (#471).
+/// a chevron at its end, filled so it reads as a button (#471).
 pub(crate) fn opener(ui: &mut egui::Ui, prefix: &str, name: &str) -> egui::Response {
     let mut label = egui::text::LayoutJob::default();
     let font = egui::TextStyle::Button.resolve(ui.style());
@@ -280,36 +246,48 @@ pub(crate) fn opener(ui: &mut egui::Ui, prefix: &str, name: &str) -> egui::Respo
     label.append(" ", 14.0, format(font, colours::text()));
     let button = ui.add_sized(
         [ui.available_width(), ROW + 2.0],
-        egui::Button::new(label)
-            .fill(colours::control())
-            .stroke(egui::Stroke::new(LINE, colours::edge())),
+        egui::Button::new(label).fill(colours::control()),
     );
     let at = egui::pos2(button.rect.max.x - 12.0, button.rect.center().y);
     super::chevron(ui.painter(), at, super::DOWN, colours::mark(MARK, false));
     button
 }
 
-/// A square button `size` across showing the icon `name`, centred on its ink, with a wash under
-/// the pointer and the name on hover. Draws the name instead where there is no icon yet.
-pub(crate) fn icon_button(ui: &mut egui::Ui, name: &str, size: f32, hint: &str) -> egui::Response {
-    if !crate::icons::has(name) {
-        return super::described(ui.button(name), || hint.to_owned().into());
-    }
-    let (rect, response) = ui.allocate_exact_size(egui::Vec2::splat(size), egui::Sense::click());
-    if response.hovered() {
+/// A button of a panel's toolbar: the icon `name`, faint while it can do nothing (not `ready`), on
+/// a ground while it is `lit`, `hint` on hover.
+pub(crate) fn tool_button(
+    ui: &mut egui::Ui,
+    name: &str,
+    hint: &str,
+    ready: bool,
+    lit: bool,
+) -> egui::Response {
+    let size = egui::Vec2::splat(super::TOOL_BUTTON);
+    let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click());
+    if lit {
+        super::chosen_wash(ui.painter(), rect);
+    } else if response.hovered() {
         super::hover_wash(ui.painter(), rect);
     }
     pressed_wash(ui, &response, rect);
-    crate::icons::paint(ui.painter(), rect.shrink(size * 0.15), name);
-    // Named for screen readers by what it does, as its tooltip says.
-    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, hint));
+    let ink = colours::text().gamma_multiply(if ready { 1.0 } else { 0.4 });
+    let inside = rect.shrink((super::TOOL_BUTTON - super::TOOL_ICON) / 2.0);
+    crate::icons::paint_in(ui.painter(), inside, name, ink);
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ready, hint));
     super::described(response, || hint.to_owned().into())
+}
+
+/// The search box at the top of a panel, as wide as it.
+pub(crate) fn panel_search(ui: &mut egui::Ui, typed: &mut String, hint: &str) -> egui::Response {
+    let size = egui::vec2(ui.available_width(), super::PANEL_SEARCH);
+    let pad = egui::Margin::symmetric(super::PANEL_SEARCH_PAD as i8, 0);
+    ui.add_sized(size, super::field(typed).hint_text(hint).margin(pad))
 }
 
 /// A small control drawn as a mark, such as a panel's hide or close: a clickable area at `rect`
 /// with `mark` drawn in the quiet colour, firmer under the pointer. It shows only while
 /// the pointer is `near` (over its panel), fading in, so resting panels stay quiet (Apple's
-/// guidelines: controls appear when wanted).
+/// guidelines: controls appear when wanted), unless it is always `near`.
 pub(crate) fn mark_button(
     ui: &egui::Ui,
     rect: egui::Rect,
@@ -337,11 +315,11 @@ pub(crate) fn mark_button(
 pub(crate) fn segmented(ui: &mut egui::Ui, names: &[String], chosen: usize) -> Option<usize> {
     let mut clicked = None;
     egui::Frame::new()
-        .fill(colours::control())
+        .fill(colours::hover())
         .corner_radius(CONTROL_RADIUS)
         .inner_margin(SEGMENT_INSET)
         .show(ui, |ui| {
-            super::with_gap(ui, super::TIGHT_GAP, |ui| {
+            super::with_gap(ui, 0.0, |ui| {
                 ui.horizontal(|ui| {
                     for (index, name) in names.iter().enumerate() {
                         let response = segment(ui, index == chosen, name);
@@ -357,25 +335,25 @@ pub(crate) fn segmented(ui: &mut egui::Ui, names: &[String], chosen: usize) -> O
 
 /// One segment of a [`segmented`] control.
 fn segment(ui: &mut egui::Ui, chosen: bool, name: &str) -> egui::Response {
-    let galley = super::galley(
-        ui,
-        name.to_owned(),
-        egui::TextStyle::Button.resolve(ui.style()),
-    );
-    let size = egui::vec2(
-        galley.size().x + 2.0 * CONTROL_PAD,
-        ROW - 2.0 * SEGMENT_INSET,
-    );
+    let galley = super::galley(ui, name.to_owned(), super::small_font());
+    let size = egui::vec2(galley.size().x + 2.0 * TAB_PAD, super::SEGMENT);
     let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click());
     if chosen {
-        super::chosen_mark_inside(ui.painter(), rect, SEGMENT_RADIUS);
+        ui.painter()
+            .rect_filled(rect, SEGMENT_RADIUS, colours::on());
     } else if response.hovered() {
         ui.painter()
-            .rect_filled(rect, SEGMENT_RADIUS, colours::hover());
+            .rect_filled(rect, SEGMENT_RADIUS, colours::control());
     }
     pressed_wash_inside(ui, &response, rect, SEGMENT_RADIUS);
     let at = rect.center() - galley.size() / 2.0;
-    ui.painter().galley(at, galley, colours::text());
+    let words = if chosen {
+        colours::on_text()
+    } else {
+        colours::text()
+    };
+    ui.painter()
+        .galley_with_override_text_color(at, galley, words);
     let named = name.to_owned();
     response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Tab, true, chosen, &named));
     response
@@ -393,15 +371,71 @@ pub(crate) fn either(ui: &mut egui::Ui, on: &mut bool, words: [String; 2]) -> bo
     }
 }
 
-/// A thin upright line between groups of controls in a row, such as the command groups.
+/// A short upright line between the parts of a bar, with room either side.
 pub(crate) fn divider(ui: &mut egui::Ui) {
-    let (rect, _) =
-        ui.allocate_exact_size(egui::vec2(super::DIVIDER_ROOM, ROW), egui::Sense::hover());
-    ui.painter().vline(
-        rect.center().x,
-        rect.shrink2(egui::vec2(0.0, 3.0)).y_range(),
-        egui::Stroke::new(LINE, colours::edge()),
+    let size = egui::vec2(PART_LINE.x, ROW);
+    let (rect, _) = ui.allocate_exact_size(size, egui::Sense::hover());
+    let line = egui::Rect::from_center_size(rect.center(), PART_LINE);
+    ui.painter()
+        .vline(line.center().x, line.y_range(), colours::strong_line(LINE));
+}
+
+/// A drawing aid: a small chip, outlined and quiet while off, filled while on, with a chevron
+/// after its name when it `opens` a list.
+pub(crate) fn aid_chip(ui: &mut egui::Ui, on: bool, opens: bool, name: &str) -> egui::Response {
+    let font = super::medium(super::CAPTION_FONT);
+    let galley = super::galley(ui, name.to_owned(), font);
+    let arrow = if opens {
+        super::BAR_ICON_GAP * 2.0
+    } else {
+        0.0
+    };
+    let size = egui::vec2(galley.size().x.ceil() + 2.0 * AID_PAD + arrow, ROW);
+    let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click());
+    ui.painter().add(aid_shape(rect, on, response.hovered()));
+    pressed_wash_inside(ui, &response, rect, CHIP_RADIUS);
+    let ink = if on {
+        colours::on_text()
+    } else {
+        colours::quiet()
+    };
+    let at = egui::pos2(
+        rect.min.x + AID_PAD,
+        rect.center().y - galley.size().y / 2.0,
     );
+    ui.painter()
+        .galley_with_override_text_color(at, galley, ink);
+    if opens {
+        let at = egui::pos2(rect.max.x - AID_PAD - arrow / 2.0 + LINE, rect.center().y);
+        super::chevron(ui.painter(), at, super::DOWN, egui::Stroke::new(MARK, ink));
+    }
+    let role = if opens {
+        egui::Role::ComboBox
+    } else {
+        egui::Role::CheckBox
+    };
+    response.widget_info(|| egui::WidgetInfo::selected(role, true, on, name));
+    response
+}
+
+/// An aid's ground: filled when on; an outline when off, with a wash under the pointer.
+fn aid_shape(rect: egui::Rect, on: bool, hovered: bool) -> egui::Shape {
+    if on {
+        return super::on_shape(rect);
+    }
+    let ground = if hovered {
+        colours::control()
+    } else {
+        egui::Color32::TRANSPARENT
+    };
+    egui::epaint::RectShape::new(
+        rect,
+        CHIP_RADIUS,
+        ground,
+        egui::Stroke::new(LINE, colours::edge()),
+        egui::StrokeKind::Inside,
+    )
+    .into()
 }
 
 #[cfg(test)]

@@ -14,7 +14,8 @@ pub(crate) const UNITS: [(Unit, &str); 4] = [
 ];
 
 /// What the buttons over the bar do, by the keys of their names.
-pub(crate) const VIEW_BUTTONS: [&str; 3] = ["ui.nav.orbit", "ui.nav.extents", "ui.nav.home"];
+pub(crate) const VIEW_BUTTONS: [&str; 4] =
+    ["ui.nav.orbit", "ui.nav.extents", "ui.nav.home", "ui.focus"];
 
 impl Curva {
     /// The display style, the unit and the version, with the view's buttons over them.
@@ -22,7 +23,7 @@ impl Curva {
         let bar = ui.available_rect_before_wrap();
         let narrow = self.window_rect.width() < NARROW_WINDOW;
         let version = format!("v{}", env!("CARGO_PKG_VERSION"));
-        let width = ui_kit::chip_line(ui, |ui| {
+        let width = ui_kit::chip_line(ui, ui_kit::CHIP_GAP, |ui| {
             // Views that share the window each have their own style beside their name.
             if self.shown.alone().is_some() {
                 self.style_choice(ui);
@@ -38,7 +39,7 @@ impl Curva {
             .place(layout::Piece::Corner)
             .is_some_and(layout::Place::is_fitted_bar);
         if alone {
-            self.view_buttons(ui.ctx(), bar.expand(ui_kit::PAD));
+            self.view_buttons(ui.ctx(), bar.expand(ui_kit::CORNER_PAD));
         }
     }
 
@@ -48,7 +49,7 @@ impl Curva {
         let above = |opener: &egui::Response, add: &mut dyn FnMut(&mut egui::Ui)| {
             ui_kit::popup_above(opener, ui_kit::MENU_WIDTH, add)
         };
-        if let Some(mode) = self.style_menu(ui, current, above) {
+        if let Some(mode) = self.style_menu(ui, current, ui_kit::Opener::Button, above) {
             self.panes[self.active].set_display(mode);
         }
     }
@@ -59,6 +60,7 @@ impl Curva {
         &self,
         ui: &mut egui::Ui,
         current: DisplayMode,
+        look: ui_kit::Opener,
         open: impl Fn(&egui::Response, &mut dyn FnMut(&mut egui::Ui)),
     ) -> Option<DisplayMode> {
         let names = grid::DISPLAY_MODES.map(|mode| {
@@ -67,11 +69,11 @@ impl Curva {
         });
         let width = names
             .iter()
-            .map(|(_, name)| ui_kit::name_opener_width(ui, name, false))
+            .map(|(_, name)| ui_kit::name_opener_width(ui, look, name))
             .fold(0.0, f32::max);
         let shown = names.iter().find(|(mode, _)| *mode == current);
         let shown = shown.map_or("", |(_, name)| name.as_str());
-        let opener = ui_kit::name_opener(ui, width, shown, None);
+        let opener = ui_kit::name_opener(ui, look, width, shown, None);
         ui_checks::note_spot(ui.ctx(), ("corner", "style"), opener.rect);
         let opener = ui_kit::described(opener, || self.about("ui.display_style"));
         let mut chosen = None;
@@ -90,11 +92,12 @@ impl Curva {
     /// `version` is said here when it has no room of its own.
     fn unit_choice(&mut self, ui: &mut egui::Ui, version: Option<&str>) {
         let current = self.doc.state().unit;
+        let look = ui_kit::Opener::Button;
         let width = UNITS
             .iter()
-            .map(|(unit, _)| ui_kit::name_opener_width(ui, unit.symbol(), false))
+            .map(|(unit, _)| ui_kit::name_opener_width(ui, look, unit.symbol()))
             .fold(0.0, f32::max);
-        let opener = ui_kit::name_opener(ui, width, current.symbol(), None);
+        let opener = ui_kit::name_opener(ui, look, width, current.symbol(), None);
         ui_checks::note_spot(ui.ctx(), ("corner", "unit"), opener.rect);
         let mut about = self.about("ui.unit");
         if let Some(version) = version {
@@ -116,7 +119,7 @@ impl Curva {
         }
     }
 
-    /// Orbit, Zoom extents and Home, in a bar of their own over the one at `bar`.
+    /// Orbit, Zoom extents, Home and Focus view, in a bar of their own over the one at `bar`.
     fn view_buttons(&mut self, ctx: &egui::Context, bar: egui::Rect) {
         let place = egui::Rect::from_min_size(
             egui::pos2(
@@ -132,6 +135,7 @@ impl Curva {
             icons::panels::orbit as icons::panels::PanelIcon,
             icons::panels::extents,
             icons::panels::home,
+            icons::panels::focus,
         ];
         let buttons = VIEW_BUTTONS.into_iter().zip(icons).zip(about);
         let shown: Vec<egui::Response> =
@@ -145,7 +149,7 @@ impl Curva {
                     })
                     .collect()
             });
-        let [orbit, extents, home] = shown.as_slice() else {
+        let [orbit, extents, home, focus] = shown.as_slice() else {
             return;
         };
         let turned = orbit.drag_delta();
@@ -158,6 +162,9 @@ impl Curva {
         }
         if home.clicked() {
             self.view_home();
+        }
+        if focus.clicked() {
+            self.ask_focus(true);
         }
     }
 

@@ -143,3 +143,22 @@ fn decimals(step: f32) -> usize {
 pub(crate) fn field(text: &mut dyn egui::TextBuffer) -> egui::TextEdit<'_> {
     egui::TextEdit::singleline(text).align(egui::Align2::LEFT_CENTER)
 }
+
+/// The name a dialog asks for, whole across it: ready to type over from the start. Returns whether
+/// Return was pressed.
+pub(crate) fn name_field(ui: &mut egui::Ui, name: &mut String) -> bool {
+    let id = ui.scope_id().with("name");
+    let new = ui.memory(|memory| memory.focused()) != Some(id);
+    let field = field(name).id(id).desired_width(f32::INFINITY);
+    let mut shown = field.show(ui);
+    let entered =
+        shown.response.lost_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter));
+    if new && !entered {
+        shown.response.request_focus();
+        let end = egui::text::CCursor::new(name.chars().count());
+        let all = egui::text::CCursorRange::two(egui::text::CCursor::default(), end);
+        shown.state.cursor.set_char_range(Some(all));
+        shown.state.store(ui.ctx(), id);
+    }
+    entered
+}

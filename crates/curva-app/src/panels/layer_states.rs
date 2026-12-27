@@ -16,8 +16,8 @@ impl Curva {
     /// kept with what can be done with it.
     pub(super) fn layer_states_menu(&mut self, ui: &mut egui::Ui) {
         let say = |key: &'static str| self.text.render(&Message::new(key));
-        ui.label(ui_kit::caption(say("ui.layer.states")));
-        let keep = ui.button(say("ui.layer.state_keep")).clicked();
+        ui_kit::menu_heading(ui, &say("ui.layer.states"));
+        let keep = ui_kit::menu_item(ui, true, say("ui.layer.state_keep"), None).clicked();
         let actions = [
             ("ui.layer.state_restore", Chosen::Restore),
             ("ui.layer.state_update", Chosen::Update),
@@ -26,9 +26,9 @@ impl Curva {
         .map(|(key, does)| (say(key), does));
         let mut chosen = None;
         for state in self.doc.layer_states() {
-            ui.menu_button(&state.name, |ui| {
+            ui_kit::submenu(ui, &state.name, |ui| {
                 for (words, does) in &actions {
-                    if ui.button(words).clicked() {
+                    if ui_kit::menu_item(ui, true, words, None).clicked() {
                         chosen = Some((state.name.clone(), *does));
                     }
                 }
