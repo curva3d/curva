@@ -504,6 +504,12 @@ impl Curva {
     }
 }
 
+/// A sheet's own places to snap to ([`page_places`]) as its corners and its edge middles; neither
+/// when there are no places, as when no sheet is open.
+pub(crate) fn corners_and_middles(places: &[Point]) -> (&[Point], &[Point]) {
+    places.split_at_checked(4).unwrap_or_default()
+}
+
 /// The four corners of a sheet of `[width, height]` on its paper, then the middles of its four
 /// edges, in the paper's own millimetres (the sheet lies from the origin to its size).
 pub(crate) fn page_places([w, h]: [f64; 2]) -> Vec<Point> {
@@ -525,6 +531,15 @@ mod tests {
     use super::*;
     use crate::viewports::Pane;
     use curva_viewport::{Outlines, SnapKind, SnapSet};
+
+    #[test]
+    fn with_no_sheet_open_there_is_nothing_of_a_sheet_to_snap_to() {
+        let (corners, middles) = corners_and_middles(&[]);
+        assert!(corners.is_empty() && middles.is_empty());
+        let places = page_places([297.0, 210.0]);
+        let (corners, middles) = corners_and_middles(&places);
+        assert_eq!((corners.len(), middles.len()), (4, 4));
+    }
 
     #[test]
     fn a_sheet_has_its_corners_then_its_edge_middles() {
