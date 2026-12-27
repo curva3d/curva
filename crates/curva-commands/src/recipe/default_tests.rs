@@ -40,6 +40,7 @@ fn context<'a>(doc: &'a Document, values: &'a [Value]) -> Context<'a> {
         set_aside: &[],
         flipped: &[],
         default_number: Starts::default_number,
+        reading: None,
     }
 }
 
@@ -71,6 +72,7 @@ fn a_recipe_that_gives_no_starting_value_keeps_the_option_default() {
         command: Plain::NAME,
         options: Plain::OPTIONS,
         default_number: Plain::default_number,
+        reading: None,
         ..context(&doc, &[])
     };
     assert_eq!(cx.number("Size"), 1.0);
