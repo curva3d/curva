@@ -5,6 +5,7 @@ pub(crate) mod door;
 pub(crate) mod levels;
 pub(crate) mod slab;
 pub(crate) mod wall;
+pub(crate) mod wall_from_solid;
 pub(crate) mod wall_path;
 pub(crate) mod wall_shapes;
 pub(crate) mod window;
@@ -24,6 +25,7 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     recipe!("WallRectangle", [], true, WallRectangle),
     recipe!("WallSetPath", [], true, WallSetPath),
     recipe!("WallFromCurves", [], true, WallFromCurves),
+    recipe!("WallFromSolid", [], true, wall_from_solid::WallFromSolid),
     recipe!("Door", [], true, Door),
     recipe!("Slab", [], true, Slab),
     recipe!("Window", [], true, Window),
