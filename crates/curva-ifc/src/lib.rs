@@ -13,6 +13,7 @@ mod guid;
 mod layers;
 mod profile;
 mod psets;
+pub mod read;
 mod slab;
 mod solid;
 mod step;
