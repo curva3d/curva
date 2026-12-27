@@ -83,6 +83,11 @@ pub struct OpoObject {
     /// For a wall, the level it stands on, if any.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub level: Option<OnLevel>,
+    /// For a wall, the object above it that its top follows, by id: a slab, a roof or another
+    /// solid. The top is the line under that object, kept in the wall's `top_line` value. Gone
+    /// with the object, the wall keeps its last top line.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub follows: Option<u64>,
     /// Its built copy, a block definition the document keeps for OPO objects; none until built.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub built: Option<u64>,
@@ -104,6 +109,7 @@ impl OpoObject {
             inputs: BTreeMap::new(),
             host: None,
             level: None,
+            follows: None,
             built: None,
             placement: PLACED_AS_IS,
             built_from: 0,
@@ -400,6 +406,10 @@ impl Document {
         if let Some(level) = object.level {
             let above = self.state.levels.above(level.id).map(|l| l.elevation);
             text.push_str(&format!("{level:?} {above:?}"));
+        }
+        // A wall that follows an object is rebuilt when which object it follows changes.
+        if let Some(target) = object.follows {
+            text.push_str(&format!(" follows {target}"));
         }
         fingerprint(&text)
     }
