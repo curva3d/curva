@@ -5,6 +5,7 @@ use super::*;
 /// Draws the icon `key` (a command name in lower case) if it is one of these; returns whether it was.
 pub(super) fn architecture(pen: &Pen<'_>, key: &str) -> bool {
     match key {
+        "openingarray" => opening_array(pen),
         "wall" => wall(pen),
         "door" => door(pen),
         "slab" => slab(pen),
@@ -118,4 +119,12 @@ fn slab(pen: &Pen<'_>) {
         false,
     );
     pen.line_in((12.0, 15.0), (12.0, 18.0), pen.stroke());
+}
+
+/// A wall run from above with three openings copied along it at equal steps.
+fn opening_array(pen: &Pen<'_>) {
+    pen.line((2.0, 11.0), (22.0, 11.0));
+    for x in [4.0, 10.0, 16.0] {
+        pen.path(&[(x, 9.0), (x + 3.0, 9.0), (x + 3.0, 13.0), (x, 13.0)], true);
+    }
 }
