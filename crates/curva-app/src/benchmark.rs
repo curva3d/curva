@@ -879,7 +879,9 @@ mod tests {
         use curva_document::levels::OnLevel;
         use curva_document::opo::{BOUNDARY, Host, OpoObject, PATH};
         use curva_document::shape_store::{ShapeKeeper, Viewpoint};
-        use curva_viewport::print::plan::{Placed, placed_sheet, placed_sheet_kept};
+        use curva_viewport::print::plan::{
+            Placed, placed_sheet, placed_sheet_cut, placed_sheet_kept,
+        };
 
         let mut doc = Document::default();
         doc.set_opo_builder(Some(curva_architecture::builder::rebuild));
@@ -928,7 +930,8 @@ mod tests {
                     .filter(|o| o.space.is_none())
                     .map(|o| o.as_ref())
                     .collect();
-                let full = placed_sheet(state, None, &objects, &keep);
+                // The full run is on the same level and cut as the kept sheet, which is what the screen draws.
+                let full = placed_sheet_cut(state, view.shown_level(), view.cut(), &objects, &keep);
                 for &wall in &walls {
                     let index = objects
                         .iter()
