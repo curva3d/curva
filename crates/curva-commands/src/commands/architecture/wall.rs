@@ -122,7 +122,7 @@ fn closes_on_start(points: &[Point]) -> bool {
 impl Recipe for Wall {
     const NAME: &'static str = "wall";
     const OPTIONS: &'static [OptionDef] = &[
-        OptionDef::distance(HEIGHT, 3000.0, false),
+        OptionDef::size(HEIGHT, 3000.0, false),
         OptionDef::name(ALIGNMENT, "Centre"),
         OptionDef::toggle(FLIP, false),
         OptionDef::signed_distance(OFFSET, 0.0),
@@ -485,6 +485,17 @@ mod tests {
         let processor = run(&mut doc, &["wall", "chain", "0,0", "5000,0"]);
         assert!(!processor.is_running());
         assert_eq!(volumes(&doc).len(), 1);
+    }
+
+    #[test]
+    fn enter_on_the_defaults_makes_the_same_wall_in_a_metre_model() {
+        let mut millimetres = Document::default();
+        run(&mut millimetres, &["wall", "0,0", "2000,0", ""]);
+        let mut metres = Document::default();
+        metres.set_unit(curva_document::Unit::Metres, false);
+        run(&mut metres, &["wall", "0,0", "2,0", ""]);
+        let (mm, m) = (volumes(&millimetres)[0], volumes(&metres)[0] * 1e9);
+        assert!((mm - m).abs() < 1e-6 * mm, "{mm} {m}");
     }
 
     #[test]

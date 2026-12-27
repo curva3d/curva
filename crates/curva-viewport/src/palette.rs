@@ -185,7 +185,8 @@ pub fn grid_lines_in(plane: &CPlane, look: &GridLook, origin: Point) -> Vec<Vert
 
 impl Outlines {
     /// The same outlines with objects in the standard layer colour drawn in `ink` instead, so
-    /// they read on a light background.
+    /// they read on a light background. Surfaces stay light, with their edges in `ink`: on a light
+    /// background a solid is a pale thing with dark edges, as on paper, never a dark one.
     #[must_use]
     pub fn inked(mut self, ink: [f32; 3]) -> Self {
         if ink == STANDARD_INK {
@@ -198,7 +199,7 @@ impl Outlines {
         }
         for faces in &mut self.faces {
             if faces.colour == STANDARD_INK {
-                faces.colour = ink.map(|c| 0.35 + c * 0.5);
+                faces.colour = STANDARD_FACE_ON_LIGHT;
             }
         }
         self
@@ -208,9 +209,27 @@ impl Outlines {
 /// The standard layer colour, which objects take until their layer is given another.
 pub const STANDARD_INK: [f32; 3] = curva_document::STANDARD_COLOUR;
 
+/// What surfaces in the standard layer colour are shaded from on a light background: a little
+/// darker than the background, so their lit side is told from it.
+const STANDARD_FACE_ON_LIGHT: [f32; 3] = [0.84, 0.84, 0.85];
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn on_a_light_background_a_solid_is_light_with_dark_edges() {
+        let mut document = curva_document::Document::default();
+        let cube = curva_kernel::Body::cuboid([0.0; 3], [1.0; 3]).unwrap();
+        document.add_body(cube);
+        let ink = [0.1; 3];
+        let drawn = Outlines::of(document.state()).inked(ink);
+        assert!(drawn.colours.iter().all(|colour| *colour == ink));
+        assert!(!drawn.faces.is_empty());
+        for faces in &drawn.faces {
+            assert!(faces.colour.iter().all(|part| *part > 0.8));
+        }
+    }
 
     #[test]
     fn the_grid_spacing_follows_the_view_distance_in_powers_of_ten() {

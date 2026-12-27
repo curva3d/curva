@@ -85,7 +85,7 @@ fn printed(doc: &Document, sheet: u64) -> Vec<Mark> {
 }
 
 fn lines_from(marks: &[Mark], object: u64) -> usize {
-    marks
+    curva_document::drawing::with_strokes(marks)
         .iter()
         .filter(|mark| matches!(mark, Mark::Line { source: Some(s), .. } if *s == object))
         .count()
@@ -93,7 +93,7 @@ fn lines_from(marks: &[Mark], object: u64) -> usize {
 
 /// The x of every point of the lines `object` prints on the sheet.
 fn line_xs(marks: &[Mark], object: u64) -> Vec<f64> {
-    marks
+    curva_document::drawing::with_strokes(marks)
         .iter()
         .filter_map(|mark| match mark {
             Mark::Line {
@@ -1318,6 +1318,8 @@ fn a_live_model_page_draws_paper_hatches_at_1_to_50_and_model_hatches_at_real_si
         PrintColour::Display,
         None,
     );
+    // A hatch is one item on the page: its lines are made here to read them.
+    let marks = curva_document::drawing::with_strokes(&marks);
     // The y of each horizontal hatch line the door draws: the paper region above, the model below.
     let hatch = super::super::paper_weights::HATCH_MM;
     let mut ys: Vec<f64> = marks
