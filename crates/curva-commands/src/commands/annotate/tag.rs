@@ -8,7 +8,7 @@ use crate::commands::arguments::objects;
 use crate::recipe::{Context, Edit, Made, OptionDef, Recipe, StepDef};
 use curva_document::Shape;
 use curva_document::annotation::Annotation;
-use curva_document::tags::TagField;
+use curva_document::tags::{LINE_KEY, TagField};
 
 const FIELD: &str = "Field";
 const TYPE: &str = "Type";
@@ -31,23 +31,46 @@ impl Recipe for Tag {
             return Ok(Made::default());
         }
         let height = usual_height(cx.doc);
-        let field = match cx.name(FIELD).as_str() {
-            TYPE => TagField::Type,
-            value => TagField::Parameter(value.to_owned()),
-        };
+        let fields = tag_fields(&cx.name(FIELD));
         let mut made = Made::default();
         let mut links = Vec::new();
         for &source in objects(cx, 0) {
-            let Some(text) = cx.doc.tag_text(source, &field, height) else {
-                continue;
-            };
-            links.push((made.add.len(), field.user_text(source)));
-            made.add.push(Shape::Annotation(Annotation::Text(text)));
+            for (line, field) in fields.iter().enumerate() {
+                let Some(mut text) = cx.doc.tag_text(source, field, height) else {
+                    continue;
+                };
+                if let Some(origin) = cx.doc.line_origin(source, height, line) {
+                    text.origin = origin;
+                }
+                let mut pairs = field.user_text(source);
+                pairs.push((LINE_KEY.to_owned(), line.to_string()));
+                links.push((made.add.len(), pairs));
+                made.add.push(Shape::Annotation(Annotation::Text(text)));
+            }
         }
         if !links.is_empty() {
             made.edits.push(Edit::UserText(links));
         }
         Ok(made)
+    }
+}
+
+/// The fields a tag names, in the order typed: `Type`, or values by name, separated by commas. Each
+/// one is a line of the tag, from the top down.
+fn tag_fields(names: &str) -> Vec<TagField> {
+    let fields: Vec<TagField> = names
+        .split(',')
+        .map(str::trim)
+        .filter(|name| !name.is_empty())
+        .map(|name| match name {
+            TYPE => TagField::Type,
+            value => TagField::Parameter(value.to_owned()),
+        })
+        .collect();
+    if fields.is_empty() {
+        vec![TagField::Type]
+    } else {
+        fields
     }
 }
 
