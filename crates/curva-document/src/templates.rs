@@ -37,6 +37,15 @@ impl Document {
         true
     }
 
+    /// Sets the drawing margins of layout `id`: left, top, right and bottom, in millimetres. False when there is no such layout.
+    pub fn set_layout_margins(&mut self, id: u64, margins: [f64; 4]) -> bool {
+        let Some(layout) = self.state.layouts.iter_mut().find(|l| l.id == id) else {
+            return false;
+        };
+        layout.margins = margins;
+        true
+    }
+
     /// The sheets marked as templates, in the model's order.
     #[must_use]
     pub fn templates(&self) -> Vec<&Layout> {
@@ -118,12 +127,15 @@ impl Document {
     /// `folder` (None: unfiled) and numbered by that folder's series. None when `template` is not a template.
     pub fn new_from_template(&mut self, template: u64, folder: Option<&str>) -> Option<u64> {
         let source = self.layout(template)?;
+        let margins = source.margins;
         if !source.is_template() {
             return None;
         }
         let name = self.unused_layout_name(&source.name);
         let copy = self.duplicate_layout(template, name.clone())?;
         self.set_template(copy, false);
+        // The sheet keeps the margins the template had when it was made, whatever the template becomes later.
+        self.set_layout_margins(copy, margins);
         // The sheet is its own: its drawing title is its name, and it starts with no revisions, so
         // its title block does not show the template's.
         self.set_layout_text(copy, "Title", &name);
@@ -275,6 +287,19 @@ mod tests {
         let plain = sheet(&mut doc, "A-100", false);
         assert!(doc.new_from_template(plain, None).is_none());
         assert_eq!(doc.layouts().len(), 1);
+    }
+
+    #[test]
+    fn a_sheet_from_a_template_keeps_the_margins_the_template_had() {
+        let mut doc = Document::default();
+        let template = sheet(&mut doc, "A-100", true);
+        let margins = [10.0, 12.0, 10.0, 20.0];
+        assert!(doc.set_layout_margins(template, margins));
+        let copy = doc.new_from_template(template, None).unwrap();
+        assert!(doc.set_layout_margins(template, [0.0; 4]));
+        assert_eq!(doc.layout(copy).unwrap().margins, margins);
+        assert_eq!(doc.layout(template).unwrap().margins, [0.0; 4]);
+        assert!(!doc.set_layout_margins(999, margins));
     }
 
     /// A title block text on sheet `sheet` that shows `content`, with its fields worked out when read.

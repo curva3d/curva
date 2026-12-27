@@ -359,6 +359,7 @@ fn pages_in(model: &Model, state: &mut State) -> BTreeMap<Uuid, u64> {
             user_text: page.user_text.iter().cloned().collect(),
             revisions: Vec::new(),
             printed_stamp: None,
+            margins: [0.0; 4],
         });
     }
     page_ids

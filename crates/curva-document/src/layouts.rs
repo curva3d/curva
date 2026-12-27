@@ -49,6 +49,16 @@ pub struct Layout {
     /// printed. Files leave it out until then.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub printed_stamp: Option<u64>,
+    /// The drawing margins in millimetres, as left, top, right and bottom. A template keeps its own, and a sheet made
+    /// from it is given a copy (spec `layouts-and-views-panels.md` §3); they do not touch the print margin. Files leave
+    /// out zeros.
+    #[serde(default, skip_serializing_if = "no_margins")]
+    pub margins: [f64; 4],
+}
+
+/// Whether a sheet has no margins, which files leave out.
+fn no_margins(margins: &[f64; 4]) -> bool {
+    margins.iter().all(|margin| *margin == 0.0)
 }
 
 impl PaperUnit {
@@ -444,6 +454,7 @@ impl Document {
             user_text: std::collections::BTreeMap::new(),
             revisions: Vec::new(),
             printed_stamp: None,
+            margins: [0.0; 4],
         });
         // Beside the sheet being worked on.
         let open = self.space.and_then(|open| self.layout(open));

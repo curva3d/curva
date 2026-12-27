@@ -21,7 +21,12 @@ impl Curva {
     pub(super) fn view_properties(&mut self, ui: &mut egui::Ui) {
         let say = |key: &'static str| self.text.render(&Message::new(key));
         if self.in_flat_space() {
-            ui_kit::panel_title(ui, &say("ui.properties.none"), "");
+            // An open sheet with nothing selected shows the sheet's own properties.
+            if let Some(layout) = self.open_layout() {
+                self.sheet_properties(ui, layout);
+            } else {
+                ui_kit::panel_title(ui, &say("ui.properties.none"), "");
+            }
             return;
         }
         let pane = &self.panes[self.active];

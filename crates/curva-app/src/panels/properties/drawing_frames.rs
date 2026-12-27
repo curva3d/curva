@@ -88,6 +88,46 @@ impl Curva {
         }
     }
 
+    /// An open sheet's own properties: its drawing margins, left, top, right and bottom, in millimetres (spec
+    /// `layouts-and-views-panels.md` §3). They do not touch the print margin.
+    pub(super) fn sheet_properties(&mut self, ui: &mut egui::Ui, layout: u64) {
+        let Some((name, margins)) = self.doc.layout(layout).map(|l| (l.name.clone(), l.margins))
+        else {
+            return;
+        };
+        let say = |key: &'static str| self.text.render(&Message::new(key));
+        ui_kit::panel_title(ui, &name, &say("ui.layout.properties"));
+        let mut edited = margins;
+        let mut changed = false;
+        let sides = [
+            "ui.layout.margin_left",
+            "ui.layout.margin_top",
+            "ui.layout.margin_right",
+            "ui.layout.margin_bottom",
+        ];
+        for (side, key) in sides.into_iter().enumerate() {
+            let label = say(key);
+            let id = ui.scope_id().with(("sheet margin", layout, side));
+            let typed = ui_kit::field_row(ui, &label, |ui| {
+                committed_drag(ui, id, margins[side], |number| {
+                    ui_kit::number_or(number, true, String::new())
+                        .speed(0.5)
+                        .range(0.0..=f64::MAX)
+                        .suffix(" mm")
+                })
+            });
+            if let Some(typed) = typed {
+                edited[side] = typed;
+                changed = true;
+            }
+        }
+        if changed {
+            self.undoable(|doc| {
+                doc.set_layout_margins(layout, edited);
+            });
+        }
+    }
+
     /// A detail's width and height, in millimetres on the sheet: the size it is to have, in the
     /// sheet's unit, once one was typed or dragged.
     fn detail_size(&self, ui: &mut egui::Ui, layout: u64, frame: u64) -> Option<[f64; 2]> {
