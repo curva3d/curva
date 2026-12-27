@@ -59,7 +59,13 @@ fn rebuild(id: u64, object: &OpoObject, unit: f64, text_height: f64) -> Result<R
 /// millimetres per unit.
 fn scaled(values: &Values, unit: f64) -> Values {
     let mut out = values.clone();
-    for key in ["width", "thickness", "rise"] {
+    for key in [
+        "width",
+        "thickness",
+        "rise",
+        "landing_every",
+        "landing_length",
+    ] {
         if let Some(mm) = ramp_object::number(values, key) {
             out.insert(key.to_owned(), serde_json::json!(mm / unit));
         }

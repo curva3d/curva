@@ -17,9 +17,15 @@ pub fn plan_of(values: &Values, path: &[Point], text_height: f64) -> PlanData {
     let mut plan = PlanData::default();
     let width = ramp_object::number(values, "width").unwrap_or(0.0);
     let rise = ramp_object::number(values, "rise").unwrap_or(0.0);
-    let footprints = ramp_object::footprints(width, path);
+    let (every, landing) = ramp_object::landings_of(values);
+    let footprints = ramp_object::footprints(width, path, every, landing);
     for quad in &footprints {
         if let Ok(curve) = Curve::polyline(quad.to_vec(), true) {
+            plan.curves.push(plan_curve(curve, PlanRole::Projected));
+        }
+    }
+    for line in ramp_object::landing_lines(width, path, every, landing) {
+        if let Ok(curve) = Curve::polyline(line.to_vec(), false) {
             plan.curves.push(plan_curve(curve, PlanRole::Projected));
         }
     }
@@ -46,7 +52,7 @@ pub fn plan_of(values: &Values, path: &[Point], text_height: f64) -> PlanData {
     if let Ok(curve) = Curve::polyline(vec![back(1.0), tip, back(-1.0)], false) {
         plan.curves.push(plan_curve(curve, PlanRole::Symbol));
     }
-    let run = ramp_object::run(path, width);
+    let run = ramp_object::sloped_of(values, path);
     let percent = if run > 0.0 { rise / run * 100.0 } else { 0.0 };
     let side = [-d[1], d[0], 0.0];
     let origin = [

@@ -121,7 +121,8 @@ pub fn run(path: &[Point], width: f64) -> f64 {
 #[must_use]
 pub fn slope(values: &Values, path: &[Point]) -> Option<f64> {
     let rise = number(values, "rise")?;
-    let run = run(path, number(values, "width")?);
+    number(values, "width")?;
+    let run = sloped_of(values, path);
     (run > 0.0).then(|| rise / run)
 }
 
@@ -150,15 +151,41 @@ pub fn rise_for_percent(
     if !(percent > 0.0 && percent <= MAX_PERCENT) {
         return Err(rise_now / (MAX_PERCENT / 100.0));
     }
-    let width = number(values, "width").unwrap_or(0.0);
-    Ok(percent / 100.0 * run(path, width))
+    Ok(percent / 100.0 * sloped_of(values, path))
 }
 
 /// The slope in percent a rise makes over a path's run, for a rise typed in place of a slope.
 #[must_use]
 pub fn percent_for_rise(rise: f64, values: &Values, path: &[Point]) -> Option<f64> {
-    let run = run(path, number(values, "width")?);
+    number(values, "width")?;
+    let run = sloped_of(values, path);
     (run > 0.0).then(|| rise / run * 100.0)
+}
+
+/// Where each leg's untrimmed start lies along the path, in path distance.
+fn origins_of(legs: &[Leg]) -> Vec<f64> {
+    let mut origins = Vec::with_capacity(legs.len());
+    let mut at = 0.0;
+    for leg in legs {
+        origins.push(at);
+        at += leg.start_trim + leg.run + leg.end_trim;
+    }
+    origins
+}
+
+/// The point (at height zero) and the direction of the path at a distance along it.
+fn point_on(legs: &[Leg], origins: &[f64], s: f64) -> (Point, Point) {
+    let j = origins.iter().rposition(|&o| o <= s + 1e-9).unwrap_or(0);
+    let leg = &legs[j];
+    let d = s - origins[j];
+    (
+        [
+            leg.from[0] + leg.direction[0] * d,
+            leg.from[1] + leg.direction[1] * d,
+            0.0,
+        ],
+        leg.direction,
+    )
 }
 
 /// The bodies of a ramp with these values along its path: its flights and its landings, together.
@@ -170,79 +197,141 @@ pub fn bodies_of(values: &Values, path: &[Point]) -> Option<Result<Vec<Body>, Ke
     let width = number(values, "width")?;
     let thickness = number(values, "thickness")?;
     let rise = number(values, "rise")?;
+    let every = number(values, "landing_every").unwrap_or(0.0);
+    let landing_length = number(values, "landing_length").unwrap_or(0.0);
     let legs = legs_of(path, width);
-    let total: f64 = legs.iter().map(|leg| leg.run.max(0.0)).sum();
+    // One list of pieces along the path feeds the body, the plan and the rise alike.
+    let pieces = path_pieces(path, width, every, landing_length);
+    let total = sloped_length(&pieces);
     if total <= 0.0 {
         return None;
     }
+    let origins = origins_of(&legs);
+    let locate = |s: f64| point_on(&legs, &origins, s);
     let mut height = path.first().map_or(0.0, |p| p[2]);
+    let mut corner = 0;
     let mut bodies = Vec::new();
-    for (i, leg) in legs.iter().enumerate() {
-        let share = rise * leg.run.max(0.0) / total;
-        let start = [
-            leg.from[0] + leg.direction[0] * leg.start_trim,
-            leg.from[1] + leg.direction[1] * leg.start_trim,
-            height,
-        ];
-        match ramps::flight(start, leg.direction, leg.run, share, width, thickness) {
+    for piece in pieces {
+        let built = match piece {
+            Piece::Slope { start, end } => {
+                let share = rise * (end - start) / total;
+                let (point, direction) = locate(start);
+                let body = ramps::flight(
+                    [point[0], point[1], height],
+                    direction,
+                    end - start,
+                    share,
+                    width,
+                    thickness,
+                );
+                height += share;
+                body
+            }
+            Piece::Level { start, end } => {
+                let (point, direction) = locate(start);
+                ramps::flight(
+                    [point[0], point[1], height],
+                    direction,
+                    end - start,
+                    0.0,
+                    width,
+                    thickness,
+                )
+            }
+            Piece::Corner { .. } => {
+                let (Some(leg), Some(next)) = (legs.get(corner), legs.get(corner + 1)) else {
+                    return None;
+                };
+                corner += 1;
+                let vertex = [
+                    leg.from[0] + leg.direction[0] * (leg.start_trim + leg.run + leg.end_trim),
+                    leg.from[1] + leg.direction[1] * (leg.start_trim + leg.run + leg.end_trim),
+                    0.0,
+                ];
+                landing(
+                    width,
+                    thickness,
+                    vertex,
+                    leg.direction,
+                    next.direction,
+                    height,
+                )
+            }
+        };
+        match built {
             Ok(body) => bodies.push(body),
             Err(error) => return Some(Err(error)),
-        }
-        height += share;
-        if let Some(next) = legs.get(i + 1) {
-            let corner = [
-                leg.from[0] + leg.direction[0] * (leg.start_trim + leg.run + leg.end_trim),
-                leg.from[1] + leg.direction[1] * (leg.start_trim + leg.run + leg.end_trim),
-                0.0,
-            ];
-            match landing(
-                width,
-                thickness,
-                corner,
-                leg.direction,
-                next.direction,
-                height,
-            ) {
-                Ok(body) => bodies.push(body),
-                Err(error) => return Some(Err(error)),
-            }
         }
     }
     Some(Ok(bodies))
 }
 
-/// Each flight's footprint in plan: its four corners at height zero, along one side and back along the
-/// other. Only pieces with a run are drawn.
+/// The landing settings of a ramp: a rest landing after each `every` of slope, `length` long. Zero
+/// means none.
 #[must_use]
-pub fn footprints(width: f64, path: &[Point]) -> Vec<[Point; 4]> {
-    legs_of(path, width)
+pub fn landings_of(values: &Values) -> (f64, f64) {
+    (
+        number(values, "landing_every").unwrap_or(0.0),
+        number(values, "landing_length").unwrap_or(0.0),
+    )
+}
+
+/// The sloped length of a ramp's path with these settings: what its rise is taken over. Corners
+/// and rest landings take no rise.
+#[must_use]
+pub fn sloped_of(values: &Values, path: &[Point]) -> f64 {
+    let width = number(values, "width").unwrap_or(0.0);
+    let (every, length) = landings_of(values);
+    sloped_length(&path_pieces(path, width, every, length))
+}
+
+/// The point on the path at a distance along it, its across vector at that point, and the side
+/// of the path the across vector runs to.
+fn across_at(legs: &[Leg], origins: &[f64], width: f64, s: f64) -> (Point, Point) {
+    let (point, direction) = point_on(legs, origins, s);
+    let across = [-direction[1] * width / 2.0, direction[0] * width / 2.0, 0.0];
+    (point, across)
+}
+
+/// Each flight's footprint in plan: its four corners at height zero, along one side and back along the
+/// other. A flight is a slope piece of the path; corners and rest landings are not flights.
+#[must_use]
+pub fn footprints(width: f64, path: &[Point], every: f64, landing: f64) -> Vec<[Point; 4]> {
+    let legs = legs_of(path, width);
+    let origins = origins_of(&legs);
+    path_pieces(path, width, every, landing)
         .iter()
-        .filter(|leg| leg.run > 0.0)
-        .map(|leg| {
-            let start = [
-                leg.from[0] + leg.direction[0] * leg.start_trim,
-                leg.from[1] + leg.direction[1] * leg.start_trim,
-                0.0,
-            ];
-            let end = [
-                start[0] + leg.direction[0] * leg.run,
-                start[1] + leg.direction[1] * leg.run,
-                0.0,
-            ];
-            let across = [
-                -leg.direction[1] * width / 2.0,
-                leg.direction[0] * width / 2.0,
-                0.0,
-            ];
-            let side = |p: Point, s: f64| [p[0] + across[0] * s, p[1] + across[1] * s, 0.0];
-            [
-                side(start, 1.0),
-                side(end, 1.0),
-                side(end, -1.0),
-                side(start, -1.0),
-            ]
+        .filter_map(|piece| match *piece {
+            Piece::Slope { start, end } => {
+                let (a, across) = across_at(&legs, &origins, width, start);
+                let (b, _) = across_at(&legs, &origins, width, end);
+                let side = |p: Point, s: f64| [p[0] + across[0] * s, p[1] + across[1] * s, 0.0];
+                Some([side(a, 1.0), side(b, 1.0), side(b, -1.0), side(a, -1.0)])
+            }
+            Piece::Level { .. } | Piece::Corner { .. } => None,
         })
         .collect()
+}
+
+/// The lines across a ramp's rest landings in plan: one at each end of every landing, across the
+/// whole width.
+#[must_use]
+pub fn landing_lines(width: f64, path: &[Point], every: f64, landing: f64) -> Vec<[Point; 2]> {
+    let legs = legs_of(path, width);
+    let origins = origins_of(&legs);
+    let mut lines = Vec::new();
+    for piece in path_pieces(path, width, every, landing) {
+        if let Piece::Level { start, end } = piece {
+            for s in [start, end] {
+                let (p, across) = across_at(&legs, &origins, width, s);
+                lines.push([
+                    [p[0] + across[0], p[1] + across[1], 0.0],
+                    [p[0] - across[0], p[1] - across[1], 0.0],
+                ]);
+            }
+        }
+    }
+    lines
 }
 
 /// The height the flights reach at the corner after the first piece, for the rise share of that
@@ -660,5 +749,43 @@ mod path_piece_tests {
             ]
         );
         assert!((sloped_length(&pieces) - 48800.0).abs() < 1e-9);
+    }
+}
+
+#[cfg(test)]
+mod landing_geometry_tests {
+    use super::*;
+
+    /// 50 m straight, 1.2 m wide, with a rest landing of 1.5 m after each 10 m of slope, at a rise
+    /// of 2.64 m (6 percent of the 44 m sloped length). In millimetres and in metres alike: five
+    /// flights and four landings, five flight footprints, eight lines across the landings, and a
+    /// sloped length of 44 m.
+    fn check(scale: f64) {
+        let path = vec![[0.0, 0.0, 0.0], [50000.0 * scale, 0.0, 0.0]];
+        let mut values = new_values(1200.0 * scale, 150.0 * scale, 2640.0 * scale);
+        values.insert(
+            "landing_every".to_owned(),
+            serde_json::json!(10000.0 * scale),
+        );
+        values.insert(
+            "landing_length".to_owned(),
+            serde_json::json!(1500.0 * scale),
+        );
+        let bodies = bodies_of(&values, &path).unwrap().unwrap();
+        assert_eq!(bodies.len(), 9);
+        let (every, length) = landings_of(&values);
+        assert_eq!(footprints(1200.0 * scale, &path, every, length).len(), 5);
+        assert_eq!(landing_lines(1200.0 * scale, &path, every, length).len(), 8);
+        assert!((sloped_of(&values, &path) - 44000.0 * scale).abs() < 1e-6);
+    }
+
+    #[test]
+    fn the_landings_of_a_fifty_metre_ramp_in_millimetres() {
+        check(1000.0);
+    }
+
+    #[test]
+    fn the_landings_of_a_fifty_metre_ramp_in_metres() {
+        check(1.0);
     }
 }
