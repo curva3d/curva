@@ -211,21 +211,92 @@ fn drawn_outlines(cx: &Context<'_>) -> Result<Vec<Found>, Message> {
     Ok(found)
 }
 
+/// The outline of a found item.
+fn outline_of(item: &Found) -> &[Point] {
+    match item {
+        Found::Drawn { outline, .. } | Found::Room { outline, .. } => outline,
+    }
+}
+
+/// The label of a space: its words, set at the centre of its outline.
+fn label(cx: &Context<'_>, look: &Look, outline: &[Point]) -> Text {
+    let [x, y] = look.plane;
+    Text {
+        content: label_words(
+            &look.template,
+            &LabelFacts {
+                name: &look.name,
+                outline,
+                extra: 0.0,
+                height: Some(look.height),
+                level: &look.level_name,
+                per_unit: look.per_unit,
+            },
+        ),
+        origin: centre(outline),
+        x,
+        y,
+        height: look.text_height,
+        font: None,
+        align: TextAlign::Centre,
+        style: cx.doc.current_annotation_style(),
+    }
+}
+
+/// What a space's label keeps: its name, height and level, the area and template when they are
+/// set, and where its outline or room point is.
+fn link_pairs(look: &Look, item: &Found) -> Vec<(String, String)> {
+    let mut pairs = vec![
+        (NAME_KEY.to_owned(), look.name.clone()),
+        (HEIGHT_KEY.to_owned(), look.height.to_string()),
+        (LEVEL_KEY.to_owned(), look.level_name.clone()),
+    ];
+    if look.built {
+        pairs.push((AREA_KEY.to_owned(), AREA_BUILT.to_owned()));
+    }
+    if look.template != DEFAULT_TEMPLATE {
+        pairs.push((TEMPLATE_KEY.to_owned(), look.template.clone()));
+    }
+    match item {
+        Found::Drawn { id, .. } => pairs.push((OUTLINE_KEY.to_owned(), id.to_string())),
+        Found::Room { at, .. } => {
+            pairs.push((ROOM_KEY.to_owned(), point_text(*at)));
+            pairs.push((ROOM_LEVEL_KEY.to_owned(), level_text(look.level)));
+        }
+    }
+    pairs
+}
+
+/// The hatch of a space with a pattern, over its outline; none without a pattern.
+fn hatch(look: &Look, outline: &[Point]) -> Option<Shape> {
+    if look.pattern == NO_PATTERN {
+        return None;
+    }
+    let [x, y] = look.plane;
+    let curve = Curve::polyline(outline.to_vec(), true).ok()?;
+    Some(Shape::Annotation(Annotation::Hatch(Fill {
+        loops: vec![curve],
+        pattern: look.pattern.clone(),
+        scale: 1.0,
+        rotation: 0.0,
+        base: [0.0; 3],
+        x,
+        y,
+    })))
+}
+
 /// The spaces made on each outline: a label with its words, the outline itself for a room, and a
 /// hatch when there is a pattern. Each label keeps what it was made from.
 fn spaces(cx: &Context<'_>, look: &Look, found: &[Found]) -> Made {
     let mut made = Made::default();
     let mut links = Vec::new();
     let mut joins = Vec::new();
-    let [x, y] = look.plane;
     for item in found {
-        let outline = match item {
-            Found::Drawn { outline, .. } | Found::Room { outline, .. } => outline,
-        };
+        let outline = outline_of(item);
         let outline_at = match item {
             Found::Drawn { .. } => None,
-            Found::Room { outline, .. } => {
-                let Ok(curve) = Curve::polyline(outline.clone(), true) else {
+            Found::Room { .. } => {
+                let Ok(curve) = Curve::polyline(outline.to_vec(), true) else {
                     continue;
                 };
                 made.add.push(Shape::Curve(curve));
@@ -233,61 +304,14 @@ fn spaces(cx: &Context<'_>, look: &Look, found: &[Found]) -> Made {
             }
         };
         let label_at = made.add.len();
-        let text = Text {
-            content: label_words(
-                &look.template,
-                &LabelFacts {
-                    name: &look.name,
-                    outline,
-                    extra: 0.0,
-                    height: Some(look.height),
-                    level: &look.level_name,
-                    per_unit: look.per_unit,
-                },
-            ),
-            origin: centre(outline),
-            x,
-            y,
-            height: look.text_height,
-            font: None,
-            align: TextAlign::Centre,
-            style: cx.doc.current_annotation_style(),
-        };
-        made.add.push(Shape::Annotation(Annotation::Text(text)));
-        let mut pairs = vec![
-            (NAME_KEY.to_owned(), look.name.clone()),
-            (HEIGHT_KEY.to_owned(), look.height.to_string()),
-            (LEVEL_KEY.to_owned(), look.level_name.clone()),
-        ];
-        if look.built {
-            pairs.push((AREA_KEY.to_owned(), AREA_BUILT.to_owned()));
+        made.add.push(Shape::Annotation(Annotation::Text(label(
+            cx, look, outline,
+        ))));
+        if let (Found::Room { .. }, Some(curve_at)) = (item, outline_at) {
+            joins.push((label_at, OUTLINE_KEY.to_owned(), curve_at));
         }
-        if look.template != DEFAULT_TEMPLATE {
-            pairs.push((TEMPLATE_KEY.to_owned(), look.template.clone()));
-        }
-        match (item, outline_at) {
-            (Found::Drawn { id, .. }, _) => pairs.push((OUTLINE_KEY.to_owned(), id.to_string())),
-            (Found::Room { at, .. }, Some(curve_at)) => {
-                pairs.push((ROOM_KEY.to_owned(), point_text(*at)));
-                pairs.push((ROOM_LEVEL_KEY.to_owned(), level_text(look.level)));
-                joins.push((label_at, OUTLINE_KEY.to_owned(), curve_at));
-            }
-            (Found::Room { .. }, None) => {}
-        }
-        links.push((label_at, pairs));
-        if look.pattern != NO_PATTERN
-            && let Ok(curve) = Curve::polyline(outline.clone(), true)
-        {
-            made.add.push(Shape::Annotation(Annotation::Hatch(Fill {
-                loops: vec![curve],
-                pattern: look.pattern.clone(),
-                scale: 1.0,
-                rotation: 0.0,
-                base: [0.0; 3],
-                x,
-                y,
-            })));
-        }
+        links.push((label_at, link_pairs(look, item)));
+        made.add.extend(hatch(look, outline));
     }
     if !links.is_empty() {
         made.edits.push(Edit::UserText(links));
