@@ -86,43 +86,69 @@ impl Recipe for Window {
         Some(names.iter().map(|&name| name.to_owned()).collect())
     }
 
-    fn steps(&self, _cx: &Context<'_>) -> Vec<StepDef> {
-        let offered = &[
+    fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
+        let values = cx.values;
+        // One step for each window placed so far; an Enter after a window ends the command, and each
+        // click places the next window with the same settings.
+        let mut steps: Vec<StepDef> = (0..values.len())
+            .map(|_| StepDef::point_or_number("prompt.window.place_vertical"))
+            .collect();
+        if matches!(values.last(), Some(Value::Empty)) {
+            return steps;
+        }
+        let mut offered: Vec<&'static str> = vec![
             KIND, SIZE, WIDTH, HEIGHT, SILL, VERTICAL, PANELS, OPENS, HINGE, HORIZONTAL, FLIP,
             SHAPE,
         ];
-        vec![StepDef::point_or_number("prompt.window.place_vertical").offering(offered)]
+        let pending = if values.is_empty() {
+            StepDef::point_or_number("prompt.window.place_vertical")
+        } else {
+            offered.push("Undo");
+            StepDef::point_or_number("prompt.window.place_vertical").optional()
+        };
+        steps.push(pending.offering(&offered));
+        steps
     }
 
     fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
-        let mut size = size(cx);
-        let Some(host) = host(cx, &size) else {
-            return if cx.previewing || cx.values.is_empty() {
-                Ok(Made::default())
-            } else {
-                Err(Message::new("error.door.no_wall"))
-            };
-        };
-        if let Err(message) = aligned_sill(cx, host.wall, &mut size) {
-            return if cx.previewing {
-                Ok(Made::default())
-            } else {
-                Err(message)
-            };
-        }
+        let size = size(cx);
         if cx.previewing {
-            let add = door_preview(cx.doc, host.wall, host, size)
+            // The window being placed follows the pointer: its answer is not made yet.
+            let mut sized = size;
+            let Some(host) = host(cx, &sized, None) else {
+                return Ok(Made::default());
+            };
+            if aligned_sill(cx, host.wall, &mut sized).is_err() {
+                return Ok(Made::default());
+            }
+            let add = door_preview(cx.doc, host.wall, host, sized)
                 .map_err(|e| Message::with("error.geometry", vec![e.to_string()]))?;
             return Ok(Made {
                 add,
                 ..Made::default()
             });
         }
-        let opo_type = size.opo_type.as_deref().unwrap_or(WINDOW_TYPE);
-        let mut window = OpoObject::new(opo_type).hosted(host);
-        window.values = size.values();
+        let mut add = Vec::new();
+        for answer in cx
+            .values
+            .iter()
+            .filter(|v| matches!(v, Value::Point(_) | Value::Number(_)))
+        {
+            let mut sized = size.clone();
+            let Some(host) = host(cx, &sized, Some(answer)) else {
+                return Err(Message::new("error.door.no_wall"));
+            };
+            aligned_sill(cx, host.wall, &mut sized)?;
+            let opo_type = sized.opo_type.as_deref().unwrap_or(WINDOW_TYPE);
+            let mut window = OpoObject::new(opo_type).hosted(host);
+            window.values = sized.values();
+            add.push(Shape::Opo(window));
+        }
+        if add.is_empty() {
+            return Ok(Made::default());
+        }
         Ok(Made {
-            add: vec![Shape::Opo(window)],
+            add,
             message: Some(Message::new("done.window")),
             ..Made::default()
         })
@@ -223,9 +249,9 @@ fn size(cx: &Context<'_>) -> DoorSize {
 
 /// Where the answer, or the pointer, puts the window: the wall nearest, how far along it, and
 /// which way it faces.
-pub(crate) fn host(cx: &Context<'_>, size: &DoorSize) -> Option<Host> {
+pub(crate) fn host(cx: &Context<'_>, size: &DoorSize, answer: Option<&Value>) -> Option<Host> {
     let unit = cx.doc.state().unit.millimetres();
-    let (at, typed) = match cx.values.first() {
+    let (at, typed) = match answer {
         Some(Value::Point(p)) => (*p, None),
         Some(Value::Number(n)) => (cx.cursor()?, Some(*n)),
         _ => (cx.cursor()?, None),
@@ -281,7 +307,7 @@ mod tests {
     #[test]
     fn a_click_by_a_wall_puts_a_window_in_it() {
         let mut doc = with_wall();
-        let processor = run(&mut doc, &["window", "2000,300"]);
+        let processor = run(&mut doc, &["window", "2000,300", "", ""]);
         assert!(!processor.is_running());
         let window = last(&doc);
         assert_eq!(window.opo_type, "window-casement");
@@ -319,10 +345,10 @@ mod tests {
     #[test]
     fn a_window_aligned_left_or_right_starts_or_ends_at_its_point() {
         let mut doc = with_wall();
-        run(&mut doc, &["window", "horizontal", "left", "2000,300"]);
+        run(&mut doc, &["window", "horizontal", "left", "2000,300", ""]);
         assert_eq!(host(&doc).distance, 2450.0);
         let mut doc = with_wall();
-        run(&mut doc, &["window", "horizontal", "right", "2000,300"]);
+        run(&mut doc, &["window", "horizontal", "right", "2000,300", ""]);
         assert_eq!(host(&doc).distance, 1550.0);
     }
 
@@ -352,7 +378,7 @@ mod tests {
         let before = doc.state().objects.len();
         run(
             &mut doc,
-            &["window", "height", "1000", "sill", "2500", "2000,300"],
+            &["window", "height", "1000", "sill", "2500", "2000,300", ""],
         );
         assert_eq!(doc.state().objects.len(), before);
     }
@@ -373,7 +399,7 @@ mod tests {
     #[test]
     fn a_moved_window_slides_along_its_wall_and_keeps_its_sill() {
         let mut doc = with_wall();
-        run(&mut doc, &["window", "2000,300"]);
+        run(&mut doc, &["window", "2000,300", ""]);
         let id = doc.state().objects.last().expect("the window").id;
         doc.select(&[id]);
         run(&mut doc, &["move", "0,0", "500,700"]);
@@ -386,7 +412,7 @@ mod tests {
     #[test]
     fn away_from_walls_nothing_is_placed() {
         let mut doc = with_wall();
-        run(&mut doc, &["window", "2000,3000"]);
+        run(&mut doc, &["window", "2000,3000", ""]);
         assert_eq!(doc.state().objects.len(), 1);
     }
 
@@ -413,5 +439,21 @@ mod start_tests {
     fn a_new_window_starts_at_900_by_1000_with_its_sill_at_1000_and_one_leaf() {
         assert_eq!(START_SIZE, [900.0, 1000.0, 1000.0]);
         assert_eq!(START_PANELS, 1);
+    }
+    #[test]
+    fn each_click_places_a_window_until_enter_ends_the_command() {
+        let mut doc = with_wall();
+        let processor = run(&mut doc, &["window", "1000,300", "3000,300", ""]);
+        assert!(!processor.is_running());
+        let windows = doc
+            .state()
+            .objects
+            .iter()
+            .filter(|o| {
+                doc.opo_object(o.id)
+                    .is_some_and(|opo| opo.opo_type == WINDOW_TYPE)
+            })
+            .count();
+        assert_eq!(windows, 2, "one window for each click");
     }
 }

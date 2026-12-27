@@ -73,7 +73,7 @@ impl Recipe for Opening {
             version: Some(library_versions::CURRENT.to_owned()),
             ..DoorSize::default()
         };
-        let Some(host) = host(cx, &size) else {
+        let Some(host) = host(cx, &size, cx.values.first()) else {
             return if cx.previewing || cx.values.is_empty() {
                 Ok(Made::default())
             } else {
