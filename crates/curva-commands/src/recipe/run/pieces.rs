@@ -20,7 +20,11 @@ pub(super) fn piece_looks(doc: &Document, made: &Made) -> Vec<Option<Look>> {
     let split = |from: u64| {
         made.replace.iter().any(|(id, _)| *id == from)
             || (made.remove.contains(&from)
-                && made.derived.iter().filter(|d| d.from == from).count() > 1)
+                && (made.derived.iter().filter(|d| d.from == from).count() > 1
+                    // An OPO object taken apart (Explode) keeps its look even as one solid.
+                    || objects
+                        .iter()
+                        .any(|o| o.id == from && matches!(o.shape, Shape::Opo(_)))))
     };
     made.derived
         .iter()
@@ -45,6 +49,7 @@ pub(super) fn add_derived(
     let each = derived.into_iter().zip(layers).zip(looks);
     each.map(|((derived, layer), look)| {
         let id = doc.add_shape_on(derived.shape, layer);
+        doc.carry_detail(derived.from, id);
         if let Some(look) = look {
             doc.rename(&[id], &look.name);
             doc.set_colour(&[id], look.colour);
@@ -58,4 +63,70 @@ pub(super) fn add_derived(
         id
     })
     .collect()
+}
+
+/// Re-hosts each opening on the object it names, at its new distance along it.
+pub(super) fn rehost(
+    doc: &mut Document,
+    moves: Vec<(crate::recipe::Target, u64, f64)>,
+    added: &[u64],
+) {
+    for (target, opening, distance) in moves {
+        let wall = match target {
+            crate::recipe::Target::Kept(id) => id,
+            crate::recipe::Target::Added(index) => match added.get(index) {
+                Some(&id) => id,
+                None => continue,
+            },
+        };
+        doc.edit_opo(opening, |o| {
+            if let Some(host) = o.host {
+                o.host = Some(curva_document::opo::Host {
+                    wall,
+                    distance,
+                    at: None,
+                    ..host
+                });
+            }
+        });
+    }
+}
+
+/// Puts runs of `added` in new groups, these many in each.
+pub(super) fn group_runs(doc: &mut Document, added: &[u64], counts: &[usize]) {
+    let mut rest = added;
+    for &count in counts {
+        let (group, after) = rest.split_at(count.min(rest.len()));
+        // Rhino leaves one object on its own out of any group.
+        if group.len() > 1 {
+            doc.group(group);
+        }
+        rest = after;
+    }
+}
+
+/// Whether an object is a wall, which a step that takes curves or walls may pick.
+pub(super) fn is_wall(object: &curva_document::Object) -> bool {
+    matches!(&object.shape, curva_document::Shape::Opo(opo) if opo.opo_type == curva_architecture::walls::WALL_TYPE)
+}
+
+/// Whether a click at `at` is on a wall's path, within the reach a pick has.
+pub(super) fn on_a_wall(doc: &curva_document::Document, at: curva_kernel::Point) -> bool {
+    crate::commands::wall_point_at(doc, at, crate::commands::WALL_PICK_REACH).is_some()
+}
+
+/// What a number option's value is measured in, written after it in the prompt: a length is in
+/// the model's unit, as the wall's Height is, and any other number has none.
+pub(super) fn value_suffix<R: crate::recipe::Recipe>(
+    doc: &curva_document::Document,
+    name: &str,
+) -> &'static str {
+    let length = R::OPTIONS
+        .iter()
+        .any(|o| o.name == name && o.kind.is_length());
+    if length {
+        curva_document::Measure::length(doc.state().unit).suffix()
+    } else {
+        ""
+    }
 }

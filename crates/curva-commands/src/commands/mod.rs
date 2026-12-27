@@ -54,10 +54,10 @@ mod view;
 use crate::Command;
 use curva_kernel::Point;
 pub(crate) use support::{
-    MOST_PREVIEW_OBJECTS, ask_objects, ask_point, bodies_of, circle_through, curve_at, curves_of,
-    cut_by, flip_option, geometry_failed, ghost_bodies, ghost_results, ghosts, guide, instances_of,
-    objects_or_selection, opened, option_on, plane_normal, plane_through, result_bodies,
-    unexpected, unexpected_step, yes_no,
+    MOST_PREVIEW_OBJECTS, WALL_PICK_REACH, ask_objects, ask_point, bodies_of, circle_through,
+    curve_at, curves_of, cut_by, flip_option, geometry_failed, ghost_bodies, ghost_results, ghosts,
+    guide, instances_of, objects_or_selection, opened, option_on, plane_normal, plane_through,
+    result_bodies, unexpected, unexpected_step, wall_point_at, yes_no,
 };
 
 /// How a command is listed.
@@ -359,6 +359,7 @@ mod tests {
         ("Cylinder", &["0,0"]),
         ("Cone", &["0,0"]),
         ("TruncatedCone", &["0,0"]),
+        ("TruncatedPyramid", &["0,0"]),
         ("Torus", &["0,0"]),
         ("Tube", &["0,0"]),
         ("Polygon", &["0,0"]),
@@ -419,6 +420,9 @@ mod tests {
         "WallFromCurves",
         "SectionDraw",
         "WallSetPath",
+        "WallSplit",
+        "WallJoin",
+        "SelectSameWalls",
         "ApplyMesh",
         "DupMeshEdge",
         "DupMeshHoleBoundary",
@@ -598,6 +602,9 @@ mod tests {
 
     /// Commands whose preview needs its own setup, tested in their own files.
     const PREVIEW_TESTED_ELSEWHERE: &[&str] = &[
+        // Two picks on walls or lines: the preview after the first pick is tested in wall_corner.rs.
+        "WallTrim",
+        "WallExtendTo",
         // Needs a wall to place the door in.
         "Door",
         // Needs three corners before there is a slab, tested in its own file.

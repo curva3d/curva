@@ -57,9 +57,9 @@ pub(super) fn top_row() -> Vec<Step> {
         Step::Escape,
         Step::Wait(4),
         Step::Click(Spot::Noted("top", "assistant", 0.0, 0.0), false),
-        Step::Check("T6 the assistant's icon closes its panel", assistant_closed),
+        Step::Check("T6 the assistant's icon opens its panel", assistant_open),
         Step::Click(Spot::Noted("top", "assistant", 0.0, 0.0), false),
-        Step::Check("T7 and opens it again", assistant_open),
+        Step::Check("T7 and closes it again", assistant_closed),
         Step::Click(Spot::Noted("top", "specialization", 0.0, 0.0), false),
         Step::Wait(SETTLE),
         Step::Picture("top-specialization.png"),
@@ -277,14 +277,27 @@ fn press_f1(_c: &mut Curva, _ui: &egui::Ui, run: &mut UiChecks) -> Result<String
     Ok("F1".to_owned())
 }
 
+/// How long ago a description that still shows can have been drawn: in the frame before this one,
+/// however long that took. A machine without a graphics card needs more than 0.15 s for a frame.
+fn still_shown(ui: &egui::Ui) -> f32 {
+    let frame = ui.input(|input| input.unstable_dt);
+    0.15_f32.max(frame * 1.5)
+}
+
 fn described(_c: &mut Curva, ui: &egui::Ui, _run: &mut UiChecks) -> Result<String, String> {
     let since = egui::Tooltip::seconds_since_last_tooltip(ui.ctx());
-    verdict(since < 0.15, format!("one showed {since:.2} s ago"))
+    verdict(
+        since < still_shown(ui),
+        format!("one showed {since:.2} s ago"),
+    )
 }
 
 fn not_described(_c: &mut Curva, ui: &egui::Ui, _run: &mut UiChecks) -> Result<String, String> {
     let since = egui::Tooltip::seconds_since_last_tooltip(ui.ctx());
-    verdict(since > 0.15, format!("one showed {since:.2} s ago"))
+    verdict(
+        since > still_shown(ui),
+        format!("one showed {since:.2} s ago"),
+    )
 }
 
 fn descriptions_off(c: &mut Curva, _ui: &egui::Ui, _run: &mut UiChecks) -> Result<String, String> {

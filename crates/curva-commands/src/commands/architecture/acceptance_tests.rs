@@ -536,4 +536,69 @@ fn a_slab_from_a_space_follows_its_wall_moved_500_in_metres() {
         "3.85,2.85",
         "0.5,0",
     );
+/// A wall 300 mm thick and the given length, with one door, then lowered to 2 m: returns its
+/// built volume in m³ and how many of its openings are taller than it.
+fn lowered_wall(unit: curva_document::Unit, end: &str, door: &str) -> (f64, usize) {
+    let mut doc = Document::default();
+    doc.set_unit(unit, false);
+    run(&mut doc, &["wall", "0,0", end, ""]);
+    let wall = walls_of(&doc)[0];
+    set_layers(&mut doc, wall, &[("concrete_block", 0.3, true)]);
+    run(&mut doc, &["door", door]);
+    doc.edit_opo(wall, |w| {
+        w.values
+            .insert("unconnected_height".into(), serde_json::json!(2.0));
+    });
+    let taller = curva_architecture::wall_openings::warn_taller_openings(&doc, &[wall]);
+    (volume(&doc, wall) / 1e9, taller)
+}
+
+#[test]
+fn a_wall_lowered_below_its_door_keeps_the_hole_through_its_top_edge_in_millimetres() {
+    // (4000 - 900) x 300 x 2000 mm³ = 1.86 m³: the door's hole runs through the top edge.
+    let (m3, taller) = lowered_wall(curva_document::Unit::Millimetres, "4000,0", "1500,0");
+    assert!((m3 - 1.86).abs() < 1e-6, "volume {m3} m³");
+    assert_eq!(taller, 1, "one opening is taller than the lowered wall");
+}
+
+#[test]
+fn a_wall_lowered_below_its_door_keeps_the_hole_through_its_top_edge_in_metres() {
+    let (m3, taller) = lowered_wall(curva_document::Unit::Metres, "4,0", "1.5,0");
+    assert!((m3 - 1.86).abs() < 1e-6, "volume {m3} m³");
+    assert_eq!(taller, 1, "one opening is taller than the lowered wall");
+}
+
+#[test]
+fn a_wall_changed_to_a_thicker_type_keeps_its_location_line_and_its_door_distance_and_closes() {
+    // Thickness changes through the wall's layers; the location line, the door's distance along
+    // the wall and the wall's closed solids must all stay as they were.
+    let mut doc = Document::default();
+    run(&mut doc, &["wall", "0,0", "4000,0", ""]);
+    let wall = walls_of(&doc)[0];
+    set_layers(&mut doc, wall, &[("concrete_block", 0.125, true)]);
+    doc.edit_opo(wall, |w| {
+        w.values
+            .insert("location_line".into(), serde_json::json!("finish_left"));
+    });
+    run(&mut doc, &["door", "1500,0"]);
+    let door = doc.hosted_by(wall)[0];
+    let distance = doc
+        .opo_object(door)
+        .and_then(|d| d.host.clone())
+        .map(|h| h.distance);
+    set_layers(&mut doc, wall, &[("concrete_block", 0.3, true)]);
+    let after = doc.opo_object(wall).expect("the wall");
+    assert_eq!(
+        after.values.get("location_line").and_then(|v| v.as_str()),
+        Some("finish_left"),
+        "the location line stays"
+    );
+    assert_eq!(
+        doc.opo_object(door)
+            .and_then(|d| d.host.clone())
+            .map(|h| h.distance),
+        distance,
+        "the door keeps its distance along the wall"
+    );
+    assert!(closed(&doc, wall), "the thicker wall still closes");
 }

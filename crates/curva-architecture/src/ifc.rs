@@ -14,7 +14,7 @@ use crate::walls::{self, Detail, DoorPlacement, Run, WALL_TYPE, WallError, faile
 use crate::windows::{Kind, WINDOW_TYPE};
 use curva_document::opo::PATH;
 use curva_document::{Document, Shape};
-use curva_ifc::{Building, Footprint, Layer, Member, Nurbs, Opening, Slab, Wall, Window};
+use curva_ifc::{Building, Footprint, Layer, Member, Nurbs, Opening, Proxy, Slab, Wall, Window};
 use opo_engine::{Body as OpoBody, Evaluated, NurbsCurve, Placement, build_scene};
 use serde_json::{Map, Value};
 
@@ -153,6 +153,8 @@ struct Exported {
     slabs: Vec<(Option<u64>, Slab)>,
     /// The columns and beams, each with the level it is on.
     members: Vec<(Option<u64>, Member)>,
+    /// Plain solids, written as proxies (on no level, so the ground).
+    proxies: Vec<Proxy>,
     left_out: Vec<String>,
 }
 
@@ -174,6 +176,7 @@ fn exported(doc: &Document) -> Exported {
     let mut on = Vec::new();
     let mut slabs = Vec::new();
     let mut members = Vec::new();
+    let mut proxies = Vec::new();
     // The layer sets of slabs that have their own.
     let mut slab_layers = Vec::new();
     for object in &doc.state().objects {
@@ -204,6 +207,12 @@ fn exported(doc: &Document) -> Exported {
             }
             // Doors and windows are written inside their walls below.
             Shape::Opo(o) if is_opening(&o.opo_type) => {}
+            Shape::Body(body) => proxies.push(Proxy {
+                name: object.name.clone(),
+                description: doc.state().layer_path(object.layer),
+                body: body.clone(),
+                to_mm: unit,
+            }),
             Shape::Opo(o) => left_out.push(format!(
                 "object {id}: OPO type \"{}\" is not a wall, slab, door or window, so it is left out",
                 o.opo_type
@@ -220,6 +229,7 @@ fn exported(doc: &Document) -> Exported {
         on,
         slabs,
         members,
+        proxies,
         left_out,
     }
 }
@@ -296,6 +306,7 @@ pub fn export(doc: &Document, time_stamp: &str) -> Result<Export, WallError> {
         on,
         slabs,
         members,
+        proxies,
         left_out,
     } = exported(doc);
     let built = building(
@@ -308,7 +319,7 @@ pub fn export(doc: &Document, time_stamp: &str) -> Result<Export, WallError> {
     )?;
     let state = doc.state();
     let unit = state.unit.millimetres();
-    let file = crate::ifc_storeys::file(&state.levels, unit, built, &runs, &on, slabs, members);
+    let file = crate::ifc_storeys::file(&state.levels, unit, built, &runs, &on, slabs, members, proxies);
     Ok(Export {
         bytes: file.into_bytes(),
         left_out,

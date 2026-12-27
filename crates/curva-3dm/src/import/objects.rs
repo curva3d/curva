@@ -100,6 +100,7 @@ pub(super) fn bring_in(
                 .push(format!("{left_off} objects could not be put on a level"));
         }
     }
+    super::recipes::recipes_in(model, state, report, &came.object_numbers);
     // A name the model's groups already have goes to the model's group; the file's takes the
     // next free numbered name.
     state.settle_group_names(&look.group_ids);

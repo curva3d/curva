@@ -26,6 +26,9 @@ pub struct StepDef {
     pub remembered: Option<(&'static str, f64)>,
     /// Whether it picks a rectangle's far corner, so the tag shows width × depth.
     pub corner: bool,
+    /// Whether a click on a wall's path line answers it too, at the nearest point on that line.
+    /// Off for steps that take only curves, which then refuse a click on a wall.
+    pub walls: bool,
     /// For objects: which sort it takes.
     pub only: Only,
     /// For objects: how many it needs; with fewer it asks again.
@@ -64,6 +67,8 @@ pub enum Only {
     Any,
     /// Curves.
     Curves,
+    /// Curves, and walls (a wall's path is what a cut meets).
+    CurvesOrWalls,
     /// Surfaces and solids.
     Bodies,
     /// What can be meshed: surfaces, solids and SubDs.
@@ -93,6 +98,7 @@ impl StepDef {
             sets: None,
             remembered: None,
             corner: false,
+            walls: false,
             only: Only::Any,
             least: 1,
             most: usize::MAX,
@@ -147,6 +153,16 @@ impl StepDef {
     #[must_use]
     pub fn pick(prompt: &'static str) -> Self {
         Self::new(prompt, Kind::PickPart)
+    }
+
+    /// Asks for a spot on a curve or a wall, clicked: a wall answers at the nearest point on its
+    /// path line.
+    #[must_use]
+    pub fn pick_curve_or_wall(prompt: &'static str) -> Self {
+        Self {
+            walls: true,
+            ..Self::new(prompt, Kind::PickPart)
+        }
     }
 
     /// Asks for a position.
@@ -266,6 +282,13 @@ impl StepDef {
     #[must_use]
     pub fn walls(mut self) -> Self {
         self.only = Only::Walls;
+        self
+    }
+
+    /// Takes curves and walls.
+    #[must_use]
+    pub fn curves_or_walls(mut self) -> Self {
+        self.only = Only::CurvesOrWalls;
         self
     }
 

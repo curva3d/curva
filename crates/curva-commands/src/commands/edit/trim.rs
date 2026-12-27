@@ -1,9 +1,11 @@
 //! `Trim`: cuts curves with chosen cutters and removes the part clicked, as in Rhino. Each click
 //! trims at once, so later clicks see the curves as they now are; Enter ends it.
 
+use super::split_wall::{cut_made, cut_wall, wall_path};
 use crate::Message;
 use crate::commands::{curve_at, curves_of, cut_by};
 use crate::recipe::{Context, Derived, Made, ON_CURVE, OptionDef, Recipe, StepDef, Value};
+use curva_document::opo::{OpoObject, PATH};
 use curva_document::{Document, Shape};
 use curva_kernel::{Carry, Curve, Point, gap};
 use std::cell::RefCell;
@@ -43,6 +45,22 @@ fn extended_cutter(cutter: &Curve, target: &Curve) -> Curve {
         .unwrap_or_else(|_| cutter.clone())
 }
 
+/// A wall trimmed at a click: what it becomes, the piece removed, and the paths of the pieces kept
+/// and of the wall before the trim.
+struct WallTrim {
+    made: Made,
+    doomed: Vec<Point>,
+    kept: Vec<Vec<Point>>,
+    old: Vec<Point>,
+}
+
+/// The straight lines of a polyline path, one for each segment.
+fn segments(path: &[Point]) -> Vec<Curve> {
+    path.windows(2)
+        .filter_map(|w| Curve::line(w[0], w[1]).ok())
+        .collect()
+}
+
 /// What clicking a point would trim.
 struct Cut {
     id: u64,
@@ -52,16 +70,119 @@ struct Cut {
 }
 
 impl Trim {
-    /// The cutters: the curves chosen at the first step, as they now are.
+    /// The cutters: the curves chosen at the first step, as they now are, and each chosen wall's
+    /// path, as straight lines (one for each of its segments).
     fn cutters(&self, cx: &Context<'_>) -> Vec<Curve> {
         let mut kept = self.cutters.borrow_mut();
         kept.get_or_insert_with(|| match cx.values.first() {
             Some(Value::Objects(ids)) => {
-                curves_of(cx.doc, ids).into_iter().map(|(_, c)| c).collect()
+                let mut cutters: Vec<Curve> =
+                    curves_of(cx.doc, ids).into_iter().map(|(_, c)| c).collect();
+                for id in ids {
+                    for w in wall_path(cx.doc, *id).unwrap_or_default().windows(2) {
+                        if let Ok(line) = Curve::line(w[0], w[1]) {
+                            cutters.push(line);
+                        }
+                    }
+                }
+                cutters
             }
             _ => Vec::new(),
         })
         .clone()
+    }
+
+    /// Trims the wall under `at`: it is cut where the cutters cross it, and the piece nearest the
+    /// click is removed with the openings on it. None when the click is on no wall, or when no
+    /// cutter crosses that wall. A chosen cutter that is this wall itself is left out, as its own
+    /// segments would cut it at its corners.
+    fn trim_wall(
+        &self,
+        cx: &Context<'_>,
+        doc: &Document,
+        at: Point,
+    ) -> Result<Option<WallTrim>, Message> {
+        let Some((id, old)) = wall_under(doc, at) else {
+            return Ok(None);
+        };
+        let own = segments(&old);
+        let mut cutters: Vec<Curve> = self
+            .cutters(cx)
+            .into_iter()
+            .filter(|c| !own.contains(c))
+            .collect();
+        // ExtendCuttingLines reaches a wall's cut as it does a curve's.
+        if cx.toggle(EXTEND_CUTTING_LINES)
+            && let Ok(target) = Curve::polyline(old.clone(), false)
+        {
+            cutters = cutters
+                .iter()
+                .map(|c| extended_cutter(c, &target))
+                .collect();
+        }
+        let cut = cut_wall(doc, id, &cutters, &[])
+            .map_err(|e| Message::with("error.geometry", vec![e.to_string()]))?;
+        let Some(cut) = cut else {
+            return Ok(None);
+        };
+        let doomed = cut
+            .pieces
+            .iter()
+            .enumerate()
+            .min_by(|a, b| {
+                gap_to_path(&a.1.inputs[PATH], at).total_cmp(&gap_to_path(&b.1.inputs[PATH], at))
+            })
+            .map_or(0, |(index, _)| index);
+        let doomed_path = cut.pieces[doomed].inputs[PATH].clone();
+        let kept_paths: Vec<Vec<Point>> = cut
+            .pieces
+            .iter()
+            .enumerate()
+            .filter(|(index, _)| *index != doomed)
+            .map(|(_, piece)| piece.inputs[PATH].clone())
+            .collect();
+        // The kept pieces are the pieces but the removed one, so an opening's piece index drops by
+        // one past it. The openings on the removed piece go with it, in `cut_made`.
+        let rehost: Vec<(usize, u64, f64)> = cut
+            .rehost
+            .iter()
+            .filter(|(index, _, _)| *index != doomed)
+            .map(|&(index, opening, distance)| {
+                (
+                    if index > doomed { index - 1 } else { index },
+                    opening,
+                    distance,
+                )
+            })
+            .collect();
+        let pieces: Vec<OpoObject> = cut
+            .pieces
+            .into_iter()
+            .enumerate()
+            .filter(|(index, _)| *index != doomed)
+            .map(|(_, piece)| piece)
+            .collect();
+        Ok(Some(WallTrim {
+            made: cut_made(doc, id, pieces, &rehost, 0),
+            doomed: doomed_path,
+            kept: kept_paths,
+            old,
+        }))
+    }
+
+    /// A wall that is one of the cutters is cut with its new path: its old segments give way to
+    /// the segments of the pieces kept, in the same place among the cutters.
+    fn replace_cutter_wall(&self, old: &[Point], kept: &[Vec<Point>]) {
+        let old_segments = segments(old);
+        let mut stored = self.cutters.borrow_mut();
+        if let Some(cutters) = stored.as_mut()
+            && let Some(at) = cutters.iter().position(|c| old_segments.contains(c))
+        {
+            cutters.retain(|c| !old_segments.contains(c));
+            let fresh: Vec<Curve> = kept.iter().flat_map(|path| segments(path)).collect();
+            let at = at.min(cutters.len());
+            cutters.splice(at..at, fresh);
+        }
     }
 
     /// The curve under `at` cut by every cutter but itself, if it is crossed.
@@ -111,13 +232,37 @@ impl Trim {
     }
 }
 
+/// The distance in plan from `at` to the nearest point of a polyline path.
+fn gap_to_path(path: &[Point], at: Point) -> f64 {
+    path.windows(2)
+        .map(|w| {
+            let (dx, dy) = (w[1][0] - w[0][0], w[1][1] - w[0][1]);
+            let length_squared = dx * dx + dy * dy;
+            let t = if length_squared > 0.0 {
+                (((at[0] - w[0][0]) * dx + (at[1] - w[0][1]) * dy) / length_squared).clamp(0.0, 1.0)
+            } else {
+                0.0
+            };
+            (at[0] - (w[0][0] + t * dx)).hypot(at[1] - (w[0][1] + t * dy))
+        })
+        .fold(f64::INFINITY, f64::min)
+}
+
+/// The wall under `at` and its path, when the click is within a curve's reach of it.
+fn wall_under(doc: &Document, at: Point) -> Option<(u64, Vec<Point>)> {
+    doc.state().objects.iter().find_map(|object| {
+        let path = wall_path(doc, object.id)?;
+        (gap_to_path(&path, at) <= ON_CURVE).then_some((object.id, path))
+    })
+}
+
 impl Recipe for Trim {
     const NAME: &'static str = "Trim";
     const APPLIES_EACH_ANSWER: bool = true;
     const OPTIONS: &'static [OptionDef] = &[OptionDef::toggle(EXTEND_CUTTING_LINES, false)];
 
     fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
-        let mut steps = vec![StepDef::objects("prompt.trim.cutters").curves()];
+        let mut steps = vec![StepDef::objects("prompt.trim.cutters").curves_or_walls()];
         steps.extend(
             cx.values
                 .iter()
@@ -135,6 +280,7 @@ impl Recipe for Trim {
         match cx.values.last() {
             Some(Value::Point(at)) if cx.values.len() > 1 => {
                 matches!(self.cut_under(cx, cx.doc, *at), Ok(Some(_)))
+                    || matches!(self.trim_wall(cx, cx.doc, *at), Ok(Some(_)))
             }
             Some(Value::Objects(_) | Value::Empty) => true,
             _ => false,
@@ -155,6 +301,20 @@ impl Recipe for Trim {
             Some(Value::Point(at)) if cx.values.len() > 1 => {
                 if cx.previewing && cx.answered == cx.values.len() {
                     return Ok(Made::default());
+                }
+                // A wall under the click is trimmed as a wall. The preview shows the piece that would
+                // go, as a curve does; a wall that is a cutter then takes its new path.
+                if wall_under(cx.doc, *at).is_some()
+                    && let Some(trim) = self.trim_wall(cx, cx.doc, *at)?
+                {
+                    if cx.previewing {
+                        return Ok(Made {
+                            guides: segments(&trim.doomed),
+                            ..Made::default()
+                        });
+                    }
+                    self.replace_cutter_wall(&trim.old, &trim.kept);
+                    return Ok(trim.made);
                 }
                 let Some(mut cut) = self.cut_under(cx, cx.doc, *at)? else {
                     return Ok(Made::default());
@@ -210,6 +370,179 @@ mod tests {
         doc.select(&[cutter]);
         processor.submit(&mut doc, "trim");
         (doc, processor, cutter)
+    }
+
+    #[test]
+    fn a_wall_crossed_by_a_cutter_loses_the_piece_clicked_and_keeps_the_rest() {
+        use curva_architecture::walls::WALL_TYPE;
+        use curva_document::opo::{OpoObject, PATH};
+        let mut doc = Document::default();
+        doc.add_opo(
+            OpoObject::new(WALL_TYPE).with_input(PATH, vec![[0.0, 0.0, 0.0], [6000.0, 0.0, 0.0]]),
+        );
+        let cutter = doc.add(Curve::line([2000.0, -500.0, 0.0], [2000.0, 500.0, 0.0]).unwrap());
+        let mut processor = Processor::default();
+        doc.select(&[cutter]);
+        processor.submit(&mut doc, "trim");
+        // The click at 1000 is on the first piece, 0 to 2000, which goes; 2000 to 6000 stays.
+        processor.click(&mut doc, [1000.0, 0.0, 0.0]);
+        let lengths: Vec<f64> = doc
+            .state()
+            .objects
+            .iter()
+            .filter_map(|o| doc.opo_object(o.id))
+            .filter(|w| w.opo_type == WALL_TYPE)
+            .map(|w| {
+                let path = &w.inputs[PATH];
+                (path[1][0] - path[0][0]).hypot(path[1][1] - path[0][1])
+            })
+            .collect();
+        assert_eq!(lengths, vec![4000.0]);
+    }
+
+    /// A wall along x from `from` to `to`, as the document keeps it.
+    fn wall_along(doc: &mut Document, from: f64, to: f64) -> u64 {
+        use curva_architecture::walls::WALL_TYPE;
+        use curva_document::opo::{OpoObject, PATH};
+        doc.add_opo(
+            OpoObject::new(WALL_TYPE).with_input(PATH, vec![[from, 0.0, 0.0], [to, 0.0, 0.0]]),
+        )
+    }
+
+    /// The length along x of the wall `id`, or None when it is gone.
+    fn span_of(doc: &Document, id: u64) -> Option<f64> {
+        use curva_document::opo::PATH;
+        let path = &doc.opo_object(id)?.inputs[PATH];
+        Some(path[path.len() - 1][0] - path[0][0])
+    }
+
+    /// A vertical cutter across the wall at `x`.
+    fn cutter_at(doc: &mut Document, x: f64) -> u64 {
+        doc.add(Curve::line([x, -500.0, 0.0], [x, 500.0, 0.0]).unwrap())
+    }
+
+    #[test]
+    fn a_trimmed_wall_keeps_its_id_name_and_colour_when_one_piece_is_left() {
+        let mut doc = Document::default();
+        let wall = wall_along(&mut doc, 0.0, 6000.0);
+        doc.rename(&[wall], "Hall");
+        doc.set_colour(&[wall], Some([1.0, 0.0, 0.0]));
+        let cutter = cutter_at(&mut doc, 2000.0);
+        let mut processor = Processor::default();
+        doc.select(&[cutter]);
+        processor.submit(&mut doc, "trim");
+        processor.click(&mut doc, [1000.0, 0.0, 0.0]);
+        assert_eq!(span_of(&doc, wall), Some(4000.0));
+        let object = doc.state().objects.iter().find(|o| o.id == wall).unwrap();
+        assert_eq!(object.name, "Hall");
+        assert_eq!(object.colour, Some([1.0, 0.0, 0.0]));
+    }
+
+    #[test]
+    fn of_several_pieces_the_longest_keeps_the_id_and_all_keep_the_name() {
+        use curva_architecture::walls::WALL_TYPE;
+        let mut doc = Document::default();
+        let wall = wall_along(&mut doc, 0.0, 6000.0);
+        doc.rename(&[wall], "Hall");
+        let first = cutter_at(&mut doc, 2000.0);
+        let second = cutter_at(&mut doc, 3500.0);
+        let mut processor = Processor::default();
+        doc.select(&[first, second]);
+        processor.submit(&mut doc, "trim");
+        processor.click(&mut doc, [1000.0, 0.0, 0.0]);
+        // 0 to 2000 goes; 2000 to 3500 and 3500 to 6000 stay, and the longer one keeps the id.
+        assert_eq!(span_of(&doc, wall), Some(2500.0));
+        let others: Vec<u64> = doc
+            .state()
+            .objects
+            .iter()
+            .map(|o| o.id)
+            .filter(|id| {
+                *id != wall && doc.opo_object(*id).is_some_and(|w| w.opo_type == WALL_TYPE)
+            })
+            .collect();
+        assert_eq!(others.len(), 1);
+        assert_eq!(span_of(&doc, others[0]), Some(1500.0));
+        let piece = doc
+            .state()
+            .objects
+            .iter()
+            .find(|o| o.id == others[0])
+            .unwrap();
+        assert_eq!(piece.name, "Hall");
+    }
+
+    #[test]
+    fn an_opening_on_no_piece_goes_with_the_wall_it_was_in() {
+        use curva_architecture::doors::DOOR_TYPE;
+        use curva_document::opo::{Host, OpoObject};
+        let mut doc = Document::default();
+        let wall = wall_along(&mut doc, 0.0, 6000.0);
+        // Past the wall's end, so no piece of it holds the door.
+        let mut door = OpoObject::new(DOOR_TYPE);
+        door.host = Some(Host {
+            wall,
+            distance: 7000.0,
+            hinge_flipped: false,
+            swing_flipped: false,
+            at: None,
+        });
+        let door = doc.add_opo(door);
+        let cutter = cutter_at(&mut doc, 2000.0);
+        let mut processor = Processor::default();
+        doc.select(&[cutter]);
+        processor.submit(&mut doc, "trim");
+        processor.click(&mut doc, [1000.0, 0.0, 0.0]);
+        assert!(doc.opo_object(door).is_none());
+        assert_eq!(span_of(&doc, wall), Some(4000.0));
+    }
+
+    #[test]
+    fn a_bent_wall_cutter_cuts_a_wall_once_at_its_corner() {
+        use curva_architecture::walls::WALL_TYPE;
+        use curva_document::opo::{OpoObject, PATH};
+        let mut doc = Document::default();
+        let wall = wall_along(&mut doc, 0.0, 6000.0);
+        // Its corner lies on the wall at 2000, so it crosses the wall once.
+        let bent = doc.add_opo(OpoObject::new(WALL_TYPE).with_input(
+            PATH,
+            vec![
+                [2000.0, -1000.0, 0.0],
+                [2000.0, 0.0, 0.0],
+                [3000.0, 1000.0, 0.0],
+            ],
+        ));
+        let mut processor = Processor::default();
+        doc.select(&[bent]);
+        processor.submit(&mut doc, "trim");
+        processor.click(&mut doc, [1000.0, 0.0, 0.0]);
+        assert_eq!(span_of(&doc, wall), Some(4000.0));
+        let walls = doc
+            .state()
+            .objects
+            .iter()
+            .filter(|o| {
+                doc.opo_object(o.id)
+                    .is_some_and(|w| w.opo_type == WALL_TYPE)
+            })
+            .count();
+        assert_eq!(walls, 2);
+    }
+
+    #[test]
+    fn a_wall_that_is_a_cutter_takes_its_new_path_after_a_trim() {
+        use super::Trim;
+        let trim = Trim::default();
+        let vertical = Curve::line([2000.0, -500.0, 0.0], [2000.0, 500.0, 0.0]).unwrap();
+        let whole = Curve::line([0.0; 3], [6000.0, 0.0, 0.0]).unwrap();
+        *trim.cutters.borrow_mut() = Some(vec![vertical.clone(), whole]);
+        trim.replace_cutter_wall(
+            &[[0.0; 3], [6000.0, 0.0, 0.0]],
+            &[vec![[0.0; 3], [2000.0, 0.0, 0.0]]],
+        );
+        let cutters = trim.cutters.borrow().clone().unwrap();
+        let kept = Curve::line([0.0; 3], [2000.0, 0.0, 0.0]).unwrap();
+        assert_eq!(cutters, vec![vertical, kept]);
     }
 
     fn length_of_all(doc: &Document) -> f64 {

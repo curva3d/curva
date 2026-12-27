@@ -107,7 +107,40 @@ impl Recipe for MoveObjects {
         };
         let mut made = changed(cx, ids, &[Change::Move(by)], false, |_, _| None);
         made.guides.extend::<Vec<_>>(guides);
-        made.message = Some(Message::with("done.move", vec![ids.len().to_string()]));
+        // Walls joined to the moved ones follow them at the corner, so the joins hold and the
+        // walls keep their direction. The moved walls take the same corners at their own ends.
+        let followers = curva_architecture::following_walls(cx.doc, ids, by);
+        for (id, path) in followers.walls {
+            if let Some(mut object) = cx.doc.opo_object(id).cloned() {
+                object
+                    .inputs
+                    .insert(curva_document::opo::PATH.to_owned(), path);
+                made.replace.push((id, curva_document::Shape::Opo(object)));
+            }
+        }
+        for (id, path) in followers.ends {
+            if let Some(slot) = made.replace.iter_mut().find(|(rid, _)| *rid == id) {
+                if let curva_document::Shape::Opo(object) = &mut slot.1 {
+                    object
+                        .inputs
+                        .insert(curva_document::opo::PATH.to_owned(), path);
+                }
+            } else if let Some(mut object) = cx.doc.opo_object(id).cloned() {
+                object
+                    .inputs
+                    .insert(curva_document::opo::PATH.to_owned(), path);
+                made.replace.push((id, curva_document::Shape::Opo(object)));
+            }
+        }
+        let apart = followers.apart;
+        made.message = Some(if apart.is_empty() {
+            Message::with("done.move", vec![ids.len().to_string()])
+        } else {
+            Message::with(
+                "done.move.apart",
+                vec![ids.len().to_string(), apart.len().to_string()],
+            )
+        });
         Ok(made)
     }
 }
@@ -167,6 +200,57 @@ mod tests {
         assert_eq!(points, [[0.0; 3], [0.0, 3.0, 0.0], [4.0, 0.0, 0.0]]);
     }
 
+    /// Two walls meeting at a corner, the first along x and the second going up from its end, in
+    /// the model's unit: 5000 mm (or 5 m) and 4000 mm (or 4 m).
+    fn corner(doc: &mut Document, far: f64, up: f64) -> (u64, u64) {
+        use curva_architecture::walls::WALL_TYPE;
+        use curva_document::opo::{OpoObject, PATH};
+        let a = doc.add_opo(
+            OpoObject::new(WALL_TYPE).with_input(PATH, vec![[0.0, 0.0, 0.0], [far, 0.0, 0.0]]),
+        );
+        let b = doc.add_opo(
+            OpoObject::new(WALL_TYPE).with_input(PATH, vec![[far, 0.0, 0.0], [far, up, 0.0]]),
+        );
+        (a, b)
+    }
+
+    #[test]
+    fn a_wall_moved_takes_the_end_of_the_wall_it_meets_along_in_millimetres() {
+        use curva_document::opo::PATH;
+        let mut doc = Document::default();
+        let (a, b) = corner(&mut doc, 5000.0, 4000.0);
+        doc.select(&[a]);
+        run(&mut doc, &["move", "0,0", "0,1000"]);
+        let moved = &doc.opo_object(a).unwrap().inputs[PATH];
+        assert_eq!(moved, &vec![[0.0, 1000.0, 0.0], [5000.0, 1000.0, 0.0]]);
+        let joined = &doc.opo_object(b).unwrap().inputs[PATH];
+        assert_eq!(joined, &vec![[5000.0, 1000.0, 0.0], [5000.0, 4000.0, 0.0]]);
+    }
+
+    #[test]
+    fn a_wall_moved_takes_the_end_of_the_wall_it_meets_along_in_metres() {
+        use curva_document::opo::PATH;
+        let mut doc = Document::default();
+        let (a, b) = corner(&mut doc, 5.0, 4.0);
+        doc.select(&[a]);
+        run(&mut doc, &["move", "0,0", "0,1"]);
+        let joined = &doc.opo_object(b).unwrap().inputs[PATH];
+        assert_eq!(joined, &vec![[5.0, 1.0, 0.0], [5.0, 4.0, 0.0]]);
+        assert_eq!(doc.opo_object(a).unwrap().inputs[PATH][0], [0.0, 1.0, 0.0]);
+    }
+
+    #[test]
+    fn a_joined_wall_that_would_collapse_stays_where_it_is() {
+        use curva_document::opo::PATH;
+        let mut doc = Document::default();
+        // The second wall is 1000 long going up; moving the first up by 1000 would close it.
+        let (a, short) = corner(&mut doc, 5000.0, 1000.0);
+        doc.select(&[a]);
+        run(&mut doc, &["move", "0,0", "0,1000"]);
+        let kept = &doc.opo_object(short).unwrap().inputs[PATH];
+        assert_eq!(kept, &vec![[5000.0, 0.0, 0.0], [5000.0, 1000.0, 0.0]]);
+    }
+
     #[test]
     fn objects_picked_inside_the_command_are_let_go_of_but_a_selection_before_stays() {
         let mut doc = Document::default();
@@ -223,6 +307,52 @@ mod tests {
         let mut doc = Document::default();
         let processor = run(&mut doc, &["m"]);
         assert!(processor.prompt().unwrap().contains("Select"));
+    }
+
+    /// A wall of the path given, as a document keeps it.
+    fn wall_path(doc: &mut Document, path: Vec<[f64; 3]>) -> u64 {
+        use curva_document::opo::{OpoObject, PATH};
+        let mut object = OpoObject::new(curva_architecture::walls::WALL_TYPE);
+        object.inputs.insert(PATH.to_owned(), path);
+        doc.add_opo(object)
+    }
+
+    /// Checks that each point of `actual` is within a micron of the one in `expected`.
+    fn assert_near(actual: &[[f64; 3]], expected: &[[f64; 3]]) {
+        assert_eq!(actual.len(), expected.len(), "{actual:?} != {expected:?}");
+        for (x, y) in actual.iter().zip(expected) {
+            for k in 0..3 {
+                assert!((x[k] - y[k]).abs() < 1e-6, "{actual:?} != {expected:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn moving_one_side_of_a_rectangle_keeps_it_a_rectangle() {
+        use curva_document::opo::PATH;
+        let mut doc = Document::default();
+        let bottom = wall_path(&mut doc, vec![[0.0; 3], [8000.0, 0.0, 0.0]]);
+        let right = wall_path(&mut doc, vec![[8000.0, 0.0, 0.0], [8000.0, 6000.0, 0.0]]);
+        let top = wall_path(&mut doc, vec![[8000.0, 6000.0, 0.0], [0.0, 6000.0, 0.0]]);
+        let left = wall_path(&mut doc, vec![[0.0, 6000.0, 0.0], [0.0; 3]]);
+        doc.select(&[bottom]);
+        run(&mut doc, &["move", "0,0", "300,500"]);
+        let path = |id: u64| doc.opo_object(id).unwrap().inputs[PATH].clone();
+        assert_near(&path(bottom), &[[0.0, 500.0, 0.0], [8000.0, 500.0, 0.0]]);
+        assert_near(&path(right), &[[8000.0, 500.0, 0.0], [8000.0, 6000.0, 0.0]]);
+        assert_near(&path(left), &[[0.0, 6000.0, 0.0], [0.0, 500.0, 0.0]]);
+        // The side that did not move keeps its place.
+        assert_eq!(path(top), vec![[8000.0, 6000.0, 0.0], [0.0, 6000.0, 0.0]]);
+    }
+
+    #[test]
+    fn one_undo_takes_back_a_move_and_the_walls_that_followed() {
+        let mut doc = Document::default();
+        let (a, _) = corner(&mut doc, 5000.0, 4000.0);
+        doc.select(&[a]);
+        let before = doc.state().clone();
+        run(&mut doc, &["move", "0,0", "0,1000", "undo"]);
+        assert_eq!(doc.state(), &before);
     }
 
     #[test]
