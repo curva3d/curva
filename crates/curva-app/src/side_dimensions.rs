@@ -312,11 +312,15 @@ impl Curva {
             return None;
         };
         let id = *id;
-        let object = self
-            .doc
-            .opo_object(id)
-            .filter(|o| o.opo_type == SLAB_TYPE)?;
-        let ring = object.inputs.get(BOUNDARY).cloned()?;
+        let Some(object) = self.doc.opo_object(id).filter(|o| o.opo_type == SLAB_TYPE) else {
+            // A single object that is not a slab has no side edit: it is dropped, as with none selected.
+            self.frames.side_edit = None;
+            return None;
+        };
+        let Some(ring) = object.inputs.get(BOUNDARY).cloned() else {
+            self.frames.side_edit = None;
+            return None;
+        };
         let thickness = thickness_of(object, self.doc.state().unit);
         Some((id, ring, thickness))
     }
