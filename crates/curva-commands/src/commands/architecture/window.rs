@@ -8,6 +8,7 @@
 
 use super::opening::{aligned_distance, base_mm};
 use super::opening_check::check_opening;
+use super::opening_run::{curve_points, finish, run_curves};
 use crate::Message;
 use crate::commands::arguments::{objects, refuse_locked};
 use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef, Value};
@@ -247,8 +248,8 @@ pub(super) fn host_at(
 /// `FromCurves`: a window of each closed upright curve picked, at its place along the nearest wall.
 /// Its width and height are the curve's, and its sill is its lowest point above the wall's base (its
 /// floor plus the wall's base offset), as a window's sill is. A curve that cannot be a window is left
-/// out and the message says why. A curve that is neither a rectangle nor round is made as a rectangle
-/// around it.
+/// out and the message says why; the others still go in. A curve that is neither a rectangle nor round
+/// is made as a rectangle around it.
 fn from_curves(cx: &Context<'_>) -> Result<Made, Message> {
     if cx.previewing {
         return Ok(Made::default());
@@ -258,59 +259,23 @@ fn from_curves(cx: &Context<'_>) -> Result<Made, Message> {
         return Err(Message::new("error.window.no_curves"));
     }
     let unit = cx.doc.state().unit.millimetres();
-    let mut made = Made::default();
-    let mut reasons: Vec<&'static str> = Vec::new();
-    let mut as_rectangles = 0;
-    for &id in ids {
-        let points = cx
-            .doc
-            .state()
-            .objects
-            .iter()
-            .find(|o| o.id == id)
-            .and_then(|o| o.shape.curve())
-            .and_then(|curve| curve.sample().ok());
-        let Some(points) = points else {
-            reasons.push("not a curve");
-            continue;
-        };
-        match from_curve(cx, &points, unit) {
-            Ok((window, host, size, rectangle)) => {
-                refuse_locked(cx, &[host.wall])?;
-                check_opening(cx, &host, WINDOW_TYPE, &size, &[])?;
-                if rectangle {
-                    as_rectangles += 1;
-                }
-                made.add.push(Shape::Opo(window));
-            }
-            Err(reason) => reasons.push(reason),
-        }
-    }
-    if made.add.is_empty() {
-        return Err(Message::with(
-            "error.window.curves",
-            vec![reasons.join("; ")],
-        ));
-    }
-    let left = if reasons.is_empty() {
-        String::new()
-    } else {
-        format!(
-            ", {} curves left out: {}",
-            reasons.len(),
-            reasons.join("; ")
-        )
-    };
-    let rectangles = if as_rectangles > 0 {
-        format!(" {as_rectangles} curves made as rectangles: neither a rectangle nor round.")
-    } else {
-        String::new()
-    };
-    made.message = Some(Message::with(
-        "done.window.curves",
-        vec![made.add.len().to_string(), left, rectangles],
-    ));
-    Ok(made)
+    let run = run_curves(cx, ids, |cx, id, made| one_window(cx, id, unit, made));
+    finish(run, "done.window.curves", "error.window.curves")
+}
+
+/// The window one curve picked makes, and whether it is only a rectangle around the curve; or the key
+/// of the reason it cannot be one. `made` holds the openings this run has made so far.
+fn one_window(
+    cx: &Context<'_>,
+    id: u64,
+    unit: f64,
+    made: &[Shape],
+) -> Result<(Shape, bool), &'static str> {
+    let points = curve_points(cx, id).ok_or("error.curve.not_curve")?;
+    let (window, host, size, rectangle) = from_curve(cx, &points, unit)?;
+    refuse_locked(cx, &[host.wall]).map_err(|refusal| refusal.key)?;
+    check_opening(cx, &host, WINDOW_TYPE, &size, made).map_err(|refusal| refusal.key)?;
+    Ok((Shape::Opo(window), rectangle))
 }
 
 /// One curve as a window: its window, its host, its size, and whether it is only a rectangle around
@@ -331,10 +296,10 @@ fn from_curve(
     size.height = Some(outline.height * unit);
     size.choices =
         library_inputs::picked_values(WINDOW_TYPE, &[("outline_mode", shape.to_owned())]);
-    let host = host_at(cx, outline.at, None, &size).ok_or("no wall near it")?;
+    let host = host_at(cx, outline.at, None, &size).ok_or("error.curve.no_wall")?;
     // Its sill is above the wall's base, as a window's typed sill is: the floor plus the base offset.
     let sill = kinds::stored_sill((outline.low - outline.floor) * unit, base_mm(cx, host.wall))
-        .map_err(|_| "below its wall's base")?;
+        .map_err(|_| "error.curve.below_base")?;
     if let Kind::Window(window) = &mut size.kind {
         window.sill = Some(sill);
     }
@@ -604,5 +569,40 @@ mod from_curves_tests {
         let log = from_curves(&mut doc, &[flat]);
         assert!(windows(&doc).is_empty(), "no window for a flat curve");
         assert!(log.iter().any(|l| l.contains("flat")), "{log:?}");
+    }
+
+    #[test]
+    fn a_flat_curve_does_not_stop_the_others_from_going_in() {
+        let mut doc = wall_on(None);
+        let good = upright(&mut doc, 1000.0, 2000.0, 900.0, 2100.0);
+        let flat = doc.add(
+            Curve::polyline(
+                vec![
+                    [3000.0, 0.0, 0.0],
+                    [4000.0, 0.0, 0.0],
+                    [4000.0, 1000.0, 0.0],
+                    [3000.0, 1000.0, 0.0],
+                    [3000.0, 0.0, 0.0],
+                ],
+                false,
+            )
+            .expect("a curve"),
+        );
+        let log = from_curves(&mut doc, &[flat, good]);
+        assert_eq!(windows(&doc).len(), 1, "the good curve makes its window");
+        assert!(log.iter().any(|l| l.contains("flat")), "{log:?}");
+    }
+
+    #[test]
+    fn of_two_overlapping_curves_the_first_wins_and_the_later_is_left_out() {
+        let mut doc = wall_on(None);
+        let first = upright(&mut doc, 1000.0, 2000.0, 900.0, 2100.0);
+        let second = upright(&mut doc, 1500.0, 2500.0, 900.0, 2100.0);
+        let log = from_curves(&mut doc, &[first, second]);
+        assert_eq!(windows(&doc).len(), 1, "one window");
+        assert!(
+            log.iter().any(|l| l.contains("already in that place")),
+            "{log:?}"
+        );
     }
 }

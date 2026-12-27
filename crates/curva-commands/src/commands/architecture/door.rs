@@ -11,7 +11,9 @@
 
 use super::opening::{aligned_distance, base_mm};
 use super::opening_check::check_opening;
+use super::opening_run::{curve_points, finish, run_curves};
 use crate::Message;
+use crate::commands::arguments::refuse_locked;
 use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef, Value};
 use curva_architecture::builder::{WallPick, door_preview, wall_near};
 use curva_architecture::doors::{DOOR_TYPE, DoorSize};
@@ -203,7 +205,8 @@ fn size(cx: &Context<'_>) -> DoorSize {
 }
 
 /// `FromCurves`: a door of each closed upright curve picked, at its place along the nearest wall, on
-/// the floor. A curve that stands above its wall's floor is left out and the message says why.
+/// the floor or on its base. A curve that cannot be a door is left out and the message says why; the
+/// others still go in.
 fn from_curves(cx: &Context<'_>) -> Result<Made, Message> {
     if cx.previewing {
         return Ok(Made::default());
@@ -213,56 +216,23 @@ fn from_curves(cx: &Context<'_>) -> Result<Made, Message> {
         return Err(Message::new("error.door.no_curves"));
     }
     let unit = cx.doc.state().unit.millimetres();
-    let mut made = Made::default();
-    let mut reasons: Vec<&'static str> = Vec::new();
-    let mut as_rectangles = 0;
-    for &id in ids {
-        let points = cx
-            .doc
-            .state()
-            .objects
-            .iter()
-            .find(|o| o.id == id)
-            .and_then(|o| o.shape.curve())
-            .and_then(|curve| curve.sample().ok());
-        let Some(points) = points else {
-            reasons.push("not a curve");
-            continue;
-        };
-        match from_curve(cx, &points, unit) {
-            Ok((door, host, size, as_rectangle)) => {
-                crate::commands::arguments::refuse_locked(cx, &[host.wall])?;
-                check_opening(cx, &host, DOOR_TYPE, &size, &[])?;
-                if as_rectangle {
-                    as_rectangles += 1;
-                }
-                made.add.push(Shape::Opo(door));
-            }
-            Err(reason) => reasons.push(reason),
-        }
-    }
-    if made.add.is_empty() {
-        return Err(Message::with("error.door.curves", vec![reasons.join("; ")]));
-    }
-    let left = if reasons.is_empty() {
-        String::new()
-    } else {
-        format!(
-            ", {} curves left out: {}",
-            reasons.len(),
-            reasons.join("; ")
-        )
-    };
-    let rectangles = if as_rectangles > 0 {
-        format!(" {as_rectangles} curves made as rectangles: neither a rectangle nor round.")
-    } else {
-        String::new()
-    };
-    made.message = Some(Message::with(
-        "done.door.curves",
-        vec![made.add.len().to_string(), left, rectangles],
-    ));
-    Ok(made)
+    let run = run_curves(cx, ids, |cx, id, made| one_door(cx, id, unit, made));
+    finish(run, "done.door.curves", "error.door.curves")
+}
+
+/// The door one curve picked makes, and whether it is only a rectangle around the curve; or the key of
+/// the reason it cannot be one. `made` holds the openings this run has made so far.
+fn one_door(
+    cx: &Context<'_>,
+    id: u64,
+    unit: f64,
+    made: &[Shape],
+) -> Result<(Shape, bool), &'static str> {
+    let points = curve_points(cx, id).ok_or("error.curve.not_curve")?;
+    let (door, host, size, rectangle) = from_curve(cx, &points, unit)?;
+    refuse_locked(cx, &[host.wall]).map_err(|refusal| refusal.key)?;
+    check_opening(cx, &host, DOOR_TYPE, &size, made).map_err(|refusal| refusal.key)?;
+    Ok((Shape::Opo(door), rectangle))
 }
 
 /// One curve as a door: its door, its host, its size, and whether it is only a rectangle around the
@@ -274,16 +244,16 @@ fn from_curve(
 ) -> Result<(OpoObject, Host, DoorSize, bool), &'static str> {
     let outline = curve_outline(cx, points, unit)?;
     if outline.round && !outline.rectangle {
-        return Err("round is not a door shape");
+        return Err("error.door.round");
     }
     let mut size = size(cx);
     size.width = Some(outline.width * unit);
     size.height = Some(outline.height * unit);
-    let host = host_at(cx, outline.at, None, &size).ok_or("no wall near it")?;
+    let host = host_at(cx, outline.at, None, &size).ok_or("error.curve.no_wall")?;
     // Its foot is on the wall's floor, or on its base, which the door builder lifts it to.
     let above = (outline.low - outline.floor) * unit;
     if above.abs() > 0.5 && (above - base_mm(cx, host.wall)).abs() > 0.5 {
-        return Err("not on the floor");
+        return Err("error.curve.not_on_floor");
     }
     let mut door = OpoObject::new(DOOR_TYPE).hosted(host);
     door.values = size.values();
@@ -310,11 +280,11 @@ pub(super) fn curve_outline(
     unit: f64,
 ) -> Result<Outline, &'static str> {
     let (Some(&first), Some(&last)) = (points.first(), points.last()) else {
-        return Err("not a curve");
+        return Err("error.curve.not_curve");
     };
     // Closed: its ends meet.
     if (first[0] - last[0]).hypot(first[1] - last[1]) > 1e-6 || (first[2] - last[2]).abs() > 1e-6 {
-        return Err("not closed");
+        return Err("error.curve.not_closed");
     }
     let (mut low, mut high) = (first, first);
     for p in points {
@@ -325,7 +295,7 @@ pub(super) fn curve_outline(
     }
     let height = high[2] - low[2];
     if height <= 1e-9 {
-        return Err("flat");
+        return Err("error.curve.flat");
     }
     // Upright: its footprint on the ground is a line, so the plane it stands in is vertical.
     let farthest = |from: Point| -> Point {
@@ -345,30 +315,30 @@ pub(super) fn curve_outline(
     let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
     let width = dx.hypot(dy);
     if width <= 1e-9 {
-        return Err("not upright");
+        return Err("error.curve.not_upright");
     }
     let (ux, uy) = (dx / width, dy / width);
     if points
         .iter()
         .any(|p| ((p[0] - a[0]) * uy - (p[1] - a[1]) * ux).abs() > 1e-4 * width.max(height))
     {
-        return Err("not upright");
+        return Err("error.curve.not_upright");
     }
     // Along its wall: its footprint runs the way the wall does, within about ten degrees.
     let at = [(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0, low[2]];
-    let pick = wall_near(cx.doc, at, REACH / unit).ok_or("no wall near it")?;
+    let pick = wall_near(cx.doc, at, REACH / unit).ok_or("error.curve.no_wall")?;
     let path = cx
         .doc
         .opo_object(pick.wall)
         .and_then(|wall| wall.inputs.get(PATH))
-        .ok_or("no wall near it")?;
+        .ok_or("error.curve.no_wall")?;
     let (Some(w0), Some(w1)) = (path.first(), path.last()) else {
-        return Err("no wall near it");
+        return Err("error.curve.no_wall");
     };
     let (wx, wy) = (w1[0] - w0[0], w1[1] - w0[1]);
     let wall_length = wx.hypot(wy);
     if wall_length <= 1e-9 || (ux * wy - uy * wx).abs() / wall_length > 0.1736 {
-        return Err("not along its wall");
+        return Err("error.curve.not_along_wall");
     }
     let (rectangle, round) = outline_shape(points, a, (ux, uy), (width, height), (low[2], high[2]));
     Ok(Outline {
@@ -713,5 +683,31 @@ mod from_curves_tests {
         let log = from_curves(&mut doc, &[curve]);
         assert!(doors(&doc).is_empty(), "no door off the floor");
         assert!(log.iter().any(|l| l.contains("floor")), "{log:?}");
+    }
+
+    #[test]
+    fn a_bad_curve_is_left_out_and_the_others_still_go_in() {
+        let mut doc = wall_on(None);
+        let good = upright(&mut doc, 1000.0, 1900.0, 0.0, 2100.0);
+        let bad = upright(&mut doc, 3000.0, 3900.0, 300.0, 2400.0);
+        let log = from_curves(&mut doc, &[bad, good]);
+        assert_eq!(doors(&doc).len(), 1, "the good curve makes its door");
+        assert!(
+            log.iter().any(|l| l.contains("not on the floor")),
+            "{log:?}"
+        );
+    }
+
+    #[test]
+    fn of_two_overlapping_curves_the_first_wins_and_the_later_is_left_out() {
+        let mut doc = wall_on(None);
+        let first = upright(&mut doc, 1000.0, 1900.0, 0.0, 2100.0);
+        let second = upright(&mut doc, 1500.0, 2400.0, 0.0, 2100.0);
+        let log = from_curves(&mut doc, &[first, second]);
+        assert_eq!(doors(&doc).len(), 1, "one door");
+        assert!(
+            log.iter().any(|l| l.contains("already in that place")),
+            "{log:?}"
+        );
     }
 }

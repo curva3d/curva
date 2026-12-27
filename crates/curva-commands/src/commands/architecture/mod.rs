@@ -5,6 +5,7 @@ pub(crate) mod door;
 pub(crate) mod levels;
 mod opening;
 mod opening_check;
+mod opening_run;
 pub(crate) mod slab;
 pub(crate) mod wall;
 pub(crate) mod wall_path;
