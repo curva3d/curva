@@ -803,6 +803,49 @@ mod tests {
     }
 
     #[test]
+    fn a_scale_bar_reads_in_the_models_unit() {
+        let mut doc = Document::default();
+        let sheet = doc.add_layout("Plan".to_owned(), paper_size("A3").unwrap(), true);
+        doc.add_detail(
+            sheet,
+            crate::layouts::Detail {
+                frame: 7,
+                projection: "Top".to_owned(),
+                target: [0.0; 3],
+                distance: 100.0,
+                scale: Some(1.0 / 50.0),
+                display: "Wireframe".to_owned(),
+                locked: false,
+                hidden_layers: Vec::new(),
+                look: None,
+            },
+        );
+        let bar = |length: f64| ScaleBar {
+            at: place(2.5),
+            detail: 7,
+            length: Some(length),
+            divisions: 2,
+        };
+        let end = |drawing: &AnnotationDrawing| {
+            drawing
+                .lines
+                .iter()
+                .filter_map(|c| c.sample().ok())
+                .filter(|p| p.iter().all(|q| (19.99..=22.01).contains(&q[1])))
+                .flatten()
+                .map(|q| q[0])
+                .fold(f64::MIN, f64::max)
+        };
+        // Two metres at 1:50 is 40 mm on paper, and so is two thousand millimetres.
+        doc.set_unit(Unit::Metres, false);
+        let metres = end(&scale_bar_drawing(&bar(2.0), doc.state(), Some(sheet)));
+        doc.set_unit(Unit::Millimetres, false);
+        let millimetres = end(&scale_bar_drawing(&bar(2000.0), doc.state(), Some(sheet)));
+        assert!((metres - 50.0).abs() < 1e-6, "2 m: {metres}");
+        assert!((millimetres - 50.0).abs() < 1e-6, "2000 mm: {millimetres}");
+    }
+
+    #[test]
     fn a_scale_bar_without_a_scaled_detail_shows_hashes() {
         let doc = Document::default();
         let bar = ScaleBar {
