@@ -9,8 +9,8 @@
 //! both are from the Rhino 8 help page, not confirmed in Rhino. `Helpers` and `PersistentClose` are
 //! still to come (`docs/commands/rhino-reference.md`).
 
-use crate::Message;
 use super::tangent_arc::tangent_arc;
+use crate::Message;
 use crate::commands::circle_through;
 use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef, Value};
 use curva_document::Shape;
@@ -578,7 +578,10 @@ mod through_and_centre_tests {
     fn through_point_arc_passes_its_through_point_to_the_end() {
         // (0,0) through (5,5) to (10,0): the lower half of a circle of radius 5 about (5,0).
         let mut doc = Document::default();
-        run(&mut doc, &["polyline", "0,0", "arc", "throughpoint", "5,5", "10,0", ""]);
+        run(
+            &mut doc,
+            &["polyline", "0,0", "arc", "throughpoint", "5,5", "10,0", ""],
+        );
         assert!((length(&doc) - 5.0 * std::f64::consts::PI).abs() < 1e-6);
     }
 
@@ -586,7 +589,10 @@ mod through_and_centre_tests {
     fn centre_arc_turns_from_the_last_point_about_the_centre() {
         // From (0,0) about (0,5) to (5,5): a quarter turn of radius 5, anticlockwise.
         let mut doc = Document::default();
-        run(&mut doc, &["polyline", "0,0", "arc", "center", "0,5", "5,5", ""]);
+        run(
+            &mut doc,
+            &["polyline", "0,0", "arc", "center", "0,5", "5,5", ""],
+        );
         assert!((length(&doc) - 5.0 * std::f64::consts::FRAC_PI_2).abs() < 1e-6);
     }
 
@@ -594,7 +600,10 @@ mod through_and_centre_tests {
     fn centre_arc_takes_the_shorter_way_the_pointer_turns() {
         // From (0,0) about (0,5) to (-5,5): the pointer turns clockwise, a quarter turn.
         let mut doc = Document::default();
-        run(&mut doc, &["polyline", "0,0", "arc", "center", "0,5", "-5,5", ""]);
+        run(
+            &mut doc,
+            &["polyline", "0,0", "arc", "center", "0,5", "-5,5", ""],
+        );
         assert!((length(&doc) - 5.0 * std::f64::consts::FRAC_PI_2).abs() < 1e-6);
     }
 }

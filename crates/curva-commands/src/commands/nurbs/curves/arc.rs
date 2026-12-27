@@ -101,7 +101,8 @@ fn direction_arc(points: &[Option<Point>], plane: [Point; 2]) -> Result<Option<C
     ) else {
         return Ok(None);
     };
-    let tangent = unit(sub(toward, start)).ok_or_else(|| Message::new("error.arc_points_in_line"))?;
+    let tangent =
+        unit(sub(toward, start)).ok_or_else(|| Message::new("error.arc_points_in_line"))?;
     let normal = cross(plane[0], plane[1]);
     let arc = tangent_arc(start, end, tangent, normal)
         .ok_or_else(|| Message::new("error.arc_points_in_line"))?;
@@ -119,46 +120,45 @@ fn centre_arc(
     made: &mut Made,
 ) -> Result<Option<Curve>, Message> {
     let guide = |a: Point, b: Point| Curve::line(a, b).ok();
-        let centre = points.first().copied().flatten();
-        let start = points.get(1).copied().flatten();
-        Ok(match (centre, start, cx.values.get(2)) {
-            (Some(centre), Some(start), Some(end)) => {
-                let plane = tilted_or(cx, plane, centre, start, end)?;
-                let end = match end {
-                    Value::Point(p) => *p,
-                    // A typed angle: the end turned that far from the start, anticlockwise.
-                    Value::Number(amount) => {
-                        let normal = cross(plane[0], plane[1]);
-                        let r = sub(start, centre);
-                        let side = cross(normal, r);
-                        // A typed length turns the end by that length over the radius.
-                        let radians = if cx.mode == Some(LENGTH) {
-                            *amount / gap(start, centre)
-                        } else {
-                            amount.to_radians()
-                        };
-                        let (sin, cos) = radians.sin_cos();
-                        std::array::from_fn(|i| centre[i] + cos * r[i] + sin * side[i])
-                    }
-                    _ => return Err(Message::new("error.unexpected")),
-                };
-                let turning_back =
-                    matches!(cx.values.get(2), Some(Value::Number(d)) if *d < 0.0);
-                made.guides.extend(guide(centre, start));
-                made.guides.extend(guide(centre, end));
-                let (a, b) = if turning_back {
-                    (end, start)
-                } else {
-                    (start, end)
-                };
-                Some(Curve::arc(centre, a, b, plane[0], plane[1]).map_err(|e| failed(&e))?)
-            }
-            (Some(centre), Some(start), None) => {
-                made.guides.extend(guide(centre, start));
-                None
-            }
-            _ => None,
-        })
+    let centre = points.first().copied().flatten();
+    let start = points.get(1).copied().flatten();
+    Ok(match (centre, start, cx.values.get(2)) {
+        (Some(centre), Some(start), Some(end)) => {
+            let plane = tilted_or(cx, plane, centre, start, end)?;
+            let end = match end {
+                Value::Point(p) => *p,
+                // A typed angle: the end turned that far from the start, anticlockwise.
+                Value::Number(amount) => {
+                    let normal = cross(plane[0], plane[1]);
+                    let r = sub(start, centre);
+                    let side = cross(normal, r);
+                    // A typed length turns the end by that length over the radius.
+                    let radians = if cx.mode == Some(LENGTH) {
+                        *amount / gap(start, centre)
+                    } else {
+                        amount.to_radians()
+                    };
+                    let (sin, cos) = radians.sin_cos();
+                    std::array::from_fn(|i| centre[i] + cos * r[i] + sin * side[i])
+                }
+                _ => return Err(Message::new("error.unexpected")),
+            };
+            let turning_back = matches!(cx.values.get(2), Some(Value::Number(d)) if *d < 0.0);
+            made.guides.extend(guide(centre, start));
+            made.guides.extend(guide(centre, end));
+            let (a, b) = if turning_back {
+                (end, start)
+            } else {
+                (start, end)
+            };
+            Some(Curve::arc(centre, a, b, plane[0], plane[1]).map_err(|e| failed(&e))?)
+        }
+        (Some(centre), Some(start), None) => {
+            made.guides.extend(guide(centre, start));
+            None
+        }
+        _ => None,
+    })
 }
 
 impl Recipe for Arc {
@@ -177,9 +177,17 @@ impl Recipe for Arc {
         if cx.mode == Some(THROUGH_POINT) {
             let mut steps = vec![StepDef::point("prompt.arc.through_start").offering(&[])];
             if let Some(start) = first {
-                steps.push(StepDef::point("prompt.arc.through_through").from(start).offering(&[]));
+                steps.push(
+                    StepDef::point("prompt.arc.through_through")
+                        .from(start)
+                        .offering(&[]),
+                );
                 if let Some(through) = cx.values.get(1).and_then(Value::point) {
-                    steps.push(StepDef::point("prompt.arc.through_end").from(through).offering(&[]));
+                    steps.push(
+                        StepDef::point("prompt.arc.through_end")
+                            .from(through)
+                            .offering(&[]),
+                    );
                 }
             }
             return steps;
@@ -187,9 +195,17 @@ impl Recipe for Arc {
         if cx.mode == Some(DIRECTION) {
             let mut steps = vec![StepDef::point("prompt.arc.dir_start").offering(&[])];
             if let Some(start) = first {
-                steps.push(StepDef::point("prompt.arc.dir_toward").from(start).offering(&[]));
+                steps.push(
+                    StepDef::point("prompt.arc.dir_toward")
+                        .from(start)
+                        .offering(&[]),
+                );
                 if let Some(toward) = cx.values.get(1).and_then(Value::point) {
-                    steps.push(StepDef::point("prompt.arc.dir_end").from(toward).offering(&[]));
+                    steps.push(
+                        StepDef::point("prompt.arc.dir_end")
+                            .from(toward)
+                            .offering(&[]),
+                    );
                 }
             }
             return steps;
