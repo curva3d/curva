@@ -92,6 +92,11 @@ fn scales_are_read_in_every_usual_form() {
     assert!(close(parse_scale("1/4\" = 1'-0\""), 0.25 / 12.0));
     assert!(close(parse_scale("1\" = 20'"), 1.0 / 240.0));
     assert_eq!(parse_scale("50"), None);
+    assert!(close(parse_typed_scale("75"), 1.0 / 75.0));
+    assert!(close(parse_typed_scale(" 1:75 "), 1.0 / 75.0));
+    assert!(close(parse_typed_scale("2:1"), 2.0));
+    assert_eq!(parse_typed_scale("0"), None);
+    assert_eq!(parse_typed_scale("fast"), None);
     assert_eq!(parse_scale("0:5"), None);
     assert_eq!(scale_text(0.02), "1:50");
     assert_eq!(scale_text(2.0), "2:1");

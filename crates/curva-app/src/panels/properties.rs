@@ -101,8 +101,7 @@ impl Curva {
                         curva_document::layouts::scale_text(scale),
                         |ui| {
                             for n in [
-                                1.0, 2.0, 5.0, 10.0, 20.0, 25.0, 50.0, 100.0, 200.0, 250.0, 500.0,
-                                1000.0,
+                                1.0, 2.0, 5.0, 10.0, 20.0, 25.0, 50.0, 100.0, 200.0, 500.0, 1000.0,
                             ] {
                                 let value = 1.0 / n;
                                 if ui_kit::choice(
@@ -128,6 +127,7 @@ impl Curva {
                             }
                         },
                     );
+                    typed_scale(ui, frame, scale, &mut changed.scale);
                 }
                 ui.end_row();
             }
@@ -780,5 +780,24 @@ impl Curva {
                 self.undoable(|doc| doc.set_linetype(selection, linetype));
             }
         });
+    }
+}
+
+/// A detail's scale typed as a ratio, `1:75` or `75`, under the scale list: Enter or leaving the field
+/// sets it when it reads as a scale, and a field left as it was keeps the scale.
+fn typed_scale(ui: &mut egui::Ui, frame: u64, scale: f64, out: &mut Option<f64>) {
+    let id = egui::Id::new(("detail scale typed", frame));
+    let mut typed: String = ui
+        .data(|data| data.get_temp(id))
+        .unwrap_or_else(|| curva_document::layouts::scale_text(scale));
+    let edit = ui.add(egui::TextEdit::singleline(&mut typed).desired_width(64.0));
+    if edit.lost_focus() {
+        let ratio = curva_document::layouts::parse_typed_scale(typed.trim());
+        if let Some(value) = ratio.filter(|v| *v > 0.0 && v.is_finite()) {
+            *out = Some(value);
+        }
+        ui.data_mut(|data| data.remove::<String>(id));
+    } else if edit.has_focus() {
+        ui.data_mut(|data| data.insert_temp(id, typed));
     }
 }

@@ -1,35 +1,33 @@
-# Layouts and views: what is missing
+# Layouts and views: what was missing, and what is now done
 
-**Checked against:** `docs/specs/layouts-and-views-panels.md` (approved, with the owner's answers of 26 November 2026) and the Rhino expectations in the coordinator's list, by reading the code on `check/views-polish` at 155f9aa79. Not compiled or run. "Done" means the code path exists; "partly" means it exists and something on the list is not shown to hold; "missing" means no code.
+**Checked against:** `docs/specs/layouts-and-views-panels.md` (approved, with the owner's answers of 26 November 2026) and the Rhino expectations in the coordinator's list. Read on `check/views-polish` at 155f9aa79, then fixed here. Not compiled or run.
 
-Small things first.
+## Fixed on this branch
 
-## Small
+1. **A locked view or detail refuses orbit, pan and zoom**, with one line: "This view is locked, so it stays put. Click Unlock in the Views panel to move it." (a detail says to untick Locked in Properties). Editing objects in it still works. (`navigation.rs`, `pan.rs`, `inside_detail.rs`; text in `en.txt`.)
+2. **A plain Copy and Duplicate of a layout keep its details, each showing the same view.** Copies also keep each detail's title and its print setting. Only the template path still makes an empty sheet. Duplicate with views still makes new copies of the views. (`layouts.rs` `copy_layout`, `duplicate_layout.rs`.)
+3. **Detail scale by list and by typing.** The list is 1:1, 1:2, 1:5 … 1:1000 and the enlargements 2:1, 5:1, 10:1. A typed scale takes `1:75` or `75`. (`properties.rs` `typed_scale`; `layouts.rs` `parse_typed_scale`.)
+4. **Escape leaves a detail** when nothing is running and nothing typed; Escape clears the selection otherwise. A double-click on the paper leaves it too, as before. (`command_line.rs`.)
+5. **Deleting a layout keeps its views.** No question is asked, since no view goes with it. Its details' links are removed, so the views stop counting as placed there. (`layouts.rs` `delete_layout`.)
+6. **A view dropped on a layout's row** is placed at its own scale in the middle of the paper, or in the first free space if that spot is taken. (`panels/layouts.rs` `PlaceView`.)
+7. **Clone folders follow the levels.** Read: `clone_folders.rs` `follow_levels` runs on every level change (`levels.rs`), and it puts a view away and brings it back as a level goes. Nothing to fix.
+8. **A view on several layouts.** Read: placing does not refuse a view placed elsewhere, and the Views panel lists every sheet it is on (hover list, `+n`). The header of `sheet_placement.rs` still said one sheet, now corrected. *Not done:* a marker's chosen placement, since there are no section or elevation markers yet.
 
-1. **A locked view does not hold the viewport still.** The lock is stored and marked on the row (`panels/views.rs`, `lock_button`), but the viewport still moves a locked view. Spec §2.2 says a locked view cannot be orbited, panned or zoomed by accident. *Partly.*
-2. **Copy a layout with its details.** The plain Copy (`copy_layout.rs`) and Duplicate (`duplicate_layout.rs`) give an empty sheet, as the spec asks for Duplicate. Duplicate with views (`duplicate_sheet_with_views`) keeps the details and gives each a copy of its view. The Rhino expectation "copy a layout with its details, the same views" is only met by Duplicate with views, and that also copies views. *Partly.*
-3. **Detail scale by list.** The detail's Scale row exists (`ui.detail.scale`). Whether it offers a list as well as typing was not confirmed. The Views panel does have a list (`VIEW_SCALES`). *Partly.*
-4. **Double-click in and out of a detail.** `inside_detail.rs` exists and the spec asks for it; the double-click handler was not traced. *Partly, to confirm.*
-5. **Delete of a layout names its views.** Delete asks once (`Asked::Delete`), and the folder's delete warns that it keeps its contents, but the layout delete question was not seen naming the views it held. Spec §3. *Partly, to confirm.*
-6. **Drag a view onto a layout's row in the Layouts panel.** The Views panel drags views to folders and places them with a sheet open (`DraggedView`). Dropping a view on a layout's row in the Layouts panel was not seen. Spec §6 decision 4. *Partly, to confirm.*
-7. **Clone folders kept in step with the levels.** The clone controls exist (`clone_controls`). That a clone folder adds and removes views as levels are added was not confirmed. Owner answer 3. *Partly, to confirm.*
-8. **One view on several layouts, and the marker's chosen placement.** Owner answer 2 allows a view on several layouts, with each marker pointing to one chosen placement. The Views panel marks placed views (`sheet_mark`, shows the sheet numbers). Whether a view may sit on more than one sheet and whether a chosen placement exists were not confirmed; no section or elevation marker exists yet to use it. *Partly.*
+## Tests
 
-## Later (not in this branch)
+- 2: `the_copy_keeps_its_details_each_showing_the_same_view_and_one_undo_removes_it` (`duplicate_layout.rs`); `a_plain_copy_keeps_each_detail_showing_the_same_view` (`sheet_placement.rs`).
+- 3: `parse_typed_scale` in `layouts/tests.rs`.
+- 5: `deleting_a_sheet_keeps_its_views_and_takes_off_their_placement` (`sheet_placement.rs`).
+- 6: `a_view_dropped_on_a_sheet_goes_in_the_middle_at_its_own_scale` (`sheet_placement.rs`). The row drop itself is UI and has no test.
+- 8: `a_view_may_sit_on_several_sheets_and_each_is_listed` (`sheet_placement.rs`).
+- 1 and 4 are interface behaviour (the navigation gate, Escape, the drop on the row). They are not covered by a unit test; they need the app's interface to check, on a live display.
 
-9. **Dependent views** (one large plan over several sheets, spec §5 step 6). *Missing*, with the architecture specialisation.
-10. **Drawing references** (section marks that know their sheet). *Missing*; the section line marks show no sheet number until a section view is on a sheet (`check/section-line-main`, 982ae886d).
-11. **The section view itself**: a view made from a section line under Sections in the Views panel (step 3 of the section line). *Missing*, waiting for views in main.
+## Still open
 
-## Done
+- A marker's chosen placement (owner answer 2): waits for section and elevation markers.
+- Dependent views (spec §5 step 6), drawing references that know their sheet, and the section view itself (section line step 3).
+- The screen shows a section line's full length; only the paper shows dashes. The selection is not yet passed to the outline builder.
 
-- Views panel: list in folders, folder by kind, group by folder, kind or level, search, rename in place, drag between folders, place, duplicate, duplicate with annotation, delete (asks when placed), lock, scale list, clone folders (`panels/views.rs`, `view_folders.rs`, `view_browse.rs`).
-- Layouts panel: numbers (`layout_folders::NUMBER`), folders, order by drag, new from title block templates with Portrait and Landscape, paper and turn from the row menu, copy, duplicate with views, use as template, print ticks, thumbnails (`panels/layouts.rs`, `sheet_thumbs`).
-- Details show views: `detail_views` maps each frame to its view; placement and duplication keep it (`sheet_placement.rs`); older files get a view per detail on open (`detail_views_on_open.rs`); `.3dm` details and named views come in as views (`curva-3dm` import `views.rs`).
-- Detail properties: projection, width, height, scale, display, locked, print frame, title, title number (`panels/properties.rs`).
-- Detail's own hidden layers: set per detail in the layer table (`panels/layer_table.rs`) and used on the sheet (`sheets.rs`).
-- Print: a print panel takes the ticked layouts (`panels/print.rs`).
+## Done before this branch
 
-## Not from the spec, from the list
-
-- Panel looks are left to "Redesign Curva's interface".
+Views panel: folders, search, grouping, rename, drag between folders, place, duplicate, duplicate with annotation, delete (asks when placed), lock, scale list, clone folders. Layouts panel: numbers, folders, order by drag, templates with Portrait and Landscape, paper and turn from the row menu, copy, duplicate with views, print ticks, thumbnails. Details show views, `.3dm` details and named views come in as views, older files are read. Detail's own hidden layers in the layer table. Panel looks are left to "Redesign Curva's interface".

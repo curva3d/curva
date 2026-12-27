@@ -1,5 +1,5 @@
-//! `DuplicateLayout`: a copy of the layout being worked on, with its title block and its annotation, but none of its
-//! details, so the new sheet is set up with details of its own (spec `layouts-and-views-panels.md` §3).
+//! `DuplicateLayout`: a copy of the layout being worked on, with its title block, its annotation and its details;
+//! each copied detail shows the same view as the original (spec `layouts-and-views-panels.md` §3).
 
 use crate::commands::unexpected;
 use crate::{Answer, Command, Message, Step};
@@ -23,7 +23,7 @@ impl Command for DuplicateLayout {
         } else {
             doc.unused_layout_name(&layout.name)
         };
-        match doc.duplicate_layout(layout.id, name) {
+        match doc.copy_layout(layout.id, name) {
             Some(copy) => {
                 doc.set_space(Some(copy));
                 Step::Done(Some(Message::new("done.duplicatelayout")))
@@ -79,24 +79,30 @@ mod tests {
     }
 
     #[test]
-    fn the_copy_has_no_details_or_frames_and_one_undo_removes_it() {
+    fn the_copy_keeps_its_details_each_showing_the_same_view_and_one_undo_removes_it() {
         let mut doc = sheet_with_detail();
         let original = doc.space().unwrap();
         let frames_before = doc.state().objects.len();
+        let original_frame = doc.layout(original).unwrap().details[0].frame;
+        let view = doc.state().detail_views.get(&original_frame).copied();
         run(&mut doc, &["DuplicateLayout"]);
         let copy = doc.space().unwrap();
         assert_ne!(copy, original);
-        // The copy has no details and no frames; the original keeps its own.
-        assert!(doc.details_on(copy).is_empty());
-        assert!(doc.layout(copy).unwrap().details.is_empty());
-        assert_eq!(objects_on(&doc, copy), 0);
+        // The copy has its own frame for the detail, showing the same view; the original keeps its own.
+        assert_eq!(doc.details_on(copy).len(), 1);
+        let copy_frame = doc.layout(copy).unwrap().details[0].frame;
+        assert_ne!(copy_frame, original_frame);
+        assert_eq!(doc.state().detail_views.get(&copy_frame).copied(), view);
+        assert!(view.is_some(), "a detail shows a view");
+        assert_eq!(objects_on(&doc, copy), 1);
         assert_eq!(doc.details_on(original).len(), 1);
         assert_eq!(objects_on(&doc, original), 1);
-        assert_eq!(doc.state().objects.len(), frames_before);
+        assert_eq!(doc.state().objects.len(), frames_before + 1);
         // One undo takes the copy away.
         assert!(doc.undo());
         assert_eq!(doc.layouts().len(), 1);
         assert_eq!(doc.details_on(original).len(), 1);
+        assert!(!doc.state().detail_views.contains_key(&copy_frame));
     }
 
     #[test]

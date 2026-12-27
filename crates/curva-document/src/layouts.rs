@@ -194,6 +194,18 @@ pub fn parse_scale(text: &str) -> Option<f64> {
     (paper > 0.0 && model > 0.0).then(|| paper / model)
 }
 
+/// A scale typed into a field: what `parse_scale` reads, or a bare number as a ratio to one (`75` is 1:75).
+#[must_use]
+pub fn parse_typed_scale(text: &str) -> Option<f64> {
+    parse_scale(text).or_else(|| {
+        text.trim()
+            .parse::<f64>()
+            .ok()
+            .filter(|n| *n > 0.0)
+            .map(|n| 1.0 / n)
+    })
+}
+
 /// A scale as it is usually written: `1:50` below 1:1, `2:1` above.
 #[must_use]
 pub fn scale_text(scale: f64) -> String {
@@ -447,6 +459,19 @@ impl Document {
             object.space = Some(copy);
             self.state.objects.push(std::sync::Arc::new(object));
         }
+        // Each copied detail keeps the view it shows: one view may sit on several layouts. Its title
+        // and its print setting follow its frame.
+        for (&old, &new) in &renamed {
+            if let Some(&view) = self.state.detail_views.get(&old) {
+                self.state.detail_views.insert(new, view);
+            }
+            if let Some(title) = self.state.detail_titles.get(&old).cloned() {
+                self.state.detail_titles.insert(new, title);
+            }
+            if self.state.frames_printed_off.contains(&old) {
+                self.state.frames_printed_off.insert(new);
+            }
+        }
         // The copy's details follow the copies of their frames.
         if let Some(layout) = self.state.layouts.iter_mut().find(|l| l.id == copy) {
             layout
@@ -508,8 +533,9 @@ impl Document {
     }
 
     /// Deletes a layout and everything on it. If it was being worked on, the model is again.
-    /// A copy of layout `id` as `copy_layout` makes it, with its title block and annotation, but none of its details:
-    /// the copy's frames are removed, so its details are placed anew.
+    /// A copy of layout `id` as `copy_layout` makes it, with its title block and annotation, but none of its
+    /// details: the copy's frames are removed, so its details are placed anew. Used for new sheets from a
+    /// template; a plain copy of a sheet keeps its details (`copy_layout`).
     pub fn duplicate_layout(&mut self, id: u64, name: String) -> Option<u64> {
         let copy = self.copy_layout(id, name)?;
         let frames: Vec<u64> = self
@@ -524,12 +550,31 @@ impl Document {
         if let Some(layout) = self.state.layouts.iter_mut().find(|l| l.id == copy) {
             layout.details.clear();
         }
+        for frame in &frames {
+            self.state.detail_views.remove(frame);
+            self.state.detail_titles.remove(frame);
+            self.state.frames_printed_off.remove(frame);
+        }
         self.remove(&frames);
         Some(copy)
     }
 
     /// Deletes a layout and everything on it. If it was being worked on, the model is again.
     pub fn delete_layout(&mut self, id: u64) {
+        // The views stay in the Views panel; the details that showed them go with the sheet, and so
+        // do their links, so the views no longer count as placed there.
+        let frames: Vec<u64> = self
+            .state
+            .layouts
+            .iter()
+            .find(|l| l.id == id)
+            .map(|l| l.details.iter().map(|d| d.frame).collect())
+            .unwrap_or_default();
+        for frame in &frames {
+            self.state.detail_views.remove(frame);
+            self.state.detail_titles.remove(frame);
+            self.state.frames_printed_off.remove(frame);
+        }
         self.state.layouts.retain(|l| l.id != id);
         self.state.objects.retain(|o| o.space != Some(id));
         if self.space == Some(id) {

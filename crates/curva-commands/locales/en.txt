@@ -1406,6 +1406,7 @@ ui.detail.title = Title
 ui.detail.print_frame = Print frame
 ui.detail.title_number = Title number
 ui.detail.locked_moved = This detail is locked, so its view stays put. Untick Locked in Properties to move it.
+ui.view.locked_moved = This view is locked, so it stays put. Click Unlock in the Views panel to move it.
 ui.layer.in_detail = Detail
 ui.neighbours.past_end = The opening cannot move any further along the wall.
 prompt.clippingplane.corner = First corner of the clipping plane

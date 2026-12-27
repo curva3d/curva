@@ -4,6 +4,7 @@
 //! use) or in a folder, and a right-click has the rest.
 
 use super::layer_tools::name_matches;
+use super::views::DraggedView;
 use crate::*;
 use curva_document::layout_folders::NUMBER;
 use curva_document::layouts::{Layout, NameProblem, PAPER_SIZES, PaperUnit};
@@ -67,6 +68,8 @@ enum Asked {
     Move(u64, bool),
     /// Into a folder or none, before another layout or last.
     Place(u64, Option<String>, Option<u64>),
+    /// A view dragged from the Views panel onto a layout's row: placed at its own scale in the paper's middle.
+    PlaceView(u64, u64),
     Resize(u64, [f64; 2], PaperUnit),
     Fold(String),
     NewFolder,
@@ -310,6 +313,10 @@ impl Curva {
             let folder = layout.folder().map(str::to_owned);
             asked = Some(Asked::Place(dragged.0, folder, Some(layout.id)));
         }
+        ui_kit::drop_outline::<DraggedView>(ui, &response, response.rect);
+        if let Some(dragged) = response.dnd_release_payload::<DraggedView>() {
+            asked = Some(Asked::PlaceView(dragged.0, layout.id));
+        }
         if response.clicked() {
             self.frames.layouts_ui.picked = Some(row);
         }
@@ -524,6 +531,18 @@ impl Curva {
                     self.follow_space();
                     self.doc.set_space(Some(id));
                 }
+            }
+            Asked::PlaceView(view, layout) => {
+                let name = self
+                    .doc
+                    .view_by_id(view)
+                    .map(|v| v.name.clone())
+                    .unwrap_or_default();
+                let middle = self
+                    .doc
+                    .layout(layout)
+                    .map(|l| [l.size[0] / 2.0, l.size[1] / 2.0]);
+                self.place_view(view, &name, layout, middle);
             }
             Asked::Fold(name) => {
                 if !self.frames.layouts_ui.shut.remove(&name) {

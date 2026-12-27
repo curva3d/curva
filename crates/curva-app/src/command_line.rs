@@ -398,9 +398,14 @@ impl Curva {
             return;
         }
         if ui.input(|input| input.key_pressed(egui::Key::Escape)) {
-            // With nothing running and nothing typed, Escape clears the selection.
+            // With nothing running and nothing typed, Escape leaves the detail being worked in, or else
+            // clears the selection.
             if !self.processor.is_running() && self.typed.is_empty() {
-                self.select_nothing();
+                if self.inside_detail().is_some() {
+                    self.leave_detail();
+                } else {
+                    self.select_nothing();
+                }
             }
             self.typed.clear();
             self.highlight = 0;
