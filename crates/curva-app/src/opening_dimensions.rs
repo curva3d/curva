@@ -418,12 +418,18 @@ impl Curva {
                 colour,
                 panel,
             );
-            let hint = match number.part {
-                Part::Width => format!("Width {:.0} mm", number.value),
-                Part::Sill => format!("Sill height {:.0} mm", number.value),
-                Part::Start => format!("Distance to the start {:.0} mm", number.value),
-                Part::End => format!("Distance to the end {:.0} mm", number.value),
+            let key = match number.part {
+                Part::Width => "ui.opening.width",
+                Part::Sill => "ui.opening.sill",
+                Part::Start => "ui.opening.start",
+                Part::End => "ui.opening.end",
             };
+            // The size is written in the model's unit, as the rest of the model's sizes are.
+            let model = number.value / self.doc.state().unit.millimetres();
+            let hint = self.text.render(&curva_commands::Message::with(
+                key,
+                vec![self.doc.length_text(model)],
+            ));
             let response = ui.interact(
                 label_rect,
                 ui.scope_id()

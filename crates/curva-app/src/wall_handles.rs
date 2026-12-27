@@ -110,6 +110,10 @@ impl Curva {
                 colour,
                 stored_mm: spot.stored_mm,
                 shown_mm,
+                label: self.text.render(&curva_commands::Message::with(
+                    "ui.wall.height",
+                    vec![self.doc.length_text(shown_mm / unit_mm)],
+                )),
                 dragging: drag.is_some(),
             };
             self.paint_height_grip(ui, &painter, rect, size, &spot, &grip);
@@ -234,8 +238,7 @@ fn flip_handle(ui: &egui::Ui, painter: &egui::Painter, at: egui::Pos2, wall_id: 
 }
 
 /// The height written beside the height grip while it is dragged.
-fn height_label(painter: &egui::Painter, centre: egui::Pos2, shown_mm: f64, colour: egui::Color32) {
-    let label = format!("Height {shown_mm:.0} mm");
+fn height_label(painter: &egui::Painter, centre: egui::Pos2, label: &str, colour: egui::Color32) {
     grips::dimension_text(
         painter,
         centre + egui::vec2(10.0, -10.0),
@@ -255,6 +258,8 @@ struct HeightGrip {
     colour: egui::Color32,
     stored_mm: f64,
     shown_mm: f64,
+    /// The height as written beside the grip while it is dragged, in the model's unit.
+    label: String,
     dragging: bool,
 }
 
@@ -291,7 +296,7 @@ fn height_grip(
         });
     }
     if grip.dragging {
-        height_label(painter, grip.centre, grip.shown_mm, grip.colour);
+        height_label(painter, grip.centre, &grip.label, grip.colour);
     }
 }
 
