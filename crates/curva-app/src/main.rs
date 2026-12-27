@@ -85,6 +85,7 @@ mod recovery;
 mod scenes;
 mod screen_lines;
 mod scrolling;
+mod section_grips;
 mod selection_filter;
 mod selection_menu;
 mod settings;
