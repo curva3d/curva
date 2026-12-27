@@ -288,7 +288,7 @@ impl Curva {
             let level_snap = |cursor: egui::Pos2| {
                 levels.iter().copied().find(|&e| {
                     screen(member.at_height(end, e))
-                        .is_some_and(|p| p.distance(cursor) <= crate::ui_kit::sizes::LEVEL_REACH_PX)
+                        .is_some_and(|p| p.distance(cursor) <= crate::ui_kit::LEVEL_REACH_PX)
                 })
             };
             if let Some(now) = grip_drag::run_grip(
@@ -340,8 +340,7 @@ impl Curva {
         let Some(at) = screen(shown) else {
             return;
         };
-        let area =
-            egui::Rect::from_center_size(at, egui::Vec2::splat(crate::ui_kit::sizes::REACH_PX));
+        let area = egui::Rect::from_center_size(at, egui::Vec2::splat(crate::ui_kit::REACH_PX));
         let response = ui.interact(
             area,
             ui.scope_id().with(("member end", id, end)),
@@ -454,12 +453,7 @@ impl Curva {
         };
         let at = rect.min + egui::vec2(p[0] as f32, p[1] as f32);
         let painter = ui.painter_at(rect);
-        crate::grips::handle_square_in(
-            &painter,
-            at,
-            crate::ui_kit::sizes::GRIP_SIDE,
-            theme::GRIP_COLOUR,
-        );
+        crate::grips::handle_square_in(&painter, at, crate::ui_kit::GRIP_SIDE, theme::GRIP_COLOUR);
         let length = Member {
             column: false,
             a: anchor,
