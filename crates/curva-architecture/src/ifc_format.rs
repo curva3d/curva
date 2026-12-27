@@ -548,6 +548,58 @@ mod tests {
         }
     }
 
+    /// Four separate walls, each with its door or window, come back as four Curva walls with each
+    /// opening hosted in one, and no wall as a solid. The walls do not touch, so each is a plain box.
+    #[test]
+    fn four_walls_with_their_doors_and_windows_come_back_as_curva_walls() {
+        let mut doc = Document::default();
+        doc.set_unit(Unit::Millimetres, false);
+        doc.set_opo_builder(Some(crate::builder::rebuild));
+        let walls: Vec<u64> = (0..4)
+            .map(|i| {
+                let y = 3000.0 * i as f64;
+                doc.add_opo(
+                    OpoObject::new(WALL_TYPE)
+                        .with_input(PATH, vec![[0.0, y, 0.0], [5000.0, y, 0.0]]),
+                )
+            })
+            .collect();
+        doc.add_opo(OpoObject::new(DOOR_TYPE).hosted(Host::new(walls[0], 1000.0)));
+        doc.add_opo(OpoObject::new(DOOR_TYPE).hosted(Host::new(walls[1], 1000.0)));
+        doc.add_opo(
+            OpoObject::new(crate::windows::WINDOW_TYPE).hosted(Host::new(walls[2], 3000.0)),
+        );
+        doc.add_opo(
+            OpoObject::new(crate::windows::WINDOW_TYPE).hosted(Host::new(walls[3], 3000.0)),
+        );
+        doc.refresh_history();
+        let exported = ifc::export(&doc, "2026-12-27T00:00:00").expect("exports");
+        let path = std::env::temp_dir().join(format!("curva-ifc-four-{}.ifc", std::process::id()));
+        std::fs::write(&path, &exported.bytes).expect("written");
+        let mut back = Document::default();
+        back.set_unit(Unit::Millimetres, false);
+        let done = import(&mut back, &path, "four.ifc");
+        let _ = std::fs::remove_file(&path);
+        assert!(done.is_ok(), "{done:?}");
+        let objects = &back.state().objects;
+        let walls_in: Vec<_> = objects
+            .iter()
+            .filter(|o| o.user_text.get("IFC class").map(String::as_str) == Some("IFCWALL"))
+            .collect();
+        assert_eq!(walls_in.len(), 4, "{walls_in:?}");
+        assert!(
+            walls_in
+                .iter()
+                .all(|o| matches!(&o.shape, Shape::Opo(w) if w.opo_type == WALL_TYPE)),
+            "every wall is a Curva wall, none a solid"
+        );
+        let hosted = objects
+            .iter()
+            .filter(|o| matches!(&o.shape, Shape::Opo(h) if h.host.is_some()))
+            .count();
+        assert_eq!(hosted, 4, "two doors and two windows, each hosted");
+    }
+
     /// A file that is not UTF-8 (here an e with acute as Latin-1, byte 0xE9) still comes in, with
     /// its text read as Latin-1 rather than failing.
     #[test]
