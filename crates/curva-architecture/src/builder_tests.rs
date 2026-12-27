@@ -1417,3 +1417,74 @@ fn an_added_solid_does_not_fill_a_door_opening() {
     let v = volume(&shapes(&doc, wall));
     assert!((v - expected).abs() < 0.005 * expected, "{v} of {expected}");
 }
+
+/// The signed volume of every triangulated face set in an IFC file (mm³, the file's own unit), read
+/// back from the text.
+fn ifc_face_volume(bytes: &[u8]) -> f64 {
+    use crate::read::Value;
+    let text = String::from_utf8(bytes.to_vec()).expect("STEP text");
+    let file = curva_ifc::read::read(&text).expect("reads back");
+    let by_id: std::collections::HashMap<u32, &curva_ifc::read::Entity> =
+        file.entities.iter().map(|e| (e.id, e)).collect();
+    let list = |v: &Value| match v {
+        Value::List(items) => items.clone(),
+        other => panic!("not a list: {other:?}"),
+    };
+    let number = |v: &Value| match v {
+        Value::Real(x) => *x,
+        Value::Int(x) => *x as f64,
+        other => panic!("not a number: {other:?}"),
+    };
+    let mut volume = 0.0;
+    for face_set in file
+        .entities
+        .iter()
+        .filter(|e| e.kind == "IFCTRIANGULATEDFACESET")
+    {
+        let Value::Ref(corners) = face_set.args[0] else {
+            panic!("no point list");
+        };
+        let points: Vec<[f64; 3]> = list(&by_id[&corners].args[0])
+            .iter()
+            .map(|p| {
+                let v: Vec<f64> = list(p).iter().map(number).collect();
+                [v[0], v[1], v[2]]
+            })
+            .collect();
+        for tri in list(&face_set.args[3]) {
+            let idx: Vec<usize> = list(&tri).iter().map(|i| number(i) as usize - 1).collect();
+            let (a, b, c) = (points[idx[0]], points[idx[1]], points[idx[2]]);
+            volume += (a[0] * (b[1] * c[2] - b[2] * c[1]) - a[1] * (b[0] * c[2] - b[2] * c[0])
+                + a[2] * (b[0] * c[1] - b[1] * c[0]))
+                / 6.0;
+        }
+    }
+    volume
+}
+
+#[test]
+fn a_wall_with_an_added_block_and_a_cut_is_written_as_faces_and_reads_back_its_volume() {
+    use curva_document::{LoftInput, SolidRole};
+    use curva_kernel::Body;
+    // The wall 5000 × 230 × 3000 = 3.45e9 mm³; the block beyond its end adds 1.135e8 (its 500 mm
+    // cube less the 100 × 230 × 500 it shares with the wall); the cut takes 500 × 230 × 500 = 5.75e7.
+    let added = Body::cuboid([4900.0, -250.0, 0.0], [500.0, 500.0, 500.0]).unwrap();
+    let cut = Body::cuboid([1000.0, -250.0, 1000.0], [500.0, 500.0, 500.0]).unwrap();
+    let (doc, _wall) = house_with_solids(
+        &[],
+        vec![
+            LoftInput::Solid {
+                role: SolidRole::Added,
+                body: added,
+            },
+            LoftInput::Solid {
+                role: SolidRole::Cut,
+                body: cut,
+            },
+        ],
+    );
+    let exported = crate::ifc::export(&doc, "2026-12-27T00:00:00").expect("exports");
+    let expected = 3.45e9 + 1.135e8 - 5.75e7;
+    let v = ifc_face_volume(&exported.bytes);
+    assert!((v - expected).abs() < 0.001 * expected, "{v} of {expected}");
+}
