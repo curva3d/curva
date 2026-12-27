@@ -64,10 +64,14 @@ impl Curva {
         }
         // The Undo Several list takes back that many steps at once.
         if let Some(menus::EditAction::UndoTo(steps)) = wanted {
+            // The list was shown before a running command ended. What ending it keeps is one more step
+            // on top, which the count must take back too, or the picked step is not reached.
+            let mark = self.doc.undo_mark();
             if self.processor.is_running() {
                 self.processor.cancel(&mut self.doc);
             }
-            self.doc.undo_steps(steps);
+            let kept = self.doc.undo_mark() - mark;
+            self.doc.undo_steps(steps + kept);
         }
     }
 
