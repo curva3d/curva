@@ -432,3 +432,21 @@ fn a_file_without_a_length_unit_is_refused() {
     let file = read(&text).expect("a file");
     assert!(products(&file).is_err());
 }
+
+#[test]
+fn an_extrusion_in_a_tilted_placement_keeps_its_tilt() {
+    // The wall's placement has its Z axis tilted towards +Y (a sloped slab); the solid extrudes
+    // along its own Z, so its direction in the file's frame must be tilted, not vertical.
+    let text = FILE.replace(
+        "#3=IFCAXIS2PLACEMENT3D(#2,$,$);",
+        "#21=IFCDIRECTION((0.,0.6,0.8));\n#22=IFCDIRECTION((1.,0.,0.));\n#3=IFCAXIS2PLACEMENT3D(#2,#21,#22);\n#23=IFCAXIS2PLACEMENT3D(#2,$,$);",
+    )
+    .replace("#9=IFCLOCALPLACEMENT($,#3);", "#9=IFCLOCALPLACEMENT($,#23);");
+    let file = read(&text).expect("a file");
+    let found = products(&file).expect("products");
+    let d = found.imported[0].prisms[0].direction;
+    assert!(
+        (d[1] - 0.6).abs() < 1e-9 && (d[2] - 0.8).abs() < 1e-9,
+        "the direction {d:?} is not the tilted Z of the placement"
+    );
+}
