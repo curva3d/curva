@@ -149,6 +149,16 @@ impl Recipe for Wall {
         (option == ALIGNMENT).then(|| Alignment::ALL.iter().map(|a| a.name().to_owned()).collect())
     }
 
+    fn check_option(&self, cx: &Context<'_>, name: &str, value: f64) -> Result<(), Message> {
+        if name != OFFSET {
+            return Ok(());
+        }
+        match collapsed_side(&run_points(cx), value) {
+            Some(side) => Err(Message::with("error.offset_side", vec![side.to_string()])),
+            None => Ok(()),
+        }
+    }
+
     fn check_point(&self, cx: &Context<'_>, at: Point) -> Result<(), Message> {
         let mut run = run_points(cx);
         run.push(at);
@@ -400,6 +410,25 @@ mod tests {
             .flat_map(|i| doc.instance_shapes(&i))
             .filter_map(|(s, _)| s.body().map(|b| b.volume().unwrap()))
             .collect()
+    }
+
+    #[test]
+    fn an_offset_typed_after_the_corners_that_turns_a_side_round_is_refused_and_the_corners_stay() {
+        let mut doc = Document::default();
+        // The corners are placed; the offset typed after them would turn the 100 mm side round.
+        let processor = run(
+            &mut doc,
+            &["wall", "0,0", "4000,0", "4000,100", "offset", "150"],
+        );
+        assert!(processor.is_running(), "the command stays on");
+        assert!(
+            processor
+                .log()
+                .iter()
+                .any(|l| l.contains("too large for side")),
+            "{:?}",
+            processor.log()
+        );
     }
 
     #[test]

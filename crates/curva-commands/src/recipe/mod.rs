@@ -517,6 +517,13 @@ pub trait Recipe: Default + 'static {
         Ok(())
     }
 
+    /// Whether a number typed or clicked for option `name` is one the command can use now, with the
+    /// points it has. When not, the message says why, and the option keeps its value; the question
+    /// is asked again. Every value is usable by default.
+    fn check_option(&self, _cx: &Context<'_>, _name: &str, _value: f64) -> Result<(), Message> {
+        Ok(())
+    }
+
     fn make(&self, cx: &Context<'_>) -> Result<Made, Message>;
 
     /// The same work as [`Recipe::make`], for a slow recipe to run on its own thread against a

@@ -98,10 +98,21 @@ impl<R: Recipe> Command for RecipeCommand<R> {
                     Some(Answer::Number(value)) => Some(value),
                     _ => None,
                 };
-                return self.take_length(doc, name, typed);
+                let step = self.take_length(doc, name, typed);
+                // A refused value leaves the option being typed, so the next answer is still its value.
+                if matches!(step, Step::Refused(_)) {
+                    self.typing_option = Some(name);
+                }
+                return step;
             }
             return match answer {
-                Some(Answer::Number(value)) => self.set_option(doc, name, value),
+                Some(Answer::Number(value)) => {
+                    let step = self.set_option(doc, name, value);
+                    if matches!(step, Step::Refused(_)) {
+                        self.typing_option = Some(name);
+                    }
+                    step
+                }
                 Some(Answer::Path(typed)) => self.set_name(doc, name, &typed),
                 _ => self.ask(doc),
             };

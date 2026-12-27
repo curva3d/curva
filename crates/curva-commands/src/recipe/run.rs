@@ -354,6 +354,12 @@ impl<R: Recipe> RecipeCommand<R> {
             if let Some(message) = option.refuses(value) {
                 return Step::Failed(message);
             }
+            if let Err(message) =
+                self.recipe
+                    .check_option(&self.context(doc, &self.values), name, value)
+            {
+                return Step::Refused(message);
+            }
             let memory = self.context(doc, &self.values).memory_key(option);
             let memory = if second { second_key(&memory) } else { memory };
             doc.remember(&memory, value);
@@ -373,6 +379,12 @@ impl<R: Recipe> RecipeCommand<R> {
         };
         if let Some(message) = option.refuses(value) {
             return Step::Failed(message);
+        }
+        if let Err(message) =
+            self.recipe
+                .check_option(&self.context(doc, &self.values), name, value)
+        {
+            return Step::Refused(message);
         }
         let memory = self.context(doc, &self.values).memory_key(option);
         let kept = if matches!(
