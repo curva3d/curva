@@ -603,6 +603,8 @@ mod tests {
         "Slab",
         // Needs a wall to place the window in.
         "Window",
+        // Makes no preview: a niche is a hole, drawn once it is placed.
+        "Opening",
         "SelChain",
         "OffsetMesh",
         "SplitDisjointMesh",
