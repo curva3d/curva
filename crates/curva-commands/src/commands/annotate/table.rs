@@ -179,12 +179,9 @@ impl Recipe for Table {
         OptionDef::name(KIND, DOORS),
     ];
 
-    fn choices(&self, _cx: &Context<'_>, option: &str) -> Option<Vec<String>> {
-        (option == NUMBER).then(|| NUMBER_WORDS.map(str::to_owned).to_vec())
-    }
-
     fn choices(&self, cx: &Context<'_>, option: &str) -> Option<Vec<String>> {
         match option {
+            NUMBER => Some(NUMBER_WORDS.map(str::to_owned).to_vec()),
             SORT | THEN => {
                 let kind = kind_of(&cx.name(KIND));
                 let columns =
