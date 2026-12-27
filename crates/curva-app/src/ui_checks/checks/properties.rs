@@ -2,9 +2,11 @@
 //! running command's settings.
 
 use super::*;
+use crate::ui_checks::{HOVER, spot_rect};
 
 pub(super) fn properties() -> Vec<Step> {
     let mut steps = view_and_several();
+    steps.extend(door_groups());
     steps.extend(command_settings());
     steps
 }
@@ -72,6 +74,41 @@ fn view_and_several() -> Vec<Step> {
     ]
 }
 
+/// A door in the first wall: its library settings in groups, all but Shape folded.
+fn door_groups() -> Vec<Step> {
+    vec![
+        Step::Command("door"),
+        Step::Command("2000,300"),
+        Step::Wait(6),
+        Step::Do("give Properties the window's height", tall_properties),
+        Step::Do("select the door", |c, _, _| {
+            let id = door(c).ok_or("no door")?.0;
+            c.doc.select(&[id]);
+            Ok(format!("{id}"))
+        }),
+        Step::Wait(SETTLE),
+        Step::Picture("door.png"),
+        Step::Do("scroll Properties to its groups that fold", scroll_down),
+        Step::Wait(SETTLE),
+        Step::Picture("door-groups.png"),
+        Step::Click(Spot::Noted("field", "Drawing", 0.0, 0.0), false),
+        Step::Wait(SETTLE),
+        Step::Picture("door-drawing.png"),
+        Step::Check("R8 a click on Drawing opens its settings", |_, ui, _| {
+            let open = spot_rect(ui.ctx(), ("field", "Plan opening angle"));
+            verdict(open.is_some(), format!("{open:?}"))
+        }),
+        Step::Escape,
+        Step::Wait(3),
+    ]
+}
+
+/// The door, with its own settings.
+fn door(c: &Curva) -> Option<(u64, curva_document::opo::OpoObject)> {
+    let mut all = walls(c).into_iter();
+    all.find(|(_, opo)| opo.opo_type == curva_architecture::doors::DOOR_TYPE)
+}
+
 fn command_settings() -> Vec<Step> {
     vec![
         Step::Do("put the panels back, Layers in front", |c, _, _| {
@@ -132,7 +169,24 @@ fn tall_properties(c: &mut Curva, _: &egui::Ui, _: &mut UiChecks) -> Result<Stri
     Ok("floating".to_owned())
 }
 
-/// Every wall, with its own settings.
+/// Turns the wheel over Properties until its folded groups are in view.
+fn scroll_down(_: &mut Curva, ui: &egui::Ui, run: &mut UiChecks) -> Result<String, String> {
+    let drawing = spot_rect(ui.ctx(), ("field", "Drawing")).ok_or("no Drawing group")?;
+    let down = drawing.center().y - 400.0;
+    let over = egui::pos2(drawing.center().x, 400.0);
+    run.timed.push((0, egui::Event::PointerMoved(over)));
+    let wheel = egui::Event::MouseWheel {
+        unit: egui::MouseWheelUnit::Point,
+        delta: egui::vec2(0.0, -down),
+        phase: egui::TouchPhase::Move,
+        modifiers: egui::Modifiers::NONE,
+        source: egui::MouseWheelSource::Unknown,
+    };
+    run.timed.push((HOVER, wheel));
+    Ok(format!("{down} points"))
+}
+
+/// Every wall and door, with its own settings.
 fn walls(c: &Curva) -> Vec<(u64, curva_document::opo::OpoObject)> {
     let objects = c.doc.state().objects.iter();
     objects
