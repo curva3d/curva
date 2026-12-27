@@ -243,6 +243,22 @@ pub enum ThemeChoice {
     Dark,
 }
 
+/// The print choices last made. Which sheets are ticked is not kept.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct PrintChoices {
+    /// The colours: `Colour`, `Grey` or `Black`; anything else prints as shown.
+    pub colour: String,
+    /// The paper's name, such as `A3`; empty for the sheet's own size.
+    pub paper: String,
+    /// Whether line widths stay as set when a page is drawn smaller.
+    pub keep_widths: bool,
+    /// Whether it goes to the printer rather than a PDF.
+    pub printer: bool,
+    /// Whether each sheet is its own PDF.
+    pub each_sheet: bool,
+}
+
 /// The user's settings, kept beside the layout in Curva's own folder.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -273,6 +289,8 @@ pub struct Settings {
     pub sketchup: curva_document::formats::SketchUpImport,
     /// Whether those choices are used without showing the SketchUp import dialog.
     pub sketchup_always: bool,
+    /// The print choices last made, kept between sessions.
+    pub print: PrintChoices,
     /// How large the interface is drawn, in percent: 100 to 200, as Apple's text size.
     pub interface_size: u32,
     /// Firmer edges, nearly solid panels and stronger quiet text, as Apple's Increase contrast.
@@ -310,6 +328,7 @@ impl Default for Settings {
             desktop_offered: false,
             sketchup: curva_document::formats::SketchUpImport::default(),
             sketchup_always: false,
+            print: PrintChoices::default(),
             interface_size: 100,
             increased_contrast: false,
             reduce_motion: false,
