@@ -21,33 +21,7 @@ impl Curva {
         } else {
             curva_viewport::print::PrintColour::Display
         };
-        let mut drawings = Vec::new();
-        let mut printed_ids = Vec::new();
-        let mut skipped = 0;
-        for id in &job.layouts {
-            let left_out = self.doc.details_left_out(*id);
-            if left_out > 0 {
-                let line = self.text.render(&Message::with(
-                    "error.print_detail_skipped",
-                    vec![left_out.to_string(), self.sheet_file_name(*id)],
-                ));
-                self.processor.note(line);
-            }
-            match curva_viewport::print::layout_drawing(&self.doc, *id, &fields, colour) {
-                Some(drawing) => {
-                    drawings.push((self.sheet_file_name(*id), drawing));
-                    printed_ids.push(*id);
-                }
-                None => skipped += 1,
-            }
-        }
-        if skipped > 0 {
-            let line = self.text.render(&Message::with(
-                "error.print_skipped",
-                vec![skipped.to_string()],
-            ));
-            self.processor.note(line);
-        }
+        let (drawings, printed_ids) = self.job_drawings(job, &fields, colour);
         if drawings.is_empty() {
             let line = self.text.render(&Message::new("error.print_nothing"));
             self.processor.note(line);
@@ -98,9 +72,59 @@ impl Curva {
                 None => Some(Message::new("error.print_no_format")),
             },
         };
-        // The sheets sent to a PDF or the printer are recorded as printed, so a later print can take only the
-        // sheets changed since, unless the write failed. (A print command's send that fails later is not seen here.)
-        let written = report.as_ref().is_none_or(|m| !m.key.starts_with("error."));
+        self.record_printed(job, report.as_ref(), printed_ids);
+        if let Some(report) = report {
+            let line = self.text.render(&report);
+            self.processor.note(line);
+        }
+        self.note_empty_fields(job, &fields);
+    }
+
+    /// Makes each of the job's sheets into a drawing, with its file name, and returns them with the ids of the sheets
+    /// drawn. Reports the detail left out on each sheet and the sheets skipped.
+    fn job_drawings(
+        &mut self,
+        job: &PrintJob,
+        fields: &curva_document::fields::FieldContext,
+        colour: curva_viewport::print::PrintColour,
+    ) -> (
+        Vec<(String, curva_viewport::print::LayoutDrawing)>,
+        Vec<u64>,
+    ) {
+        let mut drawings = Vec::new();
+        let mut printed_ids = Vec::new();
+        let mut skipped = 0;
+        for id in &job.layouts {
+            let left_out = self.doc.details_left_out(*id);
+            if left_out > 0 {
+                let line = self.text.render(&Message::with(
+                    "error.print_detail_skipped",
+                    vec![left_out.to_string(), self.sheet_file_name(*id)],
+                ));
+                self.processor.note(line);
+            }
+            match curva_viewport::print::layout_drawing(&self.doc, *id, fields, colour) {
+                Some(drawing) => {
+                    drawings.push((self.sheet_file_name(*id), drawing));
+                    printed_ids.push(*id);
+                }
+                None => skipped += 1,
+            }
+        }
+        if skipped > 0 {
+            let line = self.text.render(&Message::with(
+                "error.print_skipped",
+                vec![skipped.to_string()],
+            ));
+            self.processor.note(line);
+        }
+        (drawings, printed_ids)
+    }
+
+    /// Records the sheets sent to a PDF or the printer as printed, so a later print can take only the sheets changed
+    /// since, unless the write failed. A print command's send that fails later is not seen here.
+    fn record_printed(&mut self, job: &PrintJob, report: Option<&Message>, printed_ids: Vec<u64>) {
+        let written = report.is_none_or(|m| !m.key.starts_with("error."));
         if written
             && matches!(
                 job.to,
@@ -111,11 +135,6 @@ impl Curva {
                 self.doc.mark_sheet_printed(id);
             }
         }
-        if let Some(report) = report {
-            let line = self.text.render(&report);
-            self.processor.note(line);
-        }
-        self.note_empty_fields(job, &fields);
     }
 
     /// Sends the pages to the system's printer: the PDF is written to a file of its own for this print, and the

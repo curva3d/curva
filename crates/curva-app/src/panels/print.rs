@@ -89,23 +89,44 @@ fn layout_ticks(ui: &mut egui::Ui, chosen: &mut Vec<u64>, layouts: &[(u64, Strin
 }
 
 /// The sheets a print takes: the ticked ones in the sheets' own order, and with `only_changed`
-/// only those `changed` says have changed since their last print.
+/// only those listed in `changed`, the sheets changed since their last print.
 fn sheets_to_print(
     sheets: &[u64],
     ticked: &[u64],
     only_changed: bool,
-    changed: impl Fn(u64) -> bool,
+    changed: &[u64],
 ) -> Vec<u64> {
     sheets
         .iter()
         .copied()
-        .filter(|id| ticked.contains(id) && (!only_changed || changed(*id)))
+        .filter(|id| ticked.contains(id) && (!only_changed || changed.contains(id)))
         .collect()
 }
 
-/// How many of the sheets have changed since their last print, for the Changed only count.
-fn changed_count(sheets: &[u64], changed: impl Fn(u64) -> bool) -> usize {
-    sheets.iter().filter(|id| changed(**id)).count()
+/// The sheets, in their order, that have changed since their last print. Each check serialises the
+/// whole state, so the panel makes this list once per frame and reuses it.
+fn changed_sheets(sheets: &[u64], changed: impl Fn(u64) -> bool) -> Vec<u64> {
+    sheets.iter().copied().filter(|id| changed(*id)).collect()
+}
+
+/// The Changed only toggle, with how many sheets changed since their last print in its label.
+fn changed_only_row(ui: &mut egui::Ui, changed_only: &mut bool, count: String, help: String) {
+    ui.horizontal(|ui| ui_kit::toggle(ui, changed_only, count).on_hover_text(help));
+}
+
+/// The job the Print button asks for: the sheets, colour or black, and a PDF, one PDF a sheet or the printer.
+fn print_job(panel: &PrintPanel, printing: &[u64]) -> PrintJob {
+    PrintJob {
+        layouts: printing.to_vec(),
+        black: panel.black,
+        to: if panel.printer {
+            PrintTo::Printer
+        } else if panel.each_sheet {
+            PrintTo::PdfEachSheet(String::new())
+        } else {
+            PrintTo::Pdf(String::new())
+        },
+    }
 }
 
 /// Colour as displayed or everything black, and a PDF or the printer.
@@ -234,30 +255,20 @@ impl Curva {
         layout_ticks(ui, chosen, &layouts);
         ui.separator();
         print_choices(ui, panel, &say);
-        let changed_now = changed_count(&ids, |id| self.doc.sheet_changed_since_print(id));
-        ui.horizontal(|ui| {
-            let count = self.text.render(&Message::with(
-                "ui.print.changed_only",
-                vec![changed_now.to_string(), ids.len().to_string()],
-            ));
-            ui_kit::toggle(ui, &mut panel.changed_only, count)
-                .on_hover_text(say("ui.print.changed_help"));
-        });
+        let changed = changed_sheets(&ids, |id| self.doc.sheet_changed_since_print(id));
+        let count = self.text.render(&Message::with(
+            "ui.print.changed_only",
+            vec![changed.len().to_string(), ids.len().to_string()],
+        ));
+        changed_only_row(
+            ui,
+            &mut panel.changed_only,
+            count,
+            say("ui.print.changed_help"),
+        );
         let chosen = panel.chosen.clone().unwrap_or_default();
-        let printing = sheets_to_print(&ids, &chosen, panel.changed_only, |id| {
-            self.doc.sheet_changed_since_print(id)
-        });
-        let job = PrintJob {
-            layouts: printing.clone(),
-            black: panel.black,
-            to: if panel.printer {
-                PrintTo::Printer
-            } else if panel.each_sheet {
-                PrintTo::PdfEachSheet(String::new())
-            } else {
-                PrintTo::Pdf(String::new())
-            },
-        };
+        let printing = sheets_to_print(&ids, &chosen, panel.changed_only, &changed);
+        let job = print_job(panel, &printing);
         let busy = panel.saving.is_some();
         let go = ui
             .add_enabled(
@@ -452,7 +463,7 @@ impl Curva {
 
 #[cfg(test)]
 mod changed_tests {
-    use super::{changed_count, sheets_to_print};
+    use super::{changed_sheets, sheets_to_print};
     use curva_document::Document;
     use curva_document::layouts::paper_size;
 
@@ -464,17 +475,17 @@ mod changed_tests {
         let sections = doc.add_layout("Sections".to_owned(), paper, true);
         let ids = [plans, sections];
         assert_eq!(
-            changed_count(&ids, |id| doc.sheet_changed_since_print(id)),
+            changed_sheets(&ids, |id| doc.sheet_changed_since_print(id)).len(),
             2
         );
         assert!(doc.mark_sheet_printed(plans));
         assert_eq!(
-            changed_count(&ids, |id| doc.sheet_changed_since_print(id)),
+            changed_sheets(&ids, |id| doc.sheet_changed_since_print(id)).len(),
             1
         );
         assert!(doc.set_layout_text(plans, curva_document::layout_folders::NUMBER, "A-101"));
         assert_eq!(
-            changed_count(&ids, |id| doc.sheet_changed_since_print(id)),
+            changed_sheets(&ids, |id| doc.sheet_changed_since_print(id)).len(),
             2
         );
     }
@@ -483,13 +494,16 @@ mod changed_tests {
     fn only_the_ticked_changed_sheets_print_in_sheet_order() {
         let sheets = [1, 2, 3, 4];
         let ticked = [4, 2, 3];
-        let changed = |id: u64| id != 3;
+        let changed = [1, 2, 4];
         assert_eq!(
-            sheets_to_print(&sheets, &ticked, false, changed),
+            sheets_to_print(&sheets, &ticked, false, &changed),
             vec![2, 3, 4]
         );
-        assert_eq!(sheets_to_print(&sheets, &ticked, true, changed), vec![2, 4]);
-        assert!(sheets_to_print(&sheets, &[], true, changed).is_empty());
+        assert_eq!(
+            sheets_to_print(&sheets, &ticked, true, &changed),
+            vec![2, 4]
+        );
+        assert!(sheets_to_print(&sheets, &[], true, &changed).is_empty());
     }
 }
 
