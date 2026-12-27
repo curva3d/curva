@@ -43,6 +43,8 @@ mod command_line;
 mod cplane_history;
 mod descriptions;
 mod desktop;
+mod dimension_edit;
+mod dimension_layout;
 mod dots;
 mod file_dialogs;
 mod flat_space;
@@ -61,7 +63,11 @@ mod mesh_preview;
 mod mouse;
 mod named_views;
 mod navigation;
+mod neighbour_dimensions;
+mod neighbours;
 mod notices;
+mod opening_dimensions;
+mod opening_slide;
 mod opo_select;
 mod pan;
 mod pane_drawing;
@@ -82,6 +88,7 @@ mod sheets_png;
 mod shortcut_profile;
 mod shortcut_settings;
 mod shortcuts;
+mod size_dimensions;
 mod sketchup_import;
 mod slab_edit;
 mod status_bar;
@@ -95,6 +102,7 @@ mod ui_kit;
 mod ui_pictures;
 mod updates;
 mod viewports;
+mod wall_dimensions;
 mod wall_edit;
 
 #[allow(clippy::wildcard_imports)]
@@ -204,6 +212,8 @@ struct Curva {
     /// The model and selection last drawn, and whether the hidden objects were drawn alone, as
     /// while ShowSelected asks.
     drawn: Option<(State, Vec<u64>, bool)>,
+    /// The sheet's own snap places the outlines were drawn with (its corners and edge middles).
+    sheet_places: Vec<Point>,
     benchmark: Option<Benchmark>,
     /// Keeps a recovery copy of the model; off for benchmarks.
     autosave: Option<recovery::Autosave>,
@@ -219,8 +229,10 @@ struct Curva {
     last_aim: Option<Point>,
     /// The last aim, with its snap, held while the view is turned or slid.
     held_aim: Option<(Point, Option<SnapHit>)>,
-    /// Objects copied with Ctrl+C or Ctrl+X, with their layers, for Ctrl+V.
-    clipboard: Vec<(Shape, Option<u64>, Option<curva_document::Recipe>)>,
+    /// Objects copied with Ctrl+C or Ctrl+X, each with its memory, for Ctrl+V; and the document
+    /// they came from, so a paste knows whether their walls are there.
+    clipboard: Vec<(curva_document::Object, Option<curva_document::Recipe>)>,
+    clipboard_source: u64,
     /// The command bar's own lines: an update on offer, the welcome.
     notices: Vec<Notice>,
     /// A newer release on offer.
@@ -239,6 +251,8 @@ struct Curva {
     startup: Startup,
     /// The panels' focus, sliding and dragging.
     frames: Frames,
+    /// The undo steps of drags on numbers in the panels: one drag is one step.
+    drags: curva_document::DragSteps,
     /// The Settings panel's tab and the questions it is asking.
     settings_ui: SettingsUi,
     /// The top bar's chosen command tab and specialization.
@@ -298,6 +312,7 @@ impl Curva {
             scene: Arc::new(Vec::new()),
             measured: panels::measure::Measure::default(),
             drawn: None,
+            sheet_places: Vec::new(),
             // Made after `starting_panes` has made the model.
             benchmark: benchmark.map(Benchmark::of),
             autosave,
@@ -308,6 +323,7 @@ impl Curva {
             last_aim: None,
             held_aim: None,
             clipboard: Vec::new(),
+            clipboard_source: 0,
             notices: Vec::new(),
             update: None,
             ghosted: (Vec::new(), Arc::new(Vec::new())),
@@ -320,6 +336,7 @@ impl Curva {
                 ..Startup::default()
             },
             frames: Frames::default(),
+            drags: Default::default(),
             settings_ui: SettingsUi::default(),
             bar: TopBar::default(),
             command_bar,
@@ -522,6 +539,8 @@ impl Curva {
     }
 
     fn frame_ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
+        let (down, escape) = ui.input(|i| (i.pointer.any_down(), i.key_pressed(egui::Key::Escape)));
+        self.drags.observe(&mut self.doc, down, escape);
         self.take_ui_harnesses(ui);
         self.apply_theme(ui.ctx());
         self.serve_file_dialogs(frame);

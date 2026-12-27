@@ -223,6 +223,30 @@ fn style_of(
 }
 
 /// What one object prints as, through `placing`.
+/// The filled outlines of an annotation's letters and arrowheads, one fill for each group.
+fn fill_marks(
+    fills: &[Vec<Curve>],
+    placing: &Placing<'_>,
+    colour: Colour,
+    source: u64,
+    marks: &mut Vec<Mark>,
+) {
+    for group in fills {
+        let contours: Vec<Vec<[f64; 2]>> = group
+            .iter()
+            .filter_map(|c| c.sample().ok())
+            .filter_map(|points| placing.outline(&points))
+            .collect();
+        if !contours.is_empty() {
+            marks.push(Mark::Fill {
+                contours,
+                colour,
+                source: Some(source),
+            });
+        }
+    }
+}
+
 fn marks_of(
     state: &State,
     object: &Object,
@@ -286,20 +310,7 @@ fn marks_of(
                         line(&points, None, marks);
                     }
                 }
-                for group in &drawing.fills {
-                    let contours: Vec<Vec<[f64; 2]>> = group
-                        .iter()
-                        .filter_map(|c| c.sample().ok())
-                        .filter_map(|points| placing.outline(&points))
-                        .collect();
-                    if !contours.is_empty() {
-                        marks.push(Mark::Fill {
-                            contours,
-                            colour,
-                            source: Some(object.id),
-                        });
-                    }
-                }
+                fill_marks(&drawing.fills, placing, colour, object.id, marks);
             }
         }
     }
