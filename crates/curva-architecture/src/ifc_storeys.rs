@@ -3,7 +3,7 @@
 
 use crate::walls::{self, Run};
 use curva_document::levels::Levels;
-use curva_ifc::{Building, Proxy, Slab, Storey, Wall};
+use curva_ifc::{Building, Member, Proxy, Slab, Storey, Wall};
 
 /// The storey of the walls that stand on no level.
 const NO_LEVEL: &str = "Ground floor";
@@ -16,6 +16,7 @@ struct Level<'a> {
     walls: Vec<Wall>,
     slabs: Vec<Slab>,
     proxies: Vec<Proxy>,
+    members: Vec<Member>,
 }
 
 impl<'a> Level<'a> {
@@ -27,6 +28,7 @@ impl<'a> Level<'a> {
             walls: Vec::new(),
             slabs: Vec::new(),
             proxies: Vec::new(),
+            members: Vec::new(),
         }
     }
 }
@@ -47,6 +49,7 @@ fn storey_of(storeys: &mut Vec<Level<'_>>, level: Option<u64>) -> usize {
 /// The file of `built`, whose walls came from `runs`, each standing on the level `on` names.
 /// `unit_mm` is the model's unit, in which the levels' heights are given. A model with no levels
 /// is one storey, as `built` has it.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn file(
     levels: &Levels,
     unit_mm: f64,
@@ -55,6 +58,7 @@ pub(crate) fn file(
     on: &[Option<u64>],
     slabs: Vec<(Option<u64>, Slab)>,
     proxies: Vec<Proxy>,
+    members: Vec<(Option<u64>, Member)>,
 ) -> String {
     if levels.is_empty() {
         let storey = Storey {
@@ -63,40 +67,30 @@ pub(crate) fn file(
             walls: &built.walls,
         };
         let slabs: Vec<Slab> = slabs.into_iter().map(|(_, slab)| slab).collect();
-        return curva_ifc::storeys_view_with_proxies(
+        let members: Vec<Member> = members.into_iter().map(|(_, m)| m).collect();
+        return curva_ifc::storeys_view_with_solids(
             &built.name,
             &built.time_stamp,
             &[storey],
             &[slabs],
             &[proxies],
+            &[members],
         );
     }
-    // Each built wall's level: a run makes one wall for each of its straight pieces, in order.
-    let of_wall = runs.iter().zip(on).flat_map(|(run, level)| {
-        let pieces = walls::pieces(std::slice::from_ref(run)).2;
-        std::iter::repeat_n(*level, pieces.iter().flatten().count())
-    });
-    let lowest_first = levels.highest_first().into_iter().rev();
-    let mut storeys: Vec<Level<'_>> = lowest_first
+    let mut storeys: Vec<Level<'_>> = levels
+        .highest_first()
+        .into_iter()
+        .rev()
         .map(|l| Level::new(Some(l.id), &l.name, l.elevation * unit_mm))
         .collect();
-    for (mut wall, level) in built.walls.into_iter().zip(of_wall) {
-        let at = storey_of(&mut storeys, level);
-        wall.base -= storeys[at].elevation;
-        storeys[at].walls.push(wall);
-    }
-    for (level, mut slab) in slabs {
-        let at = storey_of(&mut storeys, level);
-        slab.bottom -= storeys[at].elevation;
-        storeys[at].slabs.push(slab);
-    }
-    for proxy in proxies {
-        let at = storey_of(&mut storeys, None);
-        storeys[at].proxies.push(proxy);
-    }
+    place(&mut storeys, built.walls, runs, on, slabs, proxies, members);
     let proxies: Vec<Vec<Proxy>> = storeys
         .iter_mut()
         .map(|s| std::mem::take(&mut s.proxies))
+        .collect();
+    let members: Vec<Vec<Member>> = storeys
+        .iter_mut()
+        .map(|s| std::mem::take(&mut s.members))
         .collect();
     let slabs: Vec<Vec<Slab>> = storeys
         .iter_mut()
@@ -110,16 +104,62 @@ pub(crate) fn file(
             walls: &s.walls,
         })
         .collect();
-    curva_ifc::storeys_view_with_proxies(&built.name, &built.time_stamp, &storeys, &slabs, &proxies)
+    curva_ifc::storeys_view_with_solids(
+        &built.name,
+        &built.time_stamp,
+        &storeys,
+        &slabs,
+        &proxies,
+        &members,
+    )
+}
+
+/// Puts each wall, slab, proxy and member on the storey of its level (a proxy with no level on the
+/// first storey). Walls and slabs and members move down to their storey's level.
+fn place(
+    storeys: &mut Vec<Level<'_>>,
+    walls: Vec<Wall>,
+    runs: &[Run],
+    on: &[Option<u64>],
+    slabs: Vec<(Option<u64>, Slab)>,
+    proxies: Vec<Proxy>,
+    members: Vec<(Option<u64>, Member)>,
+) {
+    // Each built wall's level: a run makes one wall for each of its straight pieces, in order.
+    let of_wall = runs.iter().zip(on).flat_map(|(run, level)| {
+        let pieces = walls::pieces(std::slice::from_ref(run)).2;
+        std::iter::repeat_n(*level, pieces.iter().flatten().count())
+    });
+    for (mut wall, level) in walls.into_iter().zip(of_wall) {
+        let at = storey_of(storeys, level);
+        wall.base -= storeys[at].elevation;
+        storeys[at].walls.push(wall);
+    }
+    for (level, mut slab) in slabs {
+        let at = storey_of(storeys, level);
+        slab.bottom -= storeys[at].elevation;
+        storeys[at].slabs.push(slab);
+    }
+    for proxy in proxies {
+        let at = storey_of(storeys, None);
+        storeys[at].proxies.push(proxy);
+    }
+    for (level, mut member) in members {
+        let at = storey_of(storeys, level);
+        member.start[2] -= storeys[at].elevation;
+        member.end[2] -= storeys[at].elevation;
+        storeys[at].members.push(member);
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use crate::ifc::export;
+    use crate::members::{BEAM_TYPE, COLUMN_TYPE};
     use crate::walls::WALL_TYPE;
-    use curva_document::Document;
     use curva_document::levels::OnLevel;
     use curva_document::opo::{OpoObject, PATH};
+    use curva_document::{Document, Unit};
 
     fn wall(y: f64, z: f64, level: Option<u64>) -> OpoObject {
         let mut wall =
@@ -211,6 +251,86 @@ mod tests {
         assert_eq!(
             storeys(&text),
             [("Basement".to_owned(), 1), ("Ground floor".to_owned(), 1)],
+            "{text}"
+        );
+    }
+
+    /// A column or a beam of 0.3 by 0.2 m (sizes are always metres), from `from` to `to`, on a level.
+    fn member(kind: &str, from: [f64; 3], to: [f64; 3], level: Option<u64>) -> OpoObject {
+        let mut object = OpoObject::new(kind)
+            .with_input(PATH, vec![from, to])
+            .with_value("profile_kind", serde_json::json!("rectangle"))
+            .with_value("width", serde_json::json!(0.3))
+            .with_value("depth", serde_json::json!(0.2));
+        object.level = level.map(|id| OnLevel {
+            id,
+            reaches_above: true,
+        });
+        object
+    }
+
+    /// A column and a beam on the first floor, in whatever unit the model is in: the column
+    /// rises the storey's height, the beam is 5 m long.
+    fn column_and_beam_on_first_floor(doc: &mut Document, storey: f64) -> String {
+        doc.add_level("Ground floor", 0.0).unwrap();
+        let first = doc.add_level("First floor", storey).unwrap();
+        let top = 2.0 * storey;
+        let beam_length = 5.0 * storey / 2.6;
+        doc.add_opo(member(
+            COLUMN_TYPE,
+            [0.0, 0.0, storey],
+            [0.0, 0.0, top],
+            Some(first),
+        ));
+        doc.add_opo(member(
+            BEAM_TYPE,
+            [0.0, 0.0, top],
+            [beam_length, 0.0, top],
+            Some(first),
+        ));
+        written(doc)
+    }
+
+    #[test]
+    fn a_column_and_a_beam_on_level_two_are_in_that_storey_in_millimetres() {
+        let mut doc = Document::default();
+        let text = column_and_beam_on_first_floor(&mut doc, 2600.0);
+        assert_eq!(
+            storeys(&text),
+            [
+                ("Ground floor".to_owned(), 0),
+                ("First floor".to_owned(), 2)
+            ],
+            "{text}"
+        );
+        assert_eq!(text.matches("=IFCCOLUMN(").count(), 1, "{text}");
+        assert_eq!(text.matches("=IFCBEAM(").count(), 1, "{text}");
+        // The section is 300 by 200 mm, the column 2600 mm high, the beam 5000 mm long.
+        assert!(text.contains("300.") && text.contains("200."), "{text}");
+        assert!(
+            text.contains(",2600.)") && text.contains(",5000.)"),
+            "{text}"
+        );
+    }
+
+    #[test]
+    fn a_column_and_a_beam_on_level_two_are_in_that_storey_in_metres() {
+        let mut doc = Document::default();
+        doc.set_unit(Unit::Metres, false);
+        let text = column_and_beam_on_first_floor(&mut doc, 2.6);
+        assert_eq!(
+            storeys(&text),
+            [
+                ("Ground floor".to_owned(), 0),
+                ("First floor".to_owned(), 2)
+            ],
+            "{text}"
+        );
+        assert_eq!(text.matches("=IFCCOLUMN(").count(), 1, "{text}");
+        assert_eq!(text.matches("=IFCBEAM(").count(), 1, "{text}");
+        assert!(text.contains("300.") && text.contains("200."), "{text}");
+        assert!(
+            text.contains(",2600.)") && text.contains(",5000.)"),
             "{text}"
         );
     }

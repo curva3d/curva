@@ -18,6 +18,13 @@ pub(super) fn architecture(pen: &Pen<'_>, key: &str) -> bool {
         "wallextendto" => wall_extend_to(pen),
         "curtainwall" => curtain_wall(pen),
         "levels" => levels(pen),
+        "column" => column(pen),
+        "beam" => beam(pen),
+        "renumbermarks" => renumber_marks(pen),
+        "columnextend" => column_extend(pen, true),
+        "unextendcolumns" => column_extend(pen, false),
+        "beamcut" => beam_cut(pen),
+        "joinbeams" => join_beams(pen),
         _ => return false,
     }
     true
@@ -147,4 +154,46 @@ fn slab(pen: &Pen<'_>) {
         false,
     );
     pen.line_in((12.0, 15.0), (12.0, 18.0), pen.stroke());
+}
+
+/// Numbered marks: a ring with a short stroke through it, then a second ring below.
+fn renumber_marks(pen: &Pen<'_>) {
+    pen.ring(8.0, 8.0);
+    pen.ring(16.0, 16.0);
+    pen.line_in((8.0, 4.0), (8.0, 12.0), pen.stroke());
+}
+/// A column in plan: a square, with its cross.
+fn column(pen: &Pen<'_>) {
+    pen.path(&[(6.0, 6.0), (16.0, 6.0), (16.0, 16.0), (6.0, 16.0)], true);
+    pen.line((6.0, 6.0), (16.0, 16.0));
+    pen.line((16.0, 6.0), (6.0, 16.0));
+}
+
+/// A beam in plan: a long bar.
+fn beam(pen: &Pen<'_>) {
+    pen.path(&[(2.0, 9.0), (20.0, 9.0), (20.0, 13.0), (2.0, 13.0)], true);
+}
+
+/// A column with an arrow out of its top (`up`) or its bottom.
+fn column_extend(pen: &Pen<'_>, up: bool) {
+    pen.path(&[(7.0, 9.0), (15.0, 9.0), (15.0, 17.0), (7.0, 17.0)], true);
+    let (tip, tail) = if up { (2.0, 9.0) } else { (20.0, 17.0) };
+    pen.line((11.0, tail), (11.0, tip));
+    let arrow = if up { 4.0 } else { -4.0 };
+    pen.line((11.0, tip), (9.0, tip + arrow));
+    pen.line((11.0, tip), (13.0, tip + arrow));
+}
+
+/// A beam with its end cut at an angle.
+fn beam_cut(pen: &Pen<'_>) {
+    pen.path(&[(2.0, 9.0), (16.0, 9.0), (20.0, 13.0), (2.0, 13.0)], true);
+    pen.line((16.0, 9.0), (20.0, 13.0));
+}
+
+/// Two beams meeting at a corner in plan.
+fn join_beams(pen: &Pen<'_>) {
+    pen.path(
+        &[(2.0, 9.0), (14.0, 9.0), (14.0, 2.0), (18.0, 2.0), (18.0, 13.0), (2.0, 13.0)],
+        true,
+    );
 }

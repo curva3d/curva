@@ -33,6 +33,8 @@ pub use drag_steps::DragSteps;
 pub use grips::Grip;
 pub use undo_budget::UndoLimits;
 pub mod blocks;
+pub mod joints;
+pub mod quantities;
 pub use blocks::{BlockDefinition, BlockEdit, Instance, PLACED_AS_IS, Placement};
 mod disk;
 mod layer_states;
@@ -65,7 +67,15 @@ pub mod meshing;
 pub mod opo;
 pub use opening_flip::OpeningSide;
 mod opening_flip;
+mod opo_covers;
 mod opo_fit;
+mod own_profiles;
+mod profile_curve;
+pub use profile_curve::{ProfileCurve, closed_curve};
+pub use own_profiles::{
+    FILE_KEY as OWN_PROFILES_FILE_KEY, NAME_EMPTY, NAME_TAKEN, OwnProfile,
+    file_text as own_profiles_file_text, from_file_text as own_profiles_from_file_text,
+};
 mod organise;
 pub mod plan;
 pub mod primitive_sizes;
@@ -104,6 +114,7 @@ mod object;
 mod opening_transform;
 mod snapshot;
 mod state;
+pub mod tags;
 pub use groups::numbered_group_name;
 pub use layer_states::LayerState;
 pub use layers::*;

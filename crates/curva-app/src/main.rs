@@ -29,6 +29,8 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
 mod agent;
+mod window_icon;
+use window_icon::{read_icon, window_icon};
 mod aiming;
 mod app_window;
 mod arguments;
@@ -260,6 +262,10 @@ struct Curva {
     /// they came from, so a paste knows whether their walls are there.
     clipboard: Vec<(curva_document::Object, Option<curva_document::Recipe>)>,
     clipboard_source: u64,
+    /// The layers the copied objects are on, so a paste into another file finds them by name.
+    clipboard_layers: Vec<curva_document::Layer>,
+    /// The own profiles the copied objects name, as they were in the copying document (Ctrl+V).
+    clipboard_profiles: Vec<curva_document::OwnProfile>,
     /// The command bar's own lines: an update on offer, the welcome.
     notices: Vec<Notice>,
     /// A newer release on offer.
@@ -355,6 +361,8 @@ impl Curva {
             held_aim: None,
             clipboard: Vec::new(),
             clipboard_source: 0,
+            clipboard_layers: Vec::new(),
+            clipboard_profiles: Vec::new(),
             notices: Vec::new(),
             update: None,
             ghosted: (Vec::new(), Arc::new(Vec::new())),
