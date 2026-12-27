@@ -2,12 +2,10 @@
 //! points near it moving to keep the shape as close as they can (#736).
 
 use crate::commands::unexpected;
+use crate::recipe::on_curve;
 use crate::{Answer, Command, Kind, Live, Message, Request, Step};
 use curva_document::Document;
 use curva_kernel::{Curve, Point, Spline};
-
-/// How far from a curve a picked point may be, in millimetres, to mean that curve.
-const ON_CURVE: f64 = 1e-3;
 
 /// The running command.
 #[derive(Default)]
@@ -24,7 +22,7 @@ fn ask_place(key: &'static str) -> Step {
 
 /// The curve under `at` without the inner knot nearest `at`.
 fn removed_at(doc: &Document, at: Point) -> Option<Result<(u64, Curve), String>> {
-    let (id, curve) = doc.editable_curve_at(at, ON_CURVE)?;
+    let (id, curve) = doc.editable_curve_at(at, on_curve(doc.state().unit))?;
     let spline = match Spline::of(&curve).and_then(Spline::clamped) {
         Ok(spline) => spline,
         Err(error) => return Some(Err(error.to_string())),

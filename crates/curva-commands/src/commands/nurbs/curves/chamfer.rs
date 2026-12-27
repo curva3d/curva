@@ -7,7 +7,7 @@
 use super::corner::{EXTEND_ARCS, EXTEND_OTHERS, JOIN, TRIM, corner_made, offered, reach};
 use crate::Message;
 use crate::commands::curve_at;
-use crate::recipe::{Context, Made, ON_CURVE, OptionDef, Recipe, StepDef, Value};
+use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef, Value, on_curve};
 use curva_kernel::chamfer_reaching;
 
 const DISTANCES: &str = "Distances";
@@ -52,8 +52,8 @@ impl Recipe for Chamfer {
         let failed =
             |e: curva_kernel::KernelError| Message::with("error.geometry", vec![e.to_string()]);
         let (Some((first_id, first)), Some((second_id, second))) = (
-            curve_at(cx.doc, a, ON_CURVE).map_err(failed)?,
-            curve_at(cx.doc, b, ON_CURVE).map_err(failed)?,
+            curve_at(cx.doc, a, on_curve(cx.doc.state().unit)).map_err(failed)?,
+            curve_at(cx.doc, b, on_curve(cx.doc.state().unit)).map_err(failed)?,
         ) else {
             return Ok(Made::default());
         };

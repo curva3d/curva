@@ -4,12 +4,11 @@
 use crate::commands::{
     ask_objects, bodies_of, curves_of, objects_or_selection, plane_normal, unexpected,
 };
+use crate::recipe::on_curve;
 use crate::{Answer, Command, Kind, Live, Message, Request, Step};
 use curva_document::{Document, Shape};
 use curva_kernel::{Body, Curve, Point, cross, gap, sub, unit};
 
-/// How far from a curve a picked point may be, in millimetres, to mean that curve.
-const ON_CURVE: f64 = 1e-3;
 /// Where along each curve an arrow sits, as fractions of its length.
 const ARROW_PLACES: [f64; 3] = [0.25, 0.5, 0.75];
 /// An arrow's length as a fraction of its curve's length, so arrows suit any size of curve.
@@ -174,11 +173,10 @@ impl Command for Dir {
             }
             Some(Answer::Number(_)) => ask_click(false),
             Some(Answer::Point(at)) => {
-                let hit = curves_of(doc, &ids).into_iter().find(|(_, curve)| {
-                    curve
-                        .closest_point(at)
-                        .is_ok_and(|p| gap(p, at) <= ON_CURVE)
-                });
+                let reach = on_curve(doc.state().unit);
+                let hit = curves_of(doc, &ids)
+                    .into_iter()
+                    .find(|(_, curve)| curve.closest_point(at).is_ok_and(|p| gap(p, at) <= reach));
                 match hit {
                     Some((id, curve)) => {
                         doc.replace(id, curve.reversed());

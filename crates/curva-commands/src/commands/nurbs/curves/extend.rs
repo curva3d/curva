@@ -4,7 +4,7 @@ use super::support::*;
 use crate::Message;
 use crate::commands::arguments::*;
 use crate::commands::{curve_at, curves_of};
-use crate::recipe::{Context, Derived, Made, ON_CURVE, OptionDef, Recipe, StepDef, Value};
+use crate::recipe::{Context, Derived, Made, OptionDef, Recipe, StepDef, Value, on_curve};
 use curva_document::Shape;
 use curva_kernel::{Curve, KernelError, Point, Spline, cross, gap, sub, unit};
 
@@ -238,7 +238,9 @@ impl Recipe for Extend {
         let mut done: Vec<(u64, Curve)> = Vec::new();
         let mut made = Made::default();
         for at in picks {
-            let Some((id, picked)) = curve_at(cx.doc, at, ON_CURVE).map_err(|e| failed(&e))? else {
+            let Some((id, picked)) =
+                curve_at(cx.doc, at, on_curve(cx.doc.state().unit)).map_err(|e| failed(&e))?
+            else {
                 continue;
             };
             let curve = done

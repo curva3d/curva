@@ -2,12 +2,10 @@
 //! keeping its shape, as Rhino's InsertKnot does.
 
 use crate::commands::unexpected;
+use crate::recipe::on_curve;
 use crate::{Answer, Command, Kind, Live, Message, Request, Step};
 use curva_document::Document;
 use curva_kernel::{Curve, Point};
-
-/// How far from a curve a picked point may be, in millimetres, to mean that curve.
-const ON_CURVE: f64 = 1e-3;
 
 /// The running command.
 #[derive(Default)]
@@ -24,7 +22,7 @@ fn ask_place(key: &'static str) -> Step {
 
 /// The curve under `at` with a point added there, and where the new point is.
 fn added_at(doc: &Document, at: Point) -> Option<Result<(u64, Curve, Point), String>> {
-    let (id, curve) = doc.editable_curve_at(at, ON_CURVE)?;
+    let (id, curve) = doc.editable_curve_at(at, on_curve(doc.state().unit))?;
     Some(
         curve
             .with_point_added_at(at)
