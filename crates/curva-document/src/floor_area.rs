@@ -609,14 +609,35 @@ mod measure_tests {
     }
 }
 
+/// The free ends of a level's walls: each end not joined to another wall. A free end keeps the
+/// outside from closing only when it is on the outline; an inner wall that ends in a room is normal.
+#[must_use]
+pub fn free_ends(lines: &[crate::rooms::WallLine]) -> Vec<Point> {
+    let key = |p: Point| ((p[0] * 1e6).round() as i64, (p[1] * 1e6).round() as i64);
+    let mut count: std::collections::BTreeMap<(i64, i64), (Point, usize)> = Default::default();
+    for l in lines {
+        for p in [l.start, l.end] {
+            count.entry(key(p)).or_insert((p, 0)).1 += 1;
+        }
+    }
+    count
+        .values()
+        .filter(|(_, n)| *n == 1)
+        .map(|(p, _)| *p)
+        .collect()
+}
+
+/// The message for free ends: each gap named by its place.
+#[must_use]
+pub fn gap_message(ends: &[Point]) -> String {
+    let places: Vec<String> = ends.iter().map(|p| format!("({:.0}, {:.0})", p[0], p[1])).collect();
+    format!("the walls do not close: a gap at {}", places.join(", "))
+}
+
 /// The plan outline of each wall segment on a level, in world coordinates, from `rooms::level_walls`:
 /// the band between the segment's left and right reach. Where two segments meet at a point, their
-/// outer faces meet in a mitre, at any angle. A free end is square; it is a gap unless another wall
-/// holds it (a T join lies inside the wall it meets).
-///
-/// # Errors
-///
-/// A message naming each gap's place.
+/// outer faces meet in a mitre, at any angle. A free end is square; a T join lies inside the wall it meets.
+/// Never an error: the free ends are named by `free_ends` when nothing encloses.
 pub fn wall_outlines(lines: &[crate::rooms::WallLine]) -> Result<Vec<Curve>, String> {
     let unit = |a: Point, b: Point| {
         let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
@@ -675,27 +696,6 @@ pub fn wall_outlines(lines: &[crate::rooms::WallLine]) -> Result<Vec<Curve>, Str
         }
     }
     let quads: Vec<Vec<Point>> = corners.iter().map(|c| c.to_vec()).collect();
-    // A free end is a gap unless another wall's band holds it.
-    let mut gaps = Vec::new();
-    for (i, l) in lines.iter().enumerate() {
-        for (p, end) in [(l.start, false), (l.end, true)] {
-            let shared = ends.get(&key(p)).map_or(0, Vec::len);
-            if shared >= 2 {
-                continue;
-            }
-            let held = quads
-                .iter()
-                .enumerate()
-                .any(|(k, quad)| k != i && inside(quad, p));
-            if !held {
-                let _ = end;
-                gaps.push(format!("({:.0}, {:.0})", p[0], p[1]));
-            }
-        }
-    }
-    if !gaps.is_empty() {
-        return Err(format!("the walls do not close: a gap at {}", gaps.join(", ")));
-    }
     quads
         .into_iter()
         .map(|quad| Curve::polyline(quad, true).map_err(|e| format!("{e:?}")))
@@ -739,11 +739,25 @@ mod wall_outline_tests {
     }
 
     #[test]
-    fn an_open_l_names_its_free_ends_as_gaps() {
+    fn an_open_l_names_its_free_ends_and_a_free_inner_wall_in_a_house_is_not_a_gap() {
         let a = WallLine { start: [0.0, 0.0, 0.0], end: [4000.0, 0.0, 0.0], left: 150.0, right: 150.0 };
         let b = WallLine { start: [4000.0, 0.0, 0.0], end: [4000.0, 3000.0, 0.0], left: 150.0, right: 150.0 };
-        let err = wall_outlines(&[a, b]).expect_err("an open L has free ends");
-        assert!(err.contains("(0, 0)") && err.contains("(4000, 3000)"), "got {err}");
+        let msg = gap_message(&free_ends(&[a, b]));
+        assert!(msg.contains("(0, 0)") && msg.contains("(4000, 3000)"), "got {msg}");
+        // A closed house of four walls, with an inner wall that ends free in a room: 52.29 m².
+        let w = |start: Point, end: Point| WallLine { start, end, left: 150.0, right: 150.0 };
+        let mut lines = vec![
+            w([0.0, 0.0, 0.0], [8000.0, 0.0, 0.0]),
+            w([8000.0, 0.0, 0.0], [8000.0, 6000.0, 0.0]),
+            w([8000.0, 6000.0, 0.0], [0.0, 6000.0, 0.0]),
+            w([0.0, 6000.0, 0.0], [0.0, 0.0, 0.0]),
+        ];
+        lines.push(w([4000.0, 0.0, 0.0], [4000.0, 3000.0, 0.0]));
+        let outlines = wall_outlines(&lines).expect("the outlines");
+        let found = all_footprints(&outlines, &[], 1.0).expect("the house");
+        assert_eq!(found.len(), 1);
+        assert!((found[0].area_m2 - 52.29).abs() < 1e-6, "got {}", found[0].area_m2);
+        assert_eq!(free_ends(&lines).len(), 1, "the inner wall's end is free");
 
     }
 }
