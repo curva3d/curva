@@ -16,6 +16,33 @@ const SHORTEST: f64 = 1e-9;
 const SOLID: &str = "Solid";
 const BOTH_SIDES: &str = "BothSides";
 const DELETE_INPUT: &str = "DeleteInput";
+const DIRECTION: &str = "Direction";
+
+/// The start of the first curve: where the distance is measured from, and the direction starts.
+fn base_of(cx: &Context<'_>) -> Option<Point> {
+    chosen(cx)
+        .first()
+        .and_then(|(_, curve)| curve.sample().ok())
+        .and_then(|points| points.first().copied())
+}
+
+/// The direction given by a second point picked from the base, when `Direction` is on and the
+/// point is there: the unit vector from the base to it.
+fn directed(cx: &Context<'_>, base: Point) -> Option<Point> {
+    if !cx.toggle(DIRECTION) {
+        return None;
+    }
+    let Some(Value::Point(to)) = cx.values.get(1) else {
+        return None;
+    };
+    let v = [to[0] - base[0], to[1] - base[1], to[2] - base[2]];
+    unit(v)
+}
+
+/// Where the distance is answered: after the direction point, when there is one.
+fn distance_index(cx: &Context<'_>) -> usize {
+    if cx.toggle(DIRECTION) { 2 } else { 1 }
+}
 
 /// The recipe.
 #[derive(Default)]
@@ -44,6 +71,7 @@ impl Recipe for ExtrudeCrv {
         OptionDef::toggle(SOLID, true),
         OptionDef::toggle(BOTH_SIDES, false),
         OptionDef::toggle(DELETE_INPUT, false),
+        OptionDef::toggle(DIRECTION, false),
     ];
 
     fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
@@ -53,13 +81,14 @@ impl Recipe for ExtrudeCrv {
                 .offering(&[]),
         ];
         // Where the distance is measured from: the start of the first curve.
-        let base = chosen(cx)
-            .first()
-            .and_then(|(_, curve)| curve.sample().ok())
-            .and_then(|points| points.first().copied());
-        if let Some(base) = base {
+        if let Some(base) = base_of(cx) {
+            // `Direction`: a second point from the base sets the way it goes, before the distance.
+            if cx.toggle(DIRECTION) {
+                steps.push(StepDef::point("prompt.extrudecrv.direction").from(base));
+            }
+            let axis = directed(cx, base).unwrap_or_else(|| up(cx));
             steps.push(
-                StepDef::along("prompt.extrudecrv.distance", base, up(cx))
+                StepDef::along("prompt.extrudecrv.distance", base, axis)
                     .remembered("Distance", 10.0),
             );
         }
@@ -67,7 +96,7 @@ impl Recipe for ExtrudeCrv {
     }
 
     fn check(&self, cx: &Context<'_>) -> Result<(), Message> {
-        if let Some(distance) = cx.values.get(1).and_then(Value::number)
+        if let Some(distance) = cx.values.get(distance_index(cx)).and_then(Value::number)
             && distance.abs() <= SHORTEST
         {
             return Err(Message::new("error.bad_distance"));
@@ -78,18 +107,22 @@ impl Recipe for ExtrudeCrv {
     fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
         let Some(distance) = cx
             .values
-            .get(1)
+            .get(distance_index(cx))
             .and_then(Value::number)
             .filter(|d| d.abs() > SHORTEST)
         else {
             return Ok(Made::default());
         };
+        // The way it goes: the direction point's when there is one, else out of the plane.
+        let direction = base_of(cx)
+            .and_then(|base| directed(cx, base))
+            .unwrap_or_else(|| up(cx));
         let options = curva_document::ExtrudeOptions {
             solid: cx.toggle(SOLID),
             both_sides: cx.toggle(BOTH_SIDES),
             delete_input: cx.toggle(DELETE_INPUT),
             distance,
-            direction: up(cx),
+            direction,
         };
         let curves = chosen(cx);
         // As in Rhino, closed curves made solid are grouped: an outline and the curves inside
@@ -217,6 +250,25 @@ mod tests {
         let body = doc.state().objects[1].shape.body().unwrap();
         assert!(!body.is_solid());
         assert!(close(body.area().unwrap(), 80.0));
+    }
+
+    /// `Direction`: the second point, picked from the base, sets the way it goes (here -x), and the
+    /// distance is along that way.
+    #[test]
+    fn direction_sends_the_extrusion_along_the_picked_way() {
+        let mut doc = Document::default();
+        selected_square(&mut doc);
+        run(&mut doc, &["extrudecrv", "direction", "-1,0", "3"]);
+        let (low, high) = doc.state().objects[1]
+            .shape
+            .body()
+            .unwrap()
+            .bounds()
+            .unwrap();
+        assert!(
+            close(low[0], -3.0) && close(high[0], 10.0),
+            "{low:?} {high:?}"
+        );
     }
 
     #[test]
