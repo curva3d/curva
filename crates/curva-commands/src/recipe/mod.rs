@@ -264,6 +264,9 @@ pub struct Context<'a> {
     /// The recipe's starting value for a number option, from the model and the answers so far
     /// ([`Recipe::default_number`]).
     default_number: fn(&Document, &[Value], &str) -> Option<f64>,
+    /// The number the chosen style gives for a number option, if it gives one
+    /// ([`Recipe::style_number`]).
+    style_number: fn(&Context<'_>, &str) -> Option<f64>,
 }
 
 impl Context<'_> {
@@ -333,6 +336,13 @@ impl Context<'_> {
         self.settings.get(index)?.mode
     }
 
+    /// Whether the option's value is the chosen style's own, given by [`Recipe::style_number`]:
+    /// not typed in this run, so the style stands for it until a value is typed.
+    #[must_use]
+    pub fn from_style(&self, name: &str) -> bool {
+        !self.typed(name) && (self.style_number)(self, name).is_some()
+    }
+
     /// A number option's value.
     #[must_use]
     pub fn number(&self, name: &str) -> f64 {
@@ -344,6 +354,20 @@ impl Context<'_> {
         let Some(option) = self.options.iter().find(|o| o.name == name) else {
             return 0.0;
         };
+        // The chosen style's own value, unless the person typed one in this run.
+        if let Some(style) = self.from_style_number(name) {
+            return if matches!(
+                option.kind,
+                OptionKind::Distance {
+                    millimetres: true,
+                    ..
+                }
+            ) {
+                style / self.doc.state().unit.millimetres()
+            } else {
+                style
+            };
+        }
         let default = match option.kind {
             OptionKind::Distance {
                 default,
@@ -380,6 +404,14 @@ impl Context<'_> {
             .remembered(&self.memory_key(option))
             .map(|kept| if in_mm { kept / unit } else { kept })
             .unwrap_or(starting)
+    }
+
+    /// The number the chosen style gives for `name`, unless it was typed in this run.
+    fn from_style_number(&self, name: &str) -> Option<f64> {
+        if self.typed(name) {
+            return None;
+        }
+        (self.style_number)(self, name)
     }
 
     /// The second of a two-length option's values ([`OptionKind::Distances`]).
@@ -496,6 +528,15 @@ pub trait Recipe: Default + 'static {
         None
     }
 
+    /// A number option's value as the chosen style gives it, for the options the style sets (a
+    /// size's width or height, in millimetres for a millimetre option, as the option is kept). It
+    /// stands for the option until a value is typed in the run, and then the value remembered or
+    /// the starting value shows again. `None`, the default, when the style gives none or none is
+    /// chosen.
+    fn style_number(_cx: &Context<'_>, _option: &str) -> Option<f64> {
+        None
+    }
+
     /// What the answers make. For the preview, `cx.values` may stop short, with the pointer or
     /// typed number standing in for the step being asked; return what can be shown so far.
     ///
@@ -546,5 +587,6 @@ fn context_of<'a, R: Recipe>(
         set_aside,
         flipped,
         default_number: R::default_number,
+        style_number: R::style_number,
     }
 }
