@@ -166,6 +166,7 @@ error.wallsetpath.not_wall = Pick a wall: this is not one.
 error.wallsetpath.straight = A wall follows only a line or polyline; curved walls wait for OPO.
 error.wallsetpath.short = The line is too short to be a wall's path.
 done.wallsetpath.removed = {0} door(s) did not fit the new path and were removed.
+done.wallsetpath.solids_off = {0} solid(s) the wall keeps no longer touch it; they stay where they were drawn and have no effect until the wall reaches them.
 error.door.no_wall = Pick a wall: there is none near that point.
 error.slab.closed = Pick closed flat polylines: a slab's outline and holes are straight-sided.
 error.file = The file could not be used: {0}

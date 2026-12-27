@@ -1488,3 +1488,23 @@ fn a_wall_with_an_added_block_and_a_cut_is_written_as_faces_and_reads_back_its_v
     let v = ifc_face_volume(&exported.bytes);
     assert!((v - expected).abs() < 0.001 * expected, "{v} of {expected}");
 }
+
+#[test]
+fn a_kept_solid_no_longer_touching_a_moved_path_is_counted_and_one_back_on_it_is_not() {
+    use curva_document::{LoftInput, SolidRole};
+    use curva_kernel::Body;
+    let solid = Body::cuboid([4900.0, -250.0, 0.0], [500.0, 500.0, 500.0]).unwrap();
+    let (doc, wall) = house_with_solids(
+        &[],
+        vec![LoftInput::Solid {
+            role: SolidRole::Added,
+            body: solid,
+        }],
+    );
+    // A path that stops at 3000 mm, with the 230 mm wall's half (115 mm) either side: the block at
+    // 4900 mm is off it.
+    let short = vec![[0.0, 0.0, 0.0], [3000.0, 0.0, 0.0]];
+    assert_eq!(crate::solids::added_off_path(&doc, wall, &short, 1.0), 1);
+    // The house's own path, 0 to 5000 mm: the block touches it.
+    assert_eq!(crate::solids::added_off_path(&doc, wall, ALONG_X, 1.0), 0);
+}

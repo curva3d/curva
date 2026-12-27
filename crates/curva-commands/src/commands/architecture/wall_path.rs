@@ -58,8 +58,22 @@ impl Recipe for WallSetPath {
         // The same rule as the drag warning (`doors_not_fitting`), so the two agree.
         let unit = cx.doc.state().unit.millimetres();
         let gone = doors_not_fitting(cx.doc, wall, &run, unit);
-        let message = (!gone.is_empty())
-            .then(|| Message::with("done.wallsetpath.removed", vec![gone.len().to_string()]));
+        // A solid the wall keeps stays where it was drawn when only the path changes: the line says
+        // which ones no longer touch the wall, and they have no effect until it reaches them again.
+        let off = curva_architecture::solids::added_off_path(cx.doc, wall, &run, unit);
+        let message = if !gone.is_empty() {
+            Some(Message::with(
+                "done.wallsetpath.removed",
+                vec![gone.len().to_string()],
+            ))
+        } else if off > 0 {
+            Some(Message::with(
+                "done.wallsetpath.solids_off",
+                vec![off.to_string()],
+            ))
+        } else {
+            None
+        };
         Ok(Made {
             edits: vec![Edit::WallPath(wall, run)],
             remove: gone,

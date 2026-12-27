@@ -3,7 +3,8 @@
 //! `BooleanDifference` commands so that a wall, slab, roof or column can cut and add solids (the
 //! solids are applied to the built body, in its own coordinates).
 
-use curva_kernel::{Body, Combine, KernelError};
+use curva_document::{LoftInput, SolidRole};
+use curva_kernel::{Body, Combine, KernelError, Point};
 
 /// The box around a solid: lowest and highest corner.
 pub type Boxed = ([f64; 3], [f64; 3]);
@@ -193,4 +194,55 @@ pub fn cutter_groups(bodies: Vec<(u64, Body)>) -> Result<Vec<Group>, KernelError
         }
     }
     Ok(groups)
+}
+
+/// How many of the solids a wall keeps as added solids no longer touch the wall once its path is
+/// `path`: each is compared with the path's plan box, grown by half the wall's thickness (from its
+/// layers, in metres, converted to the model's unit `unit`, in millimetres per unit). Height is not
+/// checked, so this only says a solid is off the path in plan, which is what a path change moves.
+#[must_use]
+pub fn added_off_path(
+    doc: &curva_document::Document,
+    wall: u64,
+    path: &[Point],
+    unit: f64,
+) -> usize {
+    let Some(record) = doc
+        .recipe_of(wall)
+        .filter(curva_document::Recipe::is_solids)
+    else {
+        return 0;
+    };
+    let layers = doc
+        .opo_object(wall)
+        .and_then(|o| o.values.get("layers"))
+        .and_then(serde_json::Value::as_array);
+    let thickness_m: f64 = layers
+        .map(|list| {
+            list.iter()
+                .filter_map(|l| l.get("thickness").and_then(serde_json::Value::as_f64))
+                .sum()
+        })
+        .unwrap_or(0.0);
+    let half = thickness_m * 1000.0 / unit / 2.0;
+    let mut reach: Boxed = (
+        [f64::MAX, f64::MAX, f64::MIN],
+        [f64::MIN, f64::MIN, f64::MAX],
+    );
+    for p in path {
+        for k in 0..2 {
+            reach.0[k] = reach.0[k].min(p[k] - half);
+            reach.1[k] = reach.1[k].max(p[k] + half);
+        }
+    }
+    record
+        .inputs()
+        .iter()
+        .filter(|input| {
+            let LoftInput::Solid { role, body } = input else {
+                return false;
+            };
+            *role == SolidRole::Added && body.bounds().is_ok_and(|b| !touch(&reach, &b))
+        })
+        .count()
 }
