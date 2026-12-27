@@ -84,12 +84,44 @@ pub fn values(form: &str, slope: f64) -> Values {
 }
 
 /// Sets a roof's form to `form`: `shed`, `gable` or `hip`. Gable is the default, so it is left out
-/// of the values. The slopes and the other settings stay as they are.
+/// of the values. The slopes and the other settings stay as they are, except the gable ends: a
+/// 90° edge was written for a gable's end, so it goes when the form changes, and a hip is a hip.
 pub fn set_form(values: &mut Values, form: &str) {
+    let was = values
+        .get("form")
+        .and_then(Value::as_str)
+        .unwrap_or("gable")
+        .to_owned();
+    if was != form {
+        drop_gable_ends(values);
+    }
     if form == "gable" {
         values.remove("form");
     } else {
         values.insert("form".to_owned(), json!(form));
+    }
+}
+
+/// Takes the 90° edges out of a roof's edge list: the gable ends its form gave or a gable edge set.
+/// Other edge slopes stay. The list goes when nothing is left in it.
+fn drop_gable_ends(values: &mut Values) {
+    let kept: Option<Vec<Value>> = values
+        .get("edge_slopes")
+        .and_then(Value::as_array)
+        .map(|list| {
+            list.iter()
+                .filter(|entry| entry.get(1).and_then(Value::as_f64) != Some(90.0))
+                .cloned()
+                .collect()
+        });
+    match kept {
+        None => {}
+        Some(kept) if kept.is_empty() => {
+            values.remove("edge_slopes");
+        }
+        Some(kept) => {
+            values.insert("edge_slopes".to_owned(), Value::Array(kept));
+        }
     }
 }
 
@@ -585,6 +617,49 @@ pub fn edge_slope(
             values.insert(OBJECT_KEY.to_owned(), json!(EDGE_VERSION));
             Ok(())
         }
+    }
+}
+
+#[cfg(test)]
+mod form_change_tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn a_gable_turned_to_a_hip_has_no_gable_ends_left_in_its_edges() {
+        let mut values = values("gable", 35.0);
+        set_edge_slope(&mut values, 2, 90.0);
+        set_edge_slope(&mut values, 4, 90.0);
+        set_form(&mut values, "hip");
+        assert_eq!(values.get("form"), Some(&json!("hip")));
+        assert!(
+            values.get("edge_slopes").is_none(),
+            "{:?}",
+            values.get("edge_slopes")
+        );
+    }
+
+    #[test]
+    fn a_custom_edge_slope_survives_a_change_of_form_but_its_gable_ends_do_not() {
+        let mut values = values("gable", 35.0);
+        set_edge_slope(&mut values, 2, 90.0);
+        set_edge_slope(&mut values, 4, 90.0);
+        set_edge_slope(&mut values, 1, 40.0);
+        set_form(&mut values, "hip");
+        assert_eq!(
+            values.get("edge_slopes"),
+            Some(&json!([[1, 40.0]])),
+            "only the 40° edge is left"
+        );
+    }
+
+    #[test]
+    fn a_form_set_again_keeps_its_edges() {
+        let mut values = values("gable", 35.0);
+        set_edge_slope(&mut values, 2, 90.0);
+        let before = values.get("edge_slopes").cloned();
+        set_form(&mut values, "by_edge");
+        assert_eq!(values.get("edge_slopes").cloned(), before);
     }
 }
 
