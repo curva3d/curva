@@ -540,7 +540,18 @@ impl Document {
     pub fn change_detail(&mut self, frame: u64, change: impl FnOnce(&mut Detail)) {
         for layout in &mut self.state.layouts {
             if let Some(detail) = layout.details.iter_mut().find(|d| d.frame == frame) {
-                change(detail);
+                let mut next = detail.clone();
+                change(&mut next);
+                // A locked detail keeps its view: projection, target, distance, scale and look. Its
+                // display style and its lock still change. A change of view is refused whole.
+                let same_view = next.projection == detail.projection
+                    && next.target == detail.target
+                    && next.distance == detail.distance
+                    && next.scale == detail.scale
+                    && next.look == detail.look;
+                if !detail.locked || same_view {
+                    *detail = next;
+                }
                 return;
             }
         }

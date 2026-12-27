@@ -100,3 +100,25 @@ fn an_object_on_a_locked_layer_is_not_deleted() {
     assert!(processor.log().iter().any(|line| line.contains("locked")));
     assert!(doc.state().objects.iter().any(|o| o.id == circle));
 }
+
+#[test]
+fn a_locked_detail_refuses_a_change_of_view_and_takes_a_change_of_display() {
+    let mut doc = Document::default();
+    run(&mut doc, &["Circle", "0,0", "50"]);
+    run(&mut doc, &["Layout", "", "0"]);
+    run(&mut doc, &["Detail", "20,20", "220,170"]);
+    let frame = doc.state().objects.last().unwrap().id;
+    doc.select(&[frame]);
+    run(&mut doc, &["Detail", "Lock", ""]);
+    let sheet = doc.space().expect("a sheet is open");
+    let before = doc.details_on(sheet).remove(0).0;
+    doc.change_detail(frame, |d| d.distance += 25.0);
+    doc.change_detail(frame, |d| d.target[0] += 10.0);
+    assert_eq!(
+        doc.details_on(sheet).remove(0).0,
+        before,
+        "the view did not change"
+    );
+    doc.change_detail(frame, |d| d.display = "Shaded".to_owned());
+    assert_eq!(doc.details_on(sheet).remove(0).0.display, "Shaded");
+}
