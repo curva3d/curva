@@ -147,6 +147,9 @@ fn cut_model<'a>(
                         ),
                         None => (false, true),
                     };
+                    // On a plan, an object whose plan gives lines (a door's leaf and swing, a
+                    // window's lines) prints those, never its 3D edges. Its solid still hides.
+                    let drawn = drawn && lines.is_empty();
                     if !left_out {
                         bodies.extend(
                             cut_body(&body, cuts).map(|kept| (kept, (object, layer), drawn)),

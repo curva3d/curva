@@ -761,7 +761,7 @@ mod tests {
                     target: [2000.0, 1500.0, 0.0],
                     distance: 8000.0,
                     scale: Some(1.0 / denominator),
-                    display: "Shaded".to_owned(),
+                    display: "Wireframe".to_owned(),
                     locked: false,
                     hidden_layers: Vec::new(),
                     look: None,
