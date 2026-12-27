@@ -437,6 +437,64 @@ mod tests {
     }
 
     #[test]
+    fn a_wall_meeting_another_at_a_t_leaves_the_through_wall_whole() {
+        // Decision 0026: cores join core, so the through wall is not cut, and the other ends on it.
+        let mut doc = Document::default();
+        run(&mut doc, &["wall", "0,0", "10000,0", ""]);
+        run(&mut doc, &["wall", "5000,-3000", "5000,0", ""]);
+        assert_eq!(
+            paths(&doc),
+            vec![
+                vec![[0.0, 0.0, 0.0], [10000.0, 0.0, 0.0]],
+                vec![[5000.0, -3000.0, 0.0], [5000.0, 0.0, 0.0]],
+            ]
+        );
+    }
+
+    #[test]
+    fn a_cross_keeps_both_walls_whole() {
+        // Decision 0026: the cores join, so both walls stay as drawn: two walls, not four.
+        let mut doc = Document::default();
+        run(&mut doc, &["wall", "0,0", "10000,0", ""]);
+        run(&mut doc, &["wall", "5000,-3000", "5000,3000", ""]);
+        assert_eq!(paths(&doc).len(), 2);
+        assert_eq!(
+            paths(&doc)[1],
+            vec![[5000.0, -3000.0, 0.0], [5000.0, 3000.0, 0.0]]
+        );
+    }
+
+    #[test]
+    fn escape_halfway_leaves_nothing_behind() {
+        // The model after the first wall is the model the cancelled command leaves.
+        let mut doc = Document::default();
+        run(&mut doc, &["wall", "0,0", "10000,0", ""]);
+        let finished = doc.state().clone();
+        let mut processor = run(&mut doc, &["wall", "0,0", "0,5000"]);
+        processor.cancel(&mut doc);
+        assert_eq!(doc.state(), &finished);
+    }
+
+    #[test]
+    fn walls_of_different_height_keep_their_own_heights_where_they_meet() {
+        // OPO keeps a height in metres: 2000 mm is 2.0 and 3000 mm is 3.0.
+        let mut doc = Document::default();
+        run(&mut doc, &["wall", "height", "2000", "0,0", "10000,0", ""]);
+        run(
+            &mut doc,
+            &["wall", "height", "3000", "10000,0", "10000,5000", ""],
+        );
+        let heights: Vec<f64> = doc
+            .state()
+            .objects
+            .iter()
+            .filter_map(|o| doc.opo_object(o.id))
+            .map(|w| w.values["unconnected_height"].as_f64().unwrap())
+            .collect();
+        assert_eq!(heights, vec![2.0, 3.0]);
+    }
+
+    #[test]
     fn two_clicks_make_one_wall() {
         let mut doc = Document::default();
         let processor = run(&mut doc, &["wall", "0,0", "5000,0", ""]);
