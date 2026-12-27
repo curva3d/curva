@@ -101,6 +101,7 @@ pub(super) fn dimension_in(d: &model::LinearDimension) -> curva_document::annota
         y: p.y,
         style: 0,
         text: (!text.is_empty() && text != "<>").then(|| d.text.clone()),
+        text_offset: None,
     }
 }
 

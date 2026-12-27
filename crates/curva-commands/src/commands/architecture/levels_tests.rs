@@ -126,3 +126,24 @@ fn walls_from_curves_reach_the_level_above_unless_told_not_to() {
     let v = volumes(&doc);
     assert!((v[0] - wall_of(3000.0)).abs() < 5e5, "{v:?}");
 }
+
+/// A wall on a locked layer goes up with its level: the lock keeps a user's edits off it, but a
+/// level moving is the document's own change, so the wall rises by the same amount.
+#[test]
+fn a_level_moves_a_locked_wall_with_it() {
+    let mut doc = Document::default();
+    let _ground = doc.add_level("Ground floor", 0.0).expect("a level");
+    let first = doc.add_level("First floor", 3000.0).expect("a level");
+    doc.set_current_level(first);
+    let base = doc.current_layer();
+    let walls = doc.add_layer("Walls".to_owned());
+    doc.set_current_layer(walls);
+    run(&mut doc, &["wall", "height", "2700", "0,0", "5000,0", ""]);
+    let wall = doc.state().objects.last().unwrap().id;
+    doc.set_current_layer(base);
+    doc.set_layer_locked(walls, true);
+    let before = doc.opo_object(wall).unwrap().inputs[PATH][0][2];
+    assert!(doc.set_level_elevation(first, 3500.0));
+    let after = doc.opo_object(wall).unwrap().inputs[PATH][0][2];
+    assert!((after - before - 500.0).abs() < 1e-6, "{before} {after}");
+}
