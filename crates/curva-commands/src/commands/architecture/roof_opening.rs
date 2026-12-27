@@ -131,18 +131,22 @@ impl Recipe for RoofOpening {
             let Some(&point) = points.get(1) else {
                 return Ok(Made::default());
             };
-            // A point in a vertical opening or in a square cut takes that one away.
+            // A point in a vertical opening, a square cut or a skylight takes that one away.
             match (
                 holes.iter().position(|hole| contains(hole, point)),
                 squares.iter().position(|cut| contains(cut, point)),
+                skylights.iter().position(|cut| contains(cut, point)),
             ) {
-                (Some(n), _) => {
+                (Some(n), _, _) => {
                     holes.remove(n);
                 }
-                (None, Some(n)) => {
+                (None, Some(n), _) => {
                     squares.remove(n);
                 }
-                (None, None) => return Err(Message::new("error.roofopening.nohole")),
+                (None, None, Some(n)) => {
+                    skylights.remove(n);
+                }
+                (None, None, None) => return Err(Message::new("error.roofopening.nohole")),
             }
         } else if cx.mode == Some(CURVES) {
             for &curve in objects(cx, 1) {
@@ -157,8 +161,13 @@ impl Recipe for RoofOpening {
                 let Some(opening) = opening else {
                     return Err(Message::new("error.roof.closed"));
                 };
-                // A new opening, vertical or square, must clear the vertical openings and the square cuts alike.
-                let taken: Vec<Vec<Point>> = holes.iter().chain(squares.iter()).cloned().collect();
+                // A new opening, vertical, square or a skylight, must clear every other one alike.
+                let taken: Vec<Vec<Point>> = holes
+                    .iter()
+                    .chain(squares.iter())
+                    .chain(skylights.iter())
+                    .cloned()
+                    .collect();
                 if !fits(&outline, &taken, &opening) {
                     return Err(Message::new("error.roofopening.crosses"));
                 }
@@ -549,6 +558,90 @@ mod tests {
         assert!(
             !roofs[0].1.inputs.contains_key("hole 0"),
             "a vertical opening across the square is refused"
+        );
+    }
+
+    /// Picks a skylight on the shed of `a_shed_roof_at_30_degrees`, over the rectangle from 2500,2000 to 3500,3000.
+    fn a_skylight_over_the_shed(doc: &mut Document, roof: u64) {
+        let last = doc.state().objects.iter().map(|o| o.id).max().unwrap_or(0);
+        run(doc, &["rectangle", "2500,2000", "3500,3000"]);
+        let curves: Vec<u64> = doc
+            .state()
+            .objects
+            .iter()
+            .map(|o| o.id)
+            .filter(|&o| o > last && o != roof)
+            .collect();
+        let mut processor = Processor::default();
+        processor.submit(doc, "roofopening");
+        processor.submit(doc, "cut");
+        processor.submit(doc, "skylight");
+        processor.submit(doc, "curves");
+        processor.submit(doc, "4000,3000");
+        doc.select(&curves);
+        processor.submit(doc, "");
+    }
+
+    #[test]
+    fn a_point_in_a_skylight_removes_it_and_the_roof_keeps_its_id() {
+        let mut doc = Document::default();
+        let id = a_shed_roof_at_30_degrees(&mut doc);
+        a_skylight_over_the_shed(&mut doc, id);
+        assert!(
+            roof_objects(&doc)[0]
+                .1
+                .inputs
+                .contains_key(&roof_square::skylight_key(0))
+        );
+        let mut processor = Processor::default();
+        processor.submit(&mut doc, "roofopening");
+        processor.submit(&mut doc, "remove");
+        processor.submit(&mut doc, "4000,3000");
+        processor.submit(&mut doc, "3000,2500");
+        let roofs = roof_objects(&doc);
+        assert_eq!(roofs[0].0, id, "the roof keeps its id");
+        assert!(
+            !roofs[0]
+                .1
+                .inputs
+                .contains_key(&roof_square::skylight_key(0))
+        );
+    }
+
+    #[test]
+    fn a_square_cut_across_a_skylight_is_refused_and_the_roof_is_unchanged() {
+        let mut doc = Document::default();
+        let id = a_shed_roof_at_30_degrees(&mut doc);
+        a_skylight_over_the_shed(&mut doc, id);
+        let last = doc.state().objects.iter().map(|o| o.id).max().unwrap_or(0);
+        run(&mut doc, &["rectangle", "3000,2500", "4000,3500"]);
+        let curves: Vec<u64> = doc
+            .state()
+            .objects
+            .iter()
+            .map(|o| o.id)
+            .filter(|&o| o > last && o != id)
+            .collect();
+        let mut processor = Processor::default();
+        processor.submit(&mut doc, "roofopening");
+        processor.submit(&mut doc, "cut");
+        processor.submit(&mut doc, "square");
+        processor.submit(&mut doc, "curves");
+        processor.submit(&mut doc, "4000,3000");
+        doc.select(&curves);
+        processor.submit(&mut doc, "");
+        let roofs = roof_objects(&doc);
+        assert_eq!(roofs[0].0, id);
+        assert!(
+            roofs[0]
+                .1
+                .inputs
+                .contains_key(&roof_square::skylight_key(0)),
+            "the skylight stays"
+        );
+        assert!(
+            !roofs[0].1.inputs.contains_key(&roof_square::key(0)),
+            "no square was added"
         );
     }
 }
