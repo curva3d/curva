@@ -12,6 +12,8 @@
 use crate::doors::{DoorPlacement, DoorSize, PlacedDoor, is_opening};
 use crate::hatch_defs;
 use crate::joins::{self, Bounds};
+use crate::member_cuts;
+use crate::members;
 use crate::slabs::{self, SLAB_TYPE};
 use crate::walls::{Built, Detail, Run, WALL_TYPE, WallError, build_runs};
 use curva_document::blocks::PLACED_AS_IS;
@@ -92,7 +94,10 @@ fn new_failures_log(before: &[u64], failed: &[(Vec<u64>, String)]) -> Option<Str
 #[must_use]
 pub fn rebuild(doc: &Document, stale: &[u64]) -> Vec<Rebuilt> {
     // Nothing stale: no wall is failing any more, since a failing wall stays stale until it builds.
-    if stale.is_empty() {
+    // The beams whose corner cuts changed since they were built: a neighbour moved, was deleted or
+    // came back. Their cuts come from the geometry, so they are built again here.
+    let corner_beams = member_cuts::corner_changes(doc);
+    if stale.is_empty() && corner_beams.is_empty() {
         FAILING.with(|failing| failing.borrow_mut().clear());
         UNJOINED_BEFORE.with(|before| before.borrow_mut().clear());
         return Vec::new();
@@ -100,6 +105,7 @@ pub fn rebuild(doc: &Document, stale: &[u64]) -> Vec<Rebuilt> {
     UNJOINED_NOW.with(|now| now.borrow_mut().clear());
     let mut walls = BTreeSet::new();
     let mut floors = Vec::new();
+    let mut column_beams = Vec::new();
     for &id in stale {
         let Some(object) = doc.opo_object(id) else {
             continue;
@@ -113,7 +119,17 @@ pub fn rebuild(doc: &Document, stale: &[u64]) -> Vec<Rebuilt> {
                 walls.insert(id);
             }
             None if object.opo_type == SLAB_TYPE => floors.push(id),
+            None if object.opo_type == members::COLUMN_TYPE
+                || object.opo_type == members::BEAM_TYPE =>
+            {
+                column_beams.push(id);
+            }
             None => {}
+        }
+    }
+    for id in corner_beams {
+        if !column_beams.contains(&id) {
+            column_beams.push(id);
         }
     }
     // Where the walls stood before, so the walls they met there let go of their corners: their
@@ -151,6 +167,7 @@ pub fn rebuild(doc: &Document, stale: &[u64]) -> Vec<Rebuilt> {
         .collect();
     report_unjoined();
     slabs::rebuild_each(doc, &floors, unit, &mut out, &mut failed);
+    members::rebuild_each(doc, &column_beams, unit, &mut out, &mut failed);
     report(&failed);
     // A door's copy is made once: later doors of the same key, and doors whose copy the
     // document already keeps, take that one.
