@@ -4,7 +4,9 @@
 
 use crate::*;
 use curva_architecture::doors::is_opening;
-use curva_architecture::settings::{Parameter, parameters};
+use curva_architecture::library_inputs::{self, Group, Input};
+use curva_architecture::library_versions::{self, VERSION_KEY};
+use curva_architecture::settings::{Parameter, current_parameters, parameters};
 use curva_architecture::slabs::SLAB_TYPE;
 use curva_architecture::walls::WALL_TYPE;
 use curva_architecture::windows::WINDOW_TYPE;
@@ -98,6 +100,32 @@ fn by_group(mut parameters: Vec<Parameter>) -> Vec<Parameter> {
     parameters
 }
 
+/// Whether an object is built with the newest version of its library object.
+fn is_current(opo: &OpoObject) -> bool {
+    opo.values.get(VERSION_KEY).and_then(Value::as_str) == Some(library_versions::CURRENT)
+}
+
+/// The parameters an object declares: the newest version's for an object built with it, the
+/// bundled (older) version's for any other.
+fn declared(opo: &OpoObject) -> Vec<Parameter> {
+    if is_current(opo) {
+        current_parameters(&opo.opo_type)
+    } else {
+        parameters(&opo.opo_type)
+    }
+}
+
+/// A group's heading in Properties.
+fn group_title(group: Group) -> &'static str {
+    match group {
+        Group::Shape => "Shape",
+        Group::Frame => "Frame",
+        Group::Glass => "Glass",
+        Group::Drawing => "Drawing",
+        Group::More => "More",
+    }
+}
+
 /// Whether a parameter is for a window panel the window does not have.
 fn beyond_the_panels(opo: &OpoObject, parameter: &Parameter) -> bool {
     let Some(panel) = parameter
@@ -129,6 +157,14 @@ pub(crate) enum Part {
     Describes,
 }
 
+/// An object's type, and whether it is the newest version of it.
+fn kind_of(opo: &OpoObject) -> (String, bool) {
+    (opo.opo_type.clone(), is_current(opo))
+}
+
+/// A setting's own value in each type and version of the objects chosen.
+type Defaults = HashMap<(String, bool), Value>;
+
 /// What the objects chosen have in common: which they are, and their settings.
 struct Chosen {
     ids: Vec<u64>,
@@ -158,25 +194,26 @@ impl Chosen {
         (!chosen.objects.is_empty()).then_some(chosen)
     }
 
-    /// The settings every one of them has, with each type's own defaults.
-    fn parameters(&self) -> Vec<(Parameter, HashMap<String, Value>)> {
-        let mut types: Vec<&str> = self.objects.iter().map(|o| o.opo_type.as_str()).collect();
-        types.sort_unstable();
-        types.dedup();
-        let first = by_group(parameters(&self.objects[0].opo_type));
-        let others: Vec<(&str, Vec<Parameter>)> =
-            types.into_iter().map(|t| (t, parameters(t))).collect();
+    /// The settings every one of them has, with the defaults of each type and version.
+    fn parameters(&self) -> Vec<(Parameter, Defaults)> {
+        let mut kinds: HashMap<(String, bool), Vec<Parameter>> = HashMap::new();
+        for object in &self.objects {
+            kinds
+                .entry(kind_of(object))
+                .or_insert_with(|| declared(object));
+        }
+        let first = by_group(kinds[&kind_of(&self.objects[0])].clone());
         first
             .into_iter()
             .filter_map(|parameter| {
-                let mut defaults = HashMap::new();
-                for (of, parameters) in &others {
+                let mut defaults = Defaults::new();
+                for (of, parameters) in &kinds {
                     let same = parameters.iter().find(|p| {
                         p.name == parameter.name
                             && p.kind == parameter.kind
                             && p.options == parameter.options
                     })?;
-                    defaults.insert((*of).to_owned(), same.default.clone());
+                    defaults.insert(of.clone(), same.default.clone());
                 }
                 Some((parameter, defaults))
             })
@@ -210,9 +247,11 @@ impl Curva {
         if shapes && chosen.all(|o| o.opo_type == WALL_TYPE || o.opo_type == SLAB_TYPE) {
             self.wall_level(ui, &chosen);
         }
+        let settings = chosen.parameters();
+        let library = self.library_rows(ui, &chosen, &settings, shapes);
         let mut group = String::new();
-        for (parameter, defaults) in chosen.parameters() {
-            if describes(&parameter.group) == shapes {
+        for (parameter, defaults) in settings {
+            if library.contains(&parameter.name.as_str()) || describes(&parameter.group) == shapes {
                 continue;
             }
             let levels = &self.doc.state().levels;
@@ -242,6 +281,60 @@ impl Curva {
             let say = self.text.render(&Message::new("ui.properties.appearance"));
             ui_kit::field_group(ui, &say);
         }
+    }
+
+    /// The library inputs doors or windows share, in their groups: Shape is open, the others are
+    /// folded behind More with how many rows they hold. Drawn only when `drawn`. Returns their
+    /// names, so the settings list leaves them out; none for a type with no library inputs.
+    fn library_rows(
+        &mut self,
+        ui: &mut egui::Ui,
+        chosen: &Chosen,
+        settings: &[(Parameter, Defaults)],
+        drawn: bool,
+    ) -> Vec<&'static str> {
+        let names: Vec<&str> = settings.iter().map(|(p, _)| p.name.as_str()).collect();
+        let rows = library_inputs::shown(&chosen.objects[0].opo_type, &names);
+        let groups = [
+            Group::Shape,
+            Group::Frame,
+            Group::Glass,
+            Group::Drawing,
+            Group::More,
+        ];
+        for group in groups.into_iter().filter(|_| drawn) {
+            let members: Vec<&Input> = rows.iter().filter(|row| row.group == group).collect();
+            if members.is_empty() {
+                continue;
+            }
+            let title = group_title(group);
+            if group.folded() {
+                // Kept for the type, so it stays open from one door to the next.
+                let key = egui::Id::unique(("library-group", &chosen.objects[0].opo_type, title));
+                let open = ui.data(|d| d.get_temp::<bool>(key)).unwrap_or(false);
+                let words = self.text.render(&if open {
+                    Message::new("ui.style.less")
+                } else {
+                    Message::with("ui.style.more", vec![members.len().to_string()])
+                });
+                if ui_kit::field_group_with_more(ui, title, &words) {
+                    ui.data_mut(|d| d.insert_temp(key, !open));
+                }
+                if !open {
+                    continue;
+                }
+            } else {
+                ui_kit::field_group(ui, title);
+            }
+            for row in members {
+                if let Some((parameter, defaults)) =
+                    settings.iter().find(|(p, _)| p.name == row.name)
+                {
+                    self.opo_setting(ui, chosen, parameter, defaults);
+                }
+            }
+        }
+        rows.into_iter().map(|row| row.name).collect()
     }
 
     /// The level walls or slabs are on, and whether walls reach the one above; nothing in a model
@@ -330,11 +423,11 @@ impl Curva {
         ui: &mut egui::Ui,
         chosen: &Chosen,
         parameter: &Parameter,
-        defaults: &HashMap<String, Value>,
+        defaults: &Defaults,
     ) {
         let current = chosen.same(|opo| {
             let own = opo.values.get(&parameter.name);
-            let value = own.or_else(|| defaults.get(&opo.opo_type));
+            let value = own.or_else(|| defaults.get(&kind_of(opo)));
             value.cloned().unwrap_or(Value::Null)
         });
         let value = match parameter.kind.as_str() {
@@ -369,9 +462,17 @@ impl Curva {
             }
         };
         if let Some(value) = value.filter(|value| Some(value) != current.as_ref()) {
+            let name = &parameter.name;
+            // A library input changed on an object saved before versions moves it to the newest
+            // version, keeping the meaning it was drawn with.
             self.edit_each(&chosen.ids, |object| {
-                let default = defaults.get(&object.opo_type).unwrap_or(&Value::Null);
-                store(&mut object.values, &parameter.name, value.clone(), default);
+                let library = library_inputs::of(&object.opo_type);
+                if library.iter().any(|input| input.name == name) {
+                    library_versions::switch_to_current(&object.opo_type, &mut object.values);
+                }
+                let own = declared(object).into_iter().find(|p| p.name == *name);
+                let default = own.map_or(Value::Null, |p| p.default);
+                store(&mut object.values, name, value.clone(), &default);
             });
         }
     }
