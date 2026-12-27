@@ -97,8 +97,8 @@ fn object_cells(
         .map(|field| {
             common_cell(object, kind, &level, field.key).unwrap_or_else(|| match schedule {
                 "walls" => wall_cell(doc, object.id, opo, per_unit, field.key),
-                "slabs" => slab_cell(opo, field.key),
-                "roofs" => roof_cell(opo, field.key),
+                "slabs" => slab_cell(opo, field.key, per_unit),
+                "roofs" => roof_cell(opo, field.key, per_unit),
                 _ => opening_cell(doc, opo, field.key),
             })
         })

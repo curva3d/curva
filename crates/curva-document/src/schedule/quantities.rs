@@ -4,9 +4,10 @@
 
 use super::*;
 
-/// The area in square metres of a closed outline stored in metres, as slab and roof boundaries are:
-/// OPO keeps those in metres, so no scale is applied.
-pub(super) fn stored_area_m2(points: &[Point]) -> f64 {
+/// The area in square metres of a closed outline as a slab or roof stores it: in the document's
+/// units, which are `per_unit` millimetres each. A metre model's outline is in metres, a millimetre
+/// model's in millimetres, so the area is scaled by the unit squared.
+pub(super) fn stored_area_m2(points: &[Point], per_unit: f64) -> f64 {
     let count = points.len();
     if count < 3 {
         return 0.0;
@@ -17,7 +18,8 @@ pub(super) fn stored_area_m2(points: &[Point]) -> f64 {
             a[0] * b[1] - b[0] * a[1]
         })
         .sum();
-    twice.abs() / 2.0
+    let metres_per_unit = per_unit / 1000.0;
+    twice.abs() / 2.0 * metres_per_unit * metres_per_unit
 }
 
 /// The area of a closed outline in square metres. `per_unit` is the document's unit in millimetres.
@@ -143,7 +145,7 @@ pub(super) fn face_area_m2(doc: &Document, id: u64, opo: &OpoObject, per_unit: f
         Some(figures.net_m2)
     } else {
         let outline = opo.inputs.get(BOUNDARY)?;
-        Some((stored_area_m2(outline) - hole_areas_m2(opo)).max(0.0))
+        Some((stored_area_m2(outline, per_unit) - hole_areas_m2(opo, per_unit)).max(0.0))
     }
 }
 
@@ -174,11 +176,11 @@ pub(super) fn common_cell(
 
 /// One cell of a roof's row: its type, slope and areas. The sloped area is the plan area over the
 /// cosine of the slope, which is exact when every slope has the same angle, as a roof's do.
-pub(super) fn roof_cell(opo: &OpoObject, key: &str) -> String {
+pub(super) fn roof_cell(opo: &OpoObject, key: &str, per_unit: f64) -> String {
     let plan = opo
         .inputs
         .get(BOUNDARY)
-        .map(|outline| stored_area_m2(outline) - hole_areas_m2(opo));
+        .map(|outline| stored_area_m2(outline, per_unit) - hole_areas_m2(opo, per_unit));
     let slope = opo.values.get("slope").and_then(Value::as_f64);
     match key {
         "form" => form_word(
@@ -233,11 +235,11 @@ pub(super) fn single_slope(opo: &OpoObject) -> bool {
 }
 
 /// The area in square metres of the holes a slab has, each kept as an input named `hole ...`, in metres.
-pub(super) fn hole_areas_m2(opo: &OpoObject) -> f64 {
+pub(super) fn hole_areas_m2(opo: &OpoObject, per_unit: f64) -> f64 {
     opo.inputs
         .iter()
         .filter(|(key, _)| key.starts_with("hole "))
-        .map(|(_, ring)| stored_area_m2(ring))
+        .map(|(_, ring)| stored_area_m2(ring, per_unit))
         .sum()
 }
 
@@ -432,11 +434,11 @@ pub(super) fn wall_cell(
 }
 
 /// One cell of a slab's row: its value for a column. Its area is its footprint's, from its boundary.
-pub(super) fn slab_cell(opo: &OpoObject, key: &str) -> String {
+pub(super) fn slab_cell(opo: &OpoObject, key: &str, per_unit: f64) -> String {
     let footprint = opo
         .inputs
         .get(BOUNDARY)
-        .map(|outline| (stored_area_m2(outline) - hole_areas_m2(opo)).max(0.0));
+        .map(|outline| (stored_area_m2(outline, per_unit) - hole_areas_m2(opo, per_unit)).max(0.0));
     let thickness = layers_thickness_m(&opo.values);
     match key {
         "thickness" => thickness.map_or_else(String::new, |m| format!("{:.0}", m * 1000.0)),
@@ -465,10 +467,10 @@ mod roof_row_tests {
         let mut roof = OpoObject::new("IfcRoof").with_input(BOUNDARY, outline);
         roof.values.insert("slope".to_owned(), json!(30.0));
         roof.values.insert("form".to_owned(), json!("hip"));
-        assert_eq!(roof_cell(&roof, "plan_area"), "12.00");
-        assert_eq!(roof_cell(&roof, "sloped_area"), "13.86");
-        assert_eq!(roof_cell(&roof, "slope"), "30.0");
-        assert_eq!(roof_cell(&roof, "form"), "Hip");
+        assert_eq!(roof_cell(&roof, "plan_area", 1000.0), "12.00");
+        assert_eq!(roof_cell(&roof, "sloped_area", 1000.0), "13.86");
+        assert_eq!(roof_cell(&roof, "slope", 1000.0), "30.0");
+        assert_eq!(roof_cell(&roof, "form", 1000.0), "Hip");
     }
 
     #[test]
@@ -477,8 +479,8 @@ mod roof_row_tests {
         let mut roof = OpoObject::new("IfcRoof").with_input(BOUNDARY, outline);
         roof.values.insert("slope".to_owned(), json!(30.0));
         roof.values.insert("form".to_owned(), json!("by_edge"));
-        assert_eq!(roof_cell(&roof, "form"), "By edge");
-        assert_eq!(roof_cell(&roof, "sloped_area"), "");
+        assert_eq!(roof_cell(&roof, "form", 1000.0), "By edge");
+        assert_eq!(roof_cell(&roof, "sloped_area", 1000.0), "");
     }
 
     #[test]
@@ -500,11 +502,11 @@ mod roof_row_tests {
             .with_input("hole 0", hole);
         roof.values.insert("form".to_owned(), json!("flat"));
         roof.values.insert("fall".to_owned(), json!(0.75));
-        assert_eq!(roof_cell(&roof, "form"), "Flat");
-        assert_eq!(roof_cell(&roof, "plan_area"), "11.00");
+        assert_eq!(roof_cell(&roof, "form", 1000.0), "Flat");
+        assert_eq!(roof_cell(&roof, "plan_area", 1000.0), "11.00");
         // 11 m2 over the cosine of a fall of 0.75 per metre (36.87 degrees, cosine 0.8): 13.75 m2.
-        assert_eq!(roof_cell(&roof, "sloped_area"), "13.75");
-        assert_eq!(roof_cell(&roof, "slope"), "");
+        assert_eq!(roof_cell(&roof, "sloped_area", 1000.0), "13.75");
+        assert_eq!(roof_cell(&roof, "slope", 1000.0), "");
     }
 }
 
@@ -527,5 +529,36 @@ mod glazing_tests {
         plain.values.insert("width".to_owned(), json!(1.2));
         plain.values.insert("height".to_owned(), json!(1.35));
         assert!((glazing_m2(&plain).unwrap() - 1.2826).abs() < 1e-3);
+    }
+}
+
+#[cfg(test)]
+mod unit_area_tests {
+    use super::{roof_cell, slab_cell};
+    use crate::opo::{BOUNDARY, OpoObject};
+
+    fn box_outline(side_x: f64, side_y: f64) -> Vec<[f64; 3]> {
+        vec![
+            [0.0, 0.0, 0.0],
+            [side_x, 0.0, 0.0],
+            [side_x, side_y, 0.0],
+            [0.0, side_y, 0.0],
+        ]
+    }
+
+    #[test]
+    fn a_slab_in_millimetres_and_in_metres_has_the_same_area() {
+        // 8000 x 6000 mm is 48 m²; 8 x 6 m is 48 m². The outline is kept in the model's own unit.
+        let in_mm = OpoObject::new("IfcSlab").with_input(BOUNDARY, box_outline(8000.0, 6000.0));
+        let in_m = OpoObject::new("IfcSlab").with_input(BOUNDARY, box_outline(8.0, 6.0));
+        assert_eq!(slab_cell(&in_mm, "area", 1.0), "48.00");
+        assert_eq!(slab_cell(&in_m, "area", 1000.0), "48.00");
+    }
+
+    #[test]
+    fn a_roof_in_millimetres_has_the_same_plan_area_as_in_metres() {
+        // 4000 x 3000 mm is 12 m².
+        let in_mm = OpoObject::new("IfcRoof").with_input(BOUNDARY, box_outline(4000.0, 3000.0));
+        assert_eq!(roof_cell(&in_mm, "plan_area", 1.0), "12.00");
     }
 }
