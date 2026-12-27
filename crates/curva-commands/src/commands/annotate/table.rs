@@ -185,12 +185,9 @@ impl Recipe for Table {
         OptionDef::name(KIND, DOORS),
     ];
 
-    fn choices(&self, _cx: &Context<'_>, option: &str) -> Option<Vec<String>> {
-        (option == NUMBER).then(|| NUMBER_WORDS.map(str::to_owned).to_vec())
-    }
-
     fn choices(&self, cx: &Context<'_>, option: &str) -> Option<Vec<String>> {
         match option {
+            NUMBER => Some(NUMBER_WORDS.map(str::to_owned).to_vec()),
             SORT | THEN => {
                 let kind = kind_of(&cx.name(KIND));
                 let columns =
@@ -207,8 +204,9 @@ impl Recipe for Table {
     fn steps(&self, _cx: &Context<'_>) -> Vec<StepDef> {
         vec![
             StepDef::choice("prompt.table.kind", KIND, &KIND_WORDS),
-            StepDef::point("prompt.table.place")
-                .offering(&[TOTALS, HEADING, GROUP, LEVEL, SORT, THEN, FILTER, CONTINUE, ORDER, NUMBER, KIND]),
+            StepDef::point("prompt.table.place").offering(&[
+                TOTALS, HEADING, GROUP, LEVEL, SORT, THEN, FILTER, CONTINUE, ORDER, NUMBER, KIND,
+            ]),
         ]
     }
 
@@ -261,7 +259,7 @@ impl Recipe for Table {
         })));
         made.edits.push(Edit::UserText(vec![(
             0,
-            marks(&kind, list, [heading, totals, group], &view),
+            with_from(marks(&kind, list, [heading, totals, group], &view), from),
         )]));
         let mode = cx.name(NUMBER);
         if mode != "Off" {
@@ -475,6 +473,7 @@ mod materials_table_tests {
 /// `TableContinue`: the rest of a placed table, on another sheet. It shows the rows after the last
 /// row the picked table shows, under the same heading, and stays linked to that table: when the
 /// first sheet's rows change, this one follows. The first sheet's rows are set in its Properties.
+#[derive(Default)]
 pub struct ContinueTable;
 
 impl Recipe for ContinueTable {

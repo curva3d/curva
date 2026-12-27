@@ -61,6 +61,8 @@ pub struct RecipeCommand<R: Recipe> {
     chose: Arc<AtomicBool>,
     /// The options for this run only flipped so far ([`OptionKind::ThisRun`]).
     flipped: Vec<&'static str>,
+    /// Whether the first objects step was answered by a selection made beforehand.
+    answered_by_selection: bool,
 }
 
 impl<R: Recipe> RecipeCommand<R> {
@@ -94,7 +96,7 @@ impl<R: Recipe> RecipeCommand<R> {
     }
 
     fn context<'a>(&'a self, doc: &'a Document, values: &'a [Value]) -> Context<'a> {
-        context_of::<R>(
+        let mut cx = context_of::<R>(
             doc,
             values,
             &self.settings,
@@ -103,7 +105,9 @@ impl<R: Recipe> RecipeCommand<R> {
             self.cursor,
             self.set_aside.as_deref().unwrap_or_default(),
             &self.flipped,
-        )
+        );
+        cx.answered_by_selection = self.answered_by_selection;
+        cx
     }
 
     fn steps(&self, doc: &Document) -> Vec<StepDef> {
@@ -192,14 +196,17 @@ impl<R: Recipe> RecipeCommand<R> {
             && !doc.edge_selection().is_empty()
         {
             let lent = doc.lend_picked_edges();
+            self.answered_by_selection = true;
             return Some(self.step(doc, Some(Answer::Objects(lent))));
         }
         if step.parts && doc.selection().is_empty() && doc.has_picked_parts() {
             let owners = doc.picked_part_owners();
+            self.answered_by_selection = true;
             return Some(self.step(doc, Some(Answer::Objects(owners))));
         }
         let chosen = self.chosen(doc, step, doc.selection());
         if (step.least..=step.most).contains(&chosen.len()) {
+            self.answered_by_selection = true;
             return Some(self.step(doc, Some(Answer::Objects(chosen))));
         }
         None
@@ -617,7 +624,9 @@ impl<R: Recipe> RecipeCommand<R> {
                 }
                 Edit::Select(ids) => doc.select(&ids),
                 Edit::SelectPieces => doc.select(&[changed.as_slice(), &added].concat()),
-                Edit::Show(ids) => doc.show(&ids),
+                Edit::Show(ids) => {
+                    doc.show(&ids);
+                }
                 Edit::SectionStyle(ids, style) => doc.set_section_style(&ids, style),
                 Edit::LayerSectionStyle(layers, style) => {
                     for layer in layers {
@@ -834,18 +843,5 @@ fn set_marks(doc: &mut Document, added: &[u64], tags: Vec<(usize, Vec<(String, S
 fn set_numbers(doc: &mut Document, numbers: Vec<(u64, String)>) {
     for (id, number) in numbers {
         doc.set_user_text(&[id], curva_document::schedule::NUMBER_KEY, &number);
-    }
-}
-
-/// Puts runs of `added` in new groups, these many in each.
-fn group_runs(doc: &mut Document, added: &[u64], counts: &[usize]) {
-    let mut rest = added;
-    for &count in counts {
-        let (group, after) = rest.split_at(count.min(rest.len()));
-        // Rhino leaves one object on its own out of any group.
-        if group.len() > 1 {
-            doc.group(group);
-        }
-        rest = after;
     }
 }

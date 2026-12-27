@@ -6,7 +6,7 @@
 use crate::*;
 use curva_architecture::builder;
 use curva_architecture::doors::is_opening;
-use curva_architecture::walls::WALL_TYPE;
+use curva_architecture::walls::{WALL_TYPE, move_corner};
 use curva_commands::DisplayMode;
 use curva_document::opo::PATH;
 use curva_document::{Document, Shape};
@@ -277,6 +277,8 @@ impl Curva {
                 table_edit::selected_points(&self.doc)
                     .into_iter()
                     .map(|(table, at)| (Some(table), at)),
+            )
+            .chain(
                 space_edit::selected_points(&self.doc)
                     .into_iter()
                     .map(|(label, at)| (Some(label), at)),

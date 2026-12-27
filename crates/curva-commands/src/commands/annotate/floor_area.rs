@@ -19,6 +19,7 @@ const INNER: &str = "Inner";
 const MEASURE_WORDS: [&str; 3] = [OUTER, CENTER, INNER];
 
 /// The FloorArea recipe: courtyard points until Enter, then the optional pick, then Enter runs it.
+#[derive(Default)]
 pub(crate) struct FloorArea;
 
 impl Recipe for FloorArea {

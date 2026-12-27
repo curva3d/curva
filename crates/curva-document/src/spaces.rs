@@ -361,6 +361,9 @@ mod tests {
         let mut doc = Document::default();
         let outline = doc.add(Curve::polyline(square(6000.0, 4000.0), true).unwrap());
         let label = doc.add_annotation(Annotation::Text(Text {
+            columns: Vec::new(),
+            heading_rows: 0,
+            total_rows: 0,
             content: String::new(),
             origin: [0.0; 3],
             x: [1.0, 0.0, 0.0],

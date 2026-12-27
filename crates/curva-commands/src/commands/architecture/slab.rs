@@ -239,7 +239,7 @@ fn walls_picked(cx: &Context<'_>) -> Vec<u64> {
         return picked.to_vec();
     }
     if let Some(level) = cx.doc.state().levels.current() {
-        return cx.doc.state().levels.walls_on_level(level.id);
+        return cx.doc.walls_on_level(level.id);
     }
     cx.doc
         .state()

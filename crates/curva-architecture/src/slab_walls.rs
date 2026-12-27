@@ -14,8 +14,11 @@ use curva_kernel::Point;
 /// Which face of the walls a slab's outline follows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Edge {
+    /// The outside face of the walls.
     OuterFace,
+    /// The middle of the walls.
     Center,
+    /// The inside face of the walls.
     Inner,
 }
 
@@ -117,7 +120,7 @@ pub fn outline_for_record(
     let outlines = wall_outlines(&lines)?;
     let mut loops: Vec<Vec<Point>> = Vec::new();
     for pick in &picks {
-        let mut loop_ = outline_again(&outlines, *pick, millimetres, &record)?;
+        let mut loop_ = outline_again(&outlines, *pick, millimetres, record)?;
         for point in &mut loop_ {
             point[2] = base;
         }

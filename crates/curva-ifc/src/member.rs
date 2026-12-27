@@ -391,6 +391,39 @@ fn quantity_set(w: &mut Writer, ids: &mut Ids, name: &str, q: &Quantities, membe
     );
 }
 
+/// A closed outline as an IFC arbitrary profile, with its holes as voids.
+pub(crate) fn outline_profile(w: &mut Writer, outer: &[[f64; 2]], holes: &[Vec<[f64; 2]>]) -> u32 {
+    let outer = closed_polyline(w, outer);
+    if holes.is_empty() {
+        return w.add(
+            "IFCARBITRARYCLOSEDPROFILEDEF",
+            &[Arg::Enum("AREA"), Arg::Nil, Arg::Ref(outer)],
+        );
+    }
+    let inner: Vec<Arg> = holes
+        .iter()
+        .map(|hole| Arg::Ref(closed_polyline(w, hole)))
+        .collect();
+    w.add(
+        "IFCARBITRARYPROFILEDEFWITHVOIDS",
+        &[
+            Arg::Enum("AREA"),
+            Arg::Nil,
+            Arg::Ref(outer),
+            Arg::List(inner),
+        ],
+    )
+}
+
+/// A polyline through `points`, closed by returning to the first one.
+fn closed_polyline(w: &mut Writer, points: &[[f64; 2]]) -> u32 {
+    let mut list: Vec<Arg> = points.iter().map(|p| Arg::Ref(point(w, p))).collect();
+    if let Some(first) = points.first() {
+        list.push(Arg::Ref(point(w, first)));
+    }
+    w.add("IFCPOLYLINE", &[Arg::List(list)])
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -549,37 +582,4 @@ mod tests {
         let text = written(vec![flat]);
         assert!(lines_of(&text, "IFCBEAM").is_empty());
     }
-}
-
-/// A closed outline as an IFC arbitrary profile, with its holes as voids.
-pub(crate) fn outline_profile(w: &mut Writer, outer: &[[f64; 2]], holes: &[Vec<[f64; 2]>]) -> u32 {
-    let outer = closed_polyline(w, outer);
-    if holes.is_empty() {
-        return w.add(
-            "IFCARBITRARYCLOSEDPROFILEDEF",
-            &[Arg::Enum("AREA"), Arg::Nil, Arg::Ref(outer)],
-        );
-    }
-    let inner: Vec<Arg> = holes
-        .iter()
-        .map(|hole| Arg::Ref(closed_polyline(w, hole)))
-        .collect();
-    w.add(
-        "IFCARBITRARYPROFILEDEFWITHVOIDS",
-        &[
-            Arg::Enum("AREA"),
-            Arg::Nil,
-            Arg::Ref(outer),
-            Arg::List(inner),
-        ],
-    )
-}
-
-/// A polyline through `points`, closed by returning to the first one.
-fn closed_polyline(w: &mut Writer, points: &[[f64; 2]]) -> u32 {
-    let mut list: Vec<Arg> = points.iter().map(|p| Arg::Ref(point(w, p))).collect();
-    if let Some(first) = points.first() {
-        list.push(Arg::Ref(point(w, first)));
-    }
-    w.add("IFCPOLYLINE", &[Arg::List(list)])
 }

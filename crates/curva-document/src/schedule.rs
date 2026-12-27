@@ -164,7 +164,7 @@ fn tagged_rows(
         .objects
         .iter()
         .filter_map(|object| match &object.shape {
-            Shape::Opo(opo) if types.iter().any(|kind| *kind == opo.opo_type) => {
+            Shape::Opo(opo) if types.contains(&opo.opo_type) => {
                 let cells = object_cells(doc, object, opo, schedule, fields, per_unit);
                 let level_at = fields.iter().position(|field| field.key == "level");
                 let on_view =
@@ -190,7 +190,9 @@ fn area_rows(doc: &Document, fields: &[&Field]) -> Vec<Vec<String>> {
                 .iter()
                 .map(|field| match field.key {
                     "level" => level.name.clone(),
-                    "area" => area.map_or_else(|| "not closed".to_owned(), |area| format!("{area:.2}")),
+                    "area" => {
+                        area.map_or_else(|| "not closed".to_owned(), |area| format!("{area:.2}"))
+                    }
                     _ => String::new(),
                 })
                 .collect()
@@ -340,12 +342,20 @@ mod room_tests {
 /// for each group, in the order its first object came, with the count of its objects, their numbers
 /// listed `D01, D03`, and the first object's name and other cells. Objects with no number add
 /// nothing to the list. The length, area, volume, gross and net of a group are the sums of its objects.
+/// One row a joined table line is built from: its object, its kind, its count, its cells and their wraps.
+type Joined = (
+    Option<u64>,
+    Vec<String>,
+    usize,
+    Vec<String>,
+    Vec<Vec<String>>,
+);
+
 fn grouped(fields: &[&Field], rows: Vec<Tagged>) -> Vec<Tagged> {
     let count_at = fields.iter().position(|field| field.key == "count");
     let number_at = fields.iter().position(|field| field.key == "number");
     let mut index: HashMap<Vec<String>, usize> = HashMap::new();
-    let mut joined: Vec<(Option<u64>, Vec<String>, usize, Vec<String>, Vec<Vec<String>>)> =
-        Vec::new();
+    let mut joined: Vec<Joined> = Vec::new();
     for (id, row) in rows {
         let key: Vec<String> = fields
             .iter()
@@ -429,10 +439,15 @@ pub fn totals_row(fields: &[&Field], rows: &[Vec<String>]) -> Vec<String> {
 /// A table's settings, read from the user text it is marked with: its schedule, the kinds it lists,
 /// its columns, whether it has a heading and totals, and its view of the model.
 pub struct Settings<'a> {
+    /// The name of the schedule, as it is listed.
     pub schedule: &'a str,
+    /// The kinds of object the table lists.
     pub kinds: &'a str,
+    /// The list of the columns, in order.
     pub list: &'a str,
+    /// Whether the table has a heading row.
     pub heading: bool,
+    /// Whether the table has a totals row.
     pub totals: bool,
     /// The headings a table gives its columns by hand, as `key=heading` lines.
     pub titles: &'a str,
@@ -442,6 +457,7 @@ pub struct Settings<'a> {
     pub rows: usize,
     /// The widths the table's columns are set to by hand, one for each shown column; empty if none.
     pub widths: Vec<Option<f64>>,
+    /// The view of the model the table is worked out from.
     pub view: View<'a>,
 }
 
@@ -467,7 +483,10 @@ impl<'a> Settings<'a> {
             rows: text_of(marks, PAGE_ROWS_KEY).parse().unwrap_or(0),
             widths: match text_of(marks, WIDTHS_KEY) {
                 "" => Vec::new(),
-                text => text.split(',').map(|width| width.parse::<f64>().ok()).collect(),
+                text => text
+                    .split(',')
+                    .map(|width| width.parse::<f64>().ok())
+                    .collect(),
             },
             titles: text_of(marks, TITLES_KEY),
             view: View {
@@ -485,8 +504,11 @@ impl<'a> Settings<'a> {
 /// A table's lines, as cells: its heading when it has one, its rows, then its totals line when it
 /// has one. `heading_rows` and `total_rows` count the lines of each.
 pub struct Lines {
+    /// The cells, one row of text each, in order.
     pub cells: Vec<Vec<String>>,
+    /// How many rows at the top are the heading.
     pub heading_rows: usize,
+    /// How many rows at the bottom are the totals.
     pub total_rows: usize,
     /// The object each data line is, in order; none for a line that joins several.
     pub objects: Vec<Option<u64>>,
@@ -504,7 +526,11 @@ pub fn lines(doc: &Document, settings: &Settings<'_>) -> Lines {
     let shown: Vec<Tagged> = rows
         .into_iter()
         .skip(settings.from)
-        .take(if settings.rows == 0 { usize::MAX } else { settings.rows })
+        .take(if settings.rows == 0 {
+            usize::MAX
+        } else {
+            settings.rows
+        })
         .collect();
     let objects: Vec<Option<u64>> = shown.iter().map(|(id, _)| *id).collect();
     let shown: Vec<Vec<String>> = shown.into_iter().map(|(_, cells)| cells).collect();
@@ -774,7 +800,9 @@ pub struct TableColumn {
 pub const FROM_KEY: &str = ".curva.va.table.from";
 
 /// The reasons a table cell cannot be typed into, as locale keys.
+/// The cell is worked out from the model, so it cannot be typed into.
 pub const CELL_WORKED_OUT: &str = "ui.table.cell.worked_out";
+/// The cell joins several objects, so it cannot be typed into.
 pub const CELL_JOINED: &str = "ui.table.cell.joined";
 
 /// How many rows a table shows on its sheet, from its first row; empty or 0 for all of them.
@@ -811,7 +839,10 @@ pub fn hidden_list(list: &str, hidden: &str, key: &str, hide: bool) -> (String, 
         let (place, name) = gone.remove(at);
         fields.insert(place.min(fields.len()), name);
     }
-    let hidden_text: Vec<String> = gone.iter().map(|(place, name)| format!("{place}@{name}")).collect();
+    let hidden_text: Vec<String> = gone
+        .iter()
+        .map(|(place, name)| format!("{place}@{name}"))
+        .collect();
     (fields.join(","), hidden_text.join(","))
 }
 
@@ -917,7 +948,11 @@ impl Document {
 
     /// Makes a table carry on from row `from` of its schedule, under the same heading; 0 for the top.
     pub fn set_table_from(&mut self, id: u64, from: usize) {
-        let value = if from == 0 { String::new() } else { from.to_string() };
+        let value = if from == 0 {
+            String::new()
+        } else {
+            from.to_string()
+        };
         self.set_user_text(&[id], FROM_KEY, &value);
     }
 
@@ -935,7 +970,11 @@ impl Document {
             .get(FIELDS_KEY)
             .cloned()
             .unwrap_or_else(|| default_fields(&schedule).to_owned());
-        let hidden = object.user_text.get(HIDDEN_KEY).cloned().unwrap_or_default();
+        let hidden = object
+            .user_text
+            .get(HIDDEN_KEY)
+            .cloned()
+            .unwrap_or_default();
         let (list, hidden) = hidden_list(&list, &hidden, key, hide);
         self.set_user_text(&[id], FIELDS_KEY, &list);
         self.set_user_text(&[id], HIDDEN_KEY, &hidden);
@@ -943,7 +982,11 @@ impl Document {
 
     /// Sets how many rows a table shows on its sheet, from its first row; zero for all of them.
     pub fn set_table_rows(&mut self, id: u64, rows: usize) {
-        let value = if rows == 0 { String::new() } else { rows.to_string() };
+        let value = if rows == 0 {
+            String::new()
+        } else {
+            rows.to_string()
+        };
         self.set_user_text(&[id], PAGE_ROWS_KEY, &value);
     }
 
@@ -954,7 +997,10 @@ impl Document {
         let Some(settings) = Settings::of(marks) else {
             return 0;
         };
-        match marks.get(CONTINUES_KEY).and_then(|id| id.parse::<u64>().ok()) {
+        match marks
+            .get(CONTINUES_KEY)
+            .and_then(|id| id.parse::<u64>().ok())
+        {
             Some(id) if depth < 16 => self.part_end(id, depth + 1).unwrap_or(settings.from),
             _ => settings.from,
         }
@@ -967,85 +1013,102 @@ impl Document {
         let mut settings = Settings::of(&object.user_text)?;
         settings.from = start;
         let table = lines(self, &settings);
-        Some(start + table.cells.len().saturating_sub(table.heading_rows + table.total_rows))
+        Some(
+            start
+                + table
+                    .cells
+                    .len()
+                    .saturating_sub(table.heading_rows + table.total_rows),
+        )
     }
 
     /// The lines a cell takes in a column of `width`, measured with `measure` (the width of a text, as
-/// the columns of a table are measured): words go on a line while they fit, and a word wider than the
-/// column breaks across lines. A column with no width takes its text as one line. The same measure
-/// as a table's columns, so a line breaks at the same place on the screen, in the PDF and in DXF.
-#[must_use]
-pub fn wrap_text(text: &str, width: Option<f64>, measure: &dyn Fn(&str) -> f64) -> Vec<String> {
-    let Some(width) = width else {
-        return vec![text.to_owned()];
-    };
-    let mut lines: Vec<String> = Vec::new();
-    let mut line = String::new();
-    for word in text.split_whitespace() {
-        let mut rest = word.to_owned();
-        loop {
-            if line.is_empty() {
-                if measure(&rest) <= width {
-                    line = rest;
+    /// the columns of a table are measured): words go on a line while they fit, and a word wider than the
+    /// column breaks across lines. A column with no width takes its text as one line. The same measure
+    /// as a table's columns, so a line breaks at the same place on the screen, in the PDF and in DXF.
+    #[must_use]
+    pub fn wrap_text(text: &str, width: Option<f64>, measure: &dyn Fn(&str) -> f64) -> Vec<String> {
+        let Some(width) = width else {
+            return vec![text.to_owned()];
+        };
+        let mut lines: Vec<String> = Vec::new();
+        let mut line = String::new();
+        for word in text.split_whitespace() {
+            let mut rest = word.to_owned();
+            loop {
+                if line.is_empty() {
+                    if measure(&rest) <= width {
+                        line = rest;
+                        break;
+                    }
+                    // The longest start of the word that fits, at least one character.
+                    let chars: Vec<char> = rest.chars().collect();
+                    let mut fit = 1;
+                    while fit < chars.len()
+                        && measure(&chars[..=fit].iter().collect::<String>()) <= width
+                    {
+                        fit += 1;
+                    }
+                    lines.push(chars[..fit].iter().collect());
+                    rest = chars[fit..].iter().collect();
+                    if rest.is_empty() {
+                        break;
+                    }
+                    continue;
+                }
+                let candidate = format!("{line} {rest}");
+                if measure(&candidate) <= width {
+                    line = candidate;
                     break;
                 }
-                // The longest start of the word that fits, at least one character.
-                let chars: Vec<char> = rest.chars().collect();
-                let mut fit = 1;
-                while fit < chars.len() && measure(&chars[..=fit].iter().collect::<String>()) <= width {
-                    fit += 1;
-                }
-                lines.push(chars[..fit].iter().collect());
-                rest = chars[fit..].iter().collect();
-                if rest.is_empty() {
-                    break;
-                }
-                continue;
+                lines.push(std::mem::take(&mut line));
             }
-            let candidate = format!("{line} {rest}");
-            if measure(&candidate) <= width {
-                line = candidate;
-                break;
+        }
+        if !line.is_empty() || lines.is_empty() {
+            lines.push(line);
+        }
+        lines
+    }
+
+    /// The lines of a table with each cell wrapped in its column: a line takes as many lines as its
+    /// tallest cell, and a cell with fewer leaves the rest of its column empty.
+    #[must_use]
+    pub fn wrap_cells(
+        cells: &[Vec<String>],
+        widths: &[Option<f64>],
+        measure: &dyn Fn(&str) -> f64,
+    ) -> Vec<Vec<String>> {
+        let mut out = Vec::new();
+        for line in cells {
+            let wrapped: Vec<Vec<String>> = line
+                .iter()
+                .enumerate()
+                .map(|(column, cell)| {
+                    Document::wrap_text(cell, widths.get(column).copied().flatten(), measure)
+                })
+                .collect();
+            let count = wrapped.iter().map(Vec::len).max().unwrap_or(1);
+            for k in 0..count {
+                out.push(
+                    wrapped
+                        .iter()
+                        .map(|cell| cell.get(k).cloned().unwrap_or_default())
+                        .collect(),
+                );
             }
-            lines.push(std::mem::take(&mut line));
         }
+        out
     }
-    if !line.is_empty() || lines.is_empty() {
-        lines.push(line);
-    }
-    lines
-}
 
-/// The lines of a table with each cell wrapped in its column: a line takes as many lines as its
-/// tallest cell, and a cell with fewer leaves the rest of its column empty.
-#[must_use]
-pub fn wrap_cells(cells: &[Vec<String>], widths: &[Option<f64>], measure: &dyn Fn(&str) -> f64) -> Vec<Vec<String>> {
-    let mut out = Vec::new();
-    for line in cells {
-        let wrapped: Vec<Vec<String>> = line
-            .iter()
-            .enumerate()
-            .map(|(column, cell)| {
-                wrap_text(cell, widths.get(column).copied().flatten(), measure)
-            })
-            .collect();
-        let count = wrapped.iter().map(Vec::len).max().unwrap_or(1);
-        for k in 0..count {
-            out.push(
-                wrapped
-                    .iter()
-                    .map(|cell| cell.get(k).cloned().unwrap_or_default())
-                    .collect(),
-            );
-        }
-    }
-    out
-}
-
-/// The object a cell of a table is typed into, and the key it is typed into: `name` or `number`.
+    /// The object a cell of a table is typed into, and the key it is typed into: `name` or `number`.
     /// `line` counts the table's lines as the drawing has them, its heading first. Refused with the
     /// locale key of the reason: the cell is worked out from the model, or its line is several objects.
-    pub fn cell_target(&self, table: u64, line: usize, column: usize) -> Result<(u64, &'static str), &'static str> {
+    pub fn cell_target(
+        &self,
+        table: u64,
+        line: usize,
+        column: usize,
+    ) -> Result<(u64, &'static str), &'static str> {
         let marks = self
             .state
             .objects
@@ -1059,7 +1122,9 @@ pub fn wrap_cells(cells: &[Vec<String>], widths: &[Option<f64>], measure: &dyn F
             .get(column)
             .map_or("", |field| field.key);
         let table_lines = lines(self, &settings);
-        let data = line.checked_sub(table_lines.heading_rows).ok_or(CELL_WORKED_OUT)?;
+        let data = line
+            .checked_sub(table_lines.heading_rows)
+            .ok_or(CELL_WORKED_OUT)?;
         let found = table_lines.objects.get(data).ok_or(CELL_WORKED_OUT)?;
         let Some(id) = *found else {
             return Err(CELL_JOINED);
@@ -1072,7 +1137,13 @@ pub fn wrap_cells(cells: &[Vec<String>], widths: &[Option<f64>], measure: &dyn F
     }
 
     /// Types a cell of a table into its object: a name or a number, as `cell_target` allows.
-    pub fn set_table_cell(&mut self, table: u64, line: usize, column: usize, text: &str) -> Result<(), &'static str> {
+    pub fn set_table_cell(
+        &mut self,
+        table: u64,
+        line: usize,
+        column: usize,
+        text: &str,
+    ) -> Result<(), &'static str> {
         let (id, key) = self.cell_target(table, line, column)?;
         let text = text.trim();
         if key == "name" {
@@ -1149,7 +1220,13 @@ pub fn wrap_cells(cells: &[Vec<String>], widths: &[Option<f64>], measure: &dyn F
 
     /// The alignments of a table's shown columns, as they are now.
     fn aligns_of(&self, id: u64) -> Vec<TextAlign> {
-        match self.state.objects.iter().find(|o| o.id == id).map(|o| &o.shape) {
+        match self
+            .state
+            .objects
+            .iter()
+            .find(|o| o.id == id)
+            .map(|o| &o.shape)
+        {
             Some(Shape::Annotation(Annotation::Text(text))) => {
                 text.columns.iter().map(|c| c.align).collect()
             }
@@ -1220,7 +1297,7 @@ pub fn wrap_cells(cells: &[Vec<String>], widths: &[Option<f64>], measure: &dyn F
                     }
                 }
                 for (column, align) in text.columns.iter_mut().zip(aligns) {
-                    column.align = align.clone();
+                    column.align = *align;
                 }
             }
         }
@@ -1256,7 +1333,7 @@ pub fn wrap_cells(cells: &[Vec<String>], widths: &[Option<f64>], measure: &dyn F
             .state
             .objects
             .iter()
-            .filter(|object| is_table(*object))
+            .filter(|object| is_table(object))
             .flat_map(|object| types_of(object.user_text.get(KINDS_KEY).map_or("", String::as_str)))
             .collect();
         if kinds.is_empty() && !before.objects.iter().any(is_table) {
@@ -1304,9 +1381,17 @@ pub fn wrap_cells(cells: &[Vec<String>], widths: &[Option<f64>], measure: &dyn F
         // A text that cannot be measured is never broken: its font could not be read.
         let measure = |cell: &str| curva_kernel::text_width(cell, &font, height).unwrap_or(0.0);
         let tail_at = table.cells.len() - table.total_rows;
-        let head = wrap_cells(&table.cells[..table.heading_rows], &settings.widths, &measure);
-        let body = wrap_cells(&table.cells[table.heading_rows..tail_at], &settings.widths, &measure);
-        let tail = wrap_cells(&table.cells[tail_at..], &settings.widths, &measure);
+        let head = Document::wrap_cells(
+            &table.cells[..table.heading_rows],
+            &settings.widths,
+            &measure,
+        );
+        let body = Document::wrap_cells(
+            &table.cells[table.heading_rows..tail_at],
+            &settings.widths,
+            &measure,
+        );
+        let tail = Document::wrap_cells(&table.cells[tail_at..], &settings.widths, &measure);
         let heading_rows = head.len();
         let total_rows = tail.len();
         let words = joined(&head.into_iter().chain(body).chain(tail).collect::<Vec<_>>());

@@ -290,6 +290,9 @@ pub struct Context<'a> {
     /// How many of `values` are real answers; for the preview, the rest stand in for the step
     /// being asked.
     pub answered: usize,
+    /// Whether the first objects step was answered by a selection made beforehand, so that a recipe
+    /// can offer its options once more before the result, as Rhino does.
+    pub answered_by_selection: bool,
     /// Where the pointer is: in the preview, as it moves, also while a number is typed; for the
     /// result, where it was when the latest answer was given. `None` off the views, or for an
     /// answer given without it, as in a script.
@@ -585,6 +588,7 @@ fn context_of<'a, R: Recipe>(
         held: None,
         previewing: false,
         answered: values.len(),
+        answered_by_selection: false,
         cursor,
         set_aside,
         flipped,

@@ -12,8 +12,13 @@ fn id_set(ids: &[u64]) -> BTreeSet<u64> {
 
 #[cfg(test)]
 mod bulk_tests;
+pub mod primitive_sizes;
 
+mod copying;
+mod drag_steps;
+pub use drag_steps::DragSteps;
 mod edges;
+mod extrude_height;
 pub use edges::{EdgePick, FacePick};
 mod mesh_picks;
 pub use mesh_picks::{MeshPart, MeshPick};
@@ -45,12 +50,12 @@ pub mod clipping;
 pub mod cutting;
 pub mod drawing;
 pub mod fields;
+pub mod floor_area;
+pub mod follows_walls;
 pub mod formats;
 pub mod hatch;
 pub mod layout_folders;
 pub mod layouts;
-pub mod floor_area;
-pub mod follows_walls;
 pub mod levels;
 pub mod measure;
 pub use measure::Measure;
@@ -92,12 +97,11 @@ pub use patch_record::{PatchMethod, PatchOptions, make_patch, patch_body};
 mod groups;
 mod linetype;
 mod object;
-pub mod quantities;
-pub mod schedule;
-pub mod schedule_fields;
 mod outline_join;
 pub mod room_spaces;
 pub mod rooms;
+pub mod schedule;
+pub mod schedule_fields;
 mod snapshot;
 mod state;
 pub mod wall_faces;
@@ -562,79 +566,6 @@ impl Document {
         }
     }
 
-    /// Adds turned, mirrored or resized copies of objects and returns the new ids.
-    pub fn copy_transformed(&mut self, ids: &[u64], change: &Similarity) -> Vec<u64> {
-        self.copy_with(ids, |shape| shape.mapped(change), |p| change.point(p))
-    }
-
-    /// Adds moved copies of objects and returns the new ids.
-    pub fn copy(&mut self, ids: &[u64], by: Point) -> Vec<u64> {
-        self.copy_with(
-            ids,
-            |shape| shape.translated(by),
-            |p| [p[0] + by[0], p[1] + by[1], p[2] + by[2]],
-        )
-    }
-
-    /// Adds copies of objects, changed by `change` (and their points by `move_point`), and gives
-    /// loft copies their memory (#loft memory) and a copied room space its own outline (#spaces).
-    /// Returns the new ids.
-    fn copy_with(
-        &mut self,
-        ids: &[u64],
-        change: impl Fn(&Shape) -> Shape,
-        move_point: impl Fn(Point) -> Point,
-    ) -> Vec<u64> {
-        let ids = id_set(ids);
-        let copies: Vec<(u64, Shape, u64)> = self
-            .state
-            .objects
-            .iter()
-            .filter(|object| ids.contains(&object.id))
-            .map(|object| (object.id, change(&object.shape), object.layer))
-            .collect();
-        let originals: Vec<u64> = copies.iter().map(|(id, ..)| *id).collect();
-        let new: Vec<u64> = copies
-            .into_iter()
-            .map(|(_, shape, layer)| self.add_shape_on(shape, Some(layer)))
-            .collect();
-        self.copy_memory(&originals, &new, &change);
-        self.copy_details(&originals, &new);
-        self.remap_spaces(&originals, &new, &change, &move_point);
-        new
-    }
-
-    /// Gives each copy what its original has that the copy does not get from its shape: name,
-    /// colour, line type, print width and user text. A door or window copied with its wall is
-    /// hosted by the copy of that wall; one copied alone stays in the wall it was in.
-    fn copy_details(&mut self, originals: &[u64], copies: &[u64]) {
-        let pairs: Vec<(u64, u64)> = originals
-            .iter()
-            .copied()
-            .zip(copies.iter().copied())
-            .collect();
-        for &(original, copy) in &pairs {
-            let Some(source) = self.state.object(original).cloned() else {
-                continue;
-            };
-            let Some(object) = self.state.object_mut(copy) else {
-                continue;
-            };
-            let object = std::sync::Arc::make_mut(object);
-            object.name.clone_from(&source.name);
-            object.colour = source.colour;
-            object.linetype = source.linetype;
-            object.print_width = source.print_width;
-            object.user_text.clone_from(&source.user_text);
-            if let Shape::Opo(opo) = &mut object.shape
-                && let Some(host) = opo.host.as_mut()
-                && let Some((_, wall)) = pairs.iter().find(|(old, _)| *old == host.wall)
-            {
-                host.wall = *wall;
-            }
-        }
-    }
-
     /// The selected ids, in order.
     #[must_use]
     pub fn selection(&self) -> Vec<u64> {
@@ -857,6 +788,18 @@ impl Document {
 /// Set once the model has been drawn for the first time (#1190): background repairs then use the
 /// cores the opening does not need.
 pub static OPENING_SHOWN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// What a change calls once it is made: the follower hook gets the ids of the objects the change
+/// touched, and returns whether it changed any object, so the history is refreshed. It runs inside
+/// the change's own undo step, and never on undo or redo.
+pub type FollowerHook = fn(&mut Document, &[u64]) -> bool;
+
+static FOLLOWER_HOOK: std::sync::OnceLock<FollowerHook> = std::sync::OnceLock::new();
+
+/// Sets the follower hook; the first one set stays.
+pub fn set_follower_hook(hook: FollowerHook) {
+    let _ = FOLLOWER_HOOK.set(hook);
+}
 
 #[cfg(test)]
 mod tests {
@@ -1192,16 +1135,4 @@ mod tests {
         assert_eq!(Document::open(&file).unwrap().state().unit, Unit::Metres);
         let _ = std::fs::remove_dir_all(&folder);
     }
-}
-
-/// What a change calls once it is made: the follower hook gets the ids of the objects the change
-/// touched, and returns whether it changed any object, so the history is refreshed. It runs inside
-/// the change's own undo step, and never on undo or redo.
-pub type FollowerHook = fn(&mut Document, &[u64]) -> bool;
-
-static FOLLOWER_HOOK: std::sync::OnceLock<FollowerHook> = std::sync::OnceLock::new();
-
-/// Sets the follower hook; the first one set stays.
-pub fn set_follower_hook(hook: FollowerHook) {
-    let _ = FOLLOWER_HOOK.set(hook);
 }

@@ -44,7 +44,7 @@ impl Curva {
         let lines = table::lines(&self.doc, &settings);
         let heading = lines.heading_rows;
         let mut edits: Vec<(usize, usize, String)> = Vec::new();
-        egui::Grid::new(('table.cells', id)).show(ui, |ui| {
+        egui::Grid::new(("table.cells", id)).show(ui, |ui| {
             for (row, line) in lines.cells.iter().enumerate() {
                 for (column, cell) in line.iter().enumerate() {
                     if row < heading {
@@ -53,9 +53,10 @@ impl Curva {
                     }
                     match self.doc.cell_target(id, row, column) {
                         Ok(_) => {
-                            let key = egui::Id::new(('table.cell', id, row, column));
-                            let mut text: String =
-                                ui.data_mut(|data| data.get_temp(key)).unwrap_or_else(|| cell.clone());
+                            let key = ui.scope_id().with(("table.cell", id, row, column));
+                            let mut text: String = ui
+                                .data_mut(|data| data.get_temp(key))
+                                .unwrap_or_else(|| cell.clone());
                             let response =
                                 ui.add(egui::TextEdit::singleline(&mut text).desired_width(90.0));
                             if response.changed() {
@@ -89,7 +90,7 @@ impl Curva {
     fn table_sheet(&mut self, ui: &mut egui::Ui, id: u64, settings: &table::Settings<'_>) {
         ui.horizontal(|ui| {
             ui.label(self.text.render(&Message::new("ui.table.from")));
-            let from_key = egui::Id::new(("table.from", id));
+            let from_key = ui.scope_id().with(("table.from", id));
             if let Some(from) = crate::panels::opo_properties::committed_number(
                 ui,
                 from_key,
@@ -103,7 +104,7 @@ impl Curva {
         });
         ui.horizontal(|ui| {
             ui.label(self.text.render(&Message::new("ui.table.rows")));
-            let rows_key = egui::Id::new(("table.rows", id));
+            let rows_key = ui.scope_id().with(("table.rows", id));
             if let Some(rows) = crate::panels::opo_properties::committed_number(
                 ui,
                 rows_key,
@@ -205,7 +206,7 @@ impl Curva {
                 if !column.shown {
                     return;
                 }
-                let width_id = egui::Id::new(("table.width", id, column.key.as_str()));
+                let width_id = ui.scope_id().with(("table.width", id, column.key.as_str()));
                 if let Some(width) = crate::panels::opo_properties::committed_number(
                     ui,
                     width_id,
@@ -232,41 +233,10 @@ impl Curva {
                     self.undoable(|doc| doc.set_table_align(id, &column.key, align));
                 }
                 let mut heading = column.title.clone();
-                let response = ui.add(egui::TextEdit::singleline(&mut heading).desired_width(140.0));
+                let response =
+                    ui.add(egui::TextEdit::singleline(&mut heading).desired_width(140.0));
                 if response.lost_focus() && heading != column.title {
                     self.undoable(|doc| doc.set_table_title(id, &column.key, &heading));
-                }
-            });
-        }
-    }
-
-    /// Numbers the objects of the table's kinds: those with no number, or all of them afresh in plan
-    /// order. Each click is one undo step.
-    fn table_numbers(&mut self, ui: &mut egui::Ui, settings: &table::Settings<'_>) {
-        let types = table::types_of(settings.kinds);
-        let kinds: Vec<&str> = types.iter().map(String::as_str).collect();
-        let prefix = table::prefix_of(settings.schedule);
-        let blank_text = self.text.render(&Message::new("ui.table.number"));
-        let all_text = self.text.render(&Message::new("ui.table.renumber"));
-        let (blank, all) = ui
-            .horizontal(|ui| {
-                (
-                    ui.button(blank_text).clicked(),
-                    ui.button(all_text).clicked(),
-                )
-            })
-            .inner;
-        let numbers = if all {
-            table::renumbering(&self.doc, prefix, &kinds)
-        } else if blank {
-            table::numbering(&self.doc, prefix, &kinds)
-        } else {
-            return;
-        };
-        if !numbers.is_empty() {
-            self.undoable(|doc| {
-                for (object, number) in &numbers {
-                    doc.set_user_text(&[*object], table::NUMBER_KEY, number);
                 }
             });
         }

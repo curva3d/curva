@@ -249,8 +249,18 @@ fn hash_text(hash: &mut PlanHash, text: &Text) {
         font,
         align,
         style,
+        columns,
+        heading_rows,
+        total_rows,
     } = text;
     hash.text(content);
+    hash.count(columns.len());
+    for column in columns {
+        hash.number(column.width);
+        hash.text(&format!("{:?}", column.align));
+    }
+    hash.count(*heading_rows);
+    hash.count(*total_rows);
     hash.point(origin);
     hash.point(x);
     hash.point(y);

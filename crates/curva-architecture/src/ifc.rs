@@ -319,7 +319,16 @@ pub fn export(doc: &Document, time_stamp: &str) -> Result<Export, WallError> {
     )?;
     let state = doc.state();
     let unit = state.unit.millimetres();
-    let file = crate::ifc_storeys::file(&state.levels, unit, built, &runs, &on, slabs, members, proxies);
+    let file = crate::ifc_storeys::file(
+        &state.levels,
+        unit,
+        built,
+        &runs,
+        &on,
+        slabs,
+        members,
+        proxies,
+    );
     Ok(Export {
         bytes: file.into_bytes(),
         left_out,

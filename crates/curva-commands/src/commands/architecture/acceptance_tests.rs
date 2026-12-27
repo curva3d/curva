@@ -536,6 +536,8 @@ fn a_slab_from_a_space_follows_its_wall_moved_500_in_metres() {
         "3.85,2.85",
         "0.5,0",
     );
+}
+
 /// A wall 300 mm thick and the given length, with one door, then lowered to 2 m: returns its
 /// built volume in m³ and how many of its openings are taller than it.
 fn lowered_wall(unit: curva_document::Unit, end: &str, door: &str) -> (f64, usize) {
@@ -584,7 +586,7 @@ fn a_wall_changed_to_a_thicker_type_keeps_its_location_line_and_its_door_distanc
     let door = doc.hosted_by(wall)[0];
     let distance = doc
         .opo_object(door)
-        .and_then(|d| d.host.clone())
+        .and_then(|d| d.host)
         .map(|h| h.distance);
     set_layers(&mut doc, wall, &[("concrete_block", 0.3, true)]);
     let after = doc.opo_object(wall).expect("the wall");
@@ -595,7 +597,7 @@ fn a_wall_changed_to_a_thicker_type_keeps_its_location_line_and_its_door_distanc
     );
     assert_eq!(
         doc.opo_object(door)
-            .and_then(|d| d.host.clone())
+            .and_then(|d| d.host)
             .map(|h| h.distance),
         distance,
         "the door keeps its distance along the wall"

@@ -27,6 +27,21 @@ pub fn newer_slab_parameters() -> Vec<Parameter> {
     crate::slabs::slab_type_newer().map_or_else(|_| Vec::new(), |(_, object)| object.parameters())
 }
 
+/// The settings an object declares: its type's parameters, in OPO's order. Empty for a type with none.
+#[must_use]
+pub fn declared(object: &curva_document::opo::OpoObject) -> Vec<Parameter> {
+    parameters(&object.opo_type)
+}
+
+/// A type's default for a setting, or `None` when the object does not declare that setting.
+#[must_use]
+pub fn default_of(object: &curva_document::opo::OpoObject, key: &str) -> Option<serde_json::Value> {
+    parameters(&object.opo_type)
+        .into_iter()
+        .find(|p| p.name == key)
+        .map(|p| p.default)
+}
+
 /// The parameters of a built-in type, in OPO's order. Empty for any other type.
 #[must_use]
 pub fn parameters(opo_type: &str) -> Vec<Parameter> {

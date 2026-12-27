@@ -1,9 +1,18 @@
 //! Locking and grouping objects, as Rhino's Lock, Unlock, Group and Ungroup.
 
 use crate::Document;
-use crate::multi_edit::Report;
 use crate::opo::OpoObject;
 use serde_json::Value;
+
+/// What a change of one setting on several objects did: how many objects it changed, and the ids
+/// of those that do not declare the setting, each named once.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Report {
+    /// How many objects changed.
+    pub changed: usize,
+    /// The objects that do not declare the setting.
+    pub refused: Vec<u64>,
+}
 
 impl Document {
     /// Locks objects: they stay in sight but cannot be picked or changed until unlocked.
@@ -235,6 +244,49 @@ impl Document {
             }
         }
         total
+    }
+
+    /// Sets `key` to `value` on each of `to` that declares it, storing the value only where it
+    /// differs from the object's default (`default_of`). An object that does not declare the
+    /// setting is refused.
+    fn apply_many_value(
+        &mut self,
+        to: &[u64],
+        key: &str,
+        value: &Value,
+        default_of: &dyn Fn(&OpoObject) -> Option<Value>,
+    ) -> Report {
+        let mut report = Report::default();
+        for &id in to {
+            let Some(object) = self.opo_object(id) else {
+                continue;
+            };
+            let Some(default) = default_of(object) else {
+                if !report.refused.contains(&id) {
+                    report.refused.push(id);
+                }
+                continue;
+            };
+            let store = value != &default;
+            let stored = object.values.get(key);
+            let unchanged = if store {
+                stored == Some(value)
+            } else {
+                stored.is_none()
+            };
+            if unchanged {
+                continue;
+            }
+            self.edit_opo(id, |opo| {
+                if store {
+                    opo.values.insert(key.to_owned(), value.clone());
+                } else {
+                    opo.values.remove(key);
+                }
+            });
+            report.changed += 1;
+        }
+        report
     }
 
     /// Locks every unlocked object in sight and unlocks every locked one.

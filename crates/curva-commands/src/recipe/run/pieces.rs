@@ -1,7 +1,7 @@
 //! What the pieces of an object keep when a command splits it into several.
 
 use super::{Derived, Made};
-use curva_document::Document;
+use curva_document::{Document, Shape};
 use std::collections::BTreeMap;
 
 /// A name, an own colour and user text.

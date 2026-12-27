@@ -7,8 +7,11 @@ use curva_kernel::{Curve, Point};
 /// What an area is measured to: the outer face of the walls, their centre line or their inner face.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Measure {
+    /// Measured to the outside face of the walls.
     Outer,
+    /// Measured to the middle of the walls.
     Centre,
+    /// Measured to the inside face of the walls.
     Inner,
 }
 
@@ -86,7 +89,8 @@ mod tests {
     }
 
     #[test]
-    fn an_eight_by_six_metre_centre_line_loop_with_300_mm_walls_measures_52_43_and_48_square_metres() {
+    fn an_eight_by_six_metre_centre_line_loop_with_300_mm_walls_measures_52_43_and_48_square_metres()
+     {
         // In a millimetre model: 8000 by 6000 mm of centre line, 300 mm thick.
         let loop_ = centre(8000.0, 6000.0);
         let outer = measured_outline(&loop_, 300.0, Measure::Outer);
@@ -122,7 +126,9 @@ mod tests {
 /// square metres, with the courtyards inside it taken out.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Footprint {
+    /// The corners of the floor area, in order.
     pub outline: Vec<Point>,
+    /// The area in square metres.
     pub area_m2: f64,
 }
 
@@ -180,7 +186,13 @@ pub fn footprints_from_outlines(
     let mut regions: Vec<(Ring, Vec<Ring>)> = Vec::new();
     for list in &lists {
         let Some((outer, holes)) = list.split_first() else {
-            regions.push((Ring { points: Vec::new(), area: 0.0 }, Vec::new()));
+            regions.push((
+                Ring {
+                    points: Vec::new(),
+                    area: 0.0,
+                },
+                Vec::new(),
+            ));
             continue;
         };
         let outer_ring = Ring {
@@ -202,7 +214,7 @@ pub fn footprints_from_outlines(
         let mut best: Option<(f64, usize)> = None;
         for (index, (_, holes)) in regions.iter().enumerate() {
             for hole in holes {
-                if inside(&hole.points, *p) && best.map_or(true, |(a, _)| hole.area < a) {
+                if inside(&hole.points, *p) && best.is_none_or(|(a, _)| hole.area < a) {
                     best = Some((hole.area, index));
                 }
             }
@@ -264,10 +276,20 @@ mod footprint_tests {
     fn a_house_of_eight_by_six_metres_on_centre_lines_is_52_29_square_metres_in_both_units() {
         for (scale, mm_per_unit) in [(1.0, 1.0), (1000.0, 1000.0)] {
             let outlines = house_at(0.0, 0.0, 8000.0 / scale, 6000.0 / scale, 300.0 / scale, 0.0);
-            let found = footprints_from_outlines(&outlines, &[[4000.0 / scale, 0.0, 0.0]], &[], &[], mm_per_unit)
-                .expect("a closed house");
+            let found = footprints_from_outlines(
+                &outlines,
+                &[[4000.0 / scale, 0.0, 0.0]],
+                &[],
+                &[],
+                mm_per_unit,
+            )
+            .expect("a closed house");
             assert_eq!(found.len(), 1);
-            assert!((found[0].area_m2 - 52.29).abs() < 1e-6, "got {}", found[0].area_m2);
+            assert!(
+                (found[0].area_m2 - 52.29).abs() < 1e-6,
+                "got {}",
+                found[0].area_m2
+            );
         }
     }
 
@@ -277,8 +299,13 @@ mod footprint_tests {
         let outlines = house_at(0.0, 0.0, 8000.0, 6000.0, 300.0, turn);
         // A point in the bottom wall (4000, 0), turned with the house.
         let pick = [4000.0 * turn.cos(), 4000.0 * turn.sin(), 0.0];
-        let found = footprints_from_outlines(&outlines, &[pick], &[], &[], 1.0).expect("a turned house");
-        assert!((found[0].area_m2 - 52.29).abs() < 1e-6, "got {}", found[0].area_m2);
+        let found =
+            footprints_from_outlines(&outlines, &[pick], &[], &[], 1.0).expect("a turned house");
+        assert!(
+            (found[0].area_m2 - 52.29).abs() < 1e-6,
+            "got {}",
+            found[0].area_m2
+        );
     }
 
     #[test]
@@ -291,8 +318,13 @@ mod footprint_tests {
             rect(-150.0, -100.0, 150.0, 6100.0, 0.0),
             rect(7850.0, -100.0, 8150.0, 6100.0, 0.0),
         ];
-        let found = footprints_from_outlines(&outlines, &[[4000.0, 0.0, 0.0]], &[], &[], 1.0).expect("mixed walls");
-        assert!((found[0].area_m2 - 51.46).abs() < 1e-6, "got {}", found[0].area_m2);
+        let found = footprints_from_outlines(&outlines, &[[4000.0, 0.0, 0.0]], &[], &[], 1.0)
+            .expect("mixed walls");
+        assert!(
+            (found[0].area_m2 - 51.46).abs() < 1e-6,
+            "got {}",
+            found[0].area_m2
+        );
     }
 
     #[test]
@@ -309,16 +341,25 @@ mod footprint_tests {
         )
         .expect("a courtyard");
         // 52.29 less the courtyard's inner faces, 3.7 by 1.7 = 6.29 m²: 46.00 m².
-        assert!((found[0].area_m2 - 46.00).abs() < 1e-6, "got {}", found[0].area_m2);
+        assert!(
+            (found[0].area_m2 - 46.00).abs() < 1e-6,
+            "got {}",
+            found[0].area_m2
+        );
     }
 
     #[test]
     fn an_arc_wall_gives_its_exact_circle_area() {
         // A round building: its outer face is a circle of radius 2150 mm.
         let outline = Curve::circle([0.0, 0.0, 0.0], 2150.0).expect("a circle");
-        let found = footprints_from_outlines(&[outline], &[[0.0, 0.0, 0.0]], &[], &[], 1.0).expect("a round wall");
+        let found = footprints_from_outlines(&[outline], &[[0.0, 0.0, 0.0]], &[], &[], 1.0)
+            .expect("a round wall");
         let exact = std::f64::consts::PI * 2.15 * 2.15;
-        assert!((found[0].area_m2 - exact).abs() < 1e-3, "got {} want {exact}", found[0].area_m2);
+        assert!(
+            (found[0].area_m2 - exact).abs() < 1e-3,
+            "got {} want {exact}",
+            found[0].area_m2
+        );
     }
 }
 
@@ -368,10 +409,9 @@ pub fn all_footprints(
         .into_iter()
         .enumerate()
         .filter(|(i, f)| {
-            !outers
-                .iter()
-                .enumerate()
-                .any(|(j, other)| j != *i && other.len() >= 3 && f.outline.iter().all(|p| inside(other, *p)))
+            !outers.iter().enumerate().any(|(j, other)| {
+                j != *i && other.len() >= 3 && f.outline.iter().all(|p| inside(other, *p))
+            })
         })
         .map(|(_, f)| f)
         .collect())
@@ -420,11 +460,21 @@ mod building_tests {
     fn two_separate_buildings_give_two_areas_without_a_pick() {
         for (scale, mm_per_unit) in [(1.0, 1.0), (1000.0, 1000.0)] {
             let mut outlines = house(0.0, 0.0, 4000.0 / scale, 3000.0 / scale, 300.0 / scale);
-            outlines.extend(house(10000.0 / scale, 0.0, 4000.0 / scale, 3000.0 / scale, 300.0 / scale));
+            outlines.extend(house(
+                10000.0 / scale,
+                0.0,
+                4000.0 / scale,
+                3000.0 / scale,
+                300.0 / scale,
+            ));
             let found = all_footprints(&outlines, &[], mm_per_unit).expect("two houses");
             assert_eq!(found.len(), 2, "two buildings");
             // Each house is 4.3 by 3.3 = 14.19 m².
-            assert!(found.iter().all(|f| (f.area_m2 - 14.19).abs() < 1e-6), "got {:?}", found.iter().map(|f| f.area_m2).collect::<Vec<_>>());
+            assert!(
+                found.iter().all(|f| (f.area_m2 - 14.19).abs() < 1e-6),
+                "got {:?}",
+                found.iter().map(|f| f.area_m2).collect::<Vec<_>>()
+            );
         }
     }
 
@@ -432,8 +482,13 @@ mod building_tests {
     fn a_picked_building_counts_its_rooms_wherever_the_point_is_inside_it() {
         let outlines = house(0.0, 0.0, 8000.0, 6000.0, 300.0);
         // A point in a room, away from every wall.
-        let found = footprint_at(&outlines, [4000.0, 3000.0, 0.0], &[], 1.0).expect("a point in the house");
-        assert!((found.area_m2 - 52.29).abs() < 1e-6, "got {}", found.area_m2);
+        let found =
+            footprint_at(&outlines, [4000.0, 3000.0, 0.0], &[], 1.0).expect("a point in the house");
+        assert!(
+            (found.area_m2 - 52.29).abs() < 1e-6,
+            "got {}",
+            found.area_m2
+        );
     }
 }
 
@@ -654,7 +709,10 @@ pub fn free_ends(lines: &[crate::rooms::WallLine]) -> Vec<Point> {
 /// The message for free ends: each gap named by its place.
 #[must_use]
 pub fn gap_message(ends: &[Point]) -> String {
-    let places: Vec<String> = ends.iter().map(|p| format!("({:.0}, {:.0})", p[0], p[1])).collect();
+    let places: Vec<String> = ends
+        .iter()
+        .map(|p| format!("({:.0}, {:.0})", p[0], p[1]))
+        .collect();
     format!("the walls do not close: a gap at {}", places.join(", "))
 }
 
@@ -678,7 +736,12 @@ pub fn wall_outlines(lines: &[crate::rooms::WallLine]) -> Result<Vec<Curve>, Str
             let n = normal(*d);
             let at = |p: Point, k: f64| [p[0] + n[0] * k, p[1] + n[1] * k, 0.0];
             // [start left, end left, end right, start right]
-            [at(l.start, l.left), at(l.end, l.left), at(l.end, -l.right), at(l.start, -l.right)]
+            [
+                at(l.start, l.left),
+                at(l.end, l.left),
+                at(l.end, -l.right),
+                at(l.start, -l.right),
+            ]
         })
         .collect();
     // Joins: each end point shared by exactly two segments gets a mitre on each side.
@@ -742,14 +805,27 @@ mod wall_outline_tests {
         let outlines = wall_outlines(&[line]).expect("a single wall with free ends");
         assert_eq!(outlines.len(), 1);
         let ring = outlines[0].sample().expect("a sampled outline");
-        assert!(ring.iter().all(|p| p[0] >= 5000.0 - 1e-6 && p[0] <= 9000.0 + 1e-6), "x lies along the wall");
-        assert!(ring.iter().all(|p| p[1] >= 2850.0 - 1e-6 && p[1] <= 3150.0 + 1e-6), "y lies across the wall");
+        assert!(
+            ring.iter()
+                .all(|p| p[0] >= 5000.0 - 1e-6 && p[0] <= 9000.0 + 1e-6),
+            "x lies along the wall"
+        );
+        assert!(
+            ring.iter()
+                .all(|p| p[1] >= 2850.0 - 1e-6 && p[1] <= 3150.0 + 1e-6),
+            "y lies across the wall"
+        );
     }
 
     #[test]
     fn a_closed_square_of_four_walls_mitres_its_corners_into_14_19_square_metres() {
         // Centre lines 4000 by 3000, 300 thick: the mitred outer faces make 4.3 by 3.3 = 14.19 m².
-        let w = |start: Point, end: Point| WallLine { start, end, left: 150.0, right: 150.0 };
+        let w = |start: Point, end: Point| WallLine {
+            start,
+            end,
+            left: 150.0,
+            right: 150.0,
+        };
         let lines = vec![
             w([0.0, 0.0, 0.0], [4000.0, 0.0, 0.0]),
             w([4000.0, 0.0, 0.0], [4000.0, 3000.0, 0.0]),
@@ -759,17 +835,39 @@ mod wall_outline_tests {
         let outlines = wall_outlines(&lines).expect("a closed square");
         let found = all_footprints(&outlines, &[], 1.0).expect("one building");
         assert_eq!(found.len(), 1);
-        assert!((found[0].area_m2 - 14.19).abs() < 1e-6, "got {}", found[0].area_m2);
+        assert!(
+            (found[0].area_m2 - 14.19).abs() < 1e-6,
+            "got {}",
+            found[0].area_m2
+        );
     }
 
     #[test]
     fn an_open_l_names_its_free_ends_and_a_free_inner_wall_in_a_house_is_not_a_gap() {
-        let a = WallLine { start: [0.0, 0.0, 0.0], end: [4000.0, 0.0, 0.0], left: 150.0, right: 150.0 };
-        let b = WallLine { start: [4000.0, 0.0, 0.0], end: [4000.0, 3000.0, 0.0], left: 150.0, right: 150.0 };
+        let a = WallLine {
+            start: [0.0, 0.0, 0.0],
+            end: [4000.0, 0.0, 0.0],
+            left: 150.0,
+            right: 150.0,
+        };
+        let b = WallLine {
+            start: [4000.0, 0.0, 0.0],
+            end: [4000.0, 3000.0, 0.0],
+            left: 150.0,
+            right: 150.0,
+        };
         let msg = gap_message(&free_ends(&[a, b]));
-        assert!(msg.contains("(0, 0)") && msg.contains("(4000, 3000)"), "got {msg}");
+        assert!(
+            msg.contains("(0, 0)") && msg.contains("(4000, 3000)"),
+            "got {msg}"
+        );
         // A closed house of four walls, with an inner wall that ends free in a room: 52.29 m².
-        let w = |start: Point, end: Point| WallLine { start, end, left: 150.0, right: 150.0 };
+        let w = |start: Point, end: Point| WallLine {
+            start,
+            end,
+            left: 150.0,
+            right: 150.0,
+        };
         let mut lines = vec![
             w([0.0, 0.0, 0.0], [8000.0, 0.0, 0.0]),
             w([8000.0, 0.0, 0.0], [8000.0, 6000.0, 0.0]),
@@ -780,9 +878,12 @@ mod wall_outline_tests {
         let outlines = wall_outlines(&lines).expect("the outlines");
         let found = all_footprints(&outlines, &[], 1.0).expect("the house");
         assert_eq!(found.len(), 1);
-        assert!((found[0].area_m2 - 52.29).abs() < 1e-6, "got {}", found[0].area_m2);
+        assert!(
+            (found[0].area_m2 - 52.29).abs() < 1e-6,
+            "got {}",
+            found[0].area_m2
+        );
         assert_eq!(free_ends(&lines).len(), 1, "the inner wall's end is free");
-
     }
 }
 
@@ -791,12 +892,14 @@ mod wall_outline_tests {
 /// place for a label.
 #[must_use]
 pub fn interior_point(outline: &[Point]) -> Option<Point> {
-    let (lo, hi) = outline.iter().fold(([f64::MAX; 2], [f64::MIN; 2]), |(lo, hi), p| {
-        (
-            [lo[0].min(p[0]), lo[1].min(p[1])],
-            [hi[0].max(p[0]), hi[1].max(p[1])],
-        )
-    });
+    let (lo, hi) = outline
+        .iter()
+        .fold(([f64::MAX; 2], [f64::MIN; 2]), |(lo, hi), p| {
+            (
+                [lo[0].min(p[0]), lo[1].min(p[1])],
+                [hi[0].max(p[0]), hi[1].max(p[1])],
+            )
+        });
     let mut best: Option<(f64, Point)> = None;
     for fraction in [0.5, 0.35, 0.65] {
         let y = lo[1] + (hi[1] - lo[1]) * fraction;
@@ -808,10 +911,10 @@ pub fn interior_point(outline: &[Point]) -> Option<Point> {
             }
         }
         xs.sort_by(f64::total_cmp);
-        for pair in xs.chunks_exact(2) {
-            let width = pair[1] - pair[0];
-            if best.map_or(true, |(w, _)| width > w) {
-                best = Some((width, [(pair[0] + pair[1]) / 2.0, y, 0.0]));
+        for &[low, high] in xs.as_chunks::<2>().0 {
+            let width = high - low;
+            if best.is_none_or(|(w, _)| width > w) {
+                best = Some((width, [(low + high) / 2.0, y, 0.0]));
             }
         }
     }
@@ -838,7 +941,10 @@ mod interior_tests {
             .map(|p| [p[0] / unit, p[1] / unit, 0.0])
             .collect();
             let centre = [4000.0 / unit, 3000.0 / unit, 0.0];
-            assert!(!inside(&outline, centre), "the centre of an L lies in its notch");
+            assert!(
+                !inside(&outline, centre),
+                "the centre of an L lies in its notch"
+            );
             let at = interior_point(&outline).expect("a point inside the L");
             assert!(inside(&outline, at));
         }
@@ -969,7 +1075,10 @@ pub fn outline_of(
     // Each courtyard of this building comes out at the same measure as the building: its opening
     // measured to its own walls.
     let mut taken = 0.0;
-    for at in courtyards.iter().filter(|at| inside(&footprint.outline, **at)) {
+    for at in courtyards
+        .iter()
+        .filter(|at| inside(&footprint.outline, **at))
+    {
         if let Some(hole) = courtyard_hole(outlines, *at)? {
             let opening = measure_hole(outlines, &hole, measure)?;
             taken += square_metres(&opening, mm);
@@ -1080,11 +1189,9 @@ impl crate::Document {
         let mm = self.state.unit.millimetres();
         let mut updates: Vec<(usize, Vec<Point>, f64, Point, Point)> = Vec::new();
         for (index, object) in self.state.objects.iter().enumerate() {
-            let Some(record) = object
-                .user_text
-                .get(RECORD_KEY)
-                .and_then(|text| serde_json::from_str::<crate::follows_walls::FollowsWalls>(text).ok())
-            else {
+            let Some(record) = object.user_text.get(RECORD_KEY).and_then(|text| {
+                serde_json::from_str::<crate::follows_walls::FollowsWalls>(text).ok()
+            }) else {
                 continue;
             };
             let Some(pick) = object
@@ -1166,21 +1273,30 @@ mod follow_tests {
         let mut opo = OpoObject::new(WALL_TYPE);
         opo.values
             .insert("unconnected_height".to_owned(), serde_json::json!(3.0));
-        opo.values
-            .insert("layers".to_owned(), serde_json::json!([{ "thickness": 0.3 }]));
-        opo.inputs.insert(
-            PATH.to_owned(),
-            vec![[a[0], a[1], 0.0], [b[0], b[1], 0.0]],
+        opo.values.insert(
+            "layers".to_owned(),
+            serde_json::json!([{ "thickness": 0.3 }]),
         );
+        opo.inputs
+            .insert(PATH.to_owned(), vec![[a[0], a[1], 0.0], [b[0], b[1], 0.0]]);
         let id = doc.add_opo(opo);
         assert!(doc.put_on_level(id, Some(level)));
         id
     }
 
     /// The four walls of a rectangle from (x0, y0), w by h in millimetres, on the level.
-    fn rectangle(doc: &mut crate::Document, x0: f64, y0: f64, w: f64, h: f64, level: u64) -> Vec<u64> {
+    fn rectangle(
+        doc: &mut crate::Document,
+        x0: f64,
+        y0: f64,
+        w: f64,
+        h: f64,
+        level: u64,
+    ) -> Vec<u64> {
         let c = [[x0, y0], [x0 + w, y0], [x0 + w, y0 + h], [x0, y0 + h]];
-        (0..4).map(|i| wall(doc, c[i], c[(i + 1) % 4], level)).collect()
+        (0..4)
+            .map(|i| wall(doc, c[i], c[(i + 1) % 4], level))
+            .collect()
     }
 
     /// Adds a floor area the way the command does: its outline and its user text.
@@ -1210,9 +1326,19 @@ mod follow_tests {
         let ground = doc.add_level("Ground floor", 0.0).expect("a level");
         rectangle(&mut doc, 0.0, 0.0, 8000.0, 6000.0, ground);
         rectangle(&mut doc, 2000.0, 2000.0, 4000.0, 2000.0, ground);
-        let courtyard = drafts(&doc, Some(ground), Measure::Outer, None, &[[4000.0, 3000.0, 0.0]])
-            .expect("the courtyard house");
-        assert!((courtyard[0].area - 46.00).abs() < 1e-6, "got {}", courtyard[0].area);
+        let courtyard = drafts(
+            &doc,
+            Some(ground),
+            Measure::Outer,
+            None,
+            &[[4000.0, 3000.0, 0.0]],
+        )
+        .expect("the courtyard house");
+        assert!(
+            (courtyard[0].area - 46.00).abs() < 1e-6,
+            "got {}",
+            courtyard[0].area
+        );
         add_floor_area(&mut doc, &courtyard[0]);
         let table = level_area(&doc, Some(ground)).expect("the walls close");
         assert!((table - 46.00).abs() < 1e-6, "got {table}");
@@ -1223,7 +1349,8 @@ mod follow_tests {
         let mut doc = crate::Document::default();
         let ground = doc.add_level("Ground floor", 0.0).expect("a level");
         let walls = rectangle(&mut doc, 0.0, 0.0, 8000.0, 6000.0, ground);
-        let draft = drafts(&doc, Some(ground), Measure::Outer, None, &[]).expect("the house")[0].clone();
+        let draft =
+            drafts(&doc, Some(ground), Measure::Outer, None, &[]).expect("the house")[0].clone();
         let id = add_floor_area(&mut doc, &draft);
         assert!((area_of(&doc, id) - 52.29).abs() < 1e-6);
         // The east wall moves 500 mm out: the outer face is 8800 by 6300, 55.44 m².
@@ -1233,11 +1360,19 @@ mod follow_tests {
                 vec![[8500.0, 0.0, 0.0], [8500.0, 6000.0, 0.0]],
             );
         });
-        assert!((area_of(&doc, id) - 55.44).abs() < 1e-6, "got {}", area_of(&doc, id));
+        assert!(
+            (area_of(&doc, id) - 55.44).abs() < 1e-6,
+            "got {}",
+            area_of(&doc, id)
+        );
         let table = level_area(&doc, Some(ground)).expect("the walls close");
         assert!((table - 55.44).abs() < 1e-6, "got {table}");
         assert!(doc.undo());
-        assert!((area_of(&doc, id) - 52.29).abs() < 1e-6, "got {}", area_of(&doc, id));
+        assert!(
+            (area_of(&doc, id) - 52.29).abs() < 1e-6,
+            "got {}",
+            area_of(&doc, id)
+        );
     }
 }
 
@@ -1250,12 +1385,12 @@ mod courtyard_measure_tests {
         let mut opo = OpoObject::new(WALL_TYPE);
         opo.values
             .insert("unconnected_height".to_owned(), serde_json::json!(3.0));
-        opo.values
-            .insert("layers".to_owned(), serde_json::json!([{ "thickness": 0.3 }]));
-        opo.inputs.insert(
-            PATH.to_owned(),
-            vec![[a[0], a[1], 0.0], [b[0], b[1], 0.0]],
+        opo.values.insert(
+            "layers".to_owned(),
+            serde_json::json!([{ "thickness": 0.3 }]),
         );
+        opo.inputs
+            .insert(PATH.to_owned(), vec![[a[0], a[1], 0.0], [b[0], b[1], 0.0]]);
         let id = doc.add_opo(opo);
         assert!(doc.put_on_level(id, Some(level)));
         id
@@ -1278,9 +1413,17 @@ mod courtyard_measure_tests {
         let at = [[4000.0, 3000.0, 0.0]];
         // The house at Centre is 48.00 m² and its courtyard at Centre is 4.0 by 2.0 = 8.00 m²: 40.00.
         let centre = drafts(&doc, Some(ground), Measure::Centre, None, &at).expect("centre");
-        assert!((centre[0].area - 40.00).abs() < 1e-6, "got {}", centre[0].area);
+        assert!(
+            (centre[0].area - 40.00).abs() < 1e-6,
+            "got {}",
+            centre[0].area
+        );
         // The house at Inner is 43.89 m² and its courtyard at Inner is 4.3 by 2.3 = 9.89 m²: 34.00.
         let inner = drafts(&doc, Some(ground), Measure::Inner, None, &at).expect("inner");
-        assert!((inner[0].area - 34.00).abs() < 1e-6, "got {}", inner[0].area);
+        assert!(
+            (inner[0].area - 34.00).abs() < 1e-6,
+            "got {}",
+            inner[0].area
+        );
     }
 }

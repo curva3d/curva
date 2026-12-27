@@ -4,6 +4,7 @@
 pub(crate) mod arc_length;
 pub(crate) mod dimension;
 pub(crate) mod dot;
+pub(crate) mod floor_area;
 pub(crate) mod grid_command;
 pub(crate) mod guide;
 pub(crate) mod guide_grid;
@@ -14,10 +15,9 @@ pub(crate) mod leader;
 pub(crate) mod measure;
 pub(crate) mod ordinate;
 pub(crate) mod radial;
-pub(crate) mod space;
 pub(crate) mod section_line;
+pub(crate) mod space;
 pub(crate) mod styles;
-pub(crate) mod floor_area;
 pub(crate) mod table;
 pub(crate) mod text;
 

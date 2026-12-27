@@ -249,7 +249,6 @@ mod tests {
 #[cfg(test)]
 mod opo_tests {
     use crate::commands::run;
-    use curva_architecture::doors::DOOR_TYPE;
     use curva_architecture::walls::WALL_TYPE;
     use curva_document::{Document, Shape, Unit};
 

@@ -158,7 +158,7 @@ fn levels_in(
     {
         if into_existing {
             let tolerance = 1.0 / state.unit.millimetres();
-            for level in &levels {
+            for level in levels.in_order() {
                 let elevation = level.elevation * scale;
                 let own = state
                     .levels
@@ -170,7 +170,7 @@ fn levels_in(
                     Some(id) => Some(id),
                     None => {
                         let name = free_name(&state.levels, &level.name);
-                        let id = state.levels.add_level(&name, elevation);
+                        let id = state.levels.add(&name, elevation);
                         if id.is_some() {
                             added += 1;
                         }
@@ -189,40 +189,6 @@ fn levels_in(
         .document_text
         .retain(|key, _| !key.starts_with(crate::own_record::PIECE_KEY));
     (map, added)
-}
-
-#[cfg(test)]
-mod level_match_tests {
-    use super::*;
-    use curva_document::levels::Level;
-
-    fn own(name: &str, elevation: f64) -> Level {
-        Level {
-            id: 1,
-            name: name.to_owned(),
-            elevation,
-        }
-    }
-
-    /// A file level is the document's own only with the same name and the same height; the same
-    /// name at another height, or another name at the same height, is a level to add.
-    #[test]
-    fn a_level_matches_only_with_its_name_and_height() {
-        assert!(same_level(&own("Ground", 0.0), "Ground", 0.0005, 0.001));
-        assert!(!same_level(&own("Ground", 0.0), "Ground", 3.0, 0.001));
-        assert!(!same_level(&own("Ground", 0.0), "Level 0", 0.0, 0.001));
-    }
-
-    /// A name the document has is given a free one: `Ground 2`, then `Ground 3`.
-    #[test]
-    fn a_taken_name_gets_the_next_free_number() {
-        let mut levels = curva_document::levels::Levels::default();
-        levels.add_level("Ground", 0.0);
-        assert_eq!(free_name(&levels, "Ground"), "Ground 2");
-        levels.add_level("Ground 2", 3.0);
-        assert_eq!(free_name(&levels, "Ground"), "Ground 3");
-        assert_eq!(free_name(&levels, "Roof"), "Roof");
-    }
 }
 
 /// The solids of the file as they will come in, ahead, with the polysurfaces read quickly and
@@ -963,5 +929,39 @@ fn follows_in(
         _ => {
             values.remove(FOLLOWS);
         }
+    }
+}
+
+#[cfg(test)]
+mod level_match_tests {
+    use super::*;
+    use curva_document::levels::Level;
+
+    fn own(name: &str, elevation: f64) -> Level {
+        Level {
+            id: 1,
+            name: name.to_owned(),
+            elevation,
+        }
+    }
+
+    /// A file level is the document's own only with the same name and the same height; the same
+    /// name at another height, or another name at the same height, is a level to add.
+    #[test]
+    fn a_level_matches_only_with_its_name_and_height() {
+        assert!(same_level(&own("Ground", 0.0), "Ground", 0.0005, 0.001));
+        assert!(!same_level(&own("Ground", 0.0), "Ground", 3.0, 0.001));
+        assert!(!same_level(&own("Ground", 0.0), "Level 0", 0.0, 0.001));
+    }
+
+    /// A name the document has is given a free one: `Ground 2`, then `Ground 3`.
+    #[test]
+    fn a_taken_name_gets_the_next_free_number() {
+        let mut levels = curva_document::levels::Levels::default();
+        levels.add("Ground", 0.0);
+        assert_eq!(free_name(&levels, "Ground"), "Ground 2");
+        levels.add("Ground 2", 3.0);
+        assert_eq!(free_name(&levels, "Ground"), "Ground 3");
+        assert_eq!(free_name(&levels, "Roof"), "Roof");
     }
 }

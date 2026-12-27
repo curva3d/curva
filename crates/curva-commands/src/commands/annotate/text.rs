@@ -133,6 +133,9 @@ impl Command for Text {
                 let [x, y] = doc.work_plane();
                 let height = self.height.unwrap_or_else(|| usual_height(doc));
                 doc.add_annotation(Annotation::Text(Note {
+                    columns: Vec::new(),
+                    heading_rows: 0,
+                    total_rows: 0,
                     content,
                     origin: at,
                     x,

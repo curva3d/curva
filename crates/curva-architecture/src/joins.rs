@@ -119,8 +119,11 @@ fn length_of(path: &[Point]) -> f64 {
 /// A wall that moves: its path before, and as it stands once moved.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Mover {
+    /// The wall that moves.
     pub id: u64,
+    /// Its path before the move.
     pub old: Vec<Point>,
+    /// Its path after the move.
     pub new: Vec<Point>,
 }
 

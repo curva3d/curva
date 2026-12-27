@@ -49,6 +49,7 @@ fn storey_of(storeys: &mut Vec<Level<'_>>, level: Option<u64>) -> usize {
 /// The file of `built`, whose walls came from `runs`, each standing on the level `on` names.
 /// `unit_mm` is the model's unit, in which the levels' heights are given. A model with no levels
 /// is one storey, as `built` has it.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn file(
     levels: &Levels,
     unit_mm: f64,
@@ -125,7 +126,14 @@ pub(crate) fn file(
             walls: &s.walls,
         })
         .collect();
-    curva_ifc::storeys_view_with_solids(&built.name, &built.time_stamp, &storeys, &slabs, &members, &proxies)
+    curva_ifc::storeys_view_with_solids(
+        &built.name,
+        &built.time_stamp,
+        &storeys,
+        &slabs,
+        &members,
+        &proxies,
+    )
 }
 
 #[cfg(test)]

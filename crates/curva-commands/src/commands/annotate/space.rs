@@ -17,7 +17,7 @@ use curva_document::room_spaces::{ROOM_KEY, ROOM_LEVEL_KEY, level_text, point_te
 use curva_document::rooms::{Room, all_rooms, level_walls, room_at};
 use curva_document::spaces::{
     AREA_BUILT, AREA_KEY, DEFAULT_TEMPLATE, HEIGHT_KEY, LEVEL_KEY, LabelFacts, NAME_KEY,
-    OUTLINE_KEY, TEMPLATE_KEY, centre, hole_key, label_words,
+    OUTLINE_KEY, TEMPLATE_KEY, hole_key, label_words,
 };
 use curva_kernel::{Curve, Point};
 
@@ -233,6 +233,9 @@ fn outline_of(item: &Found) -> &[Point] {
 fn label(cx: &Context<'_>, look: &Look, outline: &[Point], holes: &[Vec<Point>]) -> Text {
     let [x, y] = look.plane;
     Text {
+        columns: Vec::new(),
+        heading_rows: 0,
+        total_rows: 0,
         content: label_words(
             &look.template,
             &LabelFacts {
@@ -470,7 +473,6 @@ mod tests {
         assert!(labels.iter().any(|c| c.starts_with("Bath")), "{labels:?}");
     }
 
-    /// Draws a rectangle of four walls, 6 m by 4 m, and returns the walls' ids.
     /// Where a label is written.
     fn label_origin(doc: &Document, label: u64) -> [f64; 3] {
         let object = doc.state().objects.iter().find(|o| o.id == label).unwrap();
@@ -679,7 +681,7 @@ mod tests {
         let words = content_of(&doc, label);
         assert!(!words.contains("Kitchen"), "{words}");
         let object = doc.state().objects.iter().find(|o| o.id == label).unwrap();
-        assert!(object.user_text.get(NAME_KEY).is_none());
+        assert!(!object.user_text.contains_key(NAME_KEY));
     }
 
     fn content_of(doc: &Document, id: u64) -> String {
@@ -743,6 +745,9 @@ mod tests {
         use curva_document::annotation::{Annotation, Text, TextAlign};
         let mut doc = Document::default();
         let text = doc.add_annotation(Annotation::Text(Text {
+            columns: Vec::new(),
+            heading_rows: 0,
+            total_rows: 0,
             content: "Note".to_owned(),
             origin: [0.0; 3],
             x: [1.0, 0.0, 0.0],
@@ -763,23 +768,6 @@ mod tests {
         assert!((label_origin(&doc, text)[0] - 300.0).abs() < 1e-6);
         assert!(doc.undo());
         assert!(label_origin(&doc, text)[0].abs() < 1e-6);
-    }
-
-    /// The origin of a space's label, as text.
-    fn label_origin(doc: &Document, id: u64) -> [f64; 3] {
-        match &doc
-            .state()
-            .objects
-            .iter()
-            .find(|o| o.id == id)
-            .unwrap()
-            .shape
-        {
-            curva_document::Shape::Annotation(curva_document::annotation::Annotation::Text(t)) => {
-                t.origin
-            }
-            _ => panic!("not a label"),
-        }
     }
 
     #[test]
@@ -899,7 +887,6 @@ mod tests {
 mod hole_tests {
     use crate::commands::run;
     use curva_document::Document;
-    use curva_document::opo::PATH;
     use curva_document::spaces::{area, area_within, hole_key, holes_of, m2_text, square_metres};
 
     /// A 6 by 4 m box of walls, with a core of walls inside it, 2 m by 2 m.

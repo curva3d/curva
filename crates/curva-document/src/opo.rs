@@ -276,7 +276,7 @@ fn distance_along(path: &[Point], p: Point) -> f64 {
     best.1
 }
 
-fn origin_of(m: &Placement) -> Point {
+pub(crate) fn origin_of(m: &Placement) -> Point {
     [m[3][0], m[3][1], m[3][2]]
 }
 

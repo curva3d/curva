@@ -8,11 +8,6 @@ use crate::recipe::Context;
 use curva_architecture::roof_overhang;
 use curva_architecture::roofs::{self, Values};
 
-/// The settings the options ask for. Lengths are given in metres, as the roof's inputs are.
-pub(super) fn settings(cx: &Context<'_>) -> Values {
-    settings_on(cx, None)
-}
-
 /// The settings, with the roof's base at `walls_top` metres above its level, unless the Elevation
 /// is typed: a typed Elevation always wins over the walls.
 pub(super) fn settings_on(cx: &Context<'_>, walls_top: Option<f64>) -> Values {

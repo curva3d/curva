@@ -21,6 +21,9 @@ use curva_kernel::Point;
 /// The prompt for the walls: Enter takes every wall on the current level.
 const PROMPT: &str = "prompt.roof.walls";
 
+/// The mode that makes a roof from walls.
+pub(super) const FROM_WALLS: &str = "FromWalls";
+
 /// What a roof made from walls is built from, and what it says about them.
 pub(super) struct FromWalls {
     /// The walls it follows, and how its outline is measured from them.
@@ -54,9 +57,7 @@ fn walls_picked(cx: &Context<'_>) -> Vec<u64> {
         .state()
         .levels
         .current()
-        .map_or_else(Vec::new, |level| {
-            cx.doc.state().levels.walls_on_level(level.id)
-        })
+        .map_or_else(Vec::new, |level| cx.doc.walls_on_level(level.id))
 }
 
 /// A wall's top, in metres above its base: the height its object keeps.
@@ -67,7 +68,7 @@ fn wall_top(doc: &Document, id: u64) -> Option<f64> {
     let values = levels::values_on_level(
         &doc.state().levels,
         unit,
-        object.level.clone(),
+        object.level,
         &object.values,
         base,
     );

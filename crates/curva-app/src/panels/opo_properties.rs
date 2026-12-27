@@ -797,6 +797,20 @@ pub(crate) fn set_wall_base_offset(doc: &mut Document, id: u64, mm: f64) -> bool
     true
 }
 
+/// The locale key of a roof form's name.
+fn form_key(form: &str) -> &'static str {
+    match form {
+        "shed" => "ui.roof.type.shed",
+        "hip" => "ui.roof.type.hip",
+        _ => "ui.roof.type.gable",
+    }
+}
+
+/// Whether a roof is the flat roof: its form is `flat`, and it has no shed, gable or hip to change.
+fn is_flat_roof(opo: &OpoObject) -> bool {
+    opo.values.get("form").and_then(Value::as_str) == Some("flat")
+}
+
 #[cfg(test)]
 mod tests {
     use super::set_by_level;
@@ -830,18 +844,4 @@ mod tests {
         });
         assert!(!set_by_level(levels, &wall, "unconnected_height"));
     }
-}
-
-/// The locale key of a roof form's name.
-fn form_key(form: &str) -> &'static str {
-    match form {
-        "shed" => "ui.roof.type.shed",
-        "hip" => "ui.roof.type.hip",
-        _ => "ui.roof.type.gable",
-    }
-}
-
-/// Whether a roof is the flat roof: its form is `flat`, and it has no shed, gable or hip to change.
-fn is_flat_roof(opo: &OpoObject) -> bool {
-    opo.values.get("form").and_then(Value::as_str) == Some("flat")
 }

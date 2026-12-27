@@ -476,6 +476,20 @@ impl Document {
     }
 }
 
+/// Where a space's label is written, if it is a text.
+fn label_origin(object: &crate::Object) -> Option<Point> {
+    match &object.shape {
+        Shape::Annotation(Annotation::Text(text)) => Some(text.origin),
+        _ => None,
+    }
+}
+
+/// Whether a point lies inside a closed outline, in plan.
+fn plan_inside(outline: &[Point], at: Point) -> bool {
+    let ring: Vec<[f64; 2]> = outline.iter().map(|p| [p[0], p[1]]).collect();
+    inside_ring([at[0], at[1]], &ring)
+}
+
 #[cfg(test)]
 mod tests {
     use super::{level_of, level_text, point_of, point_text};
@@ -493,18 +507,4 @@ mod tests {
         assert_eq!(point_of("1 2"), None);
         assert_eq!(point_of("a b c"), None);
     }
-}
-
-/// Where a space's label is written, if it is a text.
-fn label_origin(object: &crate::Object) -> Option<Point> {
-    match &object.shape {
-        Shape::Annotation(Annotation::Text(text)) => Some(text.origin),
-        _ => None,
-    }
-}
-
-/// Whether a point lies inside a closed outline, in plan.
-fn plan_inside(outline: &[Point], at: Point) -> bool {
-    let ring: Vec<[f64; 2]> = outline.iter().map(|p| [p[0], p[1]]).collect();
-    inside_ring([at[0], at[1]], &ring)
 }

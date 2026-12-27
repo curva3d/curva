@@ -1,7 +1,10 @@
-use super::*;
-use crate::Document;
+use crate::blocks::PLACED_AS_IS;
+use crate::opo::{Builder, Host, OpoObject, OpoType, PATH, Rebuilt, origin_of};
+use crate::{Document, Object, Shape};
 use curva_kernel::Curve;
+use curva_kernel::Point;
 use serde_json::json;
+use std::sync::Arc;
 
 const WALL: &str = "IfcWall";
 const DOOR: &str = "door-single-swing";
