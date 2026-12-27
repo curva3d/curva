@@ -200,6 +200,9 @@ pub(crate) fn framed_detail(
                 look: None,
             },
         );
+        // "New view from these settings", the default way to place a detail: the detail shows a view of
+        // its own settings, listed in the Views panel's Details folder.
+        doc.view_for_detail(layout, frame_id);
         Some(scale)
     }
 }
@@ -362,6 +365,21 @@ mod tests {
         assert_eq!(detail.target, [5_000.0, 2_500.0, 0.0]);
         // The frame is on the sheet, not in the model.
         assert_eq!(doc.state().objects.last().unwrap().space, Some(sheet));
+    }
+
+    #[test]
+    fn a_new_detail_shows_a_view_of_its_settings_in_the_details_folder() {
+        let mut doc = model_and_sheet();
+        run(&mut doc, &["Detail", "20,20", "220,170"]);
+        let sheet = doc.space().unwrap();
+        let frame = doc.state().objects.last().unwrap().id;
+        let (detail, _) = doc.details_on(sheet).remove(0);
+        let view = doc.detail_view(frame).expect("the detail shows a view");
+        assert_eq!(view.folder.as_deref(), Some("Details"));
+        assert_eq!(view.kind, "Top");
+        assert_eq!(view.scale, detail.scale);
+        assert_eq!(view.target, detail.target);
+        assert_eq!(doc.views().len(), 1);
     }
 
     #[test]
