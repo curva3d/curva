@@ -547,6 +547,9 @@ impl<R: Recipe> RecipeCommand<R> {
         for shape in made.add {
             added.push(doc.add_shape(shape));
         }
+        for view in made.views {
+            doc.save_view(view);
+        }
         added.extend(add_derived(doc, made.derived, layers, looks));
         if let (Some((how, first, second)), [result]) = (made.live, added.as_slice()) {
             doc.make_live(*result, how, first, second);
