@@ -161,6 +161,7 @@ impl Document {
         level.elevation = elevation;
         let walls = self.walls_on_level(id);
         self.translate(&walls, [0.0, 0.0, rise]);
+        self.refresh_stair_rises();
         true
     }
 

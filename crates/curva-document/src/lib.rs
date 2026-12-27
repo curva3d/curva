@@ -53,6 +53,7 @@ pub mod hatch;
 pub mod layout_folders;
 pub mod layouts;
 pub mod levels;
+mod stair_rise;
 pub mod log_file;
 pub mod meshing;
 pub mod opo;
