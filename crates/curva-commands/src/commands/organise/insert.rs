@@ -244,6 +244,26 @@ mod tests {
     }
 
     #[test]
+    fn a_quarter_turn_picked_above_the_insertion_point_turns_the_block_about_that_point() {
+        use curva_document::Shape;
+        let mut doc = Document::default();
+        let line = doc.add(Curve::line([0.0; 3], [1.0, 0.0, 0.0]).unwrap());
+        doc.select(&[line]);
+        run(&mut doc, &["block", "0,0,0", "Stick"]);
+        // Insert at (5, 0) with scale 2; the rotation is picked at (5, 5), straight above the point: 90 degrees.
+        run(&mut doc, &["insert", "Stick", "5,0,0", "2", "5,5,0"]);
+        let Some(Shape::Instance(instance)) = doc.state().objects.last().map(|o| o.shape.clone())
+        else {
+            panic!("an instance was placed");
+        };
+        // The block's x axis, scaled by 2, now points along +y; its origin stays at the insertion point.
+        let x_axis = instance.placement[0];
+        assert!(x_axis[0].abs() < 1e-9 && (x_axis[1] - 2.0).abs() < 1e-9, "{x_axis:?}");
+        let origin = instance.placement[3];
+        assert!((origin[0] - 5.0).abs() < 1e-9 && origin[1].abs() < 1e-9, "{origin:?}");
+    }
+
+    #[test]
     fn the_preview_sits_at_the_pointer_until_the_point_is_given() {
         let mut insert = Insert {
             cursor: Some([3.0, 4.0, 0.0]),
