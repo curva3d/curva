@@ -105,9 +105,11 @@ pub struct Placement {
     pub paper: [f64; 2],
     /// Where the printable area starts, and its size.
     pub printable_origin: [f64; 2],
+    /// The printable area's size, in millimetres.
     pub printable: [f64; 2],
     /// Where the sheet's lower-left corner lands, and its size on the paper.
     pub sheet_origin: [f64; 2],
+    /// The sheet's size on the paper, in millimetres.
     pub sheet: [f64; 2],
 }
 
