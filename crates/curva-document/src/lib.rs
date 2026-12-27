@@ -80,6 +80,7 @@ pub mod quantities;
 mod repairs;
 pub mod section;
 pub mod section_line;
+pub mod section_view;
 pub mod shape;
 pub mod shape_store;
 pub mod sheet;
@@ -91,7 +92,7 @@ mod file_error;
 mod save_problem;
 mod unsaved;
 mod views;
-pub use views::{SavedCPlane, SavedView, views_for_viewports};
+pub use views::{SavedCPlane, SavedView, ViewCrop, views_for_viewports};
 
 pub use history::{
     ExtrudeOptions, HatchOptions, LoftInput, MeshOptions, MirrorOptions, OffsetOptions, Recipe,

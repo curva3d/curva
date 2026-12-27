@@ -5,9 +5,23 @@ use crate::Document;
 use curva_kernel::Point;
 use serde::{Deserialize, Serialize};
 
+/// A rectangle in a view's own plane, in millimetres: `min` is its lower left and `max` its upper
+/// right, as across and up.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ViewCrop {
+    /// The lower left corner, across and up.
+    pub min: [f64; 2],
+    /// The upper right corner, across and up.
+    pub max: [f64; 2],
+}
+
 /// A viewport's camera, saved under a name.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct SavedView {
+    /// Identifies it for as long as the document lasts, so a detail can refer to it. Files saved
+    /// before ids were kept have none (0) and are given one on opening.
+    #[serde(default)]
+    pub id: u64,
     /// What the user called it.
     pub name: String,
     /// The standard view it was looking from, such as `Top`, which decides its plane.
@@ -45,6 +59,21 @@ pub struct SavedView {
     /// Whether the view is locked: orbiting, panning and zooming leave it as it is (spec §1.1).
     #[serde(default)]
     pub locked: bool,
+    /// The part of the view shown, in its own plane, in millimetres; `None` shows the whole view,
+    /// as before crops were kept.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub crop: Option<ViewCrop>,
+    /// The folder it is listed in on the Views panel (spec `layouts-and-views-panels.md` §2.1);
+    /// `None` puts it in the kind's default folder.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub folder: Option<String>,
+    /// For a flat view, paper length per model length, as a detail's scale is (1:50 is 0.02);
+    /// `None` for a perspective view, and for one saved before scales were kept.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scale: Option<f64>,
+    /// For a section view, its cut as it was last worked out: kept for when its line has gone.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub section_cut: Option<crate::section_view::SectionCut>,
 }
 
 impl Document {
@@ -202,6 +231,11 @@ mod tests {
             hidden_layers: None,
             sun: None,
             locked: false,
+            id: 0,
+            crop: None,
+            folder: None,
+            scale: None,
+            section_cut: None,
         }
     }
 
@@ -309,6 +343,11 @@ mod opened_tests {
             hidden_layers: None,
             sun: None,
             locked: false,
+            id: 0,
+            crop: None,
+            folder: None,
+            scale: None,
+            section_cut: None,
         }
     }
 

@@ -441,6 +441,11 @@ fn named_views_and_construction_planes_come_back() {
             hidden_layers: None,
             sun: None,
             locked: false,
+            id: 0,
+            crop: None,
+            folder: None,
+            scale: None,
+            section_cut: None,
         },
         SavedView {
             name: "Plan".to_owned(),
@@ -456,6 +461,11 @@ fn named_views_and_construction_planes_come_back() {
             hidden_layers: None,
             sun: None,
             locked: false,
+            id: 0,
+            crop: None,
+            folder: None,
+            scale: None,
+            section_cut: None,
         },
         SavedView {
             name: "Elevation".to_owned(),
@@ -471,6 +481,11 @@ fn named_views_and_construction_planes_come_back() {
             hidden_layers: None,
             sun: None,
             locked: false,
+            id: 0,
+            crop: None,
+            folder: None,
+            scale: None,
+            section_cut: None,
         },
     ];
     for v in &views {
