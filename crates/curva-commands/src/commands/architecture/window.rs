@@ -108,6 +108,7 @@ fn size(cx: &Context<'_>) -> DoorSize {
         _ => Opens::Side,
     };
     DoorSize {
+        opo_type: None,
         width: own(WIDTH, TYPE_SIZE[0]),
         height: own(HEIGHT, TYPE_SIZE[1]),
         kind: Kind::Window(Shaped {

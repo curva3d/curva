@@ -13,12 +13,15 @@ use crate::Message;
 use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef, Value};
 use curva_architecture::builder::{WallPick, door_preview, wall_near};
 use curva_architecture::doors::{DOOR_TYPE, DoorSize};
+use curva_architecture::kinds;
 use curva_architecture::library_inputs;
 use curva_architecture::library_versions;
 use curva_document::Shape;
 use curva_document::opo::{Host, OpoObject, PATH};
 use curva_kernel::Point;
 
+/// The kind of door: the single swing, or the library's double, sliding, folding, pocket or garage.
+const KIND: &str = "Kind";
 const WIDTH: &str = "Width";
 const HEIGHT: &str = "Height";
 const HINGE: &str = "Hinge";
@@ -43,6 +46,7 @@ pub struct Door;
 impl Recipe for Door {
     const NAME: &'static str = "door";
     const OPTIONS: &'static [OptionDef] = &[
+        OptionDef::name(KIND, "Single"),
         OptionDef::distance(WIDTH, TYPE_SIZE[0], false),
         OptionDef::distance(HEIGHT, TYPE_SIZE[1], false),
         OptionDef::name(HINGE, "Left"),
@@ -54,6 +58,7 @@ impl Recipe for Door {
 
     fn choices(&self, _cx: &Context<'_>, option: &str) -> Option<Vec<String>> {
         match option {
+            KIND => Some(kinds::offered_labels(kinds::door_kinds())),
             HINGE => Some(vec!["Left".into(), "Right".into()]),
             OPENS => Some(vec!["In".into(), "Out".into()]),
             TOP => library_inputs::choice_labels("top_shape"),
@@ -64,7 +69,7 @@ impl Recipe for Door {
     }
 
     fn steps(&self, _cx: &Context<'_>) -> Vec<StepDef> {
-        let offered = &[WIDTH, HEIGHT, HINGE, OPENS, TOP, FRAME, GLAZING];
+        let offered = &[KIND, WIDTH, HEIGHT, HINGE, OPENS, TOP, FRAME, GLAZING];
         vec![StepDef::point_or_number("prompt.door.place").offering(offered)]
     }
 
@@ -85,7 +90,8 @@ impl Recipe for Door {
                 ..Made::default()
             });
         }
-        let mut door = OpoObject::new(DOOR_TYPE).hosted(host);
+        let opo_type = size.opo_type.as_deref().unwrap_or(DOOR_TYPE);
+        let mut door = OpoObject::new(opo_type).hosted(host);
         door.values = size.values();
         Ok(Made {
             add: vec![Shape::Opo(door)],
@@ -117,11 +123,14 @@ fn size(cx: &Context<'_>) -> DoorSize {
         let mm = cx.number(option) * unit;
         ((mm - of_type).abs() > 1e-6).then_some(mm)
     };
+    let kind = kinds::type_of_label(kinds::door_kinds(), &cx.name(KIND)).unwrap_or(DOOR_TYPE);
     DoorSize {
         width: own(WIDTH, TYPE_SIZE[0]),
         height: own(HEIGHT, TYPE_SIZE[1]),
+        // A door of another kind is that kind's own object.
+        opo_type: (kind != DOOR_TYPE).then(|| kind.to_owned()),
         // A new door is the newest version, with the choices the options make.
-        choices: library_inputs::picked_values(DOOR_TYPE, &picks(cx)),
+        choices: library_inputs::picked_values(kind, &picks(cx)),
         version: Some(library_versions::CURRENT.to_owned()),
         ..DoorSize::default()
     }
@@ -232,6 +241,14 @@ mod tests {
         let mut doc = with_wall();
         run(&mut doc, &["door", "2000,3000"]);
         assert_eq!(doc.state().objects.len(), 1);
+    }
+
+    #[test]
+    fn a_kind_double_places_a_double_swing_door() {
+        let mut doc = with_wall();
+        run(&mut doc, &["door", "kind", "double", "2000,300"]);
+        let door = doc.state().objects.last().unwrap().id;
+        assert_eq!(doc.opo_object(door).unwrap().opo_type, "door-double-swing");
     }
 
     #[test]

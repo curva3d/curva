@@ -587,6 +587,7 @@ fn a_door_of_its_own_size_cuts_its_own_opening() {
     };
     let (standard, standard_width) = opening(DoorSize::default());
     let (wide, wide_width) = opening(DoorSize {
+        opo_type: None,
         width: Some(1200.0),
         height: Some(2400.0),
         ..DoorSize::default()
@@ -801,6 +802,7 @@ fn a_door_1000_wide_has_its_opening_jambs_leaf_and_swing_in_the_plan_at_1000() {
         );
         let mut door = OpoObject::new(DOOR_TYPE).hosted(Host::new(wall, 2500.0));
         door.values = DoorSize {
+            opo_type: None,
             width,
             height: None,
             ..DoorSize::default()
