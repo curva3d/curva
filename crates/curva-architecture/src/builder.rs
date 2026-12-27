@@ -155,8 +155,9 @@ pub fn rebuild(doc: &Document, stale: &[u64]) -> Vec<Rebuilt> {
         .flatten()
         .collect();
     report_unjoined();
-    report_solids();
+
     slabs::rebuild_each(doc, &floors, unit, &mut out, &mut failed);
+    report_solids();
     report(&failed);
     // A door's copy is made once: later doors of the same key, and doors whose copy the
     // document already keeps, take that one.
@@ -230,7 +231,7 @@ fn solids_applied(
 /// The shapes of a wall with the solids its object keeps applied. The shapes come back unchanged
 /// when it keeps none, or when one cannot be applied: the wall is then built plain, and the
 /// reason is noted for the user.
-fn with_solids(doc: &Document, wall: u64, shapes: Vec<Shape>, openings: &[Body]) -> Vec<Shape> {
+pub(crate) fn with_solids(doc: &Document, wall: u64, shapes: Vec<Shape>, openings: &[Body]) -> Vec<Shape> {
     let Some(recipe) = doc.recipe_of(wall).filter(Recipe::is_solids) else {
         return shapes;
     };
@@ -243,11 +244,29 @@ fn with_solids(doc: &Document, wall: u64, shapes: Vec<Shape>, openings: &[Body])
             }
         }
     }
-    let bodies: Vec<Body> = shapes.iter().filter_map(|s| s.body().cloned()).collect();
-    let [wall_body] = bodies.as_slice() else {
-        return shapes;
+    // A wall's body is one solid; a slab's is its layers, which touch and are joined here first.
+    let bodies: Vec<(u64, Body)> = shapes
+        .iter()
+        .filter_map(|s| s.body().cloned())
+        .map(|body| (0, body))
+        .collect();
+    let joined = match bodies.as_slice() {
+        [] => return shapes,
+        [(_, only)] => Ok(Some(only.clone())),
+        _ => united(&bodies).map_err(|e| e.to_string()),
     };
-    match solids_applied(wall_body, &added, &cut, openings) {
+    let wall_body = match joined {
+        Ok(Some(body)) => body,
+        _ => {
+            SOLIDS_NOT_APPLIED.with(|notes| {
+                notes
+                    .borrow_mut()
+                    .push(format!("object {wall}: its body is not one solid"));
+            });
+            return shapes;
+        }
+    };
+    match solids_applied(&wall_body, &added, &cut, openings) {
         Ok(Some(body)) => vec![Shape::Body(body)],
         Ok(None) => Vec::new(),
         Err(error) => {

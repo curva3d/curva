@@ -167,7 +167,7 @@ pub(crate) fn rebuild_each(
     failed: &mut Vec<(Vec<u64>, String)>,
 ) {
     for &id in ids {
-        let made = doc.opo_object(id).map(|object| rebuild(id, object, unit));
+        let made = doc.opo_object(id).map(|object| rebuild(doc, id, object, unit));
         match made {
             Some(Ok(made)) => out.push(made),
             Some(Err(error)) => failed.push((vec![id], error.to_string())),
@@ -181,7 +181,7 @@ pub(crate) fn rebuild_each(
 /// # Errors
 ///
 /// When the object has no outline, or as [`solids`].
-fn rebuild(id: u64, object: &OpoObject, unit: f64) -> Result<Rebuilt, WallError> {
+fn rebuild(doc: &Document, id: u64, object: &OpoObject, unit: f64) -> Result<Rebuilt, WallError> {
     let outline = object
         .inputs
         .get(BOUNDARY)
@@ -190,10 +190,11 @@ fn rebuild(id: u64, object: &OpoObject, unit: f64) -> Result<Rebuilt, WallError>
     let holes: Vec<Vec<Point>> = (0..)
         .map_while(|n| object.inputs.get(&hole(n)).cloned())
         .collect();
-    let shapes = solids(outline, &holes, &object.values, unit)?
+    let shapes: Vec<Shape> = solids(outline, &holes, &object.values, unit)?
         .into_iter()
         .map(Shape::Body)
         .collect();
+    let shapes = crate::builder::with_solids(doc, id, shapes, &[]);
     Ok(Rebuilt {
         object: id,
         key: format!("slab {id}"),
@@ -308,5 +309,36 @@ mod tests {
         let id = doc.add_opo(OpoObject::new(SLAB_TYPE).with_input(BOUNDARY, outline(0.0)));
         doc.refresh_history();
         assert!(doc.opo_object(id).and_then(|o| o.built).is_some());
+    }
+
+    #[test]
+    fn a_slab_keeps_a_cut_solid_and_loses_its_part() {
+        use curva_document::{LoftInput, Recipe, SolidRole};
+        let layers: Vec<Shape> = solids(&outline(3000.0), &[], &Map::new(), 1.0)
+            .expect("builds")
+            .into_iter()
+            .map(Shape::Body)
+            .collect();
+        let mut doc = Document::default();
+        doc.set_recording_history(true);
+        let slab = doc.add_opo(OpoObject::new(SLAB_TYPE).with_input(BOUNDARY, outline(3000.0)));
+        // A box 1000 x 1000 x 100 mm, inside the slab's top layer.
+        let cut = Body::cuboid([1000.0, 1000.0, 2800.0], [1000.0, 1000.0, 100.0]).expect("a box");
+        doc.record_recipe(
+            slab,
+            Recipe::solids(vec![LoftInput::Solid {
+                role: SolidRole::Cut,
+                body: cut,
+            }]),
+        );
+        let shapes = crate::builder::with_solids(&doc, slab, layers, &[]);
+        let volume: f64 = shapes
+            .iter()
+            .filter_map(|s| s.body())
+            .map(|b| b.volume().expect("a solid"))
+            .sum();
+        // The slab, 6000 x 4000 x 290 mm, less the box inside it.
+        let expected = 6000.0 * 4000.0 * 290.0 - 1000.0 * 1000.0 * 100.0;
+        assert!((volume - expected).abs() < 1e4, "{volume}");
     }
 }
