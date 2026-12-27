@@ -26,7 +26,14 @@ impl Curva {
                 self.processor.note(line);
             }
             match curva_viewport::print::layout_drawing(&self.doc, *id, &fields, colour) {
-                Some(drawing) => drawings.push((self.sheet_file_name(*id), drawing)),
+                Some(drawing) => {
+                    let fixed = self
+                        .doc
+                        .layouts()
+                        .iter()
+                        .any(|l| l.id == *id && l.details.iter().any(|d| d.scale.is_some()));
+                    drawings.push((self.sheet_file_name(*id), drawing, fixed));
+                }
                 None => skipped += 1,
             }
         }
@@ -38,16 +45,13 @@ impl Curva {
         }
         let mut unhatched: Vec<String> = drawings
             .iter()
-            .flat_map(|(_, drawing)| drawing.unhatched.iter().cloned())
+            .flat_map(|(_, drawing, _)| drawing.unhatched.iter().cloned())
             .collect();
         unhatched.sort();
         unhatched.dedup();
         self.notice_unhatched(&unhatched);
-        let names: Vec<String> = drawings.iter().map(|(name, _)| name.clone()).collect();
-        let pages: Vec<Page> = drawings
-            .into_iter()
-            .map(|(_, drawing)| fit_output(drawing.page, job.output))
-            .collect();
+        let names: Vec<String> = drawings.iter().map(|(name, _, _)| name.clone()).collect();
+        let pages = self.fitted_pages(drawings, job.output);
         let info = self.doc.page_info();
         let formats = std::sync::Arc::clone(self.doc.formats());
         let printer = formats.all().iter().find_map(|f| f.print);
@@ -81,6 +85,28 @@ impl Curva {
         let line = self.text.render(&report);
         self.processor.note(line);
         self.note_dots_left_out();
+    }
+
+    /// The job's pages, each made to the output size. A sheet with a fixed scale keeps it; when it
+    /// is too big for the printable area it says so, and it prints at that scale all the same.
+    fn fitted_pages(
+        &mut self,
+        drawings: Vec<(String, curva_viewport::print::LayoutDrawing, bool)>,
+        output: curva_commands::PrintOutput,
+    ) -> Vec<Page> {
+        let mut pages = Vec::new();
+        for (name, drawing, fixed) in drawings {
+            let page = drawing.page;
+            if let Some(paper) = output.paper.filter(|_| too_big(page.size, output, fixed)) {
+                let line = self.text.render(&Message::with(
+                    "error.print_sheet_too_big",
+                    vec![name, paper.name.to_owned()],
+                ));
+                self.processor.note(line);
+            }
+            pages.push(fit_output(page, output, fixed));
+        }
+        pages
     }
 
     /// Says how many sheets a print left out, when any.
@@ -344,16 +370,78 @@ pub(crate) fn print_colour(
     }
 }
 
-/// The page as the job's output size makes it: fitted to the chosen paper, or as it is.
-fn fit_output(
-    page: curva_document::drawing::Page,
-    output: curva_commands::PrintOutput,
-) -> curva_document::drawing::Page {
-    match output.paper {
-        Some(paper) => {
-            let mm = paper.size.map(|side| side * paper.unit.millimetres());
-            curva_viewport::print::fit_page(&page, mm, output.scale_widths)
+/// A paper's size in millimetres, as it lies.
+fn paper_millimetres(paper: curva_document::layouts::PaperSize) -> [f64; 2] {
+    paper.size.map(|side| side * paper.unit.millimetres())
+}
+
+/// Whether a sheet of `size` millimetres at a fixed scale is too big for the printable area of the
+/// job's paper: it then prints at that scale and runs past the margin, and the print says so.
+fn too_big(size: [f64; 2], output: curva_commands::PrintOutput, fixed: bool) -> bool {
+    fixed
+        && output.paper.is_some_and(|paper| {
+            !curva_viewport::print::fits_within(
+                size,
+                paper_millimetres(paper),
+                output.margin.millimetres(),
+            )
+        })
+}
+
+#[cfg(test)]
+mod fit_output_tests {
+    use super::{fit_output, too_big};
+    use curva_commands::{Margin, PrintOutput};
+    use curva_document::drawing::Page;
+
+    fn a4(margin: Margin) -> PrintOutput {
+        PrintOutput {
+            paper: curva_document::layouts::paper_size("A4"),
+            scale_widths: true,
+            margin,
         }
+    }
+
+    #[test]
+    fn a_fixed_scale_sheet_too_big_for_the_printable_area_is_said_so() {
+        // 1:50 of a 9 by 6 m sheet is 900 by 600 mm: too big for A4 at a 10 mm margin.
+        assert!(too_big([900.0, 600.0], a4(Margin::Normal), true));
+        // A sheet of 150 by 100 mm fits, and a sheet that is not at a fixed scale is fitted.
+        assert!(!too_big([150.0, 100.0], a4(Margin::Normal), true));
+        assert!(!too_big([900.0, 600.0], a4(Margin::Normal), false));
+    }
+
+    #[test]
+    fn a_fixed_scale_sheet_keeps_its_scale_and_as_large_as_fits_uses_the_printable_area() {
+        let page = Page {
+            name: "Plan".to_owned(),
+            size: [420.0, 297.0],
+            marks: Vec::new(),
+        };
+        // Fixed: the sheet stays 420 by 297 mm, centred on the A4 paper turned to the sheet.
+        let fixed = fit_output(page.clone(), a4(Margin::Normal), true);
+        assert_eq!(fixed.size, [297.0, 210.0]);
+        // As large as fits: the 277 by 190 mm printable area of A4 at 10 mm, as the sheet's height
+        // and width allow: the page is drawn at 190 / 297.
+        let fitted = fit_output(page, a4(Margin::Normal), false);
+        assert_eq!(fitted.size, [297.0, 210.0]);
+    }
+}
+
+/// The page as the job's output size makes it: as large as fits the chosen paper's printable
+/// area, or at its own scale when the sheet has a fixed one (`fixed`), centred on the paper; or
+/// as it is when no paper is chosen.
+fn fit_output(page: Page, output: curva_commands::PrintOutput, fixed: bool) -> Page {
+    match output.paper {
+        Some(paper) if fixed => {
+            curva_viewport::print::place_at_size(&page, paper_millimetres(paper))
+        }
+        Some(paper) => curva_viewport::print::fit_within(
+            &page,
+            paper_millimetres(paper),
+            output.margin.millimetres(),
+            output.scale_widths,
+        ),
         None => page,
     }
 }

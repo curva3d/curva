@@ -167,6 +167,7 @@ fn write_outputs(c: &mut Curva, _ui: &egui::Ui, run: &mut UiChecks) -> Result<St
         output: curva_commands::PrintOutput {
             paper: Some(a1),
             scale_widths: true,
+            margin: curva_commands::Margin::None,
         },
         to: curva_commands::PrintTo::Pdf(
             run.folder.join("sample-sheet-a1.pdf").display().to_string(),

@@ -2,7 +2,7 @@
 //! layouts, colour or black, a PDF or the printer, and a preview of the page as it will print.
 
 use crate::*;
-use curva_commands::{JobColour, PrintJob, PrintOutput, PrintTo};
+use curva_commands::{JobColour, Margin, PrintJob, PrintOutput, PrintTo};
 use curva_document::layouts::PAPER_SIZES;
 use std::path::PathBuf;
 use std::sync::mpsc::{Receiver, TryRecvError};
@@ -18,6 +18,8 @@ pub(crate) struct PrintPanel {
     paper: Option<usize>,
     /// Whether line widths stay as set when a page is drawn smaller.
     keep_widths: bool,
+    /// The margin kept clear on each edge of the paper a page is fitted to.
+    margin: Margin,
     /// Whether it goes to the printer rather than a PDF.
     printer: bool,
     /// Which ticked layout the preview shows.
@@ -456,6 +458,7 @@ impl PrintPanel {
         PrintOutput {
             paper: self.paper.and_then(|index| PAPER_SIZES.get(index).copied()),
             scale_widths: !self.keep_widths,
+            margin: self.margin,
         }
     }
 }
@@ -505,6 +508,46 @@ fn output_choices(
     if ui_kit::toggle(ui, &mut scaled, say("ui.print.scale_lines")).changed() {
         panel.keep_widths = !scaled;
     }
+    margin_choices(ui, panel, say);
+}
+
+/// The margin kept clear on each edge of the paper: none, normal, the printer's minimum, or one
+/// the user types in millimetres.
+fn margin_choices(ui: &mut egui::Ui, panel: &mut PrintPanel, say: &dyn Fn(&'static str) -> String) {
+    ui.horizontal(|ui| {
+        ui.label(say("ui.print.margins"));
+        let current = match panel.margin {
+            Margin::None => say("ui.print.none"),
+            Margin::Normal => say("ui.print.margin_normal"),
+            Margin::PrinterMinimum => say("ui.print.margin_minimum"),
+            Margin::Own(_) => say("ui.print.margin_own"),
+        };
+        ui_kit::dropdown(ui, "print_margin", current, |ui| {
+            for (margin, key) in [
+                (Margin::None, "ui.print.none"),
+                (Margin::Normal, "ui.print.margin_normal"),
+                (Margin::PrinterMinimum, "ui.print.margin_minimum"),
+            ] {
+                if ui_kit::choice(ui, panel.margin == margin, say(key)).clicked() {
+                    panel.margin = margin;
+                }
+            }
+            let own = matches!(panel.margin, Margin::Own(_));
+            if ui_kit::choice(ui, own, say("ui.print.margin_own")).clicked() && !own {
+                panel.margin = Margin::Own(10.0);
+            }
+        });
+        if let Margin::Own(mm) = panel.margin {
+            let mut typed = mm;
+            let unit = say("ui.print.margin_mm");
+            let field = egui::DragValue::new(&mut typed)
+                .range(0.0..=100.0)
+                .suffix(format!(" {unit}"));
+            if ui.add(field).changed() {
+                panel.margin = Margin::Own(typed);
+            }
+        }
+    });
 }
 
 impl PrintPanel {
@@ -519,6 +562,12 @@ impl PrintPanel {
             },
             paper: PAPER_SIZES.iter().position(|p| p.name == choices.paper),
             keep_widths: choices.keep_widths,
+            margin: match choices.margin.as_str() {
+                "Normal" => Margin::Normal,
+                "PrinterMinimum" => Margin::PrinterMinimum,
+                "Own" => Margin::Own(choices.margin_mm),
+                _ => Margin::None,
+            },
             printer: choices.printer,
             each_sheet: choices.each_sheet,
             ..Default::default()
@@ -539,6 +588,17 @@ impl PrintPanel {
                 .and_then(|index| PAPER_SIZES.get(index))
                 .map_or_else(String::new, |paper| paper.name.to_owned()),
             keep_widths: self.keep_widths,
+            margin: match self.margin {
+                Margin::None => "None",
+                Margin::Normal => "Normal",
+                Margin::PrinterMinimum => "PrinterMinimum",
+                Margin::Own(_) => "Own",
+            }
+            .to_owned(),
+            margin_mm: match self.margin {
+                Margin::Own(mm) => mm,
+                _ => 0.0,
+            },
             printer: self.printer,
             each_sheet: self.each_sheet,
         }
@@ -566,6 +626,17 @@ mod remembered_tests {
         assert!(again.keep_widths);
         assert!(again.printer);
         assert_eq!(again.chosen, None, "which sheets are ticked is not kept");
+    }
+
+    #[test]
+    fn a_typed_margin_survives_a_session() {
+        let panel = PrintPanel {
+            margin: Margin::Own(12.5),
+            ..Default::default()
+        };
+        let again = PrintPanel::from_choices(&panel.remembered());
+        assert_eq!(again.margin, Margin::Own(12.5));
+        assert_eq!(again.output().margin, Margin::Own(12.5));
     }
 
     #[test]

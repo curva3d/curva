@@ -27,7 +27,7 @@ mod fit;
 pub mod plan;
 mod raster;
 
-pub use fit::{fit_page, fit_scale};
+pub use fit::{fit_page, fit_scale, fit_within, fits_within, place_at_size};
 
 pub use raster::page_png;
 

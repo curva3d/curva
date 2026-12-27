@@ -3,6 +3,7 @@
 //! shapes scale with the page; line widths and dashes scale only when asked (the print panel's
 //! "Scale line widths").
 
+use super::margin::{printable_area, printable_origin};
 use curva_document::drawing::{Mark, Page, PageArc};
 
 /// The paper's size turned, if needed, to match the page's orientation: wide pages get a wide
@@ -44,6 +45,60 @@ pub fn fit_page(page: &Page, paper: [f64; 2], scale_widths: bool) -> Page {
         size: paper,
         marks,
     }
+}
+
+/// The same page drawn as large as fits the printable area of `paper` (the paper less `margin` on
+/// each edge), centred on the paper, which takes the page's orientation. The page takes the
+/// paper's size.
+#[must_use]
+pub fn fit_within(page: &Page, paper: [f64; 2], margin: f64, scale_widths: bool) -> Page {
+    let paper = oriented(page.size, paper);
+    let inner = fit_page(page, printable_area(paper, margin), scale_widths);
+    let shift = printable_origin(margin);
+    let marks = inner
+        .marks
+        .iter()
+        .map(|mark| fit_mark(mark, &|p| shifted(p, shift), 1.0, false))
+        .collect();
+    Page {
+        name: page.name.clone(),
+        size: paper,
+        marks,
+    }
+}
+
+/// The same page at its own size, centred on `paper`, which takes the page's orientation. Nothing
+/// is scaled: a sheet at a fixed scale keeps it, whether or not it fits (see [`fits_within`]).
+#[must_use]
+pub fn place_at_size(page: &Page, paper: [f64; 2]) -> Page {
+    let paper = oriented(page.size, paper);
+    let shift = [
+        (paper[0] - page.size[0]) / 2.0,
+        (paper[1] - page.size[1]) / 2.0,
+    ];
+    let marks = page
+        .marks
+        .iter()
+        .map(|mark| fit_mark(mark, &|p| shifted(p, shift), 1.0, false))
+        .collect();
+    Page {
+        name: page.name.clone(),
+        size: paper,
+        marks,
+    }
+}
+
+/// Whether a page of `size` millimetres is no larger than the printable area of `paper` with
+/// `margin` kept clear on each edge, in either orientation of the page.
+#[must_use]
+pub fn fits_within(size: [f64; 2], paper: [f64; 2], margin: f64) -> bool {
+    let area = printable_area(oriented(size, paper), margin);
+    size[0] <= area[0] + 1e-9 && size[1] <= area[1] + 1e-9
+}
+
+/// `p` moved by `by`.
+fn shifted(p: [f64; 2], by: [f64; 2]) -> [f64; 2] {
+    [p[0] + by[0], p[1] + by[1]]
 }
 
 /// One mark, moved by `at` and scaled by `k`.

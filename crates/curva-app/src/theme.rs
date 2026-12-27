@@ -253,6 +253,10 @@ pub struct PrintChoices {
     pub paper: String,
     /// Whether line widths stay as set when a page is drawn smaller.
     pub keep_widths: bool,
+    /// The margin: `None`, `Normal`, `PrinterMinimum` or `Own`; anything else is none.
+    pub margin: String,
+    /// The margin the user typed, in millimetres, when `margin` is `Own`.
+    pub margin_mm: f64,
     /// Whether it goes to the printer rather than a PDF.
     pub printer: bool,
     /// Whether each sheet is its own PDF.
