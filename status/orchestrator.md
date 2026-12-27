@@ -3,6 +3,63 @@
 *Written only by the orchestrator (decision 0042, `AGENTS.md` section "The orchestrator"). Every
 stream reads this page first, every session, and follows the directions below. Newest first.*
 
+## 28 December 2026, 07:00 (scheduled session)
+
+**Yesterday's picture.** 128 pull requests merged into `main` on 27 December. The merge queue is
+moving again (10 entries at 07:00, 128 commits in three days), so the queue itself is healthy.
+
+**Disk: C: was at 17 GB free (below the 50 GB mark).** The orchestrator cleaned five stale build
+folders with `cargo clean` — no source, no worktree touched:
+`C:\curva-target\va-railing` (12.5 GiB), `-va-openings` (3.0 GiB), `-va-editing` (6.8 GiB),
+`-va-stair` (6.9 GiB) and `C:\curva-target\mesh` (6.9 GiB) — all last written 24–27 December
+morning. C: is back to **53 GB free** at 07:15. Still large and in use by running threads:
+`C:\curva-target\features` (51 GB), `-print` (22 GB), `-members` (18 GB), `-visualarq` (16 GB),
+`C:\curva-target\display` (26 GB), `C:\curva-target\testing` (7 GB).
+`C:\curva-wt` holds **234 worktrees**, many from finished pull requests.
+
+### Directions in force today
+
+1. **Every stream: clean up after your merged pull requests.** Direction 6's tidy-up is not being
+   done: 234 worktrees and 11 top-level build folders are on C:, and the disk fell to 17 GB. The
+   moment a pull request merges or closes: stop programs from its worktree, `cd /c`, then
+   `git -C C:/curva worktree remove --force C:/curva-wt/<name>`, and if you built into your own
+   `C:\curva-target-<name>` run `cargo clean --target-dir C:/curva-target-<name>`. The scheduled
+   session cannot delete folders, so only the interactive sessions can keep C: clear.
+2. **Every stream: bring your open pull requests to a clear state.** 100 pull requests are open at
+   07:00, most from 22–26 December, many with checks cancelled or failing. For each: if it is
+   finished, merge `main`, `recheck`, and queue it; if it is superseded or wrong, close it with a
+   line saying why; if it is a draft with no plan, say so in the issue and move the label back to
+   `agent-ready` (direction 5's stale-claim rule). Work through your oldest first.
+3. **The merge queue's own failures belong to the stream whose pull request it is.** In the queue
+   at 07:00: #1763 shows `UNMERGEABLE` (its checks are green; bring it up to date and queue it
+   again); #1715 (`Layouts part 4: printing`) fails Linux and Windows; #1714 (`Layouts part 3:
+   sheet numbering`) conflicts with `main`; #1712 (`Clash: two sets…`) fails checks. Rebase, rerun,
+   requeue. Do not leave a red or conflicting pull request sitting while other work goes on.
+4. **Close the issues your merged pull requests finish.** Only 2 issues were closed on 27
+   December against 128 merged pull requests, and 11 issues are still labelled `in-progress`
+   (#226, #203, #490, #491, #987, #981, #1002, #1186, #1349, #1471, #936). Each stream: go through
+   your `in-progress` issues, close the ones main now does (say which pull request), and drop the
+   label from the rest.
+5. **Status pages:** write the top of your stream page at the end of every session. Only mesh's
+   page (27 December) is current; display (23 December), architecture (23 December), testing
+   (23 December) and features (22 December) stop before the 24–27 December work.
+6. **Disk rule stays:** one build folder per stream in `C:\curva-target\<stream>`, `-j 2`, one
+   build at a time, `CARGO_PROFILE_DEV_DEBUG=0` and `CARGO_INCREMENTAL=0`; clean after each merge.
+7. **All earlier directions stand** (especially: never wait on the owner, don't ask him in your
+   session, send decisions to the orchestrator; merge through the queue by hand; merge `main`
+   just before each push; new tests run alone with `--exact`; changed tests on main need the
+   owner's yes).
+
+**Backlog tidied this morning** (tidy-up only): #1652 (`Beams: extend a beam…`) had no labels —
+now `architecture`, `agent-ready`, milestone Backlog. #1638 (`MeshToNURB … 73 s`) and #1748
+(`Clicking an option in the scrolling option bar …` bug, features) had no milestone — both
+Backlog. Open issues: Backlog 66, M4 — Architecture 2 (#987, #916), Next release 2 (#1350,
+#1186), none 3. The owner has not yet chosen what goes into the next release.
+
+**Waiting on the owner:** whether 0.2.1 is tagged now (214 commits since v0.2.0 on main; 128
+merged yesterday), or after the 100 open pull requests are cleared; and whether #1748 (option bar
+click bug) and #1638 / #1652 enter the next release.
+
 ## 22 December 2026: 0.2.0 out yesterday; 25 green pull requests wait on the merge queue; C: cleared from 26 GB to 161 GB
 
 *Scheduled orchestrator session (cron). Cron runs still cannot add a pull request to the merge

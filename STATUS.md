@@ -96,6 +96,13 @@ tools for scheduled sessions; #1312 spec; the CLA workflow setting (#1083/#905).
 `C:` had fallen to 26 GB free and was cleared to 161 GB. #1371 and #1372 labelled; #1347 closed
 as superseded.
 
+**Where things stand (orchestrator, 28 December 2026):** 128 pull requests merged on 27 December;
+`main` holds 214 commits since 0.2.0. 100 pull requests are open and the merge queue is moving.
+C: fell to 17 GB free and was cleared to 53 GB by cleaning stale build folders; 234 worktrees sit
+in `C:\curva-wt`. Open issues: Backlog 66, M4 — Architecture 2, Next release 2, no milestone 3.
+Today's directions (clear the open pull requests, close finished issues, update status pages,
+clean worktrees and build folders) are at the top of [`status/orchestrator.md`](status/orchestrator.md).
+
 **Where things stand (orchestrator, 6 December 2026):** every open issue has a stream label and a
 milestone. **0.1.5** (the owner's first-impression items, 26 open) comes first. **M4** (2) is
 the architecture stream's. **Backlog** (38) is work with no release chosen yet. Each stream's next
