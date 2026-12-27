@@ -14,7 +14,9 @@ use crate::walls::{self, Detail, DoorPlacement, Run, WALL_TYPE, WallError, faile
 use crate::windows::{Kind, WINDOW_TYPE};
 use curva_document::opo::PATH;
 use curva_document::{Document, Shape};
-use curva_ifc::{Building, Faces, Footprint, Layer, Member, Nurbs, Opening, Proxy, Slab, Wall, Window};
+use curva_ifc::{
+    Building, Faces, Footprint, Layer, Member, Nurbs, Opening, Proxy, Slab, Wall, Window,
+};
 use opo_engine::{Body as OpoBody, Evaluated, NurbsCurve, Placement, build_scene};
 use serde_json::{Map, Value};
 
