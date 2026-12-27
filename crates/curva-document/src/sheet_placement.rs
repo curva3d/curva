@@ -3,8 +3,10 @@
 //! and the caller offers Duplicate instead. Duplicate copies a sheet with its title block and its
 //! annotation but no details; Duplicate with views keeps the details and gives each a copy of its view.
 
+use super::free_space::{Placing, USUAL_SCALE};
 use super::layouts::Detail;
 use super::{Document, SavedView};
+use curva_kernel::Curve;
 
 /// Why a view was not placed on a sheet.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -17,6 +19,8 @@ pub enum PlaceError {
     NoFrame,
     /// The view is already on these layouts; Duplicate it to place a copy.
     AlreadyPlaced(Vec<u64>),
+    /// There is no room for the view on the sheet at any scale.
+    NoSpace,
 }
 
 impl Document {
@@ -66,6 +70,68 @@ impl Document {
         );
         self.state.detail_views.insert(frame, view);
         Ok(())
+    }
+
+    /// Places a saved view on `layout` in the first free space that holds it (see `placing_on`): a rectangle
+    /// drawn there is its frame, and a detail framed by it takes the view at the scale that fits. `middle` puts it at
+    /// a point of the paper when that spot is free, and `shows` is the model's width and height in millimetres if
+    /// known. Returns where it went.
+    pub fn place_view_in_free_space(
+        &mut self,
+        view: u64,
+        layout: u64,
+        middle: Option<[f64; 2]>,
+        shows: Option<[f64; 2]>,
+    ) -> Result<Placing, PlaceError> {
+        let saved: SavedView = self.view_by_id(view).cloned().ok_or(PlaceError::NoView)?;
+        let unit = self
+            .layout(layout)
+            .ok_or(PlaceError::NoLayout)?
+            .unit
+            .millimetres();
+        let placed = self.sheets_using_view(view);
+        if !placed.is_empty() {
+            return Err(PlaceError::AlreadyPlaced(placed));
+        }
+        let own = (saved.kind != "Perspective").then(|| saved.scale.unwrap_or(USUAL_SCALE));
+        let place = self
+            .placing_on(layout, shows, own, middle)
+            .ok_or(PlaceError::NoSpace)?;
+        let [x, y] = place.corner;
+        let [w, h] = place.size.map(|side| side / unit);
+        let corners = vec![
+            [x, y, 0.0],
+            [x + w, y, 0.0],
+            [x + w, y + h, 0.0],
+            [x, y + h, 0.0],
+        ];
+        let curve = Curve::polyline(corners, true).map_err(|_| PlaceError::NoFrame)?;
+        let frame = self.add_on_sheet(layout, curve);
+        self.add_detail(
+            layout,
+            Detail {
+                frame,
+                projection: saved.kind.clone(),
+                target: saved.target,
+                distance: saved.distance,
+                scale: place.scale,
+                display: saved.display.clone().unwrap_or_else(|| "Shaded".to_owned()),
+                locked: saved.locked,
+                hidden_layers: saved.hidden_layers.clone().unwrap_or_default(),
+                look: saved.look,
+            },
+        );
+        self.state.detail_views.insert(frame, view);
+        Ok(place)
+    }
+
+    /// Adds a curve to `layout`, as an object on that sheet, without changing the sheet being worked on.
+    fn add_on_sheet(&mut self, layout: u64, curve: Curve) -> u64 {
+        let before = self.space;
+        self.space = Some(layout);
+        let id = self.add(curve);
+        self.space = before;
+        id
     }
 
     /// Duplicate: a copy of a sheet with its title block and annotation but no details, since a
@@ -152,6 +218,24 @@ mod tests {
             display: None,
         });
         doc.saved_view(name).unwrap().id
+    }
+
+    #[test]
+    fn a_view_placed_in_free_space_takes_its_own_place_and_the_next_is_beside_it() {
+        let mut doc = Document::default();
+        let layout = sheet(&mut doc, "A");
+        let first = view(&mut doc, "Plan one");
+        let second = view(&mut doc, "Plan two");
+        let a = doc
+            .place_view_in_free_space(first, layout, None, Some([80.0, 60.0]))
+            .unwrap();
+        let b = doc
+            .place_view_in_free_space(second, layout, None, Some([80.0, 60.0]))
+            .unwrap();
+        assert_ne!(a.corner, b.corner);
+        assert!(a.scale.is_some());
+        assert_eq!(doc.sheets_using_view(first), vec![layout]);
+        assert_eq!(doc.sheets_using_view(second), vec![layout]);
     }
 
     #[test]

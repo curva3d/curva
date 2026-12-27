@@ -77,10 +77,12 @@ mod sheet_placement;
 mod view_browse;
 pub use view_browse::{Grouping, default_folder};
 mod file_error;
+mod free_space;
 mod save_problem;
 mod unsaved;
 mod view_folders;
 mod view_sheets;
+pub use free_space::{Placing, USUAL_SCALE};
 mod views;
 pub use views::{SavedCPlane, SavedView, views_for_viewports};
 
