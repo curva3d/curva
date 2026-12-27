@@ -41,6 +41,8 @@ pub(crate) struct Frames {
     pub(crate) height_drag: Option<crate::wall_handles::HeightDrag>,
     /// A door's head grip being dragged or typed, if any.
     pub(crate) door_head_drag: Option<crate::grip_drag::Drag<()>>,
+    /// A rotate grip's turn being dragged or typed, if any.
+    pub(crate) rotate_drag: Option<crate::grip_drag::Drag<()>>,
     /// A size line of the selected object being typed in the view, if any.
     pub(crate) size_edit: Option<crate::size_dimensions::SizeEdit>,
     pub(crate) side_edit: Option<crate::side_dimensions::SideEdit>,
