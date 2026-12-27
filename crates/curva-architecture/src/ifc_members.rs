@@ -31,7 +31,10 @@ pub(crate) fn member_of(
         .get(PATH)
         .filter(|p| p.len() >= 2)
         .ok_or_else(|| "it has no path".to_owned())?;
-    let (first, last) = (path[0], path[path.len() - 1]);
+    // The ends with their extensions added, so the extrusion, the length and the volume cover the
+    // same axis as the built solid does.
+    let (first, last, grown) = extended_ends(o, path[0], path[path.len() - 1], unit_mm);
+    let grown_path = vec![first, last];
     let own = match o.own_profile {
         None => None,
         Some(profile) => Some(
@@ -40,14 +43,14 @@ pub(crate) fn member_of(
         ),
     };
     let section = section_for(o, solid_kind, own, [first, last], unit_mm)?;
-    let length_m = path_length_units(path) * (unit_mm / 1000.0);
+    let length_m = (path_length_units(path) + grown) * (unit_mm / 1000.0);
     let quantities = match own {
         // A profile the designer drew: its own area and volume, as the profile has them.
         Some(profile) => Quantities {
             length_m,
             area_m2: profile.area_mm2() / 1.0e6,
             volume_m3: curva_document::quantities::members::built_volume_m3(doc, id, unit_mm)
-                .unwrap_or_else(|| own_member_volume_m3(profile, path, unit_mm)),
+                .unwrap_or_else(|| own_member_volume_m3(profile, &grown_path, unit_mm)),
         },
         None => {
             let area_m2 = section_area_mm2(&section) / 1.0e6;
@@ -154,6 +157,22 @@ fn section_of(values: &Map<String, Value>) -> Result<Option<Section>, String> {
 }
 
 /// A non-empty text value.
+/// The two ends of a member's axis with its `start_extension` and `end_extension` added (metres in
+/// the values), and the length the two add, in the model's unit.
+fn extended_ends(o: &OpoObject, first: Point, last: Point, unit_mm: f64) -> (Point, Point, f64) {
+    let metres = |name: &str| o.values.get(name).and_then(Value::as_f64).unwrap_or(0.0);
+    let (start, end) = (metres("start_extension") * 1000.0 / unit_mm, metres("end_extension") * 1000.0 / unit_mm);
+    let d = [last[0] - first[0], last[1] - first[1], last[2] - first[2]];
+    let len = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt();
+    if len <= 0.0 {
+        return (first, last, 0.0);
+    }
+    let u = d.map(|c| c / len);
+    let a = [0, 1, 2].map(|i| first[i] - u[i] * start);
+    let b = [0, 1, 2].map(|i| last[i] + u[i] * end);
+    (a, b, start + end)
+}
+
 fn text(values: &Map<String, Value>, key: &str) -> Option<String> {
     values
         .get(key)
@@ -319,6 +338,22 @@ mod tests {
         );
         // Two flanges of 200 by 20 mm and a web of 10 mm by 260 mm: 0.0106 m2.
         assert!((quantity(&text, "IFCQUANTITYAREA", "CrossSectionArea") - 0.0106).abs() < 1e-9);
+    }
+
+    #[test]
+    fn a_start_extension_adds_to_the_length_and_the_volume_the_file_writes() {
+        // A 3 m column with a 0.3 m start extension: 3.3 m long, 0.3 × 0.2 m² × 3.3 m = 0.198 m³.
+        let mut doc = Document::default();
+        doc.set_unit(Unit::Metres, false);
+        let id = column(&mut doc, 0.0, 3.0);
+        doc.edit_opo(id, |o| {
+            o.values.insert("start_extension".into(), json!(0.3));
+        });
+        let (text, left_out) = written(&doc);
+        assert!(left_out.is_empty(), "{left_out:?}");
+        let scale = declared_length_scale(&text);
+        assert!((quantity(&text, "IFCQUANTITYLENGTH", "Length") * scale - 3.3).abs() < 1e-9);
+        assert!((quantity(&text, "IFCQUANTITYVOLUME", "Volume") - 0.198).abs() < 1e-9);
     }
 
     #[test]
