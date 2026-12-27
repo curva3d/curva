@@ -157,23 +157,32 @@ impl Curva {
         }
         // A clip copied in another window is pasted from its text. This window's own copies paste
         // from memory, which keeps each object's wall and memory as they were.
-        let other = pasted
-            .as_deref()
-            .and_then(curva_document::clipboard::Clip::decode)
-            .filter(|clip| clip.source != self.doc.identity());
-        if paste && let Some(clip) = other {
-            self.undoable(|doc| {
-                let added = doc.paste_clip(&clip);
-                doc.select(&added);
-            });
-        } else if paste && !self.clipboard.is_empty() {
-            // Pasted in place, as in Rhino, and selected.
-            let copied = self.clipboard.clone();
-            let source = self.clipboard_source;
-            self.undoable(|doc| {
-                let added = doc.paste(source, &copied);
-                doc.select(&added);
-            });
+        let other = pasted.as_deref().map(curva_document::clipboard::Clip::decode);
+        match other {
+            Some(Err(message)) if paste => self.processor.note(message),
+            Some(Ok(clip)) if paste && clip.source != self.doc.identity() => {
+                let mut left_out = 0;
+                self.undoable(|doc| {
+                    let made = doc.paste_clip(&clip);
+                    doc.select(&made.added);
+                    left_out = made.left_out;
+                });
+                if left_out > 0 {
+                    self.processor.note(format!(
+                        "{left_out} door or window left out: its wall is not in the copied objects"
+                    ));
+                }
+            }
+            _ if paste && !self.clipboard.is_empty() => {
+                // Pasted in place, as in Rhino, and selected.
+                let copied = self.clipboard.clone();
+                let source = self.clipboard_source;
+                self.undoable(|doc| {
+                    let added = doc.paste(source, &copied);
+                    doc.select(&added);
+                });
+            }
+            _ => {}
         }
         if all {
             self.run_from_button("selall");
@@ -208,11 +217,12 @@ impl Curva {
             .filter(|layer| used.contains(&layer.id))
             .map(|layer| (layer.id, layer.name.clone(), layer.colour))
             .collect();
-        let clip = curva_document::clipboard::Clip {
-            source: self.doc.identity(),
-            objects: self.clipboard.clone(),
+        let clip = curva_document::clipboard::Clip::new(
+            self.doc.identity(),
+            self.doc.state().unit,
+            self.clipboard.clone(),
             layers,
-        };
+        );
         clip.encode().unwrap_or_else(|| CLIPBOARD_MARK.to_owned())
     }
 }
