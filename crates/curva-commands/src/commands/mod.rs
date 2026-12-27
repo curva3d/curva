@@ -39,6 +39,7 @@ mod documentation;
 mod edit;
 mod files;
 mod layouts;
+pub use layouts::layout::{new_sheet, usual_paper};
 pub mod mesh;
 #[cfg(test)]
 mod mesh_subd_harness;
@@ -358,6 +359,7 @@ mod tests {
         ("Cylinder", &["0,0"]),
         ("Cone", &["0,0"]),
         ("TruncatedCone", &["0,0"]),
+        ("TruncatedPyramid", &["0,0"]),
         ("Torus", &["0,0"]),
         ("Tube", &["0,0"]),
         ("Polygon", &["0,0"]),
