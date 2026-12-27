@@ -1,17 +1,11 @@
 //! Any solid's faces written as an IFC shape: a triangulated face set (IfcTriangulatedFaceSet),
-//! closed when the         let reps: Vec<u32> = match &proxy.prism {
-            Some(prism) => vec![prism_shape(w, contexts, prism, proxy.to_mm)],
-            None => proxy
-                .bodies
-                .iter()
-                .filter_map(|body| solid_shape(w, contexts, body, proxy.to_mm).ok())
-                .collect(),
-        }; is closed. Lengths are in millimetres, the unit the file declares, so a
+//! closed when the body is closed. Lengths are in millimetres, the unit the file declares, so a
 //! model in other units is scaled by the caller's factor.
 
 use std::collections::BTreeMap;
 
 use crate::contexts::{Contexts, representation, sub_contexts};
+use crate::member::{extrude, outline_profile};
 use crate::step::{Arg, Writer};
 use crate::storeys::{Storey, spatial_tree};
 use crate::{Ids, axis3, local_placement, product_definition, relate_contained};
@@ -154,11 +148,14 @@ pub(crate) fn write_proxies(
 ) -> Vec<u32> {
     let mut written = Vec::with_capacity(proxies.len());
     for proxy in proxies {
-        let reps: Vec<u32> = proxy
-            .bodies
-            .iter()
-            .filter_map(|body| solid_shape(w, contexts, body, proxy.to_mm).ok())
-            .collect();
+        let reps: Vec<u32> = match &proxy.prism {
+            Some(prism) => vec![prism_shape(w, contexts, prism, proxy.to_mm)],
+            None => proxy
+                .bodies
+                .iter()
+                .filter_map(|body| solid_shape(w, contexts, body, proxy.to_mm).ok())
+                .collect(),
+        };
         if reps.is_empty() {
             continue;
         }
@@ -188,7 +185,10 @@ pub(crate) fn write_proxies(
 /// The exact extrusion of a prism, as a swept solid in its representation.
 fn prism_shape(w: &mut Writer, contexts: Contexts, prism: &Prism, to_mm: f64) -> u32 {
     let scaled = |points: &[[f64; 2]]| -> Vec<[f64; 2]> {
-        points.iter().map(|c| [c[0] * to_mm, c[1] * to_mm]).collect()
+        points
+            .iter()
+            .map(|c| [c[0] * to_mm, c[1] * to_mm])
+            .collect()
     };
     let holes: Vec<Vec<[f64; 2]>> = prism.holes.iter().map(|hole| scaled(hole)).collect();
     let profile = outline_profile(w, &scaled(&prism.outline), &holes);
