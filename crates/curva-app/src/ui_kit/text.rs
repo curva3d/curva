@@ -83,3 +83,8 @@ pub(crate) fn title_bold() -> egui::FontId {
 pub(crate) fn error(text: impl Into<String>) -> egui::RichText {
     egui::RichText::new(text).color(colours::danger())
 }
+
+/// The font of a dimension's numbers, in the kit's dimension size.
+pub(crate) fn dimension_font() -> egui::FontId {
+    egui::FontId::proportional(super::DIMENSION_FONT)
+}
