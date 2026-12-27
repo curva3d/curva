@@ -63,7 +63,7 @@ fn object(doc: &Document, o: &curva_document::Object, through: &str) -> String {
         Shape::Annotation(Annotation::Hatch(h)) => format!(
             "hatch {} scale {} turned {} loops {} {}",
             h.pattern.to_lowercase(),
-            if through == "3dm" || h.pattern.eq_ignore_ascii_case("solid") {
+            if through == "3dm" || through == "curva" || h.pattern.eq_ignore_ascii_case("solid") {
                 n(h.scale)
             } else {
                 "left aside (#1055)".to_owned()
@@ -286,4 +286,175 @@ fn curvas_own_files_in_every_format_come_back_as_they_were_written() {
         let _ = std::fs::remove_file(&path);
         same(&model, &back, &format!("Curva's {ext}"));
     }
+}
+
+/// Each object's layer, colour, linetype, name and flags, each layer's settings, and the units:
+/// what the sweep checks beyond the geometry in `fingerprint`.
+fn attributes(doc: &Document) -> Vec<String> {
+    let state = doc.state();
+    let mut lines: Vec<String> = doc
+        .layers()
+        .iter()
+        .map(|l| {
+            format!(
+                "layer {} colour {:?} visible {} locked {} linetype {:?} width {:?}",
+                l.name, l.colour, l.visible, l.locked, l.linetype, l.print_width
+            )
+        })
+        .collect();
+    for o in &state.objects {
+        let layer = doc
+            .layers()
+            .iter()
+            .find(|l| l.id == o.layer)
+            .map_or("?", |l| l.name.as_str());
+        lines.push(format!(
+            "object {} on {layer} colour {:?} linetype {:?} hidden {} locked {} width {:?}",
+            o.name, o.colour, o.linetype, o.hidden, o.locked, o.print_width
+        ));
+    }
+    lines.push(format!("units {:?}", state.unit));
+    lines.sort();
+    lines
+}
+
+#[test]
+fn sweep_curva_own_file_keeps_geometry_and_attributes() {
+    let mut doc = open(&fixture("3dm"));
+    let model = fingerprint(&doc, "3dm");
+    let model_attrs = attributes(&doc);
+    let path = scratch("sweep.curva");
+    write(&mut doc, &path);
+    let reopened = open(&path);
+    let _ = std::fs::remove_file(&path);
+    same(
+        &model,
+        &fingerprint(&reopened, "curva"),
+        "Curva's own .curva file",
+    );
+    same(
+        &model_attrs,
+        &attributes(&reopened),
+        "Curva's own .curva attributes",
+    );
+}
+
+#[test]
+fn sweep_curva_3dm_file_keeps_geometry_and_attributes() {
+    let mut doc = open(&fixture("3dm"));
+    let model = fingerprint(&doc, "3dm");
+    let model_attrs = attributes(&doc);
+    let path = scratch("sweep.3dm");
+    write(&mut doc, &path);
+    let reopened = open(&path);
+    let _ = std::fs::remove_file(&path);
+    same(&model, &fingerprint(&reopened, "3dm"), "Curva's .3dm file");
+    same(
+        &model_attrs,
+        &attributes(&reopened),
+        "Curva's .3dm attributes",
+    );
+}
+
+/// A stand-in builder: a wall is its path as a polyline, a door a line where it stands. It gives
+/// the built copies that the real builder gives, so the file carries the OPO objects.
+fn sweep_build(doc: &Document, ids: &[u64]) -> Vec<curva_document::opo::Rebuilt> {
+    use curva_document::opo::Rebuilt;
+    use curva_kernel::Curve;
+    ids.iter()
+        .filter_map(|&id| {
+            let object = doc.opo_object(id)?;
+            if object.opo_type == "IfcWall" {
+                let path = object.inputs.get("path")?.clone();
+                let shape = Shape::Curve(Curve::polyline(path, false).ok()?);
+                return Some(Rebuilt {
+                    object: id,
+                    key: format!("wall {id}"),
+                    shapes: Some(vec![shape]),
+                    placement: Some(curva_document::PLACED_AS_IS),
+                    opo_type: None,
+                    plan: None,
+                });
+            }
+            let at = [2000.0, 0.0, 0.0];
+            let shape = Shape::Curve(Curve::line(at, [at[0], at[1], at[2] + 1.0]).ok()?);
+            Some(Rebuilt {
+                object: id,
+                key: "door 900".to_owned(),
+                shapes: doc.built_copy("door 900").is_none().then(|| vec![shape]),
+                placement: None,
+                opo_type: None,
+                plan: None,
+            })
+        })
+        .collect()
+}
+
+/// Curva's own data, as a model that uses it: levels, an OPO wall with its door and a group.
+fn curvas_own_model() -> Document {
+    let mut doc = curva_formats::new_document();
+    doc.set_opo_builder(Some(sweep_build));
+    doc.add_level("Ground", 0.0);
+    doc.add_level("First", 3000.0);
+    for (key, bytes) in [
+        ("IfcWall", &b"wall type"[..]),
+        ("door-single-swing", &b"door type"[..]),
+    ] {
+        doc.add_opo_type(curva_document::opo::OpoType {
+            key: key.to_owned(),
+            bytes: std::sync::Arc::from(bytes),
+        });
+    }
+    let wall = doc.add_opo(
+        curva_document::opo::OpoObject::new("IfcWall")
+            .with_input("path", vec![[0.0; 3], [5000.0, 0.0, 0.0]]),
+    );
+    doc.add_opo(
+        curva_document::opo::OpoObject::new("door-single-swing")
+            .hosted(curva_document::opo::Host::new(wall, 2000.0)),
+    );
+    let ids: Vec<u64> = doc.state().objects.iter().map(|o| o.id).collect();
+    doc.add_to_group(&ids, "Group A");
+    doc.refresh_history();
+    doc
+}
+
+/// Curva's own data as a sorted list: each level, each OPO object with its type, inputs and host,
+/// and each object's group.
+fn own_data(doc: &Document) -> Vec<String> {
+    let state = doc.state();
+    let mut lines: Vec<String> = state
+        .levels
+        .highest_first()
+        .iter()
+        .map(|l| format!("level {} at {}", l.name, l.elevation))
+        .collect();
+    for o in &state.objects {
+        if let Some(opo) = doc.opo_object(o.id) {
+            lines.push(format!(
+                "opo {} inputs {:?} host {:?}",
+                opo.opo_type, opo.inputs, opo.host
+            ));
+        }
+        lines.push(format!("object {} in group {:?}", o.id, o.group));
+    }
+    lines.sort();
+    lines
+}
+
+#[test]
+fn sweep_curvas_own_data_keeps_levels_opo_objects_and_groups() {
+    let mut doc = curvas_own_model();
+    let model = own_data(&doc);
+    let model_geometry = fingerprint(&doc, "curva");
+    let path = scratch("own.curva");
+    write(&mut doc, &path);
+    let reopened = open(&path);
+    let _ = std::fs::remove_file(&path);
+    same(&own_data(&reopened), &model, "Curva's own data in .curva");
+    same(
+        &model_geometry,
+        &fingerprint(&reopened, "curva"),
+        "geometry in .curva",
+    );
 }

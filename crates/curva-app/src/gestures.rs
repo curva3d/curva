@@ -24,6 +24,17 @@ impl LeftGestures {
     ) -> Vec<(egui::Pos2, egui::Pos2)> {
         let mut gestures = Vec::new();
         for event in events {
+            // Escape cancels the press under way: its release makes no click or box, so the
+            // selection stays as it was.
+            if let egui::Event::Key {
+                key: egui::Key::Escape,
+                pressed: true,
+                ..
+            } = event
+            {
+                self.pressed_at = None;
+                continue;
+            }
             if let egui::Event::PointerButton {
                 pos,
                 button: egui::PointerButton::Primary,
@@ -47,5 +58,55 @@ impl LeftGestures {
     /// otherwise stretch from it to the pointer until the next press (#1003).
     pub(crate) fn drop_press(&mut self) {
         self.pressed_at = None;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn press(at: egui::Pos2) -> egui::Event {
+        egui::Event::PointerButton {
+            pos: at,
+            button: egui::PointerButton::Primary,
+            pressed: true,
+            modifiers: egui::Modifiers::NONE,
+        }
+    }
+
+    fn release(at: egui::Pos2) -> egui::Event {
+        egui::Event::PointerButton {
+            pos: at,
+            button: egui::PointerButton::Primary,
+            pressed: false,
+            modifiers: egui::Modifiers::NONE,
+        }
+    }
+
+    fn escape() -> egui::Event {
+        egui::Event::Key {
+            key: egui::Key::Escape,
+            physical_key: Some(egui::Key::Escape),
+            pressed: true,
+            repeat: false,
+            modifiers: egui::Modifiers::NONE,
+        }
+    }
+
+    #[test]
+    fn a_press_and_release_make_a_gesture() {
+        let (a, b) = (egui::pos2(1.0, 2.0), egui::pos2(30.0, 40.0));
+        let mut g = LeftGestures::default();
+        assert!(g.take(&[press(a)], |_| true).is_empty());
+        assert_eq!(g.take(&[release(b)], |_| true), vec![(a, b)]);
+    }
+
+    #[test]
+    fn escape_during_a_press_cancels_it() {
+        let (a, b) = (egui::pos2(1.0, 2.0), egui::pos2(30.0, 40.0));
+        let mut g = LeftGestures::default();
+        g.take(&[press(a)], |_| true);
+        assert!(g.take(&[escape()], |_| true).is_empty());
+        assert!(g.take(&[release(b)], |_| true).is_empty());
     }
 }

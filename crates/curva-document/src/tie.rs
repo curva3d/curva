@@ -144,7 +144,7 @@ impl Document {
     /// Where a tie's place is now, if its object is still there with that part and place.
     #[must_use]
     pub fn tie_point(&self, tie: &Tie) -> Option<Point> {
-        let object = self.state.objects.iter().find(|o| o.id == tie.object)?;
+        let object = self.state.object(tie.object)?;
         place_of(&object.shape, tie.part, tie.place)
     }
 
@@ -170,7 +170,7 @@ impl Document {
         } else {
             ties
         };
-        if let Some(object) = self.state.objects.iter_mut().find(|o| o.id == id) {
+        if let Some(object) = self.state.object_mut(id) {
             std::sync::Arc::make_mut(object).ties = ties;
         }
     }

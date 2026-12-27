@@ -6,7 +6,7 @@
 use super::layer_tools::name_matches;
 use crate::*;
 use curva_document::layout_folders::NUMBER;
-use curva_document::layouts::{Layout, PAPER_SIZES, PaperUnit};
+use curva_document::layouts::{Layout, NameProblem, PAPER_SIZES, PaperUnit};
 use std::collections::BTreeSet;
 
 /// A row of the list.
@@ -25,16 +25,21 @@ pub(crate) struct LayoutsUi {
     picked: Option<Row>,
     /// The row being renamed.
     renaming: Option<Renaming>,
+    /// A layout clicked while it was picked, and when: it is renamed once that can no longer be
+    /// the start of a double-click.
+    clicked_again: Option<(u64, f64)>,
     /// The folders folded shut.
     shut: BTreeSet<String>,
 }
 
-/// A row being renamed: its number and name so far, and whether its name was given the keyboard.
+/// A row being renamed: its number and name so far, and whether its name was given the keyboard
+/// and Enter was pressed.
 struct Renaming {
     row: Row,
     number: String,
     name: String,
     begun: bool,
+    entered: bool,
 }
 
 /// A layout dragged by its row.
@@ -49,6 +54,8 @@ enum Asked {
     Print(Row),
     Rename(Row),
     Renamed,
+    /// A layout moved one place up (false) or down (true) among its folder's sheets.
+    Move(u64, bool),
     /// Into a folder or none, before another layout or last.
     Place(u64, Option<String>, Option<u64>),
     Resize(u64, [f64; 2], PaperUnit),
@@ -60,6 +67,7 @@ impl Curva {
     /// The Layouts panel's contents.
     pub(crate) fn layouts_panel(&mut self, ui: &mut egui::Ui) {
         let mut asked = self.layouts_toolbar(ui);
+        asked = asked.or_else(|| self.rename_asked(ui));
         ui_kit::with_gap(ui, 0.0, |ui| {
             if let Some(a) = self.model_row(ui) {
                 asked = Some(a);
@@ -103,7 +111,7 @@ impl Curva {
         });
         let hint = say("ui.layer.search");
         ui.add(
-            egui::TextEdit::singleline(&mut self.frames.layouts_ui.search)
+            ui_kit::field(&mut self.frames.layouts_ui.search)
                 .hint_text(hint)
                 .desired_width(f32::INFINITY),
         );
@@ -172,7 +180,7 @@ impl Curva {
         let picked = self.frames.layouts_ui.picked.as_ref() == Some(&row);
         let response = ui_kit::list_row(ui, picked, false, |ui| {
             ui_kit::tight(ui);
-            if ui_kit::tree_arrow(ui, ARROW, ui_kit::ROW, shut, true).clicked() {
+            if ui_kit::tree_arrow(ui, ui_kit::SHEET_ARROW, ui_kit::ROW, shut, true).clicked() {
                 asked = Some(Asked::Fold(name.to_owned()));
             }
             if let Some(done) = self.rename_fields(ui, &row) {
@@ -200,10 +208,7 @@ impl Curva {
             }
             ui.separator();
             let delete = ui_kit::danger_button(ui, say("ui.layouts.delete_folder"));
-            if delete
-                .on_hover_text(say("ui.layouts.folder_keeps"))
-                .clicked()
-            {
+            if ui_kit::described(delete, || say("ui.layouts.folder_keeps").into()).clicked() {
                 asked = Some(Asked::Delete(row.clone()));
                 ui.close();
             }
@@ -220,7 +225,7 @@ impl Curva {
             .number()
             .map_or_else(|| (index + 1).to_string(), str::to_owned);
         let indent = if layout.folder().is_some() {
-            ARROW
+            ui_kit::SHEET_ARROW
         } else {
             0.0
         };
@@ -232,7 +237,7 @@ impl Curva {
             ui.add_space(indent);
             let grip = ui.scope_id().with(("layout grip", layout.id));
             ui.dnd_drag_source(grip, Dragged(layout.id), |ui| {
-                ui_kit::drag_grip(ui, GRIP, ui_kit::ROW)
+                ui_kit::drag_grip(ui, ui_kit::SHEET_GRIP, ui_kit::ROW)
             })
             .inner
             .on_hover_cursor(egui::CursorIcon::Grab);
@@ -245,6 +250,9 @@ impl Curva {
             ui_kit::row_words(ui, title);
             ui_kit::row_end(ui, ui_kit::quiet(paper_words(layout)));
         });
+        if let Some(place) = ["0", "1", "2"].get(index) {
+            ui_checks::note_spot(ui.ctx(), ("layout", place), response.rect);
+        }
         ui_kit::drop_outline::<Dragged>(ui, &response, response.rect);
         if let Some(dragged) = response.dnd_release_payload::<Dragged>() {
             let folder = layout.folder().map(str::to_owned);
@@ -254,9 +262,39 @@ impl Curva {
             self.frames.layouts_ui.picked = Some(row);
         }
         if response.double_clicked() {
+            self.frames.layouts_ui.clicked_again = None;
             asked = Some(Asked::Open(Some(layout.id)));
+        } else if response.clicked() && picked {
+            let now = ui.input(|input| input.time);
+            self.frames.layouts_ui.clicked_again = Some((layout.id, now));
         }
         self.layout_menu(&response, layout).or(asked)
+    }
+
+    /// The picked row to rename, when F2 is pressed over the panel or a moment has passed since a
+    /// second click on it that did not turn into a double-click.
+    fn rename_asked(&mut self, ui: &egui::Ui) -> Option<Asked> {
+        let state = &mut self.frames.layouts_ui;
+        if state.renaming.is_some() {
+            return None;
+        }
+        if let Some((id, at)) = state.clicked_again {
+            let now = ui.input(|input| input.time);
+            let pause = ui
+                .ctx()
+                .options(|options| options.input_options.max_double_click_delay);
+            if now - at > pause {
+                state.clicked_again = None;
+                return Some(Asked::Rename(Row::Layout(id)));
+            }
+            let left = std::time::Duration::from_secs_f64(pause - (now - at));
+            ui.ctx().request_repaint_after(left);
+        }
+        let over = ui.rect_contains_pointer(ui.max_rect());
+        let picked = state.picked.clone().filter(|_| over)?;
+        let pressed =
+            |input: &mut egui::InputState| input.consume_key(egui::Modifiers::NONE, egui::Key::F2);
+        ui.input_mut(pressed).then_some(Asked::Rename(picked))
     }
 
     /// The fields of the row being renamed: a layout's number and name, or a folder's name.
@@ -267,11 +305,11 @@ impl Curva {
         let hint = self.text.render(&Message::new("ui.layouts.number"));
         let mut fields = Vec::new();
         if matches!(row, Row::Layout(_)) {
-            let field = egui::TextEdit::singleline(&mut renaming.number).hint_text(hint);
-            fields.push(ui.add(field.desired_width(NUMBER_WIDTH)));
+            let field = ui_kit::field(&mut renaming.number).hint_text(hint);
+            fields.push(ui.add(field.desired_width(ui_kit::SHEET_NUMBER_WIDTH)));
         }
         let room = ui.available_width();
-        let field = egui::TextEdit::singleline(&mut renaming.name).desired_width(room);
+        let field = ui_kit::field(&mut renaming.name).desired_width(room);
         let field = ui.add(field);
         if !std::mem::replace(&mut renaming.begun, true) {
             field.request_focus();
@@ -279,6 +317,12 @@ impl Curva {
         }
         fields.push(field);
         let left = fields.iter().any(egui::Response::lost_focus);
+        // Escape takes the keyboard from the field, and leaves the row as it was.
+        if left && ui.input(|input| input.key_pressed(egui::Key::Escape)) {
+            self.frames.layouts_ui.renaming = None;
+            return Some(false);
+        }
+        renaming.entered = ui.input(|input| input.key_pressed(egui::Key::Enter));
         Some(left && !fields.iter().any(egui::Response::has_focus))
     }
 
@@ -297,6 +341,15 @@ impl Curva {
             for (key, does) in plain {
                 if ui.button(say(key)).clicked() {
                     asked = Some(does);
+                }
+            }
+            for (key, down) in [
+                ("ui.layouts.move_up", false),
+                ("ui.layouts.move_down", true),
+            ] {
+                let can = self.doc.can_move_layout(id, down);
+                if ui.add_enabled(can, egui::Button::new(say(key))).clicked() {
+                    asked = Some(Asked::Move(id, down));
                 }
             }
             ui.separator();
@@ -358,6 +411,9 @@ impl Curva {
                 self.print_panel.choose(layouts_of(&self.doc, &row));
                 self.open_piece(crate::layout::Piece::Print);
             }
+            Asked::Move(id, down) => self.undoable(|doc| {
+                doc.step_layout(id, down);
+            }),
             Asked::Rename(row) => self.rename_row(row),
             Asked::Renamed => self.renamed_row(),
             Asked::Place(id, folder, before) => {
@@ -406,25 +462,41 @@ impl Curva {
             number,
             name,
             begun: false,
+            entered: false,
         });
     }
 
-    /// Gives the row being renamed what was typed.
+    /// Gives the row being renamed what was typed. A layout's name must be its own and not empty:
+    /// one that is refused is said in the command line, and stays to be changed after Enter.
     fn renamed_row(&mut self) {
-        let Some(done) = self.frames.layouts_ui.renaming.take() else {
+        let Some(mut done) = self.frames.layouts_ui.renaming.take() else {
             return;
         };
-        match done.row {
-            Row::Layout(id) => self.undoable(|doc| {
-                doc.rename_layout(id, done.name);
-                doc.set_layout_text(id, NUMBER, done.number.trim());
-            }),
+        match &done.row {
+            Row::Layout(id) => {
+                if let Some(problem) = self.doc.layout_name_problem(*id, &done.name) {
+                    let key = match problem {
+                        NameProblem::Empty => "ui.layouts.name_empty",
+                        NameProblem::Used => "ui.layouts.name_used",
+                    };
+                    self.processor.note(self.text.render(&Message::new(key)));
+                    if done.entered {
+                        done.begun = false;
+                        self.frames.layouts_ui.renaming = Some(done);
+                    }
+                    return;
+                }
+                self.undoable(|doc| {
+                    doc.rename_layout(*id, done.name.trim().to_owned());
+                    doc.set_layout_text(*id, NUMBER, done.number.trim());
+                });
+            }
             Row::Folder(old) => {
                 let mut renamed = false;
-                self.undoable(|doc| renamed = doc.rename_layout_folder(&old, &done.name));
+                self.undoable(|doc| renamed = doc.rename_layout_folder(old, &done.name));
                 if renamed {
                     let name = done.name.trim().to_owned();
-                    if self.frames.layouts_ui.shut.remove(&old) {
+                    if self.frames.layouts_ui.shut.remove(old) {
                         self.frames.layouts_ui.shut.insert(name.clone());
                     }
                     self.frames.layouts_ui.picked = Some(Row::Folder(name));
@@ -433,11 +505,6 @@ impl Curva {
         }
     }
 }
-
-/// Room for a row's arrow, its drag grip, and the number being typed.
-const ARROW: f32 = 14.0;
-const GRIP: f32 = 12.0;
-const NUMBER_WIDTH: f32 = 52.0;
 
 /// A layout's paper in short: `A3`, or its size.
 /// The layouts a row stands for: itself, or a folder's, in the panel's order.

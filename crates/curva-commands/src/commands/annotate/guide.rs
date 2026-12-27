@@ -1,0 +1,539 @@
+//! `Guide`, a labelled reference line (spec `visualarq-documentation.md` §2). Two clicks make a
+//! line on the layer Guides, and its label is kept with it as user text under
+//! `.curva.va.guide.label`. Labels count on from the last guide in the model: 1, 2, 3, or A, B, C.
+//! Several guides can be drawn in one run; Enter ends it. `Grid` makes evenly spaced rows and
+//! columns between two corners, numbered on one label and lettered on another (LabelU for the
+//! columns, LabelV for the rows). `FromCurves` makes a guide from each picked flat curve, keeping its
+//! shape, and says how many it left out.
+
+use crate::commands::unexpected;
+use crate::recipe::OptionDef;
+use crate::{Answer, Command, Kind, Live, Message, Request, Step};
+use curva_document::{Document, Shape};
+use curva_kernel::{Curve, Point};
+
+const LABEL: &str = "Label";
+const GRID: &str = "Grid";
+const CURVES: &str = "FromCurves";
+const LABEL_U: &str = "LabelU";
+const LABEL_V: &str = "LabelV";
+const GUIDES: &str = "Guides";
+/// The user-text key a guide keeps its label under.
+pub(crate) const LABEL_KEY: &str = ".curva.va.guide.label";
+/// The most rows or columns a grid makes.
+const GRID_MAX: u64 = 100;
+/// How far a curve may lie off one plane and still be a flat guide, in millimetres.
+const FLAT: f64 = 1e-3;
+
+/// The options Guide is offered by, on the command line and in Properties.
+pub(super) static OPTIONS: &[OptionDef] = &[
+    OptionDef::name(LABEL, "1"),
+    OptionDef::act(GRID),
+    OptionDef::act(CURVES),
+    OptionDef::name(LABEL_U, "1"),
+    OptionDef::name(LABEL_V, "1"),
+];
+
+/// The label after `prev`: a number counts up, a letter counts on, and anything else is kept.
+fn next_label(prev: &str) -> String {
+    if let Ok(n) = prev.parse::<u64>() {
+        return (n + 1).to_string();
+    }
+    let mut chars = prev.chars();
+    match (chars.next(), chars.next()) {
+        (Some(c @ 'A'..='Y'), None) | (Some(c @ 'a'..='y'), None) => {
+            char::from(c as u8 + 1).to_string()
+        }
+        _ => prev.to_owned(),
+    }
+}
+
+/// The label of the last guide in the model, if there is one.
+fn last_label(doc: &Document) -> Option<String> {
+    doc.state()
+        .objects
+        .iter()
+        .rev()
+        .find_map(|object| object.user_text.get(LABEL_KEY).cloned())
+}
+
+/// Which way a grid's labels run: the columns, or the rows.
+#[derive(Default, Clone, Copy)]
+enum Axis {
+    #[default]
+    Columns,
+    Rows,
+}
+
+/// Where the command is waiting for its next answer.
+#[derive(Default, Clone, Copy)]
+enum Stage {
+    #[default]
+    Ready,
+    /// A guide's first point is placed; its second is asked for.
+    Start(Point),
+    /// The label is being typed.
+    Typing,
+    GridStart,
+    GridEnd(Point),
+    /// Rows and columns are typed, or LabelU or LabelV is chosen first.
+    GridCounts(Point, Point),
+    /// The first label of the columns or the rows is being typed.
+    GridLabel(Axis, Point, Point),
+    /// Curves are picked one at a time; Enter ends.
+    Curves,
+}
+
+/// The running command.
+#[derive(Default)]
+pub struct Guide {
+    stage: Stage,
+    /// The label the next guide takes; set on first use from the model's last guide.
+    label: Option<String>,
+    /// The first label of the grid's columns and of its rows, if they were typed.
+    grid_u: Option<String>,
+    grid_v: Option<String>,
+    /// How many guides this run has made.
+    added: usize,
+    /// How many picked curves were left out for not being flat.
+    skipped: usize,
+}
+
+/// The layer guides go on, made the first time one is needed.
+fn guides_layer(doc: &mut Document) -> u64 {
+    match doc.state().layer_named(GUIDES) {
+        Some(id) => id,
+        None => doc.add_layer(GUIDES.to_owned()),
+    }
+}
+
+/// The curve an object is, if it is one.
+fn curve_of(doc: &Document, id: u64) -> Option<Curve> {
+    doc.state()
+        .objects
+        .iter()
+        .find(|o| o.id == id)
+        .and_then(|o| match &o.shape {
+            Shape::Curve(curve) => Some(curve.clone()),
+            _ => None,
+        })
+}
+
+/// The position of the `k`th of `n` lines spread evenly from `a` to `b`, both ends included.
+fn spread(a: f64, b: f64, k: u64, n: u64) -> f64 {
+    if n == 1 {
+        (a + b) / 2.0
+    } else {
+        a + (b - a) * k as f64 / (n - 1) as f64
+    }
+}
+
+/// Rows and columns typed as two whole numbers, `rows columns` or `rows,columns`.
+fn counts(words: &str) -> Option<(u64, u64)> {
+    let mut parts = words
+        .split(|c: char| c == ',' || c.is_whitespace())
+        .filter(|s| !s.is_empty());
+    let rows: u64 = parts.next()?.parse().ok()?;
+    let columns: u64 = parts.next()?.parse().ok()?;
+    let fits = |n: u64| (1..=GRID_MAX).contains(&n);
+    (parts.next().is_none() && fits(rows) && fits(columns)).then_some((rows, columns))
+}
+
+impl Guide {
+    /// The label the next guide takes, from the model's last guide the first time.
+    fn label(&mut self, doc: &Document) -> String {
+        self.label
+            .get_or_insert_with(|| {
+                last_label(doc).map_or_else(|| "1".to_owned(), |l| next_label(&l))
+            })
+            .clone()
+    }
+
+    /// Adds `curve` as a guide on the Guides layer, with `label`.
+    fn put_as(&mut self, doc: &mut Document, curve: Curve, label: &str) {
+        let layer = guides_layer(doc);
+        let id = doc.add_shape_on(Shape::Curve(curve), Some(layer));
+        doc.set_user_text(&[id], LABEL_KEY, label);
+        self.added += 1;
+    }
+
+    /// Adds `curve` as a guide with the next label, and counts the label on.
+    fn put(&mut self, doc: &mut Document, curve: Curve) {
+        let label = self.label(doc);
+        self.put_as(doc, curve, &label);
+        self.label = Some(next_label(&label));
+    }
+
+    /// The rows, then the columns, of a grid between two corners. Each runs its own labels on from
+    /// its first, LabelV for the rows and LabelU for the columns, and both start at the next label
+    /// if they were not typed.
+    fn grid(&mut self, doc: &mut Document, a: Point, b: Point, (rows, columns): (u64, u64)) {
+        let base = self.label(doc);
+        let mut label = self.grid_v.take().unwrap_or_else(|| base.clone());
+        for k in 0..rows {
+            let y = spread(a[1], b[1], k, rows);
+            if let Ok(line) = Curve::line([a[0], y, a[2]], [b[0], y, a[2]]) {
+                self.put_as(doc, line, &label);
+                label = next_label(&label);
+            }
+        }
+        let mut label = self.grid_u.take().unwrap_or(base);
+        for k in 0..columns {
+            let x = spread(a[0], b[0], k, columns);
+            if let Ok(line) = Curve::line([x, a[1], a[2]], [x, b[1], a[2]]) {
+                self.put_as(doc, line, &label);
+                label = next_label(&label);
+            }
+        }
+    }
+
+    fn ask(&mut self, doc: &Document) -> Step {
+        let label = self.label(doc);
+        let request = match self.stage {
+            Stage::Ready => Request {
+                allow_empty: self.added > 0,
+                options: vec![LABEL, GRID, CURVES],
+                option_labels: vec![
+                    format!("{LABEL}={label}"),
+                    GRID.to_owned(),
+                    CURVES.to_owned(),
+                ],
+                ..Request::new("prompt.guide.start", Kind::Point)
+            },
+            Stage::Start(a) => Request {
+                from: Some(a),
+                ..Request::new("prompt.guide.end", Kind::Point)
+            },
+            // The processor delivers a typed option value only to a `prompt.option.` question.
+            Stage::Typing => Request::new("prompt.option.label", Kind::Path),
+            Stage::GridStart => Request::new("prompt.guide.grid_start", Kind::Point),
+            Stage::GridEnd(a) => Request {
+                from: Some(a),
+                corner: true,
+                ..Request::new("prompt.guide.grid_end", Kind::Point)
+            },
+            Stage::GridCounts(..) => {
+                let u = self.grid_u.clone().unwrap_or_else(|| label.clone());
+                let v = self.grid_v.clone().unwrap_or_else(|| label.clone());
+                Request {
+                    options: vec![LABEL_U, LABEL_V],
+                    option_labels: vec![format!("{LABEL_U}={u}"), format!("{LABEL_V}={v}")],
+                    ..Request::new("prompt.guide.grid_counts", Kind::Path)
+                }
+            }
+            Stage::GridLabel(Axis::Columns, ..) => {
+                Request::new("prompt.option.label_u", Kind::Path)
+            }
+            Stage::GridLabel(Axis::Rows, ..) => Request::new("prompt.option.label_v", Kind::Path),
+            Stage::Curves => Request {
+                allow_empty: self.added > 0,
+                ..Request::new("prompt.guide.curves", Kind::Objects)
+            },
+        };
+        Step::Ask(request)
+    }
+
+    fn finish(&self) -> Step {
+        let message = if self.skipped > 0 {
+            Message::with(
+                "done.guides_skipped",
+                vec![self.added.to_string(), self.skipped.to_string()],
+            )
+        } else if self.added == 1 {
+            Message::new("done.guide")
+        } else {
+            Message::new("done.guides")
+        };
+        Step::Done(Some(message))
+    }
+
+    /// Makes a guide from each picked curve that is flat, and counts the rest as left out.
+    fn curves(&mut self, doc: &mut Document, ids: Vec<u64>) {
+        for id in ids {
+            let Some(curve) = curve_of(doc, id) else {
+                continue;
+            };
+            if curve.is_planar(FLAT).unwrap_or(false) {
+                self.put(doc, curve);
+            } else {
+                self.skipped += 1;
+            }
+        }
+    }
+
+    /// Whether the command is in the middle of a grid.
+    fn in_grid(&self) -> bool {
+        matches!(
+            self.stage,
+            Stage::GridStart | Stage::GridEnd(_) | Stage::GridCounts(..) | Stage::GridLabel(..)
+        )
+    }
+
+    /// The answers to a single guide, a curve pick, and the choice of what to draw.
+    fn guide_step(&mut self, doc: &mut Document, answer: Answer) -> Step {
+        let ready = matches!(self.stage, Stage::Ready);
+        match answer {
+            Answer::Option(LABEL) if ready => {
+                self.stage = Stage::Typing;
+                self.ask(doc)
+            }
+            Answer::Option(GRID) if ready => {
+                self.stage = Stage::GridStart;
+                self.ask(doc)
+            }
+            Answer::Option(CURVES) if ready => {
+                self.stage = Stage::Curves;
+                self.ask(doc)
+            }
+            Answer::Path(words) if matches!(self.stage, Stage::Typing) => {
+                let words = words.trim().to_owned();
+                if !words.is_empty() {
+                    self.label = Some(words);
+                }
+                self.stage = Stage::Ready;
+                self.ask(doc)
+            }
+            Answer::Point(p) if ready => {
+                self.stage = Stage::Start(p);
+                self.ask(doc)
+            }
+            Answer::Point(b) if matches!(self.stage, Stage::Start(_)) => {
+                let Stage::Start(a) = self.stage else {
+                    return unexpected();
+                };
+                if let Ok(line) = Curve::line(a, b) {
+                    self.put(doc, line);
+                }
+                self.stage = Stage::Ready;
+                self.ask(doc)
+            }
+            Answer::Objects(ids) if matches!(self.stage, Stage::Curves) => {
+                self.curves(doc, ids);
+                self.ask(doc)
+            }
+            Answer::Empty if ready || matches!(self.stage, Stage::Curves) => {
+                if self.added > 0 || self.skipped > 0 {
+                    self.finish()
+                } else {
+                    self.ask(doc)
+                }
+            }
+            _ => unexpected(),
+        }
+    }
+
+    /// The answers to a grid: its two corners, its rows and columns, and their first labels.
+    fn grid_step(&mut self, doc: &mut Document, answer: Answer) -> Step {
+        match answer {
+            Answer::Point(a) if matches!(self.stage, Stage::GridStart) => {
+                self.stage = Stage::GridEnd(a);
+                self.ask(doc)
+            }
+            Answer::Point(b) if matches!(self.stage, Stage::GridEnd(_)) => {
+                let Stage::GridEnd(a) = self.stage else {
+                    return unexpected();
+                };
+                self.stage = Stage::GridCounts(a, b);
+                self.ask(doc)
+            }
+            Answer::Option(LABEL_U) if matches!(self.stage, Stage::GridCounts(..)) => {
+                let Stage::GridCounts(a, b) = self.stage else {
+                    return unexpected();
+                };
+                self.stage = Stage::GridLabel(Axis::Columns, a, b);
+                self.ask(doc)
+            }
+            Answer::Option(LABEL_V) if matches!(self.stage, Stage::GridCounts(..)) => {
+                let Stage::GridCounts(a, b) = self.stage else {
+                    return unexpected();
+                };
+                self.stage = Stage::GridLabel(Axis::Rows, a, b);
+                self.ask(doc)
+            }
+            Answer::Path(words) if matches!(self.stage, Stage::GridLabel(..)) => {
+                let Stage::GridLabel(axis, a, b) = self.stage else {
+                    return unexpected();
+                };
+                let words = words.trim().to_owned();
+                if !words.is_empty() {
+                    match axis {
+                        Axis::Columns => self.grid_u = Some(words),
+                        Axis::Rows => self.grid_v = Some(words),
+                    }
+                }
+                self.stage = Stage::GridCounts(a, b);
+                self.ask(doc)
+            }
+            Answer::Path(words) if matches!(self.stage, Stage::GridCounts(..)) => {
+                let Stage::GridCounts(a, b) = self.stage else {
+                    return unexpected();
+                };
+                if let Some(n) = counts(&words) {
+                    self.grid(doc, a, b, n);
+                    self.stage = Stage::Ready;
+                }
+                self.ask(doc)
+            }
+            _ => unexpected(),
+        }
+    }
+
+    fn guide_or_grid(&mut self, doc: &mut Document, answer: Option<Answer>) -> Step {
+        match answer {
+            None => self.ask(doc),
+            Some(answer) if self.in_grid() => self.grid_step(doc, answer),
+            Some(answer) => self.guide_step(doc, answer),
+        }
+    }
+}
+
+impl Command for Guide {
+    fn step(&mut self, doc: &mut Document, answer: Option<Answer>) -> Step {
+        self.guide_or_grid(doc, answer)
+    }
+
+    /// The guide so far, from its start out to the cursor.
+    fn preview(&self, _doc: &Document, live: &Live) -> Vec<Curve> {
+        match (self.stage, live.cursor) {
+            (Stage::Start(start), Some(end)) => Curve::line(start, end).ok().into_iter().collect(),
+            _ => Vec::new(),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{LABEL_KEY, next_label};
+    use crate::commands::run;
+    use crate::{Answer, Command, Step};
+    use curva_document::{Document, Shape};
+    use curva_kernel::{Curve, Point};
+
+    fn labels(doc: &Document) -> Vec<String> {
+        doc.state()
+            .objects
+            .iter()
+            .filter_map(|o| o.user_text.get(LABEL_KEY).cloned())
+            .collect()
+    }
+
+    #[test]
+    fn a_guide_is_a_line_with_its_label() {
+        let mut doc = Document::default();
+        run(&mut doc, &["Guide", "0,0", "10,0", ""]);
+        let object = doc.state().objects.last().expect("a guide");
+        assert!(matches!(object.shape, Shape::Curve(_)));
+        assert_eq!(
+            object.user_text.get(LABEL_KEY).map(String::as_str),
+            Some("1")
+        );
+        let layer = doc.state().layer_named("Guides").expect("the Guides layer");
+        assert_eq!(object.layer, layer);
+    }
+
+    #[test]
+    fn several_guides_in_one_run_end_with_enter() {
+        let mut doc = Document::default();
+        run(&mut doc, &["Guide", "0,0", "10,0", "0,5", "10,5", ""]);
+        assert_eq!(labels(&doc), ["1", "2"]);
+    }
+
+    #[test]
+    fn labels_count_on_from_the_last_guide_across_runs() {
+        let mut doc = Document::default();
+        run(&mut doc, &["Guide", "0,0", "10,0", ""]);
+        run(&mut doc, &["Guide", "0,5", "10,5", ""]);
+        assert_eq!(labels(&doc), ["1", "2"]);
+    }
+
+    #[test]
+    fn a_grid_numbers_its_rows_and_letters_its_columns() {
+        let mut doc = Document::default();
+        let mut command = super::Guide::default();
+        let steps = [
+            None,
+            Some(Answer::Option("Grid")),
+            Some(Answer::Point([0.0; 3])),
+            Some(Answer::Point([10.0, 10.0, 0.0])),
+            Some(Answer::Option("LabelU")),
+            Some(Answer::Path("A".to_owned())),
+            Some(Answer::Option("LabelV")),
+            Some(Answer::Path("1".to_owned())),
+            Some(Answer::Path("2 3".to_owned())),
+            Some(Answer::Empty),
+        ];
+        for answer in steps {
+            command.step(&mut doc, answer);
+        }
+        assert_eq!(labels(&doc), ["1", "2", "A", "B", "C"]);
+    }
+
+    #[test]
+    fn from_curves_leaves_out_a_curve_that_is_not_flat_and_says_so() {
+        let mut doc = Document::default();
+        let flat = doc.add(Curve::line([0.0; 3], [10.0, 0.0, 0.0]).expect("a line"));
+        let twisted = doc.add(
+            Curve::polyline(
+                vec![
+                    [0.0, 0.0, 0.0],
+                    [10.0, 0.0, 0.0],
+                    [10.0, 10.0, 0.0],
+                    [0.0, 10.0, 5.0],
+                ],
+                false,
+            )
+            .expect("an open polyline"),
+        );
+        let mut command = super::Guide::default();
+        command.step(&mut doc, None);
+        command.step(&mut doc, Some(Answer::Option("FromCurves")));
+        command.step(&mut doc, Some(Answer::Objects(vec![flat, twisted])));
+        let Step::Done(Some(message)) = command.step(&mut doc, Some(Answer::Empty)) else {
+            panic!("the command should end with a message");
+        };
+        assert_eq!(message.key, "done.guides_skipped");
+        assert_eq!(message.args, ["1", "1"]);
+        assert_eq!(labels(&doc), ["1"]);
+    }
+
+    #[test]
+    fn letters_count_on_and_other_labels_are_kept() {
+        assert_eq!(next_label("A"), "B");
+        assert_eq!(next_label("y"), "z");
+        assert_eq!(next_label("G3"), "G3");
+        assert_eq!(next_label("9"), "10");
+    }
+
+    #[test]
+    fn a_typed_label_reaches_the_guide() {
+        let mut doc = Document::default();
+        run(&mut doc, &["Guide", "Label", "A", "0,0", "10,0", ""]);
+        assert_eq!(labels(&doc), ["A"]);
+    }
+
+    #[test]
+    fn typed_grid_labels_reach_the_rows_and_columns() {
+        let mut doc = Document::default();
+        run(
+            &mut doc,
+            &[
+                "Guide", "Grid", "0,0", "10,10", "LabelU", "A", "LabelV", "1", "2 3", "",
+            ],
+        );
+        assert_eq!(labels(&doc), ["1", "2", "A", "B", "C"]);
+    }
+
+    #[test]
+    fn a_guide_previews_out_to_the_cursor() {
+        let doc = Document::default();
+        let mut command = super::Guide::default();
+        let mut doc_mut = Document::default();
+        command.step(&mut doc_mut, None);
+        command.step(&mut doc_mut, Some(Answer::Point(Point::default())));
+        let live = crate::Live {
+            cursor: Some([10.0, 5.0, 0.0]),
+            ..crate::Live::default()
+        };
+        assert_eq!(command.preview(&doc, &live).len(), 1);
+    }
+}

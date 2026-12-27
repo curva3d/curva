@@ -25,8 +25,46 @@ pub type Importer = fn(&mut Document, &Path, &str) -> Result<Done, String>;
 pub type Saver = fn(&mut Document, &Path, &str) -> Result<Done, String>;
 /// Writes the model, or only the objects given, to a file, for `Export` and `ExportSelected`.
 pub type Exporter = fn(&Document, Option<&[u64]>, &Path, &str) -> Result<Done, String>;
-/// Writes pages the viewport has drawn from layouts to a file.
-pub type PageWriter = fn(&[crate::drawing::Page], &Path, &str) -> Result<Done, String>;
+/// Writes pages the viewport has drawn from layouts to a file. `info` says what the file is about;
+/// a format with no use for it ignores it.
+pub type PageWriter = fn(&[crate::drawing::Page], &Path, &str, &PageInfo) -> Result<Done, String>;
+
+/// What a printed file says about itself: its title, author and subject. Empty by default.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct PageInfo {
+    /// The document's title.
+    pub title: String,
+    /// Who made it.
+    pub author: String,
+    /// What it is about.
+    pub subject: String,
+}
+
+impl Document {
+    /// The printed file's properties: the project name as its title, else the open file's name
+    /// without its extension; the author and subject only when their user text is set.
+    #[must_use]
+    pub fn page_info(&self) -> PageInfo {
+        let file = self
+            .path()
+            .and_then(|p| p.file_stem())
+            .map(|s| s.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        let text = |key: &str| {
+            self.state
+                .document_text
+                .get(key)
+                .cloned()
+                .unwrap_or_default()
+        };
+        let project = text("Project");
+        PageInfo {
+            title: if project.is_empty() { file } else { project },
+            author: text("Author"),
+            subject: text("Subject"),
+        }
+    }
+}
 
 /// One kind of file and what Curva can do with it.
 #[derive(Clone, Debug)]
@@ -310,8 +348,11 @@ impl Document {
     /// Replaces this model with `other`, which keeps this one's formats, as `Open` and `New` do.
     pub fn replace_with(&mut self, mut other: Document) {
         other.formats = Arc::clone(&self.formats);
+        // The history setting belongs to the session, not to the file (#loft memory).
+        other.recording_history = self.recording_history;
         other.just_opened = true;
         *self = other;
+        self.remember_inputs();
         // What was just opened or made counts as saved (#996).
         self.mark_saved();
     }

@@ -48,9 +48,7 @@ impl Command for SaveAs {
                         "done.save",
                         vec![path.display().to_string()],
                     ))),
-                    Err(error) => {
-                        Step::Failed(Message::with("error.file", vec![error.to_string()]))
-                    }
+                    Err(error) => Step::Failed(super::save::save_failed(&error)),
                 }
             }
             Some(_) => unexpected(),
@@ -87,7 +85,11 @@ mod tests {
         run(&mut doc, &["line", "0,0", "5,0"]);
         for name in ["plan.dxf", "plan.dwg"] {
             let file = folder.join(name);
-            run(&mut doc, &["saveas", file.to_str().unwrap()]);
+            let mut saveas = run(&mut doc, &["saveas", file.to_str().unwrap()]);
+            if name.ends_with(".dwg") {
+                // A DWG asks its AutoCAD version: Enter keeps the default.
+                saveas.submit(&mut doc, "");
+            }
             let bytes = std::fs::read(&file).unwrap();
             let head = String::from_utf8_lossy(&bytes[..bytes.len().min(32)]).into_owned();
             if name.ends_with(".dxf") {

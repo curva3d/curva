@@ -55,6 +55,21 @@ impl Notice {
     }
 }
 
+/// The model in a file given at start-up: a `.curva` file as it always was, and any other file
+/// by the format that opens it. `None` when it cannot be read; Curva then starts empty.
+fn read_at_start(doc: &Document, path: &std::path::Path) -> Option<Document> {
+    if path
+        .extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case("curva"))
+    {
+        return Document::open(path).ok();
+    }
+    let open = doc.formats().of(path).and_then(|format| format.open)?;
+    open(path, &path.display().to_string(), doc)
+        .ok()
+        .map(|(model, _)| model)
+}
+
 /// Adds `line` to `curva.log` in Curva's folder, where a user can find it without a console.
 pub(crate) fn append_to_log(line: &str) {
     use std::io::Write;
@@ -83,15 +98,27 @@ pub(crate) fn open_link(url: &str) {
     let _ = result;
 }
 
+/// Opens a folder in the system's file manager.
+pub(crate) fn open_folder(folder: &std::path::Path) {
+    let program = if cfg!(target_os = "windows") {
+        "explorer"
+    } else if cfg!(target_os = "macos") {
+        "open"
+    } else {
+        "xdg-open"
+    };
+    let _ = std::process::Command::new(program).arg(folder).spawn();
+}
+
 impl Curva {
     /// What happens once Curva has opened: the model given on the command line opens, the check
     /// for updates starts in the background, and the command bar says what an update brought and
     /// welcomes the user.
     pub(crate) fn opened(mut self, ctx: &egui::Context, file: Option<&std::path::Path>) -> Self {
         if let Some(path) = file
-            && let Ok(doc) = Document::open(path)
+            && let Some(model) = read_at_start(&self.doc, path)
         {
-            self.doc.replace_with(doc);
+            self.doc.replace_with(model);
         }
         if self.benchmark.is_some() {
             return self;
@@ -313,6 +340,15 @@ impl Curva {
                     self.doc.replace_with(doc);
                     self.doc.mark_unsaved();
                     self.drawn = None;
+                    // The restored model is saved under this Curva's own recovery name before the
+                    // old recovery file goes: if this write fails, the old file stays.
+                    let saved = self
+                        .autosave
+                        .as_mut()
+                        .is_none_or(|autosave| autosave.write_now(&self.doc));
+                    if saved {
+                        recovery::discard(&file);
+                    }
                     let line = self.text.render(&Message::new("done.recovered"));
                     self.processor.note(line);
                 }
@@ -346,6 +382,31 @@ fn add_unhatched_notice(text: &Translations, notices: &mut Vec<Notice>, material
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_rhino_file_given_at_start_is_read_by_its_format() {
+        let path = std::path::Path::new(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../curva-3dm/tests/files/v5_my_curves.3dm"
+        ));
+        let doc = curva_formats::new_document();
+        assert!(read_at_start(&doc, path).is_some());
+    }
+
+    #[test]
+    fn a_missing_file_given_at_start_gives_no_model() {
+        let path = std::path::Path::new("/nonexistent/curva-test/missing.3dm");
+        assert!(read_at_start(&curva_formats::new_document(), path).is_none());
+    }
+
+    #[test]
+    fn only_files_a_format_opens_start_the_program_with_the_model() {
+        assert!(crate::arguments::opens_at_start("model.curva"));
+        assert!(crate::arguments::opens_at_start("model.3DM"));
+        assert!(crate::arguments::opens_at_start("plan.dwg"));
+        assert!(!crate::arguments::opens_at_start("picture.png"));
+        assert!(!crate::arguments::opens_at_start("--open"));
+    }
+
     use super::*;
 
     fn said(materials: &[&str], times: usize) -> Vec<String> {

@@ -10,6 +10,7 @@ use crate::commands::arguments::objects;
 use crate::recipe::{Context, Derived, Made, OptionDef, Recipe, StepDef};
 use curva_document::Shape;
 use curva_kernel::Curve;
+use curva_mesh::MeshToNurbOptions;
 
 const DELETE_INPUT: &str = "DeleteInput";
 const PACK_FACES: &str = "PackFaces";
@@ -19,36 +20,38 @@ const PACK_FACES: &str = "PackFaces";
 pub struct ToNurbs;
 
 /// One object as NURBS, as Rhino's ToNURBS turns it: a SubD's smooth surface, a mesh's faces (as
-/// MeshToNURB's defaults, one surface per face), a curve as one NURBS curve. `None` for objects
-/// it leaves alone, and for curves the kernel cannot turn into NURBS yet.
-fn converted(shape: &Shape, pack: bool) -> Option<Result<Shape, Message>> {
+/// MeshToNURB's defaults, one surface per face), a curve as one NURBS curve. `Ok(None)` for
+/// objects it leaves alone, and for curves the kernel cannot turn into NURBS yet. `stop` is checked
+/// between the pieces of a conversion: when it is set the work ends with the cancelled note.
+fn converted(shape: &Shape, pack: bool, stop: &dyn Fn() -> bool) -> Result<Option<Shape>, Message> {
     let failed = |e: String| Message::with("error.geometry", vec![e]);
+    let cancelled = || Message::new("note.cancelled");
     match shape {
-        Shape::SubD(subd) => Some(
-            subd.to_nurbs(1, pack)
-                .map(|(body, _)| Shape::Body(body))
-                .map_err(|e| failed(e.to_string())),
-        ),
-        Shape::Mesh(mesh) => Some(mesh.to_nurbs().map(Shape::Body).map_err(|e| failed(e.0))),
-        Shape::Curve(curve) if !matches!(curve, Curve::Point { .. } | Curve::Nurbs { .. }) => {
-            curve.to_nurbs().ok().map(|c| Ok(Shape::Curve(c)))
+        Shape::SubD(subd) => {
+            let done = subd
+                .to_nurbs_checked(1, pack, &mut |_, _| !stop())
+                .map_err(|e| failed(e.to_string()))?;
+            done.map(|(body, _)| Some(Shape::Body(body)))
+                .ok_or_else(cancelled)
         }
-        _ => None,
+        Shape::Mesh(mesh) => {
+            let done = mesh
+                .to_nurbs_checked(MeshToNurbOptions::default(), &mut |_, _| !stop())
+                .map_err(|e| failed(e.0))?;
+            done.map(|body| Some(Shape::Body(body)))
+                .ok_or_else(cancelled)
+        }
+        Shape::Curve(curve) if !matches!(curve, Curve::Point { .. } | Curve::Nurbs { .. }) => {
+            Ok(curve.to_nurbs().ok().map(Shape::Curve))
+        }
+        _ => Ok(None),
     }
 }
 
-impl Recipe for ToNurbs {
-    const NAME: &'static str = "tonurbs";
-    const OPTIONS: &'static [OptionDef] = &[
-        OptionDef::toggle(DELETE_INPUT, false),
-        OptionDef::toggle(PACK_FACES, true),
-    ];
-
-    fn steps(&self, _cx: &Context<'_>) -> Vec<StepDef> {
-        vec![StepDef::objects("prompt.tonurbs.objects")]
-    }
-
-    fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
+impl ToNurbs {
+    /// The conversion of the selected objects, checking `stop` between objects and between the
+    /// pieces of each one: when it is set the work ends at once with nothing made.
+    fn convert(cx: &Context<'_>, stop: &dyn Fn() -> bool) -> Result<Made, Message> {
         let ids = objects(cx, 0);
         let mut made = Made::default();
         for object in cx
@@ -58,11 +61,14 @@ impl Recipe for ToNurbs {
             .iter()
             .filter(|o| ids.contains(&o.id))
         {
-            let Some(shape) = converted(&object.shape, cx.toggle(PACK_FACES)) else {
+            if stop() {
+                return Err(Message::new("note.cancelled"));
+            }
+            let Some(shape) = converted(&object.shape, cx.toggle(PACK_FACES), stop)? else {
                 continue;
             };
             made.derived.push(Derived {
-                shape: shape?,
+                shape,
                 from: object.id,
                 history: None,
             });
@@ -78,6 +84,30 @@ impl Recipe for ToNurbs {
             vec![made.derived.len().to_string()],
         ));
         Ok(made)
+    }
+}
+
+impl Recipe for ToNurbs {
+    const NAME: &'static str = "tonurbs";
+    const OPTIONS: &'static [OptionDef] = &[
+        OptionDef::toggle(DELETE_INPUT, false),
+        OptionDef::toggle(PACK_FACES, true),
+    ];
+
+    fn steps(&self, _cx: &Context<'_>) -> Vec<StepDef> {
+        vec![StepDef::objects("prompt.tonurbs.objects")]
+    }
+
+    /// Slow on a large SubD or mesh, so it runs on the background runner against a copy of the
+    /// model, and checks the job's stop between objects and pieces, so Escape ends it at once.
+    fn background(&self, _cx: &Context<'_>) -> Option<crate::recipe::Background> {
+        Some(Box::new(|cx: &Context<'_>, stop: &dyn Fn() -> bool| {
+            ToNurbs::convert(cx, stop)
+        }))
+    }
+
+    fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
+        Self::convert(cx, &|| false)
     }
 }
 

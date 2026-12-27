@@ -8,11 +8,40 @@ use crate::Message;
 use crate::commands::curves_of;
 use crate::recipe::{Context, Derived, Made, OptionDef, Recipe, StepDef, Value};
 use curva_document::Shape;
+use curva_kernel::chain_of;
 use curva_kernel::{Body, Curve};
 
 const CAP: &str = "Cap";
 const THICK: &str = "Thick";
 const DIAMETER: &str = "Diameter";
+const CHAIN_EDGES: &str = "ChainEdges";
+
+/// The picked rails and, with `ChainEdges`, every curve in the smooth chain each one belongs to.
+fn rails_of(
+    doc: &curva_document::Document,
+    ids: &[u64],
+    chain: bool,
+) -> Result<Vec<(u64, Curve)>, Message> {
+    if !chain {
+        return Ok(curves_of(doc, ids));
+    }
+    let all: Vec<(u64, Curve)> = doc
+        .state()
+        .objects
+        .iter()
+        .filter_map(|o| o.curve().map(|c| (o.id, c.clone())))
+        .collect();
+    let curves: Vec<Curve> = all.iter().map(|(_, c)| c.clone()).collect();
+    let mut picked = std::collections::BTreeSet::new();
+    for id in ids {
+        if let Some(index) = all.iter().position(|(i, _)| i == id) {
+            let chain = chain_of(&curves, index)
+                .map_err(|e| Message::with("error.geometry", vec![e.to_string()]))?;
+            picked.extend(chain);
+        }
+    }
+    Ok(picked.into_iter().map(|at| all[at].clone()).collect())
+}
 
 /// The recipe.
 #[derive(Default)]
@@ -38,6 +67,7 @@ impl Recipe for Pipe {
         OptionDef::toggle(CAP, true),
         OptionDef::toggle(THICK, false),
         OptionDef::toggle(DIAMETER, false),
+        OptionDef::toggle(CHAIN_EDGES, false),
     ];
 
     fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
@@ -92,7 +122,7 @@ impl Recipe for Pipe {
             return Ok(Made::default());
         }
         let mut made = Made::default();
-        for (id, rail) in curves_of(cx.doc, ids) {
+        for (id, rail) in rails_of(cx.doc, ids, cx.toggle(CHAIN_EDGES))? {
             if matches!(rail, Curve::Point { .. }) {
                 continue;
             }
@@ -122,6 +152,25 @@ mod tests {
     fn selected_rail(doc: &mut Document) {
         let id = doc.add(Curve::line([0.0; 3], [10.0, 0.0, 0.0]).unwrap());
         doc.select(&[id]);
+    }
+
+    #[test]
+    fn chain_edges_pipes_the_smooth_run_and_not_the_corner() {
+        let mut doc = Document::default();
+        let first = doc.add(Curve::line([0.0; 3], [10.0, 0.0, 0.0]).unwrap());
+        doc.add(Curve::line([10.0, 0.0, 0.0], [20.0, 0.0, 0.0]).unwrap());
+        doc.add(Curve::line([20.0, 0.0, 0.0], [20.0, 10.0, 0.0]).unwrap());
+        doc.select(&[first]);
+        let mut processor = run(&mut doc, &["pipe"]);
+        processor.submit(&mut doc, "chainedges");
+        processor.submit(&mut doc, "2");
+        let pipes = doc
+            .state()
+            .objects
+            .iter()
+            .filter(|o| o.shape.body().is_some())
+            .count();
+        assert_eq!(pipes, 2);
     }
 
     #[test]

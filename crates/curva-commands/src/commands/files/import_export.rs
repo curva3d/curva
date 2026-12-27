@@ -5,7 +5,7 @@
 
 use crate::commands::{ask_objects, unexpected};
 use crate::{
-    Answer, Command, Finish, Message, PrintJob, PrintTo, Request, Step, ViewRequest, Working,
+    Answer, Command, Finish, Kind, Message, PrintJob, PrintTo, Request, Step, ViewRequest, Working,
 };
 use curva_document::Document;
 use curva_document::progress::Job;
@@ -121,7 +121,16 @@ pub struct Export {
     chosen: Option<Vec<u64>>,
     /// A file to write once the mesh settings are given, for a format that meshes (#387).
     meshing: Option<PathBuf>,
+    /// A `.dwg` file waiting for its version (the Version option, as AutoCAD's years).
+    versioning: Option<PathBuf>,
 }
+
+/// The `.dwg` versions the Version option offers, by year, oldest first: the same order as
+/// `curva_dxf::DwgVersion::ALL`, whose place is the number the document remembers.
+const DWG_YEARS: [&str; 6] = ["2000", "2004", "2007", "2010", "2013", "2018"];
+
+/// The key the chosen `.dwg` version is remembered under for the session.
+const DWG_VERSION_KEY: &str = "dwg.version";
 
 /// `ExportSelected`.
 #[derive(Default)]
@@ -143,6 +152,17 @@ impl Export {
             && let Some((_, extensions)) = doc.formats().exporting().first()
         {
             path.set_extension(extensions[0]);
+        }
+        // A `.dwg` asks for its version first: Enter keeps the one remembered for the session.
+        if path
+            .extension()
+            .is_some_and(|e| e.eq_ignore_ascii_case("dwg"))
+        {
+            self.versioning = Some(path);
+            let mut ask = Request::new("prompt.export.dwg_version", Kind::Choice);
+            ask.allow_empty = true;
+            ask.options = DWG_YEARS.to_vec();
+            return Step::Ask(ask);
         }
         // A format that meshes asks for the mesh settings first, in the interface's panel.
         if doc.formats().of(&path).is_some_and(|f| f.meshes) {
@@ -189,6 +209,17 @@ impl Export {
 
 impl Command for Export {
     fn step(&mut self, doc: &mut Document, answer: Option<Answer>) -> Step {
+        if let Some(path) = self.versioning.take() {
+            match answer {
+                Some(Answer::Option(year)) => match DWG_YEARS.iter().position(|y| *y == year) {
+                    Some(index) => doc.remember(DWG_VERSION_KEY, index as f64),
+                    None => return unexpected(),
+                },
+                Some(Answer::Empty) | None => {}
+                Some(_) => return unexpected(),
+            }
+            return self.written(doc, &path);
+        }
         match answer {
             Some(Answer::Objects(list)) if self.selected && self.chosen.is_none() => {
                 if list.is_empty() {
@@ -352,7 +383,11 @@ mod tests {
         run(&mut doc, &["line", "0,0", "5,0", "circle", "10,10", "3"]);
         for name in ["plan.dxf", "plan.dwg"] {
             let file = dir.join(name);
-            run(&mut doc, &["export", file.to_str().unwrap()]);
+            let mut export = run(&mut doc, &["export", file.to_str().unwrap()]);
+            if name.ends_with(".dwg") {
+                // A DWG asks its AutoCAD version: Enter keeps the default.
+                export.submit(&mut doc, "");
+            }
             assert!(file.exists(), "{name} written");
             let mut opened = Document::default();
             run(&mut opened, &["open", file.to_str().unwrap()]);

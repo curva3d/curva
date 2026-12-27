@@ -16,8 +16,8 @@ pub(super) fn files(pen: &Pen<'_>, key: &str) -> bool {
                 ],
                 true,
             );
-            pen.line_in((11.0, 9.0), (11.0, 15.0), pen.accent());
-            pen.line_in((8.0, 12.0), (14.0, 12.0), pen.accent());
+            pen.line_in((11.0, 9.0), (11.0, 15.0), pen.stroke());
+            pen.line_in((8.0, 12.0), (14.0, 12.0), pen.stroke());
         }
         "open" => {
             pen.path(
@@ -34,14 +34,14 @@ pub(super) fn files(pen: &Pen<'_>, key: &str) -> bool {
             pen.path_in(
                 &[(4.0, 18.0), (7.0, 11.0), (21.0, 11.0), (19.0, 18.0)],
                 false,
-                pen.accent(),
+                pen.stroke(),
             );
         }
         "save" => pen.disk(),
         "saveas" => {
             pen.disk();
-            pen.line_in((17.0, 14.0), (17.0, 21.0), pen.accent());
-            pen.line_in((13.5, 17.5), (20.5, 17.5), pen.accent());
+            pen.line_in((17.0, 14.0), (17.0, 21.0), pen.stroke());
+            pen.line_in((13.5, 17.5), (20.5, 17.5), pen.stroke());
         }
         _ => return false,
     }
