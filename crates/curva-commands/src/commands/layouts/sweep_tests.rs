@@ -72,3 +72,31 @@ fn a_locked_detail_keeps_its_size_and_scale_and_says_why() {
         "the locked detail did not change"
     );
 }
+
+#[test]
+fn a_locked_detail_frame_is_not_deleted() {
+    let mut doc = Document::default();
+    run(&mut doc, &["Circle", "0,0", "50"]);
+    run(&mut doc, &["Layout", "", "0"]);
+    run(&mut doc, &["Detail", "20,20", "220,170"]);
+    let frame = doc.state().objects.last().unwrap().id;
+    doc.select(&[frame]);
+    run(&mut doc, &["Detail", "Lock", ""]);
+    doc.select(&[frame]);
+    let processor = run(&mut doc, &["Delete"]);
+    assert!(processor.log().iter().any(|line| line.contains("locked")));
+    assert!(doc.state().objects.iter().any(|o| o.id == frame));
+}
+
+#[test]
+fn an_object_on_a_locked_layer_is_not_deleted() {
+    let mut doc = Document::default();
+    run(&mut doc, &["Circle", "0,0", "50"]);
+    let circle = doc.state().objects[0].id;
+    let layer = doc.state().objects[0].layer;
+    doc.set_layer_locked(layer, true);
+    doc.select(&[circle]);
+    let processor = run(&mut doc, &["Delete"]);
+    assert!(processor.log().iter().any(|line| line.contains("locked")));
+    assert!(doc.state().objects.iter().any(|o| o.id == circle));
+}
