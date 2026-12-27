@@ -613,6 +613,106 @@ mod tests {
         assert_m2(&usable_m2(&walls), &[9.8, 11.8]);
     }
 
+    /// The same three rooms in a metre model: the usable areas of the closed rooms, in square metres.
+    fn usable_m2_metres(walls: &[WallLine]) -> Vec<f64> {
+        let mut areas: Vec<f64> = all_rooms(walls)
+            .iter()
+            .map(|(_, outline)| crate::spaces::area(outline))
+            .collect();
+        areas.sort_by(f64::total_cmp);
+        areas
+    }
+
+    #[test]
+    fn the_wall_tests_give_the_same_areas_in_a_metre_model() {
+        // 5.2 by 4.2 metres of centre lines, 0.2 thick: the room is 5 by 4, 20 m².
+        let mut walls = walls_of_box(5.2, 4.2, 0.2, None);
+        assert_m2(&usable_m2_metres(&walls), &[20.0]);
+        // A 0.1 wall across it: two rooms of 2.45 by 4 = 9.8 m².
+        walls.push(wall([2.6, 0.0], [2.6, 4.2], 0.1));
+        assert_m2(&usable_m2_metres(&walls), &[9.8, 9.8]);
+        // The east side 0.5 out with its corners: the east room is 2.95 by 4 = 11.8 m².
+        walls[0] = wall([0.0, 0.0], [5.7, 0.0], 0.2);
+        walls[1] = wall([5.7, 0.0], [5.7, 4.2], 0.2);
+        walls[2] = wall([5.7, 4.2], [0.0, 4.2], 0.2);
+        assert_m2(&usable_m2_metres(&walls), &[9.8, 11.8]);
+    }
+
+    #[test]
+    fn a_moved_wall_moves_its_room_by_itself_and_one_undo_brings_both_back() {
+        use crate::annotation::{Annotation, Text, TextAlign};
+        use crate::room_spaces::{ROOM_KEY, ROOM_LEVEL_KEY, level_text, point_text};
+        use crate::spaces::{OUTLINE_KEY, area};
+        let mut doc = crate::Document::default();
+        // Four walls of 250 mm, aligned on their centre lines, round a 5200 by 4200 box.
+        let corners = [[0.0, 0.0], [5200.0, 0.0], [5200.0, 4200.0], [0.0, 4200.0]];
+        let walls: Vec<u64> = (0..4)
+            .map(|i| doc.add_opo(opo_wall([corners[i], corners[(i + 1) % 4]], "centre")))
+            .collect();
+        // The room's outline (a placeholder until the walls find it), and its label with the point
+        // inside the room.
+        let outline = doc.add(
+            curva_kernel::Curve::polyline(
+                vec![[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [1.0, 1.0, 0.0]],
+                true,
+            )
+            .expect("a placeholder"),
+        );
+        let at = [2600.0, 2100.0, 0.0];
+        let label = doc.add_annotation(Annotation::Text(Text {
+            heading_rows: 0,
+            total_rows: 0,
+            content: String::new(),
+            origin: at,
+            x: [1.0, 0.0, 0.0],
+            y: [0.0, 1.0, 0.0],
+            height: 250.0,
+            font: None,
+            align: TextAlign::Centre,
+            style: doc.current_annotation_style(),
+        }));
+        doc.add_user_text(
+            label,
+            &[
+                (ROOM_KEY.to_owned(), point_text(at)),
+                (OUTLINE_KEY.to_owned(), outline.to_string()),
+                (ROOM_LEVEL_KEY.to_owned(), level_text(None)),
+            ],
+        );
+        let outline_m2 = |doc: &crate::Document| -> f64 {
+            let object = doc
+                .state()
+                .objects
+                .iter()
+                .find(|o| o.id == outline)
+                .expect("the outline");
+            let crate::Shape::Curve(curve) = &object.shape else {
+                panic!("the outline is not a curve");
+            };
+            area(&curve.control_points().expect("points")) / 1.0e6
+        };
+        doc.refresh_history();
+        // Inside the centre lines, less 125 mm each side: 4950 by 3950 mm, 19.5525 m².
+        assert!((outline_m2(&doc) - 19.5525).abs() < 1e-6, "{}", outline_m2(&doc));
+        // Move the east side 500 out, with its two corners; no Update is called.
+        let before = doc.state().clone();
+        doc.edit_opo(walls[0], |o| {
+            o.inputs.insert(crate::opo::PATH.to_owned(), vec![[0.0, 0.0, 0.0], [5700.0, 0.0, 0.0]]);
+        });
+        doc.edit_opo(walls[1], |o| {
+            o.inputs.insert(crate::opo::PATH.to_owned(), vec![[5700.0, 0.0, 0.0], [5700.0, 4200.0, 0.0]]);
+        });
+        doc.edit_opo(walls[2], |o| {
+            o.inputs.insert(crate::opo::PATH.to_owned(), vec![[5700.0, 4200.0, 0.0], [0.0, 4200.0, 0.0]]);
+        });
+        doc.refresh_history();
+        doc.record_change(before);
+        // Inside the moved centre lines: 5450 by 3950 mm, 21.5275 m².
+        assert!((outline_m2(&doc) - 21.5275).abs() < 1e-6, "{}", outline_m2(&doc));
+        assert!(doc.undo());
+        assert!((outline_m2(&doc) - 19.5525).abs() < 1e-6, "{}", outline_m2(&doc));
+    }
+
     #[test]
     fn every_closed_room_of_a_level_is_found_once() {
         let mut walls = walls_of_box(8000.0, 3000.0, 200.0, None);
