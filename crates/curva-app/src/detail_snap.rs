@@ -5,6 +5,48 @@
 /// A frame on the sheet, as its low and high corners in paper units.
 pub(crate) type Frame = [[f64; 2]; 2];
 
+/// A selected detail's frame on its sheet, with what it can snap to: the sheet, its margins, the other frames,
+/// the sheet points of the model origin in the other details that show the same view, and the origin's pixel
+/// place in this frame's own view.
+pub(crate) struct DetailSnap {
+    pub(crate) frame: Frame,
+    pub(crate) size: [f64; 2],
+    pub(crate) sheet: [f64; 2],
+    pub(crate) margins: [f64; 4],
+    pub(crate) others: Vec<Frame>,
+    pub(crate) anchors: Vec<[f64; 2]>,
+    pub(crate) origin_px: Option<[f64; 2]>,
+    pub(crate) reach: f64,
+}
+
+impl DetailSnap {
+    /// The frame moved by `by` (its X and Y used).
+    #[must_use]
+    pub(crate) fn moved(&self, by: [f64; 3]) -> Frame {
+        let f = self.frame;
+        [
+            [f[0][0] + by[0], f[0][1] + by[1]],
+            [f[1][0] + by[0], f[1][1] + by[1]],
+        ]
+    }
+
+    /// Each axis's edge or centre snap of the moved frame: the correction and the line it lands on.
+    #[must_use]
+    pub(crate) fn edge_corrections(&self, moved: Frame) -> [Option<(f64, f64)>; 2] {
+        snap_frame(moved, self.margins, self.sheet, &self.others, self.reach)
+    }
+
+    /// Where the model's origin lies on the sheet once the frame is at `moved`; NaN when the origin does not
+    /// project in this view.
+    #[must_use]
+    pub(crate) fn origin_in(&self, moved: Frame) -> [f64; 2] {
+        match self.origin_px {
+            Some(px) => sheet_point(moved, px),
+            None => [f64::NAN; 2],
+        }
+    }
+}
+
 /// The object snaps' reach on screen, in pixels, as the viewport's own snaps (curva-viewport
 /// `SNAP_REACH`).
 pub(crate) const REACH_PX: f64 = 12.0;
@@ -71,9 +113,118 @@ pub(crate) fn snap_frame(
     })
 }
 
+/// The nearest of `lines` to `value` within `reach`, or None.
+#[must_use]
+pub(crate) fn nearest_line(value: f64, lines: &[f64], reach: f64) -> Option<f64> {
+    lines
+        .iter()
+        .copied()
+        .filter(|line| (line - value).abs() <= reach)
+        .min_by(|a, b| (a - value).abs().total_cmp(&(b - value).abs()))
+}
+
+/// A sheet point from where a model point projects in a frame: `pixels` is measured in the frame's own size,
+/// from its top left corner, so the sheet's up runs the other way.
+#[must_use]
+pub(crate) fn sheet_point(frame: Frame, pixels: [f64; 2]) -> [f64; 2] {
+    [frame[0][0] + pixels[0], frame[1][1] - pixels[1]]
+}
+
+/// The move on one axis that lines `value` up with `target` when it is within `reach`: `target - value`.
+#[must_use]
+pub(crate) fn lined_up(value: f64, target: f64, reach: f64) -> Option<f64> {
+    ((target - value).abs() <= reach).then_some(target - value)
+}
+
+/// The factor a stretch takes when the edge it moves snaps: its moved edge lands on the nearest line in reach.
+/// Unchanged when the edge is at the origin or no line is in reach.
+#[must_use]
+pub(crate) fn snap_stretch_factor(
+    origin: f64,
+    edge: f64,
+    factor: f64,
+    lines: &[f64],
+    reach: f64,
+) -> f64 {
+    let moved = origin + (edge - origin) * factor;
+    match nearest_line(moved, lines, reach) {
+        Some(line) if (edge - origin).abs() > 1e-9 => (line - origin) / (edge - origin),
+        _ => factor,
+    }
+}
+
+/// Whether two details show the same view at the same scale and paper size, so that their model lines up on
+/// the sheet when their frames are placed alike. `same_look` is whether their projection and look match.
+#[must_use]
+pub(crate) fn same_view(
+    same_look: bool,
+    scale_a: Option<f64>,
+    scale_b: Option<f64>,
+    size_a: [f64; 2],
+    size_b: [f64; 2],
+) -> bool {
+    let same_size = (size_a[0] - size_b[0]).abs() < 1e-9 && (size_a[1] - size_b[1]).abs() < 1e-9;
+    same_look && same_size && scale_a == scale_b && scale_a.is_some()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_stretch_edge_snaps_to_the_nearest_line_in_reach_and_keeps_its_factor_otherwise() {
+        // The edge moves from 10 to 10.5 with factor 1 from origin 0; a line at 10.5 is in reach.
+        assert!((snap_stretch_factor(0.0, 10.0, 1.0, &[10.5], 1.0) - 1.05).abs() < 1e-9);
+        assert_eq!(snap_stretch_factor(0.0, 10.0, 1.0, &[30.0], 1.0), 1.0);
+        assert_eq!(snap_stretch_factor(0.0, 0.0, 2.0, &[5.0], 1.0), 2.0);
+    }
+
+    #[test]
+    fn a_line_in_reach_lines_a_value_up_and_one_out_of_reach_does_not() {
+        assert_eq!(lined_up(20.0, 21.0, 2.0), Some(1.0));
+        assert_eq!(lined_up(20.0, 25.0, 2.0), None);
+    }
+
+    #[test]
+    fn a_pixel_point_maps_to_the_sheet_with_up_the_other_way() {
+        let frame = [[100.0, 50.0], [200.0, 150.0]];
+        // The top left pixel is the frame's top left corner on the sheet.
+        assert_eq!(sheet_point(frame, [0.0, 0.0]), [100.0, 150.0]);
+        assert_eq!(sheet_point(frame, [50.0, 100.0]), [150.0, 50.0]);
+    }
+
+    #[test]
+    fn only_the_same_look_scale_and_size_are_the_same_view() {
+        assert!(same_view(
+            true,
+            Some(50.0),
+            Some(50.0),
+            [100.0, 60.0],
+            [100.0, 60.0]
+        ));
+        assert!(!same_view(
+            false,
+            Some(50.0),
+            Some(50.0),
+            [100.0, 60.0],
+            [100.0, 60.0]
+        ));
+        assert!(!same_view(
+            true,
+            Some(50.0),
+            Some(100.0),
+            [100.0, 60.0],
+            [100.0, 60.0]
+        ));
+        assert!(!same_view(
+            true,
+            Some(50.0),
+            Some(50.0),
+            [100.0, 60.0],
+            [90.0, 60.0]
+        ));
+        assert!(!same_view(true, None, None, [100.0, 60.0], [100.0, 60.0]));
+    }
 
     #[test]
     fn the_nearest_edge_or_centre_within_reach_snaps_and_nothing_beyond_does() {

@@ -68,7 +68,7 @@ impl Curva {
     }
 
     /// The camera a detail looks through.
-    fn detail_camera(
+    pub(crate) fn detail_camera(
         &self,
         detail: &curva_document::layouts::Detail,
         height: f64,

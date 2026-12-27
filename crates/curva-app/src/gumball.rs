@@ -1,6 +1,8 @@
 //! The gumball: drawing it, dragging it, typing a value, and what a drag does to the selection.
 
-use crate::detail_snap::{REACH_PX, snap_frame};
+use crate::detail_snap::{
+    DetailSnap, REACH_PX, lined_up, same_view, sheet_point, snap_lines, snap_stretch_factor,
+};
 use crate::*;
 
 /// A gumball drag or typed value under way.
@@ -197,6 +199,17 @@ impl Curva {
             GumballChange::Move(by) if !self.alt_held => {
                 GumballChange::Move(self.snap_detail_move(drag.pane, drag.size, by))
             }
+            GumballChange::Stretch {
+                origin,
+                axis,
+                factor,
+            } if !self.alt_held => GumballChange::Stretch {
+                origin,
+                axis,
+                factor: self
+                    .snap_detail_stretch(drag.pane, drag.size, origin, axis, factor)
+                    .unwrap_or(factor),
+            },
             other => other,
         };
         // Object snaps apply to the point dragged: the centre lines up with the snapped point
@@ -253,67 +266,149 @@ impl Curva {
         })
     }
 
-    /// The move `by` of the one selected detail's frame on its sheet, with its edges and centre snapped to the
-    /// sheet's margins and to the other details within the object snaps' reach. `by` unchanged when nothing
-    /// snaps, when the selection is not one detail, or when the sheet is not in view.
-    fn snap_detail_move(&self, pane: usize, size: [f64; 2], by: Point) -> Point {
+    /// The one selected detail's frame on its sheet, with what it can snap to, measured through its own view. None
+    /// when the selection is not one detail, or the sheet is not in view.
+    fn detail_snap(&self, pane: usize, size: [f64; 2]) -> Option<DetailSnap> {
         let selection = self.doc.selection();
         let [only] = selection.as_slice() else {
-            return by;
+            return None;
         };
-        let Some((layout, _)) = self.doc.detail_of(*only) else {
-            return by;
-        };
-        let Some(sheet) = self.doc.layout(layout) else {
-            return by;
-        };
-        let Some((lo, hi)) = self
+        let (layout, detail) = self.doc.detail_of(*only)?;
+        let detail = detail.clone();
+        let sheet = self.doc.layout(layout)?;
+        let (lo, hi) = self
             .doc
             .state()
             .objects
             .iter()
             .find(|o| o.id == *only)
-            .and_then(|o| o.shape.bounds())
-        else {
-            return by;
-        };
-        // Paper units to pixels, from the sheet's own X axis on screen.
+            .and_then(|o| o.shape.bounds())?;
+        let frame = [[lo[0], lo[1]], [hi[0], hi[1]]];
+        let frame_size = [hi[0] - lo[0], hi[1] - lo[1]];
         let camera = &self.panes[pane].camera;
         let (Some(origin), Some(across)) = (
             camera.project([0.0; 3], size),
             camera.project([1.0, 0.0, 0.0], size),
         ) else {
-            return by;
+            return None;
         };
         let px = ((across[0] - origin[0]).powi(2) + (across[1] - origin[1]).powi(2)).sqrt();
         if px <= f64::EPSILON {
-            return by;
+            return None;
         }
-        let moved = [
-            [lo[0] + by[0], lo[1] + by[1]],
-            [hi[0] + by[0], hi[1] + by[1]],
-        ];
-        let others: Vec<[[f64; 2]; 2]> = self
-            .doc
-            .details_on(layout)
-            .into_iter()
-            .filter(|(detail, _)| detail.frame != *only)
-            .map(|(_, rect)| rect)
-            .collect();
-        let snapped = snap_frame(
-            moved,
-            self.doc.sheet_margins(layout),
-            sheet.size,
-            &others,
-            REACH_PX / px,
-        );
+        // The model's origin, measured in this detail's own frame.
+        let own = self.detail_camera(&detail, frame_size[1]);
+        let origin_px = own.project([0.0; 3], frame_size);
+        let mut others = Vec::new();
+        let mut anchors = Vec::new();
+        for (other, rect) in self.doc.details_on(layout) {
+            if other.frame == *only {
+                continue;
+            }
+            others.push(rect);
+            let other_size = [rect[1][0] - rect[0][0], rect[1][1] - rect[0][1]];
+            let same = detail.projection == other.projection && detail.look == other.look;
+            if same_view(same, detail.scale, other.scale, frame_size, other_size) {
+                let camera = self.detail_camera(&other, other_size[1]);
+                if let Some(at) = camera.project([0.0; 3], other_size) {
+                    anchors.push(sheet_point(rect, at));
+                }
+            }
+        }
+        Some(DetailSnap {
+            frame,
+            size: frame_size,
+            sheet: sheet.size,
+            margins: self.doc.sheet_margins(layout),
+            others,
+            anchors,
+            origin_px,
+            reach: REACH_PX / px,
+        })
+    }
+
+    /// The move `by` of the one selected detail's frame: its edges and centre snap to the sheet's margins and to
+    /// the other details, and where the model's origin of a same-view detail is, it lines up with it. Each axis
+    /// snaps once. `by` unchanged when nothing is in reach.
+    fn snap_detail_move(&self, pane: usize, size: [f64; 2], by: Point) -> Point {
+        let Some(snap) = self.detail_snap(pane, size) else {
+            return by;
+        };
+        let moved = snap.moved(by);
+        let edges = snap.edge_corrections(moved);
+        let origin = snap.origin_in(moved);
         let mut by = by;
-        for (axis, snap) in snapped.iter().enumerate() {
-            if let Some((correction, _)) = snap {
-                by[axis] += *correction;
+        for axis in 0..2 {
+            let correction = match edges[axis] {
+                Some((correction, _)) => Some(correction),
+                None => snap
+                    .anchors
+                    .iter()
+                    .find_map(|anchor| lined_up(origin[axis], anchor[axis], snap.reach)),
+            };
+            if let Some(correction) = correction {
+                by[axis] += correction;
             }
         }
         by
+    }
+
+    /// The guide lines that a snapped move `by` of the selected detail sits on: across the sheet at each line
+    /// its edges, centre or model origin lie on.
+    fn detail_guides(&self, pane: usize, size: [f64; 2], by: Point) -> Vec<Curve> {
+        let Some(snap) = self.detail_snap(pane, size) else {
+            return Vec::new();
+        };
+        let moved = snap.moved(by);
+        let origin = snap.origin_in(moved);
+        let [w, h] = snap.sheet;
+        let mut guides = Vec::new();
+        for axis in 0..2 {
+            let mut lines = snap_lines(axis, snap.margins, snap.sheet, &snap.others);
+            lines.extend(snap.anchors.iter().map(|anchor| anchor[axis]));
+            let (low, high) = (moved[0][axis], moved[1][axis]);
+            let values = [low, (low + high) / 2.0, high, origin[axis]];
+            for line in lines {
+                if values.iter().any(|value| (value - line).abs() < 1e-6) {
+                    let (a, b) = if axis == 0 {
+                        ([line, 0.0, 0.0], [line, h, 0.0])
+                    } else {
+                        ([0.0, line, 0.0], [w, line, 0.0])
+                    };
+                    guides.extend(Curve::line(a, b));
+                }
+            }
+        }
+        guides
+    }
+
+    /// The factor of a stretch of the one selected detail, with the edge it moves snapped to the sheet's lines.
+    /// None when the stretch is not along one axis of the sheet or no detail is selected.
+    fn snap_detail_stretch(
+        &self,
+        pane: usize,
+        size: [f64; 2],
+        origin: Point,
+        axis: Point,
+        factor: f64,
+    ) -> Option<f64> {
+        let snap = self.detail_snap(pane, size)?;
+        let index = (0..2).find(|&i| axis[i].abs() > 0.5)?;
+        let (low, high) = (snap.frame[0][index], snap.frame[1][index]);
+        // The edge that moves is the one farther from the origin.
+        let edge = if (low - origin[index]).abs() >= (high - origin[index]).abs() {
+            low
+        } else {
+            high
+        };
+        let lines = snap_lines(index, snap.margins, snap.sheet, &snap.others);
+        Some(snap_stretch_factor(
+            origin[index],
+            edge,
+            factor,
+            &lines,
+            snap.reach,
+        ))
     }
 
     /// Whether the gumball's circle stretches what it holds rather than extruding it: for closed
@@ -612,7 +707,21 @@ impl Curva {
     }
 
     /// The selected objects as the drag under way would leave them.
+    /// The gumball's preview, with the guide lines of a detail frame that is snapping.
     pub(crate) fn gumball_preview(&self) -> Vec<Curve> {
+        let mut curves = self.gumball_preview_shapes();
+        if let Some(drag) = self
+            .gumball_state
+            .gumball_drag
+            .filter(|drag| !drag.relocate)
+            && let Some(GumballChange::Move(by)) = self.gumball_change(&drag)
+        {
+            curves.extend(self.detail_guides(drag.pane, drag.size, by));
+        }
+        curves
+    }
+
+    fn gumball_preview_shapes(&self) -> Vec<Curve> {
         let Some(change) = self
             .gumball_state
             .gumball_drag
