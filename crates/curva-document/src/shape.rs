@@ -175,6 +175,28 @@ pub fn mesh_edges(mesh: &curva_mesh::Mesh) -> Vec<Curve> {
         .collect()
 }
 
+/// The points along an annotation's text as drawn in `space`: the sampled outlines of its letters.
+/// Picking takes a click inside them as a click on the annotation; snapping never reads them.
+/// `None` when it has no text.
+#[must_use]
+pub fn annotation_text_points(
+    annotation: &crate::annotation::Annotation,
+    state: &crate::State,
+    space: Option<u64>,
+) -> Option<Vec<Point>> {
+    let text = match annotation {
+        crate::annotation::Annotation::Text(text) => text.clone(),
+        other => annotation_parts(other, state, space)?.text,
+    };
+    let points: Vec<Point> = text_glyphs(&text)
+        .into_iter()
+        .flatten()
+        .filter_map(|curve| curve.sample().ok())
+        .flatten()
+        .collect();
+    (!points.is_empty()).then_some(points)
+}
+
 /// The outlines of an annotation, for its extent: a text's letters; for a dimension, the lines
 /// between its points (what it draws depends on its style, which [`annotation_drawing`] reads).
 #[must_use]
