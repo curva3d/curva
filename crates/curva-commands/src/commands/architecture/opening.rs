@@ -4,17 +4,23 @@
 
 use super::window::host;
 use crate::Message;
+use crate::commands::arguments::objects;
 use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef};
 use curva_architecture::doors::DoorSize;
 use curva_architecture::kinds::{self, OPENING_NICHE};
+use curva_architecture::slabs::{self, SLAB_TYPE};
 use curva_document::Shape;
-use curva_document::opo::{Host, OpoObject};
+use curva_document::opo::{BOUNDARY, Host, OpoObject};
+use curva_kernel::Point;
+use std::collections::BTreeMap;
 
 const WIDTH: &str = "Width";
 const HEIGHT: &str = "Height";
 const SILL: &str = "Sill";
 /// Where the point it is placed at lies across the opening: its left edge, its centre or its right edge.
 const HORIZONTAL: &str = "Horizontal";
+/// The mode that makes holes from the curves picked in slabs.
+const FROM_CURVES: &str = "FromCurves";
 
 /// The size an opening starts with, in millimetres (width, height, sill).
 const TYPE_SIZE: [f64; 3] = [900.0, 2100.0, 0.0];
@@ -30,6 +36,7 @@ impl Recipe for Opening {
         OptionDef::distance(HEIGHT, TYPE_SIZE[1], false),
         OptionDef::distance(SILL, TYPE_SIZE[2], true),
         OptionDef::name(HORIZONTAL, "Centre"),
+        OptionDef::mode(FROM_CURVES),
     ];
 
     fn choices(&self, _cx: &Context<'_>, option: &str) -> Option<Vec<String>> {
@@ -40,14 +47,23 @@ impl Recipe for Opening {
         Some(names.iter().map(|&name| name.to_owned()).collect())
     }
 
-    fn steps(&self, _cx: &Context<'_>) -> Vec<StepDef> {
-        vec![
-            StepDef::point_or_number("prompt.opening.place")
-                .offering(&[WIDTH, HEIGHT, SILL, HORIZONTAL]),
-        ]
+    fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
+        if cx.mode == Some(FROM_CURVES) {
+            return vec![StepDef::objects("prompt.openingfromcurves.curves").curves()];
+        }
+        vec![StepDef::point_or_number("prompt.opening.place").offering(&[
+            WIDTH,
+            HEIGHT,
+            SILL,
+            HORIZONTAL,
+            FROM_CURVES,
+        ])]
     }
 
     fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
+        if cx.mode == Some(FROM_CURVES) {
+            return curve_holes(cx);
+        }
         let unit = cx.doc.state().unit.millimetres();
         let size = DoorSize {
             width: Some(cx.number(WIDTH) * unit),
@@ -102,6 +118,169 @@ fn aligned(host: Host, alignment: &str, width: f64) -> Host {
         distance: aligned_distance(host.distance, alignment, width),
         ..host
     }
+}
+
+/// The holes made from the picked closed curves, one run's worth.
+fn curve_holes(cx: &Context<'_>) -> Result<Made, Message> {
+    // The slabs changed so far in this run, each with the holes it now has.
+    let mut changed: BTreeMap<u64, OpoObject> = BTreeMap::new();
+    let mut made = 0usize;
+    let mut skipped: Vec<String> = Vec::new();
+    for &id in objects(cx, 0) {
+        let Some(curve) = cx
+            .doc
+            .state()
+            .objects
+            .iter()
+            .find(|o| o.id == id)
+            .and_then(|o| o.shape.curve())
+        else {
+            skipped.push(format!("{id}: not a curve"));
+            continue;
+        };
+        let ring = match (curve.control_points(), curve.is_closed()) {
+            (Ok(points), Ok(true)) => without_repeat(points),
+            _ => {
+                skipped.push(format!("{id}: open or not a polyline"));
+                continue;
+            }
+        };
+        if ring.len() < 3 {
+            skipped.push(format!("{id}: fewer than three points"));
+            continue;
+        }
+        let Some(slab) = host_of(cx, &ring, &changed) else {
+            skipped.push(format!("{id}: lies in no slab"));
+            continue;
+        };
+        let mut next = changed
+            .get(&slab)
+            .cloned()
+            .or_else(|| cx.doc.opo_object(slab).cloned())
+            .unwrap_or_else(|| OpoObject::new(SLAB_TYPE));
+        let outline = next.inputs.get(BOUNDARY).cloned().unwrap_or_default();
+        if let Err(reason) = fits(&outline, &ring) {
+            skipped.push(format!("{id}: {reason}"));
+            continue;
+        }
+        let holes = existing_holes(&next);
+        if holes.iter().any(|hole| overlaps(hole, &ring)) {
+            skipped.push(format!("{id}: overlaps another hole"));
+            continue;
+        }
+        next.inputs.insert(slabs::hole(holes.len()), ring);
+        changed.insert(slab, next);
+        made += 1;
+    }
+    if made == 0 && skipped.is_empty() {
+        return Ok(Made::default());
+    }
+    let replace = changed
+        .into_iter()
+        .map(|(slab, opo)| (slab, Shape::Opo(opo)))
+        .collect();
+    Ok(Made {
+        replace,
+        message: Some(Message::with(
+            "done.openingfromcurves",
+            vec![
+                made.to_string(),
+                skipped.len().to_string(),
+                skipped.join("; "),
+            ],
+        )),
+        ..Made::default()
+    })
+}
+
+/// The points of a closed polyline without its repeated last point.
+fn without_repeat(mut points: Vec<Point>) -> Vec<Point> {
+    if points.len() > 1 && points.first() == points.last() {
+        points.pop();
+    }
+    points
+}
+
+/// The slab a closed ring lies in, counting the holes made earlier in this run: the first slab whose
+/// outline holds the ring's first point.
+fn host_of(cx: &Context<'_>, ring: &[Point], changed: &BTreeMap<u64, OpoObject>) -> Option<u64> {
+    let first = xy(ring[0]);
+    cx.doc.state().objects.iter().map(|o| o.id).find(|&id| {
+        let object = changed.get(&id).or_else(|| cx.doc.opo_object(id));
+        object.is_some_and(|object| {
+            object.opo_type == SLAB_TYPE
+                && object
+                    .inputs
+                    .get(BOUNDARY)
+                    .is_some_and(|outline| inside(outline, first))
+        })
+    })
+}
+
+/// The holes a slab has, in order.
+fn existing_holes(object: &OpoObject) -> Vec<Vec<Point>> {
+    (0..)
+        .map_while(|n| object.inputs.get(&slabs::hole(n)).cloned())
+        .collect()
+}
+
+/// Whether a ring can be a hole in this outline: all its points inside, and no edge crossing it.
+fn fits(outline: &[Point], ring: &[Point]) -> Result<(), &'static str> {
+    if outline.len() < 3 {
+        return Err("the slab has no outline");
+    }
+    if ring.iter().any(|&p| !inside(outline, xy(p))) || crosses(outline, ring) {
+        return Err("crosses the slab edge");
+    }
+    Ok(())
+}
+
+/// Whether two rings overlap: an edge crosses, or one lies inside the other.
+fn overlaps(a: &[Point], b: &[Point]) -> bool {
+    crosses(a, b) || inside(a, xy(b[0])) || inside(b, xy(a[0]))
+}
+
+fn xy(p: Point) -> [f64; 2] {
+    [p[0], p[1]]
+}
+
+/// Whether a point lies inside a closed ring in plan (even–odd rule).
+fn inside(ring: &[Point], p: [f64; 2]) -> bool {
+    let mut inside = false;
+    let mut j = ring.len() - 1;
+    for i in 0..ring.len() {
+        let (a, b) = (xy(ring[i]), xy(ring[j]));
+        if (a[1] > p[1]) != (b[1] > p[1])
+            && p[0] < (b[0] - a[0]) * (p[1] - a[1]) / (b[1] - a[1]) + a[0]
+        {
+            inside = !inside;
+        }
+        j = i;
+    }
+    inside
+}
+
+/// Whether any edge of ring `a` properly crosses any edge of ring `b`, in plan.
+fn crosses(a: &[Point], b: &[Point]) -> bool {
+    let edges = |ring: &[Point]| -> Vec<([f64; 2], [f64; 2])> {
+        (0..ring.len())
+            .map(|i| (xy(ring[i]), xy(ring[(i + 1) % ring.len()])))
+            .collect()
+    };
+    let (ea, eb) = (edges(a), edges(b));
+    ea.iter()
+        .any(|&(p1, p2)| eb.iter().any(|&(q1, q2)| segments_cross(p1, p2, q1, q2)))
+}
+
+fn segments_cross(p1: [f64; 2], p2: [f64; 2], q1: [f64; 2], q2: [f64; 2]) -> bool {
+    let side = |o: [f64; 2], a: [f64; 2], b: [f64; 2]| {
+        (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])
+    };
+    let d1 = side(q1, q2, p1);
+    let d2 = side(q1, q2, p2);
+    let d3 = side(p1, p2, q1);
+    let d4 = side(p1, p2, q2);
+    d1 * d2 < 0.0 && d3 * d4 < 0.0
 }
 
 #[cfg(test)]
