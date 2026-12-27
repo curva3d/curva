@@ -111,6 +111,30 @@ impl Document {
     /// part when rows are left over, and an empty one Curva made is removed; a part a person placed
     /// is never removed, and a table's own first part is always the one a person placed.
     fn refresh_parts(&mut self) {
+        self.refresh_part_chains();
+        // A part Curva made whose table is gone has nothing to show: it goes too.
+        loop {
+            let orphans: Vec<u64> = self
+                .state
+                .objects
+                .iter()
+                .filter(|o| o.user_text.contains_key(PART_MADE_KEY))
+                .filter(|o| {
+                    o.user_text
+                        .get(CONTINUES_KEY)
+                        .and_then(|id| id.parse::<u64>().ok())
+                        .is_none_or(|id| self.state.object(id).is_none())
+                })
+                .map(|o| o.id)
+                .collect();
+            if orphans.is_empty() {
+                break;
+            }
+            self.remove(&orphans);
+        }
+    }
+
+    fn refresh_part_chains(&mut self) {
         let roots: Vec<u64> = self
             .state
             .objects
@@ -132,10 +156,34 @@ impl Document {
             };
             let total = self.all_data_rows(&root_marks);
             let mut chain = vec![root];
-            loop {
-                let Some(&last) = chain.last() else {
-                    break;
-                };
+            while let Some(&last) = chain.last() {
+                // A part already placed after `last` is followed, or removed when it shows no rows
+                // any more; a part is never placed twice.
+                let child = self
+                    .state
+                    .objects
+                    .iter()
+                    .find(|o| {
+                        o.user_text.get(CONTINUES_KEY).map(String::as_str)
+                            == Some(last.to_string().as_str())
+                    })
+                    .map(|o| o.id);
+                if let Some(child) = child
+                    && chain.len() < 64
+                {
+                    let start = self
+                        .marks_of_table(child)
+                        .map_or(0, |marks| self.continued_start(&marks, 0));
+                    let made = self.state.objects.iter().any(|object| {
+                        object.id == child && object.user_text.contains_key(PART_MADE_KEY)
+                    });
+                    if start >= total && made {
+                        self.remove(&[child]);
+                    } else {
+                        chain.push(child);
+                    }
+                    continue;
+                }
                 let Some(end) = self.part_end(last, 0) else {
                     break;
                 };
@@ -171,11 +219,25 @@ impl Document {
         last: u64,
         root_marks: &BTreeMap<String, String>,
     ) -> Option<u64> {
-        let root_text = match self.state.objects.iter().find(|o| o.id == root)?.shape.clone() {
+        let root_text = match self
+            .state
+            .objects
+            .iter()
+            .find(|o| o.id == root)?
+            .shape
+            .clone()
+        {
             Shape::Annotation(Annotation::Text(text)) => text,
             _ => return None,
         };
-        let last_text = match self.state.objects.iter().find(|o| o.id == last)?.shape.clone() {
+        let last_text = match self
+            .state
+            .objects
+            .iter()
+            .find(|o| o.id == last)?
+            .shape
+            .clone()
+        {
             Shape::Annotation(Annotation::Text(text)) => text,
             _ => return None,
         };
@@ -229,7 +291,7 @@ impl Document {
             .state
             .objects
             .iter()
-            .filter(|object| is_table(*object))
+            .filter(|object| is_table(object))
             .flat_map(|object| types_of(object.user_text.get(KINDS_KEY).map_or("", String::as_str)))
             .collect();
         if kinds.is_empty() && !before.objects.iter().any(is_table) {
@@ -238,25 +300,9 @@ impl Document {
         if self.state.levels != before.levels {
             return true;
         }
-        // A room is a curve, not an object of a kind: a room table follows the rooms and the
-        // outlines they name, so a moved edge, a deleted room or a renamed one brings it up to date.
-        let rooms_listed = kinds.contains("room");
-        let room_outlines: std::collections::HashSet<u64> = if rooms_listed {
-            self.state
-                .objects
-                .iter()
-                .filter(|object| object.user_text.contains_key(ROOM_KEY))
-                .filter_map(|object| object.user_text.get(ROOM_OUTLINE_KEY)?.parse().ok())
-                .collect()
-        } else {
-            std::collections::HashSet::new()
-        };
         let relevant = |object: &std::sync::Arc<crate::Object>| {
             is_table(object)
                 || matches!(&object.shape, Shape::Opo(opo) if kinds.contains(&opo.opo_type))
-                || (rooms_listed
-                    && (object.user_text.contains_key(ROOM_KEY)
-                        || room_outlines.contains(&object.id)))
         };
         let earlier: std::collections::HashMap<u64, &std::sync::Arc<crate::Object>> = before
             .objects
