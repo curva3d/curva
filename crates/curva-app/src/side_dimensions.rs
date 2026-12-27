@@ -2,12 +2,13 @@
 //! as a wall's. A side under 80 px on screen shows no length. A click on a length takes a typed
 //! value: the side's end corner moves along the side, as one undo step.
 
+use crate::dimension_edit::typed_value;
 use crate::dimension_layout;
+use crate::size_dimensions::mm_of;
 use crate::*;
 use curva_architecture::settings;
 use curva_architecture::slabs::{BOUNDARY, SLAB_TYPE};
 use curva_document::opo::OpoObject;
-use curva_document::units::{format_length, parse_length};
 use curva_document::{Document, Unit};
 use curva_kernel::Point;
 
@@ -329,8 +330,6 @@ impl Curva {
         let Some((id, ring, thickness)) = self.selected_slab_outline() else {
             return;
         };
-        let unit = self.doc.state().unit;
-        let display = self.doc.state().length_display;
         let camera = &self.panes[pane].camera;
         let screen = |at: Point| {
             camera
@@ -350,7 +349,8 @@ impl Curva {
         }
         for mark in shown {
             let side = mark.side;
-            let value = mark.value;
+            // Lengths show in millimetres, as every dimension does, whatever the model's unit.
+            let value = mm_of(&self.doc, mark.value);
             let editing = self
                 .frames
                 .side_edit
@@ -364,7 +364,7 @@ impl Curva {
                 &painter,
                 mark.marks.label,
                 egui::Align2::CENTER_CENTER,
-                &format_length(value, unit, display),
+                &format!("{value:.0}"),
                 &font,
                 colour,
                 panel,
@@ -375,17 +375,13 @@ impl Curva {
                     ui.scope_id().with(("slab side", id, side)),
                     egui::Sense::click(),
                 )
-                .on_hover_text(format!(
-                    "Side {} length {}",
-                    side + 1,
-                    format_length(value, unit, display)
-                ));
+                .on_hover_text(format!("Side {} length {value:.0} mm", side + 1));
             if response.clicked() {
                 self.frames.side_edit = Some(SideEdit {
                     pane,
                     object: id,
                     side,
-                    text: format_length(value, unit, display),
+                    text: format!("{value:.0}"),
                 });
             }
         }
@@ -395,7 +391,6 @@ impl Curva {
     /// leaves the slab as it was.
     fn side_field(&mut self, ui: &egui::Ui, at: egui::Pos2) {
         let field = egui::Rect::from_min_size(at - egui::vec2(50.0, 9.0), egui::vec2(100.0, 18.0));
-        let unit = self.doc.state().unit;
         let Some(edit) = self.frames.side_edit.as_mut() else {
             return;
         };
@@ -418,9 +413,10 @@ impl Curva {
             self.frames.side_edit = None;
         } else if enter
             && let Some(edit) = self.frames.side_edit.take()
-            && let Some(value) = parse_length(edit.text.trim(), unit)
+            && let Some(mm) = typed_value(&edit.text)
         {
-            set_side_length(&mut self.doc, edit.object, edit.side, value);
+            let length = mm / self.doc.state().unit.millimetres();
+            set_side_length(&mut self.doc, edit.object, edit.side, length);
         }
     }
 }
@@ -428,6 +424,7 @@ impl Curva {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::size_dimensions::mm_of;
     use curva_architecture::slabs::SLAB_TYPE;
     use curva_document::opo::OpoObject;
     use serde_json::json;
@@ -650,7 +647,7 @@ mod tests {
     }
 
     #[test]
-    fn a_side_in_a_metre_model_is_shown_and_typed_in_metres() {
+    fn a_side_in_a_metre_model_shows_and_takes_millimetres_like_every_dimension() {
         let mut doc = Document::default();
         doc.set_unit(Unit::Metres, false);
         // The outline's numbers are the model's: this 6 by 4 rectangle is 6 m by 4 m.
@@ -664,31 +661,25 @@ mod tests {
             ],
         );
         let unit = doc.state().unit;
-        let display = doc.state().length_display;
-        assert_eq!(
-            format_length(side_length(&ring_of(&doc, id), 0), unit, display),
-            "6.000 m"
-        );
-        // A typed 4.5 is read in the model's unit, metres, so the side becomes 4.5 m.
-        assert_eq!(parse_length("4.5", unit), Some(4.5));
-        assert!(set_side_length(&mut doc, id, 0, 4.5));
+        // The label is in millimetres: 6 m is 6000 mm.
+        let shown = mm_of(&doc, side_length(&ring_of(&doc, id), 0));
+        assert!((shown - 6000.0).abs() < 1e-9, "6 m shows as {shown} mm");
+        // A typed 4500 is millimetres: the side becomes 4.5 model metres.
+        let length = 4500.0 / unit.millimetres();
+        assert!(set_side_length(&mut doc, id, 0, length));
         assert!((side_length(&ring_of(&doc, id), 0) - 4.5).abs() < 1e-9);
-        // A typed unit is converted to the model's: 4500 mm is 4.5 m here.
-        assert!(
-            (parse_length("4500 mm", unit).expect("a length") - 4.5).abs() < 1e-9,
-            "a typed millimetre length converts to the model's metres"
-        );
-        // A slab's thickness stored in metres is 0.2 model units here, not 200.
+        // A slab's thickness stored in metres is 0.2 model metres here.
         let thick = OpoObject::new(SLAB_TYPE).with_value("thickness", json!(0.2));
         assert!((thickness_of(&thick, unit) - 0.2).abs() < 1e-9);
     }
 
     #[test]
-    fn a_side_in_a_millimetre_model_is_shown_and_typed_in_millimetres() {
+    fn a_side_in_a_millimetre_model_shows_and_takes_millimetres() {
         let mut doc = Document::default();
         let id = slab(&mut doc, rectangle());
         let unit = doc.state().unit;
         assert_eq!(unit, Unit::Millimetres);
+        assert!((mm_of(&doc, side_length(&ring_of(&doc, id), 0)) - 6000.0).abs() < 1e-9);
         assert!(set_side_length(&mut doc, id, 0, 4500.0));
         assert!((side_length(&ring_of(&doc, id), 0) - 4500.0).abs() < 1e-6);
         let thick = OpoObject::new(SLAB_TYPE).with_value("thickness", json!(1.0));
