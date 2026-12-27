@@ -61,3 +61,11 @@ numbered; a schedule with lengths and volumes; copied one storey up; plan with b
 - 8, a moved axis: check/columns-on-guides already makes columns follow the axes. Skipped here.
 - 15, the member schedule: comes with the tables. Skipped here.
 - 17, beams above the cut dashed: waits for the owner's answer on dashed overhead lines. Skipped here.
+
+## Wall net volume: readers
+
+- `quantities::walls::net_volume_m3` is the one place a wall's net volume is worked out (`8bead7aad`).
+- Not connected yet: the readers that exist here (Properties and measuring) do not call it. A wall's built solid is a
+  block in the document with its own placement, and the columns need the same treatment, so the bounding-box search and the
+  intersection need that placement first. The value is also not cached yet.
+- Schedules are connected when check/schedules merges: its `wall_figures` should call `net_volume_m3`.
