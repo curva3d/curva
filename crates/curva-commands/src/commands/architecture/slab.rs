@@ -206,8 +206,10 @@ impl Recipe for Slab {
             }
             slab.values.clone_from(&values);
             if let Some(label) = space_ids.get(index) {
-                slab.values
-                    .insert(FOLLOWS_SPACE.to_owned(), serde_json::json!(label));
+                slab.values.insert(
+                    FOLLOWS_SPACE.to_owned(),
+                    curva_architecture::slab_spaces::space_value(*label),
+                );
             }
             if let Some(record) = &follows {
                 slab.values.insert(FOLLOWS.to_owned(), record_value(record));

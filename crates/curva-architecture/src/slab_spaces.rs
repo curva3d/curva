@@ -11,6 +11,12 @@ use curva_kernel::Point;
 /// The key a slab's space link is kept under in its values, so the file keeps it with them.
 pub const FOLLOWS_SPACE: &str = "follows_space";
 
+/// The value a slab keeps its space link as.
+#[must_use]
+pub fn space_value(label: u64) -> serde_json::Value {
+    serde_json::json!(label)
+}
+
 /// The space label a slab follows, when it follows one. None for a slab that follows no space, and
 /// for a slab from a file made before the link existed.
 #[must_use]
