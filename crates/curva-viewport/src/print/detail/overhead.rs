@@ -44,6 +44,17 @@ fn solid_meshes(state: &State, object: &Object) -> Vec<curva_kernel::BodyMesh> {
         .collect()
 }
 
+/// The elevation of the level an object stands on; zero for an object with no level.
+fn level_elevation(state: &State, object: &Object) -> f64 {
+    match &object.shape {
+        Shape::Opo(opo) => opo
+            .level
+            .and_then(|level| state.levels.get(level.id))
+            .map_or(0.0, |level| level.elevation),
+        _ => 0.0,
+    }
+}
+
 /// The height of the level directly above the plan's cut, `None` on the top level (no limit).
 #[must_use]
 pub fn storey_top(state: &State, cut: f64) -> Option<f64> {
@@ -88,9 +99,11 @@ pub fn plan_overhead(
             continue;
         }
         let meshes = solid_meshes(state, object);
+        // The solids are built at height zero of their level: lift them to the level's elevation.
+        let lift = level_elevation(state, object);
         let low = meshes
             .iter()
-            .flat_map(|mesh| mesh.positions.iter().map(|p| p[2]))
+            .flat_map(|mesh| mesh.positions.iter().map(|p| p[2] + lift))
             .fold(f64::INFINITY, f64::min);
         if meshes.is_empty() || !in_storey(low, cut, top) {
             continue;
