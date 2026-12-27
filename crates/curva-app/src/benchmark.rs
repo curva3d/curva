@@ -1018,7 +1018,9 @@ mod tests {
             .marks
             .iter()
             .map(|mark| match mark {
-                Mark::Line { source, .. } | Mark::Fill { source, .. } => *source,
+                Mark::Line { source, .. }
+                | Mark::Fill { source, .. }
+                | Mark::Text { source, .. } => *source,
             })
             .collect();
         assert!(
