@@ -96,9 +96,10 @@ fn without_repeats(run: &[Point]) -> Vec<Point> {
 
 #[cfg(test)]
 mod tests {
+    use curva_architecture::doors::{DOOR_TYPE, doors_not_fitting};
     use curva_architecture::walls::WALL_TYPE;
     use curva_document::Document;
-    use curva_document::opo::{OpoObject, PATH};
+    use curva_document::opo::{Host, OpoObject, PATH};
     use curva_kernel::Curve;
 
     fn wall_path(doc: &Document, wall: u64) -> Vec<[f64; 3]> {
@@ -414,6 +415,21 @@ mod tests {
             "{:?}",
             processor.log()
         );
+    }
+
+    #[test]
+    fn the_fit_check_places_a_door_at_the_nearest_point_of_the_path() {
+        let mut doc = Document::default();
+        let path = vec![[0.0, 0.0, 0.0], [8000.0, 0.0, 0.0]];
+        let wall = doc.add_opo(OpoObject::new(WALL_TYPE).with_input(PATH, path.clone()));
+        // Both doors keep a stale distance of 2 m; their places are where they stand.
+        let near_far_end = doc.add_opo(OpoObject::new(DOOR_TYPE).hosted(Host::new(wall, 2000.0)));
+        doc.edit_opo(near_far_end, |o| o.placement[3] = [7000.0, 300.0, 0.0, 1.0]);
+        let beyond_end = doc.add_opo(OpoObject::new(DOOR_TYPE).hosted(Host::new(wall, 2000.0)));
+        doc.edit_opo(beyond_end, |o| o.placement[3] = [9000.0, 300.0, 0.0, 1.0]);
+        let unit = doc.state().unit.millimetres();
+        // 7 m is 450 mm short of the 8 m end, so the door fits; 9 m is past it, so it does not.
+        assert_eq!(doors_not_fitting(&doc, wall, &path, unit), vec![beyond_end]);
     }
 
     #[test]

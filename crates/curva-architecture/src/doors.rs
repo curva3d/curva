@@ -651,8 +651,10 @@ pub const FIT_WIDTH_MM: f64 = 900.0;
 const FIT_TOLERANCE: f64 = 1e-6;
 
 /// The doors hosted by `wall` that do not fit `path`, the wall's path in the model's unit: a door's
-/// opening (its nominal width, or [`FIT_WIDTH_MM`]) must lie within the path's two ends. `unit` is
-/// the model's millimetres per unit. The check the WallSetPath command makes, so the two agree.
+/// opening (its nominal width, or [`FIT_WIDTH_MM`]) must lie within the path's two ends. A door's
+/// place is the nearest point of `path` to where it stands ([`curva_document::opo::nearest_distance`],
+/// the one function the move, this check and the drag warning all use). `unit` is the model's
+/// millimetres per unit.
 #[must_use]
 pub fn doors_not_fitting(
     doc: &curva_document::Document,
@@ -670,9 +672,10 @@ pub fn doors_not_fitting(
             let Some(object) = doc.opo_object(door) else {
                 return false;
             };
-            let Some(host) = object.host else {
+            if object.host.is_none() {
                 return false;
-            };
+            }
+            let distance = curva_document::opo::nearest_distance(path, object);
             let fallback = match object.opo_type.as_str() {
                 DOOR_TYPE => FIT_WIDTH_MM,
                 WINDOW_TYPE => windows::FIT_WIDTH_MM,
@@ -681,7 +684,7 @@ pub fn doors_not_fitting(
             let size = DoorSize::of(&object.opo_type, &object.values);
             let width = size.width.unwrap_or(fallback);
             let half = width / unit / 2.0;
-            host.distance - half < -FIT_TOLERANCE || host.distance + half > length + FIT_TOLERANCE
+            distance - half < -FIT_TOLERANCE || distance + half > length + FIT_TOLERANCE
         })
         .collect()
 }

@@ -238,8 +238,9 @@ fn point_along(path: &[Point], distance: f64) -> Option<(Point, Point)> {
     None
 }
 
-/// How far along `path` from its first point the point nearest to `object`'s own origin is: where
-/// a door or window moved onto a new path goes (WallSetPath), as the nearest point of it.
+/// How far along `path` from its first point the point nearest to `object`'s own origin is. This
+/// decides a door's or window's place on a path: the move onto a new path (WallSetPath), the
+/// did-not-fit check (`doors_not_fitting`) and the drag warning all use it.
 #[must_use]
 pub fn nearest_distance(path: &[Point], object: &OpoObject) -> f64 {
     distance_along(path, origin_of(&object.placement))
