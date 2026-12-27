@@ -48,7 +48,6 @@ mod descriptions;
 mod desktop;
 mod dimension_edit;
 mod dimension_layout;
-mod door_head;
 mod dots;
 mod drawing_aids;
 mod file_dialogs;
