@@ -1233,7 +1233,13 @@ fn scale_bars_and_tables_go_out_as_their_plain_drawing() {
                 ..place
             },
             kind: TableKind::SheetIndex,
-            headings: vec!["No.".into(), "Sheet".into()],
+            headings: vec![
+                "No.".into(),
+                "Sheet".into(),
+                "Title".into(),
+                "Scale".into(),
+                "Date".into(),
+            ],
             title: None,
             width: None,
             unnamed: None,

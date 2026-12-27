@@ -61,20 +61,21 @@ impl Curva {
         let info = self.doc.page_info();
         let formats = std::sync::Arc::clone(self.doc.formats());
         let printer = formats.all().iter().find_map(|f| f.print);
-        let report = match &job.to {
-            PrintTo::Svg(path) => match formats.all().iter().find_map(|f| f.drawing) {
+        // Each arm gives its report, or None when the report comes later (a print command's outcome).
+        let report: Option<Message> = match &job.to {
+            PrintTo::Svg(path) => Some(match formats.all().iter().find_map(|f| f.drawing) {
                 Some(write) => save(write, &pages, path, &info),
                 None => Message::new("error.print_no_format"),
-            },
-            PrintTo::Sheets(path) => match self.write_sheets_file(job, path, &fields, colour) {
+            }),
+            PrintTo::Sheets(path) => Some(match self.write_sheets_file(job, path, &fields, colour) {
                 Ok(message) => message,
                 Err(error) => failed(error),
-            },
-            PrintTo::Pdf(path) => match printer {
+            }),
+            PrintTo::Pdf(path) => Some(match printer {
                 Some(write) => save(write, &pages, path, &info),
                 None => Message::new("error.print_no_format"),
-            },
-            PrintTo::PdfEachSheet(folder) => match printer {
+            }),
+            PrintTo::PdfEachSheet(folder) => Some(match printer {
                 Some(write) => match write_each_sheet(write, &names, &pages, folder, &info) {
                     Ok(count) => {
                         Message::with("done.print_each", vec![count.to_string(), folder.clone()])
@@ -82,14 +83,82 @@ impl Curva {
                     Err(error) => write_failure(&error),
                 },
                 None => Message::new("error.print_no_format"),
-            },
+            }),
             PrintTo::Printer => match printer {
-                Some(write) => print_to_printer(write, &pages, &info),
-                None => Message::new("error.print_no_format"),
+                Some(write) => self.print_to_printer(write, &pages, &info),
+                None => Some(Message::new("error.print_no_format")),
             },
         };
-        let line = self.text.render(&report);
-        self.processor.note(line);
+        if let Some(report) = report {
+            let line = self.text.render(&report);
+            self.processor.note(line);
+        }
+        self.note_empty_fields(job, &fields);
+    }
+
+    /// Sends the pages to the system's printer: the PDF is written to a file of its own for this print, and the
+    /// send runs on a thread of its own, so the command line reports how it ended. A write that fails is reported
+    /// at once, and the send's report comes later (None here).
+    fn print_to_printer(
+        &mut self,
+        write: PageWriter,
+        pages: &[Page],
+        info: &PageInfo,
+    ) -> Option<Message> {
+        clear_old_print_files();
+        // A name of its own for each print, so a print still being sent is not overwritten by the next.
+        let stamp = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |time| time.as_nanos());
+        let file = std::env::temp_dir().join(format!(
+            "curva-print-{}-{stamp}.pdf",
+            std::process::id()
+        ));
+        let shown = file.display().to_string();
+        if let Err(error) = write_beside(write, pages, &file, &shown, info) {
+            return Some(write_failure(&error));
+        }
+        self.prints.push(PendingPrint::start(shown, pages.len()));
+        None
+    }
+
+    /// Said after the print, and never stops it: the fields on the sheets that show ####.
+    fn note_empty_fields(&mut self, job: &PrintJob, fields: &curva_document::fields::FieldContext) {
+        let empty = empty_fields(&self.doc, &job.layouts, fields, &self.text);
+        if !empty.is_empty() {
+            let shown = self
+                .text
+                .render(&Message::with("done.print_empty", vec![empty.join("; ")]));
+            self.processor.note(shown);
+        }
+    }
+
+    /// Puts on the command line the outcome of each print that has ended. Those still being sent are looked at
+    /// again a few times a second, so each reports when it ends, whichever came first.
+    pub(crate) fn report_prints(&mut self, ctx: &egui::Context) {
+        let mut ended = Vec::new();
+        self.prints.retain(|pending| match pending.done.try_recv() {
+            Ok(outcome) => {
+                ended.push((pending.pages, outcome));
+                false
+            }
+            Err(std::sync::mpsc::TryRecvError::Empty) => true,
+            Err(std::sync::mpsc::TryRecvError::Disconnected) => false,
+        });
+        for (pages, outcome) in ended {
+            let report = match outcome {
+                Ok(()) => Message::with("done.print_handed", vec![pages.to_string()]),
+                Err(error) => {
+                    eprintln!("could not start printing: {error}");
+                    Message::new("error.print_printer")
+                }
+            };
+            let line = self.text.render(&report);
+            self.processor.note(line);
+        }
+        if !self.prints.is_empty() {
+            ctx.request_repaint_after(crate::ui_kit::PRINT_POLL);
+        }
     }
 
     /// Writes the job's layouts to one DXF or DWG file, one sheet each, and says what it wrote.
@@ -206,21 +275,20 @@ fn failure_key(raw: &str) -> &'static str {
     }
 }
 
-/// Sends the pages to the system's printer: the PDF is written in the temporary folder, and the old
-/// ones from earlier prints are removed first, since the viewer may still have needed them.
-fn print_to_printer(write: PageWriter, pages: &[Page], info: &PageInfo) -> Message {
-    clear_old_print_files();
-    let file = std::env::temp_dir().join(format!("curva-print-{}.pdf", std::process::id()));
-    let shown = file.display().to_string();
-    if let Err(error) = write_beside(write, pages, &file, &shown, info) {
-        return write_failure(&error);
-    }
-    match send_to_printer(&shown) {
-        Ok(()) => Message::with("done.print_handed", vec![pages.len().to_string()]),
-        Err(error) => {
-            eprintln!("could not start printing: {error}");
-            Message::new("error.print_printer")
-        }
+/// A print sent on a thread of its own, and how many pages it prints. Its outcome is reported when it ends.
+pub(crate) struct PendingPrint {
+    done: std::sync::mpsc::Receiver<Result<(), String>>,
+    pages: usize,
+}
+
+impl PendingPrint {
+    /// Starts sending the PDF at `shown` to the printer, on a thread of its own. Closing the app does not wait for it.
+    fn start(shown: String, pages: usize) -> Self {
+        let (sender, done) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let _ = sender.send(send_to_printer(&shown));
+        });
+        Self { done, pages }
     }
 }
 
@@ -313,7 +381,28 @@ fn send_to_printer(shown: &str) -> Result<(), String> {
         command.arg(shown);
         command
     };
-    command.spawn().map(|_| ()).map_err(|e| e.to_string())
+    // Waits for the command, as it runs on the print's own thread: whether the system took the PDF is its exit status.
+    let output = command.output().map_err(|e| e.to_string())?;
+    queued(
+        output.status.success(),
+        &output.stderr,
+        output.status.code(),
+    )
+}
+
+/// Whether the system took the PDF for printing: its print command succeeded. Otherwise the error it wrote, or its exit
+/// code when it wrote none.
+fn queued(succeeded: bool, stderr: &[u8], code: Option<i32>) -> Result<(), String> {
+    if succeeded {
+        return Ok(());
+    }
+    let text = String::from_utf8_lossy(stderr).trim().to_owned();
+    Err(if text.is_empty() {
+        let code = code.map_or_else(|| "none".to_owned(), |code| code.to_string());
+        format!("the print command stopped with code {code}")
+    } else {
+        text
+    })
 }
 
 #[cfg(test)]
@@ -514,5 +603,219 @@ mod write_tests {
         assert!(!old.exists());
         assert!(keep.exists());
         std::fs::remove_dir_all(&dir).ok();
+    }
+}
+
+/// The fields that print empty on each of the sheets, as `Sheet: Field, Field`; sheets without any are left out. Each
+/// sheet's text is worked out by the same field code that draws it.
+pub(crate) fn empty_fields(
+    doc: &curva_document::Document,
+    layouts: &[u64],
+    fields: &curva_document::fields::FieldContext,
+    words: &curva_commands::Translations,
+) -> Vec<String> {
+    layouts
+        .iter()
+        .filter_map(|id| {
+            let layout = doc.layout(*id)?;
+            let mut labels: Vec<String> = doc
+                .state()
+                .objects
+                .iter()
+                .filter(|o| o.space == Some(*id))
+                .filter_map(|o| match &o.shape {
+                    curva_document::Shape::Annotation(
+                        curva_document::annotation::Annotation::Text(t),
+                    ) => Some(curva_document::fields::unset_fields(
+                        &t.content,
+                        doc.state(),
+                        Some(*id),
+                        fields,
+                    )),
+                    _ => None,
+                })
+                .flatten()
+                .map(|expression| field_label(&expression, words))
+                .collect();
+            labels.sort();
+            labels.dedup();
+            if labels.is_empty() {
+                return None;
+            }
+            let sheet = layout
+                .number()
+                .map_or_else(|| layout.name.clone(), str::to_owned);
+            Some(format!("{sheet}: {}", labels.join(", ")))
+        })
+        .collect()
+}
+
+/// A field's name on the command line: its label from the locale file when it has one, else its key as written, so a
+/// person's own field is named too. The key is the last quoted one, such as `DrawnBy`.
+fn field_label(expression: &str, words: &curva_commands::Translations) -> String {
+    let Some(key) = expression.rsplit('"').nth(1) else {
+        return expression.to_owned();
+    };
+    let name = match key {
+        "DrawnBy" => "field.drawn_by",
+        "CheckedBy" => "field.checked_by",
+        "Project" => "field.project",
+        "ProjectNumber" => "field.project_number",
+        "Number" => "field.sheet_number",
+        "Title" => "field.title",
+        other => return other.to_owned(),
+    };
+    words.render(&curva_commands::Message::new(name))
+}
+
+#[cfg(test)]
+mod queued_tests {
+    use super::queued;
+
+    #[test]
+    fn a_print_command_that_succeeds_has_queued_the_pdf() {
+        assert_eq!(queued(true, b"", Some(0)), Ok(()));
+    }
+
+    #[test]
+    fn a_failure_reports_what_the_command_wrote() {
+        assert_eq!(
+            queued(false, b"  No printer  \r\n", Some(1)),
+            Err("No printer".to_owned())
+        );
+    }
+
+    #[test]
+    fn a_folder_that_is_gone_is_named_in_plain_words() {
+        let file = std::env::temp_dir()
+            .join("curva-no-such-folder-for-a-test")
+            .join("A-101.pdf");
+        assert_eq!(super::write_reason(&file), Some("error.print_folder_gone"));
+    }
+
+    #[test]
+    fn a_silent_failure_reports_its_exit_code() {
+        assert_eq!(
+            queued(false, b"", Some(3)),
+            Err("the print command stopped with code 3".to_owned())
+        );
+    }
+}
+
+#[cfg(test)]
+mod empty_tests {
+    use super::empty_fields;
+    use curva_document::Document;
+    use curva_document::annotation::{Annotation, Text, TextAlign};
+    use curva_document::fields::FieldContext;
+
+    /// A sheet numbered `number`, made the open one.
+    fn sheet(doc: &mut Document, number: &str) -> u64 {
+        let name = format!("Page {}", doc.layouts().len() + 1);
+        let id = doc.add_layout(name, curva_document::layouts::PAPER_SIZES[1], true);
+        assert!(doc.set_layout_text(id, curva_document::layout_folders::NUMBER, number));
+        doc.set_space(Some(id));
+        id
+    }
+
+    /// A text on the open sheet, as a title block cell is.
+    fn cell(doc: &mut Document, content: &str) {
+        doc.add_annotation(Annotation::Text(Text {
+            content: content.to_owned(),
+            origin: [0.0; 3],
+            x: [1.0, 0.0, 0.0],
+            y: [0.0, 1.0, 0.0],
+            height: 2.5,
+            font: None,
+            align: TextAlign::Left,
+            style: 0,
+        }));
+    }
+
+    #[test]
+    fn one_empty_field_is_named_with_its_sheet() {
+        let mut doc = Document::default();
+        let id = sheet(&mut doc, "A-101");
+        cell(&mut doc, "%<DocumentText(\"DrawnBy\")>%");
+        assert_eq!(
+            empty_fields(
+                &doc,
+                &[id],
+                &FieldContext::default(),
+                &curva_commands::Translations::english()
+            ),
+            vec!["A-101: Drawn by".to_owned()]
+        );
+    }
+
+    #[test]
+    fn two_empty_fields_are_both_named() {
+        let mut doc = Document::default();
+        let id = sheet(&mut doc, "A-101");
+        cell(&mut doc, "%<DocumentText(\"DrawnBy\")>%");
+        cell(&mut doc, "%<DocumentText(\"CheckedBy\")>%");
+        assert_eq!(
+            empty_fields(
+                &doc,
+                &[id],
+                &FieldContext::default(),
+                &curva_commands::Translations::english()
+            ),
+            vec!["A-101: Checked by, Drawn by".to_owned()]
+        );
+    }
+
+    #[test]
+    fn none_when_every_field_is_set() {
+        let mut doc = Document::default();
+        doc.set_document_text("DrawnBy", "LV");
+        let id = sheet(&mut doc, "A-101");
+        cell(&mut doc, "%<DocumentText(\"DrawnBy\")>%");
+        assert!(
+            empty_fields(
+                &doc,
+                &[id],
+                &FieldContext::default(),
+                &curva_commands::Translations::english()
+            )
+            .is_empty()
+        );
+    }
+
+    #[test]
+    fn two_sheets_are_each_named() {
+        let mut doc = Document::default();
+        let first = sheet(&mut doc, "A-101");
+        cell(&mut doc, "%<DocumentText(\"DrawnBy\")>%");
+        let second = sheet(&mut doc, "A-102");
+        cell(&mut doc, "%<LayoutUserText(\"Title\")>%");
+        assert_eq!(
+            empty_fields(
+                &doc,
+                &[first, second],
+                &FieldContext::default(),
+                &curva_commands::Translations::english()
+            ),
+            vec![
+                "A-101: Drawn by".to_owned(),
+                "A-102: Drawing title".to_owned()
+            ]
+        );
+    }
+
+    #[test]
+    fn a_cell_typed_over_by_hand_does_not_count() {
+        let mut doc = Document::default();
+        let id = sheet(&mut doc, "A-101");
+        cell(&mut doc, "LV");
+        assert!(
+            empty_fields(
+                &doc,
+                &[id],
+                &FieldContext::default(),
+                &curva_commands::Translations::english()
+            )
+            .is_empty()
+        );
     }
 }
