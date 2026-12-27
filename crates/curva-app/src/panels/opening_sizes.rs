@@ -65,11 +65,19 @@ impl Curva {
             let picked = list[i].clone();
             self.set_opening_size(id, picked.width, picked.height);
         }
+        // A side must be above zero for the size to be kept; the panel says so while it is not.
+        if matched.is_none() && !(width > 0.0 && height > 0.0) {
+            ui.label(say("ui.opening.size.refused").to_string());
+        }
         if matched.is_none() && ui.button(save).clicked() {
             let named = NamedSize::new(kind, width, height);
+            let mut added = false;
             self.undoable(|doc| {
-                doc.add_named_size(named);
+                added = doc.add_named_size(named);
             });
+            if !added {
+                ui.label(say("ui.opening.size.refused").to_string());
+            }
         }
     }
 

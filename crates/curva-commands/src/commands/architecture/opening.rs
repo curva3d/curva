@@ -152,13 +152,20 @@ fn curve_holes(cx: &Context<'_>) -> Result<Made, Message> {
             continue;
         }
         // An upright curve on a wall is a niche in it, at its own place and size.
-        if let Some(niche) = wall_niche(cx, &ring, unit) {
-            if let Some(wall) = niche.host.map(|host| host.wall) {
-                crate::commands::arguments::refuse_locked(cx, &[wall])?;
+        match wall_niche(cx, &ring, unit) {
+            Ok(Some(niche)) => {
+                if let Some(wall) = niche.host.map(|host| host.wall) {
+                    crate::commands::arguments::refuse_locked(cx, &[wall])?;
+                }
+                niches.push(Shape::Opo(niche));
+                made += 1;
+                continue;
             }
-            niches.push(Shape::Opo(niche));
-            made += 1;
-            continue;
+            Ok(None) => {}
+            Err(reason) => {
+                skipped.push(format!("{id}: {reason}"));
+                continue;
+            }
         }
         let Some(slab) = host_of(cx, &ring, &changed) else {
             skipped.push(format!("{id}: lies in no slab"));
@@ -205,10 +212,18 @@ fn curve_holes(cx: &Context<'_>) -> Result<Made, Message> {
     })
 }
 
-/// The niche an upright closed curve makes in the wall it stands on, at its own place and size;
-/// none when it is not upright, no wall is near it, or it sits below that wall's floor.
-fn wall_niche(cx: &Context<'_>, ring: &[Point], unit: f64) -> Option<OpoObject> {
-    let outline = super::door::curve_outline(cx, ring, unit).ok()?;
+/// The niche an upright closed curve makes in the wall it stands on, at its own place and size.
+/// `None` when it is not upright or no wall is near it, so a slab may take it; an `Err` gives the
+/// reason when it sits below that wall's floor.
+fn wall_niche(
+    cx: &Context<'_>,
+    ring: &[Point],
+    unit: f64,
+) -> Result<Option<OpoObject>, &'static str> {
+    // A curve that is not upright is a slab's, so its refusal is not a reason here.
+    let Ok(outline) = super::door::curve_outline(cx, ring, unit) else {
+        return Ok(None);
+    };
     let width = outline.width * unit;
     let height = outline.height * unit;
     let size = DoorSize {
@@ -216,7 +231,9 @@ fn wall_niche(cx: &Context<'_>, ring: &[Point], unit: f64) -> Option<OpoObject> 
         height: Some(height),
         ..DoorSize::default()
     };
-    let host = super::window::host_at(cx, outline.at, None, &size)?;
+    let Some(host) = super::window::host_at(cx, outline.at, None, &size) else {
+        return Ok(None);
+    };
     let sill = (outline.low - outline.floor) * unit;
     let base = cx
         .doc
@@ -224,10 +241,10 @@ fn wall_niche(cx: &Context<'_>, ring: &[Point], unit: f64) -> Option<OpoObject> 
         .and_then(|wall| wall.values.get("base_offset"))
         .and_then(|value| value.as_f64())
         .map_or(0.0, |metres| metres * 1000.0);
-    let stored = kinds::stored_sill(sill, base).ok()?;
+    let stored = kinds::stored_sill(sill, base).map_err(|_| "below its wall's floor")?;
     let mut niche = OpoObject::new(OPENING_NICHE).hosted(host);
     niche.values = kinds::niche_values(width, height, stored);
-    Some(niche)
+    Ok(Some(niche))
 }
 
 /// The points of a closed polyline without its repeated last point.
