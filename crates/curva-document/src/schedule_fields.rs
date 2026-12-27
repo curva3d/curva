@@ -302,6 +302,23 @@ pub const ROOF_FIELDS: [Field; 7] = [
 
 pub const ROOF_DEFAULT: &str = "number,name,level,form,slope,plan_area,sloped_area";
 
+/// The columns an areas table can show: the level's name and the area of the buildings on it.
+pub const AREA_FIELDS: [Field; 2] = [
+    Field {
+        key: "level",
+        title: "Level",
+        align: TextAlign::Left,
+    },
+    Field {
+        key: "area",
+        title: "Area (m²)",
+        align: TextAlign::Right,
+    },
+];
+
+/// The columns an areas table shows, until the user changes them.
+pub const AREA_DEFAULT: &str = "level,area";
+
 /// The columns a schedule of this name can show; none for a name that is not a schedule.
 #[must_use]
 pub fn fields_of(schedule: &str) -> &'static [Field] {
@@ -312,6 +329,7 @@ pub fn fields_of(schedule: &str) -> &'static [Field] {
         "slabs" => &SLAB_FIELDS,
         "rooms" => &ROOM_FIELDS,
         "roofs" => &ROOF_FIELDS,
+        "areas" => &AREA_FIELDS,
         _ => &[],
     }
 }
@@ -325,6 +343,7 @@ pub fn default_fields(schedule: &str) -> &'static str {
         "slabs" => SLAB_DEFAULT,
         "rooms" => ROOM_DEFAULT,
         "roofs" => ROOF_DEFAULT,
+        "areas" => AREA_DEFAULT,
         _ => OPENING_DEFAULT,
     }
 }
