@@ -288,6 +288,20 @@ mod tests {
         assert_eq!(back.lens, Some(28.0));
     }
 
+    #[test]
+    fn views_saved_before_ids_are_each_given_their_own_on_opening() {
+        let mut doc = Document::default();
+        doc.views.push(view("A", 5.0));
+        doc.views.push(view("B", 6.0));
+        doc.give_missing_view_ids();
+        let ids: Vec<u64> = doc.views().iter().map(|v| v.id).collect();
+        assert!(
+            ids.iter().all(|id| *id != 0),
+            "each view has an id: {ids:?}"
+        );
+        assert_ne!(ids[0], ids[1], "no two views share an id: {ids:?}");
+    }
+
     fn view(name: &str, distance: f64) -> SavedView {
         SavedView {
             id: 0,
