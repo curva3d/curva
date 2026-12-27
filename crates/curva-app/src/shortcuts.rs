@@ -152,8 +152,11 @@ impl Curva {
             // Pasted in place, as in Rhino, and selected.
             let copied = self.clipboard.clone();
             let source = self.clipboard_source;
+            let profiles = self.clipboard_profiles.clone();
             self.undoable(|doc| {
-                let added = doc.paste(source, &copied);
+                let mut members = copied.clone();
+                doc.adopt_for_paste(&profiles, &mut members);
+                let added = doc.paste(source, &members);
                 doc.select(&added);
             });
         }
@@ -173,5 +176,15 @@ impl Curva {
             })
             .collect();
         self.clipboard_source = self.doc.identity();
+        let used: Vec<u64> = (self.clipboard.iter())
+            .filter_map(|(object, _)| match &object.shape {
+                curva_document::Shape::Opo(opo) => opo.own_profile,
+                _ => None,
+            })
+            .collect();
+        self.clipboard_profiles = (self.doc.own_profiles().iter())
+            .filter(|p| used.contains(&p.id))
+            .cloned()
+            .collect();
     }
 }

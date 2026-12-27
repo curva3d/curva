@@ -138,6 +138,7 @@ pub fn open(model: &Model) -> (Document, Report) {
         _ => Unit::Millimetres,
     };
     let repairs = bring_in(model, &mut state, &mut report);
+    own_profiles_in(model, &mut state);
     if state.layers.is_empty() {
         state.layers = State::default().layers;
         state.next_layer = State::default().next_layer;
@@ -337,4 +338,24 @@ fn fraction(d: [f64; 2], s: f64) -> f64 {
     } else {
         (s - d[0]) / (d[1] - d[0])
     }
+}
+
+/// The own profiles a file keeps as document text, restored with their ids, so that the members
+/// that name them still do. The text is taken out of the document's own text.
+fn own_profiles_in(model: &Model, state: &mut State) {
+    let found = model
+        .document_text
+        .iter()
+        .find(|(key, _)| key.as_str() == curva_document::OWN_PROFILES_FILE_KEY);
+    let Some((_, text)) = found else {
+        return;
+    };
+    let Some(profiles) = curva_document::own_profiles_from_file_text(text) else {
+        return;
+    };
+    state.next_own_profile = profiles.iter().map(|p| p.id).max().unwrap_or(0);
+    state.own_profiles = profiles;
+    state
+        .document_text
+        .remove(curva_document::OWN_PROFILES_FILE_KEY);
 }

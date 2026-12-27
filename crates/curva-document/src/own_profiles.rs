@@ -162,6 +162,132 @@ impl Document {
     }
 }
 
+/// The document-text key that holds the own profiles in a file. A key with a full stop first is
+/// hidden from lists, as Rhino hides its own.
+pub const FILE_KEY: &str = ".CurvaOwnProfiles";
+
+/// The profiles as a file keeps them: JSON, or `None` when there are none.
+#[must_use]
+pub fn file_text(profiles: &[OwnProfile]) -> Option<String> {
+    (!profiles.is_empty())
+        .then(|| serde_json::to_string(profiles).ok())
+        .flatten()
+}
+
+/// The profiles a file kept with [`file_text`]; `None` for text that is not of them.
+#[must_use]
+pub fn from_file_text(text: &str) -> Option<Vec<OwnProfile>> {
+    serde_json::from_str(text).ok()
+}
+
+/// Whether two outlines are the same within 0.01 mm: the same points in order, and the same holes.
+fn same_outline(a: &[[f64; 2]], b: &[[f64; 2]]) -> bool {
+    a.len() == b.len()
+        && a.iter()
+            .zip(b)
+            .all(|(p, q)| (p[0] - q[0]).abs() <= 0.01 && (p[1] - q[1]).abs() <= 0.01)
+}
+
+/// Whether `a` and `b` are the same profile: the same name (case ignored), outline and holes.
+fn same_profile(a: &OwnProfile, b: &OwnProfile) -> bool {
+    a.name.eq_ignore_ascii_case(&b.name)
+        && same_outline(&a.outline, &b.outline)
+        && a.holes.len() == b.holes.len()
+        && a.holes
+            .iter()
+            .zip(&b.holes)
+            .all(|(x, y)| same_outline(x, y))
+}
+
+impl Document {
+    /// Makes the profiles `from` (copied from this or another document) available here for the
+    /// members that name them, `used` by their old ids. A profile of the same name and outline is
+    /// reused; one of the same name with another outline is added as "Name 2" (or the next free
+    /// number); any other is added under its name. Returns each old id's id here, for the members
+    /// to name. Changes the document, so it belongs in the step that pastes or imports them.
+    pub fn adopt_own_profiles(
+        &mut self,
+        from: &[OwnProfile],
+        used: &[u64],
+    ) -> std::collections::BTreeMap<u64, u64> {
+        let mut map = std::collections::BTreeMap::new();
+        for old in used {
+            let Some(source) = from.iter().find(|p| p.id == *old) else {
+                continue;
+            };
+            if let Some(found) = self
+                .state
+                .own_profiles
+                .iter()
+                .find(|p| same_profile(p, source))
+            {
+                map.insert(*old, found.id);
+                continue;
+            }
+            let name = self.free_profile_name(&source.name);
+            self.state.next_own_profile += 1;
+            let id = self.state.next_own_profile;
+            self.state.own_profiles.push(OwnProfile {
+                id,
+                name,
+                outline: source.outline.clone(),
+                holes: source.holes.clone(),
+                base: source.base,
+            });
+            map.insert(*old, id);
+        }
+        map
+    }
+
+    /// `name`, or the first of "name 2", "name 3" ... that no profile has, when `name` is taken.
+    fn free_profile_name(&self, name: &str) -> String {
+        let taken = |candidate: &str| {
+            self.state
+                .own_profiles
+                .iter()
+                .any(|p| p.name.eq_ignore_ascii_case(candidate))
+        };
+        if !taken(name) {
+            return name.to_owned();
+        }
+        (2..)
+            .map(|n| format!("{name} {n}"))
+            .find(|candidate| !taken(candidate))
+            .unwrap_or_else(|| name.to_owned())
+    }
+}
+
+/// The own profile a copied object names, if it names one.
+fn own_profile_of(object: &crate::Object) -> Option<u64> {
+    match &object.shape {
+        crate::Shape::Opo(opo) => opo.own_profile,
+        _ => None,
+    }
+}
+
+impl Document {
+    /// Makes the profiles that the members in `copied` name, which were copied from `from`, available
+    /// here, and names them as they now are (see [`Self::adopt_own_profiles`]). A member whose profile
+    /// is not in `from` stands with none.
+    pub fn adopt_for_paste(
+        &mut self,
+        from: &[OwnProfile],
+        copied: &mut [(crate::Object, Option<crate::Recipe>)],
+    ) {
+        let used: Vec<u64> = copied
+            .iter()
+            .filter_map(|(object, _)| own_profile_of(object))
+            .collect();
+        let map = self.adopt_own_profiles(from, &used);
+        for (object, _) in copied.iter_mut() {
+            if let (Some(old), crate::Shape::Opo(opo)) = (own_profile_of(object), &mut object.shape)
+            {
+                opo.own_profile = map.get(&old).copied();
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -250,5 +376,84 @@ mod tests {
         assert_eq!(doc.own_profile(id).unwrap().outline, round);
         assert!(doc.undo());
         assert_eq!(doc.own_profile(id).unwrap().outline.len(), 4);
+    }
+}
+
+#[cfg(test)]
+mod adopt_tests {
+    use super::*;
+
+    fn profile(id: u64, name: &str, side: f64) -> OwnProfile {
+        OwnProfile {
+            id,
+            name: name.to_owned(),
+            outline: vec![[0.0, 0.0], [side, 0.0], [side, side], [0.0, side]],
+            holes: Vec::new(),
+            base: [side / 2.0, side / 2.0],
+        }
+    }
+
+    #[test]
+    fn the_same_name_and_outline_is_reused() {
+        let mut doc = Document::default();
+        let here = doc
+            .add_own_profile(
+                "Panel",
+                profile(0, "Panel", 300.0).outline,
+                Vec::new(),
+                [0.0, 0.0],
+            )
+            .unwrap();
+        let copied = vec![profile(7, "panel", 300.0)];
+        let map = doc.adopt_own_profiles(&copied, &[7]);
+        assert_eq!(map.get(&7), Some(&here));
+        assert_eq!(doc.own_profiles().len(), 1);
+    }
+
+    #[test]
+    fn the_same_name_with_another_outline_is_added_as_name_2() {
+        let mut doc = Document::default();
+        doc.add_own_profile(
+            "Panel",
+            profile(0, "Panel", 300.0).outline,
+            Vec::new(),
+            [0.0, 0.0],
+        )
+        .unwrap();
+        let copied = vec![profile(7, "Panel", 200.0)];
+        let map = doc.adopt_own_profiles(&copied, &[7]);
+        let new = doc.own_profile(map[&7]).expect("added");
+        assert_eq!(new.name, "Panel 2");
+        assert_eq!(doc.own_profiles().len(), 2);
+    }
+
+    #[test]
+    fn a_new_profile_gets_a_new_id_and_members_name_it() {
+        let mut doc = Document::default();
+        let copied = vec![profile(7, "Beam", 100.0)];
+        let map = doc.adopt_own_profiles(&copied, &[7, 7]);
+        assert_eq!(map.len(), 1);
+        assert_eq!(doc.own_profiles().len(), 1);
+        assert_eq!(doc.own_profiles()[0].id, map[&7]);
+    }
+}
+
+#[cfg(test)]
+mod file_text_tests {
+    use super::*;
+
+    #[test]
+    fn the_profiles_of_a_file_come_back_with_their_ids() {
+        let square = vec![[0.0, 0.0], [300.0, 0.0], [300.0, 300.0], [0.0, 300.0]];
+        let kept = vec![OwnProfile {
+            id: 3,
+            name: "Panel".to_owned(),
+            outline: square,
+            holes: Vec::new(),
+            base: [150.0, 150.0],
+        }];
+        let text = file_text(&kept).expect("one profile");
+        assert_eq!(from_file_text(&text), Some(kept));
+        assert_eq!(file_text(&[]), None);
     }
 }
