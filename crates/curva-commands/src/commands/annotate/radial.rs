@@ -546,7 +546,11 @@ mod tests {
             })
             .collect();
         assert_eq!(angles.len(), 1);
-        assert!((angles[0].value() - 90.0).abs() < 1e-9, "{}", angles[0].value());
+        assert!(
+            (angles[0].value() - 90.0).abs() < 1e-9,
+            "{}",
+            angles[0].value()
+        );
     }
 
     #[test]

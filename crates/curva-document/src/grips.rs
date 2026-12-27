@@ -251,10 +251,10 @@ impl Document {
                     let moves: Vec<(usize, Point)> =
                         moves.into_iter().filter(|(i, _)| *i != 3).collect();
                     let mut changed = annotation_moved(annotation, &moves);
-                    if let (Some(at), Some(Annotation::Dimension(d))) = (text, changed.as_mut()) {
-                        if let Some(offset) = self.text_offset_to(d, object.space, at) {
-                            d.text_offset = Some(offset);
-                        }
+                    if let (Some(at), Some(Annotation::Dimension(d))) = (text, changed.as_mut())
+                        && let Some(offset) = self.text_offset_to(d, object.space, at)
+                    {
+                        d.text_offset = Some(offset);
                     }
                     if let Some(changed) = changed {
                         made.push((id, crate::Shape::Annotation(changed)));

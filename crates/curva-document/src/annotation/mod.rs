@@ -1096,7 +1096,7 @@ mod text_offset_tests {
         let style = style();
         let plain = dimension().parts(&style, 1.0, "1000".to_owned());
         let near = Dimension {
-            text_offset: Some([0.0, 10.0]),
+            text_offset: Some([0.0, 2.0]),
             ..dimension()
         }
         .parts(&style, 1.0, "1000".to_owned());
@@ -1199,7 +1199,7 @@ mod align_tests {
         assert_eq!(doc.align_texts(&[a, b], TextEdge::Top), 1);
         assert!(origin_of(&doc, a)[1].abs() < 1e-9, "the lowest top stays");
         assert!(
-            (origin_of(&doc, b)[1] + 25.0).abs() < 1e-9,
+            (origin_of(&doc, b)[1] + 5.0).abs() < 1e-9,
             "its top is at 5"
         );
     }

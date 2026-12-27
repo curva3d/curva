@@ -249,6 +249,7 @@ fn linear_in(kind: DimensionKind, base: &DimensionBase, points: [P; 3]) -> Annot
         y,
         style: 0,
         text: typed_in(base),
+        text_offset: None,
     })
 }
 
@@ -479,6 +480,7 @@ mod tests {
             y: [-1.0, 0.0, 0.0],
             style,
             text: None,
+            text_offset: None,
         }));
         for format in [Format::Dxf, Format::Dwg] {
             let (bytes, _) = export(&doc, None, format).unwrap();

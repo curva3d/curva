@@ -108,9 +108,14 @@ mod tests {
         let mut doc = Document::default();
         let a = doc.add(Curve::line([0.0; 3], [3.0, 0.0, 0.0]).unwrap());
         let b = doc.add(Curve::line([0.0; 3], [0.0, 4.0, 0.0]).unwrap());
-        doc.select(&[a, b]);
+        // Nothing selected yet: a selection would finish the command before `Units` is typed.
         let mut processor = run(&mut doc, &["length", "Units", "Metres"]);
+        doc.select(&[a, b]);
         processor.submit(&mut doc, "");
-        assert!(processor.log()[0].contains("0.007"), "{:?}", processor.log());
+        assert!(
+            processor.log()[0].contains("0.007"),
+            "{:?}",
+            processor.log()
+        );
     }
 }

@@ -333,21 +333,7 @@ impl Command for Hatch {
                 self.resume()
             }
             Some(Answer::Path(name)) if self.asking == Asking::Pattern => {
-                let found = doc
-                    .state()
-                    .patterns()
-                    .into_iter()
-                    .find(|p| p.name.eq_ignore_ascii_case(name.trim()));
-                match found {
-                    Some(pattern) => {
-                        self.pattern = pattern.name;
-                        self.resume()
-                    }
-                    None => Step::Ask(Request {
-                        options: vec![PATTERN, SCALE, ROTATION, BOUNDARY],
-                        ..Request::new("prompt.hatch.no_pattern", Kind::Path)
-                    }),
-                }
+                self.pattern_named(doc, &name)
             }
             Some(Answer::Number(scale)) if self.asking == Asking::Scale => {
                 if scale > 0.0 {
@@ -365,28 +351,54 @@ impl Command for Hatch {
                 self.ask()
             }
             Some(Answer::Empty) if self.asking == Asking::Inside && !self.picks.is_empty() => {
-                let Some((x, y, _)) = self
-                    .curves
-                    .first()
-                    .and_then(|c| plane_of(c, doc.work_plane()[0]))
-                else {
-                    return Step::Failed(Message::new("error.hatch_nothing"));
-                };
-                match regions(&self.curves, &self.picks, [x, y], true) {
-                    Ok(found) => {
-                        let groups = found
-                            .into_iter()
-                            .map(|group| {
-                                let ids = ids_of(&group, &self.pairs);
-                                (group, ids)
-                            })
-                            .collect();
-                        self.make(doc, groups)
-                    }
-                    Err(message) => Step::Failed(message),
-                }
+                self.make_regions(doc)
             }
             Some(_) => unexpected(),
+        }
+    }
+}
+
+impl Hatch {
+    /// Takes the pattern of the name typed, or asks again when there is none.
+    fn pattern_named(&mut self, doc: &Document, name: &str) -> Step {
+        let found = doc
+            .state()
+            .patterns()
+            .into_iter()
+            .find(|p| p.name.eq_ignore_ascii_case(name.trim()));
+        match found {
+            Some(pattern) => {
+                self.pattern = pattern.name;
+                self.resume()
+            }
+            None => Step::Ask(Request {
+                options: vec![PATTERN, SCALE, ROTATION, BOUNDARY],
+                ..Request::new("prompt.hatch.no_pattern", Kind::Path)
+            }),
+        }
+    }
+
+    /// Hatches the regions the points picked lie in.
+    fn make_regions(&mut self, doc: &mut Document) -> Step {
+        let Some((x, y, _)) = self
+            .curves
+            .first()
+            .and_then(|c| plane_of(c, doc.work_plane()[0]))
+        else {
+            return Step::Failed(Message::new("error.hatch_nothing"));
+        };
+        match regions(&self.curves, &self.picks, [x, y], true) {
+            Ok(found) => {
+                let groups = found
+                    .into_iter()
+                    .map(|group| {
+                        let ids = ids_of(&group, &self.pairs);
+                        (group, ids)
+                    })
+                    .collect();
+                self.make(doc, groups)
+            }
+            Err(message) => Step::Failed(message),
         }
     }
 }

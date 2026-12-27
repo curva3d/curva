@@ -2,7 +2,7 @@
 //! ends. Joining two makes one dimension whose value is the sum; splitting one at a point inside it
 //! makes two. Both keep the dimension line, the style and the plane.
 
-use super::{Dimension, DimensionKind};
+use super::Dimension;
 
 const SAME: f64 = 1e-6;
 
@@ -145,6 +145,7 @@ fn ties_list(
 
 #[cfg(test)]
 mod tests {
+    use super::super::DimensionKind;
     use super::*;
 
     fn span(first: f64, second: f64) -> Dimension {
