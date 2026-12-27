@@ -432,6 +432,7 @@ about.CurtainWall = A glass wall drawn along a line, with mullions and panels
 about.Door = A door in a wall, placed where you click
 about.Slab = A floor from its outline
 about.Window = A window in a wall, placed where you click
+about.OpeningArray = Copy a door or window along its wall at a spacing
 about.Levels = Open the Levels panel
 
 # The controls, by their name's key.
@@ -509,4 +510,3 @@ about.ui.open_views.close_others = Keeps only this view open
 about.ui.open_views.previous = The open view before this one
 about.ui.open_views.next = The open view after this one
 about.ui.divider = Drag to share the room; double-click for halves
-about.OpeningArray = Copy a door or window along its wall at a spacing
