@@ -3,7 +3,9 @@
 # Prints nothing when it finds none. Usage: weakened-tests.sh BASE_COMMIT HEAD_COMMIT
 set -euo pipefail
 
-base=$1
+# The branch is compared with where it was cut from main (the merge base), not with main's newest
+# state: tests main gained after the cut are not the branch's to be blamed for.
+base=$(git merge-base "$1" "$2")
 head=$2
 
 # Test names rather than counts, so a test that moves to another file is not reported as deleted.
