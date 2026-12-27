@@ -26,6 +26,7 @@ mod extrude_height;
 mod grips;
 mod history;
 mod identity;
+mod revision;
 mod network;
 mod patch_record;
 mod record_surfaces;
@@ -151,6 +152,7 @@ pub struct Document {
     path: Option<PathBuf>,
     /// Tells this model from every other made in the run: a new or opened file gets a new one. Not saved.
     identity: identity::Identity,
+    revision: revision::Revision,
     /// The file as Curva last read or wrote it, to notice a change made elsewhere. Not saved.
     disk: Option<disk::Stamp>,
     /// The X and Y directions of the plane being drawn on. Not saved, and not part of undo.
@@ -476,6 +478,7 @@ impl Document {
     /// Makes everything undoable since `mark` a single undo step back to `before`, so that a
     /// group of commands can be undone as one. Does nothing if the model did not change.
     pub fn squash_undo(&mut self, mark: usize, before: State) {
+        self.revision.bump();
         let mark = mark.saturating_sub(self.undo_dropped);
         if self.state == before {
             self.undo.truncate(mark);
@@ -594,6 +597,7 @@ impl Document {
 
     /// Records `before` as one undo step, and clears anything that could be redone.
     pub fn record_change(&mut self, before: State) {
+        self.revision.bump();
         let earlier: std::collections::BTreeMap<u64, &Shape> =
             before.objects.iter().map(|o| (o.id, &o.shape)).collect();
         self.last_changed = self
@@ -611,6 +615,7 @@ impl Document {
 
     /// Puts the state back to `state` without touching undo, as when a command is cancelled.
     pub fn restore(&mut self, state: State) {
+        self.revision.bump();
         self.state = state;
         self.drop_missing_selection();
     }
@@ -628,6 +633,7 @@ impl Document {
         else {
             return false;
         };
+        self.revision.bump();
         let now = std::mem::replace(&mut self.state, state);
         let selection = std::mem::replace(&mut self.selection, selection);
         let step = self.step(now, selection);
@@ -644,6 +650,7 @@ impl Document {
         else {
             return false;
         };
+        self.revision.bump();
         let now = std::mem::replace(&mut self.state, state);
         let selection = std::mem::replace(&mut self.selection, selection);
         let step = self.step(now, selection);
