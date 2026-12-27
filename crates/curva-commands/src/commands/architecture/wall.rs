@@ -667,6 +667,34 @@ mod tests {
             .expect("a wall")
     }
 
+    /// The first layer's thickness of each wall, in metres, in the order the walls were made.
+    fn thicknesses(doc: &Document) -> Vec<f64> {
+        doc.state()
+            .objects
+            .iter()
+            .filter_map(|o| doc.opo_object(o.id).filter(|w| w.opo_type == WALL_TYPE))
+            .map(|w| w.values["layers"][0]["thickness"].as_f64().expect("thickness"))
+            .collect()
+    }
+
+    #[test]
+    fn a_typed_thickness_is_not_a_style_and_a_picked_style_wins() {
+        let mut doc = Document::default();
+        run(&mut doc, &["wall", "Thickness", "250", "0,0", "3000,0", ""]);
+        // A style picked for the next wall is the value, not the 250 typed for the last one.
+        run(&mut doc, &["wall", "type", "Concrete 200", "3000,0", "6000,0", ""]);
+        // The style picked stays for the next wall (names are remembered), so it is 200 again.
+        run(&mut doc, &["wall", "6000,0", "9000,0", ""]);
+        // The plain default type takes the typed thickness that was remembered.
+        run(&mut doc, &["wall", "type", "Default", "9000,0", "12000,0", ""]);
+        let t = thicknesses(&doc);
+        assert_eq!(t.len(), 4, "{t:?}");
+        assert!((t[0] - 0.25).abs() < 1e-9, "{t:?}");
+        assert!((t[1] - 0.2).abs() < 1e-9, "the picked style, {t:?}");
+        assert!((t[2] - 0.2).abs() < 1e-9, "the style stays, {t:?}");
+        assert!((t[3] - 0.25).abs() < 1e-9, "the default takes 250, {t:?}");
+    }
+
     #[test]
     fn a_type_sets_the_layers_of_the_wall() {
         let mut doc = Document::default();
