@@ -10,11 +10,7 @@ impl Curva {
     /// Makes the job's pages and sends them where it asks, reporting on the command line.
     pub(crate) fn print(&mut self, job: &PrintJob) {
         let fields = curva_document::fields::FieldContext::now(self.doc.path());
-        let colour = if job.black {
-            curva_viewport::print::PrintColour::Black
-        } else {
-            curva_viewport::print::PrintColour::Display
-        };
+        let colour = print_colour(job.colour);
         let drawings: Vec<_> = job
             .layouts
             .iter()
@@ -268,5 +264,18 @@ mod name_tests {
         let used = vec!["A-101 Plan".to_owned()];
         assert_eq!(unused_name("A-101 Plan", &used), "A-101 Plan 2");
         assert_eq!(unused_name("a-101 plan", &used), "a-101 plan 2");
+    }
+}
+
+/// The colours a job prints in, as the page drawing takes them.
+pub(crate) fn print_colour(
+    colour: curva_commands::JobColour,
+) -> curva_viewport::print::PrintColour {
+    use curva_commands::JobColour;
+    use curva_viewport::print::PrintColour;
+    match colour {
+        JobColour::Colour => PrintColour::Display,
+        JobColour::Grey => PrintColour::Grey,
+        JobColour::Black => PrintColour::Black,
     }
 }

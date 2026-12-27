@@ -161,13 +161,25 @@ pub enum PrintTo {
     Printer,
 }
 
+/// The colours a print or export uses: as the sheet shows them, in shades of grey, or all black.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum JobColour {
+    /// As shown, with white lines printing black.
+    #[default]
+    Colour,
+    /// Shades of grey, each colour at its brightness.
+    Grey,
+    /// Everything black.
+    Black,
+}
+
 /// What to print and how (spec `drawing-output.md` §1).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PrintJob {
     /// The layouts, in order, one page each.
     pub layouts: Vec<u64>,
-    /// Whether everything prints black, rather than in its colours.
-    pub black: bool,
+    /// The colours the lines and fills print in.
+    pub colour: JobColour,
     /// Where it goes.
     pub to: PrintTo,
 }

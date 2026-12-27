@@ -118,7 +118,7 @@ const PRINT_EACH: Step = Step::Do("print one file per sheet", |c, _, run| {
     let folder = run.folder.join(SHEETS);
     let job = curva_commands::PrintJob {
         layouts: c.doc.layouts().iter().map(|sheet| sheet.id).collect(),
-        black: false,
+        colour: curva_commands::JobColour::Colour,
         to: curva_commands::PrintTo::PdfEachSheet(String::new()),
     };
     c.each_sheet_folder(job, folder);

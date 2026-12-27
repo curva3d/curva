@@ -208,7 +208,7 @@ impl Export {
             };
             return Step::View(ViewRequest::Print(PrintJob {
                 layouts: vec![sheet],
-                black: false,
+                colour: crate::JobColour::Colour,
                 to: PrintTo::Sheets(path.display().to_string()),
             }));
         }
@@ -236,7 +236,7 @@ impl Export {
             }
             return Step::View(ViewRequest::Print(PrintJob {
                 layouts,
-                black: false,
+                colour: crate::JobColour::Colour,
                 to: PrintTo::Svg(path.display().to_string()),
             }));
         }
@@ -411,7 +411,7 @@ mod tests {
             processor.take_view_request(),
             Some(ViewRequest::Print(PrintJob {
                 layouts: vec![doc.layouts()[1].id],
-                black: false,
+                colour: crate::JobColour::Colour,
                 to: PrintTo::Svg("plan.svg".to_owned()),
             }))
         );

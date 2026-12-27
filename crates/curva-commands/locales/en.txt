@@ -1458,6 +1458,7 @@ ui.print.all = All
 ui.print.none = None
 ui.print.display = Display colours
 ui.print.black = Black
+ui.print.grey = Grey
 ui.print.printer = Printer
 ui.print.one_pdf = One PDF
 ui.print.each_sheet = One per sheet

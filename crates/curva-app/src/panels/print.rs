@@ -2,7 +2,7 @@
 //! layouts, colour or black, a PDF or the printer, and a preview of the page as it will print.
 
 use crate::*;
-use curva_commands::{PrintJob, PrintTo};
+use curva_commands::{JobColour, PrintJob, PrintTo};
 use std::path::PathBuf;
 use std::sync::mpsc::{Receiver, TryRecvError};
 
@@ -11,8 +11,8 @@ use std::sync::mpsc::{Receiver, TryRecvError};
 pub(crate) struct PrintPanel {
     /// The layouts ticked to print; `None` until the panel first opens, when every one is ticked.
     chosen: Option<Vec<u64>>,
-    /// Whether everything prints black.
-    black: bool,
+    /// The colours it prints in.
+    colour: JobColour,
     /// Whether it goes to the printer rather than a PDF.
     printer: bool,
     /// Which ticked layout the preview shows.
@@ -74,11 +74,13 @@ fn layout_ticks(ui: &mut egui::Ui, chosen: &mut Vec<u64>, layouts: &[(u64, Strin
 /// Colour as displayed or everything black, and a PDF or the printer.
 fn print_choices(ui: &mut egui::Ui, panel: &mut PrintPanel, say: &dyn Fn(&'static str) -> String) {
     ui.horizontal(|ui| {
-        ui_kit::either(
-            ui,
-            &mut panel.black,
-            [say("ui.print.display"), say("ui.print.black")],
-        );
+        for (value, key) in [
+            (JobColour::Colour, "ui.print.display"),
+            (JobColour::Grey, "ui.print.grey"),
+            (JobColour::Black, "ui.print.black"),
+        ] {
+            ui_kit::pick(ui, &mut panel.colour, value, say(key));
+        }
     });
     // One control of three, so that nothing under it moves when it is pressed.
     ui.horizontal(|ui| {
@@ -118,7 +120,11 @@ fn page_preview(
             panel.page = (page_index + 1).min(count - 1);
         }
     });
-    let key = super::print_preview::PreviewKey::of(doc, chosen[page_index], panel.black);
+    let key = super::print_preview::PreviewKey::of(
+        doc,
+        chosen[page_index],
+        crate::printing::print_colour(panel.colour),
+    );
     let fields = curva_document::fields::FieldContext::now(doc.path());
     let (page, waiting) = panel.preview.page(doc, &key, fields);
     if waiting {
@@ -202,7 +208,7 @@ impl Curva {
         let chosen = panel.chosen.clone().unwrap_or_default();
         let job = PrintJob {
             layouts: chosen.clone(),
-            black: panel.black,
+            colour: panel.colour,
             to: if panel.printer {
                 PrintTo::Printer
             } else if panel.each_sheet {
@@ -224,7 +230,7 @@ impl Curva {
                 egui::Button::new(say("ui.print.export_drawing")),
             )
             .clicked();
-        let export_black = panel.black;
+        let export_colour = panel.colour;
         if let Some(key) = print_notice(&self.doc, &chosen) {
             ui.label(say(key));
         }
@@ -233,7 +239,7 @@ impl Curva {
             let missing = panel.preview.unhatched().to_vec();
             self.notice_unhatched(&missing);
         }
-        self.act_on_buttons(go, export, job, export_black, &chosen);
+        self.act_on_buttons(go, export, job, export_colour, &chosen);
     }
 
     /// Prints or saves the job the Print button asked for, or exports the ticked layouts to one
@@ -243,7 +249,7 @@ impl Curva {
         go: bool,
         export: bool,
         job: PrintJob,
-        black: bool,
+        colour: JobColour,
         chosen: &[u64],
     ) {
         if go {
@@ -256,7 +262,7 @@ impl Curva {
         if export {
             let drawing = PrintJob {
                 layouts: chosen.to_vec(),
-                black,
+                colour,
                 to: PrintTo::Sheets(String::new()),
             };
             self.ask_where_to_save(drawing, chosen);
