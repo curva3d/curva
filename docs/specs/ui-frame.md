@@ -352,6 +352,8 @@ The panels, commands, icons and colours are the same on all three. What belongs 
 
 - Groups with their names, a handful of commands each, and the dots for the rest of the group. Transform
   (Move, Copy, Rotate, Scale, Trim) sits at the right and does not change with the tab.
+- The bar is two islands, the groups and Transform, each as wide as what it holds, between the side panels and level
+  with them. In a window too narrow for that it lies across, with the panels under it.
 - The tool in use is filled orange until its command ends.
 - **The dots open the bar** (the owner, 22 December 2026: the bar "needs to expand better when a user wants to see
   all the commands"). A sheet unrolls under the bar, between the side panels, with every command of the tab under

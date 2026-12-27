@@ -871,7 +871,13 @@ mod tests {
             let corner = rect_of(&placed, Piece::Corner);
             let status = rect_of(&placed, Piece::Status);
             assert_eq!(tabs.min, pos2(GAP, GAP));
-            assert_eq!(tabs.width(), width - 2.0 * GAP);
+            // Beside the panels at the side, or across a window too narrow for that.
+            let across = if width > 1000.0 {
+                side.min.x - GAP
+            } else {
+                width - GAP
+            };
+            assert_eq!(tabs.max.x, across);
             // The command line is at the bottom, between the coordinates and the drawing aids,
             // or over them in a window too narrow for all.
             if width > 1000.0 {
@@ -886,9 +892,15 @@ mod tests {
                 assert!((bar.center().x - width / 2.0).abs() < 0.5);
             }
             assert_eq!(corner.max, pos2(width - GAP, height - GAP));
-            // The side panel fits between them, against the right edge, a gap from each.
+            // The side panel is against the right edge, level with the bar beside it, or a gap
+            // under the one across the window.
             assert_eq!(side.max.x, width - GAP);
-            assert_eq!(side.min.y, tabs.max.y + GAP);
+            let top = if width > 1000.0 {
+                tabs.min.y
+            } else {
+                tabs.max.y + GAP
+            };
+            assert_eq!(side.min.y, top);
             let under = if bar.max.x > side.min.x && bar.max.y < corner.min.y {
                 // Over the open views' tabs, which stand over the command line.
                 bar.min.y - VIEW_TABS_GAP - VIEW_TABS_HEIGHT

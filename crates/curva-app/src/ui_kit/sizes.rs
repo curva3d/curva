@@ -242,6 +242,12 @@ pub(crate) const TAB_LENGTH: f32 = 140.0;
 /// The strip of icons a folded side leaves: how wide it is and how big its round buttons are.
 pub(crate) const SIDE_STRIP: f32 = 44.0;
 pub(crate) const ROUND_BUTTON: f32 = 32.0;
+/// The corners of the command bar's islands, as round as a side's icons.
+pub(crate) const ISLAND_RADIUS: u8 = round_ends(SIDE_STRIP);
+/// Between what the command bar's two islands hold: their margins, and a gap to see through.
+pub(crate) const ISLANDS_APART: f32 = 2.0 * PAD + 14.0;
+/// The least room between the side panels for the command bar to stand there.
+pub(crate) const LEAST_BAR: f32 = 560.0;
 /// Room kept at each end of a title row for the hide and close buttons, so the tabs stay centred
 /// and never run under them.
 pub(crate) const TITLE_BUTTONS_ROOM: f32 = 48.0;

@@ -19,13 +19,10 @@ pub(crate) fn chevron(
     painter.line_segment([tip, back - side * 4.5], stroke);
 }
 
-/// Laid over paper it gives Rhino 8's grey around a layout's page (157, 163, 170, measured), and
-/// leaves dark lines dark.
-const DESK_WASH: egui::Color32 = egui::Color32::from_rgba_unmultiplied_const(18, 33, 52, 102);
 /// A page's edge.
 const PAGE_EDGE: egui::Color32 = egui::Color32::from_rgb(20, 20, 22);
 
-/// A page lying on the desk in the view `area`, all of it drawn as paper already: a grey wash over
+/// A page lying on the desk in the view `area`, all of it drawn as paper already: a wash over
 /// `around`, the parts of the view the page leaves, through which everything beside the page goes on
 /// showing, and the page's edge.
 pub(crate) fn page_on_desk(
@@ -36,7 +33,7 @@ pub(crate) fn page_on_desk(
 ) {
     let painter = ui.painter_at(area);
     for part in around {
-        painter.rect_filled(*part, 0.0, DESK_WASH);
+        painter.rect_filled(*part, 0.0, crate::theme::current().desk);
     }
     let edge = egui::Stroke::new(1.0, PAGE_EDGE);
     painter.rect_stroke(page, 0.0, edge, egui::StrokeKind::Outside);

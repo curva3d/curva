@@ -368,14 +368,21 @@ fn segment(ui: &mut egui::Ui, chosen: bool, name: &str) -> egui::Response {
     );
     let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click());
     if chosen {
-        super::chosen_mark_inside(ui.painter(), rect, SEGMENT_RADIUS);
+        ui.painter()
+            .rect_filled(rect, SEGMENT_RADIUS, colours::on());
     } else if response.hovered() {
         ui.painter()
             .rect_filled(rect, SEGMENT_RADIUS, colours::hover());
     }
     pressed_wash_inside(ui, &response, rect, SEGMENT_RADIUS);
     let at = rect.center() - galley.size() / 2.0;
-    ui.painter().galley(at, galley, colours::text());
+    let words = if chosen {
+        colours::on_text()
+    } else {
+        colours::text()
+    };
+    ui.painter()
+        .galley_with_override_text_color(at, galley, words);
     let named = name.to_owned();
     response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Tab, true, chosen, &named));
     response

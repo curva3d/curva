@@ -6,7 +6,7 @@ use crate::ui_kit::{BAR_BUTTON, DIVIDER_ROOM, ROW, TIGHT_GAP};
 use eframe::egui;
 
 /// How few commands a group shows before the names go.
-const LEAST_NAMED: usize = 3;
+const LEAST_NAMED: usize = 2;
 
 /// What the bar shows at a width.
 #[derive(Clone, Debug, PartialEq, Eq)]

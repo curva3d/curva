@@ -146,13 +146,9 @@ impl Curva {
         let mut event = PanelEvent::Nothing;
         let font = ui_kit::title_font();
         let row = title_row_in(rect);
-        // The command bar has no title, so the grip that moves it is the empty part between its
-        // groups and Transform, leaving them their clicks.
-        let tabs_alone = place.is_command_tabs_alone();
         let galleys: Vec<_> = place
             .pieces
             .iter()
-            .filter(|_| !tabs_alone)
             .map(|piece| {
                 ui_kit::galley(
                     ui,
@@ -161,13 +157,7 @@ impl Curva {
                 )
             })
             .collect();
-        let grip = if tabs_alone {
-            let grip = self.command_bar.grip.unwrap_or(row.x_range());
-            egui::Rect::from_x_y_ranges(grip, rect.y_range())
-        } else {
-            row
-        };
-        if let Some(grabbed) = self.title_grip(ui, grip, rect, false) {
+        if let Some(grabbed) = self.title_grip(ui, row, rect, false) {
             event = grabbed;
         }
         let spacing = 18.0;
@@ -195,7 +185,7 @@ impl Curva {
 
     /// The title row as a whole, which moves the panel, and its menu with Reset layout and, for
     /// one with no buttons of its own (`bare`), Hide and Close.
-    pub(super) fn title_grip(
+    pub(crate) fn title_grip(
         &self,
         ui: &egui::Ui,
         row: egui::Rect,

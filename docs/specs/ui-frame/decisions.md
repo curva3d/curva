@@ -69,7 +69,7 @@ What was built differently from the pictures, and why. Added to as each step is 
 | 8 | A small tab hanging from the edge opens a side that is folded away | No tab: the arrow in its icons, or the icon of a panel | One way to do it, and nothing over the 3D view |
 | 8 | Opening a panel while everything is hidden with F12 | The other panels come back with it | Otherwise the panel asked for would stand alone, with no sign of the rest |
 | 8 | Focus view hides all but the model | The dividers between views stay, without the views' names, and the pointer keeps its signs while a command runs | Views can still be resized, and a command still shows what it waits for |
-| 8b | No least size named | The window is at least 640 high | Below that the bars and panels overlap |
+| 8b | No least size named | The window is at least 1040 wide and 640 high | Below that the bars and panels overlap |
 | 9 | Documentation: Layers, Properties and Layouts | Layers and Properties share one panel as tabs, and the panel at the left turns to Layouts | The right side keeps room for long lists |
 | 9 | Presentation | Without side panels | The picture is what matters there |
 | 8c | Closing asks how many changes to save | It asks without the number | Curva counts undo steps, which is not what a person would count |
@@ -79,3 +79,7 @@ What was built differently from the pictures, and why. Added to as each step is 
 | 4 | Architecture groups: Walls and openings, Floors and roofs, Structure, Going up, Styles | Walls and openings, Floors and roofs, Levels and stairs so far; Structure and Styles come with their first command. Views also has Sections and the sheets | A group with nothing in it says nothing, and Levels alone is not going up |
 | 4 | The specialization is chosen again at each start | It is kept with the settings | An architect picks it once |
 | 12 | Light mode: solids as in dark mode | Pale grey with dark edges; they were almost black | A house in light mode has to look like a drawing, not a shadow |
+| 13 | An arrow and a cross on every panel | The command bar has none: a right-click on an empty part hides or closes it | Its two islands are as narrow as what they hold, as in the pictures |
+| 13 | The bar moves commands behind the dots, then drops the names | The names stay while each group has two commands to show | Three groups with names fit between the panels of a 1280 wide window |
+| 13 | Panels at the sides end under their last row | They keep the height of the window | Nothing jumps as the selection changes, and long lists have room |
+| 13 | Print's button under the page | Under the choices at the left | The page gets the whole height |

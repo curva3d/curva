@@ -49,33 +49,75 @@ pub(crate) fn lit_panel_frame() -> egui::Frame {
         })
 }
 
+/// The places kept for the backdrop, the ground and the light of an island whose width is known
+/// only once what stands on it is drawn; [`fill_island`] fills them.
+pub(crate) fn kept_island(ui: &egui::Ui) -> [egui::layers::ShapeIdx; 3] {
+    [(); 3].map(|()| ui.painter().add(egui::Shape::Noop))
+}
+
+/// Draws an island at `rect` in the places `under` kept for it: a panel's ground, rounder.
+pub(crate) fn fill_island(
+    ui: &egui::Ui,
+    [backdrop, ground, light]: [egui::layers::ShapeIdx; 3],
+    rect: egui::Rect,
+    glass: bool,
+) {
+    let radius = super::ISLAND_RADIUS;
+    let frame = panel_frame_for(glass, 0.0)
+        .corner_radius(radius)
+        .inner_margin(0);
+    if glass {
+        ui.painter().set(backdrop, glass_behind(rect, radius));
+        ui.painter().set(light, edge_light(rect, radius));
+    }
+    ui.painter().set(ground, frame.paint(rect));
+}
+
+/// Room for what a panel of `size` holds, inside its margins, with nothing painted.
+pub(crate) fn panel_room(
+    ui: &mut egui::Ui,
+    size: egui::Vec2,
+    contents: impl FnOnce(&mut egui::Ui),
+) {
+    egui::Frame::NONE.inner_margin(PAD).show(ui, |ui| {
+        ui.set_max_size(size - egui::Vec2::splat(2.0 * PAD));
+        contents(ui);
+    });
+}
+
 /// The blurred view behind a glass panel at `rect` with corners of `radius`, under the tint its frame paints.
 pub(crate) fn glass_backdrop(ui: &egui::Ui, rect: egui::Rect, radius: u8) {
-    ui.painter().add(egui::Shape::from(
-        eframe::egui_wgpu::Callback::new_paint_callback(
+    ui.painter().add(glass_behind(rect, radius));
+}
+
+fn glass_behind(rect: egui::Rect, radius: u8) -> egui::Shape {
+    egui::Shape::from(eframe::egui_wgpu::Callback::new_paint_callback(
+        rect,
+        curva_viewport::Glass {
             rect,
-            curva_viewport::Glass {
-                rect,
-                radius: f32::from(radius),
-                // A dark panel lets no more than a dim grey through, so a white page or a light
-                // background behind it does not turn it pale (owner, 25 November 2026).
-                ceiling: if crate::theme::current().dark {
-                    0.3
-                } else {
-                    1.0
-                },
+            radius: f32::from(radius),
+            // A dark panel lets no more than a dim grey through, so a white page or a light
+            // background behind it does not turn it pale (owner, 25 November 2026).
+            ceiling: if crate::theme::current().dark {
+                0.3
+            } else {
+                1.0
             },
-        ),
-    ));
+        },
+    ))
 }
 
 /// The light catching the top edge of a glass panel at `rect`, as on Apple's frosted glass: a
 /// fine line inside the edge, brightest in the middle, fading towards the corners.
 pub(crate) fn glass_edge_light(ui: &egui::Ui, rect: egui::Rect, radius: u8) {
+    ui.painter().add(edge_light(rect, radius));
+}
+
+fn edge_light(rect: egui::Rect, radius: u8) -> egui::Shape {
     let radius = f32::from(radius);
     let (left, right, y) = (rect.min.x + radius, rect.max.x - radius, rect.min.y + 0.75);
     if right <= left {
-        return;
+        return egui::Shape::Noop;
     }
     let mut mesh = egui::Mesh::default();
     let steps = 16;
@@ -92,7 +134,7 @@ pub(crate) fn glass_edge_light(ui: &egui::Ui, rect: egui::Rect, radius: u8) {
             mesh.add_triangle(i - 1, i, i + 1);
         }
     }
-    ui.painter().add(egui::Shape::mesh(mesh));
+    egui::Shape::mesh(mesh)
 }
 
 /// A short note in a popup with a firm edge, with its `pivot` corner at `at`, that the

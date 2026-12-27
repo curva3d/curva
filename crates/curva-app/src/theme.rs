@@ -90,6 +90,9 @@ pub struct Theme {
     pub window: Color32,
     /// The 3D view's colour at the bottom, which it shades to from `window` at the top.
     pub window_low: Color32,
+    /// Laid over the paper around a sheet, so that the sheet lies on the view's own grey and what
+    /// is beside it still shows.
+    pub desk: Color32,
     /// A solid panel.
     pub panel: Color32,
     /// The tint laid over the blur on a glass panel.
@@ -127,6 +130,7 @@ pub const DARK: Theme = Theme {
     dark: true,
     window: Color32::from_rgb(0x5f, 0x62, 0x6c),
     window_low: Color32::from_rgb(0x45, 0x47, 0x50),
+    desk: Color32::from_rgba_unmultiplied_const(45, 47, 54, 204),
     panel: Color32::from_rgb(0x43, 0x45, 0x4d),
     glass: Color32::from_rgba_unmultiplied_const(0x3c, 0x3e, 0x46, 240),
     panel_edge: white_at(20),
@@ -149,6 +153,7 @@ pub const LIGHT: Theme = Theme {
     dark: false,
     window: Color32::WHITE,
     window_low: Color32::from_rgb(0xe4, 0xe7, 0xec),
+    desk: Color32::from_rgba_unmultiplied_const(190, 196, 206, 102),
     panel: Color32::WHITE,
     glass: Color32::from_rgba_unmultiplied_const(0xff, 0xff, 0xff, 230),
     panel_edge: black_at(15),

@@ -11,6 +11,7 @@ mod architecture;
 mod carry;
 mod choices;
 mod fit;
+mod islands;
 mod sheet;
 
 pub(crate) use architecture::{ARCHITECTURE_GROUPS, ARCHITECTURE_TAB};
@@ -236,8 +237,10 @@ pub(crate) struct CommandBar {
     before_sheet: Option<usize>,
     /// When the group last changed, for the fade.
     group_changed_at: f64,
-    /// The empty part between the groups and Transform, by which the bar is dragged.
-    pub(crate) grip: Option<egui::Rangef>,
+    /// Where its islands were drawn: the tab's groups, then Transform.
+    islands: Vec<egui::Rect>,
+    /// What was done to the bar by Transform's island: moved, hidden or closed.
+    moved: Option<crate::panels::frames::PanelEvent>,
     /// How tall its contents are with the panel's margins: the panel is made this tall when it
     /// holds them alone, so no room is wasted below the buttons.
     pub(crate) fit: f32,
@@ -323,8 +326,8 @@ impl Curva {
     pub(crate) fn command_tabs(&mut self, ui: &mut egui::Ui) {
         // The specializations without commands yet say when they come.
         if self.tab_group().is_none() {
-            ui.label(self.text.render(&Message::new("ui.specialization.later")));
-            self.command_bar.grip = Some(ui.max_rect().x_range());
+            let later = ui.label(self.text.render(&Message::new("ui.specialization.later")));
+            self.command_bar.islands = vec![islands::around(later.rect, ui.max_rect())];
             return;
         }
         let now = ui.input(|input| input.time);
@@ -333,18 +336,22 @@ impl Curva {
             ui.ctx().request_repaint();
         }
         let height = ui_kit::command_bar_height(ui);
-        let size = egui::vec2(ui.available_width(), height);
-        let (mut row, _) = ui.allocate_exact_size(size, egui::Sense::hover());
-        // Room for the marks that hide and close the panel.
-        row.max.x -= ui_kit::TITLE_BUTTONS_ROOM;
+        let whole =
+            egui::Rect::from_min_size(ui.max_rect().min, egui::vec2(ui.available_width(), height));
+        let mut row = whole;
         let mut pressed = Pressed::default();
-        let transform = self.transform_group(ui, row, &mut pressed);
-        row.max.x = transform - ui_kit::DIVIDER_ROOM;
+        let transform = self.transform_island(ui, row, &mut pressed);
+        row.max.x = transform - ui_kit::ISLANDS_APART;
         // In a layer of its own that takes no room: the row is taken already.
         let mut groups = ui.new_child(egui::UiBuilder::new().max_rect(row));
         groups.multiply_opacity(shown);
         let end = self.tab_groups(&groups, row, &mut pressed);
-        self.command_bar.grip = Some(egui::Rangef::new(end, transform));
+        // Only the groups' own island takes room, so the model shows and is used beside it.
+        ui.allocate_rect(row.with_max_x(end), egui::Sense::hover());
+        self.command_bar.islands = vec![
+            islands::around(row.with_max_x(end), whole),
+            islands::around(whole.with_min_x(transform), whole),
+        ];
         // The panel is made exactly this tall, so nothing is left empty below the buttons.
         self.command_bar.fit = height + 2.0 * PANEL_MARGIN;
         let bar = ui.max_rect().expand(PANEL_MARGIN);
@@ -367,14 +374,13 @@ impl Curva {
         tab_groups(self.settings.specialization, bar.on_sheet()).nth(bar.group)
     }
 
-    /// Transform, against the right end of `row`. Returns where it starts.
-    fn transform_group(&self, ui: &egui::Ui, row: egui::Rect, pressed: &mut Pressed) -> f32 {
+    /// Where Transform starts against the right end of `row`, and whether its names show.
+    fn transform_place(&self, ui: &egui::Ui, row: egui::Rect) -> (f32, bool) {
         let names = self.settings.bar.shown(BarGroup::Transform);
-        let widths: Vec<f32> = names
+        let width: f32 = names
             .iter()
-            .map(|name| ui_kit::command_width(ui, name))
-            .collect();
-        let width: f32 = widths.iter().map(|width| width + ui_kit::TIGHT_GAP).sum();
+            .map(|name| ui_kit::command_width(ui, name) + ui_kit::TIGHT_GAP)
+            .sum();
         // It keeps at most half of the bar; past that its names go, as the others' do.
         let named = !self.settings.bar.no_names && width <= row.width() / 2.0;
         let width = if named {
@@ -382,7 +388,17 @@ impl Curva {
         } else {
             (ui_kit::BAR_BUTTON + ui_kit::TIGHT_GAP) * names.len() as f32
         };
-        let left = row.max.x - width + ui_kit::TIGHT_GAP;
+        (row.max.x - width + ui_kit::TIGHT_GAP, named)
+    }
+
+    /// Transform, against the right end of `row`.
+    fn transform_group(&self, ui: &egui::Ui, row: egui::Rect, pressed: &mut Pressed) {
+        let names = self.settings.bar.shown(BarGroup::Transform);
+        let widths: Vec<f32> = names
+            .iter()
+            .map(|name| ui_kit::command_width(ui, name))
+            .collect();
+        let (left, named) = self.transform_place(ui, row);
         let at = (left, row.min.y, ui_kit::BAR_BUTTON_HEIGHT);
         let place = fit::place(at, &widths, named, false);
         self.bar_group(ui, (BarGroup::Transform, &names, named), &place, pressed);
@@ -391,7 +407,6 @@ impl Curva {
             place,
             cut: false,
         });
-        left
     }
 
     /// The groups of the tab, from the left of `row`. Returns where they end.
