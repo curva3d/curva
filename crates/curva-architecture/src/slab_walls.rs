@@ -76,7 +76,11 @@ pub fn record_value(record: &FollowsWalls) -> serde_json::Value {
 /// # Errors
 ///
 /// A message when the walls' outlines do not join into a closed loop, or the pick lies in none.
-pub fn walls_outline(doc: &Document, walls: &[u64], edge: Edge) -> Result<Vec<Vec<Point>>, String> {
+pub fn outline_for_record(
+    doc: &Document,
+    record: &FollowsWalls,
+) -> Result<Vec<Vec<Point>>, String> {
+    let walls = &record.walls;
     let millimetres = doc.state().unit.millimetres();
     let level = walls
         .iter()
@@ -111,11 +115,6 @@ pub fn walls_outline(doc: &Document, walls: &[u64], edge: Edge) -> Result<Vec<Ve
         .filter(|line| segments.contains(&(key(line.start), key(line.end))))
         .collect();
     let outlines = wall_outlines(&lines)?;
-    let record = FollowsWalls {
-        walls: walls.to_vec(),
-        measure: edge.measure(),
-        offset: 0.0,
-    };
     let mut loops: Vec<Vec<Point>> = Vec::new();
     for pick in &picks {
         let mut loop_ = outline_again(&outlines, *pick, millimetres, &record)?;
@@ -127,6 +126,51 @@ pub fn walls_outline(doc: &Document, walls: &[u64], edge: Edge) -> Result<Vec<Ve
         }
     }
     Ok(loops)
+}
+
+/// The outline the walls make at `edge`, as the command first draws it: the walls as a record with
+/// no offset.
+///
+/// # Errors
+///
+/// As [`outline_for_record`].
+pub fn walls_outline(doc: &Document, walls: &[u64], edge: Edge) -> Result<Vec<Vec<Point>>, String> {
+    let record = FollowsWalls {
+        walls: walls.to_vec(),
+        measure: edge.measure(),
+        offset: 0.0,
+    };
+    outline_for_record(doc, &record)
+}
+
+/// Sets a slab's outline from the walls its record names. It is called by the change that moved or
+/// re-thicknessed those walls, so the new outline is one undo step with that change. A slab with no
+/// record is left alone. When the walls no longer close, the slab keeps its last outline and the
+/// command bar says so.
+///
+/// # Errors
+///
+/// The gap's message, when the walls do not close.
+pub fn set_outline_from_record(doc: &mut Document, slab: u64) -> Result<(), String> {
+    let Some(record) = doc.opo_object(slab).and_then(|o| record_of(&o.values)) else {
+        return Ok(());
+    };
+    let loops = match outline_for_record(doc, &record) {
+        Ok(loops) => loops,
+        Err(gap) => {
+            curva_document::log_file::say("ui.slab_walls_gap", Vec::new(), &gap);
+            return Err(gap);
+        }
+    };
+    let Some(outline) = loops.into_iter().next() else {
+        return Ok(());
+    };
+    doc.edit_opo(slab, |object| {
+        object
+            .inputs
+            .insert(crate::slabs::BOUNDARY.to_owned(), outline);
+    });
+    Ok(())
 }
 
 #[cfg(test)]
