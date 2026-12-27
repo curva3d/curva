@@ -21,6 +21,7 @@ pub mod library_inputs;
 pub mod library_versions;
 pub mod members;
 pub mod settings;
+pub mod slab_layers;
 pub mod slabs;
 pub mod style;
 pub mod wall_types;
