@@ -228,10 +228,8 @@ impl Curva {
         let millimetres = self.doc.state().unit.millimetres();
         let units = quantities::members::path_length_units(path);
         ui_kit::section(ui, "Quantities".to_owned());
-        ui.label(format!(
-            "Length along its axis {:.2} m",
-            units * (millimetres / 1000.0)
-        ));
+        ui.label(format!("Length {:.2} m", units * (millimetres / 1000.0)))
+            .on_hover_text("Along the member's axis, not its plan run");
         if let Some(volume) = quantities::members::member_volume_m3(&opo.values, path, millimetres)
         {
             ui.label(format!(
