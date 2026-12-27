@@ -337,6 +337,21 @@ mod tests {
     }
 
     #[test]
+    fn objects_outside_a_block_edit_are_dimmed_and_cannot_be_picked() {
+        let mut doc = Document::default();
+        let _outside = doc.add(Curve::line([-20.0, 0.0, 0.0], [20.0, 0.0, 0.0]).unwrap());
+        let stick = doc.add(Curve::line([-20.0, 5.0, 0.0], [20.0, 5.0, 0.0]).unwrap());
+        let (_, instance) = doc.define_block("Stick".to_owned(), [0.0; 3], &[stick]);
+        doc.start_block_edit(instance).unwrap();
+        let outlines = Outlines::of(doc.state());
+        let camera = Camera::default();
+        let outside_at = camera.project([5.0, 0.0, 0.0], SIZE).unwrap();
+        assert_eq!(outlines.pick(&camera, outside_at, SIZE, 6.0), None);
+        let editing_at = camera.project([5.0, 5.0, 0.0], SIZE).unwrap();
+        assert!(outlines.pick(&camera, editing_at, SIZE, 6.0).is_some());
+    }
+
+    #[test]
     fn while_asked_for_locked_objects_only_locked_ones_can_be_picked() {
         let mut doc = Document::default();
         let open = doc.add(Curve::line([-20.0, 0.0, 0.0], [20.0, 0.0, 0.0]).unwrap());

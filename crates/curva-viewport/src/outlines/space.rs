@@ -29,6 +29,12 @@ impl Outlines {
             .context
             .as_ref()
             .is_some_and(|held| same_context(held, state));
+        // Whether a block edit started or ended since: then every object's look (dimmed outside
+        // the edit) is worked out again, not only the ones that changed.
+        let edit_same = cache
+            .context
+            .as_ref()
+            .is_some_and(|held| held.block_edit == state.block_edit);
         let mut earlier = std::mem::take(&mut cache.drawn);
         let objects: Vec<&Arc<Object>> =
             state.objects.iter().filter(|o| o.space == space).collect();
@@ -56,7 +62,7 @@ impl Outlines {
                                     context_same && !block_has_fields(state, instance.definition, 0)
                                 }
                                 Shape::Annotation(_) => context_same,
-                                _ => true,
+                                _ => edit_same,
                             } =>
                     {
                         Some(part)
