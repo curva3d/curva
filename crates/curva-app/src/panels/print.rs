@@ -173,13 +173,13 @@ fn page_preview(
         });
         ui.ctx().request_repaint_after(ui_kit::PROGRESS_EVERY);
     }
-    if let Some(page) = page {
+    if let Some((page, strokes)) = page {
         let width = ui.available_width().max(120.0);
         let aspect = (page.size[1] / page.size[0].max(1e-9)) as f32;
         let room = ui.available_height() - ui_kit::ROW - ui_kit::ITEM_GAP;
         let height = (width * aspect).min(room.max(ui_kit::MOST_PREVIEW_HEIGHT));
         let (rect, _) = ui.allocate_exact_size(egui::vec2(width, height), egui::Sense::hover());
-        super::print_preview::paint_page(ui, page, rect);
+        super::print_preview::paint_page(ui, page, strokes, rect);
     }
     if let Some(page) = ui_kit::step_through(ui, page_index, count) {
         panel.page = page;
