@@ -309,4 +309,36 @@ mod tests {
         doc.refresh_history();
         assert!(doc.opo_object(id).and_then(|o| o.built).is_some());
     }
+
+    /// A rectangle `w` by `h` millimetres, on the ground.
+    fn rectangle(w: f64, h: f64) -> Vec<Point> {
+        vec![[0.0, 0.0, 0.0], [w, 0.0, 0.0], [w, h, 0.0], [0.0, h, 0.0]]
+    }
+
+    #[test]
+    fn a_slab_side_change_gives_the_new_plan_area_times_its_thickness() {
+        // 6 m by 4 m becomes 8 m by 4 m: plan area 24e6 mm² becomes 32e6 mm², 290 mm thick.
+        let before =
+            measured(&solids(&rectangle(6000.0, 4000.0), &[], &Map::new(), 1.0).expect("builds")).0;
+        let after =
+            measured(&solids(&rectangle(8000.0, 4000.0), &[], &Map::new(), 1.0).expect("builds")).0;
+        assert!((before - 24.0e6 * 290.0).abs() < 1e4, "{before}");
+        assert!((after - 32.0e6 * 290.0).abs() < 1e4, "{after}");
+    }
+
+    #[test]
+    fn a_hole_keeps_its_cut_after_the_slab_side_changes() {
+        // The 1 m square hole at 1 m, 1 m stays cut out of the 8 m by 4 m slab: (32e6 - 1e6) mm² at 290 mm.
+        let hole = vec![
+            [1000.0, 1000.0, 0.0],
+            [2000.0, 1000.0, 0.0],
+            [2000.0, 2000.0, 0.0],
+            [1000.0, 2000.0, 0.0],
+        ];
+        let after = measured(
+            &solids(&rectangle(8000.0, 4000.0), &[hole], &Map::new(), 1.0).expect("builds"),
+        )
+        .0;
+        assert!((after - 31.0e6 * 290.0).abs() < 1e4, "{after}");
+    }
 }

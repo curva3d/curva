@@ -7,7 +7,7 @@
 
 use crate::blocks::{BlockDefinition, Instance, PLACED_AS_IS, Placement, followed_by, inverse};
 use crate::levels::OnLevel;
-pub use crate::opo_fit::{fitted_distance, slide_for_width};
+pub use crate::opo_fit::{WidthError, fitted_distance, slide_for_width};
 use crate::{Document, Object, Shape};
 use curva_kernel::Point;
 use serde::{Deserialize, Serialize};
