@@ -481,6 +481,8 @@ impl Document {
                     None => false,
                 });
         }
+        // A revision table on the copy lists the copy's own revisions, not the original's.
+        self.point_revision_tables(id, copy);
         Some(copy)
     }
 
