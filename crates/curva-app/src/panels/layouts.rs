@@ -54,6 +54,8 @@ enum Asked {
     Open(Option<u64>),
     Copy(u64),
     Duplicate(u64),
+    /// A copy of the sheet with copies of the views its details show.
+    DuplicateWithViews(u64),
     UseAsTemplate(u64),
     NewSheet(String),
     Delete(Row),
@@ -397,6 +399,7 @@ impl Curva {
                 ("ui.layouts.rename", Asked::Rename(Row::Layout(id))),
                 ("ui.layouts.copy", Asked::Copy(id)),
                 ("ui.layouts.duplicate", Asked::Duplicate(id)),
+                ("ui.layouts.duplicate_views", Asked::DuplicateWithViews(id)),
                 ("ui.layouts.print", Asked::Print(Row::Layout(id))),
             ];
             for (key, does) in plain {
@@ -469,6 +472,20 @@ impl Curva {
                 self.stop_command();
                 self.go_to_space(Some(id));
                 self.processor.submit(&mut self.doc, "UseAsTemplate");
+            }
+            Asked::DuplicateWithViews(id) => {
+                self.stop_command();
+                let name = match self.doc.layout(id) {
+                    Some(layout) if !layout.name.is_empty() => {
+                        self.doc.unused_layout_name(&layout.name)
+                    }
+                    _ => String::new(),
+                };
+                let mut copy = None;
+                self.undoable(|doc| copy = doc.duplicate_sheet_with_views(id, name));
+                if let Some(copy) = copy {
+                    self.go_to_space(Some(copy));
+                }
             }
             Asked::Duplicate(id) => {
                 self.stop_command();
