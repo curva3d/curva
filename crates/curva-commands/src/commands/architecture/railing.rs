@@ -327,31 +327,51 @@ fn runs_of_sides(rings: &[Vec<Point>], sides: &[Side]) -> Vec<Vec<Side>> {
     out
 }
 
-/// A stair has its own railings, on its left and right: the side picked is switched on. The side is
-/// the nearest piece of its path, left or right of its direction.
+/// The railing switch a picked point of a stair means: a spiral's inner or outer side, by its
+/// distance from the centre; a straight stair's left or right; a turning stair's inner side (the
+/// side of its turn) or outer side. The side is the nearest piece of the stair's path.
+fn switch_of(stair: &OpoObject, pick: Point) -> &'static str {
+    let path = stair
+        .inputs
+        .get(stairs::PATH)
+        .map_or(&[][..], Vec::as_slice);
+    let dist = |a: Point, b: Point| (a[0] - b[0]).hypot(a[1] - b[1]);
+    if stair.opo_type == stairs::SPIRAL && path.len() >= 2 {
+        let (centre, start) = (path[0], path[1]);
+        return if dist(pick, centre) < dist(start, centre) / 2.0 {
+            "railing_inner"
+        } else {
+            "railing_outer"
+        };
+    }
+    let Some(piece) = path.windows(2).min_by(|a, b| {
+        distance_to_segment(pick, a[0], a[1]).total_cmp(&distance_to_segment(pick, b[0], b[1]))
+    }) else {
+        return "railing_left";
+    };
+    let (dx, dy) = (piece[1][0] - piece[0][0], piece[1][1] - piece[0][1]);
+    let left = dx * (pick[1] - piece[0][1]) - dy * (pick[0] - piece[0][0]) > 0.0;
+    let turn = stair.values.get("turn").and_then(|v| v.as_str());
+    match turn {
+        Some(turn) if left == (turn == "left") => "railing_inner",
+        Some(_) => "railing_outer",
+        None if left => "railing_left",
+        None => "railing_right",
+    }
+}
+
+/// A stair has its own railings, on its sides: the side picked is switched on.
 fn on_stair(cx: &Context<'_>, id: u64) -> Result<Made, Message> {
     let Some(stair) = cx.doc.opo_object(id) else {
         return Ok(Made::default());
     };
-    let Some(path) = stair.inputs.get(stairs::PATH).filter(|p| p.len() >= 2) else {
+    if stair.inputs.get(stairs::PATH).is_none_or(|p| p.len() < 2) {
         return Err(Message::new("error.railing.not_slab"));
-    };
+    }
     let mut values = stair.values.clone();
     let mut picked = false;
     for pick in cx.values.iter().skip(1).filter_map(Value::point) {
-        let Some(piece) = path.windows(2).min_by(|a, b| {
-            distance_to_segment(pick, a[0], a[1]).total_cmp(&distance_to_segment(pick, b[0], b[1]))
-        }) else {
-            continue;
-        };
-        let (dx, dy) = (piece[1][0] - piece[0][0], piece[1][1] - piece[0][1]);
-        let left = dx * (pick[1] - piece[0][1]) - dy * (pick[0] - piece[0][0]) > 0.0;
-        let key = if left {
-            "railing_left"
-        } else {
-            "railing_right"
-        };
-        values.insert(key.to_owned(), true.into());
+        values.insert(switch_of(stair, pick).to_owned(), true.into());
         picked = true;
     }
     if !picked {
@@ -1119,5 +1139,23 @@ mod tests {
         processor.submit(&mut doc, "");
         let switched = doc.opo_object(stair).expect("the stair");
         assert_eq!(switched.values["railing_left"], true);
+    }
+
+    #[test]
+    fn a_stair_side_is_its_left_or_right_railing_when_straight_and_inner_or_outer_when_it_turns() {
+        let path =
+            |a: Point, b: Point| OpoObject::new(stairs::STRAIGHT).with_input(PATH, vec![a, b]);
+        let straight = path([0.0, 0.0, 0.0], [4000.0, 0.0, 0.0]);
+        assert_eq!(switch_of(&straight, [2000.0, 800.0, 0.0]), "railing_left");
+        assert_eq!(switch_of(&straight, [2000.0, -800.0, 0.0]), "railing_right");
+        let mut turning = path([0.0, 0.0, 0.0], [4000.0, 0.0, 0.0]);
+        turning.opo_type = stairs::L_SHAPED.to_owned();
+        turning.values.insert("turn".to_owned(), "left".into());
+        assert_eq!(switch_of(&turning, [2000.0, 800.0, 0.0]), "railing_inner");
+        assert_eq!(switch_of(&turning, [2000.0, -800.0, 0.0]), "railing_outer");
+        let spiral = OpoObject::new(stairs::SPIRAL)
+            .with_input(PATH, vec![[0.0, 0.0, 0.0], [2000.0, 0.0, 0.0]]);
+        assert_eq!(switch_of(&spiral, [500.0, 0.0, 0.0]), "railing_inner");
+        assert_eq!(switch_of(&spiral, [1800.0, 0.0, 0.0]), "railing_outer");
     }
 }
