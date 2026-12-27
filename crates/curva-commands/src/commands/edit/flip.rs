@@ -2,7 +2,7 @@
 
 use crate::commands::{ask_objects, bodies_of, curves_of, objects_or_selection};
 use crate::{Answer, Command, Message, Step};
-use curva_document::Document;
+use curva_document::{Document, OpeningSide};
 
 /// The running command.
 #[derive(Default)]
@@ -27,6 +27,12 @@ impl Command for Flip {
                     flipped += 1;
                 }
                 Err(_) => unchanged += 1,
+            }
+        }
+        // A hosted door or window turns its swing side over, as its arrow does; walls are not here yet.
+        for id in chosen.iter().copied() {
+            if doc.flip_opening(id, OpeningSide::Swing) {
+                flipped += 1;
             }
         }
         if unchanged > 0 {
@@ -87,5 +93,26 @@ mod tests {
             doc.state().objects[0].curve().unwrap().sample().unwrap()[0],
             [0.0; 3]
         );
+    }
+
+    #[test]
+    fn a_door_swing_turns_over_when_flipped() {
+        use curva_document::opo::{Host, OpoObject};
+        let mut doc = Document::default();
+        let door = doc.add_opo(OpoObject::new("door-single-swing").hosted(Host::new(7, 500.0)));
+        doc.select(&[door]);
+        run(&mut doc, &["flip"]);
+        assert!(doc.opo_object(door).unwrap().host.unwrap().swing_flipped);
+    }
+
+    #[test]
+    fn a_door_swing_turns_over_and_it_is_one_undo_step() {
+        use curva_document::opo::{Host, OpoObject};
+        let mut doc = Document::default();
+        let door = doc.add_opo(OpoObject::new("door-single-swing").hosted(Host::new(7, 500.0)));
+        doc.select(&[door]);
+        // Flip turns the swing over, and undo puts it back: one step.
+        run(&mut doc, &["flip", "undo"]);
+        assert!(!doc.opo_object(door).unwrap().host.unwrap().swing_flipped);
     }
 }
