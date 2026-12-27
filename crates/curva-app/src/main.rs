@@ -46,6 +46,7 @@ mod desktop;
 mod dimension_edit;
 mod dimension_layout;
 mod dots;
+mod drawing_aids;
 mod file_dialogs;
 mod flat_space;
 mod gestures;
@@ -258,6 +259,8 @@ struct Curva {
     startup: Startup,
     /// The panels' focus, sliding and dragging.
     frames: Frames,
+    /// The undo steps of drags on numbers in the panels: one drag is one step.
+    drags: curva_document::DragSteps,
     /// The Settings panel's tab and the questions it is asking.
     settings_ui: SettingsUi,
     /// The top bar's chosen command tab and specialization.
@@ -269,14 +272,11 @@ struct Curva {
 
 impl Curva {
     fn new(context: &eframe::CreationContext<'_>, benchmark: Option<BenchmarkScene>) -> Self {
-        context.egui_ctx.set_fonts(theme::fonts());
         install_renderers(context);
         let mut doc = curva_formats::new_document();
         let (left_behind, autosave) = autosaving(&doc, benchmark);
         let panes = starting_panes(&mut doc, benchmark);
-        let settings = kept(theme::file(), benchmark, theme::Settings::load);
-        let mut command_bar = command_bar::CommandBar::default();
-        command_bar.enter(settings.specialization, 0.0);
+        let (settings, command_bar) = settings_and_bar(benchmark);
         Self {
             doc,
             processor: command_processor(benchmark.is_none()),
@@ -336,17 +336,24 @@ impl Curva {
             assistant: AssistantPanel::default(),
             gumball_state: GumballState::default(),
             mouse: MouseState::default(),
-            startup: Startup {
-                left_behind,
-                ..Startup::default()
-            },
+            startup: Startup::after(left_behind),
             frames: Frames::default(),
+            drags: Default::default(),
             settings_ui: SettingsUi::default(),
             bar: TopBar::default(),
             command_bar,
             drawing: ViewportCache::default(),
         }
     }
+}
+
+/// The settings kept, and the command bar open in the specialization they name.
+fn settings_and_bar(
+    benchmark: Option<BenchmarkScene>,
+) -> (theme::Settings, command_bar::CommandBar) {
+    let settings = kept(theme::file(), benchmark, theme::Settings::load);
+    let bar = command_bar::CommandBar::opened(settings.specialization);
+    (settings, bar)
 }
 
 /// What the user's `file` keeps, read by `load`, or the standard: a benchmark always runs with the
@@ -382,9 +389,10 @@ fn command_processor(dialogs: bool) -> Processor {
     processor
 }
 
-/// Hands egui's renderer Curva's line drawer, and what Bevy starts from the first time a view
+/// Hands egui Curva's fonts, and its renderer Curva's line drawer, and what Bevy starts from the first time a view
 /// draws with it (decision 0028).
 fn install_renderers(context: &eframe::CreationContext<'_>) {
+    context.egui_ctx.set_fonts(theme::fonts());
     let Some(state) = context.wgpu_render_state.as_ref() else {
         return;
     };
@@ -543,6 +551,8 @@ impl Curva {
     }
 
     fn frame_ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
+        let (down, escape) = ui.input(|i| (i.pointer.any_down(), i.key_pressed(egui::Key::Escape)));
+        self.drags.observe(&mut self.doc, down, escape);
         self.take_ui_harnesses(ui);
         self.apply_theme(ui.ctx());
         self.serve_file_dialogs(frame);
