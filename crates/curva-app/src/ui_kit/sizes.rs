@@ -344,3 +344,14 @@ pub(crate) const HANDLES_MIN: f32 = 80.0;
 pub(crate) const DIMENSION_LABEL_FIT: f32 = 40.0;
 /// How far a number that does not fit moves out from its line, in pixels.
 pub(crate) const DIMENSION_LABEL_OUT: f32 = 16.0;
+
+/// A grip's side, in points (the square or the ring of a handle).
+pub(crate) const GRIP_SIDE: f32 = 9.0;
+/// How near the pointer must be to a grip before it reacts, in points.
+pub(crate) const REACH_PX: f32 = 16.0;
+/// The clear space kept around the gumball, in points.
+pub(crate) const GUMBALL_CLEAR_PX: f32 = 24.0;
+/// The clear space an arrow keeps from the points it must not cover, in points.
+pub(crate) const ARROW_CLEAR: f32 = 10.0;
+/// How far an arrow steps when it moves aside, in points.
+pub(crate) const ARROW_STEP: f32 = 14.0;

@@ -31,6 +31,12 @@ pub(crate) struct Frames {
     pub(crate) resize_from: Option<layout::Layout>,
     /// An opening's size being typed or dragged in the view, if any.
     pub(crate) opening_edit: Option<crate::opening_dimensions::OpeningEdit>,
+    /// A window's sill or head being dragged, if any.
+    pub(crate) sill_drag: Option<crate::window_sill_head::SillDrag>,
+    /// A wall's side or down arrow being dragged, if any.
+    pub(crate) arrow_drag: Option<crate::wall_arrows::ArrowDrag>,
+    /// A wall's height grip being dragged, if any.
+    pub(crate) height_drag: Option<crate::wall_handles::HeightDrag>,
     /// A size line of the selected object being typed in the view, if any.
     pub(crate) size_edit: Option<crate::size_dimensions::SizeEdit>,
     /// The window as the panels were last laid out in it: when it changes, they follow at once.
