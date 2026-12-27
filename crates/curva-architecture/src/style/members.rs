@@ -310,6 +310,9 @@ pub fn take_style(
 /// rename and every object's name back.
 pub fn rename_style(doc: &mut Document, kind: &str, from: &str, to: &str) -> Option<usize> {
     let to = to.trim();
+    if to.is_empty() {
+        return None;
+    }
     let exists = |name: &str| {
         doc.object_styles()
             .iter()

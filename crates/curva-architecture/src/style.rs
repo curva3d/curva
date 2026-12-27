@@ -157,6 +157,8 @@ pub struct Style {
 /// Why a style change was refused.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Error {
+    /// A style needs a name: the one given is empty or only spaces.
+    NameEmpty,
     /// A style of this kind already has this name.
     NameTaken(String),
     /// No style of this kind has this name.
@@ -190,6 +192,7 @@ pub enum Error {
 impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            Error::NameEmpty => write!(f, "a style needs a name"),
             Error::NameTaken(name) => write!(f, "a style named {name} already exists"),
             Error::NoSuchStyle(name) => write!(f, "there is no style named {name}"),
             Error::InUse(name) => write!(f, "{name} is used by objects and cannot be deleted"),
@@ -303,9 +306,13 @@ impl Styles {
     ///
     /// # Errors
     ///
-    /// When `from` does not exist or `to` is taken for its kind.
+    /// When `from` does not exist, `to` is empty, or `to` is taken for its kind.
     pub fn rename(&mut self, kind: Kind, from: &str, to: &str) -> Result<(), Error> {
         let at = self.index(kind, from)?;
+        let to = to.trim();
+        if to.is_empty() {
+            return Err(Error::NameEmpty);
+        }
         if from != to && self.get(kind, to).is_some() {
             return Err(Error::NameTaken(to.to_owned()));
         }

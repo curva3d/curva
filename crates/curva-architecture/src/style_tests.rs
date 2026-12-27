@@ -847,3 +847,15 @@ fn a_new_member_keeps_its_typed_value_through_a_style_change_in_mm_and_metres() 
     assert!(doc.undo());
     assert_eq!(value(&doc, "panel_width"), Some(0.3), "one undo takes the style change back");
 }
+
+#[test]
+fn an_empty_or_blank_name_is_refused_with_a_reason_and_nothing_changes() {
+    let mut styles = column_styles();
+    assert_eq!(
+        styles.rename(Kind::Column, "Concrete", "   "),
+        Err(Error::NameEmpty)
+    );
+    assert_eq!(styles.rename(Kind::Column, "Concrete", ""), Err(Error::NameEmpty));
+    assert!(styles.get(Kind::Column, "Concrete").is_some());
+    assert_eq!(Error::NameEmpty.to_string(), "a style needs a name");
+}
