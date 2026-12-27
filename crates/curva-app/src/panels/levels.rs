@@ -230,7 +230,7 @@ impl Curva {
 
     /// Makes one change from the panel, as one undo step.
     fn apply_change(&mut self, change: Change) {
-        let mut refused = false;
+        let mut refused: Option<&'static str> = None;
         self.undoable(|doc| {
             match change {
                 Change::Current(id) => {
@@ -255,10 +255,14 @@ impl Curva {
                     doc.rename_level(id, &name);
                 }
                 Change::Height(id, height) => {
-                    doc.set_level_elevation(id, height);
+                    if !doc.set_level_elevation(id, height) {
+                        refused = Some("ui.levels.height_refused");
+                    }
                 }
                 Change::Delete(id) => {
-                    refused = !doc.remove_level(id);
+                    if !doc.remove_level(id) {
+                        refused = Some("ui.levels.delete_refused");
+                    }
                 }
                 Change::Building(id, building) => {
                     doc.put_level_in_building(id, building);
@@ -266,19 +270,23 @@ impl Curva {
                 Change::DuplicateLevel(id) => {
                     doc.duplicate_level(id);
                 }
-                other => Self::apply_building(doc, other),
+                other => Self::apply_building(doc, other, &mut refused),
             }
             // Walls move and stretch with their levels.
             doc.refresh_history();
         });
-        if refused {
-            let line = self.text.render(&Message::new("ui.levels.delete_refused"));
+        if let Some(key) = refused {
+            let line = self.text.render(&Message::new(key));
             self.processor.note(line);
         }
     }
 
     /// Applies the building, sub-level and saved-state changes, inside the undo step `apply_change` opens.
-    fn apply_building(doc: &mut curva_document::Document, change: Change) {
+    fn apply_building(
+        doc: &mut curva_document::Document,
+        change: Change,
+        refused: &mut Option<&'static str>,
+    ) {
         match change {
             Change::ShowBuilding(id) => {
                 let shown: Vec<u64> = doc
@@ -296,8 +304,11 @@ impl Curva {
             Change::AddLevelIn(id, name) => {
                 let levels = &doc.state().levels;
                 let elevation = levels.offered_elevation_in(Some(id), doc.state().unit);
-                if let Some(level) = doc.add_level(&name, elevation) {
-                    doc.put_level_in_building(level, Some(id));
+                match doc.add_level(&name, elevation) {
+                    Some(level) => {
+                        doc.put_level_in_building(level, Some(id));
+                    }
+                    None => *refused = Some("ui.levels.add_refused"),
                 }
             }
             Change::DuplicateBuilding(id) => {
@@ -307,11 +318,15 @@ impl Curva {
                 doc.set_building_boundary(id, curve);
             }
             Change::AddBuilding(name) => {
-                doc.add_building(&name, 0.0);
+                if doc.add_building(&name, 0.0).is_none() {
+                    *refused = Some("ui.levels.building_refused");
+                }
             }
             Change::AddSub(id, name) => {
                 let step = 1500.0 / doc.state().unit.millimetres();
-                doc.add_sub_level(id, &name, step);
+                if doc.add_sub_level(id, &name, step).is_none() {
+                    *refused = Some("ui.levels.sub_refused");
+                }
             }
             Change::SaveState(name) => {
                 doc.save_level_state(&name);
@@ -646,18 +661,26 @@ impl Curva {
         // The new level goes in the building of the current level, a storey above its highest.
         let building = levels.current().and_then(|l| l.building);
         let elevation = levels.offered_elevation_in(building, self.doc.state().unit);
+        let mut refused = None;
         self.undoable(|doc| {
-            if let Some(id) = doc.add_level(&name, elevation) {
-                doc.put_level_in_building(id, building);
+            match doc.add_level(&name, elevation) {
+                Some(id) => {
+                    doc.put_level_in_building(id, building);
+                }
+                None => refused = Some("ui.levels.add_refused"),
             }
             doc.refresh_history();
         });
+        if let Some(key) = refused {
+            let line = self.text.render(&Message::new(key));
+            self.processor.note(line);
+        }
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::free_name;
+    use super::{Change, Curva, free_name};
     use curva_document::Document;
 
     #[test]
@@ -667,5 +690,43 @@ mod tests {
         doc.add_level("Level 3", 3000.0);
         let name = free_name(&doc.state().levels, |n| format!("Level {n}"));
         assert_eq!(name, "Level 4");
+    }
+
+    #[test]
+    fn a_level_sub_level_or_building_that_cannot_be_added_says_why() {
+        let mut doc = Document::default();
+        let ground = doc.add_level("Ground", 0.0).expect("a level");
+        let tower = doc.add_building("Tower", 0.0).expect("a building");
+        let mut refused = None;
+        Curva::apply_building(
+            &mut doc,
+            Change::AddSub(ground, String::new()),
+            &mut refused,
+        );
+        assert_eq!(refused, Some("ui.levels.sub_refused"));
+        let mut refused = None;
+        Curva::apply_building(&mut doc, Change::AddBuilding(String::new()), &mut refused);
+        assert_eq!(refused, Some("ui.levels.building_refused"));
+        let mut refused = None;
+        Curva::apply_building(
+            &mut doc,
+            Change::AddLevelIn(tower, "Ground".to_owned()),
+            &mut refused,
+        );
+        assert_eq!(refused, Some("ui.levels.add_refused"));
+    }
+
+    #[test]
+    fn a_sub_level_with_a_new_name_is_added_and_nothing_is_said() {
+        let mut doc = Document::default();
+        let ground = doc.add_level("Ground", 0.0).expect("a level");
+        let mut refused = None;
+        Curva::apply_building(
+            &mut doc,
+            Change::AddSub(ground, "Mezzanine".to_owned()),
+            &mut refused,
+        );
+        assert_eq!(refused, None);
+        assert_eq!(doc.state().levels.all().len(), 2);
     }
 }

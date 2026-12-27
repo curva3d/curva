@@ -2147,3 +2147,7 @@ error.defaultlayer.no_layer = There is no layer of that name.
 done.defaultlayer.set = New {0} objects go on layer {1}.
 done.defaultlayer.cleared = New {0} objects go on the current layer.
 ui.levels.delete_refused = A level with sub-levels isn't deleted. Delete its sub-levels first.
+ui.levels.add_refused = The level isn't added: its name is empty or already used.
+ui.levels.sub_refused = The sub-level isn't added: its name is empty or already used, or its level is missing.
+ui.levels.building_refused = The building isn't added: its name is empty or already used.
+ui.levels.height_refused = The height isn't a number, so the level keeps its height.
