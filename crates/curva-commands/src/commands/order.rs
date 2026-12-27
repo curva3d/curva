@@ -162,6 +162,8 @@ pub(super) const ORDER: &[&str] = &[
     "SelOpenMesh",
     "SelClosedMesh",
     "SelSubD",
+    "SelColumns",
+    "SelBeams",
     "SelID",
     "SelGroup",
     "SelChain",

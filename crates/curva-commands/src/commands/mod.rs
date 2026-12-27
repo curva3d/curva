@@ -555,6 +555,8 @@ mod tests {
         "SelOpenMesh",
         "SelClosedMesh",
         "SelSubD",
+        "SelColumns",
+        "SelBeams",
         "SelID",
         "SelGroup",
         "Plan",

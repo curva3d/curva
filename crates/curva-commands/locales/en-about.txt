@@ -477,3 +477,5 @@ about.Beam = A beam between two points, at its level or elevation
 about.BeamFromCurves = Beams along the curves picked
 about.ColumnExtend = Column up to the flat slab above it
 about.ColumnUnextend = Column back to its own height
+about.SelColumns = Select every column
+about.SelBeams = Select every beam
