@@ -45,7 +45,7 @@ mod tests {
     fn select_stairs_adds_the_stairs_and_no_walls() {
         let mut doc = Document::default();
         run(&mut doc, &["wall", "height", "3000", "0,0", "6000,0", ""]);
-        run(&mut doc, &["stair", "0,1000", "4000,1000", ""]);
+        run(&mut doc, &["stair", "0,1000", "4000,1000", "", ""]);
         let stair = doc
             .state()
             .objects

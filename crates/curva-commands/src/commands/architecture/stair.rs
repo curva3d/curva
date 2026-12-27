@@ -8,7 +8,7 @@
 
 use super::wall::offset_run;
 use crate::Message;
-use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef, point_run, run_points};
+use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef, Value};
 use curva_architecture::convert::MM;
 use curva_architecture::stairs::{self, L_SHAPED, PATH, STRAIGHT, Size, Style, WALKLINE};
 use curva_document::Shape;
@@ -27,6 +27,8 @@ const NUMBERS: &str = "Numbers";
 const FIRST_NUMBER: &str = "FirstNumber";
 /// Whether the stair is linked to the current level: an unlinked stair has no level, and its `Elevation` is above the floor.
 const LINK: &str = "Link";
+const START: &str = "prompt.stair.start";
+const NEXT: &str = "prompt.stair.next";
 const COMFORT_MIN: &str = "ComfortMin";
 const COMFORT_MAX: &str = "ComfortMax";
 const ARROWS: &str = "Arrows";
@@ -89,8 +91,36 @@ impl Recipe for Stair {
     }
 
     fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
-        let mut steps = point_run(cx, "prompt.stair.start", "prompt.stair.next", 2);
-        let offered: &[&'static str] = if run_points(cx).is_empty() {
+        let values = cx.values;
+        // One step for each answer so far: a point, or the Enter that closed a stair's line.
+        let mut steps: Vec<StepDef> = (0..values.len())
+            .map(|i| {
+                let starts = i == 0 || values[i - 1] == Value::Empty;
+                StepDef::point(if starts { START } else { NEXT })
+            })
+            .collect();
+        // An Enter with nothing drawn since the last stair's Enter ends the command.
+        let ended = matches!(values.last(), Some(Value::Empty))
+            && (values.len() == 1 || values[values.len() - 2] == Value::Empty);
+        if ended {
+            return steps;
+        }
+        let run = current_run(values);
+        let pending = match values.last() {
+            None => StepDef::point(START),
+            Some(Value::Empty) => StepDef::point(START).optional(),
+            Some(_) => {
+                let mut step = StepDef::point(NEXT);
+                if let Some(last) = run.last() {
+                    step = step.from(*last);
+                }
+                if run.len() >= 2 {
+                    step = step.optional();
+                }
+                step
+            }
+        };
+        let offered: &[&'static str] = if values.is_empty() {
             &[
                 HEIGHT,
                 STEPS,
@@ -118,14 +148,59 @@ impl Recipe for Stair {
                 "Undo",
             ]
         };
-        if let Some(last) = steps.last_mut() {
-            *last = last.clone().offering(offered);
-        }
+        steps.push(pending.offering(offered));
         steps
     }
 
     fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
-        let points = run_points(cx);
+        if cx.previewing {
+            return Self::one(cx, current_run(cx.values));
+        }
+        let mut made = Made::default();
+        for points in runs_of(cx.values) {
+            let next = Self::one(cx, points)?;
+            made.add.extend(next.add);
+            made.message = next.message;
+        }
+        Ok(made)
+    }
+}
+
+/// The points of the stair being drawn: those since the last Enter.
+fn current_run(values: &[Value]) -> Vec<Point> {
+    let mut run: Vec<Point> = values
+        .iter()
+        .rev()
+        .take_while(|v| **v != Value::Empty)
+        .filter_map(|v| match v {
+            Value::Point(p) => Some(*p),
+            _ => None,
+        })
+        .collect();
+    run.reverse();
+    run
+}
+
+/// Each stair's points, split at the Enter that closed it; a stair with fewer than two is left out.
+fn runs_of(values: &[Value]) -> Vec<Vec<Point>> {
+    let mut runs: Vec<Vec<Point>> = vec![Vec::new()];
+    for value in values {
+        match value {
+            Value::Empty => runs.push(Vec::new()),
+            Value::Point(p) => {
+                if let Some(run) = runs.last_mut() {
+                    run.push(*p);
+                }
+            }
+            _ => {}
+        }
+    }
+    runs.into_iter().filter(|run| run.len() >= 2).collect()
+}
+
+impl Stair {
+    /// The stair drawn by one line of points: its solids while previewing, the stair otherwise.
+    fn one(cx: &Context<'_>, points: Vec<Point>) -> Result<Made, Message> {
         if points.len() < 2
             || (points[0][0] - points[1][0]).hypot(points[0][1] - points[1][1]) < 1e-9
         {
@@ -380,7 +455,7 @@ mod tests {
         let mut doc = Document::default();
         run(
             &mut doc,
-            &["stair", "uptext", "UP 1", "0,1000", "4000,1000", ""],
+            &["stair", "uptext", "UP 1", "0,1000", "4000,1000", "", ""],
         );
         assert_eq!(
             the_stair(&doc).values["plan_up_text"].as_str(),

@@ -4,7 +4,7 @@ use curva_document::Document;
 #[test]
 fn the_slab_gets_a_hole_where_the_stair_needs_head_room() {
     let mut doc = Document::default();
-    run(&mut doc, &["stair", "0,0", "4500,0", ""]);
+    run(&mut doc, &["stair", "0,0", "4500,0", "", ""]);
     let stair = doc.state().objects.last().expect("the stair").id;
     // The floor above: its top at 3 m, 290 thick as OPO's slab is.
     run(
@@ -41,7 +41,7 @@ fn the_slab_gets_a_hole_where_the_stair_needs_head_room() {
 #[test]
 fn something_that_is_not_a_slab_is_refused() {
     let mut doc = Document::default();
-    run(&mut doc, &["stair", "0,0", "4500,0", ""]);
+    run(&mut doc, &["stair", "0,0", "4500,0", "", ""]);
     let stair = doc.state().objects.last().expect("the stair").id;
     let mut processor = crate::Processor::default();
     processor.submit(&mut doc, "slabsubtractstairclearance");

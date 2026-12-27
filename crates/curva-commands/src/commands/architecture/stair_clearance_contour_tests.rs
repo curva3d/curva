@@ -17,7 +17,7 @@ fn contour_corners(doc: &Document) -> Vec<[f64; 3]> {
 #[test]
 fn the_contour_is_where_the_treads_are_within_head_room_of_the_floor_above() {
     let mut doc = Document::default();
-    run(&mut doc, &["stair", "0,0", "4500,0", ""]);
+    run(&mut doc, &["stair", "0,0", "4500,0", "", ""]);
     let stair = doc.state().objects.last().expect("the stair").id;
     doc.select(&[stair]);
     let mut processor = crate::Processor::default();
@@ -50,7 +50,7 @@ fn the_contour_is_where_the_treads_are_within_head_room_of_the_floor_above() {
 #[test]
 fn a_clearance_the_stair_never_reaches_draws_nothing() {
     let mut doc = Document::default();
-    run(&mut doc, &["stair", "0,0", "4500,0", ""]);
+    run(&mut doc, &["stair", "0,0", "4500,0", "", ""]);
     let stair = doc.state().objects.last().expect("the stair").id;
     let before = doc.state().objects.len();
     // The options are set with nothing selected, then the stair is picked and Enter runs the command.
