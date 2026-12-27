@@ -5,8 +5,8 @@ use super::*;
 #[test]
 fn a_second_click_on_the_same_handle_soon_after_is_a_double_click() {
     let start = std::time::Instant::now();
-    let soon = start + std::time::Duration::from_millis(200);
-    let late = start + std::time::Duration::from_millis(900);
+    let soon = start + DOUBLE_CLICK / 2;
+    let late = start + DOUBLE_CLICK * 2;
     let first = Some((Handle::Move(0), start));
     assert!(is_double(first, Handle::Move(0), soon));
     assert!(!is_double(first, Handle::Move(1), soon));

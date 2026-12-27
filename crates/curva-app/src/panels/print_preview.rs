@@ -191,9 +191,6 @@ pub(crate) fn paint_page(ui: &egui::Ui, page: &Page, rect: egui::Rect) {
     draw_marks(&painter, &page.marks, &at, scale);
 }
 
-/// The colour of the margin and sheet lines on the preview's paper.
-const GUIDE_LINE: egui::Color32 = egui::Color32::from_rgb(110, 110, 110);
-
 /// The paper of `place` drawn into `rect`: the white paper, its margin as a thin line round the
 /// printable area, the sheet's outline where it lands, and the page's marks on that sheet, as the
 /// print job places them (see `placement`).
@@ -218,7 +215,7 @@ pub(crate) fn paint_placed(
     painter.rect_stroke(
         margin,
         0.0,
-        egui::Stroke::new(0.5, GUIDE_LINE),
+        egui::Stroke::new(0.5, crate::theme::PRINT_GUIDE),
         egui::StrokeKind::Inside,
     );
     let [sx, sy] = place.sheet_origin;
@@ -227,7 +224,7 @@ pub(crate) fn paint_placed(
     painter.rect_stroke(
         sheet,
         0.0,
-        egui::Stroke::new(0.5, GUIDE_LINE),
+        egui::Stroke::new(0.5, crate::theme::PRINT_GUIDE),
         egui::StrokeKind::Inside,
     );
     let k = sw / page.size[0].max(1e-9);

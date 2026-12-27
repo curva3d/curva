@@ -19,6 +19,8 @@ pub const TOOL_TEXT: Color32 = Color32::from_rgb(0x1c, 0x1d, 0x21);
 
 /// The selection window's edge and fill, over the viewports.
 pub const SELECTION_BOX_EDGE: Color32 = Color32::from_rgb(230, 230, 235);
+/// The colour of the margin and sheet lines on the print preview's paper.
+pub const PRINT_GUIDE: Color32 = Color32::from_rgb(110, 110, 110);
 pub const SELECTION_BOX_FILL: Color32 = Color32::from_rgba_premultiplied(30, 40, 60, 40);
 
 /// Behind pictures for agents: the dark grey they had before Bevy drew them.
