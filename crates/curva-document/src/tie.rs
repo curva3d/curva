@@ -356,6 +356,7 @@ impl Document {
     /// moved the same way moves whole, its line and text with them; otherwise only its points
     /// move.
     pub(crate) fn refresh_ties(&mut self) {
+        let mut lost = 0;
         for index in 0..self.state.objects.len() {
             let object = &self.state.objects[index];
             if object.ties.iter().all(Option::is_none) {
@@ -370,7 +371,9 @@ impl Document {
             let mut moved = points.clone();
             for (slot, tie) in ties.iter_mut().enumerate() {
                 if let Some(held) = *tie {
-                    (*tie, moved[slot]) = follow(held, points[slot], self.tie_point(&held));
+                    let now = self.tie_point(&held);
+                    lost += usize::from(now.is_none());
+                    (*tie, moved[slot]) = follow(held, points[slot], now);
                 }
             }
             let shifts: Vec<Point> = points
@@ -399,8 +402,17 @@ impl Document {
             }
             object.ties = ties;
         }
+        if lost > 0 {
+            let log =
+                format!("{lost} dimension end(s) lost their tie: the object or place is gone");
+            crate::log_file::say(TIE_LOST, vec![lost.to_string()], &log);
+        }
     }
 }
+
+/// The notice, as a catalogue key, that a dimension's tied end lost its object (it stays where it
+/// was, untied), in `curva-commands`' catalogue.
+pub const TIE_LOST: &str = "ui.dimension_tie_lost";
 
 #[cfg(test)]
 mod tests {
@@ -853,6 +865,11 @@ mod tests {
         doc.refresh_history();
         assert_eq!(dimension_of(&doc, dimension).first, [0.0, 100.0, 0.0]);
         assert!(doc.ties_of(dimension).iter().all(Option::is_none));
+        // The dimension says so once, and does not say it again on the next change.
+        let said = crate::log_file::take_said();
+        assert!(said.iter().any(|(key, _)| *key == TIE_LOST), "{said:?}");
+        doc.refresh_history();
+        assert!(crate::log_file::take_said().is_empty());
     }
 
     #[test]
