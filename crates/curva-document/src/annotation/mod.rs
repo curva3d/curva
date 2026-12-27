@@ -419,6 +419,69 @@ impl Document {
         changed
     }
 
+    /// Lines up an edge of the texts in `ids` that share the first one's plane: left edges move
+    /// along the reading direction, baselines and tops move up the letters, each to the furthest-back
+    /// edge. One undo step; returns how many moved. Right and centre edges need each text's measured
+    /// width, so they are not here.
+    pub fn align_texts(&mut self, ids: &[u64], edge: TextEdge) -> usize {
+        let reference = ids
+            .iter()
+            .find_map(|id| match &self.state.object(*id)?.shape {
+                crate::Shape::Annotation(Annotation::Text(t)) => Some((t.x, t.y)),
+                _ => None,
+            });
+        let Some((x, y)) = reference else {
+            return 0;
+        };
+        let dot = |p: Point, d: Point| (0..3).map(|i| p[i] * d[i]).sum::<f64>();
+        let across = |t: &crate::annotation::Text| match edge {
+            TextEdge::Left => dot(t.origin, x),
+            TextEdge::Bottom => dot(t.origin, y),
+            TextEdge::Top => dot(t.origin, y) + t.height,
+        };
+        let on_plane = |t: &crate::annotation::Text| {
+            let same = |a: Point, b: Point| (0..3).all(|i| (a[i] - b[i]).abs() < 1e-9);
+            same(t.x, x) && same(t.y, y)
+        };
+        let target = ids
+            .iter()
+            .filter_map(|id| match &self.state.object(*id)?.shape {
+                crate::Shape::Annotation(Annotation::Text(t)) if on_plane(t) => Some(across(t)),
+                _ => None,
+            })
+            .fold(f64::INFINITY, f64::min);
+        if !target.is_finite() {
+            return 0;
+        }
+        let dir = if edge == TextEdge::Left { x } else { y };
+        let before = self.state.clone();
+        let mut changed = 0;
+        for object in &mut self.state.objects {
+            if !ids.contains(&object.id) {
+                continue;
+            }
+            let moves = matches!(
+                &object.shape,
+                crate::Shape::Annotation(Annotation::Text(t))
+                    if on_plane(t) && (across(t) - target).abs() > 1e-9
+            );
+            if !moves {
+                continue;
+            }
+            if let crate::Shape::Annotation(Annotation::Text(t)) =
+                &mut std::sync::Arc::make_mut(object).shape
+            {
+                let shift = target - across(t);
+                t.origin = std::array::from_fn(|i| t.origin[i] + dir[i] * shift);
+                changed += 1;
+            }
+        }
+        if changed > 0 {
+            self.record_change(before);
+        }
+        changed
+    }
+
     /// Moves the value text of each dimension in `ids` to `offset` from where it is measured, or
     /// back to where it is measured with `None` (TextHome). One undo step; returns how many moved.
     pub fn set_text_offset(&mut self, ids: &[u64], offset: Option<[f64; 2]>) -> usize {
@@ -1067,5 +1130,75 @@ mod text_offset_tests {
         assert!(doc.undo());
         assert!(doc.undo());
         assert!(!doc.undo(), "two moves, two steps");
+    }
+}
+
+/// Which edge of its texts [`Annotation`]-level `align_texts` lines up.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TextEdge {
+    /// The left edge, along the reading direction.
+    Left,
+    /// The baseline.
+    Bottom,
+    /// The top of the capital letters.
+    Top,
+}
+
+#[cfg(test)]
+mod align_tests {
+    use super::*;
+    use crate::Document;
+
+    fn text_at(origin: Point, height: f64) -> Annotation {
+        Annotation::Text(Text {
+            content: "Note".to_owned(),
+            origin,
+            x: [1.0, 0.0, 0.0],
+            y: [0.0, 1.0, 0.0],
+            height,
+            font: None,
+            align: TextAlign::Left,
+            style: 0,
+        })
+    }
+
+    fn origin_of(doc: &Document, id: u64) -> Point {
+        match &doc
+            .state()
+            .objects
+            .iter()
+            .find(|o| o.id == id)
+            .unwrap()
+            .shape
+        {
+            crate::Shape::Annotation(Annotation::Text(t)) => t.origin,
+            _ => panic!("not a text"),
+        }
+    }
+
+    #[test]
+    fn texts_line_up_by_their_left_edges_and_bottoms_and_tops() {
+        let mut doc = Document::default();
+        let a = doc.add_annotation(text_at([10.0, 0.0, 0.0], 5.0));
+        let b = doc.add_annotation(text_at([40.0, 30.0, 0.0], 8.0));
+        assert_eq!(doc.align_texts(&[a, b], TextEdge::Left), 1);
+        assert!((origin_of(&doc, b)[0] - 10.0).abs() < 1e-9);
+        assert_eq!(doc.align_texts(&[a, b], TextEdge::Bottom), 1);
+        assert!(origin_of(&doc, a)[1].abs() < 1e-9 && origin_of(&doc, b)[1].abs() < 1e-9);
+        assert!(doc.undo());
+        assert!(origin_of(&doc, b)[1] > 29.0, "the bottom step is undone");
+    }
+
+    #[test]
+    fn tops_line_up_by_the_top_of_the_letters() {
+        let mut doc = Document::default();
+        let a = doc.add_annotation(text_at([0.0, 0.0, 0.0], 5.0));
+        let b = doc.add_annotation(text_at([0.0, 20.0, 0.0], 10.0));
+        assert_eq!(doc.align_texts(&[a, b], TextEdge::Top), 1);
+        assert!(origin_of(&doc, a)[1].abs() < 1e-9, "the lowest top stays");
+        assert!(
+            (origin_of(&doc, b)[1] + 25.0).abs() < 1e-9,
+            "its top is at 5"
+        );
     }
 }
