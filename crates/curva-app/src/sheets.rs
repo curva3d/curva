@@ -274,6 +274,28 @@ impl Curva {
             }
             // How much model the frame's height shows, at the detail's scale if it has one.
             let model_height = self.detail_model_height(detail, high[1] - low[1]);
+            // The detail clips to its frame and its crop, as the print does; the model is measured from its origin.
+            let to_mm = layout.unit.millimetres();
+            let model_mm = self.doc.state().unit.millimetres();
+            let origin = self.model_scene(&detail.hidden_layers).origin;
+            let clip = curva_viewport::print::detail_clip_mm(
+                detail,
+                [*low, *high],
+                model_height,
+                to_mm,
+                model_mm,
+                origin.map(|c| -c),
+            );
+            let (Some(c0), Some(c1)) = (
+                corner(clip[0][0] / to_mm, clip[0][1] / to_mm),
+                corner(clip[1][0] / to_mm, clip[1][1] / to_mm),
+            ) else {
+                continue;
+            };
+            let on_screen = on_screen.intersect(egui::Rect::from_two_pos(c0, c1));
+            if on_screen.width() < 2.0 || on_screen.height() < 2.0 {
+                continue;
+            }
             // The one worked in is drawn live over the sheet, as a pane of its own.
             if self.inside_detail() != Some(detail.frame) {
                 let slot = VIEW_SLOTS + slot;
