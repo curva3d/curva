@@ -181,3 +181,17 @@ mod tests {
         assert_eq!((copy.number(), copy.folder()), (None, Some("Client")));
     }
 }
+
+impl Document {
+    /// Whether the sheet's number was typed by hand, which renumbering keeps.
+    #[must_use]
+    pub fn number_is_typed(&self, id: u64) -> bool {
+        self.layout(id)
+            .is_some_and(|layout| layout.user_text.get(NUMBER_TYPED).is_some_and(|v| v == "1"))
+    }
+
+    /// Gives a sheet a number typed by hand, which renumbering keeps. False when there is no such sheet.
+    pub fn type_sheet_number(&mut self, id: u64, number: &str) -> bool {
+        self.set_layout_text(id, NUMBER, number) && self.set_layout_text(id, NUMBER_TYPED, "1")
+    }
+}
