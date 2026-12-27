@@ -7,19 +7,27 @@
 
 use super::slab::Floor;
 use crate::Message;
-use crate::commands::arguments::objects;
+use crate::commands::arguments::{objects, point};
 use crate::recipe::{Context, StepDef};
 use curva_architecture::levels;
-use curva_architecture::slab_walls::{FOLLOWS, outline_for_record, record_value};
+use curva_architecture::slab_walls::{
+    FOLLOWS, courtyard_walls, courtyards_value, holes_for_record, outline_for_record, record_value,
+};
 use curva_architecture::walls::WALL_TYPE;
 use curva_document::Document;
 use curva_document::floor_area::Measure;
-use curva_document::follows_walls::{FollowsWalls, Gap, chain};
+use curva_document::follows_walls::{
+    COURTYARDS_KEY, Courtyard, FollowsWalls, Gap, chain, loop_holds,
+};
 use curva_document::opo::{OpoObject, PATH};
 use curva_kernel::Point;
 
 /// The prompt for the walls: Enter takes every wall on the current level.
 const PROMPT: &str = "prompt.roof.walls";
+
+/// The option that leaves a courtyard open in the roof, and the prompt for the point in it.
+pub(super) const COURTYARD: &str = "Courtyard";
+const COURTYARD_POINT: &str = "prompt.roof.courtyard";
 
 /// What a roof made from walls is built from, and what it says about them.
 pub(super) struct FromWalls {
@@ -29,11 +37,37 @@ pub(super) struct FromWalls {
     pub(super) top: Option<f64>,
     /// That top, when the walls differ in height; otherwise none.
     pub(super) differ: Option<f64>,
+    /// The courtyard the roof leaves open, when the Courtyard option gave one.
+    pub(super) courtyard: Option<Courtyard>,
 }
 
-/// The step that asks for the walls.
-pub(super) fn steps(_cx: &Context<'_>) -> Vec<StepDef> {
-    vec![StepDef::objects(PROMPT).optional()]
+/// The steps that ask for the walls, and with the Courtyard option on, a point inside a courtyard.
+pub(super) fn steps(cx: &Context<'_>) -> Vec<StepDef> {
+    let mut steps = vec![StepDef::objects(PROMPT).optional().offering(&[COURTYARD])];
+    if cx.toggle(COURTYARD) {
+        steps.push(StepDef::point(COURTYARD_POINT).optional());
+    }
+    steps
+}
+
+/// The courtyard the Courtyard option asks for: the point picked after the walls, and the walls of the smallest
+/// loop that holds it. `None` when the option is off or no point was picked.
+fn courtyard_of(cx: &Context<'_>, walls: &[u64]) -> Result<Option<Courtyard>, Message> {
+    if !cx.toggle(COURTYARD) {
+        return Ok(None);
+    }
+    let Some(at) = point(cx, 1) else {
+        return Ok(None);
+    };
+    let own =
+        courtyard_walls(cx.doc, walls, at).map_err(|e| Message::with("error.geometry", vec![e]))?;
+    if own.is_empty() {
+        return Err(Message::new("error.slab.courtyard"));
+    }
+    Ok(Some(Courtyard {
+        point: at,
+        walls: own,
+    }))
 }
 
 fn is_wall(doc: &Document, id: u64) -> bool {
@@ -94,10 +128,20 @@ fn gap(doc: &Document, walls: &[u64]) -> Message {
 /// A message when there is no wall, or the walls do not close (naming where).
 pub(super) fn floors(cx: &Context<'_>) -> Result<(Vec<Floor>, FromWalls), Message> {
     let doc: &Document = cx.doc;
-    let walls = walls_picked(cx);
-    if walls.is_empty() {
+    let picked = walls_picked(cx);
+    if picked.is_empty() {
         return Err(Message::new("error.roof.walls"));
     }
+    let courtyard = courtyard_of(cx, &picked)?;
+    // A courtyard's own walls are not the outline's: they give its hole.
+    let walls: Vec<u64> = match &courtyard {
+        Some(c) => picked
+            .iter()
+            .copied()
+            .filter(|w| !c.walls.contains(w))
+            .collect(),
+        None => picked,
+    };
     // No offset here: the roof's overhang (its own setting, applied when the solids are built) is the
     // only push outward, so the eaves do not reach out twice.
     let record = FollowsWalls {
@@ -111,10 +155,15 @@ pub(super) fn floors(cx: &Context<'_>) -> Result<(Vec<Floor>, FromWalls), Messag
         .into_iter()
         .next()
         .ok_or_else(|| Message::new("error.roof.walls"))?;
-    let floors = vec![Floor {
-        outline,
-        holes: Vec::new(),
-    }];
+    let holes: Vec<Vec<Point>> = match &courtyard {
+        Some(c) => holes_for_record(doc, std::slice::from_ref(c))
+            .map_err(|e| Message::with("error.geometry", vec![e]))?
+            .into_iter()
+            .filter(|h| h.first().is_some_and(|p| loop_holds(&outline, *p)))
+            .collect(),
+        None => Vec::new(),
+    };
+    let floors = vec![Floor { outline, holes }];
     let heights: Vec<f64> = walls.iter().filter_map(|&id| wall_top(doc, id)).collect();
     let highest = heights.iter().copied().reduce(f64::max);
     let lowest = heights.iter().copied().reduce(f64::min);
@@ -128,6 +177,7 @@ pub(super) fn floors(cx: &Context<'_>) -> Result<(Vec<Floor>, FromWalls), Messag
             record,
             top: highest,
             differ,
+            courtyard,
         },
     ))
 }
@@ -143,6 +193,12 @@ pub(super) fn heights_message(walls: &FromWalls) -> Option<Message> {
 pub(super) fn attach(roof: &mut OpoObject, walls: &FromWalls) {
     roof.values
         .insert(FOLLOWS.to_owned(), record_value(&walls.record));
+    if let Some(courtyard) = &walls.courtyard {
+        roof.values.insert(
+            COURTYARDS_KEY.to_owned(),
+            courtyards_value(std::slice::from_ref(courtyard)),
+        );
+    }
 }
 
 #[cfg(test)]

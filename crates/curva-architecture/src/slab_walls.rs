@@ -6,9 +6,7 @@ use crate::walls::WALL_TYPE;
 use curva_document::Document;
 use curva_document::floor_area::Measure;
 use curva_document::floor_area::wall_outlines;
-use curva_document::follows_walls::{
-    COURTYARDS_KEY, Courtyard, FollowsWalls, outline_again,
-};
+use curva_document::follows_walls::{COURTYARDS_KEY, Courtyard, FollowsWalls, outline_again};
 use curva_document::opo::PATH;
 use curva_document::rooms::{WallLine, level_walls};
 use curva_kernel::{Curve, Point};
@@ -84,6 +82,52 @@ pub fn courtyards_of(values: &serde_json::Map<String, serde_json::Value>) -> Vec
 #[must_use]
 pub fn courtyards_value(courtyards: &[Courtyard]) -> serde_json::Value {
     serde_json::to_value(courtyards).unwrap_or(serde_json::Value::Null)
+}
+
+/// The walls round a courtyard point: among `walls`, those whose own outer loop is the smallest loop that holds
+/// `point`. The house round a courtyard holds it too, but its loop is larger. Empty when no loop holds the point.
+///
+/// # Errors
+///
+/// A message when the walls' outlines do not join into closed loops.
+pub fn courtyard_walls(doc: &Document, walls: &[u64], point: Point) -> Result<Vec<u64>, String> {
+    use curva_document::follows_walls::{loop_area, loop_holds};
+    let (outlines, _, _) = record_outlines(doc, walls)?;
+    let millimetres = doc.state().unit.millimetres();
+    let outer = FollowsWalls {
+        walls: walls.to_vec(),
+        measure: Measure::Outer,
+        offset: 0.0,
+    };
+    let mut loops: Vec<(u64, Vec<Point>)> = Vec::new();
+    for &id in walls {
+        let Some(path) = doc
+            .opo_object(id)
+            .filter(|o| o.opo_type == WALL_TYPE)
+            .and_then(|o| o.inputs.get(PATH))
+            .filter(|p| p.len() >= 2)
+        else {
+            continue;
+        };
+        let (first, last) = (path[0], path[path.len() - 1]);
+        let pick = [(first[0] + last[0]) / 2.0, (first[1] + last[1]) / 2.0, 0.0];
+        if let Ok(loop_) = outline_again(&outlines, pick, millimetres, &outer) {
+            loops.push((id, loop_));
+        }
+    }
+    let smallest = loops
+        .iter()
+        .filter(|(_, l)| loop_holds(l, point))
+        .map(|(_, l)| l)
+        .min_by(|a, b| loop_area(a).total_cmp(&loop_area(b)));
+    let Some(smallest) = smallest else {
+        return Ok(Vec::new());
+    };
+    Ok(loops
+        .iter()
+        .filter(|(_, l)| l == smallest)
+        .map(|(id, _)| *id)
+        .collect())
 }
 
 /// The picked walls' outlines, the centre of each picked wall (the picks), and the height of their base: the

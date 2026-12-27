@@ -6,14 +6,16 @@
 
 use super::wall::OFFSET;
 use crate::Message;
-use crate::commands::arguments::objects;
+use crate::commands::arguments::{objects, point};
 use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef, Value};
 use curva_architecture::slab_spaces::{FOLLOWS_SPACE, space_outline};
-use curva_architecture::slab_walls::{Edge, FOLLOWS, record_value, walls_outline};
+use curva_architecture::slab_walls::{
+    Edge, FOLLOWS, courtyard_walls, courtyards_value, holes_for_record, record_value, walls_outline,
+};
 use curva_architecture::slabs::{self, BOUNDARY, SLAB_TYPE};
 use curva_architecture::walls::WALL_TYPE;
 use curva_document::Shape;
-use curva_document::follows_walls::FollowsWalls;
+use curva_document::follows_walls::{COURTYARDS_KEY, Courtyard, FollowsWalls, loop_holds};
 use curva_document::levels::OnLevel;
 use curva_document::opo::OpoObject;
 use curva_document::spaces::OUTLINE_KEY;
@@ -31,6 +33,8 @@ const EDGE: &str = "Edge";
 const WALLS: &str = "prompt.slab.walls";
 const START: &str = "prompt.slab.start";
 const NEXT: &str = "prompt.slab.next";
+const COURTYARD: &str = "Courtyard";
+const COURTYARD_POINT: &str = "prompt.slab.courtyard";
 
 /// The `Reference` option's names, with OPO's own for each.
 const FACES: [(&str, &str); 3] = [
@@ -56,6 +60,7 @@ impl Recipe for Slab {
         OptionDef::name(REFERENCE, "Top"),
         OptionDef::mode(CURVES),
         OptionDef::mode(FROM_WALLS),
+        OptionDef::toggle(COURTYARD, false),
         OptionDef::name(EDGE, "OuterFace"),
         OptionDef::mode(FROM_SPACES),
         OptionDef::name(PLACE, "Floor"),
@@ -83,8 +88,18 @@ impl Recipe for Slab {
             ])];
         }
         if cx.mode == Some(FROM_WALLS) {
-            // Walls picked, or an Enter with none picked for every wall on the current level.
-            return vec![StepDef::objects(WALLS).walls().optional().offering(&[EDGE])];
+            // Walls picked, or an Enter with none picked for every wall on the current level. With the
+            // Courtyard option on, one more point, inside a courtyard the walls leave open.
+            let mut steps = vec![
+                StepDef::objects(WALLS)
+                    .walls()
+                    .optional()
+                    .offering(&[EDGE, COURTYARD]),
+            ];
+            if cx.toggle(COURTYARD) {
+                steps.push(StepDef::point(COURTYARD_POINT).optional());
+            }
+            return steps;
         }
         if cx.mode == Some(CURVES) {
             return vec![
@@ -136,10 +151,19 @@ impl Recipe for Slab {
         let mut side: Option<Curve> = None;
         // The space each floor was made from, when made from spaces.
         let mut space_ids: Vec<u64> = Vec::new();
+        let courtyard = if cx.mode == Some(FROM_WALLS) {
+            courtyard_of(cx)?
+        } else {
+            None
+        };
+        let courtyard_record = courtyard.as_ref().map(|(at, own)| Courtyard {
+            point: *at,
+            walls: own.clone(),
+        });
         let floors = if cx.mode == Some(CURVES) {
             picked(cx, "error.slab.closed")?
         } else if cx.mode == Some(FROM_WALLS) {
-            from_walls(cx)?
+            from_walls(cx, courtyard.as_ref())?
         } else if cx.mode == Some(FROM_SPACES) {
             let (floors, ids) = from_spaces(cx)?;
             space_ids = ids;
@@ -189,7 +213,7 @@ impl Recipe for Slab {
         };
         // A slab made from walls keeps the record of the walls it follows.
         let follows = (cx.mode == Some(FROM_WALLS)).then(|| FollowsWalls {
-            walls: walls_picked(cx),
+            walls: outer_walls(cx, courtyard.as_ref()),
             measure: edge_of(cx).measure(),
             offset: 0.0,
         });
@@ -209,6 +233,12 @@ impl Recipe for Slab {
                 slab.values.insert(
                     FOLLOWS_SPACE.to_owned(),
                     curva_architecture::slab_spaces::space_value(*label),
+                );
+            }
+            if let Some(record) = &courtyard_record {
+                slab.values.insert(
+                    COURTYARDS_KEY.to_owned(),
+                    courtyards_value(std::slice::from_ref(record)),
                 );
             }
             if let Some(record) = &follows {
@@ -309,17 +339,62 @@ fn edge_of(cx: &Context<'_>) -> Edge {
 
 /// The floors of the walls picked, or of every wall on the current level when none is picked, each
 /// outline at the edge the `Edge` option names.
-fn from_walls(cx: &Context<'_>) -> Result<Vec<Floor>, Message> {
-    let walls = walls_picked(cx);
+fn from_walls(
+    cx: &Context<'_>,
+    courtyard: Option<&(Point, Vec<u64>)>,
+) -> Result<Vec<Floor>, Message> {
+    let walls = outer_walls(cx, courtyard);
     let loops = walls_outline(cx.doc, &walls, edge_of(cx))
         .map_err(|e| Message::with("error.geometry", vec![e]))?;
+    // A courtyard's hole goes to the outline that holds it, and to no other.
+    let hole = match courtyard {
+        Some((at, own)) => holes_for_record(
+            cx.doc,
+            &[Courtyard {
+                point: *at,
+                walls: own.clone(),
+            }],
+        )
+        .map_err(|e| Message::with("error.geometry", vec![e]))?,
+        None => Vec::new(),
+    };
     Ok(loops
         .into_iter()
-        .map(|outline| Floor {
-            outline,
-            holes: Vec::new(),
+        .map(|outline| {
+            let holes = hole
+                .iter()
+                .filter(|h| h.first().is_some_and(|p| loop_holds(&outline, *p)))
+                .cloned()
+                .collect();
+            Floor { outline, holes }
         })
         .collect())
+}
+
+/// The courtyard the Courtyard option asks for: the point picked after the walls, and the walls of the smallest
+/// loop that holds it. `None` when the option is off or no point was picked.
+fn courtyard_of(cx: &Context<'_>) -> Result<Option<(Point, Vec<u64>)>, Message> {
+    if !cx.toggle(COURTYARD) {
+        return Ok(None);
+    }
+    let Some(at) = point(cx, 1) else {
+        return Ok(None);
+    };
+    let walls = courtyard_walls(cx.doc, &walls_picked(cx), at)
+        .map_err(|e| Message::with("error.geometry", vec![e]))?;
+    if walls.is_empty() {
+        return Err(Message::new("error.slab.courtyard"));
+    }
+    Ok(Some((at, walls)))
+}
+
+/// The walls the outline is made from: those picked, without a courtyard's own walls.
+fn outer_walls(cx: &Context<'_>, courtyard: Option<&(Point, Vec<u64>)>) -> Vec<u64> {
+    let walls = walls_picked(cx);
+    match courtyard {
+        Some((_, own)) => walls.into_iter().filter(|w| !own.contains(w)).collect(),
+        None => walls,
+    }
 }
 
 /// The settings the options ask for: only what differs from the type's own.

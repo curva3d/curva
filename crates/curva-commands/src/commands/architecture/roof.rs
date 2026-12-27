@@ -16,8 +16,8 @@ use curva_document::{Document, Shape};
 use curva_kernel::{Curve, Point};
 
 use super::roof_corners::{three_point_corners, two_corners};
-use super::roof_from_walls::{self, FROM_WALLS};
 use super::roof_flat::{self, FALL, FLAT, PARAPET, PARAPET_HEIGHT, PARAPET_THICKNESS};
+use super::roof_from_walls::{self, FROM_WALLS};
 use super::roof_settings::settings_on;
 use super::slab::{Floor, picked};
 
@@ -73,6 +73,7 @@ impl Recipe for Roof {
         OptionDef::name(DESCRIPTION, ""),
         OptionDef::name(TAG, ""),
         OptionDef::mode(CURVES),
+        OptionDef::toggle(roof_from_walls::COURTYARD, false),
         OptionDef::mode(FROM_WALLS),
         OptionDef::mode(THREE_POINT),
         OptionDef::mode(TWO_CORNERS),

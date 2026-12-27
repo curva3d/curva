@@ -29,6 +29,19 @@ pub struct FollowsWalls {
     pub offset: f64,
 }
 
+/// Whether a plan point lies inside a closed loop of points.
+#[must_use]
+pub fn loop_holds(loop_: &[Point], point: Point) -> bool {
+    let ring: Vec<[f64; 2]> = loop_.iter().map(|p| [p[0], p[1]]).collect();
+    outline_join::inside_ring([point[0], point[1]], &ring)
+}
+
+/// The area of a closed loop of points, in the model's units squared.
+#[must_use]
+pub fn loop_area(loop_: &[Point]) -> f64 {
+    signed_area(loop_).abs()
+}
+
 /// The key a follower keeps its courtyards under in its values, beside its walls' record.
 pub const COURTYARDS_KEY: &str = "follows_courtyards";
 
