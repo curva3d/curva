@@ -15,15 +15,26 @@ impl Curva {
         } else {
             curva_viewport::print::PrintColour::Display
         };
-        let drawings: Vec<_> = job
-            .layouts
-            .iter()
-            .filter_map(|id| {
-                let drawing =
-                    curva_viewport::print::layout_drawing(&self.doc, *id, &fields, colour)?;
-                Some((self.sheet_file_name(*id), drawing))
-            })
-            .collect();
+        let mut drawings = Vec::new();
+        let mut skipped = 0;
+        for id in &job.layouts {
+            match curva_viewport::print::layout_drawing(&self.doc, *id, &fields, colour) {
+                Some(drawing) => drawings.push((self.sheet_file_name(*id), drawing)),
+                None => skipped += 1,
+            }
+        }
+        if skipped > 0 {
+            let line = self.text.render(&Message::with(
+                "error.print_skipped",
+                vec![skipped.to_string()],
+            ));
+            self.processor.note(line);
+        }
+        if drawings.is_empty() {
+            let line = self.text.render(&Message::new("error.print_nothing"));
+            self.processor.note(line);
+            return;
+        }
         let mut unhatched: Vec<String> = drawings
             .iter()
             .flat_map(|(_, drawing)| drawing.unhatched.iter().cloned())
@@ -46,14 +57,14 @@ impl Curva {
                     write(&pages, std::path::Path::new(path), path, &info),
                     failed,
                 ),
-                None => failed("no drawing format".to_owned()),
+                None => Message::new("error.print_no_format"),
             },
             PrintTo::Pdf(path) => match printer {
                 Some(write) => written(
                     write(&pages, std::path::Path::new(path), path, &info),
                     failed,
                 ),
-                None => failed("no printing format".to_owned()),
+                None => Message::new("error.print_no_format"),
             },
             PrintTo::PdfEachSheet(folder) => match printer {
                 Some(write) => match write_each_sheet(write, &names, &pages, folder, &info) {
@@ -62,7 +73,7 @@ impl Curva {
                     }
                     Err(e) => failed(e),
                 },
-                None => failed("no printing format".to_owned()),
+                None => Message::new("error.print_no_format"),
             },
             PrintTo::Printer => match printer {
                 Some(write) => {
@@ -77,7 +88,7 @@ impl Curva {
                         Err(error) => failed(error),
                     }
                 }
-                None => failed("no printing format".to_owned()),
+                None => Message::new("error.print_no_format"),
             },
         };
         let line = self.text.render(&report);
@@ -238,5 +249,26 @@ mod name_tests {
         let used = vec!["A-101 Plan".to_owned()];
         assert_eq!(unused_name("A-101 Plan", &used), "A-101 Plan 2");
         assert_eq!(unused_name("a-101 plan", &used), "a-101 plan 2");
+    }
+}
+
+#[cfg(test)]
+mod message_tests {
+    /// The messages a print can give without writing anything are in the English text: a sheet left out,
+    /// nothing to print, and no format to print with.
+    #[test]
+    fn a_print_that_writes_nothing_says_why_in_the_text() {
+        let text = include_str!("../../curva-commands/locales/en.txt");
+        for key in [
+            "error.print_skipped",
+            "error.print_nothing",
+            "error.print_no_format",
+        ] {
+            assert!(
+                text.lines()
+                    .any(|line| line.starts_with(&format!("{key} = "))),
+                "{key} is not in en.txt"
+            );
+        }
     }
 }
