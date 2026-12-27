@@ -13,12 +13,24 @@ pub(super) fn write_plane(w: &mut Writer, p: &Plane) {
 
 /// A construction plane as openNURBS writes one, with Rhino's default grid.
 pub(super) fn write_cplane(w: &mut Writer, plane: &Plane, name: &str) {
+    write_cplane_grid(w, plane, name, 1.0, 5);
+}
+
+/// A construction plane with its grid's spacing, and how often a major line comes, as openNURBS
+/// writes one.
+pub(super) fn write_cplane_grid(
+    w: &mut Writer,
+    plane: &Plane,
+    name: &str,
+    spacing: f64,
+    major_every: i32,
+) {
     w.chunk_version(1, 1);
     write_plane(w, plane);
-    w.f64(1.0); // grid spacing
+    w.f64(spacing); // grid spacing
     w.f64(1.0); // snap spacing
     w.i32(70); // grid lines
-    w.i32(5); // every fifth line thick
+    w.i32(major_every); // every this many lines thick
     w.wstring(name);
     w.bool(false); // not drawn into the depth buffer
 }
@@ -92,8 +104,13 @@ pub(super) fn write_view(
         y: py,
         z: cross(px, py),
     };
+    // A view that kept its own plane and grid writes them; a standard view writes its plane.
+    let (plane, spacing, major_every) = match v.grid {
+        Some(grid) => (grid.plane, grid.spacing, grid.major_every),
+        None => (plane, 1.0, 5),
+    };
     w.begin(tcode::VIEW_CPLANE);
-    write_cplane(w, &plane, "");
+    write_cplane_grid(w, &plane, "", spacing, major_every);
     w.end();
     w.begin(tcode::VIEW_TARGET);
     w.f64s(&v.target);
@@ -229,6 +246,7 @@ pub(super) fn write_view_list(w: &mut Writer, model: &Model) {
         up,
         target: [0.0; 3],
         parallel,
+        grid: None,
         frustum: if parallel {
             [-span, span, -span, span, 1.0, span * 100.0]
         } else {
@@ -269,6 +287,7 @@ pub(super) fn write_view_list(w: &mut Writer, model: &Model) {
             up: [0.0, 1.0, 0.0],
             target: centre,
             parallel: true,
+            grid: None,
             frustum: [
                 -width / 2.0,
                 width / 2.0,

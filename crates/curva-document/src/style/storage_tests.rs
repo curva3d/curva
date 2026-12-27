@@ -173,6 +173,7 @@ fn saved_views_follow_a_renamed_style() {
         style: style.map(str::to_owned),
         hidden_layers: None,
         sun: None,
+        plane: None,
         locked: false,
     };
     doc.save_view(view("Plan", Some("diagram")));

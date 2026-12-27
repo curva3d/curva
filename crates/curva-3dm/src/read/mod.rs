@@ -6,7 +6,7 @@ use crate::model::{
     ClippingPlane, Curve, Detail, DimStyle, Extrusion, Geometry, Group, Hatch, HatchLine,
     HatchPattern, Layer, Leader, LinearDimension, Linetype, Model, NamedCPlane, NurbsCurve,
     NurbsSurface, Object, OrdinateDimension, P3, Page, Plane, RadialDimension, SOLID_TRIANGLE,
-    Source, Surface, Text, View,
+    Source, Surface, Text, View, ViewGrid,
 };
 
 mod annotation;

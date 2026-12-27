@@ -75,7 +75,7 @@ mod file_error;
 mod save_problem;
 mod unsaved;
 mod views;
-pub use views::{SavedCPlane, SavedView, views_for_viewports};
+pub use views::{SavedCPlane, SavedView, ViewPlane, views_for_viewports};
 
 pub use history::{
     ExtrudeOptions, LoftInput, MeshOptions, MirrorOptions, OffsetOptions, Recipe, RevolveOptions,

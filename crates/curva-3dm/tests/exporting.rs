@@ -436,6 +436,7 @@ fn named_views_and_construction_planes_come_back() {
             style: None,
             hidden_layers: None,
             sun: None,
+            plane: None,
             locked: false,
         },
         SavedView {
@@ -451,6 +452,7 @@ fn named_views_and_construction_planes_come_back() {
             style: None,
             hidden_layers: None,
             sun: None,
+            plane: None,
             locked: false,
         },
         SavedView {
@@ -466,6 +468,7 @@ fn named_views_and_construction_planes_come_back() {
             style: None,
             hidden_layers: None,
             sun: None,
+            plane: None,
             locked: false,
         },
     ];

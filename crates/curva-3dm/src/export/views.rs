@@ -38,6 +38,16 @@ pub(super) fn view_of(v: &curva_document::SavedView) -> model::View {
         up,
         target: v.target,
         parallel: v.parallel,
+        grid: v.plane.as_ref().map(|p| model::ViewGrid {
+            plane: model::Plane {
+                origin: p.origin,
+                x: p.x,
+                y: p.y,
+                z: cross(p.x, p.y),
+            },
+            spacing: p.grid_spacing,
+            major_every: p.grid_major_every,
+        }),
         frustum: [-half, half, -half, half, near, far],
     }
 }
@@ -111,4 +121,40 @@ pub(super) fn clipping_plane(
 fn unit(a: P3) -> P3 {
     let length = (a[0] * a[0] + a[1] * a[1] + a[2] * a[2]).sqrt().max(1e-300);
     a.map(|v| v / length)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_views_own_plane_and_grid_go_to_the_file() {
+        let saved = curva_document::SavedView {
+            name: "Plan".to_owned(),
+            kind: "Top".to_owned(),
+            target: [0.0; 3],
+            yaw: 0.0,
+            pitch: 0.0,
+            distance: 10.0,
+            axes: None,
+            parallel: true,
+            lens: None,
+            style: None,
+            hidden_layers: None,
+            sun: None,
+            locked: false,
+            plane: Some(curva_document::ViewPlane {
+                origin: [1.0, 2.0, 3.0],
+                x: [1.0, 0.0, 0.0],
+                y: [0.0, 1.0, 0.0],
+                grid_spacing: 250.0,
+                grid_major_every: 4,
+            }),
+        };
+        let grid = view_of(&saved).grid.expect("the view kept its grid");
+        assert_eq!(grid.spacing, 250.0);
+        assert_eq!(grid.major_every, 4);
+        assert_eq!(grid.plane.origin, [1.0, 2.0, 3.0]);
+        assert_eq!(grid.plane.z, [0.0, 0.0, 1.0]);
+    }
 }

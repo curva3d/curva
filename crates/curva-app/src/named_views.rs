@@ -9,6 +9,13 @@ impl Curva {
         let pane = &self.panes[self.active];
         let mut view = pane.camera.saved(name.clone(), pane.view);
         view.style = Some(pane.style_name());
+        view.plane = Some(curva_document::ViewPlane {
+            origin: pane.plane.origin,
+            x: pane.plane.x,
+            y: pane.plane.y,
+            grid_spacing: pane.grid_look.spacing,
+            grid_major_every: pane.grid_look.major_every,
+        });
         self.doc.save_view(view);
         let said = self
             .text
@@ -57,6 +64,21 @@ impl Curva {
             pane.camera = Camera::from_saved(&saved);
             pane.named = Some(saved.name);
             saved.style.inspect(|style| pane.set_style(style));
+            // The plane the view was saved with comes back, with its grid drawn afresh on it.
+            if let Some(plane) = &saved.plane {
+                let (x, y) = (plane.x, plane.y);
+                let normal = [
+                    x[1] * y[2] - x[2] * y[1],
+                    x[2] * y[0] - x[0] * y[2],
+                    x[0] * y[1] - x[1] * y[0],
+                ];
+                pane.set_plane(curva_viewport::CPlane {
+                    origin: plane.origin,
+                    x,
+                    y,
+                    normal,
+                });
+            }
         }
     }
 }

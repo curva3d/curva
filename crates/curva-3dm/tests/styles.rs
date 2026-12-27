@@ -18,6 +18,7 @@ fn saved_view(name: &str, style: Option<&str>) -> SavedView {
         style: style.map(str::to_owned),
         hidden_layers: None,
         sun: None,
+        plane: None,
         locked: false,
     }
 }

@@ -45,6 +45,26 @@ pub struct SavedView {
     /// Whether the view is locked: orbiting, panning and zooming leave it as it is (spec §1.1).
     #[serde(default)]
     pub locked: bool,
+    /// The construction plane and grid the viewport had when the view was saved, so the view brings
+    /// them back (#9). `None` for a view saved before they were kept.
+    #[serde(default)]
+    pub plane: Option<ViewPlane>,
+}
+
+/// A viewport's own construction plane and grid: where its X and Y start, their directions, and the
+/// grid's spacing and how often a major line comes.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ViewPlane {
+    /// Where its X and Y start.
+    pub origin: Point,
+    /// Its X direction, of length 1.
+    pub x: Point,
+    /// Its Y direction, of length 1.
+    pub y: Point,
+    /// Units between two grid lines.
+    pub grid_spacing: f64,
+    /// Every how many lines a major one comes.
+    pub grid_major_every: i32,
 }
 
 impl Document {
@@ -201,6 +221,7 @@ mod tests {
             style: None,
             hidden_layers: None,
             sun: None,
+            plane: None,
             locked: false,
         }
     }
@@ -308,6 +329,7 @@ mod opened_tests {
             style: None,
             hidden_layers: None,
             sun: None,
+            plane: None,
             locked: false,
         }
     }

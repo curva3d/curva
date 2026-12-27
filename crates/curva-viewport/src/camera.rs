@@ -478,6 +478,7 @@ impl Camera {
             style: None,
             hidden_layers: None,
             sun: None,
+            plane: None,
             locked: false,
         }
     }

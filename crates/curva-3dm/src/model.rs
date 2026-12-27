@@ -532,6 +532,20 @@ pub struct View {
     pub parallel: bool,
     /// The frustum: left, right, bottom, top, near and far.
     pub frustum: [f64; 6],
+    /// The construction plane and grid the viewport kept, as Rhino's view carries them, if any.
+    pub grid: Option<ViewGrid>,
+}
+
+/// A view's own construction plane and grid: its plane, the grid's spacing and how often a major
+/// line comes.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ViewGrid {
+    /// Its plane.
+    pub plane: Plane,
+    /// Units between two grid lines.
+    pub spacing: f64,
+    /// Every how many lines a major one comes.
+    pub major_every: i32,
 }
 
 /// A named construction plane.

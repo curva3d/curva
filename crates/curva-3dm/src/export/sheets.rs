@@ -67,6 +67,7 @@ fn detail_camera(
                 up,
                 target,
                 parallel: true,
+                grid: None,
                 frustum: [
                     -w / 2.0,
                     w / 2.0,
@@ -91,6 +92,7 @@ fn detail_camera(
                 up,
                 target,
                 parallel: false,
+                grid: None,
                 frustum: [
                     -half_width,
                     half_width,

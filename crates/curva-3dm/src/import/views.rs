@@ -65,6 +65,13 @@ fn saved_view(v: &model::View, scale: f64) -> Option<SavedView> {
         style: None,
         hidden_layers: None,
         sun: None,
+        plane: v.grid.map(|g| curva_document::ViewPlane {
+            origin: g.plane.origin,
+            x: g.plane.x,
+            y: g.plane.y,
+            grid_spacing: g.spacing,
+            grid_major_every: g.major_every,
+        }),
         locked: false,
     })
 }
@@ -238,6 +245,7 @@ mod lens_tests {
             up: [0.0, 0.0, 1.0],
             target: [105.0, 105.0, 5.0],
             parallel,
+            grid: None,
             frustum,
         }
     }

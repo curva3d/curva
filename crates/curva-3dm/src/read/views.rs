@@ -64,6 +64,7 @@ fn view_with_attributes(r: &mut Reader<'_>) -> Result<(View, ViewExtras)> {
     let mut target = None;
     let mut extras = ViewExtras::default();
     let mut name = String::new();
+    let mut grid = None;
     while !r.is_done() {
         let mut part = r.chunk()?;
         match part.tcode {
@@ -72,6 +73,8 @@ fn view_with_attributes(r: &mut Reader<'_>) -> Result<(View, ViewExtras)> {
                 extras.id = viewport_id(&mut part.body.clone()).unwrap_or(Uuid::NIL);
                 camera = Some(viewport(&mut part.body)?);
             }
+            // The view's own plane and grid (#9); a file without them keeps the standard plane.
+            tcode::VIEW_CPLANE => grid = view_grid(&mut part.body).ok(),
             // Files before the viewport held its own target keep it here.
             tcode::VIEW_TARGET => target = Some(point(&mut part.body)?),
             tcode::VIEW_NAME => name = part.body.wstring()?,
@@ -86,12 +89,30 @@ fn view_with_attributes(r: &mut Reader<'_>) -> Result<(View, ViewExtras)> {
     }
     let (mut view, own_target) = camera.ok_or_else(|| bad("a view without its camera"))?;
     view.name = name;
+    view.grid = grid;
     view.target = own_target.or(target).unwrap_or_else(|| {
         // No target at all: a point in front of the camera, halfway through its depth.
         let depth = 0.5 * (view.frustum[4] + view.frustum[5]);
         std::array::from_fn(|k| view.location[k] + depth * view.direction[k])
     });
     Ok((view, extras))
+}
+
+/// A view's own construction plane and grid, as the writer puts them in the view's plane part: the
+/// plane, the grid's spacing, its snap spacing, its line count and every how many lines a major
+/// one comes.
+fn view_grid(r: &mut Reader<'_>) -> Result<ViewGrid> {
+    r.chunk_version()?;
+    let plane = plane(r)?;
+    let spacing = r.f64()?;
+    let _snap_spacing = r.f64()?;
+    let _grid_lines = r.i32()?;
+    let major_every = r.i32()?;
+    Ok(ViewGrid {
+        plane,
+        spacing,
+        major_every,
+    })
 }
 
 /// A view's attributes past its kind and paper size: version 1.2's display mode id (after the
@@ -164,6 +185,7 @@ fn viewport(r: &mut Reader<'_>) -> Result<(View, Option<P3>)> {
             up,
             target: location,
             parallel: projection == 1,
+            grid: None,
             frustum,
         },
         target,
