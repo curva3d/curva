@@ -14,6 +14,7 @@ pub(super) fn architecture(pen: &Pen<'_>, key: &str) -> bool {
         "wallsetpath" => wall_set_path(pen),
         "column" => column(pen),
         "beam" => beam(pen),
+        "beamfromcurves" => beam_from_curves(pen),
         "levels" => levels(pen),
         _ => return false,
     }
@@ -113,7 +114,6 @@ fn slab(pen: &Pen<'_>) {
     pen.line_in((12.0, 15.0), (12.0, 18.0), pen.stroke());
 }
 
-
 /// A column seen from the front: its shaft between a base and a capital.
 fn column(pen: &Pen<'_>) {
     pen.path(&[(8.0, 4.0), (14.0, 4.0), (14.0, 18.0), (8.0, 18.0)], true);
@@ -125,6 +125,11 @@ fn column(pen: &Pen<'_>) {
     pen.line_in((11.0, 4.0), (11.0, 18.0), pen.accent());
 }
 
+/// A beam from a picked line: the I-section, and the line it is made along.
+fn beam_from_curves(pen: &Pen<'_>) {
+    beam(pen);
+    pen.line_in((2.0, 1.0), (22.0, 1.0), pen.accent());
+}
 
 /// A beam's I-section seen end on: top and bottom flanges joined by the web.
 fn beam(pen: &Pen<'_>) {
@@ -135,4 +140,3 @@ fn beam(pen: &Pen<'_>) {
         true,
     );
 }
-
