@@ -194,8 +194,8 @@ impl Curva {
         std::mem::take(&mut self.enter_requested) || space
     }
 
-    /// Runs the steps of a macro text in turn: lines as typed, Enter as an empty answer. Pause is
-    /// not run yet, and nothing stops at a refused answer: both are still to do.
+    /// Runs the steps of a macro text in turn: lines as typed, Enter as an empty answer. Pause stops the
+    /// macro for now, and nothing stops at a refused answer: that is still to do.
     fn run_macro(&mut self, text: &str) {
         for step in curva_commands::macro_text::steps(text) {
             match step {
@@ -203,7 +203,8 @@ impl Curva {
                 | curva_commands::macro_text::Step::NoDialog(line)
                 | curva_commands::macro_text::Step::Transparent(line) => self.submit_line(&line),
                 curva_commands::macro_text::Step::Enter => self.submit_line(""),
-                curva_commands::macro_text::Step::Pause => {}
+                // A pause is not run yet: the rest of the macro stops here, rather than feeding its lines as answers.
+                curva_commands::macro_text::Step::Pause => break,
             }
         }
     }
