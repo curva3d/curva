@@ -9,6 +9,7 @@ use crate::Message;
 use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef, Value, point_run, run_points};
 use curva_document::Shape;
 use curva_kernel::{Curve, Point, cross, dot, gap, sub, unit};
+use std::f64::consts::{PI, TAU};
 
 const TWO_POINT: &str = "2Point";
 const THREE_POINT: &str = "3Point";
@@ -17,6 +18,8 @@ const FIT_POINTS: &str = "FitPoints";
 const DIAMETER: &str = "Diameter";
 const VERTICAL: &str = "Vertical";
 const ORIENTATION: &str = "Orientation";
+const CIRCUMFERENCE: &str = "Circumference";
+const AREA: &str = "Area";
 
 /// The recipe.
 #[derive(Default)]
@@ -81,10 +84,24 @@ fn plane_frame(cx: &Context<'_>) -> Option<(Point, f64, [Point; 2])> {
 }
 
 /// The centre and radius of a circle drawn from its centre and a typed or picked size; Diameter
-/// halves the size.
+/// halves the size. Circumference and Area take the size as the measure: a typed value gives the
+/// radius C / 2π or √(A / π), and a picked point gives the radius as its distance from the centre.
 fn centre_and_size(cx: &Context<'_>) -> Option<(Point, f64)> {
     let centre = point(cx, 0)?;
-    let size = cx.values.get(1).and_then(Value::number)?;
+    let value = cx.values.get(1)?;
+    let measured = match cx.mode {
+        Some(CIRCUMFERENCE | AREA) => Some(match (value.point(), value.number()) {
+            (Some(p), _) => gap(centre, p),
+            (None, Some(n)) if cx.mode == Some(CIRCUMFERENCE) => n / TAU,
+            (None, Some(n)) => (n / PI).sqrt(),
+            _ => return None,
+        }),
+        _ => None,
+    };
+    if let Some(radius) = measured {
+        return Some((centre, radius));
+    }
+    let size = value.number()?;
     Some((
         centre,
         if cx.toggle(DIAMETER) {
@@ -93,6 +110,21 @@ fn centre_and_size(cx: &Context<'_>) -> Option<(Point, f64)> {
             size
         },
     ))
+}
+
+/// The step for the size after the centre: a radius or diameter, a circumference, or an area. The
+/// measures also take a point, which gives the radius as it does for the radius.
+fn size_step(cx: &Context<'_>, centre: Point) -> StepDef {
+    let prompt = match cx.mode {
+        Some(CIRCUMFERENCE) => "prompt.circle.circumference",
+        Some(AREA) => "prompt.circle.area",
+        _ if cx.toggle(DIAMETER) => "prompt.circle.diameter",
+        _ => "prompt.circle.radius",
+    };
+    match cx.mode {
+        Some(CIRCUMFERENCE | AREA) => StepDef::point_or_number(prompt).from(centre).offering(&[]),
+        _ => StepDef::number(prompt).from(centre).offering(&[DIAMETER]),
+    }
 }
 
 /// Vertical and Orientation: the centre, then the radius, picked or typed. Orientation then asks
@@ -155,6 +187,8 @@ impl Recipe for Circle {
         OptionDef::mode(FIT_POINTS),
         OptionDef::mode(VERTICAL),
         OptionDef::mode(ORIENTATION),
+        OptionDef::mode(CIRCUMFERENCE),
+        OptionDef::mode(AREA),
         OptionDef::toggle(DIAMETER, false),
     ];
 
@@ -193,14 +227,11 @@ impl Recipe for Circle {
                     FIT_POINTS,
                     VERTICAL,
                     ORIENTATION,
+                    CIRCUMFERENCE,
+                    AREA,
                 ])];
                 if let Some(centre) = first {
-                    let prompt = if cx.toggle(DIAMETER) {
-                        "prompt.circle.diameter"
-                    } else {
-                        "prompt.circle.radius"
-                    };
-                    steps.push(StepDef::number(prompt).from(centre).offering(&[DIAMETER]));
+                    steps.push(size_step(cx, centre));
                 }
                 steps
             }
@@ -376,6 +407,23 @@ mod tests {
         assert!((length(&doc) - TAU * 5.0).abs() < 1e-9);
         let points = doc.state().objects[0].curve().unwrap().sample().unwrap();
         assert!(points.iter().all(|p| p[1].abs() < 1e-9));
+    }
+
+    #[test]
+    fn circumference_and_area_give_the_radius_from_the_measure() {
+        let mut doc = Document::default();
+        run(&mut doc, &["circle", "circumference", "0,0,0", "20"]);
+        assert!((length(&doc) - 20.0).abs() < 1e-9);
+        let mut doc = Document::default();
+        run(&mut doc, &["circle", "area", "0,0,0", "12.566370614359172"]);
+        assert!((length(&doc) - TAU * 2.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn a_picked_point_gives_the_radius_for_the_measures_too() {
+        let mut doc = Document::default();
+        run(&mut doc, &["circle", "area", "0,0,0", "3,4,0"]);
+        assert!((length(&doc) - TAU * 5.0).abs() < 1e-9);
     }
 
     #[test]
