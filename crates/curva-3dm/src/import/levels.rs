@@ -129,6 +129,7 @@ mod level_match_tests {
             id: 1,
             name: name.to_owned(),
             elevation,
+            cut_height: 0.0,
         }
     }
 
