@@ -112,17 +112,9 @@ impl Recipe for Ramp {
             return Err(Message::new("error.ramp.slope.zero"));
         }
         if percent > MAX_PERCENT {
-            let path = path_of(cx.values);
             let symbol = cx.doc.state().unit.symbol();
-            let shortest = if path.len() >= 2 {
-                let width = cx.number(WIDTH);
-                let run = ramp_object::run(&path, width);
-                // The rise a slope gives over the drawn run, and the run the slope needs at most.
-                let rise = percent / 100.0 * run;
-                rise / (MAX_PERCENT / 100.0)
-            } else {
-                0.0
-            };
+            // The shortest run that a rise of the Rise setting needs at the steepest slope allowed.
+            let shortest = cx.number(RISE) / (MAX_PERCENT / 100.0);
             return Err(Message::with(
                 "error.ramp.slope",
                 vec![format!("{shortest:.2} {symbol}")],
