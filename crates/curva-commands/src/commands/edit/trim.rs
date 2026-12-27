@@ -16,6 +16,15 @@ pub struct Trim {
 }
 
 const EXTEND_CUTTING_LINES: &str = "ExtendCuttingLines";
+/// Cuts with a line picked by two points, for this run only: not kept as an object.
+const LINE: &str = "Line";
+/// Two line points closer than this are one point, so there is no line.
+const DISTINCT: f64 = 1e-9;
+
+/// How many answers come before the parts: the two points of a `Line` cutter, or the cutters.
+fn first_part(cx: &Context<'_>) -> usize {
+    if cx.mode == Some(LINE) { 2 } else { 1 }
+}
 
 /// The size of a curve's sampled points' box, as a length.
 fn extent(curve: &Curve) -> f64 {
@@ -55,11 +64,23 @@ impl Trim {
     /// The cutters: the curves chosen at the first step, as they now are.
     fn cutters(&self, cx: &Context<'_>) -> Vec<Curve> {
         let mut kept = self.cutters.borrow_mut();
-        kept.get_or_insert_with(|| match cx.values.first() {
-            Some(Value::Objects(ids)) => {
-                curves_of(cx.doc, ids).into_iter().map(|(_, c)| c).collect()
+        kept.get_or_insert_with(|| {
+            if cx.mode == Some(LINE) {
+                let ends = (
+                    cx.values.first().and_then(Value::point),
+                    cx.values.get(1).and_then(Value::point),
+                );
+                return match ends {
+                    (Some(a), Some(b)) => Curve::line(a, b).ok().into_iter().collect(),
+                    _ => Vec::new(),
+                };
             }
-            _ => Vec::new(),
+            match cx.values.first() {
+                Some(Value::Objects(ids)) => {
+                    curves_of(cx.doc, ids).into_iter().map(|(_, c)| c).collect()
+                }
+                _ => Vec::new(),
+            }
         })
         .clone()
     }
@@ -114,26 +135,45 @@ impl Trim {
 impl Recipe for Trim {
     const NAME: &'static str = "Trim";
     const APPLIES_EACH_ANSWER: bool = true;
-    const OPTIONS: &'static [OptionDef] = &[OptionDef::toggle(EXTEND_CUTTING_LINES, false)];
+    const OPTIONS: &'static [OptionDef] = &[
+        OptionDef::toggle(EXTEND_CUTTING_LINES, false),
+        OptionDef::mode(LINE),
+    ];
 
     fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
-        let mut steps = vec![StepDef::objects("prompt.trim.cutters").curves()];
+        let mut steps = if cx.mode == Some(LINE) {
+            vec![
+                StepDef::point("prompt.trim.line_start"),
+                StepDef::point("prompt.trim.line_end"),
+            ]
+        } else {
+            vec![StepDef::objects("prompt.trim.cutters").curves().offering(&[LINE])]
+        };
         steps.extend(
             cx.values
                 .iter()
-                .skip(1)
+                .skip(first_part(cx))
                 .map(|_| StepDef::pick("prompt.trim.part").optional()),
         );
-        if !cx.values.is_empty() && cx.values.last() != Some(&Value::Empty) {
+        if cx.values.len() >= first_part(cx) && cx.values.last() != Some(&Value::Empty) {
             steps.push(StepDef::pick("prompt.trim.part").optional());
         }
         steps
     }
 
-    /// A click trims only where it lands on a crossed curve; anything else asks again.
+    /// A click trims only where it lands on a crossed curve; anything else asks again. In a
+    /// `Line` run the first two clicks only place the line.
     fn accepts(&self, cx: &Context<'_>) -> bool {
         match cx.values.last() {
-            Some(Value::Point(at)) if cx.values.len() > 1 => {
+            Some(Value::Point(at)) if cx.mode == Some(LINE) && cx.values.len() <= 2 => {
+                cx.values.len() == 1
+                    || cx
+                        .values
+                        .first()
+                        .and_then(Value::point)
+                        .is_some_and(|a| gap(a, *at) > DISTINCT)
+            }
+            Some(Value::Point(at)) if cx.values.len() > first_part(cx) => {
                 matches!(self.cut_under(cx, cx.doc, *at), Ok(Some(_)))
             }
             Some(Value::Objects(_) | Value::Empty) => true,
@@ -144,7 +184,12 @@ impl Recipe for Trim {
     fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
         match cx.values.last() {
             Some(Value::Empty) => {
-                let trimmed = cx.values.iter().filter(|v| v.point().is_some()).count();
+                let trimmed = cx
+                    .values
+                    .iter()
+                    .skip(first_part(cx))
+                    .filter(|v| v.point().is_some())
+                    .count();
                 Ok(Made {
                     message: Some(Message::with("done.trim", vec![trimmed.to_string()])),
                     ..Made::default()
@@ -152,7 +197,7 @@ impl Recipe for Trim {
             }
             // The answers already given are in the model; the preview shows only the part the
             // pointer would remove.
-            Some(Value::Point(at)) if cx.values.len() > 1 => {
+            Some(Value::Point(at)) if cx.values.len() > first_part(cx) => {
                 if cx.previewing && cx.answered == cx.values.len() {
                     return Ok(Made::default());
                 }
@@ -337,5 +382,62 @@ mod tests {
         processor.click(&mut doc, [8.0, 0.0, 0.0]);
         // Nothing is crossed, so nothing is trimmed: the 10 line and the 4 cutter remain.
         assert!((length_of_all(&doc) - 14.0).abs() < 1e-6);
+    }
+
+    /// A horizontal line from 0 to 10, with nothing else in the model.
+    fn only_the_line() -> (Document, Processor) {
+        let mut doc = Document::default();
+        doc.add(Curve::line([0.0; 3], [10.0, 0.0, 0.0]).unwrap());
+        (doc, Processor::default())
+    }
+
+    #[test]
+    fn line_cuts_for_one_run_and_the_line_is_not_kept() {
+        let (mut doc, mut processor) = only_the_line();
+        processor.submit(&mut doc, "trim");
+        processor.submit(&mut doc, "Line");
+        processor.click(&mut doc, [3.0, -5.0, 0.0]);
+        processor.click(&mut doc, [3.0, 5.0, 0.0]);
+        processor.click(&mut doc, [8.0, 0.0, 0.0]);
+        processor.submit(&mut doc, "");
+        assert_eq!(doc.state().objects.len(), 1);
+        assert!((length_of_all(&doc) - 3.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn line_run_is_one_undo_step() {
+        let (mut doc, mut processor) = only_the_line();
+        processor.submit(&mut doc, "trim");
+        processor.submit(&mut doc, "Line");
+        processor.click(&mut doc, [3.0, -5.0, 0.0]);
+        processor.click(&mut doc, [3.0, 5.0, 0.0]);
+        processor.click(&mut doc, [8.0, 0.0, 0.0]);
+        processor.submit(&mut doc, "");
+        processor.submit(&mut doc, "undo");
+        assert!((length_of_all(&doc) - 10.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn a_line_that_stops_short_trims_nothing() {
+        let (mut doc, mut processor) = only_the_line();
+        processor.submit(&mut doc, "trim");
+        processor.submit(&mut doc, "Line");
+        processor.click(&mut doc, [3.0, 1.0, 0.0]);
+        processor.click(&mut doc, [3.0, 5.0, 0.0]);
+        processor.click(&mut doc, [8.0, 0.0, 0.0]);
+        assert!((length_of_all(&doc) - 10.0).abs() < 1e-9);
+        assert!(processor.is_running());
+    }
+
+    #[test]
+    fn two_equal_line_points_are_refused() {
+        let (mut doc, mut processor) = only_the_line();
+        processor.submit(&mut doc, "trim");
+        processor.submit(&mut doc, "Line");
+        processor.click(&mut doc, [3.0, 0.0, 0.0]);
+        processor.click(&mut doc, [3.0, 0.0, 0.0]);
+        assert!(processor.is_running());
+        processor.click(&mut doc, [8.0, 0.0, 0.0]);
+        assert!((length_of_all(&doc) - 10.0).abs() < 1e-9);
     }
 }
