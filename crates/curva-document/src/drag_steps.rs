@@ -77,11 +77,12 @@ mod tests {
         let mut steps = DragSteps::default();
         let (start, mark) = (width(&doc), doc.undo_mark());
         steps.observe(&mut doc, true, false);
+        // Widths are kept to at most 5 mm, so the drag walks from 0.1 mm to 1 mm.
         for n in 1..=10 {
-            set(&mut doc, &mut steps, f64::from(n));
+            set(&mut doc, &mut steps, f64::from(n) / 10.0);
         }
         steps.observe(&mut doc, false, false);
-        assert_eq!(width(&doc), Some(10.0));
+        assert_eq!(width(&doc), Some(1.0));
         assert_eq!(doc.undo_mark(), mark + 1);
         assert!(doc.undo());
         assert_eq!(width(&doc), start);
