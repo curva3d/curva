@@ -13,6 +13,9 @@ const DPI: f64 = 150.0;
 const CHANNEL_TOLERANCE: u8 = 8;
 /// A picture fails when more than this share of its pixels differ: a line one step thinner is enough.
 const MAX_DIFFERING_SHARE: f64 = 0.001;
+/// The drawing's area on the sheet, as fractions of the picture (left, top, right, bottom): the
+/// sheet's own frame. Only its pixels are counted, so the margins of the sheet do not dilute a change.
+const DRAWING_AREA: (f64, f64, f64, f64) = (0.067, 0.144, 0.607, 0.907);
 /// The reference pictures, one per scale, kept in the repository under tests/reference/print.
 const REFERENCE: [(&str, &str); 2] = [("plan-1-50.png", "1:50"), ("plan-1-100.png", "1:100")];
 
@@ -27,10 +30,10 @@ pub(super) fn reference_print_check() -> Vec<Step> {
         Step::Command("6000,4000"),
         Step::Command("0,4000"),
         Step::Command("0,0"),
-        Step::Command(""),
+        Step::Escape,
         Step::Wait(8),
         Step::Command("door"),
-        Step::Command("1500,300"),
+        Step::Command("1500,0"),
         Step::Wait(6),
         Step::Command("window"),
         Step::Command("4500,4000"),
@@ -107,7 +110,7 @@ struct Picture {
 }
 
 fn decode(bytes: &[u8]) -> Result<Picture, String> {
-    let mut decoder = png::Decoder::new(bytes);
+    let mut decoder = png::Decoder::new(std::io::Cursor::new(bytes));
     decoder.set_transformations(png::Transformations::normalize_to_color8());
     let mut reader = decoder.read_info().map_err(debug_text)?;
     let mut data = vec![
@@ -170,13 +173,28 @@ fn compare(stored: &Picture, fresh: &Picture) -> Comparison {
     let pixels = (fresh.width as usize) * (fresh.height as usize);
     let mut marked = fresh.data.clone();
     let mut differing = 0usize;
+    let (width, height) = (fresh.width as usize, fresh.height as usize);
+    let (left, top) = (
+        (DRAWING_AREA.0 * width as f64) as usize,
+        (DRAWING_AREA.1 * height as f64) as usize,
+    );
+    let (right, bottom) = (
+        (DRAWING_AREA.2 * width as f64) as usize,
+        (DRAWING_AREA.3 * height as f64) as usize,
+    );
+    let mut counted = 0usize;
     for index in 0..pixels {
+        let (x, y) = (index % width, index / width);
+        let inside = (left..right).contains(&x) && (top..bottom).contains(&y);
         let range = index * channels..(index + 1) * channels;
         let differs = stored.data[range.clone()]
             .iter()
             .zip(&fresh.data[range.clone()])
             .any(|(a, b)| a.abs_diff(*b) > CHANNEL_TOLERANCE);
-        if differs {
+        if inside {
+            counted += 1;
+        }
+        if differs && inside {
             differing += 1;
             for (k, value) in marked[range].iter_mut().enumerate() {
                 *value = match k {
@@ -187,10 +205,10 @@ fn compare(stored: &Picture, fresh: &Picture) -> Comparison {
             }
         }
     }
-    let share = if pixels == 0 {
+    let share = if counted == 0 {
         0.0
     } else {
-        differing as f64 / pixels as f64
+        differing as f64 / counted as f64
     };
     Comparison {
         share,
