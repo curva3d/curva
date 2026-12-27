@@ -125,6 +125,13 @@ pub fn slope(values: &Values, path: &[Point]) -> Option<f64> {
     (run > 0.0).then(|| rise / run)
 }
 
+/// Whether every flight keeps a run once its corners are trimmed. A corner that turns back too
+/// sharply for the pieces either side of it leaves a flight with no run: such a path is refused.
+#[must_use]
+pub fn corners_fit(path: &[Point], width: f64) -> bool {
+    legs_of(path, width).iter().all(|leg| leg.run > 0.0)
+}
+
 /// The steepest slope a ramp may have, in percent.
 pub const MAX_PERCENT: f64 = ramps::MAX_SLOPE * 100.0;
 
@@ -134,7 +141,12 @@ pub const MAX_PERCENT: f64 = ramps::MAX_SLOPE * 100.0;
 ///
 /// # Errors
 /// The shortest run, when the slope is above the steepest allowed or not positive.
-pub fn rise_for_percent(percent: f64, rise_now: f64, values: &Values, path: &[Point]) -> Result<f64, f64> {
+pub fn rise_for_percent(
+    percent: f64,
+    rise_now: f64,
+    values: &Values,
+    path: &[Point],
+) -> Result<f64, f64> {
     if !(percent > 0.0 && percent <= MAX_PERCENT) {
         return Err(rise_now / (MAX_PERCENT / 100.0));
     }
@@ -318,7 +330,9 @@ mod tests {
         assert!((slope(&values, &straight(50000.0)).unwrap() - 0.06).abs() < 1e-9);
         let rise = rise_for_percent(6.0, 3000.0, &values, &straight(50000.0)).unwrap();
         assert!((rise - 3000.0).abs() < 1e-9);
-        assert!((percent_for_rise(3000.0, &values, &straight(50000.0)).unwrap() - 6.0).abs() < 1e-9);
+        assert!(
+            (percent_for_rise(3000.0, &values, &straight(50000.0)).unwrap() - 6.0).abs() < 1e-9
+        );
         // Above 12 percent is refused; the shortest run for a rise of 3000 is 25000.
         let refused = rise_for_percent(13.0, 3000.0, &values, &straight(50000.0));
         assert!((refused.unwrap_err() - 25000.0).abs() < 1e-9);
@@ -354,5 +368,66 @@ mod tests {
         let mut missing = new_values(1200.0, 150.0, 3000.0);
         missing.remove("width");
         assert!(bodies_of(&missing, &straight(50000.0)).is_none());
+    }
+}
+
+#[cfg(test)]
+mod corner_tests {
+    use super::*;
+
+    /// Two 25 m pieces at a right angle, 50 m in all, 1.2 m wide: each corner trim is half the
+    /// width, so the run is 48.8 m.
+    fn bent_path() -> Vec<Point> {
+        vec![
+            [0.0, 0.0, 0.0],
+            [25000.0, 0.0, 0.0],
+            [25000.0, 25000.0, 0.0],
+        ]
+    }
+
+    fn values_at(percent: f64, path: &[Point]) -> Values {
+        let width = 1200.0;
+        let rise = percent / 100.0 * run(path, width);
+        new_values(width, 150.0, rise)
+    }
+
+    /// A 6 percent ramp with landings at its corners: the end is the rise above the start, and
+    /// each flight's slope is the shown 6 percent, not steeper, because the landings take none.
+    #[test]
+    fn a_six_percent_ramp_with_landings_keeps_its_flights_at_six_percent() {
+        let path = bent_path();
+        let values = values_at(6.0, &path);
+        let rise = number(&values, "rise").unwrap();
+        let shown = slope(&values, &path).unwrap();
+        assert!((shown - 0.06).abs() < 1e-9, "{shown}");
+        let total = run(&path, 1200.0);
+        for leg in legs_of(&path, 1200.0) {
+            let share = rise * leg.run / total;
+            assert!(
+                (share / leg.run - shown).abs() < 1e-9,
+                "a flight is steeper than shown"
+            );
+        }
+        let risen: f64 = legs_of(&path, 1200.0)
+            .iter()
+            .map(|leg| rise * leg.run / total)
+            .sum();
+        assert!(
+            (risen - rise).abs() < 1e-6,
+            "the end is {risen} above the start, not {rise}"
+        );
+    }
+
+    /// A right-angle corner: each flight keeps its run.
+    #[test]
+    fn a_right_angle_corner_fits() {
+        assert!(corners_fit(&bent_path(), 1200.0));
+    }
+
+    /// A path that turns back on itself leaves its flight with no run, so it is refused.
+    #[test]
+    fn a_path_that_turns_back_on_itself_does_not_fit() {
+        let back = vec![[0.0, 0.0, 0.0], [10000.0, 0.0, 0.0], [0.0, 0.0, 0.0]];
+        assert!(!corners_fit(&back, 1200.0));
     }
 }

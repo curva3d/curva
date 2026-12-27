@@ -141,6 +141,10 @@ impl Recipe for Ramp {
         // The model's own numbers, for the bodies; the settings keep millimetres.
         let width = cx.number(WIDTH);
         let thickness = cx.number(THICKNESS);
+        // A corner that turns back too sharply leaves a flight with no run: refused, not drawn.
+        if !ramp_object::corners_fit(&path, width) {
+            return Err(Message::new("error.ramp.corner"));
+        }
         let rise = rise_of(cx, &path, width);
         let model = ramp_object::new_values(width, thickness, rise);
         let bodies = match ramp_object::bodies_of(&model, &path) {
