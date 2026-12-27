@@ -73,8 +73,16 @@ impl Recipe for Number {
             .filter(|(id, _)| picked.contains(id))
             .collect();
         let mut made = Made::default();
-        if !numbers.is_empty() {
+        let mut sorted: Vec<&String> = numbers.iter().map(|(_, n)| n).collect();
+        sorted.sort_by(|a, b| curva_document::natural::natural_order(a, b));
+        if let (Some(first), Some(last)) = (sorted.first(), sorted.last()) {
+            made.message = Some(Message::with(
+                "done.number.range",
+                vec![numbers.len().to_string(), (*first).clone(), (*last).clone()],
+            ));
             made.edits.push(Edit::SetNumbers(numbers));
+        } else {
+            made.message = Some(Message::with("done.number.none", Vec::new()));
         }
         Ok(made)
     }

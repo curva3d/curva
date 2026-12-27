@@ -43,11 +43,14 @@ fn of_kind(doc: &Document, id: u64, word: &str) -> bool {
     }
 }
 
-/// The ids named by some tag: the tags' sources.
-fn tagged(doc: &Document) -> HashSet<u64> {
+/// The ids named by some tag. A plan or section counts only the tags of its own space, so a plan
+/// with no tags is not read as tagged because another plan has them; the 3D view counts them all.
+fn tagged(doc: &Document, own_space_only: bool) -> HashSet<u64> {
+    let space = doc.space();
     doc.state()
         .objects
         .iter()
+        .filter(|o| !own_space_only || o.space == space)
         .filter_map(|o| o.user_text.get(SOURCE_KEY)?.parse::<u64>().ok())
         .collect()
 }
@@ -100,7 +103,7 @@ impl Command for SelUntagged {
                     .copied()
                     .unwrap_or("All");
                 let mode = view_mode(doc);
-                let named = tagged(doc);
+                let named = tagged(doc, !matches!(mode, ViewMode::Model));
                 let open = doc.selectable();
                 let found: Vec<u64> = open
                     .into_iter()
