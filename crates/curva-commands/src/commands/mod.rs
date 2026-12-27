@@ -35,6 +35,7 @@ mod analyze;
 mod annotate;
 mod architecture;
 mod arguments;
+mod current_layer;
 mod documentation;
 mod edit;
 mod files;
@@ -514,10 +515,10 @@ mod tests {
         "DupFaceBorder",
         "TextObject",
         "Block",
-        "Insert",
         "BlockEdit",
         "ExplodeBlock",
         "ReplaceBlock",
+        "RenameBlock",
         "EditBoolean",
         "BreakBoolean",
         "ShrinkTrimmedSrf",
@@ -557,6 +558,14 @@ mod tests {
         "SelClosedMesh",
         "SelSubD",
         "SelID",
+        "SelWall",
+        "SelSlab",
+        "SelBeam",
+        "SelColumn",
+        "OneLayerOff",
+        "OneLayerOn",
+        "OneLayerLock",
+        "SetLayerToObject",
         "SelGroup",
         "Plan",
         "Lock",
@@ -570,6 +579,7 @@ mod tests {
         "HideSwap",
         "EvaluatePt",
         "Radius",
+        "Diameter",
         "What",
         "Join",
         "Explode",
@@ -597,10 +607,14 @@ mod tests {
 
     /// Commands whose preview needs its own setup, tested in their own files.
     const PREVIEW_TESTED_ELSEWHERE: &[&str] = &[
+        // The block's curves and solids follow the pointer; tested in insert.rs.
+        "Insert",
         // Needs a wall to place the door in.
         "Door",
         // Needs three corners before there is a slab, tested in its own file.
         "Slab",
+        // Needs two corners before there is a wall, tested in its own file.
+        "CurtainWall",
         // Needs a wall to place the window in.
         "Window",
         // Makes no preview: a niche is a hole, drawn once it is placed.
@@ -1276,6 +1290,7 @@ mod tests {
                 "Conic",
                 "CurveBoolean",
                 "CrvSeam",
+                "CountBlock",
                 "Count",
                 "ChangeLayer",
                 "Contour",
@@ -1296,7 +1311,8 @@ mod tests {
                 "CopyLayout",
                 "ClippingPlane",
                 "CPlane",
-                "Curve"
+                "Curve",
+                "CurtainWall"
             ]
         );
         assert_eq!(
@@ -1305,6 +1321,7 @@ mod tests {
                 "Copy",
                 "Cone",
                 "Conic",
+                "CountBlock",
                 "Count",
                 "Contour",
                 "CollapseMeshEdge",

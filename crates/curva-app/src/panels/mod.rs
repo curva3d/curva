@@ -3,6 +3,7 @@
 pub(crate) mod annotation_styles;
 pub(crate) mod blocks;
 pub(crate) mod frames;
+mod layer_states;
 pub(crate) mod layer_table;
 pub(crate) mod layer_tools;
 pub(crate) mod layers;

@@ -458,6 +458,7 @@ impl Curva {
                     return;
                 };
                 let Some(value) = typed_value(&edit.text) else {
+                    self.refuse_typed_length();
                     return;
                 };
                 match edit.part {

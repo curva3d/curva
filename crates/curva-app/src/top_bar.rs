@@ -159,7 +159,7 @@ impl Curva {
     fn top_mark(&mut self, ctx: &egui::Context) -> Option<egui::TextureHandle> {
         let dark = ui_kit::colours::dark();
         if self.bar.mark.as_ref().is_none_or(|(of, _)| *of != dark) {
-            let icon = read_icon(if dark { MARK_DARK } else { MARK_LIGHT })?;
+            let icon = crate::app_window::read_icon(if dark { MARK_DARK } else { MARK_LIGHT })?;
             let size = [icon.width as usize, icon.height as usize];
             let image = egui::ColorImage::from_rgba_unmultiplied(size, &icon.rgba);
             let texture = ctx.load_texture("curva mark", image, egui::TextureOptions::LINEAR);

@@ -54,6 +54,14 @@ pub struct State {
     /// The annotation style new annotation takes, by id.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub current_annotation_style: u64,
+    /// The drawing scale annotation in the model is sized at, as its denominator (1:100 is 100): a
+    /// style's paper sizes are multiplied by it, so 3.5 mm text is 350 mm in the model at 1:100.
+    /// Files saved before this had 1:1, and keep it; new models start at 1:100.
+    #[serde(
+        default = "unit_denominator",
+        skip_serializing_if = "is_one_denominator"
+    )]
+    pub annotation_scale: f64,
     /// Hatch patterns the document adds to the built-in ones, as loaded from `.pat` files; a
     /// pattern of a built-in's name takes its place.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -78,6 +86,10 @@ pub struct State {
     /// The named sizes of doors and windows, which people can add to; the common sizes at first.
     #[serde(default = "crate::named_sizes::default_named_sizes")]
     pub named_sizes: Vec<crate::named_sizes::NamedSize>,
+    /// The layers' settings kept under names ([`crate::LayerState`]); files leave out an empty
+    /// list.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub layer_states: Vec<crate::LayerState>,
     /// The section lines' records (spec `section-line.md`); files leave out an empty list.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub section_lines: Vec<crate::section_line::SectionLine>,
@@ -184,6 +196,15 @@ impl State {
             self.layer(object.layer)
                 .map_or(STANDARD_COLOUR, |l| l.colour)
         })
+    }
+
+    /// The colour an object prints in: its own, or its layer's for printing, or its layer's.
+    #[must_use]
+    pub fn object_print_colour(&self, object: &Object) -> [f32; 3] {
+        let layer = self.layer(object.layer);
+        let printed = layer.and_then(|l| l.print_colour);
+        let own = object.colour.or(printed);
+        own.unwrap_or_else(|| self.object_colour(object))
     }
 
     /// The hatch patterns on offer: the built-in ones, with the document's own added or in
@@ -306,6 +327,14 @@ fn is_zero(value: &u64) -> bool {
     *value == 0
 }
 
+fn unit_denominator() -> f64 {
+    1.0
+}
+
+fn is_one_denominator(value: &f64) -> bool {
+    (*value - 1.0).abs() < f64::EPSILON
+}
+
 impl State {
     /// Whether `other` is this state, told quickly: objects are the same when they are the
     /// same shared copy. Any change to an object makes a new copy of it (`Arc::make_mut`)
@@ -333,6 +362,7 @@ impl State {
             clipping_planes,
             annotation_styles,
             current_annotation_style,
+            annotation_scale,
             hatch_patterns,
             document_text,
             notes,
@@ -340,6 +370,7 @@ impl State {
             opo_types,
             levels,
             named_sizes,
+            layer_states,
             section_lines,
         } = self;
         objects.len() == other.objects.len()
@@ -365,6 +396,7 @@ impl State {
             && *section_lines == other.section_lines
             && *annotation_styles == other.annotation_styles
             && *current_annotation_style == other.current_annotation_style
+            && *annotation_scale == other.annotation_scale
             && *hatch_patterns == other.hatch_patterns
             && *document_text == other.document_text
             && *notes == other.notes
@@ -372,6 +404,7 @@ impl State {
             && *opo_types == other.opo_types
             && *levels == other.levels
             && *named_sizes == other.named_sizes
+            && *layer_states == other.layer_states
     }
 }
 
@@ -449,12 +482,14 @@ impl Default for State {
             clipping_planes: Vec::new(),
             annotation_styles: Vec::new(),
             current_annotation_style: 0,
+            annotation_scale: 100.0,
             hatch_patterns: Vec::new(),
             document_text: std::collections::BTreeMap::new(),
             notes: String::new(),
             linetypes: Vec::new(),
             opo_types: Vec::new(),
             levels: levels::Levels::default(),
+            layer_states: Vec::new(),
             section_lines: Vec::new(),
         }
     }
