@@ -61,7 +61,7 @@ pub(crate) fn entities_for(curve: &Curve) -> Vec<EntityType> {
 
 /// A polyline: lightweight at its height when it is flat, as Rhino writes a plan polyline, and a
 /// 3D polyline otherwise.
-fn polyline_entity(points: &[P], closed: bool) -> EntityType {
+pub(crate) fn polyline_entity(points: &[P], closed: bool) -> EntityType {
     let flat = points
         .first()
         .is_some_and(|first| points.iter().all(|p| (p[2] - first[2]).abs() < 1e-9));
@@ -675,7 +675,7 @@ impl DwgVersion {
         Self::ALL.iter().position(|v| *v == self).unwrap_or(0) as f64
     }
 
-    fn drawing_version(self) -> DxfVersion {
+    pub(crate) fn drawing_version(self) -> DxfVersion {
         match self {
             Self::Acad2000 => DxfVersion::AC1015,
             Self::Acad2004 => DxfVersion::AC1018,

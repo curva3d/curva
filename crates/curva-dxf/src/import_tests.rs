@@ -111,3 +111,16 @@ fn the_key_follows_the_readers_error() {
         UNREADABLE
     );
 }
+
+/// A DXF in centimetres comes in at its real size: a 100-unit line is 1000 mm. Curva has no
+/// centimetre unit, so the drawing is scaled to millimetres when it is read.
+#[test]
+fn a_drawing_in_centimetres_comes_in_at_its_real_size() {
+    let text = "0\nSECTION\n2\nHEADER\n9\n$INSUNITS\n70\n5\n0\nENDSEC\n0\nSECTION\n2\nENTITIES\n0\nLINE\n8\n0\n10\n0\n20\n0\n30\n0\n11\n100\n21\n0\n31\n0\n0\nENDSEC\n0\nEOF\n";
+    let cad = crate::read(text.as_bytes(), Format::Dxf).unwrap();
+    let mut doc = Document::default();
+    import(&cad, &mut doc);
+    let bounds = doc.state().objects[0].shape.bounds().unwrap();
+    assert!((bounds.1[0] - 1000.0).abs() < 1e-6, "{bounds:?}");
+    assert_eq!(doc.state().unit, curva_document::Unit::Millimetres);
+}

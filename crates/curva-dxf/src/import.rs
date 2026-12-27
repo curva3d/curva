@@ -650,11 +650,12 @@ impl Reader<'_> {
 /// model's unit taken from the file when `doc` is empty.
 pub fn import(cad: &CadDocument, doc: &mut Document) -> Report {
     let mut report = Report::default();
-    if doc.state().objects.is_empty()
-        && let Some(unit) = unit_of(cad.header.insertion_units)
-    {
+    let empty = doc.state().objects.is_empty();
+    if empty && let Some(unit) = unit_of(cad.header.insertion_units) {
         doc.set_unit(unit, false);
     }
+    // A unit Curva has no unit for: the numbers are scaled to millimetres so the size is kept.
+    let scale = millimetres_of(cad.header.insertion_units).filter(|_| empty);
     let mut reader = Reader {
         cad,
         layers: BTreeMap::new(),
@@ -668,6 +669,10 @@ pub fn import(cad: &CadDocument, doc: &mut Document) -> Report {
         reader.layer(doc, &layer.name);
     }
     reader.model_space(doc, &mut report);
+    if let Some(mm) = scale {
+        let ids: Vec<u64> = doc.state().objects.iter().map(|o| o.id).collect();
+        doc.transform(&ids, &curva_kernel::Similarity::scaling([0.0; 3], mm));
+    }
     // Layouts: each with its paper space's drawing on its sheet, and its viewports as details.
     let open = doc.space();
     for sheet in layouts::layouts_in(cad) {
