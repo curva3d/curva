@@ -1,7 +1,7 @@
 //! `WallSplit`: pick a wall, then a point on it, and the wall becomes two walls meeting at that
 //! point, with the same settings on both. A door or window goes with the half its centre is on, and
-//! slides in if its width now runs past the cut. A
-//! point at the wall's end is refused with the reason. It is one undo step.
+//! keeps its distance even if its width now runs past the cut. A point at the wall's end is refused
+//! with the reason. It is one undo step.
 
 use crate::Message;
 use crate::commands::arguments::{objects, point};
@@ -147,8 +147,8 @@ fn split_path(path: &[Point], along: f64, on: Point) -> (Vec<Point>, Vec<Point>)
 }
 
 /// The openings the split at `along` leaves: each one whose centre is past the cut moves onto the far
-/// wall, at its distance from the cut. The others stay on the near half; one that now runs past the
-/// cut is slid in by the fit, as every opening in a shortened wall is.
+/// wall, at its distance from the cut. The others stay on the near half at their own distance, even
+/// one whose width now runs past the cut: nothing slides it in.
 fn move_openings(cx: &Context<'_>, wall: u64, along: f64) -> Vec<(u64, OpoObject)> {
     let mut moved = Vec::new();
     for opening in cx.doc.hosted_by(wall) {
