@@ -54,8 +54,12 @@ impl Curva {
             },
             PrintTo::Printer => match printer {
                 Some(write) => {
+                    // A name of its own for each print, so a print still being sent is not overwritten by the next.
+                    let stamp = std::time::SystemTime::now()
+                        .duration_since(std::time::UNIX_EPOCH)
+                        .map_or(0, |time| time.as_nanos());
                     let file = std::env::temp_dir()
-                        .join(format!("curva-print-{}.pdf", std::process::id()));
+                        .join(format!("curva-print-{}-{stamp}.pdf", std::process::id()));
                     let shown = file.display().to_string();
                     match write(&pages, &file, &shown, &info) {
                         // The print command runs on its own thread, and its outcome is reported when it ends.
@@ -247,6 +251,7 @@ mod queued_tests {
         assert_eq!(super::write_reason(&file), Some("error.print_folder_gone"));
     }
 
+    #[test]
     fn a_silent_failure_reports_its_exit_code() {
         assert_eq!(
             queued(false, b"", Some(3)),
