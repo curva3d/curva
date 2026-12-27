@@ -2,7 +2,8 @@
 //! stays as it is; only the reading changes. Properties, the measure and the schedules read a
 //! wall's volume from here, so a number reads the same wherever it is shown.
 
-use curva_kernel::{Body, Combine, KernelError};
+use crate::{Document, Shape};
+use curva_kernel::{Body, Combine, KernelError, Point};
 
 /// A wall's net volume in cubic metres. `failed` is set when a boolean failed: then nothing is
 /// taken off and the gross volume is shown, so a wrong number is never shown silently.
@@ -64,6 +65,67 @@ fn shared_volume(wall: &[Body], columns: &[Body]) -> Result<f64, KernelError> {
         }
     }
     Ok(shared)
+}
+
+/// The OPO type of a column, whose built solids the wall gives up their shared volume to.
+const COLUMN_TYPE: &str = "IfcColumn";
+
+/// A wall's net volume read from the document: its built solids in their places (the bodies the
+/// cuts take), less what the columns standing in it share. Columns are found by their bounding
+/// boxes first. `None` when the wall is not built.
+#[must_use]
+pub fn of_wall(doc: &Document, wall: u64) -> Option<NetVolume> {
+    let walls = world_bodies(doc, wall)?;
+    let (lo, hi) = bounds_of(&walls)?;
+    let columns: Vec<Body> = doc
+        .state()
+        .objects
+        .iter()
+        .filter(|o| o.id != wall && matches!(&o.shape, Shape::Opo(x) if x.opo_type == COLUMN_TYPE))
+        .filter_map(|o| world_bodies(doc, o.id))
+        .flatten()
+        .filter(|body| {
+            bounds_of(std::slice::from_ref(body))
+                .is_some_and(|(a, b)| boxes_overlap((a, b), (lo, hi)))
+        })
+        .collect();
+    Some(net_volume_m3(
+        &walls,
+        &columns,
+        doc.state().unit.millimetres(),
+    ))
+}
+
+/// The solids an object's built copy draws, in their places in the model.
+fn world_bodies(doc: &Document, id: u64) -> Option<Vec<Body>> {
+    let instance = doc.opo_object(id)?.instance()?;
+    Some(
+        doc.instance_shapes(&instance)
+            .into_iter()
+            .filter_map(|(shape, _)| shape.body().filter(|b| b.is_solid()).cloned())
+            .collect(),
+    )
+}
+
+/// The box round a set of solids, or `None` when one has no bounds.
+fn bounds_of(bodies: &[Body]) -> Option<(Point, Point)> {
+    let mut out: Option<(Point, Point)> = None;
+    for body in bodies {
+        let (a, b) = body.bounds().ok()?;
+        out = Some(match out {
+            None => (a, b),
+            Some((lo, hi)) => (
+                std::array::from_fn(|k| lo[k].min(a[k])),
+                std::array::from_fn(|k| hi[k].max(b[k])),
+            ),
+        });
+    }
+    out
+}
+
+/// Whether two boxes meet or overlap on every axis.
+fn boxes_overlap((a_lo, a_hi): (Point, Point), (b_lo, b_hi): (Point, Point)) -> bool {
+    (0..3).all(|k| a_lo[k] <= b_hi[k] && b_lo[k] <= a_hi[k])
 }
 
 #[cfg(test)]

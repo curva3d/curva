@@ -513,6 +513,9 @@ impl Curva {
                         .render(&Message::with("ui.properties.opo", vec![kind])),
                 );
                 self.opo_properties(ui, id, &opo);
+                if opo.opo_type == curva_architecture::walls::WALL_TYPE {
+                    self.wall_volume(ui, id);
+                }
             }
             Shape::Instance(instance) => {
                 let name = self
@@ -611,6 +614,21 @@ impl Curva {
                 .render(&Message::with("error.remake_failed", vec![id.to_string()]));
             self.processor.note(line);
         }
+    }
+
+    /// A wall's volume less what the columns standing in it take, read from the document each time
+    /// it is shown (no cache yet). When a boolean failed, the plain volume is shown: the wall's own.
+    fn wall_volume(&mut self, ui: &mut egui::Ui, id: u64) {
+        let Some(net) = curva_document::quantities::walls::of_wall(&self.doc, id) else {
+            return;
+        };
+        let mm = self.doc.state().unit.millimetres();
+        let scale = (mm / 1000.0).powi(3);
+        let units = if scale > 0.0 { net.m3 / scale } else { net.m3 };
+        ui.label(
+            self.text
+                .render(&Message::with("ui.properties.volume", vec![format!("{units:.3}")])),
+        );
     }
 
     /// Whether the body of object `id` is a solid or a surface, its volume or area, and, when
