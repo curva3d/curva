@@ -20,6 +20,7 @@ fn size_rows(
     doc: &Document,
     layout: u64,
     frame: u64,
+    locked: bool,
 ) -> Option<[f64; 2]> {
     let paper_mm = doc.layout(layout).map_or(1.0, |l| l.unit.millimetres());
     let size = doc
@@ -37,7 +38,8 @@ fn size_rows(
             .speed(1.0)
             .range(1.0..=f64::MAX)
             .suffix(" mm");
-        if ui.add(edit).changed() {
+        // A locked detail shows its size as it is: the rows cannot take a value.
+        if ui.add_enabled(!locked, edit).changed() {
             let mut sized = size;
             sized[axis] = mm / paper_mm;
             resized = Some(sized);
@@ -73,39 +75,43 @@ impl Curva {
             }
             if let Some(scale) = changed.scale {
                 ui.label(say("ui.detail.scale"));
-                ui_kit::dropdown(
-                    ui,
-                    "detail scale",
-                    curva_document::layouts::scale_text(scale),
-                    |ui| {
-                        for n in [
-                            1.0, 2.0, 5.0, 10.0, 20.0, 25.0, 50.0, 100.0, 200.0, 250.0, 500.0,
-                            1000.0,
-                        ] {
-                            let value = 1.0 / n;
-                            if ui_kit::choice(
-                                ui,
-                                (scale - value).abs() < 1e-12,
-                                curva_document::layouts::scale_text(value),
-                            )
-                            .clicked()
-                            {
-                                changed.scale = Some(value);
+                if detail.locked {
+                    ui.label(curva_document::layouts::scale_text(scale));
+                } else {
+                    ui_kit::dropdown(
+                        ui,
+                        "detail scale",
+                        curva_document::layouts::scale_text(scale),
+                        |ui| {
+                            for n in [
+                                1.0, 2.0, 5.0, 10.0, 20.0, 25.0, 50.0, 100.0, 200.0, 250.0, 500.0,
+                                1000.0,
+                            ] {
+                                let value = 1.0 / n;
+                                if ui_kit::choice(
+                                    ui,
+                                    (scale - value).abs() < 1e-12,
+                                    curva_document::layouts::scale_text(value),
+                                )
+                                .clicked()
+                                {
+                                    changed.scale = Some(value);
+                                }
                             }
-                        }
-                        for n in [2.0, 5.0, 10.0] {
-                            if ui_kit::choice(
-                                ui,
-                                (scale - n).abs() < 1e-12,
-                                curva_document::layouts::scale_text(n),
-                            )
-                            .clicked()
-                            {
-                                changed.scale = Some(n);
+                            for n in [2.0, 5.0, 10.0] {
+                                if ui_kit::choice(
+                                    ui,
+                                    (scale - n).abs() < 1e-12,
+                                    curva_document::layouts::scale_text(n),
+                                )
+                                .clicked()
+                                {
+                                    changed.scale = Some(n);
+                                }
                             }
-                        }
-                    },
-                );
+                        },
+                    );
+                }
                 ui.end_row();
             }
             resized = size_rows(
@@ -114,6 +120,7 @@ impl Curva {
                 &self.doc,
                 layout,
                 frame,
+                detail.locked,
             )
             .or(resized);
             ui.label(say("ui.detail.display"));
