@@ -1,4 +1,4 @@
-//! Levels, the named floors of a building (spec `docs/specs/levels.md`, #1258). A level has one
+//! Leves, the named floors of a building (spec `docs/specs/levels.md`, #1258). A level has one
 //! number, its height above the model's zero, in the model's unit. They are part of the model:
 //! saved with it, and undone with it. A model starts with none.
 
@@ -85,6 +85,22 @@ impl Levels {
             .iter()
             .filter(|level| level.elevation > from)
             .min_by(|a, b| a.elevation.total_cmp(&b.elevation))
+    }
+
+    /// The level a plain object stands on at this height: the highest level at or below it, or the
+    /// lowest level when it is below them all.
+    #[must_use]
+    pub fn standing_on(&self, z: f64) -> Option<&Level> {
+        let at_or_below = self
+            .list
+            .iter()
+            .filter(|level| level.elevation <= z)
+            .max_by(|a, b| a.elevation.total_cmp(&b.elevation));
+        at_or_below.or_else(|| {
+            self.list
+                .iter()
+                .min_by(|a, b| a.elevation.total_cmp(&b.elevation))
+        })
     }
 
     /// The level new walls are drawn on.
@@ -215,6 +231,22 @@ impl Document {
         true
     }
 
+    /// The elevation of the level a plain object stands on: the one at or below its lowest point, or
+    /// the lowest level, or zero when there is no level at all.
+    fn standing_elevation(&self, id: u64) -> f64 {
+        let lowest = self
+            .state
+            .objects
+            .iter()
+            .find(|o| o.id == id)
+            .and_then(|o| o.shape.bounds())
+            .map_or(0.0, |(lo, _)| lo[2]);
+        self.state
+            .levels
+            .standing_on(lowest)
+            .map_or(0.0, |level| level.elevation)
+    }
+
     /// Copies objects to each of the levels as one undo step. Each drawn copy goes on its level and
     /// keeps the height it had above its own level, as `put_on_level` does; a door or window stays in
     /// the copy of its wall when the wall is copied too. A plain curve or solid goes up by the height
@@ -232,8 +264,9 @@ impl Document {
                 continue;
             };
             let mut copies = self.copy(&drawn_or_hosted, [0.0, 0.0, 0.0]);
-            if !plain.is_empty() {
-                copies.extend(self.copy(&plain, [0.0, 0.0, elevation - current]));
+            for &id in &plain {
+                let shift = elevation - self.standing_elevation(id);
+                copies.extend(self.copy(&[id], [0.0, 0.0, shift]));
             }
             for &copy in &copies {
                 let drawn = self
@@ -334,6 +367,25 @@ mod tests {
             2,
             "the original stays where it is"
         );
+        let copy = doc
+            .state()
+            .objects
+            .iter()
+            .find(|o| o.id == copies[0])
+            .expect("the copy");
+        let Shape::Curve(curve) = &copy.shape else {
+            panic!("the copy is a curve");
+        };
+        assert_eq!(curve.divided(1).expect("its points")[0][2], 3000.0);
+    }
+
+    #[test]
+    fn a_plain_object_with_first_floor_current_still_moves_up_from_the_ground_it_stands_on() {
+        let (mut doc, _ground, first, _roof) = house();
+        doc.set_current_level(first);
+        let line = doc
+            .add(curva_kernel::Curve::line([0.0, 0.0, 0.0], [1000.0, 0.0, 0.0]).expect("a line"));
+        let copies = doc.copy_to_levels(&[line], &[first]);
         let copy = doc
             .state()
             .objects
