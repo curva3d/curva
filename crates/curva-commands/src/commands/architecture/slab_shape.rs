@@ -77,6 +77,22 @@ fn outlines(shape: &MultiPolygon<f64>, z: f64) -> Vec<(Vec<Point>, Vec<Vec<Point
         .collect()
 }
 
+/// The area of a piece in plan: its outline less its holes.
+fn piece_area(outline: &[Point], holes: &[Vec<Point>]) -> f64 {
+    let shoelace = |ring: &[Point]| {
+        let n = ring.len();
+        (0..n)
+            .map(|i| {
+                let (a, b) = (ring[i], ring[(i + 1) % n]);
+                a[0] * b[1] - b[0] * a[1]
+            })
+            .sum::<f64>()
+            .abs()
+            / 2.0
+    };
+    shoelace(outline) - holes.iter().map(|h| shoelace(h)).sum::<f64>()
+}
+
 /// A new slab with this outline and holes, the settings of the slab it comes from, and a level.
 fn slab_object(
     outline: Vec<Point>,
@@ -126,7 +142,7 @@ impl Recipe for SlabAdd {
         let tol = 1.0 / unit;
         let slabs_picked = objects(cx, 0);
         let curves = objects(cx, 1);
-        let mut joined = MultiPolygon::new(Vec::new());
+        let mut joined = MultiPolygon(Vec::new());
         let mut source: Option<u64> = None;
         for &id in slabs_picked.iter().chain(curves.iter()) {
             let Some((outline, holes)) = region(cx.doc, id, tol) else {
@@ -164,17 +180,35 @@ impl Recipe for SlabAdd {
                 (slabs::values("top", 0.0), level, z)
             }
         };
-        let add = outlines(&joined, z)
-            .into_iter()
+        // The largest piece keeps the first slab's object and id, so its name and groups stay
+        // attached; the other pieces are new. Without DeleteInput nothing is changed in place.
+        let delete = cx.toggle(DELETE_INPUT);
+        let in_place = if delete { source } else { None };
+        let mut pieces = outlines(&joined, z);
+        pieces.sort_by(|a, b| piece_area(&b.0, &b.1).total_cmp(&piece_area(&a.0, &a.1)));
+        let mut pieces = pieces.into_iter();
+        let mut replace = Vec::new();
+        if let Some(id) = in_place {
+            if let Some((outline, holes)) = pieces.next() {
+                replace.push((id, Shape::Opo(slab_object(outline, holes, &values, level))));
+            }
+        }
+        let add = pieces
             .map(|(outline, holes)| Shape::Opo(slab_object(outline, holes, &values, level)))
             .collect();
-        let remove = if cx.toggle(DELETE_INPUT) {
-            slabs_picked.iter().chain(curves.iter()).copied().collect()
+        let remove = if delete {
+            slabs_picked
+                .iter()
+                .chain(curves.iter())
+                .copied()
+                .filter(|id| Some(*id) != in_place)
+                .collect()
         } else {
             Vec::new()
         };
         Ok(Made {
             add,
+            replace,
             remove,
             ..Made::default()
         })
@@ -202,13 +236,14 @@ impl Recipe for SlabSubtract {
         let unit = cx.doc.state().unit.millimetres();
         let tol = 1.0 / unit;
         let targets = objects(cx, 0);
-        let mut cut = MultiPolygon::new(Vec::new());
+        let mut cut = MultiPolygon(Vec::new());
         for &id in objects(cx, 1) {
             if let Some((outline, holes)) = region(cx.doc, id, tol) {
                 cut = cut.union(&region_shape(&outline, &holes));
             }
         }
         let mut add = Vec::new();
+        let mut replace = Vec::new();
         let mut remove = Vec::new();
         let mut any_left = false;
         for &id in targets {
@@ -223,6 +258,17 @@ impl Recipe for SlabSubtract {
             let level = level_of(cx.doc, id);
             let pieces = outlines(&rest, z);
             any_left |= !pieces.is_empty();
+            // The largest piece keeps the target's object and id; the others are new.
+            let mut pieces = pieces;
+            pieces.sort_by(|a, b| piece_area(&b.0, &b.1).total_cmp(&piece_area(&a.0, &a.1)));
+            let mut pieces = pieces.into_iter();
+            match pieces.next() {
+                Some((piece, piece_holes)) => replace.push((
+                    id,
+                    Shape::Opo(slab_object(piece, piece_holes, &slab.values, level)),
+                )),
+                None => remove.push(id),
+            }
             for (piece, piece_holes) in pieces {
                 add.push(Shape::Opo(slab_object(
                     piece,
@@ -231,7 +277,6 @@ impl Recipe for SlabSubtract {
                     level,
                 )));
             }
-            remove.push(id);
         }
         if !targets.is_empty() && !any_left {
             if cx.previewing {
@@ -241,6 +286,7 @@ impl Recipe for SlabSubtract {
         }
         Ok(Made {
             add,
+            replace,
             remove,
             ..Made::default()
         })
