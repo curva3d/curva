@@ -78,7 +78,7 @@ pub(crate) const KINDS: &[Kind] = &[Kind {
     points: BOUNDARY,
     mover: roof_mover,
     allow: roof_allows,
-    values: &[ROOF_SLOPE],
+    values: &[ROOF_SLOPE, ROOF_OVERHANG],
 }];
 
 /// A value being dragged: which value of which object, and its value now.
@@ -353,6 +353,36 @@ fn set_roof_slope(o: &mut OpoObject, degrees: f64) {
 }
 
 /// A roof's slope: a grip above its outline, in degrees, typed or dragged, as an angle.
+/// A roof's overhang: its eaves grip, in millimetres, stored in metres. Zero takes it away.
+const ROOF_OVERHANG: ValueHandle = ValueHandle {
+    name: "roof overhang grip",
+    label: "Overhang",
+    unit: " mm",
+    decimals: 0,
+    anchor: Anchor::First,
+    up: false,
+    along: 0.0,
+    offset_mm: 0.0,
+    px_per_1000: Some(1000.0),
+    read: roof_overhang_mm,
+    write: set_roof_overhang_mm,
+    step: 10.0,
+    min: 0.0,
+    max: 2000.0,
+};
+
+fn roof_overhang_mm(o: &OpoObject) -> f64 {
+    o.values
+        .get(curva_architecture::roof_overhang::OVERHANG_KEY)
+        .and_then(Value::as_f64)
+        .unwrap_or(0.0)
+        * 1000.0
+}
+
+fn set_roof_overhang_mm(o: &mut OpoObject, mm: f64) {
+    curva_architecture::roof_overhang::set_overhang(&mut o.values, mm / 1000.0);
+}
+
 const ROOF_SLOPE: ValueHandle = ValueHandle {
     name: "roof slope grip",
     label: "Slope",
@@ -639,6 +669,14 @@ impl Curva {
         let Some((centre, per_metre)) = placed else {
             return;
         };
+        if !dragging
+            && self
+                .doc
+                .opo_object(object)
+                .is_some_and(crate::member_dimensions::shows_dimensions)
+        {
+            self.paint_member_dimension(ui, pane, object, value, centre);
+        }
         let painter = grips::handle_painter(ui, rect);
         let colour = grips::dimension_colour(ui);
         let spot = GripSpot {

@@ -124,7 +124,6 @@ fn roof(pen: &Pen<'_>) {
     pen.dot(11.0, 4.0);
 }
 
-
 /// A space: a room's outline with its hatch drawn inside.
 fn space(pen: &Pen<'_>) {
     pen.path(&[(3.0, 3.0), (19.0, 3.0), (19.0, 19.0), (3.0, 19.0)], true);

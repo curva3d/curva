@@ -35,6 +35,7 @@ pub(crate) struct Frames {
     pub(crate) height_drag: Option<crate::wall_handles::HeightDrag>,
     /// A value handle of a railing, stair, curtain wall or roof being dragged, if any.
     pub(crate) object_value_drag: Option<crate::object_handles::ValueDrag>,
+    pub(crate) typed_dim: Option<crate::member_dimensions::TypedDim>,
     /// A point of a path or outline being dragged, if any.
     pub(crate) object_point_drag: Option<crate::object_handles::PointDrag>,
     /// A size line of the selected object being typed in the view, if any.
