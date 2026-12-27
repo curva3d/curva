@@ -20,3 +20,20 @@ pub const TEXT_DIRECTIONS: [&str; 3] = ["Horizontal", "Vertical", "Along"];
 pub const TEXT_PLACES: [&str; 3] = ["Both ends", "Start", "End"];
 /// The shapes a guide's label can take, in the order the command cycles them.
 pub const LABEL_SHAPES: [&str; 4] = ["None", "Rounded", "Rectangle", "Hexagon"];
+
+#[cfg(test)]
+mod tests {
+    use crate::{Document, Shape};
+    use curva_kernel::Curve;
+
+    #[test]
+    fn a_guide_shows_a_grip_at_each_of_its_two_ends() {
+        let mut doc = Document::default();
+        let guide = Curve::polyline(vec![[0.0, 0.0, 0.0], [10000.0, 0.0, 0.0]], false)
+            .expect("a guide line");
+        let id = doc.add_shape(Shape::Curve(guide));
+        assert_eq!(doc.points_on(&[id]), 1);
+        let grips = doc.shown_grips();
+        assert_eq!(grips.len(), 2, "one grip at each end");
+    }
+}
