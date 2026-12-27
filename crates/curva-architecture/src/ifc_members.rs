@@ -255,6 +255,46 @@ mod tests {
         assert!((quantity(&text, "IFCQUANTITYVOLUME", "Volume") - 0.18).abs() < 1e-9);
     }
 
+    /// A 3 m column and a 5 m beam, stored in the model's unit, export with those lengths in
+    /// metres: in a millimetre model their paths are 3000 and 5000 units, in a metre model 3 and 5.
+    #[test]
+    fn a_3_m_column_and_a_5_m_beam_export_with_those_lengths_in_mm_and_metres() {
+        for (unit, scale) in [(Unit::Millimetres, 1000.0), (Unit::Metres, 1.0)] {
+            for (kind, entity, path) in [
+                (
+                    COLUMN_TYPE,
+                    "IFCCOLUMN(",
+                    vec![[0.0, 0.0, 0.0], [0.0, 0.0, 3.0 * scale]],
+                ),
+                (
+                    BEAM_TYPE,
+                    "IFCBEAM(",
+                    vec![[0.0, 0.0, 0.0], [5.0 * scale, 0.0, 0.0]],
+                ),
+            ] {
+                let mut doc = Document::default();
+                doc.set_unit(unit, false);
+                doc.add_opo(
+                    OpoObject::new(kind)
+                        .with_input(PATH, path)
+                        .with_value("profile_kind", json!("rectangle"))
+                        .with_value("width", json!(0.3))
+                        .with_value("depth", json!(0.2))
+                        .with_value("material", json!("Steel")),
+                );
+                let (text, left_out) = written(&doc);
+                assert!(text.contains(&format!("={entity}")), "{text}");
+                assert!(left_out.is_empty(), "{left_out:?}");
+                let length = quantity(&text, "IFCQUANTITYLENGTH", "Length");
+                let expected = if kind == COLUMN_TYPE { 3.0 } else { 5.0 };
+                assert!(
+                    (length * declared_length_scale(&text) - expected).abs() < 1e-9,
+                    "unit {unit:?}: {entity} length {length}, expected {expected} m"
+                );
+            }
+        }
+    }
+
     #[test]
     fn a_beam_with_an_i_section_writes_the_real_profile_and_its_area() {
         let mut doc = Document::default();

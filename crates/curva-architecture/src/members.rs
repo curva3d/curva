@@ -3,8 +3,8 @@
 //! points. Built into Curva as the wall and the slab are; Curva does not change OPO.
 //!
 //! The path is the member's axis: a beam runs from its first point to its second, a column
-//! stands on its first point and reaches up to its second. Lengths in the values are metres in
-//! OPO, as elsewhere; here they come in the model's unit and are converted.
+//! stands on its first point and reaches up to its second. The stored path is in the model's
+//! unit, as every other stored point is (`PATH`); only `path` below turns it into OPO's metres.
 
 use crate::convert::{self, MM, Report};
 use crate::walls::{Detail, WallError, built_in, cached, failed};
@@ -18,7 +18,9 @@ pub const BEAM_TYPE: &str = "IfcBeam";
 /// The type key of the built-in column.
 pub const COLUMN_TYPE: &str = "IfcColumn";
 
-/// The name of the input that holds the member's path.
+/// The name of the input that holds the member's path: its two points in the model's unit, as
+/// the commands write them, `member_of` and the IFC export read them, and `rebuild` builds from
+/// them. Saved files hold them so (a `.curva` record and a `.3dm` record are the object's JSON).
 pub const PATH: &str = "path";
 
 /// The library profiles a column or beam may take, as the commands and Properties name them, with
@@ -235,8 +237,6 @@ fn rebuild(
         .get(PATH)
         .filter(|path| path.len() == 2)
         .ok_or_else(|| WallError(format!("member {id} has no path")))?;
-    // The path is stored in metres, as OPO takes it; `solids` takes the model's unit, so turn it back.
-    let path = [path[0], path[1]].map(|p| p.map(|v| v * MM / unit));
     // A beam is built with the mitres its neighbours give it, and keyed by them.
     let (key, values) = if kind == Kind::Beam {
         crate::member_cuts::built_corners(grid, id, &[path[0], path[1]], &object.values)
@@ -380,7 +380,8 @@ fn hull(mut points: Vec<[f64; 2]>) -> Vec<[f64; 2]> {
 mod tests {
 
     /// A column edited after it was placed is rebuilt at its true height, in a millimetre model and in a
-    /// metre model. The rebuild runs through `rebuild_each`, the same path the commands take.
+    /// metre model. Its path is stored in the model's unit: 3 m is 3000 in mm and 3 in metres, and
+    /// 6 m is 6000 and 6. The rebuild runs through `rebuild_each`, the same path the commands take.
     #[test]
     fn an_edited_column_is_rebuilt_at_its_true_height_in_mm_and_metres() {
         use curva_document::opo::OpoObject;
@@ -391,7 +392,7 @@ mod tests {
             let model_unit = doc.state().unit.millimetres();
             let id = doc.add_opo(
                 OpoObject::new(COLUMN_TYPE)
-                    .with_input(PATH, vec![[0.0, 0.0, 0.0], [0.0, 0.0, 3.0]])
+                    .with_input(PATH, vec![[0.0, 0.0, 0.0], [0.0, 0.0, 3.0 * scale]])
                     .with_value("profile_kind", json!("rectangle"))
                     .with_value("width", json!(0.3))
                     .with_value("depth", json!(0.2))
@@ -399,7 +400,7 @@ mod tests {
             );
             doc.edit_opo(id, |o| {
                 o.inputs
-                    .insert(PATH.into(), vec![[0.0, 0.0, 0.0], [0.0, 0.0, 6.0]]);
+                    .insert(PATH.into(), vec![[0.0, 0.0, 0.0], [0.0, 0.0, 6.0 * scale]]);
             });
             let mut out = Vec::new();
             let mut failed = Vec::new();
@@ -681,20 +682,67 @@ mod column_plan_tests {
 #[cfg(test)]
 mod unit_round_trip_tests {
     use super::*;
+    use curva_document::opo::OpoObject;
+    use curva_document::{Document, Shape, Unit};
 
-    /// A path is stored in metres, as OPO takes it, and turned back into the model's unit when it
-    /// is built again: the same points come back in a millimetre model and in a metre model.
+    /// The extent of object `id`'s built copy along `axis`, in the model's unit.
+    fn extent_of(out: &[curva_document::opo::Rebuilt], id: u64, axis: usize) -> f64 {
+        let rebuilt = out.iter().find(|r| r.object == id).expect("a rebuilt copy");
+        let shapes = rebuilt.shapes.as_ref().expect("built shapes");
+        let Shape::Body(body) = &shapes[0] else {
+            panic!("a member is a body");
+        };
+        let (lo, hi) = body.bounds().expect("bounds");
+        hi[axis] - lo[axis]
+    }
+
+    /// A 3 m column and a 5 m beam, with their paths stored in the model's unit, keep their length
+    /// through a rebuild and through a save and reopen. In a millimetre model the column's path is
+    /// 0 to 3000 and the beam's is 0 to 5000, so the column is 3000 high and the beam runs 5000 in
+    /// x. In a metre model they are 0 to 3 and 0 to 5, and come back 3 and 5 long.
     #[test]
-    fn a_stored_path_turns_back_to_the_points_it_was_drawn_with_in_both_units() {
-        let drawn: [Point; 2] = [[2000.0, 1000.0, 0.0], [2000.0, 1000.0, 2700.0]];
-        for unit in [1.0, 1000.0] {
-            let stored = drawn.map(|p| p.map(|v| v * unit / MM));
-            let back = stored.map(|p| p.map(|v| v * MM / unit));
-            for (a, b) in back.iter().zip(drawn.iter()) {
-                for (x, y) in a.iter().zip(b.iter()) {
-                    assert!((x - y).abs() < 1e-9, "unit {unit}: {back:?}");
-                }
-            }
+    fn a_3_m_column_and_a_5_m_beam_keep_their_length_in_mm_and_metres() {
+        for (unit, scale) in [(Unit::Millimetres, 1000.0), (Unit::Metres, 1.0)] {
+            let mut doc = Document::default();
+            doc.set_unit(unit, false);
+            let model_unit = doc.state().unit.millimetres();
+            let column = doc.add_opo(
+                OpoObject::new(COLUMN_TYPE)
+                    .with_input(PATH, vec![[0.0, 0.0, 0.0], [0.0, 0.0, 3.0 * scale]])
+                    .with_value("profile_kind", json!("rectangle"))
+                    .with_value("width", json!(0.3))
+                    .with_value("depth", json!(0.3))
+                    .with_value("material", json!("Steel")),
+            );
+            let beam = doc.add_opo(
+                OpoObject::new(BEAM_TYPE)
+                    .with_input(PATH, vec![[0.0, 0.0, 0.0], [5.0 * scale, 0.0, 0.0]])
+                    .with_value("profile_kind", json!("rectangle"))
+                    .with_value("width", json!(0.3))
+                    .with_value("depth", json!(0.3))
+                    .with_value("material", json!("Steel")),
+            );
+            // Saved and reopened: the record holds the path as drawn, in the model's unit.
+            let saved = doc.opo_object(column).expect("the column");
+            let text = serde_json::to_string(saved).expect("the record");
+            let reopened: OpoObject = serde_json::from_str(&text).expect("reopened");
+            assert_eq!(reopened.inputs[PATH][1], [0.0, 0.0, 3.0 * scale]);
+            let mut out = Vec::new();
+            let mut failed = Vec::new();
+            rebuild_each(&doc, &[column, beam], model_unit, &mut out, &mut failed);
+            assert!(failed.is_empty(), "{failed:?}");
+            let height = extent_of(&out, column, 2);
+            let run = extent_of(&out, beam, 0);
+            assert!(
+                (height - 3.0 * scale).abs() < 1e-6 * scale,
+                "unit {unit:?}: column height {height}, expected {}",
+                3.0 * scale
+            );
+            assert!(
+                (run - 5.0 * scale).abs() < 1e-6 * scale,
+                "unit {unit:?}: beam run {run}, expected {}",
+                5.0 * scale
+            );
         }
     }
 }
