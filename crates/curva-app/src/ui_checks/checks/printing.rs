@@ -382,7 +382,7 @@ fn add_sheets_shown(
 
 /// Adds one A4 plan sheet per `scales` entry, each looking down at `target`, after the last object
 /// (its id is the first of `run.ids`, then the sheets). Returns that object's id.
-fn add_sheets_at(
+pub(super) fn add_sheets_at(
     c: &mut Curva,
     run: &mut UiChecks,
     display: &str,
