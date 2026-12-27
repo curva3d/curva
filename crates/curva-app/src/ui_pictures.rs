@@ -43,6 +43,10 @@ const STATES: &[&str] = &[
     "27-door-slide",
     "28-rotate-grip",
     "29-rotate-grip-no-gumball",
+    "30-chair-gumball-off",
+    "31-chair-gumball-on",
+    "32-wall-gumball-off",
+    "33-wall-gumball-on",
 ];
 
 /// Where the pictures go and how far along they are.
@@ -243,6 +247,18 @@ impl Curva {
                 self.picture_rotate_grip();
                 self.gumball_on = false;
             }
+            "30-chair-gumball-off" => self.picture_turn_object("furniture-chair", false, false),
+            "31-chair-gumball-on" => self.picture_turn_object("furniture-chair", false, true),
+            "32-wall-gumball-off" => self.picture_turn_object(
+                curva_architecture::curtain_walls::CURTAIN_TYPE,
+                true,
+                false,
+            ),
+            "33-wall-gumball-on" => self.picture_turn_object(
+                curva_architecture::curtain_walls::CURTAIN_TYPE,
+                true,
+                true,
+            ),
             _ => {}
         }
     }
@@ -299,6 +315,25 @@ impl Curva {
             ids.extend(objects.iter().take(12).map(|o| o.id));
         }
         self.doc.select(&ids);
+    }
+
+    /// One object of its own, selected, zoomed out so it fills about a third of the view, with the
+    /// gumball on or off, for the rotate handle pictures.
+    fn picture_turn_object(&mut self, opo_type: &str, path: bool, gumball: bool) {
+        self.layout = layout::Layout::default();
+        let mut object = curva_document::opo::OpoObject::new(opo_type);
+        if path {
+            object = object.with_input("path", vec![[0.0, 0.0, 0.0], [6000.0, 0.0, 0.0]]);
+        }
+        let id = self.doc.add_opo(object);
+        // Away from the house, so the object is not hidden by its walls.
+        self.doc.translate(&[id], [12000.0, -12000.0, 0.0]);
+        self.doc.refresh_history();
+        self.doc.select(&[id]);
+        self.processor.submit(&mut self.doc, "ZoomSelected");
+        let active = self.active;
+        self.panes[active].camera.zoom(3.0);
+        self.gumball_on = gumball;
     }
 
     /// A curtain wall of its own, selected, with the gumball on, so the rotate handle shows beside it.

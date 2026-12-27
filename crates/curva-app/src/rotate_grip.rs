@@ -17,6 +17,34 @@ use eframe::egui;
 /// The snap of a dragged turn, in degrees.
 const SNAP_DEGREES: f64 = 15.0;
 
+/// The point the object turns about: its insertion point when that lies on or within the object
+/// seen from above (its box in plan, with a small margin), otherwise the middle of its base.
+pub(crate) fn turning_point(origin: Point, plan: Option<(Point, Point)>) -> Point {
+    const MARGIN: f64 = 50.0;
+    let Some((low, high)) = plan else {
+        return origin;
+    };
+    let inside = (0..2).all(|k| origin[k] >= low[k] - MARGIN && origin[k] <= high[k] + MARGIN);
+    if inside {
+        // On the base plane, under the insertion point.
+        [
+            origin[0],
+            origin[1],
+            plan.map_or(origin[2], |(low, _)| low[2]),
+        ]
+    } else {
+        [(low[0] + high[0]) / 2.0, (low[1] + high[1]) / 2.0, low[2]]
+    }
+}
+
+/// Whether a handle at `at` lies in the free part of the view: inside it, a margin from the
+/// edges, and below the top band where the command bar sits.
+pub(crate) fn free_spot(at: egui::Pos2, rect: egui::Rect) -> bool {
+    const EDGE: f32 = 40.0;
+    const TOP_BAR: f32 = 140.0;
+    rect.shrink(EDGE).contains(at) && at.y > rect.min.y + TOP_BAR
+}
+
 /// The object a rotate grip turns: its insertion point, and its facing in plan in degrees.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Turnable {
@@ -144,6 +172,36 @@ pub(crate) fn turn_handle(
     response
 }
 
+/// Draws the round rotate handle at `at`, with a thin line back to the turning point `from` while
+/// it is hovered or dragged, and returns its response.
+pub(crate) fn turn_handle_round(
+    ui: &egui::Ui,
+    painter: &egui::Painter,
+    key: (&'static str, u64),
+    at: egui::Pos2,
+    from: egui::Pos2,
+) -> egui::Response {
+    let id = ui.scope_id().with(key);
+    let square = egui::Rect::from_center_size(at, egui::Vec2::splat(GRIP));
+    let response = ui.interact(square.expand(4.0), id, egui::Sense::drag());
+    let lit = response.hovered() || response.dragged();
+    let colour = if lit {
+        crate::theme::HANDLE
+    } else {
+        crate::theme::GRIP_COLOUR
+    };
+    if lit {
+        painter.line_segment([from, at], crate::ui_kit::line_stroke(crate::theme::HANDLE));
+    }
+    painter.circle_filled(at, GRIP / 2.0, colour);
+    painter.circle_stroke(
+        at,
+        GRIP / 2.0,
+        crate::ui_kit::line_stroke(crate::theme::HANDLE),
+    );
+    response
+}
+
 /// Runs the drag and the typing of one rotate handle, whose drag is kept in `slot`. `grab` is the
 /// handle's screen vector from the object where the drag began. Returns the turn to make when the
 /// drag or the typing ends, if it is not nothing.
@@ -214,6 +272,7 @@ impl Curva {
             self.frames.rotate_drag = None;
         }
         let unit_mm = self.doc.state().unit.millimetres();
+        let point = turning_point(turn.origin, self.outlines.bounds_of(&[turn.id]));
         let camera = &self.panes[pane].camera;
         let screen = |at: Point| {
             camera
@@ -221,10 +280,20 @@ impl Curva {
                 .map(|p| rect.min + egui::vec2(p[0] as f32, p[1] as f32))
         };
         let (Some(centre), Some(view)) = (
-            screen(turn.origin),
-            PlanView::between(&screen, turn.origin, 1000.0 / unit_mm),
+            screen(point),
+            PlanView::between(&screen, point, 1000.0 / unit_mm),
         ) else {
             return;
+        };
+        // Near an edge or under the command bar, the handle goes to the opposite side.
+        let base = if free_spot(centre + view.direction(turn.facing) * ROTATE_RADIUS, rect) {
+            turn.facing
+        } else {
+            turn.facing + 180.0
+        };
+        let turn = Turnable {
+            facing: base,
+            ..turn
         };
         let painter = grips::handle_painter(ui, rect);
         let colour = grips::dimension_colour(ui);
@@ -235,7 +304,7 @@ impl Curva {
             .filter(|d| d.is(pane, turn.id, ()));
         let amount = drag.as_ref().map_or(0.0, |d| d.now);
         let at = centre + view.direction(turn.facing + amount) * ROTATE_RADIUS;
-        let response = turn_handle(ui, &painter, ("rotate grip", turn.id), at);
+        let response = turn_handle_round(ui, &painter, ("rotate grip", turn.id), at, centre);
         let grab = view.direction(turn.facing) * ROTATE_RADIUS;
         let done = turn_drag(
             ui,
@@ -269,6 +338,38 @@ impl Curva {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_turning_point_is_the_insertion_point_when_it_lies_on_the_object() {
+        let plan = Some(([0.0, 0.0, 0.0], [6000.0, 200.0, 3000.0]));
+        assert_eq!(
+            turning_point([3000.0, 100.0, 0.0], plan),
+            [3000.0, 100.0, 0.0]
+        );
+    }
+
+    #[test]
+    fn the_turning_point_is_the_middle_of_the_base_when_the_insertion_point_is_outside() {
+        let plan = Some(([0.0, 0.0, 10.0], [6000.0, 200.0, 3000.0]));
+        assert_eq!(
+            turning_point([9000.0, -9000.0, 0.0], plan),
+            [3000.0, 100.0, 10.0]
+        );
+    }
+
+    #[test]
+    fn with_no_plan_box_the_insertion_point_is_kept() {
+        assert_eq!(turning_point([1.0, 2.0, 3.0], None), [1.0, 2.0, 3.0]);
+    }
+
+    #[test]
+    fn a_handle_near_an_edge_or_under_the_command_bar_is_not_free() {
+        let rect = egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(1600.0, 1000.0));
+        assert!(free_spot(egui::pos2(800.0, 500.0), rect));
+        assert!(!free_spot(egui::pos2(800.0, 100.0), rect));
+        assert!(!free_spot(egui::pos2(10.0, 500.0), rect));
+        assert!(!free_spot(egui::pos2(1590.0, 500.0), rect));
+    }
     use curva_document::Unit;
     use curva_document::opo::OpoObject;
 
