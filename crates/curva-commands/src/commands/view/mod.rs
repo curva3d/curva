@@ -5,8 +5,10 @@ pub(crate) mod four_view;
 pub(crate) mod front;
 pub(crate) mod named_cplane;
 pub(crate) mod named_view;
+pub(crate) mod new_view;
 pub(crate) mod pan;
 pub(crate) mod perspective;
+pub(crate) mod rename_view;
 pub(crate) mod right;
 pub(crate) mod set_display_mode;
 mod styles;
@@ -65,6 +67,8 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     listed!("Zoom", [], false, false, zoom::Zoom),
     listed!("Pan", [], false, false, pan::Pan),
     listed!("NamedView", ["nv"], false, false, named_view::NamedView),
+    listed!("NewView", [], false, false, new_view::NewView),
+    listed!("RenameView", [], false, false, rename_view::RenameView),
     listed!(
         "NamedCPlane",
         ["ncp"],

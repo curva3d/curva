@@ -102,6 +102,19 @@ impl Document {
         self.views.iter().find(|view| view.id == id)
     }
 
+    /// `base` if no saved view has that name, else `base 2`, `base 3` and so on: the first one
+    /// that is free, as a copy or a new view takes its default name.
+    #[must_use]
+    pub fn unused_view_name(&self, base: &str) -> String {
+        let mut name = base.to_owned();
+        let mut number = 2;
+        while self.saved_view(&name).is_some() {
+            name = format!("{base} {number}");
+            number += 1;
+        }
+        name
+    }
+
     /// A view id no saved view has had this session, so a reference to a view never comes to point
     /// at another one.
     fn new_view_id(&mut self) -> u64 {
@@ -312,6 +325,16 @@ mod tests {
             scale: None,
             section_cut: None,
         }
+    }
+
+    #[test]
+    fn an_unused_view_name_counts_up_from_the_base() {
+        let mut doc = Document::default();
+        assert_eq!(doc.unused_view_name("Top"), "Top");
+        doc.save_view(view("Top", 10.0));
+        assert_eq!(doc.unused_view_name("Top"), "Top 2");
+        doc.save_view(view("Top 2", 10.0));
+        assert_eq!(doc.unused_view_name("Top"), "Top 3");
     }
 
     #[test]

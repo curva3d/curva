@@ -196,6 +196,8 @@ Rhino's steps in order, Rhino's options, which of them Curva has, and its status
 | ZoomExtents | none | none | none | partly |
 | ZoomSelected | none | none | none | partly |
 | NamedView | A panel in Rhino: save, restore, delete views | `List` `Save` `Restore` `Delete` `Rename` `Import` `TabVisibility` `WidgetVisibility` | `List` `Save` `Restore` `Delete` `Rename` | partly |
+| NewView | Not in Rhino as a command: Rhino saves a view from NamedView's `Save`. Curva's: the view on screen, saved under the name typed, or the default name its kind gives (`Top`, then `Top 2`) | none | none; the name typed at the prompt, Enter for the default; a name in use is refused, not replaced; one undo step | added; not yet run in the app |
+| RenameView | Not in Rhino as a command: NamedView's `Rename`. Curva's: the saved view to rename, then its new name | none | none; the view and its new name at the prompts; one undo step | added; not yet run in the app |
 | NamedCPlane | A panel in Rhino: save, restore, delete construction planes | `List` `Save` `Restore` `Delete` `Rename` `Import` `Select` `Visible` | `List` `Save` `Restore` `Delete` `Rename` | partly |
 | SetDisplayMode | Not read: Rhino's page redirected; complete from Rhino | to confirm | `Wireframe` `Shaded` `Ghosted` | partly |
 | Styles | Rhino 8's Options > View > Display Modes page, where each mode's settings are edited | none | none (Curva's Style panel: the view's style chosen and edited live; spec `views-and-styles.md` §3) | partly |
