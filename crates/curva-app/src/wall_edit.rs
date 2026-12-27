@@ -53,21 +53,28 @@ pub(crate) fn corners(doc: &Document, wall: u64) -> Vec<Point> {
 }
 
 /// Moves the corner `from` to `to` in every wall that has it, as one undo step. The walls joined
-/// there follow by the corner rule, the same one the preview shows. Returns how many walls changed.
+/// there follow, since each one's path ends at the new point. Returns how many walls moved.
 pub(crate) fn move_corner_in_doc(doc: &mut Document, from: Point, to: Point) -> usize {
     let mark = doc.undo_mark();
     let before = doc.state().clone();
-    let moved = doc.batch_edits(|doc| {
-        let followers = curva_architecture::corner_drag(doc, from, to);
-        let mut moved = 0;
-        for (id, path) in followers.walls.into_iter().chain(followers.ends) {
-            doc.edit_opo(id, |o| {
+    let mut moved = 0;
+    for wall in walls(doc) {
+        let Some(path) = doc
+            .opo_object(wall)
+            .and_then(|o| o.inputs.get(PATH))
+            .cloned()
+        else {
+            continue;
+        };
+        let mut runs = vec![path];
+        if move_corner(&mut runs, from, to) > 0 {
+            let path = runs.remove(0);
+            doc.edit_opo(wall, |o| {
                 o.inputs.insert(PATH.to_owned(), path);
             });
             moved += 1;
         }
-        moved
-    });
+    }
     doc.squash_undo(mark, before);
     moved
 }
@@ -157,17 +164,24 @@ pub(crate) fn drag_preview(doc: &Document, drag: Option<&CornerDrag>) -> (Vec<Cu
     if let Some(owner) = drag.owner {
         return owner_preview(doc, owner, drag.from, drag.to);
     }
-    // The same walls and paths the release changes, from the same function.
-    let followers = curva_architecture::corner_drag(doc, drag.from, drag.to);
     let mut lines = Vec::new();
+    let group = joined_walls(doc, drag.from);
     let mut moved_paths: Vec<(u64, Vec<Point>)> = Vec::new();
-    for (id, path) in followers.walls.into_iter().chain(followers.ends) {
+    for &wall in &group {
+        let Some(path) = doc
+            .opo_object(wall)
+            .and_then(|object| object.inputs.get(PATH).cloned())
+        else {
+            continue;
+        };
+        let mut moved = vec![path];
+        move_corner(&mut moved, drag.from, drag.to);
+        let path = moved.remove(0);
         if let Ok(line) = Curve::polyline(path.clone(), false) {
             lines.push(line);
         }
-        moved_paths.push((id, path));
+        moved_paths.push((wall, path));
     }
-    let group: Vec<u64> = moved_paths.iter().map(|(id, _)| *id).collect();
     // The walls and their doors, built as the release will build them.
     let bodies = builder::preview_moved(doc, &group, &moved_paths);
     (lines, bodies)
