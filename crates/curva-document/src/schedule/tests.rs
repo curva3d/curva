@@ -384,3 +384,39 @@ fn a_room_table_follows_a_room_whose_edge_moves_and_a_room_that_goes() {
     doc.record_change(before);
     assert!(!content_of(&doc, table).contains("18.00"), "{}", content_of(&doc, table));
 }
+
+#[test]
+fn the_csv_style_sets_the_separator_and_the_decimal_mark_and_a_clash_becomes_a_semicolon() {
+    use super::{CsvStyle, table_csv_with};
+    let mut doc = Document::default();
+    add_wall(&mut doc, 3000.0);
+    let table = place_table(&mut doc, "Walls=IfcWall", "walls", "name,length,count");
+    doc.refresh_schedules();
+    let marks = doc
+        .state()
+        .objects
+        .iter()
+        .find(|object| object.id == table)
+        .map(|object| object.user_text.clone())
+        .unwrap_or_default();
+    // A semicolon and a decimal comma: the length 3.000 reads 3,000 in the middle cell.
+    let semicolon = CsvStyle {
+        separator: ';',
+        decimal_comma: true,
+        with_units: true,
+    };
+    let (csv, notice) = table_csv_with(&doc, &marks, semicolon).expect("a table");
+    assert!(notice.is_none());
+    assert!(csv.starts_with("Name;Length (m);Count\r\n"), "{csv}");
+    assert!(csv.contains(";3,000;"), "{csv}");
+    // A comma separator with a decimal comma would clash: the separator becomes a semicolon, and
+    // the notice says so.
+    let clash = CsvStyle {
+        separator: ',',
+        decimal_comma: true,
+        with_units: true,
+    };
+    let (csv, notice) = table_csv_with(&doc, &marks, clash).expect("a table");
+    assert!(notice.is_some());
+    assert!(csv.starts_with("Name;Length (m);Count\r\n"), "{csv}");
+}
