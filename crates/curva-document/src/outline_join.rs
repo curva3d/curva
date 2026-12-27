@@ -98,6 +98,9 @@ pub fn regions(
                 let Ok(points) = piece.sample() else {
                     return false;
                 };
+                if points.len() < 2 {
+                    return false;
+                }
                 let middle = points.len() / 2;
                 let (a, b) = (
                     points[middle.saturating_sub(1)],
