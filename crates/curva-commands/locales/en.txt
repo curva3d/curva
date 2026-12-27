@@ -1960,6 +1960,7 @@ error.layout_number_taken = Another sheet already has the number {0}.
 error.layout_folder_name = A folder needs a name that is not empty and not used by another folder.
 error.print_failed = Could not print: {0}
 error.typed_length = A typed length must be a number above zero, in millimetres, so the dimension keeps its old value.
+error.opening_width = A {0} mm opening is wider than the straight run of wall it stands on, so it keeps its old width.
 error.print_nothing = There is nothing to print: none of the sheets has a page.
 error.print_skipped = {0} sheet(s) could not be drawn and were left out of the print.
 error.print_no_format = This build has no format to print with.

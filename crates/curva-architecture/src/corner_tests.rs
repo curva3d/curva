@@ -261,3 +261,38 @@ fn volume_of(doc: &Document, id: u64) -> f64 {
         .map(|b| b.volume().expect("volume"))
         .sum()
 }
+
+#[test]
+fn raising_one_joined_wall_fills_its_corner_above_the_neighbour_and_keeps_the_neighbour() {
+    // A 4000 mm wall and a 2000 mm wall meet at a corner, both 2700 high, 230 thick. Raising the
+    // second to 3500 mm adds its 800 mm over its own length, plus the 230 by 115 mm piece of the
+    // corner that the first wall does not reach (115 mm x 230 mm = 230²/2): 800 x (2000 x 230 + 230²/2).
+    let mut doc = Document::default();
+    doc.set_unit(Unit::Millimetres, false);
+    doc.set_opo_builder(Some(rebuild));
+    let add = |doc: &mut Document, path: Vec<Point>| {
+        let mut object = OpoObject::new(WALL_TYPE).with_input(PATH, path);
+        object.values = WallSettings::default().values();
+        doc.add_opo(object)
+    };
+    let first = add(&mut doc, vec![[0.0, 0.0, 0.0], [4000.0, 0.0, 0.0]]);
+    let second = add(&mut doc, vec![[4000.0, 0.0, 0.0], [4000.0, 2000.0, 0.0]]);
+    doc.refresh_history();
+    let (first_before, second_before) = (volume_of(&doc, first), volume_of(&doc, second));
+    doc.edit_opo(second, |o| {
+        o.values.insert("unconnected_height".into(), json!(3.5));
+    });
+    let gain = (2000.0 * 230.0 + 230.0 * 230.0 / 2.0) * 800.0;
+    let second_after = volume_of(&doc, second);
+    assert!(
+        (second_after - (second_before + gain)).abs() < 5e4,
+        "{second_after} instead of {}",
+        second_before + gain
+    );
+    assert!(
+        (volume_of(&doc, first) - first_before).abs() < 5e4,
+        "the first wall stays 2700 high"
+    );
+    assert!(doc.undo(), "the height change is one undo step");
+    assert!((volume_of(&doc, second) - second_before).abs() < 5e4);
+}

@@ -9,7 +9,7 @@ use crate::*;
 use curva_architecture::doors::is_opening;
 use curva_architecture::settings;
 use curva_architecture::windows::WINDOW_TYPE;
-use curva_document::opo::OpoObject;
+use curva_document::opo::{OpoObject, WidthError};
 use curva_document::{Document, Shape};
 use curva_kernel::Point;
 use serde_json::json;
@@ -127,11 +127,17 @@ pub(crate) fn bounds(
     (left, right)
 }
 
-/// Sets an opening's width or sill height, in millimetres, as one undo step. False when the part
-/// does not apply to the object, or the value is not a size.
-pub(crate) fn set_size(doc: &mut Document, id: u64, part: Part, mm: f64) -> bool {
+/// Sets an opening's width or sill height, in millimetres, as one undo step. `Ok(false)` when the
+/// part does not apply to the object, or the value is not a size; `Err` when a width is refused for
+/// not fitting its wall run.
+pub(crate) fn set_size(
+    doc: &mut Document,
+    id: u64,
+    part: Part,
+    mm: f64,
+) -> Result<bool, WidthError> {
     let Some(opening) = doc.opo_object(id).filter(|o| is_opening(&o.opo_type)) else {
-        return false;
+        return Ok(false);
     };
     let key = match part {
         Part::Width if opening.opo_type == WINDOW_TYPE => "width",
@@ -139,21 +145,21 @@ pub(crate) fn set_size(doc: &mut Document, id: u64, part: Part, mm: f64) -> bool
         Part::Sill if opening.opo_type == WINDOW_TYPE && mm >= 0.0 => "sill_height",
         Part::Height if opening.opo_type == WINDOW_TYPE => "height",
         Part::Height => "nominal_height",
-        _ => return false,
+        _ => return Ok(false),
     };
     let positive = matches!(part, Part::Width | Part::Height);
     if !mm.is_finite() || (positive && mm <= 0.0) {
-        return false;
+        return Ok(false);
     }
     let metres = mm / 1000.0;
     // A width slides the opening to stay whole in its wall run, or is refused, as Properties does.
     if part == Part::Width {
-        return doc.set_opening_width(id, key, metres).is_ok();
+        return doc.set_opening_width(id, key, metres).map(|()| true);
     }
     doc.edit_opo(id, |o| {
         o.values.insert(key.to_owned(), json!(metres));
     });
-    true
+    Ok(true)
 }
 
 /// Moves an opening so its distance to the end before it (or after it) is `mm`, as one undo step.
@@ -500,7 +506,15 @@ impl Curva {
                 };
                 match edit.part {
                     Part::Width | Part::Sill | Part::Height => {
-                        set_size(&mut self.doc, edit.opening, edit.part, value);
+                        if let Err(WidthError::WiderThanRun { width_mm }) =
+                            set_size(&mut self.doc, edit.opening, edit.part, value)
+                        {
+                            let line = self.text.render(&Message::with(
+                                "error.opening_width",
+                                vec![format!("{width_mm:.0}")],
+                            ));
+                            self.processor.note(line);
+                        }
                     }
                     Part::Start | Part::End => {
                         set_gap(&mut self.doc, edit.opening, edit.part, value);
@@ -580,24 +594,37 @@ mod tests {
     #[test]
     fn a_typed_width_or_sill_is_stored_in_metres_and_only_where_it_applies() {
         let (mut doc, _, window, door) = wall_with_openings();
-        assert!(set_size(&mut doc, window, Part::Width, 1200.0));
+        assert_eq!(set_size(&mut doc, window, Part::Width, 1200.0), Ok(true));
         let width = doc.opo_object(window).expect("a window").values["width"].as_f64();
         assert_eq!(width, Some(1.2));
-        assert!(set_size(&mut doc, window, Part::Sill, 1100.0));
+        assert_eq!(set_size(&mut doc, window, Part::Sill, 1100.0), Ok(true));
         let sill = doc.opo_object(window).expect("a window").values["sill_height"].as_f64();
         assert_eq!(sill, Some(1.1));
-        assert!(
-            !set_size(&mut doc, door, Part::Sill, 1000.0),
+        assert_eq!(
+            set_size(&mut doc, door, Part::Sill, 1000.0),
+            Ok(false),
             "a door has no sill"
         );
-        assert!(
-            !set_size(&mut doc, window, Part::Width, 0.0),
+        assert_eq!(
+            set_size(&mut doc, window, Part::Width, 0.0),
+            Ok(false),
             "a width is a size"
         );
         assert!(
             !set_gap(&mut doc, window, Part::End, 9000.0),
             "a gap cannot leave the wall"
         );
+    }
+
+    #[test]
+    fn a_width_that_fits_no_wall_run_is_refused_with_its_width_and_changes_nothing() {
+        let (mut doc, _, window, _) = wall_with_openings();
+        let before = doc.opo_object(window).expect("a window").clone();
+        assert_eq!(
+            set_size(&mut doc, window, Part::Width, 6000.0),
+            Err(WidthError::WiderThanRun { width_mm: 6000.0 })
+        );
+        assert_eq!(doc.opo_object(window).expect("a window"), &before);
     }
 
     /// In a metre model the gaps are measured in millimetres: a window 1 m wide at 1 m (centre) in a 5 m
@@ -636,14 +663,14 @@ mod tests {
     #[test]
     fn a_typed_height_is_stored_in_metres_for_a_window_and_a_door() {
         let (mut doc, _, window, door) = wall_with_openings();
-        assert!(set_size(&mut doc, window, Part::Height, 1500.0));
+        assert_eq!(set_size(&mut doc, window, Part::Height, 1500.0), Ok(true));
         let height = doc.opo_object(window).expect("a window").values["height"].as_f64();
         assert_eq!(height, Some(1.5));
-        assert!(set_size(&mut doc, door, Part::Height, 2100.0));
+        assert_eq!(set_size(&mut doc, door, Part::Height, 2100.0), Ok(true));
         let nominal = doc.opo_object(door).expect("a door").values["nominal_height"].as_f64();
         assert_eq!(nominal, Some(2.1));
         assert!(
-            !set_size(&mut doc, window, Part::Height, 0.0),
+            set_size(&mut doc, window, Part::Height, 0.0) == Ok(false),
             "a height is a size"
         );
     }

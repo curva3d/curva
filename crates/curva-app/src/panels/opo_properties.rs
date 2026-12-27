@@ -13,7 +13,7 @@ use curva_architecture::walls::WALL_TYPE;
 use curva_architecture::windows::WINDOW_TYPE;
 use curva_document::Measure;
 use curva_document::levels::Levels;
-use curva_document::opo::OpoObject;
+use curva_document::opo::{OpoObject, WidthError};
 use serde_json::Value;
 use serde_json::json;
 use std::collections::{HashMap, HashSet};
@@ -280,14 +280,6 @@ impl Curva {
     /// The settings the objects `ids` share, in OPO's groups, `part` of them, with the hinge and
     /// swing of doors after the ones that shape them; nothing unless all of them are OPO's.
     pub(crate) fn opo_properties(&mut self, ui: &mut egui::Ui, ids: &[u64], part: Part) {
-        // A width refused for not fitting its wall run, shown until the next change.
-        if let Some(reason) = ui
-            .ctx()
-            .memory(|m| m.data.get_temp::<String>(egui::Id::new("opening-refusal")))
-            .filter(|reason| !reason.is_empty())
-        {
-            ui.colored_label(ui.visuals().warn_fg_color, reason);
-        }
         let Some(chosen) = Chosen::of(&self.doc, ids) else {
             return;
         };
@@ -526,15 +518,18 @@ impl Curva {
                 let mut refused = None;
                 self.as_one_step(|doc| {
                     for id in &openings {
-                        if let Err(reason) = doc.set_opening_width(*id, name, metres) {
-                            refused = Some(reason);
+                        if let Err(error) = doc.set_opening_width(*id, name, metres) {
+                            refused = Some(error);
                         }
                     }
                 });
-                ui.ctx().memory_mut(|m| {
-                    m.data
-                        .insert_temp(egui::Id::new("opening-refusal"), refused.unwrap_or_default());
-                });
+                if let Some(WidthError::WiderThanRun { width_mm }) = refused {
+                    let line = self.text.render(&Message::with(
+                        "error.opening_width",
+                        vec![format!("{width_mm:.0}")],
+                    ));
+                    self.processor.note(line);
+                }
                 let rest: Vec<u64> = chosen
                     .ids
                     .iter()
