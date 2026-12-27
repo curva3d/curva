@@ -153,8 +153,10 @@ impl Curva {
             let copied = self.clipboard.clone();
             let source = self.clipboard_source;
             let profiles = self.clipboard_profiles.clone();
+            let layers = self.clipboard_layers.clone();
             self.undoable(|doc| {
                 let mut members = copied.clone();
+                doc.adopt_layers_for_paste(&layers, &mut members);
                 doc.adopt_for_paste(&profiles, &mut members);
                 let added = doc.paste(source, &members);
                 doc.select(&added);
@@ -176,6 +178,15 @@ impl Curva {
             })
             .collect();
         self.clipboard_source = self.doc.identity();
+        // The layers of the copied objects travel with them, so a paste elsewhere finds them by name.
+        self.clipboard_layers = Vec::new();
+        for (object, _) in &self.clipboard {
+            if let Some(layer) = self.doc.state().layer(object.layer)
+                && !self.clipboard_layers.iter().any(|l| l.id == layer.id)
+            {
+                self.clipboard_layers.push(layer.clone());
+            }
+        }
         let used: Vec<u64> = (self.clipboard.iter())
             .filter_map(|(object, _)| match &object.shape {
                 curva_document::Shape::Opo(opo) => opo.own_profile,

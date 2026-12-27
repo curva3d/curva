@@ -147,3 +147,51 @@ impl Document {
         }
     }
 }
+
+impl Document {
+    /// Gives each object copied from another document the layer of its name in this one, made
+    /// when this document has none. `from` holds the layers the objects were copied from, so an
+    /// object's layer id is read there, never trusted as this document's.
+    pub fn adopt_layers_for_paste(
+        &mut self,
+        from: &[crate::layers::Layer],
+        copied: &mut [(Object, Option<Recipe>)],
+    ) {
+        for (object, _) in copied.iter_mut() {
+            let Some(source) = from.iter().find(|l| l.id == object.layer) else {
+                continue;
+            };
+            object.layer = match self.state.layer_named(&source.name) {
+                Some(id) => id,
+                None => self.add_layer(source.name.clone()),
+            };
+        }
+    }
+}
+
+#[cfg(test)]
+mod layer_paste_tests {
+    use super::*;
+    use crate::opo::OpoObject;
+
+    #[test]
+    fn a_pasted_object_takes_the_layer_of_its_name_in_the_other_document_and_it_is_made_when_missing() {
+        let mut source = Document::default();
+        let walls = source.add_layer("Walls".into());
+        let id = source.add_opo(OpoObject::new("IfcColumn"));
+        let mut object = (**source.state().object(id).expect("the column")).clone();
+        object.layer = walls;
+        let from: Vec<crate::layers::Layer> = source.state().layer(walls).cloned().into_iter().collect();
+
+        let mut target = Document::default();
+        let mut copied = vec![(object, None)];
+        target.adopt_layers_for_paste(&from, &mut copied);
+        let layer = copied[0].0.layer;
+        assert_eq!(target.state().layer(layer).map(|l| l.name.as_str()), Some("Walls"));
+
+        // A second paste finds the layer it made by name, instead of making another.
+        let mut again = copied.clone();
+        target.adopt_layers_for_paste(&from, &mut again);
+        assert_eq!(again[0].0.layer, layer);
+    }
+}
