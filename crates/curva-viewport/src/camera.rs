@@ -466,6 +466,7 @@ impl Camera {
     #[must_use]
     pub fn saved(&self, name: String, kind: StandardView) -> SavedView {
         SavedView {
+            crop: None,
             name,
             kind: kind.key().to_owned(),
             target: self.target,
