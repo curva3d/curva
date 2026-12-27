@@ -377,6 +377,7 @@ pub(super) const ORDER: &[&str] = &[
     "NumberSheets",
     "Revision",
     "Text",
+    "InteriorElevation",
     "Dim",
     "DimAligned",
     "DimRotated",
