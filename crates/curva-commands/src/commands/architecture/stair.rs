@@ -27,6 +27,9 @@ const NUMBERS: &str = "Numbers";
 const FIRST_NUMBER: &str = "FirstNumber";
 /// The landing of a straight stair: after this many risers; under 2 means no landing.
 const LANDING_AFTER: &str = "LandingAfter";
+/// The depth of the slab at the top floor and under the lower floor, for a stair of structure waist.
+const TOP_SLAB: &str = "TopSlab";
+const BOTTOM_SLAB: &str = "BottomSlab";
 /// The number of steps a stair starts with, whatever its height, as tried in VisualARQ 3.2: only
 /// the riser changes.
 const STEP_COUNT: u32 = 15;
@@ -63,6 +66,8 @@ impl Recipe for Stair {
         OptionDef::toggle(NUMBERS, false),
         OptionDef::whole(FIRST_NUMBER, 1, 0, 999),
         OptionDef::whole(LANDING_AFTER, 0, 0, 40),
+        OptionDef::distance(TOP_SLAB, 0.0, true),
+        OptionDef::distance(BOTTOM_SLAB, 0.0, true),
         OptionDef::undo(),
     ];
 
@@ -85,6 +90,8 @@ impl Recipe for Stair {
                 TREAD,
                 ALIGNMENT,
                 ELEVATION,
+                TOP_SLAB,
+                BOTTOM_SLAB,
                 STYLE,
                 NUMBERS,
                 FIRST_NUMBER,
@@ -98,6 +105,8 @@ impl Recipe for Stair {
                 TREAD,
                 ALIGNMENT,
                 ELEVATION,
+                TOP_SLAB,
+                BOTTOM_SLAB,
                 STYLE,
                 NUMBERS,
                 FIRST_NUMBER,
@@ -184,6 +193,9 @@ struct Settings {
     going: Option<f64>,
     width: f64,
     elevation: f64,
+    /// The slab depth at the top floor and at the lower floor, in the model's unit; 0 keeps the waist.
+    top_slab: f64,
+    bottom_slab: f64,
     /// How far the stair's centre line is to the left of the drawn line, in the model's unit.
     shift: f64,
     style: Style,
@@ -219,6 +231,8 @@ fn settings(cx: &Context<'_>, unit: f64) -> Settings {
         going: (tread > 0.0).then_some(tread * unit),
         width: width * unit,
         elevation: cx.number(ELEVATION),
+        top_slab: cx.number(TOP_SLAB).max(0.0),
+        bottom_slab: cx.number(BOTTOM_SLAB).max(0.0),
         shift,
         style: if cx.name(STYLE).eq_ignore_ascii_case("balanced") {
             Style::Balanced
@@ -273,6 +287,19 @@ fn shaped(points: &[Point], set: &Settings, floor: f64, unit: f64) -> Option<Opo
         object
             .values
             .insert("base_offset".to_owned(), (set.elevation * unit / MM).into());
+    }
+    // The slab depths at the two floors, in metres: the walkline's top_thickness and bottom_thickness.
+    if set.top_slab > 1e-9 {
+        object.values.insert(
+            "top_thickness".to_owned(),
+            (set.top_slab * unit / MM).into(),
+        );
+    }
+    if set.bottom_slab > 1e-9 {
+        object.values.insert(
+            "bottom_thickness".to_owned(),
+            (set.bottom_slab * unit / MM).into(),
+        );
     }
     Some(object)
 }

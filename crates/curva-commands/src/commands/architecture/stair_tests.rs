@@ -280,3 +280,33 @@ fn a_landing_after_the_last_step_is_refused() {
     );
     assert!(stairs(&doc).is_empty(), "no stair is made");
 }
+
+#[test]
+fn a_stair_takes_its_slab_depths_at_the_top_and_bottom_floors() {
+    let mut doc = Document::default();
+    run(
+        &mut doc,
+        &[
+            "stair",
+            "topslab",
+            "150",
+            "bottomslab",
+            "200",
+            "0,0",
+            "4000,0",
+            "",
+        ],
+    );
+    let stair = &stairs(&doc)[0];
+    assert!((stair.values["top_thickness"].as_f64().unwrap() - 0.15).abs() < 1e-9);
+    assert!((stair.values["bottom_thickness"].as_f64().unwrap() - 0.2).abs() < 1e-9);
+}
+
+#[test]
+fn a_stair_without_slab_depths_keeps_the_waist() {
+    let mut doc = Document::default();
+    run(&mut doc, &["stair", "0,0", "4000,0", ""]);
+    let stair = &stairs(&doc)[0];
+    assert!(!stair.values.contains_key("top_thickness"));
+    assert!(!stair.values.contains_key("bottom_thickness"));
+}
