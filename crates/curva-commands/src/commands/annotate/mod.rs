@@ -22,6 +22,7 @@ pub(crate) mod text;
 pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     listed!("Text", [], true, true, text::Text),
     recipe!("Table", [], true, table::Table),
+    recipe!("TableContinue", [], true, table::ContinueTable),
     recipe!("Space", [], true, space::Space),
     listed!("Dim", [], true, true, dimension::Dim),
     listed!("DimAligned", [], true, true, dimension::DimAligned),

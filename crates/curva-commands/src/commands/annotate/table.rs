@@ -6,7 +6,7 @@
 use crate::Message;
 use crate::commands::annotate::text::usual_height;
 use crate::commands::arguments::point;
-use crate::recipe::{Context, Edit, Made, OptionDef, Recipe, StepDef};
+use crate::recipe::{Context, Edit, Made, OptionDef, Recipe, StepDef, Value};
 use curva_architecture::{doors, slabs, walls, windows};
 use curva_document::Shape;
 use curva_document::annotation::{Annotation, Text, TextAlign};
@@ -463,5 +463,73 @@ mod materials_table_tests {
         assert_eq!(table.len(), 1);
         assert_eq!(table[0][1], "15.00");
         assert_eq!(table[0][2], "3.00");
+    }
+}
+
+/// `TableContinue`: the rest of a placed table, on another sheet. It shows the rows after the last
+/// row the picked table shows, under the same heading, and stays linked to that table: when the
+/// first sheet's rows change, this one follows. The first sheet's rows are set in its Properties.
+pub struct ContinueTable;
+
+impl Recipe for ContinueTable {
+    const NAME: &'static str = "tablecontinue";
+    const OPTIONS: &'static [OptionDef] = &[];
+
+    fn steps(&self, _cx: &Context<'_>) -> Vec<StepDef> {
+        vec![
+            StepDef::objects("prompt.tablecontinue.table"),
+            StepDef::point("prompt.tablecontinue.place"),
+        ]
+    }
+
+    fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
+        if cx.previewing {
+            return Ok(Made::default());
+        }
+        let Some(Value::Objects(ids)) = cx.values.first() else {
+            return Ok(Made::default());
+        };
+        let Some(&first) = ids.first() else {
+            return Ok(Made::default());
+        };
+        let Some(object) = cx.doc.state().objects.iter().find(|o| o.id == first) else {
+            return Ok(Made::default());
+        };
+        let is_table = object.user_text.contains_key(TABLE_KEY)
+            && matches!(object.shape, Shape::Annotation(Annotation::Text(_)));
+        if !is_table {
+            return Err(Message::new("error.tablecontinue.not_a_table"));
+        }
+        let Some(at) = point(cx, 1) else {
+            return Ok(Made::default());
+        };
+        let [x, y] = cx.plane();
+        let height = usual_height(cx.doc);
+        // The rest starts as the first table is, with its own sheet's rows left for all of them.
+        let mut marks: Vec<(String, String)> = object
+            .user_text
+            .iter()
+            .filter(|(key, _)| {
+                key.as_str() != schedule::PAGE_ROWS_KEY && key.as_str() != schedule::CONTINUES_KEY
+            })
+            .map(|(key, value)| (key.clone(), value.clone()))
+            .collect();
+        marks.push((schedule::CONTINUES_KEY.to_owned(), first.to_string()));
+        let mut made = Made::default();
+        made.add.push(Shape::Annotation(Annotation::Text(Text {
+            content: String::new(),
+            origin: at,
+            x,
+            y,
+            height,
+            font: None,
+            align: TextAlign::Left,
+            style: cx.doc.current_annotation_style(),
+            columns: Vec::new(),
+            heading_rows: 0,
+            total_rows: 0,
+        })));
+        made.edits.push(Edit::UserText(vec![(0, marks)]));
+        Ok(made)
     }
 }

@@ -27,6 +27,40 @@ impl Curva {
         };
         self.table_options(ui, id, &settings);
         self.table_columns(ui, id, &settings);
+        self.table_sheet(ui, id, &settings);
+    }
+
+    /// The row a table carries on from, and how many rows it shows on its sheet (zero for all).
+    /// Each change is one undo step.
+    fn table_sheet(&mut self, ui: &mut egui::Ui, id: u64, settings: &table::Settings<'_>) {
+        ui.horizontal(|ui| {
+            ui.label(self.text.render(&Message::new("ui.table.from")));
+            let from_key = egui::Id::new(("table.from", id));
+            if let Some(from) = crate::panels::opo_properties::committed_number(
+                ui,
+                from_key,
+                settings.from as f64,
+                0.0..=1e6,
+                1.0,
+            ) {
+                let from = from.max(0.0).round() as usize;
+                self.undoable(|doc| doc.set_table_from(id, from));
+            }
+        });
+        ui.horizontal(|ui| {
+            ui.label(self.text.render(&Message::new("ui.table.rows")));
+            let rows_key = egui::Id::new(("table.rows", id));
+            if let Some(rows) = crate::panels::opo_properties::committed_number(
+                ui,
+                rows_key,
+                settings.rows as f64,
+                0.0..=1e6,
+                1.0,
+            ) {
+                let rows = rows.max(0.0).round() as usize;
+                self.undoable(|doc| doc.set_table_rows(id, rows));
+            }
+        });
     }
 
     /// The user text of the object `id`, when it is a table.

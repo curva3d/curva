@@ -374,6 +374,8 @@ pub struct Settings<'a> {
     pub titles: &'a str,
     /// How many rows are left out from the top: a table that carries on a longer one, under its heading.
     pub from: usize,
+    /// How many rows the table shows from its first row; zero for all of them.
+    pub rows: usize,
     pub view: View<'a>,
 }
 
@@ -396,6 +398,7 @@ impl<'a> Settings<'a> {
             heading: text_of(marks, HEADING_KEY) == "1",
             totals: marks.get(TOTALS_KEY).is_none_or(|on| on != "0"),
             from: text_of(marks, FROM_KEY).parse().unwrap_or(0),
+            rows: text_of(marks, PAGE_ROWS_KEY).parse().unwrap_or(0),
             titles: text_of(marks, TITLES_KEY),
             view: View {
                 level: text_of(marks, LEVEL_FILTER_KEY),
@@ -425,8 +428,13 @@ pub fn lines(doc: &Document, settings: &Settings<'_>) -> Lines {
     let types = types_of(settings.kinds);
     let rows = rows(doc, &types, settings.schedule, &fields, &settings.view);
     let heading_rows = usize::from(settings.heading);
-    let total_rows = usize::from(settings.totals && !rows.is_empty());
-    let totals_line = (total_rows == 1).then(|| totals_row(&fields, &rows));
+    let shown: Vec<Vec<String>> = rows
+        .into_iter()
+        .skip(settings.from)
+        .take(if settings.rows == 0 { usize::MAX } else { settings.rows })
+        .collect();
+    let total_rows = usize::from(settings.totals && !shown.is_empty());
+    let totals_line = (total_rows == 1).then(|| totals_row(&fields, &shown));
     let mut cells: Vec<Vec<String>> = Vec::new();
     if settings.heading {
         cells.push(
@@ -436,7 +444,7 @@ pub fn lines(doc: &Document, settings: &Settings<'_>) -> Lines {
                 .collect(),
         );
     }
-    cells.extend(rows.into_iter().skip(settings.from));
+    cells.extend(shown);
     cells.extend(totals_line);
     Lines {
         cells,
@@ -472,6 +480,7 @@ pub fn words(
         heading,
         totals,
         from: 0,
+        rows: 0,
         titles: "",
         view: *view,
     };
@@ -493,7 +502,8 @@ fn csv_cell(cell: &str) -> String {
 /// one of the list. None when the marks name no schedule.
 #[must_use]
 pub fn table_csv(doc: &Document, marks: &BTreeMap<String, String>) -> Option<String> {
-    let settings = Settings::of(marks)?;
+    let mut settings = Settings::of(marks)?;
+    settings.from = doc.continued_start(marks, 0);
     let table = lines(doc, &settings);
     let kept = table.cells.len() - table.total_rows;
     let rows: Vec<String> = table.cells[..kept]
@@ -683,6 +693,13 @@ pub struct TableColumn {
 
 /// How many rows a table leaves out from the top of its schedule; empty or 0 for none.
 pub const FROM_KEY: &str = ".curva.va.table.from";
+
+/// How many rows a table shows on its sheet, from its first row; empty or 0 for all of them.
+pub const PAGE_ROWS_KEY: &str = ".curva.va.table.rows";
+
+/// The table this one carries on from, on another sheet: its id. The rows it shows start after the
+/// last row that table shows.
+pub const CONTINUES_KEY: &str = ".curva.va.table.continues";
 /// The columns a table has hidden, each as `place@key`: the place it had in its list, so that showing
 /// it puts it back there.
 pub const HIDDEN_KEY: &str = ".curva.va.table.hidden";
@@ -839,6 +856,35 @@ impl Document {
         let (list, hidden) = hidden_list(&list, &hidden, key, hide);
         self.set_user_text(&[id], FIELDS_KEY, &list);
         self.set_user_text(&[id], HIDDEN_KEY, &hidden);
+    }
+
+    /// Sets how many rows a table shows on its sheet, from its first row; zero for all of them.
+    pub fn set_table_rows(&mut self, id: u64, rows: usize) {
+        let value = if rows == 0 { String::new() } else { rows.to_string() };
+        self.set_user_text(&[id], PAGE_ROWS_KEY, &value);
+    }
+
+    /// The row a table starts from: its own, or, when it carries on from another table, the row after
+    /// the last row that table shows.
+    #[must_use]
+    pub fn continued_start(&self, marks: &BTreeMap<String, String>, depth: usize) -> usize {
+        let Some(settings) = Settings::of(marks) else {
+            return 0;
+        };
+        match marks.get(CONTINUES_KEY).and_then(|id| id.parse::<u64>().ok()) {
+            Some(id) if depth < 16 => self.part_end(id, depth + 1).unwrap_or(settings.from),
+            _ => settings.from,
+        }
+    }
+
+    /// The row after the last row the table `id` shows.
+    fn part_end(&self, id: u64, depth: usize) -> Option<usize> {
+        let object = self.state.objects.iter().find(|o| o.id == id)?;
+        let start = self.continued_start(&object.user_text, depth);
+        let mut settings = Settings::of(&object.user_text)?;
+        settings.from = start;
+        let table = lines(self, &settings);
+        Some(start + table.cells.len().saturating_sub(table.heading_rows + table.total_rows))
     }
 
     /// The columns of a table, each as its Properties show it; empty when `id` is not a table.
@@ -1054,7 +1100,8 @@ impl Document {
         let Shape::Annotation(Annotation::Text(text)) = &object.shape else {
             return None;
         };
-        let settings = Settings::of(&object.user_text)?;
+        let mut settings = Settings::of(&object.user_text)?;
+        settings.from = self.continued_start(&object.user_text, 0);
         let table = lines(self, &settings);
         let words = joined(&table.cells);
         if text.content == words

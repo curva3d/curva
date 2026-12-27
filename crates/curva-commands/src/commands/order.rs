@@ -373,6 +373,7 @@ pub(super) const ORDER: &[&str] = &[
     "Revision",
     "Text",
     "Table",
+    "TableContinue",
     "Space",
     "Dim",
     "DimAligned",
