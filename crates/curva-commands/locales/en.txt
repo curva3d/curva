@@ -1677,6 +1677,7 @@ prompt.revision.mark = Revision mark (Enter for {0})
 prompt.revision.description = What changed
 prompt.revision.by = By (Enter for "{0}")
 done.revision = Revision {0} added to this sheet.
+done.revision_sheets = Revision {0} added to {1} sheets.
 prompt.titleblock.place = Where the title block's lower left corner goes
 prompt.titleblock.project = The project's name, as the title block shows it
 prompt.titleblock.title = The drawing's title, as the title block shows it

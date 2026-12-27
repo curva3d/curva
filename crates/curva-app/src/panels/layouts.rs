@@ -90,6 +90,8 @@ impl LayoutsUi {
 impl Curva {
     /// The Layouts panel's contents.
     pub(crate) fn layouts_panel(&mut self, ui: &mut egui::Ui) {
+        let chosen = self.frames.layouts_ui.chosen.clone();
+        self.doc.set_chosen_sheets(&chosen);
         self.frames.layouts_ui.thumbs.update(ui.ctx(), &self.doc);
         self.new_sheet_window(ui.ctx());
         // Escape clears the chosen sheets, unless a command is running or something is typed for it.

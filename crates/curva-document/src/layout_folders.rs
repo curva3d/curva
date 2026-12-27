@@ -523,3 +523,17 @@ impl Document {
         changed
     }
 }
+
+impl Document {
+    /// Records the sheets chosen in the Layouts panel, for a command that works on several of them. Not an undo step,
+    /// and not saved.
+    pub fn set_chosen_sheets(&mut self, ids: &[u64]) {
+        self.chosen_sheets = ids.to_vec();
+    }
+
+    /// The sheets chosen in the Layouts panel, in the order they were chosen.
+    #[must_use]
+    pub fn chosen_sheets(&self) -> &[u64] {
+        &self.chosen_sheets
+    }
+}
