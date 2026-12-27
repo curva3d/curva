@@ -28,7 +28,7 @@ impl Command for DuplicateLayout {
                 doc.set_space(Some(copy));
                 Step::Done(Some(Message::new("done.duplicatelayout")))
             }
-            None => unexpected(),
+            None => Step::Failed(Message::new("error.copylayout_failed")),
         }
     }
 }

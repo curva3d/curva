@@ -37,7 +37,7 @@ impl Command for CopyLayout {
                 doc.set_space(Some(copy));
                 Step::Done(Some(Message::new("done.copylayout")))
             }
-            None => unexpected(),
+            None => Step::Failed(Message::new("error.copylayout_failed")),
         }
     }
 }

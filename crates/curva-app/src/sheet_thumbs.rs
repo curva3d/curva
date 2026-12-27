@@ -4,9 +4,9 @@
 //! real proportions, so the panel never waits for one. A picture is not started while the model is still moving.
 
 use curva_document::layouts::Layout;
-use eframe::egui;
 use curva_document::{Document, Object};
 use curva_viewport::print::PrintColour;
+use eframe::egui;
 use std::collections::HashMap;
 use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
