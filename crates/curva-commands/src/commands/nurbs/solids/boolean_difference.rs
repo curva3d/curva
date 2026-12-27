@@ -150,7 +150,12 @@ fn cut_through_grid(
     if parts.is_empty() {
         return Ok(None);
     }
-    united(&parts)
+    // The cells leave a seam where two parts met: merge the flat faces so the result has the
+    // faces of one cut.
+    match united(&parts)? {
+        Some(body) => Ok(Some(body.faces_merged()?)),
+        None => Ok(None),
+    }
 }
 
 /// A solid to cut with, and the ids of the inputs it stands for.
@@ -386,5 +391,81 @@ mod escape_tests {
             "cancel waits for the work"
         );
         assert_eq!(doc.state(), &before, "Escape leaves the model as it was");
+    }
+}
+
+#[cfg(test)]
+mod seam_tests {
+    use super::{Group, cut_in_turn, cut_through_grid, cutter_groups};
+    use curva_kernel::{Body, Similarity};
+
+    fn groups(cutters: Vec<Body>) -> Vec<Group> {
+        let bodies: Vec<(u64, Body)> = cutters
+            .into_iter()
+            .enumerate()
+            .map(|(i, b)| (i as u64, b))
+            .collect();
+        cutter_groups(bodies).unwrap()
+    }
+
+    /// The grid cut and the one-after-another cut of the same solid, both with flat faces merged.
+    fn both(base: &Body, cutters: Vec<Body>) -> ([usize; 3], [usize; 3], f64, f64) {
+        let boxed = base.bounds().unwrap();
+        let gs = groups(cutters);
+        let grid = cut_through_grid(&boxed, base, &gs)
+            .unwrap()
+            .expect("the grid path was taken");
+        let turn = cut_in_turn(base.clone(), &boxed, &gs).unwrap().unwrap();
+        (
+            grid.faces_merged().unwrap().counts().unwrap(),
+            turn.faces_merged().unwrap().counts().unwrap(),
+            grid.volume().unwrap(),
+            turn.volume().unwrap(),
+        )
+    }
+
+    fn cubes(n: usize) -> Vec<Body> {
+        (0..n)
+            .map(|i| {
+                let x = (i % 5) as f64 * 7.0 + 3.0;
+                let y = (i / 5) as f64 * 9.0 + 3.0;
+                Body::cuboid([x, y, -1.0], [1.0, 1.0, 6.0]).unwrap()
+            })
+            .collect()
+    }
+
+    #[test]
+    fn the_grid_cut_leaves_no_seams_in_an_axis_aligned_box() {
+        let base = Body::cuboid([0.0; 3], [40.0, 40.0, 4.0]).unwrap();
+        let (g, t, gv, tv) = both(&base, cubes(20));
+        assert_eq!(g, t, "faces, edges, corners");
+        assert!((gv - tv).abs() < 1e-3);
+    }
+
+    #[test]
+    fn the_grid_cut_leaves_no_seams_when_turned() {
+        let turn = Similarity::rotation([0.0; 3], [0.0, 0.0, 1.0], 0.4);
+        let base = Body::cuboid([0.0; 3], [40.0, 40.0, 4.0])
+            .unwrap()
+            .mapped(&turn);
+        let cutters = cubes(20).into_iter().map(|c| c.mapped(&turn)).collect();
+        let (g, t, gv, tv) = both(&base, cutters);
+        assert_eq!(g, t, "faces, edges, corners");
+        assert!((gv - tv).abs() < 1e-2);
+    }
+
+    #[test]
+    fn the_grid_cut_leaves_no_seams_with_curved_cutters() {
+        let base = Body::cuboid([0.0; 3], [40.0, 40.0, 4.0]).unwrap();
+        let cutters: Vec<Body> = (0..20)
+            .map(|i| {
+                let x = (i % 5) as f64 * 7.0 + 3.0;
+                let y = (i / 5) as f64 * 9.0 + 3.0;
+                Body::sphere([x, y, 2.0], 1.2).unwrap()
+            })
+            .collect();
+        let (g, t, gv, tv) = both(&base, cutters);
+        assert_eq!(g, t, "faces, edges, corners");
+        assert!((gv - tv).abs() < 1e-2);
     }
 }
