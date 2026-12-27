@@ -13,6 +13,7 @@ use curva_document::fields::{FieldContext, resolve};
 #[derive(Default)]
 pub struct Revision {
     number: Option<String>,
+    description: Option<String>,
 }
 
 /// The mark after `last`: the next letter after a letter (`A` → `B`, `Z` → `AA`), the next
@@ -78,8 +79,18 @@ impl Command for Revision {
                     ..Request::new("prompt.revision.description", Kind::Path)
                 })
             }
+            (Some(_), Some(answer @ (Answer::Path(_) | Answer::Empty)))
+                if self.description.is_none() =>
+            {
+                self.description = Some(typed_text(Some(answer)).trim().to_owned());
+                Step::Ask(Request {
+                    allow_empty: true,
+                    ..Request::new("prompt.revision.sheets", Kind::Path)
+                })
+            }
             (Some(number), Some(answer @ (Answer::Path(_) | Answer::Empty))) => {
-                let description = typed_text(Some(answer));
+                let description = self.description.clone().unwrap_or_default();
+                let all = typed_text(Some(answer)).trim().eq_ignore_ascii_case("all");
                 let date = resolve(
                     "%<Date(\"yyyy-MM-dd\")>%",
                     doc.state(),
@@ -92,12 +103,21 @@ impl Command for Revision {
                 {
                     return Step::Failed(Message::with("error.docrevision_used", vec![number]));
                 }
-                // The chosen sheets when several are chosen, else the open sheet, else none.
-                let chosen = doc.chosen_sheets().to_vec();
-                let sheets = if chosen.len() > 1 {
-                    chosen
+                // Every sheet when asked for all; else the chosen sheets when several are chosen,
+                // else the open sheet, else none.
+                let sheets: Vec<u64> = if all {
+                    doc.layouts()
+                        .iter()
+                        .filter(|l| !l.is_template())
+                        .map(|l| l.id)
+                        .collect()
                 } else {
-                    doc.space().into_iter().collect()
+                    let chosen = doc.chosen_sheets().to_vec();
+                    if chosen.len() > 1 {
+                        chosen
+                    } else {
+                        doc.space().into_iter().collect()
+                    }
                 };
                 for sheet in &sheets {
                     let _ = doc.set_revision_ticked(*sheet, &number, true);
@@ -143,7 +163,7 @@ mod tests {
         let second = doc.layouts()[1].id;
         run(&mut doc, &["Layout", "", "0"]);
         doc.set_chosen_sheets(&[first, second]);
-        run(&mut doc, &["Revision", "B", "Doors moved"]);
+        run(&mut doc, &["Revision", "B", "Doors moved", ""]);
         assert_eq!(doc.document_revisions()[0].number, "B");
         for id in [first, second] {
             let shown = curva_document::revision_cloud::sheet_revision_rows(doc.state(), id);
@@ -159,8 +179,8 @@ mod tests {
     fn a_revision_joins_the_list_and_is_ticked_on_the_open_sheet() {
         let mut doc = Document::default();
         run(&mut doc, &["Layout", "", "0", ""]);
-        run(&mut doc, &["Revision", "", "Issued for planning"]);
-        run(&mut doc, &["Revision", "", "Doors moved"]);
+        run(&mut doc, &["Revision", "", "Issued for planning", ""]);
+        run(&mut doc, &["Revision", "", "Doors moved", ""]);
         let list = doc.document_revisions();
         assert_eq!(list.len(), 2);
         assert_eq!(list[0].number, "A");
@@ -179,7 +199,7 @@ mod tests {
     #[test]
     fn a_revision_without_a_sheet_still_joins_the_list() {
         let mut doc = Document::default();
-        run(&mut doc, &["Revision", "P01", "Note"]);
+        run(&mut doc, &["Revision", "P01", "Note", ""]);
         assert_eq!(doc.document_revisions()[0].number, "P01");
         assert!(doc.layouts().is_empty());
     }

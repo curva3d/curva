@@ -1793,6 +1793,7 @@ prompt.revision.description = What changed
 prompt.revision.by = By (Enter for "{0}")
 done.revision = Revision {0} added to the list and this sheet.
 done.revision_sheets = Revision {0} added to the list and {1} sheets.
+prompt.revision.sheets = Sheets: press Enter for the chosen or open sheet, or type all for every sheet
 ui.settings.revisions = Revisions
 ui.settings.revisions_none = No revisions yet. Add one with the Revision command.
 ui.settings.revision_number = No.
