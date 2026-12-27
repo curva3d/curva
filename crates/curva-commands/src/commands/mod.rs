@@ -626,6 +626,7 @@ mod tests {
         "DimVolume",
         "DimArcLength",
         "TitleBlock",
+        "ReplaceTitleBlock",
         "ScaleBar",
         "NorthArrow",
         "SheetIndex",

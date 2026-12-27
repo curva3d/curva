@@ -340,20 +340,72 @@ pub(crate) fn add_default_block(doc: &mut Document, layout: u64, name: &str) -> 
 const BLOCK_KEY: &str = "TitleBlock";
 const BLOCK_GROUP_KEY: &str = "TitleBlockGroup";
 
-/// What a swap did: sheets that got the new block, and sheets of another paper size left out.
+/// What a swap did: sheets that got the new block, sheets of another paper size left out, and sheets whose old block
+/// could not be told apart from other groups, which the user has to pick.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct Swap {
     pub swapped: usize,
     pub left_out: usize,
+    pub unknown: Vec<u64>,
+}
+
+/// The title block's group on `sheet`: the one it was placed as when that is recorded, else the one group on the sheet
+/// that shows the built-in block's fields (its sheet number). `Err` when several groups could be it.
+fn old_group(doc: &Document, sheet: u64) -> Result<Option<u64>, ()> {
+    if let Some(group) = doc
+        .layout(sheet)
+        .and_then(|l| l.user_text.get(BLOCK_GROUP_KEY))
+        .and_then(|g| g.parse::<u64>().ok())
+        .filter(|g| doc.state().objects.iter().any(|o| o.group == Some(*g)))
+    {
+        return Ok(Some(group));
+    }
+    let numbered: std::collections::BTreeSet<u64> = doc
+        .state()
+        .objects
+        .iter()
+        .filter_map(|o| match &o.shape {
+            Shape::Annotation(Annotation::Text(t))
+                if t.content.contains("LayoutUserText(\"Number\")") =>
+            {
+                o.group
+            }
+            _ => None,
+        })
+        .collect();
+    let mut found: Vec<u64> = doc
+        .state()
+        .objects
+        .iter()
+        .filter(|o| o.space == Some(sheet))
+        .filter_map(|o| o.group)
+        .filter(|g| numbered.contains(g))
+        .collect();
+    found.dedup();
+    match found.as_slice() {
+        [] => Ok(None),
+        [one] => Ok(Some(*one)),
+        _ => Err(()),
+    }
+}
+
+/// The sheets among `sheets` whose old title block cannot be told apart from other groups, so the user has to say which
+/// group it is.
+pub fn unknown_sheets(doc: &Document, sheets: &[u64]) -> Vec<u64> {
+    sheets
+        .iter()
+        .copied()
+        .filter(|sheet| old_group(doc, *sheet).is_err())
+        .collect()
 }
 
 /// Replaces the title block on each of `sheets` with the model block `name`, as one step for the caller to make
 /// undoable. The paper size of the first sheet is the one the others must match; a sheet of another size is left out
-/// and counted. The old block's objects are removed, and the views and other objects on the sheet stay where they are.
-/// The sheet's own fields (its Title, Number, Revision and so on) are its user text, which the block only reads, so
-/// they are not touched and come back when a block is swapped back. A sheet whose old block was placed before the block
-/// was recorded keeps that block.
-pub fn swap_block(doc: &mut Document, sheets: &[u64], name: &str) -> Swap {
+/// and counted. `picks` gives the old block's group for a sheet whose block could not be told apart; a sheet with
+/// neither is listed in `unknown` and left alone. The old block's objects are removed; views and other objects on the
+/// sheet stay. The sheet's own fields are its user text, which the block only reads, so they come back when a block is
+/// swapped back.
+pub fn swap_block(doc: &mut Document, sheets: &[u64], name: &str, picks: &[(u64, u64)]) -> Swap {
     let mut out = Swap::default();
     if doc.definition_named(name).is_none() {
         return out;
@@ -374,20 +426,24 @@ pub fn swap_block(doc: &mut Document, sheets: &[u64], name: &str) -> Swap {
             out.left_out += 1;
             continue;
         }
-        let old_group = layout
-            .user_text
-            .get(BLOCK_GROUP_KEY)
-            .and_then(|g| g.parse::<u64>().ok());
         let [w, _] = layout.size;
-        if let Some(group) = old_group {
-            let old: Vec<u64> = doc
+        let old = match picks.iter().find(|(s, _)| *s == sheet) {
+            Some((_, group)) => Ok(Some(*group)),
+            None => old_group(doc, sheet),
+        };
+        let Ok(old) = old else {
+            out.unknown.push(sheet);
+            continue;
+        };
+        if let Some(group) = old {
+            let ids: Vec<u64> = doc
                 .state()
                 .objects
                 .iter()
                 .filter(|o| o.group == Some(group))
                 .map(|o| o.id)
                 .collect();
-            doc.remove(&old);
+            doc.remove(&ids);
         }
         doc.set_space(Some(sheet));
         let [_, right, bottom, _] = doc.sheet_margins(sheet);
@@ -578,7 +634,6 @@ fn texts(doc: &Document) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::texts;
-    use crate::commands::run;
     use crate::{Command, Live};
     use curva_document::annotation::Annotation;
     use curva_document::fields::{FieldContext, resolve};
@@ -795,7 +850,6 @@ mod tests {
 #[cfg(test)]
 pub(crate) mod block_tests {
     use super::texts;
-    use crate::commands::run;
     use curva_document::Document;
     use curva_document::annotation::{Annotation, Text, TextAlign};
 
@@ -842,7 +896,6 @@ pub(crate) mod block_tests {
 #[cfg(test)]
 mod default_block_tests {
     use super::{block_tests::sheet_with_frame, texts};
-    use crate::commands::run;
 
     #[test]
     fn a_new_sheet_takes_the_office_block_when_set_and_the_built_in_one_when_it_is_missing() {
@@ -869,7 +922,6 @@ mod default_block_tests {
 mod swap_tests {
     use super::block_tests::sheet_with_frame;
     use super::{BLOCK_GROUP_KEY, BLOCK_KEY, Swap, add_default_block, swap_block};
-    use crate::commands::run;
     use curva_document::Document;
     use curva_document::annotation::{Annotation, Text, TextAlign};
 
@@ -925,7 +977,7 @@ mod swap_tests {
             .and_then(|l| l.user_text.get(BLOCK_GROUP_KEY))
             .and_then(|g| g.parse::<u64>().ok())
             .expect("the old group");
-        let result = swap_block(&mut doc, &[first, second], "Other");
+        let result = swap_block(&mut doc, &[first, second], "Other", &[]);
         assert_eq!(
             result,
             Swap {
@@ -948,7 +1000,7 @@ mod swap_tests {
         let (mut doc, first, _second, third) = three_sheets();
         let unit = doc.layout(third).map(|l| l.unit).expect("the third sheet");
         doc.resize_layout(third, [420.0, 297.0], unit);
-        let result = swap_block(&mut doc, &[first, third], "Other");
+        let result = swap_block(&mut doc, &[first, third], "Other", &[]);
         assert_eq!(
             result,
             Swap {
@@ -963,8 +1015,8 @@ mod swap_tests {
     fn swapping_back_brings_the_first_block_and_the_sheets_own_text_stays() {
         let (mut doc, first, _second, _third) = three_sheets();
         doc.set_layout_text(first, "Title", "Ground floor plan");
-        swap_block(&mut doc, &[first], "Other");
-        swap_block(&mut doc, &[first], "Frame");
+        swap_block(&mut doc, &[first], "Other", &[]);
+        swap_block(&mut doc, &[first], "Frame", &[]);
         assert_eq!(block_on(&doc, first), Some("Frame"));
         assert_eq!(
             doc.layout(first)
@@ -977,7 +1029,45 @@ mod swap_tests {
     #[test]
     fn a_block_that_is_not_in_the_model_changes_nothing() {
         let (mut doc, first, _second, _third) = three_sheets();
-        assert_eq!(swap_block(&mut doc, &[first], "Nope"), Swap::default());
+        assert_eq!(swap_block(&mut doc, &[first], "Nope", &[]), Swap::default());
         assert_eq!(block_on(&doc, first), Some("Frame"));
+    }
+}
+
+#[cfg(test)]
+mod recognise_tests {
+    use super::block_tests::sheet_with_frame;
+    use super::{Swap, add_default_block, swap_block, unknown_sheets};
+
+    #[test]
+    fn a_sheet_with_no_record_has_its_block_recognised_by_its_number_field() {
+        let (mut doc, sheet) = sheet_with_frame();
+        assert!(add_default_block(&mut doc, sheet, "Frame"));
+        doc.set_layout_text(sheet, "TitleBlockGroup", "");
+        assert!(unknown_sheets(&doc, &[sheet]).is_empty());
+        let result = swap_block(&mut doc, &[sheet], "Frame", &[]);
+        assert_eq!(
+            result,
+            Swap {
+                swapped: 1,
+                left_out: 0,
+                unknown: Vec::new()
+            }
+        );
+        let groups = doc.groups();
+        assert_eq!(groups.len(), 1, "the old block is gone, the new one stands");
+    }
+
+    #[test]
+    fn two_blocks_that_could_both_be_the_old_one_are_asked_for_and_a_pick_settles_it() {
+        let (mut doc, sheet) = sheet_with_frame();
+        assert!(add_default_block(&mut doc, sheet, "Frame"));
+        assert!(add_default_block(&mut doc, sheet, "Frame"));
+        doc.set_layout_text(sheet, "TitleBlockGroup", "");
+        assert_eq!(unknown_sheets(&doc, &[sheet]), vec![sheet]);
+        let first = doc.groups().into_iter().next().expect("a group");
+        let result = swap_block(&mut doc, &[sheet], "Frame", &[(sheet, first)]);
+        assert_eq!(result.unknown, Vec::<u64>::new());
+        assert_eq!(result.swapped, 1);
     }
 }
