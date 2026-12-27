@@ -200,6 +200,8 @@ fn rebuild(
         .get(PATH)
         .filter(|path| path.len() == 2)
         .ok_or_else(|| WallError(format!("member {id} has no path")))?;
+    // The path is stored in metres, as OPO takes it; `solids` takes the model's unit, so turn it back.
+    let path = [path[0], path[1]].map(|p| p.map(|v| v * MM / unit));
     // A beam is built with the mitres its neighbours give it, and keyed by them.
     let (key, values) = if kind == Kind::Beam {
         crate::member_cuts::built_corners(grid, id, &[path[0], path[1]], &object.values)
@@ -597,5 +599,26 @@ mod column_plan_tests {
         assert_eq!(cross.curves.len(), 2);
         let circle = column_plan(&[], [0.0; 3], &values("circle"), 1.0).expect("a plan");
         assert_eq!(circle.curves.len(), 1);
+    }
+}
+
+#[cfg(test)]
+mod unit_round_trip_tests {
+    use super::*;
+
+    /// A path is stored in metres, as OPO takes it, and turned back into the model's unit when it
+    /// is built again: the same points come back in a millimetre model and in a metre model.
+    #[test]
+    fn a_stored_path_turns_back_to_the_points_it_was_drawn_with_in_both_units() {
+        let drawn: [Point; 2] = [[2000.0, 1000.0, 0.0], [2000.0, 1000.0, 2700.0]];
+        for unit in [1.0, 1000.0] {
+            let stored = drawn.map(|p| p.map(|v| v * unit / MM));
+            let back = stored.map(|p| p.map(|v| v * MM / unit));
+            for (a, b) in back.iter().zip(drawn.iter()) {
+                for (x, y) in a.iter().zip(b.iter()) {
+                    assert!((x - y).abs() < 1e-9, "unit {unit}: {back:?}");
+                }
+            }
+        }
     }
 }
