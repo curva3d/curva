@@ -196,8 +196,8 @@ impl Parameter {
     pub fn shown(&self, values: &Map<String, Value>, metres_per_unit: f64) -> Value {
         let stored = self.value(values);
         match (&self.kind, stored.as_f64()) {
-            (ParamType::Length, Some(n)) => json!(n / metres_per_unit),
-            (ParamType::Area, Some(n)) => json!(n / (metres_per_unit * metres_per_unit)),
+            (ParamType::Length, Some(n)) => json!(tidy(n / metres_per_unit)),
+            (ParamType::Area, Some(n)) => json!(tidy(n / (metres_per_unit * metres_per_unit))),
             _ => stored,
         }
     }
@@ -406,6 +406,91 @@ pub fn define(
     Ok(())
 }
 
+/// A number as it is shown: to nine decimals, so that a length stored in metres and shown in
+/// millimetres reads 2400 and not 2400.0000000000005.
+fn tidy(n: f64) -> f64 {
+    (n * 1e9).round() / 1e9
+}
+
+/// A definition that came in from a file under another name, because the model already had a
+/// parameter of that name with another kind. Its values on the objects follow it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Rename {
+    /// The class of object it belongs to.
+    pub class: String,
+    /// The name the file gave it.
+    pub from: String,
+    /// The name it was given in the model.
+    pub to: String,
+}
+
+/// Merges the definitions of an imported file into the model's. The same class, name and kind is
+/// one definition, and the model's stays. The same name with another kind is a new definition with
+/// the next free number after its name ("Fire rating 2"), returned as a [`Rename`]. Any other is
+/// added as it is.
+pub fn merge(defs: &mut Vec<CustomDef>, incoming: Vec<CustomDef>) -> Vec<Rename> {
+    let mut renames = Vec::new();
+    for def in incoming {
+        let same = defs
+            .iter()
+            .find(|d| {
+                d.class == def.class && d.parameter.name.eq_ignore_ascii_case(&def.parameter.name)
+            })
+            .map(|d| d.parameter.kind == def.parameter.kind);
+        match same {
+            Some(true) => {}
+            Some(false) => {
+                let to = free_name(defs, &def.class, &def.parameter.name);
+                renames.push(Rename {
+                    class: def.class.clone(),
+                    from: def.parameter.name.clone(),
+                    to: to.clone(),
+                });
+                let mut parameter = def.parameter;
+                parameter.name = to;
+                defs.push(CustomDef {
+                    class: def.class,
+                    parameter,
+                });
+            }
+            None => defs.push(def),
+        }
+    }
+    renames
+}
+
+/// The first `name 2`, `name 3`, … that `class` has no parameter of.
+fn free_name(defs: &[CustomDef], class: &str, name: &str) -> String {
+    (2..)
+        .map(|n| format!("{name} {n}"))
+        .find(|candidate| {
+            !defs
+                .iter()
+                .any(|d| d.class == class && d.parameter.name.eq_ignore_ascii_case(candidate))
+        })
+        .unwrap_or_else(|| name.to_owned())
+}
+
+/// Moves the values of renamed parameters to their new names on the objects of their class.
+pub fn follow_renames(state: &mut crate::state::State, renames: &[Rename]) {
+    for rename in renames {
+        let from = format!("{PREFIX}{}", rename.from);
+        let to = format!("{PREFIX}{}", rename.to);
+        for object in &mut state.objects {
+            let holds = matches!(&object.shape, crate::Shape::Opo(o)
+                if o.opo_type == rename.class && o.values.contains_key(&from));
+            if holds {
+                let object = std::sync::Arc::make_mut(object);
+                if let crate::Shape::Opo(o) = &mut object.shape
+                    && let Some(value) = o.values.remove(&from)
+                {
+                    o.values.insert(to.clone(), value);
+                }
+            }
+        }
+    }
+}
+
 /// Removes the definition of `name` for `class`, and tells whether there was one.
 pub fn remove(defs: &mut Vec<CustomDef>, class: &str, name: &str) -> bool {
     let before = defs.len();
@@ -462,6 +547,91 @@ mod definition_tests {
         let fresh = Map::new();
         assert_eq!(p.value(&fresh), json!("EI60"));
     }
+
+    fn def(class: &str, name: &str, kind: ParamType, default: &str) -> CustomDef {
+        CustomDef {
+            class: class.to_owned(),
+            parameter: Parameter::new(name, kind, default).unwrap(),
+        }
+    }
+
+    #[test]
+    fn merging_keeps_one_definition_for_the_same_class_name_and_kind() {
+        let mut defs = vec![def("IfcWall", "Fire rating", ParamType::Text, "A")];
+        let renames = merge(
+            &mut defs,
+            vec![def("IfcWall", "fire RATING", ParamType::Text, "B")],
+        );
+        assert!(renames.is_empty());
+        assert_eq!(defs.len(), 1);
+    }
+
+    #[test]
+    fn a_parameter_of_another_kind_under_the_same_name_comes_in_numbered() {
+        let mut defs = vec![def("IfcWall", "Fire rating", ParamType::Text, "A")];
+        let renames = merge(
+            &mut defs,
+            vec![def("IfcWall", "Fire rating", ParamType::Number, "0")],
+        );
+        assert_eq!(
+            renames,
+            vec![Rename {
+                class: "IfcWall".to_owned(),
+                from: "Fire rating".to_owned(),
+                to: "Fire rating 2".to_owned(),
+            }]
+        );
+        assert_eq!(defs.len(), 2);
+        assert_eq!(defs[1].parameter.name, "Fire rating 2");
+        assert_eq!(defs[1].parameter.kind, ParamType::Number);
+        // Another class with the same name is not the same parameter.
+        let other = merge(
+            &mut defs,
+            vec![def("IfcSlab", "Fire rating", ParamType::Number, "0")],
+        );
+        assert!(other.is_empty());
+    }
+
+    #[test]
+    fn a_renamed_parameter_keeps_its_value_on_the_objects_of_its_class() {
+        let mut doc = crate::Document::default();
+        let wall = doc.add_opo(crate::opo::OpoObject::new("IfcWall"));
+        doc.edit_opo(wall, |o| {
+            o.values.insert("custom:Fire rating".to_owned(), json!("C"));
+        });
+        doc.follow_parameter_renames(&[Rename {
+            class: "IfcWall".to_owned(),
+            from: "Fire rating".to_owned(),
+            to: "Fire rating 2".to_owned(),
+        }]);
+        let values = &doc.opo_object(wall).unwrap().values;
+        assert_eq!(values.get("custom:Fire rating 2"), Some(&json!("C")));
+        assert!(!values.contains_key("custom:Fire rating"));
+    }
+
+    #[test]
+    fn a_copy_keeps_the_values_of_its_parameters() {
+        let mut doc = crate::Document::default();
+        let wall = doc.add_opo(crate::opo::OpoObject::new("IfcWall"));
+        doc.edit_opo(wall, |o| {
+            o.values.insert("custom:Fire rating".to_owned(), json!("C"));
+        });
+        let copies = doc.copy(&[wall], [5.0, 0.0, 0.0]);
+        assert_eq!(copies.len(), 1);
+        let copied = doc.opo_object(copies[0]).unwrap();
+        assert_eq!(copied.values.get("custom:Fire rating"), Some(&json!("C")));
+    }
+
+    /// A length typed in a millimetre model and in a metre model reads back as typed.
+    #[test]
+    fn a_length_reads_back_as_typed_in_a_millimetre_and_a_metre_model() {
+        let sill = Parameter::new("Sill", ParamType::Length, "0").unwrap();
+        let mut values = Map::new();
+        sill.set_in(&mut values, "2400", 0.001).unwrap();
+        assert_eq!(sill.shown(&values, 0.001).as_f64(), Some(2400.0));
+        sill.set_in(&mut values, "2.4", 1.0).unwrap();
+        assert_eq!(sill.shown(&values, 1.0).as_f64(), Some(2.4));
+    }
 }
 
 impl crate::Document {
@@ -482,6 +652,11 @@ impl crate::Document {
     /// Removes the definition of `name` for `class`, and tells whether there was one.
     pub fn remove_custom_parameter(&mut self, class: &str, name: &str) -> bool {
         remove(&mut self.state.custom_parameters, class, name)
+    }
+
+    /// Moves the values of renamed parameters to their new names on the objects of their class.
+    pub fn follow_parameter_renames(&mut self, renames: &[Rename]) {
+        follow_renames(&mut self.state, renames);
     }
 
     /// The parameters defined for `class`, in the order they were defined.

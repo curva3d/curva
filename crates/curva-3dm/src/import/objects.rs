@@ -72,7 +72,7 @@ pub(super) fn bring_in(
 ) -> Vec<(Body, curva_document::Repair)> {
     let look = lookups(model, state, report);
     levels_in(model, state);
-    parameters_in(model, state);
+    let renames = super::parameters::parameters_in(model, state, report);
     let mut came = Arrivals::default();
     let (ahead, repairs) = solids_ahead(model);
     for (object, solid) in model.objects.iter().zip(ahead) {
@@ -84,6 +84,7 @@ pub(super) fn bring_in(
     blocks_in(model, state, report, &look, came.definitions);
     opo_in(model, state, report, look.scale, &came.object_numbers);
     super::recipes::recipes_in(model, state, report, &came.object_numbers);
+    curva_document::parameters::follow_renames(state, &renames);
     // A name the model's groups already have goes to the model's group; the file's takes the
     // next free numbered name.
     state.settle_group_names(&look.group_ids);
@@ -105,20 +106,6 @@ fn levels_in(model: &Model, state: &mut State) {
     state
         .document_text
         .retain(|key, _| !key.starts_with(crate::own_record::PIECE_KEY));
-}
-
-/// The custom parameter definitions from their own user text entry, when the file has one. A file
-/// without the entry leaves the model's definitions as they are, as an import into an open model
-/// goes through here too. The entry is not shown as document text.
-fn parameters_in(model: &Model, state: &mut State) {
-    let has_entry =
-        (model.document_text.iter()).any(|(key, _)| key == crate::own_record::PARAMETERS_KEY);
-    if has_entry {
-        state.custom_parameters = crate::own_record::parameters_from_text(&model.document_text);
-    }
-    state
-        .document_text
-        .remove(crate::own_record::PARAMETERS_KEY);
 }
 
 /// The solids of the file as they will come in, ahead, with the polysurfaces read quickly and
