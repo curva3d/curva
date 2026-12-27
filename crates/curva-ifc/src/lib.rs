@@ -15,6 +15,7 @@ mod guid;
 pub mod import;
 mod layers;
 pub mod levels;
+pub mod materials;
 pub mod model;
 pub mod place;
 mod profile;

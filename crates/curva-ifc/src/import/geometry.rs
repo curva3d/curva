@@ -156,4 +156,3 @@ pub(super) fn cross(a: Point, b: Point) -> Point {
         a[0] * b[1] - a[1] * b[0],
     ]
 }
-

@@ -1,21 +1,41 @@
-//! An imported file's walls, doors and windows as Curva's own objects. A product becomes a Curva wall
-//! only when it is a straight, vertical extrusion of a rectangle with no clip and no hole; a door or
-//! window becomes one only when its centre lies in such a wall. Everything else stays a solid.
+//! An imported file's walls, slabs, doors and windows as Curva's own objects. A product becomes a Curva
+//! wall only when it is a straight, vertical extrusion of a rectangle with no clip, cut or hole; a slab
+//! when it is a vertical extrusion of a flat outline with holes; a door or window when its centre lies
+//! in such a wall. Everything else stays a solid.
 
 use crate::convert::MM;
 use crate::doors::{DOOR_TYPE, DoorSize};
+use crate::slabs::{self, BOUNDARY, SLAB_TYPE, hole};
 use crate::walls::{WALL_TYPE, WallSettings};
 use crate::windows::{Kind, WINDOW_TYPE, Window};
 use curva_document::Document;
 use curva_document::opo::{Host, OpoObject, PATH};
-use curva_ifc::import::{Imported, Outline, Prism};
-use serde_json::json;
+use curva_ifc::import::{Imported, LayerStack, Outline, Prism};
+use serde_json::{Value, json};
 use std::collections::BTreeMap;
 
 type P = [f64; 3];
 
 /// How far, in millimetres, a corner or an edge may be off and still count as on it.
 const TOL: f64 = 1.0;
+
+/// The material a layer gets when Curva has no material of its name. Curva has no neutral material
+/// yet; this name has no hatch, so it shows plain.
+pub(crate) const NEUTRAL: &str = "neutral";
+
+/// The materials Curva has by name. An IFC material whose name matches one of these (ignoring case,
+/// spaces and hyphens) takes it; any other becomes [`NEUTRAL`].
+const KNOWN: [&str; 9] = [
+    "concrete_block",
+    "reinforced_concrete",
+    "plaster",
+    "plasterboard",
+    "brick_masonry",
+    "rigid_insulation",
+    "mineral_wool",
+    "render",
+    "cement_screed",
+];
 
 /// A wall read from a rectangle: its centre line from `start` to `end` (both at its base), its base
 /// height, its height and its thickness, all in millimetres.
@@ -26,6 +46,88 @@ pub(crate) struct WallPlan {
     pub base: f64,
     pub height: f64,
     pub thickness: f64,
+}
+
+/// A flat slab: its outline and holes at its base, its base height and its thickness (its depth).
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct SlabPlan {
+    pub outer: Vec<P>,
+    pub holes: Vec<Vec<P>>,
+    pub base: f64,
+    pub thickness: f64,
+}
+
+impl SlabPlan {
+    /// The area of the slab in square millimetres: the outline less its holes.
+    pub(crate) fn area(&self) -> f64 {
+        ring_area(&self.outer) - self.holes.iter().map(|h| ring_area(h)).sum::<f64>()
+    }
+}
+
+/// The layers of an object, from its front to its back: each one's Curva material, its thickness in
+/// millimetres, and the material name the file gave it (empty when it gave none). `note` says why the
+/// layers were not kept as the file gives them.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Stack {
+    pub layers: Vec<(String, f64, String)>,
+    pub note: Option<&'static str>,
+}
+
+/// The layers of an object as drawn. The file's layers run along their direction; they are drawn from
+/// the front, the side `front` points to, so they are reversed when they run the other way. A set
+/// that does not add up to the thickness is drawn as one neutral layer, with a note.
+pub(crate) fn stack_of(thickness: f64, layers: Option<&LayerStack>, front: P) -> Stack {
+    let single = || Stack {
+        layers: vec![(NEUTRAL.to_owned(), thickness, String::new())],
+        note: None,
+    };
+    let Some(set) = layers.filter(|s| !s.layers.is_empty()) else {
+        return single();
+    };
+    let total: f64 = set.layers.iter().map(|l| l.thickness).sum();
+    if (total - thickness).abs() > TOL {
+        return Stack {
+            note: Some("its layers do not add up to its thickness; drawn as one neutral layer"),
+            ..single()
+        };
+    }
+    let mut layers: Vec<(String, f64, String)> = set
+        .layers
+        .iter()
+        .map(|l| (curva_material(&l.material), l.thickness, l.material.clone()))
+        .collect();
+    if dot(set.direction, front) < 0.0 {
+        layers.reverse();
+    }
+    Stack { layers, note: None }
+}
+
+/// The Curva material for an IFC material name, or [`NEUTRAL`] when Curva has none of that name.
+fn curva_material(name: &str) -> String {
+    let key: String = name
+        .trim()
+        .to_lowercase()
+        .chars()
+        .map(|c| if c == ' ' || c == '-' { '_' } else { c })
+        .collect();
+    if KNOWN.contains(&key.as_str()) {
+        key
+    } else {
+        NEUTRAL.to_owned()
+    }
+}
+
+/// The layers as a wall or slab keeps them: material, thickness in metres, and function.
+fn layers_json(stack: &Stack) -> Value {
+    Value::Array(
+        stack
+            .layers
+            .iter()
+            .map(|(material, mm, _)| {
+                json!({"material": material, "thickness": mm / MM, "function": "structure"})
+            })
+            .collect(),
+    )
 }
 
 /// The wall a prism is, when it is one: a rectangle, extruded straight up (or down), with nothing cut.
@@ -84,27 +186,86 @@ pub(crate) fn wall_of(prism: &Prism) -> Option<WallPlan> {
     })
 }
 
-/// The object a wall plan becomes: Curva's wall, on its centre line, with one layer of its thickness.
-pub(crate) fn wall_object(plan: &WallPlan) -> OpoObject {
+/// The slab a prism is, when it is one: a vertical extrusion of a flat polygon outline with polygon
+/// holes, with nothing cut or clipped.
+pub(crate) fn slab_of(prism: &Prism) -> Option<SlabPlan> {
+    if !prism.clips.is_empty() || !prism.cuts.is_empty() || prism.depth <= 0.0 {
+        return None;
+    }
+    let Outline::Polygon(outer) = &prism.outer else {
+        return None;
+    };
+    let holes = prism
+        .holes
+        .iter()
+        .map(|h| match h {
+            Outline::Polygon(points) => Some(points.clone()),
+            Outline::Circle { .. } => None,
+        })
+        .collect::<Option<Vec<_>>>()?;
+    let d = unit(prism.direction)?;
+    if d[0].abs() > 1e-9 || d[1].abs() > 1e-9 || outer.len() < 3 {
+        return None;
+    }
+    let base_z = outer[0][2];
+    if outer
+        .iter()
+        .chain(holes.iter().flatten())
+        .any(|p| (p[2] - base_z).abs() > TOL)
+    {
+        return None;
+    }
+    let base = if d[2] < 0.0 {
+        base_z - prism.depth
+    } else {
+        base_z
+    };
+    Some(SlabPlan {
+        outer: outer.clone(),
+        holes,
+        base,
+        thickness: prism.depth,
+    })
+}
+
+/// The object a slab plan becomes: Curva's slab, referenced to its bottom, with its outline and holes
+/// at its base and its layers.
+pub(crate) fn slab_object(plan: &SlabPlan, stack: &Stack) -> OpoObject {
+    let at = |ring: &[P]| -> Vec<P> { ring.iter().map(|p| [p[0], p[1], plan.base]).collect() };
+    let mut object = OpoObject::new(SLAB_TYPE).with_input(BOUNDARY, at(&plan.outer));
+    for (i, h) in plan.holes.iter().enumerate() {
+        object = object.with_input(&hole(i), at(h));
+    }
+    for (name, value) in slabs::values("bottom", 0.0) {
+        object = object.with_value(&name, value);
+    }
+    object.with_value("layers", layers_json(stack))
+}
+
+/// The object a wall plan becomes: Curva's wall, on its centre line, with its layers.
+pub(crate) fn wall_object(plan: &WallPlan, stack: &Stack) -> OpoObject {
     let mut values = WallSettings {
         height: plan.height,
         ..WallSettings::default()
     }
     .values();
-    values.insert(
-        "layers".into(),
-        json!([{
-            "material": "concrete_block",
-            "thickness": plan.thickness / MM,
-            "function": "structure",
-            "core": true
-        }]),
-    );
+    values.insert("layers".into(), layers_json(stack));
     let mut object = OpoObject::new(WALL_TYPE).with_input(PATH, vec![plan.start, plan.end]);
     for (name, value) in values {
         object = object.with_value(&name, value);
     }
     object
+}
+
+/// The side of a wall its front is on: the left of its run, as Curva draws layers from the front.
+fn front_of(plan: &WallPlan) -> P {
+    let run = [
+        plan.end[0] - plan.start[0],
+        plan.end[1] - plan.start[1],
+        0.0,
+    ];
+    let d = unit(run).unwrap_or([1.0, 0.0, 0.0]);
+    [-d[1], d[0], 0.0]
 }
 
 /// The wall an opening's centre lies in, and how far along that wall it is from the wall's start.
@@ -127,9 +288,10 @@ pub(crate) fn host_of(walls: &[WallPlan], centre: P) -> Option<(usize, f64)> {
         .map(|(_, k, along)| (k, along))
 }
 
-/// Builds the walls, then the doors and windows that sit in them, as Curva's own objects. Returns the
-/// pairs of an item's index and the object it became, so the caller can label each one. A door whose
-/// operation Curva does not have becomes a single swing door, and that is counted in `simplified`.
+/// Builds the walls, slabs, then the doors and windows that sit in the walls, as Curva's own objects.
+/// Returns the pairs of an item's index and the object it became, so the caller can label each one.
+/// The IFC material names are kept on each object. A door whose operation Curva does not have becomes
+/// a single swing door, and that is counted in `simplified`, as a layer set that does not fit is.
 pub(crate) fn build(
     doc: &mut Document,
     items: &[Imported],
@@ -146,10 +308,25 @@ pub(crate) fn build(
             continue;
         }
         if let Some(plan) = wall_of(&item.prisms[0]) {
-            let id = doc.add_opo(wall_object(&plan));
+            let stack = stack_of(plan.thickness, item.layers.as_ref(), front_of(&plan));
+            count_note(simplified, &item.class, &stack);
+            let id = doc.add_opo(wall_object(&plan, &stack));
+            name_layers(doc, id, &stack);
             made.push((i, id));
             plans.push(plan);
             ids.push(id);
+        }
+    }
+    for (i, item) in items.iter().enumerate() {
+        if item.class != "IFCSLAB" || !item.faces.is_empty() || item.prisms.len() != 1 {
+            continue;
+        }
+        if let Some(plan) = slab_of(&item.prisms[0]) {
+            let stack = stack_of(plan.thickness, item.layers.as_ref(), [0.0, 0.0, -1.0]);
+            count_note(simplified, &item.class, &stack);
+            let id = doc.add_opo(slab_object(&plan, &stack));
+            name_layers(doc, id, &stack);
+            made.push((i, id));
         }
     }
     for (i, item) in items.iter().enumerate() {
@@ -177,11 +354,12 @@ pub(crate) fn build(
                 opens: None,
             })
         } else {
-            if let Some(op) = opening.operation.as_deref() {
-                if op != "SINGLE_SWING_LEFT" && op != "SINGLE_SWING_RIGHT" {
-                    let note = format!("operation {op} is drawn as a single swing door");
-                    *simplified.entry((item.class.clone(), note)).or_insert(0) += 1;
-                }
+            if let Some(op) = opening.operation.as_deref()
+                && op != "SINGLE_SWING_LEFT"
+                && op != "SINGLE_SWING_RIGHT"
+            {
+                let note = format!("operation {op} is drawn as a single swing door");
+                *simplified.entry((item.class.clone(), note)).or_insert(0) += 1;
             }
             Kind::Door
         };
@@ -202,6 +380,39 @@ pub(crate) fn build(
         made.push((i, doc.add_opo(object)));
     }
     made
+}
+
+/// Counts a layer set that was drawn other than as the file gives it.
+fn count_note(simplified: &mut BTreeMap<(String, String), u32>, class: &str, stack: &Stack) {
+    if let Some(note) = stack.note {
+        *simplified
+            .entry((class.to_owned(), note.to_owned()))
+            .or_insert(0) += 1;
+    }
+}
+
+/// Keeps the file's material names on an object, so the IFC layers can be read back from it.
+fn name_layers(doc: &mut Document, id: u64, stack: &Stack) {
+    let names: Vec<&str> = stack
+        .layers
+        .iter()
+        .map(|(_, _, name)| name.as_str())
+        .filter(|name| !name.is_empty())
+        .collect();
+    if !names.is_empty() {
+        doc.set_user_text(&[id], "IFC material", &names.join(" / "));
+    }
+}
+
+fn ring_area(ring: &[P]) -> f64 {
+    let n = ring.len();
+    let twice: f64 = (0..n)
+        .map(|i| {
+            let (a, b) = (ring[i], ring[(i + 1) % n]);
+            a[0] * b[1] - b[0] * a[1]
+        })
+        .sum();
+    twice.abs() / 2.0
 }
 
 fn unit(v: P) -> Option<P> {
@@ -258,6 +469,18 @@ mod tests {
         }
     }
 
+    fn layer(material: &str, mm: f64) -> curva_ifc::import::MaterialLayer {
+        curva_ifc::import::MaterialLayer {
+            material: material.to_owned(),
+            name: String::new(),
+            thickness: mm,
+        }
+    }
+
+    fn names(stack: &Stack) -> Vec<String> {
+        stack.layers.iter().map(|l| l.0.clone()).collect()
+    }
+
     #[test]
     fn a_straight_vertical_rectangle_is_a_wall_on_its_centre_line() {
         let plan = wall_of(&prism(rectangle(0.0), [0.0, 0.0, 1.0])).expect("a wall");
@@ -301,18 +524,89 @@ mod tests {
     fn an_opening_centred_in_a_wall_is_hosted_at_its_distance_along_it() {
         let plan = wall_of(&prism(rectangle(0.0), [0.0, 0.0, 1.0])).expect("a wall");
         assert_eq!(
-            host_of(&[plan.clone()], [1450.0, 100.0, 0.0]),
+            host_of(std::slice::from_ref(&plan), [1450.0, 100.0, 0.0]),
             Some((0, 1450.0))
         );
         assert_eq!(host_of(&[plan], [5000.0, 100.0, 0.0]), None);
     }
 
     #[test]
-    fn a_wall_object_carries_its_height_and_one_layer_of_its_thickness() {
+    fn a_wall_object_carries_its_height_and_its_layers() {
         let plan = wall_of(&prism(rectangle(0.0), [0.0, 0.0, 1.0])).expect("a wall");
-        let object = wall_object(&plan);
+        let stack = stack_of(plan.thickness, None, front_of(&plan));
+        let object = wall_object(&plan, &stack);
         assert_eq!(object.opo_type, WALL_TYPE);
+        assert_eq!(object.values["layers"][0]["material"], json!("neutral"));
         assert_eq!(object.values["layers"][0]["thickness"], json!(0.2));
         assert_eq!(object.values["unconnected_height"], json!(3.0));
+    }
+
+    #[test]
+    fn a_three_layer_wall_comes_back_with_its_layers_on_the_right_side() {
+        let plan = wall_of(&prism(rectangle(0.0), [0.0, 0.0, 1.0])).expect("a wall");
+        let file_layers = LayerStack {
+            layers: vec![
+                layer("Plaster", 50.0),
+                layer("Concrete block", 100.0),
+                layer("Render", 50.0),
+            ],
+            direction: [0.0, 1.0, 0.0],
+            offset: 0.0,
+        };
+        // The file runs its layers toward +y, the left of this wall (its front): the order is kept.
+        let toward_front = stack_of(plan.thickness, Some(&file_layers), front_of(&plan));
+        assert_eq!(
+            names(&toward_front),
+            ["plaster", "concrete_block", "render"]
+        );
+        // Run away from the front: the order is reversed, so the file's last layer is at the front.
+        let away = LayerStack {
+            direction: [0.0, -1.0, 0.0],
+            ..file_layers
+        };
+        let reversed = stack_of(plan.thickness, Some(&away), front_of(&plan));
+        assert_eq!(names(&reversed), ["render", "concrete_block", "plaster"]);
+    }
+
+    #[test]
+    fn a_layer_set_that_does_not_add_up_is_one_neutral_layer_with_a_note() {
+        let short = LayerStack {
+            layers: vec![layer("Plaster", 50.0)],
+            direction: [0.0, 1.0, 0.0],
+            offset: 0.0,
+        };
+        let stack = stack_of(200.0, Some(&short), [0.0, 1.0, 0.0]);
+        assert_eq!(names(&stack), [NEUTRAL]);
+        assert!(stack.note.is_some());
+    }
+
+    #[test]
+    fn an_l_slab_with_a_square_hole_has_the_area_of_its_outline_less_the_hole() {
+        let outer = vec![
+            [0.0, 0.0, 0.0],
+            [4000.0, 0.0, 0.0],
+            [4000.0, 2000.0, 0.0],
+            [2000.0, 2000.0, 0.0],
+            [2000.0, 4000.0, 0.0],
+            [0.0, 4000.0, 0.0],
+        ];
+        let square = vec![
+            [500.0, 500.0, 0.0],
+            [1500.0, 500.0, 0.0],
+            [1500.0, 1500.0, 0.0],
+            [500.0, 1500.0, 0.0],
+        ];
+        let slab = Prism {
+            outer: Outline::Polygon(outer),
+            holes: vec![Outline::Polygon(square)],
+            direction: [0.0, 0.0, 1.0],
+            depth: 200.0,
+            simplified: None,
+            cuts: Vec::new(),
+            clips: Vec::new(),
+        };
+        let plan = slab_of(&slab).expect("a slab");
+        assert_eq!(plan.thickness, 200.0);
+        assert!((plan.area() - 11e6).abs() < 1.0, "{}", plan.area());
     }
 }

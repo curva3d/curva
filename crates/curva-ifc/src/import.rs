@@ -117,6 +117,8 @@ pub struct Imported {
     pub x_axis: Point,
     /// A door's or window's size and operation, for a product that is an opening.
     pub opening: Option<Opening>,
+    /// The product's material layers, when its layer set is given.
+    pub layers: Option<LayerStack>,
 }
 
 /// An opening's size in millimetres, and its operation as the file names it (for a door, such as
@@ -129,6 +131,31 @@ pub struct Opening {
 }
 
 pub use crate::body::Face;
+pub use crate::materials::MaterialLayer;
+
+/// A product's material layers, as its layer set gives them: each layer in the order the file lists
+/// them, the unit world direction they run in (already signed by the file's sense), and the set's
+/// offset from the reference line, in millimetres.
+#[derive(Clone, Debug, PartialEq)]
+pub struct LayerStack {
+    pub layers: Vec<MaterialLayer>,
+    pub direction: Point,
+    pub offset: f64,
+}
+
+fn layer_stack(set: &crate::materials::LayerSet, frame: &Frame) -> LayerStack {
+    let axis = match set.direction.as_str() {
+        "AXIS1" => frame.x,
+        "AXIS3" => frame.z,
+        _ => frame.y,
+    };
+    let sense = if set.sense_positive { 1.0 } else { -1.0 };
+    LayerStack {
+        layers: set.layers.clone(),
+        direction: axis.map(|c| c * sense),
+        offset: set.offset,
+    }
+}
 
 /// What the import read, and what it did not.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -168,6 +195,7 @@ pub fn products(file: &File) -> Result<Products, String> {
     let names: BTreeMap<u32, String> = storeys(file).into_iter().map(|s| (s.id, s.name)).collect();
     let storey_of = storey_of_products(file);
     let voids = openings_of(file);
+    let layer_sets = crate::materials::layer_sets_of(file, metres * 1000.0);
     let colours = colours_of(file);
     let props = properties_of(file);
     let mut out = Products::default();
@@ -225,6 +253,9 @@ pub fn products(file: &File) -> Result<Products, String> {
             origin: frame.origin,
             x_axis: frame.x,
             opening: opening_of(entity, metres * 1000.0),
+            layers: layer_sets
+                .get(&entity.id)
+                .map(|set| layer_stack(set, &frame)),
         };
         found.push((item, frame.origin));
     }
