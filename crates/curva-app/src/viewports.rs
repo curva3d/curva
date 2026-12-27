@@ -506,10 +506,12 @@ impl Curva {
         let origin = self.drawing.origin;
         let edges = self.drawing.mesh_preview.edges(origin);
         let overlay = mesh_preview::with_edges(ghost_lines(&previewed, origin), edges);
-        let preview_faces = self.ghosted_preview(cursor, drag_bodies);
+        let preview_faces = self.ghosted_preview(cursor, drag_bodies.clone());
         // An edit's preview stays over the plans until a page that contains the edit is shown
         // (live-plans spec §3, decision B). Only the object list is compared, and only when it changed.
-        let drawn = {
+        // Kept for its effect on the held previews and the object list. No pane frame reads the
+        // held preview yet, so this result is not drawn.
+        let _drawn = {
             let edits = if held_preview::same_objects(&self.prev_objects, &self.doc.state().objects)
             {
                 Vec::new()
@@ -532,16 +534,6 @@ impl Curva {
                 &shown,
                 std::time::Instant::now(),
             )
-        };
-        let (faces, shapes) = self.faces_shown(cursor);
-        let frame = PaneFrame {
-            overlay: drawn.overlay,
-            preview_faces: drawn.preview_faces,
-            previewed,
-            faces,
-            shapes,
-            hovered,
-            aimed,
         };
         for (pane, rect, _) in &shown {
             if self.inside_detail().is_some() && self.shows_sheet(*pane) {
