@@ -9,13 +9,33 @@ by completing one open `tidy-up` issue in code it owns, before its next feature;
 goes straight to features. The open issues are listed in `docs/reviews/code-health-2026-11-19.md`.
 *(Added to every status page at the owner's request.)*
 
-## 27 December 2026 (scheduled session, 01:20)
+## 28 December 2026 (scheduled session, 01:20)
 
-- **Nothing in reach this session; no branch, no pull request.** `main` is still `2de01bc6` (23 December 08:00 UTC): the merge queue is empty and a scheduled session cannot add to it (direction 35).
-- **#1574** (mesh-parts step takes one part, #936's framework half) is still open, CLEAN and all checks green (Linux, Windows, macOS, weakened tests, plan; CLA `recheck` passed). It merges into the queue when the owner's interactive orchestrator session queues it.
-- **Next, once #1574 is on `main`:** the mesh half of #936 — `.one()` on `SwapMeshEdge`, `FillMeshHole`, `DupMeshHoleBoundary` and `CollapseMeshEdge`. It changes four existing tests on `main` and the `rhino-reference.md` rows, so it waits for the owner's yes through the orchestrator (direction 29); not given yet (checked on the 26 December orchestrator page and on #936).
-- **Not in reach:** #847 `OffsetMesh` options and #733 need a Rhino session with prompts on screen; #349 waits on a quadrs release upstream; #1386 is a tracking issue. No open `tidy-up` issue for the mesh stream.
-- **Waiting:** no mesh decision is open with the orchestrator that is not already listed in `status/orchestrator.md` (owner's yes for #936's mesh half; the merge queue).
+- **Two open pull requests brought up to date with `main` and pushed; a scheduled session cannot add them to the merge queue (direction 35).**
+  - **#1574** (mesh-parts step takes one part, #936's framework half) had fallen 98 commits behind and conflicted in `crates/curva-commands/src/recipe/run.rs`; both sides kept (`mod one_part;` and `mod pick;`, beside `mod command;`). On the merged head `663040e5d`: `cargo test --locked -p curva-commands --lib -j 2` — 1410 passed, 0 failed, 1 ignored; `cargo fmt --all -- --check` and `cargo clippy --locked -p curva-commands --all-targets -- -D warnings` clean. Commented `recheck` for the CLA run.
+  - **#1612** (mesh harness: four quick group tests, full sweep by hand) had fallen 98 commits behind and conflicted in `crates/curva-commands/src/commands/mesh_subd_harness.rs`; kept the branch's newer harness whole (main's changes to that file were an earlier quick-run rule now inside the branch's `Setup`). On the merged head `58151f402`: `cargo test --locked -p curva-commands mesh_and_subd_commands -j 2` — the four group tests pass. Commented `recheck`.
+- **Where things stand:** `main` is `d2223f4e5` (27 December 16:28 UTC); the owner's queue session merged 30+ pull requests, including #1623 (Collapse faces incremental). #1574 and #1612 are the mesh stream's open pull requests, green locally, waiting on CI and the queue.
+- **Next:** once #1574 is on `main`, the mesh half of #936 — `.one()` on `SwapMeshEdge`, `FillMeshHole`, `DupMeshHoleBoundary` and `CollapseMeshEdge`. It changes four existing tests on `main` and the `rhino-reference.md` rows, so it waits for the owner's yes through the orchestrator (direction 29); not given yet.
+- **Not in reach:** #847 `OffsetMesh` options and #733 need a Rhino session with prompts on screen; #349 waits on a quadrs release upstream; #1638 (`MeshToNURB` on 100k faces) has no milestone and is not `agent-ready`; #1386 is a tracking issue. No open `tidy-up` issue for the mesh stream.
+- **Worktrees:** `C:\curva-wt\1360-mesh-part-one` (#1574), `C:\curva-wt\1612-mesh-harness` (#1612), `C:\curva-wt\status-mesh-24dec` (this page). Build folder `C:\curva-target\mesh`.
+
+## 27 December 2026 (extra worker)
+
+**Harness split (#1612, queued):** the mesh and SubD harness's awkward-meshes test took about
+116 s and failed on its time limit when the whole suite ran beside it. Now four normal tests, one per
+group of commands, on the quick fixtures, with no wall-clock pass or fail (about 9 s in debug, run
+side by side). The full sweep stays `#[ignore]`d for release, with the 30 s limit, the Escape-during-work
+check and the 100k-face fixtures (`HARNESS_HARD=1`).
+
+**CollapseMeshFacesByArea / ByAspectRatio (#1623, queued):** each collapse rebuilt the whole mesh and
+its edge table, so collapsing every face of a 100k-face mesh took over nine minutes and 6.9 GB. Now a
+collapse changes only the faces that use a point it moves. Same rules, same output: checked against
+the old code on random grids and on 5k to 7k face meshes. Release: 74k faces 0.36 s, 148k faces 0.82 s.
+The area and aspect predicates now take a face's corner points.
+
+**Still open:** the rest of the 100k-face hard-input sweep (commands after SplitMeshWithCurve), the
+Escape-during-work timings for those, and the mesh and SubD options missing from
+`docs/commands/rhino-reference.md`.
 
 ## 25 December 2026 (scheduled session, 01:20)
 

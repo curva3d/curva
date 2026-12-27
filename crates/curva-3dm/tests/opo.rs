@@ -313,3 +313,85 @@ fn a_wall_and_its_door_on_level_two_come_back_on_it_in_millimetres_and_metres() 
         assert_eq!(host.wall, walls[0].0, "{unit:?}: the door is in its wall");
     }
 }
+
+#[test]
+fn a_wall_stretched_unevenly_in_another_program_stays_as_that_program_drew_it() {
+    let (doc, _, _) = wall_with_door();
+    let (mut model, _) = curva_3dm::export::export_document(&doc, None);
+    for object in model.objects.iter_mut().filter(|o| of_kind(o, WALL)) {
+        if let Geometry::Instance { xform, .. } = &mut object.geometry {
+            // Twice as long along x only: not a move, a turn or an even scale.
+            for c in xform[0].iter_mut().take(3) {
+                *c *= 2.0;
+            }
+        }
+    }
+    let bytes = curva_3dm::write::write(&model);
+    let (back, report) = curva_3dm::import::open(&curva_3dm::read::read(&bytes).unwrap());
+    let (walls, doors) = walls_and_doors(&back);
+    assert!(
+        walls.is_empty() && doors.is_empty(),
+        "the wall and its door stay Rhino's shapes"
+    );
+    assert_eq!(
+        report.notes.len(),
+        2,
+        "the report says what was kept as drawn: {:?}",
+        report.notes
+    );
+}
+
+#[test]
+fn a_wall_turned_and_evenly_scaled_in_another_program_is_still_an_opo_wall() {
+    let (doc, _, _) = wall_with_door();
+    let (mut model, _) = curva_3dm::export::export_document(&doc, None);
+    for object in model.objects.iter_mut().filter(|o| of_kind(o, WALL)) {
+        if let Geometry::Instance { xform, .. } = &mut object.geometry {
+            // Turned a quarter turn about z and scaled by 2 evenly.
+            let turned = [
+                [0.0, 2.0, 0.0, 0.0],
+                [-2.0, 0.0, 0.0, 0.0],
+                [0.0, 0.0, 2.0, 0.0],
+            ];
+            for (row, t) in xform.iter_mut().take(3).zip(turned) {
+                row[..3].copy_from_slice(&t[..3]);
+            }
+        }
+    }
+    let bytes = curva_3dm::write::write(&model);
+    let (back, _) = curva_3dm::import::open(&curva_3dm::read::read(&bytes).unwrap());
+    let (walls, doors) = walls_and_doors(&back);
+    assert_eq!((walls.len(), doors.len()), (1, 1));
+}
+
+/// A file that already has walls takes a second file's wall and door: the door sits in the wall it
+/// came with, not in one of the file's own walls.
+#[test]
+fn a_door_imported_into_a_file_with_walls_sits_in_its_own_wall() {
+    let (source, _, _) = wall_with_door();
+    let (model, _) = curva_3dm::export::export_document(&source, None);
+    let mut target = Document::default();
+    target.set_opo_builder(Some(build));
+    for (key, bytes) in [(WALL, &b"wall type"[..]), (DOOR, &b"door type"[..])] {
+        target.add_opo_type(OpoType {
+            key: key.to_owned(),
+            bytes: Arc::from(bytes),
+        });
+    }
+    for y in [-5000.0, 3000.0] {
+        target
+            .add_opo(OpoObject::new(WALL).with_input(PATH, vec![[0.0, y, 0.0], [5000.0, y, 0.0]]));
+    }
+    curva_3dm::import::import(&model, &mut target);
+    target.refresh_history();
+    let (walls, doors) = walls_and_doors(&target);
+    assert_eq!(walls.len(), 3, "the file's two walls and the imported one");
+    assert_eq!(doors.len(), 1);
+    let imported = walls
+        .iter()
+        .find(|(_, wall)| wall.inputs[PATH][0][1] == 0.0)
+        .expect("the imported wall")
+        .0;
+    let host = doors[0].1.host.expect("the door's host");
+    assert_eq!(host.wall, imported, "the door must sit in its own wall");
+}
