@@ -893,3 +893,50 @@ mod hidden_column_tests {
         );
     }
 }
+
+/// Where a table longer than `max_lines` lines continues beside itself: the lines of each part, as
+/// indexes into the table's lines. Each part repeats the heading lines and holds at least one row
+/// under them, so a heading is never left alone at a part's foot. The totals line comes only in the
+/// last part, and a row is never cut. A table that fits, or a maximum too small for a heading and a
+/// row and a totals line, is one part.
+#[must_use]
+pub fn table_parts(
+    line_count: usize,
+    heading_rows: usize,
+    total_rows: usize,
+    max_lines: usize,
+) -> Vec<Vec<usize>> {
+    let whole: Vec<Vec<usize>> = vec![(0..line_count).collect()];
+    let data_end = line_count.saturating_sub(total_rows);
+    let data: Vec<usize> = (heading_rows.min(data_end)..data_end).collect();
+    let per_part = max_lines.saturating_sub(heading_rows);
+    if line_count <= max_lines || data.is_empty() || per_part < 2 {
+        return whole;
+    }
+    let mut chunks: Vec<Vec<usize>> = data.chunks(per_part).map(<[usize]>::to_vec).collect();
+    // The totals line must fit under the last part's rows: move the last row on when it would not.
+    if total_rows == 1
+        && chunks
+            .last()
+            .is_some_and(|last| last.len() + 1 > per_part)
+    {
+        let moved = chunks.last_mut().and_then(Vec::pop);
+        if let Some(row) = moved {
+            chunks.push(vec![row]);
+        }
+    }
+    let headings: Vec<usize> = (0..heading_rows).collect();
+    let count = chunks.len();
+    chunks
+        .into_iter()
+        .enumerate()
+        .map(|(at, rows)| {
+            let mut part = headings.clone();
+            part.extend(rows);
+            if at + 1 == count && total_rows == 1 {
+                part.push(line_count - 1);
+            }
+            part
+        })
+        .collect()
+}

@@ -478,3 +478,35 @@ fn a_copy_of_a_table_on_another_place_lists_the_same_rows_with_its_columns_and_s
     assert_eq!(content_of(&doc, copy), before, "the copy lists the same rows");
     assert_eq!(content_of(&doc, table), before, "the original is unchanged");
 }
+
+#[test]
+fn a_table_longer_than_its_maximum_continues_beside_itself_with_its_headings_and_totals_last() {
+    use super::table_parts;
+    // 1 heading, 10 rows, 1 totals line: 12 lines. A maximum of 6 holds 5 rows a part.
+    let parts = table_parts(12, 1, 1, 6);
+    assert_eq!(parts.len(), 3, "{parts:?}");
+    assert_eq!(parts[0], vec![0, 1, 2, 3, 4, 5]);
+    assert_eq!(parts[1], vec![0, 6, 7, 8, 9]);
+    // The last part holds its heading, one row and the totals line, so the totals fit under it.
+    assert_eq!(parts[2], vec![0, 10, 11]);
+    assert!(parts.iter().all(|part| part.len() <= 6));
+    // Only the last part has the totals line.
+    assert!(parts[..2].iter().all(|part| !part.contains(&11)));
+}
+
+#[test]
+fn a_table_that_fits_its_maximum_is_one_part_and_no_maximum_changes_nothing() {
+    use super::table_parts;
+    // 1 heading, 4 rows, 1 totals line: 6 lines, which a maximum of 6 holds.
+    assert_eq!(table_parts(6, 1, 1, 6), vec![vec![0, 1, 2, 3, 4, 5]]);
+    // A maximum too small for a heading and two rows is no split at all.
+    assert_eq!(table_parts(6, 1, 1, 2), vec![vec![0, 1, 2, 3, 4, 5]]);
+}
+
+#[test]
+fn a_table_with_two_heading_rows_repeats_both_in_each_part() {
+    use super::table_parts;
+    // 2 headings, 6 rows, no totals: 8 lines; a maximum of 5 holds 3 rows a part.
+    let parts = table_parts(8, 2, 0, 5);
+    assert_eq!(parts, vec![vec![0, 1, 2, 3, 4], vec![0, 1, 5, 6, 7]]);
+}
