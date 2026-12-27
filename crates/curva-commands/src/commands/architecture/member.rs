@@ -95,6 +95,20 @@ pub(super) const BEAM_OPTIONS: &[OptionDef] = &[
     OptionDef::number(ROLL, 0.0),
     OptionDef::toggle(LOAD_BEARING, true),
     OptionDef::toggle(MIRROR, false),
+    OptionDef::undo(),
+];
+
+/// The options of `Beam` alone: the beam's own, and `BetweenColumns` and `Neighbours`, which
+/// `BeamFromCurves` has no use for and so does not offer.
+const BEAM_OWN_OPTIONS: &[OptionDef] = &[
+    OptionDef::name(PROFILE, "Rectangle"),
+    OptionDef::distance(WIDTH, BEAM_SIZE, false),
+    OptionDef::distance(DEPTH, BEAM_SIZE, false),
+    OptionDef::name(JUSTIFICATION, "Centre"),
+    OptionDef::distance(ELEVATION, 0.0, true),
+    OptionDef::number(ROLL, 0.0),
+    OptionDef::toggle(LOAD_BEARING, true),
+    OptionDef::toggle(MIRROR, false),
     OptionDef::toggle(BETWEEN_COLUMNS, false),
     OptionDef::toggle(NEIGHBOURS, false),
     OptionDef::undo(),
@@ -289,7 +303,7 @@ impl Recipe for Column {
 
 impl Recipe for Beam {
     const NAME: &'static str = "beam";
-    const OPTIONS: &'static [OptionDef] = BEAM_OPTIONS;
+    const OPTIONS: &'static [OptionDef] = BEAM_OWN_OPTIONS;
 
     fn choices(&self, _cx: &Context<'_>, option: &str) -> Option<Vec<String>> {
         choices(option)

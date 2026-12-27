@@ -1,7 +1,9 @@
 //! `Beam` with `BetweenColumns`: a beam from column to column. Picked in order (the default), a beam
 //! joins each column to the next. With `Neighbours` a set is picked instead, and a beam joins each
-//! two picked columns that stand next to each other on a line along x or y, with no picked column
-//! between them. Each beam's ends stop at the columns' centres, until OPO can stop them at the faces.
+//! two picked columns that stand next to each other along one of the grid's two directions, with no
+//! picked column between them. The grid's directions come from the columns themselves, so a grid
+//! turned by any angle works. Each beam's ends stop at the columns' centres, until OPO can stop them
+//! at the faces.
 
 use super::member::{beam_path, beam_shapes};
 use crate::Message;
@@ -23,23 +25,54 @@ fn column_base(cx: &Context<'_>, id: u64) -> Option<Point> {
     object.inputs.get(PATH)?.first().copied()
 }
 
+fn dist2(a: &Point, b: &Point) -> f64 {
+    (a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2)
+}
+
+/// The turn of the grid the columns make, in radians, in (-45°, 45°]. Each column's nearest other
+/// column gives a direction; a grid's directions are a quarter turn apart, so each direction is
+/// taken four times over and the average is read back as the one turn. Plan only.
+fn grid_turn(bases: &[Point]) -> f64 {
+    let (mut sin, mut cos) = (0.0, 0.0);
+    for (i, a) in bases.iter().enumerate() {
+        let nearest = bases
+            .iter()
+            .enumerate()
+            .filter(|(j, _)| *j != i)
+            .min_by(|(_, p), (_, q)| dist2(a, p).total_cmp(&dist2(a, q)));
+        if let Some((_, b)) = nearest {
+            let four = (b[1] - a[1]).atan2(b[0] - a[0]) * 4.0;
+            sin += four.sin();
+            cos += four.cos();
+        }
+    }
+    sin.atan2(cos) / 4.0
+}
+
 /// The pairs of columns a beam joins, as indices into `bases`. In order: each to the next. As a
-/// set: each two that are neighbours along x or along y, with no other between them.
+/// set: each two that are neighbours along one of the grid's directions, with no other between.
 fn pairs(bases: &[Point], neighbours: bool, tol: f64) -> Vec<(usize, usize)> {
     if !neighbours {
         return (1..bases.len()).map(|i| (i - 1, i)).collect();
     }
+    // The columns in the grid's own axes: u along its first direction, v across it.
+    let turn = grid_turn(bases);
+    let (cos, sin) = (turn.cos(), turn.sin());
+    let local: Vec<[f64; 2]> = bases
+        .iter()
+        .map(|p| [p[0] * cos + p[1] * sin, -p[0] * sin + p[1] * cos])
+        .collect();
     let mut out = Vec::new();
-    for i in 0..bases.len() {
-        for j in i + 1..bases.len() {
-            let (a, b) = (bases[i], bases[j]);
-            let same_y = (a[1] - b[1]).abs() <= tol;
-            let same_x = (a[0] - b[0]).abs() <= tol;
-            if !same_x && !same_y {
+    for i in 0..local.len() {
+        for j in i + 1..local.len() {
+            let (a, b) = (local[i], local[j]);
+            let same_v = (a[1] - b[1]).abs() <= tol;
+            let same_u = (a[0] - b[0]).abs() <= tol;
+            if !same_u && !same_v {
                 continue;
             }
-            let between = |c: &Point| {
-                if same_y {
+            let between = |c: &[f64; 2]| {
+                if same_v {
                     (c[1] - a[1]).abs() <= tol
                         && c[0] > a[0].min(b[0]) + tol
                         && c[0] < a[0].max(b[0]) - tol
@@ -49,7 +82,7 @@ fn pairs(bases: &[Point], neighbours: bool, tol: f64) -> Vec<(usize, usize)> {
                         && c[1] < a[1].max(b[1]) - tol
                 }
             };
-            if !bases.iter().any(between) {
+            if !local.iter().any(between) {
                 out.push((i, j));
             }
         }
@@ -86,11 +119,24 @@ pub(super) fn beams_between(cx: &Context<'_>) -> Result<Made, Message> {
 
 #[cfg(test)]
 mod tests {
-    use super::pairs;
+    use super::{grid_turn, pairs};
+    use crate::commands::run;
+    use curva_architecture::members::{BEAM_TYPE, COLUMN_TYPE};
+    use curva_document::Document;
+    use curva_document::opo::{OpoObject, PATH};
     use curva_kernel::Point;
 
     fn p(x: f64, y: f64) -> Point {
         [x, y, 0.0]
+    }
+
+    /// The points turned about the origin by `degrees`.
+    fn turned(points: &[Point], degrees: f64) -> Vec<Point> {
+        let (c, s) = (degrees.to_radians().cos(), degrees.to_radians().sin());
+        points
+            .iter()
+            .map(|q| [q[0] * c - q[1] * s, q[0] * s + q[1] * c, 0.0])
+            .collect()
     }
 
     #[test]
@@ -112,10 +158,28 @@ mod tests {
         assert!(!found.contains(&(0, 3)), "the diagonal is not joined");
     }
 
-    use crate::commands::run;
-    use curva_architecture::members::{BEAM_TYPE, COLUMN_TYPE};
-    use curva_document::Document;
-    use curva_document::opo::{OpoObject, PATH};
+    #[test]
+    fn a_two_by_two_grid_turned_thirty_degrees_joins_its_four_sides_and_no_diagonal() {
+        // The same 6000 by 4000 grid, turned 30 degrees: the grid's turn is found from the columns.
+        let base = [
+            p(0.0, 0.0),
+            p(6000.0, 0.0),
+            p(0.0, 4000.0),
+            p(6000.0, 4000.0),
+        ];
+        let bases = turned(&base, 30.0);
+        assert!((grid_turn(&bases) - 30f64.to_radians()).abs() < 1e-9);
+        let found = pairs(&bases, true, 1.0);
+        assert_eq!(found.len(), 4, "{found:?}");
+        assert!(!found.contains(&(0, 3)) && !found.contains(&(1, 2)));
+    }
+
+    #[test]
+    fn a_column_between_two_others_on_a_line_stops_the_join_across_it() {
+        // Along x at y = 0: 0, 3000 and 6000. The beams are 0 to 3000 and 3000 to 6000, not 0 to 6000.
+        let bases = [p(0.0, 0.0), p(3000.0, 0.0), p(6000.0, 0.0)];
+        assert_eq!(pairs(&bases, true, 1.0), vec![(0, 1), (1, 2)]);
+    }
 
     fn members(doc: &Document, opo_type: &str) -> Vec<OpoObject> {
         doc.state()
@@ -127,7 +191,7 @@ mod tests {
             .collect()
     }
 
-    /// Columns clicked at each spot, in order, and their object ids in that order.
+    /// Columns clicked at each spot, in order, and their object ids in creation order.
     fn columns_at(doc: &mut Document, spots: &[&str]) -> Vec<u64> {
         for spot in spots {
             run(doc, &["column", spot]);
@@ -167,13 +231,5 @@ mod tests {
         doc.select(&ids);
         run(&mut doc, &["beam", "betweencolumns", "neighbours"]);
         assert_eq!(members(&doc, BEAM_TYPE).len(), 4);
-    }
-
-    #[test]
-    fn a_column_between_two_others_on_a_line_stops_the_join_across_it() {
-        // Along x at y = 0: 0, 3000 and 6000. The beams are 0 to 3000 and 3000 to 6000, not 0 to 6000.
-        let bases = [p(0.0, 0.0), p(3000.0, 0.0), p(6000.0, 0.0)];
-        let found = pairs(&bases, true, 1.0);
-        assert_eq!(found, vec![(0, 1), (1, 2)]);
     }
 }
