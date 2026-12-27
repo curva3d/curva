@@ -68,3 +68,8 @@ Status: reading of the code. Nothing compiled or run on this PC. Partial pass: t
   - Stretch (stretch.rs): stretches curves, bodies and blocks; OPO objects are skipped (a wall with a Stretch does nothing silently). Locked objects not checked. Open.
   - ProjectToCPlane, Smooth, ArrayCrv, Offset, Fillet corners, Close, Insert and Remove knots, Boolean difference, Loft, Revolve: curve and surface commands. A wall or door is silently skipped or refused by their own rules; locked objects are not checked. Not read one by one. Open.
   - Slab: rebuilds its own slab, as its own command.
+
+## Round 6 corrections
+
+- **Stretch: dropped from the list.** There is no box Stretch command in the code; the name came from round five's list. The stretch helper in `edit/stretch.rs` is used by Orient, Scale1D and Flow.
+- **Flip:** a selection mixing curves or surfaces with walls or doors flips the curves and surfaces and counts the walls and doors left (`done.flip_left`). A selection of only walls or doors is refused with `error.flip_architecture`. The wall flip itself is PR #1485's.

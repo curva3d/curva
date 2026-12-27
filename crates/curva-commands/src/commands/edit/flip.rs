@@ -13,13 +13,23 @@ impl Command for Flip {
         let Some(chosen) = objects_or_selection(doc, answer) else {
             return ask_objects("prompt.flip.objects");
         };
-        // Walls and doors are flipped by the wall flip (pull request #1485), which is not on this
-        // branch yet: say so, and flip nothing here, rather than pass them over silently.
-        let architecture = chosen.iter().any(|id| {
-            doc.opo_object(*id)
-                .is_some_and(|opo| opo.opo_type.starts_with("IfcWall") || opo.host.is_some())
-        });
-        if architecture {
+        // Walls and doors are flipped by the wall flip (pull request #1485), not yet on this branch:
+        // they are left as they are and counted, as Scale leaves what it cannot scale.
+        let left = chosen
+            .iter()
+            .filter(|id| {
+                doc.opo_object(**id)
+                    .is_some_and(|opo| opo.opo_type.starts_with("IfcWall") || opo.host.is_some())
+            })
+            .count();
+        let chosen: Vec<u64> = chosen
+            .into_iter()
+            .filter(|id| {
+                !doc.opo_object(*id)
+                    .is_some_and(|opo| opo.opo_type.starts_with("IfcWall") || opo.host.is_some())
+            })
+            .collect();
+        if chosen.is_empty() && left > 0 {
             return Step::Failed(Message::new("error.flip_architecture"));
         }
         let mut flipped = 0;
@@ -33,6 +43,12 @@ impl Command for Flip {
                 doc.replace_shape(id, curva_document::Shape::Body(turned));
                 flipped += 1;
             }
+        }
+        if left > 0 {
+            return Step::Done(Some(Message::with(
+                "done.flip_left",
+                vec![flipped.to_string(), left.to_string()],
+            )));
         }
         Step::Done(Some(Message::with("done.flip", vec![flipped.to_string()])))
     }
