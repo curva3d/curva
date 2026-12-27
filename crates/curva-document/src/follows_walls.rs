@@ -219,4 +219,59 @@ mod tests {
         open[2] = vec![p(8100.0, 6000.0), p(0.0, 6000.0)];
         assert_eq!(chain(&open, 1.0), Err(Gap(1)));
     }
+
+    /// The walls of an L-shaped house of 300 mm walls, centre lines 8000 by 3000 at the foot and 4000 by 3000 above,
+    /// whose outer face is the outline: its top right corner is cut away.
+    fn l_house() -> Vec<Curve> {
+        let p = |x: f64, y: f64| [x, y, 0.0];
+        vec![
+            wall(p(0.0, 0.0), p(8000.0, 0.0), 300.0),
+            wall(p(8000.0, 0.0), p(8000.0, 3000.0), 300.0),
+            wall(p(8000.0, 3000.0), p(4000.0, 3000.0), 300.0),
+            wall(p(4000.0, 3000.0), p(4000.0, 6000.0), 300.0),
+            wall(p(4000.0, 6000.0), p(0.0, 6000.0), 300.0),
+            wall(p(0.0, 6000.0), p(0.0, 0.0), 300.0),
+        ]
+    }
+
+    /// The area of a loop, in its own units squared (absolute).
+    fn area_of(loop_: &[Point]) -> f64 {
+        signed_area(loop_).abs()
+    }
+
+    #[test]
+    fn the_outer_face_of_an_l_shaped_house_is_an_l_of_40_29_square_metres() {
+        // Outer faces lie 150 mm out: the foot is 8300 by 3300 (27.39 m2) and the arm above it 4300 by 3000
+        // (12.9 m2), 40.29 m2 in all. The pick sits in the foot.
+        let outline = outline_again(&l_house(), [2000.0, 1500.0, 0.0], 1.0, &record(0.0)).unwrap();
+        assert!(
+            (area_of(&outline) - 40.29e6).abs() < 1.0,
+            "{}",
+            area_of(&outline)
+        );
+    }
+
+    #[test]
+    fn a_house_far_from_the_origin_is_the_same_house_in_its_place() {
+        // The 8000 by 6000 house of the tests above, moved to (1000 m, 2000 m): 9300 by 7300 with the overhang,
+        // and its outline sits where the walls are, not at the origin.
+        let shift = |p: Point| [p[0] + 1_000_000.0, p[1] + 2_000_000.0, 0.0];
+        let walls: Vec<Curve> = house(1.0)
+            .into_iter()
+            .map(|c| {
+                let pts = c.sample().expect("a closed wall");
+                Curve::polyline(pts.into_iter().map(shift).collect(), true).expect("a closed wall")
+            })
+            .collect();
+        let outline =
+            outline_again(&walls, shift([4000.0, 0.0, 0.0]), 1.0, &record(500.0)).unwrap();
+        let (width, height) = extent(&outline);
+        assert!((width - 9300.0).abs() < 1e-3, "{width}");
+        assert!((height - 7300.0).abs() < 1e-3, "{height}");
+        let min_x = outline.iter().map(|p| p[0]).fold(f64::MAX, f64::min);
+        assert!(
+            (min_x - (1_000_000.0 - 150.0 - 500.0)).abs() < 1e-3,
+            "{min_x}"
+        );
+    }
 }
