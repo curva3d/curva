@@ -1,20 +1,67 @@
 //! IFC on Curva's list of formats (#990): the model's walls, slabs, doors and windows written as an IFC file, as
 //! `Export` offers it. Each thing the file does not hold is listed in the command bar, as DXF
-//! lists what it leaves out. IFC is an export only: nothing opens or imports an `.ifc` file.
+//! lists what it leaves out. `Import` reads an `.ifc` file's products in as meshes (see [`import`]).
 
 use crate::ifc;
 use curva_document::Document;
+use curva_document::Shape;
 use curva_document::formats::{Done, Format as Listed};
 use std::path::Path;
 use std::time::SystemTime;
 
-/// `.ifc` files, as the list holds them: written from the model, never read back.
+/// `.ifc` files, as the list holds them: written from the model, and read into it by `Import`.
 #[must_use]
 pub fn ifc() -> Listed {
     Listed {
+        import: Some(import),
         export: Some(export),
         ..Listed::new("files.ifc", &["ifc"])
     }
+}
+
+/// An `.ifc` file read into the open model. Each product becomes one mesh, on a layer named for its
+/// class under `IFC`, with its name and colour, and its GlobalId, class, storey and property sets as
+/// user text. What was left out is named in the message, with its count.
+///
+/// # Errors
+///
+/// When the file cannot be read or parsed, has no length unit, or a mesh is not valid.
+fn import(doc: &mut Document, path: &Path, shown: &str) -> Result<Done, String> {
+    let text = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
+    let file =
+        curva_ifc::read::read(&text).map_err(|e| format!("line {}: {}", e.line, e.message))?;
+    let found = curva_ifc::import::products(&file)?;
+    for item in &found.imported {
+        let layer = doc.layer_at_path(&format!("IFC::{}", item.class));
+        let mesh = curva_mesh::Mesh::new(item.points.clone(), &item.triangles)
+            .map_err(|e| e.to_string())?;
+        let id = doc.add_shape_on(Shape::Mesh(mesh), Some(layer));
+        if !item.name.is_empty() {
+            doc.set_object_name(id, &item.name);
+        }
+        if let Some(colour) = item.colour {
+            doc.set_colour(&[id], Some(colour));
+        }
+        doc.set_user_text(&[id], "IFC GlobalId", &item.global_id);
+        doc.set_user_text(&[id], "IFC class", &item.class);
+        if let Some(storey) = &item.storey {
+            doc.set_user_text(&[id], "IFC storey", storey);
+        }
+        for (key, value) in &item.properties {
+            doc.set_user_text(&[id], key, value);
+        }
+    }
+    let left: u32 = found.left_out.values().sum();
+    let summary = format!(
+        "{} objects in, {} left out, {} in no storey",
+        found.imported.len(),
+        left,
+        found.without_storey
+    );
+    Ok(Done {
+        key: "done.import",
+        args: vec![shown.to_owned(), summary],
+    })
 }
 
 /// The model's walls, slabs, doors and windows written to `path` as an IFC file, through a partial file so a
