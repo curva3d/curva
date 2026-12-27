@@ -2,7 +2,7 @@
 //! The generic list leaves these two out. Each change is one undo step.
 
 use curva_architecture::convert::MM;
-use curva_architecture::railings::RAILING_TYPE;
+use curva_architecture::railings::{Infill, RAILING_TYPE};
 use curva_document::Document;
 use curva_document::opo::OpoObject;
 use serde_json::{Value, json};
@@ -25,8 +25,9 @@ pub(crate) struct RailingSize {
     pub length_mm: f64,
 }
 
-/// The length of a path of points in metres, as millimetres.
-pub(crate) fn path_length_mm(railing: &OpoObject) -> f64 {
+/// The length of a railing's path in millimetres. Its points are in the model's unit, of which
+/// `unit` millimetres is one.
+pub(crate) fn path_length_mm(railing: &OpoObject, unit: f64) -> f64 {
     let path = railing
         .inputs
         .get(curva_document::opo::PATH)
@@ -37,11 +38,12 @@ pub(crate) fn path_length_mm(railing: &OpoObject) -> f64 {
             (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt()
         })
         .sum::<f64>()
-        * MM
+        * unit
 }
 
-/// A railing's sizes, or `None` for an object that is not a railing.
-pub(crate) fn railing_size(railing: &OpoObject) -> Option<RailingSize> {
+/// A railing's sizes, or `None` for an object that is not a railing. `unit` is the model's unit in
+/// millimetres.
+pub(crate) fn railing_size(railing: &OpoObject, unit: f64) -> Option<RailingSize> {
     if railing.opo_type != RAILING_TYPE {
         return None;
     }
@@ -56,7 +58,7 @@ pub(crate) fn railing_size(railing: &OpoObject) -> Option<RailingSize> {
     Some(RailingSize {
         height_mm: mm("height", DEFAULT_HEIGHT_MM),
         post_mm: mm("post_size", DEFAULT_POST_MM),
-        length_mm: path_length_mm(railing),
+        length_mm: path_length_mm(railing, unit),
     })
 }
 
@@ -121,7 +123,8 @@ impl crate::Curva {
         railing: &OpoObject,
     ) {
         use eframe::egui;
-        let Some(size) = railing_size(railing) else {
+        let unit = self.doc.state().unit.millimetres();
+        let Some(size) = railing_size(railing, unit) else {
             return;
         };
         let (mut height, mut post) = (size.height_mm, size.post_mm);
@@ -207,8 +210,6 @@ fn is_railing(doc: &Document, id: u64) -> bool {
 }
 
 impl crate::Curva {
-    /// A railing's infill rows: the glass fixing for a glass infill, and the wire distance for a
-    /// mesh. The wires themselves are worked out by the object, so they have no row.
     /// The balusters' spacing choice and its distance. A railing that keeps none shows 120 mm.
     fn baluster_rows(&mut self, ui: &mut eframe::egui::Ui, id: u64, railing: &OpoObject) {
         use eframe::egui;
@@ -246,14 +247,17 @@ impl crate::Curva {
         }
     }
 
-    /// A railing's rows for its infill: glass fixing, mesh pitch, and the balusters' spacing.
+    /// A railing's infill rows: the balusters' spacing, the glass fixing for a glass infill, and the
+    /// wire distance for a mesh. The wires themselves are worked out by the object, so they have no row.
     pub(crate) fn infill_rows(&mut self, ui: &mut eframe::egui::Ui, id: u64, railing: &OpoObject) {
         use eframe::egui;
-        let infill = railing
-            .values
-            .get("infill")
-            .and_then(Value::as_str)
-            .unwrap_or("");
+        // A railing keeps no infill of its own when it has the type's balusters.
+        let infill = match Infill::from_values(&railing.values) {
+            Infill::Balusters => "balusters",
+            Infill::Glass => "glass",
+            Infill::Mesh => "mesh",
+            Infill::Rails | Infill::Handrail => "",
+        };
         if infill == "balusters" {
             self.baluster_rows(ui, id, railing);
         }
@@ -350,16 +354,16 @@ mod length_tests {
             vec![[0.0, 0.0, 1.0], [3.0, 0.0, 1.0], [3.0, 4.0, 1.0]],
         );
         assert!(
-            (path_length_mm(&railing) - 7000.0).abs() < 1e-6,
+            (path_length_mm(&railing, 1000.0) - 7000.0).abs() < 1e-6,
             "{}",
-            path_length_mm(&railing)
+            path_length_mm(&railing, 1000.0)
         );
     }
 
     #[test]
     fn a_railing_with_no_path_has_no_length() {
         let railing = OpoObject::new(RAILING_TYPE);
-        assert_eq!(path_length_mm(&railing), 0.0);
+        assert_eq!(path_length_mm(&railing, 1000.0), 0.0);
     }
 }
 
@@ -432,7 +436,7 @@ mod tests {
     fn a_railing_shows_its_type_sizes_until_it_keeps_its_own() {
         let mut doc = Document::default();
         let id = railing(&mut doc);
-        let size = railing_size(doc.opo_object(id).expect("a railing")).expect("sized");
+        let size = railing_size(doc.opo_object(id).expect("a railing"), 1000.0).expect("sized");
         assert!((size.height_mm - DEFAULT_HEIGHT_MM).abs() < 1e-6);
         assert!((size.post_mm - DEFAULT_POST_MM).abs() < 1e-6);
     }
