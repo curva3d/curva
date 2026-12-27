@@ -412,7 +412,6 @@ mod tests {
         ("ExtrudeCrv", &[]),
         ("Revolve", &["0,0", "0,9"]),
         ("Pipe", &[]),
-        ("LevelMark", &["0,0", "3000,0,3000"]),
         ("SlopeMark", &["0,0"]),
     ];
 
@@ -609,6 +608,9 @@ mod tests {
 
     /// Commands whose preview needs its own setup, tested in their own files.
     const PREVIEW_TESTED_ELSEWHERE: &[&str] = &[
+        // Each picked point places its mark at once, so the model changes as points are picked; its
+        // preview at the cursor is tested in level.rs.
+        "LevelMark",
         // The block's curves and solids follow the pointer; tested in insert.rs.
         "Insert",
         // Needs a wall to place the door in.

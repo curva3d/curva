@@ -4,7 +4,7 @@
 //! Enter.
 
 use crate::commands::unexpected;
-use crate::{Answer, Command, Kind, Message, Request, Step};
+use crate::{Answer, Command, Kind, Live, Message, Request, Step};
 use curva_document::Document;
 use curva_document::annotation::{Annotation, LevelMark};
 
@@ -31,6 +31,22 @@ impl Level {
 }
 
 impl Command for Level {
+    /// The mark at the cursor, as it would be placed there, with its height.
+    fn preview(&self, doc: &Document, live: &Live) -> Vec<curva_kernel::Curve> {
+        let Some(at) = live.cursor else {
+            return Vec::new();
+        };
+        let [x, y] = doc.work_plane();
+        let style = doc.current_annotation_style();
+        let mark = Annotation::Level(LevelMark {
+            point: at,
+            x,
+            y,
+            style,
+        });
+        curva_document::shape::annotation_drawing(&mark, doc.state(), doc.space()).lines
+    }
+
     fn step(&mut self, doc: &mut Document, answer: Option<Answer>) -> Step {
         match answer {
             None => self.ask(),
@@ -69,5 +85,15 @@ mod tests {
         };
         assert_eq!(level.point, [3000.0, 0.0, 3000.0]);
         assert!((level.height() - 3000.0).abs() < 1e-12);
+    }
+
+    #[test]
+    fn the_preview_shows_the_mark_at_the_cursor_and_places_nothing() {
+        let mut doc = Document::default();
+        let mut processor = crate::Processor::default();
+        processor.submit(&mut doc, "LevelMark");
+        let shown = processor.preview(&doc, Some([3000.0, 0.0, 3000.0]), "");
+        assert!(!shown.is_empty(), "the mark at the cursor shows");
+        assert!(doc.state().objects.is_empty(), "a preview places nothing");
     }
 }
