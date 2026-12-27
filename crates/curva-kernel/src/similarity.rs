@@ -113,6 +113,19 @@ impl Similarity {
         self.scale
     }
 
+    /// Whether it mirrors, so that it turns a right-handed frame into a left-handed one: its
+    /// linear part has a negative determinant.
+    #[must_use]
+    pub fn is_reflection(&self) -> bool {
+        let [a, b, c] = self.rows;
+        let cross = [
+            b[1] * c[2] - b[2] * c[1],
+            b[2] * c[0] - b[0] * c[2],
+            b[0] * c[1] - b[1] * c[0],
+        ];
+        dot(a, cross) < 0.0
+    }
+
     /// How far it turns, in radians from 0 to π, read from its rotation.
     #[must_use]
     pub fn angle(&self) -> f64 {
