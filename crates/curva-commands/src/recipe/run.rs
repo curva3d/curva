@@ -12,6 +12,7 @@ use curva_document::progress::Job;
 
 mod background;
 mod command;
+mod offers;
 mod pick;
 mod pieces;
 mod preview;
@@ -115,62 +116,6 @@ impl<R: Recipe> RecipeCommand<R> {
 
     fn steps(&self, doc: &Document) -> Vec<StepDef> {
         self.recipe.steps(&self.context(doc, &self.values))
-    }
-
-    /// The options a step offers, and how each shows in the prompt.
-    fn offered(&self, doc: &Document, step: &StepDef) -> (Vec<&'static str>, Vec<String>) {
-        let cx = self.context(doc, &self.values);
-        R::OPTIONS
-            .iter()
-            .filter(|o| {
-                let listed = step.options.as_ref().map(|only| only.contains(&o.name));
-                match o.kind {
-                    // Only the step it belongs to offers it, and only once there is a point.
-                    OptionKind::Last => {
-                        listed == Some(true)
-                            && remembered_point(doc, &key(R::NAME, o.name)).is_some()
-                    }
-                    OptionKind::LastLine => {
-                        listed == Some(true)
-                            && remembered_line(doc, &key(R::NAME, o.name)).is_some()
-                    }
-                    _ => listed != Some(false),
-                }
-            })
-            .map(|o| {
-                let label = match o.kind {
-                    OptionKind::Toggle(_) | OptionKind::ThisRun(_) => {
-                        format!(
-                            "{}={}",
-                            o.name,
-                            if cx.toggle(o.name) { "Yes" } else { "No" }
-                        )
-                    }
-                    OptionKind::Number(_)
-                    | OptionKind::Whole { .. }
-                    | OptionKind::Distance { .. }
-                    | OptionKind::SignedDistance { .. }
-                    | OptionKind::Tolerance => {
-                        format!("{}={}", o.name, cx.number(o.name))
-                    }
-                    OptionKind::Distances(_) => {
-                        let (first, second) = (cx.number(o.name), cx.second_number(o.name));
-                        format!("{}={first},{second}", o.name)
-                    }
-                    OptionKind::Name(_) | OptionKind::Flip(..) => {
-                        format!("{}={}", o.name, cx.name(o.name))
-                    }
-                    OptionKind::Pick { .. } => o.name.to_owned(),
-                    OptionKind::Mode
-                    | OptionKind::Finish
-                    | OptionKind::Undo
-                    | OptionKind::Act
-                    | OptionKind::Last
-                    | OptionKind::LastLine => o.name.to_owned(),
-                };
-                (o.name, label)
-            })
-            .unzip()
     }
 
     /// What a selection made beforehand does at an objects step: at the first, it answers when it
