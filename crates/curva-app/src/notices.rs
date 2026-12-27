@@ -294,8 +294,17 @@ impl Curva {
                 .insert(0, Notice::new(line, NoticeAction::None));
             return;
         }
-        if let Some(path) = self.doc.path().map(std::path::Path::to_path_buf) {
-            let _ = self.doc.save(&path);
+        if let Some(path) = self.doc.path().map(std::path::Path::to_path_buf)
+            && let Err(error) = self.doc.save(&path)
+        {
+            // The update installs and closes Curva: a model that did not save is not left behind.
+            let text = vec![error.to_string()];
+            let line = self
+                .text
+                .render(&Message::with("error.update.save_failed", text));
+            self.notices
+                .insert(0, Notice::new(line, NoticeAction::None));
+            return;
         }
         let line = self.text.render(&Message::with(
             "ui.update.downloading",
