@@ -355,6 +355,8 @@ pub struct Settings<'a> {
     pub list: &'a str,
     pub heading: bool,
     pub totals: bool,
+    /// How many rows are left out from the top: a table that carries on a longer one, under its heading.
+    pub from: usize,
     pub view: View<'a>,
 }
 
@@ -376,6 +378,7 @@ impl<'a> Settings<'a> {
                 .map_or(default_fields(schedule), String::as_str),
             heading: text_of(marks, HEADING_KEY) == "1",
             totals: marks.get(TOTALS_KEY).is_none_or(|on| on != "0"),
+            from: text_of(marks, FROM_KEY).parse().unwrap_or(0),
             view: View {
                 level: text_of(marks, LEVEL_FILTER_KEY),
                 sort: text_of(marks, SORT_KEY),
@@ -408,7 +411,7 @@ pub fn lines(doc: &Document, settings: &Settings<'_>) -> Lines {
     if settings.heading {
         cells.push(fields.iter().map(|field| field.title.to_owned()).collect());
     }
-    cells.extend(rows);
+    cells.extend(rows.into_iter().skip(settings.from));
     cells.extend(totals_line);
     Lines {
         cells,
@@ -443,6 +446,7 @@ pub fn words(
         list,
         heading,
         totals,
+        from: 0,
         view: *view,
     };
     let table = lines(doc, &settings);
@@ -616,6 +620,8 @@ fn align_letter(align: &TextAlign) -> &'static str {
     }
 }
 
+/// How many rows a table leaves out from the top of its schedule; empty or 0 for none.
+pub const FROM_KEY: &str = ".curva.va.table.from";
 /// The columns a table has hidden, each as `place@key`: the place it had in its list, so that showing
 /// it puts it back there.
 pub const HIDDEN_KEY: &str = ".curva.va.table.hidden";
@@ -746,6 +752,12 @@ impl Document {
                 text.total_rows = update.total_rows;
             }
         }
+    }
+
+    /// Makes a table carry on from row `from` of its schedule, under the same heading; 0 for the top.
+    pub fn set_table_from(&mut self, id: u64, from: usize) {
+        let value = if from == 0 { String::new() } else { from.to_string() };
+        self.set_user_text(&[id], FROM_KEY, &value);
     }
 
     /// Hides a column of a table, or shows it again: a hidden column leaves the table's list, and

@@ -398,3 +398,22 @@ fn a_hidden_column_has_no_cells_in_the_table() {
     doc.set_table_column_hidden(table, "length", false);
     assert_eq!(cells_in_row(&doc), Some(3));
 }
+
+#[test]
+fn a_table_that_carries_on_keeps_the_heading_and_leaves_out_the_rows_above() {
+    let mut doc = Document::default();
+    add_wall(&mut doc, 1000.0);
+    add_wall(&mut doc, 2000.0);
+    add_wall(&mut doc, 3000.0);
+    let table = place_table(&mut doc, "Walls=IfcWall", "walls", "name,length,count");
+    doc.refresh_schedules();
+    let all = content_of(&doc, table);
+    doc.set_table_from(table, 1);
+    let carried = content_of(&doc, table);
+    // The heading is the same; the first row is left out, and the totals line stays at the end.
+    assert_eq!(carried.lines().next(), all.lines().next());
+    assert_eq!(carried.lines().count() + 1, all.lines().count());
+    assert_eq!(carried.lines().last(), all.lines().last());
+    doc.set_table_from(table, 0);
+    assert_eq!(content_of(&doc, table), all);
+}
