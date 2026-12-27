@@ -2257,3 +2257,7 @@ ui.followers_gap = The walls of a slab or roof no longer close, so it keeps its 
 ui.roof.openings_gone = {0} roof openings no longer lie on the roof, so they are left out.
 ui.slab.follows_walls = Follows walls
 ui.slab.stop_following = Turn off
+warn.roof_square.edge = The cut would reach over the roof's edge, so it keeps its last place.
+warn.roof_square.ridge = The cut would cross a ridge, so it keeps its last place.
+warn.roof_square.opening = The cut would run into another opening, so it keeps its last place.
+warn.roof_square.too_small = A cut cannot be pulled to nothing, so it keeps its last size.

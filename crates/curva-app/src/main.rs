@@ -51,6 +51,7 @@ mod flat_space;
 mod gestures;
 mod grid;
 mod grips;
+mod roof_square_grips;
 mod gumball;
 mod gumball_relocate;
 mod held_preview;
@@ -207,6 +208,7 @@ struct Curva {
     outlines: Outlines,
     /// A wall corner being dragged, until it is committed or cancelled (spec §4).
     corner_drag: Option<wall_edit::CornerDrag>,
+    cut_drag: Option<roof_square_grips::CutDrag>,
     scene: Arc<Vec<curva_viewport::Vertex>>,
     /// The selected solid or surface measured for the properties panel, on its own thread.
     measured: panels::measure::Measure,
@@ -310,6 +312,7 @@ impl Curva {
             filter_row: false,
             outlines: Outlines::default(),
             corner_drag: None,
+            cut_drag: None,
             scene: Arc::new(Vec::new()),
             measured: panels::measure::Measure::default(),
             drawn: None,

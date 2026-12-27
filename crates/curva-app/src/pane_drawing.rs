@@ -90,6 +90,7 @@ impl Curva {
         self.paint_frame(ui, pane, rect);
         self.paint_points(ui, pane, rect, size, &frame.previewed);
         self.paint_grips(ui, pane, rect, size);
+        self.paint_cut_grips(ui, pane, rect, size);
         self.paint_neighbour_dimensions(ui, pane, rect, size);
         self.paint_wall_dimensions(ui, pane, rect, size);
         self.paint_opening_dimensions(ui, pane, rect, size);
