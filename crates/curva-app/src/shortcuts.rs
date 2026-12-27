@@ -62,6 +62,13 @@ impl Curva {
             self.processor
                 .submit(&mut self.doc, if redo { "redo" } else { "undo" });
         }
+        // The Undo Several list takes back that many steps at once.
+        if let Some(menus::EditAction::UndoTo(steps)) = wanted {
+            if self.processor.is_running() {
+                self.processor.cancel(&mut self.doc);
+            }
+            self.doc.undo_steps(steps);
+        }
     }
 
     /// The File tab's keys, also taken before the command line sees them.

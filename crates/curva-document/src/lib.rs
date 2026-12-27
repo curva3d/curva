@@ -666,6 +666,15 @@ impl Document {
             .filter(|name| !name.is_empty())
     }
 
+    /// The command behind the change redo would repeat, if it has one.
+    #[must_use]
+    pub fn redo_name(&self) -> Option<&str> {
+        self.redo
+            .last()
+            .map(|step| step.name.as_str())
+            .filter(|name| !name.is_empty())
+    }
+
     /// The commands behind the last steps, newest first: at most twenty.
     #[must_use]
     pub fn undo_names(&self) -> Vec<String> {
@@ -1148,6 +1157,20 @@ mod tests {
         assert_eq!(doc.selection(), vec![line]);
         assert!(doc.redo());
         assert!(doc.selection().is_empty());
+    }
+
+    #[test]
+    fn the_undo_and_redo_steps_name_themselves_and_several_can_be_undone_at_once() {
+        let mut doc = Document::default();
+        let before = doc.state().clone();
+        doc.add(Curve::line([0.0; 3], [1.0, 0.0, 0.0]).unwrap());
+        doc.record_change(before);
+        doc.name_undo_step("Move");
+        assert_eq!(doc.undo_name(), Some("Move"));
+        assert!(doc.undo());
+        assert_eq!(doc.redo_name(), Some("Move"));
+        assert_eq!(doc.undo_steps(5), 0, "only what there was is undone");
+        assert_eq!(doc.undo_names(), Vec::<String>::new());
     }
 
     #[test]
