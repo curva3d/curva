@@ -592,6 +592,9 @@ impl Document {
         };
         copy.frame = to;
         self.add_detail(sheet, copy);
+        if let Some(view) = self.state.detail_views.get(&from).copied() {
+            self.state.detail_views.insert(to, view);
+        }
         true
     }
 
