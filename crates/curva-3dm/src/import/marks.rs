@@ -1,25 +1,47 @@
-//! Level and slope marks written by Curva: a point with the mark's record as its user text. Each
-//! comes back as its mark, in place of the point, so there is no second object for the mark.
+//! Level and slope marks written by Curva: a point with the mark's record as its user text, in a
+//! group with the mark's drawn lines and text. Each point comes back as its mark, in place of the
+//! point, and the drawn copy in its group is dropped, so there is one mark and no duplicates. A
+//! group moved in Rhino moves its point with it, so the mark comes back where it was moved to.
 
 use super::*;
 use crate::archive::Uuid;
 use curva_document::annotation::{
-    Annotation, LEVEL_RECORD_KEY, LevelMark, SLOPE_RECORD_KEY, SlopeMark,
+    Annotation, LEVEL_RECORD_KEY, LevelMark, MARK_OF_KEY, MARK_PART_KEY, SLOPE_RECORD_KEY,
+    SlopeMark,
 };
+use std::collections::BTreeSet;
 
 /// The mark a point's record makes, if the point has one: `(is a level mark, the record)`.
 fn record_of(object: &model::Object) -> Option<(bool, &String)> {
-    let text = |key: &str| {
-        (object.attributes.user_text.iter())
-            .find(|(k, _)| k == key)
-            .map(|(_, text)| text)
-    };
-    text(LEVEL_RECORD_KEY)
+    user_text(object, LEVEL_RECORD_KEY)
         .map(|t| (true, t))
-        .or_else(|| text(SLOPE_RECORD_KEY).map(|t| (false, t)))
+        .or_else(|| user_text(object, SLOPE_RECORD_KEY).map(|t| (false, t)))
 }
 
-/// Turns each point with a mark's record into its mark, at the point's place in the model.
+/// The text of `object`'s user text under `key`, if it has one.
+fn user_text<'a>(object: &'a model::Object, key: &str) -> Option<&'a String> {
+    (object.attributes.user_text.iter())
+        .find(|(k, _)| k == key)
+        .map(|(_, text)| text)
+}
+
+/// The drawn copies of the marks made in this import: each object whose [`MARK_PART_KEY`] names
+/// the id of a mark that came back, as the ids it has in the document.
+fn drawn_copies_of(
+    model: &Model,
+    numbers: &BTreeMap<Uuid, u64>,
+    made: &BTreeSet<String>,
+) -> BTreeSet<u64> {
+    model
+        .objects
+        .iter()
+        .filter(|o| user_text(o, MARK_PART_KEY).is_some_and(|id| made.contains(id)))
+        .filter_map(|o| numbers.get(&o.attributes.id).copied())
+        .collect()
+}
+
+/// Turns each point with a mark's record into its mark, at the point's place in the model, and
+/// drops the drawn copies of the marks it made.
 pub(super) fn marks_in(
     model: &Model,
     state: &mut State,
@@ -27,6 +49,7 @@ pub(super) fn marks_in(
     numbers: &BTreeMap<Uuid, u64>,
 ) {
     let style = state.current_annotation_style;
+    let mut made: BTreeSet<String> = BTreeSet::new();
     for object in &model.objects {
         let Some((level, text)) = record_of(object) else {
             continue;
@@ -51,13 +74,17 @@ pub(super) fn marks_in(
         let Some(shape) = shape else {
             continue;
         };
-        let made = std::sync::Arc::make_mut(slot);
-        made.shape = shape;
-        made.user_text.remove(if level {
+        if let Some(mark_id) = user_text(object, MARK_OF_KEY) {
+            made.insert(mark_id.clone());
+        }
+        let made_slot = std::sync::Arc::make_mut(slot);
+        made_slot.shape = shape;
+        made_slot.user_text.remove(if level {
             LEVEL_RECORD_KEY
         } else {
             SLOPE_RECORD_KEY
         });
+        made_slot.user_text.remove(MARK_OF_KEY);
         if let Some((_, n)) = (report.brought.iter_mut()).find(|(kind, _)| kind == "points") {
             *n -= 1;
         }
@@ -66,5 +93,7 @@ pub(super) fn marks_in(
             if level { "level marks" } else { "slope marks" },
         );
     }
+    let dropped = drawn_copies_of(model, numbers, &made);
+    state.objects.retain(|o| !dropped.contains(&o.id));
     report.brought.retain(|(_, n)| *n > 0);
 }

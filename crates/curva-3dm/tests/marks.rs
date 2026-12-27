@@ -86,6 +86,32 @@ fn a_level_at_3_m_comes_back_at_3_m_in_a_metre_model() {
     assert_eq!(level_of(&back, 0).height(), 3.0);
 }
 
+/// The mark's point and its drawn lines and text share one group in the file, so Rhino moves them
+/// together; reading the file back gives one mark, with the drawn copy dropped.
+#[test]
+fn a_level_mark_is_written_with_its_drawn_copy_in_one_group_and_comes_back_once() {
+    let mut state = State::default();
+    state.unit = Unit::Millimetres;
+    state
+        .objects
+        .push(object(0, Shape::Annotation(Annotation::Level(level_at(3000.0)))).into());
+    state.next_id = 1;
+    let (model, _) = curva_3dm::export::export(&state, None);
+    assert_eq!(model.groups.len(), 1, "one group for the mark");
+    let grouped = model
+        .objects
+        .iter()
+        .filter(|o| o.attributes.groups.contains(&0))
+        .count();
+    assert!(
+        grouped >= 2,
+        "the point and its drawn copy share the group, got {grouped}"
+    );
+    let back = round_trip(&state);
+    assert_eq!(back.objects.len(), 1);
+    assert_eq!(level_of(&back, 0).height(), 3000.0);
+}
+
 #[test]
 fn a_slope_mark_comes_back_with_its_direction_unit_and_value_once() {
     let mut state = State::default();

@@ -7,6 +7,7 @@ use crate::model::{
     self, Attributes, Brep, BrepEdge, BrepFace, BrepLoop, BrepTrim, BrepVertex, Geometry, Model,
     NurbsCurve, NurbsSurface, P3, Plane, Source,
 };
+use curva_document::annotation::{MARK_OF_KEY, MARK_PART_KEY};
 use curva_document::{Object, PrintWidth, Shape, State, Unit};
 use curva_kernel::record::{
     Brep as Record, Curve as RecordCurve, Curve2, Loop, Shell, Surface as RecordSurface,
@@ -242,7 +243,21 @@ fn chosen_objects(
         .filter(|o| only.is_none_or(|ids| ids.contains(&o.id)))
     {
         match plain_parts(o, state, next_group, expanded.len()) {
-            Some(parts) => {
+            Some(mut parts) => {
+                if is_mark(o) {
+                    // The mark's point and its drawn copy share a group, so Rhino moves them
+                    // together; the two carry the same mark id, which the reader matches.
+                    let mut point = with_rhino_fields(o, state, &fields, page_ids, &object_ids);
+                    point.group = Some(next_group);
+                    point
+                        .user_text
+                        .insert(MARK_OF_KEY.to_owned(), o.id.to_string());
+                    expanded.push(point);
+                    for part in &mut parts {
+                        part.user_text
+                            .insert(MARK_PART_KEY.to_owned(), o.id.to_string());
+                    }
+                }
                 next_group += 1;
                 expanded.extend(parts);
             }
@@ -250,6 +265,15 @@ fn chosen_objects(
         }
     }
     (expanded, object_ids)
+}
+
+/// Whether `o` is a level or slope mark, which goes out as its point and its drawn copy.
+fn is_mark(o: &Object) -> bool {
+    use curva_document::annotation::Annotation;
+    matches!(
+        o.shape,
+        Shape::Annotation(Annotation::Level(_) | Annotation::Slope(_))
+    )
 }
 
 /// The block definitions to write, each with its id: for the whole model every block, placed or
