@@ -17,21 +17,30 @@ pub type Point = [f64; 3];
 /// One product as imported: what it is, what it is given, and its mesh.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Imported {
+    /// The entity number in the file.
     pub id: u32,
+    /// The product class, such as `IFCWALL`.
     pub class: String,
+    /// The product name, empty when it has none.
     pub name: String,
+    /// The GlobalId, as the file gives it.
     pub global_id: String,
+    /// Its building storey, when it lies in one.
     pub storey: Option<String>,
+    /// Its colour from its surface style, when it has one.
     pub colour: Option<[f32; 3]>,
     /// The property sets, as `(set.property, value)` text.
     pub properties: Vec<(String, String)>,
+    /// The points of the body, in millimetres.
     pub points: Vec<Point>,
+    /// Triangles of indices into `points`.
     pub triangles: Vec<[u32; 3]>,
 }
 
 /// What the import read, and what it did not.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Products {
+    /// The products read, in file order.
     pub imported: Vec<Imported>,
     /// What was left out, by class (or item type) and the reason.
     pub left_out: BTreeMap<(String, String), u32>,
@@ -73,7 +82,17 @@ pub fn products(file: &File) -> Result<Products, String> {
                 continue;
             }
         };
-        let (points, triangles) = bodies(&lookup, entity, &frame, &mut out);
+        let (points, triangles, unread) = bodies(&lookup, entity, &frame);
+        // A product with any part unread is left out whole: a wall drawn with a third of its body
+        // would come in the wrong size without a word about it.
+        if let Some(reason) = unread.first() {
+            count(
+                &mut out,
+                class,
+                format!("part of its body is not read yet: {reason}"),
+            );
+            continue;
+        }
         if triangles.is_empty() {
             count(&mut out, class, "no body read".to_owned());
             continue;
@@ -119,15 +138,15 @@ pub fn products(file: &File) -> Result<Products, String> {
 }
 
 /// Every representation item of a product, as one mesh in model units in the root frame, and the
-/// items left out counted into `out`.
+/// reason each item that is not read gives (none when the whole body is read).
 fn bodies(
     lookup: &Lookup,
     entity: &Entity,
     frame: &Frame,
-    out: &mut Products,
-) -> (Vec<[f64; 3]>, Vec<[u32; 3]>) {
+) -> (Vec<[f64; 3]>, Vec<[u32; 3]>, Vec<String>) {
     let mut points = Vec::new();
     let mut triangles = Vec::new();
+    let mut unread = Vec::new();
     for (kind, read) in body::items_of(lookup, entity) {
         match read.and_then(|item| mesh_of(&item, frame)) {
             Ok((p, t)) => {
@@ -138,14 +157,17 @@ fn bodies(
                         .map(|[a, b, c]| [a + base, b + base, c + base]),
                 );
             }
-            Err(reason) => count(out, kind, reason),
+            Err(reason) => unread.push(format!("{kind}: {reason}")),
         }
     }
-    (points, triangles)
+    (points, triangles, unread)
 }
 
+/// Points and triangles of indices into them.
+type Mesh = (Vec<[f64; 3]>, Vec<[u32; 3]>);
+
 /// One representation item as a mesh in the root frame, with its triangles counted from 0.
-fn mesh_of(item: &Item, product: &Frame) -> Result<(Vec<[f64; 3]>, Vec<[u32; 3]>), String> {
+fn mesh_of(item: &Item, product: &Frame) -> Result<Mesh, String> {
     match item {
         Item::Faces { points, triangles } => {
             let world = points.iter().map(|p| product.apply(*p)).collect();
@@ -171,7 +193,7 @@ fn prism(
     direction: [f64; 3],
     depth: f64,
     outline: &[[f64; 2]],
-) -> Result<(Vec<[f64; 3]>, Vec<[u32; 3]>), String> {
+) -> Result<Mesh, String> {
     if !is_convex(outline) {
         return Err("a non-convex profile is not read yet".to_owned());
     }
@@ -200,11 +222,29 @@ fn prism(
         tris.push([a, b, tb]);
         tris.push([a, tb, ta]);
     }
+    // Each cap runs against the side edge it meets, so the mesh is closed and one way round.
     for i in 1..n - 1 {
-        tris.push([index(0)?, index(i)?, index(i + 1)?]);
-        tris.push([index(n)?, index(n + i + 1)?, index(n + i)?]);
+        tris.push([index(0)?, index(i + 1)?, index(i)?]);
+        tris.push([index(n)?, index(n + i)?, index(n + i + 1)?]);
+    }
+    if signed_volume(&points, &tris) < 0.0 {
+        for t in &mut tris {
+            t.swap(1, 2);
+        }
     }
     Ok((points, tris))
+}
+
+/// The volume a closed mesh encloses, positive when its faces point out.
+fn signed_volume(points: &[[f64; 3]], tris: &[[u32; 3]]) -> f64 {
+    tris.iter()
+        .map(|t| {
+            let [a, b, c] = t.map(|i| points[i as usize]);
+            a[0] * (b[1] * c[2] - b[2] * c[1]) - a[1] * (b[0] * c[2] - b[2] * c[0])
+                + a[2] * (b[0] * c[1] - b[1] * c[0])
+        })
+        .sum::<f64>()
+        / 6.0
 }
 
 /// Whether a closed outline turns one way at every corner.
@@ -296,6 +336,16 @@ ENDSEC;\nEND-ISO-10303-21;\n";
         assert!(wall.points.contains(&[1000.0, 115.0, 2700.0]));
         assert!(wall.points.contains(&[-1000.0, -115.0, 0.0]));
         assert_eq!(found.without_storey, 0);
+    }
+
+    #[test]
+    fn a_wall_read_from_a_file_encloses_its_full_volume_with_faces_out() {
+        let file = read(FILE).expect("a file");
+        let found = products(&file).expect("products");
+        let wall = &found.imported[0];
+        // 2000 long, 230 thick, 2700 high, in millimetres.
+        let volume = super::signed_volume(&wall.points, &wall.triangles);
+        assert!((volume - 2000.0 * 230.0 * 2700.0).abs() < 1.0, "{volume}");
     }
 
     #[test]

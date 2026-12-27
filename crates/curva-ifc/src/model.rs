@@ -38,9 +38,13 @@ pub(crate) const PRODUCTS: &[&str] = &[
 /// the file's root.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Frame {
+    /// The origin of the frame.
     pub origin: [f64; 3],
+    /// The unit vector of its x axis.
     pub x: [f64; 3],
+    /// The unit vector of its y axis.
     pub y: [f64; 3],
+    /// The unit vector of its z axis.
     pub z: [f64; 3],
 }
 
