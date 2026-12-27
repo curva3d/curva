@@ -151,7 +151,7 @@ VisualARQ lets you set these only after the stair is drawn, and only in its own 
 | VisualARQ | Status | Curva Lite |
 |---|---|---|
 | A flight can be steps or a flat landing | **waits on OPO** | OPO makes no landing in a straight line: library issue 138, point 3 |
-| A landing can be flat or made of steps | **missing** | OPO has it for the first four turns: `corner_1` to `corner_4`. `docs/behaviour/34` |
+| A landing can be flat or made of steps | **waits on OPO** | Steps are winder soffits, opo-rs issue 205; no option until it lands. Flat is what we make. | OPO has it for the first four turns: `corner_1` to `corner_4`. `docs/behaviour/34` |
 | A landing with a straight or a curved inner edge | **waits on OPO** | Library issue 150. The description has curved landings under Later |
 | A landing with a straight or a curved outer edge | **waits on OPO** | The same |
 
