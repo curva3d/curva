@@ -14,19 +14,22 @@ use curva_document::opo::{BOUNDARY, OpoObject};
 use curva_document::{Document, Shape};
 use curva_kernel::{Curve, Point};
 
+use super::roof_flat::{self, FALL, FLAT, PARAPET, PARAPET_HEIGHT, PARAPET_THICKNESS};
+use super::roof_settings::settings;
 use super::slab::{Floor, picked};
+use curva_architecture::flat_roofs;
 
-const TYPE: &str = "Type";
-const SLOPE: &str = "Slope";
+pub(super) const TYPE: &str = "Type";
+pub(super) const SLOPE: &str = "Slope";
 const CURVES: &str = "Curves";
 const THREE_POINT: &str = "3Point";
 const TWO_CORNERS: &str = "Corners";
-const HEIGHT: &str = "Height";
-const OVERHANG: &str = "Overhang";
-const ALIGNMENT: &str = "Alignment";
-const ELEVATION: &str = "Elevation";
-const LOAD_BEARING: &str = "Load bearing";
-const RIDGE: &str = "Ridge";
+pub(super) const HEIGHT: &str = "Height";
+pub(super) const OVERHANG: &str = "Overhang";
+pub(super) const ALIGNMENT: &str = "Alignment";
+pub(super) const ELEVATION: &str = "Elevation";
+pub(super) const LOAD_BEARING: &str = "Load bearing";
+pub(super) const RIDGE: &str = "Ridge";
 /// Whether the roof is linked to its level: on takes the level it is drawn on, off takes none.
 const LINK_LEVEL: &str = "LinkToLevels";
 /// The text a roof shows in a table or a tag: its description, and its tag.
@@ -39,7 +42,7 @@ const TAG: &str = "Tag";
 const RIDGES: [&str; 3] = ["Auto", "LongSide", "ShortSide"];
 
 /// The alignment choices, with OPO's `reference` name for each.
-const ALIGNMENTS: [(&str, &str); 4] = [
+pub(super) const ALIGNMENTS: [(&str, &str); 4] = [
     ("Top", "top"),
     ("Core top", "core_top"),
     ("Centre", "centre"),
@@ -47,7 +50,7 @@ const ALIGNMENTS: [(&str, &str); 4] = [
 ];
 
 /// The `Type` option's names, with OPO's own for each.
-const FORMS: [(&str, &str); 3] = [("Shed", "shed"), ("Gable", "gable"), ("Hip", "hip")];
+pub(super) const FORMS: [(&str, &str); 3] = [("Shed", "shed"), ("Gable", "gable"), ("Hip", "hip")];
 
 /// The four corners of a rectangle on the plan, from two opposite corners, in order around it.
 /// Empty while there are fewer than two, or when the two are in line.
@@ -106,12 +109,22 @@ impl Recipe for Roof {
         OptionDef::mode(CURVES),
         OptionDef::mode(THREE_POINT),
         OptionDef::mode(TWO_CORNERS),
+        OptionDef::number(FALL, 0.02),
+        OptionDef::toggle(PARAPET, true),
+        OptionDef::distance(PARAPET_HEIGHT, 300.0, false),
+        OptionDef::distance(PARAPET_THICKNESS, 200.0, false),
         OptionDef::undo(),
     ];
 
     fn choices(&self, cx: &Context<'_>, option: &str) -> Option<Vec<String>> {
         match option {
-            TYPE => Some(FORMS.iter().map(|(name, _)| (*name).to_owned()).collect()),
+            TYPE => Some(
+                FORMS
+                    .iter()
+                    .map(|(name, _)| (*name).to_owned())
+                    .chain(std::iter::once(FLAT.to_owned()))
+                    .collect(),
+            ),
             ALIGNMENT => Some(
                 ALIGNMENTS
                     .iter()
@@ -180,6 +193,10 @@ impl Recipe for Roof {
                 DESCRIPTION,
                 NAME_OPTION,
                 TAG,
+                FALL,
+                PARAPET,
+                PARAPET_HEIGHT,
+                PARAPET_THICKNESS,
             ]
         } else {
             &[
@@ -247,12 +264,21 @@ impl Recipe for Roof {
                     .chain(holes.iter_mut().flatten())
                     .for_each(|p| p[2] = level.elevation);
             }
-            // A refusal is said in a sentence, the same one the Properties panel shows.
-            if let Err(refusal) = roof_overhang::check(&built, &outline) {
-                return Err(Message::new(refusal.key()));
-            }
-            let solids = roofs::solids(&outline, &holes, &built, unit)
-                .map_err(|e| Message::with("error.geometry", vec![e.to_string()]))?;
+            // A flat roof has its own object and settings; the pitched forms keep theirs.
+            let (solids, stored) = if roof_flat::is_flat(&cx.name(TYPE)) {
+                let stored = roof_flat::settings(cx, &outline);
+                let solids = flat_roofs::solids(&outline, &holes, &stored, unit)
+                    .map_err(|e| Message::with("error.geometry", vec![e.to_string()]))?;
+                (solids, stored)
+            } else {
+                // A refusal is said in a sentence, the same one the Properties panel shows.
+                if let Err(refusal) = roof_overhang::check(&built, &outline) {
+                    return Err(Message::new(refusal.key()));
+                }
+                let solids = roofs::solids(&outline, &holes, &built, unit)
+                    .map_err(|e| Message::with("error.geometry", vec![e.to_string()]))?;
+                (solids, values.clone())
+            };
             if cx.previewing {
                 add.extend(solids.into_iter().map(Shape::Body));
                 continue;
@@ -261,7 +287,7 @@ impl Recipe for Roof {
             for (n, hole) in holes.into_iter().enumerate() {
                 roof = roof.with_input(&slabs::hole(n), hole);
             }
-            roof.values.clone_from(&values);
+            roof.values = stored;
             let linked = if cx.toggle(LINK_LEVEL) { level } else { None };
             roof.level = linked.map(|level| OnLevel {
                 id: level.id,
@@ -289,50 +315,6 @@ impl Recipe for Roof {
             ..Made::default()
         })
     }
-}
-
-/// The settings the options ask for. Lengths are given in metres, as the roof's inputs are.
-fn settings(cx: &Context<'_>) -> Values {
-    let typed = cx.name(TYPE);
-    let form = FORMS
-        .iter()
-        .find(|(name, _)| name.eq_ignore_ascii_case(&typed))
-        .map_or("gable", |(_, form)| form);
-    let mut values = roofs::values(form, cx.number(SLOPE));
-    let metres = cx.doc.state().unit.millimetres() / curva_architecture::convert::MM;
-    let placement = roofs::Placement {
-        ridge_height: cx.typed(HEIGHT).then(|| cx.number(HEIGHT) * metres),
-        reference: cx
-            .typed(ALIGNMENT)
-            .then(|| reference_of(&cx.name(ALIGNMENT))),
-        elevation_offset: cx.typed(ELEVATION).then(|| cx.number(ELEVATION) * metres),
-        load_bearing: cx.toggle(LOAD_BEARING),
-        ridge: cx.typed(RIDGE).then(|| ridge_of(&cx.name(RIDGE))),
-    };
-    roofs::place(form, &mut values, &placement);
-    // The overhang is remembered like the other options: zero leaves the roof as it was.
-    roof_overhang::set_overhang(&mut values, cx.number(OVERHANG) * metres);
-    values
-}
-
-/// OPO's `ridge_along` for a ridge choice: `LongSide` and `ShortSide` are the rectangle's own sides,
-/// `Auto` the longer one; the older `Along` (x) and `Across` (y) are kept so saved roofs still read.
-fn ridge_of(name: &str) -> &'static str {
-    match name.trim().to_ascii_lowercase().as_str() {
-        "along" => "x",
-        "across" => "y",
-        "shortside" => "short",
-        "longside" => "long",
-        _ => "auto",
-    }
-}
-
-/// OPO's `reference` for an alignment name; `top` when the name is not one of them.
-fn reference_of(name: &str) -> &'static str {
-    ALIGNMENTS
-        .iter()
-        .find(|(shown, _)| shown.eq_ignore_ascii_case(name.trim()))
-        .map_or("top", |(_, reference)| *reference)
 }
 
 #[cfg(test)]
