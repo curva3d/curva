@@ -238,6 +238,7 @@ pub struct Settings {
 }
 
 /// What a recipe sees: the model, the answers so far, the mode chosen, and its options' values.
+#[derive(Clone)]
 pub struct Context<'a> {
     /// The settings each answer was given with, one for each of `values`.
     pub(crate) settings: &'a [Settings],
@@ -270,9 +271,27 @@ pub struct Context<'a> {
     /// The recipe's starting value for a number option, from the model and the answers so far
     /// ([`Recipe::default_number`]).
     default_number: fn(&Document, &[Value], &str) -> Option<f64>,
+    /// When set, the options are read as they stood when this answer was given ([`Context::placed`]).
+    reading: Option<usize>,
 }
 
 impl Context<'_> {
+    /// The same context, with the options read as they stood when answer `index` was given, as a
+    /// repeating command makes an object placed then. Its records are the ones [`Context::setting_at`]
+    /// reads.
+    #[must_use]
+    pub fn placed(&self, index: usize) -> Context<'_> {
+        Context {
+            reading: Some(index),
+            ..self.clone()
+        }
+    }
+
+    /// An option's value as answer `reading` gave it, when this context reads one.
+    fn recorded(&self, name: &str) -> Option<&str> {
+        self.reading.and_then(|index| self.setting_at(index, name))
+    }
+
     /// The selection made before the command, set aside while a step that it does not answer
     /// was asked ([`StepDef::setting_selection_aside`]); empty otherwise.
     #[must_use]
@@ -291,6 +310,9 @@ impl Context<'_> {
     /// A yes-or-no option's value.
     #[must_use]
     pub fn toggle(&self, name: &str) -> bool {
+        if let Some(value) = self.recorded(name) {
+            return value == "Yes";
+        }
         match self.options.iter().find(|o| o.name == name).map(|o| o.kind) {
             Some(OptionKind::Toggle(default)) => self
                 .doc
@@ -304,6 +326,9 @@ impl Context<'_> {
     /// A name option's value, or which of its two a flipped one holds.
     #[must_use]
     pub fn name(&self, name: &str) -> String {
+        if let Some(value) = self.recorded(name) {
+            return value.to_owned();
+        }
         match self.options.iter().find(|o| o.name == name).map(|o| o.kind) {
             Some(OptionKind::Name(default) | OptionKind::Flip(default, _)) => self
                 .doc
@@ -343,6 +368,13 @@ impl Context<'_> {
     pub fn number(&self, name: &str) -> f64 {
         if let Some((held, value)) = self.held
             && held == name
+        {
+            return value;
+        }
+        if let Some(value) = self
+            .recorded(name)
+            .and_then(|v| v.split(',').next())
+            .and_then(|v| v.parse::<f64>().ok())
         {
             return value;
         }
@@ -537,5 +569,6 @@ fn context_of<'a, R: Recipe>(
         set_aside,
         flipped,
         default_number: R::default_number,
+        reading: None,
     }
 }

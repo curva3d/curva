@@ -8,6 +8,13 @@ pub(super) fn architecture(pen: &Pen<'_>, key: &str) -> bool {
         "wall" => wall(pen),
         "door" => door(pen),
         "slab" => slab(pen),
+        "railing" => {
+            pen.line((2.0, 8.0), (20.0, 8.0));
+            pen.line((2.0, 14.0), (20.0, 14.0));
+            pen.line((4.0, 8.0), (4.0, 14.0));
+            pen.line((11.0, 8.0), (11.0, 14.0));
+            pen.line((18.0, 8.0), (18.0, 14.0));
+        }
         "window" => window(pen),
         "wallrectangle" => wall_rectangle(pen),
         "wallfromcurves" => wall_from_curves(pen),

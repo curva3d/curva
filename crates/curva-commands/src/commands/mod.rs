@@ -39,6 +39,7 @@ mod documentation;
 mod edit;
 mod files;
 mod layouts;
+pub use layouts::layout::{new_sheet, usual_paper};
 pub mod mesh;
 #[cfg(test)]
 mod mesh_subd_harness;
@@ -375,6 +376,7 @@ mod tests {
         ("Wall", &["0,0", "3000,0"]),
         ("SectionLine", &["0,0", "10,0"]),
         ("WallRectangle", &["0,0"]),
+        ("Railing", &["0,0"]),
         ("InterpCrv", &["0,0", "9,0"]),
         ("Curve", &["0,0", "9,0"]),
         ("Dim", &["0,0", "10,0"]),
@@ -541,6 +543,7 @@ mod tests {
         "SelDot",
         "SelClippingPlane",
         "SelBlockInstance",
+        "SelRailings",
         "SelShortCrv",
         "SelSmall",
         "SelPlanarCrv",

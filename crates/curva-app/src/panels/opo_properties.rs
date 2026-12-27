@@ -2,10 +2,13 @@
 //! §4): OPO's parameters, grouped as OPO groups them, and a door's hinge and swing sides. A change
 //! rebuilds the object at once and is one undo step; a dragged number is one step when let go.
 
+use super::railing_rows::RAILING_ROW_PARAMETERS;
+use crate::panels::setting_units::Measure;
 use crate::*;
 use curva_architecture::doors::is_opening;
 use curva_architecture::library_inputs::{self, Group, Input};
 use curva_architecture::library_versions::{self, VERSION_KEY};
+use curva_architecture::railings::RAILING_TYPE;
 use curva_architecture::settings::{Parameter, current_parameters, parameters};
 use curva_architecture::slabs::SLAB_TYPE;
 use curva_architecture::walls::WALL_TYPE;
@@ -47,7 +50,7 @@ pub(crate) fn committed_number(
 }
 
 /// [`committed_number`] with a number field of the caller's own making.
-fn committed_drag(
+pub(crate) fn committed_drag(
     ui: &mut egui::Ui,
     key: egui::Id,
     shown: f64,
@@ -130,14 +133,22 @@ fn whole_range(name: &str) -> RangeInclusive<f64> {
 impl Curva {
     /// The settings of a wall or door, in OPO's groups, with a door's hinge and swing after them.
     pub(crate) fn opo_properties(&mut self, ui: &mut egui::Ui, id: u64, opo: &OpoObject) {
-        if opo.opo_type == WALL_TYPE || opo.opo_type == SLAB_TYPE {
+        if [WALL_TYPE, SLAB_TYPE, RAILING_TYPE].contains(&opo.opo_type.as_str()) {
             self.wall_level(ui, id, opo);
+        }
+        if opo.opo_type == RAILING_TYPE {
+            self.railing_size_rows(ui, id, opo);
         }
         let declared = declared(opo);
         let drawn = self.library_rows(ui, id, opo, &declared);
         let mut group = String::new();
         for parameter in by_group(declared.clone()) {
             if drawn.contains(&parameter.name) {
+                continue;
+            }
+            if opo.opo_type == RAILING_TYPE
+                && RAILING_ROW_PARAMETERS.contains(&parameter.name.as_str())
+            {
                 continue;
             }
             if set_by_level(&self.doc.state().levels, opo, &parameter.name) {
@@ -294,7 +305,8 @@ impl Curva {
                 "length" | "number" | "angle" => {
                     let key = ui.make_persistent_id(("opo-number", id, &parameter.name));
                     let shown = current.as_f64().unwrap_or(0.0);
-                    if let Some(number) = committed_number(ui, key, shown, -1e9..=1e9, 0.01) {
+                    let measure = Measure::of(&parameter.kind, self.doc.state().unit);
+                    if let Some(number) = measure.edit(ui, key, shown, &(-1e9..=1e9), 0.01) {
                         value = serde_json::json!(number);
                     }
                 }
@@ -366,7 +378,7 @@ impl Curva {
         });
     }
 
-    /// A wall's layers, each with its thickness in metres. Returns the whole list when one of
+    /// A wall's layers, each with its thickness. Returns the whole list when one of
     /// the thicknesses is committed; the layers themselves are not added or removed here.
     fn layer_thicknesses(
         &mut self,
@@ -375,6 +387,7 @@ impl Curva {
         name: &str,
         current: &Value,
     ) -> Option<Value> {
+        let measure = Measure::length(self.doc.state().unit);
         let mut layers = current.as_array().cloned().unwrap_or_default();
         let mut changed = false;
         ui.vertical(|ui| {
@@ -391,9 +404,7 @@ impl Curva {
                 let key = ui.make_persistent_id(("opo-layer", id, name, index));
                 ui.horizontal(|ui| {
                     ui.label(&material);
-                    if let Some(thickness) =
-                        committed_number(ui, key, shown, LAYER_THICKNESS, 0.001)
-                    {
+                    if let Some(thickness) = measure.edit(ui, key, shown, &LAYER_THICKNESS, 0.001) {
                         layer["thickness"] = serde_json::json!(thickness);
                         changed = true;
                     }
