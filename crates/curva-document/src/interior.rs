@@ -2,7 +2,7 @@
 //! from north, with the direction each looks into the room, the depth a view sees and the crop it
 //! shows. The views and their mark are made from these; nothing here touches the model.
 
-use crate::section_line::{CIRCLE_MM, reference_name};
+use crate::section_line::{ARROW_MM, CIRCLE_MM, reference_name};
 use curva_kernel::Point;
 
 /// One wall side of a room, as an interior elevation sees it.
@@ -138,17 +138,40 @@ pub fn crop(side: &InteriorSide, wall_height: f64) -> [f64; 2] {
     [side.length(), wall_height]
 }
 
-/// Where a side's mark (its circle and letter) sits in plan: inside the room, just in front of the
-/// side's middle. `unit` is the model's units per millimetre of a mark, as `mark_unit` gives it.
+/// The arrow a single mark draws toward `side`: from the edge of the mark's circle toward the
+/// middle of the side, `ARROW_MM` long on paper. `unit` is the model's units per millimetre of a
+/// mark, as `mark_unit` gives it. Returns the arrow's tail and tip, in plan (z is 0).
 #[must_use]
-pub fn mark_centre(side: &InteriorSide, unit: f64) -> Point {
+pub fn mark_arrow(mark: Point, side: &InteriorSide, unit: f64) -> [Point; 2] {
     let m = side.middle();
-    let step = 2.0 * CIRCLE_MM * unit;
-    [
-        m[0] + side.inward[0] * step,
-        m[1] + side.inward[1] * step,
-        0.0,
-    ]
+    let (dx, dy) = (m[0] - mark[0], m[1] - mark[1]);
+    let length = dx.hypot(dy);
+    let (ux, uy) = if length > 0.0 {
+        (dx / length, dy / length)
+    } else {
+        (side.inward[0], side.inward[1])
+    };
+    let tail_at = CIRCLE_MM / 2.0 * unit;
+    let tip_at = tail_at + ARROW_MM * unit;
+    let at = |k: f64| [mark[0] + ux * k, mark[1] + uy * k, 0.0];
+    [at(tail_at), at(tip_at)]
+}
+
+/// Whether `point` lies inside `outline` in plan (a closed ring of points, either way round).
+#[must_use]
+pub fn inside_outline(outline: &[Point], point: Point) -> bool {
+    let n = outline.len();
+    let mut inside = false;
+    for i in 0..n {
+        let (a, b) = (outline[i], outline[(i + 1) % n]);
+        if (a[1] > point[1]) != (b[1] > point[1]) {
+            let x = a[0] + (point[1] - a[1]) / (b[1] - a[1]) * (b[0] - a[0]);
+            if point[0] < x {
+                inside = !inside;
+            }
+        }
+    }
+    inside
 }
 
 #[cfg(test)]
@@ -231,12 +254,21 @@ mod tests {
     }
 
     #[test]
-    fn the_mark_sits_just_inside_the_middle_of_its_side() {
+    fn a_mark_points_its_arrow_at_the_side() {
         let sides = sides_clockwise(&room(1.0));
-        // The north wall's middle is (2000, 3000); its mark steps 2 circles into the room, 20 mm.
-        let centre = mark_centre(&sides[0], 1.0);
-        assert!(close(centre[0], 2000.0));
-        assert!(close(centre[1], 2980.0));
+        // A mark at the room's middle, with 1 unit per mm: the north wall's arrow starts at the
+        // circle's edge, 5 mm up, and is 3 mm long.
+        let [tail, tip] = mark_arrow([2000.0, 1500.0, 0.0], &sides[0], 1.0);
+        assert!(close(tail[0], 2000.0) && close(tail[1], 1505.0));
+        assert!(close(tip[1], 1508.0));
+    }
+
+    #[test]
+    fn a_point_is_inside_its_room_and_not_outside() {
+        let outline = room(1.0);
+        assert!(inside_outline(&outline, [2000.0, 1500.0, 0.0]));
+        assert!(!inside_outline(&outline, [5000.0, 1500.0, 0.0]));
+        assert!(!inside_outline(&outline, [2000.0, -10.0, 0.0]));
     }
 
     #[test]
