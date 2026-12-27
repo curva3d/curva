@@ -629,8 +629,7 @@ fn changing_a_style_width_moves_each_member_without_a_typed_width_and_undo_takes
 fn a_typed_material_stays_and_a_material_the_style_gave_follows_when_the_style_changes() {
     let mut doc = curva_document::Document::default();
     let mut record = column_record("Concrete", "Small", 300.0);
-    record
-        .sizes[0]
+    record.sizes[0]
         .values
         .insert("material".into(), serde_json::json!("concrete"));
     assert!(doc.add_object_style(record));
