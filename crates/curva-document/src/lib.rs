@@ -324,6 +324,12 @@ impl Document {
         &self.state
     }
 
+    /// Marks the model as changed without recording an undo step, for a change made while a drag
+    /// is still open or a setting that is not undoable. Caches built on the revision are let go.
+    pub(crate) fn touch(&mut self) {
+        self.revision.bump();
+    }
+
     /// Where the document was last saved or opened from.
     #[must_use]
     pub fn path(&self) -> Option<&Path> {
@@ -529,6 +535,7 @@ impl Document {
 
     /// Sets how feet and inches are shown.
     pub fn set_length_display(&mut self, display: units::LengthDisplay) {
+        self.touch();
         self.state.length_display = display;
     }
 
