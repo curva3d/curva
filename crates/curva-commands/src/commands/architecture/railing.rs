@@ -83,6 +83,11 @@ fn curve_paths(cx: &Context<'_>, used: &mut Vec<u64>) -> Result<Vec<Vec<Point>>,
 }
 
 impl Recipe for Railing {
+    /// An Enter closes a railing, which keeps the options it was closed with.
+    fn closes_object(&self, answer: &Value) -> bool {
+        matches!(answer, Value::Empty)
+    }
+
     const NAME: &'static str = "railing";
     const OPTIONS: &'static [OptionDef] = &[
         OptionDef::distance(HEIGHT, 1000.0, false),
@@ -128,20 +133,28 @@ impl Recipe for Railing {
     }
 
     /// Each railing's points, split at the Enter that closed it; a railing with fewer than two is left out.
-    fn runs_of(values: &[Value]) -> Vec<Vec<Point>> {
-        let mut runs: Vec<Vec<Point>> = vec![Vec::new()];
-        for value in values {
+    /// Each railing's path, split at the Enter that closed it, with that Enter's index.
+    fn runs_of(values: &[Value]) -> Vec<(Vec<Point>, Option<usize>)> {
+        let mut runs: Vec<(Vec<Point>, Option<usize>)> = vec![(Vec::new(), None)];
+        for (index, value) in values.iter().enumerate() {
             match value {
-                Value::Empty => runs.push(Vec::new()),
+                Value::Empty => {
+                    if let Some(run) = runs.last_mut() {
+                        run.1 = Some(index);
+                    }
+                    runs.push((Vec::new(), None));
+                }
                 Value::Point(p) => {
                     if let Some(run) = runs.last_mut() {
-                        run.push(*p);
+                        run.0.push(*p);
                     }
                 }
                 _ => {}
             }
         }
-        runs.into_iter().filter(|run| run.len() >= 2).collect()
+        runs.into_iter()
+            .filter(|(path, _)| path.len() >= 2)
+            .collect()
     }
 
     fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
@@ -207,69 +220,80 @@ impl Recipe for Railing {
     }
 
     fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
-        let mut used = Vec::new();
-        let paths = if cx.mode == Some(FROM_CURVES) {
-            curve_paths(cx, &mut used)?
-        } else {
-            let runs = runs_of(cx.values);
-            if runs.is_empty() {
-                return Ok(Made::default());
-            }
-            runs
-        };
-        if paths.is_empty() {
-            return Ok(Made::default());
+        if cx.mode == Some(FROM_CURVES) {
+            let mut used = Vec::new();
+            let paths = curve_paths(cx, &mut used)?;
+            return railings_of(cx, paths, used);
         }
-        let unit = cx.doc.state().unit.millimetres();
-        let settings = settings(cx);
-        // The values the person typed; a default never replaces the railing's own numbers.
-        let mut values = Values::new();
-        values.extend(settings.values(unit));
-        // Load-bearing is kept as the wall keeps it: the value is on the railing, on or off.
-        values.insert("load_bearing".into(), cx.toggle(LOAD_BEARING).into());
-        // The railing lies on the path by half its post, to the side the alignment says, and
-        // `Offset` moves it further.
-        let side = match cx.name(ALIGNMENT).to_ascii_lowercase().as_str() {
-            "right" => -0.5,
-            "left" => 0.5,
-            _ => 0.0,
-        };
-        let post = post_size_mm(&values) / unit;
-        let sideways = side * post + cx.number(OFFSET);
-        // Railings are drawn on the current level, `Elevation` above it.
-        let level = cx.doc.state().levels.current();
-        let height = level.map(|l| l.elevation);
-        let mut add = Vec::new();
-        for path in paths {
-            let mut path = offset_run(&path, sideways)
-                .ok_or_else(|| Message::new("error.offset_collapsed"))?;
-            for p in &mut path {
-                p[2] = height.unwrap_or(p[2]) + cx.number(ELEVATION);
-            }
-            if cx.previewing {
-                add.extend(preview(&path, &values, unit)?);
-                continue;
-            }
-            let mut railing = OpoObject::new(RAILING_TYPE).with_input(PATH, path);
-            railing.values.clone_from(&values);
-            railing.level = level.map(|level| OnLevel {
-                id: level.id,
-                reaches_above: false,
-            });
-            add.push(Shape::Opo(railing));
+        let mut made = Made::default();
+        for (path, closed_at) in runs_of(cx.values) {
+            let next = match closed_at {
+                Some(index) => railings_of(&cx.placed(index), vec![path], Vec::new())?,
+                None => railings_of(cx, vec![path], Vec::new())?,
+            };
+            made.add.extend(next.add);
+            made.remove.extend(next.remove);
+            made.message = next.message;
         }
-        let remove = if cx.toggle(DELETE_INPUT) && !cx.previewing {
-            used
-        } else {
-            Vec::new()
-        };
-        Ok(Made {
-            add,
-            remove,
-            message: (!cx.previewing).then(|| Message::new("done.railing")),
-            ..Made::default()
-        })
+        Ok(made)
     }
+}
+
+/// The railings of `paths`, made with the options `cx` gives: for a path closed by an Enter, the
+/// options as they stood then.
+fn railings_of(cx: &Context<'_>, paths: Vec<Vec<Point>>, used: Vec<u64>) -> Result<Made, Message> {
+    if paths.is_empty() {
+        return Ok(Made::default());
+    }
+    let unit = cx.doc.state().unit.millimetres();
+    let settings = settings(cx);
+    // The values the person typed; a default never replaces the railing's own numbers.
+    let mut values = Values::new();
+    values.extend(settings.values(unit));
+    // Load-bearing is kept as the wall keeps it: the value is on the railing, on or off.
+    values.insert("load_bearing".into(), cx.toggle(LOAD_BEARING).into());
+    // The railing lies on the path by half its post, to the side the alignment says, and
+    // `Offset` moves it further.
+    let side = match cx.name(ALIGNMENT).to_ascii_lowercase().as_str() {
+        "right" => -0.5,
+        "left" => 0.5,
+        _ => 0.0,
+    };
+    let post = post_size_mm(&values) / unit;
+    let sideways = side * post + cx.number(OFFSET);
+    // Railings are drawn on the current level, `Elevation` above it.
+    let level = cx.doc.state().levels.current();
+    let height = level.map(|l| l.elevation);
+    let mut add = Vec::new();
+    for path in paths {
+        let mut path =
+            offset_run(&path, sideways).ok_or_else(|| Message::new("error.offset_collapsed"))?;
+        for p in &mut path {
+            p[2] = height.unwrap_or(p[2]) + cx.number(ELEVATION);
+        }
+        if cx.previewing {
+            add.extend(preview(&path, &values, unit)?);
+            continue;
+        }
+        let mut railing = OpoObject::new(RAILING_TYPE).with_input(PATH, path);
+        railing.values.clone_from(&values);
+        railing.level = level.map(|level| OnLevel {
+            id: level.id,
+            reaches_above: false,
+        });
+        add.push(Shape::Opo(railing));
+    }
+    let remove = if cx.toggle(DELETE_INPUT) && !cx.previewing {
+        used
+    } else {
+        Vec::new()
+    };
+    Ok(Made {
+        add,
+        remove,
+        message: (!cx.previewing).then(|| Message::new("done.railing")),
+        ..Made::default()
+    })
 }
 
 /// What the preview of a path shows: the real railing, or the path alone when it is not one.
