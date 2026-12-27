@@ -1094,4 +1094,30 @@ mod tests {
                 .is_some_and(|s| !s.lost && s.slab == slab)
         );
     }
+
+    #[test]
+    fn a_picked_stair_side_switches_its_railing_on() {
+        let mut doc = Document::default();
+        run(&mut doc, &["stair", "0,0", "4000,0", ""]);
+        let stair = doc
+            .state()
+            .objects
+            .iter()
+            .map(|o| o.id)
+            .find(|&id| {
+                doc.opo_object(id)
+                    .is_some_and(|o| curva_architecture::stairs::is_stair(&o.opo_type))
+            })
+            .expect("a stair");
+        let mut processor = crate::Processor::default();
+        processor.submit(&mut doc, "railing");
+        processor.submit(&mut doc, "onobject");
+        doc.select(&[stair]);
+        processor.submit(&mut doc, "");
+        // Left of a stair running along +x is +y.
+        processor.submit(&mut doc, "2000,800");
+        processor.submit(&mut doc, "");
+        let switched = doc.opo_object(stair).expect("the stair");
+        assert_eq!(switched.values["railing_left"], true);
+    }
 }
