@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 
 mod angle;
 mod arc_length;
+mod chain;
 mod hatch;
 mod leader;
 mod linear;
@@ -18,6 +19,7 @@ mod text;
 
 pub use angle::*;
 pub use arc_length::*;
+pub use chain::{join_chain, split_chain};
 pub use hatch::*;
 pub use leader::*;
 pub use linear::*;
