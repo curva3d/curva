@@ -161,4 +161,19 @@ mod tests {
         assert_eq!(processor.preview(&doc, Some([10.0, 9.0, 0.0]), "").len(), 3);
         assert_eq!(doc.state().objects.len(), 2);
     }
+
+    /// Two picks on one polyline's segments that are the same curve say why nothing is cut.
+    #[test]
+    fn two_picks_on_one_curve_say_there_is_no_corner() {
+        let mut doc = Document::default();
+        let path = vec![[0.0; 3], [10.0, 0.0, 0.0], [10.0, 10.0, 0.0]];
+        doc.add(Curve::polyline(path, false).unwrap());
+        let mut processor = Processor::default();
+        processor.submit(&mut doc, "chamfer");
+        processor.click(&mut doc, [5.0, 0.0, 0.0]);
+        processor.click(&mut doc, [10.0, 5.0, 0.0]);
+        let last = processor.log().last().cloned().unwrap_or_default();
+        assert!(last.contains("one curve"), "{last}");
+        assert_eq!(doc.state().objects.len(), 1);
+    }
 }

@@ -90,6 +90,16 @@ mod tests {
         doc.state().objects[0].curve().unwrap().clone()
     }
 
+    /// A curve with one point, finished with Enter, says it needs two rather than ending silently.
+    #[test]
+    fn one_point_says_a_curve_needs_two() {
+        let mut doc = Document::default();
+        let processor = run(&mut doc, &["curve", "0,0", ""]);
+        let last = processor.log().last().cloned().unwrap_or_default();
+        assert!(last.contains("at least two"), "{last}");
+        assert!(doc.state().objects.is_empty());
+    }
+
     #[test]
     fn sharp_ends_where_it_starts() {
         let mut doc = Document::default();

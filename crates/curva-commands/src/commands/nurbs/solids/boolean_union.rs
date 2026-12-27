@@ -402,4 +402,17 @@ mod united_tests {
         let whole = united(&made).unwrap().unwrap();
         assert!((whole.volume().unwrap() - 16.0).abs() < 1e-6);
     }
+
+    /// Two solids that do not touch are refused with that reason, not with "nothing would be left".
+    #[test]
+    fn disjoint_solids_are_refused_as_not_touching() {
+        let mut doc = Document::default();
+        let a = doc.add_body(Body::cuboid([0.0; 3], [2.0, 2.0, 2.0]).unwrap());
+        let b = doc.add_body(Body::cuboid([10.0, 0.0, 0.0], [2.0, 2.0, 2.0]).unwrap());
+        doc.select(&[a, b]);
+        let processor = run(&mut doc, &["booleanunion"]);
+        let last = processor.log().last().cloned().unwrap_or_default();
+        assert!(last.contains("do not touch"), "{last}");
+        assert!(!last.contains("Nothing would be left"), "{last}");
+    }
 }
