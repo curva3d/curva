@@ -316,3 +316,87 @@ fn a_wall_with_solids_is_a_wall_of_the_same_type() {
         Some(Shape::Opo(_))
     ));
 }
+
+/// The layer an object is on.
+fn layer_of(doc: &Document, id: u64) -> u64 {
+    doc.state()
+        .objects
+        .iter()
+        .find(|o| o.id == id)
+        .expect("the object is in the model")
+        .layer
+}
+
+#[test]
+fn a_locked_wall_refuses_an_add_and_is_named() {
+    let mut doc = Document::default();
+    let wall = wall_at(&mut doc, "0");
+    let added = add_box(&mut doc);
+    doc.set_layer_locked(layer_of(&doc, wall), true);
+    let processor = pick_and_run(&mut doc, "addsolids", wall, &[added]);
+    assert!(
+        (volume(&doc, wall) - WALL_MM3).abs() < TOLERANCE,
+        "the locked wall is unchanged"
+    );
+    assert!(
+        doc.state().objects.iter().any(|o| o.id == added),
+        "the solid stays in the model"
+    );
+    assert!(
+        processor
+            .log()
+            .iter()
+            .any(|line| line.contains("locked") && line.contains(&wall.to_string())),
+        "the refusal names the wall: {:?}",
+        processor.log()
+    );
+}
+
+#[test]
+fn a_locked_solid_refuses_a_cut_and_is_named() {
+    let mut doc = Document::default();
+    let wall = wall_at(&mut doc, "0");
+    let cut = cut_box(&mut doc);
+    let cutters = doc.add_layer("cutters".to_owned());
+    doc.move_to_layer(&[cut], cutters);
+    doc.set_layer_locked(cutters, true);
+    let processor = pick_and_run(&mut doc, "subtractsolids", wall, &[cut]);
+    assert!(
+        (volume(&doc, wall) - WALL_MM3).abs() < TOLERANCE,
+        "the wall is not cut"
+    );
+    assert!(
+        doc.state().objects.iter().any(|o| o.id == cut),
+        "the locked solid stays"
+    );
+    assert!(
+        processor
+            .log()
+            .iter()
+            .any(|line| line.contains("locked") && line.contains(&cut.to_string())),
+        "the refusal names the solid: {:?}",
+        processor.log()
+    );
+}
+
+#[test]
+fn a_locked_wall_refuses_extract_and_keeps_its_cut() {
+    let mut doc = Document::default();
+    let wall = wall_at(&mut doc, "0");
+    let cut = cut_box(&mut doc);
+    pick_and_run(&mut doc, "subtractsolids", wall, &[cut]);
+    let objects_before = doc.state().objects.len();
+    doc.set_layer_locked(layer_of(&doc, wall), true);
+    let mut processor = Processor::default();
+    doc.select(&[wall]);
+    processor.submit(&mut doc, "extractsolids");
+    assert_eq!(
+        doc.state().objects.len(),
+        objects_before,
+        "nothing is extracted"
+    );
+    assert!(
+        (volume(&doc, wall) - 3.3e9).abs() < TOLERANCE,
+        "the cut stays in the wall"
+    );
+}

@@ -2,7 +2,7 @@
 //! which keep them and are built without them (spec `docs/specs/architecture-solids.md`). The
 //! solids leave the model as objects of their own; `ExtractSolids` takes them back out where they are.
 
-use super::solid_plan::{NOT_TOUCHING, touching};
+use super::solid_plan::{NOT_TOUCHING, refuse_locked, touching};
 use crate::Message;
 use crate::commands::bodies_of;
 use crate::recipe::{Context, Edit, Made, OptionDef, Recipe, StepDef, Value};
@@ -45,6 +45,8 @@ impl Recipe for SubtractSolids {
         if walls.is_empty() || bodies.is_empty() {
             return Ok(made);
         }
+        refuse_locked(cx.doc, &walls)?;
+        refuse_locked(cx.doc, solids)?;
         // Each solid is cut from the picked walls it touches; one that touches none refuses the pick.
         let plan = touching(cx.doc, &walls, &bodies, NOT_TOUCHING)?;
         for (wall, taken) in &plan {

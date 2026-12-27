@@ -887,6 +887,7 @@ done.subtractsolids = {0} solid(s) cut from {1} wall(s)
 prompt.extractsolids.walls = Pick the walls to take solids out of
 done.extractsolids = {0} solid(s) taken out of {1} wall(s)
 error.solids.not_touching = A solid must touch a picked wall to be added to it or cut from it. Pick solids that touch the walls.
+error.solids.locked = Object {0} is on a locked layer, so its solids cannot be changed. Unlock the layer first.
 ui.bevy.failed = The graphics card refused to draw the views' surfaces ({0}), so only lines are shown. Restarting Curva may help; this is also written in curva.log.
 ui.assistant.connect = Connect an account, a local model, or an API key.
 ui.assistant.chatgpt = ChatGPT

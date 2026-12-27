@@ -44,3 +44,18 @@ pub(crate) fn touching(
     per_wall.retain(|(_, taken)| !taken.is_empty());
     Ok(per_wall)
 }
+
+/// The reason a pick is refused when a wall or solid is on a locked layer.
+pub(crate) const LOCKED: &str = "error.solids.locked";
+
+/// Refuses the pick, naming the first of `ids` that is on a locked layer. A locked object is
+/// refused by name here, not left out by the picker.
+pub(crate) fn refuse_locked(doc: &Document, ids: &[u64]) -> Result<(), Message> {
+    let state = doc.state();
+    for object in state.objects.iter().filter(|o| ids.contains(&o.id)) {
+        if state.layer_locked(object.layer) {
+            return Err(Message::with(LOCKED, vec![object.id.to_string()]));
+        }
+    }
+    Ok(())
+}
