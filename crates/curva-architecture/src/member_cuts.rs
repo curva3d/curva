@@ -433,3 +433,102 @@ mod cut_tests {
         assert_eq!(values["end_cut_nz"].as_f64(), Some(1.0));
     }
 }
+
+/// How a beam's end is cut: square to its axis, vertical (its plane holds the vertical axis), or at
+/// an angle from square, in degrees, leaning in the vertical plane through the beam.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum EndCut {
+    Square,
+    Vertical,
+    Angle(f64),
+}
+
+/// The normal of a beam's end cut at `end`, pointing out of the beam. None for a beam with no
+/// length, a vertical cut of a beam that runs straight up or down (it has no horizontal direction
+/// to cut along), or an angle that is not strictly between -90 and 90 degrees.
+#[must_use]
+pub fn end_cut_normal(path: &[Point; 2], end: usize, cut: EndCut) -> Option<Point> {
+    let axis = outward(path, end)?;
+    let normal = match cut {
+        EndCut::Square => axis,
+        EndCut::Vertical => [axis[0], axis[1], 0.0],
+        EndCut::Angle(degrees) => {
+            if !(degrees > -90.0 && degrees < 90.0) {
+                return None;
+            }
+            let t = degrees.to_radians();
+            axis.map(|x| x * t.cos()).zip([0.0, 0.0, t.sin()]).map(|(a, b)| a + b)
+        }
+    };
+    let len = length(normal);
+    (len > 1e-9).then(|| normal.map(|x| x / len))
+}
+
+/// Writes `cut` at `end` into a beam's values, as a plane cut with its normal. False, and nothing
+/// written, when the cut has no normal for this beam (see [`end_cut_normal`]).
+pub fn set_end_cut(values: &mut Map<String, Value>, path: &[Point; 2], end: usize, cut: EndCut) -> bool {
+    match end_cut_normal(path, end, cut) {
+        Some(normal) => {
+            set_cut(values, end, normal);
+            true
+        }
+        None => false,
+    }
+}
+
+/// Takes the cut off a beam's `end`: its plane and normal values.
+pub fn clear_end_cut(values: &mut Map<String, Value>, end: usize) {
+    let name = if end == 0 { "start_cut" } else { "end_cut" };
+    values.remove(name);
+    for axis in ["x", "y", "z"] {
+        values.remove(&format!("{name}_n{axis}"));
+    }
+}
+
+#[cfg(test)]
+mod end_cut_tests {
+    use super::*;
+
+    fn close(a: Point, b: Point) -> bool {
+        a.iter().zip(b).all(|(x, y)| (x - y).abs() < 1e-9)
+    }
+
+    #[test]
+    fn a_square_cut_is_perpendicular_to_the_axis_at_each_end() {
+        let path = [[0.0, 0.0, 0.0], [1000.0, 0.0, 0.0]];
+        assert!(close(end_cut_normal(&path, 1, EndCut::Square).expect("a normal"), [1.0, 0.0, 0.0]));
+        assert!(close(end_cut_normal(&path, 0, EndCut::Square).expect("a normal"), [-1.0, 0.0, 0.0]));
+    }
+
+    #[test]
+    fn a_vertical_cut_of_a_sloped_beam_keeps_the_plane_vertical() {
+        // The axis rises 45 degrees; its horizontal part is along x, so the cut's normal is along x.
+        let path = [[0.0, 0.0, 0.0], [1000.0, 0.0, 1000.0]];
+        assert!(close(end_cut_normal(&path, 1, EndCut::Vertical).expect("a normal"), [1.0, 0.0, 0.0]));
+    }
+
+    #[test]
+    fn a_vertical_cut_of_a_column_has_no_normal() {
+        let column = [[0.0, 0.0, 0.0], [0.0, 0.0, 3000.0]];
+        assert_eq!(end_cut_normal(&column, 1, EndCut::Vertical), None);
+    }
+
+    #[test]
+    fn an_angle_cut_leans_the_square_normal_toward_the_vertical() {
+        let path = [[0.0, 0.0, 0.0], [1000.0, 0.0, 0.0]];
+        let h = std::f64::consts::FRAC_1_SQRT_2;
+        assert!(close(end_cut_normal(&path, 1, EndCut::Angle(45.0)).expect("a normal"), [h, 0.0, h]));
+        assert_eq!(end_cut_normal(&path, 1, EndCut::Angle(90.0)), None);
+    }
+
+    #[test]
+    fn a_cut_is_written_and_cleared_per_end() {
+        let path = [[0.0, 0.0, 0.0], [1000.0, 0.0, 0.0]];
+        let mut values = Map::new();
+        assert!(set_end_cut(&mut values, &path, 1, EndCut::Square));
+        assert_eq!(values["end_cut"], "plane");
+        assert!(!values.contains_key("start_cut"));
+        clear_end_cut(&mut values, 1);
+        assert!(!values.contains_key("end_cut") && !values.contains_key("end_cut_nx"));
+    }
+}
