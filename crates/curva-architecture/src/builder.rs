@@ -493,7 +493,10 @@ fn door_copy(
     let across_um = (across * 1000.0).round() + 0.0;
     // Doors on walls with other base_offsets are other copies: the lift is part of the key.
     let lift_um = (placed.lift * 1000.0).round() + 0.0;
-    let key = format!("door {:016x} {across_um} {lift_um} {unit}", placed.copy.key);
+    let key = format!(
+        "{} {:016x} {across_um} {lift_um} {unit}",
+        placed.kind, placed.copy.key
+    );
     let mut m = scaled(1.0 / unit, across);
     // The door stands with its wall: the wall's base_offset above its path, in model units.
     m[3][2] = placed.lift / unit;
