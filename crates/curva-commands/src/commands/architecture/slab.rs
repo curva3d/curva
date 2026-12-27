@@ -9,15 +9,31 @@ use crate::Message;
 use crate::commands::arguments::objects;
 use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef, Value};
 use curva_architecture::slabs::{self, BOUNDARY, SLAB_TYPE};
-use curva_document::Shape;
 use curva_document::levels::OnLevel;
-use curva_document::opo::OpoObject;
+use curva_document::opo::{OpoObject, StyleRef};
+use curva_document::{Document, Shape};
 use curva_kernel::{Curve, Point};
 
 const REFERENCE: &str = "Reference";
+const STYLE: &str = "Style";
 const CURVES: &str = "Curves";
 const START: &str = "prompt.slab.start";
 const NEXT: &str = "prompt.slab.next";
+
+/// The slab styles the document holds, by name, with `Default` first when the document has no
+/// style of that name: its layers are the template's.
+fn style_names(doc: &Document) -> Vec<String> {
+    let mut names: Vec<String> = doc
+        .object_styles()
+        .iter()
+        .filter(|s| s.kind == "slab")
+        .map(|s| s.name.clone())
+        .collect();
+    if !names.iter().any(|n| n == slabs::DEFAULT_STYLE) {
+        names.insert(0, slabs::DEFAULT_STYLE.to_owned());
+    }
+    names
+}
 
 /// The `Reference` option's names, with OPO's own for each.
 const FACES: [(&str, &str); 3] = [
@@ -41,12 +57,17 @@ impl Recipe for Slab {
     const OPTIONS: &'static [OptionDef] = &[
         OptionDef::signed_distance(OFFSET, 0.0),
         OptionDef::name(REFERENCE, "Top"),
+        OptionDef::name(STYLE, slabs::DEFAULT_STYLE),
         OptionDef::mode(CURVES),
         OptionDef::undo(),
     ];
 
-    fn choices(&self, _cx: &Context<'_>, option: &str) -> Option<Vec<String>> {
-        (option == REFERENCE).then(|| FACES.iter().map(|(name, _)| (*name).to_owned()).collect())
+    fn choices(&self, cx: &Context<'_>, option: &str) -> Option<Vec<String>> {
+        match option {
+            REFERENCE => Some(FACES.iter().map(|(name, _)| (*name).to_owned()).collect()),
+            STYLE => Some(style_names(cx.doc)),
+            _ => None,
+        }
     }
 
     fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
@@ -54,7 +75,7 @@ impl Recipe for Slab {
             return vec![
                 StepDef::objects("prompt.slab.curves")
                     .curves()
-                    .offering(&[OFFSET, REFERENCE]),
+                    .offering(&[OFFSET, REFERENCE, STYLE]),
             ];
         }
         let values = cx.values;
@@ -88,9 +109,9 @@ impl Recipe for Slab {
             }
         };
         let offered: &[&'static str] = if values.is_empty() {
-            &[OFFSET, REFERENCE, CURVES]
+            &[OFFSET, REFERENCE, STYLE, CURVES]
         } else {
-            &[OFFSET, REFERENCE, "Undo"]
+            &[OFFSET, REFERENCE, STYLE, "Undo"]
         };
         steps.push(pending.offering(offered));
         steps
@@ -139,8 +160,22 @@ impl Recipe for Slab {
         }
         let unit = cx.doc.state().unit.millimetres();
         let values = settings(cx, unit);
+        // What the solids are built from: the style's layers, when the document holds the style.
+        let built = {
+            let settings = slabs::StyleSettings {
+                style: Some(cx.name(STYLE)),
+                ..slabs::read_style(&values)
+            };
+            let layers = slabs::style_layers(cx.doc.object_styles(), &settings)
+                .map_err(|e| Message::with("error.geometry", vec![e.to_string()]))?;
+            let mut built = values.clone();
+            if let Some(layers) = layers {
+                built.insert("layers".to_owned(), layers);
+            }
+            built
+        };
         for floor in &floors {
-            let solids = slabs::solids(&floor.outline, &floor.holes, &values, unit)
+            let solids = slabs::solids(&floor.outline, &floor.holes, &built, unit)
                 .map_err(|e| Message::with("error.geometry", vec![e.to_string()]))?;
             if cx.previewing {
                 add.extend(solids.into_iter().map(Shape::Body));
@@ -151,6 +186,10 @@ impl Recipe for Slab {
                 slab = slab.with_input(&slabs::hole(n), hole.clone());
             }
             slab.values.clone_from(&values);
+            slab.style = Some(StyleRef {
+                name: cx.name(STYLE),
+                size: None,
+            });
             slab.level = level.map(|level| OnLevel {
                 id: level.id,
                 reaches_above: false,

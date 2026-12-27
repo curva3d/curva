@@ -96,6 +96,10 @@ pub fn values(reference: &str, offset: f64) -> Values {
     values
 }
 
+/// The name of the style that is the template's own layers, when the document holds no style of
+/// that name: a slab that uses it keeps the layers it was saved with.
+pub const DEFAULT_STYLE: &str = "Default";
+
 /// The keys of a slab's style settings, kept with its values: its own thicknesses by layer id
 /// (metres), and whether it is load bearing. The style it uses is the object's `style`
 /// ([`OpoObject::style`]), as columns and beams keep theirs, so that a renamed style finds it.
