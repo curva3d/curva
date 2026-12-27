@@ -148,6 +148,10 @@ pub struct Document {
     saved: Option<Box<unsaved::Saved>>,
     /// How much undo may keep. Not saved: the app sets it from the user's settings.
     undo_limits: UndoLimits,
+    /// The undo mark and the state from before a block edit began, while one is open: the edit
+    /// is one undo step when it is saved, undo cannot go past its start, and cancelling it goes
+    /// back to the state here. Not saved.
+    block_edit_start: Option<(usize, Box<State>)>,
     path: Option<PathBuf>,
     /// Tells this model from every other made in the run: a new or opened file gets a new one. Not saved.
     identity: identity::Identity,
@@ -620,6 +624,14 @@ impl Document {
 
     /// Steps back one change. Returns false when there is nothing to undo.
     pub fn undo(&mut self) -> bool {
+        // Undo goes step by step inside a block edit, and never past its start.
+        if self
+            .block_edit_start
+            .as_ref()
+            .is_some_and(|(mark, _)| self.undo_mark() <= *mark)
+        {
+            return false;
+        }
         let Some(Step {
             state, selection, ..
         }) = self.undo.pop()
@@ -653,6 +665,11 @@ impl Document {
 
     /// Writes the document to a file and remembers the location.
     pub fn save(&mut self, path: &Path) -> Result<(), FileError> {
+        // A block edit still open is saved into its block first, so the file never holds copies
+        // standing in for a block (the edit is one undo step, as when it is finished).
+        if self.block_edit_start.is_some() {
+            self.finish_block_edit();
+        }
         // A live remake still running gets a moment to finish; otherwise its last good shape is saved.
         self.finish_remakes_for_save();
         self.write_copy(path)?;

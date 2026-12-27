@@ -473,6 +473,10 @@ impl Document {
             .objects
             .clone();
         let instances = self.instances_of(definition);
+        // The model as it was before the edit: the edit is one undo step from here when saved,
+        // and cancelling it goes back here.
+        let origin = Box::new(self.state.clone());
+        let mark = self.undo_mark();
         for object in &mut self.state.objects {
             if instances.contains(&object.id) {
                 std::sync::Arc::make_mut(object).hidden = true;
@@ -490,12 +494,26 @@ impl Document {
             placement,
             objects: added.clone(),
         });
+        self.block_edit_start = Some((mark, origin));
         Some(added)
     }
 
+    /// Cancels the block edit open, if any: the model goes back to how it was before the edit
+    /// began, and the edit's steps leave the undo history. Returns whether there was one.
+    pub fn cancel_block_edit(&mut self) -> bool {
+        let Some((mark, origin)) = self.block_edit_start.take() else {
+            return false;
+        };
+        self.undo.truncate(mark.saturating_sub(self.undo_dropped));
+        self.redo.clear();
+        self.restore(*origin);
+        true
+    }
+
     /// Saves the definition being edited from the objects being edited (and any added to the
-    /// edit since), and shows its instances again.
+    /// edit since), and shows its instances again. The whole edit becomes one undo step.
     pub fn finish_block_edit(&mut self) -> Option<u64> {
+        let start = self.block_edit_start.take();
         let edit = self.state.block_edit.take()?;
         let back = inverse(&edit.placement)?;
         let objects: Vec<Object> = self
@@ -516,6 +534,9 @@ impl Document {
             if instances.contains(&object.id) {
                 std::sync::Arc::make_mut(object).hidden = false;
             }
+        }
+        if let Some((mark, origin)) = start {
+            self.squash_undo(mark, *origin);
         }
         Some(edit.definition)
     }
