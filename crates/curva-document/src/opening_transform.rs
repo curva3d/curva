@@ -138,6 +138,7 @@ impl Document {
         map: impl Fn(Point) -> Point,
     ) -> usize {
         let mut stayed = 0;
+        let unit_mm = self.state.unit.millimetres();
         for &(id, place) in places {
             let Some(host) = self
                 .state
@@ -181,10 +182,29 @@ impl Document {
                 swing_flipped: flipped(y, across),
                 at: host.at,
             };
+            // A window's sill moves with it: its height above the wall base follows the new z, in
+            // metres as the window keeps it. A sill that would go below the wall base leaves it where
+            // it was.
+            let sill = self
+                .state
+                .object(id)
+                .and_then(|object| match &object.shape {
+                    Shape::Opo(opo) => opo.values.get("sill_height").and_then(|v| v.as_f64()),
+                    _ => None,
+                });
+            let new_sill = sill.map(|s| s + (origin[2] - place.origin[2]) * unit_mm / 1000.0);
+            if new_sill.is_some_and(|s| s < 0.0) {
+                stayed += 1;
+                continue;
+            }
             if let Some(object) = self.state.object_mut(id) {
                 let object = std::sync::Arc::make_mut(object);
                 if let Shape::Opo(opo) = &mut object.shape {
                     opo.host = Some(moved);
+                    if let Some(s) = new_sill {
+                        opo.values
+                            .insert("sill_height".to_owned(), serde_json::json!(s));
+                    }
                 }
                 object.recipe = None;
             }
@@ -300,6 +320,24 @@ mod tests {
         doc.translate(&[door], [9000.0, 0.0, 0.0]);
         assert_eq!(host_of(&doc, door).distance, 2000.0);
         assert_eq!(doc.openings_stayed(), 1, "the command line says it stayed");
+    }
+
+    #[test]
+    fn a_window_moved_up_keeps_its_height_on_its_wall_with_the_sill_raised() {
+        let (mut doc, _, door) = wall_and_door();
+        let id = doc.state().objects.last().expect("the opening").id;
+        let _ = door;
+        let mut opening = doc.opo_object(id).cloned().expect("the opening");
+        opening
+            .values
+            .insert("sill_height".to_owned(), serde_json::json!(0.9));
+        doc.edit_opo(id, |o| *o = opening.clone());
+        doc.translate(&[id], [0.0, 0.0, 500.0]);
+        let sill = doc
+            .opo_object(id)
+            .and_then(|o| o.values.get("sill_height"))
+            .and_then(|v| v.as_f64());
+        assert!((sill.expect("a sill") - 1.4).abs() < 1e-9, "{sill:?}");
     }
 
     #[test]
