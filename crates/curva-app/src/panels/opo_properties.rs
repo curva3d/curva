@@ -2,6 +2,7 @@
 //! §4): OPO's parameters, grouped as OPO groups them, and a door's hinge and swing sides. A change
 //! rebuilds the object at once and is one undo step; a dragged number is one step when let go.
 
+use super::member_profile;
 use crate::panels::setting_units::MeasureField;
 use crate::*;
 use curva_architecture::doors::is_opening;
@@ -276,6 +277,10 @@ impl Curva {
     /// One setting: its label and the widget for its kind. Kinds the panel cannot edit yet
     /// (property sets, materials, colours, components) show as a dash.
     fn opo_setting(&mut self, ui: &mut egui::Ui, id: u64, opo: &OpoObject, parameter: &Parameter) {
+        if parameter.name == "profile_kind" && member_profile::is_member(opo) {
+            self.member_profile_row(ui, id, opo, parameter);
+            return;
+        }
         let current = opo
             .values
             .get(&parameter.name)
@@ -345,6 +350,32 @@ impl Curva {
             }
         });
         self.commit_setting(id, opo, parameter, value, &current);
+    }
+
+    /// A column's or beam's profile: the library's profiles and the document's own, in one list.
+    fn member_profile_row(
+        &mut self,
+        ui: &mut egui::Ui,
+        id: u64,
+        opo: &OpoObject,
+        parameter: &Parameter,
+    ) {
+        let shown = member_profile::shown(&self.doc, opo);
+        let choices = member_profile::choices(&self.doc);
+        let mut chosen = shown.clone();
+        ui.horizontal(|ui| {
+            ui.label(&parameter.label);
+            ui_kit::dropdown(ui, ("opo-member-profile", id), shown.clone(), |ui| {
+                for (name, _) in &choices {
+                    ui_kit::pick(ui, &mut chosen, name.clone(), name);
+                }
+            });
+        });
+        if chosen != shown
+            && let Some(choice) = choices.iter().find(|(name, _)| *name == chosen)
+        {
+            member_profile::choose(&mut self.doc, id, choice);
+        }
     }
 
     /// Stores a changed setting as one undo step. A library input changed on an object saved

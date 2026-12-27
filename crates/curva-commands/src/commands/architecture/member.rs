@@ -7,7 +7,7 @@
 use crate::Message;
 use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef, Value};
 use curva_architecture::member_cuts;
-use curva_architecture::members::{self, BEAM_TYPE, COLUMN_TYPE, Kind, Section};
+use curva_architecture::members::{self, BEAM_TYPE, COLUMN_TYPE, Kind, PROFILES, Section};
 use curva_architecture::slabs::SLAB_TYPE;
 use curva_document::Shape;
 use curva_document::levels::OnLevel;
@@ -28,15 +28,6 @@ const TO_LEVEL_ABOVE: &str = "ToLevelAbove";
 const COVERED: &str = "Covered";
 /// How far the column's top goes past its cover's lowest height.
 const EXTENSION: &str = "Extension";
-
-/// The profiles, as the command names them, with OPO's own name for each.
-const PROFILES: [(&str, &str); 5] = [
-    ("Rectangle", "rectangle"),
-    ("Circle", "circle"),
-    ("IBeam", "i_section"),
-    ("RectangularHollow", "rect_hollow"),
-    ("CircularHollow", "circ_hollow"),
-];
 
 /// The justifications, as the command names them, with OPO's (horizontal, vertical) for each.
 const JUSTIFICATIONS: [(&str, (&str, &str)); 9] = [

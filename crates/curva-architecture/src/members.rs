@@ -21,6 +21,16 @@ pub const COLUMN_TYPE: &str = "IfcColumn";
 /// The name of the input that holds the member's path.
 pub const PATH: &str = "path";
 
+/// The library profiles a column or beam may take, as the commands and Properties name them, with
+/// OPO's own name for each (`profile_kind`).
+pub const PROFILES: [(&str, &str); 5] = [
+    ("Rectangle", "rectangle"),
+    ("Circle", "circle"),
+    ("IBeam", "i_section"),
+    ("RectangularHollow", "rect_hollow"),
+    ("CircularHollow", "circ_hollow"),
+];
+
 /// The OPO library's beam (class template `IfcBeam`, CC0-1.0).
 const BEAM_OBJECT: &[u8] = include_bytes!("../assets/IfcBeam/object.ifcx");
 /// The OPO library's column (class template `IfcColumn`, CC0-1.0).
