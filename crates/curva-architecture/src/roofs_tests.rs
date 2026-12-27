@@ -406,4 +406,10 @@ mod edge_rule_tests {
             "{ridges:?}"
         );
     }
+
+    #[test]
+    fn long_and_short_name_the_rectangles_own_sides_and_auto_is_the_long_one() {
+        assert_eq!(gable_ends(&RECT, "long"), gable_ends(&RECT, "auto"));
+        assert_eq!(gable_ends(&RECT, "short"), gable_ends(&RECT, "y"));
+    }
 }

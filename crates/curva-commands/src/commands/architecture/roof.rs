@@ -27,9 +27,14 @@ const ALIGNMENT: &str = "Alignment";
 const ELEVATION: &str = "Elevation";
 const LOAD_BEARING: &str = "Load bearing";
 const RIDGE: &str = "Ridge";
+/// Whether the roof is linked to its level: on takes the level it is drawn on, off takes none.
+const LINK_LEVEL: &str = "LinkToLevels";
+/// The text a roof shows in a table or a tag: its description, and its tag.
+const DESCRIPTION: &str = "Description";
+const TAG: &str = "Tag";
 
 /// The ridge choices for a gable: the longer side, or along x or y of the roof.
-const RIDGES: [&str; 3] = ["Auto", "Along", "Across"];
+const RIDGES: [&str; 3] = ["Auto", "LongSide", "ShortSide"];
 
 /// The alignment choices, with OPO's `reference` name for each.
 const ALIGNMENTS: [(&str, &str); 4] = [
@@ -92,6 +97,9 @@ impl Recipe for Roof {
         OptionDef::distance(ELEVATION, 0.0, true),
         OptionDef::toggle(LOAD_BEARING, true),
         OptionDef::name(RIDGE, "Auto"),
+        OptionDef::toggle(LINK_LEVEL, true),
+        OptionDef::name(DESCRIPTION, ""),
+        OptionDef::name(TAG, ""),
         OptionDef::mode(CURVES),
         OptionDef::mode(THREE_POINT),
         OptionDef::mode(TWO_CORNERS),
@@ -165,6 +173,9 @@ impl Recipe for Roof {
                 THREE_POINT,
                 TWO_CORNERS,
                 CURVES,
+                LINK_LEVEL,
+                DESCRIPTION,
+                TAG,
             ]
         } else {
             &[
@@ -247,10 +258,18 @@ impl Recipe for Roof {
                 roof = roof.with_input(&slabs::hole(n), hole);
             }
             roof.values.clone_from(&values);
-            roof.level = level.map(|level| OnLevel {
+            let linked = if cx.toggle(LINK_LEVEL) { level } else { None };
+            roof.level = linked.map(|level| OnLevel {
                 id: level.id,
                 reaches_above: false,
             });
+            for (key, option) in [("description", DESCRIPTION), ("tag", TAG)] {
+                let text = cx.name(option);
+                if !text.is_empty() {
+                    roof.values
+                        .insert(key.to_owned(), serde_json::Value::String(text));
+                }
+            }
             add.push(Shape::Opo(roof));
         }
         Ok(Made {
@@ -285,11 +304,14 @@ fn settings(cx: &Context<'_>) -> Values {
     values
 }
 
-/// OPO's `ridge_along` for a ridge choice: `Along` is x of the roof, `Across` is y, and `Auto` the longer side.
+/// OPO's `ridge_along` for a ridge choice: `LongSide` and `ShortSide` are the rectangle's own sides,
+/// `Auto` the longer one; the older `Along` (x) and `Across` (y) are kept so saved roofs still read.
 fn ridge_of(name: &str) -> &'static str {
     match name.trim().to_ascii_lowercase().as_str() {
         "along" => "x",
         "across" => "y",
+        "shortside" => "short",
+        "longside" => "long",
         _ => "auto",
     }
 }
@@ -642,5 +664,90 @@ mod two_corner_tests {
     fn corners_in_line_or_one_corner_make_no_roof() {
         assert!(two_corners(&[[0.0, 0.0, 0.0], [6000.0, 0.0, 0.0]]).is_empty());
         assert!(two_corners(&[[0.0, 0.0, 0.0]]).is_empty());
+    }
+}
+
+#[cfg(test)]
+mod roof_text_tests {
+    use crate::commands::run;
+    use curva_document::Document;
+    use curva_document::opo::OpoObject;
+
+    fn roofs(doc: &Document) -> Vec<OpoObject> {
+        doc.state()
+            .objects
+            .iter()
+            .filter_map(|o| doc.opo_object(o.id))
+            .filter(|o| o.opo_type == "IfcRoof")
+            .cloned()
+            .collect()
+    }
+
+    #[test]
+    fn a_roof_keeps_the_description_and_tag_it_is_given() {
+        let mut doc = Document::default();
+        run(
+            &mut doc,
+            &[
+                "roof",
+                "description",
+                "Clay tile",
+                "tag",
+                "R1",
+                "0,0",
+                "6000,0",
+                "6000,4000",
+                "0,4000",
+                "",
+            ],
+        );
+        let roofs = roofs(&doc);
+        assert_eq!(roofs.len(), 1);
+        assert_eq!(roofs[0].values["description"], "Clay tile");
+        assert_eq!(roofs[0].values["tag"], "R1");
+    }
+}
+
+#[cfg(test)]
+mod roof_level_link_tests {
+    use crate::commands::run;
+    use curva_document::Document;
+    use curva_document::opo::OpoObject;
+
+    fn roofs(doc: &Document) -> Vec<OpoObject> {
+        doc.state()
+            .objects
+            .iter()
+            .filter_map(|o| doc.opo_object(o.id))
+            .filter(|o| o.opo_type == "IfcRoof")
+            .cloned()
+            .collect()
+    }
+
+    #[test]
+    fn a_roof_is_linked_to_its_level_unless_the_link_is_turned_off() {
+        let mut doc = Document::default();
+        let ground = doc.add_level("Ground floor", 0.0).unwrap();
+        run(
+            &mut doc,
+            &["roof", "0,0", "6000,0", "6000,4000", "0,4000", ""],
+        );
+        assert_eq!(roofs(&doc)[0].level.map(|l| l.id), Some(ground));
+
+        let mut off = Document::default();
+        off.add_level("Ground floor", 0.0).unwrap();
+        run(
+            &mut off,
+            &[
+                "roof",
+                "linktolevels",
+                "0,0",
+                "6000,0",
+                "6000,4000",
+                "0,4000",
+                "",
+            ],
+        );
+        assert!(roofs(&off)[0].level.is_none());
     }
 }
