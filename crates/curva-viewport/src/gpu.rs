@@ -200,6 +200,9 @@ fn pipeline_reading(
     })
 }
 
+/// The three id lists the pick table is built from: the objects, the selection and the hidden ones.
+type IdLists<'a> = (&'a Arc<Vec<u64>>, &'a Arc<Vec<u64>>, &'a Arc<Vec<u64>>);
+
 impl LineRenderer {
     /// Prepares the drawing programs for a target image format, drawn with a depth buffer in
     /// [`DEPTH_FORMAT`].
@@ -442,7 +445,7 @@ impl LineRenderer {
         device: &wgpu::Device,
         queue: &wgpu::Queue,
         slot: usize,
-        (objects, selection, hidden): (&Arc<Vec<u64>>, &Arc<Vec<u64>>, &Arc<Vec<u64>>),
+        (objects, selection, hidden): IdLists<'_>,
     ) {
         let Some(view) = self.slots.get_mut(slot) else {
             return;
