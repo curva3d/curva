@@ -552,6 +552,13 @@ pub trait Command {
         Vec::new()
     }
 
+    /// What Escape does while the command asks for a pick that answers one of its options: goes
+    /// back to the options, changing nothing, and gives the step that asks for them. `None` (the
+    /// default) when Escape ends the command instead.
+    fn escape_back(&mut self, _doc: &mut Document) -> Option<Step> {
+        None
+    }
+
     /// Whether, when the command is ended with Escape, what it has already put in the model
     /// stays, as Rhino keeps the copies Copy placed. Nothing stays by default.
     fn keeps_on_cancel(&self) -> bool {

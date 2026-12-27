@@ -39,6 +39,8 @@ pub struct RecipeCommand<R: Recipe> {
     mode: Option<&'static str>,
     /// Waiting for a number option's new value.
     typing_option: Option<&'static str>,
+    /// Waiting for the pick that fills this option (see [`OptionKind::Pick`]).
+    picking: Option<&'static str>,
     /// Whether the number being typed is the second of a two-length option's.
     typing_second: bool,
     /// What the second is offered as: the first, when one was just typed.
@@ -153,6 +155,7 @@ impl<R: Recipe> RecipeCommand<R> {
                     OptionKind::Name(_) | OptionKind::Flip(..) => {
                         format!("{}={}", o.name, cx.name(o.name))
                     }
+                    OptionKind::Pick { .. } => o.name.to_owned(),
                     OptionKind::Mode
                     | OptionKind::Finish
                     | OptionKind::Undo
@@ -701,8 +704,18 @@ impl<R: Recipe> RecipeCommand<R> {
         })
     }
 
+    /// Asks for the pick that fills the option `name`.
+    fn ask_pick(&mut self, name: &'static str, prompt: &'static str) -> Step {
+        self.picking = Some(name);
+        Step::Ask(Request {
+            allow_empty: true,
+            ..Request::new(prompt, Kind::MeshParts)
+        })
+    }
+
     fn choose_option(&mut self, doc: &mut Document, name: &'static str) -> Step {
         match R::OPTIONS.iter().find(|o| o.name == name).map(|o| o.kind) {
+            Some(OptionKind::Pick { prompt, .. }) => self.ask_pick(name, prompt),
             Some(OptionKind::Toggle(_)) => {
                 let now = self.context(doc, &self.values).toggle(name);
                 doc.remember(&key(R::NAME, name), f64::from(u8::from(!now)));

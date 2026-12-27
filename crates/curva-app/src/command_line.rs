@@ -404,7 +404,7 @@ impl Curva {
             }
             self.typed.clear();
             self.highlight = 0;
-            self.processor.cancel(&mut self.doc);
+            self.processor.escape(&mut self.doc);
         }
         let keys = &self.settings.keys;
         let delete = !self.naming_layer

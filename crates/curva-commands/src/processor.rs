@@ -577,6 +577,22 @@ impl Processor {
         self.dialogs = on;
     }
 
+    /// Escape: a command at a pick for one of its options goes back to them (see
+    /// [`Command::escape_back`]); otherwise the command is cancelled.
+    pub fn escape(&mut self, doc: &mut Document) {
+        let back = if self.working.is_none() {
+            self.active
+                .as_mut()
+                .and_then(|active| active.command.escape_back(doc))
+        } else {
+            None
+        };
+        match back {
+            Some(step) => self.take_step(doc, step),
+            None => self.cancel(doc),
+        }
+    }
+
     /// Stops the running command and discards what it changed.
     pub fn cancel(&mut self, doc: &mut Document) {
         // Work on its own thread is asked to stop, and what it would have done is dropped.
