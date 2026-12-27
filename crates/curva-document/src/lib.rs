@@ -74,7 +74,9 @@ pub use shape::Shape;
 mod file_error;
 mod save_problem;
 mod unsaved;
+mod view_layers;
 mod views;
+pub use view_layers::{ViewLayer, view_layer};
 pub use views::{SavedCPlane, SavedView, views_for_viewports};
 
 pub use history::{
