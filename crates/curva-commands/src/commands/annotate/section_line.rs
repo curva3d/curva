@@ -310,6 +310,43 @@ mod tests {
     }
 
     #[test]
+    fn a_section_line_is_a_polyline_on_the_sections_layer_with_two_arrows() {
+        let mut doc = Document::default();
+        run(&mut doc, &["SectionLine", "0,0", "5000,0", "", ""]);
+        let line = doc.state().section_lines[0].clone();
+        let layer = doc.layer_of(line.object).expect("on a layer");
+        let name = doc
+            .layers()
+            .iter()
+            .find(|l| l.id == layer)
+            .map(|l| l.name.clone());
+        assert_eq!(name.as_deref(), Some(curva_document::section_line::LAYER));
+        // New lines draw their arrows from their record, so none are stored as objects.
+        assert!(!line.arrows_stored);
+    }
+
+    #[test]
+    fn the_viewing_side_follows_the_click() {
+        let mut doc = Document::default();
+        run(&mut doc, &["SectionLine", "0,0", "5000,0", "", "0,-2000"]);
+        assert!(doc.state().section_lines[0].flip);
+        let mut doc = Document::default();
+        run(&mut doc, &["SectionLine", "0,0", "5000,0", "", "0,2000"]);
+        assert!(!doc.state().section_lines[0].flip);
+    }
+
+    #[test]
+    fn the_reference_is_suggested_and_the_depth_is_kept() {
+        let mut doc = Document::default();
+        run(&mut doc, &["SectionLine", "0,0", "5000,0", "", "0,2000"]);
+        let first = doc.state().section_lines[0].clone();
+        assert_eq!(first.reference, "A");
+        assert!((first.depth - 2000.0).abs() < 1e-9);
+        run(&mut doc, &["SectionLine", "0,1000", "5000,1000", "", ""]);
+        assert_eq!(doc.state().section_lines[1].reference, "B");
+    }
+
+    #[test]
     fn a_click_on_the_right_of_the_path_looks_right() {
         let mut doc = Document::default();
         run(&mut doc, &["SectionLine", "0,0", "5000,0", "", "0,-2000"]);
@@ -383,7 +420,7 @@ mod tests {
     }
 
     #[test]
-    fn a_line_needs_two_points() {
+    fn a_section_line_needs_two_points() {
         let mut doc = Document::default();
         run(&mut doc, &["SectionLine", "0,0", ""]);
         assert!(doc.state().section_lines.is_empty());
