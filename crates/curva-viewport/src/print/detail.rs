@@ -340,7 +340,16 @@ fn fill_marks(
             .map(|points| in_front(&points, true, camera))
             .filter_map(|points| placing.outline(&points))
             .collect();
-        if !face.is_empty() {
+        if !face.is_empty() && plan::is_plan(cuts) {
+            // On a plan the outlines stay as they were: a plan joins walls by its own rule.
+            for colour in &section.fills {
+                marks.push(Mark::Fill {
+                    contours: face.clone(),
+                    colour: colour_mode.ink(*colour),
+                    source: Some(section.object),
+                });
+            }
+        } else if !face.is_empty() {
             let key = join::body_key(&section.fills, section.colour);
             match bodies.iter_mut().find(|(k, ..)| *k == key) {
                 Some((_, _, _, faces)) => faces.push(face),
