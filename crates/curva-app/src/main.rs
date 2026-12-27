@@ -80,6 +80,8 @@ mod pan;
 mod pane_drawing;
 mod panels;
 mod part_picking;
+#[cfg(test)]
+mod plan_above_tests;
 mod plan_pages;
 mod printing;
 mod recovery;

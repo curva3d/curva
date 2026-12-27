@@ -164,7 +164,13 @@ impl Curva {
     /// over the model, in a top view with the switch on. The vector page draws these itself when the
     /// `plan_pages` setting is on, so they are not drawn twice then. Painted before grips and
     /// dimensions, so those lie over them; egui draws them, so they cannot be picked or snapped.
-    pub(crate) fn paint_overhead(&self, ui: &egui::Ui, pane: usize, rect: egui::Rect, size: [f64; 2]) {
+    pub(crate) fn paint_overhead(
+        &self,
+        ui: &egui::Ui,
+        pane: usize,
+        rect: egui::Rect,
+        size: [f64; 2],
+    ) {
         if self.shows_sheet(pane)
             || self.panes[pane].view != StandardView::Top
             || self.settings.plan_pages
@@ -187,7 +193,8 @@ impl Curva {
             let mut overlay = self.overhead_overlay.borrow_mut();
             if overlay.key != Some(key) {
                 overlay.key = Some(key);
-                overlay.lines = Arc::new(curva_viewport::print::overhead_polylines(state, &[], cut));
+                overlay.lines =
+                    Arc::new(curva_viewport::print::overhead_polylines(state, &[], cut));
             }
             Arc::clone(&overlay.lines)
         };
