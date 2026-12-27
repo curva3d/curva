@@ -5,7 +5,7 @@ use crate::outline_join;
 use curva_kernel::{Curve, Point};
 
 /// What an area is measured to: the outer face of the walls, their centre line or their inner face.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Measure {
     Outer,
     Centre,
@@ -817,5 +817,367 @@ mod interior_tests {
             let at = interior_point(&outline).expect("a point inside the L");
             assert!(inside(&outline, at));
         }
+    }
+}
+
+// Following the walls: a floor area keeps what it was made from, and a change to its walls remakes
+// it, so the outline and its label agree with the table.
+
+/// The OPO type of a wall, as the wall command keeps it.
+pub const WALL_TYPE: &str = "IfcWall";
+/// The user text a floor area keeps: its record of walls and face, its pick, its courtyards, its
+/// area and its level. Its label keeps the pick of the building it names.
+pub const RECORD_KEY: &str = "follows_walls";
+/// The pick key of a floor area: a point inside its building.
+pub const PICK_KEY: &str = "floor_area.pick";
+/// The courtyard key: the points inside each courtyard's opening.
+pub const COURTYARDS_KEY: &str = "floor_area.courtyards";
+/// The area key: the area in square metres, to two places.
+pub const AREA_KEY: &str = "floor_area.area";
+/// The level key: the id of the floor area's level, or nothing.
+pub const LEVEL_KEY: &str = "floor_area.level";
+/// The label key: the pick of the floor area the label belongs to.
+pub const LABEL_KEY: &str = "floor_area.label";
+
+/// One building's floor area, worked out from the walls of a level.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Draft {
+    /// The outline, measured to the face chosen.
+    pub outline: Vec<Point>,
+    /// The area in square metres, with the courtyards taken out.
+    pub area: f64,
+    /// Where the area text goes: a point inside the outline.
+    pub label_at: Point,
+    /// A point inside the building: it names the building when the walls change.
+    pub pick: Point,
+    /// The points inside each courtyard's opening.
+    pub courtyards: Vec<Point>,
+    /// The walls and the face the outline is worked out from.
+    pub record: crate::follows_walls::FollowsWalls,
+    /// The level the walls are on.
+    pub level: Option<u64>,
+}
+
+impl Draft {
+    /// The user text the outline keeps.
+    #[must_use]
+    pub fn outline_text(&self) -> Vec<(String, String)> {
+        vec![
+            (
+                RECORD_KEY.to_owned(),
+                serde_json::to_string(&self.record).unwrap_or_default(),
+            ),
+            (
+                PICK_KEY.to_owned(),
+                serde_json::to_string(&self.pick).unwrap_or_default(),
+            ),
+            (
+                COURTYARDS_KEY.to_owned(),
+                serde_json::to_string(&self.courtyards).unwrap_or_default(),
+            ),
+            (AREA_KEY.to_owned(), format!("{:.2}", self.area)),
+            (LEVEL_KEY.to_owned(), level_key(self.level)),
+        ]
+    }
+
+    /// The user text the label keeps: the pick of the building it names.
+    #[must_use]
+    pub fn label_text(&self) -> Vec<(String, String)> {
+        vec![(
+            LABEL_KEY.to_owned(),
+            serde_json::to_string(&self.pick).unwrap_or_default(),
+        )]
+    }
+}
+
+/// The level key a floor area keeps: its level's id, or nothing when it has none.
+#[must_use]
+pub fn level_key(level: Option<u64>) -> String {
+    level.map(|id| id.to_string()).unwrap_or_default()
+}
+
+/// The outline and area of the building whose outer loop holds `pick`, measured to `measure` with the
+/// courtyards taken out. The courtyards are out of the outer face already, and the measured loop loses
+/// the same amount.
+///
+/// # Errors
+///
+/// A message when no building holds the pick, or the walls do not join.
+pub fn outline_of(
+    outlines: &[Curve],
+    pick: Point,
+    courtyards: &[Point],
+    measure: Measure,
+    mm: f64,
+) -> Result<(Vec<Point>, f64), String> {
+    let footprint = all_footprints(outlines, courtyards, mm)?
+        .into_iter()
+        .find(|footprint| inside(&footprint.outline, pick))
+        .ok_or_else(|| "no building at the pick".to_owned())?;
+    let measured = measure_outline(outlines, &footprint.outline, measure)?;
+    let taken = square_metres(&footprint.outline, mm) - footprint.area_m2;
+    let area = square_metres(&measured, mm) - taken;
+    Ok((measured, area))
+}
+
+/// The floor areas of a level, one per building: each outline measured to `measure` with the
+/// courtyards taken out. A pick gives the one building holding it.
+///
+/// # Errors
+///
+/// The gap in the walls, by its place, when nothing on the level closes into a building; or why a
+/// pick finds no building.
+pub fn drafts(
+    doc: &crate::Document,
+    level: Option<u64>,
+    measure: Measure,
+    pick: Option<Point>,
+    courtyards: &[Point],
+) -> Result<Vec<Draft>, String> {
+    let mm = doc.state().unit.millimetres();
+    let lines = crate::rooms::level_walls(doc, level);
+    let outlines = wall_outlines(&lines)?;
+    let picks: Vec<Point> = match pick {
+        Some(at) => vec![at],
+        None => {
+            let found = all_footprints(&outlines, courtyards, mm)?;
+            if found.is_empty() {
+                let ends = free_ends(&lines);
+                if !ends.is_empty() {
+                    return Err(gap_message(&ends));
+                }
+            }
+            found
+                .iter()
+                .filter_map(|footprint| interior_point(&footprint.outline))
+                .collect()
+        }
+    };
+    let walls: Vec<u64> = doc
+        .state()
+        .objects
+        .iter()
+        .filter(|object| {
+            matches!(&object.shape, crate::Shape::Opo(opo)
+                if opo.opo_type == WALL_TYPE && opo.level.as_ref().map(|on| on.id) == level)
+        })
+        .map(|object| object.id)
+        .collect();
+    let record = crate::follows_walls::FollowsWalls {
+        walls,
+        measure,
+        offset: 0.0,
+    };
+    let mut made = Vec::new();
+    for at in picks {
+        let (outline, area) = outline_of(&outlines, at, courtyards, measure, mm)?;
+        let label_at = interior_point(&outline).unwrap_or(at);
+        made.push(Draft {
+            outline,
+            area,
+            label_at,
+            pick: at,
+            courtyards: courtyards.to_vec(),
+            record: record.clone(),
+            level,
+        });
+    }
+    Ok(made)
+}
+
+/// The area of the buildings on a level, in square metres, as the areas table gives it: the floor
+/// areas on the level when it has any, else the outer face of its walls. None where the walls do not
+/// close.
+#[must_use]
+pub fn level_area(doc: &crate::Document, level: Option<u64>) -> Option<f64> {
+    let key = level_key(level);
+    let floor: Vec<f64> = doc
+        .state()
+        .objects
+        .iter()
+        .filter(|object| object.user_text.get(LEVEL_KEY) == Some(&key))
+        .filter_map(|object| object.user_text.get(AREA_KEY)?.parse().ok())
+        .collect();
+    if !floor.is_empty() {
+        return Some(floor.iter().sum());
+    }
+    let mm = doc.state().unit.millimetres();
+    let lines = crate::rooms::level_walls(doc, level);
+    let Ok(outlines) = wall_outlines(&lines) else {
+        return None;
+    };
+    match all_footprints(&outlines, &[], mm) {
+        Ok(found) if !found.is_empty() => {
+            Some(found.iter().map(|footprint| footprint.area_m2).sum())
+        }
+        _ => free_ends(&lines).is_empty().then_some(0.0),
+    }
+}
+
+impl crate::Document {
+    /// Brings every floor area up to date with its walls: its outline and its label are worked out
+    /// again from its record, so a wall that moves moves the area.
+    pub(crate) fn refresh_floor_areas(&mut self) {
+        let mm = self.state.unit.millimetres();
+        let mut updates: Vec<(usize, Vec<Point>, f64, Point, Point)> = Vec::new();
+        for (index, object) in self.state.objects.iter().enumerate() {
+            let Some(record) = object
+                .user_text
+                .get(RECORD_KEY)
+                .and_then(|text| serde_json::from_str::<crate::follows_walls::FollowsWalls>(text).ok())
+            else {
+                continue;
+            };
+            let Some(pick) = object
+                .user_text
+                .get(PICK_KEY)
+                .and_then(|text| serde_json::from_str::<Point>(text).ok())
+            else {
+                continue;
+            };
+            let courtyards: Vec<Point> = object
+                .user_text
+                .get(COURTYARDS_KEY)
+                .and_then(|text| serde_json::from_str(text).ok())
+                .unwrap_or_default();
+            let lines: Vec<crate::rooms::WallLine> = record
+                .walls
+                .iter()
+                .filter_map(|id| self.state.objects.iter().find(|other| other.id == *id))
+                .filter_map(|other| match &other.shape {
+                    crate::Shape::Opo(opo) => Some(opo),
+                    _ => None,
+                })
+                .flat_map(|opo| crate::rooms::wall_lines(opo, mm))
+                .collect();
+            let Ok(outlines) = wall_outlines(&lines) else {
+                continue;
+            };
+            let Ok((outline, area)) = outline_of(&outlines, pick, &courtyards, record.measure, mm)
+            else {
+                continue;
+            };
+            let label_at = interior_point(&outline).unwrap_or(pick);
+            updates.push((index, outline, area, label_at, pick));
+        }
+        for (index, outline, area, label_at, pick) in updates {
+            let Ok(curve) = curva_kernel::Curve::polyline(outline, true) else {
+                continue;
+            };
+            let unchanged = match &self.state.objects[index].shape {
+                crate::Shape::Curve(old) => {
+                    matches!((old.sample(), curve.sample()), (Ok(a), Ok(b)) if a == b)
+                }
+                _ => false,
+            };
+            if unchanged {
+                continue;
+            }
+            let object = std::sync::Arc::make_mut(&mut self.state.objects[index]);
+            object.shape = crate::Shape::Curve(curve);
+            object
+                .user_text
+                .insert(AREA_KEY.to_owned(), format!("{area:.2}"));
+            let pick_text = serde_json::to_string(&pick).unwrap_or_default();
+            let label = self
+                .state
+                .objects
+                .iter()
+                .position(|other| other.user_text.get(LABEL_KEY) == Some(&pick_text));
+            if let Some(at) = label {
+                let object = std::sync::Arc::make_mut(&mut self.state.objects[at]);
+                if let crate::Shape::Annotation(crate::annotation::Annotation::Text(text)) =
+                    &mut object.shape
+                {
+                    text.content = format!("{area:.2} m²");
+                    text.origin = label_at;
+                }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod follow_tests {
+    use super::*;
+    use crate::opo::{OpoObject, PATH};
+
+    /// A 300 mm wall on the centre line from `a` to `b`, on the level.
+    fn wall(doc: &mut crate::Document, a: [f64; 2], b: [f64; 2], level: u64) -> u64 {
+        let mut opo = OpoObject::new(WALL_TYPE);
+        opo.values
+            .insert("unconnected_height".to_owned(), serde_json::json!(3.0));
+        opo.values
+            .insert("layers".to_owned(), serde_json::json!([{ "thickness": 0.3 }]));
+        opo.inputs.insert(
+            PATH.to_owned(),
+            vec![[a[0], a[1], 0.0], [b[0], b[1], 0.0]],
+        );
+        let id = doc.add_opo(opo);
+        assert!(doc.put_on_level(id, Some(level)));
+        id
+    }
+
+    /// The four walls of a rectangle from (x0, y0), w by h in millimetres, on the level.
+    fn rectangle(doc: &mut crate::Document, x0: f64, y0: f64, w: f64, h: f64, level: u64) -> Vec<u64> {
+        let c = [[x0, y0], [x0 + w, y0], [x0 + w, y0 + h], [x0, y0 + h]];
+        (0..4).map(|i| wall(doc, c[i], c[(i + 1) % 4], level)).collect()
+    }
+
+    /// Adds a floor area the way the command does: its outline and its user text.
+    fn add_floor_area(doc: &mut crate::Document, draft: &Draft) -> u64 {
+        let curve =
+            curva_kernel::Curve::polyline(draft.outline.clone(), true).expect("a closed outline");
+        let id = doc.add_shape(crate::Shape::Curve(curve));
+        for (key, value) in draft.outline_text() {
+            doc.set_user_text(&[id], &key, &value);
+        }
+        id
+    }
+
+    fn area_of(doc: &crate::Document, id: u64) -> f64 {
+        doc.state()
+            .objects
+            .iter()
+            .find(|object| object.id == id)
+            .and_then(|object| object.user_text.get(AREA_KEY))
+            .and_then(|text| text.parse().ok())
+            .expect("a floor area")
+    }
+
+    #[test]
+    fn a_courtyard_is_46_00_in_the_draft_and_in_the_table() {
+        let mut doc = crate::Document::default();
+        let ground = doc.add_level("Ground floor", 0.0).expect("a level");
+        rectangle(&mut doc, 0.0, 0.0, 8000.0, 6000.0, ground);
+        rectangle(&mut doc, 2000.0, 2000.0, 4000.0, 2000.0, ground);
+        let courtyard = drafts(&doc, Some(ground), Measure::Outer, None, &[[4000.0, 3000.0, 0.0]])
+            .expect("the courtyard house");
+        assert!((courtyard[0].area - 46.00).abs() < 1e-6, "got {}", courtyard[0].area);
+        add_floor_area(&mut doc, &courtyard[0]);
+        let table = level_area(&doc, Some(ground)).expect("the walls close");
+        assert!((table - 46.00).abs() < 1e-6, "got {table}");
+    }
+
+    #[test]
+    fn moving_a_wall_moves_the_area_and_undo_brings_it_back() {
+        let mut doc = crate::Document::default();
+        let ground = doc.add_level("Ground floor", 0.0).expect("a level");
+        let walls = rectangle(&mut doc, 0.0, 0.0, 8000.0, 6000.0, ground);
+        let draft = drafts(&doc, Some(ground), Measure::Outer, None, &[]).expect("the house")[0].clone();
+        let id = add_floor_area(&mut doc, &draft);
+        assert!((area_of(&doc, id) - 52.29).abs() < 1e-6);
+        // The east wall moves 500 mm out: the outer face is 8800 by 6300, 55.44 m².
+        doc.edit_opo(walls[1], |opo| {
+            opo.inputs.insert(
+                PATH.to_owned(),
+                vec![[8500.0, 0.0, 0.0], [8500.0, 6000.0, 0.0]],
+            );
+        });
+        assert!((area_of(&doc, id) - 55.44).abs() < 1e-6, "got {}", area_of(&doc, id));
+        let table = level_area(&doc, Some(ground)).expect("the walls close");
+        assert!((table - 55.44).abs() < 1e-6, "got {table}");
+        assert!(doc.undo());
+        assert!((area_of(&doc, id) - 52.29).abs() < 1e-6, "got {}", area_of(&doc, id));
     }
 }

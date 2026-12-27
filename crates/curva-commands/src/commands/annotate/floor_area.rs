@@ -1,19 +1,16 @@
 //! The FloorArea command: the gross outline of each building on the current level, drawn as a closed
-//! curve with its area written inside. Without a pick every building counts; a picked point takes the
-//! building whose outline holds it. Up to three courtyards may be given by a point each, which are
-//! taken out of their building. A gap in the walls is named by its place.
+//! curve with its area written inside. Each outline keeps what it was made from, so a change to its
+//! walls remakes it. Without a pick every building counts; a picked point takes the building holding
+//! it. Courtyards are points inside their openings, given until Enter; a gap in the walls is named by
+//! its place.
 
 use crate::Message;
 use crate::commands::annotate::text::usual_height;
-use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef, Value};
+use crate::recipe::{Context, Edit, Made, OptionDef, Recipe, StepDef, Value};
 use curva_document::Shape;
 use curva_document::annotation::{Annotation, Text, TextAlign};
-use curva_document::floor_area::{
-    Measure, all_footprints, footprint_at, free_ends, gap_message, interior_point, measure_outline,
-    square_metres, wall_outlines,
-};
-use curva_document::rooms::level_walls;
-use curva_kernel::Curve;
+use curva_document::floor_area::{self, Measure};
+use curva_kernel::{Curve, Point};
 
 const MEASURE: &str = "Measure";
 const OUTER: &str = "OuterFace";
@@ -21,7 +18,7 @@ const CENTER: &str = "Center";
 const INNER: &str = "Inner";
 const MEASURE_WORDS: [&str; 3] = [OUTER, CENTER, INNER];
 
-/// The FloorArea recipe: an optional pick, then up to three courtyards, then Enter runs it.
+/// The FloorArea recipe: courtyard points until Enter, then the optional pick, then Enter runs it.
 pub(crate) struct FloorArea;
 
 impl Recipe for FloorArea {
@@ -29,9 +26,8 @@ impl Recipe for FloorArea {
     const OPTIONS: &'static [OptionDef] = &[OptionDef::name(MEASURE, OUTER)];
 
     fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
-        // Courtyards come first, one optional point at a time until Enter. Each answer, and the Enter
-        // that ends the run (an Empty answer), has its own step; after that the optional pick, then the
-        // options.
+        // Each courtyard answer, and the Enter that ends the run (an Empty answer), has its own step;
+        // after that the optional pick, then the options.
         let empty = cx.values.iter().position(|v| *v == Value::Empty);
         let answered = empty.unwrap_or(cx.values.len());
         let mut steps: Vec<StepDef> = (0..=answered)
@@ -57,40 +53,30 @@ impl Recipe for FloorArea {
             INNER => Measure::Inner,
             _ => Measure::Outer,
         };
-        let gap = |text: String| Message::with("error.floorarea.gap", vec![text]);
-        let mm = cx.doc.state().unit.millimetres();
-        let level = cx.doc.state().levels.current().map(|l| l.id);
-        let lines = level_walls(cx.doc, level);
-        let outlines = wall_outlines(&lines).map_err(gap)?;
         let empty = cx.values.iter().position(|v| *v == Value::Empty);
-        let courtyards: Vec<_> = cx.values[..empty.unwrap_or(cx.values.len())]
+        let courtyards: Vec<Point> = cx.values[..empty.unwrap_or(cx.values.len())]
             .iter()
             .filter_map(Value::point)
             .collect();
-        let pick = empty.and_then(|i| cx.values.get(i + 1)).and_then(Value::point);
-        let buildings = match pick {
-            Some(at) => match footprint_at(&outlines, at, &courtyards, mm) {
-                Ok(found) => vec![found],
-                Err(e) => return Err(gap(e)),
-            },
-            None => all_footprints(&outlines, &courtyards, mm).map_err(gap)?,
-        };
-        if buildings.is_empty() {
-            let ends = free_ends(&lines);
-            if !ends.is_empty() {
-                return Err(gap(gap_message(&ends)));
-            }
-        }
-        let mut made = Made::default();
+        let pick = empty
+            .and_then(|at| cx.values.get(at + 1))
+            .and_then(Value::point);
+        let level = cx.doc.state().levels.current().map(|l| l.id);
+        let drafts = floor_area::drafts(cx.doc, level, measure, pick, &courtyards)
+            .map_err(|e| Message::with("error.floorarea.gap", vec![e]))?;
         let [x, y] = cx.plane();
-        for building in buildings {
-            let outline = measure_outline(&outlines, &building.outline, measure)
-                .map_err(|e| Message::with("error.floorarea.gap", vec![e]))?;
-            let area = square_metres(&outline, mm);
-            let origin = interior_point(&outline).unwrap_or([0.0, 0.0, 0.0]);
+        let mut made = Made::default();
+        let mut texts: Vec<(usize, Vec<(String, String)>)> = Vec::new();
+        for draft in &drafts {
+            let Ok(curve) = Curve::polyline(draft.outline.clone(), true) else {
+                continue;
+            };
+            let outline = made.add.len();
+            made.add.push(Shape::Curve(curve));
+            let label = made.add.len();
             made.add.push(Shape::Annotation(Annotation::Text(Text {
-                content: format!("{area:.2} m²"),
-                origin,
+                content: format!("{:.2} m²", draft.area),
+                origin: draft.label_at,
                 x,
                 y,
                 height: usual_height(cx.doc),
@@ -101,10 +87,10 @@ impl Recipe for FloorArea {
                 heading_rows: 0,
                 total_rows: 0,
             })));
-            if let Ok(curve) = Curve::polyline(outline, true) {
-                made.add.push(Shape::Curve(curve));
-            }
+            texts.push((outline, draft.outline_text()));
+            texts.push((label, draft.label_text()));
         }
+        made.edits.push(Edit::UserText(texts));
         Ok(made)
     }
 }

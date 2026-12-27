@@ -153,7 +153,7 @@ fn tagged_rows(
         return finish_rows(cells, fields, view);
     }
     if schedule == "areas" {
-        let cells = area_rows(doc, fields, per_unit)
+        let cells = area_rows(doc, fields)
             .into_iter()
             .map(|cells| (None, cells))
             .collect();
@@ -178,34 +178,24 @@ fn tagged_rows(
 }
 
 /// The rows of an areas schedule: one per level, the top one first, with the gross area of the
-/// buildings on that level in square metres (the outer face of their walls, zero while the walls do
-/// not enclose one). It is worked out from the walls, so it follows them.
-fn area_rows(doc: &Document, fields: &[&Field], per_unit: f64) -> Vec<Vec<String>> {
+/// buildings on that level in square metres (the floor areas on the level, else the outer face of its walls; not closed where its walls do not close). It is worked out from the walls, so it follows them.
+fn area_rows(doc: &Document, fields: &[&Field]) -> Vec<Vec<String>> {
     doc.state()
         .levels
         .highest_first()
         .into_iter()
         .map(|level| {
-            let area = level_area(doc, Some(level.id), per_unit);
+            let area = crate::floor_area::level_area(doc, Some(level.id));
             fields
                 .iter()
                 .map(|field| match field.key {
                     "level" => level.name.clone(),
-                    "area" => format!("{area:.2}"),
+                    "area" => area.map_or_else(|| "not closed".to_owned(), |area| format!("{area:.2}")),
                     _ => String::new(),
                 })
                 .collect()
         })
         .collect()
-}
-
-/// The gross area of the buildings on a level, in square metres; zero when its walls enclose none.
-fn level_area(doc: &Document, level: Option<u64>, per_unit: f64) -> f64 {
-    let lines = crate::rooms::level_walls(doc, level);
-    crate::floor_area::wall_outlines(&lines)
-        .ok()
-        .and_then(|outlines| crate::floor_area::all_footprints(&outlines, &[], per_unit).ok())
-        .map_or(0.0, |found| found.iter().map(|footprint| footprint.area_m2).sum())
 }
 
 /// The keys a room carries, as the Space command writes them: the room marker, its name, its

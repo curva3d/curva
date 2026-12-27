@@ -66,7 +66,7 @@ pub fn level_walls(doc: &Document, level: Option<u64>) -> Vec<WallLine> {
 }
 
 /// The footprints of one wall object: none unless it has a path.
-fn wall_lines(object: &OpoObject, per_unit: f64) -> Vec<WallLine> {
+pub(crate) fn wall_lines(object: &OpoObject, per_unit: f64) -> Vec<WallLine> {
     let Some(path) = object.inputs.get(PATH) else {
         return Vec::new();
     };
