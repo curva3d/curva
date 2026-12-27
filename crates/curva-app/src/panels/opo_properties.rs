@@ -494,8 +494,18 @@ impl Curva {
         };
         if let Some(value) = value.filter(|value| Some(value) != current.as_ref()) {
             let name = &parameter.name;
-            // A library input changed on an object saved before versions moves it to the newest
-            // version, keeping the meaning it was drawn with.
+            // A door's or window's width slides it along its wall to keep it whole in its run, as
+            // the wall's rebuild does; a width that fits no run is refused, and left as it was.
+            let unit = self.doc.state().unit.millimetres();
+            let wall_paths: std::collections::BTreeMap<u64, Vec<curva_kernel::Point>> = chosen
+                .ids
+                .iter()
+                .filter_map(|id| self.doc.opo_object(*id).and_then(|o| o.host))
+                .filter_map(|host| {
+                    let path = self.doc.opo_object(host.wall)?.inputs.get(PATH)?.clone();
+                    Some((host.wall, path))
+                })
+                .collect();
             self.edit_each(&chosen.ids, |object| {
                 let library = library_inputs::of(&object.opo_type);
                 if library.iter().any(|input| input.name == name) {
@@ -503,7 +513,28 @@ impl Curva {
                 }
                 let own = declared(object).into_iter().find(|p| p.name == *name);
                 let default = own.map_or(Value::Null, |p| p.default);
+                let previous = object.values.get(name).cloned();
                 store(&mut object.values, name, value.clone(), &default);
+                if name.as_str() == "nominal_width"
+                    && let Some(host) = object.host
+                    && let Some(path) = wall_paths.get(&host.wall)
+                {
+                    match curva_document::opo::slide_for_width(path, object, unit, host.distance) {
+                        Some(distance) => {
+                            if let Some(host) = object.host.as_mut() {
+                                host.distance = distance;
+                            }
+                        }
+                        None => match previous {
+                            Some(old) => {
+                                object.values.insert(name.to_owned(), old);
+                            }
+                            None => {
+                                object.values.remove(name);
+                            }
+                        },
+                    }
+                }
             });
         }
     }

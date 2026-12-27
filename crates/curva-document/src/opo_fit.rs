@@ -51,3 +51,59 @@ fn run_at(path: &[Point], distance: f64) -> Option<(f64, f64)> {
         .find(|(i, (_, end))| distance <= *end || *i == last)
         .map(|(_, run)| *run)
 }
+
+/// The distance along its wall that keeps an opening whole inside its run once its width has
+/// changed, or `None` when the new width is wider than the run it stands on, so it cannot fit at
+/// all. The same rule as [`fitted_distance`], but refusing rather than keeping a distance that
+/// would overhang. `distance` is kept when the opening has no width of its own.
+pub fn slide_for_width(
+    path: &[Point],
+    opening: &OpoObject,
+    unit_mm: f64,
+    distance: f64,
+) -> Option<f64> {
+    let Some(width) = width_units(opening, unit_mm) else {
+        return Some(distance);
+    };
+    let half = width / 2.0;
+    let Some((start, end)) = run_at(path, distance) else {
+        return Some(distance);
+    };
+    if 2.0 * half > end - start {
+        return None;
+    }
+    Some(distance.clamp(start + half, end - half))
+}
+
+#[cfg(test)]
+mod slide_tests {
+    use super::*;
+
+    fn door(metres: f64) -> OpoObject {
+        let mut opo = OpoObject::new("door-single-swing");
+        opo.values
+            .insert("nominal_width".to_owned(), serde_json::json!(metres));
+        opo
+    }
+
+    #[test]
+    fn a_wider_door_slides_just_far_enough_to_stay_whole_in_its_run() {
+        // A 5000 mm wall, a 1200 mm door at 500 from its start: its centre must be 600 from each end.
+        let path = [[0.0, 0.0, 0.0], [5000.0, 0.0, 0.0]];
+        assert_eq!(slide_for_width(&path, &door(1.2), 1.0, 500.0), Some(600.0));
+    }
+
+    #[test]
+    fn a_width_that_does_not_fit_the_run_is_refused() {
+        let path = [[0.0, 0.0, 0.0], [5000.0, 0.0, 0.0]];
+        assert_eq!(slide_for_width(&path, &door(6.0), 1.0, 2500.0), None);
+    }
+
+    #[test]
+    fn in_a_metre_model_the_same_slide_holds() {
+        // A 5 m wall in a metre model (1000 mm to the unit): a 1.2 m door at 0.5 m slides to 0.6 m.
+        let path = [[0.0, 0.0, 0.0], [5.0, 0.0, 0.0]];
+        let slid = slide_for_width(&path, &door(1.2), 1000.0, 0.5).expect("it fits");
+        assert!((slid - 0.6).abs() < 1e-9);
+    }
+}
