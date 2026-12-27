@@ -140,7 +140,7 @@ pub(super) fn plain_parts(
     group: u64,
     before: usize,
 ) -> Option<Vec<Object>> {
-    use curva_document::annotation::{Annotation, Hatch};
+    use curva_document::annotation::Annotation;
     use curva_document::sheet::SheetParts;
     let (parts, origin, x, y) = match &o.shape {
         Shape::Annotation(Annotation::ScaleBar(bar)) => (
@@ -181,29 +181,10 @@ pub(super) fn plain_parts(
         }
         _ => return None,
     };
-    let shapes = parts
-        .lines
-        .into_iter()
-        .map(Shape::Curve)
-        .chain(parts.fills.into_iter().map(|loops| {
-            Shape::Annotation(Annotation::Hatch(Hatch {
-                loops,
-                pattern: "Solid".to_owned(),
-                scale: 1.0,
-                rotation: 0.0,
-                base: origin,
-                x,
-                y,
-            }))
-        }))
-        .chain(
-            parts
-                .texts
-                .into_iter()
-                .map(|t| Shape::Annotation(Annotation::Text(t))),
-        );
+    let shapes = parts_as_shapes(parts, origin, x, y);
     Some(
         shapes
+            .into_iter()
             .enumerate()
             .map(|(i, shape)| Object {
                 // Ids of their own, far from the model's, as these objects exist only in the file.
@@ -343,4 +324,32 @@ pub(super) fn with_rhino_fields(
         _ => {}
     }
     out
+}
+
+/// A sheet's worked-out parts as the shapes they become in the file: lines, then fills as hatches on the
+/// object's own frame (`origin`, `x`, `y`), then texts.
+fn parts_as_shapes(
+    parts: curva_document::sheet::SheetParts,
+    origin: curva_kernel::Point,
+    x: curva_kernel::Point,
+    y: curva_kernel::Point,
+) -> Vec<Shape> {
+    use curva_document::annotation::{Annotation, Hatch};
+    let lines = parts.lines.into_iter().map(Shape::Curve);
+    let fills = parts.fills.into_iter().map(|loops| {
+        Shape::Annotation(Annotation::Hatch(Hatch {
+            loops,
+            pattern: "Solid".to_owned(),
+            scale: 1.0,
+            rotation: 0.0,
+            base: origin,
+            x,
+            y,
+        }))
+    });
+    let texts = parts
+        .texts
+        .into_iter()
+        .map(|t| Shape::Annotation(Annotation::Text(t)));
+    lines.chain(fills).chain(texts).collect()
 }

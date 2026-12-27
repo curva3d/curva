@@ -15,27 +15,7 @@ impl Curva {
         } else {
             curva_viewport::print::PrintColour::Display
         };
-        let drawings: Vec<_> = job
-            .layouts
-            .iter()
-            .filter_map(|id| {
-                let drawing =
-                    curva_viewport::print::layout_drawing(&self.doc, *id, &fields, colour)?;
-                Some((self.sheet_file_name(*id), drawing))
-            })
-            .collect();
-        let mut unhatched: Vec<String> = drawings
-            .iter()
-            .flat_map(|(_, drawing)| drawing.unhatched.iter().cloned())
-            .collect();
-        unhatched.sort();
-        unhatched.dedup();
-        self.notice_unhatched(&unhatched);
-        let names: Vec<String> = drawings.iter().map(|(name, _)| name.clone()).collect();
-        let pages: Vec<_> = drawings
-            .into_iter()
-            .map(|(_, drawing)| drawing.page)
-            .collect();
+        let (names, pages) = self.drawings_of(job, &fields, colour);
         let info = self.doc.page_info();
         let formats = std::sync::Arc::clone(self.doc.formats());
         let printer = formats.all().iter().find_map(|f| f.print);
@@ -103,8 +83,44 @@ impl Curva {
             let line = self.text.render(&report);
             self.processor.note(line);
         }
-        // Said after the print, and never stops it: the fields on the sheets that show ####.
-        let empty = empty_fields(&self.doc, &job.layouts, &fields, &self.text);
+        self.note_empty_fields(job, &fields);
+    }
+
+    /// The sheets' drawings for the job, with their file names and pages, and a notice of any hatch that could not be
+    /// drawn.
+    fn drawings_of(
+        &mut self,
+        job: &PrintJob,
+        fields: &curva_document::fields::FieldContext,
+        colour: curva_viewport::print::PrintColour,
+    ) -> (Vec<String>, Vec<curva_document::drawing::Page>) {
+        let drawings: Vec<_> = job
+            .layouts
+            .iter()
+            .filter_map(|id| {
+                let drawing =
+                    curva_viewport::print::layout_drawing(&self.doc, *id, fields, colour)?;
+                Some((self.sheet_file_name(*id), drawing))
+            })
+            .collect();
+        let mut unhatched: Vec<String> = drawings
+            .iter()
+            .flat_map(|(_, drawing)| drawing.unhatched.iter().cloned())
+            .collect();
+        unhatched.sort();
+        unhatched.dedup();
+        self.notice_unhatched(&unhatched);
+        let names: Vec<String> = drawings.iter().map(|(name, _)| name.clone()).collect();
+        let pages: Vec<_> = drawings
+            .into_iter()
+            .map(|(_, drawing)| drawing.page)
+            .collect();
+        (names, pages)
+    }
+
+    /// Said after the print, and never stops it: the fields on the sheets that show ####.
+    fn note_empty_fields(&mut self, job: &PrintJob, fields: &curva_document::fields::FieldContext) {
+        let empty = empty_fields(&self.doc, &job.layouts, fields, &self.text);
         if !empty.is_empty() {
             let shown = self
                 .text
