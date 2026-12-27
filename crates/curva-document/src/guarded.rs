@@ -32,11 +32,15 @@ impl Document {
     pub(crate) fn translate_all(&mut self, ids: &[u64], by: Point) {
         let places = self.places_of(ids);
         let ids = id_set(ids);
+        let how = crate::history::Placement::Move(by);
         for object in &mut self.state.objects {
             if ids.contains(&object.id) {
                 let object = std::sync::Arc::make_mut(object);
                 object.shape = object.shape.translated(by);
-                object.recipe = None;
+                object.recipe = object
+                    .recipe
+                    .as_ref()
+                    .and_then(|recipe| recipe.followed(&|id| ids.contains(&id), &how));
             }
         }
         self.openings_stayed =
@@ -54,11 +58,15 @@ impl Document {
     pub(crate) fn transform_all(&mut self, ids: &[u64], change: &Similarity) {
         let places = self.places_of(ids);
         let ids = id_set(ids);
+        let how = crate::history::Placement::Turn(*change);
         for object in &mut self.state.objects {
             if ids.contains(&object.id) {
                 let object = std::sync::Arc::make_mut(object);
                 object.shape = keep_storey_height(&object.shape, object.shape.mapped(change));
-                object.recipe = None;
+                object.recipe = object
+                    .recipe
+                    .as_ref()
+                    .and_then(|recipe| recipe.followed(&|id| ids.contains(&id), &how));
             }
         }
         self.openings_stayed = self.rehost_places(&places, |p| change.point(p));

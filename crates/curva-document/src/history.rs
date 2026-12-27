@@ -109,6 +109,33 @@ pub struct MeshOptions {
     pub density: f64,
 }
 
+/// A change an object took after it was made, applied after its maker, in order: the object was
+/// moved, or turned, scaled or mirrored, on its own (spec `object-memory.md` §7). A remake makes the
+/// result and then applies these, so the move is not pulled back.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum Placement {
+    /// Moved by a vector.
+    Move(Point),
+    /// Changed by a similarity: a turn, a scale or a mirror.
+    Turn(Similarity),
+}
+
+impl Placement {
+    /// The shape with this change applied.
+    #[must_use]
+    pub fn apply(&self, shape: &Shape) -> Shape {
+        match self {
+            Self::Move(by) => shape.translated(*by),
+            Self::Turn(change) => shape.mapped(change),
+        }
+    }
+
+    /// The curve with this change applied, if the change leaves it a curve.
+    fn curve(&self, curve: &Curve) -> Option<Curve> {
+        self.apply(&Shape::Curve(curve.clone())).curve().cloned()
+    }
+}
+
 /// How an object was made from others (spec `object-memory.md` §2): the maker, the version of
 /// the record that maker wrote, its options as data, and its inputs in order. A record names
 /// its maker as text, so a file from a build that knows another maker keeps that record as it
@@ -126,6 +153,9 @@ pub struct Recipe {
     /// The objects it is made from, in order: objects still in the model, or copies the record
     /// keeps.
     inputs: Vec<LoftInput>,
+    /// The changes the object took on its own after it was made, in order (see [`Placement`]).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    placements: Vec<Placement>,
 }
 
 /// One input of a loft: a curve object still in the model, or the record's own copy of a curve
@@ -189,6 +219,7 @@ impl Recipe {
             version: VERSION,
             options: serde_json::to_value(options).unwrap_or_default(),
             inputs,
+            placements: Vec::new(),
         }
     }
 
@@ -273,6 +304,103 @@ impl Recipe {
 
     /// The object made from its sources, in order, if it can be made.
     pub(crate) fn make(&self, inputs: &[&Shape]) -> Option<Shape> {
+        let made = self.make_unplaced(inputs)?;
+        Some(
+            self.placements
+                .iter()
+                .fold(made, |shape, placement| placement.apply(&shape)),
+        )
+    }
+
+    /// The recipe of an object changed by `how` on its own, or together with the objects `moved`.
+    /// Copied curves change with it when every linked input moves too; otherwise the object keeps
+    /// its linked inputs where they are, and the change is its own placement, so a remake keeps it
+    /// moved (spec §7).
+    pub(crate) fn followed(&self, moved: &dyn Fn(u64) -> bool, how: &Placement) -> Option<Recipe> {
+        let linked: Vec<u64> = self
+            .inputs
+            .iter()
+            .filter_map(|input| match input {
+                LoftInput::Linked(id) => Some(*id),
+                LoftInput::Copied(_) => None,
+            })
+            .collect();
+        let with_inputs = !linked.is_empty() && linked.iter().all(|id| moved(*id));
+        if with_inputs {
+            // Moved with its inputs: the remake from them already puts it in place, so the move
+            // is not repeated. A placement would be applied after inputs that have moved too,
+            // which is not the same place, so such an object is not remembered any more.
+            if !self.placements.is_empty() {
+                return None;
+            }
+            let inputs = self
+                .inputs
+                .iter()
+                .map(|input| match input {
+                    LoftInput::Copied(curve) => {
+                        LoftInput::Copied(how.curve(curve).unwrap_or_else(|| curve.clone()))
+                    }
+                    linked => linked.clone(),
+                })
+                .collect();
+            return Some(Self {
+                inputs,
+                ..self.clone()
+            });
+        }
+        // Moved on its own, or with no input to move with: the change is its own placement.
+        let mut placements = self.placements.clone();
+        placements.push(how.clone());
+        Some(Self {
+            placements,
+            ..self.clone()
+        })
+    }
+
+    /// The recipe of a copy made together with its inputs: linked to the copies, and its own
+    /// curves changed as the copy is. Its placements are kept as they were.
+    fn copied_together(&self, originals: &[u64], copies: &[u64], how: &Placement) -> Self {
+        let inputs = self
+            .inputs
+            .iter()
+            .map(|input| match input {
+                LoftInput::Linked(id) => originals
+                    .iter()
+                    .position(|o| o == id)
+                    .map_or_else(|| input.clone(), |k| LoftInput::Linked(copies[k])),
+                LoftInput::Copied(curve) => {
+                    LoftInput::Copied(how.curve(curve).unwrap_or_else(|| curve.clone()))
+                }
+            })
+            .collect();
+        Self {
+            inputs,
+            ..self.clone()
+        }
+    }
+
+    /// The recipe of a copy made alone: its linked inputs become its own copies of their curves,
+    /// unchanged, and the change it took is its last placement, so it is independent of the
+    /// original. `None` if a linked input has no curve.
+    fn copied_alone(&self, curve_of: &dyn Fn(u64) -> Option<Curve>, how: &Placement) -> Option<Self> {
+        let inputs = self
+            .inputs
+            .iter()
+            .map(|input| match input {
+                LoftInput::Linked(id) => curve_of(*id).map(LoftInput::Copied),
+                LoftInput::Copied(curve) => Some(LoftInput::Copied(curve.clone())),
+            })
+            .collect::<Option<Vec<_>>>()?;
+        let mut placements = self.placements.clone();
+        placements.push(how.clone());
+        Some(Self {
+            inputs,
+            placements,
+            ..self.clone()
+        })
+    }
+
+    fn make_unplaced(&self, inputs: &[&Shape]) -> Option<Shape> {
         if !self.is_known() {
             return None;
         }
@@ -444,15 +572,11 @@ impl Document {
             .collect()
     }
 
-    /// Gives the copies of lofts their memory (#loft memory). A loft copied with its curves is
-    /// linked to the copies; one copied alone keeps its own copies of the curves, transformed
-    /// like the copy, and so is independent of the original.
-    pub(crate) fn copy_memory(
-        &mut self,
-        originals: &[u64],
-        copies: &[u64],
-        change: &dyn Fn(&Shape) -> Shape,
-    ) {
+    /// Gives copies their memory, for every kind of recipe (spec `object-memory.md` §6): a copy keeps
+    /// how its original was made. Copied together with its inputs, it links to their copies; copied
+    /// alone, it keeps its own copies of its curves, unchanged, and the change it took as its last
+    /// placement, so it is independent of the original.
+    pub(crate) fn copy_memory(&mut self, originals: &[u64], copies: &[u64], how: &Placement) {
         for (&original, &copy) in originals.iter().zip(copies) {
             let Some(recipe) = self
                 .state
@@ -460,31 +584,31 @@ impl Document {
                 .iter()
                 .find(|o| o.id == original)
                 .and_then(|o| o.recipe.clone())
-                .filter(Recipe::is_loft)
             else {
                 continue;
             };
-            let inputs: Vec<LoftInput> = recipe
-                .inputs()
-                .iter()
-                .map(|input| match input {
-                    LoftInput::Linked(id) => match originals.iter().position(|o| o == id) {
-                        Some(k) => LoftInput::Linked(copies[k]),
-                        None => self
-                            .state
-                            .objects
-                            .iter()
-                            .find(|o| o.id == *id)
-                            .and_then(|o| change(&o.shape).curve().cloned())
-                            .map_or_else(|| input.clone(), LoftInput::Copied),
-                    },
-                    LoftInput::Copied(curve) => change(&Shape::Curve(curve.clone()))
-                        .curve()
-                        .cloned()
-                        .map_or_else(|| input.clone(), LoftInput::Copied),
-                })
-                .collect();
-            let recipe = Recipe::loft(inputs);
+            // A copy with a placement of its own is made alone, so the placement is applied once,
+            // after its own curves (see `copied_together`).
+            let together = recipe.placements.is_empty()
+                && recipe.inputs().iter().all(|input| match input {
+                    LoftInput::Linked(id) => originals.contains(id),
+                    LoftInput::Copied(_) => true,
+                });
+            let curve_of = |id: u64| {
+                self.state
+                    .objects
+                    .iter()
+                    .find(|o| o.id == id)
+                    .and_then(|o| o.shape.curve().cloned())
+            };
+            let made = if together {
+                Some(recipe.copied_together(originals, copies, how))
+            } else {
+                recipe.copied_alone(&curve_of, how)
+            };
+            let Some(recipe) = made else {
+                continue;
+            };
             let Some(kept) = self.inputs_now(&recipe) else {
                 continue;
             };
@@ -843,6 +967,149 @@ mod tests {
 
     fn line() -> Curve {
         Curve::line([1.0, 0.0, 0.0], [2.0, 0.0, 0.0]).unwrap()
+    }
+
+    /// A recording document with a line and a solid revolved from it; returns (line, solid).
+    fn revolved(doc: &mut Document) -> (u64, u64) {
+        doc.set_recording_history(true);
+        let source = doc.add(line());
+        let options = RevolveOptions {
+            start: [0.0; 3],
+            end: [0.0, 0.0, 1.0],
+            start_angle: 0.0,
+            degrees: 360.0,
+        };
+        let recipe = Recipe::revolve(source, &options);
+        let shape = doc
+            .state()
+            .objects
+            .iter()
+            .find(|o| o.id == source)
+            .unwrap()
+            .shape
+            .clone();
+        let solid = doc.add_shape(recipe.make(&[&shape]).unwrap());
+        doc.record_recipe(solid, recipe);
+        (source, solid)
+    }
+
+    /// The lowest z of an object's shape.
+    fn low_z(doc: &Document, id: u64) -> f64 {
+        let object = doc.state().objects.iter().find(|o| o.id == id).unwrap();
+        object.shape.bounds().unwrap().0[2]
+    }
+
+    #[test]
+    fn a_solid_moved_on_its_own_stays_moved_when_its_line_changes() {
+        let mut doc = Document::default();
+        let (source, solid) = revolved(&mut doc);
+        doc.translate(&[solid], [0.0, 0.0, 3.0]);
+        doc.refresh_history();
+        assert!((low_z(&doc, solid) - 3.0).abs() < 1e-6);
+        doc.translate(&[source], [0.0, 0.0, 1.0]);
+        doc.refresh_history();
+        assert!(
+            (low_z(&doc, solid) - 4.0).abs() < 1e-6,
+            "the move kept, the line's own move followed: {}",
+            low_z(&doc, solid)
+        );
+    }
+
+    #[test]
+    fn a_solid_moved_together_with_its_line_moves_once() {
+        let mut doc = Document::default();
+        let (source, solid) = revolved(&mut doc);
+        doc.translate(&[source, solid], [0.0, 0.0, 3.0]);
+        doc.refresh_history();
+        assert!(
+            (low_z(&doc, solid) - 3.0).abs() < 1e-6,
+            "{}",
+            low_z(&doc, solid)
+        );
+    }
+
+    #[test]
+    fn one_undo_takes_back_a_move_and_its_placement() {
+        let mut doc = Document::default();
+        let (_, solid) = revolved(&mut doc);
+        let before = doc.recipe_of(solid);
+        doc.translate(&[solid], [0.0, 0.0, 3.0]);
+        assert_ne!(doc.recipe_of(solid), before);
+        assert!(doc.undo());
+        assert_eq!(doc.recipe_of(solid), before);
+    }
+
+    #[test]
+    fn a_solid_moved_in_a_metre_model_keeps_its_move() {
+        let mut doc = Document::default();
+        doc.set_unit(crate::state::Unit::Metres, false);
+        let (source, solid) = revolved(&mut doc);
+        doc.translate(&[solid], [0.0, 0.0, 3.0]);
+        doc.refresh_history();
+        doc.translate(&[source], [0.0, 0.0, 1.0]);
+        doc.refresh_history();
+        assert!((low_z(&doc, solid) - 4.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn a_copy_alone_keeps_its_own_memory_and_does_not_follow_its_original() {
+        let mut doc = Document::default();
+        let (source, solid) = revolved(&mut doc);
+        let copies = doc.copy(&[solid], [0.0, 0.0, 5.0]);
+        assert_eq!(copies.len(), 1);
+        let copy = copies[0];
+        let recipe = doc.recipe_of(copy).expect("the copy keeps how it was made");
+        assert_eq!(recipe.maker(), "revolve");
+        assert!(
+            recipe
+                .inputs()
+                .iter()
+                .all(|input| matches!(input, LoftInput::Copied(_))),
+            "the copy keeps its own curve"
+        );
+        doc.translate(&[source], [0.0, 0.0, 1.0]);
+        doc.refresh_history();
+        assert!((low_z(&doc, copy) - 5.0).abs() < 1e-6, "{}", low_z(&doc, copy));
+    }
+
+    #[test]
+    fn a_copy_together_with_its_line_links_to_the_copied_line() {
+        let mut doc = Document::default();
+        let (source, solid) = revolved(&mut doc);
+        let copies = doc.copy(&[source, solid], [0.0, 0.0, 5.0]);
+        assert_eq!(copies.len(), 2);
+        let copied_solid = *copies
+            .iter()
+            .find(|id| doc.recipe_of(**id).is_some())
+            .expect("the copied solid keeps its memory");
+        let recipe = doc.recipe_of(copied_solid).unwrap();
+        assert!(
+            matches!(&recipe.inputs()[0], LoftInput::Linked(id) if copies.contains(id)),
+            "linked to the copied line, not the original"
+        );
+    }
+
+    #[test]
+    fn a_locked_or_hidden_solid_is_not_copied() {
+        let mut doc = Document::default();
+        let (_, locked) = revolved(&mut doc);
+        doc.lock(&[locked]);
+        assert!(doc.copy(&[locked], [0.0, 0.0, 5.0]).is_empty());
+        let (_, hidden) = revolved(&mut doc);
+        doc.hide(&[hidden]);
+        assert!(doc.copy(&[hidden], [0.0, 0.0, 5.0]).is_empty());
+    }
+
+    #[test]
+    fn a_turned_solid_keeps_its_turn_when_its_line_changes() {
+        let mut doc = Document::default();
+        let (source, solid) = revolved(&mut doc);
+        let turn = Similarity::rotation([0.0; 3], [0.0, 0.0, 1.0], std::f64::consts::FRAC_PI_2);
+        doc.transform(&[solid], &turn);
+        assert!(doc.recipe_of(solid).is_some());
+        doc.translate(&[source], [0.0, 0.0, 1.0]);
+        doc.refresh_history();
+        assert!(doc.recipe_of(solid).is_some(), "the turn is kept as a placement");
     }
 
     fn mirror() -> Similarity {
