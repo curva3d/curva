@@ -6,19 +6,23 @@ use super::Dimension;
 
 const SAME: f64 = 1e-6;
 
-fn same_point(a: [f64; 3], b: [f64; 3]) -> bool {
-    (0..3).all(|i| (a[i] - b[i]).abs() < SAME)
+fn same_point(a: [f64; 3], b: [f64; 3], tolerance: f64) -> bool {
+    (0..3).all(|i| (a[i] - b[i]).abs() < tolerance)
 }
 
-fn same_plane(a: &Dimension, b: &Dimension) -> bool {
-    a.kind == b.kind && a.style == b.style && same_point(a.x, b.x) && same_point(a.y, b.y)
+fn same_plane(a: &Dimension, b: &Dimension, tolerance: f64) -> bool {
+    a.kind == b.kind
+        && a.style == b.style
+        && same_point(a.x, b.x, tolerance)
+        && same_point(a.y, b.y, tolerance)
 }
 
 /// The joined dimension when `a` ends where `b` starts, on the same plane and kind: from `a`'s start
-/// to `b`'s end, on `a`'s dimension line, with the text left to be set again. `None` otherwise.
+/// to `b`'s end, on `a`'s dimension line, with the text left to be set again. `None` otherwise. Two
+/// points count as one within `tolerance`, the document's unit tolerance in model units.
 #[must_use]
-pub fn join_chain(a: &Dimension, b: &Dimension) -> Option<Dimension> {
-    if !same_plane(a, b) || !same_point(a.second, b.first) {
+pub fn join_chain(a: &Dimension, b: &Dimension, tolerance: f64) -> Option<Dimension> {
+    if !same_plane(a, b, tolerance) || !same_point(a.second, b.first, tolerance) {
         return None;
     }
     let joined = Dimension {
@@ -29,7 +33,7 @@ pub fn join_chain(a: &Dimension, b: &Dimension) -> Option<Dimension> {
         ..a.clone()
     };
     // Only when they run on one line does the joined value equal the sum; a bend does not add up.
-    ((joined.value() - (a.value() + b.value())).abs() < SAME).then_some(joined)
+    ((joined.value() - (a.value() + b.value())).abs() < tolerance).then_some(joined)
 }
 
 /// The two dimensions a dimension makes when split at `at`, a point on the line between its
@@ -93,10 +97,11 @@ impl crate::Document {
         let (da, layer, a_first, a_second) = self.linear_dimension(a).ok_or(NOT_DIMENSIONS)?;
         let (db, _, b_first, b_second) = self.linear_dimension(b).ok_or(NOT_DIMENSIONS)?;
         // Picked in either order: the one that starts where the other ends goes first.
-        let (joined, ties) = if let Some(joined) = join_chain(&da, &db) {
+        let tolerance = self.state().unit.tolerance();
+        let (joined, ties) = if let Some(joined) = join_chain(&da, &db, tolerance) {
             (joined, ties_list(a_first, b_second))
         } else {
-            let joined = join_chain(&db, &da).ok_or(NOT_CHAIN)?;
+            let joined = join_chain(&db, &da, tolerance).ok_or(NOT_CHAIN)?;
             (joined, ties_list(b_first, a_second))
         };
         let before = self.state().clone();
@@ -154,6 +159,8 @@ mod tests {
     use super::super::DimensionKind;
     use super::*;
 
+    const MM: f64 = 0.01;
+
     fn span(first: f64, second: f64) -> Dimension {
         Dimension {
             kind: DimensionKind::Horizontal,
@@ -180,7 +187,7 @@ mod tests {
     fn two_dimensions_join_into_their_sum() {
         let a = span(0.0, 2000.0);
         let b = span(2000.0, 3500.0);
-        let joined = join_chain(&a, &b).expect("they run one after another");
+        let joined = join_chain(&a, &b, MM).expect("they run one after another");
         assert!((value(&joined) - 3500.0).abs() < 1e-9);
         assert_eq!(joined.line, a.line);
         assert_eq!(joined.text, None, "the text is set again");
@@ -188,7 +195,7 @@ mod tests {
 
     #[test]
     fn dimensions_that_do_not_meet_do_not_join() {
-        assert!(join_chain(&span(0.0, 2000.0), &span(2500.0, 3500.0)).is_none());
+        assert!(join_chain(&span(0.0, 2000.0), &span(2500.0, 3500.0), MM).is_none());
     }
 
     #[test]
@@ -225,7 +232,10 @@ mod tests {
         b.kind = DimensionKind::Aligned;
         b.first = a.second;
         b.second = [3500.0, 1000.0, 0.0];
-        assert!(join_chain(&a, &b).is_none(), "the bend makes the sum wrong");
+        assert!(
+            join_chain(&a, &b, MM).is_none(),
+            "the bend makes the sum wrong"
+        );
     }
 
     #[test]
@@ -237,6 +247,28 @@ mod tests {
         assert_eq!(doc.state().objects.len(), 1);
         assert!(doc.undo());
         assert_eq!(doc.state().objects.len(), 2, "one step back to two");
+    }
+
+    #[test]
+    fn points_a_hair_apart_join_in_millimetres_and_metres_by_the_units_tolerance() {
+        // Millimetres: a gap of 0.004 is inside 0.01 mm; 0.02 is outside it.
+        let a = span(0.0, 2000.0);
+        assert!(join_chain(&a, &span(2000.004, 3500.0), MM).is_some());
+        assert!(join_chain(&a, &span(2000.02, 3500.0), MM).is_none());
+        // Metres: 0.0004 m is inside 0.001 m; 0.002 m is outside it.
+        let metre = 0.001;
+        let a = span(0.0, 2.0);
+        assert!(join_chain(&a, &span(2.0004, 3.5), metre).is_some());
+        assert!(join_chain(&a, &span(2.002, 3.5), metre).is_none());
+    }
+
+    #[test]
+    fn the_document_joins_with_its_own_unit_tolerance() {
+        let mut doc = crate::Document::default();
+        doc.set_unit(crate::Unit::Metres, false);
+        let a = doc.add_annotation(super::super::Annotation::Dimension(span(0.0, 2.0)));
+        let b = doc.add_annotation(super::super::Annotation::Dimension(span(2.0004, 3.5)));
+        assert!(doc.join_dimensions(a, b).is_ok());
     }
 
     #[test]
