@@ -43,6 +43,10 @@ impl Curva {
                 self.doc.set_area_type(id, !built);
             }
         }
+        if is_space {
+            self.minimum_row(ui, id, curva_document::spaces::MIN_AREA_KEY, true);
+            self.minimum_row(ui, id, curva_document::spaces::MIN_HEIGHT_KEY, false);
+        }
         if self.doc.room_is_manual(id) {
             let note = self.text.render(&Message::new("ui.space.manual"));
             ui.weak(note);
@@ -52,5 +56,54 @@ impl Curva {
             }
         }
         self.text_properties(ui, id, text);
+    }
+}
+
+impl Curva {
+    /// A minimum of a space, area or height: a tick to set it, and its value in the model's unit
+    /// (the area squared) when it is set. A space under its minimum shows a note under its label.
+    fn minimum_row(&mut self, ui: &mut egui::Ui, id: u64, key: &str, area: bool) {
+        let per_unit = self.doc.state().unit.millimetres();
+        let current = self
+            .doc
+            .state()
+            .objects
+            .iter()
+            .find(|o| o.id == id)
+            .and_then(|o| o.user_text.get(key))
+            .and_then(|text| text.parse::<f64>().ok());
+        // 6 m² and 2.5 m, in the model's unit, when a minimum is first set.
+        let (default, label) = if area {
+            (6.0 * 1.0e6 / (per_unit * per_unit), "ui.space.minimum.area")
+        } else {
+            (2500.0 / per_unit, "ui.space.minimum.height")
+        };
+        let label = self.text.render(&Message::new(label));
+        let mut on = current.is_some();
+        ui.horizontal(|ui| {
+            if ui.checkbox(&mut on, label).changed() {
+                let value = if on { default.to_string() } else { String::new() };
+                self.undoable(|doc| {
+                    doc.set_user_text(&[id], key, &value);
+                    doc.refresh_history();
+                });
+            }
+            if let Some(shown) = current {
+                let speed = if area { 0.01 } else { 0.001 };
+                let key_id = egui::Id::new(("space-minimum", id, key));
+                if let Some(value) = crate::panels::opo_properties::committed_number(
+                    ui,
+                    key_id,
+                    shown,
+                    0.0..=f64::MAX,
+                    speed,
+                ) {
+                    self.undoable(|doc| {
+                        doc.set_user_text(&[id], key, &value.to_string());
+                        doc.refresh_history();
+                    });
+                }
+            }
+        });
     }
 }

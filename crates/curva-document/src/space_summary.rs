@@ -228,3 +228,86 @@ mod label_tests {
         assert_eq!(label_words("%<number>% %<name>%", &facts(None)), "%<number>% Kitchen");
     }
 }
+
+/// The note of a space under its minimums, read from its user text: the minimum area is in the
+/// model's unit squared and the minimum height in the model's unit, and a space with a minimum
+/// set that it is under gets a note. The areas and heights compare in metres.
+#[must_use]
+pub fn note_of(
+    user_text: &std::collections::BTreeMap<String, String>,
+    points: &[curva_kernel::Point],
+    extra: f64,
+    height: Option<f64>,
+    per_unit: f64,
+) -> Option<String> {
+    let minimum = |key: &str| user_text.get(key).and_then(|text| text.parse::<f64>().ok());
+    let square = crate::spaces::square_metres(crate::spaces::area(points) + extra, per_unit);
+    minimum_note(
+        square,
+        height.map(|h| crate::spaces::metres(h, per_unit)),
+        minimum(crate::spaces::MIN_AREA_KEY).map(|a| crate::spaces::square_metres(a, per_unit)),
+        minimum(crate::spaces::MIN_HEIGHT_KEY).map(|h| crate::spaces::metres(h, per_unit)),
+    )
+}
+
+/// A space's label words with its minimum note under them, when it is under one.
+#[must_use]
+pub fn content_with_note(
+    content: String,
+    user_text: &std::collections::BTreeMap<String, String>,
+    points: &[curva_kernel::Point],
+    extra: f64,
+    height: Option<f64>,
+    per_unit: f64,
+) -> String {
+    match note_of(user_text, points, extra, height, per_unit) {
+        Some(note) => format!("{content}\n{note}"),
+        None => content,
+    }
+}
+
+#[cfg(test)]
+mod minimum_tests {
+    use super::{content_with_note, note_of};
+    use crate::spaces::{MIN_AREA_KEY, MIN_HEIGHT_KEY};
+    use std::collections::BTreeMap;
+
+    /// A room 4000 by 3000 units with 12 m² and a height of 2400 units.
+    fn room(per_unit: f64) -> Vec<[f64; 3]> {
+        let (w, d) = (4000.0 / per_unit, 3000.0 / per_unit);
+        vec![[0.0, 0.0, 0.0], [w, 0.0, 0.0], [w, d, 0.0], [0.0, d, 0.0]]
+    }
+
+    #[test]
+    fn a_millimetre_room_under_a_16_m2_and_2_5_m_minimum_has_a_note() {
+        let mut text = BTreeMap::new();
+        text.insert(MIN_AREA_KEY.to_owned(), "16000000".to_owned());
+        text.insert(MIN_HEIGHT_KEY.to_owned(), "2500".to_owned());
+        let note = note_of(&text, &room(1.0), 0.0, Some(2400.0), 1.0).expect("a note");
+        assert_eq!(
+            note,
+            "Under minimum area: 12.00 m² of 16.00 m²; Under minimum height: 2.40 m of 2.50 m"
+        );
+    }
+
+    #[test]
+    fn a_metre_room_gives_the_same_note_with_minimums_in_metres() {
+        let mut text = BTreeMap::new();
+        text.insert(MIN_AREA_KEY.to_owned(), "16".to_owned());
+        text.insert(MIN_HEIGHT_KEY.to_owned(), "2.5".to_owned());
+        let note = note_of(&text, &room(1000.0), 0.0, Some(2.4), 1000.0).expect("a note");
+        assert_eq!(
+            note,
+            "Under minimum area: 12.00 m² of 16.00 m²; Under minimum height: 2.40 m of 2.50 m"
+        );
+    }
+
+    #[test]
+    fn no_minimum_set_leaves_the_label_as_it_is() {
+        let text = BTreeMap::new();
+        assert_eq!(
+            content_with_note("Kitchen".to_owned(), &text, &room(1.0), 0.0, Some(2400.0), 1.0),
+            "Kitchen"
+        );
+    }
+}

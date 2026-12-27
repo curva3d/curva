@@ -78,6 +78,10 @@ pub const AREA_BUILT: &str = "Built";
 /// hand keeps this offset when the outline changes.
 pub const LABEL_OFFSET_KEY: &str = ".curva.va.space.label.offset";
 
+/// The minimum area of a space, in the model's unit squared; absent for none.
+pub const MIN_AREA_KEY: &str = ".curva.va.space.min_area";
+/// The minimum height of a space, in the model's unit; absent for none.
+pub const MIN_HEIGHT_KEY: &str = ".curva.va.space.min_height";
 /// The origin the label had when the space last wrote it, as `x y z`. A label whose origin is
 /// not this was moved by hand, and its offset is taken from where it now is.
 pub const LABEL_AT_KEY: &str = ".curva.va.space.label.at";
@@ -270,6 +274,14 @@ impl Document {
                         .get(NUMBER_KEY)
                         .and_then(|text| text.parse::<usize>().ok()),
                 },
+            );
+            let content = crate::space_summary::content_with_note(
+                content,
+                &self.state.objects[index].user_text,
+                &points,
+                extra,
+                height,
+                per_unit,
             );
             let base = centre(&points);
             let offset = label_offset(&self.state.objects[index].user_text, text.origin, base);
