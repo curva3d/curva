@@ -164,6 +164,9 @@ struct Curva {
     /// The note being edited in place, if any.
     text_editing: TextEditing,
     text: Translations,
+    /// The door or window rows whose named size was refused, each with the width and height it had
+    /// then: the refusal stays said until the row's values change.
+    refused_sizes: std::collections::HashMap<u64, (f64, f64)>,
     typed: String,
     highlight: usize,
     panes: [Pane; VIEW_SLOTS],
@@ -279,6 +282,7 @@ impl Curva {
             section_fills: SectionFills::default(),
             text_editing: TextEditing::default(),
             text: Translations::english(),
+            refused_sizes: std::collections::HashMap::new(),
             typed: String::new(),
             highlight: 0,
             panes,

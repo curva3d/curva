@@ -65,9 +65,15 @@ impl Curva {
             let picked = list[i].clone();
             self.set_opening_size(id, picked.width, picked.height);
         }
-        // A side must be above zero for the size to be kept; the panel says so while it is not.
-        if matched.is_none() && !(width > 0.0 && height > 0.0) {
-            ui.label(say("ui.opening.size.refused").to_string());
+        // A refusal stays said until this row's width or height changes: the row keeps the values it was
+        // refused with, and a row that matches a named size has none.
+        if matched.is_some()
+            || self
+                .refused_sizes
+                .get(&id)
+                .is_some_and(|given| *given != (width, height))
+        {
+            self.refused_sizes.remove(&id);
         }
         if matched.is_none() && ui.button(save).clicked() {
             let named = NamedSize::new(kind, width, height);
@@ -75,9 +81,16 @@ impl Curva {
             self.undoable(|doc| {
                 added = doc.add_named_size(named);
             });
-            if !added {
-                ui.label(say("ui.opening.size.refused").to_string());
+            if added {
+                self.refused_sizes.remove(&id);
+            } else {
+                self.refused_sizes.insert(id, (width, height));
             }
+        }
+        // A side must be above zero for the size to be kept; the panel says so while it is not.
+        let unkept = matched.is_none() && !(width > 0.0 && height > 0.0);
+        if unkept || self.refused_sizes.contains_key(&id) {
+            ui.label(say("ui.opening.size.refused").to_string());
         }
     }
 
