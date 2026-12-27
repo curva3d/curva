@@ -132,8 +132,9 @@ struct Step {
     state: State,
     selection: BTreeSet<u64>,
     bytes: usize,
-    /// The saved views then, so a change to a view's own layers (`view_layers`) is undone too.
-    views: Vec<SavedView>,
+    /// Set only by a change to one view's layers (`view_layers`): the view's hidden layers
+    /// before and after. Every other step leaves the saved views alone.
+    view_layers: Option<view_layers::ViewLayers>,
 }
 
 /// An open model.
@@ -470,27 +471,12 @@ impl Document {
 
     /// `before` as an undo step, weighed against the state now.
     fn step(&self, before: State, selection: BTreeSet<u64>) -> Step {
-        self.step_with(before, selection, self.views.clone())
-    }
-
-    /// A step back to `before`, with the saved views `views` as they were then.
-    fn step_with(&self, before: State, selection: BTreeSet<u64>, views: Vec<SavedView>) -> Step {
         Step {
             bytes: weigh(&before, &self.state),
             state: before,
             selection,
-            views,
+            view_layers: None,
         }
-    }
-
-    /// Pushes one undo step back to `before` and the saved views `views`, as a change to a
-    /// view's layers makes (`view_layers`), clearing what could be redone.
-    pub(crate) fn record_views_change(&mut self, before: State, views: Vec<SavedView>) {
-        let selection = self.selection.clone();
-        let step = self.step_with(before, selection, views);
-        self.undo.push(step);
-        self.redo.clear();
-        self.trim_undo();
     }
 
     /// Makes everything undoable since `mark` a single undo step back to `before`, so that a
@@ -645,7 +631,7 @@ impl Document {
         let Some(Step {
             state,
             selection,
-            views,
+            view_layers,
             ..
         }) = self.undo.pop()
         else {
@@ -653,8 +639,11 @@ impl Document {
         };
         let now = std::mem::replace(&mut self.state, state);
         let selection = std::mem::replace(&mut self.selection, selection);
-        let views = std::mem::replace(&mut self.views, views);
-        let step = self.step_with(now, selection, views);
+        if let Some(change) = &view_layers {
+            self.set_view_layers(&change.name, change.before.clone());
+        }
+        let mut step = self.step(now, selection);
+        step.view_layers = view_layers;
         self.redo.push(step);
         self.drop_missing_selection();
         true
@@ -665,7 +654,7 @@ impl Document {
         let Some(Step {
             state,
             selection,
-            views,
+            view_layers,
             ..
         }) = self.redo.pop()
         else {
@@ -673,8 +662,11 @@ impl Document {
         };
         let now = std::mem::replace(&mut self.state, state);
         let selection = std::mem::replace(&mut self.selection, selection);
-        let views = std::mem::replace(&mut self.views, views);
-        let step = self.step_with(now, selection, views);
+        if let Some(change) = &view_layers {
+            self.set_view_layers(&change.name, change.after.clone());
+        }
+        let mut step = self.step(now, selection);
+        step.view_layers = view_layers;
         self.undo.push(step);
         self.trim_undo();
         self.drop_missing_selection();
