@@ -62,7 +62,9 @@ pub(crate) fn write_sheets(
 /// The object a mark was drawn from, if any.
 fn source_of(mark: &Mark) -> Option<u64> {
     match mark {
-        Mark::Line { source, .. } | Mark::Fill { source, .. } => *source,
+        Mark::Line { source, .. } | Mark::Fill { source, .. } | Mark::Text { source, .. } => {
+            *source
+        }
     }
 }
 
@@ -250,11 +252,14 @@ fn sheet_marks(mark: &Mark, layer_of: &impl Fn(Option<u64>) -> String) -> Vec<Sh
             }),
         }];
     }
-    vec![sheet_mark(mark, layer_of)]
+    sheet_mark(mark, layer_of).into_iter().collect()
 }
 
-fn sheet_mark(mark: &Mark, layer_of: &impl Fn(Option<u64>) -> String) -> SheetMark {
-    match mark {
+/// A page mark as a sheet mark. A page's invisible text (for search) has no sheet mark: the text
+/// itself is written as editable text from its annotation.
+fn sheet_mark(mark: &Mark, layer_of: &impl Fn(Option<u64>) -> String) -> Option<SheetMark> {
+    Some(match mark {
+        Mark::Text { .. } => return None,
         Mark::Line {
             points,
             closed,
@@ -281,7 +286,7 @@ fn sheet_mark(mark: &Mark, layer_of: &impl Fn(Option<u64>) -> String) -> SheetMa
             pattern: FillPattern::Solid,
             layer: layer_of(*source),
         }),
-    }
+    })
 }
 
 /// A colour from 0 to 1 per channel, as the 8-bit colour DXF stores.
