@@ -4,6 +4,22 @@
 use crate::Document;
 
 impl Document {
+    /// The ids of the sheets with a detail that shows `view`, in the sheets' order.
+    #[must_use]
+    pub fn sheet_ids_showing_view(&self, view: u64) -> Vec<u64> {
+        self.state
+            .layouts
+            .iter()
+            .filter(|layout| {
+                layout
+                    .details
+                    .iter()
+                    .any(|detail| self.state.detail_views.get(&detail.frame) == Some(&view))
+            })
+            .map(|layout| layout.id)
+            .collect()
+    }
+
     /// The names of the sheets with a detail that shows `view`, in the sheets' order.
     #[must_use]
     pub fn sheets_showing_view(&self, view: u64) -> Vec<String> {

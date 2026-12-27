@@ -139,6 +139,7 @@ impl Curva {
                 };
             }
             ui.data_mut(|data| data.insert_temp(key, text));
+            self.sheet_mark(ui, id);
             let label = self.text.render(&Message::new("ui.views.place"));
             let place = ui.add_enabled(sheet.is_some(), egui::Button::new(label));
             if place.clicked() {
@@ -183,6 +184,32 @@ impl Curva {
 
     fn select_view(&self, ui: &egui::Ui, view: Option<u64>) {
         ui.data_mut(|data| data.insert_temp(ui.id().with("views selected"), view));
+    }
+
+    /// The first sheet that shows the view, by its number or name, which goes to that sheet when clicked; a hollow
+    /// dot when no sheet shows it yet.
+    fn sheet_mark(&mut self, ui: &mut egui::Ui, view: u64) {
+        match self.doc.sheet_ids_showing_view(view).first().copied() {
+            Some(sheet) => {
+                let label = self.doc.layout(sheet).map(|layout| {
+                    layout
+                        .number()
+                        .filter(|number| !number.is_empty())
+                        .map_or_else(|| layout.name.clone(), str::to_owned)
+                });
+                if ui.button(label.unwrap_or_default()).clicked() {
+                    self.go_to_space(Some(sheet));
+                }
+            }
+            None => {
+                let (rect, response) =
+                    ui.allocate_exact_size(egui::vec2(12.0, 12.0), egui::Sense::hover());
+                let stroke = ui.visuals().widgets.noninteractive.fg_stroke;
+                ui.painter().circle_stroke(rect.center(), 4.5, stroke);
+                let hint = self.text.render(&Message::new("ui.views.not_placed"));
+                response.on_hover_text(hint);
+            }
+        }
     }
 
     /// Renames a view as one undo step. An empty name, or one another view has, is refused with a
