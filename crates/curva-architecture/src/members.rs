@@ -256,7 +256,12 @@ fn rebuild(
             .into_iter()
             .map(curva_document::Shape::Body)
             .collect();
-    let plan = if kind == Kind::Beam {
+    // A member switched off for plan has no plan data, so it is not drawn in plan; it stays in the
+    // model and in every other view. A member with no such value is shown.
+    let shown_in_plan = show_in_plan(&values);
+    let plan = if !shown_in_plan {
+        None
+    } else if kind == Kind::Beam {
         Some(beam_plan(&shapes))
     } else {
         column_plan(&shapes, path[0], &values, unit, own.is_some())
@@ -813,4 +818,29 @@ fn plan_extent(shapes: &[curva_document::Shape]) -> f64 {
         }
     }
     (high[0] - low[0]).max(high[1] - low[1]).max(0.0)
+}
+
+/// Whether a member is drawn in plan: its `show_in_plan` value, which is true when it is not set.
+#[must_use]
+pub fn show_in_plan(values: &serde_json::Map<String, serde_json::Value>) -> bool {
+    values
+        .get("show_in_plan")
+        .and_then(serde_json::Value::as_bool)
+        .unwrap_or(true)
+}
+
+#[cfg(test)]
+mod show_in_plan_tests {
+    use super::show_in_plan;
+    use serde_json::{Map, Value, json};
+
+    #[test]
+    fn a_member_is_in_plan_unless_it_is_switched_off() {
+        let mut values: Map<String, Value> = Map::new();
+        assert!(show_in_plan(&values), "unset means shown");
+        values.insert("show_in_plan".into(), json!(false));
+        assert!(!show_in_plan(&values));
+        values.insert("show_in_plan".into(), json!(true));
+        assert!(show_in_plan(&values));
+    }
 }
