@@ -1439,6 +1439,7 @@ ui.clipping.solid_fill = Colour
 ui.clipping.views = Cuts these viewports
 ui.text = Text
 ui.text.height = Height
+ui.text.wrap = Wrap
 ui.text.left = Left
 ui.text.centre = Centre
 ui.text.right = Right

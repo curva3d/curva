@@ -47,6 +47,9 @@ fn size_rows(
     resized
 }
 
+/// How many capital heights wide a note's lines wrap to when its wrapping is first turned on.
+const WRAP_HEIGHTS: f64 = 20.0;
+
 impl Curva {
     /// A selected detail's view, scale, display mode and lock (spec `layouts.md` §2).
     fn detail_properties(&mut self, ui: &mut egui::Ui, frame: u64) {
@@ -429,6 +432,20 @@ impl Curva {
             let at = aligns.iter().position(|a| *a == changed.align).unwrap_or(0);
             if let Some(index) = ui_kit::segmented(ui, &words, at) {
                 changed.align = aligns[index];
+            }
+        });
+        ui.horizontal(|ui| {
+            // Wrapping: on, the lines break at this width; a new width is typed or dragged.
+            let mut wrap = changed.width.is_some();
+            if ui_kit::toggle(ui, &mut wrap, say("ui.text.wrap")).changed() {
+                changed.width = wrap.then_some(text.height * WRAP_HEIGHTS);
+            }
+            if let Some(width) = changed.width.as_mut() {
+                ui.add(
+                    egui::DragValue::new(width)
+                        .range(text.height..=1e9)
+                        .speed(0.05 * text.height.max(1e-3)),
+                );
             }
         });
         if changed != *text && !changed.content.trim().is_empty() {
