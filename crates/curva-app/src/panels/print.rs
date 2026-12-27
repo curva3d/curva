@@ -27,6 +27,8 @@ pub(crate) struct PrintPanel {
     /// Whether only the ticked sheets changed since their last print are printed. Kept here, not in the
     /// document, so it is not part of undo and not saved.
     changed_only: bool,
+    /// The sheets changed since their last print, kept while the document does not change.
+    changed: ChangedSheets,
     /// How many files the job waiting for an answer would replace in its folder, and the job.
     confirming: Option<(usize, PrintJob)>,
     /// The page preview, built once on another thread and kept while nothing changes.
@@ -103,10 +105,51 @@ fn sheets_to_print(
         .collect()
 }
 
-/// The sheets, in their order, that have changed since their last print. Each check serialises the
-/// whole state, so the panel makes this list once per frame and reuses it.
-fn changed_sheets(sheets: &[u64], changed: impl Fn(u64) -> bool) -> Vec<u64> {
-    sheets.iter().copied().filter(|id| changed(*id)).collect()
+/// The sheets that have changed since their last print, kept between frames. Each stamp serialises
+/// the whole state, so the stamps are taken again only when the document's revision differs from
+/// the one they were taken at; a frame with no change takes none. Whether a sheet is changed is
+/// still read from its print mark on every call, so marking a sheet printed takes effect at once.
+#[derive(Default)]
+pub(crate) struct ChangedSheets {
+    /// The revision the stamps were taken at; `None` until the first look.
+    revision: Option<u64>,
+    /// Each sheet's id and stamp at that revision, in the sheets' order.
+    stamps: Vec<(u64, u64)>,
+    /// How many stamps have been computed in all, for the tests.
+    computed: usize,
+}
+
+impl ChangedSheets {
+    /// The sheets changed since their last print, in their order. Recomputes every sheet's stamp
+    /// once, all at the same time, when the document's revision is not the one the stamps hold.
+    pub(crate) fn changed(&mut self, doc: &Document) -> Vec<u64> {
+        let revision = doc.revision();
+        if self.revision != Some(revision) {
+            let mut stamps = Vec::with_capacity(doc.layouts().len());
+            for sheet in doc.layouts() {
+                self.computed += 1;
+                if let Some(stamp) = doc.sheet_stamp(sheet.id) {
+                    stamps.push((sheet.id, stamp));
+                }
+            }
+            self.stamps = stamps;
+            self.revision = Some(revision);
+        }
+        self.stamps
+            .iter()
+            .filter(|(id, stamp)| {
+                doc.layout(*id)
+                    .is_some_and(|sheet| sheet.printed_stamp != Some(*stamp))
+            })
+            .map(|(id, _)| *id)
+            .collect()
+    }
+
+    /// How many stamps have been computed in all.
+    #[cfg(test)]
+    pub(crate) fn computed(&self) -> usize {
+        self.computed
+    }
 }
 
 /// The Changed only toggle, with how many sheets changed since their last print in its label.
@@ -255,7 +298,7 @@ impl Curva {
         layout_ticks(ui, chosen, &layouts);
         ui.separator();
         print_choices(ui, panel, &say);
-        let changed = changed_sheets(&ids, |id| self.doc.sheet_changed_since_print(id));
+        let changed = panel.changed.changed(&self.doc);
         let count = self.text.render(&Message::with(
             "ui.print.changed_only",
             vec![changed.len().to_string(), ids.len().to_string()],
@@ -463,7 +506,7 @@ impl Curva {
 
 #[cfg(test)]
 mod changed_tests {
-    use super::{changed_sheets, sheets_to_print};
+    use super::{ChangedSheets, sheets_to_print};
     use curva_document::Document;
     use curva_document::layouts::paper_size;
 
@@ -472,21 +515,45 @@ mod changed_tests {
         let mut doc = Document::default();
         let paper = paper_size("A3").unwrap();
         let plans = doc.add_layout("Plans".to_owned(), paper, true);
-        let sections = doc.add_layout("Sections".to_owned(), paper, true);
-        let ids = [plans, sections];
-        assert_eq!(
-            changed_sheets(&ids, |id| doc.sheet_changed_since_print(id)).len(),
-            2
-        );
+        let _sections = doc.add_layout("Sections".to_owned(), paper, true);
+        let mut cache = ChangedSheets::default();
+        assert_eq!(cache.changed(&doc).len(), 2);
         assert!(doc.mark_sheet_printed(plans));
         assert_eq!(
-            changed_sheets(&ids, |id| doc.sheet_changed_since_print(id)).len(),
-            1
+            cache.changed(&doc).len(),
+            1,
+            "marking a print changes no stamp"
         );
+        let before = doc.state().clone();
         assert!(doc.set_layout_text(plans, curva_document::layout_folders::NUMBER, "A-101"));
+        doc.record_change(before);
+        assert_eq!(cache.changed(&doc).len(), 2);
+    }
+
+    #[test]
+    fn stamps_are_taken_once_per_revision_not_once_a_frame() {
+        let mut doc = Document::default();
+        let paper = paper_size("A3").unwrap();
+        let plans = doc.add_layout("Plans".to_owned(), paper, true);
+        let _sections = doc.add_layout("Sections".to_owned(), paper, true);
+        let _details = doc.add_layout("Details".to_owned(), paper, true);
+        let mut cache = ChangedSheets::default();
+        for _ in 0..100 {
+            cache.changed(&doc);
+        }
         assert_eq!(
-            changed_sheets(&ids, |id| doc.sheet_changed_since_print(id)).len(),
-            2
+            cache.computed(),
+            3,
+            "one stamp a sheet for the revision, not 300"
+        );
+        let before = doc.state().clone();
+        assert!(doc.set_layout_text(plans, curva_document::layout_folders::NUMBER, "A-101"));
+        doc.record_change(before);
+        cache.changed(&doc);
+        assert_eq!(
+            cache.computed(),
+            6,
+            "a change takes the stamps again: every sheet at once, three more"
         );
     }
 
