@@ -419,3 +419,65 @@ fn a_mirrored_door_draws_the_reflection_of_the_original() {
         }
     }
 }
+
+/// What the clipboard keeps of the objects `ids`: each object with its memory.
+fn clipboard_of(doc: &Document, ids: &[u64]) -> Vec<(Object, Option<crate::history::Recipe>)> {
+    ids.iter()
+        .map(|id| {
+            let object = (**doc.state().object(*id).unwrap()).clone();
+            (object, doc.copy_memory_of(*id))
+        })
+        .collect()
+}
+
+#[test]
+fn a_wall_pasted_with_its_door_hosts_the_door_in_the_pasted_wall() {
+    let (mut doc, wall, door) = wall_with_door();
+    let source = doc.identity();
+    let clip = clipboard_of(&doc, &[wall, door]);
+    let pasted = doc.paste(source, &clip);
+    let host = doc.opo_object(pasted[1]).unwrap().host.unwrap();
+    assert_eq!(
+        host.wall, pasted[0],
+        "the pasted door is in the pasted wall"
+    );
+    assert_eq!(doc.opo_object(door).unwrap().host.unwrap().wall, wall);
+}
+
+#[test]
+fn a_door_pasted_alone_into_the_same_model_stays_in_its_wall() {
+    let (mut doc, wall, door) = wall_with_door();
+    let source = doc.identity();
+    let clip = clipboard_of(&doc, &[door]);
+    let pasted = doc.paste(source, &clip);
+    assert_eq!(doc.opo_object(pasted[0]).unwrap().host.unwrap().wall, wall);
+}
+
+#[test]
+fn a_door_pasted_into_another_model_stands_free() {
+    let (doc, _wall, door) = wall_with_door();
+    let clip = clipboard_of(&doc, &[door]);
+    let mut other = Document::default();
+    let pasted = other.paste(doc.identity(), &clip);
+    assert_eq!(other.opo_object(pasted[0]).unwrap().host, None);
+}
+
+#[test]
+fn a_door_pasted_after_its_wall_was_cut_stands_free() {
+    let (mut doc, wall, door) = wall_with_door();
+    let clip = clipboard_of(&doc, &[door]);
+    doc.remove(&[wall]);
+    let source = doc.identity();
+    let pasted = doc.paste(source, &clip);
+    assert_eq!(doc.opo_object(pasted[0]).unwrap().host, None);
+}
+
+#[test]
+fn a_pasted_copy_keeps_its_name() {
+    let (mut doc, wall, _door) = wall_with_door();
+    doc.rename(&[wall], "Party wall");
+    let source = doc.identity();
+    let clip = clipboard_of(&doc, &[wall]);
+    let pasted = doc.paste(source, &clip);
+    assert_eq!(doc.state().object(pasted[0]).unwrap().name, "Party wall");
+}
