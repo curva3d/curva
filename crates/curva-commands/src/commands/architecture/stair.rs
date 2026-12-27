@@ -62,6 +62,11 @@ const STYLES: [&str; 2] = ["Default", "Balanced"];
 pub struct Stair;
 
 impl Recipe for Stair {
+    /// An Enter closes a stair, which keeps the options it was closed with.
+    fn closes_object(&self, answer: &Value) -> bool {
+        matches!(answer, Value::Empty)
+    }
+
     const NAME: &'static str = "stair";
     const OPTIONS: &'static [OptionDef] = &[
         OptionDef::distance(HEIGHT, STOREY, false),
@@ -157,8 +162,12 @@ impl Recipe for Stair {
             return Self::one(cx, current_run(cx.values));
         }
         let mut made = Made::default();
-        for points in runs_of(cx.values) {
-            let next = Self::one(cx, points)?;
+        for (points, closed_at) in runs_of(cx.values) {
+            // A stair closed by an Enter is made with the options it was closed with.
+            let next = match closed_at {
+                Some(index) => Self::one(&cx.placed(index), points)?,
+                None => Self::one(cx, points)?,
+            };
             made.add.extend(next.add);
             made.message = next.message;
         }
@@ -182,20 +191,27 @@ fn current_run(values: &[Value]) -> Vec<Point> {
 }
 
 /// Each stair's points, split at the Enter that closed it; a stair with fewer than two is left out.
-fn runs_of(values: &[Value]) -> Vec<Vec<Point>> {
-    let mut runs: Vec<Vec<Point>> = vec![Vec::new()];
-    for value in values {
+fn runs_of(values: &[Value]) -> Vec<(Vec<Point>, Option<usize>)> {
+    let mut runs: Vec<(Vec<Point>, Option<usize>)> = vec![(Vec::new(), None)];
+    for (index, value) in values.iter().enumerate() {
         match value {
-            Value::Empty => runs.push(Vec::new()),
+            Value::Empty => {
+                if let Some(run) = runs.last_mut() {
+                    run.1 = Some(index);
+                }
+                runs.push((Vec::new(), None));
+            }
             Value::Point(p) => {
                 if let Some(run) = runs.last_mut() {
-                    run.push(*p);
+                    run.0.push(*p);
                 }
             }
             _ => {}
         }
     }
-    runs.into_iter().filter(|run| run.len() >= 2).collect()
+    runs.into_iter()
+        .filter(|(points, _)| points.len() >= 2)
+        .collect()
 }
 
 impl Stair {
