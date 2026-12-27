@@ -197,7 +197,7 @@ impl CornerDrag {
     /// Ends the drag: the corner moves in the model, as one undo step.
     pub(crate) fn commit(self, doc: &mut Document) -> usize {
         match self.owner {
-            Some(owner) => usize::from(slab_edit::move_corner(doc, owner, self.from, self.to)),
+            Some(owner) => move_owned(doc, owner, self.from, self.to),
             None => move_corner_in_doc(doc, self.from, self.to),
         }
     }
@@ -225,6 +225,11 @@ impl Curva {
             .filter(|wall| selected.contains(wall))
             .flat_map(|wall| corners(&self.doc, wall))
             .map(|at| (None, at))
+            .chain(
+                space_edit::selected_points(&self.doc)
+                    .into_iter()
+                    .map(|(label, at)| (Some(label), at)),
+            )
             .chain(
                 slab_edit::selected_corners(&self.doc)
                     .into_iter()
@@ -452,6 +457,15 @@ fn nearest<T>(items: impl Iterator<Item = (T, [f64; 2])>, at: [f64; 2]) -> Optio
         .filter(|(_, reach)| *reach <= crate::PICK_REACH)
         .min_by(|a, b| a.1.total_cmp(&b.1))
         .map(|(item, _)| item)
+}
+
+/// Moves what a corner drag holds, a space's room point or a slab's corner, as one
+/// undo step. Returns how many points moved.
+fn move_owned(doc: &mut Document, owner: u64, from: Point, to: Point) -> usize {
+    if space_edit::move_point(doc, owner, from, to) {
+        return 1;
+    }
+    usize::from(slab_edit::move_corner(doc, owner, from, to))
 }
 
 #[cfg(test)]
