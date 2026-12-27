@@ -898,8 +898,26 @@ mod tests {
                 let c = [p[0] + t * dx, p[1] + t * dy];
                 (c[0] - m[0]).abs() < 0.01 && (c[1] - m[1]).abs() < 0.01
             };
-            let printed_segments = segments(&printed);
-            for (a, b, width, dashes) in segments(&screen) {
+            // Lines only: a fill or hatch is an item of its own (checked above), not an outline drawn.
+            let drawn_lines = |marks: &[curva_document::drawing::Mark]| {
+                curva_document::drawing::with_strokes(marks)
+                    .iter()
+                    .filter_map(|mark| match mark {
+                        curva_document::drawing::Mark::Line {
+                            points,
+                            width,
+                            dashes,
+                            source,
+                            ..
+                        } if *source != Some(frame) => {
+                            Some((points.clone(), *width, dashes.clone()))
+                        }
+                        _ => None,
+                    })
+                    .collect::<Vec<_>>()
+            };
+            let printed_segments = segments(&drawn_lines(&printed_raw));
+            for (a, b, width, dashes) in segments(&drawn_lines(&screen_raw)) {
                 let mid = [(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0];
                 let found = printed_segments
                     .iter()
