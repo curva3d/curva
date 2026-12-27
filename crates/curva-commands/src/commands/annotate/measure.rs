@@ -170,6 +170,7 @@ impl Measure {
             Annotation::Text(Text {
                 columns: Vec::new(),
                 heading_rows: 0,
+                leader: None,
                 total_rows: 0,
                 content: self.words(id),
                 origin: *points.first()?,

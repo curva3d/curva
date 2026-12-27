@@ -73,6 +73,7 @@ impl Leader {
         let text = Text {
             columns: Vec::new(),
             heading_rows: 0,
+            leader: None,
             total_rows: 0,
             content: shown,
             origin: plus(plus(end, self.x, side * gap), self.y, -height / 2.0),

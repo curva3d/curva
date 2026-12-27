@@ -119,6 +119,7 @@ impl Curva {
                 let changed = curva_document::annotation::Text {
                     columns: Vec::new(),
                     heading_rows: 0,
+                    leader: None,
                     total_rows: 0,
                     content: words,
                     ..text

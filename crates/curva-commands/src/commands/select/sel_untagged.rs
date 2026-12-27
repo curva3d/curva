@@ -170,6 +170,7 @@ mod tests {
                 style: 0,
                 columns: Vec::new(),
                 heading_rows: 0,
+                leader: None,
                 total_rows: 0,
             },
         )));

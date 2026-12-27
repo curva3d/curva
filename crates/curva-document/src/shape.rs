@@ -181,7 +181,9 @@ pub fn mesh_edges(mesh: &curva_mesh::Mesh) -> Vec<Curve> {
 pub fn annotation_curves(annotation: &crate::annotation::Annotation) -> Vec<Curve> {
     match annotation {
         crate::annotation::Annotation::Text(text) => {
-            text_glyphs(text).into_iter().flatten().collect()
+            let mut lines = text_glyphs(text).into_iter().flatten().collect::<Vec<_>>();
+            lines.extend(text.leader.and_then(|[a, b]| Curve::line(a, b).ok()));
+            lines
         }
         crate::annotation::Annotation::Dimension(d) => {
             Curve::polyline(vec![d.first, d.line, d.second], false)
@@ -251,7 +253,12 @@ pub fn annotation_drawing(
     let text_drawing = |text: &crate::annotation::Text| {
         let fills = text_glyphs(text);
         AnnotationDrawing {
-            lines: fills.iter().flatten().cloned().collect(),
+            lines: fills
+                .iter()
+                .flatten()
+                .cloned()
+                .chain(text.leader.and_then(|[a, b]| Curve::line(a, b).ok()))
+                .collect(),
             fills,
         }
     };

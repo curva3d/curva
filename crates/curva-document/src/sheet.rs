@@ -161,6 +161,7 @@ fn words(place: &Text, content: &str, u: f64, v: f64, height: f64, align: TextAl
     Text {
         columns: Vec::new(),
         heading_rows: 0,
+        leader: None,
         total_rows: 0,
         content: content.to_owned(),
         origin: at(place, u, v),
@@ -511,6 +512,7 @@ mod tests {
         Text {
             columns: Vec::new(),
             heading_rows: 0,
+            leader: None,
             total_rows: 0,
             content: String::new(),
             origin: [10.0, 20.0, 0.0],

@@ -187,6 +187,7 @@ impl Document {
             origin,
             columns: Vec::new(),
             heading_rows: 0,
+            leader: None,
             total_rows: 0,
             ..last_text
         });

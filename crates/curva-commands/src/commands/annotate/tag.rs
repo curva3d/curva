@@ -62,6 +62,12 @@ impl Recipe for Tag {
                         None => unplaced += 1,
                     }
                 }
+                text.leader = curva_document::tag_place::leader_for(
+                    cx.doc.state(),
+                    source,
+                    &text,
+                    &cx.name(LEADER),
+                );
                 taken.push(box_at(&text, text.origin));
                 let mut pairs = field.user_text(source);
                 pairs.push((curva_document::tag_place::LEADER_KEY.to_owned(), cx.name(LEADER)));

@@ -98,6 +98,7 @@ impl RadialDimension {
         let text = Text {
             columns: Vec::new(),
             heading_rows: 0,
+            leader: None,
             total_rows: 0,
             content: shown,
             origin: plus(

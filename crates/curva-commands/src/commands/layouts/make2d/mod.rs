@@ -985,6 +985,7 @@ mod tests {
         let note = |content: &str, origin, y| Text {
             columns: Vec::new(),
             heading_rows: 0,
+            leader: None,
             total_rows: 0,
             content: content.to_owned(),
             origin,

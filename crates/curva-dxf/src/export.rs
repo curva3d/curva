@@ -331,7 +331,7 @@ impl Writer<'_> {
             Shape::Annotation(Annotation::Text(text)) => {
                 let words = resolve(&text.content, state, object.space, &self.fields);
                 let mut made = annotation::text_out(text, &words);
-                if let Some([a, b]) = self.doc.tag_leader(object.id) {
+                if let Some([a, b]) = text.leader {
                     made.push(EntityType::Line(Line::from_points(v3(a), v3(b))));
                 }
                 (made, "texts")
@@ -858,6 +858,7 @@ mod tag_position_tests {
         Shape::Annotation(Annotation::Text(Text {
             columns: Vec::new(),
             heading_rows: 0,
+            leader: None,
             total_rows: 0,
             content: content.to_owned(),
             origin: [x, 0.0, 0.0],
@@ -907,6 +908,7 @@ mod tag_leader_dxf_tests {
         Shape::Annotation(Annotation::Text(Text {
             columns: Vec::new(),
             heading_rows: 0,
+            leader: None,
             total_rows: 0,
             content: "D01".to_owned(),
             origin: [x, 0.0, 0.0],
@@ -934,6 +936,7 @@ mod tag_leader_dxf_tests {
             });
             let tag = doc.add_shape(tag_at(x));
             doc.add_user_text(tag, &[(SOURCE_KEY.to_owned(), door.to_string())]);
+            doc.set_tag_leaders(&[tag], "automatic");
             let (bytes, _) = export(&doc, None, Format::Dxf).expect("the drawing exports");
             let dxf = String::from_utf8_lossy(&bytes);
             assert_eq!(has_line(&dxf), leader, "tag at {x}");

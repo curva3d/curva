@@ -24,6 +24,7 @@ fn index_at(doc: &Document, at: Point) -> Table {
         at: Text {
             columns: Vec::new(),
             heading_rows: 0,
+            leader: None,
             total_rows: 0,
             content: String::new(),
             origin: at,

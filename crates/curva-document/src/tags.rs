@@ -189,6 +189,7 @@ impl Document {
         };
         Some(Text {
             heading_rows: 0,
+            leader: None,
             total_rows: 0,
             content: self.tag_words(source, field),
             origin,
@@ -233,12 +234,18 @@ impl Document {
             let origin = self
                 .line_origin(source, text.height, line)
                 .unwrap_or(text.origin);
-            if words == text.content && origin == text.origin {
-                continue;
-            }
             let mut moved = text.clone();
             moved.content = words;
             moved.origin = origin;
+            let choice = self.state.objects[index]
+                .user_text
+                .get(crate::tag_place::LEADER_KEY)
+                .map_or("automatic", String::as_str)
+                .to_owned();
+            moved.leader = crate::tag_place::leader_for(&self.state, source, &moved, &choice);
+            if moved == *text {
+                continue;
+            }
             Arc::make_mut(&mut self.state.objects[index]).shape =
                 Shape::Annotation(Annotation::Text(moved));
         }

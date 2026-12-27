@@ -60,6 +60,10 @@ pub struct Text {
     /// The annotation style it takes its looks from, by id.
     #[serde(default)]
     pub style: u64,
+    /// A tag's leader, from its text box to its object's box, in the model; `None` for other
+    /// text and for a tag that has none. Kept with the text, so every drawing takes it from here.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub leader: Option<[Point; 2]>,
 }
 
 /// The gap between lines of text, as a share of the capital height.
@@ -91,6 +95,7 @@ impl Text {
             x: direction(self.x),
             y: direction(self.y),
             height: self.height * change.factor(),
+            leader: self.leader.map(|[a, b]| [change.point(a), change.point(b)]),
             ..self.clone()
         }
     }

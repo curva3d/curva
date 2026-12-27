@@ -111,6 +111,7 @@ impl TitleBlock {
         let text = |content: String, u: f64, v: f64, height: f64| Text {
             columns: Vec::new(),
             heading_rows: 0,
+            leader: None,
             total_rows: 0,
             content,
             origin: [corner[0] + u * k, corner[1] + v * k, 0.0],

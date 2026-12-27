@@ -528,6 +528,7 @@ impl Recipe for ContinueTable {
             style: cx.doc.current_annotation_style(),
             columns: Vec::new(),
             heading_rows: 0,
+            leader: None,
             total_rows: 0,
         })));
         made.edits.push(Edit::UserText(vec![(0, marks)]));

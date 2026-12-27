@@ -27,6 +27,7 @@ fn place_table_at(doc: &mut Document, height: f64, kinds: &str, schedule: &str, 
         style,
         columns: Vec::new(),
         heading_rows: 0,
+        leader: None,
         total_rows: 0,
     })));
     doc.set_user_text(&[id], TABLE_KEY, "1");

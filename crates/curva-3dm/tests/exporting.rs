@@ -720,6 +720,7 @@ fn notes_come_back_with_their_words_height_alignment_and_place() {
     let note = |words: &str, height: f64, align: TextAlign, origin: [f64; 3]| Text {
         columns: Vec::new(),
         heading_rows: 0,
+        leader: None,
         total_rows: 0,
         content: words.to_owned(),
         origin,
@@ -1196,6 +1197,7 @@ fn scale_bars_and_tables_go_out_as_their_plain_drawing() {
     let place = Text {
         columns: Vec::new(),
         heading_rows: 0,
+        leader: None,
         total_rows: 0,
         content: String::new(),
         origin: [250.0, 100.0, 0.0],
@@ -1237,6 +1239,7 @@ fn scale_bars_and_tables_go_out_as_their_plain_drawing() {
             at: Text {
                 columns: Vec::new(),
                 heading_rows: 0,
+                leader: None,
                 total_rows: 0,
                 origin: [250.0, 280.0, 0.0],
                 ..place
@@ -1310,6 +1313,7 @@ fn fields_rhino_works_out_stay_fields_and_their_text_comes_along() {
     let note = Text {
         columns: Vec::new(),
         heading_rows: 0,
+        leader: None,
         total_rows: 0,
         content: "%<DocumentText(\"Project\")>% / %<PageName()>% / %<Notes()>%".to_owned(),
         origin: [0.0; 3],
@@ -1357,6 +1361,7 @@ fn layout_user_text_and_its_fields_come_back() {
     let note = |content: &str| Text {
         columns: Vec::new(),
         heading_rows: 0,
+        leader: None,
         total_rows: 0,
         content: content.to_owned(),
         origin: [10.0, 10.0, 0.0],
@@ -1426,6 +1431,7 @@ fn fields_measuring_an_object_go_out_naming_it_as_rhino_does_and_come_back() {
     let note = Text {
         columns: Vec::new(),
         heading_rows: 0,
+        leader: None,
         total_rows: 0,
         content: "Edge %<CurveLength(\"3\")>% m, twice %<CurveLength(\"3\")*2>%".to_owned(),
         origin: [30.0, 0.0, 0.0],
@@ -1513,6 +1519,7 @@ fn fields_only_curva_can_work_out_go_out_worked_out() {
     let note = Text {
         columns: Vec::new(),
         heading_rows: 0,
+        leader: None,
         total_rows: 0,
         // An object named by Curva's number, which Rhino cannot follow, beside Rhino's own field.
         content: "%<ObjectName(\"0\")>% / %<PageName()>%".to_owned(),
@@ -1656,6 +1663,7 @@ fn annotation_styles_go_out_and_come_back_with_their_looks() {
     let note = |height: f64, align| Text {
         columns: Vec::new(),
         heading_rows: 0,
+        leader: None,
         total_rows: 0,
         content: "Kitchen".to_owned(),
         origin: [0.0, 2000.0, 0.0],

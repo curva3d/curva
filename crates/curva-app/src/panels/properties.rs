@@ -454,7 +454,7 @@ impl Curva {
                 });
         });
         if chosen != current {
-            self.undoable(|doc| doc.set_user_text(&targets, LEADER_KEY, &chosen));
+            self.undoable(|doc| doc.set_tag_leaders(&targets, &chosen));
         }
     }
 

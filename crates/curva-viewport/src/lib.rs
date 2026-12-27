@@ -525,6 +525,7 @@ mod tests {
         let id = doc.add_annotation(Annotation::Text(Text {
             columns: Vec::new(),
             heading_rows: 0,
+            leader: None,
             total_rows: 0,
             content: "I".to_owned(),
             origin: [0.0; 3],
@@ -552,6 +553,7 @@ mod tests {
         doc.add_annotation(Annotation::Text(Text {
             columns: Vec::new(),
             heading_rows: 0,
+            leader: None,
             total_rows: 0,
             content: "I".to_owned(),
             origin: [0.0; 3],

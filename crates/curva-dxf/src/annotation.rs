@@ -79,6 +79,7 @@ pub(crate) fn text_in(entity: &CadText) -> Option<Text> {
     (entity.height > 0.0 && !entity.value.trim().is_empty()).then(|| Text {
         columns: Vec::new(),
         heading_rows: 0,
+        leader: None,
         total_rows: 0,
         content: entity.value.clone(),
         origin: std::array::from_fn(|i| at[i] - y[i] * drop),
@@ -171,6 +172,7 @@ pub(crate) fn mtext_in(entity: &MText) -> Option<Text> {
     (entity.height > 0.0 && !content.trim().is_empty()).then(|| Text {
         columns: Vec::new(),
         heading_rows: 0,
+        leader: None,
         total_rows: 0,
         content,
         origin: std::array::from_fn(|i| at[i] - y[i] * entity.height),
@@ -487,6 +489,7 @@ mod tests {
         doc.add_annotation(Annotation::Text(Text {
             columns: Vec::new(),
             heading_rows: 0,
+            leader: None,
             total_rows: 0,
             content: "Hall\nKitchen".to_owned(),
             origin: [10.0, 20.0, 0.0],
@@ -555,6 +558,7 @@ mod tests {
         doc.add_annotation(Annotation::Text(Text {
             columns: Vec::new(),
             heading_rows: 0,
+            leader: None,
             total_rows: 0,
             content: "%<DocumentText(\"Project\")>%".to_owned(),
             origin: [0.0; 3],

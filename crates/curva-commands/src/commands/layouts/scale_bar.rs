@@ -54,6 +54,7 @@ impl ScaleBar {
             at: Text {
                 columns: Vec::new(),
                 heading_rows: 0,
+                leader: None,
                 total_rows: 0,
                 content: String::new(),
                 origin: at,

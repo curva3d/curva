@@ -300,6 +300,7 @@ mod tests {
         let label = doc.add_annotation(Annotation::Text(Text {
             columns: Vec::new(),
             heading_rows: 0,
+            leader: None,
             total_rows: 0,
             content: "A".to_owned(),
             origin: [0.0; 3],

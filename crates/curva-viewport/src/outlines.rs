@@ -239,6 +239,7 @@ pub(crate) fn shown_annotation(
         Annotation::Text(text) if text.content.contains("%<") => Annotation::Text(Text {
             columns: Vec::new(),
             heading_rows: 0,
+            leader: None,
             total_rows: 0,
             content: resolve(&text.content),
             ..text.clone()
