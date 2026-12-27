@@ -199,7 +199,7 @@ pub fn numbers_in(
         }
     }
     listed.sort_by(|a, b| {
-        group_order(&a.0, &b.0)
+        crate::natural::natural_order(&a.0, &b.0)
             .then(a.1[0].total_cmp(&b.1[0]))
             .then(b.1[1].total_cmp(&a.1[1]))
             .then(a.2.cmp(&b.2))
@@ -349,23 +349,5 @@ mod scheme_tests {
         let blank = door_at(&mut doc, [2000.0, 1000.0], Some(ground));
         let numbers = numbers_in(&doc, Scheme::Level, "", &["door-single-swing"], true);
         assert_eq!(numbers, vec![(blank, "1.06".to_owned())]);
-    }
-}
-
-/// The order of two groups: numbers as numbers (level 2 before level 10), anything else as text.
-fn group_order(a: &str, b: &str) -> std::cmp::Ordering {
-    match (a.parse::<usize>(), b.parse::<usize>()) {
-        (Ok(x), Ok(y)) => x.cmp(&y),
-        _ => a.cmp(b),
-    }
-}
-
-#[cfg(test)]
-mod group_order_tests {
-    use super::group_order;
-    #[test]
-    fn levels_sort_as_numbers_not_as_text() {
-        assert_eq!(group_order("2", "10"), std::cmp::Ordering::Less);
-        assert_eq!(group_order("a", "b"), std::cmp::Ordering::Less);
     }
 }

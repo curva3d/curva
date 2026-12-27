@@ -149,3 +149,67 @@ mod tests {
         assert!(doc.clear_tag_origin(source, &text, &everywhere).is_none());
     }
 }
+
+/// The reading and up directions a tag takes in a view: the work plane's, turned if need be so the
+/// text reads to the view's right and up, as dimension text does. A view that is not flat keeps
+/// the plane's own directions.
+#[must_use]
+pub fn readable_axes(x: Point, y: Point, view: &curva_kernel::hidden::View) -> (Point, Point) {
+    if !view.parallel {
+        return (x, y);
+    }
+    let dot = |a: Point, b: Point| (0..3).map(|i| a[i] * b[i]).sum::<f64>();
+    let flip = |v: Point| v.map(|c| -c);
+    let x = if dot(x, view.right) < -1e-9 || (dot(x, view.right).abs() < 1e-9 && dot(x, view.up) < 0.0) {
+        flip(x)
+    } else {
+        x
+    };
+    let y = if dot(y, view.up) < -1e-9 || (dot(y, view.up).abs() < 1e-9 && dot(y, view.right) > 0.0) {
+        flip(y)
+    } else {
+        y
+    };
+    (x, y)
+}
+
+#[cfg(test)]
+mod turned_tests {
+    use super::readable_axes;
+    use curva_kernel::hidden::View;
+
+    /// A flat view looking down, with its right turned by `degrees` about the z axis.
+    fn turned(degrees: f64) -> View {
+        let (s, c) = degrees.to_radians().sin_cos();
+        View {
+            eye: [0.0, 0.0, 10000.0],
+            forward: [0.0, 0.0, -1.0],
+            right: [c, s, 0.0],
+            up: [-s, c, 0.0],
+            parallel: true,
+        }
+    }
+
+    fn close(a: [f64; 3], b: [f64; 3]) -> bool {
+        (0..3).all(|i| (a[i] - b[i]).abs() < 1e-9)
+    }
+
+    #[test]
+    fn text_reads_to_the_right_and_up_in_a_plan_turned_by_90_and_by_30_degrees() {
+        let x = [1.0, 0.0, 0.0];
+        let y = [0.0, 1.0, 0.0];
+        for degrees in [0.0, 30.0, 90.0, 180.0, 270.0] {
+            let view = turned(degrees);
+            let (rx, ry) = readable_axes(x, y, &view);
+            let dot = |a: [f64; 3], b: [f64; 3]| (0..3).map(|i| a[i] * b[i]).sum::<f64>();
+            assert!(dot(rx, view.right) >= -1e-9, "{degrees} deg reads backwards");
+            assert!(dot(ry, view.up) >= -1e-9, "{degrees} deg is upside down");
+        }
+    }
+
+    #[test]
+    fn a_plan_turned_by_zero_degrees_keeps_the_plane_directions() {
+        let (rx, ry) = readable_axes([1.0, 0.0, 0.0], [0.0, 1.0, 0.0], &turned(0.0));
+        assert!(close(rx, [1.0, 0.0, 0.0]) && close(ry, [0.0, 1.0, 0.0]));
+    }
+}

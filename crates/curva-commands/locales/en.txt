@@ -2213,3 +2213,6 @@ ui.space.area.to_usable = Use the usable area
 prompt.number.objects = Pick the objects to number
 prompt.seluntagged.kind = Kind to select untagged: Doors, Windows, Walls, Slabs, Rooms or All
 done.tag.unplaced = {0} tags found no clear side and stayed beside their objects
+done.seluntagged.plan = {0} untagged objects selected in this plan (the level the view is above and objects with no level)
+done.seluntagged.section = {0} untagged objects selected in this section view
+done.seluntagged.model = {0} untagged objects selected from the whole model, as the 3D view shows it

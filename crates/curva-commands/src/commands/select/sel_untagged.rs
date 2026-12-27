@@ -4,7 +4,7 @@
 //! tagged when some tag names it. The objects it selects are the ones in the open part of the model,
 //! so one on a hidden level or layer is not picked.
 
-use super::support::add_to_selection;
+use crate::Message;
 use crate::commands::unexpected;
 use crate::{Answer, Command, Kind, Request, Step};
 use curva_document::Document;
@@ -52,6 +52,43 @@ fn tagged(doc: &Document) -> HashSet<u64> {
         .collect()
 }
 
+/// What the view shows, as SelUntagged reads it: a plan of a level, a section, or the 3D model.
+#[derive(Debug, PartialEq)]
+enum ViewMode {
+    /// A flat view looking straight down: the objects of the level its eye is above.
+    Plan(Option<u64>),
+    /// A flat view looking across: every object, as its section shows the model.
+    Section,
+    /// Anything else, including no view yet: the whole model.
+    Model,
+}
+
+/// The mode of the last-used viewport. A flat view is parallel; down is straight along z, across
+/// is level with it.
+fn view_mode(doc: &Document) -> ViewMode {
+    let Some(view) = doc.view() else {
+        return ViewMode::Model;
+    };
+    if !view.parallel {
+        return ViewMode::Model;
+    }
+    if view.forward[2].abs() > 0.999 {
+        // The level the eye is above: the highest one at or below its height.
+        let level = doc
+            .state()
+            .levels
+            .highest_first()
+            .into_iter()
+            .find(|level| level.elevation <= view.eye[2])
+            .map(|level| level.id);
+        return ViewMode::Plan(level);
+    }
+    if view.forward[2].abs() < 1e-3 {
+        return ViewMode::Section;
+    }
+    ViewMode::Model
+}
+
 impl Command for SelUntagged {
     fn step(&mut self, doc: &mut Document, answer: Option<Answer>) -> Step {
         match answer {
@@ -62,13 +99,39 @@ impl Command for SelUntagged {
                     .find(|kind| kind.eq_ignore_ascii_case(word.trim()))
                     .copied()
                     .unwrap_or("All");
+                let mode = view_mode(doc);
                 let named = tagged(doc);
                 let open = doc.selectable();
                 let found: Vec<u64> = open
                     .into_iter()
                     .filter(|id| !named.contains(id) && of_kind(doc, *id, word))
+                    .filter(|id| match &mode {
+                        ViewMode::Plan(level) => {
+                            let on = doc
+                                .state()
+                                .objects
+                                .iter()
+                                .find(|o| o.id == *id)
+                                .and_then(|o| match &o.shape {
+                                    Shape::Opo(opo) => opo.level.as_ref().map(|l| l.id),
+                                    _ => None,
+                                });
+                            on.is_none() || on == *level
+                        }
+                        _ => true,
+                    })
                     .collect();
-                add_to_selection(doc, found)
+                let count = found.len();
+                let mut selection = doc.selection();
+                let seen: HashSet<u64> = selection.iter().copied().collect();
+                selection.extend(found.into_iter().filter(|id| !seen.contains(id)));
+                doc.select(&selection);
+                let what = match mode {
+                    ViewMode::Plan(_) => "done.seluntagged.plan",
+                    ViewMode::Section => "done.seluntagged.section",
+                    ViewMode::Model => "done.seluntagged.model",
+                };
+                Step::Done(Some(Message::with(what, vec![count.to_string()])))
             }
             _ => unexpected(),
         }

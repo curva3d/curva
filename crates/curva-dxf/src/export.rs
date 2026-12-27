@@ -843,3 +843,50 @@ mod version_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod tag_position_tests {
+    use super::{Format, export};
+    use curva_document::annotation::{Annotation, Text, TextAlign};
+    use curva_document::{Document, Shape};
+
+    fn text_at(x: f64, content: &str) -> Shape {
+        Shape::Annotation(Annotation::Text(Text {
+            columns: Vec::new(),
+            heading_rows: 0,
+            total_rows: 0,
+            content: content.to_owned(),
+            origin: [x, 0.0, 0.0],
+            x: [1.0, 0.0, 0.0],
+            y: [0.0, 1.0, 0.0],
+            height: 250.0,
+            font: None,
+            align: TextAlign::Left,
+            style: 0,
+        }))
+    }
+
+    /// The x of the text entity holding `word`: the group 10 value just above its group 1 line.
+    fn x_of(dxf: &str, word: &str) -> f64 {
+        let lines: Vec<&str> = dxf.lines().map(str::trim).collect();
+        let at = lines
+            .iter()
+            .position(|line| *line == word)
+            .expect("the text is in the file");
+        let code = lines[..at]
+            .iter()
+            .rposition(|line| *line == "10")
+            .expect("an x code above the text");
+        lines[code + 1].parse().expect("a number")
+    }
+
+    #[test]
+    fn a_tag_placed_further_right_reads_further_right_in_the_dxf() {
+        let mut doc = Document::default();
+        doc.add_shape(text_at(1000.0, "D01"));
+        doc.add_shape(text_at(4000.0, "D02"));
+        let (bytes, _) = export(&doc, None, Format::Dxf).expect("the drawing exports");
+        let dxf = String::from_utf8_lossy(&bytes);
+        assert!(x_of(&dxf, "D02") > x_of(&dxf, "D01"), "{dxf}");
+    }
+}

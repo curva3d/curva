@@ -347,10 +347,7 @@ fn grouped(fields: &[&Field], rows: Vec<TableRow>) -> Vec<TableRow> {
 /// Two cells in order: numbers by their value, so `9` comes before `10`, and words by their text.
 #[must_use]
 pub fn compare_cells(a: &str, b: &str) -> Ordering {
-    match (a.parse::<f64>(), b.parse::<f64>()) {
-        (Ok(x), Ok(y)) => x.total_cmp(&y),
-        _ => a.cmp(b),
-    }
+    crate::natural::natural_order(a, b)
 }
 
 /// The raw values of the columns that sum, added over some rows and left unrounded; `None` for the

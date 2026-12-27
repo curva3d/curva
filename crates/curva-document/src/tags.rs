@@ -191,6 +191,10 @@ impl Document {
     pub fn tag_text(&self, source: u64, field: &TagField, height: f64) -> Option<Text> {
         let origin = self.tag_origin(source, height)?;
         let [x, y] = self.work_plane();
+        let (x, y) = match self.view() {
+            Some(view) => crate::tag_place::readable_axes(x, y, &view),
+            None => (x, y),
+        };
         Some(Text {
             heading_rows: 0,
             total_rows: 0,
