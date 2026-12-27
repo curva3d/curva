@@ -448,8 +448,17 @@ fn turn(path: &[Point]) -> Option<(f64, bool)> {
 #[must_use]
 pub fn step_rule(stair: &OpoObject, unit: f64) -> Option<(f64, bool)> {
     let path = stair.inputs.get(PATH)?;
-    let metres = stairs::value(&stair.opo_type, path, &stair.values, unit, "step_rule").ok()?;
-    let mm = metres.as_f64()? * MM;
+    let mm = if stair.opo_type == stairs::SPIRAL {
+        // OPO derives no step rule for a spiral. Its going is measured on the walking line, where OPO
+        // gives it, so the rule is 2R + G there: R the riser, G the tread's going on that line.
+        let riser = stairs::value(&stair.opo_type, path, &stair.values, unit, "riser").ok()?;
+        let going =
+            stairs::value(&stair.opo_type, path, &stair.values, unit, "tread_going").ok()?;
+        (2.0 * riser.as_f64()? + going.as_f64()?) * MM
+    } else {
+        let metres = stairs::value(&stair.opo_type, path, &stair.values, unit, "step_rule").ok()?;
+        metres.as_f64()? * MM
+    };
     Some((mm, mm < STEP_RULE.0 - 0.5 || mm > STEP_RULE.1 + 0.5))
 }
 
