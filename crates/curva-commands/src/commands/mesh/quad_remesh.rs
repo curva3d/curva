@@ -65,7 +65,22 @@ impl Recipe for QuadRemesh {
         vec![StepDef::objects("prompt.quadremesh.objects")]
     }
 
+    /// Not on the background runner yet: a copy of the model made by `Document::snapshot` drops the
+    /// typed name options (`remembered_text`), so Symmetry would read as None in the job. Until
+    /// that is fixed in curva-document, the remesh runs in the foreground, where the solver's stop
+    /// check is already in place for when it moves.
+    fn background(&self, _cx: &Context<'_>) -> Option<crate::recipe::Background> {
+        None
+    }
+
     fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
+        Self::convert(cx, &|| false)
+    }
+}
+
+impl QuadRemesh {
+    /// The remesh of the selected meshes, stopping at once when `stop` is set, with nothing made.
+    fn convert(cx: &Context<'_>, stop: &dyn Fn() -> bool) -> Result<Made, Message> {
         let ids = objects(cx, 0);
         let settings = remembered_settings(cx.doc);
         let found: Vec<_> = cx
@@ -91,9 +106,15 @@ impl Recipe for QuadRemesh {
             .map_or([false; 3], |(_, m)| *m);
         let mut made = Made::default();
         for (id, mesh) in found {
-            let quads = mesh
-                .quad_remeshed_mirrored(&options, mirror)
-                .map_err(|e| Message::with("error.geometry", vec![e.to_string()]))?;
+            if stop() {
+                return Err(Message::new("note.cancelled"));
+            }
+            let Some(quads) = mesh
+                .quad_remeshed_mirrored_checked(&options, mirror, stop)
+                .map_err(|e| Message::with("error.geometry", vec![e.to_string()]))?
+            else {
+                return Err(Message::new("note.cancelled"));
+            };
             let shape = if cx.toggle(SUBD) {
                 Shape::SubD(SubD::new(quads))
             } else {
