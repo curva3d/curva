@@ -3,6 +3,12 @@
 #[allow(clippy::wildcard_imports)]
 use super::*;
 use std::ops::ControlFlow;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+
+use crate::Working;
+use curva_document::Measure;
+use curva_document::progress::Job;
 
 mod command;
 mod pieces;
@@ -29,6 +35,8 @@ type Preview = (
 pub struct RecipeCommand<R: Recipe> {
     recipe: R,
     values: Vec<Value>,
+    /// The settings each of `values` was given with, kept in step with it.
+    settings: Vec<Settings>,
     mode: Option<&'static str>,
     /// Waiting for a number option's new value.
     typing_option: Option<&'static str>,
@@ -49,29 +57,54 @@ pub struct RecipeCommand<R: Recipe> {
     cursor: Option<Point>,
     /// The selection made beforehand, once a step that it does not answer has set it aside.
     set_aside: Option<Vec<u64>>,
-    /// Whether what was made set the selection, which then stays when the command ends.
-    chose: bool,
+    /// Whether what was made set the selection, which then stays when the command ends. Shared
+    /// with a background result, which sets it on the main thread too.
+    chose: Arc<AtomicBool>,
     /// The options for this run only flipped so far ([`OptionKind::ThisRun`]).
     flipped: Vec<&'static str>,
 }
 
 impl<R: Recipe> RecipeCommand<R> {
+    /// The settings as they stand now: the mode, and each option's value (toggles and numbers).
+    fn snapshot(&self, doc: &Document) -> Settings {
+        let cx = self.context(doc, &self.values);
+        let options = R::OPTIONS
+            .iter()
+            .filter_map(|def| match def.kind {
+                OptionKind::Toggle(_) | OptionKind::ThisRun(_) => {
+                    let yes = cx.toggle(def.name);
+                    Some((def.name, if yes { "Yes" } else { "No" }.to_owned()))
+                }
+                OptionKind::Number(_)
+                | OptionKind::Whole { .. }
+                | OptionKind::Distance { .. }
+                | OptionKind::SignedDistance { .. }
+                | OptionKind::Tolerance => Some((def.name, cx.number(def.name).to_string())),
+                OptionKind::Distances(_) => {
+                    let (first, second) = (cx.number(def.name), cx.second_number(def.name));
+                    Some((def.name, format!("{first},{second}")))
+                }
+                OptionKind::Name(_) | OptionKind::Flip(..) => Some((def.name, cx.name(def.name))),
+                _ => None,
+            })
+            .collect();
+        Settings {
+            mode: self.mode,
+            options,
+        }
+    }
+
     fn context<'a>(&'a self, doc: &'a Document, values: &'a [Value]) -> Context<'a> {
-        Context {
+        context_of::<R>(
             doc,
             values,
-            mode: self.mode,
-            command: R::NAME,
-            options: R::OPTIONS,
-            plane: self.plane,
-            held: None,
-            previewing: false,
-            answered: values.len(),
-            cursor: self.cursor,
-            set_aside: self.set_aside.as_deref().unwrap_or_default(),
-            flipped: &self.flipped,
-            default_number: R::default_number,
-        }
+            &self.settings,
+            self.mode,
+            self.plane,
+            self.cursor,
+            self.set_aside.as_deref().unwrap_or_default(),
+            &self.flipped,
+        )
     }
 
     fn steps(&self, doc: &Document) -> Vec<StepDef> {
@@ -337,7 +370,18 @@ impl<R: Recipe> RecipeCommand<R> {
             return Step::Failed(message);
         }
         let memory = self.context(doc, &self.values).memory_key(option);
-        doc.remember(&memory, value);
+        let kept = if matches!(
+            option.kind,
+            OptionKind::Distance {
+                millimetres: true,
+                ..
+            }
+        ) {
+            value * doc.state().unit.millimetres()
+        } else {
+            value
+        };
+        doc.remember(&memory, kept);
         // One number for a two-length option is both.
         if matches!(option.kind, OptionKind::Distances(_)) {
             doc.remember(&second_key(&memory), value);
@@ -374,17 +418,70 @@ impl<R: Recipe> RecipeCommand<R> {
 
     fn finish(&mut self, doc: &mut Document) -> Step {
         doc.remove(&std::mem::take(&mut self.placed));
-        let made = match self.recipe.make(&self.context(doc, &self.values)) {
-            Ok(made) => made,
-            Err(message) => return Step::Failed(message),
-        };
+        if let Some(work) = self.recipe.background(&self.context(doc, &self.values)) {
+            return self.finish_on_work(doc, work);
+        }
+        let remembered = self.points_to_remember(doc);
+        match self.recipe.make(&self.context(doc, &self.values)) {
+            Ok(made) => Self::conclude(doc, made, &remembered, &self.chose),
+            Err(message) => Step::Failed(message),
+        }
+    }
+
+    /// Runs the recipe's background work on its own thread, against a copy of the model. The
+    /// result is put in on the main thread only if the model has not changed since the copy; if
+    /// it has, the result is dropped and the command says so.
+    fn finish_on_work(&mut self, doc: &Document, work: Background) -> Step {
+        let snapshot = doc.snapshot();
+        let copy = snapshot.clone();
+        let values = self.values.clone();
+        let (mode, plane, cursor) = (self.mode, self.plane, self.cursor);
+        let set_aside = self.set_aside.clone().unwrap_or_default();
+        let flipped = self.flipped.clone();
+        let settings = self.settings.clone();
+        let remembered = self.points_to_remember(doc);
+        let chose = Arc::clone(&self.chose);
+        let job = Job::start("job.recipe", Vec::new());
+        let stop = job.clone();
+        Step::Working(Working::spawn(job, move || {
+            let on_copy = copy.document();
+            let stopping = || stop.stopping();
+            let result = work(
+                &context_of::<R>(
+                    &on_copy, &values, &settings, mode, plane, cursor, &set_aside, &flipped,
+                ),
+                &stopping,
+            );
+            Box::new(move |doc: &mut Document| {
+                if !doc.unchanged_since(&snapshot) {
+                    return Step::Dropped(Message::new("error.model_changed"));
+                }
+                match result {
+                    Ok(made) => Self::conclude(doc, made, &remembered, &chose),
+                    Err(message) => Step::Failed(message),
+                }
+            })
+        }))
+    }
+
+    /// Puts what was made into the model and remembers the answers' points; the step it ends in.
+    fn conclude(
+        doc: &mut Document,
+        made: Made,
+        remembered: &[(String, Point)],
+        chose: &AtomicBool,
+    ) -> Step {
         let message = made.message.clone();
         let view = made.view.clone();
-        self.chose = made
-            .edits
-            .iter()
-            .any(|edit| matches!(edit, Edit::Select(_) | Edit::SelectPieces));
-        self.remember_points(doc);
+        chose.store(
+            made.edits
+                .iter()
+                .any(|edit| matches!(edit, Edit::Select(_) | Edit::SelectPieces)),
+            Ordering::Relaxed,
+        );
+        for (name, point) in remembered {
+            remember_point(doc, name, *point);
+        }
         Self::apply(doc, made);
         match view {
             Some(view) => Step::View(view),
@@ -392,11 +489,12 @@ impl<R: Recipe> RecipeCommand<R> {
         }
     }
 
-    /// Remembers the point answering each step that offers a [`OptionKind::Last`] option, and the
-    /// points of each step and the next that offer a [`OptionKind::LastLine`] option, for the
-    /// option to give in a later run. Only a run that finishes does this, so a cancelled one
-    /// leaves the last point as it was, as in Rhino.
-    fn remember_points(&self, doc: &mut Document) {
+    /// The points to remember once a run finishes: the answer to each step that offers a
+    /// [`OptionKind::Last`] option, and the points of each step and the next that offer a
+    /// [`OptionKind::LastLine`] option, for the option to give in a later run. Only a run that
+    /// finishes does this, so a cancelled one leaves the last point as it was, as in Rhino.
+    fn points_to_remember(&self, doc: &Document) -> Vec<(String, Point)> {
+        let mut out = Vec::new();
         let steps = self.steps(doc);
         for (step, value) in steps.iter().zip(&self.values) {
             let Value::Point(point) = value else {
@@ -407,7 +505,7 @@ impl<R: Recipe> RecipeCommand<R> {
                     .iter()
                     .any(|o| o.name == *name && o.kind == OptionKind::Last)
                 {
-                    remember_point(doc, &key(R::NAME, name), *point);
+                    out.push((key(R::NAME, name), *point));
                 }
             }
         }
@@ -423,11 +521,12 @@ impl<R: Recipe> RecipeCommand<R> {
                     .any(|o| o.name == *name && o.kind == OptionKind::LastLine)
                 {
                     let memory = key(R::NAME, name);
-                    remember_point(doc, &memory, *first);
-                    remember_point(doc, &second_key(&memory), *second);
+                    out.push((memory.clone(), *first));
+                    out.push((second_key(&memory), *second));
                 }
             }
         }
+        out
     }
 
     /// Puts what was made into the model, and returns the ids of the objects added.
@@ -468,6 +567,11 @@ impl<R: Recipe> RecipeCommand<R> {
                         o.inputs.insert(curva_document::opo::PATH.to_owned(), path);
                     });
                 }
+                Edit::LayerNew(path) => {
+                    let layer = doc.layer_at_path(&path);
+                    doc.move_to_layer(&added, layer);
+                }
+                Edit::UserTextNew(key, value) => doc.set_user_text(&added, &key, &value),
                 Edit::GroupNew(counts) => group_runs(doc, &added, &counts),
                 Edit::Group(ids) => {
                     doc.group(&ids);
@@ -584,6 +688,47 @@ impl<R: Recipe> RecipeCommand<R> {
         })
     }
 
+    /// Asks for a number to set the option to.
+    /// What a number option's value is measured in, written after it in the prompt: a length is in
+    /// the model's unit, as the wall's Height is, and any other number has none.
+    fn value_suffix(doc: &Document, name: &str) -> &'static str {
+        let length = R::OPTIONS
+            .iter()
+            .any(|o| o.name == name && o.kind.is_length());
+        if length {
+            Measure::length(doc.state().unit).suffix()
+        } else {
+            ""
+        }
+    }
+
+    fn ask_number_option(&mut self, doc: &mut Document, name: &'static str) -> Step {
+        self.typing_option = Some(name);
+        let value = self.context(doc, &self.values).number(name);
+        Step::Ask(Request {
+            prompt: Message::with(
+                "prompt.option.number",
+                vec![
+                    name.to_owned(),
+                    format!("{value}{}", Self::value_suffix(doc, name)),
+                ],
+            ),
+            allow_empty: true,
+            ..Request::new("prompt.option.number", Kind::Number)
+        })
+    }
+
+    /// Asks for a name to set the option to.
+    fn ask_name_option(&mut self, doc: &mut Document, name: &'static str) -> Step {
+        self.typing_option = Some(name);
+        let value = self.context(doc, &self.values).name(name);
+        Step::Ask(Request {
+            prompt: Message::with("prompt.option.name", vec![name.to_owned(), value]),
+            allow_empty: true,
+            ..Request::new("prompt.option.name", Kind::Path)
+        })
+    }
+
     fn choose_option(&mut self, doc: &mut Document, name: &'static str) -> Step {
         match R::OPTIONS.iter().find(|o| o.name == name).map(|o| o.kind) {
             Some(OptionKind::Toggle(_)) => {
@@ -610,28 +755,9 @@ impl<R: Recipe> RecipeCommand<R> {
                 | OptionKind::Distance { .. }
                 | OptionKind::SignedDistance { .. }
                 | OptionKind::Tolerance,
-            ) => {
-                self.typing_option = Some(name);
-                let value = self.context(doc, &self.values).number(name);
-                Step::Ask(Request {
-                    prompt: Message::with(
-                        "prompt.option.number",
-                        vec![name.to_owned(), value.to_string()],
-                    ),
-                    allow_empty: true,
-                    ..Request::new("prompt.option.number", Kind::Number)
-                })
-            }
+            ) => self.ask_number_option(doc, name),
             Some(OptionKind::Distances(_)) => self.ask_length(doc, name, false),
-            Some(OptionKind::Name(_)) => {
-                self.typing_option = Some(name);
-                let value = self.context(doc, &self.values).name(name);
-                Step::Ask(Request {
-                    prompt: Message::with("prompt.option.name", vec![name.to_owned(), value]),
-                    allow_empty: true,
-                    ..Request::new("prompt.option.name", Kind::Path)
-                })
-            }
+            Some(OptionKind::Name(_)) => self.ask_name_option(doc, name),
             Some(OptionKind::Mode) => {
                 self.mode = Some(name);
                 self.ask(doc)
@@ -645,10 +771,13 @@ impl<R: Recipe> RecipeCommand<R> {
             }
             Some(OptionKind::Undo) => {
                 self.values.pop();
+                self.settings.pop();
                 self.ask(doc)
             }
             Some(OptionKind::Act) => {
+                let settings = self.snapshot(doc);
                 self.values.push(Value::Word(name));
+                self.settings.push(settings);
                 self.ask(doc)
             }
             Some(OptionKind::Last) => match remembered_point(doc, &key(R::NAME, name)) {
@@ -657,7 +786,11 @@ impl<R: Recipe> RecipeCommand<R> {
             },
             Some(OptionKind::LastLine) => {
                 if let Some(line) = remembered_line(doc, &key(R::NAME, name)) {
-                    self.values.extend(line.map(Value::Point));
+                    let settings = self.snapshot(doc);
+                    for point in line {
+                        self.values.push(Value::Point(point));
+                        self.settings.push(settings.clone());
+                    }
                 }
                 self.ask(doc)
             }

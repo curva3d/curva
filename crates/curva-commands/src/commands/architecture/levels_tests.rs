@@ -118,8 +118,10 @@ fn walls_from_curves_reach_the_level_above_unless_told_not_to() {
     let line = doc.state().objects[0].id;
     let mut processor = crate::Processor::default();
     processor.submit(&mut doc, "wallfromcurves");
-    processor.submit(&mut doc, "tolevelabove=no");
     doc.select(&[line]);
+    processor.submit(&mut doc, "");
+    // The walls wait for the option and Enter.
+    processor.submit(&mut doc, "tolevelabove=no");
     processor.submit(&mut doc, "");
     let v = volumes(&doc);
     assert!((v[0] - wall_of(3000.0)).abs() < 5e5, "{v:?}");

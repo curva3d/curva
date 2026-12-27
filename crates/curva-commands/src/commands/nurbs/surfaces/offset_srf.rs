@@ -7,7 +7,7 @@
 
 use crate::Message;
 use crate::commands::bodies_of;
-use crate::recipe::{Context, Derived, Made, OptionDef, Recipe, StepDef, Value};
+use crate::recipe::{Background, Context, Derived, Made, OptionDef, Recipe, StepDef, Value};
 use curva_document::Shape;
 
 /// Shortest offset treated as real, in millimetres.
@@ -58,6 +58,16 @@ impl Recipe for OffsetSrf {
             return Err(Message::new("error.offset_closed_solid"));
         }
         Ok(())
+    }
+
+    /// The offset runs on its own thread against a copy of the model (see [`Background`]): a
+    /// large solid takes a while.
+    fn background(&self, _cx: &Context<'_>) -> Option<Background> {
+        // A single engine call per solid, so it cannot stop between faces; a stopped result is
+        // dropped anyway.
+        Some(Box::new(
+            |cx: &Context<'_>, _stopping: &dyn Fn() -> bool| OffsetSrf.make(cx),
+        ))
     }
 
     fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
@@ -210,6 +220,115 @@ mod tests {
         assert!(
             heights.iter().any(|z| (z + 1.0).abs() < 1e-6),
             "{heights:?}"
+        );
+    }
+}
+
+/// The background path: the offset is worked out on its own thread, and the result is only put
+/// in if the model is still the one it was worked out from.
+#[cfg(test)]
+mod background_tests {
+    use crate::Processor;
+    use curva_document::Document;
+    use curva_kernel::{Body, Curve};
+
+    fn selected_sheet(doc: &mut Document) {
+        let square = Curve::polyline(
+            vec![
+                [0.0; 3],
+                [10.0, 0.0, 0.0],
+                [10.0, 10.0, 0.0],
+                [0.0, 10.0, 0.0],
+            ],
+            true,
+        )
+        .unwrap();
+        let id = doc.add_body(Body::planar(&[square]).unwrap());
+        doc.select(&[id]);
+    }
+
+    /// A processor that shows its work, as the interface does: the offset is left running until
+    /// it is polled.
+    fn offset_running(doc: &mut Document) -> Processor {
+        doc.set_formats(curva_formats::all());
+        let mut processor = Processor::default();
+        processor.use_file_dialogs(true);
+        processor.submit(doc, "offsetsrf");
+        processor.submit(doc, "3");
+        processor
+    }
+
+    #[test]
+    fn escape_leaves_the_model_unchanged_while_it_runs() {
+        let mut doc = Document::default();
+        selected_sheet(&mut doc);
+        let before = doc.state().clone();
+        let mut processor = offset_running(&mut doc);
+        assert!(processor.working().is_some(), "the offset is running");
+        assert_eq!(doc.state(), &before, "nothing is put in while it runs");
+        processor.cancel(&mut doc);
+        assert!(processor.working().is_none());
+        assert_eq!(doc.state(), &before, "Escape leaves the model as it was");
+        assert!(!processor.poll(&mut doc), "nothing is left to finish");
+        assert_eq!(doc.state(), &before);
+    }
+
+    #[test]
+    fn typing_waits_while_it_runs_and_is_not_taken_as_an_answer() {
+        let mut doc = Document::default();
+        selected_sheet(&mut doc);
+        let mut processor = offset_running(&mut doc);
+        let lines = processor.log().len();
+        processor.submit(&mut doc, "7");
+        assert!(processor.working().is_some(), "still running");
+        assert_eq!(processor.log().len(), lines + 1, "one note, no answer");
+        while processor.poll(&mut doc) {}
+        let (low, _) = doc.state().objects[1]
+            .shape
+            .body()
+            .unwrap()
+            .bounds()
+            .unwrap();
+        assert!(
+            (low[2].abs() - 3.0).abs() < 1e-6,
+            "the offset is at 3, not 7"
+        );
+    }
+
+    #[test]
+    fn a_result_is_dropped_when_the_model_changed_while_it_ran() {
+        let mut doc = Document::default();
+        selected_sheet(&mut doc);
+        let mut processor = offset_running(&mut doc);
+        doc.add_shape(curva_document::Shape::Curve(
+            Curve::line([50.0, 0.0, 0.0], [51.0, 0.0, 0.0]).unwrap(),
+        ));
+        while processor.poll(&mut doc) {}
+        assert_eq!(
+            doc.state().objects.len(),
+            2,
+            "the sheet and the line added meanwhile; no offset copy"
+        );
+        assert!(
+            processor
+                .log()
+                .last()
+                .is_some_and(|line| line.contains("changed while"))
+        );
+    }
+
+    #[test]
+    fn a_background_offset_is_one_undo_step() {
+        let mut doc = Document::default();
+        selected_sheet(&mut doc);
+        let mut processor = offset_running(&mut doc);
+        while processor.poll(&mut doc) {}
+        assert_eq!(doc.state().objects.len(), 2);
+        processor.submit(&mut doc, "undo");
+        assert_eq!(
+            doc.state().objects.len(),
+            1,
+            "one undo takes the whole offset"
         );
     }
 }

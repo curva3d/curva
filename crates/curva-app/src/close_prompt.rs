@@ -29,13 +29,20 @@ impl Curva {
     pub(crate) fn close_prompt(&mut self, ui: &mut egui::Ui) {
         let ctx = ui.ctx().clone();
         let close_requested = ctx.input(|input| input.viewport().close_requested());
-        match self.window_closing {
-            Closing::Idle => {
-                if close_requested && self.doc.unsaved_changes() {
-                    ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
-                    self.window_closing = Closing::Asking;
-                }
+        // Any close asked for while the model has unsaved changes is held, whatever is on screen:
+        // a second click on the window's close button during the question used to close the
+        // window and lose the work (#1467-style data loss). Only a confirmed close goes through.
+        if close_requested
+            && self.window_closing != Closing::Confirmed
+            && self.doc.unsaved_changes()
+        {
+            ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+            if self.window_closing == Closing::Idle {
+                self.window_closing = Closing::Asking;
             }
+        }
+        match self.window_closing {
+            Closing::Idle => {}
             Closing::Saving => {
                 if !self.doc.unsaved_changes() {
                     self.window_closing = Closing::Confirmed;

@@ -13,15 +13,50 @@ const DETAIL_VIEWS: [&str; 7] = [
     "Perspective",
 ];
 
+/// The width and height rows of a selected detail, in millimetres on the sheet: the size it gives when one is typed.
+fn size_rows(
+    ui: &mut egui::Ui,
+    labels: [String; 2],
+    doc: &Document,
+    layout: u64,
+    frame: u64,
+) -> Option<[f64; 2]> {
+    let paper_mm = doc.layout(layout).map_or(1.0, |l| l.unit.millimetres());
+    let size = doc
+        .details_on(layout)
+        .into_iter()
+        .find(|(d, _)| d.frame == frame)
+        .map_or([0.0; 2], |(_, [low, high])| {
+            [high[0] - low[0], high[1] - low[1]]
+        });
+    let mut resized = None;
+    for (axis, label) in labels.into_iter().enumerate() {
+        ui.label(label);
+        let mut mm = size[axis] * paper_mm;
+        let edit = egui::DragValue::new(&mut mm)
+            .speed(1.0)
+            .range(1.0..=f64::MAX)
+            .suffix(" mm");
+        if ui.add(edit).changed() {
+            let mut sized = size;
+            sized[axis] = mm / paper_mm;
+            resized = Some(sized);
+        }
+        ui.end_row();
+    }
+    resized
+}
+
 impl Curva {
     /// A selected detail's view, scale, display mode and lock (spec `layouts.md` §2).
     fn detail_properties(&mut self, ui: &mut egui::Ui, frame: u64) {
-        let Some((_, detail)) = self.doc.detail_of(frame).map(|(l, d)| (l, d.clone())) else {
+        let Some((layout, detail)) = self.doc.detail_of(frame).map(|(l, d)| (l, d.clone())) else {
             return;
         };
         let say = |key: &'static str| self.text.render(&Message::new(key));
         ui_kit::section(ui, say("ui.detail"));
         let mut changed = detail.clone();
+        let mut resized: Option<[f64; 2]> = None;
         egui::Grid::new("detail properties").show(ui, |ui| {
             ui.label(say("ui.detail.projection"));
             ui_kit::dropdown(ui, "detail projection", changed.projection.clone(), |ui| {
@@ -73,6 +108,14 @@ impl Curva {
                 );
                 ui.end_row();
             }
+            resized = size_rows(
+                ui,
+                [say("ui.detail.width"), say("ui.detail.height")],
+                &self.doc,
+                layout,
+                frame,
+            )
+            .or(resized);
             ui.label(say("ui.detail.display"));
             ui_kit::dropdown(ui, "detail display", changed.display.clone(), |ui| {
                 for mode in ["Wireframe", "Shaded", "Ghosted"] {
@@ -84,8 +127,24 @@ impl Curva {
             ui_kit::tick(ui, &mut changed.locked);
             ui.end_row();
         });
-        if changed != detail {
+        self.commit_detail(frame, &detail, changed, resized);
+    }
+
+    /// Writes a selected detail's changes, its view and the size typed into its rows; each is one undo step.
+    fn commit_detail(
+        &mut self,
+        frame: u64,
+        detail: &curva_document::layouts::Detail,
+        changed: curva_document::layouts::Detail,
+        resized: Option<[f64; 2]>,
+    ) {
+        if changed != *detail {
             self.undoable(|doc| doc.change_detail(frame, |d| *d = changed));
+        }
+        if let Some([width, height]) = resized {
+            self.undoable(|doc| {
+                doc.resize_detail(frame, width, height);
+            });
         }
     }
 
@@ -184,7 +243,7 @@ impl Curva {
                 .desired_width(f32::INFINITY),
         );
         ui.label(say("ui.dot.secondary"));
-        ui.add(egui::TextEdit::singleline(&mut changed.secondary).desired_width(f32::INFINITY));
+        ui.add(ui_kit::field(&mut changed.secondary).desired_width(f32::INFINITY));
         ui.horizontal(|ui| {
             ui.label(say("ui.dot.height"));
             ui.add(egui::DragValue::new(&mut changed.height).range(4.0..=144.0));
@@ -211,13 +270,13 @@ impl Curva {
         let patterns = self.doc.state().patterns();
         ui_kit::dropdown(ui, ("hatch pattern", id), changed.pattern.clone(), |ui| {
             for pattern in &patterns {
-                ui_kit::pick(
+                let row = ui_kit::pick(
                     ui,
                     &mut changed.pattern,
                     pattern.name.clone(),
                     &pattern.name,
-                )
-                .on_hover_text(&pattern.description);
+                );
+                ui_kit::described_beside(row, || pattern.description.clone().into());
             }
         });
         ui.horizontal(|ui| {
@@ -288,7 +347,7 @@ impl Curva {
         let mut typed = held.clone().unwrap_or_else(|| "<>".to_owned());
         ui.horizontal(|ui| {
             ui.label(say("ui.dimension.text"));
-            ui.add(egui::TextEdit::singleline(&mut typed).desired_width(ui_kit::LONG_BOX));
+            ui.add(ui_kit::field(&mut typed).desired_width(ui_kit::LONG_BOX));
         });
         let text = (typed.trim() != "<>" && !typed.trim().is_empty()).then_some(typed);
         if text != held {

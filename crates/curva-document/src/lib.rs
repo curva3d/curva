@@ -20,14 +20,24 @@ pub use mesh_picks::{MeshPart, MeshPick};
 mod borrowed;
 mod part_moves;
 pub use part_moves::CornerPick;
+mod drag_steps;
+mod extrude;
+mod extrude_height;
 mod grips;
 mod history;
+mod identity;
+mod network;
+mod patch_record;
+mod record_surfaces;
 mod undo_budget;
+pub use drag_steps::DragSteps;
 pub use grips::Grip;
 pub use undo_budget::UndoLimits;
 use undo_budget::weigh;
 pub mod blocks;
 pub use blocks::{BlockDefinition, BlockEdit, Instance, PLACED_AS_IS, Placement};
+mod disk;
+pub use disk::DiskState;
 mod layers;
 mod live;
 mod migrate;
@@ -43,17 +53,21 @@ pub mod hatch;
 pub mod layout_folders;
 pub mod layouts;
 pub mod levels;
+pub mod measure;
+pub use measure::Measure;
 pub mod log_file;
 pub mod meshing;
 pub mod opo;
 mod organise;
 pub mod plan;
+pub mod primitive_sizes;
 mod purge;
 pub use purge::{PurgeWhat, Purged};
 pub mod progress;
 mod repairs;
 pub mod section;
 pub mod shape;
+pub mod shape_store;
 pub mod sheet;
 pub mod style;
 pub mod tie;
@@ -66,18 +80,24 @@ mod views;
 pub use views::{SavedCPlane, SavedView, views_for_viewports};
 
 pub use history::{
-    LoftInput, MeshOptions, MirrorOptions, OffsetOptions, Recipe, RevolveOptions, SweepOptions,
+    ExtrudeOptions, LoftInput, MeshOptions, MirrorOptions, OffsetOptions, Recipe, RevolveOptions,
+    SweepOptions,
 };
+pub use network::network_families;
+pub use patch_record::{PatchMethod, PatchOptions, make_patch, patch_body};
 
+mod copying;
 mod groups;
 mod linetype;
 mod object;
+mod snapshot;
 mod state;
 pub use groups::numbered_group_name;
 pub use layers::*;
 pub use linetype::*;
 pub use object::*;
 pub use repairs::Repair;
+pub use snapshot::Snapshot;
 pub use state::*;
 
 /// Marks files of this early format, so a later Curva can recognise and convert them.
@@ -131,6 +151,10 @@ pub struct Document {
     /// How much undo may keep. Not saved: the app sets it from the user's settings.
     undo_limits: UndoLimits,
     path: Option<PathBuf>,
+    /// Tells this model from every other made in the run: a new or opened file gets a new one. Not saved.
+    identity: identity::Identity,
+    /// The file as Curva last read or wrote it, to notice a change made elsewhere. Not saved.
+    disk: Option<disk::Stamp>,
     /// The X and Y directions of the plane being drawn on. Not saved, and not part of undo.
     work_plane: Option<[Point; 2]>,
     /// The origin of that plane. Not saved, and not part of undo.
@@ -509,36 +533,6 @@ impl Document {
         }
     }
 
-    /// Adds turned, mirrored or resized copies of objects and returns the new ids.
-    pub fn copy_transformed(&mut self, ids: &[u64], change: &Similarity) -> Vec<u64> {
-        self.copy_with(ids, |shape| shape.mapped(change))
-    }
-
-    /// Adds moved copies of objects and returns the new ids.
-    pub fn copy(&mut self, ids: &[u64], by: Point) -> Vec<u64> {
-        self.copy_with(ids, |shape| shape.translated(by))
-    }
-
-    /// Adds copies of objects, changed by `change`, and gives loft copies their memory (#loft
-    /// memory). Returns the new ids.
-    fn copy_with(&mut self, ids: &[u64], change: impl Fn(&Shape) -> Shape) -> Vec<u64> {
-        let ids = id_set(ids);
-        let copies: Vec<(u64, Shape, u64)> = self
-            .state
-            .objects
-            .iter()
-            .filter(|object| ids.contains(&object.id))
-            .map(|object| (object.id, change(&object.shape), object.layer))
-            .collect();
-        let originals: Vec<u64> = copies.iter().map(|(id, ..)| *id).collect();
-        let new: Vec<u64> = copies
-            .into_iter()
-            .map(|(_, shape, layer)| self.add_shape_on(shape, Some(layer)))
-            .collect();
-        self.copy_memory(&originals, &new, &change);
-        new
-    }
-
     /// The selected ids, in order.
     #[must_use]
     pub fn selection(&self) -> Vec<u64> {
@@ -652,6 +646,7 @@ impl Document {
     pub fn save(&mut self, path: &Path) -> Result<(), FileError> {
         self.write_copy(path)?;
         self.path = Some(path.to_owned());
+        self.disk = disk::Stamp::of_file(path);
         self.mark_saved();
         Ok(())
     }
@@ -725,6 +720,7 @@ impl Document {
             cplanes: contents.cplanes,
             styles: contents.styles,
             path: Some(path.to_owned()),
+            disk: disk::Stamp::of_file(path),
             ..Self::default()
         };
         // Built copies a file from before them lack (plan data, #987) are brought up to date now,

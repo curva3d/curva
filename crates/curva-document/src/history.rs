@@ -1,9 +1,13 @@
 //! History: objects that remember how they were made and follow the object they came from: a
 //! curve from a curve (mirror, offset), a mesh from a surface or solid (Rhino's `Mesh`, #335).
 
+use crate::network::network_families;
+use crate::record_surfaces::{curves_in, linked};
 use crate::{Document, Shape};
 use curva_kernel::{Body, Curve, Point, Similarity, sub, unit};
 use serde::{Deserialize, Serialize};
+
+pub use crate::extrude::ExtrudeOptions;
 
 /// How an object was made from another.
 /// The maker of a mirror image of a curve, and the options it takes (`MirrorOptions`).
@@ -18,6 +22,17 @@ pub const LOFT: &str = "loft";
 pub const REVOLVE: &str = "revolve";
 /// The maker of a surface or solid swept along one rail through cross sections (`SweepOptions`).
 pub const SWEEP1: &str = "sweep1";
+/// The maker of a surface or solid pulled from curves in a straight line (`ExtrudeOptions`).
+pub const EXTRUDE: &str = "extrude";
+/// The maker of a surface patched through a closed boundary (`PatchOptions`).
+pub const PATCH: &str = "patch";
+/// The maker of a surface swept along two rails through cross sections; it takes no options.
+pub const SWEEP2: &str = "sweep2";
+/// The maker of a planar surface or solid from closed curves, with the curves inside them as
+/// holes; it takes no options.
+pub const PLANAR: &str = "planar";
+/// The maker of a network surface through two families of curves; it takes no options.
+pub const NETWORK: &str = "network";
 /// A whole turn, in degrees: a revolve turned through less than this is capped at its ends if
 /// its curve is closed.
 const FULL_TURN_DEGREES: f64 = 360.0;
@@ -157,11 +172,7 @@ impl Recipe {
     /// A surface swept along the rail `inputs[0]` through the cross sections `inputs[1..]`.
     #[must_use]
     pub fn sweep1(inputs: &[u64], options: &SweepOptions) -> Self {
-        Self::new(
-            SWEEP1,
-            options,
-            inputs.iter().map(|id| LoftInput::Linked(*id)).collect(),
-        )
+        Self::new(SWEEP1, options, linked(inputs))
     }
 
     /// A loft through `inputs`, in order.
@@ -170,7 +181,7 @@ impl Recipe {
         Self::new(LOFT, &serde_json::Value::Null, inputs)
     }
 
-    fn new<T: Serialize>(maker: &str, options: &T, inputs: Vec<LoftInput>) -> Self {
+    pub(crate) fn new<T: Serialize>(maker: &str, options: &T, inputs: Vec<LoftInput>) -> Self {
         Self {
             maker: maker.to_string(),
             version: VERSION,
@@ -209,16 +220,26 @@ impl Recipe {
     pub fn is_known(&self) -> bool {
         matches!(
             self.maker.as_str(),
-            MIRROR | OFFSET | MESH_OF | LOFT | REVOLVE | SWEEP1
+            MIRROR
+                | OFFSET
+                | MESH_OF
+                | LOFT
+                | REVOLVE
+                | SWEEP1
+                | EXTRUDE
+                | SWEEP2
+                | PLANAR
+                | NETWORK
+                | PATCH
         ) && self.version <= VERSION
     }
 
-    fn options_as<T: serde::de::DeserializeOwned>(&self) -> Option<T> {
+    pub(crate) fn options_as<T: serde::de::DeserializeOwned>(&self) -> Option<T> {
         serde_json::from_value(self.options.clone()).ok()
     }
 
     /// The same recipe with other inputs, for a loft; other recipes are unchanged.
-    fn with_inputs(&self, inputs: Vec<LoftInput>) -> Self {
+    pub(crate) fn with_inputs(&self, inputs: Vec<LoftInput>) -> Self {
         if self.is_loft() {
             Self {
                 inputs,
@@ -240,7 +261,7 @@ impl Recipe {
             REVOLVE => source
                 .curve()
                 .is_some_and(|c| !matches!(c, Curve::Point { .. })),
-            LOFT | SWEEP1 => source
+            LOFT | SWEEP1 | EXTRUDE | SWEEP2 | PLANAR | NETWORK | PATCH => source
                 .curve()
                 .is_some_and(|c| !matches!(c, Curve::Point { .. })),
             _ => source.body().is_some(),
@@ -248,12 +269,18 @@ impl Recipe {
     }
 
     /// The object made from its sources, in order, if it can be made.
-    fn make(&self, inputs: &[&Shape]) -> Option<Shape> {
+    pub(crate) fn make(&self, inputs: &[&Shape]) -> Option<Shape> {
         if !self.is_known() {
             return None;
         }
-        if matches!(self.maker.as_str(), LOFT | SWEEP1 | REVOLVE) {
+        if matches!(
+            self.maker.as_str(),
+            LOFT | SWEEP1 | EXTRUDE | REVOLVE | SWEEP2 | PLANAR | NETWORK
+        ) {
             return self.make_from_curves(inputs);
+        }
+        if self.maker == PATCH {
+            return self.make_patch_from(inputs);
         }
         let source = inputs.first()?;
         match self.maker.as_str() {
@@ -297,24 +324,40 @@ impl Recipe {
             _ => None,
         }
     }
-    /// The surface or solid made from curves: a loft, a sweep or a revolve.
+    /// The surface or solid made from curves: a loft, a sweep, an extrusion or a revolve.
     fn make_from_curves(&self, inputs: &[&Shape]) -> Option<Shape> {
         let source = inputs.first()?;
         match self.maker.as_str() {
             LOFT => {
-                let curves = inputs
-                    .iter()
-                    .map(|shape| shape.curve().cloned())
-                    .collect::<Option<Vec<_>>>()?;
+                let curves = curves_in(inputs)?;
                 let body = curva_kernel::Body::lofted(&curves, false).ok()?;
                 Some(Shape::Body(body))
             }
+            EXTRUDE => {
+                let o: ExtrudeOptions = self.options_as()?;
+                let curves = curves_in(inputs)?;
+                Some(Shape::Body(o.body(&curves).ok()?))
+            }
+            NETWORK => {
+                let curves = curves_in(inputs)?;
+                let (us, vs) = network_families(&curves)?;
+                Some(Shape::Body(Body::from_network(&us, &vs).ok()?.0))
+            }
+            PLANAR => {
+                let curves = curves_in(inputs)?;
+                Some(Shape::Body(Body::planar(&curves).ok()?))
+            }
+            SWEEP2 => {
+                let curves = curves_in(inputs)?;
+                let (rail_a, rest) = curves.split_first()?;
+                let (rail_b, sections) = rest.split_first()?;
+                Some(Shape::Body(
+                    Body::swept_along_rails(rail_a, rail_b, sections).ok()?,
+                ))
+            }
             SWEEP1 => {
                 let o: SweepOptions = self.options_as()?;
-                let curves = inputs
-                    .iter()
-                    .map(|shape| shape.curve().cloned())
-                    .collect::<Option<Vec<_>>>()?;
+                let curves = curves_in(inputs)?;
                 let (rail, sections) = curves.split_first()?;
                 let body =
                     Body::swept_along_options(sections, rail, o.closed, o.global_shape_blending);
@@ -670,7 +713,7 @@ type Resolved = (
 /// The inputs of a recipe as they are now: the linked objects still in the model (`held`), and
 /// for a deleted loft curve, the copy kept from the last shape it was made from (`converted`).
 /// `None` when a linked input is gone and cannot be kept.
-fn resolve_inputs(
+pub(crate) fn resolve_inputs(
     state: &crate::State,
     recipe: &Recipe,
     kept: &[Option<std::sync::Arc<crate::Object>>],
@@ -725,7 +768,7 @@ fn same_inputs(
 }
 
 /// The shapes a recipe is made from: the held objects' shapes, and the copies of deleted curves.
-fn input_shapes(
+pub(crate) fn input_shapes(
     recipe: &Recipe,
     held: &[Option<std::sync::Arc<crate::Object>>],
 ) -> Option<Vec<Shape>> {
@@ -1220,5 +1263,237 @@ mod sweep_tests {
         let recipe = Recipe::sweep1(&[1], &SweepOptions::default());
         let curve = Shape::Curve(Curve::line([0.0; 3], [1.0, 0.0, 0.0]).unwrap());
         assert!(recipe.make(&[&curve]).is_none());
+    }
+}
+
+#[cfg(test)]
+mod extrude_tests {
+    use super::*;
+    use crate::Document;
+
+    fn square() -> Curve {
+        Curve::polyline(
+            vec![
+                [0.0; 3],
+                [10.0, 0.0, 0.0],
+                [10.0, 10.0, 0.0],
+                [0.0, 10.0, 0.0],
+            ],
+            true,
+        )
+        .unwrap()
+    }
+
+    fn options(distance: f64) -> ExtrudeOptions {
+        ExtrudeOptions {
+            solid: true,
+            both_sides: false,
+            delete_input: false,
+            distance,
+            direction: [0.0, 0.0, 1.0],
+        }
+    }
+
+    #[test]
+    fn a_typed_extrusion_height_remakes_it_from_its_record() {
+        let mut doc = Document::default();
+        doc.set_recording_history(true);
+        let curve = doc.add(square());
+        let recipe = Recipe::extrude(&[curve], &options(5.0));
+        let shape = recipe.make(&[&Shape::Curve(square())]).unwrap();
+        let solid = doc.add_shape(shape);
+        doc.record_recipe(solid, recipe);
+        let (start, end, mm) = doc.extrusion_height_line(solid).unwrap();
+        assert!((end[2] - start[2] - 5.0).abs() < 1e-6 && (mm - 5.0).abs() < 1e-6);
+        assert!(doc.set_extrude_distance(solid, 9.0));
+        let body = doc.state().objects.iter().find(|o| o.id == solid).unwrap();
+        let (low, high) = body.shape.body().unwrap().bounds().unwrap();
+        assert!((low[2] - 0.0).abs() < 1e-6 && (high[2] - 9.0).abs() < 1e-6);
+        assert_eq!(doc.recipe_of(solid).unwrap().extrude_distance(), Some(9.0));
+    }
+
+    #[test]
+    fn an_extrusion_follows_its_curve_when_it_moves() {
+        let mut doc = Document::default();
+        doc.set_recording_history(true);
+        let curve = doc.add(square());
+        let recipe = Recipe::extrude(&[curve], &options(5.0));
+        let shape = recipe.make(&[&Shape::Curve(square())]).unwrap();
+        let solid = doc.add_shape(shape);
+        doc.record_recipe(solid, recipe);
+        doc.translate(&[curve], [0.0, 0.0, 3.0]);
+        doc.refresh_history();
+        let body = doc.state().objects.iter().find(|o| o.id == solid).unwrap();
+        let (low, high) = body.shape.body().unwrap().bounds().unwrap();
+        assert!((low[2] - 3.0).abs() < 1e-6 && (high[2] - 8.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn both_sides_and_solid_are_read_from_the_record() {
+        let mut both = options(2.0);
+        both.both_sides = true;
+        let recipe = Recipe::extrude(&[1], &both);
+        let made = recipe.make(&[&Shape::Curve(square())]).unwrap();
+        let body = made.body().unwrap();
+        let (low, high) = body.bounds().unwrap();
+        assert!((low[2] + 2.0).abs() < 1e-6 && (high[2] - 2.0).abs() < 1e-6);
+        assert!(body.is_solid());
+    }
+
+    #[test]
+    fn an_extrusion_record_with_a_future_version_is_kept_as_it_is() {
+        let mut recipe = Recipe::extrude(&[1], &options(2.0));
+        recipe.version = VERSION + 1;
+        assert!(!recipe.is_known());
+        assert!(recipe.make(&[&Shape::Curve(square())]).is_none());
+    }
+}
+
+#[cfg(test)]
+mod sweep2_tests {
+    use super::*;
+    use crate::Document;
+
+    #[test]
+    fn a_two_rail_sweep_follows_a_moved_section() {
+        let mut doc = Document::default();
+        doc.set_recording_history(true);
+        let rail_a = doc.add(Curve::line([0.0; 3], [0.0, 0.0, 10.0]).unwrap());
+        let rail_b = doc.add(Curve::line([4.0, 0.0, 0.0], [4.0, 0.0, 10.0]).unwrap());
+        let section = doc.add(Curve::line([0.0; 3], [4.0, 0.0, 0.0]).unwrap());
+        let recipe = Recipe::sweep2(&[rail_a, rail_b, section]);
+        let shapes: Vec<Shape> = doc
+            .state()
+            .objects
+            .iter()
+            .map(|o| o.shape.clone())
+            .collect();
+        let refs: Vec<&Shape> = shapes.iter().collect();
+        let solid = doc.add_shape(recipe.make(&refs).unwrap());
+        doc.record_recipe(solid, recipe);
+        doc.translate(&[section], [0.0, 0.0, 2.0]);
+        doc.refresh_history();
+        let shape = doc.state().objects.iter().find(|o| o.id == solid).unwrap();
+        let (low, _) = shape.shape.body().unwrap().bounds().unwrap();
+        assert!(low[2] > -1e-6 && low[2] < 2.0 + 1e-6, "remade: {low:?}");
+    }
+
+    #[test]
+    fn a_two_rail_sweep_needs_two_rails_and_a_section() {
+        let recipe = Recipe::sweep2(&[1, 2]);
+        let line = Shape::Curve(Curve::line([0.0; 3], [1.0, 0.0, 0.0]).unwrap());
+        assert!(recipe.make(&[&line, &line]).is_none());
+    }
+}
+
+#[cfg(test)]
+mod planar_tests {
+    use super::*;
+    use crate::Document;
+
+    #[test]
+    fn a_planar_surface_follows_its_outline_when_it_moves() {
+        let mut doc = Document::default();
+        doc.set_recording_history(true);
+        let outline = doc.add(Curve::circle([0.0; 3], 2.0).unwrap());
+        let recipe = Recipe::planar(&[outline]);
+        let shapes: Vec<Shape> = doc
+            .state()
+            .objects
+            .iter()
+            .map(|o| o.shape.clone())
+            .collect();
+        let refs: Vec<&Shape> = shapes.iter().collect();
+        let surface = doc.add_shape(recipe.make(&refs).unwrap());
+        doc.record_recipe(surface, recipe);
+        doc.translate(&[outline], [10.0, 0.0, 0.0]);
+        doc.refresh_history();
+        let shape = doc
+            .state()
+            .objects
+            .iter()
+            .find(|o| o.id == surface)
+            .unwrap();
+        let (low, high) = shape.shape.body().unwrap().bounds().unwrap();
+        assert!(low[0] > 7.9 && high[0] > 11.9, "remade: {low:?} {high:?}");
+    }
+}
+
+#[cfg(test)]
+mod network_tests {
+    use super::*;
+    use crate::Document;
+
+    #[test]
+    fn a_network_follows_its_curves_when_they_all_move() {
+        let mut doc = Document::default();
+        doc.set_recording_history(true);
+        let ids: Vec<u64> = [
+            Curve::line([0.0, 0.0, 0.0], [10.0, 0.0, 0.0]).unwrap(),
+            Curve::line([0.0, 10.0, 0.0], [10.0, 10.0, 0.0]).unwrap(),
+            Curve::line([0.0, 0.0, 0.0], [0.0, 10.0, 0.0]).unwrap(),
+            Curve::line([10.0, 0.0, 0.0], [10.0, 10.0, 0.0]).unwrap(),
+        ]
+        .into_iter()
+        .map(|c| doc.add(c))
+        .collect();
+        let recipe = Recipe::network(&ids);
+        let shapes: Vec<Shape> = doc
+            .state()
+            .objects
+            .iter()
+            .map(|o| o.shape.clone())
+            .collect();
+        let refs: Vec<&Shape> = shapes.iter().collect();
+        let surface = doc.add_shape(recipe.make(&refs).unwrap());
+        doc.record_recipe(surface, recipe);
+        doc.translate(&ids, [0.0, 0.0, 4.0]);
+        doc.refresh_history();
+        let shape = doc
+            .state()
+            .objects
+            .iter()
+            .find(|o| o.id == surface)
+            .unwrap();
+        let (low, _) = shape.shape.body().unwrap().bounds().unwrap();
+        assert!(low[2] > 3.5, "the network followed its curves: {low:?}");
+    }
+
+    #[test]
+    fn a_network_that_no_longer_meets_keeps_its_last_good_result() {
+        let mut doc = Document::default();
+        doc.set_recording_history(true);
+        let ids: Vec<u64> = [
+            Curve::line([0.0, 0.0, 0.0], [10.0, 0.0, 0.0]).unwrap(),
+            Curve::line([0.0, 10.0, 0.0], [10.0, 10.0, 0.0]).unwrap(),
+            Curve::line([0.0, 0.0, 0.0], [0.0, 10.0, 0.0]).unwrap(),
+            Curve::line([10.0, 0.0, 0.0], [10.0, 10.0, 0.0]).unwrap(),
+        ]
+        .into_iter()
+        .map(|c| doc.add(c))
+        .collect();
+        let recipe = Recipe::network(&ids);
+        let shapes: Vec<Shape> = doc
+            .state()
+            .objects
+            .iter()
+            .map(|o| o.shape.clone())
+            .collect();
+        let refs: Vec<&Shape> = shapes.iter().collect();
+        let surface = doc.add_shape(recipe.make(&refs).unwrap());
+        doc.record_recipe(surface, recipe);
+        doc.translate(&[ids[1]], [0.0, 0.0, 4.0]);
+        doc.refresh_history();
+        let shape = doc
+            .state()
+            .objects
+            .iter()
+            .find(|o| o.id == surface)
+            .unwrap();
+        let (low, high) = shape.shape.body().unwrap().bounds().unwrap();
+        assert!(
+            high[2] < 1e-6 && low[2] > -1e-6,
+            "kept the flat surface: {low:?} {high:?}"
+        );
     }
 }

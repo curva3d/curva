@@ -271,3 +271,95 @@ fn a_door_written_without_its_wall_comes_back_in_no_wall() {
     assert!(back.opo_type(WALL).is_none());
     assert!(back.opo_type(DOOR).is_some());
 }
+
+/// A wall on level 2 with its door, in a model in millimetres or in metres.
+fn wall_on_level_two(unit: Unit) -> (Document, u64, u64, u64) {
+    let scale = if unit == Unit::Metres { 0.001 } else { 1.0 };
+    let mut doc = Document::default();
+    doc.set_unit(unit, false);
+    doc.set_opo_builder(Some(build));
+    for (key, bytes) in [(WALL, &b"wall type"[..]), (DOOR, &b"door type"[..])] {
+        doc.add_opo_type(OpoType {
+            key: key.to_owned(),
+            bytes: Arc::from(bytes),
+        });
+    }
+    doc.add_level("Ground floor", 0.0).unwrap();
+    let level_two = doc.add_level("Level 2", 3000.0 * scale).unwrap();
+    let path = vec![[0.0; 3], [5000.0 * scale, 0.0, 0.0]];
+    let wall = doc.add_opo(OpoObject::new(WALL).with_input(PATH, path));
+    assert!(doc.put_on_level(wall, Some(level_two)));
+    let door = doc.add_opo(OpoObject::new(DOOR).hosted(Host::new(wall, 2000.0 * scale)));
+    doc.refresh_history();
+    (doc, wall, level_two, door)
+}
+
+#[test]
+fn a_wall_and_its_door_on_level_two_come_back_on_it_in_millimetres_and_metres() {
+    for unit in [Unit::Millimetres, Unit::Metres] {
+        let (doc, _wall, level_two, _door) = wall_on_level_two(unit);
+        let back = through_a_file(&doc, None, |_| {});
+        let (walls, doors) = walls_and_doors(&back);
+        assert_eq!((walls.len(), doors.len()), (1, 1), "{unit:?}");
+        let on = walls[0].1.level.expect("the wall keeps its level");
+        assert_eq!(on.id, level_two, "{unit:?}: the same level id");
+        let level = back
+            .state()
+            .levels
+            .get(on.id)
+            .expect("the level comes back");
+        assert_eq!(level.name, "Level 2", "{unit:?}");
+        let host = doors[0].1.host.unwrap();
+        assert_eq!(host.wall, walls[0].0, "{unit:?}: the door is in its wall");
+    }
+}
+
+#[test]
+fn a_wall_stretched_unevenly_in_another_program_stays_as_that_program_drew_it() {
+    let (doc, _, _) = wall_with_door();
+    let (mut model, _) = curva_3dm::export::export_document(&doc, None);
+    for object in model.objects.iter_mut().filter(|o| of_kind(o, WALL)) {
+        if let Geometry::Instance { xform, .. } = &mut object.geometry {
+            // Twice as long along x only: not a move, a turn or an even scale.
+            for c in xform[0].iter_mut().take(3) {
+                *c *= 2.0;
+            }
+        }
+    }
+    let bytes = curva_3dm::write::write(&model);
+    let (back, report) = curva_3dm::import::open(&curva_3dm::read::read(&bytes).unwrap());
+    let (walls, doors) = walls_and_doors(&back);
+    assert!(
+        walls.is_empty() && doors.is_empty(),
+        "the wall and its door stay Rhino's shapes"
+    );
+    assert_eq!(
+        report.notes.len(),
+        2,
+        "the report says what was kept as drawn: {:?}",
+        report.notes
+    );
+}
+
+#[test]
+fn a_wall_turned_and_evenly_scaled_in_another_program_is_still_an_opo_wall() {
+    let (doc, _, _) = wall_with_door();
+    let (mut model, _) = curva_3dm::export::export_document(&doc, None);
+    for object in model.objects.iter_mut().filter(|o| of_kind(o, WALL)) {
+        if let Geometry::Instance { xform, .. } = &mut object.geometry {
+            // Turned a quarter turn about z and scaled by 2 evenly.
+            let turned = [
+                [0.0, 2.0, 0.0, 0.0],
+                [-2.0, 0.0, 0.0, 0.0],
+                [0.0, 0.0, 2.0, 0.0],
+            ];
+            for (row, t) in xform.iter_mut().take(3).zip(turned) {
+                row[..3].copy_from_slice(&t[..3]);
+            }
+        }
+    }
+    let bytes = curva_3dm::write::write(&model);
+    let (back, _) = curva_3dm::import::open(&curva_3dm::read::read(&bytes).unwrap());
+    let (walls, doors) = walls_and_doors(&back);
+    assert_eq!((walls.len(), doors.len()), (1, 1));
+}

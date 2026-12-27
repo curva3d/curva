@@ -290,6 +290,59 @@ impl Document {
         self.state.layouts.iter().find(|layout| layout.id == id)
     }
 
+    /// Why `name` cannot name the layout `id`: empty, or another sheet's. `None` when it can. A
+    /// sheet that never had a name, shown by its place as "Layout 2", may go on without.
+    #[must_use]
+    pub fn layout_name_problem(&self, id: u64, name: &str) -> Option<NameProblem> {
+        let name = name.trim();
+        if name.is_empty() {
+            let named = self.layout(id).is_some_and(|l| !l.name.trim().is_empty());
+            return named.then_some(NameProblem::Empty);
+        }
+        self.state
+            .layouts
+            .iter()
+            .any(|layout| layout.id != id && layout.name.trim() == name)
+            .then_some(NameProblem::Used)
+    }
+
+    /// The index of the sheet a layout would swap with on a move up or down: the nearest sheet in
+    /// the same folder, so a folder keeps its sheets together.
+    fn layout_neighbour(&self, id: u64, down: bool) -> Option<usize> {
+        let layouts = &self.state.layouts;
+        let from = layouts.iter().position(|layout| layout.id == id)?;
+        let folder = layouts[from].folder();
+        let siblings: Vec<usize> = (0..layouts.len())
+            .filter(|&index| layouts[index].folder() == folder)
+            .collect();
+        let at = siblings.iter().position(|&index| index == from)?;
+        if down {
+            siblings.get(at + 1).copied()
+        } else {
+            at.checked_sub(1).map(|before| siblings[before])
+        }
+    }
+
+    /// Whether a layout has a sheet to swap with on a move up or down.
+    #[must_use]
+    pub fn can_move_layout(&self, id: u64, down: bool) -> bool {
+        self.layout_neighbour(id, down).is_some()
+    }
+
+    /// Moves a layout one place up or down among the sheets of its folder. The order is the one
+    /// the Layouts panel lists and a print of all sheets follows. False when there is nothing to
+    /// swap with.
+    pub fn step_layout(&mut self, id: u64, down: bool) -> bool {
+        let Some(from) = self.state.layouts.iter().position(|layout| layout.id == id) else {
+            return false;
+        };
+        let Some(to) = self.layout_neighbour(id, down) else {
+            return false;
+        };
+        self.state.layouts.swap(from, to);
+        true
+    }
+
     /// Adds a layout of `paper`, landscape or portrait, at the end; returns its id.
     pub fn add_layout(&mut self, name: String, paper: PaperSize, landscape: bool) -> u64 {
         let [w, h] = paper.size;
@@ -451,6 +504,55 @@ impl Document {
         }
     }
 
+    /// Sets the size of the detail framed by `frame` on the sheet to `width` by `height`, keeping its low corner. Its
+    /// scale stays, so the model it shows grows or shrinks with the frame. False when `frame` frames no detail, or the
+    /// size is not positive.
+    pub fn resize_detail(&mut self, frame: u64, width: f64, height: f64) -> bool {
+        if !(width > 0.0 && height > 0.0) {
+            return false;
+        }
+        let Some((layout, _)) = self.detail_of(frame) else {
+            return false;
+        };
+        let Some((_, [low, _])) = self
+            .details_on(layout)
+            .into_iter()
+            .find(|(detail, _)| detail.frame == frame)
+        else {
+            return false;
+        };
+        let high = [low[0] + width, low[1] + height];
+        let corners = vec![
+            [low[0], low[1], 0.0],
+            [high[0], low[1], 0.0],
+            [high[0], high[1], 0.0],
+            [low[0], high[1], 0.0],
+        ];
+        let Ok(rectangle) = curva_kernel::Curve::polyline(corners, true) else {
+            return false;
+        };
+        self.replace(frame, rectangle);
+        true
+    }
+
+    /// Gives the copy `to` of the detail frame `from` a detail of its own, on the sheet that `to` is on: the same view,
+    /// scale, lock and hidden layers. False when `from` frames no detail or is gone, or `to` is not on a sheet.
+    pub fn carry_detail(&mut self, from: u64, to: u64) -> bool {
+        if self.state.object(from).is_none() {
+            return false;
+        }
+        let Some((_, detail)) = self.detail_of(from) else {
+            return false;
+        };
+        let mut copy = detail.clone();
+        let Some(sheet) = self.state.object(to).and_then(|o| o.space) else {
+            return false;
+        };
+        copy.frame = to;
+        self.add_detail(sheet, copy);
+        true
+    }
+
     /// Where new objects go and what can be picked: `None` for the model, or a layout's id.
     #[must_use]
     pub fn space(&self) -> Option<u64> {
@@ -467,10 +569,102 @@ impl Document {
     }
 }
 
+/// Why a layout cannot take a name.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NameProblem {
+    /// Nothing but spaces.
+    Empty,
+    /// Another sheet has it.
+    Used,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use curva_kernel::Curve;
+
+    /// Three sheets, Plan, Section and Elevation, in that order.
+    fn three_sheets() -> (Document, u64, u64, u64) {
+        let mut doc = Document::default();
+        let paper = || paper_size("A3").unwrap();
+        let plan = doc.add_layout("Plan".to_owned(), paper(), true);
+        let section = doc.add_layout("Section".to_owned(), paper(), true);
+        let elevation = doc.add_layout("Elevation".to_owned(), paper(), true);
+        (doc, plan, section, elevation)
+    }
+
+    fn order(doc: &Document) -> Vec<u64> {
+        doc.layouts().iter().map(|layout| layout.id).collect()
+    }
+
+    #[test]
+    fn a_sheet_is_renamed_to_a_new_name_but_not_an_empty_or_used_one() {
+        let (mut doc, plan, section, _) = three_sheets();
+        assert_eq!(
+            doc.layout_name_problem(plan, "   "),
+            Some(NameProblem::Empty)
+        );
+        assert_eq!(
+            doc.layout_name_problem(plan, " Section "),
+            Some(NameProblem::Used)
+        );
+        assert_eq!(
+            doc.layout_name_problem(plan, "Plan"),
+            None,
+            "a sheet keeps its own name"
+        );
+        assert_eq!(doc.layout_name_problem(section, "Plan 2"), None);
+        let unnamed = doc.add_layout(String::new(), paper_size("A3").unwrap(), true);
+        assert_eq!(doc.layout_name_problem(unnamed, ""), None);
+        doc.rename_layout(plan, "Ground plan".to_owned());
+        assert_eq!(
+            doc.layout(plan).map(|l| l.name.as_str()),
+            Some("Ground plan")
+        );
+    }
+
+    #[test]
+    fn a_rename_and_a_move_are_undone() {
+        let (mut doc, plan, section, elevation) = three_sheets();
+        let before = doc.state().clone();
+        doc.rename_layout(plan, "Ground plan".to_owned());
+        doc.record_change(before);
+        assert!(doc.undo());
+        assert_eq!(doc.layout(plan).map(|l| l.name.as_str()), Some("Plan"));
+        let before = doc.state().clone();
+        assert!(doc.step_layout(section, false));
+        doc.record_change(before);
+        assert_eq!(order(&doc), vec![section, plan, elevation]);
+        assert!(doc.undo());
+        assert_eq!(order(&doc), vec![plan, section, elevation]);
+    }
+
+    #[test]
+    fn a_sheet_moves_up_and_down_past_its_neighbour() {
+        let (mut doc, plan, section, elevation) = three_sheets();
+        assert!(
+            !doc.can_move_layout(plan, false),
+            "the first has nothing above"
+        );
+        assert!(doc.step_layout(elevation, false));
+        assert_eq!(order(&doc), vec![plan, elevation, section]);
+        assert!(doc.step_layout(plan, true));
+        assert_eq!(order(&doc), vec![elevation, plan, section]);
+        assert!(
+            !doc.step_layout(section, true),
+            "the last has nothing below"
+        );
+    }
+
+    #[test]
+    fn the_order_is_saved_and_kept_when_the_file_is_reopened() {
+        let (mut doc, plan, section, elevation) = three_sheets();
+        doc.step_layout(elevation, false);
+        let text = serde_json::to_string(doc.state()).unwrap();
+        let back: crate::State = serde_json::from_str(&text).unwrap();
+        let reopened: Vec<u64> = back.layouts.iter().map(|layout| layout.id).collect();
+        assert_eq!(reopened, vec![plan, elevation, section]);
+    }
 
     #[test]
     fn scales_are_read_in_every_usual_form() {
@@ -484,6 +678,59 @@ mod tests {
         assert_eq!(scale_text(0.02), "1:50");
         assert_eq!(scale_text(2.0), "2:1");
         assert_eq!(scale_text(1.0 / 240.0), "1:240");
+    }
+
+    #[test]
+    fn a_copied_frame_gets_its_detail_view_on_its_sheet() {
+        let mut doc = Document::default();
+        let sheet = doc.add_layout("Sheet".to_owned(), paper_size("A3").unwrap(), true);
+        doc.set_space(Some(sheet));
+        let rectangle = |x: f64| {
+            Curve::polyline(
+                vec![
+                    [x, 10.0, 0.0],
+                    [x + 90.0, 10.0, 0.0],
+                    [x + 90.0, 80.0, 0.0],
+                    [x, 80.0, 0.0],
+                ],
+                true,
+            )
+            .unwrap()
+        };
+        let frame = doc.add(rectangle(10.0));
+        doc.add_detail(
+            sheet,
+            Detail {
+                frame,
+                projection: "Front".to_owned(),
+                target: [1.0, 2.0, 3.0],
+                distance: 40.0,
+                scale: Some(0.02),
+                display: "Shaded".to_owned(),
+                locked: true,
+                hidden_layers: vec![7],
+                look: None,
+            },
+        );
+        let copy = doc.add(rectangle(200.0));
+        assert!(doc.carry_detail(frame, copy));
+        let (made, _) = doc
+            .details_on(sheet)
+            .into_iter()
+            .find(|(d, _)| d.frame == copy)
+            .expect("the copy has a detail");
+        assert_eq!(made.projection, "Front");
+        assert_eq!(made.display, "Shaded");
+        assert_eq!(made.scale, Some(0.02));
+        assert!(made.locked);
+        assert_eq!(made.hidden_layers, vec![7]);
+        // The original keeps its own record.
+        assert_eq!(doc.detail_of(frame).map(|(_, d)| d.frame), Some(frame));
+        // A copy on the model, or from a frame that is gone, carries nothing.
+        doc.set_space(None);
+        let loose = doc.add(rectangle(400.0));
+        assert!(!doc.carry_detail(frame, loose));
+        assert!(!doc.carry_detail(u64::MAX, copy));
     }
 
     #[test]
