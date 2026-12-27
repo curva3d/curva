@@ -55,7 +55,7 @@ impl Recipe for RailRevolve {
                 let d = |x: &Point| rail.closest_point(*x).map_or(f64::INFINITY, |r| gap(*x, r));
                 d(p).total_cmp(&d(q))
             })
-            .ok_or_else(|| Message::new("error.reference_point"))?;
+            .ok_or_else(|| Message::new("error.rail_touch"))?;
         let body = Body::rail_revolved(profile, rail, a, sub(b, a), touch, RAIL_STATIONS)
             .map_err(|e| failed(&e))?;
         Ok(Made {

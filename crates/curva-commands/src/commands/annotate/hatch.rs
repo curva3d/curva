@@ -245,10 +245,21 @@ impl Hatch {
     }
 
     fn chosen(&mut self, doc: &mut Document, ids: &[u64]) -> Step {
-        let pairs: Vec<(u64, Curve)> = curves_of(doc, ids)
-            .into_iter()
-            .filter(|(_, c)| c.is_closed().unwrap_or(false))
-            .collect();
+        // A curve whose closed-ness or outline cannot be read is an error: left out silently, a
+        // hole would be filled.
+        let mut pairs: Vec<(u64, Curve)> = Vec::new();
+        for (id, c) in curves_of(doc, ids) {
+            match c.is_closed() {
+                Ok(true) => pairs.push((id, c)),
+                Ok(false) => {}
+                Err(e) => {
+                    return Step::Failed(Message::with("error.geometry", vec![e.to_string()]));
+                }
+            }
+        }
+        if let Some(e) = pairs.iter().find_map(|(_, c)| c.sample().err()) {
+            return Step::Failed(Message::with("error.geometry", vec![e.to_string()]));
+        }
         let curves: Vec<Curve> = pairs.iter().map(|(_, c)| c.clone()).collect();
         if curves.is_empty() {
             return Step::Failed(Message::new("error.hatch_nothing"));
