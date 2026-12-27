@@ -235,6 +235,25 @@ impl Document {
         }
     }
 
+    /// Puts a view in place of the one with its id, whatever either is called.
+    pub(crate) fn put_view(&mut self, view: SavedView) {
+        if let Some(held) = self.views.iter_mut().find(|held| held.id == view.id) {
+            *held = view;
+        }
+    }
+
+    /// Renames the view with an id, as [`Self::rename_view`].
+    pub fn rename_view_by_id(&mut self, id: u64, new: &str) -> bool {
+        let old = self.view_by_id(id).map(|view| view.name.clone());
+        old.is_some_and(|old| self.rename_view(&old, new))
+    }
+
+    /// Forgets the view with an id, as [`Self::delete_view`].
+    pub fn delete_view_by_id(&mut self, id: u64) -> bool {
+        let name = self.view_by_id(id).map(|view| view.name.clone());
+        name.is_some_and(|name| self.delete_view(&name))
+    }
+
     pub fn rename_view(&mut self, old: &str, new: &str) -> bool {
         let taken = self
             .views

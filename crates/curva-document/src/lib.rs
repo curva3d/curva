@@ -43,6 +43,7 @@ pub use live::{LiveBoolean, LiveHow};
 pub mod annotation;
 pub mod annotation_views;
 pub mod clipping;
+pub mod clone_folders;
 pub mod cutting;
 pub mod drawing;
 pub mod fields;

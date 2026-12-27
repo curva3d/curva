@@ -49,6 +49,13 @@ pub struct State {
     /// an empty list.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub view_folders: Vec<String>,
+    /// The clone folders of the Views panel (spec `layouts-and-views-panels.md` §6). A file without them opens with
+    /// none; an older Curva opens a file with them and drops only the clone folders.
+    #[serde(
+        default,
+        skip_serializing_if = "crate::clone_folders::ViewExtras::is_empty"
+    )]
+    pub(crate) view_extras: crate::clone_folders::ViewExtras,
     /// The saved view each detail shows, by the detail's frame and the view's id; a detail with no
     /// entry shows its own camera. Undone with the layouts. Files leave out an empty map.
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
