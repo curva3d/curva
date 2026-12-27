@@ -284,6 +284,37 @@ impl Curva {
             }
             frames.push(on_screen);
         }
+        // The drawing titles, where the paper prints them: the same place, in the sheet's text style.
+        let painter = ui.painter().with_clip_rect(rect);
+        for (detail, _) in &details {
+            let Some(place) =
+                curva_viewport::print::detail_title_place(&self.doc, layout.id, detail.frame)
+            else {
+                continue;
+            };
+            let to_px = |p: [f64; 2]| {
+                sheet_camera
+                    .project([p[0], p[1], 0.0], size)
+                    .map(|[x, y]| rect.min + egui::vec2(x as f32, y as f32))
+            };
+            let (Some(at), Some(end)) = (
+                to_px(place.origin),
+                to_px([place.origin[0] + place.height, place.origin[1]]),
+            ) else {
+                continue;
+            };
+            let letters = end.x - at.x;
+            if letters < 1.0 {
+                continue;
+            }
+            painter.text(
+                at,
+                egui::Align2::LEFT_BOTTOM,
+                place.words,
+                egui::FontId::proportional(letters),
+                ui.visuals().text_color(),
+            );
+        }
         frames
     }
 

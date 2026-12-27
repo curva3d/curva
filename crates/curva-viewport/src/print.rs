@@ -380,8 +380,6 @@ pub fn layout_drawing_styled(
             doc,
             layout,
             detail.frame,
-            [low[0], low[1]],
-            to_mm,
             colour_mode.ink(crate::CURVE_COLOUR),
             &mut marks,
         );
@@ -424,27 +422,57 @@ pub fn layout_drawing_styled(
 /// The height of a detail's title letters on paper, in millimetres.
 const TITLE_HEIGHT_MM: f64 = 3.5;
 
-/// A detail's drawing title, when it has one shown: its words under the lower left corner `low` of its frame (sheet
-/// units), in the sheet's text style, drawn as the sheet's own text is. `to_mm` is the sheet unit's length in mm.
+/// Where a detail's drawing title sits on its sheet: its words, the baseline's left end and the letters' height, in
+/// sheet units. None when the detail has no title shown.
+#[derive(Clone, Debug, PartialEq)]
+pub struct DetailTitlePlace {
+    /// The words, "number  view name  scale".
+    pub words: String,
+    /// The baseline's left end, under the frame's lower left corner, in sheet units.
+    pub origin: [f64; 2],
+    /// The letters' height, in sheet units.
+    pub height: f64,
+}
+
+/// A detail's title place on its sheet, shared by the paper and the screen so they agree.
+#[must_use]
+pub fn detail_title_place(doc: &Document, layout: u64, frame: u64) -> Option<DetailTitlePlace> {
+    let words = doc.detail_title_text(layout, frame)?;
+    let sheet = doc.layout(layout)?;
+    let (_, [low, _]) = doc
+        .details_on(layout)
+        .into_iter()
+        .find(|(d, _)| d.frame == frame)?;
+    let height = TITLE_HEIGHT_MM / sheet.unit.millimetres();
+    Some(DetailTitlePlace {
+        words,
+        origin: [low[0], low[1] - 1.5 * height],
+        height,
+    })
+}
+
+/// A detail's drawing title as paper marks, in millimetres: its words in the sheet's text style, drawn as the
+/// sheet's own text is. Nothing when the detail has no title shown.
 fn detail_title_marks(
     doc: &Document,
     layout: u64,
     frame: u64,
-    low: [f64; 2],
-    to_mm: f64,
     colour: Colour,
     marks: &mut Vec<Mark>,
 ) {
-    let Some(content) = doc.detail_title_text(layout, frame) else {
+    let Some(place) = detail_title_place(doc, layout, frame) else {
         return;
     };
-    let height = TITLE_HEIGHT_MM / to_mm;
+    let Some(sheet) = doc.layout(layout) else {
+        return;
+    };
+    let to_mm = sheet.unit.millimetres();
     let text = curva_document::annotation::Text {
-        content,
-        origin: [low[0], low[1] - 1.5 * height, 0.0],
+        content: place.words,
+        origin: [place.origin[0], place.origin[1], 0.0],
         x: [1.0, 0.0, 0.0],
         y: [0.0, 1.0, 0.0],
-        height,
+        height: place.height,
         font: None,
         align: curva_document::annotation::TextAlign::Left,
         style: 0,
