@@ -407,6 +407,36 @@ fn rebuild(id: u64, object: &OpoObject, unit: f64) -> Result<Rebuilt, WallError>
     })
 }
 
+/// The curtain wall turned inside and outside round, in place: its baseline runs the other way, so
+/// `Left` and `Right` swap (`Centre` stays), the glass plane and the panels' inside and outside swap
+/// with them, and the columns anchor at the other end. The wall stays where it stands; flipping
+/// twice gives back the same wall.
+#[must_use]
+pub fn flipped(object: &OpoObject) -> OpoObject {
+    let mut turned = object.clone();
+    if let Some(path) = turned.inputs.get_mut(PATH) {
+        path.reverse();
+    }
+    swap_text(&mut turned.values, ALIGNMENT, "Left", "Right");
+    swap_text(&mut turned.values, "glass_plane", "outer", "inner");
+    swap_text(&mut turned.values, "panel_place", "inside", "outside");
+    swap_text(&mut turned.values, "columns_anchor", "start", "end");
+    turned
+}
+
+/// Swaps one of two words in a text setting; any other word stays as it is.
+fn swap_text(values: &mut Map<String, Value>, key: &str, first: &str, second: &str) {
+    let Some(text) = values.get(key).and_then(Value::as_str) else {
+        return;
+    };
+    let swapped = match text {
+        t if t == first => second,
+        t if t == second => first,
+        _ => return,
+    };
+    values.insert(key.to_owned(), json!(swapped));
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -551,5 +581,68 @@ mod tests {
         assert_eq!(values.get("rows_anchor"), Some(&json!("center")));
         let parts = solids([0.0, 0.0, 0.0], [6000.0, 0.0, 0.0], &values, 1.0).expect("the solids");
         assert!(!parts.is_empty(), "a leaning wall gives geometry");
+    }
+}
+
+#[cfg(test)]
+mod flip_tests {
+    use super::*;
+
+    fn wall(path: Vec<Point>, alignment: &str) -> OpoObject {
+        let mut object = OpoObject::new(CURTAIN_TYPE).with_input(PATH, path);
+        object.values.insert(ALIGNMENT.to_owned(), json!(alignment));
+        object
+            .values
+            .insert("glass_plane".to_owned(), json!("outer"));
+        object
+            .values
+            .insert("panel_place".to_owned(), json!("inside"));
+        object
+            .values
+            .insert("columns_anchor".to_owned(), json!("start"));
+        object
+    }
+
+    /// Flipping a 6 m wall turns it round in place: its baseline runs the other way, Left becomes
+    /// Right, the outer glass becomes inner, the panels turn outside, and the columns anchor at the
+    /// other end. Flipping again gives back the same wall.
+    #[test]
+    fn a_curtain_wall_flips_in_place_and_twice_gives_back_the_same_wall() {
+        let metres = wall(vec![[0.0, 0.0, 0.0], [6.0, 0.0, 0.0]], "Left");
+        let once = flipped(&metres);
+        assert_eq!(
+            once.inputs.get(PATH),
+            Some(&vec![[6.0, 0.0, 0.0], [0.0, 0.0, 0.0]])
+        );
+        assert_eq!(once.values.get(ALIGNMENT), Some(&json!("Right")));
+        assert_eq!(once.values.get("glass_plane"), Some(&json!("inner")));
+        assert_eq!(once.values.get("panel_place"), Some(&json!("outside")));
+        assert_eq!(once.values.get("columns_anchor"), Some(&json!("end")));
+        let twice = flipped(&once);
+        assert_eq!(twice.inputs, metres.inputs);
+        assert_eq!(twice.values, metres.values);
+    }
+
+    /// The same flip in a millimetre model: the path is in millimetres, the words are the same.
+    #[test]
+    fn a_curtain_wall_flips_the_same_in_a_millimetre_model() {
+        let mm = wall(vec![[0.0, 0.0, 0.0], [6000.0, 0.0, 0.0]], "Right");
+        let once = flipped(&mm);
+        assert_eq!(
+            once.inputs.get(PATH),
+            Some(&vec![[6000.0, 0.0, 0.0], [0.0, 0.0, 0.0]])
+        );
+        assert_eq!(once.values.get(ALIGNMENT), Some(&json!("Left")));
+        assert_eq!(flipped(&once).values, mm.values);
+    }
+
+    /// A centred wall keeps its centre; only the words that turn round change.
+    #[test]
+    fn a_centred_wall_keeps_its_centre() {
+        let centred = wall(vec![[0.0, 0.0, 0.0], [6.0, 0.0, 0.0]], "Centre");
+        assert_eq!(
+            flipped(&centred).values.get(ALIGNMENT),
+            Some(&json!("Centre"))
+        );
     }
 }
