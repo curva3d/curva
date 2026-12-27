@@ -391,3 +391,35 @@ fn a_wall_turned_and_evenly_scaled_in_another_program_is_still_an_opo_wall() {
     let (walls, doors) = walls_and_doors(&back);
     assert_eq!((walls.len(), doors.len()), (1, 1));
 }
+
+/// A file that already has walls takes a second file's wall and door: the door sits in the wall it
+/// came with, not in one of the file's own walls.
+#[test]
+fn a_door_imported_into_a_file_with_walls_sits_in_its_own_wall() {
+    let (source, _, _) = wall_with_door();
+    let (model, _) = curva_3dm::export::export_document(&source, None);
+    let mut target = Document::default();
+    target.set_opo_builder(Some(build));
+    for (key, bytes) in [(WALL, &b"wall type"[..]), (DOOR, &b"door type"[..])] {
+        target.add_opo_type(OpoType {
+            key: key.to_owned(),
+            bytes: Arc::from(bytes),
+        });
+    }
+    for y in [-5000.0, 3000.0] {
+        target
+            .add_opo(OpoObject::new(WALL).with_input(PATH, vec![[0.0, y, 0.0], [5000.0, y, 0.0]]));
+    }
+    curva_3dm::import::import(&model, &mut target);
+    target.refresh_history();
+    let (walls, doors) = walls_and_doors(&target);
+    assert_eq!(walls.len(), 3, "the file's two walls and the imported one");
+    assert_eq!(doors.len(), 1);
+    let imported = walls
+        .iter()
+        .find(|(_, wall)| wall.inputs[PATH][0][1] == 0.0)
+        .expect("the imported wall")
+        .0;
+    let host = doors[0].1.host.expect("the door's host");
+    assert_eq!(host.wall, imported, "the door must sit in its own wall");
+}

@@ -35,6 +35,7 @@ mod analyze;
 mod annotate;
 mod architecture;
 mod arguments;
+mod current_layer;
 mod documentation;
 mod edit;
 mod files;
@@ -54,10 +55,10 @@ mod view;
 use crate::Command;
 use curva_kernel::Point;
 pub(crate) use support::{
-    MOST_PREVIEW_OBJECTS, ask_objects, ask_point, bodies_of, circle_through, curve_at, curves_of,
-    cut_by, flip_option, geometry_failed, ghost_bodies, ghost_results, ghosts, guide, instances_of,
-    objects_or_selection, opened, option_on, plane_normal, plane_through, result_bodies,
-    unexpected, unexpected_step, yes_no,
+    MOST_PREVIEW_OBJECTS, WALL_PICK_REACH, ask_objects, ask_point, bodies_of, circle_through,
+    curve_at, curves_of, cut_by, flip_option, geometry_failed, ghost_bodies, ghost_results, ghosts,
+    guide, instances_of, objects_or_selection, opened, option_on, plane_normal, plane_through,
+    result_bodies, unexpected, unexpected_step, wall_point_at, yes_no,
 };
 
 /// How a command is listed.
@@ -418,6 +419,9 @@ mod tests {
         "WallFromCurves",
         "SectionDraw",
         "WallSetPath",
+        "WallSplit",
+        "WallJoin",
+        "SelectSameWalls",
         "ApplyMesh",
         "DupMeshEdge",
         "DupMeshHoleBoundary",
@@ -514,10 +518,10 @@ mod tests {
         "DupFaceBorder",
         "TextObject",
         "Block",
-        "Insert",
         "BlockEdit",
         "ExplodeBlock",
         "ReplaceBlock",
+        "RenameBlock",
         "EditBoolean",
         "BreakBoolean",
         "ShrinkTrimmedSrf",
@@ -557,6 +561,14 @@ mod tests {
         "SelClosedMesh",
         "SelSubD",
         "SelID",
+        "SelWall",
+        "SelSlab",
+        "SelBeam",
+        "SelColumn",
+        "OneLayerOff",
+        "OneLayerOn",
+        "OneLayerLock",
+        "SetLayerToObject",
         "SelGroup",
         "Plan",
         "Lock",
@@ -570,6 +582,7 @@ mod tests {
         "HideSwap",
         "EvaluatePt",
         "Radius",
+        "Diameter",
         "What",
         "Join",
         "Explode",
@@ -597,10 +610,17 @@ mod tests {
 
     /// Commands whose preview needs its own setup, tested in their own files.
     const PREVIEW_TESTED_ELSEWHERE: &[&str] = &[
+        // Two picks on walls or lines: the preview after the first pick is tested in wall_corner.rs.
+        "WallTrim",
+        "WallExtendTo",
+        // The block's curves and solids follow the pointer; tested in insert.rs.
+        "Insert",
         // Needs a wall to place the door in.
         "Door",
         // Needs three corners before there is a slab, tested in its own file.
         "Slab",
+        // Needs two corners before there is a wall, tested in its own file.
+        "CurtainWall",
         // Needs a wall to place the window in.
         "Window",
         "SelChain",
@@ -1274,6 +1294,7 @@ mod tests {
                 "Conic",
                 "CurveBoolean",
                 "CrvSeam",
+                "CountBlock",
                 "Count",
                 "ChangeLayer",
                 "Contour",
@@ -1294,7 +1315,8 @@ mod tests {
                 "CopyLayout",
                 "ClippingPlane",
                 "CPlane",
-                "Curve"
+                "Curve",
+                "CurtainWall"
             ]
         );
         assert_eq!(
@@ -1303,6 +1325,7 @@ mod tests {
                 "Copy",
                 "Cone",
                 "Conic",
+                "CountBlock",
                 "Count",
                 "Contour",
                 "CollapseMeshEdge",
@@ -1430,13 +1453,26 @@ fn changed_one_by_one(
         .filter(|(o, _)| o.shape.body().is_some())
         .count();
     let light = cx.previewing && bodies > MOST_GHOSTED_BODIES;
+    // Hidden and locked objects are not skipped here: the document's change path leaves them as
+    // they are and counts them, and a door or window goes with its wall there.
     for (object, change) in each {
         if light && object.shape.body().is_some() {
             made.guides
                 .extend(object.shape.outlines().iter().map(|c| change.curve(c)));
             continue;
         }
-        let shape = change.shape(&object.shape);
+        let mut shape = change.shape(&object.shape);
+        // A wall that reaches the storey above keeps its height, which the storeys give; only its
+        // path scales.
+        if let (curva_document::Shape::Opo(before), curva_document::Shape::Opo(after)) =
+            (&object.shape, &mut shape)
+            && before.level.is_some_and(|level| level.reaches_above)
+            && let Some(height) = before.values.get("unconnected_height")
+        {
+            after
+                .values
+                .insert("unconnected_height".to_owned(), height.clone());
+        }
         if copy {
             made.derived.push(crate::recipe::Derived {
                 shape,

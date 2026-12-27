@@ -233,7 +233,7 @@ mod tests {
             prompt.starts_with("First point of mirror plane"),
             "{prompt}"
         );
-        assert!(prompt.ends_with("( Copy=Yes )"), "{prompt}");
+        assert!(prompt.ends_with("( Copy=Yes  Undo )"), "{prompt}");
     }
 
     #[test]

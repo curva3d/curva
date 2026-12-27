@@ -565,3 +565,26 @@ fn a_flipped_window_is_mirrored_in_its_frame_and_a_flipped_door_is_not() {
     assert_eq!(doc.opo_object(window).unwrap().placement[0][0], -1.0);
     assert_eq!(doc.opo_object(door).unwrap().placement[0][0], 1.0);
 }
+
+#[test]
+fn a_door_at_a_corner_slides_away_from_it_along_its_own_run() {
+    let mut doc = Document::default();
+    let wall = doc.add_opo(OpoObject::new(WALL).with_input(
+        PATH,
+        vec![[0.0, 0.0, 0.0], [4000.0, 0.0, 0.0], [4000.0, 3000.0, 0.0]],
+    ));
+    let door = |distance: f64| {
+        let mut door = OpoObject::new("door-single-swing").hosted(Host::new(wall, distance));
+        door.values
+            .insert("nominal_width".to_owned(), serde_json::json!(0.9));
+        door
+    };
+    // The first run ends at the corner: its door is held 450 mm short of it, on that run.
+    let on_first = doc.add_opo(door(3800.0));
+    doc.refresh_history();
+    assert_eq!(door_at(&doc, on_first), [3550.0, 0.0, 0.0]);
+    // On the second run, 100 mm past the corner: held 450 mm up it, and still at the corner's line.
+    let on_second = doc.add_opo(door(4100.0));
+    doc.refresh_history();
+    assert_eq!(door_at(&doc, on_second), [4000.0, 450.0, 0.0]);
+}

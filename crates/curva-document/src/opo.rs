@@ -7,6 +7,7 @@
 
 use crate::blocks::{BlockDefinition, Instance, PLACED_AS_IS, Placement, followed_by, inverse};
 use crate::levels::OnLevel;
+pub use crate::opo_fit::fitted_distance;
 use crate::{Document, Object, Shape};
 use curva_kernel::Point;
 use serde::{Deserialize, Serialize};
@@ -331,16 +332,27 @@ impl Document {
         self.add_shape(Shape::Opo(object))
     }
 
+    /// A user's edit of an OPO object (from Properties, a level command, MatchProperties): as
+    /// [`edit_opo`], but a locked or hidden object is left as it is and counted. False when it was
+    /// left alone.
+    pub fn change_opo_by_user(&mut self, id: u64, edit: impl FnOnce(&mut OpoObject)) -> bool {
+        if self.count_left(&[id]).is_empty() {
+            return false;
+        }
+        self.edit_opo(id, edit);
+        true
+    }
+
     /// Edits an OPO object's values or host, rebuilds what it changes (its wall and its doors
     /// with it), and records the whole edit as one undo step, if anything changed. An edit of an
-    /// id that is no OPO object does nothing.
+    /// id that is no OPO object does nothing. Model-following changes use this, not the user's.
     pub fn edit_opo(&mut self, id: u64, edit: impl FnOnce(&mut OpoObject)) {
         let Some(mut object) = self.opo_object(id).cloned() else {
             return;
         };
         let before = self.state.clone();
         edit(&mut object);
-        self.replace_shape(id, Shape::Opo(object));
+        self.replace_shape_all(id, Shape::Opo(object));
         self.refresh_history();
         if self.state != before {
             self.record_change(before);
@@ -424,6 +436,7 @@ impl Document {
     /// where it is nearest the wall when it moved itself. One whose wall is gone stays where it
     /// is, in no wall, as a dimension stays when its line is deleted.
     fn follow_hosts(&mut self) {
+        let unit_mm = self.state.unit.millimetres();
         for index in 0..self.state.objects.len() {
             let Shape::Opo(object) = &self.state.objects[index].shape else {
                 continue;
@@ -443,7 +456,11 @@ impl Document {
                         host.distance
                     };
                     let mut placed = Host { distance, ..host };
-                    let Some(frame) = host_frame(&path, &frame_host(&object.opo_type, &placed))
+                    let fitted = Host {
+                        distance: fitted_distance(&path, object, unit_mm, distance),
+                        ..host
+                    };
+                    let Some(frame) = host_frame(&path, &frame_host(&object.opo_type, &fitted))
                     else {
                         continue;
                     };
@@ -459,7 +476,7 @@ impl Document {
     }
 
     /// A wall's path, when `id` is an OPO object with one of at least two points.
-    fn wall_path(&self, id: u64) -> Option<Vec<Point>> {
+    pub(crate) fn wall_path(&self, id: u64) -> Option<Vec<Point>> {
         self.opo_object(id)?
             .inputs
             .get(PATH)

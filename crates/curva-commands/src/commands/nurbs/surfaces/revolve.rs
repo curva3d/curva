@@ -69,8 +69,9 @@ impl Recipe for Revolve {
         steps
     }
 
-    /// An axis with no length, or an angle outside a whole turn, is asked again.
-    fn accepts(&self, cx: &Context<'_>) -> bool {
+    /// An axis with no length, or an angle outside a whole turn, is refused with its reason, and
+    /// asked again.
+    fn check(&self, cx: &Context<'_>) -> Result<(), Message> {
         let axis_ok = match (
             cx.values.get(1).and_then(Value::point),
             cx.values.get(2).and_then(Value::point),
@@ -78,12 +79,23 @@ impl Recipe for Revolve {
             (Some(start), Some(end)) => gap(start, end) >= SHORTEST_AXIS,
             _ => true,
         };
+        if !axis_ok {
+            return Err(Message::new("error.revolve.axis"));
+        }
+        Ok(())
+    }
+
+    /// An angle outside a whole turn is refused with its reason, and asked again.
+    fn accepts(&self, cx: &Context<'_>) -> Result<(), Message> {
         let angle_ok = cx
             .values
             .get(angle_at(cx))
             .and_then(Value::number)
             .is_none_or(|degrees| degrees > 0.0 && degrees <= FULL_TURN);
-        axis_ok && angle_ok
+        if !angle_ok {
+            return Err(Message::new("error.revolve.angle"));
+        }
+        Ok(())
     }
 
     fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {

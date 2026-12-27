@@ -46,10 +46,26 @@ pub fn medium_plan(category: &str) -> Shown {
 
 /// A copy's plan at medium detail, placed where the copy's shapes are: the plan and the shapes are
 /// both in the copy's own frame, and the instance that draws the copy places them alike.
+/// What a plan line is, for the weight and dash it is drawn with, on the screen and on paper alike.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LineKind {
+    /// A cut, or a line of the object at its cut: full weight.
+    Cut,
+    /// Seen below the cut and not cut, such as a line of a piece of furniture: thinner.
+    Below,
+    /// Above the cut, such as a stair's treads: dashed.
+    Above,
+}
+
+/// One object's plan, placed: its lines by kind, its cut outlines and its regions.
 #[derive(Clone, Debug)]
 pub struct Placed {
     /// The plan's own lines, each once: its curves.
     pub lines: Vec<Curve>,
+    /// The plan's lines seen below the cut (`LineKind::Below`), each once.
+    pub below: Vec<Curve>,
+    /// The plan's lines above the cut (`LineKind::Above`), each once.
+    pub above: Vec<Curve>,
     /// The outlines of its regions, each once, with the parts that lie inside another region of their
     /// material left out (so joined regions read as one area, with no line through their joint).
     /// Drawn as cut outlines, heavier than `lines`.

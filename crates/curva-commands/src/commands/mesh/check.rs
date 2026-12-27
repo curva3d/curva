@@ -6,8 +6,10 @@
 
 use crate::Message;
 use crate::commands::arguments::objects;
+use crate::commands::support::measured_bodies;
 use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef};
 use curva_document::{Document, Shape};
+use curva_kernel::Body;
 use curva_mesh::{Mesh, MeshCheck};
 
 /// The meshes among the objects chosen at the first step, with their ids.
@@ -81,24 +83,68 @@ impl Recipe for Check {
     }
 
     fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
-        let found = meshes(cx);
-        if found.is_empty() {
-            return Err(Message::new("error.check_no_meshes"));
-        }
+        let ids = objects(cx, 0);
         let short = short_edge(cx.doc);
-        let lines: Vec<String> = found
+        let mut lines = Vec::new();
+        let mut unchecked = 0;
+        for object in cx
+            .doc
+            .state()
+            .objects
             .iter()
-            .map(|(_, mesh)| report(mesh, &mesh.check(short)))
-            .collect();
-        let others = objects(cx, 0).len() - found.len();
+            .filter(|o| ids.contains(&o.id))
+        {
+            let text = match &object.shape {
+                Shape::Mesh(mesh) => Some(report(mesh, &mesh.check(short))),
+                Shape::Curve(curve) => Some(match curve.check() {
+                    Ok(()) => "This is a good curve.".to_owned(),
+                    Err(error) => format!("This curve is not valid: {error}."),
+                }),
+                Shape::Body(body) => Some(body_report(body)),
+                Shape::Instance(_) | Shape::Opo(_) => {
+                    let bodies = measured_bodies(cx.doc, &[object.id]);
+                    (!bodies.is_empty()).then(|| {
+                        bodies
+                            .iter()
+                            .map(|(_, body)| body_report(body))
+                            .collect::<Vec<_>>()
+                            .join(" ")
+                    })
+                }
+                _ => None,
+            };
+            match text {
+                Some(text) => lines.push(format!("{}: {text}", object.id)),
+                None => unchecked += 1,
+            }
+        }
+        if lines.is_empty() {
+            return Err(Message::new("error.check_nothing"));
+        }
         let mut text = lines.join(" ");
-        if others > 0 {
-            text.push_str(&format!(" {others} other objects are not meshes."));
+        if unchecked > 0 {
+            text.push_str(&format!(" {unchecked} other objects cannot be checked."));
         }
         Ok(Made {
             message: Some(Message::with("done.check", vec![text])),
             ..Made::default()
         })
+    }
+}
+
+/// One solid's or surface's report. A solid is good when its volume can be worked out; a surface
+/// when its area can. An open surface is still good: it is reported with its naked edges.
+fn body_report(body: &Body) -> String {
+    if body.is_solid() {
+        return match body.volume() {
+            Ok(_) => "This is a good solid.".to_owned(),
+            Err(error) => format!("This solid is not valid: {error}."),
+        };
+    }
+    match (body.area(), body.naked_edges()) {
+        (Ok(_), Ok(naked)) if naked.is_empty() => "This is a good surface.".to_owned(),
+        (Ok(_), Ok(naked)) => format!("This is an open surface, with {} naked edges.", naked.len()),
+        (Err(error), _) | (_, Err(error)) => format!("This surface is not valid: {error}."),
     }
 }
 
@@ -289,6 +335,25 @@ mod tests {
             "{text}"
         );
         assert!(text.contains("1 faces pointing the wrong way"), "{text}");
+    }
+
+    /// Curves and solids are checked too, each object on its own line with its id.
+    #[test]
+    fn curves_and_solids_are_reported_per_object() {
+        let mut doc = Document::default();
+        let line = doc.add(curva_kernel::Curve::line([0.0; 3], [3.0, 0.0, 0.0]).unwrap());
+        let cube = doc.add_body(curva_kernel::Body::cuboid([0.0; 3], [10.0, 10.0, 10.0]).unwrap());
+        doc.select(&[line, cube]);
+        let processor = run(&mut doc, &["check"]);
+        let text = processor.log().join("\n");
+        assert!(
+            text.contains(&format!("{line}: This is a good curve.")),
+            "{text}"
+        );
+        assert!(
+            text.contains(&format!("{cube}: This is a good solid.")),
+            "{text}"
+        );
     }
 
     #[test]
