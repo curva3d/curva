@@ -50,6 +50,16 @@ impl SavedView {
 }
 
 impl Document {
+    /// The folder the Views panel lists each saved view in, as (view id, folder name), oldest view
+    /// first. One call gives a panel the folders of every view.
+    #[must_use]
+    pub fn view_folder_list(&self) -> Vec<(u64, String)> {
+        self.views
+            .iter()
+            .map(|view| (view.id, view.listed_folder()))
+            .collect()
+    }
+
     /// The folders the Views panel lists, in order: the defaults, then the user's own, then any a
     /// view names that no folder of the list holds.
     #[must_use]
@@ -59,9 +69,9 @@ impl Document {
             .map(|folder| (*folder).to_owned())
             .collect();
         let named = self.state.view_folders.iter().cloned().chain(
-            self.views
-                .iter()
-                .filter_map(|v| v.folder.as_deref().and_then(tidy)),
+            self.view_folder_list()
+                .into_iter()
+                .map(|(_, folder)| folder),
         );
         for name in named {
             if !folders.iter().any(|f| same(f, &name)) {
@@ -76,7 +86,9 @@ impl Document {
     pub fn views_in_folder(&self, folder: &str) -> Vec<&SavedView> {
         self.views
             .iter()
-            .filter(|view| same(&view.listed_folder(), folder))
+            .zip(self.view_folder_list())
+            .filter(|(_, (_, listed))| same(listed, folder))
+            .map(|(view, _)| view)
             .collect()
     }
 
@@ -195,6 +207,12 @@ mod tests {
         doc.save_view(view("Front A", "Front"));
         assert_eq!(doc.views_in_folder("plan").len(), 1);
         assert_eq!(doc.views_in_folder("Elevation").len(), 1);
+        let listed: Vec<String> = doc.view_folder_list().into_iter().map(|(_, f)| f).collect();
+        assert_eq!(
+            listed,
+            ["Plan", "Elevation"],
+            "one call lists every view's folder"
+        );
         assert!(doc.add_view_folder("Client"));
         assert!(!doc.add_view_folder(" client "));
         assert!(doc.move_view_to_folder("plan a", "Client"));
