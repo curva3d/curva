@@ -193,7 +193,9 @@ mod tests {
             host.distance, 2000.0,
             "the door is 2000 from the wall's new start"
         );
-        assert!(!host.hinge_flipped && !host.swing_flipped, "{host:?}");
+        // The leaf still swings to the same side of the room; the reversed wall counts that side as
+        // the other one, so the swing flag is set.
+        assert!(!host.hinge_flipped && host.swing_flipped, "{host:?}");
     }
 
     #[test]
