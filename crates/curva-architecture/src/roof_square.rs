@@ -188,6 +188,44 @@ fn inside(poly: &[Point], p: Point) -> bool {
     inside
 }
 
+/// The square with the side `side` pulled by a plan drag: the pointer's plan move, taken along the normal to the
+/// side, moves the side by the same distance in plan, so the square's length on the slope grows by that move
+/// over the cosine of the slope. `None` as `pulled` gives it.
+#[must_use]
+pub fn pull_by(cut: &[Point], side: usize, plan_delta: [f64; 2]) -> Option<Vec<Point>> {
+    if cut.len() != 4 || side > 3 {
+        return None;
+    }
+    let mid = |a: usize, b: usize| {
+        let (p, q) = (cut[a], cut[b]);
+        [
+            (p[0] + q[0]) / 2.0,
+            (p[1] + q[1]) / 2.0,
+            (p[2] + q[2]) / 2.0,
+        ]
+    };
+    let across = sub(
+        mid(side, (side + 1) % 4),
+        mid((side + 2) % 4, (side + 3) % 4),
+    );
+    let now = length(across);
+    let across_plan = (across[0] * across[0] + across[1] * across[1]).sqrt();
+    if now < 1e-9 || across_plan < 1e-9 {
+        return None;
+    }
+    let normal = [across[0] / across_plan, across[1] / across_plan];
+    let along = plan_delta[0] * normal[0] + plan_delta[1] * normal[1];
+    pulled(cut, side, now + along * now / across_plan)
+}
+
+/// The square moved by a plan drag, keeping its height on the roof: each corner moves by the same plan distance.
+#[must_use]
+pub fn shift(cut: &[Point], plan_delta: [f64; 2]) -> Vec<Point> {
+    cut.iter()
+        .map(|p| [p[0] + plan_delta[0], p[1] + plan_delta[1], p[2]])
+        .collect()
+}
+
 /// Why a square cut dragged to `square` cannot stand there, judged in plan: over the roof's edge, over a
 /// ridge, or into another opening. `None` when it can stand. The outline and the ridges are plan points.
 #[must_use]
@@ -784,5 +822,69 @@ mod tests {
             Some("a ridge")
         );
         assert_eq!(stop_reason(&clear, &outline, &ridges, &[]), None);
+    }
+
+    /// Dragging a side of a 1000 mm square on the 30 degree shed by 500 mm in plan, along its normal, makes it
+    /// 1500 mm across: the same as pulling it to 1500. The plan move of the side is the 500 the pointer moved.
+    #[test]
+    fn a_plan_drag_of_a_side_by_500_on_a_30_degree_roof_makes_the_square_1500_across() {
+        let bodies = shed();
+        let cut = square_on_slope(&bodies);
+        let across = [
+            cut[2][0] + cut[1][0] - cut[0][0] - cut[3][0],
+            cut[2][1] + cut[1][1] - cut[0][1] - cut[3][1],
+        ];
+        let across_plan = (across[0] * across[0] + across[1] * across[1]).sqrt();
+        let normal = [across[0] / across_plan, across[1] / across_plan];
+        let dragged =
+            pull_by(&cut, 1, [500.0 * normal[0], 500.0 * normal[1]]).expect("a side pulled");
+        let by_length = pulled(&cut, 1, 1500.0).expect("a side pulled");
+        let (width, length) = sides(&dragged).expect("four corners");
+        assert!((width - 1500.0).abs() < 1e-3, "width {width}");
+        assert!((length - 1000.0).abs() < 1e-3, "length kept {length}");
+        for k in 0..4 {
+            for axis in 0..3 {
+                assert!(
+                    (dragged[k][axis] - by_length[k][axis]).abs() < 1e-3,
+                    "corner {k} axis {axis}"
+                );
+            }
+        }
+    }
+
+    /// The middle grip: a plan drag of (1000, 0) moves each corner 1000 mm in x and leaves each height where it
+    /// was, so the square still lies on the roof's face.
+    #[test]
+    fn the_middle_grip_moves_the_square_in_plan_and_keeps_its_height() {
+        let cut = square_on_slope(&shed());
+        let moved = shift(&cut, [1000.0, 0.0]);
+        for (a, b) in cut.iter().zip(&moved) {
+            assert!((b[0] - a[0] - 1000.0).abs() < 1e-9);
+            assert!((b[1] - a[1]).abs() < 1e-9 && (b[2] - a[2]).abs() < 1e-9);
+        }
+    }
+
+    /// The same drag in a metre model: 0.5 m in plan pulls a 1.0 m side to 1.5 m, and the middle grip moves by 1.0 m.
+    #[test]
+    fn a_plan_drag_in_a_metre_model_takes_its_length_in_metres() {
+        let outline = vec![
+            [0.0, 0.0, 0.0],
+            [8.0, 0.0, 0.0],
+            [8.0, 6.0, 0.0],
+            [0.0, 6.0, 0.0],
+        ];
+        let bodies = roofs::solids(&outline, &[], &roofs::values("shed", 30.0), 1000.0)
+            .expect("a shed roof builds");
+        let cut = square_at(&bodies, [4.0, 3.0], 1.0);
+        let across = [
+            cut[2][0] + cut[1][0] - cut[0][0] - cut[3][0],
+            cut[2][1] + cut[1][1] - cut[0][1] - cut[3][1],
+        ];
+        let across_plan = (across[0] * across[0] + across[1] * across[1]).sqrt();
+        let normal = [across[0] / across_plan, across[1] / across_plan];
+        let dragged = pull_by(&cut, 1, [0.5 * normal[0], 0.5 * normal[1]]).expect("a side pulled");
+        let (width, _) = sides(&dragged).expect("four corners");
+        assert!((width - 1.5).abs() < 1e-6, "width {width}");
+        assert!((shift(&cut, [1.0, 0.0])[0][0] - cut[0][0] - 1.0).abs() < 1e-9);
     }
 }
