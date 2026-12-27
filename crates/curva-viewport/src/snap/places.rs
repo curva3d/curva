@@ -48,8 +48,9 @@ impl PlaceTrees {
     }
 
     /// The nearest place, of the kinds `wanted`, that `seen` takes: its number in
-    /// `Outlines::sites` and its `distance`, at most `reach`. Between places equally near the first
-    /// wins, whatever their kinds. `bound` is as for [`BoxTree::nearest`].
+    /// `Outlines::sites` and its `distance`, at most `reach`. Between places equally near, an end
+    /// comes before a middle, a middle before a centre, and any other kind after those; within a
+    /// kind the first in the model wins. `bound` is as for [`BoxTree::nearest`].
     pub(super) fn nearest(
         &self,
         reach: f64,
@@ -58,7 +59,14 @@ impl PlaceTrees {
         distance: impl Fn(usize) -> Option<f64>,
         seen: impl Fn(usize) -> bool,
     ) -> Option<(usize, f64)> {
+        let rank = |kind: SnapKind| match kind {
+            SnapKind::End => 0,
+            SnapKind::Mid => 1,
+            SnapKind::Center => 2,
+            _ => 3,
+        };
         let mut best: Option<(usize, f64)> = None;
+        let mut best_rank = u8::MAX;
         for places in self.0.iter().filter(|places| wanted(places.kind)) {
             let number = |item: usize| places.numbers[item] as usize;
             // Nothing farther than the nearest of another kind can win.
@@ -72,11 +80,16 @@ impl PlaceTrees {
                     |item| seen(number(item)),
                 )
                 .map(|(item, distance)| (number(item), distance));
+            let here = rank(places.kind);
             if let Some(found) = found
-                && best
-                    .is_none_or(|best| found.1 < best.1 || (found.1 == best.1 && found.0 < best.0))
+                && best.is_none_or(|best| {
+                    found.1 < best.1
+                        || (found.1 == best.1
+                            && (here < best_rank || (here == best_rank && found.0 < best.0)))
+                })
             {
                 best = Some(found);
+                best_rank = here;
             }
         }
         best
