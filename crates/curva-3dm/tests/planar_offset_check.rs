@@ -123,7 +123,7 @@ fn flat_offsets_match_the_engine() {
         let smallest = (0..3)
             .map(|k| bounds.1[k] - bounds.0[k])
             .fold(f64::MAX, f64::min);
-        if !(smallest > 0.0) {
+        if smallest.is_nan() || smallest <= 0.0 {
             continue;
         }
         for fraction in [0.01, 0.10] {
