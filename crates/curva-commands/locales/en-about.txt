@@ -39,6 +39,7 @@ about.SelOpenPolysrf = Select polysurfaces with open edges
 about.SelClosedSrf = Select single surfaces with no open edges
 about.SelOpenSrf = Select single surfaces with open edges
 about.SelTrimmedSrf = Select surfaces that have been trimmed
+about.SelOpenings = Selects doors, windows and openings
 about.SelUntrimmedSrf = Select surfaces that have not been trimmed
 about.SelPlanarSrf = Select flat surfaces
 about.SelPt = Select every point
@@ -418,7 +419,7 @@ about.WallSetPath = Make a wall follow another line
 about.Door = A door in a wall, placed where you click
 about.Slab = A floor from its outline
 about.Window = A window in a wall, placed where you click
- about.Opening = A plain opening in a wall, with no door or window in it, placed where you click
+ about.Opening = Cuts a hole in a wall, with no door or window
 about.Levels = Open the Levels panel
 
 # The controls, by their name's key.

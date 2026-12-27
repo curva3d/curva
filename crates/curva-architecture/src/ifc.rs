@@ -6,7 +6,8 @@
 //! run.
 
 use crate::convert::MM;
-use crate::doors::{self, DoorSize, is_opening};
+use crate::doors::{self, DoorSize};
+use crate::kinds::{is_opening_type, is_window_type};
 use crate::levels::values_on_level;
 use crate::slabs::SLAB_TYPE;
 use crate::walls::{self, Detail, DoorPlacement, Run, WALL_TYPE, WallError, failed};
@@ -193,7 +194,7 @@ fn exported(doc: &Document) -> Exported {
                 }
             }
             // Doors and windows are written inside their walls below.
-            Shape::Opo(o) if is_opening(&o.opo_type) => {}
+            Shape::Opo(o) if is_opening_type(&o.opo_type) => {}
             Shape::Opo(o) => left_out.push(format!(
                 "object {id}: OPO type \"{}\" is not a wall, slab, door or window, so it is left out",
                 o.opo_type
@@ -235,11 +236,11 @@ fn doors_of(
         let Shape::Opo(o) = &object.shape else {
             continue;
         };
-        if !is_opening(&o.opo_type) {
+        if !is_opening_type(&o.opo_type) {
             continue;
         }
         let id = object.id;
-        let noun = if o.opo_type == WINDOW_TYPE {
+        let noun = if is_window_type(&o.opo_type) {
             "window"
         } else {
             "door"
@@ -326,6 +327,25 @@ fn window_operation(kind: Option<&str>, opens: Option<Opens>, hinge_left: bool) 
     }
 }
 
+/// The IFC operation of a door of `kind` that is not a single swing; `None` for a single swing.
+fn door_operation(kind: Option<&str>, hinge_left: bool) -> Option<&'static str> {
+    match kind {
+        Some("door-double-swing") => Some("DOUBLE_DOOR_SINGLE_SWING"),
+        Some("door-sliding") => Some(if hinge_left {
+            "SLIDING_TO_LEFT"
+        } else {
+            "SLIDING_TO_RIGHT"
+        }),
+        Some("door-folding") => Some(if hinge_left {
+            "FOLDING_TO_LEFT"
+        } else {
+            "FOLDING_TO_RIGHT"
+        }),
+        Some("door-pocket" | "door-garage") => Some("USERDEFINED"),
+        _ => None,
+    }
+}
+
 /// The number of panels of the window type, when a window keeps none of its own.
 const TYPE_PANELS: u8 = 2;
 
@@ -373,6 +393,7 @@ fn openings_of(
             height: (z_hi - z_lo) * MM,
             door: window.is_none().then(|| format!("Door {number}")),
             hinge_left: hinge_left(door.hinge_flipped),
+            operation: door_operation(door.size.opo_type.as_deref(), hinge_left(door.hinge_flipped)),
             window,
         });
     }
@@ -801,8 +822,8 @@ mod tests {
     #[test]
     fn no_other_kind_is_written_as_a_single_swing() {
         use curva_document::opo::{Host, OpoObject};
+        // A double swing is written as DOUBLE_DOOR_SINGLE_SWING, tested below.
         for kind in [
-            "door-double-swing",
             "door-sliding",
             "door-folding",
             "door-pocket",

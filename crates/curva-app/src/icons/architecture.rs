@@ -13,9 +13,25 @@ pub(super) fn architecture(pen: &Pen<'_>, key: &str) -> bool {
         "wallfromcurves" => wall_from_curves(pen),
         "wallsetpath" => wall_set_path(pen),
         "levels" => levels(pen),
+        "selopenings" => sel_openings(pen),
+        "opening" => opening(pen),
         _ => return false,
     }
     true
+}
+
+/// A wall in plan with a hole cut through it: the two ends of the wall and the opening between.
+fn opening(pen: &Pen<'_>) {
+    pen.line_in((2.0, 11.0), (7.0, 11.0), pen.stroke());
+    pen.line_in((15.0, 11.0), (22.0, 11.0), pen.stroke());
+    pen.path(&[(7.0, 8.0), (15.0, 8.0), (15.0, 14.0), (7.0, 14.0)], false);
+}
+
+/// The selection pointer with a door and a window beside it, for SelOpenings.
+fn sel_openings(pen: &Pen<'_>) {
+    pen.pointer();
+    pen.path(&[(12.0, 6.0), (20.0, 6.0), (20.0, 20.0), (12.0, 20.0)], false);
+    pen.line_in((12.0, 13.0), (20.0, 13.0), pen.stroke());
 }
 
 /// A wall corner seen from above: an L of two thick walls, the mitre at the corner.

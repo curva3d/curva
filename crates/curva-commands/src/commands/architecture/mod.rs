@@ -40,6 +40,7 @@ pub(crate) const WALLS: &[&str] = &[
     "Wall",
     "Door",
     "Window",
+    "Opening",
     "WallRectangle",
     "WallFromCurves",
     "WallSetPath",

@@ -131,6 +131,9 @@ pub struct Opening {
     pub hinge_left: bool,
     /// The window in it, when a window fills the opening rather than a door.
     pub window: Option<Window>,
+    /// The IFC operation of the door, when it is not a single swing (for example
+    /// `DOUBLE_DOOR_SINGLE_SWING`); `None` writes the single swing from `hinge_left`.
+    pub operation: Option<&'static str>,
 }
 
 /// How far an opening's void reaches beyond each face of the wall, in millimetres, so the cut is
@@ -594,11 +597,11 @@ fn write_door(
     );
     let shape = product_shape(w, context, body);
     let g = ids.next();
-    let operation = if opening.hinge_left {
+    let operation = opening.operation.unwrap_or(if opening.hinge_left {
         "SINGLE_SWING_LEFT"
     } else {
         "SINGLE_SWING_RIGHT"
-    };
+    });
     let door = w.add(
         "IFCDOOR",
         &[
@@ -802,6 +805,7 @@ mod tests {
                     height: 2100.0,
                     door: Some("Door".into()),
                     hinge_left: true,
+                    operation: None,
                     window: None,
                 }],
             }],

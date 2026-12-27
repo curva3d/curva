@@ -157,7 +157,7 @@ fn size(cx: &Context<'_>) -> DoorSize {
         width: own(width_mm, TYPE_SIZE[0]),
         height: own(height_mm, TYPE_SIZE[1]),
         kind: Kind::Window(Shaped {
-            sill: own(SILL, TYPE_SIZE[2]),
+            sill: own(cx.number(SILL) * unit, TYPE_SIZE[2]),
             panels: (panels != TYPE_PANELS)
                 .then(|| u8::try_from(panels).ok())
                 .flatten(),
@@ -281,11 +281,12 @@ mod tests {
     #[test]
     fn a_window_aligned_left_or_right_starts_or_ends_at_its_point() {
         let mut doc = with_wall();
+        // The default width is 1200 (main's TYPE_SIZE): half of it is 600.
         run(&mut doc, &["window", "horizontal", "left", "2000,300"]);
-        assert_eq!(host(&doc).distance, 2450.0);
+        assert_eq!(host(&doc).distance, 2600.0);
         let mut doc = with_wall();
         run(&mut doc, &["window", "horizontal", "right", "2000,300"]);
-        assert_eq!(host(&doc).distance, 1550.0);
+        assert_eq!(host(&doc).distance, 1400.0);
     }
 
     #[test]
