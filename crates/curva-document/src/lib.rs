@@ -64,6 +64,7 @@ pub use purge::{PurgeWhat, Purged};
 pub mod progress;
 mod repairs;
 pub mod section;
+pub mod section_line;
 pub mod shape;
 pub mod shape_store;
 pub mod sheet;
@@ -512,6 +513,7 @@ impl Document {
     /// Removes objects by id.
     pub fn remove(&mut self, ids: &[u64]) {
         let ids = id_set(ids);
+        self.forget_section_lines(&ids.iter().copied().collect::<Vec<u64>>());
         self.state
             .objects
             .retain(|object| !ids.contains(&object.id));

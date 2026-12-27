@@ -255,6 +255,46 @@ impl Curva {
         }
     }
 
+    /// A selected section line's reference, depth and side; each change is one undo step.
+    fn section_line_properties(
+        &mut self,
+        ui: &mut egui::Ui,
+        id: u64,
+        line: &curva_document::section_line::SectionLine,
+    ) {
+        let say = |key: &'static str| self.text.render(&Message::new(key));
+        ui_kit::section(ui, say("ui.sectionline"));
+        let mut reference = line.reference.clone();
+        ui.horizontal(|ui| {
+            ui.label(say("ui.sectionline.reference"));
+            ui.add(egui::TextEdit::singleline(&mut reference).desired_width(f32::INFINITY));
+        });
+        let unit_mm = self.doc.state().unit.millimetres();
+        let mut depth_mm = line.depth * unit_mm;
+        ui.horizontal(|ui| {
+            ui.label(say("ui.sectionline.depth"));
+            ui.add(egui::DragValue::new(&mut depth_mm).range(1.0..=100_000.0));
+        });
+        let mut flip = line.flip;
+        ui.checkbox(&mut flip, say("ui.sectionline.flip"));
+        let depth = depth_mm / unit_mm;
+        if flip != line.flip {
+            self.undoable(|doc| {
+                doc.flip_section_line(id);
+            });
+        }
+        if (depth - line.depth).abs() > 1e-12 {
+            self.undoable(|doc| {
+                doc.set_section_line_depth(id, depth);
+            });
+        }
+        if reference != line.reference && !reference.trim().is_empty() {
+            self.undoable(|doc| {
+                doc.set_section_line_reference(id, &reference);
+            });
+        }
+    }
+
     /// A selected hatch's pattern, scale and rotation, as Rhino's Hatch properties; each change
     /// is one undo step.
     fn hatch_properties(
@@ -487,12 +527,16 @@ impl Curva {
                 );
             }
             Shape::Curve(curve) => {
+                let (id, line) = (object.id, self.doc.section_line_settings(object.id));
                 ui.label(self.text.render(&Message::new(curve_kind(curve))));
                 if let Ok(length) = curve.length() {
                     ui.label(self.text.render(&Message::with(
                         "ui.properties.length",
                         vec![format!("{length:.3}")],
                     )));
+                }
+                if let Some(line) = line {
+                    self.section_line_properties(ui, id, &line);
                 }
             }
             Shape::Body(_) => {
