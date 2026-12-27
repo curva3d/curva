@@ -35,6 +35,7 @@ pub use grips::Grip;
 pub use undo_budget::UndoLimits;
 use undo_budget::weigh;
 pub mod blocks;
+pub mod quantities;
 pub use blocks::{BlockDefinition, BlockEdit, Instance, PLACED_AS_IS, Placement};
 mod disk;
 pub use disk::DiskState;
@@ -56,6 +57,7 @@ pub mod levels;
 pub mod log_file;
 pub mod meshing;
 pub mod opo;
+mod opo_covers;
 mod organise;
 pub mod plan;
 pub mod primitive_sizes;
@@ -90,6 +92,7 @@ mod linetype;
 mod object;
 mod snapshot;
 mod state;
+pub mod tags;
 pub use groups::numbered_group_name;
 pub use layers::*;
 pub use linetype::*;
@@ -516,6 +519,7 @@ impl Document {
             .objects
             .retain(|object| !ids.contains(&object.id));
         self.selection.retain(|id| !ids.contains(id));
+        self.follow_covers();
     }
 
     /// Moves objects by a vector.

@@ -376,6 +376,8 @@ mod tests {
         ("Polyline", &["0,0", "9,0"]),
         ("Wall", &["0,0", "3000,0"]),
         ("SectionLine", &["0,0", "10,0"]),
+        ("Column", &["0,0"]),
+        ("Beam", &["0,0", "3000,0"]),
         ("WallRectangle", &["0,0"]),
         ("InterpCrv", &["0,0", "9,0"]),
         ("Curve", &["0,0", "9,0"]),
@@ -556,6 +558,8 @@ mod tests {
         "SelOpenMesh",
         "SelClosedMesh",
         "SelSubD",
+        "SelColumns",
+        "SelBeams",
         "SelID",
         "SelGroup",
         "Plan",
@@ -1294,7 +1298,8 @@ mod tests {
                 "CopyLayout",
                 "ClippingPlane",
                 "CPlane",
-                "Curve"
+                "Curve",
+                "Column"
             ]
         );
         assert_eq!(
@@ -1460,4 +1465,45 @@ fn changed_one_by_one(
         }
     }
     made
+}
+
+/// The member settings the Properties panel offers, as the Column and Beam commands name them.
+pub mod member_settings {
+    use super::architecture::member;
+
+    /// The profile names, in the command's order.
+    #[must_use]
+    pub fn profile_names() -> Vec<String> {
+        member::profile_names()
+    }
+
+    /// The justification names, in the command's order.
+    #[must_use]
+    pub fn justification_names() -> Vec<String> {
+        member::justification_names()
+    }
+
+    /// The profile kind a profile name is stored as.
+    #[must_use]
+    pub fn profile_kind(name: &str) -> Option<&'static str> {
+        member::profile_kind(name)
+    }
+
+    /// The profile name a stored profile kind goes by.
+    #[must_use]
+    pub fn profile_name(kind: &str) -> Option<&'static str> {
+        member::profile_name(kind)
+    }
+
+    /// The horizontal and vertical justification a justification name is stored as.
+    #[must_use]
+    pub fn justification_pair(name: &str) -> Option<(&'static str, &'static str)> {
+        member::justification_pair(name)
+    }
+
+    /// The justification name a stored horizontal and vertical pair goes by.
+    #[must_use]
+    pub fn justification_name(h: &str, v: &str) -> Option<&'static str> {
+        member::justification_name(h, v)
+    }
 }

@@ -31,6 +31,7 @@ impl Document {
             .collect();
         self.copy_memory(&originals, &new, &change);
         self.copy_details(&originals, &new);
+        self.keep_covers(&originals, &new);
         new
     }
 
