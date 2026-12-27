@@ -63,7 +63,13 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     listed!("OneLayerOff", [], true, true, one_layer::OneLayerOff),
     listed!("OneLayerOn", [], true, true, one_layer::OneLayerOn),
     listed!("OneLayerLock", [], true, true, one_layer::OneLayerLock),
-    listed!("SetLayerToObject", [], true, true, one_layer::SetLayerToObject),
+    listed!(
+        "SetLayerToObject",
+        [],
+        true,
+        true,
+        one_layer::SetLayerToObject
+    ),
     listed!(
         "MatchProperties",
         ["matchprop"],
