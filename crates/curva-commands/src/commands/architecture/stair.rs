@@ -77,7 +77,8 @@ impl Recipe for Stair {
 
     fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
         let points = run_points(cx);
-        if points.len() < 2 || (points[0][0] - points[1][0]).hypot(points[0][1] - points[1][1]) < 1e-9
+        if points.len() < 2
+            || (points[0][0] - points[1][0]).hypot(points[0][1] - points[1][1]) < 1e-9
         {
             // Too few points for a stair: the preview shows the line drawn so far.
             let side = Curve::polyline(points, false)
@@ -182,9 +183,10 @@ fn shaped(points: &[Point], set: &Settings, floor: f64, unit: f64) -> Option<Opo
     let mut object = OpoObject::new(opo_type).with_input(PATH, path);
     object.values = stairs::values(size, set.style, turn.map(|(_, left)| left));
     if set.elevation.abs() > 1e-9 {
-        object
-            .values
-            .insert("base_offset".to_owned(), (set.elevation * unit / 1000.0).into());
+        object.values.insert(
+            "base_offset".to_owned(),
+            (set.elevation * unit / 1000.0).into(),
+        );
     }
     Some(object)
 }

@@ -30,12 +30,21 @@ fn the_contour_is_where_the_treads_are_within_head_room_of_the_floor_above() {
     });
     // The floor above is 200 thick at 3 m: its underside is 2800, the head is 2100 over a tread,
     // so treads higher than 700 mm (from the fourth, 843 mm along) need the opening.
-    assert!((lo - 843.75).abs() < 1.0 && (hi - 4500.0).abs() < 1.0, "{lo} {hi}");
+    assert!(
+        (lo - 843.75).abs() < 1.0 && (hi - 4500.0).abs() < 1.0,
+        "{lo} {hi}"
+    );
     let (low, high) = corners.iter().fold((f64::MAX, f64::MIN), |(lo, hi), p| {
         (lo.min(p[1]), hi.max(p[1]))
     });
-    assert!((low + 500.0).abs() < 1.0 && (high - 500.0).abs() < 1.0, "the stair's width");
-    assert!(corners.iter().all(|p| (p[2] - 3000.0).abs() < 1e-6), "at the floor above");
+    assert!(
+        (low + 500.0).abs() < 1.0 && (high - 500.0).abs() < 1.0,
+        "the stair's width"
+    );
+    assert!(
+        corners.iter().all(|p| (p[2] - 3000.0).abs() < 1e-6),
+        "at the floor above"
+    );
 }
 
 #[test]
@@ -50,5 +59,9 @@ fn a_clearance_the_stair_never_reaches_draws_nothing() {
     processor.submit(&mut doc, "clearanceheight");
     processor.submit(&mut doc, "100");
     processor.submit(&mut doc, "");
-    assert_eq!(doc.state().objects.len(), before, "no tread is that near the floor");
+    assert_eq!(
+        doc.state().objects.len(),
+        before,
+        "no tread is that near the floor"
+    );
 }

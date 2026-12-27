@@ -49,5 +49,10 @@ fn something_that_is_not_a_slab_is_refused() {
     processor.submit(&mut doc, "");
     doc.select(&[stair]);
     processor.submit(&mut doc, "");
-    assert!(!doc.opo_object(stair).expect("the stair").inputs.contains_key("hole 0"));
+    assert!(
+        !doc.opo_object(stair)
+            .expect("the stair")
+            .inputs
+            .contains_key("hole 0")
+    );
 }

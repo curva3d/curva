@@ -222,7 +222,10 @@ fn evaluate(
         // Typed going: none, so the run is the path, shared between the treads. OPO would
         // otherwise take its step rule (2R + G), which overshoots the path.
         let rise = own.get("rise_value").and_then(Value::as_f64).unwrap_or(0.0);
-        let flush = own.get("last_tread_flush").and_then(Value::as_bool).unwrap_or(true);
+        let flush = own
+            .get("last_tread_flush")
+            .and_then(Value::as_bool)
+            .unwrap_or(true);
         let risers = (rise / (MAX_RISER / MM)).ceil().max(2.0);
         let treads = if flush { risers - 1.0 } else { risers };
         let [a, b] = [path.first(), path.last()];
@@ -265,7 +268,12 @@ pub(crate) fn frame_of(
 ) -> Result<(Point, f64), WallError> {
     let (mut origin, angle) = frame(path)?;
     // A stair set above or below its floor (its `base_offset`, in metres, as a wall's).
-    origin[2] += values.get("base_offset").and_then(Value::as_f64).unwrap_or(0.0) * MM / unit;
+    origin[2] += values
+        .get("base_offset")
+        .and_then(Value::as_f64)
+        .unwrap_or(0.0)
+        * MM
+        / unit;
     Ok((origin, if opo_type == WALKLINE { 0.0 } else { angle }))
 }
 

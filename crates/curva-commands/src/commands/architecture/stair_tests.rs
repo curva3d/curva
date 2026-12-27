@@ -40,7 +40,9 @@ fn a_typed_tread_sets_the_going_and_the_height_the_rise() {
     let mut doc = Document::default();
     run(
         &mut doc,
-        &["stair", "height", "2800", "tread", "260", "0,0", "4000,0", ""],
+        &[
+            "stair", "height", "2800", "tread", "260", "0,0", "4000,0", "",
+        ],
     );
     let stair = stairs(&doc).remove(0);
     assert_eq!(stair.values["rise_value"], 2.8);
@@ -52,7 +54,16 @@ fn width_and_elevation_are_kept() {
     let mut doc = Document::default();
     run(
         &mut doc,
-        &["stair", "width", "1200", "elevation", "150", "0,0", "4000,0", ""],
+        &[
+            "stair",
+            "width",
+            "1200",
+            "elevation",
+            "150",
+            "0,0",
+            "4000,0",
+            "",
+        ],
     );
     let stair = stairs(&doc).remove(0);
     assert_eq!(stair.values["width"], 1.2);
@@ -62,12 +73,18 @@ fn width_and_elevation_are_kept() {
 #[test]
 fn alignment_moves_the_centre_line_off_the_drawn_one() {
     let mut doc = Document::default();
-    run(&mut doc, &["stair", "alignment", "right", "0,0", "4000,0", ""]);
+    run(
+        &mut doc,
+        &["stair", "alignment", "right", "0,0", "4000,0", ""],
+    );
     let right = stairs(&doc).remove(0);
     // Drawn on the right edge of a 1 m stair: the centre is half a metre to its left.
     assert!((right.inputs["path"][0][1] - 500.0).abs() < 1e-9);
     let mut doc = Document::default();
-    run(&mut doc, &["stair", "alignment", "left", "0,0", "4000,0", ""]);
+    run(
+        &mut doc,
+        &["stair", "alignment", "left", "0,0", "4000,0", ""],
+    );
     assert!((stairs(&doc)[0].inputs["path"][0][1] + 500.0).abs() < 1e-9);
 }
 
@@ -82,7 +99,15 @@ fn a_right_angled_turn_is_an_l_shaped_stair_and_the_style_picks_its_corner() {
     let mut doc = Document::default();
     run(
         &mut doc,
-        &["stair", "style", "balanced", "0,0", "3000,0", "3000,-3000", ""],
+        &[
+            "stair",
+            "style",
+            "balanced",
+            "0,0",
+            "3000,0",
+            "3000,-3000",
+            "",
+        ],
     );
     let stair = stairs(&doc).remove(0);
     assert_eq!(stair.values["turn"], "right");
@@ -107,7 +132,12 @@ fn the_stair_starts_at_the_current_level_and_climbs_to_the_next() {
     let mut doc = Document::default();
     doc.add_level("Ground floor", 0.0).expect("a level");
     let first = doc.add_level("First floor", 2700.0).expect("a level");
-    let ground = doc.state().levels.named("Ground floor").expect("a level").id;
+    let ground = doc
+        .state()
+        .levels
+        .named("Ground floor")
+        .expect("a level")
+        .id;
     doc.set_current_level(ground);
     run(&mut doc, &["stair", "0,0", "4000,0", ""]);
     let stair = stairs(&doc).remove(0);
@@ -139,5 +169,8 @@ fn the_preview_shows_the_stair_before_it_is_made() {
     processor.submit(&mut doc, "0,0");
     let shown = processor.preview(&doc, Some([4000.0, 0.0, 0.0]), "");
     assert!(!shown.is_empty());
-    assert!(doc.state().objects.is_empty(), "the preview changed the model");
+    assert!(
+        doc.state().objects.is_empty(),
+        "the preview changed the model"
+    );
 }
