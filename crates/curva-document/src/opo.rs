@@ -352,17 +352,59 @@ impl Document {
     /// with it), and records the whole edit as one undo step, if anything changed. An edit of an
     /// id that is no OPO object does nothing.
     pub fn edit_opo(&mut self, id: u64, edit: impl FnOnce(&mut OpoObject)) {
+        self.edit_opo_as(id, edit, true);
+    }
+
+    /// Edits an OPO object as its style does: the values the edit sets are the style's, so they keep
+    /// following it. See [`Document::edit_opo`].
+    pub fn edit_opo_by_style(&mut self, id: u64, edit: impl FnOnce(&mut OpoObject)) {
+        self.edit_opo_as(id, edit, false);
+    }
+
+    fn edit_opo_as(&mut self, id: u64, edit: impl FnOnce(&mut OpoObject), typed: bool) {
         let Some(mut object) = self.opo_object(id).cloned() else {
             return;
         };
         let before = self.state.clone();
+        let old_style = object.style.clone();
+        let old_values = object.values.clone();
         edit(&mut object);
+        if typed {
+            // A value the edit changed is the object's own now, so it stops following its style.
+            let changed: Vec<String> = old_values
+                .keys()
+                .chain(object.values.keys())
+                .filter(|key| old_values.get(*key) != object.values.get(*key))
+                .cloned()
+                .collect();
+            // Another style takes the place of the old one: the old style's values go, and the new one gives its own.
+            let switched = match (&old_style, &object.style) {
+                (Some(old), Some(new)) => old.name != new.name,
+                (Some(_), None) => true,
+                _ => false,
+            };
+            if switched {
+                if let Some(old) = &old_style {
+                    for key in &old.from_style {
+                        object.values.remove(key);
+                    }
+                }
+            }
+            if let Some(style) = object.style.as_mut() {
+                if switched {
+                    style.from_style.clear();
+                } else {
+                    style.from_style.retain(|key| !changed.contains(key));
+                }
+            }
+        }
         self.replace_shape(id, Shape::Opo(object));
         self.refresh_history();
         if self.state != before {
             self.record_change(before);
         }
     }
+
 
     /// Gives this document a builder of its own in place of the one [`set_builder`] set, as tests
     /// do; `None` goes back to that one.

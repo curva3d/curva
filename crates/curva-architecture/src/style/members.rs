@@ -181,14 +181,22 @@ fn refresh_of(
         }
     }
     if takes(kind) == Some(Takes::Layers) {
-        let own = if kind == "slab" {
-            crate::slabs::read_style(&object.values).own
-        } else {
-            Default::default()
-        };
-        let layers = crate::slabs::layers_of(record, &own);
-        if object.values.get("layers") != Some(&layers) {
-            refresh.values.push(("layers".to_owned(), layers));
+        let typed = object.values.contains_key("layers")
+            && !object
+                .style
+                .as_ref()
+                .is_some_and(|m| m.from_style.iter().any(|k| k == "layers"));
+        if !typed {
+            let own = if kind == "slab" {
+                crate::slabs::read_style(&object.values).own
+            } else {
+                Default::default()
+            };
+            let layers = crate::slabs::layers_of(record, &own);
+            if object.values.get("layers") != Some(&layers) {
+                refresh.values.push(("layers".to_owned(), layers));
+            }
+            refresh.from_style = vec!["layers".to_owned()];
         }
     }
     refresh
@@ -227,7 +235,7 @@ pub fn refresh_members(doc: &mut Document, style: &str) -> usize {
             continue;
         }
         let from_style = refresh.from_style;
-        doc.edit_opo(id, |object| {
+        doc.edit_opo_by_style(id, |object| {
             for (key, value) in refresh.values {
                 object.values.insert(key, value);
             }

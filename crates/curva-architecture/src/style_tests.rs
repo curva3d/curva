@@ -629,6 +629,11 @@ fn a_wall_follows_its_style_layers_and_one_undo_takes_the_change_back() {
         "Brick",
         serde_json::json!([{ "material": "brick", "thickness": 0.2, "function": "structure" }]),
     );
+    doc.edit_opo_by_style(id, |o| {
+        if let Some(style) = o.style.as_mut() {
+            style.from_style = vec!["layers".to_owned()];
+        }
+    });
     let thickness = |doc: &curva_document::Document| {
         doc.opo_object(id).expect("there").values["layers"][0]["thickness"].as_f64()
     };
@@ -765,4 +770,39 @@ fn renaming_a_style_renames_it_on_its_members_in_one_undo_step() {
     assert_eq!(name(&doc).as_deref(), Some("Masonry"));
     assert!(doc.undo());
     assert_eq!(name(&doc).as_deref(), Some("Brick"), "one undo takes the rename back");
+}
+
+#[test]
+fn a_typed_value_survives_a_style_change_and_undo_brings_the_style_back() {
+    let mut doc = curva_document::Document::default();
+    assert!(doc.add_object_style(layered_record("wall", "Brick", 0.2)));
+    let id = layered_member(
+        &mut doc,
+        crate::walls::WALL_TYPE,
+        "Brick",
+        serde_json::json!([{ "material": "brick", "thickness": 0.2, "function": "structure" }]),
+    );
+    doc.edit_opo_by_style(id, |o| {
+        if let Some(style) = o.style.as_mut() {
+            style.from_style = vec!["layers".to_owned()];
+        }
+    });
+    let thickness = |doc: &curva_document::Document| {
+        doc.opo_object(id).expect("there").values["layers"][0]["thickness"].as_f64()
+    };
+    doc.edit_opo(id, |o| {
+        o.values.insert(
+            "layers".into(),
+            serde_json::json!([{ "material": "brick", "thickness": 0.35, "function": "structure" }]),
+        );
+    });
+    assert_eq!(thickness(&doc), Some(0.35));
+    let changed = change_style(&mut doc, "Brick", |doc| {
+        doc.edit_object_style("wall", "Brick", |s| s.layers[0].thickness = 0.3);
+    });
+    assert_eq!(changed, 0, "a typed layer is not refreshed");
+    assert_eq!(thickness(&doc), Some(0.35), "the typed thickness stays");
+    assert!(doc.undo());
+    assert!(doc.undo());
+    assert_eq!(thickness(&doc), Some(0.2), "undoing the typing brings the style's value back");
 }
