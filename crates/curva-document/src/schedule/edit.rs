@@ -249,7 +249,7 @@ impl Document {
                     }
                 }
                 for (column, align) in text.columns.iter_mut().zip(aligns) {
-                    column.align = align.clone();
+                    column.align = *align;
                 }
             }
         }

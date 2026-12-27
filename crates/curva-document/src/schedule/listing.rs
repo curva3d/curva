@@ -137,7 +137,7 @@ pub(super) fn table_rows(
         .objects
         .iter()
         .filter_map(|object| match &object.shape {
-            Shape::Opo(opo) if types.iter().any(|kind| *kind == opo.opo_type) => {
+            Shape::Opo(opo) if types.contains(&opo.opo_type) => {
                 let row = object_row(doc, object, opo, schedule, fields, per_unit);
                 let on_view = view.level.is_empty()
                     || level_name(doc, opo.level.as_ref().map(|l| l.id)) == view.level;
@@ -276,7 +276,7 @@ pub fn totals_row(fields: &[&Field], rows: &[TableRow]) -> Vec<String> {
         .zip(raw_sums(fields, rows))
         .enumerate()
         .map(|(at, (field, sum))| match (field.key, sum) {
-            ("count", _) => rows.iter().map(|row| times(row)).sum::<f64>().to_string(),
+            ("count", _) => rows.iter().map(times).sum::<f64>().to_string(),
             (key, Some(total)) => sum_text(key, total),
             (_, None) if at == 0 => "Total".to_owned(),
             _ => String::new(),

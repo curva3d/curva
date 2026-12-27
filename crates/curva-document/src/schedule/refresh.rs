@@ -156,10 +156,7 @@ impl Document {
             };
             let total = self.all_data_rows(&root_marks);
             let mut chain = vec![root];
-            loop {
-                let Some(&last) = chain.last() else {
-                    break;
-                };
+            while let Some(&last) = chain.last() {
                 // A part already placed after `last` is followed, or removed when it shows no rows
                 // any more; a part is never placed twice.
                 let child = self
@@ -294,7 +291,7 @@ impl Document {
             .state
             .objects
             .iter()
-            .filter(|object| is_table(*object))
+            .filter(|object| is_table(object))
             .flat_map(|object| types_of(object.user_text.get(KINDS_KEY).map_or("", String::as_str)))
             .collect();
         if kinds.is_empty() && !before.objects.iter().any(is_table) {
