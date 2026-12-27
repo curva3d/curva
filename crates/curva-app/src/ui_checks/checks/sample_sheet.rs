@@ -217,7 +217,7 @@ fn write_outputs(c: &mut Curva, _ui: &egui::Ui, run: &mut UiChecks) -> Result<St
         listing.push_str(&format!("{} {}\n", object.id, host));
     }
     std::fs::write(run.folder.join("objects.txt"), listing).map_err(debug_text)?;
-    curva_3dm::format::write_file(&c.doc, None, &run.folder.join("sample-sheet.3dm"))?;
+    curva_formats::write_3dm(&c.doc, &run.folder.join("sample-sheet.3dm"))?;
     verdict(true, format!("{} pictures", sheets.len()))
 }
 
