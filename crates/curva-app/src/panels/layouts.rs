@@ -68,12 +68,12 @@ enum Asked {
 impl Curva {
     /// The Layouts panel's contents.
     pub(crate) fn layouts_panel(&mut self, ui: &mut egui::Ui) {
+        self.frames.layouts_ui.thumbs.update(ui.ctx(), &self.doc);
         let mut asked = self.layouts_toolbar(ui);
         asked = asked.or_else(|| self.rename_asked(ui));
         ui_kit::with_gap(ui, 0.0, |ui| {
             if let Some(a) = self.model_row(ui) {
                 asked = Some(a);
-                self.frames.layouts_ui.thumbs.update(ui.ctx(), &self.doc);
             }
             if let Some(a) = self.layout_rows(ui) {
                 asked = Some(a);
@@ -245,6 +245,7 @@ impl Curva {
         let response = ui_kit::list_row(ui, picked, open, |ui| {
             ui_kit::tight(ui);
             ui.add_space(indent);
+            self.frames.layouts_ui.thumbs.paint(ui, &self.doc, layout);
             let grip = ui.scope_id().with(("layout grip", layout.id));
             ui.dnd_drag_source(grip, Dragged(layout.id), |ui| {
                 ui_kit::drag_grip(ui, ui_kit::SHEET_GRIP, ui_kit::ROW)
@@ -288,7 +289,6 @@ impl Curva {
         if state.renaming.is_some() {
             return None;
         }
-        self.frames.layouts_ui.thumbs.paint(ui, &self.doc, layout);
         if let Some((id, at)) = state.clicked_again {
             let now = ui.input(|input| input.time);
             let pause = ui
