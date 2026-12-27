@@ -9,6 +9,11 @@ use std::collections::BTreeSet;
 /// [`Curve::control_points`].
 pub type Grip = (u64, usize);
 
+/// A stair or a railing: an OPO object whose type says so. Its own path, not its parts, is what shows its points.
+fn is_path_object(opo_type: &str) -> bool {
+    opo_type.starts_with("stair-") || opo_type.starts_with("railing-")
+}
+
 /// The points an object shows with PointsOn: a curve's control points, a mesh's points, a SubD's
 /// cage points (#563); none for other objects.
 fn points_of(shape: &crate::Shape) -> Vec<Point> {
@@ -22,6 +27,12 @@ fn points_of(shape: &crate::Shape) -> Vec<Point> {
         crate::Shape::Body(body) => body
             .control_net()
             .map(|(_, _, points)| points)
+            .unwrap_or_default(),
+        // A stair's walkline or a railing's path shows its points, as a curve's do.
+        crate::Shape::Opo(opo) if is_path_object(&opo.opo_type) => opo
+            .inputs
+            .get(crate::opo::PATH)
+            .cloned()
             .unwrap_or_default(),
         _ => Vec::new(),
     }
@@ -173,6 +184,17 @@ impl Document {
                         .filter_map(|&i| Some(((i / cols, i % cols), change(*points.get(i)?))))
                         .collect();
                     made.push((id, crate::Shape::Body(body.with_net_moved(&moves)?)));
+                }
+                crate::Shape::Opo(opo) if is_path_object(&opo.opo_type) => {
+                    // A stair's or railing's path: its picked points move, and the object is
+                    // made again from the path.
+                    let mut next = opo.clone();
+                    if let Some(path) = next.inputs.get_mut(crate::opo::PATH) {
+                        for (index, point) in moved(path.as_slice()) {
+                            path[index as usize] = point;
+                        }
+                    }
+                    made.push((id, crate::Shape::Opo(next)));
                 }
                 _ => {}
             }
@@ -361,5 +383,53 @@ mod tests {
         let points = changed[0].1.control_points().unwrap();
         assert_eq!(points[2], [5.0, 4.0, 0.0]);
         assert_eq!(points[1], [4.0, 0.0, 0.0]);
+    }
+
+    #[test]
+    fn a_stair_and_a_railing_show_their_path_points_and_a_door_does_not() {
+        use crate::opo::{OpoObject, PATH};
+        let mut doc = crate::Document::default();
+        let path = vec![[0.0, 0.0, 0.0], [3.0, 0.0, 0.0], [3.0, 2.0, 0.0]];
+        let mut stair = OpoObject::new("stair-straight");
+        stair.inputs.insert(PATH.to_owned(), path.clone());
+        let mut railing = OpoObject::new("railing-guard");
+        railing.inputs.insert(PATH.to_owned(), path.clone());
+        let mut door = OpoObject::new("door-single-swing");
+        door.inputs.insert(PATH.to_owned(), path);
+        let stair = doc.add_opo(stair);
+        let railing = doc.add_opo(railing);
+        let door = doc.add_opo(door);
+        assert_eq!(doc.points_on(&[stair, railing, door]), 2);
+        let shown = doc.shown_grips();
+        assert_eq!(
+            shown.len(),
+            6,
+            "three points each for a stair and a railing"
+        );
+        assert!(shown.iter().all(|((id, _), _)| *id != door));
+    }
+
+    #[test]
+    fn moving_a_stair_point_moves_only_that_point_of_its_path() {
+        use crate::opo::{OpoObject, PATH};
+        let mut doc = crate::Document::default();
+        let mut stair = OpoObject::new("stair-straight");
+        stair.inputs.insert(
+            PATH.to_owned(),
+            vec![[0.0, 0.0, 0.0], [3.0, 0.0, 0.0], [3.0, 2.0, 0.0]],
+        );
+        let stair = doc.add_opo(stair);
+        doc.points_on(&[stair]);
+        let made = doc
+            .grips_reshaped(&[(stair, 1)], |p| [p[0] + 1.0, p[1], p[2]])
+            .expect("a stair's points move");
+        let [(id, crate::Shape::Opo(opo))] = made.as_slice() else {
+            panic!("one stair is made again");
+        };
+        assert_eq!(*id, stair);
+        assert_eq!(
+            opo.inputs[PATH],
+            vec![[0.0, 0.0, 0.0], [4.0, 0.0, 0.0], [3.0, 2.0, 0.0]]
+        );
     }
 }
