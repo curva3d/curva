@@ -332,3 +332,34 @@ fn a_window_row_gives_its_glazing_area_and_how_it_opens_and_a_shaped_one_no_glaz
     assert_eq!(cell(plain, "type"), "Side hung");
     assert_eq!(cell(arched, "glazing"), "");
 }
+
+#[test]
+fn hand_set_widths_and_alignments_survive_an_update_of_the_table() {
+    let mut doc = Document::default();
+    let wall = add_wall(&mut doc, 3000.0);
+    let table = place_table(&mut doc, "Walls=IfcWall", "walls", "name,length,count");
+    doc.refresh_schedules();
+    doc.set_table_columns(table, &[None, Some(5000.0), None], &[TextAlign::Left, TextAlign::Right, TextAlign::Centre]);
+    let columns_of = |doc: &Document| {
+        doc.state()
+            .objects
+            .iter()
+            .find(|object| object.id == table)
+            .and_then(|object| match &object.shape {
+                Shape::Annotation(Annotation::Text(text)) => Some(text.columns.clone()),
+                _ => None,
+            })
+            .unwrap_or_default()
+    };
+    assert_eq!(columns_of(&doc)[1].width, 5000.0);
+    // A wall changes its length: the words change, and the tables are brought up to date.
+    doc.edit_opo(wall, |opo| {
+        opo.inputs
+            .insert(PATH.to_owned(), vec![[0.0, 0.0, 0.0], [4000.0, 0.0, 0.0]]);
+    });
+    let after = columns_of(&doc);
+    assert_eq!(after[1].width, 5000.0);
+    assert!(matches!(after[1].align, TextAlign::Right));
+    assert!(matches!(after[2].align, TextAlign::Centre));
+    assert!(after[0].width > 0.0);
+}

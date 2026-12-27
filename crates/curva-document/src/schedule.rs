@@ -602,6 +602,41 @@ fn middle(points: Option<&Vec<Point>>) -> [f64; 2] {
     [x / count, y / count]
 }
 
+/// The widths a table's columns were given by hand, in the model's unit, comma separated; a blank
+/// one is worked out from the words.
+pub const WIDTHS_KEY: &str = ".curva.va.table.widths";
+/// The alignments a table's columns were given by hand, `L`, `C` or `R` each, comma separated.
+pub const ALIGNS_KEY: &str = ".curva.va.table.aligns";
+
+fn align_letter(align: &TextAlign) -> &'static str {
+    match align {
+        TextAlign::Left => "L",
+        TextAlign::Centre => "C",
+        TextAlign::Right => "R",
+    }
+}
+
+/// Puts the widths and alignments a table was given by hand over the worked-out columns.
+fn hand_set(columns: &mut [Column], user_text: &BTreeMap<String, String>) {
+    if let Some(widths) = user_text.get(WIDTHS_KEY) {
+        for (column, width) in columns.iter_mut().zip(widths.split(',')) {
+            if let Ok(width) = width.parse::<f64>() {
+                column.width = width;
+            }
+        }
+    }
+    if let Some(aligns) = user_text.get(ALIGNS_KEY) {
+        for (column, letter) in columns.iter_mut().zip(aligns.split(',')) {
+            column.align = match letter {
+                "L" => TextAlign::Left,
+                "C" => TextAlign::Centre,
+                "R" => TextAlign::Right,
+                _ => continue,
+            };
+        }
+    }
+}
+
 /// The width of each column of a schedule's text: as wide as its widest cell in the font at the
 /// height, with a gap of one capital height after it. The font is read once for the whole text.
 #[must_use]
@@ -677,6 +712,31 @@ impl Document {
                 text.columns = update.columns;
                 text.heading_rows = update.heading_rows;
                 text.total_rows = update.total_rows;
+            }
+        }
+    }
+
+    /// Sets a table's column widths and alignments by hand. A width of `None` is worked out from the
+    /// words again; the widths and alignments are kept with the table, so they survive its updates.
+    pub fn set_table_columns(&mut self, id: u64, widths: &[Option<f64>], aligns: &[TextAlign]) {
+        let width_text: Vec<String> = widths
+            .iter()
+            .map(|width| width.map_or(String::new(), |w| w.to_string()))
+            .collect();
+        let align_text: Vec<&str> = aligns.iter().map(align_letter).collect();
+        self.set_user_text(&[id], WIDTHS_KEY, &width_text.join(","));
+        self.set_user_text(&[id], ALIGNS_KEY, &align_text.join(","));
+        if let Some(index) = self.state.objects.iter().position(|o| o.id == id) {
+            let object = Arc::make_mut(&mut self.state.objects[index]);
+            if let Shape::Annotation(Annotation::Text(text)) = &mut object.shape {
+                for (column, width) in text.columns.iter_mut().zip(widths) {
+                    if let Some(width) = width {
+                        column.width = *width;
+                    }
+                }
+                for (column, align) in text.columns.iter_mut().zip(aligns) {
+                    column.align = align.clone();
+                }
             }
         }
     }
@@ -765,7 +825,8 @@ impl Document {
             .iter()
             .map(|field| field.align)
             .collect();
-        let columns = columns(&words, &aligns, text.font.as_deref(), text.height);
+        let mut columns = columns(&words, &aligns, text.font.as_deref(), text.height);
+        hand_set(&mut columns, &object.user_text);
         Some(TableUpdate {
             index,
             words,
