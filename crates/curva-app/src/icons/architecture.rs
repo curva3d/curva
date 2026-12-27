@@ -17,7 +17,7 @@ pub(super) fn architecture(pen: &Pen<'_>, key: &str) -> bool {
         "walltrim" => wall_trim(pen),
         "wallextendto" => wall_extend_to(pen),
         "curtainwall" => curtain_wall(pen),
-        "levels" => levels(pen),
+        "level" | "levels" => levels(pen),
         _ => return false,
     }
     true
