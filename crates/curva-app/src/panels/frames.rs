@@ -38,9 +38,10 @@ pub(crate) struct Frames {
     /// A point of a path or outline being dragged, if any.
     pub(crate) object_point_drag: Option<crate::object_handles::PointDrag>,
     /// An angle grip being dragged, if any.
-    pub(crate) object_angle_drag: Option<crate::angle_grip::AngleDrag>,
+    pub(crate) object_angle_drag: Option<crate::angle_grip::AngleDrag>,
     /// A door or window being slid along its wall, if any.
     pub(crate) opening_slide_drag: Option<crate::grip_drag::Drag<()>>,
+    pub(crate) typed_dim: Option<crate::member_dimensions::TypedDim>,
     /// A size line of the selected object being typed in the view, if any.
     pub(crate) size_edit: Option<crate::size_dimensions::SizeEdit>,
     /// The window as the panels were last laid out in it: when it changes, they follow at once.

@@ -689,11 +689,12 @@ impl Curva {
 
     /// Shows a value grip's value beside the pointer while the grip is dragged.
     fn draw_value_label(
-        &self,
+        &mut self,
         ui: &egui::Ui,
         painter: &egui::Painter,
         key: (usize, u64, usize),
         value: &ValueHandle,
+        centre: egui::Pos2,
     ) {
         let (pane, object, index) = key;
         let live = self
@@ -702,9 +703,19 @@ impl Curva {
             .as_ref()
             .filter(|d| d.is(pane, object, index))
             .map(|d| d.now);
+        self.member_dimension_at(ui, key, value, centre, live.is_some());
         if let Some(now) = live {
             let text = format!("{} {:.*}{}", value.label, value.decimals, now, value.unit);
             grip_drag::draw_drag_label(ui, painter, &text);
+            let readout = format!("{} {:.*}{}", value.label, value.decimals, now, value.unit);
+            grips::dimension_text(
+                painter,
+                centre + egui::vec2(10.0, -10.0),
+                egui::Align2::LEFT_BOTTOM,
+                &readout,
+                &grips::dimension_font(),
+                grips::dimension_colour(ui),
+            );
         }
     }
 
@@ -728,7 +739,6 @@ impl Curva {
             return;
         };
         let drag = self.frames.object_value_drag.clone();
-        let dragging = drag.as_ref().is_some_and(|d| d.is(pane, object, index));
         let shown = drag
             .as_ref()
             .filter(|d| d.is(pane, object, index))
@@ -778,17 +788,7 @@ impl Curva {
         ) {
             self.doc.edit_opo(object, |o| (value.write)(o, now));
         }
-        self.draw_value_label(ui, &painter, (pane, object, index), value);
-        if dragging {
-            grips::dimension_text(
-                &painter,
-                centre + egui::vec2(10.0, -10.0),
-                egui::Align2::LEFT_BOTTOM,
-                &format!("{} {:.*}{}", value.label, value.decimals, shown, value.unit),
-                &grips::dimension_font(),
-                colour,
-            );
-        }
+        self.draw_value_label(ui, &painter, (pane, object, index), value, centre);
     }
 }
 
