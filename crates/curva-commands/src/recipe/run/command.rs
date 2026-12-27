@@ -30,6 +30,7 @@ impl<R: Recipe> Command for RecipeCommand<R> {
         if let Some(step) = self.answered_early(doc, &answer) {
             return step;
         }
+        let typed_number = matches!(answer, Some(Answer::Number(_)));
         let value = match self.value_of(doc, answer) {
             ControlFlow::Continue(value) => value,
             ControlFlow::Break(step) => return step,
@@ -44,8 +45,11 @@ impl<R: Recipe> Command for RecipeCommand<R> {
                 .and_then(|s| s.remembered),
         ) {
             doc.remember(&key(R::NAME, name), *n);
+            if typed_number {
+                self.pending_typed.push(name);
+            }
         }
-        let settings = self.snapshot(doc);
+        let settings = self.answer_settings(doc);
         self.values.push(value);
         self.settings.push(settings);
         if !self.recipe.accepts(&self.context(doc, &self.values)) {

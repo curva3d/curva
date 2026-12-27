@@ -226,6 +226,9 @@ pub struct Settings {
     pub mode: Option<&'static str>,
     /// Each option's value then, as text: `Yes`/`No` for a toggle, the number for a number.
     pub options: Vec<(&'static str, String)>,
+    /// The options typed or picked in this run up to and including this answer (see
+    /// [`Context::typed`]); an answer given after undo takes its record with it.
+    pub typed: Vec<&'static str>,
 }
 
 /// What a recipe sees: the model, the answers so far, the mode chosen, and its options' values.
@@ -305,10 +308,11 @@ impl Context<'_> {
         }
     }
 
-    /// Whether a name option has been typed or chosen before, so its value is not the default.
+    /// Whether the option was typed or picked in this run, whatever its value: false when it is
+    /// still the default, or was only remembered from an earlier run. Undo takes the flag back.
     #[must_use]
     pub fn typed(&self, name: &str) -> bool {
-        self.doc.remembered_text(&key(self.command, name)).is_some()
+        self.settings.iter().any(|s| s.typed.contains(&name))
     }
 
     /// An option's value as it stood when answer `index` was given: `Yes`/`No` for a toggle, the

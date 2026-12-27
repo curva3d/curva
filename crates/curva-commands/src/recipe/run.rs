@@ -62,6 +62,9 @@ pub struct RecipeCommand<R: Recipe> {
     chose: Arc<AtomicBool>,
     /// The options for this run only flipped so far ([`OptionKind::ThisRun`]).
     flipped: Vec<&'static str>,
+    /// The options typed or picked since the last answer was given: the next answer's settings
+    /// take them as typed ([`Context::typed`]).
+    pending_typed: Vec<&'static str>,
 }
 
 impl<R: Recipe> RecipeCommand<R> {
@@ -92,6 +95,14 @@ impl<R: Recipe> RecipeCommand<R> {
             mode: self.mode,
             options,
         }
+    }
+
+    /// The settings for an answer being given: the snapshot, with the options typed or picked
+    /// since the last answer taken as typed by it.
+    fn answer_settings(&mut self, doc: &Document) -> Settings {
+        let mut settings = self.snapshot(doc);
+        settings.typed = std::mem::take(&mut self.pending_typed);
+        settings
     }
 
     fn context<'a>(&'a self, doc: &'a Document, values: &'a [Value]) -> Context<'a> {
@@ -352,6 +363,7 @@ impl<R: Recipe> RecipeCommand<R> {
             let memory = self.context(doc, &self.values).memory_key(option);
             let memory = if second { second_key(&memory) } else { memory };
             doc.remember(&memory, value);
+            self.pending_typed.push(name);
         }
         if second {
             self.ask(doc)
@@ -382,6 +394,7 @@ impl<R: Recipe> RecipeCommand<R> {
             value
         };
         doc.remember(&memory, kept);
+        self.pending_typed.push(name);
         // One number for a two-length option is both.
         if matches!(option.kind, OptionKind::Distances(_)) {
             doc.remember(&second_key(&memory), value);
@@ -413,6 +426,7 @@ impl<R: Recipe> RecipeCommand<R> {
             });
         };
         doc.remember_text(&key(R::NAME, name), &chosen);
+        self.pending_typed.push(name);
         self.ask(doc)
     }
 
@@ -637,6 +651,7 @@ impl<R: Recipe> RecipeCommand<R> {
             && words.contains(word)
         {
             doc.remember_text(&key(R::NAME, option), word);
+            self.pending_typed.push(option);
             return Some(self.step(doc, Some(Answer::Empty)));
         }
         None
@@ -734,12 +749,14 @@ impl<R: Recipe> RecipeCommand<R> {
             Some(OptionKind::Toggle(_)) => {
                 let now = self.context(doc, &self.values).toggle(name);
                 doc.remember(&key(R::NAME, name), f64::from(u8::from(!now)));
+                self.pending_typed.push(name);
                 self.ask(doc)
             }
             Some(OptionKind::Flip(first, second)) => {
                 let now = self.context(doc, &self.values).name(name);
                 let next = if now == first { second } else { first };
                 doc.remember_text(&key(R::NAME, name), next);
+                self.pending_typed.push(name);
                 self.ask(doc)
             }
             Some(OptionKind::ThisRun(_)) => {
@@ -775,7 +792,7 @@ impl<R: Recipe> RecipeCommand<R> {
                 self.ask(doc)
             }
             Some(OptionKind::Act) => {
-                let settings = self.snapshot(doc);
+                let settings = self.answer_settings(doc);
                 self.values.push(Value::Word(name));
                 self.settings.push(settings);
                 self.ask(doc)
@@ -786,7 +803,7 @@ impl<R: Recipe> RecipeCommand<R> {
             },
             Some(OptionKind::LastLine) => {
                 if let Some(line) = remembered_line(doc, &key(R::NAME, name)) {
-                    let settings = self.snapshot(doc);
+                    let settings = self.answer_settings(doc);
                     for point in line {
                         self.values.push(Value::Point(point));
                         self.settings.push(settings.clone());

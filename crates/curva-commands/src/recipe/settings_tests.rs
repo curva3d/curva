@@ -159,3 +159,103 @@ fn a_width_typed_after_a_point_is_kept_by_each_point_as_it_was_and_undo_drops_it
         vec![Some("900".to_owned()), Some("1200".to_owned())]
     );
 }
+
+const SIZE: &str = "Size";
+
+thread_local! {
+    /// What the typed probe's `make` saw: whether `Size` was typed, each time it was made.
+    static TYPED_SEEN: RefCell<Vec<bool>> = const { RefCell::new(Vec::new()) };
+}
+
+/// Three points, with a `Size` number and `Undo` offered: the make records whether `Size` is typed.
+#[derive(Default)]
+struct Typed;
+
+impl Recipe for Typed {
+    const NAME: &'static str = "typedtest";
+    const OPTIONS: &'static [OptionDef] = &[OptionDef::number(SIZE, 1.0), OptionDef::undo()];
+
+    fn steps(&self, _cx: &Context<'_>) -> Vec<StepDef> {
+        (0..3)
+            .map(|_| StepDef::point("prompt.sphere.centre").offering(&[SIZE, "Undo"]))
+            .collect()
+    }
+
+    fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
+        TYPED_SEEN.with(|s| s.borrow_mut().push(cx.typed(SIZE)));
+        Ok(Made::default())
+    }
+}
+
+/// Gives each answer in order to a new run of the typed probe; `None` when its make never ran,
+/// else whether it saw `Size` typed.
+fn typed_in_run(doc: &mut Document, answers: Vec<Answer>) -> Option<bool> {
+    TYPED_SEEN.with(|s| s.borrow_mut().clear());
+    let mut command = RecipeCommand::<Typed>::default();
+    command.step(doc, None);
+    for answer in answers {
+        command.step(doc, Some(answer));
+    }
+    TYPED_SEEN.with(|s| s.borrow().last().copied())
+}
+
+#[test]
+fn a_number_typed_in_this_run_is_typed() {
+    let mut doc = Document::default();
+    let answers = vec![
+        Answer::Point([0.0; 3]),
+        Answer::Option(SIZE),
+        Answer::Number(5.0),
+        Answer::Point([1.0, 0.0, 0.0]),
+        Answer::Point([2.0, 0.0, 0.0]),
+    ];
+    assert_eq!(typed_in_run(&mut doc, answers), Some(true));
+}
+
+#[test]
+fn a_number_left_at_its_default_is_not_typed() {
+    let mut doc = Document::default();
+    let answers = vec![
+        Answer::Point([0.0; 3]),
+        Answer::Point([1.0, 0.0, 0.0]),
+        Answer::Point([2.0, 0.0, 0.0]),
+    ];
+    assert_eq!(typed_in_run(&mut doc, answers), Some(false));
+}
+
+#[test]
+fn a_number_remembered_from_an_earlier_run_is_not_typed_until_this_run_answers_it() {
+    let mut doc = Document::default();
+    doc.remember("typedtest.size", 3.0);
+    let untouched = vec![
+        Answer::Point([0.0; 3]),
+        Answer::Point([1.0, 0.0, 0.0]),
+        Answer::Point([2.0, 0.0, 0.0]),
+    ];
+    assert_eq!(typed_in_run(&mut doc, untouched), Some(false));
+    let answered = vec![
+        Answer::Point([0.0; 3]),
+        Answer::Option(SIZE),
+        Answer::Number(5.0),
+        Answer::Point([1.0, 0.0, 0.0]),
+        Answer::Point([2.0, 0.0, 0.0]),
+    ];
+    assert_eq!(typed_in_run(&mut doc, answered), Some(true));
+}
+
+#[test]
+fn undo_takes_the_typed_flag_back() {
+    // The number is typed for the second point, which is then undone; the points after it are
+    // not typed, so the run ends not typed.
+    let mut doc = Document::default();
+    let answers = vec![
+        Answer::Point([0.0; 3]),
+        Answer::Option(SIZE),
+        Answer::Number(5.0),
+        Answer::Point([1.0, 0.0, 0.0]),
+        Answer::Option("Undo"),
+        Answer::Point([2.0, 0.0, 0.0]),
+        Answer::Point([3.0, 0.0, 0.0]),
+    ];
+    assert_eq!(typed_in_run(&mut doc, answers), Some(false));
+}
