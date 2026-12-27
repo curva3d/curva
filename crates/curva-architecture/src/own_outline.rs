@@ -160,16 +160,52 @@ fn to_plane(
     along: Point3,
     across: Point3,
 ) -> Result<ProfileCurve, Refusal> {
-    let mut map = [[0.0; 4]; 4];
-    for i in 0..3 {
-        map[i][0] = along[i];
-        map[i][1] = across[i];
-    }
-    map[3][0] = -dot(origin, along);
-    map[3][1] = -dot(origin, across);
-    let flat = curve
-        .mapped_affine_keeping_kind(map)
-        .map_err(|_| Refusal::Unreadable)?;
+    // The flat frame: a point goes to (its distance along, its distance across, 0). A projection
+    // is not a similarity, so a circle or an arc is written in that frame directly, which keeps
+    // it a circle or an arc.
+    let local = |p: Point3| [dot(sub(p, origin), along), dot(sub(p, origin), across), 0.0];
+    let direction = |d: Point3| {
+        let l = [dot(d, along), dot(d, across), 0.0];
+        unit(l)
+    };
+    let flat = match curve {
+        Curve::Circle {
+            centre,
+            radius,
+            x,
+            y,
+        } => Curve::Circle {
+            centre: local(*centre),
+            radius: *radius,
+            x: direction(*x),
+            y: direction(*y),
+        },
+        Curve::Arc {
+            centre,
+            radius,
+            x,
+            y,
+            sweep,
+        } => Curve::Arc {
+            centre: local(*centre),
+            radius: *radius,
+            x: direction(*x),
+            y: direction(*y),
+            sweep: *sweep,
+        },
+        _ => {
+            let mut map = [[0.0; 4]; 4];
+            for i in 0..3 {
+                map[i][0] = along[i];
+                map[i][1] = across[i];
+            }
+            map[3][0] = -dot(origin, along);
+            map[3][1] = -dot(origin, across);
+            curve
+                .mapped_affine_keeping_kind(map)
+                .map_err(|_| Refusal::Unreadable)?
+        }
+    };
     ProfileCurve::new(flat).map_err(|_| Refusal::NotFlat)
 }
 
