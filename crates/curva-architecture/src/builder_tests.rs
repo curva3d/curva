@@ -1277,3 +1277,40 @@ fn a_raised_wall_keeps_its_doors_plan_symbol_where_the_opening_is() {
         "{before:?} vs {after:?}"
     );
 }
+
+#[cfg(test)]
+mod curved_opening_tests {
+    use super::*;
+
+    /// A quarter arc of radius 5 m, in millimetres, stored as points 5 degrees apart.
+    fn quarter_arc() -> Vec<Point> {
+        (0..=18)
+            .map(|k| {
+                let t = (f64::from(k) * 5.0).to_radians();
+                [5000.0 * t.cos(), 5000.0 * t.sin(), 0.0]
+            })
+            .collect()
+    }
+
+    #[test]
+    fn an_opening_on_an_arc_sits_at_its_distance_along_it_and_square_to_it() {
+        let arc = quarter_arc();
+        // 3 m along the arc: an angle of 3000 / 5000 radians, about 34.4 degrees.
+        let distance = 3000.0;
+        let (piece, at) = piece_at(&arc, distance).expect("on the arc");
+        let (a, b) = (arc[piece], arc[piece + 1]);
+        let d = [b[0] - a[0], b[1] - a[1]];
+        let length = d[0].hypot(d[1]);
+        let centre = [a[0] + d[0] / length * at, a[1] + d[1] / length * at];
+        let theta = distance / 5000.0;
+        let on_arc = [5000.0 * theta.cos(), 5000.0 * theta.sin()];
+        // The centre is within 5 mm of the arc's own point at that distance.
+        let off = (centre[0] - on_arc[0]).hypot(centre[1] - on_arc[1]);
+        assert!(off < 5.0, "{centre:?} is {off} mm from {on_arc:?}");
+        // Square to the arc: the piece runs along the tangent there, within half a step (2.5
+        // degrees, the angle a piece of 5 degrees can be off by).
+        let tangent = [-theta.sin(), theta.cos()];
+        let cos = (d[0] * tangent[0] + d[1] * tangent[1]) / length;
+        assert!(cos > 2.5_f64.to_radians().cos(), "cos {cos}");
+    }
+}
