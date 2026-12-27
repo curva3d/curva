@@ -10,6 +10,7 @@
 //! A kind is added by its own lane: one `Kind` constant, listed in `KINDS`.
 
 use crate::column_grips::{COLUMN_DEPTH, COLUMN_HEIGHT, COLUMN_ROLL, COLUMN_WIDTH};
+use crate::flip_arrows::point_at_distance;
 use crate::grip_drag::{self, Drag, GripSpot};
 use crate::slab_grips::SLAB_THICKNESS;
 use crate::window_grips::{DOOR_HEIGHT, WINDOW_SILL, WINDOW_TOP};
@@ -233,7 +234,7 @@ pub(crate) struct PointDrag {
 }
 
 /// The points key of a kind whose anchor is its host point on the wall, not a path of its own.
-const HOST: &str = "host";
+pub(crate) const HOST: &str = "host";
 
 /// The two points of a hosted object: its host point on its wall, twice over, so the anchor names it.
 fn host_points(doc: &Document, object: &OpoObject) -> Option<Vec<Point>> {
@@ -241,26 +242,6 @@ fn host_points(doc: &Document, object: &OpoObject) -> Option<Vec<Point>> {
     let path = doc.opo_object(host.wall)?.inputs.get(PATH)?;
     let point = point_at_distance(path, host.distance)?;
     Some(vec![point, point])
-}
-
-/// The point a distance along a path, in its own units: the centre of an opening is its distance,
-/// so this is where the opening sits. None past the path's end.
-pub(crate) fn point_at_distance(path: &[Point], distance: f64) -> Option<Point> {
-    let mut left = distance;
-    for pair in path.windows(2) {
-        let (a, b) = (pair[0], pair[1]);
-        let len = (b[0] - a[0]).hypot(b[1] - a[1]).hypot(b[2] - a[2]);
-        if len > 0.0 && left <= len {
-            let t = left / len;
-            return Some([
-                a[0] + (b[0] - a[0]) * t,
-                a[1] + (b[1] - a[1]) * t,
-                a[2] + (b[2] - a[2]) * t,
-            ]);
-        }
-        left -= len;
-    }
-    None
 }
 
 /// The kind of the object and its points, or None for an object with no handles.
@@ -516,6 +497,12 @@ impl Curva {
                 &points,
             );
         }
+        self.paint_flip_arrows(
+            ui,
+            Canvas { pane, rect, size },
+            object,
+            crate::flip_arrows::flips_of(kind.points == HOST),
+        );
     }
 
     /// Draws each point as a handle and runs its drag, which moves that point and nothing else.
