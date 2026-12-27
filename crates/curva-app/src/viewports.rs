@@ -274,6 +274,16 @@ impl Curva {
                 precise,
             } => self.select_in_boundary(&points, boundary, window, precise),
             ViewRequest::SaveView(name) => self.save_view_as(name),
+            ViewRequest::SaveCropped(name, low, high) => {
+                self.save_view_as(name.clone());
+                self.doc.set_view_crop(
+                    &name,
+                    Some(curva_document::ViewCrop {
+                        min: low,
+                        max: high,
+                    }),
+                );
+            }
             ViewRequest::SaveCPlane(name) => self.save_cplane_as(name),
             ViewRequest::RestoreView(name) => self.restore_view(&name),
             ViewRequest::ZoomExtents => self.frame_model(false),

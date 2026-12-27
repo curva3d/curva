@@ -67,6 +67,14 @@ pub(super) fn views_1(pen: &Pen<'_>, key: &str) -> bool {
                 Stroke::new(1.5 * pen.scale(), theme::ICON_Z_AXIS),
             );
         }
+        // A dashed box with a small square of detail inside it.
+        "callout" => {
+            pen.line((3.0, 4.0), (19.0, 4.0));
+            pen.line((19.0, 4.0), (19.0, 18.0));
+            pen.line((19.0, 18.0), (3.0, 18.0));
+            pen.line((3.0, 18.0), (3.0, 4.0));
+            pen.rect(9.0, 9.0, 4.0, 4.0);
+        }
         _ => return false,
     }
     true

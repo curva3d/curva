@@ -1,5 +1,6 @@
 //! Commands for the views: the standard views, zooming, construction planes and display modes.
 
+pub(crate) mod callout;
 pub(crate) mod cplane;
 pub(crate) mod four_view;
 pub(crate) mod front;
@@ -55,6 +56,7 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
         zoom_extents::ZoomExtents
     ),
     listed!("4View", [], false, false, four_view::FourView),
+    listed!("Callout", [], false, true, callout::Callout),
     listed!("UndoView", [], false, false, view_history::UndoView),
     listed!("RedoView", [], false, false, view_history::RedoView),
     listed!("Top", [], false, false, top::Top),

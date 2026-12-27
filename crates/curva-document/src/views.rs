@@ -88,6 +88,21 @@ impl Document {
         }
     }
 
+    /// Sets or clears the crop of a saved view, ignoring case in its name. Returns false if there is no such view.
+    pub fn set_view_crop(&mut self, name: &str, crop: Option<ViewCrop>) -> bool {
+        match self
+            .views
+            .iter_mut()
+            .find(|held| held.name.eq_ignore_ascii_case(name))
+        {
+            Some(held) => {
+                held.crop = crop;
+                true
+            }
+            None => false,
+        }
+    }
+
     /// Forgets a saved view. Returns false if there was none with that name.
     pub fn delete_view(&mut self, name: &str) -> bool {
         let before = self.views.len();
@@ -348,5 +363,51 @@ mod opened_tests {
                 None
             ]
         );
+    }
+}
+
+#[cfg(test)]
+mod crop_set_tests {
+    use super::{SavedView, ViewCrop};
+    use crate::Document;
+
+    fn view(name: &str) -> SavedView {
+        SavedView {
+            crop: None,
+            name: name.to_owned(),
+            kind: "Top".to_owned(),
+            target: [0.0; 3],
+            yaw: 0.0,
+            pitch: 0.0,
+            distance: 10.0,
+            axes: None,
+            parallel: true,
+            lens: None,
+            style: None,
+            hidden_layers: None,
+            sun: None,
+            locked: false,
+        }
+    }
+
+    #[test]
+    fn a_crop_is_set_on_the_named_view_and_cleared_again() {
+        let mut doc = Document::default();
+        doc.save_view(view("Detail 1"));
+        let crop = ViewCrop {
+            min: [0.0, 0.0],
+            max: [500.0, 300.0],
+        };
+        assert!(doc.set_view_crop("detail 1", Some(crop.clone())));
+        assert_eq!(
+            doc.saved_view("Detail 1").and_then(|v| v.crop.clone()),
+            Some(crop)
+        );
+        assert!(doc.set_view_crop("Detail 1", None));
+        assert_eq!(
+            doc.saved_view("Detail 1").and_then(|v| v.crop.clone()),
+            None
+        );
+        assert!(!doc.set_view_crop("Missing", None));
     }
 }
