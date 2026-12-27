@@ -29,6 +29,8 @@ pub(crate) struct PrintPanel {
     last_pdf: std::collections::HashMap<String, PathBuf>,
     /// Whether a PDF is one file per sheet, rather than one file of every sheet.
     each_sheet: bool,
+    /// Whether only the ticked sheets changed since they were last printed are printed.
+    changed_only: bool,
     /// How many files the job waiting for an answer would replace in its folder, and the job.
     confirming: Option<(usize, PrintJob)>,
     /// The page preview, built once on another thread and kept while nothing changes.
@@ -108,6 +110,9 @@ fn print_choices(
             panel.printer = index == 2;
             panel.each_sheet = index == 1;
         }
+    });
+    ui.horizontal(|ui| {
+        ui_kit::toggle(ui, &mut panel.changed_only, say("ui.print.changed_only"));
     });
 }
 
@@ -218,8 +223,17 @@ impl Curva {
         let scale = first_scale(&self.doc, chosen, panel.paper);
         print_choices(ui, panel, &say, scale);
         let chosen = panel.chosen.clone().unwrap_or_default();
+        let printing: Vec<u64> = if panel.changed_only {
+            chosen
+                .iter()
+                .copied()
+                .filter(|id| self.doc.sheet_changed_since_print(*id))
+                .collect()
+        } else {
+            chosen.clone()
+        };
         let job = PrintJob {
-            layouts: chosen.clone(),
+            layouts: printing.clone(),
             colour: panel.colour,
             output: panel.output(),
             to: if panel.printer {
@@ -233,7 +247,7 @@ impl Curva {
         let busy = panel.saving.is_some();
         let go = ui
             .add_enabled(
-                !chosen.is_empty() && !busy,
+                !printing.is_empty() && !busy,
                 egui::Button::new(say("ui.print.go")),
             )
             .clicked();
@@ -271,6 +285,9 @@ impl Curva {
         chosen: &[u64],
     ) {
         if go {
+            for id in &job.layouts {
+                self.doc.mark_sheet_printed(*id);
+            }
             if job.to == PrintTo::Printer {
                 self.print(&job);
             } else {
