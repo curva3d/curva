@@ -97,12 +97,12 @@ mod member_tests {
 
     #[test]
     fn an_i_section_is_its_two_flanges_and_its_web() {
-        // 200 by 300 mm, flanges 20 mm, web 10 mm: 2*0.2*0.02 + 0.26*0.01 = 0.0066 m2.
+        // 200 by 300 mm, flanges 20 mm, web 10 mm: 2*0.2*0.02 + 0.26*0.01 = 0.0106 m2.
         let mut values = member("i_section", 0.2, 0.3);
         values.insert("flange_thickness".into(), json!(0.02));
         values.insert("web_thickness".into(), json!(0.01));
         let area = profile_area_m2(&values).expect("an area");
-        assert!((area - 0.0066).abs() < 1e-12, "got {area}");
+        assert!((area - 0.0106).abs() < 1e-12, "got {area}");
     }
 
     #[test]
