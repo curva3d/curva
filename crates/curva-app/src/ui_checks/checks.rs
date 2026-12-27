@@ -36,6 +36,7 @@ mod previews;
 mod print_steps;
 mod printing;
 mod properties;
+mod sample_sheet;
 mod settings_pages;
 mod sheet_tab;
 mod side_by_side;
@@ -137,6 +138,7 @@ pub(crate) fn steps(options: &Options) -> Result<Vec<Step>, String> {
         "held-drag" => held_drag(),
         "live-drag" => live_drag(),
         "live-boolean" => live_boolean(),
+        "sample-sheet" => sample_sheet::sample_sheet(),
         other => {
             return Err(format!(
                 "no check called {other:?}; the checks are layouts, typing, command-line, corner, open-views, side-by-side, properties, layers, folding, focus, workspaces, settings, sheet, empty-file, options, escape, previews, snapping, clipboard, architecture, dimensions, panels, top-row, specialization, print-steps, command-bar, descriptions, print, plan-hatch, plan-print, plan-view and gumball"

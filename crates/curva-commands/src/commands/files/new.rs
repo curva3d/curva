@@ -99,6 +99,16 @@ mod tests {
     }
 
     #[test]
+    fn a_new_model_starts_with_no_undo_or_redo() {
+        let mut doc = Document::default();
+        run(&mut doc, &["line", "0,0", "3,3"]);
+        assert!(doc.undo_name().is_some(), "an undo step before New");
+        run(&mut doc, &["new", "no"]);
+        assert_eq!(doc.undo_name(), None);
+        assert_eq!(doc.redo_name(), None);
+    }
+
+    #[test]
     fn empties_the_model() {
         let mut doc = Document::default();
         run(&mut doc, &["line", "0,0", "1,0", "new", "no"]);

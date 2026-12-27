@@ -9,6 +9,8 @@ use crate::*;
 pub(crate) enum EditAction {
     Undo,
     Redo,
+    /// Undo this many steps at once, from the Undo Several list.
+    UndoTo(usize),
     Cut,
     Copy,
     Paste,
@@ -108,19 +110,38 @@ impl Curva {
         let say = |key: &'static str| self.text.render(&Message::new(key));
         let selected = !self.doc.selection().is_empty();
         let held = !self.clipboard.is_empty();
+        // The Undo and Redo lines name the step they take back, as "Undo Move".
+        let named = |key: &'static str, name: Option<&str>| match name {
+            Some(name) => self.text.render(&Message::with(key, vec![name.to_owned()])),
+            None => say(key),
+        };
+        let undo_label = named("ui.menu.undo_named", self.doc.undo_name());
+        let redo_label = named("ui.menu.redo_named", self.doc.redo_name());
+        let undo_list = self.doc.undo_names();
         let edits = [
-            (EditAction::Undo, "ui.menu.undo", "Ctrl+Z", true),
-            (EditAction::Redo, "ui.menu.redo", "Ctrl+Y", true),
-            (EditAction::Cut, "ui.menu.cut", "Ctrl+X", selected),
-            (EditAction::Copy, "ui.menu.copy", "Ctrl+C", selected),
-            (EditAction::Paste, "ui.menu.paste", "Ctrl+V", held),
+            (EditAction::Undo, undo_label, "Ctrl+Z", true),
+            (EditAction::Redo, redo_label, "Ctrl+Y", true),
+            (EditAction::Cut, say("ui.menu.cut"), "Ctrl+X", selected),
+            (EditAction::Copy, say("ui.menu.copy"), "Ctrl+C", selected),
+            (EditAction::Paste, say("ui.menu.paste"), "Ctrl+V", held),
         ];
         let mut wanted = None;
-        for (index, (action, key, keys, enabled)) in edits.into_iter().enumerate() {
+        for (index, (action, label, keys, enabled)) in edits.into_iter().enumerate() {
             if index == 2 {
+                // The steps to undo several at once, newest first, under the two undo lines.
+                ui.add_enabled_ui(!undo_list.is_empty(), |ui| {
+                    ui_kit::submenu(ui, say("ui.menu.undo_several"), |ui| {
+                        for (back, name) in undo_list.iter().enumerate() {
+                            if ui_kit::menu_item(ui, true, name.clone(), None).clicked() {
+                                wanted = Some(EditAction::UndoTo(back + 1));
+                                ui.close();
+                            }
+                        }
+                    });
+                });
                 ui_kit::menu_line(ui);
             }
-            if ui_kit::menu_item(ui, enabled, say(key), Some(keys)).clicked() {
+            if ui_kit::menu_item(ui, enabled, label, Some(keys)).clicked() {
                 wanted = Some(action);
                 ui.close();
             }

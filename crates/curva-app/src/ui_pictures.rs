@@ -40,6 +40,7 @@ const STATES: &[&str] = &[
     // Before 18, which puts a ball and a block in place of the building the details show.
     "19-detail-selected",
     "18-mesh-preview",
+    "27-door-slide",
 ];
 
 /// Where the pictures go and how far along they are.
@@ -234,6 +235,7 @@ impl Curva {
             "23-properties-several" => self.picture_properties(false),
             "25-layers" => self.picture_layers(),
             "24-properties-command" => self.processor.submit(&mut self.doc, "Fillet"),
+            "27-door-slide" => self.picture_door_slide(),
             _ => {}
         }
     }
@@ -290,6 +292,21 @@ impl Curva {
             ids.extend(objects.iter().take(12).map(|o| o.id));
         }
         self.doc.select(&ids);
+    }
+
+    /// A door of its own in a wall, selected, so its slide grip shows.
+    fn picture_door_slide(&mut self) {
+        self.layout = layout::Layout::default();
+        let wall = self.doc.add_opo(
+            curva_document::opo::OpoObject::new(curva_architecture::walls::WALL_TYPE)
+                .with_input("path", vec![[0.0, 0.0, 0.0], [6000.0, 0.0, 0.0]]),
+        );
+        let door = curva_document::opo::OpoObject::new(curva_architecture::doors::DOOR_TYPE)
+            .hosted(curva_document::opo::Host::new(wall, 3000.0));
+        let id = self.doc.add_opo(door);
+        self.doc.refresh_history();
+        self.doc.select(&[id]);
+        self.processor.submit(&mut self.doc, "ZoomSelected");
     }
 
     /// A layout open: one detail on its page, one half off it, and a line on the desk, all of
