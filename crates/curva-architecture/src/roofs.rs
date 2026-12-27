@@ -314,7 +314,7 @@ fn rebuild(id: u64, object: &OpoObject, unit: f64) -> Result<Rebuilt, WallError>
     } else {
         solids(corners, &holes, &built, unit)?
     };
-    let bodies = crate::roof_square::apply(
+    let (bodies, _missing_cuts) = crate::roof_square::apply(
         bodies,
         &crate::roof_square::cuts_of(object),
         &crate::roof_square::skylights_of(object),

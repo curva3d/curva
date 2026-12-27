@@ -47,10 +47,27 @@ pub fn apply(
     cuts: &[Vec<Point>],
     skylights: &[Vec<Point>],
     unit: f64,
-) -> Result<Vec<Body>, KernelError> {
+) -> Result<(Vec<Body>, usize), KernelError> {
     let glazing = GLAZING / unit;
-    let mut panes = Vec::new();
+    // Each cut and skylight is laid out on the roof as it now stands, from the solids before any cut, so one
+    // does not hide another's place. One whose centre has no roof above it is left out, and counted.
+    let mut missing = 0;
+    let mut laid_cuts = Vec::new();
+    for cut in cuts {
+        match laid_out(&bodies, cut) {
+            Some(found) => laid_cuts.push(found),
+            None => missing += 1,
+        }
+    }
+    let mut laid_skylights = Vec::new();
     for cut in skylights {
+        match laid_out(&bodies, cut) {
+            Some(found) => laid_skylights.push(found),
+            None => missing += 1,
+        }
+    }
+    let mut panes = Vec::new();
+    for cut in &laid_skylights {
         let Some(centre) = centroid(cut) else {
             continue;
         };
@@ -61,7 +78,7 @@ pub fn apply(
         let down = [-normal[0], -normal[1], -normal[2]];
         panes.push(Body::extruded(&[curve], down, glazing, true)?);
     }
-    for cut in cuts.iter().chain(skylights) {
+    for cut in laid_cuts.iter().chain(&laid_skylights) {
         let Some(centre) = centroid(cut) else {
             continue;
         };
@@ -81,7 +98,7 @@ pub fn apply(
         bodies = next;
     }
     bodies.extend(panes);
-    Ok(bodies)
+    Ok((bodies, missing))
 }
 
 /// The solids a roof is built from, as its rebuild builds them: the same choice of flat or pitched, and
@@ -215,6 +232,47 @@ fn scale(a: Point, k: f64) -> Point {
 }
 
 /// The middle of an outline's corners.
+/// The cut laid out on the roof as it now stands: its centre at the plan place it was drawn, on the top face
+/// there, and its two edges kept at the lengths they were drawn with, laid along that face. A roof whose
+/// slope changed keeps the cut's size: a 1000 square stays 1000 by 1000 on a steeper roof. `None` when no
+/// roof lies over its centre.
+fn laid_out(bodies: &[Body], cut: &[Point]) -> Option<Vec<Point>> {
+    if cut.len() < 4 {
+        return None;
+    }
+    let (sum_x, sum_y) = cut
+        .iter()
+        .fold((0.0, 0.0), |(x, y), p| (x + p[0], y + p[1]));
+    let count = cut.len() as f64;
+    let plan = [sum_x / count, sum_y / count, 0.0];
+    let (normal, on) = slope_under(bodies, plan)?;
+    let length = |v: Point| (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt();
+    let dot = |u: Point, v: Point| u[0] * v[0] + u[1] * v[1] + u[2] * v[2];
+    let length_n = length(normal);
+    if length_n <= f64::EPSILON {
+        return None;
+    }
+    let n = normal.map(|k| k / length_n);
+    // An edge of the drawn square, moved into the face's plane and kept at its drawn length.
+    let on_face = |v: Point| {
+        let d = dot(v, n);
+        let p: Point = std::array::from_fn(|k| v[k] - d * n[k]);
+        let l = length(p);
+        (l > 1e-12).then(|| p.map(|k| k * length(v) / l))
+    };
+    let edge_a = on_face(std::array::from_fn(|k| cut[1][k] - cut[0][k]))?;
+    let edge_b = on_face(std::array::from_fn(|k| cut[3][k] - cut[0][k]))?;
+    let corner = |sa: f64, sb: f64| -> Point {
+        std::array::from_fn(|k| on[k] + sa * edge_a[k] / 2.0 + sb * edge_b[k] / 2.0)
+    };
+    Some(vec![
+        corner(-1.0, -1.0),
+        corner(1.0, -1.0),
+        corner(1.0, 1.0),
+        corner(-1.0, 1.0),
+    ])
+}
+
 fn centroid(points: &[Point]) -> Option<Point> {
     if points.is_empty() {
         return None;
