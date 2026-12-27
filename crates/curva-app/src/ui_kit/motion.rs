@@ -30,6 +30,8 @@ pub(crate) const NOTICE_GLOW: f32 = 2.0;
 pub(crate) const COPIED_FOR: f64 = 1.6;
 /// How long the pointer rests on a snap point to hold it, or let it go, in seconds.
 pub(crate) const HOLD_AFTER: f64 = 0.5;
+/// How long the right button is held still before the menu of what is under it opens, in seconds.
+pub(crate) const MENU_AFTER: f64 = 0.35;
 /// How soon a second click on the same handle must come to make a double-click.
 pub(crate) const DOUBLE_CLICK: std::time::Duration = std::time::Duration::from_millis(400);
 /// How long changes to one style count as one step of the panel's undo, in seconds, so a

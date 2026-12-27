@@ -31,6 +31,18 @@ pub enum Action {
     PointsOff,
     /// Takes away the control points picked, or else the objects selected.
     Delete,
+    /// Hides the objects selected, as Rhino's Ctrl+H.
+    Hide,
+    /// Shows every hidden object, as Rhino's Ctrl+Alt+H.
+    Show,
+    /// Locks the objects selected, as Rhino's Ctrl+L.
+    Lock,
+    /// Unlocks every locked object, as Rhino's Ctrl+Alt+L.
+    Unlock,
+    /// Fits everything in the view.
+    ZoomExtents,
+    /// Brings Properties to the front, as Rhino's F3.
+    Properties,
     /// The interface one step larger, as Ctrl+Plus.
     InterfaceLarger,
     /// The interface one step smaller, as Ctrl+Minus.
@@ -40,7 +52,7 @@ pub enum Action {
 }
 
 /// Every action, in the order the settings file lists them.
-pub const ACTIONS: [Action; 19] = [
+pub const ACTIONS: [Action; 25] = [
     Action::Undo,
     Action::Redo,
     Action::ViewBack,
@@ -57,6 +69,12 @@ pub const ACTIONS: [Action; 19] = [
     Action::PointsOn,
     Action::PointsOff,
     Action::Delete,
+    Action::Hide,
+    Action::Show,
+    Action::Lock,
+    Action::Unlock,
+    Action::ZoomExtents,
+    Action::Properties,
     Action::InterfaceLarger,
     Action::InterfaceSmaller,
     Action::InterfaceReset,
@@ -121,7 +139,7 @@ pub(crate) fn keys_of(ctx: &egui::Context, rules: &[KeyRule], command: &str) -> 
 }
 
 /// The commands an action runs, for showing their keys beside them.
-const COMMAND_ACTIONS: [(&str, Action); 10] = [
+const COMMAND_ACTIONS: [(&str, Action); 15] = [
     ("Undo", Action::Undo),
     ("Redo", Action::Redo),
     ("New", Action::New),
@@ -132,6 +150,11 @@ const COMMAND_ACTIONS: [(&str, Action); 10] = [
     ("PointsOn", Action::PointsOn),
     ("PointsOff", Action::PointsOff),
     ("Delete", Action::Delete),
+    ("Hide", Action::Hide),
+    ("Show", Action::Show),
+    ("Lock", Action::Lock),
+    ("Unlock", Action::Unlock),
+    ("ZoomExtents", Action::ZoomExtents),
 ];
 
 /// The keys Curva takes for `action` in its own profile, in the order the code takes them.
@@ -155,6 +178,12 @@ fn curva_shortcuts(action: Action) -> Vec<Shortcut> {
         Action::PointsOn => &[("F10", false, false, false)],
         Action::PointsOff => &[("F11", false, false, false)],
         Action::Delete => &[("Delete", false, false, false)],
+        Action::Hide => &[("H", true, false, false)],
+        Action::Show => &[("H", true, false, true)],
+        Action::Lock => &[("L", true, false, false)],
+        Action::Unlock => &[("L", true, false, true)],
+        Action::ZoomExtents => &[("E", true, false, false)],
+        Action::Properties => &[("F3", false, false, false)],
         Action::InterfaceLarger => &[("Plus", true, false, false), ("Equals", true, false, false)],
         Action::InterfaceSmaller => &[("Minus", true, false, false)],
         Action::InterfaceReset => &[("0", true, false, false)],
@@ -278,6 +307,12 @@ mod tests {
             Action::PointsOn => vec![KeyboardShortcut::new(Modifiers::NONE, Key::F10)],
             Action::PointsOff => vec![KeyboardShortcut::new(Modifiers::NONE, Key::F11)],
             Action::Delete => vec![KeyboardShortcut::new(Modifiers::NONE, Key::Delete)],
+            Action::Hide => vec![KeyboardShortcut::new(command, Key::H)],
+            Action::Show => vec![KeyboardShortcut::new(command | Modifiers::ALT, Key::H)],
+            Action::Lock => vec![KeyboardShortcut::new(command, Key::L)],
+            Action::Unlock => vec![KeyboardShortcut::new(command | Modifiers::ALT, Key::L)],
+            Action::ZoomExtents => vec![KeyboardShortcut::new(command, Key::E)],
+            Action::Properties => vec![KeyboardShortcut::new(Modifiers::NONE, Key::F3)],
             Action::InterfaceLarger => vec![
                 KeyboardShortcut::new(command, Key::Plus),
                 KeyboardShortcut::new(command, Key::Equals),

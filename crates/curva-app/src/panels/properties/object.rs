@@ -23,7 +23,7 @@ impl Curva {
     }
 
     /// What the object is, with its name if it has one: "Closed curve", "Wall · Party wall".
-    pub(super) fn object_title(&self, id: u64) -> String {
+    pub(crate) fn object_title(&self, id: u64) -> String {
         let Some(object) = self.doc.state().objects.iter().find(|o| o.id == id) else {
             return String::new();
         };

@@ -260,7 +260,33 @@ impl Curva {
             .find(|&action| {
                 ui.input(|input| keymap::pressed(input, &keymap::shortcuts_for(keys, action)))
             });
-        for action in points.into_iter().chain(delete.then_some(Action::Delete)) {
+        // In another field Ctrl+H and the like are that field's own.
+        let elsewhere = ui
+            .ctx()
+            .memory(|memory| memory.focused())
+            .is_some_and(|field| Some(field) != self.command_field);
+        // Show before Hide, as the fuller keys also match the plainer ones.
+        let selected = [
+            Action::Show,
+            Action::Hide,
+            Action::Unlock,
+            Action::Lock,
+            Action::ZoomExtents,
+            Action::Properties,
+        ]
+        .into_iter()
+        .filter(|_| !elsewhere)
+        .find(|&action| {
+            ui.input(|input| keymap::pressed(input, &keymap::shortcuts_for(keys, action)))
+        });
+        if selected == Some(Action::Properties) {
+            self.open_piece(layout::Piece::Properties);
+        }
+        for action in points
+            .into_iter()
+            .chain(selected)
+            .chain(delete.then_some(Action::Delete))
+        {
             // Read in turn, as hiding the control points lets go of those picked.
             let points_picked = !self.doc.grip_selection().is_empty();
             if let Some(name) = key_command(action, points_picked) {
@@ -280,6 +306,11 @@ fn key_command(action: Action, points_picked: bool) -> Option<&'static str> {
         Action::PointsOff => Some("pointsoff"),
         Action::Delete if points_picked => Some("removecontrolpoint"),
         Action::Delete => Some("delete"),
+        Action::Hide => Some("hide"),
+        Action::Show => Some("show"),
+        Action::Lock => Some("lock"),
+        Action::Unlock => Some("unlock"),
+        Action::ZoomExtents => Some("zoomextents"),
         _ => None,
     }
 }
