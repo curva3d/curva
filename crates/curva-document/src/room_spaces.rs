@@ -380,6 +380,8 @@ impl Document {
                 continue;
             };
             let text = label.user_text.clone();
+            // A room edited by hand stays so when copied: its copy would otherwise follow the walls at the next refresh.
+            let was_manual = text.contains_key(ROOM_MANUAL_KEY);
             let Some(outline_id) = text.get(OUTLINE_KEY).and_then(|t| t.parse::<u64>().ok()) else {
                 continue;
             };
@@ -427,6 +429,9 @@ impl Document {
             for key in [ROOM_STAMP_KEY, ROOM_MANUAL_KEY, ROOM_OPEN_KEY] {
                 copied.remove(key);
             }
+            if was_manual {
+                copied.insert(ROOM_MANUAL_KEY.to_owned(), "1".to_owned());
+            }
             let point = copied.get(ROOM_KEY).and_then(|t| point_of(t));
             if let Some(point) = point {
                 let moved = move_point(point);
@@ -447,7 +452,7 @@ impl Document {
     }
 
     /// Sets or clears a flag of a room space's label, writing only a change.
-    fn set_flag(&mut self, label: u64, key: &str, on: bool) {
+    pub(crate) fn set_flag(&mut self, label: u64, key: &str, on: bool) {
         let Some(index) = self.state.objects.iter().position(|o| o.id == label) else {
             return;
         };
@@ -507,4 +512,79 @@ fn label_origin(object: &crate::Object) -> Option<Point> {
 fn plan_inside(outline: &[Point], at: Point) -> bool {
     let ring: Vec<[f64; 2]> = outline.iter().map(|p| [p[0], p[1]]).collect();
     inside_ring([at[0], at[1]], &ring)
+}
+
+#[cfg(test)]
+mod copy_tests {
+    use super::*;
+    use crate::annotation::{Text, TextAlign};
+    use crate::opo::{OpoObject, PATH};
+
+    /// One wall of a box, 200 mm thick with its finish on the right, from `from` to `to`.
+    fn wall(doc: &mut Document, from: [f64; 2], to: [f64; 2]) {
+        let mut object = OpoObject::new("IfcWall")
+            .with_input(PATH, vec![[from[0], from[1], 0.0], [to[0], to[1], 0.0]]);
+        object
+            .values
+            .insert("location_line".into(), serde_json::json!("finish_right"));
+        object.values.insert(
+            "layers".into(),
+            serde_json::json!([
+                {"thickness": 0.02},
+                {"thickness": 0.2, "core": true},
+                {"thickness": 0.03}
+            ]),
+        );
+        doc.add_opo(object);
+    }
+
+    #[test]
+    fn a_hand_edited_room_copied_keeps_its_outline_and_does_not_follow_the_walls() {
+        // The walls close a 6 by 4 metre room in millimetres; the room was then cut by hand to 2 by 2 metres
+        // (4 square metres), and its copy, made at a point inside the walls, must keep that shape.
+        let mut doc = Document::default();
+        let corners = [[0.0, 0.0], [6000.0, 0.0], [6000.0, 4000.0], [0.0, 4000.0]];
+        for i in 0..4 {
+            wall(&mut doc, corners[i], corners[(i + 1) % 4]);
+        }
+        let hand = vec![
+            [1000.0, 1000.0, 0.0],
+            [3000.0, 1000.0, 0.0],
+            [3000.0, 3000.0, 0.0],
+            [1000.0, 3000.0, 0.0],
+        ];
+        let outline = doc.add_shape(Shape::Curve(
+            curva_kernel::Curve::polyline(hand, true).expect("a closed rectangle"),
+        ));
+        let style = doc.current_annotation_style();
+        let text = Shape::Annotation(Annotation::Text(Text {
+            content: "Room".to_owned(),
+            origin: [0.0, 0.0, 0.0],
+            x: [1.0, 0.0, 0.0],
+            y: [0.0, 1.0, 0.0],
+            height: 0.25,
+            font: None,
+            align: TextAlign::Left,
+            style,
+            columns: Vec::new(),
+            heading_rows: 0,
+            total_rows: 0,
+        }));
+        let label = doc.add_shape(text.clone());
+        doc.set_user_text(&[label], OUTLINE_KEY, &outline.to_string());
+        doc.set_user_text(&[label], ROOM_KEY, &point_text([3000.0, 2000.0, 0.0]));
+        doc.set_user_text(&[label], ROOM_LEVEL_KEY, &level_text(None));
+        doc.set_user_text(&[label], ROOM_MANUAL_KEY, "1");
+        let copy_label = doc.add_shape(text);
+        doc.remap_spaces(
+            &[label],
+            &[copy_label],
+            &|s: &Shape| s.clone(),
+            &|p: Point| p,
+        );
+        doc.refresh_history();
+        let copy_area = doc.room_area(copy_label).expect("the copy has an outline");
+        assert!((copy_area - 4e6).abs() < 1e-3, "{copy_area}");
+        assert!(doc.room_is_manual(copy_label));
+    }
 }

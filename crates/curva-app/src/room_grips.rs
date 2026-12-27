@@ -7,7 +7,7 @@ use crate::wall_edit::{CornerDrag, nearest};
 use crate::*;
 use curva_document::Shape;
 use curva_document::annotation::Annotation;
-use curva_document::space_edit::{EdgeKind, OutlineRefusal, move_edge};
+use curva_document::space_edit::{EdgeKind, OutlineRefusal, crosses, move_edge};
 use curva_document::spaces::{
     HEIGHT_KEY, OUTLINE_KEY, area_within, holes_of, metres, square_metres,
 };
@@ -73,12 +73,18 @@ fn preview(outline: &[Point], grip: RoomGrip, drag: &CornerDrag) -> Option<Vec<P
     }
 }
 
+/// The outline a drag shows: the one it would make, unless that crosses itself, when no area is shown.
+fn shown_outline(outline: &[Point], grip: RoomGrip, drag: &CornerDrag) -> Option<Vec<Point>> {
+    preview(outline, grip, drag).filter(|shown| !crosses(shown))
+}
+
 fn refusal_key(refusal: OutlineRefusal) -> &'static str {
     match refusal {
         OutlineRefusal::TooFew => "warn.room.too_few",
         OutlineRefusal::Crosses => "warn.room.crosses",
         OutlineRefusal::NotClosed => "warn.room.not_closed",
         OutlineRefusal::NoOutline => "warn.room.no_outline",
+        OutlineRefusal::HoleOut => "warn.room.hole_out",
     }
 }
 
@@ -174,7 +180,7 @@ impl Curva {
         if room != held.room {
             return None;
         }
-        let shown = preview(&outline, held.grip, &held.drag)?;
+        let shown = shown_outline(&outline, held.grip, &held.drag)?;
         let label = self.area_and_volume(room, &shown)?;
         let s = self.panes[pane].camera.project(held.drag.to, size)?;
         Some((rect.min + egui::vec2(s[0] as f32, s[1] as f32), label))
@@ -314,5 +320,18 @@ mod tests {
     fn the_label_changes_no_area_and_has_no_preview() {
         let drag = CornerDrag::start([0.0, 0.0, 0.0]);
         assert!(preview(&room(), RoomGrip::Label, &drag).is_none());
+    }
+
+    #[test]
+    fn a_corner_dragged_across_the_outline_shows_no_area_and_a_fair_one_does() {
+        // The top right corner dragged to (1, -1) runs its edges across the bottom one: no area is shown.
+        let mut across = CornerDrag::start([4.0, 3.0, 0.0]);
+        across.drag_to([1.0, -1.0, 0.0]);
+        assert!(shown_outline(&room(), RoomGrip::Corner(2), &across).is_none());
+        // Dragged to (5, 3) it is the trapezoid of 13.5 square metres.
+        let mut fair = CornerDrag::start([4.0, 3.0, 0.0]);
+        fair.drag_to([5.0, 3.0, 0.0]);
+        let shown = shown_outline(&room(), RoomGrip::Corner(2), &fair).expect("a fair outline");
+        assert!((area(&shown) - 13.5).abs() < 1e-9);
     }
 }

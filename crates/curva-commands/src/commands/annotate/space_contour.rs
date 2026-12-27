@@ -4,7 +4,7 @@
 
 use crate::Message;
 use crate::recipe::{Context, Edit, Made, OptionDef, Recipe, StepDef, Value};
-use curva_document::space_edit::crosses;
+use curva_document::space_edit::{crosses, holes_fit};
 
 /// The recipe.
 #[derive(Default)]
@@ -60,6 +60,10 @@ impl Recipe for SpaceSetContour {
             .unwrap_or_default();
         if points.len() > 1 && points.first() == points.last() {
             points.pop();
+        }
+        if !holes_fit(&points, &cx.doc.holes_of_room(room)) {
+            made.message = Some(Message::new("warn.room.hole_out"));
+            return Ok(made);
         }
         if crosses(&points) {
             made.message = Some(Message::new("warn.room.crosses"));
