@@ -5,7 +5,7 @@
 
 use crate::Message;
 use crate::commands::arguments::objects;
-use crate::recipe::{Context, Derived, Edit, Made, Recipe, StepDef, Value, run_points};
+use crate::recipe::{Context, Derived, Edit, Made, OptionDef, Recipe, StepDef, Value, run_points};
 use curva_architecture::doors::{DoorSize, FIT_WIDTH_MM};
 use curva_architecture::walls::WALL_TYPE;
 use curva_document::opo::{Host, OpoObject, PATH};
@@ -18,6 +18,10 @@ const SAME: f64 = 1e-9;
 const WALL: &str = "prompt.wallsplit.wall";
 const POINT: &str = "prompt.wallsplit.point";
 const NEXT: &str = "prompt.wallsplit.next";
+/// The option that cuts with a line through two points instead of at each point.
+const LINE: &str = "Line";
+const LINE_START: &str = "prompt.wallsplit.line_start";
+const LINE_END: &str = "prompt.wallsplit.line_end";
 
 /// The recipe.
 #[derive(Default)]
@@ -25,10 +29,13 @@ pub struct WallSplit;
 
 impl Recipe for WallSplit {
     const NAME: &'static str = "wallsplit";
-    const OPTIONS: &'static [crate::recipe::OptionDef] = &[];
+    const OPTIONS: &'static [OptionDef] = &[OptionDef::mode(LINE)];
 
     fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
         let values = cx.values;
+        if cx.mode == Some(LINE) {
+            return line_steps(cx);
+        }
         if values.is_empty() {
             return vec![StepDef::objects(WALL).one()];
         }
@@ -105,6 +112,32 @@ impl Recipe for WallSplit {
     }
 }
 
+/// The steps of the `Line` option: the wall, then two points, the second ending the step list.
+fn line_steps(cx: &Context<'_>) -> Vec<StepDef> {
+    let values = cx.values;
+    if values.is_empty() {
+        return vec![StepDef::objects(WALL).one()];
+    }
+    let mut steps = vec![StepDef::objects(WALL).one()];
+    for i in 1..values.len() {
+        steps.push(StepDef::point(if i == 1 { LINE_START } else { LINE_END }).optional());
+    }
+    let points = run_points(cx);
+    if points.len() >= 2 || values.last() == Some(&Value::Empty) {
+        return steps;
+    }
+    let mut pending = StepDef::point(if points.is_empty() {
+        LINE_START
+    } else {
+        LINE_END
+    });
+    if let Some(last) = points.last() {
+        pending = pending.from(*last);
+    }
+    steps.push(pending);
+    steps
+}
+
 fn not_wall() -> Message {
     Message::new("error.wallsplit.not_wall")
 }
@@ -142,14 +175,25 @@ fn locate(path: &[Point], at: Point) -> Option<(Along, Point)> {
 /// off the wall, or at one of its ends, is refused. Points that coincide are one cut.
 fn cuts(cx: &Context<'_>, path: &[Point], unit: f64) -> Result<Vec<f64>, Message> {
     let mut cuts = Vec::new();
-    for at in run_points(cx) {
-        let (distance, _) =
-            locate(path, at).ok_or_else(|| Message::new("error.wallsplit.short"))?;
-        // A point more than a millimetre off the wall is not on it.
-        if distance.gap > 1.0 / unit {
-            return Err(Message::new("error.wallsplit.off_wall"));
+    if cx.mode == Some(LINE) {
+        let points = run_points(cx);
+        let [a, b, ..] = points.as_slice() else {
+            return Ok(Vec::new());
+        };
+        cuts = line_crossings(path, *a, *b)?;
+        if cuts.is_empty() {
+            return Err(Message::new("error.wallsplit.no_crossing"));
         }
-        cuts.push(distance.along);
+    } else {
+        for at in run_points(cx) {
+            let (distance, _) =
+                locate(path, at).ok_or_else(|| Message::new("error.wallsplit.short"))?;
+            // A point more than a millimetre off the wall is not on it.
+            if distance.gap > 1.0 / unit {
+                return Err(Message::new("error.wallsplit.off_wall"));
+            }
+            cuts.push(distance.along);
+        }
     }
     cuts.sort_by(f64::total_cmp);
     cuts.dedup_by(|a, b| (*a - *b).abs() <= SAME);
@@ -158,6 +202,38 @@ fn cuts(cx: &Context<'_>, path: &[Point], unit: f64) -> Result<Vec<f64>, Message
         return Err(Message::new("error.wallsplit.end"));
     }
     Ok(cuts)
+}
+
+/// The distances along a path where the straight line through `a` and `b` crosses it, in plan.
+/// Two points of a line that are the same point do not give one.
+fn line_crossings(path: &[Point], a: Point, b: Point) -> Result<Vec<f64>, Message> {
+    let d = [b[0] - a[0], b[1] - a[1]];
+    let d_len = d[0].hypot(d[1]);
+    if d_len <= SAME {
+        return Err(Message::new("error.wallsplit.line"));
+    }
+    let mut crossings = Vec::new();
+    let mut before = 0.0;
+    for w in path.windows(2) {
+        let (p, q) = (w[0], w[1]);
+        let e = [q[0] - p[0], q[1] - p[1]];
+        let len = e[0].hypot(e[1]);
+        let denom = cross([e[0], e[1]], d);
+        // Parallel to the line: no crossing.
+        if len > 0.0 && denom.abs() > 1e-12 * len * d_len {
+            let t = cross([a[0] - p[0], a[1] - p[1]], d) / denom;
+            if (0.0..=1.0).contains(&t) {
+                crossings.push(before + t * len);
+            }
+        }
+        before += len;
+    }
+    Ok(crossings)
+}
+
+/// The 2D cross product of `u` and `v`.
+fn cross(u: [f64; 2], v: [f64; 2]) -> f64 {
+    u[0] * v[1] - u[1] * v[0]
 }
 
 /// The length of a path in plan.
@@ -375,6 +451,23 @@ mod tests {
         }
         processor.submit(&mut doc, "");
         assert_eq!(walls(&doc).len(), 4, "the wall and three new ones");
+    }
+
+    #[test]
+    fn a_cutting_line_cuts_the_wall_where_it_crosses_it() {
+        let mut doc = Document::default();
+        let wall = doc.add_opo(
+            OpoObject::new(WALL).with_input(PATH, vec![[0.0, 0.0, 0.0], [6000.0, 0.0, 0.0]]),
+        );
+        let mut processor = crate::Processor::default();
+        processor.submit(&mut doc, "wallsplit");
+        processor.submit(&mut doc, "Line");
+        doc.select(&[wall]);
+        processor.submit(&mut doc, "");
+        // A line across the wall at 2.5 m, drawn from one side to the other.
+        processor.submit(&mut doc, "2500,-1000");
+        processor.submit(&mut doc, "2500,1000");
+        assert_eq!(walls(&doc).len(), 2, "the line makes one cut");
     }
 
     #[test]
