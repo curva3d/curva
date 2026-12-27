@@ -11,6 +11,7 @@
 use crate::walls::{WallError, failed};
 use curva_document::OwnProfile;
 use curva_kernel::{Body, Curve, Point};
+use serde_json::{Map, Value};
 
 fn dot(a: Point, b: Point) -> f64 {
     a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
@@ -76,32 +77,82 @@ fn loop_curve(
     Curve::polyline(points, true).map_err(failed)
 }
 
-/// The solids of a member along `points` (its two points in the model's unit) with the profile
-/// `profile`, in the model's unit.
+/// The anchor of the profile in its own plane, in millimetres. A justification that is centred
+/// (or not given) anchors at the base point; `left`, `right`, `bottom` or `top` anchor at that
+/// side of the outline's box, so that side sits on the member's axis.
+fn anchor(profile: &OwnProfile, values: &Map<String, Value>) -> [f64; 2] {
+    let (low, high) = profile
+        .outline
+        .iter()
+        .fold(([f64::MAX; 2], [f64::MIN; 2]), |(lo, hi), p| {
+            (
+                [lo[0].min(p[0]), lo[1].min(p[1])],
+                [hi[0].max(p[0]), hi[1].max(p[1])],
+            )
+        });
+    let pick =
+        |key: &str, low: f64, high: f64, base: f64| match values.get(key).and_then(Value::as_str) {
+            Some("left" | "bottom") => low,
+            Some("right" | "top") => high,
+            _ => base,
+        };
+    [
+        pick("justification_h", low[0], high[0], profile.base[0]),
+        pick("justification_v", low[1], high[1], profile.base[1]),
+    ]
+}
+
+/// The solids of a member with no roll or justification of its own: its profile's base point on
+/// its first point. See [`solids_with`].
 ///
 /// # Errors
 ///
-/// When the two points are the same, the profile is not a closed outline the kernel accepts, or
-/// the solid cannot be made.
+/// As [`solids_with`].
 pub fn solids(
     profile: &OwnProfile,
     points: [Point; 2],
     unit_mm: f64,
 ) -> Result<Vec<Body>, WallError> {
+    solids_with(profile, points, unit_mm, &Map::new())
+}
+
+/// The solids of a member along `points` (its two points in the model's unit) with the profile
+/// `profile`, in the model's unit. `values` are the member's own settings: `roll` turns the
+/// profile about the axis, in degrees, and `justification_h` and `justification_v` anchor it
+/// (see [`anchor`]).
+///
+/// # Errors
+///
+/// When the two points are the same, or the solid cannot be made.
+pub fn solids_with(
+    profile: &OwnProfile,
+    points: [Point; 2],
+    unit_mm: f64,
+    values: &Map<String, Value>,
+) -> Result<Vec<Body>, WallError> {
     let axis_vector = add(points[1], scale(points[0], -1.0));
     let length = norm(axis_vector);
     let axis = unit(axis_vector)
         .ok_or_else(|| WallError("a member's path needs two different points".to_owned()))?;
-    let (u, v) = across(axis)
+    let (u0, v0) = across(axis)
         .ok_or_else(|| WallError("the member has no direction across it".to_owned()))?;
+    let roll = values
+        .get("roll")
+        .and_then(Value::as_f64)
+        .unwrap_or(0.0)
+        .to_radians();
+    let (c, s) = (roll.cos(), roll.sin());
+    let u = add(scale(u0, c), scale(v0, s));
+    let v = add(scale(u0, -s), scale(v0, c));
+    let anchor = anchor(profile, values);
     let mut loops = vec![loop_curve(
         &profile.outline,
-        profile.base,
+        anchor,
         (u, v, points[0]),
         unit_mm,
     )?];
     for hole in &profile.holes {
-        loops.push(loop_curve(hole, profile.base, (u, v, points[0]), unit_mm)?);
+        loops.push(loop_curve(hole, anchor, (u, v, points[0]), unit_mm)?);
     }
     let body = Body::extruded(&loops, axis, length, true).map_err(failed)?;
     Ok(vec![body])
@@ -204,6 +255,27 @@ mod tests {
             (low[2]).abs() < 1e-6 && (high[2] - 3000.0).abs() < 1e-6,
             "{low:?} {high:?}"
         );
+    }
+
+    #[test]
+    fn a_quarter_turn_of_roll_swaps_the_width_and_depth_of_a_bar() {
+        // A 300 × 50 mm bar standing on its base at its centre, rolled 90°: 300 mm along world y.
+        let bar = OwnProfile {
+            id: 2,
+            name: "Bar".to_owned(),
+            outline: vec![[0.0, 0.0], [300.0, 0.0], [300.0, 50.0], [0.0, 50.0]],
+            holes: Vec::new(),
+            base: [150.0, 25.0],
+        };
+        let mut values = Map::new();
+        values.insert("roll".to_owned(), serde_json::json!(90.0));
+        let bodies =
+            solids_with(&bar, [[0.0; 3], [0.0, 0.0, 3000.0]], 1.0, &values).expect("a bar");
+        let (low, high) = curva_document::Shape::Body(bodies[0].clone())
+            .bounds()
+            .expect("a box");
+        assert!((high[0] - low[0] - 50.0).abs() < 1e-6, "{low:?} {high:?}");
+        assert!((high[1] - low[1] - 300.0).abs() < 1e-6, "{low:?} {high:?}");
     }
 
     #[test]

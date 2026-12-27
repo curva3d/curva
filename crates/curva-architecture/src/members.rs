@@ -202,7 +202,7 @@ fn member_solids(
     unit: f64,
 ) -> Result<Vec<Body>, WallError> {
     match own {
-        Some(profile) => crate::own_body::solids(profile, points, unit),
+        Some(profile) => crate::own_body::solids_with(profile, points, unit, values),
         None => solids(kind, points, values, unit),
     }
 }

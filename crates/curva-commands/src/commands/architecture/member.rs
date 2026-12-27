@@ -257,7 +257,9 @@ impl Recipe for Column {
         let values = sec.values();
         let own = own_profile(cx);
         let solids = match own {
-            Some(profile) => curva_architecture::own_body::solids(profile, [base, top], unit),
+            Some(profile) => {
+                curva_architecture::own_body::solids_with(profile, [base, top], unit, &values)
+            }
             None => members::solids(Kind::Column, [base, top], &values, unit),
         }
         .map_err(|e| Message::with("error.geometry", vec![e.to_string()]))?;
@@ -381,7 +383,7 @@ pub(super) fn beam_shapes(cx: &Context<'_>, path: [Point; 2]) -> Result<Vec<Shap
     let values = member_cuts::with_corner_cuts(cx.doc, None, &path, &stored);
     let own = own_profile(cx);
     let solids = match own {
-        Some(profile) => curva_architecture::own_body::solids(profile, path, unit),
+        Some(profile) => curva_architecture::own_body::solids_with(profile, path, unit, &values),
         None => members::solids(Kind::Beam, path, &values, unit),
     }
     .map_err(|e| Message::with("error.geometry", vec![e.to_string()]))?;
