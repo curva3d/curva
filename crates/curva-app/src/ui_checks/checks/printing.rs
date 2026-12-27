@@ -177,6 +177,7 @@ fn pdf_of(c: &mut Curva, run: &UiChecks, name: &str, layouts: Vec<u64>) -> Resul
     c.print(&curva_commands::PrintJob {
         layouts,
         colour: curva_commands::JobColour::Colour,
+        output: Default::default(),
         to: curva_commands::PrintTo::Pdf(path.display().to_string()),
     });
     let pdf = std::fs::read(&path).map_err(debug_text)?;

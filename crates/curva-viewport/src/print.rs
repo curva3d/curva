@@ -14,8 +14,11 @@ use curva_document::fields::FieldContext;
 
 mod detail;
 pub use detail::{CutStyle, PlanKeeper, plan_keeper, plan_page};
+mod fit;
 pub mod plan;
 mod raster;
+
+pub use fit::{fit_page, fit_scale};
 
 pub use raster::page_png;
 

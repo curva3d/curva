@@ -30,7 +30,7 @@ impl Curva {
         let names: Vec<String> = drawings.iter().map(|(name, _)| name.clone()).collect();
         let pages: Vec<_> = drawings
             .into_iter()
-            .map(|(_, drawing)| drawing.page)
+            .map(|(_, drawing)| fit_output(drawing.page, job.output))
             .collect();
         let info = self.doc.page_info();
         let formats = std::sync::Arc::clone(self.doc.formats());
@@ -277,5 +277,19 @@ pub(crate) fn print_colour(
         JobColour::Colour => PrintColour::Display,
         JobColour::Grey => PrintColour::Grey,
         JobColour::Black => PrintColour::Black,
+    }
+}
+
+/// The page as the job's output size makes it: fitted to the chosen paper, or as it is.
+fn fit_output(
+    page: curva_document::drawing::Page,
+    output: curva_commands::PrintOutput,
+) -> curva_document::drawing::Page {
+    match output.paper {
+        Some(paper) => {
+            let mm = paper.size.map(|side| side * paper.unit.millimetres());
+            curva_viewport::print::fit_page(&page, mm, output.scale_widths)
+        }
+        None => page,
     }
 }

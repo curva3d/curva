@@ -173,13 +173,34 @@ pub enum JobColour {
     Black,
 }
 
+/// The size a print is made at: the sheet's own, or a chosen paper that each page is drawn to fit,
+/// and whether line widths shrink with a page drawn smaller.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PrintOutput {
+    /// The paper each page is fitted to, or `None` for the sheet's own size.
+    pub paper: Option<curva_document::layouts::PaperSize>,
+    /// Whether line widths and dashes scale with the page.
+    pub scale_widths: bool,
+}
+
+impl Default for PrintOutput {
+    fn default() -> Self {
+        Self {
+            paper: None,
+            scale_widths: true,
+        }
+    }
+}
+
 /// What to print and how (spec `drawing-output.md` §1).
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct PrintJob {
     /// The layouts, in order, one page each.
     pub layouts: Vec<u64>,
     /// The colours the lines and fills print in.
     pub colour: JobColour,
+    /// The size the pages print at.
+    pub output: PrintOutput,
     /// Where it goes.
     pub to: PrintTo,
 }

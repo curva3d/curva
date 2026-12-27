@@ -2,7 +2,8 @@
 //! layouts, colour or black, a PDF or the printer, and a preview of the page as it will print.
 
 use crate::*;
-use curva_commands::{JobColour, PrintJob, PrintTo};
+use curva_commands::{JobColour, PrintJob, PrintOutput, PrintTo};
+use curva_document::layouts::PAPER_SIZES;
 use std::path::PathBuf;
 use std::sync::mpsc::{Receiver, TryRecvError};
 
@@ -13,6 +14,10 @@ pub(crate) struct PrintPanel {
     chosen: Option<Vec<u64>>,
     /// The colours it prints in.
     colour: JobColour,
+    /// The index in PAPER_SIZES of the paper each page is fitted to; `None` for the sheet's own size.
+    paper: Option<usize>,
+    /// Whether line widths stay as set when a page is drawn smaller.
+    keep_widths: bool,
     /// Whether it goes to the printer rather than a PDF.
     printer: bool,
     /// Which ticked layout the preview shows.
@@ -72,7 +77,13 @@ fn layout_ticks(ui: &mut egui::Ui, chosen: &mut Vec<u64>, layouts: &[(u64, Strin
 }
 
 /// Colour as displayed or everything black, and a PDF or the printer.
-fn print_choices(ui: &mut egui::Ui, panel: &mut PrintPanel, say: &dyn Fn(&'static str) -> String) {
+fn print_choices(
+    ui: &mut egui::Ui,
+    panel: &mut PrintPanel,
+    say: &dyn Fn(&'static str) -> String,
+    scale: Option<f64>,
+) {
+    output_choices(ui, panel, say, scale);
     ui.horizontal(|ui| {
         for (value, key) in [
             (JobColour::Colour, "ui.print.display"),
@@ -204,11 +215,13 @@ impl Curva {
         });
         layout_ticks(ui, chosen, &layouts);
         ui.separator();
-        print_choices(ui, panel, &say);
+        let scale = first_scale(&self.doc, &chosen, panel.paper);
+        print_choices(ui, panel, &say, scale);
         let chosen = panel.chosen.clone().unwrap_or_default();
         let job = PrintJob {
             layouts: chosen.clone(),
             colour: panel.colour,
+            output: panel.output(),
             to: if panel.printer {
                 PrintTo::Printer
             } else if panel.each_sheet {
@@ -263,6 +276,7 @@ impl Curva {
             let drawing = PrintJob {
                 layouts: chosen.to_vec(),
                 colour,
+                output: Default::default(),
                 to: PrintTo::Sheets(String::new()),
             };
             self.ask_where_to_save(drawing, chosen);
@@ -428,5 +442,71 @@ mod tests {
     fn a_clipped_wireframe_detail_prints_as_it_shows() {
         // Cut by its planes in print as on screen (#1245), so it carries no warning.
         assert!(!prints_differently_from_screen("Wireframe"));
+    }
+}
+
+impl PrintPanel {
+    /// The output size the panel's choices make.
+    fn output(&self) -> PrintOutput {
+        PrintOutput {
+            paper: self.paper.and_then(|index| PAPER_SIZES.get(index).copied()),
+            scale_widths: !self.keep_widths,
+        }
+    }
+}
+
+/// The scale the first ticked sheet is drawn at on the chosen paper, as a fraction (0.5 is half
+/// size); `None` when the sheets keep their own size.
+fn first_scale(doc: &Document, chosen: &[u64], paper: Option<usize>) -> Option<f64> {
+    let paper = PAPER_SIZES.get(paper?)?;
+    let sheet = doc
+        .layouts()
+        .iter()
+        .find(|l| chosen.first() == Some(&l.id))?;
+    let page = sheet.size.map(|side| side * sheet.unit.millimetres());
+    let paper = paper.size.map(|side| side * paper.unit.millimetres());
+    Some(curva_viewport::print::fit_scale(page, paper))
+}
+
+/// The output size: a paper to fit each page to, or the sheet's own, and whether line widths
+/// scale with it. The scale is shown, so that a reduced print is not taken for a full one.
+fn output_choices(
+    ui: &mut egui::Ui,
+    panel: &mut PrintPanel,
+    say: &dyn Fn(&'static str) -> String,
+    scale: Option<f64>,
+) {
+    ui.horizontal(|ui| {
+        ui.label(say("ui.print.output_size"));
+        let current = match panel.paper.and_then(|index| PAPER_SIZES.get(index)) {
+            Some(paper) => paper.name.to_owned(),
+            None => say("ui.print.as_sheet"),
+        };
+        ui_kit::dropdown(ui, "print_paper", current, |ui| {
+            if ui
+                .selectable_label(panel.paper.is_none(), say("ui.print.as_sheet"))
+                .clicked()
+            {
+                panel.paper = None;
+            }
+            for (index, paper) in PAPER_SIZES.iter().enumerate() {
+                if ui
+                    .selectable_label(panel.paper == Some(index), paper.name)
+                    .clicked()
+                {
+                    panel.paper = Some(index);
+                }
+            }
+        });
+        if let Some(scale) = scale {
+            ui.label(format!("{} {:.0} %", say("ui.print.scale"), scale * 100.0));
+        }
+    });
+    let mut scaled = !panel.keep_widths;
+    if ui
+        .checkbox(&mut scaled, say("ui.print.scale_lines"))
+        .changed()
+    {
+        panel.keep_widths = !scaled;
     }
 }

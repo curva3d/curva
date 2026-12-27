@@ -98,6 +98,7 @@ impl ExportPdf {
         Step::View(ViewRequest::Print(PrintJob {
             layouts,
             colour: self.colour,
+            output: Default::default(),
             to,
         }))
     }
@@ -192,6 +193,7 @@ mod tests {
             Some(ViewRequest::Print(PrintJob {
                 layouts: vec![b],
                 colour: crate::JobColour::Colour,
+                output: Default::default(),
                 to: PrintTo::Pdf("drawings/set.pdf".to_owned()),
             }))
         );
@@ -201,6 +203,7 @@ mod tests {
             Some(ViewRequest::Print(PrintJob {
                 layouts: vec![a, b],
                 colour: crate::JobColour::Black,
+                output: Default::default(),
                 to: PrintTo::Printer,
             }))
         );
