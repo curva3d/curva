@@ -533,4 +533,25 @@ mod reach_tests {
             Some(true)
         );
     }
+
+    #[test]
+    fn a_column_reaching_a_level_keeps_its_height_when_that_level_goes() {
+        let mut doc = Document::default();
+        let first = doc.add_level("First floor", 3000.0).unwrap();
+        let top = doc.add_level("Top", 6500.0).unwrap();
+        let id = doc.add_opo(OpoObject::new("column").with_input(
+            PATH,
+            vec![[1000.0, 1000.0, 3000.0], [1000.0, 1000.0, 3000.0]],
+        ));
+        doc.edit_opo(id, |c| {
+            c.level = Some(OnLevel {
+                id: first,
+                reaches_above: true,
+            });
+        });
+        assert_eq!(doc.remove_level_settling(top), Some(1));
+        let column = doc.opo_object(id).unwrap();
+        assert!((column.values["unconnected_height"].as_f64().unwrap() - 3.5).abs() < 1e-9);
+        assert_eq!(column.level.map(|l| l.reaches_above), Some(false));
+    }
 }
