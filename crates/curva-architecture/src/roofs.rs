@@ -314,7 +314,9 @@ fn rebuild(id: u64, object: &OpoObject, unit: f64) -> Result<Rebuilt, WallError>
     } else {
         solids(corners, &holes, &built, unit)?
     };
-    let bodies = crate::roof_square::apply(bodies, &crate::roof_square::cuts_of(object)).map_err(failed)?;
+    // A square cut with no roof above its centre is left out; the count is not shown yet.
+    let (bodies, _missing_cuts) =
+        crate::roof_square::apply(bodies, &crate::roof_square::cuts_of(object)).map_err(failed)?;
     let ridges = ridge_edges(&bodies);
     let shapes = bodies.into_iter().map(Shape::Body).collect();
     Ok(Rebuilt {

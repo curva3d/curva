@@ -25,12 +25,24 @@ pub fn cuts_of(object: &OpoObject) -> Vec<Vec<Point>> {
 ///
 /// # Errors
 /// A kernel error when a cut or a difference cannot be made.
-pub fn apply(mut bodies: Vec<Body>, cuts: &[Vec<Point>]) -> Result<Vec<Body>, KernelError> {
-    // A cut keeps its place in plan, so each corner is lifted onto the roof as it now stands: a roof whose
-    // slope or outline changed after the cut was made still has the cut where it was drawn. The lifts come
-    // from the solids before any cut, so one cut does not hide another's corners.
-    let lifted: Vec<Vec<Point>> = cuts.iter().map(|cut| relift(&bodies, cut)).collect();
-    for cut in &lifted {
+pub fn apply(
+    mut bodies: Vec<Body>,
+    cuts: &[Vec<Point>],
+) -> Result<(Vec<Body>, usize), KernelError> {
+    // Each cut is laid out on the roof as it now stands, from the solids before any cut, so one cut does not
+    // hide another's place. A cut whose centre has no roof above it is left out, and counted.
+    let mut missing = 0;
+    let laid: Vec<Vec<Point>> = cuts
+        .iter()
+        .filter_map(|cut| {
+            let found = laid_out(&bodies, cut);
+            if found.is_none() {
+                missing += 1;
+            }
+            found
+        })
+        .collect();
+    for cut in &laid {
         let Some(centre) = centroid(cut) else {
             continue;
         };
@@ -49,7 +61,7 @@ pub fn apply(mut bodies: Vec<Body>, cuts: &[Vec<Point>]) -> Result<Vec<Body>, Ke
         }
         bodies = next;
     }
-    Ok(bodies)
+    Ok((bodies, missing))
 }
 
 /// The solids a roof is built from, as its rebuild builds them: the same choice of flat or pitched, and
@@ -72,14 +84,45 @@ pub fn roof_bodies(object: &OpoObject, unit: f64) -> Result<Vec<Body>, String> {
 }
 
 /// The middle of an outline's corners.
-/// The cut's corners lifted onto the roof's surface above each of their plan positions. A corner with no
-/// roof above it keeps the height it was drawn at, so such a cut is applied where it was.
-fn relift(bodies: &[Body], cut: &[Point]) -> Vec<Point> {
-    let lifted: Option<Vec<Point>> = cut
+/// The cut laid out on the roof as it now stands: its centre at the plan place it was drawn, on the top face
+/// there, and its two edges kept at the lengths they were drawn with, laid along that face. A roof whose
+/// slope changed keeps the cut's size: a 1000 square stays 1000 by 1000 on a steeper roof. `None` when no
+/// roof lies over its centre.
+fn laid_out(bodies: &[Body], cut: &[Point]) -> Option<Vec<Point>> {
+    if cut.len() < 4 {
+        return None;
+    }
+    let (sum_x, sum_y) = cut
         .iter()
-        .map(|p| slope_under(bodies, *p).map(|(_, on)| on))
-        .collect();
-    lifted.unwrap_or_else(|| cut.to_vec())
+        .fold((0.0, 0.0), |(x, y), p| (x + p[0], y + p[1]));
+    let count = cut.len() as f64;
+    let plan = [sum_x / count, sum_y / count, 0.0];
+    let (normal, on) = slope_under(bodies, plan)?;
+    let length = |v: Point| (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt();
+    let dot = |u: Point, v: Point| u[0] * v[0] + u[1] * v[1] + u[2] * v[2];
+    let length_n = length(normal);
+    if length_n <= f64::EPSILON {
+        return None;
+    }
+    let n = normal.map(|k| k / length_n);
+    // An edge of the drawn square, moved into the face's plane and kept at its drawn length.
+    let on_face = |v: Point| {
+        let d = dot(v, n);
+        let p: Point = std::array::from_fn(|k| v[k] - d * n[k]);
+        let l = length(p);
+        (l > 1e-12).then(|| p.map(|k| k * length(v) / l))
+    };
+    let edge_a = on_face(std::array::from_fn(|k| cut[1][k] - cut[0][k]))?;
+    let edge_b = on_face(std::array::from_fn(|k| cut[3][k] - cut[0][k]))?;
+    let corner = |sa: f64, sb: f64| -> Point {
+        std::array::from_fn(|k| on[k] + sa * edge_a[k] / 2.0 + sb * edge_b[k] / 2.0)
+    };
+    Some(vec![
+        corner(-1.0, -1.0),
+        corner(1.0, -1.0),
+        corner(1.0, 1.0),
+        corner(-1.0, 1.0),
+    ])
 }
 
 fn centroid(points: &[Point]) -> Option<Point> {
