@@ -347,6 +347,70 @@ fn step_ten_the_house_written_to_ifc_and_dxf_reads_back() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// The house built in a model whose unit is `mm_per_unit` millimetres (1 for millimetres, 1000 for
+/// metres): typed coordinates and numbers are given in that unit. With `openings`, a door and a
+/// window go in; without, only the outer walls.
+fn house(mm_per_unit: f64, openings: bool) -> Document {
+    let mut doc = Document::default();
+    if mm_per_unit != 1.0 {
+        doc.set_unit(curva_document::Unit::Metres, false);
+    }
+    let at = |mm: f64| format!("{}", mm / mm_per_unit);
+    let point = |x: f64, y: f64| format!("{},{}", at(x), at(y));
+    run(&mut doc, &["level", "Ground", ""]);
+    run(
+        &mut doc,
+        &[
+            "wallrectangle",
+            "Thickness",
+            &at(300.0),
+            &point(8000.0, 6000.0),
+            &point(0.0, 0.0),
+        ],
+    );
+    if openings {
+        run(&mut doc, &["door", &point(1000.0, 0.0)]);
+        run(&mut doc, &["window", &point(5000.0, 0.0)]);
+    }
+    doc
+}
+
+/// The volume of the walls, in cubic metres, for a model in `mm_per_unit` millimetres.
+fn volume_in_m3(doc: &Document, mm_per_unit: f64) -> f64 {
+    let scale = mm_per_unit / 1000.0;
+    volume_m3(doc) * 1e9 * scale.powi(3)
+}
+
+#[test]
+fn the_metre_and_millimetre_houses_have_the_same_outer_volume() {
+    for mm_per_unit in [1.0, 1000.0] {
+        let doc = house(mm_per_unit, false);
+        assert!(
+            (volume_in_m3(&doc, mm_per_unit) - 25.2).abs() < 1e-6,
+            "{mm_per_unit}: {}",
+            volume_in_m3(&doc, mm_per_unit)
+        );
+    }
+}
+
+#[test]
+fn the_metre_and_millimetre_houses_have_their_openings_at_the_same_distances() {
+    for mm_per_unit in [1.0, 1000.0] {
+        let doc = house(mm_per_unit, true);
+        let walls = walls_of(&doc);
+        let door: Vec<(usize, f64)> = hosted(&doc, &walls, DOOR_TYPE)
+            .into_iter()
+            .map(|(w, d)| (w, d * mm_per_unit))
+            .collect();
+        let window: Vec<(usize, f64)> = hosted(&doc, &walls, WINDOW_TYPE)
+            .into_iter()
+            .map(|(w, d)| (w, d * mm_per_unit))
+            .collect();
+        assert_eq!(door, vec![(0, 1000.0)], "{mm_per_unit}");
+        assert_eq!(window, vec![(0, 5000.0)], "{mm_per_unit}");
+    }
+}
+
 // Step 4, the ground slab, is checked for count and outline only: the slab thickness comes from the
 // OPO slab type, which is not readable from main, so its volume is not hand-worked yet.
 #[test]
