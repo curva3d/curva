@@ -533,6 +533,32 @@ mod tests {
     }
 
     #[test]
+    fn a_thousand_boxes_are_checked_quickly() {
+        // A 10 x 10 x 10 grid of 1 m boxes, 2 m apart: none touch. One extra box, 500 mm into the
+        // first, overlaps it by 500 x 1000 x 1000 mm³ = 5e8 mm³ and nothing else.
+        let mut bodies: Vec<Body> = (0..1000)
+            .map(|n| {
+                let at = [n % 10, (n / 10) % 10, n / 100].map(|k| 2000.0 * k as f64);
+                cube(at, 1000.0)
+            })
+            .collect();
+        bodies.push(cube([500.0, 0.0, 0.0], 1000.0));
+        let all: Vec<Solid<'_>> = bodies
+            .iter()
+            .enumerate()
+            .map(|(i, body)| solid(i as u64 + 1, body))
+            .collect();
+        let start = std::time::Instant::now();
+        let found = clashes_between(&all, &all, 1.0);
+        let elapsed = start.elapsed();
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert!((found[0].0 - 5.0e8).abs() < 1.0, "{found:?}");
+        // A generous bound: the check is about a million box comparisons, and only one pair
+        // needs the solids themselves.
+        assert!(elapsed.as_secs() < 60, "took {elapsed:?}");
+    }
+
+    #[test]
     fn boxes_that_only_touch_do_not_overlap() {
         let a = ([0.0; 3], [1.0; 3]);
         let touching = ([1.0, 0.0, 0.0], [2.0, 1.0, 1.0]);
