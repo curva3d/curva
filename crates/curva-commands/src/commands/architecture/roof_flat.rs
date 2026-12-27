@@ -3,11 +3,13 @@
 //! low edge is the edge nearest a `Low edge` pick, or the longest edge when Enter keeps the default.
 
 use super::roof::{CURVES, THREE_POINT, TWO_CORNERS, TYPE};
+use crate::Message;
 use crate::recipe::{Context, StepDef, Value};
 use curva_architecture::convert::MM;
 use curva_architecture::flat_roofs;
-use curva_architecture::roofs::Values;
-use curva_kernel::Point;
+use curva_architecture::roof_overhang;
+use curva_architecture::roofs::{self, Values};
+use curva_kernel::{Body, Point};
 use serde_json::json;
 
 /// The name of the flat roof's `Type` choice.
@@ -66,6 +68,30 @@ pub(super) fn settings(cx: &Context<'_>, outline: &[Point]) -> Values {
     );
     values.insert("form".to_owned(), json!("flat"));
     values
+}
+
+/// The solids of one floor, and the values they are stored with. A flat roof has its own object
+/// and settings; the pitched forms keep theirs.
+pub(super) fn floor_solids(
+    cx: &Context<'_>,
+    outline: &[Point],
+    holes: &[Vec<Point>],
+    built: &Values,
+    unit: f64,
+) -> Result<(Vec<Body>, Values), Message> {
+    if is_flat(&cx.name(TYPE)) {
+        let stored = settings(cx, outline);
+        let solids = flat_roofs::solids(outline, holes, &stored, unit)
+            .map_err(|e| Message::with("error.geometry", vec![e.to_string()]))?;
+        return Ok((solids, stored));
+    }
+    // A refusal is said in a sentence, the same one the Properties panel shows.
+    if let Err(refusal) = roof_overhang::check(built, outline) {
+        return Err(Message::new(refusal.key()));
+    }
+    let solids = roofs::solids(outline, holes, built, unit)
+        .map_err(|e| Message::with("error.geometry", vec![e.to_string()]))?;
+    Ok((solids, built.clone()))
 }
 
 /// The direction, in degrees counter-clockwise from +x, in which the water runs to the low edge:

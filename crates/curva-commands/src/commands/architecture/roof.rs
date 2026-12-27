@@ -8,10 +8,9 @@ use crate::Message;
 use crate::recipe::{
     Context, Edit, Made, OptionDef, Recipe, StepDef, Value, point_run, run_points,
 };
-use curva_architecture::roof_overhang;
 use curva_architecture::roofs::{self, ROOF_TYPE, Values};
 use curva_architecture::slabs;
-use curva_document::levels::OnLevel;
+use curva_document::levels::{Level, OnLevel};
 use curva_document::opo::{BOUNDARY, OpoObject};
 use curva_document::{Document, Shape};
 use curva_kernel::{Curve, Point};
@@ -19,7 +18,6 @@ use curva_kernel::{Curve, Point};
 use super::roof_flat::{self, FALL, FLAT, PARAPET, PARAPET_HEIGHT, PARAPET_THICKNESS};
 use super::roof_settings::settings;
 use super::slab::{Floor, picked};
-use curva_architecture::flat_roofs;
 
 pub(super) const TYPE: &str = "Type";
 pub(super) const SLOPE: &str = "Slope";
@@ -190,43 +188,8 @@ impl Recipe for Roof {
         if cx.values.last() == Some(&Value::Empty) {
             steps.extend(roof_flat::low_edge(cx));
         }
-        let offered: &[&'static str] = if run_points(cx).is_empty() {
-            &[
-                TYPE,
-                SLOPE,
-                HEIGHT,
-                OVERHANG,
-                ALIGNMENT,
-                ELEVATION,
-                LOAD_BEARING,
-                RIDGE,
-                THREE_POINT,
-                TWO_CORNERS,
-                CURVES,
-                LINK_LEVEL,
-                DESCRIPTION,
-                NAME_OPTION,
-                TAG,
-                FALL,
-                PARAPET,
-                PARAPET_HEIGHT,
-                PARAPET_THICKNESS,
-            ]
-        } else {
-            &[
-                TYPE,
-                SLOPE,
-                HEIGHT,
-                OVERHANG,
-                ALIGNMENT,
-                ELEVATION,
-                LOAD_BEARING,
-                RIDGE,
-                "Undo",
-            ]
-        };
         if let Some(last) = steps.last_mut() {
-            *last = last.clone().offering(offered);
+            *last = last.clone().offering(offered_options(cx));
         }
         steps
     }
@@ -268,9 +231,8 @@ impl Recipe for Roof {
         // Roofs are drawn on the current level, at its height.
         let level = cx.doc.state().levels.current();
         let unit = cx.doc.state().unit.millimetres();
-        let values = settings(cx);
         // What the solids are built from.
-        let built = values.clone();
+        let built = settings(cx);
         let mut add = Vec::new();
         for floor in floors {
             let (mut outline, mut holes) = (floor.outline, floor.holes);
@@ -280,42 +242,12 @@ impl Recipe for Roof {
                     .chain(holes.iter_mut().flatten())
                     .for_each(|p| p[2] = level.elevation);
             }
-            // A flat roof has its own object and settings; the pitched forms keep theirs.
-            let (solids, stored) = if roof_flat::is_flat(&cx.name(TYPE)) {
-                let stored = roof_flat::settings(cx, &outline);
-                let solids = flat_roofs::solids(&outline, &holes, &stored, unit)
-                    .map_err(|e| Message::with("error.geometry", vec![e.to_string()]))?;
-                (solids, stored)
-            } else {
-                // A refusal is said in a sentence, the same one the Properties panel shows.
-                if let Err(refusal) = roof_overhang::check(&built, &outline) {
-                    return Err(Message::new(refusal.key()));
-                }
-                let solids = roofs::solids(&outline, &holes, &built, unit)
-                    .map_err(|e| Message::with("error.geometry", vec![e.to_string()]))?;
-                (solids, values.clone())
-            };
+            let (solids, stored) = roof_flat::floor_solids(cx, &outline, &holes, &built, unit)?;
             if cx.previewing {
                 add.extend(solids.into_iter().map(Shape::Body));
                 continue;
             }
-            let mut roof = OpoObject::new(ROOF_TYPE).with_input(BOUNDARY, outline);
-            for (n, hole) in holes.into_iter().enumerate() {
-                roof = roof.with_input(&slabs::hole(n), hole);
-            }
-            roof.values = stored;
-            let linked = if cx.toggle(LINK_LEVEL) { level } else { None };
-            roof.level = linked.map(|level| OnLevel {
-                id: level.id,
-                reaches_above: false,
-            });
-            for (key, option) in [("description", DESCRIPTION), ("tag", TAG)] {
-                let text = cx.name(option);
-                if !text.is_empty() {
-                    roof.values
-                        .insert(key.to_owned(), serde_json::Value::String(text));
-                }
-            }
+            let roof = roof_object(cx, outline, holes, stored, level);
             add.push(Shape::Opo(roof));
         }
         let name = cx.name(NAME_OPTION);
@@ -331,6 +263,75 @@ impl Recipe for Roof {
             ..Made::default()
         })
     }
+}
+
+/// The options offered with the last step of an outline: the full list before a point is placed,
+/// and the shorter one, with Undo, once it is.
+fn offered_options(cx: &Context<'_>) -> &'static [&'static str] {
+    if run_points(cx).is_empty() {
+        &[
+            TYPE,
+            SLOPE,
+            HEIGHT,
+            OVERHANG,
+            ALIGNMENT,
+            ELEVATION,
+            LOAD_BEARING,
+            RIDGE,
+            THREE_POINT,
+            TWO_CORNERS,
+            CURVES,
+            LINK_LEVEL,
+            DESCRIPTION,
+            NAME_OPTION,
+            TAG,
+            FALL,
+            PARAPET,
+            PARAPET_HEIGHT,
+            PARAPET_THICKNESS,
+        ]
+    } else {
+        &[
+            TYPE,
+            SLOPE,
+            HEIGHT,
+            OVERHANG,
+            ALIGNMENT,
+            ELEVATION,
+            LOAD_BEARING,
+            RIDGE,
+            "Undo",
+        ]
+    }
+}
+
+/// The roof object of one floor: its outline and holes, its values, and its level if it is linked
+/// to one, with its description and tag.
+fn roof_object(
+    cx: &Context<'_>,
+    outline: Vec<Point>,
+    holes: Vec<Vec<Point>>,
+    stored: Values,
+    level: Option<&Level>,
+) -> OpoObject {
+    let mut roof = OpoObject::new(ROOF_TYPE).with_input(BOUNDARY, outline);
+    for (n, hole) in holes.into_iter().enumerate() {
+        roof = roof.with_input(&slabs::hole(n), hole);
+    }
+    roof.values = stored;
+    let linked = if cx.toggle(LINK_LEVEL) { level } else { None };
+    roof.level = linked.map(|level| OnLevel {
+        id: level.id,
+        reaches_above: false,
+    });
+    for (key, option) in [("description", DESCRIPTION), ("tag", TAG)] {
+        let text = cx.name(option);
+        if !text.is_empty() {
+            roof.values
+                .insert(key.to_owned(), serde_json::Value::String(text));
+        }
+    }
+    roof
 }
 
 #[cfg(test)]
