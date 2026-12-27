@@ -476,18 +476,25 @@ pub fn text_glyphs(text: &crate::annotation::Text) -> Vec<Vec<Curve>> {
             .zip(line.split('\t').chain(std::iter::repeat("")))
         {
             let start: Point = std::array::from_fn(|i| line_start[i] + text.x[i] * offset);
-            glyphs.extend(set_aligned(
-                cell,
-                &font,
-                text,
-                start,
-                column.align,
-                column.width,
-            ));
+            // A number lines up at the column's right edge, whatever the column says.
+            let align = if is_number(cell) {
+                crate::annotation::TextAlign::Right
+            } else {
+                column.align
+            };
+            glyphs.extend(set_aligned(cell, &font, text, start, align, column.width));
             offset += column.width;
         }
     }
     glyphs
+}
+
+/// Whether a table cell is a number, possibly with a unit or a sign: its first character is a
+/// digit, sign or dot, and it has a digit in it.
+fn is_number(cell: &str) -> bool {
+    let cell = cell.trim();
+    cell.starts_with(|c: char| c.is_ascii_digit() || c == '-' || c == '+' || c == '.')
+        && cell.chars().any(|c| c.is_ascii_digit())
 }
 
 /// One line of a text set from `start` along the text's direction, shifted by its alignment
@@ -653,6 +660,30 @@ mod table_text_tests {
             max_x <= 60.0 + 1e-6 && max_x > 50.0,
             "ends near the edge, got {max_x}"
         );
+    }
+
+    #[test]
+    fn a_number_cell_lines_up_right_and_a_word_keeps_its_column_align() {
+        assert!(is_number(" 12.5 mm "));
+        assert!(!is_number("Door D1"));
+        assert!(!is_number("-"));
+        let columns = vec![Column {
+            width: 60.0,
+            align: TextAlign::Left,
+        }];
+        let number = text_glyphs(&table("12", columns.clone()));
+        let word = text_glyphs(&table("ab", columns));
+        // A two-digit number at the right edge reaches the column's edge; a left word does not.
+        let max_x = |g: &[Vec<Curve>]| {
+            g.iter()
+                .flatten()
+                .filter_map(|c| c.sample().ok())
+                .flatten()
+                .map(|p| p[0])
+                .fold(f64::NEG_INFINITY, f64::max)
+        };
+        assert!(max_x(&number) > 50.0);
+        assert!(max_x(&word) < 30.0);
     }
 
     #[test]
