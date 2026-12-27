@@ -1029,6 +1029,9 @@ mod find_tests {
 
     fn note(content: &str) -> Annotation {
         Annotation::Text(Text {
+            columns: Vec::new(),
+            heading_rows: 0,
+            total_rows: 0,
             content: content.to_owned(),
             origin: [0.0; 3],
             x: [1.0, 0.0, 0.0],
@@ -1253,6 +1256,9 @@ mod align_tests {
 
     fn text_at(origin: Point, height: f64) -> Annotation {
         Annotation::Text(Text {
+            columns: Vec::new(),
+            heading_rows: 0,
+            total_rows: 0,
             content: "Note".to_owned(),
             origin,
             x: [1.0, 0.0, 0.0],

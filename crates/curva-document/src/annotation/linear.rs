@@ -152,7 +152,7 @@ impl Dimension {
             None => base,
         };
         let away: Point = std::array::from_fn(|i| origin[i] - base[i]);
-        if self.text_offset.is_some() && dot(away, away).sqrt() > 2.0 * height {
+        if self.text_offset.is_some() && dot(away, away).sqrt() > 2.0 * style.text_height * scale {
             lines.push((middle, origin));
         }
         let text = Text {
