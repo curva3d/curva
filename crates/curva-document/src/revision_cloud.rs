@@ -167,10 +167,59 @@ impl Document {
         points: &[[f64; 2]],
         number: &str,
     ) -> Result<u64, String> {
-        let number = number.trim();
         if self.layout(layout).is_none() {
             return Err("A revision cloud goes on a sheet.".to_owned());
         }
+        self.draw_cloud(Some(layout), points, number)
+    }
+
+    /// Draws a revision cloud round points in the view the active viewport shows. It belongs to
+    /// that view, so it shows only where the view does, and it counts for each sheet with a detail
+    /// showing the view.
+    ///
+    /// # Errors
+    /// Returns the plain-words reason when no view is shown, or the cloud's points or revision are
+    /// not valid.
+    pub fn add_revision_cloud_in_active_view(
+        &mut self,
+        points: &[[f64; 2]],
+        number: &str,
+    ) -> Result<u64, String> {
+        let Some(view) = self.active_view() else {
+            return Err("A cloud in a view needs a view to be shown.".to_owned());
+        };
+        let id = self.draw_cloud(None, points, number)?;
+        self.set_annotation_view(id, Some(view));
+        for sheet in self.sheets_showing_view(view) {
+            self.refresh_sheet_revisions(sheet);
+        }
+        Ok(id)
+    }
+
+    /// The sheets with a detail showing a view.
+    #[must_use]
+    pub fn sheets_showing_view(&self, view: u64) -> Vec<u64> {
+        self.state
+            .layouts
+            .iter()
+            .filter(|l| {
+                l.details
+                    .iter()
+                    .any(|d| self.state.detail_views.get(&d.frame) == Some(&view))
+            })
+            .map(|l| l.id)
+            .collect()
+    }
+
+    /// Draws a cloud on `sheet`, or in the model for a view to take (`None`), after the checks for
+    /// its revision and points.
+    fn draw_cloud(
+        &mut self,
+        sheet: Option<u64>,
+        points: &[[f64; 2]],
+        number: &str,
+    ) -> Result<u64, String> {
+        let number = number.trim();
         if !self.document_revisions().iter().any(|r| r.number == number) {
             return Err(format!("There is no revision {number}."));
         }
@@ -197,11 +246,13 @@ impl Document {
         };
         cloud_parts(&mark.points, &mark.number, style)?;
         let before = self.space;
-        self.space = Some(layout);
+        self.space = sheet;
         let id = self.add_annotation(Annotation::Cloud(mark));
         self.space = before;
         self.state.revision_clouds.insert(id, number.to_owned());
-        self.refresh_sheet_revisions(layout);
+        if let Some(layout) = sheet {
+            self.refresh_sheet_revisions(layout);
+        }
         Ok(id)
     }
 
@@ -318,10 +369,20 @@ pub fn sheet_revision_rows(state: &State, layout: u64) -> Vec<&DocRevision> {
         .revision_clouds
         .iter()
         .filter(|(id, _)| {
-            state
+            // On the sheet itself, or in a view that a detail on the sheet shows.
+            let on_sheet = state
                 .objects
                 .iter()
-                .any(|o| o.id == **id && o.space == Some(layout))
+                .any(|o| o.id == **id && o.space == Some(layout));
+            let through_view = state.annotation_views.get(id).is_some_and(|view| {
+                state.layouts.iter().any(|l| {
+                    l.id == layout
+                        && l.details
+                            .iter()
+                            .any(|d| state.detail_views.get(&d.frame) == Some(view))
+                })
+            });
+            on_sheet || through_view
         })
         .map(|(_, number)| number.as_str())
         .collect();
@@ -556,5 +617,53 @@ mod tests {
         // Each side of 100 at a scallop of 10 is five half circles, so four sides make twenty.
         assert_eq!(outline.len(), 20);
         assert!(outline.iter().all(|c| matches!(c, Curve::Arc { .. })));
+    }
+
+    fn view_named(doc: &mut Document, name: &str) -> u64 {
+        let view = serde_json::from_value(serde_json::json!({
+            "name": name,
+            "kind": "Top",
+            "target": [0.0, 0.0, 0.0],
+            "yaw": 0.0,
+            "pitch": 0.0,
+            "distance": 5.0,
+            "parallel": true,
+            "locked": false,
+            "scale": 0.02,
+        }))
+        .unwrap();
+        doc.save_view(view);
+        doc.saved_view(name).unwrap().id
+    }
+
+    #[test]
+    fn a_cloud_in_the_active_view_belongs_to_it_and_shows_only_there() {
+        let mut doc = Document::default();
+        doc.add_document_revision("A", "", "").unwrap();
+        let view = view_named(&mut doc, "Entrance");
+        doc.set_active_view(Some(view));
+        let square = [[0.0, 0.0], [100.0, 0.0], [100.0, 50.0], [0.0, 50.0]];
+        let id = doc.add_revision_cloud_in_active_view(&square, "A").unwrap();
+        assert_eq!(doc.view_of_annotation(id), Some(view));
+        assert_eq!(doc.revision_of_cloud(id), Some("A"));
+        assert_eq!(
+            object(&doc, id).space,
+            None,
+            "drawn in the model, for the view"
+        );
+        assert!(doc.shows_in_view(id, Some(view)));
+        assert!(!doc.shows_in_view(id, None));
+    }
+
+    #[test]
+    fn a_cloud_in_a_view_needs_a_view_to_be_shown() {
+        let mut doc = Document::default();
+        doc.add_document_revision("A", "", "").unwrap();
+        let square = [[0.0, 0.0], [10.0, 0.0], [10.0, 10.0], [0.0, 10.0]];
+        assert_eq!(
+            doc.add_revision_cloud_in_active_view(&square, "A")
+                .unwrap_err(),
+            "A cloud in a view needs a view to be shown."
+        );
     }
 }

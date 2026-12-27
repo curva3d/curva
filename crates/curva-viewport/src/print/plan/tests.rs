@@ -1713,4 +1713,22 @@ fn a_window_the_cut_misses_has_no_cut_lines() {
     // so it has no cut lines; a cut at 2300 passes through it, so it keeps them.
     assert!(parts::misses_cut(1200.0, 2000.0, 2600.0));
     assert!(!parts::misses_cut(2300.0, 2000.0, 2600.0));
+
+    /// A revision cloud printed on its sheet: its outline is one curve of 38 half circles, and each
+    /// half circle prints as strokes of its own, all from the cloud's object.
+    #[test]
+    fn a_revision_cloud_prints_its_scallops_from_its_object() {
+        let mut doc = Document::default();
+        doc.add_document_revision("A", "", "").unwrap();
+        let sheet = doc.add_layout(
+            "S1".to_owned(),
+            curva_document::layouts::paper_size("A3").unwrap(),
+            true,
+        );
+        let cloud = doc
+            .add_revision_cloud(sheet, [0.0, 0.0], [100.0, 50.0], "A")
+            .unwrap();
+        let marks = printed(&doc, sheet);
+        assert!(lines_from(&marks, cloud) >= 38, "the scallops are printed");
+    }
 }

@@ -1,6 +1,7 @@
-//! `RevisionCloud`: draws a revision cloud on the open sheet, for the latest revision in the
-//! document's list. Two corners draw a cloud round the box they make; three or more points, in
-//! order, draw one round them. Enter ends the points.
+//! `RevisionCloud`: draws a revision cloud for the latest revision in the document's list. In the
+//! view the active viewport shows, the cloud belongs to that view; otherwise it goes on the open
+//! sheet. Two corners draw a cloud round the box they make; three or more points, in order, draw
+//! one round them. Enter ends the points.
 
 use crate::commands::unexpected;
 use crate::{Answer, Command, Kind, Message, Request, Step};
@@ -25,11 +26,24 @@ impl RevisionCloud {
     }
 }
 
+/// The outline a command's points make: the box's four corners for two points, else the points.
+fn outline(points: &[[f64; 2]]) -> Vec<[f64; 2]> {
+    if let [a, b] = points {
+        let low = [a[0].min(b[0]), a[1].min(b[1])];
+        let high = [a[0].max(b[0]), a[1].max(b[1])];
+        vec![low, [high[0], low[1]], high, [low[0], high[1]]]
+    } else {
+        points.to_vec()
+    }
+}
+
 impl Command for RevisionCloud {
     fn step(&mut self, doc: &mut Document, answer: Option<Answer>) -> Step {
-        let Some(layout) = doc.space() else {
+        let view = doc.active_view();
+        let sheet = doc.space();
+        if view.is_none() && sheet.is_none() {
             return Step::Failed(Message::new("error.sheet_only"));
-        };
+        }
         let Some(number) = doc.document_revisions().last().map(|r| r.number.clone()) else {
             return Step::Failed(Message::new("error.revisioncloud_none"));
         };
@@ -46,13 +60,11 @@ impl Command for RevisionCloud {
                 if doc.revision_is_issued(&number) {
                     return Step::Failed(Message::with("error.revisioncloud_issued", vec![number]));
                 }
-                let result = if self.points.len() == 2 {
-                    let (a, b) = (self.points[0], self.points[1]);
-                    let low = [a[0].min(b[0]), a[1].min(b[1])];
-                    let high = [a[0].max(b[0]), a[1].max(b[1])];
-                    doc.add_revision_cloud(layout, low, high, &number)
-                } else {
-                    doc.add_revision_cloud_round(layout, &self.points, &number)
+                let points = outline(&self.points);
+                let result = match (view, sheet) {
+                    (Some(_), _) => doc.add_revision_cloud_in_active_view(&points, &number),
+                    (None, Some(layout)) => doc.add_revision_cloud_round(layout, &points, &number),
+                    (None, None) => Err("A revision cloud goes on a sheet.".to_owned()),
                 };
                 match result {
                     Ok(_) => Step::Done(Some(Message::with("done.revisioncloud", vec![number]))),
