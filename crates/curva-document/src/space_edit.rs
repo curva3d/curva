@@ -253,6 +253,94 @@ impl Document {
     }
 }
 
+/// What an edge of a room is, which says what its handle does: an edge that follows a wall has none, one another
+/// room shares (with no wall) moves both rooms, and the rest are free.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EdgeKind {
+    /// It follows a wall of the room's level.
+    Wall,
+    /// It is a boundary shared with the room with this label.
+    Shared(u64),
+    /// It is free.
+    Free,
+}
+
+/// The kind of one edge of a room, given the walls of its level and the other rooms' outlines. A wall counts when
+/// both ends of the edge lie within its face (its thickness, plus `reach`).
+#[must_use]
+pub fn edge_kind(
+    edge: (Point, Point),
+    walls: &[crate::rooms::WallLine],
+    others: &[(u64, Vec<Point>)],
+    reach: f64,
+) -> EdgeKind {
+    let on_wall = walls
+        .iter()
+        .any(|w| follows_wall(edge, &[(w.start, w.end)], w.left.max(w.right) + reach));
+    if on_wall {
+        return EdgeKind::Wall;
+    }
+    others
+        .iter()
+        .find(|(_, points)| shares_edge(edge, points, reach))
+        .map_or(EdgeKind::Free, |(other, _)| EdgeKind::Shared(*other))
+}
+
+impl Document {
+    /// The kind of each edge of a room, in the order of its outline; `None` when the room has no outline.
+    #[must_use]
+    pub fn room_edge_kinds(&self, label: u64, reach: f64) -> Option<Vec<EdgeKind>> {
+        let outline = self.room_outline(label)?;
+        let object = self.state.objects.iter().find(|o| o.id == label)?;
+        let level: Option<u64> = object
+            .user_text
+            .get(crate::room_spaces::ROOM_LEVEL_KEY)
+            .filter(|t| !t.is_empty())
+            .and_then(|t| t.parse().ok());
+        let walls = crate::rooms::level_walls(self, level);
+        let others: Vec<(u64, Vec<Point>)> = self
+            .state
+            .objects
+            .iter()
+            .filter(|o| o.id != label && o.user_text.contains_key(OUTLINE_KEY))
+            .filter_map(|o| Some((o.id, self.room_outline(o.id)?)))
+            .collect();
+        let n = outline.len();
+        Some(
+            (0..n)
+                .map(|i| edge_kind((outline[i], outline[(i + 1) % n]), &walls, &others, reach))
+                .collect(),
+        )
+    }
+
+    /// Makes a closed curve the outline of a room, as one undo step: its corners, without a repeated last point.
+    /// Refused, with the reason, when the curve is not closed or its outline crosses itself.
+    pub fn set_room_outline_from_curve(
+        &mut self,
+        label: u64,
+        curve: u64,
+    ) -> Result<(), OutlineRefusal> {
+        let shape = self
+            .state
+            .objects
+            .iter()
+            .find(|o| o.id == curve)
+            .map(|o| o.shape.clone())
+            .ok_or(OutlineRefusal::NoOutline)?;
+        let Some(c) = shape.curve() else {
+            return Err(OutlineRefusal::NotClosed);
+        };
+        if !matches!(c.is_closed(), Ok(true)) {
+            return Err(OutlineRefusal::NotClosed);
+        }
+        let mut points = c.sample().map_err(|_| OutlineRefusal::NotClosed)?;
+        if points.len() > 1 && points.first() == points.last() {
+            points.pop();
+        }
+        self.set_room_outline(label, points)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -332,5 +420,65 @@ mod tests {
         let shared = (left[1], left[2]);
         assert!(shares_edge(shared, &right, 1.0));
         assert!(!shares_edge((left[2], left[3]), &right, 1.0));
+    }
+}
+
+#[cfg(test)]
+mod wall_and_contour_tests {
+    use super::*;
+    use crate::rooms::WallLine;
+
+    fn rect(w: f64, h: f64) -> Vec<Point> {
+        vec![[0.0, 0.0, 0.0], [w, 0.0, 0.0], [w, h, 0.0], [0.0, h, 0.0]]
+    }
+
+    #[test]
+    fn an_edge_on_a_wall_has_no_handle_and_a_free_edge_does() {
+        // A wall along the bottom of a 4 by 3 metre room, 200 mm thick, centred on its edge.
+        let bottom_wall = WallLine {
+            start: [0.0, 0.0, 0.0],
+            end: [4000.0, 0.0, 0.0],
+            left: 100.0,
+            right: 100.0,
+        };
+        let walls = [bottom_wall];
+        let room = rect(4000.0, 3000.0);
+        let bottom = (room[0], room[1]);
+        let right = (room[1], room[2]);
+        assert_eq!(edge_kind(bottom, &walls, &[], 1.0), EdgeKind::Wall);
+        assert_eq!(edge_kind(right, &walls, &[], 1.0), EdgeKind::Free);
+    }
+
+    #[test]
+    fn an_edge_another_room_shares_moves_that_room_too() {
+        let room = rect(4000.0, 3000.0);
+        let next: Vec<Point> = vec![
+            [4000.0, 0.0, 0.0],
+            [8000.0, 0.0, 0.0],
+            [8000.0, 3000.0, 0.0],
+            [4000.0, 3000.0, 0.0],
+        ];
+        let others = [(7, next)];
+        let shared = (room[1], room[2]);
+        assert_eq!(edge_kind(shared, &[], &others, 1.0), EdgeKind::Shared(7));
+    }
+
+    #[test]
+    fn a_closed_curve_becomes_the_room_outline_and_undo_brings_the_old_one_back() {
+        let mut doc = Document::default();
+        let old = doc.add_shape(crate::Shape::Curve(
+            curva_kernel::Curve::polyline(rect(4000.0, 3000.0), true).expect("a closed rectangle"),
+        ));
+        let label = doc.add_shape(crate::Shape::Curve(
+            curva_kernel::Curve::polyline(rect(1.0, 1.0), true).expect("a closed square"),
+        ));
+        doc.set_user_text(&[label], OUTLINE_KEY, &old.to_string());
+        let new = doc.add_shape(crate::Shape::Curve(
+            curva_kernel::Curve::polyline(rect(5000.0, 3000.0), true).expect("a closed rectangle"),
+        ));
+        assert!(doc.set_room_outline_from_curve(label, new).is_ok());
+        assert!((doc.room_area(label).expect("an outline") - 15e6).abs() < 1e-3);
+        doc.undo();
+        assert!((doc.room_area(label).expect("an outline") - 12e6).abs() < 1e-3);
     }
 }
