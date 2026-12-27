@@ -126,3 +126,32 @@ impl<R: Recipe> Command for RecipeCommand<R> {
             .collect()
     }
 }
+
+impl<R: Recipe> RecipeCommand<R> {
+    /// A click on a wall's path, where the step takes walls, answers at the nearest point on the path.
+    pub(super) fn snapped_to_wall(&self, doc: &Document, answer: Option<Answer>) -> Option<Answer> {
+        if let Some(Answer::Point(at)) = answer
+            && let Some(step) = self.steps(doc).get(self.values.len())
+            && step.kind == Kind::PickPart
+            && step.walls
+            && !matches!(crate::commands::curve_at(doc, at, ON_CURVE), Ok(Some(_)))
+            && let Some(on) =
+                crate::commands::wall_point_at(doc, at, crate::commands::WALL_PICK_REACH)
+        {
+            return Some(Answer::Point(on));
+        }
+        answer
+    }
+}
+
+impl<R: Recipe> RecipeCommand<R> {
+    pub(super) fn ask_name_option(&mut self, doc: &mut Document, name: &'static str) -> Step {
+        self.typing_option = Some(name);
+        let value = self.context(doc, &self.values).name(name);
+        Step::Ask(Request {
+            prompt: Message::with("prompt.option.name", vec![name.to_owned(), value]),
+            allow_empty: true,
+            ..Request::new("prompt.option.name", Kind::Path)
+        })
+    }
+}
