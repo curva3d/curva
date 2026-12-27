@@ -385,6 +385,7 @@ struct AnnotationCore {
     plane: Plane,
     kind: u32,
     own: Option<DimStyle>,
+    wrap: Option<f64>,
 }
 
 fn annotation_core(r: &mut Reader<'_>) -> Result<AnnotationCore> {
@@ -392,8 +393,14 @@ fn annotation_core(r: &mut Reader<'_>) -> Result<AnnotationCore> {
     let (_, mut content) = a.anonymous()?;
     let rich = content.wstring()?;
     let _obsolete_plane = plane(&mut content)?;
-    let _width = content.f64()?;
+    let width = content.f64()?;
     let rotation = content.f64()?;
+    let _h_align = content.u32().unwrap_or(0);
+    let _v_align = content.u32().unwrap_or(0);
+    let _obsolete_height = content.f64().unwrap_or(1.0);
+    // Wrapped only when the flag says so and the width is a real one.
+    let wrapped = content.bool().unwrap_or(false);
+    let wrap = (wrapped && width > 0.0).then_some(width);
     let style = a.uuid()?;
     let plane = plane(&mut a)?;
     let kind = if version >= 1 { a.u32()? } else { 0 };
@@ -414,6 +421,7 @@ fn annotation_core(r: &mut Reader<'_>) -> Result<AnnotationCore> {
         plane,
         kind,
         own,
+        wrap,
     })
 }
 
@@ -426,6 +434,7 @@ pub(super) fn text(r: &mut Reader<'_>) -> Result<Text> {
         style: core.style,
         own: core.own,
         rotation: core.rotation,
+        wrap: core.wrap,
     })
 }
 
@@ -565,6 +574,7 @@ fn v5_note(words: String, plane: Plane, height: f64, justification: u32) -> Geom
         rich: words,
         plane,
         style: v5_style_ref(0),
+        wrap: None,
         own: Some(DimStyle {
             id: Uuid::NIL,
             name: String::new(),

@@ -801,6 +801,48 @@ fn a_wrapped_note_comes_back_wrapped_at_its_width_in_a_metre_model() {
 }
 
 #[test]
+fn a_wrapped_note_keeps_its_width_in_rhinos_own_text_alone() {
+    use curva_document::Unit;
+    use curva_document::annotation::{Annotation, Text, TextAlign};
+    let mut state = State {
+        unit: Unit::Metres,
+        ..State::default()
+    };
+    let note = Text {
+        width: Some(2000.0),
+        content: "Kitchen and dining room with a long name".to_owned(),
+        origin: [10.0, 20.0, 0.0],
+        x: [1.0, 0.0, 0.0],
+        y: [0.0, 1.0, 0.0],
+        height: 3.5,
+        font: None,
+        align: TextAlign::Left,
+        style: 0,
+    };
+    state
+        .objects
+        .push(object(0, Shape::Annotation(Annotation::Text(note)), 0).into());
+    state.next_id = 1;
+    // Only Rhino's own wrap is kept: Curva's record is taken out before the file is written.
+    let (mut model, report) = curva_3dm::export::export(&state, None);
+    assert!(report.skipped.is_empty(), "{}", report.summary());
+    for object in &mut model.objects {
+        object
+            .attributes
+            .records
+            .retain(|(class, _)| *class != curva_3dm::own_record::TEXT_CLASS);
+    }
+    let bytes = curva_3dm::write::write(&model);
+    let back = curva_3dm::read::read(&bytes).unwrap();
+    let (doc, report) = curva_3dm::import::open(&back);
+    assert!(report.skipped.is_empty(), "{}", report.summary());
+    let Shape::Annotation(Annotation::Text(t)) = &doc.state().objects[0].shape else {
+        panic!("not a note");
+    };
+    assert_eq!(t.width, Some(2000.0), "the wrap Rhino keeps comes back");
+}
+
+#[test]
 fn linear_dimensions_come_back_measuring_the_same() {
     use curva_document::annotation::{Annotation, Dimension, DimensionKind};
     let mut state = State::default();

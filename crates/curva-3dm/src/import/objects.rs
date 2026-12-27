@@ -512,7 +512,10 @@ fn shape_in(
         look.file_mm,
     )?;
     // A wrapped note's width is in the file's units, like its height, so it is scaled with it.
-    if let Shape::Annotation(curva_document::annotation::Annotation::Text(note)) = &mut shape {
+    // Rhino's own wrap comes first; Curva's record fills in only where Rhino's is missing.
+    if let Shape::Annotation(curva_document::annotation::Annotation::Text(note)) = &mut shape
+        && note.width.is_none()
+    {
         note.width = object
             .attributes
             .records

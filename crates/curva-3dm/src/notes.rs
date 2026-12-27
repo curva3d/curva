@@ -192,7 +192,7 @@ pub fn note_in(t: &Text, styles: &[DimStyle]) -> Note {
         _ => between,
     };
     Note {
-        width: None,
+        width: t.wrap,
         content,
         origin: std::array::from_fn(|k| t.plane.origin[k] + y[k] * up),
         x,

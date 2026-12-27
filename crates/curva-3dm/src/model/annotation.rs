@@ -100,6 +100,8 @@ pub struct Text {
     pub own: Option<DimStyle>,
     /// A turn of the words within the plane, radians.
     pub rotation: f64,
+    /// The width the words wrap to (openNURBS' formatting rectangle), when they are wrapped.
+    pub wrap: Option<f64>,
 }
 
 /// A linear dimension (`ON_DimLinear`).

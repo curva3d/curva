@@ -266,6 +266,7 @@ pub(super) fn text_out(
         style,
         own,
         rotation: 0.0,
+        wrap: t.width,
     }))
 }
 

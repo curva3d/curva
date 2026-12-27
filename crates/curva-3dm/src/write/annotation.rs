@@ -256,10 +256,17 @@ fn write_annotation_core(
     plane: &Plane,
     kind: u32,
 ) {
-    write_annotation_core_over(w, rich, rotation, style, plane, kind, None);
+    write_annotation_core_over(w, rich, rotation, style, plane, kind, Extras::default());
 }
 
 /// [`write_annotation_core`] with the style an annotation sets for itself over the one it names.
+/// What an annotation sets beyond its words: the style it sets for itself and how its words wrap.
+#[derive(Default)]
+struct Extras<'a> {
+    own: Option<&'a DimStyle>,
+    wrap: Option<f64>,
+}
+
 fn write_annotation_core_over(
     w: &mut Writer,
     rich: &str,
@@ -267,7 +274,7 @@ fn write_annotation_core_over(
     style: Uuid,
     plane: &Plane,
     kind: u32,
-    own: Option<&DimStyle>,
+    extras: Extras<'_>,
 ) {
     w.begin_anonymous(4);
     w.begin_anonymous(0);
@@ -281,18 +288,19 @@ fn write_annotation_core_over(
             z: [0.0, 0.0, 1.0],
         },
     );
-    w.f64(0.0); // no wrapping width
+    // The formatting rectangle's width, and whether the words are wrapped to it.
+    w.f64(extras.wrap.unwrap_or(0.0));
     w.f64(rotation);
     w.u32(0);
     w.u32(0);
     w.f64(1.0); // obsolete height
-    w.bool(false); // not wrapped
+    w.bool(extras.wrap.is_some());
     w.end();
     w.uuid(style);
     write_plane(w, plane);
     w.u32(kind);
     w.begin_anonymous(1);
-    match own {
+    match extras.own {
         Some(own) => {
             w.bool(true);
             class_object(w, class::DIM_STYLE, |w| {
@@ -310,7 +318,11 @@ fn write_annotation_core_over(
 /// A note (`ON_Text::Write`).
 pub(super) fn write_text(w: &mut Writer, t: &Text) {
     w.begin_anonymous(0);
-    write_annotation_core_over(w, &t.rich, t.rotation, t.style, &t.plane, 9, t.own.as_ref());
+    let extras = Extras {
+        own: t.own.as_ref(),
+        wrap: t.wrap,
+    };
+    write_annotation_core_over(w, &t.rich, t.rotation, t.style, &t.plane, 9, extras);
     w.end();
 }
 
