@@ -142,29 +142,11 @@ fn wall_geometry(wall: &OpoObject, per_metre: f64) -> Option<WallGeometry> {
     if length <= f64::EPSILON {
         return None;
     }
-    let layers = wall
-        .values
-        .get("layers")
-        .and_then(serde_json::Value::as_array)
-        .filter(|layers| !layers.is_empty())
-        .map(|layers| {
-            layers
-                .iter()
-                .filter_map(|layer| layer.get("thickness").and_then(serde_json::Value::as_f64))
-                .sum::<f64>()
-        });
-    let metres = layers
-        .or_else(|| {
-            wall.values
-                .get("thickness")
-                .and_then(serde_json::Value::as_f64)
-        })
-        .unwrap_or(0.0);
     Some(WallGeometry {
         a: *a,
         u: [(b[0] - a[0]) / length, (b[1] - a[1]) / length],
         length,
-        thickness: metres * per_metre,
+        thickness: wall.thickness(per_metre),
     })
 }
 

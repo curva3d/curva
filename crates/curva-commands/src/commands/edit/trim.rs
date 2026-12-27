@@ -23,13 +23,11 @@ const APPARENT_INTERSECTIONS: &str = "ApparentIntersections";
 const LINE: &str = "Line";
 /// Two line points closer than this are one point, so there is no line.
 const DISTINCT: f64 = 1e-9;
-/// How far from a wall's path (its centre line, in the model's unit) a click still hits the wall:
-/// about half the thickness of most walls.
-const WALL_REACH: f64 = 150.0;
-
-/// Whether `at` is within [`WALL_REACH`] of a wall's path: a wall is an OPO object not hosted in
-/// another, and its path is the points it was drawn through.
+/// Whether `at` lies in a wall's footprint: its path offset by half its thickness on each side,
+/// in the document's unit. A wall is an OPO object not hosted in another, and its path is the
+/// points it was drawn through.
 fn wall_under(doc: &Document, at: Point) -> bool {
+    let per_metre = 1000.0 / doc.state().unit.millimetres();
     doc.state().objects.iter().any(|object| {
         let Shape::Opo(opo) = &object.shape else {
             return false;
@@ -40,8 +38,9 @@ fn wall_under(doc: &Document, at: Point) -> bool {
         let Some(path) = opo.inputs.get(curva_document::opo::PATH) else {
             return false;
         };
+        let half = opo.thickness(per_metre) / 2.0;
         path.windows(2)
-            .any(|segment| segment_gap(segment[0], segment[1], at) <= WALL_REACH)
+            .any(|segment| segment_gap(segment[0], segment[1], at) <= half)
     })
 }
 
@@ -459,6 +458,31 @@ mod tests {
         assert!(!processor.is_running());
         assert!(processor.log().last().unwrap().contains("cannot be split"));
         assert_eq!(doc.state().objects.len(), count);
+    }
+
+    /// A wall along the x axis from 0 to 1000 mm, `metres` thick, drawn as an OPO wall.
+    fn wall_of(metres: f64) -> Document {
+        let mut doc = Document::default();
+        doc.add_opo(
+            curva_document::opo::OpoObject::new("wall")
+                .with_input(
+                    curva_document::opo::PATH,
+                    vec![[0.0; 3], [1000.0, 0.0, 0.0]],
+                )
+                .with_value("thickness", serde_json::json!(metres)),
+        );
+        doc
+    }
+
+    #[test]
+    fn a_wall_click_is_judged_by_the_walls_own_outline() {
+        // A 200 mm wall's outline is 100 mm either side of its path; a 600 mm wall's is 300 mm.
+        let thin = wall_of(0.2);
+        assert!(!super::wall_under(&thin, [500.0, 120.0, 0.0]));
+        assert!(super::wall_under(&thin, [500.0, 90.0, 0.0]));
+        let thick = wall_of(0.6);
+        assert!(super::wall_under(&thick, [500.0, 250.0, 0.0]));
+        assert!(!super::wall_under(&thick, [500.0, 320.0, 0.0]));
     }
 
     #[test]
