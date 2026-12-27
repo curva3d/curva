@@ -226,28 +226,47 @@ impl Document {
                 continue;
             };
             let words = self.tag_words(source, &field);
-            let line = self.state.objects[index]
-                .user_text
-                .get(LINE_KEY)
-                .and_then(|line| line.parse().ok())
-                .unwrap_or(0);
-            let origin = self
-                .line_origin(source, text.height, line)
-                .unwrap_or(text.origin);
-            let mut moved = text.clone();
-            moved.content = words;
-            moved.origin = origin;
-            let choice = self.state.objects[index]
-                .user_text
+            let base = self.tag_origin(source, text.height);
+            let user = &self.state.objects[index].user_text;
+            let anchor = user.get(TAG_ANCHOR_KEY).and_then(|s| point_of(s));
+            let offset = user.get(TAG_OFFSET_KEY).and_then(|s| point_of(s));
+            let choice = user
                 .get(crate::tag_place::LEADER_KEY)
                 .map_or("automatic", String::as_str)
                 .to_owned();
+            // A tag its owner has not moved keeps its offset from its object's corner, so it follows
+            // the object; one moved by hand keeps the place it was put.
+            let origin = match (base, anchor, offset) {
+                (Some(base), Some(anchor), Some(offset)) if near(text.origin, add(anchor, offset)) => {
+                    add(base, offset)
+                }
+                _ => text.origin,
+            };
+            let record = base.map(|base| (base, sub(origin, base)));
+            let mut moved = text.clone();
+            moved.content = words;
+            moved.origin = origin;
             moved.leader = crate::tag_place::leader_for(&self.state, source, &moved, &choice);
-            if moved == *text {
+            let shape_changed = moved != *text;
+            let record_changed = match record {
+                Some((a, o)) => anchor != Some(a) || offset != Some(o),
+                None => false,
+            };
+            if !shape_changed && !record_changed {
                 continue;
             }
-            Arc::make_mut(&mut self.state.objects[index]).shape =
-                Shape::Annotation(Annotation::Text(moved));
+            let object = Arc::make_mut(&mut self.state.objects[index]);
+            if let Some((a, o)) = record {
+                object
+                    .user_text
+                    .insert(TAG_ANCHOR_KEY.to_owned(), point_string(a));
+                object
+                    .user_text
+                    .insert(TAG_OFFSET_KEY.to_owned(), point_string(o));
+            }
+            if shape_changed {
+                object.shape = Shape::Annotation(Annotation::Text(moved));
+            }
         }
     }
 }
@@ -443,4 +462,30 @@ pub fn tagged_bounds_in(state: &crate::State, id: u64) -> Option<(Point, Point)>
         },
         shape => shape.bounds(),
     }
+}
+
+/// Where a tag's anchor and offset are kept: the box corner it was last measured from, and its
+/// offset from that corner.
+pub const TAG_ANCHOR_KEY: &str = ".curva.va.tag.anchor";
+pub const TAG_OFFSET_KEY: &str = ".curva.va.tag.offset";
+
+fn point_of(s: &str) -> Option<Point> {
+    let parts: Vec<f64> = s.split(',').map(|p| p.parse().ok()).collect::<Option<_>>()?;
+    <[f64; 3]>::try_from(parts).ok()
+}
+
+fn point_string(p: Point) -> String {
+    format!("{},{},{}", p[0], p[1], p[2])
+}
+
+fn near(a: Point, b: Point) -> bool {
+    (0..3).all(|i| (a[i] - b[i]).abs() < 1e-6)
+}
+
+fn add(a: Point, b: Point) -> Point {
+    std::array::from_fn(|i| a[i] + b[i])
+}
+
+fn sub(a: Point, b: Point) -> Point {
+    std::array::from_fn(|i| a[i] - b[i])
 }

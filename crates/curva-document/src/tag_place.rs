@@ -392,3 +392,58 @@ mod leader_tests {
         assert!(doc.tag_leader(tag).is_some(), "a tag set to automatic and far has one");
     }
 }
+
+#[cfg(test)]
+mod moved_tests {
+    use crate::Document;
+    use crate::annotation::{Annotation, Text, TextAlign};
+    use crate::opo::{OpoObject, PATH};
+    use crate::tags::TagField;
+    use crate::Shape;
+
+    fn tag_text(origin: [f64; 3]) -> Text {
+        Text {
+            content: "D01".to_owned(),
+            origin,
+            x: [1.0, 0.0, 0.0],
+            y: [0.0, 1.0, 0.0],
+            height: 250.0,
+            font: None,
+            align: TextAlign::Left,
+            style: 0,
+            columns: Vec::new(),
+            heading_rows: 0,
+            total_rows: 0,
+            leader: None,
+        }
+    }
+
+    #[test]
+    fn a_tag_moved_two_metres_away_gets_a_leader_and_moved_back_loses_it() {
+        let mut doc = Document::default();
+        let door = doc.add_opo(OpoObject::new("door-single-swing"));
+        doc.edit_opo(door, |d| {
+            d.inputs
+                .insert(PATH.to_owned(), vec![[0.0, 0.0, 0.0], [1000.0, 0.0, 0.0]]);
+        });
+        // Beside the door's top corner, one text height away.
+        let beside = [1250.0, 0.0, 0.0];
+        let tag = doc.add_shape(Shape::Annotation(Annotation::Text(tag_text(beside))));
+        doc.add_user_text(tag, &TagField::Type.user_text(door));
+        doc.refresh_tags();
+        assert!(doc.tag_leader(tag).is_none(), "beside its door: no leader");
+
+        // Moved 2 m away by hand: the leader runs from the door to the tag, and the tag stays put.
+        doc.replace_shape(tag, Shape::Annotation(Annotation::Text(tag_text([3250.0, 0.0, 0.0]))));
+        doc.refresh_tags();
+        let leader = doc.tag_leader(tag).expect("two metres away: a leader");
+        assert!(leader[0][0] >= 3250.0 - 1e-6, "from the tag: {leader:?}");
+        assert!(leader[1][0] <= 1000.0 + 1e-6, "to the door: {leader:?}");
+        assert_eq!(doc.tag_leader(tag), Some(leader), "a second refresh changes nothing");
+
+        // Moved back beside it: no leader, and the tag stays where it was put.
+        doc.replace_shape(tag, Shape::Annotation(Annotation::Text(tag_text(beside))));
+        doc.refresh_tags();
+        assert!(doc.tag_leader(tag).is_none(), "moved back: no leader");
+    }
+}
