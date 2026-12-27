@@ -224,6 +224,29 @@ mod tests {
     }
 
     #[test]
+    fn in_a_metre_model_the_typed_length_is_metres() {
+        let mut doc = curva_document::Document::default();
+        doc.set_unit(curva_document::Unit::Metres, false);
+        run(&mut doc, &["Circle", "0,0", "2"]);
+        run(&mut doc, &["Layout", "", "0"]);
+        run(&mut doc, &["Detail", "20,20", "220,170"]);
+        let frame = doc.layouts()[0].details[0].frame;
+        doc.select(&[frame]);
+        run(&mut doc, &["Detail", "Scale", "", "1:50"]);
+        run(
+            &mut doc,
+            &["ScaleBar", "Length", "5", "Divisions", "5", "240,20"],
+        );
+        let bar = only_bar(&doc);
+        assert_eq!((bar.length, bar.divisions), (Some(5.0), 5));
+        assert!(
+            !doc.length_text(5.0).contains("mm"),
+            "{}",
+            doc.length_text(5.0)
+        );
+    }
+
+    #[test]
     fn with_two_details_the_detail_is_picked_first() {
         let mut doc = sheet_with_detail();
         run(&mut doc, &["Detail", "230,20", "400,160"]);
