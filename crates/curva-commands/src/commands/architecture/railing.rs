@@ -14,6 +14,7 @@ use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef, Value};
 use curva_architecture::railings::{
     self, Infill, PATH, RAILING_TYPE, RailingSettings, Values, post_size_mm,
 };
+use curva_architecture::stairs;
 use curva_document::Shape;
 use curva_document::levels::OnLevel;
 use curva_document::on_slab::{self, Gone, OnSlab, Side};
@@ -243,7 +244,7 @@ fn railing_run(curve: &Curve) -> Option<Vec<Point>> {
 /// The steps of a railing on a slab's sides: the slab, then the sides picked, each a point near it,
 /// and an Enter that ends them. An Enter straight after the slab takes the whole outline.
 fn on_object_steps(cx: &Context<'_>, settings: &[&'static str]) -> Vec<StepDef> {
-    let mut steps = vec![StepDef::objects("prompt.railing.slab").slabs().one()];
+    let mut steps = vec![StepDef::objects("prompt.railing.slab").hosts().one()];
     if !cx.values.is_empty() {
         steps.extend(side_steps(&cx.values[1..], settings));
     }
@@ -326,6 +327,48 @@ fn runs_of_sides(rings: &[Vec<Point>], sides: &[Side]) -> Vec<Vec<Side>> {
     out
 }
 
+/// A stair has its own railings, on its left and right: the side picked is switched on. The side is
+/// the nearest piece of its path, left or right of its direction.
+fn on_stair(cx: &Context<'_>, id: u64) -> Result<Made, Message> {
+    let Some(stair) = cx.doc.opo_object(id) else {
+        return Ok(Made::default());
+    };
+    let Some(path) = stair.inputs.get(stairs::PATH).filter(|p| p.len() >= 2) else {
+        return Err(Message::new("error.railing.not_slab"));
+    };
+    let mut values = stair.values.clone();
+    let mut picked = false;
+    for pick in cx.values.iter().skip(1).filter_map(Value::point) {
+        let Some(piece) = path.windows(2).min_by(|a, b| {
+            distance_to_segment(pick, a[0], a[1]).total_cmp(&distance_to_segment(pick, b[0], b[1]))
+        }) else {
+            continue;
+        };
+        let (dx, dy) = (piece[1][0] - piece[0][0], piece[1][1] - piece[0][1]);
+        let left = dx * (pick[1] - piece[0][1]) - dy * (pick[0] - piece[0][0]) > 0.0;
+        let key = if left {
+            "railing_left"
+        } else {
+            "railing_right"
+        };
+        values.insert(key.to_owned(), true.into());
+        picked = true;
+    }
+    if !picked {
+        return Err(Message::new("error.railing.stair_side"));
+    }
+    if cx.previewing {
+        return Ok(Made::default());
+    }
+    let mut updated = stair.clone();
+    updated.values = values;
+    Ok(Made {
+        replace: vec![(id, Shape::Opo(updated))],
+        message: Some(Message::new("done.railing.stair")),
+        ..Made::default()
+    })
+}
+
 /// The railings of a slab's sides picked, each a run of them, following the slab.
 fn on_object(cx: &Context<'_>) -> Result<Made, Message> {
     let Some(Value::Objects(slabs)) = cx.values.first() else {
@@ -334,6 +377,13 @@ fn on_object(cx: &Context<'_>) -> Result<Made, Message> {
     let Some(&slab) = slabs.first() else {
         return Ok(Made::default());
     };
+    if cx
+        .doc
+        .opo_object(slab)
+        .is_some_and(|o| stairs::is_stair(&o.opo_type))
+    {
+        return on_stair(cx, slab);
+    }
     let rings = on_slab::rings(cx.doc, slab);
     if rings.is_empty() {
         return if cx.previewing {

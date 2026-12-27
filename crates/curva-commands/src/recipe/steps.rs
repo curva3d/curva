@@ -77,8 +77,8 @@ pub enum Only {
     Hidden,
     /// Closed curves, as Rhino's SelBoundary takes: not a clipping plane's rectangle.
     ClosedCurves,
-    /// Slabs: OPO objects of the slab type.
-    Slabs,
+    /// Slabs and stairs: the objects a railing can be put on.
+    Hosts,
 }
 
 impl StepDef {
@@ -262,10 +262,10 @@ impl StepDef {
         self
     }
 
-    /// Takes only slabs.
+    /// Takes only slabs and stairs.
     #[must_use]
-    pub fn slabs(mut self) -> Self {
-        self.only = Only::Slabs;
+    pub fn hosts(mut self) -> Self {
+        self.only = Only::Hosts;
         self
     }
 
