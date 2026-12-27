@@ -2659,3 +2659,5 @@ error.dim_chain.pick_two = Pick exactly two dimensions
 error.dim_chain.pick_one = Pick exactly one dimension
 done.dim_join = Joined the two dimensions into one.
 done.dim_split = Split the dimension into two.
+prompt.interior.point = Point inside the room
+error.interior.no_room = There is no closed room at that point.

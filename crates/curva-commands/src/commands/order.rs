@@ -392,6 +392,7 @@ pub(super) const ORDER: &[&str] = &[
     "FolderSeries",
     "Revision",
     "Text",
+    "InteriorElevation",
     "Dim",
     "DimAligned",
     "DimRotated",

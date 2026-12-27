@@ -110,12 +110,12 @@ pub fn distance_to_opposite(room: &[Point], side: &InteriorSide) -> Option<f64> 
 fn ray_distance(origin: Point, d: Point, a: Point, b: Point) -> Option<f64> {
     let e = [b[0] - a[0], b[1] - a[1]];
     let w = [a[0] - origin[0], a[1] - origin[1]];
-    let denom = cross(d, e);
+    let denom = cross([d[0], d[1]], e);
     if denom.abs() < 1e-12 {
         return None;
     }
     let t = cross(w, e) / denom;
-    let s = cross(w, d) / denom;
+    let s = cross(w, [d[0], d[1]]) / denom;
     (t > 1e-6 && (-1e-9..=1.0 + 1e-9).contains(&s)).then_some(t)
 }
 

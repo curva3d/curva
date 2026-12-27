@@ -14,6 +14,7 @@ pub(crate) mod guide_grid;
 pub(crate) mod hatch;
 pub(crate) mod hatch_base;
 pub(crate) mod hatch_patterns;
+pub(crate) mod interior_elevation;
 pub(crate) mod leader;
 pub(crate) mod measure;
 pub(crate) mod ordinate;
@@ -31,6 +32,12 @@ pub(crate) mod text_home;
 /// place in it.
 pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     listed!("Text", [], true, true, text::Text),
+    recipe!(
+        "InteriorElevation",
+        [],
+        true,
+        interior_elevation::InteriorElevation
+    ),
     listed!("Dim", [], true, true, dimension::Dim),
     listed!("DimAligned", [], true, true, dimension::DimAligned),
     listed!("DimRotated", [], true, true, dimension::DimRotated),
