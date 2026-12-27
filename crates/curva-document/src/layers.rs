@@ -393,6 +393,12 @@ impl Document {
             return false;
         }
         self.state.layers.retain(|layer| !tree.contains(&layer.id));
+        // A view keeps no switch for a layer that is gone (`view_layers`).
+        for view in &mut self.views {
+            if let Some(hidden) = view.hidden_layers.as_mut() {
+                hidden.retain(|id| !tree.contains(id));
+            }
+        }
         true
     }
 
