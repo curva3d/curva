@@ -3,6 +3,12 @@
 use crate::*;
 use curva_document::meshing::{mesh_of, remembered_settings};
 
+mod sheets;
+mod version;
+
+pub use version::DwgVersion;
+use version::approximates_colours;
+
 /// A layer's DXF name: its full path, with `$` between levels (DXF names cannot hold `:`), as
 /// Rhino writes sublayers.
 pub(crate) fn dxf_layer_name(doc: &Document, id: u64) -> String {
@@ -537,87 +543,6 @@ impl Writer<'_> {
     }
 }
 
-impl Writer<'_> {
-    /// One layout: a DXF layout of its paper size, with its drawing in its paper space in
-    /// millimetres and its details as viewports, numbered on from `next_viewport`.
-    fn layout(
-        &mut self,
-        index: usize,
-        layout: &curva_document::layouts::Layout,
-        next_viewport: &mut i16,
-    ) -> Result<(), String> {
-        let doc = self.doc;
-        let mm = layout.unit.millimetres();
-        let name = layouts::layout_out(
-            &mut self.cad,
-            &layout.name,
-            index == 0,
-            [layout.size[0] * mm, layout.size[1] * mm],
-        );
-        let to_mm = [
-            [mm, 0.0, 0.0, 0.0],
-            [0.0, mm, 0.0, 0.0],
-            [0.0, 0.0, mm, 0.0],
-            [0.0, 0.0, 0.0, 1.0],
-        ];
-        for object in doc
-            .state()
-            .objects
-            .iter()
-            .filter(|o| o.space == Some(layout.id))
-        {
-            let mut sheet = curva_document::Object::clone(object);
-            if (mm - 1.0).abs() > 1e-12
-                && let Some(shape) = curva_document::blocks::shape_placed(&sheet.shape, &to_mm)
-            {
-                sheet.shape = shape;
-            }
-            let (entities, kind) =
-                if let Some(detail) = layout.details.iter().find(|d| d.frame == object.id) {
-                    let Some(viewport) = self.viewport(detail, &sheet, *next_viewport) else {
-                        continue;
-                    };
-                    *next_viewport += 1;
-                    (vec![viewport], "details")
-                } else {
-                    self.entities(&sheet)
-                };
-            if entities.is_empty() {
-                Report::count(&mut self.report.skipped, kind);
-                continue;
-            }
-            for entity in entities {
-                self.cad
-                    .add_entity_to_layout(entity, &name)
-                    .map_err(|e| e.to_string())?;
-            }
-            Report::count(&mut self.report.brought, kind);
-        }
-        Ok(())
-    }
-
-    /// A detail as a viewport the size of its frame (`sheet`, in millimetres), with the layers
-    /// hidden in this detail only frozen in it. `None` when the frame has no size.
-    fn viewport(
-        &mut self,
-        detail: &curva_document::layouts::Detail,
-        sheet: &curva_document::Object,
-        number: i16,
-    ) -> Option<EntityType> {
-        let (low, high) = sheet.shape.bounds()?;
-        let model_mm = self.doc.state().unit.millimetres();
-        let mut viewport = layouts::viewport_out(detail, low, high, model_mm, number);
-        viewport.common.layer = self.layer(sheet.layer);
-        for hidden in &detail.hidden_layers {
-            let name = self.layer(*hidden);
-            if let Some(entry) = self.cad.layers.get(&name) {
-                viewport.freeze_layer(entry.handle);
-            }
-        }
-        Some(EntityType::Viewport(Box::new(viewport)))
-    }
-}
-
 /// The model (objects in the model, not on sheets), or the objects in `only`, written as a DXF
 /// or DWG file. Block instances go out as INSERTs of blocks holding their definitions.
 ///
@@ -630,93 +555,6 @@ pub fn export(
     format: Format,
 ) -> Result<(Vec<u8>, Report), String> {
     export_as(doc, only, format, DwgVersion::default())
-}
-
-/// The version a `.dwg` is written as, the versions Rhino 8 writes (AutoCAD's names in brackets).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum DwgVersion {
-    /// AutoCAD 2000 (AC1015). Curva's default.
-    #[default]
-    Acad2000,
-    /// AutoCAD 2004 (AC1018).
-    Acad2004,
-    /// AutoCAD 2007 (AC1021).
-    Acad2007,
-    /// AutoCAD 2010 (AC1024).
-    Acad2010,
-    /// AutoCAD 2013 (AC1027).
-    Acad2013,
-    /// AutoCAD 2018 (AC1032).
-    Acad2018,
-}
-
-impl DwgVersion {
-    /// Every version, oldest first, in the order a dialog lists them.
-    pub const ALL: [Self; 6] = [
-        Self::Acad2000,
-        Self::Acad2004,
-        Self::Acad2007,
-        Self::Acad2010,
-        Self::Acad2013,
-        Self::Acad2018,
-    ];
-
-    /// The year a version is named by in a dialog, such as `2000`.
-    #[must_use]
-    pub fn year(self) -> &'static str {
-        match self {
-            Self::Acad2000 => "2000",
-            Self::Acad2004 => "2004",
-            Self::Acad2007 => "2007",
-            Self::Acad2010 => "2010",
-            Self::Acad2013 => "2013",
-            Self::Acad2018 => "2018",
-        }
-    }
-
-    /// The version a year names, as [`Self::year`] gives it.
-    #[must_use]
-    pub fn from_year(year: &str) -> Option<Self> {
-        Self::ALL.into_iter().find(|v| v.year() == year)
-    }
-
-    /// The version at a position in [`Self::ALL`], as a remembered number keeps it.
-    #[must_use]
-    pub fn from_index(index: f64) -> Option<Self> {
-        let index = index as usize;
-        Self::ALL.get(index).copied()
-    }
-
-    /// The version's position in [`Self::ALL`], as the remembered number keeps it.
-    #[must_use]
-    pub fn index(self) -> f64 {
-        Self::ALL.iter().position(|v| *v == self).unwrap_or(0) as f64
-    }
-
-    pub(crate) fn drawing_version(self) -> DxfVersion {
-        match self {
-            Self::Acad2000 => DxfVersion::AC1015,
-            Self::Acad2004 => DxfVersion::AC1018,
-            Self::Acad2007 => DxfVersion::AC1021,
-            Self::Acad2010 => DxfVersion::AC1024,
-            Self::Acad2013 => DxfVersion::AC1027,
-            Self::Acad2018 => DxfVersion::AC1032,
-        }
-    }
-}
-
-/// Whether a DWG before AutoCAD 2004 writes colours as the nearest index: it has no true colour,
-/// and a layer or entity colour is true colour in the drawing.
-fn approximates_colours(cad: &CadDocument, format: Format, drawing: DxfVersion) -> bool {
-    format == Format::Dwg
-        && drawing == DxfVersion::AC1015
-        && (cad
-            .layers
-            .iter()
-            .any(|l| matches!(l.color, Color::Rgb { .. }))
-            || cad
-                .entities()
-                .any(|e| matches!(e.common().color, Color::Rgb { .. })))
 }
 
 /// The same as `export`, with a `.dwg` written as `version`. DXF text is always AutoCAD 2000.
