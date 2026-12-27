@@ -6,6 +6,7 @@ use crate::panels::setting_units::Measure;
 use crate::*;
 use curva_architecture::doors::is_opening;
 use curva_architecture::kinds;
+use curva_architecture::kinds::OPENING_NICHE;
 use curva_architecture::library_inputs::{self, Group, Input};
 use curva_architecture::library_versions::{self, VERSION_KEY};
 use curva_architecture::settings::{Parameter, current_parameters, parameters};
@@ -137,6 +138,9 @@ impl Curva {
         if is_opening(&opo.opo_type) {
             self.kind_row(ui, id, opo);
             self.opening_size_row(ui, id, opo);
+        }
+        if opo.opo_type == OPENING_NICHE {
+            self.opening_area_row(ui, opo);
         }
         let declared = declared(opo);
         let drawn = self.library_rows(ui, id, opo, &declared);

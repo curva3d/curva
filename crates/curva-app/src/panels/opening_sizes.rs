@@ -61,6 +61,12 @@ impl Curva {
                 ));
             });
         }
+        // Position picks the place again: the opening is selected, and Move puts it on the wall
+        // or slab its new place is in, at the distance along it that place gives.
+        if ui.button(position).clicked() {
+            self.doc.select(&[id]);
+            self.run_from_button("Move");
+        }
         if let Some(i) = chosen.filter(|i| Some(*i) != matched) {
             let picked = list[i].clone();
             self.set_opening_size(id, picked.width, picked.height);
@@ -83,6 +89,23 @@ impl Curva {
 
     /// The thickness of the wall an opening is in, in metres, as the wall keeps it; `None` for an
     /// opening that stands free, or a wall that keeps none.
+    /// The area of an opening made in a wall or slab, from its width and height. The opening keeps
+    /// no named sizes, so only its area is shown.
+    pub(crate) fn opening_area_row(&mut self, ui: &mut egui::Ui, opo: &OpoObject) {
+        let size = DoorSize::of(&opo.opo_type, &opo.values);
+        let (Some(width), Some(height)) = (size.width, size.height) else {
+            return;
+        };
+        let area_label = self
+            .text
+            .render(&Message::new("ui.opening.area"))
+            .to_string();
+        ui.horizontal(|ui| {
+            ui.label(area_label);
+            ui.label(format!("{:.2} m\u{b2}", width * height));
+        });
+    }
+
     fn host_thickness(&self, opo: &OpoObject) -> Option<f64> {
         let wall = opo.host.as_ref()?.wall;
         self.doc
