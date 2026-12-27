@@ -157,6 +157,8 @@ fn cut_model<'a>(
                     }
                 }
                 Shape::Curve(curve) if lines.contains(&curve) => {}
+                // On a plan, a shaft is drawn by its own pass, and only on the plans it reaches.
+                Shape::Curve(_) if on_plan && object.user_text.contains_key(SHAFT_KEY) => {}
                 Shape::Curve(curve) => curves.extend(
                     clipped_curve(&curve, cuts, None)
                         .into_iter()
@@ -1112,5 +1114,49 @@ mod tests {
                 "{point:?} is outside the detail's frame"
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod shaft_tests {
+    use super::{Placing, PrintColour, shaft_marks};
+    use curva_document::{Document, drawing::Mark as DrawnMark};
+    use curva_kernel::Curve;
+
+    /// A 2 m by 3 m shaft from 0 to 6 m, drawn on plans at `cut` millimetres.
+    fn marks_at(cut: f64) -> Vec<DrawnMark> {
+        let mut doc = Document::default();
+        let id = doc.add(
+            Curve::polyline(
+                vec![
+                    [1000.0, 500.0, 0.0],
+                    [3000.0, 500.0, 0.0],
+                    [3000.0, 3500.0, 0.0],
+                    [1000.0, 3500.0, 0.0],
+                ],
+                true,
+            )
+            .expect("a closed polyline"),
+        );
+        assert!(doc.set_shaft(id, 0.0, 6.0));
+        let project = |p: curva_kernel::Point| Some([p[0], p[1]]);
+        let placing = Placing {
+            project: &project,
+            frame: None,
+            cuts: &[],
+        };
+        let mut marks = Vec::new();
+        shaft_marks(doc.state(), cut, &placing, PrintColour::Black, &mut marks);
+        marks
+    }
+
+    #[test]
+    fn a_shaft_is_drawn_once_outline_and_two_diagonals_on_the_plans_it_reaches() {
+        // Plans at 0, 3 and 6 m reach the shaft: its outline and its two diagonals, three lines.
+        for cut in [0.0, 3000.0, 6000.0] {
+            assert_eq!(marks_at(cut).len(), 3, "a plan at {cut} mm");
+        }
+        // A plan at 7 m does not.
+        assert!(marks_at(7000.0).is_empty());
     }
 }
