@@ -2225,3 +2225,6 @@ ui.member.width = Width (m)
 ui.member.depth = Depth (m)
 ui.member.profile = Profile
 ui.member.justification = Justification
+error.locked_layer = This is on a locked layer, so it can't be changed. Unlock the layer first.
+error.column.point = Pick the point where the column stands first
+error.beam.points = Pick both ends of the beam first

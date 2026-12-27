@@ -4,7 +4,7 @@
 //! are not roofs are left alone.
 
 use crate::Message;
-use crate::commands::arguments::objects;
+use crate::commands::arguments::{objects, refuse_locked};
 use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef, Value};
 use curva_architecture::roofs::{self, ROOF_TYPE};
 use curva_document::Shape;
@@ -37,6 +37,7 @@ impl Recipe for RoofChangeSlopeAngle {
     }
 
     fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
+        refuse_locked(cx, objects(cx, 0))?;
         if cx.previewing {
             return Ok(Made::default());
         }

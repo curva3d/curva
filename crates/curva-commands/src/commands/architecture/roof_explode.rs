@@ -4,7 +4,7 @@
 //! not roofs, or roofs not yet built, are left alone.
 
 use crate::Message;
-use crate::commands::arguments::objects;
+use crate::commands::arguments::{objects, refuse_locked};
 use crate::recipe::{Context, Derived, Made, Recipe, StepDef};
 use curva_architecture::roofs::ROOF_TYPE;
 use curva_document::blocks;
@@ -21,6 +21,7 @@ impl Recipe for RoofExplode {
     }
 
     fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
+        refuse_locked(cx, objects(cx, 0))?;
         if cx.previewing {
             return Ok(Made::default());
         }

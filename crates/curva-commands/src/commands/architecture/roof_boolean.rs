@@ -5,6 +5,7 @@
 //! them by default. One undo step.
 
 use crate::Message;
+use crate::commands::arguments::refuse_locked;
 use crate::commands::bodies_of;
 use crate::recipe::{Context, Derived, Made, Recipe, StepDef, Value};
 use curva_architecture::roofs::ROOF_TYPE;
@@ -93,6 +94,7 @@ impl Recipe for RoofSubtract {
         let Some((roofs, cutters)) = picks(cx.values) else {
             return Ok(Made::default());
         };
+        refuse_locked(cx, &roofs)?;
         let cutters = bodies_of(cx.doc, cutters);
         let mut made = Made::default();
         for &id in roofs {
@@ -158,6 +160,7 @@ impl Recipe for RoofAdd {
         let Some((roofs, added)) = picks(cx.values) else {
             return Ok(Made::default());
         };
+        refuse_locked(cx, &roofs)?;
         let added = bodies_of(cx.doc, added);
         let mut made = Made::default();
         for &id in roofs {
