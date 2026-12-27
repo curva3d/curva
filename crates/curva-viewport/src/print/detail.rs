@@ -76,6 +76,7 @@ pub(super) fn detail_marks(
     let cuts = doc.planes_cutting(ClipView::Detail(detail.frame));
     let (cut, others) = cut_model(state, detail, &cuts);
     let picture = Picture { camera, placing };
+    let mut covers = Vec::new();
     let unhatched = fill_marks(
         state,
         detail,
@@ -84,12 +85,22 @@ pub(super) fn detail_marks(
         colour_mode,
         cut_style,
         marks,
+        &mut covers,
     );
     let drawn = (detail.display != "Wireframe")
         .then(|| hidden(camera, &cut))
         .flatten();
     match drawn {
-        Some(lines) => hidden_marks(state, camera, &cut, &lines, placing, colour_mode, marks),
+        Some(lines) => hidden_marks(
+            state,
+            camera,
+            &cut,
+            &lines,
+            placing,
+            colour_mode,
+            &covers,
+            marks,
+        ),
         None => edge_marks(state, &cut, placing, colour_mode, marks),
     }
     let placing = Placing {
@@ -232,7 +243,9 @@ fn hidden(camera: &Camera, cut: &Cut) -> Option<Vec<DrawnLine>> {
 }
 
 /// The visible lines of a shaded detail, put back into the model so that they print where the
-/// camera puts them.
+/// camera puts them. A line lying under a filled section is left out: the section is solid paper
+/// in front of it, and a joint between two solids (a mitred corner) lies inside the section.
+#[allow(clippy::too_many_arguments)]
 fn hidden_marks(
     state: &State,
     camera: &Camera,
@@ -240,6 +253,7 @@ fn hidden_marks(
     drawn: &[DrawnLine],
     placing: &Placing<'_>,
     colour_mode: PrintColour,
+    covers: &[Vec<Vec<[f64; 2]>>],
     marks: &mut Vec<Mark>,
 ) {
     let (forward, right, up) = camera.axes();
@@ -262,8 +276,113 @@ fn hidden_marks(
         };
         let model: Vec<Point> = samples.into_iter().map(|p| plane.model(p)).collect();
         let style = style_of(state, object, layer, colour_mode);
-        push_lines(placing.line(&model), object.id, &style, marks);
+        let runs = uncovered(placing.line(&model), covers);
+        push_lines(runs, object.id, &style, marks);
     }
+}
+
+/// How far, on paper, either side of a line is tested for cover (0.05 mm).
+const SIDE_MM: f64 = 0.05;
+
+/// The parts of paper runs that no filled section covers. Each segment is split where it crosses
+/// a section's outline, and a piece is covered when both of its sides lie inside some section, so
+/// a line along a section's own edge, with paper on one side, still prints.
+fn uncovered(runs: Vec<Vec<[f64; 2]>>, covers: &[Vec<Vec<[f64; 2]>>]) -> Vec<Vec<[f64; 2]>> {
+    if covers.is_empty() {
+        return runs;
+    }
+    let mut out = Vec::new();
+    for run in runs {
+        let mut kept: Vec<[f64; 2]> = Vec::new();
+        for pair in run.windows(2) {
+            let (a, b) = (pair[0], pair[1]);
+            for window in split_at_outlines(a, b, covers).windows(2) {
+                let (p, q) = (window[0], window[1]);
+                // Crossings at the same point leave no piece to test.
+                if (q[0] - p[0]).hypot(q[1] - p[1]) < 1e-9 {
+                    continue;
+                }
+                if segment_covered(p, q, covers) {
+                    if kept.len() >= 2 {
+                        out.push(std::mem::take(&mut kept));
+                    }
+                    kept.clear();
+                } else {
+                    if kept.is_empty() {
+                        kept.push(p);
+                    }
+                    kept.push(q);
+                }
+            }
+        }
+        if kept.len() >= 2 {
+            out.push(kept);
+        }
+    }
+    out
+}
+
+/// The points of the segment from `a` to `b`, with each point where it crosses an outline of a
+/// section.
+fn split_at_outlines(a: [f64; 2], b: [f64; 2], covers: &[Vec<Vec<[f64; 2]>>]) -> Vec<[f64; 2]> {
+    let mut params = vec![0.0, 1.0];
+    for contour in covers.iter().flatten() {
+        for (c, d) in contour.iter().zip(contour.iter().cycle().skip(1)) {
+            if let Some(t) = crossing(a, b, *c, *d) {
+                params.push(t);
+            }
+        }
+    }
+    params.sort_by(f64::total_cmp);
+    params
+        .into_iter()
+        .map(|t| [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t])
+        .collect()
+}
+
+/// Where the segment from `a` to `b` crosses the segment from `c` to `d`, as a share of `a` to
+/// `b`; `None` when they do not cross.
+fn crossing(a: [f64; 2], b: [f64; 2], c: [f64; 2], d: [f64; 2]) -> Option<f64> {
+    let cross = |u: [f64; 2], v: [f64; 2]| u[0] * v[1] - u[1] * v[0];
+    let ab = [b[0] - a[0], b[1] - a[1]];
+    let cd = [d[0] - c[0], d[1] - c[1]];
+    let ac = [c[0] - a[0], c[1] - a[1]];
+    let denominator = cross(ab, cd);
+    if denominator.abs() < 1e-12 {
+        return None;
+    }
+    let t = cross(ac, cd) / denominator;
+    let u = cross(ac, ab) / denominator;
+    ((0.0..=1.0).contains(&t) && (0.0..=1.0).contains(&u)).then_some(t)
+}
+
+fn segment_covered(a: [f64; 2], b: [f64; 2], covers: &[Vec<Vec<[f64; 2]>>]) -> bool {
+    let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
+    let length = dx.hypot(dy);
+    if length < 1e-9 {
+        return false;
+    }
+    let mid = [(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0];
+    let normal = [-dy / length * SIDE_MM, dx / length * SIDE_MM];
+    let either = |p: [f64; 2]| covers.iter().any(|section| inside_contours(p, section));
+    either([mid[0] + normal[0], mid[1] + normal[1]])
+        && either([mid[0] - normal[0], mid[1] - normal[1]])
+}
+
+/// Whether a point lies inside a section's contours, counting crossings: a hole inside an outline
+/// is outside.
+fn inside_contours(p: [f64; 2], contours: &[Vec<[f64; 2]>]) -> bool {
+    let mut inside = false;
+    for contour in contours {
+        for (a, b) in contour.iter().zip(contour.iter().cycle().skip(1)) {
+            if (a[1] > p[1]) != (b[1] > p[1])
+                && p[0] < a[0] + (p[1] - a[1]) * (b[0] - a[0]) / (b[1] - a[1])
+            {
+                inside = !inside;
+            }
+        }
+    }
+    inside
 }
 
 /// The distance along `forward` to the middle of the scene: the scale `hidden_lines` keeps for a
@@ -326,6 +445,7 @@ struct Picture<'a, 'b> {
 
 /// The section fills and hatch lines of the planes that cut the detail, for the objects it shows,
 /// and on a plan the plan's own marks.
+#[allow(clippy::too_many_arguments)]
 fn fill_marks(
     state: &State,
     detail: &Detail,
@@ -334,6 +454,7 @@ fn fill_marks(
     colour_mode: PrintColour,
     cut_style: Option<CutStyle>,
     marks: &mut Vec<Mark>,
+    covers: &mut Vec<Vec<Vec<[f64; 2]>>>,
 ) -> Vec<String> {
     let (camera, placing) = (picture.camera, picture.placing);
     for section in sections(state, cuts, |object| {
@@ -353,6 +474,10 @@ fn fill_marks(
                     colour: colour_mode.ink(*colour),
                     source: Some(section.object),
                 });
+            }
+            // A filled section is solid paper: what lies under it is hidden by it.
+            if !section.fills.is_empty() {
+                covers.push(contours.clone());
             }
         }
         let hatch = Style {
@@ -834,6 +959,82 @@ mod tests {
         assert!(!shown.contains(&under), "{shown:?}");
         // A wireframe shows every edge, hidden or not.
         assert!(line_sources(&printed(&doc, wireframe)).contains(&under));
+    }
+
+    #[test]
+    fn an_l_wall_corner_prints_no_diagonal_across_its_cut() {
+        for mitred in [false, true] {
+            let mut doc = Document::default();
+            if mitred {
+                // Two walls of an L meeting on the mitre seam from (1000, 0) to (900, 100).
+                for outline in [
+                    vec![[0.0, 0.0], [1000.0, 0.0], [900.0, 100.0], [0.0, 100.0]],
+                    vec![
+                        [1000.0, 0.0],
+                        [1000.0, 1000.0],
+                        [900.0, 1000.0],
+                        [900.0, 100.0],
+                    ],
+                ] {
+                    let curve =
+                        Curve::polyline(outline.iter().map(|p| [p[0], p[1], 0.0]).collect(), true)
+                            .unwrap();
+                    doc.add_body(Body::extruded(&[curve], [0.0, 0.0, 1.0], 2700.0, true).unwrap());
+                }
+            } else {
+                // The same walls as boxes, overlapping in the corner square.
+                doc.add_body(Body::cuboid([0.0, 0.0, 0.0], [1000.0, 100.0, 2700.0]).unwrap());
+                doc.add_body(Body::cuboid([900.0, 0.0, 0.0], [100.0, 1000.0, 2700.0]).unwrap());
+            }
+            let (sheet, frame) = sheet_with_detail(&mut doc, "Top", Some(0.01), "Shaded");
+            // A plan: the walls are cut at 1000 and what lies below the cut is kept.
+            let plane = doc.add(
+                Curve::polyline(
+                    vec![
+                        [-100.0, -100.0, 1000.0],
+                        [1100.0, -100.0, 1000.0],
+                        [1100.0, 1100.0, 1000.0],
+                        [-100.0, 1100.0, 1000.0],
+                    ],
+                    true,
+                )
+                .unwrap(),
+            );
+            doc.add_clipping_plane(ClippingPlane {
+                frame: plane,
+                flipped: false,
+                views: vec![ClipView::Detail(frame)],
+                section: SectionFill::Solid([0.0, 0.0, 1.0]),
+                hatch: None,
+            });
+            if doc.plane_cut_of(plane).is_some_and(|cut| cut.keep[2] > 0.0) {
+                doc.change_clipping_plane(plane, |clip| clip.flipped = true);
+            }
+            let marks = printed(&doc, sheet);
+            let mut length = 0.0;
+            for mark in curva_document::drawing::with_strokes(&marks) {
+                if let Mark::Line { points, source, .. } = mark {
+                    if source == Some(frame) {
+                        continue;
+                    }
+                    for pair in points.windows(2) {
+                        // A plan of axis-aligned walls has no slanted line: a diagonal is a joint seam.
+                        let (a, b) = (pair[0], pair[1]);
+                        assert!(
+                            (a[0] - b[0]).abs() < 0.5 || (a[1] - b[1]).abs() < 0.5,
+                            "diagonal from {a:?} to {b:?}"
+                        );
+                        length += (b[0] - a[0]).hypot(b[1] - a[1]);
+                    }
+                }
+            }
+            // The L's cut outline is 4000 mm round, 40 mm on the sheet at 1:100, and it still prints. The
+            // detail frame is skipped.
+            assert!(
+                (length - 40.0).abs() < 0.5,
+                "mitred {mitred}: printed {length} mm of line"
+            );
+        }
     }
 
     #[test]
