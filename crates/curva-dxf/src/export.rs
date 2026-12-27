@@ -559,7 +559,7 @@ impl Writer<'_> {
             .state()
             .objects
             .iter()
-            .filter(|o| o.space == Some(layout.id))
+            .filter(|o| o.space == Some(layout.id) && !left_out_of_sheet(o))
         {
             let mut sheet = curva_document::Object::clone(object);
             if (mm - 1.0).abs() > 1e-12
@@ -791,6 +791,12 @@ pub fn export_as(
     Ok((bytes, writer.report))
 }
 
+/// Whether a layout's DXF leaves an object out: a dot, which the layout's PDF leaves out too,
+/// because dots show on the screen only.
+fn left_out_of_sheet(object: &curva_document::Object) -> bool {
+    matches!(object.shape, Shape::Annotation(Annotation::Dot(_)))
+}
+
 #[cfg(test)]
 mod version_tests {
     use super::*;
@@ -854,5 +860,43 @@ mod version_tests {
                 .count();
             assert_eq!((lines, circles), (1, 1), "{version:?}");
         }
+    }
+}
+
+#[cfg(test)]
+mod sheet_dot_tests {
+    use super::left_out_of_sheet;
+    use curva_document::Document;
+    use curva_document::annotation::{Annotation, Dot, Text, TextAlign};
+
+    #[test]
+    fn a_dot_is_left_out_of_a_layout_and_a_text_is_not() {
+        let mut doc = Document::default();
+        let dot = doc.add_annotation(Annotation::Dot(Dot {
+            at: [0.0; 3],
+            content: "P1".to_owned(),
+            secondary: String::new(),
+            height: Dot::usual_height(),
+            font: None,
+        }));
+        let text = doc.add_annotation(Annotation::Text(Text {
+            content: "Kitchen".to_owned(),
+            origin: [0.0; 3],
+            x: [1.0, 0.0, 0.0],
+            y: [0.0, 1.0, 0.0],
+            height: 3.5,
+            font: None,
+            align: TextAlign::Left,
+            style: 0,
+        }));
+        let object = |id: u64| {
+            doc.state()
+                .objects
+                .iter()
+                .find(|o| o.id == id)
+                .expect("the object")
+        };
+        assert!(left_out_of_sheet(object(dot)));
+        assert!(!left_out_of_sheet(object(text)));
     }
 }
