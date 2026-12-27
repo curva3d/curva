@@ -192,7 +192,15 @@ fn opening_out_of_cut(state: &State, object: &Object, cut: Option<f64>) -> bool 
     if !is_opening_type(&opo.opo_type) {
         return false;
     }
-    let sill = opo.placement[3][2];
+    // A window's sill is its own value, in metres; the placement holds it only once built.
+    let sill = match opo
+        .values
+        .get("sill_height")
+        .and_then(|value| value.as_f64())
+    {
+        Some(metres) => metres * 1000.0 / state.unit.millimetres(),
+        None => opo.placement[3][2],
+    };
     let head = sill + height * 1000.0 / state.unit.millimetres();
     misses_cut(cut, sill, head)
 }
