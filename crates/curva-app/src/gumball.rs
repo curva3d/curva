@@ -287,7 +287,7 @@ impl Curva {
             return None;
         };
         let (layout, detail) = self.doc.detail_of(*only)?;
-        let detail = detail.clone();
+        let detail = self.doc.detail_as_drawn(detail);
         let sheet = self.doc.layout(layout)?;
         let (lo, hi) = self
             .doc
@@ -318,6 +318,7 @@ impl Curva {
             if other.frame == *only {
                 continue;
             }
+            let other = self.doc.detail_as_drawn(&other);
             others.push(rect);
             let other_size = [rect[1][0] - rect[0][0], rect[1][1] - rect[0][1]];
             let same_look = detail.look == other.look;

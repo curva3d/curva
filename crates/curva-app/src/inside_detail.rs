@@ -111,7 +111,7 @@ impl Curva {
             .details_on(self.open_layout()?)
             .into_iter()
             .find(|(d, _)| d.frame == frame)
-            .map(|(d, [low, high])| (d.clone(), high[1] - low[1]))
+            .map(|(d, [low, high])| (self.doc.detail_as_drawn(&d), high[1] - low[1]))
     }
 
     /// The camera a detail looks through.

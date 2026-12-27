@@ -247,7 +247,13 @@ impl Curva {
         else {
             return Vec::new();
         };
-        let details = self.doc.details_on(layout.id);
+        // Each detail draws as its view says, with its own frame, scale and pan.
+        let details: Vec<_> = self
+            .doc
+            .details_on(layout.id)
+            .into_iter()
+            .map(|(detail, extent)| (self.doc.detail_as_drawn(&detail), extent))
+            .collect();
         if details.is_empty() {
             return Vec::new();
         }
@@ -363,7 +369,7 @@ impl Curva {
     ) -> curva_viewport::Drawing {
         let camera = curva_viewport::Camera::of_detail(detail, model_height);
         let style = crate::styles::named_style(&detail.display);
-        let hidden = self.doc.detail_with_view_layers(detail).hidden_layers;
+        let hidden = self.doc.detail_as_drawn(detail).hidden_layers;
         let model = self.model_scene(&hidden);
         let scene = model.lines(style.solid());
         let turns = Arc::clone(&model.turns);

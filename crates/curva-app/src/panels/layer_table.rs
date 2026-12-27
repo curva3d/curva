@@ -219,11 +219,7 @@ impl Curva {
                     .and_then(|id| self.doc.view_by_id(*id))
                     .and_then(|v| v.hidden_layers.clone())
                     .unwrap_or_default();
-                (
-                    frame,
-                    self.doc.detail_with_view_layers(d).hidden_layers,
-                    by_view,
-                )
+                (frame, self.doc.detail_as_drawn(d).hidden_layers, by_view)
             })
         });
         let extra = if in_detail.is_some() {

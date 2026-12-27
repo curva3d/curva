@@ -109,24 +109,31 @@ impl Document {
         self.views.iter().find(|v| v.id == id)
     }
 
-    /// The detail with the layers its view hides added to its own, so the drawing hides what either
-    /// hides (spec `layouts-and-views-panels.md` §2.1). A detail without a view keeps its own.
+    /// The detail as it draws (spec `layouts-and-views-panels.md` §2.1). A detail that shows a saved
+    /// view takes its view's direction (`kind` and `look`), its display and its hidden layers, which
+    /// are added to its own so the drawing hides what either hides. Its frame, scale, pan (`target`)
+    /// and distance stay its own. A detail without a view keeps its own fields.
     #[must_use]
-    pub fn detail_with_view_layers(
-        &self,
-        detail: &crate::layouts::Detail,
-    ) -> crate::layouts::Detail {
+    pub fn detail_as_drawn(&self, detail: &crate::layouts::Detail) -> crate::layouts::Detail {
         let mut shown = detail.clone();
-        let view = self
+        let Some(view) = self
             .state
             .detail_views
             .get(&detail.frame)
-            .and_then(|id| self.view_by_id(*id));
-        for layer in view
-            .and_then(|v| v.hidden_layers.as_ref())
-            .into_iter()
-            .flatten()
-        {
+            .and_then(|id| self.view_by_id(*id))
+        else {
+            return shown;
+        };
+        shown.projection.clone_from(&view.kind);
+        shown.look = view.look.or_else(|| {
+            view.axes.and_then(|[direction, _, up]| {
+                crate::layouts::DetailLook::new(direction, up, view.lens)
+            })
+        });
+        if let Some(display) = &view.display {
+            shown.display.clone_from(display);
+        }
+        for layer in view.hidden_layers.iter().flatten() {
             if !shown.hidden_layers.contains(layer) {
                 shown.hidden_layers.push(*layer);
             }
@@ -421,13 +428,13 @@ mod tests {
             look: None,
         };
         assert_eq!(
-            doc.detail_with_view_layers(&detail).hidden_layers,
+            doc.detail_as_drawn(&detail).hidden_layers,
             vec![9, 11],
             "no view"
         );
         doc.state.detail_views.insert(42, id);
         assert_eq!(
-            doc.detail_with_view_layers(&detail).hidden_layers,
+            doc.detail_as_drawn(&detail).hidden_layers,
             vec![9, 11, 7],
             "with its view"
         );
