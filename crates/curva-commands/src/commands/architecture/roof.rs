@@ -124,17 +124,11 @@ impl Recipe for Roof {
                 LOAD_BEARING,
                 RIDGE,
             ];
-            let mut steps = vec![
+            return vec![
                 StepDef::objects("prompt.roof.curves")
                     .curves()
                     .offering(&options),
             ];
-            // Curves selected beforehand answer the step at once, so the options are offered once
-            // more before the roof is made; curves picked at the prompt already had them on offer.
-            if cx.answered > 0 {
-                steps.push(StepDef::accepting_options("prompt.roof.accept").offering(&options));
-            }
-            return steps;
         }
         if cx.mode == Some(TWO_CORNERS) {
             // Two opposite corners of the rectangle, on the plan.
@@ -489,7 +483,7 @@ mod tests {
     }
 
     #[test]
-    fn curves_selected_beforehand_wait_for_one_more_enter() {
+    fn curves_selected_beforehand_make_the_roof_at_once_as_slab_does() {
         let mut doc = Document::default();
         run(&mut doc, &["rectangle", "0,0", "6000,4000"]);
         run(&mut doc, &["rectangle", "1000,1000", "2000,2000"]);
@@ -498,9 +492,11 @@ mod tests {
         let mut processor = crate::Processor::default();
         processor.submit(&mut doc, "roof");
         processor.submit(&mut doc, "curves");
-        assert!(roofs(&doc).is_empty(), "the roof waits for Enter");
-        processor.submit(&mut doc, "");
-        assert_eq!(roofs(&doc).len(), 1, "one more Enter makes the roof");
+        assert_eq!(
+            roofs(&doc).len(),
+            1,
+            "the selected curves make the roof at once"
+        );
         assert!(doc.undo(), "the roof is one undo step");
         assert!(roofs(&doc).is_empty());
     }

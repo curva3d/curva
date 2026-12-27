@@ -75,7 +75,16 @@ pub(crate) const WALLS: &[&str] = &[
     "CurtainWall",
 ];
 /// Floors and roofs.
-pub(crate) const FLOORS: &[&str] = &["Slab"];
+pub(crate) const FLOORS: &[&str] = &[
+    "Slab",
+    "Roof",
+    "RoofEdge",
+    "RoofOpening",
+    "RoofChangeSlopeAngle",
+    "RoofExplode",
+    "RoofSubtract",
+    "RoofAdd",
+];
 /// Levels and stairs.
 pub(crate) const LEVELS: &[&str] = &["Levels"];
 
