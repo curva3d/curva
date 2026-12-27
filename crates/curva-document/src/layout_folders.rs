@@ -195,3 +195,66 @@ impl Document {
         self.set_layout_text(id, NUMBER, number) && self.set_layout_text(id, NUMBER_TYPED, "1")
     }
 }
+
+impl Document {
+    /// What the chosen sheets show for a field: the value they all share, `varies` where they differ, or `None`
+    /// when no sheet has it.
+    #[must_use]
+    pub fn sheets_field(&self, ids: &[u64], key: &str) -> Option<String> {
+        let values: Vec<&str> = ids
+            .iter()
+            .filter_map(|id| self.layout(*id))
+            .map(|layout| layout.user_text.get(key).map_or("", String::as_str))
+            .collect();
+        let first = *values.first()?;
+        if values.iter().all(|v| *v == first) {
+            (!first.is_empty()).then(|| first.to_owned())
+        } else {
+            Some("varies".to_owned())
+        }
+    }
+
+    /// Sets a field on every chosen sheet, as one change. Returns how many sheets it was set on.
+    pub fn set_field_on_sheets(&mut self, ids: &[u64], key: &str, value: &str) -> usize {
+        ids.iter()
+            .filter(|id| self.set_layout_text(**id, key, value))
+            .count()
+    }
+}
+
+#[cfg(test)]
+mod field_tests {
+    use crate::Document;
+    use crate::layouts::paper_size;
+
+    fn sheets(count: usize) -> (Document, Vec<u64>) {
+        let mut doc = Document::default();
+        let ids = (0..count)
+            .map(|_| doc.add_layout(String::new(), paper_size("A3").unwrap(), true))
+            .collect();
+        (doc, ids)
+    }
+
+    #[test]
+    fn a_field_set_on_chosen_sheets_shows_its_value_and_varies_where_they_differ() {
+        let (mut doc, ids) = sheets(3);
+        assert_eq!(doc.sheets_field(&ids, "CheckedBy"), None);
+        assert_eq!(doc.set_field_on_sheets(&ids[..2], "CheckedBy", "LV"), 2);
+        assert_eq!(
+            doc.sheets_field(&ids[..2], "CheckedBy").as_deref(),
+            Some("LV")
+        );
+        assert_eq!(
+            doc.sheets_field(&ids, "CheckedBy").as_deref(),
+            Some("varies")
+        );
+        assert_eq!(doc.set_field_on_sheets(&ids, "CheckedBy", "MK"), 3);
+        assert_eq!(doc.sheets_field(&ids, "CheckedBy").as_deref(), Some("MK"));
+    }
+
+    #[test]
+    fn a_field_set_on_no_sheet_does_nothing() {
+        let (mut doc, _) = sheets(1);
+        assert_eq!(doc.set_field_on_sheets(&[999], "Status", "Issued"), 0);
+    }
+}
