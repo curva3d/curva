@@ -115,6 +115,7 @@ mod wall_arrows;
 mod wall_dimensions;
 mod wall_edit;
 mod wall_handles;
+mod wall_length;
 mod window_sill_head;
 
 #[allow(clippy::wildcard_imports)]

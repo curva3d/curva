@@ -3,6 +3,7 @@
 //! rebuilds the object at once and is one undo step; a dragged number is one step when let go.
 
 use crate::panels::setting_units::MeasureField;
+use crate::wall_length;
 use crate::*;
 use curva_architecture::doors::is_opening;
 use curva_architecture::library_inputs::{self, Group};
@@ -13,7 +14,7 @@ use curva_architecture::walls::WALL_TYPE;
 use curva_architecture::windows::WINDOW_TYPE;
 use curva_document::Measure;
 use curva_document::levels::Levels;
-use curva_document::opo::OpoObject;
+use curva_document::opo::{OpoObject, PATH};
 use serde_json::Value;
 use serde_json::json;
 use std::collections::{HashMap, HashSet};
@@ -179,7 +180,8 @@ struct Chosen {
 }
 
 impl Chosen {
-    /// Every one of `ids` as an OPO object, or `None` when one is something else.
+    /// The OPO objects among `ids`, and `None` when there are none. Other kinds are left out, so a
+    /// mixed selection shows the settings of its OPO objects.
     fn of(doc: &Document, ids: &[u64]) -> Option<Self> {
         let wanted: HashSet<u64> = ids.iter().copied().collect();
         let mut chosen = Self {
@@ -193,7 +195,7 @@ impl Chosen {
             .filter(|o| wanted.contains(&o.id))
         {
             let Shape::Opo(opo) = &object.shape else {
-                return None;
+                continue;
             };
             chosen.ids.push(object.id);
             chosen.objects.push(opo.clone());
@@ -286,6 +288,9 @@ impl Curva {
         let shapes = part == Part::Shapes;
         if shapes && chosen.all(|o| o.opo_type == WALL_TYPE || o.opo_type == SLAB_TYPE) {
             self.wall_level(ui, &chosen);
+        }
+        if shapes && chosen.all(|o| o.opo_type == WALL_TYPE) {
+            self.wall_length_row(ui, &chosen);
         }
         let settings = chosen.parameters();
         let library = library_groups(&chosen, &settings);
@@ -419,6 +424,36 @@ impl Curva {
     }
 
     /// The same change to each of `ids`, as one undo step.
+    /// A wall's length, for one wall or several: its end moves along the wall and its start stays.
+    /// Walls that cannot change are left as they are, and a note under the row counts them.
+    fn wall_length_row(&mut self, ui: &mut egui::Ui, chosen: &Chosen) {
+        let unit = self.doc.state().unit;
+        let unit_mm = unit.millimetres();
+        let current = chosen
+            .same(|o| wall_metres(o, unit_mm).map(|m| (m * 1e6).round() as i64))
+            .flatten()
+            .map(|micrometres| micrometres as f64 / 1e6);
+        let measure = Measure::of("length", unit);
+        let varies = self.varies();
+        let label = self.text.render(&Message::new("ui.opo.wall_length"));
+        let key = ui.scope_id().with(("wall length", &chosen.ids));
+        let typed = ui_kit::field_row(ui, &label, |ui| {
+            measure.edit(ui, key, current, varies, &(-1e9..=1e9), 0.01)
+        });
+        if let Some(metres) = typed {
+            let change =
+                wall_length::set_lengths(&mut self.doc, &chosen.ids, metres * 1000.0 / unit_mm);
+            self.frames.length_note = (change.refused > 0).then(|| {
+                let count = vec![change.refused.to_string()];
+                self.text
+                    .render(&Message::with("ui.wall.length_refused", count))
+            });
+        }
+        if let Some(note) = &self.frames.length_note {
+            ui.weak(note.as_str());
+        }
+    }
+
     fn edit_each(&mut self, ids: &[u64], edit: impl Fn(&mut OpoObject)) {
         self.as_one_step(|doc| {
             for id in ids {
@@ -615,6 +650,16 @@ impl Curva {
 }
 
 /// A setting that is words.
+/// A straight wall's length in metres, as OPO keeps it; None for a wall with a bend or no length.
+fn wall_metres(object: &OpoObject, unit_mm: f64) -> Option<f64> {
+    let path = object.inputs.get(PATH)?;
+    let [start, end] = path.as_slice() else {
+        return None;
+    };
+    let model = (end[0] - start[0]).hypot(end[1] - start[1]);
+    (model > f64::EPSILON).then_some(model * unit_mm / 1000.0)
+}
+
 fn text_of(value: &Value) -> String {
     value.as_str().unwrap_or_default().to_owned()
 }

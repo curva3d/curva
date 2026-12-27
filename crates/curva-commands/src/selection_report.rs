@@ -79,6 +79,16 @@ pub fn counted_kinds(doc: &Document, ids: &[u64]) -> Vec<Message> {
 /// [`counted_kinds`], each with the objects of that kind.
 #[must_use]
 pub fn kinds_among(doc: &Document, ids: &[u64]) -> Vec<(Message, Vec<u64>)> {
+    kinds_with_index(doc, ids)
+        .into_iter()
+        .map(|(_, message, ids)| (message, ids))
+        .collect()
+}
+
+/// [`kinds_among`], each kind with its place among the kinds, which does not change as the selection
+/// does, so a kind can be kept while the selection changes.
+#[must_use]
+pub fn kinds_with_index(doc: &Document, ids: &[u64]) -> Vec<(usize, Message, Vec<u64>)> {
     let chosen: HashSet<u64> = ids.iter().copied().collect();
     let mut found: [Vec<u64>; KINDS.len()] = std::array::from_fn(|_| Vec::new());
     for object in doc
@@ -92,14 +102,15 @@ pub fn kinds_among(doc: &Document, ids: &[u64]) -> Vec<(Message, Vec<u64>)> {
     KINDS
         .iter()
         .zip(found)
-        .filter(|(_, ids)| !ids.is_empty())
-        .map(|((one, many), ids)| {
+        .enumerate()
+        .filter(|(_, (_, ids))| !ids.is_empty())
+        .map(|(index, ((one, many), ids))| {
             let message = if ids.len() == 1 {
                 Message::new(one)
             } else {
                 Message::with(many, vec![ids.len().to_string()])
             };
-            (message, ids)
+            (index, message, ids)
         })
         .collect()
 }

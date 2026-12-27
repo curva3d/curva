@@ -175,6 +175,23 @@ mod tests {
     }
 
     #[test]
+    fn a_varies_field_entered_and_left_empty_writes_nothing() {
+        // Objects that differ show "Varies"; a click in the field and a leave with nothing typed,
+        // as when the user only tabs through, must not write any value back.
+        for unit in [Unit::Millimetres, Unit::Metres, Unit::Feet, Unit::Inches] {
+            assert_eq!(row("length", unit, None, Some("")).0, None, "{unit:?}");
+        }
+    }
+
+    #[test]
+    fn a_varies_field_takes_a_typed_value_for_all() {
+        assert_eq!(
+            row("length", Unit::Millimetres, None, Some("1000")).0,
+            Some(1.0)
+        );
+    }
+
+    #[test]
     fn every_layer_thickness_survives_the_way_there_and_back() {
         for unit in [Unit::Millimetres, Unit::Metres, Unit::Feet, Unit::Inches] {
             let measure = Measure::length(unit);

@@ -137,10 +137,20 @@ pub(crate) fn fact_row(ui: &mut egui::Ui, name: &str, value: &str) {
 /// Words to click, such as the kinds a selection holds, as chips that wrap; returns the one
 /// clicked.
 pub(crate) fn kind_chips(ui: &mut egui::Ui, kinds: &[String]) -> Option<usize> {
+    kind_chips_chosen(ui, kinds, None)
+}
+
+/// [`kind_chips`], with the chip at `on`, if any, shown as chosen.
+pub(crate) fn kind_chips_chosen(
+    ui: &mut egui::Ui,
+    kinds: &[String],
+    on: Option<usize>,
+) -> Option<usize> {
     let mut clicked = None;
     super::chip_row(ui, |ui| {
         for (index, kind) in kinds.iter().enumerate() {
-            let chip = super::toggle(ui, &mut false, kind.as_str());
+            let mut chosen = on == Some(index);
+            let chip = super::toggle(ui, &mut chosen, kind.as_str());
             crate::ui_checks::note_spot(ui.ctx(), ("kind", kind), chip.rect);
             if chip.clicked() {
                 clicked = Some(index);

@@ -529,6 +529,7 @@ ui.properties.linetype = Linetype
 ui.width.by_layer = By layer
 ui.width.default = Default
 ui.width.varies = Varies
+ui.wall.length_refused = {0} of the walls could not change: locked, bent or too short.
 ui.width.mm = {0} mm
 ui.width.custom = Other:
 ui.kind.line = Line

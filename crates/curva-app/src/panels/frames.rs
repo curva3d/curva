@@ -6,6 +6,10 @@ use crate::*;
 /// The panels' focus, sliding and dragging.
 #[derive(Default)]
 pub(crate) struct Frames {
+    /// The kind of the selection the Properties panel is kept to, if one is picked.
+    pub(crate) panel_kind: Option<usize>,
+    /// What a length change left as it was, shown under its row until the selection changes.
+    pub(crate) length_note: Option<String>,
     /// Focus mode: the panels slid out of view.
     pub(crate) focus: bool,
     /// The command line's own state.

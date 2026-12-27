@@ -21,6 +21,10 @@ impl Curva {
             return self.command_settings(ui);
         }
         let selection = self.doc.selection();
+        if selection.len() < 2 {
+            self.frames.panel_kind = None;
+            self.frames.length_note = None;
+        }
         match selection.as_slice() {
             [] => self.view_properties(ui),
             [only] => {
@@ -39,22 +43,41 @@ impl Curva {
                 let count = vec![several.len().to_string()];
                 let title = Message::with("ui.properties.count", count);
                 ui_kit::panel_title(ui, &self.text.render(&title), "");
-                self.kinds_selected(ui, several);
-                self.opo_properties(ui, several, Part::Shapes);
+                let for_panel = self.kinds_selected(ui, several);
+                self.opo_properties(ui, &for_panel, Part::Shapes);
                 self.shared_properties(ui, several);
-                self.opo_properties(ui, several, Part::Describes);
+                self.opo_properties(ui, &for_panel, Part::Describes);
                 self.command_buttons(ui, [("ui.properties.isolate", "Isolate"), GROUP]);
             }
         }
     }
 
-    /// How many of each kind are selected; clicking one leaves only that kind selected.
-    fn kinds_selected(&mut self, ui: &mut egui::Ui, selection: &[u64]) {
-        let kinds = curva_commands::selection_report::kinds_among(&self.doc, selection);
-        let words: Vec<String> = kinds.iter().map(|(m, _)| self.text.render(m)).collect();
-        let clicked = ui_kit::kind_chips(ui, &words);
-        if let Some((_, ids)) = clicked.and_then(|index| kinds.get(index)) {
-            self.doc.select(ids);
+    /// How many of each kind are selected, as chips. Clicking a chip keeps the panel to that kind,
+    /// and clicking it again keeps the panel to all of them. The selection on screen does not change.
+    /// Returns the objects the panel's settings are for.
+    fn kinds_selected(&mut self, ui: &mut egui::Ui, selection: &[u64]) -> Vec<u64> {
+        let kinds = curva_commands::selection_report::kinds_with_index(&self.doc, selection);
+        let kept = self
+            .frames
+            .panel_kind
+            .filter(|kind| kinds.iter().any(|(index, _, _)| index == kind));
+        let on = kept.and_then(|kind| kinds.iter().position(|(index, _, _)| *index == kind));
+        let words: Vec<String> = kinds
+            .iter()
+            .map(|(_, message, _)| self.text.render(message))
+            .collect();
+        self.frames.panel_kind = match ui_kit::kind_chips_chosen(ui, &words, on) {
+            Some(position) if kept == Some(kinds[position].0) => None,
+            Some(position) => Some(kinds[position].0),
+            None => kept,
+        };
+        let chosen = self
+            .frames
+            .panel_kind
+            .and_then(|kind| kinds.iter().find(|(index, _, _)| *index == kind));
+        match chosen {
+            Some((_, _, ids)) => ids.clone(),
+            None => selection.to_vec(),
         }
     }
 
