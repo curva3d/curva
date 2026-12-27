@@ -90,7 +90,7 @@ fn pairs(bases: &[Point], neighbours: bool, tol: f64) -> Vec<(usize, usize)> {
     out
 }
 
-/// The beams between the picked columns: one per pair, each on its columns' level and elevation.
+/// The beams between the picked columns: one per pair, each on the current level plus the elevation.
 pub(super) fn beams_between(cx: &Context<'_>) -> Result<Made, Message> {
     let Some(Value::Objects(ids)) = cx.values.first() else {
         return Ok(Made::default());
@@ -102,7 +102,7 @@ pub(super) fn beams_between(cx: &Context<'_>) -> Result<Made, Message> {
     let mut add: Vec<Shape> = Vec::new();
     for (i, j) in pairs(&bases, neighbours, tol) {
         let (a, b) = (bases[i], bases[j]);
-        // Both ends at the first column's height, so the beam is level as the columns stand.
+        // Both ends share a height (beam_path sets it from the current level), so the beam is level.
         let path = beam_path(cx, a, [b[0], b[1], a[2]]);
         add.extend(beam_shapes(cx, path)?);
     }
@@ -176,7 +176,8 @@ mod tests {
 
     #[test]
     fn columns_a_few_millimetres_off_a_straight_grid_keep_it_straight() {
-        // The 6000 by 4000 grid with each column 2 to 3 mm off: the turn is 0.03 degrees, not 45.
+        // The 6000 by 4000 grid with each column 2 to 3 mm off: the turn is 0.036 degrees, not 45.
+        // Turned back, the bottom pair sits 5.75 mm apart across the grid, so the tolerance is 10 mm.
         let bases = [
             p(0.0, 0.0),
             p(6003.0, -2.0),
@@ -184,7 +185,7 @@ mod tests {
             p(6000.0, 4001.0),
         ];
         assert!(grid_turn(&bases).to_degrees().abs() < 0.1);
-        assert_eq!(pairs(&bases, true, 5.0).len(), 4);
+        assert_eq!(pairs(&bases, true, 10.0).len(), 4);
     }
 
     #[test]
