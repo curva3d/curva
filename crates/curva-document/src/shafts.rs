@@ -10,16 +10,16 @@ pub fn reaches(base: f64, top: f64, slab_bottom: f64, slab_top: f64) -> bool {
 }
 
 /// The key of the user text that marks a closed curve as a shaft. Its value is `base top`, in
-/// millimetres, as [`format_span`] writes it.
+/// metres, as [`format_span`] writes it.
 pub const SHAFT_KEY: &str = ".curva.shaft";
 
-/// The shaft span as the user text holds it: `base top`, in millimetres.
+/// The shaft span as the user text holds it: `base top`, in metres.
 #[must_use]
 pub fn format_span(base: f64, top: f64) -> String {
     format!("{base} {top}")
 }
 
-/// The base and top a shaft text holds, or `None` when it is not a shaft span with `base < top`.
+/// The base and top a shaft text holds, in metres, or `None` when it is not a shaft span with `base < top`.
 #[must_use]
 pub fn parse_span(text: &str) -> Option<(f64, f64)> {
     let mut parts = text.split_whitespace();
@@ -34,20 +34,20 @@ mod tests {
 
     #[test]
     fn a_span_is_kept_as_base_and_top_in_millimetres() {
-        assert_eq!(parse_span(&format_span(0.0, 6000.0)), Some((0.0, 6000.0)));
-        assert_eq!(parse_span("3200 6000"), Some((3200.0, 6000.0)));
-        assert_eq!(parse_span("6000 0"), None);
-        assert_eq!(parse_span("0 6000 1"), None);
+        assert_eq!(parse_span(&format_span(0.0, 6.0)), Some((0.0, 6.0)));
+        assert_eq!(parse_span("3.2 6"), Some((3.2, 6.0)));
+        assert_eq!(parse_span("6 0"), None);
+        assert_eq!(parse_span("0 6 1"), None);
         assert_eq!(parse_span("nothing"), None);
     }
 
     #[test]
     fn a_shaft_cuts_only_the_slabs_its_height_reaches() {
-        // Three slabs, 200 mm thick at 0, 3000 and 6000 mm; the shaft runs from 0 to 6000 mm.
-        assert!(reaches(0.0, 6000.0, 0.0, 200.0));
-        assert!(reaches(0.0, 6000.0, 3000.0, 3200.0));
-        assert!(reaches(0.0, 6000.0, 5800.0, 6000.0));
-        // A shaft from 3200 mm to 6000 mm only touches the first slab's top face: not cut.
-        assert!(!reaches(3200.0, 6000.0, 0.0, 200.0));
+        // Three slabs, 0.2 m thick at 0, 3 and 6 m; the shaft runs from 0 to 6 m.
+        assert!(reaches(0.0, 6.0, 0.0, 0.2));
+        assert!(reaches(0.0, 6.0, 3.0, 3.2));
+        assert!(reaches(0.0, 6.0, 5.8, 6.0));
+        // A shaft from 3.2 m to 6 m only touches the first slab's top face: not cut.
+        assert!(!reaches(3.2, 6.0, 0.0, 0.2));
     }
 }
