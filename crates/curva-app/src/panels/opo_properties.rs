@@ -14,6 +14,7 @@ use curva_architecture::windows::WINDOW_TYPE;
 use curva_document::levels::Levels;
 use curva_document::opo::OpoObject;
 use serde_json::Value;
+use serde_json::json;
 use std::collections::{HashMap, HashSet};
 use std::ops::RangeInclusive;
 
@@ -611,6 +612,18 @@ impl Curva {
 /// A setting that is words.
 fn text_of(value: &Value) -> String {
     value.as_str().unwrap_or_default().to_owned()
+}
+
+/// Sets a wall's base offset in millimetres, stored in metres as the command stores it. One step.
+pub(crate) fn set_wall_base_offset(doc: &mut Document, id: u64, mm: f64) -> bool {
+    if !mm.is_finite() {
+        return false;
+    }
+    doc.edit_opo(id, |wall| {
+        wall.values
+            .insert("base_offset".to_owned(), json!(mm / 1000.0));
+    });
+    true
 }
 
 #[cfg(test)]

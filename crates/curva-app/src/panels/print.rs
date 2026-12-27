@@ -218,6 +218,13 @@ impl Curva {
                 egui::Button::new(say("ui.print.go")),
             )
             .clicked();
+        let export = ui
+            .add_enabled(
+                !chosen.is_empty() && !busy,
+                egui::Button::new(say("ui.print.export_drawing")),
+            )
+            .clicked();
+        let export_black = panel.black;
         if let Some(key) = print_notice(&self.doc, &chosen) {
             ui.label(say(key));
         }
@@ -226,12 +233,33 @@ impl Curva {
             let missing = panel.preview.unhatched().to_vec();
             self.notice_unhatched(&missing);
         }
+        self.act_on_buttons(go, export, job, export_black, &chosen);
+    }
+
+    /// Prints or saves the job the Print button asked for, or exports the ticked layouts to one
+    /// DXF or DWG file, one sheet each, as drawn on their sheets.
+    fn act_on_buttons(
+        &mut self,
+        go: bool,
+        export: bool,
+        job: PrintJob,
+        black: bool,
+        chosen: &[u64],
+    ) {
         if go {
             if job.to == PrintTo::Printer {
                 self.print(&job);
             } else {
-                self.ask_where_to_save(job, &chosen);
+                self.ask_where_to_save(job, chosen);
             }
+        }
+        if export {
+            let drawing = PrintJob {
+                layouts: chosen.to_vec(),
+                black,
+                to: PrintTo::Sheets(String::new()),
+            };
+            self.ask_where_to_save(drawing, chosen);
         }
     }
 
@@ -248,6 +276,19 @@ impl Curva {
                 ))
             })
             .unwrap_or_else(|| self.text.render(&Message::new("ui.untitled")));
+        if matches!(job.to, PrintTo::Sheets(_)) {
+            let filter = self.text.render(&Message::new("files.dxf"));
+            let dialog = rfd::AsyncFileDialog::new()
+                .add_filter(filter, &["dxf", "dwg"])
+                .set_file_name(format!("{name}.dxf"));
+            let (send, picked) = std::sync::mpsc::channel();
+            std::thread::spawn(move || {
+                let chosen = pollster::block_on(dialog.save_file());
+                let _ = send.send(chosen.map(|file| file.path().to_path_buf()));
+            });
+            self.print_panel.saving = Some((picked, job));
+            return;
+        }
         if matches!(job.to, PrintTo::PdfEachSheet(_)) {
             let dialog = rfd::AsyncFileDialog::new()
                 .set_title(self.text.render(&Message::new("ui.print.each_sheet")));
@@ -340,12 +381,23 @@ impl Curva {
                 return;
             }
             let mut path = path.display().to_string();
-            if !path.to_ascii_lowercase().ends_with(".pdf") {
-                path.push_str(".pdf");
-            }
-            let key = model_key(&self.doc);
-            self.print_panel.last_pdf.insert(key, PathBuf::from(&path));
-            job.to = PrintTo::Pdf(path);
+            job.to = match job.to {
+                PrintTo::Sheets(_) => {
+                    let lower = path.to_ascii_lowercase();
+                    if !lower.ends_with(".dxf") && !lower.ends_with(".dwg") {
+                        path.push_str(".dxf");
+                    }
+                    PrintTo::Sheets(path)
+                }
+                _ => {
+                    if !path.to_ascii_lowercase().ends_with(".pdf") {
+                        path.push_str(".pdf");
+                    }
+                    let key = model_key(&self.doc);
+                    self.print_panel.last_pdf.insert(key, PathBuf::from(&path));
+                    PrintTo::Pdf(path)
+                }
+            };
             self.print(&job);
         }
     }
