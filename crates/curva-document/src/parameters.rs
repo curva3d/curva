@@ -3,13 +3,14 @@
 //! copied and saved with the object as its other values are. This module checks the type and the
 //! name; the Properties rows, table columns, tags, IFC property sets and `.3dm` come on top of it.
 
+use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
 /// The prefix of a custom parameter's key in an object's `values`.
 pub const PREFIX: &str = "custom:";
 
 /// What a custom parameter holds.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum ParamType {
     /// Any text.
     Text,
@@ -26,7 +27,7 @@ pub enum ParamType {
 }
 
 /// A custom parameter: its name, its type and its default.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Parameter {
     /// The name shown in Properties and in tables.
     pub name: String,
@@ -34,6 +35,17 @@ pub struct Parameter {
     pub kind: ParamType,
     /// The value an object holds until it is set.
     pub default: Value,
+}
+
+/// A definition in the file: a parameter and the class of object it is added to (an IFC class
+/// or an OPO type, such as `IfcWall`). A new object of that class gets the parameter with its
+/// default; the definition is kept with the file.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CustomDef {
+    /// The object class the parameter belongs to.
+    pub class: String,
+    /// The parameter itself.
+    pub parameter: Parameter,
 }
 
 /// Why a parameter, a name, a choice list or a value is refused.
@@ -367,5 +379,87 @@ mod default_unit_tests {
         assert!((stored - 0.9).abs() < 1e-9, "{stored}");
         let shown = p.shown(&Map::new(), 0.001).as_f64().unwrap();
         assert!((shown - 900.0).abs() < 1e-6, "{shown}");
+    }
+}
+
+/// Adds a definition for `class`, refused when the class already has a parameter of that name
+/// (ignoring case). Objects of the class read the default until they set their own value.
+///
+/// # Errors
+///
+/// [`ParamError::Name`] when the class already has a parameter of this name.
+pub fn define(
+    defs: &mut Vec<CustomDef>,
+    class: &str,
+    parameter: Parameter,
+) -> Result<(), ParamError> {
+    if defs
+        .iter()
+        .any(|d| d.class == class && d.parameter.name.eq_ignore_ascii_case(&parameter.name))
+    {
+        return Err(ParamError::Name);
+    }
+    defs.push(CustomDef {
+        class: class.to_owned(),
+        parameter,
+    });
+    Ok(())
+}
+
+/// Removes the definition of `name` for `class`, and tells whether there was one.
+pub fn remove(defs: &mut Vec<CustomDef>, class: &str, name: &str) -> bool {
+    let before = defs.len();
+    defs.retain(|d| !(d.class == class && d.parameter.name.eq_ignore_ascii_case(name)));
+    defs.len() != before
+}
+
+#[cfg(test)]
+mod definition_tests {
+    use super::*;
+
+    #[test]
+    fn a_class_cannot_have_two_parameters_of_one_name() {
+        let mut defs = Vec::new();
+        let p = Parameter::new("Fire rating", ParamType::Text, "EI60").unwrap();
+        define(&mut defs, "IfcWall", p.clone()).unwrap();
+        assert_eq!(
+            define(&mut defs, "IfcWall", p.clone()),
+            Err(ParamError::Name)
+        );
+        // Another class may have a parameter of the same name.
+        define(&mut defs, "IfcSlab", p).unwrap();
+        assert_eq!(defs.len(), 2);
+    }
+
+    #[test]
+    fn a_definition_is_removed_by_class_and_name() {
+        let mut defs = Vec::new();
+        let p = Parameter::new("Fire rating", ParamType::Text, "EI60").unwrap();
+        define(&mut defs, "IfcWall", p).unwrap();
+        assert!(!remove(&mut defs, "IfcSlab", "Fire rating"));
+        assert!(remove(&mut defs, "IfcWall", "fire rating"));
+        assert!(defs.is_empty());
+    }
+
+    #[test]
+    fn a_definition_survives_a_save_and_load() {
+        let mut defs = Vec::new();
+        let p = Parameter::new(
+            "Finish",
+            ParamType::List(vec!["Glass".into(), "Timber".into()]),
+            "timber",
+        )
+        .unwrap();
+        define(&mut defs, "IfcWall", p).unwrap();
+        let text = serde_json::to_string(&defs).unwrap();
+        let back: Vec<CustomDef> = serde_json::from_str(&text).unwrap();
+        assert_eq!(back, defs);
+    }
+
+    #[test]
+    fn a_new_object_reads_the_default_until_it_sets_its_own_value() {
+        let p = Parameter::new("Fire rating", ParamType::Text, "EI60").unwrap();
+        let fresh = Map::new();
+        assert_eq!(p.value(&fresh), json!("EI60"));
     }
 }

@@ -75,6 +75,9 @@ pub struct State {
     /// The levels (spec `levels.md`); files leave this out until there is one.
     #[serde(default, skip_serializing_if = "levels::Levels::is_unused")]
     pub levels: levels::Levels,
+    /// The custom parameters defined in the file (`parameters`); files leave out an empty list.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub custom_parameters: Vec<crate::parameters::CustomDef>,
 }
 
 impl State {
@@ -333,6 +336,7 @@ impl State {
             linetypes,
             opo_types,
             levels,
+            custom_parameters,
         } = self;
         objects.len() == other.objects.len()
             && objects
@@ -362,6 +366,7 @@ impl State {
             && *linetypes == other.linetypes
             && *opo_types == other.opo_types
             && *levels == other.levels
+            && *custom_parameters == other.custom_parameters
     }
 }
 
@@ -444,6 +449,7 @@ impl Default for State {
             linetypes: Vec::new(),
             opo_types: Vec::new(),
             levels: levels::Levels::default(),
+            custom_parameters: Vec::new(),
         }
     }
 }
