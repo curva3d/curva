@@ -75,6 +75,20 @@ pub enum OptionKind {
     Flip(&'static str, &'static str),
 }
 
+impl OptionKind {
+    /// Whether the option's number is a length, shown and typed in the model's unit.
+    #[must_use]
+    pub fn is_length(&self) -> bool {
+        matches!(
+            self,
+            Self::Distance { .. }
+                | Self::SignedDistance { .. }
+                | Self::Distances(_)
+                | Self::Tolerance
+        )
+    }
+}
+
 /// One option of a command.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct OptionDef {

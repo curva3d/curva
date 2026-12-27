@@ -2,106 +2,45 @@
 //!
 //! OPO keeps every length in metres. A person sees and types it in the model's own unit, with the
 //! unit beside it. What is a length is said by the object's definition (the setting's kind), so
-//! every row that shows one goes through [`Measure::of`] and none decides for itself.
+//! every row that shows one goes through [`Measure::of`] and none decides for itself. The numbers
+//! are in `curva_document::Measure`; this module draws them.
 
 use crate::panels::opo_properties::committed_drag;
-use curva_document::{Unit, units::parse_length};
+use curva_document::{Measure, units::parse_length};
 use eframe::egui;
 use std::ops::RangeInclusive;
 
-/// How a setting's number is shown, and how what is typed goes back to what OPO keeps.
-#[derive(Clone, Copy, Debug)]
-pub(crate) struct Measure {
-    /// The model's unit, for a length.
-    length: Option<Unit>,
-    /// What stands after the number.
-    suffix: &'static str,
-}
-
-impl Measure {
-    /// The measure of a setting of the kind its object's definition gives it, in a model in `unit`.
-    pub(crate) fn of(kind: &str, unit: Unit) -> Self {
-        match kind {
-            "length" => Self::length(unit),
-            "angle" => Self {
-                length: None,
-                suffix: "°",
-            },
-            _ => Self {
-                length: None,
-                suffix: "",
-            },
-        }
-    }
-
-    /// A length, in a model in `unit`.
-    pub(crate) fn length(unit: Unit) -> Self {
-        let suffix = match unit {
-            Unit::Millimetres => " mm",
-            Unit::Metres => " m",
-            Unit::Feet => " ft",
-            Unit::Inches => " in",
-        };
-        Self {
-            length: Some(unit),
-            suffix,
-        }
-    }
-
-    /// How much the shown number is for each one OPO keeps.
-    fn scale(self) -> f64 {
-        self.length.map_or(1.0, |unit| 1000.0 / unit.millimetres())
-    }
-
-    /// The most decimals shown: a length to a hundredth of a millimetre or about that.
-    fn decimals(self) -> usize {
-        match self.length {
-            Some(Unit::Metres) => 5,
-            Some(Unit::Feet) => 4,
-            Some(Unit::Inches) => 3,
-            Some(Unit::Millimetres) => 2,
-            None => 4,
-        }
-    }
-
-    /// The number to show for what OPO keeps.
-    pub(crate) fn shown(self, kept: f64) -> f64 {
-        kept * self.scale()
-    }
-
-    /// What OPO keeps for a shown number. A length is kept to a millionth of a millimetre, so 900
-    /// mm is 0.9 m and nothing beside it.
-    pub(crate) fn kept(self, shown: f64) -> f64 {
-        if self.length.is_none() {
-            return shown;
-        }
-        const PER_METRE: f64 = 1e9;
-        (shown / self.scale() * PER_METRE).round() / PER_METRE
-    }
-
+/// How a [`Measure`] is drawn and edited.
+pub(crate) trait MeasureField {
     /// `field` with the unit beside the number. A length may be typed in another unit (`90cm`).
     /// `speed` is what a drag of one point adds, as OPO keeps it.
-    pub(crate) fn field<'a>(self, field: egui::DragValue<'a>, speed: f64) -> egui::DragValue<'a> {
+    fn field<'a>(self, field: egui::DragValue<'a>, speed: f64) -> egui::DragValue<'a>;
+
+    /// A setting's number, edited in place: what OPO is to keep, once, when it was changed.
+    /// `range` and `speed` are as OPO keeps them.
+    fn edit(
+        self,
+        ui: &mut egui::Ui,
+        key: egui::Id,
+        kept: f64,
+        range: &RangeInclusive<f64>,
+        speed: f64,
+    ) -> Option<f64>;
+}
+
+impl MeasureField for Measure {
+    fn field<'a>(self, field: egui::DragValue<'a>, speed: f64) -> egui::DragValue<'a> {
         let field = field
             .speed(speed * self.scale())
             .max_decimals(self.decimals())
-            .suffix(self.suffix);
-        match self.length {
+            .suffix(self.suffix());
+        match self.length_unit() {
             Some(unit) => field.custom_parser(move |typed| parse_length(typed, unit)),
             None => field,
         }
     }
 
-    /// Whether a number in the field is another than the one shown, and not only its rounding: a
-    /// field left as it was must not change a length that has more decimals than it shows.
-    fn differs(self, number: f64, shown: f64) -> bool {
-        let last = 10f64.powi(-i32::try_from(self.decimals()).unwrap_or(0));
-        (number - shown).abs() > last * 0.501
-    }
-
-    /// A setting's number, edited in place: what OPO is to keep, once, when it was changed.
-    /// `range` and `speed` are as OPO keeps them.
-    pub(crate) fn edit(
+    fn edit(
         self,
         ui: &mut egui::Ui,
         key: egui::Id,
