@@ -40,6 +40,7 @@ impl Curva {
             Some(page) => page,
             None => (self.scene_for(&style), pane_faces),
         };
+        let hidden_here = self.pane_hidden_objects(pane);
         Drawing {
             clips,
             slot: pane,
@@ -61,7 +62,7 @@ impl Curva {
             mesh_wires: Arc::clone(&self.drawing.mesh_wires),
             objects: Arc::clone(&self.drawing.objects),
             selection: Arc::clone(&self.drawing.selection),
-            hidden: Arc::default(),
+            hidden: hidden_here,
             overlay: Arc::clone(&frame.overlay),
             preview_faces: Arc::clone(&frame.preview_faces),
             matrix: camera.matrix(size[0] / size[1]),
