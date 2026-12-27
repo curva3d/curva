@@ -426,6 +426,7 @@ prompt.distance.start = First point
 prompt.distance.end = Second point
 done.distance = Distance: {0}. Angle in the plane {1}°, elevation {2}°; dx {3}, dy {4}, dz {5}.
 prompt.length.objects = Select curves to measure, then press Enter
+prompt.length.units = Unit to show the length in
 done.length = Length: {0}
 prompt.area.objects = Select closed curves to measure, then press Enter
 done.area = Area: {0}

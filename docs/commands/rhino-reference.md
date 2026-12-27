@@ -167,8 +167,8 @@ Rhino's steps in order, Rhino's options, which of them Curva has, and its status
 | Command | Rhino's steps | Rhino's options | In Curva | Status |
 |---|---|---|---|---|
 | Distance | First point; second point | `Units` | none | partly |
-| Length | Select curves or edges | `Units` | none | partly |
-| Area | Select objects | `Units` | none | partly |
+| Length | Select curves or edges | `Units` | Units | partly |
+| Area | Select objects | `Units` | Units | partly |
 | Volume | Select objects | `Units` | none | partly |
 
 ## Views and files
