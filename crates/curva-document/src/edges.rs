@@ -58,6 +58,22 @@ impl Document {
         self.replace_shape_all(id, shape);
     }
 
+    /// Replaces several objects' shapes in one change. A hidden or locked object is left as it is
+    /// and counted, except a door or window whose wall is in the same change: it goes with its
+    /// wall, as the wall's own rule says.
+    pub fn replace_shapes(&mut self, changes: Vec<(u64, Shape)>) {
+        let changing: Vec<u64> = changes.iter().map(|(id, _)| *id).collect();
+        for (id, shape) in changes {
+            let with_wall = self
+                .opo_object(id)
+                .and_then(|opo| opo.host)
+                .is_some_and(|host| changing.contains(&host.wall));
+            if with_wall || !self.count_left(&[id]).is_empty() {
+                self.replace_shape_all(id, shape);
+            }
+        }
+    }
+
     /// Replaces an object's shape even when it is locked or hidden: for a wall rebuilding its own
     /// corners, or a live input following its boolean.
     pub(crate) fn replace_shape_all(&mut self, id: u64, shape: Shape) {
