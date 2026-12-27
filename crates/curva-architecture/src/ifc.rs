@@ -76,7 +76,14 @@ fn building_with_skips(
         let (footprint, faces, height, lift) = match outline_or_faces(&object.body, a, b) {
             Ok(written) => written,
             Err(error) => {
-                skipped.push(format!("wall {}: {error}, so it is left out", k + 1));
+                // Its doors go with it: say so, rather than drop them without a word.
+                let lost = doors.iter().filter(|d| d.wall == k).count();
+                let with = match lost {
+                    0 => String::new(),
+                    1 => " with its door".to_owned(),
+                    n => format!(" with its {n} doors"),
+                };
+                skipped.push(format!("wall {}: {error}, so it is left out{with}", k + 1));
                 continue;
             }
         };
