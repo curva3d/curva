@@ -177,29 +177,47 @@ pub fn products(file: &File) -> Result<Products, String> {
 fn bodies(lookup: &Lookup, entity: &Entity, frame: &Frame, out: &mut Products) -> Bodies {
     let mut bodies = Bodies::default();
     for (kind, read) in body::items_of(lookup, entity) {
-        match read {
-            Ok(Item::Extrusion {
-                position,
-                direction,
-                depth,
-                profile,
-            }) => match prism_of(&position.within(frame), direction, depth, &profile) {
-                Ok(prism) => bodies.prisms.push(prism),
-                Err(reason) => count(out, kind, reason),
-            },
-            Ok(Item::Faces { points, triangles }) => {
-                let base = u32::try_from(bodies.points.len()).unwrap_or(u32::MAX);
-                bodies.points.extend(points.iter().map(|p| frame.apply(*p)));
-                bodies.triangles.extend(
-                    triangles
-                        .iter()
-                        .map(|[a, b, c]| [base + index(*a), base + index(*b), base + index(*c)]),
-                );
-            }
-            Err(reason) => count(out, kind, reason),
-        }
+        add_item(kind, read, frame, &mut bodies, out);
     }
     bodies
+}
+
+/// One item read into `bodies`, placed by `frame` (its frame in the root). A mapped item's items go in
+/// under its transform, which is itself placed by `frame`.
+fn add_item(
+    kind: String,
+    read: Result<Item, String>,
+    frame: &Frame,
+    bodies: &mut Bodies,
+    out: &mut Products,
+) {
+    match read {
+        Ok(Item::Extrusion {
+            position,
+            direction,
+            depth,
+            profile,
+        }) => match prism_of(&position.within(frame), direction, depth, &profile) {
+            Ok(prism) => bodies.prisms.push(prism),
+            Err(reason) => count(out, kind, reason),
+        },
+        Ok(Item::Faces { points, triangles }) => {
+            let base = u32::try_from(bodies.points.len()).unwrap_or(u32::MAX);
+            bodies.points.extend(points.iter().map(|p| frame.apply(*p)));
+            bodies.triangles.extend(
+                triangles
+                    .iter()
+                    .map(|[a, b, c]| [base + index(*a), base + index(*b), base + index(*c)]),
+            );
+        }
+        Ok(Item::Mapped { transform, items }) => {
+            let placed = transform.within(frame);
+            for (inner_kind, inner) in items {
+                add_item(inner_kind, inner, &placed, bodies, out);
+            }
+        }
+        Err(reason) => count(out, kind, reason),
+    }
 }
 
 /// An extrusion in the root frame: its profile as outlines, and its direction as a unit vector in the
@@ -440,6 +458,37 @@ ENDSEC;\nEND-ISO-10303-21;\n";
             )),
             Some(&1)
         );
+    }
+
+    #[test]
+    fn a_mapped_item_is_placed_by_its_target_transform() {
+        // A column whose body is the wall's rectangle, shared through a map and moved 5000 along x.
+        let text = FILE.replace(
+            "ENDSEC;\nEND-ISO-10303-21;\n",
+            "#21=IFCCARTESIANPOINT((0.,0.,0.));\n\
+#22=IFCAXIS2PLACEMENT3D(#21,$,$);\n\
+#23=IFCSHAPEREPRESENTATION($,'Body','SweptSolid',(#6));\n\
+#24=IFCREPRESENTATIONMAP(#22,#23);\n\
+#25=IFCCARTESIANPOINT((5000.,0.,0.));\n\
+#26=IFCCARTESIANTRANSFORMATIONOPERATOR3D($,$,#25,$,$);\n\
+#27=IFCMAPPEDITEM(#24,#26);\n\
+#28=IFCSHAPEREPRESENTATION($,'Body','MappingItem',(#27));\n\
+#29=IFCPRODUCTDEFINITIONSHAPE($,$,(#28));\n\
+#30=IFCCOLUMN('mc',$,$,$,$,#9,#29,$);\n\
+ENDSEC;\nEND-ISO-10303-21;\n",
+        );
+        let file = read(&text).expect("a file");
+        let found = products(&file).expect("products");
+        let column = found
+            .imported
+            .iter()
+            .find(|i| i.class == "IFCCOLUMN")
+            .expect("a column");
+        assert_eq!(column.prisms.len(), 1);
+        let Outline::Polygon(outline) = &column.prisms[0].outer else {
+            panic!("a polygon outline");
+        };
+        assert_eq!(outline[0], [4000.0, -115.0, 0.0]);
     }
 
     #[test]

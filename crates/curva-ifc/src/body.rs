@@ -5,6 +5,9 @@
 //! frame of the product's placement, not yet moved to the root.
 
 use crate::model::{Frame, Lookup, axis2, direction, number, point};
+
+/// How deep mapped items may nest before they are taken for a loop.
+const MAX_MAPPED: u32 = 16;
 use crate::read::{Entity, Value};
 
 /// One representation item, read as far as this reader goes.
@@ -22,6 +25,12 @@ pub enum Item {
     Faces {
         points: Vec<[f64; 3]>,
         triangles: Vec<[usize; 3]>,
+    },
+    /// A mapped item: the items of a shared representation, each read, placed by `transform` (the
+    /// target of the mapping) in the frame of the product.
+    Mapped {
+        transform: Frame,
+        items: Vec<(String, Result<Item, String>)>,
     },
 }
 
@@ -113,10 +122,19 @@ fn representations(
 ///
 /// When the item is of a kind this reader does not read yet, or is malformed; the reason names it.
 pub fn read_item(lookup: &Lookup, id: u32) -> Result<Item, String> {
+    read_at(lookup, id, 0)
+}
+
+/// An item read `depth` mapped items deep, so a mapped item that maps itself is refused.
+fn read_at(lookup: &Lookup, id: u32, depth: u32) -> Result<Item, String> {
+    if depth > MAX_MAPPED {
+        return Err("mapped items nest too deep, or loop".to_owned());
+    }
     let entity = lookup.get(id)?;
     match entity.kind.as_str() {
         "IFCEXTRUDEDAREASOLID" => extrusion(lookup, entity),
         "IFCTRIANGULATEDFACESET" => faces(lookup, entity),
+        "IFCMAPPEDITEM" => mapped(lookup, entity, depth),
         other => Err(format!("{other} is not read yet")),
     }
 }
@@ -471,4 +489,101 @@ ENDSEC;\nEND-ISO-10303-21;\n";
             .sum();
         twice.abs() / 2.0
     }
+}
+
+/// A mapped item: the representation it shares, each item read, placed by the transform of its target.
+/// Only a mapping origin at the root is read; any other is named.
+fn mapped(lookup: &Lookup, entity: &Entity, depth: u32) -> Result<Item, String> {
+    let map = lookup.get(reference(entity, 0)?)?;
+    if map.kind != "IFCREPRESENTATIONMAP" {
+        return Err(format!("a mapped item of {} is not read yet", map.kind));
+    }
+    let origin = axis2(lookup, reference(map, 0)?)?;
+    if origin != Frame::ROOT {
+        return Err("a mapping origin off the root is not read yet".to_owned());
+    }
+    let shape = lookup.get(reference(map, 1)?)?;
+    let transform = operator(lookup, reference(entity, 1)?)?;
+    let items = representation_items(lookup, shape, depth)?;
+    Ok(Item::Mapped { transform, items })
+}
+
+/// The items of a shape representation, each read at `depth`.
+fn representation_items(
+    lookup: &Lookup,
+    shape: &Entity,
+    depth: u32,
+) -> Result<Vec<(String, Result<Item, String>)>, String> {
+    let Some(Value::List(items)) = shape.args.get(3) else {
+        return Ok(Vec::new());
+    };
+    let mut out = Vec::new();
+    for item in items {
+        let Value::Ref(id) = item else { continue };
+        let kind = lookup
+            .get(*id)
+            .map_or_else(|_| "unknown".to_owned(), |e| e.kind.clone());
+        out.push((kind, read_at(lookup, *id, depth + 1)));
+    }
+    Ok(out)
+}
+
+/// A Cartesian transformation operator as a frame: its axes and origin. A scale other than one is not
+/// read.
+fn operator(lookup: &Lookup, id: u32) -> Result<Frame, String> {
+    let target = lookup.get(id)?;
+    if target.kind != "IFCCARTESIANTRANSFORMATIONOPERATOR3D" {
+        return Err(format!(
+            "a mapping target of {} is not read yet",
+            target.kind
+        ));
+    }
+    if let Some(scale) = target.args.get(3).and_then(number) {
+        if (scale - 1.0).abs() > 1e-12 {
+            return Err("a mapped item scaled is not read yet".to_owned());
+        }
+    }
+    let x = unit_or(optional_direction(lookup, target, 0)?, [1.0, 0.0, 0.0])?;
+    let y_hint = optional_direction(lookup, target, 1)?.unwrap_or([0.0, 1.0, 0.0]);
+    let z = match optional_direction(lookup, target, 4)? {
+        Some(z) => unit_or(Some(z), [0.0, 0.0, 1.0])?,
+        None => unit_or(Some(cross(x, y_hint)), [0.0, 0.0, 1.0])?,
+    };
+    let y = cross(z, x);
+    Ok(Frame {
+        origin: point(lookup, reference(target, 2)?)?,
+        x,
+        y,
+        z,
+    })
+}
+
+/// The direction an optional argument names, if it names one.
+fn optional_direction(
+    lookup: &Lookup,
+    entity: &Entity,
+    at: usize,
+) -> Result<Option<[f64; 3]>, String> {
+    match entity.args.get(at) {
+        Some(Value::Ref(id)) => direction(lookup, *id).map(Some),
+        _ => Ok(None),
+    }
+}
+
+/// The unit vector of `v`, or of `fallback` when `v` is absent.
+fn unit_or(v: Option<[f64; 3]>, fallback: [f64; 3]) -> Result<[f64; 3], String> {
+    let v = v.unwrap_or(fallback);
+    let length = (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt();
+    if length < 1e-12 {
+        return Err("a mapping axis has no length".to_owned());
+    }
+    Ok(v.map(|c| c / length))
+}
+
+fn cross(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
+    [
+        a[1] * b[2] - a[2] * b[1],
+        a[2] * b[0] - a[0] * b[2],
+        a[0] * b[1] - a[1] * b[0],
+    ]
 }
