@@ -33,6 +33,8 @@ pub(crate) struct Frames {
     pub(crate) opening_edit: Option<crate::opening_dimensions::OpeningEdit>,
     /// A window's sill or head being dragged, if any.
     pub(crate) sill_drag: Option<crate::window_sill_head::SillDrag>,
+    /// An opening's slide along its wall being dragged, if any.
+    pub(crate) slide_drag: Option<crate::grip_drag::Drag<()>>,
     /// A wall's side or down arrow being dragged, if any.
     pub(crate) arrow_drag: Option<crate::wall_arrows::ArrowDrag>,
     /// A wall's height grip being dragged, if any.

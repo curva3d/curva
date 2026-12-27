@@ -11,8 +11,6 @@
 use crate::grip_drag::{self, GripSpot};
 use crate::*;
 use curva_architecture::walls::WALL_TYPE;
-use curva_document::Shape;
-use curva_document::opo::PATH;
 use curva_kernel::Point;
 use serde_json::json;
 
@@ -127,6 +125,7 @@ impl Curva {
     /// The thickness grips: one on each face at mid-height. A drag moves that face and the other stays
     /// put, and the thickness it ends at is written as one undo step. Nothing for a wall with no core
     /// layer, since no one layer says what changes.
+    #[allow(clippy::too_many_arguments)]
     fn paint_thickness_grips(
         &mut self,
         ui: &egui::Ui,
@@ -271,69 +270,7 @@ impl Curva {
 /// the wall becomes the wall's length less the old one, and its hinge and swing turn with the
 /// path. A wall aligned to one face or core keeps its footprint, so its alignment mirrors too.
 pub(crate) fn flip_wall(doc: &mut Document, wall: u64) {
-    let Some(path) = doc
-        .opo_object(wall)
-        .and_then(|o| o.inputs.get(PATH))
-        .cloned()
-    else {
-        return;
-    };
-    let length: f64 = path
-        .windows(2)
-        .map(|pair| (pair[1][0] - pair[0][0]).hypot(pair[1][1] - pair[0][1]))
-        .sum();
-    let doors: Vec<u64> = doc
-        .state()
-        .objects
-        .iter()
-        .filter_map(|object| match &object.shape {
-            Shape::Opo(opo) if opo.host.as_ref().is_some_and(|h| h.wall == wall) => Some(object.id),
-            _ => None,
-        })
-        .collect();
-
-    let mark = doc.undo_mark();
-    let before = doc.state().clone();
-    doc.edit_opo(wall, |o| {
-        if let Some(path) = o.inputs.get_mut(PATH) {
-            path.reverse();
-        }
-        let mirrored = o
-            .values
-            .get("location_line")
-            .and_then(serde_json::Value::as_str)
-            .and_then(curva_architecture::walls::Alignment::from_opo)
-            .map(mirror_alignment);
-        if let Some(alignment) = mirrored {
-            o.values
-                .insert("location_line".to_owned(), json!(alignment.opo()));
-        }
-    });
-    for door in doors {
-        doc.edit_opo(door, |o| {
-            if let Some(host) = o.host.as_mut() {
-                host.distance = length - host.distance;
-                host.hinge_flipped = !host.hinge_flipped;
-                host.swing_flipped = !host.swing_flipped;
-            }
-        });
-    }
-    doc.squash_undo(mark, before);
-}
-
-/// The alignment as it reads from the other side of the path: a face or core on the left is one
-/// on the right, and the centres stay.
-fn mirror_alignment(
-    alignment: curva_architecture::walls::Alignment,
-) -> curva_architecture::walls::Alignment {
-    use curva_architecture::walls::Alignment;
-    match alignment {
-        Alignment::LeftFace => Alignment::RightFace,
-        Alignment::RightFace => Alignment::LeftFace,
-        Alignment::LeftCore => Alignment::RightCore,
-        Alignment::RightCore => Alignment::LeftCore,
-        other => other,
-    }
+    curva_architecture::wall_flip::flip_wall(doc, wall);
 }
 
 /// The flip arrow beside a wall: drawn at `at`, and true when it is clicked this frame.
@@ -503,6 +440,7 @@ mod tests {
     use curva_architecture::walls::Alignment;
     use curva_architecture::windows::WINDOW_TYPE;
     use curva_document::Document;
+    use curva_document::opo::PATH;
     use curva_document::opo::{Host, OpoObject};
 
     /// The point a distance along a path's polyline is at.
@@ -617,11 +555,20 @@ mod tests {
 
     #[test]
     fn a_face_mirrors_and_the_centres_stay() {
-        assert_eq!(mirror_alignment(Alignment::LeftFace), Alignment::RightFace);
-        assert_eq!(mirror_alignment(Alignment::RightCore), Alignment::LeftCore);
-        assert_eq!(mirror_alignment(Alignment::Centre), Alignment::Centre);
         assert_eq!(
-            mirror_alignment(Alignment::CoreCentre),
+            curva_architecture::wall_flip::mirror_alignment(Alignment::LeftFace),
+            Alignment::RightFace
+        );
+        assert_eq!(
+            curva_architecture::wall_flip::mirror_alignment(Alignment::RightCore),
+            Alignment::LeftCore
+        );
+        assert_eq!(
+            curva_architecture::wall_flip::mirror_alignment(Alignment::Centre),
+            Alignment::Centre
+        );
+        assert_eq!(
+            curva_architecture::wall_flip::mirror_alignment(Alignment::CoreCentre),
             Alignment::CoreCentre
         );
     }
