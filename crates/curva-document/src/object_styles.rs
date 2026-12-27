@@ -37,6 +37,23 @@ pub struct ObjectStyle {
     pub extra: BTreeMap<String, serde_json::Value>,
 }
 
+impl ObjectStyle {
+    /// True when the two hold the same sizes, and the same layers in the same order with the same
+    /// thickness, function, core and material. Names and layer ids are not compared.
+    #[must_use]
+    pub fn same_values(&self, other: &ObjectStyle) -> bool {
+        self.kind == other.kind
+            && self.sizes == other.sizes
+            && self.layers.len() == other.layers.len()
+            && self.layers.iter().zip(&other.layers).all(|(a, b)| {
+                a.thickness == b.thickness
+                    && a.function == b.function
+                    && a.core == b.core
+                    && a.material == b.material
+            })
+    }
+}
+
 /// A named size in millimetres.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct ObjectSize {
@@ -46,6 +63,11 @@ pub struct ObjectSize {
     pub width: f64,
     /// The second number, in millimetres.
     pub height: f64,
+    /// The values this size holds besides its width and height, keyed as the object's own inputs
+    /// (metres, as OPO has them): a section's web, flange and wall thicknesses. Files leave out an
+    /// empty map, so a size with none is written as before.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub values: BTreeMap<String, serde_json::Value>,
 }
 
 /// One layer of a build-up, as OPO keeps it.
@@ -90,6 +112,7 @@ mod tests {
                 name: "300 x 300".into(),
                 width: 300.0,
                 height: 300.0,
+                values: Default::default(),
             }],
             layers: vec![],
             next_layer_id: 0,
@@ -113,6 +136,7 @@ mod tests {
                 name: "300 x 300".into(),
                 width,
                 height: 300.0,
+                values: Default::default(),
             }],
             layers: vec![],
             next_layer_id: 0,
@@ -156,6 +180,30 @@ mod tests {
         let opened = crate::Document::open(&path).unwrap();
         assert_eq!(opened.object_styles(), [wall]);
         std::fs::remove_dir_all(&folder).unwrap();
+    }
+
+    #[test]
+    fn a_pasted_style_is_brought_in_under_a_free_name_when_its_values_differ() {
+        let mut doc = crate::Document::default();
+        doc.add_object_style(column("Concrete", 300.0));
+
+        // The same name and the same values: used as it is.
+        assert_eq!(
+            doc.bring_object_style(&column("Concrete", 300.0)),
+            "Concrete"
+        );
+        assert_eq!(doc.object_styles().len(), 1);
+
+        // The same name and other values: kept as well, under the next free name.
+        assert_eq!(
+            doc.bring_object_style(&column("Concrete", 350.0)),
+            "Concrete (2)"
+        );
+        assert_eq!(doc.object_styles()[1].name, "Concrete (2)");
+        assert_eq!(doc.object_styles()[1].sizes[0].width, 350.0);
+
+        // A name that is not here: brought in as it is.
+        assert_eq!(doc.bring_object_style(&column("Steel", 250.0)), "Steel");
     }
 
     #[test]

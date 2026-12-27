@@ -56,6 +56,7 @@ impl Styles {
                                 name: s.name.clone(),
                                 width: s.width,
                                 height: s.height,
+                                values: Default::default(),
                             })
                             .collect(),
                         Vec::new(),
