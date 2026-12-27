@@ -45,6 +45,15 @@ pub struct SavedView {
     /// Whether the view is locked: orbiting, panning and zooming leave it as it is (spec §1.1).
     #[serde(default)]
     pub locked: bool,
+    /// Whether a plan from this view shows what lies above its cut (the switch "Show what is above").
+    /// Files from before the switch read as shown.
+    #[serde(default = "shown_by_default")]
+    pub shows_above: bool,
+}
+
+/// The default for a view that does not say: its plan shows what lies above the cut.
+fn shown_by_default() -> bool {
+    true
 }
 
 impl Document {
@@ -189,6 +198,7 @@ mod tests {
 
     fn view(name: &str, distance: f64) -> SavedView {
         SavedView {
+            shows_above: true,
             name: name.to_owned(),
             kind: "Perspective".to_owned(),
             target: [1.0, 2.0, 3.0],
@@ -296,6 +306,7 @@ mod opened_tests {
 
     fn view(name: &str, kind: &str) -> SavedView {
         SavedView {
+            shows_above: true,
             name: name.to_owned(),
             kind: kind.to_owned(),
             target: [0.0; 3],

@@ -83,11 +83,6 @@ pub struct State {
     /// The levels (spec `levels.md`); files leave this out until there is one.
     #[serde(default, skip_serializing_if = "levels::Levels::is_unused")]
     pub levels: levels::Levels,
-    /// The plan views, by name, that do not show what lies above their cut (the one-click switch on
-    /// a plan view). Kept here, not with the views, so that the switch is one undo step. Empty for a
-    /// file saved before the switch.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub views_without_above: Vec<String>,
     /// The layers' settings kept under names ([`crate::LayerState`]); files leave out an empty
     /// list.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -373,7 +368,6 @@ impl State {
             levels,
             layer_states,
             section_lines,
-            views_without_above,
         } = self;
         objects.len() == other.objects.len()
             && objects
@@ -381,7 +375,6 @@ impl State {
                 .zip(&other.objects)
                 .all(|(a, b)| std::sync::Arc::ptr_eq(a, b))
             && *next_id == other.next_id
-            && *views_without_above == other.views_without_above
             && *layers == other.layers
             && *current_layer == other.current_layer
             && *next_layer == other.next_layer
@@ -465,7 +458,6 @@ impl Unit {
 impl Default for State {
     fn default() -> Self {
         Self {
-            views_without_above: Vec::new(),
             objects: Vec::new(),
             next_id: 0,
             layers: standard_layers(),

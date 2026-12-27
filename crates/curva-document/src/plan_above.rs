@@ -1,55 +1,69 @@
 //! The one-click switch on a plan view that shows what lies above its cut (slabs, beams and roofs of
-//! the storey above). It is on for every view, and is kept per view by name in the model, so it is
-//! saved in the file and one undo step.
+//! the storey above). It is a setting of the saved view, so it is kept with the view, renames with it,
+//! and is copied with a duplicate. A view the switch has not touched shows it.
 
 use crate::Document;
 
 impl Document {
-    /// Whether the plan view named `view` shows what lies above its cut. A view the switch has not
-    /// touched shows it.
+    /// Whether the saved view named `view` shows what lies above its cut. A name no view has shows it.
     #[must_use]
     pub fn shows_above(&self, view: &str) -> bool {
-        !self
-            .state
-            .views_without_above
-            .iter()
-            .any(|held| held.eq_ignore_ascii_case(view))
+        self.saved_view(view).is_none_or(|saved| saved.shows_above)
     }
 
-    /// Sets whether the plan view named `view` shows what lies above its cut, as one undo step. Does
-    /// nothing when it already is so.
-    pub fn set_shows_above(&mut self, view: &str, shown: bool) {
-        if self.shows_above(view) == shown {
-            return;
+    /// Sets whether the saved view named `view` shows what lies above its cut. Returns false if no
+    /// view has that name.
+    pub fn set_shows_above(&mut self, view: &str, shown: bool) -> bool {
+        match self
+            .views
+            .iter_mut()
+            .find(|held| held.name.eq_ignore_ascii_case(view))
+        {
+            Some(held) => {
+                held.shows_above = shown;
+                true
+            }
+            None => false,
         }
-        let before = self.state.clone();
-        if shown {
-            self.state
-                .views_without_above
-                .retain(|held| !held.eq_ignore_ascii_case(view));
-        } else {
-            self.state.views_without_above.push(view.to_owned());
-        }
-        self.record_change(before);
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use crate::Document;
+    use crate::{Document, SavedView};
+    use curva_kernel::Point;
 
-    /// The switch is on by default, turns off and on again per view, and each change is one undo step.
+    fn view(name: &str) -> SavedView {
+        SavedView {
+            shows_above: true,
+            name: name.to_owned(),
+            kind: "Top".to_owned(),
+            target: Point::default(),
+            yaw: 0.0,
+            pitch: 0.0,
+            distance: 10.0,
+            axes: None,
+            parallel: true,
+            lens: None,
+            style: None,
+            hidden_layers: None,
+            locked: false,
+            sun: None,
+        }
+    }
+
+    /// The switch is kept on the view: off for it alone, follows a rename, and an unknown name is refused.
     #[test]
-    fn the_switch_is_per_view_and_undoes_as_one_step() {
+    fn the_switch_is_kept_on_the_saved_view() {
         let mut doc = Document::default();
+        doc.save_view(view("Ground plan"));
+        doc.save_view(view("Roof plan"));
         assert!(doc.shows_above("Ground plan"));
-        doc.set_shows_above("Ground plan", false);
-        assert!(!doc.shows_above("ground PLAN"), "names are not case sensitive");
-        assert!(doc.shows_above("Roof plan"), "another view keeps its own");
-        doc.set_shows_above("Ground plan", true);
-        assert!(doc.shows_above("Ground plan"));
-        // One undo brings back the state before the last change: off again.
-        assert!(doc.undo());
+        assert!(doc.set_shows_above("ground PLAN", false));
         assert!(!doc.shows_above("Ground plan"));
+        assert!(doc.shows_above("Roof plan"), "another view keeps its own");
+        assert!(doc.rename_view("Ground plan", "Level 1 plan"));
+        assert!(!doc.shows_above("Level 1 plan"), "a rename keeps it");
+        assert!(!doc.set_shows_above("No such view", false));
     }
 }
