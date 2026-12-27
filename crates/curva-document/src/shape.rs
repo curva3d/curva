@@ -537,3 +537,35 @@ mod mesh_tests {
         assert!(shape.curve().is_none() && shape.body().is_none() && shape.mesh().is_some());
     }
 }
+
+#[cfg(test)]
+mod dimension_text_tests {
+    use crate::Document;
+    use crate::annotation::{Annotation, Dimension, DimensionKind};
+
+    #[test]
+    fn a_dimension_on_a_detail_at_a_scale_reads_the_real_size() {
+        let doc = Document::default();
+        let dimension = Annotation::Dimension(Dimension {
+            kind: DimensionKind::Horizontal,
+            first: [0.0; 3],
+            second: [1000.0, 0.0, 0.0],
+            line: [0.0, 300.0, 0.0],
+            x: [1.0, 0.0, 0.0],
+            y: [0.0, 1.0, 0.0],
+            style: 0,
+            text: None,
+            text_offset: None,
+        });
+        let shown = |page: Option<f64>| {
+            annotation_parts_at(&dimension, doc.state(), None, page)
+                .expect("a dimension has parts")
+                .text
+                .content
+        };
+        let real = shown(None);
+        // Drawn at 1:50 the lines and arrows shrink, but the number is the model's 1000.
+        assert_eq!(shown(Some(50.0)), real);
+        assert!(real.starts_with("1000"), "{real}");
+    }
+}
