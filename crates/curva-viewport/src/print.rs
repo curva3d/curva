@@ -16,9 +16,12 @@ use curva_document::fields::FieldContext;
 /// Default): Rhino's thinnest common width, visible on paper. A width set to 0 stays a hairline.
 pub const DEFAULT_PRINT_WIDTH: f64 = 0.13;
 
+#[cfg(test)]
+mod colour_tests;
 mod detail;
 #[cfg(test)]
 mod dimension_tests;
+pub mod margin;
 pub use detail::{CutStyle, PlanKeeper, plan_keeper, plan_page};
 pub mod plan;
 mod raster;
@@ -44,6 +47,28 @@ pub enum PrintColour {
     Display,
     /// Everything black.
     Black,
+    /// Every colour as a grey of the same lightness; white and near-white print black, as in
+    /// `Display`.
+    Grey,
+}
+
+/// The lightest a colour may be and still count as near-white (its HSV value, the largest of its
+/// red, green and blue, from 0 to 1). Pure white and a very pale grey are above it.
+pub(crate) const NEAR_WHITE_VALUE: f32 = 0.9;
+
+/// The most colour a near-white colour may keep (its HSV saturation: the spread of red, green and
+/// blue over the largest, from 0 to 1). A pale yellow such as RGB 255, 250, 200 has 0.22 and a pale
+/// blue such as RGB 200, 220, 255 has 0.22, so both print as they are; a white with a faint tint
+/// such as RGB 250, 250, 255 has 0.02 and prints black.
+pub(crate) const NEAR_WHITE_SATURATION: f32 = 0.1;
+
+/// Whether `colour` is near-white: light enough and with so little colour that it vanishes on paper.
+#[must_use]
+pub(crate) fn is_near_white(colour: Colour) -> bool {
+    let max = colour.iter().copied().fold(f32::MIN, f32::max);
+    let min = colour.iter().copied().fold(f32::MAX, f32::min);
+    let saturation = if max <= 0.0 { 0.0 } else { (max - min) / max };
+    max >= NEAR_WHITE_VALUE && saturation <= NEAR_WHITE_SATURATION
 }
 
 impl PrintColour {
@@ -51,8 +76,10 @@ impl PrintColour {
         let light = 0.299 * colour[0] + 0.587 * colour[1] + 0.114 * colour[2];
         match self {
             Self::Black => [0.0; 3],
-            Self::Display if light > 0.85 => [0.0; 3],
+            Self::Display if is_near_white(colour) => [0.0; 3],
             Self::Display => colour,
+            Self::Grey if is_near_white(colour) => [0.0; 3],
+            Self::Grey => [light; 3],
         }
     }
 }
