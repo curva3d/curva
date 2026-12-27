@@ -351,7 +351,7 @@ mod tests {
         let slope_area = 8000.0 * 6000.0 / 30f64.to_radians().cos();
         let thickness = before / slope_area;
         let cut = square_on_slope(&bodies);
-        let after = volume(&apply(bodies, &[cut], &[], 1.0).expect("the cut is made"));
+        let after = volume(&apply(bodies, &[cut], &[], 1.0).expect("the cut is made").0);
         let removed = before - after;
         // 1000 mm by 1000 mm across the slope, times the thickness: with a 200 mm roof, 0.2 m³.
         let expected = 1000.0 * 1000.0 * thickness;
@@ -365,7 +365,7 @@ mod tests {
     fn no_cut_leaves_the_roof_as_it_is() {
         let bodies = shed();
         let before = volume(&bodies);
-        let after = volume(&apply(bodies, &[], &[], 1.0).expect("nothing to cut"));
+        let after = volume(&apply(bodies, &[], &[], 1.0).expect("nothing to cut").0);
         assert!((before - after).abs() < 1e-6);
     }
 
@@ -410,7 +410,11 @@ mod tests {
         let slope_area = 8000.0 * 6000.0 / 30f64.to_radians().cos();
         let thickness = before / slope_area;
         let cut = square_on_slope(&bodies);
-        let after = volume(&apply(bodies, &[], &[cut], 1.0).expect("the skylight is made"));
+        let after = volume(
+            &apply(bodies, &[], &[cut], 1.0)
+                .expect("the skylight is made")
+                .0,
+        );
         // A 1000 mm square of roof gone, with 40 mm of glazing back in it: area times (thickness - 40).
         let expected = 1000.0 * 1000.0 * (thickness - GLAZING);
         let removed = before - after;
