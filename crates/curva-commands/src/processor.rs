@@ -432,6 +432,21 @@ impl Processor {
         doc.finish_remakes(true);
     }
 
+    /// As [`Self::submit_at`], for the command line on screen. Only the remakes of the objects
+    /// selected before and after the line are waited for, so a slow boolean elsewhere in the
+    /// model does not hold the window while a command starts or ends. Scripts and tests use
+    /// [`Self::submit_at`], which waits for every remake.
+    pub fn submit_interactive_at(
+        &mut self,
+        doc: &mut Document,
+        typed: &str,
+        cursor: Option<Point>,
+    ) {
+        doc.finish_remakes_touching(&doc.selection());
+        self.submit_line(doc, typed, cursor);
+        doc.finish_remakes_touching(&doc.selection());
+    }
+
     fn submit_line(&mut self, doc: &mut Document, typed: &str, cursor: Option<Point>) {
         let cursor = cursor.map(|at| self.constrained(doc, at));
         if let Some(active) = self.active.as_mut() {
