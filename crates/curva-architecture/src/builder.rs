@@ -14,12 +14,13 @@ use crate::doors::{DoorPlacement, DoorSize, PlacedDoor, is_opening};
 use crate::hatch_defs;
 use crate::joins::{self, Bounds};
 use crate::slabs::{self, SLAB_TYPE};
+use crate::solids::{cut_in_turn, cutter_groups, united};
 use crate::walls::{Built, Detail, Run, WALL_TYPE, WallError, build_runs};
 use curva_document::blocks::PLACED_AS_IS;
 use curva_document::opo::{Host, PATH, Rebuilt, fitted_distance, host_frame};
 use curva_document::plan::{HatchDef, Level, PlanCurve, PlanData, PlanHatch, PlanPart};
-use curva_document::{Document, Shape};
-use curva_kernel::{Curve, Point};
+use curva_document::{Document, LoftInput, Recipe, Shape, SolidRole};
+use curva_kernel::{Body, Curve, KernelError, Point};
 use std::collections::{BTreeSet, HashSet};
 
 /// How near, in millimetres, the end of a wall must come to another wall to meet it.
@@ -30,6 +31,8 @@ const TOUCHING: f64 = 1.0;
 pub const NOT_REBUILT: &str = "ui.wall_not_rebuilt";
 /// The notice that some walls are built plain because their corners could not be joined.
 pub const NOT_JOINED: &str = "ui.wall_corners_not_joined";
+/// Said once when a solid a wall keeps cannot be added to it or cut from it (architecture solids).
+pub const SOLID_NOT_APPLIED: &str = "ui.solid_not_applied";
 
 thread_local! {
     /// The walls built plain in the last rebuild, because their corners could not be joined.
@@ -41,6 +44,8 @@ thread_local! {
     /// rebuilt on the same thread would share this list, so its ids could quieten or say a
     /// failure of the first; the app has one document open at a time.
     static FAILING: std::cell::RefCell<Vec<u64>> = const { std::cell::RefCell::new(Vec::new()) };
+    /// The solids a rebuild could not apply, one line each, for `report_solids`.
+    static SOLIDS_NOT_APPLIED: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) };
 }
 
 /// Tells the user about the groups that failed in this rebuild, and keeps their objects for the
@@ -152,6 +157,7 @@ pub fn rebuild(doc: &Document, stale: &[u64]) -> Vec<Rebuilt> {
         .flatten()
         .collect();
     report_unjoined();
+    report_solids();
     slabs::rebuild_each(doc, &floors, unit, &mut out, &mut failed);
     curtain_walls::rebuild_each(doc, &curtains, unit, &mut out, &mut failed);
     report(&failed);
@@ -170,6 +176,157 @@ pub fn rebuild(doc: &Document, stale: &[u64]) -> Vec<Rebuilt> {
         }
     }
     out
+}
+
+/// Tells the user, once per rebuild, about solids a wall keeps that could not be applied: the
+/// wall is built without them.
+fn report_solids() {
+    let notes = SOLIDS_NOT_APPLIED.with(|notes| std::mem::take(&mut *notes.borrow_mut()));
+    for note in notes {
+        curva_document::log_file::say(SOLID_NOT_APPLIED, Vec::new(), &note);
+    }
+}
+
+/// Each door opening grown across its wall's depth, so that an added solid is cut through its whole
+/// depth where the opening meets it, not only through the wall's thickness. The opening keeps its
+/// span along the wall and its height; across the wall it runs `margin` past each face. Each opening
+/// takes the segment of `path` whose line passes nearest its middle. With no path, the openings are
+/// returned as they are.
+fn grown_openings(openings: &[Body], path: &[Point], margin: f64) -> Result<Vec<Body>, String> {
+    let segments: Vec<(Point, [f64; 2])> = path
+        .windows(2)
+        .filter_map(|w| {
+            let d = [w[1][0] - w[0][0], w[1][1] - w[0][1]];
+            let len = d[0].hypot(d[1]);
+            (len > f64::EPSILON).then(|| (w[0], [d[0] / len, d[1] / len]))
+        })
+        .collect();
+    if segments.is_empty() {
+        return Ok(openings.to_vec());
+    }
+    let line_gap = |p0: Point, u: [f64; 2], at: [f64; 2]| {
+        let d = [at[0] - p0[0], at[1] - p0[1]];
+        (d[0] * u[1] - d[1] * u[0]).abs()
+    };
+    let mut grown = Vec::with_capacity(openings.len());
+    for opening in openings {
+        let (lo, hi) = opening.bounds().map_err(|e| e.to_string())?;
+        let mid = [(lo[0] + hi[0]) / 2.0, (lo[1] + hi[1]) / 2.0];
+        let &(p0, u) = segments
+            .iter()
+            .min_by(|a, b| line_gap(a.0, a.1, mid).total_cmp(&line_gap(b.0, b.1, mid)))
+            .ok_or("a wall has no path")?;
+        let n = [-u[1], u[0]];
+        let (mut s0, mut s1, mut t0, mut t1) = (f64::MAX, f64::MIN, f64::MAX, f64::MIN);
+        for corner in 0..8 {
+            let x = if corner & 1 == 0 { lo[0] } else { hi[0] };
+            let y = if corner & 2 == 0 { lo[1] } else { hi[1] };
+            let d = [x - p0[0], y - p0[1]];
+            let (s, t) = (d[0] * u[0] + d[1] * u[1], d[0] * n[0] + d[1] * n[1]);
+            s0 = s0.min(s);
+            s1 = s1.max(s);
+            t0 = t0.min(t);
+            t1 = t1.max(t);
+        }
+        let corner = [
+            p0[0] + u[0] * s0 + n[0] * (t0 - margin),
+            p0[1] + u[1] * s0 + n[1] * (t0 - margin),
+            lo[2],
+        ];
+        let size = [s1 - s0, t1 - t0 + 2.0 * margin, hi[2] - lo[2]];
+        grown.push(
+            Body::cuboid_on(corner, [u[0], u[1], 0.0], [n[0], n[1], 0.0], size)
+                .map_err(|e| e.to_string())?,
+        );
+    }
+    Ok(grown)
+}
+
+/// The wall's body with the solids it keeps (`curva_document`'s `SOLIDS` record), in model
+/// coordinates. Each added solid is cut by the door openings first, so a door stays open, then
+/// joined to the wall; then the cut solids are taken away. `Ok(None)` when nothing is left.
+fn solids_applied(
+    wall: &Body,
+    added: &[Body],
+    cut: &[Body],
+    openings: &[Body],
+    path: &[Point],
+) -> Result<Option<Body>, String> {
+    let fail = |e: KernelError| e.to_string();
+    let mut body = Some(wall.clone());
+    if !added.is_empty() {
+        // Grown across the depth by the largest added solid's size, so each one is met whole.
+        let margin = added
+            .iter()
+            .filter_map(|s| s.bounds().ok())
+            .map(|(lo, hi)| (0..3).map(|k| (hi[k] - lo[k]).powi(2)).sum::<f64>().sqrt())
+            .fold(0.0_f64, f64::max);
+        let grown = grown_openings(openings, path, margin)?;
+        let cutters =
+            cutter_groups(grown.iter().map(|o| (0, o.clone())).collect()).map_err(fail)?;
+        let mut pieces = Vec::new();
+        for solid in added {
+            let boxed = solid.bounds().map_err(fail)?;
+            if let Some(part) = cut_in_turn(solid.clone(), &boxed, &cutters).map_err(fail)? {
+                pieces.push((0, part));
+            }
+        }
+        let Some(current) = body.take() else {
+            return Ok(None);
+        };
+        let mut all = vec![(0, current)];
+        all.extend(pieces);
+        body = Some(
+            united(&all)
+                .map_err(fail)?
+                .ok_or("an added solid does not touch the wall")?,
+        );
+    }
+    if !cut.is_empty() {
+        let Some(current) = body.take() else {
+            return Ok(None);
+        };
+        let groups = cutter_groups(cut.iter().map(|c| (0, c.clone())).collect()).map_err(fail)?;
+        let boxed = current.bounds().map_err(fail)?;
+        body = cut_in_turn(current, &boxed, &groups).map_err(fail)?;
+    }
+    Ok(body)
+}
+
+/// The shapes of a wall with the solids its object keeps applied. The shapes come back unchanged
+/// when it keeps none, or when one cannot be applied: the wall is then built plain, and the
+/// reason is noted for the user.
+fn with_solids(doc: &Document, wall: u64, shapes: Vec<Shape>, openings: &[Body]) -> Vec<Shape> {
+    let Some(recipe) = doc.recipe_of(wall).filter(Recipe::is_solids) else {
+        return shapes;
+    };
+    let (mut added, mut cut) = (Vec::new(), Vec::new());
+    for input in recipe.inputs() {
+        if let LoftInput::Solid { role, body } = input {
+            match role {
+                SolidRole::Added => added.push(body.clone()),
+                SolidRole::Cut => cut.push(body.clone()),
+            }
+        }
+    }
+    let bodies: Vec<Body> = shapes.iter().filter_map(|s| s.body().cloned()).collect();
+    let [wall_body] = bodies.as_slice() else {
+        return shapes;
+    };
+    let path: Vec<Point> = doc
+        .opo_object(wall)
+        .and_then(|o| o.inputs.get(PATH).cloned())
+        .unwrap_or_default();
+    match solids_applied(wall_body, &added, &cut, openings, &path) {
+        Ok(Some(body)) => vec![Shape::Body(body)],
+        Ok(None) => Vec::new(),
+        Err(error) => {
+            SOLIDS_NOT_APPLIED.with(|notes| {
+                notes.borrow_mut().push(format!("object {wall}: {error}"));
+            });
+            shapes
+        }
+    }
 }
 
 /// A wall near a point, for placing a door in.
@@ -304,6 +461,13 @@ fn rebuild_group(
     }
     let to_model = offset(scaled(1.0 / unit, 0.0), origin.map(|c| c / unit));
     let mut out = Vec::new();
+    // The door openings of every piece of the group, in model units as the walls' shapes are after
+    // `to_model`: an added solid is cut by all of them, not only by its own piece's.
+    let openings: Vec<Body> = pieces
+        .iter()
+        .flat_map(|piece| piece.built.openings.iter())
+        .map(|o| o.transformed(to_model).map_err(fail))
+        .collect::<Result<_, _>>()?;
     for piece in &pieces {
         for (k, &run) in piece.runs.iter().enumerate() {
             let range = piece.solids[k].clone();
@@ -316,6 +480,18 @@ fn rebuild_group(
             // A wall's plan is its layers' hatches (medium detail, #987): each layer's outlines,
             // in the model's frame, with the material's definition.
             let hatches = wall_hatches(&piece.built, &range, to_model)?;
+            let shapes = with_solids(doc, walls[run], shapes, &openings);
+            // A wall that keeps solids is hatched in plan as it stands after they are cut (plan_clip);
+            // an ordinary wall keeps its layers' hatches as they are.
+            let keeps = doc
+                .recipe_of(walls[run])
+                .is_some_and(|r| r.is_solids() && !r.inputs().is_empty());
+            let hatches = if keeps {
+                let bodies: Vec<Body> = shapes.iter().filter_map(|s| s.body().cloned()).collect();
+                crate::plan_clip::clipped_hatches(hatches, &bodies, unit)
+            } else {
+                hatches
+            };
             out.push(Rebuilt {
                 object: walls[run],
                 key: format!("wall {}", walls[run]),

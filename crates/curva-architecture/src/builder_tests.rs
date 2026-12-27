@@ -1343,3 +1343,363 @@ fn a_window_in_a_metre_model_has_its_middle_at_the_host_distance() {
     let middle = window_middle_along_wall(Unit::Metres, path, 2.5);
     assert!((middle - 2.5).abs() < 1e-3, "{middle}");
 }
+
+/// A house as `house`, with the solids the wall keeps recorded before its first build.
+fn house_with_solids(doors: &[Host], solids: Vec<curva_document::LoftInput>) -> (Document, u64) {
+    let mut doc = Document::default();
+    doc.set_unit(Unit::Millimetres, false);
+    doc.set_opo_builder(Some(rebuild));
+    doc.set_recording_history(true);
+    let mut wall = OpoObject::new(WALL_TYPE).with_input(PATH, ALONG_X.to_vec());
+    wall.values = WallSettings::default().values();
+    let wall = doc.add_opo(wall);
+    doc.record_recipe(wall, curva_document::Recipe::solids(solids));
+    for h in doors {
+        doc.add_opo(OpoObject::new(DOOR_TYPE).hosted(Host { wall, ..*h }));
+    }
+    doc.refresh_history();
+    (doc, wall)
+}
+
+#[test]
+fn an_added_solid_joins_the_wall_and_keeps_the_part_outside_it() {
+    use curva_document::{LoftInput, SolidRole};
+    use curva_kernel::Body;
+    let solid = Body::cuboid([4900.0, -250.0, 0.0], [500.0, 500.0, 500.0]).unwrap();
+    let (doc, wall) = house_with_solids(
+        &[],
+        vec![LoftInput::Solid {
+            role: SolidRole::Added,
+            body: solid,
+        }],
+    );
+    // The wall, 5000 x 230 x 3000, and the box's part beyond its end: 500 x 500 x 500 less the
+    // 100 x 230 x 500 it shares with the wall.
+    let expected = 5000.0 * 230.0 * 3000.0 + 500.0 * 500.0 * 500.0 - 100.0 * 230.0 * 500.0;
+    let v = volume(&shapes(&doc, wall));
+    assert!((v - expected).abs() < 0.001 * expected, "{v} of {expected}");
+}
+
+#[test]
+fn a_cut_solid_takes_its_part_out_of_the_wall() {
+    use curva_document::{LoftInput, SolidRole};
+    use curva_kernel::Body;
+    let solid = Body::cuboid([1000.0, -250.0, 1000.0], [500.0, 500.0, 500.0]).unwrap();
+    let (doc, wall) = house_with_solids(
+        &[],
+        vec![LoftInput::Solid {
+            role: SolidRole::Cut,
+            body: solid,
+        }],
+    );
+    // The part of the box inside the wall: 500 x 230 x 500.
+    let expected = 5000.0 * 230.0 * 3000.0 - 500.0 * 230.0 * 500.0;
+    let v = volume(&shapes(&doc, wall));
+    assert!((v - expected).abs() < 0.001 * expected, "{v} of {expected}");
+}
+
+#[test]
+fn an_added_solid_does_not_fill_a_door_opening() {
+    use curva_document::{LoftInput, SolidRole};
+    use curva_kernel::Body;
+    // Across the door at 2500 mm: 200 mm wide, through the wall's faces and 135 mm proud of each.
+    let solid = Body::cuboid([2400.0, -250.0, 0.0], [200.0, 500.0, 500.0]).unwrap();
+    let (doc, wall) = house_with_solids(
+        &[Host::new(0, 2500.0)],
+        vec![LoftInput::Solid {
+            role: SolidRole::Added,
+            body: solid,
+        }],
+    );
+    // The wall less its door opening (900 x 2100 x 230), plus only the box's parts beyond the
+    // wall's faces: 2 x 135 x 200 x 500. Filled, the opening would add 23e6 more.
+    let expected = 5000.0 * 230.0 * 3000.0 - 900.0 * 2100.0 * 230.0 + 2.0 * 135.0 * 200.0 * 500.0;
+    let v = volume(&shapes(&doc, wall));
+    assert!((v - expected).abs() < 0.005 * expected, "{v} of {expected}");
+}
+
+/// The signed volume of every triangulated face set in an IFC file (mm³, the file's own unit), read
+/// back from the text.
+fn ifc_face_volume(bytes: &[u8]) -> f64 {
+    use crate::read::Value;
+    let text = String::from_utf8(bytes.to_vec()).expect("STEP text");
+    let file = curva_ifc::read::read(&text).expect("reads back");
+    let by_id: std::collections::HashMap<u32, &curva_ifc::read::Entity> =
+        file.entities.iter().map(|e| (e.id, e)).collect();
+    let list = |v: &Value| match v {
+        Value::List(items) => items.clone(),
+        other => panic!("not a list: {other:?}"),
+    };
+    let number = |v: &Value| match v {
+        Value::Real(x) => *x,
+        Value::Int(x) => *x as f64,
+        other => panic!("not a number: {other:?}"),
+    };
+    let mut volume = 0.0;
+    for face_set in file
+        .entities
+        .iter()
+        .filter(|e| e.kind == "IFCTRIANGULATEDFACESET")
+    {
+        let Value::Ref(corners) = face_set.args[0] else {
+            panic!("no point list");
+        };
+        let points: Vec<[f64; 3]> = list(&by_id[&corners].args[0])
+            .iter()
+            .map(|p| {
+                let v: Vec<f64> = list(p).iter().map(number).collect();
+                [v[0], v[1], v[2]]
+            })
+            .collect();
+        for tri in list(&face_set.args[3]) {
+            let idx: Vec<usize> = list(&tri).iter().map(|i| number(i) as usize - 1).collect();
+            let (a, b, c) = (points[idx[0]], points[idx[1]], points[idx[2]]);
+            volume += (a[0] * (b[1] * c[2] - b[2] * c[1]) - a[1] * (b[0] * c[2] - b[2] * c[0])
+                + a[2] * (b[0] * c[1] - b[1] * c[0]))
+                / 6.0;
+        }
+    }
+    volume
+}
+
+#[test]
+fn a_wall_with_an_added_block_and_a_cut_is_written_as_faces_and_reads_back_its_volume() {
+    use curva_document::{LoftInput, SolidRole};
+    use curva_kernel::Body;
+    // The wall 5000 × 230 × 3000 = 3.45e9 mm³; the block beyond its end adds 1.135e8 (its 500 mm
+    // cube less the 100 × 230 × 500 it shares with the wall); the cut takes 500 × 230 × 500 = 5.75e7.
+    let added = Body::cuboid([4900.0, -250.0, 0.0], [500.0, 500.0, 500.0]).unwrap();
+    let cut = Body::cuboid([1000.0, -250.0, 1000.0], [500.0, 500.0, 500.0]).unwrap();
+    let (doc, _wall) = house_with_solids(
+        &[],
+        vec![
+            LoftInput::Solid {
+                role: SolidRole::Added,
+                body: added,
+            },
+            LoftInput::Solid {
+                role: SolidRole::Cut,
+                body: cut,
+            },
+        ],
+    );
+    let exported = crate::ifc::export(&doc, "2026-12-27T00:00:00").expect("exports");
+    let expected = 3.45e9 + 1.135e8 - 5.75e7;
+    let v = ifc_face_volume(&exported.bytes);
+    assert!((v - expected).abs() < 0.001 * expected, "{v} of {expected}");
+}
+
+#[test]
+fn a_kept_solid_no_longer_touching_a_moved_path_is_counted_and_one_back_on_it_is_not() {
+    use curva_document::{LoftInput, SolidRole};
+    use curva_kernel::Body;
+    let solid = Body::cuboid([4900.0, -250.0, 0.0], [500.0, 500.0, 500.0]).unwrap();
+    let (doc, wall) = house_with_solids(
+        &[],
+        vec![LoftInput::Solid {
+            role: SolidRole::Added,
+            body: solid,
+        }],
+    );
+    // A path that stops at 3000 mm, with the 230 mm wall's half (115 mm) either side: the block at
+    // 4900 mm is off it.
+    let short = vec![[0.0, 0.0, 0.0], [3000.0, 0.0, 0.0]];
+    assert_eq!(crate::solids::added_off_path(&doc, wall, &short, 1.0), 1);
+    // The house's own path, 0 to 5000 mm: the block touches it.
+    assert_eq!(crate::solids::added_off_path(&doc, wall, ALONG_X, 1.0), 0);
+}
+
+#[test]
+fn an_added_block_and_a_cut_in_metres_read_the_same_as_in_millimetres() {
+    use curva_document::{LoftInput, SolidRole};
+    use curva_kernel::Body;
+    // Metres: the wall 5 × 0.23 × 3 = 3.45 m³; the block adds 0.1135 m³ and the cut takes 0.0575 m³.
+    let mut doc = Document::default();
+    doc.set_unit(Unit::Metres, false);
+    doc.set_opo_builder(Some(rebuild));
+    doc.set_recording_history(true);
+    let mut wall =
+        OpoObject::new(WALL_TYPE).with_input(PATH, vec![[0.0, 0.0, 0.0], [5.0, 0.0, 0.0]]);
+    wall.values = WallSettings::default().values();
+    let wall = doc.add_opo(wall);
+    doc.record_recipe(
+        wall,
+        curva_document::Recipe::solids(vec![
+            LoftInput::Solid {
+                role: SolidRole::Added,
+                body: Body::cuboid([4.9, -0.25, 0.0], [0.5, 0.5, 0.5]).unwrap(),
+            },
+            LoftInput::Solid {
+                role: SolidRole::Cut,
+                body: Body::cuboid([1.0, -0.25, 1.0], [0.5, 0.5, 0.5]).unwrap(),
+            },
+        ]),
+    );
+    doc.refresh_history();
+    let v = volume(&shapes(&doc, wall));
+    assert!((v - 3.506).abs() < 0.001 * 3.506, "{v}");
+}
+
+#[test]
+fn a_solid_kept_by_one_wall_leaves_the_wall_it_meets_at_a_corner_alone() {
+    use curva_document::{LoftInput, SolidRole};
+    use curva_kernel::Body;
+    let mut doc = Document::default();
+    doc.set_unit(Unit::Millimetres, false);
+    doc.set_opo_builder(Some(rebuild));
+    doc.set_recording_history(true);
+    let mut first = OpoObject::new(WALL_TYPE).with_input(PATH, ALONG_X.to_vec());
+    first.values = WallSettings::default().values();
+    let first = doc.add_opo(first);
+    let mut second =
+        OpoObject::new(WALL_TYPE).with_input(PATH, vec![[5000.0, 0.0, 0.0], [5000.0, 4000.0, 0.0]]);
+    second.values = WallSettings::default().values();
+    let second = doc.add_opo(second);
+    doc.refresh_history();
+    let before = volume(&shapes(&doc, second));
+    // A block at the corner, 500 mm cube, added to the first wall only.
+    doc.record_recipe(
+        first,
+        curva_document::Recipe::solids(vec![LoftInput::Solid {
+            role: SolidRole::Added,
+            body: Body::cuboid([4900.0, -250.0, 0.0], [500.0, 500.0, 500.0]).unwrap(),
+        }]),
+    );
+    doc.refresh_history();
+    let after = volume(&shapes(&doc, second));
+    assert!(
+        (after - before).abs() < 0.001 * before,
+        "{after} of {before}"
+    );
+}
+
+#[test]
+fn a_door_cuts_an_added_block_through_its_depth_as_it_cuts_the_wall() {
+    use curva_document::{LoftInput, SolidRole};
+    use curva_kernel::Body;
+    // The wall 3.45e9 mm³ plus the block's part beyond its faces, 1000 × 270 × 3000 = 8.1e8 mm³.
+    // The door, 900 wide, 2100 high, centred on the block: taken from the wall and the block's
+    // whole depth, 900 × 500 × 2100 = 9.45e8 mm³.
+    let block = Body::cuboid([2000.0, -250.0, 0.0], [1000.0, 500.0, 3000.0]).unwrap();
+    let (doc, wall) = house_with_solids(
+        &[Host::new(0, 2500.0)],
+        vec![LoftInput::Solid {
+            role: SolidRole::Added,
+            body: block,
+        }],
+    );
+    let expected = 3.45e9 + 8.1e8 - 9.45e8;
+    let v = volume(&shapes(&doc, wall));
+    assert!((v - expected).abs() < 0.001 * expected, "{v} of {expected}");
+}
+
+#[test]
+fn a_door_moved_away_from_a_block_leaves_the_block_whole() {
+    use curva_document::{LoftInput, SolidRole};
+    use curva_kernel::Body;
+    // The door now at 1000 mm, its opening 550 to 1450: the block at 2000 to 3000 is not met, so it
+    // stays whole. The wall keeps 3.45e9 - 900 × 230 × 2100 = 3.0153e9, and the block's part beyond
+    // the wall adds 1000 × 270 × 3000 = 8.1e8: 3.8253e9 mm³.
+    let block = Body::cuboid([2000.0, -250.0, 0.0], [1000.0, 500.0, 3000.0]).unwrap();
+    let (doc, wall) = house_with_solids(
+        &[Host::new(0, 1000.0)],
+        vec![LoftInput::Solid {
+            role: SolidRole::Added,
+            body: block,
+        }],
+    );
+    let expected = 3.0153e9 + 8.1e8;
+    let v = volume(&shapes(&doc, wall));
+    assert!((v - expected).abs() < 0.001 * expected, "{v} of {expected}");
+}
+
+/// The area of a closed loop in plan, in mm² (shoelace, sampled).
+fn loop_plan_area(curve: &curva_kernel::Curve) -> f64 {
+    let points = curve.sample().expect("samples");
+    let n = points.len();
+    (0..n)
+        .map(|i| {
+            let (a, b) = (points[i], points[(i + 1) % n]);
+            a[0] * b[1] - b[0] * a[1]
+        })
+        .sum::<f64>()
+        .abs()
+        / 2.0
+}
+
+/// The plan area a wall's hatches cover, in mm², summed over their loops (no holes in these walls).
+fn hatched_area(plan: &curva_document::plan::PlanData) -> f64 {
+    plan.hatches
+        .iter()
+        .flat_map(|h| h.loops.iter())
+        .map(loop_plan_area)
+        .sum()
+}
+
+#[test]
+fn a_block_beside_the_wall_is_hatched_in_plan_as_the_wall_and_the_part_outside_it() {
+    use curva_document::{LoftInput, SolidRole};
+    use curva_kernel::Body;
+    // The layers cover the wall band, 5000 × 230 = 1.15e6 mm²; the block's part beyond the wall,
+    // 1000 × 270 = 2.7e5 mm², is hatched in the first layer's material as one more region.
+    let block = Body::cuboid([2000.0, -250.0, 0.0], [1000.0, 500.0, 3000.0]).unwrap();
+    let (doc, wall) = house_with_solids(
+        &[],
+        vec![LoftInput::Solid {
+            role: SolidRole::Added,
+            body: block,
+        }],
+    );
+    let plan = plan_of(&doc, wall);
+    let total = hatched_area(&plan);
+    assert!((total - 1.42e6).abs() < 1.0, "{total}");
+    assert_eq!(
+        plan.hatches.len(),
+        4,
+        "three layers and the part outside them"
+    );
+    let outer = plan.hatches[0].hatch.material.clone();
+    assert_eq!(
+        plan.hatches[3].hatch.material, outer,
+        "the outer layer's material"
+    );
+}
+
+#[test]
+fn a_cut_through_the_wall_takes_its_plan_hatch_out_and_leaves_no_outside_region() {
+    use curva_document::{LoftInput, SolidRole};
+    use curva_kernel::Body;
+    // A 500 mm slot through the whole wall: 500 × 230 = 1.15e5 mm² comes out of the layers, 1.035e6 left.
+    let slot = Body::cuboid([3000.0, -500.0, -100.0], [500.0, 1000.0, 3200.0]).unwrap();
+    let (doc, wall) = house_with_solids(
+        &[],
+        vec![LoftInput::Solid {
+            role: SolidRole::Cut,
+            body: slot,
+        }],
+    );
+    let plan = plan_of(&doc, wall);
+    let total = hatched_area(&plan);
+    assert!((total - 1.035e6).abs() < 1.0, "{total}");
+    assert_eq!(plan.hatches.len(), 3, "the three layers only");
+}
+
+#[test]
+fn a_door_through_a_block_and_the_wall_cuts_both_in_plan() {
+    use curva_document::{LoftInput, SolidRole};
+    use curva_kernel::Body;
+    // The door, 900 wide, takes 900 × 230 = 2.07e5 mm² from the wall (1.15e6 → 9.43e5). Of the block's
+    // part beyond the wall (2.7e5), the door takes 900 × 270 = 2.43e5, leaving four 50 × 135 pieces
+    // = 2.7e4 mm²: total 9.43e5 + 2.7e4 = 9.7e5 mm².
+    let block = Body::cuboid([2000.0, -250.0, 0.0], [1000.0, 500.0, 3000.0]).unwrap();
+    let (doc, wall) = house_with_solids(
+        &[Host::new(0, 2500.0)],
+        vec![LoftInput::Solid {
+            role: SolidRole::Added,
+            body: block,
+        }],
+    );
+    let plan = plan_of(&doc, wall);
+    let total = hatched_area(&plan);
+    assert!((total - 9.7e5).abs() < 1.0, "{total}");
+}

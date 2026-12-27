@@ -414,6 +414,25 @@ impl Curva {
                     let said = self.text.render(&Message::with(key, vec![off.to_string()]));
                     self.processor.note(said);
                 }
+                // Solids a wall keeps stay where they were drawn when its path moves; the line says
+                // which no longer touch it (the same count the WallSetPath line gives).
+                let unit = self.doc.state().unit.millimetres();
+                let solids_off: usize = walls
+                    .iter()
+                    .filter_map(|&wall| {
+                        let path = self.doc.opo_object(wall)?.inputs.get(PATH)?.clone();
+                        Some(curva_architecture::solids::added_off_path(
+                            &self.doc, wall, &path, unit,
+                        ))
+                    })
+                    .sum();
+                if solids_off > 0 {
+                    let said = self.text.render(&Message::with(
+                        "warn.solids_off_wall",
+                        vec![solids_off.to_string()],
+                    ));
+                    self.processor.note(said);
+                }
             } else {
                 self.corner_drag = Some(drag);
             }

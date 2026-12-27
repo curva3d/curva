@@ -20,6 +20,11 @@ pub const OFFSET: &str = "offset";
 pub const MESH_OF: &str = "mesh-of";
 /// The maker of a loft through curves; it takes no options.
 pub const LOFT: &str = "loft";
+
+/// The solids an object keeps: the solids added to it and cut from it, in order, each in the
+/// object's own coordinates, so they move with it (spec `architecture-solids.md`). Not a maker:
+/// nothing remakes an object from it, so an object with this record is kept as it is.
+pub const SOLIDS: &str = "solids";
 /// The maker of a surface or solid spun from a curve about an axis (`RevolveOptions`).
 pub const REVOLVE: &str = "revolve";
 /// The maker of a surface or solid swept along one rail through cross sections (`SweepOptions`).
@@ -136,6 +141,23 @@ pub enum LoftInput {
     Linked(u64),
     /// The record's own copy of the curve.
     Copied(Curve),
+    /// A solid kept for an object: added to it or cut from it, in its own coordinates (see
+    /// [`SOLIDS`]). A kept body is unchanged by anything else in the model.
+    Solid {
+        /// Whether it is added or cut.
+        role: SolidRole,
+        /// The solid.
+        body: Body,
+    },
+}
+
+/// Whether a kept solid is added to its object or cut from it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum SolidRole {
+    /// Joined to the object.
+    Added,
+    /// Taken away from the object.
+    Cut,
 }
 
 impl Recipe {
@@ -181,6 +203,44 @@ impl Recipe {
     #[must_use]
     pub fn loft(inputs: Vec<LoftInput>) -> Self {
         Self::new(LOFT, &serde_json::Value::Null, inputs)
+    }
+
+    /// The solids kept for an object, in order (see [`SOLIDS`]).
+    #[must_use]
+    pub fn solids(inputs: Vec<LoftInput>) -> Self {
+        Self::new(SOLIDS, &serde_json::Value::Null, inputs)
+    }
+
+    /// Whether it keeps solids for an object (see [`SOLIDS`]).
+    #[must_use]
+    pub fn is_solids(&self) -> bool {
+        self.maker == SOLIDS
+    }
+
+    /// Whether it is memory a copy of its object takes with it: a loft's curves or a solids record.
+    #[must_use]
+    pub fn is_memory(&self) -> bool {
+        self.is_loft() || self.is_solids()
+    }
+
+    /// The same solids record with each kept solid mapped by `f`: how a move, turn or mirror of
+    /// the object moves what it keeps (see [`SOLIDS`]).
+    pub(crate) fn with_solids_mapped(&self, f: &dyn Fn(&Body) -> Body) -> Self {
+        let inputs = self
+            .inputs
+            .iter()
+            .map(|input| match input {
+                LoftInput::Solid { role, body } => LoftInput::Solid {
+                    role: *role,
+                    body: f(body),
+                },
+                other => other.clone(),
+            })
+            .collect();
+        Self {
+            inputs,
+            ..self.clone()
+        }
     }
 
     pub(crate) fn new<T: Serialize>(maker: &str, options: &T, inputs: Vec<LoftInput>) -> Self {
@@ -243,7 +303,7 @@ impl Recipe {
 
     /// The same recipe with other inputs, for a loft; other recipes are unchanged.
     pub(crate) fn with_inputs(&self, inputs: Vec<LoftInput>) -> Self {
-        if self.is_loft() {
+        if self.is_memory() {
             Self {
                 inputs,
                 ..self.clone()
@@ -405,6 +465,18 @@ impl Document {
     }
 
     /// Makes an object remember how it was made, if recording is on.
+    /// Keeps `recipe`, a solids record, for wall `id`, and marks the wall as changed so that it is
+    /// built again with its solids. The count of solids is set as a value, as any changed value is.
+    pub fn set_solids(&mut self, id: u64, recipe: Recipe) {
+        let count = recipe.inputs().len();
+        self.record_recipe(id, recipe);
+        self.edit_opo(id, |o| {
+            o.values
+                .insert("solids".to_owned(), serde_json::Value::from(count));
+        });
+    }
+
+    /// Records the recipe an object was made by, so a later change can make it again.
     pub fn record_recipe(&mut self, id: u64, recipe: Recipe) {
         if !self.recording_history {
             return;
@@ -439,7 +511,7 @@ impl Document {
                     .find(|o| o.id == *id)
                     .cloned()
                     .map(Some),
-                LoftInput::Copied(_) => Some(None),
+                LoftInput::Copied(_) | LoftInput::Solid { .. } => Some(None),
             })
             .collect()
     }
@@ -460,7 +532,7 @@ impl Document {
                 .iter()
                 .find(|o| o.id == original)
                 .and_then(|o| o.recipe.clone())
-                .filter(Recipe::is_loft)
+                .filter(Recipe::is_memory)
             else {
                 continue;
             };
@@ -478,13 +550,20 @@ impl Document {
                             .and_then(|o| change(&o.shape).curve().cloned())
                             .map_or_else(|| input.clone(), LoftInput::Copied),
                     },
+                    LoftInput::Solid { role, body } => change(&Shape::Body(body.clone()))
+                        .body()
+                        .cloned()
+                        .map_or_else(
+                            || input.clone(),
+                            |body| LoftInput::Solid { role: *role, body },
+                        ),
                     LoftInput::Copied(curve) => change(&Shape::Curve(curve.clone()))
                         .curve()
                         .cloned()
                         .map_or_else(|| input.clone(), LoftInput::Copied),
                 })
                 .collect();
-            let recipe = Recipe::loft(inputs);
+            let recipe = recipe.with_inputs(inputs);
             let Some(kept) = self.inputs_now(&recipe) else {
                 continue;
             };
@@ -506,7 +585,7 @@ impl Document {
     /// so the copy is independent of the original (#loft memory).
     #[must_use]
     pub fn copy_memory_of(&self, id: u64) -> Option<Recipe> {
-        let recipe = self.recipe_of(id).filter(Recipe::is_loft)?;
+        let recipe = self.recipe_of(id).filter(Recipe::is_memory)?;
         let inputs = recipe
             .inputs()
             .iter()
@@ -519,9 +598,10 @@ impl Document {
                     .and_then(|o| o.shape.curve().cloned())
                     .map(LoftInput::Copied),
                 LoftInput::Copied(curve) => Some(LoftInput::Copied(curve.clone())),
+                LoftInput::Solid { .. } => Some(input.clone()),
             })
             .collect::<Option<Vec<_>>>()?;
-        Some(Recipe::loft(inputs))
+        Some(recipe.with_inputs(inputs))
     }
 
     /// Adds a shape that takes the memory a copy took from [`Self::copy_memory_of`] (#loft memory).
@@ -560,6 +640,7 @@ impl Document {
             match input {
                 LoftInput::Linked(source) => linked.push(*source),
                 LoftInput::Copied(_) => copies += 1,
+                LoftInput::Solid { .. } => {}
             }
         }
         Some((linked, copies))
@@ -608,7 +689,7 @@ impl Document {
                 .iter()
                 .map(|input| match input {
                     LoftInput::Linked(id) => by_id.get(id).cloned().map(Some),
-                    LoftInput::Copied(_) => Some(None),
+                    LoftInput::Copied(_) | LoftInput::Solid { .. } => Some(None),
                 })
                 .collect();
             if let Some(kept) = kept {
@@ -783,6 +864,8 @@ pub(crate) fn input_shapes(
         .map(|(input, object)| match (input, object) {
             (_, Some(object)) => Some(object.shape.clone()),
             (LoftInput::Copied(curve), None) => Some(Shape::Curve(curve.clone())),
+            // A kept solid is its own body: no object holds it.
+            (LoftInput::Solid { body, .. }, None) => Some(Shape::Body(body.clone())),
             (LoftInput::Linked(_), None) => None,
         })
         .collect()
@@ -1499,5 +1582,91 @@ mod network_tests {
             high[2] < 1e-6 && low[2] > -1e-6,
             "kept the flat surface: {low:?} {high:?}"
         );
+    }
+}
+
+#[cfg(test)]
+mod solid_memory_tests {
+    use super::{LoftInput, Recipe, SolidRole};
+    use crate::{Document, Shape};
+    use curva_kernel::{Body, Similarity};
+
+    fn cube(x: f64) -> Body {
+        Body::cuboid([x, 0.0, 0.0], [2.0, 2.0, 2.0]).unwrap()
+    }
+
+    fn with_a_solid_at(body: Body) -> Recipe {
+        Recipe::solids(vec![LoftInput::Solid {
+            role: SolidRole::Cut,
+            body,
+        }])
+    }
+
+    fn with_a_cut() -> Recipe {
+        Recipe::solids(vec![LoftInput::Solid {
+            role: SolidRole::Cut,
+            body: cube(1.0),
+        }])
+    }
+
+    #[test]
+    fn a_copy_carries_its_solids_with_it() {
+        let mut doc = Document::default();
+        let original = doc.add_shape_with_memory(Shape::Body(cube(0.0)), None, Some(with_a_cut()));
+        let copy = doc.copy(&[original], [10.0, 0.0, 0.0])[0];
+        assert_eq!(doc.recipe_of(original), Some(with_a_cut()));
+        assert_eq!(doc.recipe_of(copy), Some(with_a_solid_at(cube(1.0).translated([10.0, 0.0, 0.0]))));
+    }
+
+    #[test]
+    fn a_moved_object_moves_its_solids_and_keeps_its_record() {
+        let mut doc = Document::default();
+        let id = doc.add_shape_with_memory(Shape::Body(cube(0.0)), None, Some(with_a_cut()));
+        doc.translate(&[id], [5.0, 0.0, 0.0]);
+        assert_eq!(doc.recipe_of(id), Some(with_a_solid_at(cube(1.0).translated([5.0, 0.0, 0.0]))));
+    }
+
+    #[test]
+    fn a_mirrored_object_mirrors_its_solids() {
+        let mut doc = Document::default();
+        let id = doc.add_shape_with_memory(Shape::Body(cube(0.0)), None, Some(with_a_cut()));
+        // The plane x = 0: the solid, from x 1 to 3, goes to x -3 to -1.
+        doc.transform(&[id], &Similarity::mirror([0.0; 3], [1.0, 0.0, 0.0]));
+        let kept = doc.recipe_of(id).expect("the record is kept");
+        let LoftInput::Solid { body, .. } = &kept.inputs()[0] else {
+            panic!("a solid");
+        };
+        let (lo, hi) = body.bounds().unwrap();
+        assert!((lo[0] + 3.0).abs() < 1e-9 && (hi[0] + 1.0).abs() < 1e-9, "{lo:?} {hi:?}");
+    }
+
+    #[test]
+    fn undo_takes_the_copy_and_its_solids_away_and_keeps_the_original() {
+        let mut doc = Document::default();
+        let original = doc.add_shape_with_memory(Shape::Body(cube(0.0)), None, Some(with_a_cut()));
+        let before = doc.state().objects.len();
+        let copy = doc.copy(&[original], [10.0, 0.0, 0.0])[0];
+        assert!(doc.undo());
+        assert_eq!(doc.state().objects.len(), before);
+        assert!(doc.recipe_of(copy).is_none());
+        assert_eq!(doc.recipe_of(original), Some(with_a_cut()));
+    }
+
+    #[test]
+    fn the_solids_survive_a_save_as_a_record() {
+        let recipe = Recipe::solids(vec![
+            LoftInput::Solid {
+                role: SolidRole::Added,
+                body: cube(0.0),
+            },
+            LoftInput::Solid {
+                role: SolidRole::Cut,
+                body: cube(1.0),
+            },
+        ]);
+        let text = serde_json::to_string(&recipe).unwrap();
+        let back: Recipe = serde_json::from_str(&text).unwrap();
+        assert_eq!(back, recipe);
+        assert!(back.is_solids() && back.is_memory() && !back.is_loft());
     }
 }

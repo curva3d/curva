@@ -303,6 +303,11 @@ pub(crate) fn add(
     built: &mut Built,
 ) -> Result<(), WallError> {
     for ((object, p), door) in scene.objects.iter().zip(placed).zip(doors) {
+        if let Some(void) = &object.void {
+            if let Some(opening) = opening_of(void, &mut built.report)? {
+                built.openings.push(opening);
+            }
+        }
         // The door's own frame: origin at the middle of its opening on the wall's centre line
         // (halfway between the wall's faces), x along the wall, y to the wall's left. Not the
         // middle of the door's own depth: handles and casings stand out unevenly, and a swing
@@ -415,6 +420,11 @@ const MOST_COPIES: usize = 256;
 
 /// The door's Curva copy in its frame at `origin` facing `along` (metres), from the kept ones
 /// when the same door was built before.
+/// A door's opening as a kernel body, in the scene's frame: the void OPO placed in its wall.
+fn opening_of(void: &OpoBody, report: &mut Report) -> Result<Option<Body>, WallError> {
+    convert::body(void, report).map_err(failed)
+}
+
 fn door_copy(
     object: &opo_engine::SceneObject,
     origin: [f64; 2],
