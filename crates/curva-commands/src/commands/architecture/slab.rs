@@ -487,6 +487,51 @@ mod tests {
     }
 
     #[test]
+    fn two_curves_side_by_side_inside_one_are_both_its_holes() {
+        let mut doc = Document::default();
+        run(&mut doc, &["rectangle", "0,0", "6000,4000"]);
+        run(&mut doc, &["rectangle", "1000,1000", "2000,2000"]);
+        run(&mut doc, &["rectangle", "3000,1000", "4000,2000"]);
+        let ids: Vec<u64> = doc.state().objects.iter().map(|o| o.id).collect();
+        let mut processor = crate::Processor::default();
+        processor.submit(&mut doc, "slab");
+        processor.submit(&mut doc, "curves");
+        doc.select(&ids);
+        processor.submit(&mut doc, "");
+        let slabs = slabs(&doc);
+        assert_eq!(slabs.len(), 1, "one slab with two holes");
+        assert_eq!(slabs[0].inputs["hole 0"].len(), 4);
+        assert_eq!(slabs[0].inputs["hole 1"].len(), 4);
+    }
+
+    #[test]
+    fn an_island_inside_a_hole_is_a_slab_of_its_own() {
+        let mut doc = Document::default();
+        run(&mut doc, &["rectangle", "0,0", "6000,4000"]);
+        run(&mut doc, &["rectangle", "1000,1000", "5000,3000"]);
+        run(&mut doc, &["rectangle", "2000,2000", "3000,2500"]);
+        let ids: Vec<u64> = doc.state().objects.iter().map(|o| o.id).collect();
+        let mut processor = crate::Processor::default();
+        processor.submit(&mut doc, "slab");
+        processor.submit(&mut doc, "curves");
+        doc.select(&ids);
+        processor.submit(&mut doc, "");
+        let slabs = slabs(&doc);
+        assert_eq!(
+            slabs.len(),
+            2,
+            "the outer slab with its hole, and the island"
+        );
+        assert_eq!(
+            slabs
+                .iter()
+                .filter(|s| s.inputs.contains_key("hole 0"))
+                .count(),
+            1
+        );
+    }
+
+    #[test]
     fn a_curve_inside_another_is_its_hole() {
         let mut doc = Document::default();
         run(&mut doc, &["rectangle", "0,0", "6000,4000"]);
