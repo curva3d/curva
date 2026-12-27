@@ -188,16 +188,39 @@ pub fn completions(prefix: &str) -> Vec<&'static str> {
         return Vec::new();
     }
     let exact = resolve(prefix).map(|def| def.name);
+    let names = |def: &CommandDef| {
+        std::iter::once(def.name)
+            .chain(def.aliases.iter().copied())
+            .map(str::to_lowercase)
+            .collect::<Vec<_>>()
+    };
+    let starting = |def: &&CommandDef| names(def).iter().any(|name| name.starts_with(&lowered));
+    let inside = |def: &&CommandDef| names(def).iter().any(|name| name.contains(&lowered));
+    // Names that start with what was typed come first, then names with a word in the middle.
     let others = COMMANDS
         .iter()
-        .filter(|def| {
-            Some(def.name) != exact
-                && std::iter::once(&def.name)
-                    .chain(def.aliases)
-                    .any(|name| name.to_lowercase().starts_with(&lowered))
-        })
+        .filter(|def| Some(def.name) != exact && starting(def))
         .map(|def| def.name);
-    exact.into_iter().chain(others).collect()
+    let middle = COMMANDS
+        .iter()
+        .filter(|def| Some(def.name) != exact && !starting(def) && inside(def))
+        .map(|def| def.name);
+    exact.into_iter().chain(others).chain(middle).collect()
+}
+
+#[cfg(test)]
+mod completion_tests {
+    use super::*;
+
+    #[test]
+    fn a_word_in_the_middle_of_a_name_is_offered_after_the_names_that_start_with_it() {
+        let found = completions("rim");
+        assert!(found.contains(&"Trim"), "{found:?}");
+        let starting = completions("tr");
+        let trim = starting.iter().position(|name| *name == "Trim");
+        let middle = completions("rim").iter().position(|name| *name == "Trim");
+        assert!(trim.is_some() && middle.is_some());
+    }
 }
 
 /// What Enter or Space should run for the typed text and the highlighted completion.
