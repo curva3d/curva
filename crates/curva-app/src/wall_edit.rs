@@ -128,10 +128,14 @@ fn owner_preview(doc: &Document, owner: u64, from: Point, to: Point) -> (Vec<Cur
     let room = doc
         .closed_room_outline(owner, to)
         .and_then(|outline| Curve::polyline(outline, true).ok());
-    match room {
-        Some(room) => (vec![room], Vec::new()),
-        None => (cross(to), Vec::new()),
+    if let Some(room) = room {
+        return (vec![room], Vec::new());
     }
+    let guide = guide_edit::preview(doc, owner, from, to);
+    if !guide.is_empty() {
+        return (guide, Vec::new());
+    }
+    (cross(to), Vec::new())
 }
 
 /// A small cross at `at`, in the plane of the drag.
@@ -253,6 +257,11 @@ impl Curva {
             .filter(|wall| selected.contains(wall))
             .flat_map(|wall| corners(&self.doc, wall))
             .map(|at| (None, at))
+            .chain(
+                guide_edit::selected_points(&self.doc)
+                    .into_iter()
+                    .map(|(guide, at)| (Some(guide), at)),
+            )
             .chain(
                 space_edit::selected_points(&self.doc)
                     .into_iter()
@@ -491,6 +500,9 @@ fn nearest<T>(items: impl Iterator<Item = (T, [f64; 2])>, at: [f64; 2]) -> Optio
 /// undo step. Returns how many points moved.
 fn move_owned(doc: &mut Document, owner: u64, from: Point, to: Point) -> usize {
     if space_edit::move_point(doc, owner, from, to) {
+        return 1;
+    }
+    if guide_edit::move_point(doc, owner, from, to) {
         return 1;
     }
     usize::from(slab_edit::move_corner(doc, owner, from, to))
