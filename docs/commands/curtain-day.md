@@ -58,3 +58,9 @@ The compiled base is 834e26ad4 (PR 1693). check/curtain-polish is not built on i
 - 6. ConvertWall: not started.
 
 Old branches used so far: check/curtain-curved-baseline (corners only), check/curtain-panels (CurtainPanel only). None is fully used up.
+
+## Final order (check/curtain-daily-1693)
+
+- 4. Height under a roof: OPEN. It waits for the walls' follow part (#1480); the curtain wall then uses it. Not ported.
+- 6. ConvertWall: done (ec430b9ca). Walls keep height in metres, curtain walls in millimetres; a wall with openings is refused by count. Unverified: a converted wall has no layers of its own, so its rebuild is for the cloud lane to check.
+- 5. Mullion moves: BLOCKED. The bundled OPO stick has no per-mullion position input (its only per-cell input is `overrides`, which sets bay classes). A dragged mullion would not move the geometry, so no grip is written until OPO or Curva's own geometry can place one. Needs a decision.
