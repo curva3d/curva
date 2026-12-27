@@ -242,7 +242,8 @@ impl Writer<'_> {
             let _ = self.cad.text_styles.add(text);
         }
         if self.cad.dim_styles.get(&name).is_none() {
-            let scale = style.scale_to(self.doc.state().unit, None);
+            let scale =
+                style.scale_to(self.doc.state().unit, None) * self.doc.state().annotation_scale;
             let mut dim = DimStyle::new(name.clone());
             dim.dimtxt = style.text_height * scale;
             dim.dimasz = style.arrow_size() * scale;
@@ -346,6 +347,13 @@ impl Writer<'_> {
             Shape::Annotation(Annotation::Leader(l)) => {
                 (dims::leader_out(l, state, object.space), "leaders")
             }
+            // A dot is written as a text at its point, on its own layer, as Rhino's export does;
+            // its height is taken as the text's height.
+            Shape::Annotation(Annotation::Dot(dot)) => {
+                let text = annotation::dot_as_text(dot);
+                let words = resolve(&text.content, state, object.space, &self.fields);
+                (annotation::text_out(&text, &words), "dots, written as text")
+            }
             Shape::Annotation(_) => (Vec::new(), "dots and other annotations"),
             Shape::Body(_) => self.as_mesh(object, "surfaces and solids written as meshes"),
             Shape::Mesh(mesh) => (meshes::mesh_out(mesh), "meshes"),
@@ -353,14 +361,19 @@ impl Writer<'_> {
             Shape::Instance(_) | Shape::Opo(_) => {
                 let instance = object.shape.as_instance();
                 let name = instance.and_then(|i| self.block(i.definition));
-                (
-                    (instance.zip(name))
-                        .and_then(|(instance, name)| blocks::insert_out(&instance, &name))
-                        .map(EntityType::Insert)
-                        .into_iter()
-                        .collect(),
-                    "block instances",
-                )
+                let made: Vec<EntityType> = (instance.zip(name))
+                    .and_then(|(instance, name)| blocks::insert_out(&instance, &name))
+                    .map(EntityType::Insert)
+                    .into_iter()
+                    .collect();
+                // An architecture object (wall, door, window) has no block to write: DXF carries
+                // its drawing only as a block, so it is left out and the report says what it was.
+                let kind = if made.is_empty() && matches!(object.shape, Shape::Opo(_)) {
+                    "architecture objects (walls, doors, windows and the like)"
+                } else {
+                    "block instances"
+                };
+                (made, kind)
             }
         };
         self.name_styles(object, &mut made);
