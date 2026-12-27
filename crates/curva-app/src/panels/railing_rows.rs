@@ -5,7 +5,7 @@ use curva_architecture::convert::MM;
 use curva_architecture::railing_gaps::gaps_from_values;
 use curva_architecture::railings::RAILING_TYPE;
 use curva_document::Document;
-use curva_document::opo::OpoObject;
+use curva_document::opo::{OpoObject, PATH};
 use curva_document::units::{LengthDisplay, format_length};
 use curva_document::Unit;
 use serde_json::{Value, json};
@@ -130,19 +130,124 @@ pub(crate) fn gap_lines(values: &serde_json::Map<String, Value>, unit: Unit) -> 
         .collect()
 }
 
+/// The most a gap's start or width can be typed as, in metres.
+const GAP_RANGE: std::ops::RangeInclusive<f64> = 0.0..=1000.0;
+/// The least distance from a railing's end a gap may stop at, in millimetres (as the command).
+const MIN_END_MM: f64 = 100.0;
+
+/// The length of a path, in the model's unit.
+fn path_length(path: &[[f64; 3]]) -> f64 {
+    path.windows(2)
+        .map(|p| {
+            ((p[1][0] - p[0][0]).powi(2) + (p[1][1] - p[0][1]).powi(2) + (p[1][2] - p[0][2]).powi(2))
+                .sqrt()
+        })
+        .sum()
+}
+
+/// Gap `index` moved to start at `from` and end at `to` (in the model's unit): the gaps with it
+/// in place, if it keeps the rules the command keeps. A refusal says which rule.
+pub(crate) fn moved_gap(
+    path: &[[f64; 3]],
+    gaps: &[curva_architecture::railing_gaps::Gap],
+    index: usize,
+    from: f64,
+    to: f64,
+    unit: f64,
+) -> Result<Vec<curva_architecture::railing_gaps::Gap>, curva_architecture::railing_gaps::GapRefusal> {
+    use curva_architecture::railing_gaps::{Gap, check_corner, check_gap};
+    use curva_architecture::railings::corner_within;
+    let existing: Vec<Gap> = gaps
+        .iter()
+        .enumerate()
+        .filter(|(i, _)| *i != index)
+        .map(|(_, gap)| *gap)
+        .collect();
+    let moved = Gap {
+        from,
+        to,
+        gate: gaps[index].gate,
+    };
+    check_gap(path_length(path), MIN_END_MM / unit, &existing, &moved)?;
+    check_corner(&moved, corner_within(path, from, to))?;
+    let mut all = gaps.to_vec();
+    all[index] = moved;
+    Ok(all)
+}
+
+/// The locale key that says why a gap was refused.
+fn refusal_key(refusal: curva_architecture::railing_gaps::GapRefusal) -> &'static str {
+    use curva_architecture::railing_gaps::GapRefusal;
+    match refusal {
+        GapRefusal::Outside => "prompt.railinggap.outside",
+        GapRefusal::Overlaps => "prompt.railinggap.overlaps",
+        GapRefusal::TooCloseToEnd => "prompt.railinggap.too_close",
+        GapRefusal::Corner => "prompt.railinggap.corner",
+    }
+}
+
 impl crate::Curva {
-    /// The railing's gaps, one line each, in the model's unit.
-    pub(crate) fn gap_rows(&mut self, ui: &mut eframe::egui::Ui, railing: &OpoObject) {
-        let lines = gap_lines(&railing.values, self.doc.state().unit);
-        if lines.is_empty() {
+    /// The railing's gaps, each with its start and width typed in the model's unit. A change is
+    /// checked as the command checks a gap; a refused one is not made, and the reason shows below.
+    /// Each change is one undo step.
+    pub(crate) fn gap_rows(&mut self, ui: &mut eframe::egui::Ui, id: u64, railing: &OpoObject) {
+        use crate::panels::setting_units::Measure;
+        use crate::*;
+        let unit = self.doc.state().unit;
+        let mm = unit.millimetres();
+        let gaps = curva_architecture::railing_gaps::gaps_from_values(&railing.values, mm);
+        if gaps.is_empty() {
             return;
         }
+        let path = railing.inputs.get(PATH).cloned().unwrap_or_default();
+        let measure = Measure::length(unit);
+        let note_id = ui.make_persistent_id(("railing gap note", id));
         ui.label("Gaps");
-        for line in lines {
-            ui.label(line);
+        let mut edited: Option<(usize, f64, f64)> = None;
+        for (index, gap) in gaps.iter().enumerate() {
+            let kind = if gap.gate.is_some() { "gate" } else { "gap" };
+            let start_m = gap.from * mm / 1000.0;
+            let width_m = (gap.to - gap.from) * mm / 1000.0;
+            ui.horizontal(|ui| {
+                ui.label(kind);
+                ui.label("start");
+                let start_key = ui.make_persistent_id(("railing gap start", id, index));
+                let start = measure.edit(ui, start_key, start_m, &GAP_RANGE, 0.001);
+                ui.label("width");
+                let width_key = ui.make_persistent_id(("railing gap width", id, index));
+                let width = measure.edit(ui, width_key, width_m, &GAP_RANGE, 0.001);
+                if start.is_some() || width.is_some() {
+                    let from = start.unwrap_or(start_m) * 1000.0 / mm;
+                    let to = from + width.unwrap_or(width_m) * 1000.0 / mm;
+                    edited = Some((index, from, to));
+                }
+            });
+        }
+        if let Some((index, from, to)) = edited {
+            match moved_gap(&path, &gaps, index, from, to, mm) {
+                Ok(all) => {
+                    let saved = curva_architecture::railing_gaps::gaps_to_values(&all, mm);
+                    self.doc.edit_opo(id, |o| {
+                        o.values.insert("gaps".to_owned(), saved);
+                    });
+                    ui.data_mut(|d| d.insert_temp(note_id, String::new()));
+                }
+                Err(refusal) => {
+                    let text = self.text.render(&Message::new(refusal_key(refusal)));
+                    ui.data_mut(|d| d.insert_temp(note_id, text));
+                }
+            }
+        }
+        if let Some(note) = ui.data(|d| d.get_temp::<String>(note_id)) {
+            if !note.is_empty() {
+                ui.label(note);
+            }
         }
     }
 }
+
+impl crate::Curva {
+    /// A railing's height and post width rows. Each change is one undo step.
 
 impl crate::Curva {
     /// A railing's height and post width rows. Each change is one undo step.
@@ -506,6 +611,54 @@ mod gap_line_tests {
         assert_eq!(
             gap_lines(&values, Unit::Millimetres),
             vec!["gap: from 1000.000 mm, width 1000.000 mm".to_owned()]
+        );
+    }
+}
+
+#[cfg(test)]
+mod moved_gap_tests {
+    use super::*;
+    use curva_architecture::railing_gaps::{Gap, GapRefusal, Gate, HingeEnd, Swing};
+
+    fn straight() -> Vec<[f64; 3]> {
+        vec![[0.0, 0.0, 0.0], [3000.0, 0.0, 0.0]]
+    }
+
+    fn gap(from: f64, to: f64) -> Gap {
+        Gap {
+            from,
+            to,
+            gate: None,
+        }
+    }
+
+    #[test]
+    fn a_gap_moved_inside_the_railing_is_made_and_one_too_close_to_an_end_is_refused() {
+        let gaps = [gap(1000.0, 2000.0)];
+        let moved = moved_gap(&straight(), &gaps, 0, 500.0, 1500.0, 1.0).expect("it fits");
+        assert_eq!(moved, vec![gap(500.0, 1500.0)]);
+        assert_eq!(
+            moved_gap(&straight(), &gaps, 0, 1000.0, 2950.0, 1.0),
+            Err(GapRefusal::TooCloseToEnd)
+        );
+    }
+
+    #[test]
+    fn a_gate_across_a_corner_is_refused_with_its_reason() {
+        // An L: 1000 mm along x, then 1000 mm up y. A gate from 500 to 1500 mm covers the corner.
+        let l: Vec<[f64; 3]> = vec![[0.0, 0.0, 0.0], [1000.0, 0.0, 0.0], [1000.0, 1000.0, 0.0]];
+        let gate = Gap {
+            from: 0.0,
+            to: 0.0,
+            gate: Some(Gate {
+                hinge: HingeEnd::Start,
+                swing: Swing::Left,
+            }),
+        };
+        let gaps = [gate];
+        assert_eq!(
+            moved_gap(&l, &gaps, 0, 500.0, 1500.0, 1.0),
+            Err(GapRefusal::Corner)
         );
     }
 }

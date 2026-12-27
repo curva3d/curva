@@ -298,6 +298,27 @@ fn point_at(path: &[Point], cum: &[f64], d: f64) -> Point {
     path[path.len() - 1]
 }
 
+/// Whether a corner of the path lies strictly inside the stretch from `from` to `to` (distances
+/// along the path, in the model's unit). A gate's leaf may not cover one.
+#[must_use]
+pub fn corner_within(path: &[Point], from: f64, to: f64) -> bool {
+    cumulative(path).iter().any(|&c| c > from && c < to)
+}
+
+/// The path between two distances along it, in the model's unit, with its corners: the piece a
+/// gap would take out. Empty when the stretch is back to front.
+#[must_use]
+pub fn stretch(path: &[Point], from: f64, to: f64) -> Vec<Point> {
+    let total = cumulative(path).last().copied().unwrap_or(0.0);
+    if to <= from {
+        return Vec::new();
+    }
+    runs_without_gaps(path, &[(0.0, from), (to, total)])
+        .into_iter()
+        .next()
+        .unwrap_or_default()
+}
+
 /// The pieces of a railing's path left when its gaps are cut out. A gap is a stretch `(from, to)`
 /// of distance along the path, in the model's unit; each piece ends at a gap's edge, where an end
 /// post stands. The gaps keep their distances, so they stay where they are when the path changes length.
@@ -428,14 +449,20 @@ fn plan_of(path: &[Point], values: &Values, unit: f64) -> PlanData {
     }
 }
 
-/// The fill of a railing's posts in plan: a dark solid.
+/// The material of a railing's posts in the library's railing type.
+const POST_MATERIAL: &str = "steel";
+
+/// The fill of a railing's posts in plan, from the plan style.
 fn post_fill() -> HatchDef {
-    HatchDef {
-        material: "railing_post".to_owned(),
-        spec: Some(HatchSpec::Solid {
-            colour: "#404040".to_owned(),
-        }),
-    }
+    // The posts are the library's steel, so their fill is the plan style's hatch for steel. The
+    // built-in hatch files do not define steel yet, so until they do the post has no fill.
+    crate::hatch_defs::materials()
+        .get(POST_MATERIAL)
+        .cloned()
+        .unwrap_or_else(|| HatchDef {
+            material: POST_MATERIAL.to_owned(),
+            spec: None,
+        })
 }
 
 /// The clearance a gate's leaf keeps from the railing either side of its gap, in millimetres.
@@ -936,7 +963,7 @@ mod post_fill_tests {
         assert_eq!(plan.hatches.len(), 3);
         for hatch in &plan.hatches {
             assert_eq!(hatch.loops.len(), 1);
-            assert_eq!(hatch.hatch.material, "railing_post");
+            assert_eq!(hatch.hatch.material, "steel");
         }
     }
 }

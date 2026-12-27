@@ -3,15 +3,15 @@
 //! gate for the next gap (`Gate`, with `Start` or `End` for its hinge and `Left` or `Right` for its
 //! swing); `Remove` takes the gap a click lands in away. Enter or Escape ends it.
 
-use crate::{Answer, Command, Kind, Message, Request, Step};
+use crate::{Answer, Command, Kind, Live, Message, Request, Step};
 use curva_architecture::railing_gaps::{
-    Gap, GapRefusal, Gate, HingeEnd, Swing, check_gap, distance_along, gaps_from_values,
-    gaps_to_values,
+    Gap, GapRefusal, Gate, HingeEnd, Swing, check_corner, check_gap, distance_along,
+    gaps_from_values, gaps_to_values,
 };
-use curva_architecture::railings::RAILING_TYPE;
+use curva_architecture::railings::{RAILING_TYPE, corner_within, stretch};
 use curva_document::Document;
 use curva_document::opo::PATH;
-use curva_kernel::Point;
+use curva_kernel::{Curve, Point};
 
 /// The words the command line takes at a point.
 const OPTIONS: &[&str] = &["Gate", "Remove", "Start", "End", "Left", "Right"];
@@ -31,6 +31,10 @@ pub struct RailingGap {
 }
 
 impl Command for RailingGap {
+    fn preview(&self, doc: &Document, live: &Live) -> Vec<Curve> {
+        self.gap_preview(doc, live)
+    }
+
     fn step(&mut self, doc: &mut Document, answer: Option<Answer>) -> Step {
         let Some(railing) = self.railing else {
             return match answer {
@@ -60,6 +64,24 @@ impl RailingGap {
         };
         self.railing = Some(railing);
         self.ask(self.prompt())
+    }
+
+    /// The gap as it would be made if the next click were at the cursor: the stretch from the first
+    /// end to the cursor, drawn as the gap's line. Nothing is changed.
+    fn gap_preview(&self, doc: &Document, live: &Live) -> Vec<Curve> {
+        let (Some(railing), Some(first), Some(at), false) =
+            (self.railing, self.first, live.cursor, self.removing)
+        else {
+            return Vec::new();
+        };
+        let Some(object) = doc.opo_object(railing) else {
+            return Vec::new();
+        };
+        let path = object.inputs.get(PATH).cloned().unwrap_or_default();
+        let there = distance_along(&path, at);
+        let (from, to) = (first.min(there), first.max(there));
+        let points: Vec<Point> = stretch(&path, from, to);
+        Curve::polyline(points, false).map(|c| vec![c]).unwrap_or_default()
     }
 
     /// The prompt for the next click: the first end, the other end, or the gap to remove.
@@ -133,7 +155,10 @@ impl RailingGap {
             to: first.max(d),
             gate,
         };
-        match check_gap(total, MIN_END_MM / unit, &existing, &new) {
+        let corner = corner_within(&path, new.from, new.to);
+        let verdict = check_gap(total, MIN_END_MM / unit, &existing, &new)
+            .and_then(|()| check_corner(&new, corner));
+        match verdict {
             Ok(()) => {
                 let mut gaps = existing;
                 gaps.push(new);
@@ -163,5 +188,6 @@ fn refusal_prompt(refusal: GapRefusal) -> &'static str {
         GapRefusal::Outside => "prompt.railinggap.outside",
         GapRefusal::Overlaps => "prompt.railinggap.overlaps",
         GapRefusal::TooCloseToEnd => "prompt.railinggap.too_close",
+        GapRefusal::Corner => "prompt.railinggap.corner",
     }
 }

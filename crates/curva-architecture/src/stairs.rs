@@ -451,23 +451,26 @@ pub fn plan_curves(
     Ok(plan)
 }
 
-/// Stops the stair's railing lines in plan at its break line: each railing line keeps the part on
-/// the side of the break line where the stair starts, and the part past it is cut off. The break
-/// line is OPO's `break_line`, taken from its first point to its last (a straight stair's break is
-/// that line; a bent one is approximated by its chord). Left alone when there is no break line.
+/// Stops the stair's railing lines in plan at its break line. The break line is OPO's
+/// `break_line`, followed as it is drawn, zig-zags included. A railing line whose start lies past
+/// the break from the stair's start (the way from the stair's start to it crosses the break an odd
+/// number of times) is removed; any other is kept up to its first crossing of the break. Left
+/// alone when there is no break line.
 fn stop_railings_at_break(plan: &mut Vec<PlanCurve>, start: Point) {
-    let Some(brk) = plan.iter().find(|c| c.category == "break_line") else {
+    let mut breaks: Vec<([f64; 2], [f64; 2])> = Vec::new();
+    for curve in plan.iter().filter(|c| c.category == "break_line") {
+        if let Ok(points) = curve.curve.sample() {
+            breaks.extend(
+                points
+                    .windows(2)
+                    .map(|w| ([w[0][0], w[0][1]], [w[1][0], w[1][1]])),
+            );
+        }
+    }
+    if breaks.is_empty() {
         return;
-    };
-    let Ok(points) = brk.curve.sample() else {
-        return;
-    };
-    let (Some(a), Some(b)) = (points.first(), points.last()) else {
-        return;
-    };
-    let (a, b) = ([a[0], a[1]], [b[0], b[1]]);
-    let side = |p: Point| (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]);
-    let keep_sign = side(start).signum();
+    }
+    let from_start = [start[0], start[1]];
     plan.retain_mut(|curve| {
         if curve.category != "railing_line" {
             return true;
@@ -475,29 +478,48 @@ fn stop_railings_at_break(plan: &mut Vec<PlanCurve>, start: Point) {
         let Ok(pts) = curve.curve.sample() else {
             return true;
         };
-        let mut kept: Vec<Point> = Vec::new();
-        for (i, p) in pts.iter().enumerate() {
-            let s = side(*p);
-            if s * keep_sign < 0.0 {
-                // Past the break line: the crossing from the last kept point ends the piece.
-                if let Some(prev) = i.checked_sub(1).map(|j| pts[j]) {
-                    let (s0, s1) = (side(prev), s);
-                    let t = s0 / (s0 - s1);
-                    kept.push(std::array::from_fn(|k| prev[k] + (p[k] - prev[k]) * t));
-                }
+        let Some(&first) = pts.first() else {
+            return false;
+        };
+        let to_first = [first[0], first[1]];
+        let between = breaks
+            .iter()
+            .filter(|(a, b)| crossing(from_start, to_first, *a, *b).is_some())
+            .count();
+        if between % 2 == 1 {
+            return false;
+        }
+        let mut kept: Vec<Point> = vec![first];
+        for w in pts.windows(2) {
+            let (p, q) = ([w[0][0], w[0][1]], [w[1][0], w[1][1]]);
+            if let Some(x) = breaks.iter().find_map(|(a, b)| crossing(p, q, *a, *b)) {
+                kept.push([x[0], x[1], w[0][2]]);
                 break;
             }
-            kept.push(*p);
+            kept.push(w[1]);
         }
         match Curve::polyline(kept, false) {
             Ok(cut) => {
                 curve.curve = cut;
                 true
             }
-            // Nothing of the line is left on the stair's side: the line goes.
             Err(_) => false,
         }
     });
+}
+
+/// Where segment `p`–`q` crosses segment `a`–`b`, if both reach the crossing.
+fn crossing(p: [f64; 2], q: [f64; 2], a: [f64; 2], b: [f64; 2]) -> Option<[f64; 2]> {
+    let r = [q[0] - p[0], q[1] - p[1]];
+    let s = [b[0] - a[0], b[1] - a[1]];
+    let denom = r[0] * s[1] - r[1] * s[0];
+    if denom.abs() < 1e-12 {
+        return None;
+    }
+    let ap = [a[0] - p[0], a[1] - p[1]];
+    let t = (ap[0] * s[1] - ap[1] * s[0]) / denom;
+    let u = (ap[0] * r[1] - ap[1] * r[0]) / denom;
+    ((0.0..=1.0).contains(&t) && (0.0..=1.0).contains(&u)).then(|| [p[0] + t * r[0], p[1] + t * r[1]])
 }
 
 #[cfg(test)]
@@ -855,4 +877,40 @@ pub fn spiral_values(
 #[must_use]
 pub fn spiral_diameter(centre: Point, edge: Point, typed_mm: Option<f64>, unit: f64) -> f64 {
     typed_mm.unwrap_or_else(|| 2.0 * (edge[0] - centre[0]).hypot(edge[1] - centre[1]) * unit)
+}
+
+#[cfg(test)]
+mod railing_zigzag_tests {
+    use super::*;
+    use curva_document::plan::PlanRole;
+
+    fn line(category: &str, points: Vec<Point>) -> PlanCurve {
+        PlanCurve {
+            curve: Curve::polyline(points, false).expect("a line"),
+            role: PlanRole::Symbol,
+            category: category.to_owned(),
+            level: Level::Medium,
+            hatch: None,
+        }
+    }
+
+    #[test]
+    fn a_railing_stops_where_a_zigzag_break_line_is_crossed_not_at_its_chord() {
+        // The break zig-zags: it reaches x 1200 at y 0, where the chord from (1500,-500) to
+        // (1500,500) would cross at 1500. The railing stops at 1200.
+        let mut plan = vec![
+            line(
+                "break_line",
+                vec![[1500.0, -500.0, 0.0], [1200.0, 0.0, 0.0], [1500.0, 500.0, 0.0]],
+            ),
+            line("railing_line", vec![[0.0, 0.0, 0.0], [3000.0, 0.0, 0.0]]),
+        ];
+        stop_railings_at_break(&mut plan, [0.0, 0.0, 0.0]);
+        let rail = plan
+            .iter()
+            .find(|c| c.category == "railing_line")
+            .expect("kept");
+        let pts = rail.curve.sample().expect("points");
+        assert!((pts[pts.len() - 1][0] - 1200.0).abs() < 1e-6);
+    }
 }

@@ -2190,5 +2190,6 @@ prompt.railinggap.no_gap = No gap there; click a gap to remove
 prompt.railinggap.outside = That gap runs off the railing; click again
 prompt.railinggap.overlaps = That gap overlaps another; click again
 prompt.railinggap.too_close = That gap stops less than 100 mm from an end; click again
+prompt.railinggap.corner = A gate cannot cover a corner of the railing; click again
 done.railinggap = The gaps are set.
 error.railinggap.not_railing = Pick a railing.

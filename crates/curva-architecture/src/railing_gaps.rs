@@ -42,6 +42,8 @@ pub enum GapRefusal {
     /// It stops less than the least distance from an end of the railing, and does not start or
     /// end exactly at that end.
     TooCloseToEnd,
+    /// A gate would cross a corner of the railing: its leaf must be one straight run.
+    Corner,
 }
 
 /// Checks a new gap on a path `total` long, with `existing` gaps already there. `min_end` is the
@@ -151,6 +153,16 @@ pub fn gaps_to_values(gaps: &[Gap], unit: f64) -> serde_json::Value {
             })
             .collect(),
     )
+}
+
+/// A gate's leaf is one straight run, so a gate may not cover a corner of the railing. `corner`
+/// is whether the gap has a corner of its path inside it (see `railings::corner_within`).
+pub fn check_corner(gap: &Gap, corner: bool) -> Result<(), GapRefusal> {
+    if gap.gate.is_some() && corner {
+        Err(GapRefusal::Corner)
+    } else {
+        Ok(())
+    }
 }
 
 #[cfg(test)]
@@ -277,5 +289,26 @@ mod placing_tests {
         let mut values = Map::new();
         values.insert("gaps".into(), saved);
         assert_eq!(gaps_from_values(&values, 1.0), vec![gap]);
+    }
+}
+
+#[cfg(test)]
+mod corner_tests {
+    use super::*;
+
+    #[test]
+    fn a_gate_across_a_corner_is_refused_and_a_plain_gap_is_not() {
+        let gate = Gap {
+            from: 1000.0,
+            to: 2000.0,
+            gate: Some(Gate {
+                hinge: HingeEnd::Start,
+                swing: Swing::Left,
+            }),
+        };
+        assert_eq!(check_corner(&gate, true), Err(GapRefusal::Corner));
+        assert_eq!(check_corner(&gate, false), Ok(()));
+        let plain = Gap { gate: None, ..gate };
+        assert_eq!(check_corner(&plain, true), Ok(()));
     }
 }
