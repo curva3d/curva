@@ -21,6 +21,7 @@ mod corner;
 mod dimensions;
 mod layout_names;
 mod layouts;
+mod lengths;
 mod levels;
 mod memory;
 mod open_views;
@@ -92,6 +93,7 @@ pub(crate) fn steps(options: &Options) -> Result<Vec<Step>, String> {
         "slabs" => slabs(),
         "levels" => levels(),
         "windows" => windows(),
+        "lengths" => lengths::lengths(),
         "dimensions" => dimensions(),
         "panels" => panels(),
         "print" => print_check(),

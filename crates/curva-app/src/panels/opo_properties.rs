@@ -2,6 +2,7 @@
 //! §4): OPO's parameters, grouped as OPO groups them, and a door's hinge and swing sides. A change
 //! rebuilds the object at once and is one undo step; a dragged number is one step when let go.
 
+use crate::panels::setting_units::Measure;
 use crate::*;
 use curva_architecture::doors::is_opening;
 use curva_architecture::library_inputs::{self, Group};
@@ -47,7 +48,7 @@ pub(crate) fn committed_number(
 }
 
 /// [`committed_number`] with a number field of the caller's own making.
-fn committed_drag(
+pub(crate) fn committed_drag(
     ui: &mut egui::Ui,
     key: egui::Id,
     shown: f64,
@@ -509,43 +510,29 @@ impl Curva {
         parameter: &Parameter,
         current: Option<&Value>,
     ) -> Option<Value> {
-        let whole = parameter.kind == "integer";
-        // OPO keeps lengths in metres.
-        let scale = if parameter.kind == "length" {
-            self.per_metre()
-        } else {
-            1.0
-        };
         let key = ui.scope_id().with(("opo number", ids, &parameter.name));
-        let shown = current.map(|value| value.as_f64().unwrap_or(0.0) * scale);
-        let range = if whole {
-            whole_range(&parameter.name)
-        } else {
-            -1e9..=1e9
-        };
-        let speed = if whole { 0.02 } else { 0.01 * scale };
+        let kept = current.map(|value| value.as_f64().unwrap_or(0.0));
         let varies = self.varies();
+        if parameter.kind == "integer" {
+            let range = whole_range(&parameter.name);
+            let number = ui_kit::field_row(ui, &parameter.label, |ui| {
+                let start = kept.unwrap_or(f64::INFINITY);
+                committed_drag(ui, key, start, |number| {
+                    let field = ui_kit::number_or(number, kept.is_some(), varies).range(range);
+                    if kept.is_some() {
+                        field.speed(0.02).fixed_decimals(0)
+                    } else {
+                        field
+                    }
+                })
+            })?;
+            return Some(serde_json::json!(number.round() as i64));
+        }
+        let measure = Measure::of(&parameter.kind, self.doc.state().unit);
         let number = ui_kit::field_row(ui, &parameter.label, |ui| {
-            let start = shown.unwrap_or(f64::INFINITY);
-            committed_drag(ui, key, start, |number| {
-                let field = ui_kit::number_or(number, shown.is_some(), varies).range(range);
-                match (shown.is_some(), whole) {
-                    (true, true) => field.speed(speed).fixed_decimals(0),
-                    (true, false) => field.speed(speed),
-                    _ => field,
-                }
-            })
+            measure.edit(ui, key, kept, varies, &(-1e9..=1e9), 0.01)
         })?;
-        Some(if whole {
-            serde_json::json!(number.round() as i64)
-        } else {
-            serde_json::json!(number / scale)
-        })
-    }
-
-    /// How many of the model's unit a metre is.
-    fn per_metre(&self) -> f64 {
-        1000.0 / self.doc.state().unit.millimetres()
+        Some(serde_json::json!(number))
     }
 
     /// One of the setting's options.
@@ -582,25 +569,21 @@ impl Curva {
     ) -> Option<Value> {
         let mut layers = current.as_array().cloned().unwrap_or_default();
         let mut changed = false;
-        let scale = self.per_metre();
-        let range = LAYER_THICKNESS.start() * scale..=LAYER_THICKNESS.end() * scale;
+        let measure = Measure::length(self.doc.state().unit);
         for (index, layer) in layers.iter_mut().enumerate() {
             let material = layer.get("material").map(text_of).unwrap_or_default();
-            let thickness = layer.get("thickness").and_then(Value::as_f64);
-            let shown = thickness.unwrap_or(0.0) * scale;
+            let kept = layer.get("thickness").and_then(Value::as_f64);
+            let kept = Some(kept.unwrap_or(0.0));
             let key = ui.scope_id().with(("opo layer", ids, name, index));
             let typed = ui
                 .push_id(index, |ui| {
                     ui_kit::field_row(ui, &plain(&material), |ui| {
-                        committed_drag(ui, key, shown, |number| {
-                            let field = ui_kit::number_or(number, true, String::new());
-                            field.range(range.clone()).speed(0.001 * scale)
-                        })
+                        measure.edit(ui, key, kept, String::new(), &LAYER_THICKNESS, 0.001)
                     })
                 })
                 .inner;
             if let Some(thickness) = typed {
-                layer["thickness"] = serde_json::json!(thickness / scale);
+                layer["thickness"] = serde_json::json!(thickness);
                 changed = true;
             }
         }
