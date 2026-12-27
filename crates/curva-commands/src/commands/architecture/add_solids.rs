@@ -1,0 +1,63 @@
+//! `AddSolids`, as VisualARQ's vaAddSolids: solids picked join the walls picked, which keep them
+//! and are built with them (spec `docs/specs/architecture-solids.md`). The solids leave the model
+//! as objects of their own; `ExtractSolids` takes them back out where they are.
+
+use crate::Message;
+use crate::commands::bodies_of;
+use crate::recipe::{Context, Edit, Made, OptionDef, Recipe, StepDef, Value};
+use curva_architecture::walls::WALL_TYPE;
+use curva_document::{LoftInput, Recipe as Memory, SolidRole};
+
+/// The recipe.
+#[derive(Default)]
+pub struct AddSolids;
+
+impl Recipe for AddSolids {
+    const NAME: &'static str = "addsolids";
+    const OPTIONS: &'static [OptionDef] = &[];
+
+    fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
+        let mut steps = vec![StepDef::objects("prompt.addsolids.walls")];
+        if !cx.values.is_empty() {
+            steps.push(StepDef::objects("prompt.addsolids.solids").bodies());
+        }
+        steps
+    }
+
+    fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
+        let (Some(Value::Objects(walls)), Some(Value::Objects(solids))) =
+            (cx.values.first(), cx.values.get(1))
+        else {
+            return Ok(Made::default());
+        };
+        let walls: Vec<u64> = walls
+            .iter()
+            .copied()
+            .filter(|id| cx.doc.opo_object(*id).is_some_and(|o| o.opo_type == WALL_TYPE))
+            .collect();
+        let bodies = bodies_of(cx.doc, solids);
+        let mut made = Made::default();
+        if walls.is_empty() || bodies.is_empty() {
+            return Ok(made);
+        }
+        for &wall in &walls {
+            let mut inputs: Vec<LoftInput> = cx
+                .doc
+                .recipe_of(wall)
+                .filter(Memory::is_solids)
+                .map(|record| record.inputs().to_vec())
+                .unwrap_or_default();
+            inputs.extend(bodies.iter().map(|(_, body)| LoftInput::Solid {
+                role: SolidRole::Added,
+                body: body.clone(),
+            }));
+            made.edits.push(Edit::WallSolids(wall, Memory::solids(inputs)));
+        }
+        made.remove.extend(bodies.iter().map(|(id, _)| *id));
+        made.message = Some(Message::with(
+            "done.addsolids",
+            vec![bodies.len().to_string(), walls.len().to_string()],
+        ));
+        Ok(made)
+    }
+}

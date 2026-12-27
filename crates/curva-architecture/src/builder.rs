@@ -393,14 +393,14 @@ fn rebuild_group(
     }
     let to_model = offset(scaled(1.0 / unit, 0.0), origin.map(|c| c / unit));
     let mut out = Vec::new();
+    // The door openings of every piece of the group, in model units as the walls' shapes are after
+    // `to_model`: an added solid is cut by all of them, not only by its own piece's.
+    let openings: Vec<Body> = pieces
+        .iter()
+        .flat_map(|piece| piece.built.openings.iter())
+        .map(|o| o.transformed(to_model).map_err(fail))
+        .collect::<Result<_, _>>()?;
     for piece in &pieces {
-        // The door openings in model units, as the walls' shapes are after `to_model`.
-        let openings: Vec<Body> = piece
-            .built
-            .openings
-            .iter()
-            .map(|o| o.transformed(to_model).map_err(fail))
-            .collect::<Result<_, _>>()?;
         for (k, &run) in piece.runs.iter().enumerate() {
             let range = piece.solids[k].clone();
             let mut shapes = Vec::new();

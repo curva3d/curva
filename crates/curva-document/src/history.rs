@@ -465,6 +465,17 @@ impl Document {
     }
 
     /// Makes an object remember how it was made, if recording is on.
+    /// Keeps `recipe`, a solids record, for wall `id`, and marks the wall as changed so that it is
+    /// built again with its solids. The count of solids is set as a value, as any changed value is.
+    pub fn set_solids(&mut self, id: u64, recipe: Recipe) {
+        let count = recipe.inputs().len();
+        self.record_recipe(id, recipe);
+        self.edit_opo(id, |o| {
+            o.values
+                .insert("solids".to_owned(), serde_json::Value::from(count));
+        });
+    }
+
     pub fn record_recipe(&mut self, id: u64, recipe: Recipe) {
         if !self.recording_history {
             return;

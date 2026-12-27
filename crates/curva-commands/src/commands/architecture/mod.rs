@@ -1,6 +1,7 @@
 //! Architecture commands: walls, doors and other OPO objects (the architecture stream's folder,
 //! `AGENTS.md`; spec `docs/specs/opo-walls-and-doors.md`).
 
+pub(crate) mod add_solids;
 pub(crate) mod door;
 pub(crate) mod levels;
 pub(crate) mod slab;
@@ -21,6 +22,7 @@ pub(crate) use window::Window;
 /// place in it.
 pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     recipe!("Wall", [], true, Wall),
+    recipe!("AddSolids", [], true, add_solids::AddSolids),
     recipe!("WallRectangle", [], true, WallRectangle),
     recipe!("WallSetPath", [], true, WallSetPath),
     recipe!("WallFromCurves", [], true, WallFromCurves),
