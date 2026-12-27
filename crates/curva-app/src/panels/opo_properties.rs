@@ -459,7 +459,13 @@ impl Curva {
         let typed = ui_kit::field_row(ui, &label, |ui| {
             measure.edit(ui, key, shared, varies, &(0.0..=1e6), 0.01)
         });
-        let movable = self.doc.movable_of(ids);
+        // A bent wall (more than two ends) has no single length to set: it is left as it is.
+        let movable: Vec<u64> = self
+            .doc
+            .movable_of(ids)
+            .into_iter()
+            .filter(|id| crate::wall_edit::corners(&self.doc, *id).len() == 2)
+            .collect();
         let left = ids.len() - movable.len();
         if left > 0 {
             let note = self.text.render(&Message::with(
