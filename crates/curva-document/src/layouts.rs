@@ -616,6 +616,30 @@ impl Document {
         true
     }
 
+    /// Moves the detail framed by `frame` to layout `to`, keeping its view, scale and the rest of
+    /// its settings, and puts the frame on that sheet. False when `frame` frames no detail, `to` is
+    /// not a layout, or the detail is on `to` already.
+    pub fn move_detail(&mut self, frame: u64, to: u64) -> bool {
+        let Some((from, _)) = self.detail_of(frame) else {
+            return false;
+        };
+        if from == to || self.layout(to).is_none() {
+            return false;
+        }
+        let Some(source) = self.state.layouts.iter_mut().find(|l| l.id == from) else {
+            return false;
+        };
+        let Some(at) = source.details.iter().position(|d| d.frame == frame) else {
+            return false;
+        };
+        let detail = source.details.remove(at);
+        self.add_detail(to, detail);
+        if let Some(object) = self.state.objects.iter_mut().find(|o| o.id == frame) {
+            std::sync::Arc::make_mut(object).space = Some(to);
+        }
+        true
+    }
+
     /// Where new objects go and what can be picked: `None` for the model, or a layout's id.
     #[must_use]
     pub fn space(&self) -> Option<u64> {

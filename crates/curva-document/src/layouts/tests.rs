@@ -370,3 +370,132 @@ fn a_way_of_looking_finds_its_flat_view_within_a_degree() {
         assert_eq!(flat_view_looking(way), Some(key));
     }
 }
+
+/// A detail that looks down on the model's centre, drawn in the frame `frame`, at `scale`.
+fn top_detail(frame: u64, scale: f64) -> Detail {
+    Detail {
+        frame,
+        projection: "Top".to_owned(),
+        target: [5_000.0, 2_500.0, 0.0],
+        distance: 200.0,
+        scale: Some(scale),
+        display: "Wireframe".to_owned(),
+        locked: false,
+        hidden_layers: Vec::new(),
+        look: None,
+    }
+}
+
+/// A 90 by 70 mm rectangle on the sheet, its low corner at `x`.
+fn frame_at(doc: &mut Document, x: f64) -> u64 {
+    doc.add(
+        Curve::polyline(
+            vec![
+                [x, 10.0, 0.0],
+                [x + 90.0, 10.0, 0.0],
+                [x + 90.0, 80.0, 0.0],
+                [x, 80.0, 0.0],
+            ],
+            true,
+        )
+        .unwrap(),
+    )
+}
+
+/// A saved view looking down, as the named-view command saves one.
+fn top_view(name: &str) -> crate::SavedView {
+    crate::SavedView {
+        name: name.to_owned(),
+        kind: "Top".to_owned(),
+        target: [5_000.0, 2_500.0, 0.0],
+        yaw: 0.0,
+        pitch: 0.0,
+        distance: 200.0,
+        axes: None,
+        parallel: true,
+        lens: None,
+        style: None,
+        hidden_layers: None,
+        sun: None,
+        locked: false,
+    }
+}
+
+#[test]
+fn one_view_can_be_shown_at_1_100_and_1_20_on_one_sheet() {
+    let mut doc = Document::default();
+    let sheet = doc.add_layout("Plan".to_owned(), paper_size("A3").unwrap(), true);
+    doc.set_space(Some(sheet));
+    let plan_frame = frame_at(&mut doc, 10.0);
+    let detail_frame = frame_at(&mut doc, 200.0);
+    doc.add_detail(sheet, top_detail(plan_frame, 0.01));
+    doc.add_detail(sheet, top_detail(detail_frame, 0.05));
+    let details = doc.details_on(sheet);
+    assert_eq!(details.len(), 2);
+    let scales: Vec<String> = details
+        .iter()
+        .map(|(d, _)| scale_text(d.scale.unwrap()))
+        .collect();
+    assert_eq!(scales, ["1:100", "1:20"]);
+    let (plan, detail) = (&details[0].0, &details[1].0);
+    assert_ne!(plan.frame, detail.frame);
+    assert_eq!(plan.projection, detail.projection);
+    assert_eq!(plan.target, detail.target);
+    assert_eq!(plan.distance, detail.distance);
+}
+
+#[test]
+fn renaming_a_saved_view_leaves_the_details_that_show_it_as_they_were() {
+    let mut doc = Document::default();
+    let sheet = doc.add_layout("Plan".to_owned(), paper_size("A3").unwrap(), true);
+    doc.set_space(Some(sheet));
+    doc.save_view(top_view("Entrance"));
+    let frame = frame_at(&mut doc, 10.0);
+    doc.add_detail(sheet, top_detail(frame, 0.01));
+    let before = doc.details_on(sheet);
+    assert!(doc.rename_view("Entrance", "Visitor"));
+    assert!(doc.saved_view("Visitor").is_some());
+    assert!(doc.saved_view("Entrance").is_none());
+    assert_eq!(doc.details_on(sheet), before);
+}
+
+#[test]
+fn deleting_a_saved_view_leaves_the_details_that_showed_it() {
+    let mut doc = Document::default();
+    let sheet = doc.add_layout("Plan".to_owned(), paper_size("A3").unwrap(), true);
+    doc.set_space(Some(sheet));
+    doc.save_view(top_view("Entrance"));
+    let frame = frame_at(&mut doc, 10.0);
+    doc.add_detail(sheet, top_detail(frame, 0.01));
+    let before = doc.details_on(sheet);
+    assert!(doc.delete_view("Entrance"));
+    assert!(doc.saved_view("Entrance").is_none());
+    assert_eq!(doc.details_on(sheet), before);
+    assert!(doc.detail_of(frame).is_some());
+}
+
+#[test]
+fn a_detail_moves_to_another_sheet_keeping_its_view_and_scale() {
+    let mut doc = Document::default();
+    let plan = doc.add_layout("Plan".to_owned(), paper_size("A3").unwrap(), true);
+    let section = doc.add_layout("Section".to_owned(), paper_size("A3").unwrap(), true);
+    doc.set_space(Some(plan));
+    let frame = frame_at(&mut doc, 10.0);
+    doc.add_detail(plan, top_detail(frame, 0.02));
+    let before = doc.details_on(plan).remove(0).0;
+    assert!(doc.move_detail(frame, section));
+    assert!(doc.details_on(plan).is_empty());
+    let moved = doc.details_on(section);
+    assert_eq!(moved.len(), 1);
+    let (detail, _) = &moved[0];
+    assert_eq!(*detail, before);
+    assert_eq!(scale_text(detail.scale.unwrap()), "1:50");
+    let object = doc.state().objects.iter().find(|o| o.id == frame).unwrap();
+    assert_eq!(object.space, Some(section));
+    assert!(
+        !doc.move_detail(frame, section),
+        "it is on that sheet already"
+    );
+    assert!(!doc.move_detail(frame, 999), "there is no such sheet");
+    assert_eq!(doc.details_on(section).len(), 1);
+}
