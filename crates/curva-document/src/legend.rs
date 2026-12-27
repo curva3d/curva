@@ -4,8 +4,12 @@
 
 use crate::opo::OpoObject;
 use crate::schedule::{NUMBER_KEY, main_sizes, prefix_of, schedule_of_type};
+use crate::annotation::Annotation;
+use crate::plan::HatchDef;
 use crate::{Document, Shape};
+use curva_kernel::Curve;
 use std::collections::BTreeMap;
+use std::sync::OnceLock;
 
 /// One type in use: its OPO type, its name, and the objects that have it, in the document's order.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -208,3 +212,96 @@ fn layers_of(opo: &OpoObject) -> Vec<(f64, String)> {
         })
 }
 
+
+/// Draws a legend row's sketch: its curves in the model's units, each with its material's hatch. Set
+/// once at start by curva-architecture, which owns the hatch lookup, as the builder is.
+pub type Sketcher = fn(&LegendRow, f64) -> Vec<(Curve, HatchDef)>;
+
+static SKETCHER: OnceLock<Sketcher> = OnceLock::new();
+
+/// Sets the sketcher every document uses. Only the first call counts; returns whether this one did.
+pub fn set_sketcher(sketcher: Sketcher) -> bool {
+    SKETCHER.set(sketcher).is_ok()
+}
+
+/// Marks a legend's text object. The sketch curves a legend draws carry the legend's id under
+/// `LEGEND_SKETCH_KEY`, so they are found and replaced with it.
+pub const LEGEND_KEY: &str = ".curva.va.legend";
+pub const LEGEND_SKETCH_KEY: &str = ".curva.va.legend.of";
+
+/// A legend's text: one line for each row, its cells tab-separated: mark, type, name, count, sizes.
+#[must_use]
+pub fn rows_text(rows: &[LegendRow]) -> String {
+    rows.iter()
+        .map(|row| {
+            let sizes: Vec<String> = row
+                .sizes
+                .iter()
+                .map(|(key, cell)| format!("{key} {cell}"))
+                .collect();
+            format!(
+                "{}\t{}\t{}\t{}\t{}",
+                row.mark,
+                row.opo_type,
+                row.name,
+                row.count,
+                sizes.join(", ")
+            )
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+impl Document {
+    /// Brings each legend up to date with the model, after the walls are rebuilt: its text is its
+    /// rows, and when that text changed its sketches are drawn again (with the sketcher set; without
+    /// one, the rows alone). The sketches are placed at the origin until a legend is placed on a sheet.
+    pub(crate) fn refresh_legends(&mut self) {
+        let legends: Vec<u64> = self
+            .state
+            .objects
+            .iter()
+            .filter(|object| object.user_text.contains_key(LEGEND_KEY))
+            .map(|object| object.id)
+            .collect();
+        for legend in legends {
+            let rows = rows(self, None);
+            let text = rows_text(&rows);
+            let shown = self.state.objects.iter().find(|o| o.id == legend).and_then(|o| match &o.shape {
+                Shape::Annotation(Annotation::Text(t)) => Some(t.content.clone()),
+                _ => None,
+            });
+            if shown.as_deref() == Some(text.as_str()) {
+                continue;
+            }
+            let owner = legend.to_string();
+            let old: Vec<u64> = self
+                .state
+                .objects
+                .iter()
+                .filter(|o| o.user_text.get(LEGEND_SKETCH_KEY) == Some(&owner))
+                .map(|o| o.id)
+                .collect();
+            self.remove(&old);
+            let mut drawn = Vec::new();
+            if let Some(sketch) = SKETCHER.get().copied() {
+                let per_unit = self.state.unit.millimetres();
+                for row in &rows {
+                    for (curve, _hatch) in sketch(row, per_unit) {
+                        drawn.push(self.add_shape(Shape::Curve(curve)));
+                    }
+                }
+            }
+            self.set_user_text(&drawn, LEGEND_SKETCH_KEY, &owner);
+            for object in &mut self.state.objects {
+                if object.id == legend {
+                    if let Shape::Annotation(Annotation::Text(t)) =
+                        &mut std::sync::Arc::make_mut(object).shape
+                    {
+                        t.content = text.clone();
+                    }
+                }
+            }
+        }
+    }
+}
