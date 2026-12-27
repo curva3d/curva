@@ -3,6 +3,7 @@
 //! show for an object; an object with no name has the empty name.
 
 use crate::schedule::{main_sizes, prefix_of, schedule_of_type};
+use curva_kernel::Curve;
 use crate::{Document, Shape};
 use std::collections::BTreeMap;
 
@@ -164,5 +165,107 @@ mod row_tests {
         assert_eq!(listed[1].mark, "D1");
         assert_eq!(listed[1].count, 1);
         assert_eq!(listed[1].sizes.len(), 2);
+    }
+}
+
+/// The sketch's wall piece, in millimetres: a metre long, with the type's thickness across, or 200 mm
+/// when the type has no layers to give one.
+const SKETCH_WALL_LENGTH_MM: f64 = 1000.0;
+const SKETCH_WALL_THICKNESS_MM: f64 = 200.0;
+/// The door and window sketches' sizes when the type gives none: 900 by 2100, and 1200 by 1200 (mm).
+const SKETCH_DOOR_MM: [f64; 2] = [900.0, 2100.0];
+const SKETCH_WINDOW_MM: [f64; 2] = [1200.0, 1200.0];
+
+/// A size of a row as its schedule cell gives it, in millimetres, or the default when the cell is
+/// empty; in the model's units, by `per_unit` millimetres to one unit.
+fn size_of(row: &LegendRow, key: &str, default: f64, per_unit: f64) -> f64 {
+    let mm = row
+        .sizes
+        .iter()
+        .find(|(name, _)| *name == key)
+        .and_then(|(_, cell)| cell.parse::<f64>().ok())
+        .unwrap_or(default);
+    mm / per_unit
+}
+
+/// A closed rectangle from the origin, `width` along x and `height` up y.
+fn rectangle(width: f64, height: f64) -> Option<Curve> {
+    Curve::polyline(
+        vec![
+            [0.0, 0.0, 0.0],
+            [width, 0.0, 0.0],
+            [width, height, 0.0],
+            [0.0, height, 0.0],
+        ],
+        true,
+    )
+    .ok()
+}
+
+/// The sketch of a legend row in the model's units, at the origin. A wall is a piece of its type in
+/// plan: its length across the x axis and its thickness up y. A door is its elevation with a line down
+/// its middle for the leaf; a window is its elevation with a line across its middle.
+#[must_use]
+pub fn sketch(row: &LegendRow, per_unit: f64) -> Vec<Curve> {
+    if row.opo_type == "IfcWall" {
+        let length = SKETCH_WALL_LENGTH_MM / per_unit;
+        let thickness = size_of(row, "thickness", SKETCH_WALL_THICKNESS_MM, per_unit);
+        return rectangle(length, thickness).into_iter().collect();
+    }
+    let (default, is_door) = match schedule_of_type(&row.opo_type) {
+        Some("doors") => (SKETCH_DOOR_MM, true),
+        Some("windows") => (SKETCH_WINDOW_MM, false),
+        _ => return Vec::new(),
+    };
+    let width = size_of(row, "width", default[0], per_unit);
+    let height = size_of(row, "height", default[1], per_unit);
+    let mut lines: Vec<Curve> = rectangle(width, height).into_iter().collect();
+    let divider = if is_door {
+        vec![[width / 2.0, 0.0, 0.0], [width / 2.0, height, 0.0]]
+    } else {
+        vec![[0.0, height / 2.0, 0.0], [width, height / 2.0, 0.0]]
+    };
+    lines.extend(Curve::polyline(divider, false).ok());
+    lines
+}
+
+#[cfg(test)]
+mod sketch_tests {
+    use super::{LegendRow, sketch};
+    use curva_kernel::Point;
+
+    fn row(opo_type: &str, sizes: Vec<(&'static str, String)>) -> LegendRow {
+        LegendRow {
+            mark: String::new(),
+            opo_type: opo_type.to_owned(),
+            name: String::new(),
+            count: 1,
+            sizes,
+        }
+    }
+
+    #[test]
+    fn a_wall_sketch_is_a_metre_piece_of_its_thickness_in_millimetres_and_in_metres() {
+        // 1000 mm long; a thickness of 240 mm in a millimetre model, 0.24 m in a metre model.
+        let wall = row("IfcWall", vec![("thickness", "240".to_owned())]);
+        let mm: Vec<Point> = vec![[0.0, 0.0, 0.0], [1000.0, 0.0, 0.0], [1000.0, 240.0, 0.0], [0.0, 240.0, 0.0]];
+        let drawn = sketch(&wall, 1.0);
+        assert_eq!(drawn.len(), 1);
+        assert!(drawn[0].control_points().is_ok_and(|points| points.starts_with(&mm)));
+        let metres: Vec<Point> = vec![[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [1.0, 0.24, 0.0], [0.0, 0.24, 0.0]];
+        let drawn = sketch(&wall, 1000.0);
+        assert!(drawn[0].control_points().is_ok_and(|points| points.starts_with(&metres)));
+    }
+
+    #[test]
+    fn a_door_and_a_window_sketch_are_their_outline_and_a_line() {
+        let door = row("door-single-swing", vec![("width", "900".to_owned()), ("height", "2100".to_owned())]);
+        assert_eq!(sketch(&door, 1.0).len(), 2);
+        let window = row("window-casement", vec![]);
+        // With no sizes, the default 1200 by 1200 window: its outline and a line across its middle.
+        let drawn = sketch(&window, 1.0);
+        assert_eq!(drawn.len(), 2);
+        let across: Vec<Point> = vec![[0.0, 600.0, 0.0], [1200.0, 600.0, 0.0]];
+        assert!(drawn[1].control_points().is_ok_and(|points| points.starts_with(&across)));
     }
 }
