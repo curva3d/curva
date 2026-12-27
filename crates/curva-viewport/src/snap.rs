@@ -130,7 +130,8 @@ impl Default for SnapSet {
 }
 
 impl SnapSet {
-    fn has(&self, kind: SnapKind) -> bool {
+    /// Whether a kind is on for snapping: SmartTrack's own switch, apart from the object snaps.
+    pub fn has(&self, kind: SnapKind) -> bool {
         let wanted = match kind {
             SnapKind::End => self.end,
             SnapKind::Mid => self.mid,
@@ -719,6 +720,23 @@ mod tests {
     use std::sync::atomic::Ordering;
 
     const SIZE: [f64; 2] = [800.0, 600.0];
+
+    #[test]
+    fn smart_track_is_its_own_switch_apart_from_osnap() {
+        let off = SnapSet {
+            track: false,
+            ..SnapSet::default()
+        };
+        assert!(!off.has(SnapKind::Track));
+        // With Osnap off as a whole, SmartTrack still follows its own switch.
+        let track_alone = SnapSet {
+            on: false,
+            track: true,
+            ..SnapSet::default()
+        };
+        assert!(track_alone.has(SnapKind::Track));
+        assert!(!track_alone.has(SnapKind::End));
+    }
 
     fn outlines(curves: Vec<Curve>) -> Outlines {
         let mut doc = Document::default();

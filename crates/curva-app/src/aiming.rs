@@ -50,7 +50,9 @@ pub(crate) fn snaps_for(
         };
         (set, &[], false)
     } else {
-        (snaps, &request.preview, true)
+        // Guidelines show only while SmartTrack is on.
+        let track = snaps.has(SnapKind::Track);
+        (snaps, &request.preview, track)
     }
 }
 
