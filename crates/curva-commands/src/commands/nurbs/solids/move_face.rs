@@ -28,7 +28,7 @@ impl<const PUSH: bool> Recipe for MoveFace<PUSH> {
             return Ok(Made::default());
         };
         if distance.abs() < 1e-9 {
-            return Err(Message::new("error.bad_distance"));
+            return Err(Message::new("error.moveface.zero"));
         }
         let mut owners: Vec<u64> = picked.iter().map(|(id, _)| *id).collect();
         owners.sort_unstable();
