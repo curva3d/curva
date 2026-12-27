@@ -3,7 +3,7 @@
 //! hinge side and one for the swing side. A slide is one undo step, and so is each flip.
 
 use crate::grip_drag::{self, Drag, GripSpot};
-use crate::opening_dimensions::{bounds, others_in, width_mm};
+use crate::opening_dimensions::{bounds, width_mm};
 use crate::opening_slide::commit_slide;
 use crate::*;
 use curva_architecture::doors::is_opening;
@@ -68,13 +68,38 @@ fn hosted_of(doc: &Document, id: u64) -> Option<Hosted> {
     })
 }
 
-/// The slide range of an opening: its distance from the wall's start, between the openings beside
-/// it and the wall's ends. The lower bound is the left edge, and the upper one the right edge less
-/// the width, so the grip's value is the opening's left edge in millimetres.
-pub(crate) fn slide_range(doc: &Document, id: u64, hosted: &Hosted, length_mm: f64) -> (f64, f64) {
-    let others = others_in(doc, hosted.wall, id);
-    let (left, right) = bounds(hosted.distance, hosted.width, &others, length_mm);
-    (left, (right - hosted.width).max(left))
+/// The slide limits of an opening, in millimetres, from the wall's start: between the openings
+/// beside it and the wall's ends, as the value is the left edge and the right edge less the width.
+/// `distance` and `length` are in model units, the openings beside it as (model distance, width in
+/// millimetres); the host distance is stored in model units, as the door command writes it.
+pub(crate) fn slide_limits(
+    distance: f64,
+    width_mm: f64,
+    others: &[(f64, f64)],
+    length: f64,
+    unit_mm: f64,
+) -> (f64, f64) {
+    let others_mm: Vec<(f64, f64)> = others.iter().map(|&(d, w)| (d * unit_mm, w)).collect();
+    let (low, high) = bounds(distance * unit_mm, width_mm, &others_mm, length * unit_mm);
+    (low, (high - width_mm).max(low))
+}
+
+/// The slide limits of a stored opening, in millimetres, from the openings beside it on its wall.
+fn slide_range(doc: &Document, id: u64, hosted: &Hosted, run: &Run) -> (f64, f64) {
+    let others: Vec<(f64, f64)> = doc
+        .state()
+        .objects
+        .iter()
+        .filter_map(|o| match &o.shape {
+            Shape::Opo(x) if o.id != id && is_opening(&x.opo_type) => {
+                let host = x.host.as_ref().filter(|h| h.wall == hosted.wall)?;
+                Some((host.distance, width_mm(x)?))
+            }
+            _ => None,
+        })
+        .collect();
+    let length = run.length_mm / run.unit_mm;
+    slide_limits(hosted.distance, hosted.width, &others, length, run.unit_mm)
 }
 
 impl Curva {
@@ -131,7 +156,7 @@ impl Curva {
         let shown = drag
             .as_ref()
             .filter(|d| d.is(pane, id, ()))
-            .map_or(hosted.distance, |d| d.now);
+            .map_or(hosted.distance * run.unit_mm, |d| d.now);
         let middle = |mm: f64| point_on(run, mm + hosted.width / 2.0);
         let (Some(centre), Some(far)) = (
             self.screen_of(view, middle(shown)),
@@ -152,13 +177,19 @@ impl Curva {
             handle: true,
             label: false,
         };
-        let (low, high) = slide_range(&self.doc, id, hosted, run.length_mm);
+        let (low, high) = slide_range(&self.doc, id, hosted, run);
         let clamp = move |v: f64| v.clamp(low, high);
         let slot: &mut Option<Drag<()>> = &mut self.frames.opening_slide_drag;
-        if let Some(now) =
-            grip_drag::run_grip(ui, &painter, slot, &spot, hosted.distance, &clamp, None)
-        {
-            commit_slide(&mut self.doc, id, now);
+        if let Some(now) = grip_drag::run_grip(
+            ui,
+            &painter,
+            slot,
+            &spot,
+            hosted.distance * run.unit_mm,
+            &clamp,
+            None,
+        ) {
+            commit_slide(&mut self.doc, id, now / run.unit_mm);
         }
     }
 
@@ -177,10 +208,14 @@ impl Curva {
         let across = [-run.unit[1], run.unit[0], 0.0];
         let along = [run.unit[0], run.unit[1], 0.0];
         let arrows = [
-            ("hinge flip", point_on(run, hosted.distance), along),
+            (
+                "hinge flip",
+                point_on(run, hosted.distance * run.unit_mm),
+                along,
+            ),
             (
                 "swing flip",
-                point_on(run, hosted.distance + hosted.width / 2.0),
+                point_on(run, hosted.distance * run.unit_mm + hosted.width / 2.0),
                 across,
             ),
         ];
@@ -222,14 +257,25 @@ impl Curva {
 mod tests {
     use super::*;
 
-    /// A slide stops at the wall's ends and at the opening beside it: the left edge may go no lower
-    /// than the wall's start, and the right edge no further than the next opening's start.
+    /// In a metre model, a slide stops at the wall's ends and at the opening beside it, in
+    /// millimetres: the left edge is at least 0, and the right edge at most the next opening's start.
     #[test]
-    fn a_slide_stops_at_the_wall_ends_and_the_opening_beside_it() {
+    fn a_slide_in_a_metre_model_stops_at_the_ends_and_the_opening_beside_it() {
+        // A wall 5 m long, a 900 mm opening 1 m along, and another 900 mm opening at 3 m.
         assert_eq!(
-            bounds(1000.0, 900.0, &[(3000.0, 900.0)], 5000.0),
-            (0.0, 3000.0)
+            slide_limits(1.0, 900.0, &[(3.0, 900.0)], 5.0, 1000.0),
+            (0.0, 2100.0)
         );
-        assert_eq!(bounds(1000.0, 900.0, &[], 5000.0), (0.0, 5000.0));
+        // With nothing beside it, the opening goes from the start to the far end.
+        assert_eq!(slide_limits(1.0, 900.0, &[], 5.0, 1000.0), (0.0, 4100.0));
+    }
+
+    /// In a millimetre model the same stop rule holds, with model units and millimetres alike.
+    #[test]
+    fn a_slide_in_a_millimetre_model_stops_at_the_same_places() {
+        assert_eq!(
+            slide_limits(1000.0, 900.0, &[(3000.0, 900.0)], 5000.0, 1.0),
+            (0.0, 2100.0)
+        );
     }
 }
