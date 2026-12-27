@@ -52,9 +52,11 @@ impl Curva {
         if view_back || view_ahead {
             self.panes[self.active].step_view(view_ahead);
         }
+        // Ctrl+Z while a command takes back its last point, as typed Undo does; otherwise the
+        // command ends first, as its changes are not yet a step.
+        let takes_back = undo && !redo && self.processor.offers_undo();
         if undo || redo {
-            // A command in progress is ended first, as its changes are not yet a step.
-            if self.processor.is_running() {
+            if self.processor.is_running() && !takes_back {
                 self.processor.cancel(&mut self.doc);
             }
             self.processor

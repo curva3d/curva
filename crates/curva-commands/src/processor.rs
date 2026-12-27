@@ -212,6 +212,16 @@ impl Processor {
         self.active.is_some()
     }
 
+    /// Whether the running command offers to take back its last point (its Undo option), so that
+    /// Ctrl+Z can answer it rather than end the command.
+    #[must_use]
+    pub fn offers_undo(&self) -> bool {
+        self.active
+            .as_ref()
+            .and_then(|active| active.request.as_ref())
+            .is_some_and(|request| request.options.contains(&"Undo"))
+    }
+
     /// The name of the command running, if any.
     #[must_use]
     pub fn running(&self) -> Option<&'static str> {

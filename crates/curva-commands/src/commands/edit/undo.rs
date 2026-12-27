@@ -31,6 +31,24 @@ mod tests {
     }
 
     #[test]
+    fn undo_while_drawing_takes_back_only_the_last_point() {
+        let mut doc = Document::default();
+        let mut processor = run(&mut doc, &["line", "0,0", "0,1"]);
+        for typed in ["polyline", "0,0", "5,0", "undo"] {
+            processor.submit(&mut doc, typed);
+        }
+        assert!(
+            processor.is_running(),
+            "the polyline still waits for its second point"
+        );
+        for typed in ["5,5", ""] {
+            processor.submit(&mut doc, typed);
+        }
+        assert!(!processor.is_running());
+        assert_eq!(doc.state().objects.len(), 2, "the earlier line is kept");
+    }
+
+    #[test]
     fn restores_the_exact_earlier_state() {
         let mut doc = Document::default();
         let mut processor = run(&mut doc, &["line", "0,0", "1,0"]);
