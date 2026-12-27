@@ -716,6 +716,13 @@ fn opo_in(
         let Shape::Instance(instance) = slot.shape else {
             continue;
         };
+        if drawn::block_edited(model, object) {
+            report.notes.push(format!(
+                "{} whose block was edited in another program: kept as drawn there, not as an OPO object",
+                kept.key
+            ));
+            continue;
+        }
         let made = std::sync::Arc::make_mut(slot);
         made.shape =
             Shape::Opo(kept.object_in(instance.definition, &instance.placement, wall, scale));

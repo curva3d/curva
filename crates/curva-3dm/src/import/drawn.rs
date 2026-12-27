@@ -2,6 +2,7 @@
 //! and the import report says so.
 
 use super::*;
+use crate::archive::Uuid;
 
 /// The report line for an OPO object that stays as drawn, if it does: a door in a wall that
 /// stayed as drawn, or an object stretched unevenly in the other program.
@@ -44,4 +45,31 @@ fn evenly(p: &[[f64; 4]; 4]) -> bool {
         && dot(x, y).abs() <= tol
         && dot(y, z).abs() <= tol
         && dot(x, z).abs() <= tol
+}
+
+/// Whether an object's definition was edited in the other program: its geometry no longer matches
+/// the fingerprint its record carries.
+pub(super) fn block_edited(model: &Model, object: &model::Object) -> bool {
+    let Some(stamp) = stamped(&object.attributes.records) else {
+        return false;
+    };
+    let Geometry::Instance { block, .. } = &object.geometry else {
+        return false;
+    };
+    model
+        .blocks
+        .iter()
+        .find(|b| b.id == *block)
+        .is_some_and(|def| crate::export::definition_fingerprint(model, def) != stamp)
+}
+
+/// The fingerprint an object's record carries of its definition, if it has one.
+fn stamped(records: &[(Uuid, Vec<u8>)]) -> Option<u64> {
+    let (_, bytes) = records
+        .iter()
+        .find(|(class, _)| *class == crate::own_record::CURVA_CLASS)?;
+    match crate::own_record::decode(bytes) {
+        crate::own_record::Decoded::Current { fingerprint, .. } => Some(fingerprint),
+        _ => None,
+    }
 }
