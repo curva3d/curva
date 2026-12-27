@@ -430,6 +430,7 @@ about.Door = A door in a wall, placed where you click
 about.Slab = A floor from its outline
 about.Window = A window in a wall, placed where you click
 about.Levels = Open the Levels panel
+about.Level = Add, delete, rename or set the current level
 
 # The controls, by their name's key.
 about.ui.search = Find a command by any part of its name
