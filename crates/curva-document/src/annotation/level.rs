@@ -25,14 +25,16 @@ pub struct LevelMark {
     pub style: u64,
 }
 
-/// The decimal places a level shows: none in millimetres and three in metres (as Rhino's levels),
-/// and the style's linear resolution in other units.
+/// The decimal places a level shows: the mark style's own decimals when it sets them (its linear
+/// resolution); otherwise none in millimetres and three in metres (as Rhino's levels), and the
+/// style's linear resolution in feet and inches.
 #[must_use]
 pub fn level_places(unit: Unit, style: &AnnotationStyle) -> usize {
-    match unit {
-        Unit::Millimetres => 0,
-        Unit::Metres => 3,
-        Unit::Feet | Unit::Inches => style.linear_resolution(),
+    match (style.linear_resolution, unit) {
+        (Some(places), _) => places.into(),
+        (None, Unit::Millimetres) => 0,
+        (None, Unit::Metres) => 3,
+        (None, Unit::Feet | Unit::Inches) => style.linear_resolution(),
     }
 }
 
@@ -194,5 +196,32 @@ mod tests {
 
     fn standard(imperial: bool) -> AnnotationStyle {
         standard_styles(imperial).remove(1)
+    }
+
+    /// A mark style with four decimals is saved with the document, and its level shows four after
+    /// the document is opened again (as a dimension style is saved).
+    #[test]
+    fn a_mark_style_with_four_decimals_shows_four_after_a_save_and_reopen() {
+        let mut doc = Document::default();
+        let mut style = doc.annotation_style(doc.current_annotation_style());
+        style.linear_resolution = Some(4);
+        let id = doc.add_annotation_style(style);
+        doc.set_current_annotation_style(id);
+        doc.add_annotation(Annotation::Level(LevelMark {
+            point: [1.0, 2.0, 3000.0],
+            x: [1.0, 0.0, 0.0],
+            y: [0.0, 1.0, 0.0],
+            style: id,
+        }));
+        let folder = std::env::temp_dir().join(format!("curva-mark-style-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let file = folder.join("marks.curva");
+        doc.save(&file).unwrap();
+        let back = Document::open(&file).unwrap();
+        std::fs::remove_dir_all(&folder).ok();
+        let style = back.annotation_style(id);
+        assert_eq!(style.linear_resolution, Some(4));
+        let places = level_places(back.state().unit, &style);
+        assert_eq!(level_text(3000.0, places), "+3000.0000");
     }
 }
