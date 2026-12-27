@@ -1219,46 +1219,44 @@ fn a_raised_wall_keeps_its_doors_plan_symbol_where_the_opening_is() {
 
 #[test]
 fn a_flipped_door_is_the_mirror_of_the_drawn_door_in_millimetres_and_metres() {
-    // The hinge flip mirrors the door across the middle of its opening (x), and its solids stay
-    // solid: each has a positive volume, as a mirror that turns its faces would not.
+    // A flip mirrors the door's copy: the hinge flip across the middle of its opening (x), the
+    // swing flip across the wall (y). Its solids stay solid: each has a positive volume, as a
+    // mirror that turned its faces inside out would not, and the same volume as the drawn door.
     for unit in [Unit::Millimetres, Unit::Metres] {
-        let (doc, _, doors) = house(
-            unit,
-            WallSettings::default(),
-            ALONG_X.to_vec(),
-            &[
-                Host::new(0, 1500.0),
-                Host {
-                    hinge_flipped: true,
-                    ..Host::new(0, 3500.0)
-                },
-            ],
-        );
-        let (lo_u, hi_u) = bounds(&solids(&doc, doors[0]));
-        let (lo_f, hi_f) = bounds(&solids(&doc, doors[1]));
-        // The second door stands at 3500 along the wall, the first at 1500: each mirrored about its
-        // own middle, so the flipped solids' x-range is the first's reflected about the opening's
-        // middle, which lies at the door's own origin.
-        let middle_u = (lo_u[0] + hi_u[0]) / 2.0;
-        let middle_f = (lo_f[0] + hi_f[0]) / 2.0;
-        // The solids are in millimetres in either document; the doors stand at 1500 and 3500.
-        assert!(
-            (middle_u - 1500.0).abs() < 1.0,
-            "{unit:?} {lo_u:?} {hi_u:?}"
-        );
-        assert!(
-            (middle_f - 3500.0).abs() < 1.0,
-            "{unit:?} {lo_f:?} {hi_f:?}"
-        );
-        assert!(
-            volume(&solids(&doc, doors[1])) > 0.0,
-            "{unit:?} solids positive"
-        );
-        assert!(
-            (volume(&solids(&doc, doors[1])) - volume(&solids(&doc, doors[0]))).abs()
-                < 1e-6 * volume(&solids(&doc, doors[0])).abs(),
-            "{unit:?} a flip keeps every solid's volume"
-        );
+        for (hinge_flipped, swing_flipped) in
+            [(false, false), (true, false), (false, true), (true, true)]
+        {
+            let (doc, _, doors) = house(
+                unit,
+                WallSettings::default(),
+                ALONG_X.to_vec(),
+                &[
+                    Host::new(0, 1500.0),
+                    Host {
+                        hinge_flipped,
+                        swing_flipped,
+                        ..Host::new(0, 3500.0)
+                    },
+                ],
+            );
+            let (lo_f, hi_f) = bounds(&solids(&doc, doors[1]));
+            let case = format!("{unit:?} hinge {hinge_flipped} swing {swing_flipped}");
+            if hinge_flipped {
+                // The solids are in millimetres in either document; the second door stands at
+                // 3500 along the wall, so its middle stays there when mirrored about itself.
+                let middle_f = (lo_f[0] + hi_f[0]) / 2.0;
+                assert!((middle_f - 3500.0).abs() < 1.0, "{case} {lo_f:?} {hi_f:?}");
+            }
+            assert!(
+                volume(&solids(&doc, doors[1])) > 0.0,
+                "{case} solids positive"
+            );
+            assert!(
+                (volume(&solids(&doc, doors[1])) - volume(&solids(&doc, doors[0]))).abs()
+                    < 1e-6 * volume(&solids(&doc, doors[0])).abs(),
+                "{case} a flip keeps every solid's volume"
+            );
+        }
     }
 }
 
