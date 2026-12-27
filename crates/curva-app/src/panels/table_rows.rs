@@ -27,6 +27,7 @@ impl Curva {
         };
         self.table_options(ui, id, &settings);
         self.table_columns(ui, id, &settings);
+        self.table_numbers(ui, &settings);
         self.table_sheet(ui, id, &settings);
         self.table_cells(ui, id);
     }
@@ -44,7 +45,7 @@ impl Curva {
         let lines = table::lines(&self.doc, &settings);
         let heading = lines.heading_rows;
         let mut edits: Vec<(usize, usize, String)> = Vec::new();
-        egui::Grid::new(('table.cells', id)).show(ui, |ui| {
+        egui::Grid::new(("table.cells", id)).show(ui, |ui| {
             for (row, line) in lines.cells.iter().enumerate() {
                 for (column, cell) in line.iter().enumerate() {
                     if row < heading {
@@ -53,9 +54,10 @@ impl Curva {
                     }
                     match self.doc.cell_target(id, row, column) {
                         Ok(_) => {
-                            let key = egui::Id::new(('table.cell', id, row, column));
-                            let mut text: String =
-                                ui.data_mut(|data| data.get_temp(key)).unwrap_or_else(|| cell.clone());
+                            let key = egui::Id::new(("table.cell", id, row, column));
+                            let mut text: String = ui
+                                .data_mut(|data| data.get_temp(key))
+                                .unwrap_or_else(|| cell.clone());
                             let response =
                                 ui.add(egui::TextEdit::singleline(&mut text).desired_width(90.0));
                             if response.changed() {
@@ -232,7 +234,8 @@ impl Curva {
                     self.undoable(|doc| doc.set_table_align(id, &column.key, align));
                 }
                 let mut heading = column.title.clone();
-                let response = ui.add(egui::TextEdit::singleline(&mut heading).desired_width(140.0));
+                let response =
+                    ui.add(egui::TextEdit::singleline(&mut heading).desired_width(140.0));
                 if response.lost_focus() && heading != column.title {
                     self.undoable(|doc| doc.set_table_title(id, &column.key, &heading));
                 }
