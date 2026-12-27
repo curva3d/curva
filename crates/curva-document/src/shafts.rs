@@ -198,6 +198,43 @@ pub fn shaft_diagonals(corners: &[curva_kernel::Point]) -> Vec<[curva_kernel::Po
             .reduce(f64::max)
     }
 
+    /// The slabs whose outline a shaft's `ring` touches at an edge or a corner without cutting
+    /// them: the shaft leaves them whole, and the Shaft command says which. A slab its ring lies
+    /// wholly inside, or one it lies wholly outside, is not named.
+    #[must_use]
+    pub fn slabs_touched_by(&self, ring: &[curva_kernel::Point]) -> Vec<u64> {
+        let Some((lo, hi)) = bounds_of(ring) else {
+            return Vec::new();
+        };
+        self.state
+            .objects
+            .iter()
+            .filter(|o| {
+                let crate::Shape::Opo(slab) = &o.shape else {
+                    return false;
+                };
+                let Some(outline) = slab.inputs.get(crate::opo::BOUNDARY) else {
+                    return false;
+                };
+                let Some((slab_lo, slab_hi)) = bounds_of(outline) else {
+                    return false;
+                };
+                let boxes_meet = (0..2).all(|i| slab_lo[i] <= hi[i] && slab_hi[i] >= lo[i]);
+                let shares_a_point = ring
+                    .iter()
+                    .any(|p| crate::hole_links::inside(outline, *p))
+                    || outline
+                        .iter()
+                        .any(|p| crate::hole_links::inside(ring, *p));
+                boxes_meet
+                    && shares_a_point
+                    && !crate::hole_links::fits(outline, ring)
+                    && !crate::hole_links::fits(ring, outline)
+            })
+            .map(|o| o.id)
+            .collect()
+    }
+
     /// Makes each slab's shaft holes: one for each shaft that reaches the slab's span and fits in
     /// its outline. A hole made by a shaft that no longer does is taken out, so deleting a shaft,
     /// or moving it or the slab out of reach, closes the hole. Holes made from curves stay as
@@ -478,5 +515,41 @@ mod diagonal_tests {
         assert!(plan_shows(0.0, 6.0, 3.0));
         assert!(plan_shows(0.0, 6.0, 6.0));
         assert!(!plan_shows(0.0, 6.0, 7.0));
+    }
+}
+
+#[cfg(test)]
+mod touch_tests {
+    use crate::Document;
+    use crate::opo::{BOUNDARY, OpoObject};
+
+    #[test]
+    fn a_shaft_that_touches_a_slab_edge_names_it_and_one_inside_does_not() {
+        let mut doc = Document::default();
+        let slab = doc.add_opo(OpoObject::new("IfcSlab").with_input(
+            BOUNDARY,
+            vec![
+                [0.0, 0.0, 0.0],
+                [6000.0, 0.0, 0.0],
+                [6000.0, 4000.0, 0.0],
+                [0.0, 4000.0, 0.0],
+            ],
+        ));
+        // A 2 m by 2 m shaft outside the slab, sharing its east edge from 1 m to 3 m.
+        let touching = [
+            [6000.0, 1000.0, 0.0],
+            [8000.0, 1000.0, 0.0],
+            [8000.0, 3000.0, 0.0],
+            [6000.0, 3000.0, 0.0],
+        ];
+        assert_eq!(doc.slabs_touched_by(&touching), vec![slab]);
+        // A 2 m by 3 m shaft wholly inside the slab touches no edge.
+        let inside = [
+            [1000.0, 500.0, 0.0],
+            [3000.0, 500.0, 0.0],
+            [3000.0, 3500.0, 0.0],
+            [1000.0, 3500.0, 0.0],
+        ];
+        assert!(doc.slabs_touched_by(&inside).is_empty());
     }
 }

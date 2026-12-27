@@ -136,13 +136,29 @@ impl Recipe for Shaft {
                 ..Made::default()
             });
         }
+        let mut touched: Vec<u64> = rings
+            .iter()
+            .flat_map(|ring| cx.doc.slabs_touched_by(ring))
+            .collect();
+        touched.sort_unstable();
+        touched.dedup();
+        let message = if touched.is_empty() {
+            Message::new("done.shaft")
+        } else {
+            let names = touched
+                .iter()
+                .map(u64::to_string)
+                .collect::<Vec<_>>()
+                .join(", ");
+            Message::with("done.shaft.touched", vec![names])
+        };
         Ok(Made {
             add,
             edits: vec![Edit::UserTextNew(
                 SHAFT_KEY.to_owned(),
                 format_span(base, typed_top_or(typed, typed_top, &rings, cx)),
             )],
-            message: Some(Message::new("done.shaft")),
+            message: Some(message),
             ..Made::default()
         })
     }
