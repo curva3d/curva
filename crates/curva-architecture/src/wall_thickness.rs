@@ -21,6 +21,31 @@ pub fn core_layer(layers: &[Value]) -> Option<usize> {
         .position(|layer| layer.get("core").and_then(Value::as_bool) == Some(true))
 }
 
+/// How far the left face and the right face are from the path, in millimetres, from the alignment and
+/// the layers (the first layer is on the left). None when no one layer is the core.
+pub fn face_distances(alignment: Option<Alignment>, layers: &[Value]) -> Option<(f64, f64)> {
+    let core = core_layer(layers)?;
+    let thick = |layer: &Value| {
+        layer
+            .get("thickness")
+            .and_then(Value::as_f64)
+            .unwrap_or(0.0)
+            * 1000.0
+    };
+    let left: f64 = layers[..core].iter().map(thick).sum();
+    let middle = thick(&layers[core]);
+    let right: f64 = layers[core + 1..].iter().map(thick).sum();
+    let total = left + middle + right;
+    Some(match alignment {
+        Some(Alignment::LeftFace) => (0.0, total),
+        Some(Alignment::RightFace) => (total, 0.0),
+        Some(Alignment::LeftCore) => (left, middle + right),
+        Some(Alignment::RightCore) => (left + middle, right),
+        Some(Alignment::CoreCentre) => (left + middle / 2.0, right + middle / 2.0),
+        _ => (total / 2.0, total / 2.0),
+    })
+}
+
 /// How far the path moves along its left normal when the thickness changes by `delta` (millimetres)
 /// from the face `left` or the right one. A centre-aligned path moves half, so both faces move by
 /// half. A path on a face moves with that face when it is the one dragged, and stays put when it is
@@ -182,7 +207,7 @@ pub fn set_thickness_from_face(
 
 #[cfg(test)]
 mod tests {
-    use super::{core_layer, path_shift, set_thickness_from_face, shift_path};
+    use super::{core_layer, face_distances, path_shift, set_thickness_from_face, shift_path};
     use crate::walls::WALL_TYPE;
     use curva_document::Document;
     use curva_document::opo::{OpoObject, PATH};
@@ -330,6 +355,51 @@ mod tests {
         assert!(doc.put_on_level(b, Some(upper)));
         assert!(set_thickness_from_face(&mut doc, a, true, 300.0));
         assert!((path_of(&doc, b)[0][1]).abs() < 1e-9);
+    }
+
+    #[test]
+    fn the_faces_sit_where_the_alignment_puts_them() {
+        use super::Alignment;
+        fn rounded(d: Option<(f64, f64)>) -> Option<(i64, i64)> {
+            d.map(|(l, r)| (l.round() as i64, r.round() as i64))
+        }
+        let layers = [
+            json!({"thickness": 0.05}),
+            json!({"thickness": 0.1, "core": true}),
+            json!({"thickness": 0.05}),
+        ];
+        assert_eq!(rounded(face_distances(None, &layers)), Some((100, 100)));
+        assert_eq!(
+            rounded(face_distances(Some(Alignment::LeftFace), &layers)),
+            Some((0, 200))
+        );
+        assert_eq!(
+            rounded(face_distances(Some(Alignment::RightFace), &layers)),
+            Some((200, 0))
+        );
+        assert_eq!(
+            rounded(face_distances(Some(Alignment::LeftCore), &layers)),
+            Some((50, 150))
+        );
+        assert_eq!(
+            rounded(face_distances(Some(Alignment::RightCore), &layers)),
+            Some((150, 50))
+        );
+        assert_eq!(
+            rounded(face_distances(Some(Alignment::CoreCentre), &layers)),
+            Some((100, 100))
+        );
+        assert_eq!(
+            rounded(face_distances(None, &[json!({"thickness": 0.1})])),
+            Some((50, 50))
+        );
+        assert_eq!(
+            face_distances(
+                None,
+                &[json!({"thickness": 0.1}), json!({"thickness": 0.1})]
+            ),
+            None
+        );
     }
 
     #[test]
