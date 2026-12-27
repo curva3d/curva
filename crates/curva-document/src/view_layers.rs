@@ -73,16 +73,46 @@ impl Document {
         }
         hidden.sort_unstable();
         hidden.dedup();
-        if self.views[index].hidden_layers.clone().unwrap_or_default() == hidden {
+        let before = self.views[index].hidden_layers.clone();
+        let after = Some(hidden);
+        if before == after {
             return true;
         }
-        // One undo step for the change, which takes back the views as they were (`record_views_change`).
-        let before_views = self.views.clone();
-        let before_state = self.state().clone();
-        self.views[index].hidden_layers = Some(hidden);
-        self.record_views_change(before_state, before_views);
+        // One undo step, holding only this view's layers before and after (see `ViewLayers`).
+        let change = ViewLayers {
+            name: self.views[index].name.clone(),
+            before,
+            after: after.clone(),
+        };
+        self.views[index].hidden_layers = after;
+        let mut step = self.step(self.state().clone(), self.selection.clone());
+        step.view_layers = Some(change);
+        self.undo.push(step);
+        self.redo.clear();
+        self.trim_undo();
         true
     }
+
+    /// Sets the hidden layers of the view called `name` to `hidden`, if it still exists: what an
+    /// undo or a redo of a change to a view's layers does, and nothing when the view is gone.
+    pub(crate) fn set_view_layers(&mut self, name: &str, hidden: Option<Vec<u64>>) {
+        if let Some(view) = self
+            .views
+            .iter_mut()
+            .find(|view| view.name.eq_ignore_ascii_case(name))
+        {
+            view.hidden_layers = hidden;
+        }
+    }
+}
+
+/// One change to a view's hidden layers, held by the undo step that made it: the value before
+/// and after. Undo sets `before`, redo sets `after`, and nothing else in the history touches views.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct ViewLayers {
+    pub(crate) name: String,
+    pub(crate) before: Option<Vec<u64>>,
+    pub(crate) after: Option<Vec<u64>>,
 }
 
 #[cfg(test)]
@@ -153,6 +183,30 @@ mod tests {
         assert_eq!(doc.layer_in_view("Plan", walls), Some(ViewLayer::On));
         assert!(doc.redo());
         assert_eq!(doc.layer_in_view("Plan", walls), Some(ViewLayer::Off));
+    }
+
+    #[test]
+    fn undoing_a_wall_move_keeps_a_view_saved_after_it() {
+        let mut doc = Document::default();
+        let other = doc.add_layer("Other".to_owned());
+        let wall = doc.add(curva_kernel::Curve::line([0.0, 0.0, 0.0], [5.0, 0.0, 0.0]).unwrap());
+        let before = doc.state().clone();
+        doc.move_to_layer(&[wall], other);
+        doc.record_change(before);
+        view(&mut doc, "Kept");
+        assert!(doc.undo());
+        assert!(doc.saved_view("Kept").is_some());
+    }
+
+    #[test]
+    fn undoing_a_view_layer_change_after_the_view_is_deleted_does_nothing_else() {
+        let mut doc = Document::default();
+        let walls = doc.add_layer("Walls".to_owned());
+        view(&mut doc, "Plan");
+        assert!(doc.set_layer_in_view("Plan", walls, false));
+        assert!(doc.delete_view("Plan"));
+        assert!(doc.undo());
+        assert!(doc.saved_view("Plan").is_none());
     }
 
     #[test]
