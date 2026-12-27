@@ -188,6 +188,18 @@ impl Curva {
     /// Hands a typed line to the running command, with where the pointer aims, so a typed amount
     /// can go on the side the pointer is on.
     fn submit_line(&mut self, line: &str) {
+        // A one-shot snap word, or a distance under Tab's direction lock, while a point is asked.
+        match self.point_word(line) {
+            Some(crate::mouse::PointWord::Snap(name, steps)) => {
+                self.mouse.one_shot = Some(crate::mouse::OneShot { name, steps });
+                return;
+            }
+            Some(crate::mouse::PointWord::Locked(at)) => {
+                self.processor.click(&mut self.doc, at);
+                return;
+            }
+            None => {}
+        }
         self.processor.submit_at(&mut self.doc, line, self.last_aim);
     }
 
@@ -218,6 +230,9 @@ impl Curva {
         if !self.processor.is_running() && self.typed.is_empty() {
             self.select_nothing();
         }
+        // Escape also ends Tab's direction lock and a one-shot snap.
+        self.mouse.lock = None;
+        self.mouse.one_shot = None;
         self.typed.clear();
         self.highlight = 0;
         self.processor.cancel(&mut self.doc);

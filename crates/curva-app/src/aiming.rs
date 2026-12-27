@@ -54,9 +54,54 @@ pub(crate) fn snaps_for(
     }
 }
 
+/// The snaps a one-shot word turns on for the next pick alone, as Rhino's one-shot snaps: End,
+/// Near, Point, Mid, Cen, Int, Perp, Tan, Quad and Knot. None for any other word.
+pub(crate) fn one_shot_set(word: &str) -> Option<SnapSet> {
+    let mut set = SnapSet {
+        on: true,
+        track: false,
+        project: false,
+        visible_only: false,
+        end: false,
+        mid: false,
+        center: false,
+        intersection: false,
+        perpendicular: false,
+        tangent: false,
+        near: false,
+        point: false,
+        quad: false,
+        knot: false,
+        vertex: false,
+    };
+    match word.to_ascii_lowercase().as_str() {
+        "end" => set.end = true,
+        "near" => set.near = true,
+        "point" => set.point = true,
+        "mid" => set.mid = true,
+        "cen" => set.center = true,
+        "int" => set.intersection = true,
+        "perp" => set.perpendicular = true,
+        "tan" => set.tangent = true,
+        "quad" => set.quad = true,
+        "knot" => set.knot = true,
+        _ => return None,
+    }
+    Some(set)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn one_shot_words_turn_on_one_snap_alone() {
+        let end = one_shot_set("End").expect("End is a one-shot snap");
+        assert!(end.end && end.on);
+        assert!(!end.mid && !end.near && !end.intersection);
+        assert!(one_shot_set("cen").unwrap().center);
+        assert!(one_shot_set("Nonsense").is_none());
+    }
 
     #[test]
     fn shift_on_an_opposite_corner_makes_a_square() {

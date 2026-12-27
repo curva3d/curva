@@ -129,14 +129,24 @@ fn parse_point(
         Some(rest) => (true, rest),
         None => (false, rest),
     };
-    let values: Vec<f64> = body
-        .split(',')
-        .map(|part| parse_length(part, unit))
-        .collect::<Option<_>>()?;
-    let offset = match values.as_slice() {
-        [a, b] => [*a, *b, 0.0],
-        [a, b, c] => [*a, *b, *c],
-        _ => return None,
+    // `distance<angle` is polar: the angle in degrees from the plane's X direction.
+    let offset = match body.split_once('<') {
+        Some((distance, angle)) => {
+            let distance = parse_length(distance, unit)?;
+            let angle = angle.trim().parse::<f64>().ok()?.to_radians();
+            [distance * angle.cos(), distance * angle.sin(), 0.0]
+        }
+        None => {
+            let values: Vec<f64> = body
+                .split(',')
+                .map(|part| parse_length(part, unit))
+                .collect::<Option<_>>()?;
+            match values.as_slice() {
+                [a, b] => [*a, *b, 0.0],
+                [a, b, c] => [*a, *b, *c],
+                _ => return None,
+            }
+        }
     };
     let along = if world {
         offset
@@ -1124,6 +1134,19 @@ mod tests {
             .volume()
             .unwrap();
         assert!((volume - 700.0).abs() < 1e-6, "{volume}");
+    }
+
+    #[test]
+    fn polar_points_are_a_distance_and_an_angle_on_the_plane() {
+        // In the front plane the angle is from X, towards Z.
+        let there = parse_point("5<90", None, FRONT, Unit::Millimetres).unwrap();
+        assert!(there[0].abs() < 1e-9 && there[1].abs() < 1e-9 && (there[2] - 5.0).abs() < 1e-9);
+        let along = parse_point("5<0", None, FRONT, Unit::Millimetres).unwrap();
+        assert!((along[0] - 5.0).abs() < 1e-9 && along[2].abs() < 1e-9);
+        // Relative to the last point, with `@`, as the x,y form is.
+        let last = [10.0, 0.0, 0.0];
+        let next = parse_point("@5<0", Some(last), FRONT, Unit::Millimetres).unwrap();
+        assert!((next[0] - 15.0).abs() < 1e-9 && next[2].abs() < 1e-9);
     }
 
     #[test]

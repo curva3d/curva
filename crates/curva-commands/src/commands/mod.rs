@@ -415,6 +415,17 @@ mod tests {
 
     /// These finish at once when objects are selected, so there is no moment to show a preview.
     const NOTHING_TO_PREVIEW: &[&str] = &[
+        "OneLayerOff",
+        "OneLayerOn",
+        "OneLayerLock",
+        "SetLayerToObject",
+        "SelWall",
+        "SelSlab",
+        "SelBeam",
+        "SelColumn",
+        "SelDoor",
+        "SelStair",
+        "SelWindowObject",
         "WallFromCurves",
         "SectionDraw",
         "WallSetPath",
