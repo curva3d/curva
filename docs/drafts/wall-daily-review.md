@@ -15,13 +15,13 @@ consistent. The Wall command reads its Height option in the model's unit and con
 | Set thickness of several walls | Thickness is in the wall type's layers; no per-wall change | `walls.rs` `WallSettings` has no thickness | missing |
 | Move a wall with its doors and joins | Generic Move on an OPO object | not traced | unsure |
 | Copy to another level | Generic Copy; not traced whether the copy's `level` changes | `copy.rs` | unsure |
-| Trim a wall | Trim picks and cuts only curves | `support.rs` `curve_at`, `curves_of`; `shape.rs` `curve()` returns None for `Opo` | **missing** |
-| Split a wall | Split works on curves; an Opo wall is not a curve | same | **missing** |
-| Extend a wall | On check/wall-extend and #1480 only | not on main | branch |
-| Flip a wall | Not a command on main | `architecture/mod.rs` lists Wall, WallRectangle, WallSetPath, WallFromCurves | missing on main |
+| Trim a wall | The everyday Trim picks and cuts only curves (`support.rs` `curve_at`, `curves_of`; `shape.rs` `curve()` is None for `Opo`). **WallTrim** on check/walls-cases trims a wall's end at a wall or line (`wall_corner.rs` `trim_of`, `move_end`) | main; walls-cases | **missing in Trim**, present as WallTrim on walls-cases |
+| Split a wall | Split works on curves only; no wall split on main or on the branches read | `edit/split.rs` | **missing** |
+| Extend a wall | **WallExtendTo** on check/walls-cases (`wall_corner.rs` `extend_of`); the everyday Extend is still curves only | walls-cases | branch, not wired into Extend |
+| Flip a wall | Not a command on main | `architecture/mod.rs` lists Wall, WallRectangle, WallSetPath, WallFromCurves | missing on main; Flip (#1485) is on a branch, not read here |
 | Match properties | MatchProperties exists; whether it copies a wall's type is not traced | `organise/match_properties.rs` | unsure |
 
-## Found and not yet fixed
+## Found and not yet fixed (the SetValue unit bug is fixed on check/edit-many, ce6fa9a4)
 
 1. **check/edit-many, SetValue, a wrong unit (mm/m mix-up).** `typed_value` stores a typed number
    as it is typed. A height stored in metres, typed as `3` in a mm model, is stored as 3 m; typed
