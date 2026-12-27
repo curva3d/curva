@@ -64,10 +64,38 @@ impl Mesh {
     /// # Errors
     /// When the kernel cannot make a face's surface or sew them.
     pub fn to_nurbs_with(&self, options: MeshToNurbOptions) -> Result<Body, KernelError> {
+        match self.to_nurbs_checked(options, &mut |_, _| true)? {
+            Some(body) => Ok(body),
+            None => Err(KernelError("the conversion was stopped".to_owned())),
+        }
+    }
+
+    /// As [`Mesh::to_nurbs_with`], but `check(done, total)` is called after each face is made, so
+    /// a long conversion can show its progress and be stopped: when `check` returns `false` the
+    /// conversion stops at once and gives `None`, and nothing is made. The model is not touched
+    /// either way, since the result is only a body until the caller keeps it.
+    ///
+    /// # Errors
+    /// When the kernel cannot make a face's surface or sew them.
+    pub fn to_nurbs_checked(
+        &self,
+        options: MeshToNurbOptions,
+        check: &mut dyn FnMut(usize, usize) -> bool,
+    ) -> Result<Option<Body>, KernelError> {
         let at = |v: u32| self.vertices()[v as usize];
+        let total = self.face_count();
+        let tiny = zero_area(self.vertices());
         let mut parts = Vec::new();
-        for face in self.faces() {
+        for (done, face) in self.faces().enumerate() {
+            if !check(done, total) {
+                return Ok(None);
+            }
             let points: Vec<Point> = face.iter().map(|&v| at(v)).collect();
+            // A face of no area (its corners on one line) adds no surface, and the kernel takes
+            // long to fail on it, so it is left out, as QuadRemesh leaves such faces out.
+            if polygon_area(&points) <= tiny {
+                continue;
+            }
             if points.len() > 4 && !options.ngons {
                 // Its triangles, split as TriangulateMesh splits faces.
                 let one = Mesh::new(
@@ -87,7 +115,10 @@ impl Mesh {
                 parts.push(face_body(&points, options.trim_triangles)?);
             }
         }
-        Body::assembled(&parts)
+        if !check(total, total) {
+            return Ok(None);
+        }
+        Body::assembled(&parts).map(Some)
     }
 
     /// The mesh as a polysurface of one surface per face, as Rhino's MeshToNURB, sewn where faces
@@ -106,6 +137,32 @@ impl Mesh {
     }
 }
 
+/// The area below which a face counts as having none: 1e-12 of the square of the mesh's size.
+fn zero_area(vertices: &[Point]) -> f64 {
+    let mut lo = [f64::INFINITY; 3];
+    let mut hi = [f64::NEG_INFINITY; 3];
+    for v in vertices {
+        for k in 0..3 {
+            lo[k] = lo[k].min(v[k]);
+            hi[k] = hi[k].max(v[k]);
+        }
+    }
+    let size = (0..3).map(|k| hi[k] - lo[k]).fold(0.0_f64, f64::max);
+    1e-12 * size * size
+}
+
+/// The area of a planar-or-not polygon: half the length of Newell's vector.
+fn polygon_area(points: &[Point]) -> f64 {
+    let mut n = [0.0_f64; 3];
+    for k in 0..points.len() {
+        let (a, b) = (points[k], points[(k + 1) % points.len()]);
+        n[0] += a[1] * b[2] - a[2] * b[1];
+        n[1] += a[2] * b[0] - a[0] * b[2];
+        n[2] += a[0] * b[1] - a[1] * b[0];
+    }
+    0.5 * (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -117,11 +174,69 @@ mod tests {
     }
 
     #[test]
+    fn a_zero_area_face_is_left_out_and_the_rest_still_converts() {
+        // A cube plus two sliver faces whose three corners lie on one line. The slivers used to
+        // take 11 s to fail in release; now they add nothing and the cube's solid comes out.
+        let cube = Mesh::mesh_box(&crate::Frame::world(), [10.0; 3], [1, 1, 1]);
+        let mut vertices = cube.vertices().to_vec();
+        vertices.push([20.0, 0.0, 0.0]);
+        vertices.push([30.0, 0.0, 0.0]);
+        let mut faces: Vec<Vec<u32>> = cube.faces().map(|f| f.to_vec()).collect();
+        faces.push(vec![0, 1, 8]);
+        faces.push(vec![0, 8, 9]);
+        let mesh = Mesh::new(vertices, &faces).unwrap();
+        let start = std::time::Instant::now();
+        let body = mesh.to_nurbs().unwrap();
+        assert!(start.elapsed().as_secs_f64() < 5.0);
+        assert!(body.is_solid());
+        assert!((body.volume().unwrap() - 1000.0).abs() < 1e-6);
+    }
+
+    #[test]
     fn a_cube_becomes_a_solid_of_six_faces_as_in_rhino() {
         let body = cube().to_nurbs().unwrap();
         assert_eq!(body.face_count().unwrap(), 6);
         assert!(body.is_solid());
         assert!(close(body.volume().unwrap(), 1.0));
+    }
+
+    #[test]
+    fn a_checked_conversion_reports_each_face_and_gives_the_same_solid() {
+        let mut seen = Vec::new();
+        let body = cube()
+            .to_nurbs_checked(MeshToNurbOptions::default(), &mut |done, total| {
+                seen.push((done, total));
+                true
+            })
+            .unwrap()
+            .expect("not stopped");
+        assert!(body.is_solid());
+        assert!(close(body.volume().unwrap(), 1.0));
+        // One call before each face, and one at the end when every face is made.
+        assert_eq!(seen.len(), 7);
+        assert_eq!(seen.first(), Some(&(0, 6)));
+        assert_eq!(seen.last(), Some(&(6, 6)));
+    }
+
+    #[test]
+    fn a_stopped_conversion_gives_nothing_and_stops_at_once() {
+        // On a large mesh, stopping at the first face must not make the rest: it returns at once.
+        let mesh = Mesh::mesh_box(&crate::Frame::world(), [10.0; 3], [30, 30, 30]);
+        let started = std::time::Instant::now();
+        let mut calls = 0;
+        let body = mesh
+            .to_nurbs_checked(MeshToNurbOptions::default(), &mut |_, _| {
+                calls += 1;
+                calls < 4
+            })
+            .unwrap();
+        assert!(body.is_none(), "a stopped conversion gives no body");
+        assert_eq!(calls, 4);
+        assert!(
+            started.elapsed().as_secs() < 2,
+            "took {:?}",
+            started.elapsed()
+        );
     }
 
     #[test]

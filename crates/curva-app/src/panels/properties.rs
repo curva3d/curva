@@ -184,7 +184,7 @@ impl Curva {
                 .desired_width(f32::INFINITY),
         );
         ui.label(say("ui.dot.secondary"));
-        ui.add(egui::TextEdit::singleline(&mut changed.secondary).desired_width(f32::INFINITY));
+        ui.add(ui_kit::field(&mut changed.secondary).desired_width(f32::INFINITY));
         ui.horizontal(|ui| {
             ui.label(say("ui.dot.height"));
             ui.add(egui::DragValue::new(&mut changed.height).range(4.0..=144.0));
@@ -211,13 +211,13 @@ impl Curva {
         let patterns = self.doc.state().patterns();
         ui_kit::dropdown(ui, ("hatch pattern", id), changed.pattern.clone(), |ui| {
             for pattern in &patterns {
-                ui_kit::pick(
+                let row = ui_kit::pick(
                     ui,
                     &mut changed.pattern,
                     pattern.name.clone(),
                     &pattern.name,
-                )
-                .on_hover_text(&pattern.description);
+                );
+                ui_kit::described_beside(row, || pattern.description.clone().into());
             }
         });
         ui.horizontal(|ui| {
@@ -288,7 +288,7 @@ impl Curva {
         let mut typed = held.clone().unwrap_or_else(|| "<>".to_owned());
         ui.horizontal(|ui| {
             ui.label(say("ui.dimension.text"));
-            ui.add(egui::TextEdit::singleline(&mut typed).desired_width(ui_kit::LONG_BOX));
+            ui.add(ui_kit::field(&mut typed).desired_width(ui_kit::LONG_BOX));
         });
         let text = (typed.trim() != "<>" && !typed.trim().is_empty()).then_some(typed);
         if text != held {

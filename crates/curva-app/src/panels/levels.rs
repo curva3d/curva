@@ -49,8 +49,7 @@ impl Curva {
                 let mut text = ui
                     .data(|d| d.get_temp::<String>(key))
                     .unwrap_or_else(|| name.clone());
-                let response =
-                    ui.add(egui::TextEdit::singleline(&mut text).desired_width(ui_kit::NAME_BOX));
+                let response = ui.add(ui_kit::field(&mut text).desired_width(ui_kit::NAME_BOX));
                 if response.changed() {
                     ui.data_mut(|d| d.insert_temp(key, text.clone()));
                 }

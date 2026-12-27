@@ -165,7 +165,7 @@ impl Curva {
             self.run_layer_tool(tool, target);
         }
         ui.add(
-            egui::TextEdit::singleline(&mut self.frames.layers_ui.search)
+            ui_kit::field(&mut self.frames.layers_ui.search)
                 .hint_text(search_word)
                 .desired_width(f32::INFINITY),
         );

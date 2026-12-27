@@ -12,9 +12,28 @@ use curva_kernel::Body;
 use curva_kernel::Curve;
 use curva_kernel::KernelError;
 use curva_kernel::Point;
+use curva_kernel::Spline;
 use curva_kernel::cross;
 use curva_kernel::dot;
 use curva_kernel::sub;
+use curva_kernel::unit;
+
+/// A circle perpendicular to `curve` at the point nearest `at`, as Rhino's AroundCurve draws it:
+/// its centre on the curve, and the two directions across its plane, so that x × y runs along the
+/// curve's tangent there. `None` if the curve has no direction at that point.
+pub(crate) fn perpendicular_frame(curve: &Curve, at: Point) -> Option<(Point, [Point; 2])> {
+    let spline = Spline::of(curve).ok()?;
+    let closest = curve.closest_point(at).ok()?;
+    let tangent = unit(spline.derivative(spline.closest(closest)))?;
+    let reference = if tangent[2].abs() < 0.9 {
+        [0.0, 0.0, 1.0]
+    } else {
+        [1.0, 0.0, 0.0]
+    };
+    let x = unit(cross(tangent, reference))?;
+    let y = cross(tangent, x);
+    Some((closest, [x, y]))
+}
 
 pub(crate) fn unexpected() -> Step {
     Step::Failed(Message::new("error.unexpected"))
@@ -69,6 +88,108 @@ pub(crate) fn circle_through(
     let (u, v) = ((cy * b2 - by * c2) / d, (bx * c2 - cx * b2) / d);
     let centre: Point = std::array::from_fn(|i| a[i] + u * x[i] + v * y[i]);
     Some((centre, u.hypot(v)))
+}
+
+/// The points as the plane with axes `[x, y]` sees them: 2D coordinates from `origin`.
+fn plane_coords(points: &[Point], origin: Point, [x, y]: [Point; 2]) -> Vec<[f64; 2]> {
+    points
+        .iter()
+        .map(|p| {
+            let d = curva_kernel::sub(*p, origin);
+            [curva_kernel::dot(d, x), curva_kernel::dot(d, y)]
+        })
+        .collect()
+}
+
+fn to_plane(origin: Point, [x, y]: [Point; 2], [u, v]: [f64; 2]) -> Point {
+    std::array::from_fn(|i| origin[i] + u * x[i] + v * y[i])
+}
+
+/// The centre and radius of the least-squares circle through `points`, in the plane with axes
+/// `[x, y]` (`FitPoints`). Not confirmed in Rhino: the plain meaning of a best fit is used.
+/// `None` when the points lie in a line, or there are fewer than three.
+pub(crate) fn fit_points(points: &[Point], plane: [Point; 2]) -> Option<(Point, f64)> {
+    if points.len() < 3 {
+        return None;
+    }
+    let origin = points[0];
+    let pts = plane_coords(points, origin, plane);
+    let n = pts.len() as f64;
+    let mean = pts
+        .iter()
+        .fold([0.0, 0.0], |m, p| [m[0] + p[0] / n, m[1] + p[1] / n]);
+    let (mut suu, mut suv, mut svv, mut suuu, mut svvv, mut suvv, mut svuu) =
+        (0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0);
+    for p in &pts {
+        let (u, v) = (p[0] - mean[0], p[1] - mean[1]);
+        suu += u * u;
+        suv += u * v;
+        svv += v * v;
+        suuu += u * u * u;
+        svvv += v * v * v;
+        suvv += u * v * v;
+        svuu += v * u * u;
+    }
+    // Kasa's algebraic fit: the centre solves a 2 by 2 system in the centred coordinates.
+    let det = suu * svv - suv * suv;
+    if det.abs() < 1e-12 * (1.0 + suu + svv) {
+        return None;
+    }
+    let (rhs_u, rhs_v) = ((suuu + suvv) / 2.0, (svvv + svuu) / 2.0);
+    let uc = (svv * rhs_u - suv * rhs_v) / det;
+    let vc = (suu * rhs_v - suv * rhs_u) / det;
+    let radius = (uc * uc + vc * vc + (suu + svv) / n).sqrt();
+    let centre = to_plane(origin, plane, [mean[0] + uc, mean[1] + vc]);
+    Some((centre, radius))
+}
+
+/// The centre and radius of the least-squares sphere through `points` (`FitPoints`). Each point
+/// gives |p|² = 2p·c + d with d = r² − |c|², a linear system solved in the least-squares sense.
+/// Not confirmed in Rhino: the plain meaning of a best fit is used. `None` with fewer than four
+/// points, or when they lie on a circle or in a plane.
+pub(crate) fn fit_sphere(points: &[Point]) -> Option<(Point, f64)> {
+    if points.len() < 4 {
+        return None;
+    }
+    let (mut m, mut v) = ([[0.0f64; 4]; 4], [0.0f64; 4]);
+    for p in points {
+        let row = [2.0 * p[0], 2.0 * p[1], 2.0 * p[2], 1.0];
+        let rhs = dot(*p, *p);
+        for i in 0..4 {
+            for j in 0..4 {
+                m[i][j] += row[i] * row[j];
+            }
+            v[i] += row[i] * rhs;
+        }
+    }
+    let [cx, cy, cz, d] = solve4(m, v)?;
+    let centre = [cx, cy, cz];
+    let r2 = d + dot(centre, centre);
+    (r2 > 0.0).then(|| (centre, r2.sqrt()))
+}
+
+/// Gaussian elimination with partial pivoting for a 4 by 4 system.
+fn solve4(mut m: [[f64; 4]; 4], mut v: [f64; 4]) -> Option<[f64; 4]> {
+    for col in 0..4 {
+        let pivot = (col..4).max_by(|&a, &b| m[a][col].abs().total_cmp(&m[b][col].abs()))?;
+        if m[pivot][col].abs() < 1e-12 {
+            return None;
+        }
+        m.swap(col, pivot);
+        v.swap(col, pivot);
+        let prow = m[col];
+        let vcol = v[col];
+        for row in 0..4 {
+            if row != col {
+                let f = m[row][col] / prow[col];
+                for k in col..4 {
+                    m[row][k] -= f * prow[k];
+                }
+                v[row] -= f * vcol;
+            }
+        }
+    }
+    Some(std::array::from_fn(|i| v[i] / m[i][i]))
 }
 
 /// Whether the on/off option kept under `key` in the document is on. Commands keep their options

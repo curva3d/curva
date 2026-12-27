@@ -40,7 +40,7 @@ pub(crate) fn dialog(
     // Modal: the window dims behind it and takes no clicks until it is answered (Apple's
     // guidelines; owner, 23 November 2026). Always solid, so the question reads clearly.
     let shown = egui::Modal::new(egui::Id::NULL.with(("dialog", id)))
-        .frame(super::panel_frame_for(false))
+        .frame(super::panel_frame_for(false, 0.0))
         .backdrop_color(colours::backdrop())
         .show(ctx, |ui| {
             ui.set_min_width(DIALOG_NARROWEST);
@@ -141,9 +141,30 @@ pub(crate) fn menu_item(
     word: String,
     keys: Option<&str>,
 ) -> egui::Response {
-    let mut button = egui::Button::new(word).min_size(egui::vec2(220.0, ROW));
+    let mut button = egui::Button::new(word).min_size(egui::vec2(super::MENU_WIDTH, ROW));
     if let Some(keys) = keys {
         button = button.shortcut_text(keys);
     }
     ui.add_enabled(enabled, button)
+}
+
+/// One of several choices in a menu, marked when it is the one `chosen`.
+pub(crate) fn menu_choice(ui: &mut egui::Ui, chosen: bool, word: &str) -> egui::Response {
+    let size = egui::vec2(super::MENU_WIDTH, ROW);
+    let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click());
+    if chosen {
+        super::chosen_mark(ui.painter(), rect);
+    } else if response.hovered() {
+        super::hover_wash(ui.painter(), rect);
+    }
+    ui.painter().text(
+        rect.left_center() + egui::vec2(super::CONTROL_PAD, 0.0),
+        egui::Align2::LEFT_CENTER,
+        word,
+        egui::TextStyle::Button.resolve(ui.style()),
+        super::colours::text(),
+    );
+    response
+        .widget_info(|| egui::WidgetInfo::selected(egui::Role::MenuItemRadio, true, chosen, word));
+    response
 }

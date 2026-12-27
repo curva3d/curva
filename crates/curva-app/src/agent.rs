@@ -280,6 +280,15 @@ impl Curva {
         }
     }
 
+    /// Whether an agent is connected: it has asked Curva for something just now.
+    pub(crate) fn agent_connected(&self) -> bool {
+        self.agents.agent.is_some()
+            && self
+                .agents
+                .agent_seen
+                .is_some_and(|seen| seen.elapsed() < AGENT_RECENT)
+    }
+
     /// Agent access, and whether an agent is talking to Curva.
     pub(crate) fn agent_status(&mut self, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
@@ -288,11 +297,7 @@ impl Curva {
                 &mut self.agent_on,
                 self.text.render(&Message::new("ui.agent")),
             );
-            let recent = self
-                .agents
-                .agent_seen
-                .is_some_and(|seen| seen.elapsed() < AGENT_RECENT);
-            let (key, colour) = match (self.agents.agent.is_some(), recent) {
+            let (key, colour) = match (self.agents.agent.is_some(), self.agent_connected()) {
                 (false, _) => ("ui.agent.off", ui_kit::colours::quiet()),
                 (true, false) => ("ui.agent.waiting", ui_kit::colours::quiet()),
                 (true, true) => ("ui.agent.active", ui_kit::colours::live()),

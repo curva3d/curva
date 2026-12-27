@@ -1,12 +1,24 @@
-//! What is on the command bar: its groups, their tabs, and each tab's buttons with the thin lines
-//! between them, all in one list ([`TAB_GROUPS`]). To move a tab, add one or change where its
-//! buttons break, change the list; which commands a tab has comes from the command folders (spec
+//! The command bar (`docs/specs/ui-frame.md`, step 4): the groups of the tab chosen in the top row,
+//! each with a few commands, its name, and dots that open all of them; and Transform, which stays
+//! at the right whatever the tab. What each group holds is in one list ([`TAB_GROUPS`]). To move a
+//! group, add one, or change what stands on the bar at first, change the list; which commands a tab has comes from the command folders (spec
 //! `docs/specs/command-groups.md` §2).
 
 use crate::*;
 use curva_commands::commands::tabs;
 
-/// A group of tabs, chosen in the row of groups.
+mod architecture;
+mod carry;
+mod choices;
+mod fit;
+mod sheet;
+
+pub(crate) use architecture::{ARCHITECTURE_GROUPS, ARCHITECTURE_TAB};
+pub use choices::BarChoices;
+pub(crate) use choices::BarGroup;
+pub(crate) use sheet::Sheet;
+
+/// A group of tabs, chosen by its tab in the top row.
 pub(crate) struct TabGroup {
     /// Its name's key in the translation file.
     pub(crate) name: &'static str,
@@ -14,18 +26,39 @@ pub(crate) struct TabGroup {
     pub(crate) tabs: &'static [CommandTab],
 }
 
-/// A tab of command buttons.
+/// A group of commands on the bar.
+#[derive(Clone, Copy)]
 pub(crate) struct CommandTab {
     /// Its name's key in the translation file.
     pub(crate) name: &'static str,
     /// Its commands, a button each.
     pub(crate) commands: &'static [&'static str],
-    /// The commands that start a group of buttons after the first, with a thin line before each
+    /// The commands that stand on the bar until the user chooses others; the rest are behind the
+    /// dots.
+    pub(crate) first: &'static [&'static str],
+    /// The commands that start a new kind after the first, on a row of their own in the sheet
     /// (owner, 23 November 2026: commands in groups, not one long row).
     pub(crate) lines_before: &'static [&'static str],
 }
 
-/// The command bar (owner, 22 November 2026): NURBS, Polygon, then the tabs every kind of
+/// The tabs of the specialization at `index` of [`top_bar::SPECIALIZATIONS`]; none for those
+/// that have no commands yet.
+pub(crate) const fn tab_groups(index: usize) -> &'static [TabGroup] {
+    match index {
+        0 => TAB_GROUPS,
+        1 => ARCHITECTURE_GROUPS,
+        _ => &[],
+    }
+}
+
+/// Every group of commands there is, once: Freeform's, then the ones only Architecture has.
+pub(crate) fn every_tab() -> impl Iterator<Item = &'static CommandTab> {
+    let freeform = || TAB_GROUPS.iter().flat_map(|group| group.tabs);
+    let others = ARCHITECTURE_GROUPS.iter().flat_map(|group| group.tabs);
+    freeform().chain(others.filter(move |tab| freeform().all(|known| known.name != tab.name)))
+}
+
+/// Freeform's tabs (owner, 22 November 2026): NURBS, Polygon, then the tabs every kind of
 /// geometry shares, in Modify and Publisher.
 pub(crate) const TAB_GROUPS: &[TabGroup] = &[
     TabGroup {
@@ -34,16 +67,42 @@ pub(crate) const TAB_GROUPS: &[TabGroup] = &[
             CommandTab {
                 name: "ui.tab.curves",
                 commands: tabs::CURVES,
+                first: &[
+                    "Line",
+                    "Polyline",
+                    "Curve",
+                    "Circle",
+                    "Arc",
+                    "Rectangle",
+                    "Offset",
+                    "Fillet",
+                ],
                 lines_before: &["Circle", "Helix", "Point", "Offset", "Extend"],
             },
             CommandTab {
                 name: "ui.tab.surfaces",
                 commands: tabs::SURFACES,
+                first: &[
+                    "PlanarSrf",
+                    "ExtrudeCrv",
+                    "Loft",
+                    "Revolve",
+                    "Sweep1",
+                    "EdgeSrf",
+                ],
                 lines_before: &["ExtrudeCrv", "DupEdge", "EdgeSrf", "Project", "BlendSrf"],
             },
             CommandTab {
                 name: "ui.tab.solids",
                 commands: tabs::SOLIDS,
+                first: &[
+                    "Box",
+                    "Sphere",
+                    "Cylinder",
+                    "Pipe",
+                    "FilletEdge",
+                    "BooleanUnion",
+                ],
                 lines_before: &["Pipe", "BooleanUnion"],
             },
         ],
@@ -54,11 +113,27 @@ pub(crate) const TAB_GROUPS: &[TabGroup] = &[
             CommandTab {
                 name: "ui.tab.mesh",
                 commands: tabs::MESH,
+                first: &[
+                    "Mesh",
+                    "MeshBox",
+                    "MeshSphere",
+                    "ReduceMesh",
+                    "QuadRemesh",
+                    "MeshRepair",
+                ],
                 lines_before: &["ReduceMesh", "MeshBooleanUnion", "Check"],
             },
             CommandTab {
                 name: "ui.tab.subd",
                 commands: tabs::SUBD,
+                first: &[
+                    "SubDBox",
+                    "SubDPlane",
+                    "ToSubD",
+                    "Crease",
+                    "Bridge",
+                    "InsertEdge",
+                ],
                 lines_before: &["ToSubD", "Crease"],
             },
         ],
@@ -69,21 +144,25 @@ pub(crate) const TAB_GROUPS: &[TabGroup] = &[
             CommandTab {
                 name: "ui.tab.edit",
                 commands: tabs::EDIT,
+                first: &["Split", "Join", "Explode", "Mirror", "Array"],
                 lines_before: &["Move", "Array", "Shear"],
             },
             CommandTab {
                 name: "ui.tab.organise",
                 commands: tabs::ORGANISE,
+                first: &["Group", "Ungroup", "Block", "Insert", "Lock"],
                 lines_before: &["Block", "ChangeLayer", "Lock", "BringToFront"],
             },
             CommandTab {
                 name: "ui.tab.select",
                 commands: tabs::SELECT,
+                first: &["SelAll", "SelNone", "Invert", "Hide", "Show"],
                 lines_before: &["SelCrv", "SelSrf", "Hide"],
             },
             CommandTab {
                 name: "ui.tab.analyze",
                 commands: tabs::ANALYZE,
+                first: &["Distance", "Length", "Area", "Volume"],
                 lines_before: &["EvaluatePt", "ShowEdges", "Count"],
             },
         ],
@@ -94,149 +173,241 @@ pub(crate) const TAB_GROUPS: &[TabGroup] = &[
             CommandTab {
                 name: "ui.tab.annotate",
                 commands: tabs::ANNOTATE,
+                first: &["Text", "Dim", "DimRadius", "DimAngle", "Leader", "Hatch"],
                 lines_before: &["Leader", "DimCurveLength"],
             },
             CommandTab {
                 name: "ui.tab.layouts",
                 commands: tabs::LAYOUTS,
+                first: &[
+                    "Layout",
+                    "Detail",
+                    "TitleBlock",
+                    "ScaleBar",
+                    "Print",
+                    "ExportPDF",
+                ],
                 lines_before: &["Make2D"],
             },
         ],
     },
 ];
 
+/// Transform's commands: at the right of the bar, the same on every tab.
+pub(crate) const TRANSFORM: &[&str] = &["Move", "Copy", "Rotate", "Scale", "Trim"];
+
 /// What the command bar shows.
 #[derive(Default)]
 pub(crate) struct CommandBar {
-    /// The group chosen, as an index into [`TAB_GROUPS`].
+    /// The group chosen, as an index into the specialization's tabs.
     group: usize,
-    /// The tab last used in each group, opened again when that group is chosen.
-    tab_of: [usize; TAB_GROUPS.len()],
-    /// When the group last changed, for the tabs' fade.
+    /// When the group last changed, for the fade.
     group_changed_at: f64,
-    /// How wide the groups' row is, so the title row's grip starts after it.
-    pub(crate) groups_width: f32,
+    /// The empty part between the groups and Transform, by which the bar is dragged.
+    pub(crate) grip: Option<egui::Rangef>,
     /// How tall its contents are with the panel's margins: the panel is made this tall when it
     /// holds them alone, so no room is wasted below the buttons.
     pub(crate) fit: f32,
+    /// The sheet with every command, which the dots open.
+    pub(crate) sheet: Sheet,
 }
 
-/// How many of `names` fit in `room` as buttons with their group lines, leaving `reserve` for
-/// the More menu when not all do.
-fn buttons_that_fit(names: &[&str], starts: &[&str], room: f32, reserve: f32) -> usize {
-    let width = |count: usize| -> f32 {
-        names[..count]
-            .iter()
-            .enumerate()
-            .map(|(index, name)| {
-                let line = if index > 0 && starts.contains(name) {
-                    ui_kit::DIVIDER_ROOM
-                } else {
-                    0.0
-                };
-                line + ui_kit::COMMAND_BUTTON + ui_kit::TIGHT_GAP
-            })
-            .sum()
-    };
-    if width(names.len()) <= room {
-        return names.len();
+/// What was done on the bar.
+#[derive(Default)]
+struct Pressed {
+    run: Option<&'static str>,
+    /// Taken off the bar.
+    off: Option<(BarGroup, &'static str)>,
+    /// The dots of this group.
+    dots: Option<usize>,
+    /// The groups as they were drawn.
+    standing: Vec<carry::Standing>,
+}
+
+impl CommandBar {
+    /// The group chosen, as an index into the specialization's tabs.
+    pub(crate) fn group(&self) -> usize {
+        self.group
     }
-    (0..names.len())
-        .rev()
-        .find(|&count| width(count) <= room - reserve)
-        .unwrap_or(0)
-}
 
-/// The buttons of one tab in groups, as many as fit, the rest in a More menu at the end, so the
-/// row never scrolls sideways (Apple's guidelines; owner, 23 November 2026). Returns the command
-/// clicked.
-fn command_buttons_row(ui: &mut egui::Ui, tab: &CommandTab, more: &str) -> Option<&'static str> {
-    let (names, starts) = (tab.commands, tab.lines_before);
-    let mut chosen = None;
-    let shown = buttons_that_fit(names, starts, ui.available_width(), ui_kit::MORE_ROOM);
-    ui.horizontal(|ui| {
-        ui_kit::with_gap(ui, ui_kit::TIGHT_GAP, |ui| {
-            for (index, name) in names[..shown].iter().enumerate() {
-                if index > 0 && starts.contains(name) {
-                    ui_kit::divider(ui);
-                }
-                if command_button(ui, name).clicked() {
-                    chosen = Some(*name);
-                }
-            }
-            if shown < names.len() {
-                ui.add_space(ui_kit::ITEM_GAP);
-                ui.menu_button(more, |ui| {
-                    for name in &names[shown..] {
-                        if ui_kit::menu_item(ui, true, (*name).to_owned(), None).clicked() {
-                            chosen = Some(*name);
-                            ui.close();
-                        }
-                    }
-                });
-            }
-        });
-    });
-    chosen
+    /// Chooses a group at `now`, which changes what the bar and its sheet show.
+    pub(crate) fn choose_group(&mut self, group: usize, now: f64) {
+        if group != self.group {
+            self.group = group;
+            self.group_changed_at = now;
+        }
+    }
+
+    /// Goes to the tab the specialization at `index` opens with.
+    pub(crate) fn enter(&mut self, index: usize, now: f64) {
+        self.group = if index == 1 { ARCHITECTURE_TAB } else { 0 };
+        self.group_changed_at = now;
+        self.sheet = Sheet::default();
+    }
 }
 
 impl Curva {
-    /// The command tabs, as the owner chose (option E, 22 November 2026): the groups (NURBS,
-    /// Polygon, Modify, Publisher) in a row across the top, in the title row's place, with an
-    /// mark that slides to the one chosen; its tabs below, fading in when the group changes;
-    /// then the chosen tab's buttons. Each group keeps the tab last used in it.
+    /// The bar: the groups of the tab chosen in the top row, as many of their commands as fit,
+    /// then Transform at the right. The groups fade in when the tab changes.
     pub(crate) fn command_tabs(&mut self, ui: &mut egui::Ui) {
-        // Only Freeform has commands yet; the other specializations say when they come.
-        if self.bar.specialization != 0 {
+        // The specializations without commands yet say when they come.
+        if self.tab_group().is_none() {
             ui.label(self.text.render(&Message::new("ui.specialization.later")));
+            self.command_bar.grip = Some(ui.max_rect().x_range());
             return;
         }
-        let group = self.command_bar.group;
-        let tab = self.command_bar.tab_of[group];
-        // The tabs and buttons fade in when the group changes, while the groups stay put.
         let now = ui.input(|input| input.time);
-        let shown = ((now - self.command_bar.group_changed_at) / GROUP_FADE).clamp(0.0, 1.0) as f32;
+        let shown = top_bar::faded_in(now - self.command_bar.group_changed_at);
         if shown < 1.0 {
             ui.ctx().request_repaint();
         }
-        // The groups and the chosen group's tabs share one row (owner, 23 November 2026).
-        let row = ui.horizontal(|ui| {
-            self.tab_groups_row(ui, group);
-            ui_kit::divider(ui);
-            ui.scope(|ui| {
-                ui.multiply_opacity(shown);
-                for (index, shown) in TAB_GROUPS[group].tabs.iter().enumerate() {
-                    let label = self.text.render(&Message::new(shown.name));
-                    if ui_kit::tab(ui, tab == index, label).clicked() {
-                        self.command_bar.tab_of[group] = index;
-                    }
-                }
-            });
-        });
-        self.command_bar.groups_width = row.response.rect.width();
-        ui.scope(|ui| {
-            ui.multiply_opacity(shown);
-            let more = self.text.render(&Message::new("ui.more"));
-            let chosen = command_buttons_row(ui, &TAB_GROUPS[group].tabs[tab], &more);
-            if let Some(name) = chosen {
-                self.run_from_button(name);
-            }
-        });
+        let height = ui_kit::command_bar_height(ui);
+        let size = egui::vec2(ui.available_width(), height);
+        let (mut row, _) = ui.allocate_exact_size(size, egui::Sense::hover());
+        // Room for the marks that hide and close the panel.
+        row.max.x -= ui_kit::TITLE_BUTTONS_ROOM;
+        let mut pressed = Pressed::default();
+        let transform = self.transform_group(ui, row, &mut pressed);
+        row.max.x = transform - ui_kit::DIVIDER_ROOM;
+        // In a layer of its own that takes no room: the row is taken already.
+        let mut groups = ui.new_child(egui::UiBuilder::new().max_rect(row));
+        groups.multiply_opacity(shown);
+        let end = self.tab_groups(&groups, row, &mut pressed);
+        self.command_bar.grip = Some(egui::Rangef::new(end, transform));
         // The panel is made exactly this tall, so nothing is left empty below the buttons.
-        self.command_bar.fit = ui.min_rect().height() + 2.0 * PANEL_MARGIN;
+        self.command_bar.fit = height + 2.0 * PANEL_MARGIN;
+        let bar = ui.max_rect().expand(PANEL_MARGIN);
+        if let Some(index) = pressed.dots {
+            self.command_bar.sheet.toggle(index);
+        }
+        if let Some((group, name)) = pressed.off {
+            self.turn_on_bar(group, name);
+        }
+        if let Some(name) = pressed.run {
+            self.run_from_button(name);
+        }
+        self.carry_command(ui, bar, &pressed.standing);
+        self.command_sheet(ui.ctx(), bar);
     }
 
-    /// The groups as a segmented control, the chosen one marked; a click on another opens the tab
-    /// last used in it.
-    fn tab_groups_row(&mut self, ui: &mut egui::Ui, group: usize) {
-        let names: Vec<String> = TAB_GROUPS
+    /// The tab chosen in the top row; none while the specialization has no commands yet.
+    pub(crate) fn tab_group(&self) -> Option<&'static TabGroup> {
+        tab_groups(self.settings.specialization).get(self.command_bar.group)
+    }
+
+    /// Transform, against the right end of `row`. Returns where it starts.
+    fn transform_group(&self, ui: &egui::Ui, row: egui::Rect, pressed: &mut Pressed) -> f32 {
+        let names = self.settings.bar.shown(BarGroup::Transform);
+        let widths: Vec<f32> = names
             .iter()
-            .map(|group| self.text.render(&Message::new(group.name)))
+            .map(|name| ui_kit::command_width(ui, name))
             .collect();
-        let clicked = ui_kit::segmented(ui, &names, group);
-        if let Some(index) = clicked {
-            self.command_bar.group = index;
-            self.command_bar.group_changed_at = ui.input(|input| input.time);
+        let width: f32 = widths.iter().map(|width| width + ui_kit::TIGHT_GAP).sum();
+        // It keeps at most half of the bar; past that its names go, as the others' do.
+        let named = width <= row.width() / 2.0;
+        let width = if named {
+            width
+        } else {
+            (ui_kit::BAR_BUTTON + ui_kit::TIGHT_GAP) * names.len() as f32
+        };
+        let left = row.max.x - width + ui_kit::TIGHT_GAP;
+        let at = (left, row.min.y, ui_kit::BAR_BUTTON_HEIGHT);
+        let place = fit::place(at, &widths, named, false);
+        self.bar_group(ui, (BarGroup::Transform, &names, named), &place, pressed);
+        pressed.standing.push(carry::Standing {
+            group: BarGroup::Transform,
+            place,
+            cut: false,
+        });
+        left
+    }
+
+    /// The groups of the tab, from the left of `row`. Returns where they end.
+    fn tab_groups(&self, ui: &egui::Ui, row: egui::Rect, pressed: &mut Pressed) -> f32 {
+        let tabs = self.tab_group().map_or(&[][..], |group| group.tabs);
+        let shown: Vec<Vec<&'static str>> = tabs
+            .iter()
+            .map(|tab| self.settings.bar.shown(BarGroup::Tab(tab)))
+            .collect();
+        let widths: Vec<Vec<f32>> = shown
+            .iter()
+            .map(|names| {
+                names
+                    .iter()
+                    .map(|name| ui_kit::command_width(ui, name))
+                    .collect()
+            })
+            .collect();
+        let titles: Vec<f32> = tabs
+            .iter()
+            .map(|tab| self.text.render(&Message::new(tab.name)))
+            .map(|name| ui_kit::text_width(ui, &name, &ui_kit::caption_font()))
+            .collect();
+        let room = row.width() - fit::room_for_names(&titles, &widths);
+        let fit = fit::fitting(room, &widths);
+        let mut left = row.min.x;
+        for (index, tab) in tabs.iter().enumerate() {
+            let count = fit.counts[index];
+            // A name wider than its buttons has them over its middle.
+            let past = fit::past_buttons(titles[index], &widths[index], count, fit.names) / 2.0;
+            let at = (left + past, row.min.y, ui_kit::BAR_BUTTON_HEIGHT);
+            let place = fit::place(at, &widths[index][..count], fit.names, true);
+            let names = &shown[index][..count];
+            self.bar_group(ui, (BarGroup::Tab(tab), names, fit.names), &place, pressed);
+            if let Some(dots) = place.dots {
+                let open = self.command_bar.sheet.opened_by(index);
+                ui_checks::note_spot(ui.ctx(), ("dots", tab.name), dots);
+                if ui_kit::command_dots(ui, dots, index, open, self.about("ui.sheet.open"))
+                    .clicked()
+                {
+                    pressed.dots = Some(index);
+                }
+            }
+            left = place.span.max + past + ui_kit::DIVIDER_ROOM;
+            pressed.standing.push(carry::Standing {
+                group: BarGroup::Tab(tab),
+                place,
+                cut: count < shown[index].len(),
+            });
+        }
+        left - ui_kit::DIVIDER_ROOM
+    }
+
+    /// One group's buttons with its name under them.
+    fn bar_group(
+        &self,
+        ui: &egui::Ui,
+        (group, names, named): (BarGroup, &[&'static str], bool),
+        place: &fit::GroupPlace,
+        pressed: &mut Pressed,
+    ) {
+        for (name, rect) in names.iter().zip(&place.buttons) {
+            let runs = self.processor.running() == Some(*name);
+            let response = ui_kit::command_tile(ui, *rect, name, named, runs);
+            ui_checks::note_spot(ui.ctx(), ("bar", *name), *rect);
+            response.dnd_set_drag_payload(carry::Carried {
+                command: name,
+                from: Some(group),
+            });
+            if response.clicked() {
+                pressed.run = Some(*name);
+            }
+            let response = ui_kit::described(response, || self.about_command(ui.ctx(), name));
+            response.context_menu(|ui| {
+                if self.bar_item(ui, true) {
+                    pressed.off = Some((group, *name));
+                }
+            });
+        }
+        if let Some(first) = place.buttons.first().or(place.dots.as_ref()) {
+            let top = first
+                .min
+                .y
+                .min(place.buttons.first().map_or(f32::INFINITY, |b| b.min.y))
+                + ui_kit::BAR_BUTTON_HEIGHT
+                + ui_kit::TIGHT_GAP;
+            let name = self.text.render(&Message::new(group.name()));
+            ui_kit::command_group_name(ui, place.span, top, &name);
         }
     }
 }
@@ -244,10 +415,6 @@ impl Curva {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    fn every_tab() -> impl Iterator<Item = &'static CommandTab> {
-        TAB_GROUPS.iter().flat_map(|group| group.tabs)
-    }
 
     #[test]
     fn the_groups_hold_every_tab_once_in_order() {
@@ -282,6 +449,19 @@ mod tests {
         }
     }
 
+    #[test]
+    fn architecture_opens_with_its_own_tab_and_shares_the_others() {
+        let own = &ARCHITECTURE_GROUPS[ARCHITECTURE_TAB];
+        assert_eq!(own.name, "ui.tab_group.architecture");
+        assert!(own.tabs[0].first.contains(&"Wall"));
+        let mut names: Vec<&str> = every_tab().map(|tab| tab.name).collect();
+        let count = names.len();
+        names.sort_unstable();
+        names.dedup();
+        assert_eq!(names.len(), count, "each group once");
+        assert!(names.contains(&"ui.tab.walls") && names.contains(&"ui.tab.mesh"));
+    }
+
     /// Every group starts at a button its tab has, and not at the first, so no line is lost to a
     /// renamed command.
     #[test]
@@ -290,6 +470,7 @@ mod tests {
             name: tab,
             commands: names,
             lines_before: starts,
+            ..
         } in every_tab()
         {
             for start in *starts {
@@ -299,17 +480,33 @@ mod tests {
         }
     }
 
-    /// Buttons that do not fit leave room for More; all fit when there is room.
+    /// Buttons that do not fit leave room for the dots; all show when there is room.
     #[test]
     fn the_buttons_that_do_not_fit_go_to_more() {
-        let names = ["A", "B", "C", "D"];
-        let one = ui_kit::COMMAND_BUTTON + ui_kit::TIGHT_GAP;
-        assert_eq!(buttons_that_fit(&names, &[], one * 4.0, 80.0), 4);
-        assert_eq!(buttons_that_fit(&names, &[], one * 3.0, 0.0), 3);
+        let one = ui_kit::BAR_BUTTON + ui_kit::TIGHT_GAP;
+        let group = vec![vec![ui_kit::BAR_BUTTON; 6]];
         assert_eq!(
-            buttons_that_fit(&names, &["C"], one * 4.0, 0.0),
-            3,
-            "the line takes room"
+            fit::fitting(one * 6.0 + ui_kit::ROW, &group).counts,
+            [6],
+            "all of them, and the dots for the rest of the tab"
         );
+        assert_eq!(fit::fitting(one * 6.0, &group).counts, [5]);
+        assert_eq!(fit::fitting(one * 4.0 + ui_kit::ROW, &group).counts, [4]);
+    }
+
+    /// What stands on the bar at first is in its tab, once, and Transform's are commands too.
+    #[test]
+    fn the_bar_starts_with_commands_of_its_tabs() {
+        for tab in every_tab() {
+            assert!(!tab.first.is_empty(), "{}", tab.name);
+            for (index, name) in tab.first.iter().enumerate() {
+                assert!(tab.commands.contains(name), "{name} in {}", tab.name);
+                assert!(!tab.first[..index].contains(name), "{name} twice");
+                assert!(!TRANSFORM.contains(name), "{name} is in Transform");
+            }
+        }
+        for name in TRANSFORM {
+            assert!(curva_commands::commands::resolve(name).is_some(), "{name}");
+        }
     }
 }
