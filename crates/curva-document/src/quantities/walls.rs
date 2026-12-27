@@ -46,11 +46,19 @@ mod tests {
     use super::wall_figures;
 
     #[test]
-    fn a_metre_wall_of_four_metres_three_high_with_two_square_metres_of_openings() {
+    fn a_wall_of_four_metres_three_high_with_two_square_metres_of_openings_in_a_millimetre_model() {
         let path = [[0.0, 0.0, 0.0], [4000.0, 0.0, 0.0]];
         let figures = wall_figures(&path, 3.0, 1.0, 2.0);
         assert!((figures.length_m - 4.0).abs() < 1e-9);
         assert!((figures.gross_m2 - 12.0).abs() < 1e-9);
         assert!((figures.net_m2 - 10.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn a_wall_of_four_metres_in_a_metre_model_is_four_metres_long() {
+        let path = [[0.0, 0.0, 0.0], [4.0, 0.0, 0.0]];
+        let figures = wall_figures(&path, 3.0, 1000.0, 2.0);
+        assert!((figures.length_m - 4.0).abs() < 1e-9, "{}", figures.length_m);
+        assert!((figures.gross_m2 - 12.0).abs() < 1e-9);
     }
 }

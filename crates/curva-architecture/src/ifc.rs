@@ -599,6 +599,42 @@ mod tests {
         assert!(skipped[0].starts_with("wall 2:"), "{skipped:?}");
     }
 
+    /// A wall whose path stands 3 m up, on a level at 3 m, has its base at 3000 mm in both a
+    /// millimetre model and a metre model: the export takes its runs in millimetres, and the base
+    /// (and the lift added to it) is in the same millimetres as the outline.
+    #[test]
+    fn a_wall_at_three_metres_has_a_base_of_three_thousand_millimetres_in_either_unit() {
+        for (unit, z, x) in [
+            (curva_document::Unit::Millimetres, 3000.0, 5000.0),
+            (curva_document::Unit::Metres, 3.0, 5.0),
+        ] {
+            let mut doc = Document::default();
+            doc.set_unit(unit, false);
+            doc.add_opo(
+                curva_document::opo::OpoObject::new(WALL_TYPE)
+                    .with_input(curva_document::opo::PATH, vec![[0.0, 0.0, z], [x, 0.0, z]]),
+            );
+            let exported = exported(&doc);
+            assert!(exported.left_out.is_empty(), "{:?}", exported.left_out);
+            let (built, skipped) = building_with_skips(
+                "House",
+                "Ground floor",
+                "2026-12-27T00:00:00",
+                &exported.runs,
+                &exported.doors,
+                Detail::default(),
+            )
+            .expect("the file is built");
+            assert!(skipped.is_empty(), "{skipped:?}");
+            assert_eq!(built.walls.len(), 1, "one wall");
+            assert!(
+                (built.walls[0].base - 3000.0).abs() < 1e-6,
+                "base {} in {unit:?}",
+                built.walls[0].base
+            );
+        }
+    }
+
     /// Each wall names its library type when it has that type's layers, the default wall type
     /// when it has no layers, and its own type when its layers were changed by hand. The file
     /// carries those names.
