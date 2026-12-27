@@ -265,7 +265,7 @@ impl Command for Scale1D {
 mod tests {
     use crate::commands::run;
     use curva_document::Document;
-    use curva_document::opo::{OpoObject, PATH};
+    use curva_document::opo::{Host, OpoObject, PATH};
     use curva_kernel::{Curve, Point};
     use serde_json::json;
 
@@ -418,6 +418,29 @@ mod tests {
         let wall = doc.opo_object(id).unwrap();
         assert_eq!(wall.inputs[PATH], [[0.0, 0.0, 0.0], [10000.0, 0.0, 0.0]]);
         assert_eq!(wall.values["unconnected_height"], json!(3.0));
+    }
+
+    /// A door 2 m along a wall from (0, 0) to (5000, 0), with its 900 wide size: stretched 2x along
+    /// X with the wall, the door moves to 4000 along it (the same fraction of the wall's length)
+    /// and keeps its size.
+    #[test]
+    fn a_door_keeps_its_size_and_its_place_on_a_stretched_wall() {
+        let mut doc = Document::default();
+        let wall = doc.add_opo(
+            OpoObject::new("IfcWall")
+                .with_input(PATH, vec![[0.0, 0.0, 0.0], [5000.0, 0.0, 0.0]])
+                .with_value("unconnected_height", json!(3.0)),
+        );
+        let door = doc.add_opo(
+            OpoObject::new("IfcDoor")
+                .hosted(Host::new(wall, 2000.0))
+                .with_value("width", json!(900.0)),
+        );
+        doc.select(&[wall]);
+        run(&mut doc, &["scale1d", "0,0", "2", "XAxis"]);
+        let hosted = doc.opo_object(door).unwrap();
+        assert_eq!(hosted.host.unwrap().distance, 4000.0);
+        assert_eq!(hosted.values["width"], json!(900.0));
     }
 
     #[test]
