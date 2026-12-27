@@ -21,6 +21,7 @@ mod corner;
 mod dimensions;
 mod focus;
 mod folding;
+mod house;
 mod layers;
 mod layout_names;
 mod layouts;
@@ -107,6 +108,7 @@ pub(crate) fn steps(options: &Options) -> Result<Vec<Step>, String> {
         "slabs" => slabs(),
         "levels" => levels(),
         "windows" => windows(),
+        "house" => house::house(),
         "lengths" => lengths::lengths(),
         "dimensions" => dimensions(),
         "panels" => panels(),

@@ -78,3 +78,4 @@ What was built differently from the pictures, and why. Added to as each step is 
 | 11 | Recent files by name | Each also shows its folder's name | Two files are often called the same |
 | 4 | Architecture groups: Walls and openings, Floors and roofs, Structure, Going up, Styles | Walls and openings, Floors and roofs, Levels and stairs so far; Structure and Styles come with their first command. Views also has Sections and the sheets | A group with nothing in it says nothing, and Levels alone is not going up |
 | 4 | The specialization is chosen again at each start | It is kept with the settings | An architect picks it once |
+| 12 | Light mode: solids as in dark mode | Pale grey with dark edges; they were almost black | A house in light mode has to look like a drawing, not a shadow |
