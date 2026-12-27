@@ -18,6 +18,37 @@ use curva_kernel::{Curve, Point};
 /// Within this many millimetres, a curve counts as flat, and a last point as the curve's end.
 const TOLERANCE_MM: f64 = 1.0;
 
+/// The posts along an open polyline: one every `module` along its length, and every corner of it,
+/// so the wall turns at each corner even where no post falls on it.
+fn along_polyline(points: &[Point], module: f64) -> Vec<Point> {
+    let Some((&first, rest)) = points.split_first() else {
+        return Vec::new();
+    };
+    let mut out = vec![first];
+    let (mut walked, mut next, mut from) = (0.0, module, first);
+    for &to in rest {
+        let length = (to[0] - from[0])
+            .hypot(to[1] - from[1])
+            .hypot(to[2] - from[2]);
+        if length <= f64::EPSILON {
+            continue;
+        }
+        while next < walked + length - f64::EPSILON {
+            let t = (next - walked) / length;
+            out.push([
+                from[0] + (to[0] - from[0]) * t,
+                from[1] + (to[1] - from[1]) * t,
+                from[2] + (to[2] - from[2]) * t,
+            ]);
+            next += module;
+        }
+        walked += length;
+        out.push(to);
+        from = to;
+    }
+    out
+}
+
 /// The baseline of the curtain wall along `curve`: the curve's points one `module` apart along it,
 /// and its end, all at `level_z` when there is a level and otherwise at the curve's height. `unit`
 /// is millimetres per model unit.
@@ -34,7 +65,13 @@ pub(super) fn baseline(
     if curve.is_closed().map_err(geometry)? {
         return Err(Message::new("error.curtaincurve.closed"));
     }
-    let mut points = curve.divided_by_length(module).map_err(geometry)?;
+    let mut points = match curve {
+        Curve::Polyline {
+            points,
+            closed: false,
+        } => along_polyline(points, module),
+        _ => curve.divided_by_length(module).map_err(geometry)?,
+    };
     if let Some(&end) = curve.divided(1).map_err(geometry)?.last() {
         let gap = points.last().map_or(f64::INFINITY, |last| {
             let (dx, dy, dz) = (end[0] - last[0], end[1] - last[1], end[2] - last[2]);
@@ -232,6 +269,30 @@ mod tests {
         for pair in points.windows(2) {
             assert!((pair[1][0] - pair[0][0] - 1520.0).abs() < 1e-6, "even bays");
         }
+    }
+
+    #[test]
+    fn a_polyline_keeps_its_corners_even_where_no_post_falls_on_them() {
+        // An L of 4 m then 4 m, with posts every 1.5 m along it: the corner at 4 m falls between
+        // the posts at 3 m and 4.5 m, so it must still be a point of the wall, or the wall cuts it.
+        let l = Curve::polyline(
+            vec![[0.0, 0.0, 0.0], [4000.0, 0.0, 0.0], [4000.0, 4000.0, 0.0]],
+            false,
+        )
+        .expect("an L");
+        let points = baseline(&l, 1500.0, 1.0, None).expect("a baseline");
+        assert!(
+            points
+                .iter()
+                .any(|p| (p[0] - 4000.0).abs() < 1e-6 && p[1].abs() < 1e-6),
+            "the corner at (4000, 0) is a point of the wall: {points:?}"
+        );
+        assert!(
+            points
+                .iter()
+                .any(|p| (p[0] - 4000.0).abs() < 1e-6 && (p[1] - 4000.0).abs() < 1e-6),
+            "the far end is a point: {points:?}"
+        );
     }
 
     #[test]
