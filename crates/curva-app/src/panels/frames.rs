@@ -45,6 +45,10 @@ pub(crate) struct Frames {
     pub(crate) rotate_drag: Option<crate::grip_drag::Drag<()>>,
     /// A curtain wall's height grip being dragged or typed, if any.
     pub(crate) curtain_height_drag: Option<crate::grip_drag::Drag<()>>,
+    /// A curtain wall's end square being dragged, if any.
+    pub(crate) curtain_end_drag: Option<crate::grip_drag::Drag<usize>>,
+    /// A curtain wall's end arrow being dragged or typed, if any.
+    pub(crate) curtain_arrow_drag: Option<crate::grip_drag::Drag<usize>>,
     /// A size line of the selected object being typed in the view, if any.
     pub(crate) size_edit: Option<crate::size_dimensions::SizeEdit>,
     pub(crate) side_edit: Option<crate::side_dimensions::SideEdit>,
