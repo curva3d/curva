@@ -14,6 +14,9 @@ impl Command for BlockEdit {
     fn step(&mut self, doc: &mut Document, answer: Option<Answer>) -> Step {
         if doc.block_editing().is_some() {
             doc.finish_block_edit();
+            if doc.block_editing().is_some() {
+                return Step::Done(Some(Message::new("error.blockedit.refused")));
+            }
             return Step::Done(Some(Message::new("done.blockedit_saved")));
         }
         let chosen = crate::commands::support::chosen(doc, &answer);
@@ -24,11 +27,11 @@ impl Command for BlockEdit {
             return Step::Failed(Message::new("error.not_instance"));
         };
         match doc.start_block_edit(instance) {
-            Some(editing) => {
+            Ok(editing) => {
                 doc.select(&editing);
                 Step::Done(Some(Message::new("done.blockedit_started")))
             }
-            None => Step::Failed(Message::new("error.not_instance")),
+            Err(key) => Step::Failed(Message::new(key)),
         }
     }
 }
