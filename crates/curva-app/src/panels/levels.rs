@@ -1,6 +1,7 @@
 //! The Levels panel (spec `docs/specs/levels.md`): the building's floors, highest first. Add one,
-//! rename it, type its height, delete it, and click one to make it the level new walls are drawn
-//! on. Each change is one undo step.
+//! insert one above a floor (the floors above it move up), rename it, type its height, delete it, and
+//! click one to make it the level new walls are drawn on. A floor with anything on it cannot be
+//! deleted; its hover names what is on it. Each change is one undo step.
 
 use crate::panels::opo_properties::committed_number;
 use crate::*;
@@ -11,6 +12,7 @@ enum Change {
     Rename(u64, String),
     Height(u64, f64),
     Delete(u64),
+    InsertAbove(u64),
 }
 
 /// The first of `Level 2`, `Level 3`… (as `numbered` words it) that no level has.
@@ -30,21 +32,18 @@ impl Curva {
         let state = self.doc.state();
         let unit = state.unit;
         let current = state.levels.current().map(|l| l.id);
-        let rows: Vec<(u64, String, f64, usize)> = state
+        let rows: Vec<(u64, String, f64, Vec<(&'static str, usize)>)> = state
             .levels
             .highest_first()
             .iter()
-            .map(|l| {
-                let walls = self.doc.walls_on_level(l.id).len();
-                (l.id, l.name.clone(), l.elevation, walls)
-            })
+            .map(|l| (l.id, l.name.clone(), l.elevation, self.doc.level_contents(l.id)))
             .collect();
         let mut change = None;
         let place = |id: u64| {
             let highest = rows.first().is_some_and(|row| row.0 == id);
             if highest { "highest" } else { "lower" }
         };
-        for (id, name, elevation, walls) in &rows {
+        for (id, name, elevation, contents) in &rows {
             ui.horizontal(|ui| {
                 let dot = ui.radio(current == Some(*id), "");
                 ui_checks::note_spot(ui.ctx(), ("level-dot", place(*id)), dot.rect);
@@ -75,12 +74,19 @@ impl Curva {
                 }
                 ui.label(unit.symbol());
                 let delete = self.text.render(&Message::new("ui.levels.delete"));
-                let button = ui.add_enabled(*walls == 0, egui::Button::new(delete));
-                if *walls > 0 {
-                    let why = Message::with("ui.levels.has_walls", vec![walls.to_string()]);
+                let empty = contents.is_empty();
+                let button = ui.add_enabled(empty, egui::Button::new(delete));
+                if empty {
+                    if button.clicked() {
+                        change = Some(Change::Delete(*id));
+                    }
+                } else {
+                    let why = curva_commands::occupied_message(name, contents);
                     button.on_disabled_hover_text(self.text.render(&why));
-                } else if button.clicked() {
-                    change = Some(Change::Delete(*id));
+                }
+                let insert = ui.button(self.text.render(&Message::new("ui.levels.insert")));
+                if insert.clicked() {
+                    change = Some(Change::InsertAbove(*id));
                 }
             });
         }
@@ -101,6 +107,10 @@ impl Curva {
 
     /// Makes one change of the panel, as one undo step.
     fn change_level(&mut self, change: Change) {
+        if let Change::InsertAbove(below) = change {
+            self.insert_level_above(below);
+            return;
+        }
         self.undoable(|doc| {
             match change {
                 Change::Current(id) => {
@@ -117,6 +127,8 @@ impl Curva {
                 Change::Delete(id) => {
                     doc.remove_level(id);
                 }
+                // Handled above, before the undoable step.
+                Change::InsertAbove(_) => {}
             }
             // Walls move and stretch with their levels.
             doc.refresh_history();
@@ -137,6 +149,23 @@ impl Curva {
         let elevation = levels.offered_elevation(self.doc.state().unit);
         self.undoable(|doc| {
             doc.add_level(&name, elevation);
+            doc.refresh_history();
+        });
+    }
+
+    /// Inserts a level above `below`, a storey (the default storey height) above it; the levels above
+    /// move up by that height, as one undo step. The height can be typed afterwards in its row.
+    fn insert_level_above(&mut self, below: u64) {
+        let unit = self.doc.state().unit;
+        let levels = &self.doc.state().levels;
+        let storey = levels.offered_elevation(unit)
+            - levels.highest_first().first().map_or(0.0, |l| l.elevation);
+        let name = free_name(levels, |n| {
+            let numbered = Message::with("ui.levels.numbered", vec![n.to_string()]);
+            self.text.render(&numbered)
+        });
+        self.undoable(|doc| {
+            doc.insert_level_above(below, &name, storey);
             doc.refresh_history();
         });
     }

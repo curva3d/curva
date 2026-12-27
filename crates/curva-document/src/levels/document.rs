@@ -424,6 +424,194 @@ impl Document {
         }
     }
 
+    /// Inserts a level `height` above the level `below`, as one undo step. The new level stands at
+    /// `below` plus `height`, and every level above `below` moves up by `height` with what stands on
+    /// it. None when `below` is no level, the name is empty or taken, or `height` is not above zero.
+    pub fn insert_level_above(&mut self, below: u64, name: &str, height: f64) -> Option<u64> {
+        let base = self.state.levels.get(below)?.elevation;
+        let name = name.trim();
+        if !(height.is_finite() && height > 0.0)
+            || name.is_empty()
+            || self.state.levels.named(name).is_some()
+        {
+            return None;
+        }
+        let mark = self.undo_mark();
+        let before = self.state.clone();
+        let mut above: Vec<(u64, f64)> = self
+            .state
+            .levels
+            .all()
+            .iter()
+            .filter(|level| level.elevation > base)
+            .map(|level| (level.id, level.elevation))
+            .collect();
+        // Highest first, so that a level is never moved onto one not yet moved.
+        above.sort_by(|a, b| b.1.total_cmp(&a.1));
+        for (id, elevation) in above {
+            self.set_level_elevation_settling(id, elevation + height);
+        }
+        let id = self.add_level(name, base + height);
+        self.squash_undo(mark, before);
+        id
+    }
+
+    /// Every object on a level: the walls, slabs, columns, beams and roofs on it, the plain objects on
+    /// it, and the doors and windows in those walls.
+    #[must_use]
+    pub fn level_objects(&self, id: u64) -> Vec<u64> {
+        let walls = self.walls_on_level(id);
+        let mut found = walls.clone();
+        found.extend(self.plain_on_level(id));
+        found.extend(
+            self.state
+                .objects
+                .iter()
+                .filter(|o| match &o.shape {
+                    Shape::Opo(x) => x.host.as_ref().is_some_and(|h| walls.contains(&h.wall)),
+                    _ => false,
+                })
+                .map(|o| o.id),
+        );
+        found.sort_unstable();
+        found.dedup();
+        found
+    }
+
+    /// What stands on a level, counted by kind: walls, slabs, columns, beams, roofs, doors, windows,
+    /// other objects and sub-levels, in that order, with the kinds that have none left out.
+    #[must_use]
+    pub fn level_contents(&self, id: u64) -> Vec<(&'static str, usize)> {
+        const KINDS: [&str; 9] = [
+            "wall",
+            "slab",
+            "column",
+            "beam",
+            "roof",
+            "door",
+            "window",
+            "object",
+            "sub-level",
+        ];
+        let mut counts = [0_usize; 9];
+        for object in self.level_objects(id) {
+            let kind = match self.state.objects.iter().find(|o| o.id == object) {
+                Some(o) => match &o.shape {
+                    Shape::Opo(x) => {
+                        if x.opo_type == "IfcWall" {
+                            0
+                        } else if x.opo_type == "IfcSlab" {
+                            1
+                        } else if x.opo_type == "IfcColumn" {
+                            2
+                        } else if x.opo_type == "IfcBeam" {
+                            3
+                        } else if x.opo_type == "IfcRoof" {
+                            4
+                        } else if x.opo_type == "door-single-swing" {
+                            5
+                        } else if x.opo_type == "window-casement" {
+                            6
+                        } else {
+                            7
+                        }
+                    }
+                    _ => 7,
+                },
+                None => 7,
+            };
+            counts[kind] += 1;
+        }
+        counts[8] = self
+            .state
+            .levels
+            .all()
+            .iter()
+            .filter(|l| l.parent == Some(id))
+            .count();
+        KINDS
+            .iter()
+            .zip(counts)
+            .filter(|(_, n)| *n > 0)
+            .map(|(kind, n)| (*kind, n))
+            .collect()
+    }
+
+    /// Moves the walls, slabs, columns and plain objects on one level to another, each keeping its
+    /// height above its level, as one undo step. None when either is no level or they are the same;
+    /// else how many objects moved. Doors and windows move with their walls.
+    pub fn move_level_objects(&mut self, from: u64, to: u64) -> Option<usize> {
+        if from == to || self.state.levels.get(from).is_none() || self.state.levels.get(to).is_none()
+        {
+            return None;
+        }
+        let mark = self.undo_mark();
+        let before = self.state.clone();
+        let mut moved = 0;
+        for id in self.walls_on_level(from) {
+            moved += usize::from(self.put_on_level(id, Some(to)));
+        }
+        for id in self.plain_on_level(from) {
+            moved += usize::from(self.put_object_on_level(id, Some(to)));
+        }
+        self.squash_undo(mark, before);
+        Some(moved)
+    }
+
+    /// Deletes every object on a level, with the doors and windows in its walls, as one undo step.
+    /// None when there is no such level; else how many objects were deleted. The level stays.
+    pub fn delete_level_objects(&mut self, id: u64) -> Option<usize> {
+        self.state.levels.get(id)?;
+        let mark = self.undo_mark();
+        let before = self.state.clone();
+        let ids = self.level_objects(id);
+        self.remove(&ids);
+        self.squash_undo(mark, before);
+        Some(ids.len())
+    }
+
+    /// The objects on other levels that stand where one of `ids` stands in plan: the same kind, with
+    /// every point of its inputs within a millimetre of the matching point. Those in `ids` are left out.
+    #[must_use]
+    pub fn same_objects_on_other_levels(&self, ids: &[u64]) -> Vec<u64> {
+        let mut found: Vec<u64> = Vec::new();
+        for selected in self.state.objects.iter().filter(|o| ids.contains(&o.id)) {
+            let Shape::Opo(a) = &selected.shape else {
+                continue;
+            };
+            let Some(level) = a.level.as_ref().map(|l| l.id) else {
+                continue;
+            };
+            for other in &self.state.objects {
+                let Shape::Opo(b) = &other.shape else {
+                    continue;
+                };
+                let elsewhere = b.level.as_ref().is_some_and(|l| l.id != level);
+                if elsewhere
+                    && !ids.contains(&other.id)
+                    && !found.contains(&other.id)
+                    && Self::same_plan(a, b, 1.0 / self.state.unit.millimetres())
+                {
+                    found.push(other.id);
+                }
+            }
+        }
+        found
+    }
+
+    /// Whether two objects are of one kind, with the same inputs, each point within `tolerance` in plan.
+    fn same_plan(a: &crate::opo::OpoObject, b: &crate::opo::OpoObject, tolerance: f64) -> bool {
+        a.opo_type == b.opo_type
+            && a.inputs.len() == b.inputs.len()
+            && a.inputs.iter().zip(&b.inputs).all(|((ka, pa), (kb, pb))| {
+                ka == kb
+                    && pa.len() == pb.len()
+                    && pa.iter().zip(pb).all(|(p, q)| {
+                        (p[0] - q[0]).abs() <= tolerance && (p[1] - q[1]).abs() <= tolerance
+                    })
+            })
+    }
+
     /// Makes a level the current one. False when there is no such level.
     pub fn set_current_level(&mut self, id: u64) -> bool {
         let found = self.state.levels.get(id).is_some();

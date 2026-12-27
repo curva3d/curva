@@ -442,6 +442,9 @@ pub(super) const ORDER: &[&str] = &[
     "RoofEdge",
     "Level",
     "Levels",
+    "MoveObjectsTo",
+    "DeleteObjects",
+    "SelectAbove",
     "SectionLine",
     "SectionDraw",
 ];

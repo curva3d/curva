@@ -591,3 +591,20 @@ pub trait Command {
     /// [`Self::step`] with that answer.
     fn note_cursor(&mut self, _cursor: Option<Point>) {}
 }
+
+/// The message that refuses to delete a level with things on it: "Level 2 has 12 walls, 3 slabs and 4
+/// doors", with what to do about them. The nouns are English here, because a command cannot reach the
+/// translations; the sentence itself is in the locale.
+#[must_use]
+pub fn occupied_message(name: &str, contents: &[(&'static str, usize)]) -> Message {
+    let parts: Vec<String> = contents
+        .iter()
+        .map(|(kind, n)| format!("{n} {kind}{}", if *n == 1 { "" } else { "s" }))
+        .collect();
+    let list = match parts.as_slice() {
+        [] => "nothing".to_owned(),
+        [only] => only.clone(),
+        [init @ .., last] => format!("{} and {last}", init.join(", ")),
+    };
+    Message::with("error.level.occupied", vec![name.to_owned(), list])
+}

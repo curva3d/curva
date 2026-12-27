@@ -4,6 +4,7 @@
 pub(crate) mod beam_curves;
 pub(crate) mod door;
 pub(crate) mod level;
+pub(crate) mod level_objects;
 pub(crate) mod levels;
 pub(crate) mod member;
 pub(crate) mod roof;
@@ -29,6 +30,7 @@ pub(crate) use beam_curves::BeamFromCurves;
 pub(crate) use door::Door;
 pub(crate) use level::Level;
 pub(crate) use levels::Levels;
+pub(crate) use level_objects::{DeleteObjects, MoveObjectsTo, SelectAbove};
 pub(crate) use member::{Beam, Column};
 pub(crate) use roof::Roof;
 pub(crate) use roof_boolean::{RoofAdd, RoofSubtract};
@@ -69,6 +71,9 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     recipe!("Beam", [], true, Beam),
     recipe!("BeamFromCurves", [], true, BeamFromCurves),
     listed!("Level", [], false, false, Level),
+    listed!("MoveObjectsTo", [], false, false, MoveObjectsTo),
+    listed!("DeleteObjects", [], false, false, DeleteObjects),
+    listed!("SelectAbove", [], false, false, SelectAbove),
     listed!("Levels", [], false, false, Levels),
 ];
 
