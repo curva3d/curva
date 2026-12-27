@@ -267,11 +267,13 @@ impl crate::Document {
             };
             let frame = axes.map_or(PLAN_FRAME, |a| [a[1], a[2]]);
             if let Some((low, high)) = mark_box(self, group, frame) {
+                // A crop is kept in millimetres, whatever the model's unit is.
+                let mm = self.state().unit.millimetres();
                 self.set_view_crop_by_id(
                     view,
                     Some(crate::ViewCrop {
-                        min: low,
-                        max: high,
+                        min: [low[0] * mm, low[1] * mm],
+                        max: [high[0] * mm, high[1] * mm],
                     }),
                 );
             }
@@ -483,17 +485,23 @@ mod mark_case_tests {
         (a[0] - b[0]).abs() < 1e-6 && (a[1] - b[1]).abs() < 1e-6
     }
 
-    /// A 4 m by 2.7 m box in a metre model: the crop is that box in metres, not millimetres.
+    /// A 4 m by 2.7 m box in a metre model: the crop is that box in millimetres, 4000 by 2700, so on a
+    /// sheet at 1:50 it is 80 by 54 mm.
     #[test]
-    fn a_metre_model_crops_to_the_box_in_metres() {
+    fn a_metre_model_crops_to_the_box_in_millimetres() {
         let mut doc = Document::default();
+        doc.set_unit(crate::Unit::Metres, false);
         doc.save_view(view("Detail 1", None));
         let id = doc.saved_view("Detail 1").expect("the view").id;
         let group = draw_mark(&mut doc, PLAN_FRAME, [0.0, 0.0], [4.0, 2.7], 1);
         doc.set_group_view(group, id);
         doc.sync_mark_crops();
         let (min, max) = crop_min_max(&doc, id);
-        assert!(close(min, [0.0, 0.0]) && close(max, [4.0, 2.7]));
+        assert!(close(min, [0.0, 0.0]) && close(max, [4000.0, 2700.0]));
+        assert!(close(
+            [(max[0] - min[0]) / 50.0, (max[1] - min[1]) / 50.0],
+            [80.0, 54.0]
+        ));
     }
 
     /// A view turned 30 degrees about up: its right is (cos 30, sin 30, 0). A box drawn in that plane
