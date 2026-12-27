@@ -1,0 +1,34 @@
+# Transforms on architecture objects: audit (check/transform-daily)
+
+Status: reading of the code. Nothing compiled or run on this PC. Partial pass: the items marked
+"not checked" need the running app, or the work on `check/opening-transforms`, which is not merged.
+
+## Done on this branch
+
+- **Scale refuses doors, windows, slabs and beams** with a message that says to scale the walls or
+  move these. The model is unchanged. Walls still scale: their path scales, their thickness and
+  height stay. Test: `a_door_is_refused_by_scale_and_nothing_moves`.
+
+## What the code already does
+
+- **Copy with its wall:** `copy_details` in `curva-document/src/copying.rs` rehosts a copied door or
+  window onto the copy of its wall, so the copies are independent. A wall copied alone has no
+  openings, because only doors in the copied set are rehosted.
+- **Move and Copy of a wall:** `Shape::translated` moves the wall's path points and its placement;
+  a door keeps its distance along the path.
+- **Mapping (Rotate, Mirror, Scale) of a door's host:** `Shape::mapped` scales the host distance by
+  the factor. It does not change a door's hand on a mirror, and does not move a door onto another
+  wall. Both are on `check/opening-transforms` (commits 86832f90 to d216da41), which covers
+  openings after transforms, including the swing side and the sill on a window. Not merged.
+
+## Not checked, or known gaps
+
+- **Dimensions and tags tied to architecture objects:** the ties of an architecture object are
+  forgotten (`untie_unless_own` in the viewport), so a dimension tied to a wall corner may not
+  follow the wall when it moves. Needs the running app to confirm.
+- **Mirror and hand of a door:** handled on `check/opening-transforms`, not here.
+- **A slab with a hole, a stair with its railing, a space, a section line:** not read in this pass.
+- **Objects on another level:** the level of a wall is an OPO field; not read in this pass.
+- **Locked and hidden parts of a selection:** not read in this pass.
+- **Array, ArrayPolar, Orient, Align, SetPt, Rotate3D, Scale1D and the gumball** on architecture
+  objects: not read in this pass.
