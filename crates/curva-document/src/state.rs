@@ -45,6 +45,10 @@ pub struct State {
     /// out an empty list.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub layout_folders: Vec<String>,
+    /// The number series of folders that have one, by folder name ([`crate::layout_folders`]); files leave out an
+    /// empty map.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub layout_folder_series: std::collections::BTreeMap<String, layout_folders::FolderSeries>,
     /// The clipping planes (spec `layouts.md` §3); files leave out an empty list.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub clipping_planes: Vec<clipping::ClippingPlane>,
@@ -343,6 +347,7 @@ impl State {
             layouts,
             next_layout,
             layout_folders,
+            layout_folder_series,
             clipping_planes,
             annotation_styles,
             current_annotation_style,
@@ -374,6 +379,7 @@ impl State {
             && *layouts == other.layouts
             && *next_layout == other.next_layout
             && *layout_folders == other.layout_folders
+            && *layout_folder_series == other.layout_folder_series
             && *clipping_planes == other.clipping_planes
             && *section_lines == other.section_lines
             && *annotation_styles == other.annotation_styles
@@ -458,6 +464,7 @@ impl Default for State {
             layouts: Vec::new(),
             next_layout: 0,
             layout_folders: Vec::new(),
+            layout_folder_series: std::collections::BTreeMap::new(),
             clipping_planes: Vec::new(),
             annotation_styles: Vec::new(),
             current_annotation_style: 0,

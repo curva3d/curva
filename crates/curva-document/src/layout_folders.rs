@@ -4,11 +4,37 @@
 
 use crate::Document;
 use crate::layouts::Layout;
+use serde::{Deserialize, Serialize};
 
 /// The layout user text holding a sheet's number, such as `A-101`.
 pub const NUMBER: &str = "Number";
 /// The layout user text holding the folder a layout is in.
 pub const FOLDER: &str = "Folder";
+
+/// A folder's own number series (spec `layouts-and-views-panels.md` §3): the text before the number, the
+/// first number and how many digits the number has, so `A-` from 101 with three digits is `A-101`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FolderSeries {
+    /// The text before the number, such as `A-`; empty for none.
+    pub prefix: String,
+    /// The number the series starts from.
+    pub first: u64,
+    /// How many digits the number is written with, padded with zeros.
+    pub digits: u32,
+}
+
+impl FolderSeries {
+    /// The sheet number `number` gives in this series, such as `A-101`.
+    #[must_use]
+    pub fn number(&self, number: u64) -> String {
+        format!(
+            "{}{:0width$}",
+            self.prefix,
+            number,
+            width = self.digits as usize
+        )
+    }
+}
 
 impl Layout {
     /// The folder it is in, if any.
@@ -66,16 +92,90 @@ impl Document {
         };
         name.clone_into(renamed);
         self.state.layout_folders = folders;
+        if let Some(series) = self.state.layout_folder_series.remove(folder) {
+            self.state
+                .layout_folder_series
+                .insert(name.to_owned(), series);
+        }
         for id in self.layouts_in(folder) {
             self.set_layout_text(id, FOLDER, name);
         }
         true
     }
 
+    /// The number series of `folder`, if it has one.
+    #[must_use]
+    pub fn folder_series(&self, folder: &str) -> Option<&FolderSeries> {
+        self.state.layout_folder_series.get(folder)
+    }
+
+    /// Gives `folder` its number series, or takes its series away. False when there is no such folder.
+    pub fn set_folder_series(&mut self, folder: &str, series: Option<FolderSeries>) -> bool {
+        if !self.layout_folders().iter().any(|f| f == folder) {
+            return false;
+        }
+        match series {
+            Some(series) => {
+                self.state
+                    .layout_folder_series
+                    .insert(folder.to_owned(), series);
+            }
+            None => {
+                self.state.layout_folder_series.remove(folder);
+            }
+        }
+        true
+    }
+
+    /// What renumbering `folder` by its series does: each of its sheets' id, its number now and its number after, in
+    /// the panel's order. Numbers that sheets outside the folder have are skipped. Empty when the folder has no series.
+    #[must_use]
+    pub fn folder_renumbering(&self, folder: &str) -> Vec<(u64, String, String)> {
+        let Some(series) = self.folder_series(folder) else {
+            return Vec::new();
+        };
+        let inside: Vec<&Layout> = self
+            .panel_order()
+            .iter()
+            .filter_map(|id| self.layout(*id))
+            .filter(|layout| layout.folder() == Some(folder))
+            .collect();
+        let outside: Vec<&str> = self
+            .layouts()
+            .iter()
+            .filter(|layout| layout.folder() != Some(folder))
+            .filter_map(Layout::number)
+            .collect();
+        let mut next = series.first;
+        let mut plan = Vec::with_capacity(inside.len());
+        for layout in inside {
+            let number = loop {
+                let candidate = series.number(next);
+                next += 1;
+                if !outside.contains(&candidate.as_str()) {
+                    break candidate;
+                }
+            };
+            let old = layout.number().unwrap_or_default().to_owned();
+            plan.push((layout.id, old, number));
+        }
+        plan
+    }
+
+    /// Numbers the sheets of `folder` by its series, as `folder_renumbering` plans it. Returns how many were numbered.
+    pub fn renumber_folder(&mut self, folder: &str) -> usize {
+        let plan = self.folder_renumbering(folder);
+        for (id, _, number) in &plan {
+            self.set_layout_text(*id, NUMBER, number);
+        }
+        plan.len()
+    }
+
     /// Deletes a folder; the layouts in it stay, in no folder.
     pub fn delete_layout_folder(&mut self, folder: &str) {
         self.state.layout_folders = self.layout_folders();
         self.state.layout_folders.retain(|f| f != folder);
+        self.state.layout_folder_series.remove(folder);
         for id in self.layouts_in(folder) {
             self.set_layout_text(id, FOLDER, "");
         }
@@ -179,5 +279,30 @@ mod tests {
         let copy = doc.copy_layout(ids[0], "d".to_owned()).unwrap();
         let copy = doc.layout(copy).unwrap();
         assert_eq!((copy.number(), copy.folder()), (None, Some("Client")));
+    }
+
+    #[test]
+    fn a_folder_series_renumbers_its_sheets_and_skips_numbers_outside_it() {
+        let (mut doc, ids) = sheets(&["a", "b", "c"]);
+        doc.add_layout_folder("Construction");
+        doc.place_layout(ids[0], Some("Construction"), None);
+        doc.place_layout(ids[2], Some("Construction"), None);
+        doc.set_layout_text(ids[1], NUMBER, "A-101");
+        let series = FolderSeries {
+            prefix: "A-".to_owned(),
+            first: 101,
+            digits: 3,
+        };
+        assert!(doc.set_folder_series("Construction", Some(series)));
+        assert!(!doc.set_folder_series("Nowhere", None));
+        assert_eq!(doc.renumber_folder("Construction"), 2);
+        let number = |i: usize| {
+            doc.layout(ids[i])
+                .and_then(|l| l.number())
+                .map(str::to_owned)
+        };
+        assert_eq!(number(0).as_deref(), Some("A-102"));
+        assert_eq!(number(1).as_deref(), Some("A-101"));
+        assert_eq!(number(2).as_deref(), Some("A-103"));
     }
 }

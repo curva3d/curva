@@ -383,6 +383,7 @@ about.DuplicateLayout = A copy of the sheet's title block and notes, without vie
 about.UseAsTemplate = Marks a sheet as a template, or unmarks it
 about.NewLayoutFromTemplate = A new sheet from a template, or from an ISO size
 about.NumberSheets = Number every sheet from a prefix and a first number
+about.FolderSeries = Give a folder of layouts its own number series, from a prefix and a first number
 about.Revision = Add a row to the sheet's revision table
 about.Text = Write text in the model or on a sheet
 about.Dim = A dimension across or up

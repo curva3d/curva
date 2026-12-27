@@ -32,6 +32,9 @@ pub(crate) struct LayoutsUi {
     picked: Option<Row>,
     /// The row being renamed.
     renaming: Option<Renaming>,
+    /// A folder about to be numbered again by its series, with the sheets' old and new numbers, until the dialog is
+    /// answered.
+    renumbering: Option<(String, Vec<(u64, String, String)>)>,
     /// A layout clicked while it was picked, and when: it is renamed once that can no longer be
     /// the start of a double-click.
     clicked_again: Option<(u64, f64)>,
@@ -82,6 +85,10 @@ enum Asked {
     Move(u64, bool),
     /// The sheets numbered again in the panel's order, as the NumberSheets command does.
     Renumber,
+    /// A folder's number series, typed on the command line as FolderSeries asks.
+    Series(String),
+    /// A folder's sheets numbered again by its series, after the old and new numbers are shown.
+    RenumberFolder(String),
     /// Into a folder or none, before another layout or last.
     Place(u64, Option<String>, Option<u64>),
     Resize(u64, [f64; 2], PaperUnit),
@@ -125,6 +132,7 @@ impl Curva {
     pub(crate) fn layouts_panel(&mut self, ui: &mut egui::Ui) {
         self.frames.layouts_ui.thumbs.update(ui.ctx(), &self.doc);
         self.new_sheet_window(ui.ctx());
+        self.renumber_dialog(ui.ctx());
         self.sheet_keys(ui);
         let mut asked = self.layouts_toolbar(ui);
         asked = asked.or_else(|| self.rename_asked(ui));
@@ -291,9 +299,19 @@ impl Curva {
             asked = Some(Asked::Fold(name.to_owned()));
         }
         let say = |key: &'static str| self.text.render(&Message::new(key));
+        let has_series = self.doc.folder_series(name).is_some();
         response.context_menu(|ui| {
             if ui.button(say("ui.layouts.rename")).clicked() {
                 asked = Some(Asked::Rename(row.clone()));
+                ui.close();
+            }
+            if ui.button(say("ui.layouts.folder_series")).clicked() {
+                asked = Some(Asked::Series(name.to_owned()));
+                ui.close();
+            }
+            let renumber = egui::Button::new(say("ui.layouts.renumber_folder"));
+            if ui.add_enabled(has_series, renumber).clicked() {
+                asked = Some(Asked::RenumberFolder(name.to_owned()));
                 ui.close();
             }
             ui.separator();
@@ -540,6 +558,17 @@ impl Curva {
                 self.processor.submit(&mut self.doc, "DuplicateLayout");
             }
             Asked::CopySheet(_) | Asked::PasteSheet(_) | Asked::Renumber => self.sheet_asked(asked),
+            Asked::Series(name) => {
+                // The command asks for the prefix, first number and digits on the command line; the folder's
+                // name is its first answer, as NewSheet gives the name of the new sheet.
+                self.stop_command();
+                self.processor.submit(&mut self.doc, "FolderSeries");
+                self.processor.submit(&mut self.doc, &name);
+            }
+            Asked::RenumberFolder(name) => {
+                let plan = self.doc.folder_renumbering(&name);
+                self.frames.layouts_ui.renumbering = Some((name, plan));
+            }
             Asked::Delete(Row::Layout(id)) => {
                 if self.open_layout() == Some(id) {
                     self.go_to_space(None);
@@ -586,6 +615,40 @@ impl Curva {
                 self.undoable(|doc| name = doc.add_layout_folder(&word));
                 self.rename_row(Row::Folder(name));
             }
+        }
+    }
+
+    /// Asks before a folder's sheets are numbered again by its series, listing each sheet's old and new number first.
+    /// Renumbering is one undo step.
+    fn renumber_dialog(&mut self, ctx: &egui::Context) {
+        let Some((folder, plan)) = self.frames.layouts_ui.renumbering.clone() else {
+            return;
+        };
+        let title = self.text.render(&Message::with(
+            "ui.layouts.renumber_ask",
+            vec![folder.clone()],
+        ));
+        let choices = [
+            ui_kit::other_choice(self.text.render(&Message::new("ui.layouts.renumber_now"))),
+            ui_kit::main_choice(
+                self.text
+                    .render(&Message::new("ui.layouts.renumber_cancel")),
+            ),
+        ];
+        let answer = ui_kit::dialog(ctx, "renumber folder", &title, &choices, |ui| {
+            for (_, old, new) in &plan {
+                let old = if old.is_empty() { "-" } else { old.as_str() };
+                ui.label(format!("{old} → {new}"));
+            }
+        });
+        if answer.is_none() {
+            return;
+        }
+        self.frames.layouts_ui.renumbering = None;
+        if answer == Some(0) {
+            self.undoable(|doc| {
+                doc.renumber_folder(&folder);
+            });
         }
     }
 

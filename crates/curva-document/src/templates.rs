@@ -78,6 +78,12 @@ impl Document {
     /// sheet is left unnumbered. Existing sheets are never renumbered.
     #[must_use]
     pub fn next_number_in_folder(&self, folder: Option<&str>) -> Option<String> {
+        // A folder with its own series takes the lowest number of that series no sheet has yet.
+        if let Some(series) = folder.and_then(|name| self.folder_series(name)) {
+            return (series.first..)
+                .map(|number| series.number(number))
+                .find(|candidate| !self.is_taken(candidate));
+        }
         let mut highest: Option<(u64, &str)> = None;
         for layout in self.state.layouts.iter().filter(|l| l.folder() == folder) {
             let Some(number) = layout.number() else {
@@ -101,7 +107,7 @@ impl Document {
     }
 
     /// Whether a sheet already has `number`.
-    fn is_taken(&self, number: &str) -> bool {
+    pub(crate) fn is_taken(&self, number: &str) -> bool {
         self.state
             .layouts
             .iter()
