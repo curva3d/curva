@@ -14,7 +14,7 @@ pub(crate) struct DetailSnap {
     pub(crate) sheet: [f64; 2],
     pub(crate) margins: [f64; 4],
     pub(crate) others: Vec<Frame>,
-    pub(crate) anchors: Vec<[f64; 2]>,
+    pub(crate) anchors: Vec<([f64; 2], Vec<usize>)>,
     pub(crate) origin_px: Option<[f64; 2]>,
     pub(crate) reach: f64,
 }
@@ -153,18 +153,31 @@ pub(crate) fn snap_stretch_factor(
     }
 }
 
-/// Whether two details show the same view at the same scale and paper size, so that their model lines up on
-/// the sheet when their frames are placed alike. `same_look` is whether their projection and look match.
+/// The sheet axes on which the model of two details of one scale lines up. Two views of the same look share both.
+/// Top, Bottom, Front and Back all draw the model's X across the sheet, so they share X; Right and Left both draw
+/// the model's Y across, so they share Y. Other pairs share nothing here.
 #[must_use]
-pub(crate) fn same_view(
+pub(crate) fn shared_axes(
     same_look: bool,
     scale_a: Option<f64>,
     scale_b: Option<f64>,
-    size_a: [f64; 2],
-    size_b: [f64; 2],
-) -> bool {
-    let same_size = (size_a[0] - size_b[0]).abs() < 1e-9 && (size_a[1] - size_b[1]).abs() < 1e-9;
-    same_look && same_size && scale_a == scale_b && scale_a.is_some()
+    projection_a: &str,
+    projection_b: &str,
+) -> Vec<usize> {
+    const ACROSS_X: [&str; 4] = ["Top", "Bottom", "Front", "Back"];
+    const ACROSS_Y: [&str; 2] = ["Right", "Left"];
+    if scale_a.is_none() || scale_a != scale_b {
+        return Vec::new();
+    }
+    if projection_a == projection_b {
+        return if same_look { vec![0, 1] } else { Vec::new() };
+    }
+    let both = |set: &[&str]| set.contains(&projection_a) && set.contains(&projection_b);
+    if both(&ACROSS_X) || both(&ACROSS_Y) {
+        vec![0]
+    } else {
+        Vec::new()
+    }
 }
 
 #[cfg(test)]
@@ -194,36 +207,23 @@ mod tests {
     }
 
     #[test]
-    fn only_the_same_look_scale_and_size_are_the_same_view() {
-        assert!(same_view(
-            true,
-            Some(50.0),
-            Some(50.0),
-            [100.0, 60.0],
-            [100.0, 60.0]
-        ));
-        assert!(!same_view(
-            false,
-            Some(50.0),
-            Some(50.0),
-            [100.0, 60.0],
-            [100.0, 60.0]
-        ));
-        assert!(!same_view(
-            true,
-            Some(50.0),
-            Some(100.0),
-            [100.0, 60.0],
-            [100.0, 60.0]
-        ));
-        assert!(!same_view(
-            true,
-            Some(50.0),
-            Some(50.0),
-            [100.0, 60.0],
-            [90.0, 60.0]
-        ));
-        assert!(!same_view(true, None, None, [100.0, 60.0], [100.0, 60.0]));
+    fn the_model_lines_up_along_the_axes_two_views_share() {
+        assert_eq!(
+            shared_axes(true, Some(50.0), Some(50.0), "Top", "Top"),
+            vec![0, 1]
+        );
+        assert!(shared_axes(false, Some(50.0), Some(50.0), "Top", "Top").is_empty());
+        assert_eq!(
+            shared_axes(false, Some(50.0), Some(50.0), "Top", "Front"),
+            vec![0]
+        );
+        assert_eq!(
+            shared_axes(false, Some(50.0), Some(50.0), "Right", "Left"),
+            vec![0]
+        );
+        assert!(shared_axes(false, Some(50.0), Some(50.0), "Top", "Right").is_empty());
+        assert!(shared_axes(true, Some(50.0), Some(100.0), "Top", "Top").is_empty());
+        assert!(shared_axes(true, None, None, "Top", "Top").is_empty());
     }
 
     #[test]

@@ -1,7 +1,7 @@
 //! The gumball: drawing it, dragging it, typing a value, and what a drag does to the selection.
 
 use crate::detail_snap::{
-    DetailSnap, REACH_PX, lined_up, same_view, sheet_point, snap_lines, snap_stretch_factor,
+    DetailSnap, REACH_PX, lined_up, shared_axes, sheet_point, snap_lines, snap_stretch_factor,
 };
 use crate::*;
 
@@ -307,11 +307,18 @@ impl Curva {
             }
             others.push(rect);
             let other_size = [rect[1][0] - rect[0][0], rect[1][1] - rect[0][1]];
-            let same = detail.projection == other.projection && detail.look == other.look;
-            if same_view(same, detail.scale, other.scale, frame_size, other_size) {
+            let same_look = detail.look == other.look;
+            let axes = shared_axes(
+                same_look,
+                detail.scale,
+                other.scale,
+                &detail.projection,
+                &other.projection,
+            );
+            if !axes.is_empty() {
                 let camera = self.detail_camera(&other, other_size[1]);
                 if let Some(at) = camera.project([0.0; 3], other_size) {
-                    anchors.push(sheet_point(rect, at));
+                    anchors.push((sheet_point(rect, at), axes));
                 }
             }
         }
@@ -341,10 +348,13 @@ impl Curva {
         for axis in 0..2 {
             let correction = match edges[axis] {
                 Some((correction, _)) => Some(correction),
-                None => snap
-                    .anchors
-                    .iter()
-                    .find_map(|anchor| lined_up(origin[axis], anchor[axis], snap.reach)),
+                None => snap.anchors.iter().find_map(|(at, axes)| {
+                    if axes.contains(&axis) {
+                        lined_up(origin[axis], at[axis], snap.reach)
+                    } else {
+                        None
+                    }
+                }),
             };
             if let Some(correction) = correction {
                 by[axis] += correction;
@@ -365,7 +375,12 @@ impl Curva {
         let mut guides = Vec::new();
         for axis in 0..2 {
             let mut lines = snap_lines(axis, snap.margins, snap.sheet, &snap.others);
-            lines.extend(snap.anchors.iter().map(|anchor| anchor[axis]));
+            lines.extend(
+                snap.anchors
+                    .iter()
+                    .filter(|(_, axes)| axes.contains(&axis))
+                    .map(|(at, _)| at[axis]),
+            );
             let (low, high) = (moved[0][axis], moved[1][axis]);
             let values = [low, (low + high) / 2.0, high, origin[axis]];
             for line in lines {
