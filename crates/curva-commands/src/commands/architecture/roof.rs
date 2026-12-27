@@ -10,7 +10,7 @@ use curva_architecture::roof_overhang;
 use curva_architecture::roofs::{self, ROOF_TYPE, Values};
 use curva_architecture::slabs;
 use curva_document::levels::OnLevel;
-use curva_document::opo::{BOUNDARY, OpoObject, StyleRef};
+use curva_document::opo::{BOUNDARY, OpoObject};
 use curva_document::{Document, Shape};
 use curva_kernel::{Curve, Point};
 
@@ -27,8 +27,6 @@ const ALIGNMENT: &str = "Alignment";
 const ELEVATION: &str = "Elevation";
 const LOAD_BEARING: &str = "Load bearing";
 const RIDGE: &str = "Ridge";
-/// The style the roof takes, by name: a roof style holds layers, and the roof keeps its name.
-const STYLE: &str = "Style";
 
 /// The ridge choices for a gable: the longer side, or along x or y of the roof.
 const RIDGES: [&str; 3] = ["Auto", "Along", "Across"];
@@ -43,23 +41,6 @@ const ALIGNMENTS: [(&str, &str); 4] = [
 
 /// The `Type` option's names, with OPO's own for each.
 const FORMS: [(&str, &str); 3] = [("Shed", "shed"), ("Gable", "gable"), ("Hip", "hip")];
-
-/// The roof style the `Style` option names, as the object's reference. A roof style holds layers,
-/// and the object takes only its name for now.
-fn roof_style(cx: &Context<'_>) -> Option<StyleRef> {
-    let name = cx.name(STYLE);
-    if name.is_empty() {
-        return None;
-    }
-    cx.doc
-        .object_styles()
-        .iter()
-        .find(|s| s.kind == "roof" && s.name == name)
-        .map(|s| StyleRef {
-            name: s.name.clone(),
-            size: None,
-        })
-}
 
 /// The four corners of a rectangle on the plan, from two opposite corners, in order around it.
 /// Empty while there are fewer than two, or when the two are in line.
@@ -114,7 +95,6 @@ impl Recipe for Roof {
         OptionDef::mode(CURVES),
         OptionDef::mode(THREE_POINT),
         OptionDef::mode(TWO_CORNERS),
-        OptionDef::name(STYLE, ""),
         OptionDef::undo(),
     ];
 
@@ -125,14 +105,6 @@ impl Recipe for Roof {
                 ALIGNMENTS
                     .iter()
                     .map(|(name, _)| (*name).to_owned())
-                    .collect(),
-            ),
-            STYLE => Some(
-                cx.doc
-                    .object_styles()
-                    .iter()
-                    .filter(|s| s.kind == "roof")
-                    .map(|s| s.name.clone())
                     .collect(),
             ),
             RIDGE => Some(RIDGES.iter().map(|name| (*name).to_owned()).collect()),
@@ -190,7 +162,6 @@ impl Recipe for Roof {
                 ELEVATION,
                 LOAD_BEARING,
                 RIDGE,
-                STYLE,
                 THREE_POINT,
                 TWO_CORNERS,
                 CURVES,
@@ -272,7 +243,6 @@ impl Recipe for Roof {
                 continue;
             }
             let mut roof = OpoObject::new(ROOF_TYPE).with_input(BOUNDARY, outline);
-            roof.style = roof_style(cx);
             for (n, hole) in holes.into_iter().enumerate() {
                 roof = roof.with_input(&slabs::hole(n), hole);
             }
@@ -672,54 +642,5 @@ mod two_corner_tests {
     fn corners_in_line_or_one_corner_make_no_roof() {
         assert!(two_corners(&[[0.0, 0.0, 0.0], [6000.0, 0.0, 0.0]]).is_empty());
         assert!(two_corners(&[[0.0, 0.0, 0.0]]).is_empty());
-    }
-}
-
-#[cfg(test)]
-mod roof_style_tests {
-    use crate::commands::run;
-    use curva_document::opo::OpoObject;
-    use curva_document::{Document, ObjectStyle};
-
-    fn roof_style() -> ObjectStyle {
-        ObjectStyle {
-            kind: "roof".into(),
-            name: "Tile".into(),
-            sizes: vec![],
-            layers: vec![],
-            next_layer_id: 0,
-            extra: Default::default(),
-            values: Default::default(),
-        }
-    }
-
-    #[test]
-    fn a_roof_takes_the_style_it_names() {
-        let mut doc = Document::default();
-        assert!(doc.add_object_style(roof_style()));
-        run(
-            &mut doc,
-            &[
-                "roof",
-                "style",
-                "Tile",
-                "0,0",
-                "6000,0",
-                "6000,4000",
-                "0,4000",
-                "",
-            ],
-        );
-        let roofs: Vec<OpoObject> = doc
-            .state()
-            .objects
-            .iter()
-            .filter_map(|o| doc.opo_object(o.id))
-            .filter(|o| o.opo_type == "IfcRoof")
-            .cloned()
-            .collect();
-        let style = roofs[0].style.as_ref().expect("styled");
-        assert_eq!(style.name, "Tile");
-        assert_eq!(style.size, None);
     }
 }
