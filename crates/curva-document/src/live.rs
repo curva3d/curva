@@ -687,7 +687,7 @@ mod tests {
 
     #[test]
     fn escape_takes_back_the_last_move_while_an_older_remake_still_runs() {
-        let (mut doc, ia, ib, _r) = overlapping_pair();
+        let (mut doc, ia, ib, r) = overlapping_pair();
         let ic = doc.add_body(Body::cuboid([0.5; 3], [2.0, 2.0, 2.0]).unwrap());
         let second = Body::cuboid([0.0; 3], [2.0, 2.0, 2.0])
             .unwrap()
@@ -709,7 +709,17 @@ mod tests {
         doc.refresh_history();
         assert!(doc.has_pending_remakes());
         assert_eq!(doc.escape_remakes(), Some(true));
+        // Only the earlier move's remake still runs: the undone move leaves none behind.
+        assert_eq!(doc.pending_remakes.len(), 1);
+        assert_eq!(doc.pending_remakes[0].result, r);
+        doc.finish_remakes(true);
         assert!(!doc.has_pending_remakes());
+        // The result matches the earlier position alone, as a document with only that move gives.
+        let (mut reference, _ia2, ib2, r_ref) = overlapping_pair();
+        reference.translate(&[ib2], [0.5, 0.0, 0.0]);
+        reference.refresh_history();
+        reference.finish_remakes(true);
+        assert!((volume(&doc, r) - volume(&reference, r_ref)).abs() < 1e-6);
         // The last move is taken back: the second boolean is its first size again, 1.5 cubed.
         assert!((volume(&doc, r2) - 3.375).abs() < 1e-6);
     }
