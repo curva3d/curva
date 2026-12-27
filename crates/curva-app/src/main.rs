@@ -43,7 +43,10 @@ mod command_line;
 mod cplane_history;
 mod descriptions;
 mod desktop;
+mod dimension_edit;
+mod dimension_layout;
 mod dots;
+mod drawing_aids;
 mod file_dialogs;
 mod flat_space;
 mod gestures;
@@ -61,7 +64,11 @@ mod mesh_preview;
 mod mouse;
 mod named_views;
 mod navigation;
+mod neighbour_dimensions;
+mod neighbours;
 mod notices;
+mod opening_dimensions;
+mod opening_slide;
 mod opo_select;
 mod pan;
 mod pane_drawing;
@@ -81,6 +88,7 @@ mod sheets_png;
 mod shortcut_profile;
 mod shortcut_settings;
 mod shortcuts;
+mod size_dimensions;
 mod sketchup_import;
 mod slab_edit;
 mod status_bar;
@@ -94,6 +102,7 @@ mod ui_kit;
 mod ui_pictures;
 mod updates;
 mod viewports;
+mod wall_dimensions;
 mod wall_edit;
 
 #[allow(clippy::wildcard_imports)]
@@ -203,6 +212,8 @@ struct Curva {
     /// The model and selection last drawn, and whether the hidden objects were drawn alone, as
     /// while ShowSelected asks.
     drawn: Option<(State, Vec<u64>, bool)>,
+    /// The sheet's own snap places the outlines were drawn with (its corners and edge middles).
+    sheet_places: Vec<Point>,
     benchmark: Option<Benchmark>,
     /// Keeps a recovery copy of the model; off for benchmarks.
     autosave: Option<recovery::Autosave>,
@@ -218,8 +229,10 @@ struct Curva {
     last_aim: Option<Point>,
     /// The last aim, with its snap, held while the view is turned or slid.
     held_aim: Option<(Point, Option<SnapHit>)>,
-    /// Objects copied with Ctrl+C or Ctrl+X, with their layers, for Ctrl+V.
-    clipboard: Vec<(Shape, Option<u64>, Option<curva_document::Recipe>)>,
+    /// Objects copied with Ctrl+C or Ctrl+X, each with its memory, for Ctrl+V; and the document
+    /// they came from, so a paste knows whether their walls are there.
+    clipboard: Vec<(curva_document::Object, Option<curva_document::Recipe>)>,
+    clipboard_source: u64,
     /// The command bar's own lines: an update on offer, the welcome.
     notices: Vec<Notice>,
     /// A newer release on offer.
@@ -238,6 +251,8 @@ struct Curva {
     startup: Startup,
     /// The panels' focus, sliding and dragging.
     frames: Frames,
+    /// The undo steps of drags on numbers in the panels: one drag is one step.
+    drags: curva_document::DragSteps,
     /// The Settings panel's tab and the questions it is asking.
     settings_ui: SettingsUi,
     /// The top bar's chosen command tab and specialization.
@@ -249,14 +264,11 @@ struct Curva {
 
 impl Curva {
     fn new(context: &eframe::CreationContext<'_>, benchmark: Option<BenchmarkScene>) -> Self {
-        context.egui_ctx.set_fonts(theme::fonts());
         install_renderers(context);
         let mut doc = curva_formats::new_document();
         let (left_behind, autosave) = autosaving(&doc, benchmark);
         let panes = starting_panes(&mut doc, benchmark);
-        let settings = kept(theme::file(), benchmark, theme::Settings::load);
-        let mut command_bar = command_bar::CommandBar::default();
-        command_bar.enter(settings.specialization, 0.0);
+        let (settings, command_bar) = settings_and_bar(benchmark);
         Self {
             doc,
             processor: command_processor(benchmark.is_none()),
@@ -297,6 +309,7 @@ impl Curva {
             scene: Arc::new(Vec::new()),
             measured: panels::measure::Measure::default(),
             drawn: None,
+            sheet_places: Vec::new(),
             // Made after `starting_panes` has made the model.
             benchmark: benchmark.map(Benchmark::of),
             autosave,
@@ -307,6 +320,7 @@ impl Curva {
             last_aim: None,
             held_aim: None,
             clipboard: Vec::new(),
+            clipboard_source: 0,
             notices: Vec::new(),
             update: None,
             ghosted: (Vec::new(), Arc::new(Vec::new())),
@@ -314,17 +328,24 @@ impl Curva {
             assistant: AssistantPanel::default(),
             gumball_state: GumballState::default(),
             mouse: MouseState::default(),
-            startup: Startup {
-                left_behind,
-                ..Startup::default()
-            },
+            startup: Startup::after(left_behind),
             frames: Frames::default(),
+            drags: Default::default(),
             settings_ui: SettingsUi::default(),
             bar: TopBar::default(),
             command_bar,
             drawing: ViewportCache::default(),
         }
     }
+}
+
+/// The settings kept, and the command bar open in the specialization they name.
+fn settings_and_bar(
+    benchmark: Option<BenchmarkScene>,
+) -> (theme::Settings, command_bar::CommandBar) {
+    let settings = kept(theme::file(), benchmark, theme::Settings::load);
+    let bar = command_bar::CommandBar::opened(settings.specialization);
+    (settings, bar)
 }
 
 /// What the user's `file` keeps, read by `load`, or the standard: a benchmark always runs with the
@@ -360,9 +381,10 @@ fn command_processor(dialogs: bool) -> Processor {
     processor
 }
 
-/// Hands egui's renderer Curva's line drawer, and what Bevy starts from the first time a view
+/// Hands egui Curva's fonts, and its renderer Curva's line drawer, and what Bevy starts from the first time a view
 /// draws with it (decision 0028).
 fn install_renderers(context: &eframe::CreationContext<'_>) {
+    context.egui_ctx.set_fonts(theme::fonts());
     let Some(state) = context.wgpu_render_state.as_ref() else {
         return;
     };
@@ -521,9 +543,28 @@ impl Curva {
     }
 
     fn frame_ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
+        let (down, escape) = ui.input(|i| (i.pointer.any_down(), i.key_pressed(egui::Key::Escape)));
+        self.drags.observe(&mut self.doc, down, escape);
         self.take_ui_harnesses(ui);
         self.apply_theme(ui.ctx());
         self.serve_file_dialogs(frame);
+        // A live remake that took over its wait is applied here when it finishes.
+        if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+            let key = match self.doc.escape_remakes() {
+                Some(true) => Some("done.escape_undid_remake"),
+                Some(false) => Some("error.remake_stopped"),
+                None => None,
+            };
+            if let Some(key) = key {
+                let line = self.text.render(&Message::new(key));
+                self.processor.note(line);
+            }
+        }
+        self.doc.finish_remakes(false);
+        if self.doc.has_pending_remakes() {
+            ui.ctx().request_repaint_after(ui_kit::REPAINT_EVERY);
+        }
+        self.report_remake_failures();
         self.follow_space();
         self.text_editor(ui.ctx());
         self.follow_document(ui.ctx());

@@ -16,13 +16,16 @@ use curva_viewport::{Handle, SnapKind};
 mod architecture;
 mod clipboard;
 mod closing;
+mod command_line;
 mod dimensions;
 mod layout_names;
 mod layouts;
+mod lengths;
 mod levels;
 mod panels;
 mod plan_hatch;
 mod previews;
+mod print_steps;
 mod printing;
 mod slabs;
 mod snapping;
@@ -58,7 +61,9 @@ pub(crate) fn steps(options: &Options) -> Result<Vec<Step>, String> {
     Ok(match options.check.as_str() {
         "" | "layouts" => layouts(options),
         "layout-names" => layout_names::layout_names(),
+        "print-steps" => print_steps::print_steps(),
         "typing" => typing(),
+        "command-line" => command_line::command_line(),
         "top-row" => top_row(),
         "specialization" => specialization(),
         "command-bar" => command_bar_check(),
@@ -78,6 +83,7 @@ pub(crate) fn steps(options: &Options) -> Result<Vec<Step>, String> {
         "slabs" => slabs(),
         "levels" => levels(),
         "windows" => windows(),
+        "lengths" => lengths::lengths(),
         "dimensions" => dimensions(),
         "panels" => panels(),
         "print" => print_check(),
@@ -95,9 +101,10 @@ pub(crate) fn steps(options: &Options) -> Result<Vec<Step>, String> {
         "box-frame-after" => box_frame_after(),
         "wall-keyboard" => wall_keyboard(),
         "box-keyboard" => box_keyboard(),
+        "live-boolean" => live_boolean(),
         other => {
             return Err(format!(
-                "no check called {other:?}; the checks are layouts, typing, options, escape, previews, snapping, clipboard, architecture, dimensions, panels, top-row, specialization, command-bar, descriptions, print, plan-hatch, plan-print, plan-view and gumball"
+                "no check called {other:?}; the checks are layouts, typing, command-line, options, escape, previews, snapping, clipboard, architecture, dimensions, panels, top-row, specialization, print-steps, command-bar, descriptions, print, plan-hatch, plan-print, plan-view and gumball"
             ));
         }
     })

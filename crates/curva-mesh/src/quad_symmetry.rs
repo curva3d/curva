@@ -19,8 +19,23 @@ impl Mesh {
         options: &QuadRemeshOptions,
         mirror: [bool; 3],
     ) -> Result<Self, QuadRemeshError> {
+        self.quad_remeshed_mirrored_checked(options, mirror, &|| false)
+            .map(|done| done.expect("never stopped"))
+    }
+
+    /// [`Mesh::quad_remeshed_mirrored`], checking `stop` during the remesh: when it is set the work
+    /// ends at once and gives `Ok(None)`.
+    ///
+    /// # Errors
+    /// When the mesh has no faces, or quadrs cannot remesh it.
+    pub fn quad_remeshed_mirrored_checked(
+        &self,
+        options: &QuadRemeshOptions,
+        mirror: [bool; 3],
+        stop: &dyn Fn() -> bool,
+    ) -> Result<Option<Self>, QuadRemeshError> {
         let Some((low, high)) = self.bounds().filter(|_| mirror.contains(&true)) else {
-            return self.quad_remeshed(options);
+            return self.quad_remeshed_checked(options, stop);
         };
         let centre: Point = std::array::from_fn(|i| (low[i] + high[i]) / 2.0);
         let axes: Vec<usize> = (0..3).filter(|&i| mirror[i]).collect();
@@ -33,13 +48,17 @@ impl Mesh {
             QuadTarget::Count(n) => QuadTarget::Count((n / pieces).max(1)),
             length => length,
         };
-        let quads = part.quad_remeshed(&QuadRemeshOptions { target, ..*options })?;
+        let Some(quads) =
+            part.quad_remeshed_checked(&QuadRemeshOptions { target, ..*options }, stop)?
+        else {
+            return Ok(None);
+        };
         let side = mean_edge(&quads);
         let mut whole = on_the_planes(&quads, &axes, centre, 2.0 * side)?;
         for &axis in &axes {
             whole = with_mirror_image(&whole, axis, centre[axis])?;
         }
-        Ok(whole.welded(side * 1e-6).0)
+        Ok(Some(whole.welded(side * 1e-6).0))
     }
 }
 

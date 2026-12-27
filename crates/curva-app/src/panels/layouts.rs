@@ -19,6 +19,10 @@ pub(crate) enum Row {
 /// What the Layouts panel remembers between frames.
 #[derive(Default)]
 pub(crate) struct LayoutsUi {
+    /// The New layout window and its choices.
+    pub(crate) new_sheet: super::new_sheet::NewSheet,
+    /// The last frame in which F2 would have renamed the row picked.
+    takes_f2: u64,
     /// What the search box holds.
     search: String,
     /// The row picked, which the toolbar acts on.
@@ -63,9 +67,18 @@ enum Asked {
     NewFolder,
 }
 
+impl LayoutsUi {
+    /// Whether F2 renames the row picked, the pointer being over the panel: then it leaves the
+    /// command line's past as it is.
+    pub(crate) fn takes_f2(&self, ctx: &egui::Context) -> bool {
+        self.takes_f2 > 0 && self.takes_f2 + 1 >= ctx.cumulative_frame_nr()
+    }
+}
+
 impl Curva {
     /// The Layouts panel's contents.
     pub(crate) fn layouts_panel(&mut self, ui: &mut egui::Ui) {
+        self.new_sheet_window(ui.ctx());
         let mut asked = self.layouts_toolbar(ui);
         asked = asked.or_else(|| self.rename_asked(ui));
         ui_kit::with_gap(ui, 0.0, |ui| {
@@ -116,7 +129,7 @@ impl Curva {
                 .desired_width(f32::INFINITY),
         );
         if new_layout {
-            self.run_from_button("Layout");
+            self.frames.layouts_ui.new_sheet.open = true;
         }
         asked
     }
@@ -292,6 +305,7 @@ impl Curva {
         }
         let over = ui.rect_contains_pointer(ui.max_rect());
         let picked = state.picked.clone().filter(|_| over)?;
+        state.takes_f2 = ui.ctx().cumulative_frame_nr();
         let pressed =
             |input: &mut egui::InputState| input.consume_key(egui::Modifiers::NONE, egui::Key::F2);
         ui.input_mut(pressed).then_some(Asked::Rename(picked))

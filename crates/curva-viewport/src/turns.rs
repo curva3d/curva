@@ -55,10 +55,12 @@ pub(crate) fn turns_if_small(mesh: &BodyMesh) -> Option<std::sync::Arc<Vec<[u32;
     (mesh.triangles.len() <= MOST_TURNED_TRIANGLES).then(|| std::sync::Arc::new(mesh_turns(mesh)))
 }
 
-/// Calls of [`mesh_turns`], counted in tests only.
-#[cfg(test)]
-pub(crate) static MESH_TURNS_CALLS: std::sync::atomic::AtomicUsize =
-    std::sync::atomic::AtomicUsize::new(0);
+thread_local! {
+    /// Calls of [`mesh_turns`] on this thread, counted in tests only. Per thread, so that tests
+    /// running side by side cannot change each other's count.
+    #[cfg(test)]
+    pub(crate) static MESH_TURNS_CALLS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
 
 /// The turns of `mesh`, as indices into its positions: the shared line's two ends, then each
 /// triangle's far corner. Only triangles of the same face count, so where two faces meet (an
@@ -66,7 +68,7 @@ pub(crate) static MESH_TURNS_CALLS: std::sync::atomic::AtomicUsize =
 /// where its mesh starts again, turns as anywhere else.
 pub(crate) fn mesh_turns(mesh: &BodyMesh) -> Vec<[u32; 4]> {
     #[cfg(test)]
-    MESH_TURNS_CALLS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    MESH_TURNS_CALLS.with(|calls| calls.set(calls.get() + 1));
     let face_of = |triangle: usize| mesh.triangle_faces.get(triangle).copied().unwrap_or(0);
     // Each corner stands for the first corner of its face in the same place.
     let mut first = HashMap::new();
