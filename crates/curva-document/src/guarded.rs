@@ -39,6 +39,7 @@ impl Document {
                 object.recipe = None;
             }
         }
+        self.refresh_section_views(&ids.iter().copied().collect::<Vec<u64>>());
         self.openings_stayed =
             self.rehost_places(&places, |p| [p[0] + by[0], p[1] + by[1], p[2] + by[2]]);
     }
@@ -61,6 +62,7 @@ impl Document {
                 object.recipe = None;
             }
         }
+        self.refresh_section_views(&ids.iter().copied().collect::<Vec<u64>>());
         self.openings_stayed = self.rehost_places(&places, |p| change.point(p));
     }
 

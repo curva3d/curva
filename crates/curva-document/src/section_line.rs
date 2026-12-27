@@ -302,6 +302,7 @@ impl Document {
             reference: reference.to_owned(),
             arrows_stored: false,
         });
+        self.put_section_view(object, reference);
         Some(object)
     }
 
@@ -351,6 +352,7 @@ impl Document {
         match self.section_record_mut(object) {
             Some(line) => {
                 line.flip = !line.flip;
+                self.refresh_section_views(&[object]);
                 true
             }
             None => false,
@@ -366,6 +368,7 @@ impl Document {
         match self.section_record_mut(object) {
             Some(line) => {
                 line.depth = depth;
+                self.refresh_section_views(&[object]);
                 true
             }
             None => false,
@@ -403,6 +406,7 @@ impl Document {
 
     /// Drops the records of the objects being removed. Undo brings them back with the state.
     pub(crate) fn forget_section_lines(&mut self, ids: &[u64]) {
+        self.unlink_section_views(ids);
         self.state
             .section_lines
             .retain(|line| !ids.contains(&line.object));
