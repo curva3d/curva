@@ -2,8 +2,9 @@
 //! "Click the side to look at, or type a depth": the click sets the side (left of the path is the
 //! default, Flip turns it) and its distance from the nearest piece sets the depth. A typed depth
 //! sets the depth and keeps the side; Enter takes the last depth. Options, typed on the command
-//! line: `Depth` (in millimetres; remembered in the document, 10000 mm at first), `Reference` (the
-//! name on the drawing; when left out, the next free letter) and `Flip` (the side it looks to).
+//! line: `Depth` (in the model's unit; remembered in the document in millimetres, 10000 mm at
+//! first), `Reference` (the name on the drawing; when left out, the next free letter) and `Flip`
+//! (the side it looks to).
 
 use crate::commands::unexpected;
 use crate::{Answer, Command, Kind, Live, Message, Request, Step};
@@ -21,6 +22,17 @@ const DEPTH_KEY: &str = "sectionline.depth_mm";
 /// The model's unit, in millimetres.
 fn unit_mm(doc: &Document) -> f64 {
     doc.state().unit.millimetres()
+}
+
+/// The depth as the model shows it: the remembered millimetres in the model's unit.
+fn shown_depth(doc: &Document) -> f64 {
+    doc.remembered(DEPTH_KEY).unwrap_or(DEFAULT_DEPTH_MM) / unit_mm(doc)
+}
+
+/// A number for the option label, to four decimals with the zeros after the point left out.
+fn number_text(value: f64) -> String {
+    let text = format!("{value:.4}");
+    text.trim_end_matches('0').trim_end_matches('.').to_owned()
 }
 
 const UNDO: &str = "Undo";
@@ -119,7 +131,7 @@ impl SectionLine {
     }
 
     fn ask(&self, doc: &Document) -> Step {
-        let depth = doc.remembered(DEPTH_KEY).unwrap_or(DEFAULT_DEPTH_MM);
+        let depth = shown_depth(doc);
         let reference = self
             .reference
             .clone()
@@ -142,7 +154,7 @@ impl SectionLine {
         };
         let mut options = vec![DEPTH, REFERENCE, FLIP];
         let mut labels = vec![
-            format!("{DEPTH}={depth:.0}"),
+            format!("{DEPTH}={}", number_text(depth)),
             format!("{REFERENCE}={reference}"),
             format!("{FLIP}={}", if self.flip { "Yes" } else { "No" }),
         ];
@@ -166,8 +178,7 @@ impl SectionLine {
         if doc.section_reference_taken(&reference, u64::MAX) {
             return Step::Failed(Message::with("error.sectionline.taken", vec![reference]));
         }
-        let depth_mm = doc.remembered(DEPTH_KEY).unwrap_or(DEFAULT_DEPTH_MM);
-        let depth = depth_mm / unit_mm(doc);
+        let depth = shown_depth(doc);
         match doc.add_section_line(self.points.clone(), depth, &reference) {
             Some(object) => {
                 if self.flip {
@@ -207,9 +218,10 @@ impl Command for SectionLine {
                 self.points.pop();
                 self.ask(doc)
             }
-            Some(Answer::Number(mm)) if self.asking == Asking::Depth => {
-                if mm > 0.0 {
-                    doc.remember(DEPTH_KEY, mm);
+            // A typed depth is in the model's unit; it is kept in millimetres.
+            Some(Answer::Number(typed)) if self.asking == Asking::Depth => {
+                if typed > 0.0 {
+                    doc.remember(DEPTH_KEY, typed * unit_mm(doc));
                 }
                 self.asking = Asking::Nothing;
                 self.ask(doc)
@@ -265,10 +277,7 @@ impl Command for SectionLine {
         }
         let (depth, flip) = match live.cursor.and_then(|at| nearest_piece(&self.points, at)) {
             Some((distance, left)) => (distance, !left),
-            None => (
-                doc.remembered(DEPTH_KEY).unwrap_or(DEFAULT_DEPTH_MM) / unit_mm(doc),
-                self.flip,
-            ),
+            None => (shown_depth(doc), self.flip),
         };
         let mut curves: Vec<Curve> = Curve::polyline(self.points.clone(), false)
             .ok()
@@ -417,6 +426,22 @@ mod tests {
             ],
         );
         assert_eq!(doc.state().section_lines.len(), 1);
+    }
+
+    #[test]
+    fn a_depth_typed_in_a_metre_model_is_kept_in_millimetres_and_shown_in_metres() {
+        // By hand: a typed 10 m is 10 * 1000 = 10000 mm, the remembered value. The line's depth
+        // is 10000 mm / 1000 mm per m = 10 model units, and the label shows 10.
+        let mut doc = Document::default();
+        doc.set_unit(curva_document::Unit::Metres, false);
+        run(
+            &mut doc,
+            &["SectionLine", "Depth", "10", "0,0", "5,0", "", ""],
+        );
+        assert_eq!(doc.remembered(super::DEPTH_KEY), Some(10000.0));
+        let line = &doc.state().section_lines[0];
+        assert!((line.depth - 10.0).abs() < 1e-9);
+        assert_eq!(super::number_text(super::shown_depth(&doc)), "10");
     }
 
     #[test]

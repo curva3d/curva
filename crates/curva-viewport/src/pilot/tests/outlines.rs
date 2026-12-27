@@ -24,6 +24,9 @@ fn half_slab(kind: FaceKind) -> PlacedShape {
 /// outlines drawn as `meshes`. `None` without a graphics adapter.
 fn outline_pixels(kind: FaceKind, meshes: OutlineChoice) -> Option<usize> {
     let mut style = ViewStyle::shaded();
+    // Two pixels of near-black, to count: Shaded's own are a pixel of dark grey.
+    style.outlines.colour = curva_document::style::Colour::EDGE;
+    style.outlines.width = 0.25;
     style.meshes.same_as_nurbs = false;
     style.meshes.outline = meshes;
     let mut view = drawing(StandardView::Top, Vec::new());
