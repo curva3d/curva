@@ -906,7 +906,7 @@ mod tests {
                     .any(|(p, q, w, d)| *w == width && *d == dashes && on_segment(mid, *p, *q));
                 assert!(
                     found,
-                    "1:{denominator}: no printed segment at {a:?} to {b:?}"
+                    "1:{denominator}: no printed segment at {a:?} to {b:?} w={width} d={dashes:?}"
                 );
             }
         }

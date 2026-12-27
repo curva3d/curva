@@ -130,8 +130,13 @@ fn cut_model<'a>(
         };
         // On a plan, the copy's curves that its plan also lists print once, from the plan (#987).
         let (lines, solids) = if on_plan {
+            // A plan that gives lines or cut outlines for an object stands for its 3D edges.
             let lines = plan::placed(state, object)
-                .map(|plan| plan.lines)
+                .map(|plan| {
+                    let mut lines = plan.lines;
+                    lines.extend(plan.cut_outlines);
+                    lines
+                })
                 .unwrap_or_default();
             (lines, plan::solid_plan(state, object))
         } else {
@@ -157,7 +162,6 @@ fn cut_model<'a>(
                     }
                 }
                 // On a plan, an object's plan lines stand for its curves (see `drawn` above).
-                Shape::Curve(_) if !lines.is_empty() => {}
                 Shape::Curve(curve) if lines.contains(&curve) => {}
                 Shape::Curve(curve) => curves.extend(
                     clipped_curve(&curve, cuts, None)
