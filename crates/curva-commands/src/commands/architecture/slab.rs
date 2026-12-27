@@ -670,6 +670,70 @@ mod tests {
     }
 
     #[test]
+    fn a_hole_deleted_before_the_slab_is_drawn_leaves_a_slab_with_no_hole() {
+        let mut doc = Document::default();
+        run(&mut doc, &["rectangle", "0,0", "6000,4000"]);
+        run(&mut doc, &["rectangle", "1000,1000", "2000,2000"]);
+        let hole = doc.state().objects.last().unwrap().id;
+        doc.remove(&[hole]);
+        let ids: Vec<u64> = doc.state().objects.iter().map(|o| o.id).collect();
+        let mut processor = crate::Processor::default();
+        processor.submit(&mut doc, "slab");
+        processor.submit(&mut doc, "curves");
+        doc.select(&ids);
+        processor.submit(&mut doc, "");
+        let slabs = slabs(&doc);
+        assert_eq!(slabs.len(), 1);
+        assert!(!slabs[0].inputs.contains_key("hole 0"));
+    }
+
+    #[test]
+    fn a_hole_deleted_after_the_slab_is_drawn_stays_in_the_slab() {
+        let mut doc = Document::default();
+        run(&mut doc, &["rectangle", "0,0", "6000,4000"]);
+        run(&mut doc, &["rectangle", "1000,1000", "2000,2000"]);
+        let hole = doc.state().objects.last().unwrap().id;
+        let ids: Vec<u64> = doc.state().objects.iter().map(|o| o.id).collect();
+        let mut processor = crate::Processor::default();
+        processor.submit(&mut doc, "slab");
+        processor.submit(&mut doc, "curves");
+        doc.select(&ids);
+        processor.submit(&mut doc, "");
+        doc.remove(&[hole]);
+        let slabs = slabs(&doc);
+        assert_eq!(slabs.len(), 1);
+        assert_eq!(slabs[0].inputs["hole 0"].len(), 4);
+    }
+
+    #[test]
+    fn a_slab_with_a_hole_moves_its_hole_with_its_level() {
+        let mut doc = Document::default();
+        let first = doc.add_level("First floor", 0.0).unwrap();
+        let outline = vec![
+            [0.0, 0.0, 0.0],
+            [6000.0, 0.0, 0.0],
+            [6000.0, 4000.0, 0.0],
+            [0.0, 4000.0, 0.0],
+        ];
+        let hole = vec![
+            [1000.0, 1000.0, 0.0],
+            [2000.0, 1000.0, 0.0],
+            [2000.0, 2000.0, 0.0],
+            [1000.0, 2000.0, 0.0],
+        ];
+        let id = doc.add_opo(
+            OpoObject::new(curva_architecture::slabs::SLAB_TYPE)
+                .with_input(BOUNDARY, outline)
+                .with_input("hole 0", hole),
+        );
+        assert!(doc.put_on_level(id, Some(first)));
+        assert!(doc.set_level_elevation(first, 1000.0));
+        let slab = doc.opo_object(id).unwrap();
+        assert_eq!(slab.inputs[BOUNDARY][0][2], 1000.0);
+        assert_eq!(slab.inputs["hole 0"][0][2], 1000.0);
+    }
+
+    #[test]
     fn a_curve_inside_another_is_its_hole() {
         let mut doc = Document::default();
         run(&mut doc, &["rectangle", "0,0", "6000,4000"]);
