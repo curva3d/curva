@@ -1167,4 +1167,76 @@ mod tests {
             );
         }
     }
+
+    /// The lines of a page in order: their points, widths and dashes, without the sheet's own frame.
+    fn lines_of(marks: &[Mark], frame: u64) -> Vec<(Vec<[f64; 2]>, f64, Vec<f64>)> {
+        marks
+            .iter()
+            .filter_map(|mark| match mark {
+                Mark::Line {
+                    points,
+                    width,
+                    dashes,
+                    source,
+                    ..
+                } if *source != Some(frame) => Some((points.clone(), *width, dashes.clone())),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// The printed elevation of a detail is the same page the screen draws, scaled by the detail's scale
+    /// and placed where the detail sits on the sheet: each line has the same width and dashes, and its
+    /// points differ from the screen's by the scale on X and by the scale flipped on Y (paper Y goes down),
+    /// to within 0.01 mm. Written, not run.
+    #[test]
+    fn a_detail_prints_its_elevation_page_at_its_scale_wherever_it_sits() {
+        for scale in [0.02, 0.01] {
+            let mut doc = Document::default();
+            // An L of two blocks: a wall with a corner and a slab under it.
+            doc.add_body(curva_kernel::Body::cuboid([0.0; 3], [1000.0, 200.0, 2700.0]).unwrap());
+            doc.add_body(curva_kernel::Body::cuboid([0.0; 3], [1000.0, 2000.0, 200.0]).unwrap());
+            let (sheet, frame) = sheet_with_detail(&mut doc, "Front", Some(scale), "Hidden");
+            let printed = lines_of(&printed(&doc, sheet), frame);
+            let (detail, [low, high]) = doc.details_on(sheet).remove(0);
+            let to_mm = doc.layout(sheet).unwrap().unit.millimetres();
+            let model_mm = doc.state().unit.millimetres();
+            let model_height = (high[1] - low[1]) * to_mm / scale / model_mm;
+            let camera = Camera::of_detail(&detail, model_height);
+            let view = ViewCut {
+                camera: &camera,
+                cuts: &[],
+                hidden_layers: &[],
+                hidden_lines: true,
+            };
+            let screen = lines_of(
+                &view_page(
+                    doc.state(),
+                    &view,
+                    PrintColour::Display,
+                    None,
+                    &FieldContext::default(),
+                ),
+                frame,
+            );
+            assert!(!printed.is_empty());
+            assert_eq!(printed.len(), screen.len(), "scale {scale}: line count");
+            let (print_origin, screen_origin) = (printed[0].0[0], screen[0].0[0]);
+            for (print, page) in printed.iter().zip(&screen) {
+                assert_eq!(print.1, page.1, "scale {scale}: widths");
+                assert_eq!(print.2, page.2, "scale {scale}: dashes");
+                assert_eq!(print.0.len(), page.0.len(), "scale {scale}: points");
+                for (p, q) in print.0.iter().zip(&page.0) {
+                    let expect = [
+                        print_origin[0] + scale * (q[0] - screen_origin[0]),
+                        print_origin[1] - scale * (q[1] - screen_origin[1]),
+                    ];
+                    assert!(
+                        (p[0] - expect[0]).abs() < 0.01 && (p[1] - expect[1]).abs() < 0.01,
+                        "scale {scale}: {p:?} is not {expect:?}"
+                    );
+                }
+            }
+        }
+    }
 }
