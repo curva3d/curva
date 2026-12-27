@@ -5,11 +5,8 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
-/// The ids given, as a set, so that a long list is matched in one lookup per object (#913).
-fn id_set(ids: &[u64]) -> BTreeSet<u64> {
-    ids.iter().copied().collect()
-}
-
+mod ids;
+use ids::id_set;
 #[cfg(test)]
 mod bulk_tests;
 
@@ -34,6 +31,7 @@ pub use undo_budget::UndoLimits;
 use undo_budget::weigh;
 pub mod blocks;
 pub use blocks::{BlockDefinition, BlockEdit, Instance, PLACED_AS_IS, Placement};
+mod default_layers;
 mod disk;
 pub use disk::DiskState;
 mod layers;
@@ -75,6 +73,20 @@ mod save_problem;
 mod unsaved;
 mod views;
 pub use views::{SavedCPlane, SavedView, views_for_viewports};
+pub mod annotation_views;
+pub mod clone_folders;
+mod detail_views_on_open;
+mod layout_views;
+mod sheet_placement;
+mod view_browse;
+pub mod viewpoints;
+pub use view_browse::{Grouping, default_folder};
+mod free_space;
+mod view_folders;
+mod view_sheets;
+pub use free_space::{Placing, USUAL_SCALE};
+#[cfg(test)]
+mod view_links_round_trip;
 
 pub use history::{
     ExtrudeOptions, LoftInput, MeshOptions, MirrorOptions, OffsetOptions, Recipe, RevolveOptions,
@@ -140,6 +152,15 @@ pub struct Document {
     undo: Vec<Step>,
     /// Undone states, each with its selection, newest last.
     redo: Vec<Step>,
+    /// The saved view the active viewport shows, if it shows one: annotation added while it is set
+    /// belongs to that view, and the model shows that view's own annotation (spec
+    /// `layouts-and-views-panels.md` §2.2a). Not saved.
+    pub(crate) active_view: Option<u64>,
+    /// The view of the detail being worked in on a sheet, if any; it wins over `active_view`
+    /// for new annotation. Not saved.
+    pub(crate) entered_view: Option<u64>,
+    /// The id the last saved view received, so no id is used twice this session. Not saved.
+    next_view_id: u64,
     /// How many of the oldest undo steps were dropped to keep within `undo_limits`, so that
     /// marks from [`Self::undo_mark`] stay valid.
     undo_dropped: usize,
@@ -317,6 +338,7 @@ impl Document {
             space: self.space,
             section: None,
             ties: Vec::new(),
+            level: None,
         }));
         id
     }
@@ -331,6 +353,17 @@ impl Document {
         let id = self.add_shape(shape);
         if let (Some(layer), Some(object)) = (layer, self.state.objects.last_mut()) {
             std::sync::Arc::make_mut(object).layer = layer;
+        }
+        // Annotation drawn while a view is shown or entered belongs to it; in the model it stays
+        // with the model.
+        if let (true, Some(view)) = (
+            matches!(
+                self.state.objects.last().map(|o| &o.shape),
+                Some(Shape::Annotation(_))
+            ),
+            self.entered_view.or(self.active_view),
+        ) {
+            self.state.annotation_views.insert(id, view);
         }
         id
     }
@@ -348,12 +381,14 @@ impl Document {
     #[must_use]
     pub fn selectable(&self) -> Vec<u64> {
         // Through the layer's parents (spec `sublayers.md` §1).
-        let open = |layer: u64| self.state.layer_shown(layer) && !self.state.layer_locked(layer);
         self.state
             .objects
             .iter()
             .filter(|object| {
-                !object.hidden && !object.locked && object.space == self.space && open(object.layer)
+                self.state.is_shown(object)
+                    && !object.locked
+                    && object.space == self.space
+                    && !self.state.layer_locked(object.layer)
             })
             .map(|object| object.id)
             .collect()
@@ -378,6 +413,7 @@ impl Document {
             && object.space == self.space
             && self.state.layer_shown(object.layer)
             && !self.state.layer_locked(object.layer)
+            && !self.state.on_hidden_level(object)
     }
 
     /// Shows those of these objects that [`Self::can_show`], leaving them unselected, and returns
@@ -503,6 +539,9 @@ impl Document {
         self.state
             .objects
             .retain(|object| !ids.contains(&object.id));
+        for &id in &ids {
+            self.state.levels.forget_object(id);
+        }
         self.selection.retain(|id| !ids.contains(id));
     }
 

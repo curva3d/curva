@@ -390,6 +390,7 @@ pub(super) const ORDER: &[&str] = &[
     "Leader",
     "Dot",
     "Guide",
+    "GuideGrid",
     "Hatch",
     "SetHatchBasePoint",
     "HatchPatterns",
