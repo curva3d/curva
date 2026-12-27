@@ -14,7 +14,7 @@ const TITLE_BLOCK: &str = "TitleBlock";
 /// The paper sizes as option words: their names without spaces (`A3`, `ANSIB`, `ArchD`).
 fn size_words() -> Vec<&'static str> {
     const WORDS: [&str; 16] = [
-        "A5", "A4", "A3", "A2", "A1", "A0", "ANSIA", "ANSIB", "ANSIC", "ANSID", "ANSIE", "ArchA",
+        "A4", "A3", "A2", "A1", "A0", "A5", "ANSIA", "ANSIB", "ANSIC", "ANSID", "ANSIE", "ArchA",
         "ArchB", "ArchC", "ArchD", "ArchE",
     ];
     WORDS.to_vec()
@@ -33,7 +33,7 @@ pub fn usual_paper(doc: &Document) -> PaperSize {
         .iter()
         .copied()
         .find(|p| p.name == name && p.unit == wanted)
-        .unwrap_or(PAPER_SIZES[2])
+        .unwrap_or(PAPER_SIZES[1])
 }
 
 #[cfg(test)]
@@ -301,7 +301,7 @@ mod drawing_on_a_sheet {
     #[test]
     fn a_new_sheet_takes_its_paper_orientation_and_details() {
         let mut doc = curva_document::Document::default();
-        let paper = curva_document::layouts::PAPER_SIZES[2];
+        let paper = curva_document::layouts::PAPER_SIZES[1];
         let id = super::new_sheet(&mut doc, paper, false, 2, false);
         let sheet = doc.layout(id).unwrap();
         assert_eq!(sheet.name, "Page 1");
