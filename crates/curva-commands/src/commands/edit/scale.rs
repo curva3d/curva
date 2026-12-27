@@ -59,6 +59,24 @@ fn rigid_moves(cx: &Context<'_>, ids: &[u64], scaling: &Similarity) -> Vec<(u64,
         .collect()
 }
 
+/// Whether the chosen objects include an architecture object that scaling cannot resize: a door,
+/// window, slab or beam. Each follows its wall or its outline, so a scale would leave it wrong. A
+/// wall may be scaled, as its length changes and its thickness and height stay.
+fn has_fixed_architecture(cx: &Context<'_>) -> bool {
+    let Some(Value::Objects(ids)) = cx.values.first() else {
+        return false;
+    };
+    cx.doc
+        .state()
+        .objects
+        .iter()
+        .filter(|object| ids.contains(&object.id))
+        .any(|object| {
+            matches!(&object.shape, curva_document::Shape::Opo(opo)
+                if !opo.opo_type.starts_with("IfcWall"))
+        })
+}
+
 impl Recipe for Scale {
     const NAME: &'static str = "scale";
     const OPTIONS: &'static [OptionDef] = &[
@@ -107,6 +125,9 @@ impl Recipe for Scale {
     }
 
     fn check(&self, cx: &Context<'_>) -> Result<(), Message> {
+        if has_fixed_architecture(cx) {
+            return Err(Message::new("error.scale_architecture"));
+        }
         let Some(origin) = base(cx) else {
             return Ok(());
         };
@@ -187,6 +208,21 @@ mod tests {
 
     fn close(a: Point, b: Point, within: f64) -> bool {
         (0..3).all(|axis| (a[axis] - b[axis]).abs() < within)
+    }
+
+    /// A door cannot be scaled: the command is refused with a reason and the model is unchanged.
+    #[test]
+    fn a_door_is_refused_by_scale_and_nothing_moves() {
+        let mut doc = Document::default();
+        run(&mut doc, &["wall", "height", "2700", "0,0", "5000,0", ""]);
+        run(&mut doc, &["door", "2500,0"]);
+        let door = doc.state().objects.last().unwrap().id;
+        doc.select(&[door]);
+        let before = doc.state().clone();
+        let processor = run(&mut doc, &["scale", "0,0", "2"]);
+        let last = processor.log().len() - 1;
+        assert!(processor.is_error_line(last), "{:?}", processor.log());
+        assert_eq!(doc.state(), &before);
     }
 
     #[test]
