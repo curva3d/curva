@@ -296,8 +296,19 @@ pub fn export(doc: &Document, time_stamp: &str) -> Result<Export, WallError> {
         on,
         slabs,
         members,
-        left_out,
+        mut left_out,
     } = exported(doc);
+    // A wall whose type has a layer with no material or thickness is written with no layers at
+    // all (see `wall_layers`); the report says which layer, so nothing is lost without a word.
+    for (i, run) in runs.iter().enumerate() {
+        if let Some(layer) = unlaid_layer(&run.2) {
+            left_out.push(format!(
+                "Wall {}: layer {} has no material or thickness, so the wall is written with no layers",
+                i + 1,
+                layer + 1
+            ));
+        }
+    }
     let built = building(
         "Curva model",
         "Ground floor",
@@ -373,6 +384,15 @@ fn openings_of(
 /// The layers of a wall's type, in the order the type gives them (front to back, as OPO keeps
 /// them), in millimetres. Empty when the wall has no layers, or when one is missing its material or
 /// thickness: nothing is guessed for it.
+/// The position of the first layer of a wall's type that lacks a material or a thickness, if any.
+fn unlaid_layer(values: &Map<String, Value>) -> Option<usize> {
+    let layers = values.get("layers").and_then(Value::as_array)?;
+    layers.iter().position(|layer| {
+        layer.get("material").and_then(Value::as_str).is_none()
+            || layer.get("thickness").and_then(Value::as_f64).is_none()
+    })
+}
+
 fn wall_layers(values: &Map<String, Value>) -> Vec<Layer> {
     let Some(layers) = values.get("layers").and_then(Value::as_array) else {
         return Vec::new();
