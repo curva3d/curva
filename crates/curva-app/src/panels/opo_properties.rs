@@ -359,12 +359,33 @@ impl Curva {
         let library = library_inputs::of(&opo.opo_type)
             .iter()
             .any(|input| input.name == name);
-        self.doc.edit_opo(id, |object| {
+        // An opening's change reaches every selected opening of its kind, in one undo step; the
+        // selected openings of another kind are counted and left alone.
+        let mut peers = vec![id];
+        let mut skipped = 0;
+        let selected = self.doc.selection();
+        if is_opening(&opo.opo_type) && selected.contains(&id) {
+            for other in selected.into_iter().filter(|other| *other != id) {
+                match self.doc.opo_object(other) {
+                    Some(o) if o.opo_type == opo.opo_type => peers.push(other),
+                    Some(o) if is_opening(&o.opo_type) => skipped += 1,
+                    _ => {}
+                }
+            }
+        }
+        self.doc.edit_opos(&peers, |object| {
             if library {
                 library_versions::switch_to_current(&object.opo_type, &mut object.values);
             }
-            store(&mut object.values, &name, value, &default);
+            store(&mut object.values, &name, value.clone(), &default);
         });
+        if skipped > 0 {
+            let line = self.text.render(&Message::with(
+                "message.openings_skipped",
+                vec![skipped.to_string()],
+            ));
+            self.processor.note(line);
+        }
     }
 
     /// A wall's layers, each with its thickness. Returns the whole list when one of

@@ -362,6 +362,23 @@ impl Document {
     /// Edits an OPO object's values or host, rebuilds what it changes (its wall and its doors
     /// with it), and records the whole edit as one undo step, if anything changed. An edit of an
     /// id that is no OPO object does nothing.
+    /// Edits several OPO objects as one undo step: `edit` runs on each of `ids` that is an OPO
+    /// object, and the others are left alone.
+    pub fn edit_opos(&mut self, ids: &[u64], edit: impl Fn(&mut OpoObject)) {
+        let before = self.state.clone();
+        for &id in ids {
+            let Some(mut object) = self.opo_object(id).cloned() else {
+                continue;
+            };
+            edit(&mut object);
+            self.replace_shape(id, Shape::Opo(object));
+        }
+        self.refresh_history();
+        if self.state != before {
+            self.record_change(before);
+        }
+    }
+
     pub fn edit_opo(&mut self, id: u64, edit: impl FnOnce(&mut OpoObject)) {
         let Some(mut object) = self.opo_object(id).cloned() else {
             return;

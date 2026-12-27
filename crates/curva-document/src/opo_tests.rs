@@ -619,3 +619,23 @@ fn a_wall_too_short_for_the_opening_has_no_place_for_it() {
     let (doc, wall, _) = fit_case(800.0, 3.0, 400.0);
     assert_eq!(doc.clear_distance(wall, 400.0, 900.0), None);
 }
+
+#[test]
+fn a_change_to_several_openings_is_one_undo_step() {
+    let mut doc = Document::default();
+    let first = doc.add_opo(OpoObject::new("door-single-swing"));
+    let second = doc.add_opo(OpoObject::new("door-single-swing"));
+    let before = doc.state().clone();
+    doc.edit_opos(&[first, second], |o| {
+        o.values
+            .insert("nominal_width".to_owned(), serde_json::json!(0.8));
+    });
+    for id in [first, second] {
+        assert_eq!(
+            doc.opo_object(id).unwrap().values["nominal_width"],
+            serde_json::json!(0.8)
+        );
+    }
+    assert!(doc.undo());
+    assert_eq!(doc.state(), &before);
+}
