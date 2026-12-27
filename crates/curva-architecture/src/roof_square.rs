@@ -178,7 +178,13 @@ mod tests {
     /// A 1000 mm square on the slope over (4000, 3000): its sides are 1000 mm up the slope and 1000
     /// mm across it, so in plan it covers 866 mm along the fall.
     fn square_on_slope(bodies: &[Body]) -> Vec<Point> {
-        let (normal, centre) = slope_under(bodies, [4000.0, 3000.0, 0.0]).expect("a slope");
+        square_at(bodies, [4000.0, 3000.0], 1000.0)
+    }
+
+    /// A square of `side` on the slope over the plan point `plan`, its sides `side` up the slope and across it.
+    fn square_at(bodies: &[Body], plan: [f64; 2], side: f64) -> Vec<Point> {
+        let (normal, centre) = slope_under(bodies, [plan[0], plan[1], 0.0]).expect("a slope");
+        let half = side / 2.0;
         let horizontal = (normal[0] * normal[0] + normal[1] * normal[1]).sqrt();
         let across = [-normal[1] / horizontal, normal[0] / horizontal, 0.0];
         let up = [
@@ -194,10 +200,10 @@ mod tests {
             ]
         };
         vec![
-            at(-500.0, -500.0),
-            at(500.0, -500.0),
-            at(500.0, 500.0),
-            at(-500.0, 500.0),
+            at(-half, -half),
+            at(half, -half),
+            at(half, half),
+            at(-half, half),
         ]
     }
 
@@ -261,5 +267,73 @@ mod tests {
             (removed - expected).abs() < 0.02 * expected,
             "removed {removed}, expected {expected}"
         );
+    }
+
+    /// The same cut in a metre model: a 1.0 m square on a 30 degree shed of 8 by 6 m, then the roof made 45
+    /// degrees. It is still 1.0 by 1.0 m, and the cut takes out 1.0 m² times the roof's thickness, square to
+    /// the 45 degree slope. Worked by hand: the slope area is 8 x 6 / cos 45.
+    #[test]
+    fn a_square_in_a_metre_model_keeps_its_size_when_pitched_steeper() {
+        let metres = |degrees: f64| {
+            let outline = vec![
+                [0.0, 0.0, 0.0],
+                [8.0, 0.0, 0.0],
+                [8.0, 6.0, 0.0],
+                [0.0, 6.0, 0.0],
+            ];
+            roofs::solids(&outline, &[], &roofs::values("shed", degrees), 1000.0)
+                .expect("a shed roof builds")
+        };
+        let cut = square_at(&metres(30.0), [4.0, 3.0], 1.0);
+        let steeper = metres(45.0);
+        let laid = laid_out(&steeper, &cut).expect("a roof lies over the square's centre");
+        let length = |a: Point, b: Point| {
+            ((b[0] - a[0]).powi(2) + (b[1] - a[1]).powi(2) + (b[2] - a[2]).powi(2)).sqrt()
+        };
+        assert!((length(laid[0], laid[1]) - 1.0).abs() < 1e-6, "one side");
+        assert!(
+            (length(laid[0], laid[3]) - 1.0).abs() < 1e-6,
+            "the other side"
+        );
+        let before = volume(&steeper);
+        let thickness = before / (8.0 * 6.0 / 45f64.to_radians().cos());
+        let (after_bodies, missing) = apply(steeper, &[cut]).expect("the cut is made");
+        assert_eq!(missing, 0);
+        let removed = before - volume(&after_bodies);
+        let expected = thickness;
+        assert!(
+            (removed - expected).abs() < 0.02 * expected,
+            "removed {removed}, expected {expected}"
+        );
+    }
+
+    /// A roof mirrored across x takes its square cut with it, corner for corner: each corner's x is the
+    /// negative of the drawn one, and y and z are unchanged.
+    #[test]
+    fn a_mirrored_roof_takes_its_square_cut_with_it() {
+        let cut = square_on_slope(&shed());
+        let mut roof = OpoObject::new("roof").with_input(
+            BOUNDARY,
+            vec![
+                [0.0, 0.0, 0.0],
+                [8000.0, 0.0, 0.0],
+                [8000.0, 6000.0, 0.0],
+                [0.0, 6000.0, 0.0],
+            ],
+        );
+        roof.inputs.insert(key(0), cut.clone());
+        let mirror = [
+            [-1.0, 0.0, 0.0, 0.0],
+            [0.0, 1.0, 0.0, 0.0],
+            [0.0, 0.0, 1.0, 0.0],
+            [0.0, 0.0, 0.0, 1.0],
+        ];
+        let moved = roof.placed(&mirror);
+        let mirrored = &moved.inputs[&key(0)];
+        assert_eq!(mirrored.len(), 4);
+        for (a, b) in cut.iter().zip(mirrored) {
+            assert!((b[0] + a[0]).abs() < 1e-6, "x mirrored");
+            assert!((b[1] - a[1]).abs() < 1e-6 && (b[2] - a[2]).abs() < 1e-6);
+        }
     }
 }
