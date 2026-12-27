@@ -13,6 +13,7 @@ mod curves;
 mod documentation;
 mod editing;
 mod files;
+mod guides;
 pub(crate) mod houses;
 mod layer_tools;
 mod measuring;
