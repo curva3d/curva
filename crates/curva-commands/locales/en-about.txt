@@ -483,4 +483,3 @@ about.ui.piece.print = Put sheets on paper or in a PDF
 about.ui.piece.notes = Notes kept with the file
 about.ui.piece.styles = Change how a view style looks
 about.ui.piece.levels = The floors of the building and their heights
-about.CurtainWallFromSurface = Curtain walls along the straight edges of flat surfaces
