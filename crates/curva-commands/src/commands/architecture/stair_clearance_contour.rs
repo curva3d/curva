@@ -6,6 +6,7 @@
 use crate::Message;
 use crate::commands::arguments::objects;
 use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef};
+use curva_architecture::slabs;
 use curva_architecture::stair_clearance::{footprint, rise};
 use curva_architecture::stairs::{PATH, is_stair};
 use curva_document::Shape;
@@ -13,8 +14,10 @@ use curva_kernel::Curve;
 
 pub(super) const CLEARANCE: &str = "ClearanceHeight";
 const THICKNESS: &str = "SlabThickness";
-/// The head room over the treads a stair starts with, in millimetres.
-pub(super) const HEAD_ROOM: f64 = 2100.0;
+/// The head room over the treads, in millimetres: our own value, 2000 mm above the walking line.
+pub(super) const HEAD_ROOM: f64 = 2000.0;
+/// The slab thickness used when no slab is cut for the stair, in millimetres: our own value.
+const DEFAULT_THICKNESS: f64 = 200.0;
 
 /// The recipe.
 #[derive(Default)]
@@ -58,7 +61,13 @@ impl Recipe for StairClearanceContour {
             .and_then(|p| p.first())
             .map_or(0.0, |p| p[2]);
         let top = base + rise(stair, unit).map_err(geometry)?;
-        let ceiling = top - cx.number(THICKNESS);
+        // The floor above is the slab cut for this stair, when there is one: its own thickness.
+        let thickness = if cx.typed(THICKNESS) {
+            cx.number(THICKNESS)
+        } else {
+            slabs::thickness_of_stair_slab(cx.doc, id, unit).unwrap_or(DEFAULT_THICKNESS)
+        };
+        let ceiling = top - thickness;
         let rings = footprint(stair, unit, ceiling, cx.number(CLEARANCE)).map_err(geometry)?;
         if rings.is_empty() {
             return Err(Message::new("error.stair.no_clearance"));

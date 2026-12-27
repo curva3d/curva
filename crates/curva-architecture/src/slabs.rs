@@ -192,6 +192,28 @@ pub fn stair_holes(
     Ok(openings)
 }
 
+/// The thickness of the slab cut for `stair` (its `stair_cut` is the stair), in millimetres: the height
+/// of its solids. `None` when no slab is cut for it.
+#[must_use]
+pub fn thickness_of_stair_slab(doc: &Document, stair: u64, unit: f64) -> Option<f64> {
+    doc.state().objects.iter().find_map(|o| {
+        let slab = doc.opo_object(o.id)?;
+        let cut = slab.values.get(STAIR_CUT).and_then(|id| id.as_u64())?;
+        if slab.opo_type != SLAB_TYPE || cut != stair {
+            return None;
+        }
+        let outline = slab.inputs.get(BOUNDARY)?;
+        let (lo, hi) = solids(outline, &[], &slab.values, unit)
+            .ok()?
+            .into_iter()
+            .filter_map(|body| Shape::Body(body).bounds())
+            .fold((f64::MAX, f64::MIN), |(lo, hi), (a, b)| {
+                (lo.min(a[2]), hi.max(b[2]))
+            });
+        (hi > lo).then_some(hi - lo)
+    })
+}
+
 /// The slabs cut for the stair `stair`: they are built again when it changes.
 pub(crate) fn cut_for(doc: &Document, stair: u64) -> Vec<u64> {
     doc.state()
