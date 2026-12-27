@@ -10,9 +10,7 @@ pub(crate) mod search;
 /// What the top bar shows.
 #[derive(Default)]
 pub(crate) struct TopBar {
-    /// The specialization chosen, as an index into [`SPECIALIZATIONS`].
-    pub(crate) specialization: usize,
-    /// When it was last changed, for the tabs' fade.
+    /// When the specialization was last changed, for the tabs' fade.
     specialization_changed_at: f64,
     /// Curva's mark, and whether it is the one for dark mode; made the first time it is drawn.
     mark: Option<(bool, egui::TextureHandle)>,
@@ -49,7 +47,7 @@ pub(crate) fn shortened_path(path: &str, fits: impl Fn(&str) -> bool) -> String 
     if fits(&short) { short } else { name.to_owned() }
 }
 
-/// The specializations, in their menu's order (decision 0041); only Freeform has commands yet.
+/// The specializations, in their menu's order (decision 0041); Freeform and Architecture have commands.
 pub(crate) const SPECIALIZATIONS: [&str; 5] = [
     "ui.specialization.freeform",
     "ui.specialization.architecture",
@@ -126,9 +124,7 @@ impl Curva {
             inner.max,
         );
         let places = places::arrange(room, &widths(ui, &words));
-        if ui_checks::recording() {
-            places.note_for_checks(ui.ctx());
-        }
+        places.note_for_checks(ui.ctx());
         self.top_tabs(ui, &places, &words.tabs);
         self.file_label(ui, places.file, &words, places.shown.folder);
         let found = self.search(ui, places.search, places.shown.search_field);
@@ -148,15 +144,10 @@ impl Curva {
                 ui_kit::text_width(ui, text, &font) <= ui_kit::FOLDER_WIDEST
             })
         });
-        // Only Freeform has commands yet, so only it has tabs.
-        let groups = if self.bar.specialization == 0 {
-            command_bar::TAB_GROUPS
-        } else {
-            &[]
-        };
+        let groups = command_bar::tab_groups(self.settings.specialization);
         Words {
             tabs: groups.iter().map(|group| say(group.name)).collect(),
-            specialization: say(SPECIALIZATIONS[self.bar.specialization]),
+            specialization: say(SPECIALIZATIONS[self.settings.specialization]),
             workspaces: say("ui.workspaces"),
             name,
             folder: folder.filter(|folder| !folder.is_empty()),
@@ -186,10 +177,14 @@ impl Curva {
             ui.ctx().request_repaint();
         }
         let group = self.command_bar.group();
+        let tabs: Vec<ui_kit::Description> = command_bar::tab_groups(self.settings.specialization)
+            .iter()
+            .map(|group| self.about(group.name))
+            .collect();
         let mut clicked = ui
             .scope(|ui| {
                 ui.multiply_opacity(shown);
-                ui_kit::bar_tabs(ui, &places.tabs, names, group)
+                ui_kit::bar_tabs(ui, &places.tabs, &tabs, group)
             })
             .inner;
         if let Some(dots) = places.dots {
@@ -197,8 +192,8 @@ impl Curva {
                 icon: Some(icons::panels::dots),
                 ..Default::default()
             };
-            let hint = self.text.render(&Message::new("ui.tabs.more"));
-            let button = ui_kit::bar_button(ui, dots, "more tabs", face, &hint);
+            let about = self.about("ui.tabs.more");
+            let button = ui_kit::bar_button(ui, dots, "more tabs", face, about);
             ui_kit::bar_menu(&button, |ui| {
                 for (index, name) in names.iter().enumerate().skip(places.tabs.len()) {
                     if ui_kit::menu_choice(ui, index == group, name).clicked() {
@@ -256,7 +251,7 @@ impl Curva {
             } else {
                 String::new()
             };
-            label.on_hover_text(format!("{}{changed}", words.full));
+            ui_kit::whole_text(label, format!("{}{changed}", words.full));
         }
     }
 
@@ -264,21 +259,16 @@ impl Curva {
     /// assistant's panel.
     fn assistant_button(&mut self, ui: &egui::Ui, rect: egui::Rect) {
         let connected = self.agent_connected();
-        let mut hint = self
-            .text
-            .render(&Message::new(layout::Piece::Agent.name_key()));
+        let mut about = self.about(layout::Piece::Agent.name_key());
         if connected {
-            hint = format!(
-                "{hint}\n{}",
-                self.text.render(&Message::new("ui.agent.active"))
-            );
+            about.line = self.text.render(&Message::new("ui.agent.active"));
         }
         let face = ui_kit::BarFace {
             icon: Some(icons::panels::spark),
             dot: connected,
             ..Default::default()
         };
-        if ui_kit::bar_button(ui, rect, "assistant", face, &hint).clicked() {
+        if ui_kit::bar_button(ui, rect, "assistant", face, about).clicked() {
             if self.layout.is_in_view(layout::Piece::Agent) {
                 self.layout = self.layout.without(layout::Piece::Agent);
                 self.save_layout();
@@ -295,16 +285,19 @@ impl Curva {
             opens: true,
             ..Default::default()
         };
-        let hint = self.text.render(&Message::new("ui.specialization.choose"));
-        let button = ui_kit::bar_button(ui, rect, "specialization", face, &hint);
+        let about = self.about("ui.specialization.choose");
+        let button = ui_kit::bar_button(ui, rect, "specialization", face, about);
         ui_kit::bar_menu(&button, |ui| {
             for (index, key) in SPECIALIZATIONS.iter().enumerate() {
                 let name = self.text.render(&Message::new(key));
-                if ui_kit::menu_choice(ui, index == self.bar.specialization, &name).clicked() {
-                    if index != self.bar.specialization {
-                        self.bar.specialization_changed_at = ui.input(|input| input.time);
+                if ui_kit::menu_choice(ui, index == self.settings.specialization, &name).clicked() {
+                    if index != self.settings.specialization {
+                        let now = ui.input(|input| input.time);
+                        self.bar.specialization_changed_at = now;
+                        self.command_bar.enter(index, now);
+                        self.settings.specialization = index;
+                        self.save_settings();
                     }
-                    self.bar.specialization = index;
                     ui.close();
                 }
             }
@@ -314,7 +307,13 @@ impl Curva {
     /// Workspaces: for now, back to the standard arrangement.
     fn workspaces_menu(&mut self, ui: &egui::Ui, places: &places::Places, name: &str) {
         let face = workspaces_face(places.shown.workspaces_name.then_some(name));
-        let button = ui_kit::bar_button(ui, places.workspaces, "workspaces", face, name);
+        let button = ui_kit::bar_button(
+            ui,
+            places.workspaces,
+            "workspaces",
+            face,
+            self.about("ui.workspaces"),
+        );
         ui_kit::bar_menu(&button, |ui| {
             let reset = self.text.render(&Message::new("ui.layout.reset"));
             if ui_kit::menu_item(ui, true, reset, None).clicked() {

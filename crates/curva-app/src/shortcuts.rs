@@ -27,7 +27,7 @@ impl Curva {
         }
         if !self.typed.is_empty()
             || self.naming_layer
-            || self.bar.search.open
+            || self.searching(ctx)
             || self.settings_ui.capturing.is_some()
         {
             return;

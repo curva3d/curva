@@ -17,6 +17,7 @@ mod architecture;
 mod clipboard;
 mod closing;
 mod dimensions;
+mod layout_names;
 mod layouts;
 mod levels;
 mod panels;
@@ -56,8 +57,12 @@ const VIEW: usize = crate::PERSPECTIVE;
 pub(crate) fn steps(options: &Options) -> Result<Vec<Step>, String> {
     Ok(match options.check.as_str() {
         "" | "layouts" => layouts(options),
+        "layout-names" => layout_names::layout_names(),
         "typing" => typing(),
         "top-row" => top_row(),
+        "specialization" => specialization(),
+        "command-bar" => command_bar_check(),
+        "descriptions" => descriptions_check(),
         "typeahead" => typeahead(),
         "typeahead-paused" => typeahead_paused(),
         "options" => options_check(),
@@ -92,7 +97,7 @@ pub(crate) fn steps(options: &Options) -> Result<Vec<Step>, String> {
         "box-keyboard" => box_keyboard(),
         other => {
             return Err(format!(
-                "no check called {other:?}; the checks are layouts, typing, options, escape, previews, snapping, clipboard, architecture, dimensions, panels, top-row, print, plan-hatch, plan-print, plan-view and gumball"
+                "no check called {other:?}; the checks are layouts, typing, options, escape, previews, snapping, clipboard, architecture, dimensions, panels, top-row, specialization, command-bar, descriptions, print, plan-hatch, plan-print, plan-view and gumball"
             ));
         }
     })

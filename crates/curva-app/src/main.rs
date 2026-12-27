@@ -41,6 +41,7 @@ mod command_bar;
 mod command_jobs;
 mod command_line;
 mod cplane_history;
+mod descriptions;
 mod desktop;
 mod dots;
 mod file_dialogs;
@@ -97,9 +98,9 @@ mod wall_edit;
 
 #[allow(clippy::wildcard_imports)]
 use {
-    agent::*, assistant_panel::*, benchmark::*, clipping::*, command_line::*, file_dialogs::*,
-    grid::*, gumball::*, mouse::*, notices::*, pane_drawing::*, panels::frames::*, settings::*,
-    sheets::*, sketchup_import::*, text_edit::*, top_bar::*, viewports::*,
+    agent::*, assistant_panel::*, benchmark::*, clipping::*, file_dialogs::*, grid::*, gumball::*,
+    mouse::*, notices::*, pane_drawing::*, panels::frames::*, settings::*, sheets::*,
+    sketchup_import::*, text_edit::*, top_bar::*, viewports::*,
 };
 
 use curva_commands::{DisplayMode, Kind, Message, Processor, Translations, ViewName, ViewRequest};
@@ -253,6 +254,9 @@ impl Curva {
         let mut doc = curva_formats::new_document();
         let (left_behind, autosave) = autosaving(&doc, benchmark);
         let panes = starting_panes(&mut doc, benchmark);
+        let settings = kept(theme::file(), benchmark, theme::Settings::load);
+        let mut command_bar = command_bar::CommandBar::default();
+        command_bar.enter(settings.specialization, 0.0);
         Self {
             doc,
             processor: command_processor(benchmark.is_none()),
@@ -296,7 +300,7 @@ impl Curva {
             // Made after `starting_panes` has made the model.
             benchmark: benchmark.map(Benchmark::of),
             autosave,
-            settings: kept(theme::file(), benchmark, theme::Settings::load),
+            settings,
             closing: None,
             window_rect: egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1280.0, 800.0)),
             layout: kept(layout::file(), benchmark, layout::Layout::load),
@@ -317,7 +321,7 @@ impl Curva {
             frames: Frames::default(),
             settings_ui: SettingsUi::default(),
             bar: TopBar::default(),
-            command_bar: command_bar::CommandBar::default(),
+            command_bar,
             drawing: ViewportCache::default(),
         }
     }
