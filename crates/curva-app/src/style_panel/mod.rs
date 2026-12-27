@@ -453,10 +453,7 @@ impl Curva {
             StyleAction::UseMine(style) => self.use_mine(*style),
             StyleAction::New => {
                 let name = self.free_style_name(&self.style_say("ui.style.new_name"));
-                self.add_style(ViewStyle {
-                    name,
-                    ..ViewStyle::shaded()
-                });
+                self.add_style(ViewStyle::new_style(name));
             }
             StyleAction::Duplicate => {
                 let name = self.text.render(&Message::with(
