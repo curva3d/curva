@@ -271,6 +271,90 @@ pub(crate) fn rebuild_each(
     }
 }
 
+/// The distance from the path's first point to each of its points, in the model's unit.
+fn cumulative(path: &[Point]) -> Vec<f64> {
+    let mut out = vec![0.0];
+    for pair in path.windows(2) {
+        let (a, b) = (pair[0], pair[1]);
+        let d = ((b[0] - a[0]).powi(2) + (b[1] - a[1]).powi(2) + (b[2] - a[2]).powi(2)).sqrt();
+        out.push(out.last().copied().unwrap_or(0.0) + d);
+    }
+    out
+}
+
+/// The point at distance `d` along the path, on the segment that holds it.
+fn point_at(path: &[Point], cum: &[f64], d: f64) -> Point {
+    for i in 0..path.len() - 1 {
+        if d <= cum[i + 1] {
+            let span = cum[i + 1] - cum[i];
+            let t = if span > 0.0 { (d - cum[i]) / span } else { 0.0 };
+            let (a, b) = (path[i], path[i + 1]);
+            return std::array::from_fn(|k| a[k] + (b[k] - a[k]) * t);
+        }
+    }
+    path[path.len() - 1]
+}
+
+/// The pieces of a railing's path left when its gaps are cut out. A gap is a stretch `(from, to)`
+/// of distance along the path, in the model's unit; each piece ends at a gap's edge, where an end
+/// post stands. The gaps keep their distances, so they stay where they are when the path changes length.
+#[must_use]
+pub fn runs_without_gaps(path: &[Point], gaps: &[(f64, f64)]) -> Vec<Vec<Point>> {
+    if path.len() < 2 {
+        return Vec::new();
+    }
+    let cum = cumulative(path);
+    let total = cum.last().copied().unwrap_or(0.0);
+    let mut gaps: Vec<(f64, f64)> = gaps
+        .iter()
+        .map(|&(a, b)| (a.clamp(0.0, total), b.clamp(0.0, total)))
+        .filter(|(a, b)| b > a)
+        .collect();
+    gaps.sort_by(|x, y| x.0.total_cmp(&y.0));
+    let mut pieces = Vec::new();
+    let mut start = 0.0;
+    for (a, b) in gaps {
+        if a > start {
+            pieces.push((start, a));
+        }
+        start = start.max(b);
+    }
+    if total > start {
+        pieces.push((start, total));
+    }
+    pieces
+        .into_iter()
+        .map(|(a, b)| {
+            let mut points = vec![point_at(path, &cum, a)];
+            for (i, &c) in cum.iter().enumerate() {
+                if c > a && c < b {
+                    points.push(path[i]);
+                }
+            }
+            points.push(point_at(path, &cum, b));
+            points
+        })
+        .collect()
+}
+
+/// The gaps a railing keeps in its values, `[from, to]` pairs in OPO's metres, as distances in the
+/// model's unit (millimetres per unit `unit`).
+fn gaps_of(values: &Values, unit: f64) -> Vec<(f64, f64)> {
+    values
+        .get("gaps")
+        .and_then(Value::as_array)
+        .map(|list| {
+            list.iter()
+                .filter_map(|gap| {
+                    let a = gap.get(0)?.as_f64()?;
+                    let b = gap.get(1)?.as_f64()?;
+                    Some((a * MM / unit, b * MM / unit))
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
 /// The lines of the top rail in plan: two per segment of the path, each `half` either side of it,
 /// as pairs of plan points in the model's unit. The rail's real width is what the lines are apart.
 fn rail_lines(path: &[Point], half: f64) -> Vec<([f64; 2], [f64; 2])> {
@@ -351,17 +435,25 @@ fn rebuild(id: u64, object: &OpoObject, unit: f64) -> Result<Rebuilt, WallError>
         .get(PATH)
         .filter(|path| path.len() >= 2)
         .ok_or_else(|| WallError(format!("railing {id} has no path")))?;
-    let shapes = solids(path, &object.values, unit)?
-        .into_iter()
-        .map(Shape::Body)
-        .collect();
+    // The railing is built in its pieces: the path with its gaps cut out, each piece with its posts.
+    let mut shapes = Vec::new();
+    let mut plan = PlanData::default();
+    for run in runs_without_gaps(path, &gaps_of(&object.values, unit)) {
+        shapes.extend(
+            solids(&run, &object.values, unit)?
+                .into_iter()
+                .map(Shape::Body),
+        );
+        plan.curves
+            .extend(plan_of(&run, &object.values, unit).curves);
+    }
     Ok(Rebuilt {
         object: id,
         key: format!("railing {id}"),
         shapes: Some(shapes),
         placement: Some(PLACED_AS_IS),
         opo_type: None,
-        plan: Some(plan_of(path, &object.values, unit)),
+        plan: Some(plan),
     })
 }
 
@@ -563,5 +655,54 @@ mod plan_tests {
         let xs: Vec<f64> = first.iter().map(|p| p[0]).collect();
         assert!((xs.iter().cloned().fold(f64::MIN, f64::max) - 25.0).abs() < 1e-9);
         assert!((xs.iter().cloned().fold(f64::MAX, f64::min) + 25.0).abs() < 1e-9);
+    }
+}
+
+#[cfg(test)]
+mod gap_tests {
+    use super::*;
+
+    fn span(piece: &[Point]) -> f64 {
+        let cum = cumulative(piece);
+        *cum.last().unwrap_or(&0.0)
+    }
+
+    #[test]
+    fn a_gap_in_a_3000_mm_run_leaves_two_pieces_ending_at_its_edges() {
+        // A 3000 mm run with a gap from 1000 to 2000 mm: two pieces, 1000 mm each, with an end post
+        // at each edge of the gap.
+        let path = [[0.0, 0.0, 0.0], [3000.0, 0.0, 0.0]];
+        let pieces = runs_without_gaps(&path, &[(1000.0, 2000.0)]);
+        assert_eq!(pieces.len(), 2);
+        assert!((span(&pieces[0]) - 1000.0).abs() < 1e-9);
+        assert!((span(&pieces[1]) - 1000.0).abs() < 1e-9);
+        assert!((pieces[0].last().unwrap()[0] - 1000.0).abs() < 1e-9);
+        assert!((pieces[1][0][0] - 2000.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn the_same_gap_in_a_3_m_run_is_1_m_pieces_in_metres() {
+        let path = [[0.0, 0.0, 0.0], [3.0, 0.0, 0.0]];
+        let pieces = runs_without_gaps(&path, &[(1.0, 2.0)]);
+        assert_eq!(pieces.len(), 2);
+        assert!((span(&pieces[0]) - 1.0).abs() < 1e-9);
+        assert!((span(&pieces[1]) - 1.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn a_gap_keeps_its_distances_when_the_path_grows() {
+        // The path grows from 3000 to 4000 mm: the gap stays from 1000 to 2000 mm, so the pieces
+        // become 1000 and 2000 mm.
+        let path = [[0.0, 0.0, 0.0], [4000.0, 0.0, 0.0]];
+        let pieces = runs_without_gaps(&path, &[(1000.0, 2000.0)]);
+        assert_eq!(pieces.len(), 2);
+        assert!((span(&pieces[0]) - 1000.0).abs() < 1e-9);
+        assert!((span(&pieces[1]) - 2000.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn a_path_with_no_gap_is_one_piece() {
+        let path = [[0.0, 0.0, 0.0], [3000.0, 0.0, 0.0]];
+        assert_eq!(runs_without_gaps(&path, &[]).len(), 1);
     }
 }
