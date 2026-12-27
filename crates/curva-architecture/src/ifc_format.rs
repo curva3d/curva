@@ -776,4 +776,29 @@ mod tests {
         assert!(solid);
         assert!((volume - 2000.0 * 230.0 * 2000.0).abs() < 1.0, "{volume}");
     }
+
+    #[test]
+    fn a_sloped_half_space_cuts_a_gable_end_by_its_own_volume_both_ways() {
+        // The plane z = 1000 + 0.5 x (normal -0.5, 0, 1) through the 2000 long wall, so the cross
+        // section (x and z) above it is 3 400 000 mm² and below it 2 000 000 mm²; times the 230
+        // thickness that is 782 000 000 above and 460 000 000 below, which add to the box.
+        let plane = "#60=IFCCARTESIANPOINT((0.,0.,1000.));\n\
+#61=IFCDIRECTION((-1.,0.,2.));\n\
+#62=IFCAXIS2PLACEMENT3D(#60,#61,$);\n\
+#63=IFCPLANE(#62);\n";
+        for (agreement, expected) in [(".T.", 782_000_000.0), (".F.", 460_000_000.0)] {
+            let extra = format!(
+                "{plane}#64=IFCHALFSPACESOLID(#63,{agreement});\n\
+#65=IFCBOOLEANCLIPPINGRESULT(.DIFFERENCE.,#6,#64);\n"
+            );
+            let bodies = walls_read("gable", &wall_file("#65", &extra));
+            assert_eq!(bodies.len(), 1, "{agreement}: {bodies:?}");
+            let (volume, solid, _) = bodies[0];
+            assert!(solid, "{agreement}: the piece closes in a solid");
+            assert!(
+                (volume - expected).abs() < 1.0,
+                "{agreement}: {volume} is not {expected}"
+            );
+        }
+    }
 }
