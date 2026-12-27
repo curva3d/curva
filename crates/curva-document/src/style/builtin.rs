@@ -18,6 +18,11 @@ pub const BUILT_IN: [&str; 7] = [
 const MASSING_TOP: Colour = Colour([170, 204, 232]);
 const MASSING_BOTTOM: Colour = Colour([184, 184, 179]);
 
+/// A new style's cut line, in millimetres: heavy, with the lines below it at half of it.
+const NEW_CUT_WIDTH: f32 = 0.35;
+/// A new style's cut fill: a light grey, solid.
+const NEW_CUT_FILL: Colour = Colour([214, 214, 214]);
+
 // Shaded's settings, which every built-in style starts from.
 const USED_FOR: UsedFor = UsedFor {
     views: true,
@@ -241,6 +246,20 @@ impl ViewStyle {
         })
     }
 
+    /// A new style of the given name: Shaded's settings, with a plan's defaults for new styles.
+    /// The cut line is 0.35 mm, so a line below the cut prints at about 0.18 mm and one above
+    /// stays dashed at 0.18 mm, and a cut solid is a light grey rather than hatched. Built-in
+    /// styles and styles saved in files keep the values they have.
+    #[must_use]
+    pub fn new_style(name: impl Into<String>) -> Self {
+        let mut style = Self::shaded();
+        style.name = name.into();
+        style.drawings.cut.width = NEW_CUT_WIDTH;
+        style.drawings.cut.fill = CutFill::Solid;
+        style.drawings.cut.fill_colour = NEW_CUT_FILL;
+        style
+    }
+
     /// Surfaces and solids in their own colours and lit, with dark edges and outlines on top.
     /// Every other built-in style starts from this one.
     #[must_use]
@@ -371,4 +390,42 @@ fn ink(style: &mut ViewStyle) {
     style.meshes.wires.colour = black;
     style.subd.smooth.colour = black;
     style.annotation.colour = LineColour::One(Colour::BLACK);
+}
+
+#[cfg(test)]
+mod new_style_tests {
+    use super::*;
+
+    #[test]
+    fn a_new_style_has_a_heavy_cut_line_and_a_light_grey_solid_fill() {
+        let style = ViewStyle::new_style("Plan");
+        assert_eq!(style.name, "Plan");
+        assert!((style.drawings.cut.width - 0.35).abs() < 1e-6);
+        assert!(matches!(style.drawings.cut.fill, CutFill::Solid));
+        assert_eq!(style.drawings.cut.fill_colour, NEW_CUT_FILL);
+    }
+
+    #[test]
+    fn a_new_styles_lines_below_the_cut_print_at_about_0_18_mm_and_above_stay_dashed_at_that_width()
+    {
+        // Lines below the cut are half the cut width (print/detail/kinds.rs, BELOW_WIDTH); the
+        // lines above keep the 0.18 mm layer weight.
+        let style = ViewStyle::new_style("Plan");
+        let below = f64::from(style.drawings.cut.width) * 0.5;
+        assert!((below - 0.175).abs() < 0.01, "below is {below} mm");
+        assert!(matches!(style.drawings.above, Above::Dashed));
+    }
+
+    #[test]
+    fn built_in_styles_and_stored_files_without_the_new_values_keep_their_old_look() {
+        // Shaded and every style read from a file start from `shaded()`, which is unchanged.
+        let shaded = ViewStyle::shaded();
+        assert!((shaded.drawings.cut.width - 0.5).abs() < 1e-6);
+        assert!(matches!(shaded.drawings.cut.fill, CutFill::Hatch));
+        let built = ViewStyle::built_in("Shaded").expect("Shaded is built in");
+        assert!((built.drawings.cut.width - 0.5).abs() < 1e-6);
+        let read = ViewStyle::from_text("").style;
+        assert!((read.drawings.cut.width - 0.5).abs() < 1e-6);
+        assert!(matches!(read.drawings.cut.fill, CutFill::Hatch));
+    }
 }
