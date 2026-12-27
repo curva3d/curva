@@ -605,7 +605,8 @@ mod write_tests {
         std::fs::write(&old, "x").unwrap();
         std::fs::write(&other, "x").unwrap();
         std::fs::write(&keep, "y").unwrap();
-        let two_days = std::time::SystemTime::now() - std::time::Duration::from_secs(2 * 24 * 60 * 60);
+        let two_days =
+            std::time::SystemTime::now() - std::time::Duration::from_secs(2 * 24 * 60 * 60);
         std::fs::File::options()
             .write(true)
             .open(&old)
@@ -614,7 +615,10 @@ mod write_tests {
             .unwrap();
         clear_old_print_files_in(&dir);
         assert!(!old.exists());
-        assert!(other.exists(), "another run's PDF, in use or about to print, is kept");
+        assert!(
+            other.exists(),
+            "another run's PDF, in use or about to print, is kept"
+        );
         assert!(keep.exists());
         std::fs::remove_dir_all(&dir).ok();
     }
@@ -635,7 +639,7 @@ mod replaced_file_tests {
 
 /// Whether a print's report says it went out (a `done.` message), not that it failed.
 fn is_done(report: &Message) -> bool {
-    report.key.starts_with("done.")
+    report.key.starts_with("done.") && report.key != "done.print_cancelled"
 }
 
 #[cfg(test)]
@@ -647,6 +651,7 @@ mod report_tests {
     fn only_a_print_that_went_out_is_reported_as_done() {
         assert!(is_done(&Message::new("done.print_handed")));
         assert!(!is_done(&Message::new("error.print_file_open")));
+        assert!(!is_done(&Message::new("done.print_cancelled")));
         assert!(!is_done(&Message::new("error.print_no_format")));
     }
 }
