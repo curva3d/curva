@@ -4,7 +4,7 @@ Status: reading of the code only. Nothing compiled or run on this PC. The last l
 
 ## Done on this branch
 
-- **Plan snaps land on the base.** Looking straight down, a point and the one below it share a place on screen, and the snap took whichever came first in the model (a wall's top). `lowest_at_spot` in `curva-viewport/src/snap.rs` picks the lowest seen snap place on that spot, only in a parallel view looking along the world Z axis. Other views are unchanged. Tests: `a_plan_snap_on_a_wall_lands_on_its_base`, `a_plan_mid_on_a_wall_lands_on_its_base`, `a_perspective_snap_is_not_moved_to_the_base`.
+- **Plan snaps land on the base.** Looking straight down, a point and the one below it share a place on screen, and the snap took whichever came first in the model (a wall's top). `nearest_level_at_spot` in `curva-viewport/src/snap.rs` picks, among the seen snap places on that spot, the one nearest the work plane's height (round 2), the lower on a tie; it applies only in a parallel view looking along the world Z axis. Other views are unchanged. Tests: `a_plan_snap_on_a_wall_lands_on_its_base`, `a_plan_mid_on_a_wall_lands_on_its_base`, `a_perspective_snap_is_not_moved_to_the_base`.
 
 ## What the code shows
 
