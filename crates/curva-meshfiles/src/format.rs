@@ -136,11 +136,16 @@ pub fn import_mesh_file(
         }
     }
     let skipped: usize = contents.skipped.iter().map(|(_, n)| n).sum();
-    Ok(if skipped == 0 {
-        format!("{count} meshes")
-    } else {
-        format!("{count} meshes; {skipped} other items left out")
-    })
+    let mut summary = format!("{count} meshes");
+    if skipped > 0 {
+        summary.push_str(&format!("; {skipped} other items left out"));
+    }
+    // These formats hold no unit: the numbers are taken as the model's unit, and the summary says so.
+    summary.push_str(&format!(
+        "; numbers taken as {} (the file gives no unit)",
+        doc.state().unit.symbol()
+    ));
+    Ok(summary)
 }
 
 /// A mesh file as a new model, unsaved, named after the file, as `.3dm` files open. Returns the
@@ -273,7 +278,7 @@ mod tests {
             let mut back = Document::default();
             assert_eq!(
                 import_mesh_file(&mut back, &path, format).unwrap(),
-                "1 meshes"
+                "1 meshes; numbers taken as mm (the file gives no unit)"
             );
             let mesh = back.state().objects[0].shape.mesh().unwrap();
             assert!((mesh.volume().unwrap() - 1000.0).abs() < 1e-6, "{name}");
@@ -331,13 +336,42 @@ mod tests {
     }
 
     #[test]
+    fn a_mesh_file_says_which_unit_its_numbers_were_taken_in() {
+        let mut doc = Document::default();
+        doc.add_body(Body::cuboid([0.0; 3], [10.0; 3]).unwrap());
+        let path = scratch("unit_named.obj");
+        export_mesh_file(&doc, None, &path, MeshFormat::Obj).unwrap();
+        let mut metres = Document::default();
+        metres.set_unit(curva_document::Unit::Metres, false);
+        let summary = import_mesh_file(&mut metres, &path, MeshFormat::Obj).unwrap();
+        assert_eq!(
+            summary,
+            "1 meshes; numbers taken as m (the file gives no unit)"
+        );
+        let volume = metres.state().objects[0]
+            .shape
+            .mesh()
+            .unwrap()
+            .volume()
+            .unwrap();
+        assert!(
+            (volume - 1000.0).abs() < 1e-6,
+            "10 units cubed, read in metres: {volume}"
+        );
+        std::fs::remove_file(&path).ok();
+    }
+
+    #[test]
     fn a_mesh_file_opens_as_a_new_unsaved_model() {
         let mut doc = Document::default();
         doc.add_body(Body::cuboid([0.0; 3], [10.0; 3]).unwrap());
         let path = scratch("opened.obj");
         export_mesh_file(&doc, None, &path, MeshFormat::Obj).unwrap();
         let (opened, summary) = open_mesh_file(&path, MeshFormat::Obj).unwrap();
-        assert_eq!(summary, "1 meshes");
+        assert_eq!(
+            summary,
+            "1 meshes; numbers taken as mm (the file gives no unit)"
+        );
         assert_eq!(opened.state().objects.len(), 1);
         assert_eq!(opened.path(), Some(path.with_extension("curva").as_path()));
         std::fs::remove_file(&path).ok();
