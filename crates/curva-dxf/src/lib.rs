@@ -1163,6 +1163,7 @@ mod tests {
             y: [0.0, 1.0, 0.0],
             style: plans,
             text: None,
+            text_offset: None,
         }));
         for format in [Format::Dxf, Format::Dwg] {
             let (bytes, _) = export(&doc, None, format).unwrap();

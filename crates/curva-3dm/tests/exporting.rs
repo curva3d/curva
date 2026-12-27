@@ -2188,6 +2188,7 @@ fn a_dimension_style_at_1_100_keeps_its_paper_size_and_draws_scaled() {
         y: [0.0, 1.0, 0.0],
         style: 40,
         text: None,
+        text_offset: None,
     };
     state
         .objects

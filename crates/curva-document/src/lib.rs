@@ -32,6 +32,7 @@ mod patch_record;
 mod record_surfaces;
 mod undo_budget;
 mod undo_steps;
+mod selection_prune;
 mod used_by;
 pub use drag_steps::DragSteps;
 pub use grips::Grip;
@@ -621,23 +622,6 @@ impl Document {
     pub fn restore(&mut self, state: State) {
         self.state = state;
         self.drop_missing_selection();
-    }
-
-    /// Leaves out of the selection what can no longer be picked: objects that are gone, hidden or
-    /// locked, and objects on a layer that is off or locked. Undo, redo and any change that hides
-    /// or locks an object (a block edit, a live boolean) can leave such an object selected, and a
-    /// grip would then change it.
-    pub(crate) fn drop_missing_selection(&mut self) {
-        let state = &self.state;
-        let pickable: BTreeSet<u64> = state
-            .objects
-            .iter()
-            .filter(|o| {
-                !o.hidden && !o.locked && state.layer_shown(o.layer) && !state.layer_locked(o.layer)
-            })
-            .map(|o| o.id)
-            .collect();
-        self.selection.retain(|id| pickable.contains(id));
     }
 
     /// Steps back one change. Returns false when there is nothing to undo.
