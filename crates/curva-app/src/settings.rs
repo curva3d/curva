@@ -324,9 +324,26 @@ impl Curva {
         self.settings_ui.applied_light = None;
         if self.benchmark.is_none()
             && let Some(file) = theme::file()
+            && let Err(error) = self.settings.save(&file)
         {
-            let _ = self.settings.save(&file);
+            self.settings_save_failed(&error);
         }
+    }
+
+    /// Says, once in a session, that the settings could not be saved: one line in the command
+    /// bar, and the reason in the log.
+    fn settings_save_failed(&mut self, error: &std::io::Error) {
+        static SHOWN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+        curva_document::log_file::log_line(&format!("could not save the settings: {error}"));
+        if SHOWN.swap(true, std::sync::atomic::Ordering::Relaxed) {
+            return;
+        }
+        let line = self.text.render(&Message::with(
+            "error.settings_not_saved",
+            vec![error.to_string()],
+        ));
+        self.notices
+            .insert(0, Notice::new(line, NoticeAction::None));
     }
 
     /// Settings → Interface: every panel with a switch to show or close it, and a way back to the
@@ -435,12 +452,13 @@ impl Curva {
     }
 
     /// Keeps the settings for the next session.
-    pub(crate) fn save_settings(&self) {
+    pub(crate) fn save_settings(&mut self) {
         if self.benchmark.is_none()
             && !self.startup.pictures_run
             && let Some(file) = theme::file()
+            && let Err(error) = self.settings.save(&file)
         {
-            let _ = self.settings.save(&file);
+            self.settings_save_failed(&error);
         }
     }
 }

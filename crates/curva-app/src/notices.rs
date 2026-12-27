@@ -56,18 +56,23 @@ impl Notice {
 }
 
 /// The model in a file given at start-up: a `.curva` file as it always was, and any other file
-/// by the format that opens it. `None` when it cannot be read; Curva then starts empty.
-fn read_at_start(doc: &Document, path: &std::path::Path) -> Option<Document> {
+/// by the format that opens it. Its error when it cannot be read; Curva then starts empty, and
+/// says why.
+fn read_at_start(doc: &Document, path: &std::path::Path) -> Result<Document, String> {
     if path
         .extension()
         .is_some_and(|e| e.eq_ignore_ascii_case("curva"))
     {
-        return Document::open(path).ok();
+        return Document::open(path).map_err(|e| e.to_string());
     }
-    let open = doc.formats().of(path).and_then(|format| format.open)?;
+    let open = doc
+        .formats()
+        .of(path)
+        .and_then(|format| format.open)
+        .ok_or_else(|| "no format opens this file".to_owned())?;
     open(path, &path.display().to_string(), doc)
-        .ok()
         .map(|(model, _)| model)
+        .map_err(|e| e.to_string())
 }
 
 /// Adds `line` to `curva.log` in Curva's folder, where a user can find it without a console.
@@ -115,10 +120,17 @@ impl Curva {
     /// for updates starts in the background, and the command bar says what an update brought and
     /// welcomes the user.
     pub(crate) fn opened(mut self, ctx: &egui::Context, file: Option<&std::path::Path>) -> Self {
-        if let Some(path) = file
-            && let Some(model) = read_at_start(&self.doc, path)
-        {
-            self.doc.replace_with(model);
+        if let Some(path) = file {
+            match read_at_start(&self.doc, path) {
+                Ok(model) => self.doc.replace_with(model),
+                Err(error) => {
+                    let name = path.display().to_string();
+                    let line = self
+                        .text
+                        .render(&Message::with("error.open_at_start", vec![name, error]));
+                    self.notices.push(Notice::new(line, NoticeAction::None));
+                }
+            }
         }
         if self.benchmark.is_some() {
             return self;
@@ -302,7 +314,19 @@ impl Curva {
             return;
         }
         if let Some(path) = self.doc.path().map(std::path::Path::to_path_buf) {
-            let _ = self.doc.save(&path);
+            // The model is saved before the download, so an update never goes on past work
+            // that could not be saved: the update is not started, and the reason is shown.
+            if let Err(error) = self.doc.save(&path) {
+                let reason = self
+                    .text
+                    .render(&curva_commands::commands::save_failure(&error));
+                let line = self
+                    .text
+                    .render(&Message::with("ui.update.not_started", vec![reason]));
+                self.notices
+                    .insert(0, Notice::new(line, NoticeAction::None));
+                return;
+            }
         }
         let line = self.text.render(&Message::with(
             "ui.update.downloading",
@@ -389,13 +413,13 @@ mod tests {
             "/../curva-3dm/tests/files/v5_my_curves.3dm"
         ));
         let doc = curva_formats::new_document();
-        assert!(read_at_start(&doc, path).is_some());
+        assert!(read_at_start(&doc, path).is_ok());
     }
 
     #[test]
     fn a_missing_file_given_at_start_gives_no_model() {
         let path = std::path::Path::new("/nonexistent/curva-test/missing.3dm");
-        assert!(read_at_start(&curva_formats::new_document(), path).is_none());
+        assert!(read_at_start(&curva_formats::new_document(), path).is_err());
     }
 
     #[test]

@@ -38,6 +38,12 @@ mod arguments;
 mod documentation;
 mod edit;
 mod files;
+
+/// The message a failed save of the model shows, for the app's own saves such as one before an
+/// update.
+pub fn save_failure(error: &curva_document::FileError) -> crate::Message {
+    files::save::save_failed(error)
+}
 mod layouts;
 pub use layouts::layout::{new_sheet, usual_paper};
 pub mod mesh;

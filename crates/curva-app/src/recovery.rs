@@ -98,10 +98,19 @@ impl Autosave {
             return false;
         }
         let source = self.file.with_extension(SOURCE_EXTENSION);
-        let _ = match doc.path() {
+        let pointer = match doc.path() {
             Some(path) => std::fs::write(&source, path.to_string_lossy().as_bytes()),
             None => std::fs::remove_file(&source),
         };
+        // Without the pointer the recovered model still opens, but not beside its own file.
+        if let Err(error) = pointer
+            && error.kind() != std::io::ErrorKind::NotFound
+        {
+            curva_document::log_file::log_line(&format!(
+                "could not write the recovery pointer {}: {error}",
+                source.display()
+            ));
+        }
         self.written = doc.state().clone();
         true
     }
@@ -113,15 +122,26 @@ impl Autosave {
     }
 }
 
-/// A recovery file left by a Curva that did not close normally: the newest, if several.
+/// A recovery file left by a Curva that did not close normally: the newest, if several. A file
+/// whose time cannot be read still counts, as the oldest. A file older than the model it was
+/// made from was saved after it, so it is not offered.
 #[must_use]
 pub fn left_behind(folder: &Path) -> Option<PathBuf> {
+    let modified = |path: &Path| std::fs::metadata(path).and_then(|m| m.modified()).ok();
     std::fs::read_dir(folder)
         .ok()?
         .filter_map(Result::ok)
         .map(|entry| entry.path())
         .filter(|path| path.extension().is_some_and(|e| e == EXTENSION))
-        .filter_map(|path| Some((std::fs::metadata(&path).ok()?.modified().ok()?, path)))
+        .filter(|path| {
+            let pointer = std::fs::read_to_string(path.with_extension(SOURCE_EXTENSION)).ok();
+            let source = pointer.map(PathBuf::from).filter(|source| source.exists());
+            match (source.as_deref().and_then(modified), modified(path)) {
+                (Some(saved), Some(recovered)) => recovered >= saved,
+                _ => true,
+            }
+        })
+        .map(|path| (modified(&path), path))
         .max_by_key(|(modified, _)| *modified)
         .map(|(_, path)| path)
 }
