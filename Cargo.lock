@@ -1964,6 +1964,7 @@ dependencies = [
  "curva-formats",
  "curva-kernel",
  "curva-mesh",
+ "serde_json",
 ]
 
 [[package]]
