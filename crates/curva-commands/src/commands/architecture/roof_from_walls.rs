@@ -1,10 +1,10 @@
 //! `Roof` with `FromWalls`: the walls picked (or else every wall on the current level), their outer
-//! face pushed out by the Overhang. The roof sits on the highest wall's top, unless its Elevation is
-//! typed, and says so when the walls differ in height. It keeps the record of the walls it follows,
-//! and the change path follows the same record. Where the walls do not close, the message names the
-//! wall after which they stop meeting.
+//! face. The Overhang is the roof's own setting, which moves its eaves out once when it is built, so
+//! the record measures the outer face itself. The roof sits on the highest wall's top, unless its
+//! Elevation is typed, and says so when the walls differ in height. It keeps the record of the walls
+//! it follows, and the change path follows the same record. Where the walls do not close, the message
+//! names the wall after which they stop meeting.
 
-use super::roof::OVERHANG;
 use super::slab::Floor;
 use crate::Message;
 use crate::commands::arguments::objects;
@@ -98,11 +98,12 @@ pub(super) fn floors(cx: &Context<'_>) -> Result<(Vec<Floor>, FromWalls), Messag
     if walls.is_empty() {
         return Err(Message::new("error.roof.walls"));
     }
-    let overhang = cx.number(OVERHANG);
+    // No offset here: the roof's overhang (its own setting, applied when the solids are built) is the
+    // only push outward, so the eaves do not reach out twice.
     let record = FollowsWalls {
         walls: walls.clone(),
         measure: Measure::Outer,
-        offset: overhang,
+        offset: 0.0,
     };
     // The same outline the change path gives the roof later, so the two never disagree.
     let outline = outline_for_record(doc, &record)

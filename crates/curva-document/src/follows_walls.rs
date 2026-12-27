@@ -8,6 +8,9 @@ use crate::floor_area::{Measure, footprints_from_outlines, measure_outline, offs
 use curva_kernel::{Curve, Point};
 use serde::{Deserialize, Serialize};
 
+/// The key a follower's record is kept under in its values, so the file keeps it with them.
+pub const FOLLOWS_KEY: &str = "follows_walls";
+
 /// The walls a follower was made from, and how its outline is measured from them.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct FollowsWalls {
