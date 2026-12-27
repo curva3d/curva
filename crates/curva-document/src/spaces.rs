@@ -33,7 +33,7 @@ pub struct LabelFacts<'a> {
     pub outline: &'a [Point],
     /// Area beyond the outline, from the walls, in the outline's units squared.
     pub extra: f64,
-    /// The space's height in the model's units, if it has one.
+    /// The space's height in millimetres, if it has one.
     pub height: Option<f64>,
     /// The name of its level; empty for none.
     pub level: &'a str,
@@ -51,11 +51,11 @@ pub fn label_words(template: &str, facts: &LabelFacts) -> String {
             "name" => Some(facts.name.to_owned()),
             "area" => Some(m2_text(square)),
             "perimeter" => Some(m_text(metres(perimeter(facts.outline), facts.per_unit))),
-            "height" => facts.height.map(|h| m_text(metres(h, facts.per_unit))),
+            "height" => facts.height.map(|h| m_text(h / 1000.0)),
             "level" => Some(facts.level.to_owned()),
             "volume" => facts
                 .height
-                .map(|h| format!("{:.2} m³", square * metres(h, facts.per_unit))),
+                .map(|h| format!("{:.2} m³", square * h / 1000.0)),
             _ => None,
         }
     })
@@ -400,5 +400,33 @@ mod tests {
                 _ => None,
             })
             .unwrap_or_default()
+    }
+
+    #[test]
+    fn a_label_shows_its_height_and_volume_in_metres_whatever_the_unit() {
+        // A 4 m by 3 m space, 2500 mm high: the same words in a millimetre and a metre model.
+        let mm_outline = square(4000.0, 3000.0);
+        let mm_facts = LabelFacts {
+            name: "Room",
+            outline: &mm_outline,
+            extra: 0.0,
+            height: Some(2500.0),
+            level: "",
+            per_unit: 1.0,
+        };
+        assert_eq!(
+            label_words("%<height>% %<volume>%", &mm_facts),
+            "2.50 m 30.00 m³"
+        );
+        let m_outline = square(4.0, 3.0);
+        let m_facts = LabelFacts {
+            per_unit: 1000.0,
+            outline: &m_outline,
+            ..mm_facts
+        };
+        assert_eq!(
+            label_words("%<height>% %<volume>%", &m_facts),
+            "2.50 m 30.00 m³"
+        );
     }
 }

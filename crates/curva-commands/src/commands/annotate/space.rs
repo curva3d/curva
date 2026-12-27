@@ -96,7 +96,7 @@ impl Recipe for Space {
         OptionDef::name(PATTERN_OPTION, DEFAULT_PATTERN),
         OptionDef::name(AREA_OPTION, USABLE),
         OptionDef::name(TEMPLATE_OPTION, DEFAULT_TEMPLATE),
-        OptionDef::distance(HEIGHT_OPTION, DEFAULT_HEIGHT, false),
+        OptionDef::size(HEIGHT_OPTION, DEFAULT_HEIGHT, false),
         OptionDef::name(WAY_OPTION, OUTLINE),
     ];
 
@@ -162,10 +162,11 @@ impl Recipe for Space {
 /// The height of a space: the one typed, else the height of its level, which is the distance up to
 /// the level above, else 3 m. A top level, or no level, has no height of its own, so it is 3 m.
 fn space_height(cx: &Context<'_>) -> f64 {
-    if cx.typed(HEIGHT_OPTION) {
-        return cx.number(HEIGHT_OPTION);
-    }
     let state = cx.doc.state();
+    if cx.typed(HEIGHT_OPTION) {
+        // The option's number is in the model's unit; the height is kept in millimetres.
+        return cx.number(HEIGHT_OPTION) * state.unit.millimetres();
+    }
     let levels = &state.levels;
     match levels.current() {
         Some(level) => levels.above(level.id).map_or(DEFAULT_HEIGHT, |above| {
@@ -823,6 +824,22 @@ mod tests {
             .find(|o| o.user_text.contains_key(OUTLINE_KEY))
             .unwrap();
         assert_eq!(label.user_text[HEIGHT_KEY], "3500");
+    }
+
+    #[test]
+    fn a_typed_height_in_a_metre_model_is_kept_in_millimetres() {
+        let mut doc = Document::default();
+        doc.set_unit(curva_document::Unit::Metres, false);
+        let outline = room(&mut doc);
+        doc.select(&[outline]);
+        run(&mut doc, &["Space", "Height", "2.5", ""]);
+        let label = doc
+            .state()
+            .objects
+            .iter()
+            .find(|o| o.user_text.contains_key(OUTLINE_KEY))
+            .unwrap();
+        assert_eq!(label.user_text[HEIGHT_KEY], "2500");
     }
 
     #[test]
