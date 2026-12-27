@@ -185,8 +185,6 @@ impl Document {
         let origin = self.tag_origin(source, height)?;
         let [x, y] = self.work_plane();
         Some(Text {
-            heading_rows: 0,
-            total_rows: 0,
             content: self.tag_words(source, field),
             origin,
             x,
