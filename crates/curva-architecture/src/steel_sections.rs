@@ -2,17 +2,25 @@
 //! - IPE: Eurocode Applied's IPE design-properties page (`cdn.eurocodeapplied.com`), mm and mm².
 //! - HEA, HEB, HEM 100 to 600: stad.fr's HE sections range page (`www.stad.fr/en/sections-products-ranges-he`),
 //!   mm, with areas given in cm² there and kept here in mm².
+//!
 //! The root radius is kept; the drawn body does not use it yet.
 
 /// One standard section, in millimetres (`area` in mm²).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Section {
+    /// The name, such as `IPE 200`.
     pub name: &'static str,
+    /// Depth, in millimetres.
     pub depth: f64,
+    /// Flange width, in millimetres.
     pub width: f64,
+    /// Web thickness, in millimetres.
     pub web: f64,
+    /// Flange thickness, in millimetres.
     pub flange: f64,
+    /// Root radius, in millimetres.
     pub root: f64,
+    /// Area, in mm².
     pub area: f64,
 }
 
