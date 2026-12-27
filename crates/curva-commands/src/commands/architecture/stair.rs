@@ -210,37 +210,13 @@ impl Recipe for Stair {
         let unit = cx.doc.state().unit.millimetres();
         let level = linked(cx.doc.state().levels.current(), cx.toggle(LINK));
         let set = settings(cx, unit);
-        // A riser over the limit is refused, with the steps that would keep it within it.
-        if set.rise / set.steps > stairs::MAX_RISER + 1e-6 {
-            let needed = (set.rise / stairs::MAX_RISER).ceil();
-            return Err(Message::with(
-                "error.stair.riser",
-                vec![
-                    format!("{:.0}", set.rise),
-                    format!("{:.0}", set.steps),
-                    format!("{needed:.0}"),
-                ],
-            ));
+        if let Some(refusal) = riser_refusal(&set) {
+            return Err(refusal);
         }
-        // A straight stair's landing needs at least two risers on each side of it. One that does not
-        // fit moves to the nearest place it can be, and the history says so.
         let mut set = set;
-        let mut notes = Vec::new();
-        if points.len() == 2
-            && set.landing_after > 0.0
-            && (set.landing_after < 2.0 || set.landing_after > set.steps - 2.0)
-        {
-            if set.steps < 4.0 {
-                set.landing_after = 0.0;
-                notes.push(Message::new("done.stair.landing_none"));
-            } else {
-                set.landing_after = set.landing_after.clamp(2.0, set.steps - 2.0);
-                notes.push(Message::with(
-                    "done.stair.landing_moved",
-                    vec![format!("{:.0}", set.landing_after)],
-                ));
-            }
-        }
+        let mut notes: Vec<Message> = fit_landing(points.len() == 2, &mut set)
+            .into_iter()
+            .collect();
         let elevation = level.map_or(0.0, |l| l.elevation);
         let mut stair = shaped(&points, &set, elevation, unit)
             .ok_or_else(|| Message::new("error.stair.points"))?;
@@ -406,6 +382,42 @@ fn settings(cx: &Context<'_>, unit: f64) -> Settings {
         first_number: cx.number(FIRST_NUMBER).round().max(0.0),
         landing_after: cx.number(LANDING_AFTER).round().max(0.0),
     }
+}
+
+/// A riser over the limit is refused, with the steps that would keep it within it.
+fn riser_refusal(set: &Settings) -> Option<Message> {
+    if set.rise / set.steps <= stairs::MAX_RISER + 1e-6 {
+        return None;
+    }
+    let needed = (set.rise / stairs::MAX_RISER).ceil();
+    Some(Message::with(
+        "error.stair.riser",
+        vec![
+            format!("{:.0}", set.rise),
+            format!("{:.0}", set.steps),
+            format!("{needed:.0}"),
+        ],
+    ))
+}
+
+/// A straight stair's landing needs at least two risers on each side of it. One that does not fit
+/// moves to the nearest place it can be, and the note says so; under four steps it is dropped.
+fn fit_landing(straight: bool, set: &mut Settings) -> Option<Message> {
+    if !straight
+        || set.landing_after <= 0.0
+        || (set.landing_after >= 2.0 && set.landing_after <= set.steps - 2.0)
+    {
+        return None;
+    }
+    if set.steps < 4.0 {
+        set.landing_after = 0.0;
+        return Some(Message::new("done.stair.landing_none"));
+    }
+    set.landing_after = set.landing_after.clamp(2.0, set.steps - 2.0);
+    Some(Message::with(
+        "done.stair.landing_moved",
+        vec![format!("{:.0}", set.landing_after)],
+    ))
 }
 
 /// The stair object for the points drawn: straight for two, L-shaped for a right-angled turn, and
