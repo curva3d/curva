@@ -190,6 +190,7 @@ mod file_tests {
         let moved = match lofted.recipe.as_ref().unwrap().inputs()[1] {
             curva_document::LoftInput::Linked(id) => id,
             curva_document::LoftInput::Copied(_) => panic!("linked to the curve"),
+            curva_document::LoftInput::Solid { .. } => panic!("linked to the curve"),
         };
         back.replace(moved, Curve::circle([0.0, 0.0, 3.0], 4.0).unwrap());
         back.refresh_history();
