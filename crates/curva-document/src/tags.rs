@@ -95,15 +95,7 @@ fn value_words(value: &serde_json::Value) -> String {
 impl Document {
     /// The box an object is drawn in: an OPO object's built copy, else its own shape.
     pub(crate) fn tagged_bounds(&self, id: u64) -> Option<(Point, Point)> {
-        let object = self.state.objects.iter().find(|o| o.id == id)?;
-        match &object.shape {
-            Shape::Opo(opo) => match self.state.blocks.iter().find(|d| Some(d.id) == opo.built) {
-                Some(copy) => union(copy.objects.iter().filter_map(|o| o.shape.bounds())),
-                // Not built yet: the box of the points the object is given by.
-                None => union(opo.inputs.values().flatten().map(|p| (*p, *p))),
-            },
-            shape => shape.bounds(),
-        }
+        tagged_bounds_in(&self.state, id)
     }
 
     /// The words a tag of `field` shows of object `source`: `No object` once there is none.
@@ -428,5 +420,20 @@ mod round_trip_tests {
         let _ = std::fs::remove_file(&path);
         assert_eq!(reopened.tag_words(door, &TagField::Number), "D07");
         assert_eq!(reopened.tag_words(door, &TagField::Type), "door-single-swing");
+    }
+}
+
+/// The box an object is drawn in, read from the state: an OPO object's built copy, else its own
+/// shape. Used by tags, and by the drawing of a tag's leader.
+#[must_use]
+pub fn tagged_bounds_in(state: &crate::State, id: u64) -> Option<(Point, Point)> {
+    let object = state.objects.iter().find(|o| o.id == id)?;
+    match &object.shape {
+        Shape::Opo(opo) => match state.blocks.iter().find(|d| Some(d.id) == opo.built) {
+            Some(copy) => union(copy.objects.iter().filter_map(|o| o.shape.bounds())),
+            // Not built yet: the box of the points the object is given by.
+            None => union(opo.inputs.values().flatten().map(|p| (*p, *p))),
+        },
+        shape => shape.bounds(),
     }
 }

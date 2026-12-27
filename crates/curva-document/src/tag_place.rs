@@ -253,6 +253,195 @@ pub fn leader_points(text: &Text, object: (Point, Point), choice: &str) -> Optio
     Some([clamp_into(centre(object), tag), clamp_into(centre(tag), object)])
 }
 
+/// The leader of a tag object, from the state: its text box to its object's box, or `None` when it
+/// is not a tag, its object has no box, or its choice or distance asks for none. Both the viewport's
+/// print and the document's DXF take their leader from here.
+#[must_use]
+pub fn tag_leader_in(state: &crate::State, tag: &crate::Object) -> Option<[Point; 2]> {
+    let Shape::Annotation(crate::annotation::Annotation::Text(text)) = &tag.shape else {
+        return None;
+    };
+    let source: u64 = tag.user_text.get(crate::tags::SOURCE_KEY)?.parse().ok()?;
+    let choice = tag.user_text.get(LEADER_KEY).map_or("automatic", String::as_str);
+    leader_points(text, crate::tags::tagged_bounds_in(state, source)?, choice)
+}
+
+impl Document {
+    /// The leader of tag `tag`, from its text box to its object's box, or `None` when it has none.
+    #[must_use]
+    pub fn tag_leader(&self, tag: u64) -> Option<[Point; 2]> {
+        let object = self.state().objects.iter().find(|o| o.id == tag)?;
+        tag_leader_in(self.state(), object)
+    }
+}
+#[cfg(test)]
+mod tests {
+    use super::{box_at, overlaps};
+    use crate::annotation::{Text, TextAlign};
+    use crate::opo::{OpoObject, PATH};
+    use crate::Document;
+    use curva_kernel::Point;
+
+    fn tag(height: f64) -> Text {
+        Text {
+            content: "D01".to_owned(),
+            origin: [0.0; 3],
+            x: [1.0, 0.0, 0.0],
+            y: [0.0, 1.0, 0.0],
+            height,
+            font: None,
+            align: TextAlign::Left,
+            style: 0,
+            columns: Vec::new(),
+            heading_rows: 0,
+            total_rows: 0,
+        }
+    }
+
+    fn door(doc: &mut Document) -> u64 {
+        let id = doc.add_opo(OpoObject::new("door-single-swing"));
+        doc.edit_opo(id, |door| {
+            door.inputs.insert(PATH.to_owned(), vec![[0.0, 0.0, 0.0], [1000.0, 0.0, 0.0]]);
+        });
+        id
+    }
+
+    #[test]
+    fn a_tag_takes_the_next_side_when_its_right_side_is_taken() {
+        let mut doc = Document::default();
+        let source = door(&mut doc);
+        let text = tag(250.0);
+        let right: Point = [1000.0 + 250.0, 0.0, 0.0];
+        let taken = vec![box_at(&text, right)];
+        let at = doc
+            .clear_tag_origin(source, &text, &taken)
+            .expect("the left side is clear");
+        assert!(at[0] < 0.0, "the tag went to the left of the door: {at:?}");
+        let bounds = box_at(&text, at);
+        assert!(taken.iter().all(|other| !overlaps(bounds, *other)));
+    }
+
+    #[test]
+    fn a_tag_with_all_four_sides_taken_finds_no_clear_place() {
+        let mut doc = Document::default();
+        let source = door(&mut doc);
+        let text = tag(250.0);
+        let everywhere: Vec<_> = [
+            [1250.0, 0.0, 0.0],
+            [-250.0 - box_at(&text, [0.0; 3]).1[0], 0.0, 0.0],
+            [0.0, 250.0 + 250.0, 0.0],
+            [0.0, -250.0, 0.0],
+        ]
+        .into_iter()
+        .map(|origin| box_at(&text, origin))
+        .collect();
+        assert!(doc.clear_tag_origin(source, &text, &everywhere).is_none());
+    }
+}
+
+/// The reading and up directions a tag takes in a view: the work plane's, turned if need be so the
+/// text reads to the view's right and up, as dimension text does. A view that is not flat keeps
+/// the plane's own directions.
+#[must_use]
+pub fn readable_axes(x: Point, y: Point, view: &curva_kernel::hidden::View) -> (Point, Point) {
+    if !view.parallel {
+        return (x, y);
+    }
+    let dot = |a: Point, b: Point| (0..3).map(|i| a[i] * b[i]).sum::<f64>();
+    let flip = |v: Point| v.map(|c| -c);
+    let x = if dot(x, view.right) < -1e-9 || (dot(x, view.right).abs() < 1e-9 && dot(x, view.up) < 0.0) {
+        flip(x)
+    } else {
+        x
+    };
+    let y = if dot(y, view.up) < -1e-9 || (dot(y, view.up).abs() < 1e-9 && dot(y, view.right) > 0.0) {
+        flip(y)
+    } else {
+        y
+    };
+    (x, y)
+}
+
+#[cfg(test)]
+mod turned_tests {
+    use super::readable_axes;
+    use curva_kernel::hidden::View;
+
+    /// A flat view looking down, with its right turned by `degrees` about the z axis.
+    fn turned(degrees: f64) -> View {
+        let (s, c) = degrees.to_radians().sin_cos();
+        View {
+            eye: [0.0, 0.0, 10000.0],
+            forward: [0.0, 0.0, -1.0],
+            right: [c, s, 0.0],
+            up: [-s, c, 0.0],
+            parallel: true,
+        }
+    }
+
+    fn close(a: [f64; 3], b: [f64; 3]) -> bool {
+        (0..3).all(|i| (a[i] - b[i]).abs() < 1e-9)
+    }
+
+    #[test]
+    fn text_reads_to_the_right_and_up_in_a_plan_turned_by_90_and_by_30_degrees() {
+        let x = [1.0, 0.0, 0.0];
+        let y = [0.0, 1.0, 0.0];
+        for degrees in [0.0, 30.0, 90.0, 180.0, 270.0] {
+            let view = turned(degrees);
+            let (rx, ry) = readable_axes(x, y, &view);
+            let dot = |a: [f64; 3], b: [f64; 3]| (0..3).map(|i| a[i] * b[i]).sum::<f64>();
+            assert!(dot(rx, view.right) >= -1e-9, "{degrees} deg reads backwards");
+            assert!(dot(ry, view.up) >= -1e-9, "{degrees} deg is upside down");
+        }
+    }
+
+    #[test]
+    fn a_plan_turned_by_zero_degrees_keeps_the_plane_directions() {
+        let (rx, ry) = readable_axes([1.0, 0.0, 0.0], [0.0, 1.0, 0.0], &turned(0.0));
+        assert!(close(rx, [1.0, 0.0, 0.0]) && close(ry, [0.0, 1.0, 0.0]));
+    }
+}
+
+/// The user text key a tag keeps its leader choice under: `automatic`, `always` or `never`.
+pub const LEADER_KEY: &str = ".curva.va.tag.leader";
+/// The choices a tag's leader can take, as the Properties row offers them.
+pub const LEADER_WORDS: [&str; 3] = ["automatic", "always", "never"];
+/// A tag farther than this many of its own heights from its object's box gets a leader.
+const LEADER_GAP_HEIGHTS: f64 = 1.0;
+
+/// The gap between two axis-aligned boxes: zero where they touch or overlap.
+fn box_gap(a: (Point, Point), b: (Point, Point)) -> f64 {
+    let along = |lo_a: f64, hi_a: f64, lo_b: f64, hi_b: f64| (lo_b - hi_a).max(lo_a - hi_b).max(0.0);
+    let dx = along(a.0[0], a.1[0], b.0[0], b.1[0]);
+    let dy = along(a.0[1], a.1[1], b.0[1], b.1[1]);
+    dx.hypot(dy)
+}
+
+/// The point of `bounds` nearest to `p`, per axis.
+fn clamp_into(p: Point, bounds: (Point, Point)) -> Point {
+    std::array::from_fn(|i| p[i].clamp(bounds.0[i].min(bounds.1[i]), bounds.0[i].max(bounds.1[i])))
+}
+
+/// The two points of a tag's leader, from the tag's box to its object's box, or `None` when the
+/// choice or the distance asks for none. Automatic draws one only when the tag lies farther than
+/// its own height from the object, so dragging it back loses the leader.
+#[must_use]
+pub fn leader_points(text: &Text, object: (Point, Point), choice: &str) -> Option<[Point; 2]> {
+    let tag = box_at(text, text.origin);
+    let gap = box_gap(tag, object);
+    let wanted = match choice {
+        "never" => false,
+        "always" => gap > 1e-9,
+        _ => gap > LEADER_GAP_HEIGHTS * text.height,
+    };
+    if !wanted {
+        return None;
+    }
+    let centre = |b: (Point, Point)| std::array::from_fn(|i| (b.0[i] + b.1[i]) / 2.0);
+    Some([clamp_into(centre(object), tag), clamp_into(centre(tag), object)])
+}
+
 impl Document {
     /// The leader of tag `tag`, from its text box to its object's box, or `None` when it has none
     /// (not a tag, its object has no box, or its choice or distance asks for none).

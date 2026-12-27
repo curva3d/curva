@@ -408,7 +408,54 @@ impl Curva {
                 self.doc.follow_room_walls(id);
             }
         }
+        if self.doc.state().objects.iter().any(|o| o.id == id && o.user_text.contains_key(curva_document::tags::SOURCE_KEY)) {
+            self.tag_leader_row(ui, id);
+        }
         self.text_properties(ui, id, text);
+    }
+
+    /// The Leader row of a tag: automatic, always or never. Every tag selected takes the choice at
+    /// once, as one undo step; a tag not selected takes it alone.
+    fn tag_leader_row(&mut self, ui: &mut egui::Ui, id: u64) {
+        use curva_document::tag_place::{LEADER_KEY, LEADER_WORDS};
+        let is_tag = |doc: &curva_document::Document, t: u64| {
+            doc.state()
+                .objects
+                .iter()
+                .any(|o| o.id == t && o.user_text.contains_key(curva_document::tags::SOURCE_KEY))
+        };
+        let mut targets: Vec<u64> = self
+            .doc
+            .selection()
+            .into_iter()
+            .filter(|t| is_tag(&self.doc, *t))
+            .collect();
+        if !targets.contains(&id) {
+            targets = vec![id];
+        }
+        let current = self
+            .doc
+            .state()
+            .objects
+            .iter()
+            .find(|o| o.id == id)
+            .and_then(|o| o.user_text.get(LEADER_KEY).cloned())
+            .unwrap_or_else(|| "automatic".to_owned());
+        let mut chosen = current.clone();
+        let label = self.text.render(&Message::new("ui.tag.leader"));
+        ui.horizontal(|ui| {
+            ui.label(label);
+            egui::ComboBox::from_id_salt(("tag.leader", id))
+                .selected_text(current.clone())
+                .show_ui(ui, |ui| {
+                    for word in LEADER_WORDS {
+                        ui.selectable_value(&mut chosen, word.to_owned(), word);
+                    }
+                });
+        });
+        if chosen != current {
+            self.undoable(|doc| doc.set_user_text(&targets, LEADER_KEY, &chosen));
+        }
     }
 
     fn text_properties(

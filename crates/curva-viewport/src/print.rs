@@ -182,6 +182,13 @@ fn marks_of(
                 if let curva_document::annotation::Annotation::Text(text) = &shown {
                     text_marks(text, placing, Some(object.id), marks);
                 }
+                // A tag's leader from its box to its object's box, in the model; on a sheet the tag
+                // is in paper units, so no leader is drawn there yet.
+                if object.space.is_none() {
+                    if let Some(points) = curva_document::tag_place::tag_leader_in(state, object) {
+                        line(&points, marks);
+                    }
+                }
                 // Letters and arrowheads print filled; their outlines are not drawn again.
                 let filled: Vec<&Curve> = drawing.fills.iter().flatten().collect();
                 for curve in drawing.lines.iter().filter(|c| !filled.contains(c)) {

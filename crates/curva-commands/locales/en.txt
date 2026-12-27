@@ -2218,3 +2218,4 @@ done.seluntagged.section = {0} untagged objects selected in this section view
 done.seluntagged.model = {0} untagged objects selected from the whole model, as the 3D view shows it
 done.number.range = Numbered {0} objects, {1} to {2}
 done.number.none = Nothing to number: every picked object has a number already
+ui.tag.leader = Leader
