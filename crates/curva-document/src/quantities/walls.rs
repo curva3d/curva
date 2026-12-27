@@ -1,0 +1,131 @@
+//! A wall's net quantities: its body less what the columns standing in it take. The wall's body
+//! stays as it is; only the reading changes. Properties, the measure and the schedules read a
+//! wall's volume from here, so a number reads the same wherever it is shown.
+
+use curva_kernel::{Body, Combine, KernelError};
+
+/// A wall's net volume in cubic metres. `failed` is set when a boolean failed: then nothing is
+/// taken off and the gross volume is shown, so a wrong number is never shown silently.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct NetVolume {
+    pub m3: f64,
+    pub failed: bool,
+}
+
+/// The volume of the wall's bodies less the part of them that the columns share, in cubic metres.
+/// `millimetres` is the document unit in millimetres. The columns are joined first, so two columns
+/// overlapping inside the wall take their shared part off once.
+#[must_use]
+pub fn net_volume_m3(wall: &[Body], columns: &[Body], millimetres: f64) -> NetVolume {
+    let scale = (millimetres / 1000.0).powi(3);
+    let gross = match sum_volumes(wall) {
+        Ok(gross) => gross,
+        Err(_) => return NetVolume { m3: 0.0, failed: true },
+    };
+    let shared = match shared_volume(wall, columns) {
+        Ok(shared) => shared,
+        Err(_) => {
+            return NetVolume {
+                m3: gross * scale,
+                failed: true,
+            };
+        }
+    };
+    NetVolume {
+        m3: (gross - shared).max(0.0) * scale,
+        failed: false,
+    }
+}
+
+fn sum_volumes(bodies: &[Body]) -> Result<f64, KernelError> {
+    bodies.iter().map(Body::volume).sum()
+}
+
+/// The volume the wall's bodies share with the columns, counted once: the wall against the union
+/// of the columns. Nothing shared is 0.
+fn shared_volume(wall: &[Body], columns: &[Body]) -> Result<f64, KernelError> {
+    let mut union: Option<Body> = None;
+    for column in columns {
+        union = Some(match union {
+            None => column.clone(),
+            Some(so_far) => match so_far.combined(column, Combine::Union)? {
+                Some(joined) => joined,
+                None => return Ok(0.0),
+            },
+        });
+    }
+    let Some(union) = union else {
+        return Ok(0.0);
+    };
+    let mut shared = 0.0;
+    for body in wall {
+        if let Some(part) = body.combined(&union, Combine::Intersection)? {
+            shared += part.volume()?;
+        }
+    }
+    Ok(shared)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A wall 1000 long, 300 thick and 3000 high in millimetres, built in a model whose unit is
+    /// `unit_mm` millimetres.
+    fn wall(unit_mm: f64) -> Body {
+        let s = 1.0 / unit_mm;
+        Body::cuboid([0.0, 0.0, 0.0], [1000.0 * s, 300.0 * s, 3000.0 * s]).expect("a wall")
+    }
+
+    /// A 300 by 300 by 3000 mm column standing at `(x, y)` mm, in a model whose unit is `unit_mm`.
+    fn column(unit_mm: f64, x: f64, y: f64) -> Body {
+        let s = 1.0 / unit_mm;
+        Body::cuboid([x * s, y * s, 0.0], [300.0 * s, 300.0 * s, 3000.0 * s]).expect("a column")
+    }
+
+    #[test]
+    fn a_column_in_the_wall_takes_off_0_27_m3_in_millimetres() {
+        // Wall 1000 x 300 x 3000 mm = 0.9 m³. A 300 x 300 x 3000 mm column in it is 0.27 m³.
+        let net = net_volume_m3(&[wall(1.0)], &[column(1.0, 400.0, 0.0)], 1.0);
+        assert!(!net.failed);
+        assert!((net.m3 - (0.9 - 0.27)).abs() < 1e-9, "got {}", net.m3);
+    }
+
+    #[test]
+    fn a_column_in_the_wall_takes_off_0_27_m3_in_metres() {
+        let net = net_volume_m3(&[wall(1000.0)], &[column(1000.0, 400.0, 0.0)], 1000.0);
+        assert!(!net.failed);
+        assert!((net.m3 - (0.9 - 0.27)).abs() < 1e-9, "got {}", net.m3);
+    }
+
+    #[test]
+    fn a_column_half_in_the_wall_takes_off_0_135_m3() {
+        // Half its thickness (150 of 300 mm) is in the wall: 300 x 150 x 3000 mm = 0.135 m³.
+        let net = net_volume_m3(&[wall(1.0)], &[column(1.0, 400.0, 150.0)], 1.0);
+        assert!((net.m3 - (0.9 - 0.135)).abs() < 1e-9, "got {}", net.m3);
+    }
+
+    #[test]
+    fn a_column_that_only_touches_the_wall_takes_off_nothing() {
+        // Its face on the wall's far face (y = 300): no volume is shared.
+        let net = net_volume_m3(&[wall(1.0)], &[column(1.0, 400.0, 300.0)], 1.0);
+        assert!((net.m3 - 0.9).abs() < 1e-9, "got {}", net.m3);
+    }
+
+    #[test]
+    fn two_columns_overlapping_in_the_wall_take_their_shared_part_off_once() {
+        // The same column twice: its 0.27 m³ is taken off once, not twice.
+        let net = net_volume_m3(
+            &[wall(1.0)],
+            &[column(1.0, 400.0, 0.0), column(1.0, 400.0, 0.0)],
+            1.0,
+        );
+        assert!((net.m3 - (0.9 - 0.27)).abs() < 1e-9, "got {}", net.m3);
+    }
+
+    #[test]
+    fn moving_the_column_away_gives_the_full_volume_back() {
+        let net = net_volume_m3(&[wall(1.0)], &[column(1.0, 5000.0, 0.0)], 1.0);
+        assert!((net.m3 - 0.9).abs() < 1e-9, "got {}", net.m3);
+    }
+}
