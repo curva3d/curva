@@ -1557,6 +1557,7 @@ prompt.hatch.pattern = Pattern name
 prompt.hatch.no_pattern = No pattern has that name. Pattern name
 prompt.hatch.scale = Pattern scale
 prompt.hatch.rotation = Pattern rotation, in degrees
+prompt.hatch.base = Point where the pattern starts
 done.hatch = {0} hatch(es) added.
 prompt.hatch_base.hatches = Select hatches
 prompt.hatch_base.point = Base point for the pattern
