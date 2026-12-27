@@ -158,6 +158,7 @@ impl Curva {
         self.roof_type_row(ui, id, opo);
         self.roof_overhang_row(ui, id, opo);
         self.flat_fall_row(ui, id, opo);
+        self.skylight_rows(ui, id, opo);
         self.follows_walls_row(ui, id, opo);
         if opo.opo_type == WALL_TYPE
             || opo.opo_type == SLAB_TYPE
@@ -482,6 +483,77 @@ impl Curva {
                 });
             }
         });
+    }
+
+    /// Each skylight the roof holds: its width and length along the slope, in metres, both editable, and
+    /// a Delete for it. Resizing keeps it in its own plane and about its centre.
+    fn skylight_rows(&mut self, ui: &mut egui::Ui, id: u64, opo: &OpoObject) {
+        if opo.opo_type != curva_architecture::roofs::ROOF_TYPE {
+            return;
+        }
+        let skylights = curva_architecture::roof_square::skylights_of(opo);
+        let metres = self.doc.state().unit.millimetres() / 1000.0;
+        let count = skylights.len();
+        for (n, cut) in skylights.iter().enumerate() {
+            let Some((width, length)) = curva_architecture::roof_square::sides(cut) else {
+                continue;
+            };
+            let (mut width_m, mut length_m) = (width * metres, length * metres);
+            let title = self.text.render(&Message::with(
+                "ui.roof.skylight",
+                vec![(n + 1).to_string()],
+            ));
+            let width_label = self.text.render(&Message::new("ui.roof.skylight.width"));
+            let length_label = self.text.render(&Message::new("ui.roof.skylight.length"));
+            let delete_label = self.text.render(&Message::new("ui.roof.skylight.delete"));
+            let mut delete = false;
+            ui.horizontal(|ui| {
+                ui.label(title);
+                ui.label(width_label);
+                ui.add(
+                    egui::DragValue::new(&mut width_m)
+                        .range(0.01..=100.0)
+                        .speed(0.01)
+                        .suffix(" m"),
+                );
+                ui.label(length_label);
+                ui.add(
+                    egui::DragValue::new(&mut length_m)
+                        .range(0.01..=100.0)
+                        .speed(0.01)
+                        .suffix(" m"),
+                );
+                delete = ui.button(delete_label).clicked();
+            });
+            if delete {
+                self.doc.edit_opo(id, |roof| {
+                    let mut rest = curva_architecture::roof_square::skylights_of(roof);
+                    rest.remove(n);
+                    for k in 0..count {
+                        roof.inputs
+                            .remove(&curva_architecture::roof_square::skylight_key(k));
+                    }
+                    for (k, outline) in rest.into_iter().enumerate() {
+                        roof.inputs
+                            .insert(curva_architecture::roof_square::skylight_key(k), outline);
+                    }
+                });
+            } else if (width_m - width * metres).abs() > 1e-9
+                || (length_m - length * metres).abs() > 1e-9
+            {
+                let resized = curva_architecture::roof_square::resized(
+                    cut,
+                    width_m / metres,
+                    length_m / metres,
+                );
+                if let Some(outline) = resized {
+                    self.doc.edit_opo(id, |roof| {
+                        roof.inputs
+                            .insert(curva_architecture::roof_square::skylight_key(n), outline);
+                    });
+                }
+            }
+        }
     }
 
     /// The level a wall or slab is on, and whether a wall reaches the one above; nothing in a model

@@ -171,6 +171,49 @@ fn inside(poly: &[Point], p: Point) -> bool {
     inside
 }
 
+/// A skylight's width and length along its slope: the lengths of its first two sides.
+#[must_use]
+pub fn sides(cut: &[Point]) -> Option<(f64, f64)> {
+    let [a, b, c, _] = cut else {
+        return None;
+    };
+    Some((length(sub(*b, *a)), length(sub(*c, *b))))
+}
+
+/// The skylight with its width and length along the slope set, about its centre and in its plane.
+#[must_use]
+pub fn resized(cut: &[Point], width: f64, length_along: f64) -> Option<Vec<Point>> {
+    let (w0, l0) = sides(cut)?;
+    if w0 < 1e-9 || l0 < 1e-9 {
+        return None;
+    }
+    let centre = centroid(cut)?;
+    let u = scale(sub(cut[1], cut[0]), 1.0 / w0);
+    let v = scale(sub(cut[2], cut[1]), 1.0 / l0);
+    Some(
+        cut.iter()
+            .map(|p| {
+                let d = sub(*p, centre);
+                let along_u = dot(d, u) * (width / w0);
+                let along_v = dot(d, v) * (length_along / l0);
+                [
+                    centre[0] + u[0] * along_u + v[0] * along_v,
+                    centre[1] + u[1] * along_u + v[1] * along_v,
+                    centre[2] + u[2] * along_u + v[2] * along_v,
+                ]
+            })
+            .collect(),
+    )
+}
+
+fn length(a: Point) -> f64 {
+    dot(a, a).sqrt()
+}
+
+fn scale(a: Point, k: f64) -> Point {
+    [a[0] * k, a[1] * k, a[2] * k]
+}
+
 /// The middle of an outline's corners.
 fn centroid(points: &[Point]) -> Option<Point> {
     if points.is_empty() {
@@ -317,5 +360,28 @@ mod tests {
             (removed - expected).abs() < 0.02 * expected,
             "removed {removed}, expected {expected}"
         );
+    }
+
+    #[test]
+    fn a_skylight_resized_keeps_its_centre_and_plane_and_reads_back_its_sides() {
+        let bodies = shed();
+        let cut = square_on_slope(&bodies);
+        assert_eq!(
+            sides(&cut).map(|(w, l)| (w.round(), l.round())),
+            Some((1000.0, 1000.0))
+        );
+        let resized_cut = resized(&cut, 2000.0, 1000.0).expect("a skylight to resize");
+        assert_eq!(
+            sides(&resized_cut).map(|(w, l)| (w.round(), l.round())),
+            Some((2000.0, 1000.0))
+        );
+        let before = centroid(&cut).expect("a centre");
+        let after = centroid(&resized_cut).expect("a centre");
+        assert!(
+            (before[0] - after[0]).abs() < 1e-6
+                && (before[1] - after[1]).abs() < 1e-6
+                && (before[2] - after[2]).abs() < 1e-6
+        );
+        assert!(coplanar(&resized_cut, 1.0));
     }
 }
