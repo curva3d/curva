@@ -1,6 +1,7 @@
 //! A railing's rows in the Properties panel: its height above the path and the width of its posts.
 //! The generic list leaves these two out. Each change is one undo step.
 
+use crate::panels::opo_properties::committed_drag;
 use curva_architecture::convert::MM;
 use curva_architecture::railings::RAILING_TYPE;
 use curva_document::Document;
@@ -25,8 +26,9 @@ pub(crate) struct RailingSize {
     pub length_mm: f64,
 }
 
-/// The length of a path of points in metres, as millimetres.
-pub(crate) fn path_length_mm(railing: &OpoObject) -> f64 {
+/// The length of a railing's path in millimetres. The path is kept in the model's unit, `unit`
+/// millimetres to each.
+pub(crate) fn path_length_mm(railing: &OpoObject, unit: f64) -> f64 {
     let path = railing
         .inputs
         .get(curva_document::opo::PATH)
@@ -37,11 +39,12 @@ pub(crate) fn path_length_mm(railing: &OpoObject) -> f64 {
             (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt()
         })
         .sum::<f64>()
-        * MM
+        * unit
 }
 
-/// A railing's sizes, or `None` for an object that is not a railing.
-pub(crate) fn railing_size(railing: &OpoObject) -> Option<RailingSize> {
+/// A railing's sizes, or `None` for an object that is not a railing. `unit` is the model's unit
+/// in millimetres.
+pub(crate) fn railing_size(railing: &OpoObject, unit: f64) -> Option<RailingSize> {
     if railing.opo_type != RAILING_TYPE {
         return None;
     }
@@ -56,7 +59,7 @@ pub(crate) fn railing_size(railing: &OpoObject) -> Option<RailingSize> {
     Some(RailingSize {
         height_mm: mm("height", DEFAULT_HEIGHT_MM),
         post_mm: mm("post_size", DEFAULT_POST_MM),
-        length_mm: path_length_mm(railing),
+        length_mm: path_length_mm(railing, unit),
     })
 }
 
@@ -121,32 +124,37 @@ impl crate::Curva {
         railing: &OpoObject,
     ) {
         use eframe::egui;
-        let Some(size) = railing_size(railing) else {
+        let unit = self.doc.state().unit.millimetres();
+        let Some(size) = railing_size(railing, unit) else {
             return;
         };
-        let (mut height, mut post) = (size.height_mm, size.post_mm);
         let mut load_bearing = railing
             .values
             .get("load_bearing")
             .and_then(Value::as_bool)
             .unwrap_or(false);
         let mut load_changed = false;
-        let (mut height_changed, mut post_changed) = (false, false);
+        let mut new_height: Option<f64> = None;
+        let mut new_post: Option<f64> = None;
         let salt = ui.make_persistent_id(("railing size rows", id));
         egui::Grid::new(salt).show(ui, |ui| {
             ui.label("Height");
-            let drag = egui::DragValue::new(&mut height)
-                .speed(10.0)
-                .range(1.0..=f64::MAX)
-                .suffix(" mm");
-            height_changed = ui.add(drag).changed();
+            let key = ui.make_persistent_id(("railing height", id));
+            new_height = committed_drag(ui, key, size.height_mm, |n| {
+                egui::DragValue::new(n)
+                    .speed(10.0)
+                    .range(1.0..=f64::MAX)
+                    .suffix(" mm")
+            });
             ui.end_row();
             ui.label("Post width");
-            let drag = egui::DragValue::new(&mut post)
-                .speed(1.0)
-                .range(1.0..=f64::MAX)
-                .suffix(" mm");
-            post_changed = ui.add(drag).changed();
+            let key = ui.make_persistent_id(("railing post width", id));
+            new_post = committed_drag(ui, key, size.post_mm, |n| {
+                egui::DragValue::new(n)
+                    .speed(1.0)
+                    .range(1.0..=f64::MAX)
+                    .suffix(" mm")
+            });
             ui.end_row();
             ui.label("Load bearing");
             load_changed = ui.checkbox(&mut load_bearing, "").changed();
@@ -155,11 +163,11 @@ impl crate::Curva {
             ui.label(format!("{:.0} mm", size.length_mm));
             ui.end_row();
         });
-        if height_changed {
-            set_railing_size(&mut self.doc, id, "height", height);
+        if let Some(mm) = new_height {
+            set_railing_size(&mut self.doc, id, "height", mm);
         }
-        if post_changed {
-            set_railing_size(&mut self.doc, id, "post_size", post);
+        if let Some(mm) = new_post {
+            set_railing_size(&mut self.doc, id, "post_size", mm);
         }
         if load_changed {
             set_railing_flag(&mut self.doc, id, "load_bearing", load_bearing);
@@ -207,17 +215,14 @@ fn is_railing(doc: &Document, id: u64) -> bool {
 }
 
 impl crate::Curva {
-    /// A railing's infill rows: the glass fixing for a glass infill, and the wire distance for a
-    /// mesh. The wires themselves are worked out by the object, so they have no row.
     /// The balusters' spacing choice and its distance. A railing that keeps none shows 120 mm.
     fn baluster_rows(&mut self, ui: &mut eframe::egui::Ui, id: u64, railing: &OpoObject) {
         use eframe::egui;
         let spacing =
             railing.values.get("baluster_mode").and_then(Value::as_str) == Some("spacing");
-        let key = baluster_key(spacing);
-        let mut distance = railing
+        let distance = railing
             .values
-            .get(key)
+            .get(baluster_key(spacing))
             .and_then(Value::as_f64)
             .map_or(DEFAULT_BALUSTER_MM, |m| m * 1000.0);
         let mut chosen = spacing;
@@ -230,30 +235,32 @@ impl crate::Curva {
                 chosen = true;
             }
         });
-        let changed = ui
-            .add(
-                egui::DragValue::new(&mut distance)
-                    .speed(1.0)
-                    .range(1.0..=f64::MAX)
-                    .suffix(" mm"),
-            )
-            .changed();
+        let key = ui.make_persistent_id(("railing baluster distance", id));
+        let new_distance = committed_drag(ui, key, distance, |n| {
+            egui::DragValue::new(n)
+                .speed(1.0)
+                .range(1.0..=f64::MAX)
+                .suffix(" mm")
+        });
         if chosen != spacing {
             set_baluster_mode(&mut self.doc, id, chosen);
         }
-        if changed {
-            set_railing_size(&mut self.doc, id, baluster_key(chosen), distance);
+        if let Some(mm) = new_distance {
+            set_railing_size(&mut self.doc, id, baluster_key(chosen), mm);
         }
     }
 
-    /// A railing's rows for its infill: glass fixing, mesh pitch, and the balusters' spacing.
+    /// A railing's infill rows: the balusters' spacing, the glass fixing for a glass infill, and
+    /// the wire distance for a mesh. The wires themselves are worked out by the object, so they
+    /// have no row.
     pub(crate) fn infill_rows(&mut self, ui: &mut eframe::egui::Ui, id: u64, railing: &OpoObject) {
         use eframe::egui;
+        // A railing that keeps no infill of its own has the type's, which is balusters.
         let infill = railing
             .values
             .get("infill")
             .and_then(Value::as_str)
-            .unwrap_or("");
+            .unwrap_or("balusters");
         if infill == "balusters" {
             self.baluster_rows(ui, id, railing);
         }
@@ -278,24 +285,27 @@ impl crate::Curva {
             }
         }
         if infill == "mesh" {
-            let mut pitch = railing
+            let pitch = railing
                 .values
                 .get("mesh_pitch")
                 .and_then(Value::as_f64)
                 .map_or(50.0, |m| m * MM);
             let salt = ui.make_persistent_id(("railing mesh pitch", id));
+            let key = ui.make_persistent_id(("railing mesh pitch value", id));
+            let mut new_pitch: Option<f64> = None;
             egui::Grid::new(salt).show(ui, |ui| {
                 ui.label("Wire distance");
-                let drag = egui::DragValue::new(&mut pitch)
-                    .speed(1.0)
-                    .range(10.0..=200.0)
-                    .suffix(" mm");
-                let changed = ui.add(drag).changed();
+                new_pitch = committed_drag(ui, key, pitch, |n| {
+                    egui::DragValue::new(n)
+                        .speed(1.0)
+                        .range(10.0..=200.0)
+                        .suffix(" mm")
+                });
                 ui.end_row();
-                if changed {
-                    set_mesh_pitch(&mut self.doc, id, pitch);
-                }
             });
+            if let Some(mm) = new_pitch {
+                set_mesh_pitch(&mut self.doc, id, mm);
+            }
         }
     }
 }
@@ -349,17 +359,20 @@ mod length_tests {
             curva_document::opo::PATH,
             vec![[0.0, 0.0, 1.0], [3.0, 0.0, 1.0], [3.0, 4.0, 1.0]],
         );
+        // The path is in metres here: 3 + 4 = 7 m.
         assert!(
-            (path_length_mm(&railing) - 7000.0).abs() < 1e-6,
+            (path_length_mm(&railing, 1000.0) - 7000.0).abs() < 1e-6,
             "{}",
-            path_length_mm(&railing)
+            path_length_mm(&railing, 1000.0)
         );
+        // In millimetres the same numbers are 7 mm.
+        assert!((path_length_mm(&railing, 1.0) - 7.0).abs() < 1e-6);
     }
 
     #[test]
     fn a_railing_with_no_path_has_no_length() {
         let railing = OpoObject::new(RAILING_TYPE);
-        assert_eq!(path_length_mm(&railing), 0.0);
+        assert_eq!(path_length_mm(&railing, 1.0), 0.0);
     }
 }
 
@@ -432,7 +445,7 @@ mod tests {
     fn a_railing_shows_its_type_sizes_until_it_keeps_its_own() {
         let mut doc = Document::default();
         let id = railing(&mut doc);
-        let size = railing_size(doc.opo_object(id).expect("a railing")).expect("sized");
+        let size = railing_size(doc.opo_object(id).expect("a railing"), 1.0).expect("sized");
         assert!((size.height_mm - DEFAULT_HEIGHT_MM).abs() < 1e-6);
         assert!((size.post_mm - DEFAULT_POST_MM).abs() < 1e-6);
     }
