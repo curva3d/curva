@@ -5,7 +5,8 @@ use crate::Message;
 use crate::commands::{curve_at, curves_of, cut_by};
 use crate::recipe::{Context, Derived, Made, ON_CURVE, OptionDef, Recipe, StepDef, Value};
 use curva_document::{Document, Shape};
-use curva_kernel::{Carry, Curve, Point, gap};
+use curva_kernel::hidden::View;
+use curva_kernel::{Carry, Curve, KernelError, Point, dot, gap, sub};
 use std::cell::RefCell;
 
 /// The command. It keeps its cutters as curves, so a cutter that is itself trimmed goes on
@@ -16,6 +17,8 @@ pub struct Trim {
 }
 
 const EXTEND_CUTTING_LINES: &str = "ExtendCuttingLines";
+/// Cuts where curves cross as seen in the active view (not confirmed in Rhino).
+const APPARENT_INTERSECTIONS: &str = "ApparentIntersections";
 /// Cuts with a line picked by two points, for this run only: not kept as an object.
 const LINE: &str = "Line";
 /// Two line points closer than this are one point, so there is no line.
@@ -50,6 +53,72 @@ fn extended_cutter(cutter: &Curve, target: &Curve) -> Curve {
         .extended_by(true, reach, Carry::Tangent)
         .and_then(|c| c.extended_by(false, reach, Carry::Tangent))
         .unwrap_or_else(|_| cutter.clone())
+}
+
+/// The view's 2D position of `p`: flat for a parallel view, from the eye for a perspective one.
+/// `None` for a point at or behind the eye.
+fn seen(p: Point, view: &View) -> Option<[f64; 2]> {
+    let d = sub(p, view.eye);
+    let scale = if view.parallel {
+        1.0
+    } else {
+        let depth = dot(d, view.forward);
+        if depth <= 0.0 {
+            return None;
+        }
+        1.0 / depth
+    };
+    Some([dot(d, view.right) * scale, dot(d, view.up) * scale])
+}
+
+/// Where two segments in the view cross: the fraction along each, when both lie within their
+/// segments.
+fn seen_crossing(a: [[f64; 2]; 2], b: [[f64; 2]; 2]) -> Option<(f64, f64)> {
+    let r = [a[1][0] - a[0][0], a[1][1] - a[0][1]];
+    let s = [b[1][0] - b[0][0], b[1][1] - b[0][1]];
+    let q = [b[0][0] - a[0][0], b[0][1] - a[0][1]];
+    let denom = r[0] * s[1] - r[1] * s[0];
+    if denom.abs() < 1e-12 {
+        return None;
+    }
+    let t = (q[0] * s[1] - q[1] * s[0]) / denom;
+    let u = (q[0] * r[1] - q[1] * r[0]) / denom;
+    ((0.0..=1.0).contains(&t) && (0.0..=1.0).contains(&u)).then_some((t, u))
+}
+
+fn seen_pair(pair: &[Point], view: &View) -> Option<[[f64; 2]; 2]> {
+    Some([seen(pair[0], view)?, seen(pair[1], view)?])
+}
+
+/// The points where `curve` meets `cutter` as seen in the view: each crossing of their sampled
+/// outlines in the view, lifted onto the curve's own sampled segment.
+fn apparent_meetings(curve: &Curve, cutter: &Curve, view: &View) -> Result<Vec<Point>, KernelError> {
+    let (along, across) = (curve.sample()?, cutter.sample()?);
+    let mut found = Vec::new();
+    for a in along.windows(2) {
+        let Some(a2) = seen_pair(a, view) else {
+            continue;
+        };
+        for b in across.windows(2) {
+            let Some(b2) = seen_pair(b, view) else {
+                continue;
+            };
+            if let Some((t, _)) = seen_crossing(a2, b2) {
+                found.push(std::array::from_fn(|i| a[0][i] + (a[1][i] - a[0][i]) * t));
+            }
+        }
+    }
+    Ok(found)
+}
+
+/// `curve` cut where it meets the cutters as seen in the view. Curves only: surfaces are not
+/// cut by Trim.
+fn cut_apparently(curve: &Curve, cutters: &[Curve], view: &View) -> Result<Vec<Curve>, KernelError> {
+    let mut points = Vec::new();
+    for cutter in cutters {
+        points.extend(apparent_meetings(curve, cutter, view)?);
+    }
+    curve.cut_at(&points)
 }
 
 /// What clicking a point would trim.
@@ -110,7 +179,11 @@ impl Trim {
                 }
             })
             .collect();
-        let pieces = cut_by(&curve, &others).map_err(|e| failed(&e))?;
+        let pieces = match cx.doc.view().filter(|_| cx.toggle(APPARENT_INTERSECTIONS)) {
+            Some(view) => cut_apparently(&curve, &others, &view),
+            None => cut_by(&curve, &others),
+        }
+        .map_err(|e| failed(&e))?;
         if pieces.len() < 2 {
             return Ok(None);
         }
@@ -137,6 +210,7 @@ impl Recipe for Trim {
     const APPLIES_EACH_ANSWER: bool = true;
     const OPTIONS: &'static [OptionDef] = &[
         OptionDef::toggle(EXTEND_CUTTING_LINES, false),
+        OptionDef::toggle(APPARENT_INTERSECTIONS, false),
         OptionDef::mode(LINE),
     ];
 
@@ -245,6 +319,7 @@ mod tests {
     use crate::Processor;
     use curva_document::Document;
     use curva_kernel::Curve;
+    use curva_kernel::hidden::View;
 
     /// A horizontal line from 0 to 10 and a vertical cutter across it at 3.
     fn start() -> (Document, Processor, u64) {
@@ -439,5 +514,50 @@ mod tests {
         assert!(processor.is_running());
         processor.click(&mut doc, [8.0, 0.0, 0.0]);
         assert!((length_of_all(&doc) - 10.0).abs() < 1e-9);
+    }
+
+    /// A view from above, looking down the z axis.
+    fn from_above() -> View {
+        View {
+            eye: [0.0, 0.0, 10.0],
+            forward: [0.0, 0.0, -1.0],
+            right: [1.0, 0.0, 0.0],
+            up: [0.0, 1.0, 0.0],
+            parallel: true,
+        }
+    }
+
+    #[test]
+    fn apparent_intersections_cut_where_curves_cross_as_seen() {
+        // The cutter at z 5 does not touch the line at z 0, but seen from above it crosses it at
+        // x 3, so with the option on the part clicked at 8 goes: 3 of the line remains.
+        let mut doc = Document::default();
+        doc.set_view(from_above());
+        doc.add(Curve::line([0.0; 3], [10.0, 0.0, 0.0]).unwrap());
+        let cutter = doc.add(Curve::line([3.0, -5.0, 5.0], [3.0, 5.0, 5.0]).unwrap());
+        let mut processor = Processor::default();
+        doc.select(&[cutter]);
+        processor.submit(&mut doc, "trim");
+        processor.submit(&mut doc, "ApparentIntersections");
+        processor.click(&mut doc, [8.0, 0.0, 0.0]);
+        assert!(
+            (length_of_all(&doc) - 13.0).abs() < 1e-6,
+            "{}",
+            length_of_all(&doc)
+        );
+    }
+
+    #[test]
+    fn without_the_option_only_real_meetings_cut() {
+        let mut doc = Document::default();
+        doc.set_view(from_above());
+        doc.add(Curve::line([0.0; 3], [10.0, 0.0, 0.0]).unwrap());
+        let cutter = doc.add(Curve::line([3.0, -5.0, 5.0], [3.0, 5.0, 5.0]).unwrap());
+        let mut processor = Processor::default();
+        doc.select(&[cutter]);
+        processor.submit(&mut doc, "trim");
+        processor.click(&mut doc, [8.0, 0.0, 0.0]);
+        // Nothing is crossed in the model: the 10 line and the 10 cutter remain.
+        assert!((length_of_all(&doc) - 20.0).abs() < 1e-6);
     }
 }
