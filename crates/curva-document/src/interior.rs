@@ -38,6 +38,41 @@ impl InteriorSide {
     }
 }
 
+/// A straight wall's piece is at least this many times the length of the shortest piece of an arc it
+/// runs into, so it is told from the arc's short pieces.
+const LONG_TIMES: f64 = 4.0;
+
+/// The straight sides in one run of segments, as first and last segment. A run that bends gently all
+/// along is one straight side. A bent run is an arc, except for a straight wall at either end of it that
+/// runs into the arc without a corner: that end segment is long where the arc's pieces are short, so it is
+/// a side of its own.
+fn straight_ends(
+    run: &[usize],
+    bend: &dyn Fn(usize) -> f64,
+    length: &dyn Fn(usize) -> f64,
+) -> Vec<(usize, usize)> {
+    let (Some(&first), Some(&last)) = (run.first(), run.last()) else {
+        return Vec::new();
+    };
+    let bent: f64 = run.iter().skip(1).map(|&i| bend(i).abs()).sum();
+    if bent < STRAIGHT_DEG {
+        return vec![(first, last)];
+    }
+    if run.len() < 2 {
+        return Vec::new();
+    }
+    let shortest = run.iter().map(|&i| length(i)).fold(f64::MAX, f64::min);
+    let long = |i: usize| shortest > 0.0 && length(i) >= LONG_TIMES * shortest;
+    let mut sides = Vec::new();
+    if long(first) {
+        sides.push((first, first));
+    }
+    if long(last) {
+        sides.push((last, last));
+    }
+    sides
+}
+
 /// An outline bends by more than this (degrees) at a corner, where a side ends.
 const CORNER_DEG: f64 = 15.0;
 /// A run of an outline between corners is a straight side when it bends by less than this in all
@@ -93,14 +128,14 @@ pub fn sides_clockwise(room: &[Point]) -> Vec<InteriorSide> {
             run.push(i);
         }
     }
+    let length_of = |i: usize| {
+        let (a, b) = (start(i), end(i));
+        (b[0] - a[0]).hypot(b[1] - a[1])
+    };
     let mut sides: Vec<InteriorSide> = runs
         .iter()
-        .filter_map(|run| {
-            let (&first_segment, &last_segment) = (run.first()?, run.last()?);
-            let bent: f64 = run.iter().skip(1).map(|&i| bend(i).abs()).sum();
-            if bent >= STRAIGHT_DEG {
-                return None;
-            }
+        .flat_map(|run| straight_ends(run, &bend, &length_of))
+        .filter_map(|(first_segment, last_segment)| {
             let (a, b) = (start(first_segment), end(last_segment));
             let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
             let length = dx.hypot(dy);
@@ -370,5 +405,44 @@ mod arc_side_tests {
         let sides = sides_clockwise(&room);
         assert_eq!(sides.len(), 4);
         assert!(sides.iter().any(|s| (s.length() - 4000.0).abs() < 1e-6));
+    }
+
+    /// A 3000 straight bottom wall runs into a semicircular arc east of it, with no corner where they
+    /// meet (the arc leaves the wall's line), and the arc comes back to a straight top wall, also with no
+    /// corner. The room is three straight sides with letters: A top, B bottom and C west, each 3000.
+    /// The straight bottom wall keeps its letter; the arc gets none.
+    #[test]
+    fn a_straight_wall_running_into_an_arc_without_a_corner_keeps_its_letter() {
+        let centre = [3000.0, 1500.0];
+        let radius = 1500.0;
+        let mut room = vec![[0.0, 0.0, 0.0], [3000.0, 0.0, 0.0]];
+        for k in 1..16 {
+            let a = -std::f64::consts::FRAC_PI_2 + std::f64::consts::PI * k as f64 / 16.0;
+            room.push([
+                centre[0] + radius * a.cos(),
+                centre[1] + radius * a.sin(),
+                0.0,
+            ]);
+        }
+        room.push([3000.0, 3000.0, 0.0]);
+        room.push([0.0, 3000.0, 0.0]);
+        let sides = sides_clockwise(&room);
+        let lengths: Vec<(String, f64)> = sides
+            .iter()
+            .map(|s| (s.reference.clone(), s.length().round()))
+            .collect();
+        assert_eq!(
+            lengths,
+            vec![
+                ("A".to_owned(), 3000.0),
+                ("B".to_owned(), 3000.0),
+                ("C".to_owned(), 3000.0),
+            ]
+        );
+        let bottom = sides.iter().find(|s| s.reference == "B").expect("B");
+        assert!(
+            bottom.inward[1] > 0.5,
+            "the bottom wall looks north into the room"
+        );
     }
 }

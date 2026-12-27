@@ -89,6 +89,10 @@ fn mark(cx: &Context<'_>, at: Point, sides: &[InteriorSide]) -> Made {
 fn wall_height_mm(doc: &Document, level: Option<u64>, outline: &[Point]) -> f64 {
     let per_unit = doc.state().unit.millimetres();
     let reach = AROUND_MM / per_unit;
+    // A wall's base is its own level's height, in millimetres.
+    let base = level
+        .and_then(|id| doc.state().levels.get(id))
+        .map_or(0.0, |l| l.elevation * per_unit);
     let tallest = doc
         .state()
         .objects
@@ -103,11 +107,52 @@ fn wall_height_mm(doc: &Document, level: Option<u64>, outline: &[Point]) -> f64 
                     .any(|pair| near_outline(middle_of(pair[0], pair[1]), outline, reach))
             })
         })
-        .map(|x| WallSettings::from_values(&x.values).height)
+        .map(|x| {
+            // The height the wall is built with: a wall reaching the level above takes the storey
+            // between, as the builder gives it.
+            let built = values_on_level(
+                &doc.state().levels,
+                per_unit,
+                x.level.clone(),
+                &x.values,
+                base,
+            );
+            WallSettings::from_values(&built).height
+        })
         .fold(None, |most: Option<f64>, h| {
             Some(most.map_or(h, |m| m.max(h)))
         });
-    tallest.map_or(interior_views::DEFAULT_WALL_HEIGHT_MM, |h| h * per_unit)
+    // The settings' height is already in millimetres, whatever the model's unit.
+    tallest.unwrap_or(interior_views::DEFAULT_WALL_HEIGHT_MM)
+}
+
+#[cfg(test)]
+mod wall_height_tests {
+    use super::*;
+    use curva_architecture::levels::values_on_level;
+    use curva_document::Document;
+    use curva_document::levels::OnLevel;
+    use serde_json::{Map, Value};
+
+    /// A wall on the ground level that reaches a level 3200 mm up is built to that height, 3200 mm, not
+    /// its own 3000. Metres model: the level's elevation is 3.2 m. The wall's own height is in metres as
+    /// the file stores it.
+    #[test]
+    fn a_wall_reaching_the_level_above_is_built_to_it() {
+        let mut doc = Document::default();
+        doc.set_unit(curva_document::Unit::Metres, false);
+        let ground = doc.add_level("Ground", 0.0).expect("ground");
+        doc.add_level("Level 2", 3.2).expect("level two");
+        let mut values = Map::new();
+        values.insert("unconnected_height".to_owned(), Value::from(3.0));
+        let reaching = OnLevel {
+            id: ground,
+            reaches_above: true,
+        };
+        let built = values_on_level(&doc.state().levels, 1000.0, Some(reaching), &values, 0.0);
+        let height_mm = WallSettings::from_values(&built).height;
+        assert!((height_mm - 3200.0).abs() < 1e-6, "got {height_mm}");
+    }
 }
 
 fn middle_of(a: Point, b: Point) -> Point {
