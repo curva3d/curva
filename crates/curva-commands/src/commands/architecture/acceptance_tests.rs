@@ -227,6 +227,61 @@ fn the_hand_cut_plan_matches_the_table() {
     check_against(&plan.doc, &plan.walls, HAND_CUT_TABLE, HAND_CUT_TOTAL);
 }
 
+/// A roof from the walls of the 8000 by 6000 box, with a 500 mm overhang: its outline is the outer face
+/// (150 mm beyond the drawn box), and the overhang is left to the roof's own setting, so the eaves
+/// reach out 500 mm once, not twice.
+#[test]
+fn a_roof_from_walls_takes_its_overhang_once_past_the_outer_face() {
+    let sides = [
+        ("0,0", "8000,0"),
+        ("8000,0", "8000,6000"),
+        ("8000,6000", "0,6000"),
+        ("0,6000", "0,0"),
+    ];
+    let mut doc = Document::default();
+    doc.set_unit(curva_document::Unit::Millimetres, false);
+    for (a, b) in sides {
+        run(&mut doc, &["wall", "height", "3000", a, b, ""]);
+    }
+    for wall in walls_of(&doc) {
+        set_layers(&mut doc, wall, &[("concrete_block", 0.3, true)]);
+        doc.edit_opo(wall, |w| {
+            w.values
+                .insert("location_line".into(), serde_json::json!("wall_centre"));
+        });
+    }
+    run(&mut doc, &["roof", "FromWalls", "Overhang", "500", ""]);
+    let roof = doc
+        .state()
+        .objects
+        .iter()
+        .find_map(|o| match &o.shape {
+            curva_document::Shape::Opo(x)
+                if x.opo_type == curva_architecture::roofs::ROOF_TYPE =>
+            {
+                Some(x.clone())
+            }
+            _ => None,
+        })
+        .expect("a roof");
+    let outline = roof
+        .inputs
+        .get(curva_document::opo::BOUNDARY)
+        .expect("an outline");
+    let lo = outline.iter().map(|p| p[0]).fold(f64::MAX, f64::min);
+    let hi = outline.iter().map(|p| p[0]).fold(f64::MIN, f64::max);
+    assert!(
+        (lo + 150.0).abs() < 1e-6 && (hi - 8150.0).abs() < 1e-6,
+        "the roof's outline is the outer face, not moved out again: {lo} to {hi}"
+    );
+    let overhang = roof
+        .values
+        .get("overhang")
+        .and_then(serde_json::Value::as_f64)
+        .expect("the overhang is kept on the roof");
+    assert!((overhang - 0.5).abs() < 1e-9, "overhang {overhang} m");
+}
+
 /// Four walls round an 8000 by 6000 box, 300 mm thick, drawn in the document's unit; the slab from
 /// them, at the outer face, is returned with the span of its outline.
 fn slab_from_box(unit: curva_document::Unit, sides: [(&str, &str); 4]) -> ([f64; 2], [f64; 2]) {
