@@ -161,6 +161,10 @@ const ZOOM_DRAG_SPEED: f64 = 0.01;
 struct Curva {
     doc: Document,
     processor: Processor,
+    /// The command lines typed, for Up, Down and the F2 history.
+    recall: command_line::recall::Recall,
+    /// Whether the F2 history window is open.
+    history_open: bool,
     /// The system's file dialogs for commands that ask for a file.
     file_dialogs: FileDialogs,
     /// The Print panel's choices and its waiting save dialog.
@@ -284,9 +288,12 @@ impl Curva {
         let (left_behind, autosave) = autosaving(&doc, benchmark);
         let panes = starting_panes(&mut doc, benchmark);
         let (settings, command_bar) = settings_and_bar(benchmark);
+        let recall = command_line::recall::Recall::from_saved(&settings.recent_lines);
         Self {
             doc,
             processor: command_processor(benchmark.is_none()),
+            recall,
+            history_open: false,
             file_dialogs: FileDialogs::default(),
             print_panel: panels::print::PrintPanel::default(),
             sheets: Sheets::default(),
@@ -561,6 +568,7 @@ impl Curva {
     }
 
     fn frame_ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
+        self.history_window(ui.ctx());
         let (down, escape) = ui.input(|i| (i.pointer.any_down(), i.key_pressed(egui::Key::Escape)));
         self.drags.observe(&mut self.doc, down, escape);
         self.take_ui_harnesses(ui);

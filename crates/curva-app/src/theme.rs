@@ -247,6 +247,9 @@ pub enum ThemeChoice {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
+    /// The command lines typed, oldest first, for Up, Down and F2; kept to the newest 200.
+    #[serde(default)]
+    pub recent_lines: Vec<String>,
     /// Which theme.
     pub theme: ThemeChoice,
     /// Frosted glass panels, or solid ones.
@@ -298,6 +301,7 @@ pub struct Settings {
 impl Default for Settings {
     fn default() -> Self {
         Self {
+            recent_lines: Vec::new(),
             theme: ThemeChoice::System,
             glass: true,
             grid: true,

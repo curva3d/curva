@@ -5,6 +5,7 @@ use crate::keymap::{self, Action};
 use crate::*;
 
 mod past;
+pub(crate) mod recall;
 mod row;
 
 pub(crate) use row::CommandLook;
@@ -101,6 +102,9 @@ impl Curva {
 
     /// Moves the highlight with the arrow keys and fills in with Tab. Returns whether it filled.
     pub(crate) fn completion_keys(&mut self, ui: &egui::Ui) -> bool {
+        if self.listed_matches().is_empty() && self.history_keys(ui) {
+            return false;
+        }
         let matches = self.listed_matches();
         let listed = !matches.is_empty();
         let (tab, down, up) = ui.input_mut(|input| {
@@ -204,6 +208,7 @@ impl Curva {
             self.processor.submit(&mut self.doc, name);
         } else if submit {
             let line = self.processor.autofilled(&self.typed, self.highlight);
+            self.remember_line(&line);
             self.typed.clear();
             self.highlight = 0;
             // With a distance or angle held, Enter places the point where the pointer aims.
@@ -213,6 +218,58 @@ impl Curva {
                 }
                 _ => self.submit_line(&line),
             }
+        }
+    }
+
+    /// Up and Down step back and forward through the lines typed, when no completion is listed.
+    /// Returns whether a key was taken.
+    fn history_keys(&mut self, ui: &egui::Ui) -> bool {
+        let (older, newer) = ui.input_mut(|input| {
+            (
+                input.consume_key(egui::Modifiers::NONE, egui::Key::ArrowUp),
+                input.consume_key(egui::Modifiers::NONE, egui::Key::ArrowDown),
+            )
+        });
+        if older && let Some(line) = self.recall.older() {
+            self.typed = line.to_owned();
+        }
+        if newer && let Some(line) = self.recall.newer() {
+            self.typed = line.to_owned();
+        }
+        older || newer
+    }
+
+    /// Keeps a line submitted on the command line for Up, Down and F2, and saves the history with
+    /// the settings. Only lines typed here come in, never text from another field.
+    fn remember_line(&mut self, line: &str) {
+        if self.recall.push(line) {
+            self.settings.recent_lines = self.recall.lines().to_vec();
+            self.save_settings();
+        }
+    }
+
+    /// The F2 window: every line kept, newest first, each with a button that copies it.
+    pub(crate) fn history_window(&mut self, ctx: &egui::Context) {
+        let lines: Vec<String> = self.recall.lines().iter().rev().cloned().collect();
+        let mut open = self.history_open;
+        let mut copied = None;
+        egui::Window::new("Command history")
+            .open(&mut open)
+            .show(ctx, |ui| {
+                egui::ScrollArea::vertical().show(ui, |ui| {
+                    for line in &lines {
+                        ui.horizontal(|ui| {
+                            ui.monospace(line);
+                            if ui.small_button("Copy").clicked() {
+                                copied = Some(line.clone());
+                            }
+                        });
+                    }
+                });
+            });
+        self.history_open = open;
+        if let Some(line) = copied {
+            ctx.copy_text(line);
         }
     }
 
@@ -240,6 +297,9 @@ impl Curva {
         }
         if ui.input(|input| input.key_pressed(egui::Key::Escape)) {
             self.escape();
+        }
+        if ui.input(|input| input.key_pressed(egui::Key::F2)) {
+            self.history_open = !self.history_open;
         }
         let keys = &self.settings.keys;
         let delete = !self.naming_layer
