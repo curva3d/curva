@@ -424,7 +424,6 @@ impl Curva {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::size_dimensions::mm_of;
     use curva_architecture::slabs::SLAB_TYPE;
     use curva_document::opo::OpoObject;
     use serde_json::json;
