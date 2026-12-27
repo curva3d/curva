@@ -181,3 +181,359 @@ mod tests {
         assert_eq!((copy.number(), copy.folder()), (None, Some("Client")));
     }
 }
+
+impl Document {
+    /// Whether the sheet's number was typed by hand, which renumbering keeps.
+    #[must_use]
+    pub fn number_is_typed(&self, id: u64) -> bool {
+        self.layout(id)
+            .is_some_and(|layout| layout.user_text.get(NUMBER_TYPED).is_some_and(|v| v == "1"))
+    }
+
+    /// Gives a sheet a number typed by hand, which renumbering keeps. False when there is no such sheet.
+    pub fn type_sheet_number(&mut self, id: u64, number: &str) -> bool {
+        self.set_layout_text(id, NUMBER, number) && self.set_layout_text(id, NUMBER_TYPED, "1")
+    }
+}
+
+impl Document {
+    /// What the chosen sheets show for a field: the value they all share, `varies` where they differ, or `None`
+    /// when no sheet has it.
+    #[must_use]
+    pub fn sheets_field(&self, ids: &[u64], key: &str) -> Option<String> {
+        let values: Vec<&str> = ids
+            .iter()
+            .filter_map(|id| self.layout(*id))
+            .map(|layout| layout.user_text.get(key).map_or("", String::as_str))
+            .collect();
+        let first = *values.first()?;
+        if values.iter().all(|v| *v == first) {
+            (!first.is_empty()).then(|| first.to_owned())
+        } else {
+            Some("Varies".to_owned())
+        }
+    }
+
+    /// Sets a field on every chosen sheet, as one change. Returns how many sheets it was set on.
+    pub fn set_field_on_sheets(&mut self, ids: &[u64], key: &str, value: &str) -> usize {
+        ids.iter()
+            .filter(|id| self.set_layout_text(**id, key, value))
+            .count()
+    }
+}
+
+#[cfg(test)]
+mod field_tests {
+    use crate::Document;
+    use crate::layouts::paper_size;
+
+    fn sheets(count: usize) -> (Document, Vec<u64>) {
+        let mut doc = Document::default();
+        let ids = (0..count)
+            .map(|_| doc.add_layout(String::new(), paper_size("A3").unwrap(), true))
+            .collect();
+        (doc, ids)
+    }
+
+    #[test]
+    fn a_field_set_on_chosen_sheets_shows_its_value_and_varies_where_they_differ() {
+        let (mut doc, ids) = sheets(3);
+        assert_eq!(doc.sheets_field(&ids, "CheckedBy"), None);
+        assert_eq!(doc.set_field_on_sheets(&ids[..2], "CheckedBy", "LV"), 2);
+        assert_eq!(
+            doc.sheets_field(&ids[..2], "CheckedBy").as_deref(),
+            Some("LV")
+        );
+        assert_eq!(
+            doc.sheets_field(&ids, "CheckedBy").as_deref(),
+            Some("Varies")
+        );
+        assert_eq!(doc.set_field_on_sheets(&ids, "CheckedBy", "MK"), 3);
+        assert_eq!(doc.sheets_field(&ids, "CheckedBy").as_deref(), Some("MK"));
+    }
+
+    #[test]
+    fn a_field_set_on_no_sheet_does_nothing() {
+        let (mut doc, _) = sheets(1);
+        assert_eq!(doc.set_field_on_sheets(&[999], "Status", "Issued"), 0);
+    }
+}
+
+/// The layout user text holding the fingerprint a sheet had when it was last printed or exported.
+pub const PRINTED: &str = "PrintedFingerprint";
+
+/// A stable 64-bit hash of a text (FNV-1a), the same in every build.
+fn fnv1a(text: &str) -> String {
+    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+    for byte in text.bytes() {
+        hash ^= u64::from(byte);
+        hash = hash.wrapping_mul(0x0100_0000_01b3);
+    }
+    format!("{hash:016x}")
+}
+
+impl Document {
+    /// A fingerprint of what a sheet prints: its own record, without the fingerprint it was last printed with.
+    #[must_use]
+    pub fn sheet_fingerprint(&self, id: u64) -> Option<String> {
+        let mut layout = self.layout(id)?.clone();
+        layout.user_text.remove(PRINTED);
+        serde_json::to_string(&layout).ok().map(|text| fnv1a(&text))
+    }
+
+    /// Whether a sheet differs from when it was last printed or exported. One never printed counts as changed.
+    #[must_use]
+    pub fn changed_since_print(&self, id: u64) -> bool {
+        let Some(now) = self.sheet_fingerprint(id) else {
+            return false;
+        };
+        self.layout(id)
+            .and_then(|layout| layout.user_text.get(PRINTED))
+            .is_none_or(|was| *was != now)
+    }
+
+    /// Records that the chosen sheets are printed as they are now.
+    pub fn mark_printed(&mut self, ids: &[u64]) {
+        for id in ids {
+            if let Some(now) = self.sheet_fingerprint(*id) {
+                self.set_layout_text(*id, PRINTED, &now);
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod print_tests {
+    use crate::Document;
+    use crate::layouts::paper_size;
+
+    #[test]
+    fn a_sheet_is_changed_until_it_is_printed_and_again_after_an_edit() {
+        let mut doc = Document::default();
+        let id = doc.add_layout(String::new(), paper_size("A3").unwrap(), true);
+        assert!(
+            doc.changed_since_print(id),
+            "never printed counts as changed"
+        );
+        doc.mark_printed(&[id]);
+        assert!(!doc.changed_since_print(id));
+        doc.set_layout_text(id, "Title", "Ground floor plan");
+        assert!(doc.changed_since_print(id));
+        doc.mark_printed(&[id]);
+        assert!(!doc.changed_since_print(id));
+    }
+
+    #[test]
+    fn recording_the_print_does_not_itself_count_as_a_change() {
+        let mut doc = Document::default();
+        let id = doc.add_layout("Plan".to_owned(), paper_size("A3").unwrap(), true);
+        doc.mark_printed(&[id]);
+        doc.mark_printed(&[id]);
+        assert!(!doc.changed_since_print(id));
+    }
+}
+
+impl Document {
+    /// The sheets in the order the Layouts panel lists them: those in no folder first, then each folder's in its
+    /// own order, with the model's order within each. A sheet no folder lists goes last. Shift, numbering and
+    /// printing all use this order.
+    #[must_use]
+    pub fn panel_order(&self) -> Vec<u64> {
+        let mut ids: Vec<u64> = Vec::new();
+        for folder in
+            std::iter::once(None).chain(self.layout_folders().iter().map(|f| Some(f.as_str())))
+        {
+            ids.extend(
+                self.layouts()
+                    .iter()
+                    .filter(|layout| layout.folder() == folder)
+                    .map(|layout| layout.id),
+            );
+        }
+        for layout in self.layouts() {
+            if !ids.contains(&layout.id) {
+                ids.push(layout.id);
+            }
+        }
+        ids
+    }
+}
+
+#[cfg(test)]
+mod order_tests {
+    use crate::Document;
+    use crate::layout_folders::FOLDER;
+    use crate::layouts::paper_size;
+
+    #[test]
+    fn the_panel_order_puts_unfiled_sheets_first_then_each_folder_with_two_folders() {
+        let mut doc = Document::default();
+        let ids: Vec<u64> = (0..5)
+            .map(|_| doc.add_layout(String::new(), paper_size("A3").unwrap(), true))
+            .collect();
+        // Model order 0..5. Folder "Plans" holds 3 and 0; folder "Sections" holds 4; 1 and 2 are unfiled.
+        assert!(doc.set_layout_text(ids[3], FOLDER, "Plans"));
+        assert!(doc.set_layout_text(ids[0], FOLDER, "Plans"));
+        assert!(doc.set_layout_text(ids[4], FOLDER, "Sections"));
+        let order = doc.panel_order();
+        assert_eq!(order.len(), 5);
+        // Unfiled first in model order, then "Plans" (its folder order first, then model order), then "Sections".
+        let folders: Vec<Option<String>> = order
+            .iter()
+            .map(|id| doc.layout(*id).and_then(|l| l.folder().map(str::to_owned)))
+            .collect();
+        assert_eq!(folders[0], None);
+        assert_eq!(folders[1], None);
+        assert_eq!(folders[2].as_deref(), Some("Plans"));
+        assert_eq!(folders[3].as_deref(), Some("Plans"));
+        assert_eq!(folders[4].as_deref(), Some("Sections"));
+        assert_eq!(&order[0..2], &[ids[1], ids[2]]);
+    }
+}
+
+impl Document {
+    /// Places several sheets in a folder, or none, before `before` (or at the end), keeping their order as given.
+    pub fn place_layouts(&mut self, ids: &[u64], folder: Option<&str>, before: Option<u64>) {
+        for id in ids {
+            self.place_layout(*id, folder, before);
+        }
+    }
+}
+
+#[cfg(test)]
+mod place_tests {
+    use crate::Document;
+    use crate::layouts::paper_size;
+
+    #[test]
+    fn several_chosen_sheets_move_to_one_folder_in_their_order() {
+        let mut doc = Document::default();
+        let ids: Vec<u64> = (0..3)
+            .map(|_| doc.add_layout(String::new(), paper_size("A3").unwrap(), true))
+            .collect();
+        doc.place_layouts(&[ids[0], ids[2]], Some("Plans"), None);
+        for id in [ids[0], ids[2]] {
+            assert_eq!(doc.layout(id).and_then(|l| l.folder()), Some("Plans"));
+        }
+        assert_eq!(doc.layout(ids[1]).and_then(|l| l.folder()), None);
+        let order = doc.panel_order();
+        assert_eq!(&order[1..], &[ids[0], ids[2]]);
+    }
+}
+
+impl Document {
+    /// Adds one revision to each chosen sheet, with the same mark, date, description and author. Returns how many
+    /// sheets got it.
+    pub fn add_revision_to_sheets(
+        &mut self,
+        ids: &[u64],
+        revision: &crate::sheet::Revision,
+    ) -> usize {
+        ids.iter()
+            .filter(|id| self.add_revision(**id, revision.clone()))
+            .count()
+    }
+}
+
+#[cfg(test)]
+mod revision_tests {
+    use crate::Document;
+    use crate::layouts::paper_size;
+    use crate::sheet::Revision;
+
+    #[test]
+    fn one_revision_goes_on_each_chosen_sheet_and_no_other() {
+        let mut doc = Document::default();
+        let ids: Vec<u64> = (0..3)
+            .map(|_| doc.add_layout(String::new(), paper_size("A3").unwrap(), true))
+            .collect();
+        let revision = Revision {
+            mark: "B".to_owned(),
+            date: "2026-12-27".to_owned(),
+            description: "Walls moved".to_owned(),
+            by: "LV".to_owned(),
+        };
+        assert_eq!(doc.add_revision_to_sheets(&[ids[0], ids[2]], &revision), 2);
+        for id in [ids[0], ids[2]] {
+            assert_eq!(
+                doc.layout(id)
+                    .and_then(|l| l.user_text.get("Revision"))
+                    .map(String::as_str),
+                Some("B")
+            );
+        }
+        assert_eq!(
+            doc.layout(ids[1]).and_then(|l| l.user_text.get("Revision")),
+            None
+        );
+        assert_eq!(doc.add_revision_to_sheets(&[999], &revision), 0);
+    }
+}
+
+/// The prefix and number of a sheet's number, such as `A-` and `107` for `A-107`; `None` when it has no digits.
+fn number_parts(doc: &Document, id: u64) -> Option<(String, u64)> {
+    let text = doc.layout(id)?.number()?;
+    let digits = text
+        .chars()
+        .rev()
+        .take_while(|c| c.is_ascii_digit())
+        .count();
+    let (head, tail) = text.split_at(text.len() - digits);
+    Some((head.to_owned(), tail.parse().ok()?))
+}
+
+impl Document {
+    /// Numbers the sheet `inserted`, which has just been placed, after the one before it, and moves the automatic
+    /// numbers after it on by one. A number typed by hand stays, and the count goes on from it. Returns how many
+    /// sheets changed.
+    pub fn renumber_after(&mut self, inserted: u64) -> usize {
+        let ids = self.panel_order();
+        let Some(at) = ids.iter().position(|id| *id == inserted) else {
+            return 0;
+        };
+        let mut changed = 0;
+        let mut last = if at > 0 {
+            number_parts(self, ids[at - 1])
+        } else {
+            None
+        };
+        if self.number_is_typed(inserted) {
+            if let Some(found) = number_parts(self, inserted) {
+                last = Some(found);
+            }
+        } else if let Some((prefix, n)) = last.clone() {
+            self.set_layout_text(inserted, NUMBER, &format!("{prefix}{}", n + 1));
+            changed += 1;
+            last = Some((prefix, n + 1));
+        }
+        for id in &ids[at + 1..] {
+            if self.number_is_typed(*id) {
+                if let Some(found) = number_parts(self, *id) {
+                    last = Some(found);
+                }
+                continue;
+            }
+            let Some((prefix, n)) = last.clone() else {
+                continue;
+            };
+            self.set_layout_text(*id, NUMBER, &format!("{prefix}{}", n + 1));
+            changed += 1;
+            last = Some((prefix, n + 1));
+        }
+        changed
+    }
+}
+
+impl Document {
+    /// Records the sheets chosen in the Layouts panel, for a command that works on several of them. Not an undo step,
+    /// and not saved.
+    pub fn set_chosen_sheets(&mut self, ids: &[u64]) {
+        self.chosen_sheets = ids.to_vec();
+    }
+
+    /// The sheets chosen in the Layouts panel, in the order they were chosen.
+    #[must_use]
+    pub fn chosen_sheets(&self) -> &[u64] {
+        &self.chosen_sheets
+    }
+}

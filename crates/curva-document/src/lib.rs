@@ -147,6 +147,8 @@ pub struct Document {
     undo_dropped: usize,
     /// What was last saved or opened, for [`Self::unsaved_changes`] (#996). Not saved.
     saved: Option<Box<unsaved::Saved>>,
+    /// The sheets chosen in the Layouts panel, for a command that works on several of them. Not saved.
+    chosen_sheets: Vec<u64>,
     /// How much undo may keep. Not saved: the app sets it from the user's settings.
     undo_limits: UndoLimits,
     path: Option<PathBuf>,
@@ -729,6 +731,7 @@ impl Document {
         crate::migrate::upgrade(&mut file).map_err(FileError)?;
         let contents: FileContents = serde_json::from_value(file).map_err(|e| failed(&e))?;
         let mut doc = Self {
+            chosen_sheets: Vec::new(),
             state: contents.state,
             views: contents.views,
             cplanes: contents.cplanes,

@@ -25,6 +25,9 @@ pub(crate) struct LayoutsUi {
     takes_f2: u64,
     /// What the search box holds.
     search: String,
+    /// The sheets chosen with Ctrl and Shift clicks, and the sheet a Shift click runs from.
+    pub(crate) chosen: Vec<u64>,
+    pub(crate) anchor: Option<u64>,
     /// The row picked, which the toolbar acts on.
     picked: Option<Row>,
     /// The row being renamed.
@@ -34,6 +37,8 @@ pub(crate) struct LayoutsUi {
     clicked_again: Option<(u64, f64)>,
     /// The folders folded shut.
     shut: BTreeSet<String>,
+    /// What the shared-field boxes hold while they are typed in, by field name.
+    drafts: std::collections::BTreeMap<String, String>,
     /// The small pictures of the sheets.
     thumbs: crate::sheet_thumbs::Thumbnails,
 }
@@ -85,8 +90,18 @@ impl LayoutsUi {
 impl Curva {
     /// The Layouts panel's contents.
     pub(crate) fn layouts_panel(&mut self, ui: &mut egui::Ui) {
+        let chosen = self.frames.layouts_ui.chosen.clone();
+        self.doc.set_chosen_sheets(&chosen);
         self.frames.layouts_ui.thumbs.update(ui.ctx(), &self.doc);
         self.new_sheet_window(ui.ctx());
+        // Escape clears the chosen sheets, unless a command is running or something is typed for it.
+        if ui.input(|input| input.key_pressed(egui::Key::Escape))
+            && !self.processor.is_running()
+            && self.typed.is_empty()
+        {
+            self.frames.layouts_ui.chosen.clear();
+            self.frames.layouts_ui.anchor = None;
+        }
         let mut asked = self.layouts_toolbar(ui);
         asked = asked.or_else(|| self.rename_asked(ui));
         ui_kit::with_gap(ui, 0.0, |ui| {
@@ -97,8 +112,18 @@ impl Curva {
                 asked = Some(a);
             }
         });
+        self.shared_fields(ui);
         if self.doc.layouts().is_empty() {
             ui.label(self.text.render(&Message::new("ui.layouts.none")));
+        }
+        // A click on the empty space under the rows clears the chosen sheets.
+        let rest = ui.allocate_response(
+            egui::vec2(ui.available_width(), ui.available_height().max(0.0)),
+            egui::Sense::click(),
+        );
+        if rest.clicked() {
+            self.frames.layouts_ui.chosen.clear();
+            self.frames.layouts_ui.anchor = None;
         }
         if let Some(asked) = asked {
             self.layouts_asked(asked);
@@ -289,7 +314,8 @@ impl Curva {
             0.0
         };
         let mut asked = None;
-        let picked = self.frames.layouts_ui.picked.as_ref() == Some(&row);
+        let picked = self.frames.layouts_ui.picked.as_ref() == Some(&row)
+            || self.frames.layouts_ui.chosen.contains(&layout.id);
         let open = self.open_layout() == Some(layout.id);
         let response = ui_kit::list_row(ui, picked, open, |ui| {
             ui_kit::tight(ui);
@@ -319,7 +345,21 @@ impl Curva {
             asked = Some(Asked::Place(dragged.0, folder, Some(layout.id)));
         }
         if response.clicked() {
-            self.frames.layouts_ui.picked = Some(row);
+            // Ctrl toggles this sheet in the chosen set, Shift takes the run from the last one, a plain click picks it alone.
+            let (ctrl, shift) = ui.input(|input| (input.modifiers.command, input.modifiers.shift));
+            let order = self.doc.panel_order();
+            let state = &mut self.frames.layouts_ui;
+            let (chosen, anchor) = crate::panels::layout_select::after_click(
+                &state.chosen,
+                state.anchor,
+                &order,
+                layout.id,
+                ctrl,
+                shift,
+            );
+            state.chosen = chosen;
+            state.anchor = anchor;
+            state.picked = Some(row);
         }
         if response.double_clicked() {
             self.frames.layouts_ui.clicked_again = None;
@@ -508,7 +548,25 @@ impl Curva {
             Asked::Rename(row) => self.rename_row(row),
             Asked::Renamed => self.renamed_row(),
             Asked::Place(id, folder, before) => {
-                self.undoable(|doc| doc.place_layout(id, folder.as_deref(), before));
+                // A sheet dragged from the chosen set takes the whole set, in panel order, unless the target is in it.
+                let chosen = self.frames.layouts_ui.chosen.clone();
+                let moving: Vec<u64> =
+                    if chosen.contains(&id) && !before.is_some_and(|b| chosen.contains(&b)) {
+                        self.doc
+                            .panel_order()
+                            .into_iter()
+                            .filter(|s| chosen.contains(s))
+                            .collect()
+                    } else {
+                        vec![id]
+                    };
+                self.undoable(|doc| {
+                    doc.place_layouts(&moving, folder.as_deref(), before);
+                    // Dragged or inserted sheets take their place in the numbers; typed numbers stay.
+                    for id in &moving {
+                        doc.renumber_after(*id);
+                    }
+                });
             }
             Asked::Resize(id, size, unit) => {
                 self.undoable(|doc| doc.resize_layout(id, size, unit));
@@ -589,9 +647,16 @@ impl Curva {
                     return;
                 }
                 let number = done.number.trim().to_owned();
+                // A number typed here is kept by renumbering; an empty one clears the number.
+                let typed = !number.is_empty()
+                    && self.doc.layout(*id).and_then(|l| l.number()).unwrap_or("") != number;
                 self.undoable(|doc| {
                     doc.rename_layout(*id, done.name.trim().to_owned());
-                    doc.set_layout_text(*id, NUMBER, &number);
+                    if typed {
+                        doc.type_sheet_number(*id, &number);
+                    } else {
+                        doc.set_layout_text(*id, NUMBER, &number);
+                    }
                     doc.set_layout_text(*id, "Title", done.title.trim());
                 });
                 if self.doc.number_taken(*id) {
@@ -674,5 +739,62 @@ mod tests {
         let mut in_folder = layouts_of(&doc, &Row::Folder(folder));
         in_folder.sort_unstable();
         assert_eq!(in_folder, [a, c]);
+    }
+}
+
+/// The sheet fields that can be set on several chosen sheets at once, by their key in the sheet's user text.
+const SHARED_FIELDS: [(&str, &str); 3] = [
+    ("DrawnBy", "ui.layouts.field.drawn_by"),
+    ("CheckedBy", "ui.layouts.field.checked_by"),
+    ("Status", "ui.layouts.field.status"),
+];
+
+impl Curva {
+    /// The fields of the chosen sheets, shown under the rows, and typed in once for all of them. A value that differs
+    /// between the chosen sheets shows as `Varies`. Typing is one undo step, made when the box is left.
+    fn shared_fields(&mut self, ui: &mut egui::Ui) {
+        let chosen = self.frames.layouts_ui.chosen.clone();
+        if chosen.is_empty() {
+            return;
+        }
+        ui_kit::section(ui, self.text.render(&Message::new("ui.layouts.shared")));
+        // Revision: the command runs on one sheet, so the first chosen sheet is opened and the command asks for its mark and text there. It is not yet applied to every chosen sheet.
+        if ui
+            .button(self.text.render(&Message::new("ui.layouts.revision")))
+            .clicked()
+        {
+            if let Some(first) = chosen.first().copied() {
+                self.stop_command();
+                self.go_to_space(Some(first));
+                self.processor.submit(&mut self.doc, "Revision");
+            }
+        }
+        for (key, label) in SHARED_FIELDS {
+            let shown = self.doc.sheets_field(&chosen, key).unwrap_or_default();
+            let mut draft = self
+                .frames
+                .layouts_ui
+                .drafts
+                .get(key)
+                .cloned()
+                .unwrap_or_else(|| shown.clone());
+            let edit = ui
+                .horizontal(|ui| {
+                    ui.label(self.text.render(&Message::new(label)));
+                    ui.add(egui::TextEdit::singleline(&mut draft))
+                })
+                .inner;
+            if edit.lost_focus() {
+                if draft != shown && draft != "Varies" {
+                    let typed = draft.clone();
+                    self.undoable(|doc| {
+                        doc.set_field_on_sheets(&chosen, key, &typed);
+                    });
+                }
+            } else if !edit.has_focus() {
+                draft = shown;
+            }
+            self.frames.layouts_ui.drafts.insert(key.to_owned(), draft);
+        }
     }
 }

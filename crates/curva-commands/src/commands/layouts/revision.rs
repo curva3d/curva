@@ -120,8 +120,23 @@ impl Command for Revision {
                     description: description.clone(),
                     by,
                 };
-                doc.add_revision(layout, row);
-                Step::Done(Some(Message::with("done.revision", vec![mark.clone()])))
+                // Several chosen sheets all get the revision, in one step; otherwise the open sheet does.
+                let chosen = doc.chosen_sheets().to_vec();
+                let ids = if chosen.len() > 1 {
+                    chosen
+                } else {
+                    vec![layout]
+                };
+                let count = doc.add_revision_to_sheets(&ids, &row);
+                let message = if ids.len() > 1 {
+                    Message::with(
+                        "done.revision_sheets",
+                        vec![mark.clone(), count.to_string()],
+                    )
+                } else {
+                    Message::with("done.revision", vec![mark.clone()])
+                };
+                Step::Done(Some(message))
             }
             _ => unexpected(),
         }
@@ -143,6 +158,23 @@ mod tests {
         assert_eq!(next_mark(Some("C09")), "C10");
         assert_eq!(next_mark(Some("3")), "4");
         assert_eq!(next_mark(Some("draft")), "A");
+    }
+
+    #[test]
+    fn with_several_sheets_chosen_one_revision_goes_on_each_and_the_line_counts_them() {
+        let mut doc = Document::default();
+        run(&mut doc, &["Layout", "", "0"]);
+        let first = doc.layouts()[0].id;
+        run(&mut doc, &["Layout", "", "0"]);
+        let second = doc.layouts()[1].id;
+        run(&mut doc, &["Layout", "", "0"]);
+        doc.set_chosen_sheets(&[first, second]);
+        run(&mut doc, &["Revision", "B", "Doors moved", ""]);
+        for id in [first, second] {
+            let sheet = doc.layout(id).expect("the sheet");
+            assert_eq!(sheet.revisions.last().map(|r| r.mark.as_str()), Some("B"));
+        }
+        assert_eq!(doc.layouts()[2].revisions.len(), 0);
     }
 
     #[test]

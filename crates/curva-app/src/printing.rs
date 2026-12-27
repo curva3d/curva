@@ -80,6 +80,10 @@ impl Curva {
             },
         };
         if let Some(report) = report {
+            // A sheet counts as printed once its file is written, so the next "changed" check starts from here.
+            if report.key.starts_with("done.") {
+                self.doc.mark_printed(&job.layouts);
+            }
             let line = self.text.render(&report);
             self.processor.note(line);
         }

@@ -166,18 +166,28 @@ impl Curva {
         self.serve_print_dialog();
         self.overwrite_question(ui.ctx());
         // Named as their tabs name them.
+        // In the Layouts panel's order, the same as Shift and numbering use.
         let layouts: Vec<(u64, String)> = self
             .doc
-            .layouts()
-            .iter()
+            .panel_order()
+            .into_iter()
             .enumerate()
-            .map(|(index, l)| (l.id, crate::sheets::layout_title(&self.text, l, index)))
+            .filter_map(|(index, id)| {
+                let l = self.doc.layout(id)?;
+                Some((id, crate::sheets::layout_title(&self.text, l, index)))
+            })
             .collect();
         let say = |key: &'static str| self.text.render(&Message::new(key));
         if layouts.is_empty() {
             ui.label(say("error.print_no_layouts"));
             return;
         }
+        // The sheets that print differently since they were last printed or exported.
+        let changed_sheets: Vec<u64> = layouts
+            .iter()
+            .map(|(id, _)| *id)
+            .filter(|id| self.doc.changed_since_print(*id))
+            .collect();
         let panel = &mut self.print_panel;
         let chosen = panel
             .chosen
@@ -194,6 +204,11 @@ impl Curva {
             ui_checks::note_spot(ui.ctx(), ("print", "none"), none.rect);
             if none.clicked() {
                 chosen.clear();
+            }
+            let changed = ui.button(say("ui.print.changed"));
+            ui_checks::note_spot(ui.ctx(), ("print", "changed"), changed.rect);
+            if changed.clicked() {
+                *chosen = changed_sheets.clone();
             }
         });
         layout_ticks(ui, chosen, &layouts);

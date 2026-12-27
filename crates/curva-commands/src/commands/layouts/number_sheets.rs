@@ -58,22 +58,7 @@ fn first_number(start: f64) -> u64 {
 /// The sheets in the order the Layouts panel lists them: those in no folder first, then each folder's, in the model's
 /// order within each. Any sheet a folder list leaves out goes last.
 fn panel_order(doc: &Document) -> Vec<u64> {
-    let folders = doc.layout_folders();
-    let mut ids: Vec<u64> = Vec::new();
-    for folder in std::iter::once(None).chain(folders.iter().map(|f| Some(f.as_str()))) {
-        ids.extend(
-            doc.layouts()
-                .iter()
-                .filter(|layout| layout.folder() == folder)
-                .map(|layout| layout.id),
-        );
-    }
-    for layout in doc.layouts() {
-        if !ids.contains(&layout.id) {
-            ids.push(layout.id);
-        }
-    }
-    ids
+    doc.panel_order()
 }
 
 /// Gives every sheet `prefix` and its place in the panel's order from `first`. Returns how many were numbered.
@@ -84,6 +69,12 @@ fn number_all(doc: &mut Document, prefix: &str, first: u64) -> usize {
         doc.set_layout_text(*id, NUMBER, &number);
     }
     ids.len()
+}
+
+/// Numbers the sheet `inserted` after the one before it, moving the automatic numbers after it on by one. See
+/// `Document::renumber_after`.
+pub fn renumber_after(doc: &mut Document, inserted: u64) -> usize {
+    doc.renumber_after(inserted)
 }
 
 #[cfg(test)]
@@ -148,5 +139,60 @@ mod tests {
         assert_eq!(numbers(&doc), vec!["S-10", "S-11"]);
         assert!(doc.undo());
         assert_eq!(numbers(&doc), vec!["", ""], "back to before the numbering");
+    }
+}
+
+#[cfg(test)]
+mod renumber_tests {
+    use super::*;
+    use crate::commands::run;
+
+    fn number(doc: &Document, id: u64) -> Option<String> {
+        doc.layout(id).and_then(|l| l.number()).map(str::to_owned)
+    }
+
+    fn twenty_sheets() -> (Document, Vec<u64>) {
+        let mut doc = Document::default();
+        for _ in 0..20 {
+            run(&mut doc, &["Layout", "", "0"]);
+        }
+        run(&mut doc, &["NumberSheets", "A-", "101"]);
+        let ids = doc.layouts().iter().map(|l| l.id).collect();
+        (doc, ids)
+    }
+
+    #[test]
+    fn a_sheet_inserted_after_a_107_is_a_108_and_the_last_becomes_a_121() {
+        let (mut doc, ids) = twenty_sheets();
+        run(&mut doc, &["Layout", "", "0"]);
+        let new = doc.layouts().last().unwrap().id;
+        doc.move_layout(new, 7);
+        renumber_after(&mut doc, new);
+        assert_eq!(number(&doc, new).as_deref(), Some("A-108"));
+        assert_eq!(number(&doc, ids[6]).as_deref(), Some("A-107"));
+        assert_eq!(number(&doc, ids[7]).as_deref(), Some("A-109"));
+        assert_eq!(number(&doc, ids[19]).as_deref(), Some("A-121"));
+    }
+
+    #[test]
+    fn a_number_typed_by_hand_stays_and_the_count_goes_on_from_it() {
+        let (mut doc, ids) = twenty_sheets();
+        assert!(doc.type_sheet_number(ids[1], "A-150"));
+        run(&mut doc, &["Layout", "", "0"]);
+        let new = doc.layouts().last().unwrap().id;
+        doc.move_layout(new, 1);
+        renumber_after(&mut doc, new);
+        assert_eq!(number(&doc, new).as_deref(), Some("A-102"));
+        assert_eq!(number(&doc, ids[1]).as_deref(), Some("A-150"));
+        assert_eq!(number(&doc, ids[2]).as_deref(), Some("A-151"));
+    }
+
+    #[test]
+    fn numbering_all_leaves_a_typed_number_alone() {
+        let (mut doc, ids) = twenty_sheets();
+        assert!(doc.type_sheet_number(ids[0], "Cover"));
+        run(&mut doc, &["NumberSheets", "A-", "201"]);
+        assert_eq!(number(&doc, ids[0]).as_deref(), Some("Cover"));
+        assert_eq!(number(&doc, ids[1]).as_deref(), Some("A-201"));
     }
 }
