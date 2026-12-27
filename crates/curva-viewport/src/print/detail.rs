@@ -1052,6 +1052,52 @@ mod tests {
         }
     }
 
+    /// On a plan (a horizontal cut) the joining of cut faces does not apply: two solids of one
+    /// material, cut by one horizontal plane, each keep their own fill, as before the join.
+    #[test]
+    fn on_a_plan_two_cut_solids_of_one_material_keep_their_own_fills() {
+        let mut doc = Document::default();
+        let left = doc.add_body(Body::cuboid([0.0; 3], [1000.0, 1000.0, 1000.0]).unwrap());
+        let right =
+            doc.add_body(Body::cuboid([1000.0, 0.0, 0.0], [1000.0, 1000.0, 1000.0]).unwrap());
+        let (sheet, frame) = sheet_with_detail(&mut doc, "Top", Some(0.01), "Shaded");
+        // One horizontal plane at z = 500 across both solids, keeping the side above it.
+        let plane = doc.add(
+            Curve::polyline(
+                vec![
+                    [-100.0, -100.0, 500.0],
+                    [2100.0, -100.0, 500.0],
+                    [2100.0, 1100.0, 500.0],
+                    [-100.0, 1100.0, 500.0],
+                ],
+                true,
+            )
+            .unwrap(),
+        );
+        doc.add_clipping_plane(ClippingPlane {
+            frame: plane,
+            flipped: false,
+            views: vec![ClipView::Detail(frame)],
+            section: SectionFill::Solid([1.0, 0.0, 0.0]),
+            hatch: None,
+        });
+        if doc.plane_cut_of(plane).is_some_and(|cut| cut.keep[2] < 0.0) {
+            doc.change_clipping_plane(plane, |clip| clip.flipped = true);
+        }
+        let marks = printed(&doc, sheet);
+        let fills_of = |id: u64| {
+            marks
+                .iter()
+                .filter(|mark| matches!(mark, Mark::Fill { source: Some(s), .. } if *s == id))
+                .count()
+        };
+        assert!(fills_of(left) >= 1, "the left solid keeps its own fill");
+        assert!(
+            fills_of(right) >= 1,
+            "the right solid keeps its own fill, not joined into the left"
+        );
+    }
+
     #[test]
     fn a_perspective_cut_fill_keeps_the_part_in_front_of_the_camera() {
         let mut doc = Document::default();
