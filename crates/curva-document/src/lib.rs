@@ -24,12 +24,13 @@ mod drag_steps;
 mod extrude;
 mod extrude_height;
 mod grips;
-mod history;
+pub mod history;
 mod identity;
 mod network;
 mod patch_record;
 mod record_surfaces;
 mod undo_budget;
+mod used_by;
 pub use drag_steps::DragSteps;
 pub use grips::Grip;
 pub use undo_budget::UndoLimits;
@@ -37,6 +38,7 @@ use undo_budget::weigh;
 pub mod blocks;
 pub use blocks::{BlockDefinition, BlockEdit, Instance, PLACED_AS_IS, Placement};
 mod disk;
+mod reading;
 pub use disk::DiskState;
 mod layers;
 mod live;
@@ -53,9 +55,12 @@ pub mod hatch;
 pub mod layout_folders;
 pub mod layouts;
 pub mod levels;
+pub mod measure;
+pub use measure::Measure;
 pub mod log_file;
 pub mod meshing;
 pub mod opo;
+mod opo_fit;
 mod organise;
 pub mod plan;
 pub mod primitive_sizes;
@@ -64,6 +69,7 @@ pub use purge::{PurgeWhat, Purged};
 pub mod progress;
 mod repairs;
 pub mod section;
+pub mod section_line;
 pub mod shape;
 pub mod shape_store;
 pub mod sheet;
@@ -78,8 +84,8 @@ mod views;
 pub use views::{SavedCPlane, SavedView, views_for_viewports};
 
 pub use history::{
-    ExtrudeOptions, LoftInput, MeshOptions, MirrorOptions, OffsetOptions, Recipe, RevolveOptions,
-    SweepOptions,
+    ExtrudeOptions, HatchOptions, LoftInput, MeshOptions, MirrorOptions, OffsetOptions, Recipe,
+    RevolveOptions, SweepOptions,
 };
 pub use network::network_families;
 pub use patch_record::{PatchMethod, PatchOptions, make_patch, patch_body};
@@ -135,6 +141,12 @@ struct Step {
 /// An open model.
 #[derive(Debug, Default)]
 pub struct Document {
+    /// The objects that could not be read when the file was opened, each named (kind, layer,
+    /// id, and the reason). The first save asks before writing the model again.
+    skipped_on_open: Vec<String>,
+    /// The fields the file has that this Curva does not know, by their path. Kept aside, and
+    /// dropped by the first save unless the user says otherwise.
+    unknown_on_open: Vec<String>,
     state: State,
     selection: BTreeSet<u64>,
     /// Earlier states, each with the selection that came with it, newest last.
@@ -514,6 +526,7 @@ impl Document {
     /// Removes objects by id.
     pub fn remove(&mut self, ids: &[u64]) {
         let ids = id_set(ids);
+        self.forget_section_lines(&ids.iter().copied().collect::<Vec<u64>>());
         self.state
             .objects
             .retain(|object| !ids.contains(&object.id));
@@ -660,6 +673,8 @@ impl Document {
         self.write_copy(path)?;
         self.path = Some(path.to_owned());
         self.disk = disk::Stamp::of_file(path);
+        self.skipped_on_open.clear();
+        self.unknown_on_open.clear();
         self.mark_saved();
         Ok(())
     }
@@ -702,6 +717,26 @@ impl Document {
         result
     }
 
+    /// The objects that were left out when this model was opened, each named by its kind, layer,
+    /// id and the reason. Empty for a model read whole, and once it has been saved.
+    #[must_use]
+    pub fn skipped_on_open(&self) -> &[String] {
+        &self.skipped_on_open
+    }
+
+    /// The fields in the file that this Curva does not know, by their path, as read on opening.
+    #[must_use]
+    pub fn unknown_on_open(&self) -> &[String] {
+        &self.unknown_on_open
+    }
+
+    /// Whether a save would drop something the file had: an object left out, or a field this
+    /// Curva does not know.
+    #[must_use]
+    pub fn left_out_on_open(&self) -> bool {
+        !self.skipped_on_open.is_empty() || !self.unknown_on_open.is_empty()
+    }
+
     /// Reads a document from a file. The undo history starts empty.
     pub fn open(path: &Path) -> Result<Self, FileError> {
         let failed = |e: &dyn std::fmt::Display| FileError(e.to_string());
@@ -726,8 +761,10 @@ impl Document {
             )));
         }
         crate::migrate::upgrade(&mut file).map_err(FileError)?;
-        let contents: FileContents = serde_json::from_value(file).map_err(|e| failed(&e))?;
+        let (contents, skipped_on_open, unknown_on_open) = reading::read_contents(&mut file)?;
         let mut doc = Self {
+            skipped_on_open,
+            unknown_on_open,
             state: contents.state,
             views: contents.views,
             cplanes: contents.cplanes,
