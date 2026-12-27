@@ -426,7 +426,7 @@ pub fn totals_row(fields: &[&Field], rows: &[Vec<String>]) -> Vec<String> {
         .enumerate()
         .map(|(at, field)| match field.key {
             "count" => rows.iter().map(|row| times(row)).sum::<f64>().to_string(),
-            "area" | "volume" | "gross" | "net" => {
+            "length" | "area" | "volume" | "gross" | "net" => {
                 let sum: f64 = rows
                     .iter()
                     .filter_map(|row| row[at].parse::<f64>().ok().map(|v| v * times(row)))

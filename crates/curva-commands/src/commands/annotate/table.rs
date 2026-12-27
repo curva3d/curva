@@ -15,7 +15,7 @@ use curva_document::schedule::{
 };
 use curva_document::schedule::{SCHEDULE_KEY, TABLE_KEY, TOTALS_KEY, View};
 
-/// The option that puts a totals line at the foot of the table, on by default.
+/// The option that puts a totals line at the foot of the table, off by default.
 const TOTALS: &str = "Totals";
 /// The option that puts the heading row, with the names of the columns, at the top, on by default.
 const HEADING: &str = "Heading";
@@ -121,7 +121,7 @@ pub struct Table;
 impl Recipe for Table {
     const NAME: &'static str = "table";
     const OPTIONS: &'static [OptionDef] = &[
-        OptionDef::toggle(TOTALS, true),
+        OptionDef::toggle(TOTALS, false),
         OptionDef::toggle(HEADING, true),
         OptionDef::toggle(GROUP, false),
         OptionDef::name(LEVEL, ""),

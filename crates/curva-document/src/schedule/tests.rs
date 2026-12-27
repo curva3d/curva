@@ -246,3 +246,17 @@ fn renumbering_all_reads_the_plan_left_to_right_and_top_to_bottom() {
         ]
     );
 }
+
+#[test]
+fn the_totals_line_sums_length_as_well_as_area_and_volume() {
+    let fields: Vec<&crate::schedule_fields::Field> =
+        crate::schedule_fields::fields_of("walls").iter().collect();
+    let at = |key: &str| fields.iter().position(|field| field.key == key).unwrap();
+    let mut first = vec![String::new(); fields.len()];
+    first[at("length")] = "3.00".to_owned();
+    first[at("count")] = "1".to_owned();
+    let mut second = first.clone();
+    second[at("length")] = "2.50".to_owned();
+    let total = crate::schedule::totals_row(&fields, &[first, second]);
+    assert_eq!(total[at("length")], "5.50");
+}
