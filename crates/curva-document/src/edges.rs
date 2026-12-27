@@ -78,11 +78,12 @@ impl Document {
             }
         }
         for (id, shape) in inputs {
-            let result = self.state.object(id).and_then(|o| o.input_of);
-            if result.is_some_and(|r| changed.contains(&r)) {
-                changed.push(id);
-                self.replace_shape_all(id, shape);
-            } else if !self.count_left(&[id]).is_empty() {
+            let follows = self
+                .state
+                .object(id)
+                .and_then(|o| o.input_of)
+                .is_some_and(|r| changed.contains(&r));
+            if follows || !self.count_left(&[id]).is_empty() {
                 changed.push(id);
                 self.replace_shape_all(id, shape);
             }
