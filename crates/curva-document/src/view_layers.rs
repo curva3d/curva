@@ -106,6 +106,19 @@ impl Document {
     }
 }
 
+/// Puts back a step's view layers when undone (`redo` false, the `before` list) or repeated
+/// (`redo` true, the `after` list). A step with no view change does nothing.
+pub(crate) fn replay(doc: &mut Document, change: Option<&ViewLayers>, redo: bool) {
+    if let Some(change) = change {
+        let hidden = if redo {
+            change.after.clone()
+        } else {
+            change.before.clone()
+        };
+        doc.set_view_layers(&change.name, hidden);
+    }
+}
+
 /// One change to a view's hidden layers, held by the undo step that made it: the value before
 /// and after. Undo sets `before`, redo sets `after`, and nothing else in the history touches views.
 #[derive(Clone, Debug, PartialEq)]

@@ -138,8 +138,6 @@ struct Step {
     state: State,
     selection: BTreeSet<u64>,
     bytes: usize,
-    /// Set only by a change to one view's layers (`view_layers`): the view's hidden layers
-    /// before and after. Every other step leaves the saved views alone.
     view_layers: Option<view_layers::ViewLayers>,
 }
 
@@ -652,9 +650,7 @@ impl Document {
         };
         let now = std::mem::replace(&mut self.state, state);
         let selection = std::mem::replace(&mut self.selection, selection);
-        if let Some(change) = &view_layers {
-            self.set_view_layers(&change.name, change.before.clone());
-        }
+        view_layers::replay(self, view_layers.as_ref(), false);
         let mut step = self.step(now, selection);
         step.view_layers = view_layers;
         self.redo.push(step);
@@ -675,9 +671,7 @@ impl Document {
         };
         let now = std::mem::replace(&mut self.state, state);
         let selection = std::mem::replace(&mut self.selection, selection);
-        if let Some(change) = &view_layers {
-            self.set_view_layers(&change.name, change.after.clone());
-        }
+        view_layers::replay(self, view_layers.as_ref(), true);
         let mut step = self.step(now, selection);
         step.view_layers = view_layers;
         self.undo.push(step);
