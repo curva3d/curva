@@ -104,13 +104,21 @@ mod tests {
 
     #[test]
     fn units_shows_the_total_in_the_unit_chosen() {
-        // Seven millimetres is 0.007 metres.
+        // Seven millimetres is 0.007 metres. The unit is chosen first, then the objects are taken
+        // from the selection with Enter: a selection made before the command is used at once.
         let mut doc = Document::default();
         let a = doc.add(Curve::line([0.0; 3], [3.0, 0.0, 0.0]).unwrap());
         let b = doc.add(Curve::line([0.0; 3], [0.0, 4.0, 0.0]).unwrap());
+        let mut processor = crate::Processor::default();
+        processor.submit(&mut doc, "length");
+        processor.submit(&mut doc, "Units");
+        processor.submit(&mut doc, "Metres");
         doc.select(&[a, b]);
-        let mut processor = run(&mut doc, &["length", "Units", "Metres"]);
         processor.submit(&mut doc, "");
-        assert!(processor.log()[0].contains("0.007"), "{:?}", processor.log());
+        assert!(
+            processor.log()[0].contains("0.007"),
+            "{:?}",
+            processor.log()
+        );
     }
 }

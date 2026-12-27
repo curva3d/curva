@@ -232,7 +232,9 @@ impl LinearDimension {
             .sum();
         let side = if off < 0.0 { -1.0 } else { 1.0 };
         let shift = side * self.made.len() as f64 * baseline_spacing(doc);
-        Some(std::array::from_fn(|i| placed.line[i] + placed.axis[i] * shift))
+        Some(std::array::from_fn(|i| {
+            placed.line[i] + placed.axis[i] * shift
+        }))
     }
 }
 
@@ -433,7 +435,12 @@ mod tests {
     fn continue_starts_each_dimension_where_the_last_ended_until_enter() {
         let mut doc = Document::default();
         // Continue is remembered: the first dimension runs 0 to 30, the next 30 to 60.
-        run(&mut doc, &["Dim", "Continue", "0,0", "30,0", "15,10", "60,0", "45,10", ""]);
+        run(
+            &mut doc,
+            &[
+                "Dim", "Continue", "0,0", "30,0", "15,10", "60,0", "45,10", "",
+            ],
+        );
         let all = dimensions(&doc);
         assert_eq!(all.len(), 2);
         assert!((all[1].first[0] - 30.0).abs() < 1e-9);
@@ -443,14 +450,22 @@ mod tests {
     #[test]
     fn undo_takes_the_last_dimension_off_and_asks_its_start_again() {
         let mut doc = Document::default();
-        run(&mut doc, &["Dim", "Continue", "0,0", "30,0", "15,10", "60,0", "45,10", "Undo", ""]);
+        run(
+            &mut doc,
+            &[
+                "Dim", "Continue", "0,0", "30,0", "15,10", "60,0", "45,10", "Undo", "",
+            ],
+        );
         assert_eq!(dimensions(&doc).len(), 1);
     }
 
     #[test]
     fn baseline_starts_each_dimension_at_the_first_point_and_further_out() {
         let mut doc = Document::default();
-        run(&mut doc, &["Dim", "Baseline", "0,0", "30,0", "15,10", "60,0", ""]);
+        run(
+            &mut doc,
+            &["Dim", "Baseline", "0,0", "30,0", "15,10", "60,0", ""],
+        );
         let all = dimensions(&doc);
         assert_eq!(all.len(), 2);
         assert!(all[1].first[0].abs() < 1e-9);
@@ -462,7 +477,10 @@ mod tests {
     #[test]
     fn baseline_turns_continue_off() {
         let mut doc = Document::default();
-        run(&mut doc, &["Dim", "Continue", "Baseline", "0,0", "30,0", "15,10"]);
+        run(
+            &mut doc,
+            &["Dim", "Continue", "Baseline", "0,0", "30,0", "15,10"],
+        );
         assert_eq!(dimensions(&doc).len(), 1);
     }
 
@@ -480,7 +498,10 @@ mod tests {
             place: Place::Corner(0),
             at: [0.0, 0.0, 0.0],
         }));
-        run(&mut doc, &["Dim", "Baseline", "0,0", "30,0", "15,10", "60,0", ""]);
+        run(
+            &mut doc,
+            &["Dim", "Baseline", "0,0", "30,0", "15,10", "60,0", ""],
+        );
         doc.set_pick_tie(None);
         let ids: Vec<u64> = doc
             .state()

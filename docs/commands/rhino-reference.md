@@ -146,6 +146,14 @@ Rhino's steps in order, Rhino's options, which of them Curva has, and its status
 | SelClosedMesh | none: adds the meshes that are closed (#851) | none | none | partial |
 | SelSubD | none: adds every SubD (#851) | none | none | partial |
 | SelID | Object ID to select: one id, then it ends; a hidden or locked object is not taken (#851). Curva's ids are whole numbers, Rhino's GUIDs | none | none | done |
+| SelWall | Curva's own: select walls by their class (Rhino has no such command; not confirmed in Rhino) | none | none | done |
+| SelSlab | Curva's own: select slabs by their class (Rhino has no such command; not confirmed in Rhino) | none | none | done |
+| SelBeam | Curva's own: select beams by their class (Rhino has no such command; not confirmed in Rhino) | none | none | done |
+| SelColumn | Curva's own: select columns by their class (Rhino has no such command; not confirmed in Rhino) | none | none | done |
+| OneLayerOff | Curva's own: turn off every layer but the one of the chosen object (not confirmed in Rhino) | none | none | partly |
+| OneLayerOn | Curva's own: turn on every layer but the one of the chosen object (not confirmed in Rhino) | none | none | partly |
+| OneLayerLock | Curva's own: lock every layer but the one of the chosen object (not confirmed in Rhino) | none | none | partly |
+| SetLayerToObject | Curva's own: make the current layer the layer of the chosen object (not confirmed in Rhino) | none | none | partly |
 | SelGroup | Group name to select (the dashed form; Rhino's own lists the groups): case counts, `*` stands for any run of characters and `?` for any one. Adds the members to the selection, leaving out hidden ones and locked ones, which Rhino 8 selected; an unknown name adds nothing and says nothing (#851) | none | none | done |
 | SelChain | Select curve in chain: one curve. The selection made beforehand does not answer it and is kept, the chain added to it. Where several curves carry the chain on, Select connected curve. Press Enter when done: a curve picked there carries it on, Enter takes the curve made last, and it asks again at the next branch. A closed curve joins a chain at its seam, and nothing chains from one picked (#851) | `ChainContinuity`, `Direction`, `GapTolerance`, `AngleTolerance`; where the chain branches `Undo`, `Next`, `All` | `ChainContinuity`, `Direction`, `GapTolerance`, `AngleTolerance`, `Undo` | partly |
 | SelWindow | Drag a window to select objects: a box dragged takes what is wholly inside it, whichever way it is dragged; or a corner typed or clicked, then Other corner. Adds to the selection | none | none | done |
