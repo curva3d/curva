@@ -431,6 +431,7 @@ mod tests {
         // A copy of a sheet has nothing in the model to preview: it copies the sheet, not the model.
         "DuplicateLayout",
         "WallFromCurves",
+        "WallFromSolid",
         "SectionDraw",
         "WallSetPath",
         "WallSplit",
