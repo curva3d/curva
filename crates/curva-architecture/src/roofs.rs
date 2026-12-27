@@ -231,6 +231,46 @@ fn evaluate(
         .map_err(failed)
 }
 
+/// Millimetres a roof corner may lie outside a wall's built shape and still count as on it.
+const ON_WALL_MM: f64 = 1.0;
+
+/// The highest top of the built walls that a roof corner lies on, in the model's unit, or `None`
+/// when no wall is under any corner. A wall counts when its built shape, grown by a millimetre,
+/// contains a corner in plan. `unit` is millimetres per model unit.
+#[must_use]
+pub fn wall_top_under(doc: &Document, corners: &[Point], unit: f64) -> Option<f64> {
+    let walls: Vec<u64> = doc
+        .state()
+        .objects
+        .iter()
+        .filter(|o| {
+            doc.opo_object(o.id)
+                .is_some_and(|w| w.opo_type == crate::walls::WALL_TYPE)
+        })
+        .map(|o| o.id)
+        .collect();
+    let tolerance = ON_WALL_MM / unit;
+    let mut top: Option<f64> = None;
+    for wall in crate::builder::rebuild(doc, &walls) {
+        for shape in wall.shapes.unwrap_or_default() {
+            let Shape::Body(body) = shape else { continue };
+            let Ok((low, high)) = body.bounds() else {
+                continue;
+            };
+            let under = corners.iter().any(|c| {
+                c[0] >= low[0] - tolerance
+                    && c[0] <= high[0] + tolerance
+                    && c[1] >= low[1] - tolerance
+                    && c[1] <= high[1] + tolerance
+            });
+            if under {
+                top = Some(top.map_or(high[2], |t| t.max(high[2])));
+            }
+        }
+    }
+    top
+}
+
 /// The solids of a roof on `outline` (in plan, in the model's unit, at the height of its first
 /// corner), with `holes` cut through every layer, and these settings. `unit` is the model's unit in
 /// millimetres. The outline is a rectangle at any angle (four corners), or an L (six corners) for

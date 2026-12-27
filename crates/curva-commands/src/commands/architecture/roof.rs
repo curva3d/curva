@@ -9,14 +9,16 @@ use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef, point_run, run_po
 use curva_architecture::roof_overhang;
 use curva_architecture::roofs::{self, ROOF_TYPE, Values};
 use curva_architecture::slabs;
-use curva_document::Shape;
 use curva_document::levels::OnLevel;
 use curva_document::opo::{BOUNDARY, OpoObject};
+use curva_document::{Document, Shape};
 use curva_kernel::{Curve, Point};
 
 use super::slab::{Floor, picked};
 
 const TYPE: &str = "Type";
+/// The default height of a wall, in millimetres, when a storey has no level above it.
+const DEFAULT_WALL_MM: f64 = 3000.0;
 const SLOPE: &str = "Slope";
 const CURVES: &str = "Curves";
 const THREE_POINT: &str = "3Point";
@@ -220,11 +222,16 @@ impl Recipe for Roof {
         let mut add = Vec::new();
         for floor in floors {
             let (mut outline, mut holes) = (floor.outline, floor.holes);
-            if let Some(level) = level {
+            let base = if cx.typed(ELEVATION) {
+                level.map(|level| level.elevation)
+            } else {
+                default_base(cx.doc, &outline, level, unit)
+            };
+            if let Some(z) = base {
                 outline
                     .iter_mut()
                     .chain(holes.iter_mut().flatten())
-                    .for_each(|p| p[2] = level.elevation);
+                    .for_each(|p| p[2] = z);
             }
             // A refusal is said in a sentence, the same one the Properties panel shows.
             if let Err(refusal) = roof_overhang::check(&built, &outline) {
@@ -253,6 +260,29 @@ impl Recipe for Roof {
             ..Made::default()
         })
     }
+}
+
+/// Where a roof stands when no elevation is typed: the highest top of the walls under its corners,
+/// else the current level's elevation plus its height to the next level, or the default wall height
+/// when there is none. `None` when there is no wall and no level, so the roof keeps its drawn height.
+fn default_base(
+    doc: &Document,
+    corners: &[Point],
+    level: Option<&curva_document::levels::Level>,
+    unit: f64,
+) -> Option<f64> {
+    if let Some(top) = curva_architecture::roofs::wall_top_under(doc, corners, unit) {
+        return Some(top);
+    }
+    let level = level?;
+    let height = doc
+        .state()
+        .levels
+        .above(level.id)
+        .map_or(DEFAULT_WALL_MM / unit, |next| {
+            next.elevation - level.elevation
+        });
+    Some(level.elevation + height)
 }
 
 /// The settings the options ask for. Lengths are given in metres, as the roof's inputs are.
@@ -335,12 +365,103 @@ mod tests {
         );
         let roof = roofs(&doc).remove(0);
         assert_eq!(roof.level.map(|l| l.id), Some(first));
-        assert_eq!(roof.inputs["boundary"][0][2], 3000.0);
+        // No wall under it and no level above: it stands on the storey's default wall height, 3 m
+        // above the level, so 6 m here.
+        assert_eq!(roof.inputs["boundary"][0][2], 6000.0);
         doc.set_level_elevation(first, 3500.0);
-        assert_eq!(roofs(&doc)[0].inputs["boundary"][0][2], 3500.0);
+        assert_eq!(roofs(&doc)[0].inputs["boundary"][0][2], 6500.0);
         let id = doc.state().objects.last().expect("the roof").id;
+        // Moving it to the ground floor puts it at that level's elevation, as before.
         assert!(doc.put_on_level(id, Some(ground)));
         assert_eq!(roofs(&doc)[0].inputs["boundary"][0][2], 0.0);
+    }
+
+    /// A 6 m by 4 m box of walls on the current level, closed by the last wall.
+    fn box_of_walls(doc: &mut Document) {
+        run(doc, &["Wall", "0,0", "6000,0", "6000,4000", "0,4000", ""]);
+        run(doc, &["Wall", "0,4000", "0,0", ""]);
+    }
+
+    /// The first roof's boundary height, in the model's unit.
+    fn roof_height(doc: &Document) -> f64 {
+        roofs(doc)[0].inputs["boundary"][0][2]
+    }
+
+    #[test]
+    fn a_roof_on_walls_stands_on_their_top() {
+        let mut doc = Document::default();
+        doc.add_level("Ground floor", 0.0).expect("a level");
+        box_of_walls(&mut doc);
+        run(
+            &mut doc,
+            &["roof", "0,0", "6000,0", "6000,4000", "0,4000", ""],
+        );
+        assert_eq!(
+            roof_height(&doc),
+            3000.0,
+            "the walls are 3 m, so the roof stands on them"
+        );
+    }
+
+    #[test]
+    fn a_roof_over_walls_of_two_heights_stands_on_the_higher_top() {
+        // Ground walls top out at 3 m; first-floor walls on the same box at 3 m rise to 6 m. The
+        // roof over both takes the higher top.
+        let mut doc = Document::default();
+        let ground = doc.add_level("Ground floor", 0.0).expect("a level");
+        let first = doc.add_level("First floor", 3000.0).expect("a level");
+        doc.set_current_level(ground);
+        box_of_walls(&mut doc);
+        doc.set_current_level(first);
+        box_of_walls(&mut doc);
+        run(
+            &mut doc,
+            &["roof", "0,0", "6000,0", "6000,4000", "0,4000", ""],
+        );
+        assert_eq!(roof_height(&doc), 6000.0);
+    }
+
+    #[test]
+    fn a_roof_with_no_walls_stands_the_storey_height_above_its_level() {
+        let mut doc = Document::default();
+        let ground = doc.add_level("Ground floor", 0.0).expect("a level");
+        doc.add_level("First floor", 3500.0).expect("a level");
+        doc.set_current_level(ground);
+        run(
+            &mut doc,
+            &["roof", "0,0", "6000,0", "6000,4000", "0,4000", ""],
+        );
+        assert_eq!(
+            roof_height(&doc),
+            3500.0,
+            "up to the next level, 3.5 m above the ground"
+        );
+    }
+
+    #[test]
+    fn a_roof_with_no_walls_and_no_level_above_stands_the_default_wall_height() {
+        let mut doc = Document::default();
+        doc.add_level("Ground floor", 0.0).expect("a level");
+        run(
+            &mut doc,
+            &["roof", "0,0", "6000,0", "6000,4000", "0,4000", ""],
+        );
+        assert_eq!(roof_height(&doc), 3000.0);
+    }
+
+    #[test]
+    fn in_a_metre_model_the_roof_stands_on_walls_of_3_metres() {
+        let mut doc = Document::default();
+        doc.set_unit(curva_document::Unit::Metres, false);
+        doc.add_level("Ground floor", 0.0).expect("a level");
+        run(&mut doc, &["Wall", "0,0", "6,0", "6,4", "0,4", ""]);
+        run(&mut doc, &["Wall", "0,4", "0,0", ""]);
+        run(&mut doc, &["roof", "0,0", "6,0", "6,4", "0,4", ""]);
+        let height = roof_height(&doc);
+        assert!(
+            (height - 3.0).abs() < 1e-9,
+            "3 m in a metre model, got {height}"
+        );
     }
 
     fn roofs(doc: &Document) -> Vec<OpoObject> {

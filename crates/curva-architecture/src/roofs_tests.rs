@@ -312,6 +312,28 @@ mod edge_rule_tests {
     }
 
     #[test]
+    fn a_gable_roof_on_10_by_6_m_is_closed_and_has_a_volume() {
+        // Each layer of the gable roof is a closed solid: every edge shared by two faces, with a
+        // positive volume that fits inside the box its outline and ridge make.
+        let rect = plan(&[[0.0, 0.0], [10000.0, 0.0], [10000.0, 6000.0], [0.0, 6000.0]]);
+        let solids = solids(&rect, &[], &values("gable", DEFAULT_SLOPE), 1.0).expect("builds");
+        assert!(!solids.is_empty());
+        for body in &solids {
+            assert!(
+                body.is_solid(),
+                "a gable layer is an open surface, not a closed solid"
+            );
+            let volume = body.volume().expect("a solid");
+            let (low, high) = body.bounds().expect("bounds");
+            let boxed = (high[0] - low[0]) * (high[1] - low[1]) * (high[2] - low[2]);
+            assert!(
+                volume > 0.0 && volume < boxed,
+                "volume {volume} in a box of {boxed}"
+            );
+        }
+    }
+
+    #[test]
     fn a_gable_roof_on_10_by_6_m_rises_the_same_height_as_its_hip() {
         let rect = plan(&[[0.0, 0.0], [10000.0, 0.0], [10000.0, 6000.0], [0.0, 6000.0]]);
         let solids = solids(&rect, &[], &values("gable", DEFAULT_SLOPE), 1.0).expect("builds");
