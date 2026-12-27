@@ -2226,3 +2226,61 @@ fn a_section_line_keeps_its_depth_flip_reference_and_marked_arrows_in_a_3dm_file
         (3000.0, true, "A", false)
     );
 }
+
+#[test]
+fn a_dimension_style_at_1_100_in_a_metre_model_comes_back_as_it_does_in_millimetres() {
+    use curva_document::Unit;
+    use curva_document::annotation::{
+        Annotation, AnnotationStyle, Dimension, DimensionKind, standard_styles,
+    };
+    let mut state = State {
+        annotation_scale: 100.0,
+        unit: Unit::Metres,
+        ..State::default()
+    };
+    let mut styles = standard_styles(false);
+    styles.push(AnnotationStyle {
+        id: 40,
+        name: "Plans".to_owned(),
+        font: None,
+        text_height: 3.5,
+        imperial: false,
+        arrow_size: Some(2.0),
+        extension_offset: Some(1.0),
+        extension_extension: Some(1.5),
+        text_gap: Some(0.8),
+        linear_resolution: Some(1),
+    });
+    state.annotation_styles = styles;
+    let dimension = Dimension {
+        kind: DimensionKind::Horizontal,
+        first: [0.0; 3],
+        second: [5.0, 0.0, 0.0],
+        line: [0.0, 0.8, 0.0],
+        x: [1.0, 0.0, 0.0],
+        y: [0.0, 1.0, 0.0],
+        style: 40,
+        text: None,
+    };
+    state
+        .objects
+        .push(object(0, Shape::Annotation(Annotation::Dimension(dimension)), 0).into());
+    state.next_id = 1;
+    // The sizes are on paper, so a metre model draws them as a millimetre one does: 350 and 200.
+    let back = round_trip(&state);
+    let style = back
+        .annotation_styles
+        .iter()
+        .find(|s| s.name == "Plans")
+        .expect("the style comes back");
+    assert!(
+        (style.text_height - 350.0).abs() < 1e-9,
+        "{}",
+        style.text_height
+    );
+    assert!(
+        (style.arrow_size.unwrap() - 200.0).abs() < 1e-9,
+        "{:?}",
+        style.arrow_size
+    );
+}
