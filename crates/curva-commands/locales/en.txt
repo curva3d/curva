@@ -2210,6 +2210,6 @@ done.sectionline = Section line {0} added.
 error.sectionline = A section line needs at least two points
 error.sectionline.taken = The reference {0} is already used by another section line
 error.export_nothing = Nothing to write: the selection has no visible objects, so no file was written.
-done.export_left_out = Wrote {0} objects to {1}; {2} hidden object(s) were left out.
+done.export_left_out = Wrote {0} objects to {1}; {2} hidden object(s) were left out. ({3})
 error.mesh_none = There are no meshes, SubDs, surfaces or solids to write.
 error.step_none = There are no surfaces or solids to write to a STEP file.
