@@ -156,7 +156,9 @@ impl Curva {
     /// The layers as the table reads them. Copied only when the layers have changed since the last
     /// frame, so a large model does not copy its layers every frame.
     fn layer_state_cache(&self, ui: &mut egui::Ui) -> Arc<curva_document::State> {
-        let key = ui.scope_id().with_salt(egui::IdSalt::new("layer table state"));
+        let key = ui
+            .scope_id()
+            .with_salt(egui::IdSalt::new("layer table state"));
         let cached: Option<Arc<curva_document::State>> = ui.data(|d| d.get_temp(key));
         if let Some(state) = cached
             && state.layers == self.doc.layers()
