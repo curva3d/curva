@@ -19,6 +19,7 @@ fn same<T: PartialEq>(doc: &Document, selection: &[u64], of: impl Fn(&Object) ->
 impl Curva {
     /// The layer, colour, print width and linetype of the objects in `selection`.
     pub(super) fn shared_properties(&mut self, ui: &mut egui::Ui, selection: &[u64]) {
+        self.plan_property(ui, selection);
         self.layer_property(ui, selection);
         self.colour_property(ui, selection);
         self.width_property(ui, selection);
