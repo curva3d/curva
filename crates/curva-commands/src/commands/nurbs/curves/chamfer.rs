@@ -42,6 +42,26 @@ impl Recipe for Chamfer {
         steps
     }
 
+    /// Two picks on one curve cannot chamfer each other: refused with the reason, and asked again.
+    fn accepts(&self, cx: &Context<'_>) -> Result<(), Message> {
+        let (Some(a), Some(b)) = (
+            cx.values.first().and_then(Value::point),
+            cx.values.get(1).and_then(Value::point),
+        ) else {
+            return Ok(());
+        };
+        let (Ok(Some((first_id, _))), Ok(Some((second_id, _)))) = (
+            curve_at(cx.doc, a, crate::recipe::on_curve(cx.doc.state().unit)),
+            curve_at(cx.doc, b, crate::recipe::on_curve(cx.doc.state().unit)),
+        ) else {
+            return Ok(());
+        };
+        if first_id == second_id {
+            return Err(Message::new("error.chamfer_one_curve"));
+        }
+        Ok(())
+    }
+
     fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
         let (Some(a), Some(b)) = (
             cx.values.first().and_then(Value::point),

@@ -4,6 +4,7 @@
 
 use super::corner::{EXTEND_ARCS, EXTEND_OTHERS, JOIN, TRIM, corner_made, offered, reach};
 use crate::Message;
+use crate::commands::architecture::wall_corner;
 use crate::commands::curve_at;
 use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef, Value, on_curve};
 use curva_document::Shape;
@@ -74,7 +75,7 @@ impl Recipe for Fillet {
 
     fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
         let pick = |prompt| {
-            let step = StepDef::pick(prompt).number_sets(RADIUS);
+            let step = StepDef::pick_curve_or_wall(prompt).number_sets(RADIUS);
             offered(cx, step, Some(RADIUS), &[DYNAMIC])
         };
         let mut steps = vec![pick("prompt.fillet.first")];
@@ -87,6 +88,27 @@ impl Recipe for Fillet {
         steps
     }
 
+    /// Two picks at one spot of one curve leave nothing to fillet: refused with the reason, and
+    /// asked again. Two spots on one curve are fine.
+    fn accepts(&self, cx: &Context<'_>) -> Result<(), Message> {
+        let (Some(a), Some(b)) = (
+            cx.values.first().and_then(Value::point),
+            cx.values.get(1).and_then(Value::point),
+        ) else {
+            return Ok(());
+        };
+        let (Ok(Some((first_id, _))), Ok(Some((second_id, _)))) = (
+            curve_at(cx.doc, a, crate::recipe::on_curve(cx.doc.state().unit)),
+            curve_at(cx.doc, b, crate::recipe::on_curve(cx.doc.state().unit)),
+        ) else {
+            return Ok(());
+        };
+        if first_id == second_id && gap(a, b) <= crate::recipe::on_curve(cx.doc.state().unit) {
+            return Err(Message::new("error.fillet_same_spot"));
+        }
+        Ok(())
+    }
+
     fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
         let (Some(a), Some(b)) = (
             cx.values.first().and_then(Value::point),
@@ -94,6 +116,17 @@ impl Recipe for Fillet {
         ) else {
             return Ok(Made::default());
         };
+        if let Some(made) = wall_corner::corner(cx, a, b) {
+            // Walls always meet in a sharp corner; a radius above 0 is said not to be used.
+            return if radius_of(cx) == 0.0 {
+                made
+            } else {
+                made.map(|mut made| {
+                    made.message = Some(Message::new("done.wallcorner.sharp"));
+                    made
+                })
+            };
+        }
         let failed =
             |e: curva_kernel::KernelError| Message::with("error.geometry", vec![e.to_string()]);
         let (Some((first_id, first)), Some((second_id, second))) = (

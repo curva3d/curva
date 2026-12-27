@@ -96,6 +96,32 @@ impl Recipe for Match {
         steps
     }
 
+    /// Two picks on one curve cannot match each other: refused with the reason, and asked again.
+    fn accepts(&self, cx: &Context<'_>) -> Result<(), Message> {
+        let (Some(at_a), Some(at_b)) = (
+            cx.values.first().and_then(Value::point),
+            cx.values.get(1).and_then(Value::point),
+        ) else {
+            return Ok(());
+        };
+        let (Ok(Some((id, a))), Ok(Some((b_id, _)))) = (
+            curve_at(cx.doc, at_a, crate::recipe::on_curve(cx.doc.state().unit)),
+            curve_at(cx.doc, at_b, crate::recipe::on_curve(cx.doc.state().unit)),
+        ) else {
+            return Ok(());
+        };
+        // Two ends of one curve may be matched to each other (to confirm in Rhino); the same end twice may not.
+        if id == b_id {
+            let Ok(spline) = Spline::of(&a) else {
+                return Ok(());
+            };
+            if picked_end(&spline, at_a) == picked_end(&spline, at_b) {
+                return Err(Message::new("error.match_same_end"));
+            }
+        }
+        Ok(())
+    }
+
     fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
         let (Some(at_a), Some(at_b)) = (
             cx.values.first().and_then(Value::point),
@@ -109,9 +135,6 @@ impl Recipe for Match {
         ) else {
             return Ok(Made::default());
         };
-        if id == b_id {
-            return Ok(Made::default());
-        }
         let (a, b) = (
             Spline::of(&a).map_err(|e| failed(&e))?,
             Spline::of(&b).map_err(|e| failed(&e))?,

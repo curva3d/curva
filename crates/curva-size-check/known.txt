@@ -2,7 +2,6 @@
 # split. An entry may only shrink; remove it once it is within the limit. Never add to it.
 fn crates/curva-3dm/src/import/surfaces.rs nurbs_surface 85
 fn crates/curva-document/src/annotation/arc_length.rs parts 88
-fn crates/curva-document/src/annotation/linear.rs parts 82
 fn crates/curva-document/src/sheet.rs scale_bar_parts 102
 fn crates/curva-document/src/sheet.rs table_parts 115
 fn crates/curva-dxf/src/dims.rs dimension_in 111
