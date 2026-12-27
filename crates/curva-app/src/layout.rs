@@ -1407,6 +1407,15 @@ mod tests {
         );
         assert_eq!(rect(&corner).min, before.min);
         assert_eq!(rect(&corner).max, before.max + vec2(24.0, 24.0));
+        // Pulled far past the window, it stops at the window's edge.
+        let far = layout.resized_from(
+            Piece::Properties,
+            side(false, true, false, true),
+            vec2(9000.0, 9000.0),
+            screen,
+        );
+        assert_eq!(rect(&far).min, before.min);
+        assert_eq!(rect(&far).max, screen.shrink(GAP).max);
         // Docked on the right, only its inner edge moves.
         let docked = Layout::default();
         let before = rect(&docked);
