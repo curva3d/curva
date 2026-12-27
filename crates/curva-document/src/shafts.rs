@@ -21,7 +21,5 @@ mod tests {
         assert!(reaches(0.0, 6000.0, 5800.0, 6000.0));
         // A shaft from 3200 mm to 6000 mm only touches the first slab's top face: not cut.
         assert!(!reaches(3200.0, 6000.0, 0.0, 200.0));
-        // In metres: from 3.2 m up, touching the slab at 0 to 0.2 m.
-        assert!(!reaches(3200.0, 6000.0, 0.0, 200.0));
     }
 }
