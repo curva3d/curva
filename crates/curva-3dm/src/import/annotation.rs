@@ -305,6 +305,8 @@ pub(super) fn styles_in(
     let per_unit = file_mm / if imperial { 25.4 } else { 1.0 };
     let mut out = BTreeMap::new();
     for style in styles {
+        // The sizes are on paper: the style's scale makes them the model's.
+        let per_unit = per_unit * style_scale(style);
         let name = style.name.trim();
         let base = note_style_base(name, styles).unwrap_or(name);
         let id = match state
@@ -338,6 +340,11 @@ pub(super) fn styles_in(
         out.insert(style.id, id);
     }
     out
+}
+
+/// The drawing scale of a Rhino style: 1 for a file that writes none, so its sizes stay as they are.
+fn style_scale(style: &model::DimStyle) -> f64 {
+    if style.scale > 0.0 { style.scale } else { 1.0 }
 }
 
 /// For a style named as Curva names one made for a note ("ISO 3.5 7 Centre"), the style it was
