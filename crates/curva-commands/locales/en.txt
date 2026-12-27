@@ -2211,3 +2211,4 @@ ui.views.plan_title = New plan
 ui.views.search = Search views
 ui.views.unlock = Unlock
 ui.views.update = Update
+ui.views.duplicate_annotation = Duplicate with annotation
