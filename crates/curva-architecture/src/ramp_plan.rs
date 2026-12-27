@@ -1,21 +1,19 @@
 //! A ramp's plan: the outline of each flight, an arrow up its first run, and its slope in percent.
-//! The outlines and the arrow are drawn in model units; the slope's text is drawn at its height on
-//! paper, in millimetres.
+//! The outlines and the arrow are drawn in model units; the slope's text is drawn at the document's
+//! annotation text height, which is its size on paper.
 
 use crate::ramp_object::{self, Values};
-use curva_document::annotation::text::{Text, TextAlign};
+use curva_document::annotation::{Text, TextAlign};
 use curva_document::plan::{Level, PlanCurve, PlanData, PlanRole, PlanText};
 use curva_kernel::{Curve, Point};
 
 /// The half angle of the arrow's head, in radians: 30 degrees.
 const HEAD_ANGLE: f64 = std::f64::consts::FRAC_PI_6;
-/// The height of the slope's text on paper, in millimetres.
-const TEXT_HEIGHT_MM: f64 = 3.0;
 
 /// The plan of a ramp with these values along its path: each flight's outline, an arrow up the
 /// first run, and the slope in percent beside it. Values and path are in model units.
 #[must_use]
-pub fn plan_of(values: &Values, path: &[Point]) -> PlanData {
+pub fn plan_of(values: &Values, path: &[Point], text_height: f64) -> PlanData {
     let mut plan = PlanData::default();
     let width = ramp_object::number(values, "width").unwrap_or(0.0);
     let rise = ramp_object::number(values, "rise").unwrap_or(0.0);
@@ -62,7 +60,7 @@ pub fn plan_of(values: &Values, path: &[Point]) -> PlanData {
             origin,
             x: [1.0, 0.0, 0.0],
             y: [0.0, 1.0, 0.0],
-            height: TEXT_HEIGHT_MM,
+            height: text_height,
             font: None,
             align: TextAlign::Left,
             style: 0,
@@ -96,7 +94,7 @@ mod tests {
     fn a_ramp_plan_has_an_outline_per_flight_an_arrow_and_its_percent() {
         let values = ramp_object::new_values(1200.0, 150.0, 3000.0);
         let path = vec![[0.0, 0.0, 0.0], [50000.0, 0.0, 0.0]];
-        let plan = plan_of(&values, &path);
+        let plan = plan_of(&values, &path, 2.5);
         // One outline, two arrow lines, and the text.
         assert_eq!(plan.curves.len(), 3);
         assert_eq!(plan.texts.len(), 1);

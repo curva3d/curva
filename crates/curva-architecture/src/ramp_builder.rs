@@ -22,7 +22,10 @@ pub(crate) fn rebuild_each(
         let Some(object) = doc.opo_object(id) else {
             continue;
         };
-        match rebuild(id, object, unit) {
+        let text_height = doc
+            .annotation_style(doc.current_annotation_style())
+            .text_height;
+        match rebuild(id, object, unit, text_height) {
             Ok(made) => out.push(made),
             Err(reason) => failed.push((vec![id], reason)),
         }
@@ -30,7 +33,7 @@ pub(crate) fn rebuild_each(
 }
 
 /// A ramp object's copy, as the document keeps it.
-fn rebuild(id: u64, object: &OpoObject, unit: f64) -> Result<Rebuilt, String> {
+fn rebuild(id: u64, object: &OpoObject, unit: f64, text_height: f64) -> Result<Rebuilt, String> {
     let path: Vec<Point> = object
         .inputs
         .get(PATH)
@@ -48,7 +51,7 @@ fn rebuild(id: u64, object: &OpoObject, unit: f64) -> Result<Rebuilt, String> {
         shapes: Some(bodies.into_iter().map(Shape::Body).collect()),
         placement: Some(PLACED_AS_IS),
         opo_type: None,
-        plan: Some(ramp_plan::plan_of(&values, &path)),
+        plan: Some(ramp_plan::plan_of(&values, &path, text_height)),
     })
 }
 

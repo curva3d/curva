@@ -11,10 +11,11 @@ use crate::dimension_edit::{Typing, typed_value, typing_field};
 use crate::dimension_layout;
 use crate::grips;
 use crate::*;
+use curva_architecture::ramp_object::{self, MAX_PERCENT, RAMP_TYPE};
 use curva_architecture::walls::WALL_TYPE;
 use curva_document::Document;
 use curva_document::Shape;
-use curva_document::opo::OpoObject;
+use curva_document::opo::{OpoObject, PATH};
 use curva_kernel::Point;
 use serde_json::json;
 
@@ -88,6 +89,7 @@ pub(crate) fn size_lines(doc: &Document, id: u64) -> Vec<SizeLine> {
     };
     match object.opo_type.as_str() {
         WALL_TYPE => wall_lines(doc, id, object),
+        RAMP_TYPE => ramp_lines(doc, object),
         _ => Vec::new(),
     }
 }
@@ -478,6 +480,50 @@ pub(crate) fn set_line_length(doc: &mut Document, id: u64, mm: f64, near: usize)
         }
         Err(_) => false,
     }
+}
+
+/// A ramp's rise, from its start up to its top. Typing it sets the rise, if the slope it makes stays
+/// within the steepest allowed.
+fn ramp_lines(doc: &Document, object: &OpoObject) -> Vec<SizeLine> {
+    let Some(first) = object
+        .inputs
+        .get(PATH)
+        .and_then(|path| path.first().copied())
+    else {
+        return Vec::new();
+    };
+    let Some(mm) = ramp_object::number(&object.values, "rise") else {
+        return Vec::new();
+    };
+    vec![SizeLine {
+        name: "Rise".into(),
+        from: first,
+        to: [first[0], first[1], first[2] + mm * model_per_mm(doc)],
+        prefer: egui::vec2(-1.0, 0.0),
+        mm,
+        set: Setter::Fixed(set_ramp_rise),
+    }]
+}
+
+/// Sets a ramp's rise, in millimetres. False when the rise is not positive, or the slope it makes is
+/// above the steepest allowed.
+fn set_ramp_rise(doc: &mut Document, id: u64, mm: f64, _near: usize) -> bool {
+    let Some(object) = doc.opo_object(id).filter(|o| o.opo_type == RAMP_TYPE) else {
+        return false;
+    };
+    let Some(path) = object.inputs.get(PATH).cloned() else {
+        return false;
+    };
+    let unit = doc.state().unit.millimetres();
+    let width = ramp_object::number(&object.values, "width").unwrap_or(0.0) / unit;
+    let run_mm = ramp_object::run(&path, width) * unit;
+    if !(mm.is_finite() && mm > 0.0) || run_mm <= 0.0 || mm / run_mm * 100.0 > MAX_PERCENT {
+        return false;
+    }
+    doc.edit_opo(id, |ramp| {
+        ramp.values.insert("rise".to_owned(), json!(mm));
+    });
+    true
 }
 
 /// A wall's length along its plan line, and its height above its start.
