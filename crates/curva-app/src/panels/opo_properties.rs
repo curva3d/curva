@@ -37,19 +37,6 @@ fn store(values: &mut serde_json::Map<String, Value>, name: &str, value: Value, 
 
 /// A number edited in place: while it is dragged or typed in, its value waits in egui's memory;
 /// it is returned once, when the drag is let go or the typing ends, and only if it changed.
-pub(crate) fn committed_number(
-    ui: &mut egui::Ui,
-    key: egui::Id,
-    shown: f64,
-    range: RangeInclusive<f64>,
-    speed: f64,
-) -> Option<f64> {
-    committed_drag(ui, key, shown, |number| {
-        egui::DragValue::new(number).range(range).speed(speed)
-    })
-}
-
-/// [`committed_number`] with a number field of the caller's own making.
 pub(crate) fn committed_drag(
     ui: &mut egui::Ui,
     key: egui::Id,
