@@ -34,7 +34,7 @@ the solid's place.
 **Undo.** The history snapshot covers the list, the solid objects and the rebuild, so undo needs no work of its own.
 
 **Tests (hand-worked, in both units).** A wall 4000 by 300 by 3000 mm: volume 3.60 m³. Cut a box of
-1000 by 300 by 1000 mm: 3.30 m³. Add a box of 500 by 300 by 500 mm: 3.375 m³. Undo returns each. Extract
+1000 by 300 by 1000 mm: 3.30 m³. Add a box of 500 by 300 by 500 mm, from z 2800 to 3300 mm, across the top of the wall: 0.045 m³ of it sticks out, so 3.645 m³. Undo returns each. Extract
 returns the cut box where it was.
 
 ## Open choices (for the coordinator)

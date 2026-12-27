@@ -2,6 +2,7 @@
 //! and are built with them (spec `docs/specs/architecture-solids.md`). The solids leave the model
 //! as objects of their own; `ExtractSolids` takes them back out where they are.
 
+use super::solid_plan::{NOT_TOUCHING, touching};
 use crate::Message;
 use crate::commands::bodies_of;
 use crate::recipe::{Context, Edit, Made, OptionDef, Recipe, StepDef, Value};
@@ -33,30 +34,37 @@ impl Recipe for AddSolids {
         let walls: Vec<u64> = walls
             .iter()
             .copied()
-            .filter(|id| cx.doc.opo_object(*id).is_some_and(|o| o.opo_type == WALL_TYPE))
+            .filter(|id| {
+                cx.doc
+                    .opo_object(*id)
+                    .is_some_and(|o| o.opo_type == WALL_TYPE)
+            })
             .collect();
         let bodies = bodies_of(cx.doc, solids);
         let mut made = Made::default();
         if walls.is_empty() || bodies.is_empty() {
             return Ok(made);
         }
-        for &wall in &walls {
+        // Each solid joins the picked walls it touches; one that touches none refuses the pick.
+        let plan = touching(cx.doc, &walls, &bodies, NOT_TOUCHING)?;
+        for (wall, taken) in &plan {
             let mut inputs: Vec<LoftInput> = cx
                 .doc
-                .recipe_of(wall)
+                .recipe_of(*wall)
                 .filter(Memory::is_solids)
                 .map(|record| record.inputs().to_vec())
                 .unwrap_or_default();
-            inputs.extend(bodies.iter().map(|(_, body)| LoftInput::Solid {
+            inputs.extend(taken.iter().map(|&k| LoftInput::Solid {
                 role: SolidRole::Added,
-                body: body.clone(),
+                body: bodies[k].1.clone(),
             }));
-            made.edits.push(Edit::WallSolids(wall, Memory::solids(inputs)));
+            made.edits
+                .push(Edit::WallSolids(*wall, Memory::solids(inputs)));
         }
         made.remove.extend(bodies.iter().map(|(id, _)| *id));
         made.message = Some(Message::with(
             "done.addsolids",
-            vec![bodies.len().to_string(), walls.len().to_string()],
+            vec![bodies.len().to_string(), plan.len().to_string()],
         ));
         Ok(made)
     }
