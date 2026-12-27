@@ -23,7 +23,7 @@ const FROM_CURVES: &str = "FromCurves";
 const START: &str = "prompt.railing.start";
 const NEXT: &str = "prompt.railing.next";
 const HEIGHT: &str = "Height";
-const ELEVATION: &str = "Elevation";
+const ELEVATION: &str = "BaseOffset";
 const INFILL: &str = "Infill";
 const POST_SIZE: &str = "PostSize";
 const POST_SPACING: &str = "PostSpacing";
@@ -42,9 +42,9 @@ const ALIGNMENTS: [&str; 3] = ["Centre", "Right", "Left"];
 /// The options a path point or a curve pick offers.
 const SETTINGS: [&str; 12] = [
     HEIGHT,
-    ELEVATION,
     ALIGNMENT,
     OFFSET,
+    ELEVATION,
     INFILL,
     POST_SIZE,
     POST_SPACING,
@@ -180,6 +180,10 @@ impl Recipe for Railing {
             let paths = curve_paths(cx, &mut used)?;
             return railings_of(cx, paths, used);
         }
+        // Enter with no path of two points: say why, unless this is only a preview.
+        if !cx.previewing && runs_of(cx.values).iter().all(|(path, _)| path.len() < 2) {
+            return Err(Message::new("error.railing.two_points"));
+        }
         let mut made = Made::default();
         for (path, closed_at) in runs_of(cx.values) {
             let next = match closed_at {
@@ -198,7 +202,12 @@ impl Recipe for Railing {
 /// options as they stood then.
 fn railings_of(cx: &Context<'_>, paths: Vec<Vec<Point>>, used: Vec<u64>) -> Result<Made, Message> {
     if paths.is_empty() {
-        return Ok(Made::default());
+        // Nothing picked to follow: a preview stays silent, a railing asked for says why.
+        return if cx.previewing {
+            Ok(Made::default())
+        } else {
+            Err(Message::new("error.railing.no_curves"))
+        };
     }
     let unit = cx.doc.state().unit.millimetres();
     let settings = settings(cx);
