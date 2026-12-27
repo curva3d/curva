@@ -167,8 +167,8 @@ Rhino's steps in order, Rhino's options, which of them Curva has, and its status
 | Command | Rhino's steps | Rhino's options | In Curva | Status |
 |---|---|---|---|---|
 | Distance | First point; second point | `Units` | none | partly |
-| Length | Select curves or edges | `Units` | none | partly |
-| Area | Select objects | `Units` | none | partly |
+| Length | Select curves or edges | `Units` | Units | partly |
+| Area | Select objects | `Units` | Units | partly |
 | Volume | Select objects | `Units` | none | partly |
 
 ## Views and files
@@ -409,7 +409,7 @@ measured value.
 | Dim | Two points; a third point places the dimension line; horizontal or vertical | `AnnotationStyle` `Object` `Continue` `Undo` `Baseline` `Vertical` `Horizontal` | `Vertical` `Horizontal` `Continue` `Baseline` `Undo`: Continue and Baseline are Yes/No, remembered in the session, one on at a time; plain Dim ends after one dimension; with Continue, each next starts where the last ended until Enter; with Baseline, each starts at the first point, further out by twice the text height plus twice the text gap, times the drawing scale (not yet checked against Rhino 8's help page); the current annotation style | partly (not built: AnnotationStyle, Object) |
 | DimAligned | Two points; a third point places the dimension line, parallel to the points | `AnnotationStyle` `Object` `Continue` `Baseline` `Undo` | the current annotation style | partly |
 | DimRotated | The rotation angle (typed, or two points); two points; a third point places the dimension line | `AnnotationStyle` `Object` `Continue` `Baseline` | typed angle; the current annotation style | partly |
-| DimAngle | An arc, or two lines (polyline segments, linear edges); the dimension location | `AnnotationStyle` `Points` | the current annotation style; lines only (no polyline segments or edges yet); the smaller of the four angles that holds the arc point | partly |
+| DimAngle | An arc, or two lines (polyline segments, linear edges); the dimension location | `AnnotationStyle` `Points` | the current annotation style; lines and polyline segments (edges not yet); the smaller of the four angles that holds the arc point | partly |
 | DimRadius | A curve; the dimension location; measured as projected to the construction plane | `AnnotationStyle` `PointOnCurve` | the current annotation style; the pick sets where the arrow lands (PointOnCurve behaviour); circles and arcs only, in their own plane | partly |
 | DimDiameter | A curve; the dimension location | `AnnotationStyle` | the current annotation style; circles and arcs only | partly |
 | DimOrdinate | A dimension point; a leader end (X or Y implied by direction); Enter ends | `AnnotationStyle` `XDatum` `YDatum` `Basepoint` `KinkOffset` | `XDatum` `YDatum` (chosen again, back to implied) `Basepoint` (the world origin until set) `KinkOffset` (both kinks; unset is twice the text height); the current annotation style | partly |
@@ -444,7 +444,7 @@ pattern, scale and rotation in a dialog; Curva takes them as command options.
 
 | Command | Rhino's steps | Rhino's options | In Curva | Status |
 |---|---|---|---|---|
-| Hatch | Closed planar curves, or with `Boundary=Yes` curves and clicks inside the regions they make; then the dialog: pattern, base point, rotation, scale, background, display colour, show boundary, fill style (solid; linear or radial gradients, reflected or wrapped, with repeat and colour stops) | `Boundary` `CombineRegions` `AllRegions` | `Pattern` `Scale` `Rotation` `Boundary` (regions always combined); curves inside others are holes; the pattern starts at the world origin; pattern, scale and rotation in Properties; resizing keeps the pattern's size, turning turns it. Not yet: gradients, background, base point while hatching (SetHatchBasePoint moves it after), pattern dots, boundary following its curves | partly |
+| Hatch | Closed planar curves, or with `Boundary=Yes` curves and clicks inside the regions they make; then the dialog: pattern, base point, rotation, scale, background, display colour, show boundary, fill style (solid; linear or radial gradients, reflected or wrapped, with repeat and colour stops) | `Boundary` `CombineRegions` `AllRegions` | `Pattern` `Scale` `Rotation` `Boundary` `BasePoint` (regions always combined); curves inside others are holes; the pattern starts at the world origin; pattern, scale and rotation in Properties; resizing keeps the pattern's size, turning turns it. Not yet: gradients, background, pattern dots, boundary following its curves | partly |
 | SetHatchBasePoint | Select hatches; the new base point | none | none: the patterns move to start at the point; the outlines stay (not on the command framework yet) | partly |
 | HatchPatterns | The hatch pattern dialog: the document's patterns, with Import (a `.pat` file), Export, rename, delete and set current | none | none: a `.pat` file's patterns join the model's (one of the same name takes its place); sizes in inches when the file says `;%UNITS=INCH`, else millimetres. Not yet: the dialog, Export, rename, delete | partly |
 | HatchBase | Changes the base point of hatches | none | none | missing |
