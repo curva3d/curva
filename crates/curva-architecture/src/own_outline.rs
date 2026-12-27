@@ -1,10 +1,25 @@
 //! The outline of a profile made from several picked curves (`ProfileFromCurve`): one outline,
-//! with the curves inside it as its holes, all in one plane. Points are in millimetres, as the
-//! profile is kept; `tolerance` is in millimetres too.
+//! with the curves inside it as its holes, all in one plane. Points and curves are in millimetres,
+//! as the profile is kept; `tolerance` is in millimetres too. Each curve is kept as it was picked
+//! (a circle stays a circle), placed in the profile's plane.
 
 use crate::own_profile::{
     Point2, Point3, Refusal, cross, crosses_itself, dot, length, plane, sub, without_repeats,
 };
+use curva_document::ProfileCurve;
+use curva_kernel::Curve;
+
+/// One picked curve: its points in millimetres (for the checks), whether it closes, and the curve
+/// itself in millimetres, as it was picked.
+#[derive(Clone, Debug)]
+pub struct Pick {
+    /// The curve's drawn points, in order.
+    pub points: Vec<Point3>,
+    /// Whether the curve closes on itself.
+    pub closed: bool,
+    /// The curve as picked, in millimetres.
+    pub curve: Curve,
+}
 
 /// A profile's outline and holes in the plane of its curves, with the frame they are in.
 #[derive(Clone, Debug, PartialEq)]
@@ -15,10 +30,10 @@ pub struct Outline {
     pub along: Point3,
     /// The unit direction of the frame's Y.
     pub across: Point3,
-    /// The outline, in order, in millimetres in the frame.
-    pub outline: Vec<Point2>,
-    /// The holes, each in order, in millimetres in the frame.
-    pub holes: Vec<Vec<Point2>>,
+    /// The outline, as the curve was picked, in millimetres in the frame's plane (Z zero).
+    pub outline: ProfileCurve,
+    /// The holes, each as its curve was picked, in millimetres in the same plane.
+    pub holes: Vec<ProfileCurve>,
 }
 
 impl Outline {
@@ -68,22 +83,17 @@ fn cleaned(points: &[Point3], closed: bool, tolerance: f64) -> Result<Vec<Point3
     Ok(pts)
 }
 
-/// The outline and holes of the curves picked for a profile: `loops[i]` is one curve's points,
-/// closed when `closed[i]` says so. The curves must lie in one plane, cross nothing, and nest
-/// as one outline with holes: exactly one curve is inside none of the others, and every other
-/// curve is inside that one and no other.
+/// The outline and holes of the curves picked for a profile. The curves must lie in one plane,
+/// cross nothing, and nest as one outline with holes: exactly one curve is inside none of the
+/// others, and every other curve is inside that one and no other.
 ///
 /// # Errors
 ///
 /// [`Refusal`] for the first reason the curves cannot be one profile.
-pub fn shape_of(
-    loops: &[Vec<Point3>],
-    closed: &[bool],
-    tolerance: f64,
-) -> Result<Outline, Refusal> {
-    let mut cleaned_loops = Vec::with_capacity(loops.len());
-    for (points, closed) in loops.iter().zip(closed) {
-        cleaned_loops.push(cleaned(points, *closed, tolerance)?);
+pub fn shape_of(picks: &[Pick], tolerance: f64) -> Result<Outline, Refusal> {
+    let mut cleaned_loops = Vec::with_capacity(picks.len());
+    for pick in picks {
+        cleaned_loops.push(cleaned(&pick.points, pick.closed, tolerance)?);
     }
     let first = cleaned_loops.first().ok_or(Refusal::TooFewPoints)?;
     let (origin, normal) = plane(first, tolerance).ok_or(Refusal::TooFewPoints)?;
@@ -114,16 +124,19 @@ pub fn shape_of(
     {
         return Err(Refusal::SelfCrossing);
     }
-    nest(planar, origin, along, across)
+    let (outer, holes) = nest(&planar)?;
+    let to = |i: usize| to_plane(&picks[i].curve, origin, along, across);
+    Ok(Outline {
+        origin,
+        along,
+        across,
+        outline: to(outer)?,
+        holes: holes.into_iter().map(to).collect::<Result<_, _>>()?,
+    })
 }
 
-/// Sorts the rings into one outline and its holes, by how many other rings hold each.
-fn nest(
-    planar: Vec<Vec<Point2>>,
-    origin: Point3,
-    along: Point3,
-    across: Point3,
-) -> Result<Outline, Refusal> {
+/// The index of the one ring that holds no other, and the indices of the rings inside it.
+fn nest(planar: &[Vec<Point2>]) -> Result<(usize, Vec<usize>), Refusal> {
     let depth: Vec<usize> = (0..planar.len())
         .map(|i| {
             (0..planar.len())
@@ -136,17 +149,28 @@ fn nest(
         return Err(Refusal::NotOneOutline);
     }
     let outer = outers[0];
-    let holes = (0..planar.len())
-        .filter(|&i| i != outer)
-        .map(|i| planar[i].clone())
-        .collect();
-    Ok(Outline {
-        origin,
-        along,
-        across,
-        outline: planar[outer].clone(),
-        holes,
-    })
+    Ok((outer, (0..planar.len()).filter(|&i| i != outer).collect()))
+}
+
+/// The curve, moved from the model into the profile's plane: its point `origin + x along + y
+/// across` becomes `(x, y, 0)`. Its kind stays (a circle stays a circle).
+fn to_plane(
+    curve: &Curve,
+    origin: Point3,
+    along: Point3,
+    across: Point3,
+) -> Result<ProfileCurve, Refusal> {
+    let mut map = [[0.0; 4]; 4];
+    for i in 0..3 {
+        map[i][0] = along[i];
+        map[i][1] = across[i];
+    }
+    map[3][0] = -dot(origin, along);
+    map[3][1] = -dot(origin, across);
+    let flat = curve
+        .mapped_affine_keeping_kind(map)
+        .map_err(|_| Refusal::Unreadable)?;
+    ProfileCurve::new(flat).map_err(|_| Refusal::NotFlat)
 }
 
 #[cfg(test)]
@@ -162,52 +186,73 @@ mod tests {
         ]
     }
 
+    /// A closed polyline pick through `points`.
+    fn pick(points: Vec<Point3>) -> Pick {
+        Pick {
+            curve: Curve::polyline(points.clone(), true).expect("a polyline"),
+            points,
+            closed: true,
+        }
+    }
+
     #[test]
     fn a_square_with_a_square_inside_is_an_outline_with_one_hole() {
         // 300 mm outline, 100 mm hole inside it: the hole is the second curve.
-        let loops = vec![square(0.0, 0.0, 300.0), square(100.0, 100.0, 100.0)];
-        let shape = shape_of(&loops, &[true, true], 0.001).expect("one outline with a hole");
-        assert_eq!(shape.outline.len(), 4);
+        let picks = vec![
+            pick(square(0.0, 0.0, 300.0)),
+            pick(square(100.0, 100.0, 100.0)),
+        ];
+        let shape = shape_of(&picks, 0.001).expect("one outline with a hole");
         assert_eq!(shape.holes.len(), 1);
+        // 300 x 300 less 100 x 100 is 80 000 mm2 (the outline's own area is 90 000 mm2).
+        let outline = shape.outline.area().expect("a closed outline");
+        let hole = shape.holes[0].area().expect("a closed hole");
+        assert!((outline - hole - 80_000.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn a_circle_is_kept_as_a_circle_in_the_plane() {
+        // A circle of radius 100 mm in the plane z = 0, picked as a circle.
+        let circle = Curve::circle([0.0, 0.0, 0.0], 100.0).expect("a circle");
+        let pick = Pick {
+            points: circle.sample().expect("drawn"),
+            closed: true,
+            curve: circle,
+        };
+        let shape = shape_of(&[pick], 0.001).expect("a circle is a profile");
+        assert!(matches!(shape.outline.curve(), Curve::Circle { .. }));
     }
 
     #[test]
     fn two_separate_outlines_are_refused() {
-        let loops = vec![square(0.0, 0.0, 100.0), square(500.0, 0.0, 100.0)];
-        assert_eq!(
-            shape_of(&loops, &[true, true], 0.001),
-            Err(Refusal::NotOneOutline)
-        );
+        let picks = vec![
+            pick(square(0.0, 0.0, 100.0)),
+            pick(square(500.0, 0.0, 100.0)),
+        ];
+        assert_eq!(shape_of(&picks, 0.001), Err(Refusal::NotOneOutline));
     }
 
     #[test]
     fn a_curve_inside_a_hole_is_refused() {
-        let loops = vec![
-            square(0.0, 0.0, 300.0),
-            square(50.0, 50.0, 200.0),
-            square(100.0, 100.0, 50.0),
+        let picks = vec![
+            pick(square(0.0, 0.0, 300.0)),
+            pick(square(50.0, 50.0, 200.0)),
+            pick(square(100.0, 100.0, 50.0)),
         ];
-        assert_eq!(
-            shape_of(&loops, &[true, true, true], 0.001),
-            Err(Refusal::NotOneOutline)
-        );
+        assert_eq!(shape_of(&picks, 0.001), Err(Refusal::NotOneOutline));
     }
 
     #[test]
     fn curves_in_two_planes_are_refused_as_not_flat() {
         let mut upright = square(0.0, 0.0, 100.0);
         upright[2][2] = 40.0;
-        let loops = vec![square(0.0, 0.0, 300.0), upright];
-        assert_eq!(
-            shape_of(&loops, &[true, true], 0.001),
-            Err(Refusal::NotFlat)
-        );
+        let picks = vec![pick(square(0.0, 0.0, 300.0)), pick(upright)];
+        assert_eq!(shape_of(&picks, 0.001), Err(Refusal::NotFlat));
     }
 
     #[test]
     fn a_picked_point_projects_into_the_frame() {
-        let loops = vec![square(0.0, 0.0, 300.0)];
-        let shape = shape_of(&loops, &[true], 0.001).expect("a square");
+        let shape = shape_of(&[pick(square(0.0, 0.0, 300.0))], 0.001).expect("a square");
         assert_eq!(shape.project([150.0, 150.0, 0.0]), [150.0, 150.0]);
     }
 }

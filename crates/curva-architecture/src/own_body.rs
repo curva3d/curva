@@ -9,7 +9,7 @@
 //! when OPO takes a profile of its own.
 
 use crate::walls::{WallError, failed};
-use curva_document::OwnProfile;
+use curva_document::{OwnProfile, ProfileCurve};
 use curva_kernel::{Body, Curve, Point};
 use serde_json::{Map, Value};
 
@@ -58,38 +58,35 @@ fn across(axis: Point) -> Option<(Point, Point)> {
     Some((u, v))
 }
 
-/// A closed loop of the profile's plane, placed in the model: its points are the base-relative
-/// millimetres turned into the model's unit along `u` and `v` from `origin`.
+/// A closed loop of the profile's plane, placed in the model as the curve it was picked as (a
+/// circle stays a circle): the plane's point `(x, y)` in millimetres goes to
+/// `origin + u (x - base) / unit + v (y - base) / unit`, where `unit` is the model's unit in mm.
 fn loop_curve(
-    ring: &[[f64; 2]],
+    ring: &ProfileCurve,
     base: [f64; 2],
     frame: (Point, Point, Point),
     unit_mm: f64,
 ) -> Result<Curve, WallError> {
     let (u, v, origin) = frame;
-    let points: Vec<Point> = ring
-        .iter()
-        .map(|p| {
-            let (x, y) = ((p[0] - base[0]) / unit_mm, (p[1] - base[1]) / unit_mm);
-            add(origin, add(scale(u, x), scale(v, y)))
-        })
-        .collect();
-    Curve::polyline(points, true).map_err(failed)
+    let (bx, by) = (base[0] / unit_mm, base[1] / unit_mm);
+    let offset = add(origin, add(scale(u, -bx), scale(v, -by)));
+    let row = |p: Point, w: f64| [p[0], p[1], p[2], w];
+    let map = [
+        row(scale(u, 1.0 / unit_mm), 0.0),
+        row(scale(v, 1.0 / unit_mm), 0.0),
+        row([0.0; 3], 0.0),
+        row(offset, 1.0),
+    ];
+    ring.curve().mapped_affine_keeping_kind(map).map_err(failed)
 }
 
 /// The anchor of the profile in its own plane, in millimetres. A justification that is centred
 /// (or not given) anchors at the base point; `left`, `right`, `bottom` or `top` anchor at that
 /// side of the outline's box, so that side sits on the member's axis.
 fn anchor(profile: &OwnProfile, values: &Map<String, Value>) -> [f64; 2] {
-    let (low, high) = profile
-        .outline
-        .iter()
-        .fold(([f64::MAX; 2], [f64::MIN; 2]), |(lo, hi), p| {
-            (
-                [lo[0].min(p[0]), lo[1].min(p[1])],
-                [hi[0].max(p[0]), hi[1].max(p[1])],
-            )
-        });
+    let Some((low, high)) = profile.outline.bounds() else {
+        return profile.base;
+    };
     let pick =
         |key: &str, low: f64, high: f64, base: f64| match values.get(key).and_then(Value::as_str) {
             Some("left" | "bottom") => low,
@@ -167,17 +164,48 @@ mod tests {
         OwnProfile {
             id: 1,
             name: "L".to_owned(),
-            outline: vec![
+            outline: poly(&[
                 [0.0, 0.0],
                 [300.0, 0.0],
                 [300.0, 50.0],
                 [50.0, 50.0],
                 [50.0, 300.0],
                 [0.0, 300.0],
-            ],
+            ]),
             holes: Vec::new(),
             base,
         }
+    }
+
+    /// A closed polyline of the profile's plane, in millimetres.
+    fn poly(points: &[[f64; 2]]) -> ProfileCurve {
+        ProfileCurve::from_points(points, true).expect("a polyline")
+    }
+
+    #[test]
+    fn a_round_column_stays_round_and_has_its_circle_volume() {
+        // A circle of radius 100 mm: its area is pi x 100^2, and 3 000 mm of it is
+        // pi x 100^2 x 3000 = 94 247 780 mm3, checked within 0.01 per cent.
+        let round = OwnProfile {
+            id: 3,
+            name: "Round".to_owned(),
+            outline: ProfileCurve::new(
+                curva_kernel::Curve::circle([0.0, 0.0, 0.0], 100.0).expect("a circle"),
+            )
+            .expect("in the plane"),
+            holes: Vec::new(),
+            base: [0.0, 0.0],
+        };
+        let bodies = solids(&round, [[0.0; 3], [0.0, 0.0, 3000.0]], 1.0).expect("a solid");
+        let frame = ([1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0; 3]);
+        let placed = loop_curve(&round.outline, [0.0, 0.0], frame, 1.0).expect("a loop");
+        assert!(matches!(placed, Curve::Circle { .. }), "the loop is kept as a circle");
+        let expected = std::f64::consts::PI * 100.0 * 100.0 * 3000.0;
+        assert!(
+            (volume(&bodies) - expected).abs() / expected < 1e-4,
+            "{}",
+            volume(&bodies)
+        );
     }
 
     fn volume(bodies: &[Body]) -> f64 {
@@ -220,13 +248,13 @@ mod tests {
     fn a_hole_is_cut_out_of_the_extrusion() {
         // 300 × 300 mm square less a 100 × 100 mm hole: 80 000 mm², over 3 000 mm.
         let mut square = l_profile([150.0, 150.0]);
-        square.outline = vec![[0.0, 0.0], [300.0, 0.0], [300.0, 300.0], [0.0, 300.0]];
-        square.holes = vec![vec![
+        square.outline = poly(&[[0.0, 0.0], [300.0, 0.0], [300.0, 300.0], [0.0, 300.0]]);
+        square.holes = vec![poly(&[
             [100.0, 100.0],
             [200.0, 100.0],
             [200.0, 200.0],
             [100.0, 200.0],
-        ]];
+        ])];
         let bodies = solids(&square, [[0.0; 3], [0.0, 0.0, 3000.0]], 1.0).expect("a solid");
         assert!(
             (volume(&bodies) - 240_000_000.0).abs() < 1.0,
@@ -263,7 +291,7 @@ mod tests {
         let bar = OwnProfile {
             id: 2,
             name: "Bar".to_owned(),
-            outline: vec![[0.0, 0.0], [300.0, 0.0], [300.0, 50.0], [0.0, 50.0]],
+            outline: poly(&[[0.0, 0.0], [300.0, 0.0], [300.0, 50.0], [0.0, 50.0]]),
             holes: Vec::new(),
             base: [150.0, 25.0],
         };

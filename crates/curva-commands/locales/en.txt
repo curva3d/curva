@@ -19,6 +19,7 @@ error.profile_not_flat = The curve is not flat. A profile needs all its points i
 error.profile_self_crossing = The curve crosses itself. A profile needs a curve that does not cross itself.
 error.profile_one_outline = Pick one outline, with the curves inside it as holes. A curve inside a hole is not allowed.
 error.profile_not_polyline = Pick polylines: a profile's outline is straight-sided.
+error.profile_unreadable = This curve cannot be drawn in the profile's plane.
 error.profile_name_empty = Give the profile a name.
 error.profile_name_taken = A profile has that name already.
 prompt.profile.curves = Pick closed polylines: one outline, and the curves inside it as holes
