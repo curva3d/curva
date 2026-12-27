@@ -31,6 +31,7 @@
 mod agent;
 mod aiming;
 mod arguments;
+mod arrangement;
 mod assistant;
 mod assistant_panel;
 mod benchmark;
@@ -40,6 +41,7 @@ mod close_prompt;
 mod command_bar;
 mod command_jobs;
 mod command_line;
+mod corner;
 mod cplane_history;
 mod descriptions;
 mod desktop;
@@ -51,6 +53,7 @@ mod file_dialogs;
 mod flat_space;
 mod gestures;
 mod grid;
+mod grip_drag;
 mod grips;
 mod gumball;
 mod gumball_relocate;
@@ -67,9 +70,11 @@ mod navigation;
 mod neighbour_dimensions;
 mod neighbours;
 mod notices;
+mod open_views;
 mod opening_dimensions;
 mod opening_slide;
 mod opo_select;
+mod outline_handles;
 mod pan;
 mod pane_drawing;
 mod panels;
@@ -83,6 +88,7 @@ mod scrolling;
 mod selection_filter;
 mod selection_menu;
 mod settings;
+mod sheet_export;
 mod sheets;
 mod sheets_png;
 mod shortcut_profile;
@@ -102,10 +108,14 @@ mod ui_kit;
 mod ui_pictures;
 mod updates;
 mod viewports;
+mod wall_arrows;
 mod wall_dimensions;
 mod wall_edit;
+mod wall_handles;
+mod window_sill_head;
 
 #[allow(clippy::wildcard_imports)]
+use arrangement::{Shown, Split, pane_rects};
 use {
     agent::*, assistant_panel::*, benchmark::*, clipping::*, file_dialogs::*, grid::*, gumball::*,
     mouse::*, notices::*, pane_drawing::*, panels::frames::*, settings::*, sheets::*,
@@ -125,7 +135,7 @@ use eframe::egui;
 use std::sync::Arc;
 use ui_kit::{
     BOX_MIN_DRAG, COPIED_FOR, DOUBLE_CLICK, FOCUS_TAB, GROUP_FADE, HOLD_AFTER, NOTICE_GLOW,
-    PANE_GAP, RESIZE_REACH, SHADOW_ROOM, SKETCH_STEP, SLIDE_TIME, SNAP_MARKER_SIZE, TOP_BAR_HEIGHT,
+    RESIZE_REACH, SHADOW_ROOM, SKETCH_STEP, SLIDE_TIME, SNAP_MARKER_SIZE, TOP_BAR_HEIGHT,
     VIEW_TITLE_HEIGHT,
 };
 
@@ -137,7 +147,7 @@ const CLIPBOARD_MARK: &str = "Curva objects (paste them into Curva with Ctrl+V)"
 /// The Perspective viewport's place in the list of viewports.
 const PERSPECTIVE: usize = 1;
 /// Which viewport fills the window when Curva opens.
-const STARTING_LAYOUT: Option<usize> = Some(PERSPECTIVE);
+const STARTING_LAYOUT: Shown = Shown::One(PERSPECTIVE);
 #[cfg(test)]
 const LOG_LINES: usize = 3;
 const PANEL_MARGIN: f32 = ui_kit::PAD;
@@ -168,7 +178,12 @@ struct Curva {
     highlight: usize,
     panes: [Pane; VIEW_SLOTS],
     active: usize,
-    maximised: Option<usize>,
+    /// Which viewports show, and where the dividers between them are.
+    shown: Shown,
+    split: Split,
+    dragging_split: bool,
+    /// The open views, a tab each.
+    open_views: open_views::OpenViews,
     gumball_on: bool,
     /// Whether a text field other than the command line has the keyboard, so keys go there.
     naming_layer: bool,
@@ -283,7 +298,10 @@ impl Curva {
             highlight: 0,
             panes,
             active: PERSPECTIVE,
-            maximised: STARTING_LAYOUT,
+            shown: STARTING_LAYOUT,
+            split: Split::HALVES,
+            dragging_split: false,
+            open_views: open_views::OpenViews::default(),
             gumball_on: true,
             naming_layer: false,
             enter_requested: false,
@@ -607,6 +625,7 @@ impl Curva {
         egui::CentralPanel::default()
             .frame(ui_kit::window_frame())
             .show(ui, |ui| self.viewports(ui, free, reach));
+        self.view_frames(ui.ctx(), free);
         if self.processor.take_typed_used() {
             self.typed.clear();
         }
@@ -618,6 +637,11 @@ fn main() -> Result<(), String> {
     // Lines a format writes for the log, such as a DWG's type codes, go to `curva.log` too.
     curva_document::log_file::set_log(notices::append_to_log);
     let result = run();
+    // A window check that failed ends the run with an error, whatever the window did.
+    let result = match result {
+        Ok(()) if ui_checks::any_failed() => Err("a window check failed".to_owned()),
+        other => other,
+    };
     if let Err(error) = &result {
         // Without a console the error would be lost, so it is kept where a user can find it.
         if let Some(folder) = recovery::app_folder() {

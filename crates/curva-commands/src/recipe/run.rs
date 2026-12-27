@@ -567,6 +567,16 @@ impl<R: Recipe> RecipeCommand<R> {
                     doc.move_to_layer(&added, layer);
                 }
                 Edit::UserTextNew(key, value) => doc.set_user_text(&added, &key, &value),
+                Edit::RenameParameter(class, old, new) => {
+                    let _ = doc.rename_custom_parameter(&class, &old, &new);
+                }
+                Edit::DeleteParameter(class, name) => {
+                    doc.delete_custom_parameter(&class, &name);
+                }
+                Edit::DefineParameter(def) => {
+                    // Refused names are caught by the command before it is made.
+                    let _ = doc.define_custom_parameter(&def.class, def.parameter);
+                }
                 Edit::GroupNew(counts) => group_runs(doc, &added, &counts),
                 Edit::Group(ids) => {
                     doc.group(&ids);

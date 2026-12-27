@@ -56,6 +56,7 @@ pub mod levels;
 pub mod log_file;
 pub mod meshing;
 pub mod opo;
+pub mod parameters;
 mod organise;
 pub mod plan;
 pub mod primitive_sizes;
@@ -215,6 +216,8 @@ pub struct Document {
     /// Whether this model has just replaced another, as Open does, and the views have not yet been
     /// fitted to it (#479). Not saved, and not part of undo.
     just_opened: bool,
+    /// How many times this model was replaced by another, counting on from the one before it.
+    arrivals: u64,
     /// The views a file just opened was saved with, for the viewports to take up (#479). Not
     /// saved, and not part of undo.
     opened_views: Vec<views::SavedView>,

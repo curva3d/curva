@@ -146,6 +146,7 @@ mod tests {
                     width: 0.5,
                     dashes: vec![2.0, 1.0],
                     source: None,
+                    arc: None,
                 },
                 Mark::Line {
                     points: vec![[0.0, 0.0], [1.0, 0.0], [1.0, 1.0]],
@@ -154,6 +155,7 @@ mod tests {
                     width: 0.0,
                     dashes: Vec::new(),
                     source: None,
+                    arc: None,
                 },
                 Mark::Fill {
                     contours: vec![
