@@ -1,10 +1,10 @@
 //! `Slab` (spec `docs/specs/slabs.md`): click the corners of the outline and press Enter, or choose
 //! `Curves` and pick closed polylines, where one inside another is a hole. After each outline's
 //! Enter the command asks for the next one, until an Enter with no corners ends it. The preview is the real
-//! slab. Options: `Offset`, up or down from the height drawn on, and `Reference`, the face that
+//! slab. Options: `BaseOffset`, up or down from the height drawn on, and `Reference`, the face that
 //! sits there.
 
-use super::wall::OFFSET;
+use super::wall::BASE_OFFSET;
 use crate::Message;
 use crate::commands::arguments::objects;
 use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef, Value};
@@ -39,7 +39,7 @@ struct Floor {
 impl Recipe for Slab {
     const NAME: &'static str = "slab";
     const OPTIONS: &'static [OptionDef] = &[
-        OptionDef::signed_distance(OFFSET, 0.0),
+        OptionDef::signed_distance(BASE_OFFSET, 0.0),
         OptionDef::name(REFERENCE, "Top"),
         OptionDef::mode(CURVES),
         OptionDef::undo(),
@@ -54,7 +54,7 @@ impl Recipe for Slab {
             return vec![
                 StepDef::objects("prompt.slab.curves")
                     .curves()
-                    .offering(&[OFFSET, REFERENCE]),
+                    .offering(&[BASE_OFFSET, REFERENCE]),
             ];
         }
         let values = cx.values;
@@ -88,9 +88,9 @@ impl Recipe for Slab {
             }
         };
         let offered: &[&'static str] = if values.is_empty() {
-            &[OFFSET, REFERENCE, CURVES]
+            &[BASE_OFFSET, REFERENCE, CURVES]
         } else {
-            &[OFFSET, REFERENCE, "Undo"]
+            &[BASE_OFFSET, REFERENCE, "Undo"]
         };
         steps.push(pending.offering(offered));
         steps
@@ -189,10 +189,18 @@ fn settings(cx: &Context<'_>, unit: f64) -> slabs::Values {
     let face = FACES
         .iter()
         .find(|(name, _)| name.eq_ignore_ascii_case(&typed));
-    slabs::values(
-        face.map_or("top", |(_, face)| face),
-        cx.number(OFFSET) * unit,
-    )
+    slabs::values(face.map_or("top", |(_, face)| face), base_offset(cx) * unit)
+}
+
+/// The base offset in model units: what was typed under its name, or else what was typed under
+/// the old name `Offset`, which slabs remembered before the rename. The old value is read only
+/// while the new name has never been typed and the option holds its default.
+fn base_offset(cx: &Context<'_>) -> f64 {
+    let typed_now = cx.doc.remembered("slab.baseoffset").is_some();
+    match cx.doc.remembered("slab.offset") {
+        Some(old) if !typed_now && cx.number(BASE_OFFSET) == 0.0 => old,
+        _ => cx.number(BASE_OFFSET),
+    }
 }
 
 /// Whether a run in plan crosses itself: two of its sides that are not neighbours cross. A ring
@@ -362,7 +370,7 @@ mod tests {
                 "slab",
                 "reference",
                 "bottom",
-                "offset",
+                "baseoffset",
                 "-200",
                 "0,0",
                 "6000,0",
@@ -374,6 +382,56 @@ mod tests {
         let slabs = slabs(&doc);
         assert_eq!(slabs[0].values["reference"], "bottom");
         assert_eq!(slabs[0].values["elevation_offset"], -0.2);
+    }
+
+    #[test]
+    fn a_base_offset_kept_under_the_old_name_is_still_read() {
+        let mut typed = Document::default();
+        run(
+            &mut typed,
+            &[
+                "slab",
+                "baseoffset",
+                "-200",
+                "0,0",
+                "6000,0",
+                "6000,4000",
+                "",
+                "",
+            ],
+        );
+        let kept = typed
+            .remembered("slab.baseoffset")
+            .expect("kept under the new name");
+        let mut old = Document::default();
+        old.remember("slab.offset", kept);
+        run(&mut old, &["slab", "0,0", "6000,0", "6000,4000", "", ""]);
+        assert_eq!(
+            slabs(&old)[0].values["elevation_offset"],
+            slabs(&typed)[0].values["elevation_offset"]
+        );
+    }
+
+    #[test]
+    fn enter_on_an_empty_line_makes_the_same_slab_again_with_its_settings() {
+        let mut doc = Document::default();
+        run(
+            &mut doc,
+            &[
+                "slab",
+                "baseoffset",
+                "-200",
+                "0,0",
+                "6000,0",
+                "6000,4000",
+                "",
+                "",
+            ],
+        );
+        run(&mut doc, &["", "10000,0", "16000,0", "16000,4000", "", ""]);
+        let slabs = slabs(&doc);
+        assert_eq!(slabs.len(), 2);
+        assert_eq!(slabs[1].values["elevation_offset"], -0.2);
     }
 
     #[test]

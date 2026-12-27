@@ -128,9 +128,9 @@ impl Recipe for Wall {
         OptionDef::signed_distance(OFFSET, 0.0),
         OptionDef::signed_distance(BASE_OFFSET, 0.0),
         OptionDef::name(TYPE, DEFAULT_NAME),
-        OptionDef::toggle(TO_ABOVE, true),
         OptionDef::toggle(CHAIN, true),
         OptionDef::finish(CLOSE),
+        OptionDef::toggle(TO_ABOVE, true),
         OptionDef::undo(),
     ];
 
