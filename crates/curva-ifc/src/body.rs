@@ -22,10 +22,7 @@ pub enum Item {
         profile: Profile,
     },
     /// A triangulated face set: points, and triangles of indices into them (counted from 0).
-    Faces {
-        points: Vec<[f64; 3]>,
-        triangles: Vec<[usize; 3]>,
-    },
+    Faces { faces: Vec<Face> },
     /// A mapped item: the items of a shared representation, each read, placed by `transform` (the
     /// target of the mapping) in the frame of the product.
     Mapped {
@@ -39,6 +36,8 @@ pub enum Item {
         operand: Box<Item>,
         half: Frame,
         remove: bool,
+        /// For a bounded half-space, the outline of its bound in the product's frame (model units).
+        boundary: Option<Vec<[f64; 3]>>,
     },
 }
 
@@ -109,6 +108,10 @@ fn representations(
     for rep in reps {
         let Value::Ref(rep_id) = rep else { continue };
         let rep = lookup.get(*rep_id)?;
+        // Only a 'Body' representation is the product's solid; axes and footprints are not counted.
+        if !matches!(rep.args.get(1), Some(Value::Text(t)) if t == "Body") {
+            continue;
+        }
         let Some(Value::List(items)) = rep.args.get(3) else {
             continue;
         };
@@ -365,7 +368,22 @@ fn faces(lookup: &Lookup, entity: &Entity) -> Result<Item, String> {
             }
         })
         .collect::<Result<Vec<_>, String>>()?;
-    Ok(Item::Faces { points, triangles })
+    let faces = triangles
+        .iter()
+        .map(|t| Face {
+            outer: t.iter().map(|&i| points[i]).collect(),
+            holes: Vec::new(),
+        })
+        .collect();
+    Ok(Item::Faces { faces })
+}
+
+/// One planar face: its outer loop of corners, and the loops of any holes in it, in the frame it is
+/// given in. Its loops are not triangulated here.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Face {
+    pub outer: Vec<[f64; 3]>,
+    pub holes: Vec<Vec<[f64; 3]>>,
 }
 
 fn reference(entity: &Entity, at: usize) -> Result<u32, String> {
@@ -434,11 +452,12 @@ ENDSEC;\nEND-ISO-10303-21;\n";
         let lookup = Lookup::new(&file);
         let slab = lookup.get(14).expect("a slab");
         let items = items_of(&lookup, slab);
-        let Ok(Item::Faces { points, triangles }) = &items[0].1 else {
+        let Ok(Item::Faces { faces }) = &items[0].1 else {
             panic!("a face set: {:?}", items[0]);
         };
-        assert_eq!(points.len(), 3);
-        assert_eq!(triangles, &vec![[0, 1, 2]]);
+        assert_eq!(faces.len(), 1);
+        assert_eq!(faces[0].outer.len(), 3);
+        assert!(faces[0].holes.is_empty());
     }
 
     #[test]
@@ -618,51 +637,89 @@ fn list_refs(entity: &Entity, at: usize) -> Result<Vec<u32>, String> {
         .collect()
 }
 
-/// A polygonal face set (`IFCPOLYGONALFACESET`): its points, and faces, each a list of point numbers
-/// counted from 1 (`IFCINDEXEDPOLYGONALFACE`).
+/// The corners a list of point numbers (counted from 1) names in `points`.
+fn corners(points: &[[f64; 3]], numbers: &[Value]) -> Result<Vec<[f64; 3]>, String> {
+    numbers
+        .iter()
+        .map(|v| match v {
+            Value::Int(n) => usize::try_from(*n - 1)
+                .ok()
+                .and_then(|i| points.get(i).copied())
+                .ok_or_else(|| "a face names a point that is not in the set".to_owned()),
+            _ => Err("a point number is not a whole number".to_owned()),
+        })
+        .collect()
+}
+
+/// The corners of the point numbers in the list at argument `at` of a face entity.
+fn numbered(points: &[[f64; 3]], face: &Entity, at: usize) -> Result<Vec<[f64; 3]>, String> {
+    match face.args.get(at) {
+        Some(Value::List(numbers)) => corners(points, numbers),
+        _ => Err("a face has no point numbers".to_owned()),
+    }
+}
+
+/// A polygonal face set (`IFCPOLYGONALFACESET`): its points, and its faces, each an
+/// `IFCINDEXEDPOLYGONALFACE` or an `IFCINDEXEDPOLYGONALFACEWITHVOIDS`.
 fn polygonal(lookup: &Lookup, entity: &Entity) -> Result<Item, String> {
     let points = point_list(lookup, reference(entity, 1)?)?;
-    let mut loops = Vec::new();
+    let mut faces = Vec::new();
     for face_id in list_refs(entity, 2)? {
         let face = lookup.get(face_id)?;
-        if face.kind != "IFCINDEXEDPOLYGONALFACE" {
-            return Err(format!("a face of {} is not read yet", face.kind));
+        let mut loops = vec![numbered(&points, face, 0)?];
+        match face.kind.as_str() {
+            "IFCINDEXEDPOLYGONALFACE" => {}
+            "IFCINDEXEDPOLYGONALFACEWITHVOIDS" => {
+                let Some(Value::List(inner)) = face.args.get(1) else {
+                    return Err("a face with voids has no list of voids".to_owned());
+                };
+                for void in inner {
+                    let Value::List(numbers) = void else {
+                        return Err("a void is not a list of point numbers".to_owned());
+                    };
+                    loops.push(corners(&points, numbers)?);
+                }
+            }
+            other => return Err(format!("a face of {other} is not read yet")),
         }
-        let Some(Value::List(indices)) = face.args.first() else {
-            return Err("a face has no point numbers".to_owned());
-        };
-        let corners = indices
-            .iter()
-            .map(|v| match v {
-                Value::Int(n) => usize::try_from(*n - 1)
-                    .ok()
-                    .and_then(|i| points.get(i).copied())
-                    .ok_or_else(|| "a face names a point that is not in the set".to_owned()),
-                _ => Err("a point number is not a whole number".to_owned()),
-            })
-            .collect::<Result<Vec<_>, String>>()?;
-        loops.push(corners);
+        faces.push(face_of(loops));
     }
-    faces_from_loops(loops)
+    non_empty(faces)
 }
 
-/// A faceted brep (`IFCFACETEDBREP`): its closed shell, read as triangles.
+/// A faceted brep (`IFCFACETEDBREP`): its closed shell.
 fn brep(lookup: &Lookup, entity: &Entity) -> Result<Item, String> {
-    faces_from_loops(shell_loops(lookup, reference(entity, 0)?)?)
+    non_empty(shell_faces(lookup, reference(entity, 0)?)?)
 }
 
-/// A shell-based surface model (`IFCSHELLBASEDSURFACEMODEL`): its shells, read as triangles.
+/// A shell-based surface model (`IFCSHELLBASEDSURFACEMODEL`): its shells.
 fn surface_model(lookup: &Lookup, entity: &Entity) -> Result<Item, String> {
-    let mut loops = Vec::new();
+    let mut faces = Vec::new();
     for shell in list_refs(entity, 0)? {
-        loops.extend(shell_loops(lookup, shell)?);
+        faces.extend(shell_faces(lookup, shell)?);
     }
-    faces_from_loops(loops)
+    non_empty(faces)
 }
 
-/// The corner loops of the faces of a shell, each reversed where its bound says so. A face with holes
-/// is not read yet.
-fn shell_loops(lookup: &Lookup, id: u32) -> Result<Vec<Vec<[f64; 3]>>, String> {
+fn non_empty(faces: Vec<Face>) -> Result<Item, String> {
+    if faces.is_empty() {
+        return Err("a face set with no faces".to_owned());
+    }
+    Ok(Item::Faces { faces })
+}
+
+/// A face from its loops: the first is its outer loop, the rest are holes in it.
+fn face_of(mut loops: Vec<Vec<[f64; 3]>>) -> Face {
+    let outer = loops.remove(0);
+    Face {
+        outer,
+        holes: loops,
+    }
+}
+
+/// The faces of a shell (`IFCCLOSEDSHELL`, `IFCOPENSHELL` or `IFCCONNECTEDFACESET`). A face's outer
+/// bound comes first, its other bounds are holes; a bound whose orientation is `.F.` is reversed.
+fn shell_faces(lookup: &Lookup, id: u32) -> Result<Vec<Face>, String> {
     let shell = lookup.get(id)?;
     if !matches!(
         shell.kind.as_str(),
@@ -670,21 +727,25 @@ fn shell_loops(lookup: &Lookup, id: u32) -> Result<Vec<Vec<[f64; 3]>>, String> {
     ) {
         return Err(format!("a shell of {} is not read yet", shell.kind));
     }
-    let mut loops = Vec::new();
+    let mut faces = Vec::new();
     for face_id in list_refs(shell, 0)? {
         let face = lookup.get(face_id)?;
-        let bounds = list_refs(face, 0)?;
-        if bounds.len() != 1 {
-            return Err("a face with holes is not read yet".to_owned());
+        let mut bounds = Vec::new();
+        for bound_id in list_refs(face, 0)? {
+            let bound = lookup.get(bound_id)?;
+            let mut loop_ = loop_points(lookup, reference(bound, 0)?)?;
+            if matches!(bound.args.get(1), Some(Value::Enum(e)) if e == "F") {
+                loop_.reverse();
+            }
+            bounds.push((bound.kind == "IFCFACEOUTERBOUND", loop_));
         }
-        let bound = lookup.get(bounds[0])?;
-        let mut corners = loop_points(lookup, reference(bound, 0)?)?;
-        if matches!(bound.args.get(1), Some(Value::Enum(e)) if e == "F") {
-            corners.reverse();
+        if bounds.is_empty() {
+            return Err("a face with no bounds".to_owned());
         }
-        loops.push(corners);
+        bounds.sort_by_key(|(outer, _)| !outer);
+        faces.push(face_of(bounds.into_iter().map(|(_, l)| l).collect()));
     }
-    Ok(loops)
+    Ok(faces)
 }
 
 /// The corners of a polyline loop (`IFCPOLYLOOP`).
@@ -699,56 +760,9 @@ fn loop_points(lookup: &Lookup, id: u32) -> Result<Vec<[f64; 3]>, String> {
         .collect()
 }
 
-/// Triangles for face loops, each fanned from its first corner. A loop that is not convex is not read
-/// yet, since a fan would cut it wrongly.
-fn faces_from_loops(loops: Vec<Vec<[f64; 3]>>) -> Result<Item, String> {
-    let mut points = Vec::new();
-    let mut triangles = Vec::new();
-    for corners in loops {
-        if corners.len() < 3 {
-            return Err("a face with fewer than three corners".to_owned());
-        }
-        if !convex(&corners) {
-            return Err("a face that is not convex is not read yet".to_owned());
-        }
-        let base = points.len();
-        triangles.extend((1..corners.len() - 1).map(|k| [base, base + k, base + k + 1]));
-        points.extend(corners);
-    }
-    if triangles.is_empty() {
-        return Err("a face set with no faces".to_owned());
-    }
-    Ok(Item::Faces { points, triangles })
-}
-
-/// Whether a planar loop turns the same way at every corner, by the Newell normal.
-fn convex(corners: &[[f64; 3]]) -> bool {
-    let n = corners.len();
-    let mut normal = [0.0; 3];
-    for i in 0..n {
-        let c = cross(corners[i], corners[(i + 1) % n]);
-        normal = [normal[0] + c[0], normal[1] + c[1], normal[2] + c[2]];
-    }
-    let size = dot(normal, normal);
-    (0..n).all(|i| {
-        let prev = corners[(i + n - 1) % n];
-        let (cur, next) = (corners[i], corners[(i + 1) % n]);
-        let turn = cross(minus(cur, prev), minus(next, cur));
-        dot(turn, normal) >= -1e-9 * size
-    })
-}
-
-fn dot(a: [f64; 3], b: [f64; 3]) -> f64 {
-    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
-}
-
-fn minus(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
-    [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
-}
-
-/// A boolean clipping result (`IFCBOOLEANCLIPPINGRESULT`) of a solid and a half-space
-/// (`IFCHALFSPACESOLID` on an `IFCPLANE`). Only a difference or an intersection is read; the clipped
-/// solid is read at `depth` like any other item.
+/// A boolean clipping result (`IFCBOOLEANCLIPPINGRESULT`) of a solid and a half-space: an
+/// `IFCHALFSPACESOLID` on an `IFCPLANE`, or an `IFCPOLYGONALBOUNDEDHALFSPACE`. Only a difference or an
+/// intersection is read; the clipped solid is read at `depth` like any other item.
 fn clipped(lookup: &Lookup, entity: &Entity, depth: u32) -> Result<Item, String> {
     let remove = match entity.args.first() {
         Some(Value::Enum(e)) if e == "DIFFERENCE" => true,
@@ -757,21 +771,57 @@ fn clipped(lookup: &Lookup, entity: &Entity, depth: u32) -> Result<Item, String>
     };
     let operand = read_at(lookup, reference(entity, 1)?, depth + 1)?;
     let space = lookup.get(reference(entity, 2)?)?;
-    if space.kind != "IFCHALFSPACESOLID" {
-        return Err(format!("a clipping by {} is not read yet", space.kind));
-    }
-    let surface = lookup.get(reference(space, 0)?)?;
+    let (surface_id, agreement_at) = match space.kind.as_str() {
+        "IFCHALFSPACESOLID" | "IFCPOLYGONALBOUNDEDHALFSPACE" => (reference(space, 0)?, 1),
+        other => return Err(format!("a clipping by {other} is not read yet")),
+    };
+    let surface = lookup.get(surface_id)?;
     if surface.kind != "IFCPLANE" {
         return Err(format!("a half-space on {} is not read yet", surface.kind));
     }
     let mut half = axis2(lookup, reference(surface, 0)?)?;
-    // The agreement flag says whether the half-space lies on the side the plane's normal points to.
-    if matches!(space.args.get(1), Some(Value::Enum(e)) if e == "F") {
+    // The agreement flag is TRUE when the plane's normal points away from the half-space's material,
+    // so the half-space is the side the normal points away from; FALSE is the side it points into.
+    if !matches!(space.args.get(agreement_at), Some(Value::Enum(e)) if e == "F") {
         half.z = half.z.map(|c| -c);
     }
+    let boundary = if space.kind == "IFCPOLYGONALBOUNDEDHALFSPACE" {
+        let position = axis2(lookup, reference(space, 2)?)?;
+        let bounded = lookup.get(reference(space, 3)?)?;
+        let ids = match bounded.kind.as_str() {
+            "IFCPOLYLINE" => list_refs(bounded, 0)?,
+            other => return Err(format!("a boundary of {other} is not read yet")),
+        };
+        let mut outline = Vec::new();
+        for id in ids {
+            let [x, y] = point2(lookup, id)?;
+            outline.push(position.apply([x, y, 0.0]));
+        }
+        Some(outline)
+    } else {
+        None
+    };
     Ok(Item::Clipped {
         operand: Box::new(operand),
         half,
         remove,
+        boundary,
     })
+}
+
+/// The first two coordinates of a point.
+fn point2(lookup: &Lookup, id: u32) -> Result<[f64; 2], String> {
+    let entity = lookup.get(id)?;
+    let Some(Value::List(xy)) = entity.args.first() else {
+        return Err("a boundary point has no coordinates".to_owned());
+    };
+    match xy
+        .iter()
+        .map(number)
+        .collect::<Option<Vec<f64>>>()
+        .as_deref()
+    {
+        Some([x, y, ..]) => Ok([*x, *y]),
+        _ => Err("a boundary point does not have two numbers".to_owned()),
+    }
 }

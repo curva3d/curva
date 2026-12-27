@@ -40,9 +40,8 @@ fn import(doc: &mut Document, path: &Path, shown: &str) -> Result<Done, String> 
             let body = prism_body(prism)?;
             ids.push(doc.add_shape_on(Shape::Body(body), Some(layer)));
         }
-        if !item.triangles.is_empty() {
-            let mesh = curva_mesh::Mesh::new(item.points.clone(), &item.triangles)
-                .map_err(|e| e.to_string())?;
+        if !item.faces.is_empty() {
+            let mesh = crate::ifc_faces::mesh_of(&item.faces)?;
             ids.push(doc.add_shape_on(Shape::Mesh(mesh), Some(layer)));
         }
         for id in ids {
@@ -52,11 +51,13 @@ fn import(doc: &mut Document, path: &Path, shown: &str) -> Result<Done, String> 
     let left: u32 = found.left_out.values().sum();
     let simplified: u32 = found.simplified.values().sum();
     let summary = format!(
-        "{} objects in, {} left out, {} in no storey, {} solids drawn with a named simplification",
+        "{} objects in, {} left out ({}), {} in no storey, {} solids drawn with a named simplification ({})",
         found.imported.len(),
         left,
+        top_reasons(&found.left_out),
         found.without_storey,
-        simplified
+        simplified,
+        top_reasons(&found.simplified)
     );
     Ok(Done {
         key: "done.import",
@@ -79,36 +80,86 @@ fn prism_body(prism: &curva_ifc::import::Prism) -> Result<curva_kernel::Body, St
         } else {
             curva_kernel::Combine::Intersection
         };
+        let reach = reach_of(prism, clip.origin);
         body = body
-            .combined(&half_space(clip)?, how)
+            .combined(&half_space(clip, reach)?, how)
             .map_err(|e| e.to_string())?
             .ok_or_else(|| "a clipping leaves nothing".to_owned())?;
     }
     Ok(body)
 }
 
-/// How far a half-space's slab reaches from its plane, in millimetres: more than any building part.
-const HALF_SPACE_REACH: f64 = 1.0e5;
+/// How far a clip's slab must reach from its plane, in millimetres: far enough to hold the whole solid,
+/// measured from the clip's origin, with its depth.
+fn reach_of(prism: &curva_ifc::import::Prism, origin: [f64; 3]) -> f64 {
+    use curva_ifc::import::Outline;
+    let distance = |p: [f64; 3]| {
+        (0..3)
+            .map(|i| (p[i] - origin[i]).powi(2))
+            .sum::<f64>()
+            .sqrt()
+    };
+    let far = std::iter::once(&prism.outer)
+        .chain(prism.holes.iter())
+        .map(|outline| match outline {
+            Outline::Polygon(points) => points.iter().map(|p| distance(*p)).fold(0.0, f64::max),
+            Outline::Circle { centre, radius, .. } => distance(*centre) + radius,
+        })
+        .fold(0.0, f64::max);
+    2.0 * (far + prism.depth) + 1.0
+}
 
-/// A half-space as a slab on its plane: a square `2 × HALF_SPACE_REACH` across, pushed along the normal
-/// by `HALF_SPACE_REACH`. A part further than that from its plane is not cut.
-fn half_space(clip: &curva_ifc::import::Clip) -> Result<curva_kernel::Body, String> {
+/// A half-space as a slab: its bound (the plane's square, or a bounded half-space's boundary), pushed
+/// along the clip's normal by `reach`.
+fn half_space(clip: &curva_ifc::import::Clip, reach: f64) -> Result<curva_kernel::Body, String> {
     let n = clip.normal;
-    // Two unit axes across the plane: the first is the normal crossed with the axis it is least like.
-    let helper = if n[0].abs() < 0.9 {
-        [1.0, 0.0, 0.0]
-    } else {
-        [0.0, 1.0, 0.0]
+    let mut bound = match &clip.boundary {
+        Some(points) => points.clone(),
+        None => {
+            // Two unit axes across the plane: the first is the normal crossed with the axis it is least
+            // like, and the second is the normal crossed with the first.
+            let helper = if n[0].abs() < 0.9 {
+                [1.0, 0.0, 0.0]
+            } else {
+                [0.0, 1.0, 0.0]
+            };
+            let u = cross_unit(n, helper);
+            let v = cross_unit(n, u);
+            let at = |a: f64, b: f64| -> [f64; 3] {
+                std::array::from_fn(|i| clip.origin[i] + u[i] * a + v[i] * b)
+            };
+            vec![
+                at(-reach, -reach),
+                at(reach, -reach),
+                at(reach, reach),
+                at(-reach, reach),
+            ]
+        }
     };
-    let u = cross_unit(n, helper);
-    let v = cross_unit(n, u);
-    let r = HALF_SPACE_REACH;
-    let at = |a: f64, b: f64| -> [f64; 3] {
-        std::array::from_fn(|i| clip.origin[i] + u[i] * a + v[i] * b)
-    };
-    let square = vec![at(-r, -r), at(r, -r), at(r, r), at(-r, r)];
-    let outline = curva_kernel::Curve::polyline(square, true).map_err(|e| e.to_string())?;
-    curva_kernel::Body::extruded(&[outline], n, r, true).map_err(|e| e.to_string())
+    // An IFC polyline repeats its first point at its end; a closed polyline must not.
+    if bound.len() > 1 && bound.first() == bound.last() {
+        bound.pop();
+    }
+    let outline = curva_kernel::Curve::polyline(bound, true).map_err(|e| e.to_string())?;
+    curva_kernel::Body::extruded(&[outline], n, reach, true).map_err(|e| e.to_string())
+}
+
+/// The largest entries of a count by class and reason, as text: at most three, then how many more.
+fn top_reasons(counts: &std::collections::BTreeMap<(String, String), u32>) -> String {
+    if counts.is_empty() {
+        return "none".to_owned();
+    }
+    let mut rows: Vec<(&(String, String), &u32)> = counts.iter().collect();
+    rows.sort_by(|a, b| b.1.cmp(a.1).then(a.0.cmp(b.0)));
+    let mut parts: Vec<String> = rows
+        .iter()
+        .take(3)
+        .map(|((class, reason), n)| format!("{n} {class}: {reason}"))
+        .collect();
+    if rows.len() > 3 {
+        parts.push(format!("and {} more", rows.len() - 3));
+    }
+    parts.join("; ")
 }
 
 /// The unit vector of `a × b`.
@@ -271,10 +322,46 @@ mod tests {
                 origin: [0.0, 0.0, 1350.0],
                 normal: [0.0, 0.0, 1.0],
                 remove: true,
+                boundary: None,
             }],
         };
         let volume = prism_body(&prism).unwrap().volume().unwrap();
         let expected = 2000.0 * 230.0 * 1350.0;
+        assert!((volume - expected).abs() < 1e-6 * expected, "{volume}");
+    }
+
+    #[test]
+    fn a_bounded_clip_over_a_larger_bound_cuts_the_same_as_a_plane() {
+        let corners = [
+            [-1000.0, -115.0],
+            [1000.0, -115.0],
+            [1000.0, 115.0],
+            [-1000.0, 115.0],
+        ];
+        let bound = vec![
+            [-3000.0, -3000.0, 1350.0],
+            [3000.0, -3000.0, 1350.0],
+            [3000.0, 3000.0, 1350.0],
+            [-3000.0, 3000.0, 1350.0],
+        ];
+        let prism = curva_ifc::import::Prism {
+            outer: curva_ifc::import::Outline::Polygon(
+                corners.iter().map(|p| [p[0], p[1], 0.0]).collect(),
+            ),
+            holes: Vec::new(),
+            direction: [0.0, 0.0, 1.0],
+            depth: 2700.0,
+            simplified: None,
+            clips: vec![curva_ifc::import::Clip {
+                origin: [0.0, 0.0, 1350.0],
+                normal: [0.0, 0.0, 1.0],
+                remove: true,
+                boundary: Some(bound),
+            }],
+        };
+        let volume = prism_body(&prism).unwrap().volume().unwrap();
+        let expected = 2000.0 * 230.0 * 1350.0;
+        assert!(volume > 0.0);
         assert!((volume - expected).abs() < 1e-6 * expected, "{volume}");
     }
 

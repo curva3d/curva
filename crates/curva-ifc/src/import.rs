@@ -50,6 +50,9 @@ pub struct Clip {
     pub origin: Point,
     pub normal: Point,
     pub remove: bool,
+    /// For a bounded half-space, the outline of its bound (the half-space is the prism over it, along
+    /// `normal`); `None` for a plane that is not bounded.
+    pub boundary: Option<Vec<Point>>,
 }
 
 impl Prism {
@@ -74,10 +77,11 @@ pub struct Imported {
     pub properties: Vec<(String, String)>,
     /// Exact extrusions: solids to build, not meshes.
     pub prisms: Vec<Prism>,
-    /// Triangulated face sets, as one mesh.
-    pub points: Vec<Point>,
-    pub triangles: Vec<[u32; 3]>,
+    /// Planar faces, with their holes, in millimetres. They are triangulated where they are drawn.
+    pub faces: Vec<Face>,
 }
+
+pub use crate::body::Face;
 
 /// What the import read, and what it did not.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -98,8 +102,9 @@ pub struct Products {
 #[derive(Default)]
 struct Bodies {
     prisms: Vec<Prism>,
-    points: Vec<Point>,
-    triangles: Vec<[u32; 3]>,
+    faces: Vec<Face>,
+    /// What was not read, as (class or item type, reason).
+    unread: Vec<(String, String)>,
 }
 
 /// Reads the products of a file, in millimetres.
@@ -134,8 +139,18 @@ pub fn products(file: &File) -> Result<Products, String> {
                 continue;
             }
         };
-        let bodies = bodies(&lookup, entity, &frame, &mut out);
-        if bodies.prisms.is_empty() && bodies.triangles.is_empty() {
+        let bodies = bodies(&lookup, entity, &frame);
+        // A product with any part unread is left out whole: a wall drawn with a third of its body would
+        // come in the wrong size without a word about it.
+        if let Some((kind, reason)) = bodies.unread.first() {
+            count(
+                &mut out,
+                class,
+                format!("part of its body is not read yet: {kind}: {reason}"),
+            );
+            continue;
+        }
+        if bodies.prisms.is_empty() && bodies.faces.is_empty() {
             count(&mut out, class, "no body read".to_owned());
             continue;
         }
@@ -155,8 +170,7 @@ pub fn products(file: &File) -> Result<Products, String> {
             colour,
             properties: props.get(&entity.id).cloned().unwrap_or_default(),
             prisms: bodies.prisms,
-            points: bodies.points,
-            triangles: bodies.triangles,
+            faces: bodies.faces,
         };
         found.push((item, frame.origin));
     }
@@ -166,8 +180,8 @@ pub fn products(file: &File) -> Result<Products, String> {
         if item.storey.is_none() {
             out.without_storey += 1;
         }
-        for p in &mut item.points {
-            *p = place_point(*p, shift, to_mm);
+        for face in &mut item.faces {
+            move_face(face, shift, to_mm);
         }
         for prism in &mut item.prisms {
             move_prism(prism, shift, to_mm);
@@ -183,25 +197,19 @@ pub fn products(file: &File) -> Result<Products, String> {
     Ok(out)
 }
 
-/// Every representation item of a product in model units in the root frame; what is not read is
-/// counted into `out`.
-fn bodies(lookup: &Lookup, entity: &Entity, frame: &Frame, out: &mut Products) -> Bodies {
+/// Every representation item of a product in model units in the root frame. What is not read is
+/// recorded in `bodies.unread`, which leaves the whole product out.
+fn bodies(lookup: &Lookup, entity: &Entity, frame: &Frame) -> Bodies {
     let mut bodies = Bodies::default();
     for (kind, read) in body::items_of(lookup, entity) {
-        add_item(kind, read, frame, &mut bodies, out);
+        add_item(kind, read, frame, &mut bodies);
     }
     bodies
 }
 
 /// One item read into `bodies`, placed by `frame` (its frame in the root). A mapped item's items go in
 /// under its transform, which is itself placed by `frame`.
-fn add_item(
-    kind: String,
-    read: Result<Item, String>,
-    frame: &Frame,
-    bodies: &mut Bodies,
-    out: &mut Products,
-) {
+fn add_item(kind: String, read: Result<Item, String>, frame: &Frame, bodies: &mut Bodies) {
     match read {
         Ok(Item::Extrusion {
             position,
@@ -210,49 +218,60 @@ fn add_item(
             profile,
         }) => match prism_of(&position.within(frame), direction, depth, &profile) {
             Ok(prism) => bodies.prisms.push(prism),
-            Err(reason) => count(out, kind, reason),
+            Err(reason) => bodies.unread.push((kind, reason)),
         },
-        Ok(Item::Faces { points, triangles }) => {
-            let base = u32::try_from(bodies.points.len()).unwrap_or(u32::MAX);
-            bodies.points.extend(points.iter().map(|p| frame.apply(*p)));
-            bodies.triangles.extend(
-                triangles
-                    .iter()
-                    .map(|[a, b, c]| [base + index(*a), base + index(*b), base + index(*c)]),
-            );
+        Ok(Item::Faces { faces }) => {
+            bodies
+                .faces
+                .extend(faces.iter().map(|f| place_face(f, frame)));
         }
         Ok(Item::Mapped { transform, items }) => {
             let placed = transform.within(frame);
             for (inner_kind, inner) in items {
-                add_item(inner_kind, inner, &placed, bodies, out);
+                add_item(inner_kind, inner, &placed, bodies);
             }
         }
         Ok(Item::Clipped {
             operand,
             half,
             remove,
+            boundary,
         }) => {
-            // The clip goes on the one extrusion it cuts; anything else is named, not guessed at.
+            // The clip goes on the one extrusion it cuts. A clip on a chain of clips adds to the chain;
+            // anything else is named, not guessed at.
             let mut inner = Bodies::default();
-            add_item(kind.clone(), Ok(*operand), frame, &mut inner, out);
-            if inner.points.is_empty() && inner.prisms.len() == 1 {
+            add_item(kind.clone(), Ok(*operand), frame, &mut inner);
+            bodies.unread.append(&mut inner.unread);
+            if inner.faces.is_empty() && inner.prisms.len() == 1 {
                 let placed = half.within(frame);
                 let mut prism = inner.prisms.remove(0);
                 prism.clips.push(Clip {
                     origin: placed.origin,
                     normal: placed.z,
                     remove,
+                    boundary: boundary.map(|b| b.iter().map(|p| frame.apply(*p)).collect()),
                 });
                 bodies.prisms.push(prism);
-            } else if !(inner.points.is_empty() && inner.prisms.is_empty()) {
-                count(
-                    out,
+            } else if !(inner.faces.is_empty() && inner.prisms.is_empty()) {
+                bodies.unread.push((
                     kind,
                     "a clipping of something that is not one extrusion is not read yet".to_owned(),
-                );
+                ));
             }
         }
-        Err(reason) => count(out, kind, reason),
+        Err(reason) => bodies.unread.push((kind, reason)),
+    }
+}
+
+/// A face with its loops placed in the root frame.
+fn place_face(face: &Face, frame: &Frame) -> Face {
+    Face {
+        outer: face.outer.iter().map(|p| frame.apply(*p)).collect(),
+        holes: face
+            .holes
+            .iter()
+            .map(|h| h.iter().map(|p| frame.apply(*p)).collect())
+            .collect(),
     }
 }
 
@@ -329,6 +348,16 @@ fn move_prism(prism: &mut Prism, shift: Option<Point>, to_mm: f64) {
     prism.depth *= to_mm;
     for clip in &mut prism.clips {
         clip.origin = place_point(clip.origin, shift, to_mm);
+        for p in clip.boundary.iter_mut().flatten() {
+            *p = place_point(*p, shift, to_mm);
+        }
+    }
+}
+
+/// Moves and scales a face's loops to millimetres.
+fn move_face(face: &mut Face, shift: Option<Point>, to_mm: f64) {
+    for p in face.outer.iter_mut().chain(face.holes.iter_mut().flatten()) {
+        *p = place_point(*p, shift, to_mm);
     }
 }
 
@@ -442,7 +471,7 @@ ENDSEC;\nEND-ISO-10303-21;\n";
             vec![("Pset_WallCommon.FireRating".to_owned(), "60".to_owned())]
         );
         assert_eq!(wall.prisms.len(), 1);
-        assert!(wall.triangles.is_empty());
+        assert!(wall.faces.is_empty());
         assert_eq!(found.without_storey, 0);
     }
 
@@ -512,7 +541,7 @@ ENDSEC;\nEND-ISO-10303-21;\n";
 #25=IFCCARTESIANPOINT((5000.,0.,0.));\n\
 #26=IFCCARTESIANTRANSFORMATIONOPERATOR3D($,$,#25,$,$);\n\
 #27=IFCMAPPEDITEM(#24,#26);\n\
-#28=IFCSHAPEREPRESENTATION($,'Body','MappingItem',(#27));\n\
+#28=IFCSHAPEREPRESENTATION($,'Body','Body',(#27));\n\
 #29=IFCPRODUCTDEFINITIONSHAPE($,$,(#28));\n\
 #30=IFCCOLUMN('mc',$,$,$,$,#9,#29,$);\n\
 ENDSEC;\nEND-ISO-10303-21;\n",
@@ -540,25 +569,23 @@ ENDSEC;\nEND-ISO-10303-21;\n",
         products(&read(&text).expect("a file")).expect("products")
     }
 
-    /// The total area of an imported product's triangles, in square millimetres.
-    fn mesh_area(found: &Imported) -> f64 {
+    /// The area of a planar loop, by its Newell normal.
+    fn loop_area(points: &[Point]) -> f64 {
+        let n = points.len();
+        let mut s = [0.0; 3];
+        for i in 0..n {
+            let c = cross(points[i], points[(i + 1) % n]);
+            s = [s[0] + c[0], s[1] + c[1], s[2] + c[2]];
+        }
+        0.5 * (s[0] * s[0] + s[1] * s[1] + s[2] * s[2]).sqrt()
+    }
+
+    /// The total area of an imported product's faces, holes taken out, in square millimetres.
+    fn faces_area(found: &Imported) -> f64 {
         found
-            .triangles
+            .faces
             .iter()
-            .map(|t| {
-                let p = |i: u32| found.points[i as usize];
-                let (a, b, c) = (p(t[0]), p(t[1]), p(t[2]));
-                let (u, v) = (
-                    [b[0] - a[0], b[1] - a[1], b[2] - a[2]],
-                    [c[0] - a[0], c[1] - a[1], c[2] - a[2]],
-                );
-                let x = [
-                    u[1] * v[2] - u[2] * v[1],
-                    u[2] * v[0] - u[0] * v[2],
-                    u[0] * v[1] - u[1] * v[0],
-                ];
-                0.5 * (x[0] * x[0] + x[1] * x[1] + x[2] * x[2]).sqrt()
-            })
+            .map(|f| loop_area(&f.outer) - f.holes.iter().map(|h| loop_area(h)).sum::<f64>())
             .sum()
     }
 
@@ -604,11 +631,11 @@ ENDSEC;\nEND-ISO-10303-21;\n",
     }
 
     #[test]
-    fn a_polygonal_face_set_is_read_as_triangles_of_its_faces() {
+    fn a_polygonal_face_set_is_read_as_its_faces() {
         let extra = "#50=IFCCARTESIANPOINTLIST3D(((0.,0.,0.),(1000.,0.,0.),(1000.,1000.,0.),(0.,1000.,0.)));\n\
 #51=IFCINDEXEDPOLYGONALFACE((1,2,3,4));\n\
 #52=IFCPOLYGONALFACESET(.F.,#50,(#51),$);\n\
-#53=IFCSHAPEREPRESENTATION($,'Body','Tessellation',(#52));\n\
+#53=IFCSHAPEREPRESENTATION($,'Body','Body',(#52));\n\
 #54=IFCPRODUCTDEFINITIONSHAPE($,$,(#53));\n\
 #55=IFCCOLUMN('pf',$,$,$,$,#9,#54,$);\n";
         let found = read_with(extra);
@@ -617,18 +644,18 @@ ENDSEC;\nEND-ISO-10303-21;\n",
             .iter()
             .find(|i| i.global_id == "pf")
             .expect("a column");
-        assert_eq!(column.triangles.len(), 2);
+        assert_eq!(column.faces.len(), 1);
         assert!(
-            (mesh_area(column) - 1.0e6).abs() < 1.0,
+            (faces_area(column) - 1.0e6).abs() < 1.0,
             "{}",
-            mesh_area(column)
+            faces_area(column)
         );
     }
 
     #[test]
-    fn a_faceted_brep_is_read_as_the_triangles_of_its_six_faces() {
+    fn a_faceted_brep_is_read_as_its_six_faces() {
         let extra = format!(
-            "{}#91=IFCFACETEDBREP(#90);\n#92=IFCSHAPEREPRESENTATION($,'Body','Brep',(#91));\n\
+            "{}#91=IFCFACETEDBREP(#90);\n#92=IFCSHAPEREPRESENTATION($,'Body','Body',(#91));\n\
 #93=IFCPRODUCTDEFINITIONSHAPE($,$,(#92));\n#94=IFCCOLUMN('bx',$,$,$,$,#9,#93,$);\n",
             cube_entities()
         );
@@ -638,18 +665,18 @@ ENDSEC;\nEND-ISO-10303-21;\n",
             .iter()
             .find(|i| i.global_id == "bx")
             .expect("a column");
-        assert_eq!(column.triangles.len(), 12);
+        assert_eq!(column.faces.len(), 6);
         assert!(
-            (mesh_area(column) - 6.0e6).abs() < 1.0,
+            (faces_area(column) - 6.0e6).abs() < 1.0,
             "{}",
-            mesh_area(column)
+            faces_area(column)
         );
     }
 
     #[test]
     fn a_surface_model_is_read_from_its_shell() {
         let extra = format!(
-            "{}#91=IFCSHELLBASEDSURFACEMODEL((#90));\n#92=IFCSHAPEREPRESENTATION($,'Body','Surface',(#91));\n\
+            "{}#91=IFCSHELLBASEDSURFACEMODEL((#90));\n#92=IFCSHAPEREPRESENTATION($,'Body','Body',(#91));\n\
 #93=IFCPRODUCTDEFINITIONSHAPE($,$,(#92));\n#94=IFCCOLUMN('sm',$,$,$,$,#9,#93,$);\n",
             cube_entities()
         );
@@ -660,36 +687,124 @@ ENDSEC;\nEND-ISO-10303-21;\n",
             .find(|i| i.global_id == "sm")
             .expect("a column");
         assert!(
-            (mesh_area(column) - 6.0e6).abs() < 1.0,
+            (faces_area(column) - 6.0e6).abs() < 1.0,
             "{}",
-            mesh_area(column)
+            faces_area(column)
         );
     }
 
     #[test]
-    fn a_concave_face_is_named_and_counted_not_drawn() {
-        // An L-shaped face: its corner at (1000, 1000) turns the other way, so a fan would be wrong.
-        let extra = "#50=IFCCARTESIANPOINTLIST3D(((0.,0.,0.),(2000.,0.,0.),(2000.,1000.,0.),(1000.,1000.,0.),(1000.,2000.,0.),(0.,2000.,0.)));\n\
+    #[test]
+    fn a_concave_face_and_a_face_with_a_hole_are_read_whole() {
+        // An L-shaped face (3 000 000 mm²) and a 2000 by 4000 face with a 1000 by 1000 hole (3 000 000 mm²).
+        let extra = "#50=IFCCARTESIANPOINTLIST3D(((0.,0.,0.),(2000.,0.,0.),(2000.,1000.,0.),(1000.,1000.,0.),(1000.,2000.,0.),(0.,2000.,0.),(3000.,0.,0.),(5000.,0.,0.),(5000.,2000.,0.),(3000.,2000.,0.),(3500.,500.,0.),(4500.,500.,0.),(4500.,1500.,0.),(3500.,1500.,0.)));\n\
 #51=IFCINDEXEDPOLYGONALFACE((1,2,3,4,5,6));\n\
-#52=IFCPOLYGONALFACESET(.F.,#50,(#51),$);\n\
-#53=IFCSHAPEREPRESENTATION($,'Body','Tessellation',(#52));\n\
+#56=IFCINDEXEDPOLYGONALFACEWITHVOIDS((7,8,9,10),((11,12,13,14)));\n\
+#52=IFCPOLYGONALFACESET(.F.,#50,(#51,#56),$);\n\
+#53=IFCSHAPEREPRESENTATION($,'Body','Body',(#52));\n\
 #54=IFCPRODUCTDEFINITIONSHAPE($,$,(#53));\n\
 #55=IFCCOLUMN('lf',$,$,$,$,#9,#54,$);\n";
         let found = read_with(extra);
+        let column = found
+            .imported
+            .iter()
+            .find(|i| i.global_id == "lf")
+            .expect("a column");
+        assert_eq!(column.faces.len(), 2);
+        assert_eq!(column.faces[1].holes.len(), 1);
         assert!(
-            found
-                .imported
-                .iter()
-                .filter(|i| i.global_id == "lf")
-                .all(|i| i.triangles.is_empty() && i.prisms.is_empty())
+            (faces_area(column) - 6.0e6).abs() < 1.0,
+            "{}",
+            faces_area(column)
         );
-        assert_eq!(
-            found.left_out.get(&(
-                "IFCPOLYGONALFACESET".to_owned(),
-                "a face that is not convex is not read yet".to_owned()
-            )),
-            Some(&1)
+    }
+
+    /// The clip of a wall cut by a plane at z = 1350 with the given operator and agreement flag.
+    fn wall_clipped_by(operator: &str, agreement: &str) -> Clip {
+        let extra = format!(
+            "#61=IFCCARTESIANPOINT((0.,0.,1350.));\n#62=IFCDIRECTION((0.,0.,1.));\n\
+#63=IFCDIRECTION((1.,0.,0.));\n#64=IFCAXIS2PLACEMENT3D(#61,#62,#63);\n#65=IFCPLANE(#64);\n\
+#66=IFCHALFSPACESOLID(#65,{agreement});\n#67=IFCBOOLEANCLIPPINGRESULT({operator},#6,#66);\n\
+#68=IFCSHAPEREPRESENTATION($,'Body','Body',(#67));\n#69=IFCPRODUCTDEFINITIONSHAPE($,$,(#68));\n\
+#70=IFCWALL('cw',$,$,$,$,#9,#69,$);\n"
         );
+        let found = read_with(&extra);
+        let wall = found
+            .imported
+            .iter()
+            .find(|i| i.global_id == "cw")
+            .expect("a wall");
+        assert_eq!(wall.prisms.len(), 1);
+        wall.prisms[0].clips[0].clone()
+    }
+
+    #[test]
+    fn the_four_clip_combinations_give_the_right_side_and_operator() {
+        // Agreement TRUE: the material is on the side the normal points away from, so the half-space
+        // (the region clipped) is the side the normal points away from. FALSE is the side it points into.
+        let cases = [
+            (".DIFFERENCE.", ".T.", -1.0, true),
+            (".DIFFERENCE.", ".F.", 1.0, true),
+            (".INTERSECTION.", ".T.", -1.0, false),
+            (".INTERSECTION.", ".F.", 1.0, false),
+        ];
+        for (operator, agreement, z, remove) in cases {
+            let clip = wall_clipped_by(operator, agreement);
+            assert!(
+                (clip.normal[2] - z).abs() < 1e-9,
+                "{operator} {agreement}: {:?}",
+                clip.normal
+            );
+            assert!((clip.origin[2] - 1350.0).abs() < 1e-6, "{:?}", clip.origin);
+            assert_eq!(clip.remove, remove, "{operator} {agreement}");
+            assert!(clip.boundary.is_none());
+        }
+    }
+
+    #[test]
+    fn two_clips_on_one_wall_chain_into_one_solid() {
+        // A gable-style wall: cut at z = 1350, then again at x = 500 (agreement FALSE, difference).
+        let extra = "#61=IFCCARTESIANPOINT((0.,0.,1350.));\n#62=IFCDIRECTION((0.,0.,1.));\n\
+#63=IFCDIRECTION((1.,0.,0.));\n#64=IFCAXIS2PLACEMENT3D(#61,#62,#63);\n#65=IFCPLANE(#64);\n\
+#66=IFCHALFSPACESOLID(#65,.F.);\n#67=IFCBOOLEANCLIPPINGRESULT(.DIFFERENCE.,#6,#66);\n\
+#72=IFCCARTESIANPOINT((500.,0.,0.));\n#74=IFCDIRECTION((1.,0.,0.));\n\
+#75=IFCAXIS2PLACEMENT3D(#72,#74,#62);\n#76=IFCPLANE(#75);\n#77=IFCHALFSPACESOLID(#76,.F.);\n\
+#78=IFCBOOLEANCLIPPINGRESULT(.DIFFERENCE.,#67,#77);\n\
+#68=IFCSHAPEREPRESENTATION($,'Body','Body',(#78));\n#69=IFCPRODUCTDEFINITIONSHAPE($,$,(#68));\n\
+#70=IFCWALL('cw',$,$,$,$,#9,#69,$);\n";
+        let found = read_with(extra);
+        let wall = found
+            .imported
+            .iter()
+            .find(|i| i.global_id == "cw")
+            .expect("a wall");
+        assert_eq!(wall.prisms.len(), 1);
+        assert_eq!(wall.prisms[0].clips.len(), 2);
+        assert!((wall.prisms[0].clips[1].origin[0] - 500.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn a_bounded_half_space_carries_its_boundary_in_millimetres() {
+        let extra = "#61=IFCCARTESIANPOINT((0.,0.,1350.));\n#62=IFCDIRECTION((0.,0.,1.));\n\
+#63=IFCDIRECTION((1.,0.,0.));\n#64=IFCAXIS2PLACEMENT3D(#61,#62,#63);\n#65=IFCPLANE(#64);\n\
+#80=IFCCARTESIANPOINT((-1000.,-1000.));\n#81=IFCCARTESIANPOINT((1000.,-1000.));\n\
+#82=IFCCARTESIANPOINT((1000.,1000.));\n#83=IFCCARTESIANPOINT((-1000.,1000.));\n\
+#84=IFCPOLYLINE((#80,#81,#82,#83,#80));\n\
+#85=IFCPOLYGONALBOUNDEDHALFSPACE(#65,.F.,#64,#84);\n\
+#67=IFCBOOLEANCLIPPINGRESULT(.DIFFERENCE.,#6,#85);\n\
+#68=IFCSHAPEREPRESENTATION($,'Body','Body',(#67));\n#69=IFCPRODUCTDEFINITIONSHAPE($,$,(#68));\n\
+#70=IFCWALL('cw',$,$,$,$,#9,#69,$);\n";
+        let found = read_with(extra);
+        let wall = found
+            .imported
+            .iter()
+            .find(|i| i.global_id == "cw")
+            .expect("a wall");
+        let clip = &wall.prisms[0].clips[0];
+        let boundary = clip.boundary.as_ref().expect("a boundary");
+        assert_eq!(boundary.len(), 5);
+        assert!((boundary[1][0] - 1000.0).abs() < 1e-6, "{:?}", boundary[1]);
+        assert!((clip.normal[2] - 1.0).abs() < 1e-9, "{:?}", clip.normal);
     }
 
     #[test]
@@ -702,7 +817,7 @@ ENDSEC;\nEND-ISO-10303-21;\n",
 #65=IFCPLANE(#64);\n\
 #66=IFCHALFSPACESOLID(#65,.T.);\n\
 #67=IFCBOOLEANCLIPPINGRESULT(.DIFFERENCE.,#6,#66);\n\
-#68=IFCSHAPEREPRESENTATION($,'Body','Clipping',(#67));\n\
+#68=IFCSHAPEREPRESENTATION($,'Body','Body',(#67));\n\
 #69=IFCPRODUCTDEFINITIONSHAPE($,$,(#68));\n\
 #70=IFCWALL('cw',$,$,$,$,#9,#69,$);\n";
         let found = read_with(extra);
