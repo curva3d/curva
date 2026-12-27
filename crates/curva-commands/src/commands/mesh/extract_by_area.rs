@@ -8,6 +8,7 @@
 //! results back.
 
 use super::check::meshes;
+use super::extract_edges::border_shapes;
 use crate::Message;
 use crate::recipe::{Context, Derived, Made, OptionDef, Recipe, StepDef, Value};
 use curva_document::{Document, Shape};
@@ -18,6 +19,8 @@ const LARGER: &str = "SelectFacesLargerThan";
 const SMALLER: &str = "SelectFacesSmallerThan";
 /// `MakeCopy`: Yes copies the faces and leaves each mesh whole.
 const MAKE_COPY: &str = "MakeCopy";
+/// `BorderOnly`: Yes gives the border curves of the faces in range and leaves each mesh alone.
+const BORDER_ONLY: &str = "BorderOnly";
 
 /// The starting limits as shares of the mean face area. Rhino 8 gave 90 and 110 for a cube of 10.
 const LEAST_SHARE: f64 = 0.9;
@@ -59,6 +62,7 @@ impl Recipe for ExtractMeshFacesByArea {
         OptionDef::number(LARGER, 0.0),
         OptionDef::number(SMALLER, 0.0),
         OptionDef::toggle(MAKE_COPY, false),
+        OptionDef::toggle(BORDER_ONLY, false),
     ];
 
     fn steps(&self, _cx: &Context<'_>) -> Vec<StepDef> {
@@ -81,11 +85,18 @@ impl Recipe for ExtractMeshFacesByArea {
     fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
         let (least, most) = (cx.number(LARGER), cx.number(SMALLER));
         let copy = cx.toggle(MAKE_COPY);
+        let border = cx.toggle(BORDER_ONLY);
         let mut made = Made::default();
         let mut faces = 0;
         for (id, mesh) in meshes(cx) {
             let chosen = mesh.faces_with_area_between(least, most);
             if chosen.is_empty() {
+                continue;
+            }
+            if border {
+                let (taken, _) = mesh.split_off(&chosen);
+                faces += taken.face_count();
+                made.add.extend(border_shapes(&taken));
                 continue;
             }
             // Every face in range: the original stays whole and only the copy is added, as with
@@ -104,6 +115,16 @@ impl Recipe for ExtractMeshFacesByArea {
         }
         if faces == 0 {
             return Err(Message::new("error.extractmeshfacesbyarea_none"));
+        }
+        if border {
+            if made.add.is_empty() {
+                return Err(Message::new("error.extractmeshfacesbyarea_none"));
+            }
+            made.message = Some(Message::with(
+                "done.borderofmeshfacesbyarea",
+                vec![faces.to_string()],
+            ));
+            return Ok(made);
         }
         let done = if copy {
             "done.copymeshfacesbyarea"
@@ -290,7 +311,7 @@ mod tests {
         assert_eq!(
             processor.prompt().as_deref(),
             Some(
-                "Change option or press Enter to accept ( SelectFacesLargerThan=150  SelectFacesSmallerThan=110  MakeCopy=No )"
+                "Change option or press Enter to accept ( SelectFacesLargerThan=150  SelectFacesSmallerThan=110  MakeCopy=No  BorderOnly=No )"
             ),
         );
         processor.submit(&mut doc, "");
@@ -306,7 +327,7 @@ mod tests {
         assert_eq!(
             processor.prompt().as_deref(),
             Some(
-                "Change option or press Enter to accept ( SelectFacesLargerThan=90  SelectFacesSmallerThan=110  MakeCopy=No )"
+                "Change option or press Enter to accept ( SelectFacesLargerThan=90  SelectFacesSmallerThan=110  MakeCopy=No  BorderOnly=No )"
             ),
         );
         assert!(
@@ -331,7 +352,7 @@ mod tests {
         assert_eq!(
             processor.prompt().as_deref(),
             Some(
-                "Change option or press Enter to accept ( SelectFacesLargerThan=90  SelectFacesSmallerThan=110  MakeCopy=No )"
+                "Change option or press Enter to accept ( SelectFacesLargerThan=90  SelectFacesSmallerThan=110  MakeCopy=No  BorderOnly=No )"
             ),
         );
         assert!(
@@ -357,7 +378,7 @@ mod tests {
         assert_eq!(
             processor.prompt().as_deref(),
             Some(
-                "Change option or press Enter to accept ( SelectFacesLargerThan=1.5  SelectFacesSmallerThan=3  MakeCopy=No )"
+                "Change option or press Enter to accept ( SelectFacesLargerThan=1.5  SelectFacesSmallerThan=3  MakeCopy=No  BorderOnly=No )"
             ),
         );
         processor.submit(&mut doc, "");
@@ -402,6 +423,44 @@ mod tests {
         extract_typed(&mut doc, &[id], &["MakeCopy"]);
         assert!(is_in_model(&doc, id), "the cube should stay");
         assert_eq!(face_counts(&doc), vec![6, 6]);
+    }
+
+    #[test]
+    fn border_only_gives_the_border_curves_and_leaves_the_mesh_whole() {
+        // Two triangles of area 0.5 sharing an edge, welded, both in range: their border is the
+        // square's four edges, one closed curve, and the mesh stays as it was.
+        let mut doc = Document::default();
+        let square = curva_mesh::Mesh::new(
+            vec![
+                [0.0, 0.0, 0.0],
+                [1.0, 0.0, 0.0],
+                [1.0, 1.0, 0.0],
+                [0.0, 1.0, 0.0],
+            ],
+            &[vec![0, 1, 2], vec![0, 2, 3]],
+        )
+        .unwrap();
+        let id = doc.add_shape(Shape::Mesh(square));
+        extract_typed(
+            &mut doc,
+            &[id],
+            &[
+                "SelectFacesLargerThan",
+                "0.1",
+                "SelectFacesSmallerThan",
+                "1",
+                "BorderOnly",
+            ],
+        );
+        assert!(is_in_model(&doc, id), "the mesh should stay");
+        assert_eq!(face_counts(&doc), vec![2]);
+        let curves = doc
+            .state()
+            .objects
+            .iter()
+            .filter(|o| matches!(o.shape, Shape::Curve(_)))
+            .count();
+        assert_eq!(curves, 1);
     }
 
     #[test]

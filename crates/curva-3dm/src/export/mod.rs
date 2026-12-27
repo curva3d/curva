@@ -17,6 +17,7 @@ use std::collections::BTreeMap;
 mod annotation;
 mod geometry;
 mod objects;
+mod recipes;
 mod sheets;
 mod views;
 use annotation::*;
@@ -513,6 +514,7 @@ fn geometry_of(
 #[must_use]
 pub fn export_document(doc: &curva_document::Document, only: Option<&[u64]>) -> (Model, Report) {
     let (mut model, report) = export(doc.state(), only);
+    recipes::stamp_inputs(&mut model);
     model.document_text.extend(crate::own_record::document_text(
         &crate::own_record::encode(0, &crate::own_record::levels_body(&doc.state().levels)),
     ));
@@ -532,4 +534,39 @@ pub fn export_document(doc: &curva_document::Document, only: Option<&[u64]>) -> 
         })
         .collect();
     (model, report)
+}
+
+/// A fingerprint of some geometry: every number in it, rounded to a millionth and sorted, so a
+/// re-save that writes the same numbers in another order, or with rounding noise, keeps it, and
+/// any change of a point or a size shows.
+#[must_use]
+pub fn geometry_fingerprint<'a>(geometries: impl IntoIterator<Item = &'a Geometry>) -> u64 {
+    let mut numbers: Vec<i64> = Vec::new();
+    for geometry in geometries {
+        let text = format!("{geometry:?}");
+        for token in
+            text.split(|c: char| !(c.is_ascii_digit() || matches!(c, '.' | '-' | '+' | 'e')))
+        {
+            if let Ok(value) = token.parse::<f64>()
+                && value.is_finite()
+            {
+                #[allow(clippy::cast_possible_truncation)]
+                numbers.push((value * 1e6).round() as i64);
+            }
+        }
+    }
+    numbers.sort_unstable();
+    let bytes: Vec<u8> = numbers.iter().flat_map(|n| n.to_le_bytes()).collect();
+    crate::own_record::fingerprint(&bytes)
+}
+
+/// A fingerprint of a definition's geometry: its members' geometry.
+#[must_use]
+pub fn definition_fingerprint(model: &Model, def: &crate::model::Block) -> u64 {
+    geometry_fingerprint(
+        def.objects
+            .iter()
+            .filter_map(|id| model.objects.iter().find(|o| o.attributes.id == *id))
+            .map(|member| &member.geometry),
+    )
 }

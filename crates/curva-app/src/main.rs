@@ -31,6 +31,7 @@
 mod agent;
 mod aiming;
 mod arguments;
+mod arrangement;
 mod assistant;
 mod assistant_panel;
 mod benchmark;
@@ -40,16 +41,19 @@ mod close_prompt;
 mod command_bar;
 mod command_jobs;
 mod command_line;
+mod corner;
 mod cplane_history;
 mod descriptions;
 mod desktop;
 mod dimension_edit;
 mod dimension_layout;
 mod dots;
+mod drawing_aids;
 mod file_dialogs;
 mod flat_space;
 mod gestures;
 mod grid;
+mod grip_drag;
 mod grips;
 mod gumball;
 mod gumball_relocate;
@@ -66,9 +70,11 @@ mod navigation;
 mod neighbour_dimensions;
 mod neighbours;
 mod notices;
+mod open_views;
 mod opening_dimensions;
 mod opening_slide;
 mod opo_select;
+mod outline_handles;
 mod pan;
 mod pane_drawing;
 mod panels;
@@ -82,11 +88,13 @@ mod scrolling;
 mod selection_filter;
 mod selection_menu;
 mod settings;
+mod sheet_export;
 mod sheets;
 mod sheets_png;
 mod shortcut_profile;
 mod shortcut_settings;
 mod shortcuts;
+mod side_dimensions;
 mod size_dimensions;
 mod sketchup_import;
 mod slab_edit;
@@ -101,10 +109,14 @@ mod ui_kit;
 mod ui_pictures;
 mod updates;
 mod viewports;
+mod wall_arrows;
 mod wall_dimensions;
 mod wall_edit;
+mod wall_handles;
+mod window_sill_head;
 
 #[allow(clippy::wildcard_imports)]
+use arrangement::{Shown, Split, pane_rects};
 use {
     agent::*, assistant_panel::*, benchmark::*, clipping::*, file_dialogs::*, grid::*, gumball::*,
     mouse::*, notices::*, pane_drawing::*, panels::frames::*, settings::*, sheets::*,
@@ -124,7 +136,7 @@ use eframe::egui;
 use std::sync::Arc;
 use ui_kit::{
     BOX_MIN_DRAG, COPIED_FOR, DOUBLE_CLICK, FOCUS_TAB, GROUP_FADE, HOLD_AFTER, NOTICE_GLOW,
-    PANE_GAP, RESIZE_REACH, SHADOW_ROOM, SKETCH_STEP, SLIDE_TIME, SNAP_MARKER_SIZE, TOP_BAR_HEIGHT,
+    RESIZE_REACH, SHADOW_ROOM, SKETCH_STEP, SLIDE_TIME, SNAP_MARKER_SIZE, TOP_BAR_HEIGHT,
     VIEW_TITLE_HEIGHT,
 };
 
@@ -136,7 +148,7 @@ const CLIPBOARD_MARK: &str = "Curva objects (paste them into Curva with Ctrl+V)"
 /// The Perspective viewport's place in the list of viewports.
 const PERSPECTIVE: usize = 1;
 /// Which viewport fills the window when Curva opens.
-const STARTING_LAYOUT: Option<usize> = Some(PERSPECTIVE);
+const STARTING_LAYOUT: Shown = Shown::One(PERSPECTIVE);
 #[cfg(test)]
 const LOG_LINES: usize = 3;
 const PANEL_MARGIN: f32 = ui_kit::PAD;
@@ -167,7 +179,12 @@ struct Curva {
     highlight: usize,
     panes: [Pane; VIEW_SLOTS],
     active: usize,
-    maximised: Option<usize>,
+    /// Which viewports show, and where the dividers between them are.
+    shown: Shown,
+    split: Split,
+    dragging_split: bool,
+    /// The open views, a tab each.
+    open_views: open_views::OpenViews,
     gumball_on: bool,
     /// Whether a text field other than the command line has the keyboard, so keys go there.
     naming_layer: bool,
@@ -250,6 +267,8 @@ struct Curva {
     startup: Startup,
     /// The panels' focus, sliding and dragging.
     frames: Frames,
+    /// The undo steps of drags on numbers in the panels: one drag is one step.
+    drags: curva_document::DragSteps,
     /// The Settings panel's tab and the questions it is asking.
     settings_ui: SettingsUi,
     /// The top bar's chosen command tab and specialization.
@@ -261,14 +280,11 @@ struct Curva {
 
 impl Curva {
     fn new(context: &eframe::CreationContext<'_>, benchmark: Option<BenchmarkScene>) -> Self {
-        context.egui_ctx.set_fonts(theme::fonts());
         install_renderers(context);
         let mut doc = curva_formats::new_document();
         let (left_behind, autosave) = autosaving(&doc, benchmark);
         let panes = starting_panes(&mut doc, benchmark);
-        let settings = kept(theme::file(), benchmark, theme::Settings::load);
-        let mut command_bar = command_bar::CommandBar::default();
-        command_bar.enter(settings.specialization, 0.0);
+        let (settings, command_bar) = settings_and_bar(benchmark);
         Self {
             doc,
             processor: command_processor(benchmark.is_none()),
@@ -283,7 +299,10 @@ impl Curva {
             highlight: 0,
             panes,
             active: PERSPECTIVE,
-            maximised: STARTING_LAYOUT,
+            shown: STARTING_LAYOUT,
+            split: Split::HALVES,
+            dragging_split: false,
+            open_views: open_views::OpenViews::default(),
             gumball_on: true,
             naming_layer: false,
             enter_requested: false,
@@ -328,17 +347,24 @@ impl Curva {
             assistant: AssistantPanel::default(),
             gumball_state: GumballState::default(),
             mouse: MouseState::default(),
-            startup: Startup {
-                left_behind,
-                ..Startup::default()
-            },
+            startup: Startup::after(left_behind),
             frames: Frames::default(),
+            drags: Default::default(),
             settings_ui: SettingsUi::default(),
             bar: TopBar::default(),
             command_bar,
             drawing: ViewportCache::default(),
         }
     }
+}
+
+/// The settings kept, and the command bar open in the specialization they name.
+fn settings_and_bar(
+    benchmark: Option<BenchmarkScene>,
+) -> (theme::Settings, command_bar::CommandBar) {
+    let settings = kept(theme::file(), benchmark, theme::Settings::load);
+    let bar = command_bar::CommandBar::opened(settings.specialization);
+    (settings, bar)
 }
 
 /// What the user's `file` keeps, read by `load`, or the standard: a benchmark always runs with the
@@ -374,9 +400,10 @@ fn command_processor(dialogs: bool) -> Processor {
     processor
 }
 
-/// Hands egui's renderer Curva's line drawer, and what Bevy starts from the first time a view
+/// Hands egui Curva's fonts, and its renderer Curva's line drawer, and what Bevy starts from the first time a view
 /// draws with it (decision 0028).
 fn install_renderers(context: &eframe::CreationContext<'_>) {
+    context.egui_ctx.set_fonts(theme::fonts());
     let Some(state) = context.wgpu_render_state.as_ref() else {
         return;
     };
@@ -535,9 +562,28 @@ impl Curva {
     }
 
     fn frame_ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
+        let (down, escape) = ui.input(|i| (i.pointer.any_down(), i.key_pressed(egui::Key::Escape)));
+        self.drags.observe(&mut self.doc, down, escape);
         self.take_ui_harnesses(ui);
         self.apply_theme(ui.ctx());
         self.serve_file_dialogs(frame);
+        // A live remake that took over its wait is applied here when it finishes.
+        if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+            let key = match self.doc.escape_remakes() {
+                Some(true) => Some("done.escape_undid_remake"),
+                Some(false) => Some("error.remake_stopped"),
+                None => None,
+            };
+            if let Some(key) = key {
+                let line = self.text.render(&Message::new(key));
+                self.processor.note(line);
+            }
+        }
+        self.doc.finish_remakes(false);
+        if self.doc.has_pending_remakes() {
+            ui.ctx().request_repaint_after(ui_kit::REPAINT_EVERY);
+        }
+        self.report_remake_failures();
         self.follow_space();
         self.text_editor(ui.ctx());
         self.follow_document(ui.ctx());
@@ -580,6 +626,7 @@ impl Curva {
         egui::CentralPanel::default()
             .frame(ui_kit::window_frame())
             .show(ui, |ui| self.viewports(ui, free, reach));
+        self.view_frames(ui.ctx(), free);
         if self.processor.take_typed_used() {
             self.typed.clear();
         }
@@ -590,7 +637,14 @@ impl Curva {
 fn main() -> Result<(), String> {
     // Lines a format writes for the log, such as a DWG's type codes, go to `curva.log` too.
     curva_document::log_file::set_log(notices::append_to_log);
+    // Print files left by earlier runs are removed; a file a viewer still uses stays.
+    printing::clear_old_print_files();
     let result = run();
+    // A window check that failed ends the run with an error, whatever the window did.
+    let result = match result {
+        Ok(()) if ui_checks::any_failed() => Err("a window check failed".to_owned()),
+        other => other,
+    };
     if let Err(error) = &result {
         // Without a console the error would be lost, so it is kept where a user can find it.
         if let Some(folder) = recovery::app_folder() {

@@ -48,8 +48,12 @@ pub fn write_file(doc: &Document, only: Option<&[u64]>, path: &Path) -> Result<R
     let mut partial = path.as_os_str().to_owned();
     partial.push(".partial");
     let partial = PathBuf::from(partial);
-    std::fs::write(&partial, bytes).map_err(|e| e.to_string())?;
-    std::fs::rename(&partial, path).map_err(|e| e.to_string())?;
+    // A failed write or rename leaves the file the user had as it was, and no half-written copy.
+    let written = std::fs::write(&partial, bytes).and_then(|()| std::fs::rename(&partial, path));
+    if let Err(error) = written {
+        std::fs::remove_file(&partial).ok();
+        return Err(error.to_string());
+    }
     Ok(report)
 }
 
