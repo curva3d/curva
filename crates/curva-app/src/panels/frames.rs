@@ -33,11 +33,9 @@ pub(crate) struct Frames {
     pub(crate) arrow_drag: Option<crate::wall_arrows::ArrowDrag>,
     /// A wall's height grip being dragged, if any.
     pub(crate) height_drag: Option<crate::wall_handles::HeightDrag>,
-    /// A railing's or stair's height grip being dragged, if any.
-    pub(crate) object_height_drag: Option<crate::object_handles::HeightDrag>,
-    /// A stair's width grip being dragged, if any.
-    pub(crate) object_width_drag: Option<crate::object_handles::HeightDrag>,
-    /// A railing's or stair's path point being dragged, if any.
+    /// A value handle of a railing, stair, curtain wall or roof being dragged, if any.
+    pub(crate) object_value_drag: Option<crate::object_handles::ValueDrag>,
+    /// A point of a path or outline being dragged, if any.
     pub(crate) object_point_drag: Option<crate::object_handles::PointDrag>,
     /// A size line of the selected object being typed in the view, if any.
     pub(crate) size_edit: Option<crate::size_dimensions::SizeEdit>,
