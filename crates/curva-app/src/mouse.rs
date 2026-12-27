@@ -58,6 +58,11 @@ pub(crate) fn is_box_drag(from: egui::Pos2, to: egui::Pos2) -> bool {
 
 /// The small tag beside the pointer saying what a step measures there, as in Serpentine3D.
 pub(crate) fn paint_cursor_tag(ui: &egui::Ui, pointer: egui::Pos2, text: &str) {
+    paint_cursor_tag_in(ui, pointer, text, theme::current().quiet);
+}
+
+/// The tag beside the pointer in the given colour: a warning shows in the danger colour.
+pub(crate) fn paint_cursor_tag_in(ui: &egui::Ui, pointer: egui::Pos2, text: &str, colour: egui::Color32) {
     let painter = ui.ctx().layer_painter(egui::LayerId::new(
         egui::Order::Foreground,
         egui::Id::NULL.with("cursor tag"),
@@ -65,7 +70,7 @@ pub(crate) fn paint_cursor_tag(ui: &egui::Ui, pointer: egui::Pos2, text: &str) {
     let galley = painter.layout_no_wrap(
         text.to_owned(),
         egui::FontId::monospace(12.0),
-        theme::current().quiet,
+        colour,
     );
     let corner = pointer + egui::vec2(18.0, 14.0);
     let frame = egui::Rect::from_min_size(corner, galley.size()).expand2(egui::vec2(6.0, 3.0));
@@ -76,7 +81,7 @@ pub(crate) fn paint_cursor_tag(ui: &egui::Ui, pointer: egui::Pos2, text: &str) {
         egui::Stroke::new(1.0, theme::current().panel_edge),
         egui::StrokeKind::Inside,
     );
-    painter.galley(corner, galley, theme::current().quiet);
+    painter.galley(corner, galley, colour);
 }
 
 /// The selection box: solid for a window, dashed for a crossing box, as in Rhino. Dragged
@@ -460,6 +465,9 @@ impl Curva {
             return;
         }
         // Dragging a wall corner, or clicking a door arrow, edits it in place (spec §4).
+        if self.stair_flip_click(pane, response, size) {
+            return;
+        }
         if self.stair_side_gesture(ui, pane, response, size) {
             return;
         }

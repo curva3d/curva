@@ -2,6 +2,7 @@
 //! its rise and twice the riser plus the going, as the stair would be with the point moved. They come from OPO's own
 //! outputs, so the drag shows what the stair will be. The colour for "outside the range" is the caller's to choose.
 
+use crate::*;
 use crate::stair_edit::is_stair;
 use curva_architecture::stairs::{self, PATH};
 use curva_document::Document;
@@ -55,6 +56,77 @@ pub(crate) fn drag_readout(doc: &Document, id: u64, from: Point, to: Point) -> O
         rise_mm,
         sum_mm: 2.0 * riser_mm + going_mm,
     })
+}
+
+impl Curva {
+    /// What the stair drag in progress shows beside the pointer: the going, rise and 2R+G the stair would have, in the
+    /// danger colour when 2R+G is outside the comfort range. A point drag and a landing drag show those numbers; a side
+    /// drag shows its side's width, which the going does not change.
+    pub(crate) fn paint_stair_drag_readout(&self, ui: &egui::Ui) {
+        let Some(pointer) = ui.ctx().pointer_latest_pos() else {
+            return;
+        };
+        let shown = self.stair_drag_text();
+        if let Some((text, outside)) = shown {
+            let theme = crate::theme::current();
+            let colour = if outside { theme.danger } else { theme.quiet };
+            crate::mouse::paint_cursor_tag_in(ui, pointer, &text, colour);
+        }
+    }
+
+    /// The text of the stair drag in progress and whether its 2R+G is outside the comfort range, if a stair is dragged.
+    fn stair_drag_text(&self) -> Option<(String, bool)> {
+        if let Some(drag) = self.corner_drag
+            && let Some(id) = drag.owner
+            && let Some(r) = drag_readout(&self.doc, id, drag.from, drag.to)
+        {
+            return Some(self.readout_words(id, r));
+        }
+        if let Some(landing) = self.stair_landing_drag
+            && let Some(at) = self.stair_point(landing.stair, landing.index)
+            && let Some(r) = drag_readout(&self.doc, landing.stair, at, landing.drag.to)
+        {
+            return Some(self.readout_words(landing.stair, r));
+        }
+        let side = self.stair_side_drag?;
+        let stair = self.doc.opo_object(side.stair)?;
+        let path = stair.inputs.get(PATH)?;
+        let unit = self.doc.state().unit.millimetres();
+        let metres = crate::stair_sides::width_at(path, side.left, side.drag.to, unit)?;
+        let text = self.text.render(&Message::with(
+            "ui.stair.side",
+            vec![format!("{:.0}", metres * 1000.0)],
+        ));
+        Some((text, false))
+    }
+
+    /// A stair's point at `index` in its path.
+    fn stair_point(&self, id: u64, index: usize) -> Option<Point> {
+        self.doc
+            .opo_object(id)?
+            .inputs
+            .get(PATH)?
+            .get(index)
+            .copied()
+    }
+
+    /// The readout words for a stair's numbers, and whether its 2R+G is outside its comfort range.
+    fn readout_words(&self, id: u64, r: Readout) -> (String, bool) {
+        let text = self.text.render(&Message::with(
+            "ui.stair.readout",
+            vec![
+                format!("{:.0}", r.going_mm),
+                format!("{:.0}", r.rise_mm),
+                format!("{:.0}", r.sum_mm),
+            ],
+        ));
+        let outside = self
+            .doc
+            .opo_object(id)
+            .and_then(|o| curva_architecture::stairs::comfort_range(&o.values))
+            .is_some_and(|(min, max)| r.sum_mm < min - 0.5 || r.sum_mm > max + 0.5);
+        (text, outside)
+    }
 }
 
 #[cfg(test)]

@@ -162,6 +162,8 @@ pub enum Edit {
     Purge(curva_document::PurgeWhat),
     /// Sets a wall's path, as WallSetPath does; the wall rebuilds from it.
     WallPath(u64, Vec<curva_kernel::Point>),
+    /// Swaps which way a stair goes up and down, as StairFlip does: its path is reversed.
+    StairFlip(u64),
     /// Puts the objects just made on the layer at this path, made if there is none (for
     /// VisualARQ's Sections layer).
     LayerNew(String),

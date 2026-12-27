@@ -94,6 +94,7 @@ mod stair_edit;
 mod stair_side_grips;
 mod stair_landing;
 mod stair_direction;
+mod stair_flip_handle;
 mod stair_landing_grips;
 mod stair_readout;
 mod stair_sides;
