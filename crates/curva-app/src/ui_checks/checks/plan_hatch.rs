@@ -107,6 +107,7 @@ fn add_plan_sheet(
             display: "Wireframe".to_owned(),
             locked: false,
             hidden_layers: Vec::new(),
+            print_frame: true,
             look: None,
         },
     );
@@ -361,6 +362,7 @@ fn print_notice_rule(c: &mut Curva, _ui: &egui::Ui, run: &mut UiChecks) -> Resul
             display: "Ghosted".to_owned(),
             locked: false,
             hidden_layers: Vec::new(),
+            print_frame: true,
             look: None,
         },
     );

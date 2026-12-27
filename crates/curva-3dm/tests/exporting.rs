@@ -1040,6 +1040,7 @@ fn layouts_come_back_with_their_details_and_sheet_drawing() {
         display: "Wireframe".to_owned(),
         locked: false,
         hidden_layers: Vec::new(),
+        print_frame: true,
         look: None,
     };
     state.layouts = vec![
@@ -1254,6 +1255,7 @@ fn scale_bars_and_tables_go_out_as_their_plain_drawing() {
             display: "Wireframe".to_owned(),
             locked: false,
             hidden_layers: Vec::new(),
+            print_frame: true,
             look: None,
         }],
         user_text: Default::default(),
@@ -1747,6 +1749,7 @@ fn details_keep_their_display_mode_and_lock() {
         display: display.to_owned(),
         locked,
         hidden_layers: Vec::new(),
+        print_frame: true,
         look: None,
     };
     state.layouts = vec![Layout {
@@ -1821,6 +1824,7 @@ fn layers_turned_off_in_a_detail_stay_off_in_it() {
         display: "Wireframe".to_owned(),
         locked: false,
         hidden_layers: hidden,
+        print_frame: true,
         look: None,
     };
     state.layouts = vec![Layout {
@@ -1908,6 +1912,7 @@ fn clipping_planes_come_back_cutting_the_same_side_in_the_same_views() {
             display: "Wireframe".to_owned(),
             locked: false,
             hidden_layers: Vec::new(),
+            print_frame: true,
             look: None,
         }],
         user_text: Default::default(),

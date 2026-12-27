@@ -744,6 +744,7 @@ mod tests {
                 display: display.to_owned(),
                 locked: false,
                 hidden_layers: Vec::new(),
+                print_frame: true,
                 look: None,
             },
         );

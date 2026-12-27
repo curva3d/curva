@@ -86,6 +86,21 @@ pub struct Detail {
     /// file (#873). Files saved before this was kept have none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub look: Option<DetailLook>,
+    /// Whether the frame prints (in print, PDF, DXF and DWG). A frame that does not print still
+    /// shows on screen, so it can be picked and resized. Files saved before this had it print.
+    #[serde(
+        default = "prints_frame",
+        skip_serializing_if = "prints_frame_is_default"
+    )]
+    pub print_frame: bool,
+}
+
+fn prints_frame() -> bool {
+    true
+}
+
+fn prints_frame_is_default(print: &bool) -> bool {
+    *print
 }
 
 /// The way a detail looks, when not its standard view's. It is flat when the detail has a scale.
@@ -659,6 +674,7 @@ mod tests {
                 display: "Wireframe".to_owned(),
                 locked: false,
                 hidden_layers: Vec::new(),
+                print_frame: true,
                 look: None,
             },
         );
@@ -744,6 +760,7 @@ mod flat_view_tests {
             display: "Shaded".to_owned(),
             locked: false,
             hidden_layers: Vec::new(),
+            print_frame: true,
             look,
         };
         let look = DetailLook::new([1.0, 1.0, -1.0], [0.0, 0.0, 1.0], Some(35.0));

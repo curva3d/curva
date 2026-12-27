@@ -59,7 +59,9 @@ or a saved one, parallel or perspective), scale, display mode and layer visibili
 - **Layer visibility per detail:** a layer can be hidden in one detail only (Rhino's per-detail layer
   visibility, in the Layers panel's detail column).
 - **Border:** a detail's frame is an object on its layer, so it can be hidden by putting details on a
-  non-printing layer, as in Rhino.
+  non-printing layer, as in Rhino. A detail also has a **Print frame** tick in Properties (on by
+  default, so existing sheets print as before). When it is off, the frame does not print, in print,
+  PDF, DXF or DWG; it still shows on screen, so it can be picked and resized. Undoable and saved.
 - **Properties panel:** a selected detail shows its view, projection, scale, display mode and lock.
 - **Serpentine aliases:** DetailScale, DetailMode, DetailLock, DetailBorder and DetailDelete run the
   matching parts of Detail.

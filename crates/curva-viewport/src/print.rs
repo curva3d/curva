@@ -325,22 +325,21 @@ pub fn layout_drawing(
     layout_drawing_styled(doc, layout, fields, colour_mode, None)
 }
 
-/// A sheet's page, as [`layout_drawing`], with each plan's cut lines drawn in the view's cut style
-/// when a view is given. The same view gives the same cut lines on the screen and on paper (live-plans
-/// spec §1).
-#[must_use]
-pub fn layout_drawing_styled(
+/// The details' frames and models on a sheet, as pages' marks, and the materials they name with no
+/// hatch: each detail's model clipped to its frame, at its scale and view.
+fn details_marks(
     doc: &Document,
     layout: u64,
     fields: &FieldContext,
     colour_mode: PrintColour,
     view: Option<&curva_document::style::ViewStyle>,
-) -> Option<LayoutDrawing> {
-    let sheet = doc.layout(layout)?;
-    let state = doc.state();
+    marks: &mut Vec<Mark>,
+) -> Vec<String> {
+    let Some(sheet) = doc.layout(layout) else {
+        return Vec::new();
+    };
     let to_mm = sheet.unit.millimetres();
-    let model_mm = state.unit.millimetres();
-    let mut marks = Vec::new();
+    let model_mm = doc.state().unit.millimetres();
     let mut unhatched = Vec::new();
     for (detail, [low, high]) in doc.details_on(layout) {
         let model_height = detail.scale.map_or(detail.distance, |scale| {
@@ -374,16 +373,46 @@ pub fn layout_drawing_styled(
             fields,
             colour_mode,
             CutStyle::for_view(view),
-            &mut marks,
+            marks,
         ));
     }
+    unhatched
+}
+
+/// A sheet's page, as [`layout_drawing`], with each plan's cut lines drawn in the view's cut style
+/// when a view is given. The same view gives the same cut lines on the screen and on paper (live-plans
+/// spec §1).
+#[must_use]
+pub fn layout_drawing_styled(
+    doc: &Document,
+    layout: u64,
+    fields: &FieldContext,
+    colour_mode: PrintColour,
+    view: Option<&curva_document::style::ViewStyle>,
+) -> Option<LayoutDrawing> {
+    let sheet = doc.layout(layout)?;
+    let state = doc.state();
+    let to_mm = sheet.unit.millimetres();
+    let mut marks = Vec::new();
+    let mut unhatched = details_marks(doc, layout, fields, colour_mode, view, &mut marks);
     let flat = move |p: Point| Some([p[0] * to_mm, p[1] * to_mm]);
     let placing = Placing {
         project: &flat,
         frame: None,
         cuts: &[],
     };
-    for object in state.objects.iter().filter(|o| o.space == Some(layout)) {
+    // A detail whose frame does not print (its Properties tick is off) leaves its frame off paper.
+    let unprinted: Vec<u64> = sheet
+        .details
+        .iter()
+        .filter(|d| !d.print_frame)
+        .map(|d| d.frame)
+        .collect();
+    for object in state
+        .objects
+        .iter()
+        .filter(|o| o.space == Some(layout) && !unprinted.contains(&o.id))
+    {
         if let Some(layer) = prints(state, object, &[]) {
             marks_of(
                 state,
@@ -460,6 +489,58 @@ mod tests {
     }
 
     #[test]
+    fn a_frame_whose_print_is_off_leaves_the_paper_and_the_model_stays() {
+        let mut doc = Document::default();
+        doc.add(Curve::line([-5000.0, 0.0, 0.0], [5000.0, 0.0, 0.0]).unwrap());
+        let paper = curva_document::layouts::paper_size("A4").unwrap();
+        let sheet = doc.add_layout("Plan".to_owned(), paper, true);
+        doc.set_space(Some(sheet));
+        let frame = doc.add(
+            Curve::polyline(
+                vec![
+                    [50.0, 50.0, 0.0],
+                    [150.0, 50.0, 0.0],
+                    [150.0, 150.0, 0.0],
+                    [50.0, 150.0, 0.0],
+                ],
+                true,
+            )
+            .unwrap(),
+        );
+        doc.add_detail(
+            sheet,
+            curva_document::layouts::Detail {
+                frame,
+                projection: "Top".to_owned(),
+                target: [0.0; 3],
+                distance: 1.0,
+                scale: Some(0.01),
+                display: "Wireframe".to_owned(),
+                locked: false,
+                hidden_layers: Vec::new(),
+                print_frame: true,
+                look: None,
+            },
+        );
+        let fields = FieldContext::default();
+        let printed = layout_page(&doc, sheet, &fields, PrintColour::Display).unwrap();
+        let has_frame_corner = |page: &Page| {
+            lines(page).iter().any(|run| {
+                run.iter()
+                    .any(|p| (p[0] - 50.0).abs() < 1e-6 && (p[1] - 50.0).abs() < 1e-6)
+            })
+        };
+        assert!(has_frame_corner(&printed));
+        doc.change_detail(frame, |d| d.print_frame = false);
+        let unprinted = layout_page(&doc, sheet, &fields, PrintColour::Display).unwrap();
+        assert!(!has_frame_corner(&unprinted));
+        // The model still prints inside the frame's place.
+        assert!(!lines(&unprinted).is_empty());
+        // The frame is still a curve in the document, so it can be picked and resized.
+        assert!(doc.state().object(frame).is_some());
+    }
+
+    #[test]
     fn a_detail_prints_the_model_at_its_scale_clipped_to_its_frame() {
         let mut doc = Document::default();
         // A model line 10 m long, in millimetres, through the origin.
@@ -490,6 +571,7 @@ mod tests {
                 display: "Wireframe".to_owned(),
                 locked: false,
                 hidden_layers: Vec::new(),
+                print_frame: true,
                 look: None,
             },
         );

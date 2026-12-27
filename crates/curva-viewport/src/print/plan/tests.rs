@@ -39,6 +39,7 @@ fn sheet_with_detail_as(doc: &mut Document, display: &str) -> (u64, u64) {
             display: display.to_owned(),
             locked: false,
             hidden_layers: Vec::new(),
+            print_frame: true,
             look: None,
         },
     );

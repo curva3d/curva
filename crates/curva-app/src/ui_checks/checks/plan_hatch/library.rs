@@ -56,6 +56,7 @@ fn synthetic_drawing(denominator: f64) -> Result<(LayoutDrawing, u64), String> {
             display: "Wireframe".to_owned(),
             locked: false,
             hidden_layers: Vec::new(),
+            print_frame: true,
             look: None,
         },
     );
