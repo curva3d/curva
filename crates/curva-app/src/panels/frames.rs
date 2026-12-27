@@ -12,8 +12,8 @@ pub(crate) struct Frames {
     pub(crate) command: crate::command_line::CommandLook,
     /// The widest one of the pointer's coordinates has been.
     pub(crate) coordinate_width: f32,
-    /// How wide the coordinates and the drawing aids were when last drawn.
-    pub(crate) bar_widths: Option<[f32; 2]>,
+    /// How wide the coordinates, the drawing aids and the corner were when last drawn.
+    pub(crate) bar_widths: Option<[f32; 3]>,
     /// The Layers panel's own state: the layer picked in it, the search and the filters.
     pub(crate) layers_ui: super::layer_tools::LayersUi,
     /// The Layouts panel's own state.
@@ -215,13 +215,16 @@ impl Curva {
         if pass.released && self.frames.resize_from.take().is_some() {
             self.save_layout();
         }
-        self.version_label(ctx, full_window);
         self.focus_tab(ctx, full_window);
+        self.open_views_row(ctx, free, full_window);
         // In focus mode the viewports take the window, short of the tabs left at its edges.
         if self.frames.focus {
             let shrunk = full_window.shrink(layout::STRIP);
             return (shrunk, shrunk);
         }
+        // What a view frames stays clear of the open views' tabs too.
+        let tabs = ui_kit::VIEW_TABS_HEIGHT + ui_kit::VIEW_TABS_GAP;
+        let free = free.with_max_y((free.max.y - tabs).max(free.min.y));
         // The viewports reach under the glass panels, so there is something to see through
         // them; their titles and frames stay in the free area.
         (free, full_window)

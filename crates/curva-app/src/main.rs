@@ -31,6 +31,7 @@
 mod agent;
 mod aiming;
 mod arguments;
+mod arrangement;
 mod assistant;
 mod assistant_panel;
 mod benchmark;
@@ -40,6 +41,7 @@ mod close_prompt;
 mod command_bar;
 mod command_jobs;
 mod command_line;
+mod corner;
 mod cplane_history;
 mod descriptions;
 mod desktop;
@@ -68,6 +70,7 @@ mod navigation;
 mod neighbour_dimensions;
 mod neighbours;
 mod notices;
+mod open_views;
 mod opening_dimensions;
 mod opening_slide;
 mod opo_select;
@@ -112,6 +115,7 @@ mod wall_handles;
 mod window_sill_head;
 
 #[allow(clippy::wildcard_imports)]
+use arrangement::{Shown, Split, pane_rects};
 use {
     agent::*, assistant_panel::*, benchmark::*, clipping::*, file_dialogs::*, grid::*, gumball::*,
     mouse::*, notices::*, pane_drawing::*, panels::frames::*, settings::*, sheets::*,
@@ -131,7 +135,7 @@ use eframe::egui;
 use std::sync::Arc;
 use ui_kit::{
     BOX_MIN_DRAG, COPIED_FOR, DOUBLE_CLICK, FOCUS_TAB, GROUP_FADE, HOLD_AFTER, NOTICE_GLOW,
-    PANE_GAP, RESIZE_REACH, SHADOW_ROOM, SKETCH_STEP, SLIDE_TIME, SNAP_MARKER_SIZE, TOP_BAR_HEIGHT,
+    RESIZE_REACH, SHADOW_ROOM, SKETCH_STEP, SLIDE_TIME, SNAP_MARKER_SIZE, TOP_BAR_HEIGHT,
     VIEW_TITLE_HEIGHT,
 };
 
@@ -143,7 +147,7 @@ const CLIPBOARD_MARK: &str = "Curva objects (paste them into Curva with Ctrl+V)"
 /// The Perspective viewport's place in the list of viewports.
 const PERSPECTIVE: usize = 1;
 /// Which viewport fills the window when Curva opens.
-const STARTING_LAYOUT: Option<usize> = Some(PERSPECTIVE);
+const STARTING_LAYOUT: Shown = Shown::One(PERSPECTIVE);
 #[cfg(test)]
 const LOG_LINES: usize = 3;
 const PANEL_MARGIN: f32 = ui_kit::PAD;
@@ -174,7 +178,12 @@ struct Curva {
     highlight: usize,
     panes: [Pane; VIEW_SLOTS],
     active: usize,
-    maximised: Option<usize>,
+    /// Which viewports show, and where the dividers between them are.
+    shown: Shown,
+    split: Split,
+    dragging_split: bool,
+    /// The open views, a tab each.
+    open_views: open_views::OpenViews,
     gumball_on: bool,
     /// Whether a text field other than the command line has the keyboard, so keys go there.
     naming_layer: bool,
@@ -289,7 +298,10 @@ impl Curva {
             highlight: 0,
             panes,
             active: PERSPECTIVE,
-            maximised: STARTING_LAYOUT,
+            shown: STARTING_LAYOUT,
+            split: Split::HALVES,
+            dragging_split: false,
+            open_views: open_views::OpenViews::default(),
             gumball_on: true,
             naming_layer: false,
             enter_requested: false,
@@ -613,6 +625,7 @@ impl Curva {
         egui::CentralPanel::default()
             .frame(ui_kit::window_frame())
             .show(ui, |ui| self.viewports(ui, free, reach));
+        self.view_frames(ui.ctx(), free);
         if self.processor.take_typed_used() {
             self.typed.clear();
         }
