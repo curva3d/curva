@@ -31,7 +31,16 @@ pub(super) fn documentation(pen: &Pen<'_>, key: &str) -> bool {
         }
         "renameparameter" => {
             // A tag with a pencil stroke beside it: the name changes, the value stays.
-            pen.path(&[(4.0, 4.0), (14.0, 4.0), (20.0, 12.0), (14.0, 20.0), (4.0, 20.0)], true);
+            pen.path(
+                &[
+                    (4.0, 4.0),
+                    (14.0, 4.0),
+                    (20.0, 12.0),
+                    (14.0, 20.0),
+                    (4.0, 20.0),
+                ],
+                true,
+            );
             pen.line((8.0, 12.0), (14.0, 12.0));
         }
         "deleteparameter" => {
