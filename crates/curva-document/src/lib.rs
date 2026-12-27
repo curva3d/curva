@@ -88,6 +88,7 @@ mod copying;
 mod groups;
 mod linetype;
 mod object;
+mod opening_transform;
 mod snapshot;
 mod state;
 pub use groups::numbered_group_name;
@@ -520,6 +521,7 @@ impl Document {
 
     /// Moves objects by a vector.
     pub fn translate(&mut self, ids: &[u64], by: Point) {
+        let places = self.places_of(ids);
         let ids = id_set(ids);
         for object in &mut self.state.objects {
             if ids.contains(&object.id) {
@@ -528,10 +530,12 @@ impl Document {
                 object.recipe = None;
             }
         }
+        self.rehost_places(&places, |p| [p[0] + by[0], p[1] + by[1], p[2] + by[2]]);
     }
 
     /// Turns, mirrors or resizes objects.
     pub fn transform(&mut self, ids: &[u64], change: &Similarity) {
+        let places = self.places_of(ids);
         let ids = id_set(ids);
         for object in &mut self.state.objects {
             if ids.contains(&object.id) {
@@ -540,6 +544,7 @@ impl Document {
                 object.recipe = None;
             }
         }
+        self.rehost_places(&places, |p| change.point(p));
     }
 
     /// The selected ids, in order.
