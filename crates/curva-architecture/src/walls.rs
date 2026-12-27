@@ -1,4 +1,4 @@
-//! Walls drawn in Curva, built by OPO (spec `docs/specs/opo-walls-and-doors.md` §3).
+//! Walls drawn in Curva, built by OPO (spec `docs/specs/opo-walls-and-doors.md` Â§3).
 //!
 //! This is the thin boundary the Wall command uses: it hands over the wall's corners and settings
 //! and gets back Curva solids and layer hatches. Until walls are objects of their own in the model
@@ -195,7 +195,7 @@ pub struct Built {
     pub solids: Vec<Body>,
     /// Each wall's layers in plan.
     pub hatches: Vec<LayerHatch>,
-    /// The doors' solids (frame, leaf, handles…).
+    /// The doors' solids (frame, leaf, handlesâ€¦).
     pub doors: Vec<Body>,
     /// The doors' plan symbols (swing, open leaf), lying at each wall's base height.
     pub symbols: Vec<Curve>,
@@ -400,13 +400,7 @@ pub(crate) fn build_runs_on(
     let placements: Vec<Placement<'_, '_>> = placed
         .iter()
         .zip(&door_objects)
-        .map(|(p, object)| Placement {
-            object,
-            wall: p.wall,
-            at: p.insertion,
-            height: 0.0,
-            offset: 0.0,
-        })
+        .map(|(p, object)| Placement::new(object, p.wall, p.insertion))
         .collect();
     let refs: Vec<_> = walls.iter().collect();
     let scene = build_scene(&refs, &placements, detail.lod()).map_err(failed)?;
@@ -844,14 +838,14 @@ mod tests {
         for ((lo, hi), (flo, fhi)) in base.iter().zip(&swing) {
             assert!(
                 (lo + fhi).abs() < 0.01 && (hi + flo).abs() < 0.01,
-                "{lo}…{hi} flipped to {flo}…{fhi}"
+                "{lo}â€¦{hi} flipped to {flo}â€¦{fhi}"
             );
         }
     }
 
     #[test]
     fn doors_alike_are_built_once_in_walls_at_any_angle() {
-        // Four doors: two in a wall along x, two in a wall at 30°, one of each flipped.
+        // Four doors: two in a wall along x, two in a wall at 30Â°, one of each flipped.
         let (c, s) = (30f64.to_radians().cos(), 30f64.to_radians().sin());
         let runs = [
             vec![[0.0, 0.0, 0.0], [6000.0, 0.0, 0.0]],
@@ -957,13 +951,7 @@ mod straight_paths {
         let placements: Vec<Placement<'_, '_>> = placed
             .iter()
             .zip(&door_objects)
-            .map(|(p, object)| Placement {
-                object,
-                wall: p.wall,
-                at: p.insertion,
-                height: 0.0,
-                offset: 0.0,
-            })
+            .map(|(p, object)| Placement::new(object, p.wall, p.insertion))
             .collect();
         let refs: Vec<_> = walls.iter().collect();
         let scene =

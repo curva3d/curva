@@ -197,7 +197,23 @@ impl Recipe for MeshToNurb {
         vec![StepDef::objects("prompt.meshtonurb.objects")]
     }
 
+    /// Slow on a large mesh (one body per face, then sewing), so it runs on its own thread against
+    /// a copy of the model, and checks the job's stop between faces, so Escape ends it at once.
+    fn background(&self, _cx: &Context<'_>) -> Option<crate::recipe::Background> {
+        Some(Box::new(|cx: &Context<'_>, stop: &dyn Fn() -> bool| {
+            MeshToNurb::convert(cx, stop)
+        }))
+    }
+
     fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
+        Self::convert(cx, &|| false)
+    }
+}
+
+impl MeshToNurb {
+    /// The conversion, checking `stop` between faces: when it is set the work ends at once with
+    /// nothing made, and the model is not touched.
+    fn convert(cx: &Context<'_>, stop: &dyn Fn() -> bool) -> Result<Made, Message> {
         let found = meshes(cx);
         if found.is_empty() {
             return Err(Message::new("error.check_no_meshes"));
@@ -208,7 +224,12 @@ impl Recipe for MeshToNurb {
                 trim_triangles: cx.toggle("TrimTriangularFaces"),
                 ngons: cx.toggle("UseNgons"),
             };
-            let body = mesh.to_nurbs_with(options).map_err(|e| failed(&e))?;
+            let body = mesh
+                .to_nurbs_checked(options, &mut |_, _| !stop())
+                .map_err(|e| failed(&e))?;
+            let Some(body) = body else {
+                return Err(Message::new("note.cancelled"));
+            };
             made.derived.push(Derived {
                 shape: Shape::Body(body),
                 from: id,

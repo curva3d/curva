@@ -408,7 +408,7 @@ impl Document {
             .details
             .iter()
             .filter_map(|detail| {
-                let frame = self.state.objects.iter().find(|o| o.id == detail.frame)?;
+                let frame = self.state.object(detail.frame)?;
                 let points = frame.curve()?.sample().ok()?;
                 let first = *points.first()?;
                 let (low, high) = points.iter().fold((first, first), |(lo, hi), p| {

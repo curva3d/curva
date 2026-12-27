@@ -106,28 +106,59 @@ fn body_with(
             }
             Ok(acc)
         }
-        OpoBody::Difference { from, minus } => {
-            if straight && let Some(solid) = straight_faces(from, minus) {
-                report.straight_cuts += 1;
-                return Ok(Some(solid));
-            }
-            let Some(mut acc) = body_with(from, report, straight)? else {
-                return Ok(None);
-            };
-            for part in minus {
-                let Some(cut) = body_with(part, report, straight)? else {
-                    continue;
-                };
-                report.booleans += 1;
-                match acc.combined(&cut, Combine::Difference) {
-                    Ok(Some(left)) => acc = left,
-                    Ok(None) => return Ok(None),
-                    Err(e) => report.failed.push(e.to_string()),
-                }
-            }
-            Ok(Some(acc))
+        OpoBody::Difference { from, minus } => difference(from, minus, report, straight),
+        OpoBody::Loft { sections } => {
+            // Each section is a closed loop of points; the solid is the loft straight between
+            // them, as OPO's loft is, capped.
+            let curves = sections
+                .iter()
+                .map(|s| Curve::polyline(s.iter().copied().map(mm).collect(), true))
+                .collect::<Result<Vec<_>, _>>()?;
+            Body::lofted_straight(&curves, true).map(Some)
+        }
+        OpoBody::Face { .. } => {
+            report
+                .failed
+                .push("a flat face with no thickness is not built".to_owned());
+            Ok(None)
+        }
+        OpoBody::Revolution { .. } => Ok(None),
+        _ => {
+            report
+                .failed
+                .push("a kind of solid this build does not know is not built".to_owned());
+            Ok(None)
         }
     }
+}
+
+/// A solid with parts cut from it, one after another. Straight cuts are taken as faces when
+/// `straight` allows; a cut the kernel fails on is listed in the report and skipped.
+fn difference(
+    from: &OpoBody,
+    minus: &[OpoBody],
+    report: &mut Report,
+    straight: bool,
+) -> Result<Option<Body>, KernelError> {
+    if straight && let Some(solid) = straight_faces(from, minus) {
+        report.straight_cuts += 1;
+        return Ok(Some(solid));
+    }
+    let Some(mut acc) = body_with(from, report, straight)? else {
+        return Ok(None);
+    };
+    for part in minus {
+        let Some(cut) = body_with(part, report, straight)? else {
+            continue;
+        };
+        report.booleans += 1;
+        match acc.combined(&cut, Combine::Difference) {
+            Ok(Some(left)) => acc = left,
+            Ok(None) => return Ok(None),
+            Err(e) => report.failed.push(e.to_string()),
+        }
+    }
+    Ok(Some(acc))
 }
 
 /// The corners of a loop in millimetres: a straight edge's ends, or samples along a curved one.

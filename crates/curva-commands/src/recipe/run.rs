@@ -3,12 +3,17 @@
 #[allow(clippy::wildcard_imports)]
 use super::*;
 use std::ops::ControlFlow;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
+use crate::Working;
+use curva_document::progress::Job;
+
+mod command;
 mod pieces;
 mod preview;
 
 use pieces::{add_derived, piece_looks};
-use preview::shown_shapes;
 
 /// A preview made, with the answers and mode it was made from.
 type Shown = std::cell::RefCell<Option<(Preview, Made)>>;
@@ -23,6 +28,33 @@ type Preview = (
     Vec<String>,
     Option<Point>,
 );
+
+/// The context a recipe makes from, for the answers and the run's settings.
+fn context_of<'a, R: Recipe>(
+    doc: &'a Document,
+    values: &'a [Value],
+    mode: Option<&'static str>,
+    plane: Option<[Point; 2]>,
+    cursor: Option<Point>,
+    set_aside: &'a [u64],
+    flipped: &'a [&'static str],
+) -> Context<'a> {
+    Context {
+        doc,
+        values,
+        mode,
+        command: R::NAME,
+        options: R::OPTIONS,
+        plane,
+        held: None,
+        previewing: false,
+        answered: values.len(),
+        cursor,
+        set_aside,
+        flipped,
+        default_number: R::default_number,
+    }
+}
 
 /// Runs a [`Recipe`] as a [`Command`].
 #[derive(Default)]
@@ -49,29 +81,24 @@ pub struct RecipeCommand<R: Recipe> {
     cursor: Option<Point>,
     /// The selection made beforehand, once a step that it does not answer has set it aside.
     set_aside: Option<Vec<u64>>,
-    /// Whether what was made set the selection, which then stays when the command ends.
-    chose: bool,
+    /// Whether what was made set the selection, which then stays when the command ends. Shared
+    /// with a background result, which sets it on the main thread too.
+    chose: Arc<AtomicBool>,
     /// The options for this run only flipped so far ([`OptionKind::ThisRun`]).
     flipped: Vec<&'static str>,
 }
 
 impl<R: Recipe> RecipeCommand<R> {
     fn context<'a>(&'a self, doc: &'a Document, values: &'a [Value]) -> Context<'a> {
-        Context {
+        context_of::<R>(
             doc,
             values,
-            mode: self.mode,
-            command: R::NAME,
-            options: R::OPTIONS,
-            plane: self.plane,
-            held: None,
-            previewing: false,
-            answered: values.len(),
-            cursor: self.cursor,
-            set_aside: self.set_aside.as_deref().unwrap_or_default(),
-            flipped: &self.flipped,
-            default_number: R::default_number,
-        }
+            self.mode,
+            self.plane,
+            self.cursor,
+            self.set_aside.as_deref().unwrap_or_default(),
+            &self.flipped,
+        )
     }
 
     fn steps(&self, doc: &Document) -> Vec<StepDef> {
@@ -374,17 +401,67 @@ impl<R: Recipe> RecipeCommand<R> {
 
     fn finish(&mut self, doc: &mut Document) -> Step {
         doc.remove(&std::mem::take(&mut self.placed));
-        let made = match self.recipe.make(&self.context(doc, &self.values)) {
-            Ok(made) => made,
-            Err(message) => return Step::Failed(message),
-        };
+        if let Some(work) = self.recipe.background(&self.context(doc, &self.values)) {
+            return self.finish_on_work(doc, work);
+        }
+        let remembered = self.points_to_remember(doc);
+        match self.recipe.make(&self.context(doc, &self.values)) {
+            Ok(made) => Self::conclude(doc, made, &remembered, &self.chose),
+            Err(message) => Step::Failed(message),
+        }
+    }
+
+    /// Runs the recipe's background work on its own thread, against a copy of the model. The
+    /// result is put in on the main thread only if the model has not changed since the copy; if
+    /// it has, the result is dropped and the command says so.
+    fn finish_on_work(&mut self, doc: &Document, work: Background) -> Step {
+        let snapshot = doc.snapshot();
+        let copy = snapshot.clone();
+        let values = self.values.clone();
+        let (mode, plane, cursor) = (self.mode, self.plane, self.cursor);
+        let set_aside = self.set_aside.clone().unwrap_or_default();
+        let flipped = self.flipped.clone();
+        let remembered = self.points_to_remember(doc);
+        let chose = Arc::clone(&self.chose);
+        let job = Job::start("job.recipe", Vec::new());
+        let stop = job.clone();
+        Step::Working(Working::spawn(job, move || {
+            let on_copy = copy.document();
+            let stopping = || stop.stopping();
+            let result = work(
+                &context_of::<R>(&on_copy, &values, mode, plane, cursor, &set_aside, &flipped),
+                &stopping,
+            );
+            Box::new(move |doc: &mut Document| {
+                if !doc.unchanged_since(&snapshot) {
+                    return Step::Dropped(Message::new("error.model_changed"));
+                }
+                match result {
+                    Ok(made) => Self::conclude(doc, made, &remembered, &chose),
+                    Err(message) => Step::Failed(message),
+                }
+            })
+        }))
+    }
+
+    /// Puts what was made into the model and remembers the answers' points; the step it ends in.
+    fn conclude(
+        doc: &mut Document,
+        made: Made,
+        remembered: &[(String, Point)],
+        chose: &AtomicBool,
+    ) -> Step {
         let message = made.message.clone();
         let view = made.view.clone();
-        self.chose = made
-            .edits
-            .iter()
-            .any(|edit| matches!(edit, Edit::Select(_) | Edit::SelectPieces));
-        self.remember_points(doc);
+        chose.store(
+            made.edits
+                .iter()
+                .any(|edit| matches!(edit, Edit::Select(_) | Edit::SelectPieces)),
+            Ordering::Relaxed,
+        );
+        for (name, point) in remembered {
+            remember_point(doc, name, *point);
+        }
         Self::apply(doc, made);
         match view {
             Some(view) => Step::View(view),
@@ -392,11 +469,12 @@ impl<R: Recipe> RecipeCommand<R> {
         }
     }
 
-    /// Remembers the point answering each step that offers a [`OptionKind::Last`] option, and the
-    /// points of each step and the next that offer a [`OptionKind::LastLine`] option, for the
-    /// option to give in a later run. Only a run that finishes does this, so a cancelled one
-    /// leaves the last point as it was, as in Rhino.
-    fn remember_points(&self, doc: &mut Document) {
+    /// The points to remember once a run finishes: the answer to each step that offers a
+    /// [`OptionKind::Last`] option, and the points of each step and the next that offer a
+    /// [`OptionKind::LastLine`] option, for the option to give in a later run. Only a run that
+    /// finishes does this, so a cancelled one leaves the last point as it was, as in Rhino.
+    fn points_to_remember(&self, doc: &Document) -> Vec<(String, Point)> {
+        let mut out = Vec::new();
         let steps = self.steps(doc);
         for (step, value) in steps.iter().zip(&self.values) {
             let Value::Point(point) = value else {
@@ -407,7 +485,7 @@ impl<R: Recipe> RecipeCommand<R> {
                     .iter()
                     .any(|o| o.name == *name && o.kind == OptionKind::Last)
                 {
-                    remember_point(doc, &key(R::NAME, name), *point);
+                    out.push((key(R::NAME, name), *point));
                 }
             }
         }
@@ -423,11 +501,12 @@ impl<R: Recipe> RecipeCommand<R> {
                     .any(|o| o.name == *name && o.kind == OptionKind::LastLine)
                 {
                     let memory = key(R::NAME, name);
-                    remember_point(doc, &memory, *first);
-                    remember_point(doc, &second_key(&memory), *second);
+                    out.push((memory.clone(), *first));
+                    out.push((second_key(&memory), *second));
                 }
             }
         }
+        out
     }
 
     /// Puts what was made into the model, and returns the ids of the objects added.
@@ -468,6 +547,11 @@ impl<R: Recipe> RecipeCommand<R> {
                         o.inputs.insert(curva_document::opo::PATH.to_owned(), path);
                     });
                 }
+                Edit::LayerNew(path) => {
+                    let layer = doc.layer_at_path(&path);
+                    doc.move_to_layer(&added, layer);
+                }
+                Edit::UserTextNew(key, value) => doc.set_user_text(&added, &key, &value),
                 Edit::GroupNew(counts) => group_runs(doc, &added, &counts),
                 Edit::Group(ids) => {
                     doc.group(&ids);
@@ -663,123 +747,6 @@ impl<R: Recipe> RecipeCommand<R> {
             }
             None => crate::commands::unexpected_step(),
         }
-    }
-}
-
-impl<R: Recipe> Command for RecipeCommand<R> {
-    fn note_cursor(&mut self, cursor: Option<Point>) {
-        self.cursor = cursor;
-    }
-
-    fn step(&mut self, doc: &mut Document, answer: Option<Answer>) -> Step {
-        if let Some(name) = self.typing_option.take() {
-            let option = R::OPTIONS.iter().find(|o| o.name == name);
-            if option.is_some_and(|o| matches!(o.kind, OptionKind::Distances(_))) {
-                let typed = match answer {
-                    Some(Answer::Number(value)) => Some(value),
-                    _ => None,
-                };
-                return self.take_length(doc, name, typed);
-            }
-            return match answer {
-                Some(Answer::Number(value)) => self.set_option(doc, name, value),
-                Some(Answer::Path(typed)) => self.set_name(doc, name, &typed),
-                _ => self.ask(doc),
-            };
-        }
-        if let Some(step) = self.answered_early(doc, &answer) {
-            return step;
-        }
-        let value = match self.value_of(doc, answer) {
-            ControlFlow::Continue(value) => value,
-            ControlFlow::Break(step) => return step,
-        };
-        if self.values.is_empty() {
-            self.plane = Some(doc.work_plane());
-        }
-        if let (Some(Value::Number(n)), Some((name, _))) = (
-            Some(&value),
-            self.steps(doc)
-                .get(self.values.len())
-                .and_then(|s| s.remembered),
-        ) {
-            doc.remember(&key(R::NAME, name), *n);
-        }
-        self.values.push(value);
-        if !self.recipe.accepts(&self.context(doc, &self.values)) {
-            self.values.pop();
-            return self.ask(doc);
-        }
-        if let Err(message) = self.recipe.check(&self.context(doc, &self.values)) {
-            return Step::Failed(message);
-        }
-        if R::APPLIES_EACH_ANSWER && self.steps(doc).len() > self.values.len() {
-            match self.recipe.make(&self.context(doc, &self.values)) {
-                Ok(made) => {
-                    self.applied |= !(made.add.is_empty()
-                        && made.replace.is_empty()
-                        && made.remove.is_empty()
-                        && made.derived.is_empty());
-                    Self::apply(doc, made);
-                }
-                Err(message) => return Step::Failed(message),
-            }
-        }
-        if R::PLACES_AS_IT_GOES && self.steps(doc).len() > self.values.len() {
-            doc.remove(&std::mem::take(&mut self.placed));
-            match self.recipe.make(&self.context(doc, &self.values)) {
-                Ok(made) => self.placed = Self::apply(doc, made),
-                Err(message) => return Step::Failed(message),
-            }
-        }
-        self.ask(doc)
-    }
-
-    fn keeps_on_cancel(&self) -> bool {
-        !self.placed.is_empty() || self.applied
-    }
-
-    fn chose_selection(&self) -> bool {
-        self.chose
-    }
-
-    fn selection_on_cancel(&self) -> Option<Vec<u64>> {
-        self.set_aside.clone()
-    }
-
-    fn preview_replaces(&self, doc: &Document, live: &Live) -> Vec<u64> {
-        self.preview_made(doc, live)
-            .map(|made| made.replace.iter().map(|(id, _)| *id).collect())
-            .unwrap_or_default()
-    }
-
-    fn preview(&self, doc: &Document, live: &Live) -> Vec<Curve> {
-        let Some(made) = self.preview_made(doc, live) else {
-            return Vec::new();
-        };
-        let mut shown = made.guides.clone();
-        for shape in &shown_shapes(&made, doc) {
-            match shape {
-                // Annotation previews as it will be drawn, with its style's arrows and text,
-                // rather than as the bare lines between its points.
-                Shape::Annotation(annotation) => shown.extend(
-                    curva_document::shape::annotation_drawing(annotation, doc.state(), doc.space())
-                        .lines,
-                ),
-                _ => shown.extend(shape.outlines()),
-            }
-        }
-        shown
-    }
-
-    fn preview_bodies(&self, doc: &Document, live: &Live) -> Vec<curva_kernel::Body> {
-        let Some(made) = self.preview_made(doc, live) else {
-            return Vec::new();
-        };
-        shown_shapes(&made, doc)
-            .iter()
-            .filter_map(|shape| shape.body().cloned())
-            .collect()
     }
 }
 

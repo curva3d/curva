@@ -1,6 +1,6 @@
 # 0037: a patched copy of solidcore-ops until solidcore has a kernel per thread
 
-**Status:** Decided by the owner in chat · 19 November 2026.
+**Status:** Decided by the owner in chat · 19 November 2026. **Replaced by 0046** (20 December 2026): solidcore's kernel pool does what the patch did, and the copy is deleted.
 
 **What was decided.** solidcore runs every engine call behind one lock for the whole program, so
 work split over the processor's cores still runs one call at a time. Opening big models, cutting

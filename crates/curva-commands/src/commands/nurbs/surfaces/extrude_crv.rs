@@ -8,7 +8,7 @@ use crate::Message;
 use crate::commands::curves_of;
 use crate::recipe::{Context, Derived, Made, OptionDef, Recipe, StepDef, Value};
 use curva_document::Shape;
-use curva_kernel::{Body, Curve, Point, cross, nested_groups, unit};
+use curva_kernel::{Curve, Point, cross, nested_groups, unit};
 
 /// Shortest extrusion treated as real, in millimetres.
 const SHORTEST: f64 = 1e-9;
@@ -83,44 +83,44 @@ impl Recipe for ExtrudeCrv {
         else {
             return Ok(Made::default());
         };
-        let up = up(cx);
-        let solid = cx.toggle(SOLID);
-        // Both sides: start as far below as the extrusion goes above.
-        let (lift, length) = if cx.toggle(BOTH_SIDES) {
-            (-distance, 2.0 * distance)
-        } else {
-            (0.0, distance)
+        let options = curva_document::ExtrudeOptions {
+            solid: cx.toggle(SOLID),
+            both_sides: cx.toggle(BOTH_SIDES),
+            delete_input: cx.toggle(DELETE_INPUT),
+            distance,
+            direction: up(cx),
         };
-        let curves: Vec<(u64, Curve)> = chosen(cx)
-            .into_iter()
-            .map(|(id, curve)| (id, curve.translated(up.map(|v| v * lift))))
-            .collect();
+        let curves = chosen(cx);
         // As in Rhino, closed curves made solid are grouped: an outline and the curves inside
         // it become one solid with holes. Everything else is extruded on its own.
         let (closed, open): (Vec<_>, Vec<_>) = curves
             .iter()
             .cloned()
-            .partition(|(_, curve)| solid && curve.is_closed().unwrap_or(false));
-        let mut groups: Vec<(u64, Vec<Curve>, bool)> = open
-            .into_iter()
-            .map(|(id, curve)| (id, vec![curve], false))
-            .collect();
+            .partition(|(_, curve)| options.solid && curve.is_closed().unwrap_or(false));
         let outlines: Vec<Curve> = closed.iter().map(|(_, curve)| curve.clone()).collect();
-        for group in nested_groups(&outlines, up) {
-            let members = group.iter().map(|&i| outlines[i].clone()).collect();
-            groups.push((closed[group[0]].0, members, true));
-        }
+        let groups: Vec<Vec<(u64, Curve)>> = open
+            .into_iter()
+            .map(|member| vec![member])
+            .chain(
+                nested_groups(&outlines, options.direction)
+                    .into_iter()
+                    .map(|group| group.iter().map(|&i| closed[i].clone()).collect()),
+            )
+            .collect();
         let mut made = Made::default();
-        for (id, members, cap) in groups {
-            let body = Body::extruded(&members, up, length, cap)
+        for group in groups {
+            let ids: Vec<u64> = group.iter().map(|(id, _)| *id).collect();
+            let members: Vec<Curve> = group.into_iter().map(|(_, curve)| curve).collect();
+            let body = options
+                .body(&members)
                 .map_err(|e| Message::with("error.geometry", vec![e.to_string()]))?;
             made.derived.push(Derived {
                 shape: Shape::Body(body),
-                from: id,
-                history: None,
+                from: ids[0],
+                history: Some(curva_document::Recipe::extrude(&ids, &options)),
             });
         }
-        if cx.toggle(DELETE_INPUT) {
+        if options.delete_input {
             made.remove = curves.iter().map(|(id, _)| *id).collect();
         }
         made.message = Some(Message::with(

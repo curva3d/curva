@@ -167,17 +167,17 @@ pub(crate) fn picture_tile(
     response
 }
 
-/// A thin accent line along the top of `along`, filled from `from` to `to` (fractions of its
+/// A thin line along the top of `along`, filled from `from` to `to` (fractions of its
 /// width), for a job's progress.
 pub(crate) fn progress_line(ui: &egui::Ui, along: egui::Rect, from: f32, to: f32) {
     let line = egui::Rect::from_min_size(along.left_top(), egui::vec2(along.width(), 3.0));
     let x = |f: f32| line.left() + line.width() * f.clamp(0.0, 1.0);
     let filled = egui::Rect::from_x_y_ranges(x(from)..=x(to), line.y_range());
-    ui.painter().rect_filled(filled, 0.0, colours::accent());
+    ui.painter().rect_filled(filled, 0.0, colours::text());
 }
 
 /// A round chip with a spinner and `label`, its top right corner at `corner`, washed and
-/// outlined in the accent: something is busy, and a click on it says more.
+/// outlined: something is busy, and a click on it says more.
 pub(crate) fn busy_chip(ui: &egui::Ui, corner: egui::Pos2, label: String) -> egui::Response {
     let painter = ui.painter();
     let galley = painter.layout_no_wrap(label, super::small_font(), colours::text());
@@ -188,7 +188,7 @@ pub(crate) fn busy_chip(ui: &egui::Ui, corner: egui::Pos2, label: String) -> egu
     painter.rect_stroke(
         chip,
         round,
-        colours::accent_line(super::LINE),
+        colours::strong_line(super::LINE),
         egui::StrokeKind::Inside,
     );
     let spinner = egui::Rect::from_center_size(

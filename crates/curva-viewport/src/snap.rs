@@ -1682,3 +1682,136 @@ mod tests {
         }
     }
 }
+
+#[cfg(test)]
+mod awkward_snaps {
+    use super::*;
+    use curva_document::Document;
+    use curva_kernel::Curve;
+
+    const SIZE: [f64; 2] = [800.0, 600.0];
+
+    fn outlines(curves: Vec<Curve>) -> Outlines {
+        let mut doc = Document::default();
+        for curve in curves {
+            doc.add(curve);
+        }
+        Outlines::of(doc.state())
+    }
+
+    fn only_end() -> SnapSet {
+        SnapSet {
+            end: true,
+            mid: false,
+            center: false,
+            intersection: false,
+            perpendicular: false,
+            tangent: false,
+            near: false,
+            point: false,
+            quad: false,
+            knot: false,
+            vertex: false,
+            on: true,
+            track: true,
+            project: false,
+            visible_only: false,
+        }
+    }
+
+    /// The end snap with the cursor a few pixels off the point, in the camera's current view.
+    fn end_near(shapes: &Outlines, camera: &Camera, aim: Point) -> Option<SnapHit> {
+        let at = camera.project(aim, SIZE).unwrap();
+        shapes.snap(camera, [at[0] + 4.0, at[1] - 3.0], SIZE, &only_end(), None)
+    }
+
+    /// An object a million millimetres from the origin, framed, snaps to its end by the edge.
+    #[test]
+    fn an_end_far_from_the_origin_snaps_where_it_is() {
+        let far = 1_000_000.0;
+        let shapes = outlines(vec![
+            Curve::line([far, 0.0, 0.0], [far + 1000.0, 0.0, 0.0]).unwrap(),
+        ]);
+        let mut camera = Camera::default();
+        camera.frame([far - 500.0, -500.0, 0.0], [far + 1500.0, 500.0, 0.0]);
+        let hit = end_near(&shapes, &camera, [far, 0.0, 0.0]);
+        assert!(
+            hit.is_some_and(|h| (h.point[0] - far).abs() < 1e-3),
+            "far end missed: {hit:?}"
+        );
+    }
+
+    /// Two identical lines sharing an end give that end once, at the shared point.
+    #[test]
+    fn two_identical_lines_snap_to_their_shared_end() {
+        let shapes = outlines(vec![
+            Curve::line([0.0; 3], [1000.0, 0.0, 0.0]).unwrap(),
+            Curve::line([0.0; 3], [1000.0, 0.0, 0.0]).unwrap(),
+        ]);
+        let hit = end_near(&shapes, &Camera::default(), [0.0; 3]);
+        assert!(
+            hit.is_some_and(|h| h.point == [0.0; 3]),
+            "shared end missed: {hit:?}"
+        );
+    }
+
+    /// Fifty lines meeting at one point: the end snap finds that point.
+    #[test]
+    fn many_lines_meeting_at_one_point_snap_to_it() {
+        let curves = (0..50)
+            .map(|i| Curve::line([0.0; 3], [1000.0 + f64::from(i), 0.0, 0.0]).unwrap())
+            .collect();
+        let shapes = outlines(curves);
+        let hit = end_near(&shapes, &Camera::default(), [0.0; 3]);
+        assert!(
+            hit.is_some_and(|h| h.point == [0.0; 3]),
+            "meeting point missed: {hit:?}"
+        );
+    }
+}
+
+#[cfg(test)]
+mod block_snaps {
+    use super::*;
+    use curva_document::Document;
+    use curva_kernel::Curve;
+
+    const SIZE: [f64; 2] = [800.0, 600.0];
+
+    fn only_end() -> SnapSet {
+        SnapSet {
+            end: true,
+            mid: false,
+            center: false,
+            intersection: false,
+            perpendicular: false,
+            tangent: false,
+            near: false,
+            point: false,
+            quad: false,
+            knot: false,
+            vertex: false,
+            on: true,
+            track: true,
+            project: false,
+            visible_only: false,
+        }
+    }
+
+    /// A block made of one line, placed once: its end snaps where the line ends.
+    #[test]
+    fn an_end_of_a_block_instance_snaps_where_it_is() {
+        let mut doc = Document::default();
+        let line = doc.add(Curve::line([0.0; 3], [1000.0, 0.0, 0.0]).unwrap());
+        doc.define_block("probe".to_owned(), [0.0; 3], &[line]);
+        let shapes = Outlines::of(doc.state());
+        let mut camera = Camera::default();
+        camera.frame([-500.0, -500.0, 0.0], [1500.0, 500.0, 0.0]);
+        let at = camera.project([1000.0, 0.0, 0.0], SIZE).unwrap();
+        let hit = shapes.snap(&camera, [at[0] + 4.0, at[1] - 3.0], SIZE, &only_end(), None);
+        assert!(
+            hit.is_some_and(|h| h.point == [1000.0, 0.0, 0.0]),
+            "block end missed: {hit:?}"
+        );
+    }
+}
