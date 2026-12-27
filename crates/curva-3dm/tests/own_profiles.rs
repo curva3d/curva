@@ -2,8 +2,11 @@
 //! same ids, names, curves (a circle stays a circle) and base points, and new ones made after the
 //! file is opened get ids past the old ones.
 
+use curva_document::blocks::PLACED_AS_IS;
+use curva_document::opo::{OpoObject, OpoType, PATH, Rebuilt};
 use curva_document::{Document, ProfileCurve, Shape};
-use curva_kernel::Curve;
+use curva_kernel::{Body, Curve};
+use std::sync::Arc;
 
 /// A circle of radius 100 mm in the profile's plane: its area is pi x 100^2 mm2.
 fn round() -> ProfileCurve {
@@ -80,8 +83,83 @@ fn an_import_is_one_undo_step() {
     let before = doc.state().clone();
     curva_3dm::import::import(&model, &mut doc);
     doc.record_change(before.clone());
-    assert!(!doc.state().objects.is_empty(), "the import brought the circle in");
+    assert!(
+        !doc.state().objects.is_empty(),
+        "the import brought the circle in"
+    );
 
     assert!(doc.undo());
-    assert_eq!(doc.state().objects, before.objects, "one undo removes all of it");
+    assert_eq!(
+        doc.state().objects,
+        before.objects,
+        "one undo removes all of it"
+    );
+}
+
+/// The type key of the column the test makes.
+const COLUMN: &str = "IfcColumn";
+
+/// A stand-in for `curva-architecture`: a column is built as a 100 mm square box over its path,
+/// in the model's millimetres (the path here is stored as the points themselves). The real column
+/// is built by OPO, from the profile it names; this only gives the file a solid to write.
+fn build_column(doc: &Document, ids: &[u64]) -> Vec<Rebuilt> {
+    ids.iter()
+        .filter_map(|&id| {
+            let object = doc.opo_object(id)?;
+            let path = object.inputs.get(PATH)?;
+            let (base, top) = (path[0], path[1]);
+            let size = [100.0, 100.0, top[2] - base[2]];
+            let origin = [base[0] - 50.0, base[1] - 50.0, base[2]];
+            let solid = Body::cuboid(origin, size).ok()?;
+            Some(Rebuilt {
+                object: id,
+                key: format!("column {id}"),
+                shapes: Some(vec![Shape::Body(solid)]),
+                placement: Some(PLACED_AS_IS),
+                opo_type: None,
+                plan: None,
+            })
+        })
+        .collect()
+}
+
+#[test]
+fn a_column_on_an_own_profile_comes_back_naming_that_profile() {
+    // Hand-worked: a 100 mm square profile, and a column 3 000 mm high on it. The file keeps the
+    // profile with its id, and the column names that id after the file is opened.
+    let mut doc = Document::default();
+    doc.set_opo_builder(Some(build_column));
+    doc.add_opo_type(OpoType {
+        key: COLUMN.to_owned(),
+        bytes: Arc::from(&b"column type"[..]),
+    });
+    let square = ProfileCurve::from_points(
+        &[[0.0, 0.0], [100.0, 0.0], [100.0, 100.0], [0.0, 100.0]],
+        true,
+    )
+    .expect("a square");
+    let profile = doc
+        .add_own_profile("Square", square, Vec::new(), [50.0, 50.0])
+        .expect("a name");
+    let column = doc.add_opo(
+        OpoObject::new(COLUMN).with_input(PATH, vec![[0.0, 0.0, 0.0], [0.0, 0.0, 3000.0]]),
+    );
+    doc.edit_opo(column, |object| object.own_profile = Some(profile));
+    doc.refresh_history();
+
+    let (back, _) = curva_3dm::import::open(&through_a_file(&doc));
+
+    assert_eq!(
+        back.own_profile(profile).map(|p| p.name.as_str()),
+        Some("Square")
+    );
+    let named = back.state().objects.iter().find_map(|o| match &o.shape {
+        Shape::Opo(opo) if opo.opo_type == COLUMN => Some(opo.own_profile),
+        _ => None,
+    });
+    assert_eq!(
+        named,
+        Some(Some(profile)),
+        "the column names the profile it had"
+    );
 }
