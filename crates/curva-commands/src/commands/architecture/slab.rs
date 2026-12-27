@@ -7,15 +7,18 @@
 use super::wall::OFFSET;
 use crate::Message;
 use crate::commands::arguments::objects;
-use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef, Value};
+use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef, Value, run_points};
 use curva_architecture::slabs::{self, BOUNDARY, SLAB_TYPE};
 use curva_document::Shape;
 use curva_document::levels::OnLevel;
 use curva_document::opo::OpoObject;
+use curva_document::outline_join::{RegionError, face_picks, regions};
 use curva_kernel::{Curve, Point};
 
 const REFERENCE: &str = "Reference";
 const CURVES: &str = "Curves";
+const THREE: &str = "3Point";
+const SURFACE: &str = "FromSurface";
 const START: &str = "prompt.slab.start";
 const NEXT: &str = "prompt.slab.next";
 
@@ -42,6 +45,8 @@ impl Recipe for Slab {
         OptionDef::signed_distance(OFFSET, 0.0),
         OptionDef::name(REFERENCE, "Top"),
         OptionDef::mode(CURVES),
+        OptionDef::mode(THREE),
+        OptionDef::mode(SURFACE),
         OptionDef::undo(),
     ];
 
@@ -50,6 +55,16 @@ impl Recipe for Slab {
     }
 
     fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
+        if cx.mode == Some(SURFACE) {
+            return vec![StepDef::faces("prompt.slab.surface").offering(&[OFFSET, REFERENCE])];
+        }
+        if cx.mode == Some(THREE) {
+            return vec![
+                StepDef::point("prompt.slab.three.start"),
+                StepDef::point("prompt.slab.three.end"),
+                StepDef::point("prompt.slab.three.width"),
+            ];
+        }
         if cx.mode == Some(CURVES) {
             return vec![
                 StepDef::objects("prompt.slab.curves")
@@ -100,6 +115,22 @@ impl Recipe for Slab {
         let mut side: Option<Curve> = None;
         let floors = if cx.mode == Some(CURVES) {
             picked(cx)?
+        } else if cx.mode == Some(SURFACE) {
+            surfaces(cx)?
+        } else if cx.mode == Some(THREE) {
+            let points = corners(cx);
+            if points.len() < 3 {
+                // Too few picks for a slab: the preview shows the side drawn so far.
+                side = Curve::polyline(points, false)
+                    .ok()
+                    .filter(|_| cx.previewing);
+                Vec::new()
+            } else {
+                vec![Floor {
+                    outline: points,
+                    holes: Vec::new(),
+                }]
+            }
         } else {
             let open = matches!(cx.values.last(), Some(value) if *value != Value::Empty);
             let outlines = outlines(cx.values);
@@ -165,6 +196,29 @@ impl Recipe for Slab {
     }
 }
 
+/// The corners of the slab from the picks: with `3Point`, the first two picks make an edge and the
+/// third sets the width across it, as a rectangle; otherwise the picks are the corners. Fewer picks
+/// than the way needs give the picks as they are, so the preview shows the side drawn so far.
+fn corners(cx: &Context<'_>) -> Vec<Point> {
+    let picks = run_points(cx);
+    if cx.mode != Some(THREE) || picks.len() < 3 {
+        return picks;
+    }
+    let (a, b, c) = (picks[0], picks[1], picks[2]);
+    let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
+    let length = dx.hypot(dy);
+    if length < 1e-9 {
+        return vec![a, b];
+    }
+    let normal = [-dy / length, dx / length];
+    let width = (c[0] - a[0]) * normal[0] + (c[1] - a[1]) * normal[1];
+    if width.abs() < 1e-9 {
+        return vec![a, b];
+    }
+    let across = |p: Point| [p[0] + normal[0] * width, p[1] + normal[1] * width, p[2]];
+    vec![a, b, across(b), across(a)]
+}
+
 /// The settings the options ask for: only what differs from the type's own.
 fn settings(cx: &Context<'_>, unit: f64) -> slabs::Values {
     let typed = cx.name(REFERENCE);
@@ -175,6 +229,73 @@ fn settings(cx: &Context<'_>, unit: f64) -> slabs::Values {
         face.map_or("top", |(_, face)| face),
         cx.number(OFFSET) * unit,
     )
+}
+
+/// The slabs of the picked faces: a flat and level face of a solid or a surface gives its outline
+/// and holes, found from its straight edges. Fails when a picked face is not such a face.
+fn surfaces(cx: &Context<'_>) -> Result<Vec<Floor>, Message> {
+    let Some(Value::Faces(picked)) = cx.values.first() else {
+        return Ok(Vec::new());
+    };
+    let mut rings = Vec::new();
+    for &(id, face) in picked {
+        let body = cx
+            .doc
+            .state()
+            .objects
+            .iter()
+            .find(|o| o.id == id)
+            .and_then(|o| o.shape.body())
+            .ok_or_else(|| Message::new("error.slab.surface"))?;
+        let lone = body
+            .faces_only(&[face])
+            .map_err(|e| Message::with("error.geometry", vec![e.to_string()]))?;
+        let curves = lone
+            .edge_curves()
+            .map_err(|e| Message::with("error.geometry", vec![e.to_string()]))?;
+        rings.extend(surface_rings(&curves)?);
+    }
+    Ok(floors_of(rings))
+}
+
+/// The closed outlines and holes of one surface, from its edges, when it is flat and level and its
+/// edges are straight. Curved edges wait on OPO's curves.
+fn surface_rings(curves: &[Curve]) -> Result<Vec<Vec<Point>>, Message> {
+    let refused = || Message::new("error.slab.surface");
+    let corners = straight_corners(curves).ok_or_else(refused)?;
+    let z = corners.first().ok_or_else(refused)?[2];
+    if corners.iter().any(|p| (p[2] - z).abs() > 1e-6) {
+        return Err(refused());
+    }
+    let size = corners
+        .iter()
+        .fold(1.0_f64, |m, p| m.max(p[0].abs()).max(p[1].abs()));
+    let picks = face_picks(curves, size * 1e-4);
+    let plane = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0]];
+    let groups = regions(curves, &picks, plane, false).map_err(|e| match e {
+        RegionError::Outside => refused(),
+        RegionError::Join(e) => Message::with("error.geometry", vec![e.to_string()]),
+    })?;
+    let mut rings = Vec::new();
+    for group in super::slab_cut::distinct(groups) {
+        for curve in &group {
+            rings.push(ring(curve).ok_or_else(refused)?);
+        }
+    }
+    Ok(rings)
+}
+
+/// The corners of a surface's straight edges, or `None` when an edge is curved.
+fn straight_corners(curves: &[Curve]) -> Option<Vec<Point>> {
+    let mut corners = Vec::new();
+    for curve in curves {
+        match curve {
+            Curve::Line { start, end } => corners.extend([*start, *end]),
+            Curve::Polyline { points, .. } => corners.extend(points.iter().copied()),
+            _ => return None,
+        }
+    }
+    (!corners.is_empty()).then_some(corners)
 }
 
 /// The slabs of the picked curves: each outline that lies in no other, with those inside it as its
@@ -192,7 +313,12 @@ fn picked(cx: &Context<'_>) -> Result<Vec<Floor>, Message> {
         let ring = curve.and_then(ring);
         rings.push(ring.ok_or_else(|| Message::new("error.slab.closed"))?);
     }
-    // A ring lies in another when its first corner does; picked outlines do not cross.
+    Ok(floors_of(rings))
+}
+
+/// The floors of rings: a ring lies in another when its first corner does, and the rings at an even
+/// depth are outlines with those one deeper as their holes. Picked outlines do not cross.
+fn floors_of(rings: Vec<Vec<Point>>) -> Vec<Floor> {
     let inside: Vec<Vec<usize>> = (0..rings.len())
         .map(|i| {
             (0..rings.len())
@@ -211,7 +337,7 @@ fn picked(cx: &Context<'_>) -> Result<Vec<Floor>, Message> {
                 .collect(),
         })
         .collect();
-    Ok(floors)
+    floors
 }
 
 /// The outlines drawn so far: the corners between one Enter and the next, the open one last. An
@@ -277,6 +403,7 @@ fn contains(ring: &[Point], p: Point) -> bool {
 mod tests {
     use crate::commands::run;
     use curva_document::Document;
+    use curva_document::Shape;
     use curva_document::opo::OpoObject;
 
     fn slabs(doc: &Document) -> Vec<OpoObject> {
@@ -286,6 +413,72 @@ mod tests {
             .filter_map(|o| doc.opo_object(o.id))
             .cloned()
             .collect()
+    }
+
+    #[test]
+    fn three_points_make_a_rectangle_across_the_first_edge() {
+        let mut doc = Document::default();
+        run(&mut doc, &["slab", "3point", "0,0", "4000,0", "2000,1000"]);
+        let slabs = slabs(&doc);
+        assert_eq!(slabs.len(), 1);
+        let outline = &slabs[0].inputs["boundary"];
+        assert_eq!(outline.len(), 4, "{outline:?}");
+        assert!((outline[2][0] - 4000.0).abs() < 1e-6 && (outline[2][1] - 1000.0).abs() < 1e-6);
+        assert!(outline[3][0].abs() < 1e-6 && (outline[3][1] - 1000.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn a_flat_level_surface_makes_a_slab_and_stays() {
+        let mut doc = Document::default();
+        let outline = curva_kernel::Curve::polyline(
+            vec![
+                [0.0, 0.0, 0.0],
+                [6000.0, 0.0, 0.0],
+                [6000.0, 4000.0, 0.0],
+                [0.0, 4000.0, 0.0],
+            ],
+            true,
+        )
+        .expect("a rectangle");
+        let body = curva_kernel::Body::planar(&[outline]).expect("a surface");
+        let surface = doc.add_shape(Shape::Body(body));
+        let mut processor = crate::Processor::default();
+        processor.submit(&mut doc, "slab");
+        processor.submit(&mut doc, "fromsurface");
+        doc.select_faces(&[(surface, 0)]);
+        processor.submit(&mut doc, "");
+        let slabs = slabs(&doc);
+        assert_eq!(slabs.len(), 1, "one slab from the surface");
+        assert_eq!(slabs[0].inputs["boundary"].len(), 4);
+        assert!(
+            doc.state().objects.iter().any(|o| o.id == surface),
+            "the surface is kept"
+        );
+    }
+
+    #[test]
+    fn a_tilted_surface_makes_no_slab() {
+        let mut doc = Document::default();
+        let outline = curva_kernel::Curve::polyline(
+            vec![
+                [0.0, 0.0, 0.0],
+                [6000.0, 0.0, 0.0],
+                [6000.0, 4000.0, 3000.0],
+                [0.0, 4000.0, 3000.0],
+            ],
+            true,
+        )
+        .expect("a rectangle");
+        let Ok(body) = curva_kernel::Body::planar(&[outline]) else {
+            return;
+        };
+        let surface = doc.add_shape(Shape::Body(body));
+        let mut processor = crate::Processor::default();
+        processor.submit(&mut doc, "slab");
+        processor.submit(&mut doc, "fromsurface");
+        doc.select_faces(&[(surface, 0)]);
+        processor.submit(&mut doc, "");
+        assert!(slabs(&doc).is_empty(), "a sloped surface is refused");
     }
 
     #[test]
@@ -405,5 +598,157 @@ mod tests {
             doc.state().objects.is_empty(),
             "the preview changed the model"
         );
+    }
+
+    /// The face of a box whose normal points along `z`, its sign given by `up`.
+    fn box_face(body: &curva_kernel::Body, up: bool) -> usize {
+        let count = body.face_count().expect("faces");
+        (0..count)
+            .find(|&face| {
+                let normal = body
+                    .face_normal_near(face, [3000.0, 2000.0, 0.0])
+                    .unwrap_or([0.0, 0.0, 0.0]);
+                if up {
+                    normal[2] > 0.9
+                } else {
+                    normal[2].abs() < 0.1
+                }
+            })
+            .expect("the box has such a face")
+    }
+
+    fn a_box(doc: &mut Document) -> (u64, curva_kernel::Body) {
+        let body =
+            curva_kernel::Body::cuboid([0.0, 0.0, 0.0], [6000.0, 4000.0, 3000.0]).expect("a box");
+        let id = doc.add_shape(Shape::Body(body.clone()));
+        (id, body)
+    }
+
+    #[test]
+    fn the_top_face_of_a_box_makes_a_slab_and_the_box_stays() {
+        let mut doc = Document::default();
+        let (solid, body) = a_box(&mut doc);
+        let top = box_face(&body, true);
+        let mut processor = crate::Processor::default();
+        processor.submit(&mut doc, "slab");
+        processor.submit(&mut doc, "fromsurface");
+        doc.select_faces(&[(solid, top)]);
+        processor.submit(&mut doc, "");
+        let slabs = slabs(&doc);
+        assert_eq!(slabs.len(), 1, "one slab from the top face");
+        assert_eq!(slabs[0].inputs["boundary"].len(), 4);
+        assert!(
+            doc.state().objects.iter().any(|o| o.id == solid),
+            "the box is kept"
+        );
+    }
+
+    #[test]
+    fn a_face_with_a_hole_keeps_the_hole() {
+        let mut doc = Document::default();
+        let outer = curva_kernel::Curve::polyline(
+            vec![
+                [0.0, 0.0, 0.0],
+                [6000.0, 0.0, 0.0],
+                [6000.0, 4000.0, 0.0],
+                [0.0, 4000.0, 0.0],
+            ],
+            true,
+        )
+        .expect("a rectangle");
+        let inner = curva_kernel::Curve::polyline(
+            vec![
+                [1000.0, 1000.0, 0.0],
+                [2000.0, 1000.0, 0.0],
+                [2000.0, 2000.0, 0.0],
+                [1000.0, 2000.0, 0.0],
+            ],
+            true,
+        )
+        .expect("a hole");
+        let body = curva_kernel::Body::planar(&[outer, inner]).expect("a surface with a hole");
+        let surface = doc.add_shape(Shape::Body(body));
+        let mut processor = crate::Processor::default();
+        processor.submit(&mut doc, "slab");
+        processor.submit(&mut doc, "fromsurface");
+        doc.select_faces(&[(surface, 0)]);
+        processor.submit(&mut doc, "");
+        let slabs = slabs(&doc);
+        assert_eq!(slabs.len(), 1, "one slab with a hole");
+        assert_eq!(slabs[0].inputs["hole 0"].len(), 4);
+    }
+
+    #[test]
+    fn a_side_face_of_a_box_is_refused() {
+        let mut doc = Document::default();
+        let (solid, body) = a_box(&mut doc);
+        let side = box_face(&body, false);
+        let mut processor = crate::Processor::default();
+        processor.submit(&mut doc, "slab");
+        processor.submit(&mut doc, "fromsurface");
+        doc.select_faces(&[(solid, side)]);
+        processor.submit(&mut doc, "");
+        assert!(slabs(&doc).is_empty(), "a side face is not flat and level");
+    }
+
+    #[test]
+    fn a_slab_from_a_face_is_one_undo_step() {
+        let mut doc = Document::default();
+        let (solid, body) = a_box(&mut doc);
+        let top = box_face(&body, true);
+        let mut processor = crate::Processor::default();
+        processor.submit(&mut doc, "slab");
+        processor.submit(&mut doc, "fromsurface");
+        doc.select_faces(&[(solid, top)]);
+        processor.submit(&mut doc, "");
+        assert_eq!(slabs(&doc).len(), 1);
+        assert!(doc.undo(), "one undo step");
+        assert!(slabs(&doc).is_empty(), "the undo removes the slab");
+        assert!(
+            doc.state().objects.iter().any(|o| o.id == solid),
+            "the box stays"
+        );
+    }
+
+    #[test]
+    fn a_selected_surface_is_its_face_when_enter_is_pressed() {
+        let mut doc = Document::default();
+        let outline = curva_kernel::Curve::polyline(
+            vec![
+                [0.0, 0.0, 0.0],
+                [6000.0, 0.0, 0.0],
+                [6000.0, 4000.0, 0.0],
+                [0.0, 4000.0, 0.0],
+            ],
+            true,
+        )
+        .expect("a rectangle");
+        let body = curva_kernel::Body::planar(&[outline]).expect("a surface");
+        let surface = doc.add_shape(Shape::Body(body));
+        doc.select(&[surface]);
+        let mut processor = crate::Processor::default();
+        processor.submit(&mut doc, "slab");
+        processor.submit(&mut doc, "fromsurface");
+        processor.submit(&mut doc, "");
+        assert_eq!(slabs(&doc).len(), 1, "the selected surface gives its slab");
+    }
+
+    #[test]
+    fn a_selected_solid_asks_for_its_face() {
+        let mut doc = Document::default();
+        let (solid, body) = a_box(&mut doc);
+        let top = box_face(&body, true);
+        doc.select(&[solid]);
+        let mut processor = crate::Processor::default();
+        processor.submit(&mut doc, "slab");
+        processor.submit(&mut doc, "fromsurface");
+        processor.submit(&mut doc, "");
+        assert!(
+            slabs(&doc).is_empty(),
+            "a solid with many faces is not taken whole"
+        );
+        doc.select_faces(&[(solid, top)]);
+        processor.submit(&mut doc, "");
+        assert_eq!(slabs(&doc).len(), 1, "the picked face gives the slab");
     }
 }
