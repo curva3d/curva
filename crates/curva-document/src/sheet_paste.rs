@@ -40,8 +40,10 @@ impl Document {
             .filter(|object| object.space == Some(layout))
             .cloned()
             .collect();
+        let mut renamed = std::collections::BTreeMap::new();
         for theirs in on_it {
             let mut object: Object = (*theirs).clone();
+            renamed.insert(object.id, self.state.next_id);
             object.id = self.state.next_id;
             self.state.next_id += 1;
             object.space = Some(id);
@@ -61,6 +63,8 @@ impl Document {
             }
             self.state.objects.push(std::sync::Arc::new(object));
         }
+        // The pasted scale bars and north arrows name the pasted frames, not this set's objects with the same ids.
+        self.point_annotation_frames(id, &renamed);
         self.point_revision_tables(layout, id);
         self.place_new_sheet(id, folder);
         Some(id)

@@ -1,7 +1,7 @@
 //! Layouts: paper sheets beside the model, as in Rhino 8 (spec `layouts.md` §1). A layout has a
 //! name and a paper size; objects drawn on it carry its id as their space.
 
-use crate::{Document, Object};
+use crate::{Document, Object, Shape};
 use curva_kernel::Point;
 use serde::{Deserialize, Serialize};
 
@@ -443,6 +443,23 @@ impl Document {
         id
     }
 
+    /// Points the scale bars and north arrows on sheet `to` at the copies of the frames they name: `copies` maps each
+    /// original object id to its copy's. A name not in `copies` is left as it is.
+    pub(crate) fn point_annotation_frames(
+        &mut self,
+        to: u64,
+        copies: &std::collections::BTreeMap<u64, u64>,
+    ) {
+        for object in &mut self.state.objects {
+            if object.space != Some(to) || !matches!(&object.shape, Shape::Annotation(_)) {
+                continue;
+            }
+            if let Shape::Annotation(annotation) = &mut std::sync::Arc::make_mut(object).shape {
+                crate::sheet::remap_frames(annotation, copies);
+            }
+        }
+    }
+
     /// Copies a layout and everything on it, after it, named `name`; returns the copy's id.
     pub fn copy_layout(&mut self, id: u64, name: String) -> Option<u64> {
         let index = self.state.layouts.iter().position(|l| l.id == id)?;
@@ -481,6 +498,8 @@ impl Document {
                     None => false,
                 });
         }
+        // The copy's scale bars and north arrows name the copy's frames, not the original's.
+        self.point_annotation_frames(copy, &renamed);
         // A revision table on the copy lists the copy's own revisions, not the original's.
         self.point_revision_tables(id, copy);
         Some(copy)
@@ -533,9 +552,20 @@ impl Document {
 
     /// Deletes a layout and everything on it. If it was being worked on, the model is again.
     /// A copy of layout `id` as `copy_layout` makes it, with its title block and annotation, but none of its details:
-    /// the copy's frames are removed, so its details are placed anew.
+    /// the copy's frames are removed, so its details are placed anew; a frame a scale bar or north arrow names is kept.
     pub fn duplicate_layout(&mut self, id: u64, name: String) -> Option<u64> {
         let copy = self.copy_layout(id, name)?;
+        // A frame that a scale bar or north arrow on the copy names stays, so that annotation still has a frame of its own.
+        let named: Vec<u64> = self
+            .state
+            .objects
+            .iter()
+            .filter(|o| o.space == Some(copy))
+            .flat_map(|o| match &o.shape {
+                Shape::Annotation(annotation) => crate::sheet::named_frames(annotation),
+                _ => Vec::new(),
+            })
+            .collect();
         let frames: Vec<u64> = self
             .state
             .layouts
@@ -544,6 +574,7 @@ impl Document {
             .details
             .iter()
             .map(|d| d.frame)
+            .filter(|frame| !named.contains(frame))
             .collect();
         if let Some(layout) = self.state.layouts.iter_mut().find(|l| l.id == copy) {
             layout.details.clear();

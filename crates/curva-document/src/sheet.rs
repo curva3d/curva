@@ -6,7 +6,7 @@
 //! a [`Text`]: its point, directions and height place them and size everything, so they move,
 //! turn and scale as text does.
 
-use crate::annotation::{Text, TextAlign};
+use crate::annotation::{Annotation, Text, TextAlign};
 use crate::shape::{AnnotationDrawing, text_glyphs};
 use crate::{State, Unit};
 use curva_kernel::{Curve, Point};
@@ -39,6 +39,35 @@ pub struct NorthArrow {
     /// The detail it sits on or beside, by its frame's id; `None` when there is none, and the arrow points with the sheet.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub detail: Option<u64>,
+}
+
+/// The frame ids an annotation names: a scale bar's detail, and a north arrow's when it has one. They are how a copy of
+/// the annotation finds its own frames.
+#[must_use]
+pub fn named_frames(annotation: &Annotation) -> Vec<u64> {
+    match annotation {
+        Annotation::ScaleBar(bar) => vec![bar.detail],
+        Annotation::NorthArrow(arrow) => arrow.detail.into_iter().collect(),
+        _ => Vec::new(),
+    }
+}
+
+/// Points the frame ids an annotation names at their copies in `copies`, which maps each original object id to its copy's.
+/// An id that is not in `copies` is left as it is.
+pub fn remap_frames(annotation: &mut Annotation, copies: &std::collections::BTreeMap<u64, u64>) {
+    match annotation {
+        Annotation::ScaleBar(bar) => {
+            if let Some(frame) = copies.get(&bar.detail) {
+                bar.detail = *frame;
+            }
+        }
+        Annotation::NorthArrow(arrow) => {
+            if let Some(frame) = arrow.detail.and_then(|detail| copies.get(&detail)) {
+                arrow.detail = Some(*frame);
+            }
+        }
+        _ => {}
+    }
 }
 
 /// A table on a sheet.
