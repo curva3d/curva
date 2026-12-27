@@ -60,6 +60,9 @@ pub use measure::Measure;
 pub mod log_file;
 pub mod meshing;
 pub mod opo;
+pub mod quantities;
+pub mod schedule;
+pub mod schedule_fields;
 mod opo_fit;
 mod organise;
 pub mod plan;
@@ -141,6 +144,8 @@ struct Step {
 /// An open model.
 #[derive(Debug, Default)]
 pub struct Document {
+    /// Holds the tables from being brought up to date until a batch of edits ends (`batch_edits`).
+    pub(crate) schedules_held: bool,
     /// The objects that could not be read when the file was opened, each named (kind, layer,
     /// id, and the reason). The first save asks before writing the model again.
     skipped_on_open: Vec<String>,
@@ -607,6 +612,7 @@ impl Document {
 
     /// Records `before` as one undo step, and clears anything that could be redone.
     pub fn record_change(&mut self, before: State) {
+        self.refresh_tables_for(&before);
         let earlier: std::collections::BTreeMap<u64, &Shape> =
             before.objects.iter().map(|o| (o.id, &o.shape)).collect();
         self.last_changed = self
