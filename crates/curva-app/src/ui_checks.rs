@@ -144,6 +144,14 @@ pub(crate) enum Step {
     RightClick(Spot),
     /// Drags from one spot to another with a button held.
     Drag(Spot, Spot, egui::PointerButton),
+    /// Presses a button on a spot and keeps it down, with these modifiers held, until a
+    /// [`Step::Release`]. Steps between them see the button held.
+    Press(Spot, egui::PointerButton, egui::Modifiers),
+    /// Moves the held pointer to a spot in steps, the button still down.
+    Move(Spot),
+    /// Releases the held button on the spot it is at, with these modifiers for that frame. The
+    /// modifiers go off after the release.
+    Release(egui::PointerButton, egui::Modifiers),
     /// Moves the pointer onto a spot and rests it there, so it is aimed and drawn.
     Hover(Spot),
     /// Waits this many frames.
@@ -167,6 +175,8 @@ pub(crate) struct UiChecks {
     spent: u32,
     /// Input still to deliver, each with the frames left before it goes.
     timed: Vec<(u32, egui::Event)>,
+    /// Where the pointer is while a button is held by [`Step::Press`], if one is.
+    held: Option<egui::Pos2>,
     /// The Layouts title row and the window's scale, as last logged.
     last_row: Option<egui::Rect>,
     last_scale: Option<(f32, egui::Rect)>,
@@ -193,6 +203,7 @@ impl UiChecks {
             wait: 0,
             spent: 0,
             timed: Vec::new(),
+            held: None,
             last_row: None,
             last_scale: None,
             count: 0,
@@ -335,11 +346,21 @@ impl UiChecks {
 }
 
 fn pointer_button(pos: egui::Pos2, button: egui::PointerButton, pressed: bool) -> egui::Event {
+    pointer_button_with(pos, button, pressed, egui::Modifiers::NONE)
+}
+
+/// A button press or release with `modifiers` held, as the keyboard would hold them.
+fn pointer_button_with(
+    pos: egui::Pos2,
+    button: egui::PointerButton,
+    pressed: bool,
+    modifiers: egui::Modifiers,
+) -> egui::Event {
     egui::Event::PointerButton {
         pos,
         button,
         pressed,
-        modifiers: egui::Modifiers::NONE,
+        modifiers,
     }
 }
 
@@ -523,6 +544,11 @@ impl Curva {
             Step::RightClick(spot) => self.right_click_step(&ctx, run, spot),
             Step::Click(spot, same_frame) => self.click_step(&ctx, run, spot, same_frame),
             Step::Drag(from, to, button) => self.drag_step(&ctx, run, from, to, button),
+            Step::Press(spot, button, modifiers) => {
+                self.press_step(&ctx, run, spot, button, modifiers)
+            }
+            Step::Move(spot) => self.move_step(&ctx, run, spot),
+            Step::Release(button, modifiers) => self.release_step(run, button, modifiers),
             Step::Hover(spot) => self.hover_step(&ctx, run, spot),
             Step::Wait(frames) => {
                 run.wait = frames;
@@ -642,6 +668,79 @@ impl Curva {
                 true
             }
         }
+    }
+
+    /// Presses a button on a spot and keeps it down with `modifiers` held.
+    fn press_step(
+        &mut self,
+        ctx: &egui::Context,
+        run: &mut UiChecks,
+        spot: Spot,
+        button: egui::PointerButton,
+        modifiers: egui::Modifiers,
+    ) -> bool {
+        match self.resolve(ctx, spot) {
+            Some(at) => {
+                run.timed.push((0, egui::Event::PointerMoved(at)));
+                // egui reads the held keys from these events, so they come before the press.
+                run.timed
+                    .push((HOVER, egui::Event::ModifiersChanged(modifiers)));
+                run.timed
+                    .push((HOVER, pointer_button_with(at, button, true, modifiers)));
+                run.held = Some(at);
+                run.record(&format!("INFO press {spot:?} with {button:?}, held"));
+                run.wait = HOVER + 2;
+                false
+            }
+            None => {
+                run.report(true, "press", Err(format!("{spot:?} is not on screen")));
+                true
+            }
+        }
+    }
+
+    /// Moves the held pointer to a spot in steps, the button still down.
+    fn move_step(&mut self, ctx: &egui::Context, run: &mut UiChecks, spot: Spot) -> bool {
+        let (Some(from), Some(to)) = (run.held, self.resolve(ctx, spot)) else {
+            run.report(
+                true,
+                "move",
+                Err("no button is held, or the spot is not on screen".to_owned()),
+            );
+            return true;
+        };
+        const STEPS: u32 = 10;
+        for step in 1..=STEPS {
+            let pos = from + (to - from) * (step as f32 / STEPS as f32);
+            run.timed.push((2 * step, egui::Event::PointerMoved(pos)));
+        }
+        run.held = Some(to);
+        run.record(&format!("INFO move {spot:?}, button still held"));
+        run.wait = 2 * STEPS + AFTER;
+        false
+    }
+
+    /// Releases the held button where the pointer is, with `modifiers` for that frame.
+    fn release_step(
+        &mut self,
+        run: &mut UiChecks,
+        button: egui::PointerButton,
+        modifiers: egui::Modifiers,
+    ) -> bool {
+        let Some(at) = run.held.take() else {
+            run.report(true, "release", Err("no button is held".to_owned()));
+            return true;
+        };
+        run.timed
+            .push((0, egui::Event::ModifiersChanged(modifiers)));
+        run.timed
+            .push((0, pointer_button_with(at, button, false, modifiers)));
+        // The modifiers go off on the frame after the release.
+        run.timed
+            .push((1, egui::Event::ModifiersChanged(egui::Modifiers::NONE)));
+        run.record("INFO release");
+        run.wait = AFTER;
+        false
     }
 
     /// The pointer moved onto a spot and resting there, so that the spot is aimed and drawn.
