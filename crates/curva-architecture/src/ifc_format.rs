@@ -1,6 +1,6 @@
 //! IFC on Curva's list of formats (#990): the model's walls, slabs, doors and windows written as an IFC file, as
 //! `Export` offers it. Each thing the file does not hold is listed in the command bar, as DXF
-//! lists what it leaves out. `Import` reads an `.ifc` file's products in as meshes (see [`import`]).
+//! lists what it leaves out. `Import` reads an `.ifc` file's products in: exact solids and meshes (see [`import`]).
 
 use crate::ifc;
 use curva_document::Document;
@@ -19,9 +19,10 @@ pub fn ifc() -> Listed {
     }
 }
 
-/// An `.ifc` file read into the open model. Each product becomes one mesh, on a layer named for its
-/// class under `IFC`, with its name and colour, and its GlobalId, class, storey and property sets as
-/// user text. What was left out is named in the message, with its count.
+/// An `.ifc` file read into the open model. Each product's extrusions become solids, and its face sets
+/// meshes, on a layer named for its class under `IFC`, with its name and colour, and its GlobalId,
+/// class, storey and property sets as user text. What was left out is named in the message, with its
+/// count.
 ///
 /// # Errors
 ///
@@ -33,22 +34,18 @@ fn import(doc: &mut Document, path: &Path, shown: &str) -> Result<Done, String> 
     let found = curva_ifc::import::products(&file)?;
     for item in &found.imported {
         let layer = doc.layer_at_path(&format!("IFC::{}", item.class));
-        let mesh = curva_mesh::Mesh::new(item.points.clone(), &item.triangles)
-            .map_err(|e| e.to_string())?;
-        let id = doc.add_shape_on(Shape::Mesh(mesh), Some(layer));
-        if !item.name.is_empty() {
-            doc.set_object_name(id, &item.name);
+        let mut ids = Vec::new();
+        for prism in &item.prisms {
+            let body = prism_body(prism)?;
+            ids.push(doc.add_shape_on(Shape::Body(body), Some(layer)));
         }
-        if let Some(colour) = item.colour {
-            doc.set_colour(&[id], Some(colour));
+        if !item.triangles.is_empty() {
+            let mesh = curva_mesh::Mesh::new(item.points.clone(), &item.triangles)
+                .map_err(|e| e.to_string())?;
+            ids.push(doc.add_shape_on(Shape::Mesh(mesh), Some(layer)));
         }
-        doc.set_user_text(&[id], "IFC GlobalId", &item.global_id);
-        doc.set_user_text(&[id], "IFC class", &item.class);
-        if let Some(storey) = &item.storey {
-            doc.set_user_text(&[id], "IFC storey", storey);
-        }
-        for (key, value) in &item.properties {
-            doc.set_user_text(&[id], key, value);
+        for id in ids {
+            label(doc, id, item);
         }
     }
     let left: u32 = found.left_out.values().sum();
@@ -62,6 +59,49 @@ fn import(doc: &mut Document, path: &Path, shown: &str) -> Result<Done, String> 
         key: "done.import",
         args: vec![shown.to_owned(), summary],
     })
+}
+
+/// The exact solid of an extrusion: its outline and holes, swept along its direction by its depth.
+fn prism_body(prism: &curva_ifc::import::Prism) -> Result<curva_kernel::Body, String> {
+    let mut curves = vec![curve_of(&prism.outer)?];
+    for hole in &prism.holes {
+        curves.push(curve_of(hole)?);
+    }
+    curva_kernel::Body::extruded(&curves, prism.direction, prism.depth, true)
+        .map_err(|e| e.to_string())
+}
+
+/// A profile's curve: a closed polyline, or a circle.
+fn curve_of(outline: &curva_ifc::import::Outline) -> Result<curva_kernel::Curve, String> {
+    use curva_ifc::import::Outline;
+    let curve = match outline {
+        Outline::Polygon(points) => curva_kernel::Curve::polyline(points.clone(), true),
+        Outline::Circle {
+            centre,
+            radius,
+            x,
+            y,
+        } => curva_kernel::Curve::circle_on(*centre, *radius, *x, *y),
+    };
+    curve.map_err(|e| e.to_string())
+}
+
+/// The name, colour and IFC facts of an imported object, as user text.
+fn label(doc: &mut Document, id: u64, item: &curva_ifc::import::Imported) {
+    if !item.name.is_empty() {
+        doc.set_object_name(id, &item.name);
+    }
+    if let Some(colour) = item.colour {
+        doc.set_colour(&[id], Some(colour));
+    }
+    doc.set_user_text(&[id], "IFC GlobalId", &item.global_id);
+    doc.set_user_text(&[id], "IFC class", &item.class);
+    if let Some(storey) = &item.storey {
+        doc.set_user_text(&[id], "IFC storey", storey);
+    }
+    for (key, value) in &item.properties {
+        doc.set_user_text(&[id], key, value);
+    }
 }
 
 /// The model's walls, slabs, doors and windows written to `path` as an IFC file, through a partial file so a

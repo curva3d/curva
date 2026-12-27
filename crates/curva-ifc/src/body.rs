@@ -1,9 +1,10 @@
 //! The bodies of products: the representation items of a product, read into the shapes the file draws
-//! them with. Read so far: extruded area solids with a rectangle or a closed polyline profile (no
-//! holes yet), and triangulated face sets. Every other item is counted by its type name with the reason
-//! it was not read. Positions are in the frame of the product's placement, not yet moved to the root.
+//! them with. Read: extruded area solids whose profile is a rectangle, a hollow rectangle, an I-shape, a
+//! circle, a hollow circle, a closed polyline, or a polyline with voids; and triangulated face sets.
+//! Every other item is counted by its type name with the reason it was not read. Positions are in the
+//! frame of the product's placement, not yet moved to the root.
 
-use crate::model::{Lookup, axis2, direction, number, point};
+use crate::model::{Frame, Lookup, axis2, direction, number, point};
 use crate::read::{Entity, Value};
 
 /// One representation item, read as far as this reader goes.
@@ -12,16 +13,28 @@ pub enum Item {
     /// An extruded area solid: the profile (in the plane of `position`, model units) swept along
     /// `direction` by `depth`.
     Extrusion {
-        position: crate::model::Frame,
+        position: Frame,
         direction: [f64; 3],
         depth: f64,
-        outline: Vec<[f64; 2]>,
+        profile: Profile,
     },
     /// A triangulated face set: points, and triangles of indices into them (counted from 0).
     Faces {
         points: Vec<[f64; 3]>,
         triangles: Vec<[usize; 3]>,
     },
+}
+
+/// A profile in its own plane, in model units, about its origin.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Profile {
+    /// A closed outline with any holes in it, corners in order and not repeating the first.
+    Polygon {
+        outline: Vec<[f64; 2]>,
+        holes: Vec<Vec<[f64; 2]>>,
+    },
+    /// A circle of `radius`, with a round hole of radius `inner` in it when it is a ring.
+    Circle { radius: f64, inner: Option<f64> },
 }
 
 /// The representation items of a product, each with its type name, read or not.
@@ -31,6 +44,35 @@ pub fn items_of(lookup: &Lookup, product: &Entity) -> Vec<(String, Result<Item, 
         Ok(items) => items,
         Err(reason) => vec![("representation".to_owned(), Err(reason))],
     }
+}
+
+/// The ids of the representation items of a product, in file order.
+#[must_use]
+pub fn item_ids_of(lookup: &Lookup, product: &Entity) -> Vec<u32> {
+    let Some(Value::Ref(shape)) = product.args.get(6) else {
+        return Vec::new();
+    };
+    let Ok(shape) = lookup.get(*shape) else {
+        return Vec::new();
+    };
+    let Some(Value::List(reps)) = shape.args.get(2) else {
+        return Vec::new();
+    };
+    reps.iter()
+        .filter_map(|rep| match rep {
+            Value::Ref(id) => lookup.get(*id).ok(),
+            _ => None,
+        })
+        .filter_map(|rep| match rep.args.get(3) {
+            Some(Value::List(items)) => Some(items),
+            _ => None,
+        })
+        .flatten()
+        .filter_map(|item| match item {
+            Value::Ref(id) => Some(*id),
+            _ => None,
+        })
+        .collect()
 }
 
 fn representations(
@@ -78,10 +120,10 @@ pub fn read_item(lookup: &Lookup, id: u32) -> Result<Item, String> {
 }
 
 fn extrusion(lookup: &Lookup, entity: &Entity) -> Result<Item, String> {
-    let outline = profile(lookup, reference(entity, 0)?)?;
+    let profile = read_profile(lookup, reference(entity, 0)?)?;
     let position = match entity.args.get(1) {
         Some(Value::Ref(axes)) => axis2(lookup, *axes)?,
-        _ => crate::model::Frame::ROOT,
+        _ => Frame::ROOT,
     };
     let Some(Value::Ref(dir)) = entity.args.get(2) else {
         return Err("an extrusion has no direction".to_owned());
@@ -96,62 +138,169 @@ fn extrusion(lookup: &Lookup, entity: &Entity) -> Result<Item, String> {
         position,
         direction,
         depth,
-        outline,
+        profile,
     })
 }
 
-/// The outline of a profile, in its own plane: a rectangle centred on its origin, or a closed
-/// polyline. Anything else is named in the reason.
-fn profile(lookup: &Lookup, id: u32) -> Result<Vec<[f64; 2]>, String> {
+/// A profile definition, read to its outline (and holes) or its circle.
+fn read_profile(lookup: &Lookup, id: u32) -> Result<Profile, String> {
     let entity = lookup.get(id)?;
-    match entity.kind.as_str() {
+    let kind = entity.kind.as_str();
+    match kind {
         "IFCRECTANGLEPROFILEDEF" => {
-            if !matches!(entity.args.get(2), Some(Value::Nil) | None) {
-                return Err("a rectangle profile placed off its origin is not read yet".to_owned());
-            }
-            let x = entity
-                .args
-                .get(3)
-                .and_then(number)
-                .ok_or("a rectangle has no width")?
-                / 2.0;
-            let y = entity
-                .args
-                .get(4)
-                .and_then(number)
-                .ok_or("a rectangle has no depth")?
-                / 2.0;
-            Ok(vec![[-x, -y], [x, -y], [x, y], [-x, y]])
+            centred(entity)?;
+            let (x, y) = (dimension(entity, 3)?, dimension(entity, 4)?);
+            Ok(Profile::Polygon {
+                outline: rectangle(x / 2.0, y / 2.0),
+                holes: Vec::new(),
+            })
         }
-        "IFCARBITRARYCLOSEDPROFILEDEF" => {
-            let curve = lookup.get(reference(entity, 2)?)?;
-            if curve.kind != "IFCPOLYLINE" {
-                return Err(format!(
-                    "a profile with a {} outline is not read yet",
-                    curve.kind
-                ));
-            }
-            let Some(Value::List(points)) = curve.args.first() else {
-                return Err("a polyline has no points".to_owned());
+        "IFCRECTANGLEHOLLOWPROFILEDEF" => {
+            centred(entity)?;
+            plain_corners(entity, 6)?;
+            let (x, y) = (dimension(entity, 3)?, dimension(entity, 4)?);
+            let t = dimension(entity, 5)?;
+            Ok(Profile::Polygon {
+                outline: rectangle(x / 2.0, y / 2.0),
+                holes: vec![rectangle(x / 2.0 - t, y / 2.0 - t)],
+            })
+        }
+        "IFCISHAPEPROFILEDEF" => {
+            centred(entity)?;
+            plain_corners(entity, 7)?;
+            let width = dimension(entity, 3)?;
+            let depth = dimension(entity, 4)?;
+            let web = dimension(entity, 5)?;
+            let flange = dimension(entity, 6)?;
+            Ok(Profile::Polygon {
+                outline: i_outline(width / 2.0, depth / 2.0, web / 2.0, flange),
+                holes: Vec::new(),
+            })
+        }
+        "IFCCIRCLEPROFILEDEF" => {
+            centred(entity)?;
+            Ok(Profile::Circle {
+                radius: dimension(entity, 3)?,
+                inner: None,
+            })
+        }
+        "IFCCIRCLEHOLLOWPROFILEDEF" => {
+            centred(entity)?;
+            let radius = dimension(entity, 3)?;
+            let wall = dimension(entity, 4)?;
+            Ok(Profile::Circle {
+                radius,
+                inner: Some(radius - wall),
+            })
+        }
+        "IFCARBITRARYCLOSEDPROFILEDEF" => Ok(Profile::Polygon {
+            outline: polyline(lookup, reference(entity, 2)?)?,
+            holes: Vec::new(),
+        }),
+        "IFCARBITRARYPROFILEDEFWITHVOIDS" => {
+            let outline = polyline(lookup, reference(entity, 2)?)?;
+            let Some(Value::List(inner)) = entity.args.get(3) else {
+                return Err("a profile with voids has no list of voids".to_owned());
             };
-            let mut outline = points
+            let holes = inner
                 .iter()
-                .map(|p| -> Result<[f64; 2], String> {
-                    let Value::Ref(id) = p else {
-                        return Err("a polyline point is not a reference".to_owned());
-                    };
-                    let c = point(lookup, *id)?;
-                    Ok([c[0], c[1]])
+                .map(|v| match v {
+                    Value::Ref(hole) => polyline(lookup, *hole),
+                    _ => Err("a void is not a reference".to_owned()),
                 })
                 .collect::<Result<Vec<_>, String>>()?;
-            // A closed polyline often repeats its first corner at the end.
-            if outline.len() > 1 && outline.first() == outline.last() {
-                outline.pop();
-            }
-            Ok(outline)
+            Ok(Profile::Polygon { outline, holes })
         }
         other => Err(format!("a profile of {other} is not read yet")),
     }
+}
+
+/// A profile placed at its origin: the position argument (index 2) must be empty.
+fn centred(entity: &Entity) -> Result<(), String> {
+    match entity.args.get(2) {
+        None | Some(Value::Nil) => Ok(()),
+        _ => Err(format!(
+            "a {} placed off its origin is not read yet",
+            entity.kind
+        )),
+    }
+}
+
+/// Corners with no rounding: the arguments from `from` on must be empty or zero.
+fn plain_corners(entity: &Entity, from: usize) -> Result<(), String> {
+    let rounded = (from..entity.args.len()).any(|at| match entity.args.get(at) {
+        Some(Value::Real(r)) => *r != 0.0,
+        Some(Value::Int(r)) => *r != 0,
+        _ => false,
+    });
+    if rounded {
+        Err(format!(
+            "a {} with rounded corners is not read yet",
+            entity.kind
+        ))
+    } else {
+        Ok(())
+    }
+}
+
+fn dimension(entity: &Entity, at: usize) -> Result<f64, String> {
+    entity
+        .args
+        .get(at)
+        .and_then(number)
+        .ok_or_else(|| format!("{} has no dimension at place {at}", entity.kind))
+}
+
+/// A rectangle of half-sizes `hx` and `hy` about the origin, its corners in order.
+fn rectangle(hx: f64, hy: f64) -> Vec<[f64; 2]> {
+    vec![[-hx, -hy], [hx, -hy], [hx, hy], [-hx, hy]]
+}
+
+/// An I-shape of half-width `hw` and half-depth `hd`, its web `hweb` thick each side of the middle and
+/// its flanges `flange` thick, its corners in order.
+fn i_outline(hw: f64, hd: f64, hweb: f64, flange: f64) -> Vec<[f64; 2]> {
+    vec![
+        [-hw, -hd],
+        [hw, -hd],
+        [hw, -hd + flange],
+        [hweb, -hd + flange],
+        [hweb, hd - flange],
+        [hw, hd - flange],
+        [hw, hd],
+        [-hw, hd],
+        [-hw, hd - flange],
+        [-hweb, hd - flange],
+        [-hweb, -hd + flange],
+        [-hw, -hd + flange],
+    ]
+}
+
+/// A polyline's corners, with a repeated closing corner dropped.
+fn polyline(lookup: &Lookup, id: u32) -> Result<Vec<[f64; 2]>, String> {
+    let curve = lookup.get(id)?;
+    if curve.kind != "IFCPOLYLINE" {
+        return Err(format!(
+            "a profile with a {} outline is not read yet",
+            curve.kind
+        ));
+    }
+    let Some(Value::List(points)) = curve.args.first() else {
+        return Err("a polyline has no points".to_owned());
+    };
+    let mut outline = points
+        .iter()
+        .map(|p| -> Result<[f64; 2], String> {
+            let Value::Ref(id) = p else {
+                return Err("a polyline point is not a reference".to_owned());
+            };
+            let c = point(lookup, *id)?;
+            Ok([c[0], c[1]])
+        })
+        .collect::<Result<Vec<_>, String>>()?;
+    if outline.len() > 1 && outline.first() == outline.last() {
+        outline.pop();
+    }
+    Ok(outline)
 }
 
 /// A triangulated face set: its points (an `IFCCARTESIANPOINTLIST3D`) and its triangles, whose
@@ -224,7 +373,8 @@ mod tests {
     use crate::model::{Lookup, survey};
     use crate::read::read;
 
-    /// A wall whose body is a 2000 by 230 rectangle extruded 2700 up, and a face set of one triangle.
+    /// A wall whose body is a 2000 by 230 rectangle extruded 2700 up, a face set of one triangle, and
+    /// a column of a trapezium, which is not read.
     const FILE: &str = "ISO-10303-21;\nHEADER;\nFILE_SCHEMA(('IFC4X3_ADD2'));\nENDSEC;\nDATA;\n\
 #1=IFCCARTESIANPOINT((0.,0.,0.));\n\
 #2=IFCAXIS2PLACEMENT3D(#1,$,$);\n\
@@ -240,7 +390,7 @@ mod tests {
 #12=IFCSHAPEREPRESENTATION($,'Body','Tessellation',(#11));\n\
 #13=IFCPRODUCTDEFINITIONSHAPE($,$,(#12));\n\
 #14=IFCSLAB('s',$,$,$,$,#8,#13,$);\n\
-#15=IFCCIRCLEPROFILEDEF(.AREA.,$,$,50.);\n\
+#15=IFCTRAPEZIUMPROFILEDEF(.AREA.,$,$,100.,50.,20.,$);\n\
 #16=IFCEXTRUDEDAREASOLID(#15,#2,#4,100.);\n\
 #17=IFCSHAPEREPRESENTATION($,'Body','SweptSolid',(#16));\n\
 #18=IFCPRODUCTDEFINITIONSHAPE($,$,(#17));\n\
@@ -257,7 +407,7 @@ ENDSEC;\nEND-ISO-10303-21;\n";
         let Ok(Item::Extrusion {
             depth,
             direction,
-            outline,
+            profile: Profile::Polygon { outline, holes },
             ..
         }) = &items[0].1
         else {
@@ -267,6 +417,7 @@ ENDSEC;\nEND-ISO-10303-21;\n";
         assert_eq!(*direction, [0.0, 0.0, 1.0]);
         assert_eq!(outline[0], [-1000.0, -115.0]);
         assert_eq!(outline.len(), 4);
+        assert!(holes.is_empty());
     }
 
     #[test]
@@ -283,45 +434,37 @@ ENDSEC;\nEND-ISO-10303-21;\n";
     }
 
     #[test]
-    fn a_circle_profile_is_counted_with_its_type_name_not_read_silently() {
+    fn a_profile_not_read_is_counted_with_its_type_name() {
         let file = read(FILE).expect("a file");
         let report = survey(&file);
         assert_eq!(report.items.get("IFCEXTRUDEDAREASOLID"), Some(&1));
         assert_eq!(
             report.items_left_out.get(&(
                 "IFCEXTRUDEDAREASOLID".to_owned(),
-                "a profile of IFCCIRCLEPROFILEDEF is not read yet".to_owned()
+                "a profile of IFCTRAPEZIUMPROFILEDEF is not read yet".to_owned()
             )),
             Some(&1)
         );
     }
-}
 
-/// The ids of the representation items of a product, in file order.
-#[must_use]
-pub fn item_ids_of(lookup: &Lookup, product: &Entity) -> Vec<u32> {
-    let Some(Value::Ref(shape)) = product.args.get(6) else {
-        return Vec::new();
-    };
-    let Ok(shape) = lookup.get(*shape) else {
-        return Vec::new();
-    };
-    let Some(Value::List(reps)) = shape.args.get(2) else {
-        return Vec::new();
-    };
-    reps.iter()
-        .filter_map(|rep| match rep {
-            Value::Ref(id) => lookup.get(*id).ok(),
-            _ => None,
-        })
-        .filter_map(|rep| match rep.args.get(3) {
-            Some(Value::List(items)) => Some(items),
-            _ => None,
-        })
-        .flatten()
-        .filter_map(|item| match item {
-            Value::Ref(id) => Some(*id),
-            _ => None,
-        })
-        .collect()
+    #[test]
+    fn an_i_shape_has_the_outline_of_its_flanges_and_web() {
+        // 200 wide, 300 deep, 10 web, 15 flanges: 2 flanges of 200 by 15 and a web of 270 by 10.
+        let outline = i_outline(100.0, 150.0, 5.0, 15.0);
+        assert_eq!(outline.len(), 12);
+        let area = shoelace(&outline);
+        assert!((area - 8700.0).abs() < 1e-9, "{area}");
+    }
+
+    /// The area of a closed planar outline, by the shoelace formula.
+    fn shoelace(points: &[[f64; 2]]) -> f64 {
+        let n = points.len();
+        let twice: f64 = (0..n)
+            .map(|i| {
+                let (a, b) = (points[i], points[(i + 1) % n]);
+                a[0] * b[1] - b[0] * a[1]
+            })
+            .sum();
+        twice.abs() / 2.0
+    }
 }
