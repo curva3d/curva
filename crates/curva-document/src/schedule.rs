@@ -133,16 +133,25 @@ pub fn openings_m2(doc: &Document, wall: u64) -> f64 {
         .sum()
 }
 
-/// One row per material of the layers of the walls and slabs given by type: the area and volume of
-/// each material, summed. A wall's area is its net face area, and a slab's its footprint net of its
-/// holes. A layer's volume is that area times its thickness.
-pub fn layer_takeoff(doc: &Document, types: &[&str], per_unit: f64) -> Vec<Vec<String>> {
+/// The take-off of the materials of the layers of the walls and slabs given by type, on `level` (every
+/// level when empty): each material's area and volume, summed. A wall's area is its net face area, and
+/// a slab's its footprint net of its holes. A layer's volume is that area times its thickness.
+pub fn layer_takeoff(
+    doc: &Document,
+    types: &[&str],
+    per_unit: f64,
+    level: &str,
+) -> Vec<(String, f64, f64)> {
     let mut totals: BTreeMap<String, (f64, f64)> = BTreeMap::new();
     for object in &doc.state().objects {
         let Shape::Opo(opo) = &object.shape else {
             continue;
         };
         if !types.contains(&opo.opo_type.as_str()) {
+            continue;
+        }
+        let on = level_name(doc, opo.level.as_ref().map(|found| found.id));
+        if !level.is_empty() && on != level {
             continue;
         }
         let Some(area) = face_area_m2(doc, object.id, opo, per_unit) else {
@@ -167,8 +176,22 @@ pub fn layer_takeoff(doc: &Document, types: &[&str], per_unit: f64) -> Vec<Vec<S
     }
     totals
         .into_iter()
-        .map(|(material, (area, volume))| {
-            vec![material, format!("{area:.2}"), format!("{volume:.2}")]
+        .map(|(material, (area, volume))| (material, area, volume))
+        .collect()
+}
+
+/// The walls and slabs whose materials a take-off lists.
+const MATERIAL_TYPES: [&str; 2] = ["IfcWall", "IfcSlab"];
+
+/// One take-off row's cells, in the fields' order: the material, its area and its volume.
+fn material_cells(fields: &[&Field], material: String, area: f64, volume: f64) -> Vec<String> {
+    fields
+        .iter()
+        .map(|field| match field.key {
+            "material" => material.clone(),
+            "area" => format!("{area:.2}"),
+            "volume" => format!("{volume:.2}"),
+            _ => String::new(),
         })
         .collect()
 }
@@ -353,6 +376,14 @@ pub fn rows(
     let per_unit = doc.state().unit.millimetres();
     if schedule == "rooms" {
         return finish_rows(room_rows(doc, fields, view, per_unit), fields, view);
+    }
+    if schedule == "materials" {
+        let takeoff = layer_takeoff(doc, &MATERIAL_TYPES, per_unit, view.level);
+        let cells = takeoff
+            .into_iter()
+            .map(|(material, area, volume)| material_cells(fields, material, area, volume))
+            .collect();
+        return finish_rows(cells, fields, view);
     }
     let rows: Vec<Vec<String>> = doc
         .state()

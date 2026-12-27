@@ -36,7 +36,8 @@ const NUMBER: &str = "Number";
 /// changed afterwards.
 const KIND: &str = "Kind";
 /// The kinds a table can be, as the choice offers them.
-const KIND_WORDS: [&str; 6] = [DOORS, WINDOWS, WALLS, SLABS, ROOMS, ROOFS];
+const MATERIALS: &str = "Materials";
+const KIND_WORDS: [&str; 7] = [DOORS, WINDOWS, WALLS, SLABS, ROOMS, ROOFS, MATERIALS];
 const DOORS: &str = "Doors";
 const WINDOWS: &str = "Windows";
 const WALLS: &str = "Walls";
@@ -58,6 +59,11 @@ struct Kind {
 /// The kind a choice names. Doors are the first, so an unknown name is taken as doors.
 fn kind_of(name: &str) -> Kind {
     match name {
+        MATERIALS => Kind {
+            schedule: "materials",
+            label: "Material",
+            type_key: walls::WALL_TYPE,
+        },
         ROOFS => Kind {
             schedule: "roofs",
             label: "Roof",
@@ -364,10 +370,10 @@ mod wall_volume_tests {
         );
         assert_eq!(wall_cell(&doc, "net"), "15.00");
         assert_eq!(wall_cell(&doc, "volume"), "3.00");
-        let takeoff = layer_takeoff(&doc, &[WALL_TYPE], 1.0);
+        let takeoff = layer_takeoff(&doc, &[WALL_TYPE], 1.0, "");
         assert_eq!(takeoff.len(), 1);
-        assert_eq!(takeoff[0][1], "15.00");
-        assert_eq!(takeoff[0][2], "3.00");
+        assert_eq!(format!("{:.2}", takeoff[0].1), "15.00");
+        assert_eq!(format!("{:.2}", takeoff[0].2), "3.00");
     }
 
     #[test]
@@ -380,5 +386,33 @@ mod wall_volume_tests {
         );
         assert_eq!(wall_cell(&doc, "net"), "15.00");
         assert_eq!(wall_cell(&doc, "volume"), "3.00");
+    }
+}
+
+#[cfg(test)]
+mod materials_table_tests {
+    use crate::commands::run;
+    use curva_document::Document;
+    use curva_document::schedule::{View, rows};
+    use curva_document::schedule_fields::fields_of;
+
+    #[test]
+    fn the_materials_table_gives_each_material_its_area_and_volume_in_field_order() {
+        let mut doc = Document::default();
+        run(
+            &mut doc,
+            &["wall", "type", "Concrete 200", "0,0", "5000,0", ""],
+        );
+        let fields: Vec<_> = fields_of("materials").iter().collect();
+        let view = View {
+            level: "",
+            sort: "",
+            descending: false,
+            group: false,
+        };
+        let table = rows(&doc, &[], "materials", &fields, &view);
+        assert_eq!(table.len(), 1);
+        assert_eq!(table[0][1], "15.00");
+        assert_eq!(table[0][2], "3.00");
     }
 }

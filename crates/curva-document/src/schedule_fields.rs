@@ -62,6 +62,24 @@ pub const OPENING_FIELDS: [Field; 7] = [
 
 /// The columns a wall schedule can show, in their usual order. Lengths are in metres, sizes in
 /// millimetres and areas in square metres; the units are in the headings.
+pub const MATERIAL_FIELDS: [Field; 3] = [
+    Field {
+        key: "material",
+        title: "Material",
+        align: TextAlign::Left,
+    },
+    Field {
+        key: "area",
+        title: "Area (m²)",
+        align: TextAlign::Right,
+    },
+    Field {
+        key: "volume",
+        title: "Volume (m³)",
+        align: TextAlign::Right,
+    },
+];
+
 pub const WALL_FIELDS: [Field; 10] = [
     Field {
         key: "name",
@@ -159,6 +177,8 @@ pub const SLAB_FIELDS: [Field; 7] = [
 pub const OPENING_DEFAULT: &str = "name,number,width,height,count";
 /// The columns a new wall schedule shows, until the user changes them.
 pub const WALL_DEFAULT: &str = "name,number,length,height,gross,net,count";
+
+pub const MATERIAL_DEFAULT: &str = "material,area,volume";
 /// The columns a new slab schedule shows, until the user changes them.
 pub const SLAB_DEFAULT: &str = "name,number,thickness,area,count";
 
@@ -243,6 +263,7 @@ pub fn fields_of(schedule: &str) -> &'static [Field] {
     match schedule {
         "doors" | "windows" => &OPENING_FIELDS,
         "walls" => &WALL_FIELDS,
+        "materials" => &MATERIAL_FIELDS,
         "slabs" => &SLAB_FIELDS,
         "rooms" => &ROOM_FIELDS,
         "roofs" => &ROOF_FIELDS,
@@ -255,6 +276,7 @@ pub fn fields_of(schedule: &str) -> &'static [Field] {
 pub fn default_fields(schedule: &str) -> &'static str {
     match schedule {
         "walls" => WALL_DEFAULT,
+        "materials" => MATERIAL_DEFAULT,
         "slabs" => SLAB_DEFAULT,
         "rooms" => ROOM_DEFAULT,
         "roofs" => ROOF_DEFAULT,
