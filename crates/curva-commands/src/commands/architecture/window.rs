@@ -62,7 +62,7 @@ impl Recipe for Window {
     }
 
     fn steps(&self, _cx: &Context<'_>) -> Vec<StepDef> {
-        let offered = &[WIDTH, HEIGHT, SILL, PANELS, OPENS, HINGE, FLIP, SHAPE];
+        let offered = &[WIDTH, HEIGHT, PANELS, OPENS, HINGE, FLIP, SILL, SHAPE];
         vec![StepDef::point_or_number("prompt.window.place").offering(offered)]
     }
 
