@@ -44,9 +44,17 @@ impl ExportPdf {
                 .map(|l| l.name.clone());
             Request::file_to_save("prompt.print.file", doc.formats().printing(), name)
         } else {
+            // Enter prints to the printer, but only saves the PDF when the output is a PDF.
             Request {
                 allow_empty: true,
-                ..Request::new("prompt.print.ready", Kind::Choice)
+                ..Request::new(
+                    if self.printer {
+                        "prompt.print.ready"
+                    } else {
+                        "prompt.print.ready_pdf"
+                    },
+                    Kind::Choice,
+                )
             }
         };
         Step::Ask(Request {
@@ -145,6 +153,20 @@ mod tests {
         let mut doc = Document::default();
         let mut processor = run(&mut doc, &["Print"]);
         assert_eq!(processor.take_view_request(), Some(ViewRequest::ShowPrint));
+    }
+
+    #[test]
+    fn enter_on_a_pdf_says_it_saves_the_pdf() {
+        let mut doc = Document::default();
+        sheets(&mut doc);
+        let processor = run(&mut doc, &["ExportPDF"]);
+        assert!(
+            processor
+                .prompt()
+                .is_some_and(|p| p.contains("save the PDF")),
+            "{:?}",
+            processor.prompt()
+        );
     }
 
     #[test]

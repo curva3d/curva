@@ -1706,6 +1706,7 @@ error.hatch_patterns.none = That file has no hatch patterns.
 error.hatch_patterns.bad = That is not a hatch pattern file: {0}
 error.hatch_nothing = No closed flat curves to hatch.
 prompt.print.ready = Press Enter to print, or change the options
+prompt.print.ready_pdf = Press Enter to save the PDF, or change the options
 prompt.print.file = Where to save the PDF
 error.print_no_layouts = There are no layouts to print. Make one with Layout.
 done.print_pdf = {0} page(s) saved to {1}.
