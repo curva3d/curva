@@ -8,6 +8,7 @@
 use crate::blocks::{BlockDefinition, Instance, PLACED_AS_IS, Placement, followed_by, inverse};
 use crate::levels::OnLevel;
 pub use crate::opo_covers::Cover;
+pub use crate::opo_fit::fitted_distance;
 use crate::{Document, Object, Shape};
 use curva_kernel::Point;
 use serde::{Deserialize, Serialize};
@@ -425,6 +426,7 @@ impl Document {
     /// where it is nearest the wall when it moved itself. One whose wall is gone stays where it
     /// is, in no wall, as a dimension stays when its line is deleted.
     fn follow_hosts(&mut self) {
+        let unit_mm = self.state.unit.millimetres();
         for index in 0..self.state.objects.len() {
             let Shape::Opo(object) = &self.state.objects[index].shape else {
                 continue;
@@ -444,7 +446,11 @@ impl Document {
                         host.distance
                     };
                     let mut placed = Host { distance, ..host };
-                    let Some(frame) = host_frame(&path, &placed) else {
+                    let fitted = Host {
+                        distance: fitted_distance(&path, object, unit_mm, distance),
+                        ..host
+                    };
+                    let Some(frame) = host_frame(&path, &fitted) else {
                         continue;
                     };
                     placed.at = Some(origin_of(&frame));

@@ -18,7 +18,7 @@ use crate::roofs::{self, ROOF_TYPE};
 use crate::slabs::{self, SLAB_TYPE};
 use crate::walls::{Built, Detail, Run, WALL_TYPE, WallError, build_runs};
 use curva_document::blocks::PLACED_AS_IS;
-use curva_document::opo::{Host, PATH, Rebuilt, host_frame};
+use curva_document::opo::{Host, PATH, Rebuilt, fitted_distance, host_frame};
 use curva_document::plan::{HatchDef, Level, PlanCurve, PlanData, PlanHatch, PlanPart};
 use curva_document::{Document, Shape};
 use curva_kernel::{Curve, Point};
@@ -724,7 +724,10 @@ fn group_inputs(
         let in_wall = doc.hosted_by(id).into_iter().filter_map(|door| {
             let object = doc.opo_object(door).filter(|o| is_opening(&o.opo_type))?;
             let size = DoorSize::of(&object.opo_type, &object.values);
-            Some((door, object.host?, size))
+            let host = object.host?;
+            // Cut where it is placed: kept whole in the wall, as the placement keeps it.
+            let distance = fitted_distance(&path, object, 1.0, host.distance * unit) / unit;
+            Some((door, Host { distance, ..host }, size))
         });
         let new = new_door
             .as_ref()
