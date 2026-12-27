@@ -432,15 +432,30 @@ impl Document {
             return None;
         }
         let latest = self.undo_mark();
-        if self.pending_remakes.iter().all(|p| p.mark == latest) {
+        // The last move's remake still runs: that move is taken back, whatever earlier remakes
+        // still run. Those are dropped too, and their results marked out of date.
+        if self.pending_remakes.iter().any(|p| p.mark == latest) {
+            let older: Vec<u64> = self
+                .pending_remakes
+                .iter()
+                .filter(|p| p.mark != latest)
+                .map(|p| p.result)
+                .collect();
             self.pending_remakes.clear();
             self.undo();
+            self.mark_out_of_date(&older);
             self.refresh_history();
             return Some(true);
         }
         let running: Vec<u64> = self.pending_remakes.iter().map(|p| p.result).collect();
         self.pending_remakes.clear();
-        for id in running {
+        self.mark_out_of_date(&running);
+        Some(false)
+    }
+
+    /// Marks the results of dropped remakes as out of date.
+    fn mark_out_of_date(&mut self, ids: &[u64]) {
+        for &id in ids {
             if let Some(l) = self
                 .state
                 .object_mut(id)
@@ -449,7 +464,6 @@ impl Document {
                 l.stale = true;
             }
         }
-        Some(false)
     }
 }
 
@@ -669,6 +683,35 @@ mod tests {
                 .iter()
                 .all(|o| o.live.as_ref().is_none_or(|l| !l.stale))
         );
+    }
+
+    #[test]
+    fn escape_takes_back_the_last_move_while_an_older_remake_still_runs() {
+        let (mut doc, ia, ib, _r) = overlapping_pair();
+        let ic = doc.add_body(Body::cuboid([0.5; 3], [2.0, 2.0, 2.0]).unwrap());
+        let second = Body::cuboid([0.0; 3], [2.0, 2.0, 2.0])
+            .unwrap()
+            .combined(
+                &Body::cuboid([0.5; 3], [2.0, 2.0, 2.0]).unwrap(),
+                Combine::Intersection,
+            )
+            .unwrap()
+            .unwrap();
+        let r2 = doc.add_body(second);
+        doc.make_live(r2, LiveHow::Intersection, vec![ia], vec![ic]);
+        let before = doc.state().clone();
+        doc.record_change(before);
+        doc.translate(&[ib], [0.5, 0.0, 0.0]);
+        doc.refresh_history();
+        let before = doc.state().clone();
+        doc.record_change(before);
+        doc.translate(&[ic], [0.25, 0.0, 0.0]);
+        doc.refresh_history();
+        assert!(doc.has_pending_remakes());
+        assert_eq!(doc.escape_remakes(), Some(true));
+        assert!(!doc.has_pending_remakes());
+        // The last move is taken back: the second boolean is its first size again, 1.5 cubed.
+        assert!((volume(&doc, r2) - 3.375).abs() < 1e-6);
     }
 
     #[test]
