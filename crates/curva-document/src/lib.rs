@@ -60,6 +60,7 @@ pub use measure::Measure;
 pub mod log_file;
 pub mod meshing;
 pub mod opo;
+mod opo_fit;
 mod organise;
 pub mod plan;
 pub mod primitive_sizes;

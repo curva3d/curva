@@ -137,10 +137,22 @@ impl Recipe for Pipe {
                 history: None,
             });
         }
-        made.message = Some(Message::with(
-            "done.pipe",
-            vec![made.derived.len().to_string()],
-        ));
+        // Objects that are not curves, and points, cannot be piped: counted, and left unchanged.
+        let skipped = ids
+            .iter()
+            .filter(|id| !made.derived.iter().any(|d| d.from == **id))
+            .count();
+        if made.derived.is_empty() && skipped > 0 {
+            return Err(Message::new("error.pipe_none"));
+        }
+        made.message = Some(if skipped > 0 {
+            Message::with(
+                "done.pipe_skipped",
+                vec![made.derived.len().to_string(), skipped.to_string()],
+            )
+        } else {
+            Message::with("done.pipe", vec![made.derived.len().to_string()])
+        });
         Ok(made)
     }
 }

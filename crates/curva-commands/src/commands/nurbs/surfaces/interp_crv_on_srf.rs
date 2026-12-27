@@ -40,11 +40,11 @@ impl Recipe for InterpCrvOnSrf {
 
     fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
         let Some((id, body)) = first_body(cx, 0) else {
-            return Ok(Made::default());
+            return Err(Message::new("error.pick_objects"));
         };
         let points = run_points(cx);
         if points.len() < 2 {
-            return Ok(Made::default());
+            return Err(Message::new("error.interpcrvonsrf.points"));
         }
         let (face, _, _) = body.nearest_face(points[0]).map_err(|e| failed(&e))?;
         let curve = body.curve_on_face(face, &points).map_err(|e| failed(&e))?;
