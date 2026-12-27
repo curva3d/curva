@@ -697,6 +697,18 @@ mod tests {
     }
 
     #[test]
+    fn a_mirrored_text_still_reads_the_right_way_round() {
+        // Mirrored across the YZ plane: the reading direction would point to -X; it is turned back.
+        let across_yz = note().mapped(&Similarity::mirror([0.0; 3], [1.0, 0.0, 0.0]));
+        assert!((across_yz.x[0] - 1.0).abs() < 1e-9, "{:?}", across_yz.x);
+        assert!((across_yz.y[1] - 1.0).abs() < 1e-9, "{:?}", across_yz.y);
+        // Mirrored across the XZ plane: the up direction would point to -Y; it is turned back.
+        let across_xz = note().mapped(&Similarity::mirror([0.0; 3], [0.0, 1.0, 0.0]));
+        assert!((across_xz.x[0] - 1.0).abs() < 1e-9, "{:?}", across_xz.x);
+        assert!((across_xz.y[1] - 1.0).abs() < 1e-9, "{:?}", across_xz.y);
+    }
+
+    #[test]
     fn a_document_has_the_standard_styles_for_its_unit() {
         let mut doc = Document::default();
         assert_eq!(doc.annotation_styles()[0].name, "ISO 3.5");

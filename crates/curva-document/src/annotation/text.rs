@@ -63,10 +63,21 @@ impl Text {
             let length = v.iter().map(|c| c * c).sum::<f64>().sqrt().max(1e-12);
             v.map(|c| c / length)
         };
+        let (mut x, mut y) = (direction(self.x), direction(self.y));
+        if dot(cross(x, y), cross(self.x, self.y)) < 0.0 {
+            // A mirror would print the letters backwards. When the mapping reverses the plane, flip
+            // the reading direction or the up direction, whichever sums lower in world axes, so the
+            // text still reads the right way round.
+            if x.iter().sum::<f64>() < y.iter().sum::<f64>() {
+                x = x.map(|c| -c);
+            } else {
+                y = y.map(|c| -c);
+            }
+        }
         Self {
             origin,
-            x: direction(self.x),
-            y: direction(self.y),
+            x,
+            y,
             height: self.height * change.factor(),
             ..self.clone()
         }
