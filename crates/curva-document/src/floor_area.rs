@@ -436,3 +436,174 @@ mod building_tests {
         assert!((found.area_m2 - 52.29).abs() < 1e-6, "got {}", found.area_m2);
     }
 }
+
+/// Where a ray from `p` along the unit `d` first meets a segment `a`-`b`, beyond the start: the
+/// distance along the ray, or `None` when it misses or runs parallel.
+fn ray_hit(p: Point, d: [f64; 2], a: Point, b: Point) -> Option<f64> {
+    let e = [b[0] - a[0], b[1] - a[1]];
+    let cross = |u: [f64; 2], v: [f64; 2]| u[0] * v[1] - u[1] * v[0];
+    let den = cross(d, e);
+    if den.abs() < 1e-12 {
+        return None;
+    }
+    let ap = [a[0] - p[0], a[1] - p[1]];
+    let t = cross(ap, e) / den;
+    let s = cross(ap, d) / den;
+    (t > 1e-6 && (-1e-9..=1.0 + 1e-9).contains(&s)).then_some(t)
+}
+
+/// The outline a measure gives for a building whose outer loop is `outer`, its walls the plan
+/// outlines `outlines`. Outer face: the loop itself. Centre line and inner face: each outer edge is
+/// moved inward by half, or all, of its wall's thickness (found by a ray through the walls from the
+/// edge), so walls of different thickness come out right. Corners are where the moved edges meet, so
+/// the loop must be square to the axes for these two measures for now.
+///
+/// # Errors
+///
+/// A message when an outer edge is not square to the axes, or the loop is too short.
+pub fn measure_outline(
+    outlines: &[Curve],
+    outer: &[Point],
+    measure: Measure,
+) -> Result<Vec<Point>, String> {
+    if measure == Measure::Outer {
+        return Ok(outer.to_vec());
+    }
+    if outer.len() < 4 {
+        return Err("the outline has too few corners to measure".to_owned());
+    }
+    // Counter-clockwise, so the inside is on the left of each edge.
+    let mut pts = outer.to_vec();
+    if signed_area(&pts) < 0.0 {
+        pts.reverse();
+    }
+    // The walls' edges, as segments.
+    let mut segments: Vec<(Point, Point)> = Vec::new();
+    for curve in outlines {
+        if let Ok(ring) = curve.sample() {
+            for i in 0..ring.len() {
+                segments.push((ring[i], ring[(i + 1) % ring.len()]));
+            }
+        }
+    }
+    let n = pts.len();
+    // Each edge: its midpoint, its direction and its inward unit normal, moved by its offset.
+    let mut moved: Vec<(Point, Point, [f64; 2], bool)> = Vec::new();
+    for i in 0..n {
+        let (a, b) = (pts[i], pts[(i + 1) % n]);
+        let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
+        let len = (dx * dx + dy * dy).sqrt();
+        if len < 1e-9 {
+            continue;
+        }
+        let d = [dx / len, dy / len];
+        let normal = [-d[1], d[0]];
+        let mid = [(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0, 0.0];
+        // The wall's thickness here: the first wall edge the ray meets from the outer face.
+        let thickness = segments
+            .iter()
+            .filter_map(|(s, e)| ray_hit(mid, normal, *s, *e))
+            .fold(f64::INFINITY, f64::min);
+        if !thickness.is_finite() {
+            return Err("a wall's thickness could not be found from its outer face".to_owned());
+        }
+        let offset = match measure {
+            Measure::Centre => thickness / 2.0,
+            _ => thickness,
+        };
+        let q = [
+            mid[0] + normal[0] * offset,
+            mid[1] + normal[1] * offset,
+            0.0,
+        ];
+        let horizontal = dy.abs() < 1e-9;
+        let vertical = dx.abs() < 1e-9;
+        if !horizontal && !vertical {
+            return Err(
+                "an outer edge is not square to the axes; centre and inner measures are not measured yet"
+                    .to_owned(),
+            );
+        }
+        moved.push((q, a, d, horizontal));
+    }
+    // Each corner: where the moved edge before it meets the one after it.
+    let m = moved.len();
+    let mut out = Vec::new();
+    for i in 0..m {
+        let (qa, _, _, ha) = moved[i];
+        let (qb, v, _, hb) = moved[(i + 1) % m];
+        match (ha, hb) {
+            // Square corner: one point, at the moved lines' crossing.
+            (true, false) => out.push([qb[0], qa[1], 0.0]),
+            (false, true) => out.push([qa[0], qb[1], 0.0]),
+            // Two collinear edges with different offsets: a step, one point on each moved line.
+            (true, true) => {
+                out.push([v[0], qa[1], 0.0]);
+                out.push([v[0], qb[1], 0.0]);
+            }
+            (false, false) => {
+                out.push([qa[0], v[1], 0.0]);
+                out.push([qb[0], v[1], 0.0]);
+            }
+        }
+    }
+    Ok(out)
+}
+
+#[cfg(test)]
+mod measure_tests {
+    use super::*;
+
+    fn rect(x0: f64, y0: f64, x1: f64, y1: f64, unit: f64) -> Curve {
+        Curve::polyline(
+            vec![
+                [x0 / unit, y0 / unit, 0.0],
+                [x1 / unit, y0 / unit, 0.0],
+                [x1 / unit, y1 / unit, 0.0],
+                [x0 / unit, y1 / unit, 0.0],
+            ],
+            true,
+        )
+        .expect("a closed rectangle")
+    }
+
+    /// The walls of a house whose centre lines are 8000 by 6000 mm: left and right `side` thick,
+    /// bottom and top `end` thick, mm; outer faces meeting at the corners.
+    fn house(side: f64, end: f64, unit: f64) -> Vec<Curve> {
+        let (hs, he) = (side / 2.0, end / 2.0);
+        vec![
+            rect(-hs, -he, 8000.0 + hs, he, unit),
+            rect(-hs, 6000.0 - he, 8000.0 + hs, 6000.0 + he, unit),
+            rect(-hs, -he, hs, 6000.0 + he, unit),
+            rect(8000.0 - hs, -he, 8000.0 + hs, 6000.0 + he, unit),
+        ]
+    }
+
+    fn measured(outlines: &[Curve], measure: Measure, mm_per_unit: f64) -> f64 {
+        let found = all_footprints(outlines, &[], mm_per_unit).expect("the house");
+        let outline = measure_outline(outlines, &found[0].outline, measure).expect("a measure");
+        square_metres(&outline, mm_per_unit)
+    }
+
+    #[test]
+    fn centre_and_inner_of_walls_of_300_and_200_mixed_are_48_and_44_66_square_metres() {
+        // Left and right 300, bottom and top 200: the centre lines give 8.0 by 6.0 = 48.00 m²; the
+        // inner faces at x 150 and 7850, y 100 and 5900 give 7.7 by 5.8 = 44.66 m².
+        for (unit, mm_per_unit) in [(1.0, 1.0), (1000.0, 1000.0)] {
+            let outlines = house(300.0 / mm_per_unit * unit, 200.0 / mm_per_unit * unit, unit);
+            assert!((measured(&outlines, Measure::Centre, mm_per_unit) - 48.00).abs() < 1e-6);
+            assert!((measured(&outlines, Measure::Inner, mm_per_unit) - 44.66).abs() < 1e-6);
+            assert!((measured(&outlines, Measure::Outer, mm_per_unit) - 51.46).abs() < 1e-6);
+        }
+    }
+
+    #[test]
+    fn centre_and_inner_of_a_uniform_300_house_are_48_and_43_89_square_metres() {
+        // Outer faces 8.3 by 6.3 = 52.29 m²; centre 48.00; inner 7.7 by 5.7 = 43.89 m².
+        for (unit, mm_per_unit) in [(1.0, 1.0), (1000.0, 1000.0)] {
+            let outlines = house(300.0 / mm_per_unit * unit, 300.0 / mm_per_unit * unit, unit);
+            assert!((measured(&outlines, Measure::Centre, mm_per_unit) - 48.00).abs() < 1e-6);
+            assert!((measured(&outlines, Measure::Inner, mm_per_unit) - 43.89).abs() < 1e-6);
+        }
+    }
+}
