@@ -199,14 +199,17 @@ pub(crate) fn aim_at(aiming: &Aiming<'_>) -> Option<(Point, Option<SnapHit>)> {
 
 /// The window's Copy, Cut and Paste events that are Curva's to act on, taken out of `events`:
 /// copy and cut while objects are selected, and a paste of the mark Curva's own copy left on
-/// the system clipboard. Anything else stays for the command line.
+/// the system clipboard. A copy or paste the Layouts panel keeps (`keep_copy`, `keep_paste`) is left
+/// for it. Anything else stays for the command line.
 pub(crate) fn clipboard_requests(
     events: &mut Vec<egui::Event>,
     anything_selected: bool,
+    keep_copy: bool,
+    keep_paste: bool,
 ) -> (bool, bool, bool) {
     let (mut copy, mut cut, mut paste) = (false, false, false);
     events.retain(|event| match event {
-        egui::Event::Copy if anything_selected => {
+        egui::Event::Copy if anything_selected && !keep_copy => {
             copy = true;
             false
         }
@@ -214,7 +217,7 @@ pub(crate) fn clipboard_requests(
             cut = true;
             false
         }
-        egui::Event::Paste(text) if text == CLIPBOARD_MARK => {
+        egui::Event::Paste(text) if text == CLIPBOARD_MARK && !keep_paste => {
             paste = true;
             false
         }
@@ -1059,11 +1062,14 @@ mod tests {
     #[test]
     fn copy_and_cut_are_taken_for_a_selection_and_left_for_the_command_line_otherwise() {
         let mut events = vec![Event::Copy, Event::Cut, Event::Text("x".to_owned())];
-        assert_eq!(clipboard_requests(&mut events, true), (true, true, false));
+        assert_eq!(
+            clipboard_requests(&mut events, true, false, false),
+            (true, true, false)
+        );
         assert_eq!(events, [Event::Text("x".to_owned())]);
         let mut events = vec![Event::Copy, Event::Cut];
         assert_eq!(
-            clipboard_requests(&mut events, false),
+            clipboard_requests(&mut events, false, false, false),
             (false, false, false)
         );
         assert_eq!(events, [Event::Copy, Event::Cut]);
@@ -1072,10 +1078,16 @@ mod tests {
     #[test]
     fn only_curvas_own_mark_pastes_objects() {
         let mut events = vec![Event::Paste(CLIPBOARD_MARK.to_owned())];
-        assert_eq!(clipboard_requests(&mut events, false), (false, false, true));
+        assert_eq!(
+            clipboard_requests(&mut events, false, false, false),
+            (false, false, true)
+        );
         assert!(events.is_empty(), "the mark never reaches the command line");
         let mut events = vec![Event::Paste(r"C:\models\house.3dm".to_owned())];
-        assert_eq!(clipboard_requests(&mut events, true), (false, false, false));
+        assert_eq!(
+            clipboard_requests(&mut events, true, false, false),
+            (false, false, false)
+        );
         assert_eq!(
             events.len(),
             1,

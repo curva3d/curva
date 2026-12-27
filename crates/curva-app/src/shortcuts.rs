@@ -125,13 +125,21 @@ impl Curva {
         let paste_keys = keymap::shortcuts_for(keys, Action::Paste);
         let all_keys = keymap::shortcuts_for(keys, Action::SelectAll);
         let anything_selected = !self.doc.selection().is_empty();
+        // The Layouts panel takes Ctrl+C and Ctrl+V for its selected sheet when it has the keyboard,
+        // and does them itself after this; the objects' copy and paste then leave those keys alone.
+        let (sheet_copy, sheet_paste) = self.frames.layouts_ui.sheet_keys_taken(ctx);
         let (copy, cut, paste, all) = ctx.input_mut(|input| {
             let (mut copy, mut cut, mut paste) = (
-                keymap::consume(input, &copy_keys),
+                !sheet_copy && keymap::consume(input, &copy_keys),
                 keymap::consume(input, &cut_keys),
-                keymap::consume(input, &paste_keys),
+                !sheet_paste && keymap::consume(input, &paste_keys),
             );
-            let (c, x, v) = clipboard_requests(&mut input.events, anything_selected);
+            let (c, x, v) = clipboard_requests(
+                &mut input.events,
+                anything_selected,
+                sheet_copy,
+                sheet_paste,
+            );
             (copy, cut, paste) = (copy || c, cut || x, paste || v);
             copy |= wanted == Some(menus::EditAction::Copy);
             cut |= wanted == Some(menus::EditAction::Cut);
