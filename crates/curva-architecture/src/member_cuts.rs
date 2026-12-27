@@ -532,3 +532,64 @@ mod end_cut_tests {
         assert!(!values.contains_key("end_cut") && !values.contains_key("end_cut_nx"));
     }
 }
+
+/// The kind of joint between two beams' ends: a mitre, both ends cut to the corner, or a butt, one
+/// beam stopped square against the other, which runs through.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Joint {
+    Mitre,
+    Butt,
+}
+
+/// The cut normals of a joint between end `end_a` of beam `a` and end `end_b` of beam `b`, as
+/// `(a, b)`. A mitre gives both ends the mitre; a butt gives the butted beam (`butted`, 0 for `a` and
+/// 1 for `b`) its square cut and leaves the beam that runs through uncut. None where the two ends do
+/// not turn into a corner (a straight line has no mitre).
+#[must_use]
+pub fn joint_normals(
+    a: &[Point; 2],
+    end_a: usize,
+    b: &[Point; 2],
+    end_b: usize,
+    joint: Joint,
+    butted: usize,
+) -> Option<[Option<Point>; 2]> {
+    let (own_a, own_b) = (outward(a, end_a)?, outward(b, end_b)?);
+    match joint {
+        Joint::Mitre => Some([Some(mitre(own_a, own_b)?), Some(mitre(own_b, own_a)?)]),
+        Joint::Butt if butted == 0 => Some([Some(own_a), None]),
+        Joint::Butt => Some([None, Some(own_b)]),
+    }
+}
+
+#[cfg(test)]
+mod joint_tests {
+    use super::*;
+
+    #[test]
+    fn a_straight_mitre_has_no_normals() {
+        let a = [[0.0, 0.0, 0.0], [1000.0, 0.0, 0.0]];
+        let b = [[1000.0, 0.0, 0.0], [2000.0, 0.0, 0.0]];
+        assert_eq!(joint_normals(&a, 1, &b, 0, Joint::Mitre, 0), None);
+    }
+
+    #[test]
+    fn a_butt_cuts_only_the_butted_beam_square() {
+        let a = [[0.0, 0.0, 0.0], [1000.0, 0.0, 0.0]];
+        let b = [[1000.0, -1000.0, 0.0], [1000.0, 1000.0, 0.0]];
+        let normals = joint_normals(&a, 1, &b, 0, Joint::Butt, 0).expect("a butt");
+        assert_eq!(normals[0], Some([1.0, 0.0, 0.0]));
+        assert_eq!(normals[1], None);
+        let normals = joint_normals(&a, 1, &b, 0, Joint::Butt, 1).expect("a butt");
+        assert_eq!(normals[0], None);
+        assert!(normals[1].is_some());
+    }
+
+    #[test]
+    fn a_right_angle_mitre_gives_each_beam_a_normal() {
+        let a = [[0.0, 0.0, 0.0], [1000.0, 0.0, 0.0]];
+        let b = [[1000.0, 0.0, 0.0], [1000.0, -1000.0, 0.0]];
+        let normals = joint_normals(&a, 1, &b, 0, Joint::Mitre, 0).expect("a mitre");
+        assert!(normals[0].is_some() && normals[1].is_some());
+    }
+}
