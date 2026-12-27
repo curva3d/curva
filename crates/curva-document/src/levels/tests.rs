@@ -735,3 +735,15 @@ fn a_plain_box_and_a_wall_300_mm_above_their_level_read_the_same_after_saving_an
     );
     std::fs::remove_dir_all(&folder).unwrap();
 }
+
+#[test]
+fn isolating_a_sub_level_keeps_it_and_its_parent_shown_and_hides_the_rest() {
+    let (mut doc, ground, first, roof) = house();
+    let sub = doc.add_sub_level(first, "Mezzanine", 1500.0).unwrap();
+    assert!(doc.isolate_level(sub));
+    let levels = &doc.state().levels;
+    assert!(!levels.is_hidden(sub), "the sub-level shows");
+    assert!(!levels.is_hidden(first), "its parent stays shown");
+    assert!(levels.is_hidden(ground));
+    assert!(levels.is_hidden(roof));
+}

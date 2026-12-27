@@ -258,8 +258,18 @@ impl Levels {
         if self.get(id).is_none() {
             return false;
         }
+        // The level and the levels it stands on stay shown: a sub-level is hidden by a hidden parent.
+        let mut shown = vec![id];
+        let mut at = id;
+        while let Some(parent) = self.get(at).and_then(|l| l.parent) {
+            if shown.contains(&parent) {
+                break;
+            }
+            shown.push(parent);
+            at = parent;
+        }
         for level in &mut self.list {
-            level.hidden = level.id != id;
+            level.hidden = !shown.contains(&level.id);
         }
         self.current = Some(id);
         true
