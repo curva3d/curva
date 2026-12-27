@@ -498,6 +498,7 @@ mod tests {
             part: None,
             place: Place::Corner(0),
             at: [0.0, 0.0, 0.0],
+            face: None,
         }));
         run(
             &mut doc,
@@ -529,6 +530,7 @@ mod tests {
             part: None,
             place: Place::Corner(0),
             at: [0.0, 0.0, 0.0],
+            face: None,
         }));
         run(&mut doc, &["Dim", "0,0", "100,0", "50,20"]);
         doc.set_pick_tie(None);

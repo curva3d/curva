@@ -5,7 +5,7 @@
 #[allow(clippy::wildcard_imports)]
 use super::*;
 use crate::Shape;
-use crate::tie::{Place, Tie};
+use crate::tie::{Place, Tie, face_of_tie};
 use crate::units::rounded_text;
 use curva_kernel::Curve;
 
@@ -87,12 +87,14 @@ fn line_ends(curve: &Curve, place: Place) -> Option<(Point, Point)> {
 }
 
 /// The downhill direction a slope mark reads from the part its tie names, on `shape` now: a face
-/// of a solid (its tie's part is the face, its place `Place::Face`), or a straight line or a
-/// straight segment of a joined curve. `None` when the part is level or is not there.
+/// of a solid (its tie's face, found by its pose or else by its part, with its place
+/// `Place::Face`), or a straight line or a straight segment of a joined curve. `None` when the
+/// part is level or is not there.
 #[must_use]
 pub fn downhill_on(shape: &Shape, tie: &Tie, at: Point) -> Option<Point> {
     match (shape, tie.part, tie.place) {
-        (Shape::Body(body), Some(face), Place::Face) => {
+        (Shape::Body(body), _, Place::Face) => {
+            let face = face_of_tie(body, tie)?;
             downhill_of_face(body.face_normal_near(face, at).ok()?)
         }
         (Shape::Curve(curve), part, place) if place != Place::Face => {

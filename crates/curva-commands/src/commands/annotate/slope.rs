@@ -6,7 +6,6 @@
 use crate::commands::unexpected;
 use crate::{Answer, Command, Kind, Message, Request, Step};
 use curva_document::annotation::{Annotation, SlopeMark, SlopeUnit, downhill_on};
-use curva_document::tie::{Place, Tie};
 use curva_document::{Document, FacePick};
 use curva_kernel::Point;
 
@@ -74,15 +73,11 @@ impl Slope {
     /// Places a mark at `at`, reading the slope from the picked face, or else from the line
     /// `at` snapped to.
     fn place(&mut self, doc: &mut Document, at: Point) -> Step {
-        // A face picked is tied as a face (its number, `Place::Face`); a line snapped to is tied as
+        // A face picked is tied as a face (its centre and direction, with its number, `Place::Face`);
+        // a line snapped to is tied as
         // the line's own place. Both are read again when their object changes.
         let tie = match self.face {
-            Some((object, face)) => Some(Tie {
-                object,
-                part: Some(face),
-                place: Place::Face,
-                at,
-            }),
+            Some((object, face)) => doc.face_tie(object, face, at),
             None => doc.pick_tie_at(at),
         };
         let down = tie.and_then(|tie| {
@@ -233,6 +228,7 @@ mod tests {
             part: None,
             place: Place::Mid,
             at,
+            face: None,
         }));
         let mut slope = Slope::default();
         let _ = slope.step(&mut doc, None);

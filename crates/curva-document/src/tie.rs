@@ -7,6 +7,11 @@ use crate::{Document, Shape};
 use curva_kernel::{Curve, Point};
 use serde::{Deserialize, Serialize};
 
+mod face;
+#[cfg(test)]
+mod face_tests;
+pub use face::{FacePose, face_of_tie, face_pose};
+
 /// Which line across a wall a point sits on: its left face, its centre line or its right face,
 /// seen from the wall's first point towards its last.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -79,6 +84,11 @@ pub struct Tie {
     pub place: Place,
     /// Where the place was when the tie was made or last followed.
     pub at: Point,
+    /// For a face: the face's centre and direction when the tie was made or last followed. The
+    /// number of a face can change when its solid is rebuilt; its pose finds the face again.
+    /// `None` for ties made before poses were kept, which use the face's number.
+    #[serde(default)]
+    pub face: Option<FacePose>,
 }
 
 /// The middle of the segment from `a` to `b`.
@@ -268,7 +278,10 @@ impl Document {
             (Place::OpeningEdge { right }, Shape::Opo(opening)) => {
                 self.opening_edge(opening, right, per_metre)
             }
-            (Place::Face, Shape::Body(body)) => body.face_closest_point(tie.part?, tie.at).ok(),
+            (Place::Face, Shape::Body(body)) => {
+                let face = face_of_tie(body, tie)?;
+                body.face_closest_point(face, tie.at).ok()
+            }
             _ => place_of(&object.shape, tie.part, tie.place, per_metre),
         }
     }
@@ -382,6 +395,9 @@ impl Document {
                     let now = self.tie_point(&held);
                     lost += usize::from(now.is_none());
                     (*tie, moved[slot]) = follow(held, points[slot], now);
+                    if let Some(kept) = *tie {
+                        *tie = Some(self.reposed_tie(kept));
+                    }
                 }
             }
             let shifts: Vec<Point> = points
@@ -479,6 +495,7 @@ mod tests {
             part: None,
             place: Place::End,
             at: [2.0, 0.0, 0.0],
+            face: None,
         };
         assert_eq!(doc.tie_point(&tie), Some([2.0, 0.0, 0.0]));
         // A single curve has no parts.
@@ -519,6 +536,7 @@ mod tests {
                 part: None,
                 place: Place::Corner(i),
                 at,
+                face: None,
             })
         };
         doc.set_ties(
@@ -635,6 +653,7 @@ mod tests {
                 part: None,
                 place: Place::Corner(i),
                 at,
+                face: None,
             })
         };
         doc.set_ties(
@@ -673,6 +692,7 @@ mod tests {
             part: Some(0),
             place,
             at,
+            face: None,
         };
         doc.set_ties(
             dimension,
@@ -706,6 +726,7 @@ mod tests {
             part: None,
             place: Place::End,
             at: [1.0, 2.0, 0.0],
+            face: None,
         };
         doc.set_pick_tie(Some(tie));
         assert_eq!(doc.pick_tie_at([1.0, 2.0, 0.0]), Some(tie));
@@ -731,6 +752,7 @@ mod tests {
                 part: None,
                 place,
                 at: [0.0; 3],
+                face: None,
             })
             .expect("the place is there");
         Tie {
@@ -738,6 +760,7 @@ mod tests {
             part: None,
             place,
             at,
+            face: None,
         }
     }
 
@@ -771,6 +794,7 @@ mod tests {
                 part: None,
                 place: Place::WallFace { face, along },
                 at: [0.0; 3],
+                face: None,
             })
         };
         // A 200 mm wall: its left face is 100 mm to the left of the centre line.
@@ -972,6 +996,7 @@ mod moved_tie_tests {
             part: None,
             place: Place::Start,
             at: [0.0, 0.0, 0.0],
+            face: None,
         };
         doc.set_ties(id, vec![Some(tie), Some(tie)]);
         doc.replace_moved_shape(id, Shape::Annotation(dimension([0.0, 5.0, 0.0], style)));

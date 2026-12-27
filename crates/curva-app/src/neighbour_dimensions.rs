@@ -194,6 +194,7 @@ fn checked_tie(doc: &Document, object: u64, place: Place, point: [f64; 3]) -> Op
         part: None,
         place,
         at: point,
+        face: None,
     })?;
     let same = (0..3).all(|i| (at[i] - point[i]).abs() < MATCH);
     same.then_some(Tie {
@@ -201,6 +202,7 @@ fn checked_tie(doc: &Document, object: u64, place: Place, point: [f64; 3]) -> Op
         part: None,
         place,
         at,
+        face: None,
     })
 }
 

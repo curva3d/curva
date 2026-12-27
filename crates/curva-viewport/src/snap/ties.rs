@@ -51,6 +51,7 @@ pub(crate) fn tie_sites(
             part,
             place,
             at,
+            face: None,
         });
     }
 }
@@ -379,6 +380,7 @@ mod tests {
                             part,
                             place,
                             at,
+                            face: None,
                         };
                         assert_eq!(tie, expected, "{:?} on {curve:?}", site.kind);
                     }

@@ -604,6 +604,7 @@ fn a_widened_door_moves_the_dimension_tied_to_its_edges() {
             part: None,
             place: curva_document::tie::Place::OpeningEdge { right },
             at: [0.0; 3],
+            face: None,
         };
         doc.tie_point(&tie).expect("the door's edge")
     };
@@ -630,6 +631,7 @@ fn a_widened_door_moves_the_dimension_tied_to_its_edges() {
             part: None,
             place: curva_document::tie::Place::OpeningEdge { right },
             at,
+            face: None,
         })
     };
     doc.set_ties(id, vec![tie_to(false, left), tie_to(true, right)]);
