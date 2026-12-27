@@ -57,7 +57,15 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
         false,
         block_manager::BlockManager
     ),
-    listed!("BlockEdit", [], true, true, block_edit::BlockEdit),
+    // The edit records its own undo step, from its start to its save, in the document.
+    listed!("BlockEdit", [], true, false, block_edit::BlockEdit),
+    listed!(
+        "CancelBlockEdit",
+        [],
+        false,
+        false,
+        block_edit::CancelBlockEdit
+    ),
     listed!("ExplodeBlock", [], true, true, explode_block::ExplodeBlock),
     listed!("ReplaceBlock", [], true, true, replace_block::ReplaceBlock),
     listed!("RenameBlock", [], false, true, block_rename::RenameBlock),

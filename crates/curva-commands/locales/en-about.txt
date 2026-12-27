@@ -186,6 +186,7 @@ about.BlockManager = Open the Blocks panel
 about.BlockEdit = Edit a block in place, and every copy follows
 about.ExplodeBlock = Turn blocks back into plain objects
 about.RenameBlock = Rename a block definition; the copies keep it
+about.CancelBlockEdit = Cancel a block edit: the block is as it was
 about.CountBlock = Count a block's copies and select them all
 about.ReplaceBlock = Swap blocks for another one
 about.SelBlockInstanceNamed = Select every block with a name
