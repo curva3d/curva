@@ -9,6 +9,24 @@ use curva_document::opo::OpoObject;
 use curva_ifc::Stair;
 use serde_json::Value;
 
+/// The side profile of a straight flight, in millimetres, from its `profile_points` value. Only a
+/// straight flight has one; the others have no shape written.
+fn side_profile(kind: &str, get: &dyn Fn(&str) -> Option<Value>) -> Option<Vec<[f64; 2]>> {
+    (kind == STRAIGHT)
+        .then(|| get("profile_points"))
+        .flatten()
+        .and_then(|points| {
+            points
+                .as_array()?
+                .iter()
+                .map(|p| {
+                    let p = p.as_array()?;
+                    Some([p.first()?.as_f64()? * MM, p.get(1)?.as_f64()? * MM])
+                })
+                .collect::<Option<Vec<[f64; 2]>>>()
+        })
+}
+
 /// The stair `object` as IFC writes it, its bottom above the model's zero. `unit_mm` is the model's
 /// unit and `number` counts the stairs from 1. The second value says whether its shape was left out.
 pub(crate) fn stair(
@@ -61,19 +79,7 @@ pub(crate) fn stair(
         _ => "CURVED_RUN_STAIR",
     };
     // Only a straight flight's side is one profile; the others have no shape written.
-    let profile = (kind == STRAIGHT)
-        .then(|| get("profile_points"))
-        .flatten()
-        .and_then(|points| {
-            points
-                .as_array()?
-                .iter()
-                .map(|p| {
-                    let p = p.as_array()?;
-                    Some([p.first()?.as_f64()? * MM, p.get(1)?.as_f64()? * MM])
-                })
-                .collect::<Option<Vec<[f64; 2]>>>()
-        });
+    let profile = side_profile(kind, &get);
     let going = metres("tread_going")
         .or_else(|| metres("going"))
         .ok_or_else(|| WallError("its going cannot be read".into()))?;
