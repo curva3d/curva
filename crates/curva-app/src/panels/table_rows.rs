@@ -2,6 +2,7 @@
 //! change is one undo step, and the table's lines follow it.
 
 use crate::*;
+use curva_document::annotation::TextAlign;
 use curva_document::schedule as table;
 
 /// `1` for on, `0` for off: how a table's switch is kept in its marks.
@@ -102,28 +103,53 @@ impl Curva {
     }
 
     /// A table's columns, ticked, in the order its kind has them; then its numbers.
-    fn table_columns(&mut self, ui: &mut egui::Ui, id: u64, settings: &table::Settings<'_>) {
+    /// One row for each column: shown or hidden, its heading, its width and its alignment. Each
+    /// change is one undo step.
+    fn table_columns(&mut self, ui: &mut egui::Ui, id: u64, _settings: &table::Settings<'_>) {
         ui.label(self.text.render(&Message::new("ui.table.columns")));
-        let fields = table::fields_of(settings.schedule);
-        let listed: Vec<&str> = settings.list.split(',').collect();
-        let before: Vec<bool> = fields
-            .iter()
-            .map(|field| listed.contains(&field.key))
-            .collect();
-        let mut picked = before.clone();
-        for (field, on) in fields.iter().zip(picked.iter_mut()) {
-            ui_kit::toggle(ui, on, field.title);
+        for column in self.doc.table_columns_of(id) {
+            ui.horizontal(|ui| {
+                let mut shown = column.shown;
+                ui_kit::toggle(ui, &mut shown, &column.title);
+                if shown != column.shown {
+                    self.undoable(|doc| doc.set_table_column_hidden(id, &column.key, !shown));
+                }
+                if !column.shown {
+                    return;
+                }
+                let width_id = egui::Id::new(("table.width", id, column.key.as_str()));
+                if let Some(width) = crate::panels::opo_properties::committed_number(
+                    ui,
+                    width_id,
+                    column.width,
+                    0.0..=f64::MAX,
+                    1.0,
+                ) {
+                    self.undoable(|doc| doc.set_table_width(id, &column.key, width));
+                }
+                let mut picked = None;
+                egui::ComboBox::from_id_salt(("table.align", id, column.key.as_str()))
+                    .selected_text(align_name(column.align))
+                    .show_ui(ui, |ui| {
+                        for choice in [TextAlign::Left, TextAlign::Centre, TextAlign::Right] {
+                            if ui
+                                .selectable_label(choice == column.align, align_name(choice))
+                                .clicked()
+                            {
+                                picked = Some(choice);
+                            }
+                        }
+                    });
+                if let Some(align) = picked {
+                    self.undoable(|doc| doc.set_table_align(id, &column.key, align));
+                }
+                let mut heading = column.title.clone();
+                let response = ui.add(egui::TextEdit::singleline(&mut heading).desired_width(140.0));
+                if response.lost_focus() && heading != column.title {
+                    self.undoable(|doc| doc.set_table_title(id, &column.key, &heading));
+                }
+            });
         }
-        if picked != before && picked.contains(&true) {
-            let keys: Vec<&str> = fields
-                .iter()
-                .zip(&picked)
-                .filter(|(_, on)| **on)
-                .map(|(field, _)| field.key)
-                .collect();
-            self.set_table_mark(id, table::FIELDS_KEY, &keys.join(","));
-        }
-        self.table_numbers(ui, settings);
     }
 
     /// Numbers the objects of the table's kinds: those with no number, or all of them afresh in plan
@@ -189,5 +215,14 @@ impl Curva {
         if typed != held {
             self.undoable(|doc| doc.set_user_text(&[id], table::NUMBER_KEY, &typed));
         }
+    }
+}
+
+/// The name of an alignment, as the Properties row shows it.
+fn align_name(align: TextAlign) -> &'static str {
+    match align {
+        TextAlign::Left => "Left",
+        TextAlign::Centre => "Centre",
+        TextAlign::Right => "Right",
     }
 }
