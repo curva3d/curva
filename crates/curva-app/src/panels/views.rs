@@ -140,7 +140,7 @@ impl Curva {
             let place = ui.add_enabled(sheet.is_some(), egui::Button::new(label));
             if place.clicked() {
                 if let Some(sheet) = sheet {
-                    self.place_view(id, &name, sheet);
+                    self.place_view(id, &name, sheet, None);
                 }
             }
             // The row's actions take the view's current name, which a rename this frame may have changed.
@@ -229,16 +229,27 @@ impl Curva {
         renamed
     }
 
-    /// Places a view on the sheet in the first free space that holds it, at its own scale, as one undo step. The
-    /// model's size is not known yet, so its frame takes the default size. If there is no room, the command line says so.
-    pub(crate) fn place_view(&mut self, view: u64, name: &str, sheet: u64) {
-        let shows = self.doc.view_by_id(view).and_then(|saved| {
-            model_bounds(&self.doc, saved).map(|bounds| model_shown_by(bounds, saved))
-        });
+    /// The model's shown width and height for a view, in model units; None when there is no model to show.
+    pub(crate) fn shown_size(&self, view: u64) -> Option<[f64; 2]> {
+        let saved = self.doc.view_by_id(view)?;
+        model_bounds(&self.doc, saved).map(|bounds| model_shown_by(bounds, saved))
+    }
+
+    /// Places a view on `sheet`, at `middle` (a point of the paper, in its units) when that spot is free, else in the
+    /// first free space, as one undo step. The model's shown size sizes its frame. If there is no room, the command
+    /// line says so.
+    pub(crate) fn place_view(
+        &mut self,
+        view: u64,
+        name: &str,
+        sheet: u64,
+        middle: Option<[f64; 2]>,
+    ) {
+        let shows = self.shown_size(view);
         let mut placed = false;
         self.undoable(|doc| {
             placed = doc
-                .place_view_in_free_space(view, sheet, None, shows)
+                .place_view_in_free_space(view, sheet, middle, shows)
                 .is_ok();
         });
         if placed {

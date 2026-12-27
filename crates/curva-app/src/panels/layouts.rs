@@ -262,7 +262,7 @@ impl Curva {
         ui_kit::drop_outline::<crate::panels::views::DraggedView>(ui, &response, response.rect);
         if let Some(view) = response.dnd_release_payload::<crate::panels::views::DraggedView>() {
             let name = self.doc.view_by_id(view.0).map(|saved| saved.name.clone());
-            self.place_view(view.0, &name.unwrap_or_default(), layout.id);
+            self.place_view(view.0, &name.unwrap_or_default(), layout.id, None);
         }
         if response.clicked() {
             self.frames.layouts_ui.picked = Some(row);
