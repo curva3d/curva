@@ -550,11 +550,41 @@ impl Document {
     /// Turns, mirrors or resizes objects.
     pub fn transform(&mut self, ids: &[u64], change: &Similarity) {
         let ids = id_set(ids);
+        let reflects = change.reflects();
+        // A member with an own profile, mirrored, gets the profile's mirror image (a copy, or the
+        // profile itself when it is its own mirror), and its roll turns the other way.
+        let mut mirrors: std::collections::BTreeMap<u64, u64> = std::collections::BTreeMap::new();
+        if reflects {
+            let own: Vec<(u64, u64)> = self
+                .state
+                .objects
+                .iter()
+                .filter(|o| ids.contains(&o.id))
+                .filter_map(|o| match &o.shape {
+                    Shape::Opo(opo) => opo.own_profile.map(|p| (o.id, p)),
+                    _ => None,
+                })
+                .collect();
+            for (object, profile) in own {
+                if let Some(mirror) = self.mirrored_profile(profile) {
+                    mirrors.insert(object, mirror);
+                }
+            }
+        }
         for object in &mut self.state.objects {
             if ids.contains(&object.id) {
                 let object = std::sync::Arc::make_mut(object);
+                let id = object.id;
                 object.shape = object.shape.mapped(change);
                 object.recipe = None;
+                if reflects && let Shape::Opo(opo) = &mut object.shape {
+                    if let Some(roll) = opo.values.get("roll").and_then(|v| v.as_f64()) {
+                        opo.values.insert("roll".into(), (-roll).into());
+                    }
+                    if let Some(&profile) = mirrors.get(&id) {
+                        opo.own_profile = Some(profile);
+                    }
+                }
             }
         }
     }

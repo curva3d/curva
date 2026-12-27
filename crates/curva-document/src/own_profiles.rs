@@ -509,3 +509,111 @@ mod file_text_tests {
         assert_eq!(file_text(&[]), None);
     }
 }
+
+/// A loop mirrored across the profile's vertical axis: each point's x changes sign, and the order
+/// is reversed so the loop keeps its turn. A closing point that repeats the first is dropped first.
+#[must_use]
+pub fn mirrored_outline(points: &[[f64; 2]]) -> Vec<[f64; 2]> {
+    let mut open = points.to_vec();
+    if open.len() > 1 && open.first() == open.last() {
+        open.pop();
+    }
+    open.iter().rev().map(|p| [-p[0], p[1]]).collect()
+}
+
+/// Whether two loops have the same corners, in any order.
+fn same_loop(a: &[[f64; 2]], b: &[[f64; 2]]) -> bool {
+    let near = |p: &[f64; 2], q: &[f64; 2]| (p[0] - q[0]).abs() < 1e-6 && (p[1] - q[1]).abs() < 1e-6;
+    a.len() == b.len() && a.iter().all(|p| b.iter().any(|q| near(p, q)))
+}
+
+impl Document {
+    /// The profile a member uses after a mirror: the same profile when it is its own mirror image,
+    /// else a profile named after it with the mirrored outline, made once and reused. The original
+    /// stays as it was, so members that share it do not change. `None` if it cannot be made.
+    pub fn mirrored_profile(&mut self, id: u64) -> Option<u64> {
+        let profile = self.own_profile(id)?.clone();
+        let outline_points = profile.outline.ring();
+        let outline = mirrored_outline(&outline_points);
+        let hole_points: Vec<Vec<[f64; 2]>> = profile.holes.iter().map(|h| h.ring()).collect();
+        let holes: Vec<Vec<[f64; 2]>> = hole_points.iter().map(|h| mirrored_outline(h)).collect();
+        let symmetric = same_loop(&outline, &outline_points)
+            && holes.iter().zip(&hole_points).all(|(m, h)| same_loop(m, h));
+        if symmetric {
+            return Some(id);
+        }
+        // A profile already with this outline, the mirror image of this one, is reused whichever
+        // way it was made, so mirroring twice gives the original back.
+        let is_mirror = |p: &OwnProfile| {
+            same_loop(&outline, &p.outline.ring())
+                && p.holes.len() == holes.len()
+                && p.holes.iter().zip(&holes).all(|(h, m)| same_loop(m, &h.ring()))
+        };
+        if let Some(existing) = self.own_profiles().iter().find(|p| is_mirror(p)) {
+            return Some(existing.id);
+        }
+        let name = format!("{} mirrored", profile.name);
+        let outline = ProfileCurve::from_points(&outline, true).ok()?;
+        let holes = holes
+            .iter()
+            .map(|h| ProfileCurve::from_points(h, true))
+            .collect::<Result<Vec<_>, _>>()
+            .ok()?;
+        self.add_own_profile(&name, outline, holes, [-profile.base[0], profile.base[1]])
+            .ok()
+    }
+}
+
+#[cfg(test)]
+mod mirror_tests {
+    use super::mirrored_outline;
+
+    #[test]
+    fn an_l_outline_mirrors_to_its_corners_by_hand_and_mirrors_back() {
+        // The L of 300 × 50 and 50 × 300 mm, corners in order. Reversed, with x negated:
+        let l = [[0.0, 0.0], [300.0, 0.0], [300.0, 50.0], [50.0, 50.0], [50.0, 300.0], [0.0, 300.0]];
+        assert_eq!(
+            mirrored_outline(&l),
+            vec![[0.0, 300.0], [-50.0, 300.0], [-50.0, 50.0], [-300.0, 50.0], [-300.0, 0.0], [0.0, 0.0]]
+        );
+        assert_eq!(mirrored_outline(&mirrored_outline(&l)), l.to_vec());
+    }
+}
+
+#[cfg(test)]
+mod mirror_transform_tests {
+    use crate::opo::{OpoObject, PATH};
+    use crate::profile_curve::ProfileCurve;
+    use crate::Document;
+    use curva_kernel::Similarity;
+
+    #[test]
+    fn mirroring_a_member_gives_it_the_mirrored_profile_and_its_roll_back_on_a_second_mirror() {
+        let mut doc = Document::default();
+        let l = ProfileCurve::from_points(
+            &[[0.0, 0.0], [300.0, 0.0], [300.0, 50.0], [50.0, 50.0], [50.0, 300.0], [0.0, 300.0]],
+            true,
+        )
+        .expect("an L");
+        let original = doc.add_own_profile("L", l, Vec::new(), [25.0, 25.0]).expect("a name");
+        let mut column = OpoObject::new("IfcColumn").with_input(PATH, vec![[0.0, 0.0, 0.0], [0.0, 0.0, 3000.0]]);
+        column.own_profile = Some(original);
+        column.values.insert("roll".into(), serde_json::json!(30.0));
+        let id = doc.add_opo(column);
+        let mirror = Similarity::mirror([0.0; 3], [1.0, 0.0, 0.0]);
+
+        doc.transform(&[id], &mirror);
+        let once = doc.opo_object(id).expect("the column").clone();
+        let mirrored = once.own_profile.expect("a profile");
+        assert_ne!(mirrored, original, "the L is not its own mirror image");
+        assert_eq!(doc.own_profile(mirrored).map(|p| p.name.as_str()), Some("L mirrored"));
+        assert_eq!(once.values.get("roll").and_then(|v| v.as_f64()), Some(-30.0));
+        // The original profile is unchanged, so members that share it do not move.
+        assert!(doc.own_profile(original).is_some());
+
+        doc.transform(&[id], &mirror);
+        let twice = doc.opo_object(id).expect("the column").clone();
+        assert_eq!(twice.own_profile, Some(original), "a second mirror gives the original back");
+        assert_eq!(twice.values.get("roll").and_then(|v| v.as_f64()), Some(30.0));
+    }
+}

@@ -113,6 +113,16 @@ impl Similarity {
         self.scale
     }
 
+    /// Whether it mirrors: its rows have a negative determinant, as a mirror's do and a turn's do not.
+    #[must_use]
+    pub fn reflects(&self) -> bool {
+        let r = self.rows;
+        let det = r[0][0] * (r[1][1] * r[2][2] - r[1][2] * r[2][1])
+            - r[0][1] * (r[1][0] * r[2][2] - r[1][2] * r[2][0])
+            + r[0][2] * (r[1][0] * r[2][1] - r[1][1] * r[2][0]);
+        det < 0.0
+    }
+
     /// How far it turns, in radians from 0 to π, read from its rotation.
     #[must_use]
     pub fn angle(&self) -> f64 {
@@ -129,5 +139,17 @@ impl Similarity {
             self.origin[1] + turned[1] * self.scale,
             self.origin[2] + turned[2] * self.scale,
         ]
+    }
+}
+
+#[cfg(test)]
+mod reflects_tests {
+    use super::Similarity;
+
+    #[test]
+    fn a_mirror_reflects_and_a_turn_does_not() {
+        assert!(Similarity::mirror([0.0; 3], [1.0, 0.0, 0.0]).reflects());
+        assert!(!Similarity::rotation([0.0; 3], [0.0, 0.0, 1.0], 0.7).reflects());
+        assert!(!Similarity::scaling([0.0; 3], 2.0).reflects());
     }
 }
