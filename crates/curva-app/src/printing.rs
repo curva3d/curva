@@ -61,7 +61,6 @@ impl Curva {
         let info = self.doc.page_info();
         let formats = std::sync::Arc::clone(self.doc.formats());
         let printer = formats.all().iter().find_map(|f| f.print);
-        let failed = |error: String| Message::with("error.print_failed", vec![error]);
         let report = match &job.to {
             PrintTo::Svg(path) => match formats.all().iter().find_map(|f| f.drawing) {
                 Some(write) => save(write, &pages, path, &info),
@@ -190,6 +189,11 @@ fn write_failure(raw: &str) -> Message {
 }
 
 /// The text key for a failed write, by its kind: a file open in another program, or any other write.
+/// The message for a print that could not be made, with the reason.
+fn failed(error: String) -> Message {
+    Message::with("error.print_failed", vec![error])
+}
+
 fn failure_key(raw: &str) -> &'static str {
     let lower = raw.to_lowercase();
     let open_elsewhere = lower.contains("os error 32")
