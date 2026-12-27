@@ -238,7 +238,11 @@ fn raising_one_joined_wall_fills_its_corner_above_the_neighbour_and_keeps_the_ne
     doc.set_opo_builder(Some(rebuild));
     let add = |doc: &mut Document, path: Vec<Point>| {
         let mut object = OpoObject::new(WALL_TYPE).with_input(PATH, path);
-        object.values = WallSettings::default().values();
+        object.values = WallSettings {
+            height: 2700.0,
+            ..WallSettings::default()
+        }
+        .values();
         doc.add_opo(object)
     };
     let first = add(&mut doc, vec![[0.0, 0.0, 0.0], [4000.0, 0.0, 0.0]]);
@@ -291,7 +295,11 @@ fn the_mid_height_outline_of_the_joined_corner_does_not_change_when_one_wall_is_
     doc.set_opo_builder(Some(rebuild));
     let add = |doc: &mut Document, path: Vec<Point>| {
         let mut object = OpoObject::new(WALL_TYPE).with_input(PATH, path);
-        object.values = WallSettings::default().values();
+        object.values = WallSettings {
+            height: 2700.0,
+            ..WallSettings::default()
+        }
+        .values();
         doc.add_opo(object)
     };
     let first = add(&mut doc, vec![[0.0, 0.0, 0.0], [4000.0, 0.0, 0.0]]);
@@ -324,7 +332,11 @@ fn the_outline_above_the_neighbour_of_the_raised_joined_wall_is_its_length_times
     doc.set_opo_builder(Some(rebuild));
     let add = |doc: &mut Document, path: Vec<Point>| {
         let mut object = OpoObject::new(WALL_TYPE).with_input(PATH, path);
-        object.values = WallSettings::default().values();
+        object.values = WallSettings {
+            height: 2700.0,
+            ..WallSettings::default()
+        }
+        .values();
         doc.add_opo(object)
     };
     let _first = add(&mut doc, vec![[0.0, 0.0, 0.0], [4000.0, 0.0, 0.0]]);
@@ -347,7 +359,11 @@ fn the_raised_wall_outline_across_the_band_above_the_neighbour() {
     doc.set_opo_builder(Some(rebuild));
     let add = |doc: &mut Document, path: Vec<Point>| {
         let mut object = OpoObject::new(WALL_TYPE).with_input(PATH, path);
-        object.values = WallSettings::default().values();
+        object.values = WallSettings {
+            height: 2700.0,
+            ..WallSettings::default()
+        }
+        .values();
         doc.add_opo(object)
     };
     let _first = add(&mut doc, vec![[0.0, 0.0, 0.0], [4000.0, 0.0, 0.0]]);
@@ -356,13 +372,15 @@ fn the_raised_wall_outline_across_the_band_above_the_neighbour() {
     doc.edit_opo(second, |o| {
         o.values.insert("unconnected_height".into(), json!(3.5));
     });
+    // Below the neighbour's 2700 top the wall is its own 460 000 mm²; from there up the corner piece is in.
     let probes = [2650.0, 2800.0, 3100.0, 3450.0];
+    let expected = [460_000.0, 486_450.0, 486_450.0, 486_450.0];
     let areas: Vec<f64> = probes
         .iter()
         .map(|z| outline_area_at(&doc, second, *z))
         .collect();
     assert!(
-        areas.iter().all(|a| (a - 486_450.0).abs() < 1.0),
-        "outline areas at {probes:?} mm are {areas:?} mm², expected 486450 at each"
+        areas.iter().zip(expected).all(|(a, e)| (a - e).abs() < 1.0),
+        "outline areas at {probes:?} mm are {areas:?} mm², expected {expected:?}"
     );
 }
