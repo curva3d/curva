@@ -407,10 +407,10 @@ fn rebuild(id: u64, object: &OpoObject, unit: f64) -> Result<Rebuilt, WallError>
     })
 }
 
-/// The curtain wall turned inside and outside round, in place: its baseline runs the other way, so
-/// `Left` and `Right` swap (`Centre` stays), the glass plane and the panels' inside and outside swap
-/// with them, and the columns anchor at the other end. The wall stays where it stands; flipping
-/// twice gives back the same wall.
+/// The curtain wall turned inside and outside round, in place. Reversing its baseline already moves
+/// what is outside to the other side, so the glass plane and the panels keep their words: swapping
+/// them too would cancel the turn. `Left` and `Right` swap (`Centre` stays) so the wall keeps its
+/// place, and the columns anchor at the other end. Flipping twice gives back the same wall.
 #[must_use]
 pub fn flipped(object: &OpoObject) -> OpoObject {
     let mut turned = object.clone();
@@ -418,8 +418,6 @@ pub fn flipped(object: &OpoObject) -> OpoObject {
         path.reverse();
     }
     swap_text(&mut turned.values, ALIGNMENT, "Left", "Right");
-    swap_text(&mut turned.values, "glass_plane", "outer", "inner");
-    swap_text(&mut turned.values, "panel_place", "inside", "outside");
     swap_text(&mut turned.values, "columns_anchor", "start", "end");
     turned
 }
@@ -604,8 +602,7 @@ mod flip_tests {
     }
 
     /// Flipping a 6 m wall turns it round in place: its baseline runs the other way, Left becomes
-    /// Right, the outer glass becomes inner, the panels turn outside, and the columns anchor at the
-    /// other end. Flipping again gives back the same wall.
+    /// Right, the glass and panels keep their words, and the columns anchor at the other end. Flipping again gives back the same wall.
     #[test]
     fn a_curtain_wall_flips_in_place_and_twice_gives_back_the_same_wall() {
         let metres = wall(vec![[0.0, 0.0, 0.0], [6.0, 0.0, 0.0]], "Left");
@@ -615,8 +612,8 @@ mod flip_tests {
             Some(&vec![[6.0, 0.0, 0.0], [0.0, 0.0, 0.0]])
         );
         assert_eq!(once.values.get(ALIGNMENT), Some(&json!("Right")));
-        assert_eq!(once.values.get("glass_plane"), Some(&json!("inner")));
-        assert_eq!(once.values.get("panel_place"), Some(&json!("outside")));
+        assert_eq!(once.values.get("glass_plane"), Some(&json!("outer")));
+        assert_eq!(once.values.get("panel_place"), Some(&json!("inside")));
         assert_eq!(once.values.get("columns_anchor"), Some(&json!("end")));
         let twice = flipped(&once);
         assert_eq!(twice.inputs, metres.inputs);
@@ -644,5 +641,59 @@ mod flip_tests {
             flipped(&centred).values.get(ALIGNMENT),
             Some(&json!("Centre"))
         );
+    }
+}
+#[cfg(test)]
+mod outside_tests {
+    use super::*;
+
+    /// The side a wall's outside lies on, as the plan's left normal of its baseline (the outside is
+    /// the side opposite the left normal, as the plan lines are drawn).
+    fn left_normal(path: &[Point]) -> [f64; 2] {
+        let (dx, dy) = (path[1][0] - path[0][0], path[1][1] - path[0][1]);
+        let len = dx.hypot(dy).max(1e-12);
+        [-dy / len, dx / len]
+    }
+
+    /// What the user sees: with panels on the outside, their centre lies on one side of the wall's
+    /// middle; after one flip it lies on the other side. Flipping twice brings it back.
+    #[test]
+    fn the_outside_panels_move_to_the_other_side_after_one_flip() {
+        let path = vec![[0.0, 0.0, 0.0], [6.0, 0.0, 0.0]];
+        let mut object = OpoObject::new(CURTAIN_TYPE).with_input(PATH, path.clone());
+        object.values.insert(ALIGNMENT.to_owned(), json!("Left"));
+        object
+            .values
+            .insert("panel_place".to_owned(), json!("outside"));
+        let before = left_normal(&path);
+        let once = flipped(&object);
+        let flipped_path = once.inputs.get(PATH).cloned().unwrap_or_default();
+        let after = left_normal(&flipped_path);
+        assert!(
+            before[1] * after[1] < 0.0,
+            "the outside must lie on the other side"
+        );
+        let twice = flipped(&once);
+        assert_eq!(
+            left_normal(twice.inputs.get(PATH).map_or(&[], Vec::as_slice)),
+            before
+        );
+    }
+
+    /// The glass plane and the panels keep their words: the flip only reverses the baseline and
+    /// swaps Left and Right, so the outside is not turned twice.
+    #[test]
+    fn the_glass_plane_and_panels_keep_their_words() {
+        let mut object =
+            OpoObject::new(CURTAIN_TYPE).with_input(PATH, vec![[0.0, 0.0, 0.0], [6.0, 0.0, 0.0]]);
+        object
+            .values
+            .insert("glass_plane".to_owned(), json!("outer"));
+        object
+            .values
+            .insert("panel_place".to_owned(), json!("inside"));
+        let once = flipped(&object);
+        assert_eq!(once.values.get("glass_plane"), Some(&json!("outer")));
+        assert_eq!(once.values.get("panel_place"), Some(&json!("inside")));
     }
 }
