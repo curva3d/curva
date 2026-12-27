@@ -852,7 +852,8 @@ mod tests {
             );
             // The same picture, drawn as segments: a run may be split at other points, or drawn
             // from its other end, so each screen segment must lie on a printed one.
-            let segments = |items: &[(Vec<[f64; 2]>, f64, Vec<f64>)]| {
+            type Item = (Vec<[f64; 2]>, f64, Vec<f64>);
+            let segments = |items: &[Item]| {
                 let mut out = Vec::new();
                 for (points, width, dashes) in items {
                     for pair in points.windows(2) {
