@@ -80,7 +80,10 @@ impl Recipe for CurtainWall {
         let mut points = run_points(cx);
         if points.len() < 2 {
             // One corner is not a wall yet; the preview shows nothing until the line is drawn.
-            return Ok(Made::default());
+            if cx.previewing {
+                return Ok(Made::default());
+            }
+            return Err(Message::new("error.curtainwall.nothing"));
         }
         // Curtain walls are drawn on the current level, at its height.
         let level = cx.doc.state().levels.current();
@@ -88,10 +91,18 @@ impl Recipe for CurtainWall {
             points.iter_mut().for_each(|p| p[2] = level.elevation);
         }
         let unit = cx.doc.state().unit.millimetres();
+        // A side shorter than a millimetre is no wall, as for walls: the length is real in any unit.
+        let sides: Vec<(Point, Point)> = points
+            .windows(2)
+            .map(|pair| (pair[0], pair[1]))
+            .filter(|(a, b)| (b[0] - a[0]).hypot(b[1] - a[1]) * unit >= 1.0)
+            .collect();
+        if sides.is_empty() && !cx.previewing {
+            return Err(Message::new("error.curtainwall.zero"));
+        }
         let values = settings(cx, unit);
         let mut add = Vec::new();
-        for pair in points.windows(2) {
-            let (start, end): (Point, Point) = (pair[0], pair[1]);
+        for (start, end) in sides {
             if cx.previewing {
                 let bodies = curtain_walls::solids(start, end, &values, unit)
                     .map_err(|e| Message::with("error.geometry", vec![e.to_string()]))?;
@@ -172,5 +183,49 @@ mod tests {
         let mut doc = Document::default();
         run(&mut doc, &["curtainwall", "0,0", "6000,0", "6000,3000", ""]);
         assert_eq!(walls(&doc).len(), 2);
+    }
+
+    #[test]
+    fn one_corner_and_enter_says_why_nothing_was_made() {
+        let mut doc = Document::default();
+        let processor = run(&mut doc, &["CurtainWall", "0,0", ""]);
+        assert!(
+            processor
+                .log()
+                .iter()
+                .any(|l| l.contains("Pick two points")),
+            "{:?}",
+            processor.log()
+        );
+        assert_eq!(doc.state().objects.len(), 0, "no curtain wall");
+    }
+
+    #[test]
+    fn a_side_under_a_millimetre_makes_no_curtain_wall_and_says_so() {
+        let mut doc = Document::default();
+        let processor = run(&mut doc, &["CurtainWall", "0,0", "0.5,0", ""]);
+        assert!(
+            processor
+                .log()
+                .iter()
+                .any(|l| l.contains("shorter than 1 mm")),
+            "{:?}",
+            processor.log()
+        );
+        assert_eq!(doc.state().objects.len(), 0, "no curtain wall");
+    }
+
+    #[test]
+    fn the_millimetre_limit_is_a_real_length_in_a_metre_model() {
+        let mut doc = Document::default();
+        doc.set_unit(curva_document::Unit::Metres, false);
+        run(&mut doc, &["CurtainWall", "0,0", "0.0005,0", ""]);
+        assert_eq!(
+            doc.state().objects.len(),
+            0,
+            "half a millimetre is no curtain wall"
+        );
+        run(&mut doc, &["CurtainWall", "0,0", "0.002,0", ""]);
+        assert_eq!(doc.state().objects.len(), 1, "two millimetres is one");
     }
 }

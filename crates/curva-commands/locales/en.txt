@@ -2026,3 +2026,5 @@ ui.style.above_below = Above and below
 ui.style.above = Above the cut
 ui.style.above_colour = Above colour
 ui.style.below = Below the cut
+error.curtainwall.nothing = Pick two points: a curtain wall runs from the first to the second.
+error.curtainwall.zero = Every side is shorter than 1 mm, so there is no curtain wall to make.
