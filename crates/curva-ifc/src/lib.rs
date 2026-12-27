@@ -745,7 +745,7 @@ pub(crate) fn units(w: &mut Writer) -> u32 {
         &[
             Arg::Derived,
             Arg::Enum("AREAUNIT"),
-            Arg::Nil,
+            Arg::Enum("MILLI"),
             Arg::Enum("SQUARE_METRE"),
         ],
     );
@@ -754,7 +754,7 @@ pub(crate) fn units(w: &mut Writer) -> u32 {
         &[
             Arg::Derived,
             Arg::Enum("VOLUMEUNIT"),
-            Arg::Nil,
+            Arg::Enum("MILLI"),
             Arg::Enum("CUBIC_METRE"),
         ],
     );
@@ -853,6 +853,14 @@ mod tests {
         }
         assert!(text.contains("FILE_SCHEMA(('IFC4X3_ADD2'));"));
         assert!(text.contains("=IFCGEOMETRICREPRESENTATIONCONTEXT("));
+    }
+
+    #[test]
+    fn the_file_declares_square_and_cubic_millimetres_for_its_quantities() {
+        let text = reference_view(&sample());
+        assert!(text.contains("IFCSIUNIT(*,.AREAUNIT.,.MILLI.,.SQUARE_METRE.)"), "{text}");
+        assert!(text.contains("IFCSIUNIT(*,.VOLUMEUNIT.,.MILLI.,.CUBIC_METRE.)"), "{text}");
+        assert!(text.contains("IFCSIUNIT(*,.LENGTHUNIT.,.MILLI.,.METRE.)"), "{text}");
     }
 
     #[test]
