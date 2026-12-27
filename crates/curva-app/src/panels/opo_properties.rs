@@ -135,6 +135,16 @@ impl Curva {
         if opo.opo_type == WALL_TYPE || opo.opo_type == SLAB_TYPE {
             self.wall_level(ui, id, opo);
         }
+        // A slab's hole made from a curve that now lies outside the slab keeps its last outline, and says so.
+        if opo.opo_type == SLAB_TYPE
+            && self
+                .doc
+                .state()
+                .object(id)
+                .is_some_and(|o| o.user_text.contains_key(curva_document::HOLE_OUT_OF_DATE))
+        {
+            ui.label(self.text.render(&Message::new("ui.slab.hole_outside")));
+        }
         if is_opening(&opo.opo_type) {
             self.kind_row(ui, id, opo);
             self.opening_size_row(ui, id, opo);
