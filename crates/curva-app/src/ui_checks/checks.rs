@@ -27,6 +27,7 @@ mod plan_hatch;
 mod previews;
 mod print_steps;
 mod printing;
+mod reference;
 mod slabs;
 mod snapping;
 mod solids;
@@ -87,6 +88,7 @@ pub(crate) fn steps(options: &Options) -> Result<Vec<Step>, String> {
         "dimensions" => dimensions(),
         "panels" => panels(),
         "print" => print_check(),
+        "print-reference" => reference::reference_print_check(),
         "plan-hatch" => plan_hatch_check(),
         "plan-print" => plan_print_check(),
         "plan-view" => plan_view_check(),
