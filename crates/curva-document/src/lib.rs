@@ -21,9 +21,12 @@ mod borrowed;
 mod part_moves;
 pub use part_moves::CornerPick;
 mod extrude;
+mod extrude_height;
 mod grips;
 mod history;
+mod identity;
 mod network;
+mod patch_record;
 mod record_surfaces;
 mod undo_budget;
 pub use grips::Grip;
@@ -53,12 +56,14 @@ pub mod meshing;
 pub mod opo;
 mod organise;
 pub mod plan;
+pub mod primitive_sizes;
 mod purge;
 pub use purge::{PurgeWhat, Purged};
 pub mod progress;
 mod repairs;
 pub mod section;
 pub mod shape;
+pub mod shape_store;
 pub mod sheet;
 pub mod style;
 pub mod tie;
@@ -75,6 +80,7 @@ pub use history::{
     SweepOptions,
 };
 pub use network::network_families;
+pub use patch_record::{PatchMethod, PatchOptions, make_patch, patch_body};
 
 mod groups;
 mod linetype;
@@ -140,6 +146,8 @@ pub struct Document {
     /// How much undo may keep. Not saved: the app sets it from the user's settings.
     undo_limits: UndoLimits,
     path: Option<PathBuf>,
+    /// Tells this model from every other made in the run: a new or opened file gets a new one. Not saved.
+    identity: identity::Identity,
     /// The file as Curva last read or wrote it, to notice a change made elsewhere. Not saved.
     disk: Option<disk::Stamp>,
     /// The X and Y directions of the plane being drawn on. Not saved, and not part of undo.

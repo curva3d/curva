@@ -16,14 +16,14 @@ pub(crate) fn typed_remainder(ui: &egui::Ui, output: &egui::text_edit::TextEditO
 
 /// The list of `names`, its bottom left corner at `above`, the one at `highlight` marked and,
 /// with `follow`, scrolled to. As wide as the longest name, one per row, never cut; ten rows,
-/// then it scrolls. Returns any clicked.
+/// then it scrolls. Each says beside it what `about` it says. Returns any clicked.
 pub(crate) fn suggestions(
     ui: &egui::Ui,
     id: &str,
     above: egui::Pos2,
     names: &[&'static str],
-    highlight: usize,
-    follow: bool,
+    (highlight, follow): (usize, bool),
+    about: impl Fn(&str) -> super::Description,
 ) -> Option<&'static str> {
     let mut clicked = None;
     egui::Area::new(ui.scope_id().with(id))
@@ -46,6 +46,7 @@ pub(crate) fn suggestions(
                         if follow && index == highlight {
                             shown.scroll_to_me(None);
                         }
+                        let shown = super::described_beside(shown, || about(name));
                         if shown.clicked() {
                             clicked = Some(*name);
                         }

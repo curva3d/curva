@@ -52,8 +52,7 @@ impl Places {
     /// Keeps where the parts are, for the checks to click them; nothing else reads this.
     pub(super) fn note_for_checks(&self, ctx: &egui::Context) {
         let note = |name: &'static str, rect: egui::Rect| {
-            let id = egui::Id::unique(("ui-checks-top", name));
-            ctx.data_mut(|data| data.insert_temp(id, rect));
+            crate::ui_checks::note_spot(ctx, ("top", name), rect);
         };
         if let Some(last) = self.tabs.last() {
             note("last tab", *last);

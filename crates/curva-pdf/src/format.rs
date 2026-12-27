@@ -3,7 +3,7 @@
 //! `Export` writes, one file per layout. Moved unchanged from the interface.
 
 use curva_document::drawing::Page;
-use curva_document::formats::{Done, Format};
+use curva_document::formats::{Done, Format, PageInfo};
 use std::path::{Path, PathBuf};
 
 /// PDF drawings, as the list holds them.
@@ -25,8 +25,13 @@ pub fn svg() -> Format {
 }
 
 /// Every page in one PDF file.
-fn write_pdf_file(pages: &[Page], path: &Path, shown: &str) -> Result<Done, String> {
-    let pdf = crate::write_pdf(pages)?;
+fn write_pdf_file(
+    pages: &[Page],
+    path: &Path,
+    shown: &str,
+    info: &PageInfo,
+) -> Result<Done, String> {
+    let pdf = crate::write_pdf_with(pages, info)?;
     std::fs::write(path, pdf).map_err(|e| e.to_string())?;
     Ok(Done {
         key: "done.print_pdf",
@@ -35,7 +40,12 @@ fn write_pdf_file(pages: &[Page], path: &Path, shown: &str) -> Result<Done, Stri
 }
 
 /// The layouts' pages as SVG files, for `Export`.
-fn svg_drawings(pages: &[Page], path: &Path, shown: &str) -> Result<Done, String> {
+fn svg_drawings(
+    pages: &[Page],
+    path: &Path,
+    shown: &str,
+    _info: &PageInfo,
+) -> Result<Done, String> {
     let count = write_svgs(pages, path)?;
     Ok(Done {
         key: "done.export_svg",

@@ -26,16 +26,30 @@ pub(crate) const CONTROL_PAD: f32 = 8.0;
 pub(crate) const TITLE_ROW: f32 = ROW;
 /// The size of a small square icon button, as in a panel's toolbar.
 pub(crate) const TOOL_BUTTON: f32 = 22.0;
-/// The size of a command button with an icon.
-pub(crate) const COMMAND_BUTTON: f32 = 30.0;
-/// The room a thin line between buttons takes, with the gaps either side.
+/// The narrowest a command's button on the bar is, and how wide it is without its name.
+pub(crate) const BAR_BUTTON: f32 = 34.0;
+/// How tall a command's button on the bar is: its icon and its name.
+pub(crate) const BAR_BUTTON_HEIGHT: f32 = 40.0;
+/// The size of a command's icon on the bar.
+pub(crate) const COMMAND_ICON: f32 = 20.0;
+/// The size of a command's icon in the sheet of all of them.
+pub(crate) const SHEET_ICON: f32 = 18.0;
+/// How wide a column of the sheet is, at least.
+pub(crate) const SHEET_COLUMN: f32 = 236.0;
+/// The widest the sheet is.
+pub(crate) const SHEET_WIDEST: f32 = 794.0;
+/// The tallest the sheet is before it scrolls, so that the command line stays in view.
+pub(crate) const SHEET_TALLEST: f32 = 620.0;
+/// How wide the sheet's search is.
+pub(crate) const SHEET_FIELD: f32 = 240.0;
+/// The room between groups in a row: a thin line with the gaps either side, or the gap alone.
 pub(crate) const DIVIDER_ROOM: f32 = 13.0;
-/// The room kept for the More menu when a row's buttons do not all fit.
-pub(crate) const MORE_ROOM: f32 = 80.0;
 /// The width of a line: edges, outlines.
 pub(crate) const LINE: f32 = 1.0;
 /// The width of drawn marks: chevrons, crosses, glows.
 pub(crate) const MARK: f32 = 1.5;
+/// How much of a dragged command shows where letting go would not put it on the bar.
+pub(crate) const FAINT: f32 = 0.5;
 /// The width of the underline under the chosen tab.
 pub(crate) const UNDERLINE: f32 = 2.0;
 /// How wide a form's labels are, so the controls line up.
@@ -100,9 +114,8 @@ pub(crate) const GAP: f32 = 14.0;
 pub(crate) const FLOATING_GAP: f32 = 12.0;
 /// How near a floating panel's edge must be to another edge to line up with it.
 pub(crate) const ALIGN_REACH: f32 = 12.0;
-/// The command tabs' height at first: the groups, their tabs and one row of buttons (owner,
-/// 22 November 2026: the bar had a title row and room to spare).
-pub(crate) const COMMAND_TABS_HEIGHT: f32 = 82.0;
+/// The command bar's height at first: a row of buttons with their groups' names under them.
+pub(crate) const COMMAND_TABS_HEIGHT: f32 = 72.0;
 /// The command bar's and the assistant panel's height at first: the same, so the two sit level
 /// along the bottom (owner, 22 November 2026).
 pub(crate) const BOTTOM_HEIGHT: f32 = 156.0;
