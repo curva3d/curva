@@ -420,3 +420,52 @@ mod place_tests {
         assert_eq!(&order[1..], &[ids[0], ids[2]]);
     }
 }
+
+impl Document {
+    /// Adds one revision to each chosen sheet, with the same mark, date, description and author. Returns how many
+    /// sheets got it.
+    pub fn add_revision_to_sheets(
+        &mut self,
+        ids: &[u64],
+        revision: &crate::sheet::Revision,
+    ) -> usize {
+        ids.iter()
+            .filter(|id| self.add_revision(**id, revision.clone()))
+            .count()
+    }
+}
+
+#[cfg(test)]
+mod revision_tests {
+    use crate::Document;
+    use crate::layouts::paper_size;
+    use crate::sheet::Revision;
+
+    #[test]
+    fn one_revision_goes_on_each_chosen_sheet_and_no_other() {
+        let mut doc = Document::default();
+        let ids: Vec<u64> = (0..3)
+            .map(|_| doc.add_layout(String::new(), paper_size("A3").unwrap(), true))
+            .collect();
+        let revision = Revision {
+            mark: "B".to_owned(),
+            date: "2026-12-27".to_owned(),
+            description: "Walls moved".to_owned(),
+            by: "LV".to_owned(),
+        };
+        assert_eq!(doc.add_revision_to_sheets(&[ids[0], ids[2]], &revision), 2);
+        for id in [ids[0], ids[2]] {
+            assert_eq!(
+                doc.layout(id)
+                    .and_then(|l| l.user_text.get("Revision"))
+                    .map(String::as_str),
+                Some("B")
+            );
+        }
+        assert_eq!(
+            doc.layout(ids[1]).and_then(|l| l.user_text.get("Revision")),
+            None
+        );
+        assert_eq!(doc.add_revision_to_sheets(&[999], &revision), 0);
+    }
+}
