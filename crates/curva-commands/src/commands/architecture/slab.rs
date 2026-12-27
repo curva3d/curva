@@ -734,6 +734,68 @@ mod tests {
     }
 
     #[test]
+    fn undo_takes_back_a_slab() {
+        let mut doc = Document::default();
+        run(
+            &mut doc,
+            &["slab", "0,0", "6000,0", "6000,4000", "0,4000", ""],
+        );
+        assert_eq!(slabs(&doc).len(), 1);
+        assert!(doc.undo());
+        assert!(slabs(&doc).is_empty());
+    }
+
+    #[test]
+    fn ten_disjoint_outlines_make_ten_slabs_at_once() {
+        let mut doc = Document::default();
+        for i in 0..10 {
+            let x = f64::from(i) * 10000.0;
+            run(
+                &mut doc,
+                &[
+                    "rectangle",
+                    &format!("{x},0"),
+                    &format!("{},4000", x + 6000.0),
+                ],
+            );
+        }
+        let ids: Vec<u64> = doc.state().objects.iter().map(|o| o.id).collect();
+        let mut processor = crate::Processor::default();
+        processor.submit(&mut doc, "slab");
+        processor.submit(&mut doc, "curves");
+        doc.select(&ids);
+        processor.submit(&mut doc, "");
+        assert_eq!(slabs(&doc).len(), 10);
+    }
+
+    #[test]
+    fn a_copied_slab_takes_its_hole_with_it() {
+        let mut doc = Document::default();
+        let outline = vec![
+            [0.0, 0.0, 0.0],
+            [6000.0, 0.0, 0.0],
+            [6000.0, 4000.0, 0.0],
+            [0.0, 4000.0, 0.0],
+        ];
+        let hole = vec![
+            [1000.0, 1000.0, 0.0],
+            [2000.0, 1000.0, 0.0],
+            [2000.0, 2000.0, 0.0],
+            [1000.0, 2000.0, 0.0],
+        ];
+        let id = doc.add_opo(
+            OpoObject::new(curva_architecture::slabs::SLAB_TYPE)
+                .with_input(BOUNDARY, outline)
+                .with_input("hole 0", hole),
+        );
+        let copies = doc.copy(&[id], [5000.0, 0.0, 0.0]);
+        assert_eq!(copies.len(), 1);
+        let copy = doc.opo_object(copies[0]).unwrap();
+        assert_eq!(copy.inputs[BOUNDARY][0][0], 5000.0);
+        assert_eq!(copy.inputs["hole 0"][0][0], 6000.0);
+    }
+
+    #[test]
     fn a_curve_inside_another_is_its_hole() {
         let mut doc = Document::default();
         run(&mut doc, &["rectangle", "0,0", "6000,4000"]);
