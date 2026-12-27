@@ -70,10 +70,12 @@ impl Levels {
         }
         let id = self.next;
         self.next += 1;
+        // No cut height: the document's own add (Document::add_level) sets the default one.
         self.list.push(Level {
             id,
             name: name.to_owned(),
             elevation,
+            cut_height: 0.0,
         });
         self.current.get_or_insert(id);
         Some(id)
