@@ -50,7 +50,7 @@ pub fn layer_sets_of(file: &File, to_mm: f64) -> BTreeMap<u32, LayerSet> {
         else {
             continue;
         };
-        let Some(set) = layer_set(&by_id, *usage, to_mm) else {
+        let Some(set) = layer_set(&by_id, *usage, to_mm, 0) else {
             continue;
         };
         for object in objects {
@@ -62,11 +62,18 @@ pub fn layer_sets_of(file: &File, to_mm: f64) -> BTreeMap<u32, LayerSet> {
     out
 }
 
-fn layer_set(by_id: &HashMap<u32, &Entity>, id: u32, to_mm: f64) -> Option<LayerSet> {
+/// The layer set a usage or set names. A usage that refers back to itself is refused past a depth.
+/// How deep usages may refer to usages before the file is taken as broken.
+const MAX_NESTING: usize = 16;
+
+fn layer_set(by_id: &HashMap<u32, &Entity>, id: u32, to_mm: f64, depth: usize) -> Option<LayerSet> {
+    if depth > MAX_NESTING {
+        return None;
+    }
     let entity = by_id.get(&id)?;
     match entity.kind.as_str() {
         "IFCMATERIALLAYERSETUSAGE" => {
-            let mut set = layer_set(by_id, ref_of(entity.args.first())?, to_mm)?;
+            let mut set = layer_set(by_id, ref_of(entity.args.first())?, to_mm, depth + 1)?;
             set.direction = enum_of(entity.args.get(1)).unwrap_or("AXIS2").to_owned();
             set.sense_positive = enum_of(entity.args.get(2)) != Some("NEGATIVE");
             set.offset = entity.args.get(3).and_then(number).unwrap_or(0.0) * to_mm;

@@ -59,7 +59,8 @@ fn bridge(outer: &[Point], holes: &[Vec<Point>]) -> Vec<Point> {
         .collect();
     pending.sort_by(|a, b| max_x(b).total_cmp(&max_x(a)));
     for hole in pending {
-        if hole.is_empty() {
+        // Nothing to join to when the outer loop is empty: the face is left with an empty ring.
+        if hole.is_empty() || ring.is_empty() {
             continue;
         }
         let (h_at, h_pt) = hole
