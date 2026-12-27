@@ -494,6 +494,7 @@ prompt.pointson.objects = Select curves to show the control points of, then pres
 done.pointson = Showing the control points of {0} curves.
 done.pointsoff = Control points hidden.
 error.no_points = Those objects have no control points to show.
+error.delete_parts = Deleting picked faces, edges or points is not built yet. Select whole objects to delete them.
 done.move_points = Moved {0} control points.
 prompt.ellipse.centre = Center of ellipse
 prompt.ellipse.first = End of first axis
