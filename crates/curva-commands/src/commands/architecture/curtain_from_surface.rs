@@ -145,6 +145,7 @@ pub(super) fn make(cx: &Context<'_>) -> Result<Made, Message> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use curva_document::Document;
 
     fn at(x: f64, y: f64, z: f64) -> Point {
         [x, y, z]
@@ -228,6 +229,54 @@ mod tests {
         assert_eq!(
             upright(&rectangle(0.5, 2500.0, 0.0), 1.0),
             Err("error.curtainsurface.short")
+        );
+    }
+
+    #[test]
+    fn a_picked_flat_upright_surface_makes_one_curtain_wall_on_its_base() {
+        let mut doc = Document::default();
+        crate::commands::run(
+            &mut doc,
+            &[
+                "polyline",
+                "0,0,0",
+                "4000,0,0",
+                "4000,0,2500",
+                "0,0,2500",
+                "0,0,0",
+                "",
+            ],
+        );
+        let outline = doc.state().objects.last().expect("the outline").id;
+        doc.select(&[outline]);
+        let mut processor = crate::Processor::default();
+        processor.submit(&mut doc, "planarsrf");
+        processor.submit(&mut doc, "");
+        let surface = doc.state().objects.last().expect("the surface").id;
+        doc.select(&[]);
+        let mut processor = crate::Processor::default();
+        processor.submit(&mut doc, "curtainwall");
+        processor.submit(&mut doc, "fromsurfaces");
+        doc.select(&[surface]);
+        processor.submit(&mut doc, "");
+        let made: Vec<_> = doc
+            .state()
+            .objects
+            .iter()
+            .filter_map(|o| doc.opo_object(o.id))
+            .filter(|w| w.opo_type == CURTAIN_TYPE)
+            .collect();
+        assert_eq!(
+            made.len(),
+            1,
+            "one wall for the one surface: {:?} {:?} {:?}",
+            processor.log(),
+            doc.state()
+                .objects
+                .iter()
+                .map(|o| (o.id, o.shape.body().is_some()))
+                .collect::<Vec<_>>(),
+            surface
         );
     }
 }
