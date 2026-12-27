@@ -724,6 +724,21 @@ fn opo_in(
         let Shape::Instance(instance) = slot.shape else {
             continue;
         };
+        let block_edited = match (&object.geometry, stamped(&object.attributes.records)) {
+            (Geometry::Instance { block, .. }, Some(stamp)) => model
+                .blocks
+                .iter()
+                .find(|b| b.id == *block)
+                .is_some_and(|def| crate::export::definition_fingerprint(model, def) != stamp),
+            _ => false,
+        };
+        if block_edited {
+            report.notes.push(format!(
+                "{} whose block was edited in another program: kept as drawn there, not as an OPO object",
+                kept.key
+            ));
+            continue;
+        }
         if !evenly(&instance.placement) {
             // Stretched unevenly in the other program: its shape there wins, so it stays the
             // instance it was drawn as, and the report says so.
@@ -803,4 +818,15 @@ fn evenly(p: &[[f64; 4]; 4]) -> bool {
         && dot(x, y).abs() <= tol
         && dot(y, z).abs() <= tol
         && dot(x, z).abs() <= tol
+}
+
+/// The fingerprint an object's record carries of its definition, if it has one.
+fn stamped(records: &[(Uuid, Vec<u8>)]) -> Option<u64> {
+    let (_, bytes) = records
+        .iter()
+        .find(|(class, _)| *class == crate::own_record::CURVA_CLASS)?;
+    match crate::own_record::decode(bytes) {
+        crate::own_record::Decoded::Current { fingerprint, .. } => Some(fingerprint),
+        _ => None,
+    }
 }
