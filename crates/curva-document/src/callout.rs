@@ -259,7 +259,7 @@ impl crate::Document {
             .group_views
             .iter()
             .filter(|(group, _)| groups.contains(*group))
-            .map(|(group, view)| (*group, *view))
+            .flat_map(|(group, views)| views.iter().map(move |view| (*group, *view)))
             .collect();
         for (group, view) in marks {
             let Some(axes) = self.view_by_id(view).map(|v| v.axes) else {

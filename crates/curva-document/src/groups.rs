@@ -295,15 +295,37 @@ mod name_group_tests {
 }
 
 impl crate::Document {
-    /// Records the saved view a detail mark belongs to, by its id. Not an undo step of its own.
+    /// Records the one saved view a detail mark belongs to, by its id, replacing any others. Not an undo
+    /// step of its own.
     pub fn set_group_view(&mut self, group: u64, view: u64) {
-        self.state.group_views.insert(group, view);
+        self.state.group_views.insert(group, vec![view]);
     }
 
-    /// The id of the saved view a detail mark belongs to.
+    /// Adds a saved view to a group's mark, once. An interior elevation mark has four.
+    pub fn add_group_view(&mut self, group: u64, view: u64) {
+        let views = self.state.group_views.entry(group).or_default();
+        if !views.contains(&view) {
+            views.push(view);
+        }
+    }
+
+    /// The ids of the saved views a group's mark belongs to, in the order they were added.
+    #[must_use]
+    pub fn views_of_group(&self, group: u64) -> Vec<u64> {
+        self.state
+            .group_views
+            .get(&group)
+            .cloned()
+            .unwrap_or_default()
+    }
+
+    /// The id of the first saved view a detail mark belongs to.
     #[must_use]
     pub fn view_of_group(&self, group: u64) -> Option<u64> {
-        self.state.group_views.get(&group).copied()
+        self.state
+            .group_views
+            .get(&group)
+            .and_then(|views| views.first().copied())
     }
 }
 
