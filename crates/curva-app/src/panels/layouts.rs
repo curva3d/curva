@@ -30,6 +30,8 @@ pub(crate) struct LayoutsUi {
     clicked_again: Option<(u64, f64)>,
     /// The folders folded shut.
     shut: BTreeSet<String>,
+    /// The small pictures of the sheets.
+    thumbs: crate::sheet_thumbs::Thumbnails,
 }
 
 /// A row being renamed: its number and name so far, and whether its name was given the keyboard
@@ -71,6 +73,7 @@ impl Curva {
         ui_kit::with_gap(ui, 0.0, |ui| {
             if let Some(a) = self.model_row(ui) {
                 asked = Some(a);
+                self.frames.layouts_ui.thumbs.update(ui.ctx(), &self.doc);
             }
             if let Some(a) = self.layout_rows(ui) {
                 asked = Some(a);
@@ -91,6 +94,13 @@ impl Curva {
         let (mut asked, mut new_layout) = (None, false);
         ui.horizontal(|ui| {
             ui_kit::with_gap(ui, ui_kit::TIGHT_GAP, |ui| {
+                ui.menu_button(say("ui.layouts.pictures"), |ui| {
+                    let shown = self.frames.layouts_ui.thumbs.shows(&self.doc);
+                    if ui_kit::menu_choice(ui, shown, &say("ui.layouts.pictures_show")).clicked() {
+                        self.frames.layouts_ui.thumbs.set_shown(!shown);
+                        ui.close();
+                    }
+                });
                 let mut tool = |icon: &str, hint: String| {
                     ui_kit::icon_button(ui, icon, ui_kit::TOOL_BUTTON, &hint).clicked()
                 };
@@ -278,6 +288,7 @@ impl Curva {
         if state.renaming.is_some() {
             return None;
         }
+        self.frames.layouts_ui.thumbs.paint(ui, &self.doc, layout);
         if let Some((id, at)) = state.clicked_again {
             let now = ui.input(|input| input.time);
             let pause = ui
