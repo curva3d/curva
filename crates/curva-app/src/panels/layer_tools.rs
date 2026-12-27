@@ -154,22 +154,38 @@ impl Curva {
             .selected
             .filter(|id| self.doc.layers().iter().any(|l| l.id == *id))
             .unwrap_or_else(|| self.doc.current_layer());
+        let filtering = self.frames.layers_ui.filter != LayerFilter::default();
+        let moving = !self.doc.selection().is_empty();
+        let under = self
+            .doc
+            .state()
+            .layer(target)
+            .is_some_and(|l| l.parent.is_some());
+        let ready = |tool| match tool {
+            Tool::ChangeObjectLayer | Tool::CopyToLayer => moving,
+            Tool::UpOneParent => under,
+            _ => true,
+        };
         let mut clicked = None;
         ui.horizontal(|ui| {
             ui_kit::with_gap(ui, ui_kit::TIGHT_GAP, |ui| {
-                let size = ui_kit::TOOL_BUTTON;
+                // The room left over goes between Rhino's groups of buttons.
+                let buttons = TOOLS.len() as f32 + 2.0;
+                let taken = buttons * (ui_kit::TOOL_BUTTON + ui_kit::TIGHT_GAP) - ui_kit::TIGHT_GAP;
+                let between = ((ui.available_width() - taken) / 3.0).max(0.0);
                 for ((tool, _), word) in TOOLS.into_iter().zip(words) {
-                    if ui_kit::icon_button(ui, tool.icon(), size, &word).clicked() {
+                    let ready = ready(tool);
+                    if ui_kit::tool_button(ui, tool.icon(), &word, ready, false).clicked() {
                         clicked = Some(tool);
                     }
-                    // A little room between Rhino's groups of buttons.
                     if matches!(tool, Tool::Delete | Tool::CopyToLayer | Tool::UpOneParent) {
-                        ui.add_space(ui_kit::CHIP_GAP);
+                        ui.add_space(between);
                     }
                 }
-                let filters = ui_kit::icon_button(ui, "layer.filters", size, &filters_word);
+                let filters =
+                    ui_kit::tool_button(ui, "layer.filters", &filters_word, true, filtering);
                 egui::Popup::menu(&filters).show(|ui| self.layer_filter_menu(ui));
-                let tools = ui_kit::icon_button(ui, "layer.tools", size, &tools_word);
+                let tools = ui_kit::tool_button(ui, "layer.tools", &tools_word, true, false);
                 egui::Popup::menu(&tools).show(|ui| self.layer_tools_menu(ui, target));
             });
         });
@@ -179,11 +195,7 @@ impl Curva {
         if self.layer_state_name(ui) {
             return;
         }
-        ui.add(
-            ui_kit::field(&mut self.frames.layers_ui.search)
-                .hint_text(search_word)
-                .desired_width(f32::INFINITY),
-        );
+        ui_kit::panel_search(ui, &mut self.frames.layers_ui.search, &search_word);
     }
 
     /// The name the next new layer takes.
@@ -285,21 +297,32 @@ impl Curva {
         let text = &self.text;
         let say = |key: &'static str| text.render(&Message::new(key));
         let filter = &mut self.frames.layers_ui.filter;
-        if ui.button(say("ui.layer.filter_all")).clicked() {
+        if ui_kit::menu_item(ui, true, say("ui.layer.filter_all"), None).clicked() {
             *filter = LayerFilter::default();
         }
-        ui.separator();
-        ui_kit::toggle(ui, &mut filter.on, say("ui.layer.filter_on"));
-        ui_kit::toggle(ui, &mut filter.off, say("ui.layer.filter_off"));
-        ui_kit::toggle(ui, &mut filter.locked, say("ui.layer.filter_locked"));
-        ui_kit::toggle(ui, &mut filter.unlocked, say("ui.layer.filter_unlocked"));
-        ui_kit::toggle(
+        ui_kit::menu_line(ui);
+        ui_kit::menu_switch(ui, true, &mut filter.on, say("ui.layer.filter_on"));
+        ui_kit::menu_switch(ui, true, &mut filter.off, say("ui.layer.filter_off"));
+        ui_kit::menu_switch(ui, true, &mut filter.locked, say("ui.layer.filter_locked"));
+        ui_kit::menu_switch(
             ui,
+            true,
+            &mut filter.unlocked,
+            say("ui.layer.filter_unlocked"),
+        );
+        ui_kit::menu_switch(
+            ui,
+            true,
             &mut filter.with_objects,
             say("ui.layer.filter_with_objects"),
         );
-        ui_kit::toggle(ui, &mut filter.empty, say("ui.layer.filter_empty"));
-        ui_kit::toggle(ui, &mut filter.picked_only, say("ui.layer.filter_picked"));
+        ui_kit::menu_switch(ui, true, &mut filter.empty, say("ui.layer.filter_empty"));
+        ui_kit::menu_switch(
+            ui,
+            true,
+            &mut filter.picked_only,
+            say("ui.layer.filter_picked"),
+        );
     }
 
     /// Rhino's Tools menu, the parts Curva has: picking the selected objects' layer, selecting
@@ -324,33 +347,33 @@ impl Curva {
                 .find(|(k, _)| *k == key)
                 .map_or_else(String::new, |(_, w)| w.clone())
         };
-        if ui.button(say("ui.layer.select_object_layer")).clicked() {
+        if ui_kit::menu_item(ui, true, say("ui.layer.select_object_layer"), None).clicked() {
             let first = self.doc.selection().first().copied();
             let layer = first.and_then(|id| self.doc.layer_of(id));
             self.frames.layers_ui.selected = layer;
             self.frames.layers_ui.picked = layer.into_iter().collect();
         }
-        if ui.button(say("ui.layer.select_all")).clicked() {
+        if ui_kit::menu_item(ui, true, say("ui.layer.select_all"), None).clicked() {
             self.frames.layers_ui.picked = self.doc.layers().iter().map(|l| l.id).collect();
         }
-        if ui.button(say("ui.layer.invert")).clicked() {
+        if ui_kit::menu_item(ui, true, say("ui.layer.invert"), None).clicked() {
             let picked = &self.frames.layers_ui.picked;
             let layers = self.doc.layers().iter().map(|l| l.id);
             self.frames.layers_ui.picked = layers.filter(|id| !picked.contains(id)).collect();
         }
-        if ui.button(say("ui.layer.select_objects")).clicked() {
+        if ui_kit::menu_item(ui, true, say("ui.layer.select_objects"), None).clicked() {
             let picked = self.doc.objects_on_layer(target, false);
             self.doc.select(&picked);
         }
-        if ui.button(say("ui.layer.select_sublayer_objects")).clicked() {
+        if ui_kit::menu_item(ui, true, say("ui.layer.select_sublayer_objects"), None).clicked() {
             let picked = self.doc.objects_on_layer(target, true);
             self.doc.select(&picked);
         }
-        ui.separator();
-        if ui.button(say("ui.layer.one_on")).clicked() {
+        ui_kit::menu_line(ui);
+        if ui_kit::menu_item(ui, true, say("ui.layer.one_on"), None).clicked() {
             self.one_layer_on(target);
         }
-        if ui.button(say("ui.layer.all_on")).clicked() {
+        if ui_kit::menu_item(ui, true, say("ui.layer.all_on"), None).clicked() {
             let ids: Vec<u64> = self.doc.layers().iter().map(|l| l.id).collect();
             self.undoable(|doc| {
                 for id in ids {
@@ -362,16 +385,16 @@ impl Curva {
             ("ui.layer.expand_all", false),
             ("ui.layer.collapse_all", true),
         ] {
-            if ui.button(say(key)).clicked() {
+            if ui_kit::menu_item(ui, true, say(key), None).clicked() {
                 let ids: Vec<u64> = self.doc.layers().iter().map(|l| l.id).collect();
                 for id in ids {
                     self.doc.set_layer_collapsed(id, collapsed);
                 }
             }
         }
-        ui.separator();
+        ui_kit::menu_line(ui);
         self.layer_states_menu(ui);
-        ui.separator();
+        ui_kit::menu_line(ui);
         self.columns_menu(ui);
     }
 }

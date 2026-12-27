@@ -156,8 +156,9 @@ impl Curva {
     pub(crate) fn layers_panel(&mut self, ui: &mut egui::Ui) {
         let layers = self.doc.layers().to_vec();
         let current = self.doc.current_layer();
+        ui.add_space(ui_kit::LAYER_TOOLS_ABOVE);
         self.layer_toolbar(ui);
-        self.layer_table(ui, &layers, current);
+        ui_kit::table_room(ui, |ui| self.layer_table(ui, &layers, current));
     }
 }
 

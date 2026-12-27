@@ -13,14 +13,14 @@ impl Curva {
         state: &curva_document::State,
     ) {
         self.layer_making_items(ui, listed);
-        ui.separator();
+        ui_kit::menu_line(ui);
         self.layer_object_items(ui, listed);
         self.match_items(ui, listed.layer.id, state);
-        ui.separator();
+        ui_kit::menu_line(ui);
         self.layer_tree_items(ui, listed, state);
-        ui.separator();
+        ui_kit::menu_line(ui);
         let delete = self.text.render(&Message::new("ui.layer.delete"));
-        if ui_kit::danger_button(ui, &delete).clicked() {
+        if ui_kit::menu_danger(ui, &delete).clicked() {
             let ids = self.picked_with(listed.layer.id);
             self.undoable(|doc| {
                 for id in ids {
@@ -34,7 +34,7 @@ impl Curva {
     /// One item of the menu; whether it was clicked, which closes the menu.
     fn layer_item(&self, ui: &mut egui::Ui, key: &'static str) -> bool {
         let words = self.text.render(&Message::new(key));
-        let clicked = ui_kit::menu_choice(ui, false, &words).clicked();
+        let clicked = ui_kit::menu_item(ui, true, &words, None).clicked();
         if clicked {
             ui.close();
         }
@@ -104,11 +104,11 @@ impl Curva {
     fn match_items(&mut self, ui: &mut egui::Ui, id: u64, state: &curva_document::State) {
         let words = self.text.render(&Message::new("ui.layer.match"));
         let mut from = None;
-        ui.menu_button(words, |ui| {
+        ui_kit::submenu(ui, words, |ui| {
             ui_kit::scroll_list(ui, ui_kit::STYLE_LIST_HEIGHT, |ui| {
                 for layer in state.layers.iter().filter(|layer| layer.id != id) {
                     let path = state.layer_path(layer.id);
-                    if ui_kit::menu_choice(ui, false, &path).clicked() {
+                    if ui_kit::menu_item(ui, true, &path, None).clicked() {
                         from = Some(layer.id);
                     }
                 }

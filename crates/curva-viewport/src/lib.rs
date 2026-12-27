@@ -2,14 +2,15 @@
 
 mod big_turns;
 mod camera;
+mod camera_between;
 #[cfg(test)]
 mod census;
 mod circles;
+mod compositor;
 mod detail_view;
 mod device_turn;
 mod fills;
 mod finish;
-mod glass;
 mod gpu;
 mod gumball;
 mod index;
@@ -47,7 +48,6 @@ use curva_kernel::{Curve, Point};
 pub use big_turns::PlacedBigTurns;
 pub use camera::{CPlane, Camera};
 pub use circles::{CIRCLE_SEGMENTS, PlacedCircle};
-pub use glass::Glass;
 pub use gpu::{
     DEPTH_BITS, DETAIL_SLOTS, Drawing, LineRenderer, MOST_CLIPS, Picture, VIEW_SLOTS, save_picture,
 };
@@ -85,6 +85,12 @@ const HIDING_ALLOWANCE: f64 = 0.002;
 const GRID_COLOUR: [f32; 3] = [0.30, 0.31, 0.34];
 const CURVE_COLOUR: [f32; 3] = [0.92, 0.92, 0.95];
 pub(crate) const SELECTED_COLOUR: [f32; 3] = PREVIEW_COLOUR;
+
+/// A selected face of `colour`: washed in the selection's, so that its shape still reads, as the
+/// owner's mockup shows it.
+pub(crate) const fn selected_face(colour: [f32; 3]) -> [f32; 3] {
+    palette::over(colour, SELECTED_COLOUR, 0.4)
+}
 pub(crate) const LOCKED_COLOUR: [f32; 3] = [0.45, 0.45, 0.48];
 /// Edges of surfaces and solids in shaded views, as the style colour `curva_document::style::Colour::EDGE`.
 pub(crate) const EDGE_ON_FACES_COLOUR: [f32; 3] = [20.0 / 255.0, 20.0 / 255.0, 26.0 / 255.0];

@@ -1931,6 +1931,8 @@ dependencies = [
  "curva-mesh",
  "curva-viewport",
  "eframe",
+ "jiff",
+ "kurbo",
  "png",
  "pollster 0.4.0",
  "rfd",
