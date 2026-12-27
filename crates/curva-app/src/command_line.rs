@@ -225,7 +225,7 @@ impl Curva {
         }
         self.typed.clear();
         self.highlight = 0;
-        self.processor.cancel(&mut self.doc);
+        self.processor.escape(&mut self.doc);
     }
 
     /// Escape cancels the running command; the Points on, Points off and Delete keys run their
