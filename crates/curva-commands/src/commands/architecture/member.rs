@@ -13,6 +13,7 @@ use curva_document::Shape;
 use curva_document::levels::OnLevel;
 use curva_document::opo::{Cover, OpoObject, PATH};
 use curva_kernel::{Curve, Point};
+use super::style_option::{self, NONE, STYLE};
 
 const PROFILE: &str = "Profile";
 const WIDTH: &str = "Width";
@@ -56,6 +57,37 @@ const COLUMN_SIZE: f64 = 300.0;
 const BEAM_SIZE: f64 = 300.0;
 const COLUMN_HEIGHT: f64 = 2700.0;
 
+/// The object-value keys the options the person typed set, which a style must not replace. A name
+/// is typed when it was given; a number or a yes-or-no is typed when it differs from its default
+/// (`size` is the default width and depth in millimetres).
+fn typed_keys(cx: &Context<'_>, size: f64) -> Vec<&'static str> {
+    let mut keys = Vec::new();
+    if cx.typed(PROFILE) {
+        keys.push("profile_kind");
+    }
+    if cx.typed(JUSTIFICATION) {
+        keys.extend(["justification_h", "justification_v"]);
+    }
+    let unit = cx.doc.state().unit.millimetres();
+    let differs = |name: &str| (cx.number(name) * unit - size).abs() > 1e-9;
+    if differs(WIDTH) {
+        keys.push("width");
+    }
+    if differs(DEPTH) {
+        keys.push("depth");
+    }
+    if cx.number(ROLL) != 0.0 {
+        keys.push("roll");
+    }
+    if cx.toggle(MIRROR) {
+        keys.push("mirror");
+    }
+    if !cx.toggle(LOAD_BEARING) {
+        keys.push("load_bearing");
+    }
+    keys
+}
+
 /// The recipe for `Column`.
 #[derive(Default)]
 pub struct Column;
@@ -66,6 +98,7 @@ pub struct Beam;
 
 const COLUMN_OPTIONS: &[OptionDef] = &[
     OptionDef::name(PROFILE, "Rectangle"),
+    OptionDef::name(STYLE, NONE),
     OptionDef::size(WIDTH, COLUMN_SIZE, false),
     OptionDef::size(DEPTH, COLUMN_SIZE, false),
     OptionDef::size(HEIGHT, COLUMN_HEIGHT, false),
@@ -83,6 +116,20 @@ const COLUMN_OPTIONS: &[OptionDef] = &[
 /// The options of a beam, shared by `Beam` and `BeamFromCurves`.
 pub(super) const BEAM_OPTIONS: &[OptionDef] = &[
     OptionDef::name(PROFILE, "Rectangle"),
+    OptionDef::size(WIDTH, BEAM_SIZE, false),
+    OptionDef::size(DEPTH, BEAM_SIZE, false),
+    OptionDef::name(JUSTIFICATION, "Centre"),
+    OptionDef::distance(ELEVATION, 0.0, true),
+    OptionDef::number(ROLL, 0.0),
+    OptionDef::toggle(LOAD_BEARING, true),
+    OptionDef::toggle(MIRROR, false),
+    OptionDef::undo(),
+];
+
+/// The options of `Beam`: those of a beam, with the Style option after the profile.
+const BEAM_RECIPE_OPTIONS: &[OptionDef] = &[
+    OptionDef::name(PROFILE, "Rectangle"),
+    OptionDef::name(STYLE, NONE),
     OptionDef::size(WIDTH, BEAM_SIZE, false),
     OptionDef::size(DEPTH, BEAM_SIZE, false),
     OptionDef::name(JUSTIFICATION, "Centre"),
@@ -170,7 +217,10 @@ impl Recipe for Column {
     const NAME: &'static str = "column";
     const OPTIONS: &'static [OptionDef] = COLUMN_OPTIONS;
 
-    fn choices(&self, _cx: &Context<'_>, option: &str) -> Option<Vec<String>> {
+    fn choices(&self, cx: &Context<'_>, option: &str) -> Option<Vec<String>> {
+        if option == STYLE {
+            return Some(style_option::choices(cx.doc, "column"));
+        }
         choices(option)
     }
 
@@ -178,6 +228,7 @@ impl Recipe for Column {
         // One click places it, as a door or a window is placed.
         let offered = [
             PROFILE,
+            STYLE,
             WIDTH,
             DEPTH,
             HEIGHT,
@@ -263,6 +314,8 @@ impl Recipe for Column {
         }
         let mut column = OpoObject::new(COLUMN_TYPE).with_input(PATH, vec![base, top]);
         column.values = values;
+        let typed = typed_keys(cx, COLUMN_SIZE);
+        style_option::apply(cx, &mut column, "column", &typed);
         column.cover = cover;
         column.level = level.map(|l| OnLevel {
             id: l.id,
@@ -282,15 +335,19 @@ impl Recipe for Column {
 
 impl Recipe for Beam {
     const NAME: &'static str = "beam";
-    const OPTIONS: &'static [OptionDef] = BEAM_OPTIONS;
+    const OPTIONS: &'static [OptionDef] = BEAM_RECIPE_OPTIONS;
 
-    fn choices(&self, _cx: &Context<'_>, option: &str) -> Option<Vec<String>> {
+    fn choices(&self, cx: &Context<'_>, option: &str) -> Option<Vec<String>> {
+        if option == STYLE {
+            return Some(style_option::choices(cx.doc, "beam"));
+        }
         choices(option)
     }
 
     fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
         let offered = [
             PROFILE,
+            STYLE,
             WIDTH,
             DEPTH,
             JUSTIFICATION,
@@ -366,6 +423,9 @@ pub(super) fn beam_shapes(cx: &Context<'_>, path: [Point; 2]) -> Result<Vec<Shap
     }
     let mut beam = OpoObject::new(BEAM_TYPE).with_input(PATH, path.to_vec());
     beam.values = stored;
+    // `BeamFromCurves` shares this and has no Style option, so its name is empty and nothing applies.
+    let typed = typed_keys(cx, BEAM_SIZE);
+    style_option::apply(cx, &mut beam, "beam", &typed);
     beam.level = level.map(|l| OnLevel {
         id: l.id,
         reaches_above: false,
@@ -718,5 +778,91 @@ mod tests {
             "top {}",
             column_top(&doc)
         );
+    }
+
+    /// A style of `kind` named `name`, with one size of 300 mm wide and deep.
+    fn styled_member(kind: &str, name: &str) -> curva_document::ObjectStyle {
+        curva_document::ObjectStyle {
+            kind: kind.into(),
+            name: name.into(),
+            sizes: vec![curva_document::ObjectSize {
+                name: "Small".into(),
+                width: 300.0,
+                height: 300.0,
+                values: Default::default(),
+            }],
+            layers: vec![],
+            next_layer_id: 0,
+            extra: Default::default(),
+            values: Default::default(),
+        }
+    }
+
+    /// Gives the style's first size a new width, as one change to the document.
+    fn widen(doc: &mut Document, kind: &str, name: &str, width: f64) {
+        curva_architecture::style::change_style(doc, name, |doc| {
+            doc.edit_object_style(kind, name, |s| s.sizes[0].width = width);
+        });
+    }
+
+    /// The width of the first member of a type, in metres as its values keep it.
+    fn width_of(doc: &Document, opo_type: &str) -> f64 {
+        members(doc, opo_type).remove(0).values["width"]
+            .as_f64()
+            .expect("a width")
+    }
+
+    /// The width the document's style named `name` has for its first size, in millimetres.
+    fn style_width(doc: &Document, name: &str) -> f64 {
+        doc.object_styles()
+            .iter()
+            .find(|s| s.name == name)
+            .expect("the style")
+            .sizes[0]
+            .width
+    }
+
+    #[test]
+    fn a_column_drawn_with_a_style_takes_its_size_and_keeps_a_typed_profile() {
+        let mut doc = Document::default();
+        doc.add_object_style(styled_member("column", "Heavy"));
+        run(&mut doc, &["column", "style", "Heavy", "profile", "circle", "0,0"]);
+        assert_eq!(members(&doc, COLUMN_TYPE)[0].values["profile_kind"], "circle");
+        assert!((width_of(&doc, COLUMN_TYPE) - 0.3).abs() < 1e-9);
+        widen(&mut doc, "column", "Heavy", 500.0);
+        assert_eq!(members(&doc, COLUMN_TYPE)[0].values["profile_kind"], "circle");
+        assert!((width_of(&doc, COLUMN_TYPE) - 0.5).abs() < 1e-9);
+        assert!(doc.undo());
+        assert!((style_width(&doc, "Heavy") - 300.0).abs() < 1e-9);
+        assert!((width_of(&doc, COLUMN_TYPE) - 0.3).abs() < 1e-9);
+    }
+
+    #[test]
+    fn a_beam_drawn_with_a_style_takes_its_size_and_keeps_a_typed_profile() {
+        let mut doc = Document::default();
+        doc.add_object_style(styled_member("beam", "Heavy"));
+        run(&mut doc, &["beam", "style", "Heavy", "profile", "circle", "0,0", "6000,0"]);
+        assert_eq!(members(&doc, BEAM_TYPE)[0].values["profile_kind"], "circle");
+        assert!((width_of(&doc, BEAM_TYPE) - 0.3).abs() < 1e-9);
+        widen(&mut doc, "beam", "Heavy", 500.0);
+        assert_eq!(members(&doc, BEAM_TYPE)[0].values["profile_kind"], "circle");
+        assert!((width_of(&doc, BEAM_TYPE) - 0.5).abs() < 1e-9);
+        assert!(doc.undo());
+        assert!((style_width(&doc, "Heavy") - 300.0).abs() < 1e-9);
+        assert!((width_of(&doc, BEAM_TYPE) - 0.3).abs() < 1e-9);
+    }
+
+    #[test]
+    fn in_a_metre_model_a_width_typed_in_metres_stays_when_the_style_changes() {
+        let mut doc = Document::default();
+        doc.set_unit(Unit::Metres, false);
+        doc.add_object_style(styled_member("beam", "Heavy"));
+        run(&mut doc, &["beam", "style", "Heavy", "width", "0.45", "0,0", "6,0"]);
+        assert!((width_of(&doc, BEAM_TYPE) - 0.45).abs() < 1e-9);
+        widen(&mut doc, "beam", "Heavy", 500.0);
+        assert!((width_of(&doc, BEAM_TYPE) - 0.45).abs() < 1e-9);
+        assert!(doc.undo());
+        assert!((style_width(&doc, "Heavy") - 300.0).abs() < 1e-9);
+        assert!((width_of(&doc, BEAM_TYPE) - 0.45).abs() < 1e-9);
     }
 }
