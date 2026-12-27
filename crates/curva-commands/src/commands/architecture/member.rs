@@ -382,7 +382,7 @@ mod tests {
     use curva_document::Document;
     use curva_document::Unit;
     use curva_document::opo::PATH;
-    use curva_document::opo::{BOUNDARY, OpoObject};
+    use curva_document::opo::{BOUNDARY, Kept, OpoObject};
     use curva_kernel::Point;
 
     fn members(doc: &Document, opo_type: &str) -> Vec<OpoObject> {
@@ -451,6 +451,52 @@ mod tests {
         assert_eq!(beams[0].inputs["path"][0], [0.0, 0.0, 0.0]);
         assert_eq!(beams[0].inputs["path"][1], [6000.0, 0.0, 0.0]);
         assert!(beams[0].built.is_some());
+    }
+
+    /// The span along `axis` of object `id`'s built copy, in the model's unit.
+    fn span(built: &[curva_document::opo::Rebuilt], id: u64, axis: usize) -> f64 {
+        let copy = built.iter().find(|r| r.object == id).expect("a built copy");
+        let Some(curva_document::Shape::Body(body)) = copy.shapes.as_ref().map(|s| &s[0]) else {
+            panic!("a member is a body");
+        };
+        let (lo, hi) = body.bounds().expect("bounds");
+        hi[axis] - lo[axis]
+    }
+
+    /// A 3 m column and a 5 m beam drawn in a millimetre model and in a metre model. Drawn, the
+    /// column is 0 to 3000 high and the beam 0 to 5000 long in mm (0 to 3 and 0 to 5 in metres),
+    /// the points as the document keeps them. Rebuilt, and saved and reopened, they keep those.
+    #[test]
+    fn a_3_m_column_and_a_5_m_beam_drawn_keep_their_length_in_mm_and_metres() {
+        for (unit, scale) in [(Unit::Millimetres, 1000.0), (Unit::Metres, 1.0)] {
+            let mut doc = Document::default();
+            doc.set_unit(unit, false);
+            let height = (3.0 * scale).to_string();
+            let beam_end = format!("{},0", 5.0 * scale);
+            run(&mut doc, &["column", "height", height.as_str(), "0,0"]);
+            run(&mut doc, &["beam", "0,0", beam_end.as_str()]);
+            let ids: Vec<u64> = doc.state().objects.iter().map(|o| o.id).collect();
+            let (column, beam) = (
+                members(&doc, "IfcColumn").remove(0),
+                members(&doc, "IfcBeam").remove(0),
+            );
+            assert_eq!(column.inputs[PATH][1], [0.0, 0.0, 3.0 * scale], "{unit:?}");
+            assert_eq!(beam.inputs[PATH][1], [5.0 * scale, 0.0, 0.0], "{unit:?}");
+            // Saved as the file keeps a member, and reopened: the path is as drawn.
+            let reopened = Kept::from_text(&Kept::of(&column, "member", None).to_text());
+            let reopened = reopened.expect("reopened");
+            assert_eq!(reopened.object.inputs[PATH][1], [0.0, 0.0, 3.0 * scale]);
+            let built = curva_architecture::builder::rebuild(&doc, &ids);
+            let (height_units, run_units) = (span(&built, ids[0], 2), span(&built, ids[1], 0));
+            assert!(
+                (height_units - 3.0 * scale).abs() < 1e-6 * scale,
+                "{unit:?}: {height_units}"
+            );
+            assert!(
+                (run_units - 5.0 * scale).abs() < 1e-6 * scale,
+                "{unit:?}: {run_units}"
+            );
+        }
     }
 
     #[test]
