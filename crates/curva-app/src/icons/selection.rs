@@ -6,7 +6,9 @@ use super::*;
 pub(super) fn selection_1(pen: &Pen<'_>, key: &str) -> bool {
     match key {
         "selall" | "selnone" | "selcrv" | "selsrf" | "selclosedpolysrf" | "selpt" | "selname"
-        | "sellayer" | "seldup" | "sellast" | "selprev" | "invert" => {
+        | "sellayer" | "seldup" | "sellast" | "selprev" | "invert" | "selwall" | "selslab"
+        | "selbeam" | "selcolumn" | "seldoor" | "selstair" | "selwindowobject" | "onelayeroff"
+        | "onelayeron" | "onelayerlock" | "setlayertoobject" => {
             pen.pointer();
             selection_1_mark(pen, key);
         }
@@ -18,6 +20,61 @@ pub(super) fn selection_1(pen: &Pen<'_>, key: &str) -> bool {
 /// Draws the mark beside the pointer in the icons `selection_1` draws.
 fn selection_1_mark(pen: &Pen<'_>, key: &str) {
     match key {
+        "selwall" => pen.filled(
+            &[(11.0, 11.0), (20.0, 11.0), (20.0, 14.0), (11.0, 14.0)],
+            pen.ink,
+        ),
+        "selslab" => pen.filled(
+            &[(11.0, 15.0), (20.0, 15.0), (20.0, 20.0), (11.0, 20.0)],
+            pen.ink,
+        ),
+        "selbeam" => pen.filled(
+            &[(14.0, 11.0), (17.0, 11.0), (17.0, 20.0), (14.0, 20.0)],
+            pen.ink,
+        ),
+        "selcolumn" => pen.filled(
+            &[(12.0, 12.0), (19.0, 12.0), (19.0, 19.0), (12.0, 19.0)],
+            pen.ink,
+        ),
+        "seldoor" => pen.dashed(
+            &[
+                (11.0, 11.0),
+                (20.0, 11.0),
+                (20.0, 20.0),
+                (11.0, 20.0),
+                (11.0, 11.0),
+            ],
+            1.0,
+        ),
+        "selstair" => pen.path(
+            &[
+                (11.0, 20.0),
+                (11.0, 17.0),
+                (14.0, 17.0),
+                (14.0, 14.0),
+                (17.0, 14.0),
+                (17.0, 11.0),
+                (20.0, 11.0),
+            ],
+            false,
+        ),
+        "selwindowobject" => pen.dashed(
+            &[
+                (11.0, 14.0),
+                (20.0, 14.0),
+                (20.0, 17.0),
+                (11.0, 17.0),
+                (11.0, 14.0),
+            ],
+            1.0,
+        ),
+        "onelayeroff" => pen.line((11.0, 11.0), (20.0, 20.0)),
+        "onelayeron" => pen.dot(15.5, 15.5),
+        "onelayerlock" => pen.filled(
+            &[(12.0, 15.0), (19.0, 15.0), (19.0, 20.0), (12.0, 20.0)],
+            pen.ink,
+        ),
+        "setlayertoobject" => pen.arrow((11.0, 15.5), (20.0, 15.5)),
         "selall" => pen.filled(
             &[(11.0, 11.0), (20.0, 11.0), (20.0, 20.0), (11.0, 20.0)],
             pen.ink,
