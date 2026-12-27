@@ -258,3 +258,38 @@ fn a_wall_lowered_below_its_door_keeps_the_hole_through_its_top_edge_in_metres()
     assert!((m3 - 1.86).abs() < 1e-6, "volume {m3} m³");
     assert_eq!(taller, 1, "one opening is taller than the lowered wall");
 }
+
+#[test]
+fn a_wall_changed_to_a_thicker_type_keeps_its_location_line_and_its_door_distance_and_closes() {
+    // Thickness changes through the wall's layers; the location line, the door's distance along
+    // the wall and the wall's closed solids must all stay as they were.
+    let mut doc = Document::default();
+    run(&mut doc, &["wall", "0,0", "4000,0", ""]);
+    let wall = walls_of(&doc)[0];
+    set_layers(&mut doc, wall, &[("concrete_block", 0.125, true)]);
+    doc.edit_opo(wall, |w| {
+        w.values
+            .insert("location_line".into(), serde_json::json!("finish_left"));
+    });
+    run(&mut doc, &["door", "1500,0"]);
+    let door = doc.hosted_by(wall)[0];
+    let distance = doc
+        .opo_object(door)
+        .and_then(|d| d.host.clone())
+        .map(|h| h.distance);
+    set_layers(&mut doc, wall, &[("concrete_block", 0.3, true)]);
+    let after = doc.opo_object(wall).expect("the wall");
+    assert_eq!(
+        after.values.get("location_line").and_then(|v| v.as_str()),
+        Some("finish_left"),
+        "the location line stays"
+    );
+    assert_eq!(
+        doc.opo_object(door)
+            .and_then(|d| d.host.clone())
+            .map(|h| h.distance),
+        distance,
+        "the door keeps its distance along the wall"
+    );
+    assert!(closed(&doc, wall), "the thicker wall still closes");
+}
