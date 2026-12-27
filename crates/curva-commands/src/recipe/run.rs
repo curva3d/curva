@@ -651,12 +651,17 @@ impl<R: Recipe> RecipeCommand<R> {
     fn ask_number_option(&mut self, doc: &mut Document, name: &'static str) -> Step {
         self.typing_option = Some(name);
         let value = self.context(doc, &self.values).number(name);
+        let shown = if Self::value_suffix(doc, name).is_empty() {
+            format!("{value}")
+        } else {
+            curva_document::units::prompt_number(value)
+        };
         Step::Ask(Request {
             prompt: Message::with(
                 "prompt.option.number",
                 vec![
                     name.to_owned(),
-                    format!("{value}{}", Self::value_suffix(doc, name)),
+                    format!("{shown}{}", Self::value_suffix(doc, name)),
                 ],
             ),
             allow_empty: true,
