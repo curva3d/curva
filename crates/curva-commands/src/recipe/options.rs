@@ -2,6 +2,7 @@
 
 #[allow(clippy::wildcard_imports)]
 use super::*;
+use curva_document::{Measure, Unit};
 
 /// What an option holds.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -27,10 +28,13 @@ pub enum OptionKind {
     /// A length, typed after choosing it: more than zero, or zero too when `zero` is set;
     /// remembered between runs.
     Distance {
-        /// Its value until another is typed.
+        /// Its value until another is typed. In millimetres when `millimetres` is set, else in the model's unit.
         default: f64,
         /// Whether zero is allowed, as for a fillet's radius.
         zero: bool,
+        /// Whether `default` is a real size in millimetres, which the recipe converts to the model's
+        /// unit (a metre model starts at 3 m, not 3000 m); what is typed is kept in millimetres too.
+        millimetres: bool,
     },
     /// A length of either sign, typed after choosing it: a positive one is to the left of the
     /// drawn line and a negative one to its right, zero is the line itself; remembered between
@@ -73,6 +77,31 @@ pub enum OptionKind {
     /// and `Line` (#845): the first until the other is chosen. Read with
     /// [`Context::name`](super::Context::name); remembered between runs.
     Flip(&'static str, &'static str),
+}
+
+impl OptionKind {
+    /// The number to keep for a typed value: a distance in millimetres is typed in the model's unit.
+    #[must_use]
+    pub fn kept(&self, value: f64, unit: curva_document::Unit) -> f64 {
+        match self {
+            Self::Distance {
+                millimetres: true, ..
+            } => value * unit.millimetres(),
+            _ => value,
+        }
+    }
+
+    /// Whether the option's number is a length, shown and typed in the model's unit.
+    #[must_use]
+    pub fn is_length(&self) -> bool {
+        matches!(
+            self,
+            Self::Distance { .. }
+                | Self::SignedDistance { .. }
+                | Self::Distances(_)
+                | Self::Tolerance
+        )
+    }
 }
 
 /// One option of a command.
@@ -175,7 +204,26 @@ impl OptionDef {
     pub const fn distance(name: &'static str, default: f64, zero: bool) -> Self {
         Self {
             name,
-            kind: OptionKind::Distance { default, zero },
+            kind: OptionKind::Distance {
+                default,
+                zero,
+                millimetres: false,
+            },
+            per: None,
+        }
+    }
+
+    /// A length option whose default is a real size in millimetres, such as a wall's Height of
+    /// 3000 mm: a model in another unit starts at the same real size.
+    #[must_use]
+    pub const fn size(name: &'static str, default_mm: f64, zero: bool) -> Self {
+        Self {
+            name,
+            kind: OptionKind::Distance {
+                default: default_mm,
+                zero,
+                millimetres: true,
+            },
             per: None,
         }
     }
@@ -293,5 +341,16 @@ impl OptionDef {
             kind: OptionKind::Undo,
             per: None,
         }
+    }
+}
+
+/// What a number option's value is measured in, written after it in the prompt: a length is in
+/// the model's unit, as the wall's Height is, and any other number has none.
+pub(crate) fn value_suffix(options: &[OptionDef], unit: Unit, name: &str) -> &'static str {
+    let length = options.iter().any(|o| o.name == name && o.kind.is_length());
+    if length {
+        Measure::length(unit).suffix()
+    } else {
+        ""
     }
 }

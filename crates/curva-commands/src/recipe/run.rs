@@ -369,7 +369,7 @@ impl<R: Recipe> RecipeCommand<R> {
             return Step::Failed(message);
         }
         let memory = self.context(doc, &self.values).memory_key(option);
-        doc.remember(&memory, value);
+        doc.remember(&memory, option.kind.kept(value, doc.state().unit));
         // One number for a two-length option is both.
         if matches!(option.kind, OptionKind::Distances(_)) {
             doc.remember(&second_key(&memory), value);
@@ -683,7 +683,13 @@ impl<R: Recipe> RecipeCommand<R> {
         Step::Ask(Request {
             prompt: Message::with(
                 "prompt.option.number",
-                vec![name.to_owned(), value.to_string()],
+                vec![
+                    name.to_owned(),
+                    format!(
+                        "{value}{}",
+                        super::options::value_suffix(R::OPTIONS, doc.state().unit, name)
+                    ),
+                ],
             ),
             allow_empty: true,
             ..Request::new("prompt.option.number", Kind::Number)

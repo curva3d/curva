@@ -41,9 +41,9 @@ pub struct Window;
 impl Recipe for Window {
     const NAME: &'static str = "window";
     const OPTIONS: &'static [OptionDef] = &[
-        OptionDef::distance(WIDTH, TYPE_SIZE[0], false),
-        OptionDef::distance(HEIGHT, TYPE_SIZE[1], false),
-        OptionDef::distance(SILL, TYPE_SIZE[2], true),
+        OptionDef::size(WIDTH, TYPE_SIZE[0], false),
+        OptionDef::size(HEIGHT, TYPE_SIZE[1], false),
+        OptionDef::size(SILL, TYPE_SIZE[2], true),
         OptionDef::whole(PANELS, TYPE_PANELS, 1, 3),
         OptionDef::name(OPENS, "Side"),
         OptionDef::name(HINGE, "Left"),
