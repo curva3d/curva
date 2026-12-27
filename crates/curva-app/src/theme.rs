@@ -40,6 +40,9 @@ pub const GRIP_PICKED: Color32 = ACCENT;
 
 /// The thin edge round a control point, so that it shows on anything.
 pub const GRIP_EDGE: Color32 = Color32::BLACK;
+/// The colour of the handles a selected wall shows: its height grip, the outline of a height being
+/// dragged and its flip arrow.
+pub const HANDLE: Color32 = Color32::from_rgb(200, 120, 40);
 
 /// The lines between a smooth curve's control points.
 pub const CONTROL_POLYGON: Color32 = Color32::from_rgb(150, 150, 165);
