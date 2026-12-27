@@ -436,7 +436,7 @@ mod tests {
     fn a_click_on_a_walls_body_at_any_height_picks_it_at_its_path() {
         let mut doc = Document::default();
         run(&mut doc, &["wall", "0,0", "4000,0", ""]);
-        let wall = doc.state().objects[0].id;
+        let _wall = doc.state().objects[0].id;
         let half = 115.0;
         let on = crate::commands::wall_point_at(&doc, [2000.0, -half, 2000.0], 50.0)
             .expect("the wall, clicked on its face at 2 m height");
