@@ -47,6 +47,7 @@ prompt.window.curves = Pick the closed upright curves for the windows, Enter whe
 error.window.no_curves = Pick closed upright curves for the windows: none was picked.
 error.window.curves = No window made from the curves: {0}.
 error.opening.occupied = A door or window is already in that place.
+error.opening.no_wall = No wall is near where the door or window would end, so it stays where it was.
 done.window.curves = {0} windows made{1}.{2}
 prompt.window.place = Point by a wall, or a distance from its nearer end
 prompt.opening.place = Point by a wall, or a distance from its nearer end

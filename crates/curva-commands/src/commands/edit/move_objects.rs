@@ -6,10 +6,40 @@
 use crate::Message;
 use crate::commands::edit::support::box_centre;
 use crate::commands::{Change, changed};
-use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef, Value};
+use crate::recipe::{Context, Edit, Made, OptionDef, Recipe, StepDef, Value};
+use curva_architecture::builder::wall_near;
 use curva_kernel::{Point, cross, sub};
 
 const VERTICAL: &str = "Vertical";
+
+/// How far from a wall's line, in millimetres, a door or window may end and still be in that wall.
+const REACH_MM: f64 = 300.0;
+
+/// Where each door or window in `ids` ends after a move by `by`: a move onto another wall puts it
+/// into that wall (one `Rehost` each), and one that ends nowhere near a wall is refused, so that
+/// nothing moves.
+fn rehome(cx: &Context<'_>, ids: &[u64], by: Point) -> Result<Vec<Edit>, Message> {
+    let unit = cx.doc.state().unit.millimetres();
+    let mut edits = Vec::new();
+    for &id in ids {
+        let Some(object) = cx.doc.opo_object(id) else {
+            continue;
+        };
+        let Some(host) = object.host else {
+            continue;
+        };
+        let at = object.placement[3];
+        let end = [at[0] + by[0], at[1] + by[1], 0.0];
+        match wall_near(cx.doc, end, REACH_MM / unit) {
+            None => return Err(Message::new("error.opening.no_wall")),
+            Some(pick) if pick.wall != host.wall => {
+                edits.push(Edit::Rehost(id, pick.wall, pick.distance));
+            }
+            Some(_) => {}
+        }
+    }
+    Ok(edits)
+}
 
 /// The recipe.
 #[derive(Default)]
@@ -105,7 +135,9 @@ impl Recipe for MoveObjects {
         let Some(Value::Objects(ids)) = cx.values.first() else {
             return Ok(Made::default());
         };
+        let rehomed = rehome(cx, ids, by)?;
         let mut made = changed(cx, ids, &[Change::Move(by)], false, |_, _| None);
+        made.edits.extend(rehomed);
         made.guides.extend::<Vec<_>>(guides);
         made.message = Some(Message::with("done.move", vec![ids.len().to_string()]));
         Ok(made)
@@ -117,6 +149,40 @@ mod tests {
     use crate::commands::run;
     use curva_document::Document;
     use curva_kernel::Curve;
+
+    #[test]
+    fn a_door_moved_onto_another_wall_goes_into_it_and_one_moved_nowhere_stays() {
+        use curva_architecture::doors::DOOR_TYPE;
+        use curva_architecture::walls::WALL_TYPE;
+        use curva_document::opo::{Host, OpoObject, PATH};
+        let mut doc = Document::default();
+        // Wall A along x from 0 to 5 m; wall B along y at x = 6 m, from -2 m to 2 m.
+        let a = doc.add_opo(
+            OpoObject::new(WALL_TYPE)
+                .with_input(PATH, vec![[0.0, 0.0, 0.0], [5000.0, 0.0, 0.0]]),
+        );
+        let b = doc.add_opo(OpoObject::new(WALL_TYPE).with_input(
+            PATH,
+            vec![[6000.0, -2000.0, 0.0], [6000.0, 2000.0, 0.0]],
+        ));
+        let door = doc.add_opo(OpoObject::new(DOOR_TYPE).hosted(Host::new(a, 2000.0)));
+        doc.edit_opo(door, |o| o.placement[3][0] = 2000.0);
+        let stray = doc.add_opo(OpoObject::new(DOOR_TYPE).hosted(Host::new(a, 1000.0)));
+        doc.edit_opo(stray, |o| o.placement[3][0] = 1000.0);
+        // The door moves 4 m along x, from 2 m on wall A to x = 6 m: on wall B, 2 m from its start.
+        doc.select(&[door]);
+        run(&mut doc, &["move", "2000,0,0", "6000,0,0"]);
+        assert_eq!(doc.hosted_by(b), vec![door], "the door is in wall B");
+        assert!(!doc.hosted_by(a).contains(&door), "wall A has let it go");
+        // The stray door moves to where no wall is near: it is refused and stays on wall A.
+        doc.select(&[stray]);
+        run(&mut doc, &["move", "1000,0,0", "1000,10000,0"]);
+        assert_eq!(
+            doc.opo_object(stray).and_then(|o| o.host).map(|h| h.wall),
+            Some(a),
+            "refused, so it stays in wall A"
+        );
+    }
 
     fn one_selected_line() -> Document {
         let mut doc = Document::default();

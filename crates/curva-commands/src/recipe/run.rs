@@ -555,6 +555,7 @@ impl<R: Recipe> RecipeCommand<R> {
                         o.inputs.insert(curva_document::opo::PATH.to_owned(), path);
                     });
                 }
+                Edit::Rehost(id, wall, distance) => doc.rehost_opening(id, wall, distance),
                 Edit::LayerNew(path) => {
                     let layer = doc.layer_at_path(&path);
                     doc.move_to_layer(&added, layer);

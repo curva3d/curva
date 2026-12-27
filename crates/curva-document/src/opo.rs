@@ -400,6 +400,22 @@ impl Document {
         self.drop_unused_built_copies();
     }
 
+    /// Puts a door or window into wall `wall` at `distance` along its path, as a move into another
+    /// wall does: its old wall lets it go, and it stands on the new wall's line.
+    pub fn rehost_opening(&mut self, id: u64, wall: u64, distance: f64) {
+        self.edit_opo(id, |object| {
+            if let Some(host) = object.host {
+                object.host = Some(Host {
+                    wall,
+                    distance,
+                    at: None,
+                    ..host
+                });
+            }
+        });
+        self.follow_hosts();
+    }
+
     /// Puts each hosted object back on its wall: at the same distance when the wall moved, or
     /// where it is nearest the wall when it moved itself. One whose wall is gone stays where it
     /// is, in no wall, as a dimension stays when its line is deleted.
