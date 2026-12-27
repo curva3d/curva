@@ -460,6 +460,9 @@ impl Curva {
             return;
         }
         // Dragging a wall corner, or clicking a door arrow, edits it in place (spec §4).
+        if self.room_grip_gesture(ui, pane, response, size) {
+            return;
+        }
         if self.wall_edit_gesture(ui, pane, response, size) {
             return;
         }

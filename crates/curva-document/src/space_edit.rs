@@ -5,6 +5,8 @@
 //! area follows the outline.
 
 use crate::Document;
+use crate::Shape;
+use crate::annotation::Annotation;
 use crate::spaces::{OUTLINE_KEY, area, area_within, holes_of};
 use curva_kernel::Point;
 
@@ -341,6 +343,29 @@ impl Document {
     }
 }
 
+impl Document {
+    /// Moves a room's label to `to`, as one undo step. Once moved by hand the label keeps its offset from the room's
+    /// centre, so the move holds when the room is drawn again. False when `label` is not a room's label.
+    pub fn move_room_label(&mut self, label: u64, to: Point) -> bool {
+        let Some(object) = self.state.objects.iter().find(|o| o.id == label) else {
+            return false;
+        };
+        if !object.user_text.contains_key(OUTLINE_KEY) {
+            return false;
+        }
+        let Shape::Annotation(Annotation::Text(text)) = &object.shape else {
+            return false;
+        };
+        let mut moved = text.clone();
+        moved.origin = to;
+        let before = self.state.clone();
+        self.replace_shape(label, Shape::Annotation(Annotation::Text(moved)));
+        self.refresh_history();
+        self.record_change(before);
+        true
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -480,5 +505,52 @@ mod wall_and_contour_tests {
         assert!((doc.room_area(label).expect("an outline") - 15e6).abs() < 1e-3);
         doc.undo();
         assert!((doc.room_area(label).expect("an outline") - 12e6).abs() < 1e-3);
+    }
+}
+
+#[cfg(test)]
+mod label_tests {
+    use super::*;
+    use crate::annotation::{Text, TextAlign};
+
+    #[test]
+    fn a_room_label_moves_by_hand_and_undo_puts_it_back() {
+        let mut doc = Document::default();
+        let style = doc.current_annotation_style();
+        let outline = doc.add_shape(Shape::Curve(
+            curva_kernel::Curve::polyline(
+                vec![
+                    [0.0, 0.0, 0.0],
+                    [4.0, 0.0, 0.0],
+                    [4.0, 3.0, 0.0],
+                    [0.0, 3.0, 0.0],
+                ],
+                true,
+            )
+            .expect("a closed rectangle"),
+        ));
+        let label = doc.add_shape(Shape::Annotation(Annotation::Text(Text {
+            content: "Room".to_owned(),
+            origin: [0.0, 0.0, 0.0],
+            x: [1.0, 0.0, 0.0],
+            y: [0.0, 1.0, 0.0],
+            height: 0.25,
+            font: None,
+            align: TextAlign::Left,
+            style,
+            columns: Vec::new(),
+            heading_rows: 0,
+            total_rows: 0,
+        })));
+        doc.set_user_text(&[label], OUTLINE_KEY, &outline.to_string());
+        assert!(doc.move_room_label(label, [0.5, 0.7, 0.0]));
+        let origin_of = |doc: &Document| match &doc.state().object(label).expect("the label").shape
+        {
+            Shape::Annotation(Annotation::Text(text)) => text.origin,
+            _ => panic!("the label is text"),
+        };
+        assert_eq!(origin_of(&doc), [0.5, 0.7, 0.0]);
+        doc.undo();
+        assert_eq!(origin_of(&doc), [0.0, 0.0, 0.0]);
     }
 }

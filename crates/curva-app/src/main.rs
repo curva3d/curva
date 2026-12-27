@@ -99,6 +99,7 @@ mod size_dimensions;
 mod sketchup_import;
 mod slab_edit;
 mod table_edit;
+mod room_grips;
 mod space_edit;
 mod status_bar;
 mod style_panel;
@@ -224,6 +225,7 @@ struct Curva {
     outlines: Outlines,
     /// A wall corner being dragged, until it is committed or cancelled (spec §4).
     corner_drag: Option<wall_edit::CornerDrag>,
+    room_drag: Option<room_grips::RoomDrag>,
     scene: Arc<Vec<curva_viewport::Vertex>>,
     /// The selected solid or surface measured for the properties panel, on its own thread.
     measured: panels::measure::Measure,
@@ -327,6 +329,7 @@ impl Curva {
             filter_row: false,
             outlines: Outlines::default(),
             corner_drag: None,
+            room_drag: None,
             scene: Arc::new(Vec::new()),
             measured: panels::measure::Measure::default(),
             drawn: None,
