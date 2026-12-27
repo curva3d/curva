@@ -237,8 +237,6 @@ impl Document {
             .unwrap_or([[1.0, 0.0, 0.0], [0.0, 1.0, 0.0]])
     }
 
-    /// A value a command kept from an earlier run.
-    #[must_use]
     /// Sets the export choices from the user's settings, for the session where none is chosen.
     pub fn set_export_defaults(&mut self, choices: formats::ExportChoices) {
         self.export_defaults = choices.sanitised();
@@ -259,6 +257,8 @@ impl Document {
         .sanitised()
     }
 
+    /// A value a command kept from an earlier run.
+    #[must_use]
     pub fn remembered(&self, key: &str) -> Option<f64> {
         self.remembered.get(key).copied()
     }
