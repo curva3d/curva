@@ -5,6 +5,7 @@
 use crate::*;
 use curva_architecture::doors::is_opening;
 use curva_architecture::settings::{Parameter, parameters};
+use curva_architecture::slab_walls::{FOLLOWS, record_of};
 use curva_architecture::slabs::SLAB_TYPE;
 use curva_architecture::walls::WALL_TYPE;
 use curva_architecture::windows::WINDOW_TYPE;
@@ -104,6 +105,7 @@ fn whole_range(name: &str) -> RangeInclusive<f64> {
 impl Curva {
     /// The settings of a wall or door, in OPO's groups, with a door's hinge and swing after them.
     pub(crate) fn opo_properties(&mut self, ui: &mut egui::Ui, id: u64, opo: &OpoObject) {
+        self.follows_walls_row(ui, id, opo);
         if opo.opo_type == WALL_TYPE || opo.opo_type == SLAB_TYPE {
             self.wall_level(ui, id, opo);
         }
@@ -131,6 +133,22 @@ impl Curva {
             ui_kit::section(ui, say);
             self.door_sides(ui, id, opo);
         }
+    }
+
+    /// A slab that follows walls says so, with a way to turn the link off.
+    fn follows_walls_row(&mut self, ui: &mut egui::Ui, id: u64, opo: &OpoObject) {
+        if opo.opo_type != SLAB_TYPE || record_of(&opo.values).is_none() {
+            return;
+        }
+        let say = |key: &'static str| -> String { self.text.render(&Message::new(key)) };
+        ui.horizontal(|ui| {
+            ui.label(say("ui.slab.follows_walls"));
+            if ui.button(say("ui.slab.stop_following")).clicked() {
+                self.doc.edit_opo(id, |slab| {
+                    slab.values.remove(FOLLOWS);
+                });
+            }
+        });
     }
 
     /// The level a wall or slab is on, and whether a wall reaches the one above; nothing in a model

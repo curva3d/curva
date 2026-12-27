@@ -2124,3 +2124,5 @@ ui.space.area.to_built = Use the built area
 ui.space.area.to_usable = Use the usable area
 
 ui.slab_walls_gap = The walls of a slab no longer close, so it keeps its last outline.
+ui.slab.follows_walls = Follows walls
+ui.slab.stop_following = Turn off
