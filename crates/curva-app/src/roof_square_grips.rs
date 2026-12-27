@@ -1,9 +1,10 @@
 //! The grips of a selected roof's square cuts and skylights, built like the rectangle grips: on each side of a cut
 //! a grip that pulls that side outward along the roof with the opposite side staying, and one at the middle that
 //! slides the whole cut on its face. A side's grip shows the length the drag controls along the slope, in the
-//! model's unit. A drag shows its grip at the pointer, and the drop writes the change as one undo step. A change that
-//! would stop the cut at the roof's edge, on a ridge or in another opening keeps the last good place and says why.
-//! Esc ends a drag.
+//! model's unit, and what is typed during the drag replaces it: digits and a point, Backspace takes one back, and
+//! Enter sets the length. A drag shows its grip at the pointer, and the drop writes the change as one undo step. A
+//! change that would stop the cut at the roof's edge, on a ridge or in another opening keeps the last good place and
+//! says why, and the drag goes on. Esc ends a drag.
 
 use crate::wall_edit::{CornerDrag, nearest};
 use crate::*;
@@ -104,7 +105,7 @@ impl Curva {
     }
 
     /// Paints the grips of the selected roof's cuts: the middle as a corner, each side as an arrow with the length
-    /// it controls along the slope, in the model's unit.
+    /// it controls along the slope, in the model's unit, or the digits typed so far while it is dragged.
     pub(crate) fn paint_cut_grips(
         &self,
         ui: &egui::Ui,
@@ -115,6 +116,7 @@ impl Curva {
         let camera = self.panes[pane].camera;
         let (mut corners, mut arrows) = (Vec::new(), Vec::new());
         let painter = ui.painter_at(rect);
+        let held = self.cut_drag.as_ref();
         for (grip, at, length) in self.cut_grip_list() {
             let Some(s) = camera.project(at, size) else {
                 continue;
@@ -122,10 +124,16 @@ impl Curva {
             match grip.side {
                 Some(_) => {
                     arrows.push(s);
+                    let dragged = held.is_some_and(|h| h.grip == grip);
+                    let label = if dragged && !self.cut_typed.is_empty() {
+                        self.cut_typed.clone()
+                    } else {
+                        format!("{length:.3}")
+                    };
                     painter.text(
                         rect.min + egui::vec2(s[0] as f32, s[1] as f32 - 10.0),
                         egui::Align2::CENTER_BOTTOM,
-                        format!("{length:.3}"),
+                        label,
                         egui::FontId::proportional(12.0),
                         GRIP_COLOUR,
                     );
@@ -154,6 +162,38 @@ impl Curva {
         })
     }
 
+    /// Writes a cut's new shape on its roof as one undo step, unless it would stop at the roof's edge, on a ridge or
+    /// in another opening: then it keeps its last place and says why. True when it was written.
+    fn write_cut(&mut self, object: u64, roof: &OpoObject, key: &str, moved: Vec<Point>) -> bool {
+        let unit = self.doc.state().unit.millimetres();
+        let Ok(bodies) = roof_square::roof_bodies(roof, unit) else {
+            return false;
+        };
+        let ridges = roofs::ridge_edges(&bodies);
+        let Some(eaves) = roof.inputs.get(BOUNDARY).cloned() else {
+            return false;
+        };
+        let others: Vec<Vec<Point>> = roof_cuts(roof)
+            .into_iter()
+            .filter(|(k, _)| k != key)
+            .map(|(_, cut)| cut)
+            .collect();
+        if let Some(reason) = roof_square::stop_reason(&moved, &eaves, &ridges, &others) {
+            let said = match reason {
+                "a ridge" => "warn.roof_square.ridge",
+                "the roof's edge" => "warn.roof_square.edge",
+                _ => "warn.roof_square.opening",
+            };
+            self.note_cut(said, Vec::new());
+            return false;
+        }
+        let key = key.to_owned();
+        self.doc.edit_opo(object, |o| {
+            o.inputs.insert(key, moved);
+        });
+        true
+    }
+
     /// Writes the end of a drag: the cut moves as its grip says, and a refused change says why.
     fn finish_cut_drag(&mut self, held: CutDrag) {
         let Some((object, roof)) = self.selected_roof().filter(|r| r.0 == held.object) else {
@@ -177,32 +217,57 @@ impl Curva {
             self.note_cut("warn.roof_square.too_small", Vec::new());
             return;
         };
-        let unit = self.doc.state().unit.millimetres();
-        let Ok(bodies) = roof_square::roof_bodies(&roof, unit) else {
-            return;
+        self.write_cut(object, &roof, &held.grip.key, moved);
+    }
+
+    /// Takes what is typed during a side drag: digits and a point, Backspace takes one back, and Enter sets the
+    /// side's length in the model's unit. A value that cannot be made is refused with its reason and the drag goes
+    /// on. True when the typing took the event; a set length ends the drag.
+    fn typed_cut_length(&mut self, ui: &egui::Ui, held: &CutDrag) -> bool {
+        let Some(side) = held.grip.side else {
+            return false;
         };
-        let ridges = roofs::ridge_edges(&bodies);
-        let Some(eaves) = roof.inputs.get(BOUNDARY).cloned() else {
-            return;
-        };
-        let others: Vec<Vec<Point>> = roof_cuts(&roof)
-            .into_iter()
-            .filter(|(key, _)| *key != held.grip.key)
-            .map(|(_, cut)| cut)
-            .collect();
-        if let Some(reason) = roof_square::stop_reason(&moved, &eaves, &ridges, &others) {
-            let key = match reason {
-                "a ridge" => "warn.roof_square.ridge",
-                "the roof's edge" => "warn.roof_square.edge",
-                _ => "warn.roof_square.opening",
-            };
-            self.note_cut(key, Vec::new());
-            return;
-        }
-        let key = held.grip.key;
-        self.doc.edit_opo(object, |o| {
-            o.inputs.insert(key, moved);
+        let typed: String = ui.input(|i| {
+            i.events
+                .iter()
+                .filter_map(|event| match event {
+                    egui::Event::Text(text) => Some(text.clone()),
+                    _ => None,
+                })
+                .flat_map(|text| text.chars().collect::<Vec<char>>())
+                .filter(|c| c.is_ascii_digit() || *c == '.')
+                .collect()
         });
+        self.cut_typed.push_str(&typed);
+        if ui.input(|i| i.key_pressed(egui::Key::Backspace)) {
+            self.cut_typed.pop();
+        }
+        if !ui.input(|i| i.key_pressed(egui::Key::Enter)) || self.cut_typed.is_empty() {
+            return false;
+        }
+        let Some((object, roof)) = self.selected_roof().filter(|r| r.0 == held.object) else {
+            return false;
+        };
+        let Some((_, current)) = roof_cuts(&roof)
+            .into_iter()
+            .find(|(key, _)| *key == held.grip.key)
+        else {
+            return false;
+        };
+        let typed_length = self.cut_typed.parse::<f64>();
+        self.cut_typed.clear();
+        let moved = typed_length
+            .ok()
+            .and_then(|length| roof_square::pulled(&current, side, length));
+        let Some(moved) = moved else {
+            self.note_cut("warn.roof_square.too_small", Vec::new());
+            self.cut_drag = Some(held.clone());
+            return true;
+        };
+        if !self.write_cut(object, &roof, &held.grip.key, moved) {
+            self.cut_drag = Some(held.clone());
+        }
+        true
     }
 
     fn note_cut(&mut self, key: &str, args: Vec<String>) {
@@ -220,12 +285,17 @@ impl Curva {
     ) -> bool {
         if let Some(mut held) = self.cut_drag.take() {
             if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+                self.cut_typed.clear();
+                return true;
+            }
+            if self.typed_cut_length(ui, &held) {
                 return true;
             }
             if let Some(at) = self.point_under(ui, response, pane, size, &held.drag) {
                 held.drag.drag_to(at);
             }
             if response.drag_stopped() {
+                self.cut_typed.clear();
                 self.finish_cut_drag(held);
             } else {
                 self.cut_drag = Some(held);
@@ -240,6 +310,7 @@ impl Curva {
         if response.drag_started()
             && let Some(held) = press.and_then(|p| self.cut_grip_at(pane, size, local(p)))
         {
+            self.cut_typed.clear();
             self.cut_drag = Some(held);
             return true;
         }

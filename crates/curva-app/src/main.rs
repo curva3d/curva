@@ -209,6 +209,7 @@ struct Curva {
     /// A wall corner being dragged, until it is committed or cancelled (spec §4).
     corner_drag: Option<wall_edit::CornerDrag>,
     cut_drag: Option<roof_square_grips::CutDrag>,
+    cut_typed: String,
     scene: Arc<Vec<curva_viewport::Vertex>>,
     /// The selected solid or surface measured for the properties panel, on its own thread.
     measured: panels::measure::Measure,
@@ -313,6 +314,7 @@ impl Curva {
             outlines: Outlines::default(),
             corner_drag: None,
             cut_drag: None,
+            cut_typed: String::new(),
             scene: Arc::new(Vec::new()),
             measured: panels::measure::Measure::default(),
             drawn: None,
