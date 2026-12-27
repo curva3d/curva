@@ -165,7 +165,9 @@ mod tests {
         let lines = drawn(&plan, PlanRole::Projected);
         assert_eq!(lines.len(), 1 + 4, "the outline and four lines across");
         for x in [8000.0, 9500.0, 13400.0] {
-            let there = |line: &&Vec<Point>| line.len() == 2 && (line[0][0] - x).abs() < 1e-6;
+            let there = |line: &&Vec<Point>| {
+                line.len() == 2 && line.iter().all(|p| (p[0] - x).abs() < 1e-6)
+            };
             assert_eq!(lines.iter().filter(there).count(), 1, "at {x}: {lines:?}");
         }
         let up = |line: &&Vec<Point>| line.len() == 2 && (line[0][1] - 600.0).abs() < 1e-6;

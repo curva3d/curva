@@ -1,4 +1,4 @@
-//! `Ramp` (spec `docs/drafts/ramp.md`): click the start of the ramp and each corner after it, and
+//! `Ramp` (spec `docs/specs/ramps.md`): click the start of the ramp and each corner after it, and
 //! press Enter. Each straight piece is a flight; each corner is a level landing. The rise comes from
 //! `SetBy`: `Slope` (the default, 6 percent over the drawn path) or `Rise`. Only the chosen one is
 //! offered. The object keeps its path and its rise; the slope is worked out from them. A corner the

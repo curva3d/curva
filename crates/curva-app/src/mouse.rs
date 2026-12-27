@@ -450,21 +450,18 @@ impl Curva {
             self.panes[pane].gestures.drop_press();
             return;
         }
-        if self.sheet_double_click(pane, response, size) {
-            self.panes[pane].gestures.drop_press();
-            return;
-        }
         // Double-clicking a wall or door selects it, so its settings show in Properties.
-        if self.opo_double_click(pane, response, size) {
+        if self.sheet_double_click(pane, response, size)
+            || self.opo_double_click(pane, response, size)
+        {
             self.panes[pane].gestures.drop_press();
             return;
         }
-        // Dragging a ramp's path point moves it in plan, through the ramp's checks.
-        if self.ramp_grip_gesture(ui, pane, response, size) {
-            return;
-        }
-        // Dragging a wall corner, or clicking a door arrow, edits it in place (spec §4).
-        if self.wall_edit_gesture(ui, pane, response, size) {
+        // Dragging a wall corner or a ramp's handle, or clicking a door arrow, edits it in place
+        // (spec §4).
+        if self.ramp_grip_gesture(ui, pane, response, size)
+            || self.wall_edit_gesture(ui, pane, response, size)
+        {
             return;
         }
         // A right-click that does not move the view is Enter, as in Rhino (#697).

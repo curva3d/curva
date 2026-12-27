@@ -9,6 +9,7 @@ use crate::ramp_edit::{self, Refusal, Side};
 use crate::wall_edit::{CornerDrag, nearest};
 use crate::*;
 use curva_architecture::ramp_object::{self, MAX_PERCENT, Ramp};
+use curva_architecture::ramp_path;
 use curva_kernel::Point;
 
 /// What a ramp grip does when dragged.
@@ -72,20 +73,30 @@ fn middle_leg(path: &[Point]) -> Option<usize> {
     (path.len() >= 2).then(|| (path.len() - 1) / 2)
 }
 
-/// Where a grip of a ramp is, in the model.
+/// Where a grip of a ramp is, in the model: on the ramp's top, the rise's grip at its upper end.
 fn grip_place(ramp: &Ramp, path: &[Point], kind: GripKind, index: usize) -> Option<Point> {
-    let lifted = |p: Point, by: f64| [p[0], p[1], p[2] + ramp.base_offset + by];
-    let middle = || Some(midpoint(*path.get(index)?, *path.get(index + 1)?));
-    Some(match kind {
-        GripKind::Point => lifted(*path.get(index)?, 0.0),
-        GripKind::Flight => lifted(middle()?, 0.0),
-        GripKind::Width(side) => {
-            let (at, n) = (middle()?, left_normal(path, index)?);
-            let by = side.sign() * ramp.width / 2.0;
-            lifted([at[0] + n[0] * by, at[1] + n[1] * by, at[2]], 0.0)
-        }
-        GripKind::Rise => lifted(*path.last()?, ramp.rise),
-    })
+    let to_point = |index: usize| ramp_path::drawn_length(&path[..=index]);
+    let on_top = |p: Point, along: f64| {
+        let up = ramp.base_offset + ramp.climbed(path, along);
+        [p[0], p[1], p[2] + up]
+    };
+    let point = *path.get(index)?;
+    if matches!(kind, GripKind::Point | GripKind::Rise) {
+        return Some(on_top(point, to_point(index)));
+    }
+    let middle = midpoint(point, *path.get(index + 1)?);
+    let along = (to_point(index) + to_point(index + 1)) / 2.0;
+    let across = match kind {
+        GripKind::Width(side) => side.sign() * ramp.width / 2.0,
+        GripKind::Point | GripKind::Flight | GripKind::Rise => 0.0,
+    };
+    let n = left_normal(path, index)?;
+    let at = [
+        middle[0] + n[0] * across,
+        middle[1] + n[1] * across,
+        middle[2],
+    ];
+    Some(on_top(at, along))
 }
 
 impl Curva {
@@ -293,7 +304,7 @@ mod tests {
     }
 
     #[test]
-    fn the_grips_of_a_flight_going_along_x_are_on_its_edges_and_its_top() {
+    fn the_grips_of_a_flight_going_along_x_are_on_its_top_and_its_edges() {
         let path = [[0.0, 0.0, 0.0], [10000.0, 0.0, 0.0]];
         let ramp = Ramp {
             rise: 500.0,
@@ -302,8 +313,9 @@ mod tests {
         };
         let at = |kind, index| grip_place(&ramp, &path, kind, index).expect("a grip");
         assert_eq!(middle_leg(&path), Some(0));
-        assert_eq!(at(GripKind::Width(Side::Left), 0), [5000.0, 600.0, 100.0]);
-        assert_eq!(at(GripKind::Width(Side::Right), 0), [5000.0, -600.0, 100.0]);
+        assert_eq!(at(GripKind::Width(Side::Left), 0), [5000.0, 600.0, 350.0]);
+        assert_eq!(at(GripKind::Width(Side::Right), 0), [5000.0, -600.0, 350.0]);
+        assert_eq!(at(GripKind::Point, 0), [0.0, 0.0, 100.0]);
         assert_eq!(at(GripKind::Rise, 1), [10000.0, 0.0, 600.0]);
     }
 }

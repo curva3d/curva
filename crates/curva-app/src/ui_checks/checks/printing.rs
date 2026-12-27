@@ -382,7 +382,7 @@ fn add_sheets_shown(
 
 /// Adds one A4 plan sheet per `scales` entry, each looking down at `target`, after the last object
 /// (its id is the first of `run.ids`, then the sheets). Returns that object's id.
-fn add_sheets_at(
+pub(super) fn add_sheets_at(
     c: &mut Curva,
     run: &mut UiChecks,
     display: &str,
@@ -447,7 +447,11 @@ fn add_sheets_at(
 }
 
 /// Plan sheet `number` (0 or 1) as it prints.
-fn plan_drawing(c: &Curva, run: &UiChecks, number: usize) -> Result<LayoutDrawing, String> {
+pub(super) fn plan_drawing(
+    c: &Curva,
+    run: &UiChecks,
+    number: usize,
+) -> Result<LayoutDrawing, String> {
     let sheet = *run.ids.get(1 + number).ok_or("the sheets were not added")?;
     let fields = FieldContext::default();
     // The cut lines take the same style as the screen's plan of the first pane, from one function.

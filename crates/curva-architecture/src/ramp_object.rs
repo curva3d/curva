@@ -23,8 +23,8 @@ pub type Values = Map<String, Value>;
 /// The settings: name, label, group and default, in the order Properties shows them. The slope is
 /// not among them: it is worked out from the rise and the run.
 const SETTINGS: [(&str, &str, &str, f64); 6] = [
-    ("width", "Width", "Ramp", 1.2),
-    ("thickness", "Thickness", "Ramp", 0.15),
+    ("width", "Width", "Size", 1.2),
+    ("thickness", "Thickness", "Size", 0.15),
     ("rise", "Rise", "Height", 3.0),
     ("base_offset", "Base offset", "Height", 0.0),
     ("landing_every", "Landing every", "Rest landings", 0.0),
@@ -130,6 +130,22 @@ impl Ramp {
     #[must_use]
     pub fn sloped_length(&self, path: &[Point]) -> f64 {
         ramp_path::sloped_length(&self.pieces(path))
+    }
+
+    /// How far above its low end the ramp is, `along` its path.
+    #[must_use]
+    pub fn climbed(&self, path: &[Point], along: f64) -> f64 {
+        let pieces = self.pieces(path);
+        let below = pieces.iter().filter(|piece| piece.kind == Kind::Flight);
+        let climbed: f64 = below
+            .map(|piece| (along.min(piece.end) - piece.start).max(0.0))
+            .sum();
+        let total = ramp_path::sloped_length(&pieces);
+        if total > 0.0 {
+            self.rise * climbed / total
+        } else {
+            0.0
+        }
     }
 
     /// The slope in percent. `None` for a path with no flight.
@@ -349,12 +365,37 @@ mod tests {
                 .expect("it builds");
             let bounds: Vec<_> = bodies.iter().map(|b| b.bounds().expect("bounds")).collect();
             assert!((bounds[0].1[0] - bounds[1].0[0]).abs() < 1e-6, "{bounds:?}");
+            // The first flight is as wide as the landing and beside it, the second above it.
+            for (flight, axis) in [(0, 1), (2, 0)] {
+                for end in [0, 1] {
+                    let of =
+                        |b: &([f64; 3], [f64; 3])| if end == 0 { b.0[axis] } else { b.1[axis] };
+                    let (flight, landing) = (of(&bounds[flight]), of(&bounds[1]));
+                    assert!((flight - landing).abs() < 1e-6, "{bounds:?}");
+                }
+            }
             let gap = if second > 0.0 {
                 bounds[2].0[1] - bounds[1].1[1]
             } else {
                 bounds[1].0[1] - bounds[2].1[1]
             };
             assert!(gap.abs() < 1e-6, "{bounds:?}");
+        }
+    }
+
+    /// 900 over the flights: 503.57 at the landing, all along it, and all of it at the top.
+    #[test]
+    fn the_height_climbed_stays_level_along_the_landing() {
+        let (ramp, path) = (ramp(900.0), corner(10000.0, 8000.0));
+        for (along, want) in [
+            (0.0, 0.0),
+            (9400.0, 503.5714),
+            (10000.0, 503.5714),
+            (10600.0, 503.5714),
+            (18000.0, 900.0),
+        ] {
+            let climbed = ramp.climbed(&path, along);
+            assert!((climbed - want).abs() < 1e-3, "{climbed} at {along}");
         }
     }
 

@@ -31,6 +31,7 @@ mod previews;
 mod print_steps;
 mod printing;
 mod properties;
+mod ramps;
 mod side_by_side;
 mod slabs;
 mod smoke;
@@ -94,6 +95,7 @@ pub(crate) fn steps(options: &Options) -> Result<Vec<Step>, String> {
         "closing-changed" => closing_changed(),
         "architecture" => architecture(),
         "slabs" => slabs(),
+        "ramps" => ramps::ramps(),
         "levels" => levels(),
         "windows" => windows(),
         "lengths" => lengths::lengths(),
@@ -120,7 +122,7 @@ pub(crate) fn steps(options: &Options) -> Result<Vec<Step>, String> {
         "live-boolean" => live_boolean(),
         other => {
             return Err(format!(
-                "no check called {other:?}; the checks are layouts, typing, command-line, corner, open-views, side-by-side, properties, options, escape, previews, snapping, clipboard, architecture, dimensions, panels, top-row, specialization, print-steps, command-bar, descriptions, print, plan-hatch, plan-print, plan-view and gumball"
+                "no check called {other:?}; the checks are layouts, typing, command-line, corner, open-views, side-by-side, properties, options, escape, previews, snapping, clipboard, architecture, ramps, dimensions, panels, top-row, specialization, print-steps, command-bar, descriptions, print, plan-hatch, plan-print, plan-view and gumball"
             ));
         }
     })

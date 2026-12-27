@@ -1,13 +1,13 @@
 //! A ramp's copy: its flights and landings and its plan, made from its path and its settings the way
 //! a slab's copy is made.
 
-use crate::ramp_object::Ramp;
+use crate::ramp_object::{RAMP_TYPE, Ramp};
 use crate::ramp_plan;
 use curva_document::blocks::PLACED_AS_IS;
 use curva_document::opo::{OpoObject, PATH, Rebuilt};
 use curva_document::{Document, Shape};
 
-/// Rebuilds each ramp in `ids`: its copy goes to `out`, and a ramp that cannot be built goes to
+/// Rebuilds each ramp among `ids`: its copy goes to `out`, and a ramp that cannot be built goes to
 /// `failed` with its reason.
 pub(crate) fn rebuild_each(
     doc: &Document,
@@ -18,7 +18,7 @@ pub(crate) fn rebuild_each(
 ) {
     let style = doc.annotation_style(doc.current_annotation_style());
     for &id in ids {
-        let Some(object) = doc.opo_object(id) else {
+        let Some(object) = doc.opo_object(id).filter(|o| o.opo_type == RAMP_TYPE) else {
             continue;
         };
         match rebuild(id, object, unit, style.text_height) {

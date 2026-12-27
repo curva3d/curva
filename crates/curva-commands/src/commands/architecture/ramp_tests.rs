@@ -76,3 +76,77 @@ fn in_a_metre_model_the_path_is_in_metres_and_the_rise_is_kept_in_millimetres() 
         .expect("the ramp's path");
     assert!((path[1][0] - 50.0).abs() < 1e-9);
 }
+
+/// How many objects these answers make in a new file.
+fn made(words: &[&str]) -> usize {
+    let mut doc = Document::default();
+    run(&mut doc, words);
+    doc.state().objects.len()
+}
+
+/// With a typed rise the path goes on past the first corner, however short it is there, and Enter
+/// is taken once it is long enough.
+#[test]
+fn with_a_typed_rise_the_path_goes_on_until_it_is_long_enough() {
+    let mut doc = Document::default();
+    let words = [
+        "ramp",
+        "SetBy",
+        "Rise",
+        "Rise",
+        "1500",
+        "0,0",
+        "5000,0",
+        "5000,9000",
+        "",
+    ];
+    run(&mut doc, &words);
+    assert!((rise_of(&doc).unwrap() - 1500.0).abs() < 1e-6);
+    let short = ["ramp", "SetBy", "Rise", "Rise", "1500", "0,0", "5000,0", ""];
+    assert_eq!(made(&short), 0);
+}
+
+/// A click that would turn the ramp back on itself is not taken, and the next one is.
+#[test]
+fn a_corner_with_no_room_is_not_taken() {
+    let mut doc = Document::default();
+    let words = ["ramp", "0,0", "20000,0", "500,0", "20000,20000", ""];
+    run(&mut doc, &words);
+    let ramp = doc.opo_object(doc.state().objects[0].id).expect("a ramp");
+    let path = &ramp.inputs[PATH];
+    assert_eq!(path.len(), 3);
+    assert_eq!(path[2], [20000.0, 20000.0, 0.0]);
+}
+
+#[test]
+fn rest_landings_come_from_their_options_and_take_no_rise() {
+    let mut doc = Document::default();
+    let words = [
+        "ramp",
+        "LandingEvery",
+        "10000",
+        "LandingLength",
+        "1500",
+        "0,0",
+        "50000,0",
+        "",
+    ];
+    run(&mut doc, &words);
+    // 44 m of the 50 are sloped.
+    assert!((rise_of(&doc).unwrap() - 2640.0).abs() < 1e-6);
+}
+
+/// Drawn on the current level, and it moves when the level does.
+#[test]
+fn a_ramp_is_drawn_on_the_current_level_and_moves_with_it() {
+    let mut doc = Document::default();
+    doc.add_level("Ground floor", 0.0).expect("a level");
+    let first = doc.add_level("First floor", 3000.0).expect("a level");
+    doc.set_current_level(first);
+    run(&mut doc, &["ramp", "0,0", "20000,0", ""]);
+    let id = doc.state().objects[0].id;
+    let height = |doc: &Document| doc.opo_object(id).expect("a ramp").inputs[PATH][0][2];
+    assert!((height(&doc) - 3000.0).abs() < 1e-9);
+    doc.set_level_elevation(first, 3500.0);
+    assert!((height(&doc) - 3500.0).abs() < 1e-9);
+}

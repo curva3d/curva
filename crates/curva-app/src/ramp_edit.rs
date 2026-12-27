@@ -316,7 +316,7 @@ mod tests {
         let mut doc = Document::default();
         doc.set_unit(Unit::Metres, false);
         let ramp = ramp_on(&mut doc, straight(50.0));
-        assert_eq!(set_width(&mut doc, ramp, 1500.0, Side::Right), Ok(()));
+        assert_eq!(set_width(&mut doc, ramp, 1.5, Side::Right), Ok(()));
         let moved = ramp_path(&doc, ramp).expect("a path");
         assert!((moved[0][1] + 0.15).abs() < 1e-9, "{moved:?}");
     }
@@ -333,13 +333,11 @@ mod tests {
             ramp_path(&doc, ramp).expect("a path")[1],
             [15000.0, 0.0, 0.0]
         );
-        // Shortening the rise's run to 2000 mm at 3000 mm rise is far above the steepest allowed.
-        let result = set_flight_length(&mut doc, ramp, 0, 2000.0, 1);
+        // 3000 mm over a run of 20000 is 15 percent: the one flight keeps its length.
+        let straight_one = ramp_on(&mut doc, straight(30000.0));
+        let result = set_flight_length(&mut doc, straight_one, 0, 20000.0, 1);
         assert!(matches!(result, Err(Refusal::Ramp(No::TooSteep(_)))));
-        assert_eq!(
-            ramp_path(&doc, ramp).expect("a path")[1],
-            [15000.0, 0.0, 0.0]
-        );
+        assert_eq!(ramp_path(&doc, straight_one), Some(straight(30000.0)));
     }
 
     #[test]
@@ -350,7 +348,7 @@ mod tests {
             &mut doc,
             vec![[0.0; 3], [20.0, 0.0, 0.0], [20.0, 20.0, 0.0]],
         );
-        assert_eq!(set_flight_length(&mut doc, ramp, 0, 15000.0, 1), Ok(()));
+        assert_eq!(set_flight_length(&mut doc, ramp, 0, 15.0, 1), Ok(()));
         let moved = ramp_path(&doc, ramp).expect("a path");
         assert!((moved[1][0] - 15.0).abs() < 1e-9, "{moved:?}");
     }
@@ -415,7 +413,7 @@ mod tests {
     fn a_locked_ramp_refuses_every_change() {
         for by_layer in [false, true] {
             let mut doc = Document::default();
-            let spare = doc.add_layer("Spare");
+            let spare = doc.add_layer("Spare".to_owned());
             let id = ramp_on(&mut doc, straight(50000.0));
             let layer = doc.state().objects[0].layer;
             if by_layer {

@@ -472,6 +472,7 @@ ui.kind.smooth = Smooth curve
 ui.kind.joined = Joined curve
 ui.kind.wall = Wall
 ui.kind.slab = Slab
+ui.kind.ramp = Ramp
 ui.kind.door = Door
 ui.kind.window = Window
 ui.kind.opo = OPO object

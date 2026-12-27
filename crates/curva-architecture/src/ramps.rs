@@ -5,7 +5,7 @@ use curva_kernel::{Body, Curve, KernelError, Point};
 /// The steepest slope a ramp may have, as a ratio: 12 percent.
 pub const MAX_SLOPE: f64 = 0.12;
 
-/// One straight flight as a solid: a slab that starts at `start` on the floor, runs `length` along the
+/// One straight flight as a solid: a slab whose low end has its middle at `start`, runs `length` along the
 /// horizontal unit `direction`, and rises `rise` at its far end. Its ends are cut vertically, and its
 /// thickness is taken across the slope, so the vertical thickness is `thickness` over the cosine of
 /// the slope. It is `width` wide, across the direction. All in the points' own unit.
@@ -35,7 +35,11 @@ pub fn flight(
         along(start, -vertical),
     ];
     let across = [-direction[1], direction[0], 0.0];
-    let curve = Curve::polyline(profile.to_vec(), true)?;
+    let side = |p: Point| {
+        let half = width / 2.0;
+        [p[0] - across[0] * half, p[1] - across[1] * half, p[2]]
+    };
+    let curve = Curve::polyline(profile.map(side).to_vec(), true)?;
     Body::extruded(&[curve], across, width, true)
 }
 
@@ -59,6 +63,8 @@ mod tests {
             "{lo:?} {hi:?}"
         );
         assert!((hi[2] - 3000.0).abs() < 1e-6, "top {}", hi[2]);
+        // Its middle is on the path: half the width to each side.
+        assert!((lo[1] + 600.0).abs() < 1e-6 && (hi[1] - 600.0).abs() < 1e-6);
         let vertical = 150.0 * 50000f64.hypot(3000.0) / 50000.0;
         assert!((lo[2] + vertical).abs() < 1e-6, "bottom {}", lo[2]);
     }

@@ -47,7 +47,7 @@ pub(crate) const WALLS: &[&str] = &[
     "WallSetPath",
 ];
 /// Floors and roofs.
-pub(crate) const FLOORS: &[&str] = &["Slab"];
+pub(crate) const FLOORS: &[&str] = &["Slab", "Ramp"];
 /// Levels and stairs.
 pub(crate) const LEVELS: &[&str] = &["Levels"];
 
