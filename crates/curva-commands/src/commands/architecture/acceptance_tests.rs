@@ -456,3 +456,84 @@ fn a_deleted_space_keeps_its_slab_and_ends_the_link_with_a_line() {
         "the link ends"
     );
 }
+
+/// A box of four walls, a room point inside, a slab made from that space, then the right wall
+/// moved by `by`: the slab's outline grows with the room, and one undo takes both back.
+fn space_slab_follows_moved_wall(
+    unit: curva_document::Unit,
+    sides: [(&str, &str); 4],
+    point: &str,
+    by: &str,
+) {
+    let mut doc = Document::default();
+    doc.set_unit(unit, false);
+    for (a, b) in sides {
+        run(&mut doc, &["wall", "height", "3000", a, b, ""]);
+    }
+    for wall in walls_of(&doc) {
+        set_layers(&mut doc, wall, &[("concrete_block", 0.3, true)]);
+        doc.edit_opo(wall, |w| {
+            w.values
+                .insert("location_line".into(), serde_json::json!("wall_centre"));
+        });
+    }
+    run(&mut doc, &["Space", "Point", point, ""]);
+    run(&mut doc, &["slab", "FromSpaces", ""]);
+    let slab = doc
+        .state()
+        .objects
+        .iter()
+        .find(|o| matches!(&o.shape, curva_document::Shape::Opo(x) if x.opo_type == curva_architecture::slabs::SLAB_TYPE))
+        .map(|o| o.id)
+        .expect("a slab");
+    let (lo, hi) = slab_span(&doc);
+    let right = walls_of(&doc)[1];
+    let mark = doc.undo_mark();
+    let before = doc.state().clone();
+    doc.select(&[right]);
+    run(&mut doc, &["move", "0,0", by]);
+    curva_architecture::slab_spaces::update(&mut doc, &[right]);
+    assert!(
+        curva_architecture::slab_spaces::space_of(&doc.opo_object(slab).expect("the slab").values)
+            .is_some(),
+        "the slab still follows its space"
+    );
+    doc.squash_undo(mark, before);
+    let (_, moved_hi) = slab_span(&doc);
+    assert!(
+        moved_hi[0] > hi[0],
+        "the slab grew with the room: {moved_hi:?}"
+    );
+    doc.undo();
+    assert_eq!(slab_span(&doc), (lo, hi), "one undo takes the slab back");
+}
+
+#[test]
+fn a_slab_from_a_space_follows_its_wall_moved_500_in_millimetres() {
+    space_slab_follows_moved_wall(
+        curva_document::Unit::Millimetres,
+        [
+            ("0,0", "7700,0"),
+            ("7700,0", "7700,5700"),
+            ("7700,5700", "0,5700"),
+            ("0,5700", "0,0"),
+        ],
+        "3850,2850",
+        "500,0",
+    );
+}
+
+#[test]
+fn a_slab_from_a_space_follows_its_wall_moved_500_in_metres() {
+    space_slab_follows_moved_wall(
+        curva_document::Unit::Metres,
+        [
+            ("0,0", "7.7,0"),
+            ("7.7,0", "7.7,5.7"),
+            ("7.7,5.7", "0,5.7"),
+            ("0,5.7", "0,0"),
+        ],
+        "3.85,2.85",
+        "0.5,0",
+    );
+}

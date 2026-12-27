@@ -71,3 +71,48 @@ pub fn set_outline_from_space(doc: &mut Document, slab: u64) -> Result<(), Strin
     });
     Ok(())
 }
+
+/// The follower entry for slabs made from spaces. Spaces come first: a space's outline is found
+/// again from its walls by the document in the same change, so its slabs are worked out after it,
+/// in one pass. A slab whose space is gone keeps its last outline, loses the link and says so.
+/// Returns whether any outline changed. It sets the outline without a record of its own, so it is
+/// one undo step with the change that called it.
+pub fn update(doc: &mut Document, _touched: &[u64]) -> bool {
+    let links: Vec<(u64, u64)> = doc
+        .state()
+        .objects
+        .iter()
+        .filter_map(|object| match &object.shape {
+            Shape::Opo(opo) if opo.opo_type == crate::slabs::SLAB_TYPE => {
+                space_of(&opo.values).map(|label| (object.id, label))
+            }
+            _ => None,
+        })
+        .collect();
+    let mut changed = false;
+    for (slab, label) in links {
+        let Some(mut object) = doc.opo_object(slab).cloned() else {
+            continue;
+        };
+        match space_outline(doc, label) {
+            Some(outline) => {
+                if object.inputs.get(BOUNDARY) != Some(&outline) {
+                    object.inputs.insert(BOUNDARY.to_owned(), outline);
+                    doc.replace_shape(slab, Shape::Opo(object));
+                    changed = true;
+                }
+            }
+            None => {
+                object.values.remove(FOLLOWS_SPACE);
+                doc.replace_shape(slab, Shape::Opo(object));
+                curva_document::log_file::say(
+                    "ui.slab_space_gone",
+                    Vec::new(),
+                    "The space a slab followed is gone, so the slab keeps its last outline.",
+                );
+                changed = true;
+            }
+        }
+    }
+    changed
+}
