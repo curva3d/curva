@@ -495,9 +495,24 @@ pub fn layout_drawing_styled(
             CutStyle::for_view(view),
             &mut marks,
         ));
-        // The walls of one style that meet in this detail read as one outline, cut or not.
+        // Walls of one style and one top height that meet in this detail read as one outline, cut
+        // or not. The tolerance is half a model millimetre, on the paper.
+        let paper_per_model = match (project([0.0; 3]), project([1.0, 0.0, 0.0])) {
+            (Some(a), Some(b)) => ((b[0] - a[0]).powi(2) + (b[1] - a[1]).powi(2)).sqrt(),
+            _ => 0.0,
+        };
+        let tol = if paper_per_model > 0.0 {
+            paper_per_model * 0.5 / model_mm
+        } else {
+            0.05
+        };
         let mut own = marks.split_off(start);
-        corner_lines::remove_shared_joints(&mut own, &|id: u64| corner_lines::wall_style(state, id));
+        corner_lines::remove_shared_joints(
+            &mut own,
+            &|id: u64| corner_lines::wall_of(doc, state, id, model_mm),
+            tol,
+            1.0,
+        );
         marks.extend(own);
     }
     let flat = move |p: Point| Some([p[0] * to_mm, p[1] * to_mm]);
