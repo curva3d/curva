@@ -87,7 +87,16 @@ impl Recipe for Door {
             return vec![StepDef::objects("prompt.door.curves").curves()];
         }
         let offered = &[
-            KIND, SIZE, WIDTH, HEIGHT, HINGE, OPENS, HORIZONTAL, TOP, FRAME, GLAZING,
+            KIND,
+            SIZE,
+            WIDTH,
+            HEIGHT,
+            HINGE,
+            OPENS,
+            HORIZONTAL,
+            TOP,
+            FRAME,
+            GLAZING,
             FROM_CURVES,
         ];
         vec![StepDef::point_or_number("prompt.door.place").offering(offered)]

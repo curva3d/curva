@@ -85,7 +85,17 @@ impl Recipe for Window {
             return vec![StepDef::objects("prompt.window.curves").curves()];
         }
         let offered = &[
-            KIND, SIZE, WIDTH, HEIGHT, SILL, PANELS, OPENS, HINGE, HORIZONTAL, FLIP, SHAPE,
+            KIND,
+            SIZE,
+            WIDTH,
+            HEIGHT,
+            SILL,
+            PANELS,
+            OPENS,
+            HINGE,
+            HORIZONTAL,
+            FLIP,
+            SHAPE,
             FROM_CURVES,
         ];
         vec![StepDef::point_or_number("prompt.window.place").offering(offered)]
@@ -198,7 +208,12 @@ pub(super) fn host(cx: &Context<'_>, size: &DoorSize) -> Option<Host> {
 }
 
 /// The host for a window at `at` on the nearest wall, `typed` from its nearer end (or along it).
-fn host_at(cx: &Context<'_>, at: Point, typed: Option<f64>, size: &DoorSize) -> Option<Host> {
+pub(super) fn host_at(
+    cx: &Context<'_>,
+    at: Point,
+    typed: Option<f64>,
+    size: &DoorSize,
+) -> Option<Host> {
     let unit = cx.doc.state().unit.millimetres();
     let pick = wall_near(cx.doc, at, REACH / unit)?;
     let path: &Vec<Point> = cx.doc.opo_object(pick.wall)?.inputs.get(PATH)?;

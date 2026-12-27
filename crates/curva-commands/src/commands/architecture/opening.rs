@@ -124,6 +124,8 @@ fn aligned(host: Host, alignment: &str, width: f64) -> Host {
 fn curve_holes(cx: &Context<'_>) -> Result<Made, Message> {
     // The slabs changed so far in this run, each with the holes it now has.
     let mut changed: BTreeMap<u64, OpoObject> = BTreeMap::new();
+    let mut niches: Vec<Shape> = Vec::new();
+    let unit = cx.doc.state().unit.millimetres();
     let mut made = 0usize;
     let mut skipped: Vec<String> = Vec::new();
     for &id in objects(cx, 0) {
@@ -147,6 +149,15 @@ fn curve_holes(cx: &Context<'_>) -> Result<Made, Message> {
         };
         if ring.len() < 3 {
             skipped.push(format!("{id}: fewer than three points"));
+            continue;
+        }
+        // An upright curve on a wall is a niche in it, at its own place and size.
+        if let Some(niche) = wall_niche(cx, &ring, unit) {
+            if let Some(wall) = niche.host.map(|host| host.wall) {
+                crate::commands::arguments::refuse_locked(cx, &[wall])?;
+            }
+            niches.push(Shape::Opo(niche));
+            made += 1;
             continue;
         }
         let Some(slab) = host_of(cx, &ring, &changed) else {
@@ -180,6 +191,7 @@ fn curve_holes(cx: &Context<'_>) -> Result<Made, Message> {
         .map(|(slab, opo)| (slab, Shape::Opo(opo)))
         .collect();
     Ok(Made {
+        add: niches,
         replace,
         message: Some(Message::with(
             "done.openingfromcurves",
@@ -191,6 +203,31 @@ fn curve_holes(cx: &Context<'_>) -> Result<Made, Message> {
         )),
         ..Made::default()
     })
+}
+
+/// The niche an upright closed curve makes in the wall it stands on, at its own place and size;
+/// none when it is not upright, no wall is near it, or it sits below that wall's floor.
+fn wall_niche(cx: &Context<'_>, ring: &[Point], unit: f64) -> Option<OpoObject> {
+    let outline = super::door::curve_outline(cx, ring, unit).ok()?;
+    let width = outline.width * unit;
+    let height = outline.height * unit;
+    let size = DoorSize {
+        width: Some(width),
+        height: Some(height),
+        ..DoorSize::default()
+    };
+    let host = super::window::host_at(cx, outline.at, None, &size)?;
+    let sill = (outline.low - outline.floor) * unit;
+    let base = cx
+        .doc
+        .opo_object(host.wall)
+        .and_then(|wall| wall.values.get("base_offset"))
+        .and_then(|value| value.as_f64())
+        .map_or(0.0, |metres| metres * 1000.0);
+    let stored = kinds::stored_sill(sill, base).ok()?;
+    let mut niche = OpoObject::new(OPENING_NICHE).hosted(host);
+    niche.values = kinds::niche_values(width, height, stored);
+    Some(niche)
 }
 
 /// The points of a closed polyline without its repeated last point.
@@ -432,5 +469,52 @@ mod from_curves_tests {
         assert!(doc.undo(), "one undo step");
         assert_eq!(holes_of(&doc, slabs[0]), 0, "the first slab is back");
         assert_eq!(holes_of(&doc, slabs[1]), 0, "the second slab is back");
+    }
+}
+
+#[cfg(test)]
+mod wall_tests {
+    use super::{FROM_CURVES, OPENING_NICHE};
+    use crate::Processor;
+    use crate::commands::run;
+    use curva_document::Document;
+    use curva_document::opo::OpoObject;
+    use curva_kernel::Curve;
+
+    fn niches(doc: &Document) -> Vec<OpoObject> {
+        doc.state()
+            .objects
+            .iter()
+            .filter_map(|o| doc.opo_object(o.id))
+            .filter(|o| o.opo_type == OPENING_NICHE)
+            .cloned()
+            .collect()
+    }
+
+    #[test]
+    fn an_upright_curve_on_a_wall_makes_a_niche_in_it() {
+        let mut doc = Document::default();
+        run(&mut doc, &["wall", "0,0", "5000,0", ""]);
+        let curve = doc.add(
+            Curve::polyline(
+                vec![
+                    [1000.0, 0.0, 900.0],
+                    [2000.0, 0.0, 900.0],
+                    [2000.0, 0.0, 2100.0],
+                    [1000.0, 0.0, 2100.0],
+                    [1000.0, 0.0, 900.0],
+                ],
+                false,
+            )
+            .expect("a curve"),
+        );
+        let mut processor = Processor::default();
+        processor.submit(&mut doc, "opening");
+        processor.submit(&mut doc, FROM_CURVES);
+        doc.select(&[curve]);
+        processor.submit(&mut doc, "");
+        let made = niches(&doc);
+        assert_eq!(made.len(), 1, "one niche for one curve");
+        assert!(made[0].host.is_some(), "the niche is hosted in the wall");
     }
 }
