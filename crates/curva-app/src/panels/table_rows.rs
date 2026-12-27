@@ -110,7 +110,7 @@ impl Curva {
         for column in self.doc.table_columns_of(id) {
             ui.horizontal(|ui| {
                 let mut shown = column.shown;
-                ui_kit::toggle(ui, &mut shown, &column.title);
+                ui_kit::toggle(ui, &mut shown, column.title.as_str());
                 if shown != column.shown {
                     self.undoable(|doc| doc.set_table_column_hidden(id, &column.key, !shown));
                 }
