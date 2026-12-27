@@ -354,3 +354,51 @@ mod group_view_tests {
         assert_eq!(doc.saved_view("Plan").map(|v| v.id), Some(first));
     }
 }
+
+#[cfg(test)]
+mod mark_undo_tests {
+    use crate::{Document, SavedView};
+
+    fn view(name: &str) -> SavedView {
+        SavedView {
+            id: 0,
+            crop: None,
+            name: name.to_owned(),
+            kind: "Top".to_owned(),
+            target: [0.0; 3],
+            yaw: 0.0,
+            pitch: 0.0,
+            distance: 10.0,
+            axes: None,
+            parallel: true,
+            lens: None,
+            style: None,
+            hidden_layers: None,
+            sun: None,
+            locked: false,
+        }
+    }
+
+    #[test]
+    fn one_undo_takes_the_mark_and_keeps_its_view_and_redo_links_it_again() {
+        let mut doc = Document::default();
+        doc.save_view(view("Detail 1"));
+        let view_id = doc.saved_view("Detail 1").expect("the view").id;
+        let before = doc.state().clone();
+        let line = doc.add(curva_kernel::Curve::line([0.0; 3], [1.0, 0.0, 0.0]).expect("a line"));
+        let group = doc.group(&[line]);
+        doc.name_group(group, "Detail 1");
+        doc.set_group_view(group, view_id);
+        doc.record_change(before);
+        assert!(doc.undo());
+        assert_eq!(
+            doc.state().group_named("Detail 1"),
+            None,
+            "the mark is gone"
+        );
+        assert!(doc.saved_view("Detail 1").is_some(), "the view stays");
+        assert!(doc.redo());
+        assert_eq!(doc.state().group_named("Detail 1"), Some(group));
+        assert_eq!(doc.view_of_group(group), Some(view_id));
+    }
+}

@@ -288,6 +288,11 @@ impl Curva {
                 if let (Some(id), Some(group)) = (id, self.doc.state().group_named(&name)) {
                     self.doc.set_group_view(group, id);
                 }
+                // Said here, as the view is not an undo step: one undo takes the mark and leaves this view.
+                let said = self
+                    .text
+                    .render(&Message::with("done.callout_view", vec![name.clone()]));
+                self.processor.note(said);
             }
             ViewRequest::SaveCPlane(name) => self.save_cplane_as(name),
             ViewRequest::RestoreView(name) => self.restore_view(&name),

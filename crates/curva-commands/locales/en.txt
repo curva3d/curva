@@ -1634,6 +1634,7 @@ prompt.revision.mark = Revision mark (Enter for {0})
 prompt.revision.description = What changed
 prompt.revision.by = By (Enter for "{0}")
 done.revision = Revision {0} added to this sheet.
+done.callout_view = Detail {0} was added to the Views panel.
 prompt.titleblock.project = Project (Enter keeps "{0}")
 prompt.titleblock.title = Drawing title (Enter keeps "{0}")
 prompt.titleblock.drawn_by = Drawn by (Enter keeps "{0}")
