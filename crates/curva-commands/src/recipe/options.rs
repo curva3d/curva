@@ -72,6 +72,12 @@ pub enum OptionKind {
     /// A name, typed after choosing it, such as a hatch pattern's; one of the recipe's
     /// [`Recipe::choices`](super::Recipe::choices) when it gives them. Remembered between runs.
     Name(&'static str),
+    /// Takes a point after it is chosen, as a tangent's direction does: the point is asked
+    /// (`prompt`) and read back with [`Context::aim`](super::Context::aim). Undo takes it back.
+    Aim {
+        /// The prompt that asks for the point.
+        prompt: &'static str,
+    },
     /// A pick on a mesh, a face or an edge, that fills the number option `fills`: chosen, it asks
     /// for the pick (`prompt`), then the value the recipe gives the pick
     /// ([`Recipe::value_of_pick`](super::Recipe::value_of_pick)) goes into `fills`, and the options
@@ -309,6 +315,17 @@ impl OptionDef {
         Self {
             name,
             kind: OptionKind::Finish,
+            per: None,
+        }
+    }
+
+    /// An option that takes a point after it is chosen, such as a tangent's direction (see
+    /// [`OptionKind::Aim`]); the point is read with [`Context::aim`](super::Context::aim).
+    #[must_use]
+    pub const fn aim(name: &'static str, prompt: &'static str) -> Self {
+        Self {
+            name,
+            kind: OptionKind::Aim { prompt },
             per: None,
         }
     }

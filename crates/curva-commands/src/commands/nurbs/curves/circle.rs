@@ -299,6 +299,14 @@ impl Recipe for Circle {
         }
     }
 
+    /// Ends only with enough points: the command stays open and asks again otherwise.
+    fn finish_check(&self, cx: &Context<'_>) -> Result<(), Message> {
+        if matches!(cx.mode, Some(FIT_POINTS)) && run_points(cx).len() < 3 {
+            return Err(Message::new("error.circle_three_points"));
+        }
+        Ok(())
+    }
+
     fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
         if cx.mode == Some(TANGENT) {
             return tangent_made(cx);
@@ -558,6 +566,14 @@ mod tests {
         );
         let circle = doc.state().objects.last().unwrap().curve().unwrap();
         assert!((circle.length().unwrap() - TAU * 5.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn fit_through_two_points_stays_open_with_the_reason() {
+        let mut doc = Document::default();
+        let processor = run(&mut doc, &["circle", "fitpoints", "0,0", "5,0", ""]);
+        assert!(processor.prompt().unwrap().contains("three"));
+        assert!(doc.state().objects.is_empty());
     }
 
     #[test]
