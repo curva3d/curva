@@ -1430,9 +1430,14 @@ fn changed_one_by_one(
         .filter(|(o, _)| o.shape.body().is_some())
         .count();
     let light = cx.previewing && bodies > MOST_GHOSTED_BODIES;
+    // A door or window goes with its wall, even a hidden or locked one, when the wall is changed.
+    let changing: Vec<u64> = each.iter().map(|(o, _)| o.id).collect();
     for (object, change) in each {
-        // Hidden objects and those on locked layers never move. A copy of one is still made.
-        if !copy && (object.hidden || cx.doc.state().layer_locked(object.layer)) {
+        // Hidden objects and those on locked layers never move, unless their wall is changing
+        // and they go with it. A copy of one is still made.
+        let with_wall = matches!(&object.shape, curva_document::Shape::Opo(opo)
+            if opo.host.is_some_and(|host| changing.contains(&host.wall)));
+        if !copy && !with_wall && (object.hidden || cx.doc.state().layer_locked(object.layer)) {
             continue;
         }
         if light && object.shape.body().is_some() {
