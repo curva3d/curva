@@ -8,7 +8,7 @@ use crate::contexts::{Contexts, representation, sub_contexts};
 use crate::step::{Arg, Writer};
 use crate::storeys::{Storey, spatial_tree};
 use crate::{Ids, axis3, local_placement, product_definition, relate_contained};
-use curva_kernel::{Body, BodyMesh};
+use curva_kernel::Body;
 
 /// Writes the faces of `body` as an IfcTriangulatedFaceSet, with coordinates multiplied by `to_mm`
 /// (millimetres per model unit), and returns the id of the IfcShapeRepresentation that holds it.
@@ -24,7 +24,7 @@ pub(crate) fn solid_shape(
     to_mm: f64,
 ) -> Result<u32, String> {
     let mesh = body.mesh().map_err(|e| e.0)?;
-    let face_set = triangulated_face_set(w, &mesh, to_mm);
+    let face_set = triangulated_face_set(w, &mesh.positions, &mesh.triangles, to_mm);
     Ok(representation(
         w,
         contexts.body,
@@ -44,15 +44,18 @@ pub(crate) fn product_placement(w: &mut Writer, relative_to: u32, origin: [f64; 
 /// The triangles of a mesh as an IFCTRIANGULATEDFACESET, closed when every edge is shared by
 /// exactly two triangles (edges taken between positions, not between the copies a face's corners
 /// make).
-fn triangulated_face_set(w: &mut Writer, mesh: &BodyMesh, to_mm: f64) -> u32 {
-    let points: Vec<Arg> = mesh
-        .positions
+pub(crate) fn triangulated_face_set(
+    w: &mut Writer,
+    points: &[[f64; 3]],
+    triangles: &[[u32; 3]],
+    to_mm: f64,
+) -> u32 {
+    let args: Vec<Arg> = points
         .iter()
         .map(|p| Arg::List(p.iter().map(|v| Arg::Real(v * to_mm)).collect::<Vec<_>>()))
         .collect();
-    let coords = w.add("IFCCARTESIANPOINTLIST3D", &[Arg::List(points)]);
-    let indices: Vec<Arg> = mesh
-        .triangles
+    let coords = w.add("IFCCARTESIANPOINTLIST3D", &[Arg::List(args)]);
+    let indices: Vec<Arg> = triangles
         .iter()
         .map(|t| {
             Arg::List(
@@ -62,7 +65,7 @@ fn triangulated_face_set(w: &mut Writer, mesh: &BodyMesh, to_mm: f64) -> u32 {
             )
         })
         .collect();
-    let closed = is_closed(mesh);
+    let closed = is_closed(points, triangles);
     w.add(
         "IFCTRIANGULATEDFACESET",
         &[
@@ -77,11 +80,10 @@ fn triangulated_face_set(w: &mut Writer, mesh: &BodyMesh, to_mm: f64) -> u32 {
 }
 
 /// Whether every edge between two positions is shared by exactly two triangles.
-fn is_closed(mesh: &BodyMesh) -> bool {
+fn is_closed(points: &[[f64; 3]], triangles: &[[u32; 3]]) -> bool {
     // Positions that are the same point share one number, however many faces meet there.
     let mut same: BTreeMap<[u64; 3], usize> = BTreeMap::new();
-    let key: Vec<usize> = mesh
-        .positions
+    let key: Vec<usize> = points
         .iter()
         .map(|p| {
             let k = p.map(f64::to_bits);
@@ -90,7 +92,7 @@ fn is_closed(mesh: &BodyMesh) -> bool {
         })
         .collect();
     let mut uses: BTreeMap<(usize, usize), usize> = BTreeMap::new();
-    for t in &mesh.triangles {
+    for t in triangles {
         for (a, b) in [(t[0], t[1]), (t[1], t[2]), (t[2], t[0])] {
             let (a, b) = (key[a as usize], key[b as usize]);
             if a == b {

@@ -16,7 +16,9 @@ use curva_document::fields::FieldContext;
 /// Default): Rhino's thinnest common width, visible on paper. A width set to 0 stays a hairline.
 pub const DEFAULT_PRINT_WIDTH: f64 = 0.13;
 
+mod covers;
 mod detail;
+mod detail_cut;
 pub use detail::{CutStyle, PlanKeeper, plan_keeper, plan_overhead, plan_page};
 pub mod plan;
 mod raster;
