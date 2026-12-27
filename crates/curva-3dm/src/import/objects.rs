@@ -703,6 +703,19 @@ fn opo_in(
         let wall = (kept.wall.as_deref())
             .and_then(|wall| numbers.get(&Uuid::parse(wall)))
             .copied();
+        // A door whose wall stayed as drawn stays as drawn too: it has no OPO wall to sit in.
+        let wall_drawn = wall.is_some_and(|w| {
+            (state.objects.iter())
+                .find(|o| o.id == w)
+                .is_some_and(|o| matches!(&o.shape, Shape::Instance(i) if !evenly(&i.placement)))
+        });
+        if wall_drawn {
+            report.notes.push(format!(
+                "{} in a wall that stayed as drawn in another program: kept as drawn too",
+                kept.key
+            ));
+            continue;
+        }
         let Some(slot) =
             (numbers.get(&a.id)).and_then(|id| state.objects.iter_mut().find(|o| o.id == *id))
         else {
@@ -711,6 +724,15 @@ fn opo_in(
         let Shape::Instance(instance) = slot.shape else {
             continue;
         };
+        if !evenly(&instance.placement) {
+            // Stretched unevenly in the other program: its shape there wins, so it stays the
+            // instance it was drawn as, and the report says so.
+            report.notes.push(format!(
+                "{} changed in another program, unevenly stretched: kept as drawn there, not as an OPO object",
+                kept.key
+            ));
+            continue;
+        }
         let made = std::sync::Arc::make_mut(slot);
         made.shape =
             Shape::Opo(kept.object_in(instance.definition, &instance.placement, wall, scale));
@@ -764,4 +786,21 @@ fn blocks_in(
             plan: None,
         });
     }
+}
+
+/// Whether a placement moves, turns and scales evenly only: its three axes are at right angles
+/// and of one length (a mirror included). Any other placement stretches the object unevenly.
+fn evenly(p: &[[f64; 4]; 4]) -> bool {
+    let dot = |a: [f64; 4], b: [f64; 4]| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    let (x, y, z) = (p[0], p[1], p[2]);
+    let len = dot(x, x);
+    if len <= 1e-18 {
+        return false;
+    }
+    let tol = 1e-6 * len;
+    (dot(y, y) - len).abs() <= tol
+        && (dot(z, z) - len).abs() <= tol
+        && dot(x, y).abs() <= tol
+        && dot(y, z).abs() <= tol
+        && dot(x, z).abs() <= tol
 }
