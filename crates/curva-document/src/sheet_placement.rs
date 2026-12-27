@@ -290,3 +290,51 @@ mod tests {
         assert_eq!(doc.sheets_using_view(plan), vec![a]);
     }
 }
+
+impl Document {
+    /// `copy_layout`, also giving the copy of each object on the layout by its old id: the copy
+    /// of a detail's frame is what its copied detail shows.
+    pub(crate) fn copy_layout_frames(
+        &mut self,
+        id: u64,
+        name: String,
+    ) -> Option<(u64, std::collections::BTreeMap<u64, u64>)> {
+        let index = self.state.layouts.iter().position(|l| l.id == id)?;
+        let copy = self.state.next_layout;
+        self.state.next_layout += 1;
+        let mut layout = self.state.layouts[index].clone();
+        layout.id = copy;
+        layout.name = name;
+        // No two sheets have the same number.
+        layout.user_text.remove(crate::layout_folders::NUMBER);
+        self.state.layouts.insert(index + 1, layout);
+        let on_it: Vec<crate::Object> = self
+            .state
+            .objects
+            .iter()
+            .filter(|o| o.space == Some(id))
+            .map(|o| crate::Object::clone(o))
+            .collect();
+        let mut renamed = std::collections::BTreeMap::new();
+        for mut object in on_it {
+            renamed.insert(object.id, self.state.next_id);
+            object.id = self.state.next_id;
+            self.state.next_id += 1;
+            object.space = Some(copy);
+            self.state.objects.push(std::sync::Arc::new(object));
+        }
+        // The copy's details follow the copies of their frames.
+        if let Some(layout) = self.state.layouts.iter_mut().find(|l| l.id == copy) {
+            layout
+                .details
+                .retain_mut(|detail| match renamed.get(&detail.frame) {
+                    Some(frame) => {
+                        detail.frame = *frame;
+                        true
+                    }
+                    None => false,
+                });
+        }
+        Some((copy, renamed))
+    }
+}
