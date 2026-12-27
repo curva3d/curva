@@ -296,14 +296,7 @@ impl<R: Recipe> RecipeCommand<R> {
                         && match step.only {
                             Only::Any => true,
                             Only::Curves => o.curve().is_some(),
-                            Only::CurvesOrWalls => {
-                                o.curve().is_some()
-                                    || matches!(
-                                        &o.shape,
-                                        curva_document::Shape::Opo(object)
-                                            if object.opo_type == curva_architecture::walls::WALL_TYPE
-                                    )
-                            }
+                            Only::CurvesOrWalls => o.curve().is_some() || pieces::is_wall(o),
                             Only::Bodies => o.shape.body().is_some(),
                             Only::Measurable => {
                                 o.shape.body().is_some() || o.shape.mesh().is_some()
@@ -377,7 +370,18 @@ impl<R: Recipe> RecipeCommand<R> {
             return Step::Failed(message);
         }
         let memory = self.context(doc, &self.values).memory_key(option);
-        doc.remember(&memory, value);
+        let kept = if matches!(
+            option.kind,
+            OptionKind::Distance {
+                millimetres: true,
+                ..
+            }
+        ) {
+            value * doc.state().unit.millimetres()
+        } else {
+            value
+        };
+        doc.remember(&memory, kept);
         // One number for a two-length option is both.
         if matches!(option.kind, OptionKind::Distances(_)) {
             doc.remember(&second_key(&memory), value);
@@ -623,9 +627,7 @@ impl<R: Recipe> RecipeCommand<R> {
             && let Some(step) = self.steps(doc).get(self.values.len()).cloned()
             && step.kind == Kind::PickPart
             && !matches!(crate::commands::curve_at(doc, at, ON_CURVE), Ok(Some(_)))
-            && !(step.walls
-                && crate::commands::wall_point_at(doc, at, crate::commands::WALL_PICK_REACH)
-                    .is_some())
+            && !(step.walls && pieces::on_a_wall(doc, at))
         {
             return Some(self.ask(doc));
         }
@@ -696,7 +698,10 @@ impl<R: Recipe> RecipeCommand<R> {
         Step::Ask(Request {
             prompt: Message::with(
                 "prompt.option.number",
-                vec![name.to_owned(), value.to_string()],
+                vec![
+                    name.to_owned(),
+                    format!("{value}{}", pieces::value_suffix::<R>(doc, name)),
+                ],
             ),
             allow_empty: true,
             ..Request::new("prompt.option.number", Kind::Number)

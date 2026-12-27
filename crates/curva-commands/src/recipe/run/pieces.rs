@@ -45,6 +45,7 @@ pub(super) fn add_derived(
     let each = derived.into_iter().zip(layers).zip(looks);
     each.map(|((derived, layer), look)| {
         let id = doc.add_shape_on(derived.shape, layer);
+        doc.carry_detail(derived.from, id);
         if let Some(look) = look {
             doc.rename(&[id], &look.name);
             doc.set_colour(&[id], look.colour);
@@ -89,5 +90,31 @@ pub(super) fn group_runs(doc: &mut Document, added: &[u64], counts: &[usize]) {
             doc.group(group);
         }
         rest = after;
+    }
+}
+
+/// Whether an object is a wall, which a step that takes curves or walls may pick.
+pub(super) fn is_wall(object: &curva_document::Object) -> bool {
+    matches!(&object.shape, curva_document::Shape::Opo(opo) if opo.opo_type == curva_architecture::walls::WALL_TYPE)
+}
+
+/// Whether a click at `at` is on a wall's path, within the reach a pick has.
+pub(super) fn on_a_wall(doc: &curva_document::Document, at: curva_kernel::Point) -> bool {
+    crate::commands::wall_point_at(doc, at, crate::commands::WALL_PICK_REACH).is_some()
+}
+
+/// What a number option's value is measured in, written after it in the prompt: a length is in
+/// the model's unit, as the wall's Height is, and any other number has none.
+pub(super) fn value_suffix<R: crate::recipe::Recipe>(
+    doc: &curva_document::Document,
+    name: &str,
+) -> &'static str {
+    let length = R::OPTIONS
+        .iter()
+        .any(|o| o.name == name && o.kind.is_length());
+    if length {
+        curva_document::Measure::length(doc.state().unit).suffix()
+    } else {
+        ""
     }
 }

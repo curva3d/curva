@@ -10,9 +10,11 @@ use curva_kernel::{Curve, Point, cross};
 
 mod distance;
 mod enter;
+mod history;
 mod named_value;
 mod pointer;
 use enter::let_go_of_picks;
+pub use history::HistoryLine;
 
 struct Active {
     def: &'static CommandDef,
@@ -44,6 +46,8 @@ pub struct Processor {
     /// Whether a click just used what was being typed, so the interface clears it.
     typed_used: bool,
     log: Vec<String>,
+    /// The past as the command line shows it.
+    history: history::History,
     /// Which lines of the log are errors, by index, so the interface can show them as errors.
     error_lines: Vec<usize>,
     text: Translations,
@@ -71,6 +75,7 @@ impl Default for Processor {
             typed_used: false,
             log: Vec::new(),
             error_lines: Vec::new(),
+            history: history::History::default(),
             text: Translations::english(),
             view_requests: std::collections::VecDeque::new(),
             dialogs: false,
@@ -368,6 +373,7 @@ impl Processor {
 
     /// Adds a line to the log, for reports from outside the command line.
     pub fn note(&mut self, line: String) {
+        self.history.say(line.clone(), false);
         self.log.push(line);
     }
 
@@ -394,9 +400,11 @@ impl Processor {
 
     fn say(&mut self, message: &Message) {
         let line = self.text.render(message);
-        if message.key.starts_with("error.") {
+        let error = message.key.starts_with("error.");
+        if error {
             self.error_lines.push(self.log.len());
         }
+        self.history.say(line.clone(), error);
         self.log.push(line);
     }
 
@@ -467,6 +475,7 @@ impl Processor {
             selection_at_pick: Vec::new(),
             typed: false,
         });
+        self.history.start(def.name);
         self.advance(doc, None);
     }
 
@@ -597,10 +606,14 @@ impl Processor {
                 doc.select(&selection);
             }
             self.say(&Message::new("note.cancelled"));
+            self.history.end();
         }
     }
 
     fn advance(&mut self, doc: &mut Document, answer: Option<Answer>) {
+        if let Some(answer) = &answer {
+            self.keep_answer(doc, answer);
+        }
         if let Some(Answer::Point(point)) = &answer {
             self.last_point = Some(*point);
         }
@@ -693,6 +706,18 @@ impl Processor {
         self.say(message);
     }
 
+    /// A model just opened shows whole in every viewport, rather than wherever the views were
+    /// looking in the model before it; then each viewport the file saved a view for shows that
+    /// view, as Rhino does (#479).
+    fn show_opened(&mut self, doc: &mut Document) {
+        if doc.take_just_opened() {
+            self.view_requests.push_back(ViewRequest::ZoomExtents);
+            if doc.has_opened_views() {
+                self.view_requests.push_back(ViewRequest::OpenedViews);
+            }
+        }
+    }
+
     /// What the command does with its next `step`.
     fn take_step(&mut self, doc: &mut Document, step: Step) {
         let Some(active) = self.active.as_mut() else {
@@ -741,20 +766,14 @@ impl Processor {
                 if let Some(message) = message {
                     self.say(&message);
                 }
-                // A model just opened shows whole in every viewport, rather than wherever the
-                // views were looking in the model before it; then each viewport the file saved a
-                // view for shows that view, as Rhino does (#479).
-                if doc.take_just_opened() {
-                    self.view_requests.push_back(ViewRequest::ZoomExtents);
-                    if doc.has_opened_views() {
-                        self.view_requests.push_back(ViewRequest::OpenedViews);
-                    }
-                }
+                self.history.end();
+                self.show_opened(doc);
                 // Solids the file was read with quickly are healed in the background (#476).
                 self.start_repairs(doc);
             }
             Step::View(request) => {
                 self.active = None;
+                self.history.end();
                 self.view_requests.push_back(request);
             }
             Step::Dropped(message) => self.drop_command(doc, &message),
@@ -769,6 +788,7 @@ impl Processor {
                     }
                 }
                 self.say(&message);
+                self.history.end();
             }
         }
     }
@@ -1188,6 +1208,31 @@ mod tests {
             processor.submit(&mut doc, typed);
         }
         assert_eq!(doc.state().objects.len(), 2);
+    }
+
+    #[test]
+    fn a_length_option_says_its_unit_in_the_prompt() {
+        let mut doc = Document::default();
+        let line = doc.add(curva_kernel::Curve::line([0.0; 3], [5000.0, 0.0, 0.0]).unwrap());
+        doc.select(&[line]);
+        let mut processor = Processor::default();
+        processor.submit(&mut doc, "wallfromcurves");
+        processor.submit(&mut doc, "height");
+        let question = processor.question().unwrap_or_default();
+        assert!(question.contains("3000 mm"), "{question}");
+    }
+
+    #[test]
+    fn a_length_default_shows_its_real_size_in_a_metre_model() {
+        let mut doc = Document::default();
+        doc.set_unit(curva_document::Unit::Metres, false);
+        let line = doc.add(curva_kernel::Curve::line([0.0; 3], [5.0, 0.0, 0.0]).unwrap());
+        doc.select(&[line]);
+        let mut processor = Processor::default();
+        processor.submit(&mut doc, "wallfromcurves");
+        processor.submit(&mut doc, "height");
+        let question = processor.question().unwrap_or_default();
+        assert!(question.contains("<3 m>"), "{question}");
     }
 
     #[test]

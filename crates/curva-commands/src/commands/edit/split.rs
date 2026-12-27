@@ -1,14 +1,18 @@
 //! `Split`, as in Rhino: cuts curves where they cross the cutting curves, and surfaces along the
-//! cutting curves on them (#710), keeping every piece. Rhino's `Point`, `Isocurve` and `Shrink`, and
-//! cutting by surfaces, are still to come (`docs/commands/rhino-reference.md`).
+//! cutting curves on them (#710), keeping every piece. `Point` cuts curves at points picked on
+//! them (each taken to the nearest place on the curve), then Enter ends the points. Rhino's
+//! `Isocurve` and `Shrink`, and cutting by surfaces, are still to come
+//! (`docs/commands/rhino-reference.md`).
 
 use super::split_wall::{cut_wall, wall_path};
 use crate::Message;
 use crate::commands::nurbs::surfaces::split_srf::split_pieces;
 use crate::commands::{bodies_of, curves_of, cut_by};
-use crate::recipe::{Context, Derived, Edit, Made, Recipe, StepDef, Value};
+use crate::recipe::{Context, Derived, Edit, Made, OptionDef, Recipe, StepDef, Value, run_points};
 use curva_document::Shape;
 use curva_kernel::{Curve, Point};
+
+const POINT: &str = "Point";
 
 /// The recipe.
 #[derive(Default)]
@@ -16,16 +20,48 @@ pub struct Split;
 
 impl Recipe for Split {
     const NAME: &'static str = "split";
+    const OPTIONS: &'static [OptionDef] = &[OptionDef::mode(POINT)];
 
     fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
         let mut steps = vec![StepDef::objects("prompt.split.objects")];
-        if !cx.values.is_empty() {
-            steps.push(StepDef::objects("prompt.split.cutters").curves_or_walls());
+        if cx.values.is_empty() {
+            return steps;
         }
+        if cx.mode == Some(POINT) {
+            // One step for each point already picked, then one more until Enter ends the run.
+            let picked = run_points(cx).len();
+            for i in 0..picked {
+                steps.push(StepDef::point(if i == 0 {
+                    "prompt.split.point"
+                } else {
+                    "prompt.split.next_point"
+                }));
+            }
+            if cx.values.last() != Some(&Value::Empty) {
+                let mut step = StepDef::point(if picked == 0 {
+                    "prompt.split.point"
+                } else {
+                    "prompt.split.next_point"
+                });
+                if picked > 0 {
+                    step = step.optional();
+                }
+                steps.push(step);
+            }
+            return steps;
+        }
+        steps.push(
+            StepDef::objects("prompt.split.cutters")
+                .curves_or_walls()
+                .offering(&[POINT]),
+        );
         steps
     }
 
     fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
+        if cx.mode == Some(POINT) {
+            return split_at_points(cx);
+        }
         let (Some(Value::Objects(targets)), Some(Value::Objects(cutter_ids))) =
             (cx.values.first(), cx.values.get(1))
         else {
@@ -118,11 +154,90 @@ fn cut_walls(
     Ok(())
 }
 
+/// `Point`: cuts each curve among the targets at the picked points, each taken to the nearest
+/// place on that curve. Surfaces are not cut this way.
+fn split_at_points(cx: &Context<'_>) -> Result<Made, Message> {
+    let Some(Value::Objects(targets)) = cx.values.first() else {
+        return Ok(Made::default());
+    };
+    let picks = run_points(cx);
+    let mut made = Made::default();
+    for (id, curve) in curves_of(cx.doc, targets) {
+        let on_curve = picks
+            .iter()
+            .map(|p| curve.closest_point(*p))
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|e| Message::with("error.geometry", vec![e.to_string()]))?;
+        let pieces = curve
+            .cut_at(&on_curve)
+            .map_err(|e| Message::with("error.geometry", vec![e.to_string()]))?;
+        if pieces.len() >= 2 {
+            made.remove.push(id);
+            made.derived.extend(pieces.into_iter().map(|piece| Derived {
+                shape: Shape::Curve(piece),
+                from: id,
+                history: None,
+            }));
+        }
+    }
+    if made.derived.is_empty() {
+        return Err(Message::new("error.nothing_to_cut"));
+    }
+    made.message = Some(Message::with(
+        "done.split",
+        vec![made.derived.len().to_string()],
+    ));
+    Ok(made)
+}
+
 #[cfg(test)]
 mod tests {
     use crate::Processor;
     use curva_document::Document;
     use curva_kernel::Curve;
+
+    #[test]
+    fn point_cuts_a_curve_at_the_picked_points() {
+        let mut doc = Document::default();
+        let target = doc.add(Curve::line([0.0; 3], [10.0, 0.0, 0.0]).unwrap());
+        let mut processor = Processor::default();
+        doc.select(&[target]);
+        processor.submit(&mut doc, "split");
+        processor.submit(&mut doc, "");
+        processor.submit(&mut doc, "point");
+        processor.submit(&mut doc, "4,0,0");
+        processor.submit(&mut doc, "7,0,0");
+        processor.submit(&mut doc, "");
+        let mut lengths: Vec<f64> = doc
+            .state()
+            .objects
+            .iter()
+            .filter_map(|o| o.curve()?.length().ok())
+            .collect();
+        lengths.sort_by(f64::total_cmp);
+        assert_eq!(lengths.len(), 3, "{lengths:?}");
+        assert!(
+            (lengths[0] - 3.0).abs() < 1e-6
+                && (lengths[1] - 3.0).abs() < 1e-6
+                && (lengths[2] - 4.0).abs() < 1e-6,
+            "{lengths:?}"
+        );
+    }
+
+    #[test]
+    fn point_off_the_curve_is_taken_to_its_nearest_place() {
+        let mut doc = Document::default();
+        let target = doc.add(Curve::line([0.0; 3], [10.0, 0.0, 0.0]).unwrap());
+        let mut processor = Processor::default();
+        doc.select(&[target]);
+        processor.submit(&mut doc, "split");
+        processor.submit(&mut doc, "");
+        processor.submit(&mut doc, "point");
+        processor.submit(&mut doc, "4,3,0");
+        processor.submit(&mut doc, "");
+        assert_eq!(doc.state().objects.len(), 2);
+        assert!(doc.state().objects.iter().all(|o| o.id != target));
+    }
 
     #[test]
     fn a_surface_splits_along_a_curve_as_in_rhino() {
