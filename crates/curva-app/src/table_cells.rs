@@ -108,16 +108,20 @@ impl Curva {
     }
 
     /// Types the editor's words into its cell, as one undo step; a refused cell says why.
-    fn commit_cell(&mut self, editing: &CellEditing) {
+    fn commit_cell(&mut self, editing: &CellEditing) -> bool {
         let (table, line, column) = (editing.table, editing.line, editing.column);
         let words = editing.words.clone();
         let mut result = Ok(());
         self.table_undo_step(|doc: &mut Document| {
             result = doc.set_table_cell(table, line, column, &words);
         });
-        if let Err(key) = result {
-            let said = self.text.render(&Message::new(key));
-            self.processor.note(said);
+        match result {
+            Ok(()) => true,
+            Err(key) => {
+                let said = self.text.render(&Message::new(key));
+                self.processor.note(said);
+                false
+            }
         }
     }
 
@@ -145,7 +149,7 @@ impl Curva {
         let enter = ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Enter));
         let tab = ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Tab));
         let escape = ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape));
-        egui::Area::new(egui::Id::NULL.with("table cell editor"))
+        let area = egui::Area::new(egui::Id::NULL.with("table cell editor"))
             .fixed_pos(editing.at + ui_kit::BESIDE_POINTER)
             .order(egui::Order::Foreground)
             .show(ctx, |ui| {
@@ -163,13 +167,19 @@ impl Curva {
         if escape {
             return;
         }
-        if enter {
-            self.commit_cell(&editing);
-            return;
-        }
-        if tab {
-            self.commit_cell(&editing);
-            self.open_next_cell(editing.table, editing.line, editing.column, editing.at);
+        let pressed_outside = ctx.input(|i| i.pointer.any_pressed())
+            && ctx
+                .input(|i| i.pointer.press_origin())
+                .is_some_and(|p| !area.response.rect.contains(p));
+        if enter || tab || pressed_outside {
+            // A refused value keeps the editor open, with the reason in the command bar.
+            if !self.commit_cell(&editing) {
+                self.cell_editing.open = Some(editing);
+                return;
+            }
+            if tab {
+                self.open_next_cell(editing.table, editing.line, editing.column, editing.at);
+            }
             return;
         }
         self.cell_editing.open = Some(editing);
