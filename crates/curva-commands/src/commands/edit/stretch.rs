@@ -10,6 +10,7 @@
 use crate::commands::edit::support::{bounds_of, middle};
 use crate::{Kind, Message, Request};
 use curva_document::blocks::{PLACED_AS_IS, followed_by, stretched_by};
+use curva_document::opo::PATH;
 use curva_document::{Document, Shape};
 use curva_kernel::{Curve, KernelError, Point, dot, sub};
 
@@ -88,8 +89,9 @@ pub(crate) fn moved_rigidly(
 /// The new shapes of the walls and other OPO objects among `ids` that a stretch by `along`, about
 /// `origin`, makes: their points stretched, and their height and base offset scaled by the
 /// vertical factor of the stretch, so they stay as they are unless the vertical is covered. Their
-/// layer thicknesses stay the same, as a construction does. A door or window is not in this
-/// list: it keeps its size, and is placed by its wall.
+/// layer thicknesses stay the same, as a construction does. The doors and windows in a stretched
+/// wall come with it, each at the same fraction of the wall's length along the wall, with its size
+/// kept. A door or window whose wall is not stretched is not in the list.
 pub(crate) fn opo_stretched(
     doc: &Document,
     ids: &[u64],
@@ -99,15 +101,41 @@ pub(crate) fn opo_stretched(
     let m = along.iter().fold(PLACED_AS_IS, |m, (axis, factor)| {
         followed_by(&m, &stretched_by(origin, *axis, *factor))
     });
-    doc.state()
-        .objects
-        .iter()
-        .filter(|o| ids.contains(&o.id))
-        .filter_map(|o| match &o.shape {
-            Shape::Opo(opo) if opo.host.is_none() => Some((o.id, Shape::Opo(opo.stretched(&m)))),
-            _ => None,
-        })
-        .collect()
+    let mut made = Vec::new();
+    for (id, opo) in doc.state().objects.iter().filter_map(|o| match &o.shape {
+        Shape::Opo(opo) if ids.contains(&o.id) && opo.host.is_none() => Some((o.id, opo)),
+        _ => None,
+    }) {
+        let stretched = opo.stretched(&m);
+        let before = opo.inputs.get(PATH).map_or(0.0, |path| path_length(path));
+        let after = stretched
+            .inputs
+            .get(PATH)
+            .map_or(0.0, |path| path_length(path));
+        let ratio = if before > f64::EPSILON {
+            after / before
+        } else {
+            1.0
+        };
+        for door in doc.hosted_by(id) {
+            let Some(mut hosted) = doc.opo_object(door).cloned() else {
+                continue;
+            };
+            if let Some(host) = hosted.host.as_mut() {
+                host.distance *= ratio;
+            }
+            made.push((door, Shape::Opo(hosted)));
+        }
+        made.push((id, Shape::Opo(stretched)));
+    }
+    made
+}
+
+/// The length of a path through its points, in three dimensions.
+fn path_length(path: &[Point]) -> f64 {
+    path.windows(2)
+        .map(|pair| dot(sub(pair[1], pair[0]), sub(pair[1], pair[0])).sqrt())
+        .sum()
 }
 
 /// The message that ends a stretch: how many of `ids` it stretched, what stayed the same, and how
@@ -141,7 +169,8 @@ pub(crate) fn stretch_report(ids: &[u64], made: &[(u64, Shape)]) -> Message {
 }
 
 /// Why a stretch leaves some of the objects it was given alone.
-const LEFT_ALONE: &str = "doors and windows, and objects this command does not stretch";
+const LEFT_ALONE: &str =
+    "doors and windows without a stretched wall, and objects this command does not stretch";
 
 /// Puts the new shapes in place of their objects, and returns the ids that now hold them. For a
 /// copy, adds them as new objects on the objects' layers and leaves the objects as they were.
