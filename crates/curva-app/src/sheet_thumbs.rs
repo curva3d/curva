@@ -39,6 +39,8 @@ pub(crate) struct Thumbnails {
     working: Option<Job>,
     /// How many sheets' pictures have been worked out, so a still model can be seen to work out none.
     computed: usize,
+    /// Which file the pictures were made from: they are kept for that file only.
+    identity: Option<u64>,
 }
 
 /// The cheap signal that the model may have changed: the undo history's place and the counts of objects, sheets and
@@ -101,6 +103,18 @@ impl Thumbnails {
             state.layouts.len(),
             layers_signal(doc),
         );
+        // Another file's pictures can have the same signal (two files just opened have the same
+        // undo mark), so the file is checked first and the pictures are let go when it changes.
+        let identity = identity_of(doc);
+        if self.identity != Some(identity) {
+            self.identity = Some(identity);
+            self.made.clear();
+            self.textures.clear();
+            self.current.clear();
+            self.stale.clear();
+            self.working = None;
+            self.seen = None;
+        }
         if self.seen.map(|(seen, _)| seen) == Some(signal) {
             return;
         }
@@ -209,6 +223,15 @@ fn draw(doc: &Document, sheet: u64) -> Option<egui::ColorImage> {
 
 /// The layers as a picture reads them: visibility, lock, colour, print width and linetype. Hashed on each look, which is
 /// cheap for the few layers a model has, so a layer change is seen even when it is not an undo step.
+/// The file a model is from, with its id counters: a different file has a different one.
+fn identity_of(doc: &Document) -> u64 {
+    let mut hasher = DefaultHasher::new();
+    doc.path().hash(&mut hasher);
+    doc.state().next_id.hash(&mut hasher);
+    doc.state().next_layout.hash(&mut hasher);
+    hasher.finish()
+}
+
 fn layers_signal(doc: &Document) -> u64 {
     let mut hasher = DefaultHasher::new();
     for layer in &doc.state().layers {
@@ -351,6 +374,37 @@ mod tests {
         let since = Instant::now();
         assert!(!still(since, since + Duration::from_millis(400)));
         assert!(still(since, since + Duration::from_millis(600)));
+    }
+
+    /// Two files just opened have the same undo mark, so their signals can match; the pictures of
+    /// the first must not be kept for the second.
+    #[test]
+    fn pictures_of_one_file_are_not_kept_for_another() {
+        let dir = std::env::temp_dir().join(format!("curva-thumbs-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("a folder");
+        let (first_path, second_path) = (dir.join("first.curva"), dir.join("second.curva"));
+        let mut first = Document::default();
+        first.add_layout("A".to_owned(), PAPER_SIZES[1], true);
+        first.add_annotation(text());
+        first.save(&first_path).expect("the first file saves");
+        let mut second = Document::default();
+        second.add_layout("A".to_owned(), PAPER_SIZES[1], true);
+        second.add_annotation(text());
+        second.save(&second_path).expect("the second file saves");
+        let first = Document::open(&first_path).expect("the first file opens");
+        let second = Document::open(&second_path).expect("the second file opens");
+        let mut thumbs = Thumbnails::default();
+        let now = Instant::now();
+        thumbs.refresh(&first, now);
+        drawn(&mut thumbs);
+        assert!(!thumbs.made.is_empty());
+        thumbs.refresh(&second, now);
+        assert!(
+            thumbs.made.is_empty(),
+            "the first file's pictures were kept for the second"
+        );
+        assert_eq!(thumbs.stale.len(), 1, "the second file's sheet is drawn");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
