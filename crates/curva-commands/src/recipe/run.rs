@@ -306,6 +306,11 @@ impl<R: Recipe> RecipeCommand<R> {
                             }
                             Only::Grouped => o.group.is_some(),
                             Only::Hidden => doc.can_show(o),
+                            Only::Slabs => matches!(
+                                &o.shape,
+                                curva_document::Shape::Opo(x)
+                                    if x.opo_type == curva_architecture::slabs::SLAB_TYPE
+                            ),
                             Only::ClosedCurves => {
                                 o.curve().is_some_and(|c| c.is_closed().unwrap_or(false))
                                     && !doc.state().clipping_planes.iter().any(|c| c.frame == o.id)

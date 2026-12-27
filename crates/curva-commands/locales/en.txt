@@ -2137,3 +2137,6 @@ error.railing.no_curves = Pick the lines and polylines the railings follow: none
 prompt.railing.curves = Pick the lines and polylines the railings follow
 done.railing = Made a railing.
 error.railing.straight = Pick lines, polylines or curves: a railing follows the path they make.
+error.railing.not_slab = Pick a slab, then its sides: the railing follows the slab it is on.
+prompt.railing.slab = Pick the slab the railing goes on
+prompt.railing.side = Pick a side of the slab, Enter when done (Enter alone takes the whole outline)
