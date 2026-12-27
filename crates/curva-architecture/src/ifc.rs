@@ -6,7 +6,7 @@
 //! run.
 
 use crate::convert::MM;
-use crate::doors::{self, DoorSize, is_opening};
+use crate::doors::{self, DOOR_TYPE, DoorSize, is_opening};
 use crate::levels::values_on_level;
 use crate::slabs::SLAB_TYPE;
 use crate::walls::{self, Detail, DoorPlacement, Run, WALL_TYPE, WallError, failed};
@@ -89,7 +89,7 @@ pub fn building_with(
             .as_f64()
             .ok_or_else(|| WallError("the wall type has no total thickness".into()))?
             * MM;
-        let openings = openings_of(k, doors, &door_objects)?;
+        let openings = openings_of(k, doors, &door_objects, definitions)?;
         let values = &paths[i].1;
         built.push(Wall {
             name: format!("Wall {}", built.len() + 1),
@@ -105,7 +105,7 @@ pub fn building_with(
             layers: wall_layers(values),
             load_bearing: values.get("load_bearing").and_then(Value::as_bool),
             layer_offset: layer_offset(values, thickness),
-            custom: custom_values(values, definitions),
+            custom: custom_values(values, definitions, WALL_TYPE),
         });
     }
     Ok(Building {
@@ -190,12 +190,13 @@ struct Exported {
 fn custom_values(
     values: &Map<String, Value>,
     definitions: &[curva_document::parameters::CustomDef],
+    class: &str,
 ) -> Vec<curva_ifc::custom::CustomValue> {
     use curva_document::parameters::ParamType;
     use curva_ifc::custom::{CustomValue, Nominal};
     definitions
         .iter()
-        .filter(|d| d.class == WALL_TYPE)
+        .filter(|d| d.class == class)
         .filter_map(|d| {
             let stored = values.get(&d.parameter.key())?;
             let nominal = match &d.parameter.kind {
@@ -378,6 +379,7 @@ fn openings_of(
     k: usize,
     doors: &[DoorPlacement],
     door_objects: &[Evaluated<'static>],
+    definitions: &[curva_document::parameters::CustomDef],
 ) -> Result<Vec<Opening>, WallError> {
     let mut openings = Vec::new();
     for (j, door) in doors.iter().enumerate() {
@@ -403,6 +405,12 @@ fn openings_of(
                 panels: window.panels.unwrap_or(TYPE_PANELS),
             }),
         };
+        // A door's own custom values; a window's are not written yet.
+        let custom = if window.is_none() {
+            custom_values(&door.size.choices, definitions, DOOR_TYPE)
+        } else {
+            Vec::new()
+        };
         openings.push(Opening {
             // `at` is the door's middle, from the start of its piece as drawn (millimetres).
             along: door.at - width / 2.0,
@@ -412,6 +420,7 @@ fn openings_of(
             door: window.is_none().then(|| format!("Door {number}")),
             hinge_left: hinge_left(door.hinge_flipped),
             window,
+            custom,
         });
     }
     Ok(openings)
@@ -1062,9 +1071,32 @@ mod custom_wiring_tests {
         define(&mut defs, WALL_TYPE, yes).unwrap();
         let mut values = Map::new();
         values.insert("custom:Sill height".into(), Value::from(2.4));
-        let out = custom_values(&values, &defs);
+        let out = custom_values(&values, &defs, WALL_TYPE);
         assert_eq!(out.len(), 1, "{out:?}");
         assert_eq!(out[0].name, "Sill height");
         assert_eq!(out[0].nominal, Nominal::Length(2.4));
+    }
+
+    #[test]
+    fn a_door_takes_only_door_values() {
+        let mut defs = Vec::new();
+        define(
+            &mut defs,
+            WALL_TYPE,
+            Parameter::new("Sill height", ParamType::Length, "0").unwrap(),
+        )
+        .unwrap();
+        define(
+            &mut defs,
+            DOOR_TYPE,
+            Parameter::new("Fire rating", ParamType::Text, "").unwrap(),
+        )
+        .unwrap();
+        let mut values = Map::new();
+        values.insert("custom:Fire rating".into(), Value::from("FD30"));
+        values.insert("custom:Sill height".into(), Value::from(2.4));
+        let out = custom_values(&values, &defs, DOOR_TYPE);
+        assert_eq!(out.len(), 1, "{out:?}");
+        assert_eq!(out[0].nominal, Nominal::Text("FD30".into()));
     }
 }

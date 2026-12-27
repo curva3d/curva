@@ -135,6 +135,8 @@ pub struct Opening {
     pub hinge_left: bool,
     /// The window in it, when a window fills the opening rather than a door.
     pub window: Option<Window>,
+    /// The door's own custom parameters with their values, written as its `Curva_Custom` set.
+    pub custom: Vec<custom::CustomValue>,
 }
 
 /// How far an opening's void reaches beyond each face of the wall, in millimetres, so the cut is
@@ -646,6 +648,7 @@ fn write_door(
     );
     let set = qto::opening_set(opening.width, opening.height);
     qto::quantity_set(w, ids, "Qto_DoorBaseQuantities", &set, &[door]);
+    custom::custom_set(w, ids, &opening.custom, &[door]);
     // One door type per door, named after it: the same operation and no shared type yet.
     let door_type = type_object(
         w,
@@ -833,6 +836,7 @@ mod tests {
                     door: Some("Door".into()),
                     hinge_left: true,
                     window: None,
+                    custom: Vec::new(),
                 }],
             }],
         }
