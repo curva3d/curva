@@ -196,18 +196,25 @@ fn doors_alike_share_one_built_copy_flipped_or_not() {
 }
 
 #[test]
-fn a_deleted_wall_leaves_its_door_where_it_was() {
+fn a_deleted_wall_takes_its_door_and_one_undo_brings_both_back() {
     let (mut doc, wall, door) = wall_with_door();
+    let before = doc.state().clone();
     doc.remove(&[wall]);
     doc.refresh_history();
-    let object = doc.opo_object(door).unwrap();
-    assert_eq!(object.host, None);
-    assert_eq!(door_at(&doc, door), [2000.0, 0.0, 0.0]);
-    // The wall's built copy went with it.
+    doc.record_change(before.clone());
+    // Neither the wall nor its door is left, and the wall's built copy went with them.
+    assert!(doc.opo_object(wall).is_none());
+    assert!(doc.opo_object(door).is_none());
     assert_eq!(
         doc.definitions().iter().filter(|d| d.opo.is_some()).count(),
-        1
+        0
     );
+    assert!(doc.undo());
+    assert_eq!(doc.state(), &before);
+    // Back in place, the door is still hosted in its wall.
+    assert_eq!(doc.opo_object(door).unwrap().host.unwrap().wall, wall);
+    assert_eq!(door_at(&doc, door), [2000.0, 0.0, 0.0]);
+    assert_eq!(openings(&doc, wall), vec![[2000.0, 0.0, 0.0]]);
 }
 
 #[test]

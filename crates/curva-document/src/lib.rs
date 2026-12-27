@@ -523,9 +523,12 @@ impl Document {
         }
     }
 
-    /// Removes objects by id.
+    /// Removes objects by id, and the doors and windows hosted in any wall among them.
     pub fn remove(&mut self, ids: &[u64]) {
-        let ids = id_set(ids);
+        // A wall takes the doors and windows hosted in it, so they go in the same change.
+        let mut ids = id_set(ids);
+        let hosted: Vec<u64> = ids.iter().flat_map(|&wall| self.hosted_by(wall)).collect();
+        ids.extend(hosted);
         self.forget_section_lines(&ids.iter().copied().collect::<Vec<u64>>());
         self.state
             .objects
