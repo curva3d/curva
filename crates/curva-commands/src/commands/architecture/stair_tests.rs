@@ -1,4 +1,4 @@
-use super::STEP_RULE;
+use super::{STEP_RULE, comfort_range};
 use crate::commands::run;
 use curva_document::Document;
 use curva_document::opo::{OpoObject, PATH};
@@ -517,4 +517,64 @@ fn a_mirrored_spiral_turns_the_other_way_round_its_centre() {
     let after = stairs(&doc).remove(0);
     assert_ne!(after.values["direction"], before_stair.values["direction"]);
     assert_mirrored(before, &after);
+}
+
+/// A straight stair of 3 m rise, its first flight of `run`, with a typed going of `going_mm`.
+fn straight_stair(run: f64, going_mm: f64) -> OpoObject {
+    let mut stair = OpoObject::new(curva_architecture::stairs::STRAIGHT)
+        .with_input(PATH, vec![[0.0, 0.0, 0.0], [run, 0.0, 0.0]]);
+    stair.values = curva_architecture::stairs::values(
+        curva_architecture::stairs::Size {
+            rise: 3000.0,
+            width: 1000.0,
+            going: Some(going_mm),
+        },
+        curva_architecture::stairs::Style::Default,
+        None,
+    );
+    stair
+}
+
+#[test]
+fn the_comfort_rule_is_on_from_540_to_700_by_default() {
+    assert_eq!(comfort_range(&curva_architecture::stairs::Values::new()), Some((540.0, 700.0)));
+}
+
+#[test]
+fn a_switched_off_comfort_rule_is_not_checked_and_typed_limits_replace_the_default() {
+    let mut values = curva_architecture::stairs::Values::new();
+    values.insert("comfort_on".to_owned(), false.into());
+    assert_eq!(comfort_range(&values), None);
+    values.insert("comfort_on".to_owned(), true.into());
+    values.insert("comfort_min_mm".to_owned(), 600.0.into());
+    values.insert("comfort_max_mm".to_owned(), 640.0.into());
+    assert_eq!(comfort_range(&values), Some((600.0, 640.0)));
+}
+
+#[test]
+fn a_straight_stair_of_3_m_with_a_250_going_is_inside_the_range_in_both_units() {
+    // 3000 mm needs 17 risers of 176.47 mm: 2R + G = 352.94 + 250 = 602.94 mm, inside 540 to 700.
+    for (run, unit) in [(4000.0, 1.0), (4.0, 1000.0)] {
+        let stair = straight_stair(run, 250.0);
+        let (rule, outside) = super::step_rule(&stair, unit).expect("a rule");
+        assert!((rule - 602.94).abs() < 0.5, "unit {unit}: {rule}");
+        assert!(!outside, "unit {unit}");
+    }
+}
+
+#[test]
+fn a_400_going_on_the_same_stair_is_outside_the_range_in_both_units() {
+    // 2R + G = 352.94 + 400 = 752.94 mm: above 700, so the stair is made and the done line says so.
+    for (run, unit) in [(4000.0, 1.0), (4.0, 1000.0)] {
+        let stair = straight_stair(run, 400.0);
+        let (rule, outside) = super::step_rule(&stair, unit).expect("a rule");
+        assert!(outside && (rule - 752.94).abs() < 0.5, "unit {unit}: {rule}");
+    }
+}
+
+#[test]
+fn a_stair_with_its_comfort_rule_switched_off_is_not_checked() {
+    let mut stair = straight_stair(4000.0, 400.0);
+    stair.values.insert("comfort_on".to_owned(), false.into());
+    assert!(super::step_rule(&stair, 1.0).is_none());
 }

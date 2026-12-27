@@ -53,6 +53,22 @@ const STAIR_WIDTH: f64 = 1000.0;
 /// The range of twice the riser plus the tread that makes a comfortable step, in millimetres:
 /// VisualARQ's default stair rule.
 pub const STEP_RULE: (f64, f64) = (540.0, 700.0);
+/// The keys of a stair's comfort rule in its own values: the switch (on by default), and the lowest and highest
+/// sum of twice the riser plus the going, in millimetres. A stair keeps them with its other settings.
+const COMFORT_ON: &str = "comfort_on";
+const COMFORT_MIN: &str = "comfort_min_mm";
+const COMFORT_MAX: &str = "comfort_max_mm";
+
+/// The range a stair's 2R+T is checked against, in millimetres, or `None` when its comfort rule is switched off.
+/// On by default, at [`STEP_RULE`]; a typed lowest or highest replaces that end.
+pub fn comfort_range(values: &stairs::Values) -> Option<(f64, f64)> {
+    if values.get(COMFORT_ON).and_then(|v| v.as_bool()) == Some(false) {
+        return None;
+    }
+    let min = values.get(COMFORT_MIN).and_then(|v| v.as_f64()).unwrap_or(STEP_RULE.0);
+    let max = values.get(COMFORT_MAX).and_then(|v| v.as_f64()).unwrap_or(STEP_RULE.1);
+    Some((min, max))
+}
 
 /// The level a stair is on: the current one when it is linked, none when it is not.
 fn linked<T>(level: Option<T>, link: bool) -> Option<T> {
@@ -249,7 +265,13 @@ impl Recipe for Stair {
             reaches_above: false,
         });
         let message = match step_rule(&stair, unit) {
-            Some((rule, true)) => Message::with("done.stair.rule", vec![format!("{rule:.0}")]),
+            Some((rule, true)) => {
+                let (min, max) = comfort_range(&stair.values).unwrap_or(STEP_RULE);
+                Message::with(
+                    "done.stair.rule",
+                    vec![format!("{rule:.0}"), format!("{min:.0}"), format!("{max:.0}")],
+                )
+            }
             _ => Message::new("done.stair"),
         };
         // A note about what was changed to make the stair says so in place of the usual line.
@@ -506,6 +528,7 @@ fn turn(path: &[Point]) -> Option<(f64, bool)> {
 #[must_use]
 pub fn step_rule(stair: &OpoObject, unit: f64) -> Option<(f64, bool)> {
     let path = stair.inputs.get(PATH)?;
+    let (min, max) = comfort_range(&stair.values)?;
     let mm = if stair.opo_type == stairs::SPIRAL {
         // OPO derives no step rule for a spiral. Its going is measured on the walking line, where OPO
         // gives it, so the rule is 2R + G there: R the riser, G the tread's going on that line.
@@ -517,7 +540,7 @@ pub fn step_rule(stair: &OpoObject, unit: f64) -> Option<(f64, bool)> {
         let metres = stairs::value(&stair.opo_type, path, &stair.values, unit, "step_rule").ok()?;
         metres.as_f64()? * MM
     };
-    Some((mm, mm < STEP_RULE.0 - 0.5 || mm > STEP_RULE.1 + 0.5))
+    Some((mm, mm < min - 0.5 || mm > max + 0.5))
 }
 
 #[cfg(test)]
