@@ -253,9 +253,16 @@ impl<R: Recipe> RecipeCommand<R> {
         } else {
             step.kind
         };
+        // Enter may end a run of points the recipe cannot end yet: it is taken and the reason says
+        // why (`finish`), so a point step takes it while the finish check refuses.
+        let ends_by_enter = step.kind == Kind::Point
+            && self
+                .recipe
+                .finish_check(&self.context(doc, &self.values))
+                .is_err();
         Step::Ask(Request {
             prompt: Self::prompt_of(doc, &step),
-            allow_empty: step.optional,
+            allow_empty: step.optional || ends_by_enter,
             options,
             option_labels,
             preview,

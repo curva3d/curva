@@ -129,7 +129,7 @@ impl Recipe for Match {
         ) else {
             return Ok(Made::default());
         };
-        let (Some((id, a)), Some((b_id, b))) = (
+        let (Some((id, a)), Some((_, b))) = (
             curve_at(cx.doc, at_a, ON_CURVE).map_err(|e| failed(&e))?,
             curve_at(cx.doc, at_b, ON_CURVE).map_err(|e| failed(&e))?,
         ) else {
