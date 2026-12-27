@@ -371,6 +371,7 @@ about.SheetIndex = A table of every sheet that keeps itself current
 about.DuplicateLayout = A copy of the sheet's title block and notes, without views
 about.UseAsTemplate = Marks a sheet as a template, or unmarks it
 about.NewLayoutFromTemplate = A new sheet from a template, or from an ISO size
+
 about.Revision = Add a row to the sheet's revision table
 about.Text = Write text in the model or on a sheet
 about.Dim = A dimension across or up
