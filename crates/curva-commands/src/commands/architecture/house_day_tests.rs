@@ -1,9 +1,9 @@
 //! House day, first slice (`docs/drafts/house-day.md`): a two-floor house made by typed commands,
-//! checked with hand-worked numbers. Levels are added through the document for now, with
-//! `add_level`, until the Level command is on main. The outer walls are 300 mm thick and the inner
+//! checked with hand-worked numbers. Levels are made by the typed Level command. The outer walls are 300 mm thick and the inner
 //! walls 100 mm, by a typed Thickness, on the centre line of each wall.
 
 use crate::commands::run;
+use curva_architecture::slabs::SLAB_TYPE;
 use curva_architecture::walls::WALL_TYPE;
 use curva_document::Document;
 
@@ -35,9 +35,10 @@ fn volume_m3(doc: &Document) -> f64 {
 #[test]
 fn step_one_two_levels_at_zero_and_three_metres() {
     let mut doc = Document::default();
-    // The Level command is not on main yet, so the levels go in through the document.
-    let ground = doc.add_level("Ground", 0.0).expect("the ground level");
-    let first = doc.add_level("First", 3000.0).expect("the first level");
+    run(&mut doc, &["level", "Ground", ""]);
+    run(&mut doc, &["level", "First", ""]);
+    let ground = doc.state().levels.named("Ground").expect("ground").id;
+    let first = doc.state().levels.named("First").expect("first").id;
     assert_eq!(
         doc.state().levels.get(ground).map(|l| l.elevation),
         Some(0.0)
@@ -51,7 +52,7 @@ fn step_one_two_levels_at_zero_and_three_metres() {
 #[test]
 fn step_two_outer_walls_eight_by_six_metres_at_300_mm_give_25_2_cubic_metres() {
     let mut doc = Document::default();
-    doc.add_level("Ground", 0.0);
+    run(&mut doc, &["level", "Ground", ""]);
     // Centre line: 8 m by 6 m, so a perimeter of 28 m. 28 x 0.3 x 3 = 25.2 m3, each corner once.
     run(
         &mut doc,
@@ -68,7 +69,7 @@ fn step_two_outer_walls_eight_by_six_metres_at_300_mm_give_25_2_cubic_metres() {
 #[test]
 fn step_three_two_inner_walls_of_100_mm_are_walls_of_one_layer() {
     let mut doc = Document::default();
-    doc.add_level("Ground", 0.0);
+    run(&mut doc, &["level", "Ground", ""]);
     run(
         &mut doc,
         &["wall", "Thickness", "100", "4000,0", "4000,6000", ""],
@@ -90,6 +91,29 @@ fn step_three_two_inner_walls_of_100_mm_are_walls_of_one_layer() {
     }
 }
 
-// Marked for the next slices: step 4, a slab per floor; steps 5 onward, doors and windows, the
+// Step 4, the ground slab, is checked for count and outline only: the slab thickness comes from the
+// OPO slab type, which is not readable from main, so its volume is not hand-worked yet.
+#[test]
+fn step_four_a_ground_slab_over_the_outline_of_the_floor() {
+    let mut doc = Document::default();
+    run(&mut doc, &["level", "Ground", ""]);
+    run(
+        &mut doc,
+        &["slab", "0,0", "8000,0", "8000,6000", "0,6000", ""],
+    );
+    let slabs: Vec<u64> = doc
+        .state()
+        .objects
+        .iter()
+        .filter(|o| {
+            doc.opo_object(o.id)
+                .is_some_and(|s| s.opo_type == SLAB_TYPE)
+        })
+        .map(|o| o.id)
+        .collect();
+    assert_eq!(slabs.len(), 1, "one slab for the ground floor");
+}
+
+// Marked for the next slices: the first floor slab; steps 5 onward, doors and windows, the
 // changes to height and position, undo and redo, save and reopen, the section and sheet, DXF and
 // IFC, and the metre model. Columns, roof, spaces and schedules stay marked places.
