@@ -110,6 +110,17 @@ pub(crate) fn gumball_extruded(
     }
 }
 
+/// The point `p` taken through the stretch by `factor` along `axis` about `origin`: the same map
+/// as `stretch_map`'s rows, applied to one point.
+fn stretch_point(origin: Point, axis: Point, factor: f64, p: Point) -> Point {
+    let stretched = |v: Point| -> Point {
+        let along = curva_kernel::dot(v, axis) * (factor - 1.0);
+        std::array::from_fn(|k| v[k] + axis[k] * along)
+    };
+    let (q, moved) = (stretched(p), stretched(origin));
+    std::array::from_fn(|k| q[k] + origin[k] - moved[k])
+}
+
 /// A stretch by `factor` along `axis` (of length 1) about `origin`, as one affine map in
 /// Curva's row form (`p' = p·A + t`).
 fn stretch_map(origin: Point, axis: Point, factor: f64) -> [[f64; 4]; 4] {
@@ -442,7 +453,9 @@ impl Curva {
                         Shape::Instance(_) | Shape::Annotation(_) | Shape::Opo(_) => continue,
                     };
                     match stretched {
-                        Ok(made) => self.doc.replace_shape(id, made),
+                        Ok(made) => self.doc.replace_shape_mapped(id, made, &|p| {
+                            stretch_point(origin, axis, factor, p)
+                        }),
                         Err(error) => self.processor.note(error.to_string()),
                     }
                 }

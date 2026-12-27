@@ -119,3 +119,168 @@ fn a_face_tie_keeps_its_face_through_a_move_and_a_turn() {
     doc.refresh_history();
     assert_still_on_face(&doc, solid, slope, 2);
 }
+
+/// The solid `id`'s body.
+fn body_of(doc: &Document, id: u64) -> curva_kernel::Body {
+    match &doc.state().object(id).unwrap().shape {
+        Shape::Body(body) => body.clone(),
+        _ => panic!("not a solid"),
+    }
+}
+
+/// The top face of a box: its normal points up (z = 1) and its centre is at height z = 2.
+fn top_face(body: &curva_kernel::Body) -> usize {
+    (0..body.face_count().unwrap())
+        .find(|&face| {
+            face_pose(body, face)
+                .is_some_and(|pose| (pose.direction[2] - 1.0).abs() < 1e-6 && pose.centre[2] > 1.0)
+        })
+        .expect("the box has a top face")
+}
+
+/// A 4 by 3 by 2 box at the origin (x 0 to 4, y 0 to 3, z 0 to 2), and a slope mark on its top
+/// face at (2, 1.5, 2), tied to that face.
+fn tied_to_top(doc: &mut Document) -> (u64, u64) {
+    let solid = doc.add_body(curva_kernel::Body::cuboid([0.0; 3], [4.0, 3.0, 2.0]).unwrap());
+    let face = top_face(&body_of(doc, solid));
+    let at = [2.0, 1.5, 2.0];
+    let slope = doc.add_annotation(Annotation::Slope(SlopeMark {
+        point: at,
+        down: [0.0, 0.0, -1.0],
+        unit: SlopeUnit::Ratio,
+        style: doc.current_annotation_style(),
+    }));
+    let tie = doc.face_tie(solid, face, at).unwrap();
+    doc.set_ties(slope, vec![Some(tie)]);
+    (solid, slope)
+}
+
+/// The slope mark `slope` keeps its tie to a top face of `solid`, the mark sits at `expected`,
+/// and the face it finds has its normal up at height 2.
+fn assert_on_top_face(doc: &Document, solid: u64, slope: u64, expected: Point) {
+    let tie = doc.ties_of(slope)[0].expect("the mark keeps its tie");
+    let body = body_of(doc, solid);
+    let face = face_of_tie(&body, &tie).expect("the tie finds a face");
+    let pose = face_pose(&body, face).unwrap();
+    assert!(
+        (pose.direction[2] - 1.0).abs() < 1e-6 && (pose.centre[2] - 2.0).abs() < 1e-6,
+        "the tie is on another face: {pose:?}"
+    );
+    let Shape::Annotation(Annotation::Slope(mark)) = &doc.state().object(slope).unwrap().shape
+    else {
+        panic!("not a slope mark");
+    };
+    assert!(
+        curva_kernel::gap(mark.point, expected) < 1e-6,
+        "the mark is at {:?}, expected {expected:?}",
+        mark.point
+    );
+}
+
+/// The ids of a copy's solid and of its slope mark, from the ids a copy returns.
+fn copied_pair(doc: &Document, made: &[u64]) -> (u64, u64) {
+    let solid = made
+        .iter()
+        .copied()
+        .find(|id| matches!(doc.state().object(*id).unwrap().shape, Shape::Body(_)))
+        .expect("the solid was copied");
+    let slope = made
+        .iter()
+        .copied()
+        .find(|id| matches!(doc.state().object(*id).unwrap().shape, Shape::Annotation(_)))
+        .expect("the mark was copied");
+    (solid, slope)
+}
+
+#[test]
+fn a_slope_mark_on_a_face_stays_on_it_through_a_grip_stretch() {
+    // A stretch by 2 along x about the origin takes (x, y, z) to (2x, y, z): the top face stays
+    // at z = 2 and its centre (2, 1.5, 2) goes to (4, 1.5, 2).
+    let mut doc = Document::default();
+    let (solid, slope) = tied_to_top(&mut doc);
+    let stretched = body_of(&doc, solid)
+        .stretched([0.0; 3], [1.0, 0.0, 0.0], 2.0)
+        .unwrap();
+    doc.replace_shape_mapped(solid, Shape::Body(stretched), &|p| [2.0 * p[0], p[1], p[2]]);
+    doc.refresh_history();
+    assert_on_top_face(&doc, solid, slope, [4.0, 1.5, 2.0]);
+}
+
+#[test]
+fn a_slope_mark_on_a_face_stays_on_it_through_a_grip_move() {
+    // The grip move is a move of the solid: (2, 1.5, 2) plus (10, 0, 0) is (12, 1.5, 2).
+    let mut doc = Document::default();
+    let (solid, slope) = tied_to_top(&mut doc);
+    doc.translate(&[solid], [10.0, 0.0, 0.0]);
+    doc.refresh_history();
+    assert_on_top_face(&doc, solid, slope, [12.0, 1.5, 2.0]);
+}
+
+#[test]
+fn a_slope_mark_is_untied_with_the_notice_when_its_face_moves_as_a_part() {
+    // The top face moves up to z = 3 (a box 3 mm taller): its centre (2, 1.5, 3) is 1 mm from the
+    // kept centre (2, 1.5, 2), far beyond the 1% of the solid's size the tie allows, and no other
+    // face is there, so the mark lets go and says so.
+    let mut doc = Document::default();
+    let (solid, slope) = tied_to_top(&mut doc);
+    let taller = curva_kernel::Body::cuboid([0.0; 3], [4.0, 3.0, 3.0]).unwrap();
+    doc.replace_moved_shape(solid, Shape::Body(taller));
+    let _ = crate::log_file::take_said();
+    doc.refresh_history();
+    assert!(doc.ties_of(slope).iter().all(Option::is_none));
+    let said = crate::log_file::take_said();
+    assert!(said.iter().any(|(key, _)| *key == TIE_LOST), "{said:?}");
+}
+
+#[test]
+fn a_slope_mark_on_a_face_is_on_the_copy_of_that_face_after_a_copy() {
+    // Copied 10 mm along x: the copy's top face centre is (12, 1.5, 2) and the copied mark sits there.
+    let mut doc = Document::default();
+    let (solid, slope) = tied_to_top(&mut doc);
+    let made = doc.copy(&[solid, slope], [10.0, 0.0, 0.0]);
+    doc.refresh_history();
+    let (copy_solid, copy_slope) = copied_pair(&doc, &made);
+    assert_on_top_face(&doc, copy_solid, copy_slope, [12.0, 1.5, 2.0]);
+    // The original keeps its own mark on its own face.
+    assert_on_top_face(&doc, solid, slope, [2.0, 1.5, 2.0]);
+}
+
+#[test]
+fn a_copied_slope_mark_without_its_solid_is_untied_with_the_notice() {
+    // Only the mark is copied, so its tie has no copy to go to: the copy is untied and says so.
+    let mut doc = Document::default();
+    let (_, slope) = tied_to_top(&mut doc);
+    let _ = crate::log_file::take_said();
+    let made = doc.copy(&[slope], [10.0, 0.0, 0.0]);
+    doc.refresh_history();
+    assert!(
+        made.iter()
+            .all(|id| doc.ties_of(*id).iter().all(Option::is_none))
+    );
+    let said = crate::log_file::take_said();
+    assert!(said.iter().any(|(key, _)| *key == TIE_LOST), "{said:?}");
+}
+
+#[test]
+fn a_slope_mark_on_a_face_is_on_the_mirror_image_after_a_mirror_copy() {
+    // Mirrored in the plane x = 0: (2, 1.5, 2) goes to (-2, 1.5, 2), and the top face is still up.
+    let mut doc = Document::default();
+    let (solid, slope) = tied_to_top(&mut doc);
+    let mirror = curva_kernel::Similarity::mirror([0.0; 3], [1.0, 0.0, 0.0]);
+    let made = doc.copy_transformed(&[solid, slope], &mirror);
+    doc.refresh_history();
+    let (copy_solid, copy_slope) = copied_pair(&doc, &made);
+    assert_on_top_face(&doc, copy_solid, copy_slope, [-2.0, 1.5, 2.0]);
+    assert_on_top_face(&doc, solid, slope, [2.0, 1.5, 2.0]);
+}
+
+#[test]
+fn a_slope_mark_on_a_face_stays_on_it_through_a_mirror_in_place() {
+    // The in-place mirror moves the solid and the mark together: (2, 1.5, 2) goes to (-2, 1.5, 2).
+    let mut doc = Document::default();
+    let (solid, slope) = tied_to_top(&mut doc);
+    let mirror = curva_kernel::Similarity::mirror([0.0; 3], [1.0, 0.0, 0.0]);
+    doc.transform(&[solid], &mirror);
+    doc.refresh_history();
+    assert_on_top_face(&doc, solid, slope, [-2.0, 1.5, 2.0]);
+}

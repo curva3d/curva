@@ -2,7 +2,7 @@
 //! so a rebuild that renumbers the faces still finds the tied one, and a tie whose face is gone
 //! is untied (with the notice `refresh_ties` gives).
 
-use super::{Place, Tie, tied_points, with_tied_points};
+use super::{Place, TIE_LOST, Tie, tied_points, with_tied_points};
 use crate::Document;
 use crate::Object;
 use crate::Shape;
@@ -168,6 +168,55 @@ impl Document {
                 ..tie
             },
             _ => tie,
+        }
+    }
+
+    /// Replaces object `id`'s shape with `shape`, which is its shape taken through `map` (a
+    /// stretch): its face ties are carried through `map` as a move's are, so a tie stays on its face.
+    pub fn replace_shape_mapped(&mut self, id: u64, shape: Shape, map: &dyn Fn(Point) -> Point) {
+        self.replace_shape(id, shape);
+        self.carry_face_ties(&BTreeSet::from([id]), map);
+    }
+
+    /// Gives each copy the face ties its original had. A tie to a face of a solid that was copied
+    /// too points at that solid's copy, its pose taken through `map` as the copy is. A tie to a
+    /// solid that was not copied is dropped, with the notice a tie whose object is gone gets. Other
+    /// ties are not given to copies, as before. `made` pairs each original with its copy.
+    pub(crate) fn copy_face_ties(&mut self, made: &[(u64, u64)], map: &dyn Fn(Point) -> Point) {
+        let mut lost = 0;
+        for &(original, copy) in made {
+            let Some(source) = self.state.object(original) else {
+                continue;
+            };
+            let ties = source.ties.clone();
+            if ties.iter().all(Option::is_none) {
+                continue;
+            }
+            let mut kept: Vec<Option<Tie>> = Vec::with_capacity(ties.len());
+            for tie in &ties {
+                let face_tie = tie.filter(|tie| tie.place == Place::Face);
+                kept.push(face_tie.and_then(|tie| {
+                    let solid = made
+                        .iter()
+                        .find(|(old, _)| *old == tie.object)
+                        .map(|(_, new)| *new);
+                    if solid.is_none() {
+                        lost += 1;
+                    }
+                    solid.map(|solid| Tie {
+                        object: solid,
+                        at: map(tie.at),
+                        face: tie.face.map(|pose| carried_pose(pose, map)),
+                        ..tie
+                    })
+                }));
+            }
+            self.set_ties(copy, kept);
+        }
+        if lost > 0 {
+            let log =
+                format!("{lost} dimension end(s) lost their tie: the object or place is gone");
+            crate::log_file::say(TIE_LOST, vec![lost.to_string()], &log);
         }
     }
 
