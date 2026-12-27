@@ -16,7 +16,12 @@ pub const ARCHITECTURE_METRES: &str = "Architecture, meters";
 /// the details on its sheets.
 #[must_use]
 pub fn template_copy(doc: &Document, with_objects: bool) -> Document {
-    let mut copy = doc.clone();
+    // `Document` is not `Clone`: the parts a file keeps are copied, and the undo history is left out.
+    let mut copy = Document::default();
+    copy.state = doc.state.clone();
+    copy.views = doc.views.clone();
+    copy.cplanes = doc.cplanes.clone();
+    copy.styles = doc.styles.clone();
     if !with_objects {
         // Each detail keeps its view, scale and look; its frame becomes a new rectangle of the same
         // corners on the same sheet, since the frame object itself is one of the objects left out.
@@ -141,7 +146,10 @@ mod tests {
         let details: usize = copy.state().layouts.iter().map(|l| l.details.len()).sum();
         assert_eq!(details, 0, "the test model has no details");
         assert_eq!(copy.state().layers.len(), doc.state().layers.len());
-        assert_eq!(copy.state().levels.len(), doc.state().levels.len());
+        assert_eq!(
+            copy.state().levels.highest_first().len(),
+            doc.state().levels.highest_first().len()
+        );
     }
 
     #[test]
@@ -213,7 +221,7 @@ mod tests {
         assert_eq!(m.state().unit, Unit::Metres);
         assert!(mm.state().layers.len() >= 6);
         assert_eq!(mm.state().layouts.len(), 2);
-        assert_eq!(mm.state().levels.len(), 1);
+        assert_eq!(mm.state().levels.highest_first().len(), 1);
         assert!(mm.state().objects.is_empty());
     }
 
