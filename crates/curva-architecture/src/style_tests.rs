@@ -626,6 +626,53 @@ fn changing_a_style_width_moves_each_member_without_a_typed_width_and_undo_takes
 }
 
 #[test]
+fn a_typed_material_stays_and_a_material_the_style_gave_follows_when_the_style_changes() {
+    let mut doc = curva_document::Document::default();
+    let mut record = column_record("Concrete", "Small", 300.0);
+    record
+        .sizes[0]
+        .values
+        .insert("material".into(), serde_json::json!("concrete"));
+    assert!(doc.add_object_style(record));
+    let follows = column_on(&mut doc, "Concrete", Some("Small"));
+    doc.edit_opo(follows, |object| {
+        object
+            .values
+            .insert("material".into(), serde_json::json!("concrete"));
+    });
+    let typed = column_on(&mut doc, "Concrete", Some("Small"));
+    doc.edit_opo(typed, |object| {
+        object
+            .values
+            .insert("material".into(), serde_json::json!("steel"));
+    });
+    let material_of = |doc: &curva_document::Document, id: u64| {
+        doc.opo_object(id)
+            .and_then(|o| o.values.get("material"))
+            .and_then(serde_json::Value::as_str)
+            .map(str::to_owned)
+    };
+
+    let before = doc.state().clone();
+    assert!(crate::style::change_style(
+        &mut doc,
+        "column",
+        "Concrete",
+        |s| {
+            s.sizes[0]
+                .values
+                .insert("material".into(), serde_json::json!("brick"));
+        }
+    ));
+    doc.record_change(before.clone());
+
+    assert_eq!(material_of(&doc, follows).as_deref(), Some("brick"));
+    assert_eq!(material_of(&doc, typed).as_deref(), Some("steel"));
+    assert!(doc.undo());
+    assert_eq!(doc.state(), &before);
+}
+
+#[test]
 fn changing_a_missing_style_changes_nothing() {
     let mut doc = curva_document::Document::default();
     let before = doc.state().clone();
