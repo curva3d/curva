@@ -102,7 +102,7 @@ pub(super) fn detail_marks(
         frame: placing.frame,
         cuts: &cuts,
     };
-    if let (true, Some(style)) = (plan::is_plan(&cuts), cut_style) {
+    if let (true, Some(style)) = (plan::is_plan(&cuts), cut_style.or_else(CutStyle::plan_default)) {
         let cut = cuts.first().map_or(0.0, |cut| cut.origin[2]);
         marks.extend(plan_overhead(
             state,
@@ -499,6 +499,15 @@ impl CutStyle {
             above: style.drawings.above,
             above_colour: style.drawings.above_colour.to_f32(),
         }
+    }
+
+    /// The plan style a sheet's detail follows until it links to a saved view: the built-in Wireframe
+    /// style's plan settings (what lies above the cut is dashed).
+    #[must_use]
+    pub fn plan_default() -> Option<Self> {
+        curva_document::style::ViewStyle::built_in("Wireframe")
+            .as_ref()
+            .map(Self::of_view)
     }
 
     /// The cut style of an optional view: `None` where there is no view, which keeps the paper weights.
