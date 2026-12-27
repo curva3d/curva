@@ -131,6 +131,29 @@ fn outline(frame: &Curve) -> Result<model::NurbsCurve, String> {
     Ok(boundary)
 }
 
+/// An arc length dimension's lines, arrowheads as solid fills, and text, as sheet parts.
+fn arc_length_parts(
+    a: &curva_document::annotation::Annotation,
+    state: &State,
+    space: Option<u64>,
+) -> Option<curva_document::sheet::SheetParts> {
+    let drawn = curva_document::shape::annotation_parts(a, state, space)?;
+    Some(curva_document::sheet::SheetParts {
+        lines: drawn
+            .lines
+            .iter()
+            .filter_map(|(s, e)| Curve::line(*s, *e).ok())
+            .collect(),
+        fills: drawn
+            .arrows
+            .iter()
+            .filter_map(|head| Curve::polyline(head.to_vec(), true).ok())
+            .map(|outline| vec![outline])
+            .collect(),
+        texts: vec![drawn.text],
+    })
+}
+
 /// A scale bar, table or arc length dimension as the plain objects it draws, for a file that has
 /// none (Rhino has no arc length dimension): its lines, its filled blocks and arrowheads as solid
 /// hatches, and its words as notes, on its layer and sheet and in a group of their own. `None`
@@ -141,8 +164,8 @@ pub(super) fn plain_parts(
     group: u64,
     before: usize,
 ) -> Option<Vec<Object>> {
-    use curva_document::annotation::Annotation;
     use curva_document::sheet::SheetParts;
+    use curva_document::annotation::{Annotation, Hatch};
     let (parts, origin, x, y) = match &o.shape {
         Shape::Annotation(Annotation::ScaleBar(bar)) => (
             curva_document::sheet::scale_bar_parts(bar, state, o.space),
@@ -163,22 +186,7 @@ pub(super) fn plain_parts(
             table.at.y,
         ),
         Shape::Annotation(a @ Annotation::ArcLength(d)) => {
-            let drawn = curva_document::shape::annotation_parts(a, state, o.space)?;
-            let parts = SheetParts {
-                lines: drawn
-                    .lines
-                    .iter()
-                    .filter_map(|(s, e)| Curve::line(*s, *e).ok())
-                    .collect(),
-                fills: drawn
-                    .arrows
-                    .iter()
-                    .filter_map(|head| Curve::polyline(head.to_vec(), true).ok())
-                    .map(|outline| vec![outline])
-                    .collect(),
-                texts: vec![drawn.text],
-            };
-            (parts, d.centre, d.x, d.y)
+            (arc_length_parts(a, state, o.space)?, d.centre, d.x, d.y)
         }
         _ => return None,
     };

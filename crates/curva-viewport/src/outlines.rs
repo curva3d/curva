@@ -160,6 +160,9 @@ pub struct Outlines {
     pub(crate) filter: PickFilter,
     /// The objects and snap places indexed by where they are, made the first time snapping asks.
     pub(crate) snap_index: snap::SnapIndex,
+    /// Each sheet's parallel details, read the first time one of its dimensions is drawn in this
+    /// build, so the frames are sampled once per sheet and not once per dimension.
+    pub(crate) sheet_details: Vec<(Option<u64>, curva_document::annotation::SheetDetails)>,
 }
 
 /// Mesh-cache keys from here up are instances' parts.
@@ -548,6 +551,18 @@ impl Outlines {
         });
     }
 
+    /// The place in `sheet_details` of sheet `space`'s parallel details, read on first use.
+    fn sheet_details_index(&mut self, state: &State, space: Option<u64>) -> usize {
+        match self.sheet_details.iter().position(|(s, _)| *s == space) {
+            Some(index) => index,
+            None => {
+                let details = curva_document::annotation::SheetDetails::of(state, space);
+                self.sheet_details.push((space, details));
+                self.sheet_details.len() - 1
+            }
+        }
+    }
+
     /// Annotation: its letters and arrowheads filled for shading, and its lines and outlines,
     /// returned, for wireframe, picking and snapping.
     fn annotation_lines(
@@ -561,7 +576,10 @@ impl Outlines {
     ) -> Vec<(Curve, Option<usize>)> {
         // Fields are worked out for showing; the object keeps them as typed.
         let annotation = &shown_annotation(annotation, state, object.space, &cache.fields);
-        let drawing = curva_document::shape::annotation_drawing(annotation, state, object.space);
+        let index = self.sheet_details_index(state, object.space);
+        let details = &self.sheet_details[index].1;
+        let drawing =
+            curva_document::shape::annotation_drawing_in(annotation, state, object.space, details);
         let drawing = crate::page_hatch::with_dots(annotation, state, object.space, drawing);
         if let Some(mesh) = cache.annotation_mesh(key, &drawing.fills) {
             self.push_faces(object.id, look, mesh, None, PickKind::Curve);

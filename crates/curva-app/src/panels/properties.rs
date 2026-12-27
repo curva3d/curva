@@ -257,7 +257,10 @@ impl Curva {
             | Annotation::Table(_) => {
                 return;
             }
-            Annotation::Dimension(d) => self.doc.length_text(d.value()),
+            Annotation::Dimension(d) => {
+                let space = self.doc.state().object(id).and_then(|o| o.space);
+                self.doc.dimension_length_text(d, space)
+            }
             Annotation::Radial(r) => {
                 let mark = if r.diameter { "Ø" } else { "R" };
                 format!("{mark}{}", self.doc.length_text(r.value()))

@@ -497,6 +497,7 @@ Rhino users build title blocks from curves and text with fields, which is what T
 | NorthArrow | Not in Rhino. Serpentine: an arrow to the project's north, turned by the detail it sits beside | none | the arrow's place; the North angle is the `North` document text, in degrees clockwise from the model's +Y, set with `SetDocumentUserText`; it follows the angle and the detail's turn, as the scale bar follows the scale | missing |
 | SheetIndex | Not in Rhino. Serpentine: where the index goes | none | a table of every sheet's number, name, `Title` layout user text, scale (when its details share one) and latest revision date, which follows the layouts | partly |
 | NumberSheets | Not in Rhino. Serpentine: numbers every sheet in one go | none | prompts for a prefix and a first number, then numbers the sheets in the panel's order; one undo step | partly |
+| AlignDetails | Not in Rhino. Lines a point in one sheet detail up with a point in another on the same sheet | none | picks a point on the detail to keep, a point on the detail to move, and Horizontal, Vertical or Both (else the nearer axis); one undo step | new |
 | Revision | Not in Rhino. Serpentine: the revision mark, then the description; dated today | none | the mark (Enter takes the next: B after A, P02 after P01), what changed, who (Enter takes the `DrawnBy` document text); the row shows in the sheet's revision table and the mark in its title block | partly |
 
 ## Mesh and SubD (mesh stream)

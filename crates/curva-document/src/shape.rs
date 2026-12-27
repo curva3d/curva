@@ -249,6 +249,20 @@ pub fn annotation_drawing(
     state: &crate::State,
     space: Option<u64>,
 ) -> AnnotationDrawing {
+    let details = crate::annotation::SheetDetails::of(state, space);
+    annotation_drawing_in(annotation, state, space, &details)
+}
+
+/// As [`annotation_drawing`], measuring through the parallel details already read for the sheet
+/// (see [`crate::annotation::SheetDetails::of`]), so a sheet's details are read once for all its
+/// dimensions.
+#[must_use]
+pub fn annotation_drawing_in(
+    annotation: &crate::annotation::Annotation,
+    state: &crate::State,
+    space: Option<u64>,
+    details: &crate::annotation::SheetDetails,
+) -> AnnotationDrawing {
     let text_drawing = |text: &crate::annotation::Text| {
         let fills = text_glyphs(text);
         AnnotationDrawing {
@@ -272,7 +286,7 @@ pub fn annotation_drawing(
         Annotation::Table(t) => return crate::sheet::table_drawing(t, state),
         _ => {}
     }
-    let Some(parts) = annotation_parts(annotation, state, space) else {
+    let Some(parts) = annotation_parts_in(annotation, state, space, details) else {
         return AnnotationDrawing::default();
     };
     let mut drawing = text_drawing(&parts.text);
@@ -297,6 +311,17 @@ pub fn annotation_parts(
     annotation: &crate::annotation::Annotation,
     state: &crate::State,
     space: Option<u64>,
+) -> Option<crate::annotation::DimensionParts> {
+    let details = crate::annotation::SheetDetails::of(state, space);
+    annotation_parts_in(annotation, state, space, &details)
+}
+
+/// As [`annotation_parts`], against the sheet's details already read.
+pub fn annotation_parts_in(
+    annotation: &crate::annotation::Annotation,
+    state: &crate::State,
+    space: Option<u64>,
+    details: &crate::annotation::SheetDetails,
 ) -> Option<crate::annotation::DimensionParts> {
     use crate::annotation::Annotation;
     let styles = if state.annotation_styles.is_empty() {
@@ -336,7 +361,20 @@ pub fn annotation_parts(
         | Annotation::Table(_) => {
             return None;
         }
-        Annotation::Dimension(d) => d.parts(&style, scale, typed(&d.text, length(d.value()))),
+        Annotation::Dimension(d) => {
+            // A dimension through a detail reads as the same dimension drawn in the model: the model's
+            // unit setting and the style's decimals, not the paper's own unit.
+            let shown = match crate::annotation::through_details(state, details, d, space) {
+                Some(model) => match state.unit {
+                    crate::Unit::Feet | crate::Unit::Inches => {
+                        crate::units::format_length(model, state.unit, state.length_display)
+                    }
+                    _ => format!("{model:.*}", style.linear_resolution()),
+                },
+                None => length(d.value()),
+            };
+            d.parts(&style, scale, typed(&d.text, shown))
+        }
         Annotation::Radial(r) => {
             let mark = if r.diameter { "Ø" } else { "R" };
             let shown = format!("{mark}{}", length(r.value()));

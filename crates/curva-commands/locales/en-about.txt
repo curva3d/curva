@@ -504,3 +504,4 @@ about.ui.open_views.previous = The open view before this one
 about.ui.open_views.next = The open view after this one
 about.ui.divider = Drag to share the room; double-click for halves
 about.NorthArrow = An arrow to the project's north, turned by its detail
+about.AlignDetails = Line a point in one detail up with a point in another

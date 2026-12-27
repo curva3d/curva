@@ -1,5 +1,6 @@
 //! Commands for layouts: paper sheets beside the model (spec `layouts.md`).
 
+pub(crate) mod align_details;
 pub(crate) mod clipping_plane;
 pub(crate) mod copy_layout;
 pub(crate) mod detail;
@@ -51,6 +52,7 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     ),
     listed!("Layouts", [], false, false, layouts_panel::Layouts),
     listed!("Detail", [], false, true, detail::Detail),
+    listed!("AlignDetails", [], false, true, align_details::AlignDetails),
     listed!("Print", ["printsheets", "plot"], false, false, print::Print),
     listed!("ExportPDF", [], false, false, print::ExportPdf),
     listed!("Make2D", [], false, true, make2d::Make2D),

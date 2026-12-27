@@ -637,6 +637,7 @@ mod tests {
         "NorthArrow",
         "SheetIndex",
         "NumberSheets",
+        "AlignDetails",
         "DimRadius",
         "DimDiameter",
         "DimOrdinate",
