@@ -46,7 +46,7 @@ mod tests {
     use super::wall_figures;
 
     #[test]
-    fn a_wall_of_four_metres_three_high_with_two_square_metres_of_openings_in_a_millimetre_model() {
+    fn a_metre_wall_of_four_metres_three_high_with_two_square_metres_of_openings() {
         let path = [[0.0, 0.0, 0.0], [4000.0, 0.0, 0.0]];
         let figures = wall_figures(&path, 3.0, 1.0, 2.0);
         assert!((figures.length_m - 4.0).abs() < 1e-9);
