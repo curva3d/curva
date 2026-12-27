@@ -1835,6 +1835,7 @@ done.print_dots_left_out = Dots show on screen only, so {0} of them are not in t
 error.print_failed = Could not print: {0}
 error.typed_length = A typed length must be a number above zero, in millimetres, so the dimension keeps its old value.
 error.print_nothing = There is nothing to print: none of the sheets has a page.
+done.print_unchanged = Nothing has changed since the sheets were last printed, so nothing was printed.
 error.print_skipped = {0} sheet(s) could not be drawn and were left out of the print.
 error.print_no_format = This build has no format to print with.
 error.print_file_open = The PDF is open in another program. Close it, or choose another name.

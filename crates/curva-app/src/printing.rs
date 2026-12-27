@@ -45,7 +45,13 @@ impl Curva {
         }
         self.note_skipped(skipped);
         if drawings.is_empty() {
-            let line = self.text.render(&Message::new("error.print_nothing"));
+            // Nothing is left out for a missing page, so every sheet was left out as unchanged.
+            let key = if job.changed_only && skipped == 0 {
+                "done.print_unchanged"
+            } else {
+                "error.print_nothing"
+            };
+            let line = self.text.render(&Message::new(key));
             self.processor.note(line);
             return;
         }
