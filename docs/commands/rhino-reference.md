@@ -377,6 +377,7 @@ its options here.
 | UseAsTemplate | Not in Rhino. Curva's: marks the open sheet as a template, or unmarks it; a template is left out of printing all sheets and of the sheet index | none | none | added; not yet run in the app |
 | NewLayoutFromTemplate | Not in Rhino. Curva's: a new sheet from a template, by its name, or from an ISO or ANSI paper size; it joins the open sheet's folder and takes the next number of that folder's series | Path | none | added; not yet run in the app |
 | Layouts | Opens the Layouts panel: New Layout, Duplicate Layout, Delete, Move Up, Move Down (or drag), Properties, Print, Import, Search; right-click Set Current, Rename, New Detail | none | none (the panel has New, Open, Copy, Delete, Move Up/Down, drag, rename, size and orientation, Copy sheet, Paste sheet, Use as template, New from template, Renumber and Pictures; Print, Import, Search and New Detail come later) | partly |
+| MoveDetail | Not in Rhino. Curva's: moves picked details to another sheet, with their views and scales; the model is not changed | none | none | added; not yet run in the app |
 | Detail | Manages details on a layout; the prompt order is not on the page. Add draws the rectangle; Scale asks the length on the layout, then in the model | `Add` `Center` `Projection` `Enable` `FromDetail` `FirstAngle` `ThirdAngle` `Scale` `Lock` `Unlock` `EnablePage` | `Add` (two corners) `Projection` (Top, Front, Right, Perspective) `Scale` `Size` (typed width, then height; the scale stays) `Lock` `Unlock`; `Enable` by double-clicking | partly |
 
 ### Clipping planes

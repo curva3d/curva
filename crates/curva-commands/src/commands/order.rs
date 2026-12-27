@@ -377,6 +377,7 @@ pub(super) const ORDER: &[&str] = &[
     "NewLayoutFromTemplate",
     "Layouts",
     "Detail",
+    "MoveDetail",
     "Print",
     "ExportPDF",
     "Make2D",

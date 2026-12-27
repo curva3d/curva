@@ -7,6 +7,7 @@ pub(crate) mod duplicate_layout;
 pub(crate) mod layout;
 pub(crate) mod layouts_panel;
 pub(crate) mod make2d;
+pub(crate) mod move_detail;
 pub(crate) mod new_sheet;
 pub(crate) mod north_arrow;
 pub(crate) mod number_sheets;
@@ -46,6 +47,7 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     ),
     listed!("Layouts", [], false, false, layouts_panel::Layouts),
     listed!("Detail", [], false, true, detail::Detail),
+    listed!("MoveDetail", [], false, true, move_detail::MoveDetail),
     listed!("Print", ["printsheets", "plot"], false, false, print::Print),
     listed!("ExportPDF", [], false, false, print::ExportPdf),
     listed!("Make2D", [], false, true, make2d::Make2D),
