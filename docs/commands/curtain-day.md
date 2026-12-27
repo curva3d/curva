@@ -38,3 +38,12 @@ Scenario: a 12 m facade over two storeys.
 - Elevation (13), a schedule of panels (14), and IFC (15).
 
 Each of these is a feature, not a small fix, so none is written here.
+
+## Port onto the PR 1693 base (check/curtain-daily-1693, from 834e26ad4)
+
+The compiled base is 834e26ad4 (PR 1693). check/curtain-polish is not built on it, so this work is ported onto it, not merged.
+
+- Ported and kept: the door refusal (6f1db6932), the window refusal (66830ed63), and this report.
+- Corners in one run and arcs (feature 1): NOT ported. edcdf9fd4 (polyline run, mitres) conflicts in curtain_walls.rs, and it needs the plan cut, the alignment rule and the frame side from the curved-baseline line: about 19 commits on curtain_walls.rs after 834e26ad4 (from ed82dabf6 and dd4354a8e onward). Porting those is a feature of its own, to be done with the coordinator's go-ahead.
+- Not started: CurtainPanel (curtain-panels), height and roof (curtain-extend), mullion grips (curtain-grips-2), ConvertWall.
+- Old branches fully used up: none yet.
