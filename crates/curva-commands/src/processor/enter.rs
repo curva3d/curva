@@ -61,7 +61,12 @@ impl Processor {
         } else if request.allow_empty {
             self.advance(doc, Some(Answer::Empty));
         } else {
-            self.say(&Message::new("error.needs_input"));
+            // The command's own message says what is missing, when it has one.
+            let why = self
+                .active
+                .as_ref()
+                .and_then(|active| active.command.why_unfinished(doc));
+            self.say(&why.unwrap_or_else(|| Message::new("error.needs_input")));
         }
     }
 }

@@ -94,6 +94,11 @@ impl LinearDimension {
 }
 
 impl Command for LinearDimension {
+    fn why_unfinished(&self, _doc: &Document) -> Option<Message> {
+        // One point given, the second still to come.
+        (self.first.is_some() && self.second.is_none()).then(|| Message::new("error.dim.points"))
+    }
+
     fn step(&mut self, doc: &mut Document, answer: Option<Answer>) -> Step {
         match answer {
             None => self.ask(),
@@ -119,6 +124,7 @@ impl Command for LinearDimension {
                 self.ties[1] = doc.pick_tie_at(p);
                 self.ask()
             }
+            Some(Answer::Empty) => Step::Failed(Message::new("error.dim.points")),
             Some(Answer::Point(line)) => {
                 let Some(dimension) = self.dimension(doc, line) else {
                     return unexpected();
@@ -181,6 +187,10 @@ macro_rules! forward {
         impl Command for $kind {
             fn step(&mut self, doc: &mut Document, answer: Option<Answer>) -> Step {
                 self.0.step(doc, answer)
+            }
+
+            fn why_unfinished(&self, doc: &Document) -> Option<Message> {
+                self.0.why_unfinished(doc)
             }
             fn preview(&self, doc: &Document, live: &Live) -> Vec<Curve> {
                 self.0.preview(doc, live)
@@ -273,5 +283,26 @@ mod tests {
             panic!("not a dimension");
         };
         assert!((d.value() - 120.0).abs() < 1e-9);
+    }
+}
+
+#[cfg(test)]
+mod points_tests {
+    use crate::commands::run;
+    use curva_document::Document;
+
+    #[test]
+    fn a_dimension_ended_before_its_points_says_what_it_needs() {
+        let mut doc = Document::default();
+        let processor = run(&mut doc, &["Dim", "0,0", ""]);
+        assert!(
+            processor
+                .log()
+                .iter()
+                .any(|l| l.contains("Pick the two points to dimension")),
+            "{:?}",
+            processor.log()
+        );
+        assert!(doc.state().objects.is_empty(), "the model stays as it was");
     }
 }

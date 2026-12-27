@@ -61,6 +61,10 @@ impl Leader {
 }
 
 impl Command for Leader {
+    fn why_unfinished(&self, _doc: &Document) -> Option<Message> {
+        (!self.wording && self.points.len() < 2).then(|| Message::new("error.leader.points"))
+    }
+
     fn step(&mut self, doc: &mut Document, answer: Option<Answer>) -> Step {
         match answer {
             None => self.ask(),
@@ -75,6 +79,9 @@ impl Command for Leader {
             Some(Answer::Empty) if !self.wording && self.points.len() >= 2 => {
                 self.wording = true;
                 self.ask()
+            }
+            Some(Answer::Empty) if !self.wording => {
+                Step::Failed(Message::new("error.leader.points"))
             }
             Some(Answer::Path(words)) if self.wording => {
                 // As in Rhino's -Text, \n starts a new line.
@@ -163,5 +170,26 @@ mod tests {
         };
         // The segment and the arrowhead's outline.
         assert!(command.preview(&doc, &live).len() >= 2);
+    }
+}
+
+#[cfg(test)]
+mod points_tests {
+    use crate::commands::run;
+    use curva_document::Document;
+
+    #[test]
+    fn a_leader_ended_after_one_point_says_what_it_needs() {
+        let mut doc = Document::default();
+        let processor = run(&mut doc, &["Leader", "0,0", ""]);
+        assert!(
+            processor
+                .log()
+                .iter()
+                .any(|l| l.contains("at least two points")),
+            "{:?}",
+            processor.log()
+        );
+        assert!(doc.state().objects.is_empty(), "the model stays as it was");
     }
 }
