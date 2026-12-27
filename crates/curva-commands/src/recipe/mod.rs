@@ -348,6 +348,11 @@ impl Context<'_> {
             return 0.0;
         };
         let default = match option.kind {
+            OptionKind::Distance {
+                default,
+                millimetres: true,
+                ..
+            } => default / self.doc.state().unit.millimetres(),
             OptionKind::Number(default)
             | OptionKind::Distance { default, .. }
             | OptionKind::SignedDistance { default }
@@ -366,8 +371,17 @@ impl Context<'_> {
                 .find(|(value, _)| value.eq_ignore_ascii_case(&by))
                 .map_or(default, |(_, start)| *start)
         });
+        let in_mm = matches!(
+            option.kind,
+            OptionKind::Distance {
+                millimetres: true,
+                ..
+            }
+        );
+        let unit = self.doc.state().unit.millimetres();
         self.doc
             .remembered(&self.memory_key(option))
+            .map(|kept| if in_mm { kept / unit } else { kept })
             .unwrap_or(starting)
     }
 

@@ -7,6 +7,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use crate::Working;
+use curva_document::Measure;
 use curva_document::progress::Job;
 
 mod command;
@@ -15,7 +16,7 @@ mod preview;
 mod user_text;
 use user_text as ut;
 
-use pieces::{add_derived, piece_looks};
+use pieces::{add_derived, group_runs, layers_of, piece_looks};
 
 /// A preview made, with the answers and mode it was made from.
 type Shown = std::cell::RefCell<Option<(Preview, Made)>>;
@@ -63,15 +64,6 @@ pub struct RecipeCommand<R: Recipe> {
     chose: Arc<AtomicBool>,
     /// The options for this run only flipped so far ([`OptionKind::ThisRun`]).
     flipped: Vec<&'static str>,
-}
-
-/// The layer of each derived piece's output: its own, or that of its source.
-fn layers_of(doc: &Document, made: &Made) -> Vec<Option<u64>> {
-    let output_layer = made.output_layer;
-    made.derived
-        .iter()
-        .map(|d| output_layer.or_else(|| doc.layer_of(d.from)))
-        .collect()
 }
 
 impl<R: Recipe> RecipeCommand<R> {
@@ -380,7 +372,18 @@ impl<R: Recipe> RecipeCommand<R> {
             return Step::Failed(message);
         }
         let memory = self.context(doc, &self.values).memory_key(option);
-        doc.remember(&memory, value);
+        let kept = if matches!(
+            option.kind,
+            OptionKind::Distance {
+                millimetres: true,
+                ..
+            }
+        ) {
+            value * doc.state().unit.millimetres()
+        } else {
+            value
+        };
+        doc.remember(&memory, kept);
         // One number for a two-length option is both.
         if matches!(option.kind, OptionKind::Distances(_)) {
             doc.remember(&second_key(&memory), value);
@@ -684,13 +687,29 @@ impl<R: Recipe> RecipeCommand<R> {
     }
 
     /// Asks for a number to set the option to.
+    /// What a number option's value is measured in, written after it in the prompt: a length is in
+    /// the model's unit, as the wall's Height is, and any other number has none.
+    fn value_suffix(doc: &Document, name: &str) -> &'static str {
+        let length = R::OPTIONS
+            .iter()
+            .any(|o| o.name == name && o.kind.is_length());
+        if length {
+            Measure::length(doc.state().unit).suffix()
+        } else {
+            ""
+        }
+    }
+
     fn ask_number_option(&mut self, doc: &mut Document, name: &'static str) -> Step {
         self.typing_option = Some(name);
         let value = self.context(doc, &self.values).number(name);
         Step::Ask(Request {
             prompt: Message::with(
                 "prompt.option.number",
-                vec![name.to_owned(), value.to_string()],
+                vec![
+                    name.to_owned(),
+                    format!("{value}{}", Self::value_suffix(doc, name)),
+                ],
             ),
             allow_empty: true,
             ..Request::new("prompt.option.number", Kind::Number)
@@ -775,18 +794,5 @@ impl<R: Recipe> RecipeCommand<R> {
             }
             None => crate::commands::unexpected_step(),
         }
-    }
-}
-
-/// Puts runs of `added` in new groups, these many in each.
-fn group_runs(doc: &mut Document, added: &[u64], counts: &[usize]) {
-    let mut rest = added;
-    for &count in counts {
-        let (group, after) = rest.split_at(count.min(rest.len()));
-        // Rhino leaves one object on its own out of any group.
-        if group.len() > 1 {
-            doc.group(group);
-        }
-        rest = after;
     }
 }
