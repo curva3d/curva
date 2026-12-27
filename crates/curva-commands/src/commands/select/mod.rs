@@ -25,6 +25,7 @@ pub(crate) mod sel_line;
 pub(crate) mod sel_linetype;
 pub(crate) mod sel_name;
 pub(crate) mod sel_none;
+pub(crate) mod sel_objects;
 pub(crate) mod sel_open_crv;
 pub(crate) mod sel_polyline;
 pub(crate) mod sel_prev;
@@ -85,6 +86,7 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     ),
     listed!("SelOpenCrv", [], false, false, sel_open_crv::SelOpenCrv),
     listed!("HideSwap", [], true, true, hide_swap::HideSwap),
+    recipe!("SelSameKind", [], false, sel_objects::SelSameKind),
     recipe!("SelColor", [], false, sel_color::SelColor),
     recipe!("SelClosedPolysrf", [], false, sel_kinds::SelClosedPolysrf),
     recipe!("SelOpenPolysrf", [], false, sel_kinds::SelOpenPolysrf),

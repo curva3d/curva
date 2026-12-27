@@ -2159,3 +2159,4 @@ error.openingarray.none = Pick doors, windows or openings in a wall.
 error.openingarray.count = Copies need a count of at least two.
 error.openingarray.point_off_wall = That point is not on the wall of the opening.
 done.openingarray = {0} copies added. {1} left out: they do not fit in the wall.
+prompt.selsamekind.object = Pick an object: the others of its kind are selected

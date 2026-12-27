@@ -148,6 +148,7 @@ const FOLDERS: &[&[CommandDef]] = &[
     layouts::COMMANDS,
     analyze::COMMANDS,
     select::COMMANDS,
+    select::sel_objects::COMMANDS,
     architecture::COMMANDS,
     documentation::COMMANDS,
     view::COMMANDS,
@@ -412,6 +413,14 @@ mod tests {
 
     /// These finish at once when objects are selected, so there is no moment to show a preview.
     const NOTHING_TO_PREVIEW: &[&str] = &[
+        // Selections change what is picked, not the model.
+        "SelWalls",
+        "SelSlabs",
+        "SelDoors",
+        "SelWindows",
+        "SelOpenings",
+        "SelArchitecture",
+        "SelSameKind",
         "WallFromCurves",
         "SectionDraw",
         "WallSetPath",
