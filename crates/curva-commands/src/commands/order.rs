@@ -87,6 +87,7 @@ pub(super) const ORDER: &[&str] = &[
     "Cylinder",
     "Cone",
     "TruncatedCone",
+    "TruncatedPyramid",
     "Torus",
     "Tube",
     "Polygon",

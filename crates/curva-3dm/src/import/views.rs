@@ -61,6 +61,7 @@ fn saved_view(v: &model::View, scale: f64) -> Option<SavedView> {
         distance,
         axes,
         parallel: v.parallel,
+        section_cut: None,
         lens: lens_of(v),
         style: None,
         hidden_layers: None,

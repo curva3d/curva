@@ -99,6 +99,7 @@ mod tests {
             distance: 10.0,
             axes: None,
             parallel: true,
+            section_cut: None,
             lens: None,
             style: None,
             hidden_layers: None,

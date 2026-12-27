@@ -18,6 +18,7 @@ pub use mesh_picks::{MeshPart, MeshPick};
 mod borrowed;
 mod part_moves;
 pub use part_moves::CornerPick;
+mod drag_steps;
 mod extrude;
 mod extrude_height;
 mod grips;
@@ -27,6 +28,7 @@ mod network;
 mod patch_record;
 mod record_surfaces;
 mod undo_budget;
+pub use drag_steps::DragSteps;
 pub use grips::Grip;
 pub use undo_budget::UndoLimits;
 use undo_budget::weigh;
@@ -62,6 +64,8 @@ pub use purge::{PurgeWhat, Purged};
 pub mod progress;
 mod repairs;
 pub mod section;
+pub mod section_line;
+pub mod section_view;
 pub mod shape;
 pub mod shape_store;
 pub mod sheet;
@@ -188,6 +192,12 @@ pub struct Document {
     /// For each object made with History: its inputs as they were and the object it made, so a
     /// refresh remakes only what changed since (#912). Not saved, and not part of undo.
     history_made: std::collections::BTreeMap<u64, history::Made>,
+    /// Live results whose remake failed since the app last asked, so it can say so. Not saved.
+    remake_failed: Vec<u64>,
+    /// Live remakes running in the background, applied when they finish. Not saved.
+    pending_remakes: Vec<live::PendingRemake>,
+    /// How long a remake may take on the spot; `None` for [`live::REMAKE_WAIT`]. Not saved.
+    remake_wait: Option<std::time::Duration>,
     /// Values commands keep between runs, such as the last offset distance. Not saved.
     remembered: std::collections::BTreeMap<String, f64>,
     /// Names commands keep for their next runs, like `remembered`.
@@ -451,6 +461,11 @@ impl Document {
         shown
     }
 
+    /// The live results whose remake failed since this was last asked. Each is reported once.
+    pub fn take_remake_failures(&mut self) -> Vec<u64> {
+        std::mem::take(&mut self.remake_failed)
+    }
+
     /// Where the undo history stands, for [`Self::squash_undo`].
     #[must_use]
     pub fn undo_mark(&self) -> usize {
@@ -540,6 +555,8 @@ impl Document {
     /// Removes objects by id.
     pub fn remove(&mut self, ids: &[u64]) {
         let ids = id_set(ids);
+        self.keep_section_cuts(&ids.iter().copied().collect::<Vec<u64>>());
+        self.forget_section_lines(&ids.iter().copied().collect::<Vec<u64>>());
         self.state
             .objects
             .retain(|object| !ids.contains(&object.id));
@@ -684,6 +701,8 @@ impl Document {
 
     /// Writes the document to a file and remembers the location.
     pub fn save(&mut self, path: &Path) -> Result<(), FileError> {
+        // A live remake still running gets a moment to finish; otherwise its last good shape is saved.
+        self.finish_remakes_for_save();
         self.write_copy(path)?;
         self.path = Some(path.to_owned());
         self.disk = disk::Stamp::of_file(path);
@@ -769,6 +788,8 @@ impl Document {
         // Views saved before view ids were kept have id 0; each gets its own id now, so no two
         // views share one. Like the copies above, this is not an undo step.
         doc.give_missing_view_ids();
+        // A result whose inputs changed after its last remake (or was saved out of date) is remade here.
+        doc.refresh_live();
         Ok(doc)
     }
 }

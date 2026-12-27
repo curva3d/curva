@@ -42,11 +42,7 @@ pub(super) fn tree_rows(
 impl Curva {
     /// Runs an edit of the model from a panel as one undo step, if it changed anything.
     pub(crate) fn undoable(&mut self, edit: impl FnOnce(&mut Document)) {
-        let before = self.doc.state().clone();
-        edit(&mut self.doc);
-        if self.doc.state() != &before {
-            self.doc.record_change(before);
-        }
+        self.drags.change(&mut self.doc, edit);
     }
 
     /// A drop-down of linetypes, with `ByLayer` when `by_layer`; returns the one chosen.

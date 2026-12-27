@@ -18,16 +18,24 @@ impl Curva {
         let drawings: Vec<_> = job
             .layouts
             .iter()
-            .filter_map(|id| curva_viewport::print::layout_drawing(&self.doc, *id, &fields, colour))
+            .filter_map(|id| {
+                let drawing =
+                    curva_viewport::print::layout_drawing(&self.doc, *id, &fields, colour)?;
+                Some((self.sheet_file_name(*id), drawing))
+            })
             .collect();
         let mut unhatched: Vec<String> = drawings
             .iter()
-            .flat_map(|drawing| drawing.unhatched.iter().cloned())
+            .flat_map(|(_, drawing)| drawing.unhatched.iter().cloned())
             .collect();
         unhatched.sort();
         unhatched.dedup();
         self.notice_unhatched(&unhatched);
-        let pages: Vec<_> = drawings.into_iter().map(|drawing| drawing.page).collect();
+        let names: Vec<String> = drawings.iter().map(|(name, _)| name.clone()).collect();
+        let pages: Vec<_> = drawings
+            .into_iter()
+            .map(|(_, drawing)| drawing.page)
+            .collect();
         let info = self.doc.page_info();
         let formats = std::sync::Arc::clone(self.doc.formats());
         let printer = formats.all().iter().find_map(|f| f.print);
@@ -42,6 +50,10 @@ impl Curva {
                     vec!["no drawing format".to_owned()],
                 )),
             },
+            PrintTo::Sheets(path) => match self.write_sheets_file(job, path, &fields, colour) {
+                Ok(message) => message,
+                Err(error) => failed(error),
+            },
             PrintTo::Pdf(path) => match printer {
                 Some(write) => {
                     let file = std::path::Path::new(path);
@@ -51,6 +63,15 @@ impl Curva {
                     "error.print_failed",
                     vec!["no printing format".to_owned()],
                 )),
+            },
+            PrintTo::PdfEachSheet(folder) => match printer {
+                Some(write) => match write_each_sheet(write, &names, &pages, folder, &info) {
+                    Ok(count) => {
+                        Message::with("done.print_each", vec![count.to_string(), folder.clone()])
+                    }
+                    Err(e) => failed(e),
+                },
+                None => failed("no printing format".to_owned()),
             },
             PrintTo::Printer => match printer {
                 Some(write) => {
@@ -89,6 +110,107 @@ impl Curva {
             self.processor.note(shown);
         }
     }
+
+    /// Writes the job's layouts to one DXF or DWG file, one sheet each, and says what it wrote.
+    fn write_sheets_file(
+        &self,
+        job: &PrintJob,
+        path: &str,
+        fields: &curva_document::fields::FieldContext,
+        colour: curva_viewport::print::PrintColour,
+    ) -> Result<Message, String> {
+        let sheets: Vec<_> = job
+            .layouts
+            .iter()
+            .filter_map(|id| crate::sheet_export::sheet_of_layout(&self.doc, *id, fields, colour))
+            .collect();
+        // The DWG version the Export command remembered; the first version when none is.
+        let version = self
+            .doc
+            .remembered(curva_formats::DWG_VERSION_KEY)
+            .and_then(curva_formats::DwgVersion::from_index)
+            .unwrap_or_default();
+        crate::sheet_export::write_sheets(&sheets, std::path::Path::new(path), version)?;
+        Ok(Message::with(
+            "done.print_sheets",
+            vec![sheets.len().to_string(), path.to_owned()],
+        ))
+    }
+
+    /// The file name of a sheet's PDF: its number and its name, with the characters a file name
+    /// cannot hold made into dashes.
+    pub(crate) fn sheet_file_name(&self, id: u64) -> String {
+        let Some(index) = self.doc.layouts().iter().position(|l| l.id == id) else {
+            return String::from("sheet");
+        };
+        let sheet = &self.doc.layouts()[index];
+        let parts: Vec<&str> = [sheet.number().unwrap_or(""), sheet.name.as_str()]
+            .into_iter()
+            .map(str::trim)
+            .filter(|part| !part.is_empty())
+            .collect();
+        let name = if parts.is_empty() {
+            crate::sheets::layout_title(&self.text, sheet, index)
+        } else {
+            parts.join(" ")
+        };
+        name.chars()
+            .map(|c| if "<>:\"/\\|?*".contains(c) { '-' } else { c })
+            .collect()
+    }
+
+    /// The file names the sheets print to, each as a print of them would name it.
+    pub(crate) fn sheet_pdf_names(&self, ids: &[u64]) -> Vec<String> {
+        let mut used: Vec<String> = Vec::new();
+        for id in ids {
+            let name = unused_name(&self.sheet_file_name(*id), &used);
+            used.push(name);
+        }
+        used
+    }
+}
+
+/// Writes each page as its own PDF in `folder`, named as in `names`, a name repeated getting a
+/// number after it, and titled as in `info` with that name after it. Returns how many were written, or the first error.
+fn write_each_sheet(
+    write: curva_document::formats::PageWriter,
+    names: &[String],
+    pages: &[curva_document::drawing::Page],
+    folder: &str,
+    info: &curva_document::formats::PageInfo,
+) -> Result<usize, String> {
+    let folder = std::path::Path::new(folder);
+    let mut used: Vec<String> = Vec::new();
+    for (name, page) in names.iter().zip(pages) {
+        let name = unused_name(name, &used);
+        let file = folder.join(format!("{name}.pdf"));
+        let shown = file.display().to_string();
+        let title = [info.title.as_str(), name.as_str()]
+            .into_iter()
+            .filter(|part| !part.is_empty())
+            .collect::<Vec<_>>()
+            .join(", ");
+        let info = curva_document::formats::PageInfo {
+            title,
+            ..info.clone()
+        };
+        write(std::slice::from_ref(page), &file, &shown, &info)?;
+        used.push(name);
+    }
+    Ok(used.len())
+}
+
+/// `name`, or `name 2`, `name 3` and so on when it is taken already.
+/// Capitals make no difference, as in a Windows folder.
+fn unused_name(name: &str, used: &[String]) -> String {
+    let taken = |name: &str| used.iter().any(|u| u.to_lowercase() == name.to_lowercase());
+    if !taken(name) {
+        return name.to_owned();
+    }
+    (2..)
+        .map(|n| format!("{name} {n}"))
+        .find(|candidate| !taken(candidate))
+        .unwrap_or_default()
 }
 
 impl Curva {
@@ -437,5 +559,45 @@ mod empty_tests {
             )
             .is_empty()
         );
+    }
+}
+
+#[cfg(test)]
+mod name_tests {
+    use super::{unused_name, write_each_sheet};
+    use curva_document::{
+        drawing::Page,
+        formats::{Done, PageInfo},
+    };
+
+    /// Reports what it was told about the file instead of writing it.
+    fn told(_: &[Page], _: &std::path::Path, _: &str, info: &PageInfo) -> Result<Done, String> {
+        Err(format!("{}|{}|{}", info.title, info.author, info.subject))
+    }
+
+    #[test]
+    fn a_file_for_each_sheet_says_the_project_and_the_sheet() {
+        let info = PageInfo {
+            title: "Harbour Library".to_owned(),
+            author: "Studio".to_owned(),
+            subject: "Tender".to_owned(),
+        };
+        let pages = [Page {
+            name: "A-101 Plan".to_owned(),
+            size: [420.0, 297.0],
+            marks: Vec::new(),
+        }];
+        let name = ["A-101 Plan".to_owned()];
+        let said = |info: &PageInfo| write_each_sheet(told, &name, &pages, ".", info).unwrap_err();
+        assert_eq!(said(&info), "Harbour Library, A-101 Plan|Studio|Tender");
+        assert_eq!(said(&PageInfo::default()), "A-101 Plan||");
+    }
+
+    #[test]
+    fn a_repeated_sheet_name_gets_a_number_after_it() {
+        assert_eq!(unused_name("A-101 Plan", &[]), "A-101 Plan");
+        let used = vec!["A-101 Plan".to_owned()];
+        assert_eq!(unused_name("A-101 Plan", &used), "A-101 Plan 2");
+        assert_eq!(unused_name("a-101 plan", &used), "a-101 plan 2");
     }
 }

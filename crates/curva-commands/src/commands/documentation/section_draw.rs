@@ -8,7 +8,6 @@
 //! viewer's side, looking away from the line; what lies on the viewer's side of the plane is left
 //! out. Materials per layer and the redraw on a model change are not done yet.
 
-use super::section_line::{DEPTH_DEFAULT_MM, DEPTH_KEY, VIEWER_KEY};
 use crate::Message;
 use crate::recipe::{Context, Edit, Made, OptionDef, Recipe, StepDef, Value};
 use curva_document::Shape;
@@ -41,10 +40,15 @@ impl Recipe for SectionDraw {
         };
         let state = cx.doc.state();
         let not_a_line = || Message::with("error.sectiondraw.notline", Vec::new());
+        // A section line is one with settings: a record, or an old line's user text.
+        let settings = ids
+            .iter()
+            .find_map(|id| cx.doc.section_line_settings(*id))
+            .ok_or_else(not_a_line)?;
         let line = state
             .objects
             .iter()
-            .find(|o| ids.contains(&o.id) && o.user_text.contains_key(VIEWER_KEY))
+            .find(|o| o.id == settings.object)
             .ok_or_else(not_a_line)?;
         let sample = line
             .curve()
@@ -54,17 +58,9 @@ impl Recipe for SectionDraw {
         let (Some(&first), Some(&last)) = (sample.first(), sample.last()) else {
             return Ok(Made::default());
         };
-        let viewer: f64 = line
-            .user_text
-            .get(VIEWER_KEY)
-            .and_then(|v| v.parse().ok())
-            .unwrap_or(1.0);
+        let viewer: f64 = if settings.flip { -1.0 } else { 1.0 };
         let unit_mm = state.unit.millimetres();
-        let depth_mm: f64 = line
-            .user_text
-            .get(DEPTH_KEY)
-            .and_then(|v| v.parse().ok())
-            .unwrap_or(DEPTH_DEFAULT_MM);
+        let depth_mm: f64 = settings.depth * unit_mm;
 
         // The line lies flat in plan. Along it, and the horizontal normal towards the viewer, as
         // the arrows on the line point; away from the viewer is the way the section looks.
@@ -246,7 +242,6 @@ fn cut_planes(
 #[cfg(test)]
 mod tests {
     use super::SOURCE_KEY;
-    use crate::commands::documentation::section_line::VIEWER_KEY;
     use crate::commands::run;
     use curva_document::{Document, Object};
     use curva_kernel::Body;
@@ -264,23 +259,50 @@ mod tests {
     /// The section line from (0,0) to (10,0), viewed from the +y side, with the depth in mm.
     /// Returns the line's id: the object that is the 10-long polyline, not its arrows.
     fn section_line(doc: &mut Document, depth: &str) -> u64 {
-        run(doc, &["sectionline", "0,0", "10,0", "", "5,5", depth, ""]);
-        doc.state()
-            .objects
-            .iter()
-            .find(|o| {
-                o.user_text.contains_key(VIEWER_KEY)
-                    && o.curve()
-                        .and_then(|c| c.length().ok())
-                        .is_some_and(|l| l > 9.0)
-            })
+        run(doc, &["sectionline", "0,0", "10,0", "", "5,5"]);
+        let line = doc
+            .state()
+            .section_lines
+            .last()
             .expect("a section line")
-            .id
+            .object;
+        let mm: f64 = depth.parse().expect("a depth in mm");
+        doc.set_section_line_depth(line, mm / doc.state().unit.millimetres());
+        line
     }
 
     fn draw(doc: &mut Document, line: u64) {
         doc.select(&[line]);
         run(doc, &["sectiondraw"]);
+    }
+
+    #[test]
+    fn an_old_line_and_a_new_line_with_the_same_settings_draw_the_same() {
+        let outline = |old: bool| {
+            let mut doc = Document::default();
+            doc.add_body(Body::cuboid([2.0, -5.0, 0.0], [6.0, 10.0, 10.0]).unwrap());
+            let line = if old {
+                let object = doc
+                    .add(Curve::polyline(vec![[0.0, 0.0, 0.0], [10.0, 0.0, 0.0]], false).unwrap());
+                doc.set_user_text(&[object], "curva.va.section.viewer", "1");
+                doc.set_user_text(&[object], "curva.va.section.depth", "3000");
+                doc.set_user_text(&[object], "curva.va.section.reference", "S1");
+                object
+            } else {
+                section_line(&mut doc, "3000")
+            };
+            draw(&mut doc, line);
+            drawn(&doc)
+                .iter()
+                .map(|o| o.curve().and_then(|c| c.length().ok()).unwrap_or(0.0))
+                .collect::<Vec<f64>>()
+        };
+        let (old, new) = (outline(true), outline(false));
+        assert!(!new.is_empty());
+        assert_eq!(old.len(), new.len());
+        for (a, b) in old.iter().zip(&new) {
+            assert!((a - b).abs() < 1e-6, "{a} vs {b}");
+        }
     }
 
     #[test]
