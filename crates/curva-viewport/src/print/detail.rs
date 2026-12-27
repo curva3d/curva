@@ -121,8 +121,7 @@ pub(super) fn detail_marks(
         marks.extend(plan_overhead(
             state,
             &detail.hidden_layers,
-            style.above,
-            style.above_colour,
+            &style,
             super::paper_weights::LAYER_MM,
             cut,
             placing.project,
@@ -660,8 +659,7 @@ pub fn plan_page(
         marks.extend(plan_overhead(
             state,
             hidden_layers,
-            style.above,
-            style.above_colour,
+            &style,
             super::paper_weights::LAYER_MM,
             cut,
             project,

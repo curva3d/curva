@@ -5,6 +5,7 @@
 //! level there is no limit, and the roof shows. Outlines only: no hatch and no fill.
 
 use super::*;
+use super::cut_style::CutStyle;
 use curva_document::style::Above;
 
 /// The dash and gap lengths of an overhead line, in millimetres of paper.
@@ -63,22 +64,21 @@ pub fn in_storey(low: f64, cut: f64, top: Option<f64>) -> bool {
 pub fn plan_overhead(
     state: &State,
     hidden_layers: &[u64],
-    above: Above,
-    above_colour: [f32; 3],
+    style: &CutStyle,
     outline_width: f64,
     cut: f64,
     project: &dyn Fn(Point) -> Option<[f64; 2]>,
     colour_mode: PrintColour,
 ) -> Vec<Mark> {
-    if above == Above::Hide {
+    if style.above == Above::Hide {
         return Vec::new();
     }
     let look = OverheadLook {
-        dashes: match above {
+        dashes: match style.above {
             Above::Dashed => OVERHEAD_DASHES.to_vec(),
             _ => Vec::new(),
         },
-        colour: colour_mode.ink(above_colour),
+        colour: colour_mode.ink(style.above_colour),
         width: outline_width,
     };
     let top = storey_top(state, cut);
