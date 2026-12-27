@@ -290,6 +290,8 @@ pub(crate) struct Reader<'a> {
     blocks: BTreeMap<String, Option<u64>>,
     /// Linetypes Curva does not have, by name, and how many layers and objects used them.
     unknown_linetypes: BTreeMap<String, usize>,
+    /// Texts whose style names a font Curva does not keep.
+    fonts_dropped: usize,
 }
 
 impl Reader<'_> {
@@ -482,6 +484,35 @@ impl Reader<'_> {
     }
 
     /// The Curva definition for a block, made from its entities the first time it is needed.
+    /// The installed font a text style names: its TrueType font, or its `.ttf` or `.otf` file by
+    /// name (`arial.ttf` is Arial). `None` for a shape font or no font.
+    fn font_of(&self, style: &str) -> Option<String> {
+        let style = self.cad.text_styles.get(style)?;
+        let named = style.true_type_font.trim();
+        if !named.is_empty() {
+            return Some(named.to_owned());
+        }
+        let file = style.font_file.trim();
+        let lower = file.to_ascii_lowercase();
+        (lower.ends_with(".ttf") || lower.ends_with(".otf"))
+            .then(|| file[..file.len() - 4].to_owned())
+    }
+
+    /// Whether a text style names a font that Curva cannot keep (a shape font, say).
+    fn has_font(&self, style: &str) -> bool {
+        self.cad
+            .text_styles
+            .get(style)
+            .is_some_and(|s| !s.font_file.trim().is_empty())
+    }
+
+    /// Whether a block is a reference to another file (an external or x-reference).
+    fn is_external_reference(&self, name: &str) -> bool {
+        self.cad.block_records.iter().any(|r| {
+            r.name == name && (r.flags.is_xref || r.flags.is_xref_overlay || r.flags.is_external)
+        })
+    }
+
     fn block(&mut self, doc: &mut Document, name: &str) -> Option<u64> {
         if let Some(id) = self.blocks.get(name) {
             return *id;
@@ -572,13 +603,22 @@ impl Reader<'_> {
     /// What one entity becomes, and the kind it is reported as.
     fn shapes(&mut self, doc: &mut Document, entity: &EntityType) -> (Vec<Shape>, &'static str) {
         match entity {
-            EntityType::Text(text) => (
-                annotation::text_in(text)
-                    .map(|t| Shape::Annotation(Annotation::Text(t)))
-                    .into_iter()
-                    .collect(),
-                "texts",
-            ),
+            EntityType::Text(text) => {
+                let font = self.font_of(&text.style);
+                if font.is_none() && self.has_font(&text.style) {
+                    self.fonts_dropped += 1;
+                }
+                (
+                    annotation::text_in(text)
+                        .map(|mut t| {
+                            t.font = font;
+                            Shape::Annotation(Annotation::Text(t))
+                        })
+                        .into_iter()
+                        .collect(),
+                    "texts",
+                )
+            }
             EntityType::MText(text) => (
                 annotation::mtext_in(text)
                     .map(|t| Shape::Annotation(Annotation::Text(t)))
@@ -606,6 +646,10 @@ impl Reader<'_> {
                 "leaders",
             ),
             EntityType::MultiLeader(m) => (self.multileader(doc, m), "leaders"),
+            // A reference to another file: its drawing is not read, so it is left out and said so.
+            EntityType::Insert(insert) if self.is_external_reference(&insert.block_name) => {
+                (Vec::new(), "external references")
+            }
             EntityType::Insert(insert) => match self.block(doc, &insert.block_name) {
                 Some(definition) if insert.column_count <= 1 && insert.row_count <= 1 => (
                     vec![Shape::Instance(curva_document::Instance {
@@ -642,6 +686,7 @@ pub fn import(cad: &CadDocument, doc: &mut Document) -> Report {
         layers: BTreeMap::new(),
         blocks: BTreeMap::new(),
         unknown_linetypes: BTreeMap::new(),
+        fonts_dropped: 0,
     };
     // Every layer in the LAYER table, with something on it or not, in the file's order, as Rhino
     // reads them (#1052).
@@ -672,6 +717,12 @@ pub fn import(cad: &CadDocument, doc: &mut Document) -> Report {
             continue;
         }
         reader.block(doc, &record.name);
+    }
+    if reader.fonts_dropped > 0 {
+        report.skipped.push((
+            "text fonts, which Curva does not keep (drawn in its own type)".to_owned(),
+            reader.fonts_dropped,
+        ));
     }
     for (name, uses) in reader.unknown_linetypes {
         report.skipped.push((
@@ -793,6 +844,57 @@ impl Reader<'_> {
 
 #[cfg(test)]
 mod tests {
+    /// A text whose style names a TrueType file keeps the font by name; a shape font is left out
+    /// and said so.
+    #[test]
+    fn a_text_keeps_its_style_font_or_says_it_cannot() {
+        let style = |file: &str| {
+            format!(
+                "0\nSECTION\n2\nTABLES\n0\nTABLE\n2\nSTYLE\n70\n1\n0\nSTYLE\n2\nNote\n70\n0\n40\n0\n41\n1\n50\n0\n71\n0\n42\n2.5\n3\n{file}\n4\n\n0\nENDTAB\n0\nENDSEC\n"
+            )
+        };
+        let entities = "0\nSECTION\n2\nENTITIES\n0\nTEXT\n8\n0\n10\n0\n20\n0\n30\n0\n40\n10\n1\nOak\n7\nNote\n0\nENDSEC\n0\nEOF\n";
+        let read_text = |file: &str| {
+            let text = format!("{}{}", style(file), entities);
+            let cad = crate::read(text.as_bytes(), Format::Dxf).unwrap();
+            let mut doc = Document::default();
+            let report = import(&cad, &mut doc);
+            (doc, report)
+        };
+        let (doc, report) = read_text("arial.ttf");
+        match &doc.state().objects[0].shape {
+            Shape::Annotation(Annotation::Text(t)) => assert_eq!(t.font.as_deref(), Some("arial")),
+            other => panic!("a text, not {other:?}"),
+        }
+        assert!(
+            !report.summary().contains("text fonts"),
+            "{}",
+            report.summary()
+        );
+        let (_, report) = read_text("romans.shx");
+        assert!(
+            report.summary().contains("text fonts"),
+            "{}",
+            report.summary()
+        );
+    }
+
+    /// A reference to another file is not read, and the import says how many it left out, instead
+    /// of placing an empty block where the reference was.
+    #[test]
+    fn an_external_reference_is_left_out_and_said_so() {
+        let text = "0\nSECTION\n2\nHEADER\n9\n$INSUNITS\n70\n4\n0\nENDSEC\n0\nSECTION\n2\nBLOCKS\n0\nBLOCK\n8\n0\n2\nXRefPlan\n70\n4\n1\nother.dxf\n10\n0\n20\n0\n30\n0\n0\nENDBLK\n0\nENDSEC\n0\nSECTION\n2\nENTITIES\n0\nINSERT\n8\n0\n2\nXRefPlan\n10\n500\n20\n0\n30\n0\n0\nENDSEC\n0\nEOF\n";
+        let cad = crate::read(text.as_bytes(), Format::Dxf).unwrap();
+        let mut doc = Document::default();
+        let report = import(&cad, &mut doc);
+        assert_eq!(doc.state().objects.len(), 0, "no instance of the reference");
+        assert!(
+            report.summary().contains("left out 1 external references"),
+            "{}",
+            report.summary()
+        );
+    }
+
     use super::*;
     #[test]
     fn a_dwg_that_reads_whole_leaves_nothing_out() {
