@@ -425,6 +425,13 @@ impl Unit {
         }
     }
 
+    /// A length given in millimetres, in this unit's model units: the tolerances the kernel was written
+    /// with are millimetres, so a millimetre model keeps them as they are.
+    #[must_use]
+    pub fn model_length(self, millimetres: f64) -> f64 {
+        millimetres / self.millimetres()
+    }
+
     /// Every unit, in the order Settings offers them.
     pub const ALL: [Self; 4] = [Self::Millimetres, Self::Metres, Self::Feet, Self::Inches];
 
@@ -494,5 +501,19 @@ mod index_tests {
             assert_eq!(doc.state().object(id).map(|o| o.id), Some(id));
         }
         assert!(doc.state().object(9999).is_none());
+    }
+}
+
+#[cfg(test)]
+mod model_length_tests {
+    use super::Unit;
+
+    /// A millimetre tolerance of 1e-3 is 1e-3 model units in a millimetre model, the value the kernel has
+    /// always used, and 1e-6 metres in a metre model.
+    #[test]
+    fn a_millimetre_tolerance_is_the_same_length_in_every_unit() {
+        assert!((Unit::Millimetres.model_length(1e-3) - 1e-3).abs() < 1e-15);
+        assert!((Unit::Metres.model_length(1e-3) - 1e-6).abs() < 1e-15);
+        assert!((Unit::Feet.model_length(304.8) - 1.0).abs() < 1e-12);
     }
 }
