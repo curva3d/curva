@@ -370,6 +370,7 @@ about.ScaleBar = A scale bar that follows its detail's scale
 about.SheetIndex = A table of every sheet that keeps itself current
 about.Revision = Add a row to the sheet's revision table
 about.Table = A table of the model's doors, windows, walls or slabs
+about.TableContinue = The rest of a placed table, on another sheet, under the same heading
 about.Text = Write text in the model or on a sheet
 about.Dim = A dimension across or up
 about.Guide = A labelled line to line things up with
