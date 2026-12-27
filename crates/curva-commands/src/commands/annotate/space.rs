@@ -1122,3 +1122,70 @@ mod hole_slab_tests {
         assert_eq!(core.len(), 4, "a rectangle has four corners: {core:?}");
     }
 }
+
+#[cfg(test)]
+mod hole_copy_tests {
+    use crate::commands::run;
+    use curva_document::Document;
+    use curva_document::room_spaces::ROOM_KEY;
+    use curva_document::spaces::{hole_key, holes_of};
+
+    #[test]
+    fn a_copied_room_has_its_own_holes_moved_with_it() {
+        let mut doc = Document::default();
+        for line in [
+            ["0,0", "6000,0"],
+            ["6000,0", "6000,4000"],
+            ["6000,4000", "0,4000"],
+            ["0,4000", "0,0"],
+            ["2000,1000", "4000,1000"],
+            ["4000,1000", "4000,3000"],
+            ["4000,3000", "2000,3000"],
+            ["2000,3000", "2000,1000"],
+        ] {
+            run(&mut doc, &["wall", line[0], line[1], ""]);
+        }
+        run(&mut doc, &["Space", "Point", "1000,2000"]);
+        let original = doc
+            .state()
+            .objects
+            .iter()
+            .find(|o| o.user_text.contains_key(ROOM_KEY))
+            .map(|o| o.id)
+            .expect("a room label");
+        doc.select(&[original]);
+        run(&mut doc, &["copy", "0,0", "7000,0", ""]);
+        let labels: Vec<u64> = doc
+            .state()
+            .objects
+            .iter()
+            .filter(|o| o.user_text.contains_key(ROOM_KEY))
+            .map(|o| o.id)
+            .collect();
+        assert_eq!(labels.len(), 2, "the original and its copy: {labels:?}");
+        let copy = *labels.iter().find(|&&id| id != original).unwrap();
+        let text_of = |id: u64| {
+            doc.state()
+                .objects
+                .iter()
+                .find(|o| o.id == id)
+                .map(|o| o.user_text.clone())
+                .expect("a label")
+        };
+        let original_text = text_of(original);
+        let copy_text = text_of(copy);
+        assert_ne!(
+            original_text[&hole_key(0)],
+            copy_text[&hole_key(0)],
+            "the copy's hole is its own curve"
+        );
+        let original_hole = holes_of(&doc.state().objects, &original_text);
+        let copy_hole = holes_of(&doc.state().objects, &copy_text);
+        assert_eq!(copy_hole.len(), 1, "the copy keeps its core: {copy_hole:?}");
+        let moved = copy_hole[0][0][0] - original_hole[0][0][0];
+        assert!(
+            (moved - 7000.0).abs() < 1e-6,
+            "the core moved with the room: {moved}"
+        );
+    }
+}
