@@ -221,6 +221,45 @@ pub(crate) fn overhung(
     Ok((moved, settings))
 }
 
+/// The courtyard holes a roof leaves open with these settings: each edge moved into its courtyard by the overhang,
+/// so the eaves going out over a courtyard shrink its opening. The holes are kept as the walls give them, and only
+/// the roof's own build shrinks them.
+///
+/// # Errors
+///
+/// A message when the overhang leaves a courtyard no opening: it is at least half the courtyard's width or depth.
+pub(crate) fn holes_overhung(
+    holes: &[Vec<Point>],
+    values: &Values,
+    unit: f64,
+) -> Result<Vec<Vec<Point>>, WallError> {
+    let overhang = values
+        .get(OVERHANG_KEY)
+        .and_then(Value::as_f64)
+        .unwrap_or(0.0);
+    if overhang <= 0.0 {
+        return Ok(holes.to_vec());
+    }
+    let model = overhang * MM / unit;
+    holes
+        .iter()
+        .map(|hole| {
+            let xs = hole.iter().map(|p| p[0]);
+            let ys = hole.iter().map(|p| p[1]);
+            let width = xs.clone().fold(f64::MIN, f64::max) - xs.fold(f64::MAX, f64::min);
+            let depth = ys.clone().fold(f64::MIN, f64::max) - ys.fold(f64::MAX, f64::min);
+            if 2.0 * model >= width.min(depth) {
+                return Err(WallError(
+                    "the overhang leaves no opening in a courtyard".to_owned(),
+                ));
+            }
+            Ok(curva_document::follows_walls::hole_after_overhang(
+                hole, model,
+            ))
+        })
+        .collect()
+}
+
 /// Whether a roof with these settings can take its overhang on `outline`: the reason it cannot, as
 /// the Properties panel and the command both show it. A roof without an overhang always can.
 ///
@@ -332,5 +371,43 @@ mod tests {
         let mut by_height = values("hip", 30.0);
         by_height.insert("slope_mode".to_owned(), json!("height"));
         assert_eq!(edge_angles(&by_height, &RECT), Err(OverhangRefusal::Shape));
+    }
+}
+
+#[cfg(test)]
+mod courtyard_tests {
+    use super::*;
+    use curva_document::follows_walls::loop_area;
+
+    fn court(side: f64) -> Vec<Point> {
+        vec![
+            [0.0, 0.0, 0.0],
+            [side, 0.0, 0.0],
+            [side, side, 0.0],
+            [0.0, side, 0.0],
+        ]
+    }
+
+    fn overhang(metres: f64) -> Values {
+        serde_json::from_value(json!({ (OVERHANG_KEY): metres })).expect("values")
+    }
+
+    #[test]
+    fn a_six_metre_courtyard_under_500_mm_eaves_leaves_a_five_metre_opening() {
+        // Millimetre model: the 6 m court is 6000 mm square; 0.5 m of eave moves each edge 500 mm in.
+        let shrunk =
+            holes_overhung(&[court(6000.0)], &overhang(0.5), 1.0).expect("an opening is left");
+        assert!(
+            (loop_area(&shrunk[0]) - 25e6).abs() < 1.0,
+            "{}",
+            loop_area(&shrunk[0])
+        );
+    }
+
+    #[test]
+    fn eaves_that_close_a_courtyard_are_refused_and_no_roof_without_overhang_changes_it() {
+        assert!(holes_overhung(&[court(6000.0)], &overhang(3.5), 1.0).is_err());
+        let kept = holes_overhung(&[court(6000.0)], &Values::new(), 1.0).expect("no overhang");
+        assert!((loop_area(&kept[0]) - 36e6).abs() < 1.0);
     }
 }

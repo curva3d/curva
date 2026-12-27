@@ -130,6 +130,38 @@ pub fn courtyard_walls(doc: &Document, walls: &[u64], point: Point) -> Result<Ve
         .collect())
 }
 
+/// The courtyards the points pick, in order. Each point gives the walls of the smallest loop that holds it
+/// (see [`courtyard_walls`]). A point in a courtyard already picked, with the same walls, takes it away again,
+/// so a second click in one loop undoes the first.
+///
+/// # Errors
+///
+/// A message when the walls do not join into closed loops, or a point is in no loop of the walls.
+pub fn courtyards_of_points(
+    doc: &Document,
+    walls: &[u64],
+    points: &[Point],
+) -> Result<Vec<curva_document::follows_walls::Courtyard>, String> {
+    use curva_document::follows_walls::Courtyard;
+    let mut found: Vec<Courtyard> = Vec::new();
+    for &at in points {
+        let own = courtyard_walls(doc, walls, at)?;
+        if own.is_empty() {
+            return Err("no walls go round that point".to_owned());
+        }
+        match found.iter().position(|c| c.walls == own) {
+            Some(index) => {
+                found.remove(index);
+            }
+            None => found.push(Courtyard {
+                point: at,
+                walls: own,
+            }),
+        }
+    }
+    Ok(found)
+}
+
 /// The picked walls' outlines, the centre of each picked wall (the picks), and the height of their base: the
 /// walls the record names, on their level, united only where they are picked.
 fn record_outlines(doc: &Document, walls: &[u64]) -> Result<(Vec<Curve>, Vec<Point>, f64), String> {

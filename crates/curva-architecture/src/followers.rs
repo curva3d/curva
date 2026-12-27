@@ -12,8 +12,8 @@ use crate::slabs;
 use crate::slabs::SLAB_TYPE;
 use curva_document::Document;
 use curva_document::Shape;
+use curva_document::follows_walls::Courtyard;
 use curva_document::follows_walls::FollowsWalls;
-use curva_document::follows_walls::{Courtyard, hole_after_overhang};
 use curva_document::opo::BOUNDARY;
 use curva_kernel::Point;
 
@@ -57,14 +57,10 @@ pub fn update(doc: &mut Document, touched: &[u64]) -> bool {
                 continue;
             }
         }
-        // Each courtyard's hole goes to the slab or roof as its hole inputs; an eave going out over it shrinks it
-        // by the follower's own offset, which is the overhang of a roof and zero for a slab.
+        // Each courtyard's hole goes to the slab or roof as its hole inputs, as the walls give it. A roof's eaves
+        // shrink it when the roof is built (roof_overhang::holes_overhung).
         match holes_for_record(doc, &courtyards) {
             Ok(holes) => {
-                let holes: Vec<Vec<Point>> = holes
-                    .iter()
-                    .map(|hole| hole_after_overhang(hole, record.offset))
-                    .collect();
                 set_holes(doc, id, &holes);
             }
             Err(message) => gap = gap.or(Some(message)),
@@ -392,8 +388,8 @@ mod tests {
             doc.replace_shape(id, Shape::Opo(object));
         }
         doc.record_change(before);
-        // The slab's hole is the courtyard's inner face, 1800 by 1800 mm; the roof's eaves (500 mm) shrink it
-        // to 800 by 800 mm.
+        // The slab and the roof both keep the courtyard's inner face, 1800 by 1800 mm: the roof's eaves shrink
+        // it when the roof is built (see roof_overhang::holes_overhung).
         let hole_of = |id: u64| {
             doc.opo_object(id)
                 .and_then(|o| o.inputs.get(&slabs::hole(0)).cloned())
@@ -405,7 +401,7 @@ mod tests {
             loop_area(&hole_of(slab))
         );
         assert!(
-            (loop_area(&hole_of(roof)) - 0.64e6).abs() < 1.0,
+            (loop_area(&hole_of(roof)) - 3.24e6).abs() < 1.0,
             "{}",
             loop_area(&hole_of(roof))
         );

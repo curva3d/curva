@@ -247,6 +247,8 @@ pub fn solids(
     unit: f64,
 ) -> Result<Vec<Body>, WallError> {
     let (moved, settings) = roof_overhang::overhung(outline, values, unit)?;
+    let shrunk = roof_overhang::holes_overhung(holes, values, unit)?;
+    let holes: &[Vec<Point>] = &shrunk;
     let outline: &[Point] = &moved;
     let values: &Values = &settings;
     if outline.len() < 4 || (outline.len() == 4 && rectangle(outline).is_none()) {
