@@ -12,6 +12,9 @@ pub(super) fn architecture(pen: &Pen<'_>, key: &str) -> bool {
         "wallrectangle" => wall_rectangle(pen),
         "wallfromcurves" => wall_from_curves(pen),
         "wallsetpath" => wall_set_path(pen),
+        "addsolids" => add_solids(pen),
+        "subtractsolids" => subtract_solids(pen),
+        "extractsolids" => extract_solids(pen),
         "curtainwall" => curtain_wall(pen),
         "levels" => levels(pen),
         _ => return false,
@@ -94,6 +97,43 @@ fn wall_from_curves(pen: &Pen<'_>) {
 fn wall_set_path(pen: &Pen<'_>) {
     pen.dashed(&[(6.0, 20.0), (6.0, 6.0), (20.0, 6.0)], 1.0);
     pen.path_in(&[(2.0, 20.0), (2.0, 2.0), (20.0, 2.0)], false, pen.stroke());
+}
+
+/// A wall in plan with a solid above it, to be added to the wall.
+fn add_solids(pen: &Pen<'_>) {
+    pen.path(
+        &[(2.0, 14.0), (22.0, 14.0), (22.0, 19.0), (2.0, 19.0)],
+        true,
+    );
+    pen.path(&[(8.0, 3.0), (16.0, 3.0), (16.0, 10.0), (8.0, 10.0)], true);
+}
+
+/// A wall in plan with a solid's outline dashed across it: the solid cut from the wall.
+fn subtract_solids(pen: &Pen<'_>) {
+    pen.path(
+        &[(2.0, 14.0), (22.0, 14.0), (22.0, 19.0), (2.0, 19.0)],
+        true,
+    );
+    pen.dashed(
+        &[
+            (8.0, 12.0),
+            (16.0, 12.0),
+            (16.0, 21.0),
+            (8.0, 21.0),
+            (8.0, 12.0),
+        ],
+        1.0,
+    );
+}
+
+/// A wall in plan with a notch dashed in it and the solid lifted out above.
+fn extract_solids(pen: &Pen<'_>) {
+    pen.path(
+        &[(2.0, 14.0), (22.0, 14.0), (22.0, 19.0), (2.0, 19.0)],
+        true,
+    );
+    pen.dashed(&[(8.0, 14.0), (8.0, 19.0), (16.0, 19.0), (16.0, 14.0)], 1.0);
+    pen.path(&[(8.0, 3.0), (16.0, 3.0), (16.0, 8.0), (8.0, 8.0)], true);
 }
 
 /// Three floors seen from the side, the current one marked.
