@@ -38,6 +38,29 @@ mod tests {
     }
 
     #[test]
+    fn the_preview_places_a_sheet_inside_the_margin_on_a4_at_10_mm() {
+        // Worked by hand: A4 is 210 by 297 mm, the margin is 10 mm on every side, so the margin
+        // rectangle starts at (10, 10) and is 190 by 277 mm (210 - 20 by 297 - 20).
+        // A 380 by 554 mm sheet is scaled by min(190 / 380, 277 / 554) = min(0.5, 0.5) = 0.5, so
+        // it lands 190 by 277 mm, filling the printable area from (10, 10).
+        let place = crate::print::placement([380.0, 554.0], [210.0, 297.0], 10.0, false);
+        assert_eq!(place.paper, [210.0, 297.0]);
+        assert_eq!(place.printable_origin, [10.0, 10.0]);
+        assert_eq!(place.printable, [190.0, 277.0]);
+        assert_eq!(place.sheet, [190.0, 277.0]);
+        assert_eq!(place.sheet_origin, [10.0, 10.0]);
+        // The same sheet at a fixed scale keeps its 380 by 554 mm size, centred on the whole
+        // paper: (210 - 380) / 2 is negative, so it runs past the margin, as the print says.
+        let fixed = crate::print::placement([380.0, 554.0], [210.0, 297.0], 10.0, true);
+        assert_eq!(fixed.sheet, [380.0, 554.0]);
+        assert_eq!(fixed.sheet_origin, [-85.0, -128.5]);
+        // A 100 by 50 mm sheet at a fixed scale is centred on the paper: (210 - 100) / 2 = 55 and
+        // (297 - 50) / 2 = 123.5, so its lower-left corner is at (55, 123.5).
+        let small = crate::print::placement([100.0, 50.0], [210.0, 297.0], 10.0, true);
+        assert_eq!(small.sheet_origin, [55.0, 123.5]);
+    }
+
+    #[test]
     fn a_margin_too_large_for_the_paper_leaves_nothing_not_a_negative_size() {
         assert_eq!(printable_area([210.0, 297.0], 120.0), [0.0, 57.0]);
     }

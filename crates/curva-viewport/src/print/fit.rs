@@ -96,6 +96,54 @@ pub fn fits_within(size: [f64; 2], paper: [f64; 2], margin: f64) -> bool {
     size[0] <= area[0] + 1e-9 && size[1] <= area[1] + 1e-9
 }
 
+/// Where a page lands on its paper when it prints, in paper millimetres from the paper's
+/// lower-left corner: the paper, the printable area the margin leaves, and the sheet itself. The
+/// print preview draws from this, so it shows what the print job makes.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Placement {
+    /// The paper's size, turned to the page's orientation.
+    pub paper: [f64; 2],
+    /// Where the printable area starts, and its size.
+    pub printable_origin: [f64; 2],
+    pub printable: [f64; 2],
+    /// Where the sheet's lower-left corner lands, and its size on the paper.
+    pub sheet_origin: [f64; 2],
+    pub sheet: [f64; 2],
+}
+
+/// Where `page` lands on `paper` with `margin` kept clear. A fitted page (`fixed` is false) is
+/// drawn as large as its printable area allows and centred in it, as [`fit_within`] does; a page
+/// at a fixed scale keeps its size and is centred on the whole paper, as [`place_at_size`] does.
+#[must_use]
+pub fn placement(page: [f64; 2], paper: [f64; 2], margin: f64, fixed: bool) -> Placement {
+    let paper = oriented(page, paper);
+    let printable_origin = printable_origin(margin);
+    let printable = printable_area(paper, margin);
+    if fixed {
+        let sheet_origin = [(paper[0] - page[0]) / 2.0, (paper[1] - page[1]) / 2.0];
+        return Placement {
+            paper,
+            printable_origin,
+            printable,
+            sheet_origin,
+            sheet: page,
+        };
+    }
+    let k = fit_scale(page, printable);
+    let sheet = [page[0] * k, page[1] * k];
+    let sheet_origin = [
+        printable_origin[0] + (printable[0] - sheet[0]) / 2.0,
+        printable_origin[1] + (printable[1] - sheet[1]) / 2.0,
+    ];
+    Placement {
+        paper,
+        printable_origin,
+        printable,
+        sheet_origin,
+        sheet,
+    }
+}
+
 /// `p` moved by `by`.
 fn shifted(p: [f64; 2], by: [f64; 2]) -> [f64; 2] {
     [p[0] + by[0], p[1] + by[1]]

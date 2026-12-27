@@ -139,6 +139,7 @@ fn page_preview(
         crate::printing::print_colour(panel.colour),
     );
     let fields = curva_document::fields::FieldContext::now(doc.path());
+    let output = panel.output();
     let (page, waiting) = panel.preview.page(doc, &key, fields);
     if waiting {
         // Never looks frozen: the page being drawn says so, and the panel checks back.
@@ -149,11 +150,26 @@ fn page_preview(
         ui.ctx().request_repaint_after(ui_kit::PROGRESS_EVERY);
     }
     if let Some(page) = page {
+        // On a chosen paper the preview is that paper, with the margin and the sheet's place on
+        // it, as the print job makes them; otherwise the sheet alone, in its own shape.
+        let fixed = crate::printing::sheet_is_fixed(doc, chosen[page_index]);
+        let place = output.paper.map(|paper| {
+            curva_viewport::print::placement(
+                page.size,
+                crate::printing::paper_millimetres(paper),
+                output.margin.millimetres(),
+                fixed,
+            )
+        });
+        let shape = place.map_or(page.size, |place| place.paper);
         let width = ui.available_width().max(120.0);
-        let aspect = (page.size[1] / page.size[0].max(1e-9)) as f32;
+        let aspect = (shape[1] / shape[0].max(1e-9)) as f32;
         let height = (width * aspect).min(ui_kit::MOST_PREVIEW_HEIGHT);
         let (rect, _) = ui.allocate_exact_size(egui::vec2(width, height), egui::Sense::hover());
-        super::print_preview::paint_page(ui, page, rect);
+        match place {
+            Some(place) => super::print_preview::paint_placed(ui, page, rect, &place),
+            None => super::print_preview::paint_page(ui, page, rect),
+        }
     }
 }
 

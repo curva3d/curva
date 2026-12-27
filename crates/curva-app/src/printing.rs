@@ -27,11 +27,7 @@ impl Curva {
             }
             match curva_viewport::print::layout_drawing(&self.doc, *id, &fields, colour) {
                 Some(drawing) => {
-                    let fixed = self
-                        .doc
-                        .layouts()
-                        .iter()
-                        .any(|l| l.id == *id && l.details.iter().any(|d| d.scale.is_some()));
+                    let fixed = sheet_is_fixed(&self.doc, *id);
                     drawings.push((self.sheet_file_name(*id), drawing, fixed));
                 }
                 None => skipped += 1,
@@ -371,8 +367,16 @@ pub(crate) fn print_colour(
 }
 
 /// A paper's size in millimetres, as it lies.
-fn paper_millimetres(paper: curva_document::layouts::PaperSize) -> [f64; 2] {
+pub(crate) fn paper_millimetres(paper: curva_document::layouts::PaperSize) -> [f64; 2] {
     paper.size.map(|side| side * paper.unit.millimetres())
+}
+
+/// Whether a sheet has a fixed scale: one of its details is drawn at a scale, so the sheet keeps
+/// it on paper. The print job and the print preview both ask this.
+pub(crate) fn sheet_is_fixed(doc: &curva_document::Document, layout: u64) -> bool {
+    doc.layouts()
+        .iter()
+        .any(|l| l.id == layout && l.details.iter().any(|d| d.scale.is_some()))
 }
 
 /// Whether a sheet of `size` millimetres at a fixed scale is too big for the printable area of the

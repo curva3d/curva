@@ -117,27 +117,28 @@ impl Preview {
     }
 }
 
-/// The preview's page drawn into `rect`, white paper with its marks; fills show as outlines.
-pub(crate) fn paint_page(ui: &egui::Ui, page: &Page, rect: egui::Rect) {
-    let painter = ui.painter_at(rect);
-    let [width, height] = page.size;
-    let scale = (rect.width() as f64 / width).min(rect.height() as f64 / height);
-    let paper = egui::Rect::from_center_size(
-        rect.center(),
-        egui::vec2((width * scale) as f32, (height * scale) as f32),
-    );
-    painter.rect_filled(paper, 0.0, egui::Color32::WHITE);
-    let at = |p: [f64; 2]| {
-        egui::pos2(
-            paper.min.x + (p[0] * scale) as f32,
-            paper.max.y - (p[1] * scale) as f32,
-        )
-    };
-    let colour = |c: [f32; 3]| {
-        let [r, g, b] = c.map(|v| (v.clamp(0.0, 1.0) * 255.0) as u8);
-        egui::Color32::from_rgb(r, g, b)
-    };
-    for mark in &curva_document::drawing::with_strokes(&page.marks) {
+/// The colour a mark prints in, as the screen shows it.
+fn mark_colour(c: [f32; 3]) -> egui::Color32 {
+    let [r, g, b] = c.map(|v| (v.clamp(0.0, 1.0) * 255.0) as u8);
+    egui::Color32::from_rgb(r, g, b)
+}
+
+/// The screen point of a paper point `p` in millimetres, on `paper` drawn at `scale` per mm.
+fn paper_point(paper: egui::Rect, scale: f64, p: [f64; 2]) -> egui::Pos2 {
+    egui::pos2(
+        paper.min.x + (p[0] * scale) as f32,
+        paper.max.y - (p[1] * scale) as f32,
+    )
+}
+
+/// Draws the visible marks of `marks` through `at`, with line widths scaled by `scale`.
+fn draw_marks(
+    painter: &egui::Painter,
+    marks: &[Mark],
+    at: &dyn Fn([f64; 2]) -> egui::Pos2,
+    scale: f64,
+) {
+    for mark in &curva_document::drawing::with_strokes(marks) {
         match mark {
             Mark::Hatch { .. } => {}
             Mark::Line {
@@ -147,7 +148,7 @@ pub(crate) fn paint_page(ui: &egui::Ui, page: &Page, rect: egui::Rect) {
                 width,
                 ..
             } => {
-                let stroke = egui::Stroke::new(((width * scale) as f32).max(0.6), colour(*c));
+                let stroke = egui::Stroke::new(((width * scale) as f32).max(0.6), mark_colour(*c));
                 let mut shown: Vec<egui::Pos2> = points.iter().map(|p| at(*p)).collect();
                 if *closed && let Some(first) = shown.first().copied() {
                     shown.push(first);
@@ -164,13 +165,74 @@ pub(crate) fn paint_page(ui: &egui::Ui, page: &Page, rect: egui::Rect) {
                     if let Some(first) = shown.first().copied() {
                         shown.push(first);
                     }
-                    painter.add(egui::Shape::line(shown, egui::Stroke::new(0.8, colour(*c))));
+                    painter.add(egui::Shape::line(
+                        shown,
+                        egui::Stroke::new(0.8, mark_colour(*c)),
+                    ));
                 }
             }
             // Invisible text: the outlines it sits over are already drawn.
             Mark::Text { .. } => {}
         }
     }
+}
+
+/// The preview's page drawn into `rect`, white paper with its marks; fills show as outlines.
+pub(crate) fn paint_page(ui: &egui::Ui, page: &Page, rect: egui::Rect) {
+    let painter = ui.painter_at(rect);
+    let [width, height] = page.size;
+    let scale = (rect.width() as f64 / width).min(rect.height() as f64 / height);
+    let paper = egui::Rect::from_center_size(
+        rect.center(),
+        egui::vec2((width * scale) as f32, (height * scale) as f32),
+    );
+    painter.rect_filled(paper, 0.0, egui::Color32::WHITE);
+    let at = |p: [f64; 2]| paper_point(paper, scale, p);
+    draw_marks(&painter, &page.marks, &at, scale);
+}
+
+/// The colour of the margin and sheet lines on the preview's paper.
+const GUIDE_LINE: egui::Color32 = egui::Color32::from_rgb(110, 110, 110);
+
+/// The paper of `place` drawn into `rect`: the white paper, its margin as a thin line round the
+/// printable area, the sheet's outline where it lands, and the page's marks on that sheet, as the
+/// print job places them (see `placement`).
+pub(crate) fn paint_placed(
+    ui: &egui::Ui,
+    page: &Page,
+    rect: egui::Rect,
+    place: &curva_viewport::print::Placement,
+) {
+    let painter = ui.painter_at(rect);
+    let [width, height] = place.paper;
+    let scale = (rect.width() as f64 / width).min(rect.height() as f64 / height);
+    let paper = egui::Rect::from_center_size(
+        rect.center(),
+        egui::vec2((width * scale) as f32, (height * scale) as f32),
+    );
+    painter.rect_filled(paper, 0.0, egui::Color32::WHITE);
+    let at = |p: [f64; 2]| paper_point(paper, scale, p);
+    let [ox, oy] = place.printable_origin;
+    let [pw, ph] = place.printable;
+    let margin = egui::Rect::from_min_max(at([ox, oy + ph]), at([ox + pw, oy]));
+    painter.rect_stroke(
+        margin,
+        0.0,
+        egui::Stroke::new(0.5, GUIDE_LINE),
+        egui::StrokeKind::Inside,
+    );
+    let [sx, sy] = place.sheet_origin;
+    let [sw, sh] = place.sheet;
+    let sheet = egui::Rect::from_min_max(at([sx, sy + sh]), at([sx + sw, sy]));
+    painter.rect_stroke(
+        sheet,
+        0.0,
+        egui::Stroke::new(0.5, GUIDE_LINE),
+        egui::StrokeKind::Inside,
+    );
+    let k = sw / page.size[0].max(1e-9);
+    let on_sheet = |p: [f64; 2]| at([sx + p[0] * k, sy + p[1] * k]);
+    draw_marks(&painter, &page.marks, &on_sheet, scale * k);
 }
 
 #[cfg(test)]
