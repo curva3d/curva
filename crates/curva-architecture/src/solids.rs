@@ -135,8 +135,11 @@ pub fn cut_through_grid(
 
 /// A solid to cut with, and the ids of the inputs it stands for.
 pub struct Group {
+    /// The ids of the inputs the group stands for.
     pub ids: Vec<u64>,
+    /// The solid itself.
     pub body: Body,
+    /// Its box, for a quick test of what it touches.
     pub boxed: Boxed,
 }
 

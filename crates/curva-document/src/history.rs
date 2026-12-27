@@ -476,6 +476,7 @@ impl Document {
         });
     }
 
+    /// Records the recipe an object was made by, so a later change can make it again.
     pub fn record_recipe(&mut self, id: u64, recipe: Recipe) {
         if !self.recording_history {
             return;
@@ -863,6 +864,8 @@ pub(crate) fn input_shapes(
         .map(|(input, object)| match (input, object) {
             (_, Some(object)) => Some(object.shape.clone()),
             (LoftInput::Copied(curve), None) => Some(Shape::Curve(curve.clone())),
+            // A kept solid is its own body: no object holds it.
+            (LoftInput::Solid { body, .. }, None) => Some(Shape::Body(body.clone())),
             (LoftInput::Linked(_), None) => None,
         })
         .collect()
