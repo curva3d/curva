@@ -60,7 +60,9 @@ fn surface_rings(curves: &[Curve]) -> Result<Vec<Vec<Point>>, Message> {
         .fold(1.0_f64, |m, p| m.max(p[0].abs()).max(p[1].abs()));
     let picks = face_picks(curves, size * 1e-4);
     let plane = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0]];
-    // A join that fails is refused too: the face cannot be made into a space.
+    // A join that fails is refused too: the face cannot be made into a space. This differs from
+    // 4eb8870cd, where Join carries the KernelError and the slab reports it as error.geometry: on
+    // this branch outline_join.rs has no payload, so there is no detail to report.
     let groups = regions(curves, &picks, plane, false).map_err(|e| match e {
         RegionError::Outside | RegionError::Join => refused(),
     })?;
