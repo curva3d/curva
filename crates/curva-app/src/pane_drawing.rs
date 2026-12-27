@@ -152,11 +152,15 @@ pub(crate) struct PaneFrame {
     pub(crate) aimed: Aimed,
 }
 
+/// What the overhead lines were worked out for: the model, the cut, the undo mark and the object
+/// count. An edit moves the undo mark or the count, so the lines are worked out again.
+type OverheadKey = (u64, u64, usize, usize);
+
 /// The overhead lines of the plan the screen draws over the model, kept until the model, the cut or
 /// the switch changes, so they are not worked out each frame.
 #[derive(Default)]
 pub(crate) struct OverheadOverlay {
-    key: Option<(u64, u64)>,
+    key: Option<OverheadKey>,
     lines: Arc<Vec<Vec<Point>>>,
 }
 
@@ -189,11 +193,17 @@ impl Curva {
             style.drawings.cut.plan_height,
             state.unit.millimetres(),
         );
-        let key = (self.doc.identity(), cut.to_bits());
+        let key: OverheadKey = (
+            self.doc.identity(),
+            cut.to_bits(),
+            self.doc.undo_mark(),
+            state.objects.len(),
+        );
         let lines = {
             let mut overlay = self.overhead_overlay.borrow_mut();
             if overlay.key != Some(key) {
                 overlay.key = Some(key);
+                // Layers that are off are left out by the same rule as the printed plan.
                 overlay.lines =
                     Arc::new(curva_viewport::print::overhead_polylines(state, &[], cut));
             }

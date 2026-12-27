@@ -28,19 +28,36 @@ fn overhead_kind(object: &Object) -> bool {
     }
 }
 
-/// The display meshes of the solids an object is made of: for an OPO object, the solids of its
-/// instance.
-fn solid_meshes(state: &State, object: &Object) -> Vec<curva_kernel::BodyMesh> {
+/// The display meshes of the solids an object is made of that may lie in the storey above the cut:
+/// each solid's bounds are checked first, so only those that can be there are meshed. For an OPO
+/// object, the solids of its instance. `lift` is the object's level elevation, and `band` the cut
+/// and the storey top (`None` for no top).
+fn solid_meshes(
+    state: &State,
+    object: &Object,
+    lift: f64,
+    band: (f64, Option<f64>),
+) -> Vec<curva_kernel::BodyMesh> {
     let Some(instance) = object.shape.as_instance() else {
         return Vec::new();
     };
+    let (cut, top) = band;
     state
         .instance_shapes(&instance)
         .into_iter()
         .filter_map(|(shape, _)| match shape {
-            Shape::Body(body) => body.mesh().ok(),
+            Shape::Body(body) => {
+                // No bounds means no way to rule the solid out: it is meshed, as before.
+                let Ok((low, high)) = body.bounds() else {
+                    return Some(body);
+                };
+                let could_be_above = high[2] + lift > cut;
+                let below_top = top.is_none_or(|top| low[2] + lift < top);
+                (could_be_above && below_top).then_some(body)
+            }
             _ => None,
         })
+        .filter_map(|body| body.mesh().ok())
         .collect()
 }
 
@@ -80,9 +97,9 @@ pub fn overhead_polylines(state: &State, hidden_layers: &[u64], cut: f64) -> Vec
         if prints(state, object, hidden_layers).is_none() || !overhead_kind(object) {
             continue;
         }
-        let meshes = solid_meshes(state, object);
         // The solids are built at height zero of their level: lift them to the level's elevation.
         let lift = level_elevation(state, object);
+        let meshes = solid_meshes(state, object, lift, (cut, top));
         let low = meshes
             .iter()
             .flat_map(|mesh| mesh.positions.iter().map(|p| p[2] + lift))
