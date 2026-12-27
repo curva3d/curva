@@ -16,6 +16,7 @@ use curva_document::{Document, Shape};
 use curva_kernel::{Curve, Point};
 
 use super::roof_corners::{three_point_corners, two_corners};
+use super::roof_from_walls::{self, FROM_WALLS};
 use super::roof_flat::{self, FALL, FLAT, PARAPET, PARAPET_HEIGHT, PARAPET_THICKNESS};
 use super::roof_settings::settings;
 use super::slab::{Floor, picked};
@@ -72,6 +73,7 @@ impl Recipe for Roof {
         OptionDef::name(DESCRIPTION, ""),
         OptionDef::name(TAG, ""),
         OptionDef::mode(CURVES),
+        OptionDef::mode(FROM_WALLS),
         OptionDef::mode(THREE_POINT),
         OptionDef::mode(TWO_CORNERS),
         OptionDef::number(FALL, 2.0),
@@ -110,6 +112,9 @@ impl Recipe for Roof {
     }
 
     fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
+        if cx.mode == Some(FROM_WALLS) {
+            return roof_from_walls::steps(cx);
+        }
         if cx.mode == Some(CURVES) {
             let options: Vec<&'static str> = [
                 TYPE,
@@ -168,7 +173,12 @@ impl Recipe for Roof {
     }
 
     fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
-        let floors = if cx.mode == Some(CURVES) {
+        let mut followed = None;
+        let floors = if cx.mode == Some(FROM_WALLS) {
+            let (floors, record) = roof_from_walls::floors(cx)?;
+            followed = Some(record);
+            floors
+        } else if cx.mode == Some(CURVES) {
             picked(cx, "error.roof.closed")?
         } else {
             // The outline's own answers: the Low edge pick, of a flat roof, is not one of them.
@@ -220,7 +230,10 @@ impl Recipe for Roof {
                 add.extend(solids.into_iter().map(Shape::Body));
                 continue;
             }
-            let roof = roof_object(cx, outline, holes, stored, level);
+            let mut roof = roof_object(cx, outline, holes, stored, level);
+            if let Some(record) = &followed {
+                roof_from_walls::attach(&mut roof, record);
+            }
             add.push(Shape::Opo(roof));
         }
         let name = cx.name(NAME_OPTION);
