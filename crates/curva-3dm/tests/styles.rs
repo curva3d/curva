@@ -6,6 +6,7 @@ use curva_document::{Document, SavedView};
 
 fn saved_view(name: &str, style: Option<&str>) -> SavedView {
     SavedView {
+        id: 0,
         crop: None,
         name: name.to_owned(),
         kind: "Top".to_owned(),

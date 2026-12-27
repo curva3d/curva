@@ -91,6 +91,7 @@ mod tests {
     fn with_view(name: &str) -> Document {
         let mut doc = Document::default();
         doc.save_view(SavedView {
+            id: 0,
             crop: None,
             name: name.to_owned(),
             kind: "Top".to_owned(),

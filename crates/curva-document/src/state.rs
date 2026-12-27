@@ -26,6 +26,10 @@ pub struct State {
     /// it ([`crate::numbered_group_name`]). Files leave out an empty list.
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub group_names: std::collections::BTreeMap<u64, String>,
+    /// The saved view each detail mark belongs to, by the mark's group. A name is not the link, so renaming a view
+    /// keeps it. Files leave out an empty list.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub group_views: std::collections::BTreeMap<u64, u64>,
     /// The block definitions.
     pub blocks: Vec<crate::blocks::BlockDefinition>,
     /// The id the next block definition receives.
@@ -320,6 +324,7 @@ impl State {
             unit,
             next_group,
             group_names,
+            group_views,
             blocks,
             next_block,
             block_edit,
@@ -350,6 +355,7 @@ impl State {
             && *unit == other.unit
             && *next_group == other.next_group
             && *group_names == other.group_names
+            && *group_views == other.group_views
             && *blocks == other.blocks
             && *next_block == other.next_block
             && *block_edit == other.block_edit
@@ -433,6 +439,7 @@ impl Default for State {
             unit: Unit::Millimetres,
             next_group: 0,
             group_names: std::collections::BTreeMap::new(),
+            group_views: std::collections::BTreeMap::new(),
             blocks: Vec::new(),
             next_block: 0,
             block_edit: None,

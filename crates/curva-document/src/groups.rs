@@ -293,3 +293,64 @@ mod name_group_tests {
         assert_eq!(doc.state().group_named("Detail 3"), Some(group));
     }
 }
+
+impl crate::Document {
+    /// Records the saved view a detail mark belongs to, by its id. Not an undo step of its own.
+    pub fn set_group_view(&mut self, group: u64, view: u64) {
+        self.state.group_views.insert(group, view);
+    }
+
+    /// The id of the saved view a detail mark belongs to.
+    #[must_use]
+    pub fn view_of_group(&self, group: u64) -> Option<u64> {
+        self.state.group_views.get(&group).copied()
+    }
+}
+
+#[cfg(test)]
+mod group_view_tests {
+    use crate::{Document, SavedView};
+
+    fn view(name: &str) -> SavedView {
+        SavedView {
+            id: 0,
+            crop: None,
+            name: name.to_owned(),
+            kind: "Top".to_owned(),
+            target: [0.0; 3],
+            yaw: 0.0,
+            pitch: 0.0,
+            distance: 10.0,
+            axes: None,
+            parallel: true,
+            lens: None,
+            style: None,
+            hidden_layers: None,
+            sun: None,
+            locked: false,
+        }
+    }
+
+    #[test]
+    fn a_mark_still_finds_its_view_after_the_view_is_renamed() {
+        let mut doc = Document::default();
+        doc.save_view(view("Detail 1"));
+        let id = doc.saved_view("Detail 1").expect("the view").id;
+        assert_ne!(id, 0, "a saved view has an id");
+        let line = doc.add(curva_kernel::Curve::line([0.0; 3], [1.0, 0.0, 0.0]).expect("a line"));
+        let group = doc.group(&[line]);
+        doc.set_group_view(group, id);
+        assert!(doc.rename_view("Detail 1", "Kitchen"));
+        let found = doc.view_of_group(group).and_then(|v| doc.view_by_id(v));
+        assert_eq!(found.map(|v| v.name.as_str()), Some("Kitchen"));
+    }
+
+    #[test]
+    fn saving_a_view_again_keeps_its_id() {
+        let mut doc = Document::default();
+        doc.save_view(view("Plan"));
+        let first = doc.saved_view("Plan").expect("the view").id;
+        doc.save_view(view("Plan"));
+        assert_eq!(doc.saved_view("Plan").map(|v| v.id), Some(first));
+    }
+}

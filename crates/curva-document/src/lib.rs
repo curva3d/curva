@@ -160,6 +160,8 @@ pub struct Document {
     /// The right and up directions of the viewport the command is working in, for callouts and the like. Not saved,
     /// not undo, and not a change to the model.
     view_frame: Option<[Point; 2]>,
+    /// The id the last saved view received, so no id is used twice this session. Not saved.
+    next_view_id: u64,
     /// How much undo may keep. Not saved: the app sets it from the user's settings.
     undo_limits: UndoLimits,
     path: Option<PathBuf>,
@@ -758,6 +760,8 @@ impl Document {
         };
         // Built copies a file from before them lack (plan data, #987) are brought up to date now,
         // as an edit would bring them: no undo step is recorded and the file is not marked changed.
+        // Views saved before ids were kept get theirs now, so details can refer to them.
+        doc.give_missing_view_ids();
         doc.refresh_opo();
         // A result whose inputs changed after its last remake (or was saved out of date) is remade here.
         doc.refresh_live();

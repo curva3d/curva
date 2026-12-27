@@ -424,6 +424,7 @@ fn named_views_and_construction_planes_come_back() {
     doc.restore(sample());
     let views = [
         SavedView {
+            id: 0,
             crop: None,
             name: "Corner".to_owned(),
             kind: "Perspective".to_owned(),
@@ -440,6 +441,7 @@ fn named_views_and_construction_planes_come_back() {
             locked: false,
         },
         SavedView {
+            id: 0,
             crop: None,
             name: "Plan".to_owned(),
             kind: "Top".to_owned(),
@@ -456,6 +458,7 @@ fn named_views_and_construction_planes_come_back() {
             locked: false,
         },
         SavedView {
+            id: 0,
             crop: None,
             name: "Elevation".to_owned(),
             kind: "Front".to_owned(),
