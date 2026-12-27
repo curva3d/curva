@@ -5,6 +5,16 @@ use crate::Document;
 use curva_kernel::Point;
 use serde::{Deserialize, Serialize};
 
+/// A rectangle in a view's own plane, in millimetres: `min` is its lower left and `max` its upper right, as
+/// across and up.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ViewCrop {
+    /// The lower left corner, across and up.
+    pub min: [f64; 2],
+    /// The upper right corner, across and up.
+    pub max: [f64; 2],
+}
+
 /// A viewport's camera, saved under a name.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct SavedView {
@@ -68,6 +78,10 @@ pub struct SavedView {
     /// For a section view, its cut as it was last worked out: kept for when its line has gone.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub section_cut: Option<crate::section_view::SectionCut>,
+    /// The part of the view shown, in its own plane, in millimetres; `None` shows the whole view, as before
+    /// crops were kept.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub crop: Option<ViewCrop>,
 }
 
 impl Document {
@@ -335,6 +349,7 @@ mod tests {
             id: 0,
             look: None,
             display: None,
+            crop: None,
             name: name.to_owned(),
             kind: "Perspective".to_owned(),
             target: [1.0, 2.0, 3.0],
@@ -483,6 +498,7 @@ mod opened_tests {
             id: 0,
             look: None,
             display: None,
+            crop: None,
             name: name.to_owned(),
             kind: kind.to_owned(),
             target: [0.0; 3],
