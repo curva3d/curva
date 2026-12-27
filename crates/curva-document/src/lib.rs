@@ -77,6 +77,7 @@ pub use shape::Shape;
 mod file_error;
 mod save_problem;
 pub mod spaces;
+pub mod space_summary;
 pub mod template;
 mod unsaved;
 mod views;
