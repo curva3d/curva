@@ -2136,3 +2136,6 @@ ui.style.below = Below the cut
 ui.member.insertion = Insertion point
 ui.member.section = Section
 ui.member.custom = Custom
+ui.member.rotation = Rotation
+ui.member.load_bearing = Load bearing
+ui.member.mirror = Mirror

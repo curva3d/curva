@@ -12,7 +12,6 @@ use curva_architecture::slabs::SLAB_TYPE;
 use curva_architecture::walls::WALL_TYPE;
 use curva_architecture::windows::WINDOW_TYPE;
 use curva_document::levels::Levels;
-use curva_document::opo::OpoObject;
 use curva_document::opo::{OpoObject, PATH};
 use curva_document::quantities;
 use serde_json::Value;
@@ -153,6 +152,7 @@ impl Curva {
 
     pub(crate) fn opo_properties(&mut self, ui: &mut egui::Ui, id: u64, opo: &OpoObject) {
         self.member_section_row(ui, opo);
+        self.member_orientation_rows(ui, id, opo);
         if opo.opo_type == WALL_TYPE || opo.opo_type == SLAB_TYPE {
             self.wall_level(ui, id, opo);
         }
@@ -188,6 +188,78 @@ impl Curva {
         }
         if opo.opo_type == COLUMN_TYPE || opo.opo_type == BEAM_TYPE {
             self.member_quantities(ui, opo);
+        }
+    }
+
+    /// A column's or beam's rotation about its axis, load bearing and, for a column, mirror: the
+    /// same settings the Column and Beam commands take. Each change is one undo step.
+    fn member_orientation_rows(&mut self, ui: &mut egui::Ui, id: u64, opo: &OpoObject) {
+        if opo.opo_type != COLUMN_TYPE && opo.opo_type != BEAM_TYPE {
+            return;
+        }
+        let roll = opo
+            .values
+            .get("roll")
+            .and_then(Value::as_f64)
+            .unwrap_or(0.0);
+        let mut turned = roll;
+        let label = self.text.render(&Message::new("ui.member.rotation"));
+        ui.horizontal(|ui| {
+            ui.label(label);
+            ui.add(
+                egui::DragValue::new(&mut turned)
+                    .speed(0.5)
+                    .suffix("\u{00b0}"),
+            );
+        });
+        if turned != roll {
+            self.doc.edit_opo(id, |o| {
+                store(
+                    &mut o.values,
+                    "roll",
+                    serde_json::json!(turned),
+                    &serde_json::json!(0.0),
+                );
+            });
+        }
+        let bearing = opo
+            .values
+            .get("load_bearing")
+            .and_then(Value::as_bool)
+            .unwrap_or(true);
+        let mut load_bearing = bearing;
+        let label = self.text.render(&Message::new("ui.member.load_bearing"));
+        ui.checkbox(&mut load_bearing, label);
+        if load_bearing != bearing {
+            self.doc.edit_opo(id, |o| {
+                store(
+                    &mut o.values,
+                    "load_bearing",
+                    Value::Bool(load_bearing),
+                    &Value::Bool(true),
+                );
+            });
+        }
+        if opo.opo_type != COLUMN_TYPE {
+            return;
+        }
+        let mirror = opo
+            .values
+            .get("mirror")
+            .and_then(Value::as_bool)
+            .unwrap_or(false);
+        let mut turned_over = mirror;
+        let label = self.text.render(&Message::new("ui.member.mirror"));
+        ui.checkbox(&mut turned_over, label);
+        if turned_over != mirror {
+            self.doc.edit_opo(id, |o| {
+                store(
+                    &mut o.values,
+                    "mirror",
+                    Value::Bool(turned_over),
+                    &Value::Bool(false),
+                );
+            });
         }
     }
 
