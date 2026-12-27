@@ -368,6 +368,31 @@ impl Document {
         id
     }
 
+    /// Replaces `find` with `with` in every typed text of the file: notes, leader notes, and the
+    /// typed text of dimensions, radial and angle dimensions. One undo step; returns how many texts
+    /// changed. An empty `find` changes nothing.
+    pub fn replace_in_texts(&mut self, find: &str, with: &str) -> usize {
+        if find.is_empty() {
+            return 0;
+        }
+        let before = self.state.clone();
+        let mut changed = 0;
+        for object in &mut self.state.objects {
+            if !holds_text(&object.shape, find) {
+                continue;
+            }
+            if let crate::Shape::Annotation(annotation) =
+                &mut std::sync::Arc::make_mut(object).shape
+            {
+                changed += usize::from(replace_text(annotation, find, with));
+            }
+        }
+        if changed > 0 {
+            self.record_change(before);
+        }
+        changed
+    }
+
     /// Points annotations at style `style`, leaving their geometry as it is.
     pub fn set_annotation_style_of(&mut self, ids: &[u64], style: u64) {
         for object in &mut self.state.objects {
@@ -717,5 +742,122 @@ mod tests {
             "{:?}",
             wide.loops[0]
         );
+    }
+}
+
+/// Whether the shape is an annotation with a typed text holding `find`.
+fn holds_text(shape: &crate::Shape, find: &str) -> bool {
+    let crate::Shape::Annotation(annotation) = shape else {
+        return false;
+    };
+    let texts: Vec<&str> = match annotation {
+        Annotation::Text(text) => vec![text.content.as_str()],
+        Annotation::Leader(leader) => vec![leader.content.as_str()],
+        Annotation::Dimension(dimension) => dimension.text.iter().map(String::as_str).collect(),
+        Annotation::Radial(radial) => radial.text.iter().map(String::as_str).collect(),
+        Annotation::Angle(angle) => angle.text.iter().map(String::as_str).collect(),
+        _ => Vec::new(),
+    };
+    texts.iter().any(|text| text.contains(find))
+}
+
+/// Replaces `find` in the annotation's typed text; whether it changed.
+fn replace_text(annotation: &mut Annotation, find: &str, with: &str) -> bool {
+    fn in_string(text: &mut String, find: &str, with: &str) -> bool {
+        if text.contains(find) {
+            *text = text.replace(find, with);
+            true
+        } else {
+            false
+        }
+    }
+    match annotation {
+        Annotation::Text(text) => in_string(&mut text.content, find, with),
+        Annotation::Leader(leader) => in_string(&mut leader.content, find, with),
+        Annotation::Dimension(dimension) => dimension
+            .text
+            .as_mut()
+            .is_some_and(|text| in_string(text, find, with)),
+        Annotation::Radial(radial) => radial
+            .text
+            .as_mut()
+            .is_some_and(|text| in_string(text, find, with)),
+        Annotation::Angle(angle) => angle
+            .text
+            .as_mut()
+            .is_some_and(|text| in_string(text, find, with)),
+        _ => false,
+    }
+}
+
+#[cfg(test)]
+mod find_tests {
+    use super::*;
+    use crate::{Document, Shape};
+
+    fn note(content: &str) -> Annotation {
+        Annotation::Text(Text {
+            content: content.to_owned(),
+            origin: [0.0; 3],
+            x: [1.0, 0.0, 0.0],
+            y: [0.0, 1.0, 0.0],
+            height: 250.0,
+            font: None,
+            align: TextAlign::default(),
+            style: 0,
+        })
+    }
+
+    fn dimension(text: Option<&str>) -> Annotation {
+        Annotation::Dimension(Dimension {
+            kind: DimensionKind::Horizontal,
+            first: [0.0; 3],
+            second: [1000.0, 0.0, 0.0],
+            line: [0.0, 300.0, 0.0],
+            x: [1.0, 0.0, 0.0],
+            y: [0.0, 1.0, 0.0],
+            style: 0,
+            text: text.map(str::to_owned),
+        })
+    }
+
+    fn texts(doc: &Document) -> Vec<String> {
+        doc.state()
+            .objects
+            .iter()
+            .filter_map(|object| match &object.shape {
+                Shape::Annotation(Annotation::Text(text)) => Some(text.content.clone()),
+                Shape::Annotation(Annotation::Dimension(d)) => d.text.clone(),
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn find_and_replace_changes_every_typed_text_as_one_undo_step() {
+        let mut doc = Document::default();
+        doc.add_annotation(note("Kitchen 1"));
+        doc.add_annotation(dimension(Some("Kitchen <>")));
+        doc.add_annotation(note("Hall"));
+        assert_eq!(doc.replace_in_texts("Kitchen", "Living"), 2);
+        assert_eq!(texts(&doc), ["Living 1", "Living <>", "Hall"]);
+        assert!(doc.undo(), "the whole replace is one step");
+        assert_eq!(texts(&doc), ["Kitchen 1", "Kitchen <>", "Hall"]);
+    }
+
+    #[test]
+    fn a_find_with_no_match_or_an_empty_find_changes_nothing_and_adds_no_step() {
+        let mut doc = Document::default();
+        doc.add_annotation(note("Hall"));
+        assert_eq!(doc.replace_in_texts("Kitchen", "Living"), 0);
+        assert_eq!(doc.replace_in_texts("", "x"), 0);
+        assert!(!doc.undo(), "nothing was changed, so nothing to undo");
+    }
+
+    #[test]
+    fn a_dimension_without_typed_text_is_left_alone() {
+        let mut doc = Document::default();
+        doc.add_annotation(dimension(None));
+        assert_eq!(doc.replace_in_texts("<>", "x"), 0);
     }
 }
