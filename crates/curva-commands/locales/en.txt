@@ -1818,6 +1818,7 @@ prompt.space.curves = Pick the closed curves to make spaces of
 prompt.space.way = Outline, a point in a room, or all rooms: Enter for the outline
 prompt.space.point = Pick a point in a room
 prompt.space.point_more = Pick another room, or Enter to finish
+prompt.space.options = Change option or press Enter to accept
 error.subdloft_two = Select at least two curves to loft.
 error.subdloft_curve = That loft could not be made: {0}
 error.subdloft_mixed = Loft curves must be all open or all closed.

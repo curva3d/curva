@@ -105,7 +105,11 @@ impl Recipe for Space {
         // is, so the way is not asked for then. A choice made before the picking step would
         // clear that selection.
         if cx.name(WAY_OPTION) == OUTLINE && !cx.doc.selection().is_empty() {
-            return vec![StepDef::objects("prompt.space.curves").curves().one()];
+            // The outline is taken, and the command stays open for its options until Enter.
+            return vec![
+                StepDef::objects("prompt.space.curves").curves().one(),
+                StepDef::accepting_options("prompt.space.options"),
+            ];
         }
         let way = StepDef::choice("prompt.space.way", WAY_OPTION, &WAY_WORDS);
         match cx.name(WAY_OPTION).as_str() {
@@ -331,7 +335,7 @@ mod tests {
         let mut doc = Document::default();
         let outline = room(&mut doc);
         doc.select(&[outline]);
-        run(&mut doc, &["Space"]);
+        run(&mut doc, &["Space", ""]);
         let label = doc
             .state()
             .objects
@@ -355,11 +359,11 @@ mod tests {
         let mut doc = Document::default();
         let outline = room(&mut doc);
         doc.select(&[outline]);
-        run(&mut doc, &["Space"]);
+        run(&mut doc, &["Space", ""]);
         assert_eq!(hatches(&doc), 1);
         doc.undo();
         doc.select(&[outline]);
-        run(&mut doc, &["Space", "Pattern", "None"]);
+        run(&mut doc, &["Space", "Pattern", "None", ""]);
         assert_eq!(hatches(&doc), 0);
     }
 
@@ -369,7 +373,7 @@ mod tests {
         let outline = room(&mut doc);
         let before = doc.state().clone();
         doc.select(&[outline]);
-        run(&mut doc, &["Space"]);
+        run(&mut doc, &["Space", ""]);
         assert_eq!(hatches(&doc), 1);
         doc.undo();
         assert!(doc.state() == &before, "one undo should restore the model");
@@ -392,9 +396,9 @@ mod tests {
             .unwrap(),
         );
         doc.select(&[kitchen]);
-        run(&mut doc, &["Space", "Name", "Kitchen"]);
+        run(&mut doc, &["Space", "Name", "Kitchen", ""]);
         doc.select(&[bath]);
-        run(&mut doc, &["Space", "Name", "Bath"]);
+        run(&mut doc, &["Space", "Name", "Bath", ""]);
         let labels: Vec<String> = doc
             .state()
             .objects
@@ -470,7 +474,7 @@ mod tests {
         let mut doc = Document::default();
         box_of_walls(&mut doc);
         crate::commands::run(&mut doc, &["wall", "3000,0", "3000,4000", ""]);
-        run(&mut doc, &["Space", "All"]);
+        run(&mut doc, &["Space", "All", ""]);
         assert_eq!(room_labels(&doc).len(), 2);
     }
 
@@ -700,7 +704,7 @@ mod tests {
         doc.set_current_level(ground);
         let kitchen = room(&mut doc);
         doc.select(&[kitchen]);
-        run(&mut doc, &["Space"]);
+        run(&mut doc, &["Space", ""]);
         let label = doc
             .state()
             .objects
