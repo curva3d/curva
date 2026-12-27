@@ -166,7 +166,7 @@ impl Curva {
         let field = ui_kit::plain_field(ui, name, width);
         let left = ui.input(|input| input.key_pressed(egui::Key::Escape));
         if !field.lost_focus() {
-            field.request_focus();
+            ui_kit::keep_keys(&field);
             return true;
         }
         if let Some((_, name)) = self.frames.layers_ui.renaming.take()

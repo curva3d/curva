@@ -300,7 +300,7 @@ impl Curva {
                 return;
             };
             let field = ui_kit::plain_field(ui, name, 160.0);
-            field.request_focus();
+            ui_kit::keep_keys(&field);
             let entered = field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
             if entered || ui.button(ok).clicked() {
                 action = Some(StyleAction::Rename(name.clone()));

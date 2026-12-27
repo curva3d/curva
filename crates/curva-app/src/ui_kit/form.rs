@@ -144,6 +144,15 @@ pub(crate) fn field(text: &mut dyn egui::TextBuffer) -> egui::TextEdit<'_> {
     egui::TextEdit::singleline(text).align(egui::Align2::LEFT_CENTER)
 }
 
+/// Gives a text field the keyboard for as long as it is shown. It asks only when the field hasn't
+/// got it: egui restarts the system's text entry at each ask, so one in every frame kept Curva
+/// drawing without a pause and left no turn for the mouse and the keys.
+pub(crate) fn keep_keys(field: &egui::Response) {
+    if !field.has_focus() {
+        field.request_focus();
+    }
+}
+
 /// The name a dialog asks for, whole across it: ready to type over from the start. Returns whether
 /// Return was pressed.
 pub(crate) fn name_field(ui: &mut egui::Ui, name: &mut String) -> bool {
@@ -161,4 +170,27 @@ pub(crate) fn name_field(ui: &mut egui::Ui, name: &mut String) -> bool {
         shown.state.store(ui.ctx(), id);
     }
     entered
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_field_that_keeps_the_keyboard_does_not_restart_text_entry_in_every_frame() {
+        let ctx = egui::Context::default();
+        let mut words = String::new();
+        let mut restarts = Vec::new();
+        for _ in 0..4 {
+            let input = egui::RawInput {
+                focused: true,
+                ..Default::default()
+            };
+            let output = ctx.run_ui(input, |ui| keep_keys(&ui.add(field(&mut words))));
+            let ime = output.platform_output.ime;
+            restarts.push(ime.map(|ime| ime.should_interrupt_composition));
+            output.drop_without_applying_deltas();
+        }
+        assert_eq!(restarts[2..], [Some(false), Some(false)]);
+    }
 }
