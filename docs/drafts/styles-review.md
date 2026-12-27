@@ -60,3 +60,14 @@ in the size kinds of #1392, but no door, window, stair or space reads them.
   Their kinds have no entry in `KINDS` yet.
 
 Not compiled here.
+
+## Recipe: a new kind of style
+
+1. Give the kind's record the kind name the style module uses (`door`, `window`, ...).
+2. Add one line to `KINDS` in `crates/curva-architecture/src/style/members.rs`: the OPO type, the kind name, and what it takes.
+   - `Takes::Size` for a kind whose named size sets width and depth (columns and beams).
+   - `Takes::Layers` for a kind whose style holds layers (walls and slabs).
+   - `Takes::Opening(names)` for a kind whose named size sets width and height, with the object's value names in that order (doors, windows).
+3. The refresh and `change_style` follow from that line. Add one test: a member follows its named size with one undo.
+
+Roofs, railings, curtain walls, stairs and spaces wait for their features to reach main.

@@ -83,7 +83,7 @@ pub struct DoorSize {
 }
 
 /// The names the door type gives its nominal width and height (metres).
-const NOMINAL: [&str; 2] = ["nominal_width", "nominal_height"];
+pub(crate) const NOMINAL: [&str; 2] = ["nominal_width", "nominal_height"];
 
 /// The values an object keeps besides its nominal size and its version.
 pub(crate) fn kept(values: &Map<String, serde_json::Value>) -> Map<String, serde_json::Value> {

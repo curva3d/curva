@@ -662,3 +662,38 @@ fn a_slab_keeps_its_own_thickness_when_its_style_changes() {
         "the slab's own thickness stays when the style's layer changes"
     );
 }
+
+#[test]
+fn a_door_follows_its_named_size_and_one_undo_takes_it_back() {
+    let mut doc = curva_document::Document::default();
+    assert!(doc.add_object_style(curva_document::ObjectStyle {
+        kind: "door".into(),
+        name: "Single".into(),
+        sizes: vec![curva_document::ObjectSize {
+            name: "Single".into(),
+            width: 900.0,
+            height: 2100.0,
+            values: Default::default(),
+        }],
+        layers: vec![],
+        next_layer_id: 0,
+        extra: Default::default(),
+        values: Default::default(),
+    }));
+    let mut object = curva_document::opo::OpoObject::new(crate::doors::DOOR_TYPE);
+    object.style = Some(curva_document::opo::StyleRef {
+        name: "Single".into(),
+        size: Some("Single".into()),
+    });
+    let id = doc.add_opo(object);
+    let width = |doc: &curva_document::Document| {
+        doc.opo_object(id).expect("there").values.get("nominal_width").and_then(|v| v.as_f64())
+    };
+    let changed = change_style(&mut doc, "Single", |doc| {
+        doc.edit_object_style("door", "Single", |s| s.sizes[0].width = 1000.0);
+    });
+    assert_eq!(changed, 1);
+    assert_eq!(width(&doc), Some(1.0));
+    assert!(doc.undo());
+    assert_eq!(width(&doc), None, "one undo takes the door's width back");
+}

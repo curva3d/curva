@@ -11,6 +11,8 @@ use serde_json::{Value, json};
 enum Takes {
     Size,
     Layers,
+    /// A named size of an opening, door or window: the values it sets, in order width, height.
+    Opening(&'static [&'static str]),
 }
 
 /// Every kind of member that follows its style, by OPO type: the kind's name and what it takes.
@@ -20,6 +22,8 @@ const KINDS: &[(&str, &str, Takes)] = &[
     (crate::members::BEAM_TYPE, "beam", Takes::Size),
     (crate::walls::WALL_TYPE, "wall", Takes::Layers),
     (crate::slabs::SLAB_TYPE, "slab", Takes::Layers),
+    (crate::doors::DOOR_TYPE, "door", Takes::Opening(&crate::doors::NOMINAL)),
+    (crate::windows::WINDOW_TYPE, "window", Takes::Opening(&["width", "height"])),
 ];
 
 /// The kind of style an object takes from its OPO type; `None` for any other object.
@@ -130,6 +134,30 @@ fn refresh_of(
                 for (key, value) in crate::members::taken_from_style(record, Some(size)) {
                     if object.values.get(&key) != Some(&value) {
                         refresh.values.push((key, value));
+                    }
+                }
+            }
+            None => {
+                refresh.style = Some(StyleRef {
+                    name: record.name.clone(),
+                    size: None,
+                });
+            }
+        }
+    }
+    if let Some(Takes::Opening(names)) = takes(kind) {
+        let Some(member) = object.style.as_ref() else {
+            return refresh;
+        };
+        let Some(size_name) = member.size.as_deref() else {
+            return refresh;
+        };
+        match record.sizes.iter().find(|z| z.name == size_name) {
+            Some(size) => {
+                for (name, mm) in names.iter().zip([size.width, size.height]) {
+                    let value = json!(mm / crate::convert::MM);
+                    if object.values.get(*name) != Some(&value) {
+                        refresh.values.push(((*name).to_owned(), value));
                     }
                 }
             }
