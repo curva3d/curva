@@ -16,6 +16,10 @@ pub(crate) struct ViewsUi {
     pub(crate) grouping: Grouping,
     /// The New plan question, while it is open: each level's name, its height and whether it is ticked.
     pub(crate) asked_plan: Option<Vec<(String, f64, bool)>>,
+    /// The view a clone folder copies, by its name.
+    pub(crate) template: String,
+    /// The folder the copies go in.
+    pub(crate) folder: String,
 }
 
 /// The frame a placed view gets, in sheet units, at the sheet's top left. The person can move or
@@ -51,6 +55,7 @@ impl Curva {
         if self.doc.views().is_empty() {
             let text = self.text.render(&Message::new("ui.views.none"));
             ui.label(text);
+            self.clone_controls(ui);
             return;
         }
         let sheet = self.doc.space();
@@ -61,6 +66,7 @@ impl Curva {
         }
         self.ask_delete(ui);
         self.plan_question(ui);
+        self.clone_controls(ui);
         if !search.is_empty()
             && self
                 .doc
@@ -480,6 +486,48 @@ impl Curva {
     }
 
     /// A new folder, named in turn "New folder", "New folder 2", and so on, as one undo step.
+    /// The clone folder controls: a set-up view and a folder, then Make one view per level. The folder takes a view
+    /// for each level, and follows the levels from then on.
+    fn clone_controls(&mut self, ui: &mut egui::Ui) {
+        let heading = self.text.render(&Message::new("ui.views.clone"));
+        let template_hint = self.text.render(&Message::new("ui.views.clone_template"));
+        let folder_hint = self.text.render(&Message::new("ui.views.clone_folder"));
+        let make = self.text.render(&Message::new("ui.views.make_clones"));
+        // Every level, by id: the clone folder follows the levels on its own from here.
+        let levels: Vec<u64> = self
+            .doc
+            .state()
+            .levels
+            .highest_first()
+            .iter()
+            .map(|level| level.id)
+            .collect();
+        ui.separator();
+        ui.strong(heading);
+        ui.add(
+            egui::TextEdit::singleline(&mut self.frames.views_ui.template)
+                .hint_text(template_hint)
+                .desired_width(f32::INFINITY),
+        );
+        ui.add(
+            egui::TextEdit::singleline(&mut self.frames.views_ui.folder)
+                .hint_text(folder_hint)
+                .desired_width(f32::INFINITY),
+        );
+        let template = self.frames.views_ui.template.trim().to_owned();
+        let folder = self.frames.views_ui.folder.trim().to_owned();
+        let ready = !template.is_empty() && !folder.is_empty();
+        if ui.add_enabled(ready, egui::Button::new(make)).clicked() {
+            // The set-up view is named in the template field; the folder is made from it.
+            if let Some(from) = self.doc.saved_view(&template).map(|saved| saved.id) {
+                let before = self.doc.state().clone();
+                if self.doc.add_clone_folder(&folder, from, &levels).is_ok() {
+                    self.doc.record_change(before);
+                }
+            }
+        }
+    }
+
     /// A new view from the active viewport as it is now, named "View" or, when that is taken, "View 2" and so on.
     fn new_view(&mut self) {
         let base = self.text.render(&Message::new("ui.views.new_view_name"));
