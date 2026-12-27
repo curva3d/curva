@@ -459,6 +459,34 @@ impl Recipe {
                     ]
                 })
                 .unwrap_or_default(),
+            CONE => self
+                .options_as::<ConeFrame>()
+                .map(|f| {
+                    vec![
+                        ("ui.properties.size.radius", f.radius),
+                        ("ui.properties.size.height", length(sub(f.apex, f.centre))),
+                    ]
+                })
+                .unwrap_or_default(),
+            TORUS => self
+                .options_as::<TorusFrame>()
+                .map(|f| {
+                    vec![
+                        ("ui.properties.size.ring", f.ring),
+                        ("ui.properties.size.tube", f.tube),
+                    ]
+                })
+                .unwrap_or_default(),
+            TUBE => self
+                .options_as::<TubeFrame>()
+                .map(|f| {
+                    vec![
+                        ("ui.properties.size.outer", f.outer),
+                        ("ui.properties.size.inner", f.inner),
+                        ("ui.properties.size.height", f.length),
+                    ]
+                })
+                .unwrap_or_default(),
             _ => Vec::new(),
         }
     }
@@ -489,6 +517,41 @@ impl Recipe {
                     _ => return None,
                 }
                 Some(Self::primitive_cylinder(&frame))
+            }
+            CONE => {
+                let mut frame: ConeFrame = self.options_as()?;
+                match row {
+                    0 => frame.radius = value,
+                    // The height is measured along the apex's own direction from the centre.
+                    1 => {
+                        let direction = sub(frame.apex, frame.centre);
+                        if length(direction) <= 1e-12 {
+                            return None;
+                        }
+                        frame.apex = add(frame.centre, unit(direction).map(|c| c * value));
+                    }
+                    _ => return None,
+                }
+                Some(Self::primitive_cone(&frame))
+            }
+            TORUS => {
+                let mut frame: TorusFrame = self.options_as()?;
+                match row {
+                    0 if value > frame.tube => frame.ring = value,
+                    1 if value < frame.ring => frame.tube = value,
+                    _ => return None,
+                }
+                Some(Self::primitive_torus(&frame))
+            }
+            TUBE => {
+                let mut frame: TubeFrame = self.options_as()?;
+                match row {
+                    0 if value > frame.inner => frame.outer = value,
+                    1 if value < frame.outer => frame.inner = value,
+                    2 => frame.length = value,
+                    _ => return None,
+                }
+                Some(Self::primitive_tube(&frame))
             }
             _ => None,
         }
@@ -918,6 +981,67 @@ mod document_tests {
             Err("error.size_refused")
         );
         assert_eq!(doc.primitive_sizes(a).expect("rows")[0].1, 2.0);
+    }
+
+    #[test]
+    fn a_cone_torus_and_tube_have_their_rows_and_refuse_what_the_command_refuses() {
+        let mut doc = Document::default();
+        doc.set_recording_history(true);
+        let cone = ConeFrame::new(
+            [0.0; 3],
+            [1.0, 0.0, 0.0],
+            [0.0, 1.0, 0.0],
+            2.0,
+            [0.0, 0.0, 6.0],
+            true,
+        );
+        let id = doc.add_shape(Shape::Body(cone.body().unwrap()));
+        doc.record_recipe(id, Recipe::primitive_cone(&cone));
+        assert_eq!(
+            doc.primitive_sizes(id).expect("rows")[1],
+            ("ui.properties.size.height", 6.0)
+        );
+        doc.set_primitive_size(&[id], 1, 9.0).expect("height");
+        assert_eq!(doc.primitive_sizes(id).expect("rows")[1].1, 9.0);
+        let torus = TorusFrame::new([0.0; 3], [1.0, 0.0, 0.0], [0.0, 0.0, 1.0], 10.0, 2.0);
+        let id = doc.add_shape(Shape::Body(torus.body().unwrap()));
+        doc.record_recipe(id, Recipe::primitive_torus(&torus));
+        assert_eq!(
+            doc.set_primitive_size(&[id], 1, 10.0),
+            Err("error.size_refused"),
+            "a tube as wide as its ring"
+        );
+        assert_eq!(
+            doc.set_primitive_size(&[id], 0, 1.0),
+            Err("error.size_refused"),
+            "a ring narrower than its tube"
+        );
+        doc.set_primitive_size(&[id], 0, 20.0)
+            .expect("a wider ring");
+        assert_eq!(doc.primitive_sizes(id).expect("rows")[0].1, 20.0);
+        let tube = TubeFrame::new(
+            [0.0; 3],
+            [1.0, 0.0, 0.0],
+            [0.0, 1.0, 0.0],
+            [0.0, 0.0, 1.0],
+            5.0,
+            3.0,
+            10.0,
+        );
+        let id = doc.add_shape(Shape::Body(tube.body().unwrap()));
+        doc.record_recipe(id, Recipe::primitive_tube(&tube));
+        assert_eq!(
+            doc.set_primitive_size(&[id], 0, 2.0),
+            Err("error.size_refused"),
+            "an outer radius inside the inner"
+        );
+        assert_eq!(
+            doc.set_primitive_size(&[id], 1, 6.0),
+            Err("error.size_refused"),
+            "an inner radius outside the outer"
+        );
+        doc.set_primitive_size(&[id], 2, 12.0).expect("height");
+        assert_eq!(doc.primitive_sizes(id).expect("rows")[2].1, 12.0);
     }
 
     #[test]
