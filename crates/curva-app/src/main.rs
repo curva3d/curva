@@ -110,6 +110,7 @@ mod wall_dimensions;
 mod wall_edit;
 mod wall_handles;
 mod column_grips;
+mod angle_grip;
 mod object_handles;
 mod window_sill_head;
 

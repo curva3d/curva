@@ -63,6 +63,23 @@ pub(crate) struct GripSpot<K> {
 
 /// The movement in millimetres a drag makes: the pointer's movement along `per_metre`, the screen
 /// movement of 1000 mm. None when there is no length on screen.
+/// Draws a dragged value's text beside the pointer, so the value reads while the grip moves.
+pub(crate) fn draw_drag_label(ui: &egui::Ui, painter: &egui::Painter, text: &str) {
+    let Some(pos) = ui.input(|i| i.pointer.interact_pos()) else {
+        return;
+    };
+    let colour = crate::grips::dimension_colour(ui);
+    let font = egui::FontId::proportional(13.0);
+    painter.text(
+        pos + egui::vec2(14.0, -14.0),
+        egui::Align2::LEFT_BOTTOM,
+        text,
+        font,
+        colour,
+    );
+}
+
+/// movement of 1000 mm. None when there is no length on screen.
 pub(crate) fn dragged_mm(offset: egui::Vec2, per_metre: egui::Vec2) -> Option<f64> {
     let along = per_metre.length_sq();
     (along > f32::EPSILON).then(|| 1000.0 * f64::from(offset.dot(per_metre)) / f64::from(along))
