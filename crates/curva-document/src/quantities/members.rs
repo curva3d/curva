@@ -29,10 +29,15 @@ pub fn member_volume_m3(
 
 /// A member's volume in cubic metres when its profile is one the designer drew: the profile's area
 /// in square millimetres, times its path's length. `millimetres` is the model's unit in millimetres.
+/// `None` when a curve of the profile cannot be measured (it is not closed or not flat).
 #[must_use]
-pub fn own_member_volume_m3(profile: &crate::OwnProfile, path: &[Point], millimetres: f64) -> f64 {
-    let area_m2 = profile.area_mm2() / 1.0e6;
-    area_m2 * path_length_units(path) * (millimetres / 1000.0)
+pub fn own_member_volume_m3(
+    profile: &crate::OwnProfile,
+    path: &[Point],
+    millimetres: f64,
+) -> Option<f64> {
+    let area_m2 = profile.area_mm2().ok()? / 1.0e6;
+    Some(area_m2 * path_length_units(path) * (millimetres / 1000.0))
 }
 
 /// The area of a member's profile in square metres, from its values: a rectangle, a circle, an
@@ -146,14 +151,15 @@ mod own_profile_quantity_tests {
         OwnProfile {
             id: 1,
             name: "L".to_owned(),
-            outline: vec![
+            outline: crate::ProfileCurve::from_polygon(&[
                 [0.0, 0.0],
                 [300.0, 0.0],
                 [300.0, 50.0],
                 [50.0, 50.0],
                 [50.0, 300.0],
                 [0.0, 300.0],
-            ],
+            ])
+            .unwrap(),
             holes: Vec::new(),
             base: [150.0, 150.0],
         }
@@ -161,14 +167,14 @@ mod own_profile_quantity_tests {
 
     #[test]
     fn an_l_column_in_millimetres_is_its_area_times_its_height() {
-        assert!((l_profile().area_mm2() - 27_500.0).abs() < 1e-6);
+        assert!((l_profile().area_mm2().unwrap() - 27_500.0).abs() < 1e-6);
         let path = [[0.0, 0.0, 0.0], [0.0, 0.0, 3000.0]];
-        assert!((own_member_volume_m3(&l_profile(), &path, 1.0) - 0.0825).abs() < 1e-9);
+        assert!((own_member_volume_m3(&l_profile(), &path, 1.0).unwrap() - 0.0825).abs() < 1e-9);
     }
 
     #[test]
     fn the_same_column_in_a_metre_model_is_the_same_volume() {
         let path = [[0.0, 0.0, 0.0], [0.0, 0.0, 3.0]];
-        assert!((own_member_volume_m3(&l_profile(), &path, 1000.0) - 0.0825).abs() < 1e-9);
+        assert!((own_member_volume_m3(&l_profile(), &path, 1000.0).unwrap() - 0.0825).abs() < 1e-9);
     }
 }

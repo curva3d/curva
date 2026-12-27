@@ -9,7 +9,7 @@
 //! when OPO takes a profile of its own.
 
 use crate::walls::{WallError, failed};
-use curva_document::OwnProfile;
+use curva_document::{OwnProfile, ProfileCurve};
 use curva_kernel::{Body, Curve, Point};
 use serde_json::{Map, Value};
 
@@ -61,7 +61,7 @@ fn across(axis: Point) -> Option<(Point, Point)> {
 /// A closed loop of the profile's plane, placed in the model: its points are the base-relative
 /// millimetres turned into the model's unit along `u` and `v` from `origin`.
 fn loop_curve(
-    ring: &[[f64; 2]],
+    ring: &[Point],
     base: [f64; 2],
     frame: (Point, Point, Point),
     unit_mm: f64,
@@ -77,19 +77,22 @@ fn loop_curve(
     Curve::polyline(points, true).map_err(failed)
 }
 
+/// A profile curve's drawn points with the closing point taken off when it repeats the first.
+fn open_points(curve: &ProfileCurve) -> Result<Vec<Point>, WallError> {
+    let mut points = curve.points().map_err(failed)?;
+    if points.len() > 1 && points.first() == points.last() {
+        points.pop();
+    }
+    Ok(points)
+}
+
 /// The anchor of the profile in its own plane, in millimetres. A justification that is centred
 /// (or not given) anchors at the base point; `left`, `right`, `bottom` or `top` anchor at that
 /// side of the outline's box, so that side sits on the member's axis.
 fn anchor(profile: &OwnProfile, values: &Map<String, Value>) -> [f64; 2] {
-    let (low, high) = profile
-        .outline
-        .iter()
-        .fold(([f64::MAX; 2], [f64::MIN; 2]), |(lo, hi), p| {
-            (
-                [lo[0].min(p[0]), lo[1].min(p[1])],
-                [hi[0].max(p[0]), hi[1].max(p[1])],
-            )
-        });
+    let Ok((low, high)) = profile.outline.bounds() else {
+        return profile.base;
+    };
     let pick =
         |key: &str, low: f64, high: f64, base: f64| match values.get(key).and_then(Value::as_str) {
             Some("left" | "bottom") => low,
@@ -146,13 +149,18 @@ pub fn solids_with(
     let v = add(scale(u0, -s), scale(v0, c));
     let anchor = anchor(profile, values);
     let mut loops = vec![loop_curve(
-        &profile.outline,
+        &open_points(&profile.outline)?,
         anchor,
         (u, v, points[0]),
         unit_mm,
     )?];
     for hole in &profile.holes {
-        loops.push(loop_curve(hole, anchor, (u, v, points[0]), unit_mm)?);
+        loops.push(loop_curve(
+            &open_points(hole)?,
+            anchor,
+            (u, v, points[0]),
+            unit_mm,
+        )?);
     }
     let body = Body::extruded(&loops, axis, length, true).map_err(failed)?;
     Ok(vec![body])
@@ -167,14 +175,15 @@ mod tests {
         OwnProfile {
             id: 1,
             name: "L".to_owned(),
-            outline: vec![
+            outline: ProfileCurve::from_polygon(&[
                 [0.0, 0.0],
                 [300.0, 0.0],
                 [300.0, 50.0],
                 [50.0, 50.0],
                 [50.0, 300.0],
                 [0.0, 300.0],
-            ],
+            ])
+            .unwrap(),
             holes: Vec::new(),
             base,
         }
@@ -220,13 +229,18 @@ mod tests {
     fn a_hole_is_cut_out_of_the_extrusion() {
         // 300 × 300 mm square less a 100 × 100 mm hole: 80 000 mm², over 3 000 mm.
         let mut square = l_profile([150.0, 150.0]);
-        square.outline = vec![[0.0, 0.0], [300.0, 0.0], [300.0, 300.0], [0.0, 300.0]];
-        square.holes = vec![vec![
-            [100.0, 100.0],
-            [200.0, 100.0],
-            [200.0, 200.0],
-            [100.0, 200.0],
-        ]];
+        square.outline =
+            ProfileCurve::from_polygon(&[[0.0, 0.0], [300.0, 0.0], [300.0, 300.0], [0.0, 300.0]])
+                .unwrap();
+        square.holes = vec![
+            ProfileCurve::from_polygon(&[
+                [100.0, 100.0],
+                [200.0, 100.0],
+                [200.0, 200.0],
+                [100.0, 200.0],
+            ])
+            .unwrap(),
+        ];
         let bodies = solids(&square, [[0.0; 3], [0.0, 0.0, 3000.0]], 1.0).expect("a solid");
         assert!(
             (volume(&bodies) - 240_000_000.0).abs() < 1.0,
@@ -263,7 +277,13 @@ mod tests {
         let bar = OwnProfile {
             id: 2,
             name: "Bar".to_owned(),
-            outline: vec![[0.0, 0.0], [300.0, 0.0], [300.0, 50.0], [0.0, 50.0]],
+            outline: ProfileCurve::from_polygon(&[
+                [0.0, 0.0],
+                [300.0, 0.0],
+                [300.0, 50.0],
+                [0.0, 50.0],
+            ])
+            .unwrap(),
             holes: Vec::new(),
             base: [150.0, 25.0],
         };

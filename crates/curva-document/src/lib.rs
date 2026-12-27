@@ -61,10 +61,12 @@ pub mod meshing;
 pub mod opo;
 mod opo_covers;
 mod own_profiles;
+mod profile_curve;
 pub use own_profiles::{
     FILE_KEY as OWN_PROFILES_FILE_KEY, NAME_EMPTY, NAME_TAKEN, OwnProfile,
     file_text as own_profiles_file_text, from_file_text as own_profiles_from_file_text,
 };
+pub use profile_curve::ProfileCurve;
 mod organise;
 pub mod plan;
 pub mod primitive_sizes;

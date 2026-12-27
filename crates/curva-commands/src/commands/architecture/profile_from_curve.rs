@@ -10,6 +10,7 @@ use crate::commands::arguments::objects;
 use crate::recipe::{Context, Edit, Made, OptionDef, OwnProfileDraft, Recipe, StepDef, Value};
 use curva_architecture::own_outline::{Outline, shape_of};
 use curva_architecture::own_profile::{Point3, Refusal, bounding_centre};
+use curva_document::ProfileCurve;
 use curva_kernel::Curve;
 
 /// The option that names the profile.
@@ -52,6 +53,18 @@ fn loops(cx: &Context<'_>) -> Result<(Vec<Vec<Point3>>, Vec<bool>), Refusal> {
 fn outline_of(cx: &Context<'_>) -> Result<Outline, Refusal> {
     let (points, closed) = loops(cx)?;
     shape_of(&points, &closed, TOLERANCE_MM)
+}
+
+/// The outline and holes as the profile keeps them. Until the curves themselves are kept, each
+/// is the closed polyline of its points.
+fn profile_curves(outline: &Outline) -> Option<(ProfileCurve, Vec<ProfileCurve>)> {
+    let outer = ProfileCurve::from_polygon(&outline.outline)?;
+    let holes = outline
+        .holes
+        .iter()
+        .map(|hole| ProfileCurve::from_polygon(hole))
+        .collect::<Option<Vec<_>>>()?;
+    Some((outer, holes))
 }
 
 impl Recipe for ProfileFromCurve {
@@ -102,10 +115,13 @@ impl Recipe for ProfileFromCurve {
             Some(point) => outline.project(point.map(|c| c * scale)),
             None => bounding_centre(&outline.outline),
         };
+        let Some((outer, holes)) = profile_curves(&outline) else {
+            return Ok(Made::default());
+        };
         let draft = OwnProfileDraft {
             name,
-            outline: outline.outline,
-            holes: outline.holes,
+            outline: outer,
+            holes,
             base,
         };
         Ok(Made {

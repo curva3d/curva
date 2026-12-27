@@ -6,7 +6,9 @@
 //! gives them), whatever the model's unit is. A member that uses a profile names it by its id.
 
 use crate::Document;
+use crate::profile_curve::ProfileCurve;
 use crate::state::State;
+use curva_kernel::KernelError;
 use serde::{Deserialize, Serialize};
 
 /// The locale key for a profile name that is empty.
@@ -21,11 +23,11 @@ pub struct OwnProfile {
     pub id: u64,
     /// The name it has in the lists.
     pub name: String,
-    /// The outline in order, in millimetres in the profile's plane.
-    pub outline: Vec<[f64; 2]>,
-    /// The holes, each in order, in millimetres in the same plane. Files leave out none.
+    /// The outline, as the curve picked, in millimetres in the profile's plane.
+    pub outline: ProfileCurve,
+    /// The holes, each as the curve picked, in millimetres in the same plane. Files leave out none.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub holes: Vec<Vec<[f64; 2]>>,
+    pub holes: Vec<ProfileCurve>,
     /// The base point, in millimetres in the same plane: the point a member is placed by.
     pub base: [f64; 2],
 }
@@ -68,8 +70,8 @@ impl Document {
     pub fn add_own_profile(
         &mut self,
         name: &str,
-        outline: Vec<[f64; 2]>,
-        holes: Vec<Vec<[f64; 2]>>,
+        outline: ProfileCurve,
+        holes: Vec<ProfileCurve>,
         base: [f64; 2],
     ) -> Result<u64, &'static str> {
         let name = checked_name(&self.state, name, None)?;
@@ -93,8 +95,8 @@ impl Document {
     pub fn set_own_profile_shape(
         &mut self,
         id: u64,
-        outline: Vec<[f64; 2]>,
-        holes: Vec<Vec<[f64; 2]>>,
+        outline: ProfileCurve,
+        holes: Vec<ProfileCurve>,
         base: [f64; 2],
     ) -> bool {
         if self.own_profile(id).is_none() {
@@ -180,23 +182,27 @@ pub fn from_file_text(text: &str) -> Option<Vec<OwnProfile>> {
     serde_json::from_str(text).ok()
 }
 
-/// Whether two outlines are the same within 0.01 mm: the same points in order, and the same holes.
-fn same_outline(a: &[[f64; 2]], b: &[[f64; 2]]) -> bool {
-    a.len() == b.len()
-        && a.iter()
-            .zip(b)
-            .all(|(p, q)| (p[0] - q[0]).abs() <= 0.01 && (p[1] - q[1]).abs() <= 0.01)
+/// Whether two curves are the same within 0.01 mm: the same kind of curve, with the same points
+/// along it in order. A curve that cannot be drawn is not the same as any other.
+fn same_curve(a: &ProfileCurve, b: &ProfileCurve) -> bool {
+    if a.curve() == b.curve() {
+        return true;
+    }
+    let (Ok(p), Ok(q)) = (a.points(), b.points()) else {
+        return false;
+    };
+    p.len() == q.len()
+        && p.iter()
+            .zip(&q)
+            .all(|(x, y)| (0..3).all(|k| (x[k] - y[k]).abs() <= 0.01))
 }
 
 /// Whether `a` and `b` are the same profile: the same name (case ignored), outline and holes.
 fn same_profile(a: &OwnProfile, b: &OwnProfile) -> bool {
     a.name.eq_ignore_ascii_case(&b.name)
-        && same_outline(&a.outline, &b.outline)
+        && same_curve(&a.outline, &b.outline)
         && a.holes.len() == b.holes.len()
-        && a.holes
-            .iter()
-            .zip(&b.holes)
-            .all(|(x, y)| same_outline(x, y))
+        && a.holes.iter().zip(&b.holes).all(|(x, y)| same_curve(x, y))
 }
 
 impl Document {
@@ -288,23 +294,19 @@ impl Document {
     }
 }
 
-/// The area of a closed ring of points in square millimetres (the shoelace formula, unsigned).
-fn ring_area(ring: &[[f64; 2]]) -> f64 {
-    let n = ring.len();
-    let twice: f64 = (0..n)
-        .map(|i| {
-            let (a, b) = (ring[i], ring[(i + 1) % n]);
-            a[0] * b[1] - b[0] * a[1]
-        })
-        .sum();
-    twice.abs() / 2.0
-}
-
 impl OwnProfile {
     /// The profile's area in square millimetres: its outline less its holes.
-    #[must_use]
-    pub fn area_mm2(&self) -> f64 {
-        ring_area(&self.outline) - self.holes.iter().map(|h| ring_area(h)).sum::<f64>()
+    ///
+    /// # Errors
+    ///
+    /// When a curve of the profile is not closed or not flat.
+    pub fn area_mm2(&self) -> Result<f64, KernelError> {
+        let holes: f64 = self
+            .holes
+            .iter()
+            .map(ProfileCurve::area_mm2)
+            .sum::<Result<f64, _>>()?;
+        Ok(self.outline.area_mm2()? - holes)
     }
 }
 
@@ -314,9 +316,10 @@ mod tests {
     use crate::opo::OpoObject;
 
     /// A 300 x 300 mm square outline with no holes, based at its centre.
-    fn square() -> (Vec<[f64; 2]>, Vec<Vec<[f64; 2]>>, [f64; 2]) {
+    fn square() -> (ProfileCurve, Vec<ProfileCurve>, [f64; 2]) {
         (
-            vec![[0.0, 0.0], [300.0, 0.0], [300.0, 300.0], [0.0, 300.0]],
+            ProfileCurve::from_polygon(&[[0.0, 0.0], [300.0, 0.0], [300.0, 300.0], [0.0, 300.0]])
+                .unwrap(),
             Vec::new(),
             [150.0, 150.0],
         )
@@ -391,11 +394,15 @@ mod tests {
         let mut doc = Document::default();
         let (outline, holes, base) = square();
         let id = doc.add_own_profile("Panel", outline, holes, base).unwrap();
-        let round = vec![[0.0, 0.0], [100.0, 0.0], [0.0, 100.0]];
-        assert!(doc.set_own_profile_shape(id, round.clone(), Vec::new(), [0.0, 0.0]));
-        assert_eq!(doc.own_profile(id).unwrap().outline, round);
+        let triangle = ProfileCurve::from_polygon(&[[0.0, 0.0], [100.0, 0.0], [0.0, 100.0]]);
+        let triangle = triangle.expect("a triangle");
+        assert!(doc.set_own_profile_shape(id, triangle.clone(), Vec::new(), [0.0, 0.0]));
+        assert_eq!(doc.own_profile(id).unwrap().outline, triangle);
         assert!(doc.undo());
-        assert_eq!(doc.own_profile(id).unwrap().outline.len(), 4);
+        assert_eq!(
+            doc.own_profile(id).unwrap().outline.points().unwrap().len(),
+            4
+        );
     }
 }
 
@@ -407,7 +414,13 @@ mod adopt_tests {
         OwnProfile {
             id,
             name: name.to_owned(),
-            outline: vec![[0.0, 0.0], [side, 0.0], [side, side], [0.0, side]],
+            outline: ProfileCurve::from_polygon(&[
+                [0.0, 0.0],
+                [side, 0.0],
+                [side, side],
+                [0.0, side],
+            ])
+            .unwrap(),
             holes: Vec::new(),
             base: [side / 2.0, side / 2.0],
         }
@@ -464,7 +477,9 @@ mod file_text_tests {
 
     #[test]
     fn the_profiles_of_a_file_come_back_with_their_ids() {
-        let square = vec![[0.0, 0.0], [300.0, 0.0], [300.0, 300.0], [0.0, 300.0]];
+        let square =
+            ProfileCurve::from_polygon(&[[0.0, 0.0], [300.0, 0.0], [300.0, 300.0], [0.0, 300.0]])
+                .unwrap();
         let kept = vec![OwnProfile {
             id: 3,
             name: "Panel".to_owned(),
@@ -475,5 +490,28 @@ mod file_text_tests {
         let text = file_text(&kept).expect("one profile");
         assert_eq!(from_file_text(&text), Some(kept));
         assert_eq!(file_text(&[]), None);
+    }
+
+    #[test]
+    fn a_round_profile_is_kept_as_a_circle_and_an_old_polyline_file_still_reads() {
+        let circle = curva_kernel::Curve::circle([0.0, 0.0, 0.0], 100.0).unwrap();
+        let round = OwnProfile {
+            id: 1,
+            name: "Round".to_owned(),
+            outline: ProfileCurve::new(circle.clone()),
+            holes: Vec::new(),
+            base: [0.0, 0.0],
+        };
+        let text = file_text(std::slice::from_ref(&round)).expect("one profile");
+        let back = from_file_text(&text).expect("read back");
+        assert_eq!(back[0].outline.curve(), &circle);
+        // A file of an older build: the outline is 2D points, read back as a closed polyline.
+        let old = r#"[{"id":2,"name":"Old","outline":[[0,0],[300,0],[300,300],[0,300]],"base":[150,150]}]"#;
+        let old = from_file_text(old).expect("an old file reads");
+        assert!(matches!(
+            old[0].outline.curve(),
+            curva_kernel::Curve::Polyline { closed: true, .. }
+        ));
+        assert!((old[0].area_mm2().unwrap() - 90_000.0).abs() < 1e-6);
     }
 }
