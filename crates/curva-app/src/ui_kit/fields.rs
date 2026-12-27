@@ -181,6 +181,7 @@ pub(crate) fn foot_buttons(ui: &mut egui::Ui, names: [&str; 2], firm: bool) -> O
         ui.painter().text(place.center(), middle, name, font, words);
         response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, name));
         crate::ui_checks::note_spot(ui.ctx(), ("foot", ["first", "second"][index]), place);
+        crate::ui_checks::note_spot(ui.ctx(), ("foot named", name), place);
         if response.clicked() {
             clicked = Some(index);
         }

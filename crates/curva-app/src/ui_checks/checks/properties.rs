@@ -8,6 +8,8 @@ pub(super) fn properties() -> Vec<Step> {
     let mut steps = view_and_several();
     steps.extend(door_groups());
     steps.extend(command_settings());
+    steps.extend(live_boolean());
+    steps.extend(detail_size());
     steps
 }
 
@@ -158,6 +160,84 @@ fn command_settings() -> Vec<Step> {
             verdict(running.is_none(), format!("{running:?}"))
         }),
     ]
+}
+
+/// Two boxes joined, which stay in the result: its buttons in Properties.
+fn live_boolean() -> Vec<Step> {
+    vec![
+        Step::Do("join two boxes", |c, _, _| {
+            for at in [0.0, 500.0] {
+                let high = [at + 1000.0; 3];
+                let cube = Body::cuboid([at; 3], high).map_err(debug_text)?;
+                c.doc.add_body(cube);
+            }
+            let ids: Vec<u64> = c.doc.state().objects.iter().map(|o| o.id).collect();
+            c.doc.select(&ids[ids.len() - 2..]);
+            Ok("two boxes selected".to_owned())
+        }),
+        Step::Command("BooleanUnion"),
+        Step::Wait(SETTLE),
+        Step::Do("select the result", |c, _, _| {
+            let id = live(c).ok_or("no live boolean")?;
+            c.doc.select(&[id]);
+            Ok(format!("{id}"))
+        }),
+        Step::Wait(SETTLE),
+        Step::Picture("live-boolean.png"),
+        Step::Click(Spot::Noted("foot named", "Break link", 0.0, 0.0), false),
+        Step::Wait(SETTLE),
+        Step::Check("R9 Break link leaves a plain solid", |c, _, _| {
+            verdict(live(c).is_none(), format!("live: {:?}", live(c)))
+        }),
+    ]
+}
+
+/// The object made of others that it still follows.
+fn live(c: &Curva) -> Option<u64> {
+    let mut objects = c.doc.state().objects.iter();
+    objects.find(|o| o.live.is_some()).map(|o| o.id)
+}
+
+/// A detail on a sheet, made wider by typing.
+fn detail_size() -> Vec<Step> {
+    vec![
+        Step::Do("open a sheet with a detail", |c, _, _| {
+            let unit = curva_document::layouts::PaperUnit::Millimetres;
+            let size = [420.0, 297.0];
+            let sheet = c.doc.add_layout_sized("A3".to_owned(), size, unit);
+            c.go_to_space(Some(sheet));
+            Ok(format!("sheet {sheet}"))
+        }),
+        Step::Wait(SETTLE),
+        Step::Command("Detail"),
+        Step::Command("20,20"),
+        Step::Command("220,120"),
+        Step::Wait(SETTLE),
+        Step::Do("select the detail", |c, _, _| {
+            let frame = detail(c).ok_or("no detail")?.0;
+            c.doc.select(&[frame]);
+            Ok(format!("{frame}"))
+        }),
+        Step::Wait(SETTLE),
+        Step::Picture("detail.png"),
+        Step::Click(field("Width"), false),
+        Step::Wait(3),
+        Step::Type("300"),
+        Step::Enter,
+        Step::Wait(SETTLE),
+        Step::Check("R10 a detail is as wide as typed", |c, _, _| {
+            let size = detail(c).map(|(_, size)| size);
+            let wide = size.is_some_and(|[w, h]| (w - 300.0).abs() < 1e-6 && h > 99.0);
+            verdict(wide, format!("{size:?} mm"))
+        }),
+    ]
+}
+
+/// The frame and the size of the detail on the first sheet.
+fn detail(c: &Curva) -> Option<(u64, [f64; 2])> {
+    let sheet = c.doc.layouts().first()?.id;
+    let (detail, [low, high]) = c.doc.details_on(sheet).into_iter().next()?;
+    Some((detail.frame, [high[0] - low[0], high[1] - low[1]]))
 }
 
 /// Properties in a place of its own, tall enough for every row.
