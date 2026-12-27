@@ -64,8 +64,10 @@ impl Recipe for ExtrudeSrf {
             (0.0, distance)
         };
         let mut made = Made::default();
+        let mut solids = 0;
         for (id, body) in bodies_of(cx.doc, ids) {
             if body.is_solid() {
+                solids += 1;
                 continue;
             }
             let start = body.translated(up.map(|v| v * lift));
@@ -81,10 +83,20 @@ impl Recipe for ExtrudeSrf {
                 made.remove.push(id);
             }
         }
-        made.message = Some(Message::with(
-            "done.extrudesrf",
-            vec![made.derived.len().to_string()],
-        ));
+        if made.derived.is_empty() && solids > 0 {
+            return Err(Message::with(
+                "error.extrudesrf.solids",
+                vec![solids.to_string()],
+            ));
+        }
+        made.message = Some(if solids > 0 {
+            Message::with(
+                "done.extrudesrf_left_out",
+                vec![made.derived.len().to_string(), solids.to_string()],
+            )
+        } else {
+            Message::with("done.extrudesrf", vec![made.derived.len().to_string()])
+        });
         Ok(made)
     }
 }
