@@ -317,6 +317,8 @@ fn tidied(b: &OpoBody) -> Option<OpoBody> {
             from: Box::new(tidied(from)?),
             minus: minus.iter().filter_map(tidied).collect(),
         }),
+        // Any other kind has no hairline edges to tidy.
+        _ => Some(b.clone()),
     }
 }
 
