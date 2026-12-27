@@ -414,6 +414,10 @@ mod tests {
     const NOTHING_TO_PREVIEW: &[&str] = &[
         "WallFromCurves",
         "SectionDraw",
+        "DoorFromCurves",
+        "WindowFromCurves",
+        "OpeningFromCurves",
+        "OpeningArray",
         "WallSetPath",
         "ApplyMesh",
         "DupMeshEdge",
@@ -600,6 +604,7 @@ mod tests {
         "Slab",
         // Needs a wall to place the window in.
         "Window",
+        "Opening",
         "SelChain",
         "OffsetMesh",
         "SplitDisjointMesh",

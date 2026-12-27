@@ -5,7 +5,7 @@
 use crate::convert::{self, MM, Report};
 use crate::library_versions;
 use crate::walls::{Built, WallError, built_in, failed, fingerprint};
-use crate::windows::{self, Kind, WINDOW_TYPE, window_type};
+use crate::windows::{self, Kind, OPENING_TYPE, WINDOW_TYPE, window_type};
 use curva_document::plan::PlanRole;
 use curva_kernel::{Body, Curve};
 use opo_engine::{Body as OpoBody, Evaluated, Library, NurbsCurve, Object, Profile, Scene};
@@ -28,7 +28,7 @@ pub fn door_type_file() -> &'static [u8] {
 /// Whether objects of this type stand in a wall's opening.
 #[must_use]
 pub fn is_opening(opo_type: &str) -> bool {
-    opo_type == DOOR_TYPE || opo_type == WINDOW_TYPE
+    opo_type == DOOR_TYPE || opo_type == WINDOW_TYPE || opo_type == OPENING_TYPE
 }
 
 /// The built-in door type, loaded once.
@@ -104,7 +104,21 @@ pub(crate) fn version_of(values: &Map<String, serde_json::Value>) -> Option<Stri
         .map(str::to_owned)
 }
 
+/// The name the door type gives how deep its opening is cut (metres).
+pub const CUT_DEPTH: &str = "cut_depth";
+
 impl DoorSize {
+    /// This size with its opening cut `depth` millimetres into the wall; `None` leaves the type's
+    /// own (right through).
+    #[must_use]
+    pub fn with_cut_depth(mut self, depth: Option<f64>) -> Self {
+        if let Some(mm) = depth {
+            self.choices
+                .insert(CUT_DEPTH.to_owned(), serde_json::json!(mm / MM));
+        }
+        self
+    }
+
     /// The size a door object's values give (metres), the type's for any it lacks.
     #[must_use]
     pub fn from_values(values: &Map<String, serde_json::Value>) -> Self {
@@ -128,6 +142,8 @@ impl DoorSize {
     pub fn of(opo_type: &str, values: &Map<String, serde_json::Value>) -> Self {
         if opo_type == WINDOW_TYPE {
             windows::size_from_values(values)
+        } else if opo_type == OPENING_TYPE {
+            windows::opening_from_values(values)
         } else {
             Self::from_values(values)
         }
@@ -136,7 +152,7 @@ impl DoorSize {
     /// The values a door object keeps for this size (metres): only those given.
     #[must_use]
     pub fn values(&self) -> Map<String, serde_json::Value> {
-        let mut values = if let Kind::Window(window) = self.kind {
+        let mut values = if let Kind::Window(window) | Kind::Opening(window) = self.kind {
             window.values(self.width, self.height)
         } else {
             let mut values = Map::new();
@@ -230,6 +246,9 @@ pub(crate) struct Placed {
     pub(crate) insertion: f64,
     centre: [f64; 2],
     along: [f64; 2],
+    /// Its opening in its own frame (metres): x from, x to, z from, z to; the middle of the
+    /// opening is x = 0.
+    void: Option<[f64; 4]>,
 }
 
 /// Each piece as doors count them: its wall in the scene, its ends as drawn (metres) and whether
@@ -259,7 +278,7 @@ pub(crate) fn evaluate(
         let host = walls[wall].provides().map_err(failed)?;
         let opo_type = match door.size.kind {
             Kind::Door => DOOR_TYPE,
-            Kind::Window(_) => WINDOW_TYPE,
+            Kind::Window(_) | Kind::Opening(_) => WINDOW_TYPE,
         };
         let mut values = door.values();
         library_versions::keep_old_meaning(opo_type, &mut values);
@@ -269,8 +288,8 @@ pub(crate) fn evaluate(
         let (library, object) = match (door.size.kind, current) {
             (Kind::Door, true) => door_type_current()?,
             (Kind::Door, false) => door_type()?,
-            (Kind::Window(_), true) => windows::window_type_current()?,
-            (Kind::Window(_), false) => window_type()?,
+            (Kind::Window(_) | Kind::Opening(_), true) => windows::window_type_current()?,
+            (Kind::Window(_) | Kind::Opening(_), false) => window_type()?,
         };
         let d = object
             .evaluate(library, &values, &Map::new(), Some(&host))
@@ -281,12 +300,24 @@ pub(crate) fn evaluate(
             body_points(&void, &mut local);
         }
         let mid = middle(&local, [0.0, 0.0], [1.0, 0.0]);
+        let span = |axis: usize| {
+            let values = local.iter().map(|p| p[axis]);
+            (
+                values.clone().fold(f64::INFINITY, f64::min),
+                values.fold(f64::NEG_INFINITY, f64::max),
+            )
+        };
+        let void = (!local.is_empty()).then(|| {
+            let (x, z) = (span(0), span(2));
+            [x.0 - mid, x.1 - mid, z.0, z.1]
+        });
         let from_start = if flip { length - at } else { at };
         placed.push(Placed {
             wall,
             insertion: from_start - mid,
             centre,
             along,
+            void,
         });
         objects.push(d);
     }
@@ -319,6 +350,11 @@ pub(crate) fn add(
             p.centre[1] + across[1] * depth,
         ];
         let copy = door_copy(object, origin, p.along, &mut built.report)?;
+        let copy = if matches!(door.size.kind, Kind::Opening(_)) {
+            bare(&copy, p.void)?
+        } else {
+            copy
+        };
         built.placed.push(PlacedDoor {
             copy: Arc::clone(&copy),
             depth: depth * MM,
@@ -341,6 +377,28 @@ pub(crate) fn add(
         }
     }
     Ok(())
+}
+
+/// An opening's copy: no leaves, only its outline in the plane of the wall's centre line, so
+/// that it can be seen and picked.
+fn bare(copy: &DoorCopy, void: Option<[f64; 4]>) -> Result<Arc<DoorCopy>, WallError> {
+    let mut symbols = Vec::new();
+    if let Some([x0, x1, z0, z1]) = void {
+        let corner = |x: f64, z: f64| [x * MM, 0.0, z * MM];
+        let outline = [
+            corner(x0, z0),
+            corner(x1, z0),
+            corner(x1, z1),
+            corner(x0, z1),
+        ];
+        symbols.push(Curve::polyline(outline.to_vec(), true).map_err(failed)?);
+    }
+    Ok(Arc::new(DoorCopy {
+        key: copy.key ^ 0x0BE1,
+        solids: Vec::new(),
+        symbols,
+        plan: DoorPlan::default(),
+    }))
 }
 
 /// The matrix that puts a door from its own frame into the model: mirrored for the hinge (x) and
@@ -658,7 +716,7 @@ pub fn doors_not_fitting(
             };
             let fallback = match object.opo_type.as_str() {
                 DOOR_TYPE => FIT_WIDTH_MM,
-                WINDOW_TYPE => windows::FIT_WIDTH_MM,
+                WINDOW_TYPE | OPENING_TYPE => windows::FIT_WIDTH_MM,
                 _ => return false,
             };
             let size = DoorSize::of(&object.opo_type, &object.values);

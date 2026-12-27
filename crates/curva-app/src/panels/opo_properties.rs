@@ -9,7 +9,7 @@ use curva_architecture::library_versions::{self, VERSION_KEY};
 use curva_architecture::settings::{Parameter, current_parameters, parameters};
 use curva_architecture::slabs::SLAB_TYPE;
 use curva_architecture::walls::WALL_TYPE;
-use curva_architecture::windows::WINDOW_TYPE;
+use curva_architecture::windows::{OPENING_TYPE, WINDOW_TYPE};
 use curva_document::levels::Levels;
 use curva_document::opo::OpoObject;
 use serde_json::Value;
@@ -151,7 +151,7 @@ impl Curva {
             }
             self.opo_setting(ui, id, opo, &parameter);
         }
-        if is_opening(&opo.opo_type) && opo.host.is_some() {
+        if is_opening(&opo.opo_type) && opo.opo_type != OPENING_TYPE && opo.host.is_some() {
             let of = if opo.opo_type == WINDOW_TYPE {
                 "ui.opo.window_sides"
             } else {
