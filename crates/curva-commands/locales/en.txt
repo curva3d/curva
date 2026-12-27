@@ -85,6 +85,7 @@ done.interpcrv = Created a curve through {0} points.
 done.curve = Created a control-point curve with {0} points.
 done.circle = Created a circle.
 done.move = Moved {0} objects.
+done.move.apart = Moved {0} objects; {1} joined wall(s) left apart, as their ends would have collapsed.
 done.copy = Copied {0} objects.
 done.delete = Deleted {0} objects.
 done.undo = Undone.
