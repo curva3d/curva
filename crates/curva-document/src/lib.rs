@@ -218,6 +218,9 @@ pub struct Document {
     previous_selection: Vec<u64>,
     /// Views saved under a name. Saved in the file, but not part of undo.
     views: Vec<SavedView>,
+    /// The last view id given out this session, so a new view never takes one already used. Not
+    /// saved, and not part of undo.
+    next_view_id: u64,
     /// Construction planes saved under a name. Saved in the file, but not part of undo.
     cplanes: Vec<SavedCPlane>,
     /// The model's own styles (`style::kept`). Saved in the file, but not part of undo.

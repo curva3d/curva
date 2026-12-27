@@ -91,15 +91,57 @@ impl Document {
             .find(|view| view.name.eq_ignore_ascii_case(name))
     }
 
-    /// Saves a view, replacing one with the same name.
-    pub fn save_view(&mut self, view: SavedView) {
-        match self
+    /// The saved view with this id.
+    #[must_use]
+    pub fn view_by_id(&self, id: u64) -> Option<&SavedView> {
+        self.views.iter().find(|view| view.id == id)
+    }
+
+    /// A view id no saved view has had this session, so a reference to a view never comes to point
+    /// at another one.
+    fn new_view_id(&mut self) -> u64 {
+        let highest = self.views.iter().map(|view| view.id).max().unwrap_or(0);
+        self.next_view_id = self.next_view_id.max(highest) + 1;
+        self.next_view_id
+    }
+
+    /// Saves a view, replacing one with the same name. A view replaced keeps its id, so a reference
+    /// to it still finds it; a new view keeps the id it carries if no other view has that id.
+    pub fn save_view(&mut self, mut view: SavedView) {
+        let held = self
             .views
-            .iter_mut()
-            .find(|held| held.name.eq_ignore_ascii_case(&view.name))
-        {
-            Some(held) => *held = view,
+            .iter()
+            .position(|held| held.name.eq_ignore_ascii_case(&view.name));
+        view.id = match held {
+            Some(at) => self.views[at].id,
+            None if view.id != 0 && !self.views.iter().any(|held| held.id == view.id) => view.id,
+            None => self.new_view_id(),
+        };
+        match held {
+            Some(at) => self.views[at] = view,
             None => self.views.push(view),
+        }
+    }
+
+    /// Sets or clears the crop of the saved view with this id. False if no view has that id.
+    pub fn set_view_crop_by_id(&mut self, id: u64, crop: Option<ViewCrop>) -> bool {
+        match self.views.iter_mut().find(|held| held.id == id) {
+            Some(held) => {
+                held.crop = crop;
+                true
+            }
+            None => false,
+        }
+    }
+
+    /// Sets or clears the scale of the saved view with this id. False if no view has that id.
+    pub fn set_view_scale(&mut self, id: u64, scale: Option<f64>) -> bool {
+        match self.views.iter_mut().find(|held| held.id == id) {
+            Some(held) => {
+                held.scale = scale;
+                true
+            }
+            None => false,
         }
     }
 
