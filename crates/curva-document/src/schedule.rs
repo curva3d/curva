@@ -453,12 +453,43 @@ pub fn words(
     (joined(&table.cells), table.heading_rows, table.total_rows)
 }
 
-/// A cell as CSV: quoted when it holds a comma, a quote or a line break, with its quotes doubled.
-fn csv_cell(cell: &str) -> String {
-    if cell.contains([',', '"', '\n', '\r']) {
-        format!("\"{}\"", cell.replace('"', "\"\""))
-    } else {
+/// How a table's CSV is written: its separator, whether numbers take a decimal comma, and whether the
+/// `m2` unit stays on area cells.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CsvStyle {
+    /// The field separator: `,`, `;` or a tab.
+    pub separator: char,
+    /// A decimal comma in numbers instead of a point.
+    pub decimal_comma: bool,
+    /// Whether the unit stays on area cells (`24.00 m2`) or only the numbers are written.
+    pub with_units: bool,
+}
+
+impl Default for CsvStyle {
+    fn default() -> Self {
+        Self {
+            separator: ',',
+            decimal_comma: false,
+            with_units: true,
+        }
+    }
+}
+
+/// A cell as CSV in `style`: its unit and decimal mark as the style asks, then quoted when it holds
+/// the separator, a quote or a line break, with its quotes doubled.
+fn csv_field(cell: &str, style: CsvStyle) -> String {
+    let mut text = if style.with_units {
         cell.to_owned()
+    } else {
+        cell.strip_suffix(" m2").unwrap_or(cell).to_owned()
+    };
+    if style.decimal_comma && text.trim().parse::<f64>().is_ok() {
+        text = text.replace('.', ",");
+    }
+    if text.contains([style.separator, '"', '\n', '\r']) {
+        format!("\"{}\"", text.replace('"', "\"\""))
+    } else {
+        text
     }
 }
 
@@ -467,19 +498,38 @@ fn csv_cell(cell: &str) -> String {
 /// one of the list. None when the marks name no schedule.
 #[must_use]
 pub fn table_csv(doc: &Document, marks: &BTreeMap<String, String>) -> Option<String> {
+    table_csv_with(doc, marks, CsvStyle::default()).map(|(csv, _)| csv)
+}
+
+/// A table as CSV in `style`, with a notice when the style had to change: a decimal comma with a
+/// comma separator would clash, so the separator becomes a semicolon. None when the marks name no
+/// schedule.
+#[must_use]
+pub fn table_csv_with(
+    doc: &Document,
+    marks: &BTreeMap<String, String>,
+    style: CsvStyle,
+) -> Option<(String, Option<&'static str>)> {
     let settings = Settings::of(marks)?;
     let table = lines(doc, &settings);
+    let mut style = style;
+    let mut notice = None;
+    if style.decimal_comma && style.separator == ',' {
+        style.separator = ';';
+        notice = Some("The decimal comma and the comma separator would clash, so the separator is a semicolon.");
+    }
+    let separator = style.separator.to_string();
     let kept = table.cells.len() - table.total_rows;
     let rows: Vec<String> = table.cells[..kept]
         .iter()
         .map(|line| {
             line.iter()
-                .map(|cell| csv_cell(cell))
+                .map(|cell| csv_field(cell, style))
                 .collect::<Vec<_>>()
-                .join(",")
+                .join(&separator)
         })
         .collect();
-    Some(rows.join("\r\n"))
+    Some((rows.join("\r\n"), notice))
 }
 
 /// The prefix the numbers of a schedule's objects start with: D for doors, W for windows, WL for
