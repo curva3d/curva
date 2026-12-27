@@ -13,6 +13,8 @@ use curva_document::tags::{LINE_KEY, TagField};
 use curva_kernel::Point;
 
 const FIELD: &str = "Field";
+/// The option that says when a tag gets a leader: automatic, always or never.
+const LEADER: &str = "Leader";
 const TYPE: &str = "Type";
 const NUMBER: &str = "Number";
 
@@ -23,10 +25,14 @@ pub struct Tag;
 impl Recipe for Tag {
     const NAME: &'static str = "tag";
     /// `Field`: `Type`, or the name of one of the object's own values, such as `Width`.
-    const OPTIONS: &'static [OptionDef] = &[OptionDef::name(FIELD, TYPE)];
+    const OPTIONS: &'static [OptionDef] = &[OptionDef::name(FIELD, TYPE), OptionDef::name(LEADER, "automatic")];
 
     fn steps(&self, _cx: &Context<'_>) -> Vec<StepDef> {
         vec![StepDef::objects("prompt.tag.objects")]
+    }
+
+    fn choices(&self, _cx: &Context<'_>, option: &str) -> Option<Vec<String>> {
+        (option == LEADER).then(Tag::leader_choices)
     }
 
     fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
@@ -58,6 +64,7 @@ impl Recipe for Tag {
                 }
                 taken.push(box_at(&text, text.origin));
                 let mut pairs = field.user_text(source);
+                pairs.push((curva_document::tag_place::LEADER_KEY.to_owned(), cx.name(LEADER)));
                 pairs.push((LINE_KEY.to_owned(), line.to_string()));
                 links.push((made.add.len(), pairs));
                 made.add.push(Shape::Annotation(Annotation::Text(text)));
@@ -180,5 +187,13 @@ mod tests {
             tag_words(&doc),
             vec![curva_document::tags::NO_OBJECT.to_owned()]
         );
+    }
+}
+
+impl Tag {
+    /// The choices the Leader option offers.
+    #[must_use]
+    pub fn leader_choices() -> Vec<String> {
+        curva_document::tag_place::LEADER_WORDS.map(str::to_owned).to_vec()
     }
 }

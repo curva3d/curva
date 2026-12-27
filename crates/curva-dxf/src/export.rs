@@ -330,7 +330,11 @@ impl Writer<'_> {
             Shape::Curve(curve) => (entities_for(curve), "curves"),
             Shape::Annotation(Annotation::Text(text)) => {
                 let words = resolve(&text.content, state, object.space, &self.fields);
-                (annotation::text_out(text, &words), "texts")
+                let mut made = annotation::text_out(text, &words);
+                if let Some([a, b]) = self.doc.tag_leader(object.id) {
+                    made.push(EntityType::Line(Line::from_points(v3(a), v3(b))));
+                }
+                (made, "texts")
             }
             Shape::Annotation(Annotation::Hatch(hatch)) => (
                 annotation::hatch_out(hatch, state).into_iter().collect(),
@@ -888,5 +892,51 @@ mod tag_position_tests {
         let (bytes, _) = export(&doc, None, Format::Dxf).expect("the drawing exports");
         let dxf = String::from_utf8_lossy(&bytes);
         assert!(x_of(&dxf, "D02") > x_of(&dxf, "D01"), "{dxf}");
+    }
+}
+
+#[cfg(test)]
+mod tag_leader_dxf_tests {
+    use super::{Format, export};
+    use curva_document::annotation::{Annotation, Text, TextAlign};
+    use curva_document::opo::{OpoObject, PATH};
+    use curva_document::tags::SOURCE_KEY;
+    use curva_document::{Document, Shape};
+
+    fn tag_at(x: f64) -> Shape {
+        Shape::Annotation(Annotation::Text(Text {
+            columns: Vec::new(),
+            heading_rows: 0,
+            total_rows: 0,
+            content: "D01".to_owned(),
+            origin: [x, 0.0, 0.0],
+            x: [1.0, 0.0, 0.0],
+            y: [0.0, 1.0, 0.0],
+            height: 250.0,
+            font: None,
+            align: TextAlign::Left,
+            style: 0,
+        }))
+    }
+
+    /// Whether the drawing has a LINE entity: a tag's leader, here, as no other line is drawn.
+    fn has_line(dxf: &str) -> bool {
+        dxf.lines().any(|line| line.trim() == "LINE")
+    }
+
+    #[test]
+    fn a_tag_dragged_away_from_its_door_gets_its_leader_in_the_dxf_and_one_beside_it_does_not() {
+        for (x, leader) in [(1100.0, false), (1000.0 + 3.0 * 250.0, true)] {
+            let mut doc = Document::default();
+            let door = doc.add_opo(OpoObject::new("door-single-swing"));
+            doc.edit_opo(door, |o| {
+                o.inputs.insert(PATH.to_owned(), vec![[0.0, 0.0, 0.0], [1000.0, 0.0, 0.0]]);
+            });
+            let tag = doc.add_shape(tag_at(x));
+            doc.add_user_text(tag, &[(SOURCE_KEY.to_owned(), door.to_string())]);
+            let (bytes, _) = export(&doc, None, Format::Dxf).expect("the drawing exports");
+            let dxf = String::from_utf8_lossy(&bytes);
+            assert_eq!(has_line(&dxf), leader, "tag at {x}");
+        }
     }
 }

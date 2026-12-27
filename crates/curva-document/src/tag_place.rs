@@ -213,3 +213,140 @@ mod turned_tests {
         assert!(close(rx, [1.0, 0.0, 0.0]) && close(ry, [0.0, 1.0, 0.0]));
     }
 }
+
+/// The user text key a tag keeps its leader choice under: `automatic`, `always` or `never`.
+pub const LEADER_KEY: &str = ".curva.va.tag.leader";
+/// The choices a tag's leader can take, as the Properties row offers them.
+pub const LEADER_WORDS: [&str; 3] = ["automatic", "always", "never"];
+/// A tag farther than this many of its own heights from its object's box gets a leader.
+const LEADER_GAP_HEIGHTS: f64 = 1.0;
+
+/// The gap between two axis-aligned boxes: zero where they touch or overlap.
+fn box_gap(a: (Point, Point), b: (Point, Point)) -> f64 {
+    let along = |lo_a: f64, hi_a: f64, lo_b: f64, hi_b: f64| (lo_b - hi_a).max(lo_a - hi_b).max(0.0);
+    let dx = along(a.0[0], a.1[0], b.0[0], b.1[0]);
+    let dy = along(a.0[1], a.1[1], b.0[1], b.1[1]);
+    dx.hypot(dy)
+}
+
+/// The point of `bounds` nearest to `p`, per axis.
+fn clamp_into(p: Point, bounds: (Point, Point)) -> Point {
+    std::array::from_fn(|i| p[i].clamp(bounds.0[i].min(bounds.1[i]), bounds.0[i].max(bounds.1[i])))
+}
+
+/// The two points of a tag's leader, from the tag's box to its object's box, or `None` when the
+/// choice or the distance asks for none. Automatic draws one only when the tag lies farther than
+/// its own height from the object, so dragging it back loses the leader.
+#[must_use]
+pub fn leader_points(text: &Text, object: (Point, Point), choice: &str) -> Option<[Point; 2]> {
+    let tag = box_at(text, text.origin);
+    let gap = box_gap(tag, object);
+    let wanted = match choice {
+        "never" => false,
+        "always" => gap > 1e-9,
+        _ => gap > LEADER_GAP_HEIGHTS * text.height,
+    };
+    if !wanted {
+        return None;
+    }
+    let centre = |b: (Point, Point)| std::array::from_fn(|i| (b.0[i] + b.1[i]) / 2.0);
+    Some([clamp_into(centre(object), tag), clamp_into(centre(tag), object)])
+}
+
+impl Document {
+    /// The leader of tag `tag`, from its text box to its object's box, or `None` when it has none
+    /// (not a tag, its object has no box, or its choice or distance asks for none).
+    #[must_use]
+    pub fn tag_leader(&self, tag: u64) -> Option<[Point; 2]> {
+        let object = self.state().objects.iter().find(|o| o.id == tag)?;
+        let Shape::Annotation(crate::annotation::Annotation::Text(text)) = &object.shape
+        else {
+            return None;
+        };
+        let source: u64 = object.user_text.get(crate::tags::SOURCE_KEY)?.parse().ok()?;
+        let choice = object
+            .user_text
+            .get(LEADER_KEY)
+            .map_or("automatic", String::as_str);
+        leader_points(text, self.tagged_bounds(source)?, choice)
+    }
+}
+
+#[cfg(test)]
+mod leader_tests {
+    use super::{LEADER_KEY, leader_points};
+    use crate::annotation::{Text, TextAlign};
+    use crate::opo::{OpoObject, PATH};
+    use crate::tags::SOURCE_KEY;
+    use crate::Document;
+
+    fn text_at(origin: [f64; 3]) -> Text {
+        Text {
+            content: "D01".to_owned(),
+            origin,
+            x: [1.0, 0.0, 0.0],
+            y: [0.0, 1.0, 0.0],
+            height: 250.0,
+            font: None,
+            align: TextAlign::Left,
+            style: 0,
+            columns: Vec::new(),
+            heading_rows: 0,
+            total_rows: 0,
+        }
+    }
+
+    /// An object from x 0 to 1000 along the x axis, at y 0.
+    fn object() -> ([f64; 3], [f64; 3]) {
+        ([0.0, 0.0, 0.0], [1000.0, 0.0, 0.0])
+    }
+
+    #[test]
+    fn automatic_draws_no_leader_for_a_tag_beside_its_object_and_one_for_a_tag_dragged_away() {
+        let near = text_at([1100.0, 0.0, 0.0]);
+        assert!(leader_points(&near, object(), "automatic").is_none());
+        let far = text_at([1000.0 + 3.0 * 250.0, 0.0, 0.0]);
+        let points = leader_points(&far, object(), "automatic").expect("a leader");
+        // It starts on the tag's box and ends on the object's box.
+        assert!(points[0][0] >= far.origin[0] - 1e-9, "{points:?}");
+        assert!(points[1][0] <= 1000.0 + 1e-9, "{points:?}");
+    }
+
+    #[test]
+    fn dragged_back_the_leader_goes_again() {
+        let back = text_at([1100.0, 0.0, 0.0]);
+        assert!(leader_points(&back, object(), "automatic").is_none());
+    }
+
+    #[test]
+    fn always_draws_one_for_any_gap_and_never_draws_none() {
+        let touching = text_at([1000.0, 0.0, 0.0]);
+        assert!(leader_points(&touching, object(), "always").is_none());
+        let apart = text_at([1100.0, 0.0, 0.0]);
+        assert!(leader_points(&apart, object(), "always").is_some());
+        let far = text_at([5000.0, 0.0, 0.0]);
+        assert!(leader_points(&far, object(), "never").is_none());
+    }
+
+    #[test]
+    fn a_tag_keeps_its_leader_choice_and_the_document_gives_its_leader() {
+        let mut doc = Document::default();
+        let source = doc.add_opo(OpoObject::new("door-single-swing"));
+        doc.edit_opo(source, |door| {
+            door.inputs.insert(PATH.to_owned(), vec![[0.0, 0.0, 0.0], [1000.0, 0.0, 0.0]]);
+        });
+        let tag = doc.add_shape(crate::Shape::Annotation(crate::annotation::Annotation::Text(
+            text_at([1000.0 + 3.0 * 250.0, 0.0, 0.0]),
+        )));
+        doc.add_user_text(
+            tag,
+            &[
+                (SOURCE_KEY.to_owned(), source.to_string()),
+                (LEADER_KEY.to_owned(), "never".to_owned()),
+            ],
+        );
+        assert!(doc.tag_leader(tag).is_none(), "a tag set to never has no leader");
+        doc.add_user_text(tag, &[(LEADER_KEY.to_owned(), "automatic".to_owned())]);
+        assert!(doc.tag_leader(tag).is_some(), "a tag set to automatic and far has one");
+    }
+}
