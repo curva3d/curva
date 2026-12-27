@@ -77,6 +77,22 @@ fn kind_label(schedule: &str) -> &'static str {
     }
 }
 
+/// The area in square metres of a closed outline stored in metres, as slab and roof boundaries are:
+/// OPO keeps those in metres, so no scale is applied.
+fn stored_area_m2(points: &[Point]) -> f64 {
+    let count = points.len();
+    if count < 3 {
+        return 0.0;
+    }
+    let twice: f64 = (0..count)
+        .map(|at| {
+            let (a, b) = (points[at], points[(at + 1) % count]);
+            a[0] * b[1] - b[0] * a[1]
+        })
+        .sum();
+    twice.abs() / 2.0
+}
+
 /// The area of a closed outline in square metres. `per_unit` is the document's unit in millimetres.
 fn area_m2(points: &[Point], per_unit: f64) -> f64 {
     let count = points.len();
@@ -139,11 +155,11 @@ fn common_cell(object: &crate::Object, kind: &str, level: &str, key: &str) -> Op
 
 /// One cell of a roof's row: its type, slope and areas. The sloped area is the plan area over the
 /// cosine of the slope, which is exact when every slope has the same angle, as a roof's do.
-fn roof_cell(opo: &OpoObject, per_unit: f64, key: &str) -> String {
+fn roof_cell(opo: &OpoObject, key: &str) -> String {
     let plan = opo
         .inputs
         .get(BOUNDARY)
-        .map(|outline| area_m2(outline, per_unit));
+        .map(|outline| stored_area_m2(outline));
     let slope = opo.values.get("slope").and_then(Value::as_f64);
     match key {
         "form" => form_word(
@@ -188,12 +204,12 @@ fn single_slope(opo: &OpoObject) -> bool {
         && opo.values.get("slope_mode").and_then(Value::as_str) != Some("height")
 }
 
-/// The area in square metres of the holes a slab has, each kept as an input named `hole ...`.
-fn hole_areas_m2(opo: &OpoObject, per_unit: f64) -> f64 {
+/// The area in square metres of the holes a slab has, each kept as an input named `hole ...`, in metres.
+fn hole_areas_m2(opo: &OpoObject) -> f64 {
     opo.inputs
         .iter()
         .filter(|(key, _)| key.starts_with("hole "))
-        .map(|(_, ring)| area_m2(ring, per_unit))
+        .map(|(_, ring)| stored_area_m2(ring))
         .sum()
 }
 
@@ -227,11 +243,11 @@ fn wall_cell(doc: &Document, wall: u64, opo: &OpoObject, per_unit: f64, key: &st
 }
 
 /// One cell of a slab's row: its value for a column. Its area is its footprint's, from its boundary.
-fn slab_cell(opo: &OpoObject, per_unit: f64, key: &str) -> String {
+fn slab_cell(opo: &OpoObject, key: &str) -> String {
     let footprint = opo
         .inputs
         .get(BOUNDARY)
-        .map(|outline| (area_m2(outline, per_unit) - hole_areas_m2(opo, per_unit)).max(0.0));
+        .map(|outline| (stored_area_m2(outline) - hole_areas_m2(opo)).max(0.0));
     let thickness = layers_thickness_m(&opo.values);
     match key {
         "thickness" => thickness.map_or_else(String::new, |m| format!("{:.0}", m * 1000.0)),
@@ -259,8 +275,8 @@ fn object_cells(
         .map(|field| {
             common_cell(object, kind, &level, field.key).unwrap_or_else(|| match schedule {
                 "walls" => wall_cell(doc, object.id, opo, per_unit, field.key),
-                "slabs" => slab_cell(opo, per_unit, field.key),
-                "roofs" => roof_cell(opo, per_unit, field.key),
+                "slabs" => slab_cell(opo, field.key),
+                "roofs" => roof_cell(opo, field.key),
                 _ => opening_cell(opo, field.key),
             })
         })
@@ -943,26 +959,26 @@ mod roof_row_tests {
     fn a_roof_row_gives_its_plan_and_sloped_area_from_its_outline_and_slope() {
         let outline = vec![
             [0.0, 0.0, 0.0],
-            [4000.0, 0.0, 0.0],
-            [4000.0, 3000.0, 0.0],
-            [0.0, 3000.0, 0.0],
+            [4.0, 0.0, 0.0],
+            [4.0, 3.0, 0.0],
+            [0.0, 3.0, 0.0],
         ];
         let mut roof = OpoObject::new("IfcRoof").with_input(BOUNDARY, outline);
         roof.values.insert("slope".to_owned(), json!(30.0));
         roof.values.insert("form".to_owned(), json!("hip"));
-        assert_eq!(roof_cell(&roof, 1.0, "plan_area"), "12.00");
-        assert_eq!(roof_cell(&roof, 1.0, "sloped_area"), "13.86");
-        assert_eq!(roof_cell(&roof, 1.0, "slope"), "30.0");
-        assert_eq!(roof_cell(&roof, 1.0, "form"), "Hip");
+        assert_eq!(roof_cell(&roof, "plan_area"), "12.00");
+        assert_eq!(roof_cell(&roof, "sloped_area"), "13.86");
+        assert_eq!(roof_cell(&roof, "slope"), "30.0");
+        assert_eq!(roof_cell(&roof, "form"), "Hip");
     }
 
     #[test]
     fn a_roof_with_a_slope_per_edge_leaves_its_sloped_area_empty() {
-        let outline = vec![[0.0, 0.0, 0.0], [4000.0, 0.0, 0.0], [4000.0, 3000.0, 0.0]];
+        let outline = vec![[0.0, 0.0, 0.0], [4.0, 0.0, 0.0], [4.0, 3.0, 0.0]];
         let mut roof = OpoObject::new("IfcRoof").with_input(BOUNDARY, outline);
         roof.values.insert("slope".to_owned(), json!(30.0));
         roof.values.insert("form".to_owned(), json!("by_edge"));
-        assert_eq!(roof_cell(&roof, 1.0, "form"), "By edge");
-        assert_eq!(roof_cell(&roof, 1.0, "sloped_area"), "");
+        assert_eq!(roof_cell(&roof, "form"), "By edge");
+        assert_eq!(roof_cell(&roof, "sloped_area"), "");
     }
 }

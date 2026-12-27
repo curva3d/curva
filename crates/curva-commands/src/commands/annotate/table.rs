@@ -277,3 +277,57 @@ mod sheet_height_tests {
         assert!((usual_height(&doc) * unit.millimetres() - style.text_height).abs() < 1e-9);
     }
 }
+
+#[cfg(test)]
+mod stored_area_tests {
+    use crate::commands::run;
+    use curva_architecture::slabs::SLAB_TYPE;
+    use curva_document::schedule::{View, rows};
+    use curva_document::schedule_fields::{Field, fields_of};
+    use curva_document::{Document, Unit};
+
+    /// The area cell of the one slab in the document, from the schedule's own rows.
+    fn slab_area(doc: &Document) -> String {
+        let fields: Vec<&Field> = fields_of("slabs")
+            .iter()
+            .filter(|field| field.key == "area")
+            .collect();
+        let view = View {
+            level: "",
+            sort: "",
+            descending: false,
+            group: false,
+        };
+        rows(doc, &[SLAB_TYPE.to_owned()], "slabs", &fields, &view)[0][0].clone()
+    }
+
+    #[test]
+    fn a_four_by_three_metre_slab_has_twelve_square_metres_in_a_millimetre_model() {
+        let mut doc = Document::default();
+        run(
+            &mut doc,
+            &[
+                "slab",
+                "offset",
+                "3000",
+                "0,0",
+                "4000,0",
+                "4000,3000",
+                "0,3000",
+                "",
+            ],
+        );
+        assert_eq!(slab_area(&doc), "12.00");
+    }
+
+    #[test]
+    fn a_four_by_three_metre_slab_has_twelve_square_metres_in_a_metre_model() {
+        let mut doc = Document::default();
+        doc.set_unit(Unit::Metres, false);
+        run(
+            &mut doc,
+            &["slab", "offset", "3", "0,0", "4,0", "4,3", "0,3", ""],
+        );
+        assert_eq!(slab_area(&doc), "12.00");
+    }
+}
