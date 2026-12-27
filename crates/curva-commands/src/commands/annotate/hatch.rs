@@ -365,28 +365,35 @@ impl Command for Hatch {
                 self.ask()
             }
             Some(Answer::Empty) if self.asking == Asking::Inside && !self.picks.is_empty() => {
-                let Some((x, y, _)) = self
-                    .curves
-                    .first()
-                    .and_then(|c| plane_of(c, doc.work_plane()[0]))
-                else {
-                    return Step::Failed(Message::new("error.hatch_nothing"));
-                };
-                match regions(&self.curves, &self.picks, [x, y], true) {
-                    Ok(found) => {
-                        let groups = found
-                            .into_iter()
-                            .map(|group| {
-                                let ids = ids_of(&group, &self.pairs);
-                                (group, ids)
-                            })
-                            .collect();
-                        self.make(doc, groups)
-                    }
-                    Err(message) => Step::Failed(message),
-                }
+                self.made_from_picks(doc)
             }
             Some(_) => unexpected(),
+        }
+    }
+}
+
+impl Hatch {
+    /// The hatches for the regions the picked points lie in, once Enter ends the picks.
+    fn made_from_picks(&self, doc: &mut Document) -> Step {
+        let Some((x, y, _)) = self
+            .curves
+            .first()
+            .and_then(|c| plane_of(c, doc.work_plane()[0]))
+        else {
+            return Step::Failed(Message::new("error.hatch_nothing"));
+        };
+        match regions(&self.curves, &self.picks, [x, y], true) {
+            Ok(found) => {
+                let groups = found
+                    .into_iter()
+                    .map(|group| {
+                        let ids = ids_of(&group, &self.pairs);
+                        (group, ids)
+                    })
+                    .collect();
+                self.make(doc, groups)
+            }
+            Err(message) => Step::Failed(message),
         }
     }
 }
