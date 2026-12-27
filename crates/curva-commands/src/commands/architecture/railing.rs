@@ -812,13 +812,18 @@ mod tests {
             (path[0][0]).abs() < 1e-6 && (path[0][1] - 50.0).abs() < 1e-6,
             "{path:?}"
         );
+        // The free ends stand on the slab's left edge, 50 mm in from the bottom and top sides; each
+        // corner is a mitre 50 mm in from both of its sides.
+        let expect = [[0.0, 50.0], [3950.0, 50.0], [3950.0, 2950.0], [0.0, 2950.0]];
+        for (p, e) in path.iter().zip(expect) {
+            assert!(
+                (p[0] - e[0]).abs() < 1e-6 && (p[1] - e[1]).abs() < 1e-6,
+                "{path:?}"
+            );
+        }
+        // Sides 4 + 3 + 4 m, each corner shortening both of its sides by 50 mm: 10.8 m.
         assert!(
-            (path[2][0] - 3950.0).abs() < 1e-6 && (path[2][1] - 2950.0).abs() < 1e-6,
-            "{path:?}"
-        );
-        // 11 m of sides less the corners the 50 mm inset cuts: 10.75 m.
-        assert!(
-            (length_of(path) - 10_750.0).abs() < 1e-6,
+            (length_of(path) - 10_800.0).abs() < 1e-6,
             "{}",
             length_of(path)
         );
@@ -871,10 +876,15 @@ mod tests {
                 .insert(curva_document::opo::BOUNDARY.to_owned(), wider.to_vec());
         });
         let path = railings(&doc)[0].inputs["path"].clone();
+        // Sides 5 + 3 + 5 m with the same corners: 12.8 m, the free ends on the left edge.
         assert!(
-            (length_of(&path) - 12_750.0).abs() < 1e-6,
+            (length_of(&path) - 12_800.0).abs() < 1e-6,
             "{}",
             length_of(&path)
+        );
+        assert!(
+            (path[1][0] - 4950.0).abs() < 1e-6 && path[3][0].abs() < 1e-6,
+            "{path:?}"
         );
         assert!(!railings(&doc)[0].on_slab.as_ref().is_some_and(|o| o.lost));
     }
