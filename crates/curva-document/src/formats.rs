@@ -337,6 +337,7 @@ impl Document {
     #[must_use]
     pub fn settings_copy(&self) -> Document {
         Document {
+            left_out: 0,
             formats: Arc::clone(&self.formats),
             remembered: self.remembered.clone(),
             remembered_text: self.remembered_text.clone(),

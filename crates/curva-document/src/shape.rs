@@ -142,6 +142,19 @@ impl Shape {
                 if let Some(host) = moved.host.as_mut() {
                     host.distance *= change.factor();
                 }
+                // A wall's height grows with it; its path has already grown. Its thickness belongs
+                // to its type, so it stays.
+                if moved.opo_type.starts_with("IfcWall")
+                    && let Some(height) = moved
+                        .values
+                        .get("unconnected_height")
+                        .and_then(serde_json::Value::as_f64)
+                {
+                    moved.values.insert(
+                        "unconnected_height".to_owned(),
+                        serde_json::json!(height * change.factor()),
+                    );
+                }
                 Self::Opo(moved)
             }
         }

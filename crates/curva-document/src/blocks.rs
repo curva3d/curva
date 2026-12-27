@@ -491,6 +491,14 @@ impl Document {
             .collect::<Option<_>>()
             .ok_or("error.blockedit.unplaced")?;
         let instances = self.instances_of(definition);
+        // Instances the user had hidden stay hidden when the edit ends.
+        let already_hidden: Vec<u64> = self
+            .state
+            .objects
+            .iter()
+            .filter(|o| instances.contains(&o.id) && o.hidden)
+            .map(|o| o.id)
+            .collect();
         for object in &mut self.state.objects {
             if instances.contains(&object.id) {
                 std::sync::Arc::make_mut(object).hidden = true;
@@ -504,6 +512,7 @@ impl Document {
             definition,
             placement,
             objects: added.clone(),
+            already_hidden,
         });
         Ok(added)
     }
@@ -537,7 +546,7 @@ impl Document {
         self.set_definition_objects(edit.definition, objects);
         let instances = self.instances_of(edit.definition);
         for object in &mut self.state.objects {
-            if instances.contains(&object.id) {
+            if instances.contains(&object.id) && !edit.already_hidden.contains(&object.id) {
                 std::sync::Arc::make_mut(object).hidden = false;
             }
         }
@@ -574,6 +583,8 @@ pub struct BlockEdit {
     pub placement: Placement,
     /// The objects standing in for its own while it is edited.
     pub objects: Vec<u64>,
+    /// The instances that were hidden before the edit began: they stay hidden after it.
+    pub already_hidden: Vec<u64>,
 }
 
 #[cfg(test)]

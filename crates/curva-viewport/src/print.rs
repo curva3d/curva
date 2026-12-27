@@ -20,8 +20,11 @@ mod covers;
 mod detail;
 mod detail_cut;
 pub use detail::{CutStyle, PlanKeeper, plan_keeper, plan_page};
+mod fit;
 pub mod plan;
 mod raster;
+
+pub use fit::{fit_page, fit_scale};
 
 pub use raster::page_png;
 
@@ -44,6 +47,9 @@ pub enum PrintColour {
     Display,
     /// Everything black.
     Black,
+    /// Shades of grey: each colour at its brightness, with white and near-white printing black
+    /// as they do in `Display`.
+    Grey,
 }
 
 impl PrintColour {
@@ -53,7 +59,29 @@ impl PrintColour {
             Self::Black => [0.0; 3],
             Self::Display if light > 0.85 => [0.0; 3],
             Self::Display => colour,
+            Self::Grey if light > 0.85 => [0.0; 3],
+            Self::Grey => [light; 3],
         }
+    }
+}
+
+#[cfg(test)]
+mod colour_tests {
+    use super::PrintColour;
+
+    #[test]
+    fn grey_keeps_each_colour_at_its_brightness_and_white_prints_black() {
+        let red = PrintColour::Grey.ink([1.0, 0.0, 0.0]);
+        assert!((red[0] - 0.299).abs() < 1e-9);
+        assert_eq!(red[0], red[1]);
+        assert_eq!(red[1], red[2]);
+        assert_eq!(PrintColour::Grey.ink([1.0, 1.0, 1.0]), [0.0; 3]);
+    }
+
+    #[test]
+    fn display_and_black_are_unchanged() {
+        assert_eq!(PrintColour::Display.ink([1.0, 0.0, 0.0]), [1.0, 0.0, 0.0]);
+        assert_eq!(PrintColour::Black.ink([1.0, 0.0, 0.0]), [0.0; 3]);
     }
 }
 
