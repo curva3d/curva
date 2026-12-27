@@ -321,3 +321,118 @@ mod footprint_tests {
         assert!((found[0].area_m2 - exact).abs() < 1e-3, "got {} want {exact}", found[0].area_m2);
     }
 }
+
+/// A point standing for a wall outline, found without the user: the average of its corners, or its
+/// first corner when that average lies outside the outline (a ring, say).
+fn stand_in(outline: &Curve) -> Option<Point> {
+    let points = outline.sample().ok()?;
+    if points.is_empty() {
+        return None;
+    }
+    let n = points.len() as f64;
+    let mean = [
+        points.iter().map(|p| p[0]).sum::<f64>() / n,
+        points.iter().map(|p| p[1]).sum::<f64>() / n,
+        0.0,
+    ];
+    if inside(&points, mean) {
+        Some(mean)
+    } else {
+        Some([points[0][0], points[0][1], 0.0])
+    }
+}
+
+/// Every building of a level without the user picking one: the outer loop of each region of the
+/// walls' union that is not inside another, with the courtyards taken out of the building around them.
+///
+/// # Errors
+///
+/// As `footprints_from_outlines`.
+pub fn all_footprints(
+    outlines: &[Curve],
+    courtyards: &[Point],
+    millimetres_per_unit: f64,
+) -> Result<Vec<Footprint>, String> {
+    let picks: Vec<Point> = outlines.iter().filter_map(stand_in).collect();
+    let found = footprints_from_outlines(outlines, &picks, &[], courtyards, millimetres_per_unit)?;
+    // Each region once: the same outline from two walls is one building.
+    let mut unique: Vec<Footprint> = Vec::new();
+    for f in found {
+        if !unique.iter().any(|u| u.outline == f.outline) {
+            unique.push(f);
+        }
+    }
+    // A region inside another's outline is a room or a courtyard's walls, not a building.
+    let outers: Vec<Vec<Point>> = unique.iter().map(|f| f.outline.clone()).collect();
+    Ok(unique
+        .into_iter()
+        .enumerate()
+        .filter(|(i, f)| {
+            !outers
+                .iter()
+                .enumerate()
+                .any(|(j, other)| j != *i && other.len() >= 3 && f.outline.iter().all(|p| inside(other, *p)))
+        })
+        .map(|(_, f)| f)
+        .collect())
+}
+
+/// The building a user picked: the one whose outer loop holds `at`, rooms included.
+///
+/// # Errors
+///
+/// A message when `at` is in no building.
+pub fn footprint_at(
+    outlines: &[Curve],
+    at: Point,
+    courtyards: &[Point],
+    millimetres_per_unit: f64,
+) -> Result<Footprint, String> {
+    all_footprints(outlines, courtyards, millimetres_per_unit)?
+        .into_iter()
+        .find(|f| inside(&f.outline, at))
+        .ok_or_else(|| "the point is in no building".to_owned())
+}
+
+#[cfg(test)]
+mod building_tests {
+    use super::*;
+
+    fn rect(x0: f64, y0: f64, x1: f64, y1: f64) -> Curve {
+        Curve::polyline(
+            vec![[x0, y0, 0.0], [x1, y0, 0.0], [x1, y1, 0.0], [x0, y1, 0.0]],
+            true,
+        )
+        .expect("a closed rectangle")
+    }
+
+    fn house(x0: f64, y0: f64, w: f64, h: f64, t: f64) -> Vec<Curve> {
+        let k = t / 2.0;
+        vec![
+            rect(x0 - k, y0 - k, x0 + w + k, y0 + k),
+            rect(x0 - k, y0 + h - k, x0 + w + k, y0 + h + k),
+            rect(x0 - k, y0 - k, x0 + k, y0 + h + k),
+            rect(x0 + w - k, y0 - k, x0 + w + k, y0 + h + k),
+        ]
+    }
+
+    #[test]
+    fn two_separate_buildings_give_two_areas_without_a_pick() {
+        for (scale, mm_per_unit) in [(1.0, 1.0), (1000.0, 1000.0)] {
+            let mut outlines = house(0.0, 0.0, 4000.0 / scale, 3000.0 / scale, 300.0 / scale);
+            outlines.extend(house(10000.0 / scale, 0.0, 4000.0 / scale, 3000.0 / scale, 300.0 / scale));
+            let found = all_footprints(&outlines, &[], mm_per_unit).expect("two houses");
+            assert_eq!(found.len(), 2, "two buildings");
+            // Each house is 4.3 by 3.3 = 14.19 m².
+            assert!(found.iter().all(|f| (f.area_m2 - 14.19).abs() < 1e-6), "got {:?}", found.iter().map(|f| f.area_m2).collect::<Vec<_>>());
+        }
+    }
+
+    #[test]
+    fn a_picked_building_counts_its_rooms_wherever_the_point_is_inside_it() {
+        let outlines = house(0.0, 0.0, 8000.0, 6000.0, 300.0);
+        // A point in a room, away from every wall.
+        let found = footprint_at(&outlines, [4000.0, 3000.0, 0.0], &[], 1.0).expect("a point in the house");
+        assert!((found.area_m2 - 52.29).abs() < 1e-6, "got {}", found.area_m2);
+    }
+}
