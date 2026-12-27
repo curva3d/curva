@@ -61,6 +61,7 @@ impl Curva {
         let info = self.doc.page_info();
         let formats = std::sync::Arc::clone(self.doc.formats());
         let printer = formats.all().iter().find_map(|f| f.print);
+        let failed = |error: String| Message::with("error.print_failed", vec![error]);
         let report = match &job.to {
             PrintTo::Svg(path) => match formats.all().iter().find_map(|f| f.drawing) {
                 Some(write) => save(write, &pages, path, &info),

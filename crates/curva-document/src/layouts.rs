@@ -803,7 +803,18 @@ mod tests {
         let sheet = doc.add_layout("Sheet".to_owned(), paper_size("A3").unwrap(), true);
         doc.set_space(Some(sheet));
         let flat = doc.add(Curve::line([0.0; 3], [100.0, 0.0, 0.0]).unwrap());
-        let box_frame = doc.add(rectangle(400.0));
+        let box_frame = doc.add(
+            Curve::polyline(
+                vec![
+                    [0.0, 10.0, 0.0],
+                    [400.0, 10.0, 0.0],
+                    [400.0, 80.0, 0.0],
+                    [0.0, 80.0, 0.0],
+                ],
+                true,
+            )
+            .unwrap(),
+        );
         for frame in [flat, box_frame] {
             doc.add_detail(
                 sheet,
