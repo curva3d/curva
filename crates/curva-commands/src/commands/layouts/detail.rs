@@ -312,6 +312,13 @@ impl Command for Detail {
             (Stage::HeightOf(frames, width), Some(Answer::Number(height))) => {
                 self.height_of(doc, frames, width, height)
             }
+            // Enter before the answer a step needs: the command ends and says what was missing.
+            (Stage::OtherCorner(_), None) => Step::Failed(Message::new("error.detail_need_corner")),
+            (Stage::Details(_), None) => Step::Failed(Message::new("error.detail_need_objects")),
+            (Stage::ScaleOf(_), None) => Step::Failed(Message::new("error.detail_need_scale")),
+            (Stage::SizeOf(_) | Stage::HeightOf(..), None) => {
+                Step::Failed(Message::new("error.detail_need_number"))
+            }
             _ => unexpected(),
         }
     }

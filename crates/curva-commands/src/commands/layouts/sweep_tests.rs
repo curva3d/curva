@@ -122,3 +122,21 @@ fn a_locked_detail_refuses_a_change_of_view_and_takes_a_change_of_display() {
     doc.change_detail(frame, |d| d.display = "Shaded".to_owned());
     assert_eq!(doc.details_on(sheet).remove(0).0.display, "Shaded");
 }
+
+#[test]
+fn enter_with_too_little_says_why_and_makes_nothing() {
+    let mut doc = Document::default();
+    run(&mut doc, &["Circle", "0,0", "50"]);
+    run(&mut doc, &["Layout", "", "0"]);
+    let before = doc.state().clone();
+    let processor = run(&mut doc, &["Detail", "20,20", ""]);
+    assert!(
+        processor
+            .log()
+            .iter()
+            .any(|line| line.contains("second corner")),
+        "{:?}",
+        processor.log()
+    );
+    assert!(doc.state() == &before, "nothing was made");
+}
