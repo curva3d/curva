@@ -61,11 +61,16 @@ impl Curva {
         let mut resized: Option<[f64; 2]> = None;
         egui::Grid::new("detail properties").show(ui, |ui| {
             ui.label(say("ui.detail.projection"));
-            ui_kit::dropdown(ui, "detail projection", changed.projection.clone(), |ui| {
-                for key in DETAIL_VIEWS {
-                    ui_kit::pick(ui, &mut changed.projection, key.to_owned(), key);
-                }
-            });
+            // A locked detail keeps its view: its projection is shown, not changed.
+            if detail.locked {
+                ui.label(changed.projection.clone());
+            } else {
+                ui_kit::dropdown(ui, "detail projection", changed.projection.clone(), |ui| {
+                    for key in DETAIL_VIEWS {
+                        ui_kit::pick(ui, &mut changed.projection, key.to_owned(), key);
+                    }
+                });
+            }
             ui.end_row();
             // Another standard view looks its own way; a turned flat view keeps its scale.
             if changed.projection != detail.projection {
@@ -145,6 +150,17 @@ impl Curva {
         changed: curva_document::layouts::Detail,
         resized: Option<[f64; 2]>,
     ) {
+        // A locked detail keeps its view (projection, scale, look and pan); only its display style
+        // and its lock can change.
+        let changed = if detail.locked {
+            curva_document::layouts::Detail {
+                display: changed.display,
+                locked: changed.locked,
+                ..detail.clone()
+            }
+        } else {
+            changed
+        };
         if changed != *detail {
             self.undoable(|doc| doc.change_detail(frame, |d| *d = changed));
         }
