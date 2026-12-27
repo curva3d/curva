@@ -155,9 +155,7 @@ impl Kind {
             Self::ClosedMesh => matches!(&object.shape, Shape::Mesh(mesh) if mesh.is_closed()),
             Self::SubD => matches!(object.shape, Shape::SubD(_)),
             Self::Class(class) => matches!(&object.shape, Shape::Opo(o) if o.opo_type == class),
-            Self::Guide => {
-                guides == Some(object.layer) && drawn_curve(object, frames).is_some()
-            }
+            Self::Guide => guides == Some(object.layer) && drawn_curve(object, frames).is_some(),
         }
     }
 }

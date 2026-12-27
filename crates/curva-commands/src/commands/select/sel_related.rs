@@ -121,8 +121,8 @@ mod tests {
     use curva_architecture::doors::DOOR_TYPE;
     use curva_architecture::walls::WALL_TYPE;
     use curva_architecture::windows::WINDOW_TYPE;
-    use curva_document::opo::{Host, OpoObject, PATH};
     use curva_document::Document;
+    use curva_document::opo::{Host, OpoObject, PATH};
 
     /// A wall along x from `a` to `b`, with its path as its input.
     fn wall(doc: &mut Document, a: [f64; 3], b: [f64; 3]) -> u64 {

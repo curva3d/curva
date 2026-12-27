@@ -20,6 +20,7 @@ const STATES: &[&str] = &[
     "22-properties-wall",
     "23-properties-several",
     "24-properties-command",
+    "25-layers",
     "4-settings",
     "5-print",
     "6-layouts",
@@ -37,6 +38,7 @@ const STATES: &[&str] = &[
     // Before 18, which puts a ball and a block in place of the building the details show.
     "19-detail-selected",
     "18-mesh-preview",
+    "27-door-slide",
 ];
 
 /// Where the pictures go and how far along they are.
@@ -194,13 +196,51 @@ impl Curva {
             }
             "22-properties-wall" => self.picture_properties(true),
             "23-properties-several" => self.picture_properties(false),
+            "25-layers" => self.picture_layers(),
             "24-properties-command" => self.processor.submit(&mut self.doc, "Fillet"),
+            "27-door-slide" => self.picture_door_slide(),
             _ => {}
         }
     }
 }
 
 impl Curva {
+    /// The Layers panel with a tree of layers, one of them picked, scrolled as it starts.
+    fn picture_layers(&mut self) {
+        self.layout = layout::Layout::default();
+        // Names a little narrow, so that the print colours come into sight too.
+        self.layout
+            .layer_table
+            .set_width(layout::Column::Name, 100.0);
+        self.open_piece(layout::Piece::Layers);
+        let tree: [(&str, [f32; 3], &[&str]); 5] = [
+            (
+                "Walls",
+                [0.62, 0.66, 0.74],
+                &["Exterior 300", "Interior 300"],
+            ),
+            ("Doors", [0.77, 0.55, 0.32], &[]),
+            ("Windows", [0.38, 0.67, 0.86], &[]),
+            ("Annotation", [0.85, 0.87, 0.91], &["Dimensions", "Axes"]),
+            ("Site", [0.55, 0.64, 0.44], &["Plot boundary"]),
+        ];
+        for (name, colour, under) in tree {
+            let parent = self.doc.add_layer(name.to_owned());
+            self.doc.set_layer_colour(parent, colour);
+            for name in under {
+                let made = self.doc.add_sublayer(parent, (*name).to_owned());
+                self.doc.set_layer_colour(made, colour);
+                self.frames.layers_ui.picked = [made].into();
+            }
+        }
+        if let Some(axes) = self.doc.state().layer_named("Axes") {
+            let dashed = curva_document::Linetype::Dashed;
+            self.doc.set_layer_linetype(axes, dashed);
+            self.doc.set_layer_print_colour(axes, Some([0.0; 3]));
+            self.doc.set_layer_print_width(axes, Some(0.25));
+        }
+    }
+
     /// Properties in front, with a wall of its own selected, `alone` or with a part of the
     /// building.
     fn picture_properties(&mut self, alone: bool) {
@@ -219,6 +259,21 @@ impl Curva {
             ids.extend(objects.iter().take(12).map(|o| o.id));
         }
         self.doc.select(&ids);
+    }
+
+    /// A door of its own in a wall, selected, so its slide grip shows.
+    fn picture_door_slide(&mut self) {
+        self.layout = layout::Layout::default();
+        let wall = self.doc.add_opo(
+            curva_document::opo::OpoObject::new(curva_architecture::walls::WALL_TYPE)
+                .with_input("path", vec![[0.0, 0.0, 0.0], [6000.0, 0.0, 0.0]]),
+        );
+        let door = curva_document::opo::OpoObject::new(curva_architecture::doors::DOOR_TYPE)
+            .hosted(curva_document::opo::Host::new(wall, 3000.0));
+        let id = self.doc.add_opo(door);
+        self.doc.refresh_history();
+        self.doc.select(&[id]);
+        self.processor.submit(&mut self.doc, "ZoomSelected");
     }
 
     /// A layout open: one detail on its page, one half off it, and a line on the desk, all of
