@@ -152,6 +152,7 @@ pub fn open(model: &Model) -> (Document, Report) {
         doc.queue_repair(&quick, repair);
     }
     add_views_and_planes(model, &mut doc, &mut report);
+    views::add_detail_views(&mut doc, &mut report);
     crate::styles::text_in(model, &mut doc);
     let opened = opened_views(model, doc.state().unit);
     doc.set_opened_views(opened);
@@ -169,6 +170,7 @@ pub fn import(model: &Model, doc: &mut Document) -> Report {
         doc.queue_repair(&quick, repair);
     }
     add_views_and_planes(model, doc, &mut report);
+    views::add_detail_views(doc, &mut report);
     crate::styles::text_in(model, doc);
     report
 }

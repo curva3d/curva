@@ -101,14 +101,26 @@ fn views_and_planes(
     (views, planes)
 }
 
-/// Adds a file's named views and planes to a document, keeping any it already has by that name.
+/// The folder a file's named views go in, as Rhino's own list does.
+const NAMED_VIEWS_FOLDER: &str = "Named views";
+
+/// Adds a file's named views and planes to a document. A named view keeps its name when no view has
+/// it; otherwise it gets a number after its name, so nothing is lost. The views go in the "Named
+/// views" folder.
 pub(super) fn add_views_and_planes(model: &Model, doc: &mut Document, report: &mut Report) {
     let (views, planes) = views_and_planes(model, doc.state().unit, report);
-    for v in views {
-        if doc.saved_view(&v.name).is_none() {
-            Report::count(&mut report.brought, "named views");
-            doc.save_view(v);
+    for mut v in views {
+        let base = v.name.clone();
+        let mut name = base.clone();
+        let mut number = 2;
+        while doc.saved_view(&name).is_some() {
+            name = format!("{base} {number}");
+            number += 1;
         }
+        v.name = name;
+        v.folder = Some(NAMED_VIEWS_FOLDER.to_owned());
+        Report::count(&mut report.brought, "named views");
+        doc.save_view(v);
     }
     for p in planes {
         if doc.saved_cplane(&p.name).is_none() {
@@ -268,5 +280,21 @@ mod lens_tests {
         assert!((lens(wide, false).unwrap() - 35.0).abs() < 1e-3);
         assert!((lens(standard, false).unwrap() - 50.0).abs() < 1e-3);
         assert_eq!(lens(standard, true), None, "a flat view has no lens");
+    }
+}
+
+/// Each imported detail shows a view of its own camera, in a folder named after its layout (the
+/// layout's name, or "Details" when it has none), so the details' views are listed as they are
+/// shown now. A locked detail's view stays locked.
+pub(super) fn add_detail_views(doc: &mut Document, report: &mut Report) {
+    let made = doc.views_for_unlinked_details(|layout| {
+        if layout.trim().is_empty() {
+            "Details".to_owned()
+        } else {
+            layout.to_owned()
+        }
+    });
+    for _ in 0..made {
+        Report::count(&mut report.brought, "detail views");
     }
 }
