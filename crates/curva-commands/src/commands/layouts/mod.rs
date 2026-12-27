@@ -7,6 +7,7 @@ pub(crate) mod folder_series;
 pub(crate) mod layout;
 pub(crate) mod layouts_panel;
 pub(crate) mod make2d;
+pub(crate) mod move_detail;
 pub(crate) mod print;
 pub(crate) mod revision;
 pub(crate) mod scale_bar;
@@ -21,6 +22,7 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     listed!("CopyLayout", [], false, true, copy_layout::CopyLayout),
     listed!("Layouts", [], false, false, layouts_panel::Layouts),
     listed!("Detail", [], false, true, detail::Detail),
+    listed!("MoveDetail", [], false, true, move_detail::MoveDetail),
     listed!("Print", ["printsheets", "plot"], false, false, print::Print),
     listed!("ExportPDF", [], false, false, print::ExportPdf),
     listed!("Make2D", [], false, true, make2d::Make2D),

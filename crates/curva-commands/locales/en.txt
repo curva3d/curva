@@ -1613,6 +1613,11 @@ prompt.detail.other_corner = Other corner
 prompt.detail.which = Details to change
 prompt.detail.scale = Scale (1:50, 2:1, 1/4" = 1'-0" or 1" = 20')
 done.detail = Detail added at {0}.
+prompt.movedetail.which = Details to move
+prompt.movedetail.sheet = Sheet number or name to move them to
+done.movedetail = Detail moved to sheet {0}.
+error.movedetail_no_sheet = There is no sheet {0}; type its number or name.
+error.movedetail_same_sheet = Those details are already on that sheet.
 done.detail_locked = {0} details locked.
 done.detail_unlocked = {0} details unlocked.
 done.detail_scaled = Details set to {0}.

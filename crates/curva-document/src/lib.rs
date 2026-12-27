@@ -50,6 +50,7 @@ pub use live::{LiveBoolean, LiveHow};
 pub mod annotation;
 pub mod clipping;
 pub mod cutting;
+mod detail_move;
 pub mod drawing;
 pub mod fields;
 pub mod floor_area;

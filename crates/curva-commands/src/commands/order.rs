@@ -378,6 +378,7 @@ pub(super) const ORDER: &[&str] = &[
     "CopyLayout",
     "Layouts",
     "Detail",
+    "MoveDetail",
     "Print",
     "ExportPDF",
     "Make2D",

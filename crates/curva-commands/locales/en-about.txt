@@ -375,6 +375,7 @@ about.Layout = Add a sheet of paper
 about.CopyLayout = Duplicate the open sheet, with its details and their views
 about.Layouts = Open the Layouts panel
 about.Detail = A window on a sheet that shows the model
+about.MoveDetail = Move a detail to another sheet, with its view and scale
 about.Print = Open the Print panel
 about.ExportPDF = Save sheets or views as a PDF
 about.Make2D = Flat drawings of the model, as views see it
