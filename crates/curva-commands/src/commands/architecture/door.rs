@@ -264,10 +264,16 @@ mod tests {
     }
 
     #[test]
+    // Its name stays as it was: a new door keeps only its library version, not no values.
     fn a_door_of_the_type_size_keeps_no_values_of_its_own() {
+        use curva_architecture::library_versions::{CURRENT, VERSION_KEY};
         let mut doc = with_wall();
         run(&mut doc, &["door", "2000,300"]);
         let door = doc.state().objects.last().unwrap().id;
-        assert!(doc.opo_object(door).unwrap().values.is_empty());
+        let values = &doc.opo_object(door).unwrap().values;
+        // No size is kept: the newest object takes its size from its type, and the only value
+        // the door keeps is the version it was built with.
+        assert_eq!(values.len(), 1, "{values:?}");
+        assert_eq!(values[VERSION_KEY], CURRENT);
     }
 }
