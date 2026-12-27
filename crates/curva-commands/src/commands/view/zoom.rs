@@ -12,8 +12,6 @@ const OUT: &str = "Out";
 const TARGET: &str = "Target";
 const ALL: &str = "All";
 const FACTOR: &str = "Factor";
-/// One model unit to one screen point; typed as a word, as the other options are.
-const ONE_TO_ONE: &str = "OneToOne";
 
 /// How much one step in or out changes the view, as in Rhino.
 const STEP: f64 = 2.0;
@@ -52,7 +50,7 @@ impl Command for Zoom {
         }
         match answer {
             None => Step::Ask(Request {
-                options: vec![ALL, EXTENTS, FACTOR, IN, OUT, ONE_TO_ONE, SELECTED, TARGET],
+                options: vec![ALL, EXTENTS, FACTOR, IN, OUT, SELECTED, TARGET],
                 ..Request::new("prompt.zoom.corner", Kind::Point)
             }),
             Some(Answer::Point(corner)) => {
@@ -66,7 +64,6 @@ impl Command for Zoom {
                 Step::Ask(Request::new("prompt.zoom.factor", Kind::Number))
             }
             Some(Answer::Option(SELECTED)) => Step::View(ViewRequest::ZoomSelected),
-            Some(Answer::Option(ONE_TO_ONE)) => Step::View(ViewRequest::ZoomOneToOne),
             Some(Answer::Option(IN)) => Step::View(ViewRequest::ZoomBy(STEP)),
             Some(Answer::Option(OUT)) => Step::View(ViewRequest::ZoomBy(1.0 / STEP)),
             Some(Answer::Option(TARGET)) => {
@@ -116,14 +113,6 @@ mod tests {
         assert_eq!(
             asked(&["zoom", "0,0", "10,5"]),
             Some(ViewRequest::ZoomWindow([0.0; 3], [10.0, 5.0, 0.0]))
-        );
-    }
-
-    #[test]
-    fn one_to_one_is_a_word_of_its_own() {
-        assert_eq!(
-            asked(&["zoom", "onetoone"]),
-            Some(ViewRequest::ZoomOneToOne)
         );
     }
 

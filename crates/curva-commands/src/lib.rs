@@ -422,8 +422,6 @@ pub enum ViewRequest {
     ZoomWindow(Point, Point),
     /// Look at this point from the same distance in the last-used viewport.
     ZoomTarget(Point),
-    /// Zoom 1:1 in the last-used viewport: one model unit to one screen point.
-    ZoomOneToOne,
     /// Save the last-used viewport's camera under this name.
     SaveView(String),
     /// Show the view saved under this name in the last-used viewport.
