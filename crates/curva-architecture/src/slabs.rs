@@ -14,6 +14,11 @@ use curva_kernel::{Body, Point};
 use opo_engine::{Evaluated, Library, Object};
 use serde_json::{Map, Value, json};
 
+/// The slab's value that names the stair it was cut for, by id.
+pub const STAIR_CUT: &str = "stair_cut";
+/// The slab's value with the head room a stair is cut for, in the model's unit.
+pub const STAIR_CLEARANCE: &str = "stair_clearance";
+
 /// The type key of the built-in slab.
 pub const SLAB_TYPE: &str = "IfcSlab";
 
@@ -134,7 +139,9 @@ pub(crate) fn rebuild_each(
     failed: &mut Vec<(Vec<u64>, String)>,
 ) {
     for &id in ids {
-        let made = doc.opo_object(id).map(|object| rebuild(id, object, unit));
+        let made = doc
+            .opo_object(id)
+            .map(|object| rebuild(doc, id, object, unit));
         match made {
             Some(Ok(made)) => out.push(made),
             Some(Err(error)) => failed.push((vec![id], error.to_string())),
@@ -143,20 +150,78 @@ pub(crate) fn rebuild_each(
     }
 }
 
+/// The holes a slab takes from the stair it was cut for, in the model's unit and at the slab's
+/// height: worked out from the stair as it stands, so the hole follows the stair.
+///
+/// # Errors
+///
+/// As [`solids`] and the stair's outline.
+pub fn stair_holes(
+    doc: &Document,
+    slab: &OpoObject,
+    unit: f64,
+) -> Result<Vec<Vec<Point>>, WallError> {
+    let Some(stair) = slab
+        .values
+        .get(STAIR_CUT)
+        .and_then(|id| id.as_u64())
+        .and_then(|id| doc.opo_object(id))
+    else {
+        return Ok(Vec::new());
+    };
+    let clearance = slab
+        .values
+        .get(STAIR_CLEARANCE)
+        .and_then(|value| value.as_f64())
+        .unwrap_or(0.0);
+    let Some(outline) = slab.inputs.get(BOUNDARY) else {
+        return Ok(Vec::new());
+    };
+    // The underside is the slab's lowest point, which its holes do not change.
+    let underside = solids(outline, &[], &slab.values, unit)?
+        .into_iter()
+        .filter_map(|body| Shape::Body(body).bounds())
+        .map(|bounds| bounds.0[2])
+        .reduce(f64::min)
+        .unwrap_or(0.0);
+    let rings = crate::stair_clearance::footprint(stair, unit, underside, clearance)?;
+    let mut openings = crate::stair_clearance::within(outline, &rings);
+    for ring in &mut openings {
+        ring.iter_mut().for_each(|p| p[2] = outline[0][2]);
+    }
+    Ok(openings)
+}
+
+/// The slabs cut for the stair `stair`: they are built again when it changes.
+pub(crate) fn cut_for(doc: &Document, stair: u64) -> Vec<u64> {
+    doc.state()
+        .objects
+        .iter()
+        .filter(|o| {
+            doc.opo_object(o.id).is_some_and(|slab| {
+                slab.opo_type == SLAB_TYPE
+                    && slab.values.get(STAIR_CUT).and_then(|id| id.as_u64()) == Some(stair)
+            })
+        })
+        .map(|o| o.id)
+        .collect()
+}
+
 /// A slab object's copy, as the document keeps it.
 ///
 /// # Errors
 ///
 /// When the object has no outline, or as [`solids`].
-fn rebuild(id: u64, object: &OpoObject, unit: f64) -> Result<Rebuilt, WallError> {
+fn rebuild(doc: &Document, id: u64, object: &OpoObject, unit: f64) -> Result<Rebuilt, WallError> {
     let outline = object
         .inputs
         .get(BOUNDARY)
         .filter(|outline| outline.len() >= 3)
         .ok_or_else(|| WallError(format!("slab {id} has no outline")))?;
-    let holes: Vec<Vec<Point>> = (0..)
+    let mut holes: Vec<Vec<Point>> = (0..)
         .map_while(|n| object.inputs.get(&hole(n)).cloned())
         .collect();
+    holes.extend(stair_holes(doc, object, unit)?);
     let shapes = solids(outline, &holes, &object.values, unit)?
         .into_iter()
         .map(Shape::Body)

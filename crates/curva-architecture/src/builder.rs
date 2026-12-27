@@ -115,7 +115,15 @@ pub fn rebuild(doc: &Document, stale: &[u64]) -> Vec<Rebuilt> {
                 walls.insert(id);
             }
             None if object.opo_type == SLAB_TYPE => floors.push(id),
-            None if stairs::is_stair(&object.opo_type) => flights.push(id),
+            None if stairs::is_stair(&object.opo_type) => {
+                flights.push(id);
+                // The slabs cut for this stair follow it.
+                for slab in slabs::cut_for(doc, id) {
+                    if !floors.contains(&slab) {
+                        floors.push(slab);
+                    }
+                }
+            }
             None => {}
         }
     }

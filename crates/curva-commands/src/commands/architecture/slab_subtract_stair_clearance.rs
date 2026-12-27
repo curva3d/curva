@@ -6,7 +6,7 @@ use super::stair_clearance_contour::{CLEARANCE, HEAD_ROOM};
 use crate::Message;
 use crate::commands::arguments::objects;
 use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef};
-use curva_architecture::slabs::{self, BOUNDARY, SLAB_TYPE};
+use curva_architecture::slabs::{self, BOUNDARY, SLAB_TYPE, STAIR_CLEARANCE, STAIR_CUT};
 use curva_architecture::stair_clearance::{footprint, within};
 use curva_architecture::stairs::is_stair;
 use curva_document::Shape;
@@ -68,11 +68,12 @@ impl Recipe for SlabSubtractStairClearance {
         if openings.is_empty() {
             return Err(Message::new("error.stair.no_clearance"));
         }
+        // The slab keeps its stair and the head room; its hole is worked out from the stair as it
+        // stands, so the hole follows the stair when it moves or changes.
         let mut cut = slab.clone();
-        for (next, mut ring) in (holes.len()..).zip(openings) {
-            ring.iter_mut().for_each(|p| p[2] = outline[0][2]);
-            cut.inputs.insert(slabs::hole(next), ring);
-        }
+        cut.values.insert(STAIR_CUT.to_owned(), stair_id.into());
+        cut.values
+            .insert(STAIR_CLEARANCE.to_owned(), cx.number(CLEARANCE).into());
         Ok(Made {
             replace: vec![(slab_id, Shape::Opo(cut))],
             message: Some(Message::new("done.slabsubtractstairclearance")),
