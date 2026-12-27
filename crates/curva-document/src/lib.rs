@@ -14,6 +14,8 @@ fn id_set(ids: &[u64]) -> BTreeSet<u64> {
 pub mod floor_area;
 mod outline_join;
 pub mod follows_walls;
+pub mod rooms;
+pub mod wall_faces;
 mod bulk_tests;
 
 mod edges;
