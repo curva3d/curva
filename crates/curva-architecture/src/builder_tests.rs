@@ -1218,6 +1218,92 @@ fn a_raised_wall_keeps_its_doors_plan_symbol_where_the_opening_is() {
 }
 
 #[test]
+fn a_model_in_metres_gets_walls_in_metres() {
+    let path = vec![[0.0, 0.0, 0.0], [5.0, 0.0, 0.0]];
+    let (doc, wall, doors) = house(
+        Unit::Metres,
+        WallSettings::default(),
+        path,
+        &[Host::new(0, 2.5)],
+    );
+    let (lo, hi) = bounds(&shapes(&doc, wall));
+    assert!(
+        (hi[0] - lo[0] - 5.0).abs() < 1e-6 && (hi[2] - 3.0).abs() < 1e-6,
+        "{lo:?} {hi:?}"
+    );
+    let (lo, hi) = bounds(&shapes(&doc, doors[0]));
+    assert!(((lo[0] + hi[0]) / 2.0 - 2.5).abs() < 1e-3, "{lo:?} {hi:?}");
+}
+
+#[test]
+fn a_distance_falls_on_its_piece() {
+    let path = [
+        [0.0; 3],
+        [3000.0, 0.0, 0.0],
+        [3000.0, 0.5, 0.0],
+        [3000.0, 4000.0, 0.0],
+    ];
+    assert_eq!(piece_at(&path, 1000.0), Some((0, 1000.0)));
+    assert_eq!(piece_at(&path, 4000.0), Some((2, 1000.0)));
+    assert_eq!(piece_at(&path, 99_000.0), Some((2, 3999.5)));
+}
+
+#[test]
+fn a_wall_is_picked_near_its_path_on_either_side() {
+    let (doc, wall, _) = house(
+        Unit::Millimetres,
+        WallSettings::default(),
+        ALONG_X.to_vec(),
+        &[],
+    );
+    let pick = wall_near(&doc, [1200.0, 300.0, 0.0], 500.0).expect("near");
+    assert_eq!((pick.wall, pick.distance, pick.left), (wall, 1200.0, true));
+    let pick = wall_near(&doc, [6000.0, -100.0, 0.0], 1500.0).expect("past the end");
+    assert_eq!((pick.distance, pick.left), (5000.0, false));
+    assert_eq!(wall_near(&doc, [1200.0, 900.0, 0.0], 500.0), None);
+}
+
+#[test]
+fn a_door_previews_where_it_will_stand_and_opens_to_the_left_unless_flipped() {
+    let (doc, wall, _) = house(
+        Unit::Millimetres,
+        WallSettings::default(),
+        ALONG_X.to_vec(),
+        &[],
+    );
+    let swing = |swing_flipped: bool| {
+        let shapes = door_preview(
+            &doc,
+            wall,
+            Host {
+                swing_flipped,
+                ..Host::new(wall, 2000.0)
+            },
+            DoorSize::default(),
+        )
+        .expect("preview");
+        // The wall, cut, and the door's solids in it, its middle where asked.
+        let walls: Vec<Shape> = shapes
+            .iter()
+            .filter(|s| s.body().is_some_and(|b| b.volume().unwrap() > 1e9))
+            .cloned()
+            .collect();
+        assert_eq!(walls.len(), 1);
+        let curves: Vec<Shape> = shapes.into_iter().filter(|s| s.curve().is_some()).collect();
+        bounds(&curves)
+    };
+    let (lo, hi) = swing(false);
+    assert!(
+        ((lo[0] + hi[0]) / 2.0 - 2000.0).abs() < 200.0,
+        "{lo:?} {hi:?}"
+    );
+    // Its swing reaches out the width of the door to one side only.
+    assert!(hi[1] > 700.0 && lo[1] > -200.0, "{lo:?} {hi:?}");
+    let (lo, hi) = swing(true);
+    assert!(lo[1] < -700.0 && hi[1] < 200.0, "{lo:?} {hi:?}");
+}
+
+#[test]
 fn a_flipped_door_is_the_mirror_of_the_drawn_door_in_millimetres_and_metres() {
     // A flip mirrors the door's copy: the hinge flip across the middle of its opening (x), the
     // swing flip across the wall (y). Its solids stay solid: each has a positive volume, as a
