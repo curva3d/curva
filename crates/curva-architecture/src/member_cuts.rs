@@ -54,10 +54,9 @@ impl BeamGrid {
                 if object.opo_type != BEAM_TYPE {
                     return None;
                 }
+                // A stored path is in the model's unit, as the grid works; nothing converts it.
                 let points = object.inputs.get(PATH)?;
-                // Paths are stored in metres; the grid works in the model's unit, as `rebuild` does.
-                let to_unit = |p: Point| p.map(|v| v * crate::convert::MM / unit);
-                (points.len() == 2).then(|| (o.id, [to_unit(points[0]), to_unit(points[1])]))
+                (points.len() == 2).then(|| (o.id, [points[0], points[1]]))
             })
             .collect();
         let mut cells: std::collections::HashMap<[i64; 3], Vec<usize>> =
@@ -273,13 +272,9 @@ mod cut_tests {
     use curva_document::Document;
     use curva_document::opo::OpoObject;
 
-    /// Stores a beam from two points in the model's unit (millimetres here), in metres as OPO takes them.
-    fn stored(p: Point) -> Point {
-        p.map(|v| v / 1000.0)
-    }
-
+    /// Stores a beam from two points, which are in the model's unit (millimetres here), as they are.
     fn beam(doc: &mut Document, a: Point, b: Point) -> u64 {
-        doc.add_opo(OpoObject::new(BEAM_TYPE).with_input(PATH, vec![stored(a), stored(b)]))
+        doc.add_opo(OpoObject::new(BEAM_TYPE).with_input(PATH, vec![a, b]))
     }
 
     fn cuts(doc: &Document, id: u64) -> [Option<Point>; 2] {
@@ -287,16 +282,12 @@ mod cut_tests {
             .opo_object(id)
             .and_then(|o| o.inputs.get(PATH))
             .expect("a beam");
-        corner_cuts(
-            doc,
-            Some(id),
-            &[path[0], path[1]].map(|p| p.map(|v| v * 1000.0)),
-        )
+        corner_cuts(doc, Some(id), &[path[0], path[1]])
     }
 
     fn move_to(doc: &mut Document, id: u64, a: Point, b: Point) {
         doc.edit_opo(id, |o| {
-            o.inputs.insert(PATH.into(), vec![stored(a), stored(b)]);
+            o.inputs.insert(PATH.into(), vec![a, b]);
         });
     }
 
