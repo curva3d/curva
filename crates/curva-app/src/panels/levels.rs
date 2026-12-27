@@ -230,6 +230,9 @@ impl Curva {
 
     /// Makes one change from the panel, as one undo step.
     fn apply_change(&mut self, change: Change) {
+        // A refusal or a note is said after the step, so a refused change makes no undo step.
+        let mut refused: Option<&'static str> = None;
+        let mut same_height: Option<String> = None;
         self.undoable(|doc| {
             match change {
                 Change::Current(id) => {
@@ -251,13 +254,27 @@ impl Curva {
                     doc.show_all_levels();
                 }
                 Change::Rename(id, name) => {
-                    doc.rename_level(id, &name);
+                    if !doc.rename_level(id, &name) {
+                        refused = Some("error.level.name");
+                    }
                 }
                 Change::Height(id, height) => {
-                    doc.set_level_elevation(id, height);
+                    if doc.set_level_elevation(id, height) {
+                        same_height = doc
+                            .state()
+                            .levels
+                            .all()
+                            .iter()
+                            .find(|l| l.id != id && l.elevation == height)
+                            .map(|l| l.name.clone());
+                    } else {
+                        refused = Some("error.level.height");
+                    }
                 }
                 Change::Delete(id) => {
-                    doc.remove_level(id);
+                    if !doc.remove_level(id) {
+                        refused = Some("error.level.delete");
+                    }
                 }
                 Change::Building(id, building) => {
                     doc.put_level_in_building(id, building);
@@ -270,6 +287,17 @@ impl Curva {
             // Walls move and stretch with their levels.
             doc.refresh_history();
         });
+        if let Some(key) = refused {
+            let text = self.text.render(&Message::new(key));
+            self.processor.note(text);
+        }
+        if let Some(name) = same_height {
+            // Two levels may share a height, as two buildings may; the note says so.
+            let text = self
+                .text
+                .render(&Message::with("note.level.same_height", vec![name]));
+            self.processor.note(text);
+        }
     }
 
     /// Applies the building, sub-level and saved-state changes, inside the undo step `apply_change` opens.

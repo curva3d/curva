@@ -2102,3 +2102,7 @@ error.defaultlayer.kind = Only walls, slabs, doors and windows have a default la
 error.defaultlayer.no_layer = There is no layer of that name.
 done.defaultlayer.set = New {0} objects go on layer {1}.
 done.defaultlayer.cleared = New {0} objects go on the current layer.
+error.level.name = A level needs a name that no other level has.
+error.level.delete = This level has walls, objects or sub-levels on it, so it stays. Move them first.
+error.level.height = That is not a height a level can have.
+note.level.same_height = {0} has the same height.
