@@ -1,7 +1,7 @@
-//! Level and slope marks written by Curva: a point with the mark's record as its user text, in a
-//! group with the mark's drawn lines and text. Each point comes back as its mark, in place of the
-//! point, and the drawn copy in its group is dropped, so there is one mark and no duplicates. A
-//! group moved in Rhino moves its point with it, so the mark comes back where it was moved to.
+//! Level and slope marks written by Curva: a point with the mark's record as its user text, in the
+//! user's own group if it has one. Its drawn lines and text go out with the mark's id as user text
+//! (`MARK_PART_KEY`). Each point comes back as its mark, in place of the point, and the drawn
+//! copies of the marks made are dropped, and nothing else, so there is one mark and no duplicates.
 
 use super::*;
 use crate::archive::Uuid;

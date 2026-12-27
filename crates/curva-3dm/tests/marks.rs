@@ -86,10 +86,10 @@ fn a_level_at_3_m_comes_back_at_3_m_in_a_metre_model() {
     assert_eq!(level_of(&back, 0).height(), 3.0);
 }
 
-/// The mark's point and its drawn lines and text share one group in the file, so Rhino moves them
-/// together; reading the file back gives one mark, with the drawn copy dropped.
+/// The mark's drawn lines and text go out in a group of their own, and the point stays out of it;
+/// reading the file back gives one mark, with the drawn copy dropped.
 #[test]
-fn a_level_mark_is_written_with_its_drawn_copy_in_one_group_and_comes_back_once() {
+fn a_level_mark_is_written_with_its_drawn_copy_in_its_own_group_and_comes_back_once() {
     let mut state = State::default();
     state.unit = Unit::Millimetres;
     state
@@ -97,19 +97,39 @@ fn a_level_mark_is_written_with_its_drawn_copy_in_one_group_and_comes_back_once(
         .push(object(0, Shape::Annotation(Annotation::Level(level_at(3000.0)))).into());
     state.next_id = 1;
     let (model, _) = curva_3dm::export::export(&state, None);
-    assert_eq!(model.groups.len(), 1, "one group for the mark");
+    assert_eq!(model.groups.len(), 1, "one group for the drawn copy");
     let grouped = model
         .objects
         .iter()
         .filter(|o| o.attributes.groups.contains(&0))
         .count();
     assert!(
-        grouped >= 2,
-        "the point and its drawn copy share the group, got {grouped}"
+        grouped >= 1,
+        "the drawn copy is in its group, got {grouped}"
     );
     let back = round_trip(&state);
     assert_eq!(back.objects.len(), 1);
     assert_eq!(level_of(&back, 0).height(), 3000.0);
+}
+
+/// A mark in the user's own group keeps that group on its point, with a drawn copy in a group of
+/// its own; reading the file back gives the one mark in the user's group, and no duplicate.
+#[test]
+fn a_mark_in_the_users_group_keeps_it_on_the_point_and_comes_back_once() {
+    let mut state = State::default();
+    state.unit = Unit::Millimetres;
+    state.group_names.insert(5, "Walls".to_owned());
+    state.next_group = 6;
+    let mut mark = object(0, Shape::Annotation(Annotation::Level(level_at(3000.0))));
+    mark.group = Some(5);
+    state.objects.push(mark.into());
+    state.next_id = 1;
+    let back = round_trip(&state);
+    assert_eq!(back.objects.len(), 1, "one mark, no duplicate");
+    assert_eq!(level_of(&back, 0).height(), 3000.0);
+    let group = back.objects[0].group.expect("the mark keeps its group");
+    assert_eq!(back.group_name(group), "Walls");
+    assert!(!back.objects[0].user_text.contains_key("curva.markof"));
 }
 
 #[test]

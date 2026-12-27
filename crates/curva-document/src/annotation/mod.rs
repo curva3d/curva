@@ -33,11 +33,11 @@ pub use style::*;
 pub use text::*;
 
 /// The user text on a mark's point in a `.3dm` file: the id of the mark it is (its object id in
-/// the document). The drawn copy of the mark, in the same group, carries [`MARK_PART_KEY`] with the
-/// same id, so the reader drops the copy when the point comes back as the mark.
+/// the document). The drawn copy of the mark, in a group of its own, carries [`MARK_PART_KEY`] with
+/// the same id, so the reader drops the copy when the point comes back as the mark.
 pub const MARK_OF_KEY: &str = "curva.markof";
 
-/// The user text on each drawn line or text of a mark's group in a `.3dm` file: the id of the mark
+/// The user text on each drawn line or text of a mark in a `.3dm` file: the id of the mark
 /// it draws (see [`MARK_OF_KEY`]).
 pub const MARK_PART_KEY: &str = "curva.markpart";
 

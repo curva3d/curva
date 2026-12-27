@@ -245,10 +245,10 @@ fn chosen_objects(
         match plain_parts(o, state, next_group, expanded.len()) {
             Some(mut parts) => {
                 if is_mark(o) {
-                    // The mark's point and its drawn copy share a group, so Rhino moves them
-                    // together; the two carry the same mark id, which the reader matches.
+                    // The point keeps the user's own group; the drawn copy takes a group of its
+                    // own (`next_group`). Both carry the mark's id, which the reader matches, so
+                    // the copy is dropped on import and the user's group stays on the point.
                     let mut point = with_rhino_fields(o, state, &fields, page_ids, &object_ids);
-                    point.group = Some(next_group);
                     point
                         .user_text
                         .insert(MARK_OF_KEY.to_owned(), o.id.to_string());
