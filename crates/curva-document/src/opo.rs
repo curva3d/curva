@@ -350,6 +350,24 @@ impl Document {
         }
     }
 
+    /// As [`Self::edit_opo`], for several objects at once: `edit` is called with each id and that
+    /// object, and the whole edit, across all of them, is one undo step. Ids that are no OPO object
+    /// are skipped.
+    pub fn edit_opos(&mut self, ids: &[u64], mut edit: impl FnMut(u64, &mut OpoObject)) {
+        let before = self.state.clone();
+        for &id in ids {
+            let Some(mut object) = self.opo_object(id).cloned() else {
+                continue;
+            };
+            edit(id, &mut object);
+            self.replace_shape(id, Shape::Opo(object));
+        }
+        self.refresh_history();
+        if self.state != before {
+            self.record_change(before);
+        }
+    }
+
     /// Gives this document a builder of its own in place of the one [`set_builder`] set, as tests
     /// do; `None` goes back to that one.
     pub fn set_opo_builder(&mut self, builder: Option<Builder>) {

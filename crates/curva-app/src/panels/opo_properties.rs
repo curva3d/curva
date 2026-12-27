@@ -405,6 +405,12 @@ impl Curva {
             };
             let current_index = words.iter().position(|word| *word == current);
             let mut chosen = current_index;
+            let mut degrees = opo
+                .values
+                .get(&format!("{cut}_angle"))
+                .and_then(Value::as_f64)
+                .unwrap_or(45.0);
+            let mut angle_changed = false;
             ui.horizontal(|ui| {
                 ui.label(end_label);
                 ui_kit::dropdown(ui, ("opo-member-cut", id, end), current.to_owned(), |ui| {
@@ -412,19 +418,23 @@ impl Curva {
                         ui_kit::pick(ui, &mut chosen, Some(index), *word);
                     }
                 });
+                if current == "angle" {
+                    angle_changed = ui
+                        .add(
+                            egui::DragValue::new(&mut degrees)
+                                .range(-89.0..=89.0)
+                                .suffix("°"),
+                        )
+                        .changed();
+                }
             });
             if chosen != current_index
                 && let Some(word) = chosen.and_then(|index| words.get(index)).copied()
             {
-                let angle = opo
-                    .values
-                    .get(&format!("{cut}_angle"))
-                    .and_then(Value::as_f64)
-                    .unwrap_or(45.0);
                 let kind = match word {
                     "square" => Some(curva_architecture::member_cuts::EndCut::Square),
                     "vertical" => Some(curva_architecture::member_cuts::EndCut::Vertical),
-                    "angle" => Some(curva_architecture::member_cuts::EndCut::Angle(angle)),
+                    "angle" => Some(curva_architecture::member_cuts::EndCut::Angle(degrees)),
                     _ => None,
                 };
                 self.doc.edit_opo(id, |object| match kind {
@@ -439,18 +449,43 @@ impl Curva {
                     None => curva_architecture::member_cuts::clear_end_cut(&mut object.values, end),
                 });
             }
+            if angle_changed {
+                self.doc.edit_opo(id, |object| {
+                    curva_architecture::member_cuts::set_end_cut(
+                        &mut object.values,
+                        &path,
+                        end,
+                        curva_architecture::member_cuts::EndCut::Angle(degrees),
+                    );
+                });
+            }
             if let Some(record) = curva_architecture::member_cuts::joints_of(&opo.values)[end] {
                 let kind = match record.kind {
                     curva_architecture::member_cuts::Joint::Mitre => "mitre",
                     curva_architecture::member_cuts::Joint::Butt => "butt",
                 };
+                // The partner by its name; an unnamed one by its kind, never by its id.
+                let partner = self.doc.state().objects.iter().find(|o| o.id == record.with);
+                let partner_label = partner
+                    .map(|o| o.name.clone())
+                    .filter(|name| !name.is_empty())
+                    .unwrap_or_else(|| {
+                        let column = self
+                            .doc
+                            .opo_object(record.with)
+                            .is_some_and(|p| p.opo_type == curva_document::opo::COLUMN_TYPE);
+                        if column { "an unnamed column" } else { "an unnamed beam" }.to_owned()
+                    });
                 let joint = self.text.render(&Message::with(
                     "ui.properties.joint",
-                    vec![record.with.to_string(), kind.to_owned()],
+                    vec![partner_label, kind.to_owned()],
                 ));
                 let remove = self.text.render(&Message::new("ui.properties.joint.remove"));
                 ui.horizontal(|ui| {
-                    ui.label(joint);
+                    // The partner's name is a link: clicking it selects the partner.
+                    if ui.link(joint).clicked() {
+                        self.doc.select(&[record.with]);
+                    }
                     if ui.button(remove).clicked() {
                         removal = Some((end, record));
                     }
@@ -469,19 +504,19 @@ impl Curva {
         end: usize,
         record: curva_architecture::member_cuts::JointRecord,
     ) {
-        self.doc.edit_opo(id, |object| {
-            curva_architecture::member_cuts::clear_joint(&mut object.values, end);
-        });
         let partner_end = self.doc.opo_object(record.with).and_then(|partner| {
             curva_architecture::member_cuts::joints_of(&partner.values)
                 .iter()
                 .position(|joint| joint.is_some_and(|joint| joint.with == id))
         });
-        if let Some(partner_end) = partner_end {
-            self.doc.edit_opo(record.with, |object| {
+        let ids = [id, record.with];
+        self.doc.edit_opos(&ids, |object_id, object| {
+            if object_id == id {
+                curva_architecture::member_cuts::clear_joint(&mut object.values, end);
+            } else if let Some(partner_end) = partner_end {
                 curva_architecture::member_cuts::clear_joint(&mut object.values, partner_end);
-            });
-        }
+            }
+        });
     }
 
     fn member_volume_row(&mut self, ui: &mut egui::Ui, id: u64, opo: &OpoObject) {

@@ -35,12 +35,6 @@ pub(crate) const ARCHITECTURE_GROUPS: &[TabGroup] = &[
                 first: tabs::LEVELS,
                 lines_before: &[],
             },
-            CommandTab {
-                name: "ui.tab.members",
-                commands: tabs::MEMBERS,
-                first: &["Column", "Beam"],
-                lines_before: &[],
-            },
         ],
     },
     TabGroup {
