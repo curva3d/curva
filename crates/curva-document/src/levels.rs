@@ -18,6 +18,18 @@ pub struct Level {
     pub name: String,
     /// Its height above the model's zero, in the model's unit.
     pub elevation: f64,
+    /// The cut plane height of the level, in the model's unit above its elevation. A file from before it
+    /// has zero, and a new level starts at 1400 mm.
+    #[serde(default = "default_cut_height")]
+    pub cut_height: f64,
+}
+
+/// The cut plane height a level starts with, in millimetres.
+pub const CUT_HEIGHT_MM: f64 = 1400.0;
+
+/// A level from before this field has none: zero, which is not used until a level is given one.
+fn default_cut_height() -> f64 {
+    0.0
 }
 
 /// A wall's or slab's place on a level: its path or outline is at the level's height.
@@ -58,13 +70,27 @@ impl Levels {
         }
         let id = self.next;
         self.next += 1;
+        // No cut height: the document's own add (Document::add_level) sets the default one.
         self.list.push(Level {
             id,
             name: name.to_owned(),
             elevation,
+            cut_height: 0.0,
         });
         self.current.get_or_insert(id);
         Some(id)
+    }
+
+    /// Sets the cut height of a level; returns false when there is no level with that id. Used when
+    /// a file's levels are added to a document, so their cut heights come with them.
+    pub fn set_cut_height(&mut self, id: u64, cut_height: f64) -> bool {
+        match self.list.iter_mut().find(|level| level.id == id) {
+            Some(level) => {
+                level.cut_height = cut_height;
+                true
+            }
+            None => false,
+        }
     }
 
     /// Whether the model has never had a level, so that files can leave all this out.
@@ -129,7 +155,22 @@ impl Document {
     /// Adds a level and returns its id, or `None` when the name is empty or taken, or the height
     /// is not a number. The first level becomes the current one.
     pub fn add_level(&mut self, name: &str, elevation: f64) -> Option<u64> {
-        self.state.levels.add(name, elevation)
+        let name = name.trim();
+        let per_mm = self.state.unit.millimetres();
+        let levels = &mut self.state.levels;
+        if name.is_empty() || !elevation.is_finite() || levels.named(name).is_some() {
+            return None;
+        }
+        let id = levels.next;
+        levels.next += 1;
+        levels.list.push(Level {
+            id,
+            name: name.to_owned(),
+            elevation,
+            cut_height: CUT_HEIGHT_MM / per_mm,
+        });
+        levels.current.get_or_insert(id);
+        Some(id)
     }
 
     /// Renames a level. False when there is no such level, or the name is empty or another's.
@@ -170,7 +211,7 @@ impl Document {
         let rise = elevation - level.elevation;
         level.elevation = elevation;
         let walls = self.walls_on_level(id);
-        self.translate(&walls, [0.0, 0.0, rise]);
+        self.translate_all(&walls, [0.0, 0.0, rise]);
         true
     }
 
@@ -214,6 +255,10 @@ impl Document {
             .opo_object(id)
             .is_some_and(|o| o.inputs.contains_key(PATH) || o.inputs.contains_key(BOUNDARY));
         if !drawn || level.is_some() != elevation.is_some() {
+            return false;
+        }
+        // A locked or hidden object keeps its level, and the level command says so.
+        if self.count_left(&[id]).is_empty() {
             return false;
         }
         // Offsets are stored in metres.
@@ -372,5 +417,15 @@ mod tests {
         doc.set_unit(Unit::Metres, true);
         let height = doc.state().levels.get(first).map(|l| l.elevation);
         assert_eq!(height, Some(3.0));
+    }
+
+    #[test]
+    fn a_new_level_starts_with_its_cut_height_and_an_old_one_has_none() {
+        let mut doc = Document::default();
+        let ground = doc.add_level("Ground floor", 0.0).unwrap();
+        let cut = doc.state().levels.get(ground).unwrap().cut_height;
+        assert!((cut - CUT_HEIGHT_MM / doc.state().unit.millimetres()).abs() < 1e-9);
+        let old: Level = serde_json::from_str(r#"{"id":3,"name":"Old","elevation":0.0}"#).unwrap();
+        assert_eq!(old.cut_height, 0.0);
     }
 }

@@ -242,3 +242,29 @@ fn an_l_slab_with_a_square_hole_has_the_area_of_its_outline_less_the_hole() {
     assert_eq!(plan.thickness, 200.0);
     assert!((plan.area() - 11e6).abs() < 1.0, "{}", plan.area());
 }
+
+#[test]
+fn a_slab_whose_opening_could_not_be_cut_stays_a_solid_and_is_not_made_a_slab() {
+    use curva_ifc::import::{Outline, Prism};
+    let flat = Prism {
+        outer: Outline::Polygon(vec![
+            [0.0, 0.0, 0.0],
+            [1000.0, 0.0, 0.0],
+            [1000.0, 1000.0, 0.0],
+            [0.0, 1000.0, 0.0],
+        ]),
+        holes: Vec::new(),
+        direction: [0.0, 0.0, 1.0],
+        depth: 200.0,
+        simplified: None,
+        clips: Vec::new(),
+        cuts: Vec::new(),
+    };
+    assert!(slab_of(&flat).is_some(), "an exact slab is made");
+    let mut refused = flat.clone();
+    refused.simplified = Some("an opening that could not be cut".to_owned());
+    assert!(
+        slab_of(&refused).is_none(),
+        "a simplified slab is left a solid"
+    );
+}
