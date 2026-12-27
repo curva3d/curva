@@ -62,6 +62,7 @@ pub const TITLES_KEY: &str = ".curva.va.table.titles";
 pub const FROM_KEY: &str = ".curva.va.table.from";
 /// The reasons a table cell cannot be typed into, as locale keys.
 pub const CELL_WORKED_OUT: &str = "ui.table.cell.worked_out";
+/// The reason a table cell that joins several objects cannot be typed into, as a locale key.
 pub const CELL_JOINED: &str = "ui.table.cell.joined";
 
 /// How many rows a table shows on its sheet, from its first row; empty or 0 for all of them.

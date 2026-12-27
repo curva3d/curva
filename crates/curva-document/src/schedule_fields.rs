@@ -125,6 +125,7 @@ pub const MATERIAL_FIELDS: [Field; 3] = [
     },
 ];
 
+/// The columns a wall schedule can show, in the order they are offered.
 pub const WALL_FIELDS: [Field; 10] = [
     Field {
         key: "name",
@@ -223,6 +224,7 @@ pub const OPENING_DEFAULT: &str = "name,number,width,height,count";
 /// The columns a new wall schedule shows, until the user changes them.
 pub const WALL_DEFAULT: &str = "name,number,length,height,gross,net,count";
 
+/// The columns a new material schedule shows, until the user changes them.
 pub const MATERIAL_DEFAULT: &str = "material,area,volume";
 /// The columns a new slab schedule shows, until the user changes them.
 pub const SLAB_DEFAULT: &str = "name,number,thickness,area,count";
@@ -257,6 +259,7 @@ pub const ROOM_FIELDS: [Field; 5] = [
     },
 ];
 
+/// The columns a new room schedule shows, until the user changes them.
 pub const ROOM_DEFAULT: &str = "number,name,level,area,height";
 
 /// The columns a roof schedule can show: its number, name and level, its type, its slope in
@@ -300,6 +303,7 @@ pub const ROOF_FIELDS: [Field; 7] = [
     },
 ];
 
+/// The columns a new roof schedule shows, until the user changes them.
 pub const ROOF_DEFAULT: &str = "number,name,level,form,slope,plan_area,sloped_area";
 
 /// The columns a column or beam schedule can show, in their usual order. Length and volume come
@@ -342,6 +346,7 @@ pub const MEMBER_FIELDS: [Field; 7] = [
     },
 ];
 
+/// The columns a new member schedule shows, until the user changes them.
 pub const MEMBER_DEFAULT: &str = "number,level,profile,material,length,volume,count";
 
 /// Whether a name is one of the schedules. A name that is not gives no columns and no sums; the

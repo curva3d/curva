@@ -5,10 +5,15 @@ use super::*;
 /// A table's settings, read from the user text it is marked with: its schedule, the kinds it lists,
 /// its columns, whether it has a heading and totals, and its view of the model.
 pub struct Settings<'a> {
+    /// The schedule the table shows, by its key.
     pub schedule: &'a str,
+    /// The kinds of object the table lists, comma separated.
     pub kinds: &'a str,
+    /// The columns the table shows, comma separated, in order.
     pub list: &'a str,
+    /// Whether the table has a heading line.
     pub heading: bool,
+    /// Whether the table has a totals line.
     pub totals: bool,
     /// The headings a table gives its columns by hand, as `key=heading` lines.
     pub titles: &'a str,
@@ -18,6 +23,7 @@ pub struct Settings<'a> {
     pub rows: usize,
     /// The widths the table's columns are set to by hand, one for each shown column; empty if none.
     pub widths: Vec<Option<f64>>,
+    /// The view of the model the table is taken from.
     pub view: View<'a>,
 }
 
@@ -64,8 +70,11 @@ impl<'a> Settings<'a> {
 /// A table's lines, as cells: its heading when it has one, its rows, then its totals line when it
 /// has one. `heading_rows` and `total_rows` count the lines of each.
 pub struct Lines {
+    /// The cells of each line, in order.
     pub cells: Vec<Vec<String>>,
+    /// How many of the lines are heading lines.
     pub heading_rows: usize,
+    /// How many of the lines are totals lines.
     pub total_rows: usize,
     /// The object each data line is, in order; none for a line that joins several.
     pub objects: Vec<Option<u64>>,
