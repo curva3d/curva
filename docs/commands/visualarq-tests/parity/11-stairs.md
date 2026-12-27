@@ -16,15 +16,15 @@ Curva Lite has toolbars and a menu since commit f07e087. Buttons and entries exi
 | VisualARQ | Status | Curva Lite |
 |---|---|---|
 | Command to draw a stair | **done** | `Stair`. `OneFlightHasTheFewestComfortableStepsOnItsOwnLayer` |
-| Button Stair on the Objects toolbar, left click | **done** | `ToolbarTests.EveryCommandHasAButtonAndAMenuEntryOrAReasonWhyNot` |
-| The same button, right click: Stair Styles | **done** | `ToolbarTests.TheRightClickIsForStylesAndTheTooltipNamesBothClicks` |
+| Button Stair on the Objects toolbar, left click | **done, unverified (cited test is in no commit)** | `ToolbarTests.EveryCommandHasAButtonAndAMenuEntryOrAReasonWhyNot` |
+| The same button, right click: Stair Styles | **done, unverified (cited test is in no commit)** | `ToolbarTests.TheRightClickIsForStylesAndTheTooltipNamesBothClicks` |
 | Toolbar Stairs of its own: Stair, Stair Styles, Spiral Stair, Clearance Contour | **differs** | Without Spiral Stair; with Clearance Contour. `ToolbarTests.EveryCommandHasAButtonAndAMenuEntryOrAReasonWhyNot` |
 | Menu Stair: Stair, Spiral Stair, Clearance Contour, Stair Styles | **differs** | Without Spiral Stair; with Clearance Contour. `ToolbarTests.EveryCommandHasAButtonAndAMenuEntryOrAReasonWhyNot` |
 | Command for stair styles | **done** | `StairStyles`. `EveryValueOfAStyleCanBeChangedInItsWindow` |
 | Button Spiral Stair | **missing** | In the description under Later |
-| Button and command Clearance Contour: free height and slab thickness are typed; closed curves at the top of the stair | **done** | `the_clearance_contour_is_the_hole_that_a_stair_needs`, `StairExtrasTests.TheClearanceContourIsAClosedCurveAtTheTopOfTheStair`. No starting values: to try in VisualARQ |
+| Button and command Clearance Contour: free height and slab thickness are typed; closed curves at the top of the stair | **done, unverified (cited test is in no commit)** | `the_clearance_contour_is_the_hole_that_a_stair_needs`, `StairExtrasTests.TheClearanceContourIsAClosedCurveAtTheTopOfTheStair`. No starting values: to try in VisualARQ |
 | Command to cut the hole for a stair in a slab | **done** | `SlabSubtractStair`. `ASlabGetsAHoleWithTwoMetresFree` |
-| Its button on the Slabs toolbar, and menu Slab > Subtract Stair Clearance | **done** | `ToolbarTests.EveryCommandHasAButtonAndAMenuEntryOrAReasonWhyNot` |
+| Its button on the Slabs toolbar, and menu Slab > Subtract Stair Clearance | **done, unverified (cited test is in no commit)** | `ToolbarTests.EveryCommandHasAButtonAndAMenuEntryOrAReasonWhyNot` |
 
 ## Ways of making it
 
@@ -95,7 +95,7 @@ tread is measured on the middle of the steps.
 | Start alignment | **done** | Centre, as tried in VisualARQ 3.2 |
 | Start step count | **done** | 15, as tried in VisualARQ 3.2 for 3 m. `ANewStairStartsWithFifteenSteps`. With risers above 300 mm ours takes more steps, and below 50 mm fewer: `a_new_stair_is_never_refused_for_its_height`. Such heights: to try in VisualARQ |
 | Start tread | **done** | 250 mm, as tried in VisualARQ 3.2. `ANewStairStartsWithFifteenSteps` |
-| First step number | **done** | Starts at 1; zero and negative numbers work. `the_first_step_number_is_one_unless_it_is_set_and_can_be_zero_or_negative`, `StairExtrasTests` |
+| First step number | **done, unverified (cited test is in no commit)** | Starts at 1; zero and negative numbers work. `the_first_step_number_is_one_unless_it_is_set_and_can_be_zero_or_negative`, `StairExtrasTests` |
 | Free height when cutting a slab | **done** | No starting value, as tried in VisualARQ 3.2. `TheFreeHeightHasToBeTyped` |
 | Free height and slab thickness for the clearance contour | **missing** | Starting values: to try in VisualARQ |
 
@@ -106,10 +106,10 @@ tread is measured on the middle of the steps.
 | A panel opens when the command starts and closes when it ends | **done** | `Stair`. `ItWorksWithThePanelOpen` |
 | It shows every setting of the object | **differs** | Only the settings marked done below. Sizes of the finished object are empty in it |
 | Each setting is also an option on the command line, such as `Height=3` | **done** | `SeveralOptionsWorkTogetherAndBetweenPoints`, `AnOptionWithoutAValueStillAsks` |
-| The panel can be docked | **done** | `InsertWindowTests.ThePanelTakesTheSettingsWhenItIsOpen` |
-| Groups that fold open and shut: General, Display, Geometry, Location | **done** | `InsertWindowTests.TheSettingsAreInFourGroupsInTheSameOrder`, `AFoldedGroupStaysFoldedInTheNextWindow` |
-| A picture of the chosen style, in plan and in 3D, which folds away | **done** | `InsertWindowTests.EveryKindHasAPictureThatLeavesTheModelAlone`, `AFoldedPictureIsNotWorkedOut` |
-| The settings you used last are there the next time | **done** | Until the file closes. `InsertWindowTests.TheValuesStayForTheNextObjectOfThatKind` |
+| The panel can be docked | **done, unverified (cited test is in no commit)** | `InsertWindowTests.ThePanelTakesTheSettingsWhenItIsOpen` |
+| Groups that fold open and shut: General, Display, Geometry, Location | **done, unverified (cited test is in no commit)** | `InsertWindowTests.TheSettingsAreInFourGroupsInTheSameOrder`, `AFoldedGroupStaysFoldedInTheNextWindow` |
+| A picture of the chosen style, in plan and in 3D, which folds away | **done, unverified (cited test is in no commit)** | `InsertWindowTests.EveryKindHasAPictureThatLeavesTheModelAlone`, `AFoldedPictureIsNotWorkedOut` |
+| The settings you used last are there the next time | **done, unverified (cited test is in no commit)** | Until the file closes. `InsertWindowTests.TheValuesStayForTheNextObjectOfThatKind` |
 | It changes to other fields for a spiral stair | **missing** | See way 2 |
 
 ## Settings in the properties panel
@@ -134,9 +134,9 @@ tread is measured on the middle of the steps.
 | Slab thickness at the top, to meet the floor there | **missing** | Not in description |
 | Slab thickness at the bottom, to meet the floor there | **missing** | Not in description |
 | Landing thickness | **waits on OPO** | Ours is thicker than the slab by a riser and the slope: 384 mm for a 150 mm slab. Library issue 138, point 1. The help names no such setting |
-| Isocurve density | **done** as an attribute of the style, in its group Display: off as it starts, or on with a density from 0 (`AttributeTests.IsocurvesAreOffAsTheyStartAndAStyleCanTurnThemOnWithADensity`, `attributes.rs`). Not one for each object | Not in description |
-| Show isocurves, on or off | **done** as an attribute of the style, in its group Display: off as it starts, or on with a density from 0 (`AttributeTests.IsocurvesAreOffAsTheyStartAndAStyleCanTurnThemOnWithADensity`, `attributes.rs`). Not one for each object | Not in description |
-| Plan visibility: hidden, projection, or projection with what is overhead | **done** | Hidden: `PlanVisibilityTests.AHiddenCurtainWallRailingOrStairIsNotSeenWhereTheFloorPlanCuts`. The three choices on a beam and a slab: `PlanVisibilityTests` |
+| Isocurve density | **done, unverified (cited test is in no commit)** as an attribute of the style, in its group Display: off as it starts, or on with a density from 0 (`AttributeTests.IsocurvesAreOffAsTheyStartAndAStyleCanTurnThemOnWithADensity`, `attributes.rs`). Not one for each object | Not in description |
+| Show isocurves, on or off | **done, unverified (cited test is in no commit)** as an attribute of the style, in its group Display: off as it starts, or on with a density from 0 (`AttributeTests.IsocurvesAreOffAsTheyStartAndAStyleCanTurnThemOnWithADensity`, `attributes.rs`). Not one for each object | Not in description |
+| Plan visibility: hidden, projection, or projection with what is overhead | **done, unverified (cited test is in no commit)** | Hidden: `PlanVisibilityTests.AHiddenCurtainWallRailingOrStairIsNotSeenWhereTheFloorPlanCuts`. The three choices on a beam and a slab: `PlanVisibilityTests` |
 | Show dashed the part above the cut | **differs** | Always on in ours. `AFloorPlanShowsTheLowerStepsAndTheUpperOnesDashed` |
 | Link to guides, on or off | **differs** | A Guides page has it the other way round: `Let go from guides`. `a_stair_on_a_guide_moves_as_a_whole` |
 | Link to levels, on or off. The level must allow it as well | **done** | `Link to level`. `AStairGoesAlongWithItsLevelAndStaysAsHighAsTheNext` |
@@ -162,19 +162,19 @@ VisualARQ lets you set these only after the stair is drawn, and only in its own 
 | A window with all styles of this kind | **done** | `StairStyles`. `AFileStartsWithOneStyle`, `EveryValueOfAStyleCanBeChangedInItsWindow` |
 | New style | **differs** | New copies the first style. VisualARQ has a wizard: name, type, steps. Not in description |
 | Duplicate a style | **done** | Button Duplicate. `TheWindowMakesRenamesChangesAndDeletesStyles` |
-| Delete a style, only when nothing uses it | **done** | Button Delete, which says why not. `StylesAreMadeRenamedAndDeleted` in `StairStyleTests.cs` |
+| Delete a style, only when nothing uses it | **done, unverified (cited test is in no commit)** | Button Delete, which says why not. `StylesAreMadeRenamedAndDeleted` in `StairStyleTests.cs` |
 | Rename a style | **done** | Type in Name. `TheWindowMakesRenamesChangesAndDeletesStyles` |
 | A change to a style changes every object that has it | **done** | OK makes one undo step. `ChangingAStyleChangesItsWallsInOneStep` |
-| New, duplicate, rename and delete also from a right-click menu and from tool buttons at the top | **partly**: the right-click menu is **done**; the tool buttons at the top are **missing** | `StyleTests.TheListOfEveryStylesWindowHasARightClickMenuWithNewDuplicateRenameAndDelete`. Three buttons under the list too |
+| New, duplicate, rename and delete also from a right-click menu and from tool buttons at the top | **partly**: the right-click menu is **done, unverified (cited test is in no commit)**; the tool buttons at the top are **missing** | `StyleTests.TheListOfEveryStylesWindowHasARightClickMenuWithNewDuplicateRenameAndDelete`. Three buttons under the list too |
 | A picture of the style in plan or 3D, which you can turn, zoom and click parts in | **missing** | The model shows the changes while the window is open. Not in description |
 | Parts of a style in a tree, with arrows to move them up and down | **missing** | One page of values. Not in description |
 | Style made from a Grasshopper definition, with a wizard of 4 steps, and editing it again | **missing** | Not in description |
-| Parameters tab: your own fields, with values by style | **done** | `AttributeTests.AStyleOfEveryKindHasOwnFieldsAndItsObjectsShowTheValueAndCanHaveAnotherOne` (style value, then the value of one object goes first) |
-| Attributes by style and by part: layer and visibility | **done** | `AttributeTests.EachPartOfAStyleHasItsOwnLook`, `EveryChoiceInTheWindowCanBeMade`, `EveryKindOfObjectFollowsItsStyle` (layer and visibility, by style and by part) |
-| Attributes: render material | **done** | `AttributeTests.EachPartOfAStyleHasItsOwnLook`, `EveryChoiceInTheWindowCanBeMade`, `EveryKindOfObjectFollowsItsStyle` (render material) |
-| Attributes: display colour, line type and scale, print colour, print width | **done** | `AttributeTests.EachPartOfAStyleHasItsOwnLook`, `EveryChoiceInTheWindowCanBeMade`, `EveryKindOfObjectFollowsItsStyle` |
-| Attributes: section style, the fill and outline where it is cut | **done** | `AttributeTests.EachPartOfAStyleHasItsOwnLook`, `EveryChoiceInTheWindowCanBeMade`, `EveryKindOfObjectFollowsItsStyle` (section style) |
-| Each attribute can come from the object, its parent, the layer or the projection | **done** | `AttributeTests.EachPartOfAStyleHasItsOwnLook`, `EveryChoiceInTheWindowCanBeMade`, `EveryKindOfObjectFollowsItsStyle` (by object, parent, layer, display) |
+| Parameters tab: your own fields, with values by style | **done, unverified (cited test is in no commit)** | `AttributeTests.AStyleOfEveryKindHasOwnFieldsAndItsObjectsShowTheValueAndCanHaveAnotherOne` (style value, then the value of one object goes first) |
+| Attributes by style and by part: layer and visibility | **done, unverified (cited test is in no commit)** | `AttributeTests.EachPartOfAStyleHasItsOwnLook`, `EveryChoiceInTheWindowCanBeMade`, `EveryKindOfObjectFollowsItsStyle` (layer and visibility, by style and by part) |
+| Attributes: render material | **done, unverified (cited test is in no commit)** | `AttributeTests.EachPartOfAStyleHasItsOwnLook`, `EveryChoiceInTheWindowCanBeMade`, `EveryKindOfObjectFollowsItsStyle` (render material) |
+| Attributes: display colour, line type and scale, print colour, print width | **done, unverified (cited test is in no commit)** | `AttributeTests.EachPartOfAStyleHasItsOwnLook`, `EveryChoiceInTheWindowCanBeMade`, `EveryKindOfObjectFollowsItsStyle` |
+| Attributes: section style, the fill and outline where it is cut | **done, unverified (cited test is in no commit)** | `AttributeTests.EachPartOfAStyleHasItsOwnLook`, `EveryChoiceInTheWindowCanBeMade`, `EveryKindOfObjectFollowsItsStyle` (section style) |
+| Each attribute can come from the object, its parent, the layer or the projection | **done, unverified (cited test is in no commit)** | `AttributeTests.EachPartOfAStyleHasItsOwnLook`, `EveryChoiceInTheWindowCanBeMade`, `EveryKindOfObjectFollowsItsStyle` (by object, parent, layer, display) |
 | Slab: thickness | **done** | `Slab thickness`. `EveryValueOfAStyleCanBeChangedInItsWindow` |
 | Slab: leave it out, or add it again | **waits on OPO** | OPO's stair always has a slab. Library issue 138, point 2 |
 | Type: Default (landings) or Balanced (winders) | **waits on OPO** | Landings only. Winders fail in the pinned OPO ("winder_soffits has no exact geometry yet"); see way 3 and library issue 146 |
@@ -221,22 +221,22 @@ curve appears at the top of the stair, to cut a slab with by hand.
 
 | VisualARQ | Status | Curva Lite |
 |---|---|---|
-| A curve of the hole the stair needs, without a slab | **done** | `StairClearanceContour`. `StairExtrasTests.TheClearanceContourIsAClosedCurveAtTheTopOfTheStair` |
+| A curve of the hole the stair needs, without a slab | **done, unverified (cited test is in no commit)** | `StairClearanceContour`. `StairExtrasTests.TheClearanceContourIsAClosedCurveAtTheTopOfTheStair` |
 
 ### Others
 
 | VisualARQ | Status | Curva Lite |
 |---|---|---|
-| Open the properties: button or menu, then pick the object | **done** | `ObjectProperties` opens Rhino's Properties panel. `PropertiesTests.WithoutASelectionTheCommandsAskForAnObject` |
-| Open the properties: double-click the object | **done** | Opens Rhino's Properties panel. `PropertiesTests.ADoubleClickShowsTheProperties` |
+| Open the properties: button or menu, then pick the object | **done, unverified (cited test is in no commit)** | `ObjectProperties` opens Rhino's Properties panel. `PropertiesTests.WithoutASelectionTheCommandsAskForAnObject` |
+| Open the properties: double-click the object | **done, unverified (cited test is in no commit)** | Opens Rhino's Properties panel. `PropertiesTests.ADoubleClickShowsTheProperties` |
 | Open the properties: long right-click, Stair > Properties | **missing** | Our code adds nothing to the right-click menu. Description 25 has it |
-| Open its style: button or menu, then pick the object | **done** | `StyleProperties`. `PropertiesTests.AScriptHearsWhatIsSelectedAndItsStyle` |
-| Open its style: Alt, Shift or Ctrl with a double-click | **done** | `PropertiesTests.Styled` |
+| Open its style: button or menu, then pick the object | **done, unverified (cited test is in no commit)** | `StyleProperties`. `PropertiesTests.AScriptHearsWhatIsSelectedAndItsStyle` |
+| Open its style: Alt, Shift or Ctrl with a double-click | **done, unverified (cited test is in no commit)** | `PropertiesTests.Styled` |
 | Open its style: long right-click, Stair > Style Properties | **missing** | Not in description |
 | Short cuts in the right-click menu and the `More...` button: delete, duplicate, isolate, hide, lock, control points on, flip, select, update, style, properties | **missing** | Not in description |
-| Select all of this kind, button and menu. Skips hidden and locked ones and those in blocks | **done** | `SelStairs`. `SelectionTests.SelStairsSelectsOnlyStairs`; skipping hidden and locked ones is not tested |
-| Add, subtract and extract solids | **done** | `SolidKindsTests.AStairTakesAndGivesBackSolids` |
-| Add and remove interferences | **done** | same code as walls: `SolidsTests`; not tried on this kind in Rhino |
+| Select all of this kind, button and menu. Skips hidden and locked ones and those in blocks | **done, unverified (cited test is in no commit)** | `SelStairs`. `SelectionTests.SelStairsSelectsOnlyStairs`; skipping hidden and locked ones is not tested |
+| Add, subtract and extract solids | **done, unverified (cited test is in no commit)** | `SolidKindsTests.AStairTakesAndGivesBackSolids` |
+| Add and remove interferences | **done, unverified (cited test is in no commit)** | same code as walls: `SolidsTests`; not tried on this kind in Rhino |
 | Move, rotate, copy, mirror, undo as any Rhino object | **done** | `MovingStairs`, `RotatingStairs`, `MirroringStairs`, `CopiesAreTheSameStairAndCanBeEditedApart` |
 
 ## With other objects

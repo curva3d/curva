@@ -16,10 +16,10 @@ Curva Lite has toolbars and a menu since commit f07e087. Buttons and entries exi
 | VisualARQ | Status | Curva Lite |
 |---|---|---|
 | Command to draw beams | **done** | `Beam`. `ABeamLiesUnderItsLineAndCanSlope` |
-| Button Beam on the Objects toolbar, left click | **done** | `ToolbarTests.EveryCommandHasAButtonAndAMenuEntryOrAReasonWhyNot` |
-| The same button, right click: Beam Styles | **done** | `ToolbarTests.TheRightClickIsForStylesAndTheTooltipNamesBothClicks` |
-| Toolbar Beams of its own: Beam, Beam Styles, Beam from Curves | **done** | `ToolbarTests.EveryCommandHasAButtonAndAMenuEntryOrAReasonWhyNot` |
-| Menu Beam: Beam, from curves, Beam Styles | **done** | `ToolbarTests.EveryCommandHasAButtonAndAMenuEntryOrAReasonWhyNot` |
+| Button Beam on the Objects toolbar, left click | **done, unverified (cited test is in no commit)** | `ToolbarTests.EveryCommandHasAButtonAndAMenuEntryOrAReasonWhyNot` |
+| The same button, right click: Beam Styles | **done, unverified (cited test is in no commit)** | `ToolbarTests.TheRightClickIsForStylesAndTheTooltipNamesBothClicks` |
+| Toolbar Beams of its own: Beam, Beam Styles, Beam from Curves | **done, unverified (cited test is in no commit)** | `ToolbarTests.EveryCommandHasAButtonAndAMenuEntryOrAReasonWhyNot` |
+| Menu Beam: Beam, from curves, Beam Styles | **done, unverified (cited test is in no commit)** | `ToolbarTests.EveryCommandHasAButtonAndAMenuEntryOrAReasonWhyNot` |
 | Command for beam styles | **done** | `BeamStyles`. `AnImpossibleSizeOfABeamStyleIsRefusedWithAMessage` |
 | Profile from Curve and Profile Manager, also for beams | **done** | See `09-columns.md`; Rust `a_beam_from_an_own_profile_has_the_volume_of_the_outline_times_its_length` |
 
@@ -55,13 +55,13 @@ Steps in VisualARQ:
 
 | VisualARQ | Status | Curva Lite |
 |---|---|---|
-| The button Beam from Curves | **done** | `ToolbarTests.AButtonMakesItsObjectFromWhatIsPicked` |
+| The button Beam from Curves | **done, unverified (cited test is in no commit)** | `ToolbarTests.AButtonMakesItsObjectFromWhatIsPicked` |
 | The option `FromCurves` | **done** | With its own button. Several curves can be picked at once. `LinesAndPolylinesGiveBeamsAndTheRestIsSkippedWithOneMessage` |
 | A line gives one beam | **done** | The same test |
 | A polyline gives one beam for each straight piece | **done** | The same test |
 | An arc or a free curve gives one curved beam | **waits on OPO** | Ours skips it with a message. OPO issue 65. `docs/behaviour/34` |
 | The curve stays in the model | **unsure** | Ours stays. Help does not say: to try in VisualARQ |
-| Preview of the beams while picking | **done** | The model shows them for the curves that are selected. No test of beams; `CurveTests.cs` has it for walls |
+| Preview of the beams while picking | **done, unverified (cited test is in no commit)** | The model shows them for the curves that are selected. No test of beams; `CurveTests.cs` has it for walls |
 
 ### 3. With a profile of your own
 
@@ -97,10 +97,10 @@ draw the beam as in way 1 or 2. The profile keeps the size it was drawn at.
 | A panel opens when the command starts and closes when it ends | **done** | `Beam`. `ItWorksWithThePanelOpen` |
 | It shows every setting of the object | **differs** | Only the settings marked done below. Sizes of the finished object are empty in it |
 | Each setting is also an option on the command line, such as `Height=3` | **done** | `SeveralOptionsWorkTogetherAndBetweenPoints`, `AnOptionWithoutAValueStillAsks` |
-| The panel can be docked | **done** | `InsertWindowTests.ThePanelTakesTheSettingsWhenItIsOpen` |
-| Groups that fold open and shut: General, Display, Geometry, Location | **done** | `InsertWindowTests.TheSettingsAreInFourGroupsInTheSameOrder`, `AFoldedGroupStaysFoldedInTheNextWindow` |
-| A picture of the chosen style, in plan and in 3D, which folds away | **done** | `InsertWindowTests.EveryKindHasAPictureThatLeavesTheModelAlone`, `AFoldedPictureIsNotWorkedOut` |
-| The settings you used last are there the next time | **done** | Until the file closes. `InsertWindowTests.TheValuesStayForTheNextObjectOfThatKind` |
+| The panel can be docked | **done, unverified (cited test is in no commit)** | `InsertWindowTests.ThePanelTakesTheSettingsWhenItIsOpen` |
+| Groups that fold open and shut: General, Display, Geometry, Location | **done, unverified (cited test is in no commit)** | `InsertWindowTests.TheSettingsAreInFourGroupsInTheSameOrder`, `AFoldedGroupStaysFoldedInTheNextWindow` |
+| A picture of the chosen style, in plan and in 3D, which folds away | **done, unverified (cited test is in no commit)** | `InsertWindowTests.EveryKindHasAPictureThatLeavesTheModelAlone`, `AFoldedPictureIsNotWorkedOut` |
+| The settings you used last are there the next time | **done, unverified (cited test is in no commit)** | Until the file closes. `InsertWindowTests.TheValuesStayForTheNextObjectOfThatKind` |
 
 ## Settings in the properties panel
 
@@ -120,21 +120,21 @@ draw the beam as in way 1 or 2. The profile keeps the size it was drawn at.
 | Start cut plane: vertical, horizontal, perpendicular or Auto | **waits on OPO** | OPO issue 55. The description only says that joints come later |
 | End cut plane: the same four | **waits on OPO** | The same |
 | Auto: the end is worked out from the beam it meets | **waits on OPO** | The same for the cut. Finding the beam it meets is our work |
-| Path curve: pick another curve with the Curve icon | **done** | Button Location… in the panel runs `SetPath`. `EditToolTests.AWallTakesThePathOfACurve` is the same command for walls; a closed curve is refused. `SetPointTests.TheLocationButtonOffersWhatTheKindCanDo` |
-| Start and end point: pick a new one with the Point icon | **done** | Button Location… and the command `SetPoint` of the kind, with option Start or End. `SetPointTests` |
+| Path curve: pick another curve with the Curve icon | **done, unverified (cited test is in no commit)** | Button Location… in the panel runs `SetPath`. `EditToolTests.AWallTakesThePathOfACurve` is the same command for walls; a closed curve is refused. `SetPointTests.TheLocationButtonOffersWhatTheKindCanDo` |
+| Start and end point: pick a new one with the Point icon | **done, unverified (cited test is in no commit)** | Button Location… and the command `SetPoint` of the kind, with option Start or End. `SetPointTests` |
 | Alignment: nine places of the profile | **done** | `TheAlignmentSaysWhichPlaceOfTheProfileIsOnThePointOrLine` |
 | Offset, two distances | **done** | `Horizontal offset`, `Vertical offset`. `ThePanelChangesThemAndShowsTheirSizes` |
 | Roll around its line | **done** | Named `Rotation` in ours. `a_beam_can_slope_and_roll` |
 | Mirrored | **done** | `mirrored_turns_the_profile_in_its_place` |
 | Maximum extension: how far an end may grow to meet another beam | **waits on OPO** | OPO can already make an end longer. It is of use with the cut ends of OPO issue 55. Not in description |
 | Elevation | **done** | Ours only: the height of the lower end. `ThePanelChangesThemAndShowsTheirSizes` |
-| Isocurve density | **done** as an attribute of the style, in its group Display: off as it starts, or on with a density from 0 (`AttributeTests.IsocurvesAreOffAsTheyStartAndAStyleCanTurnThemOnWithADensity`, `attributes.rs`). Not one for each object | Not in description |
-| Show isocurves, on or off | **done** as an attribute of the style, in its group Display: off as it starts, or on with a density from 0 (`AttributeTests.IsocurvesAreOffAsTheyStartAndAStyleCanTurnThemOnWithADensity`, `attributes.rs`). Not one for each object | Not in description |
+| Isocurve density | **done, unverified (cited test is in no commit)** as an attribute of the style, in its group Display: off as it starts, or on with a density from 0 (`AttributeTests.IsocurvesAreOffAsTheyStartAndAStyleCanTurnThemOnWithADensity`, `attributes.rs`). Not one for each object | Not in description |
+| Show isocurves, on or off | **done, unverified (cited test is in no commit)** as an attribute of the style, in its group Display: off as it starts, or on with a density from 0 (`AttributeTests.IsocurvesAreOffAsTheyStartAndAStyleCanTurnThemOnWithADensity`, `attributes.rs`). Not one for each object | Not in description |
 | Plan visibility: hidden, projection, or projection with what is overhead | **missing** | Ours follows one fixed rule for all objects. Starts as projection with overhead, as tried. `docs/behaviour/31` |
 | Link to guides, on or off | **differs** | A Guides page has it the other way round: `Let go from guides`. `a_beam_moves_or_is_stretched_and_a_column_moves` |
 | Link to levels, on or off. The level must allow it as well | **done** | `Link to level`. `TheyGoAlongWithTheirLevel`, `levels_take_columns_and_beams_along` |
 | Section attributes of one object: fill and outline where it is cut | **unsure** | Rhino's own page can be there for our blocks; no test sets it |
-| Parameters: your own fields, by object, by style or for the whole file, shown in tags, spaces and tables | **done** (`field_kinds.rs`; style tab: `AttributeTests.AStyleOfEveryKindHasOwnFieldsAndItsObjectsShowTheValueAndCanHaveAnotherOne`) | Not in description |
+| Parameters: your own fields, by object, by style or for the whole file, shown in tags, spaces and tables | **done, unverified (cited test is in no commit)** (`field_kinds.rs`; style tab: `AttributeTests.AStyleOfEveryKindHasOwnFieldsAndItsObjectsShowTheValueAndCanHaveAnotherOne`) | Not in description |
 | IFC export, as the right IFC type by itself | **waits on OPO** | OPO's writer takes only walls and what is in them (opo-rs issue 118). `ExportToIFC` leaves it out and says so: `ifc.rs: each_kind_that_is_not_written_is_named_in_the_message` |
 
 ## Style settings
@@ -147,11 +147,11 @@ draw the beam as in way 1 or 2. The profile keeps the size it was drawn at.
 | Delete a style, only when nothing uses it | **done** | Button Delete, which says why not. `AnImpossibleSizeOfABeamStyleIsRefusedWithAMessage` |
 | Rename a style | **done** | Type in Name. `TheWindowMakesRenamesChangesAndDeletesStyles` |
 | A change to a style changes every object that has it | **done** | OK makes one undo step. `ChangingAStyleChangesItsWallsInOneStep` |
-| New, duplicate, rename and delete also from a right-click menu and from tool buttons at the top | **partly**: the right-click menu is **done**; the tool buttons at the top are **missing** | `StyleTests.TheListOfEveryStylesWindowHasARightClickMenuWithNewDuplicateRenameAndDelete`. Three buttons under the list too |
+| New, duplicate, rename and delete also from a right-click menu and from tool buttons at the top | **partly**: the right-click menu is **done, unverified (cited test is in no commit)**; the tool buttons at the top are **missing** | `StyleTests.TheListOfEveryStylesWindowHasARightClickMenuWithNewDuplicateRenameAndDelete`. Three buttons under the list too |
 | A picture of the style in plan or 3D, which you can turn, zoom and click parts in | **missing** | The model shows the changes while the window is open. Not in description |
 | Parts of a style in a tree, with arrows to move them up and down | **missing** | One page of values. Not in description |
 | Style made from a Grasshopper definition, with a wizard of 4 steps, and editing it again | **missing** | Not in description |
-| Parameters tab: your own fields, with values by style | **done** | `AttributeTests.AStyleOfEveryKindHasOwnFieldsAndItsObjectsShowTheValueAndCanHaveAnotherOne` |
+| Parameters tab: your own fields, with values by style | **done, unverified (cited test is in no commit)** | `AttributeTests.AStyleOfEveryKindHasOwnFieldsAndItsObjectsShowTheValueAndCanHaveAnotherOne` |
 | Attributes by style and by part: layer and visibility | **missing** | Each kind goes on one layer. Not in description |
 | Attributes: render material | **differs** | A style has a material by name, kept as data. It does not change how the beam renders |
 | Attributes: display colour, line type and scale, print colour, print width | **missing** | Those of the layer. Not in description |
@@ -172,23 +172,23 @@ draw the beam as in way 1 or 2. The profile keeps the size it was drawn at.
 | An arrow at each end makes it longer or shorter along its own direction | **done** | `control_points_move_ends_and_arrows_only_stretch` |
 | A beam from a curve has all control points of that curve | **waits on OPO** | Needs curved beams: OPO issue 65. `docs/behaviour/34` |
 | They show as Rhino's control points do, with F10 | **differs** | Ours show for one selected object, and for several with `PointsOn`; F10 does nothing. Not in description |
-| Points of several beams at once | **done** | `PointsOn`, as for columns. `SetPointTests.PointsOnShowsThePointsOfSeveralObjectsOfEveryKind` |
+| Points of several beams at once | **done, unverified (cited test is in no commit)** | `PointsOn`, as for columns. `SetPointTests.PointsOnShowsThePointsOfSeveralObjectsOfEveryKind` |
 
 ## Edits and other commands
 
 | VisualARQ | Status | Curva Lite |
 |---|---|---|
-| Open the properties: button or menu, then pick the object | **done** | `ObjectProperties` opens Rhino's Properties panel. `PropertiesTests.WithoutASelectionTheCommandsAskForAnObject` |
-| Open the properties: double-click the object | **done** | Opens Rhino's Properties panel. `PropertiesTests.ADoubleClickShowsTheProperties` |
+| Open the properties: button or menu, then pick the object | **done, unverified (cited test is in no commit)** | `ObjectProperties` opens Rhino's Properties panel. `PropertiesTests.WithoutASelectionTheCommandsAskForAnObject` |
+| Open the properties: double-click the object | **done, unverified (cited test is in no commit)** | Opens Rhino's Properties panel. `PropertiesTests.ADoubleClickShowsTheProperties` |
 | Open the properties: long right-click, Beam > Properties | **missing** | Our code adds nothing to the right-click menu. Description 25 has it |
-| Open its style: button or menu, then pick the object | **done** | `StyleProperties`. `PropertiesTests.AScriptHearsWhatIsSelectedAndItsStyle` |
-| Open its style: Alt, Shift or Ctrl with a double-click | **done** | `PropertiesTests.Styled` |
+| Open its style: button or menu, then pick the object | **done, unverified (cited test is in no commit)** | `StyleProperties`. `PropertiesTests.AScriptHearsWhatIsSelectedAndItsStyle` |
+| Open its style: Alt, Shift or Ctrl with a double-click | **done, unverified (cited test is in no commit)** | `PropertiesTests.Styled` |
 | Open its style: long right-click, Beam > Style Properties | **missing** | Not in description |
 | Short cuts in the right-click menu and the `More...` button: delete, duplicate, isolate, hide, lock, control points on, flip, select, update, style, properties | **missing** | Not in description |
-| Select all of this kind, button and menu. Skips hidden and locked ones and those in blocks | **done** | `docs/behaviour/24` describes `SelBeams`. `SelectionTests`; skipping hidden and locked ones is not tested |
-| Split at points, or with curves that cross it | **done** | `SplitObjects` at a point. `EditToolKindsTests.ABeamIsSplitAtAPointAndTwoBeamsMeetInAFillet`; a curve that crosses it is not tested for beams |
+| Select all of this kind, button and menu. Skips hidden and locked ones and those in blocks | **done, unverified (cited test is in no commit)** | `docs/behaviour/24` describes `SelBeams`. `SelectionTests`; skipping hidden and locked ones is not tested |
+| Split at points, or with curves that cross it | **done, unverified (cited test is in no commit)** | `SplitObjects` at a point. `EditToolKindsTests.ABeamIsSplitAtAPointAndTwoBeamsMeetInAFillet`; a curve that crosses it is not tested for beams |
 | Fillet two beams; with radius, join, trim | **differs** | `FilletObjects` with radius 0 is tested: the ends meet. Other radii are not tested for beams. `EditToolKindsTests.ABeamIsSplitAtAPointAndTwoBeamsMeetInAFillet` |
-| Flip the direction | **done** | `FlipDirection`. `EditToolKindsTests` |
+| Flip the direction | **done, unverified (cited test is in no commit)** | `FlipDirection`. `EditToolKindsTests` |
 | Add, subtract and extract solids | **missing** | `docs/behaviour/22` |
 | Add and remove interferences | **missing** | `docs/behaviour/22` |
 | Move, rotate, copy, mirror, undo as any Rhino object | **done** | `MovingColumnsAndBeams`, `RotatingColumnsAndBeams`, `MirroringColumnsAndBeams`, `moving_turning_and_mirroring_keep_the_shape` |

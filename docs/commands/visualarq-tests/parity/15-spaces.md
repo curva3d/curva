@@ -17,10 +17,10 @@ Curva Lite has toolbars and a menu since commit f07e087. Buttons and entries exi
 | VisualARQ | Status | Curva Lite |
 |---|---|---|
 | Command to make spaces | **done** | `Space`. `ItFillsTheRoomAroundTheClick` |
-| Button Space on the Documentation toolbar, left click: from a point | **done** | `ToolbarTests.EveryCommandHasAButtonAndAMenuEntryOrAReasonWhyNot` |
-| The same button, right click: Space Styles | **done** | `ToolbarTests.TheRightClickIsForStylesAndTheTooltipNamesBothClicks` |
-| Toolbar Spaces of its own: Space, Space Styles, From Curve, From Surface, Element Set, Element Unset | **done** | `ToolbarTests.EveryCommandHasAButtonAndAMenuEntryOrAReasonWhyNot` |
-| Menu Space: Space (From Point), From Curve, From Planar Surface, Element set, Element unset, Space Styles | **done** | `ToolbarTests.EveryCommandHasAButtonAndAMenuEntryOrAReasonWhyNot` |
+| Button Space on the Documentation toolbar, left click: from a point | **done, unverified (cited test is in no commit)** | `ToolbarTests.EveryCommandHasAButtonAndAMenuEntryOrAReasonWhyNot` |
+| The same button, right click: Space Styles | **done, unverified (cited test is in no commit)** | `ToolbarTests.TheRightClickIsForStylesAndTheTooltipNamesBothClicks` |
+| Toolbar Spaces of its own: Space, Space Styles, From Curve, From Surface, Element Set, Element Unset | **done, unverified (cited test is in no commit)** | `ToolbarTests.EveryCommandHasAButtonAndAMenuEntryOrAReasonWhyNot` |
+| Menu Space: Space (From Point), From Curve, From Planar Surface, Element set, Element unset, Space Styles | **done, unverified (cited test is in no commit)** | `ToolbarTests.EveryCommandHasAButtonAndAMenuEntryOrAReasonWhyNot` |
 | Command for space styles | **done** | `SpaceStyles`. `EveryValueOfAStyleCanBeChangedInItsWindow` |
 | Command to give a space another outline | **done** | `SpaceSetOutline`. `AnotherOutlineKeepsEverythingElse` |
 | Command to make any object close off rooms | **done** | `SpatialElementSet`. `ALineASurfaceAMeshAndABlockDoTheSame` |
@@ -59,7 +59,7 @@ Steps in VisualARQ:
 
 | VisualARQ | Status | Curva Lite |
 |---|---|---|
-| The button From Curve | **done** | `ToolbarTests.AButtonMakesItsObjectFromWhatIsPicked` |
+| The button From Curve | **done, unverified (cited test is in no commit)** | `ToolbarTests.AButtonMakesItsObjectFromWhatIsPicked` |
 | The option to do it | **done** | Option `FromCurves` of `Space`, with its own button. `EachClosedFlatCurveGivesOneAndTheRestIsSkipped` |
 | One curve at a time, each with its own name | **differs** | Ours takes several curves at once, all with the same name |
 | A space with a hole, from one curve in another | **unsure** | VisualARQ 3.2 asks for one curve at a time, so each gives its own space. Ours: one space for each curve |
@@ -70,7 +70,7 @@ Steps in VisualARQ: the same as way 2, with the button From Planar Surface and a
 
 | VisualARQ | Status | Curva Lite |
 |---|---|---|
-| The button From Planar Surface | **done** | `ToolbarTests.AButtonMakesItsObjectFromWhatIsPicked` |
+| The button From Planar Surface | **done, unverified (cited test is in no commit)** | `ToolbarTests.AButtonMakesItsObjectFromWhatIsPicked` |
 | The option to do it | **done** | Option `FromSurfaces` of `Space`, with its own button. `ASurfaceGivesOneWithItsHoles` |
 | Holes in the surface are holes in the space | **done** | `ASurfaceGivesOneWithItsHoles`. Tried once |
 
@@ -90,7 +90,7 @@ Steps in VisualARQ: the same as way 2, with the button From Planar Surface and a
 |---|---|---|
 | A window with name, area type and style | **done** | `Space` shows these and all other settings. `ThePanelTheWindowOfStylesAndThePreviewLookRight` |
 | OK makes the space; Cancel leaves it out | **differs** | Ours has no OK: the click makes it |
-| The settings you used last are there the next time | **done** | Until the file closes. `InsertWindowTests.TheValuesStayForTheNextObjectOfThatKind` |
+| The settings you used last are there the next time | **done, unverified (cited test is in no commit)** | Until the file closes. `InsertWindowTests.TheValuesStayForTheNextObjectOfThatKind` |
 
 ## Settings in the properties panel
 
@@ -107,7 +107,7 @@ Steps in VisualARQ: the same as way 2, with the button From Planar Surface and a
 | Plan visibility and isocurves | **unsure** | The help lists no Display group for spaces: to try in VisualARQ |
 | Link to levels, on or off | **done** | `Link to level`. `ASpaceGoesAlongWithItsLevel` |
 | Link to guides, on or off | **unsure** | The help does not say if it applies to spaces. Ours has none: guides do not hold spaces |
-| Parameters: your own fields, such as a floor finish or a cost, by object, by style or for the file, also in the label | **done** (`FieldTests.ASpaceLabelShowsAFieldOfTheFileAndTheOwnValueOfTheSpace`, `field_kinds.rs`) | In the description under Later |
+| Parameters: your own fields, such as a floor finish or a cost, by object, by style or for the file, also in the label | **done, unverified (cited test is in no commit)** (`FieldTests.ASpaceLabelShowsAFieldOfTheFileAndTheOwnValueOfTheSpace`, `field_kinds.rs`) | In the description under Later |
 | IFC export, as IfcSpace | **waits on OPO** | Library issue 141. `docs/behaviour/33` |
 
 ## Style settings
@@ -115,22 +115,22 @@ Steps in VisualARQ: the same as way 2, with the button From Planar Surface and a
 | VisualARQ | Status | Curva Lite |
 |---|---|---|
 | A window with all styles of this kind | **done** | `SpaceStyles`. `AFileStartsWithTwoStyles`, `EveryValueOfAStyleCanBeChangedInItsWindow` |
-| New style | **done** | Adds one at once, as VisualARQ does. `StylesAreMadeRenamedAndDeleted` in `SpaceStyleTests.cs` |
+| New style | **done, unverified (cited test is in no commit)** | Adds one at once, as VisualARQ does. `StylesAreMadeRenamedAndDeleted` in `SpaceStyleTests.cs` |
 | Duplicate, rename, and delete when nothing uses it | **done** | The same test |
 | A change to a style changes every space that has it | **done** | `styles_change_how_spaces_look` |
-| New, duplicate, rename and delete also from a right-click menu and from tool buttons at the top | **partly**: the right-click menu is **done**; the tool buttons at the top are **missing** | `StyleTests.TheListOfEveryStylesWindowHasARightClickMenuWithNewDuplicateRenameAndDelete`. Three buttons under the list too |
+| New, duplicate, rename and delete also from a right-click menu and from tool buttons at the top | **partly**: the right-click menu is **done, unverified (cited test is in no commit)**; the tool buttons at the top are **missing** | `StyleTests.TheListOfEveryStylesWindowHasARightClickMenuWithNewDuplicateRenameAndDelete`. Three buttons under the list too |
 | A picture of the style in plan or 3D | **missing** | The model shows the changes while the window is open. Not in description |
-| Attributes: layer and visibility | **done** | Layer, visibility, colours, line type and print width are in the style window and follow the style. `AttributeTests` (`EveryKindOfObjectFollowsItsStyle`, `EveryChoiceInTheWindowCanBeMade`) |
+| Attributes: layer and visibility | **done, unverified (cited test is in no commit)** | Layer, visibility, colours, line type and print width are in the style window and follow the style. `AttributeTests` (`EveryKindOfObjectFollowsItsStyle`, `EveryChoiceInTheWindowCanBeMade`) |
 | Attributes: text font, text height, alignment, and the Rhino annotation style | **differs** | Ours has `Text height` only. Not in description |
 | Attributes: model scale of the text | **missing** | Not in description |
-| Attributes: display colour, line type and scale, print colour, print width | **done** | Layer, visibility, colours, line type and print width are in the style window and follow the style. `AttributeTests` (`EveryKindOfObjectFollowsItsStyle`, `EveryChoiceInTheWindowCanBeMade`) |
+| Attributes: display colour, line type and scale, print colour, print width | **done, unverified (cited test is in no commit)** | Layer, visibility, colours, line type and print width are in the style window and follow the style. `AttributeTests` (`EveryKindOfObjectFollowsItsStyle`, `EveryChoiceInTheWindowCanBeMade`) |
 | Attributes: hatch pattern, its turn, scale and colour | **done** | `Hatch`, `Hatch scale`, `Hatch turn`, `Hatch colour`. `EveryValueOfAStyleCanBeChangedInItsWindow` |
 | General: show the outline in plan view | **done** | `Outline in plan`. `AFloorPlanShowsOnlyTheSpacesOfItsLevelAndTheOutlineWhereTheStyleSays` |
 | General: show the outline in 3D views | **done** | `Outline in other views`. The same test |
 | Label: show a border | **done** | `Border around label`. `EveryValueOfAStyleCanBeChangedInItsWindow` |
 | Label: show the hatch below the label | **done** | `Hatch below label`. The same test |
 | Label contents: text with values in it, such as `%<area>%`, name, perimeter, height, volume | **done** | `Label`. `TheLabelHasTheValuesOfTheSpaceAndKeepsWhatItDoesNotKnow` |
-| Label contents: your own parameters of the object or the style | **done** (`FieldTests.ASpaceLabelShowsAFieldOfTheFileAndTheOwnValueOfTheSpace`) | Needs parameters. Not in description |
+| Label contents: your own parameters of the object or the style | **done, unverified (cited test is in no commit)** (`FieldTests.ASpaceLabelShowsAFieldOfTheFileAndTheOwnValueOfTheSpace`) | Needs parameters. Not in description |
 | Decimals in the label follow the display precision of the document | **done** | `NumbersHaveAsManyDecimalsAsTheModelShows` |
 | Type the label on several lines in a large box | **unsure** | Ours is one text field with a sign for a new line. No test of typing lines |
 | Start values: hatch, outline and label of a new style | **unsure** | Ours: solid fill, outline in plan only, name and area, text 200 mm, no border. VisualARQ: to try in VisualARQ |
@@ -177,20 +177,20 @@ Steps in VisualARQ: run Element set (or Element unset); select the objects; Ente
 | Unset | **done** | `SpatialElementUnset` |
 | Spaces from curves and surfaces are not changed by them | **done** | The command leaves out spaces with their own outline. No test of its own |
 | It stays set when the object is copied or saved | **done** | `ItStaysSetWhenItIsCopiedSavedAndInAnotherUnit` |
-| Buttons Element Set and Element Unset | **done** | `ToolbarTests.EveryCommandHasAButtonAndAMenuEntryOrAReasonWhyNot` |
+| Buttons Element Set and Element Unset | **done, unverified (cited test is in no commit)** | `ToolbarTests.EveryCommandHasAButtonAndAMenuEntryOrAReasonWhyNot` |
 
 ### Others
 
 | VisualARQ | Status | Curva Lite |
 |---|---|---|
-| Open the properties: button or menu, then pick the object | **done** | `ObjectProperties` opens Rhino's Properties panel. `PropertiesTests.WithoutASelectionTheCommandsAskForAnObject` |
-| Open the properties: double-click the object | **done** | Opens Rhino's Properties panel. `PropertiesTests.ADoubleClickShowsTheProperties` |
+| Open the properties: button or menu, then pick the object | **done, unverified (cited test is in no commit)** | `ObjectProperties` opens Rhino's Properties panel. `PropertiesTests.WithoutASelectionTheCommandsAskForAnObject` |
+| Open the properties: double-click the object | **done, unverified (cited test is in no commit)** | Opens Rhino's Properties panel. `PropertiesTests.ADoubleClickShowsTheProperties` |
 | Open the properties: long right-click, Space > Properties | **differs** | Rhino closes its right-click menu for objects to plug-ins, so there is none to add to. The same is reached with the double-click (Properties panel), Alt, Shift or Ctrl with a double-click (style), the toolbar buttons Object properties and Style properties, the `Sel...` commands, and the Properties panel pages. |
-| Open its style: button or menu, then pick the object | **done** | `StyleProperties`. `PropertiesTests.AScriptHearsWhatIsSelectedAndItsStyle` |
-| Open its style: Alt, Shift or Ctrl with a double-click | **done** | `PropertiesTests.Styled` |
+| Open its style: button or menu, then pick the object | **done, unverified (cited test is in no commit)** | `StyleProperties`. `PropertiesTests.AScriptHearsWhatIsSelectedAndItsStyle` |
+| Open its style: Alt, Shift or Ctrl with a double-click | **done, unverified (cited test is in no commit)** | `PropertiesTests.Styled` |
 | Open its style: long right-click, Space > Style Properties | **differs** | Rhino closes its right-click menu for objects to plug-ins, so there is none to add to. The same is reached with the double-click (Properties panel), Alt, Shift or Ctrl with a double-click (style), the toolbar buttons Object properties and Style properties, the `Sel...` commands, and the Properties panel pages. |
 | Short cuts in the right-click menu and the `More...` button: delete, duplicate, isolate, hide, lock, control points on, flip, select, update, style, properties | **differs** | Rhino closes its right-click menu for objects to plug-ins, so there is none to add to. The same is reached with the double-click (Properties panel), Alt, Shift or Ctrl with a double-click (style), the toolbar buttons Object properties and Style properties, the `Sel...` commands, and the Properties panel pages. |
-| Select all of this kind, button and menu. Skips hidden and locked ones and those in blocks | **done** | `SelSpaces`. `SelectionTests.SelSpacesSelectsOnlySpaces` |
+| Select all of this kind, button and menu. Skips hidden and locked ones and those in blocks | **done, unverified (cited test is in no commit)** | `SelSpaces`. `SelectionTests.SelSpacesSelectsOnlySpaces` |
 | Move, rotate, copy, mirror, undo as any Rhino object | **done** | `MovingARoomWithItsSpace`, `RotatingARoomWithItsSpace`, `MirroringARoomWithItsSpace` |
 
 ## With other objects
@@ -201,7 +201,7 @@ Steps in VisualARQ: run Element set (or Element unset); select the objects; Ente
 | A column or a ring of walls inside the room is left out of its area | **done** | `what_stands_in_a_room_is_left_out_of_its_area`. Tried: left out of the usable area, and a column stays in the built area |
 | Usable area: without the walls around it | **done** | `four_walls_make_a_room` |
 | Built area: up to the outer side of the plan | **done** | `TheBuiltAreaGoesUpToTheOuterSideOfTheWalls` |
-| Spaces in tables, as a room list | **done** | `TableTests.cs`, see `17-tables.md` |
+| Spaces in tables, as a room list | **done, unverified (cited test is in no commit)** | `TableTests.cs`, see `17-tables.md` |
 | Tags on spaces | **unsure** | See `16-tags.md` |
 
 ## In plans, sections and drawings

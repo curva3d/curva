@@ -18,13 +18,13 @@ The column "What it can run today" says what is behind it:
 
 ## How the toolbars work
 
-- Rhino toolbars that can be moved, docked and changed: **done** (`ToolbarTests.RhinoLoadsTheFileByItself`)
+- Rhino toolbars that can be moved, docked and changed: **done, unverified (cited test is in no commit)** (`ToolbarTests.RhinoLoadsTheFileByItself`)
 - They appear by themselves after installing, and can be opened again from Rhino's own list of toolbars: **done** (same test). Not tried after a real install
 - One group with four tabs (objects, edit, documentation, tools), plus the small toolbars as loose ones: **differs**: three tabs, as there are no edit tools yet
-- A left click and often a second command on the right click: **done** (`ToolbarTests.TheRightClickIsForStylesAndTheTooltipNamesBothClicks`)
+- A left click and often a second command on the right click: **done, unverified (cited test is in no commit)** (`ToolbarTests.TheRightClickIsForStylesAndTheTooltipNamesBothClicks`)
 - A tooltip that names both: **done** (same test)
-- A triangle on a button with a row, opened by holding the left button down: **done** (`ToolbarTests.EveryRowStartsWithTheButtonThatOpensIt`)
-- Own icons for each button: **done** (`ToolbarTests.TheIconsCanBeToldApartInLightAndDark`)
+- A triangle on a button with a row, opened by holding the left button down: **done, unverified (cited test is in no commit)** (`ToolbarTests.EveryRowStartsWithTheButtonThatOpensIt`)
+- Own icons for each button: **done, unverified (cited test is in no commit)** (`ToolbarTests.TheIconsCanBeToldApartInLightAndDark`)
 
 ## Tab 1: objects
 
@@ -119,11 +119,11 @@ The column "What it can run today" says what is behind it:
 
 | Button | What it can run today | Status |
 |---|---|---|
-| Add solids | `AddSolids` | **done** (`ToolbarTests`) |
-| Subtract solids | `SubtractSolids` | **done** (`ToolbarTests`) |
-| Extract solids | `ExtractSolids` | **done** (`ToolbarTests`) |
-| Add interferences | `AddInterferences` | **done** (`ToolbarTests`) |
-| Remove interferences | `RemoveInterferences` | **done** (`ToolbarTests`) |
+| Add solids | `AddSolids` | **done, unverified (cited test is in no commit)** (`ToolbarTests`) |
+| Subtract solids | `SubtractSolids` | **done, unverified (cited test is in no commit)** (`ToolbarTests`) |
+| Extract solids | `ExtractSolids` | **done, unverified (cited test is in no commit)** (`ToolbarTests`) |
+| Add interferences | `AddInterferences` | **done, unverified (cited test is in no commit)** (`ToolbarTests`) |
+| Remove interferences | `RemoveInterferences` | **done, unverified (cited test is in no commit)** (`ToolbarTests`) |
 | Flip direction | `FlipDirection` | **done** |
 | Split objects | `SplitObjects` | **done** |
 | Fillet objects | `FilletObjects` | **differs** |
@@ -264,10 +264,10 @@ RhinoCommon has no way for a plug-in to add to the right-click menu of an object
 
 ## Keys and clicks
 
-- Double click on an object opens its properties: **done** (`PropertiesTests.ADoubleClickShowsTheProperties`)
-- Alt, Shift or Ctrl with a double click opens the properties of its style: **done** (`PropertiesTests.Styled`)
+- Double click on an object opens its properties: **done, unverified (cited test is in no commit)** (`PropertiesTests.ADoubleClickShowsTheProperties`)
+- Alt, Shift or Ctrl with a double click opens the properties of its style: **done, unverified (cited test is in no commit)** (`PropertiesTests.Styled`)
 - Typing: all commands share a prefix in VisualARQ, so typing it lists them all — **differs**: ours have plain names by the owner's decision 4 in `docs/plan.md`, and nothing lists them. The menu does that job.
-- Enter ends a command, and options can be clicked or typed — **done** (`TypedOptionTests.SeveralOptionsWorkTogetherAndBetweenPoints`)
+- Enter ends a command, and options can be clicked or typed — **done, unverified (cited test is in no commit)** (`TypedOptionTests.SeveralOptionsWorkTogetherAndBetweenPoints`)
 
 ## What description 25 left out
 

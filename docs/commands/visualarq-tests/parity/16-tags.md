@@ -16,9 +16,9 @@ Curva Lite has toolbars and a menu since commit f07e087. Buttons and entries exi
 | VisualARQ | Status | Curva Lite |
 |---|---|---|
 | Command to make tags | **done** | `Tag`. `SelectedObjectsEachGetATagBesideThem` |
-| Button Tag on the Documentation toolbar, left click | **done** | `ToolbarTests.EveryCommandHasAButtonAndAMenuEntryOrAReasonWhyNot` |
-| The same button, right click: Tag Styles | **done** | `ToolbarTests.TheRightClickIsForStylesAndTheTooltipNamesBothClicks` |
-| Menu Tag: Tag, Tag Styles | **done** | `ToolbarTests.EveryCommandHasAButtonAndAMenuEntryOrAReasonWhyNot` |
+| Button Tag on the Documentation toolbar, left click | **done, unverified (cited test is in no commit)** | `ToolbarTests.EveryCommandHasAButtonAndAMenuEntryOrAReasonWhyNot` |
+| The same button, right click: Tag Styles | **done, unverified (cited test is in no commit)** | `ToolbarTests.TheRightClickIsForStylesAndTheTooltipNamesBothClicks` |
+| Menu Tag: Tag, Tag Styles | **done, unverified (cited test is in no commit)** | `ToolbarTests.EveryCommandHasAButtonAndAMenuEntryOrAReasonWhyNot` |
 | Command for tag styles | **done** | `TagStyles`. `EveryValueOfAStyleCanBeChangedInItsWindow` |
 
 ## Ways of making it
@@ -35,7 +35,7 @@ Steps in VisualARQ:
 |---|---|---|
 | Pick the style first, in the panel | **done** | `Tag` opens the panel. `ThePanelTheWindowOfStylesAndThePreviewLookRight` |
 | Select several objects; each gets a tag | **done** | Prompt "Select objects to tag. Press Enter when done". `SelectedObjectsEachGetATagBesideThem` |
-| Objects selected before the command are taken at once | **done** | `_-Tag` tags them and ends without Enter. `TagFrameTests.SelectedObjectsAreTaggedAtOnceWithoutEnter` |
+| Objects selected before the command are taken at once | **done, unverified (cited test is in no commit)** | `_-Tag` tags them and ends without Enter. `TagFrameTests.SelectedObjectsAreTaggedAtOnceWithoutEnter` |
 | Tags do not lie on each other | **done** | `ANewTagKeepsClearOfTheTagsOfOtherObjects`. The help does not say it |
 | The automatic distance | **unsure** | Ours lies clear of the object. VisualARQ: to try in VisualARQ |
 | Preview of the tags while selecting | **done** | `ThePanelTheWindowOfStylesAndThePreviewLookRight` |
@@ -71,9 +71,9 @@ Steps in VisualARQ:
 | VisualARQ | Status | Curva Lite |
 |---|---|---|
 | A panel with the tag styles opens when the command starts | **done** | `Tag`. `TheSettingsCanBeTypedInTheCommand` checks the same settings on the command line |
-| A picture of the chosen style | **done** | `InsertWindowTests.EveryKindHasAPictureThatLeavesTheModelAlone`, `AFoldedPictureIsNotWorkedOut` |
-| The panel can be docked | **done** | `InsertWindowTests.ThePanelTakesTheSettingsWhenItIsOpen` |
-| The style you used last is there the next time | **done** | Until the file closes. `InsertWindowTests.TheValuesStayForTheNextObjectOfThatKind` |
+| A picture of the chosen style | **done, unverified (cited test is in no commit)** | `InsertWindowTests.EveryKindHasAPictureThatLeavesTheModelAlone`, `AFoldedPictureIsNotWorkedOut` |
+| The panel can be docked | **done, unverified (cited test is in no commit)** | `InsertWindowTests.ThePanelTakesTheSettingsWhenItIsOpen` |
+| The style you used last is there the next time | **done, unverified (cited test is in no commit)** | Until the file closes. `InsertWindowTests.TheValuesStayForTheNextObjectOfThatKind` |
 
 ## Settings in the properties panel
 
@@ -90,7 +90,7 @@ Steps in VisualARQ:
 | Contents with several lines, by `\n` | **done** | No test names it |
 | Contents in a box where you can type long text | **unsure** | Ours is one text field. To try side by side |
 | Link to levels or guides | **unsure** | The help does not say it for tags. Ours follows its object |
-| Parameters: your own fields | **done** (`FieldTests.TagsShowTheValueOfTheObjectOrOfItsStyleAndFollowChanges`) | Not in description, under Later there |
+| Parameters: your own fields | **done, unverified (cited test is in no commit)** (`FieldTests.TagsShowTheValueOfTheObjectOrOfItsStyleAndFollowChanges`) | Not in description, under Later there |
 
 ### Values that can stand in the text
 
@@ -102,7 +102,7 @@ Written as `%<element.name>%` in a tag and as `%<name>%` in a style. Ours takes 
 | height, width, length, area, volume | **done** | `a_tag_shows_what_its_object_has` |
 | profile.width, profile.height of beams and columns | **done** | `a_tag_shows_what_its_object_has` |
 | layerThicknesses, layerTopOffsets, layerBottomOffsets of walls, by layer number from 0 | **done** | `a_tag_shows_what_its_object_has` |
-| Own parameters of the object: `element.parameters["..."]` | **done** (`FieldTests.TagsShowTheValueOfTheObjectOrOfItsStyleAndFollowChanges`) | In the description under Later |
+| Own parameters of the object: `element.parameters["..."]` | **done, unverified (cited test is in no commit)** (`FieldTests.TagsShowTheValueOfTheObjectOrOfItsStyleAndFollowChanges`) | In the description under Later |
 | Own parameters of the style: `element.style.parameters["..."]` | **done** (`field_styles.rs` tags, same Rhino test) | The same |
 | Parameters of Grasshopper styles | **missing** | Not in description |
 | A value that the object does not have shows nothing | **done** | `a_value_that_an_object_does_not_have_shows_nothing`. Ours also says so on the command line |
@@ -112,19 +112,19 @@ Written as `%<element.name>%` in a tag and as `%<name>%` in a style. Ours takes 
 | VisualARQ | Status | Curva Lite |
 |---|---|---|
 | A window with all styles of this kind | **done** | `TagStyles`. `AFileStartsWithAStyleForDoorsAndWindows` |
-| New style | **done** | Adds one at once, as VisualARQ does. `StylesAreMadeRenamedAndDeleted` in `TagStyleTests.cs` |
+| New style | **done, unverified (cited test is in no commit)** | Adds one at once, as VisualARQ does. `StylesAreMadeRenamedAndDeleted` in `TagStyleTests.cs` |
 | Duplicate, rename, and delete when nothing uses it | **done** | The same test |
 | A change to a style changes every tag that has it | **done** | `EveryValueOfAStyleCanBeChangedInItsWindow` |
-| New, duplicate, rename and delete also from a right-click menu and from tool buttons at the top | **partly**: the right-click menu is **done**; the tool buttons at the top are **missing** | `StyleTests.TheListOfEveryStylesWindowHasARightClickMenuWithNewDuplicateRenameAndDelete`. Three buttons under the list too |
+| New, duplicate, rename and delete also from a right-click menu and from tool buttons at the top | **partly**: the right-click menu is **done, unverified (cited test is in no commit)**; the tool buttons at the top are **missing** | `StyleTests.TheListOfEveryStylesWindowHasARightClickMenuWithNewDuplicateRenameAndDelete`. Three buttons under the list too |
 | A picture of the style | **missing** | The model shows the changes while the window is open. Not in description |
-| Attributes: layer and visibility | **done** | Layer, visibility, colours, line type and print width are in the style window and follow the style. `AttributeTests` (`EveryKindOfObjectFollowsItsStyle`, `EveryChoiceInTheWindowCanBeMade`) |
-| Attributes: font, text height, alignment | **done** | Font from a list of the fonts of the computer, text height, and the alignment of the lines (left, centre, right). `TagTextStyleTests.AFontChangesTheLetters`, `TheLinesLieAtTheirLeftEndsTheirMiddlesOrTheirRightEnds`, `TheStyleWindowHasTheFontAndTheAlignment` |
+| Attributes: layer and visibility | **done, unverified (cited test is in no commit)** | Layer, visibility, colours, line type and print width are in the style window and follow the style. `AttributeTests` (`EveryKindOfObjectFollowsItsStyle`, `EveryChoiceInTheWindowCanBeMade`) |
+| Attributes: font, text height, alignment | **done, unverified (cited test is in no commit)** | Font from a list of the fonts of the computer, text height, and the alignment of the lines (left, centre, right). `TagTextStyleTests.AFontChangesTheLetters`, `TheLinesLieAtTheirLeftEndsTheirMiddlesOrTheirRightEnds`, `TheStyleWindowHasTheFontAndTheAlignment` |
 | Attributes: the Rhino annotation style | **missing** | Not in description |
 | Attributes: model scale of the text | **differs** | Ours keeps its size in the model; on a layout it keeps that size too: `ATagKeepsItsSizeOnALayout`. A scale to type: not in description |
-| Attributes: display colour, line type and scale, print colour, print width | **done** | Layer, visibility, colours, line type and print width are in the style window and follow the style. `AttributeTests` (`EveryKindOfObjectFollowsItsStyle`, `EveryChoiceInTheWindowCanBeMade`) |
+| Attributes: display colour, line type and scale, print colour, print width | **done, unverified (cited test is in no commit)** | Layer, visibility, colours, line type and print width are in the style window and follow the style. `AttributeTests` (`EveryKindOfObjectFollowsItsStyle`, `EveryChoiceInTheWindowCanBeMade`) |
 | Frame: rounded, rectangle or hexagon | **done** | `TheFrameGoesAroundTheText` |
 | Frame: none | **done** | Ours only. The help does not name it |
-| Frame: from your own block | **done** | `From block` and a list of the blocks of the file, only when the file has one. The block keeps its size and has its base point at the middle of the text; lines, hatches and text count, solids are left out; a block that is gone leaves no frame. `TagFrameTests.ABlockFramesTheTextWithItsBasePointAtTheMiddleOfTheText`, `TheBlockTurnsWithTheTagAndSolidsAreLeftOut`, `TextAndHatchesOfTheBlockAreDrawnToo`, `ABlockThatIsGoneLeavesNoFrameAndTheStyleNeedsABlock`, `TheStyleWindowOffersBlocksOnlyWhenTheFileHasOne`, `ATagInABlockLooksRight`. Changing the block in Rhino does not change the tags until they are made again: missing |
+| Frame: from your own block | **done, unverified (cited test is in no commit)** | `From block` and a list of the blocks of the file, only when the file has one. The block keeps its size and has its base point at the middle of the text; lines, hatches and text count, solids are left out; a block that is gone leaves no frame. `TagFrameTests.ABlockFramesTheTextWithItsBasePointAtTheMiddleOfTheText`, `TheBlockTurnsWithTheTagAndSolidsAreLeftOut`, `TextAndHatchesOfTheBlockAreDrawnToo`, `ABlockThatIsGoneLeavesNoFrameAndTheStyleNeedsABlock`, `TheStyleWindowOffersBlocksOnlyWhenTheFileHasOne`, `ATagInABlockLooksRight`. Changing the block in Rhino does not change the tags until they are made again: missing |
 | Contents: text with values in it | **done** | `Text`. `EveryValueOfAStyleCanBeChangedInItsWindow` |
 | Parameters tab: your own fields, with values by style | **partly** (tag style tab not tried) | Not in description |
 | Ready styles: one for doors and windows | **unsure** | Ours has one that shows the Tag field. What VisualARQ has for other objects: to try in VisualARQ |
@@ -140,14 +140,14 @@ Written as `%<element.name>%` in a tag and as `%<name>%` in a style. Ours takes 
 
 | VisualARQ | Status | Curva Lite |
 |---|---|---|
-| Open the properties: button or menu, then pick the object | **done** | `ObjectProperties` opens Rhino's Properties panel. `PropertiesTests.WithoutASelectionTheCommandsAskForAnObject` |
-| Open the properties: double-click the object | **done** | Opens Rhino's Properties panel. `PropertiesTests.ADoubleClickShowsTheProperties` |
+| Open the properties: button or menu, then pick the object | **done, unverified (cited test is in no commit)** | `ObjectProperties` opens Rhino's Properties panel. `PropertiesTests.WithoutASelectionTheCommandsAskForAnObject` |
+| Open the properties: double-click the object | **done, unverified (cited test is in no commit)** | Opens Rhino's Properties panel. `PropertiesTests.ADoubleClickShowsTheProperties` |
 | Open the properties: long right-click, Tag > Properties | **differs** | Rhino closes its right-click menu for objects to plug-ins, so there is none to add to. The same is reached with the double-click (Properties panel), Alt, Shift or Ctrl with a double-click (style), the toolbar buttons Object properties and Style properties, the `Sel...` commands, and the Properties panel pages. |
-| Open its style: button or menu, then pick the object | **done** | `StyleProperties`. `PropertiesTests.AScriptHearsWhatIsSelectedAndItsStyle` |
-| Open its style: Alt, Shift or Ctrl with a double-click | **done** | `PropertiesTests.Styled` |
+| Open its style: button or menu, then pick the object | **done, unverified (cited test is in no commit)** | `StyleProperties`. `PropertiesTests.AScriptHearsWhatIsSelectedAndItsStyle` |
+| Open its style: Alt, Shift or Ctrl with a double-click | **done, unverified (cited test is in no commit)** | `PropertiesTests.Styled` |
 | Open its style: long right-click, Tag > Style Properties | **differs** | Rhino closes its right-click menu for objects to plug-ins, so there is none to add to. The same is reached with the double-click (Properties panel), Alt, Shift or Ctrl with a double-click (style), the toolbar buttons Object properties and Style properties, the `Sel...` commands, and the Properties panel pages. |
 | Short cuts in the right-click menu and the `More...` button: delete, duplicate, isolate, hide, lock, control points on, flip, select, update, style, properties | **differs** | Rhino closes its right-click menu for objects to plug-ins, so there is none to add to. The same is reached with the double-click (Properties panel), Alt, Shift or Ctrl with a double-click (style), the toolbar buttons Object properties and Style properties, the `Sel...` commands, and the Properties panel pages. |
-| Select all of this kind, button and menu. Skips hidden and locked ones and those in blocks | **done** | `SelTags`. `SelectionTests.SelTagsSelectsOnlyTags` |
+| Select all of this kind, button and menu. Skips hidden and locked ones and those in blocks | **done, unverified (cited test is in no commit)** | `SelTags`. `SelectionTests.SelTagsSelectsOnlyTags` |
 | Move the object: its tag moves along and keeps its distance | **done** | `ATagFollowsItsObjectAndAFixedOneStays` |
 | Delete a tag alone | **done** | As any Rhino object. `ATagGoesWithItsObjectAndComesBack` covers the object |
 | Deleting the object deletes its tags | **done** | `ATagGoesWithItsObjectAndComesBack`. Tried with a door |

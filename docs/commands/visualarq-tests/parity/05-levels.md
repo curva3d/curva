@@ -9,11 +9,11 @@ in a new file. "Needs the mouse" means it could not be tried by script.
 
 ## Commands and buttons
 
-- `Levels` opens a panel that can be docked — **done** (`Levels`; `LevelTests.LevelsLookRight`)
-- Toolbar button and menu entry — **done** (`ToolbarTests.EveryCommandHasAButtonAndAMenuEntryOrAReasonWhyNot`)
+- `Levels` opens a panel that can be docked — **done, unverified (cited test is in no commit)** (`Levels`; `LevelTests.LevelsLookRight`)
+- Toolbar button and menu entry — **done, unverified (cited test is in no commit)** (`ToolbarTests.EveryCommandHasAButtonAndAMenuEntryOrAReasonWhyNot`)
 - In Rhino's menu of panels — **done** (registered in `CurvaLitePlugIn.cs`, no test)
 - In the menu of a viewport title — **missing**. Not in description
-- A command that sets a view to a level or back to the model, from any view (`SetView` in VisualARQ, options Level and Model) — **done** (`SetLevelViewTests`: floor plan and model, names with spaces in a script, the two list boxes). Not tried in a window with the mouse yet
+- A command that sets a view to a level or back to the model, from any view (`SetView` in VisualARQ, options Level and Model) — **done, unverified (cited test is in no commit)** (`SetLevelViewTests`: floor plan and model, names with spaces in a script, the two list boxes). Not tried in a window with the mouse yet
 
 ## Ways of making one
 
@@ -45,7 +45,7 @@ in a new file. "Needs the mouse" means it could not be tried by script.
    - direction: up or down, and the starting elevation.
 3. Check the list in the preview. OK.
 
-- All of it — **done** (`SeveralLevelsTests.SeveralLevelsComeInOneStepAndTheNumberOfALevelThatIsThereIsSkipped`, `TheWindowShowsWhatItWouldMakeAndRedForAnElevationThatIsTaken`; `-Levels AddLevels` has every option). Tried: it starts with number 1, name "Level" with the number, start number 00, elevation 0 also when there are levels, height 3000, cut plane 1400, top offset -350, bottom offset -50, direction up
+- All of it — **done, unverified (cited test is in no commit)** (`SeveralLevelsTests.SeveralLevelsComeInOneStepAndTheNumberOfALevelThatIsThereIsSkipped`, `TheWindowShowsWhatItWouldMakeAndRedForAnElevationThatIsTaken`; `-Levels AddLevels` has every option). Tried: it starts with number 1, name "Level" with the number, start number 00, elevation 0 also when there are levels, height 3000, cut plane 1400, top offset -350, bottom offset -50, direction up
 - Numbers in use are skipped. Down: with 00 free the names are 00, -01, -02 (tried once); with 00 in use -01, -02, -03 — **done** (`more_levels.rs`, and the first test above)
 
 ### New sub-level
@@ -54,13 +54,13 @@ in a new file. "Needs the mouse" means it could not be tried by script.
 2. Press New sub-level, or use the right-click menu.
 3. It stands 1 m above its level, with its cut plane at 1 m (tried 4 times; the help says 10 cm), no offsets, and the link switch of its level.
 
-- Sub-levels — **done** (`SeveralLevelsTests.ASubLevelStartsOneMetreAboveItsLevelAndCountsNoOffsets`)
+- Sub-levels — **done, unverified (cited test is in no commit)** (`SeveralLevelsTests.ASubLevelStartsOneMetreAboveItsLevelAndCountsNoOffsets`)
 - Several sub-levels at once, with the same window — **missing**. Not in description
 
 ### Duplicate
 
 - A building with its levels — **done** (same test)
-- A level with its settings — **done** (`SeveralLevelsTests.ALevelAndABuildingCanBeCopied`). Tried: it keeps its elevation and is named "... - Copy 01"
+- A level with its settings — **done, unverified (cited test is in no commit)** (`SeveralLevelsTests.ALevelAndABuildingCanBeCopied`). Tried: it keeps its elevation and is named "... - Copy 01"
 - A sub-level — **missing**. Not in description
 
 ### Starting values
@@ -71,17 +71,17 @@ in a new file. "Needs the mouse" means it could not be tried by script.
 | Height of a new level | 3 m | 3 m | **done** |
 | Cut plane height | 1.4 m (tried) | 1.4 m | **done** |
 | Objects follow the level | off, also for the level that comes with a building (tried with 4 buildings in 2 files) | on | **differs** |
-| Top and bottom offset | -350 and -50 mm for a new level (tried) | -0.35 and -0.05 m | **done** (`SeveralLevelsTests.TheOffsetsAreColumnsOfTheList`) |
+| Top and bottom offset | -350 and -50 mm for a new level (tried) | -0.35 and -0.05 m | **done, unverified (cited test is in no commit)** (`SeveralLevelsTests.TheOffsetsAreColumnsOfTheList`) |
 
 ## The list
 
 - Buildings by name, levels by elevation — **done** (`levels.rs levels_are_by_elevation_and_buildings_by_name`)
-- Rename a building or level — **done** (`LevelTests.EveryChangeIsOneStep`)
+- Rename a building or level — **done, unverified (cited test is in no commit)** (`LevelTests.EveryChangeIsOneStep`)
 - Elevation of a level — **done** (same)
 - Elevation of a building takes its levels along — **done** (`levels.rs a_building_takes_its_levels_along`)
 - Height of a level moves the ones above; none for the top level — **done** (`levels.rs a_height_moves_the_levels_above`)
-- Cut plane height — **done** (`LevelTests.ACutFollowsItsLevel`)
-- Top offset: how far the upper limit moves when levels are hidden; negative is down (tried) — **done** (`HiddenLevelTests`, `TheOffsetsAreColumnsOfTheList`)
+- Cut plane height — **done, unverified (cited test is in no commit)** (`LevelTests.ACutFollowsItsLevel`)
+- Top offset: how far the upper limit moves when levels are hidden; negative is down (tried) — **done, unverified (cited test is in no commit)** (`HiddenLevelTests`, `TheOffsetsAreColumnsOfTheList`)
 - Bottom offset — **missing**. Listed under "Later". Tried: the offsets do not change which level an object belongs to
 - A row for the surroundings of the buildings, which can be hidden — **missing**. Not in description
 - Delete a level or building; objects stay — **done** (`follow.rs adding_deleting_and_renaming_move_nothing`). Tried: VisualARQ asks first for a building, not for a level, and the sub-levels go along
@@ -94,17 +94,17 @@ in a new file. "Needs the mouse" means it could not be tried by script.
 
 - Set the construction plane to it, with its own button — **differs**: ours has only the double click
 - Double click: current level, turned on, and the levels above it in that building shown — **done** (`level_view.rs making_a_level_current_shows_it_and_those_above_it`)
-- Visible on or off, in the active view only — **done** (`HiddenLevelTests.ALevelIsHiddenInOneViewAndOnlyThere`)
-- Several levels selected and hidden at once — **done** (`SeveralLevelsTests.ASwitchOfOneOfSeveralSelectedRowsIsSetForAllInOneStep`, for linked; visible uses the same path)
+- Visible on or off, in the active view only — **done, unverified (cited test is in no commit)** (`HiddenLevelTests.ALevelIsHiddenInOneViewAndOnlyThere`)
+- Several levels selected and hidden at once — **done, unverified (cited test is in no commit)** (`SeveralLevelsTests.ASwitchOfOneOfSeveralSelectedRowsIsSetForAllInOneStep`, for linked; visible uses the same path)
 - Hiding the current level moves the plane to the level below — **done** (`level_view.rs hiding_the_current_level_makes_the_one_below_current`)
 - Its plan shown as a faint reference on the construction plane of the view, in the color of locked objects — **missing**. Not in description
-- Objects follow it or not — **done** (`FollowLevelTests.BothSwitchesMustBeOn`)
+- Objects follow it or not — **done, unverified (cited test is in no commit)** (`FollowLevelTests.BothSwitchesMustBeOn`)
 - A click on the switch of a level also sets its sub-levels (tried) — **missing**, as there are no sub-levels
 
 ### For the view
 
-- Cut plane on or off — **done** (`LevelTests.ACutIsOnlyInOneViewAndIsNoObject`)
-- With the cut on from above, objects show as a 2D plan — **done** (`LevelTests.APlanShowsTheLayersAndTheSwing`)
+- Cut plane on or off — **done, unverified (cited test is in no commit)** (`LevelTests.ACutIsOnlyInOneViewAndIsNoObject`)
+- With the cut on from above, objects show as a 2D plan — **done, unverified (cited test is in no commit)** (`LevelTests.APlanShowsTheLayersAndTheSwing`)
 - Align floor plan: top view with the cut on, nothing else changes — **missing** as a button of its own. Not in description
 - Set floor plan: top view, cut on, hidden-line display, zoom to the building, live section off — **differs**: ours makes a top view with the cut and zooms to the model (`LevelTests.AFloorPlanIsATopViewWithTheCut`). It does not change the display mode: this Rhino 8 has no mode named Hidden (its modes are Wireframe, Shaded, Rendered, Ghosted, X-Ray, Technical, Artistic, Pen, Monochrome, Arctic, Raytraced), and the plan name "Top - <level>" is done. Whether it turns a live section off: not tried
 - Insert the plan of this level as a drawing, from the panel — **missing** in the panel. `PlanDrawing` does it. Not in description
@@ -112,7 +112,7 @@ in a new file. "Needs the mouse" means it could not be tried by script.
 - Set ceiling plan: the same with display mode and zoom — **missing**
 - Insert a ceiling plan as a drawing — **missing**
 - One switch that keeps the levels the same in all views — **missing**. Not in description
-- Elevations measured from the building or from zero — **done** (`SeveralLevelsTests.ElevationsStartFromZeroAndTheChoiceIsKeptInTheFile`; the marks are built elsewhere): Tried: the list starts from zero, and the marks always show the height from the building. Not in description
+- Elevations measured from the building or from zero — **done, unverified (cited test is in no commit)** (`SeveralLevelsTests.ElevationsStartFromZeroAndTheChoiceIsKeptInTheFile`; the marks are built elsewhere): Tried: the list starts from zero, and the marks always show the height from the building. Not in description
 - Level states: save, load and delete what is hidden under a name — **missing**. Listed under "Later"
 
 ### Right-click menu of the list
@@ -130,7 +130,7 @@ Tried. On a building: show all, show building boundaries, show building, isolate
 1. Press the boundary button of a building.
 2. Pick two opposite corners of a rectangle; or choose `FromCurves` and pick a closed curve with straight edges, no inner corners and at most 8 edges; or choose `None` to remove it.
 
-- A rectangle — **done** (`SeveralLevelsTests.ABuildingCanBeShownAloneWithItsBoundary`, `AnOutlineThatIsNotConvexIsRefusedAndNothingChanges`)
+- A rectangle — **done, unverified (cited test is in no commit)** (`SeveralLevelsTests.ABuildingCanBeShownAloneWithItsBoundary`, `AnOutlineThatIsNotConvexIsRefusedAndNothingChanges`)
 - From a curve — **missing**
 - Remove it — **missing**
 - Extract it as a curve in the model — **missing**. Not in description
@@ -139,28 +139,28 @@ Tried. On a building: show all, show building boundaries, show building, isolate
 
 ## Links of objects
 
-- Objects on a level move when its elevation or that of its building changes — **done** (`FollowLevelTests.ABuildingMovesWithEverythingOnIt`). Only the switch of the level that changes counts (tried)
+- Objects on a level move when its elevation or that of its building changes — **done, unverified (cited test is in no commit)** (`FollowLevelTests.ABuildingMovesWithEverythingOnIt`). Only the switch of the level that changes counts (tried)
 - An object belongs to a level when its underside is at or above it (tried). Two levels at one elevation: the object goes with whichever is moved — **unsure**: ours was not compared
 - Objects as high as their level get its new height — **done** for walls (`follow.rs a_height_moves_what_stands_above_and_stretches_walls_as_high_as_their_level`)
 - The same for columns, curtain walls and stairs — **unsure**: VisualARQ does it when their top was exactly at the next level (tried). Description 06 names only walls
 - The same for spaces — **unsure**, not tried
 - Switch for each object: link to levels — **done** (same tests). How it starts in VisualARQ needs the mouse
 - Switch for each object: link to guides — **differs**: ours is the other way round (`GuideTests.WhatWasLetGoStays`)
-- Both switches on one page, for Rhino objects too — **done**: link to level is on the page Constraints with the guide switch (`ConstraintsPageTests`); it stays among the settings of new objects
+- Both switches on one page, for Rhino objects too — **done, unverified (cited test is in no commit)**: link to level is on the page Constraints with the guide switch (`ConstraintsPageTests`); it stays among the settings of new objects
 - Plain Rhino objects follow a level — **differs**: ours do not. In VisualARQ solids and curves do (tried in 2 files)
 
 ## With other objects
 
-- New objects start on the current level — **done** (`LevelTests.NewWallsStandOnTheCurrentLevelOfTheView`)
-- A hidden level hides parts of objects, also plain Rhino objects — **done** (`HiddenLevelTests.WhatIsLeftOfAnObjectCanBeClicked`)
-- Saved, imported and in other units — **done** (`LevelTests.AFileKeepsItsLevelsAndTheCutsOfItsViews`, `AnImportKeepsTheLevelsOfThisFile`, `ANewUnitWithTheModelScaledKeepsTheRealSizes`)
+- New objects start on the current level — **done, unverified (cited test is in no commit)** (`LevelTests.NewWallsStandOnTheCurrentLevelOfTheView`)
+- A hidden level hides parts of objects, also plain Rhino objects — **done, unverified (cited test is in no commit)** (`HiddenLevelTests.WhatIsLeftOfAnObjectCanBeClicked`)
+- Saved, imported and in other units — **done, unverified (cited test is in no commit)** (`LevelTests.AFileKeepsItsLevelsAndTheCutsOfItsViews`, `AnImportKeepsTheLevelsOfThisFile`, `ANewUnitWithTheModelScaledKeepsTheRealSizes`)
 
 ## In plans, sections and drawings
 
 - Marks with name and elevation in front and side views, the current one highlighted — **missing**. Tried in Front and Right: a triangle with the elevation above it and the name below, at the right edge, with a dashed line across the view, always the same size on the screen. None in Top and Perspective. Printing was not tried
 - Those marks on or off in the options — **missing**. They start on; the switch was not found (tried). Not in description
 - The name of the level as the name of the view — **differs**: ours is called Top (`LevelViews.MakePlan`). Not in description
-- Levels as a choice for plan drawings — **done** (`TypedOptionTests.APlanDrawingReadsItsLevel`)
+- Levels as a choice for plan drawings — **done, unverified (cited test is in no commit)** (`TypedOptionTests.APlanDrawingReadsItsLevel`)
 
 ## Missing, in order of importance for an architect
 

@@ -26,8 +26,8 @@ in a new file with its first styles. "Needs the mouse" means it could not be tri
 4. Click the opening side. It is asked for every time, in a wall and free (tried more than 5 times), although nothing shows it.
 5. Go on with the next opening. Enter or Esc ends.
 
-- In a wall — **done** (`OpeningTests.SeveralOpeningsCanBePlacedInOneStep`)
-- Standing free — **done** (`OpeningTests.AwayFromWallsItAsksForItsDirectionAndCutsNothing`)
+- In a wall — **done, unverified (cited test is in no commit)** (`OpeningTests.SeveralOpeningsCanBePlacedInOneStep`)
+- Standing free — **done, unverified (cited test is in no commit)** (`OpeningTests.AwayFromWallsItAsksForItsDirectionAndCutsNothing`)
 - Step 4, and the second point in a wall — **differs**: ours does not ask, as an opening has no leaf
 - The offset option — no such option was seen (tried), so there is nothing to make
 - In a curtain wall — **missing**. Not in description
@@ -51,7 +51,7 @@ in a new file with its first styles. "Needs the mouse" means it could not be tri
 | `FromCurves` | off | none | **missing** |
 | Offset | no such option (tried) | none | **done**: nothing to make |
 | Style | its template decides | no setting | **missing** |
-| Size | first size of the style, 900 x 1000 mm (tried) | 900 x 1000 mm | **done** (`GoingOnTests.NewObjectsStartWithTheseSizes`, `model.rs starting_values_match_the_description`) |
+| Size | first size of the style, 900 x 1000 mm (tried) | 900 x 1000 mm | **done, unverified (cited test is in no commit)** (`GoingOnTests.NewObjectsStartWithTheseSizes`, `model.rs starting_values_match_the_description`) |
 | Cut depth | Auto; also None, which makes no hole (tried with a door) | Automatic | **differs**: no choice None |
 | Alignment | Center (seen, description 02) | Centre | **done** |
 | Alignment offset | 0 | 0 | **done** |
@@ -59,14 +59,14 @@ in a new file with its first styles. "Needs the mouse" means it could not be tri
 | Vertical alignment | Bottom | Bottom | **done** |
 | Elevation | 0, from the base of the wall | same | **done** |
 | Plan cut elevation | By level; also at the middle (tried) | none | **done** (`plan_cuts.rs`) |
-| Isocurves, plan visibility | not in the insert panel (tried) | none | isocurves **done** as an attribute of the style (`AttributeTests.IsocurvesAreOffAsTheyStartAndAStyleCanTurnThemOnWithADensity`); plan visibility: see its own lines |
-| Last used values come back | yes | yes, until the file closes | **done** (`InsertWindowTests.TheValuesStayForTheNextObjectOfThatKind`) |
+| Isocurves, plan visibility | not in the insert panel (tried) | none | isocurves **done, unverified (cited test is in no commit)** as an attribute of the style (`AttributeTests.IsocurvesAreOffAsTheyStartAndAStyleCanTurnThemOnWithADensity`); plan visibility: see its own lines |
+| Last used values come back | yes | yes, until the file closes | **done, unverified (cited test is in no commit)** (`InsertWindowTests.TheValuesStayForTheNextObjectOfThatKind`) |
 
 ## The insert dialog
 
-- Opens with the command and closes with it — **done** (`PanelTests.TheCommandOpensItsPanelAndClosesItAgain`)
-- Dockable, with groups that fold — **done** (`InsertWindowTests.ThePanelTakesTheSettingsWhenItIsOpen`, `TheSettingsAreInFourGroupsInTheSameOrder`)
-- Preview of the style in plan and 3D — **done** (`InsertWindowTests.EveryKindHasAPictureThatLeavesTheModelAlone`)
+- Opens with the command and closes with it — **done, unverified (cited test is in no commit)** (`PanelTests.TheCommandOpensItsPanelAndClosesItAgain`)
+- Dockable, with groups that fold — **done, unverified (cited test is in no commit)** (`InsertWindowTests.ThePanelTakesTheSettingsWhenItIsOpen`, `TheSettingsAreInFourGroupsInTheSameOrder`)
+- Preview of the style in plan and 3D — **done, unverified (cited test is in no commit)** (`InsertWindowTests.EveryKindHasAPictureThatLeavesTheModelAlone`)
 - Profile: a list of the sizes of the style, with "Other" to type a size — **missing**. Not in description
 
 ## Settings in the properties panel
@@ -76,12 +76,12 @@ Tests: `PanelTests.EveryOpeningSettingCanBeChanged`, `PanelTests.AnOpeningHasNoS
 - Type, shown — **differs**: the title of the page says it
 - Name, description, tag — **done**
 - Style — **missing**
-- Isocurves — **done** as an attribute of the style, in its group Display: off as it starts, or on with a density from 0 (`AttributeTests.IsocurvesAreOffAsTheyStartAndAStyleCanTurnThemOnWithADensity`, `attributes.rs`). Not one for each object
+- Isocurves — **done, unverified (cited test is in no commit)** as an attribute of the style, in its group Display: off as it starts, or on with a density from 0 (`AttributeTests.IsocurvesAreOffAsTheyStartAndAStyleCanTurnThemOnWithADensity`, `attributes.rs`). Not one for each object
 - Plan visibility — **done** (`plan_visibility.rs`). Starts as projection (tried). Description 31
 - Plan cut elevation: at the cut of the level, at the middle, or a height — **done** (`plan_cuts.rs`). Not in description
 - Volume and area, shown — **missing**. Not in description
 - Profile: sizes of the style, or "Other" — **missing**. Ours has width and height
-- Cut depth — **done** (`OpeningTests.ACutDepthLeavesTheRestOfTheWall`)
+- Cut depth — **done, unverified (cited test is in no commit)** (`OpeningTests.ACutDepthLeavesTheRestOfTheWall`)
 - Position: a button to pick another point — **missing**
 - Alignment, alignment offset, horizontal and vertical alignment — **done**
 - Elevation after placing: the world height — **differs**: ours stays the height above the base of the wall
@@ -102,13 +102,13 @@ Nothing here exists. Description 02 names only a frame that comes later, so the 
 - Several sizes — **missing**
 - Frame: add or delete, width and depth — **missing**
 - Frame depth that follows the wall — **missing**
-- Made from blocks: a 2D block for plans, a 3D block for the model, or one of the two — **done** (Rust `an_opening_style_with_a_block_gives_it_to_its_openings`, `DoorBlockTests.TheDialogsOfDoorsAndOpeningsOfferTheBlocksOfTheFile`); the shape in Rhino: **not tested**
+- Made from blocks: a 2D block for plans, a 3D block for the model, or one of the two — **done, unverified (cited test is in no commit)** (Rust `an_opening_style_with_a_block_gives_it_to_its_openings`, `DoorBlockTests.TheDialogsOfDoorsAndOpeningsOfferTheBlocksOfTheFile`); the shape in Rhino: **not tested**
 
 ## Control points and arrows
 
 - Left, center and right of the base — **differs**: ours has the middles of all four sides, which change the size (`OpeningTests.EachSideCanBeDragged`), and no points of the base. The help says that VisualARQ's points move it. Needs the mouse
 - Opening side: does nothing in VisualARQ — left out
-- Drag the opening along its wall or to another — **done** (`OpeningTests.TheHoleMovesWithTheOpening`)
+- Drag the opening along its wall or to another — **done, unverified (cited test is in no commit)** (`OpeningTests.TheHoleMovesWithTheOpening`)
 
 ## Edits and other commands
 
@@ -126,13 +126,13 @@ Nothing here exists. Description 02 names only a frame that comes later, so the 
 
 ### Shared edits
 
-- Move, mirror, scale, delete, explode — **done** (`OpeningTests`)
+- Move, mirror, scale, delete, explode — **done, unverified (cited test is in no commit)** (`OpeningTests`)
 - Flip, solids, interferences — **missing**
 - Select all openings — **missing**. VisualARQ has the command, though its help does not name it (tried)
 
 ## With other objects
 
-- The hole in a wall; overlapping holes count once — **done** (`OpeningTests.WhereHolesOverlapOrTouchTheWallLosesTheirAreaOnce`)
+- The hole in a wall; overlapping holes count once — **done, unverified (cited test is in no commit)** (`OpeningTests.WhereHolesOverlapOrTouchTheWallLosesTheirAreaOnce`)
 - The hole in a curtain wall — **missing**
 - An opening without a frame away from a wall cannot be seen or selected in VisualARQ — **differs**: ours shows its outline (better, and wanted by description 02)
 - Layers of the wall that wrap around the hole — **differs** (`wraps.rs a_layer_that_wraps_at_openings_lines_the_hole`): only for a hole with straight sides; others are cut as before.

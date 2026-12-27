@@ -19,7 +19,7 @@ in a new file with its first styles. "Needs the mouse" means it could not be tri
 | Fillet | `FilletObjects`, `EditToolTests`, radius 0 only | **differs**: radius above 0 waits on OPO, see below |
 | Add, subtract and extract solids | `AddSolids`, `SubtractSolids`, `ExtractSolids` | **done** |
 | Add and remove interferences | `AddInterferences`, `RemoveInterferences` | **done** |
-| Update | `UpdateDrawings`, `UpdateSpaces`, `UpdateTables` kept; one `Update` added | **done** `UpdateTests.UpdateIsOneUndoStep` |
+| Update | `UpdateDrawings`, `UpdateSpaces`, `UpdateTables` kept; one `Update` added | **done, unverified (cited test is in no commit)** `UpdateTests.UpdateIsOneUndoStep` |
 | Profile from curve, profile manager | `ProfileFromCurve`, `Profiles`, `OwnProfileTests` | **done** for columns and beams. For doors, windows, railing parts and curtain wall parts: **waits on OPO** (library#207) |
 | Document parameters | `Fields`, the page Fields of Document Properties, `FieldTests.TheFieldsOfTheFileAreMadeFilteredAndRemovedInTheirWindow`, `TheCommandListsAndMakesFieldsOnTheCommandLine` | **done** |
 | Select commands | `SelCurvaLite`, `SelSameKind`, `SelSameStyle`, one `Sel<Kind>` for each kind, `SelectionTests` | **done**: see `19-not-started.md`, "Selection commands" |
@@ -28,15 +28,15 @@ in a new file with its first styles. "Needs the mouse" means it could not be tri
 
 # The insert dialog
 
-- Opens while a command runs that makes an object, and closes with it — **done** (`PanelTests.TheCommandOpensItsPanelAndClosesItAgain`)
-- Dockable — **done** (`InsertWindowTests.ThePanelTakesTheSettingsWhenItIsOpen`)
-- Groups General, Display, Geometry and Location — **done** (`InsertWindowTests.TheSettingsAreInFourGroupsInTheSameOrder`)
-- Groups fold with a small arrow — **done** (`InsertWindowTests.AFoldedGroupStaysFoldedInTheNextWindow`)
-- Preview below: from above and in perspective — **done** (`InsertWindowTests.EveryKindHasAPictureThatLeavesTheModelAlone`)
-- The preview can be folded, and is then not worked out — **done** (`InsertWindowTests.AFoldedPictureIsNotWorkedOut`)
-- The values come back the next time the same kind is made — **done** (`InsertWindowTests.TheValuesStayForTheNextObjectOfThatKind`). After a restart of Rhino, VisualARQ starts from its own values again (tried twice), as ours does
+- Opens while a command runs that makes an object, and closes with it — **done, unverified (cited test is in no commit)** (`PanelTests.TheCommandOpensItsPanelAndClosesItAgain`)
+- Dockable — **done, unverified (cited test is in no commit)** (`InsertWindowTests.ThePanelTakesTheSettingsWhenItIsOpen`)
+- Groups General, Display, Geometry and Location — **done, unverified (cited test is in no commit)** (`InsertWindowTests.TheSettingsAreInFourGroupsInTheSameOrder`)
+- Groups fold with a small arrow — **done, unverified (cited test is in no commit)** (`InsertWindowTests.AFoldedGroupStaysFoldedInTheNextWindow`)
+- Preview below: from above and in perspective — **done, unverified (cited test is in no commit)** (`InsertWindowTests.EveryKindHasAPictureThatLeavesTheModelAlone`)
+- The preview can be folded, and is then not worked out — **done, unverified (cited test is in no commit)** (`InsertWindowTests.AFoldedPictureIsNotWorkedOut`)
+- The values come back the next time the same kind is made — **done, unverified (cited test is in no commit)** (`InsertWindowTests.TheValuesStayForTheNextObjectOfThatKind`). After a restart of Rhino, VisualARQ starts from its own values again (tried twice), as ours does
 - The same settings afterwards in the properties panel — **done** (`SettingsPage`, the same list of fields)
-- Follows options typed on the command line — **done** (`TypedOptionTests.SeveralOptionsWorkTogetherAndBetweenPoints`)
+- Follows options typed on the command line — **done, unverified (cited test is in no commit)** (`TypedOptionTests.SeveralOptionsWorkTogetherAndBetweenPoints`)
 
 # The object properties dialog
 
@@ -53,16 +53,16 @@ The window of the properties command and of a double click. In Curva Lite both o
 
 # The properties panel
 
-- A page with the icon of the kind in Rhino's panel — **done** (`SettingsPage`; `PanelTests.EveryWallSettingCanBeChanged`)
-- Several objects of one kind change together, in one step — **done** (`PanelTests.SeveralWallsChangeTogetherInOneStep`)
+- A page with the icon of the kind in Rhino's panel — **done, unverified (cited test is in no commit)** (`SettingsPage`; `PanelTests.EveryWallSettingCanBeChanged`)
+- Several objects of one kind change together, in one step — **done, unverified (cited test is in no commit)** (`PanelTests.SeveralWallsChangeTogetherInOneStep`)
 - Different values say so — **done** (`SettingsControl`, "Varies")
-- Wrong values change nothing and say why — **done** (`PanelTests.AValueThatCannotBeUsedChangesNothing`)
+- Wrong values change nothing and say why — **done, unverified (cited test is in no commit)** (`PanelTests.AValueThatCannotBeUsedChangesNothing`)
 - Name, description, style and tag for each kind — **differs**: doors have one style and openings none; section lines have no style
-- Insertion point, with a button to pick another — **done**: the button Location… (`LocationMenu`, `SetPoint`; `SetPointTests`)
-- Path, with a button to pick another curve — **done**: the same button, `SetPath`; `SetPointTests`
+- Insertion point, with a button to pick another — **done, unverified (cited test is in no commit)**: the button Location… (`LocationMenu`, `SetPoint`; `SetPointTests`)
+- Path, with a button to pick another curve — **done, unverified (cited test is in no commit)**: the same button, `SetPath`; `SetPointTests`
 - Groups as in the insert dialog — **done** (`SettingsControl` shows both with `SettingGroups`). No test for the panel
-- Page with parameters — **done**: the page Fields (`FieldTests.AStyleHasAValueAndOneObjectCanHaveAnotherOfItsOwn`)
-- Page with constraints: link to levels and link to guides — **done**: both are on the page Constraints (`ConstraintsPageTests`) (`GuideTests.WhatWasLetGoStays`)
+- Page with parameters — **done, unverified (cited test is in no commit)**: the page Fields (`FieldTests.AStyleHasAValueAndOneObjectCanHaveAnotherOfItsOwn`)
+- Page with constraints: link to levels and link to guides — **done, unverified (cited test is in no commit)**: both are on the page Constraints (`ConstraintsPageTests`) (`GuideTests.WhatWasLetGoStays`)
 - Page with the IFC tag: type and values — **waits on OPO**: the writer takes no plain Rhino geometry with a type (opo-rs#118)
 - Page with section attributes — **differs**: the section style is an attribute of the style and of its parts (`AttributeTests`, `CutHatchTests`), not of one object. **Not built**: not in description
 - Render material and texture mapping of an object — **unsure**: Rhino's own pages are there for a block, but nobody tried whether our shapes follow them
@@ -72,12 +72,12 @@ The window of the properties command and of a double click. In Curva Lite both o
 
 Isocurves and plan visibility are settings of the style and of its parts; the lines say where.
 
-- Show isocurves, or not — **done** as an attribute of the style, in its group Display: off as it starts, or on with a density from 0 (`AttributeTests.IsocurvesAreOffAsTheyStartAndAStyleCanTurnThemOnWithADensity`, `attributes.rs`). Not one for each object
-- Density of isocurves — **done** as an attribute of the style, in its group Display: off as it starts, or on with a density from 0 (`AttributeTests.IsocurvesAreOffAsTheyStartAndAStyleCanTurnThemOnWithADensity`, `attributes.rs`). Not one for each object
-- Plan visibility: hidden in plan — **done** (`PlanVisibilityTests.AHiddenWallIsInNoFloorPlanAndInNoPlanDrawing`, `AHiddenCurtainWallRailingOrStairIsNotSeenWhereTheFloorPlanCuts`)
+- Show isocurves, or not — **done, unverified (cited test is in no commit)** as an attribute of the style, in its group Display: off as it starts, or on with a density from 0 (`AttributeTests.IsocurvesAreOffAsTheyStartAndAStyleCanTurnThemOnWithADensity`, `attributes.rs`). Not one for each object
+- Density of isocurves — **done, unverified (cited test is in no commit)** as an attribute of the style, in its group Display: off as it starts, or on with a density from 0 (`AttributeTests.IsocurvesAreOffAsTheyStartAndAStyleCanTurnThemOnWithADensity`, `attributes.rs`). Not one for each object
+- Plan visibility: hidden in plan — **done, unverified (cited test is in no commit)** (`PlanVisibilityTests.AHiddenWallIsInNoFloorPlanAndInNoPlanDrawing`, `AHiddenCurtainWallRailingOrStairIsNotSeenWhereTheFloorPlanCuts`)
 - Plan visibility: shown when at or below the cut — **done**, as it starts (core `plan_visibility.rs`, `Projection`). Tried: the start for walls, columns, doors, windows, curtain walls and railings
-- Plan visibility: also shown when above the cut but within its level, with the look set in the options — **done** (`PlanVisibilityTests.ASlabAboveTheCutShowsItsOutline`, `TheFileHasOneLookForWhatIsAbove`). Tried: the start for beams, slabs and stairs
-- Plan cut elevation, for doors, windows and openings: by level (the start), middle, or a height — **done** (core `plan_cut.rs`, `PlanCutTests.AHighWindowIsInAPlanDrawingWithItsHoleAndItsSwing`, `AnOpeningMakesAHoleAtAHeight`). All three tried; the height is one in the model
+- Plan visibility: also shown when above the cut but within its level, with the look set in the options — **done, unverified (cited test is in no commit)** (`PlanVisibilityTests.ASlabAboveTheCutShowsItsOutline`, `TheFileHasOneLookForWhatIsAbove`). Tried: the start for beams, slabs and stairs
+- Plan cut elevation, for doors, windows and openings: by level (the start), middle, or a height — **done, unverified (cited test is in no commit)** (core `plan_cut.rs`, `PlanCutTests.AHighWindowIsInAPlanDrawingWithItsHoleAndItsSwing`, `AnOpeningMakesAHoleAtAHeight`). All three tried; the height is one in the model
 
 # The style window
 
@@ -86,22 +86,22 @@ Ours: one window for each kind (`StylesWindow`). Tests: `StyleTests.TheWindowMak
 - List of styles — **done**
 - New style — **done**, but see the next line
 - New style in steps, for walls, columns, doors, windows, stairs and tables — **differs**: the window of the kind makes a style by New and a copy of the first (`StyleTests.TheWindowMakesRenamesChangesAndDeletesStyles`). **Not built**: not in description
-- New style from a Grasshopper definition: choose the file, general values, geometry, parameters — **done** for columns and beams (the wizard of four steps, `GrasshopperStyleTests`); for the other kinds **missing**, see `20-grasshopper-styles.md`. Tried: offered for walls, doors and windows, not for openings; the other kinds were not looked at
+- New style from a Grasshopper definition: choose the file, general values, geometry, parameters — **done, unverified (cited test is in no commit)** for columns and beams (the wizard of four steps, `GrasshopperStyleTests`); for the other kinds **missing**, see `20-grasshopper-styles.md`. Tried: offered for walls, doors and windows, not for openings; the other kinds were not looked at
 - Duplicate — **done**
 - Rename — **done**
-- Delete, refused when in use — **done** (`StyleTests.TheWindowRefusesWhatCannotBe`)
+- Delete, refused when in use — **done, unverified (cited test is in no commit)** (`StyleTests.TheWindowRefusesWhatCannotBe`)
 - Parts of a style as a tree that opens, with new, delete, up and down for parts — **differs**: rows or boxes for each kind
 - Right-click menu in the tree — **differs**: the list has a right-click menu (New, Duplicate, Rename, Delete), the parts have none. **Not built**: not in description
 - Preview from above or in perspective, that can be turned and hidden — **differs**: ours shows the change on the objects in the model (`StyleTests.ThePreviewShowsTheLayers`)
 - Click a part in the preview to choose it — **differs**: a part is chosen in the list. **Not built**: not in description
-- Change is seen before OK, and Cancel puts all back — **done** (`StyleTests.TheCommandOpensItsWindowAndOkOrCancelDecides`)
-- Open on the style of the selected object — **done** (`PropertiesTests.Styled`)
-- Tab Attributes, see below — **done** (`AttributesPage`, `AttributeTests`)
+- Change is seen before OK, and Cancel puts all back — **done, unverified (cited test is in no commit)** (`StyleTests.TheCommandOpensItsWindowAndOkOrCancelDecides`)
+- Open on the style of the selected object — **done, unverified (cited test is in no commit)** (`PropertiesTests.Styled`)
+- Tab Attributes, see below — **done, unverified (cited test is in no commit)** (`AttributesPage`, `AttributeTests`)
 - Tab Geometry — **differs**: there for what each kind has
-- Tab Sizes, with named sizes for a profile: columns, beams, doors, windows, openings (tried) — **done** (`MemberSizeTests.TheWindowAddsChangesAndDeletesASize`, `HoleStyleTests`)
-- Tab Blocks: a 2D and a 3D block as the look of doors, windows, openings, columns, furniture, elements and annotations — **done** (`FurnitureTests.TheStylesWindowChoosesBlocksAndTakesTheSizeFromThem`, `AColumnCanBeDrawnFromABlockWithItsBasePointOnItsPoint`, `AWindowCanBeDrawnFromABlockAndTheWallKeepsItsHole`, `DoorBlockTests`). Beams take none, as tried (`a_column_can_be_drawn_from_blocks_and_a_beam_cannot`)
-- Tab Parameters — **done**: the tab Fields of the window (`FieldTests.AStyleHasAValueAndOneObjectCanHaveAnotherOfItsOwn`)
-- Import and export styles to other files — **done**: `StylesExport` and `StylesImport`, with the blocks that the styles name (`StyleFileTests`, `StyleBlockTests`).
+- Tab Sizes, with named sizes for a profile: columns, beams, doors, windows, openings (tried) — **done, unverified (cited test is in no commit)** (`MemberSizeTests.TheWindowAddsChangesAndDeletesASize`, `HoleStyleTests`)
+- Tab Blocks: a 2D and a 3D block as the look of doors, windows, openings, columns, furniture, elements and annotations — **done, unverified (cited test is in no commit)** (`FurnitureTests.TheStylesWindowChoosesBlocksAndTakesTheSizeFromThem`, `AColumnCanBeDrawnFromABlockWithItsBasePointOnItsPoint`, `AWindowCanBeDrawnFromABlockAndTheWallKeepsItsHole`, `DoorBlockTests`). Beams take none, as tried (`a_column_can_be_drawn_from_blocks_and_a_beam_cannot`)
+- Tab Parameters — **done, unverified (cited test is in no commit)**: the tab Fields of the window (`FieldTests.AStyleHasAValueAndOneObjectCanHaveAnotherOfItsOwn`)
+- Import and export styles to other files — **done, unverified (cited test is in no commit)**: `StylesExport` and `StylesImport`, with the blocks that the styles name (`StyleFileTests`, `StyleBlockTests`).
 
 ## Attributes of a style and of each part
 
@@ -119,37 +119,37 @@ Tried in the styles of walls and slabs. A style starts with everything by object
 | Print width | by layer, by object, default, hairline, a width, no print |
 | Section style | by layer, by object, by clipping plane, custom |
 
-- Layer, and visible or not — **done** (`AttributeTests.EveryKindOfObjectFollowsItsStyle`, `LayerTests`)
-- Render material — **done** (`AttributeTests`, `StyleFileTests`: materials are carried). A material of OPO is a different thing, and stays
-- Seen: color, linetype and its scale, print color, print width — **done** (`AttributeTests.TheChoicesOfThePrintWidthAndTheLineType`)
-- Cut: section style — **done** (`AttributeTests`, `CutHatchTests`)
+- Layer, and visible or not — **done, unverified (cited test is in no commit)** (`AttributeTests.EveryKindOfObjectFollowsItsStyle`, `LayerTests`)
+- Render material — **done, unverified (cited test is in no commit)** (`AttributeTests`, `StyleFileTests`: materials are carried). A material of OPO is a different thing, and stays
+- Seen: color, linetype and its scale, print color, print width — **done, unverified (cited test is in no commit)** (`AttributeTests.TheChoicesOfThePrintWidthAndTheLineType`)
+- Cut: section style — **done, unverified (cited test is in no commit)** (`AttributeTests`, `CutHatchTests`)
 - For spaces (hatch) and documentation (text style, scale, font, height, alignment): see `15-spaces.md` and `16-tags.md`
-- Each by object, by parent, by layer, or by what is seen — **done** (`AttributeTests.TheChoicesOfThePrintWidthAndTheLineType`). The isocurves too (`AttributeTests.IsocurvesAreOffAsTheyStartAndAStyleCanTurnThemOnWithADensity`)
+- Each by object, by parent, by layer, or by what is seen — **done, unverified (cited test is in no commit)** (`AttributeTests.TheChoicesOfThePrintWidthAndTheLineType`). The isocurves too (`AttributeTests.IsocurvesAreOffAsTheyStartAndAStyleCanTurnThemOnWithADensity`)
 
 # Parameters
 
 Values of one's own, on any object, also plain Rhino objects. Description: `docs/behaviour/32-own-fields.md`. Tests: `FieldTests`, `GrasshopperStyleTests`.
 
-- For the document: add, edit, remove, in Rhino's document properties — **done** (`DocumentFieldsPage`; `FieldTests.TheFieldsOfTheFileAreMadeFilteredAndRemovedInTheirWindow`)
-- For a style, with a value that an object can change — **done** (`FieldTests.AStyleHasAValueAndOneObjectCanHaveAnotherOfItsOwn`)
-- For one object, in the properties panel — **done** (`FieldTests.SeveralObjectsShowVariesAndTypingChangesAllOfThem`)
-- Each has a name, a category, a kind of value and a description — **done** (`FieldKind` has the twelve; `FieldTests`). Kinds seen:
+- For the document: add, edit, remove, in Rhino's document properties — **done, unverified (cited test is in no commit)** (`DocumentFieldsPage`; `FieldTests.TheFieldsOfTheFileAreMadeFilteredAndRemovedInTheirWindow`)
+- For a style, with a value that an object can change — **done, unverified (cited test is in no commit)** (`FieldTests.AStyleHasAValueAndOneObjectCanHaveAnotherOfItsOwn`)
+- For one object, in the properties panel — **done, unverified (cited test is in no commit)** (`FieldTests.SeveralObjectsShowVariesAndTypingChangesAllOfThem`)
+- Each has a name, a category, a kind of value and a description — **done, unverified (cited test is in no commit)** (`FieldKind` has the twelve; `FieldTests`). Kinds seen:
 - Which value wins when the document, the style and the object have the same name: needs the mouse
-- Limited to kinds of objects — **done** (`FieldTests.TheFieldsOfTheFileAreMadeFilteredAndRemovedInTheirWindow`)
-- Limited to layers — **done** (`FieldTests.ATagFollowsTheLayerOfItsObjectForAFieldLimitedToLayers`)
-- Shown in tags, labels of spaces and tables — **done** (`FieldTests.TagsShowTheValueOfTheObjectOrOfItsStyleAndFollowChanges`, `ASpaceLabelShowsAFieldOfTheFileAndTheOwnValueOfTheSpace`, `ATypedValueInATableRowBecomesTheObjectsOwnValue`)
+- Limited to kinds of objects — **done, unverified (cited test is in no commit)** (`FieldTests.TheFieldsOfTheFileAreMadeFilteredAndRemovedInTheirWindow`)
+- Limited to layers — **done, unverified (cited test is in no commit)** (`FieldTests.ATagFollowsTheLayerOfItsObjectForAFieldLimitedToLayers`)
+- Shown in tags, labels of spaces and tables — **done, unverified (cited test is in no commit)** (`FieldTests.TagsShowTheValueOfTheObjectOrOfItsStyleAndFollowChanges`, `ASpaceLabelShowsAFieldOfTheFileAndTheOwnValueOfTheSpace`, `ATypedValueInATableRowBecomesTheObjectsOwnValue`)
 
 # Options
 
 Description: `docs/behaviour/31-style-attributes.md` and `41-small-commands.md`.
 
-- For the document: look of what is above the cut — **done** (`PlanVisibilityTests.TheFileHasOneLookForWhatIsAbove`, `OverheadRows`). Tried: a thin, black, continuous line in a new model
-- For the document: a layer for each kind of object — **done** (Document Properties, page Curva Lite; `DocumentLayersTests`). Without a choice the layers are today's (`LayerTests.EveryWallOfARunIsOnTheLayerWhateverIsCurrent`). Overhead display attributes: **done**, see the line above
+- For the document: look of what is above the cut — **done, unverified (cited test is in no commit)** (`PlanVisibilityTests.TheFileHasOneLookForWhatIsAbove`, `OverheadRows`). Tried: a thin, black, continuous line in a new model
+- For the document: a layer for each kind of object — **done, unverified (cited test is in no commit)** (Document Properties, page Curva Lite; `DocumentLayersTests`). Without a choice the layers are today's (`LayerTests.EveryWallOfARunIsOnTheLayerWhateverIsCurrent`). Overhead display attributes: **done**, see the line above
 - For Rhino: language, 11 of them — **not built**: English only, no list, as decided (`docs/behaviour/41-small-commands.md`, section 8)
-- For Rhino: level marks in front, back, left and right views on or off — **done** (`LevelMarksTests.TheSwitchesAreRememberedAndCanBeTurnedOff`, `OnlyViewsThatLookAlongTheHorizonGetMarks`). A captured print without marks: **not tested**
+- For Rhino: level marks in front, back, left and right views on or off — **done, unverified (cited test is in no commit)** (`LevelMarksTests.TheSwitchesAreRememberedAndCanBeTurnedOff`, `OnlyViewsThatLookAlongTheHorizonGetMarks`). A captured print without marks: **not tested**
 - For Rhino: messages in another color — **not possible**: Rhino gives plug-ins no colour for messages, so no switch or colour is on the options page
 - For Rhino: welcome window — **not built**, decided: Curva Lite has no such window
-- For Rhino: scale symbol in parallel views — **done** (`LevelMarksTests.TheScaleBarIsTheLongestRoundLengthThatFits`, `MarksFollowTheZoomAndPerspectiveHasNoScale`). A captured print without it: **not tested**
+- For Rhino: scale symbol in parallel views — **done, unverified (cited test is in no commit)** (`LevelMarksTests.TheScaleBarIsTheLongestRoundLengthThatFits`, `MarksFollowTheZoomAndPerspectiveHasNoScale`). A captured print without it: **not tested**
 - For Rhino: look for a newer version — **not built**, decided: Rhino's Package Manager does that
 
 # Profiles
@@ -158,18 +158,18 @@ Description: `docs/behaviour/31-style-attributes.md` and `41-small-commands.md`.
 2. Select a flat closed curve.
 3. Type a name. A name that is taken asks for another, or to replace it.
 
-- From a curve — **done** (`OwnProfileTests`), for columns and beams only
-- Profile manager: list, new, duplicate, rename, delete when unused — **done** (`Profiles`, `OwnProfilesDialog`; `OwnProfileTests.AProfileThatAStyleUsesCannotBeDeleted`)
-- Give a profile another curve from the model — **done** (the button "Take the selected curve"; `OwnProfileTests`)
+- From a curve — **done, unverified (cited test is in no commit)** (`OwnProfileTests`), for columns and beams only
+- Profile manager: list, new, duplicate, rename, delete when unused — **done, unverified (cited test is in no commit)** (`Profiles`, `OwnProfilesDialog`; `OwnProfileTests.AProfileThatAStyleUsesCannotBeDeleted`)
+- Give a profile another curve from the model — **done, unverified (cited test is in no commit)** (the button "Take the selected curve"; `OwnProfileTests`)
 - Put its curve back in the model — **not built**: not in description
 - Choose what it can be used for: beam, column, railing parts, door, window, curtain wall parts — columns and beams **done**; the others **wait on OPO**: no object takes an own outline for those parts (library#207)
 - Preview — **not built**: not in description; the picture of the profile is the style in the model
 
 # Control points and arrows
 
-- They come on when one object is selected — **done** (`ChangingTests.SelectingAWallOrDoorShowsItsControlPoints`)
+- They come on when one object is selected — **done, unverified (cited test is in no commit)** (`ChangingTests.SelectingAWallOrDoorShowsItsControlPoints`)
 - Rhino's control points on and off, also for several objects — **not built**: only for one selected object, and without Rhino's command. Not in description
-- Object snaps, grid and ortho while dragging or drawing — **done** (`DrawingTests.TypedPointsWorkAsInRhinosOwnLine` for typed points; `PreviewGetPoint` is Rhino's own). No test for object snaps
+- Object snaps, grid and ortho while dragging or drawing — **done, unverified (cited test is in no commit)** (`DrawingTests.TypedPointsWorkAsInRhinosOwnLine` for typed points; `PreviewGetPoint` is Rhino's own). No test for object snaps
 
 # Edit tools
 
@@ -195,8 +195,8 @@ By curves:
 1. Select walls, curtain walls, beams, railings or slabs.
 2. Select the curves. They cut where they seem to cross in the view.
 
-- By points — **done** for walls (`EditToolTests.SplittingAtAPointMakesTwoWalls`); beams, curtain walls, railings in core `edit_tools.rs`
-- By curves (tried for all five kinds) — **done** (`ReachTests.AWallIsSplitWhereACurveCrossesItInTheView`); a slab is cut along the whole polyline, and a true curve is refused with the reason (`ReachTests.ASlabIsSplitAlongAWholePolylineAndACurveIsRefused`)
+- By points — **done, unverified (cited test is in no commit)** for walls (`EditToolTests.SplittingAtAPointMakesTwoWalls`); beams, curtain walls, railings in core `edit_tools.rs`
+- By curves (tried for all five kinds) — **done, unverified (cited test is in no commit)** (`ReachTests.AWallIsSplitWhereACurveCrossesItInTheView`); a slab is cut along the whole polyline, and a true curve is refused with the reason (`ReachTests.ASlabIsSplitAlongAWholePolylineAndACurveIsRefused`)
 
 ## Fillet
 
@@ -211,10 +211,10 @@ By curves:
 | ExtendArcsBy | Arc or Line | Arc |
 The starting values were tried.
 
-- The command — **done** (`EditToolTests.TwoWallsMeetInACornerWithAFilletOfNoRadius`)
+- The command — **done, unverified (cited test is in no commit)** (`EditToolTests.TwoWallsMeetInACornerWithAFilletOfNoRadius`)
 - Each option: radius, join, trim, extend arcs — **differs**: all asked; radius above 0 and arcs **wait on OPO** (opo#65 for beams, railings and curtain walls; for walls opo#70 gives walls along arcs, but a rounded corner between two walls has **no issue**: `target/opo-missing-2.md`); Join makes two walls, curtain walls or railings on one line one object, but a corner stays two objects, because a wall is one straight run (**no issue**: asked for in `target/opo-missing-2.md`); trim off with radius 0 is refused
 - With an arc between the two: for walls it **waits on OPO** (no issue for a corner with an arc; opo#70 is the nearest, `target/opo-missing-2.md`), for beams, railings and curtain walls on opo#65
-- Radius 0, for a straight corner, needs none of that — **done** (`EditToolTests.TwoWallsMeetInACornerWithAFilletOfNoRadius`)
+- Radius 0, for a straight corner, needs none of that — **done, unverified (cited test is in no commit)** (`EditToolTests.TwoWallsMeetInACornerWithAFilletOfNoRadius`)
 
 ## Add, subtract and extract solids
 
@@ -228,11 +228,11 @@ Extract:
 1. Select the object.
 2. Select the solids in it, or choose `All`. Enter.
 
-- Add — **done** (`SolidsTests.AddedSolidsAreJoinedToTheWallInPlanAndInVolume`, `solids.rs`). Other kinds of object use the same code; only walls are tried in Rhino
-- Subtract — **done**, the solid goes away (`SolidsTests.SubtractedSolidsAreTakenOutOfTheWall`)
-- Extract, with `All`, or a click near the solid, which lights up while the cursor is over it — **done** (`SolidKindsTests`, `SolidsTests.ASolidIsChosenOnTheDrawingByClickingNearIt`). `Number` is for scripts
-- A control point in the middle of each solid, to move it — **done** (`SolidsTests.ControlPointInTheMiddleOfASolidMovesIt`)
-- The object can still be changed by its settings — **done**, the solid moves with it (`SolidsTests.ASolidThatIsAddedMovesWithTheWall`). It stays where it is in the frame of the object when the object is stretched
+- Add — **done, unverified (cited test is in no commit)** (`SolidsTests.AddedSolidsAreJoinedToTheWallInPlanAndInVolume`, `solids.rs`). Other kinds of object use the same code; only walls are tried in Rhino
+- Subtract — **done, unverified (cited test is in no commit)**, the solid goes away (`SolidsTests.SubtractedSolidsAreTakenOutOfTheWall`)
+- Extract, with `All`, or a click near the solid, which lights up while the cursor is over it — **done, unverified (cited test is in no commit)** (`SolidKindsTests`, `SolidsTests.ASolidIsChosenOnTheDrawingByClickingNearIt`). `Number` is for scripts
+- A control point in the middle of each solid, to move it — **done, unverified (cited test is in no commit)** (`SolidsTests.ControlPointInTheMiddleOfASolidMovesIt`)
+- The object can still be changed by its settings — **done, unverified (cited test is in no commit)**, the solid moves with it (`SolidsTests.ASolidThatIsAddedMovesWithTheWall`). It stays where it is in the frame of the object when the object is stretched
 
 ## Interferences
 
@@ -246,7 +246,7 @@ Remove:
 1. Select the objects.
 2. Select what cuts them.
 
-- Add — **done** (`SolidsTests.ACutterThatMovesCutsElsewhereAndWhenItIsDeletedTheHoleStays`, `AnObjectOfCurvaLiteCanCutAnother`)
+- Add — **done, unverified (cited test is in no commit)** (`SolidsTests.ACutterThatMovesCutsElsewhereAndWhenItIsDeletedTheHoleStays`, `AnObjectOfCurvaLiteCanCutAnother`)
 - Remove — **done**, also `All` for cutters that were deleted (same test)
 - The cutting objects stay as they are — **done**: the cut follows when they move, and the hole stays when they are deleted (same test)
 
@@ -256,11 +256,11 @@ Remove:
 
 They leave out what is hidden, locked or in a block (`SelectionTests.HiddenAndLockedObjectsAreLeftOut`, `ObjectsInsideABlockAreNotSelected`).
 
-- All objects of the plug-in — **done** (`SelCurvaLite`; `SelectionTests.SelCurvaLiteSelectsEveryObjectOfCurvaLite`)
-- One command for each kind, also for openings (tried) — **done** (`SelectionTests`, one test for each kind; `SelOpenings` too)
-- For walls also: connected walls, and the doors or windows in them (tried) — **done** (`SelectionTests.ConnectedWallsSelectsTheWallsThatJoinThePickedOne`, `ContainedDoorsSelectsTheDoorsInThePickedWall`, `ScriptContainedWindowsSelectsTheWindowsInThePickedWall`)
-- Same kind as the selected one — **done** (`SelSameKind`; `SelectionTests.SameKindUsesTheSelectedObject`, `SameKindWithNothingSelectedAsksForObjectsUntilEnter`). The Sel… commands add to what is selected (`ASelectCommandAddsToWhatIsSelectedAndKeepsThePickedObject`)
-- Same style as the selected one — **done** (`SelSameStyle`; `SelectionTests.SameStyleLeavesOutAnotherStyle`, `SameStyleSelectsTheSlabsOfThatStyleOnly`)
+- All objects of the plug-in — **done, unverified (cited test is in no commit)** (`SelCurvaLite`; `SelectionTests.SelCurvaLiteSelectsEveryObjectOfCurvaLite`)
+- One command for each kind, also for openings (tried) — **done, unverified (cited test is in no commit)** (`SelectionTests`, one test for each kind; `SelOpenings` too)
+- For walls also: connected walls, and the doors or windows in them (tried) — **done, unverified (cited test is in no commit)** (`SelectionTests.ConnectedWallsSelectsTheWallsThatJoinThePickedOne`, `ContainedDoorsSelectsTheDoorsInThePickedWall`, `ScriptContainedWindowsSelectsTheWindowsInThePickedWall`)
+- Same kind as the selected one — **done, unverified (cited test is in no commit)** (`SelSameKind`; `SelectionTests.SameKindUsesTheSelectedObject`, `SameKindWithNothingSelectedAsksForObjectsUntilEnter`). The Sel… commands add to what is selected (`ASelectCommandAddsToWhatIsSelectedAndKeepsThePickedObject`)
+- Same style as the selected one — **done, unverified (cited test is in no commit)** (`SelSameStyle`; `SelectionTests.SameStyleLeavesOutAnotherStyle`, `SameStyleSelectsTheSlabsOfThatStyleOnly`)
 
 ## Update
 
@@ -268,20 +268,20 @@ They leave out what is hidden, locked or in a block (`SelectionTests.HiddenAndLo
 2. Press Update.
 
 - One command for every kind — **differs**: drawings, spaces and tables each have their own (`DrawingChangeTests.ADrawingIsOnlyUpdatedWhenAsked`, `TablePlacingTests.ATableInTheModelIsMadeInOneStepAndKeepsWhatItShowedUntilUpdated`)
-- Most changes show by themselves — **done** (`ChangingTests`)
+- Most changes show by themselves — **done, unverified (cited test is in no commit)** (`ChangingTests`)
 
 # With Rhino
 
-- Move, rotate, copy, mirror, array, cut, copy and paste — **done** (`ChangingTests`, `SharingTests.Pasted`). No test for array
-- Commands that do not work on blocks do nothing — **done** (`ChangingTests.BendChangesNothing`)
-- Explode gives ordinary solids — **done** (`ChangingTests.ExplodingMakesOrdinarySolids`)
-- Opens as blocks without the plug-in — **done** (`SharingTests.WithoutCurvaLiteTheFileHasOrdinaryBlocks`)
+- Move, rotate, copy, mirror, array, cut, copy and paste — **done, unverified (cited test is in no commit)** (`ChangingTests`, `SharingTests.Pasted`). No test for array
+- Commands that do not work on blocks do nothing — **done, unverified (cited test is in no commit)** (`ChangingTests.BendChangesNothing`)
+- Explode gives ordinary solids — **done, unverified (cited test is in no commit)** (`ChangingTests.ExplodingMakesOrdinarySolids`)
+- Opens as blocks without the plug-in — **done, unverified (cited test is in no commit)** (`SharingTests.WithoutCurvaLiteTheFileHasOrdinaryBlocks`)
 - Enter or the space bar repeats the last command — **unsure**: Rhino does it by itself, no test
-- Files of older versions open — **done** (`FollowLevelTests.AFileOfAnOlderVersionFollowsToo`)
+- Files of older versions open — **done, unverified (cited test is in no commit)** (`FollowLevelTests.AFileOfAnOlderVersionFollowsToo`)
 - It offers a copy of a file from an older version — **not built**: not in description; the older file opens as it is and the next save is the new version
 - With another unit, it asks whether styles and profiles are scaled — **differs**: real sizes stay when the model is scaled, and the numbers stay when not, without a question (`UnitTests.WhenTheModelIsScaledTheRealSizesStay`)
 - Templates with a set of styles — **done**: `StylesTemplate` writes the template; see "Styles between files, templates and units"
-- Scale symbol in parallel views — **done**, see "For Rhino: scale symbol" above (`LevelMarksTests`)
+- Scale symbol in parallel views — **done, unverified (cited test is in no commit)**, see "For Rhino: scale symbol" above (`LevelMarksTests`)
 
 # Styles between files, templates and units
 
@@ -310,7 +310,7 @@ Checked in the code and tests of Curva Lite on 20 December 2026. VisualARQ was n
 # In plans, sections and drawings
 
 - Objects show as 2D in a floor plan, and cut in sections — **done**, see the list of each kind
-- One look for what is above the cut — **done** (`PlanVisibilityTests.TheFileHasOneLookForWhatIsAbove`)
+- One look for what is above the cut — **done, unverified (cited test is in no commit)** (`PlanVisibilityTests.TheFileHasOneLookForWhatIsAbove`)
 
 ## Still open, in order of importance for an architect
 
@@ -322,6 +322,6 @@ Checked in the code and tests of Curva Lite on 20 December 2026. VisualARQ was n
 
 Solids on objects of every kind, also with layers, mirroring and copying:
 
-- A hole goes through every layer of a wall, and an added solid has the look of the object — **done** (`SolidsTests.AHoleGoesThroughEveryLayerOfAWallAndWhatIsAddedLooksLikeTheWall`)
+- A hole goes through every layer of a wall, and an added solid has the look of the object — **done, unverified (cited test is in no commit)** (`SolidsTests.AHoleGoesThroughEveryLayerOfAWallAndWhatIsAddedLooksLikeTheWall`)
 - Mirror, rotate and copy take the solids along — see `SolidsTests.AMirroredWallHasItsSolidsMirroredToo` and `ARotatedAndACopiedWallKeepTheirSolids` for what is tried
 - Beams, doors and windows: add, subtract and extract work (`SolidKindsTests.ABeamTakesAndGivesBackSolids`, `ADoorTakesAndGivesBackSolids`, `AWindowTakesAndGivesBackSolids`, run in Rhino on 21 December 2026). Openings — **differs**: an opening is a hole and has no solid of its own, so an added solid does not touch it and is left as it is, with a message (`AnOpeningIsAHoleWithNoSolidSoAnAddedSolidIsLeftAsItIs`). Roofs wait for the roofs (`14-roofs.md`, library#136)
