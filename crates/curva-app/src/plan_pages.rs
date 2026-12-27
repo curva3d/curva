@@ -64,6 +64,16 @@ impl PlanPages {
         self.slots[pane] = PageCache::default();
     }
 
+    /// Forgets the page of every viewport that is not laid out this frame: a closed or hidden one keeps
+    /// none, and with no plan open none is kept at all.
+    pub(crate) fn forget_hidden(&mut self, laid: &[bool]) {
+        for (pane, slot) in self.slots.iter_mut().enumerate() {
+            if !laid.get(pane).copied().unwrap_or(false) {
+                *slot = PageCache::default();
+            }
+        }
+    }
+
     /// The objects of each page shown, one list for each viewport that shows one. An edit's preview is
     /// held until every one of these contains the edit (live-plans spec §3).
     pub(crate) fn shown_objects(&self) -> Vec<&[Arc<curva_document::Object>]> {
@@ -820,6 +830,20 @@ mod tests {
         });
         let cuts = doc.planes_cutting(ClipView::Viewport(0));
         assert!(elevation_faces(&doc, cuts) > plain);
+    }
+
+    #[test]
+    fn a_viewport_not_laid_out_keeps_no_page_and_with_no_plan_open_none_is_kept() {
+        let doc = sample();
+        let style = ViewStyle::default();
+        let mut pages = PlanPages::default();
+        pages.page(0, doc.state(), doc.identity(), 1200.0, &style);
+        pages.page(1, doc.state(), doc.identity(), 1200.0, &style);
+        pages.forget_hidden(&[false, true]);
+        assert!(pages.slots[0].built.is_none() && pages.slots[0].pending.is_none());
+        assert!(pages.slots[1].built.is_some() || pages.slots[1].pending.is_some());
+        pages.forget_hidden(&[]);
+        assert!(pages.slots[1].built.is_none() && pages.slots[1].pending.is_none());
     }
 
     #[test]
