@@ -152,6 +152,19 @@ impl Recipe for RoofOpening {
                     let lifted: Option<Vec<(Point, Point)>> =
                         opening.iter().map(|p| slope_under(&bodies, *p)).collect();
                     let lifted = lifted.ok_or_else(|| Message::new("error.roofopening.square"))?;
+                    if !roof_square::coplanar(
+                        &lifted.iter().map(|(_, on)| *on).collect::<Vec<_>>(),
+                        1.0,
+                    ) {
+                        return Err(Message::new("error.roofopening.square"));
+                    }
+                    let plan_edges = curva_architecture::roofs::ridge_edges(&bodies);
+                    if roof_square::crosses_edges(
+                        &lifted.iter().map(|(_, on)| *on).collect::<Vec<_>>(),
+                        &plan_edges,
+                    ) {
+                        return Err(Message::new("error.roofopening.ridge"));
+                    }
                     // Every corner on one face: a square over a ridge or hip has corners on two.
                     let first = lifted[0].0;
                     if lifted

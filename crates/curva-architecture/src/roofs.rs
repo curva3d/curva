@@ -363,7 +363,7 @@ fn plan_lines(
 /// The roof's ridges, hips and valleys: the edges two sloping faces of the built roof share, where
 /// their normals differ, seen from above. Faces that do not slope up (walls, the eaves' edges) are
 /// left out, so an edge with only one sloping face beside it is not a ridge.
-fn ridge_edges(bodies: &[Body]) -> Vec<(Point, Point)> {
+pub fn ridge_edges(bodies: &[Body]) -> Vec<(Point, Point)> {
     let mut edges: std::collections::BTreeMap<[i64; 6], Vec<(Point, Point, Point)>> =
         std::collections::BTreeMap::new();
     for body in bodies {

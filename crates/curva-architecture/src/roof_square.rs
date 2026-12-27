@@ -67,6 +67,74 @@ pub fn roof_bodies(object: &OpoObject, unit: f64) -> Result<Vec<Body>, String> {
     bodies.map_err(|e| e.to_string())
 }
 
+/// Whether the points lie in one plane, within `tolerance`: the plane through the first three.
+#[must_use]
+pub fn coplanar(points: &[Point], tolerance: f64) -> bool {
+    let [p0, p1, p2] = match points {
+        [a, b, c, ..] => [*a, *b, *c],
+        _ => return false,
+    };
+    let n = cross(sub(p1, p0), sub(p2, p0));
+    let length = dot(n, n).sqrt();
+    if length < 1e-9 {
+        return false;
+    }
+    points
+        .iter()
+        .all(|p| (dot(sub(*p, p0), n) / length).abs() <= tolerance)
+}
+
+/// Whether a plan edge crosses the square in plan: it passes through one of its sides, or it starts
+/// inside the square. A ridge, hip or valley crossing the square is refused.
+#[must_use]
+pub fn crosses_edges(square: &[Point], edges: &[(Point, Point)]) -> bool {
+    edges.iter().any(|&(a, b)| {
+        square
+            .iter()
+            .zip(square.iter().cycle().skip(1))
+            .any(|(&p, &q)| proper_cross(a, b, p, q))
+            || inside(square, a)
+            || inside(square, b)
+    })
+}
+
+fn sub(a: Point, b: Point) -> Point {
+    [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
+}
+
+fn cross(a: Point, b: Point) -> Point {
+    [
+        a[1] * b[2] - a[2] * b[1],
+        a[2] * b[0] - a[0] * b[2],
+        a[0] * b[1] - a[1] * b[0],
+    ]
+}
+
+fn dot(a: Point, b: Point) -> f64 {
+    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+}
+
+fn orient(p: Point, q: Point, r: Point) -> f64 {
+    (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0])
+}
+
+fn proper_cross(a: Point, b: Point, c: Point, d: Point) -> bool {
+    orient(a, b, c) * orient(a, b, d) < 0.0 && orient(c, d, a) * orient(c, d, b) < 0.0
+}
+
+/// Whether a plan point lies inside the closed polygon, by ray casting in plan.
+fn inside(poly: &[Point], p: Point) -> bool {
+    let mut inside = false;
+    for (a, b) in poly.iter().zip(poly.iter().cycle().skip(1)) {
+        if (a[1] > p[1]) != (b[1] > p[1])
+            && p[0] < (b[0] - a[0]) * (p[1] - a[1]) / (b[1] - a[1]) + a[0]
+        {
+            inside = !inside;
+        }
+    }
+    inside
+}
+
 /// The middle of an outline's corners.
 fn centroid(points: &[Point]) -> Option<Point> {
     if points.is_empty() {
@@ -162,5 +230,39 @@ mod tests {
         let before = volume(&bodies);
         let after = volume(&apply(bodies, &[]).expect("nothing to cut"));
         assert!((before - after).abs() < 1e-6);
+    }
+
+    #[test]
+    fn four_corners_in_one_plane_within_a_millimetre_are_coplanar() {
+        let square = [
+            [0.0, 0.0, 0.0],
+            [1000.0, 0.0, 0.0],
+            [1000.0, 1000.0, 0.0],
+            [0.0, 1000.0, 0.0],
+        ];
+        assert!(coplanar(&square, 1.0));
+        let bent = [
+            [0.0, 0.0, 0.0],
+            [1000.0, 0.0, 0.0],
+            [1000.0, 1000.0, 0.0],
+            [0.0, 1000.0, 2.0],
+        ];
+        assert!(!coplanar(&bent, 1.0));
+    }
+
+    #[test]
+    fn a_plan_edge_through_the_square_or_inside_it_crosses_and_one_beside_it_does_not() {
+        let square = [
+            [0.0, 0.0, 0.0],
+            [1000.0, 0.0, 0.0],
+            [1000.0, 1000.0, 0.0],
+            [0.0, 1000.0, 0.0],
+        ];
+        let through = [([500.0, -500.0, 0.0], [500.0, 1500.0, 0.0])];
+        let inside_it = [([100.0, 100.0, 0.0], [900.0, 900.0, 0.0])];
+        let beside = [([2000.0, 0.0, 0.0], [2000.0, 1000.0, 0.0])];
+        assert!(crosses_edges(&square, &through));
+        assert!(crosses_edges(&square, &inside_it));
+        assert!(!crosses_edges(&square, &beside));
     }
 }
