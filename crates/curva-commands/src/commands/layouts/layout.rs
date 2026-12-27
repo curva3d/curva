@@ -12,12 +12,27 @@ const PORTRAIT: &str = "Portrait";
 const LANDSCAPE: &str = "Landscape";
 const TITLE_BLOCK: &str = "TitleBlock";
 const CUSTOM: &str = "Custom";
+/// The option that sets the margins of the new sheet: top, right, bottom and left.
+const MARGINS: &str = "Margins";
 
 /// The sheet size a custom sheet is still waiting for.
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Awaiting {
     Width,
     Height,
+    Margin,
+}
+
+/// The sides in the order the margins are asked: top, right, bottom, left.
+const SIDES: [&str; 4] = ["top", "right", "bottom", "left"];
+
+/// The question for the margin at `index` of the new sheet, in its unit.
+fn margin_request(doc: &Document, index: usize) -> Request {
+    let unit = usual(doc).unit.symbol().to_owned();
+    Request {
+        prompt: Message::with("prompt.layout.margin", vec![SIDES[index].to_owned(), unit]),
+        ..Request::new("prompt.layout.margin", Kind::Number)
+    }
 }
 
 /// The paper sizes as option words: their names without spaces (`A3`, `ANSIB`, `ArchD`).
@@ -64,6 +79,10 @@ pub struct Layout {
     /// The custom size's width, once typed, and the value a custom size is waiting for.
     width: Option<f64>,
     awaiting: Option<Awaiting>,
+    /// The margins the new sheet is to have, when they were set in this command.
+    margins: Option<[f64; 4]>,
+    /// The margins typed so far while they are asked.
+    entered: Vec<f64>,
 }
 
 impl Default for Layout {
@@ -75,6 +94,8 @@ impl Default for Layout {
             details: None,
             width: None,
             awaiting: None,
+            margins: None,
+            entered: Vec::new(),
         }
     }
 }
@@ -133,6 +154,7 @@ impl Layout {
     fn ask(&self) -> Step {
         let mut options = size_words();
         options.push(CUSTOM);
+        options.push(MARGINS);
         options.push(if self.landscape { PORTRAIT } else { LANDSCAPE });
         options.push(TITLE_BLOCK);
         let labels = options
@@ -178,6 +200,9 @@ impl Layout {
 
     fn make(&self, doc: &mut Document, paper: PaperSize, details: usize, name: String) -> Step {
         let id = doc.add_layout(name, paper, self.landscape);
+        if let Some(margins) = self.margins {
+            doc.set_sheet_margins(id, margins);
+        }
         // The new sheet takes the next number in the series, so its title block is never blank.
         let number = doc.next_sheet_number();
         doc.set_layout_text(id, NUMBER, &number);
@@ -218,14 +243,35 @@ impl Command for Layout {
     fn step(&mut self, doc: &mut Document, answer: Option<Answer>) -> Step {
         if let Some(awaiting) = self.awaiting {
             let value = match answer {
-                Some(Answer::Number(n)) if n.is_finite() && n > 0.0 => n,
+                Some(Answer::Number(n))
+                    if n.is_finite() && (n > 0.0 || (awaiting == Awaiting::Margin && n >= 0.0)) =>
+                {
+                    n
+                }
                 _ => return Step::Failed(Message::new("error.layout_size")),
             };
             return match awaiting {
                 Awaiting::Width => {
                     self.width = Some(value);
                     self.awaiting = Some(Awaiting::Height);
-                    Step::Ask(Request::new("prompt.layout.height", Kind::Number))
+                    let unit = usual(doc).unit.symbol().to_owned();
+                    Step::Ask(Request {
+                        prompt: Message::with("prompt.layout.height", vec![unit]),
+                        ..Request::new("prompt.layout.height", Kind::Number)
+                    })
+                }
+                Awaiting::Margin => {
+                    self.entered.push(value);
+                    if self.entered.len() < 4 {
+                        return Step::Ask(margin_request(doc, self.entered.len()));
+                    }
+                    let &[top, right, bottom, left] = self.entered.as_slice() else {
+                        return unexpected();
+                    };
+                    self.margins = Some([top, right, bottom, left]);
+                    self.entered.clear();
+                    self.awaiting = None;
+                    self.ask()
                 }
                 Awaiting::Height => {
                     let Some(width) = self.width else {
@@ -282,7 +328,16 @@ impl Command for Layout {
             }
             Some(Answer::Option(CUSTOM)) => {
                 self.awaiting = Some(Awaiting::Width);
-                Step::Ask(Request::new("prompt.layout.width", Kind::Number))
+                let unit = usual(doc).unit.symbol().to_owned();
+                Step::Ask(Request {
+                    prompt: Message::with("prompt.layout.width", vec![unit]),
+                    ..Request::new("prompt.layout.width", Kind::Number)
+                })
+            }
+            Some(Answer::Option(MARGINS)) => {
+                self.awaiting = Some(Awaiting::Margin);
+                self.entered.clear();
+                Step::Ask(margin_request(doc, 0))
             }
             Some(Answer::Option(word)) => match size_words().iter().position(|w| *w == word) {
                 Some(index) => self.ask_details(PAPER_SIZES[index]),
@@ -414,5 +469,25 @@ mod drawing_on_a_sheet {
         let sheet = doc.layouts()[0].id;
         assert_eq!(doc.state().objects.len(), 1);
         assert_eq!(doc.state().objects[0].space, Some(sheet));
+    }
+}
+
+#[cfg(test)]
+mod margin_option_tests {
+    use crate::commands::run;
+    use curva_document::Document;
+
+    #[test]
+    fn margins_set_in_the_command_are_the_new_sheets_and_a_negative_one_is_refused() {
+        let mut doc = Document::default();
+        run(
+            &mut doc,
+            &["Layout", "Margins", "10", "12", "15", "20", "", "0", ""],
+        );
+        let sheet = doc.layouts()[0].id;
+        assert_eq!(doc.sheet_margins(sheet), [10.0, 12.0, 15.0, 20.0]);
+        let mut refused = Document::default();
+        run(&mut refused, &["Layout", "Margins", "-1"]);
+        assert!(refused.layouts().is_empty());
     }
 }
