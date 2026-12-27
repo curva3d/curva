@@ -495,6 +495,41 @@ struct WallOut {
     report: Report,
 }
 
+/// One wall of the scene at its base height: its solid (when `want`), and its layers' hatches.
+fn built_wall(w: &opo_engine::SceneWall, base: f64, want: bool) -> Result<WallOut, WallError> {
+    let lift = [0.0, 0.0, base];
+    let mut report = Report::default();
+    let started = crate::timing::start();
+    let body = if want {
+        convert::body(&w.body, &mut report)
+    } else {
+        Ok(None)
+    };
+    crate::timing::add(crate::timing::Phase::Solid, started);
+    let body = body.map_err(failed)?.map(|body| body.translated(lift));
+    let mut hatches = Vec::new();
+    for (layer, (area, material)) in w.layers.iter().enumerate() {
+        let loops: Vec<Curve> = convert::hatch_loops(area)
+            .into_iter()
+            .map(|c| c.translated(lift))
+            .collect();
+        if !loops.is_empty() {
+            hatches.push(LayerHatch {
+                loops,
+                layer,
+                material: material.clone(),
+                // The piece's index: set in order below, where it is known.
+                wall: 0,
+            });
+        }
+    }
+    Ok(WallOut {
+        body,
+        hatches,
+        report,
+    })
+}
+
 /// The scene's walls and their layer hatches added to `built`. Walls are independent, so each
 /// chunk of them is built on its own thread, one per core; the results are added in the walls'
 /// order, so the output is the same as building them one by one.
@@ -526,39 +561,7 @@ fn add_walls(
                             .iter()
                             .zip(bases)
                             .zip(want)
-                            .map(|((w, base), want)| {
-                                let lift = [0.0, 0.0, *base];
-                                let mut report = Report::default();
-                                let started = crate::timing::start();
-                                let body = if *want {
-                                    convert::body(&w.body, &mut report)
-                                } else {
-                                    Ok(None)
-                                };
-                                crate::timing::add(crate::timing::Phase::Solid, started);
-                                let body = body.map_err(failed)?.map(|body| body.translated(lift));
-                                let mut hatches = Vec::new();
-                                for (layer, (area, material)) in w.layers.iter().enumerate() {
-                                    let loops: Vec<Curve> = convert::hatch_loops(area)
-                                        .into_iter()
-                                        .map(|c| c.translated(lift))
-                                        .collect();
-                                    if !loops.is_empty() {
-                                        hatches.push(LayerHatch {
-                                            loops,
-                                            layer,
-                                            material: material.clone(),
-                                            // The piece's index: set in order below, where it is known.
-                                            wall: 0,
-                                        });
-                                    }
-                                }
-                                Ok(WallOut {
-                                    body,
-                                    hatches,
-                                    report,
-                                })
-                            })
+                            .map(|((w, base), want)| built_wall(w, *base, *want))
                             .collect::<Vec<_>>()
                     })
                 })
