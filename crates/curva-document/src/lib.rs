@@ -528,6 +528,20 @@ impl Document {
         units::format_length(value, self.state.unit, self.state.length_display)
     }
 
+    /// The length a dimension shows: the model length it measures through a detail on its sheet when both its
+    /// points are in one parallel detail, else its paper length as [`Self::length_text`] shows it.
+    #[must_use]
+    pub fn dimension_length_text(
+        &self,
+        dimension: &annotation::Dimension,
+        space: Option<u64>,
+    ) -> String {
+        match annotation::through_detail(&self.state, dimension, space) {
+            Some(model) => units::format_length(model, self.state.unit, self.state.length_display),
+            None => self.length_text(dimension.value()),
+        }
+    }
+
     /// Names objects.
     pub fn rename(&mut self, ids: &[u64], name: &str) {
         for object in &mut self.state.objects {

@@ -13,6 +13,7 @@ mod leader;
 mod linear;
 mod ordinate;
 mod radial;
+mod sheet_measure;
 mod style;
 mod text;
 
@@ -23,6 +24,7 @@ pub use leader::*;
 pub use linear::*;
 pub use ordinate::*;
 pub use radial::*;
+pub use sheet_measure::through_detail;
 pub use style::*;
 pub use text::*;
 

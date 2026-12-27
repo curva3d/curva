@@ -336,7 +336,13 @@ pub fn annotation_parts(
         | Annotation::Table(_) => {
             return None;
         }
-        Annotation::Dimension(d) => d.parts(&style, scale, typed(&d.text, length(d.value()))),
+        Annotation::Dimension(d) => {
+            let shown = match crate::annotation::through_detail(state, d, space) {
+                Some(model) => crate::units::format_length(model, state.unit, state.length_display),
+                None => length(d.value()),
+            };
+            d.parts(&style, scale, typed(&d.text, shown))
+        }
         Annotation::Radial(r) => {
             let mark = if r.diameter { "Ø" } else { "R" };
             let shown = format!("{mark}{}", length(r.value()));
