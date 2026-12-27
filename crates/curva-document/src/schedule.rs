@@ -724,9 +724,25 @@ impl Document {
         if self.state.levels != before.levels {
             return true;
         }
+        // A room is a curve, not an OPO object: a room table follows the rooms and the outlines
+        // they name, so a moved edge, a deleted room or a renamed one brings the table up to date.
+        let rooms_listed = kinds.contains("room");
+        let room_outlines: std::collections::HashSet<u64> = if rooms_listed {
+            self.state
+                .objects
+                .iter()
+                .filter(|object| object.user_text.contains_key(ROOM_KEY))
+                .filter_map(|object| object.user_text.get(ROOM_OUTLINE_KEY)?.parse().ok())
+                .collect()
+        } else {
+            std::collections::HashSet::new()
+        };
         let relevant = |object: &std::sync::Arc<crate::Object>| {
             is_table(object)
                 || matches!(&object.shape, Shape::Opo(opo) if kinds.contains(&opo.opo_type))
+                || (rooms_listed
+                    && (object.user_text.contains_key(ROOM_KEY)
+                        || room_outlines.contains(&object.id)))
         };
         let earlier: std::collections::HashMap<u64, &std::sync::Arc<crate::Object>> = before
             .objects

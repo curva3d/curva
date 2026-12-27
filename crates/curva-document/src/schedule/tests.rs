@@ -332,3 +332,55 @@ fn a_window_row_gives_its_glazing_area_and_how_it_opens_and_a_shaped_one_no_glaz
     assert_eq!(cell(plain, "type"), "Side hung");
     assert_eq!(cell(arched, "glazing"), "");
 }
+
+/// A closed room outline `width` by 3000 mm, marked as a room that is its own outline.
+fn room_outline(doc: &mut Document, width: f64) -> u64 {
+    let curve = Curve::polyline(
+        vec![
+            [0.0, 0.0, 0.0],
+            [width, 0.0, 0.0],
+            [width, 3000.0, 0.0],
+            [0.0, 3000.0, 0.0],
+        ],
+        true,
+    )
+    .expect("a room");
+    let id = doc.add_shape(Shape::Curve(curve));
+    doc.set_user_text(&[id], super::ROOM_KEY, "1");
+    doc.set_user_text(&[id], super::ROOM_NAME_KEY, "Office");
+    doc.set_user_text(&[id], super::ROOM_OUTLINE_KEY, &id.to_string());
+    doc.set_user_text(&[id], super::ROOM_HEIGHT_KEY, "3000");
+    doc.set_user_text(&[id], super::ROOM_LEVEL_KEY, "");
+    id
+}
+
+#[test]
+fn a_room_table_follows_a_room_whose_edge_moves_and_a_room_that_goes() {
+    let mut doc = Document::default();
+    let room = room_outline(&mut doc, 4000.0);
+    let table = place_table(&mut doc, "Room=room", "rooms", "name,area");
+    doc.refresh_schedules();
+    assert!(content_of(&doc, table).contains("12.00"), "{}", content_of(&doc, table));
+
+    // Its edge moves to 6000 mm: 6 x 3 m is 18 m².
+    let before = doc.state().clone();
+    let curve = Curve::polyline(
+        vec![
+            [0.0, 0.0, 0.0],
+            [6000.0, 0.0, 0.0],
+            [6000.0, 3000.0, 0.0],
+            [0.0, 3000.0, 0.0],
+        ],
+        true,
+    )
+    .expect("a room");
+    doc.replace_shape(room, Shape::Curve(curve));
+    doc.record_change(before);
+    assert!(content_of(&doc, table).contains("18.00"), "{}", content_of(&doc, table));
+
+    // The room goes: the table keeps its headings and lists no room.
+    let before = doc.state().clone();
+    doc.remove(&[room]);
+    doc.record_change(before);
+    assert!(!content_of(&doc, table).contains("18.00"), "{}", content_of(&doc, table));
+}
