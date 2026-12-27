@@ -9,19 +9,13 @@
 //!
 //! A kind is added by its own lane: one `Kind` constant, listed in `KINDS`.
 
-use crate::column_grips::{COLUMN_DEPTH, COLUMN_HEIGHT, COLUMN_ROLL, COLUMN_WIDTH};
 use crate::flip_arrows::point_at_distance;
 use crate::grip_drag::{self, Drag, GripSpot};
-use crate::slab_grips::SLAB_THICKNESS;
-use crate::window_grips::{DOOR_HEIGHT, WINDOW_SILL, WINDOW_TOP};
+use crate::kinds::KINDS;
 use crate::*;
-use curva_architecture::doors::DOOR_TYPE;
-use curva_architecture::members::{BEAM_TYPE, COLUMN_TYPE};
-use curva_architecture::slabs::SLAB_TYPE;
-use curva_architecture::walls::WALL_TYPE;
-use curva_architecture::windows::WINDOW_TYPE;
+use curva_architecture::members::COLUMN_TYPE;
 use curva_commands::DisplayMode;
-use curva_document::opo::{BOUNDARY, OpoObject, PATH};
+use curva_document::opo::{OpoObject, PATH};
 use curva_kernel::Point;
 use curva_viewport::{CPlane, SnapSet, constrained};
 use serde_json::{Value, json};
@@ -95,91 +89,9 @@ pub(crate) struct Kind {
     pub(crate) values: &'static [ValueHandle],
 }
 
-/// The kinds with handles. Each lane adds its own kind here.
-pub(crate) const KINDS: &[Kind] = &[
-    Kind {
-        matches: is_wall,
-        points: PATH,
-        mover: grips_mover,
-        allow: allow_any,
-        point_handles: PointHandles::None,
-        stored_metres: false,
-        values: &[WALL_HEIGHT],
-    },
-    Kind {
-        matches: is_column,
-        points: PATH,
-        mover: member_mover,
-        allow: allow_any,
-        point_handles: PointHandles::Base,
-        stored_metres: true,
-        values: &[COLUMN_HEIGHT, COLUMN_WIDTH, COLUMN_DEPTH, COLUMN_ROLL],
-    },
-    Kind {
-        matches: is_beam,
-        points: PATH,
-        mover: member_mover,
-        allow: allow_any,
-        point_handles: PointHandles::All,
-        stored_metres: true,
-        values: &[],
-    },
-    Kind {
-        matches: is_window,
-        points: HOST,
-        mover: grips_mover,
-        allow: allow_any,
-        point_handles: PointHandles::None,
-        stored_metres: false,
-        values: &[WINDOW_SILL, WINDOW_TOP],
-    },
-    Kind {
-        matches: is_door,
-        points: HOST,
-        mover: grips_mover,
-        allow: allow_any,
-        point_handles: PointHandles::None,
-        stored_metres: false,
-        values: &[DOOR_HEIGHT],
-    },
-    Kind {
-        matches: is_slab,
-        points: BOUNDARY,
-        mover: grips_mover,
-        allow: allow_any,
-        point_handles: PointHandles::None,
-        stored_metres: false,
-        values: &[SLAB_THICKNESS],
-    },
-];
-
-fn is_wall(kind: &str) -> bool {
-    kind == WALL_TYPE
-}
-
-fn is_column(kind: &str) -> bool {
-    kind == COLUMN_TYPE
-}
-
-fn is_beam(kind: &str) -> bool {
-    kind == BEAM_TYPE
-}
-
-fn is_window(kind: &str) -> bool {
-    kind == WINDOW_TYPE
-}
-
-fn is_door(kind: &str) -> bool {
-    kind == DOOR_TYPE
-}
-
-fn is_slab(kind: &str) -> bool {
-    kind == SLAB_TYPE
-}
-
 /// A wall's height, kept in metres and read and written in millimetres. Its corners are moved by
 /// the wall code, so the wall has no point handles here.
-const WALL_HEIGHT: ValueHandle = ValueHandle {
+pub(crate) const WALL_HEIGHT: ValueHandle = ValueHandle {
     name: "wall height grip",
     label: "Height",
     unit: " mm",
@@ -787,6 +699,12 @@ impl Curva {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::column_grips::{COLUMN_HEIGHT, COLUMN_ROLL};
+    use crate::window_grips::{DOOR_HEIGHT, WINDOW_TOP};
+    use curva_architecture::doors::DOOR_TYPE;
+    use curva_architecture::members::BEAM_TYPE;
+    use curva_architecture::walls::WALL_TYPE;
+    use curva_architecture::windows::WINDOW_TYPE;
 
     #[test]
     fn an_anchor_names_its_first_last_or_middle_point() {

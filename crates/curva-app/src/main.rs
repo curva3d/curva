@@ -46,6 +46,7 @@ mod desktop;
 mod dimension_edit;
 mod member_dimensions;
 mod flip_arrows;
+mod kinds;
 mod dimension_layout;
 mod dots;
 mod file_dialogs;
