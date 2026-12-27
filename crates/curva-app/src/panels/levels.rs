@@ -230,6 +230,7 @@ impl Curva {
 
     /// Makes one change from the panel, as one undo step.
     fn apply_change(&mut self, change: Change) {
+        let mut refused = false;
         self.undoable(|doc| {
             match change {
                 Change::Current(id) => {
@@ -257,7 +258,7 @@ impl Curva {
                     doc.set_level_elevation(id, height);
                 }
                 Change::Delete(id) => {
-                    doc.remove_level(id);
+                    refused = !doc.remove_level(id);
                 }
                 Change::Building(id, building) => {
                     doc.put_level_in_building(id, building);
@@ -270,6 +271,10 @@ impl Curva {
             // Walls move and stretch with their levels.
             doc.refresh_history();
         });
+        if refused {
+            let line = self.text.render(&Message::new("ui.levels.delete_refused"));
+            self.processor.note(line);
+        }
     }
 
     /// Applies the building, sub-level and saved-state changes, inside the undo step `apply_change` opens.
