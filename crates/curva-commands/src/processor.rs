@@ -101,6 +101,12 @@ enum TypedLock {
 
 /// Reads `25`, `<30` or `25<30`. A positive, finite distance only, in any typed unit; any
 /// finite angle.
+/// A typed length: a sum such as `3000/2` first, then a length with its unit as `parse_length`
+/// reads it.
+fn typed_length(text: &str, unit: Unit) -> Option<f64> {
+    crate::typed_input::evaluate(text).or_else(|| parse_length(text, unit))
+}
+
 fn parse_lock(text: &str, unit: Unit) -> Option<TypedLock> {
     let distance = |part: &str| parse_length(part, unit).filter(|d| *d > 0.0);
     let angle = |part: &str| part.trim().parse::<f64>().ok().filter(|v| v.is_finite());
@@ -279,7 +285,7 @@ impl Processor {
     /// number, or the size along the step's direction at the pointer.
     fn live(&self, doc: &Document, cursor: Option<Point>, typed: &str) -> Live {
         let cursor = cursor.map(|at| self.constrained(doc, at));
-        let typed_number = parse_length(typed, doc.state().unit);
+        let typed_number = typed_length(typed, doc.state().unit);
         // A size measured along a direction follows the pointer until a number is typed.
         let along = cursor.and_then(|at| self.request()?.along_value(at));
         Live {
@@ -551,7 +557,7 @@ impl Processor {
             Kind::Point => parse_point(typed, self.last_point, doc.work_frame(), doc.state().unit)
                 .map(Answer::Point)
                 .ok_or_else(|| Message::with("error.bad_point", vec![typed.to_owned()])),
-            Kind::PointOrNumber => parse_length(typed, doc.state().unit)
+            Kind::PointOrNumber => typed_length(typed, doc.state().unit)
                 .map(Answer::Number)
                 .or_else(|| {
                     parse_point(typed, self.last_point, doc.work_frame(), doc.state().unit)
@@ -568,7 +574,7 @@ impl Processor {
             Kind::Edges => Err(Message::new("error.pick_edges")),
             Kind::Faces => Err(Message::new("error.pick_faces")),
             Kind::MeshParts => Err(Message::new("error.pick_mesh_parts")),
-            Kind::PickPart => parse_length(typed, doc.state().unit)
+            Kind::PickPart => typed_length(typed, doc.state().unit)
                 .map(Answer::Number)
                 .ok_or_else(|| Message::new("error.pick_part")),
             Kind::Choice => Err(Message::with(
@@ -1339,5 +1345,19 @@ mod tests {
         assert_eq!(doc.state().objects.len(), 3);
         processor.submit(&mut doc, "undo");
         assert_eq!(doc.state(), &before);
+    }
+}
+
+#[cfg(test)]
+mod typed_length_tests {
+    use super::*;
+
+    #[test]
+    fn a_typed_sum_is_a_number_and_a_length_still_reads_as_before() {
+        assert_eq!(typed_length("3000/2", Unit::Millimetres), Some(1500.0));
+        assert_eq!(
+            typed_length("20mm", Unit::Metres),
+            parse_length("20mm", Unit::Metres)
+        );
     }
 }

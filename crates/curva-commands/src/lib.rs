@@ -7,6 +7,7 @@ pub mod recipe;
 mod repairing;
 pub mod selection_report;
 mod text;
+pub mod typed_input;
 mod working;
 
 use curva_document::Document;
