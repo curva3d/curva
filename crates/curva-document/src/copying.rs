@@ -42,6 +42,7 @@ impl Document {
         self.copy_memory(&originals, &new, &change);
         self.copy_details(&originals, &new);
         self.remap_spaces(&originals, &new, &change, &move_point);
+        self.tie_to_guides(&new);
         new
     }
 

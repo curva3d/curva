@@ -514,6 +514,7 @@ impl Document {
             .objects
             .retain(|object| !ids.contains(&object.id));
         self.selection.retain(|id| !ids.contains(id));
+        self.clear_ties_to(&ids);
     }
 
     /// Moves objects by a vector, by hand: they let go of their ties to guides, and what is tied

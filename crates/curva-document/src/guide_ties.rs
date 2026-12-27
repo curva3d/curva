@@ -1,11 +1,12 @@
-//! Guides that move what is tied to them. A guide with Enabled on moves the corners of walls tied
-//! to it, by the part of its move that is square to it: sliding a guide along itself moves nothing.
-//! Only a whole move of a guide does this; dragging one of its ends only changes its line, so
-//! nothing tied moves then. A wall ties its corners to the guides they lie on when it is made,
-//! whether or not a guide is enabled; a corner at the crossing of two guides is tied to both, and
-//! each guide moves it by its own square part. A corner moved by hand lets go of its ties.
+//! Guides that move what is tied to them. A guide with Enabled on moves the corners of walls and
+//! slabs tied to it, by the part of its move that is square to it: sliding a guide along itself
+//! moves nothing. Only a whole move of a guide does this; dragging one of its ends only changes its
+//! line, so nothing tied moves then. An object ties its corners to the guides they lie on when it
+//! is made or copied, whether or not a guide is enabled; a corner at the crossing of two guides is
+//! tied to both, and each guide moves it by its own square part. A corner moved by hand lets go of
+//! its ties, and deleting a guide clears the ties to it.
 
-use crate::opo::PATH;
+use crate::opo::{BOUNDARY, OpoObject, PATH};
 use crate::tie::{Place, Tie};
 use crate::{Document, Shape};
 use curva_kernel::Point;
@@ -17,8 +18,15 @@ pub const ENABLED_KEY: &str = ".curva.va.guide.enabled";
 /// with this key is a guide.
 pub const GUIDE_LABEL_KEY: &str = ".curva.va.guide.label";
 
-/// How many guides one corner of a wall can be tied to: the crossing of two.
+/// How many guides one corner can be tied to: the crossing of two.
 const TIES_PER_CORNER: usize = 2;
+
+/// The input that holds an object's corners: a wall's path or a slab's boundary.
+fn corner_input(object: &OpoObject) -> Option<&'static str> {
+    [PATH, BOUNDARY]
+        .into_iter()
+        .find(|key| object.inputs.contains_key(*key))
+}
 
 /// The part of the move `by` that is square to the line from `start` to `end`, or `None` for a
 /// line with no length.
@@ -75,45 +83,70 @@ impl Document {
             .is_some_and(|object| object.user_text.contains_key(ENABLED_KEY))
     }
 
-    /// Ties each corner of a wall to the guides it lies on, replacing the wall's ties. Returns how
-    /// many ties were made. A corner keeps up to two; a wall with no path ties nothing.
-    pub fn tie_corners_on_guides(&mut self, wall: u64) -> usize {
-        let Some(corners) = self
-            .opo_object(wall)
-            .and_then(|object| object.inputs.get(PATH))
-            .cloned()
-        else {
-            return 0;
-        };
-        let guides: Vec<u64> = self.state.objects.iter().map(|object| object.id).collect();
-        let lines: Vec<(u64, Point, Point)> = guides
-            .into_iter()
-            .filter_map(|guide| {
-                let (start, end) = self.guide_line(guide)?;
-                Some((guide, start, end))
-            })
-            .collect();
+    /// Ties each corner of the given walls and slabs to the guides it lies on, replacing their
+    /// ties; an object with no corners, or no corner on a guide, ends with none. Returns how many
+    /// ties were made.
+    pub fn tie_to_guides(&mut self, ids: &[u64]) -> usize {
+        let lines = self.guide_lines();
         let within = 1.0 / self.state().unit.millimetres();
-        let mut ties = vec![None; corners.len() * TIES_PER_CORNER];
         let mut made = 0;
-        for (index, &corner) in corners.iter().enumerate() {
-            let on: Vec<&(u64, Point, Point)> = lines
+        for &id in ids {
+            let Some(corners) = self.opo_object(id).and_then(|object| {
+                let key = corner_input(object)?;
+                object.inputs.get(key).cloned()
+            }) else {
+                continue;
+            };
+            let mut ties = vec![None; corners.len() * TIES_PER_CORNER];
+            for (index, &corner) in corners.iter().enumerate() {
+                let on = lines
+                    .iter()
+                    .filter(|(_, start, end)| on_segment(corner, *start, *end, within))
+                    .take(TIES_PER_CORNER);
+                for (slot, &(guide, start, _)) in on.enumerate() {
+                    ties[index * TIES_PER_CORNER + slot] = Some(Tie {
+                        object: guide,
+                        part: None,
+                        place: Place::Start,
+                        at: start,
+                    });
+                    made += 1;
+                }
+            }
+            self.set_ties(id, ties);
+        }
+        made
+    }
+
+    /// Clears the ties to objects that are gone, so no object keeps a tie to nothing.
+    pub(crate) fn clear_ties_to(&mut self, gone: &std::collections::BTreeSet<u64>) {
+        for object in &mut self.state.objects {
+            if object
+                .ties
                 .iter()
-                .filter(|(_, start, end)| on_segment(corner, *start, *end, within))
-                .take(TIES_PER_CORNER)
-                .collect();
-            for (slot, &&(guide, start, _)) in on.iter().enumerate() {
-                ties[index * TIES_PER_CORNER + slot] = Some(Tie {
-                    object: guide,
-                    part: None,
-                    place: Place::Start,
-                    at: start,
-                });
-                made += 1;
+                .flatten()
+                .any(|tie| gone.contains(&tie.object))
+            {
+                let object = std::sync::Arc::make_mut(object);
+                for slot in &mut object.ties {
+                    if matches!(slot, Some(tie) if gone.contains(&tie.object)) {
+                        *slot = None;
+                    }
+                }
             }
         }
-        self.set_ties(wall, ties);
-        made
+    }
+
+    /// Every guide with its start and end as they are now.
+    fn guide_lines(&self) -> Vec<(u64, Point, Point)> {
+        self.state
+            .objects
+            .iter()
+            .filter_map(|object| {
+                let (start, end) = self.guide_line(object.id)?;
+                Some((object.id, start, end))
+            })
+            .collect()
     }
 
     /// Where a guide's start and end are now, if the object is a guide.
@@ -168,19 +201,22 @@ impl Document {
             })
             .map(|object| object.id)
             .collect();
-        for wall in followers {
-            self.follow_wall(wall, &guides, by);
+        for id in followers {
+            self.follow_object(id, &guides, by);
         }
         self.refresh_history();
     }
 
-    /// Moves one wall's tied corners for the guides that moved, and writes its ties back.
-    fn follow_wall(&mut self, wall: u64, guides: &[u64], by: Point) {
-        let Some(mut object) = self.opo_object(wall).cloned() else {
+    /// Moves one object's tied corners for the guides that moved, and writes its ties back.
+    fn follow_object(&mut self, id: u64, guides: &[u64], by: Point) {
+        let Some(mut object) = self.opo_object(id).cloned() else {
             return;
         };
-        let mut ties = self.ties_of(wall);
-        let Some(path) = object.inputs.get_mut(PATH) else {
+        let Some(key) = corner_input(&object) else {
+            return;
+        };
+        let mut ties = self.ties_of(id);
+        let Some(corners) = object.inputs.get_mut(key) else {
             return;
         };
         for (slot_index, slot) in ties.iter_mut().enumerate() {
@@ -198,7 +234,7 @@ impl Document {
             };
             let corner_index = slot_index / TIES_PER_CORNER;
             let (Some(delta), Some(corner)) =
-                (square_part(by, start, end), path.get_mut(corner_index))
+                (square_part(by, start, end), corners.get_mut(corner_index))
             else {
                 continue;
             };
@@ -209,15 +245,14 @@ impl Document {
             ];
             tie.at = start;
         }
-        self.replace_shape(wall, Shape::Opo(object));
-        self.set_ties(wall, ties);
+        self.replace_shape(id, Shape::Opo(object));
+        self.set_ties(id, ties);
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::opo::OpoObject;
 
     /// A guide along x from the origin, labelled as the guide command labels one.
     fn guide_along_x(doc: &mut Document) -> u64 {
@@ -239,7 +274,7 @@ mod tests {
         let mut doc = Document::default();
         let guide = guide_along_x(&mut doc);
         let wall = wall_from_origin(&mut doc);
-        assert_eq!(doc.tie_corners_on_guides(wall), 1);
+        assert_eq!(doc.tie_to_guides(&[wall]), 1);
         (doc, guide, wall)
     }
 
@@ -281,7 +316,7 @@ mod tests {
         ));
         doc.set_user_text(&[b], GUIDE_LABEL_KEY, "B");
         let wall = wall_from_origin(&mut doc);
-        assert_eq!(doc.tie_corners_on_guides(wall), 2);
+        assert_eq!(doc.tie_to_guides(&[wall]), 2);
         doc.set_guide_enabled(a, true);
         doc.set_guide_enabled(b, true);
         doc.translate(&[a], [0.0, 1000.0, 0.0]);
@@ -299,5 +334,38 @@ mod tests {
         let hand = corner(&doc, wall, 0);
         doc.translate(&[guide], [0.0, 1000.0, 0.0]);
         assert_eq!(corner(&doc, wall, 0), hand);
+    }
+
+    #[test]
+    fn a_slab_corner_on_a_guide_follows_it_too() {
+        let mut doc = Document::default();
+        let guide = guide_along_x(&mut doc);
+        let slab = doc.add_opo(OpoObject::new("IfcSlab").with_input(
+            BOUNDARY,
+            vec![[0.0; 3], [4000.0, 0.0, 0.0], [4000.0, 3000.0, 0.0]],
+        ));
+        assert_eq!(doc.tie_to_guides(&[slab]), 2);
+        doc.set_guide_enabled(guide, true);
+        doc.translate(&[guide], [0.0, 500.0, 0.0]);
+        let outline = &doc.opo_object(slab).expect("the slab").inputs[BOUNDARY];
+        assert_eq!(outline[0], [0.0, 500.0, 0.0]);
+        assert_eq!(outline[1], [4000.0, 500.0, 0.0]);
+        assert_eq!(outline[2], [4000.0, 3000.0, 0.0]);
+    }
+
+    #[test]
+    fn deleting_a_guide_clears_the_ties_to_it() {
+        let (mut doc, guide, wall) = setup();
+        doc.remove(&[guide]);
+        assert!(doc.ties_of(wall).iter().all(Option::is_none));
+    }
+
+    #[test]
+    fn a_copy_holds_a_tie_only_where_its_corner_lies_on_a_guide() {
+        let (mut doc, _guide, wall) = setup();
+        let away = doc.copy(&[wall], [0.0, 5000.0, 0.0]);
+        assert!(doc.ties_of(away[0]).iter().all(Option::is_none));
+        let on = doc.copy(&[wall], [1000.0, 0.0, 0.0]);
+        assert!(doc.ties_of(on[0])[0].is_some());
     }
 }

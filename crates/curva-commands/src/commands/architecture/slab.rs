@@ -7,7 +7,7 @@
 use super::wall::OFFSET;
 use crate::Message;
 use crate::commands::arguments::objects;
-use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef, Value};
+use crate::recipe::{Context, Edit, Made, OptionDef, Recipe, StepDef, Value};
 use curva_architecture::slabs::{self, BOUNDARY, SLAB_TYPE};
 use curva_document::Shape;
 use curva_document::levels::OnLevel;
@@ -160,6 +160,11 @@ impl Recipe for Slab {
         Ok(Made {
             add,
             message: (!cx.previewing).then(|| Message::new("done.slab")),
+            edits: if cx.previewing {
+                Vec::new()
+            } else {
+                vec![Edit::TieToGuides]
+            },
             ..Made::default()
         })
     }
