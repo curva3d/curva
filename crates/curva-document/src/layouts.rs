@@ -508,6 +508,23 @@ impl Document {
         })
     }
 
+    /// The detail on `layout` whose frame holds the sheet point `at`: the one drawn last wins where
+    /// frames overlap. A frame on a hidden or locked layer cannot be picked, as objects cannot.
+    /// Returns the frame's object and the detail.
+    #[must_use]
+    pub fn detail_at(&self, layout: u64, at: [f64; 2]) -> Option<(u64, &Detail)> {
+        let layout = self.layout(layout)?;
+        layout.details.iter().rev().find_map(|detail| {
+            let pickable = self
+                .layer_of(detail.frame)
+                .and_then(|id| self.layers().iter().find(|layer| layer.id == id))
+                .is_none_or(|layer| layer.visible && !layer.locked);
+            let [[x0, y0], [x1, y1]] = self.frame_extent(detail.frame)?;
+            let inside = (x0..=x1).contains(&at[0]) && (y0..=y1).contains(&at[1]);
+            (pickable && inside).then_some((detail.frame, detail))
+        })
+    }
+
     /// Adds a detail on `layout`, framed by the rectangle `frame` already on its sheet.
     pub fn add_detail(&mut self, layout: u64, detail: Detail) {
         if let Some(layout) = self.state.layouts.iter_mut().find(|l| l.id == layout) {
@@ -928,5 +945,51 @@ mod flat_view_tests {
             assert_eq!(flat_view_axes(key), Some((way, up)));
             assert_eq!(flat_view_looking(way), Some(key));
         }
+    }
+
+    #[test]
+    fn the_detail_drawn_last_is_the_one_a_sheet_point_picks() {
+        use curva_kernel::Curve;
+        let mut doc = Document::default();
+        let sheet = doc.add_layout("Sheet".to_owned(), paper_size("A3").unwrap(), true);
+        doc.set_space(Some(sheet));
+        let rect = |doc: &mut Document, [x0, y0, x1, y1]: [f64; 4]| {
+            doc.add(
+                Curve::polyline(
+                    vec![[x0, y0, 0.0], [x1, y0, 0.0], [x1, y1, 0.0], [x0, y1, 0.0]],
+                    true,
+                )
+                .unwrap(),
+            )
+        };
+        let big = rect(&mut doc, [0.0, 10.0, 400.0, 80.0]);
+        let small = rect(&mut doc, [100.0, 20.0, 300.0, 60.0]);
+        for frame in [big, small] {
+            doc.add_detail(
+                sheet,
+                Detail {
+                    frame,
+                    projection: "Top".to_owned(),
+                    target: [0.0; 3],
+                    distance: 100.0,
+                    scale: Some(0.02),
+                    display: "Wireframe".to_owned(),
+                    locked: false,
+                    hidden_layers: Vec::new(),
+                    look: None,
+                },
+            );
+        }
+        // Where the frames overlap, the one drawn last (the small one) is picked.
+        assert_eq!(doc.detail_at(sheet, [200.0, 40.0]).map(|(f, _)| f), Some(small));
+        // Where only the big one is, it is picked.
+        assert_eq!(doc.detail_at(sheet, [50.0, 40.0]).map(|(f, _)| f), Some(big));
+        // Nothing outside both frames.
+        assert!(doc.detail_at(sheet, [500.0, 40.0]).is_none());
+        // A frame on a hidden layer cannot be picked, so the big one shows through.
+        let other = doc.add_layer("Hidden frame".to_owned());
+        doc.move_to_layer(&[small], other);
+        doc.set_layer_visible(other, false);
+        assert_eq!(doc.detail_at(sheet, [200.0, 40.0]).map(|(f, _)| f), Some(big));
     }
 }

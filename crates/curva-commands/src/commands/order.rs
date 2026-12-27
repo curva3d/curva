@@ -397,6 +397,7 @@ pub(super) const ORDER: &[&str] = &[
     "EnableClippingPlane",
     "DisableClippingPlane",
     "SectionStyle",
+    "NorthArrow",
     "ZoomExtents",
     "4View",
     "UndoView",
