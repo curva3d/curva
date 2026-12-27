@@ -127,7 +127,7 @@ mod tests {
         doc.select(&[id]);
         let processor = run(&mut doc, &["area"]);
         assert!(
-            processor.log()[0].contains("Surface area of all faces: 190.000 mm²"),
+            processor.log()[0].contains("Surface area of all faces, curves and meshes picked: 190.000 mm²"),
             "{:?}",
             processor.log()
         );
