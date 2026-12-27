@@ -4,7 +4,7 @@
 
 use crate::Message;
 use crate::commands::arguments::{objects, point};
-use crate::recipe::{Context, Derived, Edit, Made, OptionDef, Recipe, StepDef};
+use crate::recipe::{Context, Derived, Edit, Made, OptionDef, Recipe, StepDef, Target};
 use curva_architecture::doors::{DoorSize, FIT_WIDTH_MM};
 use curva_architecture::walls::WALL_TYPE;
 use curva_document::Shape;
@@ -82,7 +82,10 @@ impl Recipe for WallSplit {
                 from: wall,
                 history: None,
             }],
-            edits: vec![Edit::WallPath(wall, first)],
+            edits: vec![
+                Edit::WallPath(wall, first),
+                Edit::Follow(vec![(wall, vec![Target::Kept(wall), Target::Added(0)])]),
+            ],
             message: Some(Message::new("done.wallsplit")),
             ..Made::default()
         })

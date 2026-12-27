@@ -585,6 +585,22 @@ impl<R: Recipe> RecipeCommand<R> {
                     }
                 }
                 Edit::Rehost(moves) => rehost(doc, moves, &added),
+                Edit::Follow(pairs) => {
+                    let remap: Vec<(u64, Vec<u64>)> = pairs
+                        .into_iter()
+                        .map(|(old, targets)| {
+                            let became = targets
+                                .into_iter()
+                                .filter_map(|t| match t {
+                                    Target::Kept(id) => Some(id),
+                                    Target::Added(i) => added.get(i).copied(),
+                                })
+                                .collect();
+                            (old, became)
+                        })
+                        .collect();
+                    curva_architecture::followers::remap_walls(doc, &remap);
+                }
                 Edit::LayerNew(path) => {
                     let layer = doc.layer_at_path(&path);
                     doc.move_to_layer(&added, layer);

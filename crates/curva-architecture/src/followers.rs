@@ -5,7 +5,7 @@
 //! command bar says so, once for the change.
 
 use crate::roofs::ROOF_TYPE;
-use crate::slab_walls::{outline_for_record, record_of};
+use crate::slab_walls::{FOLLOWS, outline_for_record, record_of, record_value};
 use crate::slabs::SLAB_TYPE;
 use curva_document::Document;
 use curva_document::Shape;
@@ -78,6 +78,52 @@ pub fn followers_of_walls(doc: &Document, walls: &[u64]) -> Vec<&'static str> {
     names
 }
 
+/// Puts the walls a change made in the records of the followers that named the old wall. Each entry is an old
+/// wall and the walls it became, in order: a split or a trim gives its pieces, a join gives the wall that kept
+/// its place. A wall that is not in a record changes nothing. The command makes this part of its own undo step,
+/// and the hook that follows rebuilds the outlines from the new walls.
+pub fn remap_walls(doc: &mut Document, remap: &[(u64, Vec<u64>)]) {
+    let affected: Vec<u64> = doc
+        .state()
+        .objects
+        .iter()
+        .filter_map(|object| match &object.shape {
+            Shape::Opo(opo) if KINDS.contains(&opo.opo_type.as_str()) => {
+                record_of(&opo.values).map(|record| (object.id, record))
+            }
+            _ => None,
+        })
+        .filter(|(_, record)| {
+            record
+                .walls
+                .iter()
+                .any(|wall| remap.iter().any(|(old, _)| old == wall))
+        })
+        .map(|(id, _)| id)
+        .collect();
+    for id in affected {
+        let Some(record) = doc.opo_object(id).and_then(|o| record_of(&o.values)) else {
+            continue;
+        };
+        let mut walls: Vec<u64> = Vec::new();
+        for wall in &record.walls {
+            let became: Vec<u64> = match remap.iter().find(|(old, _)| old == wall) {
+                Some((_, to)) => to.clone(),
+                None => vec![*wall],
+            };
+            for id in became {
+                if !walls.contains(&id) {
+                    walls.push(id);
+                }
+            }
+        }
+        let updated = FollowsWalls { walls, ..record };
+        doc.edit_opo(id, |o| {
+            o.values.insert(FOLLOWS.to_owned(), record_value(&updated));
+        });
+    }
+}
+
 /// Puts `outline` on a follower without recording a step: the change that called the hook is the
 /// step, and an undo of it restores the follower too.
 fn set_boundary(doc: &mut Document, id: u64, outline: Vec<Point>) {
@@ -91,7 +137,6 @@ fn set_boundary(doc: &mut Document, id: u64, outline: Vec<Point>) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::slab_walls::{FOLLOWS, record_value};
     use crate::walls::WALL_TYPE;
     use curva_document::floor_area::Measure;
     use curva_document::opo::{OpoObject, PATH};
@@ -216,5 +261,51 @@ mod tests {
         doc.remove(&walls[..1]);
         assert_eq!(extent(&doc, slab), before);
         assert!(doc.opo_object(roof).is_some());
+    }
+
+    #[test]
+    fn a_split_wall_keeps_both_followers_and_a_piece_made_thicker_moves_both_and_one_undo_each() {
+        let (mut doc, walls, slab, roof) = house();
+        let before = extent(&doc, slab);
+        // Split the east wall at its middle: the first half keeps its id, the far half is a new wall.
+        let east = walls[1];
+        let split_before = doc.state().clone();
+        let far = doc.add_opo(wall([8000.0, 3000.0, 0.0], [8000.0, 6000.0, 0.0], 0.3));
+        doc.edit_opo(east, |o| {
+            o.inputs.insert(
+                curva_document::opo::PATH.to_owned(),
+                vec![[8000.0, 0.0, 0.0], [8000.0, 3000.0, 0.0]],
+            );
+        });
+        remap_walls(&mut doc, &[(east, vec![east, far])]);
+        doc.record_change(split_before);
+        assert_eq!(extent(&doc, slab), before, "the split changes no outline");
+        assert_eq!(
+            record_of(&doc.opo_object(roof).expect("the roof").values)
+                .expect("a record")
+                .walls
+                .len(),
+            5
+        );
+        // The far half made 100 mm thicker: the slab's east face moves 50 mm out, the roof's too.
+        let thick_before = doc.state().clone();
+        doc.edit_opo(far, |o| {
+            o.values
+                .insert("layers".into(), json!([{ "thickness": 0.4 }]));
+        });
+        doc.record_change(thick_before);
+        assert!(
+            (extent(&doc, slab).1 - 8200.0).abs() < 1e-3,
+            "slab {:?}",
+            extent(&doc, slab)
+        );
+        assert!(
+            (extent(&doc, roof).1 - 8700.0).abs() < 1e-3,
+            "roof {:?}",
+            extent(&doc, roof)
+        );
+        doc.undo();
+        assert!((extent(&doc, slab).1 - 8150.0).abs() < 1e-3);
+        assert!((extent(&doc, roof).1 - 8650.0).abs() < 1e-3);
     }
 }

@@ -5,7 +5,7 @@
 
 use crate::Message;
 use crate::commands::arguments::objects;
-use crate::recipe::{Context, Edit, Made, OptionDef, Recipe, StepDef};
+use crate::recipe::{Context, Edit, Made, OptionDef, Recipe, StepDef, Target};
 use curva_architecture::walls::WALL_TYPE;
 use curva_document::Shape;
 use curva_document::opo::{OpoObject, PATH};
@@ -88,7 +88,10 @@ impl Recipe for WallJoin {
         Ok(Made {
             replace,
             remove: vec![downstream],
-            edits: vec![Edit::WallPath(upstream, path)],
+            edits: vec![
+                Edit::WallPath(upstream, path),
+                Edit::Follow(vec![(downstream, vec![Target::Kept(upstream)])]),
+            ],
             message: Some(Message::new("done.walljoin")),
             ..Made::default()
         })

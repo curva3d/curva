@@ -194,6 +194,7 @@ pub(crate) fn cut_made(
             .into_iter()
             .filter(|opening| !kept.contains(opening)),
     );
+    made.edits.push(Edit::Follow(vec![(wall, target.clone())]));
     made.edits.push(Edit::Rehost(
         rehost
             .iter()

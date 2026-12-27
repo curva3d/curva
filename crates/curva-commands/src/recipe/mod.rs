@@ -139,6 +139,9 @@ pub enum Edit {
     /// Re-hosts openings on the pieces of a cut wall: each entry is an opening, its new distance
     /// along the wall, and the object it goes on.
     Rehost(Vec<(Target, u64, f64)>),
+    /// A wall a change cut, split or joined, and the walls it became (by target, once made): the followers that
+    /// named it take those walls in their records, in the same step.
+    Follow(Vec<(u64, Vec<Target>)>),
     /// Unlocks every locked object.
     UnlockAll,
     /// Puts these objects in one new group.
