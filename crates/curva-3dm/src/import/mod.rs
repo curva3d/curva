@@ -374,10 +374,15 @@ fn adopt_profiles_of_new(
         .collect();
     let used: Vec<u64> = imported.iter().map(|(_, old)| *old).collect();
     let map = doc.adopt_own_profiles(from, &used);
+    // Written straight into the document, without a change of its own: the import is one undo
+    // step, recorded by the caller.
     for (object, old) in imported {
-        let here = map.get(&old).copied();
-        doc.edit_opo(object, |opo| opo.own_profile = here);
+        if let Some(mut opo) = doc.opo_object(object).cloned() {
+            opo.own_profile = map.get(&old).copied();
+            doc.replace_shape(object, Shape::Opo(opo));
+        }
     }
+    doc.refresh_history();
 }
 
 /// The own profiles a file keeps as document text, restored with their ids, so that the members

@@ -2,7 +2,7 @@
 //! same ids, names, curves (a circle stays a circle) and base points, and new ones made after the
 //! file is opened get ids past the old ones.
 
-use curva_document::{Document, ProfileCurve};
+use curva_document::{Document, ProfileCurve, Shape};
 use curva_kernel::Curve;
 
 /// A circle of radius 100 mm in the profile's plane: its area is pi x 100^2 mm2.
@@ -64,4 +64,24 @@ fn profiles_come_back_from_a_3dm_file_with_their_ids_names_and_curves() {
         .add_own_profile("Next", l_shape(), Vec::new(), [0.0, 0.0])
         .expect("a new name");
     assert!(next > l_id && next > round_id, "{next}");
+}
+
+#[test]
+fn an_import_is_one_undo_step() {
+    // The file holds a circle; the import brings it in, and the caller records the import as one
+    // change, so a single undo takes the whole import away.
+    let mut file = Document::default();
+    file.add_shape(Shape::Curve(
+        curva_kernel::Curve::circle([0.0, 0.0, 0.0], 100.0).expect("a circle"),
+    ));
+    let model = through_a_file(&file);
+
+    let mut doc = Document::default();
+    let before = doc.state().clone();
+    curva_3dm::import::import(&model, &mut doc);
+    doc.record_change(before.clone());
+    assert!(!doc.state().objects.is_empty(), "the import brought the circle in");
+
+    assert!(doc.undo());
+    assert_eq!(doc.state().objects, before.objects, "one undo removes all of it");
 }
