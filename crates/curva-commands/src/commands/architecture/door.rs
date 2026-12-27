@@ -255,6 +255,10 @@ fn from_curve(
     if above.abs() > 0.5 && (above - base_mm(cx, host.wall)).abs() > 0.5 {
         return Err("error.curve.not_on_floor");
     }
+    // A Kind is set for the floor: a door of a Kind on its base alone is refused.
+    if size.opo_type.is_some() && above.abs() > 0.5 {
+        return Err("error.door.kind_not_floor");
+    }
     let mut door = OpoObject::new(DOOR_TYPE).hosted(host);
     door.values = size.values();
     Ok((door, host, size, !outline.rectangle))
@@ -708,6 +712,30 @@ mod from_curves_tests {
         assert!(
             log.iter().any(|l| l.contains("already in that place")),
             "{log:?}"
+        );
+    }
+
+    #[test]
+    fn a_door_kind_on_a_curve_on_the_base_is_refused_and_says_why() {
+        let mut doc = Document::default();
+        run(
+            &mut doc,
+            &["wall", "baseoffset", "500", "0,0", "5000,0", ""],
+        );
+        let curve = upright(&mut doc, 1000.0, 1900.0, 500.0, 2600.0);
+        let before = doc.state().objects.len();
+        let mut processor = Processor::default();
+        processor.submit(&mut doc, "door");
+        processor.submit(&mut doc, "kind");
+        processor.submit(&mut doc, "double");
+        processor.submit(&mut doc, "fromcurves");
+        doc.select(&[curve]);
+        processor.submit(&mut doc, "");
+        assert_eq!(doc.state().objects.len(), before, "no door of that Kind");
+        assert!(
+            processor.log().iter().any(|l| l.contains("floor")),
+            "{:?}",
+            processor.log()
         );
     }
 }

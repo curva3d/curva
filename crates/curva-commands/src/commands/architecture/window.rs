@@ -292,6 +292,10 @@ fn from_curve(
         "rectangle"
     };
     let mut size = size(cx);
+    // A Kind is a rectangle's: set on a curve that is not a rectangle-like loop, it is refused.
+    if size.opo_type.is_some() && !outline.rectangle {
+        return Err("error.window.kind_not_rectangle");
+    }
     size.width = Some(outline.width * unit);
     size.height = Some(outline.height * unit);
     size.choices =
@@ -603,6 +607,37 @@ mod from_curves_tests {
         assert!(
             log.iter().any(|l| l.contains("already in that place")),
             "{log:?}"
+        );
+    }
+
+    /// A closed ellipse standing in the wall's plane, 1000 wide and 1200 high, centred at (1500, 1500).
+    fn round(doc: &mut Document) -> u64 {
+        let points: Vec<[f64; 3]> = (0..=16)
+            .map(|i| {
+                let t = std::f64::consts::TAU * f64::from(i) / 16.0;
+                [1500.0 + 500.0 * t.cos(), 0.0, 1500.0 + 600.0 * t.sin()]
+            })
+            .collect();
+        doc.add(Curve::polyline(points, false).expect("a curve"))
+    }
+
+    #[test]
+    fn a_kind_on_a_round_curve_is_refused_and_says_why() {
+        let mut doc = wall_on(None);
+        let curve = round(&mut doc);
+        let before = doc.state().objects.len();
+        let mut processor = Processor::default();
+        processor.submit(&mut doc, "window");
+        processor.submit(&mut doc, "kind");
+        processor.submit(&mut doc, "fixed");
+        processor.submit(&mut doc, "fromcurves");
+        doc.select(&[curve]);
+        processor.submit(&mut doc, "");
+        assert_eq!(doc.state().objects.len(), before, "no window of that Kind");
+        assert!(
+            processor.log().iter().any(|l| l.contains("rectangle")),
+            "{:?}",
+            processor.log()
         );
     }
 }
