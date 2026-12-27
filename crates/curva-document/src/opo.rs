@@ -97,6 +97,9 @@ pub struct OpoObject {
     /// own sizes are in [`OpoObject::values`] either way; a changed style updates them.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub style: Option<StyleRef>,
+    /// For a column under a slab or roof, the link to the cover it stops under.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cover: Option<Cover>,
 }
 
 /// The style an object takes its section from: a style's name, and the named size of that style
@@ -108,9 +111,10 @@ pub struct StyleRef {
     /// The named size of the style, or `None` for `Other`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub size: Option<String>,
-    /// For a column under a slab or roof, the link to the cover it stops under.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub cover: Option<Cover>,
+    /// The values the style set on this object, by name. A value the style sets follows the style
+    /// unless the object has its own value for it, which then stays.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub from_style: Vec<String>,
 }
 
 impl OpoObject {

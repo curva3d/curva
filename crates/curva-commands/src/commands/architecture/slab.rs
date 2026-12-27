@@ -187,6 +187,7 @@ impl Recipe for Slab {
             }
             slab.values.clone_from(&values);
             slab.style = Some(StyleRef {
+                from_style: Vec::new(),
                 name: cx.name(STYLE),
                 size: None,
             });

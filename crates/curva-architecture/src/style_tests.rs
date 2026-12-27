@@ -434,6 +434,7 @@ fn column_on(doc: &mut curva_document::Document, style: &str, size: Option<&str>
     let mut object = curva_document::opo::OpoObject::new(crate::members::COLUMN_TYPE);
     object.values.insert("width".into(), serde_json::json!(0.3));
     object.style = Some(curva_document::opo::StyleRef {
+        from_style: Vec::new(),
         name: style.into(),
         size: size.map(str::to_owned),
     });
@@ -611,6 +612,7 @@ fn layered_member(doc: &mut curva_document::Document, opo_type: &str, style: &st
     let mut object = curva_document::opo::OpoObject::new(opo_type);
     object.values.insert("layers".into(), layers);
     object.style = Some(curva_document::opo::StyleRef {
+        from_style: Vec::new(),
         name: style.into(),
         size: None,
     });
@@ -648,6 +650,7 @@ fn a_slab_keeps_its_own_thickness_when_its_style_changes() {
         .values
         .insert(crate::slabs::OWN_KEY.into(), serde_json::json!({ "1": 0.25 }));
     object.style = Some(curva_document::opo::StyleRef {
+        from_style: Vec::new(),
         name: "Floor".into(),
         size: None,
     });
@@ -682,6 +685,7 @@ fn a_door_follows_its_named_size_and_one_undo_takes_it_back() {
     }));
     let mut object = curva_document::opo::OpoObject::new(crate::doors::DOOR_TYPE);
     object.style = Some(curva_document::opo::StyleRef {
+        from_style: Vec::new(),
         name: "Single".into(),
         size: Some("Single".into()),
     });
@@ -696,4 +700,53 @@ fn a_door_follows_its_named_size_and_one_undo_takes_it_back() {
     assert_eq!(width(&doc), Some(1.0));
     assert!(doc.undo());
     assert_eq!(width(&doc), None, "one undo takes the door's width back");
+}
+
+#[test]
+fn a_style_value_follows_the_style_unless_the_object_typed_its_own() {
+    let mut doc = curva_document::Document::default();
+    assert!(doc.add_object_style(curva_document::ObjectStyle {
+        kind: "door".into(),
+        name: "Single".into(),
+        sizes: vec![curva_document::ObjectSize {
+            name: "Single".into(),
+            width: 900.0,
+            height: 2100.0,
+            values: Default::default(),
+        }],
+        layers: vec![],
+        next_layer_id: 0,
+        extra: Default::default(),
+        values: [("frame_width".to_owned(), serde_json::json!(0.1))]
+            .into_iter()
+            .collect(),
+    }));
+    let door = |doc: &mut curva_document::Document, typed: Option<f64>| {
+        let mut object = curva_document::opo::OpoObject::new(crate::doors::DOOR_TYPE);
+        if let Some(t) = typed {
+            object.values.insert("frame_width".into(), serde_json::json!(t));
+        }
+        object.style = Some(curva_document::opo::StyleRef {
+            name: "Single".into(),
+            size: Some("Single".into()),
+            from_style: vec![],
+        });
+        doc.add_opo(object)
+    };
+    let plain = door(&mut doc, None);
+    let typed = door(&mut doc, Some(0.05));
+    let frame = |doc: &curva_document::Document, id: u64| {
+        doc.opo_object(id).expect("there").values.get("frame_width").and_then(|v| v.as_f64())
+    };
+    assert_eq!(frame(&doc, plain), None);
+    let changed = change_style(&mut doc, "Single", |doc| {
+        doc.edit_object_style("door", "Single", |s| {
+            s.values.insert("frame_width".into(), serde_json::json!(0.12));
+        });
+    });
+    assert_eq!(changed, 2);
+    assert_eq!(frame(&doc, plain), Some(0.12), "a value the style sets reaches the object");
+    assert_eq!(frame(&doc, typed), Some(0.05), "the object's own typed value stays");
+    assert!(doc.undo());
+    assert_eq!(frame(&doc, plain), None, "one undo takes the style value back");
 }

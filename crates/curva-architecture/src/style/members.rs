@@ -88,6 +88,7 @@ pub fn paste_style(
         .find(|s| s.kind == kind && s.name == member.name)?;
     let name = doc.bring_object_style(record);
     Some(StyleRef {
+        from_style: Vec::new(),
         name,
         size: member.size.clone(),
     })
@@ -99,6 +100,7 @@ pub fn paste_style(
 struct Refresh {
     values: Vec<(String, Value)>,
     style: Option<StyleRef>,
+    from_style: Vec<String>,
 }
 
 impl Refresh {
@@ -139,6 +141,7 @@ fn refresh_of(
             }
             None => {
                 refresh.style = Some(StyleRef {
+                    from_style: Vec::new(),
                     name: record.name.clone(),
                     size: None,
                 });
@@ -149,6 +152,13 @@ fn refresh_of(
         let Some(member) = object.style.as_ref() else {
             return refresh;
         };
+        for (key, value) in &record.values {
+            let typed = object.values.contains_key(key) && !member.from_style.contains(key);
+            if !typed && object.values.get(key) != Some(value) {
+                refresh.values.push((key.clone(), value.clone()));
+            }
+        }
+        refresh.from_style = record.values.keys().cloned().collect();
         let Some(size_name) = member.size.as_deref() else {
             return refresh;
         };
@@ -163,6 +173,7 @@ fn refresh_of(
             }
             None => {
                 refresh.style = Some(StyleRef {
+                    from_style: Vec::new(),
                     name: record.name.clone(),
                     size: None,
                 });
@@ -215,12 +226,16 @@ pub fn refresh_members(doc: &mut Document, style: &str) -> usize {
         if refresh.is_empty() {
             continue;
         }
+        let from_style = refresh.from_style;
         doc.edit_opo(id, |object| {
             for (key, value) in refresh.values {
                 object.values.insert(key, value);
             }
             if let Some(style) = refresh.style {
                 object.style = Some(style);
+            }
+            if let Some(member) = object.style.as_mut() {
+                member.from_style = from_style;
             }
         });
         changed += 1;
