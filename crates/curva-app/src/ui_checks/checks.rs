@@ -102,6 +102,7 @@ pub(crate) fn steps(options: &Options) -> Result<Vec<Step>, String> {
         "wall-keyboard" => wall_keyboard(),
         "box-keyboard" => box_keyboard(),
         "held-drag" => held_drag(),
+        "live-boolean" => live_boolean(),
         other => {
             return Err(format!(
                 "no check called {other:?}; the checks are layouts, typing, command-line, options, escape, previews, snapping, clipboard, architecture, dimensions, panels, top-row, specialization, print-steps, command-bar, descriptions, print, plan-hatch, plan-print, plan-view and gumball"
