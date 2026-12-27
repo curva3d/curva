@@ -466,6 +466,8 @@ mod landing_rise_tests {
 pub enum Piece {
     /// A flight, from `start` to `end` along the path.
     Slope { start: f64, end: f64 },
+    /// A corner between two legs, from `start` to `end` along the path: it takes no rise.
+    Corner { start: f64, end: f64 },
     /// A rest landing, level, from `start` to `end` along the path.
     Level { start: f64, end: f64 },
 }
@@ -580,5 +582,83 @@ mod piece_tests {
                 end: 50.0
             }]
         );
+    }
+}
+
+/// The pieces of a whole path, in order along it: each leg's flights and rest landings, and the
+/// corner between two legs, measured along the path from its first point. The sloped pieces are
+/// what the rise is taken over; corners and landings take none.
+#[must_use]
+pub fn path_pieces(path: &[Point], width: f64, every: f64, landing: f64) -> Vec<Piece> {
+    let legs = legs_of(path, width);
+    let mut pieces = Vec::new();
+    let mut at = 0.0;
+    let mut previous_end: Option<f64> = None;
+    for leg in &legs {
+        let run_start = at + leg.start_trim;
+        if let Some(end) = previous_end {
+            pieces.push(Piece::Corner {
+                start: end,
+                end: run_start,
+            });
+        }
+        for piece in straight_pieces(leg.run, every, landing) {
+            pieces.push(match piece {
+                Piece::Slope { start, end } => Piece::Slope {
+                    start: start + run_start,
+                    end: end + run_start,
+                },
+                Piece::Level { start, end } => Piece::Level {
+                    start: start + run_start,
+                    end: end + run_start,
+                },
+                Piece::Corner { start, end } => Piece::Corner {
+                    start: start + run_start,
+                    end: end + run_start,
+                },
+            });
+        }
+        previous_end = Some(run_start + leg.run);
+        at += leg.start_trim + leg.run + leg.end_trim;
+    }
+    pieces
+}
+
+#[cfg(test)]
+mod path_piece_tests {
+    use super::*;
+
+    /// The 50 m right-angle path, 1.2 m wide: two 25 m legs, each trimmed 0.6 m at the corner.
+    fn bent() -> Vec<Point> {
+        vec![
+            [0.0, 0.0, 0.0],
+            [25000.0, 0.0, 0.0],
+            [25000.0, 25000.0, 0.0],
+        ]
+    }
+
+    /// With no landings: the first leg's flight, the corner from 24.4 m to 25.6 m, then the second
+    /// flight. The sloped length is the run, 48.8 m.
+    #[test]
+    fn a_bent_path_has_its_corner_between_its_flights() {
+        let pieces = path_pieces(&bent(), 1200.0, 0.0, 1500.0);
+        assert_eq!(
+            pieces,
+            vec![
+                Piece::Slope {
+                    start: 0.0,
+                    end: 24400.0
+                },
+                Piece::Corner {
+                    start: 24400.0,
+                    end: 25600.0
+                },
+                Piece::Slope {
+                    start: 25600.0,
+                    end: 50000.0
+                },
+            ]
+        );
+        assert!((sloped_length(&pieces) - 48800.0).abs() < 1e-9);
     }
 }
