@@ -236,6 +236,8 @@ pub(crate) struct Picking {
     /// How the view draws, which says whether a crossing box also takes objects by the faces
     /// it touches, as Rhino 8 does in Shaded and not in Wireframe.
     pub(crate) style: curva_viewport::Style,
+    /// The objects this pane hides by its own layers; a pick never finds them (`pane_hidden`).
+    pub(crate) hidden: std::sync::Arc<Vec<u64>>,
 }
 
 impl Picking {
@@ -495,6 +497,7 @@ impl Curva {
             self.panes[pane].gestures.pressed_with
         };
         let picking = Picking {
+            hidden: self.panes[pane].hidden.clone(),
             camera: self.panes[pane].camera,
             origin: response.rect.min,
             size,
@@ -649,12 +652,11 @@ impl Curva {
             self.outlines
                 .in_box(&p.camera, p.local(from), p.local(to), p.size, &p.style)
         } else {
-            let under = self.filtered_picks(self.outlines.pick_all(
-                &p.camera,
-                p.local(from),
-                p.size,
-                PICK_REACH,
-            ));
+            let under = self.filtered_picks(
+                self.outlines
+                    .pick_all(&p.camera, p.local(from), p.size, PICK_REACH),
+                &p.hidden,
+            );
             // Several objects under the pointer: ask which one, as Rhino does (#530).
             if under.len() > 1 {
                 self.open_selection_menu(from, under, (p.shift, p.remove));
@@ -662,7 +664,7 @@ impl Curva {
             }
             under
         };
-        let hits = self.picked_with_groups(&self.filtered_picks(hits));
+        let hits = self.picked_with_groups(&self.filtered_picks(hits, &p.hidden));
         let before = self.doc.selection();
         let chosen = combined_selection(before.clone(), hits, p.shift, p.remove);
         self.doc.select(&chosen);
