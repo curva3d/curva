@@ -277,6 +277,35 @@ mod tests {
     }
 
     #[test]
+    fn an_old_line_and_a_new_line_with_the_same_settings_draw_the_same() {
+        let outline = |old: bool| {
+            let mut doc = Document::default();
+            doc.add_body(Body::cuboid([2.0, -5.0, 0.0], [6.0, 10.0, 10.0]).unwrap());
+            let line = if old {
+                let object = doc
+                    .add(Curve::polyline(vec![[0.0, 0.0, 0.0], [10.0, 0.0, 0.0]], false).unwrap());
+                doc.set_user_text(&[object], "curva.va.section.viewer", "1");
+                doc.set_user_text(&[object], "curva.va.section.depth", "3000");
+                doc.set_user_text(&[object], "curva.va.section.reference", "S1");
+                object
+            } else {
+                section_line(&mut doc, "3000")
+            };
+            draw(&mut doc, line);
+            drawn(&doc)
+                .iter()
+                .map(|o| o.curve().and_then(|c| c.length().ok()).unwrap_or(0.0))
+                .collect::<Vec<f64>>()
+        };
+        let (old, new) = (outline(true), outline(false));
+        assert!(!new.is_empty());
+        assert_eq!(old.len(), new.len());
+        for (a, b) in old.iter().zip(&new) {
+            assert!((a - b).abs() < 1e-6, "{a} vs {b}");
+        }
+    }
+
+    #[test]
     fn a_box_cut_through_the_middle_gives_one_closed_outline_of_its_size() {
         let mut doc = Document::default();
         // Across the line at y = 0, between its ends: 6 wide, 10 tall.
