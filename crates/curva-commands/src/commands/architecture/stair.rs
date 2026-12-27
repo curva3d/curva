@@ -33,6 +33,8 @@ const COMFORT_MIN: &str = "ComfortMin";
 const COMFORT_MAX: &str = "ComfortMax";
 /// The word the stair's plan text starts with, UP unless it is given another.
 const UP_TEXT: &str = "UpText";
+/// Whether the plan draws the direction arrow, which runs down the stair from the upper end.
+const ARROWS: &str = "Arrows";
 /// The number of steps a stair starts with, whatever its height, as tried in VisualARQ 3.2: only
 /// the riser changes.
 const STEP_COUNT: u32 = 15;
@@ -77,6 +79,7 @@ impl Recipe for Stair {
         OptionDef::distance(COMFORT_MIN, STEP_RULE.0, false),
         OptionDef::distance(COMFORT_MAX, STEP_RULE.1, false),
         OptionDef::name(UP_TEXT, "UP"),
+        OptionDef::toggle(ARROWS, true),
         OptionDef::undo(),
     ];
 
@@ -283,6 +286,8 @@ struct Settings {
     comfort_mm: (f64, f64),
     /// The word the plan text starts with.
     up_text: String,
+    /// Whether the plan draws the direction arrow.
+    arrows: bool,
 }
 
 fn settings(cx: &Context<'_>, unit: f64) -> Settings {
@@ -319,6 +324,7 @@ fn settings(cx: &Context<'_>, unit: f64) -> Settings {
         first_number: cx.number(FIRST_NUMBER).round().max(0.0),
         comfort_mm: (cx.number(COMFORT_MIN) * unit, cx.number(COMFORT_MAX) * unit),
         up_text: cx.name(UP_TEXT),
+        arrows: cx.toggle(ARROWS),
     }
 }
 
@@ -365,6 +371,9 @@ fn shaped(points: &[Point], set: &Settings, floor: f64, unit: f64) -> Option<Opo
     object
         .values
         .insert(stairs::PLAN_UP_TEXT.to_owned(), set.up_text.clone().into());
+    object
+        .values
+        .insert(stairs::PLAN_ARROWS.to_owned(), set.arrows.into());
     Some(object)
 }
 

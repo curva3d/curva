@@ -230,3 +230,45 @@ fn a_tread_number_falls_inside_its_own_tread() {
         }
     }
 }
+
+#[test]
+fn the_floor_above_sees_the_stair_with_dn_at_its_upper_end_and_an_arrow_down() {
+    // The stair runs along +x from 0 to 4 m, so its upper end is the far one.
+    let path = [[0.0, 0.0, 0.0], [4000.0, 0.0, 0.0]];
+    let v = values(size(), Style::Default, None);
+    let data = plan_of(STRAIGHT, &path, &v, 1.0).expect("a plan");
+    let dn = &data.from_above.texts;
+    assert_eq!(dn.len(), 1);
+    assert_eq!(dn[0].text.content, "DN");
+    assert!(
+        (dn[0].text.origin[0] - 4000.0).abs() < 1e-6 && (dn[0].text.origin[1] - 150.0).abs() < 1e-6,
+        "{:?}",
+        dn[0].text.origin
+    );
+    // The arrow: a shaft from the upper end one metre down the stair, and its head at the tip.
+    let symbols: Vec<&PlanCurve> = data
+        .from_above
+        .curves
+        .iter()
+        .filter(|c| c.role == PlanRole::Symbol)
+        .collect();
+    assert_eq!(symbols.len(), 2, "a shaft and a head");
+    let tip = symbols[0].curve.sample().expect("samples");
+    assert!((tip[tip.len() - 1][0] - 3000.0).abs() < 1e-6, "{tip:?}");
+}
+
+#[test]
+fn the_arrow_goes_when_arrows_are_off_and_the_dn_stays() {
+    let path = [[0.0, 0.0, 0.0], [4000.0, 0.0, 0.0]];
+    let mut v = values(size(), Style::Default, None);
+    v.insert(PLAN_ARROWS.to_owned(), serde_json::json!(false));
+    let data = plan_of(STRAIGHT, &path, &v, 1.0).expect("a plan");
+    assert!(
+        data.from_above
+            .curves
+            .iter()
+            .all(|c| c.role != PlanRole::Symbol),
+        "no arrow from above"
+    );
+    assert_eq!(data.from_above.texts[0].text.content, "DN");
+}
