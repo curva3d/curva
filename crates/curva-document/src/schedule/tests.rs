@@ -570,3 +570,92 @@ fn a_group_shows_the_sum_of_its_lengths_on_its_row() {
     assert!(lines[2].contains("2.000"));
     assert!(lines[3].contains("4.000"));
 }
+
+#[test]
+fn a_table_grid_gives_its_column_edges_and_the_column_a_point_is_in() {
+    let mut doc = Document::default();
+    let wall = add_wall(&mut doc, 1000.0);
+    let table = place_table(&mut doc, "Walls=IfcWall", "walls", "name,length,count");
+    doc.refresh_schedules();
+    let edges = doc.table_edges(table).expect("a table has edges");
+    let shown: Vec<f64> = doc
+        .table_columns_of(table)
+        .iter()
+        .filter(|c| c.shown)
+        .map(|c| c.width)
+        .collect();
+    assert_eq!(edges.top.len(), shown.len() + 1);
+    assert_eq!(edges.bottom.len(), edges.top.len());
+    // Each edge lies as far from the anchor as the widths before it.
+    let start = edges.top[0];
+    let mut across = 0.0;
+    for (k, width) in shown.iter().enumerate() {
+        across += width;
+        assert!((edges.top[k + 1][0] - start[0] - across).abs() < 1e-6);
+    }
+    // A point just left and just right of the first edge is in neighbouring columns.
+    let edge = edges.top[1][0];
+    let y = start[1];
+    assert_eq!(doc.table_column_at(table, [edge - 1.0, y, 0.0]), Some(0));
+    assert_eq!(doc.table_column_at(table, [edge + 1.0, y, 0.0]), Some(1));
+    // The middle of the first column is the name column, which cell_target types into.
+    let middle = (edges.top[0][0] + edges.top[1][0]) / 2.0;
+    assert_eq!(doc.table_column_at(table, [middle, y, 0.0]), Some(0));
+    assert_eq!(doc.cell_target(table, 1, 0), Ok((wall, "name")));
+    assert!(doc.cell_target(table, 1, 1).is_err());
+}
+
+#[test]
+fn a_column_cannot_be_dragged_narrower_than_its_longest_word() {
+    let mut doc = Document::default();
+    add_wall(&mut doc, 1000.0);
+    let table = place_table(&mut doc, "Walls=IfcWall", "walls", "name,length,count");
+    doc.refresh_schedules();
+    let width = doc
+        .table_columns_of(table)
+        .iter()
+        .find(|c| c.shown)
+        .map_or(0.0, |c| c.width);
+    let min = doc.table_min_column_width(table, 0);
+    assert!(min > 0.0);
+    assert!(min <= width + 1e-6);
+}
+
+#[test]
+fn the_grid_of_a_table_scales_with_its_unit() {
+    for (scale, label) in [(1.0, "mm"), (0.001, "m")] {
+        let mut doc = Document::default();
+        let style = doc.current_annotation_style();
+        let id = doc.add_shape(Shape::Annotation(Annotation::Text(Text {
+            content: "a\nb".to_owned(),
+            origin: [1000.0 * scale, 2000.0 * scale, 0.0],
+            x: [1.0, 0.0, 0.0],
+            y: [0.0, 1.0, 0.0],
+            height: 250.0 * scale,
+            font: None,
+            align: TextAlign::Left,
+            style,
+            columns: vec![
+                crate::annotation::Column {
+                    width: 4000.0 * scale,
+                    align: TextAlign::Left,
+                },
+                crate::annotation::Column {
+                    width: 2000.0 * scale,
+                    align: TextAlign::Left,
+                },
+            ],
+            heading_rows: 1,
+            total_rows: 0,
+        })));
+        doc.set_user_text(&[id], TABLE_KEY, "1");
+        let edges = doc.table_edges(id).expect("a table has edges");
+        assert!((edges.top[1][0] - 5000.0 * scale).abs() < 1e-9, "{label}");
+        assert!((edges.top[2][0] - 7000.0 * scale).abs() < 1e-9, "{label}");
+        let y = 2000.0 * scale;
+        let at = |model: f64| [(1000.0 + model) * scale, y, 0.0];
+        assert_eq!(doc.table_column_at(id, at(3999.0)), Some(0), "{label}");
+        assert_eq!(doc.table_column_at(id, at(4001.0)), Some(1), "{label}");
+        assert_eq!(doc.table_column_at(id, at(6001.0)), None, "{label}");
+    }
+}

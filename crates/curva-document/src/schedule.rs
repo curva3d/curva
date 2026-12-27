@@ -855,6 +855,24 @@ pub fn builds_on_this_thread() -> usize {
     BUILDS.with(std::cell::Cell::get)
 }
 
+/// The edges of a table's grid on its sheet, from [`Document::table_edges`]: the top and bottom edges at
+/// each column edge, in model units, and the direction the columns run along.
+#[derive(Clone, Debug, PartialEq)]
+pub struct TableEdges {
+    /// The column edges along the top of the table, from its left.
+    pub top: Vec<Point>,
+    /// The same column edges along the bottom of its last line.
+    pub bottom: Vec<Point>,
+    /// The direction the columns run along, of length 1.
+    pub across: Point,
+    /// The capital height of the text, in model units.
+    pub height: f64,
+    /// The distance from one line of the table to the next, in model units.
+    pub line: f64,
+    /// How many lines at the top are the heading row (0 or 1).
+    pub heading_rows: usize,
+}
+
 /// The user text key a table is marked with: a text that keeps a schedule's view of the model.
 pub const TABLE_KEY: &str = ".curva.va.table";
 /// The user text key a table keeps its kind under: `Label=type` pairs, `;` apart.
@@ -1085,6 +1103,85 @@ impl Document {
             "number" => Ok((id, "number")),
             _ => Err(CELL_WORKED_OUT),
         }
+    }
+
+    /// The edges of a table's grid on its sheet, in model units: the column edges along its top (one
+    /// more point than it has columns, from its left) and the same edges at its bottom. Its columns
+    /// run along `x` from the anchor and its lines hang down along `y`, as `cell_target` reads them.
+    #[must_use]
+    pub fn table_edges(&self, table: u64) -> Option<TableEdges> {
+        let object = self.state.objects.iter().find(|o| o.id == table)?;
+        let Shape::Annotation(Annotation::Text(text)) = &object.shape else {
+            return None;
+        };
+        if !object.user_text.contains_key(TABLE_KEY) {
+            return None;
+        }
+        let at = |across: f64, down: f64| -> Point {
+            let [ox, oy, oz] = text.origin;
+            [
+                ox + text.x[0] * across + text.y[0] * down,
+                oy + text.x[1] * across + text.y[1] * down,
+                oz + text.x[2] * across + text.y[2] * down,
+            ]
+        };
+        let lines = text.content.lines().count().max(1) as f64;
+        let top = text.height;
+        let bottom = -((lines - 1.0) * crate::annotation::LINE_SPACING * text.height + text.height);
+        let mut edges = TableEdges {
+            top: vec![at(0.0, top)],
+            bottom: vec![at(0.0, bottom)],
+            across: text.x,
+            height: text.height,
+            line: crate::annotation::LINE_SPACING * text.height,
+            heading_rows: text.heading_rows,
+        };
+        let mut across = 0.0;
+        for column in &text.columns {
+            across += column.width;
+            edges.top.push(at(across, top));
+            edges.bottom.push(at(across, bottom));
+        }
+        Some(edges)
+    }
+
+    /// The column of a table that a point on its sheet is in, counted from its left, or `None` when the
+    /// point is outside the table's width.
+    #[must_use]
+    pub fn table_column_at(&self, table: u64, at: Point) -> Option<usize> {
+        let edges = self.table_edges(table)?;
+        let start = *edges.top.first()?;
+        let along = |p: Point| -> f64 {
+            (0..3).map(|i| (p[i] - start[i]) * edges.across[i]).sum()
+        };
+        let p = along(at);
+        let count = edges.top.len().checked_sub(1)?;
+        (0..count).find(|&k| p >= along(edges.top[k]) && p < along(edges.top[k + 1]))
+    }
+
+    /// The least width a table's column may be dragged to, in model units: its widest word with the gap
+    /// after it, so that no word is split when the cells wrap. Zero when the table is not there.
+    #[must_use]
+    pub fn table_min_column_width(&self, table: u64, column: usize) -> f64 {
+        let Some(object) = self.state.objects.iter().find(|o| o.id == table) else {
+            return 0.0;
+        };
+        let Shape::Annotation(Annotation::Text(text)) = &object.shape else {
+            return 0.0;
+        };
+        let Some(mut settings) = Settings::of(&object.user_text) else {
+            return 0.0;
+        };
+        settings.from = self.continued_start(&object.user_text, 0);
+        let bytes = font_bytes(text.font.as_deref());
+        let cells = lines(self, &settings).cells;
+        let widest = cells
+            .iter()
+            .filter_map(|row| row.get(column))
+            .flat_map(|cell| cell.split_whitespace())
+            .map(|word| curva_kernel::text_width(word, &bytes, text.height).unwrap_or(0.0))
+            .fold(0.0_f64, f64::max);
+        widest + text.height
     }
 
     /// Types a cell of a table into its object: a name or a number, as `cell_target` allows.

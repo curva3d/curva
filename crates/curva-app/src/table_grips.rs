@@ -1,0 +1,253 @@
+//! The grips of the one selected table, on a sheet or in a plan: a grip on the line at the right of each column,
+//! to drag that column's width (its cells wrap again, and a column is never narrower than its longest word), and a
+//! grip under the bottom, to drag how many rows this part shows, the rest going on in the next part. The table moves
+//! by its corner, as it always has. A drag shows its grip at the pointer, and the drop writes the change as one undo
+//! step. Esc ends a drag.
+
+use crate::table_edit;
+use crate::wall_edit::{CornerDrag, nearest};
+use crate::*;
+use curva_document::Document;
+use curva_document::schedule::TableEdges;
+use curva_kernel::Point;
+
+/// What a table grip does when dragged.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum TableGrip {
+    /// The line at the right of column `n`: it drags that column's width.
+    Column(usize),
+    /// The bottom of the table: it drags how many rows this part shows.
+    Rows,
+}
+
+/// A drag of one table grip.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct TableDrag {
+    /// The table whose grip it is.
+    pub(crate) table: u64,
+    /// What the grip does.
+    pub(crate) grip: TableGrip,
+    /// Where the grip was when the drag began, and where it is now.
+    pub(crate) drag: CornerDrag,
+}
+
+/// The rows of data that fit a depth below the top of a table, in model units: the lines it shows, less its
+/// heading, and never fewer than one.
+pub(crate) fn rows_for_depth(depth: f64, edges: &TableEdges) -> usize {
+    let lines = if depth <= edges.height {
+        1
+    } else {
+        ((depth - edges.height) / edges.line).floor() as usize + 1
+    };
+    lines.saturating_sub(edges.heading_rows).max(1)
+}
+
+/// How far `to` is from `from` along `direction`, in model units.
+fn along(from: Point, to: Point, direction: Point) -> f64 {
+    (0..3).map(|i| (to[i] - from[i]) * direction[i]).sum()
+}
+
+/// The direction up the table's lines, of length 1: from its bottom edge to its top.
+fn up_of(edges: &TableEdges) -> Point {
+    let d: Point = [0, 1, 2].map(|i| edges.top[0][i] - edges.bottom[0][i]);
+    let len = d
+        .iter()
+        .map(|v| v * v)
+        .sum::<f64>()
+        .sqrt()
+        .max(f64::MIN_POSITIVE);
+    [d[0] / len, d[1] / len, d[2] / len]
+}
+
+impl Curva {
+    /// The selected table and its grid, when exactly one table is selected.
+    fn selected_table(&self) -> Option<(u64, TableEdges)> {
+        let [id] = self.doc.selection().as_slice() else {
+            return None;
+        };
+        if !table_edit::is_table(&self.doc, *id) {
+            return None;
+        }
+        Some((*id, self.doc.table_edges(*id)?))
+    }
+
+    /// The grips of the selected table, in model units, each with its place; a grip being dragged is at the pointer.
+    fn table_grips_at(&self) -> Vec<(TableGrip, Point)> {
+        let Some((table, edges)) = self.selected_table() else {
+            return Vec::new();
+        };
+        let mut grips: Vec<(TableGrip, Point)> = edges
+            .top
+            .iter()
+            .skip(1)
+            .enumerate()
+            .map(|(k, p)| (TableGrip::Column(k), *p))
+            .collect();
+        if let (Some(a), Some(b)) = (edges.bottom.first(), edges.bottom.last()) {
+            grips.push((
+                TableGrip::Rows,
+                [(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0, a[2]],
+            ));
+        }
+        let held = self.table_drag.filter(|d| d.table == table);
+        grips
+            .into_iter()
+            .map(|(grip, at)| match held {
+                Some(h) if h.grip == grip => (grip, h.drag.to),
+                _ => (grip, at),
+            })
+            .collect()
+    }
+
+    /// Paints the grips of the selected table: the column lines with the wall corners, the bottom with the arrows.
+    pub(crate) fn paint_table_grips(
+        &self,
+        ui: &egui::Ui,
+        pane: usize,
+        rect: egui::Rect,
+        size: [f64; 2],
+    ) {
+        let camera = self.panes[pane].camera;
+        let (mut corners, mut arrows) = (Vec::new(), Vec::new());
+        for (grip, at) in self.table_grips_at() {
+            let Some(s) = camera.project(at, size) else {
+                continue;
+            };
+            match grip {
+                TableGrip::Column(_) => corners.push(s),
+                TableGrip::Rows => arrows.push(s),
+            }
+        }
+        Curva::paint_wall_marks(ui, rect, &corners, &arrows);
+    }
+
+    /// The table grip under a screen point, within reach, with its drag started where the grip is.
+    fn table_grip_at(&self, pane: usize, size: [f64; 2], at: [f64; 2]) -> Option<TableDrag> {
+        let camera = self.panes[pane].camera;
+        let (table, _) = self.selected_table()?;
+        let items = self
+            .table_grips_at()
+            .into_iter()
+            .filter_map(|(grip, p)| camera.project(p, size).map(|s| ((grip, p), s)));
+        let (grip, start) = nearest(items, at)?;
+        Some(TableDrag {
+            table,
+            grip,
+            drag: CornerDrag::start(start),
+        })
+    }
+
+    /// The key of the `k`th shown column of a table.
+    fn shown_key(&self, table: u64, k: usize) -> Option<String> {
+        self.doc
+            .table_columns_of(table)
+            .into_iter()
+            .filter(|c| c.shown)
+            .nth(k)
+            .map(|c| c.key)
+    }
+
+    /// Makes one edit as one undo step.
+    fn table_undo_step(&mut self, edit: impl FnOnce(&mut Document)) {
+        let mark = self.doc.undo_mark();
+        let before = self.doc.state().clone();
+        edit(&mut self.doc);
+        self.doc.squash_undo(mark, before);
+    }
+
+    /// Writes the end of a table drag: a column takes the width the pointer gives it, never less than its longest
+    /// word; the bottom takes the rows its depth fits.
+    fn finish_table_drag(&mut self, held: TableDrag) {
+        let Some((table, edges)) = self.selected_table().filter(|t| t.0 == held.table) else {
+            return;
+        };
+        let to = held.drag.to;
+        match held.grip {
+            TableGrip::Column(k) => {
+                let Some(key) = self.shown_key(table, k) else {
+                    return;
+                };
+                let least = self.doc.table_min_column_width(table, k);
+                let width = along(edges.top[k], to, edges.across).max(least);
+                self.table_undo_step(|doc| doc.set_table_width(table, &key, width));
+            }
+            TableGrip::Rows => {
+                let rows = rows_for_depth(along(to, edges.top[0], up_of(&edges)), &edges);
+                self.table_undo_step(|doc| doc.set_table_rows(table, rows));
+            }
+        }
+    }
+
+    /// A press on a table grip starts its drag, and the drop writes it. Returns true when it took the event.
+    pub(crate) fn table_grip_gesture(
+        &mut self,
+        ui: &egui::Ui,
+        pane: usize,
+        response: &egui::Response,
+        size: [f64; 2],
+    ) -> bool {
+        if let Some(mut held) = self.table_drag.take() {
+            if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+                return true;
+            }
+            if let Some(at) = self.point_under(ui, response, pane, size, &held.drag) {
+                held.drag.drag_to(at);
+            }
+            if response.drag_stopped() {
+                self.finish_table_drag(held);
+            } else {
+                self.table_drag = Some(held);
+            }
+            return true;
+        }
+        let press = ui.input(|i| i.pointer.press_origin());
+        let local = |p: egui::Pos2| {
+            let l = p - response.rect.min;
+            [f64::from(l.x), f64::from(l.y)]
+        };
+        if response.drag_started()
+            && let Some(held) = press.and_then(|p| self.table_grip_at(pane, size, local(p)))
+        {
+            self.table_drag = Some(held);
+            return true;
+        }
+        false
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn grid(height: f64, heading: usize) -> TableEdges {
+        TableEdges {
+            top: Vec::new(),
+            bottom: Vec::new(),
+            across: [1.0, 0.0, 0.0],
+            height,
+            line: 400.0,
+            heading_rows: heading,
+        }
+    }
+
+    #[test]
+    fn the_rows_a_depth_fits_follow_its_lines_and_are_never_fewer_than_one() {
+        let edges = grid(250.0, 1);
+        assert_eq!(rows_for_depth(100.0, &edges), 1);
+        // A depth of the heading and three more lines: four lines, the heading leaves three rows.
+        assert_eq!(rows_for_depth(250.0 + 3.0 * 400.0, &edges), 3);
+        assert_eq!(rows_for_depth(250.0 + 3.0 * 400.0 + 100.0, &edges), 3);
+    }
+
+    #[test]
+    fn the_distance_along_a_direction_is_the_part_of_it_that_lies_along_it() {
+        assert_eq!(
+            along([0.0, 0.0, 0.0], [3.0, 4.0, 0.0], [1.0, 0.0, 0.0]),
+            3.0
+        );
+        assert_eq!(
+            along([3.0, 4.0, 0.0], [0.0, 0.0, 0.0], [0.0, 1.0, 0.0]),
+            -4.0
+        );
+    }
+}
