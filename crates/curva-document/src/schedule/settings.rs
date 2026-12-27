@@ -223,7 +223,9 @@ pub fn table_csv_with(
     let mut notice = None;
     if style.decimal_comma && style.separator == ',' {
         style.separator = ';';
-        notice = Some("The decimal comma and the comma separator would clash, so the separator is a semicolon.");
+        notice = Some(
+            "The decimal comma and the comma separator would clash, so the separator is a semicolon.",
+        );
     }
     let separator = style.separator.to_string();
     let kept = table.cells.len() - table.total_rows;

@@ -136,6 +136,33 @@ impl Document {
                 let Some(&last) = chain.last() else {
                     break;
                 };
+                // A part already placed after `last` is followed, or removed when it shows no rows
+                // any more; a part is never placed twice.
+                let child = self
+                    .state
+                    .objects
+                    .iter()
+                    .find(|o| {
+                        o.user_text.get(CONTINUES_KEY).map(String::as_str)
+                            == Some(last.to_string().as_str())
+                    })
+                    .map(|o| o.id);
+                if let Some(child) = child
+                    && chain.len() < 64
+                {
+                    let start = self
+                        .marks_of_table(child)
+                        .map_or(0, |marks| self.continued_start(&marks, 0));
+                    let made = self.state.objects.iter().any(|object| {
+                        object.id == child && object.user_text.contains_key(PART_MADE_KEY)
+                    });
+                    if start >= total && made {
+                        self.remove(&[child]);
+                    } else {
+                        chain.push(child);
+                    }
+                    continue;
+                }
                 let Some(end) = self.part_end(last, 0) else {
                     break;
                 };
@@ -171,11 +198,25 @@ impl Document {
         last: u64,
         root_marks: &BTreeMap<String, String>,
     ) -> Option<u64> {
-        let root_text = match self.state.objects.iter().find(|o| o.id == root)?.shape.clone() {
+        let root_text = match self
+            .state
+            .objects
+            .iter()
+            .find(|o| o.id == root)?
+            .shape
+            .clone()
+        {
             Shape::Annotation(Annotation::Text(text)) => text,
             _ => return None,
         };
-        let last_text = match self.state.objects.iter().find(|o| o.id == last)?.shape.clone() {
+        let last_text = match self
+            .state
+            .objects
+            .iter()
+            .find(|o| o.id == last)?
+            .shape
+            .clone()
+        {
             Shape::Annotation(Annotation::Text(text)) => text,
             _ => return None,
         };
@@ -239,7 +280,8 @@ impl Document {
             return true;
         }
         let relevant = |object: &std::sync::Arc<crate::Object>| {
-            is_table(object) || matches!(&object.shape, Shape::Opo(opo) if kinds.contains(&opo.opo_type))
+            is_table(object)
+                || matches!(&object.shape, Shape::Opo(opo) if kinds.contains(&opo.opo_type))
         };
         let earlier: std::collections::HashMap<u64, &std::sync::Arc<crate::Object>> = before
             .objects

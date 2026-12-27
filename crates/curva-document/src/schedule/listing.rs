@@ -139,8 +139,8 @@ pub(super) fn table_rows(
         .filter_map(|object| match &object.shape {
             Shape::Opo(opo) if types.iter().any(|kind| *kind == opo.opo_type) => {
                 let row = object_row(doc, object, opo, schedule, fields, per_unit);
-                let on_view =
-                    view.level.is_empty() || level_name(doc, opo.level.as_ref().map(|l| l.id)) == view.level;
+                let on_view = view.level.is_empty()
+                    || level_name(doc, opo.level.as_ref().map(|l| l.id)) == view.level;
                 on_view.then_some(row)
             }
             _ => None,
@@ -177,8 +177,6 @@ fn finish_rows(mut rows: Vec<TableRow>, fields: &[&Field], view: &View<'_>) -> V
     }
     rows
 }
-
-
 
 /// Joins the rows that have the same cells in every column except name, number and count: one row
 /// for each group, in the order its first object came, with the count of its objects, their numbers

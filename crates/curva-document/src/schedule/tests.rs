@@ -774,7 +774,11 @@ fn the_grid_of_a_table_scales_with_its_unit_and_finds_its_column_and_line() {
         let line = 1.6 * 250.0 * scale;
         let down = |model: f64| [1000.0 * scale, top - model * scale, 0.0];
         assert_eq!(doc.table_line_at(id, down(10.0)), Some(0), "{label}");
-        assert_eq!(doc.table_line_at(id, down(line / scale + 10.0)), Some(1), "{label}");
+        assert_eq!(
+            doc.table_line_at(id, down(line / scale + 10.0)),
+            Some(1),
+            "{label}"
+        );
         assert_eq!(doc.table_line_at(id, down(-10.0)), None, "{label}");
     }
 }
@@ -813,10 +817,15 @@ fn a_table_that_carries_on_finds_its_cells_by_the_lines_it_shows() {
     let second = (edges.top[0][0] + edges.top[1][0]) / 2.0;
     let line_one = [second, edges.top[0][1] - 1.6 * 250.0 - 10.0, 0.0];
     assert_eq!(doc.table_line_at(table, line_one), Some(1));
-    let (target, key) = doc.cell_target(table, 1, 0).expect("the carried name is typeable");
+    let (target, key) = doc
+        .cell_target(table, 1, 0)
+        .expect("the carried name is typeable");
     assert_eq!(key, "name");
     assert_ne!(target, first);
-    assert!(doc.table_cell_words(table, 1, 0).is_some_and(|words| !words.is_empty()));
+    assert!(
+        doc.table_cell_words(table, 1, 0)
+            .is_some_and(|words| !words.is_empty())
+    );
 }
 
 #[test]
@@ -840,7 +849,11 @@ fn a_level_table_lists_its_doors_when_the_level_column_is_hidden() {
     doc.set_user_text(&[table], super::LEVEL_FILTER_KEY, "Ground floor");
     doc.refresh_schedules();
     let text = content_of(&doc, table);
-    assert_eq!(text.lines().count(), 3, "a heading, one door and the totals line: {text}");
+    assert_eq!(
+        text.lines().count(),
+        3,
+        "a heading, one door and the totals line: {text}"
+    );
 }
 
 #[test]
@@ -897,20 +910,34 @@ fn a_table_makes_parts_as_its_rows_grow_and_removes_its_own_empty_ones_when_they
     walls.push(add_wall(&mut doc, 2000.0));
     walls.push(add_wall(&mut doc, 2100.0));
     doc.refresh_schedules();
-    assert_eq!(tables(&doc), 4, "eight rows make a fourth part beside the last");
+    assert_eq!(
+        tables(&doc),
+        4,
+        "eight rows make a fourth part beside the last"
+    );
 
     let gone = walls.split_off(4);
     doc.remove(&gone);
     doc.refresh_schedules();
-    assert_eq!(tables(&doc), 2, "four rows: the empty parts Curva made are removed");
+    assert_eq!(
+        tables(&doc),
+        2,
+        "four rows: the empty parts Curva made are removed"
+    );
     let made = doc
         .state()
         .objects
         .iter()
         .filter(|object| object.user_text.contains_key(PART_MADE_KEY))
         .count();
-    assert_eq!(made, 1, "only the part beside the first is left, and Curva made it");
-    assert!(doc.state().objects.iter().any(|o| o.id == table), "the table a person placed is kept");
+    assert_eq!(
+        made, 1,
+        "only the part beside the first is left, and Curva made it"
+    );
+    assert!(
+        doc.state().objects.iter().any(|o| o.id == table),
+        "the table a person placed is kept"
+    );
 }
 /// Two walls of 3000 and 4000 mm, a table of their names and lengths only (its count hidden), sorted
 /// by length from the largest down. Returns the table and the shorter wall.
@@ -929,9 +956,15 @@ fn a_table_remade_after_an_undo_gives_the_same_rows_with_its_columns_and_sort() 
     let mut doc = Document::default();
     let (table, short) = sorted_table(&mut doc);
     let before = content_of(&doc, table);
-    assert!(before.starts_with("Name\tLength (m)\r\n") || before.starts_with("Name\tLength (m)\n"), "{before}");
+    assert!(
+        before.starts_with("Name\tLength (m)\r\n") || before.starts_with("Name\tLength (m)\n"),
+        "{before}"
+    );
     let first_row = before.lines().nth(1).unwrap_or_default().to_owned();
-    assert!(first_row.contains("4.000"), "sorted from the largest down: {before}");
+    assert!(
+        first_row.contains("4.000"),
+        "sorted from the largest down: {before}"
+    );
 
     let earlier = doc.state().clone();
     doc.edit_opo(short, |wall| {
@@ -939,11 +972,19 @@ fn a_table_remade_after_an_undo_gives_the_same_rows_with_its_columns_and_sort() 
             .insert(PATH.to_owned(), vec![[0.0, 0.0, 0.0], [6000.0, 0.0, 0.0]]);
     });
     doc.record_change(earlier);
-    assert_ne!(content_of(&doc, table), before, "the change reached the table");
+    assert_ne!(
+        content_of(&doc, table),
+        before,
+        "the change reached the table"
+    );
 
     assert!(doc.undo());
     doc.refresh_schedules();
-    assert_eq!(content_of(&doc, table), before, "the remake after undo gives the same rows");
+    assert_eq!(
+        content_of(&doc, table),
+        before,
+        "the remake after undo gives the same rows"
+    );
 }
 
 #[test]
@@ -951,12 +992,17 @@ fn a_table_reopened_from_its_file_gives_the_same_rows_with_its_columns_and_sort(
     let mut doc = Document::default();
     let (table, _) = sorted_table(&mut doc);
     let before = content_of(&doc, table);
-    let path = std::env::temp_dir().join(format!("curva-table-reopen-{}.curva", std::process::id()));
+    let path =
+        std::env::temp_dir().join(format!("curva-table-reopen-{}.curva", std::process::id()));
     doc.save(&path).expect("the document saves");
     let mut reopened = Document::open(&path).expect("the document opens");
     let _ = std::fs::remove_file(&path);
     reopened.refresh_schedules();
-    assert_eq!(content_of(&reopened, table), before, "the remake after reopening gives the same rows");
+    assert_eq!(
+        content_of(&reopened, table),
+        before,
+        "the remake after reopening gives the same rows"
+    );
 }
 
 #[test]
@@ -966,6 +1012,10 @@ fn a_copy_of_a_table_on_another_place_lists_the_same_rows_with_its_columns_and_s
     let before = content_of(&doc, table);
     let copy = doc.copy(&[table], [0.0, -20000.0, 0.0])[0];
     doc.refresh_schedules();
-    assert_eq!(content_of(&doc, copy), before, "the copy lists the same rows");
+    assert_eq!(
+        content_of(&doc, copy),
+        before,
+        "the copy lists the same rows"
+    );
     assert_eq!(content_of(&doc, table), before, "the original is unchanged");
 }

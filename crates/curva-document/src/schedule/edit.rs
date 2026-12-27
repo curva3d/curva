@@ -12,6 +12,7 @@ impl Document {
             from.to_string()
         };
         self.set_user_text(&[id], FROM_KEY, &value);
+        self.settle_table();
     }
 
     /// Hides a column of a table, or shows it again: a hidden column leaves the table's list, and
@@ -36,6 +37,14 @@ impl Document {
         let (list, hidden) = hidden_list(&list, &hidden, key, hide);
         self.set_user_text(&[id], FIELDS_KEY, &list);
         self.set_user_text(&[id], HIDDEN_KEY, &hidden);
+        self.settle_table();
+    }
+
+    /// Brings the tables up to date after a setting of one of them changes, unless a batch holds them.
+    fn settle_table(&mut self) {
+        if !self.schedules_held {
+            self.refresh_schedules();
+        }
     }
 
     /// Sets how many rows a table shows on its sheet, from its first row; zero for all of them.
@@ -46,6 +55,7 @@ impl Document {
             rows.to_string()
         };
         self.set_user_text(&[id], PAGE_ROWS_KEY, &value);
+        self.settle_table();
     }
 
     /// The typed cells of a table, worked out from its lines once: see `CellTargets`. Refused when
@@ -182,6 +192,7 @@ impl Document {
         widths[at] = Some(width);
         let aligns = self.aligns_of(id);
         self.set_table_columns(id, &widths, &aligns);
+        self.settle_table();
     }
 
     /// Sets the alignment of a shown column by hand; the other columns keep theirs.
@@ -194,6 +205,7 @@ impl Document {
         aligns[at] = align;
         let widths = self.hand_widths_of(id, count);
         self.set_table_columns(id, &widths, &aligns);
+        self.settle_table();
     }
 
     /// Gives a column of a table its own heading; an empty heading gives back the schedule's.
@@ -215,6 +227,7 @@ impl Document {
             lines.push(format!("{key}={title}"));
         }
         self.set_user_text(&[id], TITLES_KEY, &lines.join("\n"));
+        self.settle_table();
     }
 
     /// Sets a table's column widths and alignments by hand. A width of `None` is worked out from the
@@ -240,6 +253,7 @@ impl Document {
                 }
             }
         }
+        self.settle_table();
     }
 }
 

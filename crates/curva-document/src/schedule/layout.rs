@@ -216,7 +216,12 @@ fn along(from: Point, to: Point, direction: Point) -> f64 {
 /// The direction up a table's lines, of length 1: from its bottom edge to its top.
 fn up_direction(edges: &TableEdges) -> Point {
     let d: Point = [0, 1, 2].map(|i| edges.top[0][i] - edges.bottom[0][i]);
-    let len = d.iter().map(|v| v * v).sum::<f64>().sqrt().max(f64::MIN_POSITIVE);
+    let len = d
+        .iter()
+        .map(|v| v * v)
+        .sum::<f64>()
+        .sqrt()
+        .max(f64::MIN_POSITIVE);
     [d[0] / len, d[1] / len, d[2] / len]
 }
 
@@ -271,7 +276,8 @@ impl Document {
         let p = along(start, at, edges.across);
         let count = edges.top.len().checked_sub(1)?;
         (0..count).find(|&k| {
-            p >= along(start, edges.top[k], edges.across) && p < along(start, edges.top[k + 1], edges.across)
+            p >= along(start, edges.top[k], edges.across)
+                && p < along(start, edges.top[k + 1], edges.across)
         })
     }
 
