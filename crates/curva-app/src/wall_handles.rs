@@ -18,7 +18,7 @@ use serde_json::json;
 
 /// The side of a grip, in pixels.
 use crate::ui_kit::GRIP_SIDE as GRIP;
-/// How far beside the wall the flip arrow sits, in the model's unit (millimetres).
+/// How far beside the wall the flip arrow sits, in millimetres.
 const FLIP_OFFSET: f64 = 400.0;
 /// The height is rounded to this step, in millimetres, as the drag goes.
 const HEIGHT_STEP: f64 = 10.0;
@@ -94,7 +94,7 @@ impl Curva {
             );
         }
         // The flip arrow is found now, while the screen mapping is still held.
-        let flip_at = flip_point(&spot).and_then(screen);
+        let flip_at = flip_point(&spot, unit_mm).and_then(screen);
         // The height grip, at the top of the wall. Not on a wall whose top a level sets.
         let top = [spot.mid[0], spot.mid[1], spot.base_z + shown_mm / unit_mm];
         let above = [top[0], top[1], top[2] + 1000.0 / unit_mm];
@@ -361,12 +361,13 @@ fn outline_top(
 
 /// Where the flip arrow stands: beside the wall's middle, on the side its normal points to. None
 /// for a wall with no length.
-fn flip_point(spot: &WallSpot) -> Option<Point> {
+fn flip_point(spot: &WallSpot, unit_mm: f64) -> Option<Point> {
     (spot.len > f64::EPSILON).then(|| {
         let normal = [-spot.dy / spot.len, spot.dx / spot.len];
+        let offset = FLIP_OFFSET / unit_mm;
         [
-            spot.mid[0] + normal[0] * FLIP_OFFSET,
-            spot.mid[1] + normal[1] * FLIP_OFFSET,
+            spot.mid[0] + normal[0] * offset,
+            spot.mid[1] + normal[1] * offset,
             spot.base_z,
         ]
     })
@@ -500,5 +501,29 @@ mod tests {
             mirror_alignment(Alignment::CoreCentre),
             Alignment::CoreCentre
         );
+    }
+}
+
+#[cfg(test)]
+mod flip_arrow_tests {
+    use super::{WallSpot, flip_point};
+
+    #[test]
+    fn the_flip_arrow_stands_400_mm_beside_a_wall_in_any_model_unit() {
+        let spot = WallSpot {
+            tied: false,
+            stored_mm: 0.0,
+            a: [0.0, 0.0, 0.0],
+            b: [4.0, 0.0, 0.0],
+            base_z: 0.0,
+            mid: [2.0, 0.0, 0.0],
+            dx: 4.0,
+            dy: 0.0,
+            len: 4.0,
+        };
+        let metres = flip_point(&spot, 1000.0).expect("a wall with length has an arrow");
+        assert!((metres[1] - 0.4).abs() < 1e-12, "{metres:?}");
+        let millimetres = flip_point(&spot, 1.0).expect("an arrow");
+        assert!((millimetres[1] - 400.0).abs() < 1e-9, "{millimetres:?}");
     }
 }
