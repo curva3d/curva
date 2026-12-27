@@ -81,6 +81,14 @@ pub(super) fn detail_marks(
     marks: &mut Vec<Mark>,
 ) -> Vec<String> {
     let cuts = doc.planes_cutting(ClipView::Detail(detail.frame));
+    // A ceiling plan shows the floor plan's cut from below: only what lies above the cut is kept.
+    let ceiling;
+    let state = if detail.projection == CEILING_PROJECTION {
+        ceiling = ceiling_state(doc, plan_cut(&cuts));
+        &ceiling
+    } else {
+        doc.state()
+    };
     let view = ViewCut {
         camera,
         cuts: &cuts,
@@ -88,7 +96,7 @@ pub(super) fn detail_marks(
         hidden_lines: detail.display != "Wireframe",
     };
     view_marks(
-        doc.state(),
+        state,
         &view,
         placing,
         fields,
@@ -96,6 +104,22 @@ pub(super) fn detail_marks(
         cut_style,
         marks,
     )
+}
+
+/// The projection a detail takes for a reflected ceiling plan: the floor plan's cut seen from below, read
+/// the same way round (a top view, as the projection key of a standard view).
+pub const CEILING_PROJECTION: &str = "Ceiling";
+
+/// The state a ceiling plan draws: the objects that reach above `cut`. Their limit above the cut is the next
+/// slab's top, which needs the slabs' spans; until those are gathered there is no limit.
+fn ceiling_state(doc: &Document, cut: f64) -> State {
+    let limit = curva_document::plan::ceiling::ceiling_limit(&[], cut, None);
+    let mut state = doc.state().clone();
+    state.objects.retain(|object| {
+        doc.object_span(object.id)
+            .is_some_and(|span| span.top > cut && span.bottom <= limit)
+    });
+    state
 }
 
 /// Appends the marks of a view of the model, as `view` sees it: its solids cut by its planes, the
@@ -1293,5 +1317,37 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// A reflected ceiling plan of a low block and a block above the cut: the block above shows, and
+    /// the block below does not. Written, not run.
+    #[test]
+    fn a_ceiling_plan_shows_what_lies_above_the_cut_and_not_what_lies_below() {
+        let mut doc = Document::default();
+        let low = doc.add_body(Body::cuboid([0.0; 3], [1000.0, 1000.0, 500.0]).unwrap());
+        let high = doc.add_body(Body::cuboid([0.0, 0.0, 3000.0], [1000.0, 1000.0, 200.0]).unwrap());
+        let (sheet, frame) = sheet_with_detail(&mut doc, CEILING_PROJECTION, Some(0.02), "Wireframe");
+        let plane = doc.add(
+            Curve::polyline(
+                vec![
+                    [-100.0, -100.0, 1000.0],
+                    [1100.0, -100.0, 1000.0],
+                    [1100.0, 1100.0, 1000.0],
+                    [-100.0, 1100.0, 1000.0],
+                ],
+                true,
+            )
+            .unwrap(),
+        );
+        doc.add_clipping_plane(ClippingPlane {
+            frame: plane,
+            flipped: false,
+            views: vec![ClipView::Detail(frame)],
+            section: SectionFill::Solid([0.0; 3]),
+            hatch: None,
+        });
+        let ids = line_sources(&printed(&doc, sheet));
+        assert!(ids.contains(&high), "the block above the cut shows");
+        assert!(!ids.contains(&low), "the block below the cut does not");
     }
 }
