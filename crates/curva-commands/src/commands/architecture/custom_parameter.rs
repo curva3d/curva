@@ -114,7 +114,11 @@ impl Recipe for DeleteParameter {
     }
 
     fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
-        let name = cx.values.get(0).and_then(Value::text).map_or("", str::trim);
+        let name = cx
+            .values
+            .first()
+            .and_then(Value::text)
+            .map_or("", str::trim);
         let picked = objects(cx, 1);
         if name.is_empty() || picked.is_empty() {
             return Ok(Made::default());

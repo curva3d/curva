@@ -495,3 +495,6 @@ about.ui.open_views.close_others = Keeps only this view open
 about.ui.open_views.previous = The open view before this one
 about.ui.open_views.next = The open view after this one
 about.ui.divider = Drag to share the room; double-click for halves
+about.AddParameter = Add a named value that objects of one kind carry
+about.RenameParameter = Rename a parameter on every object that has it
+about.DeleteParameter = Delete a parameter from every object that has it

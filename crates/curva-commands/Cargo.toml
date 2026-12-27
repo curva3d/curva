@@ -17,6 +17,7 @@ curva-mesh = { path = "../curva-mesh" }
 curva-architecture = { path = "../curva-architecture" }
 
 [dev-dependencies]
+serde_json = "1"
 # The full list of formats, which the interface hands every model, for the commands' tests.
 curva-formats = { path = "../curva-formats" }
 # Some file tests read back what Export wrote.
