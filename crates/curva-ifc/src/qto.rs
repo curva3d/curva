@@ -55,10 +55,12 @@ pub(crate) fn quantity_set(
 
 /// One quantity as its IFC entity: name, no description, the file's own unit, and the value.
 fn write_quantity(w: &mut Writer, quantity: &Quantity) -> u32 {
+    // Lengths stay in millimetres, as the file declares them; areas and volumes are written in square
+    // and cubic metres, which the file declares too, so they are divided down from mm2 and mm3.
     let (entity, name, value) = match quantity {
-        Quantity::Length(name, value) => ("IFCQUANTITYLENGTH", name, value),
-        Quantity::Area(name, value) => ("IFCQUANTITYAREA", name, value),
-        Quantity::Volume(name, value) => ("IFCQUANTITYVOLUME", name, value),
+        Quantity::Length(name, value) => ("IFCQUANTITYLENGTH", name, *value),
+        Quantity::Area(name, value) => ("IFCQUANTITYAREA", name, *value / 1.0e6),
+        Quantity::Volume(name, value) => ("IFCQUANTITYVOLUME", name, *value / 1.0e9),
     };
     w.add(
         entity,
@@ -66,7 +68,7 @@ fn write_quantity(w: &mut Writer, quantity: &Quantity) -> u32 {
             Arg::Text((*name).to_owned()),
             Arg::Nil,
             Arg::Nil,
-            Arg::Real(*value),
+            Arg::Real(value),
             Arg::Nil,
         ],
     )
@@ -155,16 +157,16 @@ mod tests {
 
     #[test]
     fn a_wall_five_metres_by_three_with_no_openings_has_fifteen_square_metres_of_side() {
-        // 5000 mm by 3000 mm by 200 mm: 15 m2 = 15 000 000 mm2 of side, 3 m3 = 3 000 000 000 mm3.
+        // 5000 mm by 3000 mm by 200 mm: 15 m2 of side, and 3 m3 (written in m2 and m3).
         let set = wall_set(5000.0, 3000.0, 200.0, &[]);
         let mut w = Writer::default();
         let mut ids = Ids { next: 0 };
         let wall = w.add("IFCWALL", &[Arg::Nil]);
         quantity_set(&mut w, &mut ids, "Qto_WallBaseQuantities", &set, &[wall]);
         let text = w.file(&crate::header("2026-12-27T00:00:00"));
-        assert_eq!(value_of(&text, "GrossSideArea"), 15_000_000.0);
-        assert_eq!(value_of(&text, "NetSideArea"), 15_000_000.0);
-        assert_eq!(value_of(&text, "NetVolume"), 3_000_000_000.0);
+        assert_eq!(value_of(&text, "GrossSideArea"), 15.0);
+        assert_eq!(value_of(&text, "NetSideArea"), 15.0);
+        assert_eq!(value_of(&text, "NetVolume"), 3.0);
         assert_eq!(text.matches("=IFCELEMENTQUANTITY(").count(), 1);
         assert!(text.contains("'Qto_WallBaseQuantities'"));
     }

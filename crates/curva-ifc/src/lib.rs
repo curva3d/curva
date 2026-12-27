@@ -745,7 +745,7 @@ pub(crate) fn units(w: &mut Writer) -> u32 {
         &[
             Arg::Derived,
             Arg::Enum("AREAUNIT"),
-            Arg::Enum("MILLI"),
+            Arg::Nil,
             Arg::Enum("SQUARE_METRE"),
         ],
     );
@@ -754,7 +754,7 @@ pub(crate) fn units(w: &mut Writer) -> u32 {
         &[
             Arg::Derived,
             Arg::Enum("VOLUMEUNIT"),
-            Arg::Enum("MILLI"),
+            Arg::Nil,
             Arg::Enum("CUBIC_METRE"),
         ],
     );
@@ -856,18 +856,27 @@ mod tests {
     }
 
     #[test]
-    fn the_file_declares_square_and_cubic_millimetres_for_its_quantities() {
+    fn the_file_declares_square_and_cubic_metres_and_millimetre_lengths() {
         let text = reference_view(&sample());
-        assert!(text.contains("IFCSIUNIT(*,.AREAUNIT.,.MILLI.,.SQUARE_METRE.)"), "{text}");
-        assert!(text.contains("IFCSIUNIT(*,.VOLUMEUNIT.,.MILLI.,.CUBIC_METRE.)"), "{text}");
-        assert!(text.contains("IFCSIUNIT(*,.LENGTHUNIT.,.MILLI.,.METRE.)"), "{text}");
+        assert!(
+            text.contains("IFCSIUNIT(*,.AREAUNIT.,$,.SQUARE_METRE.)"),
+            "{text}"
+        );
+        assert!(
+            text.contains("IFCSIUNIT(*,.VOLUMEUNIT.,$,.CUBIC_METRE.)"),
+            "{text}"
+        );
+        assert!(
+            text.contains("IFCSIUNIT(*,.LENGTHUNIT.,.MILLI.,.METRE.)"),
+            "{text}"
+        );
     }
 
     #[test]
     fn the_wall_and_its_quantities_read_back_with_their_hand_calculated_values() {
         let text = reference_view(&sample());
         // The 5 m wall, 2.7 m high and 230 mm thick, less the 900 by 2100 door: gross side area
-        // 13.5 m2 (13 500 000 mm2), net 11.61 m2 (11 610 000 mm2), net volume 2.6703 m3.
+        // Areas and volumes are in m2 and m3: 13.5 m2 gross, 11.61 m2 net, 2.6703 m3 net.
         let value = |name: &str| -> f64 {
             let line = text
                 .lines()
@@ -881,9 +890,9 @@ mod tests {
             "{text}"
         );
         assert_eq!(value("Length"), 5000.0);
-        assert_eq!(value("GrossSideArea"), 13_500_000.0);
-        assert_eq!(value("NetSideArea"), 11_610_000.0);
-        assert_eq!(value("NetVolume"), 2_670_300_000.0);
+        assert_eq!(value("GrossSideArea"), 13.5);
+        assert_eq!(value("NetSideArea"), 11.61);
+        assert!((value("NetVolume") - 2.6703).abs() < 1e-9);
         assert_eq!(text.matches("=IFCELEMENTQUANTITY(").count(), 2);
         assert!(text.contains("'Qto_WallBaseQuantities'"));
         assert!(text.contains("'Qto_DoorBaseQuantities'"));

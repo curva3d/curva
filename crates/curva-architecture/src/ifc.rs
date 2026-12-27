@@ -825,9 +825,9 @@ mod tests {
             .expect("a value")
             .parse()
             .expect("a number");
-        // Square millimetres in the file; square metres in the schedule.
+        // Square metres in the file and in the schedule alike.
         assert!(
-            (in_file - schedule.net_m2 * 1.0e6).abs() < 1.0,
+            (in_file - schedule.net_m2).abs() < 1e-6,
             "{in_file} {}",
             schedule.net_m2
         );
