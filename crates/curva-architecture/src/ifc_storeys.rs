@@ -3,7 +3,7 @@
 
 use crate::walls::{self, Run};
 use curva_document::levels::Levels;
-use curva_ifc::{Building, Slab, Storey, Wall};
+use curva_ifc::{Building, Proxy, Slab, Storey, Wall};
 
 /// The storey of the walls that stand on no level.
 const NO_LEVEL: &str = "Ground floor";
@@ -15,6 +15,7 @@ struct Level<'a> {
     elevation: f64,
     walls: Vec<Wall>,
     slabs: Vec<Slab>,
+    proxies: Vec<Proxy>,
 }
 
 impl<'a> Level<'a> {
@@ -25,6 +26,7 @@ impl<'a> Level<'a> {
             elevation,
             walls: Vec::new(),
             slabs: Vec::new(),
+            proxies: Vec::new(),
         }
     }
 }
@@ -52,6 +54,7 @@ pub(crate) fn file(
     runs: &[Run],
     on: &[Option<u64>],
     slabs: Vec<(Option<u64>, Slab)>,
+    proxies: Vec<Proxy>,
 ) -> String {
     if levels.is_empty() {
         let storey = Storey {
@@ -60,11 +63,12 @@ pub(crate) fn file(
             walls: &built.walls,
         };
         let slabs: Vec<Slab> = slabs.into_iter().map(|(_, slab)| slab).collect();
-        return curva_ifc::storeys_view_with_slabs(
+        return curva_ifc::storeys_view_with_proxies(
             &built.name,
             &built.time_stamp,
             &[storey],
             &[slabs],
+            &[proxies],
         );
     }
     // Each built wall's level: a run makes one wall for each of its straight pieces, in order.
@@ -86,6 +90,14 @@ pub(crate) fn file(
         slab.bottom -= storeys[at].elevation;
         storeys[at].slabs.push(slab);
     }
+    for proxy in proxies {
+        let at = storey_of(&mut storeys, None);
+        storeys[at].proxies.push(proxy);
+    }
+    let proxies: Vec<Vec<Proxy>> = storeys
+        .iter_mut()
+        .map(|s| std::mem::take(&mut s.proxies))
+        .collect();
     let slabs: Vec<Vec<Slab>> = storeys
         .iter_mut()
         .map(|s| std::mem::take(&mut s.slabs))
@@ -98,7 +110,7 @@ pub(crate) fn file(
             walls: &s.walls,
         })
         .collect();
-    curva_ifc::storeys_view_with_slabs(&built.name, &built.time_stamp, &storeys, &slabs)
+    curva_ifc::storeys_view_with_proxies(&built.name, &built.time_stamp, &storeys, &slabs, &proxies)
 }
 
 #[cfg(test)]
@@ -167,6 +179,26 @@ mod tests {
         assert_eq!(text.matches("=IFCWALLTYPE(").count(), 1, "one type, shared");
         // The walls on levels reach the level above: 2.6 m, not the usual 3.
         assert!(text.contains(",2600.);"), "{text}");
+    }
+
+    /// A plain solid is written as a proxy with its name and its layer, not left out.
+    #[test]
+    fn a_plain_solid_is_written_as_a_proxy_with_its_name_and_layer() {
+        let mut doc = Document::default();
+        let walls = doc.add_layer("Walls".to_owned());
+        let body = doc.add_body(curva_kernel::Body::cuboid([0.0; 3], [1000.0; 3]).unwrap());
+        doc.move_to_layer(&[body], walls);
+        doc.rename(&[body], "Plinth");
+        let text = written(&doc);
+        assert_eq!(text.matches("=IFCBUILDINGELEMENTPROXY(").count(), 1);
+        let line = text
+            .lines()
+            .find(|l| l.contains("=IFCBUILDINGELEMENTPROXY("))
+            .expect("a proxy");
+        assert!(line.contains("'Plinth'"), "{line}");
+        assert!(line.contains("'Walls'"), "{line}");
+        let export = export(&doc, "2026-12-15T00:00:00").expect("exports");
+        assert_eq!(export.left_out.len(), 0, "{:?}", export.left_out);
     }
 
     #[test]

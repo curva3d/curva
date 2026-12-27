@@ -91,6 +91,9 @@ pub(super) fn side_by_side() -> Vec<Step> {
 fn double_click(c: &mut Curva, ui: &egui::Ui, run: &mut UiChecks) -> Result<String, String> {
     let spot = Spot::Noted("dividers", "upright", 0.0, 0.0);
     let at = c.resolve(ui.ctx(), spot).ok_or("no divider")?;
+    // Two frames can take longer than a double-click may, on a machine without a graphics card.
+    ui.ctx()
+        .options_mut(|options| options.input_options.max_double_click_delay = 5.0);
     run.timed.push((0, egui::Event::PointerMoved(at)));
     for (frame, pressed) in [true, false, true, false].into_iter().enumerate() {
         let event = pointer_button(at, egui::PointerButton::Primary, pressed);

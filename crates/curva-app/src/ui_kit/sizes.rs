@@ -346,3 +346,8 @@ pub(crate) const DIMENSION_OFFSET: f32 = 24.0;
 pub(crate) const DIMENSION_TICK: f32 = 4.0;
 /// Below this size on screen an object's handles and dimensions are hidden, in pixels.
 pub(crate) const HANDLES_MIN: f32 = 80.0;
+/// A segment shorter than this on screen cannot hold its number between its marks, so the number
+/// moves out from the line; in pixels.
+pub(crate) const DIMENSION_LABEL_FIT: f32 = 40.0;
+/// How far a number that does not fit moves out from its line, in pixels.
+pub(crate) const DIMENSION_LABEL_OUT: f32 = 16.0;
