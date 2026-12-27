@@ -1,6 +1,7 @@
 //! Pasting a sheet from another file into this set: its title block, its revisions and its objects come over as one new
 //! sheet, numbered in this set's series.
 
+use crate::annotation::AnnotationStyle;
 use crate::templates::TEMPLATE;
 use crate::{Document, Linetype, Object, Shape};
 
@@ -12,8 +13,10 @@ impl Document {
     /// sheet does, and its name is made unused here. It is not a template, and it has not been printed here.
     ///
     /// Its detail views are left out, since the model they show is in the other file; their frames stay on the sheet as
-    /// plain rectangles. Blocks and annotation styles are not carried over: their ids name this document's, not the
-    /// other file's.
+    /// plain rectangles. Blocks are not carried over: their ids name this document's, not the other file's. Each
+    /// annotation keeps the look it had in the other file: its style is taken from the other file by id, and this set
+    /// uses a style of the same name and settings if it has one, else it adds the style under a new id (named
+    /// differently if another style here already has the name). The annotation points at that style.
     ///
     /// This is not an undo step by itself: the caller records the change, as for any other. None when `source` has no
     /// such sheet.
@@ -41,6 +44,8 @@ impl Document {
             .cloned()
             .collect();
         let mut renamed = std::collections::BTreeMap::new();
+        // The other file's annotation style id to this set's id for it.
+        let mut styles = std::collections::BTreeMap::new();
         for theirs in on_it {
             let mut object: Object = (*theirs).clone();
             renamed.insert(object.id, self.state.next_id);
@@ -61,6 +66,18 @@ impl Document {
             if let Shape::Opo(opo) = &mut object.shape {
                 opo.host = None;
             }
+            if let Shape::Annotation(annotation) = &mut object.shape {
+                let theirs_style = annotation.style();
+                let ours = match styles.get(&theirs_style) {
+                    Some(&ours) => ours,
+                    None => {
+                        let ours = self.paste_annotation_style(source, theirs_style);
+                        styles.insert(theirs_style, ours);
+                        ours
+                    }
+                };
+                annotation.set_style(ours);
+            }
             self.state.objects.push(std::sync::Arc::new(object));
         }
         // The pasted scale bars and north arrows name the pasted frames, not this set's objects with the same ids.
@@ -68,6 +85,37 @@ impl Document {
         self.point_revision_tables(layout, id);
         self.place_new_sheet(id, folder);
         Some(id)
+    }
+
+    /// The id here of annotation style `theirs` of `source`: this set's style with the same name and settings if it
+    /// has one, else the style added under a new id, named differently only if another style here has its name.
+    fn paste_annotation_style(&mut self, source: &Document, theirs: u64) -> u64 {
+        let style = source.annotation_style(theirs);
+        if let Some(held) = self.annotation_styles().into_iter().find(|h| {
+            AnnotationStyle {
+                id: h.id,
+                ..style.clone()
+            } == *h
+        }) {
+            return held.id;
+        }
+        let mut name = style.name.clone();
+        let mut copies = 2;
+        while self
+            .annotation_styles()
+            .iter()
+            .any(|s| s.name.eq_ignore_ascii_case(&name))
+        {
+            name = format!("{} ({copies})", style.name);
+            copies += 1;
+        }
+        if self.state.annotation_styles.is_empty() {
+            self.state.annotation_styles = self.annotation_styles();
+        }
+        let styles = &mut self.state.annotation_styles;
+        let id = styles.iter().map(|s| s.id).max().map_or(0, |m| m + 1);
+        styles.push(AnnotationStyle { id, name, ..style });
+        id
     }
 
     /// The id of this set's layer with the name of layer `layer` in `source`, else the current layer.

@@ -1,6 +1,6 @@
 use super::*;
 use crate::Shape;
-use crate::annotation::{Annotation, Text, TextAlign};
+use crate::annotation::{Annotation, AnnotationStyle, Text, TextAlign};
 use crate::sheet::{NorthArrow, ScaleBar, Table, TableKind, table_rows};
 use curva_kernel::Curve;
 
@@ -1137,4 +1137,91 @@ fn a_pasted_scale_bar_names_the_pasted_frame_and_not_another_detail_with_the_sam
     );
     // Details do not come over with a paste, so the bar has no scale to show: it prints ####.
     assert_eq!(scale_named_by(&doc, &bar), None);
+}
+
+/// A named annotation style with the given text height, in millimetres.
+fn style_named(name: &str, text_height: f64) -> AnnotationStyle {
+    AnnotationStyle {
+        id: 0,
+        name: name.to_owned(),
+        font: None,
+        text_height,
+        imperial: false,
+        arrow_size: None,
+        extension_offset: None,
+        extension_extension: None,
+        text_gap: None,
+        linear_resolution: None,
+    }
+}
+
+/// The annotation style of the first annotation on sheet `sheet`.
+fn style_of_note_on(doc: &Document, sheet: u64) -> u64 {
+    doc.state()
+        .objects
+        .iter()
+        .filter(|o| o.space == Some(sheet))
+        .find_map(|o| match &o.shape {
+            Shape::Annotation(a) => Some(a.style()),
+            _ => None,
+        })
+        .unwrap()
+}
+
+#[test]
+fn a_pasted_note_keeps_the_height_of_its_style_from_the_other_file() {
+    // Their style is 4 (the first one they add after the four ISO ones), 4 mm high.
+    let mut colleague = Document::default();
+    let big = colleague.add_annotation_style(style_named("Notes 4", 4.0));
+    assert_eq!(big, 4);
+    let theirs = colleague.add_layout("Notes".to_owned(), paper_size("A3").unwrap(), true);
+    colleague.set_space(Some(theirs));
+    colleague.add_annotation(Annotation::Text(Text {
+        content: "Note".to_owned(),
+        style: big,
+        ..index_corner()
+    }));
+    colleague.set_space(None);
+
+    // This set lacks "Notes 4", and its own style 4 is another one, 7 mm high.
+    let mut doc = Document::default();
+    let titles = doc.add_annotation_style(style_named("Titles 7", 7.0));
+    assert_eq!(titles, 4, "this set's style 4 is not theirs");
+
+    let pasted = doc.paste_sheet(&colleague, theirs, None).unwrap();
+
+    let style = style_of_note_on(&doc, pasted);
+    assert_eq!(style, 5, "added under the next free id");
+    assert_eq!(doc.annotation_style(style).name, "Notes 4");
+    assert!((doc.annotation_style(style).text_height - 4.0).abs() < 1e-12);
+    assert_eq!(
+        doc.annotation_styles().len(),
+        6,
+        "four ISO, Titles 7, Notes 4"
+    );
+    assert!((doc.annotation_style(titles).text_height - 7.0).abs() < 1e-12);
+    assert_eq!(doc.annotation_style(titles).name, "Titles 7");
+}
+
+#[test]
+fn a_pasted_note_uses_this_sets_style_when_it_has_the_same_name_and_settings() {
+    let mut colleague = Document::default();
+    let big = colleague.add_annotation_style(style_named("Notes 4", 4.0));
+    let theirs = colleague.add_layout("Notes".to_owned(), paper_size("A3").unwrap(), true);
+    colleague.set_space(Some(theirs));
+    colleague.add_annotation(Annotation::Text(Text {
+        content: "Note".to_owned(),
+        style: big,
+        ..index_corner()
+    }));
+    colleague.set_space(None);
+
+    let mut doc = Document::default();
+    let same = doc.add_annotation_style(style_named("Notes 4", 4.0));
+    assert_eq!(doc.annotation_styles().len(), 5);
+
+    let pasted = doc.paste_sheet(&colleague, theirs, None).unwrap();
+
+    assert_eq!(style_of_note_on(&doc, pasted), same);
+    assert_eq!(doc.annotation_styles().len(), 5, "no style is added");
 }
