@@ -156,13 +156,19 @@ mod tests {
 
     /// A shed roof of 8000 by 6000 mm at 30 degrees, built as the roof command builds it.
     fn shed() -> Vec<Body> {
+        shed_at(30.0)
+    }
+
+    /// The same shed roof at `degrees`.
+    fn shed_at(degrees: f64) -> Vec<Body> {
         let outline = vec![
             [0.0, 0.0, 0.0],
             [8000.0, 0.0, 0.0],
             [8000.0, 6000.0, 0.0],
             [0.0, 6000.0, 0.0],
         ];
-        roofs::solids(&outline, &[], &roofs::values("shed", 30.0), 1.0).expect("a shed roof builds")
+        roofs::solids(&outline, &[], &roofs::values("shed", degrees), 1.0)
+            .expect("a shed roof builds")
     }
 
     fn volume(bodies: &[Body]) -> f64 {
@@ -203,7 +209,8 @@ mod tests {
         let slope_area = 8000.0 * 6000.0 / 30f64.to_radians().cos();
         let thickness = before / slope_area;
         let cut = square_on_slope(&bodies);
-        let after = volume(&apply(bodies, &[cut]).expect("the cut is made"));
+        let (cut_bodies, _) = apply(bodies, &[cut]).expect("the cut is made");
+        let after = volume(&cut_bodies);
         let removed = before - after;
         // 1000 mm by 1000 mm across the slope, times the thickness: with a 200 mm roof, 0.2 m³.
         let expected = 1000.0 * 1000.0 * thickness;
@@ -217,7 +224,42 @@ mod tests {
     fn no_cut_leaves_the_roof_as_it_is() {
         let bodies = shed();
         let before = volume(&bodies);
-        let after = volume(&apply(bodies, &[]).expect("nothing to cut"));
+        let (after_bodies, missing) = apply(bodies, &[]).expect("nothing to cut");
+        assert_eq!(missing, 0);
+        let after = volume(&after_bodies);
         assert!((before - after).abs() < 1e-6);
+    }
+
+    /// A 1000 mm square cut on a 30 degree roof, then the roof made 45 degrees: the square is still 1000 by
+    /// 1000 on the new face, at the same plan centre (4000, 3000), and the cut takes out 1000 x 1000 times
+    /// the roof's thickness measured square to the 45 degree slope. Worked by hand: a 8000 by 6000 mm roof
+    /// has a slope area of 8000 x 6000 / cos 45, and its volume over that area is its thickness.
+    #[test]
+    fn a_square_keeps_its_size_and_plan_centre_when_the_roof_is_pitched_steeper() {
+        let cut = square_on_slope(&shed());
+        let steeper = shed_at(45.0);
+        let laid = laid_out(&steeper, &cut).expect("a roof lies over the square's centre");
+        let length = |a: Point, b: Point| {
+            ((b[0] - a[0]).powi(2) + (b[1] - a[1]).powi(2) + (b[2] - a[2]).powi(2)).sqrt()
+        };
+        assert!((length(laid[0], laid[1]) - 1000.0).abs() < 1e-3, "one side");
+        assert!(
+            (length(laid[0], laid[3]) - 1000.0).abs() < 1e-3,
+            "the other side"
+        );
+        let plan_x = laid.iter().map(|p| p[0]).sum::<f64>() / 4.0;
+        let plan_y = laid.iter().map(|p| p[1]).sum::<f64>() / 4.0;
+        assert!((plan_x - 4000.0).abs() < 1e-3 && (plan_y - 3000.0).abs() < 1e-3);
+        let before = volume(&steeper);
+        let slope_area = 8000.0 * 6000.0 / 45f64.to_radians().cos();
+        let thickness = before / slope_area;
+        let (cut_bodies, missing) = apply(steeper, &[cut]).expect("the cut is made");
+        assert_eq!(missing, 0);
+        let removed = before - volume(&cut_bodies);
+        let expected = 1000.0 * 1000.0 * thickness;
+        assert!(
+            (removed - expected).abs() < 0.02 * expected,
+            "removed {removed}, expected {expected}"
+        );
     }
 }
