@@ -452,5 +452,7 @@ pub(super) const ORDER: &[&str] = &[
     "Levels",
     "SectionLine",
     "SectionReverse",
+    "SectionAddJog",
+    "SectionRemoveJog",
     "SectionDraw",
 ];

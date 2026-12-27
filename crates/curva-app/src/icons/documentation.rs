@@ -21,6 +21,12 @@ pub(super) fn documentation(pen: &Pen<'_>, key: &str) -> bool {
             pen.line_in((2.0, 12.0), (5.0, 9.0), pen.stroke());
             pen.line_in((22.0, 12.0), (19.0, 15.0), pen.stroke());
             pen.line_in((22.0, 12.0), (19.0, 9.0), pen.stroke());
+        "sectionaddjog" | "sectionremovejog" => {
+            // A section line in plan that steps across and carries on: a jog. Removing one marks it.
+            pen.path(&[(2.0, 9.0), (9.0, 9.0), (9.0, 15.0), (22.0, 15.0)], false);
+            if key == "sectionremovejog" {
+                pen.line((16.0, 4.0), (21.0, 4.0));
+            }
         }
         "sectiondraw" => {
             // A section drawn: a sheet with its cut across the middle, the cut hatched.

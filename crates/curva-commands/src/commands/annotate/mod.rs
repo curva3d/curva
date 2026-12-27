@@ -20,6 +20,7 @@ pub(crate) mod ordinate;
 pub(crate) mod radial;
 pub(crate) mod section_line;
 pub(crate) mod section_reverse;
+pub(crate) mod section_jog;
 pub(crate) mod styles;
 pub(crate) mod text;
 pub(crate) mod text_home;
@@ -40,6 +41,8 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     listed!("DimVolume", [], true, true, measure::DimVolume),
     recipe!("DimArcLength", [], true, arc_length::DimArcLength),
     recipe!("SectionReverse", [], true, section_reverse::SectionReverse),
+    recipe!("SectionAddJog", [], true, section_jog::SectionAddJog),
+    recipe!("SectionRemoveJog", [], true, section_jog::SectionRemoveJog),
     listed!("Leader", [], true, true, leader::Leader),
     listed!("Dot", [], true, true, dot::Dot),
     listed!("TextHome", [], true, false, text_home::TextHome),
