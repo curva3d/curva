@@ -24,6 +24,9 @@ pub(crate) struct PrintPanel {
     last_pdf: std::collections::HashMap<String, PathBuf>,
     /// Whether a PDF is one file per sheet, rather than one file of every sheet.
     each_sheet: bool,
+    /// Whether only the ticked sheets changed since their last print are printed. Kept here, not in the
+    /// document, so it is not part of undo and not saved.
+    changed_only: bool,
     /// How many files the job waiting for an answer would replace in its folder, and the job.
     confirming: Option<(usize, PrintJob)>,
     /// The page preview, built once on another thread and kept while nothing changes.
@@ -69,6 +72,26 @@ fn layout_ticks(ui: &mut egui::Ui, chosen: &mut Vec<u64>, layouts: &[(u64, Strin
             }
         }
     }
+}
+
+/// The sheets a print takes: the ticked ones in the sheets' own order, and with `only_changed`
+/// only those `changed` says have changed since their last print.
+fn sheets_to_print(
+    sheets: &[u64],
+    ticked: &[u64],
+    only_changed: bool,
+    changed: impl Fn(u64) -> bool,
+) -> Vec<u64> {
+    sheets
+        .iter()
+        .copied()
+        .filter(|id| ticked.contains(id) && (!only_changed || changed(*id)))
+        .collect()
+}
+
+/// How many of the sheets have changed since their last print, for the Changed only count.
+fn changed_count(sheets: &[u64], changed: impl Fn(u64) -> bool) -> usize {
+    sheets.iter().filter(|id| changed(**id)).count()
 }
 
 /// Colour as displayed or everything black, and a PDF or the printer.
@@ -199,9 +222,22 @@ impl Curva {
         layout_ticks(ui, chosen, &layouts);
         ui.separator();
         print_choices(ui, panel, &say);
+        let ids: Vec<u64> = layouts.iter().map(|(id, _)| *id).collect();
+        let changed_now = changed_count(&ids, |id| self.doc.sheet_changed_since_print(id));
+        ui.horizontal(|ui| {
+            let count = self.text.render(&Message::with(
+                "ui.print.changed_only",
+                vec![changed_now.to_string(), ids.len().to_string()],
+            ));
+            ui_kit::toggle(ui, &mut panel.changed_only, count)
+                .on_hover_text(say("ui.print.changed_help"));
+        });
         let chosen = panel.chosen.clone().unwrap_or_default();
+        let printing = sheets_to_print(&ids, &chosen, panel.changed_only, |id| {
+            self.doc.sheet_changed_since_print(id)
+        });
         let job = PrintJob {
-            layouts: chosen.clone(),
+            layouts: printing.clone(),
             black: panel.black,
             to: if panel.printer {
                 PrintTo::Printer
@@ -214,26 +250,26 @@ impl Curva {
         let busy = panel.saving.is_some();
         let go = ui
             .add_enabled(
-                !chosen.is_empty() && !busy,
+                !printing.is_empty() && !busy,
                 egui::Button::new(say("ui.print.go")),
             )
             .clicked();
         let export = ui
             .add_enabled(
-                !chosen.is_empty() && !busy,
+                !printing.is_empty() && !busy,
                 egui::Button::new(say("ui.print.export_drawing")),
             )
             .clicked();
         let export_black = panel.black;
-        if let Some(key) = print_notice(&self.doc, &chosen) {
+        if let Some(key) = print_notice(&self.doc, &printing) {
             ui.label(say(key));
         }
-        if !chosen.is_empty() {
-            page_preview(ui, &self.doc, panel, &chosen, &say);
+        if !printing.is_empty() {
+            page_preview(ui, &self.doc, panel, &printing, &say);
             let missing = panel.preview.unhatched().to_vec();
             self.notice_unhatched(&missing);
         }
-        self.act_on_buttons(go, export, job, export_black, &chosen);
+        self.act_on_buttons(go, export, job, export_black, &printing);
     }
 
     /// Prints or saves the job the Print button asked for, or exports the ticked layouts to one
@@ -400,6 +436,49 @@ impl Curva {
             };
             self.print(&job);
         }
+    }
+}
+
+#[cfg(test)]
+mod changed_tests {
+    use super::{changed_count, sheets_to_print};
+    use curva_document::Document;
+    use curva_document::layouts::paper_size;
+
+    #[test]
+    fn a_first_print_counts_every_sheet_as_changed_and_a_printed_one_does_not() {
+        let mut doc = Document::default();
+        let paper = paper_size("A3").unwrap();
+        let plans = doc.add_layout("Plans".to_owned(), paper, true);
+        let sections = doc.add_layout("Sections".to_owned(), paper, true);
+        let ids = [plans, sections];
+        assert_eq!(
+            changed_count(&ids, |id| doc.sheet_changed_since_print(id)),
+            2
+        );
+        assert!(doc.mark_sheet_printed(plans));
+        assert_eq!(
+            changed_count(&ids, |id| doc.sheet_changed_since_print(id)),
+            1
+        );
+        assert!(doc.set_layout_text(plans, curva_document::layout_folders::NUMBER, "A-101"));
+        assert_eq!(
+            changed_count(&ids, |id| doc.sheet_changed_since_print(id)),
+            2
+        );
+    }
+
+    #[test]
+    fn only_the_ticked_changed_sheets_print_in_sheet_order() {
+        let sheets = [1, 2, 3, 4];
+        let ticked = [4, 2, 3];
+        let changed = |id: u64| id != 3;
+        assert_eq!(
+            sheets_to_print(&sheets, &ticked, false, changed),
+            vec![2, 3, 4]
+        );
+        assert_eq!(sheets_to_print(&sheets, &ticked, true, changed), vec![2, 4]);
+        assert!(sheets_to_print(&sheets, &[], true, changed).is_empty());
     }
 }
 
