@@ -131,6 +131,8 @@ impl Recipe for Slab {
                 ..Made::default()
             });
         }
+        let outlines: Vec<&[Point]> = floors.iter().map(|f| f.outline.as_slice()).collect();
+        check_rings(&outlines)?;
         // Slabs are drawn on the current level, at its height.
         let level = cx.doc.state().levels.current();
         let mut floors = floors;
@@ -207,6 +209,8 @@ fn picked(cx: &Context<'_>) -> Result<Vec<Floor>, Message> {
         };
         rings.push(ring.ok_or_else(|| Message::new("error.slab.closed"))?);
     }
+    let slices: Vec<&[Point]> = rings.iter().map(Vec::as_slice).collect();
+    check_rings(&slices)?;
     // A ring lies in another when its first corner does; picked outlines do not cross.
     let inside: Vec<Vec<usize>> = (0..rings.len())
         .map(|i| {
@@ -363,6 +367,58 @@ fn ring(curve: &Curve, tol: f64) -> Option<Vec<Point>> {
 }
 
 /// Whether `p` is inside the outline `ring`, in plan.
+/// Whether two plan segments cross, touch or overlap.
+fn touch(a: (Point, Point), b: (Point, Point)) -> bool {
+    let side = |p: Point, q: Point, r: Point| {
+        (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0])
+    };
+    let (d1, d2) = (side(b.0, b.1, a.0), side(b.0, b.1, a.1));
+    let (d3, d4) = (side(a.0, a.1, b.0), side(a.0, a.1, b.1));
+    if d1 * d2 < 0.0 && d3 * d4 < 0.0 {
+        return true;
+    }
+    // An end on the other segment, or a collinear overlap.
+    let on = |p: Point, s: (Point, Point)| {
+        side(s.0, s.1, p).abs() < 1e-9
+            && p[0] >= s.0[0].min(s.1[0]) - 1e-9
+            && p[0] <= s.0[0].max(s.1[0]) + 1e-9
+            && p[1] >= s.0[1].min(s.1[1]) - 1e-9
+            && p[1] <= s.0[1].max(s.1[1]) + 1e-9
+    };
+    on(a.0, b) || on(a.1, b) || on(b.0, a) || on(b.1, a)
+}
+
+/// Refuses rings that cross themselves, or that touch or cross one another, with the reason.
+fn check_rings(rings: &[&[Point]]) -> Result<(), Message> {
+    for ring in rings {
+        let n = ring.len();
+        for i in 0..n {
+            for j in i + 2..n {
+                if i == 0 && j == n - 1 {
+                    continue;
+                }
+                if touch((ring[i], ring[(i + 1) % n]), (ring[j], ring[(j + 1) % n])) {
+                    return Err(Message::new("error.slab.crossing"));
+                }
+            }
+        }
+    }
+    for (a, ra) in rings.iter().enumerate() {
+        for rb in &rings[a + 1..] {
+            for i in 0..ra.len() {
+                for j in 0..rb.len() {
+                    let edge_a = (ra[i], ra[(i + 1) % ra.len()]);
+                    let edge_b = (rb[j], rb[(j + 1) % rb.len()]);
+                    if touch(edge_a, edge_b) {
+                        return Err(Message::new("error.slab.touching"));
+                    }
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
 fn contains(ring: &[Point], p: Point) -> bool {
     let mut inside = false;
     for i in 0..ring.len() {
@@ -528,6 +584,40 @@ mod tests {
                 .filter(|s| s.inputs.contains_key("hole 0"))
                 .count(),
             1
+        );
+    }
+
+    #[test]
+    fn an_outline_that_crosses_itself_makes_no_slab_and_says_why() {
+        let mut doc = Document::default();
+        let processor = run(
+            &mut doc,
+            &["slab", "0,0", "6000,4000", "6000,0", "0,4000", ""],
+        );
+        assert!(slabs(&doc).is_empty());
+        assert!(
+            processor.log().iter().any(|l| l.contains("crosses itself")),
+            "{:?}",
+            processor.log()
+        );
+    }
+
+    #[test]
+    fn overlapping_curves_make_no_slab_and_say_why() {
+        let mut doc = Document::default();
+        run(&mut doc, &["rectangle", "0,0", "6000,4000"]);
+        run(&mut doc, &["rectangle", "3000,1000", "9000,5000"]);
+        let ids: Vec<u64> = doc.state().objects.iter().map(|o| o.id).collect();
+        let mut processor = crate::Processor::default();
+        processor.submit(&mut doc, "slab");
+        processor.submit(&mut doc, "curves");
+        doc.select(&ids);
+        processor.submit(&mut doc, "");
+        assert!(slabs(&doc).is_empty());
+        assert!(
+            processor.log().iter().any(|l| l.contains("touch or cross")),
+            "{:?}",
+            processor.log()
         );
     }
 
