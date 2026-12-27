@@ -143,7 +143,7 @@ mod tests {
         assert!(!processor.preview_bodies(&doc, None, "2").is_empty());
         processor.cancel(&mut doc);
         run(&mut doc, &["extrudesrf", "2"]);
-        let solid = doc.state().objects[0].shape.body().unwrap();
+        let solid = doc.state().objects[1].shape.body().unwrap();
         assert!((solid.volume().unwrap() - 40.0).abs() < 1e-3);
         let mut doc = Document::default();
         run(&mut doc, &["srfpt", "0,0", "4,0", "4,4", "0,4"]);

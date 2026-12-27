@@ -4,6 +4,7 @@
 //! definitions).
 
 #[allow(clippy::wildcard_imports)]
+use super::levels::{levels_in, remap_levels};
 use super::*;
 use crate::archive::Uuid;
 
@@ -69,9 +70,10 @@ pub(super) fn bring_in(
     model: &Model,
     state: &mut State,
     report: &mut Report,
+    into_existing: bool,
 ) -> Vec<(Body, curva_document::Repair)> {
     let look = lookups(model, state, report);
-    levels_in(model, state);
+    let (level_map, levels_added) = levels_in(model, state, into_existing, look.scale);
     let renames = super::parameters::parameters_in(model, state, report);
     let mut came = Arrivals::default();
     let (ahead, repairs) = solids_ahead(model);
@@ -83,29 +85,29 @@ pub(super) fn bring_in(
     detail_layers_in(model, state, &look, &came);
     blocks_in(model, state, report, &look, came.definitions);
     opo_in(model, state, report, look.scale, &came.object_numbers);
+    if into_existing {
+        let left_off = remap_levels(state, &came.object_numbers, &level_map);
+        match levels_added {
+            0 => {}
+            1 => report
+                .notes
+                .push("1 level was added for the file's levels".to_owned()),
+            n => report
+                .notes
+                .push(format!("{n} levels were added for the file's levels")),
+        }
+        if left_off > 0 {
+            report
+                .notes
+                .push(format!("{left_off} objects could not be put on a level"));
+        }
+    }
     super::recipes::recipes_in(model, state, report, &came.object_numbers);
     curva_document::parameters::follow_renames(state, &renames);
     // A name the model's groups already have goes to the model's group; the file's takes the
     // next free numbered name.
     state.settle_group_names(&look.group_ids);
     repairs
-}
-
-/// The levels from the document's own record, when the file has one (#1155-style record, see
-/// `own_record`). A record that cannot be read leaves the model's levels as they are, and the
-/// record's pieces are not shown as document text.
-fn levels_in(model: &Model, state: &mut State) {
-    let Some(decoded) = crate::own_record::from_document_text(&model.document_text) else {
-        return;
-    };
-    if let crate::own_record::Decoded::Current { body, .. } = decoded
-        && let Some(levels) = crate::own_record::levels_from_body(&body)
-    {
-        state.levels = levels;
-    }
-    state
-        .document_text
-        .retain(|key, _| !key.starts_with(crate::own_record::PIECE_KEY));
 }
 
 /// The solids of the file as they will come in, ahead, with the polysurfaces read quickly and
@@ -695,6 +697,7 @@ fn opo_in(
     state
         .document_text
         .retain(|key, _| !key.starts_with(FILE_TYPE_KEY));
+    let mut orphaned = 0_usize;
     for object in &model.objects {
         let a = &object.attributes;
         let Some(kept) = (a.user_text.iter())
@@ -706,6 +709,10 @@ fn opo_in(
         let wall = (kept.wall.as_deref())
             .and_then(|wall| numbers.get(&Uuid::parse(wall)))
             .copied();
+        // A door or window whose wall is not in the file stands free, and the import line says so.
+        if kept.wall.is_some() && wall.is_none() {
+            orphaned += 1;
+        }
         let Some(id) = numbers.get(&a.id).copied() else {
             continue;
         };
@@ -735,6 +742,15 @@ fn opo_in(
         Report::count(&mut report.brought, "walls, doors and other OPO objects");
     }
     report.brought.retain(|(_, n)| *n > 0);
+    match orphaned {
+        0 => {}
+        1 => report
+            .notes
+            .push("1 opening came in without its wall".to_owned()),
+        n => report
+            .notes
+            .push(format!("{n} openings came in without their wall")),
+    }
 }
 
 /// The block definitions with their objects, renamed where the model has one of that name; a
