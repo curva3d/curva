@@ -135,6 +135,8 @@ fn cut_model<'a>(
                 .map(|plan| {
                     let mut lines = plan.lines;
                     lines.extend(plan.cut_outlines);
+                    lines.extend(plan.below);
+                    lines.extend(plan.above);
                     lines
                 })
                 .unwrap_or_default();
@@ -535,6 +537,12 @@ fn placed_plans_kept(
 }
 
 /// The marks of one object's placed plan, each with the object as its source.
+/// The share of a cut's width a line seen below the cut prints at.
+const BELOW_WIDTH: f64 = 0.5;
+
+/// The dashes of a line above the cut, in millimetres on the page: a dash, then a gap.
+const ABOVE_DASHES: [f64; 2] = [2.0, 1.0];
+
 fn plan_marks_of(
     look: &PlanLook<'_>,
     object: &Object,
@@ -569,7 +577,23 @@ fn plan_marks_of(
             dashes: style.dashes.clone(),
         },
     };
-    for (curves, line_look) in [(&plan.lines, &layer_look), (&plan.cut_outlines, &cut_look)] {
+    // A line seen below the cut is thinner than a cut; one above it is dashed (`LineKind`).
+    let below_look = Style {
+        colour: style.colour,
+        width: cut_look.width * BELOW_WIDTH,
+        dashes: style.dashes.clone(),
+    };
+    let above_look = Style {
+        colour: style.colour,
+        width: layer_look.width,
+        dashes: ABOVE_DASHES.to_vec(),
+    };
+    for (curves, line_look) in [
+        (&plan.lines, &layer_look),
+        (&plan.cut_outlines, &cut_look),
+        (&plan.below, &below_look),
+        (&plan.above, &above_look),
+    ] {
         for line in curves {
             for piece in clipped_curve(line, look.cuts, None) {
                 // A curve a cut has trimmed is sampled, as it was before; only a whole one keeps its arc.
