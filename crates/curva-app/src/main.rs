@@ -150,6 +150,8 @@ const ZOOM_DRAG_SPEED: f64 = 0.01;
 struct Curva {
     doc: Document,
     processor: Processor,
+    /// The railings whose slab side has gone, already noted in the command line.
+    announced_lost: Vec<u64>,
     /// The system's file dialogs for commands that ask for a file.
     file_dialogs: FileDialogs,
     /// The Print panel's choices and its waiting save dialog.
@@ -274,6 +276,7 @@ impl Curva {
         Self {
             doc,
             processor: command_processor(benchmark.is_none()),
+            announced_lost: Vec::new(),
             file_dialogs: FileDialogs::default(),
             print_panel: panels::print::PrintPanel::default(),
             sheets: Sheets::default(),
@@ -471,6 +474,32 @@ fn egui_wgpu_callback(rect: egui::Rect, drawing: Drawing) -> egui::Shape {
     eframe::egui_wgpu::Callback::new_paint_callback(rect, drawing).into()
 }
 
+impl Curva {
+    /// Notes in the command line each railing whose slab side has gone, once, when it goes.
+    fn note_lost_sides(&mut self) {
+        let lost: Vec<u64> = self
+            .doc
+            .state()
+            .objects
+            .iter()
+            .map(|o| o.id)
+            .filter(|&id| {
+                self.doc
+                    .opo_object(id)
+                    .is_some_and(|o| o.on_slab.as_ref().is_some_and(|s| s.lost))
+            })
+            .collect();
+        self.announced_lost.retain(|id| lost.contains(id));
+        for id in lost {
+            if !self.announced_lost.contains(&id) {
+                self.announced_lost.push(id);
+                let line = self.text.render(&Message::new("note.railing.lost_side"));
+                self.processor.note(line);
+            }
+        }
+    }
+}
+
 impl eframe::App for Curva {
     /// A normal close: the recovery copy is no longer needed.
     fn on_exit(&mut self) {
@@ -566,6 +595,7 @@ impl Curva {
         if let Some(autosave) = &mut self.autosave {
             autosave.tick(&self.doc, std::time::Instant::now());
         }
+        self.note_lost_sides();
         // A command working on its own thread carries on once its work is done; meanwhile the
         // frames keep coming so the command bar's progress moves (#480).
         if self.processor.poll(&mut self.doc) || !curva_document::progress::running().is_empty() {

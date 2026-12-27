@@ -137,6 +137,15 @@ impl Curva {
         }
         if opo.opo_type == RAILING_TYPE {
             self.railing_size_rows(ui, id, opo);
+            if opo.on_slab.as_ref().is_some_and(|s| s.lost) {
+                ui.label(self.text.render(&Message::new("ui.opo.lost_side")));
+                let pick = self.text.render(&Message::new("ui.opo.pick_side"));
+                if ui.button(pick).clicked() {
+                    self.doc.select(&[id]);
+                    self.processor.submit(&mut self.doc, "railing");
+                    self.processor.submit(&mut self.doc, "reside");
+                }
+            }
         }
         let declared = declared(opo);
         let drawn = self.library_rows(ui, id, opo, &declared);
