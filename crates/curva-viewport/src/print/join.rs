@@ -154,6 +154,64 @@ pub fn cut_away(faces: &[Face], holes: &[Face]) -> Vec<Loop> {
     loops
 }
 
+
+/// The runs of a hatch with the parts inside the holes' outlines taken away: a hatch line stops at
+/// a column that stands in its wall, and resumes past it. A run's pieces come back as two-point runs.
+#[must_use]
+pub fn clip_runs(runs: Vec<Vec<[f64; 2]>>, holes: &[Face]) -> Vec<Vec<[f64; 2]>> {
+    if holes.is_empty() {
+        return runs;
+    }
+    let outlines: Vec<&Loop> = holes
+        .iter()
+        .filter_map(|face| {
+            face.iter()
+                .max_by(|a, b| area2(a).abs().total_cmp(&area2(b).abs()))
+        })
+        .collect();
+    let inside_any = |p: [f64; 2]| outlines.iter().any(|l| l.len() >= 3 && inside(p, l));
+    let mut out = Vec::new();
+    for run in runs {
+        for pair in run.windows(2) {
+            let (a, b) = (pair[0], pair[1]);
+            let mut ts = vec![0.0, 1.0];
+            for outline in &outlines {
+                let n = outline.len();
+                for i in 0..n {
+                    if let Some(t) = crossing(a, b, outline[i], outline[(i + 1) % n]) {
+                        ts.push(t);
+                    }
+                }
+            }
+            ts.sort_by(f64::total_cmp);
+            let at = |t: f64| [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+            for w in ts.windows(2) {
+                if w[1] - w[0] < 1e-9 {
+                    continue;
+                }
+                if !inside_any(at((w[0] + w[1]) / 2.0)) {
+                    out.push(vec![at(w[0]), at(w[1])]);
+                }
+            }
+        }
+    }
+    out
+}
+
+/// Where segment `a`-`b` crosses segment `c`-`d`, as its parameter along `a`-`b`, when both are inside.
+fn crossing(a: [f64; 2], b: [f64; 2], c: [f64; 2], d: [f64; 2]) -> Option<f64> {
+    let r = [b[0] - a[0], b[1] - a[1]];
+    let s = [d[0] - c[0], d[1] - c[1]];
+    let den = r[0] * s[1] - r[1] * s[0];
+    if den.abs() < 1e-12 {
+        return None;
+    }
+    let q = [c[0] - a[0], c[1] - a[1]];
+    let t = (q[0] * s[1] - q[1] * s[0]) / den;
+    let u = (q[0] * r[1] - q[1] * r[0]) / den;
+    ((0.0..=1.0).contains(&t) && (0.0..=1.0).contains(&u)).then_some(t)
+}
+
 fn open(ring: &LineString<f64>) -> Loop {
     let mut points: Vec<[f64; 2]> = ring.0.iter().map(|c| [c.x, c.y]).collect();
     if points.len() > 1 && points.first() == points.last() {

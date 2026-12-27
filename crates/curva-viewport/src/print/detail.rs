@@ -341,6 +341,7 @@ fn fill_marks(
     // A column that stands in another solid wins its own area: the other solids' cut faces stop at
     // the column's outline, on a plan and in a section.
     let mut pieces: Vec<(u64, Vec<[f32; 3]>, [f32; 3], join::Face)> = Vec::new();
+    let mut hatches: Vec<(u64, [f32; 3], Vec<Vec<[f64; 2]>>)> = Vec::new();
     for section in sections(state, cuts, |object| {
         prints(state, object, &detail.hidden_layers).is_some()
     }) {
@@ -354,14 +355,9 @@ fn fill_marks(
         if !face.is_empty() {
             pieces.push((section.object, section.fills.clone(), section.colour, face));
         }
-        let hatch = Style {
-            colour: colour_mode.ink(section.colour),
-            width: super::paper_weights::HATCH_MM,
-            dashes: Vec::new(),
-        };
         for &(a, b) in &section.hatch {
             let line = in_front(&[a, b], false, camera);
-            push_lines(placing.line(&line), section.object, &hatch, marks);
+            hatches.push((section.object, section.colour, placing.line(&line)));
         }
     }
     let columns: Vec<join::Face> = pieces
@@ -369,6 +365,20 @@ fn fill_marks(
         .filter(|(object, ..)| is_column(state, *object))
         .map(|(_, _, _, face)| face.clone())
         .collect();
+    // A hatch line stops at a column that stands in its wall, as the fill does.
+    for (object, colour, runs) in hatches {
+        let runs = if columns.is_empty() || is_column(state, object) {
+            runs
+        } else {
+            join::clip_runs(runs, &columns)
+        };
+        let hatch = Style {
+            colour: colour_mode.ink(colour),
+            width: super::paper_weights::HATCH_MM,
+            dashes: Vec::new(),
+        };
+        push_lines(runs, object, &hatch, marks);
+    }
     let mut bodies: Vec<(String, u64, Vec<[f32; 3]>, Vec<join::Face>)> = Vec::new();
     for (object, fills, colour, face) in pieces {
         let face: join::Face = if columns.is_empty() || is_column(state, object) {
