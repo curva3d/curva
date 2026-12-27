@@ -2353,7 +2353,4 @@ done.column.missed = The column's axis misses its cover, so it keeps its height.
 prompt.beam.start = First end of the beam
 prompt.beam.end = Other end of the beam
 done.beam = Made a beam.
-prompt.beamfromcurves.curves = Pick the lines and polylines to make beams along
-error.beamfromcurves.none = No picked curve is a line or a polyline, so no beam is made.
-done.beamfromcurves = {0} beams made. {1} curves could not be beams and were left out.
 done.renumber = {0} members numbered; equal members share a mark.

@@ -80,7 +80,7 @@ const COLUMN_OPTIONS: &[OptionDef] = &[
     OptionDef::undo(),
 ];
 
-/// The options of a beam, shared by `Beam` and `BeamFromCurves`.
+/// The options of a beam.
 pub(super) const BEAM_OPTIONS: &[OptionDef] = &[
     OptionDef::name(PROFILE, "Rectangle"),
     OptionDef::size(WIDTH, BEAM_SIZE, false),
@@ -89,7 +89,8 @@ pub(super) const BEAM_OPTIONS: &[OptionDef] = &[
     OptionDef::distance(ELEVATION, 0.0, true),
     OptionDef::number(ROLL, 0.0),
     OptionDef::toggle(LOAD_BEARING, true),
-    OptionDef::toggle(MIRROR, false),
+    // Each beam chooses its own mirror: the flip holds for this beam only, not the next one.
+    OptionDef::this_run(MIRROR, false),
     OptionDef::undo(),
 ];
 

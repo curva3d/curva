@@ -92,6 +92,7 @@ pub(crate) const TAB: &[&str] = &[
     "IntersectTwoSets",
     "Silhouette",
     "Count",
+    "RenumberMarks",
     "Audit",
     "Plan",
 ];

@@ -1,7 +1,6 @@
 //! Architecture commands: walls, doors and other OPO objects (the architecture stream's folder,
 //! `AGENTS.md`; spec `docs/specs/opo-walls-and-doors.md`).
 
-pub(crate) mod beam_curves;
 pub(crate) mod curtain_wall;
 pub(crate) mod door;
 pub(crate) mod levels;
@@ -13,7 +12,6 @@ pub(crate) mod wall_path;
 pub(crate) mod wall_shapes;
 pub(crate) mod window;
 
-pub(crate) use beam_curves::BeamFromCurves;
 pub(crate) use curtain_wall::CurtainWall;
 pub(crate) use door::Door;
 pub(crate) use levels::Levels;
@@ -33,7 +31,6 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     recipe!("WallSetPath", [], true, WallSetPath),
     recipe!("Column", [], true, Column),
     recipe!("Beam", [], true, Beam),
-    recipe!("BeamFromCurves", [], true, BeamFromCurves),
     listed!("RenumberMarks", [], false, false, RenumberMarks),
     recipe!("WallFromCurves", [], true, WallFromCurves),
     recipe!("Door", [], true, Door),
@@ -56,7 +53,7 @@ pub(crate) const WALLS: &[&str] = &[
     "CurtainWall",
 ];
 /// Floors and roofs.
-pub(crate) const FLOORS: &[&str] = &["Slab"];
+pub(crate) const FLOORS: &[&str] = &["Slab", "Column", "Beam"];
 /// Levels and stairs.
 pub(crate) const LEVELS: &[&str] = &["Levels"];
 
