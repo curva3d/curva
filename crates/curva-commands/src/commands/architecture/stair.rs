@@ -27,6 +27,12 @@ const NUMBERS: &str = "Numbers";
 const FIRST_NUMBER: &str = "FirstNumber";
 const START: &str = "prompt.stair.start";
 const NEXT: &str = "prompt.stair.next";
+/// Whether the stair is linked to the current level: an unlinked stair has no level, and its `Elevation` is above the floor.
+const LINK: &str = "Link";
+const COMFORT_MIN: &str = "ComfortMin";
+const COMFORT_MAX: &str = "ComfortMax";
+const ARROWS: &str = "Arrows";
+const UP_TEXT: &str = "UpText";
 /// The number of steps a stair starts with, whatever its height, as tried in VisualARQ 3.2: only
 /// the riser changes.
 const STEP_COUNT: u32 = 15;
@@ -40,6 +46,11 @@ const STAIR_WIDTH: f64 = 1000.0;
 pub const STEP_RULE: (f64, f64) = (540.0, 700.0);
 /// How far a turn may be from a right angle, in degrees, to be made as OPO's L-shaped stair.
 const RIGHT_ANGLE: f64 = 1.0;
+
+/// The level a stair is on: the current one when it is linked, none when it is not.
+fn linked<T>(level: Option<T>, link: bool) -> Option<T> {
+    if link { level } else { None }
+}
 
 /// The names the `Alignment` option offers.
 const ALIGNMENTS: [&str; 3] = ["Center", "Right", "Left"];
@@ -62,6 +73,11 @@ impl Recipe for Stair {
         OptionDef::name(STYLE, "Default"),
         OptionDef::toggle(NUMBERS, false),
         OptionDef::whole(FIRST_NUMBER, 1, 0, 999),
+        OptionDef::toggle(LINK, true),
+        OptionDef::distance(COMFORT_MIN, STEP_RULE.0, false),
+        OptionDef::distance(COMFORT_MAX, STEP_RULE.1, false),
+        OptionDef::toggle(ARROWS, true),
+        OptionDef::name(UP_TEXT, "UP"),
         OptionDef::undo(),
     ];
 
@@ -111,6 +127,7 @@ impl Recipe for Stair {
                 TREAD,
                 WIDTH,
                 ELEVATION,
+                LINK,
                 ALIGNMENT,
                 STYLE,
                 NUMBERS,
@@ -123,6 +140,7 @@ impl Recipe for Stair {
                 TREAD,
                 WIDTH,
                 ELEVATION,
+                LINK,
                 ALIGNMENT,
                 STYLE,
                 NUMBERS,
@@ -207,7 +225,7 @@ impl Stair {
             });
         }
         let unit = cx.doc.state().unit.millimetres();
-        let level = cx.doc.state().levels.current();
+        let level = linked(cx.doc.state().levels.current(), cx.toggle(LINK));
         let set = settings(cx, unit);
         let stair = shaped(&points, &set, level.map_or(0.0, |l| l.elevation), unit)
             .ok_or_else(|| Message::new("error.stair.points"))?;
@@ -262,6 +280,11 @@ struct Settings {
     /// Whether the plan numbers the treads, and the number of the first.
     numbers: bool,
     first_number: f64,
+    /// The comfortable 2R+T range, in millimetres.
+    comfort_mm: (f64, f64),
+    /// Whether the plan draws the UP text, and what it says.
+    arrows: bool,
+    up_text: String,
 }
 
 fn settings(cx: &Context<'_>, unit: f64) -> Settings {
@@ -296,6 +319,9 @@ fn settings(cx: &Context<'_>, unit: f64) -> Settings {
         steps: cx.number(STEPS).round().max(2.0),
         numbers: cx.toggle(NUMBERS),
         first_number: cx.number(FIRST_NUMBER).round().max(0.0),
+        comfort_mm: (cx.number(COMFORT_MIN) * unit, cx.number(COMFORT_MAX) * unit),
+        arrows: cx.toggle(ARROWS),
+        up_text: cx.name(UP_TEXT),
     }
 }
 
@@ -333,6 +359,18 @@ fn shaped(points: &[Point], set: &Settings, floor: f64, unit: f64) -> Option<Opo
             .values
             .insert("base_offset".to_owned(), (set.elevation * unit / MM).into());
     }
+    object
+        .values
+        .insert("comfort_min_mm".to_owned(), set.comfort_mm.0.into());
+    object
+        .values
+        .insert("comfort_max_mm".to_owned(), set.comfort_mm.1.into());
+    object
+        .values
+        .insert("plan_arrows".to_owned(), set.arrows.into());
+    object
+        .values
+        .insert("plan_up_text".to_owned(), set.up_text.clone().into());
     Some(object)
 }
 
@@ -370,7 +408,17 @@ pub fn step_rule(stair: &OpoObject, unit: f64) -> Option<(f64, bool)> {
     let path = stair.inputs.get(PATH)?;
     let metres = stairs::value(&stair.opo_type, path, &stair.values, unit, "step_rule").ok()?;
     let mm = metres.as_f64()? * MM;
-    Some((mm, mm < STEP_RULE.0 - 0.5 || mm > STEP_RULE.1 + 0.5))
+    let low = stair
+        .values
+        .get("comfort_min_mm")
+        .and_then(|v| v.as_f64())
+        .unwrap_or(STEP_RULE.0);
+    let high = stair
+        .values
+        .get("comfort_max_mm")
+        .and_then(|v| v.as_f64())
+        .unwrap_or(STEP_RULE.1);
+    Some((mm, mm < low - 0.5 || mm > high + 0.5))
 }
 
 #[cfg(test)]

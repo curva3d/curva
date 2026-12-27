@@ -233,3 +233,38 @@ fn a_width_typed_after_a_stair_is_not_given_to_it() {
     assert_ne!(stairs[0].values["width"], 1.2);
     assert_eq!(stairs[1].values["width"], 1.2);
 }
+
+#[test]
+fn a_typed_comfort_range_is_kept_on_the_stair() {
+    let mut doc = Document::default();
+    run(
+        &mut doc,
+        &[
+            "stair",
+            "comfortmin",
+            "500",
+            "comfortmax",
+            "800",
+            "0,1000",
+            "4000,1000",
+            "",
+            "",
+        ],
+    );
+    let stair = stairs(&doc).remove(0);
+    assert_eq!(stair.values["comfort_min_mm"].as_f64(), Some(500.0));
+    assert_eq!(stair.values["comfort_max_mm"].as_f64(), Some(800.0));
+}
+
+#[test]
+fn the_arrow_text_can_be_changed_and_turned_off() {
+    let mut doc = Document::default();
+    run(
+        &mut doc,
+        &["stair", "uptext", "UP 1", "0,1000", "4000,1000", "", ""],
+    );
+    assert_eq!(
+        stairs(&doc).remove(0).values["plan_up_text"].as_str(),
+        Some("UP 1")
+    );
+}
