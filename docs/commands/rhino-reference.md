@@ -150,6 +150,10 @@ Rhino's steps in order, Rhino's options, which of them Curva has, and its status
 | SelSlab | Curva's own: select slabs by their class (Rhino has no such command; not confirmed in Rhino) | none | none | done |
 | SelBeam | Curva's own: select beams by their class (Rhino has no such command; not confirmed in Rhino) | none | none | done |
 | SelColumn | Curva's own: select columns by their class (Rhino has no such command; not confirmed in Rhino) | none | none | done |
+| SelGuides | Curva's own: select the curves on the Guides layer, where Guide puts its lines (Rhino has no such command; not confirmed in Rhino) | none | none | done |
+| SelConnectedWalls | Curva's own: select walls, and the walls that join them (Rhino has no such command; not confirmed in Rhino) | none | none | done |
+| SelContainedDoors | Curva's own: select walls, and the doors in them (Rhino has no such command; not confirmed in Rhino) | none | none | done |
+| SelContainedWindows | Curva's own: select walls, and the windows in them (Rhino has no such command; not confirmed in Rhino) | none | none | done |
 | OneLayerOff | Curva's own: turn off every layer but the one of the chosen object (not confirmed in Rhino) | none | none | partly |
 | OneLayerOn | Curva's own: turn on every layer but the one of the chosen object (not confirmed in Rhino) | none | none | partly |
 | OneLayerLock | Curva's own: lock every layer but the one of the chosen object (not confirmed in Rhino) | none | none | partly |
