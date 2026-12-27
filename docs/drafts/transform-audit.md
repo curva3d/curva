@@ -38,3 +38,10 @@ Status: reading of the code. Nothing compiled or run on this PC. Partial pass: t
 - Merged `check/opening-transforms` (d216da41) into this branch; the one conflict was copy_with's tail in copying.rs, resolved keeping both the openings' places and the section lines.
 - Scale: a selection with only doors, windows, slabs or beams is refused with a reason. A mixed selection scales the walls and others, and the line says how many were left as they are (`done.scale_left`). Tests: `a_door_is_refused_by_scale_and_nothing_moves`, `a_mixed_selection_scales_what_it_can_and_names_the_rest`.
 - Not done yet, in the order the brief gives: Array and ArrayPolar (walls with doors, joins); objects on another level; locked and hidden parts of a selection; slab holes; stairs with railings; spaces and section lines; Orient, Align, SetPt; Rotate3D (refuse a wall tilt); Scale1D; the gumball.
+
+## Round 3 (by reading; nothing compiled or run)
+
+- **Slab holes:** a slab's holes are inputs of the slab object ("hole {n}"). `OpoObject::placed` moves every input, so holes follow the slab under Move, Copy, Mirror, Rotate and Array. Scale refuses slabs. No code change needed; no test added yet.
+- **Stairs with railings:** no stair or railing object exists in the Rust code (only library assets). Nothing to transform yet.
+- **Spaces:** no space object exists in the Rust code. Nothing to transform yet.
+- **Section lines:** a copy gets its own section-line record (`copy_section_lines`, section_line.rs). A moved section line keeps its record with its object id. No change needed.
