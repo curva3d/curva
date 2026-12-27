@@ -206,6 +206,10 @@ impl Document {
         if !drawn || level.is_some() != elevation.is_some() {
             return false;
         }
+        // A locked or hidden object keeps its level, and the level command says so.
+        if self.count_left(&[id]).is_empty() {
+            return false;
+        }
         // Offsets are stored in metres.
         let metres = self.state.unit.millimetres() / 1000.0;
         self.edit_opo(id, |wall| {

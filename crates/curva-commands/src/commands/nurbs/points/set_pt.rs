@@ -150,44 +150,16 @@ impl Command for SetPt {
                             && matches!(object.shape, Shape::Opo(_) | Shape::Annotation(_))
                     }) =>
             {
-                // A wall moves as a whole, so its first point gets the typed coordinate on the
-                // chosen axes. Anything else architectural, or a mix with curves, is refused.
-                let walls: Vec<u64> = ids
-                    .iter()
-                    .copied()
-                    .filter(|id| {
-                        doc.opo_object(*id)
-                            .is_some_and(|opo| opo.opo_type.starts_with("IfcWall"))
-                    })
-                    .collect();
-                if walls.len() != ids.len() {
+                // Anything architectural other than walls, or a mix with curves, is refused.
+                let all_walls = ids.iter().all(|id| {
+                    doc.opo_object(*id)
+                        .is_some_and(|opo| opo.opo_type.starts_with("IfcWall"))
+                });
+                if !all_walls {
                     return Step::Failed(Message::new("error.setpt_architecture"));
                 }
-                let (_, [x, y]) = doc.work_frame();
-                let normal = unit(cross(x, y)).unwrap_or([0.0, 0.0, 1.0]);
-                let axes = [x, y, normal];
-                let mut by = [0.0; 3];
-                for &wall in &walls {
-                    let Some(first) = doc
-                        .opo_object(wall)
-                        .and_then(|opo| opo.inputs.get(curva_document::opo::PATH))
-                        .and_then(|path| path.first().copied())
-                    else {
-                        continue;
-                    };
-                    for (axis, on) in axes.iter().zip(self.setting) {
-                        if on {
-                            let d = dot(sub(target, first), *axis);
-                            by = [0, 1, 2].map(|k| by[k] + axis[k] * d);
-                        }
-                    }
-                    doc.translate(&[wall], by);
-                    by = [0.0; 3];
-                }
-                Step::Done(Some(Message::with(
-                    "done.setpt",
-                    vec![walls.len().to_string()],
-                )))
+                let lined = line_up_walls(doc, &ids, target, self.setting);
+                Step::Done(Some(Message::with("done.setpt", vec![lined.to_string()])))
             }
             Some(Answer::Point(target)) => match self.set(doc, &ids, target) {
                 Ok(made) => {
@@ -226,6 +198,37 @@ impl Command for SetPt {
             .map(ghost_results)
             .unwrap_or_default()
     }
+}
+
+/// Moves each wall so its first point takes the typed coordinate on the chosen axes. A wall the
+/// lock leaves alone is moved by nothing and is not counted as lined up. Returns how many were.
+fn line_up_walls(doc: &mut Document, ids: &[u64], target: Point, setting: [bool; 3]) -> usize {
+    let (_, [x, y]) = doc.work_frame();
+    let normal = unit(cross(x, y)).unwrap_or([0.0, 0.0, 1.0]);
+    let axes = [x, y, normal];
+    let mut lined = 0;
+    for &wall in ids {
+        let Some(first) = doc
+            .opo_object(wall)
+            .and_then(|opo| opo.inputs.get(curva_document::opo::PATH))
+            .and_then(|path| path.first().copied())
+        else {
+            continue;
+        };
+        let mut by = [0.0; 3];
+        for (axis, on) in axes.iter().zip(setting) {
+            if on {
+                let d = dot(sub(target, first), *axis);
+                by = [0, 1, 2].map(|k| by[k] + axis[k] * d);
+            }
+        }
+        let may_move = !doc.movable_of(&[wall]).is_empty();
+        doc.translate(&[wall], by);
+        if may_move {
+            lined += 1;
+        }
+    }
+    lined
 }
 
 #[cfg(test)]

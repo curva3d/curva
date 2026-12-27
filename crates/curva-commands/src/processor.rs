@@ -465,6 +465,9 @@ impl Processor {
         if def.repeatable {
             self.last = Some(def);
         }
+        // Counts from outside a command (a refresh, a change made between commands) do not carry
+        // into this command's line.
+        doc.take_left_out();
         self.active = Some(Active {
             def,
             command: (def.make)(),

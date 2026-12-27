@@ -59,17 +59,33 @@ impl Document {
     }
 
     /// Replaces several objects' shapes in one change. A hidden or locked object is left as it is
-    /// and counted, except a door or window whose wall is in the same change: it goes with its
-    /// wall, as the wall's own rule says.
+    /// and counted. A door or window goes with its wall only when the wall really changed: a wall
+    /// skipped as locked or hidden leaves its doors and windows where they are.
     pub fn replace_shapes(&mut self, changes: Vec<(u64, Shape)>) {
-        let changing: Vec<u64> = changes.iter().map(|(id, _)| *id).collect();
-        for (id, shape) in changes {
-            let with_wall = self
-                .opo_object(id)
-                .and_then(|opo| opo.host)
-                .is_some_and(|host| changing.contains(&host.wall));
-            if with_wall || !self.count_left(&[id]).is_empty() {
+        let batch: Vec<u64> = changes.iter().map(|(id, _)| *id).collect();
+        let (doors, others): (Vec<_>, Vec<_>) = changes
+            .into_iter()
+            .partition(|(id, _)| self.opo_object(*id).is_some_and(|opo| opo.host.is_some()));
+        let mut changed = Vec::new();
+        for (id, shape) in others {
+            if !self.count_left(&[id]).is_empty() {
+                changed.push(id);
                 self.replace_shape_all(id, shape);
+            }
+        }
+        for (id, shape) in doors {
+            let wall = self.opo_object(id).and_then(|opo| opo.host).map(|h| h.wall);
+            match wall {
+                // Its wall changed: the door goes with it, locked or not.
+                Some(wall) if changed.contains(&wall) => self.replace_shape_all(id, shape),
+                // Its wall is in this change but stayed: the door stays too, uncounted.
+                Some(wall) if batch.contains(&wall) => {}
+                // Its wall is not in this change: the door moves on its own if it may.
+                _ => {
+                    if !self.count_left(&[id]).is_empty() {
+                        self.replace_shape_all(id, shape);
+                    }
+                }
             }
         }
     }

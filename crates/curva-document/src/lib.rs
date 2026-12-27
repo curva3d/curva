@@ -524,9 +524,9 @@ impl Document {
         }
     }
 
-    /// Removes objects by id.
+    /// Removes objects by id. A locked or hidden object stays, and is counted as left alone.
     pub fn remove(&mut self, ids: &[u64]) {
-        let ids = id_set(ids);
+        let ids = id_set(&self.count_left(ids));
         self.forget_section_lines(&ids.iter().copied().collect::<Vec<u64>>());
         self.state
             .objects
@@ -606,8 +606,11 @@ impl Document {
         std::mem::take(&mut self.left_out)
     }
 
-    /// Of `ids`, those that may move: not hidden, and not on a locked layer. Every change of
-    /// objects goes through this, so a locked or hidden object is never changed by any command.
+    /// Of `ids`, those that may move: not hidden, and not on a locked layer. The guarded changes
+    /// (`translate`, `transform`, `replace`, `replace_shape`, `replace_shapes`, `remove`, and the
+    /// user edits such as `change_opo_by_user`) use this, so a locked or hidden object is not
+    /// changed by a user's command. Changes that follow from the model use the internal
+    /// `*_all` functions and are not guarded.
     #[must_use]
     pub fn movable_of(&self, ids: &[u64]) -> Vec<u64> {
         ids.iter()

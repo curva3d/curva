@@ -319,7 +319,7 @@ impl Document {
         if self.state.layers.iter().all(|l| l.id != layer) {
             return;
         }
-        let moved: std::collections::HashSet<u64> = objects.iter().copied().collect();
+        let moved: std::collections::HashSet<u64> = self.count_left(objects).into_iter().collect();
         for object in &mut self.state.objects {
             if moved.contains(&object.id) {
                 std::sync::Arc::make_mut(object).layer = layer;

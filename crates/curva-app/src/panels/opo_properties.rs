@@ -263,7 +263,7 @@ impl Curva {
             ui.horizontal(|ui| {
                 ui.label(say);
                 if ui_kit::toggle(ui, &mut reaches, "").changed() {
-                    self.doc.edit_opo(id, |wall| {
+                    self.doc.change_opo_by_user(id, |wall| {
                         if let Some(level) = &mut wall.level {
                             level.reaches_above = reaches;
                         }
@@ -364,7 +364,7 @@ impl Curva {
         let library = library_inputs::of(&opo.opo_type)
             .iter()
             .any(|input| input.name == name);
-        self.doc.edit_opo(id, |object| {
+        self.doc.change_opo_by_user(id, |object| {
             if library {
                 library_versions::switch_to_current(&object.opo_type, &mut object.values);
             }
@@ -419,7 +419,7 @@ impl Curva {
         let hinge_changed = ui_kit::toggle(ui, &mut hinge, hinge_right).changed();
         let swing_changed = ui_kit::toggle(ui, &mut flipped, swing).changed();
         if hinge_changed || swing_changed {
-            self.doc.edit_opo(id, |object| {
+            self.doc.change_opo_by_user(id, |object| {
                 if let Some(host) = object.host.as_mut() {
                     host.hinge_flipped = hinge;
                     host.swing_flipped = flipped;
@@ -434,7 +434,7 @@ pub(crate) fn set_wall_base_offset(doc: &mut Document, id: u64, mm: f64) -> bool
     if !mm.is_finite() {
         return false;
     }
-    doc.edit_opo(id, |wall| {
+    doc.change_opo_by_user(id, |wall| {
         wall.values
             .insert("base_offset".to_owned(), json!(mm / 1000.0));
     });
