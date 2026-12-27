@@ -612,6 +612,12 @@ impl Document {
         self.openings_stayed
     }
 
+    /// How many doors and windows the last transform left where they were, and forgets it, so
+    /// that a later command does not repeat the count.
+    pub fn take_openings_stayed(&mut self) -> usize {
+        std::mem::take(&mut self.openings_stayed)
+    }
+
     /// The objects the last recorded change made or altered that still exist.
     #[must_use]
     pub fn last_changed(&self) -> Vec<u64> {

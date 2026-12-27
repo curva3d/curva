@@ -73,6 +73,43 @@ fn is_fixed_architecture(doc: &curva_document::Document, id: u64) -> bool {
         })
 }
 
+/// The objects a scale moves, and how many of the chosen ones it leaves as they are. Hidden and
+/// locked objects, and doors, windows, slabs and beams that are not in a chosen wall, stay. A
+/// chosen wall brings its doors and windows with it: their distance along it grows, their size
+/// stays.
+fn scale_set(doc: &curva_document::Document, ids: &[u64]) -> (Vec<u64>, usize) {
+    let (movable_ids, locked_left) = super::support::movable(doc, ids);
+    let walls: Vec<u64> = movable_ids
+        .iter()
+        .copied()
+        .filter(|id| {
+            doc.opo_object(*id)
+                .is_some_and(|object| object.opo_type.starts_with("IfcWall"))
+        })
+        .collect();
+    // A door or window in a chosen wall goes with the wall, so it is not left behind.
+    let hosted_by_chosen = |id: u64| {
+        doc.opo_object(id)
+            .and_then(|object| object.host)
+            .is_some_and(|host| walls.contains(&host.wall))
+    };
+    let stays = |id: u64| is_fixed_architecture(doc, id) && !hosted_by_chosen(id);
+    let left = locked_left + movable_ids.iter().filter(|id| stays(**id)).count();
+    let mut kept: Vec<u64> = movable_ids
+        .iter()
+        .copied()
+        .filter(|id| !stays(*id))
+        .collect();
+    for wall in walls {
+        for opening in doc.hosted_by(wall) {
+            if !kept.contains(&opening) {
+                kept.push(opening);
+            }
+        }
+    }
+    (kept, left)
+}
+
 impl Recipe for Scale {
     const NAME: &'static str = "scale";
     const OPTIONS: &'static [OptionDef] = &[
@@ -161,41 +198,7 @@ impl Recipe for Scale {
         };
         let copy = cx.toggle(COPY);
         // Picked control points and parts resize as usual: each is a point, its own middle.
-        // Hidden objects and those on locked layers never move; they count as left as they are.
-        let (movable_ids, locked_left) = super::support::movable(cx.doc, ids);
-        let ids: &[u64] = &movable_ids;
-        let is_wall = |id: u64| {
-            cx.doc
-                .opo_object(id)
-                .is_some_and(|object| object.opo_type.starts_with("IfcWall"))
-        };
-        let walls: Vec<u64> = ids.iter().copied().filter(|id| is_wall(*id)).collect();
-        // A door or window in a chosen wall goes with the wall, so it is not left behind.
-        let hosted_by_chosen = |id: u64| {
-            cx.doc
-                .opo_object(id)
-                .and_then(|object| object.host)
-                .is_some_and(|host| walls.contains(&host.wall))
-        };
-        let left = locked_left
-            + ids
-                .iter()
-                .filter(|id| is_fixed_architecture(cx.doc, **id) && !hosted_by_chosen(**id))
-                .count();
-        let mut kept: Vec<u64> = ids
-            .iter()
-            .copied()
-            .filter(|id| !is_fixed_architecture(cx.doc, *id) || hosted_by_chosen(*id))
-            .collect();
-        // A scaled wall takes all its doors and windows with it: their distance along it grows,
-        // and their size stays.
-        for wall in walls {
-            for opening in cx.doc.hosted_by(wall) {
-                if !kept.contains(&opening) {
-                    kept.push(opening);
-                }
-            }
-        }
+        let (kept, left) = scale_set(cx.doc, ids);
         let ids: &[u64] = &kept;
         let mut made = if cx.toggle(RIGID) && (copy || !of_parts(cx, ids)) {
             let each: Vec<(u64, Change)> = factors
