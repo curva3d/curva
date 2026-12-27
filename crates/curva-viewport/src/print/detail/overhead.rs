@@ -30,12 +30,10 @@ fn overhead_kind(object: &Object) -> bool {
 
 /// The display meshes of the solids an object is made of that may lie in the storey above the cut:
 /// each solid's bounds are checked first, so only those that can be there are meshed. For an OPO
-/// object, the solids of its instance. `lift` is the object's level elevation, and `band` the cut
-/// and the storey top (`None` for no top).
+/// object, the solids of its instance. `band` is the cut and the storey top (`None` for no top).
 fn solid_meshes(
     state: &State,
     object: &Object,
-    lift: f64,
     band: (f64, Option<f64>),
 ) -> Vec<curva_kernel::BodyMesh> {
     let Some(instance) = object.shape.as_instance() else {
@@ -51,25 +49,14 @@ fn solid_meshes(
                 let Ok((low, high)) = body.bounds() else {
                     return Some(body);
                 };
-                let could_be_above = high[2] + lift > cut;
-                let below_top = top.is_none_or(|top| low[2] + lift < top);
+                let could_be_above = high[2] > cut;
+                let below_top = top.is_none_or(|top| low[2] < top);
                 (could_be_above && below_top).then_some(body)
             }
             _ => None,
         })
         .filter_map(|body| body.mesh().ok())
         .collect()
-}
-
-/// The elevation of the level an object stands on; zero for an object with no level.
-fn level_elevation(state: &State, object: &Object) -> f64 {
-    match &object.shape {
-        Shape::Opo(opo) => opo
-            .level
-            .and_then(|level| state.levels.get(level.id))
-            .map_or(0.0, |level| level.elevation),
-        _ => 0.0,
-    }
 }
 
 /// The height of the level directly above the plan's cut, `None` on the top level (no limit).
@@ -87,7 +74,7 @@ pub fn in_storey(low: f64, cut: f64, top: Option<f64>) -> bool {
 }
 
 /// The outlines of the slabs, beams and roofs of the storey above a plan's cut, in the model's own
-/// points, each edge as a polyline, lifted to its level. Empty when nothing qualifies. Shared by the
+/// points, each edge as a polyline. Empty when nothing qualifies. Shared by the
 /// page (`plan_overhead`) and the screen's overlay, so both always show the same lines.
 #[must_use]
 pub fn overhead_polylines(state: &State, hidden_layers: &[u64], cut: f64) -> Vec<Vec<Point>> {
@@ -97,12 +84,12 @@ pub fn overhead_polylines(state: &State, hidden_layers: &[u64], cut: f64) -> Vec
         if prints(state, object, hidden_layers).is_none() || !overhead_kind(object) {
             continue;
         }
-        // The solids are built at height zero of their level: lift them to the level's elevation.
-        let lift = level_elevation(state, object);
-        let meshes = solid_meshes(state, object, lift, (cut, top));
+        // The solids are at their level's height already: the outline is placed at the level's
+        // elevation when the object is made or moved onto a level.
+        let meshes = solid_meshes(state, object, (cut, top));
         let low = meshes
             .iter()
-            .flat_map(|mesh| mesh.positions.iter().map(|p| p[2] + lift))
+            .flat_map(|mesh| mesh.positions.iter().map(|p| p[2]))
             .fold(f64::INFINITY, f64::min);
         if meshes.is_empty() || !in_storey(low, cut, top) {
             continue;
@@ -110,7 +97,7 @@ pub fn overhead_polylines(state: &State, hidden_layers: &[u64], cut: f64) -> Vec
         for mesh in &meshes {
             for edge in &mesh.edges {
                 if edge.len() >= 2 {
-                    lines.push(edge.iter().map(|p| [p[0], p[1], p[2] + lift]).collect());
+                    lines.push(edge.clone());
                 }
             }
         }

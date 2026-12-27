@@ -28,7 +28,8 @@ fn two_storeys() -> (Document, u64) {
 #[test]
 fn a_slab_on_the_level_above_the_cut_shows_its_outline() {
     let (mut doc, upper) = two_storeys();
-    let slab = doc.add_opo(OpoObject::new("IfcSlab").with_input(BOUNDARY, outline(0.0)));
+    // Made on its level, as the slab command makes one: the outline is at the level's elevation.
+    let slab = doc.add_opo(OpoObject::new("IfcSlab").with_input(BOUNDARY, outline(3000.0)));
     doc.put_on_level(slab, Some(upper));
     doc.refresh_history();
     assert!(
