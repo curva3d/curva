@@ -52,7 +52,7 @@ pub fn thickness_of(doc: &Document, wall: u64) -> f64 {
 }
 
 /// The key a slab's follow record is kept under in its values, so the file keeps it with them.
-pub const FOLLOWS: &str = "follows_walls";
+pub const FOLLOWS: &str = curva_document::follows_walls::FOLLOWS_KEY;
 
 /// The record a slab keeps, when it follows walls. None for a slab drawn by hand, and for a slab
 /// from a file made before the record existed.
