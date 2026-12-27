@@ -550,8 +550,7 @@ impl Curva {
         }
         self.doc.finish_remakes(false);
         if self.doc.has_pending_remakes() {
-            ui.ctx()
-                .request_repaint_after(std::time::Duration::from_millis(50));
+            ui.ctx().request_repaint_after(ui_kit::REPAINT_EVERY);
         }
         self.report_remake_failures();
         self.follow_space();

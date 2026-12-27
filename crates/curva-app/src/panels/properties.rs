@@ -461,11 +461,10 @@ impl Curva {
             .and_then(|o| o.live.as_ref())
             .is_some_and(|l| l.stale);
         if stale {
-            ui.colored_label(
-                egui::Color32::from_rgb(214, 140, 40),
+            ui.label(ui_kit::strong(
                 self.text
                     .render(&Message::new("ui.properties.made_from_stale")),
-            );
+            ));
         }
         ui.horizontal_wrapped(|ui| {
             for input in linked {
