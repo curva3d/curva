@@ -109,6 +109,7 @@ mod wall_arrows;
 mod wall_dimensions;
 mod wall_edit;
 mod wall_handles;
+mod column_grips;
 mod object_handles;
 mod window_sill_head;
 

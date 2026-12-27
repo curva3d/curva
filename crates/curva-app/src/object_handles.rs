@@ -9,6 +9,7 @@
 //!
 //! A kind is added by its own lane: one `Kind` constant, listed in `KINDS`.
 
+use crate::column_grips::{COLUMN_DEPTH, COLUMN_HEIGHT, COLUMN_ROLL, COLUMN_WIDTH};
 use crate::grip_drag::{self, Drag, GripSpot};
 use crate::*;
 use curva_architecture::members::{BEAM_TYPE, COLUMN_TYPE};
@@ -54,6 +55,9 @@ pub(crate) struct ValueHandle {
     /// True: the handle is an angle, the value is the pointer's angle around the anchor, in degrees,
     /// from where the drag began, in 15 degree steps unless Alt is held.
     pub(crate) angle: bool,
+    /// The plan angle, in degrees, the handle runs along, from the object; None runs it across the first
+    /// segment (or up, when `up` is set).
+    pub(crate) plan_angle: Option<fn(&OpoObject) -> f64>,
     /// Millimetres from the anchor, where the handle sits when it does not track the value.
     pub(crate) offset_mm: f64,
     /// Pixels a grip moves for 1000 of its value, when that is fixed; None measures the drawing.
@@ -99,7 +103,7 @@ pub(crate) const KINDS: &[Kind] = &[
         allow: allow_any,
         point_handles: PointHandles::Base,
         stored_metres: true,
-        values: &[COLUMN_HEIGHT, COLUMN_ROLL],
+        values: &[COLUMN_HEIGHT, COLUMN_WIDTH, COLUMN_DEPTH, COLUMN_ROLL],
     },
     Kind {
         matches: is_beam,
@@ -135,6 +139,7 @@ const WALL_HEIGHT: ValueHandle = ValueHandle {
     up: true,
     tracks: true,
     angle: false,
+    plan_angle: None,
     offset_mm: 0.0,
     px_per_1000: None,
     read: wall_height_mm,
@@ -256,70 +261,6 @@ pub(crate) fn member_mover(
     Ok(())
 }
 
-/// A column's turn, in degrees, as its `roll` keeps it.
-fn column_roll(o: &OpoObject) -> f64 {
-    o.values.get("roll").and_then(Value::as_f64).unwrap_or(0.0)
-}
-
-fn set_column_roll(o: &mut OpoObject, degrees: f64) {
-    o.values.insert("roll".to_owned(), json!(degrees));
-}
-
-/// A column's turn, dragged up or down at its top, in 15 degree steps.
-const COLUMN_ROLL: ValueHandle = ValueHandle {
-    name: "column turn grip",
-    label: "Turn",
-    unit: "°",
-    decimals: 0,
-    anchor: Anchor::First,
-    up: false,
-    tracks: false,
-    angle: true,
-    offset_mm: 300.0,
-    px_per_1000: Some(3000.0),
-    read: column_roll,
-    write: set_column_roll,
-    step: 15.0,
-    min: -360.0,
-    max: 360.0,
-};
-
-fn column_height_mm(o: &OpoObject) -> f64 {
-    match o.inputs.get(PATH).map(Vec::as_slice) {
-        Some([base, top, ..]) => (top[2] - base[2]) * 1000.0,
-        _ => 0.0,
-    }
-}
-
-/// Sets the top of a column above its base: its path is kept in metres, so a height in millimetres
-/// is divided by a thousand. A typed height is the column's own; it does not follow the level above.
-fn set_column_height_mm(o: &mut OpoObject, mm: f64) {
-    if let Some(points) = o.inputs.get_mut(PATH)
-        && points.len() >= 2
-    {
-        points[1][2] = points[0][2] + mm / 1000.0;
-    }
-}
-
-/// A column's height, dragged up from its base, in millimetres.
-const COLUMN_HEIGHT: ValueHandle = ValueHandle {
-    name: "column height grip",
-    label: "Height",
-    unit: " mm",
-    decimals: 0,
-    anchor: Anchor::First,
-    up: true,
-    tracks: true,
-    angle: false,
-    offset_mm: 0.0,
-    px_per_1000: None,
-    read: column_height_mm,
-    write: set_column_height_mm,
-    step: 10.0,
-    min: 10.0,
-    max: 100_000.0,
-};
-
 /// The point an anchor names.
 fn anchor_point(points: &[Point], anchor: Anchor) -> Point {
     match anchor {
@@ -416,12 +357,28 @@ pub(crate) fn allow_any(
     Ok(())
 }
 
+/// The unit direction in plan a handle runs along, from its object, when the handle has one.
+fn plan_dir(value: &ValueHandle, object: &OpoObject) -> Option<[f64; 2]> {
+    value.plan_angle.map(|angle| {
+        let radians = angle(object).to_radians();
+        [radians.cos(), radians.sin()]
+    })
+}
+
 /// The point `mm` from a value handle's anchor: up from it, or across the first segment, in model
 /// units.
-fn point_along(points: &[Point], value: &ValueHandle, unit_mm: f64, mm: f64) -> Point {
+fn point_along(
+    points: &[Point],
+    value: &ValueHandle,
+    unit_mm: f64,
+    mm: f64,
+    plan: Option<[f64; 2]>,
+) -> Point {
     let base = anchor_point(points, value.anchor);
     let along = if value.up {
         [0.0, 0.0, 1.0]
+    } else if let Some(d) = plan {
+        [d[0], d[1], 0.0]
     } else {
         let n = left_normal(points);
         [n[0], n[1], 0.0]
@@ -667,7 +624,8 @@ impl Curva {
                 .map(|s| rect.min + egui::vec2(s[0] as f32, s[1] as f32))
         };
         let centre = anchor_point(points, value.anchor);
-        let grip_at = point_along(points, value, unit_mm, value.offset_mm);
+        let plan = self.doc.opo_object(object).and_then(|o| plan_dir(value, o));
+        let grip_at = point_along(points, value, unit_mm, value.offset_mm, plan);
         let Some(grip) = screen(grip_at) else {
             return;
         };
@@ -746,7 +704,8 @@ impl Curva {
             .as_ref()
             .filter(|d| d.is(pane, object, index))
             .map_or(stored, |d| d.now);
-        let at = |mm: f64| point_along(points, value, unit_mm, mm);
+        let plan = self.doc.opo_object(object).and_then(|o| plan_dir(value, o));
+        let at = |mm: f64| point_along(points, value, unit_mm, mm, plan);
         let pos_mm = if value.tracks {
             shown + value.offset_mm
         } else {
@@ -925,5 +884,17 @@ mod tests {
         assert_eq!(turned_value(0.0, 0.0, 20.0, false, &COLUMN_ROLL), 15.0);
         assert_eq!(turned_value(0.0, 0.0, 20.0, true, &COLUMN_ROLL), 20.0);
         assert_eq!(turned_value(0.0, 170.0, -170.0, true, &COLUMN_ROLL), 20.0);
+    }
+
+    /// A column's width runs along its turn in plan and its depth across it: at a turn of 90 degrees
+    /// the width runs along +y and the depth along -x.
+    #[test]
+    fn a_column_width_runs_along_its_turn_and_its_depth_across() {
+        let mut object = OpoObject::new(COLUMN_TYPE);
+        object.values.insert("roll".to_owned(), json!(90.0));
+        let width = plan_dir(&COLUMN_WIDTH, &object).expect("a direction");
+        let depth = plan_dir(&COLUMN_DEPTH, &object).expect("a direction");
+        assert!(width[0].abs() < 1e-9 && (width[1] - 1.0).abs() < 1e-9);
+        assert!((depth[0] + 1.0).abs() < 1e-9 && depth[1].abs() < 1e-9);
     }
 }
