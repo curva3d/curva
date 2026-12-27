@@ -545,7 +545,7 @@ impl<R: Recipe> RecipeCommand<R> {
         for edit in made.edits {
             match edit {
                 Edit::SetValues(ids, key, value) => {
-                    doc.set_many_value(&ids, &key, &value);
+                    doc.apply_many_value(&ids, &key, &value);
                 }
                 Edit::Lock(ids) => {
                     doc.lock(&ids);
