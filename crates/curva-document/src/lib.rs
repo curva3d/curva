@@ -57,6 +57,7 @@ pub mod follows_walls;
 pub mod formats;
 pub mod hatch;
 pub mod layout_folders;
+pub mod layout_margins;
 pub mod layouts;
 pub mod levels;
 pub mod measure;

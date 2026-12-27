@@ -35,6 +35,50 @@ const DETAIL_SCALES: [f64; 15] = [
 ];
 
 impl Curva {
+    /// An open sheet's own properties, shown when nothing is selected on it: its drawing margins,
+    /// left, top, right and bottom, in millimetres (spec `layouts-and-views-panels.md` §3). The
+    /// print margin is not touched.
+    pub(super) fn sheet_properties(&mut self, ui: &mut egui::Ui, layout: u64) {
+        let Some((name, margins)) = self
+            .doc
+            .layout(layout)
+            .map(|l| (l.name.clone(), l.margins()))
+        else {
+            return;
+        };
+        let say = |key: &'static str| self.text.render(&Message::new(key));
+        ui_kit::panel_title(ui, &name, &say("ui.layout.properties"));
+        let mut edited = margins;
+        let mut changed = false;
+        let sides = [
+            "ui.layout.margin_left",
+            "ui.layout.margin_top",
+            "ui.layout.margin_right",
+            "ui.layout.margin_bottom",
+        ];
+        for (side, key) in sides.into_iter().enumerate() {
+            let label = say(key);
+            let id = ui.scope_id().with(("sheet margin", layout, side));
+            let typed = ui_kit::field_row(ui, &label, |ui| {
+                committed_drag(ui, id, margins[side], |number| {
+                    ui_kit::number_or(number, true, String::new())
+                        .speed(0.5)
+                        .range(0.0..=f64::MAX)
+                        .suffix(" mm")
+                })
+            });
+            if let Some(typed) = typed {
+                edited[side] = typed;
+                changed = true;
+            }
+        }
+        if changed {
+            self.undoable(|doc| {
+                doc.set_layout_margins(layout, edited);
+            });
+        }
+    }
+
     /// A selected detail's view, scale, display mode and lock (spec `layouts.md` §2).
     pub(super) fn detail_properties(&mut self, ui: &mut egui::Ui, frame: u64) {
         let Some((layout, detail)) = self.doc.detail_of(frame).map(|(l, d)| (l, d.clone())) else {

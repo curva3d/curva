@@ -301,6 +301,7 @@ fn circles_and_arcs_on_an_inch_sheet_are_scaled_to_millimetres_and_stay_exact() 
         details: Vec::new(),
         user_text: Default::default(),
         revisions: Vec::new(),
+        margins: [0.0; 4],
     }];
     state.next_layout = 1;
     state.next_id = 2;
@@ -1075,6 +1076,7 @@ fn layouts_come_back_with_their_details_and_sheet_drawing() {
             details: vec![detail],
             user_text: Default::default(),
             revisions: Vec::new(),
+            margins: [0.0; 4],
         },
         Layout {
             id: 1,
@@ -1084,6 +1086,7 @@ fn layouts_come_back_with_their_details_and_sheet_drawing() {
             details: Vec::new(),
             user_text: Default::default(),
             revisions: Vec::new(),
+            margins: [0.0; 4],
         },
     ];
     state.next_layout = 2;
@@ -1285,6 +1288,7 @@ fn scale_bars_and_tables_go_out_as_their_plain_drawing() {
         }],
         user_text: Default::default(),
         revisions: Vec::new(),
+        margins: [0.0; 4],
     }];
     state.next_layout = 1;
     let back = round_trip(&state);
@@ -1369,6 +1373,7 @@ fn layout_user_text_and_its_fields_come_back() {
             details: Vec::new(),
             user_text: [("Revision".to_owned(), format!("R{id}"))].into(),
             revisions: Vec::new(),
+            margins: [0.0; 4],
         });
     }
     state.next_layout = 2;
@@ -1804,6 +1809,7 @@ fn details_keep_their_display_mode_and_lock() {
         details: vec![detail(0, "Ghosted", true), detail(1, "Technical", false)],
         user_text: Default::default(),
         revisions: Vec::new(),
+        margins: [0.0; 4],
     }];
     state.next_layout = 1;
     let back = round_trip(&state);
@@ -1878,6 +1884,7 @@ fn layers_turned_off_in_a_detail_stay_off_in_it() {
         details: vec![detail(0, vec![1]), detail(1, Vec::new())],
         user_text: Default::default(),
         revisions: Vec::new(),
+        margins: [0.0; 4],
     }];
     state.next_layout = 1;
     let back = round_trip(&state);
@@ -1959,6 +1966,7 @@ fn clipping_planes_come_back_cutting_the_same_side_in_the_same_views() {
         }],
         user_text: Default::default(),
         revisions: Vec::new(),
+        margins: [0.0; 4],
     }];
     state.next_layout = 1;
     state.clipping_planes = vec![ClippingPlane {
