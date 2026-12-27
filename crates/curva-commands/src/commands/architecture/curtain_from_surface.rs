@@ -107,9 +107,12 @@ pub(super) fn make(cx: &Context<'_>) -> Result<Made, Message> {
         else {
             continue;
         };
-        let edges = body
-            .edge_curves()
-            .map_err(|e| Message::with("error.geometry", vec![e.to_string()]))?;
+        // A surface whose edges cannot be read is refused with the others; the rest still make walls.
+        let Ok(edges) = body.edge_curves() else {
+            refused += 1;
+            reason.get_or_insert("error.curtainsurface.outline");
+            continue;
+        };
         match upright(&edges, unit) {
             Ok(up) => {
                 let mut wall =
