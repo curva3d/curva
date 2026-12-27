@@ -369,8 +369,8 @@ pub fn compare_cells(a: &str, b: &str) -> Ordering {
     }
 }
 
-/// The totals line of a schedule's rows: the sum of their counts, and the sum of each area and
-/// volume column, each row's value counted as many times as its row's count says. Its first cell is
+/// The totals line of a schedule's rows: the sum of their counts, and the sum of each length, area
+/// and volume column (a grouped row's cells already hold its sums). Its first cell is
 /// `Total`; the other cells it does not sum stay empty.
 #[must_use]
 pub fn totals_row(fields: &[&Field], rows: &[Vec<String>]) -> Vec<String> {
@@ -490,7 +490,7 @@ pub fn lines(doc: &Document, settings: &Settings<'_>) -> Lines {
     let objects: Vec<Option<u64>> = shown.iter().map(|(id, _)| *id).collect();
     let shown: Vec<Vec<String>> = shown.into_iter().map(|(_, cells)| cells).collect();
     // Only the last part of a table shows its totals line, and it sums the whole table.
-    let last = settings.rows == 0;
+    let last = settings.from + shown.len() >= everything.len();
     let total_rows = usize::from(settings.totals && last && !everything.is_empty());
     let totals_line = (total_rows == 1).then(|| totals_row(&fields, &everything));
     let mut cells: Vec<Vec<String>> = Vec::new();
