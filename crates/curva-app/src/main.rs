@@ -67,8 +67,10 @@ mod navigation;
 mod neighbour_dimensions;
 mod neighbours;
 mod notices;
+mod opening_dimensions;
 mod opening_slide;
 mod opo_select;
+mod outline_handles;
 mod pan;
 mod pane_drawing;
 mod panels;
@@ -88,6 +90,7 @@ mod sheets_png;
 mod shortcut_profile;
 mod shortcut_settings;
 mod shortcuts;
+mod size_dimensions;
 mod sketchup_import;
 mod slab_edit;
 mod status_bar;
@@ -101,8 +104,11 @@ mod ui_kit;
 mod ui_pictures;
 mod updates;
 mod viewports;
+mod wall_arrows;
 mod wall_dimensions;
 mod wall_edit;
+mod wall_handles;
+mod window_sill_head;
 
 #[allow(clippy::wildcard_imports)]
 use {

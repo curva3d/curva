@@ -97,8 +97,8 @@ impl Curva {
             return;
         };
         let painter = ui.painter_at(rect);
-        painter.line_segment([from, at], egui::Stroke::new(1.0, theme::ACCENT));
-        painter.circle_stroke(from, 6.0, egui::Stroke::new(1.0, theme::ACCENT));
+        painter.line_segment([from, at], egui::Stroke::new(1.0, theme::HANDLE));
+        painter.circle_stroke(from, 6.0, egui::Stroke::new(1.0, theme::HANDLE));
         self.flip_click(ui, id, from);
         let spot = GripSpot {
             name: "section depth",
@@ -107,7 +107,7 @@ impl Curva {
             key: SectionGrip::Depth,
             drawn: at,
             per_metre: up - at,
-            colour: theme::ACCENT,
+            colour: theme::HANDLE,
             signed: false,
             handle: false,
             label: true,

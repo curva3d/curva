@@ -1,7 +1,9 @@
 //! Where a dimension's line, ticks, extension lines and number go, and when an object's handles
 //! show, as one function of screen positions. Nothing here paints.
 
-use crate::ui_kit::{DIMENSION_OFFSET, DIMENSION_TICK, HANDLES_MIN};
+use crate::ui_kit::{
+    DIMENSION_LABEL_FIT, DIMENSION_LABEL_OUT, DIMENSION_OFFSET, DIMENSION_TICK, HANDLES_MIN,
+};
 use eframe::egui::{Pos2, Vec2};
 
 /// A dimension's marks on screen: the line, the two extension lines from the object's ends to it,
@@ -62,6 +64,49 @@ pub(crate) fn screen_extent(points: &[Pos2]) -> f32 {
 /// Whether an object's dimensions and handles show, given its size on screen.
 pub(crate) fn shows_handles(extent_px: f32) -> bool {
     extent_px >= HANDLES_MIN
+}
+
+/// The dimension of a segment from `a` to `b` on screen, placed below it at [`DIMENSION_OFFSET`]. A
+/// segment too short for its number moves only the number outwards, so a row of segments still
+/// shares one line.
+pub(crate) fn place_label(a: Pos2, b: Pos2) -> Option<Placement> {
+    let mut marks = place_dimension(a, b, Vec2::new(0.0, 1.0))?;
+    if a.distance(b) < DIMENSION_LABEL_FIT {
+        let mid = Pos2::new((a.x + b.x) / 2.0, (a.y + b.y) / 2.0);
+        let away = marks.label - mid;
+        let len = away.length();
+        if len > f32::EPSILON {
+            marks.label += away / len * DIMENSION_LABEL_OUT;
+        }
+    }
+    Some(marks)
+}
+
+/// The area around a handle that reacts to the mouse, in pixels.
+pub(crate) use crate::ui_kit::REACH_PX;
+
+/// How near a handle may sit to a gumball square before it slides along its edge, in pixels.
+pub(crate) use crate::ui_kit::GUMBALL_CLEAR_PX;
+
+/// Slides a handle along the edge from `a` to `b`, from `t` (0 at `a`, 1 at `b`), to the nearest
+/// place at least [`GUMBALL_CLEAR_PX`] from every point in `avoid`. `t` itself when it is already
+/// clear; None when no place on the edge is.
+pub(crate) fn slide_clear(a: Pos2, b: Pos2, t: f32, avoid: &[Pos2]) -> Option<f32> {
+    let clear = |t: f32| {
+        let p = a + (b - a) * t;
+        avoid.iter().all(|q| p.distance(*q) >= GUMBALL_CLEAR_PX)
+    };
+    if clear(t) {
+        return Some(t);
+    }
+    const STEPS: usize = 400;
+    (1..=STEPS)
+        .flat_map(|i| {
+            let d = i as f32 / STEPS as f32;
+            [t - d, t + d]
+        })
+        .filter(|c| (0.0..=1.0).contains(c))
+        .find(|c| clear(*c))
 }
 
 #[cfg(test)]

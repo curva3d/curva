@@ -7,7 +7,7 @@ use eframe::egui;
 use std::hash::Hash;
 
 /// The side of a grip's square, in pixels.
-pub(crate) const GRIP: f32 = 9.0;
+pub(crate) use crate::ui_kit::GRIP_SIDE as GRIP;
 
 /// A grip being dragged: which object and grip, the value it began at and the value now, the
 /// pointer's movement so far and what is typed.
@@ -44,6 +44,7 @@ impl<K: Copy + PartialEq> Drag<K> {
 
 /// One grip as it is drawn: its name for the interaction, which object and grip it is, where its
 /// square is, how far 1000 mm moves it on screen, and its colour.
+#[derive(Debug)]
 pub(crate) struct GripSpot<K> {
     pub(crate) name: &'static str,
     pub(crate) pane: usize,
@@ -99,17 +100,6 @@ pub(crate) fn typed_so_far(ui: &egui::Ui, current: &str, signed: bool) -> String
     })
 }
 
-/// Draws a grip's square, centred at `centre`.
-pub(crate) fn grip_square(
-    painter: &egui::Painter,
-    centre: egui::Pos2,
-    colour: egui::Color32,
-) -> egui::Rect {
-    let square = egui::Rect::from_center_size(centre, egui::Vec2::splat(GRIP));
-    painter.rect_filled(square, 0.0, colour);
-    square
-}
-
 /// The value's label, drawn beside a grip while it is dragged: its value in millimetres.
 pub(crate) fn value_label(
     painter: &egui::Painter,
@@ -121,7 +111,7 @@ pub(crate) fn value_label(
         at + egui::vec2(10.0, -10.0),
         egui::Align2::LEFT_BOTTOM,
         format!("{now:.0} mm"),
-        egui::FontId::proportional(12.0),
+        crate::ui_kit::dimension_font(),
         colour,
     );
 }
@@ -140,15 +130,25 @@ pub(crate) fn run_grip<K: Copy + PartialEq + Hash + std::fmt::Debug>(
     clamp: &dyn Fn(f64) -> f64,
     snap: Option<&dyn Fn(egui::Pos2) -> Option<f64>>,
 ) -> Option<f64> {
-    let square = if spot.handle {
-        crate::grips::handle_square(painter, spot.drawn, GRIP);
-        egui::Rect::from_center_size(spot.drawn, egui::Vec2::splat(GRIP))
-    } else {
-        grip_square(painter, spot.drawn, spot.colour)
-    };
+    let square = egui::Rect::from_center_size(spot.drawn, egui::Vec2::splat(GRIP));
     let key = ui.scope_id().with((spot.name, spot.object, spot.key));
     let response = ui.interact(square.expand(4.0), key, egui::Sense::drag());
+    if spot.handle {
+        let lit = response.hovered() || response.dragged();
+        let colour = if lit {
+            crate::theme::HANDLE
+        } else {
+            crate::theme::GRIP_COLOUR
+        };
+        crate::grips::handle_square_in(painter, spot.drawn, GRIP, colour);
+    }
     let (pane, object, grip) = (spot.pane, spot.object, spot.key);
+    if ui.input(|i| i.key_pressed(egui::Key::Escape))
+        && slot.as_ref().is_some_and(|d| d.is(pane, object, grip))
+    {
+        *slot = None;
+        return None;
+    }
     if response.drag_started() {
         *slot = Some(Drag::begin(pane, object, grip, value));
     }
@@ -164,6 +164,7 @@ pub(crate) fn run_grip<K: Copy + PartialEq + Hash + std::fmt::Debug>(
         }
         if current.typed.is_empty()
             && let Some(snap) = snap
+            && !ui.input(|i| i.modifiers.alt)
             && let Some(cursor) = ui.input(|i| i.pointer.interact_pos())
             && let Some(mm) = snap(cursor)
         {
@@ -179,7 +180,11 @@ pub(crate) fn run_grip<K: Copy + PartialEq + Hash + std::fmt::Debug>(
         *slot = Some(current);
     }
     let mut committed = None;
-    if response.drag_stopped()
+    let enter = ui.input(|i| i.key_pressed(egui::Key::Enter))
+        && slot
+            .as_ref()
+            .is_some_and(|d| d.is(pane, object, grip) && !d.typed.is_empty());
+    if (response.drag_stopped() || enter)
         && slot.as_ref().is_some_and(|d| d.is(pane, object, grip))
         && let Some(done) = slot.take()
         && (done.now - done.start).abs() > f64::EPSILON
