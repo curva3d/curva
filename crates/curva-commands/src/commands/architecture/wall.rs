@@ -42,20 +42,28 @@ pub struct Wall;
 /// is larger than it: the walls would cross, so there is no wall to make.
 pub(super) fn offset_run(run: &[Point], distance: f64) -> Option<Vec<Point>> {
     let out = offset_points(run, distance);
+    collapsed_side(run, distance).is_none().then_some(out)
+}
+
+/// The first side of `run` that the offset turns round or leaves with no length, numbered from 1.
+/// Each side of the offset run must keep its direction and have a length. Past the middle of a
+/// closed run its sides turn round, and a short side turns round too whatever the run.
+pub(super) fn collapsed_side(run: &[Point], distance: f64) -> Option<usize> {
     if distance == 0.0 || run.len() < 2 {
-        return Some(out);
+        return None;
     }
-    // Each side of the offset run must keep its direction and have a length. Past the middle of a
-    // closed run its sides turn round, and a short side turns round too whatever the run.
-    let collapsed = run.windows(2).zip(out.windows(2)).any(|(a, b)| {
-        let (d, e) = (
-            [a[1][0] - a[0][0], a[1][1] - a[0][1]],
-            [b[1][0] - b[0][0], b[1][1] - b[0][1]],
-        );
-        let (len, new_len) = (d[0].hypot(d[1]), e[0].hypot(e[1]));
-        new_len <= 1e-9 * len || d[0] * e[0] + d[1] * e[1] <= 0.0
-    });
-    (!collapsed).then_some(out)
+    let out = offset_points(run, distance);
+    run.windows(2)
+        .zip(out.windows(2))
+        .position(|(a, b)| {
+            let (d, e) = (
+                [a[1][0] - a[0][0], a[1][1] - a[0][1]],
+                [b[1][0] - b[0][0], b[1][1] - b[0][1]],
+            );
+            let (len, new_len) = (d[0].hypot(d[1]), e[0].hypot(e[1]));
+            new_len <= 1e-9 * len || d[0] * e[0] + d[1] * e[1] <= 0.0
+        })
+        .map(|side| side + 1)
 }
 
 /// The run moved sideways, as [`offset_run`] without the check for a collapsed closed run.
@@ -139,6 +147,15 @@ impl Recipe for Wall {
             return Some(type_names());
         }
         (option == ALIGNMENT).then(|| Alignment::ALL.iter().map(|a| a.name().to_owned()).collect())
+    }
+
+    fn check_point(&self, cx: &Context<'_>, at: Point) -> Result<(), Message> {
+        let mut run = run_points(cx);
+        run.push(at);
+        match collapsed_side(&run, cx.number(OFFSET)) {
+            Some(side) => Err(Message::with("error.offset_side", vec![side.to_string()])),
+            None => Ok(()),
+        }
     }
 
     fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
@@ -367,7 +384,7 @@ pub(super) fn walls_made(cx: &Context<'_>, runs: Vec<Vec<Point>>) -> Result<Made
 
 #[cfg(test)]
 mod tests {
-    use super::offset_run;
+    use super::{collapsed_side, offset_run};
     use crate::commands::run;
     use curva_architecture::walls::WALL_TYPE;
     use curva_document::Document;
@@ -383,6 +400,22 @@ mod tests {
             .flat_map(|i| doc.instance_shapes(&i))
             .filter_map(|(s, _)| s.body().map(|b| b.volume().unwrap()))
             .collect()
+    }
+
+    #[test]
+    fn a_corner_that_turns_the_offset_round_is_refused_with_its_side() {
+        // Up 4000, a 100 mm step across, then back: the step turns round at a 150 mm offset.
+        let run = [
+            [0.0, 0.0, 0.0],
+            [4000.0, 0.0, 0.0],
+            [4000.0, 100.0, 0.0],
+            [0.0, 100.0, 0.0],
+        ];
+        assert_eq!(collapsed_side(&run, 20.0), None, "small enough");
+        assert!(
+            collapsed_side(&run, 150.0).is_some(),
+            "the step turns round"
+        );
     }
 
     #[test]
