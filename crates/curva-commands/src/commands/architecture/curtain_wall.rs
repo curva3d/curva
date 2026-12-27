@@ -127,7 +127,7 @@ impl Recipe for CurtainWall {
 
 /// The settings the options ask for: the alignment, the glass offset, the height and the mullion
 /// spacing across and up, in millimetres. A spacing the person typed wins; otherwise the default.
-fn settings(cx: &Context<'_>, unit: f64) -> curva_architecture::slabs::Values {
+pub(super) fn settings(cx: &Context<'_>, unit: f64) -> curva_architecture::slabs::Values {
     let across = cx.number(ACROSS) * unit;
     let up = cx.number(UP) * unit;
     let mut values = curtain_walls::settings(
