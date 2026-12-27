@@ -48,20 +48,99 @@ fn check(values: &Values, unit: f64, path: &[Point]) -> Result<(), Refusal> {
 /// # Errors
 /// [`Refusal::NotARamp`] for another object, or the reason the path is refused; the ramp is left as it was.
 pub(crate) fn set_path(doc: &mut Document, ramp: u64, path: Vec<Point>) -> Result<(), Refusal> {
-    let unit = doc.state().unit.millimetres();
-    let values = doc
-        .opo_object(ramp)
+    write(doc, ramp, path, None)
+}
+
+/// The values of a ramp, or a refusal when the object is not one.
+fn values_of(doc: &Document, ramp: u64) -> Result<Values, Refusal> {
+    doc.opo_object(ramp)
         .filter(|o| o.opo_type == RAMP_TYPE)
         .map(|o| o.values.clone())
-        .ok_or(Refusal::NotARamp)?;
+        .ok_or(Refusal::NotARamp)
+}
+
+/// Writes a path, and a width when one is given, as one undo step, once the change passes the checks.
+fn write(
+    doc: &mut Document,
+    ramp: u64,
+    path: Vec<Point>,
+    width_mm: Option<f64>,
+) -> Result<(), Refusal> {
+    let unit = doc.state().unit.millimetres();
+    let mut values = values_of(doc, ramp)?;
+    if let Some(width) = width_mm {
+        values.insert("width".to_owned(), serde_json::json!(width));
+    }
     check(&values, unit, &path)?;
     let mark = doc.undo_mark();
     let before = doc.state().clone();
     doc.edit_opo(ramp, |o| {
+        if let Some(width) = width_mm {
+            o.values
+                .insert("width".to_owned(), serde_json::json!(width));
+        }
         o.inputs.insert(PATH.to_owned(), path);
     });
     doc.squash_undo(mark, before);
     Ok(())
+}
+
+/// Sets a ramp's width from its right side, as one undo step: the width becomes `width_mm` and the path moves
+/// sideways by half the change to its right, so the left side stays where it was. A bent path moves each point
+/// along the joined offset of its flights, so every flight moves the same distance.
+///
+/// # Errors
+/// [`Refusal::TurnsBack`] when the path has no joined offset, or the refusal of the checks; the ramp is left as
+/// it was.
+pub(crate) fn set_width_from_right(
+    doc: &mut Document,
+    ramp: u64,
+    width_mm: f64,
+) -> Result<(), Refusal> {
+    let unit = doc.state().unit.millimetres();
+    let values = values_of(doc, ramp)?;
+    let path = ramp_path(doc, ramp).ok_or(Refusal::NotARamp)?;
+    let old =
+        ramp_object::number(&ramp_object::in_model_units(&values, unit), "width").unwrap_or(0.0);
+    let half = (width_mm / unit - old) / 2.0;
+    let moved = offset_path(&path, half).ok_or(Refusal::TurnsBack)?;
+    write(doc, ramp, moved, Some(width_mm))
+}
+
+/// The path moved sideways by `distance` to its right (the side a right-hand grip is on), each point along the
+/// joined offset of the flights either side of it. `None` for a piece with no length or a turn back.
+fn offset_path(path: &[Point], distance: f64) -> Option<Vec<Point>> {
+    let mut normals = Vec::new();
+    for pair in path.windows(2) {
+        let (dx, dy) = (pair[1][0] - pair[0][0], pair[1][1] - pair[0][1]);
+        let length = dx.hypot(dy);
+        if length <= 0.0 {
+            return None;
+        }
+        normals.push([dy / length, -dx / length]);
+    }
+    (0..path.len())
+        .map(|i| {
+            let before = i.checked_sub(1).and_then(|j| normals.get(j).copied());
+            let after = normals.get(i).copied();
+            let [x, y] = match (before, after) {
+                (Some(a), Some(b)) => {
+                    let k = 1.0 + a[0] * b[0] + a[1] * b[1];
+                    if k <= 1e-9 {
+                        return None;
+                    }
+                    [(a[0] + b[0]) / k, (a[1] + b[1]) / k]
+                }
+                (Some(only), None) | (None, Some(only)) => only,
+                (None, None) => return None,
+            };
+            Some([
+                path[i][0] + x * distance,
+                path[i][1] + y * distance,
+                path[i][2],
+            ])
+        })
+        .collect()
 }
 
 /// Moves one point of a ramp's path (a corner, or an end) to `to`, as one undo step.
@@ -187,6 +266,57 @@ mod tests {
         assert_eq!(move_point(&mut doc, ramp, 1, [50.0, 0.0, 0.0]), Ok(()));
         let result = move_point(&mut doc, ramp, 1, [20.0, 0.0, 0.0]);
         assert!(matches!(result, Err(Refusal::TooSteep(_))));
+    }
+
+    /// The left edge of a straight ramp: the path offset by half its width to the left, which is the side the
+    /// builder calls positive.
+    fn left_edge(doc: &Document, ramp: u64) -> Vec<Point> {
+        let width = ramp_object::number(&doc.opo_object(ramp).expect("a ramp").values, "width")
+            .expect("a width");
+        ramp_path(doc, ramp)
+            .expect("a path")
+            .iter()
+            .map(|p| [p[0], p[1] + width / 2.0, p[2]])
+            .collect()
+    }
+
+    #[test]
+    fn widening_from_the_right_keeps_the_left_edge_where_it_was() {
+        let mut doc = Document::default();
+        let ramp = ramp_on(&mut doc, straight(50000.0));
+        let before = left_edge(&doc, ramp);
+        assert_eq!(set_width_from_right(&mut doc, ramp, 1500.0), Ok(()));
+        assert_eq!(left_edge(&doc, ramp), before, "the left edge does not move");
+        assert_eq!(
+            ramp_path(&doc, ramp),
+            Some(vec![[0.0, -150.0, 0.0], [50000.0, -150.0, 0.0]])
+        );
+    }
+
+    #[test]
+    fn a_bent_path_moves_each_flight_the_same_distance_and_its_corner_stays_joined() {
+        let mut doc = Document::default();
+        let path = vec![
+            [0.0, 0.0, 0.0],
+            [20000.0, 0.0, 0.0],
+            [20000.0, 20000.0, 0.0],
+        ];
+        let ramp = ramp_on(&mut doc, path);
+        assert_eq!(set_width_from_right(&mut doc, ramp, 1500.0), Ok(()));
+        let moved = ramp_path(&doc, ramp).expect("a path");
+        assert_eq!(moved[0], [0.0, -150.0, 0.0]);
+        assert_eq!(moved[1], [20150.0, -150.0, 0.0]);
+        assert_eq!(moved[2], [20150.0, 20000.0, 0.0]);
+    }
+
+    #[test]
+    fn widening_in_metres_moves_the_path_by_the_same_half_change() {
+        let mut doc = Document::default();
+        doc.set_unit(Unit::Metres, false);
+        let ramp = ramp_on(&mut doc, straight(50.0));
+        assert_eq!(set_width_from_right(&mut doc, ramp, 1500.0), Ok(()));
+        let moved = ramp_path(&doc, ramp).expect("a path");
+        assert!((moved[0][1] + 0.15).abs() < 1e-9, "{moved:?}");
     }
 
     #[test]
