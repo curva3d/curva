@@ -215,9 +215,17 @@ impl ArrayPolar {
             Some(angle) => step_of(items, angle),
             None => step_of(items, FULL_TURN),
         };
+        // Hidden objects and those on locked layers never move; the line says how many were left.
+        let (kept, left) = super::support::movable(doc, ids);
         let mut made = 0;
-        for place in places(doc, ids, centre, items, step) {
-            made += place.copy(doc, ids);
+        for place in places(doc, &kept, centre, items, step) {
+            made += place.copy(doc, &kept);
+        }
+        if left > 0 {
+            return Step::Done(Some(Message::with(
+                "done.array_left",
+                vec![made.to_string(), left.to_string()],
+            )));
         }
         Step::Done(Some(Message::with("done.array", vec![made.to_string()])))
     }
@@ -330,6 +338,36 @@ mod tests {
         assert!(has(&found, [0.0, 5.0, 0.0]));
         assert!(has(&found, [-5.0, 0.0, 0.0]));
         assert!(has(&found, [0.0, -5.0, 0.0]));
+    }
+
+    /// A wall with its door, turned four times round the origin: each turned copy of the door sits
+    /// in its own turned copy of the wall, so four doors are hosted by four different walls.
+    #[test]
+    fn a_wall_with_its_door_turns_with_a_door_in_each_copy() {
+        let mut doc = Document::default();
+        run(&mut doc, &["wall", "height", "2700", "0,0", "5000,0", ""]);
+        let wall = doc.state().objects.last().unwrap().id;
+        run(&mut doc, &["door", "2500,0"]);
+        let door = doc.state().objects.last().unwrap().id;
+        doc.select(&[wall, door]);
+        run(&mut doc, &["arraypolar", "0,0", "4", ""]);
+        let doors: Vec<u64> = doc
+            .state()
+            .objects
+            .iter()
+            .filter(|object| {
+                doc.opo_object(object.id)
+                    .is_some_and(|opo| opo.opo_type.starts_with("door"))
+            })
+            .map(|object| object.id)
+            .collect();
+        assert_eq!(doors.len(), 4);
+        let hosts: std::collections::HashSet<u64> = doors
+            .iter()
+            .map(|id| doc.opo_object(*id).unwrap().host.unwrap().wall)
+            .collect();
+        assert_eq!(hosts.len(), 4);
+        assert!(hosts.contains(&wall));
     }
 
     #[test]
