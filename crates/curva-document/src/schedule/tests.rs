@@ -10,13 +10,18 @@ use curva_kernel::Curve;
 
 /// Places a table of `schedule` for `kinds` with `list` as its columns, marked as a table.
 fn place_table(doc: &mut Document, kinds: &str, schedule: &str, list: &str) -> u64 {
+    place_table_at(doc, 250.0, kinds, schedule, list)
+}
+
+/// Places a table as `place_table` does, its text at `height` in the model's unit.
+fn place_table_at(doc: &mut Document, height: f64, kinds: &str, schedule: &str, list: &str) -> u64 {
     let style = doc.current_annotation_style();
     let id = doc.add_shape(Shape::Annotation(Annotation::Text(Text {
         content: String::new(),
         origin: [0.0; 3],
         x: [1.0, 0.0, 0.0],
         y: [0.0, 1.0, 0.0],
-        height: 250.0,
+        height,
         font: None,
         align: TextAlign::Left,
         style,
@@ -639,4 +644,132 @@ fn a_group_shows_the_sum_of_its_lengths_on_its_row() {
     assert!(lines[1].contains("2.000"));
     assert!(lines[2].contains("2.000"));
     assert!(lines[3].contains("4.000"));
+}
+
+/// Six walls of 1 m to 6 m, in document order.
+fn six_walls(doc: &mut Document) {
+    for metres in 1..=6 {
+        add_wall(doc, f64::from(metres) * 1000.0);
+    }
+}
+
+/// The lines of a table's text after its heading: one for each row, then its totals line if it has one.
+fn body_of(doc: &Document, id: u64) -> Vec<String> {
+    content_of(doc, id)
+        .lines()
+        .skip(1)
+        .map(str::to_owned)
+        .collect()
+}
+
+#[test]
+fn a_table_that_continues_on_a_second_sheet_lists_the_rows_after_the_first_none_lost_or_repeated() {
+    // Six walls of 1 m to 6 m, three rows to a sheet. The first sheet lists 1, 2 and 3 m. The table
+    // that carries on from it lists 4, 5 and 6 m, then its totals line: 21 m of six walls.
+    let mut doc = Document::default();
+    six_walls(&mut doc);
+    let first = place_table(&mut doc, "Walls=IfcWall", "walls", "name,length,count");
+    doc.set_table_rows(first, 3);
+    let second = place_table(&mut doc, "Walls=IfcWall", "walls", "name,length,count");
+    doc.set_user_text(&[second], super::CONTINUES_KEY, &first.to_string());
+    doc.set_table_rows(second, 3);
+    doc.refresh_schedules();
+    assert_eq!(
+        body_of(&doc, first),
+        ["Wall\t1.000\t1", "Wall\t2.000\t1", "Wall\t3.000\t1"]
+    );
+    assert_eq!(
+        body_of(&doc, second),
+        [
+            "Wall\t4.000\t1",
+            "Wall\t5.000\t1",
+            "Wall\t6.000\t1",
+            "Total\t21.000\t6"
+        ]
+    );
+}
+
+#[test]
+fn a_totalled_table_split_over_two_sheets_has_its_totals_only_on_the_part_that_reaches_the_last_row()
+ {
+    // The same six walls. The first sheet stops at row 3, so it has no totals line. The table that
+    // carries on reaches row 6, so it has one: 21 m and six walls. A table limited to six rows has one too.
+    let mut doc = Document::default();
+    six_walls(&mut doc);
+    let first = place_table(&mut doc, "Walls=IfcWall", "walls", "name,length,count");
+    doc.set_table_rows(first, 3);
+    let second = place_table(&mut doc, "Walls=IfcWall", "walls", "name,length,count");
+    doc.set_user_text(&[second], super::CONTINUES_KEY, &first.to_string());
+    doc.set_table_rows(second, 3);
+    let whole = place_table(&mut doc, "Walls=IfcWall", "walls", "name,length,count");
+    doc.set_table_rows(whole, 6);
+    doc.refresh_schedules();
+    assert!(
+        !body_of(&doc, first)
+            .iter()
+            .any(|line| line.starts_with("Total"))
+    );
+    assert_eq!(
+        body_of(&doc, second).last().map(String::as_str),
+        Some("Total\t21.000\t6")
+    );
+    assert_eq!(
+        body_of(&doc, whole).last().map(String::as_str),
+        Some("Total\t21.000\t6")
+    );
+}
+
+#[test]
+fn typing_a_cell_is_one_undo_step_and_undo_puts_back_the_old_text() {
+    // A wall with no name lists as "Wall" and is 3 m long. Typing "Party wall" into its name cell is
+    // one change, so one undo step, and the undo puts "Wall" back.
+    let mut doc = Document::default();
+    add_wall(&mut doc, 3000.0);
+    let table = place_table(&mut doc, "Walls=IfcWall", "walls", "name,length");
+    doc.refresh_schedules();
+    assert_eq!(
+        body_of(&doc, table).first().map(String::as_str),
+        Some("Wall\t3.000")
+    );
+    let before = doc.state().clone();
+    doc.set_table_cell(table, 1, 0, "Party wall")
+        .expect("the name of a wall can be typed");
+    doc.refresh_schedules();
+    doc.record_change(before);
+    assert_eq!(
+        body_of(&doc, table).first().map(String::as_str),
+        Some("Party wall\t3.000")
+    );
+    assert!(doc.undo());
+    assert_eq!(
+        body_of(&doc, table).first().map(String::as_str),
+        Some("Wall\t3.000")
+    );
+}
+
+/// The text of a table of one name column, `width` wide, its text at `height`, in a model drawn in
+/// `unit`: a wall named with a long name, listed in the column.
+fn name_lines(unit: crate::Unit, height: f64, width: f64) -> String {
+    let mut doc = Document::default();
+    doc.state.unit = unit;
+    let wall = add_wall(&mut doc, 3000.0);
+    doc.set_object_name(
+        wall,
+        "Curtain wall panel for the north facade of the atrium",
+    );
+    let table = place_table_at(&mut doc, height, "Walls=IfcWall", "walls", "name");
+    doc.set_table_width(table, "name", width);
+    doc.refresh_schedules();
+    content_of(&doc, table)
+}
+
+#[test]
+fn a_column_of_1500_mm_wraps_its_text_as_1_5_m_does_in_a_metre_model() {
+    // A column 1500 mm wide with its text 250 mm high, and the same in a metre model: 1.5 m wide with
+    // its text 0.25 m high. The measure of a text is linear in its height, so both break at the same
+    // words. The long name wraps onto more than three lines, so a line count of 4 or more is expected.
+    let millimetres = name_lines(crate::Unit::Millimetres, 250.0, 1500.0);
+    let metres = name_lines(crate::Unit::Metres, 0.25, 1.5);
+    assert!(millimetres.lines().count() > 3);
+    assert_eq!(metres, millimetres);
 }
