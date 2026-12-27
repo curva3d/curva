@@ -39,7 +39,7 @@ impl Curva {
     }
 
     /// Double-clicking a section line, or a callout or interior mark, opens its view in the pane (an interior
-    /// mark's first view, side A's). False when the press is on none of them, or on no view.
+    /// mark's side nearest the click, by the arrow picked). False when the press is on none of them, or on no view.
     pub(crate) fn mark_double_click(
         &mut self,
         pane: usize,
@@ -62,14 +62,34 @@ impl Curva {
         let name = if let Some(settings) = curva_document::section_line::settings_of(state, id) {
             Some(settings.reference)
         } else {
-            state
-                .objects
-                .iter()
-                .find(|o| o.id == id)
-                .and_then(|o| o.group)
-                .and_then(|group| state.group_views.get(&group))
-                .and_then(|views| views.first())
-                .and_then(|view| self.doc.view_by_id(*view))
+            // An interior mark's curves are its circle, then one arrow per side in side order, so the arrow
+            // picked is the side; the circle, or a callout with one view, takes the first.
+            let group = state.objects.iter().find(|o| o.id == id).and_then(|o| o.group);
+            group
+                .and_then(|group| state.group_views.get(&group).map(|views| (group, views)))
+                .and_then(|(group, views)| {
+                    let side = if views.len() > 1 {
+                        let mut curves: Vec<u64> = state
+                            .objects
+                            .iter()
+                            .filter(|o| {
+                                o.group == Some(group)
+                                    && matches!(o.shape, curva_document::Shape::Curve(_))
+                            })
+                            .map(|o| o.id)
+                            .collect();
+                        curves.sort_unstable();
+                        curves
+                            .iter()
+                            .position(|&curve| curve == id)
+                            .and_then(|at| at.checked_sub(1))
+                            .unwrap_or(0)
+                    } else {
+                        0
+                    };
+                    views.get(side).copied()
+                })
+                .and_then(|view| self.doc.view_by_id(view))
                 .map(|view| view.name.clone())
         };
         let Some(name) = name else {
