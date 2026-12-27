@@ -23,6 +23,52 @@ pub(crate) enum Cut {
     Replace { add: Vec<OpoObject> },
 }
 
+/// The outline, holes and cutter of a piece as flat rings, for the inside tests.
+struct Rings {
+    outline: Vec<[f64; 2]>,
+    holes: Vec<Vec<[f64; 2]>>,
+    cutter: Vec<[f64; 2]>,
+}
+
+impl Rings {
+    fn new(outline: &[Point], holes: &[Vec<Point>], cutter: &[Point]) -> Self {
+        let flat =
+            |points: &[Point]| -> Vec<[f64; 2]> { points.iter().map(|p| [p[0], p[1]]).collect() };
+        Self {
+            outline: flat(outline),
+            holes: holes.iter().map(|h| flat(h)).collect(),
+            cutter: flat(cutter),
+        }
+    }
+
+    /// Whether a point lies in the piece: inside its outline and in none of its holes.
+    fn in_slab(&self, p: [f64; 2]) -> bool {
+        inside_ring(p, &self.outline) && !self.holes.iter().any(|h| inside_ring(p, h))
+    }
+
+    fn in_cutter(&self, p: [f64; 2]) -> bool {
+        inside_ring(p, &self.cutter)
+    }
+
+    /// Whether a pick shows the curve changes the piece: inside both where subtracting, or inside
+    /// the curve but not the piece where adding.
+    fn changes(&self, keep: Keep, p: [f64; 2]) -> bool {
+        match keep {
+            Keep::Subtract => self.in_slab(p) && self.in_cutter(p),
+            Keep::Add => self.in_cutter(p) && !self.in_slab(p),
+        }
+    }
+
+    /// Whether a pick is kept: inside the piece and outside the curve where subtracting, or inside
+    /// either where adding.
+    fn kept(&self, keep: Keep, p: [f64; 2]) -> bool {
+        match keep {
+            Keep::Subtract => self.in_slab(p) && !self.in_cutter(p),
+            Keep::Add => self.in_slab(p) || self.in_cutter(p),
+        }
+    }
+}
+
 /// The cut of one piece of a slab by `cutter`, or `None` when the curve changes nothing there.
 pub(crate) fn cut_piece(
     object: &OpoObject,
@@ -45,31 +91,22 @@ pub(crate) fn cut_piece(
         .map(|h| closed(h))
         .collect::<Result<Vec<_>, _>>()?;
     let cutter_curve = closed(cutter)?;
-
-    let flat =
-        |points: &[Point]| -> Vec<[f64; 2]> { points.iter().map(|p| [p[0], p[1]]).collect() };
-    let ring_outline = flat(&outline);
-    let ring_holes: Vec<Vec<[f64; 2]>> = holes.iter().map(|h| flat(h)).collect();
-    let ring_cutter = flat(cutter);
-    let in_slab = |p: [f64; 2]| {
-        inside_ring(p, &ring_outline) && !ring_holes.iter().any(|h| inside_ring(p, h))
-    };
-    let in_cutter = |p: [f64; 2]| inside_ring(p, &ring_cutter);
+    let rings = Rings::new(&outline, &holes, cutter);
+    let height = outline.first().map_or(0.0, |p| p[2]);
 
     // Subtract with a curve wholly inside the piece, crossing neither its edge nor a hole, is a hole.
     let crossing = crossings(&outer, &cutter_curve).unwrap_or_default();
     if keep == Keep::Subtract
         && crossing.is_empty()
-        && cutter.iter().all(|p| in_slab([p[0], p[1]]))
+        && cutter.iter().all(|p| rings.in_slab([p[0], p[1]]))
         && !meets_a_hole(
             &hole_curves,
-            &ring_holes,
+            &rings.holes,
             cutter,
             &cutter_curve,
-            &ring_cutter,
+            &rings.cutter,
         )
     {
-        let height = outline.first().map_or(0.0, |p| p[2]);
         return Ok(Some(Cut::Hole(
             cutter.iter().map(|p| [p[0], p[1], height]).collect(),
         )));
@@ -84,31 +121,26 @@ pub(crate) fn cut_piece(
         .fold(0.0_f64, |m, p| m.max(p[0].abs()).max(p[1].abs()))
         .max(1.0);
     let picks = face_picks(&curves, size * 1e-4);
-
-    // Whether the curve changes the piece at all: a pick inside both where subtracting, or inside
-    // the curve but not the piece where adding.
-    let changes = picks.iter().any(|p| {
-        let q = [p[0], p[1]];
-        match keep {
-            Keep::Subtract => in_slab(q) && in_cutter(q),
-            Keep::Add => in_cutter(q) && !in_slab(q),
-        }
-    });
-    if !changes {
+    if !picks.iter().any(|p| rings.changes(keep, [p[0], p[1]])) {
         return Ok(None);
     }
     let kept: Vec<Point> = picks
         .into_iter()
-        .filter(|p| {
-            let q = [p[0], p[1]];
-            match keep {
-                Keep::Subtract => in_slab(q) && !in_cutter(q),
-                Keep::Add => in_slab(q) || in_cutter(q),
-            }
-        })
+        .filter(|p| rings.kept(keep, [p[0], p[1]]))
         .collect();
+    replace_with_faces(object, height, &curves, &kept, keep).map(Some)
+}
+
+/// The pieces that the kept faces of a cut make, each with the settings of the piece it came from.
+fn replace_with_faces(
+    object: &OpoObject,
+    height: f64,
+    curves: &Vec<Curve>,
+    kept: &Vec<Point>,
+    keep: Keep,
+) -> Result<Cut, Message> {
     let plane = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0]];
-    let groups = regions(&curves, &kept, plane, false).map_err(|e| match e {
+    let groups = regions(curves, kept, plane, false).map_err(|e| match e {
         RegionError::Outside => Message::new("error.slabsubtract.outside"),
         RegionError::Join(e) => Message::with("error.geometry", vec![e.to_string()]),
     })?;
@@ -116,12 +148,11 @@ pub(crate) fn cut_piece(
     if keep == Keep::Add && faces.len() > 1 {
         return Err(Message::new("error.slabadd.apart"));
     }
-    let height = outline.first().map_or(0.0, |p| p[2]);
     let add = faces
         .iter()
         .filter_map(|face| slab_from(object, face, height))
         .collect();
-    Ok(Some(Cut::Replace { add }))
+    Ok(Cut::Replace { add })
 }
 
 /// Whether a cutter meets one of a piece's holes: it crosses the hole's edge, or lies over it.
