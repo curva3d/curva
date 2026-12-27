@@ -1,5 +1,5 @@
 //! The tests of a section line: its side, depth, reference, view, mark and jogs.
-use super::SectionLine;
+use super::{SectionLine, section_mark_objects};
 use crate::views::SavedView;
 use crate::{Document, State};
 
@@ -97,10 +97,9 @@ fn changing_the_reference_renames_the_view_it_made() {
     );
 }
 
-/// The number of text objects that read `content`.
+/// The number of marks whose reference text reads `content`, drawn from the lines in plan.
 fn texts(doc: &Document, content: &str) -> usize {
-    doc.state()
-        .objects
+    section_mark_objects(doc.state(), None)
         .iter()
         .filter(|o| {
             matches!(
@@ -118,7 +117,7 @@ fn a_section_line_has_its_reference_at_each_end_and_a_rename_moves_it() {
     let points = vec![[0.0, 0.0, 0.0], [10.0, 0.0, 0.0]];
     let object = doc.add_section_line(points, 3.0, "A").expect("a line");
     assert!(
-        !doc.section_line(object).unwrap().marks.is_empty(),
+        !section_mark_objects(doc.state(), None).is_empty(),
         "no mark"
     );
     assert_eq!(texts(&doc, "A"), 2, "one reference per end");
@@ -237,53 +236,38 @@ fn a_copy_keeps_side_and_depth_takes_the_next_letter_and_its_own_view() {
 }
 
 #[test]
-fn a_mark_is_in_its_lines_group_so_a_click_on_it_picks_the_line() {
+fn a_mark_is_drawn_from_its_line_and_takes_its_id_so_a_click_picks_the_line() {
     let (doc, object) = line_doc();
-    let marks = doc.section_line(object).expect("the line").marks.clone();
+    let marks = section_mark_objects(doc.state(), None);
     assert!(!marks.is_empty());
-    let group = doc.state().object(object).and_then(|o| o.group);
-    assert!(group.is_some());
-    for mark in marks {
-        assert_eq!(doc.state().object(mark).and_then(|o| o.group), group);
-    }
+    assert!(marks.iter().all(|mark| mark.id == object));
+    // Nothing is stored for the marks: the line is the only object in the model.
+    assert_eq!(doc.state().objects.len(), 1);
 }
 
 #[test]
-fn deleting_a_line_removes_its_marks_and_undo_brings_them_back() {
+fn deleting_a_line_takes_its_marks_with_it_and_undo_brings_them_back() {
     let (mut doc, object) = line_doc();
     let before = doc.state().clone();
-    let marks = doc.section_line(object).expect("the line").marks.clone();
     doc.remove(&[object]);
     doc.record_change(before);
     assert!(doc.state().section_lines.is_empty());
-    for mark in &marks {
-        assert!(
-            doc.state().object(*mark).is_none(),
-            "mark {mark} is left behind"
-        );
-    }
+    assert!(section_mark_objects(doc.state(), None).is_empty());
     assert!(doc.undo());
     assert!(doc.section_line(object).is_some());
-    for mark in &marks {
-        assert!(doc.state().object(*mark).is_some(), "mark {mark} not back");
-    }
+    assert!(!section_mark_objects(doc.state(), None).is_empty());
 }
 
 #[test]
-fn a_copy_gets_its_own_marks_in_its_own_group() {
+fn a_copy_draws_its_own_marks_from_its_own_line() {
     let (mut doc, object) = line_doc();
     let copy = doc.copy(&[object], [100.0, 0.0, 0.0])[0];
-    let made = doc.section_line(copy).expect("the copy's record").clone();
-    assert!(!made.marks.is_empty());
+    let marks = section_mark_objects(doc.state(), None);
+    assert!(marks.iter().any(|mark| mark.id == copy));
+    assert!(marks.iter().any(|mark| mark.id == object));
     assert!(
-        !made
-            .marks
+        marks
             .iter()
-            .any(|m| doc.section_line(object).expect("line").marks.contains(m))
+            .all(|mark| mark.id == copy || mark.id == object)
     );
-    let group = doc.state().object(copy).and_then(|o| o.group);
-    assert!(group.is_some() && group != doc.state().object(object).and_then(|o| o.group));
-    for mark in made.marks {
-        assert_eq!(doc.state().object(mark).and_then(|o| o.group), group);
-    }
 }

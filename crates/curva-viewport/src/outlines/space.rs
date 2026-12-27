@@ -78,6 +78,12 @@ impl Outlines {
                 .drawn
                 .insert(object.id, (Arc::clone(object), chain, part));
         }
+        // The section lines' marks are drawn from their lines each time and are not objects, so
+        // they are never kept; each takes its line's id, so a click on one picks the line.
+        for mark in curva_document::section_line::section_mark_objects(state, space) {
+            let layer = layer_of(&mark);
+            outlines.append(&Self::of_object(state, &mark, layer, cache));
+        }
         if !context_same {
             cache.context = Some(State {
                 objects: Vec::new(),

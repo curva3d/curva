@@ -101,7 +101,6 @@ impl Document {
             return false;
         }
         self.state.section_lines[index].arrow = Some(arrow);
-        self.draw_section_mark(object);
         true
     }
 }
@@ -189,7 +188,6 @@ impl Document {
             return false;
         }
         self.state.section_line_arrow = arrow;
-        self.redraw_section_marks();
         true
     }
 }

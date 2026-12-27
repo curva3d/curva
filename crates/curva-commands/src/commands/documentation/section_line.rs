@@ -1,15 +1,15 @@
 //! `SectionLine`, as VisualARQ's `vaSection`: a straight line on the Sections layer, with a
-//! viewing side, a depth and a reference, and an arrow at each end that shows the way the section
-//! looks (spec `docs/specs/section-line.md`).
+//! viewing side, a depth and a reference (spec `docs/specs/section-line.md`). Its marks are
+//! drawn from the line each time and are not objects.
 //!
 //! The line is an ordinary curve. Its settings are user text, so they round-trip through `.3dm`
 //! and `.curva` with no new format: the side the viewer is on, the depth in millimetres and the
-//! reference. Its arrows are two short polylines, one at each end.
+//! reference.
 
 use crate::Message;
 use crate::recipe::{Context, Edit, Made, OptionDef, Recipe, StepDef, Value, point_run};
 use curva_document::{Document, Shape};
-use curva_kernel::{Curve, Point, unit};
+use curva_kernel::{Curve, Point};
 
 /// The layer the section lines go on, as VisualARQ names it.
 pub const LAYER: &str = "Sections";
@@ -99,8 +99,7 @@ impl Recipe for SectionLine {
             _ => suggested_reference(cx.doc),
         };
 
-        let mut add = vec![Shape::Curve(line)];
-        add.extend(arrows(&run, viewer).into_iter().map(Shape::Curve));
+        let add = vec![Shape::Curve(line)];
         Ok(Made {
             add,
             edits: vec![
@@ -123,48 +122,6 @@ fn side_of(points: &[Point], click: Option<Point>) -> i32 {
     };
     let cross = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
     if cross < 0.0 { -1 } else { 1 }
-}
-
-/// Two short arrows, one at each end of the line, pointing to the side the viewer is on. Each is
-/// a V of two strokes whose tip stands off the line.
-fn arrows(points: &[Point], viewer: i32) -> Vec<Curve> {
-    let (Some(first), Some(last)) = (points.first(), points.last()) else {
-        return Vec::new();
-    };
-    let length: f64 = points
-        .windows(2)
-        .map(|w| (w[1][0] - w[0][0]).hypot(w[1][1] - w[0][1]))
-        .sum();
-    let Some(along) = unit([last[0] - first[0], last[1] - first[1], 0.0]) else {
-        return Vec::new();
-    };
-    // The normal towards the viewer, in the plane of the line.
-    let sign = f64::from(viewer);
-    let normal = [-along[1] * sign, along[0] * sign, 0.0];
-    let size = (length * 0.05).max(1e-6);
-    let mut out = Vec::new();
-    for (end, direction) in [(first, along), (last, [-along[0], -along[1], 0.0])] {
-        let tip = [end[0] + normal[0] * size, end[1] + normal[1] * size, 0.0];
-        let back = [
-            tip[0] - direction[0] * size,
-            tip[1] - direction[1] * size,
-            0.0,
-        ];
-        let wing_a = [
-            back[0] + normal[1] * size * 0.5,
-            back[1] - normal[0] * size * 0.5,
-            0.0,
-        ];
-        let wing_b = [
-            back[0] - normal[1] * size * 0.5,
-            back[1] + normal[0] * size * 0.5,
-            0.0,
-        ];
-        if let Ok(arrow) = Curve::polyline(vec![wing_a, tip, wing_b], false) {
-            out.push(arrow);
-        }
-    }
-    out
 }
 
 /// The next free reference: S1 if none is used, else one more than the highest S-number used.
@@ -200,10 +157,10 @@ mod tests {
     }
 
     #[test]
-    fn a_section_line_is_a_polyline_on_the_sections_layer_with_two_arrows() {
+    fn a_section_line_is_a_polyline_on_the_sections_layer() {
         let mut doc = Document::default();
         run(&mut doc, &["sectionline", "0,0", "10,0", "", "5,5", "", ""]);
-        assert_eq!(doc.state().objects.len(), 3);
+        assert_eq!(doc.state().objects.len(), 1);
         let line = line_of(&doc);
         let layer = doc.layer_of(line.id).expect("on a layer");
         let name = doc

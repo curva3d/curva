@@ -7,7 +7,6 @@
 //! needs no change here and an undo that brings back an older name still finds it.
 
 use crate::Document;
-use crate::annotation::{Annotation, Text, TextAlign};
 use curva_kernel::{Curve, Point};
 use serde::{Deserialize, Serialize};
 
@@ -27,10 +26,6 @@ pub struct SectionLine {
     /// ([`Document::section_view_name`]).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub view: Option<String>,
-    /// The objects drawn as this line's mark in plan: at each end a circle with the reference
-    /// above a divider, and an arrow to the side it looks at.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub marks: Vec<u64>,
     /// The arrow at each end of the mark, if it has been changed. `None` is the triangle it has
     /// always been, so files without it keep their look.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -39,9 +34,11 @@ pub struct SectionLine {
 
 mod arrow;
 mod jog;
+mod marks;
 
 pub use arrow::{ArrowMark, ArrowShape, arrow_outline};
 pub use jog::{jog_points, nearest_inner_vertex, nearest_segment, unjog_points};
+pub use marks::{mark_shapes, section_mark_objects};
 
 /// The view of a section line with these points, looking to its left (or its right when `flip`):
 /// its middle as the target, the side as forward, the line's direction as right and up as the
@@ -186,11 +183,9 @@ impl Document {
             depth,
             reference: reference.to_owned(),
             view: None,
-            marks: Vec::new(),
             arrow: None,
         });
         self.make_section_view(object);
-        self.draw_section_mark(object);
         Some(object)
     }
 
@@ -261,7 +256,6 @@ impl Document {
                 saved.distance = distance;
             }
         }
-        self.redraw_section_marks();
     }
 
     /// The points of the curve a section line is drawn as, if it still exists.
@@ -348,7 +342,7 @@ impl Document {
             return false;
         };
         self.state.section_lines[index].reference = reference.to_owned();
-        // The view is named for the reference, and the mark shows that name, so it follows.
+        // The view is named for the reference, so it follows.
         // If the view cannot take the new name, it keeps its old one and the line keeps that too.
         if let Some(old) = self.state.section_lines[index].view.clone() {
             let new = format!("Section {reference}");
@@ -356,7 +350,6 @@ impl Document {
                 self.state.section_lines[index].view = Some(new);
             }
         }
-        self.draw_section_mark(object);
         true
     }
 
@@ -390,172 +383,18 @@ impl Document {
                 object: to,
                 reference,
                 view: None,
-                marks: Vec::new(),
                 ..line
             });
             self.make_section_view(to);
-            self.draw_section_mark(to);
         }
     }
 
-    /// The ids to remove along with `ids`: each section line's marks too. The records of the
-    /// lines go with them. Undo brings them back with the state.
-    pub(crate) fn with_section_marks(&mut self, ids: &[u64]) -> Vec<u64> {
-        let marks: Vec<u64> = self
-            .state
-            .section_lines
-            .iter()
-            .filter(|line| ids.contains(&line.object))
-            .flat_map(|line| line.marks.iter().copied())
-            .collect();
+    /// Forgets the records of the section lines among `ids`, which go with their objects. Undo
+    /// brings them back with the state.
+    pub(crate) fn forget_section_lines(&mut self, ids: &[u64]) {
         self.state
             .section_lines
             .retain(|line| !ids.contains(&line.object));
-        ids.iter().copied().chain(marks).collect()
-    }
-
-    /// Puts a line's marks in the line's group, so that a click on a mark picks the line. A line
-    /// with no group gets a new one, with its marks.
-    fn join_section_group(&mut self, object: u64, marks: &[u64]) {
-        match self.state.object(object).and_then(|o| o.group) {
-            Some(group) => {
-                for o in &mut self.state.objects {
-                    if marks.contains(&o.id) {
-                        std::sync::Arc::make_mut(o).group = Some(group);
-                    }
-                }
-            }
-            None => {
-                let mut members = vec![object];
-                members.extend_from_slice(marks);
-                self.group(&members);
-            }
-        }
-    }
-
-    /// The text height of the labels in the current style, in the model's unit. The mark lives in
-    /// the model, so this is always the model's rule, whichever space is open.
-    fn mark_text_height(&self) -> f64 {
-        let style = self.annotation_style(self.current_annotation_style());
-        style.height_in(self.state().unit)
-    }
-
-    /// Draws the mark of section line `object` in plan again, from the line as it now is. The old
-    /// mark is taken out first. A line with no length, or no longer a curve, has no mark.
-    pub(crate) fn draw_section_mark(&mut self, object: u64) {
-        let Some(index) = self
-            .state
-            .section_lines
-            .iter()
-            .position(|line| line.object == object)
-        else {
-            return;
-        };
-        let old = std::mem::take(&mut self.state.section_lines[index].marks);
-        self.state.objects.retain(|o| !old.contains(&o.id));
-        let line = self.state.section_lines[index].clone();
-        let Some(points) = self.section_points(object) else {
-            return;
-        };
-        let Some((_, [forward, _, _], _)) = section_frame(&points, line.flip) else {
-            return;
-        };
-        let (a, b) = (points[0], points[1]);
-        let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
-        let length = (dx * dx + dy * dy).sqrt();
-        let d = [dx / length, dy / length, 0.0];
-        // The mark is in proportion to the text: the circle is 10/3.5 of the label height.
-        let h = self.mark_text_height();
-        // The mark belongs to the model, not to whichever sheet is open when it is redrawn.
-        let space = self.space.take();
-        let r = h * 10.0 / 3.5 / 2.0;
-        let style = self.current_annotation_style();
-        // A line's own arrow, else the style of section lines, else the default.
-        let arrow = line
-            .arrow
-            .or(self.state.section_line_arrow)
-            .unwrap_or_default();
-        let mut ids = Vec::new();
-        for (end, sign) in [(a, -1.0), (b, 1.0)] {
-            let outward = [d[0] * sign, d[1] * sign, 0.0];
-            let centre = [end[0] + outward[0] * r, end[1] + outward[1] * r, end[2]];
-            ids.extend(self.end_mark(centre, [d, forward], (r, h), style, &line.reference, arrow));
-        }
-        self.space = space;
-        self.join_section_group(object, &ids);
-        self.state.section_lines[index].marks = ids;
-    }
-
-    /// One end's mark: its circle, its divider, its arrow to the side it looks at, and its
-    /// reference above the divider below. Returns the objects made.
-    fn end_mark(
-        &mut self,
-        centre: Point,
-        axes: [Point; 2],
-        sizes: (f64, f64),
-        style: u64,
-        reference: &str,
-        arrow: ArrowMark,
-    ) -> Vec<u64> {
-        let [d, forward] = axes;
-        let (r, h) = sizes;
-        // A point `u` along the line and `v` towards the side the section looks at, from the centre.
-        let at = |u: f64, v: f64| -> Point {
-            [
-                centre[0] + d[0] * u + forward[0] * v,
-                centre[1] + d[1] * u + forward[1] * v,
-                centre[2],
-            ]
-        };
-        let mut ids = Vec::new();
-        let circle: Vec<Point> = (0..24)
-            .map(|i| {
-                let t = std::f64::consts::TAU * f64::from(i) / 24.0;
-                at(r * t.cos(), r * t.sin())
-            })
-            .collect();
-        ids.extend(Curve::polyline(circle, true).ok().map(|c| self.add(c)));
-        let divider = vec![at(-r, 0.0), at(r, 0.0)];
-        ids.extend(Curve::polyline(divider, false).ok().map(|c| self.add(c)));
-        let outline_points: Vec<Point> = arrow_outline(arrow, r)
-            .into_iter()
-            .map(|(u, v)| at(u, v))
-            .collect();
-        if let Ok(outline) = Curve::polyline(outline_points, true) {
-            // Filled solid, as the sheet's arrow is.
-            let solid = crate::annotation::Hatch {
-                loops: vec![outline],
-                pattern: "Solid".to_owned(),
-                scale: 1.0,
-                rotation: 0.0,
-                base: centre,
-                x: d,
-                y: forward,
-            };
-            ids.push(self.add_annotation(Annotation::Hatch(solid)));
-        }
-        let label = |content: &str, v: f64| {
-            Annotation::Text(Text {
-                content: content.to_owned(),
-                origin: at(0.0, v - h / 2.0),
-                x: d,
-                y: forward,
-                height: h,
-                font: None,
-                align: TextAlign::Centre,
-                style,
-            })
-        };
-        ids.push(self.add_annotation(label(reference, r * 0.5)));
-        ids
-    }
-
-    /// Draws every section line's mark again, so each follows its line, sideand reference.
-    pub(crate) fn redraw_section_marks(&mut self) {
-        let objects: Vec<u64> = self.state.section_lines.iter().map(|l| l.object).collect();
-        for object in objects {
-            self.draw_section_mark(object);
-        }
     }
 }
 
