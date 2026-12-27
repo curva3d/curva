@@ -31,6 +31,7 @@ fn sheet_with_detail_as(doc: &mut Document, display: &str) -> (u64, u64) {
     doc.add_detail(
         sheet,
         Detail {
+            crop: None,
             frame,
             projection: "Top".to_owned(),
             target: [0.0; 3],

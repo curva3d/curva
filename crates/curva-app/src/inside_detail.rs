@@ -43,6 +43,53 @@ impl Curva {
         self.sheets.open.as_ref().map(|open| open.layout)
     }
 
+    /// The crop of the detail being worked in, if it has one: what is outside it is not snapped to or picked.
+    pub(crate) fn crop_keep(&self) -> Option<curva_viewport::print::CropKeep> {
+        let frame = self.inside_detail()?;
+        let layout = self.open_layout()?;
+        let crop = self
+            .doc
+            .details_on(layout)
+            .into_iter()
+            .find(|(d, _)| d.frame == frame)?
+            .0
+            .crop?;
+        Some(curva_viewport::print::CropKeep {
+            crop,
+            model_mm: self.doc.state().unit.millimetres(),
+        })
+    }
+
+    /// The objects a pick finds when the crop of the detail being worked in is on: a click inside the crop
+    /// finds what is drawn there, and a click outside finds nothing.
+    pub(crate) fn cropped_pick(
+        &self,
+        camera: &curva_viewport::Camera,
+        screen: [f64; 2],
+        size: [f64; 2],
+        ids: Vec<u64>,
+    ) -> Vec<u64> {
+        match self.crop_keep() {
+            Some(keep) if !keep.contains(camera, screen, size) => Vec::new(),
+            _ => ids,
+        }
+    }
+
+    /// The window from `a` to `b`, cut to the crop of the detail being worked in: only the parts drawn inside
+    /// the crop count. `None` when none of the window is inside.
+    pub(crate) fn crop_window(
+        &self,
+        camera: &curva_viewport::Camera,
+        a: [f64; 2],
+        b: [f64; 2],
+        size: [f64; 2],
+    ) -> Option<([f64; 2], [f64; 2])> {
+        match self.crop_keep() {
+            Some(keep) => keep.clip_window(camera, a, b, size),
+            None => Some((a, b)),
+        }
+    }
+
     /// How much model a detail shows from its bottom to its top: by its scale if it has one.
     pub(crate) fn detail_model_height(
         &self,
@@ -240,6 +287,7 @@ impl Curva {
         }
         let per_height = self.detail_model_height(
             &curva_document::layouts::Detail {
+                crop: None,
                 scale: Some(1.0),
                 ..detail.clone()
             },

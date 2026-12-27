@@ -127,6 +127,8 @@ pub(crate) struct Aiming<'a> {
     pub(crate) square: bool,
     /// Alt held: no object snaps for the moment.
     pub(crate) snaps_off: bool,
+    /// The crop of the detail being worked in: snaps and point picks outside it are not found.
+    pub(crate) keep: Option<curva_viewport::print::CropKeep>,
     pub(crate) screen: [f64; 2],
     pub(crate) size: [f64; 2],
 }
@@ -146,6 +148,12 @@ pub(crate) fn aim_at(aiming: &Aiming<'_>) -> Option<(Point, Option<SnapHit>)> {
     } = *aiming;
     if request.kind == Kind::PickPart {
         let on = outlines.pick_point(camera, screen, size, PICK_REACH)?;
+        if aiming
+            .keep
+            .is_some_and(|k| !k.contains(camera, screen, size))
+        {
+            return None;
+        }
         return Some((on, None));
     }
     let base = request.preview.last().copied().or(request.from);
@@ -167,6 +175,8 @@ pub(crate) fn aim_at(aiming: &Aiming<'_>) -> Option<(Point, Option<SnapHit>)> {
                     .then(|| outlines.guide_snap(camera, screen, size, &aiming.guides))
                     .flatten()
             });
+        // A crop keeps the snaps to a pointer inside it.
+        let hit = hit.filter(|_| aiming.keep.is_none_or(|k| k.contains(camera, screen, size)));
         if let Some(mut hit) = hit {
             // Rhino's Project: the snapped point moves straight onto the construction plane.
             if set.project {
@@ -362,6 +372,7 @@ impl Curva {
         let view = &self.panes[pane];
         aim_at(&Aiming {
             outlines: &self.outlines,
+            keep: self.crop_keep(),
             request,
             camera: &view.camera,
             plane: &view.plane,
@@ -646,15 +657,16 @@ impl Curva {
             self.doc.select_mesh_parts(&[]);
         }
         let hits = if boxed {
-            self.outlines
-                .in_box(&p.camera, p.local(from), p.local(to), p.size, &p.style)
+            match self.crop_window(&p.camera, p.local(from), p.local(to), p.size) {
+                Some((a, b)) => self.outlines.in_box(&p.camera, a, b, p.size, &p.style),
+                None => Vec::new(),
+            }
         } else {
-            let under = self.filtered_picks(self.outlines.pick_all(
-                &p.camera,
-                p.local(from),
-                p.size,
-                PICK_REACH,
-            ));
+            let all = self
+                .outlines
+                .pick_all(&p.camera, p.local(from), p.size, PICK_REACH);
+            let under =
+                self.filtered_picks(self.cropped_pick(&p.camera, p.local(from), p.size, all));
             // Several objects under the pointer: ask which one, as Rhino does (#530).
             if under.len() > 1 {
                 self.open_selection_menu(from, under, (p.shift, p.remove));
@@ -999,6 +1011,7 @@ mod tests {
                 let screen = pane.camera.project(target, size).unwrap();
                 let aimed = aim_at(&Aiming {
                     outlines: &outlines,
+                    keep: None,
                     request: processor.current_request().unwrap(),
                     camera: &pane.camera,
                     plane: &pane.plane,
@@ -1024,6 +1037,7 @@ mod tests {
             let end = pane.camera.project([30.0, 30.0, 0.0], size).unwrap();
             let (at, _) = aim_at(&Aiming {
                 outlines: &outlines,
+                keep: None,
                 request: processor.current_request().unwrap(),
                 camera: &pane.camera,
                 plane: &pane.plane,

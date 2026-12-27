@@ -1038,6 +1038,7 @@ fn layouts_come_back_with_their_details_and_sheet_drawing() {
     state.objects.push(on_sheet(3, small, Some(1)).into());
     state.next_id = 4;
     let detail = Detail {
+        crop: None,
         frame: 1,
         projection: "Top".to_owned(),
         target: [5000.0, 0.0, 0.0],
@@ -1252,6 +1253,7 @@ fn scale_bars_and_tables_go_out_as_their_plain_drawing() {
         size: [420.0, 297.0],
         unit: PaperUnit::Millimetres,
         details: vec![Detail {
+            crop: None,
             frame: 0,
             projection: "Top".to_owned(),
             target: [0.0; 3],
@@ -1745,6 +1747,7 @@ fn details_keep_their_display_mode_and_lock() {
     }
     state.next_id = 2;
     let detail = |frame: u64, display: &str, locked: bool| Detail {
+        crop: None,
         frame,
         projection: "Top".to_owned(),
         target: [0.0; 3],
@@ -1819,6 +1822,7 @@ fn layers_turned_off_in_a_detail_stay_off_in_it() {
     );
     state.next_id = 3;
     let detail = |frame: u64, hidden: Vec<u64>| Detail {
+        crop: None,
         frame,
         projection: "Top".to_owned(),
         target: [0.0; 3],
@@ -1906,6 +1910,7 @@ fn clipping_planes_come_back_cutting_the_same_side_in_the_same_views() {
         size: [420.0, 297.0],
         unit: PaperUnit::Millimetres,
         details: vec![Detail {
+            crop: None,
             frame: 1,
             projection: "Top".to_owned(),
             target: [0.0; 3],

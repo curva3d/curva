@@ -80,6 +80,7 @@ mod tests {
 
     fn detail(projection: &str, scale: Option<f64>) -> Detail {
         Detail {
+            crop: None,
             frame: 1,
             projection: projection.to_owned(),
             target: [1.0, 2.0, 3.0],
