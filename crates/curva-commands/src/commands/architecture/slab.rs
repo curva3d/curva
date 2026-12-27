@@ -100,6 +100,8 @@ impl Recipe for Slab {
         let mut side: Option<Curve> = None;
         // The corner count of an outline closed with fewer than three corners, which makes no slab.
         let mut too_few: Option<usize> = None;
+        // How many outlines were skipped for too few corners, beside the slabs that are made.
+        let mut skipped = 0;
         let floors = if cx.mode == Some(CURVES) {
             picked(cx)?
         } else {
@@ -118,6 +120,7 @@ impl Recipe for Slab {
                     side = Curve::polyline(outline, false).ok();
                 } else {
                     too_few = Some(outline.len());
+                    skipped += 1;
                 }
             }
             floors
@@ -168,9 +171,18 @@ impl Recipe for Slab {
         }
         Ok(Made {
             add,
-            message: (!cx.previewing).then(|| Message::new("done.slab")),
+            message: (!cx.previewing).then(|| done(skipped)),
             ..Made::default()
         })
+    }
+}
+
+/// The done line: a short outline beside the valid ones is counted, as it is not made.
+fn done(skipped: usize) -> Message {
+    match skipped {
+        0 => Message::new("done.slab"),
+        1 => Message::new("done.slab.skipped_one"),
+        n => Message::with("done.slab.skipped", vec![n.to_string()]),
     }
 }
 
@@ -380,6 +392,36 @@ mod tests {
         );
         assert!(!processor.is_running());
         assert_eq!(slabs(&doc).len(), 2, "one slab for each outline");
+    }
+
+    #[test]
+    fn a_short_outline_beside_a_valid_one_is_counted_in_the_done_line() {
+        let mut doc = Document::default();
+        let processor = run(
+            &mut doc,
+            &[
+                "slab",
+                "0,0",
+                "6000,0",
+                "6000,4000",
+                "0,4000",
+                "",
+                "10000,0",
+                "12000,0",
+                "",
+                "",
+            ],
+        );
+        assert!(!processor.is_running());
+        assert_eq!(slabs(&doc).len(), 1);
+        assert!(
+            processor
+                .log()
+                .iter()
+                .any(|line| line.contains("1 outline with fewer than three corners")),
+            "{:?}",
+            processor.log()
+        );
     }
 
     #[test]
