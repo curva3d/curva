@@ -55,7 +55,15 @@ impl Recipe for BooleanIntersection {
         }
         let ids =
             |list: &[(u64, curva_kernel::Body)]| list.iter().map(|(id, _)| *id).collect::<Vec<_>>();
-        let message = Message::new("done.booleanintersection");
+        let left_out = (first.len() - firsts.len()) + (second.len() - seconds.len());
+        let message = if left_out == 0 {
+            Message::new("done.booleanintersection")
+        } else {
+            Message::with(
+                "done.booleanintersection_left_out",
+                vec![left_out.to_string()],
+            )
+        };
         Ok(result(
             cx,
             left,

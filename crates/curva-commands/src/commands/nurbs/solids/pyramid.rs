@@ -82,7 +82,17 @@ impl Recipe for Pyramid {
         }
         let mut steps = vec![StepDef::point("prompt.pyramid.centre")];
         if let Some(c) = point(cx, 0) {
-            steps.push(StepDef::point("prompt.pyramid.corner").from(c));
+            // Circumscribed only changes a polygon, not a star, so it is not offered with Star.
+            let offered: &[&str] = if cx.mode == Some(STAR) {
+                &[]
+            } else {
+                &["Circumscribed"]
+            };
+            steps.push(
+                StepDef::point("prompt.pyramid.corner")
+                    .from(c)
+                    .offering(offered),
+            );
             if point(cx, 1).is_some() {
                 if cx.mode == Some(STAR) {
                     steps.push(
@@ -148,6 +158,9 @@ impl Recipe for Pyramid {
                 .collect()
         };
         let base = Curve::polyline(corners, true).map_err(|e| failed(&e))?;
+        if number(cx, height_at(cx)).is_some_and(|h| h.abs() <= 1e-9) {
+            return Err(Message::new("error.bad_distance"));
+        }
         let Some(height) = number(cx, height_at(cx)).filter(|h| h.abs() > 1e-9) else {
             return Ok(Made {
                 guides: vec![base],

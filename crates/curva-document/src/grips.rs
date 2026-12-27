@@ -2,6 +2,7 @@
 //! points are picked, is not saved and not part of undo; moving points is.
 
 use crate::Document;
+use crate::annotation::Annotation;
 use curva_kernel::{Curve, KernelError, Point};
 use std::collections::BTreeSet;
 
@@ -21,8 +22,60 @@ fn points_of(shape: &crate::Shape) -> Vec<Point> {
             .control_net()
             .map(|(_, _, points)| points)
             .unwrap_or_default(),
+        crate::Shape::Annotation(annotation) => annotation_points(annotation),
         _ => Vec::new(),
     }
+}
+
+/// The grip points of an annotation: a linear dimension's two measured points and its line point
+/// (grips 0, 1 and 2), a text's origin (0), a leader's points in order. Others have none.
+fn annotation_points(annotation: &Annotation) -> Vec<Point> {
+    match annotation {
+        Annotation::Dimension(d) => vec![d.first, d.second, d.line],
+        Annotation::Text(t) => vec![t.origin],
+        Annotation::Leader(l) => l.points.clone(),
+        _ => Vec::new(),
+    }
+}
+
+/// The annotation with the grips in `moves` (grip index, new point) put at their new points, or
+/// `None` for an annotation that has no grips.
+fn annotation_moved(annotation: &Annotation, moves: &[(usize, Point)]) -> Option<Annotation> {
+    let moved = |index: usize| {
+        moves
+            .iter()
+            .rev()
+            .find(|(i, _)| *i == index)
+            .map(|(_, p)| *p)
+    };
+    let mut made = annotation.clone();
+    match &mut made {
+        Annotation::Dimension(d) => {
+            if let Some(p) = moved(0) {
+                d.first = p;
+            }
+            if let Some(p) = moved(1) {
+                d.second = p;
+            }
+            if let Some(p) = moved(2) {
+                d.line = p;
+            }
+        }
+        Annotation::Text(t) => {
+            if let Some(p) = moved(0) {
+                t.origin = p;
+            }
+        }
+        Annotation::Leader(l) => {
+            for (i, point) in l.points.iter_mut().enumerate() {
+                if let Some(p) = moved(i) {
+                    *point = p;
+                }
+            }
+        }
+        _ => return None,
+    }
+    Some(made)
 }
 
 impl Document {
@@ -160,6 +213,16 @@ impl Document {
                         .filter_map(|&i| Some(((i / cols, i % cols), change(*points.get(i)?))))
                         .collect();
                     made.push((id, crate::Shape::Body(body.with_net_moved(&moves)?)));
+                }
+                crate::Shape::Annotation(annotation) => {
+                    let current = annotation_points(annotation);
+                    let moves: Vec<(usize, Point)> = indices
+                        .iter()
+                        .filter_map(|&i| Some((i, change(*current.get(i)?))))
+                        .collect();
+                    if let Some(changed) = annotation_moved(annotation, &moves) {
+                        made.push((id, crate::Shape::Annotation(changed)));
+                    }
                 }
                 _ => {}
             }
@@ -348,5 +411,54 @@ mod tests {
         let points = changed[0].1.control_points().unwrap();
         assert_eq!(points[2], [5.0, 4.0, 0.0]);
         assert_eq!(points[1], [4.0, 0.0, 0.0]);
+    }
+}
+
+#[cfg(test)]
+mod annotation_grip_tests {
+    use crate::Document;
+    use crate::Shape;
+    use crate::annotation::{Annotation, Dimension, DimensionKind};
+
+    fn dimension_document() -> (Document, u64) {
+        let mut doc = Document::default();
+        let style = doc.current_annotation_style();
+        let id = doc.add_annotation(Annotation::Dimension(Dimension {
+            kind: DimensionKind::Horizontal,
+            first: [0.0, 0.0, 0.0],
+            second: [30.0, 0.0, 0.0],
+            line: [15.0, 10.0, 0.0],
+            x: [1.0, 0.0, 0.0],
+            y: [0.0, 1.0, 0.0],
+            style,
+            text: None,
+        }));
+        (doc, id)
+    }
+
+    #[test]
+    fn a_dimension_shows_its_two_measured_points_and_its_line_point() {
+        let (mut doc, id) = dimension_document();
+        assert_eq!(doc.points_on(&[id]), 1);
+        let shown = doc.shown_grips();
+        assert_eq!(
+            shown.iter().filter(|((owner, _), _)| *owner == id).count(),
+            3
+        );
+    }
+
+    #[test]
+    fn moving_the_line_grip_moves_only_the_dimension_line() {
+        let (doc, id) = dimension_document();
+        let made = doc
+            .grips_reshaped(&[(id, 2)], |p| [p[0], p[1] + 5.0, p[2]])
+            .unwrap();
+        assert_eq!(made.len(), 1);
+        let Shape::Annotation(Annotation::Dimension(d)) = &made[0].1 else {
+            panic!("not a dimension");
+        };
+        assert!((d.line[1] - 15.0).abs() < 1e-9);
+        assert!(d.first[0].abs() < 1e-9);
+        assert!((d.second[0] - 30.0).abs() < 1e-9);
     }
 }

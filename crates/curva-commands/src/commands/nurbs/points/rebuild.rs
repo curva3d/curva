@@ -1,6 +1,7 @@
 //! `Rebuild`, as in Rhino: remakes smooth curves with a chosen number of control points, on
 //! uniform knots, keeping their ends (#716, #858). `Degree` (3), `DeleteInput` (Yes) and
-//! `PreserveEndTangents` (No) are Rhino's (#849); with `DeleteInput=No` the rebuilt curve is added
+//! `PreserveEndTangents` (No) are Rhino's (#849), and `CurrentLayer` (No) puts the rebuilt copies on
+//! the current layer, from Rhino's help, not confirmed in Rhino; with `DeleteInput=No` the rebuilt curve is added
 //! beside the old one. A closed curve stays closed, smooth all the way round (#870).
 
 use crate::Message;
@@ -39,6 +40,7 @@ impl Recipe for Rebuild {
         OptionDef::whole("Degree", 3, 1, 11),
         OptionDef::toggle("DeleteInput", true),
         OptionDef::toggle("PreserveEndTangents", false),
+        OptionDef::toggle("CurrentLayer", false),
     ];
 
     fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
@@ -73,6 +75,9 @@ impl Recipe for Rebuild {
         }
         let keep_tangents = cx.toggle("PreserveEndTangents");
         let keep_input = !cx.toggle("DeleteInput");
+        // A replacement keeps its input's layer, so with `CurrentLayer` the input is removed and
+        // its rebuilt copy is added on the current layer.
+        let to_current = cx.toggle("CurrentLayer");
         let mut made = Made::default();
         for (id, curve) in curves_of(cx.doc, ids) {
             let Some(new) =
@@ -80,7 +85,10 @@ impl Recipe for Rebuild {
             else {
                 continue;
             };
-            if keep_input {
+            if keep_input || to_current {
+                if !keep_input {
+                    made.remove.push(id);
+                }
                 made.derived.push(Derived {
                     shape: Shape::Curve(new),
                     from: id,
@@ -93,6 +101,10 @@ impl Recipe for Rebuild {
         let count = made.replace.len() + made.derived.len();
         if count == 0 {
             return Err(Message::new("error.nothing_to_rebuild"));
+        }
+        // `CurrentLayer` puts the rebuilt copies on the current layer; the default keeps each input's.
+        if to_current {
+            made.output_layer = Some(cx.doc.current_layer());
         }
         made.message = Some(Message::with("done.rebuild", vec![count.to_string()]));
         Ok(made)
@@ -199,5 +211,28 @@ mod tests {
         let mut processor = crate::Processor::default();
         processor.submit(&mut doc, "rebuild");
         assert_eq!(processor.preview(&doc, None, "8").len(), 1);
+    }
+
+    #[test]
+    fn current_layer_puts_the_rebuilt_curve_on_the_current_layer() {
+        let mut doc = selected_smooth();
+        let input_layer = doc.state().objects[0].layer;
+        let current = doc.add_layer("Current".to_owned());
+        doc.set_current_layer(current);
+        run(&mut doc, &["rebuild", "CurrentLayer", "12"]);
+        assert_ne!(current, input_layer);
+        assert_eq!(doc.state().objects.len(), 1);
+        assert_eq!(doc.state().objects[0].layer, current);
+    }
+
+    #[test]
+    fn without_current_layer_the_rebuilt_curve_keeps_its_input_layer() {
+        let mut doc = selected_smooth();
+        let input_layer = doc.state().objects[0].layer;
+        let current = doc.add_layer("Current".to_owned());
+        doc.set_current_layer(current);
+        run(&mut doc, &["rebuild", "12", ""]);
+        assert_eq!(doc.state().objects.len(), 1);
+        assert_eq!(doc.state().objects[0].layer, input_layer);
     }
 }

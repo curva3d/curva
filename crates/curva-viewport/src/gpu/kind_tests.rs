@@ -55,6 +55,8 @@ fn red() -> LineColour {
 fn an_edge_takes_its_style_s_colour_and_a_curve_keeps_its_own() {
     let mut style = ViewStyle::shaded();
     style.nurbs.edges.colour = red();
+    // Two pixels wide, so that the middle row is all line: one pixel lies over two rows here.
+    style.nurbs.edges.width = LineWidth::Object(1.0);
     let (Some((_, edge)), Some((_, curve))) = (
         drawn(LineKind::Edge, -2.0, &style),
         drawn(LineKind::Curve, -2.0, &style),

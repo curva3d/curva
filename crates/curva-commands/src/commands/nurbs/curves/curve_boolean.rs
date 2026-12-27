@@ -62,17 +62,7 @@ pub(crate) fn regions(
     if wanted.is_empty() {
         return Err(Message::new("error.curveboolean_outside"));
     }
-    // Every curve cut where the others cross it.
-    let mut pieces = Vec::new();
-    for (i, curve) in curves.iter().enumerate() {
-        let mut cuts = Vec::new();
-        for (j, other) in curves.iter().enumerate() {
-            if i != j {
-                cuts.extend(curva_kernel::crossings(curve, other).unwrap_or_default());
-            }
-        }
-        pieces.extend(curve.cut_at(&cuts).unwrap_or_else(|_| vec![curve.clone()]));
-    }
+    let pieces = cut_where_they_cross(curves)?;
     let size = rings
         .iter()
         .flatten()
@@ -110,6 +100,25 @@ pub(crate) fn regions(
         found.push(curva_kernel::join_all(&edges).map_err(|e| failed(&e))?);
     }
     Ok(found)
+}
+
+/// Every curve cut where the others cross it. A failed crossing is an error, not "no crossing",
+/// which would leave the curve uncut.
+fn cut_where_they_cross(curves: &[Curve]) -> Result<Vec<Curve>, Message> {
+    let mut pieces = Vec::new();
+    for (i, curve) in curves.iter().enumerate() {
+        let mut cuts = Vec::new();
+        for (j, other) in curves.iter().enumerate() {
+            if i != j {
+                let found = curva_kernel::crossings(curve, other)
+                    .map_err(|e| Message::with("error.geometry", vec![e.to_string()]))?;
+                cuts.extend(found);
+            }
+        }
+        // A cut that fails keeps the whole curve, as before this change.
+        pieces.extend(curve.cut_at(&cuts).unwrap_or_else(|_| vec![curve.clone()]));
+    }
+    Ok(pieces)
 }
 
 /// `CurveBoolean`: closed flat curves that overlap, then clicks inside the regions to keep; Enter
@@ -153,7 +162,10 @@ impl Recipe for CurveBoolean {
             .filter(|(_, c)| c.is_closed().unwrap_or(false))
             .collect();
         let picks: Vec<Point> = cx.values[1..].iter().filter_map(Value::point).collect();
-        if curves.is_empty() || picks.is_empty() {
+        if curves.is_empty() {
+            return Err(Message::new("error.curveboolean.open"));
+        }
+        if picks.is_empty() {
             return Ok(Made::default());
         }
         let only: Vec<Curve> = curves.iter().map(|(_, c)| c.clone()).collect();
