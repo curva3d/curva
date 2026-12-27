@@ -216,6 +216,20 @@ fn evaluate(path: &[Point], values: &Values, unit: f64) -> Result<Evaluated<'sta
 ///
 /// When the path is not one OPO accepts (two points at least, one after another not alike), or a
 /// solid cannot be made.
+/// A railing's run length in metres: its path measured along the slope, in the model's unit
+/// `unit` (millimetres per unit). Sums the segments of the path, as a member's length is.
+#[must_use]
+pub fn run_length_m(path: &[Point], unit: f64) -> f64 {
+    let units: f64 = path
+        .windows(2)
+        .map(|p| {
+            let (a, b) = (p[0], p[1]);
+            ((b[0] - a[0]).powi(2) + (b[1] - a[1]).powi(2) + (b[2] - a[2]).powi(2)).sqrt()
+        })
+        .sum();
+    units * unit / 1000.0
+}
+
 pub fn solids(path: &[Point], values: &Values, unit: f64) -> Result<Vec<Body>, WallError> {
     if path.len() < 2 {
         return Err(WallError("a railing needs a path of two points".to_owned()));
@@ -408,5 +422,29 @@ mod tests {
             top(&before),
             top(&after)
         );
+    }
+}
+
+#[cfg(test)]
+mod length_tests {
+    use super::run_length_m;
+
+    #[test]
+    fn a_run_of_3000_mm_is_3_m_in_millimetres() {
+        let path = [[0.0, 0.0, 0.0], [3000.0, 0.0, 0.0]];
+        assert!((run_length_m(&path, 1.0) - 3.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn a_run_of_3_m_is_3_m_in_metres() {
+        let path = [[0.0, 0.0, 0.0], [3.0, 0.0, 0.0]];
+        assert!((run_length_m(&path, 1000.0) - 3.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn a_sloped_run_is_measured_along_the_slope() {
+        // 3 m across and 4 m up: 5 m along the slope, not 3 m.
+        let path = [[0.0, 0.0, 0.0], [3000.0, 0.0, 4000.0]];
+        assert!((run_length_m(&path, 1.0) - 5.0).abs() < 1e-9);
     }
 }
