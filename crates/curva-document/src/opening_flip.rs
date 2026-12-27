@@ -38,7 +38,11 @@ mod tests {
     use crate::opo::{Host, OpoObject};
 
     fn hosted_door(doc: &mut Document) -> u64 {
-        doc.add_opo(OpoObject::new("door-single-swing").hosted(Host::new(7, 500.0)))
+        let wall = doc.add_opo(
+            OpoObject::new("IfcWall")
+                .with_input(crate::opo::PATH, vec![[0.0, 0.0, 0.0], [4000.0, 0.0, 0.0]]),
+        );
+        doc.add_opo(OpoObject::new("door-single-swing").hosted(Host::new(wall, 500.0)))
     }
 
     #[test]
