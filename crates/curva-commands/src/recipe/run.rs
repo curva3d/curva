@@ -11,9 +11,11 @@ use curva_document::Measure;
 use curva_document::progress::Job;
 
 mod command;
+mod offers;
 mod pieces;
 mod preview;
 
+use offers::option_def;
 use pieces::{add_derived, group_runs, piece_looks};
 
 /// A preview made, with the answers and mode it was made from.
@@ -64,18 +66,6 @@ pub struct RecipeCommand<R: Recipe> {
     flipped: Vec<&'static str>,
 }
 
-/// The Undo option every point step offers once there is a point to take back (Rhino's `Undo` while
-/// drawing), whether or not the command lists it.
-static UNDO_OPTION: OptionDef = OptionDef::undo();
-
-/// The option called `name`: one the command lists, or the Undo option.
-fn option_def<R: Recipe>(name: &str) -> Option<&'static OptionDef> {
-    R::OPTIONS
-        .iter()
-        .find(|o| o.name == name)
-        .or_else(|| (name == UNDO_OPTION.name).then_some(&UNDO_OPTION))
-}
-
 impl<R: Recipe> RecipeCommand<R> {
     /// The settings as they stand now: the mode, and each option's value (toggles and numbers).
     fn snapshot(&self, doc: &Document) -> Settings {
@@ -121,73 +111,6 @@ impl<R: Recipe> RecipeCommand<R> {
 
     fn steps(&self, doc: &Document) -> Vec<StepDef> {
         self.recipe.steps(&self.context(doc, &self.values))
-    }
-
-    /// The options a step offers, and how each shows in the prompt.
-    fn offered(&self, doc: &Document, step: &StepDef) -> (Vec<&'static str>, Vec<String>) {
-        let (mut names, mut labels) = self.listed_options(doc, step);
-        // A point step takes back its last answer, as Rhino's Undo does, once there is one.
-        if step.kind == Kind::Point && !self.values.is_empty() && !names.contains(&UNDO_OPTION.name)
-        {
-            names.push(UNDO_OPTION.name);
-            labels.push(UNDO_OPTION.name.to_owned());
-        }
-        (names, labels)
-    }
-
-    /// The options the command lists for a step, and how each shows in the prompt.
-    fn listed_options(&self, doc: &Document, step: &StepDef) -> (Vec<&'static str>, Vec<String>) {
-        let cx = self.context(doc, &self.values);
-        R::OPTIONS
-            .iter()
-            .filter(|o| {
-                let listed = step.options.as_ref().map(|only| only.contains(&o.name));
-                match o.kind {
-                    // Only the step it belongs to offers it, and only once there is a point.
-                    OptionKind::Last => {
-                        listed == Some(true)
-                            && remembered_point(doc, &key(R::NAME, o.name)).is_some()
-                    }
-                    OptionKind::LastLine => {
-                        listed == Some(true)
-                            && remembered_line(doc, &key(R::NAME, o.name)).is_some()
-                    }
-                    _ => listed != Some(false),
-                }
-            })
-            .map(|o| {
-                let label = match o.kind {
-                    OptionKind::Toggle(_) | OptionKind::ThisRun(_) => {
-                        format!(
-                            "{}={}",
-                            o.name,
-                            if cx.toggle(o.name) { "Yes" } else { "No" }
-                        )
-                    }
-                    OptionKind::Number(_)
-                    | OptionKind::Whole { .. }
-                    | OptionKind::Distance { .. }
-                    | OptionKind::SignedDistance { .. }
-                    | OptionKind::Tolerance => {
-                        format!("{}={}", o.name, cx.number(o.name))
-                    }
-                    OptionKind::Distances(_) => {
-                        let (first, second) = (cx.number(o.name), cx.second_number(o.name));
-                        format!("{}={first},{second}", o.name)
-                    }
-                    OptionKind::Name(_) | OptionKind::Flip(..) => {
-                        format!("{}={}", o.name, cx.name(o.name))
-                    }
-                    OptionKind::Mode
-                    | OptionKind::Finish
-                    | OptionKind::Undo
-                    | OptionKind::Act
-                    | OptionKind::Last
-                    | OptionKind::LastLine => o.name.to_owned(),
-                };
-                (o.name, label)
-            })
-            .unzip()
     }
 
     /// What a selection made beforehand does at an objects step: at the first, it answers when it
