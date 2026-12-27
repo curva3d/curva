@@ -160,6 +160,10 @@ Rhino's steps in order, Rhino's options, which of them Curva has, and its status
 | SelDoor | none (not confirmed in Rhino) | none | none | partly |
 | SelStair | none (not confirmed in Rhino) | none | none | partly |
 | SelWindowObject | none (not confirmed in Rhino) | none | none | partly |
+| OneLayerOff | none (not confirmed in Rhino) | none | none | partly |
+| OneLayerOn | none (not confirmed in Rhino) | none | none | partly |
+| OneLayerLock | none (not confirmed in Rhino) | none | none | partly |
+| SetLayerToObject | none (not confirmed in Rhino) | none | none | partly |
 | SelPrev | none | none | none | partly |
 | SelFilter | Not read: Rhino's page refused; complete from Rhino | to confirm | none | partly |
 | SelFilterToggle | none | none | none | partly |
