@@ -11,10 +11,12 @@
 
 use crate::grip_drag::{self, Drag, GripSpot};
 use crate::*;
+use curva_architecture::curtain_walls::{CURTAIN_TYPE, DEFAULT_HEIGHT, HEIGHT};
 use curva_commands::DisplayMode;
-use curva_document::opo::OpoObject;
+use curva_document::opo::{OpoObject, PATH};
 use curva_kernel::Point;
 use curva_viewport::{CPlane, SnapSet, constrained};
+use serde_json::{Value, json};
 
 /// Moves one point of an object's points to `to`, as one undo step. `key` is the input that holds
 /// the points. An error gives the reason, in one line, and leaves the object as it was.
@@ -70,7 +72,47 @@ pub(crate) struct Kind {
 }
 
 /// The kinds with handles. Each lane adds its own kind here.
-pub(crate) const KINDS: &[Kind] = &[];
+pub(crate) const KINDS: &[Kind] = &[Kind {
+    matches: is_curtain,
+    points: PATH,
+    mover: grips_mover,
+    allow: allow_any,
+    values: &[CURTAIN_HEIGHT],
+}];
+
+fn is_curtain(kind: &str) -> bool {
+    kind == CURTAIN_TYPE
+}
+
+fn curtain_height_mm(o: &OpoObject) -> f64 {
+    o.values
+        .get(HEIGHT)
+        .and_then(Value::as_f64)
+        .unwrap_or(DEFAULT_HEIGHT)
+}
+
+/// A curtain wall's height is stored in millimetres, so it is written as it is typed.
+fn set_curtain_height_mm(o: &mut OpoObject, mm: f64) {
+    o.values.insert(HEIGHT.to_owned(), json!(mm));
+}
+
+/// A curtain wall's height: a grip above its first point, dragged or typed over with digits.
+const CURTAIN_HEIGHT: ValueHandle = ValueHandle {
+    name: "curtain wall height grip",
+    label: "Height",
+    unit: " mm",
+    decimals: 0,
+    anchor: Anchor::First,
+    up: true,
+    along: 1.0,
+    offset_mm: 0.0,
+    px_per_1000: None,
+    read: curtain_height_mm,
+    write: set_curtain_height_mm,
+    step: 10.0,
+    min: 10.0,
+    max: 100_000.0,
+};
 
 /// A value being dragged: which value of which object, and its value now.
 pub(crate) type ValueDrag = Drag<usize>;
@@ -514,5 +556,16 @@ mod tests {
             .and_then(|o| o.inputs.get("path"))
             .map(Vec::len);
         assert_eq!(count, Some(2));
+    }
+
+    /// A typed curtain wall height is stored in millimetres, as the wall stores its height.
+    #[test]
+    fn a_typed_curtain_wall_height_is_stored_in_millimetres() {
+        let mut doc = Document::default();
+        let path: Vec<Point> = vec![[0.0, 0.0, 0.0], [5000.0, 0.0, 0.0]];
+        let id = doc.add_opo(OpoObject::new(CURTAIN_TYPE).with_input(PATH, path));
+        doc.edit_opo(id, |o| (CURTAIN_HEIGHT.write)(o, 3000.0));
+        let values = &doc.opo_object(id).expect("the curtain wall").values;
+        assert_eq!(values.get(HEIGHT).and_then(Value::as_f64), Some(3000.0));
     }
 }

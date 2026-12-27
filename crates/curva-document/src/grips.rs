@@ -11,7 +11,9 @@ pub type Grip = (u64, usize);
 
 /// A stair or a railing: an OPO object whose type says so. Its own path, not its parts, is what shows its points.
 fn is_path_object(opo_type: &str) -> bool {
-    opo_type.starts_with("stair-") || opo_type.starts_with("railing-")
+    opo_type.starts_with("stair-")
+        || opo_type.starts_with("railing-")
+        || opo_type == "IfcCurtainWall"
 }
 
 /// The points an object shows with PointsOn: a curve's control points, a mesh's points, a SubD's
