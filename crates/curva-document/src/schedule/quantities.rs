@@ -261,9 +261,57 @@ pub(super) fn opening_cell(doc: &Document, opo: &OpoObject, key: &str) -> String
             .and_then(|(_, wall)| layers_thickness_m(&wall.values))
             .map_or_else(String::new, |m| format!("{:.0}", m * 1000.0)),
         "room_left" => room_beside(doc, opo, 1.0),
+        "type" => opening_kind(opo),
+        "glazing" => glazing_m2(opo).map_or_else(String::new, |m2| format!("{m2:.2}")),
         "room_right" => room_beside(doc, opo, -1.0),
         _ => String::new(),
     }
+}
+
+/// The frame width a window takes when it has none of its own, in metres: the window library's.
+const WINDOW_FRAME_DEFAULT_M: f64 = 0.07;
+
+/// What an opening is, in words: a door by its type's name (`door-single-swing` reads "Single
+/// swing"), a window by how its first panel opens. Blank when neither says.
+fn opening_kind(opo: &OpoObject) -> String {
+    if opo.opo_type.starts_with("door") {
+        let words = opo.opo_type.trim_start_matches("door-").replace('-', " ");
+        let mut chars = words.chars();
+        return chars.next().map_or_else(String::new, |first| {
+            first.to_uppercase().chain(chars).collect()
+        });
+    }
+    if !opo.opo_type.starts_with("window") {
+        return String::new();
+    }
+    match opo.values.get("panel_1_operation").and_then(Value::as_str) {
+        Some("fixed") => "Fixed",
+        Some("side_left" | "side_right") => "Side hung",
+        Some("tilt_turn_left" | "tilt_turn_right") => "Tilt and turn",
+        Some(op) if op.starts_with("sliding") => "Sliding",
+        _ => "",
+    }
+    .to_owned()
+}
+
+/// The glazing area of a plain rectangular window, in square metres: its width and height less the
+/// frame all round. Blank for a window of another shape, and for anything that is not a window.
+fn glazing_m2(opo: &OpoObject) -> Option<f64> {
+    if !opo.opo_type.starts_with("window") {
+        return None;
+    }
+    let plain = opo
+        .values
+        .get("outline_mode")
+        .and_then(Value::as_str)
+        .is_none_or(|shape| shape == "rectangle");
+    if !plain {
+        return None;
+    }
+    let width = first_number(&opo.values, &["nominal_width", "width"])?;
+    let height = first_number(&opo.values, &["nominal_height", "height"])?;
+    let frame = first_number(&opo.values, &["frame_width"]).unwrap_or(WINDOW_FRAME_DEFAULT_M);
+    Some(((width - 2.0 * frame) * (height - 2.0 * frame)).max(0.0))
 }
 
 /// `Right` when the flag is set, else `Left`: a hinge or a swing, along the wall's path.

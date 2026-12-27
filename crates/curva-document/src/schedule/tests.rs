@@ -307,3 +307,28 @@ fn a_door_row_gives_its_area_hinge_side_wall_and_the_rooms_either_side() {
     assert_eq!(cell("room_left"), "Left room");
     assert_eq!(cell("room_right"), "Right room");
 }
+
+#[test]
+fn a_window_row_gives_its_glazing_area_and_how_it_opens_and_a_shaped_one_no_glazing() {
+    use serde_json::json;
+    let mut doc = Document::default();
+    let mut window = OpoObject::new("window-casement");
+    window.values.insert("width".to_owned(), json!(1.2));
+    window.values.insert("height".to_owned(), json!(1.35));
+    window
+        .values
+        .insert("panel_1_operation".to_owned(), json!("side_left"));
+    let plain = doc.add_opo(window.clone());
+    window
+        .values
+        .insert("outline_mode".to_owned(), json!("arch"));
+    let arched = doc.add_opo(window);
+    let cell = |id: u64, key: &str| {
+        let opening = doc.opo_object(id).expect("the window");
+        super::quantities::opening_cell(&doc, opening, key)
+    };
+    // 1.2 x 1.35 less 70 mm of frame all round: 1.06 x 1.21.
+    assert_eq!(cell(plain, "glazing"), "1.28");
+    assert_eq!(cell(plain, "type"), "Side hung");
+    assert_eq!(cell(arched, "glazing"), "");
+}
