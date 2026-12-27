@@ -172,6 +172,7 @@ pub(super) const ORDER: &[&str] = &[
     "SelBoundary",
     "Lock",
     "Unlock",
+    "SetValue",
     "Group",
     "Ungroup",
     "SetGroupName",
