@@ -560,6 +560,7 @@ impl<R: Recipe> RecipeCommand<R> {
                     doc.move_to_layer(&added, layer);
                 }
                 Edit::UserTextNew(key, value) => doc.set_user_text(&added, &key, &value),
+                Edit::UserTextRuns(key, runs) => user_text_runs(doc, &added, &key, &runs),
                 Edit::GroupNew(counts) => group_runs(doc, &added, &counts),
                 Edit::Group(ids) => {
                     doc.group(&ids);
@@ -772,6 +773,16 @@ impl<R: Recipe> RecipeCommand<R> {
 }
 
 /// Puts runs of `added` in new groups, these many in each.
+/// Sets each run's value on the next objects made, as many as its count.
+fn user_text_runs(doc: &mut Document, added: &[u64], key: &str, runs: &[(String, usize)]) {
+    let mut rest = added;
+    for (value, count) in runs {
+        let (run, after) = rest.split_at((*count).min(rest.len()));
+        doc.set_user_text(run, key, value);
+        rest = after;
+    }
+}
+
 fn group_runs(doc: &mut Document, added: &[u64], counts: &[usize]) {
     let mut rest = added;
     for &count in counts {

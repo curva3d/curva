@@ -21,6 +21,13 @@ pub const DRAWING_LAYER: &str = "Sections::Drawing";
 /// The user-text key on each drawn line: the id of the section line it came from, so the drawing
 /// can be cut again when the model changes.
 pub const SOURCE_KEY: &str = "curva.va.section.source";
+/// The user-text key on each drawn line: how it is drawn on a sheet. A cut outline is `Cut` (the
+/// heaviest line, and filled when its solid is); a line of what lies behind the cut is `Below`.
+pub const KIND_KEY: &str = "curva.va.section.kind";
+/// The kind value of a cut outline.
+pub const KIND_CUT: &str = "Cut";
+/// The kind value of a visible line behind the cut.
+pub const KIND_BELOW: &str = "Below";
 
 /// The recipe.
 #[derive(Default)]
@@ -103,6 +110,14 @@ impl Recipe for SectionDraw {
             edits: vec![
                 Edit::LayerNew(DRAWING_LAYER.to_owned()),
                 Edit::UserTextNew(SOURCE_KEY.to_owned(), line.id.to_string()),
+                // The cut outlines come first in `curves`, then the lines behind them.
+                Edit::UserTextRuns(
+                    KIND_KEY.to_owned(),
+                    vec![
+                        (KIND_CUT.to_owned(), cuts),
+                        (KIND_BELOW.to_owned(), beyond_count),
+                    ],
+                ),
             ],
             message: Some(Message::with(
                 "done.sectiondraw",
@@ -241,7 +256,7 @@ fn cut_planes(
 
 #[cfg(test)]
 mod tests {
-    use super::SOURCE_KEY;
+    use super::{KIND_BELOW, KIND_CUT, KIND_KEY, SOURCE_KEY};
     use crate::commands::run;
     use curva_document::{Document, Object};
     use curva_kernel::Body;
@@ -320,6 +335,37 @@ mod tests {
             .collect();
         assert_eq!(closed.len(), 1, "{closed:?}");
         assert!((closed[0] - 32.0).abs() < 1e-3, "{}", closed[0]);
+    }
+
+    #[test]
+    fn the_cut_outline_is_kept_as_cut_and_the_edges_beyond_as_below() {
+        let mut doc = Document::default();
+        // A box across the line at y = 0, and a second, on the far side within the depth.
+        doc.add_body(Body::cuboid([2.0, -5.0, 0.0], [6.0, 10.0, 10.0]).unwrap());
+        doc.add_body(Body::cuboid([20.0, -2.0, 0.0], [6.0, 1.0, 10.0]).unwrap());
+        let line = section_line(&mut doc, "3000");
+        draw(&mut doc, line);
+        let kind_of = |o: &&Object| o.user_text.get(KIND_KEY).cloned().unwrap_or_default();
+        let cut: Vec<&Object> = drawn(&doc)
+            .into_iter()
+            .filter(|o| kind_of(o) == KIND_CUT)
+            .collect();
+        let below: Vec<&Object> = drawn(&doc)
+            .into_iter()
+            .filter(|o| kind_of(o) == KIND_BELOW)
+            .collect();
+        assert_eq!(
+            cut.len(),
+            1,
+            "one cut outline, from the box across the line"
+        );
+        assert!(!below.is_empty(), "the edges of the box beyond the cut");
+        for object in cut.iter().chain(below.iter()) {
+            assert!(
+                object.user_text.contains_key(SOURCE_KEY),
+                "each piece still remembers its line"
+            );
+        }
     }
 
     #[test]

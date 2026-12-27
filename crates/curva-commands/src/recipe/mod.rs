@@ -167,6 +167,9 @@ pub enum Edit {
     LayerNew(String),
     /// Sets this user text on the objects just made.
     UserTextNew(String, String),
+    /// Sets this user text on the objects just made, one value to each run: each value goes on
+    /// the next count of them, in the order made, so a command can tell its kinds of object apart.
+    UserTextRuns(String, Vec<(String, usize)>),
 }
 
 /// A new object made from an existing one, such as an offset.
