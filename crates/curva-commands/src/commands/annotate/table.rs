@@ -485,6 +485,7 @@ mod materials_table_tests {
 /// `TableContinue`: the rest of a placed table, on another sheet. It shows the rows after the last
 /// row the picked table shows, under the same heading, and stays linked to that table: when the
 /// first sheet's rows change, this one follows. The first sheet's rows are set in its Properties.
+#[derive(Default)]
 pub struct ContinueTable;
 
 impl Recipe for ContinueTable {
