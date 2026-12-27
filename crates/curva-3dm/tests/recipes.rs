@@ -137,3 +137,19 @@ fn an_input_edited_after_the_round_trip_makes_the_object_follow() {
         "the loft follows its input"
     );
 }
+
+#[test]
+fn a_shape_written_with_rounding_noise_keeps_its_fingerprint() {
+    use curva_3dm::model::Geometry;
+    let a = Geometry::Point([1000.0, 2000.0, 3000.0]);
+    let b = Geometry::Point([1000.0 + 1e-9, 2000.0 - 2e-9, 3000.0 + 3e-9]);
+    let moved = Geometry::Point([1000.0, 2000.0, 3001.0]);
+    assert_eq!(
+        curva_3dm::export::geometry_fingerprint([&a]),
+        curva_3dm::export::geometry_fingerprint([&b])
+    );
+    assert_ne!(
+        curva_3dm::export::geometry_fingerprint([&a]),
+        curva_3dm::export::geometry_fingerprint([&moved])
+    );
+}
