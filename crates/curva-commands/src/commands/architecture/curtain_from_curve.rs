@@ -36,11 +36,15 @@ pub(super) fn baseline(
     }
     let mut points = curve.divided_by_length(module).map_err(geometry)?;
     if let Some(&end) = curve.divided(1).map_err(geometry)?.last() {
-        let apart = points.last().is_none_or(|last| {
+        let gap = points.last().map_or(f64::INFINITY, |last| {
             let (dx, dy, dz) = (end[0] - last[0], end[1] - last[1], end[2] - last[2]);
-            dx.hypot(dy).hypot(dz) * unit >= TOLERANCE_MM
+            dx.hypot(dy).hypot(dz) * unit
         });
-        if apart {
+        // A last bay under a quarter of the spacing is a sliver: spread the bays evenly instead.
+        let sliver = gap < module * unit / 4.0 && gap >= TOLERANCE_MM && points.len() >= 2;
+        if sliver {
+            points = curve.divided(points.len() - 1).map_err(geometry)?;
+        } else if gap >= TOLERANCE_MM {
             points.push(end);
         }
     }
@@ -191,6 +195,43 @@ mod tests {
             last[0].abs() < 1e-6 && (last[1] - 4000.0).abs() < 1e-6,
             "ends at its end"
         );
+    }
+
+    #[test]
+    fn a_curve_of_ten_bays_gets_eleven_posts_one_module_apart() {
+        let line = Curve::line([0.0, 0.0, 0.0], [15000.0, 0.0, 0.0]).expect("a line");
+        let points = baseline(&line, 1500.0, 1.0, None).expect("a baseline");
+        assert_eq!(points.len(), 11, "ten bays of 1.5 m");
+        for pair in points.windows(2) {
+            assert!((pair[1][0] - pair[0][0] - 1500.0).abs() < 1e-6);
+        }
+    }
+
+    #[test]
+    fn a_short_last_bay_is_kept_when_it_is_not_a_sliver() {
+        // 14.9 m: nine full bays and a last bay of 1.4 m, which is more than a quarter of 1.5 m.
+        let line = Curve::line([0.0, 0.0, 0.0], [14900.0, 0.0, 0.0]).expect("a line");
+        let points = baseline(&line, 1500.0, 1.0, None).expect("a baseline");
+        assert_eq!(points.len(), 11);
+        assert!(
+            (points[10][0] - 14900.0).abs() < 1e-6,
+            "ends at the curve's end"
+        );
+        assert!(
+            (points[9][0] - 13500.0).abs() < 1e-6,
+            "the last full post stays on its module"
+        );
+    }
+
+    #[test]
+    fn a_sliver_last_bay_spreads_the_bays_evenly() {
+        // 15.2 m: a last bay of 0.2 m is under a quarter of 1.5 m, so ten bays of 1.52 m instead.
+        let line = Curve::line([0.0, 0.0, 0.0], [15200.0, 0.0, 0.0]).expect("a line");
+        let points = baseline(&line, 1500.0, 1.0, None).expect("a baseline");
+        assert_eq!(points.len(), 11, "ten bays, no sliver");
+        for pair in points.windows(2) {
+            assert!((pair[1][0] - pair[0][0] - 1520.0).abs() < 1e-6, "even bays");
+        }
     }
 
     #[test]
