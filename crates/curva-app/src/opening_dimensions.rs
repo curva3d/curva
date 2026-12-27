@@ -579,11 +579,20 @@ mod tests {
         door.values.insert("nominal_width".to_owned(), json!(0.9));
         doc.add_opo(door);
         let place = place_of(&doc, window).expect("the window is in its wall");
-        assert!((place.distance - 500.0).abs() < 1e-9, "left edge in millimetres");
-        assert!((place.right - 2550.0).abs() < 1e-9, "right gap in millimetres");
+        assert!(
+            (place.distance - 500.0).abs() < 1e-9,
+            "left edge in millimetres"
+        );
+        assert!(
+            (place.right - 2550.0).abs() < 1e-9,
+            "right gap in millimetres"
+        );
         assert!(set_gap(&mut doc, window, Part::End, 500.0));
         let centre = distance_of(&doc, window);
-        assert!((centre - 1.55).abs() < 1e-9, "stored in model units, metres here");
+        assert!(
+            (centre - 1.55).abs() < 1e-9,
+            "stored in model units, metres here"
+        );
     }
 }
 
