@@ -80,7 +80,10 @@ impl Recipe for SectionStyle {
             return Ok(Made::default());
         }
         // The scale used to be a length, which refused zero at the prompt; it is checked here now.
-        if cx.mode != Some(BY_LAYER) && cx.toggle(HATCH) && !(cx.number(SCALE) > 0.0) {
+        if cx.mode != Some(BY_LAYER)
+            && cx.toggle(HATCH)
+            && cx.number(SCALE).partial_cmp(&0.0) != Some(std::cmp::Ordering::Greater)
+        {
             return Err(Message::with(
                 "error.option_positive",
                 vec![SCALE.to_owned()],
