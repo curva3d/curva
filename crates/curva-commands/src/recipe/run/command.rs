@@ -11,6 +11,10 @@ impl<R: Recipe> Command for RecipeCommand<R> {
         self.cursor = cursor;
     }
 
+    fn why_unfinished(&self, doc: &Document) -> Option<Message> {
+        self.recipe.make(&self.context(doc, &self.values)).err()
+    }
+
     fn step(&mut self, doc: &mut Document, answer: Option<Answer>) -> Step {
         if let Some(name) = self.typing_option.take() {
             let option = R::OPTIONS.iter().find(|o| o.name == name);

@@ -581,6 +581,13 @@ pub trait Command {
         Vec::new()
     }
 
+    /// Why the command cannot be finished yet, when Enter comes on a step not yet answered: the
+    /// message it gives at its end, if it has one. `None` by default, and the generic answer is
+    /// then given. It must not change anything.
+    fn why_unfinished(&self, _doc: &Document) -> Option<Message> {
+        None
+    }
+
     /// Where the pointer was when the next answer is given (`None` for one given without it, as
     /// in a script), so a typed number can go on the side the pointer is on. Called just before
     /// [`Self::step`] with that answer.

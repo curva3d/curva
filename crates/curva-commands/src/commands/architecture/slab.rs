@@ -471,7 +471,8 @@ mod honesty_tests {
         // A bow tie: the first and third sides cross in the middle.
         let processor = run(
             &mut doc,
-            &["slab", "0,0", "4000,3000", "4000,0", "0,3000", ""],
+            // The first Enter closes the outline; the second ends the command.
+            &["slab", "0,0", "4000,3000", "4000,0", "0,3000", "", ""],
         );
         assert!(
             processor.log().iter().any(|l| l.contains("crosses itself")),

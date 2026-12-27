@@ -94,6 +94,11 @@ impl LinearDimension {
 }
 
 impl Command for LinearDimension {
+    fn why_unfinished(&self, _doc: &Document) -> Option<Message> {
+        // One point given, the second still to come.
+        (self.first.is_some() && self.second.is_none()).then(|| Message::new("error.dim.points"))
+    }
+
     fn step(&mut self, doc: &mut Document, answer: Option<Answer>) -> Step {
         match answer {
             None => self.ask(),
@@ -182,6 +187,10 @@ macro_rules! forward {
         impl Command for $kind {
             fn step(&mut self, doc: &mut Document, answer: Option<Answer>) -> Step {
                 self.0.step(doc, answer)
+            }
+
+            fn why_unfinished(&self, doc: &Document) -> Option<Message> {
+                self.0.why_unfinished(doc)
             }
             fn preview(&self, doc: &Document, live: &Live) -> Vec<Curve> {
                 self.0.preview(doc, live)

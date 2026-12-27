@@ -61,6 +61,10 @@ impl Leader {
 }
 
 impl Command for Leader {
+    fn why_unfinished(&self, _doc: &Document) -> Option<Message> {
+        (!self.wording && self.points.len() < 2).then(|| Message::new("error.leader.points"))
+    }
+
     fn step(&mut self, doc: &mut Document, answer: Option<Answer>) -> Step {
         match answer {
             None => self.ask(),
