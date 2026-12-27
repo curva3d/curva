@@ -232,10 +232,9 @@ impl Curva {
     /// Places a view on the sheet in the first free space that holds it, at its own scale, as one undo step. The
     /// model's size is not known yet, so its frame takes the default size. If there is no room, the command line says so.
     pub(crate) fn place_view(&mut self, view: u64, name: &str, sheet: u64) {
-        let shows = self
-            .doc
-            .view_by_id(view)
-            .and_then(|saved| model_bounds(&self.doc).map(|bounds| model_shown_by(bounds, saved)));
+        let shows = self.doc.view_by_id(view).and_then(|saved| {
+            model_bounds(&self.doc, saved).map(|bounds| model_shown_by(bounds, saved))
+        });
         let mut placed = false;
         self.undoable(|doc| {
             placed = doc
@@ -356,16 +355,27 @@ impl Curva {
     }
 }
 
-/// The lowest and highest corners of the model: the objects that are on no sheet, or None when there are none.
+/// The lowest and highest corners of the model the view shows: the objects on no sheet whose layer is visible and not
+/// hidden in the view, or None when there are none.
 fn model_bounds(
     doc: &curva_document::Document,
+    view: &curva_document::SavedView,
 ) -> Option<(curva_kernel::Point, curva_kernel::Point)> {
+    let hidden = view.hidden_layers.clone().unwrap_or_default();
+    let layers = &doc.state().layers;
+    let shown = |layer: u64| {
+        !hidden.contains(&layer)
+            && layers
+                .iter()
+                .find(|l| l.id == layer)
+                .is_none_or(|l| l.visible)
+    };
     let mut found: Option<(curva_kernel::Point, curva_kernel::Point)> = None;
     for (low, high) in doc
         .state()
         .objects
         .iter()
-        .filter(|object| object.space.is_none())
+        .filter(|object| object.space.is_none() && shown(object.layer))
         .filter_map(|object| object.shape.bounds())
     {
         found = Some(match found {
