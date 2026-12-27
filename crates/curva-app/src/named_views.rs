@@ -9,6 +9,8 @@ impl Curva {
         let pane = &self.panes[self.active];
         let mut view = pane.camera.saved(name.clone(), pane.view);
         view.style = Some(pane.style_name());
+        // A level's plan is saved as that level's plan.
+        view.level = pane.level;
         self.doc.save_view(view);
         let said = self
             .text
@@ -25,6 +27,7 @@ impl Curva {
         for (pane, saved) in self.panes.iter_mut().zip(found) {
             if let Some(saved) = saved {
                 pane.camera = Camera::from_saved(saved);
+                pane.level = saved.level;
             }
         }
     }
@@ -56,6 +59,8 @@ impl Curva {
             }
             pane.camera = Camera::from_saved(&saved);
             pane.named = Some(saved.name);
+            // The view's level comes with it: a level's plan stays a level's plan.
+            pane.level = saved.level;
             saved.style.inspect(|style| pane.set_style(style));
         }
     }
