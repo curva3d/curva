@@ -18,9 +18,33 @@ pub const ARCHITECTURE_METRES: &str = "Architecture, meters";
 pub fn template_copy(doc: &Document, with_objects: bool) -> Document {
     let mut copy = doc.clone();
     if !with_objects {
+        // Each detail keeps its view, scale and look; its frame becomes a new rectangle of the same
+        // corners on the same sheet, since the frame object itself is one of the objects left out.
+        let mut frames = Vec::new();
+        for layout in &copy.state.layouts {
+            for (index, detail) in layout.details.iter().enumerate() {
+                let curve = copy
+                    .state
+                    .object(detail.frame)
+                    .and_then(|o| o.curve().cloned());
+                frames.push((layout.id, index, curve));
+            }
+        }
         copy.state.objects.clear();
-        for layout in &mut copy.state.layouts {
-            layout.details.clear();
+        for (sheet, index, curve) in frames {
+            let Some(curve) = curve else { continue };
+            copy.set_space(Some(sheet));
+            let frame = copy.add(curve);
+            copy.set_space(None);
+            if let Some(detail) = copy
+                .state
+                .layouts
+                .iter_mut()
+                .find(|l| l.id == sheet)
+                .and_then(|l| l.details.get_mut(index))
+            {
+                detail.frame = frame;
+            }
         }
     }
     copy
@@ -109,10 +133,67 @@ mod tests {
     fn a_template_without_objects_keeps_its_sheets_layers_and_levels_but_not_its_objects() {
         let doc = model_with_a_sheet_and_a_detail();
         let copy = template_copy(&doc, false);
-        assert!(copy.state().objects.is_empty());
+        assert!(
+            copy.state().objects.iter().all(|o| o.space.is_some()),
+            "only the frames of details remain"
+        );
         assert_eq!(copy.state().layouts.len(), doc.state().layouts.len());
+        let details: usize = copy.state().layouts.iter().map(|l| l.details.len()).sum();
+        assert_eq!(details, 0, "the test model has no details");
         assert_eq!(copy.state().layers.len(), doc.state().layers.len());
         assert_eq!(copy.state().levels.len(), doc.state().levels.len());
+    }
+
+    #[test]
+    fn a_detail_keeps_its_view_and_its_frame_without_the_objects() {
+        use crate::layouts::Detail;
+        let mut doc = Document::default();
+        let sheet = doc.add_layout("Plan".to_owned(), paper_size("A3").unwrap(), true);
+        doc.set_space(Some(sheet));
+        let frame = doc.add(
+            Curve::polyline(
+                vec![
+                    [20.0, 20.0, 0.0],
+                    [220.0, 20.0, 0.0],
+                    [220.0, 120.0, 0.0],
+                    [20.0, 120.0, 0.0],
+                ],
+                true,
+            )
+            .unwrap(),
+        );
+        doc.add_detail(
+            sheet,
+            Detail {
+                frame,
+                projection: "Top".to_owned(),
+                target: [1.0, 2.0, 3.0],
+                distance: 40.0,
+                scale: Some(0.02),
+                display: "Wireframe".to_owned(),
+                locked: false,
+                hidden_layers: Vec::new(),
+                look: None,
+            },
+        );
+        doc.set_space(None);
+        doc.add(Curve::line([0.0; 3], [1000.0, 0.0, 0.0]).unwrap());
+        let copy = template_copy(&doc, false);
+        assert_eq!(copy.state().objects.len(), 1, "only the frame remains");
+        let detail = &copy.state().layouts[0].details[0];
+        assert_eq!(detail.scale, Some(0.02));
+        assert_eq!(detail.target, [1.0, 2.0, 3.0]);
+        let kept = copy
+            .state()
+            .object(detail.frame)
+            .expect("the frame is there");
+        assert_eq!(kept.space, Some(copy.state().layouts[0].id));
+        let points = kept.curve().unwrap().sample().unwrap();
+        assert!(
+            points
+                .iter()
+                .any(|p| (p[0] - 220.0).abs() < 1e-9 && (p[1] - 120.0).abs() < 1e-9)
+        );
     }
 
     #[test]
