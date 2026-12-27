@@ -1,9 +1,9 @@
 //! The `Block` command.
 
 use crate::commands::{ask_objects, unexpected};
-use crate::{Answer, Command, Kind, Message, Request, Step};
-use curva_document::Document;
-use curva_kernel::Point;
+use crate::{Answer, Command, Kind, Live, Message, Request, Step};
+use curva_document::{Document, Shape};
+use curva_kernel::{Curve, Point};
 
 /// `Block`: makes a block definition from objects: the objects, a base point, a name. The
 /// objects become one instance of it.
@@ -14,6 +14,28 @@ pub struct Block {
 }
 
 impl Command for Block {
+    /// While the base point is asked, the curves the block would hold, as they are now, so the
+    /// base is picked on what becomes the block. Changes nothing.
+    fn preview(&self, doc: &Document, _live: &Live) -> Vec<Curve> {
+        if self.base.is_some() {
+            return Vec::new();
+        }
+        let ids = if self.objects.is_empty() {
+            doc.selection()
+        } else {
+            self.objects.clone()
+        };
+        doc.state()
+            .objects
+            .iter()
+            .filter(|o| ids.contains(&o.id))
+            .filter_map(|o| match &o.shape {
+                Shape::Curve(curve) => Some(curve.clone()),
+                _ => None,
+            })
+            .collect()
+    }
+
     fn step(&mut self, doc: &mut Document, answer: Option<Answer>) -> Step {
         match answer {
             None if self.objects.is_empty() => {
@@ -63,6 +85,18 @@ mod tests {
             doc.add_body(Body::cuboid([0.0; 3], [1.0, 1.0, 0.2]).unwrap()),
             doc.add(Curve::line([0.0; 3], [0.0, 0.0, -1.0]).unwrap()),
         ]
+    }
+
+    #[test]
+    fn the_base_is_asked_on_the_curves_that_become_the_block() {
+        use crate::{Command, Live};
+        let mut doc = Document::default();
+        let line = doc.add(Curve::line([0.0; 3], [1.0, 0.0, 0.0]).unwrap());
+        doc.select(&[line]);
+        let mut block = super::Block::default();
+        assert_eq!(block.preview(&doc, &Live::default()).len(), 1);
+        block.base = Some([0.0; 3]);
+        assert!(block.preview(&doc, &Live::default()).is_empty());
     }
 
     #[test]

@@ -513,7 +513,6 @@ mod tests {
         "SendBackward",
         "DupFaceBorder",
         "TextObject",
-        "Block",
         "BlockEdit",
         "ExplodeBlock",
         "ReplaceBlock",
@@ -599,6 +598,8 @@ mod tests {
     const PREVIEW_TESTED_ELSEWHERE: &[&str] = &[
         // The block's curves and solids follow the pointer; tested in insert.rs.
         "Insert",
+        // The curves it would hold, before the base is picked; tested in block.rs.
+        "Block",
         // Needs a wall to place the door in.
         "Door",
         // Needs three corners before there is a slab, tested in its own file.
