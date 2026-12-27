@@ -772,7 +772,13 @@ impl Processor {
                 self.start_repairs(doc);
             }
             Step::View(request) => {
-                self.active = None;
+                // A change made before the view was asked for is one undo step, as when the command is done.
+                if let Some(active) = self.active.take()
+                    && active.def.records_undo
+                    && doc.state() != &active.before
+                {
+                    doc.record_change_with(active.before, &active.selection_before);
+                }
                 self.history.end();
                 self.view_requests.push_back(request);
             }
