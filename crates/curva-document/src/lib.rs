@@ -470,12 +470,6 @@ impl Document {
         std::mem::take(&mut self.remake_failed)
     }
 
-    /// Whether there is a change to undo.
-    #[must_use]
-    pub fn can_undo(&self) -> bool {
-        !self.undo.is_empty()
-    }
-
     /// Where the undo history stands, for [`Self::squash_undo`].
     #[must_use]
     pub fn undo_mark(&self) -> usize {

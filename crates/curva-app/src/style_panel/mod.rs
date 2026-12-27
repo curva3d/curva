@@ -4,7 +4,8 @@
 //! Objects, Plans and sections) whose sections show a few settings each and keep the rest under
 //! More. Every change shows at once in each view drawing with the style, while a slider is still
 //! being dragged. A built-in style is never changed: the first edit copies it into the model
-//! under a new name. The model's styles are undone with the model's own undo, a slider's drag as one step.
+//! under a new name. The model's styles are not part of the model's undo (owner's decision C),
+//! so the panel keeps its own.
 
 mod drawings;
 mod fields;
@@ -16,6 +17,9 @@ use curva_document::style::{BUILT_IN, EXTENSION, LibraryStyle, Part, ViewStyle, 
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 use std::sync::mpsc::{Receiver, TryRecvError};
+
+/// The most steps the panel's undo keeps.
+const UNDO_STEPS: usize = 100;
 
 /// The Style panel's tabs.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -57,6 +61,10 @@ enum FileJob {
     Export(Box<ViewStyle>),
 }
 
+/// What the panel's undo steps back to: the model's styles, and the style each viewport drew
+/// with by name.
+type Snapshot = (Vec<ViewStyle>, Vec<Option<String>>);
+
 /// The Style panel's own state.
 #[derive(Default)]
 pub(crate) struct StylePanel {
@@ -64,6 +72,8 @@ pub(crate) struct StylePanel {
     kind: ObjectKind,
     /// The sections showing their More settings, by their title's key.
     open: BTreeSet<&'static str>,
+    /// How things stood before each change, newest last.
+    undo: Vec<Snapshot>,
     /// When the last edit was made and to which style, so a slider's drag is one undo step.
     last_edit: Option<(f64, String)>,
     /// The new name being typed, while renaming.
@@ -250,7 +260,7 @@ impl Curva {
             button(ui, true, "ui.style.duplicate", StyleAction::Duplicate);
             button(ui, !built_in, "ui.style.rename", StyleAction::StartRename);
             button(ui, in_model, "ui.style.delete", StyleAction::Delete);
-            let undo = self.doc.can_undo();
+            let undo = !self.settings_ui.styles.undo.is_empty();
             button(ui, undo, "ui.style.undo", StyleAction::Undo);
         });
         ui_kit::chip_row(ui, |ui| {
@@ -338,7 +348,6 @@ impl Curva {
     /// Keeps an edit of the active view's style in the model. A built-in style is copied first,
     /// under a new name the view then draws with.
     fn keep_edit(&mut self, mut edited: ViewStyle, now: f64) {
-        let mut joins = false;
         if let Some(built) = built_in_name(&edited.name) {
             edited.copied_from = Some(built.to_owned());
             edited.name = self.free_style_name(
@@ -346,22 +355,54 @@ impl Curva {
                     .text
                     .render(&Message::with("ui.style.copy_name", vec![built.to_owned()])),
             );
-            self.settings_ui.styles.last_edit = None;
+            self.remember_styles(None);
             self.settings_ui.styles.notice = Some(self.text.render(&Message::with(
                 "ui.style.copied",
                 vec![built.to_owned(), edited.name.clone()],
             )));
         } else {
-            joins = joins_last(
-                Some(&(now, edited.name.clone())),
-                self.settings_ui.styles.last_edit.as_ref(),
-            );
-            self.settings_ui.styles.last_edit = Some((now, edited.name.clone()));
+            self.remember_styles(Some((now, edited.name.clone())));
         }
         let name = edited.name.clone();
-        match self.doc.save_style_joined(edited, joins) {
+        match self.doc.save_style(edited) {
             Ok(()) => self.panes[self.active].set_style(&name),
             Err(error) => self.settings_ui.styles.notice = Some(error.to_string()),
+        }
+    }
+
+    /// Keeps how things stand for the panel's undo. An edit to the same style soon after the
+    /// last (`edit`, with its time) joins the last step.
+    fn remember_styles(&mut self, edit: Option<(f64, String)>) {
+        let joins = joins_last(edit.as_ref(), self.settings_ui.styles.last_edit.as_ref());
+        let snapshot = (
+            self.doc.styles().to_vec(),
+            self.panes.iter().map(|pane| pane.style.clone()).collect(),
+        );
+        let panel = &mut self.settings_ui.styles;
+        if !joins {
+            panel.undo.push(snapshot);
+            if panel.undo.len() > UNDO_STEPS {
+                panel.undo.remove(0);
+            }
+        }
+        panel.last_edit = edit;
+    }
+
+    /// Steps the panel's undo back once.
+    fn undo_styles(&mut self) {
+        let Some((styles, panes)) = self.settings_ui.styles.undo.pop() else {
+            return;
+        };
+        self.settings_ui.styles.last_edit = None;
+        let names: Vec<String> = self.doc.styles().iter().map(|s| s.name.clone()).collect();
+        for name in names {
+            self.doc.delete_style(&name);
+        }
+        for style in styles {
+            let _ = self.doc.save_style(style);
+        }
+        for (pane, style) in self.panes.iter_mut().zip(panes) {
+            pane.style = style;
         }
     }
 
@@ -389,7 +430,7 @@ impl Curva {
 
     /// Adds `style` to the model, under a free name, and draws the active view with it.
     fn add_style(&mut self, mut style: ViewStyle) {
-        self.settings_ui.styles.last_edit = None;
+        self.remember_styles(None);
         style.name = self.free_style_name(&style.name);
         let name = style.name.clone();
         if let Err(error) = self.doc.save_style(style) {
@@ -432,7 +473,7 @@ impl Curva {
             StyleAction::StartRename => self.settings_ui.styles.renaming = Some(current.name),
             StyleAction::Rename(to) => self.rename_active(&current.name, &to),
             StyleAction::Delete => {
-                self.settings_ui.styles.last_edit = None;
+                self.remember_styles(None);
                 self.doc.delete_style(&current.name);
             }
             StyleAction::DeleteMine => self.settings_ui.styles.deleting = Some(current.name),
@@ -441,13 +482,7 @@ impl Curva {
             StyleAction::ResetPart(part) => self.reset_part(&current.name, part),
             StyleAction::Import => self.open_style_file(FileJob::Import),
             StyleAction::Export => self.open_style_file(FileJob::Export(Box::new(current))),
-            StyleAction::Undo => {
-                self.settings_ui.styles.last_edit = None;
-                if self.processor.is_running() {
-                    self.processor.cancel(&mut self.doc);
-                }
-                self.processor.submit(&mut self.doc, "undo");
-            }
+            StyleAction::Undo => self.undo_styles(),
         }
     }
 
@@ -467,12 +502,13 @@ impl Curva {
 
     /// Renames the active view's style from `from` to `to`.
     fn rename_active(&mut self, from: &str, to: &str) {
-        self.settings_ui.styles.last_edit = None;
+        self.remember_styles(None);
         match self.rename_style(from, to) {
             Ok(()) => {
                 self.settings_ui.styles.renaming = None;
             }
             Err(error) => {
+                self.settings_ui.styles.undo.pop();
                 self.settings_ui.styles.notice = Some(error.to_string());
             }
         }
