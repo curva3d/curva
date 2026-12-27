@@ -9,6 +9,7 @@
 //! and wall types. Those are the later steps of #1064.
 
 mod contexts;
+pub mod custom;
 mod guid;
 mod layers;
 mod profile;
