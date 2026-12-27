@@ -51,6 +51,18 @@ pub(super) fn sort_stale(
     (walls, floors, column_beams, curtains)
 }
 
+/// The roofs among the stale objects, each on its own (a roof's copy is made by its own builder).
+pub(super) fn roofs_of(doc: &Document, stale: &[u64]) -> Vec<u64> {
+    stale
+        .iter()
+        .copied()
+        .filter(|&id| {
+            doc.opo_object(id)
+                .is_some_and(|o| o.host.is_none() && o.opo_type == crate::roofs::ROOF_TYPE)
+        })
+        .collect()
+}
+
 /// Where the walls stood before, so the walls they met there let go of their corners: their built
 /// copies as built, where they stood (a moved wall's placement has moved already).
 pub(super) fn walls_before(doc: &Document, walls: &BTreeSet<u64>) -> Vec<Bounds> {

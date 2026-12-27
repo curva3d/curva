@@ -9,13 +9,14 @@
 //!
 //! So far the builder knows the built-in wall and door types; other types are left as they are.
 
-use super::builder_steps::{keep_first_copies, sort_stale, walls_before};
+use super::builder_steps::{keep_first_copies, roofs_of, sort_stale, walls_before};
 use crate::curtain_walls;
 use crate::doors::{DoorPlacement, DoorSize, PlacedDoor, is_opening};
 use crate::hatch_defs;
 use crate::joins;
 use crate::member_cuts;
 use crate::members;
+use crate::roofs;
 use crate::slabs;
 use crate::walls::{Built, Detail, Run, WALL_TYPE, WallError, build_runs};
 use curva_document::blocks::PLACED_AS_IS;
@@ -125,6 +126,7 @@ pub fn rebuild(doc: &Document, stale: &[u64]) -> Vec<Rebuilt> {
     report_unjoined();
     slabs::rebuild_each(doc, &floors, unit, &mut out, &mut failed);
     curtain_walls::rebuild_each(doc, &curtains, unit, &mut out, &mut failed);
+    roofs::rebuild_each(doc, &roofs_of(doc, stale), unit, &mut out, &mut failed);
     members::rebuild_each(doc, &column_beams, unit, &mut out, &mut failed);
     report(&failed);
     keep_first_copies(doc, &mut out);
