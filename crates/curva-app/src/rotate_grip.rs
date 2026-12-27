@@ -205,6 +205,11 @@ impl Curva {
             self.frames.rotate_drag = None;
             return;
         };
+        // The gumball already turns the object, so the handle shows only when it is off.
+        if self.gumball().is_some() {
+            self.frames.rotate_drag = None;
+            return;
+        }
         if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
             self.frames.rotate_drag = None;
         }

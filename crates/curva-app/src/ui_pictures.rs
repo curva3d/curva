@@ -42,6 +42,7 @@ const STATES: &[&str] = &[
     "18-mesh-preview",
     "27-door-slide",
     "28-rotate-grip",
+    "29-rotate-grip-no-gumball",
 ];
 
 /// Where the pictures go and how far along they are.
@@ -238,6 +239,10 @@ impl Curva {
             "24-properties-command" => self.processor.submit(&mut self.doc, "Fillet"),
             "27-door-slide" => self.picture_door_slide(),
             "28-rotate-grip" => self.picture_rotate_grip(),
+            "29-rotate-grip-no-gumball" => {
+                self.picture_rotate_grip();
+                self.gumball_on = false;
+            }
             _ => {}
         }
     }
