@@ -210,7 +210,7 @@ impl Document {
         if values.iter().all(|v| *v == first) {
             (!first.is_empty()).then(|| first.to_owned())
         } else {
-            Some("varies".to_owned())
+            Some("Varies".to_owned())
         }
     }
 
@@ -246,7 +246,7 @@ mod field_tests {
         );
         assert_eq!(
             doc.sheets_field(&ids, "CheckedBy").as_deref(),
-            Some("varies")
+            Some("Varies")
         );
         assert_eq!(doc.set_field_on_sheets(&ids, "CheckedBy", "MK"), 3);
         assert_eq!(doc.sheets_field(&ids, "CheckedBy").as_deref(), Some("MK"));

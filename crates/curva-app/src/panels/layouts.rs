@@ -37,6 +37,8 @@ pub(crate) struct LayoutsUi {
     clicked_again: Option<(u64, f64)>,
     /// The folders folded shut.
     shut: BTreeSet<String>,
+    /// What the shared-field boxes hold while they are typed in, by field name.
+    drafts: std::collections::BTreeMap<String, String>,
     /// The small pictures of the sheets.
     thumbs: crate::sheet_thumbs::Thumbnails,
 }
@@ -108,6 +110,7 @@ impl Curva {
                 asked = Some(a);
             }
         });
+        self.shared_fields(ui);
         if self.doc.layouts().is_empty() {
             ui.label(self.text.render(&Message::new("ui.layouts.none")));
         }
@@ -728,5 +731,51 @@ mod tests {
         let mut in_folder = layouts_of(&doc, &Row::Folder(folder));
         in_folder.sort_unstable();
         assert_eq!(in_folder, [a, c]);
+    }
+}
+
+/// The sheet fields that can be set on several chosen sheets at once, by their key in the sheet's user text.
+const SHARED_FIELDS: [(&str, &str); 3] = [
+    ("DrawnBy", "ui.layouts.field.drawn_by"),
+    ("CheckedBy", "ui.layouts.field.checked_by"),
+    ("Status", "ui.layouts.field.status"),
+];
+
+impl Curva {
+    /// The fields of the chosen sheets, shown under the rows, and typed in once for all of them. A value that differs
+    /// between the chosen sheets shows as `Varies`. Typing is one undo step, made when the box is left.
+    fn shared_fields(&mut self, ui: &mut egui::Ui) {
+        let chosen = self.frames.layouts_ui.chosen.clone();
+        if chosen.is_empty() {
+            return;
+        }
+        ui_kit::section(ui, self.text.render(&Message::new("ui.layouts.shared")));
+        for (key, label) in SHARED_FIELDS {
+            let shown = self.doc.sheets_field(&chosen, key).unwrap_or_default();
+            let mut draft = self
+                .frames
+                .layouts_ui
+                .drafts
+                .get(key)
+                .cloned()
+                .unwrap_or_else(|| shown.clone());
+            let edit = ui
+                .horizontal(|ui| {
+                    ui.label(self.text.render(&Message::new(label)));
+                    ui.add(egui::TextEdit::singleline(&mut draft))
+                })
+                .inner;
+            if edit.lost_focus() {
+                if draft != shown && draft != "Varies" {
+                    let typed = draft.clone();
+                    self.undoable(|doc| {
+                        doc.set_field_on_sheets(&chosen, key, &typed);
+                    });
+                }
+            } else if !edit.has_focus() {
+                draft = shown;
+            }
+            self.frames.layouts_ui.drafts.insert(key.to_owned(), draft);
+        }
     }
 }
