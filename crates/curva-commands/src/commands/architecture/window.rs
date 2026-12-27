@@ -68,6 +68,10 @@ impl Recipe for Window {
 
     fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
         let size = size(cx);
+        // As for a door: a window cannot go in a curtain wall yet, and is refused with the reason.
+        if !cx.previewing && super::door::in_curtain_wall(cx) {
+            return Err(Message::new("error.opening.curtain"));
+        }
         let Some(host) = host(cx, &size) else {
             return if cx.previewing || cx.values.is_empty() {
                 Ok(Made::default())
@@ -181,6 +185,23 @@ mod tests {
 
     fn host(doc: &Document) -> Host {
         last(doc).host.expect("in a wall")
+    }
+
+    #[test]
+    fn a_window_is_refused_in_a_curtain_wall_and_says_why() {
+        let mut doc = Document::default();
+        run(&mut doc, &["curtainwall", "0,0", "5000,0", ""]);
+        let before = doc.state().objects.len();
+        let processor = run(&mut doc, &["window", "2000,300"]);
+        assert!(
+            processor
+                .log()
+                .iter()
+                .any(|l| l.contains("cannot go in a curtain wall")),
+            "{:?}",
+            processor.log()
+        );
+        assert_eq!(doc.state().objects.len(), before, "no window is added");
     }
 
     #[test]
