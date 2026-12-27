@@ -253,6 +253,27 @@ mod tests {
     }
 
     #[test]
+    fn undo_during_the_chain_takes_back_a_corner_and_the_wall_follows_the_new_one() {
+        let mut doc = Document::default();
+        run(
+            &mut doc,
+            &["curtainwall", "0,0", "6000,0", "undo", "3000,3000", ""],
+        );
+        let made = walls(&doc);
+        assert_eq!(made.len(), 1);
+        assert_eq!(made[0].inputs[PATH][1][0], 3000.0);
+        assert_eq!(made[0].inputs[PATH][1][1], 3000.0);
+    }
+
+    #[test]
+    fn escape_halfway_makes_no_curtain_wall() {
+        let mut doc = Document::default();
+        let mut processor = run(&mut doc, &["curtainwall", "0,0", "6000,0"]);
+        processor.cancel(&mut doc);
+        assert!(walls(&doc).is_empty());
+    }
+
+    #[test]
     fn one_corner_and_enter_says_why_nothing_was_made() {
         let mut doc = Document::default();
         let processor = run(&mut doc, &["CurtainWall", "0,0", ""]);
