@@ -479,3 +479,4 @@ about.ColumnExtend = Column up to the flat slab above it
 about.ColumnUnextend = Column back to its own height
 about.SelColumns = Select every column
 about.SelBeams = Select every beam
+about.BeamSetPath = Run a beam along a picked straight line
