@@ -6,7 +6,7 @@
 
 use crate::Message;
 use crate::commands::annotate::text::usual_height;
-use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef, Value};
+use crate::recipe::{Context, Edit, Made, OptionDef, Recipe, StepDef, Value};
 use curva_document::Shape;
 use curva_document::annotation::{Annotation, Text, TextAlign};
 use curva_document::interior::{InteriorSide, mark_arrow, sides_clockwise};
@@ -78,6 +78,20 @@ fn mark(cx: &Context<'_>, at: Point, sides: &[InteriorSide]) -> Made {
     made
 }
 
+/// The name a new mark's group takes: `Interior N`, with the smallest N not used by another group.
+fn mark_name(doc: &curva_document::Document) -> String {
+    let taken: Vec<&str> = doc
+        .state()
+        .group_names
+        .values()
+        .map(String::as_str)
+        .collect();
+    let number = (1..)
+        .find(|n| !taken.contains(&format!("Interior {n}").as_str()))
+        .unwrap_or(1);
+    format!("Interior {number}")
+}
+
 /// The `InteriorElevation` recipe.
 #[derive(Default)]
 pub struct InteriorElevation;
@@ -109,6 +123,79 @@ impl Recipe for InteriorElevation {
             return Err(Message::new(NO_ROOM));
         };
         let sides = chosen(sides_clockwise(&outline), &cx.name(SIDES));
-        Ok(mark(cx, at, &sides))
+        let mut made = mark(cx, at, &sides);
+        made.edits.push(Edit::AddNewToGroup(mark_name(cx.doc)));
+        Ok(made)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::commands::run;
+    use curva_document::{Document, Shape, Unit, annotation::Annotation};
+
+    /// A room 4 m by 3 m in millimetres (or 4 by 3 in metres), walls drawn round it by typed lines.
+    fn room(unit: Unit, far: [&str; 3]) -> Document {
+        let mut doc = Document::default();
+        doc.set_unit(unit, false);
+        let [a, b, c] = far;
+        for (from, to) in [("0,0", a), (a, b), (b, c), (c, "0,0")] {
+            run(&mut doc, &["wall", "height", "2700", from, to, ""]);
+        }
+        doc
+    }
+
+    /// The text of every annotation in the document, in order.
+    fn texts(doc: &Document) -> Vec<String> {
+        doc.state()
+            .objects
+            .iter()
+            .filter_map(|o| match &o.shape {
+                Shape::Annotation(Annotation::Text(t)) => Some(t.content.clone()),
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_point_in_a_millimetre_room_marks_it_with_a_letter_to_each_wall_and_names_the_mark() {
+        let mut doc = room(Unit::Millimetres, ["4000,0", "4000,3000", "0,3000"]);
+        run(&mut doc, &["InteriorElevation", "2000,1500"]);
+        // Lettered clockwise from north: A is the north wall (the top of the room, at y 3000 in plan).
+        assert_eq!(texts(&doc), ["A", "B", "C", "D"]);
+        assert!(doc.state().group_names.values().any(|n| n == "Interior 1"));
+    }
+
+    #[test]
+    fn a_second_mark_takes_the_next_free_number() {
+        let mut doc = room(Unit::Millimetres, ["4000,0", "4000,3000", "0,3000"]);
+        run(&mut doc, &["InteriorElevation", "2000,1500"]);
+        run(&mut doc, &["InteriorElevation", "1000,1000"]);
+        let names: Vec<&str> = doc
+            .state()
+            .group_names
+            .values()
+            .map(String::as_str)
+            .collect();
+        assert!(
+            names.contains(&"Interior 1") && names.contains(&"Interior 2"),
+            "{names:?}"
+        );
+    }
+
+    #[test]
+    fn a_point_in_a_metre_room_marks_it_the_same_way() {
+        let mut doc = room(Unit::Metres, ["4,0", "4,3", "0,3"]);
+        run(&mut doc, &["InteriorElevation", "2,1.5"]);
+        assert_eq!(texts(&doc), ["A", "B", "C", "D"]);
+        assert!(doc.state().group_names.values().any(|n| n == "Interior 1"));
+    }
+
+    #[test]
+    fn a_point_outside_any_room_makes_nothing() {
+        let mut doc = room(Unit::Millimetres, ["4000,0", "4000,3000", "0,3000"]);
+        let before = doc.state().objects.len();
+        run(&mut doc, &["InteriorElevation", "9000,9000"]);
+        assert_eq!(doc.state().objects.len(), before);
     }
 }

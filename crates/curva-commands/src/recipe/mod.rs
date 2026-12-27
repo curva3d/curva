@@ -142,6 +142,9 @@ pub enum Edit {
     NameGroups(Vec<u64>, String),
     /// Puts these objects in the group of this name, made if there is none (AddToGroup).
     AddToGroup(Vec<u64>, String),
+    /// Puts the objects this run added in the group of this name, made if there is none (a mark's
+    /// group, named when it is made).
+    AddNewToGroup(String),
     /// Takes these objects out of their groups, which keep the rest (RemoveFromGroup).
     LeaveGroups(Vec<u64>),
     /// Adds copies of these objects outside any group and selects them, leaving the objects in

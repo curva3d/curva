@@ -586,6 +586,9 @@ impl<R: Recipe> RecipeCommand<R> {
                 Edit::NameGroups(ids, name) => {
                     doc.name_groups(&ids, &name);
                 }
+                Edit::AddNewToGroup(name) => {
+                    doc.add_to_group(&added, &name);
+                }
                 Edit::AddToGroup(ids, name) => {
                     doc.add_to_group(&ids, &name);
                 }
