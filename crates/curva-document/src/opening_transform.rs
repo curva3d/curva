@@ -185,7 +185,17 @@ impl Document {
                     _ => None,
                 });
             let new_sill = sill.map(|s| s + (origin[2] - place.origin[2]) * unit_mm / 1000.0);
-            if new_sill.is_some_and(|s| s < 0.0) {
+            // The sill must also stay below the top of the wall it now sits on, whose height is
+            // kept in millimetres (spec `object-memory.md` §7 and the sill rule of §6).
+            let wall_top = self
+                .state
+                .object(wall)
+                .and_then(|object| match &object.shape {
+                    Shape::Opo(opo) => opo.values.get("height").and_then(|v| v.as_f64()),
+                    _ => None,
+                })
+                .map(|height| height / 1000.0);
+            if new_sill.is_some_and(|s| s < 0.0 || wall_top.is_some_and(|top| s >= top)) {
                 stayed += 1;
                 continue;
             }
@@ -330,6 +340,48 @@ mod tests {
             .and_then(|o| o.values.get("sill_height"))
             .and_then(|v| v.as_f64());
         assert!((sill.expect("a sill") - 1.4).abs() < 1e-9, "{sill:?}");
+    }
+
+    #[test]
+    fn a_sill_that_would_pass_the_top_of_its_wall_is_not_moved_in_a_millimetre_model() {
+        let (mut doc, wall, _) = wall_and_door();
+        doc.edit_opo(wall, |o| {
+            o.values.insert("height".to_owned(), serde_json::json!(3000.0));
+        });
+        let id = doc.state().objects.last().expect("the opening").id;
+        let mut opening = doc.opo_object(id).cloned().expect("the opening");
+        opening
+            .values
+            .insert("sill_height".to_owned(), serde_json::json!(0.9));
+        doc.edit_opo(id, |o| *o = opening.clone());
+        // A sill of 0.9 m raised by 2.5 m would stand at 3.4 m, above the 3 m wall.
+        doc.translate(&[id], [0.0, 0.0, 2500.0]);
+        let sill = doc
+            .opo_object(id)
+            .and_then(|o| o.values.get("sill_height"))
+            .and_then(|v| v.as_f64());
+        assert!((sill.expect("a sill") - 0.9).abs() < 1e-9, "{sill:?}");
+    }
+
+    #[test]
+    fn a_sill_that_would_pass_the_top_of_its_wall_is_not_moved_in_a_metre_model() {
+        let (mut doc, wall, _) = wall_and_door();
+        doc.set_unit(crate::state::Unit::Metres, false);
+        doc.edit_opo(wall, |o| {
+            o.values.insert("height".to_owned(), serde_json::json!(3000.0));
+        });
+        let id = doc.state().objects.last().expect("the opening").id;
+        let mut opening = doc.opo_object(id).cloned().expect("the opening");
+        opening
+            .values
+            .insert("sill_height".to_owned(), serde_json::json!(0.9));
+        doc.edit_opo(id, |o| *o = opening.clone());
+        doc.translate(&[id], [0.0, 0.0, 2.5]);
+        let sill = doc
+            .opo_object(id)
+            .and_then(|o| o.values.get("sill_height"))
+            .and_then(|v| v.as_f64());
+        assert!((sill.expect("a sill") - 0.9).abs() < 1e-9, "{sill:?}");
     }
 
     #[test]
