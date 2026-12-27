@@ -17,6 +17,10 @@ use curva_kernel::Point;
 /// The alignments, as the command lists them.
 const ALIGNMENTS: [&str; 3] = ["Left", "Centre", "Right"];
 
+/// The mode that makes curtain walls from picked surfaces, and the option that keeps or takes away the surfaces.
+pub(super) const FROM_SURFACES: &str = "FromSurfaces";
+pub(super) const DELETE_INPUT: &str = "DeleteInput";
+
 /// The spacing of the mullions along the wall, and the row height up it, as the options name them.
 const ACROSS: &str = "Across";
 const UP: &str = "Up";
@@ -49,6 +53,8 @@ impl Recipe for CurtainWall {
         OptionDef::name(PANEL, "Front"),
         OptionDef::number(LEAN, 0.0),
         OptionDef::toggle(TO_ABOVE, true),
+        OptionDef::mode(FROM_SURFACES),
+        OptionDef::toggle(DELETE_INPUT, false),
         OptionDef::undo(),
     ];
 
@@ -63,12 +69,27 @@ impl Recipe for CurtainWall {
     }
 
     fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
+        if cx.mode == Some(FROM_SURFACES) {
+            return vec![
+                StepDef::objects("prompt.curtainwall.surfaces").offering(&[DELETE_INPUT, "Undo"]),
+            ];
+        }
         let mut steps = point_run(cx, "prompt.curtain.start", "prompt.curtain.next", 2);
         if let Some(last) = steps.last_mut() {
             *last = last.clone().offering(&with_above(
                 cx,
                 &[
-                    HEIGHT, ALIGNMENT, OFFSET, ACROSS, UP, COLUMNS, ROWS, ANCHOR, PANEL, LEAN,
+                    HEIGHT,
+                    ALIGNMENT,
+                    OFFSET,
+                    ACROSS,
+                    UP,
+                    COLUMNS,
+                    ROWS,
+                    ANCHOR,
+                    PANEL,
+                    LEAN,
+                    FROM_SURFACES,
                     "Undo",
                 ],
             ));
@@ -77,6 +98,9 @@ impl Recipe for CurtainWall {
     }
 
     fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
+        if cx.mode == Some(FROM_SURFACES) {
+            return super::curtain_from_surface::make(cx);
+        }
         let mut points = run_points(cx);
         if points.len() < 2 {
             // One corner is not a wall yet; the preview shows nothing until the line is drawn.
