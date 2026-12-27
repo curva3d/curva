@@ -517,6 +517,30 @@ impl Curva {
         let template = self.frames.views_ui.template.trim().to_owned();
         let folder = self.frames.views_ui.folder.trim().to_owned();
         let ready = !template.is_empty() && !folder.is_empty();
+        // The copies of levels that are gone stay until asked to go, and say so here.
+        let folders: Vec<String> = self
+            .doc
+            .clone_folders()
+            .iter()
+            .map(|c| c.folder.clone())
+            .collect();
+        for folder in folders {
+            let gone = self.doc.gone_copies(&folder).len();
+            if gone == 0 {
+                continue;
+            }
+            let words = self.text.render(&Message::with(
+                "ui.views.gone_copies",
+                vec![gone.to_string(), folder.clone()],
+            ));
+            ui.label(words);
+            let delete = self.text.render(&Message::new("ui.views.delete_gone"));
+            if ui.button(delete).clicked() {
+                self.undoable(|doc| {
+                    doc.delete_gone_copies(&folder);
+                });
+            }
+        }
         if ui.add_enabled(ready, egui::Button::new(make)).clicked() {
             // The set-up view is named in the template field; the folder is made from it.
             if let Some(from) = self.doc.saved_view(&template).map(|saved| saved.id) {

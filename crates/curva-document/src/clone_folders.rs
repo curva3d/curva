@@ -153,6 +153,39 @@ impl Document {
         self.delete_view_folder(&clones.folder);
     }
 
+    /// The views of a clone folder whose level is gone: they stay until they are asked to go.
+    #[must_use]
+    pub fn gone_copies(&self, folder: &str) -> Vec<u64> {
+        let Some(clones) = self.clone_folder(folder) else {
+            return Vec::new();
+        };
+        clones
+            .views
+            .iter()
+            .filter(|(level, _)| self.state.levels.get(**level).is_none())
+            .map(|(_, view)| *view)
+            .collect()
+    }
+
+    /// Removes the views of a clone folder whose level is gone, as asked. Returns how many went.
+    pub fn delete_gone_copies(&mut self, folder: &str) -> usize {
+        let gone = self.gone_copies(folder);
+        let Some(place) = self
+            .clone_folders()
+            .iter()
+            .position(|c| c.folder.eq_ignore_ascii_case(folder))
+        else {
+            return 0;
+        };
+        for view in &gone {
+            self.delete_view_by_id(*view);
+        }
+        self.state.view_extras.clone_folders[place]
+            .views
+            .retain(|_, view| !gone.contains(&*view));
+        gone.len()
+    }
+
     /// Brings every clone folder up to date with the levels and with its set-up view. Returns
     /// whether anything changed. Every change of a level, undone ones too, and of a set-up view
     /// ends with it.
@@ -230,9 +263,8 @@ impl Document {
         }
         let gone: Vec<(u64, u64)> = views
             .iter()
-            .filter(|(level, _)| {
-                clones.left_out.contains(level) || !levels.iter().any(|(id, ..)| id == *level)
-            })
+            // A level that is gone keeps its view, as a sheet's drawing may need it; it goes only when asked.
+            .filter(|(level, _)| clones.left_out.contains(level))
             .map(|(level, view)| (*level, *view))
             .collect();
         for (level, view) in gone {
@@ -364,6 +396,8 @@ mod tests {
         assert_eq!(doc.details_on(sheet).len(), 1);
         doc.delete_layout(sheet);
         doc.follow_levels();
+        assert_eq!(doc.gone_copies("Area plans"), vec![view]);
+        assert_eq!(doc.delete_gone_copies("Area plans"), 1);
         assert!(doc.view_by_id(view).is_none());
     }
 
@@ -394,7 +428,11 @@ mod tests {
         let before = doc.state().clone();
         assert!(doc.remove_level(first));
         doc.record_change(before);
-        assert!(doc.saved_view("Plans, Level 1").is_none());
+        assert_eq!(
+            doc.saved_view("Plans, Level 1"),
+            Some(&panned),
+            "a view of a level that is gone stays"
+        );
         assert!(doc.undo());
         assert_eq!(doc.saved_view("Plans, Level 1"), Some(&panned));
         assert_eq!(doc.viewpoint_of(panned.id), Some(&Viewpoint::Level(first)));
@@ -456,5 +494,19 @@ mod tests {
         let back = Document::open(&path).unwrap();
         assert!(back.clone_folders().is_empty());
         std::fs::remove_dir_all(&folder).unwrap();
+    }
+
+    /// The copy of a level that is gone stays, listed as one, until it is asked to go.
+    #[test]
+    fn a_gone_levels_copy_stays_until_it_is_asked_to_go() {
+        let (mut doc, from, levels) = two_levels();
+        doc.add_clone_folder("Copies", from, &levels).unwrap();
+        let copy = doc.clone_folder("Copies").unwrap().views[&levels[0]];
+        assert!(doc.remove_level(levels[0]));
+        assert!(doc.view_by_id(copy).is_some(), "the copy stays");
+        assert_eq!(doc.gone_copies("Copies"), vec![copy]);
+        assert_eq!(doc.delete_gone_copies("Copies"), 1);
+        assert!(doc.view_by_id(copy).is_none());
+        assert!(doc.gone_copies("Copies").is_empty());
     }
 }
