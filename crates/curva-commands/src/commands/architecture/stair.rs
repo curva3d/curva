@@ -132,6 +132,13 @@ impl Recipe for Stair {
         let unit = cx.doc.state().unit.millimetres();
         let level = cx.doc.state().levels.current();
         let set = settings(cx, unit);
+        // A straight stair's landing needs at least two risers on each side of it.
+        if points.len() == 2
+            && set.landing_after > 0.0
+            && (set.landing_after < 2.0 || set.landing_after > set.steps - 2.0)
+        {
+            return Err(Message::new("error.stair.landing"));
+        }
         let stair = shaped(&points, &set, level.map_or(0.0, |l| l.elevation), unit)
             .ok_or_else(|| Message::new("error.stair.points"))?;
         // The Balanced style's winders on a walkline stair need OPO's winder soffits, which have

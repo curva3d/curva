@@ -234,3 +234,49 @@ fn a_u_from_four_points_is_a_walkline_stair() {
         curva_architecture::stairs::WALKLINE
     );
 }
+
+#[test]
+fn a_landing_with_fewer_than_two_steps_either_side_is_refused() {
+    let mut doc = Document::default();
+    let processor = run(
+        &mut doc,
+        &[
+            "stair",
+            "steps",
+            "10",
+            "landingafter",
+            "1",
+            "0,0",
+            "4000,0",
+            "",
+        ],
+    );
+    assert!(stairs(&doc).is_empty(), "no stair is made");
+    assert!(
+        processor
+            .log()
+            .iter()
+            .any(|line| line.contains("at least 2 steps")),
+        "{:?}",
+        processor.log()
+    );
+}
+
+#[test]
+fn a_landing_after_the_last_step_is_refused() {
+    let mut doc = Document::default();
+    run(
+        &mut doc,
+        &[
+            "stair",
+            "steps",
+            "10",
+            "landingafter",
+            "9",
+            "0,0",
+            "4000,0",
+            "",
+        ],
+    );
+    assert!(stairs(&doc).is_empty(), "no stair is made");
+}
