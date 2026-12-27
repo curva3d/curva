@@ -138,6 +138,7 @@ impl Recipe for WallFromCurves {
     }
 
     fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
+        crate::commands::arguments::refuse_locked(cx, objects(cx, 0))?;
         let mut runs = Vec::new();
         let mut used = Vec::new();
         for &id in objects(cx, 0) {

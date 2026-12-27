@@ -36,6 +36,8 @@ impl Recipe for WallSetPath {
         if !is_wall {
             return Err(Message::new("error.wallsetpath.not_wall"));
         }
+        crate::commands::arguments::refuse_locked(cx, objects(cx, 0))?;
+        crate::commands::arguments::refuse_locked(cx, objects(cx, 1))?;
         let Some(&curve_id) = objects(cx, 1).first() else {
             return missing(cx, "error.wallsetpath.pick_curve");
         };

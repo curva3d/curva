@@ -83,6 +83,7 @@ impl Recipe for Window {
                 ..Made::default()
             });
         }
+        crate::commands::arguments::refuse_locked(cx, &[host.wall])?;
         super::door::check_opening(cx, &host, WINDOW_TYPE, &size)?;
         let mut window = OpoObject::new(WINDOW_TYPE).hosted(host);
         window.values = size.values();

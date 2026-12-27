@@ -97,6 +97,12 @@ impl Recipe for Slab {
     }
 
     fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
+        if cx.mode == Some(CURVES) {
+            crate::commands::arguments::refuse_locked(
+                cx,
+                crate::commands::arguments::objects(cx, 0),
+            )?;
+        }
         let mut side: Option<Curve> = None;
         let floors = if cx.mode == Some(CURVES) {
             picked(cx)?

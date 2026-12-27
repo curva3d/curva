@@ -33,3 +33,18 @@ pub(crate) fn up(cx: &Context<'_>) -> Point {
     let [x, y] = cx.plane();
     unit(cross(x, y)).unwrap_or([0.0, 0.0, 1.0])
 }
+
+/// Refuses a change to an object that is on a locked layer: one line says the layer is locked.
+pub(crate) fn refuse_locked(cx: &Context<'_>, ids: &[u64]) -> Result<(), Message> {
+    let state = cx.doc.state();
+    let locked = ids.iter().any(|&id| {
+        cx.doc
+            .layer_of(id)
+            .is_some_and(|layer| state.layer_locked(layer))
+    });
+    if locked {
+        Err(Message::new("error.locked_layer"))
+    } else {
+        Ok(())
+    }
+}

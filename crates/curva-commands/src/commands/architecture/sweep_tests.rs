@@ -231,3 +231,30 @@ fn a_new_wall_through_a_door_opening_says_so_in_one_line() {
         processor.log()
     );
 }
+
+#[test]
+fn a_door_on_a_locked_wall_is_refused_and_says_so() {
+    let mut doc = Document::default();
+    run(&mut doc, &["wall", "0,0", "4000,0", ""]);
+    let wall = doc.state().objects[0].id;
+    let layer = doc.add_layer("Locked".to_string());
+    doc.move_to_layer(&[wall], layer);
+    doc.set_layer_locked(layer, true);
+    let processor = run(&mut doc, &["door", "2000,300"]);
+    assert!(
+        processor.log().iter().any(|l| l.contains("locked layer")),
+        "{:?}",
+        processor.log()
+    );
+    assert_eq!(doc.state().objects.len(), 1, "no door");
+}
+
+#[test]
+fn a_wall_is_made_on_a_locked_current_layer_as_a_line_is() {
+    let mut doc = Document::default();
+    let layer = doc.add_layer("Locked".to_string());
+    doc.set_layer_locked(layer, true);
+    doc.set_current_layer(layer);
+    run(&mut doc, &["wall", "0,0", "3000,0", ""]);
+    assert_eq!(doc.state().objects.len(), 1, "the wall is made");
+}

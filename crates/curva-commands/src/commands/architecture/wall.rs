@@ -263,6 +263,33 @@ fn wall_objects(runs: Vec<Run>, flip: bool, unit: f64, level: Option<OnLevel>) -
     walls
 }
 
+/// Whether a new wall's side runs into the opening of a door or window already in the model: their
+/// boxes overlap in plan. A wall that only passes beside one is neither refused nor reported.
+fn runs_through_an_opening(doc: &curva_document::Document, shape: &Shape) -> bool {
+    let Shape::Opo(wall) = shape else {
+        return false;
+    };
+    let (Some(a), Some(b)) = (
+        wall.inputs.get(PATH).and_then(|p| p.first()),
+        wall.inputs.get(PATH).and_then(|p| p.get(1)),
+    ) else {
+        return false;
+    };
+    let lo = [a[0].min(b[0]), a[1].min(b[1])];
+    let hi = [a[0].max(b[0]), a[1].max(b[1])];
+    doc.state().objects.iter().any(|o| {
+        let Shape::Opo(opening) = &o.shape else {
+            return false;
+        };
+        let is_opening = opening.opo_type == curva_architecture::doors::DOOR_TYPE
+            || opening.opo_type == curva_architecture::windows::WINDOW_TYPE;
+        let Some((min, max)) = o.shape.bounds() else {
+            return false;
+        };
+        is_opening && lo[0] <= max[0] && hi[0] >= min[0] && lo[1] <= max[1] && hi[1] >= min[1]
+    })
+}
+
 /// Walls along `runs` (in the model's unit) with the command's `Height`, `Alignment`, `Flip` and
 /// `Type`: one wall object for each straight side, or for the preview the same walls built here as plain
 /// solids, before there are objects. Shared by `Wall`, `WallRectangle` and `WallFromCurves`.
@@ -301,6 +328,11 @@ pub(super) fn walls_made(cx: &Context<'_>, runs: Vec<Vec<Point>>) -> Result<Made
     let typed = with_type(cx, flip, unit, runs);
     if !cx.previewing {
         let add = wall_objects(typed, flip, unit, on_level);
+        let message = if add.iter().any(|s| runs_through_an_opening(cx.doc, s)) {
+            Some(Message::new("done.wall.through_opening"))
+        } else {
+            message
+        };
         return Ok(Made {
             add,
             message,

@@ -2126,3 +2126,5 @@ error.wallsetpath.pick_curve = Pick the line or polyline for the wall's new path
 error.slab.points = A slab needs at least three corners.
 error.slab.nothing = Pick the closed curves to make slabs from first.
 error.slab.crosses = The outline crosses itself: pick corners so that its sides do not cross.
+error.locked_layer = This is on a locked layer, so it can't be changed. Unlock the layer first.
+done.wall.through_opening = The wall runs through a door's or window's opening; the opening is left as it was.

@@ -85,6 +85,7 @@ impl Recipe for Door {
                 ..Made::default()
             });
         }
+        crate::commands::arguments::refuse_locked(cx, &[host.wall])?;
         check_opening(cx, &host, DOOR_TYPE, &size)?;
         let mut door = OpoObject::new(DOOR_TYPE).hosted(host);
         door.values = size.values();
