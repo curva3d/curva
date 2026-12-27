@@ -43,11 +43,52 @@ const FULL_TURN_DEGREES: f64 = 360.0;
 /// was read, and is never made or followed.
 const VERSION: u32 = 1;
 
+/// The makers this build knows, one variant each. A match on it has no catch-all, so a maker
+/// added here must say how its options move with its inputs (see `Recipe::options_after`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Maker {
+    Mirror,
+    Offset,
+    MeshOf,
+    Loft,
+    Revolve,
+    Sweep1,
+    Extrude,
+    Sweep2,
+    Patch,
+    Network,
+    Planar,
+    Hatch,
+}
+
+/// The kind of a maker by its name, or `None` for a name this build does not know.
+fn maker_of(name: &str) -> Option<Maker> {
+    Some(match name {
+        MIRROR => Maker::Mirror,
+        OFFSET => Maker::Offset,
+        MESH_OF => Maker::MeshOf,
+        LOFT => Maker::Loft,
+        REVOLVE => Maker::Revolve,
+        SWEEP1 => Maker::Sweep1,
+        EXTRUDE => Maker::Extrude,
+        SWEEP2 => Maker::Sweep2,
+        PATCH => Maker::Patch,
+        NETWORK => Maker::Network,
+        PLANAR => Maker::Planar,
+        HATCH => Maker::Hatch,
+        _ => return None,
+    })
+}
+
 /// The options of a mirror: the mirror it is made with.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct MirrorOptions {
     /// The mirror.
     pub change: Similarity,
+    /// The mirror's plane, as its origin and unit normal, so that a move of it moves the plane too.
+    /// Records from before this was kept have none, and cannot follow a move with their inputs.
+    #[serde(default)]
+    pub plane: Option<[Point; 2]>,
 }
 
 /// The options of an offset.
@@ -130,6 +171,44 @@ impl Placement {
         }
     }
 
+    /// Where a point goes.
+    #[must_use]
+    pub fn at(&self, p: Point) -> Point {
+        match self {
+            Self::Move(by) => [p[0] + by[0], p[1] + by[1], p[2] + by[2]],
+            Self::Turn(change) => change.point(p),
+        }
+    }
+
+    /// Where a direction goes: its linear part, not moved to a new origin.
+    #[must_use]
+    pub fn direction(&self, v: Point) -> Point {
+        match self {
+            Self::Move(_) => v,
+            Self::Turn(change) => sub(change.point(v), change.point([0.0; 3])),
+        }
+    }
+
+    /// How much it resizes evenly: 1 for a move.
+    #[must_use]
+    pub fn factor(&self) -> f64 {
+        match self {
+            Self::Move(_) => 1.0,
+            Self::Turn(change) => change.factor(),
+        }
+    }
+
+    /// Whether it turns a shape over (a mirror), so that left and right change places.
+    #[must_use]
+    pub fn reflects(&self) -> bool {
+        let x = self.direction([1.0, 0.0, 0.0]);
+        let y = self.direction([0.0, 1.0, 0.0]);
+        let z = self.direction([0.0, 0.0, 1.0]);
+        let det = x[0] * (y[1] * z[2] - y[2] * z[1]) - y[0] * (x[1] * z[2] - x[2] * z[1])
+            + z[0] * (x[1] * y[2] - x[2] * y[1]);
+        det < 0.0
+    }
+
     /// The shape with this change applied.
     #[must_use]
     pub fn apply(&self, shape: &Shape) -> Shape {
@@ -178,14 +257,14 @@ pub enum LoftInput {
 }
 
 impl Recipe {
-    /// A mirror image of the curve `source`.
+    /// A mirror image of the curve `source`, in the plane through `origin` facing along `normal`.
     #[must_use]
-    pub fn mirror(source: u64, change: Similarity) -> Self {
-        Self::new(
-            MIRROR,
-            &MirrorOptions { change },
-            vec![LoftInput::Linked(source)],
-        )
+    pub fn mirror(source: u64, origin: Point, normal: Point) -> Self {
+        let options = MirrorOptions {
+            change: Similarity::mirror(origin, normal),
+            plane: Some([origin, normal]),
+        };
+        Self::new(MIRROR, &options, vec![LoftInput::Linked(source)])
     }
 
     /// An offset of the curve `source`.
@@ -325,14 +404,6 @@ impl Recipe {
     /// Copied curves change with it when every linked input moves too; otherwise the object keeps
     /// its linked inputs where they are, and the change is its own placement, so a remake keeps it
     /// moved (spec §7).
-    /// Whether the maker gives, for inputs moved, turned or resized together, the same result
-    /// as the change of its old result: true for lofts and meshes, whose options hold no points
-    /// or directions. A maker whose options hold geometry (a mirror plane, a revolve axis, an
-    /// offset's normal) would keep the old geometry, so it is not exact.
-    fn is_exact(&self) -> bool {
-        matches!(self.maker.as_str(), LOFT | MESH_OF)
-    }
-
     /// The placements of this recipe after the same change `how` is applied to it and to its
     /// inputs together: the change conjugated, `how⁻¹`, then the old placements, then `how`, so
     /// that the remake of the moved inputs gives the moved result exactly once.
@@ -346,10 +417,65 @@ impl Recipe {
         placements
     }
 
+    /// The options of this recipe after the change `how` is applied to it and its inputs together:
+    /// each maker moves the geometry its options hold (a mirror's plane, a revolve's axis, an
+    /// offset's normal and side, an extrude's direction). `None` where a maker cannot follow, so the
+    /// object forgets how it was made. A maker whose options hold no geometry keeps them.
+    fn options_after(&self, how: &Placement) -> Option<serde_json::Value> {
+        if !self.is_known() {
+            return None;
+        }
+        match maker_of(&self.maker)? {
+            Maker::Mirror => {
+                let mut o: MirrorOptions = self.options_as()?;
+                let [origin, normal] = o.plane?;
+                let origin = how.at(origin);
+                let normal = unit(how.direction(normal))?;
+                o.change = Similarity::mirror(origin, normal);
+                o.plane = Some([origin, normal]);
+                serde_json::to_value(o).ok()
+            }
+            Maker::Offset => {
+                let mut o: OffsetOptions = self.options_as()?;
+                o.normal = unit(how.direction(o.normal))?;
+                o.distance *= how.factor();
+                if how.reflects() {
+                    o.side = -o.side;
+                }
+                serde_json::to_value(o).ok()
+            }
+            Maker::Revolve => {
+                let mut o: RevolveOptions = self.options_as()?;
+                o.start = how.at(o.start);
+                o.end = how.at(o.end);
+                if how.reflects() {
+                    o.start_angle = -o.start_angle;
+                }
+                serde_json::to_value(o).ok()
+            }
+            Maker::Extrude => {
+                let mut o: ExtrudeOptions = self.options_as()?;
+                o.direction = unit(how.direction(o.direction))?;
+                o.distance *= how.factor();
+                serde_json::to_value(o).ok()
+            }
+            // No geometry in their options: a mesh's density, a sweep's flags, a patch's spans,
+            // a hatch's pattern (which is in the plane of its curves, and moves with them).
+            Maker::MeshOf
+            | Maker::Loft
+            | Maker::Sweep1
+            | Maker::Sweep2
+            | Maker::Patch
+            | Maker::Network
+            | Maker::Planar
+            | Maker::Hatch => Some(self.options.clone()),
+        }
+    }
+
     /// The recipe of an object changed by `how` on its own, or together with the objects `moved`.
-    /// Moved together with all its linked inputs it keeps them, and its placements are conjugated
-    /// (see [`Self::conjugated`]); a maker that is not exact gives `None`, and the object forgets how
-    /// it was made. Otherwise the change is its own placement, after the maker, so a remake keeps it.
+    /// Moved together with all its linked inputs it keeps them, its options move
+    /// (see [`Self::options_after`]) and its placements are conjugated (see [`Self::conjugated`]).
+    /// Otherwise the change is its own placement, after the maker, so a remake keeps it.
     pub(crate) fn followed(&self, moved: &dyn Fn(u64) -> bool, how: &Placement) -> Option<Recipe> {
         let linked: Vec<u64> = self
             .inputs
@@ -361,9 +487,7 @@ impl Recipe {
             .collect();
         let with_inputs = !linked.is_empty() && linked.iter().all(|id| moved(*id));
         if with_inputs {
-            if !self.is_exact() {
-                return None;
-            }
+            let options = self.options_after(how)?;
             let inputs = self
                 .inputs
                 .iter()
@@ -376,6 +500,7 @@ impl Recipe {
                 .collect();
             return Some(Self {
                 inputs,
+                options,
                 placements: self.conjugated(how),
                 ..self.clone()
             });
@@ -391,7 +516,8 @@ impl Recipe {
 
     /// The recipe of a copy made together with its inputs: linked to the copies, and its own
     /// curves changed as the copy is. Its placements are kept as they were.
-    fn copied_together(&self, originals: &[u64], copies: &[u64], how: &Placement) -> Self {
+    fn copied_together(&self, originals: &[u64], copies: &[u64], how: &Placement) -> Option<Self> {
+        let options = self.options_after(how)?;
         let inputs = self
             .inputs
             .iter()
@@ -405,11 +531,12 @@ impl Recipe {
                 }
             })
             .collect();
-        Self {
+        Some(Self {
             inputs,
+            options,
             placements: self.conjugated(how),
             ..self.clone()
-        }
+        })
     }
 
     /// The recipe of a copy made alone: its linked inputs become its own copies of their curves,
@@ -620,13 +747,10 @@ impl Document {
             else {
                 continue;
             };
-            // A copy of a maker that is exact is made with its inputs (see `copied_together`); any
-            // other copy is made alone, with its own curves and the change as its placement.
-            let together = recipe.is_exact()
-                && recipe.inputs().iter().all(|input| match input {
-                    LoftInput::Linked(id) => originals.contains(id),
-                    LoftInput::Copied(_) => true,
-                });
+            let together = recipe.inputs().iter().all(|input| match input {
+                LoftInput::Linked(id) => originals.contains(id),
+                LoftInput::Copied(_) => true,
+            });
             let curve_of = |id: u64| {
                 self.state
                     .objects
@@ -634,8 +758,12 @@ impl Document {
                     .find(|o| o.id == id)
                     .and_then(|o| o.shape.curve().cloned())
             };
+            // Made with its inputs when its options can move with them, else alone: its own curves
+            // and the change as its placement, which is independent of the original.
             let made = if together {
-                Some(recipe.copied_together(originals, copies, how))
+                recipe
+                    .copied_together(originals, copies, how)
+                    .or_else(|| recipe.copied_alone(&curve_of, how))
             } else {
                 recipe.copied_alone(&curve_of, how)
             };
@@ -1256,6 +1384,123 @@ mod tests {
         assert_same_bounds(bounds_of(&doc, copy), scaled);
     }
 
+    fn shape_now(doc: &Document, id: u64) -> Shape {
+        doc.state()
+            .objects
+            .iter()
+            .find(|o| o.id == id)
+            .unwrap()
+            .shape
+            .clone()
+    }
+
+    /// One object of each maker whose options hold geometry, made from its inputs, with the
+    /// inputs and the object's id.
+    fn made_with_geometry(doc: &mut Document, maker: usize) -> (Vec<u64>, u64) {
+        doc.set_recording_history(true);
+        let (inputs, recipe) = match maker {
+            0 => {
+                let source = doc.add(Curve::line([1.0, 1.0, 0.0], [2.0, 1.0, 0.5]).unwrap());
+                (vec![source], Recipe::mirror(source, [0.0; 3], [0.0, 1.0, 0.0]))
+            }
+            1 => {
+                let source = doc.add(square());
+                let options = OffsetOptions {
+                    normal: [0.0, 0.0, 1.0],
+                    distance: 0.25,
+                    side: 1.0,
+                    corner: curva_kernel::OffsetCorner::default(),
+                    piece: 0,
+                    loose: false,
+                    trim: false,
+                };
+                (vec![source], Recipe::offset(source, &options))
+            }
+            2 => {
+                let source = doc.add(Curve::line([1.0, 0.0, 0.0], [2.0, 0.0, 0.0]).unwrap());
+                let options = RevolveOptions {
+                    start: [0.0; 3],
+                    end: [0.0, 0.0, 1.0],
+                    start_angle: 0.4,
+                    degrees: 360.0,
+                };
+                (vec![source], Recipe::revolve(source, &options))
+            }
+            _ => {
+                let source = doc.add(Curve::line([1.0, 0.0, 0.0], [2.0, 0.0, 0.0]).unwrap());
+                let options = ExtrudeOptions {
+                    solid: false,
+                    both_sides: false,
+                    delete_input: false,
+                    distance: 2.0,
+                    direction: [0.0, 0.0, 1.0],
+                };
+                (vec![source], Recipe::extrude(&[source], &options))
+            }
+        };
+        let shapes: Vec<Shape> = inputs.iter().map(|id| shape_now(doc, *id)).collect();
+        let refs: Vec<&Shape> = shapes.iter().collect();
+        let object = doc.add_shape(recipe.make(&refs).expect("made from its inputs"));
+        doc.record_recipe(object, recipe);
+        (inputs, object)
+    }
+
+    /// Each maker with geometry in its options: move, turn, mirror and scale it together with its
+    /// inputs, remake, and nothing jumps.
+    fn every_geometric_maker_follows_a_change_made_with_its_inputs(unit_mm: bool) {
+        let changes = [
+            Placement::Move([1.0, 2.0, 0.5]),
+            Placement::Turn(Similarity::rotation(
+                [0.5, 0.0, 0.0],
+                [0.0, 1.0, 0.0],
+                0.7,
+            )),
+            Placement::Turn(Similarity::scaling([0.0; 3], 2.0)),
+            Placement::Turn(Similarity::mirror([0.0, 3.0, 0.0], [0.0, 1.0, 0.0])),
+        ];
+        for maker in 0..4 {
+            let mut doc = Document::default();
+            if !unit_mm {
+                doc.set_unit(crate::state::Unit::Metres, false);
+            }
+            let (inputs, object) = made_with_geometry(&mut doc, maker);
+            let mut all = inputs.clone();
+            all.push(object);
+            for change in &changes {
+                let expected = change
+                    .apply(&shape_now(&doc, object))
+                    .bounds()
+                    .expect("bounds");
+                match change {
+                    Placement::Move(by) => doc.translate(&all, *by),
+                    Placement::Turn(turn) => doc.transform(&all, turn),
+                }
+                doc.refresh_history();
+                assert_same_bounds(bounds_of(&doc, object), expected);
+            }
+        }
+    }
+
+    #[test]
+    fn every_geometric_maker_follows_a_change_made_with_its_inputs_in_millimetres() {
+        every_geometric_maker_follows_a_change_made_with_its_inputs(true);
+    }
+
+    #[test]
+    fn every_geometric_maker_follows_a_change_made_with_its_inputs_in_metres() {
+        every_geometric_maker_follows_a_change_made_with_its_inputs(false);
+    }
+
+    #[test]
+    fn every_maker_name_is_known_to_the_maker_list() {
+        for name in [
+            MIRROR, OFFSET, MESH_OF, LOFT, REVOLVE, SWEEP1, EXTRUDE, SWEEP2, PATCH, NETWORK,
+            PLANAR, HATCH,
+        ] {
+            assert!(maker_of(name).is_some(), "{name} has no entry in maker_of");
+        }
+    }
+
     fn mirror() -> Similarity {
         Similarity::mirror([0.0; 3], X)
     }
@@ -1266,7 +1511,7 @@ mod tests {
         doc.set_recording_history(true);
         let source = doc.add(line());
         let child = doc.copy_transformed(&[source], &mirror())[0];
-        doc.record_recipe(child, Recipe::mirror(source, mirror()));
+        doc.record_recipe(child, Recipe::mirror(source, [0.0; 3], X));
         (doc, source, child)
     }
 
@@ -1311,7 +1556,7 @@ mod tests {
             let x = f64::from(i) * 3.0;
             let source = doc.add(Curve::line([x, 0.0, 0.0], [x + 1.0, 0.0, 0.0]).unwrap());
             let child = doc.copy_transformed(&[source], &mirror())[0];
-            doc.record_recipe(child, Recipe::mirror(source, mirror()));
+            doc.record_recipe(child, Recipe::mirror(source, [0.0; 3], X));
             sources.push(source);
         }
         doc.refresh_history();
@@ -1335,7 +1580,7 @@ mod tests {
         let mut doc = Document::default();
         let source = doc.add(line());
         let child = doc.copy_transformed(&[source], &mirror())[0];
-        doc.record_recipe(child, Recipe::mirror(source, mirror()));
+        doc.record_recipe(child, Recipe::mirror(source, [0.0; 3], X));
         assert_eq!(doc.recipe_of(child), None);
     }
 
@@ -1388,7 +1633,7 @@ mod tests {
         let (mut doc, source, child) = with_child();
         let shift = Similarity::mirror([10.0, 0.0, 0.0], X);
         let grandchild = doc.copy_transformed(&[child], &shift)[0];
-        doc.record_recipe(grandchild, Recipe::mirror(child, shift));
+        doc.record_recipe(grandchild, Recipe::mirror(child, [10.0, 0.0, 0.0], X));
         doc.translate(&[source], [1.0, 0.0, 0.0]);
         doc.refresh_history();
         assert_eq!(start_of(&doc, grandchild), [22.0, 0.0, 0.0]);
