@@ -2,6 +2,7 @@
 //! §4): OPO's parameters, grouped as OPO groups them, and a door's hinge and swing sides. A change
 //! rebuilds the object at once and is one undo step; a dragged number is one step when let go.
 
+use super::stair_rows::STAIR_ROW_PARAMETERS;
 use crate::*;
 use curva_architecture::doors::is_opening;
 use curva_architecture::library_inputs::{self, Group, Input};
@@ -134,7 +135,11 @@ impl Curva {
             self.wall_level(ui, id, opo);
         }
         let declared = declared(opo);
-        let drawn = self.library_rows(ui, id, opo, &declared);
+        let mut drawn = self.library_rows(ui, id, opo, &declared);
+        if is_stair(&opo.opo_type) {
+            self.stair_size_rows(ui, id, opo);
+            drawn.extend(STAIR_ROW_PARAMETERS.iter().map(|name| name.to_string()));
+        }
         let mut group = String::new();
         for parameter in by_group(declared.clone()) {
             if drawn.contains(&parameter.name) {
