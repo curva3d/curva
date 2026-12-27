@@ -19,6 +19,9 @@ use std::time::Instant;
 const THUMB_DPI: f64 = 20.0;
 /// Models with more sheets than this show no pictures unless the user turns them on.
 const DEFAULT_LIMIT: usize = 50;
+/// The longest side of a sheet that gets a picture, in millimetres: a sheet larger than this is not drawn, so a
+/// picture cannot ask for more memory than the panel can show.
+const MAX_SIDE_MM: f64 = 5000.0;
 
 /// The pictures of the sheets, and the one being drawn.
 #[derive(Default)]
@@ -116,6 +119,9 @@ impl Thumbnails {
             }
             self.current.insert(layout.id, made);
         }
+        // A sheet that was deleted leaves no picture behind.
+        self.made.retain(|sheet, _| doc.layout(*sheet).is_some());
+        self.textures.retain(|sheet, _| doc.layout(*sheet).is_some());
     }
 
     /// Collects a finished picture, and starts the next out-of-date one once the model has been still. Keeps frames
@@ -201,6 +207,10 @@ pub(crate) fn still(since: Instant, now: Instant) -> bool {
 
 /// The sheet drawn as a picture of the panel's size: its own page, through the same drawing code as printing.
 fn draw(doc: &Document, sheet: u64) -> Option<egui::ColorImage> {
+    let [width, height] = doc.layout(sheet)?.size;
+    if !(width.is_finite() && height.is_finite()) || width > MAX_SIDE_MM || height > MAX_SIDE_MM {
+        return None;
+    }
     let fields = curva_document::fields::FieldContext::now(doc.path());
     let drawing = curva_viewport::print::layout_drawing(doc, sheet, &fields, PrintColour::Display)?;
     let (width, height, rgb) = curva_viewport::print::page_rgb(&drawing.page, THUMB_DPI);
