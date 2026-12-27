@@ -1,10 +1,12 @@
 //! Editing several objects at once: the rows the selected objects share, and a value set for all
 //! of them in one undo step. A value they differ in shows as [`Shared::Varies`]; a value set on
-//! the selection refuses the objects it cannot take, and says why.
+//! the selection refuses the objects it cannot take, and says why. Objects of different kinds
+//! share only what they all have: a key only some hold is left out, and the layer shows only
+//! when every object is on the same one.
 
 use crate::Document;
 use crate::Shape;
-use crate::opo::OpoObject;
+use crate::opo::{OnLevel, OpoObject};
 use serde_json::Value;
 
 /// What a row shows for several objects: the value they share, or that they differ.
@@ -46,22 +48,61 @@ pub fn shared_values(objects: &[&OpoObject]) -> Vec<(String, Shared<Value>)> {
         .collect()
 }
 
+/// The placement rows several objects share. The layer shows when the objects are all on one
+/// layer, or vary; the level shows only when every object is an OPO object that stands on one
+/// (a line or a solid has none, so it hides the row).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Placement {
+    /// The layer they share, or that they vary.
+    pub layer: Option<Shared<u64>>,
+    /// The level they share, or that they vary; `None` when a selected object has no level.
+    pub level: Option<Shared<Option<OnLevel>>>,
+}
+
+/// The placement rows of the objects `ids`. Ids that are not objects are left out.
+#[must_use]
+pub fn placement(doc: &Document, ids: &[u64]) -> Placement {
+    let objects: Vec<_> = ids
+        .iter()
+        .filter_map(|id| doc.state().objects.iter().find(|o| o.id == *id))
+        .collect();
+    let layer = shared(objects.iter().map(|o| o.layer));
+    let opos: Option<Vec<&OpoObject>> = objects
+        .iter()
+        .map(|o| match &o.shape {
+            Shape::Opo(opo) => Some(opo),
+            _ => None,
+        })
+        .collect();
+    let level = opos.and_then(|opos| shared(opos.into_iter().map(|opo| opo.level.clone())));
+    Placement { layer, level }
+}
+
 /// Why an object was not changed by [`Document::set_many_value`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Refusal {
-    /// It is not an OPO object (a line, a solid or text), so it has no values to set.
+    /// It is not an OPO object (a line, a solid or text), or it is not in the document.
     NotAnOpoObject,
     /// It holds a value of another kind under this key (a number where a yes or no is).
     OtherKind,
 }
 
-/// What [`Document::set_many_value`] did: how many objects changed, and which were refused.
+/// What a set-all does, or would do: how many objects take the value, and which are refused.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Report {
-    /// The objects that took the value.
+    /// The objects that take the value.
     pub changed: usize,
-    /// The objects that did not, each with its reason.
+    /// The objects that do not, each with its reason.
     pub refused: Vec<(u64, Refusal)>,
+}
+
+impl Report {
+    /// How many were refused for each reason: `(not an OPO object, another kind)`.
+    #[must_use]
+    pub fn refused_counts(&self) -> (usize, usize) {
+        let count = |reason| self.refused.iter().filter(|(_, r)| *r == reason).count();
+        (count(Refusal::NotAnOpoObject), count(Refusal::OtherKind))
+    }
 }
 
 /// The kind of a JSON value, so a number and a yes-or-no are not mixed under one key.
@@ -77,14 +118,16 @@ fn kind(value: &Value) -> u8 {
 }
 
 impl Document {
-    /// Sets `key` to `value` on each selected OPO object, as one undo step. An object is refused,
-    /// and left as it is, when it is not an OPO object, or when it already holds a value of
-    /// another kind under `key`. A number is given in the model's unit already, as the single
-    /// object's row gives it. Nothing changes when nothing is accepted.
-    pub fn set_many_value(&mut self, ids: &[u64], key: &str, value: Value) -> Report {
-        let before = self.state.clone();
+    /// What [`Document::set_many_value`] would do, without changing anything.
+    #[must_use]
+    pub fn plan_many_value(
+        &self,
+        ids: &[u64],
+        key: &str,
+        value: &Value,
+    ) -> (Report, Vec<(u64, OpoObject)>) {
         let mut report = Report::default();
-        let mut changes: Vec<(u64, OpoObject)> = Vec::new();
+        let mut changes = Vec::new();
         for &id in ids {
             match self.opo_object(id) {
                 None => report.refused.push((id, Refusal::NotAnOpoObject)),
@@ -92,7 +135,7 @@ impl Document {
                     if object
                         .values
                         .get(key)
-                        .is_some_and(|old| kind(old) != kind(&value)) =>
+                        .is_some_and(|old| kind(old) != kind(value)) =>
                 {
                     report.refused.push((id, Refusal::OtherKind));
                 }
@@ -103,9 +146,18 @@ impl Document {
                 }
             }
         }
+        report.changed = changes.len();
+        (report, changes)
+    }
+
+    /// Sets `key` to `value` on each selected OPO object, as one undo step. An object is refused,
+    /// and left as it is, when it is not an OPO object, or when it already holds a value of
+    /// another kind under `key`. Nothing changes when nothing is accepted.
+    pub fn set_many_value(&mut self, ids: &[u64], key: &str, value: &Value) -> Report {
+        let before = self.state.clone();
+        let (report, changes) = self.plan_many_value(ids, key, value);
         for (id, object) in changes {
             self.replace_shape(id, Shape::Opo(object));
-            report.changed += 1;
         }
         if report.changed > 0 {
             self.refresh_history();
@@ -161,7 +213,7 @@ mod tests {
         let mut doc = Document::default();
         let a = doc.add_opo(wall(json!({"thickness": 200.0})));
         let b = doc.add_opo(wall(json!({"thickness": 300.0})));
-        let report = doc.set_many_value(&[a, b], "thickness", json!(250.0));
+        let report = doc.set_many_value(&[a, b], "thickness", &json!(250.0));
         assert_eq!(
             report,
             Report {
@@ -177,12 +229,12 @@ mod tests {
     }
 
     #[test]
-    fn an_id_that_is_no_opo_object_and_a_value_of_another_kind_are_refused() {
+    fn an_id_that_is_no_opo_object_and_a_value_of_another_kind_are_refused_and_the_rest_change() {
         let mut doc = Document::default();
         let wall_id = doc.add_opo(wall(json!({"load_bearing": true})));
         let other = doc.add_opo(wall(json!({"load_bearing": "yes"})));
         let missing = 999_999;
-        let report = doc.set_many_value(&[wall_id, other, missing], "load_bearing", json!(false));
+        let report = doc.set_many_value(&[wall_id, other, missing], "load_bearing", &json!(false));
         assert_eq!(report.changed, 1);
         assert_eq!(
             report.refused,
@@ -191,5 +243,27 @@ mod tests {
                 (missing, Refusal::NotAnOpoObject)
             ]
         );
+        assert_eq!(report.refused_counts(), (1, 1));
+    }
+
+    #[test]
+    fn a_plan_changes_nothing() {
+        let mut doc = Document::default();
+        let a = doc.add_opo(wall(json!({"thickness": 200.0})));
+        let (report, changes) = doc.plan_many_value(&[a], "thickness", &json!(250.0));
+        assert_eq!(report.changed, 1);
+        assert_eq!(changes.len(), 1);
+        assert_eq!(doc.opo_object(a).unwrap().values["thickness"], json!(200.0));
+    }
+
+    #[test]
+    fn the_layer_shows_when_every_object_is_on_one_and_varies_otherwise() {
+        let mut doc = Document::default();
+        let a = doc.add_opo(wall(json!({})));
+        let b = doc.add_opo(wall(json!({})));
+        let same = placement(&doc, &[a, b]);
+        assert_eq!(same.layer, Some(Shared::Same(doc.state().objects[0].layer)));
+        // An id that is no object is left out, so the level row still shows for the rest.
+        assert!(placement(&doc, &[a, 999_999]).level.is_some());
     }
 }

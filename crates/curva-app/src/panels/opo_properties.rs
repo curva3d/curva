@@ -471,3 +471,41 @@ mod tests {
         assert!(!set_by_level(levels, &wall, "unconnected_height"));
     }
 }
+
+impl Curva {
+    /// The rows several selected objects share: the layer and the level when they share them, and
+    /// each setting they all hold, marked as varying where they differ. Shown only: typing a value
+    /// for the whole selection runs the SetValue command, which is not wired to this panel yet.
+    pub(crate) fn multi_rows(&mut self, ui: &mut egui::Ui, ids: &[u64]) {
+        let placed = curva_document::multi_edit::placement(&self.doc, ids);
+        let objects: Vec<&OpoObject> = ids
+            .iter()
+            .filter_map(|id| self.doc.opo_object(*id))
+            .collect();
+        ui.label(format!("{} objects selected", ids.len()));
+        if let Some(curva_document::multi_edit::Shared::Same(layer)) = placed.layer {
+            ui.label(format!("Layer: {}", self.doc.state().layer_path(layer)));
+        } else if placed.layer.is_some() {
+            ui.label(self.text.render(&Message::new("ui.width.varies")));
+        }
+        if let Some(level) = &placed.level {
+            let text = match level {
+                curva_document::multi_edit::Shared::Same(Some(_)) => "Level: one level".to_owned(),
+                curva_document::multi_edit::Shared::Same(None) => "Level: none".to_owned(),
+                curva_document::multi_edit::Shared::Varies => {
+                    self.text.render(&Message::new("ui.width.varies"))
+                }
+            };
+            ui.label(text);
+        }
+        for (key, value) in curva_document::multi_edit::shared_values(&objects) {
+            let shown = match value {
+                curva_document::multi_edit::Shared::Same(v) => v.to_string(),
+                curva_document::multi_edit::Shared::Varies => {
+                    self.text.render(&Message::new("ui.width.varies"))
+                }
+            };
+            ui.label(format!("{key}: {shown}"));
+        }
+    }
+}

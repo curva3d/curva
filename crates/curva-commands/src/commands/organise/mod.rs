@@ -15,6 +15,7 @@ pub(crate) mod linetype_command;
 pub(crate) mod lock;
 pub(crate) mod lock_swap;
 pub(crate) mod match_properties;
+pub(crate) mod set_value;
 pub(crate) mod notes;
 pub(crate) mod object_colour;
 pub(crate) mod print_width_command;
@@ -36,6 +37,7 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     listed!("Rename", [], true, true, rename::Rename),
     recipe!("Lock", [], true, lock::Lock),
     recipe!("Unlock", [], true, unlock::Unlock),
+    recipe!("SetValue", [], true, set_value::SetValue),
     recipe!("Group", [], true, group::Group),
     recipe!("Ungroup", [], true, ungroup::Ungroup),
     recipe!("SetGroupName", [], true, set_group_name::SetGroupName),
