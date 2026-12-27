@@ -431,6 +431,8 @@ pub(super) const ORDER: &[&str] = &[
     "NamedView",
     "NewView",
     "RenameView",
+    "DuplicateView",
+    "DeleteView",
     "NamedCPlane",
     "SetDisplayMode",
     "Styles",
