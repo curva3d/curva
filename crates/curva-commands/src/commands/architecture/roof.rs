@@ -5,7 +5,7 @@
 //! Gable or Hip, and `Slope`, in degrees.
 
 use crate::Message;
-use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef, point_run, run_points};
+use crate::recipe::{Context, Edit, Made, OptionDef, Recipe, StepDef, point_run, run_points};
 use curva_architecture::roof_overhang;
 use curva_architecture::roofs::{self, ROOF_TYPE, Values};
 use curva_architecture::slabs;
@@ -31,6 +31,8 @@ const RIDGE: &str = "Ridge";
 const LINK_LEVEL: &str = "LinkToLevels";
 /// The text a roof shows in a table or a tag: its description, and its tag.
 const DESCRIPTION: &str = "Description";
+/// The option that names the roofs made: each gets this as its own name, as a schedule lists it.
+const NAME_OPTION: &str = "Name";
 const TAG: &str = "Tag";
 
 /// The ridge choices for a gable: the longer side, or along x or y of the roof.
@@ -98,6 +100,7 @@ impl Recipe for Roof {
         OptionDef::toggle(LOAD_BEARING, true),
         OptionDef::name(RIDGE, "Auto"),
         OptionDef::toggle(LINK_LEVEL, true),
+        OptionDef::name(NAME_OPTION, ""),
         OptionDef::name(DESCRIPTION, ""),
         OptionDef::name(TAG, ""),
         OptionDef::mode(CURVES),
@@ -175,6 +178,7 @@ impl Recipe for Roof {
                 CURVES,
                 LINK_LEVEL,
                 DESCRIPTION,
+                NAME_OPTION,
                 TAG,
             ]
         } else {
@@ -272,8 +276,15 @@ impl Recipe for Roof {
             }
             add.push(Shape::Opo(roof));
         }
+        let name = cx.name(NAME_OPTION);
+        let edits = if name.is_empty() {
+            Vec::new()
+        } else {
+            vec![Edit::NameNew(name)]
+        };
         Ok(Made {
             add,
+            edits,
             message: (!cx.previewing).then(|| Message::new("done.roof")),
             ..Made::default()
         })
@@ -749,5 +760,38 @@ mod roof_level_link_tests {
             ],
         );
         assert!(roofs(&off)[0].level.is_none());
+    }
+}
+
+#[cfg(test)]
+mod roof_name_tests {
+    use super::ROOF_TYPE;
+    use crate::commands::run;
+    use curva_document::{Document, Shape};
+
+    #[test]
+    fn a_roof_takes_the_name_it_is_given() {
+        let mut doc = Document::default();
+        run(
+            &mut doc,
+            &[
+                "roof",
+                "name",
+                "Main roof",
+                "0,0",
+                "6000,0",
+                "6000,4000",
+                "0,4000",
+                "",
+            ],
+        );
+        let roofs: Vec<&curva_document::Object> = doc
+            .state()
+            .objects
+            .iter()
+            .filter(|o| matches!(&o.shape, Shape::Opo(opo) if opo.opo_type == ROOF_TYPE))
+            .collect();
+        assert_eq!(roofs.len(), 1);
+        assert_eq!(roofs[0].name, "Main roof");
     }
 }

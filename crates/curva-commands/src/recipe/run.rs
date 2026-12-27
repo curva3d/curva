@@ -560,6 +560,11 @@ impl<R: Recipe> RecipeCommand<R> {
                     doc.move_to_layer(&added, layer);
                 }
                 Edit::UserTextNew(key, value) => doc.set_user_text(&added, &key, &value),
+                Edit::NameNew(name) => {
+                    for &id in &added {
+                        doc.set_object_name(id, &name);
+                    }
+                }
                 Edit::GroupNew(counts) => group_runs(doc, &added, &counts),
                 Edit::Group(ids) => {
                     doc.group(&ids);

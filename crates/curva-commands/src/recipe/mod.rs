@@ -167,6 +167,8 @@ pub enum Edit {
     LayerNew(String),
     /// Sets this user text on the objects just made.
     UserTextNew(String, String),
+    /// Sets the name of the objects just made, as each object's own name.
+    NameNew(String),
 }
 
 /// A new object made from an existing one, such as an offset.
