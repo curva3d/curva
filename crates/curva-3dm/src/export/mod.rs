@@ -516,7 +516,13 @@ pub fn export_document(doc: &curva_document::Document, only: Option<&[u64]>) -> 
     let (mut model, report) = export(doc.state(), only);
     recipes::stamp_inputs(&mut model);
     model.document_text.extend(crate::own_record::document_text(
-        &crate::own_record::encode(0, &crate::own_record::levels_body(&doc.state().levels)),
+        &crate::own_record::encode(
+            0,
+            &crate::own_record::levels_and_parameters_body(
+                &doc.state().levels,
+                &doc.state().custom_parameters,
+            ),
+        ),
     ));
     model.views = doc.views().iter().map(view_of).collect();
     crate::styles::text_out(doc, &mut model);

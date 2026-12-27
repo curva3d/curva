@@ -96,10 +96,11 @@ fn levels_in(model: &Model, state: &mut State) {
     let Some(decoded) = crate::own_record::from_document_text(&model.document_text) else {
         return;
     };
-    if let crate::own_record::Decoded::Current { body, .. } = decoded
-        && let Some(levels) = crate::own_record::levels_from_body(&body)
-    {
-        state.levels = levels;
+    if let crate::own_record::Decoded::Current { body, .. } = decoded {
+        if let Some(levels) = crate::own_record::levels_from_body(&body) {
+            state.levels = levels;
+        }
+        state.custom_parameters = crate::own_record::parameters_from_body(&body);
     }
     state
         .document_text
