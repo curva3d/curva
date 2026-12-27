@@ -88,6 +88,8 @@ mod scrolling;
 mod selection_filter;
 mod selection_menu;
 mod settings;
+#[cfg(test)]
+mod house_day_sheet;
 mod sheet_export;
 mod sheets;
 mod sheets_png;

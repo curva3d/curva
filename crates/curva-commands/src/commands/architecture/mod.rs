@@ -57,3 +57,5 @@ mod acceptance_tests;
 mod levels_tests;
 #[cfg(test)]
 mod wall_thickness_tests;
+#[cfg(test)]
+mod house_day_tests;
