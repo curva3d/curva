@@ -46,10 +46,6 @@ impl Document {
         if !on_layout || framed {
             return Err(PlaceError::NoFrame);
         }
-        let placed = self.sheets_using_view(view);
-        if !placed.is_empty() {
-            return Err(PlaceError::AlreadyPlaced(placed));
-        }
         self.add_detail(
             layout,
             Detail {
@@ -155,7 +151,7 @@ mod tests {
     }
 
     #[test]
-    fn a_view_is_placed_on_one_sheet_only() {
+    fn a_view_is_placed_on_several_sheets() {
         let mut doc = Document::default();
         let a = sheet(&mut doc, "A");
         let b = sheet(&mut doc, "B");
@@ -165,10 +161,8 @@ mod tests {
         assert_eq!(doc.place_view_on_layout(plan, a, fa), Ok(()));
         assert_eq!(doc.detail_view(fa).unwrap().name, "Plan");
         assert_eq!(doc.sheets_using_view(plan), vec![a]);
-        assert_eq!(
-            doc.place_view_on_layout(plan, b, fb),
-            Err(PlaceError::AlreadyPlaced(vec![a]))
-        );
+        assert_eq!(doc.place_view_on_layout(plan, b, fb), Ok(()));
+        assert_eq!(doc.sheets_using_view(plan), vec![a, b]);
     }
 
     #[test]
