@@ -24,6 +24,7 @@ mod extrude_height;
 mod grips;
 pub mod history;
 mod hole_links;
+pub use hole_links::HOLE_OUT_OF_DATE;
 mod identity;
 mod network;
 mod patch_record;

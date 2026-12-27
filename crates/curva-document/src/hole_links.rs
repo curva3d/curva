@@ -1,12 +1,17 @@
 //! A slab's holes made from curves follow them (object memory): each hole keeps the curve it was
 //! made from, in [`OpoObject::hole_curves`], and when that curve moves or changes, the hole is
-//! remade from it in the same step. A hole whose curve is gone keeps its last outline and loses
-//! its link. A copy made with its curve links to the copied curve; a copy made alone has none.
+//! remade from it in the same step. A curve moved partly or fully outside its slab leaves the hole
+//! at its last valid outline, marked with [`HOLE_OUT_OF_DATE`] on the slab, and keeps the link: moved
+//! back inside, the hole follows again. A hole whose curve is gone keeps its outline and loses its
+//! link. A copy made with its curve links to the copied curve; a copy made alone has none.
 
-use crate::opo::OpoObject;
+use crate::opo::{BOUNDARY, OpoObject};
 use crate::{Document, Shape};
 use curva_kernel::Point;
 use std::sync::Arc;
+
+/// The user text key a slab carries while one of its holes' curves lies outside it.
+pub const HOLE_OUT_OF_DATE: &str = ".curva.hole.out_of_date";
 
 /// The input key of a slab's hole number `n`. The slab code names holes the same way
 /// (`curva_architecture::slabs::hole`); the two must stay the same.
@@ -27,6 +32,45 @@ fn closed_corners(curve: &curva_kernel::Curve) -> Option<Vec<Point>> {
     (points.len() >= 3).then_some(points)
 }
 
+/// Whether `p` is inside the closed outline `poly`, in plan (even-odd rule).
+fn inside(poly: &[Point], p: Point) -> bool {
+    let mut inside = false;
+    let mut j = poly.len() - 1;
+    for i in 0..poly.len() {
+        let (a, b) = (poly[i], poly[j]);
+        if (a[1] > p[1]) != (b[1] > p[1])
+            && p[0] < (b[0] - a[0]) * (p[1] - a[1]) / (b[1] - a[1]) + a[0]
+        {
+            inside = !inside;
+        }
+        j = i;
+    }
+    inside
+}
+
+/// Whether the plan segments `a`-`b` and `c`-`d` cross.
+fn crosses(a: Point, b: Point, c: Point, d: Point) -> bool {
+    let side = |p: Point, q: Point, r: Point| {
+        (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0])
+    };
+    (side(a, b, c) * side(a, b, d)) < 0.0 && (side(c, d, a) * side(c, d, b)) < 0.0
+}
+
+/// Whether a hole's `ring` lies in the slab's `outline`: every corner inside and no edge crossing.
+fn fits(outline: &[Point], ring: &[Point]) -> bool {
+    if outline.len() < 3 || !ring.iter().all(|p| inside(outline, *p)) {
+        return false;
+    }
+    let edges = |pts: &[Point]| -> Vec<(Point, Point)> {
+        (0..pts.len())
+            .map(|i| (pts[i], pts[(i + 1) % pts.len()]))
+            .collect()
+    };
+    edges(ring)
+        .iter()
+        .all(|(a, b)| edges(outline).iter().all(|(c, d)| !crosses(*a, *b, *c, *d)))
+}
+
 impl OpoObject {
     /// Records that hole number `hole` of this slab was made from curve `curve`.
     pub fn link_hole(&mut self, hole: usize, curve: u64) {
@@ -38,8 +82,9 @@ impl OpoObject {
 }
 
 impl Document {
-    /// Remakes each slab hole that follows a curve from that curve as it is now. A hole whose
-    /// curve is gone keeps its outline and loses its link.
+    /// Remakes each slab hole that follows a curve from that curve as it is now. A curve outside the
+    /// slab keeps the hole's last valid outline and marks the slab; a curve that is gone keeps the
+    /// outline and loses its link.
     pub(crate) fn refresh_hole_links(&mut self) {
         for index in 0..self.state.objects.len() {
             let Shape::Opo(slab) = &self.state.objects[index].shape else {
@@ -48,23 +93,41 @@ impl Document {
             if slab.hole_curves.iter().all(Option::is_none) {
                 continue;
             }
-            let mut updated: OpoObject = slab.clone();
+            let slab = slab.clone();
+            let outline = slab.inputs.get(BOUNDARY).cloned().unwrap_or_default();
+            let mut updated = slab.clone();
+            let mut stale = false;
             for (hole, link) in slab.hole_curves.iter().enumerate() {
                 let Some(curve) = *link else {
                     continue;
                 };
-                match self.state.object(curve).and_then(|o| match &o.shape {
+                let ring = self.state.object(curve).and_then(|o| match &o.shape {
                     Shape::Curve(c) => closed_corners(c),
                     _ => None,
-                }) {
-                    Some(ring) => {
+                });
+                match ring {
+                    Some(ring) if fits(&outline, &ring) => {
                         updated.inputs.insert(hole_key(hole), ring);
                     }
+                    Some(_) => stale = true,
                     None => updated.hole_curves[hole] = None,
                 }
             }
-            if updated != *slab {
-                Arc::make_mut(&mut self.state.objects[index]).shape = Shape::Opo(updated);
+            let object = &self.state.objects[index];
+            let was = object.user_text.contains_key(HOLE_OUT_OF_DATE);
+            if updated == slab && stale == was {
+                continue;
+            }
+            let object = Arc::make_mut(&mut self.state.objects[index]);
+            if updated != slab {
+                object.shape = Shape::Opo(updated);
+            }
+            if stale {
+                object
+                    .user_text
+                    .insert(HOLE_OUT_OF_DATE.to_owned(), "1".to_owned());
+            } else {
+                object.user_text.remove(HOLE_OUT_OF_DATE);
             }
         }
     }
