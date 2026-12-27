@@ -79,23 +79,36 @@ impl Recipe for Door {
         }
     }
 
-    fn steps(&self, _cx: &Context<'_>) -> Vec<StepDef> {
-        let offered = &[
+    fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
+        let values = cx.values;
+        // One step for each door placed so far; an Enter after a door ends the command, and each
+        // click places the next door with the same settings.
+        let mut steps: Vec<StepDef> = (0..values.len())
+            .map(|_| StepDef::point_or_number("prompt.door.place"))
+            .collect();
+        if matches!(values.last(), Some(Value::Empty)) {
+            return steps;
+        }
+        let mut offered: Vec<&'static str> = vec![
             KIND, SIZE, WIDTH, HEIGHT, HINGE, OPENS, HORIZONTAL, TOP, FRAME, GLAZING,
         ];
-        vec![StepDef::point_or_number("prompt.door.place").offering(offered)]
+        let pending = if values.is_empty() {
+            StepDef::point_or_number("prompt.door.place")
+        } else {
+            offered.push("Undo");
+            StepDef::point_or_number("prompt.door.place").optional()
+        };
+        steps.push(pending.offering(&offered));
+        steps
     }
 
     fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
         let size = size(cx);
-        let Some(host) = host(cx, &size) else {
-            return if cx.previewing || cx.values.is_empty() {
-                Ok(Made::default())
-            } else {
-                Err(Message::new("error.door.no_wall"))
-            };
-        };
         if cx.previewing {
+            // The door being placed follows the pointer: its answer is not made yet.
+            let Some(host) = host(cx, &size, None) else {
+                return Ok(Made::default());
+            };
             let add = door_preview(cx.doc, host.wall, host, size)
                 .map_err(|e| Message::with("error.geometry", vec![e.to_string()]))?;
             return Ok(Made {
@@ -103,10 +116,24 @@ impl Recipe for Door {
                 ..Made::default()
             });
         }
-        let mut door = OpoObject::new(kind_type(cx)).hosted(host);
-        door.values = size.values();
+        let mut add = Vec::new();
+        for answer in cx
+            .values
+            .iter()
+            .filter(|v| matches!(v, Value::Point(_) | Value::Number(_)))
+        {
+            let Some(host) = host(cx, &size, Some(answer)) else {
+                return Err(Message::new("error.door.no_wall"));
+            };
+            let mut door = OpoObject::new(kind_type(cx)).hosted(host);
+            door.values = size.values();
+            add.push(Shape::Opo(door));
+        }
+        if add.is_empty() {
+            return Ok(Made::default());
+        }
         Ok(Made {
-            add: vec![Shape::Opo(door)],
+            add,
             message: Some(Message::new("done.door")),
             ..Made::default()
         })
@@ -180,10 +207,10 @@ fn size(cx: &Context<'_>) -> DoorSize {
 
 /// Where the answer, or the pointer, puts the door: the wall nearest, how far along it, and
 /// which way it hinges and opens.
-fn host(cx: &Context<'_>, size: &DoorSize) -> Option<Host> {
+fn host(cx: &Context<'_>, size: &DoorSize, answer: Option<&Value>) -> Option<Host> {
     let unit = cx.doc.state().unit.millimetres();
     let reach = REACH / unit;
-    let (at, typed) = match cx.values.first() {
+    let (at, typed) = match answer {
         Some(Value::Point(p)) => (*p, None),
         Some(Value::Number(n)) => (cx.cursor()?, Some(*n)),
         _ => (cx.cursor()?, None),
@@ -249,7 +276,7 @@ mod tests {
     #[test]
     fn a_click_by_a_wall_puts_a_door_in_it() {
         let mut doc = with_wall();
-        let processor = run(&mut doc, &["door", "2000,300"]);
+        let processor = run(&mut doc, &["door", "2000,300", ""]);
         assert!(!processor.is_running());
         let host = door_host(&doc);
         assert_eq!(host.distance, 2000.0);
@@ -265,7 +292,7 @@ mod tests {
         let mut doc = with_wall();
         run(
             &mut doc,
-            &["door", "hinge", "right", "opens", "out", "2000,300"],
+            &["door", "hinge", "right", "opens", "out", "2000,300", ""],
         );
         let host = door_host(&doc);
         assert!(host.hinge_flipped && host.swing_flipped);
@@ -274,17 +301,17 @@ mod tests {
     #[test]
     fn a_door_aligned_left_or_right_starts_or_ends_at_its_point() {
         let mut doc = with_wall();
-        run(&mut doc, &["door", "horizontal", "left", "2000,300"]);
+        run(&mut doc, &["door", "horizontal", "left", "2000,300", ""]);
         assert_eq!(door_host(&doc).distance, 2450.0);
         let mut doc = with_wall();
-        run(&mut doc, &["door", "horizontal", "right", "2000,300"]);
+        run(&mut doc, &["door", "horizontal", "right", "2000,300", ""]);
         assert_eq!(door_host(&doc).distance, 1550.0);
     }
 
     #[test]
     fn a_door_keeps_whole_inside_its_wall() {
         let mut doc = with_wall();
-        run(&mut doc, &["door", "4900,-200"]);
+        run(&mut doc, &["door", "4900,-200", ""]);
         let host = door_host(&doc);
         assert_eq!(host.distance, 4500.0);
         // Below the wall, opening in, towards the click: flipped.
@@ -294,7 +321,7 @@ mod tests {
     #[test]
     fn away_from_walls_nothing_is_placed() {
         let mut doc = with_wall();
-        run(&mut doc, &["door", "2000,3000"]);
+        run(&mut doc, &["door", "2000,3000", ""]);
         assert_eq!(doc.state().objects.len(), 1);
     }
 
@@ -317,7 +344,7 @@ mod tests {
         let mut doc = with_wall();
         run(
             &mut doc,
-            &["door", "width", "1200", "height", "2400", "4900,300"],
+            &["door", "width", "1200", "height", "2400", "4900,300", ""],
         );
         let door = doc.state().objects.last().unwrap().id;
         let object = doc.opo_object(door).unwrap();
@@ -330,7 +357,7 @@ mod tests {
     #[test]
     fn a_door_of_the_type_size_keeps_no_values_of_its_own() {
         let mut doc = with_wall();
-        run(&mut doc, &["door", "2000,300"]);
+        run(&mut doc, &["door", "2000,300", ""]);
         let door = doc.state().objects.last().unwrap().id;
         assert!(doc.opo_object(door).unwrap().values.is_empty());
     }
