@@ -8,6 +8,7 @@ mod memory;
 mod object;
 mod running;
 mod shared;
+mod space_text;
 mod view;
 
 pub(crate) use running::Brought;

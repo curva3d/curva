@@ -14,8 +14,10 @@ mod command;
 mod pick;
 mod pieces;
 mod preview;
+mod user_text;
+use user_text as ut;
 
-use pieces::{add_derived, group_runs, piece_looks};
+use pieces::{add_derived, group_runs, layers_of, piece_looks};
 
 /// A preview made, with the answers and mode it was made from.
 type Shown = std::cell::RefCell<Option<(Preview, Made)>>;
@@ -537,12 +539,7 @@ impl<R: Recipe> RecipeCommand<R> {
     fn apply(doc: &mut Document, made: Made) -> Vec<u64> {
         let mut added = Vec::new();
         // Layers are looked up first, as a source may be among the objects taken away.
-        let output_layer = made.output_layer;
-        let layers: Vec<Option<u64>> = made
-            .derived
-            .iter()
-            .map(|d| output_layer.or_else(|| doc.layer_of(d.from)))
-            .collect();
+        let layers = layers_of(doc, &made);
         let looks = piece_looks(doc, &made);
         let changed: Vec<u64> = made.replace.iter().map(|(id, _)| *id).collect();
         for id in &made.remove {
@@ -576,6 +573,7 @@ impl<R: Recipe> RecipeCommand<R> {
                     doc.move_to_layer(&added, layer);
                 }
                 Edit::UserTextNew(key, value) => doc.set_user_text(&added, &key, &value),
+                edit @ (Edit::UserText(_) | Edit::UserTextLink(_)) => ut::link(doc, edit, &added),
                 Edit::GroupNew(counts) => group_runs(doc, &added, &counts),
                 Edit::Group(ids) => {
                     doc.group(&ids);

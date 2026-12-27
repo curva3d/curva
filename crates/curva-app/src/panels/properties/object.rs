@@ -62,7 +62,7 @@ impl Curva {
         match &object.shape {
             Shape::Annotation(Annotation::Text(text)) => {
                 let text = text.clone();
-                self.text_properties(ui, only, &text);
+                self.text_object_properties(ui, only, &text);
             }
             Shape::Annotation(dimension) => {
                 let dimension = dimension.clone();

@@ -73,3 +73,12 @@ pub(super) fn group_runs(doc: &mut Document, added: &[u64], counts: &[usize]) {
         rest = after;
     }
 }
+
+/// The layer of each derived piece's output: its own, or that of its source.
+pub(super) fn layers_of(doc: &Document, made: &Made) -> Vec<Option<u64>> {
+    let output_layer = made.output_layer;
+    made.derived
+        .iter()
+        .map(|d| output_layer.or_else(|| doc.layer_of(d.from)))
+        .collect()
+}
