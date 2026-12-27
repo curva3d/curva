@@ -123,6 +123,10 @@ impl Curva {
         let painter = grips::handle_painter(ui, rect);
         painter.circle_filled(grip, 5.0, grips::dimension_colour(ui));
         self.draw_angle_label(ui, &painter, (pane, object, index), value);
+        // Escape ends the turn and leaves the value as it was: no write on release.
+        if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+            self.frames.object_angle_drag = None;
+        }
         if response.drag_stopped()
             && let Some(drag) = self.frames.object_angle_drag.take()
             && drag.pane == pane
