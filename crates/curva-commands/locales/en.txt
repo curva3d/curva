@@ -269,6 +269,7 @@ ui.view.hint.left = Left: looking east, at the left side
 ui.view.hint.right = Right: looking west, at the right side
 ui.view.hint.perspective = Perspective: as the eye sees it, nearer things larger
 ui.view.hint.two_point = Two-point: a perspective that keeps upright lines upright
+startup.graphics_failed = Curva could not draw its views on this computer. Update the graphics driver, then start Curva again. What happened is in this file: {0}
 ui.view.lens = Lens
 ui.view.angle = Angle
 ui.view.lens_flat = A flat view has no lens: pick Perspective or Two-point
