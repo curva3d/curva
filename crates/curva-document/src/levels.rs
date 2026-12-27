@@ -102,6 +102,14 @@ impl Levels {
     }
 }
 
+impl Levels {
+    /// Keeps `level` with its id, for a clip's levels: the next id is past it.
+    pub(crate) fn keep(&mut self, level: Level) {
+        self.next = self.next.max(level.id + 1);
+        self.list.push(level);
+    }
+}
+
 impl Document {
     /// Adds a level and returns its id, or `None` when the name is empty or taken, or the height
     /// is not a number. The first level becomes the current one.

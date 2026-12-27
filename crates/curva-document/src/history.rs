@@ -181,6 +181,25 @@ impl Recipe {
         Self::new(LOFT, &serde_json::Value::Null, inputs)
     }
 
+    /// This recipe with each linked input run through `map` (an id in the copied document to
+    /// its id where it lands). None if a linked input has no new id, so the link is dropped and
+    /// the object keeps its shape without memory. Copied curves carry over as they are.
+    #[must_use]
+    pub fn remapped(&self, map: &dyn Fn(u64) -> Option<u64>) -> Option<Self> {
+        let inputs = self
+            .inputs
+            .iter()
+            .map(|input| match input {
+                LoftInput::Linked(id) => map(*id).map(LoftInput::Linked),
+                LoftInput::Copied(curve) => Some(LoftInput::Copied(curve.clone())),
+            })
+            .collect::<Option<Vec<_>>>()?;
+        Some(Self {
+            inputs,
+            ..self.clone()
+        })
+    }
+
     pub(crate) fn new<T: Serialize>(maker: &str, options: &T, inputs: Vec<LoftInput>) -> Self {
         Self {
             maker: maker.to_string(),
@@ -518,6 +537,26 @@ impl Document {
             })
             .collect::<Option<Vec<_>>>()?;
         Some(Recipe::loft(inputs))
+    }
+
+    /// Gives object `id` the memory `recipe`, as [`Document::add_shape_with_memory`] does: only
+    /// when its linked inputs are in the model, so a memory never points at a stranger's object.
+    pub(crate) fn remember_made(&mut self, id: u64, recipe: Recipe) {
+        let Some(kept) = self.inputs_now(&recipe) else {
+            return;
+        };
+        let Some(object) = self.state.objects.iter_mut().find(|o| o.id == id) else {
+            return;
+        };
+        std::sync::Arc::make_mut(object).recipe = Some(recipe);
+        let result = std::sync::Arc::downgrade(object);
+        self.history_made.insert(
+            id,
+            Made {
+                inputs: kept,
+                result,
+            },
+        );
     }
 
     /// Adds a shape that takes the memory a copy took from [`Self::copy_memory_of`] (#loft memory).

@@ -693,7 +693,7 @@ impl Kept {
 
 /// `object` with its lengths `scale` times what they are, as when a unit changes: what it is
 /// built from, where it sits, and where it sits in its wall. Its values stay as they are.
-fn lengths_scaled(object: &OpoObject, scale: f64) -> OpoObject {
+pub(crate) fn lengths_scaled(object: &OpoObject, scale: f64) -> OpoObject {
     let mut object = object.clone();
     if (scale - 1.0).abs() < 1e-12 {
         return object;
