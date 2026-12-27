@@ -86,8 +86,12 @@ impl Curva {
         };
         let line = self.text.render(&report);
         self.processor.note(line);
-        // Dots are labels for the screen only: no page, PDF, SVG or sheet DXF or DWG carries them.
-        // Say so when the job leaves any out, rather than let the sheet differ from the screen unasked.
+        self.note_dots_left_out();
+    }
+
+    /// Dots are labels for the screen only: no page, PDF, SVG or sheet DXF or DWG carries them.
+    /// Says so when the job leaves any out, rather than let the sheet differ from the screen.
+    fn note_dots_left_out(&mut self) {
         let dots = dots_left_out(&self.doc);
         if dots > 0 {
             let line = self.text.render(&Message::with(

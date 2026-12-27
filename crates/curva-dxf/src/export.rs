@@ -349,16 +349,7 @@ impl Writer<'_> {
             // A dot is written as a text at its point, on its own layer, as Rhino's export does;
             // its height is taken as the text's height.
             Shape::Annotation(Annotation::Dot(dot)) => {
-                let text = curva_document::annotation::Text {
-                    content: dot.content.clone(),
-                    origin: dot.at,
-                    x: [1.0, 0.0, 0.0],
-                    y: [0.0, 1.0, 0.0],
-                    height: dot.height,
-                    font: dot.font.clone(),
-                    align: curva_document::annotation::TextAlign::Left,
-                    style: 0,
-                };
+                let text = annotation::dot_as_text(dot);
                 let words = resolve(&text.content, state, object.space, &self.fields);
                 (annotation::text_out(&text, &words), "dots, written as text")
             }
