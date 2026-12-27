@@ -4,12 +4,21 @@
 
 use crate::commands::unexpected;
 use crate::{Answer, Command, Kind, Message, Request, Step};
+use curva_document::layout_folders::NUMBER;
 use curva_document::layouts::{PAPER_SIZES, PaperSize, PaperUnit};
 use curva_document::{Document, Unit};
 
 const PORTRAIT: &str = "Portrait";
 const LANDSCAPE: &str = "Landscape";
 const TITLE_BLOCK: &str = "TitleBlock";
+const CUSTOM: &str = "Custom";
+
+/// The sheet size a custom sheet is still waiting for.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Awaiting {
+    Width,
+    Height,
+}
 
 /// The paper sizes as option words: their names without spaces (`A3`, `ANSIB`, `ArchD`).
 fn size_words() -> Vec<&'static str> {
@@ -50,6 +59,11 @@ pub struct Layout {
     paper: Option<PaperSize>,
     /// Whether the new sheet gets the standard border and title block (Curva's own option).
     title_block: bool,
+    /// The number of details, once it is asked.
+    details: Option<usize>,
+    /// The custom size's width, once typed, and the value a custom size is waiting for.
+    width: Option<f64>,
+    awaiting: Option<Awaiting>,
 }
 
 impl Default for Layout {
@@ -58,6 +72,9 @@ impl Default for Layout {
             landscape: true,
             paper: None,
             title_block: false,
+            details: None,
+            width: None,
+            awaiting: None,
         }
     }
 }
@@ -102,6 +119,9 @@ pub fn new_sheet(
 ) -> u64 {
     let name = format!("Page {}", doc.layouts().len() + 1);
     let id = doc.add_layout(name, paper, landscape);
+    // The next number in the series, as a sheet made by the Layout command gets.
+    let number = doc.next_sheet_number();
+    doc.set_layout_text(id, NUMBER, &number);
     doc.set_space(Some(id));
     add_details(doc, id, details);
     if title_block {
@@ -113,6 +133,7 @@ pub fn new_sheet(
 impl Layout {
     fn ask(&self) -> Step {
         let mut options = size_words();
+        options.push(CUSTOM);
         options.push(if self.landscape { PORTRAIT } else { LANDSCAPE });
         options.push(TITLE_BLOCK);
         let labels = options
@@ -142,8 +163,30 @@ impl Layout {
         })
     }
 
-    fn make(&self, doc: &mut Document, paper: PaperSize, details: usize) -> Step {
-        new_sheet(doc, paper, self.landscape, details, self.title_block);
+    /// The name a new sheet is given when none is typed: "Sheet 2" style, never a name in use.
+    fn default_name(doc: &Document) -> String {
+        doc.unused_layout_name(&format!("Sheet {}", doc.layouts().len() + 1))
+    }
+
+    /// Asks the name, with the default shown in the prompt.
+    fn ask_name(doc: &Document) -> Step {
+        Step::Ask(Request {
+            allow_empty: true,
+            prompt: Message::with("prompt.layout.name", vec![Self::default_name(doc)]),
+            ..Request::new("prompt.layout.name", Kind::Path)
+        })
+    }
+
+    fn make(&self, doc: &mut Document, paper: PaperSize, details: usize, name: String) -> Step {
+        let id = doc.add_layout(name, paper, self.landscape);
+        // The new sheet takes the next number in the series, so its title block is never blank.
+        let number = doc.next_sheet_number();
+        doc.set_layout_text(id, NUMBER, &number);
+        doc.set_space(Some(id));
+        add_details(doc, id, details);
+        if self.title_block {
+            super::title_block::add_standard(doc, id);
+        }
         Step::Done(Some(Message::with(
             "done.layout",
             vec![paper.name.to_owned()],
@@ -153,30 +196,73 @@ impl Layout {
 
 impl Command for Layout {
     fn step(&mut self, doc: &mut Document, answer: Option<Answer>) -> Step {
-        if let Some(paper) = self.paper {
-            return match answer {
-                Some(Answer::Empty) => self.make(doc, paper, 1),
-                #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-                Some(Answer::Number(n)) if (0.0..=4.0).contains(&n) => {
-                    self.make(doc, paper, n.round() as usize)
+        if let Some(awaiting) = self.awaiting {
+            let value = match answer {
+                Some(Answer::Number(n)) if n.is_finite() && n > 0.0 => n,
+                _ => return Step::Failed(Message::new("error.layout_size")),
+            };
+            return match awaiting {
+                Awaiting::Width => {
+                    self.width = Some(value);
+                    self.awaiting = Some(Awaiting::Height);
+                    Step::Ask(Request::new("prompt.layout.height", Kind::Number))
                 }
-                Some(Answer::Number(_)) => Step::Failed(Message::new("error.layout_details")),
-                _ => unexpected(),
+                Awaiting::Height => {
+                    let Some(width) = self.width else {
+                        return unexpected();
+                    };
+                    self.awaiting = None;
+                    let paper = PaperSize {
+                        name: "Custom",
+                        size: [width, value],
+                        unit: usual(doc).unit,
+                    };
+                    self.ask_details(paper)
+                }
             };
         }
+        if let Some(paper) = self.paper {
+            let Some(details) = self.details else {
+                let count = match answer {
+                    Some(Answer::Empty) => 1,
+                    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+                    Some(Answer::Number(n)) if (0.0..=4.0).contains(&n) => n.round() as usize,
+                    Some(Answer::Number(_)) => {
+                        return Step::Failed(Message::new("error.layout_details"));
+                    }
+                    _ => return unexpected(),
+                };
+                self.details = Some(count);
+                return Self::ask_name(doc);
+            };
+            let name = match answer {
+                Some(Answer::Path(text)) if !text.trim().is_empty() => text.trim().to_owned(),
+                Some(Answer::Empty | Answer::Path(_)) => Self::default_name(doc),
+                _ => return unexpected(),
+            };
+            return self.make(doc, paper, details, name);
+        }
         match answer {
-            None => self.ask(),
+            None => {
+                self.title_block = doc.new_sheet_title_block.unwrap_or(true);
+                self.ask()
+            }
             Some(Answer::Option(PORTRAIT)) => {
                 self.landscape = false;
                 self.ask()
             }
             Some(Answer::Option(TITLE_BLOCK)) => {
                 self.title_block = !self.title_block;
+                doc.new_sheet_title_block = Some(self.title_block);
                 self.ask()
             }
             Some(Answer::Option(LANDSCAPE)) => {
                 self.landscape = true;
                 self.ask()
+            }
+            Some(Answer::Option(CUSTOM)) => {
+                self.awaiting = Some(Awaiting::Width);
+                Step::Ask(Request::new("prompt.layout.width", Kind::Number))
             }
             Some(Answer::Option(word)) => match size_words().iter().position(|w| *w == word) {
                 Some(index) => self.ask_details(PAPER_SIZES[index]),
@@ -199,11 +285,11 @@ mod tests {
     #[test]
     fn a_layout_is_made_and_opened_on_the_usual_sheet_or_the_one_chosen() {
         let mut doc = Document::default();
-        run(&mut doc, &["Layout", "", "0"]);
+        run(&mut doc, &["Layout", "", "0", ""]);
         let first = &doc.layouts()[0];
         assert_eq!(first.size, [420.0, 297.0]);
         assert_eq!(doc.space(), Some(first.id));
-        run(&mut doc, &["Layout", "Portrait", "ANSID", "0"]);
+        run(&mut doc, &["Layout", "Portrait", "ANSID", "0", ""]);
         assert_eq!(doc.layouts()[1].size, [22.0, 34.0]);
     }
 
@@ -211,15 +297,17 @@ mod tests {
     fn a_new_sheet_is_named_and_starts_with_one_detail_as_in_rhino() {
         let mut doc = Document::default();
         doc.add(curva_kernel::Curve::line([0.0; 3], [100.0, 50.0, 0.0]).unwrap());
-        // Rhino 8: Page 1, with one Top detail showing the model; four make a four-view sheet.
-        run(&mut doc, &["Layout", "", ""]);
+        // Rhino 8: one Top detail showing the model; four make a four-view sheet. Named "Sheet N" by default.
+        run(&mut doc, &["Layout", "", "", ""]);
         let first = &doc.layouts()[0];
-        assert_eq!(first.name, "Page 1");
+        assert_eq!(first.name, "Sheet 1");
+        assert_eq!(first.number(), Some("1"));
         assert_eq!(first.details.len(), 1);
         assert_eq!(first.details[0].projection, "Top");
-        run(&mut doc, &["Layout", "", "4"]);
+        run(&mut doc, &["Layout", "", "4", ""]);
         let second = &doc.layouts()[1];
-        assert_eq!(second.name, "Page 2");
+        assert_eq!(second.name, "Sheet 2");
+        assert_eq!(second.number(), Some("2"));
         let views: Vec<&str> = second
             .details
             .iter()
@@ -229,12 +317,21 @@ mod tests {
     }
 
     #[test]
-    fn the_title_block_option_gives_the_new_sheet_a_border_and_title_block() {
+    fn a_typed_name_is_used_and_the_next_number_follows_the_series() {
         let mut doc = Document::default();
-        run(&mut doc, &["Layout", "", "0"]);
-        assert!(doc.state().objects.is_empty());
-        run(&mut doc, &["Layout", "TitleBlock", "", "0"]);
-        let sheet = doc.layouts()[1].id;
+        run(&mut doc, &["Layout", "", "0", "A-101"]);
+        run(&mut doc, &["Layout", "", "0", "Plan"]);
+        assert_eq!(doc.layouts()[0].name, "A-101");
+        assert_eq!(doc.layouts()[0].number(), Some("1"));
+        assert_eq!(doc.layouts()[1].name, "Plan");
+        assert_eq!(doc.layouts()[1].number(), Some("2"));
+    }
+
+    #[test]
+    fn the_title_block_is_on_by_default_and_the_last_answer_is_kept() {
+        let mut doc = Document::default();
+        run(&mut doc, &["Layout", "", "0", ""]);
+        let sheet = doc.layouts()[0].id;
         let on_sheet = doc
             .state()
             .objects
@@ -243,15 +340,32 @@ mod tests {
             .count();
         assert!(on_sheet > 10, "{on_sheet}");
         assert_eq!(
-            doc.layouts()[1].user_text.get("Title").map(String::as_str),
-            Some("Page 2")
+            doc.layouts()[0].user_text.get("Title").map(String::as_str),
+            Some("Sheet 1")
         );
+        // Turned off once: the next sheet starts bare, too.
+        run(&mut doc, &["Layout", "TitleBlock", "", "0", ""]);
+        run(&mut doc, &["Layout", "", "0", ""]);
+        let bare = doc.layouts()[2].id;
+        assert!(doc.state().objects.iter().all(|o| o.space != Some(bare)));
     }
+
+    #[test]
+    fn a_custom_sheet_asks_its_width_then_height_and_refuses_a_bad_size_without_making_anything() {
+        let mut doc = Document::default();
+        run(&mut doc, &["Layout", "Custom", "297", "210", "0", ""]);
+        let sheet = &doc.layouts()[0];
+        assert_eq!(sheet.size, [297.0, 210.0]);
+        let mut fresh = Document::default();
+        run(&mut fresh, &["Layout", "Custom", "-5"]);
+        assert!(fresh.layouts().is_empty());
+    }
+
     #[test]
     fn an_imperial_model_starts_on_ansi_b() {
         let mut doc = Document::default();
         doc.set_unit(curva_document::Unit::Feet, false);
-        run(&mut doc, &["Layout", "", "0"]);
+        run(&mut doc, &["Layout", "", "0", ""]);
         assert_eq!(doc.layouts()[0].size, [17.0, 11.0]);
     }
 }
@@ -266,7 +380,16 @@ mod drawing_on_a_sheet {
         let mut doc = Document::default();
         run(
             &mut doc,
-            &["Layout", "", "0", "Rectangle", "10,10", "110,60"],
+            &[
+                "Layout",
+                "TitleBlock",
+                "",
+                "0",
+                "",
+                "Rectangle",
+                "10,10",
+                "110,60",
+            ],
         );
         let sheet = doc.layouts()[0].id;
         assert_eq!(doc.state().objects.len(), 1);

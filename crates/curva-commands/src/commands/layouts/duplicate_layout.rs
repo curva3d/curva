@@ -28,7 +28,7 @@ impl Command for DuplicateLayout {
                 doc.set_space(Some(copy));
                 Step::Done(Some(Message::new("done.duplicatelayout")))
             }
-            None => unexpected(),
+            None => Step::Failed(Message::new("error.copylayout_failed")),
         }
     }
 }
@@ -73,7 +73,7 @@ mod tests {
         let mut doc = Document::default();
         doc.add(Curve::line([0.0; 3], [10_000.0, 0.0, 0.0]).unwrap());
         doc.add(Curve::line([0.0; 3], [0.0, 5_000.0, 0.0]).unwrap());
-        run(&mut doc, &["Layout", "", "0"]);
+        run(&mut doc, &["Layout", "", "0", ""]);
         run(&mut doc, &["Detail", "20,20", "220,170"]);
         doc
     }

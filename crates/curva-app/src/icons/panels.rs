@@ -400,3 +400,10 @@ pub(crate) fn pin(ink: &Ink<'_>) {
     ink.line((13.0, 9.0), (16.0, 11.5));
     ink.line((10.0, 11.5), (10.0, 18.5));
 }
+
+/// Saved views: a camera with a frame beside it.
+pub(crate) fn saved_views(ink: &Ink<'_>) {
+    ink.frame((2.0, 6.0), (11.0, 15.0));
+    ink.line((11.0, 10.5), (18.0, 6.0));
+    ink.line((11.0, 10.5), (18.0, 15.0));
+}

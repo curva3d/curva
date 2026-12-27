@@ -71,6 +71,18 @@ fn saved_view(v: &model::View, scale: f64) -> Option<SavedView> {
     })
 }
 
+/// Millimetres per file unit. An unknown unit is read as millimetres, and noted once in the report, as the
+/// objects import notes it.
+fn unit_millimetres(model: &Model, report: &mut Report) -> f64 {
+    millimetres_per(model.unit).unwrap_or_else(|| {
+        const NOTE: &str = "the file's unit is unknown, read as millimetres";
+        if !report.notes.iter().any(|n| n == NOTE) {
+            report.notes.push(NOTE.to_owned());
+        }
+        1.0
+    })
+}
+
 /// A file's named views and construction planes for a Curva model of `unit`; views Curva cannot
 /// use (no name, a broken camera) are counted in the report.
 fn views_and_planes(
@@ -78,7 +90,7 @@ fn views_and_planes(
     unit: Unit,
     report: &mut Report,
 ) -> (Vec<SavedView>, Vec<SavedCPlane>) {
-    let scale = millimetres_per(model.unit).unwrap_or(1.0) / unit.millimetres();
+    let scale = unit_millimetres(model, report) / unit.millimetres();
     let mut views = Vec::new();
     for v in &model.views {
         match saved_view(v, scale).filter(|s| !s.name.trim().is_empty()) {
@@ -103,14 +115,26 @@ fn views_and_planes(
     (views, planes)
 }
 
-/// Adds a file's named views and planes to a document, keeping any it already has by that name.
+/// The folder a file's named views go in, as Rhino's own list does.
+const NAMED_VIEWS_FOLDER: &str = "Named views";
+
+/// Adds a file's named views and planes to a document. A named view keeps its name when no view has
+/// it; otherwise it gets a number after its name, so nothing is lost. The views go in the "Named
+/// views" folder.
 pub(super) fn add_views_and_planes(model: &Model, doc: &mut Document, report: &mut Report) {
     let (views, planes) = views_and_planes(model, doc.state().unit, report);
-    for v in views {
-        if doc.saved_view(&v.name).is_none() {
-            Report::count(&mut report.brought, "named views");
-            doc.save_view(v);
+    for mut v in views {
+        let base = v.name.clone();
+        let mut name = base.clone();
+        let mut number = 2;
+        while doc.saved_view(&name).is_some() {
+            name = format!("{base} {number}");
+            number += 1;
         }
+        v.name = name;
+        v.folder = Some(NAMED_VIEWS_FOLDER.to_owned());
+        Report::count(&mut report.brought, "named views");
+        doc.save_view(v);
     }
     for p in planes {
         if doc.saved_cplane(&p.name).is_none() {
@@ -218,8 +242,8 @@ pub(super) fn clipping_rectangle(c: &model::ClippingPlane) -> Result<Curve, Kern
 
 /// The model's views as the file was saved, as Curva's saved views named as Rhino's viewports
 /// are (Top, Front, Right, Perspective and any others), for an opened file to show (#479).
-pub(super) fn opened_views(model: &Model, unit: Unit) -> Vec<SavedView> {
-    let scale = millimetres_per(model.unit).unwrap_or(1.0) / unit.millimetres();
+pub(super) fn opened_views(model: &Model, unit: Unit, report: &mut Report) -> Vec<SavedView> {
+    let scale = unit_millimetres(model, report) / unit.millimetres();
     model
         .model_cameras
         .iter()
@@ -271,5 +295,21 @@ mod lens_tests {
         assert!((lens(wide, false).unwrap() - 35.0).abs() < 1e-3);
         assert!((lens(standard, false).unwrap() - 50.0).abs() < 1e-3);
         assert_eq!(lens(standard, true), None, "a flat view has no lens");
+    }
+}
+
+/// Each imported detail shows a view of its own camera, in a folder named after its layout (the
+/// layout's name, or "Details" when it has none), so the details' views are listed as they are
+/// shown now. A locked detail's view stays locked.
+pub(super) fn add_detail_views(doc: &mut Document, report: &mut Report) {
+    let made = doc.views_for_unlinked_details(|layout| {
+        if layout.trim().is_empty() {
+            "Details".to_owned()
+        } else {
+            layout.to_owned()
+        }
+    });
+    for _ in 0..made {
+        Report::count(&mut report.brought, "detail views");
     }
 }

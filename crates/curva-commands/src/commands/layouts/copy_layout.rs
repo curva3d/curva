@@ -37,7 +37,7 @@ impl Command for CopyLayout {
                 doc.set_space(Some(copy));
                 Step::Done(Some(Message::new("done.copylayout")))
             }
-            None => unexpected(),
+            None => Step::Failed(Message::new("error.copylayout_failed")),
         }
     }
 }
@@ -50,7 +50,7 @@ mod tests {
     #[test]
     fn the_sheet_being_worked_on_is_copied_and_opened() {
         let mut doc = Document::default();
-        run(&mut doc, &["Layout", "", "0"]);
+        run(&mut doc, &["Layout", "", "0", ""]);
         let first = doc.layouts()[0].id;
         doc.rename_layout(first, "Plans".to_owned());
         run(&mut doc, &["CopyLayout"]);

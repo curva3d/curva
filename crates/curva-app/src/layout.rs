@@ -49,6 +49,8 @@ pub enum Piece {
     AnnotationStyles,
     /// The layouts (`Layouts`).
     Layouts,
+    /// The saved views (`Views`).
+    Views,
     /// Printing (`Print`).
     Print,
     /// The model's notes (`Notes`).

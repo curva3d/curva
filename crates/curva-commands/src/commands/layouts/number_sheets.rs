@@ -94,7 +94,9 @@ mod tests {
         let mut doc = Document::default();
         run(
             &mut doc,
-            &["Layout", "", "0", "Layout", "", "0", "Layout", "", "0"],
+            &[
+                "Layout", "", "0", "", "Layout", "", "0", "", "Layout", "", "0", "",
+            ],
         );
         run(&mut doc, &["NumberSheets", "A-", "101"]);
         assert_eq!(numbers(&doc), vec!["A-101", "A-102", "A-103"]);
@@ -103,7 +105,7 @@ mod tests {
     #[test]
     fn an_empty_prefix_numbers_from_the_first_number() {
         let mut doc = Document::default();
-        run(&mut doc, &["Layout", "", "0", "Layout", "", "0"]);
+        run(&mut doc, &["Layout", "", "0", "", "Layout", "", "0", ""]);
         run(&mut doc, &["NumberSheets", "", "1"]);
         assert_eq!(numbers(&doc), vec!["1", "2"]);
     }
@@ -113,7 +115,9 @@ mod tests {
         let mut doc = Document::default();
         run(
             &mut doc,
-            &["Layout", "", "0", "Layout", "", "0", "Layout", "", "0"],
+            &[
+                "Layout", "", "0", "", "Layout", "", "0", "", "Layout", "", "0", "",
+            ],
         );
         let ids: Vec<u64> = doc.layouts().iter().map(|l| l.id).collect();
         let folder = curva_document::layout_folders::FOLDER;
@@ -134,7 +138,7 @@ mod tests {
     #[test]
     fn numbering_is_one_undo_step() {
         let mut doc = Document::default();
-        run(&mut doc, &["Layout", "", "0", "Layout", "", "0"]);
+        run(&mut doc, &["Layout", "", "0", "", "Layout", "", "0", ""]);
         run(&mut doc, &["NumberSheets", "S-", "10"]);
         assert_eq!(numbers(&doc), vec!["S-10", "S-11"]);
         assert!(doc.undo());

@@ -22,6 +22,7 @@ fn size_rows(
     doc: &Document,
     layout: u64,
     frame: u64,
+    locked: bool,
 ) -> Option<[f64; 2]> {
     let paper_mm = doc.layout(layout).map_or(1.0, |l| l.unit.millimetres());
     let size = doc
@@ -39,7 +40,8 @@ fn size_rows(
             .speed(1.0)
             .range(1.0..=f64::MAX)
             .suffix(" mm");
-        if ui.add(edit).changed() {
+        // A locked detail shows its size as it is: the rows cannot take a value.
+        if ui.add_enabled(!locked, edit).changed() {
             let mut sized = size;
             sized[axis] = mm / paper_mm;
             resized = Some(sized);
@@ -61,11 +63,16 @@ impl Curva {
         let mut resized: Option<[f64; 2]> = None;
         egui::Grid::new("detail properties").show(ui, |ui| {
             ui.label(say("ui.detail.projection"));
-            ui_kit::dropdown(ui, "detail projection", changed.projection.clone(), |ui| {
-                for key in DETAIL_VIEWS {
-                    ui_kit::pick(ui, &mut changed.projection, key.to_owned(), key);
-                }
-            });
+            // A locked detail keeps its view: its projection is shown, not changed.
+            if detail.locked {
+                ui.label(changed.projection.clone());
+            } else {
+                ui_kit::dropdown(ui, "detail projection", changed.projection.clone(), |ui| {
+                    for key in DETAIL_VIEWS {
+                        ui_kit::pick(ui, &mut changed.projection, key.to_owned(), key);
+                    }
+                });
+            }
             ui.end_row();
             // Another standard view looks its own way; a turned flat view keeps its scale.
             if changed.projection != detail.projection {
@@ -75,39 +82,43 @@ impl Curva {
             }
             if let Some(scale) = changed.scale {
                 ui.label(say("ui.detail.scale"));
-                ui_kit::dropdown(
-                    ui,
-                    "detail scale",
-                    curva_document::layouts::scale_text(scale),
-                    |ui| {
-                        for n in [
-                            1.0, 2.0, 5.0, 10.0, 20.0, 25.0, 50.0, 100.0, 200.0, 250.0, 500.0,
-                            1000.0,
-                        ] {
-                            let value = 1.0 / n;
-                            if ui_kit::choice(
-                                ui,
-                                (scale - value).abs() < 1e-12,
-                                curva_document::layouts::scale_text(value),
-                            )
-                            .clicked()
-                            {
-                                changed.scale = Some(value);
+                if detail.locked {
+                    ui.label(curva_document::layouts::scale_text(scale));
+                } else {
+                    ui_kit::dropdown(
+                        ui,
+                        "detail scale",
+                        curva_document::layouts::scale_text(scale),
+                        |ui| {
+                            for n in [
+                                1.0, 2.0, 5.0, 10.0, 20.0, 25.0, 50.0, 100.0, 200.0, 250.0, 500.0,
+                                1000.0,
+                            ] {
+                                let value = 1.0 / n;
+                                if ui_kit::choice(
+                                    ui,
+                                    (scale - value).abs() < 1e-12,
+                                    curva_document::layouts::scale_text(value),
+                                )
+                                .clicked()
+                                {
+                                    changed.scale = Some(value);
+                                }
                             }
-                        }
-                        for n in [2.0, 5.0, 10.0] {
-                            if ui_kit::choice(
-                                ui,
-                                (scale - n).abs() < 1e-12,
-                                curva_document::layouts::scale_text(n),
-                            )
-                            .clicked()
-                            {
-                                changed.scale = Some(n);
+                            for n in [2.0, 5.0, 10.0] {
+                                if ui_kit::choice(
+                                    ui,
+                                    (scale - n).abs() < 1e-12,
+                                    curva_document::layouts::scale_text(n),
+                                )
+                                .clicked()
+                                {
+                                    changed.scale = Some(n);
+                                }
                             }
-                        }
-                    },
-                );
+                        },
+                    );
+                }
                 ui.end_row();
             }
             resized = size_rows(
@@ -116,6 +127,7 @@ impl Curva {
                 &self.doc,
                 layout,
                 frame,
+                detail.locked,
             )
             .or(resized);
             ui.label(say("ui.detail.display"));
@@ -140,6 +152,17 @@ impl Curva {
         changed: curva_document::layouts::Detail,
         resized: Option<[f64; 2]>,
     ) {
+        // A locked detail keeps its view (projection, scale, look and pan); only its display style
+        // and its lock can change.
+        let changed = if detail.locked {
+            curva_document::layouts::Detail {
+                display: changed.display,
+                locked: changed.locked,
+                ..detail.clone()
+            }
+        } else {
+            changed
+        };
         if changed != *detail {
             self.undoable(|doc| doc.change_detail(frame, |d| *d = changed));
         }
@@ -441,11 +464,47 @@ impl Curva {
         }
     }
 
+    /// The open sheet's margins, top, right, bottom and left, in its own unit; each change is one undo step.
+    fn sheet_properties(&mut self, ui: &mut egui::Ui, sheet: u64) {
+        let Some(unit) = self.doc.layout(sheet).map(|l| l.unit) else {
+            return;
+        };
+        let say = |key: &'static str| self.text.render(&Message::new(key));
+        ui_kit::section(ui, say("ui.sheet"));
+        let mut margins = self.doc.sheet_margins(sheet);
+        let mut changed = false;
+        egui::Grid::new("sheet margins").show(ui, |ui| {
+            let rows = [
+                "ui.sheet.top",
+                "ui.sheet.right",
+                "ui.sheet.bottom",
+                "ui.sheet.left",
+            ];
+            for (margin, key) in margins.iter_mut().zip(rows) {
+                ui.label(say(key));
+                let edit = egui::DragValue::new(margin)
+                    .speed(0.5)
+                    .range(0.0..=f64::MAX)
+                    .suffix(format!(" {}", unit.symbol()));
+                changed |= ui.add(edit).changed();
+                ui.end_row();
+            }
+        });
+        if changed {
+            self.undoable(|doc| {
+                doc.set_sheet_margins(sheet, margins);
+            });
+        }
+    }
+
     pub(crate) fn properties_panel(&mut self, ui: &mut egui::Ui) {
         ui_kit::heading(ui, self.text.render(&Message::new("ui.properties")));
         let selection = self.doc.selection();
         if selection.is_empty() {
             ui.label(self.text.render(&Message::new("ui.properties.none")));
+            if let Some(sheet) = self.doc.space() {
+                self.sheet_properties(ui, sheet);
+            }
             return;
         }
         ui.label(self.text.render(&Message::with(

@@ -910,3 +910,52 @@ fn block_definitions_without_instances_are_kept() {
     let (again, _) = curva_3dm::import::open(&back);
     assert_eq!(again.definitions().len(), 3);
 }
+
+#[test]
+fn rhinos_named_views_go_in_a_named_views_folder() {
+    // Made in Rhino 8 with named views: each comes in listed in the "Named views" folder.
+    let (doc, _) = open("v7_named_views.3dm");
+    let folder = doc.views_in_folder(Some("Named views"));
+    assert!(!folder.is_empty(), "{:?}", doc.view_folders());
+    assert_eq!(folder.len(), doc.views().len(), "every named view is in it");
+}
+
+#[test]
+fn a_named_view_whose_name_is_held_gets_a_number_and_nothing_is_lost() {
+    let data = std::fs::read(format!(
+        "{}/tests/files/v7_named_views.3dm",
+        env!("CARGO_MANIFEST_DIR")
+    ))
+    .unwrap();
+    let model = curva_3dm::read::read(&data).unwrap();
+    let (mut doc, _) = curva_3dm::import::open(&model);
+    let first = doc.views().len();
+    let report = curva_3dm::import::import(&model, &mut doc);
+    assert_eq!(doc.views().len(), 2 * first, "{}", report.summary());
+    let names: Vec<&str> = doc.views().iter().map(|v| v.name.as_str()).collect();
+    let mut sorted = names.clone();
+    sorted.sort_unstable();
+    sorted.dedup();
+    assert_eq!(
+        sorted.len(),
+        names.len(),
+        "every name is different: {names:?}"
+    );
+}
+
+#[test]
+fn each_imported_detail_shows_a_view_of_its_own_camera_in_its_layouts_folder() {
+    let (doc, _) = open("v8_layout.3dm");
+    let sheet = &doc.state().layouts[0];
+    let detail = &sheet.details[0];
+    let view = doc
+        .detail_view(detail.frame)
+        .expect("the detail shows a view");
+    assert_eq!(view.folder.as_deref(), Some("Plan"));
+    assert_eq!(view.kind, detail.projection);
+    assert!((view.distance - detail.distance).abs() < 1e-9);
+    assert_eq!(view.scale, detail.scale);
+    assert_eq!(view.locked, detail.locked);
+    assert_eq!(view.target, detail.target);
+    assert!(!doc.views_in_folder(Some("Plan")).is_empty());
+}

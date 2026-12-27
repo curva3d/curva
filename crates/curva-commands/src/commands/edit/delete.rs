@@ -13,6 +13,22 @@ impl Command for Delete {
         let Some(chosen) = objects_or_selection(doc, answer) else {
             return ask_objects("prompt.delete.objects");
         };
+        // An object on a locked layer stays, as does a locked detail's frame; either refuses the whole delete.
+        let state = doc.state();
+        if chosen.iter().any(|id| {
+            state
+                .objects
+                .iter()
+                .any(|o| o.id == *id && state.layer_locked(o.layer))
+        }) {
+            return Step::Failed(Message::new("error.layer_locked_delete"));
+        }
+        if chosen
+            .iter()
+            .any(|id| doc.detail_of(*id).is_some_and(|(_, d)| d.locked))
+        {
+            return Step::Failed(Message::new("error.detail_locked_delete"));
+        }
         doc.remove(&chosen);
         Step::Done(Some(Message::with(
             "done.delete",

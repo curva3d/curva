@@ -74,12 +74,26 @@ impl Detail {
             self.stage = Stage::ScaleOf(frames);
             return Step::Failed(Message::with("error.detail_scale", vec![text]));
         };
+        let mut set = 0;
+        let mut locked = 0;
         for frame in &frames {
-            doc.change_detail(*frame, |d| {
-                if d.is_flat() {
-                    d.scale = Some(scale);
-                }
-            });
+            let Some((_, detail)) = doc.detail_of(*frame) else {
+                continue;
+            };
+            if detail.locked {
+                locked += 1;
+            } else if detail.is_flat() {
+                doc.change_detail(*frame, |d| d.scale = Some(scale));
+                set += 1;
+            }
+        }
+        // Nothing set is a refusal with its reason, not a success.
+        if set == 0 {
+            return Step::Failed(Message::new(if locked > 0 {
+                "error.detail_locked"
+            } else {
+                "error.detail_not_plan"
+            }));
         }
         Step::Done(Some(Message::with(
             "done.detail_scaled",
@@ -106,6 +120,17 @@ impl Detail {
             .iter()
             .filter(|frame| doc.resize_detail(**frame, width, height))
             .count();
+        // Nothing resized: say why, rather than "0 details resized".
+        if sized == 0 {
+            let locked = frames
+                .iter()
+                .any(|frame| doc.detail_of(*frame).is_some_and(|(_, d)| d.locked));
+            return Step::Failed(Message::new(if locked {
+                "error.detail_locked"
+            } else {
+                "error.detail_size"
+            }));
+        }
         Step::Done(Some(Message::with(
             "done.detail_sized",
             vec![sized.to_string()],
@@ -252,8 +277,9 @@ impl Command for Detail {
                 }
                 self.make(doc, layout, a, b)
             }
-            (Stage::Details(word), Some(Answer::Objects(ids))) => {
-                let frames = details_among(doc, &ids);
+            (Stage::Details(word), answer @ (None | Some(Answer::Objects(_)))) => {
+                // With no answer, the selection is taken, as the other commands take it.
+                let frames = details_among(doc, &chosen(doc, &answer));
                 if frames.is_empty() {
                     return Step::Failed(Message::new("error.detail_none_picked"));
                 }
@@ -287,6 +313,12 @@ impl Command for Detail {
             (Stage::HeightOf(frames, width), Some(Answer::Number(height))) => {
                 self.height_of(doc, frames, width, height)
             }
+            // Enter before the answer a step needs: the command ends and says what was missing.
+            (Stage::OtherCorner(_), None) => Step::Failed(Message::new("error.detail_need_corner")),
+            (Stage::ScaleOf(_), None) => Step::Failed(Message::new("error.detail_need_scale")),
+            (Stage::SizeOf(_) | Stage::HeightOf(..), None) => {
+                Step::Failed(Message::new("error.detail_need_number"))
+            }
             _ => unexpected(),
         }
     }
@@ -305,7 +337,7 @@ mod tests {
         let mut doc = Document::default();
         doc.add(Curve::line([0.0; 3], [10_000.0, 0.0, 0.0]).unwrap());
         doc.add(Curve::line([0.0; 3], [0.0, 5_000.0, 0.0]).unwrap());
-        run(&mut doc, &["Layout", "", "0"]);
+        run(&mut doc, &["Layout", "", "0", ""]);
         doc
     }
 
@@ -440,7 +472,7 @@ mod tests {
     fn a_detail_frames_walls_where_they_stand() {
         let mut doc = Document::default();
         wall_from(&mut doc, 30_000.0);
-        run(&mut doc, &["Layout", "", "0"]);
+        run(&mut doc, &["Layout", "", "0", ""]);
         run(&mut doc, &["Detail", "20,20", "220,170"]);
         assert!(
             (target_x(&doc) - 32_500.0).abs() < 1e-6,
@@ -453,7 +485,7 @@ mod tests {
     fn a_detail_frames_a_block_where_it_stands() {
         let mut doc = Document::default();
         block_from(&mut doc, 40_000.0);
-        run(&mut doc, &["Layout", "", "0"]);
+        run(&mut doc, &["Layout", "", "0", ""]);
         run(&mut doc, &["Detail", "20,20", "220,170"]);
         assert!(
             (target_x(&doc) - 40_500.0).abs() < 1e-6,
@@ -468,7 +500,7 @@ mod tests {
         doc.add_body(Body::cuboid([0.0; 3], [1_000.0; 3]).unwrap());
         wall_from(&mut doc, 30_000.0);
         block_from(&mut doc, 40_000.0);
-        run(&mut doc, &["Layout", "", "0"]);
+        run(&mut doc, &["Layout", "", "0", ""]);
         run(&mut doc, &["Detail", "20,20", "220,170"]);
         // The extent runs from 0 (the solid) to 41 m (the block's far face): its middle is 20.5 m.
         assert!(

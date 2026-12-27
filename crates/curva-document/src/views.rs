@@ -63,24 +63,27 @@ pub struct SavedView {
     /// crops were kept.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub crop: Option<ViewCrop>,
+    /// The folder it is listed in on the Views panel (spec `layouts-and-views-panels.md` §2.1);
+    /// `None` puts it in the kind's default folder. Files leave out none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub folder: Option<String>,
+    /// For a flat view, paper length per model length, as a detail's scale is (1:50 is 0.02);
+    /// `None` for a perspective view, and for one saved before scales were kept.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scale: Option<f64>,
+    /// The way a detail that showed this view looked, where that is not its standard view's (a
+    /// turned or perspective view). Only set for views made from details (#1387); files leave it out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub look: Option<crate::layouts::DetailLook>,
+    /// The display mode a detail that showed this view drew it in, by name. Only set for views made
+    /// from details; files leave it out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub display: Option<String>,
 }
 
 impl Document {
-    /// The saved views, oldest first.
-    #[must_use]
-    pub fn views(&self) -> &[SavedView] {
-        &self.views
-    }
-
-    /// The saved view with this name, ignoring case.
-    #[must_use]
-    pub fn saved_view(&self, name: &str) -> Option<&SavedView> {
-        self.views
-            .iter()
-            .find(|view| view.name.eq_ignore_ascii_case(name))
-    }
-
-    /// A view id no saved view has had this session, so a detail link never comes to point at another view.
+    /// A view id no saved view has had this session, so a detail link never comes to point at
+    /// another view.
     fn new_view_id(&mut self) -> u64 {
         let highest = self.views.iter().map(|v| v.id).max().unwrap_or(0);
         self.next_view_id = self.next_view_id.max(highest) + 1;
@@ -103,6 +106,20 @@ impl Document {
         self.views.iter().find(|v| v.id == id)
     }
 
+    /// The saved views, oldest first.
+    #[must_use]
+    pub fn views(&self) -> &[SavedView] {
+        &self.views
+    }
+
+    /// The saved view with this name, ignoring case.
+    #[must_use]
+    pub fn saved_view(&self, name: &str) -> Option<&SavedView> {
+        self.views
+            .iter()
+            .find(|view| view.name.eq_ignore_ascii_case(name))
+    }
+
     /// Saves a view, replacing one with the same name. A view that is replaced keeps its id, so the details that
     /// refer to it still find it.
     pub fn save_view(&mut self, mut view: SavedView) {
@@ -118,6 +135,11 @@ impl Document {
             None if view.id != 0 && !self.views.iter().any(|held| held.id == view.id) => view.id,
             None => self.new_view_id(),
         };
+        self.keep_view(view);
+    }
+
+    /// Puts a view in place of the one with its name, or adds it.
+    fn keep_view(&mut self, view: SavedView) {
         match self
             .views
             .iter_mut()
@@ -156,6 +178,18 @@ impl Document {
 
     /// Forgets a saved view. Returns false if there was none with that name.
     pub fn delete_view(&mut self, name: &str) -> bool {
+        // Details that show the view keep their picture and lose the link to it.
+        let gone: Vec<u64> = self
+            .views
+            .iter()
+            .filter(|v| v.name.eq_ignore_ascii_case(name))
+            .map(|v| v.id)
+            .collect();
+        for id in gone {
+            // Its own annotation goes with it, in the same undo step (spec §2.2a).
+            self.remove_view_annotation(id);
+            self.state.detail_views.retain(|_, held| *held != id);
+        }
         let before = self.views.len();
         self.views
             .retain(|view| !view.name.eq_ignore_ascii_case(name));
@@ -233,6 +267,40 @@ impl Document {
 
     /// Renames a saved view. False if there was none called `old`, or `new` is another one's
     /// name (#776).
+    /// Marks the view called `name` locked or unlocked. Returns whether there is such a view.
+    pub fn set_view_locked(&mut self, name: &str, locked: bool) -> bool {
+        match self
+            .views
+            .iter_mut()
+            .find(|v| v.name.eq_ignore_ascii_case(name))
+        {
+            Some(view) => {
+                view.locked = locked;
+                true
+            }
+            None => false,
+        }
+    }
+
+    /// Puts a view in place of the one with its id, whatever either is called.
+    pub(crate) fn put_view(&mut self, view: SavedView) {
+        if let Some(held) = self.views.iter_mut().find(|held| held.id == view.id) {
+            *held = view;
+        }
+    }
+
+    /// Renames the view with an id, as [`Self::rename_view`].
+    pub fn rename_view_by_id(&mut self, id: u64, new: &str) -> bool {
+        let old = self.view_by_id(id).map(|view| view.name.clone());
+        old.is_some_and(|old| self.rename_view(&old, new))
+    }
+
+    /// Forgets the view with an id, as [`Self::delete_view`].
+    pub fn delete_view_by_id(&mut self, id: u64) -> bool {
+        let name = self.view_by_id(id).map(|view| view.name.clone());
+        name.is_some_and(|name| self.delete_view(&name))
+    }
+
     pub fn rename_view(&mut self, old: &str, new: &str) -> bool {
         let taken = self
             .views
@@ -267,10 +335,26 @@ mod tests {
         assert_eq!(back.lens, Some(28.0));
     }
 
+    #[test]
+    fn views_saved_before_ids_are_each_given_their_own_on_opening() {
+        let mut doc = Document::default();
+        doc.views.push(view("A", 5.0));
+        doc.views.push(view("B", 6.0));
+        doc.give_missing_view_ids();
+        let ids: Vec<u64> = doc.views().iter().map(|v| v.id).collect();
+        assert!(
+            ids.iter().all(|id| *id != 0),
+            "each view has an id: {ids:?}"
+        );
+        assert_ne!(ids[0], ids[1], "no two views share an id: {ids:?}");
+    }
+
     fn view(name: &str, distance: f64) -> SavedView {
         SavedView {
             id: 0,
             crop: None,
+            look: None,
+            display: None,
             name: name.to_owned(),
             kind: "Perspective".to_owned(),
             target: [1.0, 2.0, 3.0],
@@ -284,6 +368,8 @@ mod tests {
             hidden_layers: None,
             sun: None,
             locked: false,
+            folder: None,
+            scale: None,
         }
     }
 
@@ -380,6 +466,8 @@ mod opened_tests {
         SavedView {
             id: 0,
             crop: None,
+            look: None,
+            display: None,
             name: name.to_owned(),
             kind: kind.to_owned(),
             target: [0.0; 3],
@@ -393,6 +481,8 @@ mod opened_tests {
             hidden_layers: None,
             sun: None,
             locked: false,
+            folder: None,
+            scale: None,
         }
     }
 
@@ -534,5 +624,24 @@ mod save_again_tests {
         let other = doc.saved_view("Other").expect("the view").id;
         assert_ne!(other, first);
         assert_eq!(doc.views().len(), 2);
+impl Document {
+    /// The saved view the active viewport shows, or `None` for the model (spec §2.2a). Not saved,
+    /// and not part of undo.
+    pub fn set_active_view(&mut self, view: Option<u64>) {
+        self.active_view = view;
+    }
+
+    /// The saved view the active viewport shows, if any.
+    #[must_use]
+    pub fn active_view(&self) -> Option<u64> {
+        self.active_view
+    }
+
+    /// The view of the detail being worked in on a sheet, or `None`. Not saved, not undone.
+    pub fn set_entered_view(&mut self, view: Option<u64>) {
+        self.entered_view = view;
+    }
+}
+
     }
 }

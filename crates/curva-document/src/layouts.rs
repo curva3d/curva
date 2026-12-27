@@ -25,6 +25,9 @@ impl PaperUnit {
     }
 }
 
+/// ISO 5457's margins in millimetres, top, right, bottom and left: a 20 mm filing margin on the left, 10 mm elsewhere.
+pub const ISO_MARGINS_MM: [f64; 4] = [10.0, 10.0, 10.0, 20.0];
+
 /// A paper sheet.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Layout {
@@ -297,6 +300,29 @@ pub fn paper_size(name: &str) -> Option<PaperSize> {
 }
 
 impl Document {
+    /// The margins of sheet `id` in its units, top, right, bottom and left: its own, else the standard ones for its
+    /// unit (ISO's in millimetres, and half an inch on an inch sheet, as ANSI's border has).
+    #[must_use]
+    pub fn sheet_margins(&self, id: u64) -> [f64; 4] {
+        if let Some(own) = self.state.sheet_margins.get(&id) {
+            return *own;
+        }
+        match self.layout(id).map(|l| l.unit) {
+            Some(PaperUnit::Inches) => [0.5; 4],
+            _ => ISO_MARGINS_MM,
+        }
+    }
+
+    /// Sets the margins of sheet `id`, in its units. False if there is no such sheet, or a margin is negative or not a
+    /// number.
+    pub fn set_sheet_margins(&mut self, id: u64, margins: [f64; 4]) -> bool {
+        if self.layout(id).is_none() || margins.iter().any(|m| !m.is_finite() || *m < 0.0) {
+            return false;
+        }
+        self.state.sheet_margins.insert(id, margins);
+        true
+    }
+
     /// The layouts, in their order.
     #[must_use]
     pub fn layouts(&self) -> &[Layout] {
@@ -402,8 +428,17 @@ impl Document {
         let mut layout = self.state.layouts[index].clone();
         layout.id = copy;
         layout.name = name;
-        // No two sheets have the same number.
+        // The copy takes the next number, so no two sheets have the same one.
+        let number = self.next_sheet_number();
         layout.user_text.remove(crate::layout_folders::NUMBER);
+        if !number.is_empty() {
+            layout
+                .user_text
+                .insert(crate::layout_folders::NUMBER.to_owned(), number);
+        }
+        if let Some(own) = self.state.sheet_margins.get(&id).copied() {
+            self.state.sheet_margins.insert(copy, own);
+        }
         self.state.layouts.insert(index + 1, layout);
         let on_it: Vec<Object> = self
             .state
@@ -577,13 +612,27 @@ impl Document {
     }
 
     /// Changes the detail framed by `frame`.
-    pub fn change_detail(&mut self, frame: u64, change: impl FnOnce(&mut Detail)) {
+    /// Changes the detail framed by `frame`. A locked detail keeps its view (projection, target,
+    /// distance, scale and look), so a change to any of them is refused whole and this returns
+    /// false; its display style and lock still change. False too when no detail has the frame.
+    pub fn change_detail(&mut self, frame: u64, change: impl FnOnce(&mut Detail)) -> bool {
         for layout in &mut self.state.layouts {
             if let Some(detail) = layout.details.iter_mut().find(|d| d.frame == frame) {
-                change(detail);
-                return;
+                let mut next = detail.clone();
+                change(&mut next);
+                let same_view = next.projection == detail.projection
+                    && next.target == detail.target
+                    && next.distance == detail.distance
+                    && next.scale == detail.scale
+                    && next.look == detail.look;
+                if detail.locked && !same_view {
+                    return false;
+                }
+                *detail = next;
+                return true;
             }
         }
+        false
     }
 
     /// Sets the size of the detail framed by `frame` on the sheet to `width` by `height`, keeping its low corner. Its
@@ -593,9 +642,13 @@ impl Document {
         if !(width > 0.0 && height > 0.0) {
             return false;
         }
-        let Some((layout, _)) = self.detail_of(frame) else {
+        let Some((layout, detail)) = self.detail_of(frame) else {
             return false;
         };
+        // A locked detail keeps its size.
+        if detail.locked {
+            return false;
+        }
         let Some((_, [low, _])) = self
             .details_on(layout)
             .into_iter()
@@ -732,5 +785,37 @@ mod crop_file_tests {
         });
         let back: Detail = serde_json::from_str(&serde_json::to_string(&detail).unwrap()).unwrap();
         assert_eq!(back.crop, detail.crop);
+    }
+}
+
+mod margin_tests {
+    use super::*;
+
+    #[test]
+    fn a_sheet_has_the_standard_margins_until_it_sets_its_own_and_a_copy_keeps_them() {
+        let mut doc = Document::default();
+        let id = doc.add_layout("A".to_owned(), paper_size("A3").unwrap(), true);
+        assert_eq!(doc.sheet_margins(id), ISO_MARGINS_MM);
+        assert!(doc.set_sheet_margins(id, [15.0, 12.0, 15.0, 25.0]));
+        assert_eq!(doc.sheet_margins(id), [15.0, 12.0, 15.0, 25.0]);
+        let copy = doc.copy_layout(id, "B".to_owned()).unwrap();
+        assert_eq!(doc.sheet_margins(copy), [15.0, 12.0, 15.0, 25.0]);
+    }
+
+    #[test]
+    fn a_margin_that_is_negative_or_not_a_number_is_refused_and_nothing_changes() {
+        let mut doc = Document::default();
+        let id = doc.add_layout("A".to_owned(), paper_size("A3").unwrap(), true);
+        assert!(!doc.set_sheet_margins(id, [10.0, -1.0, 10.0, 10.0]));
+        assert!(!doc.set_sheet_margins(id, [f64::NAN, 10.0, 10.0, 10.0]));
+        assert!(!doc.set_sheet_margins(999, [10.0; 4]));
+        assert_eq!(doc.sheet_margins(id), ISO_MARGINS_MM);
+    }
+
+    #[test]
+    fn an_inch_sheet_has_half_an_inch_all_round() {
+        let mut doc = Document::default();
+        let id = doc.add_layout_sized("ANSI".to_owned(), [17.0, 11.0], PaperUnit::Inches);
+        assert_eq!(doc.sheet_margins(id), [0.5; 4]);
     }
 }

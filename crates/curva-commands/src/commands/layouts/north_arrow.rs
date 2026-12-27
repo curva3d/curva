@@ -83,7 +83,7 @@ mod tests {
     #[test]
     fn a_north_arrow_is_placed_on_the_sheet() {
         let mut doc = Document::default();
-        run(&mut doc, &["Layout", "", "0"]);
+        run(&mut doc, &["Layout", "", "0", ""]);
         run(&mut doc, &["NorthArrow", "30,30"]);
         assert!(
             doc.state()

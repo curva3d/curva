@@ -125,6 +125,26 @@ impl Document {
         self.set_layout_text(id, NUMBER, number.as_deref().unwrap_or(""));
     }
 
+    /// The number a new sheet takes: the one after the last numbered sheet's, in its series (A-101 gives A-102), or the
+    /// first free whole number (1, then 2) when no sheet has a series to follow. Never a number a sheet has.
+    #[must_use]
+    pub fn next_sheet_number(&self) -> String {
+        let last = self
+            .state
+            .layouts
+            .iter()
+            .rev()
+            .filter_map(|l| l.number())
+            .find(|number| !number.is_empty());
+        if let Some(next) = last.and_then(|number| self.next_number(number)) {
+            return next;
+        }
+        (1u64..)
+            .map(|n| n.to_string())
+            .find(|candidate| !self.is_taken(candidate))
+            .unwrap_or_default()
+    }
+
     /// `base` when no sheet has that name yet, else `base` with the next free number after it, such as `A3 2`.
     #[must_use]
     pub fn unused_layout_name(&self, base: &str) -> String {

@@ -89,6 +89,7 @@ mod selection_filter;
 mod selection_menu;
 mod settings;
 mod sheet_export;
+mod sheet_drop;
 mod sheet_thumbs;
 mod sheets;
 mod sheets_png;
@@ -109,6 +110,7 @@ mod ui_checks;
 mod ui_kit;
 mod ui_pictures;
 mod updates;
+mod view_pictures;
 mod viewports;
 mod wall_arrows;
 mod wall_dimensions;
@@ -571,6 +573,7 @@ impl Curva {
         self.drags.observe(&mut self.doc, down, escape);
         self.take_ui_harnesses(ui);
         self.apply_theme(ui.ctx());
+        self.sync_sheet_title_block();
         self.serve_file_dialogs(frame);
         // A live remake that took over its wait is applied here when it finishes.
         if ui.input(|i| i.key_pressed(egui::Key::Escape)) {

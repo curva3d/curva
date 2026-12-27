@@ -187,6 +187,20 @@ fn undo_settings(
 }
 
 impl Curva {
+    /// Keeps the Layout command's title block answer in Settings, so it holds for every session and file: a
+    /// document with no answer of its own takes Settings', and a change the command makes is saved.
+    pub(crate) fn sync_sheet_title_block(&mut self) {
+        let wanted = self
+            .doc
+            .new_sheet_title_block
+            .unwrap_or(self.settings.new_sheet_title_block);
+        self.doc.new_sheet_title_block = Some(wanted);
+        if wanted != self.settings.new_sheet_title_block {
+            self.settings.new_sheet_title_block = wanted;
+            self.save_settings();
+        }
+    }
+
     /// Puts the chosen theme in use (or the system's), when it changes: the interface's look,
     /// the viewports' grids and the colours objects are drawn in.
     pub(crate) fn apply_theme(&mut self, ctx: &egui::Context) {
