@@ -778,6 +778,11 @@ impl Processor {
                 if let Some(message) = message {
                     self.say(&message);
                 }
+                // The lock counted the hidden and locked objects it left alone: one line says so.
+                let left = doc.take_left_out();
+                if left > 0 {
+                    self.say(&Message::with("done.left_out", vec![left.to_string()]));
+                }
                 self.say_openings_stayed(doc);
                 self.history.end();
                 self.show_opened(doc);

@@ -139,6 +139,9 @@ struct Step {
 /// An open model.
 #[derive(Debug, Default)]
 pub struct Document {
+    /// How many objects the change path left alone, because they are hidden or locked, since the
+    /// command began. The command runner reads and clears it.
+    left_out: usize,
     state: State,
     selection: BTreeSet<u64>,
     /// Earlier states, each with the selection that came with it, newest last.
@@ -353,7 +356,7 @@ impl Document {
 
     /// Replaces an object's curve, keeping its id and layer.
     pub fn replace(&mut self, id: u64, curve: Curve) {
-        if self.movable_of(&[id]).is_empty() {
+        if self.count_left(&[id]).is_empty() {
             return;
         }
         if let Some(object) = self.state.object_mut(id) {
@@ -533,7 +536,7 @@ impl Document {
 
     /// Moves objects by a vector. Hidden objects and those on a locked layer do not move.
     pub fn translate(&mut self, ids: &[u64], by: Point) {
-        let ids = self.movable_of(ids);
+        let ids = self.count_left(ids);
         self.translate_all(&ids, by);
     }
 
@@ -555,7 +558,7 @@ impl Document {
 
     /// Turns, mirrors or resizes objects. Hidden objects and those on a locked layer do not move.
     pub fn transform(&mut self, ids: &[u64], change: &Similarity) {
-        let ids = self.movable_of(ids);
+        let ids = self.count_left(ids);
         self.transform_all(&ids, change);
     }
 
@@ -584,6 +587,23 @@ impl Document {
     #[must_use]
     pub fn movable_selection(&self) -> Vec<u64> {
         self.movable_of(&self.selection())
+    }
+
+    /// Of `ids`, those that may move, and the count of the others is added to the command's count
+    /// of objects left alone. The change path calls this, so every command is counted in one place.
+    pub(crate) fn count_left(&mut self, ids: &[u64]) -> Vec<u64> {
+        let kept = self.movable_of(ids);
+        let existing = ids
+            .iter()
+            .filter(|id| self.state.objects.iter().any(|object| object.id == **id))
+            .count();
+        self.left_out += existing - kept.len();
+        kept
+    }
+
+    /// How many objects the lock left alone since this was last asked; the count is cleared.
+    pub fn take_left_out(&mut self) -> usize {
+        std::mem::take(&mut self.left_out)
     }
 
     /// Of `ids`, those that may move: not hidden, and not on a locked layer. Every change of

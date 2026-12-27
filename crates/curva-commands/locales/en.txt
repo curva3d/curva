@@ -269,6 +269,7 @@ error.tilt_wall = A wall stands upright, so it cannot be tilted about a horizont
 error.setpt_architecture = SetPt moves curves and points only. Walls, doors, text and other architecture are not moved by it: move them with Move, or pick curves and try again.
 error.flip_architecture = Walls and doors cannot be flipped yet: the wall flip that turns them is not in this version. Pick curves or surfaces to flip, or wait for the wall flip.
 done.flip_left = Flipped {0} objects. {1} walls and doors were left as they are: the wall flip that turns them is not in this version.
+done.left_out = {0} hidden or locked objects were left as they are.
 done.deform_left = Changed {0} objects. {1} walls, doors and other architecture, hidden or locked objects were left as they are.
 done.scale_left = Scaled {0} objects. {1} were left as they are: hidden, locked, or doors, windows, slabs and beams.
 done.array_left = Made {0} copies. {1} hidden or locked objects were left out.

@@ -563,6 +563,7 @@ mod tests {
     /// remakes forced: every remake now runs on its own thread.
     fn overlapping_pair() -> (Document, u64, u64, u64) {
         let mut doc = Document {
+            left_out: 0,
             remake_wait: Some(std::time::Duration::ZERO),
             ..Document::default()
         };

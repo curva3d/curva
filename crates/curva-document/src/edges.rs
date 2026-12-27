@@ -52,7 +52,7 @@ impl Document {
 
     /// Replaces an object's shape, keeping its id, layer and name.
     pub fn replace_shape(&mut self, id: u64, shape: Shape) {
-        if self.movable_of(&[id]).is_empty() {
+        if self.count_left(&[id]).is_empty() {
             return;
         }
         self.replace_shape_all(id, shape);
