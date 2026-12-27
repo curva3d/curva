@@ -411,6 +411,84 @@ fn the_metre_and_millimetre_houses_have_their_openings_at_the_same_distances() {
     }
 }
 
+/// A millimetre distance as typed in a model whose unit is `mm_per_unit` millimetres.
+fn in_unit(mm: f64, mm_per_unit: f64) -> String {
+    format!("{}", mm / mm_per_unit)
+}
+
+#[test]
+fn the_metre_and_millimetre_houses_move_the_north_wall_to_the_same_volume_and_back() {
+    for mm_per_unit in [1.0, 1000.0] {
+        let mut doc = house(mm_per_unit, false);
+        let walls = walls_of(&doc);
+        doc.select(&[walls[2]]);
+        run(
+            &mut doc,
+            &["move", "0,0", &format!("0,{}", in_unit(500.0, mm_per_unit))],
+        );
+        assert!(
+            (volume_in_m3(&doc, mm_per_unit) - 26.1).abs() < 1e-6,
+            "{mm_per_unit}: {}",
+            volume_in_m3(&doc, mm_per_unit)
+        );
+        assert!(doc.undo(), "{mm_per_unit}: one undo");
+        assert!((volume_in_m3(&doc, mm_per_unit) - 25.2).abs() < 1e-6);
+        assert!(doc.redo(), "{mm_per_unit}: one redo");
+        assert!((volume_in_m3(&doc, mm_per_unit) - 26.1).abs() < 1e-6);
+    }
+}
+
+#[test]
+fn the_metre_and_millimetre_houses_change_height_to_the_same_volume_in_one_undo() {
+    for mm_per_unit in [1.0, 1000.0] {
+        let mut doc = house(mm_per_unit, false);
+        let before = doc.state().clone();
+        for wall in walls_of(&doc) {
+            if let Some(mut object) = doc.opo_object(wall).cloned() {
+                // The unconnected height is kept in metres whatever the model's unit.
+                object
+                    .values
+                    .insert("unconnected_height".into(), serde_json::json!(2.8));
+                doc.replace_shape(wall, curva_document::Shape::Opo(object));
+            }
+        }
+        doc.refresh_history();
+        doc.record_change(before);
+        assert!(
+            (volume_in_m3(&doc, mm_per_unit) - 23.52).abs() < 1e-6,
+            "{mm_per_unit}: {}",
+            volume_in_m3(&doc, mm_per_unit)
+        );
+        assert!(doc.undo());
+        assert!((volume_in_m3(&doc, mm_per_unit) - 25.2).abs() < 1e-6);
+    }
+}
+
+#[test]
+fn the_metre_and_millimetre_houses_save_and_reopen_with_the_same_volume() {
+    for mm_per_unit in [1.0, 1000.0] {
+        let mut doc = house(mm_per_unit, true);
+        let volume = volume_in_m3(&doc, mm_per_unit);
+        let path = std::env::temp_dir().join(format!(
+            "curva-house-unit-{}-{}.curva",
+            mm_per_unit as u64,
+            std::process::id()
+        ));
+        doc.save(&path).expect("saves");
+        let reopened = Document::open(&path).expect("opens");
+        let _ = std::fs::remove_file(&path);
+        assert!(
+            (volume_in_m3(&reopened, mm_per_unit) - volume).abs() < 1e-9,
+            "{mm_per_unit}"
+        );
+        assert_eq!(
+            reopened.state().unit,
+            doc.state().unit,
+            "{mm_per_unit}: the unit"
+        );
+    }
+}
+
 // Step 4, the ground slab, is checked for count and outline only: the slab thickness comes from the
 // OPO slab type, which is not readable from main, so its volume is not hand-worked yet.
 #[test]
