@@ -102,9 +102,7 @@ impl Curva {
     fn colour_cell(&mut self, ui: &mut egui::Ui, layer: &Layer) {
         let mut colour = layer.colour;
         if ui_kit::cell_colour(ui, &mut colour) {
-            for id in self.picked_with(layer.id) {
-                self.doc.set_layer_colour(id, colour);
-            }
+            self.change_layers(layer.id, |doc, id| doc.set_layer_colour(id, colour));
         }
     }
 
