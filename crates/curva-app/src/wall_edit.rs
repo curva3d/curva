@@ -7,14 +7,15 @@ use crate::*;
 use curva_architecture::builder;
 use curva_architecture::doors::is_opening;
 use curva_architecture::walls::{WALL_TYPE, move_corner};
+use curva_commands::DisplayMode;
 use curva_document::opo::PATH;
 use curva_document::{Document, Shape};
 use curva_kernel::Point;
 use curva_kernel::{Body, Curve};
-use curva_viewport::CPlane;
+use curva_viewport::{CPlane, SnapSet, constrained};
 use std::collections::HashSet;
 
-/// A corner grip: the slab it belongs to (`None` for walls) and where it is.
+/// A corner grip: the slab its corner belongs to (`None` for walls) and where it is.
 type Grip = (Option<u64>, Point);
 
 /// Which side of a door an arrow flips.
@@ -117,6 +118,38 @@ fn joined_walls(doc: &Document, corner: Point) -> Vec<u64> {
     cluster
 }
 
+/// What a drag of a point it holds shows while it lasts: a slab's outline as it would be moved, a
+/// space's room where the point lands, or else a cross at the point, so the point follows the
+/// pointer and does not wait for the release.
+fn owner_preview(doc: &Document, owner: u64, from: Point, to: Point) -> (Vec<Curve>, Vec<Body>) {
+    if doc.opo_object(owner).is_some() {
+        return slab_edit::preview(doc, owner, from, to);
+    }
+    let room = doc
+        .closed_room_outline(owner, to)
+        .and_then(|outline| Curve::polyline(outline, true).ok());
+    if let Some(room) = room {
+        return (vec![room], Vec::new());
+    }
+    let guide = guide_edit::preview(doc, owner, from, to);
+    if !guide.is_empty() {
+        return (guide, Vec::new());
+    }
+    (cross(to), Vec::new())
+}
+
+/// A small cross at `at`, in the plane of the drag.
+fn cross(at: Point) -> Vec<Curve> {
+    const ARM: f64 = 200.0;
+    [
+        ([at[0] - ARM, at[1], at[2]], [at[0] + ARM, at[1], at[2]]),
+        ([at[0], at[1] - ARM, at[2]], [at[0], at[1] + ARM, at[2]]),
+    ]
+    .into_iter()
+    .filter_map(|(a, b)| Curve::line(a, b).ok())
+    .collect()
+}
+
 /// What a drag shows while it lasts: the walls the corner moves, as they would be once moved, as
 /// lines and as solids. The solids are built without their doors, so the preview stays quick; the
 /// openings come back on release. Empty when no drag is under way, so nothing is left behind.
@@ -124,8 +157,8 @@ pub(crate) fn drag_preview(doc: &Document, drag: Option<&CornerDrag>) -> (Vec<Cu
     let Some(drag) = drag else {
         return (Vec::new(), Vec::new());
     };
-    if let Some(slab) = drag.slab {
-        return slab_edit::preview(doc, slab, drag.from, drag.to);
+    if let Some(owner) = drag.owner {
+        return owner_preview(doc, owner, drag.from, drag.to);
     }
     let mut lines = Vec::new();
     let group = joined_walls(doc, drag.from);
@@ -171,7 +204,7 @@ pub(crate) fn doors_off_walls(doc: &Document, walls: &[u64]) -> usize {
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct CornerDrag {
     /// The slab whose corner it is; `None` for a corner of walls.
-    pub(crate) slab: Option<u64>,
+    pub(crate) owner: Option<u64>,
     /// Where the corner was when the drag began.
     pub(crate) from: Point,
     /// Where the corner is now.
@@ -182,7 +215,7 @@ impl CornerDrag {
     /// A drag of the corner at `from`, not yet moved.
     pub(crate) fn start(from: Point) -> Self {
         Self {
-            slab: None,
+            owner: None,
             from,
             to: from,
         }
@@ -195,8 +228,8 @@ impl CornerDrag {
 
     /// Ends the drag: the corner moves in the model, as one undo step.
     pub(crate) fn commit(self, doc: &mut Document) -> usize {
-        match self.slab {
-            Some(slab) => usize::from(slab_edit::move_corner(doc, slab, self.from, self.to)),
+        match self.owner {
+            Some(owner) => move_owned(doc, owner, self.from, self.to),
             None => move_corner_in_doc(doc, self.from, self.to),
         }
     }
@@ -224,6 +257,16 @@ impl Curva {
             .filter(|wall| selected.contains(wall))
             .flat_map(|wall| corners(&self.doc, wall))
             .map(|at| (None, at))
+            .chain(
+                guide_edit::selected_points(&self.doc)
+                    .into_iter()
+                    .map(|(guide, at)| (Some(guide), at)),
+            )
+            .chain(
+                space_edit::selected_points(&self.doc)
+                    .into_iter()
+                    .map(|(label, at)| (Some(label), at)),
+            )
             .chain(
                 slab_edit::selected_corners(&self.doc)
                     .into_iter()
@@ -310,24 +353,75 @@ impl Curva {
         )
     }
 
-    /// The plan point under the pointer, level with `height`.
+    /// Where the pointer puts a corner in a drag: an object snap in reach (not onto the dragged object
+    /// itself), else the plane under the pointer with Ortho from the held corner and grid snap, as
+    /// drawing does. Alt turns the snaps off and Shift flips Ortho, for the moment.
     fn point_under(
         &self,
         ui: &egui::Ui,
         response: &egui::Response,
         pane: usize,
         size: [f64; 2],
-        height: f64,
+        drag: &CornerDrag,
     ) -> Option<Point> {
         let pos = ui.input(|i| i.pointer.interact_pos())?;
         let local = pos - response.rect.min;
+        let view = &self.panes[pane];
         let level = CPlane {
-            origin: [0.0, 0.0, height],
+            origin: [0.0, 0.0, drag.from[2]],
             ..CPlane::WORLD_XY
         };
-        self.panes[pane]
-            .camera
-            .plane_point([f64::from(local.x), f64::from(local.y)], size, &level)
+        let cursor = [f64::from(local.x), f64::from(local.y)];
+        let (shift, alt, ctrl) =
+            ui.input(|i| (i.modifiers.shift, i.modifiers.alt, i.modifiers.ctrl));
+        let rises = may_rise(&self.doc, drag);
+        if ctrl && rises {
+            // Ctrl runs a railing point up and down its vertical, as a height does in the drawing
+            // commands. A wall's or slab's corner stays level, so there Ctrl does nothing.
+            return view
+                .camera
+                .line_point(cursor, size, drag.from, [0.0, 0.0, 1.0]);
+        }
+        let hit = (!alt)
+            .then(|| self.snap_for_corner(pane, cursor, size, &level))
+            .flatten();
+        let plane = view.camera.plane_point(cursor, size, &level).map(|at| {
+            constrained(
+                &level,
+                at,
+                Some(drag.from),
+                self.ortho != shift,
+                self.grid_snap,
+            )
+        });
+        landing(
+            hit,
+            plane,
+            &dragged_lines(&self.doc, drag),
+            drag.from,
+            rises,
+        )
+    }
+
+    /// The object snap under the cursor in a pane, on the drag's level, as the drawing commands take it.
+    fn snap_for_corner(
+        &self,
+        pane: usize,
+        cursor: [f64; 2],
+        size: [f64; 2],
+        level: &CPlane,
+    ) -> Option<Point> {
+        let view = &self.panes[pane];
+        let set = SnapSet {
+            visible_only: !matches!(view.display, DisplayMode::Wireframe | DisplayMode::Ghosted),
+            ..self.snaps
+        };
+        let hit = self.outlines.snap(&view.camera, cursor, size, &set, None)?;
+        Some(if set.project {
+            aiming::onto(level, hit.point)
+        } else {
+            hit.point
+        })
     }
 
     /// Wall editing in a pane: a press on a corner starts a drag that ends in a commit; Esc
@@ -345,7 +439,7 @@ impl Curva {
                 drag.cancel();
                 return true;
             }
-            if let Some(at) = self.point_under(ui, response, pane, size, drag.from[2]) {
+            if let Some(at) = self.point_under(ui, response, pane, size, &drag) {
                 drag.drag_to(at);
             }
             if response.drag_stopped() {
@@ -373,10 +467,10 @@ impl Curva {
             [f64::from(l.x), f64::from(l.y)]
         };
         if response.drag_started()
-            && let Some((slab, corner)) = press.and_then(|p| self.corner_at(pane, local(p), size))
+            && let Some((owner, corner)) = press.and_then(|p| self.corner_at(pane, local(p), size))
         {
             self.corner_drag = Some(CornerDrag {
-                slab,
+                owner,
                 ..CornerDrag::start(corner)
             });
             return true;
@@ -400,6 +494,18 @@ fn nearest<T>(items: impl Iterator<Item = (T, [f64; 2])>, at: [f64; 2]) -> Optio
         .filter(|(_, reach)| *reach <= crate::PICK_REACH)
         .min_by(|a, b| a.1.total_cmp(&b.1))
         .map(|(item, _)| item)
+}
+
+/// Moves what a corner drag holds, a space's room point or a slab's corner, as one
+/// undo step. Returns how many points moved.
+fn move_owned(doc: &mut Document, owner: u64, from: Point, to: Point) -> usize {
+    if space_edit::move_point(doc, owner, from, to) {
+        return 1;
+    }
+    if guide_edit::move_point(doc, owner, from, to) {
+        return 1;
+    }
+    usize::from(slab_edit::move_corner(doc, owner, from, to))
 }
 
 #[cfg(test)]
@@ -635,5 +741,134 @@ mod tests {
         drag.drag_to([5000.0, 0.0, 0.0]);
         drag.commit(&mut doc);
         assert_eq!(doors_off_walls(&doc, &[wall]), 0, "back to 5 m");
+    }
+}
+
+/// How close a point must be to a dragged object's line to count as on it, in the model's unit.
+const ON_LINE: f64 = 1.0;
+
+/// Where a corner drag lands: the snapped point when it is not on the dragged object's own lines or
+/// at the corner held, otherwise the plane point.
+fn landing(
+    hit: Option<Point>,
+    plane: Option<Point>,
+    dragged: &[Vec<Point>],
+    held: Point,
+    rises: bool,
+) -> Option<Point> {
+    // A point of a wall or slab stays at the height of the corner it holds, so a snap at another
+    // height takes only its x and y.
+    let level = |at: Point| if rises { at } else { [at[0], at[1], held[2]] };
+    match hit.map(level) {
+        Some(at) if !on_lines(at, dragged) && curva_kernel::gap(at, held) >= ON_LINE => Some(at),
+        _ => plane,
+    }
+}
+
+/// Whether a corner drag may change its point's height: only a railing's, whose path may rise and
+/// fall. A wall's path and a slab's outline stay level.
+fn may_rise(doc: &Document, drag: &CornerDrag) -> bool {
+    drag.owner
+        .is_some_and(|owner| is_railing(doc.opo_object(owner)))
+}
+
+/// Whether an object is a railing, whose library type starts with `railing`.
+fn is_railing(object: Option<&curva_document::opo::OpoObject>) -> bool {
+    object.is_some_and(|o| o.opo_type.starts_with("railing"))
+}
+
+/// Whether a point lies on one of the lines: on a segment, or at one of the points of a line.
+fn on_lines(at: Point, lines: &[Vec<Point>]) -> bool {
+    lines.iter().any(|line| {
+        line.iter().any(|&p| curva_kernel::gap(at, p) < ON_LINE)
+            || line
+                .windows(2)
+                .any(|pair| distance_to_segment(at, pair[0], pair[1]) < ON_LINE)
+    })
+}
+
+/// The distance from a point to the segment between two points.
+fn distance_to_segment(at: Point, a: Point, b: Point) -> f64 {
+    let ab: Point = std::array::from_fn(|i| b[i] - a[i]);
+    let ap: Point = std::array::from_fn(|i| at[i] - a[i]);
+    let length_sq: f64 = ab.iter().map(|v| v * v).sum();
+    let t = if length_sq > 0.0 {
+        (ap.iter().zip(&ab).map(|(p, v)| p * v).sum::<f64>() / length_sq).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    curva_kernel::gap(at, std::array::from_fn(|i| a[i] + ab[i] * t))
+}
+
+/// The lines of the object a corner drag moves: a slab's or railing's inputs, or the paths of the
+/// walls joined at the corner. The drag takes no snap from these.
+fn dragged_lines(doc: &Document, drag: &CornerDrag) -> Vec<Vec<Point>> {
+    match drag.owner {
+        Some(owner) => doc
+            .opo_object(owner)
+            .map(|object| object.inputs.values().cloned().collect())
+            .unwrap_or_default(),
+        None => joined_walls(doc, drag.from)
+            .into_iter()
+            .filter_map(|wall| doc.opo_object(wall)?.inputs.get(PATH).cloned())
+            .collect(),
+    }
+}
+
+#[cfg(test)]
+mod snap_tests {
+    use super::*;
+
+    #[test]
+    fn a_snap_to_another_walls_end_lands_exactly_on_it() {
+        let held = [0.0, 0.0, 0.0];
+        let own = vec![vec![[0.0, 0.0, 0.0], [4000.0, 0.0, 0.0]]];
+        let end = [5000.0, 3000.0, 0.0];
+        assert_eq!(
+            landing(Some(end), Some([4990.0, 2990.0, 0.0]), &own, held, true),
+            Some(end)
+        );
+    }
+
+    #[test]
+    fn a_snap_onto_the_dragged_wall_itself_is_not_taken() {
+        let held = [0.0, 0.0, 0.0];
+        let own = vec![vec![[0.0, 0.0, 0.0], [4000.0, 0.0, 0.0]]];
+        let plane = [2000.0, 500.0, 0.0];
+        assert_eq!(
+            landing(Some([2000.0, 0.0, 0.0]), Some(plane), &own, held, true),
+            Some(plane)
+        );
+    }
+
+    #[test]
+    fn no_snap_in_reach_gives_the_plane_point() {
+        let plane = [100.0, 200.0, 0.0];
+        assert_eq!(landing(None, Some(plane), &[], [0.0; 3], true), Some(plane));
+    }
+}
+
+#[cfg(test)]
+mod undo_tests {
+    use super::*;
+    use curva_document::opo::OpoObject;
+
+    #[test]
+    fn a_corner_drag_is_one_undo_step() {
+        let mut doc = Document::default();
+        let wall = doc.add_opo(
+            OpoObject::new(WALL_TYPE).with_input(PATH, vec![[0.0, 0.0, 0.0], [4000.0, 0.0, 0.0]]),
+        );
+        let drag = CornerDrag {
+            owner: None,
+            from: [0.0, 0.0, 0.0],
+            to: [0.0, 1000.0, 0.0],
+        };
+        assert_eq!(drag.commit(&mut doc), 1);
+        let path = &doc.opo_object(wall).expect("the wall").inputs[PATH];
+        assert_eq!(path[0], [0.0, 1000.0, 0.0]);
+        doc.undo();
+        let path = &doc.opo_object(wall).expect("the wall").inputs[PATH];
+        assert_eq!(path[0], [0.0, 0.0, 0.0]);
     }
 }

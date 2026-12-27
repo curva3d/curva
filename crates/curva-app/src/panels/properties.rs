@@ -184,7 +184,7 @@ impl Curva {
                 .desired_width(f32::INFINITY),
         );
         ui.label(say("ui.dot.secondary"));
-        ui.add(egui::TextEdit::singleline(&mut changed.secondary).desired_width(f32::INFINITY));
+        ui.add(ui_kit::field(&mut changed.secondary).desired_width(f32::INFINITY));
         ui.horizontal(|ui| {
             ui.label(say("ui.dot.height"));
             ui.add(egui::DragValue::new(&mut changed.height).range(4.0..=144.0));
@@ -211,13 +211,13 @@ impl Curva {
         let patterns = self.doc.state().patterns();
         ui_kit::dropdown(ui, ("hatch pattern", id), changed.pattern.clone(), |ui| {
             for pattern in &patterns {
-                ui_kit::pick(
+                let row = ui_kit::pick(
                     ui,
                     &mut changed.pattern,
                     pattern.name.clone(),
                     &pattern.name,
-                )
-                .on_hover_text(&pattern.description);
+                );
+                ui_kit::described_beside(row, || pattern.description.clone().into());
             }
         });
         ui.horizontal(|ui| {
@@ -288,7 +288,7 @@ impl Curva {
         let mut typed = held.clone().unwrap_or_else(|| "<>".to_owned());
         ui.horizontal(|ui| {
             ui.label(say("ui.dimension.text"));
-            ui.add(egui::TextEdit::singleline(&mut typed).desired_width(ui_kit::LONG_BOX));
+            ui.add(ui_kit::field(&mut typed).desired_width(ui_kit::LONG_BOX));
         });
         let text = (typed.trim() != "<>" && !typed.trim().is_empty()).then_some(typed);
         if text != held {
@@ -301,6 +301,57 @@ impl Curva {
 
     /// A selected text's words, height and alignment, changed in place (spec `annotation.md`
     /// §2); each change is one undo step.
+    /// A text's Properties: a space's area and room notes, then its text.
+    fn text_object_properties(
+        &mut self,
+        ui: &mut egui::Ui,
+        id: u64,
+        text: &curva_document::annotation::Text,
+    ) {
+        let open = self.doc.state().objects.iter().any(|o| {
+            o.id == id
+                && o.user_text
+                    .contains_key(curva_document::room_spaces::ROOM_OPEN_KEY)
+        });
+        if open {
+            let note = self.text.render(&Message::new("ui.space.open"));
+            ui.weak(note);
+        }
+        let is_space = self.doc.state().objects.iter().any(|o| {
+            o.id == id
+                && o.user_text
+                    .contains_key(curva_document::spaces::OUTLINE_KEY)
+        });
+        if is_space {
+            let built = self.doc.area_is_built(id);
+            let key = if built {
+                "ui.space.area.built"
+            } else {
+                "ui.space.area.usable"
+            };
+            let note = self.text.render(&Message::new(key));
+            ui.weak(note);
+            let toggle = if built {
+                "ui.space.area.to_usable"
+            } else {
+                "ui.space.area.to_built"
+            };
+            let button = self.text.render(&Message::new(toggle));
+            if ui.button(button).clicked() {
+                self.doc.set_area_type(id, !built);
+            }
+        }
+        if self.doc.room_is_manual(id) {
+            let note = self.text.render(&Message::new("ui.space.manual"));
+            ui.weak(note);
+            let follow = self.text.render(&Message::new("ui.space.follow"));
+            if ui.button(follow).clicked() {
+                self.doc.follow_room_walls(id);
+            }
+        }
+        self.text_properties(ui, id, text);
+    }
+
     fn text_properties(
         &mut self,
         ui: &mut egui::Ui,
@@ -372,7 +423,7 @@ impl Curva {
         match &object.shape {
             Shape::Annotation(curva_document::annotation::Annotation::Text(text)) => {
                 let (id, text) = (object.id, text.clone());
-                self.text_properties(ui, id, &text);
+                self.text_object_properties(ui, id, &text);
             }
             Shape::Annotation(dimension) => {
                 let (id, dimension) = (object.id, dimension.clone());
@@ -428,19 +479,38 @@ impl Curva {
                 );
             }
             Shape::Curve(curve) => {
-                ui.label(self.text.render(&Message::new(curve_kind(curve))));
+                let curve = curve.clone();
+                ui.label(self.text.render(&Message::new(curve_kind(&curve))));
                 if let Ok(length) = curve.length() {
                     ui.label(self.text.render(&Message::with(
                         "ui.properties.length",
                         vec![format!("{length:.3}")],
                     )));
                 }
+                self.guide_enabled_property(ui, id);
             }
             Shape::Body(_) => {
                 self.body_properties(ui, id);
             }
         }
         self.made_from_property(ui, id);
+    }
+
+    /// The row "Enabled" for a guide: when it is on, the walls tied to it move with it. Off by
+    /// default; shown only for a guide.
+    fn guide_enabled_property(&mut self, ui: &mut egui::Ui, id: u64) {
+        let is_guide = self.doc.state().object(id).is_some_and(|o| {
+            o.user_text
+                .contains_key(curva_document::guide_ties::GUIDE_LABEL_KEY)
+        });
+        if !is_guide {
+            return;
+        }
+        let mut on = self.doc.guide_enabled(id);
+        let text = self.text.render(&Message::new("ui.guide.enabled"));
+        if ui.checkbox(&mut on, text).changed() {
+            self.doc.set_guide_enabled(id, on);
+        }
     }
 
     /// The row "Made from" for an object that remembers how it was made: a button for each curve

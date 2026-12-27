@@ -1,0 +1,1523 @@
+{
+  "header": {
+    "id": "opo-format.org/library/objects/door-garage/object.ifcx",
+    "ifcxVersion": "ifcx_alpha",
+    "dataVersion": "0.1.0",
+    "author": "opo-format.org",
+    "timestamp": "2026-12-22"
+  },
+  "imports": [
+    {
+      "uri": "https://ifcx.dev/@standards.buildingsmart.org/ifc/core/ifc@v5a.ifcx"
+    },
+    {
+      "uri": "https://ifcx.dev/@standards.buildingsmart.org/ifc/core/prop@v5a.ifcx"
+    },
+    {
+      "uri": "https://ifcx.dev/@openusd.org/usd@v1.ifcx"
+    },
+    {
+      "uri": "https://opo-format.org/schema/0.1/opo@v0.1.ifcx"
+    }
+  ],
+  "schemas": {},
+  "data": [
+    {
+      "path": "5b6c8e54-60e5-5d42-b7fb-4133a33255d2",
+      "children": {
+        "Model_sec_1_1": "2baa2af3-cf54-5d1b-b9cb-9d9c66391e14",
+        "Model_sec_2_1": "3ba266b4-53e8-566b-bb5d-13c86d740d2a",
+        "Model_sec_3_1": "fff97f1f-cf92-5ef9-9e9d-ba389891571a",
+        "Model_sec_4_1": "9f978262-2256-5227-88d1-c565a568bd01",
+        "Model_rail_l_1": "39dbc684-59c5-53ab-9e1f-217a093d4d7a",
+        "Model_rail_r_1": "7e7ae41c-4a81-5bea-8536-d84dd1c03e41",
+        "Model_head_1": "8dd0ca46-64a1-5b27-a0c0-1f315a9d29d9",
+        "Plan_panel_plan_1": "762ae0bd-6bcc-5a29-ba09-2e2986a26ebb",
+        "Plan_open_plan_1": "354ed9bb-173a-5a7d-bbec-a8f0a40513e7",
+        "Plan_cut_1": "04f46445-a5cd-5448-80d5-e656c271a7d3",
+        "Plan_cut_2": "334aa52b-2504-51fd-ac17-807edf8ffd02",
+        "Plan_projected": "a63886e9-bbd3-5439-a60a-8fc1a3d92c3e"
+      },
+      "attributes": {
+        "bsi::ifc::class": {
+          "code": "IfcDoor",
+          "uri": "https://identifier.buildingsmart.org/uri/buildingsmart/ifc/4.3/class/IfcDoor"
+        },
+        "bsi::ifc::prop::Name": "Garage door",
+        "bsi::ifc::prop::TypeName": "Sectional garage door 2500 × 2125 opening",
+        "opo::object": {
+          "id": "opo-format.org/library/objects/door-garage",
+          "name": "Garage door",
+          "version": "0.1.0",
+          "opo": "0.1",
+          "license": "CC0-1.0",
+          "author": "OPO format contributors",
+          "description": "Sectional, up-and-over or roller garage door set in the wall opening, closed. The door fills the opening exactly: a guide rail down each side, a head box at the top, and the panel between them, standing on the floor. Sectional: stacked section panels with joints; up-and-over: one panel; roller: one panel with a drum box behind the head. The horizontal tracks (sectional, up-and-over) or the drum (roller) lie inside, behind the wall, and are drawn overhead in plan with the open position dashed. The status of each size and depth (to verify against maker data) is in its status field.",
+          "tags": [
+            "door",
+            "garage",
+            "sectional"
+          ],
+          "references": [
+            {
+              "role": "IFC parameters",
+              "name": "IFC 4.3 Pset_DoorLiningProperties, Pset_DoorPanelProperties",
+              "used": "Names and meaning of PanelDepth, PanelWidth, PanelOperation, PanelPosition.",
+              "license": "buildingSMART",
+              "uri": "https://ifc43-docs.standards.buildingsmart.org/IFC/RELEASE/IFC4x3/HTML/lexical/Pset_DoorLiningProperties.htm"
+            }
+          ]
+        },
+        "opo::parameters": [
+          {
+            "name": "nominal_width",
+            "type": "length",
+            "default": 2.5,
+            "label": "Width of the opening",
+            "group": "Size",
+            "limits": {
+              "min": 1.5,
+              "max": 6.0,
+              "step": {
+                "metric": 0.125,
+                "imperial": 0.0127
+              }
+            },
+            "description": "Sheet sizes (makers' standard, 125 mm steps): 2375 and 2500 wide, double 5000 wide. UK 14 ft and US 16 ft doubles are within the limits."
+          },
+          {
+            "name": "nominal_height",
+            "type": "length",
+            "default": 2.125,
+            "label": "Height of the opening",
+            "group": "Size",
+            "limits": {
+              "min": 1.8,
+              "max": 3.0,
+              "step": {
+                "metric": 0.125,
+                "imperial": 0.0127
+              }
+            },
+            "description": "Sheet sizes: 2000, 2125, 2250 high. The opening reaches the floor: there is no sill."
+          },
+          {
+            "name": "door_type",
+            "type": "choice",
+            "default": "sectional",
+            "label": "Type",
+            "group": "Door",
+            "options": [
+              "sectional",
+              "up_and_over",
+              "roller"
+            ],
+            "option_labels": {
+              "sectional": "Sectional",
+              "up_and_over": "Up-and-over",
+              "roller": "Roller"
+            },
+            "description": "Sectional: stacked sections on horizontal tracks. Up-and-over: one panel on horizontal tracks. Roller: one panel (slats not drawn) with a drum box behind the head instead of tracks."
+          },
+          {
+            "name": "section_height",
+            "type": "length",
+            "default": 0.5,
+            "label": "Section height",
+            "group": "Door",
+            "limits": {
+              "min": 0.3,
+              "max": 0.8
+            },
+            "description": "Wanted height of one section (sectional only). The number of sections is derived from the panel height, each section being the same."
+          },
+          {
+            "name": "leaf_thickness",
+            "type": "length",
+            "default": 0.04,
+            "label": "Panel thickness",
+            "group": "Door",
+            "limits": {
+              "min": 0.02,
+              "max": 0.08
+            },
+            "description": "IFC PanelDepth."
+          },
+          {
+            "name": "rail_width",
+            "type": "length",
+            "default": 0.06,
+            "label": "Guide rail width",
+            "group": "Rails",
+            "limits": {
+              "min": 0.03,
+              "max": 0.15
+            },
+            "description": "Width of the guide rail in the plane of the door, at each side, inside the opening."
+          },
+          {
+            "name": "rail_depth",
+            "type": "length",
+            "default": 0.08,
+            "label": "Guide rail depth",
+            "group": "Rails",
+            "limits": {
+              "min": 0.05,
+              "max": 0.2
+            },
+            "description": "Depth of the guide rail through the wall, flush with the inside face of the wall. Must not exceed the wall thickness."
+          },
+          {
+            "name": "head_height",
+            "type": "length",
+            "default": 0.06,
+            "label": "Head box height",
+            "group": "Rails",
+            "limits": {
+              "min": 0.03,
+              "max": 0.2
+            },
+            "description": "Height of the head box (top seal and track housing) at the top of the opening."
+          },
+          {
+            "name": "headroom",
+            "type": "length",
+            "default": 0.3,
+            "label": "Headroom required",
+            "group": "Space",
+            "limits": {
+              "min": 0.1,
+              "max": 0.6
+            },
+            "description": "Lintel space the door needs above the opening (sectional and up-and-over: track curve; roller: drum box). Also the height of the roller drum box."
+          },
+          {
+            "name": "side_room",
+            "type": "length",
+            "default": 0.1,
+            "label": "Side room required",
+            "group": "Space",
+            "limits": {
+              "min": 0.0,
+              "max": 0.3
+            },
+            "description": "Room needed beside the opening at each side."
+          },
+          {
+            "name": "lintel_space",
+            "type": "length",
+            "default": 0.3,
+            "label": "Lintel space available",
+            "group": "Space",
+            "limits": {
+              "min": 0.0,
+              "max": 2.0
+            },
+            "description": "Free height above the opening, inside, taken from the building. Checked against the headroom required. The host does not yet give this value, so it is entered here."
+          },
+          {
+            "name": "side_space",
+            "type": "length",
+            "default": 0.15,
+            "label": "Side space available",
+            "group": "Space",
+            "limits": {
+              "min": 0.0,
+              "max": 2.0
+            },
+            "description": "Free width beside the opening at each side, inside. Checked against the side room required."
+          },
+          {
+            "name": "frame_material",
+            "type": "material",
+            "default": "steel",
+            "label": "Rail material",
+            "group": "Materials",
+            "options": "materials"
+          },
+          {
+            "name": "leaf_material",
+            "type": "material",
+            "default": "sheet_metal",
+            "label": "Panel material",
+            "group": "Materials",
+            "options": "materials"
+          }
+        ],
+        "opo::slots": [],
+        "opo::rules": {
+          "derived": [
+            {
+              "name": "opening_width",
+              "expr": "nominal_width"
+            },
+            {
+              "name": "opening_height",
+              "expr": "nominal_height"
+            },
+            {
+              "name": "sectional",
+              "expr": "door_type = \"sectional\""
+            },
+            {
+              "name": "roller",
+              "expr": "door_type = \"roller\""
+            },
+            {
+              "name": "has_track",
+              "expr": "door_type = \"sectional\" or door_type = \"up_and_over\""
+            },
+            {
+              "name": "seat_y",
+              "expr": "(host.face_front - host.face_back) / 2",
+              "note": "Centre of the wall thickness, from the wall's location line (proposal 0004)."
+            },
+            {
+              "name": "y_front",
+              "expr": "host.face_front - seat_y"
+            },
+            {
+              "name": "y_back",
+              "expr": "-host.face_back - seat_y"
+            },
+            {
+              "name": "rail_y0",
+              "expr": "y_back",
+              "note": "Back (inside) face of the rails and the head box: flush with the inside face of the wall."
+            },
+            {
+              "name": "rail_y1",
+              "expr": "rail_y0 + rail_depth"
+            },
+            {
+              "name": "leaf_y0",
+              "expr": "rail_y0 + (rail_depth - leaf_thickness) / 2"
+            },
+            {
+              "name": "leaf_y1",
+              "expr": "leaf_y0 + leaf_thickness"
+            },
+            {
+              "name": "panel_x0",
+              "expr": "-opening_width / 2 + rail_width"
+            },
+            {
+              "name": "panel_x1",
+              "expr": "opening_width / 2 - rail_width"
+            },
+            {
+              "name": "panel_h",
+              "expr": "opening_height - head_height",
+              "note": "The panel stands on the floor and meets the head box."
+            },
+            {
+              "name": "n",
+              "expr": "if sectional then min(6, max(2, floor(panel_h / section_height + 0.5))) else 1",
+              "note": "Number of sections."
+            },
+            {
+              "name": "sec_h",
+              "expr": "panel_h / n"
+            },
+            {
+              "name": "track_length",
+              "expr": "if roller then 0 else opening_height + track_allowance",
+              "note": "Horizontal track behind the wall: the door height plus a working allowance (illustrative, to_verify)."
+            },
+            {
+              "name": "drum_d",
+              "expr": "headroom"
+            },
+            {
+              "name": "void_from",
+              "expr": "y_back - void_margin"
+            },
+            {
+              "name": "void_to",
+              "expr": "y_front + void_margin"
+            }
+          ],
+          "checks": [
+            {
+              "id": "panel_min",
+              "expr": "panel_x1 - panel_x0 >= min_panel_width",
+              "severity": "error",
+              "message": "The panel is narrower than 800 mm."
+            },
+            {
+              "id": "rail_in_wall",
+              "expr": "rail_depth <= host.thickness",
+              "severity": "error",
+              "message": "The guide rail is deeper than the wall."
+            },
+            {
+              "id": "headroom_ok",
+              "expr": "lintel_space >= headroom",
+              "severity": "warning",
+              "message": "The lintel space above the opening is less than the headroom the door needs."
+            },
+            {
+              "id": "side_room_ok",
+              "expr": "side_space >= side_room",
+              "severity": "warning",
+              "message": "The space beside the opening is less than the side room the door needs."
+            }
+          ]
+        },
+        "opo::recipe": [
+          {
+            "id": "opening",
+            "op": "rectangle",
+            "plane": "xz",
+            "args": {
+              "min": "[-opening_width / 2, 0]",
+              "max": "[opening_width / 2, opening_height]"
+            }
+          },
+          {
+            "id": "void",
+            "op": "extrude",
+            "args": {
+              "profile": "opening",
+              "from": "void_from",
+              "to": "void_to"
+            },
+            "note": "The cut is the opening, from the floor to the head, the full width of the door: the same outline as the rails and the head box."
+          },
+          {
+            "id": "rail_l",
+            "op": "box",
+            "args": {
+              "min": "[-opening_width / 2, rail_y0, 0]",
+              "max": "[panel_x0, rail_y1, panel_h]"
+            }
+          },
+          {
+            "id": "rail_r",
+            "op": "box",
+            "args": {
+              "min": "[panel_x1, rail_y0, 0]",
+              "max": "[opening_width / 2, rail_y1, panel_h]"
+            }
+          },
+          {
+            "id": "head",
+            "op": "box",
+            "args": {
+              "min": "[-opening_width / 2, rail_y0, panel_h]",
+              "max": "[opening_width / 2, rail_y1, opening_height]"
+            }
+          },
+          {
+            "id": "panel_low",
+            "op": "box",
+            "args": {
+              "min": "[panel_x0, leaf_y0, 0]",
+              "max": "[panel_x1, leaf_y1, panel_h]"
+            }
+          },
+          {
+            "id": "sec_1",
+            "op": "box",
+            "args": {
+              "min": "[panel_x0, leaf_y0, 0 * sec_h]",
+              "max": "[panel_x1, leaf_y1, 1 * sec_h]"
+            }
+          },
+          {
+            "id": "sec_2",
+            "op": "box",
+            "when": "n >= 2",
+            "args": {
+              "min": "[panel_x0, leaf_y0, 1 * sec_h]",
+              "max": "[panel_x1, leaf_y1, 2 * sec_h]"
+            }
+          },
+          {
+            "id": "sec_3",
+            "op": "box",
+            "when": "n >= 3",
+            "args": {
+              "min": "[panel_x0, leaf_y0, 2 * sec_h]",
+              "max": "[panel_x1, leaf_y1, 3 * sec_h]"
+            }
+          },
+          {
+            "id": "sec_4",
+            "op": "box",
+            "when": "n >= 4",
+            "args": {
+              "min": "[panel_x0, leaf_y0, 3 * sec_h]",
+              "max": "[panel_x1, leaf_y1, 4 * sec_h]"
+            }
+          },
+          {
+            "id": "sec_5",
+            "op": "box",
+            "when": "n >= 5",
+            "args": {
+              "min": "[panel_x0, leaf_y0, 4 * sec_h]",
+              "max": "[panel_x1, leaf_y1, 5 * sec_h]"
+            }
+          },
+          {
+            "id": "sec_6",
+            "op": "box",
+            "when": "n >= 6",
+            "args": {
+              "min": "[panel_x0, leaf_y0, 5 * sec_h]",
+              "max": "[panel_x1, leaf_y1, 6 * sec_h]"
+            }
+          },
+          {
+            "id": "track_l",
+            "op": "box",
+            "when": "has_track",
+            "args": {
+              "min": "[-opening_width / 2, rail_y0 - track_length, panel_h]",
+              "max": "[panel_x0, rail_y0, opening_height]"
+            }
+          },
+          {
+            "id": "track_r",
+            "op": "box",
+            "when": "has_track",
+            "args": {
+              "min": "[panel_x1, rail_y0 - track_length, panel_h]",
+              "max": "[opening_width / 2, rail_y0, opening_height]"
+            }
+          },
+          {
+            "id": "drum",
+            "op": "box",
+            "when": "roller",
+            "args": {
+              "min": "[-opening_width / 2, rail_y0 - drum_d, panel_h]",
+              "max": "[opening_width / 2, rail_y0, panel_h + drum_d]"
+            }
+          },
+          {
+            "id": "panel_outline",
+            "op": "rectangle",
+            "plane": "xz",
+            "args": {
+              "min": "[panel_x0, 0]",
+              "max": "[panel_x1, panel_h]"
+            }
+          },
+          {
+            "id": "sec_outline_1",
+            "op": "rectangle",
+            "plane": "xz",
+            "args": {
+              "min": "[panel_x0, 0 * sec_h]",
+              "max": "[panel_x1, 1 * sec_h]"
+            }
+          },
+          {
+            "id": "sec_outline_2",
+            "op": "rectangle",
+            "plane": "xz",
+            "when": "n >= 2",
+            "args": {
+              "min": "[panel_x0, 1 * sec_h]",
+              "max": "[panel_x1, 2 * sec_h]"
+            }
+          },
+          {
+            "id": "sec_outline_3",
+            "op": "rectangle",
+            "plane": "xz",
+            "when": "n >= 3",
+            "args": {
+              "min": "[panel_x0, 2 * sec_h]",
+              "max": "[panel_x1, 3 * sec_h]"
+            }
+          },
+          {
+            "id": "sec_outline_4",
+            "op": "rectangle",
+            "plane": "xz",
+            "when": "n >= 4",
+            "args": {
+              "min": "[panel_x0, 3 * sec_h]",
+              "max": "[panel_x1, 4 * sec_h]"
+            }
+          },
+          {
+            "id": "sec_outline_5",
+            "op": "rectangle",
+            "plane": "xz",
+            "when": "n >= 5",
+            "args": {
+              "min": "[panel_x0, 4 * sec_h]",
+              "max": "[panel_x1, 5 * sec_h]"
+            }
+          },
+          {
+            "id": "sec_outline_6",
+            "op": "rectangle",
+            "plane": "xz",
+            "when": "n >= 6",
+            "args": {
+              "min": "[panel_x0, 5 * sec_h]",
+              "max": "[panel_x1, 6 * sec_h]"
+            }
+          },
+          {
+            "id": "rail_l_outline",
+            "op": "rectangle",
+            "plane": "xz",
+            "args": {
+              "min": "[-opening_width / 2, 0]",
+              "max": "[panel_x0, panel_h]"
+            }
+          },
+          {
+            "id": "rail_r_outline",
+            "op": "rectangle",
+            "plane": "xz",
+            "args": {
+              "min": "[panel_x1, 0]",
+              "max": "[opening_width / 2, panel_h]"
+            }
+          },
+          {
+            "id": "head_outline",
+            "op": "rectangle",
+            "plane": "xz",
+            "args": {
+              "min": "[-opening_width / 2, panel_h]",
+              "max": "[opening_width / 2, opening_height]"
+            }
+          },
+          {
+            "id": "panel_plan",
+            "op": "rectangle",
+            "plane": "xy",
+            "args": {
+              "min": "[panel_x0, leaf_y0]",
+              "max": "[panel_x1, leaf_y1]"
+            }
+          },
+          {
+            "id": "rail_l_plan",
+            "op": "rectangle",
+            "plane": "xy",
+            "args": {
+              "min": "[-opening_width / 2, rail_y0]",
+              "max": "[panel_x0, rail_y1]"
+            }
+          },
+          {
+            "id": "rail_r_plan",
+            "op": "rectangle",
+            "plane": "xy",
+            "args": {
+              "min": "[panel_x1, rail_y0]",
+              "max": "[opening_width / 2, rail_y1]"
+            }
+          },
+          {
+            "id": "open_plan",
+            "op": "rectangle",
+            "plane": "xy",
+            "when": "has_track",
+            "args": {
+              "min": "[panel_x0, rail_y0 - track_length]",
+              "max": "[panel_x1, rail_y0 - track_length + leaf_thickness]"
+            }
+          },
+          {
+            "id": "drum_plan",
+            "op": "rectangle",
+            "plane": "xy",
+            "when": "roller",
+            "args": {
+              "min": "[-opening_width / 2, rail_y0 - drum_d]",
+              "max": "[opening_width / 2, rail_y0]"
+            }
+          },
+          {
+            "id": "track_l_plan",
+            "op": "rectangle",
+            "plane": "xy",
+            "when": "has_track",
+            "args": {
+              "min": "[-opening_width / 2, rail_y0 - track_length]",
+              "max": "[panel_x0, rail_y0]"
+            }
+          },
+          {
+            "id": "track_r_plan",
+            "op": "rectangle",
+            "plane": "xy",
+            "when": "has_track",
+            "args": {
+              "min": "[panel_x1, rail_y0 - track_length]",
+              "max": "[opening_width / 2, rail_y0]"
+            }
+          }
+        ],
+        "opo::representations": [
+          {
+            "id": "model.low",
+            "context": "model",
+            "lod": "low",
+            "scale": {
+              "min_scale": 200
+            },
+            "source": "authored",
+            "ifc": {
+              "context": "Body",
+              "targetView": "MODEL_VIEW"
+            },
+            "items": [
+              {
+                "geometry": "panel_low",
+                "material": "leaf_material",
+                "part": "Panel",
+                "category": "leaf"
+              },
+              {
+                "geometry": "rail_l",
+                "material": "frame_material",
+                "part": "Rail",
+                "category": "frame"
+              },
+              {
+                "geometry": "rail_r",
+                "material": "frame_material",
+                "part": "Rail",
+                "category": "frame"
+              },
+              {
+                "geometry": "head",
+                "material": "frame_material",
+                "part": "Head",
+                "category": "frame"
+              }
+            ]
+          },
+          {
+            "id": "model.medium",
+            "context": "model",
+            "lod": "medium",
+            "scale": {
+              "min_scale": 50,
+              "max_scale": 200
+            },
+            "source": "authored",
+            "ifc": {
+              "context": "Body",
+              "targetView": "MODEL_VIEW"
+            },
+            "items": [
+              {
+                "geometry": "sec_1",
+                "material": "leaf_material",
+                "part": "Panel",
+                "category": "leaf"
+              },
+              {
+                "geometry": "sec_2",
+                "material": "leaf_material",
+                "part": "Panel",
+                "category": "leaf"
+              },
+              {
+                "geometry": "sec_3",
+                "material": "leaf_material",
+                "part": "Panel",
+                "category": "leaf"
+              },
+              {
+                "geometry": "sec_4",
+                "material": "leaf_material",
+                "part": "Panel",
+                "category": "leaf"
+              },
+              {
+                "geometry": "sec_5",
+                "material": "leaf_material",
+                "part": "Panel",
+                "category": "leaf"
+              },
+              {
+                "geometry": "sec_6",
+                "material": "leaf_material",
+                "part": "Panel",
+                "category": "leaf"
+              },
+              {
+                "geometry": "rail_l",
+                "material": "frame_material",
+                "part": "Rail",
+                "category": "frame"
+              },
+              {
+                "geometry": "rail_r",
+                "material": "frame_material",
+                "part": "Rail",
+                "category": "frame"
+              },
+              {
+                "geometry": "head",
+                "material": "frame_material",
+                "part": "Head",
+                "category": "frame"
+              }
+            ]
+          },
+          {
+            "id": "model.high",
+            "context": "model",
+            "lod": "high",
+            "scale": {
+              "max_scale": 50
+            },
+            "source": "authored",
+            "ifc": {
+              "context": "Body",
+              "targetView": "MODEL_VIEW"
+            },
+            "items": [
+              {
+                "geometry": "sec_1",
+                "material": "leaf_material",
+                "part": "Panel",
+                "category": "leaf"
+              },
+              {
+                "geometry": "sec_2",
+                "material": "leaf_material",
+                "part": "Panel",
+                "category": "leaf"
+              },
+              {
+                "geometry": "sec_3",
+                "material": "leaf_material",
+                "part": "Panel",
+                "category": "leaf"
+              },
+              {
+                "geometry": "sec_4",
+                "material": "leaf_material",
+                "part": "Panel",
+                "category": "leaf"
+              },
+              {
+                "geometry": "sec_5",
+                "material": "leaf_material",
+                "part": "Panel",
+                "category": "leaf"
+              },
+              {
+                "geometry": "sec_6",
+                "material": "leaf_material",
+                "part": "Panel",
+                "category": "leaf"
+              },
+              {
+                "geometry": "rail_l",
+                "material": "frame_material",
+                "part": "Rail",
+                "category": "frame"
+              },
+              {
+                "geometry": "rail_r",
+                "material": "frame_material",
+                "part": "Rail",
+                "category": "frame"
+              },
+              {
+                "geometry": "head",
+                "material": "frame_material",
+                "part": "Head",
+                "category": "frame"
+              },
+              {
+                "geometry": "track_l",
+                "material": "frame_material",
+                "part": "Track",
+                "category": "frame"
+              },
+              {
+                "geometry": "track_r",
+                "material": "frame_material",
+                "part": "Track",
+                "category": "frame"
+              },
+              {
+                "geometry": "drum",
+                "material": "frame_material",
+                "part": "Drum box",
+                "category": "frame"
+              }
+            ]
+          },
+          {
+            "id": "plan.low",
+            "context": "plan",
+            "lod": "low",
+            "scale": {
+              "min_scale": 200
+            },
+            "ifc": {
+              "context": "Plan",
+              "targetView": "PLAN_VIEW"
+            },
+            "source": "derived",
+            "derive": {
+              "from": "model.low",
+              "method": "cut_or_project"
+            },
+            "overlay": [
+              {
+                "geometry": "panel_plan",
+                "class": "cut",
+                "category": "leaf"
+              },
+              {
+                "geometry": "rail_l_plan",
+                "class": "cut",
+                "category": "frame"
+              },
+              {
+                "geometry": "rail_r_plan",
+                "class": "cut",
+                "category": "frame"
+              }
+            ]
+          },
+          {
+            "id": "plan.medium",
+            "context": "plan",
+            "lod": "medium",
+            "scale": {
+              "min_scale": 50,
+              "max_scale": 200
+            },
+            "ifc": {
+              "context": "Plan",
+              "targetView": "PLAN_VIEW"
+            },
+            "source": "derived",
+            "derive": {
+              "from": "model.medium",
+              "method": "cut_or_project"
+            },
+            "overlay": [
+              {
+                "geometry": "panel_plan",
+                "class": "cut",
+                "category": "leaf"
+              },
+              {
+                "geometry": "rail_l_plan",
+                "class": "cut",
+                "category": "frame"
+              },
+              {
+                "geometry": "rail_r_plan",
+                "class": "cut",
+                "category": "frame"
+              },
+              {
+                "geometry": "track_l_plan",
+                "class": "overhead",
+                "category": "frame"
+              },
+              {
+                "geometry": "track_r_plan",
+                "class": "overhead",
+                "category": "frame"
+              },
+              {
+                "geometry": "open_plan",
+                "class": "overhead",
+                "category": "leaf"
+              },
+              {
+                "geometry": "drum_plan",
+                "class": "overhead",
+                "category": "frame"
+              }
+            ]
+          },
+          {
+            "id": "plan.high",
+            "context": "plan",
+            "lod": "high",
+            "scale": {
+              "max_scale": 50
+            },
+            "ifc": {
+              "context": "Plan",
+              "targetView": "PLAN_VIEW"
+            },
+            "source": "derived",
+            "derive": {
+              "from": "model.high",
+              "method": "cut_or_project"
+            },
+            "overlay": [
+              {
+                "geometry": "panel_plan",
+                "class": "cut",
+                "category": "leaf"
+              },
+              {
+                "geometry": "rail_l_plan",
+                "class": "cut",
+                "category": "frame"
+              },
+              {
+                "geometry": "rail_r_plan",
+                "class": "cut",
+                "category": "frame"
+              },
+              {
+                "geometry": "track_l_plan",
+                "class": "overhead",
+                "category": "frame"
+              },
+              {
+                "geometry": "track_r_plan",
+                "class": "overhead",
+                "category": "frame"
+              },
+              {
+                "geometry": "open_plan",
+                "class": "overhead",
+                "category": "leaf"
+              },
+              {
+                "geometry": "drum_plan",
+                "class": "overhead",
+                "category": "frame"
+              }
+            ]
+          },
+          {
+            "id": "elevation.low",
+            "context": "elevation",
+            "lod": "low",
+            "scale": {
+              "min_scale": 200
+            },
+            "source": "authored",
+            "ifc": {
+              "context": "Profile",
+              "targetView": "ELEVATION_VIEW"
+            },
+            "items": [
+              {
+                "geometry": "panel_outline",
+                "class": "projected"
+              },
+              {
+                "geometry": "rail_l_outline",
+                "class": "projected"
+              },
+              {
+                "geometry": "rail_r_outline",
+                "class": "projected"
+              },
+              {
+                "geometry": "head_outline",
+                "class": "projected"
+              }
+            ]
+          },
+          {
+            "id": "elevation.medium",
+            "context": "elevation",
+            "lod": "medium",
+            "scale": {
+              "min_scale": 50,
+              "max_scale": 200
+            },
+            "source": "authored",
+            "ifc": {
+              "context": "Profile",
+              "targetView": "ELEVATION_VIEW"
+            },
+            "items": [
+              {
+                "geometry": "sec_outline_1",
+                "class": "projected"
+              },
+              {
+                "geometry": "sec_outline_2",
+                "class": "projected"
+              },
+              {
+                "geometry": "sec_outline_3",
+                "class": "projected"
+              },
+              {
+                "geometry": "sec_outline_4",
+                "class": "projected"
+              },
+              {
+                "geometry": "sec_outline_5",
+                "class": "projected"
+              },
+              {
+                "geometry": "sec_outline_6",
+                "class": "projected"
+              },
+              {
+                "geometry": "rail_l_outline",
+                "class": "projected"
+              },
+              {
+                "geometry": "rail_r_outline",
+                "class": "projected"
+              },
+              {
+                "geometry": "head_outline",
+                "class": "projected"
+              }
+            ]
+          },
+          {
+            "id": "elevation.high",
+            "context": "elevation",
+            "lod": "high",
+            "scale": {
+              "max_scale": 50
+            },
+            "source": "authored",
+            "ifc": {
+              "context": "Profile",
+              "targetView": "ELEVATION_VIEW"
+            },
+            "items": [
+              {
+                "geometry": "sec_outline_1",
+                "class": "projected"
+              },
+              {
+                "geometry": "sec_outline_2",
+                "class": "projected"
+              },
+              {
+                "geometry": "sec_outline_3",
+                "class": "projected"
+              },
+              {
+                "geometry": "sec_outline_4",
+                "class": "projected"
+              },
+              {
+                "geometry": "sec_outline_5",
+                "class": "projected"
+              },
+              {
+                "geometry": "sec_outline_6",
+                "class": "projected"
+              },
+              {
+                "geometry": "rail_l_outline",
+                "class": "projected"
+              },
+              {
+                "geometry": "rail_r_outline",
+                "class": "projected"
+              },
+              {
+                "geometry": "head_outline",
+                "class": "projected"
+              }
+            ]
+          },
+          {
+            "id": "section",
+            "context": "section",
+            "lod": "all",
+            "source": "derived",
+            "ifc": {
+              "context": "Profile",
+              "targetView": "SECTION_VIEW"
+            },
+            "derive": {
+              "from": "model.{lod}",
+              "method": "cut"
+            }
+          }
+        ],
+        "opo::host": {
+          "hosts": [
+            "IfcWall"
+          ],
+          "inputs": {
+            "thickness": {
+              "type": "length",
+              "from": "thickness",
+              "default": 0.115
+            },
+            "face_front": {
+              "type": "length",
+              "from": "face_front",
+              "default": 0.0575
+            },
+            "face_back": {
+              "type": "length",
+              "from": "face_back",
+              "default": 0.0575
+            },
+            "core_front": {
+              "type": "length",
+              "from": "core_front",
+              "default": 0.0575
+            },
+            "core_back": {
+              "type": "length",
+              "from": "core_back",
+              "default": 0.0575
+            }
+          },
+          "seat": {
+            "to": "axis",
+            "offset": "seat_y"
+          },
+          "head": "[[-opening_width / 2, 0, opening_height], [opening_width / 2, 0, opening_height]]",
+          "void": {
+            "geometry": "void",
+            "ifc": "IfcOpeningElement"
+          },
+          "insertion": {
+            "point": "[0, 0, 0]",
+            "description": "Centre of the opening width, at finished floor level, at the centre of the wall. x along the wall, y through it (front = the outside, the side the door is seen from), z up. The opening reaches the floor: nothing lies below it."
+          },
+          "flip": {
+            "y": {
+              "label": "Side of the door",
+              "values": [
+                "front",
+                "back"
+              ]
+            }
+          },
+          "snap_points": [
+            {
+              "name": "opening_left",
+              "point": "[-opening_width / 2, 0, 0]"
+            },
+            {
+              "name": "opening_right",
+              "point": "[opening_width / 2, 0, 0]"
+            },
+            {
+              "name": "opening_head",
+              "point": "[0, 0, opening_height]"
+            }
+          ]
+        },
+        "opo::handles": [
+          {
+            "parameter": "nominal_width",
+            "view": [
+              "elevation",
+              "model"
+            ],
+            "at": "[opening_width / 2, 0, opening_height / 2]",
+            "axis": "x",
+            "symmetric": true
+          },
+          {
+            "parameter": "nominal_height",
+            "view": [
+              "elevation",
+              "model"
+            ],
+            "at": "[0, 0, opening_height]",
+            "axis": "z"
+          }
+        ],
+        "opo::materials": {
+          "steel": {
+            "label": "Steel",
+            "category": "steel",
+            "colour": "#7a8088",
+            "cut": {
+              "hatch": "solid_dark"
+            },
+            "density": 7850,
+            "ifc_name": "Steel"
+          },
+          "sheet_metal": {
+            "label": "Sheet metal, coated",
+            "category": "metal",
+            "colour": "#d9dbde",
+            "cut": {
+              "hatch": "solid_dark"
+            },
+            "ifc_name": "Sheet metal, coated"
+          }
+        },
+        "opo::hatches": {
+          "solid_dark": {
+            "label": "Solid, dark",
+            "kind": "solid",
+            "colour": "#3a3a3a"
+          }
+        },
+        "opo::ifc": {
+          "class": "IfcDoor",
+          "predefinedType": "DOOR",
+          "properties": {
+            "bsi::ifc::prop::OverallWidth": "opening_width",
+            "bsi::ifc::prop::OverallHeight": "opening_height",
+            "bsi::ifc::prop::OperationType": "if roller then \"ROLLINGUP\" else \"USERDEFINED\"",
+            "bsi::ifc::prop::PanelDepth": "leaf_thickness",
+            "bsi::ifc::prop::PanelWidth": "1",
+            "bsi::ifc::prop::PanelOperation": "if roller then \"ROLLINGUP\" else \"USERDEFINED\"",
+            "bsi::ifc::prop::PanelPosition": "\"MIDDLE\""
+          },
+          "property_sets": {
+            "Pset_DoorPanelProperties": [
+              "PanelDepth",
+              "PanelWidth",
+              "PanelOperation",
+              "PanelPosition"
+            ]
+          },
+          "quantities": {
+            "Qto_DoorBaseQuantities": {
+              "values": {
+                "Width": "opening_width",
+                "Height": "opening_height",
+                "Area": "(opening_width) * (opening_height)",
+                "Perimeter": "2 * ((opening_width) + (opening_height))"
+              }
+            }
+          },
+          "parameter_pset": "OPO_Parameters",
+          "note": "Sectional and up-and-over use USERDEFINED (ObjectType SECTIONAL / UP_AND_OVER) until the IFC definitions of the LIFTING_* values are confirmed to fit (see the sheet)."
+        },
+        "opo::values": {
+          "track_allowance": 0.5,
+          "void_margin": 0.01,
+          "min_panel_width": 0.8
+        },
+        "bsi::ifc::prop::OverallWidth": 2.5,
+        "bsi::ifc::prop::OverallHeight": 2.125,
+        "bsi::ifc::prop::OperationType": "USERDEFINED",
+        "bsi::ifc::prop::PanelDepth": 0.04,
+        "bsi::ifc::prop::PanelWidth": 1.0,
+        "bsi::ifc::prop::PanelOperation": "USERDEFINED",
+        "bsi::ifc::prop::PanelPosition": "MIDDLE",
+        "opo::provenance": {
+          "parameters.nominal_width.default": {
+            "note": "Sheet sizes from makers' standard ranges: to verify against maker ranges.",
+            "status": "to_verify"
+          },
+          "parameters.section_height.default": {
+            "note": "Illustrative default, to verify against maker ranges.",
+            "status": "to_verify"
+          },
+          "parameters.leaf_thickness.default": {
+            "note": "Illustrative default (40 mm sandwich panel), to verify against maker ranges.",
+            "status": "to_verify"
+          },
+          "parameters.rail_width.default": {
+            "note": "Illustrative default, to verify.",
+            "status": "to_verify"
+          },
+          "parameters.rail_depth.default": {
+            "note": "Illustrative default, to verify.",
+            "status": "to_verify"
+          },
+          "parameters.head_height.default": {
+            "note": "Illustrative default, to verify.",
+            "status": "to_verify"
+          },
+          "parameters.headroom.default": {
+            "note": "Illustrative default, to verify against maker data.",
+            "status": "to_verify"
+          },
+          "parameters.side_room.default": {
+            "note": "Illustrative default, to verify against maker data.",
+            "status": "to_verify"
+          },
+          "values.track_allowance": {
+            "note": "Working allowance added to the door height for the length of the horizontal track behind the wall; illustrative, to verify against the maker's track length.",
+            "status": "to_verify"
+          },
+          "values.void_margin": {
+            "note": "How far the cut in the host reaches past the wall faces, so the cut is clean; a design choice, not a norm value.",
+            "status": "illustrative"
+          },
+          "values.min_panel_width": {
+            "note": "Narrowest clear panel the door may have (check limit; the message says 800 mm); illustrative, not from a norm.",
+            "status": "illustrative"
+          }
+        }
+      }
+    },
+    {
+      "path": "2baa2af3-cf54-5d1b-b9cb-9d9c66391e14",
+      "attributes": {
+        "opo::representation": "model.medium",
+        "usd::usdgeom::mesh": {
+          "points": [[-1.19, -0.0375, 0.0], [1.19, -0.0375, 0.0], [1.19, 0.0025, 0.0], [-1.19, 0.0025, 0.0], [-1.19, -0.0375, 0.51625], [1.19, -0.0375, 0.51625], [1.19, 0.0025, 0.51625], [-1.19, 0.0025, 0.51625]],
+          "faceVertexIndices": [2, 0, 3, 0, 2, 1, 6, 7, 4, 4, 5, 6, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7]
+        },
+        "bsi::ifc::material": {
+          "code": "sheet_metal",
+          "uri": ""
+        }
+      }
+    },
+    {
+      "path": "3ba266b4-53e8-566b-bb5d-13c86d740d2a",
+      "attributes": {
+        "opo::representation": "model.medium",
+        "usd::usdgeom::mesh": {
+          "points": [[-1.19, -0.0375, 0.51625], [1.19, -0.0375, 0.51625], [1.19, 0.0025, 0.51625], [-1.19, 0.0025, 0.51625], [-1.19, -0.0375, 1.0325], [1.19, -0.0375, 1.0325], [1.19, 0.0025, 1.0325], [-1.19, 0.0025, 1.0325]],
+          "faceVertexIndices": [2, 0, 3, 0, 2, 1, 6, 7, 4, 4, 5, 6, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7]
+        },
+        "bsi::ifc::material": {
+          "code": "sheet_metal",
+          "uri": ""
+        }
+      }
+    },
+    {
+      "path": "fff97f1f-cf92-5ef9-9e9d-ba389891571a",
+      "attributes": {
+        "opo::representation": "model.medium",
+        "usd::usdgeom::mesh": {
+          "points": [[-1.19, -0.0375, 1.0325], [1.19, -0.0375, 1.0325], [1.19, 0.0025, 1.0325], [-1.19, 0.0025, 1.0325], [-1.19, -0.0375, 1.54875], [1.19, -0.0375, 1.54875], [1.19, 0.0025, 1.54875], [-1.19, 0.0025, 1.54875]],
+          "faceVertexIndices": [2, 0, 3, 0, 2, 1, 6, 7, 4, 4, 5, 6, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7]
+        },
+        "bsi::ifc::material": {
+          "code": "sheet_metal",
+          "uri": ""
+        }
+      }
+    },
+    {
+      "path": "9f978262-2256-5227-88d1-c565a568bd01",
+      "attributes": {
+        "opo::representation": "model.medium",
+        "usd::usdgeom::mesh": {
+          "points": [[-1.19, -0.0375, 1.54875], [1.19, -0.0375, 1.54875], [1.19, 0.0025, 1.54875], [-1.19, 0.0025, 1.54875], [-1.19, -0.0375, 2.065], [1.19, -0.0375, 2.065], [1.19, 0.0025, 2.065], [-1.19, 0.0025, 2.065]],
+          "faceVertexIndices": [2, 0, 3, 0, 2, 1, 6, 7, 4, 4, 5, 6, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7]
+        },
+        "bsi::ifc::material": {
+          "code": "sheet_metal",
+          "uri": ""
+        }
+      }
+    },
+    {
+      "path": "39dbc684-59c5-53ab-9e1f-217a093d4d7a",
+      "attributes": {
+        "opo::representation": "model.medium",
+        "usd::usdgeom::mesh": {
+          "points": [[-1.25, -0.0575, 0.0], [-1.19, -0.0575, 0.0], [-1.19, 0.0225, 0.0], [-1.25, 0.0225, 0.0], [-1.25, -0.0575, 2.065], [-1.19, -0.0575, 2.065], [-1.19, 0.0225, 2.065], [-1.25, 0.0225, 2.065]],
+          "faceVertexIndices": [2, 0, 3, 0, 2, 1, 6, 7, 4, 4, 5, 6, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7]
+        },
+        "bsi::ifc::material": {
+          "code": "steel",
+          "uri": ""
+        }
+      }
+    },
+    {
+      "path": "7e7ae41c-4a81-5bea-8536-d84dd1c03e41",
+      "attributes": {
+        "opo::representation": "model.medium",
+        "usd::usdgeom::mesh": {
+          "points": [[1.19, -0.0575, 0.0], [1.25, -0.0575, 0.0], [1.25, 0.0225, 0.0], [1.19, 0.0225, 0.0], [1.19, -0.0575, 2.065], [1.25, -0.0575, 2.065], [1.25, 0.0225, 2.065], [1.19, 0.0225, 2.065]],
+          "faceVertexIndices": [2, 0, 3, 0, 2, 1, 6, 7, 4, 4, 5, 6, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7]
+        },
+        "bsi::ifc::material": {
+          "code": "steel",
+          "uri": ""
+        }
+      }
+    },
+    {
+      "path": "8dd0ca46-64a1-5b27-a0c0-1f315a9d29d9",
+      "attributes": {
+        "opo::representation": "model.medium",
+        "usd::usdgeom::mesh": {
+          "points": [[-1.25, -0.0575, 2.065], [1.25, -0.0575, 2.065], [1.25, 0.0225, 2.065], [-1.25, 0.0225, 2.065], [-1.25, -0.0575, 2.125], [1.25, -0.0575, 2.125], [1.25, 0.0225, 2.125], [-1.25, 0.0225, 2.125]],
+          "faceVertexIndices": [2, 0, 3, 0, 2, 1, 6, 7, 4, 4, 5, 6, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7]
+        },
+        "bsi::ifc::material": {
+          "code": "steel",
+          "uri": ""
+        }
+      }
+    },
+    {
+      "path": "762ae0bd-6bcc-5a29-ba09-2e2986a26ebb",
+      "attributes": {
+        "opo::representation": "plan.medium",
+        "usd::usdgeom::basiscurves": {
+          "points": [[-1.19, -0.0375, 0.0], [1.19, -0.0375, 0.0], [1.19, 0.0025, 0.0], [-1.19, 0.0025, 0.0], [-1.19, -0.0375, 0.0]],
+          "curveVertexCounts": [5]
+        },
+        "opo::line_class": "cut"
+      }
+    },
+    {
+      "path": "354ed9bb-173a-5a7d-bbec-a8f0a40513e7",
+      "attributes": {
+        "opo::representation": "plan.medium",
+        "usd::usdgeom::basiscurves": {
+          "points": [[-1.19, -2.6825, 0.0], [1.19, -2.6825, 0.0], [1.19, -2.6425, 0.0], [-1.19, -2.6425, 0.0], [-1.19, -2.6825, 0.0]],
+          "curveVertexCounts": [5]
+        },
+        "opo::line_class": "overhead"
+      }
+    },
+    {
+      "path": "04f46445-a5cd-5448-80d5-e656c271a7d3",
+      "attributes": {
+        "opo::representation": "plan.medium",
+        "usd::usdgeom::basiscurves": {
+          "points": [[-1.25, 0.0225, 0.0], [-1.25, -0.0575, 0.0], [-1.19, -0.0575, 0.0], [-1.19, 0.0225, 0.0], [-1.25, 0.0225, 0.0]],
+          "curveVertexCounts": [5]
+        },
+        "opo::line_class": "cut",
+        "bsi::ifc::material": {
+          "code": "steel",
+          "uri": ""
+        }
+      }
+    },
+    {
+      "path": "334aa52b-2504-51fd-ac17-807edf8ffd02",
+      "attributes": {
+        "opo::representation": "plan.medium",
+        "usd::usdgeom::basiscurves": {
+          "points": [[1.19, 0.0225, 0.0], [1.19, -0.0575, 0.0], [1.25, -0.0575, 0.0], [1.25, 0.0225, 0.0], [1.19, 0.0225, 0.0]],
+          "curveVertexCounts": [5]
+        },
+        "opo::line_class": "cut",
+        "bsi::ifc::material": {
+          "code": "steel",
+          "uri": ""
+        }
+      }
+    },
+    {
+      "path": "a63886e9-bbd3-5439-a60a-8fc1a3d92c3e",
+      "attributes": {
+        "opo::representation": "plan.medium",
+        "usd::usdgeom::basiscurves": {
+          "points": [[-1.25, -0.0575, 0.0], [-1.25, 0.0225, 0.0], [-1.25, 0.0225, 0.0], [-1.19, 0.0225, 0.0], [-1.19, -0.0575, 0.0], [-1.25, -0.0575, 0.0], [-1.19, 0.0225, 0.0], [-1.19, -0.0575, 0.0], [1.19, -0.0575, 0.0], [1.19, 0.0225, 0.0], [1.19, 0.0225, 0.0], [1.25, 0.0225, 0.0], [1.25, -0.0575, 0.0], [1.19, -0.0575, 0.0], [1.25, 0.0225, 0.0], [1.25, -0.0575, 0.0]],
+          "curveVertexCounts": [2, 2, 2, 2, 2, 2, 2, 2]
+        },
+        "opo::line_class": "projected"
+      }
+    }
+  ]
+}

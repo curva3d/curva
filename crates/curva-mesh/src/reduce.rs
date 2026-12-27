@@ -249,6 +249,9 @@ impl Work {
     /// points opposite their shared edge (else two parts that only touch would join), and no
     /// triangle around them may fold over or vanish.
     fn can_collapse(&self, a: usize, b: usize, to: Point) -> bool {
+        if !self.keeps_triangles(a, b, to) {
+            return false;
+        }
         let shared: Vec<usize> = self.around[a]
             .iter()
             .copied()
@@ -262,12 +265,10 @@ impl Work {
             .flat_map(|&t| self.triangles[t])
             .filter(|&w| w != a && w != b)
             .collect();
+        // Both neighbour lists are sorted, so the common ones come from one walk through each.
         let na = self.neighbours(a);
-        let common = self
-            .neighbours(b)
-            .into_iter()
-            .filter(|w| *w != a && na.contains(w))
-            .count();
+        let nb = self.neighbours(b);
+        let common = sorted_common(&na, &nb, a, b);
         if common != opposite.len() {
             return false;
         }
@@ -275,6 +276,13 @@ impl Work {
         if shared.len() == 2 && self.on_border(a) && self.on_border(b) {
             return false;
         }
+        true
+    }
+
+    /// Whether some edge at `v` belongs to one triangle only. Counts the triangles at each other
+    /// corner in one pass, instead of scanning every triangle for every neighbour.
+    /// Whether no triangle around a or b folds over or vanishes when they merge at `to`.
+    fn keeps_triangles(&self, a: usize, b: usize, to: Point) -> bool {
         for (v, other) in [(a, b), (b, a)] {
             for &t in &self.around[v] {
                 let tri = self.triangles[t];
@@ -293,13 +301,24 @@ impl Work {
     }
 
     fn on_border(&self, v: usize) -> bool {
-        self.neighbours(v).into_iter().any(|w| {
-            self.around[v]
-                .iter()
-                .filter(|&&t| self.triangles[t].contains(&w))
-                .count()
-                == 1
-        })
+        let mut others: Vec<usize> = self.around[v]
+            .iter()
+            .flat_map(|&t| self.triangles[t])
+            .filter(|&w| w != v)
+            .collect();
+        others.sort_unstable();
+        // A triangle holds each of its corners once, so a corner's run is its triangle count.
+        let mut run = 0;
+        for (i, w) in others.iter().enumerate() {
+            run += 1;
+            if others.get(i + 1) != Some(w) {
+                if run == 1 {
+                    return true;
+                }
+                run = 0;
+            }
+        }
+        false
     }
 
     fn collapse(&mut self, a: usize, b: usize, to: Point) {
@@ -352,6 +371,25 @@ impl Work {
         // Every triangle has three different points, all finite.
         Mesh::new(points, &faces).unwrap_or_default()
     }
+}
+
+/// How many points two sorted lists share, not counting `a` and `b`.
+fn sorted_common(xs: &[usize], ys: &[usize], a: usize, b: usize) -> usize {
+    let (mut i, mut j, mut n) = (0, 0, 0);
+    while i < xs.len() && j < ys.len() {
+        match xs[i].cmp(&ys[j]) {
+            Ordering::Less => i += 1,
+            Ordering::Greater => j += 1,
+            Ordering::Equal => {
+                if xs[i] != a && xs[i] != b {
+                    n += 1;
+                }
+                i += 1;
+                j += 1;
+            }
+        }
+    }
+    n
 }
 
 /// The quadric of the plane through `at` facing the unit direction `n`, times `weight`.

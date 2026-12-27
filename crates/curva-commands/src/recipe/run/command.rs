@@ -45,9 +45,12 @@ impl<R: Recipe> Command for RecipeCommand<R> {
         ) {
             doc.remember(&key(R::NAME, name), *n);
         }
+        let settings = self.snapshot(doc);
         self.values.push(value);
+        self.settings.push(settings);
         if !self.recipe.accepts(&self.context(doc, &self.values)) {
             self.values.pop();
+            self.settings.pop();
             return self.ask(doc);
         }
         if let Err(message) = self.recipe.check(&self.context(doc, &self.values)) {
@@ -80,7 +83,7 @@ impl<R: Recipe> Command for RecipeCommand<R> {
     }
 
     fn chose_selection(&self) -> bool {
-        self.chose
+        self.chose.load(std::sync::atomic::Ordering::Relaxed)
     }
 
     fn selection_on_cancel(&self) -> Option<Vec<u64>> {

@@ -8,7 +8,7 @@
 //! the first point.
 
 use crate::Message;
-use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef, point_run, run_points};
+use crate::recipe::{Context, Edit, Made, OptionDef, Recipe, StepDef, point_run, run_points};
 use curva_architecture::levels::values_on_level;
 use curva_architecture::wall_types::{DEFAULT_NAME, wall_type_values, wall_types};
 use curva_architecture::walls::{Alignment, Detail, Run, WALL_TYPE, WallSettings, build_runs};
@@ -297,6 +297,7 @@ pub(super) fn walls_made(cx: &Context<'_>, runs: Vec<Vec<Point>>) -> Result<Made
         return Ok(Made {
             add,
             message,
+            edits: vec![Edit::TieToGuides],
             ..Made::default()
         });
     }

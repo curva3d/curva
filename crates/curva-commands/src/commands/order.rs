@@ -371,6 +371,7 @@ pub(super) const ORDER: &[&str] = &[
     "SheetIndex",
     "Revision",
     "Text",
+    "Space",
     "Dim",
     "DimAligned",
     "DimRotated",
@@ -385,6 +386,7 @@ pub(super) const ORDER: &[&str] = &[
     "Leader",
     "Dot",
     "Guide",
+    "GuideGrid",
     "Hatch",
     "SetHatchBasePoint",
     "HatchPatterns",
@@ -420,4 +422,6 @@ pub(super) const ORDER: &[&str] = &[
     "CurtainWall",
     "Window",
     "Levels",
+    "SectionLine",
+    "SectionDraw",
 ];

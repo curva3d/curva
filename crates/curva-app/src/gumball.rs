@@ -403,6 +403,8 @@ impl Curva {
                     for (id, shape) in made {
                         self.doc.replace_shape(id, shape);
                     }
+                    let grips = self.doc.grip_selection();
+                    self.doc.move_room_points(&grips, |p| change.moved_point(p));
                     self.doc.refresh_history();
                     self.doc.record_change(before);
                 }
@@ -513,9 +515,7 @@ impl Curva {
             .show(ctx, |ui| {
                 egui::Frame::popup(ui.style()).show(ui, |ui| {
                     ui.label(self.text.render(&Message::new(key)));
-                    let field = ui.add(
-                        egui::TextEdit::singleline(&mut typed).desired_width(ui_kit::VALUE_BOX),
-                    );
+                    let field = ui.add(ui_kit::field(&mut typed).desired_width(ui_kit::VALUE_BOX));
                     field.request_focus();
                     if ui.input_mut(|input| {
                         input.consume_key(egui::Modifiers::NONE, egui::Key::Enter)

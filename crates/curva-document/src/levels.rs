@@ -160,7 +160,7 @@ impl Document {
         let rise = elevation - level.elevation;
         level.elevation = elevation;
         let walls = self.walls_on_level(id);
-        self.translate(&walls, [0.0, 0.0, rise]);
+        self.move_shapes(&walls, [0.0, 0.0, rise]);
         true
     }
 

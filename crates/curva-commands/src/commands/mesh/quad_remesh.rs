@@ -65,7 +65,23 @@ impl Recipe for QuadRemesh {
         vec![StepDef::objects("prompt.quadremesh.objects")]
     }
 
+    /// Slow on a large mesh (the solver runs for seconds at 100,000 faces), so it runs on the
+    /// background runner against a copy of the model, and checks the job's stop between solver
+    /// iterations, so Escape ends it at once.
+    fn background(&self, _cx: &Context<'_>) -> Option<crate::recipe::Background> {
+        Some(Box::new(|cx: &Context<'_>, stop: &dyn Fn() -> bool| {
+            QuadRemesh::convert(cx, stop)
+        }))
+    }
+
     fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
+        Self::convert(cx, &|| false)
+    }
+}
+
+impl QuadRemesh {
+    /// The remesh of the selected meshes, stopping at once when `stop` is set, with nothing made.
+    fn convert(cx: &Context<'_>, stop: &dyn Fn() -> bool) -> Result<Made, Message> {
         let ids = objects(cx, 0);
         let settings = remembered_settings(cx.doc);
         let found: Vec<_> = cx
@@ -91,9 +107,15 @@ impl Recipe for QuadRemesh {
             .map_or([false; 3], |(_, m)| *m);
         let mut made = Made::default();
         for (id, mesh) in found {
-            let quads = mesh
-                .quad_remeshed_mirrored(&options, mirror)
-                .map_err(|e| Message::with("error.geometry", vec![e.to_string()]))?;
+            if stop() {
+                return Err(Message::new("note.cancelled"));
+            }
+            let Some(quads) = mesh
+                .quad_remeshed_mirrored_checked(&options, mirror, stop)
+                .map_err(|e| Message::with("error.geometry", vec![e.to_string()]))?
+            else {
+                return Err(Message::new("note.cancelled"));
+            };
             let shape = if cx.toggle(SUBD) {
                 Shape::SubD(SubD::new(quads))
             } else {

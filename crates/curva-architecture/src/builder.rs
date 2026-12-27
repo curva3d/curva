@@ -258,7 +258,20 @@ fn rebuild_group(
     moved: &[(u64, Vec<Point>)],
 ) -> Result<Vec<Rebuilt>, WallError> {
     let (runs, doors, hosted, starts) = group_inputs(doc, walls, unit, new_door, moved)?;
-    let built = build_runs(&runs, &doors, Detail::Medium)?;
+    // The wall joins are worked out by the OPO library's boolean operations, which can panic on
+    // some geometry. A panic is a group that cannot be built: its copies are kept as they were,
+    // and the user is told, as for any other failure.
+    let built = match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        build_runs(&runs, &doors, Detail::Medium)
+    })) {
+        Ok(built) => built?,
+        Err(_) => {
+            return Err(WallError(
+                "the wall joins could not be worked out for this group, so its copies were kept as they were"
+                    .to_owned(),
+            ));
+        }
+    };
     let to_model = scaled(1.0 / unit, 0.0);
     let mut out = Vec::new();
     for (id, range) in starts {
@@ -362,6 +375,7 @@ fn door_copy(
             hatches,
             curves,
             parts,
+            ..PlanData::default()
         }),
     })
 }
@@ -486,8 +500,9 @@ fn group_inputs(
             Some((door, object.host?, size))
         });
         let new = new_door
+            .as_ref()
             .filter(|(h, _)| h.wall == id)
-            .map(|(h, size)| (NEW_DOOR, h, size));
+            .map(|(h, size)| (NEW_DOOR, *h, size.clone()));
         for (door, host, size) in in_wall.chain(new) {
             let Some((piece, at)) = piece_at(&path, host.distance * unit) else {
                 continue;
