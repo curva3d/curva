@@ -50,10 +50,25 @@ pub fn next_backend(tried: &[String], user_chose: bool) -> Option<&'static str> 
         .find(|candidate| !tried.iter().any(|t| t == candidate))
 }
 
+/// Set once a frame has been drawn: from then on a failure is not a start-up failure, so it is
+/// reported as before and never starts another graphics interface.
+static FRAME_DRAWN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Says that a frame has been drawn (called after each frame's interface is built).
+pub fn mark_frame_drawn() {
+    FRAME_DRAWN.store(true, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// Whether a frame has been drawn yet.
+#[must_use]
+pub fn frame_drawn() -> bool {
+    FRAME_DRAWN.load(std::sync::atomic::Ordering::Relaxed)
+}
+
 /// Starts Curva again with the next graphics interface and returns its exit code, or `None` when
-/// there is nothing left to try (the caller then tells the user).
+/// there is nothing left to try, or a frame has already been drawn (the caller then tells the user).
 pub fn try_next(words: &str) -> Option<std::process::ExitStatus> {
-    if !is_graphics_failure(words) {
+    if FRAME_DRAWN.load(std::sync::atomic::Ordering::Relaxed) || !is_graphics_failure(words) {
         return None;
     }
     let tried: Vec<String> = std::env::var(TRIED)

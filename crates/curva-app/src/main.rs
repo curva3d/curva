@@ -502,6 +502,8 @@ impl eframe::App for Curva {
 
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
         self.frame_ui(ui, frame);
+        // A frame that got this far is drawn: a failure after it is not a start-up failure.
+        start_recovery::mark_frame_drawn();
     }
 
     /// `--ui-checks` feeds its pointer events here, as the window's own input for the frame.
@@ -653,6 +655,7 @@ fn main() -> Result<(), String> {
     // Only a failure to draw starts the next graphics interface; any other error is reported as before.
     if let Err(error) = &result
         && start_recovery::is_graphics_failure(error)
+        && !start_recovery::frame_drawn()
     {
         if let Some(status) = start_recovery::try_next(error) {
             std::process::exit(status.code().unwrap_or(1));
