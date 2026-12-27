@@ -340,19 +340,10 @@ pub fn runs_without_gaps(path: &[Point], gaps: &[(f64, f64)]) -> Vec<Vec<Point>>
 /// The gaps a railing keeps in its values, `[from, to]` pairs in OPO's metres, as distances in the
 /// model's unit (millimetres per unit `unit`).
 fn gaps_of(values: &Values, unit: f64) -> Vec<(f64, f64)> {
-    values
-        .get("gaps")
-        .and_then(Value::as_array)
-        .map(|list| {
-            list.iter()
-                .filter_map(|gap| {
-                    let a = gap.get(0)?.as_f64()?;
-                    let b = gap.get(1)?.as_f64()?;
-                    Some((a * MM / unit, b * MM / unit))
-                })
-                .collect()
-        })
-        .unwrap_or_default()
+    crate::railing_gaps::gaps_from_values(values, unit)
+        .into_iter()
+        .map(|gap| (gap.from, gap.to))
+        .collect()
 }
 
 /// The lines of the top rail in plan: two per segment of the path, each `half` either side of it,
