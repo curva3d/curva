@@ -250,12 +250,11 @@ impl Document {
     /// Copies objects to each of the levels as one undo step. Each drawn copy goes on its level and
     /// keeps the height it had above its own level, as `put_on_level` does; a door or window stays in
     /// the copy of its wall when the wall is copied too. A plain curve or solid goes up by the height
-    /// between the current level and the target. Returns the new ids, level by level. Levels that are
+    /// from the level it stands on to the target. Returns the new ids, level by level. Levels that are
     /// not there are skipped.
     pub fn copy_to_levels(&mut self, ids: &[u64], levels: &[u64]) -> Vec<u64> {
         let before = self.state.clone();
         let metres = self.state.unit.millimetres() / 1000.0;
-        let current = self.state.levels.current().map_or(0.0, |l| l.elevation);
         let (plain, drawn_or_hosted): (Vec<u64>, Vec<u64>) =
             ids.iter().partition(|&&id| self.opo_object(id).is_none());
         let mut out = Vec::new();
