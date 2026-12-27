@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 /// How a kind of style changes the members that take it: a column or beam takes a named size, and a
 /// wall or slab takes the style's layers.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Takes {
+pub enum Takes {
     Size,
     Layers,
     /// A named size of an opening, door or window: the values it sets, in order width, height.
@@ -17,7 +17,7 @@ enum Takes {
 
 /// Every kind of member that follows its style, by OPO type: the kind's name and what it takes.
 /// A new kind is one line here, and its refresh follows from [`refresh_of`].
-const KINDS: &[(&str, &str, Takes)] = &[
+pub const KINDS: &[(&str, &str, Takes)] = &[
     (crate::members::COLUMN_TYPE, "column", Takes::Size),
     (crate::members::BEAM_TYPE, "beam", Takes::Size),
     (crate::walls::WALL_TYPE, "wall", Takes::Layers),

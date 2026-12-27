@@ -427,6 +427,7 @@ pub(super) const ORDER: &[&str] = &[
     "Column",
     "Beam",
     "Levels",
+    "StyleFromObject",
     "SectionLine",
     "SectionDraw",
 ];

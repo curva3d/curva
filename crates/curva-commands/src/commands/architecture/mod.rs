@@ -7,6 +7,7 @@ pub(crate) mod levels;
 pub(crate) mod member;
 pub(crate) mod renumber_marks;
 pub(crate) mod slab;
+pub(crate) mod style_from_object;
 pub(crate) mod style_option;
 pub(crate) mod wall;
 pub(crate) mod wall_path;
@@ -19,6 +20,7 @@ pub(crate) use levels::Levels;
 pub(crate) use member::{Beam, Column};
 pub(crate) use renumber_marks::RenumberMarks;
 pub(crate) use slab::Slab;
+pub(crate) use style_from_object::StyleFromObject;
 pub(crate) use wall::Wall;
 pub(crate) use wall_path::WallSetPath;
 pub(crate) use wall_shapes::{WallFromCurves, WallRectangle};
@@ -41,6 +43,7 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     recipe!("Column", [], true, Column),
     recipe!("Beam", [], true, Beam),
     listed!("Levels", [], false, false, Levels),
+    listed!("StyleFromObject", [], false, false, StyleFromObject),
 ];
 
 /// The buttons of the Architecture tab, a list for each group (spec `ui-frame.md`, step 4). A new
