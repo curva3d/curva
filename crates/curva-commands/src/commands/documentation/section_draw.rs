@@ -8,7 +8,6 @@
 //! viewer's side, looking away from the line; what lies on the viewer's side of the plane is left
 //! out. Materials per layer and the redraw on a model change are not done yet.
 
-use super::section_line::{DEPTH_DEFAULT_MM, DEPTH_KEY, VIEWER_KEY};
 use crate::Message;
 use crate::recipe::{Context, Edit, Made, OptionDef, Recipe, StepDef, Value};
 use curva_document::Shape;
@@ -41,10 +40,16 @@ impl Recipe for SectionDraw {
         };
         let state = cx.doc.state();
         let not_a_line = || Message::with("error.sectiondraw.notline", Vec::new());
+        // The side and the depth come from the section line's own record, in the model's unit.
+        let record = state
+            .section_lines
+            .iter()
+            .find(|l| ids.contains(&l.object))
+            .ok_or_else(not_a_line)?;
         let line = state
             .objects
             .iter()
-            .find(|o| ids.contains(&o.id) && o.user_text.contains_key(VIEWER_KEY))
+            .find(|o| o.id == record.object)
             .ok_or_else(not_a_line)?;
         let sample = line
             .curve()
@@ -54,17 +59,8 @@ impl Recipe for SectionDraw {
         let (Some(&first), Some(&last)) = (sample.first(), sample.last()) else {
             return Ok(Made::default());
         };
-        let viewer: f64 = line
-            .user_text
-            .get(VIEWER_KEY)
-            .and_then(|v| v.parse().ok())
-            .unwrap_or(1.0);
-        let unit_mm = state.unit.millimetres();
-        let depth_mm: f64 = line
-            .user_text
-            .get(DEPTH_KEY)
-            .and_then(|v| v.parse().ok())
-            .unwrap_or(DEPTH_DEFAULT_MM);
+        let viewer = if record.flip { -1.0 } else { 1.0 };
+        let depth = record.depth;
 
         // The line lies flat in plan. Along it, and the horizontal normal towards the viewer, as
         // the arrows on the line point; away from the viewer is the way the section looks.
@@ -76,7 +72,6 @@ impl Recipe for SectionDraw {
         let along = [dx / length, dy / length, 0.0];
         let towards = [-along[1] * viewer, along[0] * viewer, 0.0];
         let away = [-towards[0], -towards[1], 0.0];
-        let depth = depth_mm / unit_mm;
 
         let (end_cuts, behind_cuts) = cut_planes(first, last, along, away, towards, depth);
 
@@ -246,7 +241,6 @@ fn cut_planes(
 #[cfg(test)]
 mod tests {
     use super::SOURCE_KEY;
-    use crate::commands::documentation::section_line::VIEWER_KEY;
     use crate::commands::run;
     use curva_document::{Document, Object};
     use curva_kernel::Body;
@@ -261,21 +255,18 @@ mod tests {
             .collect()
     }
 
-    /// The section line from (0,0) to (10,0), viewed from the +y side, with the depth in mm.
-    /// Returns the line's id: the object that is the 10-long polyline, not its arrows.
+    /// The section line from (0,0) to (10,0), viewed from the +y side, with the depth in mm, made
+    /// by the `SectionLine` command. Returns the line's id: the curve object it is drawn as.
     fn section_line(doc: &mut Document, depth: &str) -> u64 {
-        run(doc, &["sectionline", "0,0", "10,0", "", "5,5", depth, ""]);
+        run(
+            doc,
+            &["SectionLine", "Depth", depth, "0,0", "10,0", "", "5,5"],
+        );
         doc.state()
-            .objects
-            .iter()
-            .find(|o| {
-                o.user_text.contains_key(VIEWER_KEY)
-                    && o.curve()
-                        .and_then(|c| c.length().ok())
-                        .is_some_and(|l| l > 9.0)
-            })
+            .section_lines
+            .last()
             .expect("a section line")
-            .id
+            .object
     }
 
     fn draw(doc: &mut Document, line: u64) {
