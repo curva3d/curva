@@ -158,7 +158,7 @@ fn levels_in(
     {
         if into_existing {
             let tolerance = 1.0 / state.unit.millimetres();
-            for level in &levels {
+            for level in levels.iter() {
                 let elevation = level.elevation * scale;
                 let own = state
                     .levels

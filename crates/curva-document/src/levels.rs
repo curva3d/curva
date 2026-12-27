@@ -56,6 +56,11 @@ impl Levels {
         self.list.is_empty()
     }
 
+    /// Every level, in the order the list holds them: oldest first.
+    pub fn iter(&self) -> impl Iterator<Item = &Level> {
+        self.list.iter()
+    }
+
     /// The level with this id.
     #[must_use]
     pub fn get(&self, id: u64) -> Option<&Level> {
@@ -285,6 +290,13 @@ mod tests {
         assert_eq!(levels.above(ground).map(|l| l.id), Some(first));
         assert_eq!(levels.above(first).map(|l| l.id), Some(roof));
         assert_eq!(levels.above(roof), None);
+    }
+
+    #[test]
+    fn iter_yields_levels_in_list_order_oldest_first() {
+        let (doc, ground, first, roof) = house();
+        let ids: Vec<u64> = doc.state().levels.iter().map(|l| l.id).collect();
+        assert_eq!(ids, [ground, first, roof]);
     }
 
     #[test]
