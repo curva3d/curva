@@ -26,8 +26,6 @@ const GUIDES: &str = "Guides";
 pub(crate) const LABEL_KEY: &str = ".curva.va.guide.label";
 /// The most rows or columns a grid makes.
 const GRID_MAX: u64 = 100;
-/// How far a curve may lie off one plane and still be a flat guide, in millimetres.
-const FLAT: f64 = 1e-3;
 
 /// The options Guide is offered by, on the command line and in Properties.
 pub(super) static OPTIONS: &[OptionDef] = &[
@@ -278,11 +276,13 @@ impl Guide {
 
     /// Makes a guide from each picked curve that is flat, and counts the rest as left out.
     fn curves(&mut self, doc: &mut Document, ids: Vec<u64>) {
+        // How far a curve may lie off one plane and still be flat: 1 micrometre, in the model's unit.
+        let flat = crate::recipe::on_curve(doc.state().unit);
         for id in ids {
             let Some(curve) = curve_of(doc, id) else {
                 continue;
             };
-            if curve.is_planar(FLAT).unwrap_or(false) {
+            if curve.is_planar(flat).unwrap_or(false) {
                 self.put(doc, curve);
             } else {
                 self.skipped += 1;
@@ -551,6 +551,42 @@ mod tests {
         assert_eq!(message.key, "done.guides_skipped");
         assert_eq!(message.args, ["1", "1"]);
         assert_eq!(labels(&doc), ["1"]);
+    }
+
+    /// Hand-worked: a polyline of three points on z = 0 and a fourth `off` above them is a flat
+    /// guide when `off` is within a micrometre (0.0001 mm) and not when it is 0.02 mm. The sides
+    /// are 10 model units. The same two cases are checked in mm, m, ft and in, with `off` in each
+    /// unit, so a metre model no longer takes 1 mm as flat.
+    #[test]
+    fn a_guide_is_flat_within_a_micrometre_in_every_unit() {
+        use curva_document::Unit;
+        for unit in [Unit::Millimetres, Unit::Metres, Unit::Feet, Unit::Inches] {
+            let per_mm = 1.0 / unit.millimetres();
+            for (off_mm, flat) in [(0.0001, true), (0.02, false)] {
+                let mut doc = Document::default();
+                doc.set_unit(unit, false);
+                let off = off_mm * per_mm;
+                let id = doc.add(
+                    Curve::polyline(
+                        vec![
+                            [0.0, 0.0, 0.0],
+                            [10.0, 0.0, 0.0],
+                            [10.0, 10.0, 0.0],
+                            [0.0, 10.0, off],
+                        ],
+                        false,
+                    )
+                    .expect("an open polyline"),
+                );
+                let mut command = super::Guide::default();
+                command.step(&mut doc, None);
+                command.step(&mut doc, Some(Answer::Option("FromCurves")));
+                command.step(&mut doc, Some(Answer::Objects(vec![id])));
+                command.step(&mut doc, Some(Answer::Empty));
+                let made = labels(&doc).len();
+                assert_eq!(made, usize::from(flat), "{unit:?}, {off_mm} mm off");
+            }
+        }
     }
 
     #[test]

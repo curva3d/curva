@@ -232,14 +232,17 @@ impl<R: Recipe> RecipeCommand<R> {
     /// What `step` asks; a remembered number shows its last value (or its starting one).
     fn prompt_of(doc: &Document, step: &StepDef) -> Message {
         match step.remembered {
-            Some((name, starting)) => Message::with(
-                step.prompt,
-                vec![
-                    doc.remembered(&key(R::NAME, name))
-                        .unwrap_or(starting)
-                        .to_string(),
-                ],
-            ),
+            Some((name, starting)) => {
+                let value = kept_number(doc, &key(R::NAME, name), step.remembered_is_length)
+                    .unwrap_or(starting);
+                // A remembered length shows its unit after it, as an option's length does.
+                let unit = if step.remembered_is_length {
+                    Measure::length(doc.state().unit).suffix()
+                } else {
+                    ""
+                };
+                Message::with(step.prompt, vec![format!("{value}{unit}")])
+            }
             None => Message::new(step.prompt),
         }
     }
@@ -298,7 +301,13 @@ impl<R: Recipe> RecipeCommand<R> {
             ("prompt.option.first", cx.number(name))
         };
         Step::Ask(Request {
-            prompt: Message::with(prompt, vec![name.to_owned(), value.to_string()]),
+            prompt: Message::with(
+                prompt,
+                vec![
+                    name.to_owned(),
+                    format!("{value}{}", Self::value_suffix(doc, name)),
+                ],
+            ),
             allow_empty: true,
             ..Request::new(prompt, Kind::Number)
         })
@@ -320,7 +329,7 @@ impl<R: Recipe> RecipeCommand<R> {
             }
             let memory = self.context(doc, &self.values).memory_key(option);
             let memory = if second { second_key(&memory) } else { memory };
-            doc.remember(&memory, value);
+            keep_for(doc, &memory, value, &option.kind);
         }
         if second {
             self.ask(doc)
@@ -339,21 +348,10 @@ impl<R: Recipe> RecipeCommand<R> {
             return Step::Failed(message);
         }
         let memory = self.context(doc, &self.values).memory_key(option);
-        let kept = if matches!(
-            option.kind,
-            OptionKind::Distance {
-                millimetres: true,
-                ..
-            }
-        ) {
-            value * doc.state().unit.millimetres()
-        } else {
-            value
-        };
-        doc.remember(&memory, kept);
+        keep_for(doc, &memory, value, &option.kind);
         // One number for a two-length option is both.
         if matches!(option.kind, OptionKind::Distances(_)) {
-            doc.remember(&second_key(&memory), value);
+            keep_for(doc, &second_key(&memory), value, &option.kind);
         }
         self.ask(doc)
     }
@@ -574,7 +572,10 @@ impl<R: Recipe> RecipeCommand<R> {
         if let Some(Answer::Point(at)) = *answer
             && let Some(step) = self.steps(doc).get(self.values.len()).cloned()
             && step.kind == Kind::PickPart
-            && !matches!(crate::commands::curve_at(doc, at, ON_CURVE), Ok(Some(_)))
+            && !matches!(
+                crate::commands::curve_at(doc, at, on_curve(doc.state().unit)),
+                Ok(Some(_))
+            )
             && !(step.walls
                 && crate::commands::wall_point_at(doc, at, crate::commands::WALL_PICK_REACH)
                     .is_some())
@@ -628,12 +629,14 @@ impl<R: Recipe> RecipeCommand<R> {
             Some(Answer::MeshParts(picked)) => Value::MeshParts(picked),
             Some(Answer::Edges(picked)) => Value::Edges(picked),
             Some(Answer::Faces(picked)) => Value::Faces(picked),
-            Some(Answer::Empty) => match step.and_then(|s| s.remembered) {
-                Some((name, starting)) => {
-                    Value::Number(doc.remembered(&key(R::NAME, name)).unwrap_or(starting))
+            Some(Answer::Empty) => {
+                match step.and_then(|s| s.remembered.map(|r| (r, s.remembered_is_length))) {
+                    Some(((name, starting), length)) => Value::Number(
+                        kept_number(doc, &key(R::NAME, name), length).unwrap_or(starting),
+                    ),
+                    None => Value::Empty,
                 }
-                None => Value::Empty,
-            },
+            }
             Some(Answer::Path(typed)) if step.is_some_and(|s| s.kind == Kind::Path || s.words) => {
                 Value::Text(typed)
             }

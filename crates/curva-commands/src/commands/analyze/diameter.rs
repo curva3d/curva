@@ -20,8 +20,9 @@ impl Recipe for Diameter {
         let Some(at) = point(cx, 0) else {
             return Ok(Made::default());
         };
-        let found = crate::commands::curve_at(cx.doc, at, crate::recipe::ON_CURVE)
-            .map_err(|e| failed(&e))?;
+        let found =
+            crate::commands::curve_at(cx.doc, at, crate::recipe::on_curve(cx.doc.state().unit))
+                .map_err(|e| failed(&e))?;
         match found {
             Some((_, Curve::Circle { radius, .. } | Curve::Arc { radius, .. })) => Ok(Made {
                 message: Some(Message::with(

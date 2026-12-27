@@ -164,7 +164,8 @@ fn whole_base(cx: &Context<'_>) -> Option<(Base, usize)> {
 /// The direction `at`'s nearest curve runs in there, or `None` when no curve passes within the
 /// pick distance: the curve's own tangent, read from its spline at the closest parameter.
 fn curve_tangent(doc: &curva_document::Document, at: Point) -> Option<Point> {
-    let (_, curve) = crate::commands::curve_at(doc, at, crate::recipe::ON_CURVE).ok()??;
+    let (_, curve) =
+        crate::commands::curve_at(doc, at, crate::recipe::on_curve(doc.state().unit)).ok()??;
     let spline = Spline::of(&curve).ok()?;
     let closest = curve.closest_point(at).ok()?;
     unit(spline.derivative(spline.closest(closest)))
@@ -175,7 +176,9 @@ fn curve_tangent(doc: &curva_document::Document, at: Point) -> Option<Point> {
 pub(super) fn around_base(cx: &Context<'_>) -> Option<(Base, usize)> {
     let at = point(cx, 0)?;
     let tangent = curve_tangent(cx.doc, at)?;
-    let (_, curve) = crate::commands::curve_at(cx.doc, at, crate::recipe::ON_CURVE).ok()??;
+    let (_, curve) =
+        crate::commands::curve_at(cx.doc, at, crate::recipe::on_curve(cx.doc.state().unit))
+            .ok()??;
     let centre = curve.closest_point(at).ok()?;
     let reference = if tangent[2].abs() < 0.9 {
         [0.0, 0.0, 1.0]

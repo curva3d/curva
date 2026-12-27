@@ -9,7 +9,7 @@
 use super::support::leaving;
 use crate::Message;
 use crate::commands::curve_at;
-use crate::recipe::{Context, Made, ON_CURVE, OptionDef, Recipe, StepDef, Value};
+use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef, Value};
 use curva_document::Shape;
 use curva_kernel::{Curve, Point, Spline, cross, dot, gap, sub, unit};
 
@@ -198,7 +198,8 @@ fn extension_steps(cx: &Context<'_>) -> Vec<StepDef> {
 /// and the line's end: the foot of the end point on that way out, or a typed length along it.
 fn extension(cx: &Context<'_>) -> Option<(Point, Point)> {
     let pick = point(cx, 0)?;
-    let (_, curve) = curve_at(cx.doc, pick, ON_CURVE).ok()??;
+    let (_, curve) =
+        curve_at(cx.doc, pick, crate::recipe::on_curve(cx.doc.state().unit)).ok()??;
     let spline = Spline::of(&curve).ok()?;
     let (first, last) = spline.domain();
     let at_last = gap(pick, spline.point(last)) <= gap(pick, spline.point(first));

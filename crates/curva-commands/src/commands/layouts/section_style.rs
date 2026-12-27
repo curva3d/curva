@@ -49,7 +49,8 @@ impl Recipe for SectionStyle {
         OptionDef::toggle(FILL, true),
         OptionDef::toggle(HATCH, false),
         OptionDef::name(PATTERN, "Hatch1"),
-        OptionDef::distance(SCALE, 1.0, false),
+        // A multiplier of the pattern as it is defined, so no unit: 1 is its own size.
+        OptionDef::number(SCALE, 1.0),
         OptionDef::number(ROTATION, 0.0),
         OptionDef::toggle(LAYERS, false),
         OptionDef::finish(BY_LAYER),
@@ -77,6 +78,16 @@ impl Recipe for SectionStyle {
         let chosen = objects(cx, 0).to_vec();
         if chosen.is_empty() || cx.answered < 2 && cx.mode != Some(BY_LAYER) {
             return Ok(Made::default());
+        }
+        // The scale used to be a length, which refused zero at the prompt; it is checked here now.
+        if cx.mode != Some(BY_LAYER)
+            && cx.toggle(HATCH)
+            && cx.number(SCALE).partial_cmp(&0.0) != Some(std::cmp::Ordering::Greater)
+        {
+            return Err(Message::with(
+                "error.option_positive",
+                vec![SCALE.to_owned()],
+            ));
         }
         let style = (cx.mode != Some(BY_LAYER)).then(|| Self::style(cx));
         let edit = if cx.toggle(LAYERS) {
@@ -182,6 +193,31 @@ mod tests {
         assert_eq!(hatch.pattern, "Grid");
         assert!((hatch.scale - 2.5).abs() < 1e-12);
         assert!((hatch.rotation - 30f64.to_radians()).abs() < 1e-12);
+    }
+
+    /// The scale is a multiplier of the pattern, so 2.5 is 2.5 in every unit, and zero is refused
+    /// as it was when it was a length. Hand-worked: no conversion applies, so 2.5 stays 2.5 in
+    /// millimetres, metres, feet and inches alike.
+    #[test]
+    fn the_scale_is_a_multiplier_in_every_unit() {
+        for unit in curva_document::Unit::ALL {
+            let mut doc = Document::default();
+            doc.set_unit(unit, false);
+            let (object, _) = model(&mut doc);
+            doc.select(&[object]);
+            run(&mut doc, &["SectionStyle", "Hatch", "Scale", "2.5", ""]);
+            let hatch = style_of(&doc, object).and_then(|s| s.hatch);
+            assert!(
+                hatch.is_some_and(|h| (h.scale - 2.5).abs() < 1e-12),
+                "{unit:?}"
+            );
+            let mut doc = Document::default();
+            doc.set_unit(unit, false);
+            let (object, _) = model(&mut doc);
+            doc.select(&[object]);
+            run(&mut doc, &["SectionStyle", "Hatch", "Scale", "0", ""]);
+            assert!(style_of(&doc, object).is_none(), "zero scale: {unit:?}");
+        }
     }
 
     #[test]

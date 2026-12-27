@@ -25,7 +25,7 @@ pub(crate) fn picked_curve(doc: &Document, at: Point) -> Option<(Curve, Point)> 
         let (Ok(on), Some((lo, hi))) = (curve.closest_point(at), object.shape.bounds()) else {
             continue;
         };
-        let reach = (PICK_SHARE * gap(lo, hi)).max(1e-3);
+        let reach = (PICK_SHARE * gap(lo, hi)).max(crate::recipe::on_curve(doc.state().unit));
         let off = gap(on, at);
         if off <= reach && best.as_ref().is_none_or(|(b, ..)| off < *b) {
             best = Some((off, curve.clone(), on));
@@ -426,6 +426,27 @@ mod tests {
     use crate::{Command, Live};
     use curva_document::annotation::Annotation;
     use curva_document::{Document, Shape};
+
+    /// Hand-worked: a line 0.01 mm long has a share of 0.0002 mm, so a pick is within the reach of
+    /// a micrometre (0.001 mm) only. A pick 0.5 micrometre off is taken and one 2 micrometres off
+    /// is not, in mm, m, ft and in, each with the distances in that unit.
+    #[test]
+    fn a_pick_on_a_tiny_curve_reaches_a_micrometre_in_every_unit() {
+        use super::picked_curve;
+        use curva_document::Unit;
+        use curva_kernel::Curve;
+        for unit in [Unit::Millimetres, Unit::Metres, Unit::Feet, Unit::Inches] {
+            let per_mm = 1.0 / unit.millimetres();
+            let length = 0.01 * per_mm;
+            let mut doc = Document::default();
+            doc.set_unit(unit, false);
+            doc.add(Curve::line([0.0; 3], [length, 0.0, 0.0]).expect("a line"));
+            let mid = length / 2.0;
+            let near = picked_curve(&doc, [mid, 0.0005 * per_mm, 0.0]).is_some();
+            let far = picked_curve(&doc, [mid, 0.002 * per_mm, 0.0]).is_some();
+            assert!(near && !far, "{unit:?}: near {near}, far {far}");
+        }
+    }
 
     fn only(doc: &Document) -> Annotation {
         match &doc.state().objects.last().unwrap().shape {

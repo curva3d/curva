@@ -6,7 +6,7 @@
 
 use crate::Message;
 use crate::commands::curve_at;
-use crate::recipe::{Context, Made, ON_CURVE, Recipe, StepDef, Value};
+use crate::recipe::{Context, Made, Recipe, StepDef, Value};
 use curva_architecture::walls::WALL_TYPE;
 use curva_document::Shape;
 use curva_document::opo::{OpoObject, PATH};
@@ -49,9 +49,10 @@ fn wall_at(cx: &Context<'_>, at: Point) -> Option<Hit> {
     cx.doc.selectable().into_iter().find_map(|id| {
         let wall = cx.doc.opo_object(id).filter(|o| o.opo_type == WALL_TYPE)?;
         let path = wall.inputs.get(PATH)?;
-        let on = path
-            .windows(2)
-            .any(|pair| distance_to_segment(at, pair[0], pair[1]) <= ON_CURVE);
+        let on = path.windows(2).any(|pair| {
+            distance_to_segment(at, pair[0], pair[1])
+                <= crate::recipe::on_curve(cx.doc.state().unit)
+        });
         on.then(|| Hit {
             id,
             path: path.clone(),
@@ -219,7 +220,8 @@ enum Cutter {
 
 /// The straight line picked at `at`, as a point on it and its unit direction.
 fn line_at(cx: &Context<'_>, at: Point) -> Option<(Point, [f64; 2])> {
-    let Ok(Some((_, curve))) = curve_at(cx.doc, at, ON_CURVE) else {
+    let Ok(Some((_, curve))) = curve_at(cx.doc, at, crate::recipe::on_curve(cx.doc.state().unit))
+    else {
         return None;
     };
     let Curve::Line { start, end } = curve else {

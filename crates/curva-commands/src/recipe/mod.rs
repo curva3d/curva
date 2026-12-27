@@ -33,7 +33,14 @@ pub use run::*;
 pub use steps::*;
 
 /// How far from a curve a picked point may be, in millimetres, to mean that curve.
-pub const ON_CURVE: f64 = 1e-3;
+pub const ON_CURVE_MM: f64 = 1e-3;
+
+/// [`ON_CURVE_MM`] in the model's unit, which is what the curves and picks are in: a millimetre
+/// model gives 0.001, a metre model 0.000001. Converted here, once.
+#[must_use]
+pub fn on_curve(unit: curva_document::Unit) -> f64 {
+    ON_CURVE_MM / unit.millimetres()
+}
 
 /// An answer to a step.
 #[derive(Clone, Debug, PartialEq)]
@@ -384,18 +391,7 @@ impl Context<'_> {
                 .find(|(value, _)| value.eq_ignore_ascii_case(&by))
                 .map_or(default, |(_, start)| *start)
         });
-        let in_mm = matches!(
-            option.kind,
-            OptionKind::Distance {
-                millimetres: true,
-                ..
-            }
-        );
-        let unit = self.doc.state().unit.millimetres();
-        self.doc
-            .remembered(&self.memory_key(option))
-            .map(|kept| if in_mm { kept / unit } else { kept })
-            .unwrap_or(starting)
+        kept_for(self.doc, &self.memory_key(option), &option.kind).unwrap_or(starting)
     }
 
     /// The second of a two-length option's values ([`OptionKind::Distances`]).
@@ -408,7 +404,7 @@ impl Context<'_> {
             return 0.0;
         };
         self.doc
-            .remembered(&second_key(&self.memory_key(option)))
+            .remembered_length(&second_key(&self.memory_key(option)))
             .unwrap_or(default)
     }
 
@@ -434,6 +430,39 @@ impl Context<'_> {
 /// Where an option's value is remembered.
 fn key(command: &str, option: &str) -> String {
     format!("{command}.{option}").to_lowercase()
+}
+
+/// The number kept under `key`, as a length in the model's unit when `length` is set (kept in
+/// millimetres, see [`Document::remembered_length`]), else as it is kept. Used for a step's
+/// remembered number.
+pub(super) fn kept_number(doc: &Document, key: &str, length: bool) -> Option<f64> {
+    if length {
+        doc.remembered_length(key)
+    } else {
+        doc.remembered(key)
+    }
+}
+
+/// Keeps `value` under `key`: a length given in the model's unit is kept in millimetres (see
+/// [`Document::remember_length`]), anything else as it is. Used for a step's remembered number.
+pub(super) fn keep_number(doc: &mut Document, key: &str, value: f64, length: bool) {
+    if length {
+        doc.remember_length(key, value);
+    } else {
+        doc.remember(key, value);
+    }
+}
+
+/// The number kept under `key` for an option of `kind`: a length in the model's unit (kept in
+/// millimetres), anything else as it is kept. The one place that reads an option's value back.
+pub(super) fn kept_for(doc: &Document, key: &str, kind: &OptionKind) -> Option<f64> {
+    kept_number(doc, key, kind.is_length())
+}
+
+/// Keeps `value` under `key` for an option of `kind`, as [`kept_for`] reads it back. The one place
+/// that writes an option's value.
+pub(super) fn keep_for(doc: &mut Document, key: &str, value: f64, kind: &OptionKind) {
+    keep_number(doc, key, value, kind.is_length());
 }
 
 /// Where the second of a two-length option's values is remembered.
@@ -587,5 +616,21 @@ fn context_of<'a, R: Recipe>(
         set_aside,
         flipped,
         default_number: R::default_number,
+    }
+}
+
+#[cfg(test)]
+mod on_curve_tests {
+    use super::*;
+    use curva_document::Unit;
+
+    /// Hand-worked: the reach is 1e-3 mm, which is 1e-6 m (1 m is 1000 mm), 1e-3 / 304.8 =
+    /// 3.28084e-6 ft and 1e-3 / 25.4 = 3.93701e-5 in. A millimetre model keeps 0.001.
+    #[test]
+    fn the_pick_reach_is_a_micrometre_in_every_unit() {
+        assert!((on_curve(Unit::Millimetres) - 1e-3).abs() < 1e-15);
+        assert!((on_curve(Unit::Metres) - 1e-6).abs() < 1e-15);
+        assert!((on_curve(Unit::Feet) - 3.280_84e-6).abs() < 1e-10);
+        assert!((on_curve(Unit::Inches) - 3.937_01e-5).abs() < 1e-9);
     }
 }
