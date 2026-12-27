@@ -117,6 +117,7 @@ pub(crate) fn steps(options: &Options) -> Result<Vec<Step>, String> {
         "box-frame-after" => box_frame_after(),
         "wall-keyboard" => wall_keyboard(),
         "box-keyboard" => box_keyboard(),
+        "live-boolean" => live_boolean(),
         other => {
             return Err(format!(
                 "no check called {other:?}; the checks are layouts, typing, command-line, corner, open-views, side-by-side, properties, layers, folding, focus, options, escape, previews, snapping, clipboard, architecture, dimensions, panels, top-row, specialization, print-steps, command-bar, descriptions, print, plan-hatch, plan-print, plan-view and gumball"

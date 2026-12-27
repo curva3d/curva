@@ -33,6 +33,10 @@ pub(crate) struct Frames {
     pub(crate) resize_from: Option<layout::Layout>,
     /// Whether the window was narrow when last drawn, to fold the right side as it becomes so.
     pub(crate) narrow: Option<bool>,
+    /// An opening's size being typed or dragged in the view, if any.
+    pub(crate) opening_edit: Option<crate::opening_dimensions::OpeningEdit>,
+    /// A size line of the selected object being typed in the view, if any.
+    pub(crate) size_edit: Option<crate::size_dimensions::SizeEdit>,
     /// The window as the panels were last laid out in it: when it changes, they follow at once.
     laid_out_in: Option<egui::Rect>,
 }
