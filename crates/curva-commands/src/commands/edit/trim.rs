@@ -92,7 +92,11 @@ fn seen_pair(pair: &[Point], view: &View) -> Option<[[f64; 2]; 2]> {
 
 /// The points where `curve` meets `cutter` as seen in the view: each crossing of their sampled
 /// outlines in the view, lifted onto the curve's own sampled segment.
-fn apparent_meetings(curve: &Curve, cutter: &Curve, view: &View) -> Result<Vec<Point>, KernelError> {
+fn apparent_meetings(
+    curve: &Curve,
+    cutter: &Curve,
+    view: &View,
+) -> Result<Vec<Point>, KernelError> {
     let (along, across) = (curve.sample()?, cutter.sample()?);
     let mut found = Vec::new();
     for a in along.windows(2) {
@@ -113,7 +117,11 @@ fn apparent_meetings(curve: &Curve, cutter: &Curve, view: &View) -> Result<Vec<P
 
 /// `curve` cut where it meets the cutters as seen in the view. Curves only: surfaces are not
 /// cut by Trim.
-fn cut_apparently(curve: &Curve, cutters: &[Curve], view: &View) -> Result<Vec<Curve>, KernelError> {
+fn cut_apparently(
+    curve: &Curve,
+    cutters: &[Curve],
+    view: &View,
+) -> Result<Vec<Curve>, KernelError> {
     let mut points = Vec::new();
     for cutter in cutters {
         points.extend(apparent_meetings(curve, cutter, view)?);
@@ -221,7 +229,11 @@ impl Recipe for Trim {
                 StepDef::point("prompt.trim.line_end"),
             ]
         } else {
-            vec![StepDef::objects("prompt.trim.cutters").curves().offering(&[LINE])]
+            vec![
+                StepDef::objects("prompt.trim.cutters")
+                    .curves()
+                    .offering(&[LINE]),
+            ]
         };
         steps.extend(
             cx.values
@@ -576,9 +588,17 @@ mod tests {
         processor.submit(&mut doc, "trim");
         processor.click(&mut doc, [8.0, 0.0, 0.0]);
         processor.click(&mut doc, [1.0, 2.0, 0.0]);
-        assert!((length_of_all(&doc) - 20.0).abs() < 1e-6, "{}", length_of_all(&doc));
+        assert!(
+            (length_of_all(&doc) - 20.0).abs() < 1e-6,
+            "{}",
+            length_of_all(&doc)
+        );
         processor.submit(&mut doc, "");
         processor.submit(&mut doc, "undo");
-        assert!((length_of_all(&doc) - 30.0).abs() < 1e-6, "{}", length_of_all(&doc));
+        assert!(
+            (length_of_all(&doc) - 30.0).abs() < 1e-6,
+            "{}",
+            length_of_all(&doc)
+        );
     }
 }
