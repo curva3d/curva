@@ -8,7 +8,9 @@ use crate::commands::arguments::objects;
 use crate::recipe::{Context, Edit, Made, OptionDef, Recipe, StepDef};
 use curva_document::Shape;
 use curva_document::annotation::Annotation;
+use curva_document::tag_place::box_at;
 use curva_document::tags::{LINE_KEY, TagField};
+use curva_kernel::Point;
 
 const FIELD: &str = "Field";
 const TYPE: &str = "Type";
@@ -35,6 +37,11 @@ impl Recipe for Tag {
         let fields = tag_fields(&cx.name(FIELD));
         let mut made = Made::default();
         let mut links = Vec::new();
+        // Tags placed in bulk each take the first clear side of their object, so they do not lie on
+        // one another or on a wall; one that finds none stays, and is counted in the done line.
+        let bulk = objects(cx, 0).len() > 1;
+        let mut taken: Vec<(Point, Point)> = Vec::new();
+        let mut unplaced = 0_usize;
         for &source in objects(cx, 0) {
             for (line, field) in fields.iter().enumerate() {
                 let Some(mut text) = cx.doc.tag_text(source, field, height) else {
@@ -43,11 +50,21 @@ impl Recipe for Tag {
                 if let Some(origin) = cx.doc.line_origin(source, height, line) {
                     text.origin = origin;
                 }
+                if bulk && line == 0 {
+                    match cx.doc.clear_tag_origin(source, &text, &taken) {
+                        Some(origin) => text.origin = origin,
+                        None => unplaced += 1,
+                    }
+                }
+                taken.push(box_at(&text, text.origin));
                 let mut pairs = field.user_text(source);
                 pairs.push((LINE_KEY.to_owned(), line.to_string()));
                 links.push((made.add.len(), pairs));
                 made.add.push(Shape::Annotation(Annotation::Text(text)));
             }
+        }
+        if unplaced > 0 {
+            made.message = Some(Message::with("done.tag.unplaced", vec![unplaced.to_string()]));
         }
         if !links.is_empty() {
             made.edits.push(Edit::UserText(links));

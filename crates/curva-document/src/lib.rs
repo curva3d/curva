@@ -98,6 +98,7 @@ pub mod room_spaces;
 pub mod rooms;
 mod snapshot;
 mod state;
+pub mod tag_place;
 pub mod tags;
 pub mod wall_faces;
 pub use groups::numbered_group_name;

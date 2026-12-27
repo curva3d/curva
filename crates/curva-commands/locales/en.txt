@@ -2212,3 +2212,4 @@ ui.space.area.to_usable = Use the usable area
 
 prompt.number.objects = Pick the objects to number
 prompt.seluntagged.kind = Kind to select untagged: Doors, Windows, Walls, Slabs, Rooms or All
+done.tag.unplaced = {0} tags found no clear side and stayed beside their objects

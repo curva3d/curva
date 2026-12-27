@@ -94,7 +94,7 @@ fn value_words(value: &serde_json::Value) -> String {
 
 impl Document {
     /// The box an object is drawn in: an OPO object's built copy, else its own shape.
-    fn tagged_bounds(&self, id: u64) -> Option<(Point, Point)> {
+    pub(crate) fn tagged_bounds(&self, id: u64) -> Option<(Point, Point)> {
         let object = self.state.objects.iter().find(|o| o.id == id)?;
         match &object.shape {
             Shape::Opo(opo) => match self.state.blocks.iter().find(|d| Some(d.id) == opo.built) {
