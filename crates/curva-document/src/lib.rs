@@ -324,12 +324,6 @@ impl Document {
         &self.state
     }
 
-    /// Marks the model as changed without recording an undo step, for a change made while a drag
-    /// is still open or a setting that is not undoable. Caches built on the revision are let go.
-    pub(crate) fn touch(&mut self) {
-        self.revision.bump();
-    }
-
     /// Where the document was last saved or opened from.
     #[must_use]
     pub fn path(&self) -> Option<&Path> {
@@ -533,12 +527,6 @@ impl Document {
         self.trim_undo();
     }
 
-    /// Sets how feet and inches are shown.
-    pub fn set_length_display(&mut self, display: units::LengthDisplay) {
-        self.touch();
-        self.state.length_display = display;
-    }
-
     /// A length in the model's unit, as the model shows it.
     #[must_use]
     pub fn length_text(&self, value: f64) -> String {
@@ -610,7 +598,6 @@ impl Document {
 
     /// Records `before` as one undo step, and clears anything that could be redone.
     pub fn record_change(&mut self, before: State) {
-        self.revision.bump();
         let styles = self.styles.clone();
         self.record_before(before, styles);
     }

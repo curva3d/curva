@@ -112,7 +112,8 @@ impl Thumbnails {
         }
         // A sheet that was deleted leaves no picture behind.
         self.made.retain(|sheet, _| doc.layout(*sheet).is_some());
-        self.textures.retain(|sheet, _| doc.layout(*sheet).is_some());
+        self.textures
+            .retain(|sheet, _| doc.layout(*sheet).is_some());
     }
 
     /// Collects a finished picture, and starts the next out-of-date one once the model has been still. Keeps frames

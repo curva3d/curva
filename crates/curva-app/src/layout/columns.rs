@@ -1,7 +1,9 @@
 //! The Layers table's columns: how wide each is and which are shown (owner, 22 December 2026:
 //! every option, scrolling sideways, as Rhino 8 has them).
 
-use crate::ui_kit::{CELL_COLOUR, CELL_MARK, LAYER_COLUMN_LEAST, LAYER_COLUMN_WIDTH};
+use crate::ui_kit::{
+    CELL_COLOUR, CELL_MARK, COLUMNS_IN_0_2_0, LAYER_COLUMN_LEAST, LAYER_COLUMN_WIDTH,
+};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -120,11 +122,11 @@ impl Columns {
     }
 }
 
-/// The Layers table's columns from the six widths a layout file saved by 0.2.0 kept, which had no
-/// table of its own. Those widths were in the order the columns then stood: name, on, lock,
-/// colour, linetype, print width.
+/// The Layers table's columns from `text`, a layout file saved by 0.2.0, which kept six widths in
+/// the order the columns then stood. Only the ones that had been changed are kept, so the others are
+/// as wide as they are now. None where the file has a table of its own, or no widths.
 #[must_use]
-pub fn from_legacy_widths(widths: [f32; 6]) -> Columns {
+pub fn from_0_2_0(text: &str) -> Option<Columns> {
     const ORDER: [Column; 6] = [
         Column::Name,
         Column::On,
@@ -133,11 +135,29 @@ pub fn from_legacy_widths(widths: [f32; 6]) -> Columns {
         Column::Linetype,
         Column::PrintWidth,
     ];
-    let mut columns = Columns::default();
-    for (column, width) in ORDER.into_iter().zip(widths) {
-        columns.set_width(column, width);
+    let file: serde_json::Value = serde_json::from_str(text).ok()?;
+    if file.get("layer_table").is_some() {
+        return None;
     }
-    columns
+    let widths: [f32; 6] = serde_json::from_value(file.get("layer_columns")?.clone()).ok()?;
+    let mut columns = Columns::default();
+    for ((column, width), standard) in ORDER.into_iter().zip(widths).zip(COLUMNS_IN_0_2_0) {
+        if (width - standard).abs() > 0.5 {
+            columns.set_width(column, width);
+        }
+    }
+    Some(columns)
+}
+
+impl super::Layout {
+    /// This arrangement with the Layers table's widths of `text`, the file it was read from, where
+    /// 0.2.0 saved it.
+    pub(super) fn with_columns_of(mut self, text: &str) -> Self {
+        if let Some(columns) = from_0_2_0(text) {
+            self.layer_table = columns;
+        }
+        self
+    }
 }
 
 #[cfg(test)]
@@ -155,5 +175,30 @@ mod tests {
         assert!(!columns.shows(Column::Lock) && columns.shows(Column::Name));
         let text = serde_json::to_string(&columns).unwrap();
         assert_eq!(serde_json::from_str::<Columns>(&text).unwrap(), columns);
+    }
+
+    #[test]
+    fn a_0_2_0_file_keeps_its_six_column_widths() {
+        let old = r#"{ "layer_columns": [150.0, 24.0, 58.0, 66.0, 90.0, 64.0] }"#;
+        let columns = from_0_2_0(old).unwrap();
+        assert_eq!(columns.width(Column::Name), 150.0);
+        // Narrower than a column can be now: as narrow as it goes.
+        assert_eq!(columns.width(Column::On), Column::On.least());
+        assert_eq!(columns.width(Column::Lock), 58.0);
+        assert_eq!(columns.width(Column::Colour), 66.0);
+        assert_eq!(columns.width(Column::Linetype), 90.0);
+        // Never changed then: as wide as it is now.
+        let now = Columns::default().width(Column::PrintWidth);
+        assert_eq!(columns.width(Column::PrintWidth), now);
+    }
+
+    #[test]
+    fn a_file_with_its_own_table_keeps_it() {
+        let text = serde_json::json!({
+            "layer_columns": [150.0, 24.0, 28.0, 36.0, 80.0, 70.0],
+            "layer_table": Columns::default(),
+        });
+        assert_eq!(from_0_2_0(&text.to_string()), None);
+        assert_eq!(from_0_2_0("{}"), None);
     }
 }

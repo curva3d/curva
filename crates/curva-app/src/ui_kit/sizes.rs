@@ -454,6 +454,9 @@ pub(crate) const TEXT_BOX: f32 = 260.0;
 /// Colour, Linetype, Print colour, Print width, Section style and New detail on.
 pub(crate) const LAYER_COLUMN_WIDTH: [f32; 10] =
     [134.0, 66.0, 30.0, 34.0, 46.0, 92.0, 88.0, 80.0, 104.0, 84.0];
+/// The standard widths of the Layers table's columns in 0.2.0: name, on, lock, colour, linetype and
+/// print width. A saved width that differs from these was chosen, and is kept.
+pub(crate) const COLUMNS_IN_0_2_0: [f32; 6] = [120.0, 22.0, 26.0, 32.0, 72.0, 64.0];
 /// The least each can be made.
 pub(crate) const LAYER_COLUMN_LEAST: [f32; 10] =
     [80.0, 36.0, 26.0, 26.0, 28.0, 56.0, 46.0, 52.0, 60.0, 30.0];

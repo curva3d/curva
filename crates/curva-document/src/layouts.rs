@@ -990,9 +990,15 @@ mod size_tests {
     fn a_refused_resize_changes_nothing() {
         let mut doc = Document::default();
         let id = doc.add_layout_sized("A".to_owned(), [297.0, 210.0], PaperUnit::Millimetres);
-        assert!(doc.resize_layout(id, [f64::NAN, 1.0], PaperUnit::Millimetres).is_err());
+        assert!(
+            doc.resize_layout(id, [f64::NAN, 1.0], PaperUnit::Millimetres)
+                .is_err()
+        );
         assert_eq!(doc.layout(id).unwrap().size, [297.0, 210.0]);
-        assert!(doc.resize_layout(id, [420.0, 297.0], PaperUnit::Millimetres).is_ok());
+        assert!(
+            doc.resize_layout(id, [420.0, 297.0], PaperUnit::Millimetres)
+                .is_ok()
+        );
         assert_eq!(doc.layout(id).unwrap().size, [420.0, 297.0]);
     }
 }

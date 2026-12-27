@@ -32,6 +32,12 @@ impl Document {
     pub fn revision(&self) -> u64 {
         self.revision.0
     }
+
+    /// Marks the model as changed without recording an undo step, for a change made while a drag
+    /// is still open or a setting that is not undoable. Caches built on the revision are let go.
+    pub(crate) fn touch(&mut self) {
+        self.revision.bump();
+    }
 }
 
 #[cfg(test)]
