@@ -57,7 +57,6 @@ pub struct Products {
 /// When the file declares no length unit, so its size cannot be known.
 pub fn products(file: &File) -> Result<Products, String> {
     let metres = length_unit_metres(file).ok_or("the file declares no length unit")?;
-    let to_mm = metres * 1000.0;
     let lookup = Lookup::new(file);
     let names: BTreeMap<u32, String> = storeys(file).into_iter().map(|s| (s.id, s.name)).collect();
     let storey_of = storey_of_products(file);
@@ -117,6 +116,13 @@ pub fn products(file: &File) -> Result<Products, String> {
         };
         found.push((item, frame.origin));
     }
+    settle(found, &mut out, metres);
+    Ok(out)
+}
+
+/// Moves the products near the origin when the file is far off, and turns them into millimetres.
+fn settle(found: Vec<(Imported, Point)>, out: &mut Products, metres: f64) {
+    let to_mm = metres * 1000.0;
     let origins: Vec<Point> = found.iter().map(|(_, origin)| *origin).collect();
     let shift = place::shift_for(&origins, place::FAR_METRES / metres);
     for (mut item, _) in found {
@@ -134,7 +140,6 @@ pub fn products(file: &File) -> Result<Products, String> {
         out.imported.push(item);
     }
     out.shift_mm = shift.map(|s| s.map(|c| c * to_mm));
-    Ok(out)
 }
 
 /// Every representation item of a product, as one mesh in model units in the root frame, and the
