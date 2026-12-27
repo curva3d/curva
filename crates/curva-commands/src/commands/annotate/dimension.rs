@@ -1,9 +1,14 @@
 //! Linear dimensions, as in Rhino 8 (spec `annotation.md` §3; `rhino-reference.md`): `Dim`
 //! (horizontal or vertical), `DimAligned` and `DimRotated`. Two points, then a third where the
-//! dimension line goes; the finished dimension previews while it is placed. `Dim` then goes on
-//! until Enter: `Continue` starts the next dimension where the last one ended, and `Undo` takes
-//! the last dimension off (not yet checked against Rhino 8's help page).
-//! `Baseline`, `AnnotationStyle` and `Object` are not built.
+//! dimension line goes; the finished dimension previews while it is placed.
+//!
+//! `Dim` ends after one dimension. `Continue` and `Baseline` are Yes/No options, remembered in the
+//! session, and only one is on at a time. With `Continue` on, each next dimension starts at the end
+//! of the last, on the same line of measure, until Enter; `Undo` takes the last one off. With
+//! `Baseline` on, each next dimension starts at the first point, and its line is further out than
+//! the last by the style's spacing: twice the text height plus twice the text gap, times the drawing
+//! scale, as the text is scaled. Both are from the chain description, not yet checked against
+//! Rhino 8's help page. `AnnotationStyle` and `Object` are not built.
 
 use crate::commands::unexpected;
 use crate::{Answer, Command, Kind, Live, Message, Request, Step};
@@ -14,7 +19,11 @@ use curva_kernel::{Curve, Point};
 const HORIZONTAL: &str = "Horizontal";
 const VERTICAL: &str = "Vertical";
 const CONTINUE: &str = "Continue";
+const BASELINE: &str = "Baseline";
 const UNDO: &str = "Undo";
+/// Remembered in the session: `Continue` and `Baseline`, each 1 when on, 0 when off.
+const CONTINUE_KEY: &str = "dim.continue";
+const BASELINE_KEY: &str = "dim.baseline";
 
 /// Which linear dimension the command makes.
 #[derive(Clone, Copy, PartialEq)]
@@ -27,6 +36,29 @@ enum Making {
     Rotated(Option<f64>),
 }
 
+/// How `Dim` goes on after a dimension.
+#[derive(Clone, Copy, PartialEq)]
+enum Chain {
+    /// One dimension, then the command ends.
+    Single,
+    /// Each dimension starts where the last ended.
+    Continue,
+    /// Each dimension starts at the first point, further out than the last.
+    Baseline,
+}
+
+/// A dimension placed in this run, kept for `Undo` and for the baseline's lines.
+#[derive(Clone, Copy)]
+struct Placed {
+    id: u64,
+    first: Point,
+    second: Point,
+    line: Point,
+    /// The direction the line is offset in, from the measured points: across for a horizontal
+    /// dimension, up for a vertical one.
+    axis: Point,
+}
+
 /// The running command.
 pub struct LinearDimension {
     making: Making,
@@ -34,10 +66,8 @@ pub struct LinearDimension {
     second: Option<Point>,
     /// Where the measured points are tied, if they snapped to objects.
     ties: [Option<curva_document::tie::Tie>; 2],
-    /// Each dimension made in this run, with its id and its two measured points, for `Undo`.
-    made: Vec<(u64, Point, Point)>,
-    /// Whether the next dimension starts where the last one ended (`Continue`, then on).
-    chain: bool,
+    /// Each dimension placed in this run.
+    made: Vec<Placed>,
 }
 
 impl LinearDimension {
@@ -48,19 +78,26 @@ impl LinearDimension {
             second: None,
             ties: [None; 2],
             made: Vec::new(),
-            chain: false,
         }
     }
 
-    /// Whether the command goes on after a dimension: `Dim` does, until Enter (`DimAligned` and
-    /// `DimRotated` end after one).
-    fn repeats(&self) -> bool {
+    fn linear(&self) -> bool {
         matches!(self.making, Making::Linear(_))
     }
 
-    /// Where `Continue` starts the next dimension: the end of the last one made.
-    fn last_end(&self) -> Option<Point> {
-        self.made.last().map(|made| made.2)
+    /// How the command goes on after a dimension: by the remembered `Continue` or `Baseline`.
+    fn chain(&self, doc: &Document) -> Chain {
+        if !self.linear() {
+            return Chain::Single;
+        }
+        let on = |key: &str| doc.remembered(key).is_some_and(|value| value != 0.0);
+        if on(CONTINUE_KEY) {
+            Chain::Continue
+        } else if on(BASELINE_KEY) {
+            Chain::Baseline
+        } else {
+            Chain::Single
+        }
     }
 
     /// The dimension to the points known so far, with its line through `line`.
@@ -103,16 +140,11 @@ impl LinearDimension {
             _ => ("prompt.dim.line", Kind::Point),
         };
         let mut options = match self.making {
-            Making::Linear(_) => vec![HORIZONTAL, VERTICAL],
+            Making::Linear(_) => vec![HORIZONTAL, VERTICAL, CONTINUE, BASELINE],
             _ => Vec::new(),
         };
-        if self.repeats() {
-            if self.first.is_none() && self.last_end().is_some() {
-                options.push(CONTINUE);
-            }
-            if !self.made.is_empty() {
-                options.push(UNDO);
-            }
+        if self.linear() && !self.made.is_empty() {
+            options.push(UNDO);
         }
         Step::Ask(Request {
             options,
@@ -121,6 +153,94 @@ impl LinearDimension {
             ..Request::new(key, kind)
         })
     }
+
+    /// Flips `Continue` or `Baseline`, as typed, and turns the other one off when this one goes on.
+    fn toggle(doc: &mut Document, word: &str) {
+        let (mine, other) = if word == CONTINUE {
+            (CONTINUE_KEY, BASELINE_KEY)
+        } else {
+            (BASELINE_KEY, CONTINUE_KEY)
+        };
+        let on = doc.remembered(mine).is_some_and(|value| value != 0.0);
+        doc.remember(mine, if on { 0.0 } else { 1.0 });
+        if !on {
+            doc.remember(other, 0.0);
+        }
+    }
+
+    /// Places the dimension through `line`, then asks on as the chain says.
+    fn place(&mut self, doc: &mut Document, line: Point) -> Step {
+        let Some(dimension) = self.dimension(doc, line) else {
+            return unexpected();
+        };
+        if dimension.value() < 1e-9 {
+            return Step::Failed(Message::new("error.dim_zero"));
+        }
+        let shown = doc.length_text(dimension.value());
+        let (Some(first), Some(second)) = (self.first, self.second) else {
+            return unexpected();
+        };
+        let kind = dimension.kind;
+        let axis = if kind == DimensionKind::Horizontal {
+            dimension.y
+        } else {
+            dimension.x
+        };
+        let chain = self.chain(doc);
+        let id = doc.add_annotation(Annotation::Dimension(dimension));
+        doc.set_ties(id, self.ties.to_vec());
+        if chain == Chain::Single {
+            return Step::Done(Some(Message::with("done.dim", vec![shown])));
+        }
+        // The first baseline dimension sets the kind for the rest of the run, so their lines keep it.
+        if chain == Chain::Baseline && self.made.is_empty() {
+            self.making = Making::Linear(Some(kind));
+        }
+        self.made.push(Placed {
+            id,
+            first,
+            second,
+            line,
+            axis,
+        });
+        self.second = None;
+        match chain {
+            Chain::Continue => {
+                self.first = Some(second);
+                self.ties = [self.ties[1], None];
+            }
+            _ => {
+                self.first = self.made.first().map(|placed| placed.first);
+                self.ties = [None; 2];
+            }
+        }
+        self.ask()
+    }
+
+    /// The line of the next baseline dimension: the first one's line, moved out by the spacing
+    /// for each dimension already placed, on the side the first line was on.
+    #[allow(clippy::cast_precision_loss)]
+    fn baseline_line(&self, doc: &Document) -> Option<Point> {
+        let placed = self.made.first()?;
+        let middle: Point = std::array::from_fn(|i| (placed.first[i] + placed.second[i]) / 2.0);
+        let off: f64 = (0..3)
+            .map(|i| (placed.line[i] - middle[i]) * placed.axis[i])
+            .sum();
+        let side = if off < 0.0 { -1.0 } else { 1.0 };
+        let shift = side * self.made.len() as f64 * baseline_spacing(doc);
+        Some(std::array::from_fn(|i| placed.line[i] + placed.axis[i] * shift))
+    }
+}
+
+/// The spacing between baseline dimension lines: twice the text height and twice the text gap,
+/// times the drawing scale, as the text itself is scaled.
+fn baseline_spacing(doc: &Document) -> f64 {
+    let style = doc.annotation_style(doc.current_annotation_style());
+    let paper = doc
+        .space()
+        .and_then(|space| doc.state().layouts.iter().find(|l| l.id == space))
+        .map(|l| l.unit);
+    (2.0 * style.text_height + 2.0 * style.text_gap()) * style.scale_to(doc.state().unit, paper)
 }
 
 impl Command for LinearDimension {
@@ -135,27 +255,21 @@ impl Command for LinearDimension {
                 self.making = Making::Linear(Some(DimensionKind::Vertical));
                 self.ask()
             }
-            Some(Answer::Option(CONTINUE)) if self.first.is_none() && self.last_end().is_some() => {
-                self.first = self.last_end();
-                self.second = None;
-                self.chain = true;
-                self.ties = [None; 2];
+            Some(Answer::Option(word @ (CONTINUE | BASELINE))) if self.linear() => {
+                Self::toggle(doc, word);
                 self.ask()
             }
-            Some(Answer::Option(UNDO)) if self.repeats() && !self.made.is_empty() => {
-                if let Some((id, first, _)) = self.made.pop() {
-                    doc.remove(&[id]);
+            Some(Answer::Option(UNDO)) if self.linear() && !self.made.is_empty() => {
+                if let Some(placed) = self.made.pop() {
+                    doc.remove(&[placed.id]);
                     // The removed dimension's start is asked again, as Rhino's Undo does.
-                    self.first = Some(first);
+                    self.first = Some(placed.first);
                     self.second = None;
-                    self.chain = !self.made.is_empty();
                     self.ties = [None; 2];
                 }
                 self.ask()
             }
-            Some(Answer::Empty) if self.second.is_none() && self.repeats() => {
-                Step::Done(None)
-            }
+            Some(Answer::Empty) if self.second.is_none() && self.linear() => Step::Done(None),
             Some(Answer::Number(degrees)) if self.making == Making::Rotated(None) => {
                 self.making = Making::Rotated(Some(degrees.to_radians()));
                 self.ask()
@@ -168,32 +282,16 @@ impl Command for LinearDimension {
             Some(Answer::Point(p)) if self.second.is_none() => {
                 self.second = Some(p);
                 self.ties[1] = doc.pick_tie_at(p);
+                // A baseline dimension after the first has its line worked out, not picked.
+                if self.chain(doc) == Chain::Baseline && !self.made.is_empty() {
+                    return match self.baseline_line(doc) {
+                        Some(line) => self.place(doc, line),
+                        None => unexpected(),
+                    };
+                }
                 self.ask()
             }
-            Some(Answer::Point(line)) => {
-                let Some(dimension) = self.dimension(doc, line) else {
-                    return unexpected();
-                };
-                if dimension.value() < 1e-9 {
-                    return Step::Failed(Message::new("error.dim_zero"));
-                }
-                let shown = doc.length_text(dimension.value());
-                let (Some(first), Some(second)) = (self.first, self.second) else {
-                    return unexpected();
-                };
-                let id = doc.add_annotation(Annotation::Dimension(dimension));
-                doc.set_ties(id, self.ties.to_vec());
-                if !self.repeats() {
-                    return Step::Done(Some(Message::with("done.dim", vec![shown])));
-                }
-                // The next dimension starts where this one ended while `Continue` is on, and
-                // otherwise at a new first point.
-                self.made.push((id, first, second));
-                self.first = if self.chain { Some(second) } else { None };
-                self.second = None;
-                self.ties = [if self.chain { self.ties[1] } else { None }, None];
-                self.ask()
-            }
+            Some(Answer::Point(line)) => self.place(doc, line),
             Some(_) => unexpected(),
         }
     }
@@ -258,14 +356,25 @@ forward!(DimRotated);
 #[cfg(test)]
 mod tests {
     use crate::commands::run;
-    use curva_document::annotation::{Annotation, DimensionKind};
+    use curva_document::annotation::{Annotation, Dimension, DimensionKind};
     use curva_document::{Document, Shape};
 
-    fn only_dimension(doc: &Document) -> curva_document::annotation::Dimension {
+    fn only_dimension(doc: &Document) -> Dimension {
         match &doc.state().objects[0].shape {
             Shape::Annotation(Annotation::Dimension(d)) => d.clone(),
             _ => panic!("not a dimension"),
         }
+    }
+
+    fn dimensions(doc: &Document) -> Vec<Dimension> {
+        doc.state()
+            .objects
+            .iter()
+            .filter_map(|o| match &o.shape {
+                Shape::Annotation(Annotation::Dimension(d)) => Some(d.clone()),
+                _ => None,
+            })
+            .collect()
     }
 
     #[test]
@@ -308,22 +417,19 @@ mod tests {
         assert!(drawing.fills.len() >= 2 + 5);
     }
 
-    fn dimensions(doc: &Document) -> Vec<curva_document::annotation::Dimension> {
-        doc.state()
-            .objects
-            .iter()
-            .filter_map(|o| match &o.shape {
-                Shape::Annotation(Annotation::Dimension(d)) => Some(d.clone()),
-                _ => None,
-            })
-            .collect()
+    #[test]
+    fn a_plain_dim_ends_after_one_dimension() {
+        let mut doc = Document::default();
+        let processor = run(&mut doc, &["Dim", "0,0", "30,0", "15,10"]);
+        assert_eq!(dimensions(&doc).len(), 1);
+        assert!(!processor.is_running());
     }
 
     #[test]
     fn continue_starts_each_dimension_where_the_last_ended_until_enter() {
         let mut doc = Document::default();
-        // The first dimension runs 0 to 30; Continue starts the next at 30 and runs it to 60.
-        run(&mut doc, &["Dim", "0,0", "30,0", "15,10", "Continue", "60,0", "45,10", ""]);
+        // Continue is remembered: the first dimension runs 0 to 30, the next 30 to 60.
+        run(&mut doc, &["Dim", "Continue", "0,0", "30,0", "15,10", "60,0", "45,10", ""]);
         let all = dimensions(&doc);
         assert_eq!(all.len(), 2);
         assert!((all[1].first[0] - 30.0).abs() < 1e-9);
@@ -333,7 +439,26 @@ mod tests {
     #[test]
     fn undo_takes_the_last_dimension_off_and_asks_its_start_again() {
         let mut doc = Document::default();
-        run(&mut doc, &["Dim", "0,0", "30,0", "15,10", "Continue", "60,0", "45,10", "Undo", ""]);
+        run(&mut doc, &["Dim", "Continue", "0,0", "30,0", "15,10", "60,0", "45,10", "Undo", ""]);
+        assert_eq!(dimensions(&doc).len(), 1);
+    }
+
+    #[test]
+    fn baseline_starts_each_dimension_at_the_first_point_and_further_out() {
+        let mut doc = Document::default();
+        run(&mut doc, &["Dim", "Baseline", "0,0", "30,0", "15,10", "60,0", ""]);
+        let all = dimensions(&doc);
+        assert_eq!(all.len(), 2);
+        assert!(all[1].first[0].abs() < 1e-9);
+        assert!((all[1].value() - 60.0).abs() < 1e-9);
+        // Each line is further out than the last, by the spacing (greater than nothing).
+        assert!(all[1].line[1] > all[0].line[1]);
+    }
+
+    #[test]
+    fn baseline_turns_continue_off() {
+        let mut doc = Document::default();
+        run(&mut doc, &["Dim", "Continue", "Baseline", "0,0", "30,0", "15,10"]);
         assert_eq!(dimensions(&doc).len(), 1);
     }
 
