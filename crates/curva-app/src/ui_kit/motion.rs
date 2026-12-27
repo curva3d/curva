@@ -160,6 +160,11 @@ pub(crate) fn place_rect(ctx: &egui::Context, id: egui::Id, rect: egui::Rect) {
     }
 }
 
+/// How often a print that is still running is looked at again (the print command runs on a thread of its own).
+pub(crate) const PRINT_POLL: std::time::Duration = std::time::Duration::from_millis(200);
+/// How often the open file is saved to its recovery copy.
+pub(crate) const RECOVERY_INTERVAL: std::time::Duration = std::time::Duration::from_secs(5 * 60);
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -215,8 +220,3 @@ mod tests {
         assert_eq!(glide.at(1.0, 0.0), 5.0);
     }
 }
-
-/// How often a print that is still running is looked at again (the print command runs on a thread of its own).
-pub(crate) const PRINT_POLL: std::time::Duration = std::time::Duration::from_millis(200);
-/// How often the open file is saved to its recovery copy.
-pub(crate) const RECOVERY_INTERVAL: std::time::Duration = std::time::Duration::from_secs(5 * 60);
