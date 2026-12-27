@@ -23,7 +23,7 @@ Nothing here is run in the app. A status says where the code is, not that it wor
 | Styles (create, duplicate, rename, delete, import, export) | Open PR #1400, #1392, #1529 | styles-storage, styles-types, styles-main-2 |
 | Insert dialog with preview | Missing | |
 | Properties panel for objects | In main (the OPO properties panel) | `opo_properties.rs` |
-| Control points (grips) | Branches: `check/roof-grips-main`, `check/curtain-grips`, `check/stair-grips`, `check/furniture-grips`, `check/section-grips`; slab handles in Open PR #1461 | Walls, doors, windows: missing |
+| Control points (grips) | In main since #1629 for walls, slabs, doors and windows; branches for roofs, curtain walls, stairs, furniture and sections | |
 | Attributes by object, parent or layer | Missing (layers only) | |
 | Custom parameters | Missing | |
 | Plan visibility (hidden, below cut, overhead) | Open PR #1665 | plan-heights |
@@ -277,8 +277,6 @@ Commands: `vaProperties` (in main as the panel), `vaStyleProperties` (missing), 
 
 ## Where Curva is missing or half there
 
-This list is in the thread message, sorted by how much an architect would miss each item. The sizes are rough.
-
 Sorted by how much an architect would miss each item. Sizes are rough: S is a few days, M a week or two, L longer.
 
 1. **Styles for every object** (walls, doors, windows, slabs, roofs, stairs, railings). Most are missing; open PRs #1392, #1400, #1437, #1450 cover some. Size L.
@@ -290,12 +288,12 @@ Sorted by how much an architect would miss each item. Sizes are rough: S is a fe
 7. **Wall corners** (miter and butt) and per-layer offsets: partly in main; the sharp corner is a lane measurement. Size M.
 8. **Slab add, subtract and styles**, including headroom over stairs. Missing. Size M.
 9. **Grips** for walls, doors and windows (slab handles are in PR #1461). Size M.
-10. **Attributes by object, parent or layer**, and custom parameters. Layers only in main. Size L.
-11. **Select by type** (`vaSel…`). Missing. Size S.
-12. **Insert dialog** with plan and 3D preview. Missing. Size M.
-13. **Solids**: add, subtract and extract on an object. Missing. Size M.
-14. **Railings**: draft PR #1359 plus style PRs #1448, #1449. Size M to merge.
-15. **Curtain walls**: PRs #1401, #1425, #1450, #1530 open; extend on a remote branch. Size M to merge.
-16. **Guides and guide grids**: branch `check/guides`. Size S.
-17. **Clashes** with a report: branch `check/clash`. Size M.
-18. **Export**: IFC PRs open; DWG layouts and version choice in PR #1655 and #1312. Size M.
+9. **Attributes by object, parent or layer**, and custom parameters. Layers only in main. Size L.
+10. **Select by type** (`vaSel…`). Missing. Size S.
+11. **Insert dialog** with plan and 3D preview. Missing. Size M.
+12. **Solids**: add, subtract and extract on an object. Missing. Size M.
+13. **Railings**: draft PR #1359 plus style PRs #1448, #1449. Size M to merge.
+14. **Curtain walls**: PRs #1401, #1425, #1450, #1530 open; extend on a remote branch. Size M to merge.
+15. **Guides and guide grids**: branch `check/guides`. Size S.
+16. **Clashes** with a report: branch `check/clash`. Size M.
+17. **Export**: IFC PRs open; DWG layouts and version choice in PR #1655 and #1312. Size M.
