@@ -266,6 +266,9 @@ pub struct Settings {
     pub undo_max_megabytes: usize,
     /// Whether Curva, run from an AppImage, has offered to add itself to the applications.
     pub desktop_offered: bool,
+    /// Whether a new sheet gets its title block, as the Layout command last answered it; a file or session
+    /// that has no answer of its own takes this one.
+    pub new_sheet_title_block: bool,
     /// The SketchUp import choices last made (issue #432).
     pub sketchup: curva_document::formats::SketchUpImport,
     /// Whether those choices are used without showing the SketchUp import dialog.
@@ -305,6 +308,7 @@ impl Default for Settings {
             undo_min_steps: curva_document::UndoLimits::default().min_steps,
             undo_max_megabytes: curva_document::UndoLimits::default().max_bytes / MEGABYTE,
             desktop_offered: false,
+            new_sheet_title_block: true,
             sketchup: curva_document::formats::SketchUpImport::default(),
             sketchup_always: false,
             interface_size: 100,

@@ -542,6 +542,7 @@ impl Curva {
         self.report_prints(ui.ctx());
         self.take_ui_harnesses(ui);
         self.apply_theme(ui.ctx());
+        self.sync_sheet_title_block();
         self.serve_file_dialogs(frame);
         self.follow_space();
         self.text_editor(ui.ctx());
