@@ -1891,6 +1891,7 @@ error.unweldvertex_none = Choose mesh vertices to unweld.
 error.extractmeshfaces_none = No mesh faces were picked.
 error.extractmeshborder_none = The picked faces have no border to draw.
 warn.update.left_out = Not updated: this file has parts Curva could not read, and saving it would drop them. Save it with Save As first, then update.
+error.slab.corners_min = A slab keeps at least three corners, so the picked corner stays.
 error.blockedit.unplaced = A part of this block cannot be placed to edit it.
 error.extractconnectedmeshfaces_none = No mesh face was picked.
 prompt.extractmeshfacesbyarea.objects = Select meshes, then press Enter
