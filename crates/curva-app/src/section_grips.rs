@@ -158,3 +158,32 @@ impl Curva {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn line_along_x() -> Vec<Point> {
+        vec![[0.0, 0.0, 0.0], [10.0, 0.0, 0.0]]
+    }
+
+    #[test]
+    fn the_depth_grip_sits_out_from_the_middle_on_the_side_the_section_looks_to() {
+        let (mid, normal) = look_side(&line_along_x(), false).expect("a line with a length");
+        assert_eq!(mid, [5.0, 0.0, 0.0]);
+        assert_eq!(grip_at(mid, normal, 3.0), [5.0, 3.0, 0.0]);
+    }
+
+    #[test]
+    fn flipping_the_section_turns_the_depth_grip_to_the_other_side() {
+        let (mid, normal) = look_side(&line_along_x(), true).expect("a line with a length");
+        assert_eq!(grip_at(mid, normal, 3.0), [5.0, -3.0, 0.0]);
+    }
+
+    #[test]
+    fn a_line_with_no_length_has_no_side_to_look_to() {
+        let same = vec![[2.0, 2.0, 0.0], [2.0, 2.0, 0.0]];
+        assert!(look_side(&same, false).is_none());
+        assert!(look_side(&[], false).is_none());
+    }
+}
