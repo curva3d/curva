@@ -28,6 +28,27 @@ pub fn hole(n: usize) -> String {
 /// The OPO library's slab (class template `IfcSlab`, CC0-1.0).
 const SLAB_OBJECT: &[u8] = include_bytes!("../assets/IfcSlab/object.ifcx");
 
+/// The newer slab object, built beside the present one: its edge cut (plumb, square or level) is
+/// a choice. New slabs use it; a slab saved without the marker keeps the present one.
+const SLAB_OBJECT_NEWER: &[u8] = include_bytes!("../assets/IfcSlab-newer/object.ifcx");
+
+/// The settings key that says a slab is made with the newer object, and its value.
+pub const NEWER_KEY: &str = "object_version";
+/// The value of [`NEWER_KEY`] for a slab made with the newer object.
+pub const NEWER: &str = "IfcSlab-newer";
+
+/// Whether these settings make a slab with the newer object.
+#[must_use]
+pub fn is_newer(values: &Map<String, Value>) -> bool {
+    values.get(NEWER_KEY).and_then(Value::as_str) == Some(NEWER)
+}
+
+/// The newer slab type, loaded once.
+pub(crate) fn slab_type_newer() -> Result<&'static (Library, Object), WallError> {
+    static SLAB_NEWER: std::sync::OnceLock<(Library, Object)> = std::sync::OnceLock::new();
+    cached(&SLAB_NEWER, || built_in(NEWER, SLAB_OBJECT_NEWER))
+}
+
 /// The built-in slab type, loaded once.
 pub(crate) fn slab_type() -> Result<&'static (Library, Object), WallError> {
     static SLAB: std::sync::OnceLock<(Library, Object)> = std::sync::OnceLock::new();
@@ -52,6 +73,14 @@ fn ring(points: &[Point], unit: f64) -> Value {
 
 /// A slab's own settings.
 pub type Values = Map<String, Value>;
+
+/// The settings of a new slab: those of [`values`], made with the newer object.
+#[must_use]
+pub fn new_values(reference: &str, offset: f64) -> Values {
+    let mut values = values(reference, offset);
+    values.insert(NEWER_KEY.to_owned(), json!(NEWER));
+    values
+}
 
 /// The settings of a slab whose `reference` face (`top`, `core_top` or `bottom`) sits `offset`
 /// millimetres above the height it is drawn on: only what differs from the type's own.
@@ -91,7 +120,11 @@ fn evaluate(
     values: &Map<String, Value>,
     unit: f64,
 ) -> Result<Evaluated<'static>, WallError> {
-    let (library, slab) = slab_type()?;
+    let (library, slab) = if is_newer(values) {
+        slab_type_newer()?
+    } else {
+        slab_type()?
+    };
     let mut inputs = Map::new();
     inputs.insert(BOUNDARY.to_owned(), ring(outline, unit));
     let holes = holes.iter().map(|h| ring(h, unit)).collect();
@@ -237,6 +270,52 @@ mod tests {
         let solids = solids(&outline(0.0), &[hole], &Map::new(), 1.0).expect("builds");
         let (volume, _, _) = measured(&solids);
         assert!((volume - (24.0e6 - 1.0e6) * 290.0).abs() < 1e4, "{volume}");
+    }
+
+    /// A 20 degree slope on the 6 m by 4 m outline, with the edge cut `edge`.
+    fn sloped(edge: &str) -> Map<String, Value> {
+        let mut values = new_values("top", 0.0);
+        values.insert("slope_angle".to_owned(), json!(20.0));
+        values.insert("edge".to_owned(), json!(edge));
+        values
+    }
+
+    #[test]
+    fn a_new_plain_slab_is_the_same_solid_as_the_present_object() {
+        let present = measured(&solids(&outline(3000.0), &[], &Map::new(), 1.0).expect("builds"));
+        let newer =
+            measured(&solids(&outline(3000.0), &[], &new_values("top", 0.0), 1.0).expect("builds"));
+        assert!((present.0 - newer.0).abs() < 1e4, "{present:?} {newer:?}");
+        assert!(
+            (present.1 - newer.1).abs() < 1e-6 && (present.2 - newer.2).abs() < 1e-6,
+            "{present:?} {newer:?}"
+        );
+    }
+
+    #[test]
+    fn a_sloped_slab_takes_each_edge_cut_as_its_own_edge() {
+        let plumb = measured(&solids(&outline(0.0), &[], &sloped("plumb"), 1.0).expect("plumb"));
+        let square = measured(&solids(&outline(0.0), &[], &sloped("square"), 1.0).expect("square"));
+        let level = measured(&solids(&outline(0.0), &[], &sloped("level"), 1.0).expect("level"));
+        // Each cut gives a different edge: a different volume or a different lowest point.
+        let differs = |a: (f64, f64, f64), b: (f64, f64, f64)| {
+            (a.0 - b.0).abs() > 1e3 || (a.1 - b.1).abs() > 1.0
+        };
+        assert!(differs(plumb, square), "{plumb:?} {square:?}");
+        assert!(differs(square, level), "{square:?} {level:?}");
+        assert!(differs(plumb, level), "{plumb:?} {level:?}");
+        // Plumb and square have the same volume, by the formula: plan area x thickness / cos(slope).
+        let formula = 6000.0 * 4000.0 * 290.0 / 20f64.to_radians().cos();
+        assert!(
+            (plumb.0 - formula).abs() / formula < 1e-6,
+            "{plumb:?} {formula}"
+        );
+        assert!(
+            (square.0 - formula).abs() / formula < 1e-6,
+            "{square:?} {formula}"
+        );
+        // Level cuts the edge flat at the ground: its lowest point is the outline's own height.
+        assert!(level.1.abs() < 1e-6, "{level:?}");
     }
 
     #[test]

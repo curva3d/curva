@@ -32,6 +32,8 @@ impl Document {
         self.copy_memory(&originals, &new, &change);
         self.copy_details(&originals, &new);
         self.keep_covers(&originals, &new);
+        let made: Vec<(u64, u64)> = originals.iter().copied().zip(new.iter().copied()).collect();
+        self.copy_section_lines(&made);
         new
     }
 

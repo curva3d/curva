@@ -8,6 +8,8 @@ use curva_kernel::{Body, Curve, Point, Similarity, sub, unit};
 use serde::{Deserialize, Serialize};
 
 pub use crate::extrude::ExtrudeOptions;
+mod hatch;
+pub use hatch::{HATCH, HatchOptions};
 
 /// How an object was made from another.
 /// The maker of a mirror image of a curve, and the options it takes (`MirrorOptions`).
@@ -231,6 +233,7 @@ impl Recipe {
                 | PLANAR
                 | NETWORK
                 | PATCH
+                | HATCH
         ) && self.version <= VERSION
     }
 
@@ -261,7 +264,7 @@ impl Recipe {
             REVOLVE => source
                 .curve()
                 .is_some_and(|c| !matches!(c, Curve::Point { .. })),
-            LOFT | SWEEP1 | EXTRUDE | SWEEP2 | PLANAR | NETWORK | PATCH => source
+            LOFT | SWEEP1 | EXTRUDE | SWEEP2 | PLANAR | NETWORK | PATCH | HATCH => source
                 .curve()
                 .is_some_and(|c| !matches!(c, Curve::Point { .. })),
             _ => source.body().is_some(),
@@ -275,7 +278,7 @@ impl Recipe {
         }
         if matches!(
             self.maker.as_str(),
-            LOFT | SWEEP1 | EXTRUDE | REVOLVE | SWEEP2 | PLANAR | NETWORK
+            LOFT | SWEEP1 | EXTRUDE | REVOLVE | SWEEP2 | PLANAR | NETWORK | HATCH
         ) {
             return self.make_from_curves(inputs);
         }
@@ -347,6 +350,7 @@ impl Recipe {
                 let curves = curves_in(inputs)?;
                 Some(Shape::Body(Body::planar(&curves).ok()?))
             }
+            HATCH => Some(hatch::made(curves_in(inputs)?, &self.options_as()?)),
             SWEEP2 => {
                 let curves = curves_in(inputs)?;
                 let (rail_a, rest) = curves.split_first()?;
