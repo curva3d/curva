@@ -3,8 +3,8 @@
 //! product whose placement resolves is counted as kept with no body yet, and the survey says so
 //! rather than counting it as complete.
 
-use crate::body;
 use crate::read::{Entity, File, Value};
+use crate::{body, levels, place};
 use std::collections::{BTreeMap, HashMap};
 
 /// How deep placements may nest before they are taken for a loop.
@@ -222,24 +222,38 @@ pub struct Survey {
     pub items: BTreeMap<String, u32>,
     /// Representation items not read, by their type name and the reason.
     pub items_left_out: BTreeMap<(String, String), u32>,
+    /// Kept products that lie in no storey.
+    pub without_storey: u32,
+    /// The move that puts a far-off model near the origin, in model units; `None` when it is near.
+    pub shift: Option<[f64; 3]>,
 }
 
 /// Surveys the products of a file: each product of a counted class is kept when its placement
-/// resolves, and left out with its reason when not.
+/// resolves, and left out with its reason when not. It also counts the kept products that lie in no
+/// storey, and the move that would put a far-off model near the origin.
 #[must_use]
 pub fn survey(file: &File) -> Survey {
     let lookup = Lookup::new(file);
+    let length = length_unit_metres(file);
+    let storey = levels::storey_of_products(file);
     let mut out = Survey {
-        length_metres: length_unit_metres(file),
+        length_metres: length,
         ..Survey::default()
     };
+    let mut origins = Vec::new();
     for entity in &file.entities {
         if !PRODUCTS.contains(&entity.kind.as_str()) {
             continue;
         }
-        match product_reason(&lookup, entity) {
-            None => *out.kept.entry(entity.kind.clone()).or_insert(0) += 1,
-            Some(reason) => {
+        match product_frame(&lookup, entity) {
+            Ok(frame) => {
+                *out.kept.entry(entity.kind.clone()).or_insert(0) += 1;
+                origins.push(frame.origin);
+                if !storey.contains_key(&entity.id) {
+                    out.without_storey += 1;
+                }
+            }
+            Err(reason) => {
                 *out.left_out
                     .entry((entity.kind.clone(), reason))
                     .or_insert(0) += 1;
@@ -254,19 +268,20 @@ pub fn survey(file: &File) -> Survey {
             }
         }
     }
+    if let Some(unit) = length {
+        out.shift = place::shift_for(&origins, place::FAR_METRES / unit);
+    }
     out
 }
 
-/// Why a product is left out, or `None` when its placement resolves.
-fn product_reason(lookup: &Lookup, entity: &Entity) -> Option<String> {
+/// The frame of a product's placement, or the reason it is left out.
+fn product_frame(lookup: &Lookup, entity: &Entity) -> Result<Frame, String> {
     if entity.kind == "IFCOPENINGELEMENT" {
-        return Some("an opening, cut into its host".to_owned());
+        return Err("an opening, cut into its host".to_owned());
     }
     match entity.args.get(5) {
-        Some(Value::Ref(p)) => placement(lookup, *p, 0)
-            .err()
-            .map(|e| format!("placement: {e}")),
-        _ => Some("no placement".to_owned()),
+        Some(Value::Ref(p)) => placement(lookup, *p, 0).map_err(|e| format!("placement: {e}")),
+        _ => Err("no placement".to_owned()),
     }
 }
 
