@@ -126,6 +126,12 @@ pub(crate) fn drag_preview(doc: &Document, drag: Option<&CornerDrag>) -> (Vec<Cu
         return (Vec::new(), Vec::new());
     };
     if let Some(owner) = drag.owner {
+        if roof_edit::is_roof(doc.opo_object(owner)) {
+            return (
+                roof_edit::preview(doc, owner, drag.from, drag.to),
+                Vec::new(),
+            );
+        }
         return slab_edit::preview(doc, owner, drag.from, drag.to);
     }
     let mut lines = Vec::new();
@@ -197,7 +203,7 @@ impl CornerDrag {
     /// Ends the drag: the corner moves in the model, as one undo step.
     pub(crate) fn commit(self, doc: &mut Document) -> usize {
         match self.owner {
-            Some(owner) => usize::from(slab_edit::move_corner(doc, owner, self.from, self.to)),
+            Some(owner) => move_owned(doc, owner, self.from, self.to),
             None => move_corner_in_doc(doc, self.from, self.to),
         }
     }
@@ -225,6 +231,11 @@ impl Curva {
             .filter(|wall| selected.contains(wall))
             .flat_map(|wall| corners(&self.doc, wall))
             .map(|at| (None, at))
+            .chain(
+                roof_edit::selected_points(&self.doc)
+                    .into_iter()
+                    .map(|(roof, at)| (Some(roof), at)),
+            )
             .chain(
                 slab_edit::selected_corners(&self.doc)
                     .into_iter()
@@ -688,6 +699,14 @@ mod tests {
         drag.commit(&mut doc);
         assert_eq!(doors_off_walls(&doc, &[wall]), 0, "back to 5 m");
     }
+}
+
+/// Moves a point of a roof's opening or of a slab's outline as one undo step: 1 when it moved.
+fn move_owned(doc: &mut Document, owner: u64, from: Point, to: Point) -> usize {
+    if roof_edit::move_point(doc, owner, from, to) {
+        return 1;
+    }
+    usize::from(slab_edit::move_corner(doc, owner, from, to))
 }
 
 /// How close a point must be to a dragged object's line to count as on it, in the model's unit.

@@ -82,6 +82,7 @@ mod shortcut_profile;
 mod shortcut_settings;
 mod shortcuts;
 mod sketchup_import;
+mod roof_edit;
 mod slab_edit;
 mod status_bar;
 mod style_panel;
