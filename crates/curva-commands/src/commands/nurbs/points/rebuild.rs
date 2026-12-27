@@ -1,6 +1,7 @@
 //! `Rebuild`, as in Rhino: remakes smooth curves with a chosen number of control points, on
 //! uniform knots, keeping their ends (#716, #858). `Degree` (3), `DeleteInput` (Yes) and
-//! `PreserveEndTangents` (No) are Rhino's (#849); with `DeleteInput=No` the rebuilt curve is added
+//! `PreserveEndTangents` (No) are Rhino's (#849), and `CurrentLayer` (No) puts the rebuilt copies on
+//! the current layer, from Rhino's help, not confirmed in Rhino; with `DeleteInput=No` the rebuilt curve is added
 //! beside the old one. A closed curve stays closed, smooth all the way round (#870).
 
 use crate::Message;
@@ -39,6 +40,7 @@ impl Recipe for Rebuild {
         OptionDef::whole("Degree", 3, 1, 11),
         OptionDef::toggle("DeleteInput", true),
         OptionDef::toggle("PreserveEndTangents", false),
+        OptionDef::toggle("CurrentLayer", false),
     ];
 
     fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
@@ -93,6 +95,10 @@ impl Recipe for Rebuild {
         let count = made.replace.len() + made.derived.len();
         if count == 0 {
             return Err(Message::new("error.nothing_to_rebuild"));
+        }
+        // `CurrentLayer` puts the rebuilt copies on the current layer; the default keeps each input's.
+        if cx.toggle("CurrentLayer") {
+            made.output_layer = Some(cx.doc.current_layer());
         }
         made.message = Some(Message::with("done.rebuild", vec![count.to_string()]));
         Ok(made)
