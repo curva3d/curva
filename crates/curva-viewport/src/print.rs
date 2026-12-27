@@ -57,6 +57,9 @@ impl PrintColour {
 
 /// Where model points land on paper, and the box marks are clipped to.
 struct Placing<'a> {
+    /// The denominator of the page the marks are drawn at (1 to this), when it is drawn at a scale.
+    /// A model annotation on such a page takes its paper sizes at this scale.
+    denominator: Option<f64>,
     project: &'a dyn Fn(Point) -> Option<[f64; 2]>,
     frame: Option<[[f64; 2]; 2]>,
     /// The planes that cut the lines of the objects [`marks_of`] draws: a detail's, for those
@@ -230,6 +233,25 @@ fn style_of(
 }
 
 /// What one object prints as, through `placing`.
+/// A model note drawn on a page at a scale takes its paper height at that scale: its height in the
+/// model is its paper height at the document's drawing scale, so it is scaled by the page's
+/// denominator over that. Other annotation, and a note on a sheet, is unchanged.
+fn note_at_page_scale(
+    shown: curva_document::annotation::Annotation,
+    state: &State,
+    denominator: Option<f64>,
+    space: Option<u64>,
+) -> curva_document::annotation::Annotation {
+    match (&shown, denominator, space) {
+        (curva_document::annotation::Annotation::Text(text), Some(denominator), None) => {
+            let mut text = text.clone();
+            text.height = text.height / state.annotation_scale * denominator;
+            curva_document::annotation::Annotation::Text(text)
+        }
+        _ => shown,
+    }
+}
+
 /// The filled outlines of an annotation's letters and arrowheads, one fill for each group.
 fn fill_marks(
     fills: &[Vec<Curve>],
@@ -316,22 +338,53 @@ fn marks_of(
             }
             // Dots are drawn on the screen and do not print yet.
             Shape::Annotation(curva_document::annotation::Annotation::Dot(_)) => {}
-            Shape::Annotation(annotation) => {
-                let shown = crate::shown_annotation(annotation, state, object.space, fields);
-                let drawing =
-                    curva_document::shape::annotation_drawing(&shown, state, object.space);
-                let drawing = crate::page_hatch::with_dots(&shown, state, object.space, drawing);
-                if let curva_document::annotation::Annotation::Text(text) = &shown {
-                    text_marks(text, placing, Some(object.id), marks);
-                }
-                section_marks(&drawing, &line, placing, colour, object.id, marks);
-            }
+            Shape::Annotation(annotation) => annotation_marks(
+                state,
+                object,
+                annotation,
+                placing,
+                fields,
+                (colour, &line),
+                marks,
+            ),
         }
     }
 }
 
 /// Adds a run of points as a line mark.
 type LineFn<'a> = dyn Fn(&[Point], Option<&Curve>, &mut Vec<Mark>) + 'a;
+
+/// A text or dimension annotation's marks on a page: its drawing, sized by the page's scale and the
+/// document's drawing scale, its text as invisible text, and its fills.
+fn annotation_marks(
+    state: &State,
+    object: &Object,
+    annotation: &curva_document::annotation::Annotation,
+    placing: &Placing<'_>,
+    fields: &FieldContext,
+    (colour, line): (Colour, &LineFn<'_>),
+    marks: &mut Vec<Mark>,
+) {
+    let shown = crate::shown_annotation(annotation, state, object.space, fields);
+    // A model note on a page at a scale is drawn at its paper size at that scale, as a
+    // model dimension is: its height is its paper height, in model units at the
+    // document's drawing scale, times the page's denominator.
+    let shown = note_at_page_scale(shown, state, placing.denominator, object.space);
+    // A model annotation on a page at a scale keeps its paper sizes at that scale; a
+    // sheet's own annotation takes its paper, and other model annotation the document's
+    // drawing scale.
+    let drawing = match (placing.denominator, object.space) {
+        (Some(denominator), None) => {
+            curva_document::shape::annotation_drawing_on_page(&shown, state, denominator)
+        }
+        _ => curva_document::shape::annotation_drawing(&shown, state, object.space),
+    };
+    let drawing = crate::page_hatch::with_dots(&shown, state, object.space, drawing);
+    if let curva_document::annotation::Annotation::Text(text) = &shown {
+        text_marks(text, placing, Some(object.id), marks);
+    }
+    section_marks(&drawing, line, placing, colour, object.id, marks);
+}
 
 /// The marks of a drawn annotation or section line: its outlines as lines, and its filled parts
 /// as fills. Letters and arrowheads print filled, so their outlines are not drawn again.
@@ -528,6 +581,7 @@ pub fn layout_drawing_styled(
                 .map(|[x, y]| [corner[0] + x, corner[1] - y])
         };
         let placing = Placing {
+            denominator: detail.scale.map(|scale| 1.0 / scale),
             project: &project,
             frame: Some([
                 [low[0] * to_mm, low[1] * to_mm],
@@ -548,6 +602,7 @@ pub fn layout_drawing_styled(
     }
     let flat = move |p: Point| Some([p[0] * to_mm, p[1] * to_mm]);
     let placing = Placing {
+        denominator: None,
         project: &flat,
         frame: None,
         cuts: &[],
@@ -764,6 +819,7 @@ mod tests {
             sweep: std::f64::consts::FRAC_PI_2,
         };
         let placing = Placing {
+            denominator: None,
             project: &scaled,
             frame: None,
             cuts: &[],
@@ -797,6 +853,7 @@ mod tests {
             sweep: std::f64::consts::FRAC_PI_2,
         };
         let placing = Placing {
+            denominator: None,
             project: &mirrored,
             frame: None,
             cuts: &[],
@@ -826,6 +883,7 @@ mod tests {
             y: [0.0, 1.0, 0.0],
         };
         let placing = Placing {
+            denominator: None,
             project: &scaled,
             frame: None,
             cuts: &[],
@@ -839,6 +897,7 @@ mod tests {
         assert!((radius - 6.0).abs() < 1e-9);
         let skewed = |p: Point| Some([2.0 * p[0] + p[1], 2.0 * p[1]]);
         let skew = Placing {
+            denominator: None,
             project: &skewed,
             frame: None,
             cuts: &[],
@@ -856,12 +915,14 @@ mod tests {
         };
         let points = arc.sample().unwrap();
         let outside = Placing {
+            denominator: None,
             project: &scaled,
             frame: Some([[0.0, 0.0], [100.0, 100.0]]),
             cuts: &[],
         };
         assert!(outside.arc_of(Some(&arc), &points).is_none());
         let inside = Placing {
+            denominator: None,
             project: &scaled,
             frame: Some([[-10.0, -10.0], [100.0, 100.0]]),
             cuts: &[],
