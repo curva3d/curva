@@ -226,7 +226,17 @@ fn outline_point(doc: &Document, object: u64, key: &str, index: usize) -> Result
         .ok_or_else(|| "That corner is not there any more.".to_owned())
 }
 
-/// Moves a roof's outline corner as a slab's corner moves, as one undo step.
+/// The outline with the corner at `from` moved to `to`, in plan, as a slab's corner moves.
+fn moved_outline(points: &[Point], from: Point, to: Point) -> Vec<Point> {
+    points
+        .iter()
+        .map(|&p| if p == from { to } else { p })
+        .collect()
+}
+
+/// Moves a roof's outline corner as a slab's corner moves, as one undo step. The roof is built once
+/// from the moved outline first: a move it cannot be built from is refused, with its reason, and the
+/// corner stays where it was.
 fn roof_mover(
     doc: &mut Document,
     object: u64,
@@ -235,6 +245,7 @@ fn roof_mover(
     to: Point,
 ) -> Result<(), String> {
     let from = outline_point(doc, object, key, index)?;
+    roof_builds(doc, object, key, from, to)?;
     let before = doc.state().clone();
     if !crate::slab_edit::move_corner(doc, object, from, to) {
         return Err("The corner did not move.".to_owned());
@@ -244,9 +255,35 @@ fn roof_mover(
     Ok(())
 }
 
-/// Refuses a corner move the roof cannot be built from, with its reason in one line. The outline
-/// and its holes are tried as the move makes them, with the roof's own settings. The handle stays
-/// where the last good shape was.
+/// The roof built from its outline and holes with the corner moved, with the roof's own settings.
+/// An error gives the reason in one line.
+fn roof_builds(
+    doc: &Document,
+    object: u64,
+    key: &str,
+    from: Point,
+    to: Point,
+) -> Result<(), String> {
+    let roof = doc
+        .opo_object(object)
+        .ok_or_else(|| "The roof is not there any more.".to_owned())?;
+    let outline = moved_outline(
+        roof.inputs.get(key).map_or(&[][..], Vec::as_slice),
+        from,
+        to,
+    );
+    let holes: Vec<Vec<Point>> = (0..)
+        .map_while(|n| roof.inputs.get(&slabs::hole(n)))
+        .map(|hole| moved_outline(hole, from, to))
+        .collect();
+    let unit = doc.state().unit.millimetres();
+    roofs::solids(&outline, &holes, &roof.values, unit)
+        .map(|_| ())
+        .map_err(|e| e.to_string())
+}
+
+/// While the corner is dragged, only the outline is checked, cheaply: no side of no length and no
+/// two sides crossing in plan. The full build runs once, when the corner is let go.
 fn roof_allows(
     doc: &Document,
     object: u64,
@@ -258,21 +295,49 @@ fn roof_allows(
     let roof = doc
         .opo_object(object)
         .ok_or_else(|| "The roof is not there any more.".to_owned())?;
-    let moved = |points: &[Point]| -> Vec<Point> {
-        points
-            .iter()
-            .map(|&p| if p == from { to } else { p })
-            .collect()
+    let outline = moved_outline(
+        roof.inputs.get(key).map_or(&[][..], Vec::as_slice),
+        from,
+        to,
+    );
+    outline_is_simple(&outline)
+}
+
+/// Whether an outline has no zero-length side and no two sides that cross in plan.
+fn outline_is_simple(outline: &[Point]) -> Result<(), String> {
+    let n = outline.len();
+    if n < 3 {
+        return Err("A roof needs at least three corners.".to_owned());
+    }
+    for i in 0..n {
+        let (a, b) = (outline[i], outline[(i + 1) % n]);
+        if a[0] == b[0] && a[1] == b[1] {
+            return Err("A roof side has no length.".to_owned());
+        }
+    }
+    for i in 0..n {
+        for j in (i + 2)..n {
+            if i == 0 && j == n - 1 {
+                continue;
+            }
+            let (a, b) = (outline[i], outline[(i + 1) % n]);
+            let (c, d) = (outline[j], outline[(j + 1) % n]);
+            if plan_cross(a, b, c, d) {
+                return Err("A roof side crosses another.".to_owned());
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Whether the plan segments ab and cd cross, strictly, with their ends on opposite sides.
+fn plan_cross(a: Point, b: Point, c: Point, d: Point) -> bool {
+    let side = |p: Point, q: Point, r: Point| {
+        (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0])
     };
-    let outline = moved(roof.inputs.get(key).map_or(&[][..], Vec::as_slice));
-    let holes: Vec<Vec<Point>> = (0..)
-        .map_while(|n| roof.inputs.get(&slabs::hole(n)))
-        .map(|hole| moved(hole.as_slice()))
-        .collect();
-    let unit = doc.state().unit.millimetres();
-    roofs::solids(&outline, &holes, &roof.values, unit)
-        .map(|_| ())
-        .map_err(|e| e.to_string())
+    let (d1, d2) = (side(c, d, a), side(c, d, b));
+    let (d3, d4) = (side(a, b, c), side(a, b, d));
+    d1 * d2 < 0.0 && d3 * d4 < 0.0
 }
 
 /// The roof's slope in degrees, as it is stored, or the default when it has none.
@@ -662,7 +727,7 @@ mod tests {
             [0.0, 3000.0, 0.0],
         ];
         let id = doc.add_opo(OpoObject::new(ROOF_TYPE).with_input(BOUNDARY, outline.clone()));
-        let refused = roof_allows(&doc, id, BOUNDARY, 2, [5000.0, 3500.0, 0.0]);
+        let refused = roof_mover(&mut doc, id, BOUNDARY, 2, [5000.0, 3500.0, 0.0]);
         assert!(
             refused.is_err(),
             "a skewed four-corner outline is no rectangle"
