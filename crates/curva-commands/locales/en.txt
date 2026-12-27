@@ -533,6 +533,7 @@ ui.opo.hinge_right = Hinge on the right
 ui.opo.swing_flipped = Swing to the other side
 ui.properties.mesh_closed = Closed mesh
 ui.properties.mesh_open = Open mesh
+ui.properties.closed = Closed
 ui.properties.points = Points
 ui.properties.faces = Faces
 ui.properties.cage_points = Cage points

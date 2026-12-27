@@ -69,6 +69,34 @@ impl Curva {
         ui_kit::fact_row(ui, &self.text.render(&Message::new(key)), value);
     }
 
+    /// The rows of the meshes among `ids`: their points and faces, summed, and whether they are
+    /// closed (Yes or No, or Varies when some are and some are not). Nothing when none is a mesh.
+    pub(super) fn mesh_rows(&self, ui: &mut egui::Ui, ids: &[u64]) {
+        let meshes: Vec<_> = ids
+            .iter()
+            .filter_map(|id| self.doc.state().objects.iter().find(|o| o.id == *id))
+            .filter_map(|object| match &object.shape {
+                Shape::Mesh(mesh) => Some(mesh),
+                _ => None,
+            })
+            .collect();
+        if meshes.is_empty() {
+            return;
+        }
+        let points: usize = meshes.iter().map(|mesh| mesh.vertices().len()).sum();
+        let faces: usize = meshes.iter().map(|mesh| mesh.faces().count()).sum();
+        let closed = if meshes.iter().all(|mesh| mesh.is_closed()) {
+            self.text.render(&Message::new("ui.yes"))
+        } else if meshes.iter().all(|mesh| !mesh.is_closed()) {
+            self.text.render(&Message::new("ui.no"))
+        } else {
+            self.varies()
+        };
+        self.fact(ui, "ui.properties.points", &points.to_string());
+        self.fact(ui, "ui.properties.faces", &faces.to_string());
+        self.fact(ui, "ui.properties.closed", &closed);
+    }
+
     /// The properties only the one selected object `only` has: a text's or a dimension's, a
     /// block instance's definition, a curve's length, a solid's volume or a surface's area.
     pub(super) fn shape_properties(&mut self, ui: &mut egui::Ui, only: u64) {
@@ -84,11 +112,7 @@ impl Curva {
                 let dimension = dimension.clone();
                 self.dimension_properties(ui, only, &dimension);
             }
-            Shape::Mesh(mesh) => {
-                let counts = [mesh.vertices().len(), mesh.faces().count()];
-                self.fact(ui, "ui.properties.points", &counts[0].to_string());
-                self.fact(ui, "ui.properties.faces", &counts[1].to_string());
-            }
+            Shape::Mesh(_) => self.mesh_rows(ui, &[only]),
             Shape::SubD(subd) => {
                 let counts = [subd.cage().vertices().len(), subd.cage().faces().count()];
                 self.fact(ui, "ui.properties.cage_points", &counts[0].to_string());

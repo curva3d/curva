@@ -40,6 +40,7 @@ impl Curva {
                 let title = Message::with("ui.properties.count", count);
                 ui_kit::panel_title(ui, &self.text.render(&title), "");
                 self.kinds_selected(ui, several);
+                self.mesh_rows(ui, several);
                 self.opo_properties(ui, several, Part::Shapes);
                 self.shared_properties(ui, several);
                 self.opo_properties(ui, several, Part::Describes);
