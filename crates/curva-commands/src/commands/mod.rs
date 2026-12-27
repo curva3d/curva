@@ -617,6 +617,8 @@ mod tests {
         "CurtainWall",
         // Needs a wall to place the window in.
         "Window",
+        // Needs a door or window in a wall, tested in its own file.
+        "OpeningArray",
         "SelChain",
         "OffsetMesh",
         "SplitDisjointMesh",
