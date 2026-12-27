@@ -23,3 +23,4 @@ Newer OPO library objects, built beside the ones above and not used yet (the own
 - `door-single-swing-0.11.1/object.ifcx`: the single swing door, version 0.11.1. Its size layers are not built in, as above.
 - `window-casement-0.11.1/object.ifcx`: the casement window, version 0.11.1. Its rule set layers are not built in, as above.
 - `wall-block-0.2.0/object.ifcx`: the block wall, version 0.2.0. The library's brick cavity and stud partition walls are also 0.2.0; this is the one named wall-block.
+- `structure-beam-0.1.0/object.ifcx`, `structure-column-0.2.0/object.ifcx`, `roof-flat-0.2.0/object.ifcx`: the OPO library's beam, column and flat roof, built with `opo build` from `opo-format/library` at 2f6b6af with `opo-rs` at 5e326b4 (opo-cli 0.6.1). CC0-1.0. Each evaluates with the pinned engine (40709fd) with no inputs. Not used by the commands yet.
