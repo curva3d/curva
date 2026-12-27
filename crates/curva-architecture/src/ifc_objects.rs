@@ -223,7 +223,7 @@ pub(crate) fn wall_of(prism: &Prism) -> Option<WallPlan> {
 /// The slab a prism is, when it is one: a vertical extrusion of a flat polygon outline with polygon
 /// holes, with nothing cut or clipped.
 pub(crate) fn slab_of(prism: &Prism) -> Option<SlabPlan> {
-    if !prism.clips.is_empty() || prism.depth <= 0.0 {
+    if !prism.clips.is_empty() || prism.simplified.is_some() || prism.depth <= 0.0 {
         return None;
     }
     let Outline::Polygon(outer) = &prism.outer else {
