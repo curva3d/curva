@@ -560,4 +560,25 @@ mod tests {
         // Nothing is crossed in the model: the 10 line and the 10 cutter remain.
         assert!((length_of_all(&doc) - 20.0).abs() < 1e-6);
     }
+
+    #[test]
+    fn undo_after_a_run_takes_back_the_whole_run_as_one_step() {
+        // Two lines from 0 to 10, at y 0 and y 2, both crossed by a cutter at x 3 (10 long). The
+        // model starts at 30. Clicking 8 on the first removes 3 to 10 (7), clicking 1 on the second
+        // removes 0 to 3 (3): 3 + 7 + 10 = 20. One run is one undo step, so Undo after Enter takes
+        // back both trims: 30. Typed Undo at the part prompt is not an option of Trim, as in Rhino.
+        let mut doc = Document::default();
+        doc.add(Curve::line([0.0; 3], [10.0, 0.0, 0.0]).unwrap());
+        doc.add(Curve::line([0.0, 2.0, 0.0], [10.0, 2.0, 0.0]).unwrap());
+        let cutter = doc.add(Curve::line([3.0, -5.0, 0.0], [3.0, 5.0, 0.0]).unwrap());
+        let mut processor = Processor::default();
+        doc.select(&[cutter]);
+        processor.submit(&mut doc, "trim");
+        processor.click(&mut doc, [8.0, 0.0, 0.0]);
+        processor.click(&mut doc, [1.0, 2.0, 0.0]);
+        assert!((length_of_all(&doc) - 20.0).abs() < 1e-6, "{}", length_of_all(&doc));
+        processor.submit(&mut doc, "");
+        processor.submit(&mut doc, "undo");
+        assert!((length_of_all(&doc) - 30.0).abs() < 1e-6, "{}", length_of_all(&doc));
+    }
 }
