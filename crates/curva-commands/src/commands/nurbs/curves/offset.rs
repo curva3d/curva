@@ -8,7 +8,9 @@
 //! polyline along the segment that leaves it, as Rhino does (#514): `Corner` is not used with it,
 //! a round `Cap` is not done yet, and other curves are refused. `Trim`, on by default as Rhino's, takes
 //! away the loops an open curve's offset crosses itself with (#514); a closed curve is not trimmed
-//! yet. Rhino's `Tolerance` and `InCPlane` are still to come (`docs/commands/rhino-reference.md`).
+//! yet. `InCPlane` first flattens each curve onto the construction plane, so a curve that is not flat
+//! there is offset in it, as Rhino does; such copies do not follow their input (`History` is off).
+//! Rhino's `Tolerance` is still to come (`docs/commands/rhino-reference.md`).
 
 use crate::Message;
 use crate::commands::curves_of;
@@ -22,6 +24,7 @@ const THROUGH_POINT: &str = "ThroughPoint";
 const BOTH_SIDES: &str = "BothSides";
 const CORNER: &str = "Corner";
 const TRIM: &str = "Trim";
+const IN_CPLANE: &str = "InCPlane";
 /// Rhino's ways of filling an outside corner.
 pub(super) const CORNERS: [&str; 4] = ["Sharp", "Round", "Smooth", "Chamfer"];
 const CAP: &str = "Cap";
@@ -30,6 +33,19 @@ const CAPS: [&str; 3] = ["None", "Flat", "Round"];
 const OUTPUT_LAYER: &str = "OutputLayer";
 /// Rhino's layers for the copies: the current one, or their input's (Curva's default, as before).
 const OUTPUT_LAYERS: [&str; 2] = ["Current", "Input"];
+
+/// The affine map that flattens a point onto the plane through the origin with unit `normal`:
+/// each point loses its part along the normal.
+fn flattening(normal: Point) -> [[f64; 4]; 4] {
+    let mut map = [[0.0; 4]; 4];
+    for (i, row) in map.iter_mut().take(3).enumerate() {
+        for (j, cell) in row.iter_mut().take(3).enumerate() {
+            *cell = f64::from(u8::from(i == j)) - normal[i] * normal[j];
+        }
+    }
+    map[3][3] = 1.0;
+    map
+}
 
 /// The recipe.
 #[derive(Default)]
@@ -42,6 +58,7 @@ impl Recipe for Offset {
         OptionDef::this_run(LOOSE, false),
         OptionDef::name(CORNER, "Sharp"),
         OptionDef::toggle(TRIM, true),
+        OptionDef::toggle(IN_CPLANE, false),
         OptionDef::mode(THROUGH_POINT),
         OptionDef::toggle(BOTH_SIDES, false),
         OptionDef::name(CAP, "None"),
@@ -77,8 +94,15 @@ impl Recipe for Offset {
         let corner = corner_named(&cx.name(CORNER));
         let loose = cx.toggle(LOOSE);
         let trim = cx.toggle(TRIM);
+        let in_plane = cx.toggle(IN_CPLANE);
+        let flatten = flattening(normal);
         let mut derived = Vec::new();
         for (source, curve) in curves_of(cx.doc, ids) {
+            let curve = if in_plane {
+                curve.mapped_affine(flatten).map_err(failed)?
+            } else {
+                curve
+            };
             let distance = if cx.mode == Some(THROUGH_POINT) {
                 gap(curve.closest_point(toward).map_err(failed)?, toward)
             } else {
@@ -107,18 +131,20 @@ impl Recipe for Offset {
                 derived.extend(copies.into_iter().enumerate().map(|(piece, copy)| Derived {
                     shape: Shape::Curve(copy),
                     from: source,
-                    history: Some(curva_document::Recipe::offset(
-                        source,
-                        &curva_document::OffsetOptions {
-                            normal,
-                            distance,
-                            side: *side,
-                            corner,
-                            piece,
-                            loose,
-                            trim,
-                        },
-                    )),
+                    history: (!in_plane).then(|| {
+                        curva_document::Recipe::offset(
+                            source,
+                            &curva_document::OffsetOptions {
+                                normal,
+                                distance,
+                                side: *side,
+                                corner,
+                                piece,
+                                loose,
+                                trim,
+                            },
+                        )
+                    }),
                 }));
             }
         }
@@ -686,5 +712,21 @@ mod tests {
         assert_eq!(copy.sample().unwrap().len(), 3);
         let want = 20.0 * 2f64.sqrt() + 4.0;
         assert!((copy.length().unwrap() - want).abs() < 1e-5);
+    }
+
+    #[test]
+    fn flattening_puts_a_tilted_line_in_the_plane() {
+        let tilted = Curve::line([0.0; 3], [10.0, 0.0, 10.0]).unwrap();
+        let flat = tilted
+            .mapped_affine(super::flattening([0.0, 0.0, 1.0]))
+            .unwrap();
+        let on_plane = flat.closest_point([10.0, 0.0, 0.0]).unwrap();
+        assert!(curva_kernel::gap(on_plane, [10.0, 0.0, 0.0]) < 1e-6);
+        assert!(
+            curva_kernel::gap(
+                flat.closest_point([10.0, 0.0, 10.0]).unwrap(),
+                [10.0, 0.0, 10.0]
+            ) > 1.0
+        );
     }
 }
