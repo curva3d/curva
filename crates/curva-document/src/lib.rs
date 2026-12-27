@@ -762,6 +762,9 @@ impl Document {
         // Built copies a file from before them lack (plan data, #987) are brought up to date now,
         // as an edit would bring them: no undo step is recorded and the file is not marked changed.
         doc.refresh_opo();
+        // Views saved before view ids were kept have id 0; each gets its own id now, so no two
+        // views share one. Like the copies above, this is not an undo step.
+        doc.give_missing_view_ids();
         Ok(doc)
     }
 }
