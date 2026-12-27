@@ -5,6 +5,8 @@ pub(crate) mod beam_curves;
 pub(crate) mod door;
 pub(crate) mod levels;
 pub(crate) mod beam_cut;
+#[cfg(test)]
+mod member_command_tests;
 pub(crate) mod column_extend;
 pub(crate) mod join_beams;
 pub(crate) mod member;
