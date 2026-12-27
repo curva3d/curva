@@ -32,10 +32,27 @@ fn points_of(shape: &crate::Shape) -> Vec<Point> {
 fn annotation_points(annotation: &Annotation) -> Vec<Point> {
     match annotation {
         Annotation::Dimension(d) => vec![d.first, d.second, d.line],
-        Annotation::Text(t) => vec![t.origin],
+        Annotation::Text(t) => {
+            let mut points = vec![t.origin];
+            // A table's column edges, after its origin: each one moves its column's width.
+            points.extend(column_edges(t));
+            points
+        }
         Annotation::Leader(l) => l.points.clone(),
         _ => Vec::new(),
     }
+}
+
+/// The right edge of each column of a table text, along its first line, from the origin.
+fn column_edges(text: &crate::annotation::Text) -> Vec<Point> {
+    let mut at = 0.0_f64;
+    text.columns
+        .iter()
+        .map(|column| {
+            at += column.width;
+            std::array::from_fn(|i| text.origin[i] + text.x[i] * at)
+        })
+        .collect()
 }
 
 /// The annotation with the grips in `moves` (grip index, new point) put at their new points, or
@@ -64,6 +81,15 @@ fn annotation_moved(annotation: &Annotation, moves: &[(usize, Point)]) -> Option
         Annotation::Text(t) => {
             if let Some(p) = moved(0) {
                 t.origin = p;
+            }
+            // A column edge moves its own column: its width becomes the distance to the edge from
+            // the column's start, along the text.
+            for index in 1..=t.columns.len() {
+                if let Some(p) = moved(index) {
+                    let before: f64 = t.columns[..index - 1].iter().map(|c| c.width).sum();
+                    let reach: f64 = (0..3).map(|i| (p[i] - t.origin[i]) * t.x[i]).sum();
+                    t.columns[index - 1].width = (reach - before).max(1e-6);
+                }
             }
         }
         Annotation::Leader(l) => {
@@ -308,6 +334,7 @@ impl Document {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::Shape;
 
     #[test]
     fn picked_cage_and_mesh_points_move_and_nothing_else() {
@@ -377,6 +404,55 @@ mod tests {
         assert_eq!(shown.iter().filter(|((id, _), _)| *id == b).count(), points);
         doc.select_grips(&[(a, 0)]);
         assert_eq!(doc.grip_selection(), vec![(a, 0)]);
+    }
+
+    #[test]
+    fn a_table_column_edge_moves_only_its_own_column() {
+        use crate::annotation::{Column, Text, TextAlign};
+        let mut doc = Document::default();
+        let text = Text {
+            content: "a\tb".to_owned(),
+            origin: [0.0; 3],
+            x: [1.0, 0.0, 0.0],
+            y: [0.0, 1.0, 0.0],
+            height: 3.5,
+            font: None,
+            align: TextAlign::Left,
+            columns: vec![
+                Column {
+                    width: 20.0,
+                    align: TextAlign::Left,
+                },
+                Column {
+                    width: 30.0,
+                    align: TextAlign::Left,
+                },
+            ],
+            heading_rows: 0,
+            total_rows: 0,
+            style: 0,
+        };
+        let id = doc.add_shape(crate::Shape::Annotation(Annotation::Text(text)));
+        assert_eq!(doc.points_on(&[id]), 1);
+        // Grip 1 is the first column's edge at 20; grip 2 the second's at 50.
+        let shown = doc.shown_grips();
+        assert_eq!(shown.len(), 3);
+        assert!((shown[1].1[0] - 20.0).abs() < 1e-9);
+        assert!((shown[2].1[0] - 50.0).abs() < 1e-9);
+        let made = doc
+            .grips_reshaped(&[(id, 1)], |p| [p[0] + 5.0, p[1], p[2]])
+            .unwrap();
+        let Shape::Annotation(Annotation::Text(moved)) = &made[0].1 else {
+            panic!("a text");
+        };
+        assert!(
+            (moved.columns[0].width - 25.0).abs() < 1e-9,
+            "the first column widened"
+        );
+        assert!(
+            (moved.columns[1].width - 30.0).abs() < 1e-9,
+            "the second is kept"
+        );
     }
 
     fn square() -> Curve {
