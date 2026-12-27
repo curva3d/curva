@@ -277,3 +277,43 @@ fn a_spiral_stair_from_its_centre_and_radius_stands_round_that_centre() {
         "{lo:?} {hi:?}"
     );
 }
+
+#[test]
+fn a_spiral_plan_says_up_at_the_middle_of_its_clear_width_in_millimetres() {
+    // Outer diameter 1.6 m, column at its default 100 mm: the walking line is at 425 mm from the
+    // centre, and the UP stands 150 mm to its left.
+    let values = spiral_values(3000.0, 1600.0, None, true);
+    let plan =
+        plan_of(SPIRAL, &[[0.0, 0.0, 0.0], [800.0, 0.0, 0.0]], &values, 1.0).expect("a plan");
+    assert_eq!(plan.texts.len(), 1);
+    assert_eq!(plan.texts[0].text.content, "UP");
+    let origin = plan.texts[0].text.origin;
+    assert!((origin[0] - 425.0).abs() < 1e-6, "{origin:?}");
+    assert!((origin[1] - 150.0).abs() < 1e-6, "{origin:?}");
+}
+
+#[test]
+fn a_spiral_plan_says_up_at_the_middle_of_its_clear_width_in_metres() {
+    // The same stair in a model of metres: the walking line at 0.425 m, the UP at 0.15 m to its left.
+    let values = spiral_values(3000.0, 1600.0, None, true);
+    let plan =
+        plan_of(SPIRAL, &[[0.0, 0.0, 0.0], [0.8, 0.0, 0.0]], &values, 1000.0).expect("a plan");
+    let origin = plan.texts[0].text.origin;
+    assert!((origin[0] - 0.425).abs() < 1e-9, "{origin:?}");
+    assert!((origin[1] - 0.15).abs() < 1e-9, "{origin:?}");
+}
+
+#[test]
+fn a_full_turn_and_three_quarters_both_have_a_plan() {
+    // 15 risers: at 24 degrees a tread is a full turn; at 18 degrees, three quarters.
+    for tread in [24.0, 18.0] {
+        let mut values = spiral_values(3000.0, 1600.0, None, true);
+        values.insert("tread_angle".to_owned(), json!(tread));
+        let plan =
+            plan_of(SPIRAL, &[[0.0, 0.0, 0.0], [800.0, 0.0, 0.0]], &values, 1.0).expect("a plan");
+        assert!(
+            !plan.curves.is_empty(),
+            "tread {tread}: the plan has its curves"
+        );
+    }
+}

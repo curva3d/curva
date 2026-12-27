@@ -613,6 +613,66 @@ fn rebuild(id: u64, object: &OpoObject, unit: f64) -> Result<Rebuilt, WallError>
     })
 }
 
+/// The walking line of a spiral: it starts on the line of the edge point, from the centre, at the
+/// middle of the clear width (halfway between the column and the outer radius). Returns the start
+/// on it and the unit direction there, in the model's frame. The column and diameter are read in
+/// metres as the object keeps them, the column at its default of 100 mm when it is not set.
+fn spiral_walk_start(path: &[Point], values: &Values, unit: f64) -> Option<(Point, [f64; 2])> {
+    let (centre, edge) = (path.first()?, path.get(1)?);
+    let (dx, dy) = (edge[0] - centre[0], edge[1] - centre[1]);
+    let length = dx.hypot(dy);
+    if length < 1e-9 {
+        return None;
+    }
+    let outer = values
+        .get("outer_diameter")
+        .and_then(Value::as_f64)
+        .unwrap_or(1.6);
+    let column = values
+        .get("column_diameter")
+        .and_then(Value::as_f64)
+        .unwrap_or(0.1);
+    let walk_metres = (outer / 2.0 + column / 2.0) / 2.0;
+    let walk = walk_metres * MM / unit;
+    let dir = [dx / length, dy / length];
+    let start = [
+        centre[0] + dir[0] * walk,
+        centre[1] + dir[1] * walk,
+        centre[2],
+    ];
+    Some((start, dir))
+}
+
+/// The text a spiral's plan draws: its UP, at the start of its walking line and 150 mm to its
+/// left, reading along the first tread.
+fn spiral_plan_texts(path: &[Point], values: &Values, unit: f64) -> Vec<PlanText> {
+    let Some((start, dir)) = spiral_walk_start(path, values, unit) else {
+        return Vec::new();
+    };
+    let left = [-dir[1], dir[0]];
+    let side = 150.0 / unit;
+    let origin = [
+        start[0] + left[0] * side,
+        start[1] + left[1] * side,
+        start[2],
+    ];
+    vec![PlanText {
+        text: Text {
+            content: "UP".to_owned(),
+            origin,
+            x: [dir[0], dir[1], 0.0],
+            y: [left[0], left[1], 0.0],
+            height: PLAN_TEXT_PAPER_MM,
+            font: None,
+            align: TextAlign::default(),
+            style: 0,
+        },
+        role: PlanRole::Symbol,
+        category: "symbol".to_owned(),
+        level: Level::Medium,
+    }]
+}
+
 /// A stair's plan: its curves from OPO's plan symbols, and its texts (the UP, and the tread
 /// numbers when they are on).
 fn plan_of(
@@ -622,7 +682,11 @@ fn plan_of(
     unit: f64,
 ) -> Result<PlanData, WallError> {
     let curves = plan_curves(opo_type, path, values, unit)?;
-    let mut texts = plan_texts(path, unit);
+    let mut texts = if opo_type == SPIRAL {
+        spiral_plan_texts(path, values, unit)
+    } else {
+        plan_texts(path, unit)
+    };
     texts.extend(plan_numbers(opo_type, path, values, unit)?);
     Ok(PlanData {
         curves,
