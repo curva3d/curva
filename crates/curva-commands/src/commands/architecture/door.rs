@@ -9,6 +9,7 @@
 //! The door belongs to its wall (#988): move the wall and the door goes with it; move the door and
 //! it slides along its wall. Other door types wait for a type library (spec §2).
 
+use super::style_option::{self, STYLE};
 use crate::Message;
 use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef, Value};
 use curva_architecture::builder::{WallPick, door_preview, wall_near};
@@ -50,10 +51,12 @@ impl Recipe for Door {
         OptionDef::name(TOP, "Flat"),
         OptionDef::name(FRAME, "Wrap around"),
         OptionDef::name(GLAZING, "None"),
+        OptionDef::name(STYLE, style_option::NONE),
     ];
 
-    fn choices(&self, _cx: &Context<'_>, option: &str) -> Option<Vec<String>> {
+    fn choices(&self, cx: &Context<'_>, option: &str) -> Option<Vec<String>> {
         match option {
+            STYLE => Some(style_option::choices(cx.doc, "door")),
             HINGE => Some(vec!["Left".into(), "Right".into()]),
             OPENS => Some(vec!["In".into(), "Out".into()]),
             TOP => library_inputs::choice_labels("top_shape"),
@@ -64,7 +67,7 @@ impl Recipe for Door {
     }
 
     fn steps(&self, _cx: &Context<'_>) -> Vec<StepDef> {
-        let offered = &[WIDTH, HEIGHT, HINGE, OPENS, TOP, FRAME, GLAZING];
+        let offered = &[WIDTH, HEIGHT, HINGE, OPENS, TOP, FRAME, GLAZING, STYLE];
         vec![StepDef::point_or_number("prompt.door.place").offering(offered)]
     }
 
@@ -87,6 +90,8 @@ impl Recipe for Door {
         }
         let mut door = OpoObject::new(DOOR_TYPE).hosted(host);
         door.values = size.values();
+        let typed = typed_keys(cx, &door);
+        style_option::apply(cx, &mut door, "door", &typed);
         Ok(Made {
             add: vec![Shape::Opo(door)],
             message: Some(Message::new("done.door")),
@@ -108,6 +113,21 @@ fn picks(cx: &Context<'_>) -> Vec<(&'static str, String)> {
             library_inputs::value_of_label(&cx.name(GLAZING)),
         ),
     ]
+}
+
+/// The object-value keys the options the person typed set, which stay the door's own over its style.
+fn typed_keys(cx: &Context<'_>, door: &OpoObject) -> Vec<&'static str> {
+    [
+        (WIDTH, "nominal_width"),
+        (HEIGHT, "nominal_height"),
+        (TOP, "top_shape"),
+        (FRAME, "frame_type"),
+        (GLAZING, "leaf_glazing"),
+    ]
+    .into_iter()
+    .filter(|(option, key)| cx.typed(option) && door.values.contains_key(*key))
+    .map(|(_, key)| key)
+    .collect()
 }
 
 /// The size the options ask for, in millimetres: only what differs from the type's.
@@ -321,5 +341,70 @@ mod tests {
         // the door keeps is the version it was built with.
         assert_eq!(values.len(), 1, "{values:?}");
         assert_eq!(values[VERSION_KEY], CURRENT);
+    }
+
+    /// A door style named `name`, holding a frame width of 0.1 m and, when `size` is given, one
+    /// named size `Size` of that width and height in millimetres.
+    fn door_style(name: &str, size: Option<(f64, f64)>) -> curva_document::ObjectStyle {
+        curva_document::ObjectStyle {
+            kind: "door".into(),
+            name: name.into(),
+            sizes: size
+                .map(|(width, height)| curva_document::ObjectSize {
+                    name: "Size".into(),
+                    width,
+                    height,
+                    values: Default::default(),
+                })
+                .into_iter()
+                .collect(),
+            layers: vec![],
+            next_layer_id: 0,
+            extra: Default::default(),
+            values: [("frame_width".to_owned(), 0.1_f64.into())]
+                .into_iter()
+                .collect(),
+        }
+    }
+
+    #[test]
+    fn a_typed_width_stays_when_the_style_changes_and_undo_takes_the_change_back() {
+        let mut doc = with_wall();
+        doc.add_object_style(door_style("Standard", Some((900.0, 2100.0))));
+        run(
+            &mut doc,
+            &["door", "style", "Standard", "width", "1200", "2000,300"],
+        );
+        let door = doc.state().objects.last().unwrap().id;
+        assert_eq!(doc.opo_object(door).unwrap().values["frame_width"], 0.1);
+        curva_architecture::style::change_style(&mut doc, "Standard", |doc| {
+            doc.edit_object_style("door", "Standard", |s| {
+                s.values.insert("frame_width".into(), 0.12_f64.into());
+            });
+        });
+        let object = doc.opo_object(door).unwrap();
+        // The typed width is the door's own: the style's size does not replace it.
+        assert_eq!(object.values["nominal_width"], 1.2);
+        assert_eq!(object.values["frame_width"], 0.12);
+        assert!(doc.undo());
+        let object = doc.opo_object(door).unwrap();
+        assert_eq!(object.values["nominal_width"], 1.2);
+        assert_eq!(object.values["frame_width"], 0.1);
+    }
+
+    #[test]
+    fn a_styles_size_is_read_in_millimetres_and_the_door_follows_its_change() {
+        let mut doc = with_wall();
+        doc.add_object_style(door_style("Standard", Some((900.0, 2100.0))));
+        run(&mut doc, &["door", "style", "Standard", "2000,300"]);
+        let door = doc.state().objects.last().unwrap().id;
+        // 900 in the style is 900 mm, which the metre model holds as 0.9.
+        assert_eq!(doc.opo_object(door).unwrap().values["nominal_width"], 0.9);
+        assert_eq!(doc.opo_object(door).unwrap().values["nominal_height"], 2.1);
+        curva_architecture::style::change_style(&mut doc, "Standard", |doc| {
+            doc.edit_object_style("door", "Standard", |s| s.sizes[0].width = 1200.0);
+        });
+        assert_eq!(doc.opo_object(door).unwrap().values["nominal_width"], 1.2);
+        assert_eq!(doc.opo_object(door).unwrap().values["nominal_height"], 2.1);
     }
 }
