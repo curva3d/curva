@@ -630,3 +630,18 @@ Not in Rhino itself; the nearest are VisualARQ's `vaWall` and `vaDoor`. Spec: `d
 | Slab | (VisualARQ `vaSlab`) Pick closed curves | (VisualARQ) `Style` `Thickness` `Alignment` | Click the corners and press Enter, or `Curves` to pick closed polylines (one inside another is a hole). `Offset` up or down from the height drawn on, `Reference` (Top, CoreTop, Bottom), `Undo`. OPO's 290 mm build-up | partly |
 | Window | (VisualARQ `vaWindow`) Pick a wall and a point on it | (VisualARQ) `Style` `Width` `Height` `Elevation` `Flip` | `Width` (1200 mm) `Height` (1350 mm) `Sill` (900 mm above the wall's base) `Panels` (1 to 3) `Opens` (Fixed, Side, TiltTurn) `Hinge` (Left, Right) `Flip` `Shape` (Rectangle, Round, Arch, Custom). Follows the pointer along the nearest wall, cut in, facing the pointer's side; a typed number is the distance from the nearer end. The window belongs to its wall. One window type so far | partly |
 | Levels | (VisualARQ `vaLevels`) Opens the levels manager | none | Opens the Levels panel: add, rename, set the height, delete, and choose the level new walls are drawn on. | partly |
+
+## Skipped: waiting on the surface-pick and surface work
+
+Not built yet, because each needs a step that picks a point on a surface (and gives its normal or parameters) or surface rebuilding. Listed here so they are not lost; they belong to the surface and mesh threads.
+
+- Move `Normal`: pick an object, pick a point on it, then a distance along the normal there.
+- Rotate3D `SurfaceNormal`: pick a surface and a point on it; the axis is the normal there.
+- Mirror `Object`: a planar surface, curve or line as the mirror plane. Only Rhino 9 and RhinoArtisan wording was checked; the Rhino 8 wording is not confirmed.
+- Join `Undo` (one pick at a time): Join takes its picks as one step, so Undo would drop the whole selection.
+- Split `Isocurve` and `Shrink`: surface operations. Rhino 8's help doesn't describe them; only Rhino 7's wording was found, so it is not confirmed for Rhino 8.
+- Revolve `Deformable`, `PointCount`, `SplitAtTangents`, and SubD output: they change how the revolved surface is built. Deformable's wording is from Rhino 6, not confirmed in Rhino 8.
+- Loft `Point`, `Style`, `MatchStartTangent`, `MatchEndTangent`, `SplitAtTangents`, `AlignCurves`, `Rebuild`, `Refit`: loft-surface behaviour.
+- Hatch `CombineRegions` and `AllRegions`: no Rhino wording checked yet.
+- Dim `Continue`, `Baseline`, `Undo`: chained dimensions (step shape). `Object`: pick-on-object. `AnnotationStyle`: a style picker. Waiting for a decision on Dim.
+- Circle `Tangent`: moved to "Fix curve, surface and solid commands".
