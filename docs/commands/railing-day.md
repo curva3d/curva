@@ -12,3 +12,11 @@ path was read and fits what an architect expects. "Gap" means the feature is not
   nosing line is not offered. Recorded for the owner; not built here.
 - Sloping run: the path's height at each point is kept (`evaluate` takes the path's z), so a sloping railing follows its
   points. No dedicated test for a slope was found. Open: a hand-worked slope test.
+
+## Group 2: around a landing, and on a slab's edge
+
+- Around a landing: a landing is a turn in the path. The path takes any number of points, so a turn is a corner point; how the
+  two runs meet at it (a mitred or a butted join) was not found in the code. Open: a hand-worked corner test, and the join
+  rule for an architect's expected mitre.
+- On a slab's edge: no link to the slab. The railing takes the path the user gives, so a railing on a slab's edge follows
+  only if the user draws its path there. Gap: a railing that picks up the slab's edge and its height is not offered.
