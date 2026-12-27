@@ -100,3 +100,69 @@ fn enter_with_no_walls_on_the_level_says_why_and_asks_again() {
     assert!(processor.is_error_line(last), "{:?}", processor.log());
     assert!(dimensions(&doc).is_empty());
 }
+
+/// The same house in a metre model: 8 by 6 metres, the walls 0.3 thick, the door centred at 1.45
+/// and the window at 5.6. The rows read in metres: the openings at 1.15 from the outer face of the
+/// wall (the distance, 1000 mm), the overall at 1.85.
+#[cfg(test)]
+mod metre_tests {
+    use crate::commands::run;
+    use curva_architecture::walls::WALL_TYPE;
+    use curva_document::annotation::{Annotation, Dimension};
+    use curva_document::{Document, Shape, Unit};
+
+    fn dimensions(doc: &Document) -> Vec<Dimension> {
+        doc.state()
+            .objects
+            .iter()
+            .filter_map(|o| match &o.shape {
+                Shape::Annotation(Annotation::Dimension(d)) => Some(d.clone()),
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn the_south_side_in_a_metre_model_gives_the_same_rows_in_metres() {
+        let mut doc = Document::default();
+        doc.set_unit(Unit::Metres, false);
+        run(&mut doc, &["level", "Ground", ""]);
+        run(
+            &mut doc,
+            &["wallrectangle", "Thickness", "0.3", "8,6", "0,0"],
+        );
+        run(&mut doc, &["door", "1.45,0"]);
+        run(&mut doc, &["window", "5.6,0"]);
+        let walls: Vec<u64> = doc
+            .state()
+            .objects
+            .iter()
+            .filter(|o| {
+                doc.opo_object(o.id)
+                    .is_some_and(|w| w.opo_type == WALL_TYPE)
+            })
+            .map(|o| o.id)
+            .collect();
+        assert_eq!(walls.len(), 4);
+        doc.select(&walls);
+        run(&mut doc, &["dimwalls", "", "South"]);
+        let dims = dimensions(&doc);
+        assert_eq!(dims.len(), 6, "{} dimensions", dims.len());
+        let overall: Vec<&Dimension> = dims
+            .iter()
+            .filter(|d| (d.line[1] + 1.85).abs() < 1e-6)
+            .collect();
+        assert_eq!(overall.len(), 1, "overall row");
+        assert!((overall[0].second[0] - overall[0].first[0] - 8.0).abs() < 1e-6);
+        let mut openings: Vec<f64> = dims
+            .iter()
+            .filter(|d| (d.line[1] + 1.15).abs() < 1e-6)
+            .map(|d| d.second[0] - d.first[0])
+            .collect();
+        openings.sort_by(|a, b| a.total_cmp(b));
+        assert_eq!(openings.len(), 5, "{openings:?}");
+        for (got, want) in openings.iter().zip([0.9, 1.0, 1.2, 1.8, 3.1]) {
+            assert!((got - want).abs() < 1e-6, "{openings:?}");
+        }
+    }
+}
