@@ -125,3 +125,16 @@ impl<R: Recipe> Command for RecipeCommand<R> {
             .collect()
     }
 }
+
+impl<R: Recipe> RecipeCommand<R> {
+    /// Asks for the number of option `name` again, with the reason it was refused as the prompt.
+    pub(super) fn ask_again(&mut self, name: &'static str, refusal: Message) -> Step {
+        self.typing_option = Some(name);
+        let key = refusal.key;
+        Step::Ask(Request {
+            prompt: refusal,
+            allow_empty: true,
+            ..Request::new(key, Kind::Number)
+        })
+    }
+}

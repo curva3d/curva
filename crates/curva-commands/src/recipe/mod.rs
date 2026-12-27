@@ -471,6 +471,13 @@ pub trait Recipe: Default + 'static {
         true
     }
 
+    /// Why a number typed for `option` is refused, beyond what [`OptionDef`] refuses: the prompt
+    /// then names the reason and asks for the number again, as a name option asks again. Nothing
+    /// is refused by default.
+    fn refusal(&self, _cx: &Context<'_>, _option: &str, _value: f64) -> Option<Message> {
+        None
+    }
+
     /// A number option's starting value, taken from the model and the answers so far, which it
     /// has until a value is typed: as Rhino starts ExtractMeshFacesByArea's limits from the mesh's
     /// faces. A value remembered for the document still wins over it, as a typed value wins in

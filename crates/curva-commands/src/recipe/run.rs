@@ -368,6 +368,11 @@ impl<R: Recipe> RecipeCommand<R> {
         if let Some(message) = option.refuses(value) {
             return Step::Failed(message);
         }
+        // The recipe's own refusal asks the number again, with its reason, and keeps the command.
+        let cx = self.context(doc, &self.values);
+        if let Some(refusal) = self.recipe.refusal(&cx, name, value) {
+            return self.ask_again(name, refusal);
+        }
         let memory = self.context(doc, &self.values).memory_key(option);
         doc.remember(&memory, value);
         // One number for a two-length option is both.

@@ -36,36 +36,36 @@ const FALL_PERCENT: (f64, f64) = (0.0, 20.0);
 const PARAPET_HEIGHT_M: (f64, f64) = (0.05, 3.0);
 const PARAPET_THICKNESS_M: (f64, f64) = (0.05, 1.0);
 
-/// Refuses a flat roof whose fall is outside its range, or whose parapet height or thickness is,
-/// when it has a parapet (the object shows them only then). The refusal names the allowed values.
-pub(super) fn check_ranges(cx: &Context<'_>) -> Result<(), Message> {
+/// Why a number typed for `option` is refused, if it is, checked as it is typed: a fall outside its
+/// range, or a parapet height or thickness outside its range when Parapet is on (the object shows
+/// them only then). The refusal names the allowed range, and the prompt asks again.
+pub(super) fn refusal(cx: &Context<'_>, option: &str, typed: f64) -> Option<Message> {
+    // The typed length in millimetres, the unit the ranges are compared in, so 50 mm and 0.05 m
+    // are the same exact boundary.
+    let mm = typed * cx.doc.state().unit.millimetres();
+    let checked = match option {
+        FALL => check_fall(typed),
+        PARAPET_HEIGHT if cx.toggle(PARAPET) => check_length(mm, option, PARAPET_HEIGHT_M),
+        PARAPET_THICKNESS if cx.toggle(PARAPET) => check_length(mm, option, PARAPET_THICKNESS_M),
+        _ => Ok(()),
+    };
+    checked.err()
+}
+
+/// Refuses a fall, in per cent, outside its range, naming the range in per cent and as a rise.
+fn check_fall(percent: f64) -> Result<(), Message> {
     let (low, high) = FALL_PERCENT;
-    if !(low..=high).contains(&cx.number(FALL)) {
-        let args = vec![
-            FALL.to_owned(),
-            format!("{low:?}"),
-            format!("{high:?}"),
-            format!("{:?}", low / 100.0),
-            format!("{:?}", high / 100.0),
-        ];
-        return Err(Message::with("error.roof.fall_range", args));
-    }
-    if !cx.toggle(PARAPET) {
+    if (low..=high).contains(&percent) {
         return Ok(());
     }
-    // The typed lengths in millimetres, the unit the ranges are compared in, so 50 mm and 0.05 m
-    // are the same exact boundary.
-    let unit = cx.doc.state().unit.millimetres();
-    check_length(
-        cx.number(PARAPET_HEIGHT) * unit,
-        PARAPET_HEIGHT,
-        PARAPET_HEIGHT_M,
-    )?;
-    check_length(
-        cx.number(PARAPET_THICKNESS) * unit,
-        PARAPET_THICKNESS,
-        PARAPET_THICKNESS_M,
-    )
+    let args = vec![
+        FALL.to_owned(),
+        format!("{low:?}"),
+        format!("{high:?}"),
+        format!("{:?}", low / 100.0),
+        format!("{:?}", high / 100.0),
+    ];
+    Err(Message::with("error.roof.fall_range", args))
 }
 
 /// Refuses a length, in millimetres, outside `range` in metres, naming the option and the range.
@@ -144,7 +144,6 @@ pub(super) fn floor_solids(
     unit: f64,
 ) -> Result<(Vec<Body>, Values), Message> {
     if is_flat(&cx.name(TYPE)) {
-        check_ranges(cx)?;
         let stored = settings(cx, outline);
         let solids = flat_roofs::solids(outline, holes, &stored, unit)
             .map_err(|e| Message::with("error.geometry", vec![e.to_string()]))?;
@@ -315,45 +314,104 @@ mod command_tests {
         run(doc, &lines);
     }
 
+    /// Asserts that the command is still running and asks the number again, with the refusal `key`
+    /// and its values as the prompt.
+    fn asked_again_with(processor: &crate::Processor, key: &str, args: &[&str]) {
+        assert!(processor.is_running());
+        let request = processor.current_request().expect("the number asked again");
+        assert_eq!(request.prompt.key, key);
+        let values: Vec<String> = args.iter().map(|arg| (*arg).to_owned()).collect();
+        assert_eq!(request.prompt.args, values);
+    }
+
     #[test]
-    fn a_fall_over_20_per_cent_is_refused_and_no_flat_roof_is_made() {
+    fn a_fall_over_20_per_cent_is_refused_at_its_prompt_and_asked_again() {
+        // 25 per cent is over the limit of 20: the prompt names the range, 0 to 20 per cent, which
+        // is a rise of 0 to 0.2 for each metre of run. The command still runs and makes no roof.
         let mut doc = Document::default();
-        flat_roof(
-            &mut doc,
-            &["Fall", "25"],
-            ["0,0", "6000,0", "6000,4000", "0,4000"],
+        let processor = run(&mut doc, &["roof", "type", "Flat", "Fall", "25"]);
+        asked_again_with(
+            &processor,
+            "error.roof.fall_range",
+            &["Fall", "0.0", "20.0", "0.0", "0.2"],
         );
         assert_eq!(flat_roofs(&doc), 0);
     }
 
     #[test]
-    fn a_parapet_under_50_mm_high_is_refused_in_a_millimetre_model() {
+    fn a_fall_at_each_limit_is_accepted_and_made() {
+        // 0 and 20 per cent are inclusive: each makes the roof, with a fall of 0 and of 0.2.
+        for (typed, fall) in [("0", 0.0), ("20", 0.2)] {
+            let mut doc = Document::default();
+            flat_roof(
+                &mut doc,
+                &["Fall", typed],
+                ["0,0", "6000,0", "6000,4000", "0,4000"],
+            );
+            assert_eq!(the_flat_roof(&doc).values["fall"].as_f64(), Some(fall));
+        }
+    }
+
+    #[test]
+    fn a_parapet_under_50_mm_high_is_refused_at_its_prompt_in_a_millimetre_model() {
+        // 40 mm is under the limit of 0.05 m (50 mm): the prompt names 0.05 to 3.0 m and asks again.
         let mut doc = Document::default();
-        flat_roof(
-            &mut doc,
-            &["Parapet height", "40"],
-            ["0,0", "6000,0", "6000,4000", "0,4000"],
+        let processor = run(&mut doc, &["roof", "type", "Flat", "Parapet height", "40"]);
+        asked_again_with(
+            &processor,
+            "error.roof.length_range",
+            &["Parapet height", "0.05", "3.0"],
         );
         assert_eq!(flat_roofs(&doc), 0);
     }
 
     #[test]
-    fn the_parapet_limits_are_inclusive_in_a_metre_model() {
-        // The declared limits: height 0.05 to 3.0 m, thickness 0.05 to 1.0 m. 0.05 m and 3.0 m are
-        // allowed, 0.04 m and 3.01 m are refused, all in a 6 by 4 m outline.
+    fn a_parapet_thickness_over_1_m_is_refused_at_its_prompt() {
+        // 1.01 m is over the limit of 1.0 m: the prompt names 0.05 to 1.0 m and asks again.
+        let mut doc = Document::default();
+        doc.set_unit(Unit::Metres, false);
+        let processor = run(
+            &mut doc,
+            &["roof", "type", "Flat", "Parapet thickness", "1.01"],
+        );
+        asked_again_with(
+            &processor,
+            "error.roof.length_range",
+            &["Parapet thickness", "0.05", "1.0"],
+        );
+        assert_eq!(flat_roofs(&doc), 0);
+    }
+
+    #[test]
+    fn the_parapet_limits_are_accepted_and_made_in_a_metre_model() {
+        // The declared limits: height 0.05 to 3.0 m, thickness 0.05 to 1.0 m. Each limit is
+        // inclusive, so each typed value makes the roof, in a 6 by 4 m outline.
         let corners = ["0,0", "6,0", "6,4", "0,4"];
-        for (height, made) in [("0.05", 1), ("0.04", 0), ("3.0", 1), ("3.01", 0)] {
+        for (option, typed) in [
+            ("Parapet height", "0.05"),
+            ("Parapet height", "3.0"),
+            ("Parapet thickness", "0.05"),
+            ("Parapet thickness", "1.0"),
+        ] {
             let mut doc = Document::default();
             doc.set_unit(Unit::Metres, false);
-            flat_roof(&mut doc, &["Parapet height", height], corners);
-            assert_eq!(flat_roofs(&doc), made, "parapet height {height} m");
+            flat_roof(&mut doc, &[option, typed], corners);
+            assert_eq!(flat_roofs(&doc), 1, "{option} {typed} m");
         }
-        for (thickness, made) in [("0.05", 1), ("0.04", 0), ("1.01", 0)] {
-            let mut doc = Document::default();
-            doc.set_unit(Unit::Metres, false);
-            flat_roof(&mut doc, &["Parapet thickness", thickness], corners);
-            assert_eq!(flat_roofs(&doc), made, "parapet thickness {thickness} m");
-        }
+    }
+
+    #[test]
+    fn a_parapet_height_outside_its_range_is_not_checked_when_there_is_no_parapet() {
+        // With Parapet turned off, the parapet height is not in the object, so 0.04 m, under its
+        // limit, is accepted and the roof is made.
+        let mut doc = Document::default();
+        doc.set_unit(Unit::Metres, false);
+        flat_roof(
+            &mut doc,
+            &["Parapet", "Parapet height", "0.04"],
+            ["0,0", "6,0", "6,4", "0,4"],
+        );
+        assert_eq!(flat_roofs(&doc), 1);
     }
 
     #[test]

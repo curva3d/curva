@@ -9,6 +9,7 @@ pub(crate) mod roof;
 pub(crate) mod roof_boolean;
 pub(crate) mod roof_edge;
 pub(crate) mod roof_explode;
+mod roof_corners;
 mod roof_flat;
 pub(crate) mod roof_opening;
 mod roof_settings;
