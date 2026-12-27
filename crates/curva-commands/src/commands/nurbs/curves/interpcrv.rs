@@ -136,6 +136,27 @@ mod tests {
     }
 
     #[test]
+    fn knots_uniform_spaces_the_points_differently_from_chord() {
+        let points = ["0,0", "10,5", "20,-3", "30,4", ""];
+        let mut chord = Document::default();
+        run(&mut chord, &[&["interpcrv"][..], &points].concat());
+        let mut uniform = Document::default();
+        run(
+            &mut uniform,
+            &[&["interpcrv", "Knots=Uniform"][..], &points].concat(),
+        );
+        let a = chord.state().objects[0].curve().unwrap().sample().unwrap();
+        let b = uniform.state().objects[0]
+            .curve()
+            .unwrap()
+            .sample()
+            .unwrap();
+        let last = b[b.len() - 1];
+        assert!((last[0] - 30.0).abs() < 1e-6);
+        assert!(a.iter().zip(&b).any(|(p, q)| (p[1] - q[1]).abs() > 1e-6));
+    }
+
+    #[test]
     fn close_joins_it_back_to_its_start() {
         let mut doc = Document::default();
         run(&mut doc, &["interpcrv", "0,0", "10,0", "10,10", "close"]);
