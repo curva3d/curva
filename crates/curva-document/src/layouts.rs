@@ -459,19 +459,7 @@ impl Document {
             object.space = Some(copy);
             self.state.objects.push(std::sync::Arc::new(object));
         }
-        // Each copied detail keeps the view it shows: one view may sit on several layouts. Its title
-        // and its print setting follow its frame.
-        for (&old, &new) in &renamed {
-            if let Some(&view) = self.state.detail_views.get(&old) {
-                self.state.detail_views.insert(new, view);
-            }
-            if let Some(title) = self.state.detail_titles.get(&old).cloned() {
-                self.state.detail_titles.insert(new, title);
-            }
-            if self.state.frames_printed_off.contains(&old) {
-                self.state.frames_printed_off.insert(new);
-            }
-        }
+        self.copy_detail_links(&renamed);
         // The copy's details follow the copies of their frames.
         if let Some(layout) = self.state.layouts.iter_mut().find(|l| l.id == copy) {
             layout
@@ -550,11 +538,7 @@ impl Document {
         if let Some(layout) = self.state.layouts.iter_mut().find(|l| l.id == copy) {
             layout.details.clear();
         }
-        for frame in &frames {
-            self.state.detail_views.remove(frame);
-            self.state.detail_titles.remove(frame);
-            self.state.frames_printed_off.remove(frame);
-        }
+        self.forget_detail_links(&frames);
         self.remove(&frames);
         Some(copy)
     }
@@ -570,11 +554,7 @@ impl Document {
             .find(|l| l.id == id)
             .map(|l| l.details.iter().map(|d| d.frame).collect())
             .unwrap_or_default();
-        for frame in &frames {
-            self.state.detail_views.remove(frame);
-            self.state.detail_titles.remove(frame);
-            self.state.frames_printed_off.remove(frame);
-        }
+        self.forget_detail_links(&frames);
         self.state.layouts.retain(|l| l.id != id);
         self.state.objects.retain(|o| o.space != Some(id));
         if self.space == Some(id) {
@@ -625,21 +605,6 @@ impl Document {
         if let Some(layout) = self.state.layouts.iter_mut().find(|l| l.id == layout) {
             layout.details.push(detail);
         }
-    }
-
-    /// Adds a detail the user makes on `layout`: as [`Self::add_detail`], with the defaults of a new detail, its
-    /// title shown and its frame left off the print.
-    pub fn add_new_detail(&mut self, layout: u64, detail: Detail) {
-        let frame = detail.frame;
-        self.add_detail(layout, detail);
-        self.state
-            .detail_titles
-            .entry(frame)
-            .or_insert(crate::detail_titles::DetailTitle {
-                shown: true,
-                number: None,
-            });
-        self.state.frames_printed_off.insert(frame);
     }
 
     /// Changes the detail framed by `frame`.
@@ -745,6 +710,7 @@ pub enum NameProblem {
 }
 
 #[cfg(test)]
+mod sheet_links;
 mod tests;
 
 #[cfg(test)]

@@ -523,6 +523,18 @@ impl Curva {
             Asked::Place(id, folder, before) => {
                 self.undoable(|doc| doc.place_layout(id, folder.as_deref(), before));
             }
+            asked @ (Asked::Resize(..)
+            | Asked::PlaceView(..)
+            | Asked::Fold(_)
+            | Asked::NewFolder) => {
+                self.layouts_asked_rest(asked);
+            }
+        }
+    }
+
+    /// The sheet size, view and folder requests of the Layouts panel, from `layouts_asked`.
+    fn layouts_asked_rest(&mut self, asked: Asked) {
+        match asked {
             Asked::Resize(id, size, unit) => {
                 self.undoable(|doc| doc.resize_layout(id, size, unit));
                 // The open sheet is framed again at its new size.
@@ -555,6 +567,7 @@ impl Curva {
                 self.undoable(|doc| name = doc.add_layout_folder(&word));
                 self.rename_row(Row::Folder(name));
             }
+            _ => {}
         }
     }
 
