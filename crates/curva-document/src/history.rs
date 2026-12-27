@@ -1492,6 +1492,36 @@ mod tests {
     }
 
     #[test]
+    fn a_replaced_shape_counts_the_memory_it_forgot_once() {
+        let mut doc = Document::default();
+        let (_, solid) = revolved(&mut doc);
+        let shape = shape_now(&doc, solid);
+        doc.replace_shape(solid, shape);
+        assert_eq!(doc.take_memory_forgotten(), 1);
+        assert_eq!(doc.take_memory_forgotten(), 0);
+    }
+
+    #[test]
+    fn a_move_of_an_old_mirror_record_without_its_plane_counts_the_memory_it_forgot() {
+        let mut doc = Document::default();
+        doc.set_recording_history(true);
+        let source = doc.add(line());
+        let old = Recipe::new(
+            MIRROR,
+            &MirrorOptions {
+                change: mirror(),
+                plane: None,
+            },
+            vec![LoftInput::Linked(source)],
+        );
+        let child = doc.copy(&[source], [0.0, 0.0, 0.0])[0];
+        doc.record_recipe(child, old);
+        doc.translate(&[source, child], [0.0, 0.0, 1.0]);
+        assert_eq!(doc.recipe_of(child), None);
+        assert_eq!(doc.take_memory_forgotten(), 1);
+    }
+
+    #[test]
     fn every_maker_name_is_known_to_the_maker_list() {
         for name in [
             MIRROR, OFFSET, MESH_OF, LOFT, REVOLVE, SWEEP1, EXTRUDE, SWEEP2, PATCH, NETWORK,

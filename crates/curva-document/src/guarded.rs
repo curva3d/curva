@@ -33,42 +33,37 @@ impl Document {
         let places = self.places_of(ids);
         let ids = id_set(ids);
         let how = crate::history::Placement::Move(by);
+        let mut forgot = 0;
         for object in &mut self.state.objects {
             if ids.contains(&object.id) {
                 let object = std::sync::Arc::make_mut(object);
                 object.shape = object.shape.translated(by);
-                object.recipe = object
-                    .recipe
-                    .as_ref()
-                    .and_then(|recipe| recipe.followed(&|id| ids.contains(&id), &how));
+                if after_change(&mut object.recipe, &ids, &how) {
+                    forgot += 1;
+                }
             }
         }
+        self.memory_forgotten += forgot;
         self.openings_stayed =
             self.rehost_places(&places, |p| [p[0] + by[0], p[1] + by[1], p[2] + by[2]]);
     }
 
     /// Turns, mirrors or resizes objects. Hidden objects and those on a locked layer do not move.
-    pub fn transform(&mut self, ids: &[u64], change: &Similarity) {
-        let ids = self.count_left(ids);
-        self.transform_all(&ids, change);
-    }
-
-    /// Turns, mirrors or resizes objects, locked or hidden ones included: for changes that are not
-    /// an edit by the user, such as a unit change.
     pub(crate) fn transform_all(&mut self, ids: &[u64], change: &Similarity) {
         let places = self.places_of(ids);
         let ids = id_set(ids);
         let how = crate::history::Placement::Turn(*change);
+        let mut forgot = 0;
         for object in &mut self.state.objects {
             if ids.contains(&object.id) {
                 let object = std::sync::Arc::make_mut(object);
                 object.shape = keep_storey_height(&object.shape, object.shape.mapped(change));
-                object.recipe = object
-                    .recipe
-                    .as_ref()
-                    .and_then(|recipe| recipe.followed(&|id| ids.contains(&id), &how));
+                if after_change(&mut object.recipe, &ids, &how) {
+                    forgot += 1;
+                }
             }
         }
+        self.memory_forgotten += forgot;
         self.openings_stayed = self.rehost_places(&places, |p| change.point(p));
     }
 
@@ -120,5 +115,24 @@ impl Document {
                     })
             })
             .collect()
+    }
+}
+
+/// Gives an object the memory it keeps after a change `how` made to it and to the objects `ids`
+/// together. Returns whether it forgot how it was made.
+fn after_change(
+    recipe: &mut Option<crate::history::Recipe>,
+    ids: &std::collections::BTreeSet<u64>,
+    how: &crate::history::Placement,
+) -> bool {
+    let Some(old) = recipe.take() else {
+        return false;
+    };
+    match old.followed(&|id| ids.contains(&id), how) {
+        Some(kept) => {
+            *recipe = Some(kept);
+            false
+        }
+        None => true,
     }
 }
