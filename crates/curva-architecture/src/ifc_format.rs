@@ -36,48 +36,38 @@ fn import(doc: &mut Document, path: &Path, shown: &str) -> Result<Done, String> 
     // The file's geometry is in millimetres; the model takes its own unit.
     let model_mm = doc.state().unit.millimetres();
     let per_mm = 1.0 / model_mm;
-    let to_model = curva_kernel::Similarity::scaling([0.0; 3], per_mm);
     let mut simplified = found.simplified.clone();
     let made = crate::ifc_objects::build(doc, &found.imported, &mut simplified, per_mm);
     let as_objects: std::collections::BTreeSet<usize> = made.iter().map(|(i, _)| *i).collect();
     for (i, id) in made {
         label(doc, id, &found.imported[i]);
     }
+    // Each product is built whole before anything is added for it: one that cannot be read is
+    // left out and named, and the rest of the file still comes in.
     let mut uncut = 0;
+    let mut unread: Vec<String> = Vec::new();
     for (i, item) in found.imported.iter().enumerate() {
         if as_objects.contains(&i) {
             continue;
         }
-        let layer = doc.layer_at_path(&format!("IFC::{}", item.class));
-        let mut ids = Vec::new();
-        for prism in &item.prisms {
-            let (body, cut_short) = prism_body(prism)?;
-            let body = if model_mm == 1.0 {
-                body
-            } else {
-                body.mapped(&to_model)
-            };
-            if cut_short {
-                uncut += 1;
+        match item_shapes(item, model_mm) {
+            Ok((shapes, cut_short)) => {
+                uncut += cut_short;
+                let layer = doc.layer_at_path(&format!("IFC::{}", item.class));
+                let ids: Vec<u64> = shapes
+                    .into_iter()
+                    .map(|shape| doc.add_shape_on(shape, Some(layer)))
+                    .collect();
+                for id in ids {
+                    label(doc, id, item);
+                }
             }
-            ids.push(doc.add_shape_on(Shape::Body(body), Some(layer)));
-        }
-        if !item.faces.is_empty() {
-            let mesh = crate::ifc_faces::mesh_of(&item.faces)?;
-            let mesh = if model_mm == 1.0 {
-                mesh
-            } else {
-                mesh.mapped(&to_model)
-            };
-            ids.push(doc.add_shape_on(Shape::Mesh(mesh), Some(layer)));
-        }
-        for id in ids {
-            label(doc, id, item);
+            Err(reason) => unread.push(format!("{} #{} ({reason})", item.class, item.id)),
         }
     }
     let left: u32 = found.left_out.values().sum();
     let named: u32 = simplified.values().sum();
-    let summary = format!(
+    let mut summary = format!(
         "{} objects in, {} left out ({}), {} in no storey, {} solids drawn with a named simplification ({}), {} solids came in without an opening cut",
         found.imported.len(),
         left,
@@ -87,10 +77,50 @@ fn import(doc: &mut Document, path: &Path, shown: &str) -> Result<Done, String> 
         top_reasons(&simplified),
         uncut
     );
+    if !unread.is_empty() {
+        let first: Vec<&str> = unread.iter().take(5).map(String::as_str).collect();
+        summary.push_str(&format!(
+            "; {} products could not be read and were left out: {}",
+            unread.len(),
+            first.join("; ")
+        ));
+    }
     Ok(Done {
         key: "done.import",
         args: vec![shown.to_owned(), summary],
     })
+}
+
+/// The shapes of one product that is not a Curva object, scaled to the model's unit, and how many
+/// of its solids came in without an opening cut. Fails, with the reason, when any part cannot be
+/// read: then none of its parts is added.
+fn item_shapes(
+    item: &curva_ifc::import::Imported,
+    model_mm: f64,
+) -> Result<(Vec<Shape>, u32), String> {
+    let to_model = curva_kernel::Similarity::scaling([0.0; 3], 1.0 / model_mm);
+    let mut shapes = Vec::new();
+    let mut uncut = 0;
+    for prism in &item.prisms {
+        let (body, cut_short) = prism_body(prism)?;
+        uncut += u32::from(cut_short);
+        let body = if model_mm == 1.0 {
+            body
+        } else {
+            body.mapped(&to_model)
+        };
+        shapes.push(Shape::Body(body));
+    }
+    if !item.faces.is_empty() {
+        let mesh = crate::ifc_faces::mesh_of(&item.faces)?;
+        let mesh = if model_mm == 1.0 {
+            mesh
+        } else {
+            mesh.mapped(&to_model)
+        };
+        shapes.push(Shape::Mesh(mesh));
+    }
+    Ok((shapes, uncut))
 }
 
 /// The exact solid of an extrusion: its outline and holes, swept along its direction by its depth, then
