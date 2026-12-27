@@ -479,19 +479,38 @@ impl Curva {
                 );
             }
             Shape::Curve(curve) => {
-                ui.label(self.text.render(&Message::new(curve_kind(curve))));
+                let curve = curve.clone();
+                ui.label(self.text.render(&Message::new(curve_kind(&curve))));
                 if let Ok(length) = curve.length() {
                     ui.label(self.text.render(&Message::with(
                         "ui.properties.length",
                         vec![format!("{length:.3}")],
                     )));
                 }
+                self.guide_enabled_property(ui, id);
             }
             Shape::Body(_) => {
                 self.body_properties(ui, id);
             }
         }
         self.made_from_property(ui, id);
+    }
+
+    /// The row "Enabled" for a guide: when it is on, the walls tied to it move with it. Off by
+    /// default; shown only for a guide.
+    fn guide_enabled_property(&mut self, ui: &mut egui::Ui, id: u64) {
+        let is_guide = self.doc.state().object(id).is_some_and(|o| {
+            o.user_text
+                .contains_key(curva_document::guide_ties::GUIDE_LABEL_KEY)
+        });
+        if !is_guide {
+            return;
+        }
+        let mut on = self.doc.guide_enabled(id);
+        let text = self.text.render(&Message::new("ui.guide.enabled"));
+        if ui.checkbox(&mut on, text).changed() {
+            self.doc.set_guide_enabled(id, on);
+        }
     }
 
     /// The row "Made from" for an object that remembers how it was made: a button for each curve

@@ -151,6 +151,8 @@ pub enum Edit {
     /// and those it changes in place. Rhino 8 leaves the pieces of SplitDisjointMesh and Explode
     /// selected (curva3d/curva#869).
     SelectPieces,
+    /// Ties each corner of the objects the command adds to the guides it lies on (walls).
+    TieToGuides,
     /// Shows these hidden objects (ShowSelected); others are left as they are.
     Show(Vec<u64>),
     /// Sets these objects' own section style, or clears it so they take their layer's; for a

@@ -589,6 +589,11 @@ impl<R: Recipe> RecipeCommand<R> {
                 }
                 Edit::Select(ids) => doc.select(&ids),
                 Edit::SelectPieces => doc.select(&[changed.as_slice(), &added].concat()),
+                Edit::TieToGuides => {
+                    for &id in &added {
+                        doc.tie_corners_on_guides(id);
+                    }
+                }
                 Edit::Show(ids) => {
                     doc.show(&ids);
                 }
