@@ -18,6 +18,7 @@ mod breps;
 mod curves;
 mod drawn;
 mod objects;
+mod recipes;
 mod surfaces;
 mod views;
 use annotation::*;
