@@ -103,6 +103,12 @@ fn an_open_curve_is_refused_and_asked_again() {
     doc.select(&[open]);
     processor.submit(&mut doc, "");
     assert!(processor.is_running(), "the refusal asks again");
+    // It is the curves step asking again (an objects pick, not the base point), and the reason
+    // the open curve was refused for is the prompt.
+    let request = processor.current_request().expect("asked again");
+    assert_eq!(request.kind, crate::Kind::Objects, "the same step");
+    let question = processor.question().expect("a question");
+    assert!(question.contains("The curve is open"), "{question}");
     assert!(doc.own_profiles().is_empty());
     doc.select(&[closed]);
     processor.submit(&mut doc, "");
