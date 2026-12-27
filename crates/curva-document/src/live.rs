@@ -15,6 +15,23 @@ pub enum LiveHow {
     Intersection,
 }
 
+/// How long a remake may take on the spot before it runs in the background.
+pub(crate) const REMAKE_WAIT: std::time::Duration = std::time::Duration::from_millis(100);
+
+/// A remake running on its own thread, for the inputs as they were when it began.
+#[derive(Debug)]
+pub(crate) struct PendingRemake {
+    result: u64,
+    inputs_print: u64,
+    /// A mutex keeps the document shareable between threads; the receiver is only read here.
+    receiver: std::sync::Mutex<std::sync::mpsc::Receiver<Option<curva_kernel::Body>>>,
+    /// The undo mark when the remake began: if it is still the latest, nothing was edited since.
+    mark: usize,
+}
+
+/// How long a save waits for the remakes still running before it writes the last good shapes.
+pub(crate) const SAVE_REMAKE_WAIT: std::time::Duration = std::time::Duration::from_secs(1);
+
 /// How a live boolean's result is made, and what it was made from.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct LiveBoolean {
@@ -92,7 +109,7 @@ impl Document {
         };
         live.inputs_print = self.inputs_print(&live).unwrap_or(0);
         live.result_print = self.shape_of(result).map_or(0, |s| print_of(&[s]));
-        if let Some(object) = self.state.objects.iter_mut().find(|o| o.id == result) {
+        if let Some(object) = self.state.object_mut(result) {
             std::sync::Arc::make_mut(object).live = Some(live);
         }
     }
@@ -146,7 +163,7 @@ impl Document {
     pub fn break_live(&mut self, result: u64) {
         let inputs = self.inputs_of(result);
         self.remove(&inputs);
-        if let Some(object) = self.state.objects.iter_mut().find(|o| o.id == result) {
+        if let Some(object) = self.state.object_mut(result) {
             std::sync::Arc::make_mut(object).live = None;
         }
     }
@@ -211,27 +228,193 @@ impl Document {
                 self.break_live(result);
                 continue;
             };
-            let remade = combine(live.how, &first, &second);
-            let object = self.state.objects.iter_mut().find(|o| o.id == result);
-            let Some(object) = object else { continue };
-            match remade {
-                Some(body) => {
-                    std::sync::Arc::make_mut(object).shape = Shape::Body(body);
-                    let print = print_of(&[&object.shape]);
-                    if let Some(l) = std::sync::Arc::make_mut(object).live.as_mut() {
-                        l.inputs_print = inputs_now;
-                        l.result_print = print;
-                        l.stale = false;
-                    }
+            if self
+                .pending_remakes
+                .iter()
+                .any(|p| p.result == result && p.inputs_print == inputs_now)
+            {
+                // Already being remade for these inputs; the page keeps the last good shape.
+                continue;
+            }
+            self.pending_remakes.retain(|p| p.result != result);
+            match self.remake_in_time(live.how, first, second) {
+                Ok(remade) => self.apply_remake(result, inputs_now, remade),
+                Err(receiver) => self.pending_remakes.push(PendingRemake {
+                    result,
+                    inputs_print: inputs_now,
+                    receiver,
+                    mark: self.undo_mark(),
+                }),
+            }
+        }
+    }
+
+    /// Remakes a result. A remake that finishes within [`REMAKE_WAIT`] is given back at once
+    /// (`Ok`); a slower one runs on its own thread and is handed back as the receiver (`Err`), to
+    /// be applied by [`Self::finish_remakes`] while the last good shape stays on screen.
+    fn remake_in_time(
+        &self,
+        how: LiveHow,
+        first: Vec<curva_kernel::Body>,
+        second: Vec<curva_kernel::Body>,
+    ) -> Result<
+        Option<curva_kernel::Body>,
+        std::sync::Mutex<std::sync::mpsc::Receiver<Option<curva_kernel::Body>>>,
+    > {
+        let (sender, receiver) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            // If the document has gone, nobody waits for the remake, so it is dropped.
+            let _ = sender.send(combine(how, &first, &second));
+        });
+        let wait = self.remake_wait.unwrap_or(REMAKE_WAIT);
+        match receiver.recv_timeout(wait) {
+            Ok(remade) => Ok(remade),
+            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => Err(std::sync::Mutex::new(receiver)),
+            // The remake thread stopped without an answer: that is a failed remake.
+            Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => Ok(None),
+        }
+    }
+
+    /// Puts a finished remake into its result, or marks the result stale when it failed. A failure
+    /// that is new is reported once, through [`Self::take_remake_failures`].
+    fn apply_remake(&mut self, result: u64, inputs_now: u64, remade: Option<curva_kernel::Body>) {
+        let Some(object) = self.state.object_mut(result) else {
+            return;
+        };
+        let was_stale = object.live.as_ref().is_some_and(|l| l.stale);
+        match remade {
+            Some(body) => {
+                std::sync::Arc::make_mut(object).shape = Shape::Body(body);
+                let print = print_of(&[&object.shape]);
+                if let Some(l) = std::sync::Arc::make_mut(object).live.as_mut() {
+                    l.inputs_print = inputs_now;
+                    l.result_print = print;
+                    l.stale = false;
                 }
-                None => {
-                    if let Some(l) = std::sync::Arc::make_mut(object).live.as_mut() {
-                        l.inputs_print = inputs_now;
-                        l.stale = true;
-                    }
+            }
+            None => {
+                if let Some(l) = std::sync::Arc::make_mut(object).live.as_mut() {
+                    l.inputs_print = inputs_now;
+                    l.stale = true;
+                }
+                if !was_stale {
+                    self.remake_failed.push(result);
                 }
             }
         }
+    }
+
+    /// Whether a remake is still running in the background.
+    #[must_use]
+    pub fn has_pending_remakes(&self) -> bool {
+        !self.pending_remakes.is_empty()
+    }
+
+    /// Applies the background remakes that have finished. With `wait`, it waits for the rest first.
+    pub fn finish_remakes(&mut self, wait: bool) {
+        if wait {
+            self.finish_with(|receiver| Some(receiver.recv().ok().flatten()));
+        } else {
+            self.finish_with(|receiver| match receiver.try_recv() {
+                Ok(remade) => Some(remade),
+                Err(std::sync::mpsc::TryRecvError::Empty) => None,
+                Err(std::sync::mpsc::TryRecvError::Disconnected) => Some(None),
+            });
+        }
+    }
+
+    /// Waits at most [`SAVE_REMAKE_WAIT`] for the remakes still running, applies those that
+    /// finish, and marks the rest out of date so their last good shapes are what gets written.
+    pub fn finish_remakes_for_save(&mut self) {
+        let deadline = std::time::Instant::now() + SAVE_REMAKE_WAIT;
+        self.finish_with(|receiver| {
+            let left = deadline.saturating_duration_since(std::time::Instant::now());
+            match receiver.recv_timeout(left) {
+                Ok(remade) => Some(remade),
+                Err(std::sync::mpsc::RecvTimeoutError::Timeout) => None,
+                Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => Some(None),
+            }
+        });
+        let running: Vec<u64> = self.pending_remakes.iter().map(|p| p.result).collect();
+        for id in running {
+            if let Some(l) = self
+                .state
+                .object_mut(id)
+                .and_then(|o| std::sync::Arc::make_mut(o).live.as_mut())
+            {
+                l.stale = true;
+            }
+        }
+    }
+
+    /// Settles each background remake that `settle` reports finished. A remake whose inputs have
+    /// changed since it began is dropped; the next refresh starts one for the current inputs.
+    fn finish_with(
+        &mut self,
+        mut settle: impl FnMut(
+            &std::sync::mpsc::Receiver<Option<curva_kernel::Body>>,
+        ) -> Option<Option<curva_kernel::Body>>,
+    ) {
+        let pending = std::mem::take(&mut self.pending_remakes);
+        for remake in pending {
+            let PendingRemake {
+                result,
+                inputs_print,
+                receiver,
+                mark,
+            } = remake;
+            let receiver = match receiver.into_inner() {
+                Ok(receiver) => receiver,
+                Err(poisoned) => poisoned.into_inner(),
+            };
+            let Some(remade) = settle(&receiver) else {
+                self.pending_remakes.push(PendingRemake {
+                    result,
+                    inputs_print,
+                    receiver: std::sync::Mutex::new(receiver),
+                    mark,
+                });
+                continue;
+            };
+            let current = self
+                .state
+                .objects
+                .iter()
+                .find(|o| o.id == result)
+                .and_then(|o| o.live.clone())
+                .and_then(|live| self.inputs_print(&live));
+            if current == Some(inputs_print) {
+                self.apply_remake(result, inputs_print, remade);
+            }
+        }
+    }
+
+    /// Escape during a remake: when the remake began after the latest edit, that edit is undone,
+    /// so the inputs and the result match again (`Some(true)`). Otherwise the remake is dropped
+    /// and its result is marked out of date (`Some(false)`). `None` when no remake is running.
+    pub fn escape_remakes(&mut self) -> Option<bool> {
+        if self.pending_remakes.is_empty() {
+            return None;
+        }
+        let latest = self.undo_mark();
+        if self.pending_remakes.iter().all(|p| p.mark == latest) {
+            self.pending_remakes.clear();
+            self.undo();
+            self.refresh_history();
+            return Some(true);
+        }
+        let running: Vec<u64> = self.pending_remakes.iter().map(|p| p.result).collect();
+        self.pending_remakes.clear();
+        for id in running {
+            if let Some(l) = self
+                .state
+                .object_mut(id)
+                .and_then(|o| std::sync::Arc::make_mut(o).live.as_mut())
+            {
+                l.stale = true;
+            }
+        }
+        Some(false)
     }
 }
 
@@ -370,5 +553,107 @@ mod tests {
                 .unwrap()
                 .stale
         );
+        // Reported once, not again for the same failure.
+        assert_eq!(doc.take_remake_failures(), vec![r]);
+        doc.refresh_history();
+        assert!(doc.take_remake_failures().is_empty());
+    }
+
+    /// Two overlapping boxes made live, with the intersection as the result, and background
+    /// remakes forced: every remake now runs on its own thread.
+    fn overlapping_pair() -> (Document, u64, u64, u64) {
+        let mut doc = Document {
+            remake_wait: Some(std::time::Duration::ZERO),
+            ..Document::default()
+        };
+        let a = Body::cuboid([0.0; 3], [2.0, 2.0, 2.0]).unwrap();
+        let b = Body::cuboid([1.0, 1.0, 1.0], [2.0, 2.0, 2.0]).unwrap();
+        let both = a.combined(&b, Combine::Intersection).unwrap().unwrap();
+        let (ia, ib) = (doc.add_body(a), doc.add_body(b));
+        let r = doc.add_body(both);
+        doc.make_live(r, LiveHow::Intersection, vec![ia], vec![ib]);
+        (doc, ia, ib, r)
+    }
+
+    #[test]
+    fn a_remake_slower_than_the_wait_shows_the_last_shape_until_it_finishes() {
+        let (mut doc, _ia, ib, r) = overlapping_pair();
+        doc.translate(&[ib], [0.5, 0.0, 0.0]);
+        doc.refresh_history();
+        assert!(doc.has_pending_remakes());
+        // The last good shape is on screen while the remake runs.
+        assert!((volume(&doc, r) - 1.0).abs() < 1e-6);
+        doc.finish_remakes(true);
+        assert!(!doc.has_pending_remakes());
+        assert!((volume(&doc, r) - 0.5).abs() < 1e-6);
+    }
+
+    #[test]
+    fn a_newer_edit_replaces_the_remake_in_progress() {
+        let (mut doc, _ia, ib, r) = overlapping_pair();
+        doc.translate(&[ib], [0.5, 0.0, 0.0]);
+        doc.refresh_history();
+        doc.translate(&[ib], [0.25, 0.0, 0.0]);
+        doc.refresh_history();
+        doc.finish_remakes(true);
+        // The overlap is for the latest position only: 0.25 wide, not the 0.5 of the first edit.
+        assert!((volume(&doc, r) - 0.25).abs() < 1e-6);
+        assert!(!doc.has_pending_remakes());
+    }
+
+    #[test]
+    fn escape_during_a_remake_undoes_the_edit_it_follows() {
+        let (mut doc, _ia, ib, r) = overlapping_pair();
+        let before = doc.state().clone();
+        doc.record_change(before);
+        doc.translate(&[ib], [0.5, 0.0, 0.0]);
+        doc.refresh_history();
+        assert!(doc.has_pending_remakes());
+        assert_eq!(doc.escape_remakes(), Some(true));
+        assert!(!doc.has_pending_remakes());
+        assert!((volume(&doc, r) - 1.0).abs() < 1e-6);
+        assert!(
+            doc.state()
+                .objects
+                .iter()
+                .all(|o| o.live.as_ref().is_none_or(|l| !l.stale))
+        );
+    }
+
+    #[test]
+    fn escape_after_a_later_edit_drops_the_remake_and_marks_the_result_out_of_date() {
+        let (mut doc, _ia, ib, r) = overlapping_pair();
+        let before = doc.state().clone();
+        doc.record_change(before);
+        doc.translate(&[ib], [0.5, 0.0, 0.0]);
+        doc.refresh_history();
+        let before = doc.state().clone();
+        doc.record_change(before);
+        doc.translate(&[ib], [0.25, 0.0, 0.0]);
+        assert_eq!(doc.escape_remakes(), Some(false));
+        assert!(!doc.has_pending_remakes());
+        assert!((volume(&doc, r) - 1.0).abs() < 1e-6);
+        assert!(
+            doc.state()
+                .objects
+                .iter()
+                .find(|o| o.id == r)
+                .unwrap()
+                .live
+                .as_ref()
+                .unwrap()
+                .stale
+        );
+    }
+
+    #[test]
+    fn a_result_saved_before_its_remake_is_remade_when_the_file_opens() {
+        let (mut doc, _ia, ib, r) = overlapping_pair();
+        doc.translate(&[ib], [0.5, 0.0, 0.0]);
+        let path = std::env::temp_dir().join("curva-live-reopen-test.curva");
+        doc.save(&path).expect("save");
+        let reopened = Document::open(&path).expect("open");
+        let _ = std::fs::remove_file(&path);
+        assert!((volume(&reopened, r) - 0.5).abs() < 1e-6);
     }
 }

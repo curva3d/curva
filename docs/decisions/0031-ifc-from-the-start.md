@@ -1,7 +1,8 @@
 # 0031: IFC compliant from the start, without IFC as the editing format
 
 **Status:** Direction agreed by the owner in chat · 16 November 2026. The library is chosen at the
-start of M4, after a head-to-head test. Updates decision 0008 (IFC library).
+start of M4, after a head-to-head test. Updates decision 0008 (IFC library). **The library question
+is settled by 0047** (7 December 2026): Curva writes its own IFC; IFClite only checks it, in tests.
 
 **What was decided.**
 - **Curva keeps its own model for editing** (architecture §6, §8), as Archicad and Revit do. IFC is

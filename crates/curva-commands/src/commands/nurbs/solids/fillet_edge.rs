@@ -1,11 +1,14 @@
 //! `FilletEdge`: rounds picked edges of solids by a radius, as in Rhino; Enter uses the last one.
-//! `ChamferEdge` is the same command bevelling by a distance, so both live here. Rhino's radius
-//! handles, `ChainEdges`, `FaceEdges`, `RailType` and the rest are still to come
+//! `ChamferEdge` is the same command bevelling by a distance, so both live here. `ChainEdges`
+//! takes every edge in the smooth chain of each picked edge. Rhino's radius handles, `FaceEdges`,
+//! `RailType` and the rest are still to come
 //! (`docs/commands/rhino-reference.md`).
 
 use crate::Message;
-use crate::recipe::{Context, Made, Recipe, StepDef, Value};
+use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef, Value};
 use curva_document::Shape;
+
+const CHAIN_EDGES: &str = "ChainEdges";
 
 /// The recipe: rounds, or with `CHAMFER`, bevels.
 #[derive(Default)]
@@ -13,6 +16,7 @@ pub struct BlendEdges<const CHAMFER: bool>;
 
 impl<const CHAMFER: bool> Recipe for BlendEdges<CHAMFER> {
     const NAME: &'static str = if CHAMFER { "chamferedge" } else { "filletedge" };
+    const OPTIONS: &'static [OptionDef] = &[OptionDef::toggle(CHAIN_EDGES, false)];
 
     fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
         let (edges, size) = if CHAMFER {
@@ -45,6 +49,31 @@ impl<const CHAMFER: bool> Recipe for BlendEdges<CHAMFER> {
         if size <= 0.0 {
             return Ok(Made::default());
         }
+        // With ChainEdges, each picked edge brings its whole smooth chain along.
+        let edges: Vec<_> = if cx.toggle(CHAIN_EDGES) {
+            let mut chained = Vec::new();
+            for (id, edge) in edges {
+                let Some(body) = cx
+                    .doc
+                    .state()
+                    .objects
+                    .iter()
+                    .find(|o| o.id == *id)
+                    .and_then(|o| o.shape.body())
+                else {
+                    continue;
+                };
+                let chain = body
+                    .chained_edges(*edge)
+                    .map_err(|e| Message::with("error.geometry", vec![e.to_string()]))?;
+                chained.extend(chain.into_iter().map(|edge| (*id, edge)));
+            }
+            chained.sort_unstable();
+            chained.dedup();
+            chained
+        } else {
+            edges.clone()
+        };
         let mut owners: Vec<u64> = edges.iter().map(|(id, _)| *id).collect();
         owners.sort_unstable();
         owners.dedup();

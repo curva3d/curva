@@ -4,7 +4,7 @@
 use crate::Message;
 use crate::commands::bodies_of;
 use crate::commands::nurbs::solids::boolean_union::{DELETE_INPUT, failed, result, united};
-use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef, Value};
+use crate::recipe::{Background, Context, Made, OptionDef, Recipe, StepDef, Value};
 use curva_kernel::Combine;
 
 /// The recipe.
@@ -25,6 +25,13 @@ impl Recipe for BooleanIntersection {
             );
         }
         steps
+    }
+
+    /// The boolean runs on its own thread against a copy of the model (see [`Background`]).
+    fn background(&self, _cx: &Context<'_>) -> Option<Background> {
+        Some(Box::new(
+            |cx: &Context<'_>, _stopping: &dyn Fn() -> bool| BooleanIntersection.make(cx),
+        ))
     }
 
     fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {

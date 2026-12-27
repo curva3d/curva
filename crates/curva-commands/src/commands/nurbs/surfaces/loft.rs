@@ -54,7 +54,12 @@ impl Recipe for Loft {
             derived: vec![Derived {
                 shape: Shape::Body(body),
                 from: curves[0].0,
-                history: None,
+                history: Some(curva_document::Recipe::loft(
+                    curves
+                        .iter()
+                        .map(|(id, _)| curva_document::LoftInput::Linked(*id))
+                        .collect(),
+                )),
             }],
             message: Some(Message::new("done.loft")),
             ..Made::default()
@@ -80,6 +85,32 @@ mod tests {
         assert!((area - std::f64::consts::TAU * 2.0 * 3.0).abs() < 1e-6);
         processor.submit(&mut doc, "undo");
         assert_eq!(doc.state().objects.len(), 2);
+    }
+
+    #[test]
+    fn a_loft_remembers_its_curves_and_follows_them() {
+        let mut doc = Document::default();
+        doc.set_recording_history(true);
+        let a = doc.add(Curve::circle([0.0; 3], 2.0).unwrap());
+        let b = doc.add(Curve::circle([0.0, 0.0, 3.0], 2.0).unwrap());
+        doc.select(&[a, b]);
+        let _ = run(&mut doc, &["loft"]);
+        let lofted = doc.state().objects[2].id;
+        assert_eq!(
+            doc.recipe_of(lofted),
+            Some(curva_document::Recipe::loft(vec![
+                curva_document::LoftInput::Linked(a),
+                curva_document::LoftInput::Linked(b),
+            ]))
+        );
+        let before = doc.state().objects[2].shape.body().unwrap().area().unwrap();
+        doc.replace(b, Curve::circle([0.0, 0.0, 3.0], 4.0).unwrap());
+        doc.refresh_history();
+        let after = doc.state().objects[2].shape.body().unwrap().area().unwrap();
+        assert!(
+            after > before,
+            "the loft follows its edited curve: {before} -> {after}"
+        );
     }
 
     #[test]
@@ -125,5 +156,57 @@ mod tests {
         processor.submit(&mut doc, "");
         assert!(!processor.is_running());
         assert_eq!(doc.state().objects.len(), 2);
+    }
+}
+
+#[cfg(test)]
+mod file_tests {
+    use crate::commands::run;
+    use curva_document::Document;
+    use curva_kernel::Curve;
+
+    /// A loft made by the command keeps its memory through a .3dm file: saved, opened, and the
+    /// curve moved, the loft follows.
+    #[test]
+    fn a_loft_saved_and_opened_follows_a_curve_moved_after() {
+        let mut doc = Document::default();
+        doc.set_recording_history(true);
+        let a = doc.add(Curve::circle([0.0; 3], 2.0).unwrap());
+        let b = doc.add(Curve::circle([0.0, 0.0, 3.0], 2.0).unwrap());
+        doc.select(&[a, b]);
+        let _ = run(&mut doc, &["loft"]);
+        let (model, _) = curva_3dm::export::export_document(&doc, None);
+        let bytes = curva_3dm::write::write(&model);
+        let mut back = curva_3dm::import::open(&curva_3dm::read::read(&bytes).unwrap()).0;
+        back.set_recording_history(true);
+        let lofted = back
+            .state()
+            .objects
+            .iter()
+            .find(|o| o.recipe.is_some())
+            .unwrap()
+            .clone();
+        let before = lofted.shape.body().unwrap().area().unwrap();
+        let moved = match lofted.recipe.as_ref().unwrap().inputs()[1] {
+            curva_document::LoftInput::Linked(id) => id,
+            curva_document::LoftInput::Copied(_) => panic!("linked to the curve"),
+        };
+        back.replace(moved, Curve::circle([0.0, 0.0, 3.0], 4.0).unwrap());
+        back.refresh_history();
+        let after = back
+            .state()
+            .objects
+            .iter()
+            .find(|o| o.id == lofted.id)
+            .unwrap()
+            .shape
+            .body()
+            .unwrap()
+            .area()
+            .unwrap();
+        assert!(
+            after > before,
+            "the loft follows its curve: {before} -> {after}"
+        );
     }
 }

@@ -10,9 +10,11 @@ use curva_kernel::{Curve, Point, cross};
 
 mod distance;
 mod enter;
+mod history;
 mod named_value;
 mod pointer;
 use enter::let_go_of_picks;
+pub use history::HistoryLine;
 
 struct Active {
     def: &'static CommandDef,
@@ -44,6 +46,8 @@ pub struct Processor {
     /// Whether a click just used what was being typed, so the interface clears it.
     typed_used: bool,
     log: Vec<String>,
+    /// The past as the command line shows it.
+    history: history::History,
     /// Which lines of the log are errors, by index, so the interface can show them as errors.
     error_lines: Vec<usize>,
     text: Translations,
@@ -71,6 +75,7 @@ impl Default for Processor {
             typed_used: false,
             log: Vec::new(),
             error_lines: Vec::new(),
+            history: history::History::default(),
             text: Translations::english(),
             view_requests: std::collections::VecDeque::new(),
             dialogs: false,
@@ -205,6 +210,20 @@ impl Processor {
     #[must_use]
     pub fn is_running(&self) -> bool {
         self.active.is_some()
+    }
+
+    /// The name of the command running, if any.
+    #[must_use]
+    pub fn running(&self) -> Option<&'static str> {
+        self.active.as_ref().map(|active| active.def.name)
+    }
+
+    /// Whether the running command is asking whether to overwrite a file another window or program
+    /// changed. A script or agent cannot answer that, so it is refused rather than asked.
+    #[must_use]
+    pub fn waiting_on_overwrite_question(&self) -> bool {
+        self.request()
+            .is_some_and(|request| request.prompt.key == "prompt.save.changed")
     }
 
     /// Messages so far, oldest first.
@@ -354,6 +373,7 @@ impl Processor {
 
     /// Adds a line to the log, for reports from outside the command line.
     pub fn note(&mut self, line: String) {
+        self.history.say(line.clone(), false);
         self.log.push(line);
     }
 
@@ -380,9 +400,11 @@ impl Processor {
 
     fn say(&mut self, message: &Message) {
         let line = self.text.render(message);
-        if message.key.starts_with("error.") {
+        let error = message.key.starts_with("error.");
+        if error {
             self.error_lines.push(self.log.len());
         }
+        self.history.say(line.clone(), error);
         self.log.push(line);
     }
 
@@ -453,6 +475,7 @@ impl Processor {
             selection_at_pick: Vec::new(),
             typed: false,
         });
+        self.history.start(def.name);
         self.advance(doc, None);
     }
 
@@ -583,10 +606,14 @@ impl Processor {
                 doc.select(&selection);
             }
             self.say(&Message::new("note.cancelled"));
+            self.history.end();
         }
     }
 
     fn advance(&mut self, doc: &mut Document, answer: Option<Answer>) {
+        if let Some(answer) = &answer {
+            self.keep_answer(doc, answer);
+        }
         if let Some(Answer::Point(point)) = &answer {
             self.last_point = Some(*point);
         }
@@ -667,6 +694,30 @@ impl Processor {
         }
     }
 
+    /// Ends the command with its note and nothing put in: the model stays as it is, with no undo
+    /// step, as the work may have been out of date.
+    fn drop_command(&mut self, doc: &mut Document, message: &Message) {
+        if let Some(active) = self.active.take() {
+            if let Some(selection) = active.command.selection_on_cancel() {
+                doc.select(&selection);
+            }
+            let_go_of_picks(doc, &active);
+        }
+        self.say(message);
+    }
+
+    /// A model just opened shows whole in every viewport, rather than wherever the views were
+    /// looking in the model before it; then each viewport the file saved a view for shows that
+    /// view, as Rhino does (#479).
+    fn show_opened(&mut self, doc: &mut Document) {
+        if doc.take_just_opened() {
+            self.view_requests.push_back(ViewRequest::ZoomExtents);
+            if doc.has_opened_views() {
+                self.view_requests.push_back(ViewRequest::OpenedViews);
+            }
+        }
+    }
+
     /// What the command does with its next `step`.
     fn take_step(&mut self, doc: &mut Document, step: Step) {
         let Some(active) = self.active.as_mut() else {
@@ -715,22 +766,17 @@ impl Processor {
                 if let Some(message) = message {
                     self.say(&message);
                 }
-                // A model just opened shows whole in every viewport, rather than wherever the
-                // views were looking in the model before it; then each viewport the file saved a
-                // view for shows that view, as Rhino does (#479).
-                if doc.take_just_opened() {
-                    self.view_requests.push_back(ViewRequest::ZoomExtents);
-                    if doc.has_opened_views() {
-                        self.view_requests.push_back(ViewRequest::OpenedViews);
-                    }
-                }
+                self.history.end();
+                self.show_opened(doc);
                 // Solids the file was read with quickly are healed in the background (#476).
                 self.start_repairs(doc);
             }
             Step::View(request) => {
                 self.active = None;
+                self.history.end();
                 self.view_requests.push_back(request);
             }
+            Step::Dropped(message) => self.drop_command(doc, &message),
             Step::Failed(message) => {
                 if let Some(active) = self.active.take() {
                     if active.def.records_undo {
@@ -742,6 +788,7 @@ impl Processor {
                     }
                 }
                 self.say(&message);
+                self.history.end();
             }
         }
     }
@@ -792,6 +839,25 @@ mod tests {
         assert_eq!(panel(true, "Mesh"), Some(Some(crate::Panel::MeshSettings)));
         assert_eq!(panel(false, "Mesh"), Some(None));
         assert_eq!(panel(true, "-Mesh"), Some(None));
+    }
+
+    #[test]
+    fn export_to_a_dwg_asks_its_version_and_remembers_the_answer() {
+        let folder = std::env::temp_dir().join(format!("curva-dwgversion-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let file = folder.join("drawing.dwg");
+        let mut doc = curva_formats::new_document();
+        doc.add_body(curva_kernel::Body::cuboid([0.0; 3], [10.0; 3]).unwrap());
+        let mut processor = Processor::default();
+        processor.submit(&mut doc, "Export");
+        processor.submit(&mut doc, &file.display().to_string());
+        let asked = processor.current_request().map(|r| r.options.clone());
+        assert_eq!(asked.map(|o| o.contains(&"2013")), Some(true));
+        processor.submit(&mut doc, "2013");
+        assert!(processor.current_request().is_none());
+        assert!(file.exists());
+        assert_eq!(doc.remembered("dwg.version"), Some(4.0));
+        std::fs::remove_dir_all(&folder).unwrap();
     }
 
     #[test]

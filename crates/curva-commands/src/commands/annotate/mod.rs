@@ -4,6 +4,9 @@
 pub(crate) mod arc_length;
 pub(crate) mod dimension;
 pub(crate) mod dot;
+pub(crate) mod grid_command;
+pub(crate) mod guide;
+pub(crate) mod guide_grid;
 pub(crate) mod hatch;
 pub(crate) mod hatch_base;
 pub(crate) mod hatch_patterns;
@@ -31,6 +34,24 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     recipe!("DimArcLength", [], true, arc_length::DimArcLength),
     listed!("Leader", [], true, true, leader::Leader),
     listed!("Dot", [], true, true, dot::Dot),
+    crate::commands::CommandDef {
+        name: "Guide",
+        aliases: &[],
+        repeatable: true,
+        records_undo: true,
+        make: || Box::<guide::Guide>::default(),
+        options: guide::OPTIONS,
+        recipe: false,
+    },
+    crate::commands::CommandDef {
+        name: "GuideGrid",
+        aliases: &[],
+        repeatable: true,
+        records_undo: true,
+        make: || Box::<grid_command::GuideGrid>::default(),
+        options: &[],
+        recipe: false,
+    },
     listed!("Hatch", [], true, true, hatch::Hatch),
     listed!(
         "SetHatchBasePoint",

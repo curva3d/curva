@@ -24,6 +24,7 @@ mod palette;
 mod patterns;
 mod pick;
 mod pilot;
+pub mod plan_screen;
 pub mod print;
 #[cfg(test)]
 mod shared_device;
@@ -74,8 +75,8 @@ pub use pilot::{
     save_png,
 };
 
-const GRID_HALF_SIZE: i32 = 100;
-const GRID_STEP: i32 = 10;
+const GRID_HALF_SIZE: i32 = 10_000;
+const GRID_STEP: i32 = 1_000;
 /// Steps of the search along a segment for a picked point.
 const PICK_SEARCH_STEPS: usize = 48;
 /// How much of a body's size a point may lie behind its shaded mesh and still count as on it,
@@ -900,7 +901,6 @@ mod tests {
 #[cfg(test)]
 mod turns_made_once {
     use super::*;
-    use std::sync::atomic::Ordering::Relaxed;
 
     /// The two tests share the call counter, so they run one at a time.
     static ONE_AT_A_TIME: std::sync::Mutex<()> = std::sync::Mutex::new(());
@@ -987,10 +987,13 @@ mod turns_made_once {
         let mut doc = scene();
         let mut cache = MeshCache::default();
         let _ = Outlines::of_space(doc.state(), None, &mut cache);
-        let before = crate::turns::MESH_TURNS_CALLS.load(Relaxed);
+        let before = crate::turns::MESH_TURNS_CALLS.with(std::cell::Cell::get);
         doc.add_body(curva_kernel::Body::cuboid([50.0, 0.0, 0.0], [2.0, 2.0, 2.0]).unwrap());
         let outlines = Outlines::of_space(doc.state(), None, &mut cache);
         let _ = SceneParts::shared(&outlines);
-        assert_eq!(crate::turns::MESH_TURNS_CALLS.load(Relaxed) - before, 1);
+        assert_eq!(
+            crate::turns::MESH_TURNS_CALLS.with(std::cell::Cell::get) - before,
+            1
+        );
     }
 }

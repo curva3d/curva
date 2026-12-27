@@ -68,6 +68,7 @@ fn import_offers_these_formats_in_this_order() {
             ("files.dxf", &["dxf"]),
             ("files.dwg", &["dwg"]),
             ("files.skp", &["skp"]),
+            ("files.step", &["stp", "step"]),
             ("files.stl", &["stl"]),
             ("files.obj", &["obj"]),
             ("files.ply", &["ply"]),
