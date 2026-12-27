@@ -2136,4 +2136,4 @@ error.railing.two_points = Pick two points for a railing path, then Enter.
 error.railing.no_curves = Pick the lines and polylines the railings follow: none was picked.
 prompt.railing.curves = Pick the lines and polylines the railings follow
 done.railing = Made a railing.
-error.railing.straight = Pick straight lines or polylines: a railing follows straight sides.
+error.railing.straight = Pick lines, polylines or curves: a railing follows the path they make.

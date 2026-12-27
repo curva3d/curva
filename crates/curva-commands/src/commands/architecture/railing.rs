@@ -78,7 +78,7 @@ fn curve_paths(cx: &Context<'_>, used: &mut Vec<u64>) -> Result<Vec<Vec<Point>>,
             .iter()
             .find(|o| o.id == id)
             .and_then(|o| o.shape.curve());
-        if let Some(run) = curve.and_then(straight_run) {
+        if let Some(run) = curve.and_then(railing_run) {
             paths.push(run);
             used.push(id);
         }
@@ -210,6 +210,12 @@ impl Recipe for Railing {
         }
         Ok(made)
     }
+}
+
+/// The path a railing follows along a picked curve: a line or polyline as it is, any other curve
+/// (an arc, a circle, a spline) sampled into points.
+fn railing_run(curve: &Curve) -> Option<Vec<Point>> {
+    straight_run(curve).or_else(|| curve.sample().ok().filter(|points| points.len() >= 2))
 }
 
 /// The railings of `paths`, made with the options `cx` gives: for a path closed by an Enter, the
@@ -494,9 +500,9 @@ mod tests {
         processor.submit(&mut doc, "deleteinput");
         doc.select(&[line, poly, circle]);
         processor.submit(&mut doc, "");
-        assert_eq!(railings(&doc).len(), 2);
+        assert_eq!(railings(&doc).len(), 3);
         let left: Vec<u64> = doc.state().objects.iter().map(|o| o.id).collect();
-        assert!(left.contains(&circle) && !left.contains(&line) && !left.contains(&poly));
+        assert!(!left.contains(&circle) && !left.contains(&line) && !left.contains(&poly));
     }
 
     #[test]
