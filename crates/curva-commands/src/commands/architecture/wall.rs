@@ -302,6 +302,18 @@ pub(super) fn walls_made(cx: &Context<'_>, runs: Vec<Vec<Point>>) -> Result<Made
         .collect::<Option<_>>()
         .ok_or_else(|| Message::new("error.offset_collapsed"))?;
     let pieces: usize = runs.iter().map(|r| sides(r, unit).count()).sum();
+    // A side under a millimetre is no wall: nothing made says why, and a few made say how many were left out.
+    let tiny = runs
+        .iter()
+        .map(|r| r.len().saturating_sub(1))
+        .sum::<usize>()
+        - pieces;
+    if pieces == 0 && tiny > 0 {
+        if cx.previewing {
+            return Ok(Made::default());
+        }
+        return Err(Message::new("error.wall.tiny"));
+    }
     let key = if pieces == 1 {
         "done.wall.one"
     } else {
@@ -317,7 +329,11 @@ pub(super) fn walls_made(cx: &Context<'_>, runs: Vec<Vec<Point>>) -> Result<Made
         id: level.id,
         reaches_above: cx.toggle(TO_ABOVE),
     });
-    let message = Some(Message::with(key, vec![pieces.to_string()]));
+    let message = Some(if tiny > 0 {
+        Message::with("done.wall.tiny", vec![pieces.to_string(), tiny.to_string()])
+    } else {
+        Message::with(key, vec![pieces.to_string()])
+    });
     let failed = |e: &dyn std::fmt::Display| Message::with("error.geometry", vec![e.to_string()]);
     let typed = with_type(cx, flip, unit, runs);
     if !cx.previewing {
@@ -399,6 +415,22 @@ mod tests {
                 .log()
                 .iter()
                 .any(|l| l.contains("A wall needs a second corner.")),
+            "{:?}",
+            processor.log()
+        );
+    }
+
+    #[test]
+    fn a_piece_under_a_millimetre_is_refused_with_a_reason() {
+        // 0.5 mm long, in a millimetre model: under the 1 mm a wall needs, so nothing is made.
+        let mut doc = Document::default();
+        let processor = run(&mut doc, &["wall", "0,0", "0.5,0", ""]);
+        assert!(doc.state().objects.is_empty());
+        assert!(
+            processor
+                .log()
+                .iter()
+                .any(|l| l.contains("at least a millimetre")),
             "{:?}",
             processor.log()
         );
