@@ -21,6 +21,7 @@ const REMOVE: &str = "Remove";
 const CUT: &str = "Cut";
 const VERTICAL: &str = "Vertical";
 const SQUARE: &str = "Square";
+const SKYLIGHT: &str = "Skylight";
 
 /// The points the command was given, in order: the roof, then the opening to remove.
 fn clicks(cx: &Context<'_>) -> Vec<Point> {
@@ -88,7 +89,7 @@ impl Recipe for RoofOpening {
     ];
 
     fn choices(&self, _cx: &Context<'_>, option: &str) -> Option<Vec<String>> {
-        (option == CUT).then(|| vec![VERTICAL.to_owned(), SQUARE.to_owned()])
+        (option == CUT).then(|| vec![VERTICAL.to_owned(), SQUARE.to_owned(), SKYLIGHT.to_owned()])
     }
 
     fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
@@ -118,10 +119,14 @@ impl Recipe for RoofOpening {
         let outline = roof.inputs.get(BOUNDARY).cloned().unwrap_or_default();
         let mut holes = holes_of(&roof);
         let old_count = holes.len();
-        let square = cx.name(CUT) == SQUARE;
+        let cut_name = cx.name(CUT);
+        let skylight = cut_name == SKYLIGHT;
+        let square = cut_name == SQUARE || skylight;
         let unit = cx.doc.state().unit.millimetres();
         let mut squares = roof_square::cuts_of(&roof);
         let old_squares = squares.len();
+        let mut skylights = roof_square::skylights_of(&roof);
+        let old_skylights = skylights.len();
         if cx.mode == Some(REMOVE) {
             let Some(&point) = points.get(1) else {
                 return Ok(Made::default());
@@ -173,7 +178,12 @@ impl Recipe for RoofOpening {
                     {
                         return Err(Message::new("error.roofopening.ridge"));
                     }
-                    squares.push(lifted.into_iter().map(|(_, on)| on).collect());
+                    let points = lifted.into_iter().map(|(_, on)| on).collect();
+                    if skylight {
+                        skylights.push(points);
+                    } else {
+                        squares.push(points);
+                    }
                 } else {
                     holes.push(opening);
                 }
@@ -199,6 +209,12 @@ impl Recipe for RoofOpening {
         }
         for (n, cut) in squares.into_iter().enumerate() {
             roof.inputs.insert(roof_square::key(n), cut);
+        }
+        for n in 0..old_skylights {
+            roof.inputs.remove(&roof_square::skylight_key(n));
+        }
+        for (n, cut) in skylights.into_iter().enumerate() {
+            roof.inputs.insert(roof_square::skylight_key(n), cut);
         }
         Ok(Made {
             replace: vec![(id, Shape::Opo(roof))],

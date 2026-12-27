@@ -6,6 +6,23 @@ use crate::roof_cut::slope_under;
 use curva_document::opo::{BOUNDARY, OpoObject};
 use curva_kernel::{Body, Combine, Curve, KernelError, Point};
 
+/// The glazing of a skylight, in millimetres: how thick its pane is.
+pub const GLAZING: f64 = 40.0;
+
+/// The key a skylight is kept under in a roof's inputs, by its place.
+#[must_use]
+pub fn skylight_key(n: usize) -> String {
+    format!("skylight{n}")
+}
+
+/// The skylights a roof holds, in their order: each an outline on its slope.
+#[must_use]
+pub fn skylights_of(object: &OpoObject) -> Vec<Vec<Point>> {
+    (0..)
+        .map_while(|n| object.inputs.get(&skylight_key(n)).cloned())
+        .collect()
+}
+
 /// The key a square opening's outline is kept under in a roof's inputs, by its place.
 #[must_use]
 pub fn key(n: usize) -> String {
@@ -25,8 +42,26 @@ pub fn cuts_of(object: &OpoObject) -> Vec<Vec<Point>> {
 ///
 /// # Errors
 /// A kernel error when a cut or a difference cannot be made.
-pub fn apply(mut bodies: Vec<Body>, cuts: &[Vec<Point>]) -> Result<Vec<Body>, KernelError> {
-    for cut in cuts {
+pub fn apply(
+    mut bodies: Vec<Body>,
+    cuts: &[Vec<Point>],
+    skylights: &[Vec<Point>],
+    unit: f64,
+) -> Result<Vec<Body>, KernelError> {
+    let glazing = GLAZING / unit;
+    let mut panes = Vec::new();
+    for cut in skylights {
+        let Some(centre) = centroid(cut) else {
+            continue;
+        };
+        let Some((normal, _)) = slope_under(&bodies, centre) else {
+            continue;
+        };
+        let curve = Curve::polyline(cut.clone(), true)?;
+        let down = [-normal[0], -normal[1], -normal[2]];
+        panes.push(Body::extruded(&[curve], down, glazing, true)?);
+    }
+    for cut in cuts.iter().chain(skylights) {
         let Some(centre) = centroid(cut) else {
             continue;
         };
@@ -45,6 +80,7 @@ pub fn apply(mut bodies: Vec<Body>, cuts: &[Vec<Point>]) -> Result<Vec<Body>, Ke
         }
         bodies = next;
     }
+    bodies.extend(panes);
     Ok(bodies)
 }
 
@@ -214,7 +250,7 @@ mod tests {
         let slope_area = 8000.0 * 6000.0 / 30f64.to_radians().cos();
         let thickness = before / slope_area;
         let cut = square_on_slope(&bodies);
-        let after = volume(&apply(bodies, &[cut]).expect("the cut is made"));
+        let after = volume(&apply(bodies, &[cut], &[], 1.0).expect("the cut is made"));
         let removed = before - after;
         // 1000 mm by 1000 mm across the slope, times the thickness: with a 200 mm roof, 0.2 m³.
         let expected = 1000.0 * 1000.0 * thickness;
@@ -228,7 +264,7 @@ mod tests {
     fn no_cut_leaves_the_roof_as_it_is() {
         let bodies = shed();
         let before = volume(&bodies);
-        let after = volume(&apply(bodies, &[]).expect("nothing to cut"));
+        let after = volume(&apply(bodies, &[], &[], 1.0).expect("nothing to cut"));
         assert!((before - after).abs() < 1e-6);
     }
 
@@ -264,5 +300,22 @@ mod tests {
         assert!(crosses_edges(&square, &through));
         assert!(crosses_edges(&square, &inside_it));
         assert!(!crosses_edges(&square, &beside));
+    }
+
+    #[test]
+    fn a_skylight_takes_out_its_cut_less_the_glazing_that_fills_it() {
+        let bodies = shed();
+        let before = volume(&bodies);
+        let slope_area = 8000.0 * 6000.0 / 30f64.to_radians().cos();
+        let thickness = before / slope_area;
+        let cut = square_on_slope(&bodies);
+        let after = volume(&apply(bodies, &[], &[cut], 1.0).expect("the skylight is made"));
+        // A 1000 mm square of roof gone, with 40 mm of glazing back in it: area times (thickness - 40).
+        let expected = 1000.0 * 1000.0 * (thickness - GLAZING);
+        let removed = before - after;
+        assert!(
+            (removed - expected).abs() < 0.02 * expected,
+            "removed {removed}, expected {expected}"
+        );
     }
 }
