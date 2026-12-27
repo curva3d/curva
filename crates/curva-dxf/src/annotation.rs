@@ -21,6 +21,23 @@ use curva_document::hatch::{Pattern, PatternLine};
 use curva_document::{State, Unit};
 use curva_kernel::Curve;
 
+/// A dot as the text it is written as: its content at its point, on its own layer, its height as
+/// the text height (as Rhino's export does).
+pub(crate) fn dot_as_text(
+    dot: &curva_document::annotation::Dot,
+) -> curva_document::annotation::Text {
+    curva_document::annotation::Text {
+        content: dot.content.clone(),
+        origin: dot.at,
+        x: [1.0, 0.0, 0.0],
+        y: [0.0, 1.0, 0.0],
+        height: dot.height,
+        font: dot.font.clone(),
+        align: curva_document::annotation::TextAlign::Left,
+        style: 0,
+    }
+}
+
 /// The TEXT entities for a note whose words are already worked out.
 pub(crate) fn text_out(text: &Text, words: &str) -> Vec<EntityType> {
     let normal = unit(cross(text.x, text.y)).unwrap_or([0.0, 0.0, 1.0]);

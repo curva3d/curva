@@ -23,8 +23,11 @@ mod detail;
 mod dimension_tests;
 pub mod margin;
 pub use detail::{CutStyle, PlanKeeper, plan_keeper, plan_page};
+mod fit;
 pub mod plan;
 mod raster;
+
+pub use fit::{fit_page, fit_scale};
 
 pub use raster::page_png;
 
@@ -47,8 +50,8 @@ pub enum PrintColour {
     Display,
     /// Everything black.
     Black,
-    /// Every colour as a grey of the same lightness; white and near-white print black, as in
-    /// `Display`.
+    /// Shades of grey: each colour at its brightness, with white and near-white printing black
+    /// as they do in `Display`.
     Grey,
 }
 

@@ -42,3 +42,12 @@ fn greyscale_turns_a_red_line_into_a_grey_of_the_same_lightness() {
     let light = 0.299 + 0.587 * 250.0 / 255.0 + 0.114 * 200.0 / 255.0;
     assert!((yellow[0] - light).abs() < 1e-6);
 }
+
+#[test]
+fn grey_keeps_each_colour_at_its_brightness_and_white_prints_black() {
+    let red = PrintColour::Grey.ink([1.0, 0.0, 0.0]);
+    assert!((red[0] - 0.299).abs() < 1e-9);
+    assert_eq!(red[0], red[1]);
+    assert_eq!(red[1], red[2]);
+    assert_eq!(PrintColour::Grey.ink([1.0, 1.0, 1.0]), [0.0; 3]);
+}
