@@ -439,40 +439,52 @@ pub fn set_edge_slope(values: &mut Values, edge: u64, angle: f64) {
     values.insert("edge_slopes".to_owned(), Value::Array(list));
 }
 
-/// The gable ends of a gable roof on an axis-aligned rectangle, as edge numbers counted from 1
-/// (edge n runs from point n to point n + 1, the last back to point 1). The ridge runs along `along`
-/// (`x`, `y`, or `auto` for the longer side, as the object takes it), and the gable ends are the
-/// edges at a right angle to it. `None` when the outline is not an axis-aligned rectangle.
+/// The gable ends of a gable roof on a rectangle, as edge numbers counted from 1 (edge n runs from
+/// point n to point n + 1, the last back to point 1). The ridge runs along `along`: `x` and `y` are
+/// the rectangle's own axes, turned so that its first edge is nearest the plan's x (for a rectangle
+/// on the axes, these are the plan's x and y), and `auto` is along its longer side, as the object
+/// takes it. The gable ends are the edges at a right angle to the ridge. `None` when the outline is
+/// not a rectangle.
 #[must_use]
 pub fn gable_ends(boundary: &[Point], along: &str) -> Option<Vec<u64>> {
     if boundary.len() != 4 {
         return None;
     }
-    let (mut min_x, mut max_x) = (f64::MAX, f64::MIN);
-    let (mut min_y, mut max_y) = (f64::MAX, f64::MIN);
-    for p in boundary {
-        min_x = min_x.min(p[0]);
-        max_x = max_x.max(p[0]);
-        min_y = min_y.min(p[1]);
-        max_y = max_y.max(p[1]);
-    }
-    let along_x = match along {
-        "x" => true,
-        "y" => false,
-        _ => max_x - min_x >= max_y - min_y,
-    };
-    let mut ends = Vec::new();
-    for n in 0..4 {
+    let edge = |n: usize| {
         let (a, b) = (boundary[n], boundary[(n + 1) % 4]);
-        let vertical = (a[0] - b[0]).abs() < 1e-9;
-        let horizontal = (a[1] - b[1]).abs() < 1e-9;
-        if !vertical && !horizontal {
+        [b[0] - a[0], b[1] - a[1]]
+    };
+    let dot = |a: [f64; 2], b: [f64; 2]| a[0] * b[0] + a[1] * b[1];
+    let length = |a: [f64; 2]| dot(a, a).sqrt();
+    for n in 0..4 {
+        let (e, f) = (edge(n), edge((n + 1) % 4));
+        if length(e) < 1e-12 || dot(e, f).abs() > 1e-9 * length(e) * length(f) {
             return None;
         }
-        if (along_x && vertical) || (!along_x && horizontal) {
-            ends.push(n as u64 + 1);
-        }
     }
+    let quarter = std::f64::consts::FRAC_PI_2;
+    let angle = edge(0)[1].atan2(edge(0)[0]);
+    let turn = angle - (angle / quarter).round() * quarter;
+    let (u, v) = ([turn.cos(), turn.sin()], [-turn.sin(), turn.cos()]);
+    let extent = |axis: [f64; 2]| {
+        let (mut low, mut high) = (f64::MAX, f64::MIN);
+        for p in boundary {
+            let s = dot([p[0], p[1]], axis);
+            low = low.min(s);
+            high = high.max(s);
+        }
+        high - low
+    };
+    let along_u = match along {
+        "x" => true,
+        "y" => false,
+        _ => extent(u) >= extent(v),
+    };
+    let ridge = if along_u { u } else { v };
+    let ends = (0..4)
+        .filter(|&n| dot(edge(n), ridge).abs() <= 1e-9 * length(edge(n)))
+        .map(|n| n as u64 + 1)
+        .collect();
     Some(ends)
 }
 
@@ -553,3 +565,51 @@ mod roofs_tests;
 #[cfg(test)]
 #[path = "roofs_volume_tests.rs"]
 mod roofs_volume_tests;
+
+#[cfg(test)]
+mod turned_gable_tests {
+    use super::gable_ends;
+
+    fn turned(points: [[f64; 2]; 4], degrees: f64) -> Vec<[f64; 3]> {
+        let (s, c) = degrees.to_radians().sin_cos();
+        points
+            .iter()
+            .map(|p| [p[0] * c - p[1] * s, p[0] * s + p[1] * c, 0.0])
+            .collect()
+    }
+
+    #[test]
+    fn a_rectangle_turned_by_thirty_degrees_has_the_gable_ends_of_the_straight_one() {
+        let straight = [[0.0, 0.0], [6000.0, 0.0], [6000.0, 4000.0], [0.0, 4000.0]];
+        let rotated = turned(straight, 30.0);
+        let straight: Vec<[f64; 3]> = straight.iter().map(|p| [p[0], p[1], 0.0]).collect();
+        for along in ["x", "y", "auto"] {
+            assert_eq!(
+                gable_ends(&rotated, along),
+                gable_ends(&straight, along),
+                "{along}"
+            );
+        }
+    }
+
+    #[test]
+    fn an_axis_aligned_rectangle_keeps_its_gable_ends() {
+        let boundary = turned(
+            [[0.0, 0.0], [6000.0, 0.0], [6000.0, 4000.0], [0.0, 4000.0]],
+            0.0,
+        );
+        assert_eq!(gable_ends(&boundary, "auto"), Some(vec![2, 4]));
+        assert_eq!(gable_ends(&boundary, "y"), Some(vec![1, 3]));
+    }
+
+    #[test]
+    fn a_parallelogram_is_not_a_rectangle() {
+        let boundary = [
+            [0.0, 0.0, 0.0],
+            [6000.0, 0.0, 0.0],
+            [7000.0, 4000.0, 0.0],
+            [1000.0, 4000.0, 0.0],
+        ];
+        assert_eq!(gable_ends(&boundary, "auto"), None);
+    }
+}
