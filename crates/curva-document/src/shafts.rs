@@ -2,7 +2,7 @@
 //! it crosses. The outline's holes come from the same hole links as a slab's holes made from
 //! curves (`hole_links`); this module holds the rules that decide which slabs a shaft cuts.
 
-/// Whether a shaft from `base` to `top` (millimetres, `base < top`) reaches into a slab whose
+/// Whether a shaft from `base` to `top` (metres, `base < top`) reaches into a slab whose
 /// faces lie at `slab_bottom` and `slab_top`. A shaft that only touches a face does not cut it.
 #[must_use]
 pub fn reaches(base: f64, top: f64, slab_bottom: f64, slab_top: f64) -> bool {
@@ -33,7 +33,7 @@ mod tests {
     use super::{format_span, parse_span, reaches};
 
     #[test]
-    fn a_span_is_kept_as_base_and_top_in_millimetres() {
+    fn a_span_is_kept_as_base_and_top_in_metres() {
         assert_eq!(parse_span(&format_span(0.0, 6.0)), Some((0.0, 6.0)));
         assert_eq!(parse_span("3.2 6"), Some((3.2, 6.0)));
         assert_eq!(parse_span("6 0"), None);
