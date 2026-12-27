@@ -251,29 +251,7 @@ impl Curva {
                 };
             }
             ui.data_mut(|data| data.insert_temp(key, text));
-            // A 2D view shows its scale; a 3D one has none.
-            // Its scale is chosen here, as a 2D view's sheets show it at.
-            if let Some(scale) = self.doc.view_by_id(id).and_then(|view| view.scale) {
-                let mut picked = None;
-                ui_kit::dropdown(
-                    ui,
-                    format!("view scale {id}"),
-                    curva_document::layouts::scale_text(scale),
-                    |ui| {
-                        for n in VIEW_SCALES {
-                            let text = curva_document::layouts::scale_text(n);
-                            if ui_kit::choice(ui, (scale - n).abs() < 1e-12, text).clicked() {
-                                picked = Some(n);
-                            }
-                        }
-                    },
-                );
-                if let Some(n) = picked {
-                    self.undoable(|doc| {
-                        doc.set_view_scale(id, Some(n));
-                    });
-                }
-            }
+            self.view_scale_choice(ui, id);
             self.sheet_mark(ui, id);
             let label = self.text.render(&Message::new("ui.views.place"));
             let place = ui.add_enabled(sheet.is_some(), egui::Button::new(label));
@@ -282,45 +260,76 @@ impl Curva {
                     self.place_view(id, &name, sheet, None);
                 }
             }
-            // The row's actions take the view's current name, which a rename this frame may have changed.
-            let current = self
-                .doc
-                .view_by_id(id)
-                .map_or_else(|| name.clone(), |view| view.name.clone());
-            if ui
-                .button(self.text.render(&Message::new("ui.views.update")))
-                .clicked()
-            {
-                self.update_view(&current);
-            }
-            if ui
-                .button(self.text.render(&Message::new("ui.views.duplicate")))
-                .clicked()
-            {
-                self.duplicate_view_named(&current);
-            }
-            if ui
-                .button(
-                    self.text
-                        .render(&Message::new("ui.views.duplicate_annotation")),
-                )
-                .clicked()
-            {
-                self.duplicate_view_with_annotation_named(&current);
-            }
-            if ui
-                .button(self.text.render(&Message::new("ui.views.delete")))
-                .clicked()
-            {
-                self.request_delete(&current);
-            }
-            self.lock_button(ui, id, &current);
+            self.view_actions(ui, id, &name);
         });
         if picked {
             ui_kit::chosen_wash(ui.painter(), row.response.rect);
         }
     }
 
+    /// The row's actions: Update, Duplicate, Duplicate with annotation, Delete and Lock, on the view's current name.
+    fn view_actions(&mut self, ui: &mut egui::Ui, id: u64, name: &str) {
+        // The row's actions take the view's current name, which a rename this frame may have changed.
+        let current = self
+            .doc
+            .view_by_id(id)
+            .map_or_else(|| name.to_owned(), |view| view.name.clone());
+        if ui
+            .button(self.text.render(&Message::new("ui.views.update")))
+            .clicked()
+        {
+            self.update_view(&current);
+        }
+        if ui
+            .button(self.text.render(&Message::new("ui.views.duplicate")))
+            .clicked()
+        {
+            self.duplicate_view_named(&current);
+        }
+        if ui
+            .button(
+                self.text
+                    .render(&Message::new("ui.views.duplicate_annotation")),
+            )
+            .clicked()
+        {
+            self.duplicate_view_with_annotation_named(&current);
+        }
+        if ui
+            .button(self.text.render(&Message::new("ui.views.delete")))
+            .clicked()
+        {
+            self.request_delete(&current);
+        }
+        self.lock_button(ui, id, &current);
+    }
+
+    /// A 2D view's scale, chosen from the usual scales.
+    fn view_scale_choice(&mut self, ui: &mut egui::Ui, id: u64) {
+        // A 2D view shows its scale; a 3D one has none.
+        // Its scale is chosen here, as a 2D view's sheets show it at.
+        if let Some(scale) = self.doc.view_by_id(id).and_then(|view| view.scale) {
+            let mut picked = None;
+            ui_kit::dropdown(
+                ui,
+                format!("view scale {id}"),
+                curva_document::layouts::scale_text(scale),
+                |ui| {
+                    for n in VIEW_SCALES {
+                        let text = curva_document::layouts::scale_text(n);
+                        if ui_kit::choice(ui, (scale - n).abs() < 1e-12, text).clicked() {
+                            picked = Some(n);
+                        }
+                    }
+                },
+            );
+            if let Some(n) = picked {
+                self.undoable(|doc| {
+                    doc.set_view_scale(id, Some(n));
+                });
+            }
+        }
+    }
     /// The view the person last clicked in the panel, kept for the frame by the panel's id.
     fn selected_view(&self, ui: &egui::Ui) -> Option<u64> {
         ui.data(|data| data.get_temp(ui.id().with("views selected")))
