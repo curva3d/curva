@@ -179,6 +179,7 @@ fn marks_of(
                 let drawing =
                     curva_document::shape::annotation_drawing(&shown, state, object.space);
                 let drawing = crate::page_hatch::with_dots(&shown, state, object.space, drawing);
+                let drawing = curva_document::height_marks::with_symbol(drawing, &shown, &object.user_text);
                 if let curva_document::annotation::Annotation::Text(text) = &shown {
                     text_marks(text, placing, Some(object.id), marks);
                 }

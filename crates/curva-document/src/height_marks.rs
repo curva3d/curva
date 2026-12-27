@@ -499,3 +499,41 @@ mod basement_tests {
         assert_eq!(doc.ground_metres(), 3.0);
     }
 }
+
+/// The symbol's size as a share of the mark's text height: its width and height both.
+const SYMBOL_SHARE: f64 = 0.6;
+
+/// Adds a height mark's symbol to what its text draws: a triangle with its tip on the text's
+/// origin, filled for a finished floor and open for a raw one. The symbol is sized from the text's
+/// own height, so it keeps its size on the page at any scale as the text does, and nothing is stored
+/// for it: it is worked out here, each time it is drawn. `drawing` is returned unchanged for an
+/// annotation that is not a mark.
+#[must_use]
+pub fn with_symbol(
+    drawing: crate::shape::AnnotationDrawing,
+    annotation: &crate::annotation::Annotation,
+    user_text: &std::collections::BTreeMap<String, String>,
+) -> crate::shape::AnnotationDrawing {
+    let crate::annotation::Annotation::Text(text) = annotation else {
+        return drawing;
+    };
+    let Some((_, options)) = read(user_text) else {
+        return drawing;
+    };
+    let size = text.height * SYMBOL_SHARE;
+    let [tip_x, tip_y, tip_z] = text.origin;
+    let corners = triangle([tip_x, tip_y], size, size);
+    let points: Vec<curva_kernel::Point> = corners[..3]
+        .iter()
+        .map(|p| [p[0], p[1], tip_z])
+        .collect();
+    let Ok(curve) = curva_kernel::Curve::polyline(points, true) else {
+        return drawing;
+    };
+    let mut drawing = drawing;
+    if options.filled {
+        drawing.fills.push(vec![curve.clone()]);
+    }
+    drawing.lines.push(curve);
+    drawing
+}
