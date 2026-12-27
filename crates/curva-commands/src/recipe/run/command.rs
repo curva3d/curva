@@ -73,6 +73,7 @@ impl<R: Recipe> Command for RecipeCommand<R> {
                 _ => self.ask(doc),
             };
         }
+        let answer = self.snapped_to_wall(doc, answer);
         if let Some(step) = self.answered_early(doc, &answer) {
             return step;
         }
@@ -94,10 +95,11 @@ impl<R: Recipe> Command for RecipeCommand<R> {
         let settings = self.snapshot(doc);
         self.values.push(value);
         self.settings.push(settings);
-        if !self.recipe.accepts(&self.context(doc, &self.values)) {
+        if let Err(reason) = self.recipe.accepts(&self.context(doc, &self.values)) {
             self.values.pop();
             self.settings.pop();
-            return self.ask(doc);
+            self.refusal = Some(reason);
+            return self.ask_again(doc);
         }
         if let Err(message) = self.recipe.check(&self.context(doc, &self.values)) {
             return Step::Failed(message);
@@ -189,5 +191,29 @@ impl<R: Recipe> RecipeCommand<R> {
         } else {
             ""
         }
+    }
+
+    /// A click on a wall's path, where the step takes walls, answers at the nearest point on the path.
+    pub(super) fn snapped_to_wall(&self, doc: &Document, answer: Option<Answer>) -> Option<Answer> {
+        if let Some(Answer::Point(at)) = answer
+            && let Some(step) = self.steps(doc).get(self.values.len())
+            && step.kind == Kind::PickPart
+            && step.walls
+            && !matches!(crate::commands::curve_at(doc, at, ON_CURVE), Ok(Some(_)))
+            && let Some(on) =
+                crate::commands::wall_point_at(doc, at, crate::commands::WALL_PICK_REACH)
+        {
+            return Some(Answer::Point(on));
+        }
+        answer
+    }
+    pub(super) fn ask_name_option(&mut self, doc: &mut Document, name: &'static str) -> Step {
+        self.typing_option = Some(name);
+        let value = self.context(doc, &self.values).name(name);
+        Step::Ask(Request {
+            prompt: Message::with("prompt.option.name", vec![name.to_owned(), value]),
+            allow_empty: true,
+            ..Request::new("prompt.option.name", Kind::Path)
+        })
     }
 }

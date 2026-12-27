@@ -253,7 +253,7 @@ impl crate::Document {
         let factor = self.state.unit.millimetres() / unit.millimetres();
         if scale && (factor - 1.0).abs() > f64::EPSILON {
             let ids: Vec<u64> = self.state.objects.iter().map(|o| o.id).collect();
-            self.transform(&ids, &curva_kernel::Similarity::scaling([0.0; 3], factor));
+            self.transform_all(&ids, &curva_kernel::Similarity::scaling([0.0; 3], factor));
             self.scale_levels(factor);
         }
         self.state.unit = unit;
