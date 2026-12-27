@@ -4,6 +4,7 @@
 //! moves, turns, changes depth or flips, and keeps its last cut when the line is deleted.
 
 use crate::Document;
+use crate::cutting::cut_outlines;
 use crate::views::SavedView;
 use curva_kernel::{Curve, Point};
 use serde::{Deserialize, Serialize};
@@ -45,6 +46,14 @@ pub struct SectionCut {
 }
 
 impl SectionCut {
+    /// A point of plan on the page of this cut: across the cut (x, along its direction from its origin)
+    /// and up (y, the height). The cut is square to the page, so its heights are the model heights.
+    #[must_use]
+    pub fn page_of(&self, p: Point) -> Point {
+        let d = [p[0] - self.origin[0], p[1] - self.origin[1]];
+        [d[0] * self.along[0] + d[1] * self.along[1], p[2], 0.0]
+    }
+
     /// The cut of a section line through `points`, which looks to its left (or its right when
     /// `flip`), out to `depth`. Parallel pieces each give a stretch; a piece square to the first
     /// (a jog's step) cuts nothing. None when a piece runs at any other angle, or there is no
@@ -260,8 +269,48 @@ mod tests {
     }
 
     #[test]
+    #[test]
+    fn the_page_puts_the_cut_across_and_the_height_up() {
+        let cut =
+            SectionCut::of(&[at(1000.0, 0.0), at(6000.0, 0.0)], false, 10000.0, 7).expect("a cut");
+        assert_eq!(cut.page_of(at(3000.0, 500.0)), [2000.0, 500.0, 0.0]);
+    }
+
     fn a_piece_at_another_angle_is_refused() {
         let slanted = [at(0.0, 0.0), at(4000.0, 0.0), at(5000.0, 1000.0)];
         assert!(SectionCut::of(&slanted, false, 10000.0, 7).is_none());
+    }
+}
+
+impl Document {
+    /// The outlines a section view draws of its cut: the outline of each solid its plane cuts, on the
+    /// page (see [`SectionCut::page_of`]). Only solids that reach the cut's depth ahead of it are
+    /// taken, whole. Not yet drawn: what stands behind the cut, as a projection up to the depth.
+    #[must_use]
+    pub fn section_view_outlines(&self, cut: &SectionCut) -> Vec<Curve> {
+        let ahead =
+            |p: Point| (p[0] - cut.origin[0]) * cut.keep[0] + (p[1] - cut.origin[1]) * cut.keep[1];
+        let mut out = Vec::new();
+        for object in &self.state().objects {
+            let Some(body) = object.shape.body() else {
+                continue;
+            };
+            let Some((low, high)) = object.shape.bounds() else {
+                continue;
+            };
+            if ahead(high) < 0.0 || ahead(low).min(ahead(high)) > cut.depth {
+                continue;
+            }
+            for outline in cut_outlines(body, cut.origin, cut.keep, &[]) {
+                let Ok(points) = outline.sample() else {
+                    continue;
+                };
+                let page: Vec<Point> = points.iter().map(|p| cut.page_of(*p)).collect();
+                if let Ok(line) = Curve::polyline(page, false) {
+                    out.push(line);
+                }
+            }
+        }
+        out
     }
 }
