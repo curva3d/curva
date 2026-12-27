@@ -1285,11 +1285,11 @@ mod tests {
     fn ortho_keeps_to_the_axis_moved_furthest() {
         let base = Some([5.0, 5.0, 2.0]);
         assert_eq!(
-            constrained(&CPlane::WORLD_XY, [20.0, 8.0, 0.0], base, true, false),
+            constrained(&CPlane::WORLD_XY, [20.0, 8.0, 0.0], base, true, None),
             [20.0, 5.0, 2.0]
         );
         assert_eq!(
-            constrained(&CPlane::WORLD_XY, [7.0, -30.0, 0.0], base, true, false),
+            constrained(&CPlane::WORLD_XY, [7.0, -30.0, 0.0], base, true, None),
             [5.0, -30.0, 2.0]
         );
     }
@@ -1298,7 +1298,7 @@ mod tests {
     fn ortho_needs_a_last_point() {
         let ground = [20.0, 8.0, 0.0];
         assert_eq!(
-            constrained(&CPlane::WORLD_XY, ground, None, true, false),
+            constrained(&CPlane::WORLD_XY, ground, None, true, None),
             ground
         );
     }
@@ -1306,7 +1306,7 @@ mod tests {
     #[test]
     fn grid_snap_rounds_to_whole_units() {
         assert_eq!(
-            constrained(&CPlane::WORLD_XY, [1.4, -2.6, 0.0], None, false, true),
+            constrained(&CPlane::WORLD_XY, [1.4, -2.6, 0.0], None, false, Some(1.0)),
             [1.0, -3.0, 0.0]
         );
     }
@@ -1315,7 +1315,7 @@ mod tests {
     fn grid_snap_applies_along_the_ortho_axis() {
         let base = Some([0.5, 0.5, 0.0]);
         assert_eq!(
-            constrained(&CPlane::WORLD_XY, [9.7, 1.0, 0.0], base, true, true),
+            constrained(&CPlane::WORLD_XY, [9.7, 1.0, 0.0], base, true, Some(1.0)),
             [10.0, 0.5, 0.0]
         );
     }
@@ -1323,7 +1323,7 @@ mod tests {
     #[test]
     fn grid_snap_rounds_within_the_front_plane() {
         assert_eq!(
-            constrained(&CPlane::WORLD_XZ, [1.4, 0.0, 7.6], None, false, true),
+            constrained(&CPlane::WORLD_XZ, [1.4, 0.0, 7.6], None, false, Some(1.0)),
             [1.0, 0.0, 8.0]
         );
     }
@@ -1332,7 +1332,7 @@ mod tests {
     fn ortho_goes_straight_up_in_the_front_plane() {
         let base = Some([5.0, 0.0, 5.0]);
         assert_eq!(
-            constrained(&CPlane::WORLD_XZ, [7.0, 0.0, 30.0], base, true, false),
+            constrained(&CPlane::WORLD_XZ, [7.0, 0.0, 30.0], base, true, None),
             [5.0, 0.0, 30.0]
         );
     }
@@ -1341,7 +1341,7 @@ mod tests {
     fn ortho_follows_the_right_plane() {
         let base = Some([0.0, 2.0, 2.0]);
         assert_eq!(
-            constrained(&CPlane::WORLD_YZ, [0.0, 40.0, 3.0], base, true, false),
+            constrained(&CPlane::WORLD_YZ, [0.0, 40.0, 3.0], base, true, None),
             [0.0, 40.0, 2.0]
         );
     }
@@ -1349,7 +1349,7 @@ mod tests {
     fn with_nothing_on_the_point_is_unchanged() {
         let ground = [1.4, -2.6, 0.0];
         assert_eq!(
-            constrained(&CPlane::WORLD_XY, ground, Some([0.0; 3]), false, false),
+            constrained(&CPlane::WORLD_XY, ground, Some([0.0; 3]), false, None),
             ground
         );
     }
