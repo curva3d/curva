@@ -20,7 +20,7 @@ of our own, which can only be tried out once OPO has the roof.
 | Button Roof on the Objects toolbar, left click | **missing** | missing |  |
 | The same button, right click: Roof Styles | **missing** | missing |  |
 | The same button, held down: opens the toolbar Roofs | **missing** | missing |  |
-| Toolbar Roofs: Roof, From Curve, From Surface, Add Boundary, Subtract Boundary, Explode to slabs, Change Slope Angle | **missing** | partly: Roof, boundaries, explode, slope, edge, opening; From Curve and From Surface missing | One button for each way of making it |
+| Toolbar Roofs: Roof, From Curve, From Surface, Add Boundary, Subtract Boundary, Explode to slabs, Change Slope Angle | **missing** | partly: buttons for Roof, Add, Subtract, Slope, Explode, Edge and Opening on the Floors tab (checked against `command_bar/architecture.rs` and `tabs::FLOORS`, 28 Dec). Curves and 3Point are options of Roof (`roof.rs`); From Surface missing | One button for each way of making it |
 | Menu Roof: From Boundary, From Curve, From Surface, Add Boundary, Subtract Boundary, Explode to Roof Slabs, Change Slope Angle, Roof Styles | **missing** | partly: as the toolbar; From Curve and From Surface missing |  |
 | Command for roof styles, `vaRoofStyles` | **missing** | missing | `RoofStyles` in the description |
 
@@ -59,7 +59,7 @@ Steps in VisualARQ:
 
 | VisualARQ | Status | Curva | Curva Lite |
 |---|---| --- |---|
-| The option `3Point` | **waits on OPO** | missing |  |
+| The option `3Point` | **waits on OPO** | main: option of Roof, in `roof.rs` (28 Dec) |  |
 | A button for it | **unsure** | missing | The help names the option only |
 
 ### 3. From curves
