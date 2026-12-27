@@ -84,6 +84,7 @@ mod part_picking;
 mod plan_pages;
 mod printing;
 mod recovery;
+mod rotate_grip;
 mod scenes;
 mod screen_lines;
 mod scrolling;
