@@ -1,6 +1,6 @@
 //! `WallSetPath` (spec `docs/specs/opo-walls-and-doors.md` §3, after VisualARQ's): pick a wall,
-//! then a line, polyline or curve, and the wall follows the curve. Its path becomes the curve's
-//! run of points (a curve's sampled points), and the wall rebuilds from it as a grip move does.
+//! then a line or polyline, and the wall follows the curve. Its path becomes the curve's straight
+//! run, and the wall rebuilds from it as a grip move does.
 
 use super::wall_shapes::straight_run;
 use crate::Message;
@@ -39,22 +39,15 @@ impl Recipe for WallSetPath {
         let Some(&curve_id) = objects(cx, 1).first() else {
             return Ok(Made::default());
         };
-        let curve = cx
+        let run = cx
             .doc
             .state()
             .objects
             .iter()
             .find(|o| o.id == curve_id)
             .and_then(|o| o.shape.curve())
+            .and_then(straight_run)
             .ok_or_else(|| Message::new("error.wallsetpath.straight"))?;
-        // A line's or polyline's corners are kept as they are. A curve is followed through points
-        // along it: the wall is built from straight pieces between them, as any run is.
-        let run = match straight_run(curve) {
-            Some(run) => run,
-            None => curve
-                .sample()
-                .map_err(|_| Message::new("error.wallsetpath.straight"))?,
-        };
         // Repeated points are no corners; a path with no length at all is no path.
         let run = without_repeats(&run);
         if run.len() < 2 {
@@ -138,34 +131,22 @@ mod tests {
     }
 
     #[test]
-    fn a_curved_path_becomes_the_wall_path_through_the_curves_points() {
+    fn a_curved_curve_leaves_the_wall_as_it_was() {
         let mut doc = Document::default();
         let wall = doc.add_opo(
             OpoObject::new(WALL_TYPE).with_input(PATH, vec![[0.0, 0.0, 0.0], [5000.0, 0.0, 0.0]]),
         );
-        // A quarter arc of radius 5 m about the origin, from the x axis to the y axis.
-        let arc = Curve::arc(
-            [0.0, 0.0, 0.0],
-            [5000.0, 0.0, 0.0],
-            [0.0, 5000.0, 0.0],
-            [1.0, 0.0, 0.0],
-            [0.0, 1.0, 0.0],
-        )
-        .unwrap();
-        let expected = arc.sample().unwrap();
-        let arc = doc.add(arc);
+        let arc = doc.add(Curve::circle([0.0, -9000.0, 0.0], 1000.0).unwrap());
         let mut processor = crate::Processor::default();
         processor.submit(&mut doc, "wallsetpath");
         doc.select(&[wall]);
         processor.submit(&mut doc, "");
         doc.select(&[arc]);
         processor.submit(&mut doc, "");
-        let path = wall_path(&doc, wall);
-        assert!(path.len() > 2, "a curve is many points: {path:?}");
-        assert_eq!(path, expected);
-        let near = |p: [f64; 3], q: [f64; 3]| (0..3).all(|k| (p[k] - q[k]).abs() < 1e-6);
-        assert!(near(path[0], [5000.0, 0.0, 0.0]), "{:?}", path[0]);
-        assert!(near(*path.last().unwrap(), [0.0, 5000.0, 0.0]));
+        assert_eq!(
+            wall_path(&doc, wall),
+            vec![[0.0, 0.0, 0.0], [5000.0, 0.0, 0.0]]
+        );
     }
 
     /// The volume of a wall object's built solid, in mm³.
