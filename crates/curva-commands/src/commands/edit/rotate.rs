@@ -114,10 +114,15 @@ impl Recipe for Rotate {
             .collect();
         let copy = cx.toggle(COPY);
         let Some(angles) = turns(cx, centre, copy).filter(|angles| !angles.is_empty()) else {
-            return Ok(Made {
-                guides,
-                ..Made::default()
-            });
+            // Still asking for the angle: nothing to make yet. Enter at the angle step itself, with
+            // no angle, is the only ending that is an error; Enter at the centre takes its default.
+            if cx.previewing || cx.values.len() < 3 || cx.values.last() != Some(&Value::Empty) {
+                return Ok(Made {
+                    guides,
+                    ..Made::default()
+                });
+            }
+            return Err(Message::new("error.rotate.angle"));
         };
         let [x, y] = cx.plane();
         let changes: Vec<Change> = angles
@@ -130,7 +135,14 @@ impl Recipe for Rotate {
             changed_or_parts(cx, ids, changes[0], false, |_, _| None)?
         };
         made.guides.append(&mut guides);
-        made.message = Some(Message::with("done.rotate", vec![ids.len().to_string()]));
+        made.message = Some(if copy {
+            Message::with(
+                "done.rotate_copies",
+                vec![(ids.len() * changes.len()).to_string()],
+            )
+        } else {
+            Message::with("done.rotate", vec![ids.len().to_string()])
+        });
         Ok(made)
     }
 }
