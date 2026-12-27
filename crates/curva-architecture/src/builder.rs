@@ -88,6 +88,27 @@ fn new_failures_log(before: &[u64], failed: &[(Vec<u64>, String)]) -> Option<Str
     })
 }
 
+/// Where the walls stood before, as the bounds of their built copies, so the walls they met there
+/// let go of their corners: a moved wall's placement has moved already, its copy has not.
+fn bounds_before(doc: &Document, walls: &BTreeSet<u64>) -> Vec<Bounds> {
+    walls
+        .iter()
+        .filter_map(|&wall| {
+            let built = doc.opo_object(wall)?.built?;
+            let copy = doc.definitions().iter().find(|d| d.id == built)?;
+            copy.objects
+                .iter()
+                .filter_map(|o| o.shape.bounds())
+                .reduce(|(lo, hi), (a, b)| {
+                    (
+                        std::array::from_fn(|k| lo[k].min(a[k])),
+                        std::array::from_fn(|k| hi[k].max(b[k])),
+                    )
+                })
+        })
+        .collect()
+}
+
 /// What the objects out of date, and the walls and doors they change, now look like. A wall that
 /// cannot be built, or one of a type the builder does not know, keeps its copy.
 #[must_use]
@@ -129,22 +150,7 @@ pub fn rebuild(doc: &Document, stale: &[u64]) -> Vec<Rebuilt> {
     }
     // Where the walls stood before, so the walls they met there let go of their corners: their
     // built copies as built, where they stood (a moved wall's placement has moved already).
-    let was: Vec<Bounds> = walls
-        .iter()
-        .filter_map(|&wall| {
-            let built = doc.opo_object(wall)?.built?;
-            let copy = doc.definitions().iter().find(|d| d.id == built)?;
-            copy.objects
-                .iter()
-                .filter_map(|o| o.shape.bounds())
-                .reduce(|(lo, hi), (a, b)| {
-                    (
-                        std::array::from_fn(|k| lo[k].min(a[k])),
-                        std::array::from_fn(|k| hi[k].max(b[k])),
-                    )
-                })
-        })
-        .collect();
+    let was = bounds_before(doc, &walls);
     let unit = doc.state().unit.millimetres();
     let all = joins::walls(doc);
     let mut failed: Vec<(Vec<u64>, String)> = Vec::new();
