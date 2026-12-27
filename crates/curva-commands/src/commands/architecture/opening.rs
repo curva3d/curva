@@ -455,6 +455,25 @@ mod from_curves_tests {
     }
 
     #[test]
+    fn a_curve_above_a_slab_projects_down_onto_it_and_makes_its_hole() {
+        let (mut doc, slabs, curves) = two_slabs();
+        doc.translate(&curves[..1], [0.0, 0.0, 3000.0]);
+        let mut processor = Processor::default();
+        processor.submit(&mut doc, "opening");
+        processor.submit(&mut doc, FROM_CURVES);
+        doc.select(&curves[..1]);
+        processor.submit(&mut doc, "");
+        assert_eq!(holes_of(&doc, slabs[0]), 1, "the curve above makes a hole");
+        let ring = doc.opo_object(slabs[0]).expect("slab").inputs[&hole(0)].clone();
+        let x_lo = ring.iter().map(|p| p[0]).fold(f64::MAX, f64::min);
+        let y_lo = ring.iter().map(|p| p[1]).fold(f64::MAX, f64::min);
+        assert!(
+            (x_lo - 1000.0).abs() < 1e-6 && (y_lo - 1000.0).abs() < 1e-6,
+            "same place in plan"
+        );
+    }
+
+    #[test]
     fn a_curve_in_no_slab_is_skipped_and_the_run_says_so() {
         let (mut doc, slabs, _) = two_slabs();
         run(&mut doc, &["rectangle", "50000,0", "51000,1000"]);
