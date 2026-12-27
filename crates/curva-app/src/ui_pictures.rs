@@ -301,6 +301,8 @@ impl Curva {
         self.layout = layout::Layout::default();
         let column = curva_document::opo::OpoObject::new("structure-column");
         let id = self.doc.add_opo(column);
+        // Away from the house, so the column and its handle are not hidden by the walls.
+        self.doc.translate(&[id], [9000.0, -9000.0, 0.0]);
         self.doc.refresh_history();
         self.doc.select(&[id]);
         self.processor.submit(&mut self.doc, "ZoomSelected");
