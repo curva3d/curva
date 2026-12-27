@@ -6,10 +6,11 @@ use super::Say;
 use crate::*;
 
 /// Each detail's document text, and the key of its label.
-const DETAILS: [(&str, &str); 6] = [
+const DETAILS: [(&str, &str); 7] = [
     ("Project", "ui.settings.project_name"),
     ("ProjectNumber", "ui.settings.project_number"),
     ("DrawnBy", "ui.settings.drawn_by"),
+    ("CheckedBy", "ui.settings.checked_by"),
     ("Author", "ui.settings.author"),
     ("Subject", "ui.settings.subject"),
     ("North", "ui.settings.north"),
