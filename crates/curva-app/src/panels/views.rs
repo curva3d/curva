@@ -14,6 +14,8 @@ pub(crate) struct ViewsUi {
     pub(crate) asked_delete: Option<String>,
     /// How the list is grouped: by folder, kind or level.
     pub(crate) grouping: Grouping,
+    /// The New plan question, while it is open: each level's name, its height and whether it is ticked.
+    pub(crate) asked_plan: Option<Vec<(String, f64, bool)>>,
 }
 
 /// The frame a placed view gets, in sheet units, at the sheet's top left. The person can move or
@@ -38,6 +40,10 @@ impl Curva {
         if ui.button(new_view).clicked() {
             self.new_view();
         }
+        let new_plan = self.text.render(&Message::new("ui.views.new_plan"));
+        if ui.button(new_plan).clicked() {
+            self.ask_new_plan();
+        }
         let new_folder = self.text.render(&Message::new("ui.views.new_folder"));
         if ui.button(new_folder).clicked() {
             self.create_folder();
@@ -54,6 +60,7 @@ impl Curva {
             self.folder_rows(ui, sheet, &search);
         }
         self.ask_delete(ui);
+        self.plan_question(ui);
         if !search.is_empty()
             && self
                 .doc
