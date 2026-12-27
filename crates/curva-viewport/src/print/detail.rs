@@ -3,7 +3,7 @@
 //! edge; a shaded one prints the lines in front, from the exact hidden lines Make2D draws, so a
 //! solid hides what is behind it. Section fills print in their colours.
 
-use super::{Placing, PrintColour, Style, marks_of, plan, prints, shape_lines, style_of};
+use super::{Placing, PrintColour, Style, join, marks_of, plan, prints, shape_lines, style_of};
 use crate::Camera;
 use crate::page_hatch::{HatchScale, MODEL_VIEW_DENOMINATOR, PageSpace};
 use curva_document::annotation::Annotation;
@@ -327,23 +327,24 @@ fn fill_marks(
     marks: &mut Vec<Mark>,
 ) -> Vec<String> {
     let (camera, placing) = (picture.camera, picture.placing);
+    // The faces of solids with the same fills and colour are joined into one body, so a wall and
+    // the slab it stands on print as one outline; other materials stay apart.
+    let mut bodies: Vec<(String, u64, Vec<[f32; 3]>, Vec<join::Face>)> = Vec::new();
     for section in sections(state, cuts, |object| {
         prints(state, object, &detail.hidden_layers).is_some()
     }) {
-        let contours: Vec<Vec<[f64; 2]>> = section
+        let face: join::Face = section
             .loops
             .iter()
             .filter_map(|outline| outline.sample().ok())
             .map(|points| in_front(&points, true, camera))
             .filter_map(|points| placing.outline(&points))
             .collect();
-        if !contours.is_empty() {
-            for colour in &section.fills {
-                marks.push(Mark::Fill {
-                    contours: contours.clone(),
-                    colour: colour_mode.ink(*colour),
-                    source: Some(section.object),
-                });
+        if !face.is_empty() {
+            let key = join::body_key(&section.fills, section.colour);
+            match bodies.iter_mut().find(|(k, ..)| *k == key) {
+                Some((_, _, _, faces)) => faces.push(face),
+                None => bodies.push((key, section.object, section.fills.clone(), vec![face])),
             }
         }
         let hatch = Style {
@@ -354,6 +355,17 @@ fn fill_marks(
         for &(a, b) in &section.hatch {
             let line = in_front(&[a, b], false, camera);
             push_lines(placing.line(&line), section.object, &hatch, marks);
+        }
+    }
+    for (_, object, fills, faces) in bodies {
+        // One outline for the faces of one material and style, joined where they meet.
+        let contours: Vec<Vec<[f64; 2]>> = join::union(&faces);
+        for colour in &fills {
+            marks.push(Mark::Fill {
+                contours: contours.clone(),
+                colour: colour_mode.ink(*colour),
+                source: Some(object),
+            });
         }
     }
     if plan::is_plan(cuts) {
