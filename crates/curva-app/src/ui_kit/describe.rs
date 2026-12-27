@@ -2,7 +2,7 @@
 //! short line on what it does (`docs/specs/ui-frame.md`, step 4b). The words come from
 //! `crates/curva-commands/locales/en-about.txt`, through [`crate::descriptions`].
 
-use super::{ITEM_GAP, MENU_GAP, TIGHT_GAP, colours};
+use super::{ITEM_GAP, MENU_GAP, colours};
 use eframe::egui;
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -63,7 +63,7 @@ pub(crate) fn described_beside(
 
 /// The whole of a text that is shown cut short, whatever the setting for descriptions.
 pub(crate) fn whole_text(response: egui::Response, text: String) -> egui::Response {
-    response.on_hover_text(text)
+    tip(response, egui::RectAlign::BOTTOM, || text.into())
 }
 
 fn show(
@@ -74,24 +74,50 @@ fn show(
     if !SHOWN.load(Ordering::Relaxed) || hushed(&response) {
         return response;
     }
+    tip(response, place, what)
+}
+
+fn tip(
+    response: egui::Response,
+    place: egui::RectAlign,
+    what: impl FnOnce() -> Description,
+) -> egui::Response {
     let mut tooltip = if response.enabled() {
         egui::Tooltip::for_enabled(&response)
     } else {
         egui::Tooltip::for_disabled(&response)
     };
-    tooltip.popup = tooltip.popup.align(place).gap(MENU_GAP);
+    tooltip.popup = tooltip
+        .popup
+        .align(place)
+        .gap(MENU_GAP)
+        .frame(super::tip_frame());
     tooltip.show(|ui| {
         let what = what();
-        ui.spacing_mut().item_spacing = egui::vec2(ITEM_GAP, TIGHT_GAP);
-        ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
-        ui.horizontal(|ui| {
-            ui.label(egui::RichText::new(what.name).color(colours::text()));
-            if !what.keys.is_empty() {
-                ui.label(super::quiet(what.keys));
-            }
-        });
+        ui.spacing_mut().item_spacing = egui::vec2(ITEM_GAP, 0.0);
+        ui.set_max_width(super::TIP_WIDEST - 2.0 * super::OPTION_PAD);
+        let ink = colours::on_text();
+        let small = super::small_font();
+        let words = |text: String, ink: egui::Color32| {
+            egui::RichText::new(text).font(small.clone()).color(ink)
+        };
+        // A name alone reads as the words themselves; over a line it is the heavier of the two.
+        let name = words(what.name, ink);
+        let name = if what.line.is_empty() {
+            name
+        } else {
+            name.font(super::semibold(super::SMALL_FONT))
+        };
+        if what.keys.is_empty() {
+            ui.label(name);
+        } else {
+            ui.horizontal(|ui| {
+                ui.label(name);
+                ui.label(words(what.keys, ink.gamma_multiply(super::KEYS_INK)));
+            });
+        }
         if !what.line.is_empty() {
-            ui.label(super::quiet(what.line));
+            ui.label(words(what.line, ink.gamma_multiply(super::LINE_INK)));
         }
     });
     response

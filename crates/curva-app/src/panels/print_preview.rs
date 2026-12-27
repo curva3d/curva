@@ -119,14 +119,14 @@ impl Preview {
 
 /// The preview's page drawn into `rect`, white paper with its marks; fills show as outlines.
 pub(crate) fn paint_page(ui: &egui::Ui, page: &Page, rect: egui::Rect) {
-    let painter = ui.painter_at(rect);
     let [width, height] = page.size;
     let scale = (rect.width() as f64 / width).min(rect.height() as f64 / height);
     let paper = egui::Rect::from_center_size(
         rect.center(),
         egui::vec2((width * scale) as f32, (height * scale) as f32),
     );
-    painter.rect_filled(paper, 0.0, egui::Color32::WHITE);
+    crate::ui_kit::page_ground(ui.painter(), paper);
+    let painter = ui.painter_at(rect);
     let at = |p: [f64; 2]| {
         egui::pos2(
             paper.min.x + (p[0] * scale) as f32,

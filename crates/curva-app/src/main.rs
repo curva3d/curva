@@ -44,8 +44,8 @@ mod command_jobs;
 mod command_line;
 mod corner;
 mod cplane_history;
-mod curtain_height;
 mod curtain_ends;
+mod curtain_height;
 mod descriptions;
 mod desktop;
 mod dimension_edit;
@@ -54,7 +54,9 @@ mod door_head;
 mod dots;
 mod drawing_aids;
 mod file_dialogs;
+mod file_templates;
 mod flat_space;
+mod focus_view;
 mod gestures;
 mod grid;
 mod grip_drag;
@@ -87,6 +89,7 @@ mod panels;
 mod part_picking;
 mod plan_pages;
 mod printing;
+mod recent;
 mod recovery;
 mod rotate_grip;
 mod scenes;
@@ -96,7 +99,9 @@ mod section_depth;
 mod selection_filter;
 mod selection_menu;
 mod settings;
+mod settings_general;
 mod sheet_export;
+mod sheet_thumbs;
 mod sheets;
 mod sheets_png;
 mod shortcut_profile;
@@ -106,6 +111,7 @@ mod side_dimensions;
 mod size_dimensions;
 mod sketchup_import;
 mod slab_edit;
+mod start_card;
 mod status_bar;
 mod style_panel;
 mod styles;
@@ -116,6 +122,7 @@ mod ui_checks;
 mod ui_kit;
 mod ui_pictures;
 mod updates;
+mod view_glide;
 mod viewports;
 mod wall_arrows;
 mod wall_dimensions;
@@ -123,6 +130,7 @@ mod wall_edit;
 mod wall_handles;
 mod wall_rotate;
 mod window_sill_head;
+mod workspaces;
 
 #[allow(clippy::wildcard_imports)]
 use arrangement::{Shown, Split, pane_rects};
@@ -144,9 +152,8 @@ use curva_viewport::{
 use eframe::egui;
 use std::sync::Arc;
 use ui_kit::{
-    BOX_MIN_DRAG, COPIED_FOR, DOUBLE_CLICK, FOCUS_TAB, GROUP_FADE, HOLD_AFTER, NOTICE_GLOW,
-    RESIZE_REACH, SHADOW_ROOM, SKETCH_STEP, SLIDE_TIME, SNAP_MARKER_SIZE, TOP_BAR_HEIGHT,
-    VIEW_TITLE_HEIGHT,
+    BOX_MIN_DRAG, COPIED_FOR, DOUBLE_CLICK, GROUP_FADE, HOLD_AFTER, NOTICE_GLOW, RESIZE_REACH,
+    SHADOW_ROOM, SKETCH_STEP, SLIDE_TIME, SNAP_MARKER_SIZE, TOP_BAR_HEIGHT, VIEW_TITLE_HEIGHT,
 };
 
 /// How close to a curve a click must be, in pixels.
@@ -173,6 +180,7 @@ struct Curva {
     processor: Processor,
     /// The system's file dialogs for commands that ask for a file.
     file_dialogs: FileDialogs,
+    file_templates: file_templates::FileTemplates,
     /// The Print panel's choices and its waiting save dialog.
     print_panel: panels::print::PrintPanel,
     /// The layout open in the viewport area, if any.
@@ -244,6 +252,8 @@ struct Curva {
     autosave: Option<recovery::Autosave>,
     /// Where the panels are.
     layout: layout::Layout,
+    /// The arrangements kept under a name.
+    workspaces: workspaces::Workspaces,
     /// The user's settings: theme, glass or solid panels, grid.
     settings: theme::Settings,
     /// A panel whose cross was clicked, while asking whether to close it.
@@ -274,6 +284,8 @@ struct Curva {
     mouse: MouseState,
     /// A model left behind by a crash, and the update check and download.
     startup: Startup,
+    /// The card on an empty model, and the files opened last.
+    start: start_card::StartCard,
     /// The panels' focus, sliding and dragging.
     frames: Frames,
     /// The undo steps of drags on numbers in the panels: one drag is one step.
@@ -294,12 +306,12 @@ impl Curva {
         let (left_behind, autosave) = autosaving(&doc, benchmark);
         let panes = starting_panes(&mut doc, benchmark);
         let (settings, command_bar) = settings_and_bar(benchmark);
-        let print_panel = panels::print::PrintPanel::from_choices(&settings.print);
         Self {
             doc,
             processor: command_processor(benchmark.is_none()),
             file_dialogs: FileDialogs::default(),
-            print_panel,
+            file_templates: file_templates::FileTemplates::default(),
+            print_panel: panels::print::PrintPanel::from_choices(&settings.print),
             sheets: Sheets::default(),
             pane_areas: [None; VIEW_SLOTS],
             section_fills: SectionFills::default(),
@@ -346,6 +358,7 @@ impl Curva {
             closing: None,
             window_rect: egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1280.0, 800.0)),
             layout: kept(layout::file(), benchmark, layout::Layout::load),
+            workspaces: kept(workspaces::file(), benchmark, workspaces::Workspaces::load),
             last_aim: None,
             held_aim: None,
             clipboard: Vec::new(),
@@ -357,6 +370,7 @@ impl Curva {
             assistant: AssistantPanel::default(),
             gumball_state: GumballState::default(),
             mouse: MouseState::default(),
+            start: start_card::StartCard::default(),
             startup: Startup::after(left_behind),
             frames: Frames::default(),
             drags: Default::default(),
@@ -414,13 +428,11 @@ fn command_processor(dialogs: bool) -> Processor {
 /// draws with it (decision 0028).
 fn install_renderers(context: &eframe::CreationContext<'_>) {
     context.egui_ctx.set_fonts(theme::fonts());
+    context.egui_ctx.add_plugin(ui_kit::SoftShadows::default());
     let Some(state) = context.wgpu_render_state.as_ref() else {
         return;
     };
-    let mut renderer = LineRenderer::new(&state.device, state.target_format);
-    // Software graphics, as over some remote desktops, show the glass's tint alone.
-    renderer
-        .set_blur(state.adapter.get_info().device_type != eframe::egui_wgpu::wgpu::DeviceType::Cpu);
+    let renderer = LineRenderer::new(&state.device, state.target_format);
     let mut egui_renderer = state.renderer.write();
     egui_renderer.callback_resources.insert(renderer);
     let seed = curva_viewport::PilotSeed {
@@ -531,6 +543,13 @@ impl Curva {
         self.close_prompt(ui);
     }
 
+    /// What is asked over the window about the model's unit, a workspace or a closed panel.
+    fn questions(&mut self, ctx: &egui::Context) {
+        self.unit_question(ctx);
+        self.workspace_question(ctx);
+        self.close_question(ctx);
+    }
+
     /// Keeps the open model in step with the settings and with the files it links to.
     fn follow_document(&mut self, ctx: &egui::Context) {
         // Opening or starting a model makes a new document, so its undo limits are set here.
@@ -587,8 +606,8 @@ impl Curva {
         self.dialogs(ui);
         self.mesh_panel(ui.ctx());
         self.sketchup_import_window(ui);
-        self.unit_question(ui.ctx());
-        self.close_question(ui.ctx());
+        self.file_template_windows(ui.ctx());
+        self.questions(ui.ctx());
         if let Some(autosave) = &mut self.autosave {
             autosave.tick(&self.doc, std::time::Instant::now());
         }
@@ -610,8 +629,10 @@ impl Curva {
         self.frame_benchmark();
         egui::CentralPanel::default()
             .frame(ui_kit::window_frame())
-            .show(ui, |ui| self.viewports(ui, free, reach));
+            .show(ui, |ui| self.gliding_viewports(ui, free, reach));
         self.view_frames(ui.ctx(), free);
+        self.start_card(ui.ctx(), free);
+        self.rest_pointer(ui.ctx());
         if self.processor.take_typed_used() {
             self.typed.clear();
         }

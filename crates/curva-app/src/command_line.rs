@@ -156,7 +156,14 @@ impl Curva {
             &matches,
             (self.highlight, follow),
             |name| self.about_command(ui.ctx(), name),
+            |name| self.kind_of_command(name),
         )
+    }
+
+    /// The tab command `name` stands in, as the lists of commands show at the end of its row.
+    fn kind_of_command(&self, name: &str) -> String {
+        command_bar::tab_name(name)
+            .map_or_else(String::new, |tab| self.text.render(&Message::new(tab)))
     }
 
     /// Whether the command line takes the keyboard back this frame: not while a layer is being
@@ -218,6 +225,9 @@ impl Curva {
     /// goes. With nothing running and nothing typed the selection is cleared.
     pub(crate) fn escape(&mut self) {
         if !self.processor.is_running() && self.typed.is_empty() {
+            if self.doc.selection().is_empty() {
+                self.wake_focus();
+            }
             self.select_nothing();
         }
         self.typed.clear();

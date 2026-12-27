@@ -343,7 +343,6 @@ impl Curva {
         let painter = grips::handle_painter(ui, rect);
         let colour = grips::dimension_colour(ui);
         let font = grips::dimension_font();
-        let panel = crate::ui_kit::colours::panel();
         for mark in &shown {
             grips::dimension_marks(&painter, &mark.marks, colour);
         }
@@ -367,7 +366,6 @@ impl Curva {
                 &format!("{value:.0}"),
                 &font,
                 colour,
-                panel,
             );
             let response = ui.interact(
                 label_rect,

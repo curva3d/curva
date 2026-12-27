@@ -26,7 +26,7 @@ mod raster;
 
 pub use fit::{fit_page, fit_scale};
 
-pub use raster::page_png;
+pub use raster::{page_png, page_rgb};
 
 /// The Paper style's line weights, in paper millimetres (spec `views-and-styles.md`, Paper). They
 /// are set here, in one place, so a view can change them later.
@@ -774,6 +774,9 @@ mod tests {
         doc.set_space(Some(sheet));
         doc.add_annotation(curva_document::annotation::Annotation::Text(
             curva_document::annotation::Text {
+                columns: Vec::new(),
+                heading_rows: 0,
+                total_rows: 0,
                 content: "AB".to_owned(),
                 origin: [20.0, 20.0, 0.0],
                 x: [1.0, 0.0, 0.0],
