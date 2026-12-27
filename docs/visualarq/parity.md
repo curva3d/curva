@@ -1,6 +1,6 @@
 # VisualARQ parity: where Curva stands
 
-Set beside every VisualARQ command and option in `docs/commands/visualarq-reference.md`, as found in the code and in the branches on 27 December 2026.
+Set beside every VisualARQ command and option in `docs/commands/visualarq-reference.md`, as found in the code and in the branches on 27 December 2026. The command-by-command table at the end was checked on 28 December 2026 against main at 206a6ca0f and every origin/check/ branch.
 
 **Status, in order of certainty**
 
@@ -296,3 +296,146 @@ Sorted by how much an architect would miss each item. Sizes are rough: S is a fe
 15. **Guides and guide grids**: branch `check/guides`. Size S.
 16. **Clashes** with a report: branch `check/clash`. Size M.
 17. **Export**: IFC PRs open; DWG layouts and version choice in PR #1655 and #1312. Size M.
+
+---
+
+## Command by command, against main and every check branch (28 December 2026)
+
+One line per command in the reference. "In main" is registered on `origin/main` at 206a6ca0f. "On branch" names up to three `check/` branches that register it (several share one base, so a count is not a measure of work); "On a non-check branch" names the remote branch that holds it outside `check/`. "Missing" is on no remote branch at all. Options are **not checked** command by command in this pass: the option tables above are the record for options, and an option's status is not known from this table.
+
+| Command | Reference section | Where it stands | Options |
+|---|---|---|---|
+| `vaAbout` | Not in a reference row | Missing | Options not checked |
+| `vaAddInterferences` | Editing | Missing | Options not checked |
+| `vaAddSolids` | Editing | On branch: check/arch-solids, check/arch-solids-2, check/arch-solids-review | Options not checked |
+| `vaAnnotation` | Documentation | Missing | Options not checked |
+| `vaAnnotationStyles` | Documentation | Missing | Options not checked |
+| `vaBeam` | Building objects | On branch: check/beam-cuts, check/beam-cuts-fixes, check/beam-meets-wall, and 172 more | Options not checked |
+| `vaBeamStyles` | Building objects | On a non-check branch: ui-step7d-styles | Options not checked |
+| `vaClashTests` | Exchange and checking | Missing | Options not checked |
+| `vaClashes` | Exchange and checking | Missing | Options not checked |
+| `vaColumn` | Building objects | On branch: check/beam-cuts, check/beam-cuts-fixes, check/beam-meets-wall, and 172 more | Options not checked |
+| `vaColumnExtend` | Building objects | On branch: check/beam-cuts, check/beam-cuts-fixes, check/column-height, and 23 more | Options not checked |
+| `vaColumnStyles` | Building objects | On a non-check branch: ui-step7d-styles | Options not checked |
+| `vaCurtainWall` | Building objects | In main | Options not checked |
+| `vaCurtainWallExtend` | Building objects | Missing | Options not checked |
+| `vaCurtainWallStyles` | Building objects | Missing | Options not checked |
+| `vaDoor` | Building objects | In main | Options not checked |
+| `vaDoorStyles` | Building objects | On a non-check branch: ui-step7d-styles | Options not checked |
+| `vaElement` | Building objects | On branch: check/dimension-paper-size, check/element, check/fill-rule, and 19 more | Options not checked |
+| `vaElementStyles` | Building objects | Missing | Options not checked |
+| `vaExportToDWG` | Exchange and checking | Missing | Options not checked |
+| `vaExtractSolids` | Editing | On branch: check/arch-solids, check/arch-solids-2, check/arch-solids-review | Options not checked |
+| `vaFillet` | Editing | In main | Options not checked |
+| `vaFlip` | Editing | In main | Options not checked |
+| `vaFurniture` | Building objects | On branch: check/dimension-paper-size, check/fill-rule, check/furniture, and 18 more | Options not checked |
+| `vaFurnitureStyles` | Building objects | Missing | Options not checked |
+| `vaGuide` | Documentation | Missing | Options not checked |
+| `vaGuideGrid` | Documentation | Missing | Options not checked |
+| `vaGuideStyles` | Documentation | Missing | Options not checked |
+| `vaHelp` | Not in a reference row | Missing | Options not checked |
+| `vaLevels` | Levels, plans and sections | In main | Options not checked |
+| `vaLicense` | Not in a reference row | Missing | Options not checked |
+| `vaOpening` | Building objects | On branch: check/controls-railing, check/door-kind, check/furniture-main, and 28 more | Options not checked |
+| `vaOpeningArray` | Building objects | On branch: check/old-visualarq-openings, check/openings-options-main, check/small-tools, and 1 more | Options not checked |
+| `vaOpeningElevation` | Documentation | On branch: check/controls-railing, check/elevation-fixes, check/elevation-prompts, and 12 more | Options not checked |
+| `vaOpeningElevationStyles` | Documentation | Missing | Options not checked |
+| `vaOpeningStyles` | Building objects | Missing | Options not checked |
+| `vaPlanView` | Levels, plans and sections | Missing | Options not checked |
+| `vaPlanViewStyles` | Levels, plans and sections | Missing | Options not checked |
+| `vaProfileFromCurve` | Not in a reference row | On branch: check/profiles, check/profiles-2, check/profiles-3, and 1 more | Options not checked |
+| `vaProfileFromCurves` | Not in a reference row | Missing | Options not checked |
+| `vaProfiles` | Not in a reference row | Missing | Options not checked |
+| `vaProperties` | Not in a reference row | In main as the Properties panel (not a command) | Options not checked |
+| `vaRailing` | Building objects | On branch: check/controls-railing, check/ifc-railings, check/ifc-railings-main, and 22 more | Options not checked |
+| `vaRailingStyles` | Building objects | Missing | Options not checked |
+| `vaRemoveInterferences` | Editing | Missing | Options not checked |
+| `vaRoof` | Building objects | On branch: check/beam-cuts, check/beam-cuts-fixes, check/beam-meets-wall, and 106 more | Options not checked |
+| `vaRoofAdd` | Building objects | On branch: check/beam-cuts, check/beam-cuts-fixes, check/beam-meets-wall, and 100 more | Options not checked |
+| `vaRoofChangeSlopeAngle` | Building objects | On branch: check/beam-cuts, check/beam-cuts-fixes, check/beam-meets-wall, and 100 more | Options not checked |
+| `vaRoofExplode` | Building objects | On branch: check/beam-cuts, check/beam-cuts-fixes, check/beam-meets-wall, and 100 more | Options not checked |
+| `vaRoofStyles` | Building objects | Missing | Options not checked |
+| `vaRoofSubtract` | Building objects | On branch: check/beam-cuts, check/beam-cuts-fixes, check/beam-meets-wall, and 100 more | Options not checked |
+| `vaSection` | Levels, plans and sections | In main | Options not checked |
+| `vaSectionAddJog` | Levels, plans and sections | On branch: check/section-line-grips, check/section-lines, check/section-lines-2, and 1 more | Options not checked |
+| `vaSectionRemoveJog` | Levels, plans and sections | On branch: check/section-line-grips, check/section-lines, check/section-lines-2, and 1 more | Options not checked |
+| `vaSectionReverse` | Levels, plans and sections | Missing | Options not checked |
+| `vaSectionStyles` | Levels, plans and sections | Missing | Options not checked |
+| `vaSectionView` | Levels, plans and sections | Missing | Options not checked |
+| `vaSectionViewStyles` | Levels, plans and sections | Missing | Options not checked |
+| `vaSections` | Levels, plans and sections | Missing | Options not checked |
+| `vaSelAll` | Not in a reference row | In main | Options not checked |
+| `vaSelAnnotation` | Not in a reference row | Missing | Options not checked |
+| `vaSelBeam` | Not in a reference row | In main | Options not checked |
+| `vaSelColumn` | Not in a reference row | In main | Options not checked |
+| `vaSelCurtainWall` | Not in a reference row | Missing | Options not checked |
+| `vaSelDoor` | Not in a reference row | On branch: check/select-by-type | Options not checked |
+| `vaSelElement` | Not in a reference row | Missing | Options not checked |
+| `vaSelFurniture` | Not in a reference row | Missing | Options not checked |
+| `vaSelGuide` | Not in a reference row | Missing | Options not checked |
+| `vaSelOpeningElevation` | Not in a reference row | Missing | Options not checked |
+| `vaSelPlanView` | Not in a reference row | Missing | Options not checked |
+| `vaSelRailing` | Not in a reference row | Missing | Options not checked |
+| `vaSelRoof` | Not in a reference row | Missing | Options not checked |
+| `vaSelSameStyle` | Not in a reference row | Missing | Options not checked |
+| `vaSelSameType` | Not in a reference row | Missing | Options not checked |
+| `vaSelSection` | Not in a reference row | Missing | Options not checked |
+| `vaSelSectionView` | Not in a reference row | Missing | Options not checked |
+| `vaSelSlab` | Not in a reference row | In main | Options not checked |
+| `vaSelSpace` | Not in a reference row | Missing | Options not checked |
+| `vaSelStair` | Not in a reference row | On branch: check/select-by-type | Options not checked |
+| `vaSelTable` | Not in a reference row | Missing | Options not checked |
+| `vaSelTag` | Not in a reference row | Missing | Options not checked |
+| `vaSelWall` | Not in a reference row | In main | Options not checked |
+| `vaSelWindow` | Not in a reference row | In main | Options not checked |
+| `vaSetView` | Levels, plans and sections | Missing | Options not checked |
+| `vaSlab` | Building objects | In main | Options not checked |
+| `vaSlabAdd` | Building objects | On branch: check/old-visualarq-editing, check/shared-settings, check/slab-notes, and 6 more | Options not checked |
+| `vaSlabStyles` | Building objects | On a non-check branch: ui-step7d-styles | Options not checked |
+| `vaSlabSubtract` | Building objects | On branch: check/old-visualarq-editing, check/shared-settings, check/slab-notes, and 6 more | Options not checked |
+| `vaSlabSubtractStairClearance` | Building objects | On branch: check/drag-refusals, check/ifc-stairs, check/ifc-stairs-main, and 59 more | Options not checked |
+| `vaSpace` | Documentation | On branch: check/area-plan, check/area-plan-review, check/beam-meets-wall, and 105 more | Options not checked |
+| `vaSpaceSetContour` | Documentation | On branch: check/space-edit, check/space-edit-review | Options not checked |
+| `vaSpaceStyles` | Documentation | Missing | Options not checked |
+| `vaSpatialElementSet` | Documentation | Missing | Options not checked |
+| `vaSpatialElementUnset` | Documentation | Missing | Options not checked |
+| `vaSplit` | Editing | In main | Options not checked |
+| `vaStair` | Building objects | On branch: check/drag-refusals, check/ifc-stairs, check/ifc-stairs-main, and 60 more | Options not checked |
+| `vaStairClearanceContour` | Building objects | On branch: check/drag-refusals, check/ifc-stairs, check/ifc-stairs-main, and 60 more | Options not checked |
+| `vaStairStyles` | Building objects | Missing | Options not checked |
+| `vaStyleProperties` | Not in a reference row | Missing | Options not checked |
+| `vaSubtractSolids` | Editing | On branch: check/arch-solids, check/arch-solids-2, check/arch-solids-review | Options not checked |
+| `vaTable` | Documentation | On branch: check/area-plan, check/area-plan-review, check/beam-meets-wall, and 66 more | Options not checked |
+| `vaTableExport` | Documentation | On branch: check/beam-meets-wall, check/beams-cols, check/beams-notes, and 22 more | Options not checked |
+| `vaTableStyles` | Documentation | Missing | Options not checked |
+| `vaTables` | Documentation | Missing | Options not checked |
+| `vaTag` | Documentation | On branch: check/beam-cuts, check/beam-cuts-fixes, check/beam-meets-wall, and 58 more | Options not checked |
+| `vaTagStyles` | Documentation | Missing | Options not checked |
+| `vaUpdate` | Not in a reference row | Missing | Options not checked |
+| `vaWall` | Building objects | In main | Options not checked |
+| `vaWallExtend` | Building objects | On branch: check/curtain-extend, check/wall-top | Options not checked |
+| `vaWallFromSolid` | Building objects | On branch: check/slab-shape, check/slab-shape-review, check/slab-wall-group-build, and 4 more | Options not checked |
+| `vaWallSetCustomSolid` | Building objects | Missing | Options not checked |
+| `vaWallSetPath` | Building objects | In main | Options not checked |
+| `vaWallStyles` | Building objects | On a non-check branch: ui-step7d-styles | Options not checked |
+| `vaWindow` | Building objects | In main | Options not checked |
+| `vaWindowStyles` | Building objects | On a non-check branch: ui-step7d-styles | Options not checked |
+
+### Missing from every branch, in the order an architect would miss them
+
+1. `vaPlanView`, `vaPlanViewStyles`: plan views placed in the model, with view depth, scale and automatic update.
+2. `vaSectionView`, `vaSectionViewStyles`: the 2D drawing made from a section line.
+3. `vaGuide`, `vaGuideGrid`, `vaGuideStyles`: named grid lines that placed objects move with.
+4. `vaSetView`: levels and sub-levels, hiding and isolating levels, saved level states.
+5. `vaExportToDWG`: export of one or several layouts (DWG is a required round trip; see the interoperability rule).
+6. `vaTables`, `vaTableStyles`: schedules. (`Table` itself is on branches; the plural and the styles are not.)
+7. `vaSpaceStyles`, `vaSpatialElementSet`, `vaSpatialElementUnset`: rooms from a contour, with name and area.
+8. `vaTagStyles`, `vaAnnotation`, `vaAnnotationStyles`: tags that follow an object, and 2D symbols.
+9. `vaSections`, `vaSectionReverse`, `vaSectionStyles`: the section line as a whole, reversing it, and its style (jogs are on branches).
+10. `vaClashes`, `vaClashTests`, `vaAddInterferences`, `vaRemoveInterferences`: clashes and tight clearances, with a report.
+11. `vaWallSetCustomSolid`: a wall from a custom solid.
+12. `vaCurtainWallExtend`, `vaCurtainWallStyles`: curtain wall extension and styles.
+13. Style managers: `vaRoofStyles`, `vaStairStyles`, `vaRailingStyles`, `vaElementStyles`, `vaFurnitureStyles`, `vaOpeningStyles`, `vaOpeningElevationStyles`, `vaAnnotationStyles`, `vaSectionViewStyles`. (Wall, door, window, column, beam and slab styles are on non-check branches.)
+14. `vaProfiles`, `vaProfileFromCurves`: custom profiles for beams and columns.
+15. Selection by type: `vaSelAnnotation`, `vaSelCurtainWall`, `vaSelElement`, `vaSelFurniture`, `vaSelGuide`, `vaSelOpeningElevation`, `vaSelPlanView`, `vaSelRailing`, `vaSelRoof`, `vaSelSameStyle`, `vaSelSameType`, `vaSelSection`, `vaSelSectionView`, `vaSelSpace`, `vaSelTable`, `vaSelTag`.
+16. Program and UI: `vaStyleProperties`, `vaUpdate`, `vaHelp`, `vaAbout`, `vaLicense`. These may be left out; the Properties panel is in main.
