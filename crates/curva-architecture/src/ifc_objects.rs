@@ -10,7 +10,7 @@ use crate::walls::{WALL_TYPE, WallSettings};
 use crate::windows::{Kind, WINDOW_TYPE, Window};
 use curva_document::Document;
 use curva_document::opo::{Host, OpoObject, PATH};
-use curva_ifc::import::{Imported, LayerStack, Outline, Prism};
+use curva_ifc::import::{Cut, Imported, LayerStack, Outline, Prism};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 
@@ -132,13 +132,9 @@ fn layers_json(stack: &Stack) -> Value {
 
 /// The wall a prism is, when it is one: a rectangle, extruded straight up (or down), with nothing cut.
 pub(crate) fn wall_of(prism: &Prism) -> Option<WallPlan> {
-    // A wall with openings cut into it stays a solid: its openings are the kernel's cuts, and a door in
-    // one is drawn in the hole, not cut again.
-    if !prism.holes.is_empty()
-        || !prism.clips.is_empty()
-        || !prism.cuts.is_empty()
-        || prism.depth <= 0.0
-    {
+    // Its openings (cuts) are checked on the wall by `openings_ok`: a filled one is left to its door
+    // or window, which makes the hole itself.
+    if !prism.holes.is_empty() || !prism.clips.is_empty() || prism.depth <= 0.0 {
         return None;
     }
     let Outline::Polygon(c) = &prism.outer else {
@@ -189,13 +185,13 @@ pub(crate) fn wall_of(prism: &Prism) -> Option<WallPlan> {
 /// The slab a prism is, when it is one: a vertical extrusion of a flat polygon outline with polygon
 /// holes, with nothing cut or clipped.
 pub(crate) fn slab_of(prism: &Prism) -> Option<SlabPlan> {
-    if !prism.clips.is_empty() || !prism.cuts.is_empty() || prism.depth <= 0.0 {
+    if !prism.clips.is_empty() || prism.depth <= 0.0 {
         return None;
     }
     let Outline::Polygon(outer) = &prism.outer else {
         return None;
     };
-    let holes = prism
+    let mut holes = prism
         .holes
         .iter()
         .map(|h| match h {
@@ -215,6 +211,10 @@ pub(crate) fn slab_of(prism: &Prism) -> Option<SlabPlan> {
     {
         return None;
     }
+    // An opening through the slab is a hole in its outline.
+    for cut in &prism.cuts {
+        holes.push(cut_footprint(cut, base_z, prism.depth)?);
+    }
     let base = if d[2] < 0.0 {
         base_z - prism.depth
     } else {
@@ -226,6 +226,24 @@ pub(crate) fn slab_of(prism: &Prism) -> Option<SlabPlan> {
         base,
         thickness: prism.depth,
     })
+}
+
+/// The outline an opening makes in a slab's plane at height `z`, when the opening is horizontal and as
+/// deep as the slab (`depth`). An opening that runs at an angle or only part way keeps the slab solid.
+fn cut_footprint(cut: &Cut, z: f64, depth: f64) -> Option<Vec<P>> {
+    if cut.x[2].abs() > 1e-9 || cut.y[2].abs() > 1e-9 || cut.size[2] < depth - TOL {
+        return None;
+    }
+    let (ox, oy) = (cut.corner[0], cut.corner[1]);
+    let at = |s: f64, t: f64| {
+        [
+            ox + cut.x[0] * s + cut.y[0] * t,
+            oy + cut.x[1] * s + cut.y[1] * t,
+            z,
+        ]
+    };
+    let (a, b) = (cut.size[0], cut.size[1]);
+    Some(vec![at(0.0, 0.0), at(a, 0.0), at(a, b), at(0.0, b)])
 }
 
 /// The object a slab plan becomes: Curva's slab, referenced to its bottom, with its outline and holes
@@ -255,6 +273,74 @@ pub(crate) fn wall_object(plan: &WallPlan, stack: &Stack) -> OpoObject {
         object = object.with_value(&name, value);
     }
     object
+}
+
+/// Whether a wall's openings can all be left to Curva: each one must be filled by a door or window
+/// that is hosted in this wall, and be a box through the wall. Anything else keeps the wall a solid,
+/// with its cuts, and the reason is counted.
+pub(crate) fn openings_ok(plan: &WallPlan, cuts: &[Cut], items: &[Imported]) -> Result<(), String> {
+    for cut in cuts {
+        // TODO(opening): an opening with nothing in it stays a hole in the solid until Curva has
+        // Opening (on check/window-kind, not in main yet); then it becomes that object.
+        let Some(filler) = cut.filler else {
+            return Err("an opening with nothing in it is kept as a hole in the solid".to_owned());
+        };
+        if !through(plan, cut) {
+            return Err(
+                "an opening that is not a box through its wall is kept in the solid".to_owned(),
+            );
+        }
+        let hosted = items
+            .iter()
+            .find(|i| i.id == filler)
+            .and_then(|i| i.opening.as_ref().map(|o| (i, o)))
+            .is_some_and(|(i, o)| {
+                let x = unit(i.x_axis).unwrap_or([1.0, 0.0, 0.0]);
+                let centre = add(i.origin, scale(x, o.width.unwrap_or(0.0) / 2.0));
+                host_of(std::slice::from_ref(plan), centre).is_some()
+            });
+        if !hosted {
+            return Err(
+                "an opening whose door or window is not in this wall is kept in the solid"
+                    .to_owned(),
+            );
+        }
+    }
+    Ok(())
+}
+
+/// Whether an opening's box runs through a wall: its three axes are the wall's run, its thickness
+/// and up, and its size across the thickness is at least the thickness.
+fn through(plan: &WallPlan, cut: &Cut) -> bool {
+    let run = unit([
+        plan.end[0] - plan.start[0],
+        plan.end[1] - plan.start[1],
+        0.0,
+    ])
+    .unwrap_or([1.0, 0.0, 0.0]);
+    let frames = [run, [-run[1], run[0], 0.0], [0.0, 0.0, 1.0]];
+    let axes = [cut.x, cut.y, cross(cut.x, cut.y)];
+    let mut sizes = [0.0; 3];
+    let mut used = [false; 3];
+    for (i, axis) in axes.iter().enumerate() {
+        let Some(j) = (0..3).find(|&j| dot(*axis, frames[j]).abs() > 1.0 - 1e-6) else {
+            return false;
+        };
+        if used[j] {
+            return false;
+        }
+        used[j] = true;
+        sizes[j] = cut.size[i];
+    }
+    sizes[1] >= plan.thickness - TOL
+}
+
+fn cross(a: P, b: P) -> P {
+    [
+        a[1] * b[2] - a[2] * b[1],
+        a[2] * b[0] - a[0] * b[2],
+        a[0] * b[1] - a[1] * b[0],
+    ]
 }
 
 /// The side of a wall its front is on: the left of its run, as Curva draws layers from the front.
@@ -308,6 +394,10 @@ pub(crate) fn build(
             continue;
         }
         if let Some(plan) = wall_of(&item.prisms[0]) {
+            if let Err(reason) = openings_ok(&plan, &item.prisms[0].cuts, items) {
+                *simplified.entry((item.class.clone(), reason)).or_insert(0) += 1;
+                continue;
+            }
             let stack = stack_of(plan.thickness, item.layers.as_ref(), front_of(&plan));
             count_note(simplified, &item.class, &stack);
             let id = doc.add_opo(wall_object(&plan, &stack));
@@ -393,11 +483,17 @@ fn count_note(simplified: &mut BTreeMap<(String, String), u32>, class: &str, sta
 
 /// Keeps the file's material names on an object, so the IFC layers can be read back from it.
 fn name_layers(doc: &mut Document, id: u64, stack: &Stack) {
-    let names: Vec<&str> = stack
+    // A layer the file gives no material, or the neutral one, is shown as "No material".
+    let names: Vec<String> = stack
         .layers
         .iter()
-        .map(|(_, _, name)| name.as_str())
-        .filter(|name| !name.is_empty())
+        .map(
+            |(material, _, name)| match (name.as_str(), material.as_str()) {
+                ("", NEUTRAL) => "No material".to_owned(),
+                ("", _) => material.clone(),
+                _ => name.clone(),
+            },
+        )
         .collect();
     if !names.is_empty() {
         doc.set_user_text(&[id], "IFC material", &names.join(" / "));
@@ -578,6 +674,87 @@ mod tests {
         let stack = stack_of(200.0, Some(&short), [0.0, 1.0, 0.0]);
         assert_eq!(names(&stack), [NEUTRAL]);
         assert!(stack.note.is_some());
+    }
+
+    /// A 2100 mm high, 900 mm wide door at x = 1000 on the wall of `rectangle` (its centre at x = 1450).
+    fn door_at(id: u32, x: f64) -> Imported {
+        Imported {
+            id,
+            class: "IFCDOOR".to_owned(),
+            name: String::new(),
+            global_id: String::new(),
+            storey: None,
+            colour: None,
+            properties: Vec::new(),
+            prisms: Vec::new(),
+            faces: Vec::new(),
+            origin: [x, 0.0, 0.0],
+            x_axis: [1.0, 0.0, 0.0],
+            opening: Some(curva_ifc::import::Opening {
+                width: Some(900.0),
+                height: Some(2100.0),
+                operation: None,
+            }),
+            layers: None,
+        }
+    }
+
+    /// An opening box along the wall: 900 by 2100 mm, through a 200 mm wall, filled by `filler`.
+    fn cut_through(filler: Option<u32>, across: f64) -> Cut {
+        Cut {
+            corner: [1000.0, 0.0, 0.0],
+            x: [1.0, 0.0, 0.0],
+            y: [0.0, 0.0, 1.0],
+            size: [900.0, 2100.0, across],
+            opening: 1,
+            filler,
+        }
+    }
+
+    #[test]
+    fn a_filled_opening_through_the_wall_leaves_the_wall_to_its_door() {
+        let plan = wall_of(&prism(rectangle(0.0), [0.0, 0.0, 1.0])).expect("a wall");
+        let items = vec![door_at(7, 1000.0)];
+        assert_eq!(
+            openings_ok(&plan, &[cut_through(Some(7), 200.0)], &items),
+            Ok(())
+        );
+    }
+
+    #[test]
+    fn an_unfilled_or_niche_opening_keeps_the_wall_a_solid() {
+        let plan = wall_of(&prism(rectangle(0.0), [0.0, 0.0, 1.0])).expect("a wall");
+        let items = vec![door_at(7, 1000.0)];
+        assert!(openings_ok(&plan, &[cut_through(None, 200.0)], &items).is_err());
+        assert!(openings_ok(&plan, &[cut_through(Some(7), 100.0)], &items).is_err());
+    }
+
+    #[test]
+    fn a_slab_with_an_opening_through_it_loses_the_opening_from_its_area() {
+        let outer = vec![
+            [0.0, 0.0, 0.0],
+            [4000.0, 0.0, 0.0],
+            [4000.0, 2000.0, 0.0],
+            [0.0, 2000.0, 0.0],
+        ];
+        let slab = Prism {
+            outer: Outline::Polygon(outer),
+            holes: Vec::new(),
+            direction: [0.0, 0.0, 1.0],
+            depth: 200.0,
+            simplified: None,
+            cuts: vec![Cut {
+                corner: [500.0, 500.0, 0.0],
+                x: [1.0, 0.0, 0.0],
+                y: [0.0, 1.0, 0.0],
+                size: [1000.0, 1000.0, 200.0],
+                opening: 2,
+                filler: None,
+            }],
+            clips: Vec::new(),
+        };
+        let plan = slab_of(&slab).expect("a slab");
+        assert!((plan.area() - (8e6 - 1e6)).abs() < 1.0, "{}", plan.area());
     }
 
     #[test]

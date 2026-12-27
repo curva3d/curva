@@ -64,6 +64,10 @@ pub struct Cut {
     pub y: Point,
     /// The size.
     pub size: Point,
+    /// The opening element this box came from, by its number.
+    pub opening: u32,
+    /// The door or window that fills the opening (IFCRELFILLSELEMENT), by its number, if any.
+    pub filler: Option<u32>,
 }
 
 /// A half-space cutting a solid: the points `(x - origin) · normal >= 0`, in millimetres. The solid
@@ -195,6 +199,7 @@ pub fn products(file: &File) -> Result<Products, String> {
     let names: BTreeMap<u32, String> = storeys(file).into_iter().map(|s| (s.id, s.name)).collect();
     let storey_of = storey_of_products(file);
     let voids = openings_of(file);
+    let fills = fillers_of(file);
     let layer_sets = crate::materials::layer_sets_of(file, metres * 1000.0);
     let colours = colours_of(file);
     let props = properties_of(file);
@@ -218,7 +223,7 @@ pub fn products(file: &File) -> Result<Products, String> {
             }
         };
         let opening_ids = voids.get(&entity.id).cloned().unwrap_or_default();
-        let bodies = bodies(&lookup, entity, &frame, &opening_ids, &mut out);
+        let bodies = bodies(&lookup, entity, &frame, &opening_ids, &fills, &mut out);
         // A product with any part unread is left out whole: a wall drawn with a third of its body would
         // come in the wrong size without a word about it.
         if let Some((kind, reason)) = bodies.unread.first() {
@@ -296,12 +301,18 @@ fn bodies(
     entity: &Entity,
     frame: &Frame,
     opening_ids: &[u32],
+    fills: &BTreeMap<u32, u32>,
     out: &mut Products,
 ) -> Bodies {
     let mut bodies = Bodies {
         openings: opening_ids
             .iter()
-            .map(|id| cut_of_opening(lookup, *id))
+            .map(|id| {
+                cut_of_opening(lookup, *id).map(|mut cut| {
+                    cut.filler = fills.get(id).copied();
+                    cut
+                })
+            })
             .collect(),
         ..Bodies::default()
     };
@@ -389,7 +400,26 @@ fn cut_of_opening(lookup: &Lookup, opening: u32) -> Result<Cut, String> {
         x: frame.x,
         y: frame.y,
         size: [hi[0] - lo[0], hi[1] - lo[1], depth],
+        opening,
+        filler: None,
     })
+}
+
+/// The door or window that fills each opening, by the opening's number (IFCRELFILLSELEMENT).
+fn fillers_of(file: &File) -> BTreeMap<u32, u32> {
+    let mut out = BTreeMap::new();
+    for rel in file
+        .entities
+        .iter()
+        .filter(|e| e.kind == "IFCRELFILLSELEMENT")
+    {
+        if let (Some(Value::Ref(opening)), Some(Value::Ref(filler))) =
+            (rel.args.get(4), rel.args.get(5))
+        {
+            out.insert(*opening, *filler);
+        }
+    }
+    out
 }
 
 /// Gives a solid the cuts of its product's openings, all or none: a solid whose openings cannot all be
