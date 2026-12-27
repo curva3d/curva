@@ -5,11 +5,15 @@
 //! command bar says so, once for the change.
 
 use crate::roofs::ROOF_TYPE;
-use crate::slab_walls::{FOLLOWS, outline_for_record, record_of, record_value};
+use crate::slab_walls::{
+    FOLLOWS, courtyards_of, holes_for_record, outline_for_record, record_of, record_value,
+};
+use crate::slabs;
 use crate::slabs::SLAB_TYPE;
 use curva_document::Document;
 use curva_document::Shape;
 use curva_document::follows_walls::FollowsWalls;
+use curva_document::follows_walls::{Courtyard, hole_after_overhang};
 use curva_document::opo::BOUNDARY;
 use curva_kernel::Point;
 
@@ -22,27 +26,46 @@ const KINDS: &[&str] = &[SLAB_TYPE, ROOF_TYPE];
 pub fn update(doc: &mut Document, touched: &[u64]) -> bool {
     // Spaces first: a slab from a space is worked out from its space's new boundary.
     let spaces = crate::slab_spaces::update(doc, touched);
-    let followers: Vec<(u64, FollowsWalls)> = doc
-        .state()
-        .objects
-        .iter()
-        .filter_map(|object| match &object.shape {
-            Shape::Opo(opo) if KINDS.contains(&opo.opo_type.as_str()) => {
-                record_of(&opo.values).map(|record| (object.id, record))
-            }
-            _ => None,
-        })
-        .filter(|(_, record)| record.walls.iter().any(|wall| touched.contains(wall)))
-        .collect();
+    let followers: Vec<(u64, FollowsWalls, Vec<Courtyard>)> =
+        doc.state()
+            .objects
+            .iter()
+            .filter_map(|object| match &object.shape {
+                Shape::Opo(opo) if KINDS.contains(&opo.opo_type.as_str()) => record_of(&opo.values)
+                    .map(|record| (object.id, record, courtyards_of(&opo.values))),
+                _ => None,
+            })
+            .filter(|(_, record, courtyards)| {
+                record.walls.iter().any(|wall| touched.contains(wall))
+                    || courtyards
+                        .iter()
+                        .any(|c| c.walls.iter().any(|wall| touched.contains(wall)))
+            })
+            .collect();
     let mut changed = false;
     let mut gap = None;
-    for (id, record) in followers {
+    for (id, record, courtyards) in followers {
         match outline_for_record(doc, &record) {
             Ok(loops) => {
                 if let Some(outline) = loops.into_iter().next() {
                     set_boundary(doc, id, outline);
                     changed = true;
                 }
+            }
+            Err(message) => {
+                gap = gap.or(Some(message));
+                continue;
+            }
+        }
+        // Each courtyard's hole goes to the slab or roof as its hole inputs; an eave going out over it shrinks it
+        // by the follower's own offset, which is the overhang of a roof and zero for a slab.
+        match holes_for_record(doc, &courtyards) {
+            Ok(holes) => {
+                let holes: Vec<Vec<Point>> = holes
+                    .iter()
+                    .map(|hole| hole_after_overhang(hole, record.offset))
+                    .collect();
+                set_holes(doc, id, &holes);
             }
             Err(message) => gap = gap.or(Some(message)),
         }
@@ -51,6 +74,18 @@ pub fn update(doc: &mut Document, touched: &[u64]) -> bool {
         curva_document::log_file::say("ui.followers_gap", Vec::new(), &message);
     }
     changed || spaces
+}
+
+/// Puts the courtyard holes on a follower as its hole inputs, replacing any it had, without recording a step.
+fn set_holes(doc: &mut Document, id: u64, holes: &[Vec<Point>]) {
+    let Some(mut object) = doc.opo_object(id).cloned() else {
+        return;
+    };
+    object.inputs.retain(|key, _| !key.starts_with("hole "));
+    for (n, hole) in holes.iter().enumerate() {
+        object.inputs.insert(slabs::hole(n), hole.clone());
+    }
+    doc.replace_shape(id, Shape::Opo(object));
 }
 
 /// The followers (slab, roof) whose walls include any of `walls`, named once each, slab first. Deleting walls
@@ -266,46 +301,121 @@ mod tests {
     #[test]
     fn a_split_wall_keeps_both_followers_and_a_piece_made_thicker_moves_both_and_one_undo_each() {
         let (mut doc, walls, slab, roof) = house();
-        let before = extent(&doc, slab);
-        // Split the east wall at its middle: the first half keeps its id, the far half is a new wall.
-        let east = walls[1];
+        let (slab_before, roof_before) = (extent(&doc, slab), extent(&doc, roof));
         let split_before = doc.state().clone();
+        // The east wall is split at its middle, as the command does: its first half keeps its id, the far half is
+        // a new wall, and the followers' records take both, all in one change.
+        let east = walls[1];
         let far = doc.add_opo(wall([8000.0, 3000.0, 0.0], [8000.0, 6000.0, 0.0], 0.3));
-        doc.edit_opo(east, |o| {
-            o.inputs.insert(
-                curva_document::opo::PATH.to_owned(),
-                vec![[8000.0, 0.0, 0.0], [8000.0, 3000.0, 0.0]],
-            );
-        });
+        let mut first = doc.opo_object(east).cloned().expect("the east wall");
+        first.inputs.insert(
+            PATH.to_owned(),
+            vec![[8000.0, 0.0, 0.0], [8000.0, 3000.0, 0.0]],
+        );
+        doc.replace_shape(east, Shape::Opo(first));
         remap_walls(&mut doc, &[(east, vec![east, far])]);
         doc.record_change(split_before);
-        assert_eq!(extent(&doc, slab), before, "the split changes no outline");
         assert_eq!(
-            record_of(&doc.opo_object(roof).expect("the roof").values)
-                .expect("a record")
-                .walls
-                .len(),
-            5
+            extent(&doc, slab),
+            slab_before,
+            "the split changes no outline"
         );
-        // The far half made 100 mm thicker: the slab's east face moves 50 mm out, the roof's too.
-        let thick_before = doc.state().clone();
-        doc.edit_opo(far, |o| {
-            o.values
+        assert_eq!(
+            extent(&doc, roof),
+            roof_before,
+            "the split changes no outline"
+        );
+        let kept = record_of(&doc.opo_object(roof).expect("the roof").values).expect("a record");
+        assert_eq!(kept.walls.len(), 5, "the roof's record takes the far half");
+        // The far half made 100 mm thicker: its outer face moves 50 mm out, and the slab and roof's east faces with it.
+        doc.edit_opo(far, |object| {
+            object
+                .values
                 .insert("layers".into(), json!([{ "thickness": 0.4 }]));
         });
-        doc.record_change(thick_before);
         assert!(
-            (extent(&doc, slab).1 - 8200.0).abs() < 1e-3,
+            (extent(&doc, slab).1 - (slab_before.1 + 50.0)).abs() < 1e-6,
             "slab {:?}",
             extent(&doc, slab)
         );
         assert!(
-            (extent(&doc, roof).1 - 8700.0).abs() < 1e-3,
+            (extent(&doc, roof).1 - (roof_before.1 + 50.0)).abs() < 1e-6,
             "roof {:?}",
             extent(&doc, roof)
         );
-        doc.undo();
-        assert!((extent(&doc, slab).1 - 8150.0).abs() < 1e-3);
-        assert!((extent(&doc, roof).1 - 8650.0).abs() < 1e-3);
+        assert!(doc.undo(), "the thickening is one undo step");
+        assert_eq!(
+            extent(&doc, slab),
+            slab_before,
+            "one undo takes the thickening back"
+        );
+        assert_eq!(extent(&doc, roof), roof_before);
+    }
+
+    fn loop_area(points: &[Point]) -> f64 {
+        let n = points.len();
+        let twice: f64 = (0..n)
+            .map(|i| {
+                let (a, b) = (points[i], points[(i + 1) % n]);
+                a[0] * b[1] - b[0] * a[1]
+            })
+            .sum();
+        twice.abs() / 2.0
+    }
+
+    #[test]
+    fn a_courtyard_leaves_its_hole_in_the_slab_and_the_roof_and_one_undo_takes_it_back() {
+        use crate::slab_walls::courtyards_value;
+        use curva_document::follows_walls::COURTYARDS_KEY;
+        let (mut doc, _walls, slab, roof) = house();
+        let p = |x: f64, y: f64| [x, y, 0.0];
+        let before = doc.state().clone();
+        let court: Vec<u64> = [
+            (p(3000.0, 2000.0), p(5000.0, 2000.0)),
+            (p(5000.0, 2000.0), p(5000.0, 4000.0)),
+            (p(5000.0, 4000.0), p(3000.0, 4000.0)),
+            (p(3000.0, 4000.0), p(3000.0, 2000.0)),
+        ]
+        .into_iter()
+        .map(|(a, b)| doc.add_opo(wall(a, b, 0.2)))
+        .collect();
+        let courtyard = Courtyard {
+            point: p(4000.0, 3000.0),
+            walls: court,
+        };
+        for id in [slab, roof] {
+            let mut object = doc.opo_object(id).cloned().expect("a follower");
+            object.values.insert(
+                COURTYARDS_KEY.to_owned(),
+                courtyards_value(std::slice::from_ref(&courtyard)),
+            );
+            doc.replace_shape(id, Shape::Opo(object));
+        }
+        doc.record_change(before);
+        // The slab's hole is the courtyard's inner face, 1800 by 1800 mm; the roof's eaves (500 mm) shrink it
+        // to 800 by 800 mm.
+        let hole_of = |id: u64| {
+            doc.opo_object(id)
+                .and_then(|o| o.inputs.get(&slabs::hole(0)).cloned())
+                .expect("a hole")
+        };
+        assert!(
+            (loop_area(&hole_of(slab)) - 3.24e6).abs() < 1.0,
+            "{}",
+            loop_area(&hole_of(slab))
+        );
+        assert!(
+            (loop_area(&hole_of(roof)) - 0.64e6).abs() < 1.0,
+            "{}",
+            loop_area(&hole_of(roof))
+        );
+        assert!(doc.undo(), "the courtyard is one undo step");
+        assert!(
+            doc.opo_object(slab)
+                .expect("the slab")
+                .inputs
+                .get(&slabs::hole(0))
+                .is_none()
+        );
     }
 }

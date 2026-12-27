@@ -5,6 +5,7 @@
 //! paths are used only to name the gap where nothing closes. Lengths are in the model's units.
 
 use crate::floor_area::{Measure, footprints_from_outlines, measure_outline, offset_loop};
+use crate::outline_join;
 use curva_kernel::{Curve, Point};
 use serde::{Deserialize, Serialize};
 
@@ -26,6 +27,56 @@ pub struct FollowsWalls {
     pub measure: Measure,
     /// How far the outline lies outside the measured face: an overhang. Zero for none.
     pub offset: f64,
+}
+
+/// The key a follower keeps its courtyards under in its values, beside its walls' record.
+pub const COURTYARDS_KEY: &str = "follows_courtyards";
+
+/// A courtyard a follower leaves open: a point in it, and the walls round it, which its hole is found from.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Courtyard {
+    /// A point in the courtyard, in plan.
+    pub point: Point,
+    /// The walls round it, in the file's ids.
+    pub walls: Vec<u64>,
+}
+
+/// The inner face of the walls round a courtyard, as a closed loop: the hole it leaves in a slab or roof.
+/// `wall_picks` are points on those walls' centre lines, and `point` is a point in the courtyard. The hole is
+/// the one of the walls' regions that holds `point`.
+///
+/// # Errors
+/// A message when the walls do not join into closed loops, or no hole holds the point.
+pub fn courtyard_hole(
+    outlines: &[Curve],
+    wall_picks: &[Point],
+    point: Point,
+) -> Result<Vec<Point>, String> {
+    let lists = outline_join::regions(outlines, wall_picks, PLAN, false)
+        .map_err(|_| "the walls' outlines do not join into closed loops".to_owned())?;
+    let err = |e: curva_kernel::KernelError| format!("{e:?}");
+    for list in &lists {
+        for hole in list.iter().skip(1) {
+            let points = hole.sample().map_err(err)?;
+            let ring: Vec<[f64; 2]> = points.iter().map(|p| [p[0], p[1]]).collect();
+            if outline_join::inside_ring([point[0], point[1]], &ring) {
+                return Ok(points);
+            }
+        }
+    }
+    Err("no courtyard holds the point".to_owned())
+}
+
+/// The hole as the eaves over it leave it: its edges moved into the courtyard by `overhang`, so that eaves
+/// going out over a courtyard shrink it. A zero overhang keeps it as it is.
+#[must_use]
+pub fn hole_after_overhang(hole: &[Point], overhang: f64) -> Vec<Point> {
+    if overhang == 0.0 {
+        return hole.to_vec();
+    }
+    // offset_loop moves a counter-clockwise loop's edges inward for a positive distance, a clockwise one's outward.
+    let sign = if signed_area(hole) >= 0.0 { 1.0 } else { -1.0 };
+    offset_loop(hole, sign * overhang)
 }
 
 /// Where the walls stop meeting: the index of the wall after which the next one does not start.
@@ -278,6 +329,33 @@ mod tests {
         assert!(
             (min_x - (1_000_000.0 - 150.0 - 500.0)).abs() < 1e-3,
             "{min_x}"
+        );
+    }
+
+    #[test]
+    fn a_courtyard_is_the_inner_face_of_its_walls_and_leaves_the_outline_alone() {
+        let p = |x: f64, y: f64| [x, y, 0.0];
+        let mut walls = house(1.0);
+        walls.push(wall(p(3000.0, 2000.0), p(5000.0, 2000.0), 200.0));
+        walls.push(wall(p(5000.0, 2000.0), p(5000.0, 4000.0), 200.0));
+        walls.push(wall(p(5000.0, 4000.0), p(3000.0, 4000.0), 200.0));
+        walls.push(wall(p(3000.0, 4000.0), p(3000.0, 2000.0), 200.0));
+        // The outline is still the house's outer face: the courtyard's walls do not change it.
+        let outline = outline_again(&walls, p(4000.0, 0.0), 1.0, &record(0.0)).unwrap();
+        assert_eq!(extent(&outline), (8300.0, 6300.0));
+        // The courtyard's hole is its inner face, 1800 by 1800 mm, found from one of its walls.
+        let hole = courtyard_hole(&walls, &[p(4000.0, 2000.0)], p(4000.0, 3000.0)).unwrap();
+        assert!(
+            (signed_area(&hole).abs() - 3.24e6).abs() < 1.0,
+            "{}",
+            signed_area(&hole)
+        );
+        // Eaves that go 500 mm out over it leave an 800 by 800 mm hole.
+        let eaves = hole_after_overhang(&hole, 500.0);
+        assert!(
+            (signed_area(&eaves).abs() - 0.64e6).abs() < 1.0,
+            "{}",
+            signed_area(&eaves)
         );
     }
 }

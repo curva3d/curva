@@ -6,10 +6,12 @@ use crate::walls::WALL_TYPE;
 use curva_document::Document;
 use curva_document::floor_area::Measure;
 use curva_document::floor_area::wall_outlines;
-use curva_document::follows_walls::{FollowsWalls, outline_again};
+use curva_document::follows_walls::{
+    COURTYARDS_KEY, Courtyard, FollowsWalls, outline_again,
+};
 use curva_document::opo::PATH;
 use curva_document::rooms::{WallLine, level_walls};
-use curva_kernel::Point;
+use curva_kernel::{Curve, Point};
 
 /// Which face of the walls a slab's outline follows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -69,18 +71,24 @@ pub fn record_value(record: &FollowsWalls) -> serde_json::Value {
     serde_json::to_value(record).unwrap_or(serde_json::Value::Null)
 }
 
-/// The closed outline the walls make, at `edge`, in the model's units, at the height of their base.
-/// The walls' plan outlines come from `rooms::level_walls` and `floor_area::wall_outlines`: mitred
-/// at any angle, with the location line respected. Only the picked walls' segments are united.
-///
-/// # Errors
-///
-/// A message when the walls' outlines do not join into a closed loop, or the pick lies in none.
-pub fn outline_for_record(
-    doc: &Document,
-    record: &FollowsWalls,
-) -> Result<Vec<Vec<Point>>, String> {
-    let walls = &record.walls;
+/// The courtyards a follower's values keep, under [`COURTYARDS_KEY`]; none when it keeps none.
+#[must_use]
+pub fn courtyards_of(values: &serde_json::Map<String, serde_json::Value>) -> Vec<Courtyard> {
+    values
+        .get(COURTYARDS_KEY)
+        .and_then(|value| serde_json::from_value(value.clone()).ok())
+        .unwrap_or_default()
+}
+
+/// The courtyards as a follower's values keep them.
+#[must_use]
+pub fn courtyards_value(courtyards: &[Courtyard]) -> serde_json::Value {
+    serde_json::to_value(courtyards).unwrap_or(serde_json::Value::Null)
+}
+
+/// The picked walls' outlines, the centre of each picked wall (the picks), and the height of their base: the
+/// walls the record names, on their level, united only where they are picked.
+fn record_outlines(doc: &Document, walls: &[u64]) -> Result<(Vec<Curve>, Vec<Point>, f64), String> {
     let millimetres = doc.state().unit.millimetres();
     let reach = curva_document::follows_walls::reach_for(millimetres);
     let level = walls
@@ -106,17 +114,27 @@ pub fn outline_for_record(
         picks.push([(first[0] + last[0]) / 2.0, (first[1] + last[1]) / 2.0, 0.0]);
         base = first[2];
     }
-    if picks.is_empty() {
-        return Ok(Vec::new());
-    }
     let lines: Vec<WallLine> = level_walls(doc, level)
         .into_iter()
         .filter(|line| on_a_segment(line.start, line.end, &segments, reach))
         .collect();
-    let outlines = wall_outlines(&lines)?;
+    Ok((wall_outlines(&lines)?, picks, base))
+}
+
+/// The outer loops the walls of a record make, at the height of their base, in the model's units.
+///
+/// # Errors
+///
+/// A message when the walls' outlines do not join into a closed loop.
+pub fn outline_for_record(
+    doc: &Document,
+    record: &FollowsWalls,
+) -> Result<Vec<Vec<Point>>, String> {
+    let (outlines, picks, base) = record_outlines(doc, &record.walls)?;
+    let millimetres = doc.state().unit.millimetres();
     let mut loops: Vec<Vec<Point>> = Vec::new();
     for pick in &picks {
-        let mut loop_ = outline_again(&outlines, *pick, millimetres, &record)?;
+        let mut loop_ = outline_again(&outlines, *pick, millimetres, record)?;
         for point in &mut loop_ {
             point[2] = base;
         }
@@ -125,6 +143,32 @@ pub fn outline_for_record(
         }
     }
     Ok(loops)
+}
+
+/// The courtyards a record leaves open, as the loops the holes of their walls make, at the height of their base.
+/// A courtyard whose walls are gone gives no hole.
+///
+/// # Errors
+///
+/// A message when the walls' outlines do not join into closed loops.
+pub fn holes_for_record(
+    doc: &Document,
+    courtyards: &[curva_document::follows_walls::Courtyard],
+) -> Result<Vec<Vec<Point>>, String> {
+    let mut holes = Vec::new();
+    for courtyard in courtyards {
+        let (outlines, picks, base) = record_outlines(doc, &courtyard.walls)?;
+        if picks.is_empty() {
+            continue;
+        }
+        let mut hole =
+            curva_document::follows_walls::courtyard_hole(&outlines, &picks, courtyard.point)?;
+        for point in &mut hole {
+            point[2] = base;
+        }
+        holes.push(hole);
+    }
+    Ok(holes)
 }
 
 /// The outline the walls make at `edge`, as the command first draws it: the walls as a record with
