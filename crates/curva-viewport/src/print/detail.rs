@@ -587,16 +587,17 @@ fn plan_marks_of(
     // The object's text, at the height it has on paper whatever the plan's scale.
     for text in &plan.texts {
         let model = plan::text_at_scale(
-            text,
+            &text.text,
             look.hatches.denominator,
             look.state.unit.millimetres(),
         );
         let drawing =
             curva_document::shape::annotation_drawing(&Annotation::Text(model), look.state, None);
-        for glyph in &drawing.lines {
-            if let Ok(points) = glyph.sample() {
-                push_lines(look.placing.line(&points), object.id, style, marks);
-            }
+        if text
+            .room
+            .is_none_or(|room| drawing.width_along(text.text.x) <= room)
+        {
+            super::fill_marks(&drawing.fills, look.placing, style.colour, object.id, marks);
         }
     }
 }

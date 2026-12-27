@@ -125,6 +125,10 @@ pub struct PlanCurve {
 pub struct PlanText {
     /// The text, in the object's own frame.
     pub text: Text,
+    /// The length along the text it must fit in, in the model's unit. A plan whose scale makes the
+    /// text longer than this leaves it out. `None` for a text every plan shows.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub room: Option<f64>,
     /// What the text is.
     pub role: PlanRole,
     /// The OPO category of the part it belongs to, as the object gives it.

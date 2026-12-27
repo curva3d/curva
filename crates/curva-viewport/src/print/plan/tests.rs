@@ -1294,6 +1294,68 @@ fn a_hatched_region_prints_lines_inside_its_outline_on_a_plan() {
     assert!(lines_from(&marks, door) > 2, "{marks:?}");
 }
 
+/// An object whose plan is two texts, the second one only where it fits in 400.
+fn two_texts(_: &Document, objects: &[u64]) -> Vec<Rebuilt> {
+    let text = |y: f64, room: Option<f64>| curva_document::plan::PlanText {
+        text: Text {
+            content: "6%".to_owned(),
+            origin: [0.0, y, 0.0],
+            x: [1.0, 0.0, 0.0],
+            y: [0.0, 1.0, 0.0],
+            height: 2.5,
+            font: None,
+            align: curva_document::annotation::TextAlign::Centre,
+            style: 0,
+        },
+        room,
+        role: PlanRole::Symbol,
+        category: "ramp".to_owned(),
+        level: Level::Medium,
+    };
+    let made = |&object: &u64| Rebuilt {
+        object,
+        key: format!("texts {object}"),
+        shapes: Some(Vec::new()),
+        plan: Some(PlanData {
+            texts: vec![text(0.0, None), text(5000.0, Some(400.0))],
+            ..PlanData::default()
+        }),
+        ..Rebuilt::default()
+    };
+    objects.iter().map(made).collect()
+}
+
+/// A plan's text is filled as every other text is, with no outline round it, and a text too long
+/// for its room at the plan's scale is left out.
+#[test]
+fn a_plan_text_prints_filled_and_only_where_it_fits() {
+    let mut doc = Document::default();
+    doc.set_opo_builder(Some(two_texts));
+    doc.add_opo(OpoObject::new("door"));
+    doc.refresh_history();
+    let state = doc.state();
+    let project = |point: Point| Some([point[0], point[1]]);
+    let fills = |denominator: f64| {
+        let marks = crate::print::plan_page(
+            &mut crate::print::plan_keeper(state),
+            state,
+            500.0,
+            &[],
+            &project,
+            None,
+            crate::page_hatch::PageSpace::Model,
+            denominator,
+            PrintColour::Display,
+            None,
+        );
+        assert!(marks.iter().all(|m| matches!(m, Mark::Fill { .. })));
+        marks.len()
+    };
+    let one = fills(500.0);
+    assert!(one > 0);
+    assert_eq!(fills(20.0), 2 * one);
+}
+
 /// A live plan in a model view draws its paper hatches at 1 to 50 in the model and its model
 /// hatches at real size (#1580): a paper hatch 2 mm apart on paper is 100 mm apart in the model
 /// (not 2 mm), and a model hatch 75 mm apart stays 75 mm apart (not 1.5 mm).
@@ -1517,15 +1579,18 @@ fn parts_with_every_field() -> Parts {
         }],
         samples: vec![vec![Some(vec![[0.0; 3], [1.0, 0.0, 0.0]])]],
         lines: vec![line(2.0)],
-        texts: vec![Text {
-            content: "UP".to_owned(),
-            origin: [0.0; 3],
-            x: [1.0, 0.0, 0.0],
-            y: [0.0, 1.0, 0.0],
-            height: 2.5,
-            font: None,
-            align: curva_document::annotation::TextAlign::Left,
-            style: 0,
+        texts: vec![PlacedText {
+            text: Text {
+                content: "UP".to_owned(),
+                origin: [0.0; 3],
+                x: [1.0, 0.0, 0.0],
+                y: [0.0, 1.0, 0.0],
+                height: 2.5,
+                font: None,
+                align: curva_document::annotation::TextAlign::Left,
+                style: 0,
+            },
+            room: None,
         }],
     }
 }
@@ -1570,14 +1635,19 @@ fn a_change_to_any_field_changes_the_fingerprint() {
             }
         }),
         ("line removed", |p| p.lines.clear()),
-        ("text content", |p| p.texts[0].content = "DN".to_owned()),
-        ("text origin", |p| p.texts[0].origin = [0.5, 0.0, 0.0]),
-        ("text x axis", |p| p.texts[0].x = [0.0, 1.0, 0.0]),
-        ("text y axis", |p| p.texts[0].y = [-1.0, 0.0, 0.0]),
-        ("text height", |p| p.texts[0].height = 3.0),
-        ("text font", |p| p.texts[0].font = Some("Arial".to_owned())),
-        ("text align", |p| p.texts[0].align = TextAlign::Right),
-        ("text style", |p| p.texts[0].style = 1),
+        ("text content", |p| {
+            p.texts[0].text.content = "DN".to_owned()
+        }),
+        ("text origin", |p| p.texts[0].text.origin = [0.5, 0.0, 0.0]),
+        ("text x axis", |p| p.texts[0].text.x = [0.0, 1.0, 0.0]),
+        ("text y axis", |p| p.texts[0].text.y = [-1.0, 0.0, 0.0]),
+        ("text height", |p| p.texts[0].text.height = 3.0),
+        ("text font", |p| {
+            p.texts[0].text.font = Some("Arial".to_owned())
+        }),
+        ("text align", |p| p.texts[0].text.align = TextAlign::Right),
+        ("text style", |p| p.texts[0].text.style = 1),
+        ("text room", |p| p.texts[0].room = Some(800.0)),
     ];
     for (what, change) in changes {
         let mut parts = parts_with_every_field();

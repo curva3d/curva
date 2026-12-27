@@ -1,5 +1,5 @@
 //! A ramp's plan: its outline, a line across at each end of its flights, an arrow along its middle
-//! that points up, and its slope in percent. The text has the height it is given on paper, at any
+//! that points up, and its slope in percent on every flight. The text has the height it is given on paper, at any
 //! scale.
 
 use crate::ramp_object::Ramp;
@@ -77,42 +77,46 @@ pub fn plan_of(ramp: &Ramp, path: &[Point], text_height: f64) -> PlanData {
     let head = vec![back(HEAD_ANGLE), tip, back(-HEAD_ANGLE)];
     line(path.clone(), false, PlanRole::Symbol);
     line(head, false, PlanRole::Symbol);
-    plan.texts.extend(slope_text(ramp, &path, text_height));
+    plan.texts = slope_texts(ramp, &path, text_height);
     plan
 }
 
-/// The slope in percent, along the middle of the longest flight, readable from the bottom of the
-/// sheet or from its right.
-fn slope_text(ramp: &Ramp, path: &[Point], height: f64) -> Option<PlanText> {
-    let pieces = ramp.pieces(path).into_iter();
-    let flights = pieces.filter(|piece| piece.kind == Kind::Flight);
-    let longest = flights.reduce(|best, next| {
-        let longer = next.length() > best.length() * (1.0 + 1e-9);
-        if longer { next } else { best }
-    })?;
+/// The slope in percent along the middle of every flight, each readable from the bottom of the
+/// sheet or from its right. The longest flight always has it; a shorter one where it fits.
+fn slope_texts(ramp: &Ramp, path: &[Point], height: f64) -> Vec<PlanText> {
+    let Some(percent) = ramp.percent(path) else {
+        return Vec::new();
+    };
     let legs = ramp_path::legs_of(path, ramp.width);
-    let middle = ramp_path::station(&legs, longest.middle())?;
-    let [x, y, _] = middle.along;
-    let turned = x < -1e-9 || (x.abs() <= 1e-9 && y < 0.0);
-    let x = if turned { [-x, -y, 0.0] } else { [x, y, 0.0] };
-    let up = [-x[1], x[0], 0.0];
-    let gap = ramp.width * TEXT_GAP;
-    let content = percent_text(ramp.percent(path)?);
-    Some(PlanText {
-        text: Text {
-            content,
-            origin: [middle.at[0] + up[0] * gap, middle.at[1] + up[1] * gap, 0.0],
-            x,
-            y: up,
-            height,
-            font: None,
-            align: TextAlign::Centre,
-            style: 0,
-        },
-        role: PlanRole::Symbol,
-        category: "ramp".to_owned(),
-        level: Level::Medium,
-    })
+    let pieces = ramp.pieces(path).into_iter();
+    let flights: Vec<_> = pieces.filter(|piece| piece.kind == Kind::Flight).collect();
+    let longest = flights.iter().map(|f| f.length()).fold(0.0, f64::max);
+    let text_on = |flight: &ramp_path::Piece| {
+        let middle = ramp_path::station(&legs, flight.middle())?;
+        let [x, y, _] = middle.along;
+        let turned = x < -1e-9 || (x.abs() <= 1e-9 && y < 0.0);
+        let x = if turned { [-x, -y, 0.0] } else { [x, y, 0.0] };
+        let up = [-x[1], x[0], 0.0];
+        let gap = ramp.width * TEXT_GAP;
+        let shorter = flight.length() < longest * (1.0 - 1e-9);
+        Some(PlanText {
+            text: Text {
+                content: percent_text(percent),
+                origin: [middle.at[0] + up[0] * gap, middle.at[1] + up[1] * gap, 0.0],
+                x,
+                y: up,
+                height,
+                font: None,
+                align: TextAlign::Centre,
+                style: 0,
+            },
+            room: shorter.then(|| flight.length()),
+            role: PlanRole::Symbol,
+            category: "ramp".to_owned(),
+            level: Level::Medium,
+        })
+    };
+    flights.iter().filter_map(text_on).collect()
 }
 
 /// A slope to a tenth of a percent, without the tenth when it is none: `6%`, `8.3%`.
@@ -176,6 +180,20 @@ mod tests {
             .filter(up)
             .find(|l| (l[1][1] - 600.0).abs() < 1e-6);
         assert!(last.is_some(), "the second flight starts at 600: {lines:?}");
+    }
+
+    /// Every flight carries the slope; only the longest has it whatever the plan's scale.
+    #[test]
+    fn each_flight_has_its_slope_and_a_short_one_only_where_it_fits() {
+        let path = [[0.0; 3], [14000.0, 0.0, 0.0], [14000.0, 6000.0, 0.0]];
+        let plan = plan_of(&ramp(8000.0), &path, 2.5);
+        let rooms: Vec<Option<f64>> = plan.texts.iter().map(|t| t.room).collect();
+        assert_eq!(rooms.len(), 3);
+        assert_eq!(rooms[0], None);
+        assert!((rooms[1].expect("a shorter flight") - 3900.0).abs() < 1e-6);
+        assert!((rooms[2].expect("a shorter flight") - 5400.0).abs() < 1e-6);
+        let first = &plan.texts[0].text;
+        assert!(plan.texts.iter().all(|t| t.text.content == first.content));
     }
 
     /// The arrow follows the path, and its head is at the top end.

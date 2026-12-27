@@ -21,7 +21,7 @@ pub(super) struct Parts {
     /// Each region's loops, sampled; `None` where a loop could not be sampled.
     pub(super) samples: Vec<Vec<Option<Vec<Point>>>>,
     pub(super) lines: Vec<Curve>,
-    pub(super) texts: Vec<Text>,
+    pub(super) texts: Vec<PlacedText>,
 }
 
 /// The level an OPO object stands on, by id, if it has one.
@@ -88,14 +88,17 @@ pub(super) fn parts_of(
     {
         push_line(&mut lines, curve);
     }
-    let texts: Vec<Text> = set
+    let texts: Vec<PlacedText> = set
         .texts
         .iter()
         .filter(|text| text.level == Level::Medium)
         .filter_map(|text| {
             let shape = Shape::Annotation(Annotation::Text(text.text.clone()));
             match shape_placed(&shape, &instance.placement) {
-                Some(Shape::Annotation(Annotation::Text(placed))) => Some(placed),
+                Some(Shape::Annotation(Annotation::Text(placed))) => Some(PlacedText {
+                    text: placed,
+                    room: text.room,
+                }),
                 _ => None,
             }
         })

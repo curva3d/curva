@@ -23,7 +23,8 @@ over the path drawn) or `Rise`; only the chosen one is offered. With a rise, Ent
 path is long enough for it.
 
 **Plan.** The outline, a line across at each end of a landing, an arrow along the middle that points
-up, and the slope in percent on the longest flight. The whole ramp shows, with no cut line yet.
+up, and the slope in percent on every flight. A shorter flight leaves it out where the text, at the
+plan's scale, is longer than the flight. The whole ramp shows, with no cut line yet.
 
 **Editing.** With one ramp selected: a handle on each point, one on each flight that slides it
 sideways, one on each edge for the width (the other edge stays), and one at the top for the rise.
