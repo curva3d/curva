@@ -25,6 +25,8 @@ const STYLE: &str = "Style";
 const STEPS: &str = "Steps";
 const NUMBERS: &str = "Numbers";
 const FIRST_NUMBER: &str = "FirstNumber";
+/// The landing of a straight stair: after this many risers; under 2 means no landing.
+const LANDING_AFTER: &str = "LandingAfter";
 /// The number of steps a stair starts with, whatever its height, as tried in VisualARQ 3.2: only
 /// the riser changes.
 const STEP_COUNT: u32 = 15;
@@ -60,6 +62,7 @@ impl Recipe for Stair {
         OptionDef::name(STYLE, "Default"),
         OptionDef::toggle(NUMBERS, false),
         OptionDef::whole(FIRST_NUMBER, 1, 0, 999),
+        OptionDef::whole(LANDING_AFTER, 0, 0, 40),
         OptionDef::undo(),
     ];
 
@@ -85,6 +88,7 @@ impl Recipe for Stair {
                 STYLE,
                 NUMBERS,
                 FIRST_NUMBER,
+                LANDING_AFTER,
             ]
         } else {
             &[
@@ -97,6 +101,7 @@ impl Recipe for Stair {
                 STYLE,
                 NUMBERS,
                 FIRST_NUMBER,
+                LANDING_AFTER,
                 "Undo",
             ]
         };
@@ -180,6 +185,8 @@ struct Settings {
     /// Whether the plan numbers the treads, and the number of the first.
     numbers: bool,
     first_number: f64,
+    /// The risers below the landing of a straight stair; 0 when it has none.
+    landing_after: f64,
 }
 
 fn settings(cx: &Context<'_>, unit: f64) -> Settings {
@@ -214,6 +221,7 @@ fn settings(cx: &Context<'_>, unit: f64) -> Settings {
         steps: cx.number(STEPS).round().max(2.0),
         numbers: cx.toggle(NUMBERS),
         first_number: cx.number(FIRST_NUMBER).round().max(0.0),
+        landing_after: cx.number(LANDING_AFTER).round().max(0.0),
     }
 }
 
@@ -239,6 +247,14 @@ fn shaped(points: &[Point], set: &Settings, floor: f64, unit: f64) -> Option<Opo
     object.values = stairs::values(size, set.style, turn.map(|(_, left)| left));
     if set.numbers {
         stairs::set_plan_numbers(&mut object.values, set.first_number);
+    }
+    // A straight stair with a landing takes it after the risers given; a walkline keeps its own.
+    if opo_type == STRAIGHT && set.landing_after >= 2.0 {
+        object.values.insert("landing".to_owned(), true.into());
+        object.values.insert(
+            "landing_after".to_owned(),
+            (set.landing_after as u64).into(),
+        );
     }
     // The riser is the rise over the chosen number of steps. The limit is one hair above it, so
     // OPO's own rounding gives that number and not one more.

@@ -201,3 +201,36 @@ fn the_preview_shows_the_stair_before_it_is_made() {
         "the preview changed the model"
     );
 }
+
+#[test]
+fn a_straight_stair_takes_a_landing_after_the_risers_given() {
+    let mut doc = Document::default();
+    run(
+        &mut doc,
+        &["stair", "landingafter", "4", "0,0", "4000,0", ""],
+    );
+    let stair = &stairs(&doc)[0];
+    assert_eq!(stair.opo_type, curva_architecture::stairs::STRAIGHT);
+    assert_eq!(stair.values["landing"], true);
+    assert_eq!(stair.values["landing_after"], 4);
+}
+
+#[test]
+fn a_straight_stair_without_a_landing_after_has_none() {
+    let mut doc = Document::default();
+    run(&mut doc, &["stair", "0,0", "4000,0", ""]);
+    assert!(!stairs(&doc)[0].values.contains_key("landing"));
+}
+
+#[test]
+fn a_u_from_four_points_is_a_walkline_stair() {
+    let mut doc = Document::default();
+    run(
+        &mut doc,
+        &["stair", "0,0", "4000,0", "4000,2000", "0,2000", ""],
+    );
+    assert_eq!(
+        stairs(&doc)[0].opo_type,
+        curva_architecture::stairs::WALKLINE
+    );
+}
