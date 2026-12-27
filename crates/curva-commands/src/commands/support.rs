@@ -369,6 +369,37 @@ pub(crate) fn curve_at(
     Ok(None)
 }
 
+/// How far from a wall's path line a click still picks the wall, in millimetres.
+pub(crate) const WALL_PICK_REACH: f64 = 50.0;
+
+/// The point on a wall's path line nearest to `at`, when a wall's path is within `reach` of it.
+/// A wall is picked on its path, as a curve is picked on its own line.
+pub(crate) fn wall_point_at(doc: &Document, at: Point, reach: f64) -> Option<Point> {
+    doc.selectable().into_iter().find_map(|id| {
+        let wall = doc
+            .opo_object(id)
+            .filter(|o| o.opo_type == curva_architecture::walls::WALL_TYPE)?;
+        let path = wall.inputs.get(curva_document::opo::PATH)?;
+        path.windows(2).find_map(|pair| {
+            let on = nearest_on_segment(at, pair[0], pair[1]);
+            (curva_kernel::gap(on, at) <= reach).then_some(on)
+        })
+    })
+}
+
+/// The point of the segment from `a` to `b` nearest to `at`.
+fn nearest_on_segment(at: Point, a: Point, b: Point) -> Point {
+    let d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+    let length_squared = d[0] * d[0] + d[1] * d[1] + d[2] * d[2];
+    let t = if length_squared <= f64::EPSILON {
+        0.0
+    } else {
+        ((at[0] - a[0]) * d[0] + (at[1] - a[1]) * d[1] + (at[2] - a[2]) * d[2]) / length_squared
+    }
+    .clamp(0.0, 1.0);
+    [a[0] + t * d[0], a[1] + t * d[1], a[2] + t * d[2]]
+}
+
 /// A curve in pieces, cut wherever it crosses the cutters.
 pub(crate) fn cut_by(
     curve: &curva_kernel::Curve,

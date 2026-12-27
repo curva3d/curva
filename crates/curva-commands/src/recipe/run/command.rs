@@ -27,6 +27,7 @@ impl<R: Recipe> Command for RecipeCommand<R> {
                 _ => self.ask(doc),
             };
         }
+        let answer = self.snapped_to_wall(doc, answer);
         if let Some(step) = self.answered_early(doc, &answer) {
             return step;
         }

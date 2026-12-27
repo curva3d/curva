@@ -51,6 +51,8 @@ pub(crate) const WALLS: &[&str] = &[
     "WallSetPath",
     "WallSplit",
     "WallJoin",
+    "WallTrim",
+    "WallExtendTo",
 ];
 /// Floors and roofs.
 pub(crate) const FLOORS: &[&str] = &["Slab"];

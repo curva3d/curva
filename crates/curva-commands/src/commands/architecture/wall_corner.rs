@@ -294,8 +294,8 @@ impl Recipe for WallTrim {
 
     fn steps(&self, _cx: &Context<'_>) -> Vec<StepDef> {
         vec![
-            StepDef::pick("prompt.walltrim.part"),
-            StepDef::pick("prompt.walltrim.cutter"),
+            StepDef::pick_curve_or_wall("prompt.walltrim.part"),
+            StepDef::pick_curve_or_wall("prompt.walltrim.cutter"),
         ]
     }
 
@@ -319,8 +319,8 @@ impl Recipe for WallExtendTo {
 
     fn steps(&self, _cx: &Context<'_>) -> Vec<StepDef> {
         vec![
-            StepDef::pick("prompt.wallextend.wall"),
-            StepDef::pick("prompt.wallextend.target"),
+            StepDef::pick_curve_or_wall("prompt.wallextend.wall"),
+            StepDef::pick_curve_or_wall("prompt.wallextend.target"),
         ]
     }
 
@@ -450,9 +450,11 @@ mod tests {
             &[[3000.0, 0.0, 0.0], [2000.0, 500.0, 0.0]],
         );
         let (mut rounded, across_r, up_r) = crossing();
-        run(
+        pick(
             &mut rounded,
-            &["fillet", "Radius=500", "3000,0", "2000,500"],
+            "fillet",
+            &["Radius=500"],
+            &[[3000.0, 0.0, 0.0], [2000.0, 500.0, 0.0]],
         );
         assert_eq!(path_of(&rounded, across_r), path_of(&sharp, across));
         assert_eq!(path_of(&rounded, up_r), path_of(&sharp, up));
@@ -556,6 +558,21 @@ mod tests {
         );
         let path = path_of(&doc, wall);
         assert!(near(path[0], 1000.0, 0.0), "{path:?}");
+    }
+
+    #[test]
+    fn a_curve_only_pick_refuses_a_wall_and_asks_again() {
+        let mut doc = Document::default();
+        run(&mut doc, &["wall", "0,0", "4000,0", ""]);
+        let mut processor = crate::Processor::default();
+        processor.submit(&mut doc, "trim");
+        let asked = processor.prompt();
+        processor.click(&mut doc, [500.0, 0.0, 0.0]);
+        assert_eq!(
+            processor.prompt(),
+            asked,
+            "a wall was taken by a curve-only pick"
+        );
     }
 
     #[test]

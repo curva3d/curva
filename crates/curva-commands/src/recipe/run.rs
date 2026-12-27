@@ -599,6 +599,21 @@ impl<R: Recipe> RecipeCommand<R> {
         added
     }
 
+    /// A click on a wall's path, where the step takes walls, answers at the nearest point on the path.
+    pub(super) fn snapped_to_wall(&self, doc: &Document, answer: Option<Answer>) -> Option<Answer> {
+        if let Some(Answer::Point(at)) = answer
+            && let Some(step) = self.steps(doc).get(self.values.len())
+            && step.kind == Kind::PickPart
+            && step.walls
+            && !matches!(crate::commands::curve_at(doc, at, ON_CURVE), Ok(Some(_)))
+            && let Some(on) =
+                crate::commands::wall_point_at(doc, at, crate::commands::WALL_PICK_REACH)
+        {
+            return Some(Answer::Point(on));
+        }
+        answer
+    }
+
     /// Answers taken before the step's own: a number that sets an option, a pick that missed, and a word at a choice step.
     fn answered_early(&mut self, doc: &mut Document, answer: &Option<Answer>) -> Option<Step> {
         if let Some(Answer::Number(value)) = *answer
@@ -609,10 +624,15 @@ impl<R: Recipe> RecipeCommand<R> {
         {
             return Some(self.set_option(doc, name, value));
         }
-        // A pick must land on a curve; a click on nothing asks again.
+        // A pick must land on a curve, or on a wall's path where the step takes walls; a click on
+        // nothing asks again.
         if let Some(Answer::Point(at)) = *answer
-            && self.steps(doc).get(self.values.len()).map(|s| s.kind) == Some(Kind::PickPart)
+            && let Some(step) = self.steps(doc).get(self.values.len()).cloned()
+            && step.kind == Kind::PickPart
             && !matches!(crate::commands::curve_at(doc, at, ON_CURVE), Ok(Some(_)))
+            && !(step.walls
+                && crate::commands::wall_point_at(doc, at, crate::commands::WALL_PICK_REACH)
+                    .is_some())
         {
             return Some(self.ask(doc));
         }

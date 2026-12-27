@@ -75,7 +75,7 @@ impl Recipe for Fillet {
 
     fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
         let pick = |prompt| {
-            let step = StepDef::pick(prompt).number_sets(RADIUS);
+            let step = StepDef::pick_curve_or_wall(prompt).number_sets(RADIUS);
             offered(cx, step, Some(RADIUS), &[DYNAMIC])
         };
         let mut steps = vec![pick("prompt.fillet.first")];
