@@ -11,7 +11,9 @@ use crate::walls::{Detail, WallError, built_in, cached, failed};
 use curva_document::blocks::PLACED_AS_IS;
 use curva_document::opo::{OpoObject, Rebuilt};
 use curva_document::{Document, Shape};
-use curva_document::plan::{Level, PlanCurve, PlanData, PlanRole};
+use curva_document::plan::{
+    HatchDef, HatchSpec, Level, PlanCurve, PlanData, PlanHatch, PlanRole,
+};
 use curva_kernel::{Body, Curve, Point};
 use opo_engine::{Evaluated, Library, Object};
 use serde_json::{Map, Value, json};
@@ -399,9 +401,17 @@ fn plan_of(path: &[Point], values: &Values, unit: f64) -> PlanData {
             });
         }
     }
+    let mut hatches = Vec::new();
     for square in post_squares(path, post) {
         let points: Vec<Point> = square.iter().map(|p| [p[0], p[1], 0.0]).collect();
         if let Ok(curve) = Curve::polyline(points, true) {
+            // A post is filled solid, as the plan's solid areas are, and outlined.
+            hatches.push(PlanHatch {
+                loops: vec![curve.clone()],
+                layer: 0,
+                level: Level::Medium,
+                hatch: post_fill(),
+            });
             curves.push(PlanCurve {
                 curve,
                 role: PlanRole::Projected,
@@ -413,7 +423,18 @@ fn plan_of(path: &[Point], values: &Values, unit: f64) -> PlanData {
     }
     PlanData {
         curves,
+        hatches,
         ..PlanData::default()
+    }
+}
+
+/// The fill of a railing's posts in plan: a dark solid.
+fn post_fill() -> HatchDef {
+    HatchDef {
+        material: "railing_post".to_owned(),
+        spec: Some(HatchSpec::Solid {
+            colour: "#404040".to_owned(),
+        }),
     }
 }
 
@@ -514,8 +535,9 @@ fn rebuild(id: u64, object: &OpoObject, unit: f64) -> Result<Rebuilt, WallError>
                 .into_iter()
                 .map(Shape::Body),
         );
-        plan.curves
-            .extend(plan_of(&run, &object.values, unit).curves);
+        let run_plan = plan_of(&run, &object.values, unit);
+        plan.curves.extend(run_plan.curves);
+        plan.hatches.extend(run_plan.hatches);
     }
     // A gate's leaf: closed in the solids, open in plan as its line and quarter arc.
     for gap in &gaps {
@@ -899,5 +921,22 @@ mod gate_build_tests {
         // A 0.5 mm gap cannot hold a leaf 1 mm clear of each end.
         let gap = Gap { from: 500.0, to: 500.5, gate: None };
         assert!(gate_closed_leaf(&straight(3000.0), &gap, 1.0).is_none());
+    }
+}
+
+#[cfg(test)]
+mod post_fill_tests {
+    use super::*;
+
+    #[test]
+    fn each_post_of_a_three_point_railing_is_a_filled_square_in_plan() {
+        // Three path points: three posts, each one a closed loop of its own, filled solid.
+        let path: Vec<Point> = vec![[0.0, 0.0, 0.0], [3000.0, 0.0, 0.0], [3000.0, 2000.0, 0.0]];
+        let plan = plan_of(&path, &Map::new(), 1.0);
+        assert_eq!(plan.hatches.len(), 3);
+        for hatch in &plan.hatches {
+            assert_eq!(hatch.loops.len(), 1);
+            assert_eq!(hatch.hatch.material, "railing_post");
+        }
     }
 }
