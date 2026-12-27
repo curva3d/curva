@@ -157,6 +157,7 @@ done.unread_curves = {0} curves could not be read and were left out.
 error.dimension_label = The dimension's label could not be read, so no dimension was added.
 warn.door_off_wall.one = {0} door does not fit the wall any more.
 warn.door_off_wall = {0} doors do not fit the wall any more.
+warn.solids_off_wall = {0} solid(s) the wall keeps no longer touch it; they stay where they were drawn and have no effect until the wall reaches them.
 error.wallfromcurves.straight = Only lines and polylines become walls; curved walls wait for OPO.
 error.wall.type = There is no wall type named {0}. Choose one of the wall types, or leave Type unset.
 error.wall.alignment = {0} is not an alignment. Choose one of the alignments.
