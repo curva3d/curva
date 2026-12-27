@@ -566,3 +566,23 @@ fn a_door_at_a_corner_slides_away_from_it_along_its_own_run() {
     doc.refresh_history();
     assert_eq!(door_at(&doc, on_second), [4000.0, 450.0, 0.0]);
 }
+
+#[test]
+fn a_value_this_version_does_not_know_survives_a_read_and_a_write() {
+    // A file written by a later version keeps its unknown values when this one opens and saves it.
+    let dir = std::env::temp_dir().join(format!("curva-keys-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let (first, second) = (dir.join("first.curva"), dir.join("second.curva"));
+    let mut doc = Document::default();
+    doc.add_opo(OpoObject::new(WALL).with_value("future_value", json!(7)));
+    doc.save(&first).unwrap();
+    let mut reopened = Document::open(&first).unwrap();
+    reopened.save(&second).unwrap();
+    let again = Document::open(&second).unwrap();
+    let id = again.state().objects[0].id;
+    assert_eq!(
+        again.opo_object(id).unwrap().values.get("future_value"),
+        Some(&json!(7))
+    );
+    std::fs::remove_dir_all(&dir).ok();
+}
