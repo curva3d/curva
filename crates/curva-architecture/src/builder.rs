@@ -481,6 +481,17 @@ fn rebuild_group(
             // in the model's frame, with the material's definition.
             let hatches = wall_hatches(&piece.built, &range, to_model)?;
             let shapes = with_solids(doc, walls[run], shapes, &openings);
+            // A wall that keeps solids is hatched in plan as it stands after they are cut (plan_clip);
+            // an ordinary wall keeps its layers' hatches as they are.
+            let keeps = doc
+                .recipe_of(walls[run])
+                .is_some_and(|r| r.is_solids() && !r.inputs().is_empty());
+            let hatches = if keeps {
+                let bodies: Vec<Body> = shapes.iter().filter_map(|s| s.body().cloned()).collect();
+                crate::plan_clip::clipped_hatches(hatches, &bodies, unit)
+            } else {
+                hatches
+            };
             out.push(Rebuilt {
                 object: walls[run],
                 key: format!("wall {}", walls[run]),

@@ -1612,3 +1612,94 @@ fn a_door_moved_away_from_a_block_leaves_the_block_whole() {
     let v = volume(&shapes(&doc, wall));
     assert!((v - expected).abs() < 0.001 * expected, "{v} of {expected}");
 }
+
+/// The area of a closed loop in plan, in mm² (shoelace, sampled).
+fn loop_plan_area(curve: &curva_kernel::Curve) -> f64 {
+    let points = curve.sample().expect("samples");
+    let n = points.len();
+    (0..n)
+        .map(|i| {
+            let (a, b) = (points[i], points[(i + 1) % n]);
+            a[0] * b[1] - b[0] * a[1]
+        })
+        .sum::<f64>()
+        .abs()
+        / 2.0
+}
+
+/// The plan area a wall's hatches cover, in mm², summed over their loops (no holes in these walls).
+fn hatched_area(plan: &curva_document::plan::PlanData) -> f64 {
+    plan.hatches
+        .iter()
+        .flat_map(|h| h.loops.iter())
+        .map(loop_plan_area)
+        .sum()
+}
+
+#[test]
+fn a_block_beside_the_wall_is_hatched_in_plan_as_the_wall_and_the_part_outside_it() {
+    use curva_document::{LoftInput, SolidRole};
+    use curva_kernel::Body;
+    // The layers cover the wall band, 5000 × 230 = 1.15e6 mm²; the block's part beyond the wall,
+    // 1000 × 270 = 2.7e5 mm², is hatched in the first layer's material as one more region.
+    let block = Body::cuboid([2000.0, -250.0, 0.0], [1000.0, 500.0, 3000.0]).unwrap();
+    let (doc, wall) = house_with_solids(
+        &[],
+        vec![LoftInput::Solid {
+            role: SolidRole::Added,
+            body: block,
+        }],
+    );
+    let plan = plan_of(&doc, wall);
+    let total = hatched_area(&plan);
+    assert!((total - 1.42e6).abs() < 1.0, "{total}");
+    assert_eq!(
+        plan.hatches.len(),
+        4,
+        "three layers and the part outside them"
+    );
+    let outer = plan.hatches[0].hatch.material.clone();
+    assert_eq!(
+        plan.hatches[3].hatch.material, outer,
+        "the outer layer's material"
+    );
+}
+
+#[test]
+fn a_cut_through_the_wall_takes_its_plan_hatch_out_and_leaves_no_outside_region() {
+    use curva_document::{LoftInput, SolidRole};
+    use curva_kernel::Body;
+    // A 500 mm slot through the whole wall: 500 × 230 = 1.15e5 mm² comes out of the layers, 1.035e6 left.
+    let slot = Body::cuboid([3000.0, -500.0, -100.0], [500.0, 1000.0, 3200.0]).unwrap();
+    let (doc, wall) = house_with_solids(
+        &[],
+        vec![LoftInput::Solid {
+            role: SolidRole::Cut,
+            body: slot,
+        }],
+    );
+    let plan = plan_of(&doc, wall);
+    let total = hatched_area(&plan);
+    assert!((total - 1.035e6).abs() < 1.0, "{total}");
+    assert_eq!(plan.hatches.len(), 3, "the three layers only");
+}
+
+#[test]
+fn a_door_through_a_block_and_the_wall_cuts_both_in_plan() {
+    use curva_document::{LoftInput, SolidRole};
+    use curva_kernel::Body;
+    // The door, 900 wide, takes 900 × 230 = 2.07e5 mm² from the wall (1.15e6 → 9.43e5). Of the block's
+    // part beyond the wall (2.7e5), the door takes 900 × 270 = 2.43e5, leaving four 50 × 135 pieces
+    // = 2.7e4 mm²: total 9.43e5 + 2.7e4 = 9.7e5 mm².
+    let block = Body::cuboid([2000.0, -250.0, 0.0], [1000.0, 500.0, 3000.0]).unwrap();
+    let (doc, wall) = house_with_solids(
+        &[Host::new(0, 2500.0)],
+        vec![LoftInput::Solid {
+            role: SolidRole::Added,
+            body: block,
+        }],
+    );
+    let plan = plan_of(&doc, wall);
+    let total = hatched_area(&plan);
+    assert!((total - 9.7e5).abs() < 1.0, "{total}");
+}

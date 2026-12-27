@@ -14,6 +14,7 @@ mod hatch_defs;
 pub mod ifc;
 pub mod ifc_format;
 mod ifc_slabs;
+mod plan_clip;
 mod ifc_storeys;
 mod joins;
 pub mod kinds;
