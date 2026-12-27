@@ -589,9 +589,16 @@ impl Curva {
                     return;
                 }
                 let number = done.number.trim().to_owned();
+                // A number typed here is kept by renumbering; an empty one clears the number.
+                let typed = !number.is_empty()
+                    && self.doc.layout(*id).and_then(|l| l.number()).unwrap_or("") != number;
                 self.undoable(|doc| {
                     doc.rename_layout(*id, done.name.trim().to_owned());
-                    doc.set_layout_text(*id, NUMBER, &number);
+                    if typed {
+                        doc.type_sheet_number(*id, &number);
+                    } else {
+                        doc.set_layout_text(*id, NUMBER, &number);
+                    }
                     doc.set_layout_text(*id, "Title", done.title.trim());
                 });
                 if self.doc.number_taken(*id) {
