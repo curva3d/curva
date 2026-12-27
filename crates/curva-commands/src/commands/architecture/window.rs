@@ -483,13 +483,10 @@ mod start_tests {
             .collect();
         assert_eq!(windows.len(), 2);
         assert!(
-            windows[0].values.get("nominal_width").is_none(),
+            windows[0].values.get("width").is_none(),
             "the first keeps the type's width"
         );
-        let second = windows[1]
-            .values
-            .get("nominal_width")
-            .and_then(|v| v.as_f64());
+        let second = windows[1].values.get("width").and_then(|v| v.as_f64());
         assert!(second.is_some_and(|w| (w - 1.2).abs() < 1e-9), "{second:?}");
     }
 }
