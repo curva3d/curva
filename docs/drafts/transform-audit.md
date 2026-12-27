@@ -45,3 +45,13 @@ Status: reading of the code. Nothing compiled or run on this PC. Partial pass: t
 - **Stairs with railings:** no stair or railing object exists in the Rust code (only library assets). Nothing to transform yet.
 - **Spaces:** no space object exists in the Rust code. Nothing to transform yet.
 - **Section lines:** a copy gets its own section-line record (`copy_section_lines`, section_line.rs). A moved section line keeps its record with its object id. No change needed.
+
+## Round 4 (nothing compiled or run)
+
+- **Slab hole test:** `a_slab_hole_moves_with_its_slab` (slab.rs): the hole's first corner moves with the slab.
+- **Rotate3D:** a wall turned about a non-vertical axis is refused with `error.tilt_wall`; test `a_wall_is_refused_a_tilting_turn_with_a_reason`.
+- **Orient:** hidden and locked objects are left out of its move, turn and stretch. Not tested. Orient's Scale option on a wall still scales its height (it bypasses the change helper that keeps the storey height): open.
+- **Align:** goes through the shared change helper, so it gets the hidden and locked skip and the storey-height rule.
+- **SetPt:** works on nurbs curves only; architecture objects are not moved by it. Its refusal message for them is not read yet.
+- **Gumball (curva-app):** `Document::movable_selection` is used by its moves, turns, stretches and drawn shapes. Not built.
+- **Scale1D:** not done.
