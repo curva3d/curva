@@ -59,7 +59,7 @@ const COLUMN_HEIGHT: f64 = 2700.0;
 
 /// The object-value keys the options the person typed set, which a style must not replace. A name
 /// is typed when it was given; a number or a yes-or-no is typed when it differs from its default
-/// (`size` is the default width and depth in millimetres).
+/// (`size` is the default width and depth in millimetres). A size the chosen style gives is not typed.
 fn typed_keys(cx: &Context<'_>, size: f64) -> Vec<&'static str> {
     let mut keys = Vec::new();
     if cx.typed(PROFILE) {
@@ -69,7 +69,9 @@ fn typed_keys(cx: &Context<'_>, size: f64) -> Vec<&'static str> {
         keys.extend(["justification_h", "justification_v"]);
     }
     let unit = cx.doc.state().unit.millimetres();
-    let differs = |name: &str| (cx.number(name) * unit - size).abs() > 1e-9;
+    let differs = |name: &str| {
+        cx.typed(name) || (!cx.from_style(name) && (cx.number(name) * unit - size).abs() > 1e-9)
+    };
     if differs(WIDTH) {
         keys.push("width");
     }
@@ -224,6 +226,10 @@ impl Recipe for Column {
         choices(option)
     }
 
+    fn style_number(cx: &Context<'_>, option: &str) -> Option<f64> {
+        style_option::size_number(cx, "column", option, WIDTH, DEPTH)
+    }
+
     fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
         // One click places it, as a door or a window is placed.
         let offered = [
@@ -342,6 +348,10 @@ impl Recipe for Beam {
             return Some(style_option::choices(cx.doc, "beam"));
         }
         choices(option)
+    }
+
+    fn style_number(cx: &Context<'_>, option: &str) -> Option<f64> {
+        style_option::size_number(cx, "beam", option, WIDTH, DEPTH)
     }
 
     fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {

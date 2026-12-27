@@ -64,6 +64,10 @@ impl Recipe for Window {
         Some(names.iter().map(|&name| name.to_owned()).collect())
     }
 
+    fn style_number(cx: &Context<'_>, option: &str) -> Option<f64> {
+        style_option::size_number(cx, "window", option, WIDTH, HEIGHT)
+    }
+
     fn steps(&self, _cx: &Context<'_>) -> Vec<StepDef> {
         let offered = &[WIDTH, HEIGHT, SILL, PANELS, OPENS, HINGE, FLIP, SHAPE, STYLE];
         vec![StepDef::point_or_number("prompt.window.place").offering(offered)]
@@ -147,10 +151,11 @@ fn size(cx: &Context<'_>) -> DoorSize {
 /// option keeps no typed flag; a name option counts when it has been typed.
 fn typed_values(cx: &Context<'_>, size: &DoorSize) -> Vec<&'static str> {
     let mut keys = Vec::new();
-    if size.width.is_some() {
+    // A size the style gives is not the window's own, so it is not kept as typed.
+    if size.width.is_some() && !cx.from_style(WIDTH) {
         keys.push("width");
     }
-    if size.height.is_some() {
+    if size.height.is_some() && !cx.from_style(HEIGHT) {
         keys.push("height");
     }
     if let Kind::Window(window) = size.kind {

@@ -66,6 +66,10 @@ impl Recipe for Door {
         }
     }
 
+    fn style_number(cx: &Context<'_>, option: &str) -> Option<f64> {
+        style_option::size_number(cx, "door", option, WIDTH, HEIGHT)
+    }
+
     fn steps(&self, _cx: &Context<'_>) -> Vec<StepDef> {
         let offered = &[WIDTH, HEIGHT, HINGE, OPENS, TOP, FRAME, GLAZING, STYLE];
         vec![StepDef::point_or_number("prompt.door.place").offering(offered)]
