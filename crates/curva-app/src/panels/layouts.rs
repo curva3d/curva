@@ -439,9 +439,11 @@ impl Curva {
                 self.undoable(|doc| doc.place_layout(id, folder.as_deref(), before));
             }
             Asked::Resize(id, size, unit) => {
-                self.undoable(|doc| doc.resize_layout(id, size, unit));
+                // The paper sizes offered are within the limits; a refused size changes nothing and is not framed.
+                let mut refused = None;
+                self.undoable(|doc| refused = doc.resize_layout(id, size, unit).err());
                 // The open sheet is framed again at its new size.
-                if self.open_layout() == Some(id) {
+                if refused.is_none() && self.open_layout() == Some(id) {
                     self.go_to_space(None);
                     self.follow_space();
                     self.doc.set_space(Some(id));

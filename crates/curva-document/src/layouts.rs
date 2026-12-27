@@ -5,6 +5,24 @@ use crate::{Document, Object};
 use curva_kernel::Point;
 use serde::{Deserialize, Serialize};
 
+/// The shortest and longest a sheet's side may be, in millimetres.
+pub const SHEET_SIDE_MM: (f64, f64) = (10.0, 5000.0);
+
+/// Why a sheet of `size` in `unit` is refused, or None when it is fine: each side must be a finite number from 10 mm to
+/// 5 m. Inches are counted at 25.4 mm.
+#[must_use]
+pub fn size_problem(size: [f64; 2], unit: PaperUnit) -> Option<String> {
+    let scale = match unit {
+        PaperUnit::Millimetres => 1.0,
+        PaperUnit::Inches => 25.4,
+    };
+    let (least, most) = SHEET_SIDE_MM;
+    let fine = size
+        .iter()
+        .all(|side| side.is_finite() && (least..=most).contains(&(side * scale)));
+    (!fine).then(|| "A sheet's sides must be between 10 mm and 5 m.".to_owned())
+}
+
 /// The unit a sheet is measured in.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum PaperUnit {
@@ -425,11 +443,21 @@ impl Document {
     }
 
     /// Changes a layout's sheet.
-    pub fn resize_layout(&mut self, id: u64, size: [f64; 2], unit: PaperUnit) {
+    /// Resizes a sheet. A size outside the limits is refused, with the reason, and nothing changes.
+    pub fn resize_layout(
+        &mut self,
+        id: u64,
+        size: [f64; 2],
+        unit: PaperUnit,
+    ) -> Result<(), String> {
+        if let Some(problem) = size_problem(size, unit) {
+            return Err(problem);
+        }
         if let Some(layout) = self.state.layouts.iter_mut().find(|l| l.id == id) {
             layout.size = size;
             layout.unit = unit;
         }
+        Ok(())
     }
 
     /// Moves a layout to `to` in the order.
@@ -940,5 +968,31 @@ mod flat_view_tests {
             assert_eq!(flat_view_axes(key), Some((way, up)));
             assert_eq!(flat_view_looking(way), Some(key));
         }
+    }
+}
+
+#[cfg(test)]
+mod size_tests {
+    use super::*;
+
+    #[test]
+    fn a_sheet_side_must_be_a_finite_length_from_ten_millimetres_to_five_metres() {
+        assert!(size_problem([297.0, 210.0], PaperUnit::Millimetres).is_none());
+        assert!(size_problem([11.69, 8.27], PaperUnit::Inches).is_none());
+        assert!(size_problem([9.0, 210.0], PaperUnit::Millimetres).is_some());
+        assert!(size_problem([5001.0, 210.0], PaperUnit::Millimetres).is_some());
+        assert!(size_problem([f64::NAN, 210.0], PaperUnit::Millimetres).is_some());
+        assert!(size_problem([f64::INFINITY, 210.0], PaperUnit::Millimetres).is_some());
+        assert!(size_problem([200.0, 210.0], PaperUnit::Inches).is_some());
+    }
+
+    #[test]
+    fn a_refused_resize_changes_nothing() {
+        let mut doc = Document::default();
+        let id = doc.add_layout_sized("A".to_owned(), [297.0, 210.0], PaperUnit::Millimetres);
+        assert!(doc.resize_layout(id, [f64::NAN, 1.0], PaperUnit::Millimetres).is_err());
+        assert_eq!(doc.layout(id).unwrap().size, [297.0, 210.0]);
+        assert!(doc.resize_layout(id, [420.0, 297.0], PaperUnit::Millimetres).is_ok());
+        assert_eq!(doc.layout(id).unwrap().size, [420.0, 297.0]);
     }
 }
