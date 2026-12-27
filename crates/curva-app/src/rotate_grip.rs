@@ -14,7 +14,7 @@ use curva_kernel::{Point, Similarity};
 use eframe::egui;
 
 /// How far the handle stands from the insertion point on screen, in pixels.
-const RADIUS: f32 = 90.0;
+pub(crate) const RADIUS: f32 = 90.0;
 
 /// The snap of a dragged turn, in degrees.
 const SNAP_DEGREES: f64 = 15.0;
@@ -48,15 +48,15 @@ pub(crate) fn turnable(doc: &Document, id: u64) -> Option<Turnable> {
 /// How the two plan axes show on screen at the object: the screen vectors of one metre along each.
 /// It turns a plan angle into a screen direction, and a screen direction back into a plan angle.
 #[derive(Clone, Copy, Debug)]
-struct PlanView {
-    ex: egui::Vec2,
-    ey: egui::Vec2,
+pub(crate) struct PlanView {
+    pub(crate) ex: egui::Vec2,
+    pub(crate) ey: egui::Vec2,
 }
 
 impl PlanView {
     /// The plan view at `origin`, with `metre` model units in a metre. None when the view shows no
     /// plan (the axes are on one line on screen) or the point is off screen.
-    fn between(
+    pub(crate) fn between(
         screen: &dyn Fn(Point) -> Option<egui::Pos2>,
         origin: Point,
         metre: f64,
@@ -73,13 +73,13 @@ impl PlanView {
     }
 
     /// The screen direction, of unit length, of a plan angle in degrees.
-    fn direction(&self, degrees: f64) -> egui::Vec2 {
+    pub(crate) fn direction(&self, degrees: f64) -> egui::Vec2 {
         let (sin, cos) = degrees.to_radians().sin_cos();
         (self.ex * cos as f32 + self.ey * sin as f32).normalized()
     }
 
     /// The plan angle in degrees of a screen vector, measured from the object on screen.
-    fn angle_of(&self, v: egui::Vec2) -> f64 {
+    pub(crate) fn angle_of(&self, v: egui::Vec2) -> f64 {
         let det = self.det();
         let (vx, vy) = (f64::from(v.x), f64::from(v.y));
         let a = (f64::from(self.ey.y) * vx - f64::from(self.ey.x) * vy) / det;
@@ -110,7 +110,7 @@ pub(crate) fn typed_degrees(text: &str) -> Option<f64> {
 
 /// The turn a drag has made so far, in degrees: the pointer's movement `offset` from where the
 /// handle was grabbed, `grab` being the handle's screen vector from the object at that moment.
-fn dragged_turn(view: &PlanView, grab: egui::Vec2, offset: egui::Vec2) -> f64 {
+pub(crate) fn dragged_turn(view: &PlanView, grab: egui::Vec2, offset: egui::Vec2) -> f64 {
     wrapped(view.angle_of(grab + offset) - view.angle_of(grab))
 }
 
@@ -124,6 +124,69 @@ pub(crate) fn turn_object(doc: &mut Document, turn: &Turnable, degrees: f64) {
     if doc.state() != &before {
         doc.record_change_with(before, &selection);
     }
+}
+
+/// Draws a rotate handle at `at`, and returns its response, which tells the drag made on it.
+pub(crate) fn turn_handle(
+    ui: &egui::Ui,
+    painter: &egui::Painter,
+    key: (&'static str, u64),
+    at: egui::Pos2,
+) -> egui::Response {
+    let id = ui.scope_id().with(key);
+    let square = egui::Rect::from_center_size(at, egui::Vec2::splat(GRIP));
+    let response = ui.interact(square.expand(4.0), id, egui::Sense::drag());
+    let lit = response.hovered() || response.dragged();
+    let fill = if lit {
+        crate::theme::HANDLE
+    } else {
+        crate::theme::GRIP_COLOUR
+    };
+    grips::handle_square_in(painter, at, GRIP, fill);
+    response
+}
+
+/// Runs the drag and the typing of one rotate handle, whose drag is kept in `slot`. `grab` is the
+/// handle's screen vector from the object where the drag began. Returns the turn to make when the
+/// drag or the typing ends, if it is not nothing.
+pub(crate) fn turn_drag(
+    ui: &egui::Ui,
+    slot: &mut Option<Drag<()>>,
+    pane: usize,
+    id: u64,
+    response: &egui::Response,
+    view: &PlanView,
+    grab: egui::Vec2,
+) -> Option<f64> {
+    if response.drag_started() {
+        *slot = Some(Drag::begin(pane, id, (), 0.0));
+    }
+    if response.dragged()
+        && let Some(mut current) = slot.clone()
+        && current.is(pane, id, ())
+    {
+        current.offset += response.drag_delta();
+        if current.typed.is_empty() {
+            let alt = ui.input(|i| i.modifiers.alt);
+            current.now = snapped(dragged_turn(view, grab, current.offset), alt);
+        }
+        let typed = typed_so_far(ui, &current.typed, true);
+        if typed != current.typed {
+            current.typed = typed;
+            if let Some(degrees) = typed_degrees(&current.typed) {
+                current.now = wrapped(degrees);
+            }
+        }
+        *slot = Some(current);
+    }
+    let live = slot.as_ref().is_some_and(|d| d.is(pane, id, ()));
+    let typing = slot.as_ref().is_some_and(|d| !d.typed.is_empty());
+    let enter = live && typing && ui.input(|i| i.key_pressed(egui::Key::Enter));
+    if !live || !(response.drag_stopped() || enter) {
+        return None;
+    }
+    let done = slot.take()?;
+    (done.now.abs() > f64::EPSILON).then_some(done.now)
 }
 
 impl Curva {
@@ -169,59 +232,20 @@ impl Curva {
             .filter(|d| d.is(pane, turn.id, ()));
         let amount = drag.as_ref().map_or(0.0, |d| d.now);
         let at = centre + view.direction(turn.facing + amount) * RADIUS;
-
-        let key = ui.scope_id().with(("rotate grip", turn.id));
-        let square = egui::Rect::from_center_size(at, egui::Vec2::splat(GRIP));
-        let response = ui.interact(square.expand(4.0), key, egui::Sense::drag());
-        let lit = response.hovered() || response.dragged();
-        let fill = if lit {
-            crate::theme::HANDLE
-        } else {
-            crate::theme::GRIP_COLOUR
-        };
-        grips::handle_square_in(&painter, at, GRIP, fill);
-
-        if response.drag_started() {
-            self.frames.rotate_drag = Some(Drag::begin(pane, turn.id, (), 0.0));
+        let response = turn_handle(ui, &painter, ("rotate grip", turn.id), at);
+        let grab = view.direction(turn.facing) * RADIUS;
+        let done = turn_drag(
+            ui,
+            &mut self.frames.rotate_drag,
+            pane,
+            turn.id,
+            &response,
+            &view,
+            grab,
+        );
+        if let Some(degrees) = done {
+            turn_object(&mut self.doc, &turn, degrees);
         }
-        if response.dragged()
-            && let Some(mut current) = self.frames.rotate_drag.clone()
-            && current.is(pane, turn.id, ())
-        {
-            current.offset += response.drag_delta();
-            if current.typed.is_empty() {
-                let grab = view.direction(turn.facing) * RADIUS;
-                let alt = ui.input(|i| i.modifiers.alt);
-                current.now = snapped(dragged_turn(&view, grab, current.offset), alt);
-            }
-            let typed = typed_so_far(ui, &current.typed, true);
-            if typed != current.typed {
-                current.typed = typed;
-                if let Some(degrees) = typed_degrees(&current.typed) {
-                    current.now = degrees;
-                }
-            }
-            self.frames.rotate_drag = Some(current);
-        }
-
-        let enter = ui.input(|i| i.key_pressed(egui::Key::Enter))
-            && self
-                .frames
-                .rotate_drag
-                .as_ref()
-                .is_some_and(|d| d.is(pane, turn.id, ()) && !d.typed.is_empty());
-        if (response.drag_stopped() || enter)
-            && self
-                .frames
-                .rotate_drag
-                .as_ref()
-                .is_some_and(|d| d.is(pane, turn.id, ()))
-            && let Some(done) = self.frames.rotate_drag.take()
-            && done.now.abs() > f64::EPSILON
-        {
-            turn_object(&mut self.doc, &turn, done.now);
-        }
-
         if let Some(drag) = self
             .frames
             .rotate_drag
