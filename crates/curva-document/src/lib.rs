@@ -83,6 +83,7 @@ pub mod quantities;
 mod repairs;
 pub mod section;
 pub mod section_line;
+pub mod interior;
 pub mod section_view;
 pub mod shape;
 pub mod shape_store;
