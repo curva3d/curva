@@ -32,6 +32,13 @@ impl Insert {
         })
     }
 
+    /// The angle in degrees, from the insertion point to `at`, in the plane: how a rotation picked
+    /// on screen is read, as Rhino's Insert does.
+    fn angle_to(&self, at: Point) -> f64 {
+        let from = self.at.unwrap_or([0.0; 3]);
+        (at[1] - from[1]).atan2(at[0] - from[0]).to_degrees()
+    }
+
     fn placement(&self, angle_degrees: f64) -> Placement {
         let s = self.scale.unwrap_or(1.0);
         let (c, n) = (
@@ -100,14 +107,18 @@ impl Command for Insert {
                     _ => 1.0,
                 };
                 self.scale = Some(scale);
+                // The rotation may be typed as an angle or picked: a point is read from the
+                // insertion point, with the rubber line from there to the pointer.
                 Step::Ask(Request {
                     allow_empty: true,
-                    ..Request::new("prompt.insert.rotation", Kind::Number)
+                    preview: self.at.into_iter().collect(),
+                    ..Request::new("prompt.insert.rotation", Kind::PointOrNumber)
                 })
             }
-            Some(Answer::Number(_) | Answer::Empty) => {
+            Some(Answer::Number(_) | Answer::Point(_) | Answer::Empty) => {
                 let angle = match answer {
                     Some(Answer::Number(n)) => n,
+                    Some(Answer::Point(at)) => self.angle_to(at),
                     _ => 0.0,
                 };
                 let Some(definition) = self.definition else {
@@ -127,6 +138,32 @@ mod tests {
     use crate::commands::run;
     use curva_document::Document;
     use curva_kernel::Curve;
+
+    #[test]
+    fn a_rotation_picked_from_the_insertion_point_turns_the_instance() {
+        use curva_document::Shape;
+        let mut doc = Document::default();
+        let line = doc.add(Curve::line([0.0; 3], [1.0, 0.0, 0.0]).unwrap());
+        doc.select(&[line]);
+        run(&mut doc, &["block", "0,0,0", "Stick"]);
+        // Insert at (5, 0), scale 2, rotation picked at (0, 5): 135 degrees from the point.
+        run(&mut doc, &["insert", "Stick", "5,0,0", "2", "0,5,0"]);
+        let Some(Shape::Instance(instance)) = doc.state().objects.last().map(|o| o.shape.clone())
+        else {
+            panic!("an instance was placed");
+        };
+        let root = 2.0_f64.sqrt();
+        assert!(
+            (instance.placement[0][0] + root).abs() < 1e-9,
+            "{:?}",
+            instance.placement
+        );
+        assert!(
+            (instance.placement[0][1] - root).abs() < 1e-9,
+            "{:?}",
+            instance.placement
+        );
+    }
 
     #[test]
     fn insert_reads_a_curva_file_as_a_block() {
