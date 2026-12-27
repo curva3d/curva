@@ -1,7 +1,9 @@
 //! The marks the kit's controls are made of, each drawn one way everywhere: chevrons, crosses,
 //! the mark of a chosen thing, glows, the fades at a strip's edges, washes behind chosen rows.
 
-use super::{CHIP_RADIUS, CONTROL_RADIUS, MARK, colours};
+use super::{
+    CHIP_RADIUS, CONTROL_RADIUS, MARK, PICTURE_HEIGHT, PICTURE_NARROWEST, PICTURE_WIDEST, colours,
+};
 use eframe::egui;
 
 /// A V pointing along `towards` (a unit direction on screen), centred on `centre`, as the hide
@@ -142,4 +144,22 @@ pub(crate) fn clipped_painter(ui: &egui::Ui, rect: egui::Rect) -> egui::Painter 
 /// The outline stroke of a small drawn control, such as the plus of a dimension's button.
 pub(crate) fn line_stroke(colour: egui::Color32) -> egui::Stroke {
     egui::Stroke::new(1.0, colour)
+}
+
+/// A sheet's picture in a row of the Layouts panel: the picture once it is ready, or the sheet's outline at its
+/// proportions until then. `ratio` is the sheet's width over its height.
+pub(crate) fn sheet_picture(ui: &mut egui::Ui, ratio: f32, picture: Option<egui::TextureId>) {
+    let width = (PICTURE_HEIGHT * ratio).clamp(PICTURE_NARROWEST, PICTURE_WIDEST);
+    let (rect, _) = ui.allocate_exact_size(egui::vec2(width, PICTURE_HEIGHT), egui::Sense::hover());
+    match picture {
+        Some(id) => {
+            let uv = egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0));
+            ui.painter().image(id, rect, uv, egui::Color32::WHITE);
+        }
+        None => {
+            let stroke = ui.visuals().widgets.noninteractive.fg_stroke;
+            ui.painter()
+                .rect_stroke(rect, 0.0, stroke, egui::StrokeKind::Inside);
+        }
+    }
 }
