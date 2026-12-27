@@ -54,30 +54,7 @@ impl Recipe for WallFromSolid {
             let Some(boxed) = corners.and_then(|c| box_wall(&c)) else {
                 continue;
             };
-            // The wall keeps its own layer, of the box's thickness, so it does not depend on a
-            // wall type of that thickness being there. The thickness is in metres, as a type keeps it.
-            let mut values: Map<String, Value> = Map::new();
-            values.insert(
-                "layers".into(),
-                json!([{
-                    "thickness": boxed.thickness * unit / 1000.0,
-                    "function": "structure",
-                    "core": true,
-                }]),
-            );
-            values.extend(
-                WallSettings {
-                    height: boxed.height * unit,
-                    alignment: Alignment::default(),
-                    flip: false,
-                }
-                .values(),
-            );
-            values.insert("base_offset".into(), json!(0.0));
-            let mut wall = OpoObject::new(WALL_TYPE).with_input(PATH, boxed.path.to_vec());
-            wall.values = values;
-            wall.level = level;
-            add.push(Shape::Opo(wall));
+            add.push(Shape::Opo(wall_of(&boxed, unit, level)));
             used.push(id);
         }
         if add.is_empty() {
@@ -98,6 +75,33 @@ impl Recipe for WallFromSolid {
             ..Made::default()
         })
     }
+}
+
+/// The wall a box makes: its path, its one layer of the box thickness (in metres, as a type keeps
+/// it), its height in millimetres, and the level it stands on.
+fn wall_of(boxed: &BoxWall, unit: f64, level: Option<OnLevel>) -> OpoObject {
+    let mut values: Map<String, Value> = Map::new();
+    values.insert(
+        "layers".into(),
+        json!([{
+            "thickness": boxed.thickness * unit / 1000.0,
+            "function": "structure",
+            "core": true,
+        }]),
+    );
+    values.extend(
+        WallSettings {
+            height: boxed.height * unit,
+            alignment: Alignment::default(),
+            flip: false,
+        }
+        .values(),
+    );
+    values.insert("base_offset".into(), json!(0.0));
+    let mut wall = OpoObject::new(WALL_TYPE).with_input(PATH, boxed.path.to_vec());
+    wall.values = values;
+    wall.level = level;
+    wall
 }
 
 /// A box's wall, in the model's unit: its path, its thickness and its height.
