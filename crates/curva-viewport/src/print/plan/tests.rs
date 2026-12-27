@@ -1517,6 +1517,8 @@ fn parts_with_every_field() -> Parts {
         }],
         samples: vec![vec![Some(vec![[0.0; 3], [1.0, 0.0, 0.0]])]],
         lines: vec![line(2.0)],
+        below: Vec::new(),
+        above: Vec::new(),
         texts: vec![Text {
             content: "UP".to_owned(),
             origin: [0.0; 3],
