@@ -8,6 +8,16 @@ pub(super) fn architecture(pen: &Pen<'_>, key: &str) -> bool {
         "wall" => wall(pen),
         "door" => door(pen),
         "slab" => slab(pen),
+        "railing" => {
+            // A railing from the side: the top rail on its posts, the balusters between them.
+            pen.line((2.0, 6.0), (20.0, 6.0));
+            pen.line((2.0, 6.0), (2.0, 19.0));
+            pen.line((20.0, 6.0), (20.0, 19.0));
+            for x in [6.5, 11.0, 15.5] {
+                pen.line_in((x, 6.0), (x, 19.0), pen.accent());
+            }
+            pen.line((2.0, 19.0), (20.0, 19.0));
+        }
         "window" => window(pen),
         "wallrectangle" => wall_rectangle(pen),
         "wallfromcurves" => wall_from_curves(pen),
