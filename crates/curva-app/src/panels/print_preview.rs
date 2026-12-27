@@ -171,6 +171,8 @@ pub(crate) fn paint_page(ui: &egui::Ui, page: &Page, rect: egui::Rect) {
                     painter.add(egui::Shape::line(shown, egui::Stroke::new(0.8, colour(*c))));
                 }
             }
+            // Invisible text: the outlines it sits over are already drawn.
+            Mark::Text { .. } => {}
         }
     }
 }
