@@ -800,17 +800,18 @@ mod tests {
 
     #[test]
     fn a_wall_has_the_same_net_area_in_the_schedule_and_in_the_ifc_file() {
+        use curva_document::opo::OpoObject;
         // A 5 m wall, 2.7 m high, with nothing cut in it: the schedule and the file must agree.
+        // unconnected_height is stored in metres, as the schedule reads it.
         let mut doc = Document::default();
         let wall = doc.add_opo(
             OpoObject::new(WALL_TYPE)
                 .with_input(PATH, vec![[0.0, 0.0, 0.0], [5000.0, 0.0, 0.0]])
-                .with_value("unconnected_height", serde_json::json!(2700.0)),
+                .with_value("unconnected_height", serde_json::json!(2.7)),
         );
         let path = vec![[0.0, 0.0, 0.0], [5000.0, 0.0, 0.0]];
         let openings = curva_document::schedule::openings_m2(&doc, wall);
-        let schedule =
-            curva_document::quantities::walls::wall_figures(&path, 2700.0, 1.0, openings);
+        let schedule = curva_document::quantities::walls::wall_figures(&path, 2.7, 1.0, openings);
         let bytes = export(&doc, "2026-12-27T00:00:00")
             .expect("an export")
             .bytes;
