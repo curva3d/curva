@@ -720,8 +720,8 @@ impl Document {
 
     /// Writes the document to a file and remembers the location.
     pub fn save(&mut self, path: &Path) -> Result<(), FileError> {
-        // Nothing is written half remade: a live remake still running is finished first.
-        self.finish_remakes(true);
+        // A live remake still running gets a moment to finish; otherwise its last good shape is saved.
+        self.finish_remakes_for_save();
         self.write_copy(path)?;
         self.path = Some(path.to_owned());
         self.disk = disk::Stamp::of_file(path);
@@ -804,6 +804,8 @@ impl Document {
         // Built copies a file from before them lack (plan data, #987) are brought up to date now,
         // as an edit would bring them: no undo step is recorded and the file is not marked changed.
         doc.refresh_opo();
+        // A result whose inputs changed after its last remake (or was saved out of date) is remade here.
+        doc.refresh_live();
         Ok(doc)
     }
 }

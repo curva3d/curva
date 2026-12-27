@@ -520,10 +520,17 @@ impl Curva {
         self.take_ui_harnesses(ui);
         self.apply_theme(ui.ctx());
         self.serve_file_dialogs(frame);
-        // A live remake that took over its wait is applied here when it finishes; Escape drops
-        // the ones still running, and each result keeps its last good shape.
+        // A live remake that took over its wait is applied here when it finishes.
         if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
-            self.doc.cancel_remakes();
+            let key = match self.doc.escape_remakes() {
+                Some(true) => Some("done.escape_undid_remake"),
+                Some(false) => Some("error.remake_stopped"),
+                None => None,
+            };
+            if let Some(key) = key {
+                let line = self.text.render(&Message::new(key));
+                self.processor.note(line);
+            }
         }
         self.doc.finish_remakes(false);
         if self.doc.has_pending_remakes() {
