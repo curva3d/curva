@@ -582,3 +582,38 @@ mod copy_level_tests {
         assert_eq!(on.inputs[PATH][1][2], 3000.0);
     }
 }
+
+#[cfg(test)]
+mod copy_tests {
+    use super::{COLUMN_TYPE, OnLevel};
+    use crate::opo::{OpoObject, PATH};
+    use crate::{Document, ProfileCurve};
+
+    #[test]
+    fn a_column_with_its_own_profile_copied_up_a_storey_joins_that_storey_and_keeps_its_profile() {
+        let mut doc = Document::default();
+        let ground = doc.add_level("Ground", 0.0).expect("a level");
+        let first = doc.add_level("First", 3000.0).expect("a level");
+        let square = ProfileCurve::from_points(
+            &[[0.0, 0.0], [230.0, 0.0], [230.0, 230.0], [0.0, 230.0]],
+            true,
+        )
+        .expect("a square profile");
+        let profile = doc
+            .add_own_profile("Column 230", square, Vec::new(), [115.0, 115.0])
+            .expect("a new profile");
+        let mut column = OpoObject::new(COLUMN_TYPE)
+            .with_input(PATH, vec![[0.0, 0.0, 0.0], [0.0, 0.0, 3000.0]]);
+        column.own_profile = Some(profile);
+        column.level = Some(OnLevel {
+            id: ground,
+            reaches_above: false,
+        });
+        let id = doc.add_opo(column);
+        let copies = doc.copy(&[id], [1000.0, 0.0, 3000.0]);
+        let copy = doc.opo_object(copies[0]).expect("the copy is an OPO object");
+        assert_eq!(copy.level.map(|l| l.id), Some(first), "the copy joins the storey it was copied to");
+        assert_eq!(copy.own_profile, Some(profile), "it keeps its own profile");
+        assert_eq!(copy.opo_type, COLUMN_TYPE);
+    }
+}
