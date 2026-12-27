@@ -14,6 +14,9 @@ use crate::archive::Uuid;
 /// The class ID Curva owns for its records. Rhino does not know it, so it keeps the records as they are.
 pub const CURVA_CLASS: Uuid = Uuid::parse("0b6f3d52-4a18-4c9e-9e27-3f5a8d1c6b40");
 
+/// The class ID of an object's recipe record: how it was made from other objects.
+pub const RECIPE_CLASS: Uuid = Uuid::parse("0b6f3d52-4a18-4c9e-9e27-3f5a8d1c6b41");
+
 /// The record format this build writes.
 pub const VERSION: u32 = 1;
 
@@ -187,6 +190,39 @@ fn unhex(text: &str) -> Option<Vec<u8>> {
         .collect()
 }
 
+/// A record body as tagged fields: one byte of tag, a length, then the bytes. A reader keeps the
+/// tags it does not know, so a later field (such as an object's level) is added as one more tag
+/// and an older build still carries it through a save.
+pub fn fields_encode(fields: &[(u8, Vec<u8>)]) -> Vec<u8> {
+    let mut out = Vec::new();
+    for (tag, bytes) in fields {
+        out.push(*tag);
+        out.extend_from_slice(&(bytes.len() as u32).to_le_bytes());
+        out.extend_from_slice(bytes);
+    }
+    out
+}
+
+/// Reads tagged fields in their order. `None` when the body is cut short or a length runs past its end.
+pub fn fields_decode(body: &[u8]) -> Option<Vec<(u8, Vec<u8>)>> {
+    let mut out = Vec::new();
+    let mut rest = body;
+    while !rest.is_empty() {
+        if rest.len() < 5 {
+            return None;
+        }
+        let tag = rest[0];
+        let len = u32::from_le_bytes([rest[1], rest[2], rest[3], rest[4]]) as usize;
+        let end = 5usize.checked_add(len)?;
+        if rest.len() < end {
+            return None;
+        }
+        out.push((tag, rest[5..end].to_vec()));
+        rest = &rest[end..];
+    }
+    Some(out)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -326,4 +362,57 @@ pub fn levels_body(levels: &curva_document::levels::Levels) -> Vec<u8> {
 pub fn levels_from_body(body: &[u8]) -> Option<curva_document::levels::Levels> {
     let json = body.strip_prefix(LEVELS_TAG)?;
     serde_json::from_slice(json).ok()
+}
+
+/// The key of the custom parameter definitions in the document's user text. The `1` is the version
+/// of their format: a change to the definitions raises it, and levels are not affected.
+pub const PARAMETERS_KEY: &str = "curva.parameters.1";
+
+/// The user text entry holding the custom parameter definitions, or `None` when there are none, so a
+/// file without parameters writes no entry.
+#[must_use]
+pub fn parameters_text(
+    definitions: &[curva_document::parameters::CustomDef],
+) -> Option<(String, String)> {
+    if definitions.is_empty() {
+        return None;
+    }
+    let json = serde_json::to_string(definitions).ok()?;
+    Some((PARAMETERS_KEY.to_owned(), json))
+}
+
+/// The custom parameter definitions in the document's user text, or none when there is no entry or
+/// it is damaged.
+#[must_use]
+pub fn parameters_from_text(
+    pairs: &[(String, String)],
+) -> Vec<curva_document::parameters::CustomDef> {
+    pairs
+        .iter()
+        .find(|(key, _)| key == PARAMETERS_KEY)
+        .and_then(|(_, json)| serde_json::from_str(json).ok())
+        .unwrap_or_default()
+}
+
+#[cfg(test)]
+mod fields_tests {
+    use super::*;
+
+    #[test]
+    fn fields_keep_their_order_and_the_tags_an_older_build_does_not_know() {
+        let fields = vec![
+            (1u8, b"level".to_vec()),
+            (200u8, vec![7, 8, 9]),
+            (2u8, Vec::new()),
+        ];
+        let body = fields_encode(&fields);
+        assert_eq!(fields_decode(&body), Some(fields));
+    }
+
+    #[test]
+    fn a_cut_short_field_is_refused_not_read() {
+        let body = fields_encode(&[(1u8, b"level".to_vec())]);
+        assert_eq!(fields_decode(&body[..body.len() - 1]), None);
+        assert_eq!(fields_decode(&body[..3]), None);
+    }
 }

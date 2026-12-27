@@ -17,6 +17,7 @@ mod layouts;
 mod lost;
 mod meshes;
 mod ocs;
+pub mod sheet;
 mod units;
 
 pub(crate) use export::*;
@@ -93,6 +94,9 @@ pub struct Report {
     pub brought: Vec<(String, usize)>,
     /// Things left out, by kind.
     pub skipped: Vec<(String, usize)>,
+    /// Whether colours were written as the nearest AutoCAD colour, because the file has no true
+    /// colour (a DWG before AutoCAD 2004).
+    pub approximated_colours: bool,
 }
 
 impl Report {
@@ -121,6 +125,11 @@ impl Report {
         if !self.skipped.is_empty() {
             out.push_str("; left out ");
             out.push_str(&list(&self.skipped));
+        }
+        if self.approximated_colours {
+            out.push_str(
+                "; colours written as the nearest AutoCAD colour (DWG 2000 has no true colour)",
+            );
         }
         out
     }

@@ -21,7 +21,7 @@ mod storeys;
 mod window;
 
 pub use slab::Slab;
-pub use solid::solids_view;
+pub use solid::{Proxy, solids_view};
 pub use storeys::Storey;
 use storeys::spatial_tree;
 pub use window::Window;
@@ -179,6 +179,17 @@ pub fn storeys_view_with_slabs(
     storeys: &[Storey<'_>],
     slabs: &[Vec<Slab>],
 ) -> String {
+    storeys_view_with_proxies(name, time_stamp, storeys, slabs, &[])
+}
+
+/// The same as [`storeys_view_with_slabs`], with each storey's solids written as proxies too.
+pub fn storeys_view_with_proxies(
+    name: &str,
+    time_stamp: &str,
+    storeys: &[Storey<'_>],
+    slabs: &[Vec<Slab>],
+    proxies: &[Vec<Proxy>],
+) -> String {
     let mut w = Writer::default();
     let mut ids = Ids::default();
     let world = axis3(&mut w, [0.0; 3], [1.0, 0.0, 0.0]);
@@ -209,6 +220,14 @@ pub fn storeys_view_with_slabs(
             on_it,
             contexts,
             placement,
+        ));
+        let solids_on_it = proxies.get(n).map_or(&[][..], Vec::as_slice);
+        contained.extend(solid::write_proxies(
+            &mut w,
+            &mut ids,
+            contexts,
+            placement,
+            solids_on_it,
         ));
         relate_contained(&mut w, &mut ids, id, &contained);
     }

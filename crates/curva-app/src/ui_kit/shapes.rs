@@ -46,6 +46,10 @@ pub(crate) fn page_on_desk(
 pub(crate) const DOWN: egui::Vec2 = egui::Vec2::DOWN;
 /// The way up.
 pub(crate) const UP: egui::Vec2 = egui::Vec2::UP;
+/// Towards the left, for a chevron that goes back.
+pub(crate) const LEFT: egui::Vec2 = egui::Vec2::LEFT;
+/// Towards the right, for a chevron that goes on.
+pub(crate) const RIGHT: egui::Vec2 = egui::Vec2::RIGHT;
 
 /// An X centred on `centre`, as the close control draws it.
 pub(crate) fn cross(painter: &egui::Painter, centre: egui::Pos2, stroke: egui::Stroke) {
@@ -132,4 +136,14 @@ pub(crate) fn grip_dots(painter: &egui::Painter, centre: egui::Pos2, rows: usize
             painter.circle_filled(egui::pos2(x, y), 1.0, colour);
         }
     }
+}
+
+/// A painter for drawing inside `rect` only, such as a pane's dimensions and handles.
+pub(crate) fn clipped_painter(ui: &egui::Ui, rect: egui::Rect) -> egui::Painter {
+    ui.painter_at(rect)
+}
+
+/// The outline stroke of a small drawn control, such as the plus of a dimension's button.
+pub(crate) fn line_stroke(colour: egui::Color32) -> egui::Stroke {
+    egui::Stroke::new(1.0, colour)
 }

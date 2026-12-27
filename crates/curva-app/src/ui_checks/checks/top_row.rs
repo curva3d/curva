@@ -57,9 +57,9 @@ pub(super) fn top_row() -> Vec<Step> {
         Step::Escape,
         Step::Wait(4),
         Step::Click(Spot::Noted("top", "assistant", 0.0, 0.0), false),
-        Step::Check("T6 the assistant's icon closes its panel", assistant_closed),
+        Step::Check("T6 the assistant's icon opens its panel", assistant_open),
         Step::Click(Spot::Noted("top", "assistant", 0.0, 0.0), false),
-        Step::Check("T7 and opens it again", assistant_open),
+        Step::Check("T7 and closes it again", assistant_closed),
         Step::Click(Spot::Noted("top", "specialization", 0.0, 0.0), false),
         Step::Wait(SETTLE),
         Step::Picture("top-specialization.png"),
@@ -77,6 +77,52 @@ pub(super) fn top_row() -> Vec<Step> {
         Step::Click(Spot::Noted("top", "workspaces", 0.0, FIRST), false),
         Step::Check("T9 Workspaces puts every panel back", panels_back),
     ]
+}
+
+/// Architecture, chosen at the top right, brings its own tabs and opens with Wall, Door, Window and
+/// Slab on the bar; what it shares with Freeform stays the same.
+pub(super) fn specialization() -> Vec<Step> {
+    vec![
+        Step::Start,
+        Step::Settle,
+        Step::Click(Spot::Noted("top", "specialization", 0.0, 0.0), false),
+        Step::Wait(SETTLE),
+        Step::Click(
+            Spot::Noted("top", "specialization", 0.0, FIRST + NEXT),
+            false,
+        ),
+        Step::Wait(SETTLE),
+        Step::Check("A1 Architecture opens with its own tab", architecture_tab),
+        Step::Picture("architecture.png"),
+        Step::Click(Spot::Noted("bar", "Wall", 0.0, 0.0), false),
+        Step::Check("A2 the Wall button runs Wall", wall_running),
+        Step::Escape,
+        Step::Wait(4),
+        Step::Click(Spot::Noted("dots", "ui.tab.walls", 0.0, 0.0), false),
+        Step::Wait(SETTLE),
+        Step::Picture("architecture-all.png"),
+        Step::Escape,
+        Step::Wait(SETTLE),
+        Step::Do("go to the Views tab", |c, ui, _| {
+            c.command_bar.choose_group(4, ui.input(|input| input.time));
+            Ok("Views".to_owned())
+        }),
+        Step::Wait(SETTLE),
+        Step::Picture("architecture-views.png"),
+    ]
+}
+
+fn architecture_tab(c: &mut Curva, _ui: &egui::Ui, _run: &mut UiChecks) -> Result<String, String> {
+    let name = c.tab_group().map(|group| group.name);
+    verdict(
+        name == Some("ui.tab_group.architecture"),
+        format!("{name:?}"),
+    )
+}
+
+fn wall_running(c: &mut Curva, _ui: &egui::Ui, _run: &mut UiChecks) -> Result<String, String> {
+    let running = c.processor.running();
+    verdict(running == Some("Wall"), format!("{running:?}"))
 }
 
 /// All the tabs fit at this width, and Search is an icon that opens its box.
@@ -231,14 +277,27 @@ fn press_f1(_c: &mut Curva, _ui: &egui::Ui, run: &mut UiChecks) -> Result<String
     Ok("F1".to_owned())
 }
 
+/// How long ago a description that still shows can have been drawn: in the frame before this one,
+/// however long that took. A machine without a graphics card needs more than 0.15 s for a frame.
+fn still_shown(ui: &egui::Ui) -> f32 {
+    let frame = ui.input(|input| input.unstable_dt);
+    0.15_f32.max(frame * 1.5)
+}
+
 fn described(_c: &mut Curva, ui: &egui::Ui, _run: &mut UiChecks) -> Result<String, String> {
     let since = egui::Tooltip::seconds_since_last_tooltip(ui.ctx());
-    verdict(since < 0.15, format!("one showed {since:.2} s ago"))
+    verdict(
+        since < still_shown(ui),
+        format!("one showed {since:.2} s ago"),
+    )
 }
 
 fn not_described(_c: &mut Curva, ui: &egui::Ui, _run: &mut UiChecks) -> Result<String, String> {
     let since = egui::Tooltip::seconds_since_last_tooltip(ui.ctx());
-    verdict(since > 0.15, format!("one showed {since:.2} s ago"))
+    verdict(
+        since > still_shown(ui),
+        format!("one showed {since:.2} s ago"),
+    )
 }
 
 fn descriptions_off(c: &mut Curva, _ui: &egui::Ui, _run: &mut UiChecks) -> Result<String, String> {
@@ -365,7 +424,7 @@ fn assistant_open(c: &mut Curva, _ui: &egui::Ui, _run: &mut UiChecks) -> Result<
 }
 
 fn urban(c: &mut Curva, _ui: &egui::Ui, _run: &mut UiChecks) -> Result<String, String> {
-    let chosen = top_bar::SPECIALIZATIONS[c.bar.specialization];
+    let chosen = top_bar::SPECIALIZATIONS[c.settings.specialization];
     verdict(chosen == "ui.specialization.urban", chosen.to_owned())
 }
 
