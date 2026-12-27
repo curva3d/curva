@@ -394,13 +394,7 @@ impl Curva {
             return;
         };
         self.settings_ui.styles.last_edit = None;
-        let names: Vec<String> = self.doc.styles().iter().map(|s| s.name.clone()).collect();
-        for name in names {
-            self.doc.delete_style(&name);
-        }
-        for style in styles {
-            let _ = self.doc.save_style(style);
-        }
+        self.doc.restore_view_styles(styles);
         for (pane, style) in self.panes.iter_mut().zip(panes) {
             pane.style = style;
         }

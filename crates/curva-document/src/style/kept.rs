@@ -65,6 +65,12 @@ fn usable(name: &str) -> Result<(), StyleError> {
 }
 
 impl Document {
+    /// Puts the model's view styles back as they were, for the Style panel's undo. It adds no undo
+    /// step of its own: the panel's undo is what takes the change back.
+    pub fn restore_view_styles(&mut self, styles: Vec<ViewStyle>) {
+        self.styles = styles;
+    }
+
     /// The model's own styles, in the order they were first saved. Built-in styles are not
     /// among them unless copied under a new name.
     #[must_use]
