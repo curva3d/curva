@@ -38,11 +38,11 @@ pub struct CurtainWall;
 impl Recipe for CurtainWall {
     const NAME: &'static str = "curtainwall";
     const OPTIONS: &'static [OptionDef] = &[
-        OptionDef::distance(HEIGHT, curtain_walls::DEFAULT_HEIGHT, false),
+        OptionDef::size(HEIGHT, curtain_walls::DEFAULT_HEIGHT, false),
         OptionDef::name(ALIGNMENT, "Centre"),
         OptionDef::signed_distance(OFFSET, 0.0),
-        OptionDef::distance(ACROSS, curtain_walls::DEFAULT_ACROSS, false),
-        OptionDef::distance(UP, curtain_walls::DEFAULT_UP, false),
+        OptionDef::size(ACROSS, curtain_walls::DEFAULT_ACROSS, false),
+        OptionDef::size(UP, curtain_walls::DEFAULT_UP, false),
         OptionDef::whole(COLUMNS, 3, 1, 50),
         OptionDef::whole(ROWS, 3, 1, 50),
         OptionDef::name(ANCHOR, "Start"),
@@ -183,6 +183,23 @@ mod tests {
         let mut doc = Document::default();
         run(&mut doc, &["curtainwall", "0,0", "6000,0", "6000,3000", ""]);
         assert_eq!(walls(&doc).len(), 2);
+    }
+
+    #[test]
+    fn a_curtain_wall_height_default_is_the_same_real_size_in_a_metre_model() {
+        let question = |unit: curva_document::Unit| {
+            let mut doc = Document::default();
+            doc.set_unit(unit, false);
+            let mut processor = crate::Processor::default();
+            processor.submit(&mut doc, "curtainwall");
+            processor.submit(&mut doc, "0,0");
+            processor.submit(&mut doc, "height");
+            processor.question().unwrap_or_default()
+        };
+        let mm = question(curva_document::Unit::Millimetres);
+        let m = question(curva_document::Unit::Metres);
+        assert!(mm.contains("<2700 mm>"), "{mm}");
+        assert!(m.contains("<2.7 m>"), "{m}");
     }
 
     #[test]
