@@ -270,20 +270,32 @@ impl Recipe for SelChain {
         steps
     }
 
-    fn accepts(&self, cx: &Context<'_>) -> bool {
+    /// The curve picked first must be one that can be chained, and a curve picked where the chain
+    /// branches must carry it on; any other is refused with the reason, and asked again.
+    fn accepts(&self, cx: &Context<'_>) -> Result<(), Message> {
         match cx.values.split_last() {
-            // The curve picked first must be one that can be chained: not a point, nor a
-            // clipping plane's rectangle, which Rhino's curve prompt does not take.
             Some((Value::Objects(ids), [])) => {
                 let pieces = self.pieces.get_or_init(|| find_pieces(cx));
-                ids.iter()
+                if ids
+                    .iter()
                     .all(|id| pieces.iter().any(|piece| piece.id == *id))
+                {
+                    Ok(())
+                } else {
+                    Err(Message::new("error.sel_chain.not_chained"))
+                }
             }
-            // A curve picked where the chain branches must be one that carries it on.
-            Some((Value::Objects(ids), earlier)) => self
-                .chain(cx, earlier)
-                .is_some_and(|chain| chain.branch.iter().any(|id| ids.contains(id))),
-            _ => true,
+            Some((Value::Objects(ids), earlier)) => {
+                let carries = self
+                    .chain(cx, earlier)
+                    .is_some_and(|chain| chain.branch.iter().any(|id| ids.contains(id)));
+                if carries {
+                    Ok(())
+                } else {
+                    Err(Message::new("error.sel_chain.not_chained"))
+                }
+            }
+            _ => Ok(()),
         }
     }
 
@@ -340,6 +352,13 @@ mod tests {
         doc.select(&[curve]);
         processor.submit(doc, "");
         processor
+    }
+
+    /// The step is asked again with the reason the last answer was refused.
+    fn refused(processor: &crate::Processor) -> bool {
+        processor
+            .current_request()
+            .is_some_and(|request| request.prompt.key == "error.sel_chain.not_chained")
     }
 
     fn asked_at_a_branch(processor: &crate::Processor) -> bool {
@@ -444,7 +463,7 @@ mod tests {
         // One that does not carry the chain on is not taken, and the question is asked again.
         doc.select(&[s.cg]);
         processor.submit(&mut doc, "");
-        assert!(asked_at_a_branch(&processor));
+        assert!(refused(&processor));
         doc.select(&[s.cb]);
         processor.submit(&mut doc, "");
         let all = vec![s.ca, s.cb, s.cc, s.cd, s.ci];
@@ -638,7 +657,7 @@ mod tests {
         let asked = processor
             .current_request()
             .map(|request| request.prompt.key);
-        assert_eq!(asked, Some("prompt.selchain.curve"));
+        assert_eq!(asked, Some("error.sel_chain.not_chained"));
     }
 
     #[test]

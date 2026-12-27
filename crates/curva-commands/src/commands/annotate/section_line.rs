@@ -228,6 +228,16 @@ impl Command for SectionLine {
             Some(Answer::Point(p))
                 if self.asking == Asking::Nothing && self.phase == Phase::Path =>
             {
+                let mut path = self.points.clone();
+                path.push(p);
+                if let Some(reason) = curva_document::section_line::refusal(&path) {
+                    // Refused with its reason: the step is asked again with the reason as its prompt.
+                    let mut step = self.ask(doc);
+                    if let Step::Ask(request) = &mut step {
+                        request.prompt = Message::new(reason);
+                    }
+                    return step;
+                }
                 self.points.push(p);
                 self.ask(doc)
             }
