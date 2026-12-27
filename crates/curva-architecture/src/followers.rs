@@ -20,6 +20,8 @@ const KINDS: &[&str] = &[SLAB_TYPE, ROOF_TYPE];
 /// outline changed. Its outlines are set without a record of their own, so they are one step with
 /// the change that moved their walls.
 pub fn update(doc: &mut Document, touched: &[u64]) -> bool {
+    // Spaces first: a slab from a space is worked out from its space's new boundary.
+    let spaces = crate::slab_spaces::update(doc, touched);
     let followers: Vec<(u64, FollowsWalls)> = doc
         .state()
         .objects
@@ -48,7 +50,7 @@ pub fn update(doc: &mut Document, touched: &[u64]) -> bool {
     if let Some(message) = gap {
         curva_document::log_file::say("ui.followers_gap", Vec::new(), &message);
     }
-    changed
+    changed || spaces
 }
 
 /// The followers (slab, roof) whose walls include any of `walls`, named once each, slab first. Deleting walls

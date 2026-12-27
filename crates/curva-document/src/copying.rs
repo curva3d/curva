@@ -33,6 +33,8 @@ impl Document {
         self.copy_details(&originals, &new);
         self.detach_followers(&originals, &new);
         self.keep_covers(&originals, &new);
+        let made: Vec<(u64, u64)> = originals.iter().copied().zip(new.iter().copied()).collect();
+        self.copy_section_lines(&made);
         new
     }
 
@@ -46,15 +48,21 @@ impl Document {
             .zip(copies.iter().copied())
             .collect();
         for &(_, copy) in &pairs {
-            let Some(record) = self.state.object(copy).and_then(|object| match &object.shape {
-                Shape::Opo(opo) => opo
-                    .values
-                    .get(follows_walls::FOLLOWS_KEY)
-                    .and_then(|value| {
-                        serde_json::from_value::<follows_walls::FollowsWalls>(value.clone()).ok()
-                    }),
-                _ => None,
-            }) else {
+            let Some(record) = self
+                .state
+                .object(copy)
+                .and_then(|object| match &object.shape {
+                    Shape::Opo(opo) => {
+                        opo.values
+                            .get(follows_walls::FOLLOWS_KEY)
+                            .and_then(|value| {
+                                serde_json::from_value::<follows_walls::FollowsWalls>(value.clone())
+                                    .ok()
+                            })
+                    }
+                    _ => None,
+                })
+            else {
                 continue;
             };
             let walls: Option<Vec<u64>> = record
@@ -108,6 +116,12 @@ impl Document {
                     .find(|(old, _)| *old == wall)
                     .map(|(_, new)| *new)
             });
+            self.remap_follows(copy, |wall| {
+                pairs
+                    .iter()
+                    .find(|(old, _)| *old == wall)
+                    .map(|(_, new)| *new)
+            });
         }
     }
 
@@ -139,6 +153,45 @@ impl Document {
         }
     }
 
+    /// Rewrites the walls a slab or roof follows after a copy or paste. When every wall it follows maps
+    /// to a wall (`map`), it follows those; when one does not, it has nothing to follow, so it drops its
+    /// record and keeps its own outline. Nothing is left pointing at another object's wall.
+    fn remap_follows(&mut self, object_id: u64, map: impl Fn(u64) -> Option<u64>) {
+        const FOLLOWS: &str = "follows_walls";
+        let Some(object) = self.state.object_mut(object_id) else {
+            return;
+        };
+        let object = std::sync::Arc::make_mut(object);
+        let Shape::Opo(opo) = &mut object.shape else {
+            return;
+        };
+        let Some(walls) = opo
+            .values
+            .get(FOLLOWS)
+            .and_then(|record| record.get("walls"))
+            .and_then(serde_json::Value::as_array)
+            .map(|walls| {
+                walls
+                    .iter()
+                    .filter_map(serde_json::Value::as_u64)
+                    .collect::<Vec<u64>>()
+            })
+        else {
+            return;
+        };
+        let mapped: Option<Vec<u64>> = walls.iter().map(|&wall| map(wall)).collect();
+        match mapped {
+            Some(walls) => {
+                if let Some(record) = opo.values.get_mut(FOLLOWS) {
+                    record["walls"] = serde_json::json!(walls);
+                }
+            }
+            None => {
+                opo.values.remove(FOLLOWS);
+            }
+        }
+    }
+
     /// Pastes copied objects, each with the object it was copied from and its memory. From
     /// the same document, a door or window keeps its wall if that wall is still there, and one
     /// pasted with its wall is hosted by the pasted wall. From another document, one not pasted
@@ -159,7 +212,18 @@ impl Document {
         for ((object, _), (_, new)) in copied.iter().zip(&made) {
             self.apply_details(*new, object);
         }
+        let existing: std::collections::BTreeSet<u64> =
+            self.state.objects.iter().map(|o| o.id).collect();
         for (_, new) in &made {
+            // A slab or roof keeps the walls it follows only when they came along, or when they are
+            // this document's walls that are still there.
+            let follow = |wall: u64| {
+                made.iter()
+                    .find(|(old, _)| *old == wall)
+                    .map(|(_, new)| *new)
+                    .or_else(|| (same_document && existing.contains(&wall)).then_some(wall))
+            };
+            self.remap_follows(*new, follow);
             let copied_wall = |wall: u64| {
                 made.iter()
                     .find(|(old, _)| *old == wall)
@@ -231,8 +295,14 @@ mod follower_copy_tests {
         let wall = doc.add_opo(OpoObject::new("test-wall"));
         let roof = doc.add_opo(follower(vec![wall]));
         let copy = doc.copy(&[roof], [1000.0, 0.0, 0.0])[0];
-        assert!(record_of(&doc, copy).is_none(), "the copy keeps no record of the original walls");
-        assert!(record_of(&doc, roof).is_some(), "the original keeps its record");
+        assert!(
+            record_of(&doc, copy).is_none(),
+            "the copy keeps no record of the original walls"
+        );
+        assert!(
+            record_of(&doc, roof).is_some(),
+            "the original keeps its record"
+        );
     }
 
     #[test]
@@ -244,5 +314,75 @@ mod follower_copy_tests {
         let (wall_copy, roof_copy) = (copies[0], copies[1]);
         let record = record_of(&doc, roof_copy).expect("the copy keeps a record");
         assert_eq!(record.walls, vec![wall_copy]);
+    }
+}
+
+#[cfg(test)]
+mod follow_tests {
+    use super::*;
+    use crate::opo::OpoObject;
+    use serde_json::json;
+
+    const WALL: &str = "IfcWall";
+    const SLAB: &str = "slab";
+
+    fn wall(doc: &mut Document) -> u64 {
+        doc.add_opo(OpoObject::new(WALL))
+    }
+
+    fn slab_on(doc: &mut Document, walls: &[u64]) -> u64 {
+        let mut slab = OpoObject::new(SLAB);
+        slab.values
+            .insert("follows_walls".to_owned(), json!({ "walls": walls }));
+        doc.add_opo(slab)
+    }
+
+    fn follows(doc: &Document, id: u64) -> Option<Vec<u64>> {
+        doc.opo_object(id)?
+            .values
+            .get("follows_walls")?
+            .get("walls")?
+            .as_array()
+            .map(|walls| walls.iter().filter_map(serde_json::Value::as_u64).collect())
+    }
+
+    /// A slab copied with its wall follows the copy of that wall.
+    #[test]
+    fn a_slab_copied_with_its_wall_follows_the_copy() {
+        let mut doc = Document::default();
+        let w = wall(&mut doc);
+        let s = slab_on(&mut doc, &[w]);
+        let new = doc.copy(&[w, s], [1000.0, 0.0, 0.0]);
+        let new_wall = new[0];
+        let new_slab = new[1];
+        assert_eq!(follows(&doc, new_slab), Some(vec![new_wall]));
+        assert_eq!(follows(&doc, s), Some(vec![w]));
+    }
+
+    /// A slab copied alone follows nothing and keeps its own outline.
+    #[test]
+    fn a_slab_copied_alone_follows_nothing() {
+        let mut doc = Document::default();
+        let w = wall(&mut doc);
+        let s = slab_on(&mut doc, &[w]);
+        let new = doc.copy(&[s], [1000.0, 0.0, 0.0]);
+        assert_eq!(follows(&doc, new[0]), None);
+        assert_eq!(follows(&doc, s), Some(vec![w]));
+    }
+
+    /// A slab pasted from another document without its wall follows nothing, even when this
+    /// document has a wall with the same id.
+    #[test]
+    fn a_slab_pasted_from_another_document_without_its_wall_follows_nothing() {
+        let mut other = Document::default();
+        let ow = wall(&mut other);
+        let os = slab_on(&mut other, &[ow]);
+        let object = other.state().object(os).expect("the slab").as_ref().clone();
+
+        let mut doc = Document::default();
+        let w = wall(&mut doc);
+        assert_eq!(w, ow, "the test needs the same id in both documents");
+        let pasted = doc.paste(other.identity(), &[(object, None)]);
+        assert_eq!(follows(&doc, pasted[0]), None);
     }
 }

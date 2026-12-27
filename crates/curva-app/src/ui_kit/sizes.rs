@@ -116,19 +116,68 @@ pub(crate) const FLOATING_GAP: f32 = 12.0;
 pub(crate) const ALIGN_REACH: f32 = 12.0;
 /// The command bar's height at first: a row of buttons with their groups' names under them.
 pub(crate) const COMMAND_TABS_HEIGHT: f32 = 72.0;
-/// The command bar's and the assistant panel's height at first: the same, so the two sit level
-/// along the bottom (owner, 22 November 2026).
-pub(crate) const BOTTOM_HEIGHT: f32 = 156.0;
-/// The widest the command bar is in the standard arrangement.
-pub(crate) const COMMAND_WIDTH: f32 = 720.0;
-/// The status panel's width in the standard arrangement: room for the pointer's place and the
-/// layer on one row and the modelling aids on the next.
-pub(crate) const STATUS_WIDTH: f32 = 385.0;
-/// The status panel's height in the standard arrangement: its title, a row and the aids on two.
-pub(crate) const STATUS_HEIGHT: f32 = 4.0 * ROW + 3.0 * ROW_GAP + 2.0 * PAD;
+/// The bars along the bottom: one row of controls with a panel's room round them.
+pub(crate) const BAR_HEIGHT: f32 = ROW + 2.0 * PAD;
+/// One past line above the command line's row.
+pub(crate) const PAST_LINE: f32 = 17.0;
+/// Between the past lines and the row being typed in.
+pub(crate) const PAST_GAP: f32 = 9.0;
+/// How many past lines the command line shows at first.
+pub(crate) const PAST_LINES: usize = 3;
+/// The command line's height at first, with its past lines above the row.
+pub(crate) const COMMAND_HEIGHT: f32 = BAR_HEIGHT + PAST_GAP + PAST_LINES as f32 * PAST_LINE;
+/// How far along a past line what was made stands, after the command's name.
+pub(crate) const PAST_TEXT_AT: f32 = 116.0;
+/// A command's option as a button, and one row of them with the gap under it.
+pub(crate) const OPTION_HEIGHT: f32 = 22.0;
+pub(crate) const OPTION_ROW: f32 = OPTION_HEIGHT + CHIP_GAP;
+/// How wide the command line is in the standard arrangement, and the least it goes down to
+/// beside the bars at its ends.
+pub(crate) const COMMAND_WIDTH: f32 = 560.0;
+pub(crate) const COMMAND_LEAST: f32 = 360.0;
+/// Narrower than this between the two, it takes a row of its own over them.
+pub(crate) const COMMAND_SQUEEZED: f32 = 260.0;
+/// The least room for typing before a command's options go on a row of their own.
+pub(crate) const TYPING_ROOM: f32 = 90.0;
+/// The bar at the bottom left, with the level, the pointer's place and the layer, and how narrow
+/// it goes, with the pointer's place and the layer's colour alone.
+pub(crate) const STATUS_WIDTH: f32 = 430.0;
+pub(crate) const STATUS_LEAST: f32 = 304.0;
+/// Words in a bar start this much further in than its controls, clear of its round ends.
+pub(crate) const BAR_INSET: f32 = 8.0;
+/// How wide one of the pointer's coordinates is, whatever its number, so nothing beside it moves.
+pub(crate) const COORDINATE_WIDTH: f32 = 72.0;
+/// The bar of drawing aids until it has been measured.
+pub(crate) const AIDS_WIDTH: f32 = 370.0;
+/// The room of the chevron after a name that opens a list.
+pub(crate) const CHEVRON_ROOM: f32 = 20.0;
+/// The radius of the dot in a layer's colour before its name, and the room it takes.
+pub(crate) const LAYER_DOT: f32 = 4.5;
+pub(crate) const LAYER_DOT_ROOM: f32 = 2.0 * LAYER_DOT + CONTROL_PAD;
+/// The bar at the bottom right until it has been measured.
+pub(crate) const CORNER_WIDTH: f32 = 250.0;
+/// The view's buttons over that bar: how tall and wide theirs is, and the gap under it.
+pub(crate) const NAVIGATION_HEIGHT: f32 = ROW + 2.0 * NAVIGATION_PAD;
+pub(crate) const NAVIGATION_WIDTH: f32 = 3.0 * VIEW_BUTTON + 2.0 * NAVIGATION_PAD;
+pub(crate) const NAVIGATION_PAD: f32 = 6.0;
+pub(crate) const VIEW_BUTTON: f32 = 40.0;
+pub(crate) const CORNER_GAP: f32 = 8.0;
+/// The row of the open views' tabs over the command line: how tall it is, the room inside it and
+/// the gap under it.
+pub(crate) const VIEW_TABS_HEIGHT: f32 = ROW + 2.0 * VIEW_TABS_PAD;
+pub(crate) const VIEW_TABS_PAD: f32 = 3.0;
+pub(crate) const VIEW_TABS_GAP: f32 = 10.0;
+/// The most of a view's name its tab shows, and the room the cross on the one in use takes.
+pub(crate) const VIEW_TAB_NAME: f32 = 160.0;
+pub(crate) const VIEW_TAB_CLOSE: f32 = 20.0;
+/// A window narrower than this leaves out what can be said on hover.
+pub(crate) const NARROW_WINDOW: f32 = 1240.0;
+/// How wide the list of object snaps is.
+pub(crate) const SNAPS_WIDTH: f32 = 280.0;
 /// The narrowest the Display panel opens at: its two halves, the display mode and the view,
 /// each wide enough for the longest name, "View: Perspective" and its arrow (#470, #471).
 pub(crate) const DISPLAY_WIDTH: f32 = 290.0;
+pub(crate) const DISPLAY_HEIGHT: f32 = 64.0;
 /// The width of the Layers and Properties column in the standard layout, which the agent panel
 /// below it shares so their edges line up (spec `feedback-0.4.2.md` §5). Wider than the 325 it
 /// was, which left long layer names hard to read (#488).
@@ -137,12 +186,13 @@ pub(crate) const SIDE_WIDTH: f32 = 400.0;
 pub(crate) const STYLES_WIDTH: f32 = 440.0;
 /// The side column's width in layouts saved before #488, which is taken as never resized.
 pub(crate) const OLD_SIDE_WIDTH: f32 = 325.0;
-/// The bottom panels' height in layouts saved up to 0.2.0, also taken as never resized.
-pub(crate) const OLD_BOTTOM_HEIGHT: f32 = 128.0;
-/// The status panel's height in layouts saved up to 0.2.0, also taken as never resized.
-pub(crate) const OLD_STATUS_HEIGHT: f32 = 100.0;
+/// The command panel's height and width in layouts saved up to 0.2.0, also taken as never resized.
+pub(crate) const OLD_COMMAND_HEIGHT: f32 = 128.0;
+pub(crate) const OLD_COMMAND_WIDTH: f32 = 720.0;
 /// Where the Display panel stood in layouts saved up to 0.2.0, taken as never moved.
 pub(crate) const OLD_DISPLAY_CORNER: egui::Vec2 = egui::vec2(24.0, 140.0);
+/// Where the Display panel opens: under the command bar, on the left.
+pub(crate) const DISPLAY_CORNER: egui::Vec2 = egui::vec2(GAP, GAP + COMMAND_TABS_HEIGHT + GAP);
 /// The size a panel brought back without a standard place opens at, as Settings does.
 pub(crate) const FLOATING_STANDARD: egui::Vec2 = egui::vec2(560.0, 460.0);
 /// The smallest a panel can be made.
@@ -248,6 +298,18 @@ pub(crate) const STYLE_LIST_HEIGHT: f32 = 170.0;
 pub(crate) const VIEW_TITLE_HEIGHT: f32 = 22.0;
 /// Between one viewport and the next.
 pub(crate) const PANE_GAP: f32 = 2.0;
+/// How wide the strip is that drags a divider, the bar in it to hold, and the point where two
+/// cross.
+pub(crate) const DIVIDER_REACH: f32 = 12.0;
+pub(crate) const DIVIDER_GRIP: egui::Vec2 = egui::vec2(5.0, 40.0);
+pub(crate) const POINT_GRIP: f32 = 4.5;
+/// How near half way a divider holds there.
+pub(crate) const DIVIDER_HOLD: f32 = 8.0;
+/// The least part of the width and of the height a view keeps beside a divider.
+pub(crate) const LEAST_ACROSS: f32 = 0.15;
+pub(crate) const LEAST_DOWN: f32 = 0.18;
+/// From a divider to the name of the view beside it.
+pub(crate) const HEAD_GAP: f32 = 14.0;
 /// How far a left press must travel to draw a selection box and not be a click.
 pub(crate) const BOX_MIN_DRAG: f32 = 6.0;
 /// The size of the mark on a snap point.
@@ -269,3 +331,14 @@ pub(crate) const HANDLES_MIN: f32 = 80.0;
 pub(crate) const DIMENSION_LABEL_FIT: f32 = 40.0;
 /// How far a number that does not fit moves out from its line, in pixels.
 pub(crate) const DIMENSION_LABEL_OUT: f32 = 16.0;
+
+/// A grip's side, in points (the square or the ring of a handle).
+pub(crate) const GRIP_SIDE: f32 = 9.0;
+/// How near the pointer must be to a grip before it reacts, in points.
+pub(crate) const REACH_PX: f32 = 16.0;
+/// The clear space kept around the gumball, in points.
+pub(crate) const GUMBALL_CLEAR_PX: f32 = 24.0;
+/// The clear space an arrow keeps from the points it must not cover, in points.
+pub(crate) const ARROW_CLEAR: f32 = 10.0;
+/// How far an arrow steps when it moves aside, in points.
+pub(crate) const ARROW_STEP: f32 = 14.0;

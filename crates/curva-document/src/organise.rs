@@ -1,6 +1,9 @@
 //! Locking and grouping objects, as Rhino's Lock, Unlock, Group and Ungroup.
 
-use crate::{Document, Shape};
+use crate::Document;
+use crate::multi_edit::Report;
+use crate::opo::OpoObject;
+use serde_json::Value;
 
 impl Document {
     /// Locks objects: they stay in sight but cannot be picked or changed until unlocked.
@@ -188,15 +191,11 @@ impl Document {
     ///
     /// Never copied, because they are positions or placement: an object's inputs (a wall's path,
     /// a slab's boundary and holes, a stair's points), its host (a door's distance along its wall
-    /// and the side it opens to), its level and its built copy. The style is not on main yet;
-    /// when it lands it is a setting and joins the copied list.
+    /// and the side it opens to), its level and its built copy. Its settings are matched by
+    /// [`match_settings`](Self::match_settings), which copies only what both objects declare.
     pub fn match_properties(&mut self, from: u64, to: &[u64]) -> usize {
         let Some(source) = self.state.object(from).cloned() else {
             return 0;
-        };
-        let settings = match &source.shape {
-            Shape::Opo(opo) => Some((opo.opo_type.clone(), opo.values.clone())),
-            _ => None,
         };
         let mut count = 0;
         for object in &mut self.state.objects {
@@ -207,15 +206,35 @@ impl Document {
                 object.linetype = source.linetype;
                 object.colour = source.colour;
                 object.name.clone_from(&source.name);
-                if let (Some((kind, values)), Shape::Opo(target)) = (&settings, &mut object.shape)
-                    && target.opo_type == *kind
-                {
-                    target.values.clone_from(values);
-                }
                 count += 1;
             }
         }
         count
+    }
+
+    /// Copies the settings `values` to the objects `to`, each one that declares the setting. A
+    /// setting a target does not declare is left out for it, so only what both objects have is
+    /// matched. `default_of` gives a target's default for a setting, so a value equal to it is not
+    /// stored. Not recorded as an undo step: the command that calls it records its own. Each object
+    /// is refused once, however many settings it does not declare.
+    pub fn match_settings(
+        &mut self,
+        to: &[u64],
+        values: &[(String, Value)],
+        default_of: &dyn Fn(&OpoObject, &str) -> Option<Value>,
+    ) -> Report {
+        let mut total = Report::default();
+        for (key, value) in values {
+            let by_key = |object: &OpoObject| default_of(object, key.as_str());
+            let report = self.apply_many_value(to, key, value, &by_key);
+            total.changed = total.changed.max(report.changed);
+            for refusal in report.refused {
+                if !total.refused.contains(&refusal) {
+                    total.refused.push(refusal);
+                }
+            }
+        }
+        total
     }
 
     /// Locks every unlocked object in sight and unlocks every locked one.

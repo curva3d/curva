@@ -15,7 +15,9 @@ pub(crate) mod measure;
 pub(crate) mod ordinate;
 pub(crate) mod radial;
 pub(crate) mod space;
+pub(crate) mod section_line;
 pub(crate) mod styles;
+pub(crate) mod floor_area;
 pub(crate) mod table;
 pub(crate) mod text;
 
@@ -25,6 +27,7 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     listed!("Text", [], true, true, text::Text),
     recipe!("Table", [], true, table::Table),
     recipe!("TableContinue", [], true, table::ContinueTable),
+    recipe!("FloorArea", [], true, floor_area::FloorArea),
     recipe!("Space", [], true, space::Space),
     listed!("Dim", [], true, true, dimension::Dim),
     listed!("DimAligned", [], true, true, dimension::DimAligned),
@@ -54,6 +57,15 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
         repeatable: true,
         records_undo: true,
         make: || Box::<grid_command::GuideGrid>::default(),
+        options: &[],
+        recipe: false,
+    },
+    crate::commands::CommandDef {
+        name: "SectionLine",
+        aliases: &[],
+        repeatable: true,
+        records_undo: true,
+        make: || Box::<section_line::SectionLine>::default(),
         options: &[],
         recipe: false,
     },

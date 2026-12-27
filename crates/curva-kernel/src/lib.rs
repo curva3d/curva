@@ -65,11 +65,13 @@ mod offset;
 mod offset_crossings;
 mod offset_loops;
 mod offset_parts;
+mod offset_planar;
 mod parts_moved;
 mod rebuild;
 mod rebuild_closed;
 mod record_io;
 mod revolve_direction;
+mod section_flat;
 mod unroll_all;
 pub use record_io::{from_record_curve, keeps_quick_reading, to_record_curve, to_record_spline};
 /// The engine's portable B-rep record, for reading and writing other formats.

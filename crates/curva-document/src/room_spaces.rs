@@ -7,7 +7,7 @@ use crate::Shape;
 use crate::annotation::Annotation;
 use crate::outline_join::inside_ring;
 use crate::rooms::{Room, level_signature, level_walls, room_at};
-use crate::spaces::{LABEL_OFFSET_KEY, OUTLINE_KEY};
+use crate::spaces::{HOLE_KEY, LABEL_OFFSET_KEY, OUTLINE_KEY, hole_key};
 use curva_kernel::{Curve, Point};
 use std::hash::{Hash, Hasher};
 use std::sync::Arc;
@@ -128,10 +128,11 @@ impl Document {
             }
             self.room_signatures.insert(space.label, signature);
             match room_at(&walls, &[], space.point) {
-                Some(Room::Closed { outline, .. }) => {
+                Some(Room::Closed { outline, holes }) => {
                     if let Ok(curve) = Curve::polyline(outline, true) {
                         self.set_shape_of(space.outline, Shape::Curve(curve));
                     }
+                    self.set_holes(space.label, space.outline, &holes);
                     if let Some(stamp) = self.curve_stamp(space.outline) {
                         self.set_text(space.label, ROOM_STAMP_KEY, stamp.to_string());
                     }
@@ -139,6 +140,68 @@ impl Document {
                 }
                 Some(Room::Open { .. }) | None => self.set_flag(space.label, ROOM_OPEN_KEY, true),
             }
+        }
+    }
+
+    /// The holes a room space keeps, as (number, curve id), in number order.
+    fn linked_holes(&self, label: u64) -> Vec<(usize, u64)> {
+        let prefix = format!("{HOLE_KEY}.");
+        let Some(object) = self.state.objects.iter().find(|o| o.id == label) else {
+            return Vec::new();
+        };
+        let mut linked: Vec<(usize, u64)> = object
+            .user_text
+            .iter()
+            .filter_map(|(key, value)| {
+                let index = key.strip_prefix(prefix.as_str())?.parse::<usize>().ok()?;
+                Some((index, value.parse::<u64>().ok()?))
+            })
+            .collect();
+        linked.sort_unstable();
+        linked
+    }
+
+    /// Writes a room space's holes: each one's curve is kept in step with the room, a new hole gets
+    /// a curve of its own on the outline's layer, and a hole the room no longer has loses its curve
+    /// and its link.
+    fn set_holes(&mut self, label: u64, outline: u64, holes: &[Vec<Point>]) {
+        let Some(layer) = self
+            .state
+            .objects
+            .iter()
+            .find(|o| o.id == outline)
+            .map(|o| o.layer)
+        else {
+            return;
+        };
+        let linked = self.linked_holes(label);
+        for (index, hole) in holes.iter().enumerate() {
+            let Ok(curve) = Curve::polyline(hole.clone(), true) else {
+                continue;
+            };
+            match linked.iter().find(|(number, _)| *number == index) {
+                Some(&(_, id)) => self.set_shape_of(id, Shape::Curve(curve)),
+                None => {
+                    let id = self.add_shape_on(Shape::Curve(curve), Some(layer));
+                    self.set_text(label, &hole_key(index), id.to_string());
+                }
+            }
+        }
+        for (index, id) in linked
+            .into_iter()
+            .filter(|(index, _)| *index >= holes.len())
+        {
+            self.remove(&[id]);
+            self.remove_text(label, &hole_key(index));
+        }
+    }
+
+    /// Takes one key out of an object's text, if it has it.
+    fn remove_text(&mut self, id: u64, key: &str) {
+        if let Some(index) = self.state.objects.iter().position(|o| o.id == id) {
+            Arc::make_mut(&mut self.state.objects[index])
+                .user_text
+                .remove(key);
         }
     }
 
@@ -333,7 +396,33 @@ impl Document {
                 Some(at) => new[at],
                 None => self.add_shape_on(move_shape(&outline_shape), Some(outline_layer)),
             };
+            // The holes go with the room: each is copied, or is the copy of its hole when that is copied too.
+            let mut copied_holes = Vec::new();
+            for (index, hole_id) in self.linked_holes(source) {
+                let copy_of = match old.iter().position(|&o| o == hole_id) {
+                    Some(at) => new[at],
+                    None => {
+                        let found = self
+                            .state
+                            .objects
+                            .iter()
+                            .find(|o| o.id == hole_id)
+                            .map(|o| (o.shape.clone(), o.layer));
+                        match found {
+                            Some((shape, layer)) => {
+                                self.add_shape_on(move_shape(&shape), Some(layer))
+                            }
+                            None => continue,
+                        }
+                    }
+                };
+                copied_holes.push((index, copy_of));
+            }
             let mut copied = text;
+            copied.retain(|key, _| !key.starts_with(&format!("{HOLE_KEY}.")));
+            for (index, copy_of) in copied_holes {
+                copied.insert(hole_key(index), copy_of.to_string());
+            }
             copied.insert(OUTLINE_KEY.to_owned(), outline_copy.to_string());
             for key in [ROOM_STAMP_KEY, ROOM_MANUAL_KEY, ROOM_OPEN_KEY] {
                 copied.remove(key);

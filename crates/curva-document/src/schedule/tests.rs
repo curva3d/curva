@@ -570,3 +570,41 @@ fn a_group_shows_the_sum_of_its_lengths_on_its_row() {
     assert!(lines[2].contains("2.000"));
     assert!(lines[3].contains("4.000"));
 }
+
+#[test]
+fn an_areas_table_gives_each_level_its_building_area_and_follows_the_walls() {
+    let mut doc = Document::default();
+    let ground = doc.add_level("Ground floor", 0.0).expect("a level");
+    // A house on centre lines 8000 by 6000 mm, walls 300 mm thick: its outer face is 8300 by 6300.
+    let corners = [[0.0, 0.0], [8000.0, 0.0], [8000.0, 6000.0], [0.0, 6000.0]];
+    let mut walls = Vec::new();
+    for i in 0..4 {
+        let (a, b) = (corners[i], corners[(i + 1) % 4]);
+        let mut wall = OpoObject::new("IfcWall");
+        wall.values
+            .insert("unconnected_height".to_owned(), serde_json::json!(3.0));
+        wall.values
+            .insert("layers".to_owned(), serde_json::json!([{ "thickness": 0.3 }]));
+        wall.inputs.insert(
+            PATH.to_owned(),
+            vec![[a[0], a[1], 0.0], [b[0], b[1], 0.0]],
+        );
+        let id = doc.add_opo(wall);
+        assert!(doc.put_on_level(id, Some(ground)));
+        walls.push(id);
+    }
+    let table = place_table(&mut doc, "Area=IfcWall", "areas", "level,area");
+    doc.refresh_schedules();
+    let row = |doc: &Document| {
+        content_of(doc, table)
+            .lines()
+            .nth(1)
+            .map(str::to_owned)
+            .unwrap_or_default()
+    };
+    assert_eq!(row(&doc), "Ground floor\t52.29");
+    // Taking one wall out leaves the walls open, so the level has no building.
+    doc.remove(&[walls[0]]);
+    doc.refresh_schedules();
+    assert_eq!(row(&doc), "Ground floor\t0.00");
+}

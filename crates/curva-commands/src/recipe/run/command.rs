@@ -27,6 +27,7 @@ impl<R: Recipe> Command for RecipeCommand<R> {
                 _ => self.ask(doc),
             };
         }
+        let answer = self.snapped_to_wall(doc, answer);
         if let Some(step) = self.answered_early(doc, &answer) {
             return step;
         }
@@ -136,5 +137,20 @@ impl<R: Recipe> RecipeCommand<R> {
             allow_empty: true,
             ..Request::new(key, Kind::Number)
         })
+    }
+
+    /// A click on a wall's path, where the step takes walls, answers at the nearest point on the path.
+    pub(super) fn snapped_to_wall(&self, doc: &Document, answer: Option<Answer>) -> Option<Answer> {
+        if let Some(Answer::Point(at)) = answer
+            && let Some(step) = self.steps(doc).get(self.values.len())
+            && step.kind == Kind::PickPart
+            && step.walls
+            && !matches!(crate::commands::curve_at(doc, at, ON_CURVE), Ok(Some(_)))
+            && let Some(on) =
+                crate::commands::wall_point_at(doc, at, crate::commands::WALL_PICK_REACH)
+        {
+            return Some(Answer::Point(on));
+        }
+        answer
     }
 }

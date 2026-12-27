@@ -8,6 +8,7 @@ use super::wall::OFFSET;
 use crate::Message;
 use crate::commands::arguments::objects;
 use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef, Value};
+use curva_architecture::slab_spaces::{FOLLOWS_SPACE, space_outline};
 use curva_architecture::slab_walls::{Edge, FOLLOWS, record_value, walls_outline};
 use curva_architecture::slabs::{self, BOUNDARY, SLAB_TYPE};
 use curva_architecture::walls::WALL_TYPE;
@@ -15,11 +16,17 @@ use curva_document::Shape;
 use curva_document::follows_walls::FollowsWalls;
 use curva_document::levels::OnLevel;
 use curva_document::opo::OpoObject;
+use curva_document::spaces::OUTLINE_KEY;
 use curva_kernel::{Curve, Point};
 
 const REFERENCE: &str = "Reference";
 const CURVES: &str = "Curves";
 const FROM_WALLS: &str = "FromWalls";
+const FROM_SPACES: &str = "FromSpaces";
+const PLACE: &str = "Place";
+const CEILING_HEIGHT: &str = "Height";
+const PLACES: [&str; 2] = ["Floor", "Ceiling"];
+const SPACES: &str = "prompt.slab.spaces";
 const EDGE: &str = "Edge";
 const WALLS: &str = "prompt.slab.walls";
 const START: &str = "prompt.slab.start";
@@ -50,6 +57,9 @@ impl Recipe for Slab {
         OptionDef::mode(CURVES),
         OptionDef::mode(FROM_WALLS),
         OptionDef::name(EDGE, "OuterFace"),
+        OptionDef::mode(FROM_SPACES),
+        OptionDef::name(PLACE, "Floor"),
+        OptionDef::signed_distance(CEILING_HEIGHT, 2500.0),
         OptionDef::undo(),
     ];
 
@@ -57,10 +67,21 @@ impl Recipe for Slab {
         if option == EDGE {
             return Some(EDGES.iter().map(|name| (*name).to_owned()).collect());
         }
+        if option == PLACE {
+            return Some(PLACES.iter().map(|name| (*name).to_owned()).collect());
+        }
         (option == REFERENCE).then(|| FACES.iter().map(|(name, _)| (*name).to_owned()).collect())
     }
 
     fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
+        if cx.mode == Some(FROM_SPACES) {
+            // Spaces picked, or an Enter with none picked for every space.
+            return vec![StepDef::objects(SPACES).optional().offering(&[
+                PLACE,
+                OFFSET,
+                CEILING_HEIGHT,
+            ])];
+        }
         if cx.mode == Some(FROM_WALLS) {
             // Walls picked, or an Enter with none picked for every wall on the current level.
             return vec![StepDef::objects(WALLS).walls().optional().offering(&[EDGE])];
@@ -113,10 +134,16 @@ impl Recipe for Slab {
 
     fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
         let mut side: Option<Curve> = None;
+        // The space each floor was made from, when made from spaces.
+        let mut space_ids: Vec<u64> = Vec::new();
         let floors = if cx.mode == Some(CURVES) {
             picked(cx, "error.slab.closed")?
         } else if cx.mode == Some(FROM_WALLS) {
             from_walls(cx)?
+        } else if cx.mode == Some(FROM_SPACES) {
+            let (floors, ids) = from_spaces(cx)?;
+            space_ids = ids;
+            floors
         } else {
             let open = matches!(cx.values.last(), Some(value) if *value != Value::Empty);
             let outlines = outlines(cx.values);
@@ -155,14 +182,18 @@ impl Recipe for Slab {
             points.for_each(|p| p[2] = level.elevation);
         }
         let unit = cx.doc.state().unit.millimetres();
-        let values = settings(cx, unit);
+        let values = if cx.mode == Some(FROM_SPACES) {
+            place_values(cx, unit)
+        } else {
+            settings(cx, unit)
+        };
         // A slab made from walls keeps the record of the walls it follows.
         let follows = (cx.mode == Some(FROM_WALLS)).then(|| FollowsWalls {
             walls: walls_picked(cx),
             measure: edge_of(cx).measure(),
             offset: 0.0,
         });
-        for floor in &floors {
+        for (index, floor) in floors.iter().enumerate() {
             let solids = slabs::solids(&floor.outline, &floor.holes, &values, unit)
                 .map_err(|e| Message::with("error.geometry", vec![e.to_string()]))?;
             if cx.previewing {
@@ -174,6 +205,12 @@ impl Recipe for Slab {
                 slab = slab.with_input(&slabs::hole(n), hole.clone());
             }
             slab.values.clone_from(&values);
+            if let Some(label) = space_ids.get(index) {
+                slab.values.insert(
+                    FOLLOWS_SPACE.to_owned(),
+                    curva_architecture::slab_spaces::space_value(*label),
+                );
+            }
             if let Some(record) = &follows {
                 slab.values.insert(FOLLOWS.to_owned(), record_value(record));
             }
@@ -213,6 +250,54 @@ fn walls_picked(cx: &Context<'_>) -> Vec<u64> {
         .collect()
 }
 
+/// The floors of the spaces picked, or of every space when none is picked, each its own boundary,
+/// with the label of the space each came from.
+fn from_spaces(cx: &Context<'_>) -> Result<(Vec<Floor>, Vec<u64>), Message> {
+    let is_space = |id: u64| {
+        cx.doc
+            .state()
+            .objects
+            .iter()
+            .any(|o| o.id == id && o.user_text.contains_key(OUTLINE_KEY))
+    };
+    let picked = objects(cx, 0);
+    let labels: Vec<u64> = if picked.is_empty() {
+        cx.doc
+            .state()
+            .objects
+            .iter()
+            .filter(|o| o.user_text.contains_key(OUTLINE_KEY))
+            .map(|o| o.id)
+            .collect()
+    } else {
+        picked.iter().copied().filter(|&id| is_space(id)).collect()
+    };
+    let mut floors = Vec::new();
+    let mut ids = Vec::new();
+    for label in labels {
+        let Some(outline) = space_outline(cx.doc, label).filter(|o| o.len() >= 3) else {
+            continue;
+        };
+        // The space's holes (courtyards, shafts, cores) are the slab's holes, so the slab leaves them out.
+        floors.push(Floor {
+            outline,
+            holes: curva_architecture::slab_spaces::space_holes(cx.doc, label),
+        });
+        ids.push(label);
+    }
+    Ok((floors, ids))
+}
+
+/// The values of a slab placed by the Place option: a floor's top at the level, raised by the Offset;
+/// a ceiling's underside at the Height above the level.
+fn place_values(cx: &Context<'_>, unit: f64) -> slabs::Values {
+    if cx.name(PLACE) == "Ceiling" {
+        slabs::values("bottom", cx.number(CEILING_HEIGHT) * unit)
+    } else {
+        slabs::values("top", cx.number(OFFSET) * unit)
+    }
+}
+
 /// The edge the `Edge` option names; the outer face when it names none.
 fn edge_of(cx: &Context<'_>) -> Edge {
     match cx.name(EDGE).as_str() {
@@ -243,7 +328,7 @@ fn settings(cx: &Context<'_>, unit: f64) -> slabs::Values {
     let face = FACES
         .iter()
         .find(|(name, _)| name.eq_ignore_ascii_case(&typed));
-    slabs::values(
+    slabs::new_values(
         face.map_or("top", |(_, face)| face),
         cx.number(OFFSET) * unit,
     )
@@ -378,7 +463,9 @@ mod tests {
         assert_eq!(slabs.len(), 1);
         assert_eq!(slabs[0].opo_type, "IfcSlab");
         assert_eq!(slabs[0].inputs["boundary"].len(), 4);
-        assert!(slabs[0].values.is_empty(), "the type's own");
+        // A new slab is made with the newer object, and no other setting is changed.
+        assert_eq!(slabs[0].values.len(), 1, "{:?}", slabs[0].values);
+        assert_eq!(slabs[0].values["object_version"], "IfcSlab-newer");
         assert!(slabs[0].built.is_some());
     }
 

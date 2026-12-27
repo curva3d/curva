@@ -60,7 +60,16 @@ impl Out {
                 .remove(&o.id)
                 .unwrap_or_else(|| self.ids.next()),
         };
-        let attributes = self.attributes(t, o, id, in_block, sheet);
+        let mut attributes = self.attributes(t, o, id, in_block, sheet);
+        if let Some(recipe) = &o.recipe
+            && let Some(body) = super::recipes::body(t, recipe)
+        {
+            let print = super::geometry_fingerprint([&geometry]);
+            attributes.records.push((
+                crate::own_record::RECIPE_CLASS,
+                crate::own_record::encode(print, &body),
+            ));
+        }
         self.model.objects.push(model::Object {
             geometry,
             attributes,
@@ -214,10 +223,38 @@ fn opo_text(t: &Tables<'_>, o: &Object) -> Option<(String, String)> {
     let wall = (opo.host)
         .and_then(|host| t.object_uuids.get(&host.wall))
         .map(Uuid::text);
-    Some((
-        curva_document::opo::FILE_KEY.to_owned(),
-        curva_document::opo::Kept::of(opo, key, wall).to_text(),
-    ))
+    let mut kept = curva_document::opo::Kept::of(opo, key, wall);
+    follows_out(&mut kept.object.values, &t.object_uuids);
+    Some((curva_document::opo::FILE_KEY.to_owned(), kept.to_text()))
+}
+
+/// A slab's or roof's follow record, as the file keeps it: its walls by their file ids, so the import
+/// can find them. A follower with a wall that is not in the file drops its record, and stands on its
+/// own outline.
+fn follows_out(
+    values: &mut serde_json::Map<String, serde_json::Value>,
+    uuids: &BTreeMap<u64, Uuid>,
+) {
+    const FOLLOWS: &str = "follows_walls";
+    let walls: Option<Vec<String>> = values
+        .get(FOLLOWS)
+        .and_then(|record| record.get("walls"))
+        .and_then(serde_json::Value::as_array)
+        .and_then(|list| {
+            list.iter()
+                .map(|v| v.as_u64().and_then(|wall| uuids.get(&wall)).map(Uuid::text))
+                .collect()
+        });
+    match walls {
+        Some(texts) if !texts.is_empty() => {
+            if let Some(record) = values.get_mut(FOLLOWS) {
+                record["walls"] = serde_json::json!(texts);
+            }
+        }
+        _ => {
+            values.remove(FOLLOWS);
+        }
+    }
 }
 
 /// An object's section style as Rhino writes it: a clipping plane's style is its object's own,

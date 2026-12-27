@@ -122,11 +122,23 @@ impl Made {
     }
 }
 
+/// Which object a re-hosted opening goes on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Target {
+    /// The object that keeps the id of the wall it was cut from.
+    Kept(u64),
+    /// The object the make added, at this index (`add` first, then the derived shapes, in order).
+    Added(usize),
+}
+
 /// A change to objects' state rather than their shapes.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Edit {
     /// Locks these objects.
     Lock(Vec<u64>),
+    /// Re-hosts openings on the pieces of a cut wall: each entry is an opening, its new distance
+    /// along the wall, and the object it goes on.
+    Rehost(Vec<(Target, u64, f64)>),
     /// Unlocks every locked object.
     UnlockAll,
     /// Puts these objects in one new group.
@@ -201,6 +213,18 @@ pub fn point_run(
     next: &'static str,
     enough: usize,
 ) -> Vec<StepDef> {
+    point_run_with(cx, first, next, next, enough)
+}
+
+/// As [`point_run`], with `more` as the prompt of the step that Enter can end, once `enough` corners
+/// are in: that prompt says so.
+pub fn point_run_with(
+    cx: &Context<'_>,
+    first: &'static str,
+    next: &'static str,
+    more: &'static str,
+    enough: usize,
+) -> Vec<StepDef> {
     let points: Vec<Point> = cx.values.iter().filter_map(Value::point).collect();
     let mut steps: Vec<StepDef> = cx
         .values
@@ -211,7 +235,13 @@ pub fn point_run(
     if cx.values.last() == Some(&Value::Empty) {
         return steps;
     }
-    let mut step = StepDef::point(if points.is_empty() { first } else { next });
+    let mut step = StepDef::point(if points.is_empty() {
+        first
+    } else if points.len() >= enough {
+        more
+    } else {
+        next
+    });
     if let Some(last) = points.last() {
         step = step.from(*last);
     }
@@ -351,6 +381,11 @@ impl Context<'_> {
             return 0.0;
         };
         let default = match option.kind {
+            OptionKind::Distance {
+                default,
+                millimetres: true,
+                ..
+            } => default / self.doc.state().unit.millimetres(),
             OptionKind::Number(default)
             | OptionKind::Distance { default, .. }
             | OptionKind::SignedDistance { default }
@@ -369,8 +404,17 @@ impl Context<'_> {
                 .find(|(value, _)| value.eq_ignore_ascii_case(&by))
                 .map_or(default, |(_, start)| *start)
         });
+        let in_mm = matches!(
+            option.kind,
+            OptionKind::Distance {
+                millimetres: true,
+                ..
+            }
+        );
+        let unit = self.doc.state().unit.millimetres();
         self.doc
             .remembered(&self.memory_key(option))
+            .map(|kept| if in_mm { kept / unit } else { kept })
             .unwrap_or(starting)
     }
 

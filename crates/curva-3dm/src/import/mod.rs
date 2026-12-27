@@ -18,6 +18,7 @@ mod breps;
 mod curves;
 mod drawn;
 mod objects;
+mod recipes;
 mod surfaces;
 mod views;
 use annotation::*;
@@ -136,7 +137,7 @@ pub fn open(model: &Model) -> (Document, Report) {
         9 => Unit::Feet,
         _ => Unit::Millimetres,
     };
-    let repairs = bring_in(model, &mut state, &mut report);
+    let repairs = bring_in(model, &mut state, &mut report, false);
     if state.layers.is_empty() {
         state.layers = State::default().layers;
         state.next_layer = State::default().next_layer;
@@ -163,7 +164,7 @@ pub fn open(model: &Model) -> (Document, Report) {
 pub fn import(model: &Model, doc: &mut Document) -> Report {
     let mut report = Report::default();
     let mut state = doc.state().clone();
-    let repairs = bring_in(model, &mut state, &mut report);
+    let repairs = bring_in(model, &mut state, &mut report, true);
     doc.restore(state);
     for (quick, repair) in repairs {
         doc.queue_repair(&quick, repair);

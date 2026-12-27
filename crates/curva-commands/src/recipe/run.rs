@@ -13,7 +13,7 @@ mod command;
 mod pieces;
 mod preview;
 
-use pieces::{add_derived, piece_looks};
+use pieces::{add_derived, group_runs, piece_looks, rehost};
 
 /// A preview made, with the answers and mode it was made from.
 type Shown = std::cell::RefCell<Option<(Preview, Made)>>;
@@ -296,6 +296,7 @@ impl<R: Recipe> RecipeCommand<R> {
                         && match step.only {
                             Only::Any => true,
                             Only::Curves => o.curve().is_some(),
+                            Only::CurvesOrWalls => o.curve().is_some() || pieces::is_wall(o),
                             Only::Bodies => o.shape.body().is_some(),
                             Only::Measurable => {
                                 o.shape.body().is_some() || o.shape.mesh().is_some()
@@ -379,7 +380,18 @@ impl<R: Recipe> RecipeCommand<R> {
             return self.ask_again(name, refusal);
         }
         let memory = self.context(doc, &self.values).memory_key(option);
-        doc.remember(&memory, value);
+        let kept = if matches!(
+            option.kind,
+            OptionKind::Distance {
+                millimetres: true,
+                ..
+            }
+        ) {
+            value * doc.state().unit.millimetres()
+        } else {
+            value
+        };
+        doc.remember(&memory, kept);
         // One number for a two-length option is both.
         if matches!(option.kind, OptionKind::Distances(_)) {
             doc.remember(&second_key(&memory), value);
@@ -531,11 +543,10 @@ impl<R: Recipe> RecipeCommand<R> {
     fn apply(doc: &mut Document, made: Made) -> Vec<u64> {
         let mut added = Vec::new();
         // Layers are looked up first, as a source may be among the objects taken away.
-        let output_layer = made.output_layer;
         let layers: Vec<Option<u64>> = made
             .derived
             .iter()
-            .map(|d| output_layer.or_else(|| doc.layer_of(d.from)))
+            .map(|d| made.output_layer.or_else(|| doc.layer_of(d.from)))
             .collect();
         let looks = piece_looks(doc, &made);
         let changed: Vec<u64> = made.replace.iter().map(|(id, _)| *id).collect();
@@ -573,6 +584,7 @@ impl<R: Recipe> RecipeCommand<R> {
                         }
                     }
                 }
+                Edit::Rehost(moves) => rehost(doc, moves, &added),
                 Edit::LayerNew(path) => {
                     let layer = doc.layer_at_path(&path);
                     doc.move_to_layer(&added, layer);
@@ -630,10 +642,13 @@ impl<R: Recipe> RecipeCommand<R> {
         {
             return Some(self.set_option(doc, name, value));
         }
-        // A pick must land on a curve; a click on nothing asks again.
+        // A pick must land on a curve, or on a wall's path where the step takes walls; a click on
+        // nothing asks again.
         if let Some(Answer::Point(at)) = *answer
-            && self.steps(doc).get(self.values.len()).map(|s| s.kind) == Some(Kind::PickPart)
+            && let Some(step) = self.steps(doc).get(self.values.len()).cloned()
+            && step.kind == Kind::PickPart
             && !matches!(crate::commands::curve_at(doc, at, ON_CURVE), Ok(Some(_)))
+            && !(step.walls && pieces::on_a_wall(doc, at))
         {
             return Some(self.ask(doc));
         }
@@ -704,7 +719,10 @@ impl<R: Recipe> RecipeCommand<R> {
         Step::Ask(Request {
             prompt: Message::with(
                 "prompt.option.number",
-                vec![name.to_owned(), value.to_string()],
+                vec![
+                    name.to_owned(),
+                    format!("{value}{}", pieces::value_suffix::<R>(doc, name)),
+                ],
             ),
             allow_empty: true,
             ..Request::new("prompt.option.number", Kind::Number)

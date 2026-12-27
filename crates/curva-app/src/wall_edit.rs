@@ -6,7 +6,7 @@
 use crate::*;
 use curva_architecture::builder;
 use curva_architecture::doors::is_opening;
-use curva_architecture::walls::{WALL_TYPE, move_corner};
+use curva_architecture::walls::WALL_TYPE;
 use curva_commands::DisplayMode;
 use curva_document::opo::PATH;
 use curva_document::{Document, Shape};
@@ -57,27 +57,24 @@ pub(crate) fn corners(doc: &Document, wall: u64) -> Vec<Point> {
 pub(crate) fn move_corner_in_doc(doc: &mut Document, from: Point, to: Point) -> usize {
     let mark = doc.undo_mark();
     let before = doc.state().clone();
-    let moved = doc.batch_edits(|doc| {
-        let mut moved = 0;
-        for wall in walls(doc) {
-            let Some(path) = doc
-                .opo_object(wall)
-                .and_then(|o| o.inputs.get(PATH))
-                .cloned()
-            else {
-                continue;
-            };
-            let mut runs = vec![path];
-            if move_corner(&mut runs, from, to) > 0 {
-                let path = runs.remove(0);
-                doc.edit_opo(wall, |o| {
-                    o.inputs.insert(PATH.to_owned(), path);
-                });
-                moved += 1;
-            }
+    let mut moved = 0;
+    for wall in walls(doc) {
+        let Some(path) = doc
+            .opo_object(wall)
+            .and_then(|o| o.inputs.get(PATH))
+            .cloned()
+        else {
+            continue;
+        };
+        let mut runs = vec![path];
+        if move_corner(&mut runs, from, to) > 0 {
+            let path = runs.remove(0);
+            doc.edit_opo(wall, |o| {
+                o.inputs.insert(PATH.to_owned(), path);
+            });
+            moved += 1;
         }
-        moved
-    });
+    }
     doc.squash_undo(mark, before);
     moved
 }

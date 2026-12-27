@@ -161,8 +161,11 @@ pub fn set_outline_from_record(doc: &mut Document, slab: u64) -> Result<(), Stri
             return Err(gap);
         }
     };
+    // No wall of the record is left to draw from: the slab keeps its outline, and says so.
     let Some(outline) = loops.into_iter().next() else {
-        return Ok(());
+        let gone = "The walls this slab follows are gone, so it keeps its outline.".to_owned();
+        curva_document::log_file::say("ui.slab_walls_gap", Vec::new(), &gone);
+        return Err(gone);
     };
     doc.edit_opo(slab, |object| {
         object

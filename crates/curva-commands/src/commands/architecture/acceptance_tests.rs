@@ -451,3 +451,209 @@ fn moving_a_wall_500_moves_its_slab_and_one_undo_takes_both_back_in_metres() {
         "0.5,0",
     );
 }
+
+/// A closed rectangle drawn in the document, `w` by `h` from the origin, selected and made a space.
+/// Returns the space's label id.
+fn space_drawn(doc: &mut Document, w: f64, h: f64) -> u64 {
+    let corners = vec![[0.0, 0.0, 0.0], [w, 0.0, 0.0], [w, h, 0.0], [0.0, h, 0.0]];
+    let outline = doc.add(curva_kernel::Curve::polyline(corners, true).expect("a closed room"));
+    doc.select(&[outline]);
+    run(doc, &["Space"]);
+    doc.state()
+        .objects
+        .iter()
+        .find(|o| {
+            o.user_text
+                .contains_key(curva_document::spaces::OUTLINE_KEY)
+        })
+        .map(|o| o.id)
+        .expect("a space label")
+}
+
+#[test]
+fn a_slab_from_a_space_is_the_space_outline_in_millimetres() {
+    let mut doc = Document::default();
+    space_drawn(&mut doc, 7700.0, 5700.0);
+    run(&mut doc, &["slab", "FromSpaces", ""]);
+    assert_eq!(slab_span(&doc), ([0.0, 0.0], [7700.0, 5700.0]));
+}
+
+#[test]
+fn a_slab_from_a_space_is_the_space_outline_in_metres() {
+    let mut doc = Document::default();
+    doc.set_unit(curva_document::Unit::Metres, false);
+    space_drawn(&mut doc, 7.7, 5.7);
+    run(&mut doc, &["slab", "FromSpaces", ""]);
+    assert_eq!(slab_span(&doc), ([0.0, 0.0], [7.7, 5.7]));
+}
+
+#[test]
+fn a_deleted_space_keeps_its_slab_and_ends_the_link_with_a_line() {
+    let mut doc = Document::default();
+    let label = space_drawn(&mut doc, 7700.0, 5700.0);
+    run(&mut doc, &["slab", "FromSpaces", ""]);
+    let slab = doc
+        .state()
+        .objects
+        .iter()
+        .find(|o| matches!(&o.shape, curva_document::Shape::Opo(x) if x.opo_type == curva_architecture::slabs::SLAB_TYPE))
+        .map(|o| o.id)
+        .expect("a slab");
+    let before = slab_span(&doc);
+    doc.remove(&[label]);
+    let result = curva_architecture::slab_spaces::set_outline_from_space(&mut doc, slab);
+    assert!(result.is_err(), "the gap is named");
+    assert_eq!(slab_span(&doc), before, "the slab keeps its last outline");
+    assert!(
+        doc.opo_object(slab).is_some_and(|o| !o
+            .values
+            .contains_key(curva_architecture::slab_spaces::FOLLOWS_SPACE)),
+        "the link ends"
+    );
+}
+
+/// A box of four walls, a room point inside, a slab made from that space, then the right wall
+/// moved by `by`: the slab's outline grows with the room, and one undo takes both back.
+fn space_slab_follows_moved_wall(
+    unit: curva_document::Unit,
+    sides: [(&str, &str); 4],
+    point: &str,
+    by: &str,
+) {
+    let mut doc = Document::default();
+    doc.set_unit(unit, false);
+    for (a, b) in sides {
+        run(&mut doc, &["wall", "height", "3000", a, b, ""]);
+    }
+    for wall in walls_of(&doc) {
+        set_layers(&mut doc, wall, &[("concrete_block", 0.3, true)]);
+        doc.edit_opo(wall, |w| {
+            w.values
+                .insert("location_line".into(), serde_json::json!("wall_centre"));
+        });
+    }
+    run(&mut doc, &["Space", "Point", point, ""]);
+    run(&mut doc, &["slab", "FromSpaces", ""]);
+    let slab = doc
+        .state()
+        .objects
+        .iter()
+        .find(|o| matches!(&o.shape, curva_document::Shape::Opo(x) if x.opo_type == curva_architecture::slabs::SLAB_TYPE))
+        .map(|o| o.id)
+        .expect("a slab");
+    let (lo, hi) = slab_span(&doc);
+    let right = walls_of(&doc)[1];
+    let mark = doc.undo_mark();
+    let before = doc.state().clone();
+    doc.select(&[right]);
+    run(&mut doc, &["move", "0,0", by]);
+    curva_architecture::slab_spaces::update(&mut doc, &[right]);
+    assert!(
+        curva_architecture::slab_spaces::space_of(&doc.opo_object(slab).expect("the slab").values)
+            .is_some(),
+        "the slab still follows its space"
+    );
+    doc.squash_undo(mark, before);
+    let (_, moved_hi) = slab_span(&doc);
+    assert!(
+        moved_hi[0] > hi[0],
+        "the slab grew with the room: {moved_hi:?}"
+    );
+    doc.undo();
+    assert_eq!(slab_span(&doc), (lo, hi), "one undo takes the slab back");
+}
+
+#[test]
+fn a_slab_from_a_space_follows_its_wall_moved_500_in_millimetres() {
+    space_slab_follows_moved_wall(
+        curva_document::Unit::Millimetres,
+        [
+            ("0,0", "7700,0"),
+            ("7700,0", "7700,5700"),
+            ("7700,5700", "0,5700"),
+            ("0,5700", "0,0"),
+        ],
+        "3850,2850",
+        "500,0",
+    );
+}
+
+#[test]
+fn a_slab_from_a_space_follows_its_wall_moved_500_in_metres() {
+    space_slab_follows_moved_wall(
+        curva_document::Unit::Metres,
+        [
+            ("0,0", "7.7,0"),
+            ("7.7,0", "7.7,5.7"),
+            ("7.7,5.7", "0,5.7"),
+            ("0,5.7", "0,0"),
+        ],
+        "3.85,2.85",
+        "0.5,0",
+    );
+/// A wall 300 mm thick and the given length, with one door, then lowered to 2 m: returns its
+/// built volume in m³ and how many of its openings are taller than it.
+fn lowered_wall(unit: curva_document::Unit, end: &str, door: &str) -> (f64, usize) {
+    let mut doc = Document::default();
+    doc.set_unit(unit, false);
+    run(&mut doc, &["wall", "0,0", end, ""]);
+    let wall = walls_of(&doc)[0];
+    set_layers(&mut doc, wall, &[("concrete_block", 0.3, true)]);
+    run(&mut doc, &["door", door]);
+    doc.edit_opo(wall, |w| {
+        w.values
+            .insert("unconnected_height".into(), serde_json::json!(2.0));
+    });
+    let taller = curva_architecture::wall_openings::warn_taller_openings(&doc, &[wall]);
+    (volume(&doc, wall) / 1e9, taller)
+}
+
+#[test]
+fn a_wall_lowered_below_its_door_keeps_the_hole_through_its_top_edge_in_millimetres() {
+    // (4000 - 900) x 300 x 2000 mm³ = 1.86 m³: the door's hole runs through the top edge.
+    let (m3, taller) = lowered_wall(curva_document::Unit::Millimetres, "4000,0", "1500,0");
+    assert!((m3 - 1.86).abs() < 1e-6, "volume {m3} m³");
+    assert_eq!(taller, 1, "one opening is taller than the lowered wall");
+}
+
+#[test]
+fn a_wall_lowered_below_its_door_keeps_the_hole_through_its_top_edge_in_metres() {
+    let (m3, taller) = lowered_wall(curva_document::Unit::Metres, "4,0", "1.5,0");
+    assert!((m3 - 1.86).abs() < 1e-6, "volume {m3} m³");
+    assert_eq!(taller, 1, "one opening is taller than the lowered wall");
+}
+
+#[test]
+fn a_wall_changed_to_a_thicker_type_keeps_its_location_line_and_its_door_distance_and_closes() {
+    // Thickness changes through the wall's layers; the location line, the door's distance along
+    // the wall and the wall's closed solids must all stay as they were.
+    let mut doc = Document::default();
+    run(&mut doc, &["wall", "0,0", "4000,0", ""]);
+    let wall = walls_of(&doc)[0];
+    set_layers(&mut doc, wall, &[("concrete_block", 0.125, true)]);
+    doc.edit_opo(wall, |w| {
+        w.values
+            .insert("location_line".into(), serde_json::json!("finish_left"));
+    });
+    run(&mut doc, &["door", "1500,0"]);
+    let door = doc.hosted_by(wall)[0];
+    let distance = doc
+        .opo_object(door)
+        .and_then(|d| d.host.clone())
+        .map(|h| h.distance);
+    set_layers(&mut doc, wall, &[("concrete_block", 0.3, true)]);
+    let after = doc.opo_object(wall).expect("the wall");
+    assert_eq!(
+        after.values.get("location_line").and_then(|v| v.as_str()),
+        Some("finish_left"),
+        "the location line stays"
+    );
+    assert_eq!(
+        doc.opo_object(door)
+            .and_then(|d| d.host.clone())
+            .map(|h| h.distance),
+        distance,
+        "the door keeps its distance along the wall"
+    );
+    assert!(closed(&doc, wall), "the thicker wall still closes");
+}

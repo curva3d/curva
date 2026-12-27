@@ -152,6 +152,13 @@ fn tagged_rows(
             .collect();
         return finish_rows(cells, fields, view);
     }
+    if schedule == "areas" {
+        let cells = area_rows(doc, fields)
+            .into_iter()
+            .map(|cells| (None, cells))
+            .collect();
+        return finish_rows(cells, fields, view);
+    }
     let rows: Vec<Tagged> = doc
         .state()
         .objects
@@ -168,6 +175,27 @@ fn tagged_rows(
         })
         .collect();
     finish_rows(rows, fields, view)
+}
+
+/// The rows of an areas schedule: one per level, the top one first, with the gross area of the
+/// buildings on that level in square metres (the floor areas on the level, else the outer face of its walls; not closed where its walls do not close). It is worked out from the walls, so it follows them.
+fn area_rows(doc: &Document, fields: &[&Field]) -> Vec<Vec<String>> {
+    doc.state()
+        .levels
+        .highest_first()
+        .into_iter()
+        .map(|level| {
+            let area = crate::floor_area::level_area(doc, Some(level.id));
+            fields
+                .iter()
+                .map(|field| match field.key {
+                    "level" => level.name.clone(),
+                    "area" => area.map_or_else(|| "not closed".to_owned(), |area| format!("{area:.2}")),
+                    _ => String::new(),
+                })
+                .collect()
+        })
+        .collect()
 }
 
 /// The keys a room carries, as the Space command writes them: the room marker, its name, its
@@ -239,7 +267,10 @@ fn room_area(doc: &Document, object: &crate::Object, per_unit: f64) -> Option<f6
         return None;
     };
     let points = curve.sample().ok()?;
-    Some(area_m2(&points, per_unit))
+    // The holes of the room (courtyards, shafts, cores) are not part of its area.
+    let holes = crate::spaces::holes_of(&doc.state().objects, &object.user_text);
+    let less: f64 = holes.iter().map(|hole| area_m2(hole, per_unit)).sum();
+    Some(area_m2(&points, per_unit) - less)
 }
 
 /// The tail every table shares: grouped when asked, then sorted by the view's column.

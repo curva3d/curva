@@ -39,6 +39,8 @@ pub struct LabelFacts<'a> {
     pub level: &'a str,
     /// Millimetres per model unit.
     pub per_unit: f64,
+    /// The outlines of the holes in the space: courtyards, shafts and cores, not counted in its area.
+    pub holes: &'a [Vec<Point>],
 }
 
 /// The words of a label: its template, with each field replaced. Fields are `name`, `area`,
@@ -46,7 +48,10 @@ pub struct LabelFacts<'a> {
 #[must_use]
 pub fn label_words(template: &str, facts: &LabelFacts) -> String {
     crate::template::fill(template, |field| {
-        let square = square_metres(area(facts.outline) + facts.extra, facts.per_unit);
+        let square = square_metres(
+            area_within(facts.outline, facts.holes) + facts.extra,
+            facts.per_unit,
+        );
         match field {
             "name" => Some(facts.name.to_owned()),
             "area" => Some(m2_text(square)),
@@ -75,6 +80,9 @@ pub const LABEL_OFFSET_KEY: &str = ".curva.va.space.label.offset";
 /// The origin the label had when the space last wrote it, as `x y z`. A label whose origin is
 /// not this was moved by hand, and its offset is taken from where it now is.
 pub const LABEL_AT_KEY: &str = ".curva.va.space.label.at";
+
+/// The prefix of the keys that link a room space to its holes: `.N` is the number of the hole.
+pub const HOLE_KEY: &str = ".curva.va.space.hole";
 
 /// The offset a label keeps from the centre of its outline: the one stored, unless the label was
 /// moved by hand since the space last wrote it, in which case its offset is where it now is.
@@ -256,6 +264,7 @@ impl Document {
                 .cloned()
                 .unwrap_or_default();
             let extra = self.built_extra_of(index, &points);
+            let holes = holes_of(&self.state.objects, &self.state.objects[index].user_text);
             let user_text = &self.state.objects[index].user_text;
             let template = user_text
                 .get(TEMPLATE_KEY)
@@ -270,13 +279,14 @@ impl Document {
                 &LabelFacts {
                     name: &name,
                     outline: &points,
+                    holes: &holes,
                     extra,
                     height,
                     level: &level,
                     per_unit,
                 },
             );
-            let base = centre(&points);
+            let base = label_point(&points);
             let offset = label_offset(&self.state.objects[index].user_text, text.origin, base);
             let origin = [
                 base[0] + offset[0],
@@ -388,5 +398,159 @@ mod tests {
                 _ => None,
             })
             .unwrap_or_default()
+    }
+}
+
+/// A point inside a space's outline, where its label goes: the middle of the outline's box when it
+/// lies inside, as before, else the middle of the widest run inside the outline. A U shape's notch
+/// or a ring's courtyard is never where the words go.
+#[must_use]
+pub fn label_point(points: &[Point]) -> Point {
+    let middle = centre(points);
+    let ring: Vec<[f64; 2]> = points.iter().map(|p| [p[0], p[1]]).collect();
+    if ring.len() < 3 || crate::outline_join::inside_ring([middle[0], middle[1]], &ring) {
+        return middle;
+    }
+    let lo = ring
+        .iter()
+        .fold([f64::MAX; 2], |a, p| [a[0].min(p[0]), a[1].min(p[1])]);
+    let hi = ring
+        .iter()
+        .fold([f64::MIN; 2], |a, p| [a[0].max(p[0]), a[1].max(p[1])]);
+    const ROWS: usize = 24;
+    const COLS: usize = 240;
+    let mut best: Option<(f64, [f64; 2])> = None;
+    for row in 0..=ROWS {
+        let y = lo[1] + (hi[1] - lo[1]) * row as f64 / ROWS as f64;
+        let mut start: Option<f64> = None;
+        for col in 0..=COLS {
+            let x = lo[0] + (hi[0] - lo[0]) * col as f64 / COLS as f64;
+            let inside = crate::outline_join::inside_ring([x, y], &ring);
+            match (inside, start) {
+                (true, None) => start = Some(x),
+                (false, Some(from)) => {
+                    let run = x - from;
+                    if best.is_none_or(|(length, _)| run > length) {
+                        best = Some((run, [(from + x) / 2.0, y]));
+                    }
+                    start = None;
+                }
+                _ => {}
+            }
+        }
+    }
+    match best {
+        Some((_, [x, y])) => [x, y, middle[2]],
+        None => middle,
+    }
+}
+
+#[cfg(test)]
+mod label_point_tests {
+    use super::*;
+
+    #[test]
+    fn a_u_shapes_label_is_inside_it_not_in_the_notch() {
+        let u = [
+            [0.0, 0.0, 0.0],
+            [3000.0, 0.0, 0.0],
+            [3000.0, 3000.0, 0.0],
+            [2000.0, 3000.0, 0.0],
+            [2000.0, 1000.0, 0.0],
+            [1000.0, 1000.0, 0.0],
+            [1000.0, 3000.0, 0.0],
+            [0.0, 3000.0, 0.0],
+        ];
+        let at = label_point(&u);
+        let ring: Vec<[f64; 2]> = u.iter().map(|p| [p[0], p[1]]).collect();
+        assert!(
+            crate::outline_join::inside_ring([at[0], at[1]], &ring),
+            "the label is inside the U: {at:?}"
+        );
+    }
+
+    #[test]
+    fn a_plain_rectangles_label_stays_at_its_middle() {
+        let rect = [
+            [0.0, 0.0, 0.0],
+            [4000.0, 0.0, 0.0],
+            [4000.0, 2000.0, 0.0],
+            [0.0, 2000.0, 0.0],
+        ];
+        assert_eq!(label_point(&rect), centre(&rect));
+    }
+}
+
+/// The key a room space's hole is linked by: the label's key with the hole's number.
+#[must_use]
+pub fn hole_key(index: usize) -> String {
+    format!("{HOLE_KEY}.{index}")
+}
+
+/// The outlines of a space's holes, in the order they were linked: the inner outlines of its room,
+/// each a curve the label keeps by id. A hole whose curve is gone is skipped.
+#[must_use]
+pub fn holes_of(
+    objects: &[std::sync::Arc<crate::Object>],
+    user_text: &std::collections::BTreeMap<String, String>,
+) -> Vec<Vec<Point>> {
+    let prefix = format!("{HOLE_KEY}.");
+    let mut linked: Vec<(usize, u64)> = user_text
+        .iter()
+        .filter_map(|(key, value)| {
+            let index = key.strip_prefix(prefix.as_str())?.parse::<usize>().ok()?;
+            Some((index, value.parse::<u64>().ok()?))
+        })
+        .collect();
+    linked.sort_unstable();
+    linked
+        .into_iter()
+        .filter_map(|(_, id)| {
+            objects
+                .iter()
+                .find(|o| o.id == id)?
+                .shape
+                .curve()?
+                .sample()
+                .ok()
+        })
+        .collect()
+}
+
+/// The area inside a space's outline, less the holes in it, in the outline's units squared.
+#[must_use]
+pub fn area_within(outline: &[Point], holes: &[Vec<Point>]) -> f64 {
+    area(outline) - holes.iter().map(|hole| area(hole)).sum::<f64>()
+}
+
+#[cfg(test)]
+mod hole_area_tests {
+    use super::*;
+
+    /// A square of `side` from `at` in both directions, closed.
+    fn square(side: f64, at: f64) -> Vec<Point> {
+        vec![
+            [at, at, 0.0],
+            [at + side, at, 0.0],
+            [at + side, at + side, 0.0],
+            [at, at + side, 0.0],
+        ]
+    }
+
+    #[test]
+    fn a_ten_metre_room_less_its_two_point_four_metre_core_is_94_24_m2_in_metres() {
+        // The core is 2 m inside 200 mm walls each side: 2.4 m square, from 3.8 m.
+        let room = square(10.0, 0.0);
+        let core = square(2.4, 3.8);
+        let area = square_metres(area_within(&room, &[core]), 1000.0);
+        assert!((area - 94.24).abs() < 1e-9, "{area}");
+    }
+
+    #[test]
+    fn a_ten_metre_room_less_its_two_point_four_metre_core_is_94_24_m2_in_millimetres() {
+        let room = square(10000.0, 0.0);
+        let core = square(2400.0, 3800.0);
+        let area = square_metres(area_within(&room, &[core]), 1.0);
+        assert!((area - 94.24).abs() < 1e-9, "{area}");
     }
 }

@@ -43,13 +43,14 @@ const NUMBER: &str = "Number";
 const KIND: &str = "Kind";
 /// The kinds a table can be, as the choice offers them.
 const MATERIALS: &str = "Materials";
-const KIND_WORDS: [&str; 7] = [DOORS, WINDOWS, WALLS, SLABS, ROOMS, ROOFS, MATERIALS];
+const KIND_WORDS: [&str; 8] = [DOORS, WINDOWS, WALLS, SLABS, ROOMS, ROOFS, MATERIALS, AREAS];
 const DOORS: &str = "Doors";
 const WINDOWS: &str = "Windows";
 const WALLS: &str = "Walls";
 const SLABS: &str = "Slabs";
 const ROOMS: &str = "Rooms";
 const ROOFS: &str = "Roofs";
+const AREAS: &str = "Areas";
 /// The OPO type a roof is kept as, as the roof command makes it.
 const ROOF_TYPE_KEY: &str = "IfcRoof";
 /// What the Number option gives: nothing, the blank numbers only, or every number afresh.
@@ -68,6 +69,11 @@ fn kind_of(name: &str) -> Kind {
         MATERIALS => Kind {
             schedule: "materials",
             label: "Material",
+            type_key: walls::WALL_TYPE,
+        },
+        AREAS => Kind {
+            schedule: "areas",
+            label: "Area",
             type_key: walls::WALL_TYPE,
         },
         ROOFS => Kind {
