@@ -37,6 +37,9 @@ pub(crate) mod smooth;
 pub(crate) mod split;
 pub(crate) mod stretch;
 pub(crate) mod support;
+
+#[cfg(test)]
+mod lock_tests;
 pub(crate) mod taper;
 pub(crate) mod trim;
 pub(crate) mod twist;

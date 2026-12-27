@@ -40,6 +40,7 @@ const STATES: &[&str] = &[
     "18-mesh-preview",
     "25-section-grip",
     "26-section-grip-wide",
+    "27-door-slide",
 ];
 
 /// Where the pictures go and how far along they are.
@@ -201,6 +202,7 @@ impl Curva {
             "24-properties-command" => self.processor.submit(&mut self.doc, "Fillet"),
             "25-section-grip" => self.picture_section_grip(false),
             "26-section-grip-wide" => self.picture_section_grip(true),
+            "27-door-slide" => self.picture_door_slide(),
             _ => {}
         }
     }
@@ -275,6 +277,21 @@ impl Curva {
                 self.processor.submit(&mut self.doc, "ZoomExtents");
             }
         }
+    }
+
+    /// A door of its own in a wall, selected, so its slide grip shows.
+    fn picture_door_slide(&mut self) {
+        self.layout = layout::Layout::default();
+        let wall = self.doc.add_opo(
+            curva_document::opo::OpoObject::new(curva_architecture::walls::WALL_TYPE)
+                .with_input("path", vec![[0.0, 0.0, 0.0], [6000.0, 0.0, 0.0]]),
+        );
+        let door = curva_document::opo::OpoObject::new(curva_architecture::doors::DOOR_TYPE)
+            .hosted(curva_document::opo::Host::new(wall, 3000.0));
+        let id = self.doc.add_opo(door);
+        self.doc.refresh_history();
+        self.doc.select(&[id]);
+        self.processor.submit(&mut self.doc, "ZoomSelected");
     }
 
     /// A layout open: one detail on its page, one half off it, and a line on the desk, all of
