@@ -84,6 +84,59 @@ pub fn needs_tiles(size: [u32; 2]) -> bool {
     size[0] > MAX_SIDE || size[1] > MAX_SIDE
 }
 
+/// The largest picture of `size`'s shape that fits within [`MAX_SIDE`] on each side, so a refused
+/// capture can name the size that works. A picture that already fits is returned unchanged.
+#[must_use]
+pub fn largest_fitting(size: [u32; 2]) -> [u32; 2] {
+    let longest = size[0].max(size[1]);
+    if longest <= MAX_SIDE || longest == 0 {
+        return size;
+    }
+    let scale = f64::from(MAX_SIDE) / f64::from(longest);
+    [
+        (f64::from(size[0]) * scale).floor() as u32,
+        (f64::from(size[1]) * scale).floor() as u32,
+    ]
+}
+
+/// The options of a capture to file, all off by default except the size, which is the view's own
+/// (one time). `multiple` is 1, 2 or 4; anything else is taken as 1.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct CaptureOptions {
+    pub multiple: u32,
+    pub transparent: bool,
+    pub grid: bool,
+    pub axes: bool,
+    pub grips: bool,
+    pub selection: bool,
+}
+
+impl CaptureOptions {
+    /// The options as chosen, with the size at one time the view.
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            multiple: 1,
+            ..Self::default()
+        }
+    }
+
+    /// The size in pixels of a capture of a view of `view` pixels, with these options.
+    #[must_use]
+    pub fn size(&self, view: [u32; 2]) -> [u32; 2] {
+        capture_size(view, self.multiple)
+    }
+
+    /// The next size in turn: 1, 2, 4 and back to 1.
+    pub fn next_multiple(&mut self) {
+        self.multiple = match self.multiple {
+            1 => 2,
+            2 => 4,
+            _ => 1,
+        };
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::{MAX_SIDE, capture_size, frame_extent, needs_tiles, tiles, view_file_name};
@@ -135,5 +188,29 @@ mod tests {
             "Plan_ level 1_.png"
         );
         assert_eq!(view_file_name("   ", "jpg"), "View.jpg");
+    }
+}
+
+#[cfg(test)]
+mod option_tests {
+    use super::{CaptureOptions, largest_fitting};
+
+    #[test]
+    fn the_options_are_off_and_the_size_turns_one_two_four() {
+        let mut options = CaptureOptions::new();
+        assert!(!options.transparent && !options.grid && !options.axes && !options.selection);
+        assert_eq!(options.size([800, 600]), [800, 600]);
+        options.next_multiple();
+        assert_eq!(options.size([800, 600]), [1600, 1200]);
+        options.next_multiple();
+        assert_eq!(options.size([800, 600]), [3200, 2400]);
+        options.next_multiple();
+        assert_eq!(options.multiple, 1);
+    }
+
+    #[test]
+    fn a_refused_size_names_the_largest_of_its_shape_that_works() {
+        assert_eq!(largest_fitting([4000, 2000]), [4000, 2000]);
+        assert_eq!(largest_fitting([16384, 8192]), [8192, 4096]);
     }
 }

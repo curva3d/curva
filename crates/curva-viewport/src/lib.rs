@@ -2,6 +2,7 @@
 
 mod big_turns;
 mod camera;
+mod capture;
 #[cfg(test)]
 mod census;
 mod circles;
@@ -13,7 +14,6 @@ mod glass;
 mod gpu;
 mod gumball;
 mod index;
-mod capture;
 mod line_table;
 mod lines;
 mod mesh_wires;
@@ -67,9 +67,12 @@ pub use view_style::{
 };
 pub use views::StandardView;
 
+pub use capture::{
+    CaptureOptions, MAX_SIDE, Tile, capture_size, frame_extent, largest_fitting, needs_tiles,
+    tiles, view_file_name,
+};
 pub use lines::*;
 pub use outlines::*;
-pub use capture::{MAX_SIDE, Tile, capture_size, frame_extent, needs_tiles, tiles, view_file_name};
 pub use palette::*;
 pub use pick::*;
 pub use pilot::{
