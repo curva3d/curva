@@ -215,19 +215,26 @@ impl Document {
         true
     }
 
-    /// Copies objects to each of the levels as one undo step. Each copy goes on its level and keeps
-    /// the height it had above its own level, as `put_on_level` does; a door or window stays in the
-    /// copy of its wall when the wall is copied too. Plain curves and solids are copied in place.
-    /// Returns the new ids, level by level. Levels that are not there are skipped.
+    /// Copies objects to each of the levels as one undo step. Each drawn copy goes on its level and
+    /// keeps the height it had above its own level, as `put_on_level` does; a door or window stays in
+    /// the copy of its wall when the wall is copied too. A plain curve or solid goes up by the height
+    /// between the current level and the target. Returns the new ids, level by level. Levels that are
+    /// not there are skipped.
     pub fn copy_to_levels(&mut self, ids: &[u64], levels: &[u64]) -> Vec<u64> {
         let before = self.state.clone();
         let metres = self.state.unit.millimetres() / 1000.0;
+        let current = self.state.levels.current().map_or(0.0, |l| l.elevation);
+        let (plain, drawn_or_hosted): (Vec<u64>, Vec<u64>) =
+            ids.iter().partition(|&&id| self.opo_object(id).is_none());
         let mut out = Vec::new();
         for &level in levels {
             let Some(elevation) = self.state.levels.get(level).map(|l| l.elevation) else {
                 continue;
             };
-            let copies = self.copy(ids, [0.0, 0.0, 0.0]);
+            let mut copies = self.copy(&drawn_or_hosted, [0.0, 0.0, 0.0]);
+            if !plain.is_empty() {
+                copies.extend(self.copy(&plain, [0.0, 0.0, elevation - current]));
+            }
             for &copy in &copies {
                 let drawn = self
                     .opo_object(copy)
@@ -310,6 +317,33 @@ mod tests {
         assert_eq!(on_roof.inputs[PATH][0][2], 6000.0);
         assert!(doc.undo(), "one undo step");
         assert_eq!(doc.state().objects.len(), before, "the copies are gone");
+    }
+
+    #[test]
+    fn a_plain_curve_copied_to_a_level_goes_up_by_the_height_between_the_current_level_and_it() {
+        let (mut doc, ground, first, _roof) = house();
+        doc.set_current_level(ground);
+        // A line on the ground floor, at height 0, copied to the first floor at 3000 mm: it lands at
+        // 3000, not on top of the original.
+        let line = doc
+            .add(curva_kernel::Curve::line([0.0, 0.0, 0.0], [1000.0, 0.0, 0.0]).expect("a line"));
+        let copies = doc.copy_to_levels(&[line], &[first]);
+        assert_eq!(copies.len(), 1);
+        assert_eq!(
+            doc.state().objects.len(),
+            2,
+            "the original stays where it is"
+        );
+        let copy = doc
+            .state()
+            .objects
+            .iter()
+            .find(|o| o.id == copies[0])
+            .expect("the copy");
+        let Shape::Curve(curve) = &copy.shape else {
+            panic!("the copy is a curve");
+        };
+        assert_eq!(curve.divided(1).expect("its points")[0][2], 3000.0);
     }
 
     fn house() -> (Document, u64, u64, u64) {
