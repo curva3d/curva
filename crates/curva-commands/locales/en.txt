@@ -2132,4 +2132,6 @@ prompt.copytolevel.levels = Type the level names, separated by commas
 error.copytolevel.none = Type at least one level name.
 error.copytolevel.nolevel = There is no level called {0}.
 done.copytolevel = {0} copies made on the levels.
+done.copytolevel.left = {0} copies made on the levels; {1} doors or windows left out, as their walls were not picked.
+error.copytolevel.wall = Doors and windows are copied with their wall. Select the wall too.
 ui.member.insertion = Insertion point

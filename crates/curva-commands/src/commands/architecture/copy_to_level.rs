@@ -47,19 +47,28 @@ impl Command for CopyToLevel {
                 return Step::Failed(Message::with("error.copytolevel.nolevel", vec![name]));
             }
         };
+        let left_out = doc.unwalled_hosted(&ids);
         let copies = doc.copy_to_levels(&ids, &levels);
-        Step::Done(Some(Message::with(
-            "done.copytolevel",
-            vec![copies.len().to_string()],
-        )))
+        if copies.is_empty() && left_out > 0 {
+            return Step::Failed(Message::new("error.copytolevel.wall"));
+        }
+        let made = copies.len().to_string();
+        Step::Done(Some(if left_out == 0 {
+            Message::with("done.copytolevel", vec![made])
+        } else {
+            Message::with("done.copytolevel.left", vec![made, left_out.to_string()])
+        }))
     }
 }
 
 #[cfg(test)]
 mod tests {
     use crate::commands::run;
+    use curva_architecture::doors::DOOR_TYPE;
     use curva_architecture::members::COLUMN_TYPE;
+    use curva_architecture::walls::WALL_TYPE;
     use curva_document::Document;
+    use curva_document::opo::Host;
     use curva_document::opo::{OpoObject, PATH};
 
     fn columns(doc: &Document) -> Vec<OpoObject> {
@@ -90,5 +99,69 @@ mod tests {
         assert_eq!(copy.level.map(|l| l.id), Some(first));
         assert!(doc.undo(), "one undo step");
         assert_eq!(columns(&doc).len(), 1, "the copy is gone, the column stays");
+    }
+
+    fn wall_ids(doc: &Document) -> Vec<u64> {
+        doc.state()
+            .objects
+            .iter()
+            .filter(|o| {
+                doc.opo_object(o.id)
+                    .is_some_and(|w| w.opo_type == WALL_TYPE)
+            })
+            .map(|o| o.id)
+            .collect()
+    }
+
+    #[test]
+    fn a_door_picked_without_its_wall_is_not_copied() {
+        let mut doc = Document::default();
+        doc.add_level("Ground floor", 0.0);
+        doc.add_level("First floor", 3000.0);
+        run(&mut doc, &["wall", "0,0", "5000,0", ""]);
+        let wall = wall_ids(&doc)[0];
+        let door = doc.add_opo(OpoObject::new(DOOR_TYPE).hosted(Host::new(wall, 1000.0)));
+        doc.select(&[door]);
+        run(&mut doc, &["copytolevel", "First floor"]);
+        assert_eq!(wall_ids(&doc), vec![wall], "no copy of the wall");
+        assert_eq!(
+            doc.state().objects.len(),
+            2,
+            "the wall and the door, no copies"
+        );
+        assert_eq!(doc.unwalled_hosted(&[door]), 1);
+    }
+
+    #[test]
+    fn a_door_copied_with_its_wall_sits_in_the_new_wall_at_the_same_distance() {
+        let mut doc = Document::default();
+        doc.add_level("Ground floor", 0.0);
+        let first = doc.add_level("First floor", 3000.0).expect("a level");
+        run(&mut doc, &["wall", "0,0", "5000,0", ""]);
+        let wall = wall_ids(&doc)[0];
+        let door = doc.add_opo(OpoObject::new(DOOR_TYPE).hosted(Host::new(wall, 1000.0)));
+        doc.select(&[wall, door]);
+        run(&mut doc, &["copytolevel", "First floor"]);
+        let new_wall = wall_ids(&doc)
+            .into_iter()
+            .find(|&w| w != wall)
+            .expect("the copy of the wall");
+        assert_eq!(
+            doc.opo_object(new_wall).and_then(|w| w.level).map(|l| l.id),
+            Some(first)
+        );
+        let copy_door = doc
+            .state()
+            .objects
+            .iter()
+            .map(|o| o.id)
+            .find(|&id| id != door && doc.hosted_wall(id) == Some(new_wall))
+            .expect("the copy of the door, in the new wall");
+        assert_eq!(
+            doc.opo_object(copy_door)
+                .and_then(|d| d.host)
+                .map(|h| h.distance),
+            Some(1000.0)
+        );
     }
 }

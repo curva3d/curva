@@ -247,42 +247,75 @@ impl Document {
             .map_or(0.0, |level| level.elevation)
     }
 
-    /// Copies objects to each of the levels as one undo step. Each drawn copy goes on its level and
-    /// keeps the height it had above its own level, as `put_on_level` does; a door or window stays in
-    /// the copy of its wall when the wall is copied too. A plain curve or solid goes up by the height
-    /// from the level it stands on to the target. Returns the new ids, level by level. Levels that are
-    /// not there are skipped.
+    /// Copies objects to each of the levels as one undo step. Each wall, slab, column or beam is
+    /// copied with the doors and windows picked in it. One with a level keeps its height above it;
+    /// one without moves by the gap between the level it stands on and the target, and then belongs
+    /// to the target, as a plain curve or solid does. A door or window is copied only with its wall.
+    /// Returns the new ids, level by level. Levels that are not there are skipped.
     pub fn copy_to_levels(&mut self, ids: &[u64], levels: &[u64]) -> Vec<u64> {
         let before = self.state.clone();
         let metres = self.state.unit.millimetres() / 1000.0;
-        let (plain, drawn_or_hosted): (Vec<u64>, Vec<u64>) =
-            ids.iter().partition(|&&id| self.opo_object(id).is_none());
+        let owners: Vec<u64> = ids
+            .iter()
+            .copied()
+            .filter(|&id| self.hosted_wall(id).is_none())
+            .collect();
         let mut out = Vec::new();
         for &level in levels {
             let Some(elevation) = self.state.levels.get(level).map(|l| l.elevation) else {
                 continue;
             };
-            let mut copies = self.copy(&drawn_or_hosted, [0.0, 0.0, 0.0]);
-            for &id in &plain {
-                let shift = elevation - self.standing_elevation(id);
-                copies.extend(self.copy(&[id], [0.0, 0.0, shift]));
-            }
-            for &copy in &copies {
-                let drawn = self
-                    .opo_object(copy)
-                    .filter(|o| o.inputs.contains_key(PATH) || o.inputs.contains_key(BOUNDARY));
-                if let Some(mut object) = drawn.cloned() {
-                    Self::place_on_level(&mut object, level, elevation, metres);
-                    self.replace_shape(copy, Shape::Opo(object));
+            for &owner in &owners {
+                let on_level = self.opo_object(owner).and_then(|o| o.level).is_some();
+                let shift = if on_level {
+                    0.0
+                } else {
+                    elevation - self.standing_elevation(owner)
+                };
+                let mut group = vec![owner];
+                group.extend(self.doors_in(owner).into_iter().filter(|d| ids.contains(d)));
+                let copies = self.copy(&group, [0.0, 0.0, shift]);
+                for &copy in &copies {
+                    let drawn = self
+                        .opo_object(copy)
+                        .filter(|o| o.inputs.contains_key(PATH) || o.inputs.contains_key(BOUNDARY));
+                    if let Some(mut object) = drawn.cloned() {
+                        Self::place_on_level(&mut object, level, elevation, metres);
+                        self.replace_shape(copy, Shape::Opo(object));
+                    }
                 }
+                out.extend(copies);
             }
-            out.extend(copies);
         }
         self.refresh_history();
         if self.state != before {
             self.record_change(before);
         }
         out
+    }
+
+    /// The wall a door or window is in, if it is one.
+    pub fn hosted_wall(&self, id: u64) -> Option<u64> {
+        self.opo_object(id)?.host.map(|h| h.wall)
+    }
+
+    /// The doors and windows in a wall.
+    fn doors_in(&self, wall: u64) -> Vec<u64> {
+        self.state
+            .objects
+            .iter()
+            .map(|o| o.id)
+            .filter(|&id| self.hosted_wall(id) == Some(wall))
+            .collect()
+    }
+
+    /// How many of these are doors or windows whose wall is not among them: those are left out of a
+    /// copy to a level.
+    #[must_use]
+    pub fn unwalled_hosted(&self, ids: &[u64]) -> usize {
+        ids.iter()
+            .filter(|&&id| self.hosted_wall(id).is_some_and(|w| !ids.contains(&w)))
+            .count()
     }
 
     /// Puts a drawn object on a level without recording an undo step: its geometry goes to the
@@ -352,7 +385,8 @@ mod tests {
     }
 
     #[test]
-    fn a_plain_curve_copied_to_a_level_goes_up_by_the_height_between_the_current_level_and_it() {
+    fn a_plain_curve_copied_to_a_level_goes_up_by_the_height_between_the_level_it_stands_on_and_it()
+    {
         let (mut doc, ground, first, _roof) = house();
         doc.set_current_level(ground);
         // A line on the ground floor, at height 0, copied to the first floor at 3000 mm: it lands at
@@ -379,7 +413,7 @@ mod tests {
     }
 
     #[test]
-    fn a_plain_object_with_first_floor_current_still_moves_up_from_the_ground_it_stands_on() {
+    fn a_plain_object_on_the_ground_moves_up_to_the_first_floor_whatever_level_is_current() {
         let (mut doc, _ground, first, _roof) = house();
         doc.set_current_level(first);
         let line = doc
