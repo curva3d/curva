@@ -48,7 +48,7 @@ in a new file with its first styles. "Needs the mouse" means it could not be tri
 
 | Setting | Starting value in VisualARQ | Curva Lite | Curva | Status |
 |---|---|---|---|---|
-| `FromCurves` | off | none | **missing**: Window has no FromCurves option | **missing** |
+| `FromCurves` | off | none | **done**: Window has FromCurves (`window.rs`) | **done** |
 | Offset | no such option (tried) | none | **missing**: no Offset option; VisualARQ has none either | **done**: nothing to make |
 | Style | its template decides | one leaf with hinges at the side | **waiting for styles**: Panels, Opens, Hinge options exist; no style objects | **differs**: own styles, which the plan wants |
 | Size | the first size of the style, 900 x 1000 mm (tried) | 900 x 1000 mm. An emptied box gives the size of the style, 1200 x 1350 mm from OPO | **main**: Width and Height; default 1200 x 1350 kept | **done** (`GoingOnTests.NewObjectsStartWithTheseSizes`, `model.rs starting_values_match_the_description`) |
@@ -225,3 +225,15 @@ Window `WindowStyles`. Tests: `WindowStyleTests`.
 8. Frame that follows the wall, and the stop.
 9. Handles, and open leaves in 3D (library 133).
 10. Styles from blocks.
+
+## Gap check (check/openings-gaps, top d24d4ad59)
+
+Still missing, small first:
+- **Right-click Properties:** no Properties entry in the right-click menu for a window (`selection_menu.rs`). Shared with doors, openings, stairs and railings. Small to medium.
+- **Round plate:** needs curves in OPO. Waits on OPO.
+- **Window above the cut, dashed:** the wall shows whole there (`WindowViewTests`). Plan work, medium.
+- **Starting size:** VisualARQ starts a window at 1100 mm for 1000 mm; a choice, not a fix. Left for Lourenço.
+
+Waits on OPO: maximum aperture and aperture (the window rule sets), the offset of the handle from the middle of the frame, and the depth that follows the wall.
+
+Style panel (Lourenço chooses): the style list, parts and attributes, the named sizes, own parameters, and the place of the leaves in the frame.

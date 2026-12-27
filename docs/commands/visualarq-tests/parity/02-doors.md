@@ -46,7 +46,7 @@ in a new file with its first styles. "Needs the mouse" means it could not be tri
 6. The insert point is asked for again; Enter ends.
 Tried: an upright rectangle in a wall gives a door in that wall, when it is at most one wall thickness from its line. A level curve on a slab gives a free, upright one that does not cut the slab, as slabs are off in the first style. With slabs on, the door lies in the slab and cuts it, half its height beside the curve.
 
-- All of it — **missing**. Not in description
+- Done for a closed flat curve in a wall (`door.rs`, FromCurves). On a slab or roof: **missing**. Not in description
 
 ## Command-line options and starting values
 
@@ -54,7 +54,7 @@ Tried: the command line has only `FromCurves`. The help also speaks of inserting
 
 | Setting | Starting value in VisualARQ | Curva Lite | Curva | Status |
 |---|---|---|---|---|
-| `FromCurves` | off | `Door _FromCurves`: rectangles only; core `hole_styles.rs`; other shapes wait on OPO (library 151) | **missing**: Door has no FromCurves option | **differs** |
+| `FromCurves` | off | `Door _FromCurves`: rectangles only; core `hole_styles.rs`; other shapes wait on OPO (library 151) | **done**: Door has FromCurves (`door.rs`) | **done** for rectangles; other shapes wait on OPO |
 | Style | its template decides | "Hinged" | **waiting for styles**: no door style objects on main | **done** (`HoleStyleTests`, `hole_styles.rs`): many styles |
 | Profile or size | "Default", the name of the only size of the first style: 900 x 2000 mm (tried) | 900 x 2000 mm | **main**: Width and Height options; default 900 x 2100 kept | **done** (`GoingOnTests.NewObjectsStartWithTheseSizes`, `model.rs starting_values_match_the_description`). The list of sizes is missing, see "The insert dialog" |
 | Cut depth | Auto; also None or a depth (tried) | Automatic | **waiting for OPO**: door depth comes from the OPO object, no option | **differs**: the same start, but the setting does nothing, see "Geometry" |
@@ -224,3 +224,15 @@ There is no window for door styles at all. Description 01 puts them off; no desc
 9. Plan cut elevation and plan visibility. Done.
 10. Doors from curves and in other shapes. Doors from blocks are done.
 11. Cut depth that works.
+
+## Gap check (check/openings-gaps, top d24d4ad59)
+
+Still missing, small first:
+- **Right-click Properties:** the right-click menu has no Properties entry for a door (`selection_menu.rs`). The same gap is on stairs and railings, so it is one change. Small to medium.
+- **Position button:** no button found in the code on this top. The row above says done (`38cd14f2`), which is on another branch. To check.
+- **Volume and area:** `properties.rs` reads a body's volume or area. Whether a door shows it is not checked. To check.
+- **Curves on a slab or roof:** FromCurves works in a wall only. Medium.
+
+Waits on OPO: the cut depth choice (None and a depth), the shapes other than rectangles, the aperture of the open leaf in 3D, and the round plate.
+
+Style panel (Lourenço chooses): the list of door styles and its window, the parts of a style, attributes, the list of named sizes per style, and the place of the leaves in the frame.

@@ -48,7 +48,7 @@ in a new file with its first styles. "Needs the mouse" means it could not be tri
 
 | Setting | Starting value in VisualARQ | Curva Lite | Status |
 |---|---|---|---|
-| `FromCurves` | off | none | **missing** |
+| `FromCurves` | off | none | **done**: Opening has FromCurves (`opening.rs`) |
 | Offset | no such option (tried) | none | **done**: nothing to make |
 | Style | its template decides | no setting | **missing** |
 | Size | first size of the style, 900 x 1000 mm (tried) | 900 x 1000 mm | **done** (`GoingOnTests.NewObjectsStartWithTheseSizes`, `model.rs starting_values_match_the_description`) |
@@ -150,3 +150,15 @@ Nothing here exists. Description 02 names only a frame that comes later, so the 
 4. Plan visibility and plan cut elevation, for niches and high openings. Done.
 5. Openings in curtain walls.
 6. Named sizes.
+
+## Gap check (check/openings-gaps, top d24d4ad59)
+
+Still missing, small first:
+- **Right-click Properties:** no Properties entry in the right-click menu for an opening (`selection_menu.rs`). Shared with doors, windows, stairs and railings. Small to medium.
+- **Position button:** not found in code on this top. To check, as for doors.
+- **Volume and area:** `properties.rs` reads a body's volume or area; whether an opening shows it is not checked. To check.
+- **Opening above the cut, dashed:** plan work, medium.
+
+Waits on OPO: the cut depth choice None, the shapes (rectangle, circle, arches) and the shape from a curve, and the hole in a curtain wall.
+
+Style panel (Lourenço chooses): the list of styles, the frame and its depth, attributes, and several sizes.
