@@ -197,7 +197,7 @@ impl Recipe for Extend {
                 .optional(),
         ];
         if cx.values.first() == Some(&Value::Empty) {
-            steps.push(StepDef::number("prompt.extend.length").remembered("Length", 10.0));
+            steps.push(StepDef::number("prompt.extend.length").remembered_length("Length", 10.0));
         }
         // One curve picked at a time, until Enter, as Rhino asks.
         let first = Self::first_pick(cx);
