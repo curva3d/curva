@@ -16,6 +16,17 @@ pub const FIELD_KEY: &str = ".curva.va.tag.field";
 /// The user text key a tag keeps the name of the object value it shows under, when it shows one.
 pub const PARAMETER_KEY: &str = ".curva.va.tag.parameter";
 
+/// The user text key a tag keeps its line under: 0 for the first tag of its object, counted down.
+pub const LINE_KEY: &str = ".curva.va.tag.line";
+/// The keys a room carries, as the Space command writes them.
+const ROOM_KEY: &str = ".curva.va.space.room";
+const ROOM_NAME_KEY: &str = ".curva.va.space.name";
+const ROOM_OUTLINE_KEY: &str = ".curva.va.space.outline";
+const ROOM_HEIGHT_KEY: &str = ".curva.va.space.height";
+const ROOM_NUMBER_KEY: &str = ".curva.va.number";
+/// How far apart a tag's lines are, as a multiple of the text height.
+const LINE_GAP: f64 = 1.3;
+
 /// The words a tag shows when its object is gone.
 pub const NO_OBJECT: &str = "No object";
 
@@ -95,6 +106,10 @@ impl Document {
         let Some(object) = self.state.objects.iter().find(|o| o.id == source) else {
             return NO_OBJECT.to_owned();
         };
+        if let (true, TagField::Parameter(name)) = (object.user_text.contains_key(ROOM_KEY), field)
+        {
+            return self.room_words(object, name);
+        }
         match (&object.shape, field) {
             (Shape::Opo(opo), TagField::Type) => opo.opo_type.clone(),
             (Shape::Opo(opo), TagField::Parameter(name)) => {
@@ -104,6 +119,55 @@ impl Document {
             (_, TagField::Type) => "Object".to_owned(),
             _ => String::new(),
         }
+    }
+
+    /// The words of a room's tag: its name, number, height in metres, or area in square metres.
+    fn room_words(&self, room: &crate::Object, name: &str) -> String {
+        let metres = self.state.unit.millimetres() / 1000.0;
+        match name {
+            "Name" => room
+                .user_text
+                .get(ROOM_NAME_KEY)
+                .cloned()
+                .unwrap_or_default(),
+            "Number" => room
+                .user_text
+                .get(ROOM_NUMBER_KEY)
+                .cloned()
+                .unwrap_or_default(),
+            "Height" => room
+                .user_text
+                .get(ROOM_HEIGHT_KEY)
+                .and_then(|units| units.parse::<f64>().ok())
+                .map_or_else(String::new, |units| format!("{:.2} m", units * metres)),
+            "Area" => self
+                .room_area(room)
+                .map_or_else(String::new, |m2| format!("{:.2} m²", m2 * metres * metres)),
+            _ => String::new(),
+        }
+    }
+
+    /// A room's area in the document's units squared: its outline's, sampled and summed.
+    fn room_area(&self, room: &crate::Object) -> Option<f64> {
+        let id: u64 = room.user_text.get(ROOM_OUTLINE_KEY)?.parse().ok()?;
+        let outline = self.state.objects.iter().find(|o| o.id == id)?;
+        let Shape::Curve(curve) = &outline.shape else {
+            return None;
+        };
+        let points = curve.sample().ok()?;
+        let twice: f64 = points
+            .iter()
+            .zip(points.iter().cycle().skip(1))
+            .map(|(p, q)| p[0] * q[1] - q[0] * p[1])
+            .sum();
+        Some(twice.abs() / 2.0)
+    }
+
+    /// Where line `line` of the tags of object `source` goes: each one lower than the last.
+    #[must_use]
+    pub fn line_origin(&self, source: u64, height: f64, line: usize) -> Option<Point> {
+        let [x, y, z] = self.tag_origin(source, height)?;
+        Some([x, y - line as f64 * height * LINE_GAP, z])
     }
 
     /// Where a tag of object `source` goes: beside the top corner of its box, one text height
@@ -158,7 +222,14 @@ impl Document {
                 continue;
             };
             let words = self.tag_words(source, &field);
-            let origin = self.tag_origin(source, text.height).unwrap_or(text.origin);
+            let line = self.state.objects[index]
+                .user_text
+                .get(LINE_KEY)
+                .and_then(|line| line.parse().ok())
+                .unwrap_or(0);
+            let origin = self
+                .line_origin(source, text.height, line)
+                .unwrap_or(text.origin);
             if words == text.content && origin == text.origin {
                 continue;
             }
@@ -235,5 +306,42 @@ mod tests {
         });
         doc.refresh_history();
         assert_eq!(text_of(&doc, id).content, "0.4");
+    }
+}
+
+#[cfg(test)]
+mod room_tag_tests {
+    use super::*;
+    use curva_kernel::Curve;
+
+    #[test]
+    fn a_room_tag_reads_its_name_and_area_on_its_own_lines() {
+        let mut doc = Document::default();
+        let outline = Curve::polyline(
+            vec![
+                [0.0, 0.0, 0.0],
+                [4000.0, 0.0, 0.0],
+                [4000.0, 3000.0, 0.0],
+                [0.0, 3000.0, 0.0],
+            ],
+            true,
+        )
+        .unwrap();
+        let room = doc.add_shape(Shape::Curve(outline));
+        doc.add_user_text(
+            room,
+            &[
+                (ROOM_KEY.to_owned(), "1".to_owned()),
+                (ROOM_NAME_KEY.to_owned(), "Office".to_owned()),
+                (ROOM_OUTLINE_KEY.to_owned(), room.to_string()),
+            ],
+        );
+        let name = TagField::Parameter("Name".to_owned());
+        let area = TagField::Parameter("Area".to_owned());
+        assert_eq!(doc.tag_words(room, &name), "Office");
+        assert_eq!(doc.tag_words(room, &area), "12.00 m²");
+        let first = doc.line_origin(room, 100.0, 0).unwrap();
+        let second = doc.line_origin(room, 100.0, 1).unwrap();
+        assert!(second[1] < first[1]);
     }
 }
