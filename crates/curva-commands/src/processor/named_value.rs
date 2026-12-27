@@ -18,12 +18,21 @@ impl Processor {
     /// name; whether it was one. The value goes the way it goes when the name and the value are
     /// typed one after the other. A value the option does not take is said and changes nothing.
     pub(super) fn answer_named(&mut self, doc: &mut Document, typed: &str) -> bool {
-        let Some((name, value)) = typed.split_once('=') else {
+        // Several pairs on one line, with spaces between them, are answered in turn.
+        let pairs: Vec<&str> = typed.split_whitespace().collect();
+        if pairs.len() > 1 && pairs.iter().all(|pair| pair.contains('=')) && !self.asks_for_option()
+        {
+            for pair in pairs {
+                self.answer_named(doc, pair);
+            }
+            return true;
+        }
+        let Some((raw, value)) = typed.split_once('=') else {
             return false;
         };
         // Rhino's macros put an underscore before English names.
         let plain = |word: &str| word.trim().trim_start_matches('_').to_owned();
-        let (name, value) = (plain(name).to_lowercase(), plain(value));
+        let (name, value) = (plain(raw).to_lowercase(), plain(value));
         if name.is_empty() || value.is_empty() || self.asks_for_option() {
             return false;
         }
@@ -37,7 +46,21 @@ impl Processor {
             _ => None,
         });
         let Some((option, label)) = found else {
-            return false;
+            // A name that is not on the list is refused with the list, and the question stays.
+            // Words typed where a path or a name is asked for are left as they are.
+            let shown = plain(raw);
+            let words = self
+                .current_request()
+                .is_some_and(|r| r.kind == Kind::Path || r.typed_words);
+            if !shown.chars().all(char::is_alphabetic) || words {
+                return false;
+            }
+            let names: Vec<String> = offered.iter().map(|(o, _)| o.to_string()).collect();
+            self.say(&Message::with(
+                "error.option_unknown",
+                vec![shown, names.join(", ")],
+            ));
+            return true;
         };
         let Some((_, now)) = label.split_once('=') else {
             return false;
@@ -182,5 +205,49 @@ mod tests {
         let (mut doc, mut processor) = offset_after(&["BothSides=Yes", "Distance=2"]);
         processor.click(&mut doc, [5.0, 9.0, 0.0]);
         assert_eq!(doc.state().objects.len(), 3);
+    }
+}
+
+#[cfg(test)]
+mod pairs_tests {
+    use crate::Processor;
+    use curva_document::Document;
+    use curva_kernel::Curve;
+
+    /// `offset` on a 10-long line, so its options are offered, after `typed`.
+    fn offset_after(typed: &[&str]) -> (Document, Processor) {
+        let mut doc = Document::default();
+        let id = doc.add(Curve::line([0.0; 3], [10.0, 0.0, 0.0]).unwrap());
+        doc.select(&[id]);
+        let mut processor = Processor::default();
+        processor.submit(&mut doc, "offset");
+        for word in typed {
+            processor.submit(&mut doc, word);
+        }
+        (doc, processor)
+    }
+
+    #[test]
+    fn several_pairs_on_one_line_are_set_in_turn() {
+        let (_, processor) = offset_after(&["BothSides=Yes Distance=2"]);
+        let options = processor.options();
+        let distance = options.iter().find(|(name, _)| *name == "Distance");
+        assert!(distance.is_some_and(|(_, label)| label == "Distance=2"));
+        assert!(processor.is_running());
+    }
+
+    #[test]
+    fn an_unknown_name_is_refused_with_the_list_and_the_command_stays_open() {
+        let (doc, processor) = offset_after(&["Bogus=3"]);
+        assert!(processor.is_running());
+        assert_eq!(doc.state().objects.len(), 1);
+        let log = processor.log();
+        assert!(
+            log.iter().any(|line| {
+                line.starts_with("There is no option called \"Bogus\". The options are: ")
+                    && line.contains("Distance")
+            }),
+            "{log:?}"
+        );
     }
 }

@@ -344,3 +344,14 @@ mod tests {
         }
     }
 }
+
+#[cfg(test)]
+mod feet_and_bare_inches_tests {
+    use super::*;
+
+    #[test]
+    fn a_bare_number_after_feet_is_inches() {
+        let feet = parse_length("2'6", Unit::Feet).unwrap();
+        assert!((feet - 2.5).abs() < 1e-9, "{feet}");
+    }
+}
