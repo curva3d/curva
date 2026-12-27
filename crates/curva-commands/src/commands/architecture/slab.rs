@@ -12,7 +12,7 @@ use curva_architecture::slabs::{self, BOUNDARY, SLAB_TYPE};
 use curva_document::Shape;
 use curva_document::levels::OnLevel;
 use curva_document::opo::OpoObject;
-use curva_kernel::{Curve, Point};
+use curva_kernel::{Body, Curve, Point, join};
 
 const REFERENCE: &str = "Reference";
 const CURVES: &str = "Curves";
@@ -178,20 +178,25 @@ fn settings(cx: &Context<'_>, unit: f64) -> slabs::Values {
 }
 
 /// The slabs of the picked curves: each outline that lies in no other, with those inside it as its
-/// holes. Fails when a picked curve is not closed and flat.
+/// holes. A picked surface gives its outline. Fails when a picked curve or surface is not closed and flat.
 fn picked(cx: &Context<'_>) -> Result<Vec<Floor>, Message> {
     // A chord of a curve is within one millimetre of it, whatever the model's unit.
     let tol = 1.0 / cx.doc.state().unit.millimetres();
     let mut rings = Vec::new();
     for &id in objects(cx, 0) {
-        let curve = cx
+        let shape = cx
             .doc
             .state()
             .objects
             .iter()
             .find(|o| o.id == id)
-            .and_then(|o| o.shape.curve());
-        let ring = curve.and_then(|c| ring(c, tol));
+            .map(|o| &o.shape);
+        let ring = match shape.and_then(|s| s.curve().map(|c| ring(c, tol))) {
+            Some(ring) => ring,
+            None => shape
+                .and_then(|s| s.body())
+                .and_then(|body| surface_ring(body, tol)),
+        };
         rings.push(ring.ok_or_else(|| Message::new("error.slab.closed"))?);
     }
     // A ring lies in another when its first corner does; picked outlines do not cross.
@@ -234,6 +239,18 @@ fn outlines(values: &[Value]) -> Vec<Vec<Point>> {
         outlines.push(run);
     }
     outlines
+}
+
+/// The outline of a flat surface: its edges joined into one closed loop, taken as a curve. A surface
+/// with no single closed loop, such as one with a hole, is refused.
+fn surface_ring(body: &Body, tol: f64) -> Option<Vec<Point>> {
+    let edges = body.edge_curves().ok()?;
+    let mut rings: Vec<Vec<Point>> = join(&edges)
+        .ok()?
+        .iter()
+        .filter_map(|(_, curve)| ring(curve, tol))
+        .collect();
+    (rings.len() == 1).then(|| rings.remove(0))
 }
 
 /// The most divisions a curve is given, so a curve that never comes within `tol` still ends.
