@@ -314,13 +314,13 @@ fn rebuild(id: u64, object: &OpoObject, unit: f64) -> Result<Rebuilt, WallError>
     } else {
         solids(corners, &holes, &built, unit)?
     };
-    let (bodies, _missing_cuts) = crate::roof_square::apply(
-        bodies,
-        &crate::roof_square::cuts_of(object),
-        &crate::roof_square::skylights_of(object),
-        unit,
-    )
-    .map_err(failed)?;
+    // The plan shows the cuts and skylights at their projection, laid out on the solids before any is cut.
+    let cuts = crate::roof_square::cuts_of(object);
+    let skylights = crate::roof_square::skylights_of(object);
+    let mut squares = crate::roof_square::laid_cuts(&bodies, &cuts);
+    squares.extend(crate::roof_square::laid_cuts(&bodies, &skylights));
+    let (bodies, _missing_cuts) =
+        crate::roof_square::apply(bodies, &cuts, &skylights, unit).map_err(failed)?;
     let ridges = ridge_edges(&bodies);
     let shapes = bodies.into_iter().map(Shape::Body).collect();
     Ok(Rebuilt {
@@ -329,7 +329,7 @@ fn rebuild(id: u64, object: &OpoObject, unit: f64) -> Result<Rebuilt, WallError>
         shapes: Some(shapes),
         placement: Some(PLACED_AS_IS),
         opo_type: None,
-        plan: Some(plan_lines(&eaves, &holes, &ridges)),
+        plan: Some(plan_lines(&eaves, &holes, &ridges, &squares)),
     })
 }
 
@@ -340,9 +340,11 @@ fn plan_lines(
     eaves: &[Point],
     holes: &[Vec<Point>],
     ridges: &[(Point, Point)],
+    squares: &[Vec<Point>],
 ) -> curva_document::plan::PlanData {
     let rings = std::iter::once(eaves)
         .chain(holes.iter().map(Vec::as_slice))
+        .chain(squares.iter().map(Vec::as_slice))
         .flat_map(|ring| {
             let n = ring.len();
             (0..n).filter_map(move |i| curva_kernel::Curve::line(ring[i], ring[(i + 1) % n]).ok())

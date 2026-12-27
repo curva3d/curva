@@ -231,6 +231,14 @@ fn scale(a: Point, k: f64) -> Point {
     [a[0] * k, a[1] * k, a[2] * k]
 }
 
+/// The square cuts and skylights laid out on the roof's solids before any is cut, as the plan shows them.
+#[must_use]
+pub fn laid_cuts(bodies: &[Body], cuts: &[Vec<Point>]) -> Vec<Vec<Point>> {
+    cuts.iter()
+        .filter_map(|cut| laid_out(bodies, cut))
+        .collect()
+}
+
 /// The middle of an outline's corners.
 /// The cut laid out on the roof as it now stands: its centre at the plan place it was drawn, on the top face
 /// there, and its two edges kept at the lengths they were drawn with, laid along that face. A roof whose
@@ -313,6 +321,18 @@ mod tests {
         roofs::solids(&outline, &[], &roofs::values("shed", 30.0), 1.0).expect("a shed roof builds")
     }
 
+    /// The same shed roof at `degrees`.
+    fn shed_at(degrees: f64) -> Vec<Body> {
+        let outline = vec![
+            [0.0, 0.0, 0.0],
+            [8000.0, 0.0, 0.0],
+            [8000.0, 6000.0, 0.0],
+            [0.0, 6000.0, 0.0],
+        ];
+        roofs::solids(&outline, &[], &roofs::values("shed", degrees), 1.0)
+            .expect("a shed roof builds")
+    }
+
     fn volume(bodies: &[Body]) -> f64 {
         bodies.iter().map(|b| b.volume().expect("a volume")).sum()
     }
@@ -320,7 +340,13 @@ mod tests {
     /// A 1000 mm square on the slope over (4000, 3000): its sides are 1000 mm up the slope and 1000
     /// mm across it, so in plan it covers 866 mm along the fall.
     fn square_on_slope(bodies: &[Body]) -> Vec<Point> {
-        let (normal, centre) = slope_under(bodies, [4000.0, 3000.0, 0.0]).expect("a slope");
+        square_at(bodies, [4000.0, 3000.0], 1000.0)
+    }
+
+    /// A square of `side` on the slope over the plan point `plan`, its sides `side` up the slope and across it.
+    fn square_at(bodies: &[Body], plan: [f64; 2], side: f64) -> Vec<Point> {
+        let (normal, centre) = slope_under(bodies, [plan[0], plan[1], 0.0]).expect("a slope");
+        let half = side / 2.0;
         let horizontal = (normal[0] * normal[0] + normal[1] * normal[1]).sqrt();
         let across = [-normal[1] / horizontal, normal[0] / horizontal, 0.0];
         let up = [
@@ -336,10 +362,10 @@ mod tests {
             ]
         };
         vec![
-            at(-500.0, -500.0),
-            at(500.0, -500.0),
-            at(500.0, 500.0),
-            at(-500.0, 500.0),
+            at(-half, -half),
+            at(half, -half),
+            at(half, half),
+            at(-half, half),
         ]
     }
 
@@ -445,5 +471,120 @@ mod tests {
                 && (before[2] - after[2]).abs() < 1e-6
         );
         assert!(coplanar(&resized_cut, 1.0));
+    }
+
+    /// A 1000 mm square cut on a 30 degree roof, then the roof made 45 degrees: the square is still 1000 by
+    /// 1000 on the new face, at the same plan centre (4000, 3000), and the cut takes out 1000 x 1000 times
+    /// the roof's thickness measured square to the 45 degree slope. Worked by hand: a 8000 by 6000 mm roof
+    /// has a slope area of 8000 x 6000 / cos 45, and its volume over that area is its thickness.
+    #[test]
+    fn a_square_keeps_its_size_and_plan_centre_when_the_roof_is_pitched_steeper() {
+        let cut = square_on_slope(&shed());
+        let steeper = shed_at(45.0);
+        let laid = laid_out(&steeper, &cut).expect("a roof lies over the square's centre");
+        let length = |a: Point, b: Point| {
+            ((b[0] - a[0]).powi(2) + (b[1] - a[1]).powi(2) + (b[2] - a[2]).powi(2)).sqrt()
+        };
+        assert!((length(laid[0], laid[1]) - 1000.0).abs() < 1e-3, "one side");
+        assert!(
+            (length(laid[0], laid[3]) - 1000.0).abs() < 1e-3,
+            "the other side"
+        );
+        let plan_x = laid.iter().map(|p| p[0]).sum::<f64>() / 4.0;
+        let plan_y = laid.iter().map(|p| p[1]).sum::<f64>() / 4.0;
+        assert!((plan_x - 4000.0).abs() < 1e-3 && (plan_y - 3000.0).abs() < 1e-3);
+        let before = volume(&steeper);
+        let slope_area = 8000.0 * 6000.0 / 45f64.to_radians().cos();
+        let thickness = before / slope_area;
+        let (cut_bodies, _) = apply(steeper, &[cut], &[], 1.0).expect("the cut is made");
+        let removed = before - volume(&cut_bodies);
+        let expected = 1000.0 * 1000.0 * thickness;
+        assert!(
+            (removed - expected).abs() < 0.02 * expected,
+            "removed {removed}, expected {expected}"
+        );
+    }
+
+    /// The same cut in a metre model: a 1.0 m square on a 30 degree shed of 8 by 6 m, then the roof made 45
+    /// degrees. It is still 1.0 by 1.0 m, and the cut takes out 1.0 m² times the roof's thickness.
+    #[test]
+    fn a_square_in_a_metre_model_keeps_its_size_when_pitched_steeper() {
+        let metres = |degrees: f64| {
+            let outline = vec![
+                [0.0, 0.0, 0.0],
+                [8.0, 0.0, 0.0],
+                [8.0, 6.0, 0.0],
+                [0.0, 6.0, 0.0],
+            ];
+            roofs::solids(&outline, &[], &roofs::values("shed", degrees), 1000.0)
+                .expect("a shed roof builds")
+        };
+        let cut = square_at(&metres(30.0), [4.0, 3.0], 1.0);
+        let steeper = metres(45.0);
+        let laid = laid_out(&steeper, &cut).expect("a roof lies over the square's centre");
+        let length = |a: Point, b: Point| {
+            ((b[0] - a[0]).powi(2) + (b[1] - a[1]).powi(2) + (b[2] - a[2]).powi(2)).sqrt()
+        };
+        assert!((length(laid[0], laid[1]) - 1.0).abs() < 1e-6, "one side");
+        assert!(
+            (length(laid[0], laid[3]) - 1.0).abs() < 1e-6,
+            "the other side"
+        );
+        let before = volume(&steeper);
+        let thickness = before / (8.0 * 6.0 / 45f64.to_radians().cos());
+        let (after_bodies, _) = apply(steeper, &[cut], &[], 1000.0).expect("the cut is made");
+        let removed = before - volume(&after_bodies);
+        assert!(
+            (removed - thickness).abs() < 0.02 * thickness,
+            "removed {removed}, expected {thickness}"
+        );
+    }
+
+    /// A 1000 mm square on a 30 degree slope is 866 mm along the fall in plan (1000 times the cosine of 30
+    /// degrees) and 1000 mm across it. Its plan footprint is laid out at those two sizes.
+    #[test]
+    fn a_square_on_a_30_degree_slope_is_866_by_1000_in_plan() {
+        let bodies = shed();
+        let laid = laid_cuts(&bodies, &[square_on_slope(&bodies)]);
+        assert_eq!(laid.len(), 1);
+        let extent = |axis: usize| {
+            let low = laid[0].iter().map(|p| p[axis]).fold(f64::MAX, f64::min);
+            let high = laid[0].iter().map(|p| p[axis]).fold(f64::MIN, f64::max);
+            high - low
+        };
+        let mut plan = [extent(0), extent(1)];
+        plan.sort_by(f64::total_cmp);
+        assert!((plan[0] - 866.0).abs() < 1.0, "along the fall {}", plan[0]);
+        assert!((plan[1] - 1000.0).abs() < 1.0, "across {}", plan[1]);
+    }
+
+    /// A roof mirrored across x takes its square cut with it, corner for corner: each corner's x is the
+    /// negative of the drawn one, and y and z are unchanged.
+    #[test]
+    fn a_mirrored_roof_takes_its_square_cut_with_it() {
+        let cut = square_on_slope(&shed());
+        let mut roof = OpoObject::new("roof").with_input(
+            BOUNDARY,
+            vec![
+                [0.0, 0.0, 0.0],
+                [8000.0, 0.0, 0.0],
+                [8000.0, 6000.0, 0.0],
+                [0.0, 6000.0, 0.0],
+            ],
+        );
+        roof.inputs.insert(key(0), cut.clone());
+        let mirror = [
+            [-1.0, 0.0, 0.0, 0.0],
+            [0.0, 1.0, 0.0, 0.0],
+            [0.0, 0.0, 1.0, 0.0],
+            [0.0, 0.0, 0.0, 1.0],
+        ];
+        let moved = roof.placed(&mirror);
+        let mirrored = &moved.inputs[&key(0)];
+        assert_eq!(mirrored.len(), 4);
+        for (a, b) in cut.iter().zip(mirrored) {
+            assert!((b[0] + a[0]).abs() < 1e-6, "x mirrored");
+            assert!((b[1] - a[1]).abs() < 1e-6 && (b[2] - a[2]).abs() < 1e-6);
+        }
     }
 }
