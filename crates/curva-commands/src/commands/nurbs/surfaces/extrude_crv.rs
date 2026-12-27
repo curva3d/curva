@@ -10,7 +10,8 @@ use crate::recipe::{Context, Derived, Made, OptionDef, Recipe, StepDef, Value};
 use curva_document::Shape;
 use curva_kernel::{Curve, Point, cross, nested_groups, unit};
 
-/// Shortest extrusion treated as real, in millimetres.
+/// Shortest extrusion treated as real, in the model's units: far below a real length whether the
+/// model is in millimetres or metres, so it refuses only a zero distance.
 const SHORTEST: f64 = 1e-9;
 const SOLID: &str = "Solid";
 const BOTH_SIDES: &str = "BothSides";
@@ -242,6 +243,17 @@ mod tests {
         run(&mut doc, &["extrudecrv", ""]);
         let body = doc.state().objects[2].shape.body().unwrap();
         assert!(close(body.volume().unwrap(), 400.0));
+    }
+
+    #[test]
+    fn a_short_extrusion_is_taken_in_a_metre_model() {
+        let mut doc = Document::default();
+        doc.set_unit(curva_document::Unit::Metres, false);
+        selected_square(&mut doc);
+        run(&mut doc, &["extrudecrv", "0.001"]);
+        assert_eq!(doc.state().objects.len(), 2);
+        let body = doc.state().objects[1].shape.body().unwrap();
+        assert!(close(body.volume().unwrap(), 0.1));
     }
 
     #[test]

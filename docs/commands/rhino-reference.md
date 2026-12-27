@@ -333,7 +333,7 @@ Rhino's steps in order, Rhino's options, which of them Curva has, and its status
 | SelBlockInstanceNamed | Name | none | none | partly |
 | Count | Objects | none | none | partly |
 | ChangeLayer | Objects; layer | none | none | partly |
-| MatchProperties | Objects; object to match | `MatchAll` `Linetype` `PrintWidth` `Layer` `Name` | none | partly |
+| MatchProperties | Objects; object to match | `MatchAll` `Linetype` `PrintWidth` `Layer` `Name` | Copies layer, colour, print width, linetype and name. From a wall or door it also copies that object's own settings to objects of its type; a door too wide for its wall is refused with a word and the others change, in one undo step. Positions (paths, hosts, levels) never copy. `MatchAll` not yet | partly |
 | Linetype | Objects; linetype | none | none | partly |
 | PrintWidth | Objects; width | none | none | partly |
 | ObjectColour | Objects; a colour (red, green, blue, `#rrggbb` or `ByLayer`), as Rhino's Properties set an object's display colour | none | none | partly |
