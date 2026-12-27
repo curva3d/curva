@@ -3,6 +3,7 @@
 //! groups them (Construction, Height, Data for a wall; Size, Frame, Leaf and so on for a door).
 
 use crate::doors::{DOOR_TYPE, door_type};
+use crate::members::{BEAM_TYPE, COLUMN_TYPE, beam_type, column_type};
 use crate::slabs::{SLAB_TYPE, slab_type};
 use crate::walls::{WALL_TYPE, wall_type};
 use crate::windows::{WINDOW_TYPE, window_type};
@@ -15,6 +16,8 @@ pub fn parameters(opo_type: &str) -> Vec<Parameter> {
     let loaded = match opo_type {
         WALL_TYPE => wall_type(),
         SLAB_TYPE => slab_type(),
+        COLUMN_TYPE => column_type(),
+        BEAM_TYPE => beam_type(),
         DOOR_TYPE => door_type(),
         WINDOW_TYPE => window_type(),
         _ => return Vec::new(),

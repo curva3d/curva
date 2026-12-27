@@ -17,3 +17,7 @@ the first time they are needed.
 - `IfcSlab/object.ifcx`: the OPO library's slab (class template `IfcSlab`), built with `opo
   generate` from `opo-format/library` at a97f75c with `opo-rs` at 8de6420. CC0-1.0. Its example
   slab types are not built in.
+- `IfcColumn/object.ifcx` and `IfcBeam/object.ifcx`: the OPO library's column and beam (class
+  templates `IfcColumn` and `IfcBeam`, archetype `linear`), built with `opo generate` from
+  `opo-format/library` at a97f75c with `opo-rs` at 8de6420. CC0-1.0. Their example types are not
+  built in.
