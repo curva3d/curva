@@ -9,6 +9,7 @@ use crate::convert::{self, MM, Report};
 use crate::walls::{Detail, WallError, built_in, cached, failed};
 use curva_document::blocks::PLACED_AS_IS;
 use curva_document::opo::{OpoObject, Rebuilt};
+use curva_document::plan::{Level, PlanCurve, PlanData, PlanRole};
 use curva_document::{Document, Shape};
 use curva_kernel::{Body, Point};
 use opo_engine::{Evaluated, Library, Object};
@@ -167,8 +168,34 @@ fn rebuild(id: u64, object: &OpoObject, unit: f64) -> Result<Rebuilt, WallError>
         shapes: Some(shapes),
         placement: Some(PLACED_AS_IS),
         opo_type: None,
-        plan: None,
+        plan: Some(slab_plan(outline, &holes)),
     })
+}
+
+/// A slab's plan lines: its outline and each opening seen from above, as projected lines of the
+/// category `slab`, so a floor plan shows the edges of a slab below the cut.
+fn slab_plan(outline: &[Point], holes: &[Vec<Point>]) -> PlanData {
+    let rings = std::iter::once(outline).chain(holes.iter().map(Vec::as_slice));
+    let curves = rings
+        .flat_map(|ring| {
+            let n = ring.len();
+            (0..n).filter_map(move |i| {
+                let (a, b) = (ring[i], ring[(i + 1) % n]);
+                curva_kernel::Curve::line([a[0], a[1], 0.0], [b[0], b[1], 0.0]).ok()
+            })
+        })
+        .map(|curve| PlanCurve {
+            curve,
+            role: PlanRole::Projected,
+            category: "slab".to_owned(),
+            level: Level::Medium,
+            hatch: None,
+        })
+        .collect();
+    PlanData {
+        curves,
+        ..PlanData::default()
+    }
 }
 
 #[cfg(test)]
@@ -229,5 +256,30 @@ mod tests {
         let id = doc.add_opo(OpoObject::new(SLAB_TYPE).with_input(BOUNDARY, outline(0.0)));
         doc.refresh_history();
         assert!(doc.opo_object(id).and_then(|o| o.built).is_some());
+    }
+
+    #[test]
+    fn a_slab_with_an_opening_gives_both_loops_in_plan() {
+        let opening = vec![
+            [1000.0, 1000.0, 0.0],
+            [2000.0, 1000.0, 0.0],
+            [2000.0, 2000.0, 0.0],
+            [1000.0, 2000.0, 0.0],
+        ];
+        let object = OpoObject::new(SLAB_TYPE)
+            .with_input(BOUNDARY, outline(0.0))
+            .with_input(&hole(0), opening);
+        let built = rebuild(1, &object, 1.0).expect("builds");
+        let plan = built.plan.expect("a plan");
+        assert_eq!(
+            plan.curves.len(),
+            8,
+            "four edges of the outline and four of the opening"
+        );
+        assert!(
+            plan.curves
+                .iter()
+                .all(|c| c.role == PlanRole::Projected && c.category == "slab")
+        );
     }
 }
