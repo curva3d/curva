@@ -433,6 +433,7 @@ pub(super) const ORDER: &[&str] = &[
     "RenameView",
     "DuplicateView",
     "DeleteView",
+    "FloorPlanPerLevel",
     "NamedCPlane",
     "SetDisplayMode",
     "Styles",

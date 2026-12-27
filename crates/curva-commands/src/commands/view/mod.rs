@@ -3,6 +3,7 @@
 pub(crate) mod cplane;
 pub(crate) mod delete_view;
 pub(crate) mod duplicate_view;
+pub(crate) mod floor_plan_per_level;
 pub(crate) mod four_view;
 pub(crate) mod front;
 pub(crate) mod named_cplane;
@@ -79,6 +80,13 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
         duplicate_view::DuplicateView
     ),
     listed!("DeleteView", [], false, false, delete_view::DeleteView),
+    listed!(
+        "FloorPlanPerLevel",
+        [],
+        false,
+        false,
+        floor_plan_per_level::FloorPlanPerLevel
+    ),
     listed!(
         "NamedCPlane",
         ["ncp"],

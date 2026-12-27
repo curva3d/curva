@@ -174,6 +174,38 @@ impl Document {
         found
     }
 
+    /// Makes a plan view for each level in `levels`, copied from the Top view `from`: the same
+    /// camera, cut, scale, style and folder, looking down at the level's cut plane, and named
+    /// `Plan, <level>` (the next free name). All of them are one undo step. `None` if no view has
+    /// the id `from`, or it is not a Top view; otherwise the new views' ids, in the order given.
+    /// A level not in the model is skipped.
+    pub fn add_plan_views(&mut self, from: u64, levels: &[u64]) -> Option<Vec<u64>> {
+        let base = self.view_by_id(from)?.clone();
+        if base.kind != "Top" {
+            return None;
+        }
+        let plans: Vec<(String, f64)> = levels
+            .iter()
+            .filter_map(|id| self.state.levels.get(*id))
+            .map(|level| (level.name.clone(), level.elevation + level.cut_height))
+            .collect();
+        let mut ids = Vec::new();
+        self.styles_edit(|doc| {
+            for (level, height) in plans {
+                let name = doc.unused_view_name(&format!("Plan, {level}"));
+                let mut view = base.clone();
+                view.id = 0;
+                view.target[2] = height;
+                view.name.clone_from(&name);
+                doc.put_view(view);
+                if let Some(id) = doc.saved_view(&name).map(|view| view.id) {
+                    ids.push(id);
+                }
+            }
+        });
+        Some(ids)
+    }
+
     /// Gives every saved view an id, as files saved before ids were kept have none. Not an undo
     /// step: it is done on opening, before any change.
     pub fn give_missing_view_ids(&mut self) {
