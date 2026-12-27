@@ -181,7 +181,7 @@ struct Chosen {
 }
 
 impl Chosen {
-    /// Every one of `ids` as an OPO object, or `None` when one is something else.
+    /// The OPO objects among `ids`, or `None` when none of them is one.
     fn of(doc: &Document, ids: &[u64]) -> Option<Self> {
         let wanted: HashSet<u64> = ids.iter().copied().collect();
         let mut chosen = Self {
@@ -194,8 +194,10 @@ impl Chosen {
             .iter()
             .filter(|o| wanted.contains(&o.id))
         {
+            // Of a mixed selection, the OPO objects are the ones whose settings show; the others
+            // (lines, solids and the rest) have none here, and are left out of the edits.
             let Shape::Opo(opo) = &object.shape else {
-                return None;
+                continue;
             };
             chosen.ids.push(object.id);
             chosen.objects.push(opo.clone());
