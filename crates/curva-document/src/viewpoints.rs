@@ -113,6 +113,12 @@ impl Document {
             let (Some(view), Some(sheet)) = (view, self.duplicate_sheet(title_block, name)) else {
                 continue;
             };
+            // The sheet takes the next number of the title block's folder, as a new sheet from a template does.
+            let folder = self
+                .layout(title_block)
+                .and_then(|l| l.folder())
+                .map(str::to_owned);
+            self.place_new_sheet(sheet, folder.as_deref());
             let Some(frame) = self.default_frame(sheet) else {
                 continue;
             };
