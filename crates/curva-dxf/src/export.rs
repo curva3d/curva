@@ -19,6 +19,64 @@ pub(crate) fn dxf_layer_name(doc: &Document, id: u64) -> String {
     }
 }
 
+/// A compound of flat lines and arcs that join end to end, as one lightweight polyline with a
+/// bulge on each arc, so a revision cloud (or any such outline) stays one entity. None when the
+/// parts do not chain, lie at different heights, or include anything else.
+fn chained_polyline(segments: &[Curve]) -> Option<EntityType> {
+    let mut points: Vec<P> = Vec::new();
+    let mut bulges: Vec<f64> = Vec::new();
+    let mut last_end: Option<P> = None;
+    for segment in segments {
+        let (start, stop, bulge) = match segment {
+            Curve::Line { start, end } => (*start, *end, 0.0),
+            Curve::Arc {
+                centre,
+                radius,
+                x,
+                y,
+                sweep,
+            } => {
+                let at = |angle: f64| -> P {
+                    let (c, s) = (angle.cos(), angle.sin());
+                    [
+                        centre[0] + radius * (c * x[0] + s * y[0]),
+                        centre[1] + radius * (c * x[1] + s * y[1]),
+                        centre[2] + radius * (c * x[2] + s * y[2]),
+                    ]
+                };
+                (at(0.0), at(*sweep), (sweep / 4.0).tan())
+            }
+            _ => return None,
+        };
+        if let Some(last) = last_end {
+            let gap = (0..3).map(|i| (last[i] - start[i]).powi(2)).sum::<f64>();
+            if gap.sqrt() > 1e-9 {
+                return None;
+            }
+        }
+        points.push(start);
+        bulges.push(bulge);
+        last_end = Some(stop);
+    }
+    let (first, last) = (*points.first()?, last_end?);
+    if points.iter().any(|p| (p[2] - first[2]).abs() > 1e-9) || (last[2] - first[2]).abs() > 1e-9 {
+        return None;
+    }
+    let closed = (0..2).all(|i| (last[i] - first[i]).abs() < 1e-9);
+    if !closed {
+        points.push(last);
+        bulges.push(0.0);
+    }
+    let mut polyline =
+        LwPolyline::from_points(points.iter().map(|p| Vector2::new(p[0], p[1])).collect());
+    polyline.elevation = first[2];
+    polyline.is_closed = closed;
+    for (vertex, bulge) in polyline.vertices.iter_mut().zip(bulges) {
+        vertex.bulge = bulge;
+    }
+    Some(EntityType::LwPolyline(polyline))
+}
+
 /// The DXF entities for a curve: one for most, one per part for a compound.
 pub(crate) fn entities_for(curve: &Curve) -> Vec<EntityType> {
     match curve {
@@ -51,7 +109,10 @@ pub(crate) fn entities_for(curve: &Curve) -> Vec<EntityType> {
             points,
             weights,
         } => vec![nurbs_entity(curve, *degree, knots, points, weights)],
-        Curve::Compound { segments } => segments.iter().flat_map(entities_for).collect(),
+        Curve::Compound { segments } => match chained_polyline(segments) {
+            Some(polyline) => vec![polyline],
+            None => segments.iter().flat_map(entities_for).collect(),
+        },
         Curve::Interpolated { .. } => curve
             .to_nurbs()
             .map(|nurbs| entities_for(&nurbs))
@@ -841,5 +902,42 @@ mod version_tests {
                 .count();
             assert_eq!((lines, circles), (1, 1), "{version:?}");
         }
+    }
+}
+
+#[cfg(test)]
+mod chain_tests {
+    use super::*;
+    use curva_kernel::Curve;
+
+    /// A line and a quarter arc that join end to end export as one polyline, with the arc's bulge
+    /// on the vertex where the arc starts, not as two loose entities.
+    #[test]
+    fn a_line_and_an_arc_export_as_one_polyline_with_a_bulge() {
+        let quarter = std::f64::consts::FRAC_PI_2;
+        let curve = Curve::Compound {
+            segments: vec![
+                Curve::Line {
+                    start: [0.0, 0.0, 0.0],
+                    end: [10.0, 0.0, 0.0],
+                },
+                Curve::Arc {
+                    centre: [10.0, 10.0, 0.0],
+                    radius: 10.0,
+                    x: [0.0, -1.0, 0.0],
+                    y: [1.0, 0.0, 0.0],
+                    sweep: quarter,
+                },
+            ],
+        };
+        let entities = entities_for(&curve);
+        assert_eq!(entities.len(), 1);
+        let EntityType::LwPolyline(polyline) = &entities[0] else {
+            panic!("the parts were not one polyline");
+        };
+        assert!(!polyline.is_closed);
+        assert_eq!(polyline.vertices.len(), 3);
+        assert!(polyline.vertices[0].bulge.abs() < 1e-12);
+        assert!((polyline.vertices[1].bulge - (quarter / 4.0).tan()).abs() < 1e-9);
     }
 }

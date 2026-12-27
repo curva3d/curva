@@ -3,18 +3,15 @@
 //! an issued revision takes no new clouds. Clouds on a view, and clouds drawn round points, come
 //! later.
 
-use crate::annotation::{Annotation, Text, TextAlign};
 use crate::Document;
 use crate::State;
+use crate::annotation::{Annotation, Text, TextAlign};
 use crate::doc_revisions::DocRevision;
-use curva_kernel::{Curve, Point};
-use std::f64::consts::PI;
+use curva_kernel::{Curve, KernelError, Point};
 
 /// The size of one scallop as a share of the box's smaller side, and its least size in paper units.
 const SCALLOP_SHARE: f64 = 0.08;
 const MIN_SCALLOP: f64 = 1.0;
-/// Steps in each scallop's arc.
-const ARC_STEPS: usize = 8;
 /// The triangle's side, as a number of scallops.
 const TRIANGLE_SCALLOPS: f64 = 4.0;
 
@@ -84,8 +81,10 @@ impl Document {
             points.iter().map(|p| p[1]).fold(f64::MIN, f64::max),
         ];
         let scallop = ((high[0] - low[0]).min(high[1] - low[1]) * SCALLOP_SHARE).max(MIN_SCALLOP);
-        let cloud = Curve::polyline(polygon_outline(points, scallop), true)
+        let arcs = polygon_outline(points, scallop)
             .map_err(|_| "The cloud could not be drawn.".to_owned())?;
+        let cloud =
+            Curve::compound(arcs).map_err(|_| "The cloud could not be drawn.".to_owned())?;
         // The triangle sits just above the top right corner, with the number in it.
         let size = scallop * TRIANGLE_SCALLOPS;
         let base = high[1] + scallop;
@@ -264,11 +263,11 @@ fn p3(p: [f64; 2]) -> Point {
     [p[0], p[1], 0.0]
 }
 
-/// The outline of a cloud round a closed set of points, in order: an outward arc, a scallop, along each
-/// edge in turn. Outward is the right of each edge when the points run counter-clockwise, else the
-/// left. The last point is left out, since the outline closes back to the first.
+/// The outline of a cloud round a closed set of points, in order: one outward half circle, a
+/// scallop, along each edge in turn, as arcs that meet end to end. Outward is the right of each
+/// edge when the points run counter-clockwise, else the left.
 #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-fn polygon_outline(points: &[[f64; 2]], scallop: f64) -> Vec<Point> {
+fn polygon_outline(points: &[[f64; 2]], scallop: f64) -> Result<Vec<Curve>, KernelError> {
     let n = points.len();
     let area: f64 = (0..n)
         .map(|i| {
@@ -277,7 +276,7 @@ fn polygon_outline(points: &[[f64; 2]], scallop: f64) -> Vec<Point> {
         })
         .sum();
     let sign = if area >= 0.0 { 1.0 } else { -1.0 };
-    let mut out = vec![p3(points[0])];
+    let mut arcs = Vec::new();
     for i in 0..n {
         let (a, b) = (points[i], points[(i + 1) % n]);
         let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
@@ -285,24 +284,20 @@ fn polygon_outline(points: &[[f64; 2]], scallop: f64) -> Vec<Point> {
         let count = (length / (2.0 * scallop)).round().max(1.0) as usize;
         let u = [dx / length, dy / length];
         let outward = [sign * u[1], -sign * u[0]];
-        let radius = length / count as f64 / 2.0;
         for k in 0..count {
             let f0 = k as f64 / count as f64;
             let f1 = (k + 1) as f64 / count as f64;
             let p = [a[0] + dx * f0, a[1] + dy * f0];
             let q = [a[0] + dx * f1, a[1] + dy * f1];
             let m = [(p[0] + q[0]) / 2.0, (p[1] + q[1]) / 2.0];
-            for step in 1..=ARC_STEPS {
-                let t = PI * step as f64 / ARC_STEPS as f64;
-                out.push(p3([
-                    m[0] + radius * (-t.cos() * u[0] + t.sin() * outward[0]),
-                    m[1] + radius * (-t.cos() * u[1] + t.sin() * outward[1]),
-                ]));
-            }
+            // The half circle runs from p to q through the outward side: its plane's x axis
+            // points back to p and its y axis outward, so it sweeps a half turn.
+            let plane_x = p3([-u[0], -u[1]]);
+            let plane_y = p3(outward);
+            arcs.push(Curve::arc(p3(m), p3(p), p3(q), plane_x, plane_y)?);
         }
     }
-    out.pop();
-    out
+    Ok(arcs)
 }
 
 #[cfg(test)]
@@ -317,7 +312,8 @@ mod tests {
     #[test]
     fn a_cloud_is_drawn_on_its_sheet_with_a_triangle_and_the_number() {
         let mut doc = Document::default();
-        doc.add_document_revision("A", "2026-12-01", "First").unwrap();
+        doc.add_document_revision("A", "2026-12-01", "First")
+            .unwrap();
         let layout = sheet(&mut doc);
         let group = doc
             .add_revision_cloud(layout, [0.0, 0.0], [100.0, 50.0], "A")
@@ -433,7 +429,8 @@ mod tests {
     #[test]
     fn clouds_ticks_and_the_hide_switch_survive_a_save() {
         let mut doc = Document::default();
-        doc.add_document_revision("A", "2026-12-01", "First").unwrap();
+        doc.add_document_revision("A", "2026-12-01", "First")
+            .unwrap();
         let layout = sheet(&mut doc);
         doc.add_revision_cloud(layout, [0.0, 0.0], [10.0, 10.0], "A")
             .unwrap();
@@ -448,13 +445,14 @@ mod tests {
     }
 
     #[test]
-    fn the_outline_scallops_outward_and_closes() {
-        let outline = polygon_outline(&[[0.0, 0.0], [100.0, 0.0], [100.0, 100.0], [0.0, 100.0]], 10.0);
-        assert!(outline.len() > 4);
-        // Every point stays within one scallop of the box.
-        for p in &outline {
-            assert!(p[0] >= -10.0 - 1e-9 && p[0] <= 110.0 + 1e-9, "{p:?}");
-            assert!(p[1] >= -10.0 - 1e-9 && p[1] <= 110.0 + 1e-9, "{p:?}");
-        }
+    fn the_outline_of_a_box_is_twenty_half_circles() {
+        let outline = polygon_outline(
+            &[[0.0, 0.0], [100.0, 0.0], [100.0, 100.0], [0.0, 100.0]],
+            10.0,
+        )
+        .expect("a square has an outline");
+        // Each side of 100 at a scallop of 10 is five half circles, so four sides make twenty.
+        assert_eq!(outline.len(), 20);
+        assert!(outline.iter().all(|c| matches!(c, Curve::Arc { .. })));
     }
 }

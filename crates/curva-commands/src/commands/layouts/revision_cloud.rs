@@ -44,10 +44,7 @@ impl Command for RevisionCloud {
                     return Step::Failed(Message::new("error.revisioncloud_few"));
                 }
                 if doc.revision_is_issued(&number) {
-                    return Step::Failed(Message::with(
-                        "error.revisioncloud_issued",
-                        vec![number],
-                    ));
+                    return Step::Failed(Message::with("error.revisioncloud_issued", vec![number]));
                 }
                 let result = if self.points.len() == 2 {
                     let (a, b) = (self.points[0], self.points[1]);
@@ -58,10 +55,7 @@ impl Command for RevisionCloud {
                     doc.add_revision_cloud_round(layout, &self.points, &number)
                 };
                 match result {
-                    Ok(_) => Step::Done(Some(Message::with(
-                        "done.revisioncloud",
-                        vec![number],
-                    ))),
+                    Ok(_) => Step::Done(Some(Message::with("done.revisioncloud", vec![number]))),
                     Err(_) => Step::Failed(Message::new("error.revisioncloud_shape")),
                 }
             }

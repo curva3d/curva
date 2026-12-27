@@ -469,7 +469,10 @@ impl Document {
             .objects
             .iter()
             .filter(|o| o.space == Some(id))
-            .filter(|o| !o.group.is_some_and(|g| self.state.revision_clouds.contains_key(&g)))
+            .filter(|o| {
+                !o.group
+                    .is_some_and(|g| self.state.revision_clouds.contains_key(&g))
+            })
             .map(|o| Object::clone(o))
             .collect();
         let mut renamed = std::collections::BTreeMap::new();
