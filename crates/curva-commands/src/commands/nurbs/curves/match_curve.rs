@@ -104,14 +104,20 @@ impl Recipe for Match {
         ) else {
             return Ok(());
         };
-        let (Ok(Some((id, _))), Ok(Some((b_id, _)))) = (
+        let (Ok(Some((id, a))), Ok(Some((b_id, _)))) = (
             curve_at(cx.doc, at_a, ON_CURVE),
             curve_at(cx.doc, at_b, ON_CURVE),
         ) else {
             return Ok(());
         };
+        // Two ends of one curve may be matched to each other (to confirm in Rhino); the same end twice may not.
         if id == b_id {
-            return Err(Message::new("error.match_one_curve"));
+            let Ok(spline) = Spline::of(&a) else {
+                return Ok(());
+            };
+            if picked_end(&spline, at_a) == picked_end(&spline, at_b) {
+                return Err(Message::new("error.match_same_end"));
+            }
         }
         Ok(())
     }
@@ -129,9 +135,6 @@ impl Recipe for Match {
         ) else {
             return Ok(Made::default());
         };
-        if id == b_id {
-            return Ok(Made::default());
-        }
         let (a, b) = (
             Spline::of(&a).map_err(|e| failed(&e))?,
             Spline::of(&b).map_err(|e| failed(&e))?,

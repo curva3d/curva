@@ -34,14 +34,20 @@ impl Recipe for BlendCrv {
         ) else {
             return Ok(());
         };
-        let (Ok(Some((a_id, _))), Ok(Some((b_id, _)))) = (
+        let (Ok(Some((a_id, a))), Ok(Some((b_id, _)))) = (
             curve_at(cx.doc, at_a, ON_CURVE),
             curve_at(cx.doc, at_b, ON_CURVE),
         ) else {
             return Ok(());
         };
+        // Two ends of one curve may be blended to each other (to confirm in Rhino); the same end twice may not.
         if a_id == b_id {
-            return Err(Message::new("error.blend_one_curve"));
+            let Ok(spline) = Spline::of(&a) else {
+                return Ok(());
+            };
+            if picked_end(&spline, at_a) == picked_end(&spline, at_b) {
+                return Err(Message::new("error.blend_same_end"));
+            }
         }
         Ok(())
     }
@@ -59,9 +65,6 @@ impl Recipe for BlendCrv {
         ) else {
             return Ok(Made::default());
         };
-        if a_id == b_id {
-            return Ok(Made::default());
-        }
         let (a, b) = (&a, &b);
         let (sa, sb) = (
             Spline::of(a).map_err(|e| failed(&e))?,
@@ -116,5 +119,52 @@ mod tests {
                 || (near(end, [0.0; 3]) && near(start, [8.0, 3.0, 0.0])),
             "{start:?} {end:?}"
         );
+    }
+}
+
+#[cfg(test)]
+mod same_curve_tests {
+    use curva_document::Document;
+    use curva_kernel::Curve;
+
+    #[test]
+    fn the_two_ends_of_one_open_arc_blend_to_each_other_and_close_it() {
+        // To confirm in Rhino: the arc's ends are blended, so the arc and the blend form a loop.
+        let mut doc = Document::default();
+        doc.add(
+            Curve::arc(
+                [0.0; 3],
+                [4.0, 0.0, 0.0],
+                [0.0, 4.0, 0.0],
+                [1.0, 0.0, 0.0],
+                [0.0, 1.0, 0.0],
+            )
+            .unwrap(),
+        );
+        let mut processor = crate::Processor::default();
+        processor.submit(&mut doc, "blendcrv");
+        processor.click(&mut doc, [4.0, 0.0, 0.0]);
+        processor.click(&mut doc, [0.0, 4.0, 0.0]);
+        assert_eq!(doc.state().objects.len(), 2);
+    }
+
+    #[test]
+    fn the_same_end_twice_is_refused_with_the_reason() {
+        let mut doc = Document::default();
+        doc.add(
+            Curve::arc(
+                [0.0; 3],
+                [4.0, 0.0, 0.0],
+                [0.0, 4.0, 0.0],
+                [1.0, 0.0, 0.0],
+                [0.0, 1.0, 0.0],
+            )
+            .unwrap(),
+        );
+        let mut processor = crate::Processor::default();
+        processor.submit(&mut doc, "blendcrv");
+        processor.click(&mut doc, [4.0, 0.0, 0.0]);
+        processor.click(&mut doc, [4.0, 0.1, 0.0]);
+        assert_eq!(doc.state().objects.len(), 1);
     }
 }
