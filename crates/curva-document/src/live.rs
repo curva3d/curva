@@ -327,19 +327,20 @@ impl Document {
     /// of results that use one of `ids` as an input. Other remakes keep running in the background,
     /// so an interaction waits only for what it touches.
     pub fn finish_remakes_touching(&mut self, ids: &[u64]) {
-        let touched: Vec<u64> = self
+        let pending: Vec<(u64, Vec<u64>)> = self
             .pending_remakes
             .iter()
-            .map(|p| p.result)
-            .filter(|&result| {
-                ids.contains(&result)
-                    || self
-                        .state
-                        .object(result)
-                        .and_then(|o| o.live.as_ref())
-                        .is_some_and(|l| l.first.iter().chain(&l.second).any(|i| ids.contains(i)))
+            .map(|p| {
+                let inputs = self
+                    .state
+                    .object(p.result)
+                    .and_then(|o| o.live.as_ref())
+                    .map(|l| l.first.iter().chain(&l.second).copied().collect())
+                    .unwrap_or_default();
+                (p.result, inputs)
             })
             .collect();
+        let touched = dependents(ids, &pending);
         if !touched.is_empty() {
             self.finish_with(Some(&touched), |receiver| {
                 Some(receiver.recv().ok().flatten())
@@ -749,5 +750,53 @@ mod tests {
         let reopened = Document::open(&path).expect("open");
         let _ = std::fs::remove_file(&path);
         assert!((volume(&reopened, r) - 0.5).abs() < 1e-6);
+    }
+}
+
+/// The results among `pending` (each a result with its inputs) that depend on `ids`, through any
+/// number of results: a result built on one built on `ids` is waited for too. Each pass adds at
+/// least one result, so a loop of dependencies ends the walk.
+fn dependents(ids: &[u64], pending: &[(u64, Vec<u64>)]) -> Vec<u64> {
+    let mut touched: Vec<u64> = ids.to_vec();
+    loop {
+        let more: Vec<u64> = pending
+            .iter()
+            .filter(|(result, inputs)| {
+                !touched.contains(result) && inputs.iter().any(|i| touched.contains(i))
+            })
+            .map(|(result, _)| *result)
+            .collect();
+        if more.is_empty() {
+            break;
+        }
+        touched.extend(more);
+    }
+    pending
+        .iter()
+        .map(|(result, _)| *result)
+        .filter(|result| touched.contains(result))
+        .collect()
+}
+
+#[cfg(test)]
+mod dependents_tests {
+    use super::dependents;
+
+    #[test]
+    fn a_result_built_on_a_result_built_on_the_edit_is_waited_for() {
+        // 2 is built on 1, which is edited; 3 on 2; 9 on something else.
+        let pending = vec![(3, vec![2]), (2, vec![1]), (9, vec![8])];
+        let mut got = dependents(&[1], &pending);
+        got.sort_unstable();
+        assert_eq!(got, vec![2, 3]);
+    }
+
+    #[test]
+    fn a_loop_of_dependencies_ends_the_walk() {
+        let pending = vec![(2, vec![3]), (3, vec![2])];
+        assert!(dependents(&[1], &pending).is_empty());
+        let mut got = dependents(&[2], &pending);
+        got.sort_unstable();
+        assert_eq!(got, vec![2, 3]);
     }
 }
