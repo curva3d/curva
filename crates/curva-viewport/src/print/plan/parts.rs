@@ -197,6 +197,7 @@ fn opening_out_of_cut(state: &State, object: &Object, cut: Option<f64>) -> bool 
     misses_cut(cut, sill, head)
 }
 
+/// The placed sheet on the plan with no cut: every door and window keeps its lines.
 pub fn placed_sheet(
     state: &State,
     shown: Option<u64>,

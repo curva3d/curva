@@ -645,7 +645,7 @@ mod tests {
             &["window", "height", "600", "sill", "2000", "2000,300", ""],
         );
         let state = doc.state();
-        let objects: Vec<&curva_document::Object> = state.objects.iter().collect();
+        let objects: Vec<&curva_document::Object> = state.objects.iter().map(|o| &**o).collect();
         assert_eq!(objects.len(), 2, "a wall and a window");
         let keep = |_: &[curva_kernel::Point]| true;
         let low = curva_viewport::print::plan::placed_sheet_cut(
@@ -670,5 +670,174 @@ mod tests {
         };
         let (window_low, window_high) = (low[1].as_ref().unwrap(), high[1].as_ref().unwrap());
         assert!(drawn(window_high) > drawn(window_low));
+    }
+    /// The lines and fills of a page, each as its points, width and dashes; a fill's points are all its
+    /// contours' points together. The sheet's own frame is left out.
+    fn page_items(
+        marks: &[curva_document::drawing::Mark],
+        frame: u64,
+    ) -> Vec<(Vec<[f64; 2]>, f64, Vec<f64>)> {
+        use curva_document::drawing::Mark;
+        marks
+            .iter()
+            .filter_map(|mark| match mark {
+                Mark::Line {
+                    points,
+                    width,
+                    dashes,
+                    source,
+                    ..
+                } if *source != Some(frame) => Some((points.clone(), *width, dashes.clone())),
+                Mark::Fill { contours, .. } => Some((contours.concat(), 0.0, Vec::new())),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// A wall corner, a door, a window and a slab, cut by a level plane: its printed plan on a sheet, at
+    /// 1:50 and 1:100 with the detail off the sheet's origin, is the screen's plan page of the same cut, each
+    /// point within 0.01 mm where the detail's camera puts it. Every screen item is found on paper with the
+    /// same width and dashes, and the counts agree. Written, not run.
+    #[test]
+    fn a_printed_plan_matches_the_screen_page_at_its_scale() {
+        use curva_architecture::builder::rebuild;
+        use curva_architecture::doors::DOOR_TYPE;
+        use curva_architecture::walls::{WALL_TYPE, WallSettings};
+        use curva_architecture::windows::WINDOW_TYPE;
+        use curva_document::clipping::{ClipView, ClippingPlane, SectionFill};
+        use curva_document::layouts::Detail;
+        use curva_document::opo::{Host, OpoObject, PATH};
+        use curva_document::{Document, Unit};
+        use curva_kernel::{Body, Curve};
+        use curva_viewport::Camera;
+        use curva_viewport::print::{PrintColour, layout_drawing, plan_keeper, plan_page};
+
+        for denominator in [50.0, 100.0] {
+            let mut doc = Document::default();
+            doc.set_unit(Unit::Millimetres, false);
+            doc.set_opo_builder(Some(rebuild));
+            // Two walls meeting at a corner, a door in the first and a window in the second.
+            let mut wall = OpoObject::new(WALL_TYPE).with_input(
+                PATH,
+                vec![[0.0, 0.0, 0.0], [4000.0, 0.0, 0.0], [4000.0, 3000.0, 0.0]],
+            );
+            wall.values = WallSettings::default().values();
+            let wall = doc.add_opo(wall);
+            let door = OpoObject::new(DOOR_TYPE).hosted(Host {
+                wall,
+                ..Host::new(0, 2000.0)
+            });
+            doc.add_opo(door);
+            let window = OpoObject::new(WINDOW_TYPE).hosted(Host {
+                wall,
+                ..Host::new(0, 2500.0)
+            });
+            doc.add_opo(window);
+            // A slab above the cut, as a block.
+            doc.add_body(Body::cuboid([-200.0, -200.0, 2900.0], [4400.0, 3400.0, 200.0]).unwrap());
+            doc.refresh_history();
+
+            // The sheet: a detail framed 20–180 mm, at the scale, with the level plane at 1000 mm.
+            let paper = curva_document::layouts::paper_size("A4").unwrap();
+            let sheet = doc.add_layout("Plan".to_owned(), paper, true);
+            doc.set_space(Some(sheet));
+            let frame_corners = vec![
+                [20.0, 20.0, 0.0],
+                [180.0, 20.0, 0.0],
+                [180.0, 180.0, 0.0],
+                [20.0, 180.0, 0.0],
+            ];
+            let frame = doc.add(Curve::polyline(frame_corners, true).unwrap());
+            doc.add_detail(
+                sheet,
+                Detail {
+                    frame,
+                    projection: "Top".to_owned(),
+                    target: [2000.0, 1500.0, 0.0],
+                    distance: 8000.0,
+                    scale: Some(1.0 / denominator),
+                    display: "Wireframe".to_owned(),
+                    locked: false,
+                    hidden_layers: Vec::new(),
+                    look: None,
+                },
+            );
+            let level = doc.add(
+                Curve::polyline(
+                    vec![
+                        [-1000.0, -1000.0, 1000.0],
+                        [6000.0, -1000.0, 1000.0],
+                        [6000.0, 5000.0, 1000.0],
+                        [-1000.0, 5000.0, 1000.0],
+                    ],
+                    true,
+                )
+                .unwrap(),
+            );
+            doc.add_clipping_plane(ClippingPlane {
+                frame: level,
+                flipped: false,
+                views: vec![ClipView::Detail(frame)],
+                section: SectionFill::Solid([0.0; 3]),
+                hatch: None,
+            });
+            doc.set_space(None);
+
+            let printed = layout_drawing(
+                &doc,
+                sheet,
+                &curva_document::fields::FieldContext::default(),
+                PrintColour::Display,
+            )
+            .unwrap()
+            .page
+            .marks;
+            let printed = page_items(&printed, frame);
+
+            // The screen's page of the same cut, in millimetres of the model (1 unit = 1 mm).
+            let state = doc.state();
+            let project = |p: curva_kernel::Point| Some([p[0], p[1]]);
+            let mut keeper = plan_keeper(state);
+            let screen = plan_page(
+                &mut keeper,
+                state,
+                1000.0,
+                &[],
+                &project,
+                None,
+                denominator,
+                PrintColour::Display,
+                None,
+            );
+            let screen = page_items(&screen, frame);
+
+            // Where the detail's camera puts a model point on the sheet, as printing does.
+            let (detail, [low, high]) = doc.details_on(sheet).remove(0);
+            let model_height = (high[1] - low[1]) * 1.0 * denominator;
+            let camera = Camera::of_detail(&detail, model_height);
+            let size = [(high[0] - low[0]), (high[1] - low[1])];
+            let corner = [low[0], high[1]];
+            let on_paper = |q: [f64; 2]| {
+                let p = [q[0], q[1], 0.0];
+                camera
+                    .project(p, size)
+                    .map(|[x, y]| [corner[0] + x, corner[1] - y])
+                    .unwrap()
+            };
+            assert_eq!(printed.len(), screen.len(), "1:{denominator}: item count");
+            for (points, width, dashes) in &screen {
+                let expected: Vec<[f64; 2]> = points.iter().map(|&q| on_paper(q)).collect();
+                let found = printed.iter().any(|(got, w, d)| {
+                    w == width
+                        && d == dashes
+                        && got.len() == expected.len()
+                        && got
+                            .iter()
+                            .zip(&expected)
+                            .all(|(g, e)| (g[0] - e[0]).abs() < 0.01 && (g[1] - e[1]).abs() < 0.01)
+                });
+                assert!(found, "1:{denominator}: no printed item at {expected:?}");
+            }
+        }
     }
 }
