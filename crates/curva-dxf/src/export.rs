@@ -687,6 +687,20 @@ impl DwgVersion {
     }
 }
 
+/// Whether a DWG before AutoCAD 2004 writes colours as the nearest index: it has no true colour,
+/// and a layer or entity colour is true colour in the drawing.
+fn approximates_colours(cad: &CadDocument, format: Format, drawing: DxfVersion) -> bool {
+    format == Format::Dwg
+        && drawing == DxfVersion::AC1015
+        && (cad
+            .layers
+            .iter()
+            .any(|l| matches!(l.color, Color::Rgb { .. }))
+            || cad
+                .entities()
+                .any(|e| matches!(e.common().color, Color::Rgb { .. })))
+}
+
 /// The same as `export`, with a `.dwg` written as `version`. DXF text is always AutoCAD 2000.
 ///
 /// # Errors
@@ -755,18 +769,7 @@ pub fn export_as(
             writer.layer(id);
         }
     }
-    // A DWG before AutoCAD 2004 has no true colour, so a colour is written as the nearest index.
-    if format == Format::Dwg && drawing == DxfVersion::AC1015 {
-        writer.report.approximated_colours = writer
-            .cad
-            .layers
-            .iter()
-            .any(|l| matches!(l.color, Color::Rgb { .. }))
-            || writer
-                .cad
-                .entities()
-                .any(|e| matches!(e.common().color, Color::Rgb { .. }));
-    }
+    writer.report.approximated_colours = approximates_colours(&writer.cad, format, drawing);
     let bytes = match format {
         Format::Dxf => DxfWriter::new(&writer.cad).write_to_vec(),
         Format::Dwg => DwgWriter::write_to_vec(&writer.cad),
