@@ -263,6 +263,18 @@ mod tests {
     }
 
     #[test]
+    fn a_door_too_high_for_its_wall_is_said_to_no_longer_fit() {
+        let mut doc = Document::default();
+        run(&mut doc, &["wall", "height", "1500", "0,0", "5000,0", ""]);
+        let processor = run(&mut doc, &["door", "height", "2400", "2000,300"]);
+        assert!(
+            processor.log().iter().any(|l| l.contains("1 openings no longer fit")),
+            "{:?}",
+            processor.log()
+        );
+    }
+
+    #[test]
     fn count_spreads_the_doors_between_two_points_with_equal_gaps() {
         let mut doc = with_wall();
         let processor = run(&mut doc, &["door", "count", "3", "1000,300", "4000,300"]);
