@@ -6,8 +6,8 @@
 use crate::commands::nurbs::curves::curve_boolean::regions;
 use crate::commands::{curves_of, unexpected};
 use crate::{Answer, Command, Kind, Message, Request, Step};
-use curva_document::Document;
 use curva_document::annotation::{Annotation, Hatch as Made};
+use curva_document::{Document, HatchOptions, Recipe};
 use curva_kernel::{Curve, Point, dot, sub};
 
 const PATTERN: &str = "Pattern";
@@ -42,7 +42,23 @@ pub struct Hatch {
     /// Where the pattern starts, if picked with `BasePoint`; otherwise the world origin's place.
     base: Option<Point>,
     curves: Vec<Curve>,
+    /// The picked curves with their ids: a hatch made from them remembers them (#913).
+    pairs: Vec<(u64, Curve)>,
     picks: Vec<Point>,
+}
+
+/// The ids of the picked curves that `loops` are, in order: the boundary a hatch follows. Empty
+/// when some loop is not a picked curve, so the hatch is not remembered.
+fn ids_of(loops: &[Curve], pairs: &[(u64, Curve)]) -> Vec<u64> {
+    let ids: Vec<u64> = loops
+        .iter()
+        .filter_map(|c| pairs.iter().find(|(_, p)| p == c).map(|(id, _)| *id))
+        .collect();
+    if ids.len() == loops.len() {
+        ids
+    } else {
+        Vec::new()
+    }
 }
 
 impl Default for Hatch {
@@ -55,6 +71,7 @@ impl Default for Hatch {
             boundary: false,
             base: None,
             curves: Vec::new(),
+            pairs: Vec::new(),
             picks: Vec::new(),
         }
     }
@@ -193,10 +210,10 @@ impl Hatch {
     }
 
     /// Adds a hatch for each group of outlines; none when the curves are not flat.
-    fn make(&self, doc: &mut Document, groups: Vec<Vec<Curve>>) -> Step {
+    fn make(&self, doc: &mut Document, groups: Vec<(Vec<Curve>, Vec<u64>)>) -> Step {
         let [work_x, _] = doc.work_plane();
         let mut made = 0;
-        for loops in groups {
+        for (loops, ids) in groups {
             let Some(first) = loops.first() else {
                 continue;
             };
@@ -206,24 +223,41 @@ impl Hatch {
             // The pattern starts from the world origin, brought onto the plane, so hatches
             // side by side line up, as in Rhino.
             let n = cross(x, y);
-            // A picked `BasePoint` is brought onto this plane instead.
-            let base: Point = match self.base {
-                Some(p) => {
-                    let offset: Point = std::array::from_fn(|i| p[i] - on[i]);
-                    let d = dot(offset, n);
-                    std::array::from_fn(|i| p[i] - n[i] * d)
+        // A curve whose closed-ness or outline cannot be read is an error: left out silently, a
+        // hole would be filled.
+        let mut pairs: Vec<(u64, Curve)> = Vec::new();
+        for (id, c) in curves_of(doc, ids) {
+            match c.is_closed() {
+                Ok(true) => pairs.push((id, c)),
+                Ok(false) => {}
+                Err(e) => {
+                    return Step::Failed(Message::with("error.geometry", vec![e.to_string()]));
                 }
-                None => std::array::from_fn(|i| n[i] * dot(on, n)),
-            };
-            doc.add_annotation(Annotation::Hatch(Made {
-                loops,
+            }
+        }
+        if let Some(e) = pairs.iter().find_map(|(_, c)| c.sample().err()) {
+            return Step::Failed(Message::with("error.geometry", vec![e.to_string()]));
+        }
+        let curves: Vec<Curve> = pairs.iter().map(|(_, c)| c.clone()).collect();
                 pattern: self.pattern.clone(),
                 scale: self.scale,
                 rotation: self.rotation,
                 base,
                 x,
                 y,
+            };
+            let id = doc.add_annotation(Annotation::Hatch(Made {
+                loops,
+                pattern: options.pattern.clone(),
+                scale: options.scale,
+                rotation: options.rotation,
+                base: options.base,
+                x: options.x,
+                y: options.y,
             }));
+            if !ids.is_empty() {
+                doc.record_recipe(id, Recipe::hatch(&ids, &options));
+            }
             made += 1;
         }
         if made == 0 {
@@ -233,14 +267,15 @@ impl Hatch {
     }
 
     fn chosen(&mut self, doc: &mut Document, ids: &[u64]) -> Step {
-        let curves: Vec<Curve> = curves_of(doc, ids)
+        let pairs: Vec<(u64, Curve)> = curves_of(doc, ids)
             .into_iter()
-            .map(|(_, c)| c)
-            .filter(|c| c.is_closed().unwrap_or(false))
+            .filter(|(_, c)| c.is_closed().unwrap_or(false))
             .collect();
+        let curves: Vec<Curve> = pairs.iter().map(|(_, c)| c.clone()).collect();
         if curves.is_empty() {
             return Step::Failed(Message::new("error.hatch_nothing"));
         }
+        self.pairs = pairs.clone();
         if self.boundary {
             self.curves = curves;
             self.asking = Asking::Inside;
@@ -265,7 +300,10 @@ impl Hatch {
                     ps.iter().all(|p| dot(sub(*p, on), n).abs() <= 1e-6 * size)
                 })
             });
-            groups.extend(nested(&same, on, x, y));
+            for group in nested(&same, on, x, y) {
+                let ids = ids_of(&group, &pairs);
+                groups.push((group, ids));
+            }
             left = other;
         }
         self.make(doc, groups)
@@ -341,7 +379,16 @@ impl Command for Hatch {
                     return Step::Failed(Message::new("error.hatch_nothing"));
                 };
                 match regions(&self.curves, &self.picks, [x, y], true) {
-                    Ok(found) => self.make(doc, found),
+                    Ok(found) => {
+                        let groups = found
+                            .into_iter()
+                            .map(|group| {
+                                let ids = ids_of(&group, &self.pairs);
+                                (group, ids)
+                            })
+                            .collect();
+                        self.make(doc, groups)
+                    }
                     Err(message) => Step::Failed(message),
                 }
             }
@@ -401,6 +448,52 @@ mod tests {
             let gap = (middle[0] - 20.0).hypot(middle[1] - 15.0);
             assert!(gap > 4.9, "a line through the hole at {middle:?}");
         }
+    }
+
+    /// A recording document with a 10 by 10 rectangle and a solid hatch made from it.
+    fn hatched_rectangle() -> (Document, u64) {
+        let mut doc = Document::default();
+        doc.set_recording_history(true);
+        let rectangle = run(&mut doc, &["Rectangle", "0,0", "10,10"]);
+        let _ = rectangle;
+        let rect = doc.state().objects[0].id;
+        let mut processor = run(&mut doc, &["Hatch", "Pattern", "solid"]);
+        choose_all(&mut doc, &mut processor);
+        (doc, rect)
+    }
+
+    fn hatch_object(doc: &Document) -> &curva_document::Object {
+        doc.state()
+            .objects
+            .iter()
+            .find(|o| matches!(o.shape, Shape::Annotation(Annotation::Hatch(_))))
+            .expect("a hatch")
+    }
+
+    #[test]
+    fn a_hatch_follows_its_boundary_when_the_boundary_moves() {
+        let (mut doc, rect) = hatched_rectangle();
+        assert!(
+            hatch_object(&doc).recipe.is_some(),
+            "the hatch remembers its boundary"
+        );
+        doc.translate(&[rect], [5000.0, 0.0, 0.0]);
+        doc.refresh_history();
+        let loops = &hatches(&doc)[0].loops;
+        let (low, _) = Shape::Curve(loops[0].clone()).bounds().expect("bounds");
+        assert!(
+            (low[0] - 5000.0).abs() < 1e-6,
+            "the hatch moved with its boundary: {low:?}"
+        );
+    }
+
+    #[test]
+    fn a_hatch_whose_boundary_is_deleted_keeps_its_last_shape() {
+        let (mut doc, rect) = hatched_rectangle();
+        let before = hatches(&doc)[0].loops.clone();
+        doc.remove(&[rect]);
+        doc.refresh_history();
+        assert_eq!(hatches(&doc)[0].loops, before, "the last shape is kept");
     }
 
     #[test]
