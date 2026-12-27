@@ -94,7 +94,8 @@ impl Trim {
 
     /// Trims the wall under `at`: it is cut where the cutters cross it, and the piece nearest the
     /// click is removed with the openings on it. None when the click is on no wall, or when no
-    /// cutter crosses that wall.
+    /// cutter crosses that wall. A chosen cutter that is this wall itself is left out, as its own
+    /// segments would cut it at its corners.
     fn trim_wall(
         &self,
         cx: &Context<'_>,
@@ -104,7 +105,12 @@ impl Trim {
         let Some((id, old)) = wall_under(doc, at) else {
             return Ok(None);
         };
-        let cutters = self.cutters(cx);
+        let own = segments(&old);
+        let cutters: Vec<Curve> = self
+            .cutters(cx)
+            .into_iter()
+            .filter(|c| !own.contains(c))
+            .collect();
         let cut = cut_wall(doc, id, &cutters, &[])
             .map_err(|e| Message::with("error.geometry", vec![e.to_string()]))?;
         let Some(cut) = cut else {
