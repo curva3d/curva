@@ -223,22 +223,16 @@ impl Hatch {
             // The pattern starts from the world origin, brought onto the plane, so hatches
             // side by side line up, as in Rhino.
             let n = cross(x, y);
-        // A curve whose closed-ness or outline cannot be read is an error: left out silently, a
-        // hole would be filled.
-        let mut pairs: Vec<(u64, Curve)> = Vec::new();
-        for (id, c) in curves_of(doc, ids) {
-            match c.is_closed() {
-                Ok(true) => pairs.push((id, c)),
-                Ok(false) => {}
-                Err(e) => {
-                    return Step::Failed(Message::with("error.geometry", vec![e.to_string()]));
+            // A picked `BasePoint` is brought onto this plane instead.
+            let base: Point = match self.base {
+                Some(p) => {
+                    let offset: Point = std::array::from_fn(|i| p[i] - on[i]);
+                    let d = dot(offset, n);
+                    std::array::from_fn(|i| p[i] - n[i] * d)
                 }
-            }
-        }
-        if let Some(e) = pairs.iter().find_map(|(_, c)| c.sample().err()) {
-            return Step::Failed(Message::with("error.geometry", vec![e.to_string()]));
-        }
-        let curves: Vec<Curve> = pairs.iter().map(|(_, c)| c.clone()).collect();
+                None => std::array::from_fn(|i| n[i] * dot(on, n)),
+            };
+            let options = HatchOptions {
                 pattern: self.pattern.clone(),
                 scale: self.scale,
                 rotation: self.rotation,
