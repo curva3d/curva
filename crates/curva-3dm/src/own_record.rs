@@ -14,6 +14,9 @@ use crate::archive::Uuid;
 /// The class ID Curva owns for its records. Rhino does not know it, so it keeps the records as they are.
 pub const CURVA_CLASS: Uuid = Uuid::parse("0b6f3d52-4a18-4c9e-9e27-3f5a8d1c6b40");
 
+/// The class ID of an object's recipe record: how it was made from other objects.
+pub const RECIPE_CLASS: Uuid = Uuid::parse("0b6f3d52-4a18-4c9e-9e27-3f5a8d1c6b41");
+
 /// The record format this build writes.
 pub const VERSION: u32 = 1;
 

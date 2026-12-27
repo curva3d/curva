@@ -120,12 +120,6 @@ impl Curva {
             self.doc.set_current_layer(id);
         }
     }
-
-    /// The software's name and version, small and quiet, at the window's bottom right.
-    pub(crate) fn version_label(&self, ctx: &egui::Context, window: egui::Rect) {
-        let text = format!("Curva {}", env!("CARGO_PKG_VERSION"));
-        ui_kit::corner_caption(ctx, window, text);
-    }
 }
 
 #[cfg(test)]
