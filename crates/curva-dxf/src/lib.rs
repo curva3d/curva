@@ -1077,6 +1077,8 @@ mod tests {
             AnnotationStyle, Dimension as Dim, DimensionKind, Text, TextAlign,
         };
         let mut doc = Document::default();
+        // Sizes as the style gives them on paper; the drawing scale has its own tests.
+        doc.set_annotation_scale(1.0);
         let plans = doc.add_annotation_style(AnnotationStyle {
             id: 0,
             name: "Plans".to_owned(),

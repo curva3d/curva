@@ -482,7 +482,7 @@ impl Document {
         Some(copy)
     }
 
-    /// Deletes a layout and everything on it. If it was being worked on, the model is again.
+    /// Removes a layout and forgets its id.
     pub fn delete_layout(&mut self, id: u64) {
         self.state.layouts.retain(|l| l.id != id);
         self.state.objects.retain(|o| o.space != Some(id));
