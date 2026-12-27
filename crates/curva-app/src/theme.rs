@@ -380,18 +380,27 @@ impl Settings {
         }
     }
 
-    /// The settings saved in `file`, or the standard ones.
+    /// The settings saved in `file`, or the standard ones. A file that exists but cannot be read is
+    /// kept beside itself as `settings.damaged.json` before the standard ones are used, so no
+    /// settings are lost without a trace; the flag says that this happened.
     #[must_use]
-    pub fn load(file: &Path) -> Self {
-        let mut read: Self = std::fs::read_to_string(file)
+    pub fn load_reporting(file: &Path) -> (Self, bool) {
+        if !file.exists() {
+            return (Self::default(), false);
+        }
+        let parsed: Option<Self> = std::fs::read_to_string(file)
             .ok()
-            .and_then(|text| serde_json::from_str(&text).ok())
-            .unwrap_or_default();
+            .and_then(|text| serde_json::from_str(&text).ok());
+        let Some(mut read) = parsed else {
+            let kept = file.with_file_name("settings.damaged.json");
+            let _ = std::fs::copy(file, kept);
+            return (Self::default(), true);
+        };
         // One a later Curva added is not known here.
         if read.specialization >= crate::top_bar::SPECIALIZATIONS.len() {
             read.specialization = 0;
         }
-        read
+        (read, false)
     }
 
     /// Saves the settings to `file`.
@@ -510,8 +519,25 @@ mod tests {
                 ..Settings::default()
             };
             settings.save(&file).unwrap();
-            assert_eq!(Settings::load(&file).specialization, read);
+            assert_eq!(Settings::load_reporting(&file).0.specialization, read);
         }
+        std::fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn a_damaged_settings_file_is_kept_and_reported_and_a_good_one_is_not() {
+        let folder = std::env::temp_dir().join(format!("curva-settings-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let file = folder.join("settings.json");
+        let kept = folder.join("settings.damaged.json");
+        let _ = std::fs::remove_file(&kept);
+
+        assert_eq!(Settings::load_reporting(&file), (Settings::default(), false));
+        std::fs::write(&file, "{ not json").unwrap();
+        let (settings, damaged) = Settings::load_reporting(&file);
+        assert!(damaged);
+        assert_eq!(settings, Settings::default());
+        assert_eq!(std::fs::read_to_string(&kept).unwrap(), "{ not json");
         std::fs::remove_dir_all(folder).unwrap();
     }
 
