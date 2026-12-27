@@ -106,6 +106,7 @@ mod size_dimensions;
 mod sketchup_import;
 mod slab_edit;
 mod start_card;
+mod start_recovery;
 mod status_bar;
 mod style_panel;
 mod styles;
@@ -504,6 +505,8 @@ impl eframe::App for Curva {
 
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
         self.frame_ui(ui, frame);
+        // A frame that got this far is drawn: a failure after it is not a start-up failure.
+        start_recovery::mark_frame_drawn();
     }
 
     /// `--ui-checks` feeds its pointer events here, as the window's own input for the frame.
@@ -641,23 +644,52 @@ fn main() -> Result<(), String> {
     curva_document::log_file::set_log(notices::append_to_log);
     // Print files left by earlier runs are removed; a file a viewer still uses stays.
     printing::clear_old_print_files();
-    let result = run();
+    // A panic while drawing (a graphics driver that refuses a shader, a lost device) is caught
+    // here, so Curva can try the other graphics interfaces, or say what happened.
+    let result = match std::panic::catch_unwind(run) {
+        Ok(result) => result,
+        Err(payload) => Err(payload_text(payload.as_ref())),
+    };
     // A window check that failed ends the run with an error, whatever the window did.
     let result = match result {
         Ok(()) if ui_checks::any_failed() => Err("a window check failed".to_owned()),
         other => other,
     };
+    // Only a failure to draw starts the next graphics interface; any other error is reported as before.
+    if let Err(error) = &result
+        && start_recovery::is_graphics_failure(error)
+        && !start_recovery::frame_drawn()
+    {
+        if let Some(status) = start_recovery::try_next(error) {
+            std::process::exit(status.code().unwrap_or(1));
+        }
+        start_recovery::tell_user_it_cannot_draw();
+    }
     if let Err(error) = &result {
         // Without a console the error would be lost, so it is kept where a user can find it.
+        // Appended, so the lines a graphics retry left in the log stay.
         if let Some(folder) = recovery::app_folder() {
             let _ = std::fs::create_dir_all(&folder);
-            let _ = std::fs::write(
-                folder.join("curva.log"),
-                format!("Curva could not run: {error}\n"),
-            );
+            if let Ok(mut log) = std::fs::OpenOptions::new()
+                .create(true)
+                .append(true)
+                .open(folder.join("curva.log"))
+            {
+                use std::io::Write;
+                let _ = writeln!(log, "Curva could not run: {error}");
+            }
         }
     }
     result
+}
+
+/// The words of a panic, as text.
+fn payload_text(payload: &(dyn std::any::Any + Send)) -> String {
+    payload
+        .downcast_ref::<&str>()
+        .map(|text| (*text).to_owned())
+        .or_else(|| payload.downcast_ref::<String>().cloned())
+        .unwrap_or_else(|| "a panic with no message".to_owned())
 }
 
 fn run() -> Result<(), String> {

@@ -60,8 +60,10 @@ impl Curva {
         let screen = ctx.input(|input| input.viewport().monitor_size);
         let least = screen.map_or(ui_kit::LEAST_WINDOW, |size| ui_kit::LEAST_WINDOW.min(size));
         let id = egui::Id::NULL.with("least window");
-        if ctx.data(|data| data.get_temp(id)) != Some((least, ctx.zoom_factor())) {
-            ctx.data_mut(|data| data.insert_temp(id, (least, ctx.zoom_factor())));
+        // Read the zoom before the data lock: a read inside `data_mut` locks the context again.
+        let zoom = ctx.zoom_factor();
+        if ctx.data(|data| data.get_temp(id)) != Some((least, zoom)) {
+            ctx.data_mut(|data| data.insert_temp(id, (least, zoom)));
             ctx.send_viewport_cmd(egui::ViewportCommand::MinInnerSize(least));
         }
     }
