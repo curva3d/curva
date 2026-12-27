@@ -170,8 +170,11 @@ pub(crate) fn rebuild_each(
     out: &mut Vec<curva_document::opo::Rebuilt>,
     failed: &mut Vec<(Vec<u64>, String)>,
 ) {
+    let grid = crate::member_cuts::BeamGrid::of(doc);
     for &id in ids {
-        let made = doc.opo_object(id).map(|object| rebuild(id, object, unit));
+        let made = doc
+            .opo_object(id)
+            .map(|object| rebuild(id, object, unit, &grid));
         match made {
             Some(Ok(made)) => out.push(made),
             Some(Err(error)) => failed.push((vec![id], error.to_string())),
@@ -185,6 +188,7 @@ fn rebuild(
     id: u64,
     object: &curva_document::opo::OpoObject,
     unit: f64,
+    grid: &crate::member_cuts::BeamGrid,
 ) -> Result<curva_document::opo::Rebuilt, WallError> {
     let kind = if object.opo_type == COLUMN_TYPE {
         Kind::Column
@@ -196,15 +200,20 @@ fn rebuild(
         .get(PATH)
         .filter(|path| path.len() == 2)
         .ok_or_else(|| WallError(format!("member {id} has no path")))?;
-    let shapes: Vec<curva_document::Shape> =
-        solids(kind, [path[0], path[1]], &object.values, unit)?
-            .into_iter()
-            .map(curva_document::Shape::Body)
-            .collect();
+    // A beam is built with the mitres its neighbours give it, and keyed by them.
+    let (key, values) = if kind == Kind::Beam {
+        crate::member_cuts::built_corners(grid, id, &[path[0], path[1]], &object.values)
+    } else {
+        (format!("member {id}"), object.values.clone())
+    };
+    let shapes: Vec<curva_document::Shape> = solids(kind, [path[0], path[1]], &values, unit)?
+        .into_iter()
+        .map(curva_document::Shape::Body)
+        .collect();
     let plan = (kind == Kind::Beam).then(|| beam_plan(&shapes));
     Ok(curva_document::opo::Rebuilt {
         object: id,
-        key: format!("member {id}"),
+        key,
         shapes: Some(shapes),
         placement: Some(curva_document::blocks::PLACED_AS_IS),
         opo_type: None,

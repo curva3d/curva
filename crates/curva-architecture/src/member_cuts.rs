@@ -200,6 +200,19 @@ fn apply_cuts(values: &Map<String, Value>, cuts: [Option<Point>; 2]) -> Map<Stri
     values
 }
 
+/// The key and the values a beam is built with, from the grid of beams: the key names the mitre
+/// it is built with (see [`cuts_key`]), and the values carry those mitres. Used by the rebuild, so
+/// a beam built after its neighbours changed has the same key the check compares with.
+pub(crate) fn built_corners(
+    grid: &BeamGrid,
+    id: u64,
+    path: &[Point; 2],
+    values: &Map<String, Value>,
+) -> (String, Map<String, Value>) {
+    let cuts = cuts_in(grid, Some(id), path);
+    (cuts_key(id, &cuts), apply_cuts(values, cuts))
+}
+
 /// The key of a beam's built copy: the beam's id, and the mitre at each end that has one, rounded
 /// to six digits. A copy built with the same cuts has the same key, so a beam whose cuts changed
 /// is found by comparing keys. A beam without cuts has the plain key `member {id}`.
