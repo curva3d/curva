@@ -146,6 +146,14 @@ Rhino's steps in order, Rhino's options, which of them Curva has, and its status
 | SelClosedMesh | none: adds the meshes that are closed (#851) | none | none | partial |
 | SelSubD | none: adds every SubD (#851) | none | none | partial |
 | SelID | Object ID to select: one id, then it ends; a hidden or locked object is not taken (#851). Curva's ids are whole numbers, Rhino's GUIDs | none | none | done |
+| SelWall | Curva's own: select walls by their class (Rhino has no such command; not confirmed in Rhino) | none | none | done |
+| SelSlab | Curva's own: select slabs by their class (Rhino has no such command; not confirmed in Rhino) | none | none | done |
+| SelBeam | Curva's own: select beams by their class (Rhino has no such command; not confirmed in Rhino) | none | none | done |
+| SelColumn | Curva's own: select columns by their class (Rhino has no such command; not confirmed in Rhino) | none | none | done |
+| OneLayerOff | Curva's own: turn off every layer but the one of the chosen object (not confirmed in Rhino) | none | none | partly |
+| OneLayerOn | Curva's own: turn on every layer but the one of the chosen object (not confirmed in Rhino) | none | none | partly |
+| OneLayerLock | Curva's own: lock every layer but the one of the chosen object (not confirmed in Rhino) | none | none | partly |
+| SetLayerToObject | Curva's own: make the current layer the layer of the chosen object (not confirmed in Rhino) | none | none | partly |
 | SelGroup | Group name to select (the dashed form; Rhino's own lists the groups): case counts, `*` stands for any run of characters and `?` for any one. Adds the members to the selection, leaving out hidden ones and locked ones, which Rhino 8 selected; an unknown name adds nothing and says nothing (#851) | none | none | done |
 | SelChain | Select curve in chain: one curve. The selection made beforehand does not answer it and is kept, the chain added to it. Where several curves carry the chain on, Select connected curve. Press Enter when done: a curve picked there carries it on, Enter takes the curve made last, and it asks again at the next branch. A closed curve joins a chain at its seam, and nothing chains from one picked (#851) | `ChainContinuity`, `Direction`, `GapTolerance`, `AngleTolerance`; where the chain branches `Undo`, `Next`, `All` | `ChainContinuity`, `Direction`, `GapTolerance`, `AngleTolerance`, `Undo` | partly |
 | SelWindow | Drag a window to select objects: a box dragged takes what is wholly inside it, whichever way it is dragged; or a corner typed or clicked, then Other corner. Adds to the selection | none | none | done |
@@ -167,8 +175,8 @@ Rhino's steps in order, Rhino's options, which of them Curva has, and its status
 | Command | Rhino's steps | Rhino's options | In Curva | Status |
 |---|---|---|---|---|
 | Distance | First point; second point | `Units` | none | partly |
-| Length | Select curves or edges | `Units` | none | partly |
-| Area | Select objects | `Units` | none | partly |
+| Length | Select curves or edges | `Units` | Units | partly |
+| Area | Select objects | `Units` | Units | partly |
 | Volume | Select objects | `Units` | none | partly |
 
 ## Views and files
@@ -408,10 +416,10 @@ measured value.
 
 | Command | Rhino's steps | Rhino's options | In Curva | Status |
 |---|---|---|---|---|
-| Dim | Two points; a third point places the dimension line; horizontal or vertical | `AnnotationStyle` `Object` `Continue` `Undo` `Baseline` `Vertical` `Horizontal` | `Vertical` `Horizontal` (otherwise by where the line goes); the current annotation style | partly |
+| Dim | Two points; a third point places the dimension line; horizontal or vertical | `AnnotationStyle` `Object` `Continue` `Undo` `Baseline` `Vertical` `Horizontal` | `Vertical` `Horizontal` `Continue` `Baseline` `Undo`: Continue and Baseline are Yes/No, remembered in the session, one on at a time; plain Dim ends after one dimension; with Continue, each next starts where the last ended until Enter; with Baseline, each starts at the first point, further out by twice the text height plus twice the text gap, times the drawing scale (not yet checked against Rhino 8's help page); the current annotation style | partly (not built: AnnotationStyle, Object) |
 | DimAligned | Two points; a third point places the dimension line, parallel to the points | `AnnotationStyle` `Object` `Continue` `Baseline` `Undo` | the current annotation style | partly |
 | DimRotated | The rotation angle (typed, or two points); two points; a third point places the dimension line | `AnnotationStyle` `Object` `Continue` `Baseline` | typed angle; the current annotation style | partly |
-| DimAngle | An arc, or two lines (polyline segments, linear edges); the dimension location | `AnnotationStyle` `Points` | the current annotation style; lines only (no polyline segments or edges yet); the smaller of the four angles that holds the arc point | partly |
+| DimAngle | An arc, or two lines (polyline segments, linear edges); the dimension location | `AnnotationStyle` `Points` | the current annotation style; lines and polyline segments (edges not yet); the smaller of the four angles that holds the arc point | partly |
 | DimRadius | A curve; the dimension location; measured as projected to the construction plane | `AnnotationStyle` `PointOnCurve` | the current annotation style; the pick sets where the arrow lands (PointOnCurve behaviour); circles and arcs only, in their own plane | partly |
 | DimDiameter | A curve; the dimension location | `AnnotationStyle` | the current annotation style; circles and arcs only | partly |
 | DimOrdinate | A dimension point; a leader end (X or Y implied by direction); Enter ends | `AnnotationStyle` `XDatum` `YDatum` `Basepoint` `KinkOffset` | `XDatum` `YDatum` (chosen again, back to implied) `Basepoint` (the world origin until set) `KinkOffset` (both kinks; unset is twice the text height); the current annotation style | partly |
@@ -446,7 +454,7 @@ pattern, scale and rotation in a dialog; Curva takes them as command options.
 
 | Command | Rhino's steps | Rhino's options | In Curva | Status |
 |---|---|---|---|---|
-| Hatch | Closed planar curves, or with `Boundary=Yes` curves and clicks inside the regions they make; then the dialog: pattern, base point, rotation, scale, background, display colour, show boundary, fill style (solid; linear or radial gradients, reflected or wrapped, with repeat and colour stops) | `Boundary` `CombineRegions` `AllRegions` | `Pattern` `Scale` `Rotation` `Boundary` (regions always combined); curves inside others are holes; the pattern starts at the world origin; pattern, scale and rotation in Properties; resizing keeps the pattern's size, turning turns it. Not yet: gradients, background, base point while hatching (SetHatchBasePoint moves it after), pattern dots, boundary following its curves | partly |
+| Hatch | Closed planar curves, or with `Boundary=Yes` curves and clicks inside the regions they make; then the dialog: pattern, base point, rotation, scale, background, display colour, show boundary, fill style (solid; linear or radial gradients, reflected or wrapped, with repeat and colour stops) | `Boundary` `CombineRegions` `AllRegions` | `Pattern` `Scale` `Rotation` `Boundary` `BasePoint` (regions always combined); curves inside others are holes; the pattern starts at the world origin; pattern, scale and rotation in Properties; resizing keeps the pattern's size, turning turns it. Not yet: gradients, background, pattern dots, boundary following its curves | partly |
 | SetHatchBasePoint | Select hatches; the new base point | none | none: the patterns move to start at the point; the outlines stay (not on the command framework yet) | partly |
 | HatchPatterns | The hatch pattern dialog: the document's patterns, with Import (a `.pat` file), Export, rename, delete and set current | none | none: a `.pat` file's patterns join the model's (one of the same name takes its place); sizes in inches when the file says `;%UNITS=INCH`, else millimetres. Not yet: the dialog, Export, rename, delete | partly |
 | HatchBase | Changes the base point of hatches | none | none | missing |
