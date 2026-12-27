@@ -2,7 +2,7 @@
 
 use super::*;
 use curva_document::clipping::{ClipView, ClippingPlane, SectionFill};
-use curva_document::drawing::Mark;
+use curva_document::drawing::{Mark, with_strokes};
 use curva_document::fields::FieldContext;
 use curva_document::layouts::Detail;
 use curva_viewport::print::{LayoutDrawing, PrintColour, layout_drawing_styled, layout_page};
@@ -459,7 +459,9 @@ fn plan_drawing(c: &Curva, run: &UiChecks, number: usize) -> Result<LayoutDrawin
 /// How many lines and fills the wall prints.
 fn wall_marks(drawing: &LayoutDrawing, wall: Option<&u64>) -> (usize, usize) {
     let wall = wall.copied();
-    let marks = &drawing.page.marks;
+    // A hatched region (a door's swing among them) is one `Mark::Hatch` since #1657/#1660;
+    // `with_strokes` makes it the lines a writer draws.
+    let marks = with_strokes(&drawing.page.marks);
     let lines = marks
         .iter()
         .filter(|mark| matches!(mark, Mark::Line { source, .. } if *source == wall))

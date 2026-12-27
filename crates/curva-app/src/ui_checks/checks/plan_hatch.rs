@@ -6,7 +6,7 @@
 
 use super::*;
 use curva_document::clipping::{ClipView, ClippingPlane, SectionFill};
-use curva_document::drawing::Mark;
+use curva_document::drawing::{Mark, with_strokes};
 use curva_document::fields::FieldContext;
 use curva_document::layouts::Detail;
 use curva_viewport::print::{LayoutDrawing, PrintColour, layout_drawing};
@@ -546,7 +546,9 @@ fn parts(drawing: &LayoutDrawing, source: u64) -> Parts {
 /// What a sheet draws for the source objects in `sources`.
 fn parts_of(drawing: &LayoutDrawing, sources: &[u64]) -> Parts {
     let mut parts = Parts::default();
-    for mark in &drawing.page.marks {
+    // A hatched region is one `Mark::Hatch` (#1657, #1660); `with_strokes` makes it the lines a
+    // writer draws, leaving every other mark as it is.
+    for mark in &with_strokes(&drawing.page.marks) {
         match mark {
             Mark::Line {
                 points, source: s, ..
