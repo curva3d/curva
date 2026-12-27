@@ -5,7 +5,8 @@
 //! display (F10): the object is made again from its path, as one undo step on release. Escape
 //! cancels a drag. A height grip sits above the object's top and is dragged or typed over with
 //! digits, as a wall's height is. A railing's height is the height of its top rail; a stair's is
-//! its total rise, and the number of steps follows by the stair's own rule.
+//! its total rise, and the number of steps follows by the stair's own rule. A stair also has a
+//! width grip beside its first point; a railing has none.
 
 use crate::grip_drag::{self, Drag, GripSpot};
 use crate::*;
@@ -19,6 +20,10 @@ use serde_json::{Value, json};
 
 /// The height steps by this much, in millimetres, as the drag goes.
 const HEIGHT_STEP: f64 = 10.0;
+/// The width steps by this much, in millimetres, as the drag goes.
+const WIDTH_STEP: f64 = 5.0;
+/// How far beside the first point, in millimetres, a stair's width grip sits.
+const WIDTH_OFFSET_MM: f64 = 300.0;
 
 /// A path point being dragged: which point, where it was and where it is now.
 #[derive(Clone, Debug)]
@@ -39,6 +44,9 @@ struct ObjectSpot {
     /// Whether the object is a stair, whose height is its rise.
     stair: bool,
     height_mm: f64,
+    /// The unit normal of the first segment in plan, to the left of the path.
+    normal: [f64; 2],
+    width_mm: f64,
 }
 
 /// The path and stored height of a railing or stair with two path points, or None for anything else.
@@ -50,7 +58,18 @@ fn object_spot(doc: &Document, object: u64) -> Option<ObjectSpot> {
     if path.len() < 2 {
         return None;
     }
+    let (first, second) = (path[0], path[1]);
+    let (dx, dy) = (second[0] - first[0], second[1] - first[1]);
+    let len = dx.hypot(dy);
+    if len <= f64::EPSILON {
+        return None;
+    }
     let stair = is_stair(&found.opo_type);
+    let width_mm = found
+        .values
+        .get("width")
+        .and_then(Value::as_f64)
+        .map_or(1000.0, |m| m * 1000.0);
     let height_mm = if stair {
         found
             .values
@@ -64,7 +83,20 @@ fn object_spot(doc: &Document, object: u64) -> Option<ObjectSpot> {
         path,
         stair,
         height_mm,
+        normal: [-dy / len, dx / len],
+        width_mm,
     })
+}
+
+/// Writes a stair's width, in metres: its whole width, and the two sides of its walkline.
+pub(crate) fn write_width(doc: &mut Document, object: u64, metres: f64) {
+    doc.edit_opo(object, |o| {
+        o.values.insert("width".to_owned(), json!(metres));
+        o.values
+            .insert("left_width".to_owned(), json!(metres / 2.0));
+        o.values
+            .insert("right_width".to_owned(), json!(metres / 2.0));
+    });
 }
 
 /// Writes a height, in metres, as the object stores it: a railing's `height`, or a stair's total
@@ -119,6 +151,85 @@ impl Curva {
         }
         self.paint_path_points(ui, pane, rect, size, object, &spot.path);
         self.paint_height_grip(ui, pane, rect, size, object, &spot);
+        if spot.stair {
+            self.paint_width_grip(ui, pane, rect, size, object, &spot);
+        }
+    }
+
+    /// Draws a stair's width grip beside its first point and runs its drag.
+    fn paint_width_grip(
+        &mut self,
+        ui: &egui::Ui,
+        pane: usize,
+        rect: egui::Rect,
+        size: [f64; 2],
+        object: u64,
+        spot: &ObjectSpot,
+    ) {
+        let unit_mm = self.doc.state().unit.millimetres();
+        let drag = self.frames.object_width_drag.clone();
+        let shown = drag
+            .as_ref()
+            .filter(|d| d.is(pane, object, ()))
+            .map_or(spot.width_mm, |d| d.now);
+        let first = spot.path[0];
+        let beside = |along: f64| -> Point {
+            let k = 1.0 / unit_mm;
+            [
+                first[0] + spot.normal[0] * along * k,
+                first[1] + spot.normal[1] * along * k,
+                first[2],
+            ]
+        };
+        let placed = {
+            let camera = &self.panes[pane].camera;
+            let screen = |p: Point| {
+                camera
+                    .project(p, size)
+                    .map(|s| rect.min + egui::vec2(s[0] as f32, s[1] as f32))
+            };
+            screen(beside(WIDTH_OFFSET_MM)).zip(screen(beside(WIDTH_OFFSET_MM + 1000.0)))
+        };
+        let Some((centre, across)) = placed else {
+            return;
+        };
+        let painter = grips::handle_painter(ui, rect);
+        let colour = grips::dimension_colour(ui);
+        let grip = GripSpot {
+            name: "stair width grip",
+            pane,
+            object,
+            key: (),
+            drawn: centre,
+            per_metre: across - centre,
+            colour,
+            signed: false,
+            handle: true,
+            label: false,
+        };
+        let clamp = |mm: f64| ((mm / WIDTH_STEP).round() * WIDTH_STEP).max(WIDTH_STEP);
+        let dragging = drag.is_some();
+        if let Some(now) = grip_drag::run_grip(
+            ui,
+            &painter,
+            &mut self.frames.object_width_drag,
+            &grip,
+            spot.width_mm,
+            &clamp,
+            None,
+        ) {
+            write_width(&mut self.doc, object, now / 1000.0);
+        }
+        if dragging {
+            grips::dimension_text(
+                &painter,
+                centre + egui::vec2(10.0, -10.0),
+                egui::Align2::LEFT_BOTTOM,
+                &format!("Width {shown:.0} mm"),
+                &grips::dimension_font(),
+                colour,
+            );
+        }
     }
 
     /// Draws each path point as a handle and runs its drag, which moves that point and nothing else.
@@ -369,6 +480,18 @@ mod tests {
             values.get("rise_mode").and_then(Value::as_str),
             Some("value")
         );
+    }
+
+    /// A typed stair width is stored as the whole width and as the two sides of its walkline.
+    #[test]
+    fn a_typed_stair_width_is_stored_as_the_whole_and_its_two_sides() {
+        let mut doc = Document::default();
+        let id = stair(&mut doc);
+        write_width(&mut doc, id, 1.2);
+        let values = &doc.opo_object(id).expect("the stair").values;
+        assert_eq!(values.get("width").and_then(Value::as_f64), Some(1.2));
+        assert_eq!(values.get("left_width").and_then(Value::as_f64), Some(0.6));
+        assert_eq!(values.get("right_width").and_then(Value::as_f64), Some(0.6));
     }
 
     #[test]
