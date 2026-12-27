@@ -24,10 +24,14 @@ pub(crate) fn stair(
     let kind = object.opo_type.as_str();
     let get = |name: &str| stairs::value(kind, path, &object.values, unit_mm, name).ok();
     let metres = |name: &str| get(name).and_then(|v| v.as_f64()).map(|m| m * MM);
+    // A value the stair needs, which the export cannot read, leaves the stair out and is named.
+    let need =
+        |name: &str| metres(name).ok_or_else(|| WallError(format!("its {name} cannot be read")));
     let count = |name: &str| {
         get(name)
             .and_then(|v| v.as_f64())
-            .map_or(0, |n| n.round().max(0.0) as u32)
+            .map(|n| n.round().max(0.0) as u32)
+            .ok_or_else(|| WallError(format!("its {name} cannot be read")))
     };
     let (origin, angle) = stairs::frame_of(kind, path, &object.values, unit_mm)?;
     let flag = |name: &str, on: &str| {
@@ -40,8 +44,8 @@ pub(crate) fn stair(
             .is_some_and(|v| v == on)
     };
     let width = match kind {
-        WALKLINE => metres("left_width").unwrap_or(450.0) + metres("right_width").unwrap_or(450.0),
-        _ => metres("width").unwrap_or(1000.0),
+        WALKLINE => need("left_width")? + need("right_width")?,
+        _ => need("width")?,
     };
     // Whether the stair has a landing part-way, or turns at one.
     let landing = object
@@ -72,7 +76,7 @@ pub(crate) fn stair(
         });
     let going = metres("tread_going")
         .or_else(|| metres("going"))
-        .unwrap_or(0.0);
+        .ok_or_else(|| WallError("its going cannot be read".into()))?;
     let left_out = profile.is_none();
     Ok((
         Stair {
@@ -82,9 +86,9 @@ pub(crate) fn stair(
             angle,
             width,
             profile,
-            risers: count("risers"),
-            treads: count("treads"),
-            riser_height: metres("riser").unwrap_or(0.0),
+            risers: count("risers")?,
+            treads: count("treads")?,
+            riser_height: need("riser")?,
             tread_length: going,
         },
         left_out,
