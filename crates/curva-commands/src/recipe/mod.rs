@@ -22,6 +22,8 @@ mod last_line_tests;
 #[cfg(test)]
 mod mesh_faces_tests;
 mod options;
+#[cfg(test)]
+mod repeat_tests;
 mod run;
 mod steps;
 pub use options::*;
@@ -216,7 +218,16 @@ pub fn run_points(cx: &Context<'_>) -> Vec<Point> {
     cx.values.iter().filter_map(Value::point).collect()
 }
 
+/// The values a repeating command's object was made with: the options as they stood when the
+/// object's answer closed it (see [`Recipe::closes_object`]).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Frozen {
+    numbers: Vec<(String, f64)>,
+    texts: Vec<(String, String)>,
+}
+
 /// What a recipe sees: the model, the answers so far, the mode chosen, and its options' values.
+#[derive(Clone)]
 pub struct Context<'a> {
     /// The model.
     pub doc: &'a Document,
@@ -244,9 +255,58 @@ pub struct Context<'a> {
     set_aside: &'a [u64],
     /// The options for this run only ([`OptionKind::ThisRun`]) flipped so far in it.
     flipped: &'a [&'static str],
+    /// The options as they stood when each closed object's answer came, from the recipe.
+    pub(crate) frozen: &'a [(usize, Frozen)],
+    /// The answer whose object is being made, when the options are read as they were for it.
+    reading: Option<usize>,
     /// The recipe's starting value for a number option, from the model and the answers so far
     /// ([`Recipe::default_number`]).
     default_number: fn(&Document, &[Value], &str) -> Option<f64>,
+}
+
+impl<'a> Context<'a> {
+    /// The same context, reading the options as they stood when answer `index` closed its object,
+    /// for a repeating command; the current options where no copy was kept for it.
+    #[must_use]
+    pub fn placed(&self, index: usize) -> Self {
+        Self {
+            reading: Some(index),
+            ..self.clone()
+        }
+    }
+
+    /// The copy kept for the object being made, if any.
+    fn copy(&self) -> Option<&'a Frozen> {
+        let index = self.reading?;
+        self.frozen
+            .iter()
+            .find(|(at, _)| *at == index)
+            .map(|(_, copy)| copy)
+    }
+
+    /// A number kept under `key`: as the copy has it, when there is one.
+    fn remembered(&self, key: &str) -> Option<f64> {
+        match self.copy() {
+            Some(copy) => copy
+                .numbers
+                .iter()
+                .find(|(name, _)| name == key)
+                .map(|(_, value)| *value),
+            None => self.doc.remembered(key),
+        }
+    }
+
+    /// A name kept under `key`: as the copy has it, when there is one.
+    fn remembered_text(&self, key: &str) -> Option<&'a str> {
+        match self.copy() {
+            Some(copy) => copy
+                .texts
+                .iter()
+                .find(|(name, _)| name == key)
+                .map(|(_, value)| value.as_str()),
+            None => self.doc.remembered_text(key),
+        }
+    }
 }
 
 impl Context<'_> {
@@ -270,7 +330,6 @@ impl Context<'_> {
     pub fn toggle(&self, name: &str) -> bool {
         match self.options.iter().find(|o| o.name == name).map(|o| o.kind) {
             Some(OptionKind::Toggle(default)) => self
-                .doc
                 .remembered(&key(self.command, name))
                 .map_or(default, |v| v != 0.0),
             Some(OptionKind::ThisRun(default)) => default != self.flipped.contains(&name),
@@ -283,7 +342,6 @@ impl Context<'_> {
     pub fn name(&self, name: &str) -> String {
         match self.options.iter().find(|o| o.name == name).map(|o| o.kind) {
             Some(OptionKind::Name(default) | OptionKind::Flip(default, _)) => self
-                .doc
                 .remembered_text(&key(self.command, name))
                 .unwrap_or(default)
                 .to_owned(),
@@ -294,7 +352,7 @@ impl Context<'_> {
     /// Whether a name option has been typed or chosen before, so its value is not the default.
     #[must_use]
     pub fn typed(&self, name: &str) -> bool {
-        self.doc.remembered_text(&key(self.command, name)).is_some()
+        self.remembered_text(&key(self.command, name)).is_some()
     }
 
     /// A number option's value.
@@ -327,8 +385,7 @@ impl Context<'_> {
                 .find(|(value, _)| value.eq_ignore_ascii_case(&by))
                 .map_or(default, |(_, start)| *start)
         });
-        self.doc
-            .remembered(&self.memory_key(option))
+        self.remembered(&self.memory_key(option))
             .unwrap_or(starting)
     }
 
@@ -341,8 +398,7 @@ impl Context<'_> {
         let OptionKind::Distances(default) = option.kind else {
             return 0.0;
         };
-        self.doc
-            .remembered(&second_key(&self.memory_key(option)))
+        self.remembered(&second_key(&self.memory_key(option)))
             .unwrap_or(default)
     }
 
@@ -413,6 +469,12 @@ pub trait Recipe: Default + 'static {
 
     /// The steps to ask, given the answers and mode so far. The list may change as they come in,
     /// and the command finishes once every step in it is answered.
+    /// Whether an answer closes an object, so that the options as they stand then are kept for it:
+    /// a repeating command reads that object's options from them (see [`Context::placed`]).
+    fn closes_object(&self, _answer: &Value) -> bool {
+        false
+    }
+
     fn steps(&self, cx: &Context<'_>) -> Vec<StepDef>;
 
     /// Checks the answers so far, after each one, so a command stops as soon as it cannot go on

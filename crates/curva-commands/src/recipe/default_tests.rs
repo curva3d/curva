@@ -38,6 +38,8 @@ fn context<'a>(doc: &'a Document, values: &'a [Value]) -> Context<'a> {
         cursor: None,
         set_aside: &[],
         flipped: &[],
+        frozen: &[],
+        reading: None,
         default_number: Starts::default_number,
     }
 }
@@ -69,6 +71,8 @@ fn a_recipe_that_gives_no_starting_value_keeps_the_option_default() {
     let cx = Context {
         command: Plain::NAME,
         options: Plain::OPTIONS,
+        frozen: &[],
+        reading: None,
         default_number: Plain::default_number,
         ..context(&doc, &[])
     };
