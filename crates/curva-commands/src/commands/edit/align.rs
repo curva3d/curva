@@ -256,3 +256,62 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod sheet_tests {
+    use crate::commands::run;
+    use curva_document::Document;
+
+    /// Two details on an A3 sheet, one lower than the other, with the frames selected.
+    fn two_details() -> (Document, Vec<u64>) {
+        let mut doc = Document::default();
+        doc.add(curva_kernel::Curve::line([0.0; 3], [10_000.0, 0.0, 0.0]).unwrap());
+        run(&mut doc, &["Layout", "", "0"]);
+        run(&mut doc, &["Detail", "20,20", "220,170"]);
+        run(&mut doc, &["Detail", "300,60", "500,200"]);
+        let frames: Vec<u64> = doc
+            .details_on(doc.space().unwrap())
+            .iter()
+            .map(|(detail, _)| detail.frame)
+            .collect();
+        doc.select(&frames);
+        (doc, frames)
+    }
+
+    #[test]
+    fn align_on_a_sheet_moves_detail_frames_and_keeps_their_scale_and_view() {
+        let (mut doc, frames) = two_details();
+        let before: Vec<_> = frames
+            .iter()
+            .map(|id| doc.detail_of(*id).unwrap().1.clone())
+            .collect();
+        run(&mut doc, &["align", "top", ""]);
+        for (id, old) in frames.iter().zip(&before) {
+            let now = &doc.detail_of(*id).unwrap().1;
+            assert_eq!(now.scale, old.scale, "a detail keeps its scale");
+            assert_eq!(now.target, old.target, "a detail keeps what it shows");
+            assert_eq!(now.projection, old.projection);
+        }
+        // Both frames now share a top edge, at the top of the higher one.
+        let tops: Vec<f64> = frames
+            .iter()
+            .map(|id| {
+                let curve = doc
+                    .state()
+                    .objects
+                    .iter()
+                    .find(|o| o.id == *id)
+                    .unwrap()
+                    .curve()
+                    .unwrap();
+                curve
+                    .sample()
+                    .unwrap()
+                    .iter()
+                    .map(|p| p[1])
+                    .fold(f64::MIN, f64::max)
+            })
+            .collect();
+        assert!((tops[0] - tops[1]).abs() < 1e-6, "{tops:?}");
+    }
+}
