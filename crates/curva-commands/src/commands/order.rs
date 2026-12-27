@@ -174,6 +174,7 @@ pub(super) const ORDER: &[&str] = &[
     "Group",
     "Ungroup",
     "SetGroupName",
+    "SetDefaultLayer",
     "AddToGroup",
     "RemoveFromGroup",
     "ShowEdges",
