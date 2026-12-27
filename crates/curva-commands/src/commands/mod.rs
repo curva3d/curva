@@ -605,6 +605,7 @@ mod tests {
         "CurtainWall",
         // Needs a curtain wall to pick a bay of.
         "CurtainPanel",
+        "ConvertWall",
         // Needs a wall to place the window in.
         "Window",
         "SelChain",
@@ -1300,7 +1301,8 @@ mod tests {
                 "CPlane",
                 "Curve",
                 "CurtainWall",
-                "CurtainPanel"
+                "CurtainPanel",
+                "ConvertWall"
             ]
         );
         assert_eq!(
