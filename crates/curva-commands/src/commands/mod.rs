@@ -39,6 +39,7 @@ mod documentation;
 mod edit;
 mod files;
 mod layouts;
+pub use layouts::layout::{new_sheet, usual_paper};
 pub mod mesh;
 #[cfg(test)]
 mod mesh_subd_harness;
@@ -601,6 +602,11 @@ mod tests {
         "Slab",
         // Needs walls or an outline to pick, tested in its own file.
         "Space",
+        // Needs two points before there is a stair, tested in its own file.
+        "Stair",
+        // Pick a stair, or a slab and a stair, first.
+        "StairClearanceContour",
+        "SlabSubtractStairClearance",
         // Needs a wall to place the window in.
         "Window",
         "SelChain",
