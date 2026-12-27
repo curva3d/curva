@@ -473,39 +473,94 @@ mod tests {
 }
 
 impl Curva {
-    /// The rows several selected objects share: the layer and the level when they share them, and
-    /// each setting they all hold, marked as varying where they differ. Shown only: typing a value
-    /// for the whole selection runs the SetValue command, which is not wired to this panel yet.
+    /// The rows several selected objects share: the level, and each setting they all hold. A
+    /// number is typed for the whole selection in the model's units, as one row of the single
+    /// object's panel is, and a text setting is typed the same way. A setting the objects differ
+    /// in shows "varies" until it is typed. Each typed change is one undo step.
     pub(crate) fn multi_rows(&mut self, ui: &mut egui::Ui, ids: &[u64]) {
-        let placed = curva_document::multi_edit::placement(&self.doc, ids);
-        let objects: Vec<&OpoObject> = ids
-            .iter()
-            .filter_map(|id| self.doc.opo_object(*id))
-            .collect();
-        ui.label(format!("{} objects selected", ids.len()));
-        if let Some(curva_document::multi_edit::Shared::Same(layer)) = placed.layer {
-            ui.label(format!("Layer: {}", self.doc.state().layer_path(layer)));
-        } else if placed.layer.is_some() {
-            ui.label(self.text.render(&Message::new("ui.width.varies")));
-        }
+        let (placed, rows, declared_here) = {
+            let objects: Vec<&OpoObject> = ids
+                .iter()
+                .filter_map(|id| self.doc.opo_object(*id))
+                .collect();
+            let declared_here = objects.first().map(|o| declared(o)).unwrap_or_default();
+            let placed = curva_document::multi_edit::placement(&self.doc, ids);
+            (
+                placed,
+                curva_document::multi_edit::shared_values(&objects),
+                declared_here,
+            )
+        };
         if let Some(level) = &placed.level {
             let text = match level {
-                curva_document::multi_edit::Shared::Same(Some(_)) => "Level: one level".to_owned(),
-                curva_document::multi_edit::Shared::Same(None) => "Level: none".to_owned(),
+                curva_document::multi_edit::Shared::Same(Some(_)) => {
+                    self.text.render(&Message::new("ui.multi.one_level"))
+                }
+                curva_document::multi_edit::Shared::Same(None) => {
+                    self.text.render(&Message::new("ui.multi.no_level"))
+                }
                 curva_document::multi_edit::Shared::Varies => {
                     self.text.render(&Message::new("ui.width.varies"))
                 }
             };
-            ui.label(text);
+            let label = self.text.render(&Message::new("ui.multi.level"));
+            ui.label(format!("{label}: {text}"));
         }
-        for (key, value) in curva_document::multi_edit::shared_values(&objects) {
-            let shown = match value {
-                curva_document::multi_edit::Shared::Same(v) => v.to_string(),
-                curva_document::multi_edit::Shared::Varies => {
-                    self.text.render(&Message::new("ui.width.varies"))
-                }
+        for (key, value) in rows {
+            let parameter = declared_here.iter().find(|p| p.name == key);
+            let label = parameter.map_or_else(|| key.clone(), |p| p.label.clone());
+            let kind = parameter.map(|p| p.kind.clone());
+            let shown = match &value {
+                curva_document::multi_edit::Shared::Same(v) => v.clone(),
+                curva_document::multi_edit::Shared::Varies => serde_json::Value::Null,
             };
-            ui.label(format!("{key}: {shown}"));
+            let varies = self.text.render(&Message::new("ui.width.varies"));
+            ui.horizontal(|ui| {
+                ui.label(&label);
+                match kind.as_deref() {
+                    Some(kind @ ("length" | "number" | "angle")) => {
+                        let measure = Measure::of(kind, self.doc.state().unit);
+                        let key_id = ui.make_persistent_id(("multi-number", &key));
+                        if let Some(number) = measure.edit(
+                            ui,
+                            key_id,
+                            shown.as_f64().unwrap_or(0.0),
+                            &(-1e9..=1e9),
+                            0.01,
+                        ) {
+                            self.doc
+                                .set_many_value(ids, &key, &serde_json::json!(number));
+                        }
+                    }
+                    _ => {
+                        let mut text = match &shown {
+                            serde_json::Value::Null => String::new(),
+                            other => other
+                                .as_str()
+                                .map_or_else(|| other.to_string(), str::to_owned),
+                        };
+                        let before = text.clone();
+                        let response = ui
+                            .add(egui::TextEdit::singleline(&mut text).hint_text(varies.as_str()));
+                        if response.lost_focus() && text != before && !text.trim().is_empty() {
+                            self.doc
+                                .set_many_value(ids, &key, &typed_value(text.trim()));
+                        }
+                    }
+                }
+            });
         }
+    }
+}
+
+/// Typed words as a value: a number, a yes or no, or else the words.
+fn typed_value(text: &str) -> serde_json::Value {
+    if let Ok(n) = text.parse::<f64>() {
+        return serde_json::json!(n);
+    }
+    match text.to_ascii_lowercase().as_str() {
+        "yes" | "true" => serde_json::json!(true),
+        "no" | "false" => serde_json::json!(false),
+        _ => serde_json::json!(text),
     }
 }
