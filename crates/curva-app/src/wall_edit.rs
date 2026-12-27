@@ -280,6 +280,8 @@ impl Curva {
                 table_edit::selected_points(&self.doc)
                     .into_iter()
                     .map(|(table, at)| (Some(table), at)),
+            )
+            .chain(
                 space_edit::selected_points(&self.doc)
                     .into_iter()
                     .map(|(label, at)| (Some(label), at)),
