@@ -480,6 +480,8 @@ pub(crate) fn refusal_for(
         OpeningFault::TooWide => Some("error.opening.too_wide"),
         OpeningFault::Clash => Some("error.opening.clash"),
     }
+}
+
 /// Sets a wall's base offset in millimetres, stored in metres as the command stores it. One step.
 pub(crate) fn set_wall_base_offset(doc: &mut Document, id: u64, mm: f64) -> bool {
     if !mm.is_finite() {
