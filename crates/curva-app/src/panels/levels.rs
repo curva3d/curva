@@ -20,6 +20,7 @@ enum Change {
     Building(u64, Option<u64>),
     Boundary(u64, Option<u64>),
     DuplicateLevel(u64),
+    SelectLevel(u64),
     DuplicateBuilding(u64),
     /// Shows every level of a building, as the building menu's Show building does.
     ShowBuilding(u64),
@@ -236,6 +237,11 @@ impl Curva {
                 Change::Current(id) => {
                     doc.set_current_level(id);
                 }
+                Change::SelectLevel(id) => {
+                    let mut ids = doc.walls_on_level(id);
+                    ids.extend(doc.plain_on_level(id));
+                    doc.select(&ids);
+                }
                 Change::Shown(id, shown) => {
                     doc.set_level_hidden(id, !shown);
                 }
@@ -348,7 +354,8 @@ impl Curva {
             | Change::Height(..)
             | Change::Delete(_)
             | Change::Building(..)
-            | Change::DuplicateLevel(_) => {}
+            | Change::DuplicateLevel(_)
+            | Change::SelectLevel(_) => {}
         }
     }
 
@@ -550,27 +557,52 @@ impl Curva {
         }
     }
 
-    /// The row's right-click menu: isolate, duplicate and delete.
+    /// The row's right-click menu: make current, show or hide, isolate, select its objects,
+    /// duplicate and delete. A level with objects on it cannot be deleted, and says why.
     fn level_menu(&self, ui: &mut egui::Ui, row: &Row, change: &mut Option<Change>) {
         let id = row.id;
-        if ui
-            .button(self.text.render(&Message::new("ui.levels.isolate")))
-            .clicked()
-        {
+        let text = |key: &str| self.text.render(&Message::new(key));
+        let make_current = ui.add_enabled(
+            !row.is_current,
+            egui::Button::new(text("ui.levels.make_current")),
+        );
+        if make_current.clicked() {
+            *change = Some(Change::Current(id));
+            ui.close();
+        }
+        let shown = if row.shown {
+            "ui.levels.hide"
+        } else {
+            "ui.levels.show"
+        };
+        let toggle = ui.add_enabled(!row.is_current, egui::Button::new(text(shown)));
+        if toggle.clicked() {
+            *change = Some(Change::Shown(id, !row.shown));
+            ui.close();
+        }
+        if ui.button(text("ui.levels.isolate")).clicked() {
             *change = Some(Change::Isolate(id));
             ui.close();
         }
-        if ui
-            .button(self.text.render(&Message::new("ui.levels.duplicate")))
-            .clicked()
-        {
+        if ui.button(text("ui.levels.select_objects")).clicked() {
+            *change = Some(Change::SelectLevel(id));
+            ui.close();
+        }
+        if ui.button(text("ui.levels.duplicate")).clicked() {
             *change = Some(Change::DuplicateLevel(id));
             ui.close();
         }
-        let delete = ui.add_enabled(
-            row.walls == 0,
-            egui::Button::new(self.text.render(&Message::new("ui.levels.delete"))),
-        );
+        let why = (row.walls > 0).then(|| {
+            self.text.render(&Message::with(
+                "ui.levels.has_walls",
+                vec![row.walls.to_string()],
+            ))
+        });
+        let delete = ui.add_enabled(why.is_none(), egui::Button::new(text("ui.levels.delete")));
+        let delete = match why {
+            Some(why) => delete.on_disabled_hover_text(why),
+            None => delete,
+        };
         if delete.clicked() {
             *change = Some(Change::Delete(id));
             ui.close();
