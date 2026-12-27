@@ -417,3 +417,29 @@ fn a_table_that_carries_on_keeps_the_heading_and_leaves_out_the_rows_above() {
     doc.set_table_from(table, 0);
     assert_eq!(content_of(&doc, table), all);
 }
+
+#[test]
+fn rows_sort_by_two_columns_and_keep_only_the_value_asked_for() {
+    let mut doc = Document::default();
+    add_wall(&mut doc, 3000.0);
+    add_wall(&mut doc, 1000.0);
+    add_wall(&mut doc, 2000.0);
+    let table = place_table(&mut doc, "Walls=IfcWall", "walls", "name,length,count");
+    doc.set_user_text(&[table], super::THEN_KEY, "length");
+    doc.set_user_text(&[table], super::SORT_KEY, "count");
+    doc.refresh_schedules();
+    // All three have a count of 1, so the second column, the length, puts them 1, 2, 3 m; the
+    // totals line then sums the lengths to 6 m.
+    let lengths = |doc: &Document| -> Vec<String> {
+        content_of(doc, table)
+            .lines()
+            .skip(1)
+            .filter_map(|row| row.split('\t').nth(1).map(str::to_owned))
+            .collect()
+    };
+    assert_eq!(lengths(&doc), vec!["1.000", "2.000", "3.000", "6.000"]);
+    // Only the 2 m wall: one row, and the totals line after it.
+    doc.set_user_text(&[table], super::ONLY_KEY, "length=2.000");
+    doc.refresh_schedules();
+    assert_eq!(lengths(&doc), vec!["2.000", "2.000"]);
+}

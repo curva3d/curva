@@ -47,6 +47,10 @@ pub struct View<'a> {
     /// Whether objects of the same size and level share one row, with their count and their
     /// numbers listed. Off by default: each object then has its own row.
     pub group: bool,
+    /// The column the rows are sorted by when the first one is the same; empty for none.
+    pub then: &'a str,
+    /// Only the rows whose cell in a column is a value, as `column=value`; empty for all.
+    pub only: &'a str,
 }
 
 /// The first of a value's names that holds a number.
@@ -219,16 +223,27 @@ fn room_area(doc: &Document, object: &crate::Object, per_unit: f64) -> Option<f6
 
 /// The tail every table shares: grouped when asked, then sorted by the view's column.
 fn finish_rows(mut rows: Vec<Vec<String>>, fields: &[&Field], view: &View<'_>) -> Vec<Vec<String>> {
+    if let Some((key, value)) = view.only.split_once('=')
+        && let Some(at) = fields.iter().position(|field| field.key == key)
+    {
+        rows.retain(|row| row[at] == value);
+    }
     if view.group {
         rows = grouped(fields, rows);
     }
-    if let Some(at) = fields.iter().position(|field| field.key == view.sort) {
+    let first = fields.iter().position(|field| field.key == view.sort);
+    let second = fields.iter().position(|field| field.key == view.then);
+    if let Some(at) = first {
         rows.sort_by(|a, b| {
-            if view.descending {
+            let by_first = if view.descending {
                 compare_cells(&b[at], &a[at])
             } else {
                 compare_cells(&a[at], &b[at])
-            }
+            };
+            by_first.then_with(|| match second {
+                Some(then) => compare_cells(&a[then], &b[then]),
+                None => std::cmp::Ordering::Equal,
+            })
         });
     }
     rows
@@ -384,6 +399,8 @@ impl<'a> Settings<'a> {
                 sort: text_of(marks, SORT_KEY),
                 descending: text_of(marks, SORT_DESC_KEY) == "1",
                 group: text_of(marks, GROUP_KEY) == "1",
+                then: text_of(marks, THEN_KEY),
+                only: text_of(marks, ONLY_KEY),
             },
         })
     }
@@ -620,6 +637,10 @@ fn align_letter(align: &TextAlign) -> &'static str {
     }
 }
 
+/// The second column a table's rows are sorted by.
+pub const THEN_KEY: &str = ".curva.va.table.sort2";
+/// The rows a table lists only where a column is a value, as `column=value`.
+pub const ONLY_KEY: &str = ".curva.va.table.only";
 /// How many rows a table leaves out from the top of its schedule; empty or 0 for none.
 pub const FROM_KEY: &str = ".curva.va.table.from";
 /// The columns a table has hidden, each as `place@key`: the place it had in its list, so that showing

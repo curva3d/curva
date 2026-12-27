@@ -188,6 +188,8 @@ impl Recipe for Table {
         let kinds = format!("{}={}", kind.label, kind.type_key);
         let sort = sort_key(&kind, &cx.name(SORT));
         let view = View {
+            then: "",
+            only: "",
             group,
             level: &level,
             sort: &sort,
@@ -244,6 +246,8 @@ mod level_tests {
     fn a_level_chosen_for_a_table_is_kept_with_it() {
         let kind = super::kind_of("Doors");
         let level = View {
+            then: "",
+            only: "",
             level: "First floor",
             ..View::default()
         };
@@ -257,6 +261,8 @@ mod level_tests {
     fn a_sort_chosen_for_a_table_is_kept_with_its_order() {
         let kind = super::kind_of("Doors");
         let sorted = View {
+            then: "",
+            only: "",
             sort: "width",
             descending: true,
             ..View::default()
@@ -299,6 +305,8 @@ mod stored_area_tests {
             .filter(|field| field.key == "area")
             .collect();
         let view = View {
+            then: "",
+            only: "",
             level: "",
             sort: "",
             descending: false,
@@ -353,6 +361,8 @@ mod wall_volume_tests {
             .filter(|field| field.key == key)
             .collect();
         let view = View {
+            then: "",
+            only: "",
             level: "",
             sort: "",
             descending: false,
@@ -405,6 +415,8 @@ mod materials_table_tests {
         );
         let fields: Vec<_> = fields_of("materials").iter().collect();
         let view = View {
+            then: "",
+            only: "",
             level: "",
             sort: "",
             descending: false,
