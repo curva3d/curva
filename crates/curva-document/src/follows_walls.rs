@@ -8,6 +8,12 @@ use crate::floor_area::{Measure, footprints_from_outlines, measure_outline, offs
 use curva_kernel::{Curve, Point};
 use serde::{Deserialize, Serialize};
 
+/// The file's reach: a millimetre, in the model's units, converted once from its millimetres per unit.
+#[must_use]
+pub fn reach_for(millimetres_per_unit: f64) -> f64 {
+    1.0 / millimetres_per_unit
+}
+
 /// The key a follower's record is kept under in its values, so the file keeps it with them.
 pub const FOLLOWS_KEY: &str = "follows_walls";
 

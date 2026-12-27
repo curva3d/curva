@@ -82,6 +82,7 @@ pub fn outline_for_record(
 ) -> Result<Vec<Vec<Point>>, String> {
     let walls = &record.walls;
     let millimetres = doc.state().unit.millimetres();
+    let reach = curva_document::follows_walls::reach_for(millimetres);
     let level = walls
         .iter()
         .find_map(|&id| doc.opo_object(id).and_then(|o| o.level))
@@ -110,7 +111,7 @@ pub fn outline_for_record(
     }
     let lines: Vec<WallLine> = level_walls(doc, level)
         .into_iter()
-        .filter(|line| on_a_segment(line.start, line.end, &segments))
+        .filter(|line| on_a_segment(line.start, line.end, &segments, reach))
         .collect();
     let outlines = wall_outlines(&lines)?;
     let mut loops: Vec<Vec<Point>> = Vec::new();
@@ -230,15 +231,12 @@ mod tests {
         assert!((area - 48.0 * 1e6 / 1e6).abs() < 1e-9, "area {area}");
     }
 }
-
-/// How close two end points must be to be the same point, in model units: a micron at most.
-pub const MATCH_TOLERANCE: f64 = 1e-6;
-
-/// Whether the segment from `a` to `b` is one of `segments`, in either direction, by distance within
-/// [`MATCH_TOLERANCE`] of each end, so an end on any rounding edge matches its own wall.
+/// Whether the segment from `a` to `b` is one of `segments`, in either direction, each end within `reach` of the
+/// segment's own end (the file's reach, a millimetre, converted to the model's units once by the caller). So an
+/// end on any rounding edge matches its own wall.
 #[must_use]
-pub fn on_a_segment(a: Point, b: Point, segments: &[(Point, Point)]) -> bool {
-    let same = |p: Point, q: Point| (p[0] - q[0]).hypot(p[1] - q[1]) <= MATCH_TOLERANCE;
+pub fn on_a_segment(a: Point, b: Point, segments: &[(Point, Point)], reach: f64) -> bool {
+    let same = |p: Point, q: Point| (p[0] - q[0]).hypot(p[1] - q[1]) <= reach;
     segments
         .iter()
         .any(|&(p, q)| (same(p, a) && same(q, b)) || (same(p, b) && same(q, a)))
@@ -249,14 +247,28 @@ mod match_tests {
     use super::*;
 
     #[test]
-    fn an_end_on_a_rounding_edge_still_matches_its_wall() {
-        // In millimetres the two ends sit either side of the half-micron key boundary (0.0005 mm) that the old
-        // rounded keys split on; a second, different wall does not match.
-        let path = [[0.0004999999, 0.0, 0.0], [4000.0, 0.0, 0.0]];
+    fn an_end_on_a_rounding_edge_still_matches_its_wall_and_a_wall_1_mm_off_does_not() {
+        // A millimetre model: the file's reach is 1 mm, so ends a fraction of a nanometre apart across the old rounding edge (0.0005
+        // mm) match, and an end 2 mm away does not. In a metre model the same reach is 0.001 m.
+        let reach = curva_document::follows_walls::reach_for(1.0);
+        let segments = [([0.0004999999, 0.0, 0.0], [4000.0, 0.0, 0.0])];
         let line = ([0.0005000001, 0.0, 0.0], [4000.0, 0.0, 0.0]);
-        let segments = [(path[0], path[1])];
-        assert!(on_a_segment(line.0, line.1, &segments));
-        assert!(on_a_segment(line.1, line.0, &segments));
-        assert!(!on_a_segment([0.0, 1.0, 0.0], line.1, &segments));
+        assert!(on_a_segment(line.0, line.1, &segments, reach));
+        assert!(on_a_segment(line.1, line.0, &segments, reach));
+        assert!(!on_a_segment([2.0, 0.0, 0.0], line.1, &segments, reach));
+        let metres = [([0.0, 0.0, 0.0], [4.0, 0.0, 0.0])];
+        let metre_reach = 1.0 / 1000.0;
+        assert!(on_a_segment(
+            [0.0004, 0.0, 0.0],
+            [4.0, 0.0, 0.0],
+            &metres,
+            metre_reach
+        ));
+        assert!(!on_a_segment(
+            [0.002, 0.0, 0.0],
+            [4.0, 0.0, 0.0],
+            &metres,
+            metre_reach
+        ));
     }
 }
