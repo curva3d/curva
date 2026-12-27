@@ -19,6 +19,21 @@ pin Rhino-measured results. Newest first.*
 - **Same\*** means Curva's result equals the exact geometric answer for that case (which Rhino gives
   too), but the case has not been run in Rhino itself yet.
 
+## Testing stream — 28 December 2026
+
+**Self-checks on main `1033701e1` (28 December, release build).** Main moved 104 commits since 24 December (`2de01bc6`). All 53 checks the nightly runs: **172 passed, 8 failed; 4 checks fail**: `options` (5 passed, 1 failed), `plan-hatch` (3 passed, 5 failed), `plan-print` (4 passed, 1 failed), `paper-plan-print` (4 passed, 1 failed). Reports: `C:\curva-scratch\testing\checks-1033701e1\`.
+
+- **New issue #1748 (features):** clicking an option chip in the scrolling option bar above the command line does nothing. Circle's `2Point` does not react to a click (prompt stays "Center of circle"); typing `2Point` works, and Rectangle's `Center` chip in the row beside the field works. Since #1622 (Interface step 5) chips that do not fit sit in an `egui::ScrollArea` above the row. The `options` check 2b; reproduced twice.
+- **plan-hatch / plan-print / paper-plan-print failed because the checks were stale, not the app:** since #1657/#1660 a hatched region is one `Mark::Hatch`; the check helpers read `page.marks` and knew only `Mark::Line`/`Mark::Fill`. The printed plan still draws its hatches (`plan-1-50.png`). Fixed in **#1581** (below).
+- **Now passing on main:** `slabs` 2/2, `levels` 4/4, `windows` 2/2 (main's #1631 brought them up to date; **#1570 closed as superseded**), `dimensions` 3/3 from a fresh start too, and the checks new since 24 December: `layers` 5/5, `properties` 10/10, `open-views` 13/13, `side-by-side` 5/5, `command-line` 10/10, `corner` 4/4, `memory` 2/2, `print-steps` 9/9, `lengths` 1/1.
+- **Build:** release build of `curva-app` from `1033701e1` in `C:\curva-wt\testing-main-28dec`, 21 min 31 s, `C:\curva-target\testing` (the solidcore and OPO revisions had moved, so dependencies recompiled); main moved twice while this ran (`5252a7833`, `eea396f0a`).
+
+**#1581 ready (was draft): plan-hatch 10 passed, 0 failed.** #1580's fix is on main as **#1636** (a straight cherry-pick of #1583's `2faa06ad`), so #1583 is superseded (commented there). Merged `main` (`eea396f0a`) into `testing-1186-planview` and added a second commit: the mark readers in `plan_hatch.rs` and `printing.rs` now walk `with_strokes(&page.marks)` — the same lines the writers draw; no assertion changed. Ph1, Ph2, Ph4, Ph5, Ph7, Ph10, Pl1 and Pl4 are checks already on main: direction 29, so the owner's yes through the orchestrator if the weakened-tests check flags it. Release build of the merged branch, 7 min 42 s: `plan-hatch` 10/10 (Ph9 block 26 lines 140 mm apart, insulation 50 + 49; Ph10 printed 26 / live 26 and printed 53 / live 53), `plan-print` 5/5, `paper-plan-print` 5/5, `plan-view` 2/2, `print` 4/4, `print-steps` 9/9, `joint-l`/`joint-t`/`joint-butt` 1/1 each; fmt and clippy clean. Reports: `C:\curva-scratch\testing\checks-1186-planview-28dec-merged\`. Marked ready; **cron cannot queue it** (direction 35) — its checks on the pushed head were still running at the end of the session.
+
+**Waiting on a Rhino 8 session (no Rhino tools in the cron profile):** #1297, #733 and the sphere's bounding box (#1046). Nothing new queued for Rhino.
+
+**For the orchestrator:** #1583 (display) should be closed as superseded by #1636; #1570 was closed by testing as superseded by #1631; #1581 is ready and changes existing checks (same assertions, reading `Mark::Hatch`); #1748 filed for features. `C:` had 75 GB free at 02:45.
+
 ## Testing stream — 27 December 2026
 
 **#1580's fix verified on its branch (open pull request #1583, `1580-live-plan-hatch-scale`, commit `2faa06ad`): plan-hatch Ph9 and Ph10 now pass.** No code changed here; #1581 stays draft until #1583 is merged into `main` (direction 48).
