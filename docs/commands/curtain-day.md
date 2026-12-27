@@ -47,3 +47,14 @@ The compiled base is 834e26ad4 (PR 1693). check/curtain-polish is not built on i
 - Corners in one run and arcs (feature 1): ported in f01c417cd as one end state: curtain_walls.rs from check/curtain-curved-baseline, and the command settings adapted to its Bays, Rows and glazing. Not compiled. Two things to check: a typed count of mullions or transoms now ignores the Anchor option (the curved API applies anchors only to sizes), and the base tests in curtain_walls.rs were replaced by the curved-baseline tests.
 - Not started: CurtainPanel (curtain-panels), height and roof (curtain-extend), mullion grips (curtain-grips-2), ConvertWall.
 - Old branches fully used up: none yet.
+
+## Order, as ported onto the PR 1693 base (check/curtain-daily-1693)
+
+- 1. Corners in one run and arcs: ported as the curved-baseline end state (f01c417cd). The base's level-above test and on_level_height are back (14c8cde2a).
+- 2. Windows refused like doors (66830ed63). FromCurves: no door or window FromCurves path on this base.
+- 3. CurtainPanel: ported from check/curtain-panels (9ac36ecdd, its tests 711c81e66). Its CurtainWallFromCurves and icon for curves are not ported.
+- 4. Height and roof (check/curtain-extend): NOT ported. The flat-underside commit 640e922c5 needs crate::follow (new), recipe/run/top.rs, wall_top.rs changes and a curtain rebuild that takes styles, none of which the base has. It is the walls-2 lineage, not a curtain-only change.
+- 5. Mullion moves (check/curtain-grips-2): NOT ported. Its shared object-handles module (ff19467d5, about 520 lines) is not on the base, and the mullion handle itself is new code, not in that branch.
+- 6. ConvertWall: not started.
+
+Old branches used so far: check/curtain-curved-baseline (corners only), check/curtain-panels (CurtainPanel only). None is fully used up.
