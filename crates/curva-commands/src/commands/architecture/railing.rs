@@ -104,7 +104,7 @@ impl Recipe for Railing {
         OptionDef::undo(),
     ];
 
-    fn choices(&self, cx: &Context<'_>, option: &str) -> Option<Vec<String>> {
+    fn choices(&self, _cx: &Context<'_>, option: &str) -> Option<Vec<String>> {
         match option {
             ALIGNMENT => Some(ALIGNMENTS.iter().map(|a| (*a).to_owned()).collect()),
             INFILL => Some(Infill::ALL.iter().map(|i| i.name().to_owned()).collect()),
