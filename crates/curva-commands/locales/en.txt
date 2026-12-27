@@ -2091,7 +2091,6 @@ prompt.slabsubtract.slab = Select the slabs to cut
 prompt.slabsubtract.curve = Select the closed curves that make the holes
 error.slabsubtract.closed = Pick closed curves: a hole is a closed outline.
 error.slabsubtract.outside = No picked curve lies wholly inside a slab, so nothing was cut.
-error.slabsubtract.several = Cut one curve at a time: a slab cut by two curves at once is not made.
 done.slabsubtract.holes = {0} hole(s) cut in the slab(s).
 done.slabsubtract.cut = The slab is cut: {0} slab(s) made from it.
 done.slabsubtract.used_up = The curve covers the slab, so the slab is used up and removed.

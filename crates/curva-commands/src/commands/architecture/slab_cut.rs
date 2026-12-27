@@ -4,8 +4,6 @@
 
 use crate::Message;
 use curva_architecture::slabs::{self, BOUNDARY};
-use curva_document::Document;
-use curva_document::Shape;
 use curva_document::opo::OpoObject;
 use curva_document::outline_join::{RegionError, face_picks, inside_ring, regions};
 use curva_kernel::{Curve, Point, crossings};
@@ -17,24 +15,20 @@ pub(crate) enum Keep {
     Add,
 }
 
-/// What a cut of one slab does.
+/// What a cut of one piece does.
 pub(crate) enum Cut {
-    /// The curve lies wholly inside the slab: it becomes a hole in place.
+    /// The curve lies wholly inside the piece and meets none of its holes: it becomes a hole in place.
     Hole(Vec<Point>),
-    /// The slab is replaced by these slabs (none when it is used up).
-    Replace { remove: u64, add: Vec<Shape> },
+    /// The piece is replaced by these pieces (none when it is used up).
+    Replace { add: Vec<OpoObject> },
 }
 
-/// The cut of `slab` by `cutter`, or `None` when the curve changes nothing there.
-pub(crate) fn cut_slab(
-    doc: &Document,
-    slab: u64,
+/// The cut of one piece of a slab by `cutter`, or `None` when the curve changes nothing there.
+pub(crate) fn cut_piece(
+    object: &OpoObject,
     cutter: &[Point],
     keep: Keep,
 ) -> Result<Option<Cut>, Message> {
-    let Some(object) = doc.opo_object(slab) else {
-        return Ok(None);
-    };
     let Some(outline) = object.inputs.get(BOUNDARY).cloned() else {
         return Ok(None);
     };
@@ -62,12 +56,18 @@ pub(crate) fn cut_slab(
     };
     let in_cutter = |p: [f64; 2]| inside_ring(p, &ring_cutter);
 
-    // Subtract with a curve wholly inside the slab, and not crossing its edge, is a hole.
+    // Subtract with a curve wholly inside the piece, crossing neither its edge nor a hole, is a hole.
     let crossing = crossings(&outer, &cutter_curve).unwrap_or_default();
     if keep == Keep::Subtract
         && crossing.is_empty()
-        && cutter.first().is_some_and(|p| in_slab([p[0], p[1]]))
         && cutter.iter().all(|p| in_slab([p[0], p[1]]))
+        && !meets_a_hole(
+            &hole_curves,
+            &ring_holes,
+            cutter,
+            &cutter_curve,
+            &ring_cutter,
+        )
     {
         let height = outline.first().map_or(0.0, |p| p[2]);
         return Ok(Some(Cut::Hole(
@@ -85,8 +85,8 @@ pub(crate) fn cut_slab(
         .max(1.0);
     let picks = face_picks(&curves, size * 1e-4);
 
-    // Whether the curve changes the slab at all: a pick inside both where subtracting, or inside
-    // the curve but not the slab where adding.
+    // Whether the curve changes the piece at all: a pick inside both where subtracting, or inside
+    // the curve but not the piece where adding.
     let changes = picks.iter().any(|p| {
         let q = [p[0], p[1]];
         match keep {
@@ -116,14 +116,27 @@ pub(crate) fn cut_slab(
     if keep == Keep::Add && faces.len() > 1 {
         return Err(Message::new("error.slabadd.apart"));
     }
-    let mut add = Vec::new();
     let height = outline.first().map_or(0.0, |p| p[2]);
-    for face in faces {
-        if let Some(shape) = slab_from(object, &face, height) {
-            add.push(Shape::Opo(shape));
-        }
-    }
-    Ok(Some(Cut::Replace { remove: slab, add }))
+    let add = faces
+        .iter()
+        .filter_map(|face| slab_from(object, face, height))
+        .collect();
+    Ok(Some(Cut::Replace { add }))
+}
+
+/// Whether a cutter meets one of a piece's holes: it crosses the hole's edge, or lies over it.
+fn meets_a_hole(
+    hole_curves: &[Curve],
+    ring_holes: &[Vec<[f64; 2]>],
+    cutter: &[Point],
+    cutter_curve: &Curve,
+    ring_cutter: &Vec<[f64; 2]>,
+) -> bool {
+    hole_curves.iter().zip(ring_holes).any(|(hole, ring)| {
+        !crossings(hole, cutter_curve).unwrap_or_default().is_empty()
+            || ring.iter().any(|p| inside_ring(*p, ring_cutter))
+            || cutter.iter().any(|p| inside_ring([p[0], p[1]], ring))
+    })
 }
 
 /// Each face once: one per region, keyed by its outer outline's box, so faces that touch at a
