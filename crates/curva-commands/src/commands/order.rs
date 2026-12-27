@@ -382,6 +382,7 @@ pub(super) const ORDER: &[&str] = &[
     "SheetIndex",
     "Revision",
     "Text",
+    "InteriorElevation",
     "Dim",
     "DimAligned",
     "DimRotated",
