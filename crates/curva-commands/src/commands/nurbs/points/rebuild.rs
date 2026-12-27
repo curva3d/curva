@@ -75,6 +75,9 @@ impl Recipe for Rebuild {
         }
         let keep_tangents = cx.toggle("PreserveEndTangents");
         let keep_input = !cx.toggle("DeleteInput");
+        // A replacement keeps its input's layer, so with `CurrentLayer` the input is removed and
+        // its rebuilt copy is added on the current layer.
+        let to_current = cx.toggle("CurrentLayer");
         let mut made = Made::default();
         for (id, curve) in curves_of(cx.doc, ids) {
             let Some(new) =
@@ -82,7 +85,10 @@ impl Recipe for Rebuild {
             else {
                 continue;
             };
-            if keep_input {
+            if keep_input || to_current {
+                if !keep_input {
+                    made.remove.push(id);
+                }
                 made.derived.push(Derived {
                     shape: Shape::Curve(new),
                     from: id,
@@ -97,7 +103,7 @@ impl Recipe for Rebuild {
             return Err(Message::new("error.nothing_to_rebuild"));
         }
         // `CurrentLayer` puts the rebuilt copies on the current layer; the default keeps each input's.
-        if cx.toggle("CurrentLayer") {
+        if to_current {
             made.output_layer = Some(cx.doc.current_layer());
         }
         made.message = Some(Message::with("done.rebuild", vec![count.to_string()]));
@@ -205,5 +211,28 @@ mod tests {
         let mut processor = crate::Processor::default();
         processor.submit(&mut doc, "rebuild");
         assert_eq!(processor.preview(&doc, None, "8").len(), 1);
+    }
+
+    #[test]
+    fn current_layer_puts_the_rebuilt_curve_on_the_current_layer() {
+        let mut doc = selected_smooth();
+        let input_layer = doc.state().objects[0].layer;
+        let current = doc.add_layer("Current".to_owned());
+        doc.set_current_layer(current);
+        run(&mut doc, &["rebuild", "CurrentLayer", "12"]);
+        assert_ne!(current, input_layer);
+        assert_eq!(doc.state().objects.len(), 1);
+        assert_eq!(doc.state().objects[0].layer, current);
+    }
+
+    #[test]
+    fn without_current_layer_the_rebuilt_curve_keeps_its_input_layer() {
+        let mut doc = selected_smooth();
+        let input_layer = doc.state().objects[0].layer;
+        let current = doc.add_layer("Current".to_owned());
+        doc.set_current_layer(current);
+        run(&mut doc, &["rebuild", "12", ""]);
+        assert_eq!(doc.state().objects.len(), 1);
+        assert_eq!(doc.state().objects[0].layer, input_layer);
     }
 }
