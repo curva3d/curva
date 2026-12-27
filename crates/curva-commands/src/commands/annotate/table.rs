@@ -25,6 +25,12 @@ const GROUP: &str = "Group";
 const LEVEL: &str = "Level";
 /// The option that sorts the rows by one of the table's own columns, named by its heading.
 const SORT: &str = "Sort";
+/// The second column the rows are sorted by, when the first is the same.
+const THEN: &str = "ThenBy";
+/// Only the rows where a column is a value: `Column=value`, the column by its heading.
+const FILTER: &str = "Filter";
+/// How many rows to leave out from the top: the table carries on from that row, under its heading.
+const CONTINUE: &str = "ContinueFrom";
 /// The option that puts the sorted rows in ascending or descending order.
 const ORDER: &str = "Order";
 const NONE: &str = "None";
@@ -113,11 +119,36 @@ fn marks(kind: &Kind, list: &str, options: [bool; 3], view: &View<'_>) -> Vec<(S
     if !view.level.is_empty() {
         marks.push((LEVEL_FILTER_KEY.to_owned(), view.level.to_owned()));
     }
+    if !view.then.is_empty() {
+        marks.push((schedule::THEN_KEY.to_owned(), view.then.to_owned()));
+    }
+    if !view.only.is_empty() {
+        marks.push((schedule::ONLY_KEY.to_owned(), view.only.to_owned()));
+    }
     if !view.sort.is_empty() {
         marks.push((SORT_KEY.to_owned(), view.sort.to_owned()));
         marks.push((SORT_DESC_KEY.to_owned(), flag(view.descending)));
     }
     marks
+}
+
+/// The marks with the rows a table carries on from, when it carries on from one.
+fn with_from(mut marks: Vec<(String, String)>, from: usize) -> Vec<(String, String)> {
+    if from > 0 {
+        marks.push((schedule::FROM_KEY.to_owned(), from.to_string()));
+    }
+    marks
+}
+
+/// The filter as `key=value`, the column named by its heading; empty when the text has no `=`.
+fn filter_text(kind: &Kind, text: &str) -> String {
+    let Some((title, value)) = text.split_once('=') else {
+        return String::new();
+    };
+    schedule::chosen(kind.schedule, schedule::default_fields(kind.schedule))
+        .iter()
+        .find(|field| field.title.eq_ignore_ascii_case(title.trim()))
+        .map_or_else(String::new, |field| format!("{}={}", field.key, value))
 }
 
 /// The key of the column a sort heading names, among the kind's own columns; empty for none.
@@ -141,6 +172,9 @@ impl Recipe for Table {
         OptionDef::name(LEVEL, ""),
         OptionDef::name(SORT, NONE),
         OptionDef::name(ORDER, ASCENDING),
+        OptionDef::name(THEN, NONE),
+        OptionDef::name(FILTER, ""),
+        OptionDef::name(CONTINUE, "0"),
         OptionDef::name(NUMBER, "Off"),
         OptionDef::name(KIND, DOORS),
     ];
@@ -151,7 +185,7 @@ impl Recipe for Table {
 
     fn choices(&self, cx: &Context<'_>, option: &str) -> Option<Vec<String>> {
         match option {
-            SORT => {
+            SORT | THEN => {
                 let kind = kind_of(&cx.name(KIND));
                 let columns =
                     schedule::chosen(kind.schedule, schedule::default_fields(kind.schedule));
@@ -168,7 +202,7 @@ impl Recipe for Table {
         vec![
             StepDef::choice("prompt.table.kind", KIND, &KIND_WORDS),
             StepDef::point("prompt.table.place")
-                .offering(&[TOTALS, HEADING, GROUP, LEVEL, SORT, ORDER, NUMBER, KIND]),
+                .offering(&[TOTALS, HEADING, GROUP, LEVEL, SORT, THEN, FILTER, CONTINUE, ORDER, NUMBER, KIND]),
         ]
     }
 
@@ -187,9 +221,12 @@ impl Recipe for Table {
         let list = schedule::default_fields(kind.schedule);
         let kinds = format!("{}={}", kind.label, kind.type_key);
         let sort = sort_key(&kind, &cx.name(SORT));
+        let then = sort_key(&kind, &cx.name(THEN));
+        let only = filter_text(&kind, &cx.name(FILTER));
+        let from = cx.name(CONTINUE).parse::<usize>().unwrap_or(0);
         let view = View {
-            then: "",
-            only: "",
+            then: &then,
+            only: &only,
             group,
             level: &level,
             sort: &sort,
