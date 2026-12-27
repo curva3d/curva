@@ -353,6 +353,9 @@ impl Document {
 
     /// Replaces an object's curve, keeping its id and layer.
     pub fn replace(&mut self, id: u64, curve: Curve) {
+        if self.movable_of(&[id]).is_empty() {
+            return;
+        }
         if let Some(object) = self.state.object_mut(id) {
             let object = std::sync::Arc::make_mut(object);
             object.shape = Shape::Curve(curve);
@@ -530,6 +533,7 @@ impl Document {
 
     /// Moves objects by a vector.
     pub fn translate(&mut self, ids: &[u64], by: Point) {
+        let ids = &self.movable_of(ids);
         let places = self.places_of(ids);
         let ids = id_set(ids);
         for object in &mut self.state.objects {
@@ -545,6 +549,7 @@ impl Document {
 
     /// Turns, mirrors or resizes objects.
     pub fn transform(&mut self, ids: &[u64], change: &Similarity) {
+        let ids = &self.movable_of(ids);
         let places = self.places_of(ids);
         let ids = id_set(ids);
         for object in &mut self.state.objects {
@@ -566,15 +571,23 @@ impl Document {
     /// The selected objects that may move: hidden objects and those on a locked layer never do.
     #[must_use]
     pub fn movable_selection(&self) -> Vec<u64> {
-        self.selection
-            .iter()
+        self.movable_of(&self.selection())
+    }
+
+    /// Of `ids`, those that may move: not hidden, and not on a locked layer. Every change of
+    /// objects goes through this, so a locked or hidden object is never changed by any command.
+    #[must_use]
+    pub fn movable_of(&self, ids: &[u64]) -> Vec<u64> {
+        ids.iter()
             .copied()
             .filter(|id| {
                 self.state
                     .objects
                     .iter()
                     .find(|object| object.id == *id)
-                    .is_some_and(|object| !object.hidden && !self.state.layer_locked(object.layer))
+                    .is_some_and(|object| {
+                        !object.hidden && !object.locked && !self.state.layer_locked(object.layer)
+                    })
             })
             .collect()
     }

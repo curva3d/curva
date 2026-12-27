@@ -52,6 +52,9 @@ impl Document {
 
     /// Replaces an object's shape, keeping its id, layer and name.
     pub fn replace_shape(&mut self, id: u64, shape: Shape) {
+        if self.movable_of(&[id]).is_empty() {
+            return;
+        }
         if let Some(object) = self.state.object_mut(id) {
             let object = std::sync::Arc::make_mut(object);
             object.shape = shape;
