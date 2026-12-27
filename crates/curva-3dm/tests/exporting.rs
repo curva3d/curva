@@ -23,6 +23,7 @@ fn object(id: u64, shape: Shape, layer: u64) -> Object {
         user_text: Default::default(),
         section: None,
         ties: Vec::new(),
+        out_of_date: None,
     }
 }
 

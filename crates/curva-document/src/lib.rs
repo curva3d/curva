@@ -166,6 +166,8 @@ pub struct Document {
     history_made: std::collections::BTreeMap<u64, history::Made>,
     /// Live results whose remake failed since the app last asked, so it can say so. Not saved.
     remake_failed: Vec<u64>,
+    /// Objects that became out of date since the app last asked, with why. Not saved.
+    out_of_date_new: Vec<(u64, object::OutOfDate)>,
     /// Live remakes running in the background, applied when they finish. Not saved.
     pending_remakes: Vec<live::PendingRemake>,
     /// How long a remake may take on the spot; `None` for [`live::REMAKE_WAIT`]. Not saved.
@@ -324,6 +326,7 @@ impl Document {
             space: self.space,
             section: None,
             ties: Vec::new(),
+            out_of_date: None,
         }));
         id
     }
@@ -421,6 +424,11 @@ impl Document {
     /// The live results whose remake failed since this was last asked. Each is reported once.
     pub fn take_remake_failures(&mut self) -> Vec<u64> {
         std::mem::take(&mut self.remake_failed)
+    }
+
+    /// The objects that became out of date since the last call, with why (see `OutOfDate`).
+    pub fn take_out_of_date(&mut self) -> Vec<(u64, object::OutOfDate)> {
+        std::mem::take(&mut self.out_of_date_new)
     }
 
     /// Where the undo history stands, for [`Self::squash_undo`].

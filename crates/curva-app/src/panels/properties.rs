@@ -525,6 +525,24 @@ impl Curva {
                     .render(&Message::new("ui.properties.made_from_stale")),
             ));
         }
+        let out_of_date = self
+            .doc
+            .state()
+            .objects
+            .iter()
+            .find(|o| o.id == id)
+            .and_then(|o| o.out_of_date);
+        if let Some(reason) = out_of_date {
+            let key = match reason {
+                curva_document::OutOfDate::InputMissing => {
+                    "ui.properties.out_of_date_input_missing"
+                }
+                curva_document::OutOfDate::CannotRemake => {
+                    "ui.properties.out_of_date_cannot_remake"
+                }
+            };
+            ui.label(ui_kit::strong(self.text.render(&Message::new(key))));
+        }
         ui.horizontal_wrapped(|ui| {
             for input in linked {
                 let label = self.text.render(&Message::with(
@@ -559,6 +577,15 @@ impl Curva {
             let line = self
                 .text
                 .render(&Message::with("error.remake_failed", vec![id.to_string()]));
+            self.processor.note(line);
+        }
+        // An object whose recipe cannot be followed says so once, when it happens (#913).
+        for (id, reason) in self.doc.take_out_of_date() {
+            let key = match reason {
+                curva_document::OutOfDate::InputMissing => "error.out_of_date_input_missing",
+                curva_document::OutOfDate::CannotRemake => "error.out_of_date_cannot_remake",
+            };
+            let line = self.text.render(&Message::with(key, vec![id.to_string()]));
             self.processor.note(line);
         }
     }
