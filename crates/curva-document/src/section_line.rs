@@ -367,17 +367,21 @@ impl Document {
         }
     }
 
-    /// Gives each copy of a section line its own record, with the same side, depth and reference.
-    /// `pairs` are (from, to).
+    /// Gives each copy of a section line its own record, with the same side and depth and the next free
+    /// reference, and its own section view. `pairs` are (from, to).
     pub(crate) fn copy_section_lines(&mut self, pairs: &[(u64, u64)]) {
-        let copies: Vec<SectionLine> = pairs
-            .iter()
-            .filter_map(|&(from, to)| {
-                let line = self.section_line_settings(from)?;
-                Some(SectionLine { object: to, ..line })
-            })
-            .collect();
-        self.state.section_lines.extend(copies);
+        for &(from, to) in pairs {
+            let Some(line) = self.section_line_settings(from) else {
+                continue;
+            };
+            let reference = self.next_section_reference();
+            self.state.section_lines.push(SectionLine {
+                object: to,
+                reference,
+                ..line
+            });
+            self.add_section_view(to);
+        }
     }
 
     /// Drops the records of the objects being removed. Undo brings them back with the state.

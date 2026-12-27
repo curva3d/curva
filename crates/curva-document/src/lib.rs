@@ -65,6 +65,7 @@ pub mod progress;
 mod repairs;
 pub mod section;
 pub mod section_line;
+pub mod section_view;
 pub mod shape;
 pub mod shape_store;
 pub mod sheet;
@@ -513,6 +514,7 @@ impl Document {
     /// Removes objects by id.
     pub fn remove(&mut self, ids: &[u64]) {
         let ids = id_set(ids);
+        self.keep_section_cuts(&ids.iter().copied().collect::<Vec<u64>>());
         self.forget_section_lines(&ids.iter().copied().collect::<Vec<u64>>());
         self.state
             .objects
