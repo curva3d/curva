@@ -104,24 +104,8 @@ pub use repairs::Repair;
 pub use snapshot::Snapshot;
 pub use state::*;
 
-/// Marks files of this early format, so a later Curva can recognise and convert them.
-const FORMAT: &str = "curva-first-slice";
-/// The entry inside a `.curva` package that holds the model.
-const MODEL_ENTRY: &str = "model.json";
-
-#[derive(Serialize, Deserialize)]
-struct FileContents {
-    format: String,
-    /// The version of the format, which `migrate` brings older files up to.
-    version: u64,
-    state: State,
-    views: Vec<SavedView>,
-    cplanes: Vec<SavedCPlane>,
-    /// The model's own styles, each as its `.curvastyle` text; none in files saved before
-    /// styles were kept.
-    #[serde(default, with = "style::kept::as_text")]
-    styles: Vec<style::ViewStyle>,
-}
+mod file_format;
+pub(crate) use file_format::{FORMAT, FileContents, MODEL_ENTRY};
 
 pub use file_error::FileError;
 use save_problem::save_failure;
