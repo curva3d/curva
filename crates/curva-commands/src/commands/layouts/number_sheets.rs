@@ -67,55 +67,10 @@ fn number_all(doc: &mut Document, prefix: &str, first: u64) -> usize {
     ids.len()
 }
 
-/// The prefix and number of a sheet's number, such as `A-` and `107` for `A-107`; `None` when it has no digits.
-fn parts(doc: &Document, id: u64) -> Option<(String, u64)> {
-    let text = doc.layout(id)?.number()?;
-    let digits = text
-        .chars()
-        .rev()
-        .take_while(|c| c.is_ascii_digit())
-        .count();
-    let (head, tail) = text.split_at(text.len() - digits);
-    Some((head.to_owned(), tail.parse().ok()?))
-}
-
-/// Numbers the sheet `inserted`, which has just been placed, after the one before it, and moves the automatic numbers
-/// after it on by one. A number typed by hand stays, and the count goes on from it. Returns how many sheets changed.
+/// Numbers the sheet `inserted` after the one before it, moving the automatic numbers after it on by one. See
+/// `Document::renumber_after`.
 pub fn renumber_after(doc: &mut Document, inserted: u64) -> usize {
-    let ids = panel_order(doc);
-    let Some(at) = ids.iter().position(|id| *id == inserted) else {
-        return 0;
-    };
-    let mut changed = 0;
-    let mut last = if at > 0 {
-        parts(doc, ids[at - 1])
-    } else {
-        None
-    };
-    if doc.number_is_typed(inserted) {
-        if let Some(found) = parts(doc, inserted) {
-            last = Some(found);
-        }
-    } else if let Some((prefix, n)) = last.clone() {
-        doc.set_layout_text(inserted, NUMBER, &format!("{prefix}{}", n + 1));
-        changed += 1;
-        last = Some((prefix, n + 1));
-    }
-    for id in &ids[at + 1..] {
-        if doc.number_is_typed(*id) {
-            if let Some(found) = parts(doc, *id) {
-                last = Some(found);
-            }
-            continue;
-        }
-        let Some((prefix, n)) = last.clone() else {
-            continue;
-        };
-        doc.set_layout_text(*id, NUMBER, &format!("{prefix}{}", n + 1));
-        changed += 1;
-        last = Some((prefix, n + 1));
-    }
-    changed
+    doc.renumber_after(inserted)
 }
 
 #[cfg(test)]

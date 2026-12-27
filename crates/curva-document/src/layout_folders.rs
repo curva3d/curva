@@ -469,3 +469,57 @@ mod revision_tests {
         assert_eq!(doc.add_revision_to_sheets(&[999], &revision), 0);
     }
 }
+
+/// The prefix and number of a sheet's number, such as `A-` and `107` for `A-107`; `None` when it has no digits.
+fn number_parts(doc: &Document, id: u64) -> Option<(String, u64)> {
+    let text = doc.layout(id)?.number()?;
+    let digits = text
+        .chars()
+        .rev()
+        .take_while(|c| c.is_ascii_digit())
+        .count();
+    let (head, tail) = text.split_at(text.len() - digits);
+    Some((head.to_owned(), tail.parse().ok()?))
+}
+
+impl Document {
+    /// Numbers the sheet `inserted`, which has just been placed, after the one before it, and moves the automatic
+    /// numbers after it on by one. A number typed by hand stays, and the count goes on from it. Returns how many
+    /// sheets changed.
+    pub fn renumber_after(&mut self, inserted: u64) -> usize {
+        let ids = self.panel_order();
+        let Some(at) = ids.iter().position(|id| *id == inserted) else {
+            return 0;
+        };
+        let mut changed = 0;
+        let mut last = if at > 0 {
+            number_parts(self, ids[at - 1])
+        } else {
+            None
+        };
+        if self.number_is_typed(inserted) {
+            if let Some(found) = number_parts(self, inserted) {
+                last = Some(found);
+            }
+        } else if let Some((prefix, n)) = last.clone() {
+            self.set_layout_text(inserted, NUMBER, &format!("{prefix}{}", n + 1));
+            changed += 1;
+            last = Some((prefix, n + 1));
+        }
+        for id in &ids[at + 1..] {
+            if self.number_is_typed(*id) {
+                if let Some(found) = number_parts(self, *id) {
+                    last = Some(found);
+                }
+                continue;
+            }
+            let Some((prefix, n)) = last.clone() else {
+                continue;
+            };
+            self.set_layout_text(*id, NUMBER, &format!("{prefix}{}", n + 1));
+            changed += 1;
+            last = Some((prefix, n + 1));
+        }
+        changed
+    }
+}

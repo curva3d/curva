@@ -558,7 +558,13 @@ impl Curva {
                     } else {
                         vec![id]
                     };
-                self.undoable(|doc| doc.place_layouts(&moving, folder.as_deref(), before));
+                self.undoable(|doc| {
+                    doc.place_layouts(&moving, folder.as_deref(), before);
+                    // Dragged or inserted sheets take their place in the numbers; typed numbers stay.
+                    for id in &moving {
+                        doc.renumber_after(*id);
+                    }
+                });
             }
             Asked::Resize(id, size, unit) => {
                 self.undoable(|doc| doc.resize_layout(id, size, unit));
