@@ -259,8 +259,8 @@ The original stays in the same place.
 | Layers of roofs and walls meet as slabs and walls do | **waits on OPO** | unsure | Roofs against slabs: opo issue 68. Against walls there is no issue: trying it in VisualARQ did not settle it (`docs/behaviour/27`) |
 | Walls that reach up to the roof | **unsure** | unsure | VisualARQ has Wall Extend for it: see `01-walls.md` |
 | Skylights: windows in a roof | **missing** | main | Tried: with roofs switched on in its style, a window from a curve in the slope lies in the roof and cuts it. `docs/behaviour/29` |
-| Guides hold an edge or a corner of a roof | **missing** | — | See `18-guides.md` |
-| Tags and tables list roofs | **missing** | — | Not in description |
+| Guides hold an edge or a corner of a roof | **missing** | **unsure**: guides not checked for roofs | See `18-guides.md` |
+| Tags and tables list roofs | **missing** | **unsure**: tags and tables not checked for roofs | Not in description |
 
 ## In plans, sections and drawings
 
