@@ -3,7 +3,7 @@
 
 use crate::Message;
 use crate::commands::{curve_at, curves_of, cut_by};
-use crate::recipe::{Context, Derived, Made, ON_CURVE, OptionDef, Recipe, StepDef, Value};
+use crate::recipe::{Context, Derived, Made, OptionDef, Recipe, StepDef, Value, on_curve};
 use curva_document::{Document, Shape};
 use curva_kernel::hidden::View;
 use curva_kernel::{Carry, Curve, KernelError, Point, dot, gap, sub};
@@ -171,7 +171,8 @@ impl Trim {
     ) -> Result<Option<Cut>, Message> {
         let failed =
             |e: &curva_kernel::KernelError| Message::with("error.geometry", vec![e.to_string()]);
-        let Some((id, curve)) = curve_at(doc, at, ON_CURVE).map_err(|e| failed(&e))? else {
+        let reach = on_curve(doc.state().unit);
+        let Some((id, curve)) = curve_at(doc, at, reach).map_err(|e| failed(&e))? else {
             return Ok(None);
         };
         let extend = cx.toggle(EXTEND_CUTTING_LINES);

@@ -23,7 +23,9 @@ const CURVE: &str = "Curve";
 /// its X the current plane's Z laid flat on it (or its X), so a plane across a level curve
 /// stands upright (Rhino's CPlane Curve, #776).
 fn across_curve(doc: &Document, at: Point) -> Step {
-    let Ok(Some((_, curve))) = crate::commands::curve_at(doc, at, crate::recipe::ON_CURVE) else {
+    let Ok(Some((_, curve))) =
+        crate::commands::curve_at(doc, at, crate::recipe::on_curve(doc.state().unit))
+    else {
         return Step::Failed(Message::new("error.bad_plane"));
     };
     let Ok(spline) = curva_kernel::Spline::of(&curve) else {

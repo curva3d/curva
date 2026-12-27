@@ -628,7 +628,10 @@ impl<R: Recipe> RecipeCommand<R> {
         // A pick must land on a curve; a click on nothing asks again.
         if let Some(Answer::Point(at)) = *answer
             && self.steps(doc).get(self.values.len()).map(|s| s.kind) == Some(Kind::PickPart)
-            && !matches!(crate::commands::curve_at(doc, at, ON_CURVE), Ok(Some(_)))
+            && !matches!(
+                crate::commands::curve_at(doc, at, on_curve(doc.state().unit)),
+                Ok(Some(_))
+            )
         {
             return Some(self.ask(doc));
         }

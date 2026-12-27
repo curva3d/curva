@@ -33,7 +33,14 @@ pub use run::*;
 pub use steps::*;
 
 /// How far from a curve a picked point may be, in millimetres, to mean that curve.
-pub const ON_CURVE: f64 = 1e-3;
+pub const ON_CURVE_MM: f64 = 1e-3;
+
+/// [`ON_CURVE_MM`] in the model's unit, which is what the curves and picks are in: a millimetre
+/// model gives 0.001, a metre model 0.000001. Converted here, once.
+#[must_use]
+pub fn on_curve(unit: curva_document::Unit) -> f64 {
+    ON_CURVE_MM / unit.millimetres()
+}
 
 /// An answer to a step.
 #[derive(Clone, Debug, PartialEq)]
@@ -556,5 +563,21 @@ fn context_of<'a, R: Recipe>(
         set_aside,
         flipped,
         default_number: R::default_number,
+    }
+}
+
+#[cfg(test)]
+mod on_curve_tests {
+    use super::*;
+    use curva_document::Unit;
+
+    /// Hand-worked: the reach is 1e-3 mm, which is 1e-6 m (1 m is 1000 mm), 1e-3 / 304.8 =
+    /// 3.28084e-6 ft and 1e-3 / 25.4 = 3.93701e-5 in. A millimetre model keeps 0.001.
+    #[test]
+    fn the_pick_reach_is_a_micrometre_in_every_unit() {
+        assert!((on_curve(Unit::Millimetres) - 1e-3).abs() < 1e-15);
+        assert!((on_curve(Unit::Metres) - 1e-6).abs() < 1e-15);
+        assert!((on_curve(Unit::Feet) - 3.280_84e-6).abs() < 1e-10);
+        assert!((on_curve(Unit::Inches) - 3.937_01e-5).abs() < 1e-9);
     }
 }

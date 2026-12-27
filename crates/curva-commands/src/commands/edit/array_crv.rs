@@ -6,6 +6,7 @@
 use crate::commands::{
     ask_objects, curve_at, geometry_failed, ghosts, objects_or_selection, unexpected,
 };
+use crate::recipe::on_curve;
 use crate::{Answer, Command, Kind, Live, Message, Request, Step};
 use curva_document::Document;
 use curva_kernel::{Curve, KernelError, Point, Similarity, Spline, cross, dot, gap, sub, unit};
@@ -14,8 +15,9 @@ use curva_kernel::{Curve, KernelError, Point, Similarity, Spline, cross, dot, ga
 const MOST_ITEMS: usize = 10_000;
 /// Most items previewed, so that a large array does not stall the window.
 const MOST_PREVIEWED: usize = 200;
-/// How far from a curve a picked point may be, in millimetres, to mean that curve.
-const ON_CURVE: f64 = 1e-3;
+/// How near the two ends of a path must be to count it as closed: 1e-3 model units, as `places`
+/// has no document to take the unit from.
+const CLOSED_GAP: f64 = 1e-3;
 
 const NO_ROTATION: &str = "NoRotation";
 const ROADLIKE: &str = "Roadlike";
@@ -72,7 +74,7 @@ fn places(path: &Curve, spacing: Spacing) -> Result<Vec<Point>, KernelError> {
         Spacing::Items(items) => {
             let closed = {
                 let samples = path.sample()?;
-                gap(samples[0], samples[samples.len() - 1]) < ON_CURVE
+                gap(samples[0], samples[samples.len() - 1]) < CLOSED_GAP
             };
             // An open curve needs at least one item to take the place of its start; zero items
             // would underflow the count.
@@ -230,7 +232,7 @@ impl Command for ArrayCrv {
         };
         match (&self.path, answer) {
             (None, Some(Answer::Point(at))) => {
-                let on = curve_at(doc, at, ON_CURVE).ok().flatten();
+                let on = curve_at(doc, at, on_curve(doc.state().unit)).ok().flatten();
                 let Some((_, path)) = on else {
                     return Step::Ask(Request::new("prompt.arraycrv.path", Kind::PickPart));
                 };

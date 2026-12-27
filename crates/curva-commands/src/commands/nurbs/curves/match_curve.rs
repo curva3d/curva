@@ -4,7 +4,7 @@ use super::support::*;
 use crate::Message;
 use crate::commands::arguments::*;
 use crate::commands::curve_at;
-use crate::recipe::{Context, Made, ON_CURVE, OptionDef, Recipe, StepDef, Value};
+use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef, Value, on_curve};
 use curva_document::Shape;
 use curva_kernel::{Point, Spline, dot};
 
@@ -104,8 +104,8 @@ impl Recipe for Match {
             return Ok(Made::default());
         };
         let (Some((id, a)), Some((b_id, b))) = (
-            curve_at(cx.doc, at_a, ON_CURVE).map_err(|e| failed(&e))?,
-            curve_at(cx.doc, at_b, ON_CURVE).map_err(|e| failed(&e))?,
+            curve_at(cx.doc, at_a, on_curve(cx.doc.state().unit)).map_err(|e| failed(&e))?,
+            curve_at(cx.doc, at_b, on_curve(cx.doc.state().unit)).map_err(|e| failed(&e))?,
         ) else {
             return Ok(Made::default());
         };

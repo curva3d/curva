@@ -31,9 +31,10 @@ fn height_at(cx: &Context<'_>) -> usize {
 /// The centre and the normal of the base for a point `at` picked on a curve: the curve's point
 /// nearest `at`, and the curve's direction there.
 pub(super) fn picked_frame(cx: &Context<'_>, at: Point) -> Option<(Point, Point)> {
-    let (_, curve) = crate::commands::curve_at(cx.doc, at, crate::recipe::ON_CURVE)
-        .ok()
-        .flatten()?;
+    let (_, curve) =
+        crate::commands::curve_at(cx.doc, at, crate::recipe::on_curve(cx.doc.state().unit))
+            .ok()
+            .flatten()?;
     let (centre, [x, y]) = perpendicular_frame(&curve, at)?;
     Some((centre, cross(x, y)))
 }
