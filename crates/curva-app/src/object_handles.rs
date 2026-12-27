@@ -67,9 +67,9 @@ pub(crate) struct Kind {
     pub(crate) matches: fn(&str) -> bool,
     /// The input that holds the points: `PATH` for a path, `BOUNDARY` for an outline.
     pub(crate) points: &'static str,
-    /// Whether the points are drawn as handles to move. False for a kind whose points another code
-    /// already moves (a wall's corners): its values still sit on the points.
-    pub(crate) path_handles: bool,
+    /// Which points are drawn as handles to move: none for a wall, whose corners the wall code moves;
+    /// only the base for a column, which moves whole; all for a beam.
+    pub(crate) point_handles: PointHandles,
     pub(crate) mover: Mover,
     pub(crate) allow: Allow,
     pub(crate) values: &'static [ValueHandle],
@@ -82,15 +82,15 @@ pub(crate) const KINDS: &[Kind] = &[
         points: PATH,
         mover: grips_mover,
         allow: allow_any,
-        path_handles: false,
+        point_handles: PointHandles::None,
         values: &[WALL_HEIGHT],
     },
     Kind {
         matches: is_column,
         points: PATH,
-        mover: grips_mover,
+        mover: column_mover,
         allow: allow_any,
-        path_handles: true,
+        point_handles: PointHandles::Base,
         values: &[],
     },
     Kind {
@@ -98,7 +98,7 @@ pub(crate) const KINDS: &[Kind] = &[
         points: PATH,
         mover: grips_mover,
         allow: allow_any,
-        path_handles: true,
+        point_handles: PointHandles::All,
         values: &[],
     },
 ];
@@ -173,6 +173,43 @@ fn kind_and_points(doc: &Document, object: u64) -> Option<(&'static Kind, Vec<Po
     let kind = KINDS.iter().find(|k| (k.matches)(&found.opo_type))?;
     let points = found.inputs.get(kind.points)?.clone();
     (points.len() >= 2).then_some((kind, points))
+}
+
+/// Which points of a kind show handles.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum PointHandles {
+    None,
+    Base,
+    All,
+}
+
+/// Moves a column by its base point in plan: both points shift by the same amount, so the column
+/// stays upright. Its top has no handle; the height grip sets it.
+pub(crate) fn column_mover(
+    doc: &mut Document,
+    object: u64,
+    key: &str,
+    index: usize,
+    to: Point,
+) -> Result<(), String> {
+    if index != 0 {
+        return Err("A column's top moves only by its height.".to_owned());
+    }
+    let from = doc
+        .opo_object(object)
+        .and_then(|o| o.inputs.get(key))
+        .and_then(|points| points.first())
+        .copied()
+        .ok_or_else(|| "That point is not there any more.".to_owned())?;
+    let delta = [to[0] - from[0], to[1] - from[1], 0.0];
+    doc.edit_opo(object, |o| {
+        if let Some(points) = o.inputs.get_mut(key) {
+            for p in points.iter_mut() {
+                *p = [p[0] + delta[0], p[1] + delta[1], p[2]];
+            }
+        }
+    });
+    Ok(())
 }
 
 /// The point an anchor names.
@@ -301,7 +338,7 @@ impl Curva {
             self.frames.object_value_drag = None;
             self.frames.object_point_drag = None;
         }
-        if kind.path_handles {
+        if kind.point_handles != PointHandles::None {
             self.paint_path_points(ui, Canvas { pane, rect, size }, object, kind, &points);
         }
         for (index, value) in kind.values.iter().enumerate() {
@@ -328,6 +365,9 @@ impl Curva {
         let Canvas { pane, rect, size } = view;
         let painter = grips::handle_painter(ui, rect);
         for (index, at) in points.iter().enumerate() {
+            if kind.point_handles == PointHandles::Base && index != 0 {
+                continue;
+            }
             let project = |p: Point| {
                 self.panes[pane]
                     .camera
@@ -615,8 +655,26 @@ mod tests {
     #[test]
     fn a_column_and_a_beam_have_path_handles_and_a_wall_does_not() {
         let kind_of = |name: &str| KINDS.iter().find(|k| (k.matches)(name));
-        assert!(kind_of(COLUMN_TYPE).is_some_and(|k| k.path_handles));
-        assert!(kind_of(BEAM_TYPE).is_some_and(|k| k.path_handles));
-        assert!(kind_of(WALL_TYPE).is_some_and(|k| !k.path_handles));
+        assert!(kind_of(COLUMN_TYPE).is_some_and(|k| k.point_handles == PointHandles::Base));
+        assert!(kind_of(BEAM_TYPE).is_some_and(|k| k.point_handles == PointHandles::All));
+        assert!(kind_of(WALL_TYPE).is_some_and(|k| k.point_handles == PointHandles::None));
+    }
+
+    /// Moving a column by its base shifts its top by the same plan amount, so the column stays
+    /// upright, and its top refuses a move.
+    #[test]
+    fn a_column_moves_whole_by_its_base_and_its_top_refuses() {
+        let mut doc = Document::default();
+        let path: Vec<Point> = vec![[0.0, 0.0, 0.0], [0.0, 0.0, 3000.0]];
+        let id = doc.add_opo(OpoObject::new(COLUMN_TYPE).with_input(PATH, path));
+        column_mover(&mut doc, id, PATH, 0, [1000.0, 500.0, 0.0]).expect("the base moves");
+        let points = doc
+            .opo_object(id)
+            .and_then(|o| o.inputs.get(PATH))
+            .cloned()
+            .expect("path");
+        assert_eq!(points[0], [1000.0, 500.0, 0.0]);
+        assert_eq!(points[1], [1000.0, 500.0, 3000.0]);
+        assert!(column_mover(&mut doc, id, PATH, 1, [0.0, 0.0, 3000.0]).is_err());
     }
 }
