@@ -35,6 +35,27 @@ impl FolderSeries {
     }
 }
 
+/// A sheet number split into its prefix, its trailing number and how many digits that is written
+/// with, such as `A-101` into `A-`, 101 and 3. `None` when it ends in no digits.
+fn split_number(text: &str) -> Option<(String, u64, u32)> {
+    let digits = text.len() - text.trim_end_matches(|c: char| c.is_ascii_digit()).len();
+    if digits == 0 {
+        return None;
+    }
+    let (prefix, number) = text.split_at(text.len() - digits);
+    Some((prefix.to_owned(), number.parse().ok()?, digits as u32))
+}
+
+/// The sheets a Renumber works on: a folder's, by its series, or the whole set in the order the
+/// sheets are listed, when no folder has a series.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum NumberScope {
+    /// The sheets of a folder with a number series.
+    Folder(String),
+    /// Every sheet, from the number the lowest sheet already has.
+    Whole,
+}
+
 impl Layout {
     /// The folder it is in, if any.
     #[must_use]
@@ -174,11 +195,93 @@ impl Document {
     /// Numbers the sheets of `folder` again by its series, as [`Self::folder_renumbering`] plans
     /// it. Returns how many sheets were numbered.
     pub fn renumber_folder(&mut self, folder: &str) -> usize {
-        let plan = self.folder_renumbering(folder);
+        self.renumber(&NumberScope::Folder(folder.to_owned()))
+    }
+
+    /// What renumbering `scope` does, as [`Self::folder_renumbering`] plans it: each sheet's id,
+    /// its number now and after, in the order the sheets are listed. For the whole set, the
+    /// series starts from the lowest number the sheets have and runs on in their order. Empty when
+    /// no sheet has a number to start from.
+    #[must_use]
+    pub fn renumbering(&self, scope: &NumberScope) -> Vec<(u64, String, String)> {
+        match scope {
+            NumberScope::Folder(folder) => self.folder_renumbering(folder),
+            NumberScope::Whole => self.whole_set_renumbering(),
+        }
+    }
+
+    /// Numbers the sheets of `scope` again, as [`Self::renumbering`] plans it. Returns how many
+    /// sheets were numbered.
+    pub fn renumber(&mut self, scope: &NumberScope) -> usize {
+        let plan = self.renumbering(scope);
         for (id, _, number) in &plan {
             self.set_layout_text(*id, NUMBER, number);
         }
         plan.len()
+    }
+
+    /// The whole set numbered in order, from the lowest number a sheet has: its prefix and digits
+    /// give the series. Empty when no sheet has a number.
+    fn whole_set_renumbering(&self) -> Vec<(u64, String, String)> {
+        let start = self
+            .layouts()
+            .iter()
+            .filter_map(|layout| layout.number().and_then(split_number))
+            .min_by_key(|(_, first, _)| *first);
+        let Some((prefix, first, digits)) = start else {
+            return Vec::new();
+        };
+        let series = FolderSeries {
+            prefix,
+            first,
+            digits,
+        };
+        self.layouts()
+            .iter()
+            .enumerate()
+            .map(|(index, layout)| {
+                let number = series.number(first.saturating_add(index as u64));
+                let old = layout.number().unwrap_or_default().to_owned();
+                (layout.id, old, number)
+            })
+            .collect()
+    }
+
+    /// Whether renumbering `scope` would change a sheet's number.
+    fn renumber_changes(&self, scope: &NumberScope) -> bool {
+        self.renumbering(scope)
+            .iter()
+            .any(|(_, old, new)| old != new)
+    }
+
+    /// Whether a Renumber of `scope` is offered: its numbers and the order of its sheets part
+    /// ways. A folder's series is offered for its own sheets; the whole set only when no folder
+    /// has a series.
+    #[must_use]
+    pub fn renumber_offered(&self, scope: &NumberScope) -> bool {
+        match scope {
+            NumberScope::Folder(folder) => {
+                self.folder_series(folder).is_some() && self.renumber_changes(scope)
+            }
+            NumberScope::Whole => {
+                self.state.layout_folder_series.is_empty() && self.renumber_changes(scope)
+            }
+        }
+    }
+
+    /// The Renumber offered for sheet `id` when its numbers and order part ways: its folder's, when
+    /// the folder has a series, else the whole set when no folder has one.
+    #[must_use]
+    pub fn renumber_offer(&self, id: u64) -> Option<NumberScope> {
+        let layout = self.layout(id)?;
+        if let Some(folder) = layout.folder() {
+            if self.folder_series(folder).is_some() {
+                let scope = NumberScope::Folder(folder.to_owned());
+                return self.renumber_offered(&scope).then_some(scope);
+            }
+        }
+        self.renumber_offered(&NumberScope::Whole)
+            .then_some(NumberScope::Whole)
     }
 
     /// Numbers a new sheet that has just been placed in a folder with a series, by the next free
@@ -370,5 +473,68 @@ mod tests {
         assert_eq!(doc.folder_series("Build"), Some(&construction_series()));
         doc.delete_layout_folder("Build");
         assert_eq!(doc.folder_series("Build"), None);
+    }
+
+    #[test]
+    fn a_move_keeps_the_numbers_and_renumber_is_offered_when_they_part_ways() {
+        let (mut doc, ids) = sheets(&["a", "b", "c"]);
+        for (id, number) in ids.iter().zip(["A-101", "A-102", "A-103"]) {
+            doc.set_layout_text(*id, NUMBER, number);
+        }
+        assert_eq!(
+            doc.renumber_offer(ids[0]),
+            None,
+            "the order and numbers agree"
+        );
+        // The third sheet moves up past the second: its number stays with it.
+        assert!(doc.step_layout(ids[2], false));
+        assert_eq!(order(&doc), ["a", "c", "b"]);
+        assert_eq!(numbered(&doc, ids[1]).as_deref(), Some("A-102"));
+        assert_eq!(numbered(&doc, ids[2]).as_deref(), Some("A-103"));
+        assert_eq!(doc.renumber_offer(ids[0]), Some(NumberScope::Whole));
+        assert_eq!(
+            doc.renumbering(&NumberScope::Whole),
+            [
+                (ids[0], "A-101".to_owned(), "A-101".to_owned()),
+                (ids[2], "A-103".to_owned(), "A-102".to_owned()),
+                (ids[1], "A-102".to_owned(), "A-103".to_owned()),
+            ]
+        );
+        assert_eq!(doc.renumber(&NumberScope::Whole), 3);
+        assert_eq!(
+            doc.renumber_offer(ids[0]),
+            None,
+            "renumbered, nothing to offer"
+        );
+    }
+
+    #[test]
+    fn a_folder_with_a_series_offers_its_own_renumber_and_the_whole_set_none() {
+        let (mut doc, ids) = sheets(&["a", "b", "c"]);
+        doc.add_layout_folder("Construction");
+        doc.place_layout(ids[0], Some("Construction"), None);
+        doc.place_layout(ids[1], Some("Construction"), None);
+        assert!(doc.set_folder_series("Construction", Some(construction_series())));
+        doc.set_layout_text(ids[0], NUMBER, "A-101");
+        doc.set_layout_text(ids[1], NUMBER, "A-102");
+        assert_eq!(doc.renumber_offer(ids[0]), None);
+        assert!(doc.step_layout(ids[1], false));
+        assert_eq!(order(&doc), ["c", "b", "a"]);
+        let scope = NumberScope::Folder("Construction".to_owned());
+        assert_eq!(doc.renumber_offer(ids[0]), Some(scope.clone()));
+        // The series is for the folder's sheets, so no whole-set Renumber is offered for a sheet
+        // outside it while a folder has a series.
+        assert_eq!(doc.renumber_offer(ids[2]), None);
+        assert_eq!(doc.renumber(&scope), 2);
+        assert_eq!(numbered(&doc, ids[1]).as_deref(), Some("A-101"));
+        assert_eq!(numbered(&doc, ids[0]).as_deref(), Some("A-102"));
+        assert_eq!(doc.renumber_offer(ids[0]), None);
+    }
+
+    #[test]
+    fn a_whole_set_with_no_numbers_offers_nothing() {
+        let (mut doc, ids) = sheets(&["a", "b"]);
+        assert!(doc.step_layout(ids[1], false));
+        assert_eq!(doc.renumber_offer(ids[0]), None);
     }
 }

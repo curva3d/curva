@@ -1608,10 +1608,13 @@ ui.layouts.folder_series = Number series…
 ui.layouts.renumber_folder = Renumber folder
 ui.layouts.renumber_ask = Renumber the sheets of {0}? The old and new numbers are listed below.
 ui.layouts.renumber_now = Renumber
+ui.layouts.renumber = Renumber
+ui.layouts.renumber_all_ask = Renumber all the sheets in their order? The old and new numbers are listed below.
 prompt.detail.corner = First corner of the detail
 prompt.detail.other_corner = Other corner
 prompt.detail.which = Details to change
 prompt.detail.scale = Scale (1:50, 2:1, 1/4" = 1'-0" or 1" = 20')
+done.layout_moved = Moved. The numbers stay.
 done.detail = Detail added at {0}.
 prompt.movedetail.which = Details to move
 prompt.movedetail.sheet = Sheet number or name to move them to

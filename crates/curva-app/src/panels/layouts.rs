@@ -5,7 +5,7 @@
 
 use super::layer_tools::name_matches;
 use crate::*;
-use curva_document::layout_folders::NUMBER;
+use curva_document::layout_folders::{NUMBER, NumberScope};
 use curva_document::layouts::{Layout, NameProblem, PAPER_SIZES, PaperUnit};
 use std::collections::BTreeSet;
 
@@ -29,9 +29,9 @@ pub(crate) struct LayoutsUi {
     picked: Option<Row>,
     /// The row being renamed.
     renaming: Option<Renaming>,
-    /// A folder about to be numbered again by its series, with each sheet's old and new number,
+    /// The sheets about to be numbered again, with each sheet's old and new number,
     /// until the dialog is answered.
-    renumbering: Option<(String, Vec<(u64, String, String)>)>,
+    renumbering: Option<(NumberScope, Vec<(u64, String, String)>)>,
     /// A layout clicked while it was picked, and when: it is renamed once that can no longer be
     /// the start of a double-click.
     clicked_again: Option<(u64, f64)>,
@@ -70,8 +70,8 @@ enum Asked {
     NewFolder,
     /// A folder's number series, typed on the command line as FolderSeries asks.
     Series(String),
-    /// A folder's sheets numbered again by its series, once the old and new numbers are shown.
-    RenumberFolder(String),
+    /// Sheets numbered again, once the old and new numbers are shown.
+    Renumber(NumberScope),
 }
 
 impl LayoutsUi {
@@ -222,7 +222,8 @@ impl Curva {
             asked = Some(Asked::Fold(name.to_owned()));
         }
         let say = |key: &'static str| self.text.render(&Message::new(key));
-        let has_series = self.doc.folder_series(name).is_some();
+        let scope = NumberScope::Folder(name.to_owned());
+        let offered = self.doc.renumber_offered(&scope);
         response.context_menu(|ui| {
             if ui.button(say("ui.layouts.rename")).clicked() {
                 asked = Some(Asked::Rename(row.clone()));
@@ -233,8 +234,8 @@ impl Curva {
                 ui.close();
             }
             let renumber = egui::Button::new(say("ui.layouts.renumber_folder"));
-            if ui.add_enabled(has_series, renumber).clicked() {
-                asked = Some(Asked::RenumberFolder(name.to_owned()));
+            if ui.add_enabled(offered, renumber).clicked() {
+                asked = Some(Asked::Renumber(scope.clone()));
                 ui.close();
             }
             ui.separator();
@@ -384,6 +385,12 @@ impl Curva {
                     asked = Some(Asked::Move(id, down));
                 }
             }
+            // Offered once the order and the numbers part ways, for the series this sheet is in.
+            if let Some(scope) = self.doc.renumber_offer(id) {
+                if ui.button(say("ui.layouts.renumber")).clicked() {
+                    asked = Some(Asked::Renumber(scope));
+                }
+            }
             ui.separator();
             ui.menu_button(say("ui.layouts.paper"), |ui| {
                 asked = paper_choices(ui, layout).or(asked.take());
@@ -443,9 +450,13 @@ impl Curva {
                 self.print_panel.choose(layouts_of(&self.doc, &row));
                 self.open_piece(crate::layout::Piece::Print);
             }
-            Asked::Move(id, down) => self.undoable(|doc| {
-                doc.step_layout(id, down);
-            }),
+            Asked::Move(id, down) => {
+                self.undoable(|doc| {
+                    doc.step_layout(id, down);
+                });
+                let said = self.text.render(&Message::new("done.layout_moved"));
+                self.processor.note(said);
+            }
             Asked::Rename(row) => self.rename_row(row),
             Asked::Renamed => self.renamed_row(),
             Asked::Place(id, folder, before) => {
@@ -478,23 +489,28 @@ impl Curva {
                 self.processor.submit(&mut self.doc, "FolderSeries");
                 self.processor.submit(&mut self.doc, &name);
             }
-            Asked::RenumberFolder(name) => {
-                let plan = self.doc.folder_renumbering(&name);
-                self.frames.layouts_ui.renumbering = Some((name, plan));
+            Asked::Renumber(scope) => {
+                let plan = self.doc.renumbering(&scope);
+                self.frames.layouts_ui.renumbering = Some((scope, plan));
             }
         }
     }
 
-    /// Asks before a folder's sheets are numbered again by its series, listing each sheet's old
-    /// and new number first. Renumbering is one undo step.
+    /// Asks before sheets are numbered again in order, listing each sheet's old and new number
+    /// first. Renumbering is one undo step.
     fn renumber_dialog(&mut self, ctx: &egui::Context) {
-        let Some((folder, plan)) = self.frames.layouts_ui.renumbering.clone() else {
+        let Some((scope, plan)) = self.frames.layouts_ui.renumbering.clone() else {
             return;
         };
-        let title = self.text.render(&Message::with(
-            "ui.layouts.renumber_ask",
-            vec![folder.clone()],
-        ));
+        let title = match &scope {
+            NumberScope::Folder(folder) => self.text.render(&Message::with(
+                "ui.layouts.renumber_ask",
+                vec![folder.clone()],
+            )),
+            NumberScope::Whole => self
+                .text
+                .render(&Message::new("ui.layouts.renumber_all_ask")),
+        };
         let choices = [
             ui_kit::main_choice(self.text.render(&Message::new("ui.layouts.renumber_now"))),
             ui_kit::other_choice(self.text.render(&Message::new("ui.layouts.cancel"))),
@@ -511,7 +527,7 @@ impl Curva {
         self.frames.layouts_ui.renumbering = None;
         if answer == 0 {
             self.undoable(|doc| {
-                doc.renumber_folder(&folder);
+                doc.renumber(&scope);
             });
         }
     }
