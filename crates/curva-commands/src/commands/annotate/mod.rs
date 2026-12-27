@@ -14,6 +14,7 @@ pub(crate) mod leader;
 pub(crate) mod measure;
 pub(crate) mod ordinate;
 pub(crate) mod radial;
+pub(crate) mod number;
 pub(crate) mod space;
 pub(crate) mod styles;
 pub(crate) mod tag;
@@ -25,6 +26,7 @@ pub(crate) mod text;
 pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     listed!("Text", [], true, true, text::Text),
     recipe!("Tag", [], true, tag::Tag),
+    recipe!("Number", [], true, number::Number),
     recipe!("Table", [], true, table::Table),
     recipe!("TableContinue", [], true, table::ContinueTable),
     recipe!("Space", [], true, space::Space),
