@@ -339,8 +339,69 @@ impl Document {
         let Some(to) = self.layout_neighbour(id, down) else {
             return false;
         };
+        let series = self.number_series();
         self.state.layouts.swap(from, to);
+        self.renumber_after_reorder(series);
         true
+    }
+
+    /// The sheets in the order the Layouts panel lists them: those in no folder first, then each
+    /// folder's, in the model's order within each. Any sheet a folder list leaves out goes last.
+    #[must_use]
+    pub fn panel_order(&self) -> Vec<u64> {
+        let folders = self.layout_folders();
+        let mut ids: Vec<u64> = Vec::new();
+        for folder in std::iter::once(None).chain(folders.iter().map(|f| Some(f.as_str()))) {
+            ids.extend(
+                self.state
+                    .layouts
+                    .iter()
+                    .filter(|layout| layout.folder() == folder)
+                    .map(|layout| layout.id),
+            );
+        }
+        for layout in &self.state.layouts {
+            if !ids.contains(&layout.id) {
+                ids.push(layout.id);
+            }
+        }
+        ids
+    }
+
+    /// Gives every sheet `prefix` and its place in the panel's order from `first`, as `A-101`,
+    /// `A-102` and so on. Returns how many sheets were numbered.
+    pub fn number_in_panel_order(&mut self, prefix: &str, first: u64) -> usize {
+        let ids = self.panel_order();
+        for (index, id) in ids.iter().enumerate() {
+            let number = format!("{prefix}{}", first + index as u64);
+            self.set_layout_text(*id, crate::layout_folders::NUMBER, &number);
+        }
+        ids.len()
+    }
+
+    /// The prefix and first number that the sheets' numbers make in the panel's order, when every
+    /// sheet has the number `number_in_panel_order` would give it. None otherwise, such as when a
+    /// sheet is unnumbered or was numbered by hand.
+    #[must_use]
+    pub fn number_series(&self) -> Option<(String, u64)> {
+        let ids = self.panel_order();
+        let first = self.layout(*ids.first()?)?.number()?;
+        let digits = first.len() - first.trim_end_matches(|c: char| c.is_ascii_digit()).len();
+        let prefix = &first[..first.len() - digits];
+        let start: u64 = first[first.len() - digits..].parse().ok()?;
+        let in_series = ids.iter().enumerate().all(|(index, id)| {
+            let expected = format!("{prefix}{}", start + index as u64);
+            self.layout(*id).and_then(Layout::number) == Some(expected.as_str())
+        });
+        in_series.then(|| (prefix.to_owned(), start))
+    }
+
+    /// After a sheet moved, renumbers the sheets in their new order when they were numbered as a
+    /// series before the move (`series` from `number_series`). Other numbers are left as they are.
+    fn renumber_after_reorder(&mut self, series: Option<(String, u64)>) {
+        if let Some((prefix, first)) = series {
+            self.number_in_panel_order(&prefix, first);
+        }
     }
 
     /// Adds a layout of `paper`, landscape or portrait, at the end; returns its id.
@@ -455,9 +516,11 @@ impl Document {
     /// Moves a layout to `to` in the order.
     pub fn move_layout(&mut self, id: u64, to: usize) {
         if let Some(from) = self.state.layouts.iter().position(|l| l.id == id) {
+            let series = self.number_series();
             let layout = self.state.layouts.remove(from);
             let to = to.min(self.state.layouts.len());
             self.state.layouts.insert(to, layout);
+            self.renumber_after_reorder(series);
         }
     }
 
