@@ -284,12 +284,17 @@ pub(crate) fn bulged(
 }
 
 /// What an import is reading into: the model, and the layers and blocks made so far.
+mod fonts;
+mod sheets;
+
 pub(crate) struct Reader<'a> {
     cad: &'a CadDocument,
     layers: BTreeMap<String, u64>,
     blocks: BTreeMap<String, Option<u64>>,
     /// Linetypes Curva does not have, by name, and how many layers and objects used them.
     unknown_linetypes: BTreeMap<String, usize>,
+    /// Texts whose style names a font Curva does not keep.
+    fonts_dropped: usize,
 }
 
 impl Reader<'_> {
@@ -572,13 +577,22 @@ impl Reader<'_> {
     /// What one entity becomes, and the kind it is reported as.
     fn shapes(&mut self, doc: &mut Document, entity: &EntityType) -> (Vec<Shape>, &'static str) {
         match entity {
-            EntityType::Text(text) => (
-                annotation::text_in(text)
-                    .map(|t| Shape::Annotation(Annotation::Text(t)))
-                    .into_iter()
-                    .collect(),
-                "texts",
-            ),
+            EntityType::Text(text) => {
+                let font = self.font_of(&text.style);
+                if font.is_none() && self.has_font(&text.style) {
+                    self.fonts_dropped += 1;
+                }
+                (
+                    annotation::text_in(text)
+                        .map(|mut t| {
+                            t.font = font;
+                            Shape::Annotation(Annotation::Text(t))
+                        })
+                        .into_iter()
+                        .collect(),
+                    "texts",
+                )
+            }
             EntityType::MText(text) => (
                 annotation::mtext_in(text)
                     .map(|t| Shape::Annotation(Annotation::Text(t)))
@@ -606,6 +620,10 @@ impl Reader<'_> {
                 "leaders",
             ),
             EntityType::MultiLeader(m) => (self.multileader(doc, m), "leaders"),
+            // A reference to another file: its drawing is not read, so it is left out and said so.
+            EntityType::Insert(insert) if self.is_external_reference(&insert.block_name) => {
+                (Vec::new(), "external references")
+            }
             EntityType::Insert(insert) => match self.block(doc, &insert.block_name) {
                 Some(definition) if insert.column_count <= 1 && insert.row_count <= 1 => (
                     vec![Shape::Instance(curva_document::Instance {
@@ -643,6 +661,7 @@ pub fn import(cad: &CadDocument, doc: &mut Document) -> Report {
         layers: BTreeMap::new(),
         blocks: BTreeMap::new(),
         unknown_linetypes: BTreeMap::new(),
+        fonts_dropped: 0,
     };
     // Every layer in the LAYER table, with something on it or not, in the file's order, as Rhino
     // reads them (#1052).
@@ -677,6 +696,12 @@ pub fn import(cad: &CadDocument, doc: &mut Document) -> Report {
             continue;
         }
         reader.block(doc, &record.name);
+    }
+    if reader.fonts_dropped > 0 {
+        report.skipped.push((
+            "text fonts, which Curva does not keep (drawn in its own type)".to_owned(),
+            reader.fonts_dropped,
+        ));
     }
     for (name, uses) in reader.unknown_linetypes {
         report.skipped.push((
@@ -745,130 +770,7 @@ impl Reader<'_> {
             Report::count(&mut report.brought, "texts");
         }
     }
-
-    /// A layout: its sheet, its paper space's drawing on it, and its viewports as details. The
-    /// first viewport of a paper space is its own, the size of the sheet; the others are its
-    /// details (AutoCAD DXF Reference, "VIEWPORT").
-    fn sheet(&mut self, doc: &mut Document, sheet: &layouts::LayoutIn, report: &mut Report) {
-        let model_mm = doc.state().unit.millimetres();
-        let id = doc.add_layout_sized(
-            sheet.name.clone(),
-            sheet.size,
-            curva_document::layouts::PaperUnit::Millimetres,
-        );
-        doc.set_space(Some(id));
-        let mut own_seen = false;
-        let cad = self.cad;
-        for run in meshes::runs(cad.entities_in_block(&sheet.block)) {
-            let Some(&entity) = run.first() else {
-                continue;
-            };
-            if matches!(entity, EntityType::Block(_) | EntityType::BlockEnd(_)) {
-                continue;
-            }
-            let layer = self.layer(doc, &entity.common().layer);
-            if let Some(viewport) = layouts::is_viewport(entity) {
-                if !own_seen {
-                    own_seen = true;
-                    continue;
-                }
-                if let Some((frame, mut detail)) = layouts::viewport_in(viewport, model_mm) {
-                    // The layers frozen in this viewport only are hidden in the detail.
-                    for handle in &viewport.frozen_layers {
-                        let name = cad
-                            .layers
-                            .iter()
-                            .find(|l| l.handle == *handle)
-                            .map(|l| l.name.clone());
-                        if let Some(name) = name {
-                            detail.hidden_layers.push(self.layer(doc, &name));
-                        }
-                    }
-                    detail.frame =
-                        doc.add_shape_on(shifted(Shape::Curve(frame), sheet.offset), Some(layer));
-                    doc.add_detail(id, detail);
-                    Report::count(&mut report.brought, "details");
-                }
-                continue;
-            }
-            self.entity(doc, &run, Some(layer), sheet.offset, report);
-        }
-    }
 }
-
 #[cfg(test)]
-mod tests {
-    /// A DXF in centimetres comes in at its real size: a 100-unit line is 1000 mm. Curva has no
-    /// centimetre unit, so the drawing is scaled to millimetres when it is read.
-    #[test]
-    fn a_drawing_in_centimetres_comes_in_at_its_real_size() {
-        let text = "0\nSECTION\n2\nHEADER\n9\n$INSUNITS\n70\n5\n0\nENDSEC\n0\nSECTION\n2\nENTITIES\n0\nLINE\n8\n0\n10\n0\n20\n0\n30\n0\n11\n100\n21\n0\n31\n0\n0\nENDSEC\n0\nEOF\n";
-        let cad = crate::read(text.as_bytes(), Format::Dxf).unwrap();
-        let mut doc = Document::default();
-        import(&cad, &mut doc);
-        let bounds = doc.state().objects[0].shape.bounds().unwrap();
-        assert!((bounds.1[0] - 1000.0).abs() < 1e-6, "{bounds:?}");
-        assert_eq!(doc.state().unit, curva_document::Unit::Millimetres);
-    }
-
-    use super::*;
-    #[test]
-    fn a_dwg_that_reads_whole_leaves_nothing_out() {
-        let mut doc = Document::default();
-        doc.add_shape_on(
-            Shape::Curve(Curve::line([0.0; 3], [10.0, 0.0, 0.0]).unwrap()),
-            None,
-        );
-        let (bytes, _) = export(&doc, None, Format::Dwg).unwrap();
-        let drawing = read_drawing(&bytes, Format::Dwg).unwrap();
-        assert!(drawing.lost.is_none());
-        let mut back = Document::default();
-        let report = import(&drawing.cad, &mut back);
-        assert!(report.skipped.is_empty(), "{:?}", report.skipped);
-    }
-
-    #[test]
-    fn bytes_that_are_not_a_drawing_are_an_error() {
-        for bytes in [&b""[..], &b"not a drawing at all"[..]] {
-            assert!(read_drawing(bytes, Format::Dwg).is_err());
-        }
-    }
-
-    #[test]
-    fn a_dwg_the_reader_refuses_gets_its_plain_key_and_keeps_its_own_words() {
-        match read_drawing(b"not a drawing at all", Format::Dwg) {
-            Err(ReadFailure::Refused { key, reader }) => {
-                assert_eq!(key, NOT_A_DWG);
-                assert!(reader.contains("Unsupported CAD version"), "{reader}");
-            }
-            Err(other) => panic!("expected a refused DWG, got {other:?}"),
-            Ok(_) => panic!("a file that is not a DWG was read"),
-        }
-    }
-
-    #[test]
-    fn an_empty_dwg_is_incomplete_rather_than_unsupported() {
-        match read_drawing(&[], Format::Dwg) {
-            Err(ReadFailure::Refused { key, .. }) => assert_eq!(key, INCOMPLETE),
-            Err(other) => panic!("expected a refused DWG, got {other:?}"),
-            Ok(_) => panic!("an empty file was read"),
-        }
-    }
-
-    #[test]
-    fn the_key_follows_the_readers_error() {
-        let cut_off = std::io::Error::new(
-            std::io::ErrorKind::UnexpectedEof,
-            "failed to fill whole buffer",
-        );
-        assert_eq!(
-            refusal_key(&DxfError::UnsupportedVersion("AC1009".to_owned())),
-            NOT_A_DWG
-        );
-        assert_eq!(refusal_key(&DxfError::Io(cut_off)), INCOMPLETE);
-        assert_eq!(
-            refusal_key(&DxfError::Parse("bad record".to_owned())),
-            UNREADABLE
-        );
-    }
-}
+#[path = "import_tests.rs"]
+mod tests;

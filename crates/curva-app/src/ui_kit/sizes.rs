@@ -136,7 +136,7 @@ pub(crate) const OPTION_ROW: f32 = OPTION_HEIGHT + CHIP_GAP;
 pub(crate) const COMMAND_WIDTH: f32 = 560.0;
 pub(crate) const COMMAND_LEAST: f32 = 360.0;
 /// Narrower than this between the two, it takes a row of its own over them.
-pub(crate) const COMMAND_SQUEEZED: f32 = 240.0;
+pub(crate) const COMMAND_SQUEEZED: f32 = 260.0;
 /// The least room for typing before a command's options go on a row of their own.
 pub(crate) const TYPING_ROOM: f32 = 90.0;
 /// The bar at the bottom left, with the level, the pointer's place and the layer, and how narrow
@@ -154,11 +154,30 @@ pub(crate) const CHEVRON_ROOM: f32 = 20.0;
 /// The radius of the dot in a layer's colour before its name, and the room it takes.
 pub(crate) const LAYER_DOT: f32 = 4.5;
 pub(crate) const LAYER_DOT_ROOM: f32 = 2.0 * LAYER_DOT + CONTROL_PAD;
+/// The bar at the bottom right until it has been measured.
+pub(crate) const CORNER_WIDTH: f32 = 250.0;
+/// The view's buttons over that bar: how tall and wide theirs is, and the gap under it.
+pub(crate) const NAVIGATION_HEIGHT: f32 = ROW + 2.0 * NAVIGATION_PAD;
+pub(crate) const NAVIGATION_WIDTH: f32 = 3.0 * VIEW_BUTTON + 2.0 * NAVIGATION_PAD;
+pub(crate) const NAVIGATION_PAD: f32 = 6.0;
+pub(crate) const VIEW_BUTTON: f32 = 40.0;
+pub(crate) const CORNER_GAP: f32 = 8.0;
+/// The row of the open views' tabs over the command line: how tall it is, the room inside it and
+/// the gap under it.
+pub(crate) const VIEW_TABS_HEIGHT: f32 = ROW + 2.0 * VIEW_TABS_PAD;
+pub(crate) const VIEW_TABS_PAD: f32 = 3.0;
+pub(crate) const VIEW_TABS_GAP: f32 = 10.0;
+/// The most of a view's name its tab shows, and the room the cross on the one in use takes.
+pub(crate) const VIEW_TAB_NAME: f32 = 160.0;
+pub(crate) const VIEW_TAB_CLOSE: f32 = 20.0;
+/// A window narrower than this leaves out what can be said on hover.
+pub(crate) const NARROW_WINDOW: f32 = 1240.0;
 /// How wide the list of object snaps is.
 pub(crate) const SNAPS_WIDTH: f32 = 280.0;
 /// The narrowest the Display panel opens at: its two halves, the display mode and the view,
 /// each wide enough for the longest name, "View: Perspective" and its arrow (#470, #471).
 pub(crate) const DISPLAY_WIDTH: f32 = 290.0;
+pub(crate) const DISPLAY_HEIGHT: f32 = 64.0;
 /// The width of the Layers and Properties column in the standard layout, which the agent panel
 /// below it shares so their edges line up (spec `feedback-0.4.2.md` §5). Wider than the 325 it
 /// was, which left long layer names hard to read (#488).
@@ -172,6 +191,8 @@ pub(crate) const OLD_COMMAND_HEIGHT: f32 = 128.0;
 pub(crate) const OLD_COMMAND_WIDTH: f32 = 720.0;
 /// Where the Display panel stood in layouts saved up to 0.2.0, taken as never moved.
 pub(crate) const OLD_DISPLAY_CORNER: egui::Vec2 = egui::vec2(24.0, 140.0);
+/// Where the Display panel opens: under the command bar, on the left.
+pub(crate) const DISPLAY_CORNER: egui::Vec2 = egui::vec2(GAP, GAP + COMMAND_TABS_HEIGHT + GAP);
 /// The size a panel brought back without a standard place opens at, as Settings does.
 pub(crate) const FLOATING_STANDARD: egui::Vec2 = egui::vec2(560.0, 460.0);
 /// The smallest a panel can be made.
@@ -277,6 +298,18 @@ pub(crate) const STYLE_LIST_HEIGHT: f32 = 170.0;
 pub(crate) const VIEW_TITLE_HEIGHT: f32 = 22.0;
 /// Between one viewport and the next.
 pub(crate) const PANE_GAP: f32 = 2.0;
+/// How wide the strip is that drags a divider, the bar in it to hold, and the point where two
+/// cross.
+pub(crate) const DIVIDER_REACH: f32 = 12.0;
+pub(crate) const DIVIDER_GRIP: egui::Vec2 = egui::vec2(5.0, 40.0);
+pub(crate) const POINT_GRIP: f32 = 4.5;
+/// How near half way a divider holds there.
+pub(crate) const DIVIDER_HOLD: f32 = 8.0;
+/// The least part of the width and of the height a view keeps beside a divider.
+pub(crate) const LEAST_ACROSS: f32 = 0.15;
+pub(crate) const LEAST_DOWN: f32 = 0.18;
+/// From a divider to the name of the view beside it.
+pub(crate) const HEAD_GAP: f32 = 14.0;
 /// How far a left press must travel to draw a selection box and not be a click.
 pub(crate) const BOX_MIN_DRAG: f32 = 6.0;
 /// The size of the mark on a snap point.
@@ -298,3 +331,14 @@ pub(crate) const HANDLES_MIN: f32 = 80.0;
 pub(crate) const DIMENSION_LABEL_FIT: f32 = 40.0;
 /// How far a number that does not fit moves out from its line, in pixels.
 pub(crate) const DIMENSION_LABEL_OUT: f32 = 16.0;
+
+/// A grip's side, in points (the square or the ring of a handle).
+pub(crate) const GRIP_SIDE: f32 = 9.0;
+/// How near the pointer must be to a grip before it reacts, in points.
+pub(crate) const REACH_PX: f32 = 16.0;
+/// The clear space kept around the gumball, in points.
+pub(crate) const GUMBALL_CLEAR_PX: f32 = 24.0;
+/// The clear space an arrow keeps from the points it must not cover, in points.
+pub(crate) const ARROW_CLEAR: f32 = 10.0;
+/// How far an arrow steps when it moves aside, in points.
+pub(crate) const ARROW_STEP: f32 = 14.0;
