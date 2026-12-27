@@ -28,6 +28,9 @@ pub(crate) fn write_described_block(
 ) -> Result<(), String> {
     let mut record = BlockRecord::new(name);
     record.handle = cad.allocate_handle();
+    // The ENDBLK marker needs a handle of its own: without one the file names handle 0 there, and
+    // readers such as ezdxf refuse it.
+    record.block_end_handle = cad.allocate_handle();
     record.description = description.to_owned();
     let owner = record.handle;
     cad.block_records.add(record).map_err(|e| e.to_string())?;

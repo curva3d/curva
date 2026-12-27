@@ -29,10 +29,11 @@ impl Recipe for MergeAllFaces {
                 made.replace.push((id, Shape::Body(after_body)));
             }
         }
-        made.message = Some(Message::with(
-            "done.mergeallfaces",
-            vec![merged.to_string()],
-        ));
+        made.message = Some(if merged == 0 {
+            Message::new("done.mergeallfaces_none")
+        } else {
+            Message::with("done.mergeallfaces", vec![merged.to_string()])
+        });
         Ok(made)
     }
 }
