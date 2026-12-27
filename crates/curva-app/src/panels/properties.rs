@@ -276,7 +276,7 @@ impl Curva {
             ui.add(egui::DragValue::new(&mut depth_mm).range(1.0..=100_000.0));
         });
         let mut flip = line.flip;
-        ui.checkbox(&mut flip, say("ui.sectionline.flip"));
+        ui_kit::toggle(ui, &mut flip, say("ui.sectionline.flip"));
         let depth = depth_mm / unit_mm;
         if flip != line.flip {
             self.undoable(|doc| {
@@ -527,23 +527,29 @@ impl Curva {
                 );
             }
             Shape::Curve(curve) => {
-                let (id, line) = (object.id, self.doc.section_line_settings(object.id));
-                ui.label(self.text.render(&Message::new(curve_kind(curve))));
-                if let Ok(length) = curve.length() {
-                    ui.label(self.text.render(&Message::with(
-                        "ui.properties.length",
-                        vec![format!("{length:.3}")],
-                    )));
-                }
-                if let Some(line) = line {
-                    self.section_line_properties(ui, id, &line);
-                }
+                let curve = curve.clone();
+                self.curve_properties(ui, id, &curve);
             }
             Shape::Body(_) => {
                 self.body_properties(ui, id);
             }
         }
         self.made_from_property(ui, id);
+    }
+
+    /// A curve: its kind and length, and for a section line its settings.
+    fn curve_properties(&mut self, ui: &mut egui::Ui, id: u64, curve: &Curve) {
+        let line = self.doc.section_line_settings(id);
+        ui.label(self.text.render(&Message::new(curve_kind(curve))));
+        if let Ok(length) = curve.length() {
+            ui.label(self.text.render(&Message::with(
+                "ui.properties.length",
+                vec![format!("{length:.3}")],
+            )));
+        }
+        if let Some(line) = line {
+            self.section_line_properties(ui, id, &line);
+        }
     }
 
     /// The row "Made from" for an object that remembers how it was made: a button for each curve

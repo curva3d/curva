@@ -288,13 +288,7 @@ fn marks_of(
                 state,
                 object.space,
             );
-            let filled: Vec<&Curve> = drawing.fills.iter().flatten().collect();
-            for piece in drawing.lines.iter().filter(|c| !filled.contains(c)) {
-                if let Ok(points) = piece.sample() {
-                    line(&points, None, marks);
-                }
-            }
-            fill_marks(&drawing.fills, placing, colour, object.id, marks);
+            section_marks(&drawing, &line, placing, colour, object.id, marks);
             continue;
         }
         match &shape {
@@ -323,17 +317,32 @@ fn marks_of(
                 if let curva_document::annotation::Annotation::Text(text) = &shown {
                     text_marks(text, placing, Some(object.id), marks);
                 }
-                // Letters and arrowheads print filled; their outlines are not drawn again.
-                let filled: Vec<&Curve> = drawing.fills.iter().flatten().collect();
-                for curve in drawing.lines.iter().filter(|c| !filled.contains(c)) {
-                    if let Ok(points) = curve.sample() {
-                        line(&points, None, marks);
-                    }
-                }
-                fill_marks(&drawing.fills, placing, colour, object.id, marks);
+                section_marks(&drawing, &line, placing, colour, object.id, marks);
             }
         }
     }
+}
+
+/// Adds a run of points as a line mark.
+type LineFn<'a> = dyn Fn(&[Point], Option<&Curve>, &mut Vec<Mark>) + 'a;
+
+/// The marks of a drawn annotation or section line: its outlines as lines, and its filled parts
+/// as fills. Letters and arrowheads print filled, so their outlines are not drawn again.
+fn section_marks(
+    drawing: &curva_document::shape::AnnotationDrawing,
+    line: &LineFn<'_>,
+    placing: &Placing<'_>,
+    colour: Colour,
+    id: u64,
+    marks: &mut Vec<Mark>,
+) {
+    let filled: Vec<&Curve> = drawing.fills.iter().flatten().collect();
+    for curve in drawing.lines.iter().filter(|c| !filled.contains(c)) {
+        if let Ok(points) = curve.sample() {
+            line(&points, None, marks);
+        }
+    }
+    fill_marks(&drawing.fills, placing, colour, id, marks);
 }
 
 /// A text annotation's lines as invisible text where its outlines are, so a reader can search and

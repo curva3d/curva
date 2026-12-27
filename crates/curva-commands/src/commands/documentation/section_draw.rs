@@ -245,6 +245,7 @@ mod tests {
     use crate::commands::run;
     use curva_document::{Document, Object};
     use curva_kernel::Body;
+    use curva_kernel::Curve;
 
     /// The drawn lines: the ones that remember the section line they came from.
     fn drawn(doc: &Document) -> Vec<&Object> {

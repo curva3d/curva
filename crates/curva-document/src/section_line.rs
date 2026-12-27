@@ -147,20 +147,30 @@ pub fn section_line_drawing(
     space: Option<u64>,
 ) -> AnnotationDrawing {
     let mut drawing = AnnotationDrawing::default();
-    let Some(&first) = points.first() else {
-        return drawing;
-    };
-    let Some(&last) = points.last() else {
+    let (Some(&first), Some(&last)) = (points.first(), points.last()) else {
         return drawing;
     };
     if points.len() < 2 {
         return drawing;
     }
     let u = mark_unit(state, space);
-    let dash = DASH_MM * u;
-    let mut lines = Vec::new();
+    for (a, b) in dashes(points, DASH_MM * u) {
+        if let Ok(curve) = Curve::line(a, b) {
+            drawing.lines.push(curve);
+        }
+    }
+    end_circles(line, points, first, last, state, space, u, &mut drawing);
+    if !line.arrows_stored {
+        arrows(line, first, last, u, &mut drawing);
+    }
+    drawing
+}
 
-    // A dash in from each end, and across each bend.
+/// Short dashes: one in from each end, and one across each bend.
+fn dashes(points: &[Point], dash: f64) -> Vec<(Point, Point)> {
+    let mut lines = Vec::new();
+    let first = points[0];
+    let last = points[points.len() - 1];
     if let Some(inward) = unit_between(first, points[1]) {
         lines.push((first, offset(first, inward, dash)));
     }
@@ -181,13 +191,21 @@ pub fn section_line_drawing(
             ));
         }
     }
-    for (a, b) in lines {
-        if let Ok(curve) = Curve::line(a, b) {
-            drawing.lines.push(curve);
-        }
-    }
+    lines
+}
 
-    // A circle at each end, beyond it, with the reference in it.
+/// A circle at each end, beyond it, with the reference in it.
+#[allow(clippy::too_many_arguments)]
+fn end_circles(
+    line: &SectionLine,
+    points: &[Point],
+    first: Point,
+    last: Point,
+    state: &State,
+    space: Option<u64>,
+    u: f64,
+    drawing: &mut AnnotationDrawing,
+) {
     let radius = CIRCLE_MM * u / 2.0;
     for (end, outward) in [
         (first, unit_between(points[1], first)),
@@ -214,25 +232,25 @@ pub fn section_line_drawing(
             drawing.fills.extend(words.fills);
         }
     }
+}
 
-    // An arrow at each end, on the side the section looks to.
-    if !line.arrows_stored
-        && let Some(along) = unit_between(first, last)
-    {
-        let sign = if line.flip { -1.0 } else { 1.0 };
-        let normal: Point = [-along[1] * sign, along[0] * sign, 0.0];
-        let size = ARROW_MM * u;
-        for end in [first, last] {
-            let tip = offset(end, normal, size);
-            let base_a = offset(end, along, size / 2.0);
-            let base_b = offset(end, along, -size / 2.0);
-            if let Ok(head) = Curve::polyline(vec![tip, base_a, base_b], true) {
-                drawing.lines.push(head.clone());
-                drawing.fills.push(vec![head]);
-            }
+/// An arrow at each end, on the side the section looks to.
+fn arrows(line: &SectionLine, first: Point, last: Point, u: f64, drawing: &mut AnnotationDrawing) {
+    let Some(along) = unit_between(first, last) else {
+        return;
+    };
+    let sign = if line.flip { -1.0 } else { 1.0 };
+    let normal: Point = [-along[1] * sign, along[0] * sign, 0.0];
+    let size = ARROW_MM * u;
+    for end in [first, last] {
+        let tip = offset(end, normal, size);
+        let base_a = offset(end, along, size / 2.0);
+        let base_b = offset(end, along, -size / 2.0);
+        if let Ok(head) = Curve::polyline(vec![tip, base_a, base_b], true) {
+            drawing.lines.push(head.clone());
+            drawing.fills.push(vec![head]);
         }
     }
-    drawing
 }
 
 impl Document {
@@ -390,7 +408,7 @@ impl Document {
 
 #[cfg(test)]
 mod tests {
-    use super::{DASH_MM, DEPTH_KEY, REFERENCE_KEY, VIEWER_KEY, reference_name};
+    use super::{DEPTH_KEY, REFERENCE_KEY, VIEWER_KEY, reference_name};
     use crate::Document;
     use curva_kernel::Curve;
 
@@ -469,6 +487,5 @@ mod tests {
             longest < 10000.0 / 2.0,
             "a mark is not the whole line: {longest}"
         );
-        assert!(DASH_MM > 0.0);
     }
 }
