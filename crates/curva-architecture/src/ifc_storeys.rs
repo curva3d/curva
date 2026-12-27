@@ -77,35 +77,13 @@ pub(crate) fn file(
             &[members],
         );
     }
-    // Each built wall's level: a run makes one wall for each of its straight pieces, in order.
-    let of_wall = runs.iter().zip(on).flat_map(|(run, level)| {
-        let pieces = walls::pieces(std::slice::from_ref(run)).2;
-        std::iter::repeat_n(*level, pieces.iter().flatten().count())
-    });
-    let lowest_first = levels.highest_first().into_iter().rev();
-    let mut storeys: Vec<Level<'_>> = lowest_first
+    let mut storeys: Vec<Level<'_>> = levels
+        .highest_first()
+        .into_iter()
+        .rev()
         .map(|l| Level::new(Some(l.id), &l.name, l.elevation * unit_mm))
         .collect();
-    for (mut wall, level) in built.walls.into_iter().zip(of_wall) {
-        let at = storey_of(&mut storeys, level);
-        wall.base -= storeys[at].elevation;
-        storeys[at].walls.push(wall);
-    }
-    for (level, mut slab) in slabs {
-        let at = storey_of(&mut storeys, level);
-        slab.bottom -= storeys[at].elevation;
-        storeys[at].slabs.push(slab);
-    }
-    for proxy in proxies {
-        let at = storey_of(&mut storeys, None);
-        storeys[at].proxies.push(proxy);
-    }
-    for (level, mut member) in members {
-        let at = storey_of(&mut storeys, level);
-        member.start[2] -= storeys[at].elevation;
-        member.end[2] -= storeys[at].elevation;
-        storeys[at].members.push(member);
-    }
+    place(&mut storeys, built.walls, runs, on, slabs, proxies, members);
     let proxies: Vec<Vec<Proxy>> = storeys
         .iter_mut()
         .map(|s| std::mem::take(&mut s.proxies))
@@ -134,6 +112,44 @@ pub(crate) fn file(
         &proxies,
         &members,
     )
+}
+
+/// Puts each wall, slab, proxy and member on the storey of its level (a proxy with no level on the
+/// first storey). Walls and slabs and members move down to their storey's level.
+fn place(
+    storeys: &mut Vec<Level<'_>>,
+    walls: Vec<Wall>,
+    runs: &[Run],
+    on: &[Option<u64>],
+    slabs: Vec<(Option<u64>, Slab)>,
+    proxies: Vec<Proxy>,
+    members: Vec<(Option<u64>, Member)>,
+) {
+    // Each built wall's level: a run makes one wall for each of its straight pieces, in order.
+    let of_wall = runs.iter().zip(on).flat_map(|(run, level)| {
+        let pieces = walls::pieces(std::slice::from_ref(run)).2;
+        std::iter::repeat_n(*level, pieces.iter().flatten().count())
+    });
+    for (mut wall, level) in walls.into_iter().zip(of_wall) {
+        let at = storey_of(storeys, level);
+        wall.base -= storeys[at].elevation;
+        storeys[at].walls.push(wall);
+    }
+    for (level, mut slab) in slabs {
+        let at = storey_of(storeys, level);
+        slab.bottom -= storeys[at].elevation;
+        storeys[at].slabs.push(slab);
+    }
+    for proxy in proxies {
+        let at = storey_of(storeys, None);
+        storeys[at].proxies.push(proxy);
+    }
+    for (level, mut member) in members {
+        let at = storey_of(storeys, level);
+        member.start[2] -= storeys[at].elevation;
+        member.end[2] -= storeys[at].elevation;
+        storeys[at].members.push(member);
+    }
 }
 
 #[cfg(test)]
