@@ -603,6 +603,7 @@ mod tests {
         "Slab",
         // Needs two corners before there is a wall, tested in its own file.
         "CurtainWall",
+        "CurtainWallFromSurface",
         // Needs a wall to place the window in.
         "Window",
         "SelChain",

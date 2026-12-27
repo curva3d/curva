@@ -2,6 +2,7 @@
 //! `AGENTS.md`; spec `docs/specs/opo-walls-and-doors.md`).
 
 pub(crate) mod curtain_wall;
+pub(crate) mod curtain_from_surface;
 pub(crate) mod door;
 pub(crate) mod levels;
 pub(crate) mod slab;
@@ -13,6 +14,7 @@ pub(crate) mod window;
 pub(crate) use curtain_wall::CurtainWall;
 pub(crate) use door::Door;
 pub(crate) use levels::Levels;
+pub(crate) use curtain_from_surface::CurtainWallFromSurface;
 pub(crate) use slab::Slab;
 pub(crate) use wall::Wall;
 pub(crate) use wall_path::WallSetPath;
@@ -29,6 +31,7 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     recipe!("Door", [], true, Door),
     recipe!("Slab", [], true, Slab),
     recipe!("CurtainWall", [], true, CurtainWall),
+    recipe!("CurtainWallFromSurface", [], true, CurtainWallFromSurface),
     recipe!("Window", [], true, Window),
     listed!("Levels", [], false, false, Levels),
 ];
