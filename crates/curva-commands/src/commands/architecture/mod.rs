@@ -68,6 +68,15 @@ pub(crate) const WALLS: &[&str] = &[
 pub(crate) const FLOORS: &[&str] = &["Slab"];
 /// Levels and stairs.
 pub(crate) const LEVELS: &[&str] = &["Levels"];
+/// Columns and beams, and their extensions, cuts, joints and plan switch.
+pub(crate) const MEMBERS: &[&str] = &[
+    "Column",
+    "Beam",
+    "ColumnExtend",
+    "UnextendColumns",
+    "BeamCut",
+    "JoinBeams",
+];
 
 #[cfg(test)]
 #[path = "acceptance_tests.rs"]
