@@ -270,6 +270,33 @@ fn evaluate(
 /// # Errors
 ///
 /// When the stair cannot be evaluated or has no such value.
+/// The kind of stair a path makes: two points a straight run, three points with a right-angle
+/// first turn an L-shaped stair, and any other path a walkline. A drawn stair and a dragged one
+/// both take their kind from here.
+#[must_use]
+pub fn kind_for(path: &[Point]) -> &'static str {
+    match path.len() {
+        2 => STRAIGHT,
+        3 if right_angle(path) => L_SHAPED,
+        _ => WALKLINE,
+    }
+}
+
+/// Whether the first turn of a three-point path is within a degree of a right angle.
+fn right_angle(path: &[Point]) -> bool {
+    let [a, b, c] = [path[0], path[1], path[2]];
+    let first = (b[1] - a[1]).atan2(b[0] - a[0]);
+    let second = (c[1] - b[1]).atan2(c[0] - b[0]);
+    let mut degrees = (second - first).to_degrees();
+    while degrees > 180.0 {
+        degrees -= 360.0;
+    }
+    while degrees < -180.0 {
+        degrees += 360.0;
+    }
+    (degrees.abs() - 90.0).abs() < 1.0
+}
+
 pub fn value(
     opo_type: &str,
     path: &[Point],

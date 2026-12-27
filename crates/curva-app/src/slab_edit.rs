@@ -42,7 +42,7 @@ fn moved(slab: &OpoObject, from: Point, to: Point) -> OpoObject {
 /// did not move.
 pub(crate) fn move_corner(doc: &mut Document, id: u64, from: Point, to: Point) -> bool {
     if crate::stair_edit::is_stair(doc, id) {
-        return crate::stair_edit::move_point(doc, id, from, to);
+        return crate::stair_edit::move_point(doc, id, from, to).unwrap_or(false);
     }
     let is_slab = doc.opo_object(id).is_some_and(|o| o.opo_type == SLAB_TYPE);
     if !is_slab || from == to {

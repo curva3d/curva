@@ -36,14 +36,33 @@ pub(crate) fn is_stair(doc: &Document, id: u64) -> bool {
         .is_some_and(|o| stairs::is_stair(&o.opo_type))
 }
 
-/// Moves a point of a stair, as one undo step. False when the object is not a stair or the point
-/// did not move.
-pub(crate) fn move_point(doc: &mut Document, id: u64, from: Point, to: Point) -> bool {
+/// Moves a point of a stair, as one undo step. A corner dragged off its right angle makes the
+/// stair another kind: it takes that kind and keeps every value it had, so dragging back restores
+/// it. `Ok(false)` when nothing moved; `Err` gives the reason when the new kind cannot be built,
+/// and the stair stays as it was.
+pub(crate) fn move_point(
+    doc: &mut Document,
+    id: u64,
+    from: Point,
+    to: Point,
+) -> Result<bool, String> {
     if !is_stair(doc, id) || (from[0], from[1]) == (to[0], to[1]) {
-        return false;
+        return Ok(false);
     }
-    doc.edit_opo(id, |stair| *stair = moved(stair, from, to));
-    true
+    let Some(before) = doc.opo_object(id) else {
+        return Ok(false);
+    };
+    let mut next = moved(before, from, to);
+    let path = next.inputs.get(PATH).cloned().unwrap_or_default();
+    let kind = stairs::kind_for(&path);
+    if kind != next.opo_type {
+        let unit = doc.state().unit.millimetres();
+        stairs::solids(kind, &path, &next.values, unit)
+            .map_err(|e| format!("the stair cannot become {kind}: {e}"))?;
+        next.opo_type = kind.to_owned();
+    }
+    doc.edit_opo(id, |stair| *stair = next);
+    Ok(true)
 }
 
 /// What the drag shows while it lasts: the path as a line, and the stair when the new path is one
@@ -91,6 +110,35 @@ mod tests {
     }
 
     #[test]
+    fn a_corner_dragged_off_its_right_angle_changes_kind_and_back() {
+        let mut doc = Document::default();
+        let mut stair = OpoObject::new(stairs::L_SHAPED).with_input(
+            PATH,
+            vec![[0.0, 0.0, 0.0], [3000.0, 0.0, 0.0], [3000.0, 3000.0, 0.0]],
+        );
+        stair.values = stairs::values(
+            stairs::Size {
+                rise: 3000.0,
+                width: 1000.0,
+                going: None,
+            },
+            stairs::Style::Default,
+            None,
+        );
+        let id = doc.add_opo(stair);
+        let values = doc.opo_object(id).expect("the stair").values.clone();
+        let (corner, off) = ([3000.0, 0.0, 0.0], [4500.0, -1500.0, 0.0]);
+        assert_eq!(move_point(&mut doc, id, corner, off), Ok(true));
+        let walk = doc.opo_object(id).expect("the stair");
+        assert_eq!(walk.opo_type, stairs::WALKLINE);
+        assert_eq!(walk.values, values);
+        assert_eq!(move_point(&mut doc, id, off, corner), Ok(true));
+        let back = doc.opo_object(id).expect("the stair");
+        assert_eq!(back.opo_type, stairs::L_SHAPED);
+        assert_eq!(back.values, values);
+    }
+
+    #[test]
     fn a_selected_stair_shows_its_points_and_one_drags() {
         let (mut doc, id) = one_stair();
         assert!(selected_points(&doc).is_empty());
@@ -100,7 +148,7 @@ mod tests {
         let (lines, solids) = preview(&doc, id, from, to);
         assert_eq!(lines.len(), 1);
         assert!(!solids.is_empty());
-        assert!(move_point(&mut doc, id, from, to));
+        assert_eq!(move_point(&mut doc, id, from, to), Ok(true));
         assert_eq!(doc.opo_object(id).expect("the stair").inputs[PATH][1], to);
         doc.undo();
         assert_eq!(doc.opo_object(id).expect("the stair").inputs[PATH][1], from);

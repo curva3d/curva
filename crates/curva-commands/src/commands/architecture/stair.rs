@@ -10,7 +10,7 @@ use super::wall::offset_run;
 use crate::Message;
 use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef, point_run, run_points};
 use curva_architecture::convert::MM;
-use curva_architecture::stairs::{self, L_SHAPED, PATH, STRAIGHT, Size, Style, WALKLINE};
+use curva_architecture::stairs::{self, PATH, STRAIGHT, Size, Style, WALKLINE};
 use curva_document::Shape;
 use curva_document::levels::OnLevel;
 use curva_document::opo::OpoObject;
@@ -43,8 +43,6 @@ const STAIR_WIDTH: f64 = 1000.0;
 /// The range of twice the riser plus the tread that makes a comfortable step, in millimetres:
 /// VisualARQ's default stair rule.
 pub const STEP_RULE: (f64, f64) = (540.0, 700.0);
-/// How far a turn may be from a right angle, in degrees, to be made as OPO's L-shaped stair.
-const RIGHT_ANGLE: f64 = 1.0;
 
 /// The level a stair is on: the current one when it is linked, none when it is not.
 fn linked<T>(level: Option<T>, link: bool) -> Option<T> {
@@ -263,11 +261,7 @@ fn shaped(points: &[Point], set: &Settings, floor: f64, unit: f64) -> Option<Opo
     let mut path = offset_run(points, set.shift)?;
     path.iter_mut().for_each(|p| p[2] = floor);
     let turn = turn(&path);
-    let opo_type = match (path.len(), turn) {
-        (2, _) => STRAIGHT,
-        (3, Some((degrees, _))) if (degrees.abs() - 90.0).abs() < RIGHT_ANGLE => L_SHAPED,
-        _ => WALKLINE,
-    };
+    let opo_type = stairs::kind_for(&path);
     let size = Size {
         rise: set.rise,
         width: set.width,
