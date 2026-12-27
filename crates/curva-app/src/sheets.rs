@@ -274,17 +274,15 @@ impl Curva {
             }
             // How much model the frame's height shows, at the detail's scale if it has one.
             let model_height = self.detail_model_height(detail, high[1] - low[1]);
-            // The detail clips to its frame and its crop, as the print does; the model is measured from its origin.
+            // The detail clips to its frame and its crop, as the print does.
             let to_mm = layout.unit.millimetres();
             let model_mm = self.doc.state().unit.millimetres();
-            let origin = self.model_scene(&detail.hidden_layers).origin;
             let clip = curva_viewport::print::detail_clip_mm(
                 detail,
                 [*low, *high],
                 model_height,
                 to_mm,
                 model_mm,
-                origin.map(|c| -c),
             );
             let (Some(c0), Some(c1)) = (
                 corner(clip[0][0] / to_mm, clip[0][1] / to_mm),
