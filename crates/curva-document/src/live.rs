@@ -522,6 +522,8 @@ mod tests {
         assert!((volume(&doc, r) - 12.0).abs() < 1e-6);
         doc.translate(&[ib], [2.0, 0.0, 0.0]);
         doc.refresh_history();
+        // The remake runs in the background: wait for it, not for a time.
+        doc.finish_remakes(true);
         // Now just touching: 8 + 8.
         assert!((volume(&doc, r) - 16.0).abs() < 1e-6, "{}", volume(&doc, r));
     }
