@@ -146,14 +146,18 @@ mod own_profile_quantity_tests {
         OwnProfile {
             id: 1,
             name: "L".to_owned(),
-            outline: vec![
-                [0.0, 0.0],
-                [300.0, 0.0],
-                [300.0, 50.0],
-                [50.0, 50.0],
-                [50.0, 300.0],
-                [0.0, 300.0],
-            ],
+            outline: curva_document::ProfileCurve::from_points(
+                &[
+                    [0.0, 0.0],
+                    [300.0, 0.0],
+                    [300.0, 50.0],
+                    [50.0, 50.0],
+                    [50.0, 300.0],
+                    [0.0, 300.0],
+                ],
+                true,
+            )
+            .expect("an L is a polyline"),
             holes: Vec::new(),
             base: [150.0, 150.0],
         }

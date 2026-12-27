@@ -8,9 +8,10 @@
 use crate::Message;
 use crate::commands::arguments::objects;
 use crate::recipe::{Context, Edit, Made, OptionDef, OwnProfileDraft, Recipe, StepDef, Value};
-use curva_architecture::own_outline::{Outline, shape_of};
-use curva_architecture::own_profile::{Point3, Refusal, bounding_centre};
-use curva_kernel::Curve;
+use curva_architecture::own_outline::{Outline, Pick, shape_of};
+use curva_architecture::own_profile::Refusal;
+use curva_document::closed_curve;
+use curva_kernel::{Curve, Point};
 
 /// The option that names the profile.
 const PROFILE_NAME: &str = "Name";
@@ -21,12 +22,36 @@ const TOLERANCE_MM: f64 = 0.001;
 #[derive(Default)]
 pub struct ProfileFromCurve;
 
-/// The picked curves as loops of points in millimetres, with whether each is closed. A curve
-/// that is not a polyline is refused, since its corners are not known.
-fn loops(cx: &Context<'_>) -> Result<(Vec<Vec<Point3>>, Vec<bool>), Refusal> {
+/// One picked curve in millimetres: its drawn points, whether it closes, and the curve itself.
+/// Any curve may be picked (a polyline, circle, arc, spline or joined curve), as long as it closes.
+fn pick_of(curve: &Curve, scale: f64) -> Result<Pick, Refusal> {
+    let closed = closed_curve(curve).map_err(|_| Refusal::Unreadable)?;
+    let drawn = curve.sample().map_err(|_| Refusal::Unreadable)?;
+    let grow = |p: Point| p.map(|c| c * scale);
+    let scaled = curve
+        .mapped_affine_keeping_kind(scaling(scale))
+        .map_err(|_| Refusal::Unreadable)?;
+    Ok(Pick {
+        points: drawn.into_iter().map(grow).collect(),
+        closed,
+        curve: scaled,
+    })
+}
+
+/// The affine map that scales by `factor` about the origin.
+fn scaling(factor: f64) -> [[f64; 4]; 4] {
+    [
+        [factor, 0.0, 0.0, 0.0],
+        [0.0, factor, 0.0, 0.0],
+        [0.0, 0.0, factor, 0.0],
+        [0.0, 0.0, 0.0, 1.0],
+    ]
+}
+
+/// The picked curves, each in millimetres. A curve that is open is refused, since it has no inside.
+fn picks(cx: &Context<'_>) -> Result<Vec<Pick>, Refusal> {
     let scale = cx.doc.state().unit.millimetres();
-    let mut points = Vec::new();
-    let mut closed = Vec::new();
+    let mut picks = Vec::new();
     for &id in objects(cx, 0) {
         let curve = cx
             .doc
@@ -34,24 +59,20 @@ fn loops(cx: &Context<'_>) -> Result<(Vec<Vec<Point3>>, Vec<bool>), Refusal> {
             .objects
             .iter()
             .find(|o| o.id == id)
-            .and_then(|o| o.shape.curve());
-        let Some(Curve::Polyline {
-            points: corners,
-            closed: is_closed,
-        }) = curve
-        else {
-            return Err(Refusal::NotPolyline);
-        };
-        points.push(corners.iter().map(|p| p.map(|c| c * scale)).collect());
-        closed.push(*is_closed);
+            .and_then(|o| o.shape.curve())
+            .ok_or(Refusal::NotPolyline)?;
+        let pick = pick_of(curve, scale)?;
+        if !pick.closed {
+            return Err(Refusal::Open);
+        }
+        picks.push(pick);
     }
-    Ok((points, closed))
+    Ok(picks)
 }
 
 /// The outline the picks make, in millimetres in its own plane, or why they cannot be one.
 fn outline_of(cx: &Context<'_>) -> Result<Outline, Refusal> {
-    let (points, closed) = loops(cx)?;
-    shape_of(&points, &closed, TOLERANCE_MM)
+    shape_of(&picks(cx)?, TOLERANCE_MM)
 }
 
 impl Recipe for ProfileFromCurve {
@@ -100,7 +121,9 @@ impl Recipe for ProfileFromCurve {
         let scale = cx.doc.state().unit.millimetres();
         let base = match cx.values.get(1).and_then(Value::point) {
             Some(point) => outline.project(point.map(|c| c * scale)),
-            None => bounding_centre(&outline.outline),
+            None => outline.outline.bounds().map_or([0.0, 0.0], |(lo, hi)| {
+                [(lo[0] + hi[0]) / 2.0, (lo[1] + hi[1]) / 2.0]
+            }),
         };
         let draft = OwnProfileDraft {
             name,

@@ -179,10 +179,10 @@ pub enum Edit {
 pub struct OwnProfileDraft {
     /// The name the profile has in the lists.
     pub name: String,
-    /// The outline, in order.
-    pub outline: Vec<[f64; 2]>,
-    /// The holes, each in order.
-    pub holes: Vec<Vec<[f64; 2]>>,
+    /// The outline, as the curve was picked.
+    pub outline: curva_document::ProfileCurve,
+    /// The holes, each as its curve was picked.
+    pub holes: Vec<curva_document::ProfileCurve>,
     /// The base point, placed at a column's or beam's first point.
     pub base: [f64; 2],
 }
