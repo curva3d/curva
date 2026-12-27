@@ -14,6 +14,7 @@ mod gpu;
 mod gumball;
 mod index;
 mod line_table;
+mod pane_layers;
 mod lines;
 mod mesh_wires;
 mod meshes;
@@ -67,6 +68,7 @@ pub use view_style::{
 pub use views::StandardView;
 
 pub use lines::*;
+pub use pane_layers::{hidden_layer_ids, is_hidden_on};
 pub use outlines::*;
 pub use palette::*;
 pub use pick::*;
