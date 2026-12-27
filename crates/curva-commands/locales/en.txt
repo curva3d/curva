@@ -2124,4 +2124,7 @@ done.roofedge = Changed the roof's edge slope.
 prompt.column.cover = Pick the slab or roof that covers the column's top
 error.column.notslab = Pick a slab or a roof to cover the column's top.
 done.column.missed = The column's axis misses its cover, so it keeps its height.
+prompt.column.guides = Pick the guides; a column goes at each crossing
+error.column.nocrossing = The guides picked make no new crossing, so no column was made.
+done.column.guides = {0} columns made at the guide crossings.
 ui.member.insertion = Insertion point
