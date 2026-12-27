@@ -21,6 +21,8 @@ pub(super) struct Parts {
     /// Each region's loops, sampled; `None` where a loop could not be sampled.
     pub(super) samples: Vec<Vec<Option<Vec<Point>>>>,
     pub(super) lines: Vec<Curve>,
+    pub(super) below: Vec<Curve>,
+    pub(super) above: Vec<Curve>,
     pub(super) texts: Vec<Text>,
 }
 
@@ -77,16 +79,24 @@ pub(super) fn parts_of(
         placing.elapsed().as_secs_f64() * 1000.0,
     );
     let samples = sampled_loops(object.id, &regions, cached);
-    let mut lines: Vec<Curve> = Vec::new();
-    for curve in set
+    let (mut lines, mut below, mut above): (Vec<Curve>, Vec<Curve>, Vec<Curve>) =
+        (Vec::new(), Vec::new(), Vec::new());
+    for line in set
         .curves
         .iter()
         .filter(|line| !(window_cut_out && line.role == PlanRole::Cut))
         .filter(|line| line.level == Level::Medium)
-        .map(|line| &line.curve)
-        .filter_map(place)
     {
-        push_line(&mut lines, curve);
+        let Some(curve) = place(&line.curve) else {
+            continue;
+        };
+        // What a line is, by its role: a line seen below the cut is thinner, one above it dashed.
+        let kept = match line.role {
+            PlanRole::Projected => &mut below,
+            PlanRole::Hidden => &mut above,
+            _ => &mut lines,
+        };
+        push_line(kept, curve);
     }
     let texts: Vec<Text> = set
         .texts
@@ -104,6 +114,8 @@ pub(super) fn parts_of(
         regions,
         samples,
         lines,
+        below,
+        above,
         texts,
     })
 }
@@ -250,6 +262,8 @@ fn placed_from_parts(
             let cut_outlines = cut_outlines_of(&part, offset, &sheet_edges);
             Some(Placed {
                 lines: part.lines,
+                below: part.below,
+                above: part.above,
                 cut_outlines,
                 regions: part.regions,
                 texts: part.texts,
@@ -282,6 +296,8 @@ pub(super) fn compared_of(
 pub(super) fn placed_of(part: &Parts, offset: usize, sheet_edges: &EdgeIndex) -> Placed {
     Placed {
         lines: part.lines.clone(),
+        below: part.below.clone(),
+        above: part.above.clone(),
         cut_outlines: cut_outlines_of(part, offset, sheet_edges),
         regions: part.regions.clone(),
         texts: part.texts.clone(),
