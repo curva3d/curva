@@ -72,7 +72,7 @@ Rhino's steps in order, Rhino's options, which of them Curva has, and its status
 | Join | Select objects one by one; Enter | `Undo` | none | partly |
 | Explode | Select objects | none | none | done |
 | Split | Objects to split; cutting objects; Enter | `Point` `Isocurve` `Shrink` | `Point` (points picked on curves, each taken to its nearest place; from the Rhino help page, not confirmed in Rhino) | partly (`Isocurve` and `Shrink` not built) |
-| Trim | Cutting objects; parts to trim away (Shift extends) | `ExtendCuttingLines` `ApparentIntersections` `Line` | `ExtendCuttingLines` | partly (`ExtendCuttingLines` follows the plain meaning, not yet confirmed in Rhino; `Line` cuts for one run with a segment between two points, not confirmed in Rhino; `ApparentIntersections` not built) |
+| Trim | Cutting objects; parts to trim away (Shift extends) | `ExtendCuttingLines` `ApparentIntersections` `Line` | `ExtendCuttingLines` `ApparentIntersections` `Line` | partly (`ExtendCuttingLines` follows the plain meaning, not yet confirmed in Rhino; `Line` cuts for one run with a segment between two points, not confirmed in Rhino; `ApparentIntersections` not built) |
 | Delete | Select objects | none | none | partly |
 | InsertKnot | Select a curve or surface; pick knot locations (on Rhino's InsertControlPoint page) | `Automatic` `Midpoints` `Symmetrical` `Undo` `Direction` `Toggle` | none | partly |
 | RemoveKnot | Select a curve or surface; click knots; Enter (on Rhino's InsertControlPoint page) | `Direction` `Toggle` `Undo` | none | partly |
