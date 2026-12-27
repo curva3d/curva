@@ -143,7 +143,8 @@ impl Recipe for CurtainWall {
             wall.values.clone_from(&values);
             wall.level = level.map(|level| OnLevel {
                 id: level.id,
-                reaches_above: cx.toggle(TO_ABOVE),
+                // A typed height is the wall's own, so it does not reach the level above (as walls).
+                reaches_above: cx.toggle(TO_ABOVE) && !cx.typed(HEIGHT),
             });
             add.push(Shape::Opo(wall));
         }
@@ -230,6 +231,25 @@ mod tests {
         let m = question(curva_document::Unit::Metres);
         assert!(mm.contains("<2700 mm>"), "{mm}");
         assert!(m.contains("<2.7 m>"), "{m}");
+    }
+
+    #[test]
+    fn a_typed_height_turns_off_reaching_the_level_above() {
+        let reaching = |typed: &[&str]| {
+            let mut doc = Document::default();
+            doc.add_level("Ground floor", 0.0);
+            doc.add_level("Roof", 6000.0);
+            let mut args = vec!["curtainwall"];
+            args.extend_from_slice(typed);
+            args.extend_from_slice(&["0,0", "6000,0", ""]);
+            run(&mut doc, &args);
+            walls(&doc)[0].clone()
+        };
+        let untyped = reaching(&[]);
+        assert_eq!(untyped.level.map(|l| l.reaches_above), Some(true));
+        let typed = reaching(&["height", "3000"]);
+        assert_eq!(typed.level.map(|l| l.reaches_above), Some(false));
+        assert_eq!(typed.values["height"].as_f64(), Some(3000.0));
     }
 
     #[test]
