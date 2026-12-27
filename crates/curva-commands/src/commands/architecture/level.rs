@@ -32,6 +32,23 @@ fn level_id(doc: &Document, name: &str) -> Result<u64, Message> {
         .ok_or_else(|| Message::with("error.level.nolevel", vec![name.to_owned()]))
 }
 
+/// Every object on a level: walls and slabs on it, and the doors and windows in those walls.
+fn objects_on_level(doc: &Document, id: u64) -> usize {
+    let walls = doc.walls_on_level(id);
+    doc.state()
+        .objects
+        .iter()
+        .map(|o| o.id)
+        .filter(|&o| {
+            walls.contains(&o)
+                || doc
+                    .opo_object(o)
+                    .and_then(|x| x.host)
+                    .is_some_and(|h| walls.contains(&h.wall))
+        })
+        .count()
+}
+
 impl Command for Level {
     fn step(&mut self, doc: &mut Document, answer: Option<Answer>) -> Step {
         let Some(mode) = self.mode else {
@@ -79,7 +96,7 @@ impl Command for Level {
                     Ok(id) => id,
                     Err(message) => return Step::Failed(message),
                 };
-                let on = doc.walls_on_level(id).len();
+                let on = objects_on_level(doc, id);
                 if on > 0 {
                     return Step::Failed(Message::with(
                         "error.level.occupied",
