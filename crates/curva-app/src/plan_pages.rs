@@ -309,8 +309,6 @@ impl Curva {
 
     /// Sets the plan switch "Show what is above" of plan pane `pane`: kept on its saved view when it
     /// shows one, otherwise on the pane.
-    // Used by the switch's place in the interface, which comes in the next commit.
-    #[allow(dead_code)]
     pub(crate) fn set_pane_shows_above(&mut self, pane: usize, shown: bool) {
         match self.panes[pane].named.clone() {
             Some(name) if self.doc.saved_view(&name).is_some() => {

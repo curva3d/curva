@@ -432,6 +432,7 @@ ui.properties.count = {0} objects
 ui.properties.this_view = this view
 ui.properties.display = Display
 ui.properties.looks_from = Looks from
+ui.properties.show_above = Show what is above
 ui.properties.save_view = Save view
 ui.properties.duplicate_view = Duplicate
 ui.properties.isolate = Isolate
