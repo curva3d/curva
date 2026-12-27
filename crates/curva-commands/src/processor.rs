@@ -12,6 +12,7 @@ mod distance;
 mod enter;
 mod escape;
 mod history;
+mod lines;
 mod named_value;
 mod parse;
 mod pointer;
@@ -403,6 +404,9 @@ impl Processor {
         if def.repeatable {
             self.last = Some(def);
         }
+        // Counts from outside a command (a refresh, a change made between commands) do not carry
+        // into this command's line.
+        doc.take_left_out();
         self.active = Some(Active {
             def,
             command: (def.make)(),
@@ -702,6 +706,9 @@ impl Processor {
                 if let Some(message) = message {
                     self.say(&message);
                 }
+                // The lock counted the hidden and locked objects it left alone: one line says so.
+                self.say_left_out(doc);
+                self.say_openings_stayed(doc);
                 self.history.end();
                 self.show_opened(doc);
                 // Solids the file was read with quickly are healed in the background (#476).

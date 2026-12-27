@@ -26,6 +26,7 @@ pub mod members;
 pub mod settings;
 pub mod slabs;
 pub mod style;
+pub mod wall_flip;
 pub mod wall_types;
 pub mod walls;
 pub mod windows;

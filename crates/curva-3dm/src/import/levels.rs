@@ -68,7 +68,9 @@ pub(super) fn levels_in(
                     None => {
                         let name = free_name(&state.levels, &level.name);
                         let id = state.levels.add(&name, elevation);
-                        if id.is_some() {
+                        if let Some(id) = id {
+                            // The file's cut height comes with the level, in the same unit as its elevation.
+                            state.levels.set_cut_height(id, level.cut_height * scale);
                             added += 1;
                         }
                         id
@@ -129,6 +131,7 @@ mod level_match_tests {
             id: 1,
             name: name.to_owned(),
             elevation,
+            cut_height: 0.0,
         }
     }
 

@@ -1457,13 +1457,26 @@ fn changed_one_by_one(
         .filter(|(o, _)| o.shape.body().is_some())
         .count();
     let light = cx.previewing && bodies > MOST_GHOSTED_BODIES;
+    // Hidden and locked objects are not skipped here: the document's change path leaves them as
+    // they are and counts them, and a door or window goes with its wall there.
     for (object, change) in each {
         if light && object.shape.body().is_some() {
             made.guides
                 .extend(object.shape.outlines().iter().map(|c| change.curve(c)));
             continue;
         }
-        let shape = change.shape(&object.shape);
+        let mut shape = change.shape(&object.shape);
+        // A wall that reaches the storey above keeps its height, which the storeys give; only its
+        // path scales.
+        if let (curva_document::Shape::Opo(before), curva_document::Shape::Opo(after)) =
+            (&object.shape, &mut shape)
+            && before.level.is_some_and(|level| level.reaches_above)
+            && let Some(height) = before.values.get("unconnected_height")
+        {
+            after
+                .values
+                .insert("unconnected_height".to_owned(), height.clone());
+        }
         if copy {
             made.derived.push(crate::recipe::Derived {
                 shape,
