@@ -49,10 +49,13 @@ pub(super) fn offset_run(run: &[Point], distance: f64) -> Option<Vec<Point>> {
 /// Each side of the offset run must keep its direction and have a length. Past the middle of a
 /// closed run its sides turn round, and a short side turns round too whatever the run.
 pub(super) fn collapsed_side(run: &[Point], distance: f64) -> Option<usize> {
+    // A corner picked again at the same place is no side: it is dropped, not blamed on the offset.
+    let mut run = run.to_vec();
+    run.dedup_by(|a, b| (a[0] - b[0]).hypot(a[1] - b[1]) < 1e-9);
     if distance == 0.0 || run.len() < 2 {
         return None;
     }
-    let out = offset_points(run, distance);
+    let out = offset_points(&run, distance);
     run.windows(2)
         .zip(out.windows(2))
         .position(|(a, b)| {
@@ -803,5 +806,16 @@ mod tests {
             "wall_centre",
             "a typed alignment wins"
         );
+    }
+}
+
+#[cfg(test)]
+mod repeated_corner_tests {
+    use super::collapsed_side;
+
+    #[test]
+    fn a_corner_picked_again_is_not_blamed_on_the_offset() {
+        let run = [[0.0, 0.0, 0.0], [4000.0, 0.0, 0.0], [4000.0, 0.0, 0.0]];
+        assert_eq!(collapsed_side(&run, 150.0), None);
     }
 }
