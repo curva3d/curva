@@ -30,6 +30,10 @@ list, and is not in this file.
 | vaSelWindow | SelWindow | |
 | vaFillet | Fillet | Curves only: the architecture fillet of objects is not found. |
 | vaSplit | Split | Rhino's split on main. Walls split is in #1668. |
+| vaGuide | Guide | Merged in #1478 (a labelled reference line). |
+| vaGuideGrid | GuideGrid | On main (annotate/guide_grid.rs). |
+| vaPlanView, live plans | live plans | Live plans on main (curva-app plan_pages.rs, docs/specs/live-plans.md). The coordinator's mapping: a floor plan per level and saved views. |
+| Styles panel and shared styles | Style panel | On main (curva-app style_panel). Per-kind styles are in the open PRs above. |
 
 ## In an open PR
 
@@ -78,8 +82,8 @@ under this name or a keyword match.
 vaSpaceStyles, vaTagStyles, vaTableStyles, vaAnnotationStyles, vaGuideStyles, vaOpeningElevationStyles,
 vaPlanViewStyles, vaSectionStyles, vaSectionViewStyles.
 
-**Objects and their commands:** vaGuide, vaGuideGrid, vaGuideStyles, vaPlanView, vaSetView,
-vaSection (plural: vaSections), vaSectionReverse, vaSectionView, vaAnnotation, vaFurniture,
+**Objects and their commands:** vaGuideStyles, vaSetView,
+vaSection (plural: vaSections), vaSectionReverse, vaAnnotation, vaFurniture,
 vaFurnitureStyles, vaElement, vaElementStyles, vaOpeningElevation, vaTable (plural), vaTableExport,
 vaSpaceSetContour, vaSpatialElementSet, vaSpatialElementUnset, vaCurtainWallExtend, vaWallSetCustomSolid,
 vaProfiles, vaProfileFromCurve, vaStyleProperties, vaUpdate.
@@ -93,17 +97,14 @@ vaSelTable, vaSelTag, vaSelSameStyle, vaSelSameType.
 
 **Exchange and checks:** vaExportToDWG, vaClashes, vaClashTests.
 
-Plan views: the live plan PRs (#1665, #1667) draw the model's plan. They do not place a plan view as an object.
-Section views: `SectionDraw` is on main as a documentation command. It is not matched to vaSectionView by name, so this needs a look.
+Corrections after the coordinator's note (27 December): guides and the guide grid are on main; plan views are live plans on main; styles have a panel on main. The coordinator also named these, but I have not confirmed them on main: a furniture command and library objects (#1693's thread), section views (SectionLine and check/section-view-app), and table export (CSV export and Tables). Until they are confirmed they stay here.
 
 ## Missing, by how often an architect would need them
 
-1. Guides and the guide grid (vaGuide, vaGuideGrid): named grid lines, and objects that move with them.
-2. Plan views and the view set (vaPlanView, vaSetView): a floor plan placed in the model.
-3. Furniture and elements (vaFurniture, vaElement): blocks with scale, rotation and alignment.
-4. Section views (vaSectionView): the drawing made from a section line. `SectionDraw` needs checking first.
-5. Solid edits (vaAddSolids, vaSubtractSolids, vaExtractSolids): a free shape cut into an object and kept editable.
-6. Table export (vaTableExport) and the schedules of tables (vaTables).
-7. Interferences (vaAddInterferences, vaRemoveInterferences).
-8. Clashes (vaClashes, vaClashTests).
-9. Annotation symbols (vaAnnotation), and the selecting commands above.
+1. Solids joined to architecture (vaAddSolids, vaSubtractSolids, vaExtractSolids) for walls, slabs, roofs and columns: the first to build, on check/arch-solids.
+2. Clashes (vaClashes, vaClashTests): the second.
+3. Furniture and elements (vaFurniture, vaElement): to confirm on main first.
+4. Section views (vaSectionView): to confirm on main first.
+5. Table export (vaTableExport): to confirm on main first.
+6. Interferences (vaAddInterferences, vaRemoveInterferences).
+7. Annotation symbols (vaAnnotation), and the selecting commands above.
