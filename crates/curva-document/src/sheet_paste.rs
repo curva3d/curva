@@ -38,6 +38,52 @@ impl Document {
         sheet.user_text.remove(TEMPLATE);
         self.state.layouts.push(sheet);
 
+        let renamed = self.copy_sheet_objects(source, layout, id);
+        // Each pasted detail is framed by the pasted copy of its frame. Its layers hidden there are this set's layers of
+        // the same names; a layer this set lacks is not hidden.
+        let ours_by_layer: std::collections::BTreeMap<u64, u64> = source
+            .state()
+            .layers
+            .iter()
+            .filter_map(|theirs| {
+                self.state
+                    .layers
+                    .iter()
+                    .find(|ours| ours.name == theirs.name)
+                    .map(|ours| (theirs.id, ours.id))
+            })
+            .collect();
+        let details: Vec<_> = their_details
+            .into_iter()
+            .filter_map(|mut detail| {
+                detail.frame = *renamed.get(&detail.frame)?;
+                detail.hidden_layers = detail
+                    .hidden_layers
+                    .iter()
+                    .filter_map(|layer| ours_by_layer.get(layer).copied())
+                    .collect();
+                Some(detail)
+            })
+            .collect();
+        if let Some(pasted) = self.state.layouts.iter_mut().find(|l| l.id == id) {
+            pasted.details = details;
+        }
+        // The pasted scale bars and north arrows name the pasted frames, not this set's objects with the same ids.
+        self.point_annotation_frames(id, &renamed);
+        self.point_revision_tables(layout, id);
+        self.place_new_sheet(id, folder);
+        Some(id)
+    }
+
+    /// Copies the objects on sheet `layout` of `source` onto this set's sheet `id`, each with a new id and this set's
+    /// layer, linetype and annotation style, and no group, recipe or live link. Returns the new id of each copy by the
+    /// other file's id.
+    fn copy_sheet_objects(
+        &mut self,
+        source: &Document,
+        layout: u64,
+        id: u64,
+    ) -> std::collections::BTreeMap<u64, u64> {
         let on_it: Vec<std::sync::Arc<Object>> = source
             .state()
             .objects
@@ -82,40 +128,7 @@ impl Document {
             }
             self.state.objects.push(std::sync::Arc::new(object));
         }
-        // Each pasted detail is framed by the pasted copy of its frame. Its layers hidden there are this set's layers of
-        // the same names; a layer this set lacks is not hidden.
-        let ours_by_layer: std::collections::BTreeMap<u64, u64> = source
-            .state()
-            .layers
-            .iter()
-            .filter_map(|theirs| {
-                self.state
-                    .layers
-                    .iter()
-                    .find(|ours| ours.name == theirs.name)
-                    .map(|ours| (theirs.id, ours.id))
-            })
-            .collect();
-        let details: Vec<_> = their_details
-            .into_iter()
-            .filter_map(|mut detail| {
-                detail.frame = *renamed.get(&detail.frame)?;
-                detail.hidden_layers = detail
-                    .hidden_layers
-                    .iter()
-                    .filter_map(|layer| ours_by_layer.get(layer).copied())
-                    .collect();
-                Some(detail)
-            })
-            .collect();
-        if let Some(pasted) = self.state.layouts.iter_mut().find(|l| l.id == id) {
-            pasted.details = details;
-        }
-        // The pasted scale bars and north arrows name the pasted frames, not this set's objects with the same ids.
-        self.point_annotation_frames(id, &renamed);
-        self.point_revision_tables(layout, id);
-        self.place_new_sheet(id, folder);
-        Some(id)
+        renamed
     }
 
     /// The id here of annotation style `theirs` of `source`: this set's style with the same name and settings if it
