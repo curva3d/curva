@@ -145,6 +145,7 @@ pub(crate) fn run_grip<K: Copy + PartialEq + Hash + std::fmt::Debug>(
     clamp: &dyn Fn(f64) -> f64,
     snap: Option<&dyn Fn(egui::Pos2) -> Option<f64>>,
 ) -> Option<f64> {
+    crate::grip_places::note(ui, spot.pane, spot.drawn);
     let square = egui::Rect::from_center_size(spot.drawn, egui::Vec2::splat(GRIP));
     let key = ui.scope_id().with((spot.name, spot.object, spot.key));
     let response = ui.interact(square.expand(4.0), key, egui::Sense::drag());
