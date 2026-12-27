@@ -201,8 +201,9 @@ impl Recipe for Table {
     fn steps(&self, _cx: &Context<'_>) -> Vec<StepDef> {
         vec![
             StepDef::choice("prompt.table.kind", KIND, &KIND_WORDS),
-            StepDef::point("prompt.table.place")
-                .offering(&[TOTALS, HEADING, GROUP, LEVEL, SORT, THEN, FILTER, CONTINUE, ORDER, NUMBER, KIND]),
+            StepDef::point("prompt.table.place").offering(&[
+                TOTALS, HEADING, GROUP, LEVEL, SORT, THEN, FILTER, CONTINUE, ORDER, NUMBER, KIND,
+            ]),
         ]
     }
 
@@ -255,7 +256,7 @@ impl Recipe for Table {
         })));
         made.edits.push(Edit::UserText(vec![(
             0,
-            marks(&kind, list, [heading, totals, group], &view),
+            with_from(marks(&kind, list, [heading, totals, group], &view), from),
         )]));
         let mode = cx.name(NUMBER);
         if mode != "Off" {
