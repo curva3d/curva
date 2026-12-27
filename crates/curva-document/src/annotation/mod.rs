@@ -372,19 +372,45 @@ impl Document {
     /// typed text of dimensions, radial and angle dimensions. One undo step; returns how many texts
     /// changed. An empty `find` changes nothing.
     pub fn replace_in_texts(&mut self, find: &str, with: &str) -> usize {
+        self.find_replace(find, with, crate::find_text::FindOptions::default(), None)
+    }
+
+    /// Find and replace over the file's texts: the annotation texts, and the title block texts of
+    /// each sheet when `only` is not given. `only` limits the annotations to those ids (Selected).
+    /// One undo step; returns how many texts changed. Fields such as `%<name>%` stay as they are.
+    pub fn find_replace(
+        &mut self,
+        find: &str,
+        with: &str,
+        options: crate::find_text::FindOptions,
+        only: Option<&[u64]>,
+    ) -> usize {
         if find.is_empty() {
             return 0;
         }
         let before = self.state.clone();
         let mut changed = 0;
         for object in &mut self.state.objects {
-            if !holds_text(&object.shape, find) {
+            if only.is_some_and(|ids| !ids.contains(&object.id)) {
+                continue;
+            }
+            if !holds_text(&object.shape, find, options) {
                 continue;
             }
             if let crate::Shape::Annotation(annotation) =
                 &mut std::sync::Arc::make_mut(object).shape
             {
-                changed += usize::from(replace_text(annotation, find, with));
+                changed += usize::from(replace_text(annotation, find, with, options));
+            }
+        }
+        if only.is_none() {
+            for layout in &mut self.state.layouts {
+                for value in layout.user_text.values_mut() {
+                    if let Some(new) = crate::find_text::replace_in(value, find, with, options) {
+                        *value = new;
+                        changed += 1;
+                    }
+                }
             }
         }
         if changed > 0 {
@@ -745,47 +771,58 @@ mod tests {
     }
 }
 
-/// Whether the shape is an annotation with a typed text holding `find`.
-fn holds_text(shape: &crate::Shape, find: &str) -> bool {
+/// Whether the shape is an annotation with a typed text the find changes.
+fn holds_text(shape: &crate::Shape, find: &str, options: crate::find_text::FindOptions) -> bool {
     let crate::Shape::Annotation(annotation) = shape else {
         return false;
     };
-    let texts: Vec<&str> = match annotation {
-        Annotation::Text(text) => vec![text.content.as_str()],
-        Annotation::Leader(leader) => vec![leader.content.as_str()],
-        Annotation::Dimension(dimension) => dimension.text.iter().map(String::as_str).collect(),
-        Annotation::Radial(radial) => radial.text.iter().map(String::as_str).collect(),
-        Annotation::Angle(angle) => angle.text.iter().map(String::as_str).collect(),
-        _ => Vec::new(),
-    };
-    texts.iter().any(|text| text.contains(find))
+    let changes = |text: &str| crate::find_text::replace_in(text, find, "", options).is_some();
+    match annotation {
+        Annotation::Text(text) => changes(&text.content),
+        Annotation::Leader(leader) => changes(&leader.content),
+        Annotation::Dimension(d) => d.text.as_deref().is_some_and(changes),
+        Annotation::Radial(r) => r.text.as_deref().is_some_and(changes),
+        Annotation::Angle(a) => a.text.as_deref().is_some_and(changes),
+        _ => false,
+    }
 }
 
 /// Replaces `find` in the annotation's typed text; whether it changed.
-fn replace_text(annotation: &mut Annotation, find: &str, with: &str) -> bool {
-    fn in_string(text: &mut String, find: &str, with: &str) -> bool {
-        if text.contains(find) {
-            *text = text.replace(find, with);
-            true
-        } else {
-            false
+fn replace_text(
+    annotation: &mut Annotation,
+    find: &str,
+    with: &str,
+    options: crate::find_text::FindOptions,
+) -> bool {
+    fn in_string(
+        text: &mut String,
+        find: &str,
+        with: &str,
+        options: crate::find_text::FindOptions,
+    ) -> bool {
+        match crate::find_text::replace_in(text, find, with, options) {
+            Some(new) => {
+                *text = new;
+                true
+            }
+            None => false,
         }
     }
     match annotation {
-        Annotation::Text(text) => in_string(&mut text.content, find, with),
-        Annotation::Leader(leader) => in_string(&mut leader.content, find, with),
-        Annotation::Dimension(dimension) => dimension
+        Annotation::Text(text) => in_string(&mut text.content, find, with, options),
+        Annotation::Leader(leader) => in_string(&mut leader.content, find, with, options),
+        Annotation::Dimension(d) => d
             .text
             .as_mut()
-            .is_some_and(|text| in_string(text, find, with)),
-        Annotation::Radial(radial) => radial
+            .is_some_and(|text| in_string(text, find, with, options)),
+        Annotation::Radial(r) => r
             .text
             .as_mut()
-            .is_some_and(|text| in_string(text, find, with)),
-        Annotation::Angle(angle) => angle
+            .is_some_and(|text| in_string(text, find, with, options)),
+        Annotation::Angle(a) => a
             .text
             .as_mut()
-            .is_some_and(|text| in_string(text, find, with)),
+            .is_some_and(|text| in_string(text, find, with, options)),
         _ => false,
     }
 }
@@ -852,6 +889,19 @@ mod find_tests {
         assert_eq!(doc.replace_in_texts("Kitchen", "Living"), 0);
         assert_eq!(doc.replace_in_texts("", "x"), 0);
         assert!(!doc.undo(), "nothing was changed, so nothing to undo");
+    }
+
+    #[test]
+    fn selected_only_changes_the_selected_texts() {
+        let mut doc = Document::default();
+        let first = doc.add_annotation(note("Kitchen A"));
+        doc.add_annotation(note("Kitchen B"));
+        let options = crate::find_text::FindOptions::default();
+        assert_eq!(
+            doc.find_replace("Kitchen", "Hall", options, Some(&[first])),
+            1
+        );
+        assert_eq!(texts(&doc), ["Hall A", "Kitchen B"]);
     }
 
     #[test]
