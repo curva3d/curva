@@ -704,6 +704,13 @@ fn opo_in(
         let wall = (kept.wall.as_deref())
             .and_then(|wall| numbers.get(&Uuid::parse(wall)))
             .copied();
+        // A door or window whose wall is not in the file stands free, and the import line says so.
+        if kept.wall.is_some() && wall.is_none() {
+            Report::count(
+                &mut report.skipped,
+                "openings whose wall did not come in (left free)",
+            );
+        }
         let Some(id) = numbers.get(&a.id).copied() else {
             continue;
         };
