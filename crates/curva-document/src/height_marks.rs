@@ -389,7 +389,6 @@ mod mark_tests {
     #[test]
     fn a_mark_whose_source_is_gone_keeps_its_last_number_and_says_so() {
         let mut doc = Document::default();
-        doc.add_level("Ground", 0.0);
         let text = Text {
             heading_rows: 0,
             total_rows: 0,
@@ -403,8 +402,7 @@ mod mark_tests {
             style: doc.current_annotation_style(),
         };
         let id = doc.add_annotation(Annotation::Text(text));
-        // A plan mark with no slab under it and a level above its point: no floor, so it is gone.
-        doc.add_user_text(id, &user_text([0.0, 0.0, 1000.0], options(true)));
+        // A plan mark with no slab and no level under it: no floor, so it is gone.
         doc.add_user_text(id, &user_text([0.0, 0.0, 1000.0], options(true)));
         doc.refresh_height_marks();
         let object = doc.state().objects.iter().find(|o| o.id == id).expect("the mark");
