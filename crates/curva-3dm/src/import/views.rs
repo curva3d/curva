@@ -66,10 +66,10 @@ fn saved_view(v: &model::View, scale: f64) -> Option<SavedView> {
         hidden_layers: None,
         sun: None,
         plane: v.grid.map(|g| curva_document::ViewPlane {
-            origin: g.plane.origin,
+            origin: g.plane.origin.map(|c| c * scale),
             x: g.plane.x,
             y: g.plane.y,
-            grid_spacing: g.spacing,
+            grid_spacing: g.spacing * scale,
             grid_major_every: g.major_every,
         }),
         locked: false,
