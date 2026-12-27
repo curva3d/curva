@@ -51,7 +51,7 @@ enum Kind {
 }
 
 /// Each command's name and the kind it takes, in the order of the aliases below.
-const KINDS: [(&str, Kind); 23] = [
+const KINDS: [(&str, Kind); 26] = [
     ("SelClosedPolysrf", Kind::ClosedPolysrf),
     ("SelOpenPolysrf", Kind::OpenPolysrf),
     ("SelTrimmedSrf", Kind::TrimmedSrf),
@@ -75,6 +75,9 @@ const KINDS: [(&str, Kind); 23] = [
     ("SelSlab", Kind::Class("IfcSlab")),
     ("SelBeam", Kind::Class("IfcBeam")),
     ("SelColumn", Kind::Class("IfcColumn")),
+    ("SelDoor", Kind::Class("door-single-swing")),
+    ("SelStair", Kind::Class("stair-flight")),
+    ("SelWindowObject", Kind::Class("window-casement")),
 ];
 
 /// How flat Rhino 8's SelPlanarSrf wants a surface, whatever the model's tolerance: openNURBS's
@@ -212,6 +215,12 @@ pub type SelOpenMesh = SelKindOf<16>;
 pub type SelClosedMesh = SelKindOf<17>;
 /// `SelSubD`.
 pub type SelSubD = SelKindOf<18>;
+/// SelDoor: architecture doors.
+pub type SelDoor = SelKindOf<23>;
+/// SelStair: architecture stairs.
+pub type SelStair = SelKindOf<24>;
+/// SelWindowObject: architecture windows (SelWindow is Rhino's box selection).
+pub type SelWindowObject = SelKindOf<25>;
 
 #[cfg(test)]
 mod tests {
@@ -615,6 +624,22 @@ mod tests {
         doc.select(&[plain]);
         run(&mut doc, &["SelObjectsWithHistory"]);
         assert_eq!(doc.selection(), [plain, mirrored]);
+    }
+
+    #[test]
+    fn sel_door_stair_and_window_take_only_their_class() {
+        use curva_document::opo::OpoObject;
+        let mut doc = Document::default();
+        let door = doc.add_opo(OpoObject::new("door-single-swing"));
+        let stair = doc.add_opo(OpoObject::new("stair-flight"));
+        let window = doc.add_opo(OpoObject::new("window-casement"));
+        let wall = doc.add_opo(OpoObject::new("IfcWall"));
+        run(&mut doc, &["SelDoor"]);
+        assert_eq!(doc.selection(), [door]);
+        run(&mut doc, &["SelStair"]);
+        assert!(doc.selection().contains(&stair) && !doc.selection().contains(&wall));
+        run(&mut doc, &["SelWindowObject"]);
+        assert!(doc.selection().contains(&window) && !doc.selection().contains(&door));
     }
 
     #[test]
