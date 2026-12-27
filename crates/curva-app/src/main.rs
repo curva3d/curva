@@ -93,6 +93,7 @@ mod slab_edit;
 mod stair_edit;
 mod stair_side_grips;
 mod stair_landing;
+mod stair_landing_grips;
 mod stair_sides;
 mod status_bar;
 mod style_panel;
@@ -210,6 +211,7 @@ struct Curva {
     /// A wall corner being dragged, until it is committed or cancelled (spec §4).
     corner_drag: Option<wall_edit::CornerDrag>,
     stair_side_drag: Option<stair_side_grips::SideDrag>,
+    stair_landing_drag: Option<stair_landing_grips::LandingDrag>,
     scene: Arc<Vec<curva_viewport::Vertex>>,
     /// The selected solid or surface measured for the properties panel, on its own thread.
     measured: panels::measure::Measure,
@@ -314,6 +316,7 @@ impl Curva {
             outlines: Outlines::default(),
             corner_drag: None,
             stair_side_drag: None,
+            stair_landing_drag: None,
             scene: Arc::new(Vec::new()),
             measured: panels::measure::Measure::default(),
             drawn: None,

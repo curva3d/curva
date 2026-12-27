@@ -96,6 +96,7 @@ impl Curva {
         self.paint_size_lines(ui, pane, rect, size);
         self.paint_wall_edit(ui, pane, rect, size);
         self.paint_stair_side_grips(ui, pane, rect, size);
+        self.paint_landing_grips(ui, pane, rect, size);
         self.paint_picked_edges(ui, pane, rect, size);
         self.paint_picked_faces(ui, pane, rect, size);
         self.paint_picked_parts(ui, pane, rect, size);

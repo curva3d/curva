@@ -463,6 +463,9 @@ impl Curva {
         if self.stair_side_gesture(ui, pane, response, size) {
             return;
         }
+        if self.stair_landing_gesture(ui, pane, response, size) {
+            return;
+        }
         if self.wall_edit_gesture(ui, pane, response, size) {
             return;
         }

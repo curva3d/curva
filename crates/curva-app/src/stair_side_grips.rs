@@ -24,7 +24,7 @@ const DEFAULT_SIDE_M: f64 = 0.5;
 
 impl Curva {
     /// The selected stair, its id and its path, when exactly one stair is selected.
-    fn selected_stair(&self) -> Option<(u64, Vec<Point>)> {
+    pub(crate) fn selected_stair(&self) -> Option<(u64, Vec<Point>)> {
         let [id] = self.doc.selection().as_slice() else {
             return None;
         };
@@ -37,7 +37,7 @@ impl Curva {
     }
 
     /// A side's width in metres, as the stair has it.
-    fn side_width_of(&self, id: u64, left: bool) -> f64 {
+    pub(crate) fn side_width_of(&self, id: u64, left: bool) -> f64 {
         let key = if left { "left_width" } else { "right_width" };
         self.doc
             .opo_object(id)
