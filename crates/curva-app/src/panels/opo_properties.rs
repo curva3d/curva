@@ -86,6 +86,9 @@ fn by_group(mut parameters: Vec<Parameter>) -> Vec<Parameter> {
 /// The parameters an object declares: the newest version's for an object built with it, the
 /// bundled (older) version's for any other.
 fn declared(opo: &OpoObject) -> Vec<Parameter> {
+    if curva_architecture::slabs::is_newer(&opo.values) {
+        return curva_architecture::settings::newer_slab_parameters();
+    }
     let current =
         opo.values.get(VERSION_KEY).and_then(Value::as_str) == Some(library_versions::CURRENT);
     if current {

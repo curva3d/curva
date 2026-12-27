@@ -21,6 +21,12 @@ pub fn current_parameters(opo_type: &str) -> Vec<Parameter> {
     loaded.map_or_else(|_| Vec::new(), |(_, object)| object.parameters())
 }
 
+/// The parameters of the newer slab object, which a new slab is made with: the edge cut among them.
+#[must_use]
+pub fn newer_slab_parameters() -> Vec<Parameter> {
+    crate::slabs::slab_type_newer().map_or_else(|_| Vec::new(), |(_, object)| object.parameters())
+}
+
 /// The parameters of a built-in type, in OPO's order. Empty for any other type.
 #[must_use]
 pub fn parameters(opo_type: &str) -> Vec<Parameter> {
