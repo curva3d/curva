@@ -63,6 +63,8 @@ pub struct SectionLine {
     flip: bool,
     /// The reference typed; `None` takes the next free letter when the line is made.
     reference: Option<String>,
+    /// The depth typed or clicked, in millimetres: it is remembered only when the line is made.
+    depth_mm: Option<f64>,
     /// The value being typed, if any.
     asking: Asking,
     /// Whether the path is still being drawn, or the side is asked.
@@ -178,6 +180,10 @@ impl SectionLine {
         if doc.section_reference_taken(&reference, u64::MAX) {
             return Step::Failed(Message::with("error.sectionline.taken", vec![reference]));
         }
+        // The depth is remembered only now that the line is made: a cancelled command keeps none.
+        if let Some(mm) = self.depth_mm {
+            doc.remember(DEPTH_KEY, mm);
+        }
         let depth = shown_depth(doc);
         match doc.add_section_line(self.points.clone(), depth, &reference) {
             Some(object) => {
@@ -221,7 +227,7 @@ impl Command for SectionLine {
             // A typed depth is in the model's unit; it is kept in millimetres.
             Some(Answer::Number(typed)) if self.asking == Asking::Depth => {
                 if typed > 0.0 {
-                    doc.remember(DEPTH_KEY, typed * unit_mm(doc));
+                    self.depth_mm = Some(typed * unit_mm(doc));
                 }
                 self.asking = Asking::Nothing;
                 self.ask(doc)
@@ -245,7 +251,7 @@ impl Command for SectionLine {
                 if let Some((distance, left)) = nearest_piece(&self.points, at) {
                     self.flip = !left;
                     if distance > 0.0 {
-                        doc.remember(DEPTH_KEY, distance * unit_mm(doc));
+                        self.depth_mm = Some(distance * unit_mm(doc));
                     }
                 }
                 self.finish(doc)
@@ -426,6 +432,15 @@ mod tests {
             ],
         );
         assert_eq!(doc.state().section_lines.len(), 1);
+    }
+
+    #[test]
+    fn a_depth_is_remembered_only_when_the_line_is_made() {
+        let mut doc = Document::default();
+        // The depth is typed and the path is picked, but the side is not answered yet: nothing kept.
+        let processor = run(&mut doc, &["SectionLine", "Depth", "10", "0,0", "5,0", ""]);
+        assert!(processor.is_running());
+        assert_eq!(doc.remembered(super::DEPTH_KEY), None);
     }
 
     #[test]
