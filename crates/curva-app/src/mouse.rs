@@ -24,6 +24,10 @@ pub(crate) struct MouseState {
     /// The mesh or SubD part the last click on parts took: a double-click takes an edge's loop
     /// only when both its clicks took the same edge (#333).
     pub(crate) last_part_click: Option<curva_document::MeshPick>,
+    /// Tab's direction lock for the point being asked for, while it holds.
+    pub(crate) lock: Option<DirectionLock>,
+    /// A one-shot object snap typed for the point being asked for, while it holds.
+    pub(crate) one_shot: Option<OneShot>,
 }
 
 pub(crate) use crate::gestures::LeftGestures;
@@ -129,6 +133,94 @@ pub(crate) struct Aiming<'a> {
     pub(crate) snaps_off: bool,
     pub(crate) screen: [f64; 2],
     pub(crate) size: [f64; 2],
+}
+
+#[cfg(test)]
+mod direction_lock_tests {
+    use super::*;
+
+    #[test]
+    fn the_locked_line_keeps_only_the_distance_along_it() {
+        let lock = DirectionLock {
+            base: [10.0, 0.0, 0.0],
+            direction: [0.0, 1.0, 0.0],
+            steps: 1,
+        };
+        assert_eq!(lock.point_at(5.0), [10.0, 5.0, 0.0]);
+        // A pointer off the line is projected back onto it: the same distance along.
+        assert_eq!(lock.project([3.0, 7.0, 2.0]), [10.0, 7.0, 0.0]);
+    }
+}
+
+/// Whether a request asks for a point: the only step a direction lock or one-shot snap is held for.
+pub(crate) fn point_asked(request: &curva_commands::Request) -> bool {
+    matches!(request.kind, Kind::Point | Kind::PointOrNumber)
+}
+
+/// The point a request is measured from: its last point, or the one it was given.
+fn base_of(request: &curva_commands::Request) -> Option<Point> {
+    request.preview.last().copied().or(request.from)
+}
+
+/// Rhino's direction lock, held by Tab: the line through the last point along the direction shown
+/// when Tab was pressed. The pointer then only sets the distance along it.
+#[derive(Clone, Copy)]
+pub(crate) struct DirectionLock {
+    pub(crate) base: Point,
+    pub(crate) direction: Point,
+    /// How many points the request had when the lock was made; a pick ends the lock.
+    pub(crate) steps: usize,
+}
+
+impl DirectionLock {
+    /// Whether the lock still holds for `request`: the same point asked, with no pick since.
+    pub(crate) fn holds_for(&self, request: &curva_commands::Request) -> bool {
+        point_asked(request)
+            && request.preview.len() == self.steps
+            && base_of(request) == Some(self.base)
+    }
+
+    /// The point `distance` along the locked line from its base.
+    pub(crate) fn point_at(&self, distance: f64) -> Point {
+        let d = self.direction;
+        [
+            self.base[0] + d[0] * distance,
+            self.base[1] + d[1] * distance,
+            self.base[2] + d[2] * distance,
+        ]
+    }
+
+    /// The point on the locked line nearest `at`.
+    pub(crate) fn project(&self, at: Point) -> Point {
+        let along: f64 = (0..3)
+            .map(|i| (at[i] - self.base[i]) * self.direction[i])
+            .sum();
+        self.point_at(along)
+    }
+}
+
+/// A one-shot object snap typed for the point being asked for: it is on for that pick alone.
+#[derive(Clone)]
+pub(crate) struct OneShot {
+    /// The word typed, such as `End`.
+    pub(crate) name: String,
+    /// How many points the request had when it was typed; the next pick ends it.
+    pub(crate) steps: usize,
+}
+
+impl OneShot {
+    /// Whether it still holds for `request`: the same point asked, with no pick since.
+    pub(crate) fn holds_for(&self, request: &curva_commands::Request) -> bool {
+        point_asked(request) && request.preview.len() == self.steps
+    }
+}
+
+/// What a typed word means while a point is asked for, when it is not the command's own option.
+pub(crate) enum PointWord {
+    /// A one-shot snap, with the point count it was typed at.
+    Snap(String, usize),
+    /// A distance under the direction lock: the point it reaches on the locked line.
+    Locked(Point),
 }
 
 /// Where a cursor position lands for the point being asked for: an object snap if one is in reach
@@ -360,13 +452,21 @@ impl Curva {
         let (shift, alt) = ui.input(|input| (input.modifiers.shift, input.modifiers.alt));
         let request = self.processor.current_request()?;
         let view = &self.panes[pane];
-        aim_at(&Aiming {
+        let lock = self.mouse.lock.filter(|lock| lock.holds_for(request));
+        // A one-shot snap is on for this pick alone, in place of the snaps set.
+        let one_shot = self
+            .mouse
+            .one_shot
+            .as_ref()
+            .filter(|shot| shot.holds_for(request))
+            .and_then(|shot| aiming::one_shot_set(&shot.name));
+        let (at, hit) = aim_at(&Aiming {
             outlines: &self.outlines,
             request,
             camera: &view.camera,
             plane: &view.plane,
             display: view.display,
-            snaps: self.snaps,
+            snaps: one_shot.unwrap_or(self.snaps),
             guides: self.guides(pane, shift),
             // On a rectangle's or box's opposite corner Shift makes it square (#524), where
             // Ortho would only flatten it; elsewhere Shift is Ortho for the moment, as in Rhino.
@@ -377,7 +477,87 @@ impl Curva {
             snaps_off: alt,
             screen,
             size,
-        })
+        })?;
+        // Under Tab's direction lock the point is on the locked line, snaps included.
+        let Some(lock) = lock.filter(|_| request.kind != Kind::PickPart) else {
+            return Some((at, hit));
+        };
+        let point = lock.project(at);
+        Some((
+            point,
+            hit.map(|mut hit| {
+                hit.point = point;
+                hit
+            }),
+        ))
+    }
+
+    /// What a typed word means while a point is asked for, when it is not the command's own
+    /// option: a one-shot snap word, or under the direction lock a distance along the line.
+    pub(crate) fn point_word(&self, word: &str) -> Option<PointWord> {
+        let request = self.processor.current_request()?;
+        if !point_asked(request)
+            || request
+                .options
+                .iter()
+                .any(|option| option.eq_ignore_ascii_case(word))
+        {
+            return None;
+        }
+        if aiming::one_shot_set(word).is_some() {
+            return Some(PointWord::Snap(word.to_owned(), request.preview.len()));
+        }
+        let lock = self.mouse.lock.filter(|lock| lock.holds_for(request))?;
+        let distance = curva_document::units::parse_length(word, self.doc.state().unit)?;
+        Some(PointWord::Locked(lock.point_at(distance)))
+    }
+
+    /// Tab while a point is asked for, after a point, locks the direction of the line shown now,
+    /// as Rhino's direction lock: the pointer then only sets the distance along it. Tab again
+    /// unlocks it. Nothing happens while a word is typed, as Tab completes it.
+    pub(crate) fn tab_direction_lock(&mut self, ui: &egui::Ui) {
+        let tab = ui.input(|input| input.key_pressed(egui::Key::Tab) && input.modifiers.is_none());
+        if !tab || !self.typed.trim().is_empty() {
+            return;
+        }
+        let Some(request) = self.processor.current_request() else {
+            return;
+        };
+        if !point_asked(request) {
+            return;
+        }
+        if self.mouse.lock.is_some_and(|lock| lock.holds_for(request)) {
+            self.mouse.lock = None;
+            return;
+        }
+        let Some(base) = base_of(request) else {
+            return;
+        };
+        let steps = request.preview.len();
+        let Some(pane) = self.mouse.over else {
+            return;
+        };
+        let Some((rect, _)) = self.pane_areas.get(pane).copied().flatten() else {
+            return;
+        };
+        let Some(pointer) = ui.input(|input| input.pointer.hover_pos()) else {
+            return;
+        };
+        let local = pointer - rect.min;
+        let screen = [f64::from(local.x), f64::from(local.y)];
+        let Some((at, _)) = self.aim(ui, pane, screen, crate::viewports::pane_size(rect)) else {
+            return;
+        };
+        let offset = [at[0] - base[0], at[1] - base[1], at[2] - base[2]];
+        let length = offset.iter().map(|v| v * v).sum::<f64>().sqrt();
+        if length < 1e-9 {
+            return;
+        }
+        self.mouse.lock = Some(DirectionLock {
+            base,
+            direction: offset.map(|v| v / length),
+            steps,
+        });
     }
 
     /// Sketch draws while the mouse button is held: a point each few pixels the pointer moves,
@@ -481,6 +661,10 @@ impl Curva {
                 && !in_title(position)
                 && ui.ctx().layer_id_at(position) == Some(response.layer_id)
         };
+        // Tab's direction lock is taken once a frame, by the view the pointer is over.
+        if self.mouse.over == Some(pane) {
+            self.tab_direction_lock(ui);
+        }
         if self.pan_mouse(ui, pane, response, size)
             || self.gumball_mouse(ui, pane, response, size, &events)
             || self.sketch_mouse(ui, pane, response, size)

@@ -113,6 +113,7 @@ done.save_3dm = Wrote {0} as a Rhino file{1}; the model still saves as Curva.
 done.new = Started a new model.
 note.nothing_undo = Nothing to undo.
 note.nothing_redo = Nothing to redo.
+note.nothing_selected = Nothing is selected to zoom to.
 note.cancelled = Cancelled.
 note.still_working = Still working: wait for it to finish, or press Esc to stop it.
 prompt.save_changes = Save the changes to this model first? Type Yes, No or Cancel
