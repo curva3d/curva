@@ -295,6 +295,7 @@ prompt.offset.objects = Select curves to offset, then press Enter
 prompt.offset.side = Side to offset
 done.offset = Offset {0} curves.
 error.bad_distance = The distance must be more than zero.
+error.fair.tolerance = The tolerance must be more than zero.
 error.interpcrvonsrf.points = Pick at least two points on the surface, then press Enter.
 error.rotate.angle = Give an angle, or pick a point to turn to.
 error.scale.nothing = Give a scale factor, or pick a point to scale to.
