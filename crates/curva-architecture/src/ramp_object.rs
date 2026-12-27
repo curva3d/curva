@@ -181,6 +181,40 @@ pub fn bodies_of(values: &Values, path: &[Point]) -> Option<Result<Vec<Body>, Ke
     Some(Ok(bodies))
 }
 
+/// Each flight's footprint in plan: its four corners at height zero, along one side and back along the
+/// other. Only pieces with a run are drawn.
+#[must_use]
+pub fn footprints(width: f64, path: &[Point]) -> Vec<[Point; 4]> {
+    legs_of(path, width)
+        .iter()
+        .filter(|leg| leg.run > 0.0)
+        .map(|leg| {
+            let start = [
+                leg.from[0] + leg.direction[0] * leg.start_trim,
+                leg.from[1] + leg.direction[1] * leg.start_trim,
+                0.0,
+            ];
+            let end = [
+                start[0] + leg.direction[0] * leg.run,
+                start[1] + leg.direction[1] * leg.run,
+                0.0,
+            ];
+            let across = [
+                -leg.direction[1] * width / 2.0,
+                leg.direction[0] * width / 2.0,
+                0.0,
+            ];
+            let side = |p: Point, s: f64| [p[0] + across[0] * s, p[1] + across[1] * s, 0.0];
+            [
+                side(start, 1.0),
+                side(end, 1.0),
+                side(end, -1.0),
+                side(start, -1.0),
+            ]
+        })
+        .collect()
+}
+
 /// The height the flights reach at the corner after the first piece, for the rise share of that
 /// piece. `None` when the path has no run.
 #[must_use]

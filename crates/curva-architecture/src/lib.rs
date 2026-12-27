@@ -22,6 +22,7 @@ pub mod library_versions;
 pub mod settings;
 pub mod ramp_object;
 pub(crate) mod ramp_builder;
+pub(crate) mod ramp_plan;
 pub mod ramps;
 pub mod slabs;
 pub mod wall_types;

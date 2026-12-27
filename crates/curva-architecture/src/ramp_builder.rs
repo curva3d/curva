@@ -3,6 +3,7 @@
 //! the model before the bodies are made.
 
 use crate::ramp_object::{self, Values};
+use crate::ramp_plan;
 use curva_document::blocks::PLACED_AS_IS;
 use curva_document::opo::{OpoObject, PATH, Rebuilt};
 use curva_document::{Document, Shape};
@@ -47,7 +48,7 @@ fn rebuild(id: u64, object: &OpoObject, unit: f64) -> Result<Rebuilt, String> {
         shapes: Some(bodies.into_iter().map(Shape::Body).collect()),
         placement: Some(PLACED_AS_IS),
         opo_type: None,
-        plan: None,
+        plan: Some(ramp_plan::plan_of(&values, &path)),
     })
 }
 
