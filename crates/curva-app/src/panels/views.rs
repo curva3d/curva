@@ -51,6 +51,37 @@ impl Curva {
         if ui.button(new_plan).clicked() {
             self.ask_new_plan();
         }
+        if self
+            .processor
+            .completions("SectionLine")
+            .contains(&"SectionLine")
+        {
+            let label = self.text.render(&Message::new("ui.views.new_section"));
+            if ui.button(label).clicked() {
+                self.processor.submit(&mut self.doc, "SectionLine");
+            }
+        }
+        let elevation = self.text.render(&Message::new("ui.views.new_elevation"));
+        ui.menu_button(elevation, |ui| {
+            let all = self.text.render(&Message::new("ui.views.elevations_all"));
+            if ui.button(all).clicked() {
+                self.new_elevations(&[0, 1, 2, 3]);
+                ui.close_menu();
+            }
+            for side in 0..4 {
+                let key = [
+                    "ui.views.side.north",
+                    "ui.views.side.east",
+                    "ui.views.side.south",
+                    "ui.views.side.west",
+                ][side];
+                let text = self.text.render(&Message::new(key));
+                if ui.button(text).clicked() {
+                    self.new_elevations(&[side]);
+                    ui.close_menu();
+                }
+            }
+        });
         let new_folder = self.text.render(&Message::new("ui.views.new_folder"));
         if ui.button(new_folder).clicked() {
             self.create_folder();
@@ -225,32 +256,40 @@ impl Curva {
             .inner
             .on_hover_cursor(egui::CursorIcon::Grab);
             self.frames.view_pictures.paint(ui, id);
-            // The text being typed is kept by the view's id, so it survives a rename.
-            let key = ui.id().with(("view_name", id));
-            let mut text: String = ui
-                .data(|data| data.get_temp(key))
-                .unwrap_or_else(|| name.clone());
-            let field = ui.add(egui::TextEdit::singleline(&mut text).desired_width(180.0));
-            // A click on the name selects the view and shows it in the active viewport; a double-click also opens
-            // it full size, the active viewport maximised.
-            if field.clicked() || field.gained_focus() {
-                self.select_view(ui, Some(id));
+            let edit_id = ui.id().with(("view_name_edit", id));
+            let editing_key = ui.id().with(("view_renaming", id));
+            if ui
+                .data(|data| data.get_temp::<bool>(editing_key))
+                .unwrap_or(false)
+            {
+                self.name_being_typed(ui, id, &name, edit_id);
+            } else {
+                // A click shows the view; a slow second click on the shown view, or F2 with it picked, renames it in place.
+                let label = ui.add(egui::Label::new(name.clone()).sense(egui::Sense::click()));
+                let now = ui.input(|input| input.time);
+                let last_key = ui.id().with(("view_last_click", id));
+                let last: f64 = ui
+                    .data(|data| data.get_temp(last_key))
+                    .unwrap_or(f64::NEG_INFINITY);
+                let f2 = picked
+                    && !ui.ctx().wants_keyboard_input()
+                    && ui.input(|input| input.key_pressed(egui::Key::F2));
+                if label.clicked() {
+                    ui.data_mut(|data| data.insert_temp(last_key, now));
+                    if picked && (0.35..=1.5).contains(&(now - last)) {
+                        self.start_rename(ui, id, &name, edit_id);
+                    } else {
+                        self.select_view(ui, Some(id));
+                        self.restore_view(&name);
+                    }
+                }
+                if label.double_clicked() {
+                    self.maximised = Some(self.active);
+                }
+                if f2 {
+                    self.start_rename(ui, id, &name, edit_id);
+                }
             }
-            if field.clicked() {
-                self.restore_view(&name);
-            }
-            if field.double_clicked() {
-                self.maximised = Some(self.active);
-            }
-            if field.lost_focus() && text.trim() != name {
-                let new = text.trim().to_owned();
-                text = if self.rename_view_to(&name, &new) {
-                    new
-                } else {
-                    name.clone()
-                };
-            }
-            ui.data_mut(|data| data.insert_temp(key, text));
             self.view_scale_choice(ui, id);
             self.sheet_mark(ui, id);
             let label = self.text.render(&Message::new("ui.views.place"));
@@ -334,6 +373,40 @@ impl Curva {
     fn selected_view(&self, ui: &egui::Ui) -> Option<u64> {
         ui.data(|data| data.get_temp(ui.id().with("views selected")))
             .flatten()
+    }
+
+    /// Starts renaming a view in place: its name becomes a field with the focus, until Enter, leaving it or Escape.
+    fn start_rename(&self, ui: &egui::Ui, id: u64, name: &str, edit_id: egui::Id) {
+        ui.data_mut(|data| {
+            data.insert_temp(ui.id().with(("view_renaming", id)), true);
+            data.insert_temp(ui.id().with(("view_name", id)), name.to_owned());
+        });
+        ui.memory_mut(|memory| memory.request_focus(edit_id));
+    }
+
+    /// The name field of a view being renamed: Enter or leaving it renames the view, Escape keeps the name.
+    fn name_being_typed(&mut self, ui: &mut egui::Ui, id: u64, name: &str, edit_id: egui::Id) {
+        let key = ui.id().with(("view_name", id));
+        let renaming = ui.id().with(("view_renaming", id));
+        let mut text: String = ui
+            .data(|data| data.get_temp(key))
+            .unwrap_or_else(|| name.to_owned());
+        let field = ui.add(
+            egui::TextEdit::singleline(&mut text)
+                .id(edit_id)
+                .desired_width(180.0),
+        );
+        if ui.input(|input| input.key_pressed(egui::Key::Escape)) {
+            ui.memory_mut(|memory| memory.surrender_focus(edit_id));
+            ui.data_mut(|data| data.insert_temp(renaming, false));
+        } else if field.lost_focus() {
+            ui.data_mut(|data| data.insert_temp(renaming, false));
+            if text.trim() != name {
+                self.rename_view_to(name, text.trim());
+            }
+        } else {
+            ui.data_mut(|data| data.insert_temp(key, text));
+        }
     }
 
     fn select_view(&self, ui: &egui::Ui, view: Option<u64>) {
@@ -622,6 +695,48 @@ impl Curva {
         self.doc.record_change(before);
     }
 
+    /// Makes the elevations of the model from the chosen sides (0 North, 1 East, 2 South, 3 West), each looking in
+    /// from its side with the project north turned in, framed on the whole model, as one undo step.
+    fn new_elevations(&mut self, sides: &[usize]) {
+        let words = [
+            "ui.views.side.north",
+            "ui.views.side.east",
+            "ui.views.side.south",
+            "ui.views.side.west",
+        ];
+        let turn = curva_document::sheet::north_angle(self.doc.state()).to_radians();
+        let north = [turn.sin(), turn.cos(), 0.0];
+        let east = [north[1], -north[0], 0.0];
+        let from = [north, east, north.map(|v| -v), east.map(|v| -v)];
+        let (centre, distance) = model_frame(&self.doc);
+        let before = self.doc.state().clone();
+        for &side in sides {
+            let Some(key) = words.get(side) else {
+                continue;
+            };
+            let side_name = self.text.render(&Message::new(*key));
+            let base = self
+                .text
+                .render(&Message::with("ui.views.elevation_name", vec![side_name]));
+            let name = unique_elevation_name(&self.doc, &base);
+            // The view looks the way the side faces away from: its forward is inward, its right is forward turned.
+            let forward = from[side].map(|v| -v);
+            let right = [forward[1], -forward[0], 0.0];
+            let mut view = curva_viewport::StandardView::Front
+                .camera()
+                .saved(name.clone(), curva_viewport::StandardView::Front);
+            view.name = name;
+            view.kind = "Elevation".to_owned();
+            view.folder = Some("Elevations".to_owned());
+            view.axes = Some([forward, right, [0.0, 0.0, 1.0]]);
+            view.parallel = true;
+            view.target = centre;
+            view.distance = distance;
+            self.doc.save_view(view);
+        }
+        self.doc.record_change(before);
+    }
+
     fn create_folder(&mut self) {
         let base = self.text.render(&Message::new("ui.views.new_folder"));
         let mut created = None;
@@ -682,6 +797,53 @@ impl Curva {
 
 /// The lowest and highest corners of the model the view shows: the objects on no sheet whose layer is visible and not
 /// hidden in the view, or None when there are none.
+/// The middle of the whole model and the distance an elevation stands back from it: the model's diagonal, and at
+/// least the standard flat view's distance.
+fn model_frame(doc: &curva_document::Document) -> (curva_kernel::Point, f64) {
+    let mut found: Option<(curva_kernel::Point, curva_kernel::Point)> = None;
+    for (low, high) in doc
+        .state()
+        .objects
+        .iter()
+        .filter(|object| object.space.is_none())
+        .filter_map(|object| object.shape.bounds())
+    {
+        found = Some(match found {
+            None => (low, high),
+            Some((a, b)) => (
+                std::array::from_fn(|k| a[k].min(low[k])),
+                std::array::from_fn(|k| b[k].max(high[k])),
+            ),
+        });
+    }
+    let standing_back = curva_viewport::StandardView::Front.camera().distance;
+    match found {
+        None => ([0.0; 3], standing_back),
+        Some((low, high)) => {
+            let centre = std::array::from_fn(|k| (low[k] + high[k]) / 2.0);
+            let diagonal = (0..3)
+                .map(|k| (high[k] - low[k]).powi(2))
+                .sum::<f64>()
+                .sqrt();
+            (centre, standing_back.max(diagonal))
+        }
+    }
+}
+
+/// An elevation's name, `base` or `base 2` and on, as no view has it.
+fn unique_elevation_name(doc: &curva_document::Document, base: &str) -> String {
+    (1u32..)
+        .map(|number| {
+            if number == 1 {
+                base.to_owned()
+            } else {
+                format!("{base} {number}")
+            }
+        })
+        .find(|name| doc.saved_view(name).is_none())
+        .unwrap_or_default()
+}
+
 fn model_bounds(
     doc: &curva_document::Document,
     view: &curva_document::SavedView,
