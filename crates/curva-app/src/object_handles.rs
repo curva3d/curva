@@ -70,6 +70,9 @@ pub(crate) struct Kind {
     /// Which points are drawn as handles to move: none for a wall, whose corners the wall code moves;
     /// only the base for a column, which moves whole; all for a beam.
     pub(crate) point_handles: PointHandles,
+    /// Whether the points are stored in metres, as OPO takes them (a member); on screen they are in the
+    /// model's unit, converted when they are read.
+    pub(crate) stored_metres: bool,
     pub(crate) mover: Mover,
     pub(crate) allow: Allow,
     pub(crate) values: &'static [ValueHandle],
@@ -83,22 +86,25 @@ pub(crate) const KINDS: &[Kind] = &[
         mover: grips_mover,
         allow: allow_any,
         point_handles: PointHandles::None,
+        stored_metres: false,
         values: &[WALL_HEIGHT],
     },
     Kind {
         matches: is_column,
         points: PATH,
-        mover: column_mover,
+        mover: member_mover,
         allow: allow_any,
         point_handles: PointHandles::Base,
-        values: &[],
+        stored_metres: true,
+        values: &[COLUMN_ROLL],
     },
     Kind {
         matches: is_beam,
         points: PATH,
-        mover: grips_mover,
+        mover: member_mover,
         allow: allow_any,
         point_handles: PointHandles::All,
+        stored_metres: true,
         values: &[],
     },
 ];
@@ -171,7 +177,11 @@ pub(crate) struct PointDrag {
 fn kind_and_points(doc: &Document, object: u64) -> Option<(&'static Kind, Vec<Point>)> {
     let found = doc.opo_object(object)?;
     let kind = KINDS.iter().find(|k| (k.matches)(&found.opo_type))?;
-    let points = found.inputs.get(kind.points)?.clone();
+    let mut points = found.inputs.get(kind.points)?.clone();
+    if kind.stored_metres {
+        let unit_mm = doc.state().unit.millimetres();
+        points = points.into_iter().map(|p| to_model(p, unit_mm)).collect();
+    }
     (points.len() >= 2).then_some((kind, points))
 }
 
@@ -183,34 +193,79 @@ pub(crate) enum PointHandles {
     All,
 }
 
-/// Moves a column by its base point in plan: both points shift by the same amount, so the column
-/// stays upright. Its top has no handle; the height grip sets it.
-pub(crate) fn column_mover(
+/// A member's point in the model's unit, from the metres OPO stores it in.
+fn to_model(p: Point, unit_mm: f64) -> Point {
+    let k = 1000.0 / unit_mm;
+    [p[0] * k, p[1] * k, p[2] * k]
+}
+
+/// Moves a column or a beam point, with the path stored in metres. A column moves whole by its
+/// base in plan, so it stays upright, and its top refuses a move of its own; a beam's point moves
+/// alone. `to` is in the model's unit.
+pub(crate) fn member_mover(
     doc: &mut Document,
     object: u64,
     key: &str,
     index: usize,
     to: Point,
 ) -> Result<(), String> {
-    if index != 0 {
+    let unit_mm = doc.state().unit.millimetres();
+    let column = doc
+        .opo_object(object)
+        .is_some_and(|o| o.opo_type == COLUMN_TYPE);
+    if column && index != 0 {
         return Err("A column's top moves only by its height.".to_owned());
     }
     let from = doc
         .opo_object(object)
         .and_then(|o| o.inputs.get(key))
-        .and_then(|points| points.first())
+        .and_then(|points| points.get(index))
         .copied()
+        .map(|p| to_model(p, unit_mm))
         .ok_or_else(|| "That point is not there any more.".to_owned())?;
-    let delta = [to[0] - from[0], to[1] - from[1], 0.0];
+    let k = unit_mm / 1000.0;
+    let delta = [(to[0] - from[0]) * k, (to[1] - from[1]) * k, 0.0];
+    let metres = [to[0] * k, to[1] * k, to[2] * k];
     doc.edit_opo(object, |o| {
         if let Some(points) = o.inputs.get_mut(key) {
-            for p in points.iter_mut() {
-                *p = [p[0] + delta[0], p[1] + delta[1], p[2]];
+            if column {
+                for p in points.iter_mut() {
+                    *p = [p[0] + delta[0], p[1] + delta[1], p[2]];
+                }
+            } else if let Some(p) = points.get_mut(index) {
+                *p = metres;
             }
         }
     });
     Ok(())
 }
+
+/// A column's turn, in degrees, as its `roll` keeps it.
+fn column_roll(o: &OpoObject) -> f64 {
+    o.values.get("roll").and_then(Value::as_f64).unwrap_or(0.0)
+}
+
+fn set_column_roll(o: &mut OpoObject, degrees: f64) {
+    o.values.insert("roll".to_owned(), json!(degrees));
+}
+
+/// A column's turn, dragged up or down at its top, in 15 degree steps.
+const COLUMN_ROLL: ValueHandle = ValueHandle {
+    name: "column turn grip",
+    label: "Turn",
+    unit: "°",
+    decimals: 0,
+    anchor: Anchor::Last,
+    up: true,
+    along: 0.0,
+    offset_mm: 300.0,
+    px_per_1000: Some(3000.0),
+    read: column_roll,
+    write: set_column_roll,
+    step: 15.0,
+    min: -360.0,
+    max: 360.0,
+};
 
 /// The point an anchor names.
 fn anchor_point(points: &[Point], anchor: Anchor) -> Point {
@@ -660,21 +715,42 @@ mod tests {
         assert!(kind_of(WALL_TYPE).is_some_and(|k| k.point_handles == PointHandles::None));
     }
 
-    /// Moving a column by its base shifts its top by the same plan amount, so the column stays
-    /// upright, and its top refuses a move.
+    /// A column stores its path in metres. Moving its base by 1000 mm in a millimetre model and by
+    /// 1 m in a metre model stores the same path: base and top shift together, and the top stays
+    /// 3 m above the base. The top refuses a move of its own.
     #[test]
-    fn a_column_moves_whole_by_its_base_and_its_top_refuses() {
-        let mut doc = Document::default();
-        let path: Vec<Point> = vec![[0.0, 0.0, 0.0], [0.0, 0.0, 3000.0]];
-        let id = doc.add_opo(OpoObject::new(COLUMN_TYPE).with_input(PATH, path));
-        column_mover(&mut doc, id, PATH, 0, [1000.0, 500.0, 0.0]).expect("the base moves");
-        let points = doc
+    fn a_column_moves_whole_by_its_base_in_millimetres_and_metres() {
+        let path: Vec<Point> = vec![[0.0, 0.0, 0.0], [0.0, 0.0, 3.0]];
+        let mut mm = Document::default();
+        let id = mm.add_opo(OpoObject::new(COLUMN_TYPE).with_input(PATH, path.clone()));
+        member_mover(&mut mm, id, PATH, 0, [1000.0, 500.0, 0.0]).expect("the base moves");
+        let in_mm = mm
             .opo_object(id)
             .and_then(|o| o.inputs.get(PATH))
             .cloned()
             .expect("path");
-        assert_eq!(points[0], [1000.0, 500.0, 0.0]);
-        assert_eq!(points[1], [1000.0, 500.0, 3000.0]);
-        assert!(column_mover(&mut doc, id, PATH, 1, [0.0, 0.0, 3000.0]).is_err());
+        let mut metres = Document::default();
+        metres.set_unit(curva_document::Unit::Metres, false);
+        let id = metres.add_opo(OpoObject::new(COLUMN_TYPE).with_input(PATH, path));
+        member_mover(&mut metres, id, PATH, 0, [1.0, 0.5, 0.0]).expect("the base moves");
+        let in_metres = metres
+            .opo_object(id)
+            .and_then(|o| o.inputs.get(PATH))
+            .cloned()
+            .expect("path");
+        assert_eq!(in_mm, vec![[1.0, 0.5, 0.0], [1.0, 0.5, 3.0]]);
+        assert_eq!(in_metres, in_mm);
+        assert!(member_mover(&mut metres, id, PATH, 1, [0.0, 0.0, 3.0]).is_err());
+    }
+
+    /// A column's turn is its `roll`, in degrees, read and written as the grip does it.
+    #[test]
+    fn a_column_turn_is_stored_in_degrees() {
+        let mut doc = Document::default();
+        let path: Vec<Point> = vec![[0.0, 0.0, 0.0], [0.0, 0.0, 3.0]];
+        let id = doc.add_opo(OpoObject::new(COLUMN_TYPE).with_input(PATH, path));
+        doc.edit_opo(id, |o| (COLUMN_ROLL.write)(o, 45.0));
+        let object = doc.opo_object(id).expect("the column");
+        assert_eq!((COLUMN_ROLL.read)(object), 45.0);
     }
 }
