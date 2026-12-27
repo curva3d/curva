@@ -78,7 +78,7 @@ impl Curva {
                 None => failed("no printing format".to_owned()),
             },
             PrintTo::PdfEachSheet(folder) => match printer {
-                Some(write) => match write_each_sheet(write, &names, &pages, folder) {
+                Some(write) => match write_each_sheet(write, &names, &pages, folder, &info) {
                     Ok(count) => {
                         Message::with("done.print_each", vec![count.to_string(), folder.clone()])
                     }
@@ -114,6 +114,7 @@ fn write_each_sheet(
     names: &[String],
     pages: &[curva_document::drawing::Page],
     folder: &str,
+    info: &curva_document::formats::PageInfo,
 ) -> Result<usize, String> {
     let folder = std::path::Path::new(folder);
     let mut used: Vec<String> = Vec::new();
@@ -121,7 +122,7 @@ fn write_each_sheet(
         let name = unused_name(name, &used);
         let file = folder.join(format!("{name}.pdf"));
         let shown = file.display().to_string();
-        write(std::slice::from_ref(page), &file, &shown)?;
+        write(std::slice::from_ref(page), &file, &shown, info)?;
         used.push(name);
     }
     Ok(used.len())
