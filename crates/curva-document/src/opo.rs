@@ -203,8 +203,8 @@ pub fn host_frame(path: &[Point], host: &Host) -> Option<Placement> {
     if length <= f64::EPSILON {
         return None;
     }
-    // The flips are not in the frame: the door's built copy mirrors itself (builder `copy_matrix`).
-    let (sx, sy) = (1.0, 1.0);
+    let sign = |flipped: bool| if flipped { -1.0 } else { 1.0 };
+    let (sx, sy) = (sign(host.hinge_flipped), sign(host.swing_flipped));
     let x = [along[0] / length, along[1] / length];
     Some([
         [sx * x[0], sx * x[1], 0.0, 0.0],
@@ -212,6 +212,26 @@ pub fn host_frame(path: &[Point], host: &Host) -> Option<Placement> {
         [0.0, 0.0, 1.0, 0.0],
         [origin[0], origin[1], origin[2], 1.0],
     ])
+}
+
+/// The OPO type whose built copy the builder mirrors itself (`copy_matrix` in curva-architecture):
+/// its frame takes no flip, or the flip would mirror the door twice. Other hosted types, windows
+/// among them, are drawn with the flip in their frame.
+pub const MIRRORED_BY_BUILDER: &str = "door-single-swing";
+
+/// The host a type's frame is worked out from: for a type the builder mirrors itself, the flips
+/// are taken out (see [`MIRRORED_BY_BUILDER`]).
+#[must_use]
+pub fn frame_host(opo_type: &str, host: &Host) -> Host {
+    if opo_type == MIRRORED_BY_BUILDER {
+        Host {
+            hinge_flipped: false,
+            swing_flipped: false,
+            ..*host
+        }
+    } else {
+        *host
+    }
 }
 
 /// The point `distance` along a path from its first point, kept within the path, and the
@@ -423,7 +443,8 @@ impl Document {
                         host.distance
                     };
                     let mut placed = Host { distance, ..host };
-                    let Some(frame) = host_frame(&path, &placed) else {
+                    let Some(frame) = host_frame(&path, &frame_host(&object.opo_type, &placed))
+                    else {
                         continue;
                     };
                     placed.at = Some(origin_of(&frame));

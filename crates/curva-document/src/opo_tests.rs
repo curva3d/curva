@@ -551,3 +551,17 @@ fn a_pasted_copy_keeps_its_name() {
     let pasted = doc.paste(source, &clip);
     assert_eq!(doc.state().object(pasted[0]).unwrap().name, "Party wall");
 }
+
+#[test]
+fn a_flipped_window_is_mirrored_in_its_frame_and_a_flipped_door_is_not() {
+    // A window's copy is built unmirrored, so its frame carries the flips. A door's copy mirrors
+    // itself, so its frame does not, or the flip would mirror it twice.
+    let (mut doc, wall, _) = wall_with_door();
+    let mut flipped = Host::new(wall, 4000.0);
+    flipped.hinge_flipped = true;
+    let window = doc.add_opo(OpoObject::new("window-casement").hosted(flipped));
+    let door = doc.add_opo(OpoObject::new(DOOR).hosted(flipped));
+    doc.refresh_history();
+    assert_eq!(doc.opo_object(window).unwrap().placement[0][0], -1.0);
+    assert_eq!(doc.opo_object(door).unwrap().placement[0][0], 1.0);
+}

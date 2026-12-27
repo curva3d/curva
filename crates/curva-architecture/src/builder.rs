@@ -226,8 +226,11 @@ pub fn door_preview(
 ) -> Result<Vec<Shape>, WallError> {
     let unit = doc.state().unit.millimetres();
     let path = wall_path(doc, wall)?;
-    let frame =
-        host_frame(&path, &door).ok_or_else(|| WallError(format!("no place on wall {wall}")))?;
+    let frame = host_frame(
+        &path,
+        &curva_document::opo::frame_host(crate::doors::DOOR_TYPE, &door),
+    )
+    .ok_or_else(|| WallError(format!("no place on wall {wall}")))?;
     // The walls it meets too, so the corners show joined as they will be.
     let group = joins::groups(
         &joins::walls(doc),
