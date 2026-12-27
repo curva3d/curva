@@ -212,7 +212,7 @@ where the stair would have less than that height.
 | Preview of the hole | **done** | None: no height is offered, so there is nothing to show before it is typed |
 | The hole keeps the free height up to the bottom of the slab | **done** | `the_slab_gets_the_hole_that_the_stair_needs` |
 | Several slabs or stairs at once | **unsure** | Ours takes one of each. The help speaks of one: to try in VisualARQ |
-| The hole follows the stair afterwards | **unsure** | Ours does not: `TheHoleDoesNotFollowTheStair`. To try in VisualARQ |
+| The hole follows the stair afterwards | **done** | Ours does: a slab's hole is recomputed from its stair when the stair moves (`slab_subtract_stair_clearance_tests.rs the_hole_follows_its_stair_when_the_stair_moves`). To try in VisualARQ |
 
 ### Clearance contour
 
@@ -274,3 +274,17 @@ curve appears at the top of the stair, to cut a slab with by hand.
 13. Grasshopper styles, parameters and IFC export.
 
 Lines: 83 done, 8 differ, 15 missing, 21 wait on OPO, 10 unsure.
+
+## Gap check (check/stairs-gaps, top ebf62c62c)
+
+Still missing, small first:
+- **Spiral stair button:** the spiral is a mode of the Stair command, so there is no button for it. Which button, and whether it starts the mode, is a choice to make. Small.
+- **Right-click Properties:** no Properties entry in the right-click menu for a stair (`selection_menu.rs`). Shared with doors, windows, openings and railings. Small to medium.
+- **Spiral comfort and plan:** the walking-line rule and the UP are done; DN from the floor above waits on `check/stairs-plan-labels`, not in this line. Medium.
+- **Free height and slab thickness for the clearance contour:** starting values to try in VisualARQ. Small once the values are known.
+
+Waits on OPO: a landing made of steps (the winders, OPO issue 205), and the column and cut lines of the spiral plan, which the lane checks in a picture.
+
+Style panel (Lourenço chooses): the stair style list, the wizard of New, the parts of a style, the Grasshopper style, the start values of a style, and the material and colours of each part.
+
+Not in description: the slab thickness at the top and the bottom to meet the floor.
