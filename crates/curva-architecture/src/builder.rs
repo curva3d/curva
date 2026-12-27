@@ -252,8 +252,11 @@ pub fn door_preview(
 ) -> Result<Vec<Shape>, WallError> {
     let unit = doc.state().unit.millimetres();
     let path = wall_path(doc, wall)?;
-    let frame =
-        host_frame(&path, &door).ok_or_else(|| WallError(format!("no place on wall {wall}")))?;
+    let frame = host_frame(
+        &path,
+        &curva_document::opo::frame_host(crate::doors::DOOR_TYPE, &door),
+    )
+    .ok_or_else(|| WallError(format!("no place on wall {wall}")))?;
     // The walls it meets too, so the corners show joined as they will be.
     let group = joins::groups(
         &joins::walls(doc),
@@ -325,7 +328,10 @@ fn rebuild_group(
             );
         });
     }
-    let to_model = offset(scaled(1.0 / unit, 0.0), origin.map(|c| c / unit));
+    let to_model = offset(
+        copy_matrix(1.0 / unit, 0.0, false, false),
+        origin.map(|c| c / unit),
+    );
     let mut out = Vec::new();
     for piece in &pieces {
         for (k, &run) in piece.runs.iter().enumerate() {
@@ -352,12 +358,7 @@ fn rebuild_group(
             });
         }
         for (j, &door) in piece.doors.iter().enumerate() {
-            out.push(door_copy(
-                hosted[door],
-                doors[door].swing_flipped,
-                &piece.built.placed[j],
-                unit,
-            )?);
+            out.push(door_copy(hosted[door], &piece.built.placed[j], unit)?);
         }
     }
     Ok(out)
@@ -504,26 +505,24 @@ fn proper_crossing(a: &[[f64; 2]; 2], b: &[[f64; 2]; 2]) -> bool {
 /// other way about the wall's path, but a door turns about the middle of its own depth, which
 /// lies `depth` off the path when the wall is not drawn on its centre line: so the copy is moved
 /// across by `depth`, the other way for a door opening the other way, and the two land the same.
-fn door_copy(
-    door: u64,
-    swing_flipped: bool,
-    placed: &PlacedDoor,
-    unit: f64,
-) -> Result<Rebuilt, WallError> {
-    let across = if swing_flipped {
-        -placed.depth
-    } else {
-        placed.depth
-    };
+fn door_copy(door: u64, placed: &PlacedDoor, unit: f64) -> Result<Rebuilt, WallError> {
+    let across = placed.depth;
     // Micrometres are as fine as door copies are told apart (doors::door_copy).
     let across_um = (across * 1000.0).round() + 0.0;
-    // Doors on walls with other base_offsets are other copies: the lift is part of the key.
+    // Doors on walls with other base_offsets are other copies: the lift is part of the key, and
+    // so are the flips, which change the copy's matrix.
     let lift_um = (placed.lift * 1000.0).round() + 0.0;
+    let flips = format!("{}{}", placed.hinge_flipped, placed.swing_flipped);
     let key = format!(
-        "{} {:016x} {across_um} {lift_um} {unit}",
+        "{} {:016x} {across_um} {lift_um} {flips} {unit}",
         placed.kind, placed.copy.key
     );
-    let mut m = scaled(1.0 / unit, across);
+    let mut m = copy_matrix(
+        1.0 / unit,
+        across,
+        placed.hinge_flipped,
+        placed.swing_flipped,
+    );
     // The door stands with its wall: the wall's base_offset above its path, in model units.
     m[3][2] = placed.lift / unit;
     let mut shapes = Vec::new();
@@ -630,10 +629,16 @@ fn offset(mut m: [[f64; 4]; 4], by: [f64; 3]) -> [[f64; 4]; 4] {
     m
 }
 
-fn scaled(k: f64, across: f64) -> [[f64; 4]; 4] {
+/// The matrix that places a door copy, or any copy in the wall's frame: scaled by `k`, moved across
+/// by `across`, and mirrored for the hinge (x) and the swing (y) when flipped. A flip mirrors the
+/// copy about its own origin (the middle of the opening, at the middle of its depth), as
+/// `doors::placement` does for the document's own door.
+fn copy_matrix(k: f64, across: f64, hinge_flipped: bool, swing_flipped: bool) -> [[f64; 4]; 4] {
+    let sx = if hinge_flipped { -k } else { k };
+    let sy = if swing_flipped { -k } else { k };
     [
-        [k, 0.0, 0.0, 0.0],
-        [0.0, k, 0.0, 0.0],
+        [sx, 0.0, 0.0, 0.0],
+        [0.0, sy, 0.0, 0.0],
         [0.0, 0.0, k, 0.0],
         [0.0, across * k, 0.0, 1.0],
     ]

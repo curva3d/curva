@@ -215,6 +215,26 @@ pub fn host_frame(path: &[Point], host: &Host) -> Option<Placement> {
     ])
 }
 
+/// The OPO type whose built copy the builder mirrors itself (`copy_matrix` in curva-architecture):
+/// its frame takes no flip, or the flip would mirror the door twice. Other hosted types, windows
+/// among them, are drawn with the flip in their frame.
+pub const MIRRORED_BY_BUILDER: &str = "door-single-swing";
+
+/// The host a type's frame is worked out from: for a type the builder mirrors itself, the flips
+/// are taken out (see [`MIRRORED_BY_BUILDER`]).
+#[must_use]
+pub fn frame_host(opo_type: &str, host: &Host) -> Host {
+    if opo_type == MIRRORED_BY_BUILDER {
+        Host {
+            hinge_flipped: false,
+            swing_flipped: false,
+            ..*host
+        }
+    } else {
+        *host
+    }
+}
+
 /// The point `distance` along a path from its first point, kept within the path, and the
 /// direction of the piece it lies on.
 fn point_along(path: &[Point], distance: f64) -> Option<(Point, Point)> {
@@ -440,7 +460,8 @@ impl Document {
                         distance: fitted_distance(&path, object, unit_mm, distance),
                         ..host
                     };
-                    let Some(frame) = host_frame(&path, &fitted) else {
+                    let Some(frame) = host_frame(&path, &frame_host(&object.opo_type, &fitted))
+                    else {
                         continue;
                     };
                     placed.at = Some(origin_of(&frame));
