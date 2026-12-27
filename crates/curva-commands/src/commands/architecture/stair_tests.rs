@@ -31,8 +31,8 @@ fn the_drawn_run_is_shared_between_the_treads() {
     run(&mut doc, &["stair", "0,0", "4000,0", ""]);
     let stair = stairs(&doc).remove(0);
     let going = stair.values["going"].as_f64().expect("a going");
-    // 15 steps, as the stair starts with, make 14 treads.
-    assert!((going * 14.0 - 4.0).abs() < 1e-9, "{going}");
+    // A 3 m rise needs 17 steps under the 180 mm limit, so 16 treads share the 4 m run.
+    assert!((going * 16.0 - 4.0).abs() < 1e-9, "{going}");
 }
 
 #[test]
@@ -41,24 +41,54 @@ fn the_steps_set_the_riser_and_the_stair_gives_that_many() {
     run(
         &mut doc,
         &[
-            "stair", "height", "3000", "steps", "12", "0,0", "4000,0", "",
+            "stair", "height", "3000", "steps", "18", "0,0", "4000,0", "",
         ],
     );
     let stair = stairs(&doc).remove(0);
-    // 3000 mm over 12 steps: 250 mm risers, so the stair's limit is a hair over 0.25 m.
+    // 3000 mm over 18 steps: about 167 mm risers, so the stair's limit is a hair over 0.1667 m.
     let limit = stair.values["max_riser"].as_f64().expect("a riser limit");
-    assert!((limit - 0.25).abs() < 1e-6, "{limit}");
+    assert!((limit - 3.0 / 18.0).abs() < 1e-6, "{limit}");
     let going = stair.values["going"].as_f64().expect("a going");
-    assert!((going * 11.0 - 4.0).abs() < 1e-9, "{going}");
+    assert!((going * 17.0 - 4.0).abs() < 1e-9, "{going}");
 }
 
 #[test]
-fn a_stair_starts_with_fifteen_steps() {
+fn a_stair_takes_the_fewest_steps_its_height_needs_under_the_riser_limit() {
     let mut doc = Document::default();
     run(&mut doc, &["stair", "height", "3000", "0,0", "4000,0", ""]);
     let stair = stairs(&doc).remove(0);
+    // 3000 mm needs 17 risers to stay under 180 mm: about 176 mm each.
     let limit = stair.values["max_riser"].as_f64().expect("a riser limit");
-    assert!((limit - 0.2).abs() < 1e-6, "{limit}");
+    assert!((limit - 3.0 / 17.0).abs() < 1e-6, "{limit}");
+}
+
+#[test]
+fn a_height_that_is_a_whole_number_of_risers_keeps_them_at_the_limit() {
+    let mut doc = Document::default();
+    run(&mut doc, &["stair", "height", "2700", "0,0", "4000,0", ""]);
+    let stair = stairs(&doc).remove(0);
+    // 2700 mm is 15 risers of exactly 180 mm, so the stair is made, not refused.
+    let limit = stair.values["max_riser"].as_f64().expect("a riser limit");
+    assert!((limit - 0.18).abs() < 1e-6, "{limit}");
+}
+
+#[test]
+fn steps_that_make_risers_over_the_limit_are_refused_with_the_steps_needed() {
+    let mut doc = Document::default();
+    let processor = run(
+        &mut doc,
+        &[
+            "stair", "height", "3000", "steps", "12", "0,0", "4000,0", "",
+        ],
+    );
+    assert!(stairs(&doc).is_empty(), "no stair is made");
+    assert!(
+        processor.log().iter().any(
+            |line| line.contains("3000 mm over 12 steps") && line.contains("at least 17 steps")
+        ),
+        "{:?}",
+        processor.log()
+    );
 }
 
 #[test]
@@ -174,14 +204,14 @@ fn the_stair_starts_at_the_current_level_and_climbs_to_the_next() {
 
 #[test]
 fn a_step_rule_outside_the_range_is_said() {
-    // A 3 m stair in a 1 m run: 15 risers of 200 mm and treads of about 70 mm, so 2R+T is near 470.
+    // A 3 m stair in a 1 m run: 17 risers of about 176 mm and treads of 62 mm, so 2R+T is near 415.
     let mut doc = Document::default();
     run(&mut doc, &["stair", "height", "3000", "0,0", "1000,0", ""]);
     let stair = stairs(&doc).remove(0);
     let (rule, outside) = super::step_rule(&stair, 1.0).expect("a rule");
     assert!(outside && rule < STEP_RULE.0, "{rule}");
     let mut doc = Document::default();
-    // A comfortable one: 14 treads of 270 mm, so 2R+T is 2 x 200 + 270 = 670.
+    // A comfortable one: 16 treads of about 236 mm, so 2R+T is 2 x 176 + 236, about 589.
     run(&mut doc, &["stair", "0,0", "3780,0", ""]);
     let stair = stairs(&doc).remove(0);
     let (rule, outside) = super::step_rule(&stair, 1.0).expect("a rule");
@@ -244,6 +274,8 @@ fn a_landing_that_does_not_fit_moves_to_the_nearest_step() {
             "stair",
             "steps",
             "10",
+            "height",
+            "1700",
             "landingafter",
             "1",
             "0,0",
@@ -273,6 +305,8 @@ fn a_landing_after_the_last_step_moves_to_the_last_one_it_can_be() {
             "stair",
             "steps",
             "10",
+            "height",
+            "1700",
             "landingafter",
             "9",
             "0,0",
@@ -378,7 +412,7 @@ fn a_second_stair_keeps_the_steps_typed_for_the_first() {
     run(
         &mut doc,
         &[
-            "stair", "height", "3000", "steps", "12", "0,0", "4000,0", "",
+            "stair", "height", "3000", "steps", "18", "0,0", "4000,0", "",
         ],
     );
     run(&mut doc, &["stair", "0,5000", "4000,5000", ""]);
@@ -386,8 +420,8 @@ fn a_second_stair_keeps_the_steps_typed_for_the_first() {
     assert_eq!(made.len(), 2, "both stairs are made");
     let limit = made[1].values["max_riser"].as_f64().expect("a riser limit");
     assert!(
-        (limit - 0.25).abs() < 1e-6,
-        "the second kept 12 steps: {limit}"
+        (limit - 3.0 / 18.0).abs() < 1e-6,
+        "the second kept 18 steps: {limit}"
     );
 }
 

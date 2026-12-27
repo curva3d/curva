@@ -181,6 +181,18 @@ impl Recipe for Stair {
         let unit = cx.doc.state().unit.millimetres();
         let level = linked(cx.doc.state().levels.current(), cx.toggle(LINK));
         let set = settings(cx, unit);
+        // A riser over the limit is refused, with the steps that would keep it within it.
+        if set.rise / set.steps > stairs::MAX_RISER + 1e-6 {
+            let needed = (set.rise / stairs::MAX_RISER).ceil();
+            return Err(Message::with(
+                "error.stair.riser",
+                vec![
+                    format!("{:.0}", set.rise),
+                    format!("{:.0}", set.steps),
+                    format!("{needed:.0}"),
+                ],
+            ));
+        }
         // A straight stair's landing needs at least two risers on each side of it. One that does not
         // fit moves to the nearest place it can be, and the history says so.
         let mut set = set;
@@ -355,7 +367,12 @@ fn settings(cx: &Context<'_>, unit: f64) -> Settings {
         } else {
             Style::Default
         },
-        steps: cx.number(STEPS).round().max(2.0),
+        // Not typed: the fewest steps whose risers stay within the limit, so the count follows the height.
+        steps: if cx.typed(STEPS) {
+            cx.number(STEPS).round().max(2.0)
+        } else {
+            (rise * unit / stairs::MAX_RISER).ceil().max(2.0)
+        },
         numbers: cx.toggle(NUMBERS),
         first_number: cx.number(FIRST_NUMBER).round().max(0.0),
         landing_after: cx.number(LANDING_AFTER).round().max(0.0),

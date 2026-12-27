@@ -46,6 +46,7 @@ error.stair.spiral.points = A spiral stair takes a centre and one edge point. Pr
 prompt.stair.start = Start of stair (first riser)
 prompt.stair.next = Next point of stair. Three points with a right-angle turn make an L-shaped stair; other paths make a walkline. Press Enter when done
 error.stair.two_points = Pick two points for a stair: the first riser, and where the stair ends.
+error.stair.riser = A rise of {0} mm over {1} steps makes risers over 180 mm. Use at least {2} steps, or a lower Height.
 error.stairclearancecontour.none = Pick a stair first: nothing was picked to draw its clearance of.
 prompt.stairclearancecontour.stair = Pick a stair to draw the contour of its head room
 prompt.slabsubtractstairclearance.slab = Pick the slab to cut
