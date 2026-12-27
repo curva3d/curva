@@ -569,6 +569,50 @@ mod tests {
         assert!(close(lo, [100.0, 0.0], 1.0), "{lo:?}");
     }
 
+    /// The usable areas of the closed rooms of `walls`, in square metres, smallest first, in a
+    /// millimetre model.
+    fn usable_m2(walls: &[WallLine]) -> Vec<f64> {
+        let mut areas: Vec<f64> = all_rooms(walls)
+            .iter()
+            .map(|(_, outline)| crate::spaces::area(outline) / 1.0e6)
+            .collect();
+        areas.sort_by(f64::total_cmp);
+        areas
+    }
+
+    fn assert_m2(got: &[f64], want: &[f64]) {
+        assert_eq!(got.len(), want.len(), "{got:?} against {want:?}");
+        for (g, w) in got.iter().zip(want) {
+            assert!((g - w).abs() < 1e-6, "{got:?} against {want:?}");
+        }
+    }
+
+    #[test]
+    fn a_5000_by_4000_room_in_200_walls_is_20_m2() {
+        // The walls' centre lines are 5200 by 4200, 200 thick: the room inside is 5000 by 4000.
+        let walls = walls_of_box(5200.0, 4200.0, 200.0, None);
+        assert_m2(&usable_m2(&walls), &[20.0]);
+    }
+
+    #[test]
+    fn a_100_wall_across_it_splits_it_into_two_rooms_of_9_8_m2() {
+        // Each side is 2450 by 4000 once the 100 wall takes its 50 on each side: 9.8 m² each.
+        let mut walls = walls_of_box(5200.0, 4200.0, 200.0, None);
+        walls.push(wall([2600.0, 0.0], [2600.0, 4200.0], 100.0));
+        assert_m2(&usable_m2(&walls), &[9.8, 9.8]);
+    }
+
+    #[test]
+    fn moving_the_east_wall_500_takes_the_east_room_to_11_8_m2() {
+        // The east side moves 500 out, with its two corners: the east room is 2950 by 4000.
+        let mut walls = walls_of_box(5200.0, 4200.0, 200.0, None);
+        walls.push(wall([2600.0, 0.0], [2600.0, 4200.0], 100.0));
+        walls[0] = wall([0.0, 0.0], [5700.0, 0.0], 200.0);
+        walls[1] = wall([5700.0, 0.0], [5700.0, 4200.0], 200.0);
+        walls[2] = wall([5700.0, 4200.0], [0.0, 4200.0], 200.0);
+        assert_m2(&usable_m2(&walls), &[9.8, 11.8]);
+    }
+
     #[test]
     fn every_closed_room_of_a_level_is_found_once() {
         let mut walls = walls_of_box(8000.0, 3000.0, 200.0, None);
