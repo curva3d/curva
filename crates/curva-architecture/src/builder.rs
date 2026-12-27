@@ -86,28 +86,14 @@ pub fn rebuild(doc: &Document, stale: &[u64]) -> Vec<Rebuilt> {
     let mut floors = Vec::new();
     let mut column_beams = Vec::new();
     let mut roofs = Vec::new();
-    for &id in stale {
-        let Some(object) = doc.opo_object(id) else {
-            continue;
-        };
-        match object.host {
-            // A door changes its wall's opening, and the wall its door's lining.
-            Some(host) => {
-                walls.insert(host.wall);
-            }
-            None if object.opo_type == WALL_TYPE => {
-                walls.insert(id);
-            }
-            None if object.opo_type == SLAB_TYPE => floors.push(id),
-            None if object.opo_type == members::COLUMN_TYPE
-                || object.opo_type == members::BEAM_TYPE =>
-            {
-                column_beams.push(id);
-            }
-            None if object.opo_type == ROOF_TYPE => roofs.push(id),
-            None => {}
-        }
-    }
+    sort_stale(
+        doc,
+        stale,
+        &mut walls,
+        &mut floors,
+        &mut column_beams,
+        &mut roofs,
+    );
     for id in corner_beams {
         if !column_beams.contains(&id) {
             column_beams.push(id);
@@ -150,11 +136,50 @@ pub fn rebuild(doc: &Document, stale: &[u64]) -> Vec<Rebuilt> {
     roofs::rebuild_each(doc, &roofs, unit, &mut out, &mut failed);
     members::rebuild_each(doc, &column_beams, unit, &mut out, &mut failed);
     report(&failed);
-    // A door's copy is made once: later doors of the same key, and doors whose copy the
-    // document already keeps, take that one.
-    // A copy kept without its plan data (from before #987) is made again, not taken as it is.
+    one_copy_per_key(doc, &mut out);
+    out
+}
+
+/// Sorts the stale objects by what rebuilds them: walls (a door's host wall counts too), slabs,
+/// column and beam members, and roofs. Objects of other types, and missing ones, are left out.
+fn sort_stale(
+    doc: &Document,
+    stale: &[u64],
+    walls: &mut BTreeSet<u64>,
+    floors: &mut Vec<u64>,
+    column_beams: &mut Vec<u64>,
+    roofs: &mut Vec<u64>,
+) {
+    for &id in stale {
+        let Some(object) = doc.opo_object(id) else {
+            continue;
+        };
+        match object.host {
+            // A door changes its wall's opening, and the wall its door's lining.
+            Some(host) => {
+                walls.insert(host.wall);
+            }
+            None if object.opo_type == WALL_TYPE => {
+                walls.insert(id);
+            }
+            None if object.opo_type == SLAB_TYPE => floors.push(id),
+            None if object.opo_type == members::COLUMN_TYPE
+                || object.opo_type == members::BEAM_TYPE =>
+            {
+                column_beams.push(id);
+            }
+            None if object.opo_type == ROOF_TYPE => roofs.push(id),
+            None => {}
+        }
+    }
+}
+
+/// A door's copy is made once: later doors of the same key, and doors whose copy the document
+/// already keeps, take that one. A copy kept without its plan data (from before #987) is made
+/// again, not taken as it is.
+fn one_copy_per_key(doc: &Document, out: &mut [Rebuilt]) {
     let mut given = HashSet::new();
-    for made in &mut out {
+    for made in out {
         let kept_with_plan = doc
             .definitions()
             .iter()
@@ -164,7 +189,6 @@ pub fn rebuild(doc: &Document, stale: &[u64]) -> Vec<Rebuilt> {
             made.plan = None;
         }
     }
-    out
 }
 
 /// A wall near a point, for placing a door in.
