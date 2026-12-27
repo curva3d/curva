@@ -111,6 +111,7 @@ mod updates;
 mod viewports;
 mod wall_arrows;
 mod wall_dimensions;
+mod ramp_edit;
 mod wall_edit;
 mod wall_handles;
 mod window_sill_head;
