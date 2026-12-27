@@ -372,6 +372,7 @@ impl Curva {
         let view = &self.panes[pane];
         let set = SnapSet {
             visible_only: !matches!(view.display, DisplayMode::Wireframe | DisplayMode::Ghosted),
+            level: level.origin[2],
             ..self.snaps
         };
         let hit = self.outlines.snap(&view.camera, cursor, size, &set, None)?;

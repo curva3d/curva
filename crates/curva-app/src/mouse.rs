@@ -158,6 +158,8 @@ pub(crate) fn aim_at(aiming: &Aiming<'_>) -> Option<(Point, Option<SnapHit>)> {
                 aiming.display,
                 DisplayMode::Wireframe | DisplayMode::Ghosted
             ),
+            // The work plane's height: where plan snaps stack, the place nearest it wins.
+            level: plane.origin[2],
             ..set
         };
         let hit = outlines

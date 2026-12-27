@@ -104,6 +104,9 @@ pub struct SnapSet {
     /// Only points that can be seen, not hidden behind a face: on in shaded and ghosted views,
     /// off in wireframe ones, where everything can be seen. Set by the view, not a checkbox.
     pub visible_only: bool,
+    /// The height of the work plane, in model units. Looking straight down, where several snap
+    /// places stand one above another, the one nearest this height wins, the lower on a tie.
+    pub level: f64,
 }
 
 impl Default for SnapSet {
@@ -125,6 +128,7 @@ impl Default for SnapSet {
             track: true,
             project: false,
             visible_only: false,
+            level: 0.0,
         }
     }
 }
@@ -499,7 +503,7 @@ impl Outlines {
             best = Some(nearer);
         }
         if let Some((_, hit)) = best {
-            return Some(lowest_at_spot(self, camera, set, &seen, hit));
+            return Some(nearest_level_at_spot(self, camera, set, &seen, hit));
         }
         if !set.near {
             return None;
@@ -571,11 +575,11 @@ impl Outlines {
     }
 }
 
-/// Looking straight down, a point and the one straight below it share a place on screen, and the
-/// snap would take whichever is first in the model: a wall's top rather than its base. So among
-/// the snap places a plan view puts on that same spot, the lowest one that `seen` lets through is
-/// the answer. Any other view keeps `hit` as it is.
-fn lowest_at_spot(
+/// Looking straight down, the snap places at one spot on screen can stand one above another: a
+/// wall's top and base, or the walls of two floors. Among those that `seen` lets through, the one
+/// nearest the work plane's height, `set.level`, is the answer, and the lower one on a tie. Any
+/// other view keeps `hit` as it is.
+fn nearest_level_at_spot(
     shapes: &Outlines,
     camera: &Camera,
     set: &SnapSet,
@@ -585,23 +589,26 @@ fn lowest_at_spot(
     if !camera.is_parallel() || camera.forward()[2].abs() < 0.999 {
         return hit;
     }
-    let mut lowest = hit;
+    let height = |point: Point| (point[2] - set.level).abs();
+    let mut best = hit;
     for site in &shapes.sites {
         let same_spot = (site.point[0] - hit.point[0]).abs() < 1e-6
             && (site.point[1] - hit.point[1]).abs() < 1e-6;
-        if same_spot
-            && site.point[2] < lowest.point[2] - 1e-6
-            && set.has(site.kind)
-            && seen(site.point)
-        {
-            lowest = SnapHit {
+        if !same_spot || !set.has(site.kind) || !seen(site.point) {
+            continue;
+        }
+        let nearer = height(site.point) < height(best.point) - 1e-9;
+        let tie_lower = (height(site.point) - height(best.point)).abs() <= 1e-9
+            && site.point[2] < best.point[2];
+        if nearer || tie_lower {
+            best = SnapHit {
                 kind: site.kind,
                 point: site.point,
                 tie: shapes.ties.get(site.tie as usize).copied(),
             };
         }
     }
-    lowest
+    best
 }
 
 /// As [`nearest_on`], searching the segments nearest the cursor first (#867): an answer there
@@ -782,6 +789,7 @@ mod tests {
             track: true,
             project: false,
             visible_only: false,
+            level: 0.0,
         }
     }
 
@@ -1749,6 +1757,7 @@ mod awkward_snaps {
             track: true,
             project: false,
             visible_only: false,
+            level: 0.0,
         }
     }
 
@@ -1828,6 +1837,7 @@ mod block_snaps {
             track: true,
             project: false,
             visible_only: false,
+            level: 0.0,
         }
     }
 
@@ -1914,5 +1924,48 @@ mod block_snaps {
             hit.is_some_and(|h| h.point == [0.0, 0.0, 2700.0]),
             "a perspective snap keeps the corner it found: {hit:?}"
         );
+    }
+
+    /// Two walls stacked on one footprint, at 0 and at 3000: seen from above, their corners share
+    /// a spot. The work plane's height picks which one the snap takes.
+    fn two_floors() -> Outlines {
+        let mut doc = Document::default();
+        doc.add_body(curva_kernel::Body::cuboid([0.0; 3], [5000.0, 230.0, 2700.0]).unwrap());
+        doc.add_body(
+            curva_kernel::Body::cuboid([0.0, 0.0, 3000.0], [5000.0, 230.0, 5700.0]).unwrap(),
+        );
+        Outlines::of(doc.state())
+    }
+
+    fn plan_snap_at_corner(shapes: &Outlines, level: f64) -> Option<SnapHit> {
+        let mut camera = Camera::default();
+        camera.frame([-500.0, -500.0, 0.0], [5500.0, 1000.0, 5700.0]);
+        camera.plan(&CPlane::WORLD_XY);
+        let spot = camera.project([0.0, 0.0, 0.0], SIZE).unwrap();
+        let set = SnapSet {
+            level,
+            ..only_end()
+        };
+        shapes.snap(&camera, [spot[0] + 4.0, spot[1] - 3.0], SIZE, &set, None)
+    }
+
+    /// On the upper level the plan snap lands at 3000, on the ground floor at 0.
+    #[test]
+    fn a_plan_snap_takes_the_place_at_the_work_plane_height() {
+        let shapes = two_floors();
+        let upper = plan_snap_at_corner(&shapes, 3000.0).unwrap();
+        assert_eq!(upper.point, [0.0, 0.0, 3000.0], "upper level");
+        let ground = plan_snap_at_corner(&shapes, 0.0).unwrap();
+        assert_eq!(ground.point, [0.0, 0.0, 0.0], "ground floor");
+    }
+
+    /// Midway between a base at 0 and a top at 2700, the lower one wins the tie.
+    #[test]
+    fn a_plan_snap_at_equal_height_takes_the_lower_place() {
+        let mut doc = Document::default();
+        doc.add_body(curva_kernel::Body::cuboid([0.0; 3], [5000.0, 230.0, 2700.0]).unwrap());
+        let shapes = Outlines::of(doc.state());
+        let hit = plan_snap_at_corner(&shapes, 1350.0).unwrap();
+        assert_eq!(hit.point, [0.0, 0.0, 0.0]);
     }
 }
