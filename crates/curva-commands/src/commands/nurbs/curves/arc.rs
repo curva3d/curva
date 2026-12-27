@@ -110,6 +110,57 @@ fn direction_arc(points: &[Option<Point>], plane: [Point; 2]) -> Result<Option<C
         .map_err(|e| failed(&e))
 }
 
+/// The arc of the tools that begin from a centre: centre, start, then an end point or a typed
+/// angle. A centre and start alone draw only the guide.
+fn centre_arc(
+    cx: &Context<'_>,
+    plane: [Point; 2],
+    points: &[Option<Point>],
+    made: &mut Made,
+) -> Result<Option<Curve>, Message> {
+    let guide = |a: Point, b: Point| Curve::line(a, b).ok();
+        let centre = points.first().copied().flatten();
+        let start = points.get(1).copied().flatten();
+        Ok(match (centre, start, cx.values.get(2)) {
+            (Some(centre), Some(start), Some(end)) => {
+                let plane = tilted_or(cx, plane, centre, start, end)?;
+                let end = match end {
+                    Value::Point(p) => *p,
+                    // A typed angle: the end turned that far from the start, anticlockwise.
+                    Value::Number(amount) => {
+                        let normal = cross(plane[0], plane[1]);
+                        let r = sub(start, centre);
+                        let side = cross(normal, r);
+                        // A typed length turns the end by that length over the radius.
+                        let radians = if cx.mode == Some(LENGTH) {
+                            *amount / gap(start, centre)
+                        } else {
+                            amount.to_radians()
+                        };
+                        let (sin, cos) = radians.sin_cos();
+                        std::array::from_fn(|i| centre[i] + cos * r[i] + sin * side[i])
+                    }
+                    _ => return Err(Message::new("error.unexpected")),
+                };
+                let turning_back =
+                    matches!(cx.values.get(2), Some(Value::Number(d)) if *d < 0.0);
+                made.guides.extend(guide(centre, start));
+                made.guides.extend(guide(centre, end));
+                let (a, b) = if turning_back {
+                    (end, start)
+                } else {
+                    (start, end)
+                };
+                Some(Curve::arc(centre, a, b, plane[0], plane[1]).map_err(|e| failed(&e))?)
+            }
+            (Some(centre), Some(start), None) => {
+                made.guides.extend(guide(centre, start));
+                None
+            }
+            _ => None,
+        })
+}
+
 impl Recipe for Arc {
     const NAME: &'static str = "arc";
     const OPTIONS: &'static [OptionDef] = &[
@@ -230,46 +281,7 @@ impl Recipe for Arc {
                 _ => None,
             }
         } else {
-            let centre = points.first().copied().flatten();
-            let start = points.get(1).copied().flatten();
-            match (centre, start, cx.values.get(2)) {
-                (Some(centre), Some(start), Some(end)) => {
-                    let plane = tilted_or(cx, plane, centre, start, end)?;
-                    let end = match end {
-                        Value::Point(p) => *p,
-                        // A typed angle: the end turned that far from the start, anticlockwise.
-                        Value::Number(amount) => {
-                            let normal = cross(plane[0], plane[1]);
-                            let r = sub(start, centre);
-                            let side = cross(normal, r);
-                            // A typed length turns the end by that length over the radius.
-                            let radians = if cx.mode == Some(LENGTH) {
-                                *amount / gap(start, centre)
-                            } else {
-                                amount.to_radians()
-                            };
-                            let (sin, cos) = radians.sin_cos();
-                            std::array::from_fn(|i| centre[i] + cos * r[i] + sin * side[i])
-                        }
-                        _ => return Err(Message::new("error.unexpected")),
-                    };
-                    let turning_back =
-                        matches!(cx.values.get(2), Some(Value::Number(d)) if *d < 0.0);
-                    made.guides.extend(guide(centre, start));
-                    made.guides.extend(guide(centre, end));
-                    let (a, b) = if turning_back {
-                        (end, start)
-                    } else {
-                        (start, end)
-                    };
-                    Some(Curve::arc(centre, a, b, plane[0], plane[1]).map_err(|e| failed(&e))?)
-                }
-                (Some(centre), Some(start), None) => {
-                    made.guides.extend(guide(centre, start));
-                    None
-                }
-                _ => None,
-            }
+            centre_arc(cx, plane, &points, &mut made)?
         };
         if let Some(arc) = arc {
             made.add.push(Shape::Curve(arc));
