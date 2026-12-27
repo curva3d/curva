@@ -753,6 +753,103 @@ mod tests {
         assert!(doc.delete_annotation_style(copy));
     }
 
+    #[test]
+    fn a_dimension_arrow_keeps_its_paper_size_at_1_50_and_1_200() {
+        for metres in [false, true] {
+            let mut doc = Document::default();
+            if metres {
+                doc.set_unit(crate::Unit::Metres, false);
+            }
+            let dimension = Annotation::Dimension(Dimension {
+                kind: DimensionKind::Aligned,
+                first: [0.0; 3],
+                second: [10.0, 0.0, 0.0],
+                line: [5.0, 5.0, 0.0],
+                x: [1.0, 0.0, 0.0],
+                y: [0.0, 1.0, 0.0],
+                style: doc.current_annotation_style(),
+                text: None,
+                text_offset: None,
+            });
+            // The longest span of each arrowhead on the page, in model units, per unit of denominator.
+            let arrow_at = |denominator: f64| -> f64 {
+                let drawing =
+                    crate::shape::annotation_drawing_on_page(&dimension, doc.state(), denominator);
+                let longest = drawing
+                    .fills
+                    .iter()
+                    .flatten()
+                    .map(|head| {
+                        let points = head.sample().expect("a sampled arrowhead");
+                        let mut longest = 0.0_f64;
+                        for (i, a) in points.iter().enumerate() {
+                            for b in &points[i + 1..] {
+                                let d = [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+                                longest =
+                                    longest.max((d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt());
+                            }
+                        }
+                        longest
+                    })
+                    .fold(0.0, f64::max);
+                longest / denominator
+            };
+            let (fifty, two_hundred) = (arrow_at(50.0), arrow_at(200.0));
+            assert!(fifty > 0.0, "the dimension draws an arrowhead");
+            assert!(
+                (fifty - two_hundred).abs() <= 1e-9 * fifty,
+                "metres {metres}: {fifty} at 1:50, {two_hundred} at 1:200"
+            );
+        }
+    }
+
+    #[test]
+    fn a_model_dimension_is_sized_at_the_document_drawing_scale() {
+        // The longest span of the first arrowhead, in model units.
+        let arrow_in_model = |doc: &Document| {
+            let dimension = Annotation::Dimension(Dimension {
+                kind: DimensionKind::Aligned,
+                first: [0.0; 3],
+                second: [10.0, 0.0, 0.0],
+                line: [5.0, 5.0, 0.0],
+                x: [1.0, 0.0, 0.0],
+                y: [0.0, 1.0, 0.0],
+                style: doc.current_annotation_style(),
+                text: None,
+                text_offset: None,
+            });
+            let drawing = crate::shape::annotation_drawing(&dimension, doc.state(), None);
+            let head = drawing.fills.iter().flatten().next().expect("an arrowhead");
+            let points = head.sample().expect("a sampled arrowhead");
+            let mut longest = 0.0_f64;
+            for (i, a) in points.iter().enumerate() {
+                for b in &points[i + 1..] {
+                    longest = longest.max(((a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2)).sqrt());
+                }
+            }
+            longest
+        };
+        // Millimetres: the style's paper size times the denominator, at 1:100 and at 1:1.
+        let mut mm = Document::default();
+        assert_eq!(mm.annotation_scale(), 100.0);
+        let at_100 = arrow_in_model(&mm);
+        mm.set_annotation_scale(1.0);
+        let at_1 = arrow_in_model(&mm);
+        assert!(at_1 > 0.0);
+        assert!(
+            (at_100 - 100.0 * at_1).abs() <= 1e-9 * at_100,
+            "{at_100} vs {at_1}"
+        );
+        // Metres: the same paper size is a thousandth of that in millimetres.
+        let mut m = Document::default();
+        m.set_unit(crate::Unit::Metres, false);
+        let metres_at_100 = arrow_in_model(&m);
+        assert!(
+            (metres_at_100 - at_100 / 1000.0).abs() <= 1e-9 * at_100,
+            "metres {metres_at_100} vs millimetres {at_100}"
+        );
+    }
+
     /// An arc of radius 10 about the origin from `from` to `to` degrees, its dimension arc at
     /// radius `at`, through the middle.
     fn arc_length(from: f64, to: f64, at: f64) -> ArcLengthDimension {

@@ -18,7 +18,7 @@ pub const BUILT_IN: [&str; 7] = [
 const MASSING_TOP: Colour = Colour([170, 204, 232]);
 const MASSING_BOTTOM: Colour = Colour([184, 184, 179]);
 
-// Shaded's settings, which every built-in style starts from.
+// The settings every built-in style starts from.
 const USED_FOR: UsedFor = UsedFor {
     views: true,
     plans: false,
@@ -225,6 +225,11 @@ const BEHAVIOUR: Behaviour = Behaviour {
     highlights: true,
 };
 
+/// Shaded's edges, in millimetres on the screen: a pixel at 100 %, two at 200 %.
+const THIN_EDGE: f32 = 0.25;
+/// Shaded's outlines, outside its edges: as thin.
+const THIN_OUTLINE: f32 = 0.2;
+
 impl ViewStyle {
     /// The built-in style called `name`, if there is one.
     #[must_use]
@@ -241,10 +246,24 @@ impl ViewStyle {
         })
     }
 
-    /// Surfaces and solids in their own colours and lit, with dark edges and outlines on top.
-    /// Every other built-in style starts from this one.
+    /// Surfaces and solids in their own colours and lit, with thin dark grey edges and outlines on
+    /// top (owner, 22 December 2026: the look of the approved pictures).
     #[must_use]
     pub fn shaded() -> Self {
+        let mut style = Self::base();
+        let thin = LineWidth::Fixed(THIN_EDGE);
+        style.nurbs.edges.width = thin;
+        style.nurbs.edges.colour = LineColour::One(Colour::SOFT_EDGE);
+        style.subd.creases.width = thin;
+        style.subd.boundary.width = thin;
+        style.outlines.width = THIN_OUTLINE;
+        style.outlines.colour = Colour::SOFT_EDGE;
+        style
+    }
+
+    /// What every built-in style starts from: surfaces and solids in their own colours and lit,
+    /// with near-black edges and outlines on top.
+    fn base() -> Self {
         Self {
             name: "Shaded".into(),
             engine: Engine::Occlusion,
@@ -278,7 +297,7 @@ impl ViewStyle {
     /// Lines only: curves, and the edges of surfaces and solids in their objects' colours.
     #[must_use]
     pub fn wireframe() -> Self {
-        let mut style = Self::shaded();
+        let mut style = Self::base();
         style.name = "Wireframe".into();
         style.engine = Engine::Vector;
         style.lighting.vector = VectorFaces::Flat;
@@ -292,7 +311,7 @@ impl ViewStyle {
     /// Surfaces and solids see-through at half strength, so the edges behind them show.
     #[must_use]
     pub fn ghosted() -> Self {
-        let mut style = Self::shaded();
+        let mut style = Self::base();
         style.name = "Ghosted".into();
         style.nurbs.faces.opacity = 0.5;
         // The light wireframe edges show through the faces, in their objects' colours.
@@ -304,7 +323,7 @@ impl ViewStyle {
     /// the visible lines and outlines in black ink, on white.
     #[must_use]
     pub fn hidden() -> Self {
-        let mut style = Self::shaded();
+        let mut style = Self::base();
         style.name = "Hidden".into();
         style.engine = Engine::Vector;
         style.lighting.vector = VectorFaces::Flat;
@@ -334,7 +353,7 @@ impl ViewStyle {
     /// edges and thick black outlines, on a sky shading from light blue to grey.
     #[must_use]
     pub fn massing() -> Self {
-        let mut style = Self::shaded();
+        let mut style = Self::base();
         style.name = "Massing".into();
         style.lighting.occlusion = OcclusionLight::Sun;
         style.shadows.shown = true;

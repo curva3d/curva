@@ -261,10 +261,21 @@ impl Hatch {
     }
 
     fn chosen(&mut self, doc: &mut Document, ids: &[u64]) -> Step {
-        let pairs: Vec<(u64, Curve)> = curves_of(doc, ids)
-            .into_iter()
-            .filter(|(_, c)| c.is_closed().unwrap_or(false))
-            .collect();
+        // A curve whose closed-ness or outline cannot be read is an error: left out silently, a
+        // hole would be filled.
+        let mut pairs: Vec<(u64, Curve)> = Vec::new();
+        for (id, c) in curves_of(doc, ids) {
+            match c.is_closed() {
+                Ok(true) => pairs.push((id, c)),
+                Ok(false) => {}
+                Err(e) => {
+                    return Step::Failed(Message::with("error.geometry", vec![e.to_string()]));
+                }
+            }
+        }
+        if let Some(e) = pairs.iter().find_map(|(_, c)| c.sample().err()) {
+            return Step::Failed(Message::with("error.geometry", vec![e.to_string()]));
+        }
         let curves: Vec<Curve> = pairs.iter().map(|(_, c)| c.clone()).collect();
         if curves.is_empty() {
             return Step::Failed(Message::new("error.hatch_nothing"));
@@ -351,7 +362,7 @@ impl Command for Hatch {
                 self.ask()
             }
             Some(Answer::Empty) if self.asking == Asking::Inside && !self.picks.is_empty() => {
-                self.make_regions(doc)
+                self.made_from_picks(doc)
             }
             Some(_) => unexpected(),
         }
@@ -378,8 +389,8 @@ impl Hatch {
         }
     }
 
-    /// Hatches the regions the points picked lie in.
-    fn make_regions(&mut self, doc: &mut Document) -> Step {
+    /// The hatches for the regions the picked points lie in, once Enter ends the picks.
+    fn made_from_picks(&self, doc: &mut Document) -> Step {
         let Some((x, y, _)) = self
             .curves
             .first()

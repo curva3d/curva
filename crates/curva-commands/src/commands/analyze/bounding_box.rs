@@ -55,17 +55,25 @@ impl Command for BoundingBox {
             }
             _ => Err(curva_kernel::KernelError("a line has no box".to_owned())),
         };
+        // A line or a point has no rectangle to draw: the size is still reported, and the reply
+        // says that nothing was drawn, rather than reporting a box that was not made.
+        let mut drawn = true;
         match shape {
             Ok(body) => {
                 doc.add_body(body);
             }
             Err(error) if flat.len() < 2 => return geometry_failed(&error),
-            Err(_) => {}
+            Err(_) => drawn = false,
         }
         let three = |p: [f64; 3]| p.map(|v| format!("{v:.3}")).join(",");
         let side = |i: usize| format!("{:.3}", size[i]);
+        let key = if drawn {
+            "done.boundingbox"
+        } else {
+            "done.boundingbox_undrawn"
+        };
         Step::Done(Some(Message::with(
-            "done.boundingbox",
+            key,
             vec![side(0), side(1), side(2), three(low), three(high)],
         )))
     }
@@ -149,6 +157,22 @@ mod tests {
         let processor = run(&mut doc, &["boundingbox"]);
         assert!(
             processor.log()[0].contains("10.000 x 10.000 x 10.000"),
+            "{:?}",
+            processor.log()
+        );
+    }
+
+    /// A line has no rectangle to draw, so no box is added, and the reply says so rather than
+    /// reporting a box that was never made.
+    #[test]
+    fn a_line_reports_its_size_and_says_no_box_was_added() {
+        let mut doc = Document::default();
+        let a = doc.add(Curve::line([0.0, 0.0, 0.0], [4.0, 0.0, 0.0]).unwrap());
+        doc.select(&[a]);
+        let processor = run(&mut doc, &["boundingbox"]);
+        assert_eq!(doc.state().objects.len(), 1, "a box was added");
+        assert!(
+            processor.log()[0].contains("none was added"),
             "{:?}",
             processor.log()
         );
