@@ -23,9 +23,9 @@ const ROOM_KEY: &str = ".curva.va.space.room";
 const ROOM_NAME_KEY: &str = ".curva.va.space.name";
 const ROOM_OUTLINE_KEY: &str = ".curva.va.space.outline";
 const ROOM_HEIGHT_KEY: &str = ".curva.va.space.height";
-const ROOM_NUMBER_KEY: &str = NUMBER_KEY;
 /// The user text key an object's number is kept under: the same key the tables and rooms read.
-pub const NUMBER_KEY: &str = ".curva.va.number";
+pub use crate::schedule::NUMBER_KEY;
+const ROOM_NUMBER_KEY: &str = NUMBER_KEY;
 /// How far apart a tag's lines are, as a multiple of the text height.
 const LINE_GAP: f64 = 1.3;
 

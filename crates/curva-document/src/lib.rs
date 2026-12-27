@@ -73,6 +73,8 @@ pub mod units;
 pub use shape::Shape;
 mod file_error;
 mod save_problem;
+pub mod spaces;
+pub mod template;
 mod unsaved;
 mod views;
 pub use views::{SavedCPlane, SavedView, views_for_viewports};
@@ -88,9 +90,16 @@ mod copying;
 mod groups;
 mod linetype;
 mod object;
+pub mod quantities;
+pub mod schedule;
+pub mod schedule_fields;
+mod outline_join;
+pub mod room_spaces;
+pub mod rooms;
 mod snapshot;
 mod state;
 pub mod tags;
+pub mod wall_faces;
 pub use groups::numbered_group_name;
 pub use layers::*;
 pub use linetype::*;
@@ -136,6 +145,8 @@ struct Step {
 /// An open model.
 #[derive(Debug, Default)]
 pub struct Document {
+    /// Holds the tables from being brought up to date until a batch of edits ends (`batch_edits`).
+    pub(crate) schedules_held: bool,
     state: State,
     selection: BTreeSet<u64>,
     /// Earlier states, each with the selection that came with it, newest last.
@@ -177,6 +188,10 @@ pub struct Document {
     remembered_text: std::collections::BTreeMap<String, String>,
     /// The objects the last recorded change made or altered, for `SelLast`. Not saved.
     last_changed: Vec<u64>,
+    /// For each room space: the walls on its level as they were when its outline was last found,
+    /// so that the outline is found again only when they change. Not saved, so the first refresh
+    /// after opening finds every room again.
+    room_signatures: std::collections::BTreeMap<u64, u64>,
     /// The selection before it was last replaced, for `SelPrev`. Not saved.
     previous_selection: Vec<u64>,
     /// Views saved under a name. Saved in the file, but not part of undo.
@@ -593,6 +608,7 @@ impl Document {
 
     /// Records `before` as one undo step, and clears anything that could be redone.
     pub fn record_change(&mut self, before: State) {
+        self.refresh_tables_for(&before);
         let earlier: std::collections::BTreeMap<u64, &Shape> =
             before.objects.iter().map(|o| (o.id, &o.shape)).collect();
         self.last_changed = self

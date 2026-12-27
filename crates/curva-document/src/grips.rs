@@ -16,6 +16,8 @@ fn points_of(shape: &crate::Shape) -> Vec<Point> {
         crate::Shape::Curve(curve) => curve.control_points().unwrap_or_default(),
         crate::Shape::Mesh(mesh) => mesh.vertices().to_vec(),
         crate::Shape::SubD(subd) => subd.cage().vertices().to_vec(),
+        // A text label's origin, so a space's label can be dragged and keeps where it was put.
+        crate::Shape::Annotation(crate::annotation::Annotation::Text(text)) => vec![text.origin],
         // A one-face surface's control net, row by row, as Rhino 8 shows it (#768).
         crate::Shape::Body(body) => body
             .control_net()
@@ -62,6 +64,7 @@ impl Document {
             .flat_map(|o| {
                 points_of(&o.shape)
                     .into_iter()
+                    .chain(crate::room_spaces::room_point_of(o))
                     .enumerate()
                     .map(move |(index, at)| ((o.id, index), at))
             })
@@ -152,6 +155,16 @@ impl Document {
                     id,
                     crate::Shape::SubD(subd.with_cage_points_moved(&moved(subd.cage().vertices()))),
                 )),
+                crate::Shape::Annotation(crate::annotation::Annotation::Text(text))
+                    if indices.contains(&0) =>
+                {
+                    let mut label = text.clone();
+                    label.origin = change(text.origin);
+                    made.push((
+                        id,
+                        crate::Shape::Annotation(crate::annotation::Annotation::Text(label)),
+                    ));
+                }
                 crate::Shape::Body(body) => {
                     // Grip i of a surface is row i / columns, column i % columns of its net.
                     let (_, cols, points) = body.control_net()?;

@@ -91,6 +91,10 @@ mod shortcuts;
 mod size_dimensions;
 mod sketchup_import;
 mod slab_edit;
+mod table_edit;
+mod table_cells;
+mod table_grips;
+mod space_edit;
 mod status_bar;
 mod style_panel;
 mod styles;
@@ -206,6 +210,9 @@ struct Curva {
     outlines: Outlines,
     /// A wall corner being dragged, until it is committed or cancelled (spec §4).
     corner_drag: Option<wall_edit::CornerDrag>,
+    table_drag: Option<table_grips::TableDrag>,
+    table_typed: String,
+    cell_editing: table_cells::CellEditor,
     scene: Arc<Vec<curva_viewport::Vertex>>,
     /// The selected solid or surface measured for the properties panel, on its own thread.
     measured: panels::measure::Measure,
@@ -306,6 +313,9 @@ impl Curva {
             filter_row: false,
             outlines: Outlines::default(),
             corner_drag: None,
+            table_drag: None,
+            table_typed: String::new(),
+            cell_editing: table_cells::CellEditor::default(),
             scene: Arc::new(Vec::new()),
             measured: panels::measure::Measure::default(),
             drawn: None,
@@ -567,6 +577,7 @@ impl Curva {
         self.report_remake_failures();
         self.follow_space();
         self.text_editor(ui.ctx());
+        self.table_cell_editor(ui.ctx());
         self.follow_document(ui.ctx());
         // Keys go to whichever field has focus; the command line takes them when no other does.
         self.keys_to_command_line(ui.ctx());
