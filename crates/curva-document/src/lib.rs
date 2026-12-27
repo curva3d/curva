@@ -271,17 +271,6 @@ impl Document {
             .unwrap_or([[1.0, 0.0, 0.0], [0.0, 1.0, 0.0]])
     }
 
-    /// A value a command kept from an earlier run.
-    #[must_use]
-    pub fn remembered(&self, key: &str) -> Option<f64> {
-        self.remembered.get(key).copied()
-    }
-
-    /// Keeps a value for later runs of a command.
-    pub fn remember(&mut self, key: &str, value: f64) {
-        self.remembered.insert(key.to_owned(), value);
-    }
-
     /// A name kept for later runs of a command, such as a chosen hatch pattern.
     #[must_use]
     pub fn remembered_text(&self, key: &str) -> Option<&str> {
