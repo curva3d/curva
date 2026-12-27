@@ -149,7 +149,8 @@ fn split_at_points(cx: &Context<'_>) -> Result<Made, Message> {
 #[cfg(test)]
 mod tests {
     use crate::Processor;
-    use curva_document::Document;
+    use curva_architecture::{slabs::SLAB_TYPE, windows::WINDOW_TYPE};
+    use curva_document::{Document, Shape};
     use curva_kernel::Curve;
 
     #[test]
@@ -255,15 +256,58 @@ mod tests {
         doc.select(&[door]);
         processor.submit(&mut doc, "split");
         assert!(!processor.is_running());
-        assert!(
-            processor
-                .log()
-                .last()
-                .unwrap()
-                .contains("Doors and windows")
-        );
+        assert!(processor.log().last().unwrap().contains("Doors cannot"));
         assert_eq!(doc.state().objects.len(), count);
         assert!(doc.state().objects.iter().any(|o| o.id == door));
+    }
+
+    /// The id of the first OPO object of `opo_type` in `doc`.
+    fn opo_id(doc: &Document, opo_type: &str) -> u64 {
+        doc.state()
+            .objects
+            .iter()
+            .find(|o| matches!(&o.shape, Shape::Opo(opo) if opo.opo_type == opo_type))
+            .unwrap_or_else(|| panic!("no {opo_type} in the document"))
+            .id
+    }
+
+    #[test]
+    fn a_window_picked_to_split_is_refused_by_name_and_left_alone() {
+        let mut doc = Document::default();
+        let mut walls = Processor::default();
+        for step in ["wall", "height", "3000", "0,0", "6000,0", ""] {
+            walls.submit(&mut doc, step);
+        }
+        let mut windows = Processor::default();
+        windows.submit(&mut doc, "window");
+        windows.submit(&mut doc, "2000,1500");
+        let window = opo_id(&doc, WINDOW_TYPE);
+        let count = doc.state().objects.len();
+        let mut processor = Processor::default();
+        doc.select(&[window]);
+        processor.submit(&mut doc, "split");
+        assert!(!processor.is_running());
+        assert!(processor.log().last().unwrap().contains("Windows cannot"));
+        assert_eq!(doc.state().objects.len(), count);
+        assert!(doc.state().objects.iter().any(|o| o.id == window));
+    }
+
+    #[test]
+    fn a_slab_picked_to_split_is_refused_by_name_and_left_alone() {
+        let mut doc = Document::default();
+        let mut slabs = Processor::default();
+        for step in ["slab", "0,0", "6000,0", "6000,4000", "0,4000", "", ""] {
+            slabs.submit(&mut doc, step);
+        }
+        let slab = opo_id(&doc, SLAB_TYPE);
+        let count = doc.state().objects.len();
+        let mut processor = Processor::default();
+        doc.select(&[slab]);
+        processor.submit(&mut doc, "split");
+        assert!(!processor.is_running());
+        assert!(processor.log().last().unwrap().contains("Slabs cannot"));
+        assert_eq!(doc.state().objects.len(), count);
+        assert!(doc.state().objects.iter().any(|o| o.id == slab));
     }
 
     fn crossing_lines() -> (Document, u64, u64) {

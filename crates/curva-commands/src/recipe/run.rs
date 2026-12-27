@@ -744,10 +744,13 @@ impl<R: Recipe> RecipeCommand<R> {
     }
 }
 
-/// The refusal for an OPO object (a wall, a door, a window or another of its kind) among `ids`:
-/// those are not curves, so a step that refuses them says so rather than leaving them out. A wall
-/// takes the wall message; doors and windows (the objects hosted in a wall) take their own.
+/// The refusal for an OPO object (a wall, a door, a window, a slab or another of its kind) among
+/// `ids`: those are not curves, so a step that refuses them says so rather than leaving them out.
+/// Each kind takes its own message, picked by its OPO type; a wall wins over the others.
 fn refusal_among(doc: &Document, ids: &[u64]) -> Option<&'static str> {
+    use curva_architecture::{
+        doors::DOOR_TYPE, slabs::SLAB_TYPE, walls::WALL_TYPE, windows::WINDOW_TYPE,
+    };
     let mut refusal = None;
     for object in &doc.state().objects {
         let curva_document::Shape::Opo(opo) = &object.shape else {
@@ -756,10 +759,20 @@ fn refusal_among(doc: &Document, ids: &[u64]) -> Option<&'static str> {
         if !ids.contains(&object.id) {
             continue;
         }
-        if opo.host.is_none() {
-            return Some("error.walls_not_split");
+        let key = match opo.opo_type.as_str() {
+            WALL_TYPE => "error.walls_not_split",
+            DOOR_TYPE => "error.doors_not_split",
+            WINDOW_TYPE => "error.windows_not_split",
+            SLAB_TYPE => "error.slabs_not_split",
+            // Another OPO kind takes the wall message when it stands alone, and the door one when
+            // it is hosted in a wall.
+            _ if opo.host.is_none() => "error.walls_not_split",
+            _ => "error.doors_not_split",
+        };
+        if key == "error.walls_not_split" {
+            return Some(key);
         }
-        refusal = Some("error.doors_windows_not_split");
+        refusal = Some(key);
     }
     refusal
 }
