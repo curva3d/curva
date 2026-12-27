@@ -549,6 +549,20 @@ impl Document {
     pub fn block_editing(&self) -> Option<&BlockEdit> {
         self.state.block_edit.as_ref()
     }
+
+    /// Whether the block being edited would, once saved, contain itself: one of its objects is
+    /// an instance of a definition that is, or uses, the one being edited. Saving then would
+    /// make the block draw itself, so the edit must stay open.
+    #[must_use]
+    pub fn block_edit_would_contain_itself(&self) -> bool {
+        let Some(edit) = self.state.block_edit.as_ref() else {
+            return false;
+        };
+        self.state.objects.iter().any(|o| {
+            edit.objects.contains(&o.id)
+                && matches!(&o.shape, Shape::Instance(i) if self.block_contains(i.definition, edit.definition))
+        })
+    }
 }
 
 /// A definition being edited in place.

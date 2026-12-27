@@ -2,8 +2,10 @@
 
 pub(crate) mod add_to_group;
 pub(crate) mod block;
+pub(crate) mod block_count;
 pub(crate) mod block_edit;
 pub(crate) mod block_manager;
+pub(crate) mod block_rename;
 pub(crate) mod change_layer;
 pub(crate) mod draw_order;
 pub(crate) mod explode_block;
@@ -58,6 +60,8 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     listed!("BlockEdit", [], true, true, block_edit::BlockEdit),
     listed!("ExplodeBlock", [], true, true, explode_block::ExplodeBlock),
     listed!("ReplaceBlock", [], true, true, replace_block::ReplaceBlock),
+    listed!("RenameBlock", [], false, true, block_rename::RenameBlock),
+    listed!("CountBlock", [], false, false, block_count::CountBlock),
     listed!("ChangeLayer", [], true, true, change_layer::ChangeLayer),
     listed!(
         "MatchProperties",

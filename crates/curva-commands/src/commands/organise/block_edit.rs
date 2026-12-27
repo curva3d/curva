@@ -13,6 +13,11 @@ pub struct BlockEdit;
 impl Command for BlockEdit {
     fn step(&mut self, doc: &mut Document, answer: Option<Answer>) -> Step {
         if doc.block_editing().is_some() {
+            // Saving a block that now holds itself would draw it inside itself: the edit stays
+            // open, so the instance can be taken out.
+            if doc.block_edit_would_contain_itself() {
+                return Step::Failed(Message::new("error.block_contains_itself"));
+            }
             doc.finish_block_edit();
             if doc.block_editing().is_some() {
                 return Step::Done(Some(Message::new("error.blockedit.refused")));
