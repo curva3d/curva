@@ -45,15 +45,31 @@ group, ungroup, rename by id set) touch the same commands; branches `check/every
 - `OneLayerOn`, `DeleteLayer` (says why it refuses), `RenameLayer` (refuses a taken name). Tests in
   `organise/layer_admin.rs`: one-layer-on and its undo, delete refusals, rename and duplicate.
 
-## Still missing or wrong (for the next lane)
+## Done on check/layers-daily (not compiled on this PC; check in Rhino and with cargo test)
 
-1. Layer lock and hide refuse without a message (`set_layer_locked`, `set_layer_visible`): a
-   command should say why.
-2. Layer states: save, restore and name them. Missing entirely.
-3. Match layer as a command. Not checked whether `MatchProperties` covers it.
-4. Named selection sets (save a selection under a name, select it again).
-5. Isolate leaves locked objects visible. Rhino hides them.
-6. DeleteLayer does not delete the objects on the layer, as Rhino does; it refuses. A choice for the owner.
-7. Sublayer delete and move-up/down exist in the panel only.
-8. Not checked: `SelColor`, `SelDup`, `SelLast`, `SelPrev`, `Lock`/`Unlock`, groups, Shift and Ctrl
-   clicks, crossing and window boxes in the app. Each needs a look in Rhino 8 on this PC.
+1. Silent refusals now say why: `HideLayer`, `ShowLayer`, `LockLayer`, `UnlockLayer` (new commands)
+   use `visibility_refusal` and `lock_refusal` in `curva-document/src/layers.rs`, which the setters
+   also use, so the reason and the refusal cannot drift apart.
+2. Layer states: `LayerStateManager` (save, restore, rename, delete; prompt form). Stored in
+   `State.layer_states` (`curva-document/src/layer_states.rs`), an addition old files do not need
+   (`serde(default)`). A restore leaves a layer added later alone. Keeps visibility, lock, colour,
+   linetype and print width.
+3. Match layer: `MatchProperties` copies the layer (`curva-document/src/organise.rs`
+   `match_properties`, `object.layer = source.layer`). No separate command added. To confirm in
+   Rhino whether it also needs a `MatchLayer` name.
+4. Named selections: `NamedSelections` (prompt form: Save, Select, Delete), stored in
+   `State.named_selections` as an addition. Objects deleted since drop out of a set.
+5. Isolate hides locked objects too, as Rhino does. `Unisolate` (no longer an alias of `Show`)
+   shows exactly what the last Isolate hid, from `State.isolated`.
+6. Read in this pass, nothing wrong found: `SelLast`, `SelPrev`, `SelColor` (uses the layer colour),
+   `Lock`. `SelDup` is driven by `selectable()`, so locked and hidden objects are left out; its body
+   (291 lines) was only scanned. Groups and the Shift and Ctrl clicks, and crossing and window boxes
+   in the app, are still not checked: they need a look in the running app.
+
+## Still open
+
+- DeleteLayer: `No` is the default. Yes deletes the objects on the layer and its sublayers, and the
+  layer, in one undo step. The current layer still refuses. Confirm in Rhino that its prompt is the
+  same wording.
+- OneLayerOn makes the picked layer current, then turns the others off. Confirm in Rhino.
+- Sublayer delete and move-up/down exist in the panel only.

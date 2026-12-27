@@ -27,6 +27,13 @@ impl Command for OneLayerOn {
                 let Some(chosen) = layer_named(doc, &name) else {
                     return Step::Failed(Message::with("error.no_layer", vec![name]));
                 };
+                if let Some(key) = doc.visibility_refusal(chosen, true) {
+                    return Step::Failed(Message::with(key, vec![name]));
+                }
+                // The picked layer becomes current first: the current layer cannot be turned off,
+                // so this makes it the one layer that stays on (its parents stay on with it).
+                doc.set_current_layer(chosen);
+                doc.set_layer_visible(chosen, true);
                 let others: Vec<u64> = doc
                     .layers()
                     .iter()
@@ -35,19 +42,6 @@ impl Command for OneLayerOn {
                     .collect();
                 for id in others {
                     doc.set_layer_visible(id, false);
-                }
-                doc.set_layer_visible(chosen, true);
-                if !doc.state().layer_shown(chosen) {
-                    // Under a parent that is off: the parent has to be on first.
-                    return Step::Failed(Message::with("error.layer_parent_off", vec![name]));
-                }
-                let current = doc.current_layer();
-                if current != chosen && doc.state().layer_shown(current) {
-                    let current_name = doc.state().layer_path(current);
-                    return Step::Done(Some(Message::with(
-                        "done.onelayeron_current",
-                        vec![name, current_name],
-                    )));
                 }
                 Step::Done(Some(Message::with("done.onelayeron", vec![name])))
             }
@@ -59,10 +53,29 @@ impl Command for OneLayerOn {
 /// `DeleteLayer`: deletes a layer and its sublayers when nothing on them is in use. The current
 /// layer, and a layer with objects on it, are refused, and the message says which.
 #[derive(Default)]
-pub struct DeleteLayer;
+pub struct DeleteLayer {
+    /// The layer asked about once it has objects: its id, name and the objects on it and its
+    /// sublayers.
+    pending: Option<(u64, String, Vec<u64>)>,
+}
 
 impl Command for DeleteLayer {
     fn step(&mut self, doc: &mut Document, answer: Option<Answer>) -> Step {
+        if let Some((id, name, objects)) = self.pending.take() {
+            return match answer {
+                Some(Answer::Option("Yes")) => {
+                    // The objects and the layer go as one undo step (the command records it).
+                    doc.remove(&objects);
+                    doc.delete_layer(id);
+                    let count = objects.len().to_string();
+                    Step::Done(Some(Message::with(
+                        "done.deletelayer_with_objects",
+                        vec![name, count],
+                    )))
+                }
+                _ => Step::Done(Some(Message::with("done.deletelayer_kept", vec![name]))),
+            };
+        }
         match answer {
             None => Step::Ask(Request::new("prompt.deletelayer.name", Kind::Path)),
             Some(Answer::Path(name)) => {
@@ -74,10 +87,26 @@ impl Command for DeleteLayer {
                 if tree.contains(&doc.current_layer()) {
                     return Step::Failed(Message::with("error.layer_current", vec![name]));
                 }
-                if !doc.delete_layer(id) {
-                    return Step::Failed(Message::with("error.layer_in_use", vec![name]));
+                let objects: Vec<u64> = doc
+                    .state()
+                    .objects
+                    .iter()
+                    .filter(|o| tree.contains(&o.layer))
+                    .map(|o| o.id)
+                    .collect();
+                if objects.is_empty() {
+                    doc.delete_layer(id);
+                    return Step::Done(Some(Message::with("done.deletelayer", vec![name])));
                 }
-                Step::Done(Some(Message::with("done.deletelayer", vec![name])))
+                // Asked with No as the default: Enter keeps the layer and its objects.
+                let count = objects.len().to_string();
+                let prompt = Message::with("prompt.deletelayer.objects", vec![count, name.clone()]);
+                self.pending = Some((id, name, objects));
+                Step::Ask(Request {
+                    prompt,
+                    options: vec!["No", "Yes"],
+                    ..Request::new("prompt.deletelayer.objects", Kind::Choice)
+                })
             }
             _ => unexpected(),
         }
@@ -124,6 +153,85 @@ impl Command for RenameLayer {
     }
 }
 
+/// What a layer switch does.
+#[derive(Clone, Copy)]
+enum Switch {
+    Hide,
+    Show,
+    Lock,
+    Unlock,
+}
+
+/// Asks for a layer and switches it, or says why it cannot be switched.
+fn switch_layer(doc: &mut Document, answer: Option<Answer>, switch: Switch) -> Step {
+    match answer {
+        None => Step::Ask(Request::new("prompt.layer_switch.name", Kind::Path)),
+        Some(Answer::Path(name)) => {
+            let name = name.trim().to_owned();
+            let Some(id) = layer_named(doc, &name) else {
+                return Step::Failed(Message::with("error.no_layer", vec![name]));
+            };
+            let (refusal, done) = match switch {
+                Switch::Hide => (doc.visibility_refusal(id, false), "done.hidelayer"),
+                Switch::Show => (doc.visibility_refusal(id, true), "done.showlayer"),
+                Switch::Lock => (doc.lock_refusal(id, true), "done.locklayer"),
+                Switch::Unlock => (doc.lock_refusal(id, false), "done.unlocklayer"),
+            };
+            if let Some(key) = refusal {
+                return Step::Failed(Message::with(key, vec![name]));
+            }
+            match switch {
+                Switch::Hide => doc.set_layer_visible(id, false),
+                Switch::Show => doc.set_layer_visible(id, true),
+                Switch::Lock => doc.set_layer_locked(id, true),
+                Switch::Unlock => doc.set_layer_locked(id, false),
+            }
+            Step::Done(Some(Message::with(done, vec![name])))
+        }
+        _ => unexpected(),
+    }
+}
+
+/// `HideLayer`: hides a layer, or says why it cannot (the current layer cannot be hidden).
+#[derive(Default)]
+pub struct HideLayer;
+
+impl Command for HideLayer {
+    fn step(&mut self, doc: &mut Document, answer: Option<Answer>) -> Step {
+        switch_layer(doc, answer, Switch::Hide)
+    }
+}
+
+/// `ShowLayer`: shows a layer, or says why it cannot (one under a hidden layer cannot be shown).
+#[derive(Default)]
+pub struct ShowLayer;
+
+impl Command for ShowLayer {
+    fn step(&mut self, doc: &mut Document, answer: Option<Answer>) -> Step {
+        switch_layer(doc, answer, Switch::Show)
+    }
+}
+
+/// `LockLayer`: locks a layer, or says why it cannot (the current layer cannot be locked).
+#[derive(Default)]
+pub struct LockLayer;
+
+impl Command for LockLayer {
+    fn step(&mut self, doc: &mut Document, answer: Option<Answer>) -> Step {
+        switch_layer(doc, answer, Switch::Lock)
+    }
+}
+
+/// `UnlockLayer`: unlocks a layer, or says why it cannot (one under a locked layer cannot).
+#[derive(Default)]
+pub struct UnlockLayer;
+
+impl Command for UnlockLayer {
+    fn step(&mut self, doc: &mut Document, answer: Option<Answer>) -> Step {
+        switch_layer(doc, answer, Switch::Unlock)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use crate::commands::run;
@@ -135,12 +243,14 @@ mod tests {
         let mut doc = Document::default();
         let walls = doc.add_layer("Walls".to_owned());
         let other = doc.add_layer("Other".to_owned());
+        let default_layer = doc.layers()[0].id;
         let before = doc.state().clone();
         run(&mut doc, &["onelayeron", "walls"]);
         assert!(doc.state().layer_shown(walls));
         assert!(!doc.state().layer_shown(other));
-        // The current layer (layer 0) cannot be turned off, so it stays on: the message says so.
-        assert!(doc.state().layer_shown(doc.current_layer()));
+        // The picked layer is made current, so the default layer can be turned off with the rest.
+        assert_eq!(doc.current_layer(), walls);
+        assert!(!doc.state().layer_shown(default_layer));
         assert!(doc.undo());
         assert_eq!(doc.state(), &before);
     }
@@ -157,10 +267,16 @@ mod tests {
         assert!(doc.state().layer(old).is_some(), "the current layer stays");
         let first = doc.layers()[0].id;
         doc.set_current_layer(first);
-        run(&mut doc, &["deletelayer", "used"]);
+        run(&mut doc, &["deletelayer", "used", "No"]);
         assert!(
             doc.state().layer(used).is_some(),
-            "a layer with objects stays"
+            "No keeps the layer and its objects"
+        );
+        run(&mut doc, &["deletelayer", "used", "Yes"]);
+        assert!(doc.state().layer(used).is_none(), "Yes deletes the layer");
+        assert!(
+            !doc.state().objects.iter().any(|o| o.id == line),
+            "and its objects"
         );
         run(&mut doc, &["deletelayer", "old"]);
         assert!(

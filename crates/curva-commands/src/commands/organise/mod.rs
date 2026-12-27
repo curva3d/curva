@@ -12,6 +12,7 @@ pub(crate) mod get_user_text;
 pub(crate) mod group;
 pub(crate) mod insert;
 pub(crate) mod layer_admin;
+pub(crate) mod layer_states;
 pub(crate) mod linetype_command;
 pub(crate) mod lock;
 pub(crate) mod lock_swap;
@@ -63,6 +64,17 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     listed!("OneLayerOn", [], false, true, layer_admin::OneLayerOn),
     listed!("DeleteLayer", [], false, true, layer_admin::DeleteLayer),
     listed!("RenameLayer", [], false, true, layer_admin::RenameLayer),
+    listed!("HideLayer", [], false, true, layer_admin::HideLayer),
+    listed!("ShowLayer", [], false, true, layer_admin::ShowLayer),
+    listed!("LockLayer", [], false, true, layer_admin::LockLayer),
+    listed!("UnlockLayer", [], false, true, layer_admin::UnlockLayer),
+    listed!(
+        "LayerStateManager",
+        [],
+        false,
+        true,
+        layer_states::LayerStateManager
+    ),
     listed!(
         "MatchProperties",
         ["matchprop"],

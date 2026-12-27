@@ -98,7 +98,7 @@ impl Document {
             .map(|o| o.layer)
     }
 
-    fn layer_mut(&mut self, id: u64) -> Option<&mut Layer> {
+    pub(crate) fn layer_mut(&mut self, id: u64) -> Option<&mut Layer> {
         self.state.layers.iter_mut().find(|layer| layer.id == id)
     }
 
@@ -270,11 +270,13 @@ impl Document {
         self.selection.retain(|object| !on_it.contains(object));
     }
 
-    /// Shows or hides a layer. The current layer and its parents cannot be hidden, and a layer
-    /// under a hidden parent cannot be shown on its own (spec `sublayers.md` §1).
-    pub fn set_layer_visible(&mut self, id: u64, visible: bool) {
+    /// Why a layer cannot be shown (`visible`) or hidden, as a message key, or `None` when it can:
+    /// the current layer and its parents cannot be hidden, and a layer under a hidden parent cannot
+    /// be shown on its own.
+    #[must_use]
+    pub fn visibility_refusal(&self, id: u64, visible: bool) -> Option<&'static str> {
         if !visible && self.holds_current(id) {
-            return;
+            return Some("error.layer_current_hide");
         }
         let parent_off = self
             .state
@@ -282,6 +284,34 @@ impl Document {
             .and_then(|l| l.parent)
             .is_some_and(|p| !self.state.layer_shown(p));
         if visible && parent_off {
+            return Some("error.layer_parent_off");
+        }
+        None
+    }
+
+    /// Why a layer cannot be locked (`locked`) or unlocked, as a message key, or `None` when it
+    /// can: the current layer and its parents cannot be locked, and a layer under a locked parent
+    /// cannot be unlocked on its own.
+    #[must_use]
+    pub fn lock_refusal(&self, id: u64, locked: bool) -> Option<&'static str> {
+        if locked && self.holds_current(id) {
+            return Some("error.layer_current_lock");
+        }
+        let parent_locked = self
+            .state
+            .layer(id)
+            .and_then(|l| l.parent)
+            .is_some_and(|p| self.state.layer_locked(p));
+        if !locked && parent_locked {
+            return Some("error.layer_parent_locked");
+        }
+        None
+    }
+
+    /// Shows or hides a layer. The current layer and its parents cannot be hidden, and a layer
+    /// under a hidden parent cannot be shown on its own (spec `sublayers.md` §1).
+    pub fn set_layer_visible(&mut self, id: u64, visible: bool) {
+        if self.visibility_refusal(id, visible).is_some() {
             return;
         }
         if let Some(layer) = self.layer_mut(id) {
@@ -295,15 +325,7 @@ impl Document {
     /// Locks or unlocks a layer. The current layer and its parents cannot be locked, and a layer
     /// under a locked parent cannot be unlocked on its own.
     pub fn set_layer_locked(&mut self, id: u64, locked: bool) {
-        if locked && self.holds_current(id) {
-            return;
-        }
-        let parent_locked = self
-            .state
-            .layer(id)
-            .and_then(|l| l.parent)
-            .is_some_and(|p| self.state.layer_locked(p));
-        if !locked && parent_locked {
+        if self.lock_refusal(id, locked).is_some() {
             return;
         }
         if let Some(layer) = self.layer_mut(id) {

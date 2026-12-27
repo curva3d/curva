@@ -32,6 +32,15 @@ pub struct State {
     pub next_block: u64,
     /// A block definition being edited in place.
     pub block_edit: Option<crate::blocks::BlockEdit>,
+    /// The layer states saved in the file (Rhino's layer states). Files without them lack the list.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub layer_states: Vec<crate::layer_states::LayerState>,
+    /// Named selections: a name and the objects it holds. Files without them lack the list.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub named_selections: Vec<(String, Vec<u64>)>,
+    /// The objects Isolate hid, so Unisolate shows exactly them. Files without it lack the list.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub isolated: Vec<u64>,
     /// How feet and inches are shown; files leave out the usual display.
     #[serde(default, skip_serializing_if = "units::LengthDisplay::is_standard")]
     pub length_display: units::LengthDisplay,
@@ -320,6 +329,9 @@ impl State {
             blocks,
             next_block,
             block_edit,
+            layer_states,
+            named_selections,
+            isolated,
             length_display,
             layouts,
             next_layout,
@@ -349,6 +361,9 @@ impl State {
             && *blocks == other.blocks
             && *next_block == other.next_block
             && *block_edit == other.block_edit
+            && *layer_states == other.layer_states
+            && *named_selections == other.named_selections
+            && *isolated == other.isolated
             && *length_display == other.length_display
             && *layouts == other.layouts
             && *next_layout == other.next_layout
@@ -431,6 +446,9 @@ impl Default for State {
             blocks: Vec::new(),
             next_block: 0,
             block_edit: None,
+            layer_states: Vec::new(),
+            named_selections: Vec::new(),
+            isolated: Vec::new(),
             length_display: units::LengthDisplay::default(),
             layouts: Vec::new(),
             next_layout: 0,

@@ -4,6 +4,7 @@ pub(crate) mod hide;
 pub(crate) mod hide_swap;
 pub(crate) mod invert;
 pub(crate) mod isolate;
+pub(crate) mod named_sets;
 pub(crate) mod sel_all;
 pub(crate) mod sel_arc;
 pub(crate) mod sel_block_instance_named;
@@ -39,7 +40,15 @@ mod support;
 /// place in it.
 pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     listed!("Hide", ["h"], true, true, hide::Hide),
-    listed!("Show", ["unisolate"], true, true, show::Show),
+    listed!("Show", [], true, true, show::Show),
+    listed!("Unisolate", [], false, true, isolate::Unisolate),
+    listed!(
+        "NamedSelections",
+        [],
+        false,
+        true,
+        named_sets::NamedSelections
+    ),
     recipe!("ShowSelected", [], false, show_selected::ShowSelected),
     listed!("SelAll", ["sa"], false, false, sel_all::SelAll),
     listed!("SelNone", ["sn"], false, false, sel_none::SelNone),
