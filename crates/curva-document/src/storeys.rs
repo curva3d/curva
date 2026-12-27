@@ -64,7 +64,7 @@ impl Document {
         if (elevation - source.elevation).abs() < 1e-9 || !elevation.is_finite() {
             return None;
         }
-        let ids: Vec<u64> = self
+        let wanted: Vec<u64> = self
             .state
             .objects
             .iter()
@@ -78,19 +78,31 @@ impl Document {
                 _ => None,
             })
             .collect();
-        let (low, high) = (source.elevation.min(elevation), source.elevation.max(elevation));
-        let left_behind = self
-            .state
-            .objects
+        // A door or window goes only with its wall: one whose wall is not copied stays where it is,
+        // since a copy would keep pointing at the wall below.
+        let ids: Vec<u64> = wanted
             .iter()
-            .filter(|object| !matches!(object.shape, Shape::Opo(_)))
-            .filter(|object| {
-                object
-                    .shape
-                    .bounds()
-                    .is_some_and(|(a, b)| b[2] >= low && a[2] <= high)
+            .copied()
+            .filter(|id| match self.opo_object(*id).and_then(|o| o.host.as_ref()) {
+                Some(host) => wanted.contains(&host.wall),
+                None => true,
             })
-            .count();
+            .collect();
+        let openings_left = wanted.len() - ids.len();
+        let (low, high) = (source.elevation.min(elevation), source.elevation.max(elevation));
+        let left_behind = openings_left
+            + self
+                .state
+                .objects
+                .iter()
+                .filter(|object| !matches!(object.shape, Shape::Opo(_)))
+                .filter(|object| {
+                    object
+                        .shape
+                        .bounds()
+                        .is_some_and(|(a, b)| b[2] >= low && a[2] <= high)
+                })
+                .count();
         Some(StoreyPlan {
             elevation,
             ids,
@@ -221,6 +233,30 @@ mod storey_tests {
         let plan = doc.plan_storey(ground, Some(3000.0), &[]).expect("a plan");
         assert_eq!(plan.left_behind, 1, "the circle at 1.5 m is between 0 and 3 m; the one at 5 m is not");
         assert!(plan.ids.is_empty());
+    }
+
+    #[test]
+    fn a_door_whose_wall_is_not_copied_stays_and_is_counted() {
+        let mut doc = Document::default();
+        let ground = doc.add_level("Ground", 0.0).expect("a level");
+        let wall = doc.add_opo(
+            OpoObject::new("IfcWall").with_input(PATH, vec![[0.0, 0.0, 0.0], [6000.0, 0.0, 0.0]]),
+        );
+        assert!(doc.put_on_level(wall, Some(ground)));
+        let door = doc.add_opo(
+            OpoObject::new("door-single-swing")
+                .with_input(PATH, vec![[1000.0, 0.0, 0.0], [1900.0, 0.0, 0.0]]),
+        );
+        assert!(doc.put_on_level(door, Some(ground)));
+        let host: crate::opo::Host =
+            serde_json::from_value(serde_json::json!({ "wall": wall, "distance": 1000.0 }))
+                .expect("a host");
+        doc.edit_opo(door, |o| o.host = Some(host));
+        let plan = doc
+            .plan_storey(ground, Some(3000.0), &["door-single-swing"])
+            .expect("a plan");
+        assert!(plan.ids.is_empty(), "the door goes only with its wall");
+        assert_eq!(plan.left_behind, 1, "and is counted as left behind");
     }
 
     #[test]
