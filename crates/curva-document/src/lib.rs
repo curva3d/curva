@@ -14,6 +14,7 @@ fn id_set(ids: &[u64]) -> BTreeSet<u64> {
 mod bulk_tests;
 
 mod edges;
+pub mod find_text;
 pub use edges::{EdgePick, FacePick};
 mod mesh_picks;
 pub use mesh_picks::{MeshPart, MeshPick};
@@ -30,14 +31,15 @@ mod network;
 mod patch_record;
 mod record_surfaces;
 mod undo_budget;
+mod undo_steps;
 mod used_by;
 pub use drag_steps::DragSteps;
 pub use grips::Grip;
 pub use undo_budget::UndoLimits;
-use undo_budget::weigh;
 pub mod blocks;
 pub use blocks::{BlockDefinition, BlockEdit, Instance, PLACED_AS_IS, Placement};
 mod disk;
+mod layer_states;
 mod reading;
 pub use disk::DiskState;
 mod layers;
@@ -67,6 +69,7 @@ pub mod primitive_sizes;
 mod purge;
 pub use purge::{PurgeWhat, Purged};
 pub mod progress;
+pub mod quantities;
 mod repairs;
 pub mod section;
 pub mod section_line;
@@ -99,6 +102,7 @@ mod opening_transform;
 mod snapshot;
 mod state;
 pub use groups::numbered_group_name;
+pub use layer_states::LayerState;
 pub use layers::*;
 pub use linetype::*;
 pub use object::*;
@@ -131,13 +135,19 @@ pub use save_problem::{
     SAVE_DISK_FULL, SAVE_IN_USE, SAVE_NETWORK_LOST, SAVE_READ_ONLY, save_problem_key,
 };
 
-/// One undo or redo step: the state to go back to, the selection with it, and about how many
-/// bytes it holds that the state next to it does not share.
+/// How many of the latest undo steps the undo list shows.
+const UNDO_LIST: usize = 20;
+
+/// One undo or redo step: the state to go back to, the styles and the selection with it, and about
+/// how many bytes it holds that the state next to it does not share.
 #[derive(Debug)]
 struct Step {
     state: State,
+    styles: Vec<style::ViewStyle>,
     selection: BTreeSet<u64>,
     bytes: usize,
+    /// The command that made the change, for the menu ("Undo Move"); empty when none.
+    name: String,
 }
 
 /// An open model.
@@ -487,29 +497,25 @@ impl Document {
         self.undo_dropped += drop;
     }
 
-    /// `before` as an undo step, weighed against the state now.
-    fn step(&self, before: State, selection: BTreeSet<u64>) -> Step {
-        Step {
-            bytes: weigh(&before, &self.state),
-            state: before,
-            selection,
-        }
-    }
-
     /// Makes everything undoable since `mark` a single undo step back to `before`, so that a
     /// group of commands can be undone as one. Does nothing if the model did not change.
     pub fn squash_undo(&mut self, mark: usize, before: State) {
         let mark = mark.saturating_sub(self.undo_dropped);
-        if self.state == before {
+        let (styles, selection, name) = match self.undo.get(mark) {
+            Some(step) => (
+                step.styles.clone(),
+                step.selection.clone(),
+                step.name.clone(),
+            ),
+            None => (self.styles.clone(), self.selection.clone(), String::new()),
+        };
+        if self.state == before && self.styles == styles {
             self.undo.truncate(mark);
             return;
         }
-        let selection = self
-            .undo
-            .get(mark)
-            .map_or_else(|| self.selection.clone(), |step| step.selection.clone());
         self.undo.truncate(mark);
-        let step = self.step(before, selection);
+        let mut step = self.step(before, styles, selection);
+        step.name = name;
         self.undo.push(step);
         self.trim_undo();
     }
@@ -590,19 +596,8 @@ impl Document {
 
     /// Records `before` as one undo step, and clears anything that could be redone.
     pub fn record_change(&mut self, before: State) {
-        let earlier: std::collections::BTreeMap<u64, &Shape> =
-            before.objects.iter().map(|o| (o.id, &o.shape)).collect();
-        self.last_changed = self
-            .state
-            .objects
-            .iter()
-            .filter(|o| earlier.get(&o.id) != Some(&&o.shape))
-            .map(|o| o.id)
-            .collect();
-        let step = self.step(before, self.selection.clone());
-        self.undo.push(step);
-        self.redo.clear();
-        self.trim_undo();
+        let styles = self.styles.clone();
+        self.record_before(before, styles);
     }
 
     /// Puts the state back to `state` without touching undo, as when a command is cancelled.
@@ -619,14 +614,20 @@ impl Document {
     /// Steps back one change. Returns false when there is nothing to undo.
     pub fn undo(&mut self) -> bool {
         let Some(Step {
-            state, selection, ..
+            state,
+            styles,
+            selection,
+            name,
+            ..
         }) = self.undo.pop()
         else {
             return false;
         };
         let now = std::mem::replace(&mut self.state, state);
+        let now_styles = std::mem::replace(&mut self.styles, styles);
         let selection = std::mem::replace(&mut self.selection, selection);
-        let step = self.step(now, selection);
+        let mut step = self.step(now, now_styles, selection);
+        step.name = name;
         self.redo.push(step);
         self.drop_missing_selection();
         true
@@ -635,14 +636,20 @@ impl Document {
     /// Repeats one undone change. Returns false when there is nothing to redo.
     pub fn redo(&mut self) -> bool {
         let Some(Step {
-            state, selection, ..
+            state,
+            styles,
+            selection,
+            name,
+            ..
         }) = self.redo.pop()
         else {
             return false;
         };
         let now = std::mem::replace(&mut self.state, state);
+        let now_styles = std::mem::replace(&mut self.styles, styles);
         let selection = std::mem::replace(&mut self.selection, selection);
-        let step = self.step(now, selection);
+        let mut step = self.step(now, now_styles, selection);
+        step.name = name;
         self.undo.push(step);
         self.trim_undo();
         self.drop_missing_selection();
@@ -1170,6 +1177,42 @@ mod tests {
         assert_eq!(doc.selection(), vec![line]);
         assert!(doc.redo());
         assert!(doc.selection().is_empty());
+    }
+
+    #[test]
+    fn the_undo_and_redo_steps_name_themselves_and_several_can_be_undone_at_once() {
+        let mut doc = Document::default();
+        let before = doc.state().clone();
+        doc.add(Curve::line([0.0; 3], [1.0, 0.0, 0.0]).unwrap());
+        doc.record_change(before);
+        doc.name_undo_step("Move");
+        assert_eq!(doc.undo_name(), Some("Move"));
+        assert!(doc.undo());
+        assert_eq!(doc.redo_name(), Some("Move"));
+        assert_eq!(doc.undo_steps(5), 0, "only what there was is undone");
+        assert_eq!(doc.undo_names(), Vec::<String>::new());
+    }
+
+    #[test]
+    fn a_plain_change_never_leaves_undo_selecting_what_it_removed() {
+        let mut doc = Document::default();
+        let line = doc.add(Curve::line([0.0; 3], [1.0, 0.0, 0.0]).unwrap());
+        doc.select(&[line]);
+        let before = doc.state().clone();
+        let added = doc.add(Curve::line([0.0; 3], [0.0, 1.0, 0.0]).unwrap());
+        doc.select(&[added]);
+        doc.record_change(before);
+        assert!(doc.undo());
+        assert!(
+            !doc.selection().contains(&added),
+            "an undone object is not selected"
+        );
+        assert!(doc.redo());
+        assert_eq!(
+            doc.selection(),
+            vec![added],
+            "redo selects what was there after"
+        );
     }
 
     #[test]
