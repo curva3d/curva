@@ -5,6 +5,9 @@
 
 use crate::*;
 use curva_commands::{PrintJob, PrintTo};
+use curva_document::drawing::Page;
+use curva_document::formats::{Done, PageInfo, PageWriter};
+use std::path::Path;
 
 impl Curva {
     /// Makes the job's pages and sends them where it asks, reporting on the command line.
@@ -18,6 +21,14 @@ impl Curva {
         let mut drawings = Vec::new();
         let mut skipped = 0;
         for id in &job.layouts {
+            let left_out = self.doc.details_left_out(*id);
+            if left_out > 0 {
+                let line = self.text.render(&Message::with(
+                    "error.print_detail_skipped",
+                    vec![left_out.to_string(), self.sheet_file_name(*id)],
+                ));
+                self.processor.note(line);
+            }
             match curva_viewport::print::layout_drawing(&self.doc, *id, &fields, colour) {
                 Some(drawing) => drawings.push((self.sheet_file_name(*id), drawing)),
                 None => skipped += 1,
@@ -43,27 +54,20 @@ impl Curva {
         unhatched.dedup();
         self.notice_unhatched(&unhatched);
         let names: Vec<String> = drawings.iter().map(|(name, _)| name.clone()).collect();
-        let pages: Vec<_> = drawings
+        let pages: Vec<Page> = drawings
             .into_iter()
             .map(|(_, drawing)| drawing.page)
             .collect();
         let info = self.doc.page_info();
         let formats = std::sync::Arc::clone(self.doc.formats());
         let printer = formats.all().iter().find_map(|f| f.print);
-        let failed = |error: String| Message::with("error.print_failed", vec![error]);
         let report = match &job.to {
             PrintTo::Svg(path) => match formats.all().iter().find_map(|f| f.drawing) {
-                Some(write) => written(
-                    write(&pages, std::path::Path::new(path), path, &info),
-                    failed,
-                ),
+                Some(write) => save(write, &pages, path, &info),
                 None => Message::new("error.print_no_format"),
             },
             PrintTo::Pdf(path) => match printer {
-                Some(write) => written(
-                    write(&pages, std::path::Path::new(path), path, &info),
-                    failed,
-                ),
+                Some(write) => save(write, &pages, path, &info),
                 None => Message::new("error.print_no_format"),
             },
             PrintTo::PdfEachSheet(folder) => match printer {
@@ -71,23 +75,12 @@ impl Curva {
                     Ok(count) => {
                         Message::with("done.print_each", vec![count.to_string(), folder.clone()])
                     }
-                    Err(e) => failed(e),
+                    Err(error) => write_failure(&error),
                 },
                 None => Message::new("error.print_no_format"),
             },
             PrintTo::Printer => match printer {
-                Some(write) => {
-                    let file = std::env::temp_dir()
-                        .join(format!("curva-print-{}.pdf", std::process::id()));
-                    let shown = file.display().to_string();
-                    match write(&pages, &file, &shown, &info).and_then(|_| send_to_printer(&shown))
-                    {
-                        Ok(()) => {
-                            Message::with("done.print_printer", vec![pages.len().to_string()])
-                        }
-                        Err(error) => failed(error),
-                    }
-                }
+                Some(write) => print_to_printer(write, &pages, &info),
                 None => Message::new("error.print_no_format"),
             },
         };
@@ -128,16 +121,98 @@ impl Curva {
     }
 }
 
+/// Writes a print's pages to `path`: first beside it, then over it, so a PDF that is already there stays
+/// whole when the write fails.
+fn save(write: PageWriter, pages: &[Page], path: &str, info: &PageInfo) -> Message {
+    match write_beside(write, pages, Path::new(path), path, info) {
+        Ok(done) => Message::with(done.key, done.args),
+        Err(error) => write_failure(&error),
+    }
+}
+
+/// Writes `pages` to a temporary file beside `file`, then renames it over `file`. The temporary file is
+/// removed when either step fails.
+fn write_beside(
+    write: PageWriter,
+    pages: &[Page],
+    file: &Path,
+    shown: &str,
+    info: &PageInfo,
+) -> Result<Done, String> {
+    let name = file.file_name().unwrap_or_default().to_string_lossy();
+    let part = file.with_file_name(format!("{name}.part"));
+    let done = write(pages, &part, shown, info).inspect_err(|_| {
+        let _ = std::fs::remove_file(&part);
+    })?;
+    std::fs::rename(&part, file).map_err(|error| {
+        let _ = std::fs::remove_file(&part);
+        error.to_string()
+    })?;
+    Ok(done)
+}
+
+/// The message for a print that failed to write. The system's own words go to the log, and the
+/// command line says what to do.
+fn write_failure(raw: &str) -> Message {
+    eprintln!("print failed: {raw}");
+    Message::new(failure_key(raw))
+}
+
+/// The text key for a failed write, by its kind: a file open in another program, or any other write.
+fn failure_key(raw: &str) -> &'static str {
+    let lower = raw.to_lowercase();
+    let open_elsewhere = lower.contains("os error 32")
+        || lower.contains("os error 33")
+        || lower.contains("being used by another process");
+    if open_elsewhere {
+        "error.print_file_open"
+    } else {
+        "error.print_file_write"
+    }
+}
+
+/// Sends the pages to the system's printer: the PDF is written in the temporary folder, and the old
+/// ones from earlier prints are removed first, since the viewer may still have needed them.
+fn print_to_printer(write: PageWriter, pages: &[Page], info: &PageInfo) -> Message {
+    clear_old_print_files();
+    let file = std::env::temp_dir().join(format!("curva-print-{}.pdf", std::process::id()));
+    let shown = file.display().to_string();
+    if let Err(error) = write_beside(write, pages, &file, &shown, info) {
+        return write_failure(&error);
+    }
+    match send_to_printer(&shown) {
+        Ok(()) => Message::with("done.print_handed", vec![pages.len().to_string()]),
+        Err(error) => {
+            eprintln!("could not start printing: {error}");
+            Message::new("error.print_printer")
+        }
+    }
+}
+
+/// Removes the PDFs that earlier prints left in the temporary folder. A file that is still in use is kept.
+fn clear_old_print_files() {
+    let Ok(entries) = std::fs::read_dir(std::env::temp_dir()) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let name = entry.file_name();
+        let name = name.to_string_lossy();
+        if name.starts_with("curva-print-") && name.ends_with(".pdf") {
+            let _ = std::fs::remove_file(entry.path());
+        }
+    }
+}
+
 /// Writes each page as its own PDF in `folder`, named as in `names`, a name repeated getting a
 /// number after it, and titled as in `info` with that name after it. Returns how many were written, or the first error.
 fn write_each_sheet(
-    write: curva_document::formats::PageWriter,
+    write: PageWriter,
     names: &[String],
-    pages: &[curva_document::drawing::Page],
+    pages: &[Page],
     folder: &str,
-    info: &curva_document::formats::PageInfo,
+    info: &PageInfo,
 ) -> Result<usize, String> {
-    let folder = std::path::Path::new(folder);
+    let folder = Path::new(folder);
     let mut used: Vec<String> = Vec::new();
     for (name, page) in names.iter().zip(pages) {
         let name = unused_name(name, &used);
@@ -148,11 +223,11 @@ fn write_each_sheet(
             .filter(|part| !part.is_empty())
             .collect::<Vec<_>>()
             .join(", ");
-        let info = curva_document::formats::PageInfo {
+        let info = PageInfo {
             title,
             ..info.clone()
         };
-        write(std::slice::from_ref(page), &file, &shown, &info)?;
+        write_beside(write, std::slice::from_ref(page), &file, &shown, &info)?;
         used.push(name);
     }
     Ok(used.len())
@@ -169,17 +244,6 @@ fn unused_name(name: &str, used: &[String]) -> String {
         .map(|n| format!("{name} {n}"))
         .find(|candidate| !taken(candidate))
         .unwrap_or_default()
-}
-
-/// What a format reports, for the command line.
-fn written(
-    result: Result<curva_document::formats::Done, String>,
-    failed: impl Fn(String) -> Message,
-) -> Message {
-    match result {
-        Ok(done) => Message::with(done.key, done.args),
-        Err(error) => failed(error),
-    }
 }
 
 /// Asks the system to print the PDF written at `shown`: Windows' print verb for PDFs, `lp`
@@ -270,5 +334,26 @@ mod message_tests {
                 "{key} is not in en.txt"
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod failure_tests {
+    use super::failure_key;
+
+    #[test]
+    fn a_pdf_open_in_another_program_is_named_as_such() {
+        let sharing = "The process cannot access the file because it is being used by another process. (os error 32)";
+        assert_eq!(failure_key(sharing), "error.print_file_open");
+        assert_eq!(failure_key("os error 33"), "error.print_file_open");
+    }
+
+    #[test]
+    fn any_other_failure_says_the_file_could_not_be_written() {
+        assert_eq!(
+            failure_key("Access is denied. (os error 5)"),
+            "error.print_file_write"
+        );
+        assert_eq!(failure_key("no space left"), "error.print_file_write");
     }
 }

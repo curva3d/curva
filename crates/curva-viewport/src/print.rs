@@ -12,6 +12,10 @@ use curva_kernel::{Curve, Point};
 use crate::Camera;
 use curva_document::fields::FieldContext;
 
+/// The width, in millimetres, of a line with no print width of its own (ByLayer with no layer width, or
+/// Default): Rhino's thinnest common width, visible on paper. A width set to 0 stays a hairline.
+pub const DEFAULT_PRINT_WIDTH: f64 = 0.13;
+
 mod detail;
 pub use detail::{CutStyle, PlanKeeper, plan_keeper, plan_page};
 pub mod plan;
@@ -125,7 +129,10 @@ fn style_of(
         } else {
             crate::CURVE_COLOUR
         }),
-        width: object.print_width.resolved(layer).unwrap_or(0.0),
+        width: object
+            .print_width
+            .resolved(layer)
+            .unwrap_or(DEFAULT_PRINT_WIDTH),
         dashes: state.object_pattern(object).to_vec(),
     }
 }
@@ -549,5 +556,27 @@ mod tests {
             .collect();
         assert_eq!(fills, 2, "the letters print as filled outlines");
         assert_eq!(words, ["AB"], "and the words are searchable text");
+    }
+}
+
+#[cfg(test)]
+mod width_tests {
+    use super::*;
+    use curva_document::PrintWidth;
+
+    /// The width a line prints at, with no layer width to follow.
+    fn width_of(doc: &Document, id: u64) -> f64 {
+        let object = doc.state().object(id).unwrap();
+        style_of(doc.state(), object, None, PrintColour::Display).width
+    }
+
+    #[test]
+    fn a_line_with_no_print_width_prints_at_the_default_and_a_hairline_stays_a_hairline() {
+        let mut doc = Document::default();
+        let id = doc.add(Curve::line([0.0; 3], [100.0, 0.0, 0.0]).unwrap());
+        doc.set_print_width(&[id], PrintWidth::Default);
+        assert_eq!(width_of(&doc, id), DEFAULT_PRINT_WIDTH);
+        doc.set_print_width(&[id], PrintWidth::Millimetres(0.0));
+        assert_eq!(width_of(&doc, id), 0.0);
     }
 }
