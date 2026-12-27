@@ -112,12 +112,12 @@ impl Recipe for Space {
             POINT => {
                 // point_run makes one step per answer given so far, so the answer to the way
                 // takes the place of the step it made for itself.
-                let mut steps = point_run(cx, "prompt.space.point", "prompt.space.point_more", 1);
-                if cx.values.is_empty() {
-                    steps.insert(0, way);
-                } else {
-                    steps[0] = way;
+                if cx.values.len() <= 1 {
+                    // Only the way is answered: the first point is asked for next.
+                    return vec![way, StepDef::point("prompt.space.point")];
                 }
+                let mut steps = point_run(cx, "prompt.space.point", "prompt.space.point_more", 1);
+                steps[0] = way;
                 steps
             }
             ALL => vec![way],
@@ -456,7 +456,7 @@ mod tests {
     fn a_point_in_a_room_makes_the_space_of_the_walls_around_it() {
         let mut doc = Document::default();
         box_of_walls(&mut doc);
-        run(&mut doc, &["Space", "Point", "3000,2000"]);
+        run(&mut doc, &["Space", "Point", "3000,2000", ""]);
         let labels = room_labels(&doc);
         assert_eq!(labels.len(), 1, "{labels:?}");
         let max_x = outline_of(&doc, labels[0])
@@ -478,7 +478,7 @@ mod tests {
     fn a_room_space_finds_its_outline_again_when_a_wall_of_its_level_moves() {
         let mut doc = Document::default();
         let walls = box_of_walls(&mut doc);
-        run(&mut doc, &["Space", "Point", "3000,2000"]);
+        run(&mut doc, &["Space", "Point", "3000,2000", ""]);
         let label = room_labels(&doc)[0];
         let before = outline_of(&doc, label)
             .iter()
@@ -495,7 +495,7 @@ mod tests {
     fn a_label_moved_by_hand_keeps_its_offset_from_the_outline_when_the_outline_moves() {
         let mut doc = Document::default();
         let walls = box_of_walls(&mut doc);
-        run(&mut doc, &["Space", "Point", "3000,2000"]);
+        run(&mut doc, &["Space", "Point", "3000,2000", ""]);
         let label = room_labels(&doc)[0];
         let at = label_origin(&doc, label);
         doc.translate(&[label], [500.0, 0.0, 0.0]);
@@ -513,7 +513,7 @@ mod tests {
     fn a_label_has_a_grip_that_moves_it_and_the_move_is_kept() {
         let mut doc = Document::default();
         box_of_walls(&mut doc);
-        run(&mut doc, &["Space", "Point", "3000,2000"]);
+        run(&mut doc, &["Space", "Point", "3000,2000", ""]);
         let label = room_labels(&doc)[0];
         let at = label_origin(&doc, label);
         doc.points_on(&[label]);
@@ -541,7 +541,7 @@ mod tests {
     fn a_built_area_changes_the_words_and_switching_back_restores_them() {
         let mut doc = Document::default();
         box_of_walls(&mut doc);
-        run(&mut doc, &["Space", "Point", "3000,2000"]);
+        run(&mut doc, &["Space", "Point", "3000,2000", ""]);
         let label = room_labels(&doc)[0];
         let usable = content_of(&doc, label);
         assert!(doc.set_area_type(label, true));
@@ -573,7 +573,7 @@ mod tests {
     fn a_template_fills_the_label_and_an_unknown_field_prints_as_it_stands() {
         let mut doc = Document::default();
         box_of_walls(&mut doc);
-        run(&mut doc, &["Space", "Point", "3000,2000"]);
+        run(&mut doc, &["Space", "Point", "3000,2000", ""]);
         let label = room_labels(&doc)[0];
         doc.add_user_text(
             label,
@@ -657,7 +657,7 @@ mod tests {
     fn a_copied_room_space_gets_its_own_outline_moved_with_it_and_is_hand_made_outside_the_walls() {
         let mut doc = Document::default();
         box_of_walls(&mut doc);
-        run(&mut doc, &["Space", "Point", "3000,2000"]);
+        run(&mut doc, &["Space", "Point", "3000,2000", ""]);
         let label = room_labels(&doc)[0];
         let min_x = |doc: &Document, id: u64| {
             outline_of(doc, id)
@@ -714,7 +714,7 @@ mod tests {
     fn a_room_edited_by_hand_stops_following_its_walls_until_it_is_told_to() {
         let mut doc = Document::default();
         let walls = box_of_walls(&mut doc);
-        run(&mut doc, &["Space", "Point", "3000,2000"]);
+        run(&mut doc, &["Space", "Point", "3000,2000", ""]);
         let label = room_labels(&doc)[0];
         let max_x = |doc: &Document| {
             outline_of(doc, label)
@@ -753,7 +753,7 @@ mod tests {
     fn a_room_the_walls_no_longer_close_keeps_its_outline_and_is_marked_open() {
         let mut doc = Document::default();
         let walls = box_of_walls(&mut doc);
-        run(&mut doc, &["Space", "Point", "3000,2000"]);
+        run(&mut doc, &["Space", "Point", "3000,2000", ""]);
         let label = room_labels(&doc)[0];
         let outline = outline_of(&doc, label);
         doc.remove(&[walls[2]]);
