@@ -14,6 +14,7 @@ use curva_architecture::library_inputs;
 use curva_architecture::library_versions;
 use curva_architecture::windows::{Kind, Opens, WINDOW_TYPE, Window as Shaped};
 use curva_document::Shape;
+use super::door::spaced;
 use curva_document::opo::{Host, OpoObject, PATH};
 use curva_kernel::Point;
 
@@ -30,6 +31,8 @@ const SHAPE: &str = "Shape";
 /// The window type's own width, height and sill, in millimetres, and its number of panels.
 const TYPE_SIZE: [f64; 3] = [1200.0, 1350.0, 900.0];
 const TYPE_PANELS: u32 = 2;
+/// How many windows to spread between two points on the wall, with equal gaps.
+const COUNT: &str = "Count";
 
 /// How far from a wall's drawn line, in millimetres, the pointer still picks it.
 const REACH: f64 = 1000.0;
@@ -49,6 +52,7 @@ impl Recipe for Window {
         OptionDef::name(HINGE, "Left"),
         OptionDef::toggle(FLIP, false),
         OptionDef::name(SHAPE, "Rectangle"),
+        OptionDef::whole(COUNT, 1, 1, 50),
     ];
 
     fn choices(&self, _cx: &Context<'_>, option: &str) -> Option<Vec<String>> {
@@ -61,14 +65,28 @@ impl Recipe for Window {
         Some(names.iter().map(|&name| name.to_owned()).collect())
     }
 
-    fn steps(&self, _cx: &Context<'_>) -> Vec<StepDef> {
-        let offered = &[WIDTH, HEIGHT, SILL, PANELS, OPENS, HINGE, FLIP, SHAPE];
-        vec![StepDef::point_or_number("prompt.window.place").offering(offered)]
+    fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
+        let offered = &[
+            WIDTH, HEIGHT, SILL, PANELS, OPENS, HINGE, FLIP, SHAPE, COUNT,
+        ];
+        if cx.number(COUNT) > 1.0 {
+            vec![
+                StepDef::point_or_number("prompt.window.place_first").offering(offered),
+                StepDef::point_or_number("prompt.window.place_last").offering(offered),
+            ]
+        } else {
+            vec![StepDef::point_or_number("prompt.window.place").offering(offered)]
+        }
     }
 
     fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
         let size = size(cx);
-        let Some(host) = host(cx, &size) else {
+        let count = cx.number(COUNT).round().max(1.0) as usize;
+        if count > 1 {
+            let width = size.width.unwrap_or(TYPE_SIZE[0]) / cx.doc.state().unit.millimetres();
+            return spaced(cx, &size, count, width, WINDOW_TYPE, host);
+        }
+        let Some(host) = host(cx, &size, 0) else {
             return if cx.previewing || cx.values.is_empty() {
                 Ok(Made::default())
             } else {
@@ -137,9 +155,9 @@ fn size(cx: &Context<'_>) -> DoorSize {
 
 /// Where the answer, or the pointer, puts the window: the wall nearest, how far along it, and
 /// which way it faces.
-fn host(cx: &Context<'_>, size: &DoorSize) -> Option<Host> {
+fn host(cx: &Context<'_>, size: &DoorSize, index: usize) -> Option<Host> {
     let unit = cx.doc.state().unit.millimetres();
-    let (at, typed) = match cx.values.first() {
+    let (at, typed) = match cx.values.get(index) {
         Some(Value::Point(p)) => (*p, None),
         Some(Value::Number(n)) => (cx.cursor()?, Some(*n)),
         _ => (cx.cursor()?, None),

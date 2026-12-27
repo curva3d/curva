@@ -32,6 +32,8 @@ const GLAZING: &str = "Glazing";
 
 /// The door type's own nominal size, in millimetres: a door this size keeps no values of its own.
 const TYPE_SIZE: [f64; 2] = [900.0, 2100.0];
+/// How many doors to spread between two points on the wall, with equal gaps.
+pub(super) const COUNT: &str = "Count";
 
 /// How far from a wall's drawn line, in millimetres, the pointer still picks it.
 const REACH: f64 = 1000.0;
@@ -50,6 +52,7 @@ impl Recipe for Door {
         OptionDef::name(TOP, "Flat"),
         OptionDef::name(FRAME, "Wrap around"),
         OptionDef::name(GLAZING, "None"),
+        OptionDef::whole(COUNT, 1, 1, 50),
     ];
 
     fn choices(&self, _cx: &Context<'_>, option: &str) -> Option<Vec<String>> {
@@ -63,14 +66,26 @@ impl Recipe for Door {
         }
     }
 
-    fn steps(&self, _cx: &Context<'_>) -> Vec<StepDef> {
-        let offered = &[WIDTH, HEIGHT, HINGE, OPENS, TOP, FRAME, GLAZING];
-        vec![StepDef::point_or_number("prompt.door.place").offering(offered)]
+    fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
+        let offered = &[WIDTH, HEIGHT, HINGE, OPENS, TOP, FRAME, GLAZING, COUNT];
+        if cx.number(COUNT) > 1.0 {
+            vec![
+                StepDef::point_or_number("prompt.door.place_first").offering(offered),
+                StepDef::point_or_number("prompt.door.place_last").offering(offered),
+            ]
+        } else {
+            vec![StepDef::point_or_number("prompt.door.place").offering(offered)]
+        }
     }
 
     fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
         let size = size(cx);
-        let Some(host) = host(cx, &size) else {
+        let count = cx.number(COUNT).round().max(1.0) as usize;
+        if count > 1 {
+            let width = size.width.unwrap_or(TYPE_SIZE[0]) / cx.doc.state().unit.millimetres();
+            return spaced(cx, &size, count, width, DOOR_TYPE, host);
+        }
+        let Some(host) = host(cx, &size, 0) else {
             return if cx.previewing || cx.values.is_empty() {
                 Ok(Made::default())
             } else {
@@ -133,12 +148,61 @@ fn size(cx: &Context<'_>) -> DoorSize {
     }
 }
 
+/// `count` openings of `size`, `width` wide in model units, spread along one wall from the point
+/// picked first to the one picked last, with equal gaps. Each stands at the edge of any opening in
+/// its way. The points must be on one wall, and the gaps at least one width apart.
+pub(super) fn spaced(
+    cx: &Context<'_>,
+    size: &DoorSize,
+    count: usize,
+    width: f64,
+    opo_type: &str,
+    host_at: fn(&Context<'_>, &DoorSize, usize) -> Option<Host>,
+) -> Result<Made, Message> {
+    let (Some(first), Some(last)) = (host_at(cx, size, 0), host_at(cx, size, 1)) else {
+        return if cx.previewing || cx.values.len() < 2 {
+            Ok(Made::default())
+        } else {
+            Err(Message::new("error.door.no_wall"))
+        };
+    };
+    if first.wall != last.wall {
+        return Err(Message::new("error.opening.one_wall"));
+    }
+    let step = (last.distance - first.distance) / (count - 1) as f64;
+    if step.abs() < width {
+        return Err(Message::new("error.opening.too_close"));
+    }
+    let mut add = Vec::new();
+    for i in 0..count {
+        let wanted = first.distance + step * i as f64;
+        let Some(distance) = cx.doc.clear_distance(first.wall, wanted, width) else {
+            return Err(Message::new("error.opening.no_room"));
+        };
+        let host = Host { distance, ..first };
+        if cx.previewing {
+            let shapes = door_preview(cx.doc, host.wall, host, size.clone())
+                .map_err(|e| Message::with("error.geometry", vec![e.to_string()]))?;
+            add.extend(shapes);
+        } else {
+            let mut opening = OpoObject::new(opo_type).hosted(host);
+            opening.values = size.values();
+            add.push(Shape::Opo(opening));
+        }
+    }
+    Ok(Made {
+        add,
+        message: (!cx.previewing).then(|| Message::new("done.door")),
+        ..Made::default()
+    })
+}
+
 /// Where the answer, or the pointer, puts the door: the wall nearest, how far along it, and
 /// which way it hinges and opens.
-fn host(cx: &Context<'_>, size: &DoorSize) -> Option<Host> {
+fn host(cx: &Context<'_>, size: &DoorSize, index: usize) -> Option<Host> {
     let unit = cx.doc.state().unit.millimetres();
     let reach = REACH / unit;
-    let (at, typed) = match cx.values.first() {
+    let (at, typed) = match cx.values.get(index) {
         Some(Value::Point(p)) => (*p, None),
         Some(Value::Number(n)) => (cx.cursor()?, Some(*n)),
         _ => (cx.cursor()?, None),
@@ -196,6 +260,35 @@ mod tests {
             .iter()
             .find_map(|o| doc.opo_object(o.id).and_then(|x| x.host))
             .expect("a door in a wall")
+    }
+
+    #[test]
+    fn count_spreads_the_doors_between_two_points_with_equal_gaps() {
+        let mut doc = with_wall();
+        let processor = run(&mut doc, &["door", "count", "3", "1000,300", "4000,300"]);
+        assert!(!processor.is_running());
+        let mut distances: Vec<f64> = doc
+            .state()
+            .objects
+            .iter()
+            .filter_map(|o| doc.opo_object(o.id).and_then(|x| x.host))
+            .map(|h| h.distance)
+            .collect();
+        distances.sort_by(f64::total_cmp);
+        assert_eq!(distances, vec![1000.0, 2500.0, 4000.0]);
+    }
+
+    #[test]
+    fn doors_spaced_closer_than_their_width_are_refused() {
+        let mut doc = with_wall();
+        run(&mut doc, &["door", "count", "3", "1000,300", "1500,300"]);
+        let hosted = doc
+            .state()
+            .objects
+            .iter()
+            .filter(|o| doc.opo_object(o.id).is_some_and(|x| x.host.is_some()))
+            .count();
+        assert_eq!(hosted, 0, "no door is placed");
     }
 
     #[test]
