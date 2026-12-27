@@ -29,6 +29,7 @@ pub mod levels;
 pub mod library_inputs;
 pub mod library_versions;
 pub mod member_cuts;
+pub mod member_rows;
 pub mod members;
 pub mod own_body;
 pub mod own_outline;
