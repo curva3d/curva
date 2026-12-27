@@ -152,11 +152,48 @@ impl Document {
             .collect()
     }
 
+    /// The name of a column whose top a move of level `id` to `elevation` would put at or below its
+    /// base, when there is one. Such a move is refused, and nothing changes.
+    #[must_use]
+    pub fn level_move_blocked(&self, id: u64, elevation: f64) -> Option<String> {
+        let current = self.state.levels.get(id)?.elevation;
+        let rise = elevation - current;
+        let above_moved = self.state.levels.above(id).map(|l| l.elevation);
+        for object in &self.state.objects {
+            let Shape::Opo(column) = &object.shape else {
+                continue;
+            };
+            if column.opo_type != COLUMN_TYPE {
+                continue;
+            }
+            let Some(on) = column.level.filter(|l| l.reaches_above).map(|l| l.id) else {
+                continue;
+            };
+            let Some(path) = column.inputs.get(PATH) else {
+                continue;
+            };
+            let base = path.iter().map(|p| p[2]).fold(f64::INFINITY, f64::min);
+            let (base, top) = if on == id {
+                // The column moves with its level, and its top stays on the level above.
+                (base + rise, above_moved)
+            } else if self.state.levels.above(on).map(|l| l.id) == Some(id) {
+                // The column's top is on this level, which moves.
+                (base, Some(elevation))
+            } else {
+                continue;
+            };
+            if top.is_some_and(|top| top <= base) {
+                return Some(format!("column {}", object.id));
+            }
+        }
+        None
+    }
+
     /// Changes a level's height and moves every object on it (walls, slabs, columns and beams, and
     /// their doors at the next refresh); a column that reaches the level above keeps its top on that
     /// level. False when there is no such level or the height is not a number.
     pub fn set_level_elevation(&mut self, id: u64, elevation: f64) -> bool {
-        if !elevation.is_finite() {
+        if !elevation.is_finite() || self.level_move_blocked(id, elevation).is_some() {
             return false;
         }
         let Some(level) = self.state.levels.list.iter_mut().find(|l| l.id == id) else {
@@ -564,6 +601,26 @@ mod copy_level_tests {
         assert_eq!(on.level.map(|l| l.id), Some(first));
         assert_eq!(on.inputs[PATH][0][2], 3.0);
         assert_eq!(on.inputs[PATH][1][2], 6.5, "the top is on the roof, 6.5 m");
+    }
+
+    #[test]
+    fn a_level_moved_past_a_reaching_columns_base_is_refused_and_nothing_changes() {
+        // A column stands on ground (0) and reaches the first floor (3000). Raising ground to 3500
+        // would put its base above its top.
+        let mut doc = Document::default();
+        let ground = doc.add_level("Ground floor", 0.0).unwrap();
+        let _first = doc.add_level("First floor", 3000.0).unwrap();
+        let mut column = OpoObject::new("IfcColumn")
+            .with_input(PATH, vec![[0.0, 0.0, 0.0], [0.0, 0.0, 3000.0]]);
+        column.level = Some(OnLevel {
+            id: ground,
+            reaches_above: true,
+        });
+        let column = doc.add_opo(column);
+        assert_eq!(doc.level_move_blocked(ground, 3500.0), Some(format!("column {column}")));
+        assert!(!doc.set_level_elevation(ground, 3500.0));
+        assert_eq!(doc.state().levels.get(ground).map(|l| l.elevation), Some(0.0));
+        assert_eq!(doc.level_move_blocked(ground, 2000.0), None, "a lower move is fine");
     }
 
     #[test]
