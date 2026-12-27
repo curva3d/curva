@@ -11,6 +11,7 @@ mod corner_geometry;
 mod corner_heights;
 pub mod curtain_walls;
 pub mod doors;
+pub mod furniture;
 mod hatch_defs;
 pub mod ifc;
 mod ifc_faces;
