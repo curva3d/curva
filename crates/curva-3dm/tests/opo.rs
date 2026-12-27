@@ -14,6 +14,7 @@ use std::sync::Arc;
 
 const WALL: &str = "IfcWall";
 const DOOR: &str = "door-single-swing";
+const SLAB: &str = "slab-plate";
 
 /// A stand-in for `curva-architecture`: a wall is built where it stands, as its path; a door in
 /// its own frame, as a line across its 900 opening, one copy for every door.
@@ -21,6 +22,17 @@ fn build(doc: &Document, ids: &[u64]) -> Vec<Rebuilt> {
     ids.iter()
         .filter_map(|&id| {
             let object = doc.opo_object(id)?;
+            if object.opo_type == SLAB {
+                let outline = object.inputs.get(PATH)?.clone();
+                return Some(Rebuilt {
+                    object: id,
+                    key: format!("slab {id}"),
+                    shapes: Some(vec![Shape::Curve(Curve::polyline(outline, true).ok()?)]),
+                    placement: Some(PLACED_AS_IS),
+                    opo_type: None,
+                    plan: None,
+                });
+            }
             Some(if object.opo_type == WALL {
                 let path = object.inputs.get(PATH)?.clone();
                 Rebuilt {
@@ -389,4 +401,64 @@ fn an_unedited_wall_still_comes_back_as_an_opo_wall_after_the_stamp() {
     let back = through_a_file(&doc, None, |_| {});
     let (walls, doors) = walls_and_doors(&back);
     assert_eq!((walls.len(), doors.len()), (1, 1));
+}
+
+fn slab() -> Document {
+    let mut doc = Document::default();
+    doc.set_opo_builder(Some(build));
+    doc.add_opo_type(OpoType {
+        key: SLAB.to_owned(),
+        bytes: Arc::from(&b"slab type"[..]),
+    });
+    doc.add_opo(OpoObject::new(SLAB).with_input(
+        PATH,
+        vec![
+            [0.0; 3],
+            [4000.0, 0.0, 0.0],
+            [4000.0, 3000.0, 0.0],
+            [0.0, 3000.0, 0.0],
+        ],
+    ));
+    doc.refresh_history();
+    doc
+}
+
+#[test]
+fn a_slab_comes_back_as_an_opo_slab_when_nothing_changed_in_another_program() {
+    let doc = slab();
+    let back = through_a_file(&doc, None, |_| {});
+    let slabs: Vec<_> = (back.state().objects.iter())
+        .filter_map(|o| match &o.shape {
+            Shape::Opo(opo) if opo.opo_type == SLAB => Some(opo.clone()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(slabs.len(), 1);
+    assert_eq!(slabs[0].inputs[PATH].len(), 4);
+}
+
+#[test]
+fn a_slab_stretched_unevenly_in_another_program_stays_as_that_program_drew_it() {
+    let doc = slab();
+    let (mut model, _) = curva_3dm::export::export_document(&doc, None);
+    for object in model
+        .objects
+        .iter_mut()
+        .filter(|o| matches!(o.geometry, Geometry::Instance { .. }))
+    {
+        if let Geometry::Instance { xform, .. } = &mut object.geometry {
+            for c in xform[0].iter_mut().take(3) {
+                *c *= 2.0;
+            }
+        }
+    }
+    let bytes = curva_3dm::write::write(&model);
+    let (back, report) = curva_3dm::import::open(&curva_3dm::read::read(&bytes).unwrap());
+    assert!(
+        back.state()
+            .objects
+            .iter()
+            .all(|o| !matches!(&o.shape, Shape::Opo(opo) if opo.opo_type == SLAB))
+    );
+    assert_eq!(report.notes.len(), 1, "{:?}", report.notes);
 }
