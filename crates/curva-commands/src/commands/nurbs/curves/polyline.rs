@@ -193,10 +193,10 @@ fn path_of(walk: &Walk, closed: bool) -> Result<Curve, KernelError> {
         .iter()
         .map(part_of)
         .collect::<Result<Vec<_>, _>>()?;
-    if closed && !closes_on_start(&walk.vertices) {
-        if let (Some(&first), Some(&last)) = (walk.vertices.first(), walk.vertices.last()) {
-            parts.push(Curve::line(last, first)?);
-        }
+    let ends = (walk.vertices.first(), walk.vertices.last());
+    if let (true, (Some(&first), Some(&last))) = (closed && !closes_on_start(&walk.vertices), ends)
+    {
+        parts.push(Curve::line(last, first)?);
     }
     match parts.len() {
         1 => Ok(parts.remove(0)),
