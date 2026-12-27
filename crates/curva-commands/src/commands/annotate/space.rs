@@ -439,16 +439,6 @@ mod tests {
         assert!(labels.iter().any(|c| c.starts_with("Bath")), "{labels:?}");
     }
 
-    /// Draws a rectangle of four walls, 6 m by 4 m, and returns the walls' ids.
-    /// Where a label is written.
-    fn label_origin(doc: &Document, label: u64) -> [f64; 3] {
-        let object = doc.state().objects.iter().find(|o| o.id == label).unwrap();
-        match &object.shape {
-            Shape::Annotation(Annotation::Text(text)) => text.origin,
-            _ => panic!("a label is a text"),
-        }
-    }
-
     /// A space in the left room of the box, its label moved by hand to `offset` from the room's centre.
     fn space_with_label_at(doc: &mut Document, offset: &str) -> u64 {
         box_of_walls(doc);
@@ -487,6 +477,7 @@ mod tests {
         assert!((x - 4800.0).abs() < 1.0, "{x}");
     }
 
+    /// Draws a rectangle of four walls, 6 m by 4 m, and returns the walls' ids.
     fn box_of_walls(doc: &mut Document) -> Vec<u64> {
         for line in [
             ["0,0", "6000,0"],
