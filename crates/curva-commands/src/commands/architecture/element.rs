@@ -138,11 +138,11 @@ impl Command for Element {
                 self.ask(self.stage.clone())
             }
             (Stage::Objects, Some(Answer::Objects(ids))) if !ids.is_empty() => {
-                if let Some(name) = self.alignment {
-                    if let Some(base) = aligned_point(doc, &ids, name) {
-                        self.stage = Stage::Turn(ids, base);
-                        return self.ask(self.stage.clone());
-                    }
+                if let Some(name) = self.alignment
+                    && let Some(base) = aligned_point(doc, &ids, name)
+                {
+                    self.stage = Stage::Turn(ids, base);
+                    return self.ask(self.stage.clone());
                 }
                 self.stage = Stage::Base(ids);
                 self.ask(self.stage.clone())
