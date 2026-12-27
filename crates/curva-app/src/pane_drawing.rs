@@ -93,6 +93,7 @@ impl Curva {
         self.paint_wall_dimensions(ui, pane, rect, size);
         self.paint_opening_dimensions(ui, pane, rect, size);
         self.paint_size_lines(ui, pane, rect, size);
+        self.paint_side_dimensions(ui, pane, rect, size);
         self.paint_wall_edit(ui, pane, rect, size);
         self.paint_sill_head(ui, pane, rect, size);
         self.paint_wall_arrows(ui, pane, rect, size);
