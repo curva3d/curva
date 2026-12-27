@@ -88,7 +88,7 @@ fn styled_colour(file: &File, styles: Option<&Value>) -> Option<[f64; 3]> {
                 continue;
             };
             let style = entity(file, *style_id)?;
-            if let Some(colour) = surface_colour(file, style) {
+            if let Some(colour) = surface_colour(file, style, 0) {
                 return Some(colour);
             }
         }
@@ -96,12 +96,18 @@ fn styled_colour(file: &File, styles: Option<&Value>) -> Option<[f64; 3]> {
     None
 }
 
+/// How deep surface styles may refer to styles before the file is taken as broken.
+const MAX_NESTING: usize = 16;
+
 /// The colour a surface style gives, through a rendering, shading or a surface style's own list.
-fn surface_colour(file: &File, style: &crate::read::Entity) -> Option<[f64; 3]> {
+fn surface_colour(file: &File, style: &crate::read::Entity, depth: usize) -> Option<[f64; 3]> {
+    if depth > MAX_NESTING {
+        return None;
+    }
     match style.kind.as_str() {
         "IFCSURFACESTYLE" => match style.args.get(2) {
             Some(Value::List(parts)) => parts.iter().find_map(|p| match p {
-                Value::Ref(id) => surface_colour(file, entity(file, *id)?),
+                Value::Ref(id) => surface_colour(file, entity(file, *id)?, depth + 1),
                 _ => None,
             }),
             _ => None,
