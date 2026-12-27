@@ -356,7 +356,7 @@ fn set_roof_slope(o: &mut OpoObject, degrees: f64) {
 
 /// A roof's slope: a grip above its outline, in degrees, typed or dragged, as an angle.
 /// A roof's overhang: its eaves grip, in millimetres, stored in metres. Zero takes it away.
-const ROOF_OVERHANG: ValueHandle = ValueHandle {
+pub(crate) const ROOF_OVERHANG: ValueHandle = ValueHandle {
     name: "roof overhang grip",
     label: "Overhang",
     unit: " mm",
@@ -432,14 +432,11 @@ impl Curva {
         self.paint_path_points(ui, Canvas { pane, rect, size }, object, kind, &points);
         self.paint_refusal(ui, rect);
         for (index, value) in kind.values.iter().enumerate() {
-            self.paint_value_handle(
-                ui,
-                Canvas { pane, rect, size },
-                object,
-                index,
-                value,
-                &points,
-            );
+            if value.name == ROOF_OVERHANG.name {
+                self.paint_eave_grips(ui, Canvas { pane, rect, size }, object, index, value, &points);
+            } else {
+                self.paint_value_handle(ui, Canvas { pane, rect, size }, object, index, value, &points);
+            }
         }
     }
 
@@ -620,7 +617,7 @@ impl Curva {
 
     /// Where a value's grip sits on screen, and how far a metre of its value moves it. `near` is the
     /// grip's point at the value now, and `far` the point a metre, or 1000 units, further.
-    fn value_grip_place(
+    pub(crate) fn value_grip_place(
         &self,
         view: Canvas,
         near: Point,

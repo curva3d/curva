@@ -44,6 +44,7 @@ mod cplane_history;
 mod descriptions;
 mod desktop;
 mod dimension_edit;
+mod eave_grips;
 mod dimension_layout;
 mod dots;
 mod file_dialogs;
