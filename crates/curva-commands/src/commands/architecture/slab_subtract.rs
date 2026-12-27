@@ -68,22 +68,32 @@ fn cut_made(cx: &Context<'_>, keep: Keep) -> Result<Made, Message> {
             .ok_or_else(|| Message::new("error.slabsubtract.closed"))?;
         cutters.push(ring);
     }
-    let mut made = Made::default();
-    let (mut holes, mut replaced, mut added) = (0, 0, 0);
+    let mut cuts: Vec<(u64, Cut)> = Vec::new();
     for &slab in objects(cx, 0) {
         for cutter in &cutters {
-            match cut_slab(cx.doc, slab, cutter, keep)? {
-                None => {}
-                Some(Cut::Hole(ring)) => {
-                    holes += 1;
-                    made.edits.push(Edit::SlabHole(slab, ring));
-                }
-                Some(Cut::Replace { remove, add }) => {
-                    replaced += 1;
-                    added += add.len();
-                    made.remove.push(remove);
-                    made.add.extend(add);
-                }
+            if let Some(cut) = cut_slab(cx.doc, slab, cutter, keep)? {
+                cuts.push((slab, cut));
+            }
+        }
+    }
+    // Each cut is made on the slab as it was, so a slab cut twice would be replaced twice: refused.
+    let mut seen = std::collections::HashSet::new();
+    if cuts.iter().any(|(slab, _)| !seen.insert(*slab)) {
+        return Err(Message::new("error.slabsubtract.several"));
+    }
+    let mut made = Made::default();
+    let (mut holes, mut replaced, mut added) = (0, 0, 0);
+    for (slab, cut) in cuts {
+        match cut {
+            Cut::Hole(ring) => {
+                holes += 1;
+                made.edits.push(Edit::SlabHole(slab, ring));
+            }
+            Cut::Replace { remove, add } => {
+                replaced += 1;
+                added += add.len();
+                made.remove.push(remove);
+                made.add.extend(add);
             }
         }
     }
