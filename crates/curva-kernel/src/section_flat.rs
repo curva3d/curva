@@ -4,7 +4,7 @@
 //! solids are cut here instead; anything else returns `None` and the engine does the work.
 
 use crate::{Curve, KernelError, Point};
-use solidcore_record::brep::{Brep, Curve as RecordCurve, Loop, Shell, Surface};
+use solidcore_record::brep::{Brep, Curve as RecordCurve, Face, Loop, Shell, Surface};
 
 fn dot(a: Point, b: Point) -> f64 {
     a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
@@ -45,53 +45,10 @@ pub(crate) fn flat_section(record: &Brep, at: Point, normal: Point) -> Option<Ve
             if d.abs() < ON { 0.0 } else { d }
         })
         .collect();
-    // The crossing point of each edge the plane cuts strictly, computed from its vertices in
-    // one order so that both faces sharing the edge agree on it.
-    let mut crossing: Vec<Option<Point>> = Vec::with_capacity(record.edges.len());
-    for edge in &record.edges {
-        let (a, b) = (edge.vertices[0] as usize, edge.vertices[1] as usize);
-        let (da, db) = (side[a], side[b]);
-        crossing.push((da * db < 0.0).then(|| {
-            let (pa, pb) = (record.vertices[a].point, record.vertices[b].point);
-            let t = da / (da - db);
-            [
-                pa[0] + (pb[0] - pa[0]) * t,
-                pa[1] + (pb[1] - pa[1]) * t,
-                pa[2] + (pb[2] - pa[2]) * t,
-            ]
-        }));
-    }
+    let crossing = edge_crossings(record, &side);
     let mut segments = Vec::new();
     for face in &record.faces {
-        // Cut points of this face, each once: a vertex keeps its own index, a crossing the
-        // index of its edge, offset past the vertices.
-        let mut points: Vec<(usize, Point)> = Vec::with_capacity(2);
-        let mut add = |key: usize, p: Point| {
-            if !points.iter().any(|(k, _)| *k == key) {
-                points.push((key, p));
-            }
-        };
-        for loop_ in &face.loops {
-            let Loop::Edges { edges } = loop_ else {
-                continue;
-            };
-            for oriented in edges {
-                let e = oriented.edge as usize;
-                let (a, b) = (
-                    record.edges[e].vertices[0] as usize,
-                    record.edges[e].vertices[1] as usize,
-                );
-                for v in [a, b] {
-                    if side[v] == 0.0 {
-                        add(v, record.vertices[v].point);
-                    }
-                }
-                if let Some(p) = crossing[e] {
-                    add(record.vertices.len() + e, p);
-                }
-            }
-        }
-        match points.as_slice() {
+        match face_cut_points(record, face, &side, &crossing).as_slice() {
             [] | [_] => {}
             [(_, a), (_, b)] => {
                 // An edge lying in the plane is cut by both faces that use it: keep one copy.
@@ -106,6 +63,65 @@ pub(crate) fn flat_section(record: &Brep, at: Point, normal: Point) -> Option<Ve
         }
     }
     Some(segments)
+}
+
+/// The crossing point of each edge the plane cuts strictly, computed from its vertices in one
+/// order so that both faces sharing the edge agree on it.
+fn edge_crossings(record: &Brep, side: &[f64]) -> Vec<Option<Point>> {
+    record
+        .edges
+        .iter()
+        .map(|edge| {
+            let (a, b) = (edge.vertices[0] as usize, edge.vertices[1] as usize);
+            let (da, db) = (side[a], side[b]);
+            (da * db < 0.0).then(|| {
+                let (pa, pb) = (record.vertices[a].point, record.vertices[b].point);
+                let t = da / (da - db);
+                [
+                    pa[0] + (pb[0] - pa[0]) * t,
+                    pa[1] + (pb[1] - pa[1]) * t,
+                    pa[2] + (pb[2] - pa[2]) * t,
+                ]
+            })
+        })
+        .collect()
+}
+
+/// Cut points of one face, each once: a vertex keeps its own index, a crossing the index of its
+/// edge, offset past the vertices.
+fn face_cut_points(
+    record: &Brep,
+    face: &Face,
+    side: &[f64],
+    crossing: &[Option<Point>],
+) -> Vec<(usize, Point)> {
+    let mut points: Vec<(usize, Point)> = Vec::with_capacity(2);
+    let mut add = |key: usize, p: Point| {
+        if !points.iter().any(|(k, _)| *k == key) {
+            points.push((key, p));
+        }
+    };
+    for loop_ in &face.loops {
+        let Loop::Edges { edges } = loop_ else {
+            continue;
+        };
+        for oriented in edges {
+            let e = oriented.edge as usize;
+            let (a, b) = (
+                record.edges[e].vertices[0] as usize,
+                record.edges[e].vertices[1] as usize,
+            );
+            for v in [a, b] {
+                if side[v] == 0.0 {
+                    add(v, record.vertices[v].point);
+                }
+            }
+            if let Some(p) = crossing[e] {
+                add(record.vertices.len() + e, p);
+            }
+        }
+    }
+    points
 }
 
 impl crate::Body {
