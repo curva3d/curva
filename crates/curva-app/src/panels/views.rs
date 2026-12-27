@@ -3,6 +3,7 @@
 //! change is one undo step.
 
 use crate::*;
+use curva_document::Grouping;
 use eframe::egui;
 
 /// The Views panel's own state: what the search box holds.
@@ -11,6 +12,8 @@ pub(crate) struct ViewsUi {
     pub(crate) search: String,
     /// The view whose delete is waiting for an answer, as it is on a sheet.
     pub(crate) asked_delete: Option<String>,
+    /// How the list is grouped: by folder, kind or level.
+    pub(crate) grouping: Grouping,
 }
 
 /// The frame a placed view gets, in sheet units, at the sheet's top left. The person can move or
@@ -30,6 +33,7 @@ impl Curva {
                 .desired_width(f32::INFINITY),
         );
         let search = self.frames.views_ui.search.trim().to_owned();
+        self.grouping_control(ui);
         let new_view = self.text.render(&Message::new("ui.views.new_view"));
         if ui.button(new_view).clicked() {
             self.new_view();
@@ -44,15 +48,12 @@ impl Curva {
             return;
         }
         let sheet = self.doc.space();
-        self.no_folder_group(ui, sheet, &search);
-        for folder in self.doc.view_folders() {
-            // While searching, a folder with no match is left out, as the Layers panel leaves out its layers.
-            if !search.is_empty() && self.matching_views(Some(&folder), &search).is_empty() {
-                continue;
-            }
-            self.folder_header(ui, &folder);
-            self.group_rows(ui, Some(&folder), sheet, &search);
+        if self.frames.views_ui.grouping != Grouping::Folder {
+            self.grouped_rows(ui, sheet, &search);
+        } else {
+            self.folder_rows(ui, sheet, &search);
         }
+        self.ask_delete(ui);
         if !search.is_empty()
             && self
                 .doc
@@ -62,10 +63,65 @@ impl Curva {
         {
             ui.label(self.text.render(&Message::new("ui.views.no_match")));
         }
-        self.ask_delete(ui);
         if sheet.is_none() {
             let text = self.text.render(&Message::new("ui.views.no_sheet"));
             ui.label(text);
+        }
+    }
+
+    /// The views in their folders, the views in no folder first, then each folder with its own.
+    fn folder_rows(&mut self, ui: &mut egui::Ui, sheet: Option<u64>, search: &str) {
+        self.no_folder_group(ui, sheet, search);
+        for folder in self.doc.view_folders() {
+            // While searching, a folder with no match is left out, as the Layers panel leaves out its layers.
+            if !search.is_empty() && self.matching_views(Some(&folder), &search).is_empty() {
+                continue;
+            }
+            self.folder_header(ui, &folder);
+            self.group_rows(ui, Some(&folder), sheet, search);
+        }
+    }
+
+    /// The Level, Kind or Folder grouping's headings, each with its views that the search matches.
+    fn grouped_rows(&mut self, ui: &mut egui::Ui, sheet: Option<u64>, search: &str) {
+        let grouping = self.frames.views_ui.grouping;
+        let groups: Vec<(String, Vec<(u64, String)>)> = self
+            .doc
+            .grouped_views(grouping)
+            .into_iter()
+            .map(|(heading, views)| {
+                let rows = views
+                    .into_iter()
+                    .filter(|view| view_matches(view, search))
+                    .map(|view| (view.id, view.name.clone()))
+                    .collect();
+                (heading, rows)
+            })
+            .filter(|(_, rows): &(String, Vec<(u64, String)>)| !rows.is_empty())
+            .collect();
+        for (heading, rows) in groups {
+            ui.strong(heading);
+            for (id, name) in rows {
+                self.view_row(ui, id, name, sheet);
+            }
+        }
+    }
+
+    /// The Folder, Kind and Level choice above the list.
+    fn grouping_control(&mut self, ui: &mut egui::Ui) {
+        let names = [
+            "ui.views.by_folder",
+            "ui.views.by_kind",
+            "ui.views.by_level",
+        ]
+        .map(|key| self.text.render(&Message::new(key)));
+        let by = [Grouping::Folder, Grouping::Kind, Grouping::Level];
+        let chosen = by
+            .iter()
+            .position(|group| *group == self.frames.views_ui.grouping)
+            .unwrap_or(0);
+        if let Some(index) = ui_kit::segmented(ui, &names, chosen) {
+            self.frames.views_ui.grouping = by[index];
         }
     }
 
