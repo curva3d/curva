@@ -1,7 +1,8 @@
 //! `Curve`: a control-point curve, as in Rhino. Click points, Enter to finish, or `Close` once
 //! there are three. `Degree` is remembered; `Undo` takes back the last point. `AutoClose` closes the
-//! curve when the last point is picked back on the first. Rhino's `PersistentClose` and `Sharp`
-//! are still to come (`docs/commands/rhino-reference.md`).
+//! curve when the last point is picked back on the first. `Sharp` closes it at the first point
+//! with a corner there (not periodic), from three points; Rhino's `PersistentClose` is still to come
+//! (`docs/commands/rhino-reference.md`).
 
 use crate::Message;
 use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef, point_run, run_points};
@@ -10,6 +11,7 @@ use curva_kernel::Curve;
 
 const DEGREE: &str = "Degree";
 const CLOSE: &str = "Close";
+const SHARP: &str = "Sharp";
 const AUTO_CLOSE: &str = "AutoClose";
 
 /// The recipe.
@@ -21,6 +23,7 @@ impl Recipe for CurveCommand {
     const OPTIONS: &'static [OptionDef] = &[
         OptionDef::whole(DEGREE, 3, 1, 11),
         OptionDef::finish(CLOSE),
+        OptionDef::finish(SHARP),
         OptionDef::undo(),
         OptionDef::toggle(AUTO_CLOSE, false),
     ];
@@ -30,7 +33,7 @@ impl Recipe for CurveCommand {
         let offered: &[&'static str] = match run_points(cx).len() {
             0 => &[DEGREE, AUTO_CLOSE],
             1 | 2 => &[DEGREE, AUTO_CLOSE, "Undo"],
-            _ => &[DEGREE, AUTO_CLOSE, CLOSE, "Undo"],
+            _ => &[DEGREE, AUTO_CLOSE, CLOSE, SHARP, "Undo"],
         };
         if let Some(last) = steps.last_mut() {
             *last = last.clone().offering(offered);
@@ -56,7 +59,13 @@ impl Recipe for CurveCommand {
         #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
         let degree = cx.number(DEGREE) as usize;
         let closed = cx.mode == Some(CLOSE) || auto;
-        if closed {
+        if cx.mode == Some(SHARP) {
+            // Sharp: the curve ends where it starts, with a corner there, so it is not periodic.
+            if count < 3 {
+                return Err(Message::new("error.curve_sharp"));
+            }
+            points.push(points[0]);
+        } else if closed {
             // Rhino's closed curve starts by the first point picked, so its control points begin
             // so many before it (#893, measured at degrees 1 to 6).
             points.rotate_right((degree.clamp(1, count - 1) - 1) / 2);
@@ -79,6 +88,23 @@ mod tests {
 
     fn only_curve(doc: &Document) -> Curve {
         doc.state().objects[0].curve().unwrap().clone()
+    }
+
+    #[test]
+    fn sharp_ends_where_it_starts() {
+        let mut doc = Document::default();
+        run(&mut doc, &["curve", "0,0", "10,0", "5,8", "sharp"]);
+        let points = only_curve(&doc).sample().unwrap();
+        let (first, last) = (points[0], points[points.len() - 1]);
+        assert!(curva_kernel::gap(first, last) < 1e-9);
+        assert!(curva_kernel::gap(first, [0.0, 0.0, 0.0]) < 1e-9);
+    }
+
+    #[test]
+    fn sharp_with_two_points_makes_nothing() {
+        let mut doc = Document::default();
+        run(&mut doc, &["curve", "0,0", "10,0", "sharp"]);
+        assert!(doc.state().objects.is_empty());
     }
 
     #[test]

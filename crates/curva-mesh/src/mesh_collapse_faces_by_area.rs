@@ -34,26 +34,32 @@ impl Mesh {
         less_than: f64,
         greater_than: f64,
     ) -> (Option<Self>, usize) {
-        with_faces_closed(self, |mesh, face| {
-            let area = mesh.face_area(face);
+        with_faces_closed(self, |points| {
+            let area = polygon_area(points);
             area > greater_than && area <= less_than
         })
     }
-    /// The area of face `face`, measured as [`Mesh::area`] measures each face.
-    fn face_area(&self, face: usize) -> f64 {
-        let points: Vec<Point> = self
-            .face(face)
-            .iter()
-            .map(|&v| self.vertices()[v as usize])
-            .collect();
-        let n = newell_normal(&points);
-        (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt() / 2.0
-    }
+}
+
+/// The area of a face given by its corner points, as [`Mesh::area`] measures it.
+fn polygon_area(points: &[Point]) -> f64 {
+    let n = newell_normal(points);
+    (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt() / 2.0
 }
 
 #[cfg(test)]
 mod tests {
     use crate::{Mesh, Point};
+
+    /// The area of face `face`, measured as [`Mesh::area`] measures each face.
+    fn face_area(mesh: &Mesh, face: usize) -> f64 {
+        let points: Vec<Point> = mesh
+            .face(face)
+            .iter()
+            .map(|&v| mesh.vertices()[v as usize])
+            .collect();
+        super::polygon_area(&points)
+    }
 
     /// The mesh left, which these tests expect to be there.
     fn left((mesh, n): (Option<Mesh>, usize)) -> (Mesh, usize) {
@@ -112,7 +118,7 @@ mod tests {
     /// The face areas of `mesh`, sorted, to nine decimals.
     fn areas(mesh: &Mesh) -> Vec<f64> {
         let mut out: Vec<f64> = (0..mesh.face_count())
-            .map(|f| (mesh.face_area(f) * 1e9).round() / 1e9)
+            .map(|f| (face_area(mesh, f) * 1e9).round() / 1e9)
             .collect();
         out.sort_by(f64::total_cmp);
         out

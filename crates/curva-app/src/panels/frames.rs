@@ -31,6 +31,10 @@ pub(crate) struct Frames {
     /// While a panel's edge is held, the arrangement as it was when the drag began, so the
     /// edge follows the pointer from there and the arrangement is saved once, when let go.
     pub(crate) resize_from: Option<layout::Layout>,
+    /// An opening's size being typed or dragged in the view, if any.
+    pub(crate) opening_edit: Option<crate::opening_dimensions::OpeningEdit>,
+    /// A size line of the selected object being typed in the view, if any.
+    pub(crate) size_edit: Option<crate::size_dimensions::SizeEdit>,
     /// The window as the panels were last laid out in it: when it changes, they follow at once.
     laid_out_in: Option<egui::Rect>,
 }

@@ -1,5 +1,6 @@
 //! A detail's and a clipping plane's own properties.
 
+use crate::panels::opo_properties::committed_drag;
 use crate::*;
 use curva_document::layouts::scale_text;
 
@@ -36,7 +37,7 @@ const DETAIL_SCALES: [f64; 15] = [
 impl Curva {
     /// A selected detail's view, scale, display mode and lock (spec `layouts.md` §2).
     pub(super) fn detail_properties(&mut self, ui: &mut egui::Ui, frame: u64) {
-        let Some((_, detail)) = self.doc.detail_of(frame).map(|(l, d)| (l, d.clone())) else {
+        let Some((layout, detail)) = self.doc.detail_of(frame).map(|(l, d)| (l, d.clone())) else {
             return;
         };
         let say = |key: &'static str| self.text.render(&Message::new(key));
@@ -67,6 +68,7 @@ impl Curva {
                 });
             });
         }
+        let resized = self.detail_size(ui, layout, frame);
         let shown = changed.display.clone();
         ui_kit::field_row(ui, &say("ui.detail.display"), |ui| {
             ui_kit::dropdown(ui, "detail display", shown, |ui| {
@@ -79,6 +81,45 @@ impl Curva {
         if changed != detail {
             self.undoable(|doc| doc.change_detail(frame, |d| *d = changed));
         }
+        if let Some([width, height]) = resized {
+            self.undoable(|doc| {
+                doc.resize_detail(frame, width, height);
+            });
+        }
+    }
+
+    /// A detail's width and height, in millimetres on the sheet: the size it is to have, in the
+    /// sheet's unit, once one was typed or dragged.
+    fn detail_size(&self, ui: &mut egui::Ui, layout: u64, frame: u64) -> Option<[f64; 2]> {
+        let paper = self
+            .doc
+            .layout(layout)
+            .map_or(1.0, |l| l.unit.millimetres());
+        let details = self.doc.details_on(layout);
+        let (_, [low, high]) = details.into_iter().find(|(d, _)| d.frame == frame)?;
+        let size = [high[0] - low[0], high[1] - low[1]];
+        let mut resized = None;
+        for (axis, label) in ["ui.detail.width", "ui.detail.height"]
+            .into_iter()
+            .enumerate()
+        {
+            let label = self.text.render(&Message::new(label));
+            let key = ui.scope_id().with(("detail size", frame, axis));
+            let typed = ui_kit::field_row(ui, &label, |ui| {
+                committed_drag(ui, key, size[axis] * paper, |number| {
+                    ui_kit::number_or(number, true, String::new())
+                        .speed(1.0)
+                        .range(1.0..=f64::MAX)
+                        .suffix(" mm")
+                })
+            });
+            if let Some(typed) = typed {
+                let mut sized = size;
+                sized[axis] = typed / paper;
+                resized = Some(sized);
+            }
+        }
+        resized
     }
 
     /// A selected clipping plane's side, section fill and the viewports it cuts (spec
